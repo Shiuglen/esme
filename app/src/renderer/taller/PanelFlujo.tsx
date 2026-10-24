@@ -24,7 +24,7 @@ export function PanelFlujo({ relevos, roles }: { relevos: Relevo[]; roles: { id:
       </ol>
       <p className={cn('m-0 mt-2 text-[11.5px]', lanzable.ok ? 'text-texto-3' : 'text-atencion')}>
         {lanzable.ok
-          ? 'Cada relevo es una tarea real en su copia: hereda la evidencia y el parche del anterior, y al final el juez firma el acta. Los relevos arrancan con la configuración por defecto de su motor.'
+          ? 'Cada relevo es una tarea real en su copia, con el motor y el modelo de este panel: hereda la evidencia y el parche del anterior, y al final el juez firma el acta.'
           : lanzable.motivo}
       </p>
     </div>

@@ -67,6 +67,14 @@ describe('de plantilla a relevos', () => {
       { rol: 'probador', motor: 'opencode', etapa: 'Probarla' },
     ])
   })
+  it('el modelo elegido viaja a cada relevo; sin modelo, ni rastro de config', () => {
+    const rs = relevosDeFlujo({ pasos: ['Construir', 'Probar'] }, ['opencode'], casa, { model: 'casa/fuerte', mode: 'build' })
+    expect(rs.map((r) => r.config)).toEqual([{ model: 'casa/fuerte', mode: 'build' }, { model: 'casa/fuerte', mode: 'build' }])
+    expect(relevosDeFlujo({ pasos: ['Construir', 'Probar'] }, ['opencode'], casa, {})[0]).not.toHaveProperty('config')
+    const plan = planParlamento('Encargo con sustancia', rs, ROLES_POR_DEFECTO)
+    expect(plan.map((p) => p.config?.model)).toEqual(['casa/fuerte', 'casa/fuerte'])
+    expect(planParlamento('Encargo', [{ rol: 'constructor', motor: 'a' }, { rol: 'revisor', motor: 'b' }], ROLES_POR_DEFECTO)[0]).not.toHaveProperty('config')
+  })
   it('un oficio declarado que el equipo no tiene se cambia por el deducido', () => {
     expect(relevosDeFlujo({ pasos: ['Probar todo', 'Arreglar'], oficios: ['brujo', 'constructor'] }, ['m'], casa)[0].rol).toBe('probador')
   })

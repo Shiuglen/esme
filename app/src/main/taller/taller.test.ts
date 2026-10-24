@@ -140,6 +140,14 @@ describe('Taller', () => {
       expect(textos[2]).toContain('Es la última etapa')
     })
 
+    it('cada relevo abre su sesión con el modelo que se eligió (y sin config, como siempre)', async () => {
+      const s = sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' })
+      const taller = crear(s.abrir, copiasFalsas().ops, { resolverMotor: resolverBien })
+      const conModelo = rr.slice(0, 2).map((r) => ({ ...r, config: { model: 'casa/fuerte' } }))
+      await taller.parlamentar({ texto: 'Arregla el reloj', carpeta: '/proyecto', relevos: [...conModelo, rr[2]] })
+      expect(s.abrir.mock.calls.map((c) => c[0].config)).toEqual([{ model: 'casa/fuerte' }, { model: 'casa/fuerte' }, {}])
+    })
+
     it('un relevo que se niega tumba el parlamento y el comité no rellena el hueco', async () => {
       let llamada = 0
       const s = sesiones(async (o) => { if (++llamada === 2) o.alEvento({ tipo: 'texto', texto: 'No puedo hacer eso.' }); return 'end_turn' })

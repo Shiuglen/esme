@@ -24,14 +24,17 @@ export function oficioDeEtapa(texto: string, disponibles: string[]): string {
 }
 
 /** Los relevos de un flujo: un paso, un relevo. Manda el oficio que declara la plantilla si el equipo lo
- *  tiene; si no, el que piden sus palabras. Los motores se turnan (uno solo = todos con el mismo). */
-export function relevosDeFlujo(flujo: { pasos: string[]; oficios?: string[] }, motores: string[], disponibles: string[]): Relevo[] {
+ *  tiene; si no, el que piden sus palabras. Los motores se turnan (uno solo = todos con el mismo) y la config
+ *  (el modelo y el modo elegidos) viaja a cada relevo: sin ella, cada sesión abriría con el modelo por
+ *  defecto del motor, que puede ser justo el que el router aprendió a evitar. */
+export function relevosDeFlujo(flujo: { pasos: string[]; oficios?: string[] }, motores: string[], disponibles: string[], config?: Record<string, string>): Relevo[] {
   if (!motores.length) return []
   const conTexto = flujo.pasos.map((p, i) => ({ etapa: p.trim(), declarado: flujo.oficios?.[i] })).filter((x) => x.etapa)
   return conTexto.map((x, i) => ({
     rol: x.declarado && disponibles.includes(x.declarado) ? x.declarado : oficioDeEtapa(x.etapa, disponibles),
     motor: motores[i % motores.length],
     etapa: x.etapa,
+    ...(config && Object.keys(config).length ? { config: { ...config } } : {}),
   }))
 }
 

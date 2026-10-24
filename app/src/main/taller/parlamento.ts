@@ -9,7 +9,7 @@ import type { Rol } from './roles'
 
 /** Un relevo: quién lleva el testigo en esa etapa del comité. Con `etapa` es un relevo de un FLUJO
  *  (flujo.ts): además del encargo entero, sabe qué paso le toca a él. */
-export type Relevo = { rol: string; motor: string; etapa?: string }
+export type Relevo = { rol: string; motor: string; etapa?: string; config?: Record<string, string> }
 
 /** Cómo acabó el parlamento entero: los ids de los relevos en orden, el estado del veredicto
  *  y la frase humana. `error` trae el motivo si el comité no llegó al final. `acta` dice si el
@@ -34,6 +34,7 @@ export type Paso = {
   encargo: string        // el encargo de base, sin la evidencia (ésta se cose en encargoRelevo)
   etapa?: string         // solo en un flujo: el paso que lleva este relevo
   total?: number         // solo en un flujo: cuántas etapas hay
+  config?: Record<string, string>   // el modelo y el modo con que abre su sesión (si no, los del motor)
 }
 
 /** La evidencia que un relevo deja para el siguiente (nada de promesas: hechos del runtime). */
@@ -60,7 +61,8 @@ export function planParlamento(encargo: string, relevos: Relevo[], roles: Rol[])
     const instruccion = oficios.get(r.rol)
     if (!instruccion?.trim()) return []   // un oficio desconocido no es parlamento: mejor parar que adivinar
     const etapa = r.etapa?.trim()
-    plan.push({ orden: plan.length + 1, rol: r.rol, motor: r.motor, instruccion, encargo: encargo.trim(), ...(etapa ? { etapa, total: relevos.length } : {}) })
+    plan.push({ orden: plan.length + 1, rol: r.rol, motor: r.motor, instruccion, encargo: encargo.trim(), ...(etapa ? { etapa, total: relevos.length } : {}),
+      ...(r.config && Object.keys(r.config).length ? { config: { ...r.config } } : {}) })
   }
   return plan
 }
