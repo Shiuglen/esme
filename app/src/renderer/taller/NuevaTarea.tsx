@@ -4,6 +4,7 @@ import { LayoutTemplate as ILayoutTemplate, Rocket as IRocket, Plus as IPlus, Fl
 import { PLANTILLAS_CASA } from '../../main/taller/plantillas-casa'
 import { flujoLanzable, relevosDeFlujo } from '../../main/taller/flujo'
 import { PanelFlujo } from './PanelFlujo'
+import { Huecos } from './Huecos'
 import { CalendarClock, CornerDownLeft, Dices, Folder, FolderPlus, ShieldCheck, Sparkles, Swords, X } from 'lucide-react'
 import { cuandoDe, fraseCuando, type OpcionCuando } from './cuando'
 import { AnimatePresence, motion } from 'motion/react'
@@ -204,6 +205,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void empezar() } }}
             placeholder="Describe qué quieres. Por ejemplo: añade un modo oscuro a la página de ajustes, con sus tests."
             className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[14.5px] leading-[22px] text-texto outline-none placeholder:text-texto-3" />
+          <Huecos texto={texto} onTexto={setTexto} />
           {enFlujo && <PanelFlujo relevos={pasosFlujo} roles={roles} />}
           <div className="flex flex-wrap items-center gap-2 border-t border-linea px-3 py-2.5">
             <div role="radiogroup" aria-label="Motor" className="relative flex max-w-full overflow-x-auto rounded-full border border-linea bg-s1/70 p-0.5 [scrollbar-width:none]">
