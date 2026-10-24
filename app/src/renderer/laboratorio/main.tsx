@@ -18,6 +18,7 @@ import { Oficios } from '../taller/Oficios'
 import { Bienvenida } from '../paginas/Bienvenida'
 import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
+import { Huecos } from '../taller/Huecos'
 import { relevosDeFlujo } from '../../main/taller/flujo'
 import { PLANTILLAS_CASA } from '../../main/taller/plantillas-casa'
 import { RedNeuronal, type RedHandle } from '../memoria/RedNeuronal'
@@ -137,6 +138,25 @@ function PiezaFlujo() {
   )
 }
 
+/** Los huecos de verdad: el encargo de una plantilla de casa en el cuadro y sus campos para rellenarlo. */
+function PiezaHuecos() {
+  const inicial = (id: string) => PLANTILLAS_CASA.find((p) => p.id === id)?.encargo ?? ''
+  const [textos, setTextos] = useState(() => ['analisis-datos', 'etl'].map(inicial))
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[720px] gap-6">
+        {textos.map((t, i) => (
+          <div key={i} className="vidrio aurora-foco rounded-4 border">
+            <textarea value={t} rows={5} aria-label={`Encargo ${i + 1}`} onChange={(e) => setTextos((ts) => ts.map((x, j) => (j === i ? e.target.value : x)))}
+              className="block w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[14.5px] leading-[22px] text-texto outline-none" />
+            <Huecos texto={t} onTexto={(n) => setTextos((ts) => ts.map((x, j) => (j === i ? n : x)))} />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function PiezaArena() {
   const ahora = Date.now()
   const tarea = (id: string, rol: string, motor: string, modelo: string, mas: number, ficheros: string[], extra: object = {}): TareaTaller => ({
@@ -212,7 +232,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }
