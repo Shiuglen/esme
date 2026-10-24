@@ -130,15 +130,17 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     if (!q || enviando || !listo) return
     setEnviando(true)
     if (enFlujo && flujo) {
-      const motorId = auto ? elegir(candidatos, pasado)?.motor : actual?.id
-      if (!motorId) { toast.error('Elige un motor (o deja «Automático» con alguno listo) para lanzar el flujo.'); setEnviando(false); return }
-      const relevos = relevosDeFlujo({ pasos: flujo.pasos ?? [], oficios: flujo.oficios }, [motorId], roles.map((r) => r.id))
+      // el mismo motor y el mismo modelo que tendría una tarea suelta de este panel: lo que ves es lo que se usa
+      const base = peticionPara(q)
+      if (!base) { toast.error('Elige un motor (o deja «Automático» con alguno listo) para lanzar el flujo.'); setEnviando(false); return }
+      const relevos = relevosDeFlujo({ pasos: flujo.pasos ?? [], oficios: flujo.oficios }, [base.motor], roles.map((r) => r.id), base.config)
       const v = flujoLanzable(relevos)
       if (!v.ok) { toast.error(v.motivo); setEnviando(false); return }
-      const nombre = flujo.titulo, motorNombre = instalados.find((m) => m.id === motorId)?.nombre ?? motorId
+      const nombre = flujo.titulo, motorNombre = instalados.find((m) => m.id === base.motor)?.nombre ?? base.motor
+      const conModelo = base.config.model ? ` (${base.config.model})` : ''
       // el parlamento entero puede tardar horas: se lanza y su veredicto llega como aviso al acabar
       void bridge.taller.parlamentar({ texto: q, carpeta, relevos, acceso }).then((fin) => avisarFlujo(nombre, fin))
-      toast(`Flujo en marcha: ${relevos.length} relevos`, { description: `${motorNombre} lleva cada paso con su oficio, en tu copia; el siguiente hereda la evidencia y el parche del anterior. Al final, el juez firma el acta.` })
+      toast(`Flujo en marcha: ${relevos.length} relevos`, { description: `${motorNombre}${conModelo} lleva cada paso con su oficio, en tu copia; el siguiente hereda la evidencia y el parche del anterior. Al final, el juez firma el acta.` })
       setTexto(''); setFlujo(null); setEnviando(false)
       return
     }
@@ -221,7 +223,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
               <Oficios roles={roles} elegidos={oficios}
                 onCambiar={(n) => { setOficios(n); guardar('oficios', n) }} />
             )}
-            {!auto && !arena && !enFlujo && (opciones === null ? <span className="h-8 w-40 animate-pulse rounded-2 bg-s2/70" aria-label="Leyendo los modelos del motor" />
+            {!auto && !arena && (opciones === null ? <span className="h-8 w-40 animate-pulse rounded-2 bg-s2/70" aria-label="Leyendo los modelos del motor" />
               : opciones.filter((o) => o.id === 'model' || o.id === 'mode').map((o) => (
                 <SelectorOpcion key={o.id} o={o} valor={config[o.id]} onCambiar={(v) => cambiarOpcion(o.id, v)} className={o.id === 'model' ? 'max-w-[220px]' : 'max-w-[150px]'} />
               )))}

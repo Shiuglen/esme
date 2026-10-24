@@ -251,7 +251,8 @@ export class Taller {
       }
       // El oficio del paso va cosido por encargoRelevo en el texto (NO por el campo rol de crear:
       // lo duplicaría con la evidencia; estos relevos se distinguen por su arena «parlamento»).
-      const t = this.crear({ motor, carpeta: p.carpeta, texto: encargoRelevo(paso, evidencia), arena: 'parlamento', acceso: p.acceso ?? 'ediciones', ...(parche ? { parche } : {}) })
+      const t = this.crear({ motor, carpeta: p.carpeta, texto: encargoRelevo(paso, evidencia), arena: 'parlamento', acceso: p.acceso ?? 'ediciones',
+        ...(paso.config ? { config: paso.config } : {}), ...(parche ? { parche } : {}) })
       ids.push(t.id)
       const seAcabo = await this.esperarFin(t.id)
       if (seAcabo === 'cerrado') {
