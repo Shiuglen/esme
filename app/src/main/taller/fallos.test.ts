@@ -80,3 +80,19 @@ describe('el adaptador de Claude, por dentro: sus mensajes reales', () => {
     expect(motorSinSalida('Please run /login')).toBe(true)
   })
 })
+
+// Sacado de gemini-cli (@google/gemini-cli), también instalado: sus mensajes propios de entrar y de cupo diario.
+describe('gemini-cli, por dentro: entrar y el cupo diario', () => {
+  it('«No authentication method selected» y «Please set an Auth method» piden entrar', () => {
+    expect(necesitaSesion('No authentication method selected.')).toBe(true)
+    expect(necesitaSesion('Please set an Auth method in your ~/.gemini/settings.json')).toBe(true)
+    expect(motorSinSalida('No authentication method selected.')).toBe(true)
+  })
+  it('«You have exhausted your daily quota on this model» es la cuenta agotada (otro motor)', () => {
+    expect(cuotaAgotada('You have exhausted your daily quota on this model.')).toBe(true)
+    expect(motorSinSalida('You have exhausted your daily quota on this model.')).toBe(true)
+  })
+  it('«Quota exceeded» a secas NO se da por agotada: puede ser un 429 por minuto', () => {
+    expect(cuotaAgotada('Quota exceeded')).toBe(false)
+  })
+})
