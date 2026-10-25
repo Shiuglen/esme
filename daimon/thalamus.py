@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import math
+import re
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,6 +58,20 @@ def _sigmoid(x):
     return 1.0 / (1.0 + np.exp(-x))
 
 
+def _palabras(texto: str) -> set[str]:
+    """Las palabras de un texto, en minúsculas y sin acentos, de tres letras para arriba.
+
+    Es lo que compara el nombre de un programa con el de una pregunta: en «¿Qué funciones
+    de out se llaman más?» la palabra que nombra es «out»; «de» y «se» no nombran nada.
+    """
+    plano = "".join(c for c in unicodedata.normalize("NFKD", texto.lower())
+                    if not unicodedata.combining(c))
+    return {p for p in re.findall(r"[a-z]+", plano) if len(p) >= 3}
+
+
+MARCA_PROGRAMA = "rea:"
+
+
 class Thalamus:
     def __init__(self, hippo: Hippocampus, bm25: BM25, w: np.ndarray | None = None,
                  mmr_lambda: float = 0.7, k: int = 120, eps: float = 0.05, max_drop: float | None = None,
@@ -90,12 +106,44 @@ class Thalamus:
         # memoria por motor: cada IA tiene su forma de querer el contexto
         self.pesos_motor: dict[str, np.ndarray] = {}      # motor -> pesos propios (nacen de los globales)
         self.senales: dict[str, list[float]] = {}          # motor -> recompensas vistas
+        # índice de lo que la mente ha mirado con el espejo: token del nombre -> fuentes (con caché)
+        self._programas: dict[str, list[str]] | None = None
+        self._programas_largo = -1         # cuantos recuerdos había cuando se construyó el índice
 
     def pesos(self, motor: str | None = None) -> np.ndarray:
         """Los pesos que tocan a este motor: los suyos si ya aprendió, los globales si no."""
         if motor and motor in self.pesos_motor:
             return self.pesos_motor[motor]
         return self.w
+
+    def nombre_de_programa(self) -> dict[str, list[str]]:
+        """Los nombres de lo que la mente ha mirado con el espejo: token de nombre -> fuentes.
+
+        Las fuentes `rea:` son el conocimiento de un programa o de una web (`rea:out-5b62e6`,
+        `rea:web-es-wikipedia-org-9c4c56`); el nombre del programa está en la propia fuente,
+        así que un índice pequeño de palabras basta: sin leer los textos. Se construye una
+        vez y se rehace si la mente crece: absorber un programa es lo único que lo cambia."""
+        if self._programas is not None and self._programas_largo == len(self.hippo):
+            return self._programas
+        idx: dict[str, list[str]] = {}
+        for fuente in sorted({e.source for e in self.hippo.events()
+                              if e.source.startswith(MARCA_PROGRAMA)}):
+            for p in _palabras(fuente):
+                if fuente not in idx.setdefault(p, []):
+                    idx[p].append(fuente)
+        self._programas = idx
+        self._programas_largo = len(self.hippo)
+        return idx
+
+    def fuentes_nombradas(self, query: str) -> set[str]:
+        """Las fuentes `rea:` cuyo programa nombra la pregunta (ninguna palabra suelta no cuenta)."""
+        nombres = self.nombre_de_programa()
+        if not nombres:
+            return set()
+        touch: set[str] = set()
+        for p in _palabras(query):
+            touch.update(nombres.get(p, ()))
+        return touch
 
     def estadisticas(self) -> dict:
         """Qué motor gana y con qué señal: la orquesta también se mide."""
@@ -106,7 +154,9 @@ class Thalamus:
                           "peso_propio": motor in self.pesos_motor}
         return out
 
-    def candidates(self, query: str, k: int | None = None, cola: bool = False) -> list[tuple[Event, np.ndarray]]:
+    def candidates(self, query: str, k: int | None = None, cola: bool = False,
+                   programa: bool = False) -> list[tuple[Event, np.ndarray]]:
+
         """Candidatos con su rasgo, en dos capas: la **cabeza** (pool corto y preciso) y la **cola**
         (pool ancho, sólo si se pide `cola`).
 
@@ -140,6 +190,25 @@ class Thalamus:
             for e, _ in self.bm25.search(query, self.k_cola):
                 if e.id not in found and self.hippo.get(e.id) is not None:
                     found[e.id] = (e, float(self.hippo.vector(e.id) @ q), 0)
+        # La palanca del programa nombrado: si la pregunta nombra algo que la mente ha mirado con
+        # el espejo, ese conocimiento entra en el pool aunque el pool corto no lo trajera — es el
+        # caso exacto en el que la mente falla (medido): con 5.768 recuerdos, los 226 del pool no
+        # traían ni uno de los 194 trozos del programa nombrado. Se trae lo mejor que la propia
+        # fuente tiene (16 al máximo, por similitud con la pregunta) y cuenta como cabeza: es
+        # conocimiento preciso, no relleno. La subida en el ranking la hace `rank`, no aquí.
+        if programa:
+            nombradas = self.fuentes_nombradas(query)
+            if nombradas:
+                propios: list[tuple[float, Event]] = []
+                for fuente in nombradas:
+                    for e in self.hippo.por_fuente(fuente, limite=200):
+                        if e.id not in found:
+                            propios.append((float(self.hippo.vector(e.id) @ q), e))
+                propios.sort(key=lambda t: -t[0])
+                entra = propios[:16]
+                for d, e in entra:
+                    found[e.id] = (e, d, 0)
+                cabeza.update(e.id for _, e in entra)
         self._cabeza = cabeza              # la cabeza es lo que reveló el pool corto; el resto es cola
         order = sorted(found, key=lambda i: -found[i][1])
         drank = {i: r for r, i in enumerate(order)}
@@ -159,9 +228,36 @@ class Thalamus:
         return max(self.k, int(budget / self.tokens_por_recuerdo) + 1)
 
     def rank(self, query: str, motor: str | None = None, budget: int | None = None) -> list[tuple[Event, float, np.ndarray]]:
-        cands = self.candidates(query, k=self.k_para(budget if budget is not None else 0), cola=True)
+        cands = self.candidates(query, k=self.k_para(budget if budget is not None else 0), cola=True,
+                                programa=True)
         w = self.pesos(motor)
-        return sorted(((e, float(x @ w), x) for e, x in cands), key=lambda t: -t[1])
+        # La palanca del programa nombrado (medida en el banco del espejo, 23-oct): si la pregunta
+        # nombra un programa que la mente ha mirado, el conocimiento de ESE programa va por encima
+        # del resto, y el del resto de programas no se los lleva. El fallo que arregla es real:
+        # «¿Qué funciones de out se llaman más?» la contestaba el informe de OTRO programa (mem0),
+        # que con la misma malla («el corazón: las funciones más llamadas») se parecía más a la
+        # pregunta que el informe del programa nombrado — y el número del banco cambiaba de un día
+        # para otro según qué malla se citaba de lado. La subida no inventa magnitudes: el
+        # programa nombrado va un 5 % por encima del líder de fuera y su orden interior lo pone
+        # el significado (lo de abajo), no el resto de rasgos.
+        nombradas = self.fuentes_nombradas(query)
+        if not nombradas:
+            return sorted(((e, float(x @ w), x) for e, x in cands), key=lambda t: -t[1])
+        punt = {e.id: float(x @ w) for e, x in cands}
+        propios = [(e, x) for e, x in cands if e.source in nombradas]
+        if not punt or not propios:
+            return sorted(((e, float(x @ w), x) for e, x in cands), key=lambda t: -t[1])
+        top = max(punt.values())
+        # La subida no inventa magnitudes: el programa nombrado va por encima del líder de fuera
+        # (un 5 % por encima del mejor) y el orden INTERIOR lo pone el significado (el primer
+        # rasgo es la similitud de la Lente). Medido y dicho por qué: con la subida uniforme el
+        # orden interior quedaba en manos del léxico, y los trozos-lista («Ficheros del programa
+        # (1 de 6)», que repiten la palabra 100 veces) se comían el presupuesto antes del trozo
+        # que traía el número que la pregunta pedía («JavaScript analizados: 93»).
+        escala = top * 1.05
+        for e, x in propios:
+            punt[e.id] = escala + float(x[0])
+        return sorted(((e, punt[e.id], x) for e, x in cands), key=lambda t: -t[1])
 
     def compose(self, query: str, budget: int, explore: bool = False,
                 motor: str | None = None) -> tuple[str, int, list[str]]:
