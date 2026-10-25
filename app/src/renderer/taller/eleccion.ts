@@ -6,6 +6,7 @@ import type { TareaTaller } from '../lib/bridge'
 import { explicarError } from './vista'
 import type { MotorTaller, OpcionMotor } from '../lib/bridge'
 import { cuentaComoFallo, motorSinSalida, SIN_SALIDA_MS } from '../../main/taller/fallos'
+import { GRATIS } from '../../main/taller/gratis'
 
 export type Candidato = { motor: string; motorNombre: string; modelo: string; modeloNombre: string; gratis: boolean }
 export type Veredicto = { motor: string; modelo: string | null; exito: boolean; error?: string; tarea?: string }
@@ -28,7 +29,7 @@ export function candidatosDe(motores: Pick<MotorTaller, 'id' | 'nombre' | 'insta
   return motores.filter((m) => m.instalado).flatMap((m) => {
     const o = (opciones[m.id] ?? []).find((x) => x.id === 'model')
     return (o?.valores ?? []).filter((v) => !caidos.includes(v.id))
-      .map((v) => ({ motor: m.id, motorNombre: m.nombre, modelo: v.id, modeloNombre: v.nombre, gratis: /free/i.test(v.id) }))
+      .map((v) => ({ motor: m.id, motorNombre: m.nombre, modelo: v.id, modeloNombre: v.nombre, gratis: GRATIS.test(v.id) }))
   })
 }
 

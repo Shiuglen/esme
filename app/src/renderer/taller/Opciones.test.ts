@@ -31,3 +31,10 @@ describe('configInicial con modelos caídos', () => {
     expect(configInicial([modelo('opencode/exo-free')], {}, ['opencode/exo-free'])).toEqual({ model: 'opencode/step-5-preview-free' })
   })
 })
+
+describe('qué es gratis al proponer el modelo: la regla del Taller (gratis.ts)', () => {
+  it('un modelo que el catálogo marca como gratis (#gratis) ya es gratis: no se cambia por otro', () => {
+    const o = [{ id: 'model', nombre: 'Modelo', actual: 'cerebras/llama3.1-8b#gratis', valores: [{ id: 'cerebras/llama3.1-8b#gratis', nombre: 'Llama' }, { id: 'openrouter/qwen/qwen3-coder:free', nombre: 'Qwen' }] }]
+    expect(configInicial(o, {})).toEqual({})
+  })
+})
