@@ -1,6 +1,8 @@
 // Canales IPC del Taller: motores detectados, tareas, permisos, diff y eventos en vivo hacia las ventanas.
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { mcpDeEsme } from './mente/cliente'
+import { equipoActivo } from './equipo/activo'
+import { vigiaTablero } from './equipo/equipo'
 import { spawn } from 'node:child_process'
 import { access, constants, mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -285,11 +287,14 @@ export function aprenderEquipo() {
   return taller?.aprenderEquipo() ?? Promise.resolve()
 }
 
+// Una tarea nacida del tablero del equipo cuenta al equipo cómo acabó (equipo/equipo.ts).
+const vigia = vigiaTablero(equipoActivo)
+
 export function registerTaller(o: { brainInfo: () => { url: string; token: string } | null }) {  const t = new Taller({
     dir: join(app.getPath('userData'), 'taller'),
     // Esme trabaja dentro de la app; los demás motores, por ACP
     abrirSesion: (x) => (x.comando === MOTOR_PROPIO ? abrirSesionPropia(x, depsPropio) : abrirSesionACP(x)),
-    emitir: (canal, dato) => emitir(`taller:${canal}`, dato),
+    emitir: (canal, dato) => { if (canal === 'cambio') void vigia(dato as Parameters<typeof vigia>[0]); emitir(`taller:${canal}`, dato) },
     mcp: () => mcpDeEsme(o.brainInfo()),
     // La herencia: la mente a la que el Taller le pregunta qué sabe del encargo antes de la primera pregunta.
     mente: () => o.brainInfo(),
