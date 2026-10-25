@@ -32,6 +32,8 @@ const MAX_LENTAS = 3
 const CASCADAS = 8   // los turnos que la vista enseña
 const MAX_BARRAS = 120   // en un turno con cientos de herramientas, las más largas: el resto se cuenta, no se pinta
 const FINAL = new Set(['completed', 'failed'])
+// lo que un motor anuncia al abrir su sesión, antes de tu primer mensaje: no abre turno
+const ANUNCIOS = new Set(['opciones', 'uso', 'contexto'])
 
 /** Une los tramos que se pisan: [[0,10],[5,20]] → [[0,20]]. */
 function unir(ts: Tramo[]): Tramo[] {
@@ -143,6 +145,7 @@ export function trazaDe(eventos: EventoGuardado[]): Traza {
   let tu: Turno | undefined
   for (const e of eventos) {
     if (e.tipo === 'usuario') tu = nuevo(primeraLinea(e.texto))
+    else if (!tu && ANUNCIOS.has(e.tipo)) continue
     tu ??= nuevo('')
     tu.eventos.push(e)
     switch (e.tipo) {
