@@ -19,6 +19,7 @@ import { Bienvenida } from '../paginas/Bienvenida'
 import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
+import { AvisoRelevo } from '../taller/AvisoRelevo'
 import { TarjetaRepeticion } from '../taller/Repeticion'
 import { FormaPlantilla } from '../taller/NuevaTarea'
 import { plantillaDeRepeticion } from '../../main/taller/de-repeticion'
@@ -177,6 +178,21 @@ function PiezaRepite() {
   )
 }
 
+/** El relevo automático a la vista: la tarea que se quedó sin cuota, la que siguió y una del medio de la cadena. */
+function PiezaRelevo() {
+  const [visto, setVisto] = useState('')
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[720px] gap-4">
+        {[{ relevoA: 'qw1' }, { relevoDe: 'oc1' }, { relevoDe: 'oc1', relevoA: 'cl1' }].map((t, i) => (
+          <div key={i} className="vidrio rounded-4 border pb-3"><AvisoRelevo t={t} onIrA={setVisto} /></div>
+        ))}
+        <p className="m-0 text-[12px] text-texto-3">Pulsado: {visto || 'nada'}</p>
+      </div>
+    </div>
+  )
+}
+
 function PiezaArena() {
   const ahora = Date.now()
   const tarea = (id: string, rol: string, motor: string, modelo: string, mas: number, ficheros: string[], extra: object = {}): TareaTaller => ({
@@ -252,7 +268,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }
