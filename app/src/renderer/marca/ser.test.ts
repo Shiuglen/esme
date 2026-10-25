@@ -1,7 +1,7 @@
 // El nacimiento es determinista: mismo atlas y semilla, misma criatura; distinta semilla, bichito distinto.
 import { describe, expect, it } from 'vitest'
 import type { Firma } from './sello'
-import { nacer, huella, rio } from './ser'
+import { nacer, huella, rio, semillaDeMotor } from './ser'
 
 const firma: Firma = [
   { id: 0, label: 'motores', x: 0.2, y: 0.3, size: 3 },
@@ -53,5 +53,12 @@ describe('nacer', () => {
     // la trama son los temas del trozo: en 0–100 y dentro del cuerpo
     expect(f.asientos.length).toBeGreaterThan(0)
     for (const [x, y] of f.asientos) { expect(x).toBeGreaterThanOrEqual(10); expect(x).toBeLessThanOrEqual(90); expect(y).toBeGreaterThan(15); expect(y).toBeLessThan(90) }
+  })
+})
+
+describe('la cara de cada motor', () => {
+  it('cada motor ajeno, su bichito; Esme, su motor propio, tiene la cara de la casa', () => {
+    expect(semillaDeMotor('opencode')).toBe('motor:opencode')
+    expect(semillaDeMotor('esme')).toBe('la-casa')
   })
 })
