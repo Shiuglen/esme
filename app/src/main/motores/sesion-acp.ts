@@ -15,9 +15,10 @@ export type EventoMotor =
   | { tipo: 'plan'; pasos: { texto: string; estado: string }[] }
   | { tipo: 'contexto'; usado: number; total: number; coste?: { cantidad: number; moneda: string } }
   | { tipo: 'opciones'; opciones: OpcionConfig[] }
-  | { tipo: 'usuario'; texto: string } | { tipo: 'fin'; motivo: string; ms: number } | { tipo: 'fallo'; mensaje: string } | { tipo: 'reintento'; ms: number; motivo: string } | { tipo: 'aprobado'; titulo: string; clase?: string }   // solo los emite el runtime del Taller, nunca la sesión ACP
+  | { tipo: 'usuario'; texto: string } | { tipo: 'fin'; motivo: string; ms: number; tokens?: { entrada: number; salida: number; pensamiento: number } } | { tipo: 'fallo'; mensaje: string } | { tipo: 'reintento'; ms: number; motivo: string } | { tipo: 'aprobado'; titulo: string; clase?: string }   // solo los emite el runtime del Taller, nunca la sesión ACP
   | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number }
   | { tipo: 'herencia'; tokens: number; recuerdos: number }   // lo que la mente le pasó al motor antes de su primera pregunta
+  | { tipo: 'permiso'; titulo: string; clase?: string; concedido: boolean; ms: number }   // tu respuesta a un permiso y cuánto te esperó (solo el Taller)
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>
   config?: Record<string, string>   // id de opción → valor deseado; se aplica antes de cada pregunta

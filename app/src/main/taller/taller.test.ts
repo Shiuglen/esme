@@ -65,8 +65,8 @@ describe('Taller', () => {
     expect(ops.crear).toHaveBeenCalledWith(expect.objectContaining({ carpeta: '/proyecto', id: tarea.id, dirCopias: join(dir, 'copias') }))
     expect(s.abrir).toHaveBeenCalledWith(expect.objectContaining({ comando: 'falso', args: ['acp'], cwd: join(dir, 'copias', tarea.id), mcp: { nombre: 'esme', url: 'http://x/mcp', token: 'tok' } }))
     const ev = await t!.eventos(tarea.id)
-    expect(ev[0]).toEqual({ tipo: 'usuario', texto: '  \nArregla el bug\nmás detalle' })
-    expect(ev[1]).toEqual({ tipo: 'texto', texto: 'hola' })
+    expect(ev[0]).toMatchObject({ tipo: 'usuario', texto: '  \nArregla el bug\nmás detalle' })
+    expect(ev[1]).toMatchObject({ tipo: 'texto', texto: 'hola' })
     expect(ev.at(-1)).toMatchObject({ tipo: 'fin', motivo: 'end_turn' })
     expect(emisiones.filter((e) => e.canal === 'evento').map((e) => e.dato.evento.tipo)).toEqual(['usuario', 'texto', 'fin'])
     expect(emisiones.filter((e) => e.canal === 'evento').map((e) => e.dato.n)).toEqual([0, 1, 2])
@@ -163,6 +163,87 @@ describe('Taller', () => {
       await esperar(t.id, 'error')
       await new Promise((ok) => setTimeout(ok, 100))
       expect(siguiente).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('la traza: cada evento lleva su hora, cada turno sus tokens, y tu espera queda anotada', () => {
+    it('los eventos llevan su hora; los trozos de texto, solo un latido por segundo (son decenas de miles)', async () => {
+      const s = sesiones(async (o) => {
+        reloj = 1200; o.alEvento({ tipo: 'texto', texto: 'a' })
+        reloj = 2100; o.alEvento({ tipo: 'texto', texto: 'b' })
+        reloj = 2200; o.alEvento({ tipo: 'pensamiento', texto: 'c' })
+        reloj = 2300; o.alEvento({ tipo: 'herramienta', id: 'h1', titulo: 'Leer a.ts', estado: 'pending', clase: 'read' })
+        return 'end_turn'
+      })
+      const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      const ev = await t!.eventos(tarea.id)
+      const de = (tipo: string, texto?: string) => ev.find((e) => e.tipo === tipo && (texto === undefined || (e as { texto?: string }).texto === texto))
+      expect(de('usuario')?.ts).toBe(1000)
+      expect(de('texto', 'a')?.ts).toBeUndefined()   // a 200 ms del anterior: sin latido
+      expect(de('texto', 'b')?.ts).toBe(2100)        // ya pasó un segundo
+      expect(de('pensamiento', 'c')?.ts).toBeUndefined()
+      expect(de('herramienta')?.ts).toBe(2300)       // lo que no es un trozo, siempre
+      expect(de('fin')).toMatchObject({ ts: 2300, ms: 1300 })
+    })
+
+    it('cada turno cierra con sus tokens: los mismos que anota la app, aunque el motor los mande acumulados', async () => {
+      const s = sesiones(async (o, _texto, n) => { o.alEvento({ tipo: 'uso', entrada: n === 0 ? 1000 : 1500, salida: n === 0 ? 100 : 160 }); return 'end_turn' })
+      const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      await t!.seguir(tarea.id, 'otra cosa')
+      await vi.waitFor(() => expect(t!.lista()[0].turnos).toBe(2), { timeout: 3000 })
+      const fines = (await t!.eventos(tarea.id)).filter((e) => e.tipo === 'fin')
+      expect(fines.map((f) => (f as { tokens?: unknown }).tokens)).toEqual([{ entrada: 1000, salida: 100, pensamiento: 0 }, { entrada: 500, salida: 60, pensamiento: 0 }])
+      expect(t!.lista()[0].uso).toMatchObject({ entrada: 1500, salida: 160 })
+    })
+
+    it('tu espera al dar (o negar) un permiso queda anotada, con su clase', async () => {
+      const op = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }]
+      const s = sesiones(async (o) => {
+        await o.alPedirPermiso({ titulo: 'npm test', clase: 'execute', opciones: op })
+        await o.alPedirPermiso({ titulo: 'rm -rf build', clase: 'execute', opciones: op })
+        return 'end_turn'
+      })
+      const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
+      await esperar(tarea.id, 'esperando')
+      reloj += 120_000; t!.responder(tarea.id, 'si')
+      await vi.waitFor(() => expect(t!.lista()[0].permiso?.titulo).toBe('rm -rf build'), { timeout: 3000 })
+      reloj += 5_000; t!.responder(tarea.id, 'no')
+      await esperar(tarea.id, 'lista')
+      expect((await t!.eventos(tarea.id)).filter((e) => e.tipo === 'permiso')).toEqual([
+        expect.objectContaining({ titulo: 'npm test', clase: 'execute', concedido: true, ms: 120_000 }),
+        expect.objectContaining({ titulo: 'rm -rf build', clase: 'execute', concedido: false, ms: 5_000 }),
+      ])
+    })
+
+    it('la traza de la tarea sale del Taller ya resumida: tus esperas, sus herramientas y lo que gastó', async () => {
+      const op = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }]
+      const s = sesiones(async (o) => {
+        o.alEvento({ tipo: 'herramienta', id: 'h1', titulo: 'npm test', estado: 'pending', clase: 'execute' })
+        await o.alPedirPermiso({ titulo: 'npm test', clase: 'execute', opciones: op })
+        reloj += 4000; o.alEvento({ tipo: 'herramienta', id: 'h1', estado: 'completed' })
+        o.alEvento({ tipo: 'uso', entrada: 900, salida: 90 })
+        return 'end_turn'
+      })
+      const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Pasa los tests' })
+      await esperar(tarea.id, 'esperando')
+      reloj += 30_000; t!.responder(tarea.id, 'si')
+      await esperar(tarea.id, 'lista')
+      const traza = await t!.traza(tarea.id)
+      expect(traza.turnos).toEqual([expect.objectContaining({ n: 1, pedido: 'Pasa los tests', herramientas: 1, tokens: { entrada: 900, salida: 90, pensamiento: 0 } })])
+      expect(traza.turnos[0].tiempo).toMatchObject({ espera: 30_000, herramientas: 4000 })
+      expect(traza.lentas).toEqual([{ titulo: 'npm test', clase: 'execute', ms: 4000 }])
+    })
+
+    it('lo que no contestaste tú (parar con un permiso pendiente) no se anota como tu respuesta', async () => {
+      const op = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }]
+      const s = sesiones(async (o) => ((await o.alPedirPermiso({ titulo: 'npm test', clase: 'execute', opciones: op })) === 'cancelar' ? 'cancelled' : 'end_turn'))
+      const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
+      await esperar(tarea.id, 'esperando')
+      await t!.parar(tarea.id)
+      await esperar(tarea.id, 'parada')
+      expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'permiso')).toBe(false)
     })
   })
 
@@ -446,7 +527,7 @@ describe('Taller', () => {
       expect(vistos[0]).toContain('el proyecto usa vitest')
       expect(vistos[0]).toContain('Arregla el examen')
       const ev = await t!.eventos(tarea.id)
-      expect(ev.find((e) => e.tipo === 'herencia')).toEqual({ tipo: 'herencia', tokens: 812, recuerdos: 2 })
+      expect(ev.find((e) => e.tipo === 'herencia')).toMatchObject({ tipo: 'herencia', tokens: 812, recuerdos: 2 })
       await t!.seguir(tarea.id, 'otra cosa')
       await esperar(tarea.id, 'lista')
       expect(vistos[1]).toBe('otra cosa')   // el segundo turno no repite la herencia
@@ -556,7 +637,7 @@ describe('Taller', () => {
     await esperar(tarea.id, 'error')
     expect(t!.lista()[0]).toMatchObject({ error: 'No se pudo lanzar el motor «falso»: ENOENT' })
     expect(t!.lista()[0].fin).toBeDefined()
-    expect((await t!.eventos(tarea.id)).at(-1)).toEqual({ tipo: 'fallo', mensaje: 'No se pudo lanzar el motor «falso»: ENOENT' })
+    expect((await t!.eventos(tarea.id)).at(-1)).toMatchObject({ tipo: 'fallo', mensaje: 'No se pudo lanzar el motor «falso»: ENOENT' })
   })
 
   it('si el motor muere a mitad, la tarea pasa a error y nunca se queda trabajando', async () => {
@@ -581,7 +662,7 @@ describe('Taller', () => {
     expect(t!.lista()[0].fin).toBeDefined()
     expect(s.abrir).toHaveBeenCalledTimes(1)
     const usuarios = (await t!.eventos(tarea.id)).filter((e) => e.tipo === 'usuario')
-    expect(usuarios).toEqual([{ tipo: 'usuario', texto: 'uno' }, { tipo: 'usuario', texto: 'dos' }])
+    expect(usuarios).toMatchObject([{ tipo: 'usuario', texto: 'uno' }, { tipo: 'usuario', texto: 'dos' }])
   })
 
   it('seguir tras un error reabre la sesión en la misma copia con resolverMotor', async () => {
@@ -632,7 +713,7 @@ describe('Taller', () => {
     expect(b.lista()[0]).toMatchObject({ id: tarea.id, estado: 'parada', permiso: null })
     expect(b.lista()[0].copia).not.toBeNull()
     const ev = await b.eventos(tarea.id)
-    expect(ev).toEqual([{ tipo: 'usuario', texto: 'x' }, { tipo: 'texto', texto: 'medio' }])
+    expect(ev).toMatchObject([{ tipo: 'usuario', texto: 'x' }, { tipo: 'texto', texto: 'medio' }])
   })
 
   it('integración: el agente falso trabaja de verdad en una carpeta nueva', async () => {

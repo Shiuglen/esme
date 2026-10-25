@@ -18,6 +18,7 @@ import { Revision, type AccionesRevision } from './Revision'
 import { Arena } from './Arena'
 import { CadenaComite } from './CadenaComite'
 import { Forja } from './Forja'
+import { Desglose } from './Desglose'
 import { VistaPrevia } from './VistaPrevia'
 import { contarLineas } from './diff'
 import type { Eleccion } from './eleccion'
@@ -121,7 +122,7 @@ const ICONO_CLASE: Record<string, LucideIcon> = {
 const PERMISO: Record<string, string> = { allow_once: 'Permitir', allow_always: 'Permitir siempre', reject_once: 'Rechazar', reject_always: 'Rechazar siempre' }
 
 
-export type Pestana = 'vivo' | 'revision' | 'previa' | 'arena'
+export type Pestana = 'vivo' | 'revision' | 'previa' | 'traza' | 'arena'
 /** Lo que pasó y qué puedes hacer, cuando una tarea acaba en error. Tras una negativa, los que sí pueden (desde cero) y el
  *  parlamento; tras la cuota o la cuenta, si el relevo no siguió, a quién pasarle lo hecho (el relevo a mano). */
 export function TarjetaError({ t, login, onTerminal, pueden, comoSigue, onElegir, oficios, onParlamentar }: {
@@ -256,10 +257,10 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
           </div>
         )}
         <nav className="mt-3 flex items-center gap-1 border-b border-linea/70 pb-1" aria-label="Vista de la tarea">
-          {(['vivo', 'revision', 'previa', ...(arena && arena.tareas.length > 1 ? ['arena' as const] : [])] as Pestana[]).map((p) => (
+          {(['vivo', 'revision', 'previa', 'traza', ...(arena && arena.tareas.length > 1 ? ['arena' as const] : [])] as Pestana[]).map((p) => (
             <button key={p} type="button" onClick={() => setPestana(p)} aria-current={pestana === p}
               className={cn('relative h-8 rounded-2 px-3 text-[13px] transition-colors', pestana === p ? 'text-texto' : 'text-texto-3 hover:text-texto-2')}>
-              {p === 'vivo' ? 'En vivo' : p === 'revision' ? 'Revisión' : p === 'previa' ? 'Vista previa' : 'Arena'}
+              {p === 'vivo' ? 'En vivo' : p === 'revision' ? 'Revisión' : p === 'previa' ? 'Vista previa' : p === 'traza' ? 'Desglose' : 'Arena'}
               {p === 'arena' && arena && <span className="ml-1.5 rounded-full bg-s3 px-1.5 text-[11px] tabular-nums text-texto-2">{arena.tareas.length}</span>}
               {p === 'revision' && !!t.cambios?.ficheros && <span className="ml-1.5 rounded-full bg-s3 px-1.5 text-[11px] tabular-nums text-texto-2">{t.cambios.ficheros}</span>}
               {pestana === p && (
@@ -275,7 +276,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
       <AvisoRelevo t={t} onIrA={onIrA} />
       <TarjetaError t={t} login={login} onTerminal={onTerminal} pueden={pueden} comoSigue={comoSigue} onElegir={onElegir} oficios={oficios} onParlamentar={onParlamentar} />
       <div className="min-h-0 flex-1">
-        {pestana === 'arena' && arena ? <Arena {...arena} actual={t.id} /> : pestana === 'previa' ? <VistaPrevia t={t} linea={linea} onPedir={onSeguir} /> : pestana === 'revision' ? <Revision t={t} linea={linea} acciones={revision} /> : <EnVivo t={t} linea={linea} />}
+        {pestana === 'arena' && arena ? <Arena {...arena} actual={t.id} /> : pestana === 'previa' ? <VistaPrevia t={t} linea={linea} onPedir={onSeguir} /> : pestana === 'revision' ? <Revision t={t} linea={linea} acciones={revision} /> : pestana === 'traza' ? <Desglose t={t} /> : <EnVivo t={t} linea={linea} />}
       </div>
 
       <Forja t={t} />
