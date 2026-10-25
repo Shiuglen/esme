@@ -218,7 +218,7 @@ type ElectronApi = {
     desactiva(id: string): Promise<{ ok: true; modulos: VistaModulo[] } | { ok: false; error: string }>
   }
   hilos: { lista(): Promise<ResumenHilo[]>; leer(id: string): Promise<Hilo | null>; guardar(h: Hilo): Promise<boolean>; borrar(id: string): Promise<boolean>; buscar(q: string): Promise<(ResumenHilo & { trozo: string })[]>; nuevoId(): Promise<string> }
-  equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo> }
+  equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo>; compartir(texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }> }
   licencia: { estado(): Promise<EstadoPlan>; activar(c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }>; quitar(): Promise<EstadoPlan> }
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
@@ -485,6 +485,7 @@ export const bridge = {
     estado: async (): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.estado() : { conectado: false }),
     unirse: async (c: string): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.unirse(c) : { conectado: false, motivo: 'Solo en la app de escritorio.' }),
     salir: async (): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.salir() : { conectado: false }),
+    compartir: async (texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }> => (isElectron() ? window.daimon!.equipo.compartir(texto, kind) : { ok: false, error: 'Solo en la app de escritorio.' }),
   },
   licencia: {
     estado: async (): Promise<EstadoPlan> => (isElectron() ? window.daimon!.licencia.estado() : { plan: 'gratis', nombre: 'Gratis' }),
