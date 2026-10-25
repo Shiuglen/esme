@@ -1,5 +1,6 @@
 // El detalle de una tarea: qué se pidió, qué hace el motor en vivo (plan, herramientas, texto), los permisos que pide,
 // los cambios en su copia y cómo seguir. Descartar es en dos pasos: borra la copia y su rama, y eso no se deshace.
+import { AvisoRelevo } from './AvisoRelevo'
 import { TintaVista, tintaDeTarea } from '../marca/PuntoVista'
 import AILoadingState from '../ui/ai-loading'
 import { pasosDe } from '../paginas/mando'
@@ -121,7 +122,7 @@ const PERMISO: Record<string, string> = { allow_once: 'Permitir', allow_always: 
 
 
 export type Pestana = 'vivo' | 'revision' | 'previa' | 'arena'
-export function Detalle({ t, linea, login = '', onSeguir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, onReencarnarCon, oficios, onParlamentar, ahora = Date.now() }: {
+export function Detalle({ t, linea, login = '', onSeguir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, onReencarnarCon, oficios, onParlamentar, onIrA, ahora = Date.now() }: {
   ahora?: number
   t: TareaTaller; linea: ItemLinea[] | undefined; login?: string; onTerminal(): void; revision: AccionesRevision; onPestana?(p: Pestana): void
   arena?: Omit<React.ComponentProps<typeof Arena>, 'actual'>; pedida?: { p: Pestana; n: number } | null
@@ -129,6 +130,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onResponder, onParar, 
   onDeshacerTurno(): Promise<boolean> | void
   onConfigurar(opcion: string, valor: string): void
   pueden?: Eleccion[]; onReencarnarCon?(e: Eleccion): void
+  onIrA?(id: string): void   // el relevo automático: ir a la tarea que siguió (o a la de antes)
   oficios?: Rol[]; onParlamentar?(relevos: Relevo[]): Promise<ResultadoParlamento>   // el parlamento: la puerta sólo se instala en el error de negativa
 }) {
   const muelle = useMuelle({ stiffness: 500, damping: 40 })
@@ -230,6 +232,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onResponder, onParar, 
         </nav>
       </header>
 
+      <AvisoRelevo t={t} onIrA={onIrA} />
       {t.estado === 'error' && t.error && (() => {
         const x = explicarError(t.error, t.motorNombre, login)
         return x && (
