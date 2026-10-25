@@ -45,20 +45,25 @@ describe('las manos de Esme en la copia', () => {
     expect(await manos().buscar({ patron: 'reloj' })).toEqual(['src/reloj.ts:2: // el reloj'])
   })
   it('escribir y editar piden permiso como «edit»; sin él, no tocan nada', async () => {
-    await manos().escribir({ ruta: 'src/nuevo/a.ts', contenido: 'hola' })
+    const h = manos()
+    await h.escribir({ ruta: 'src/nuevo/a.ts', contenido: 'hola' })
     expect(await readFile(join(copia, 'src', 'nuevo', 'a.ts'), 'utf8')).toBe('hola')
     responder = false
-    await expect(manos().editar({ ruta: 'src/reloj.ts', viejo: '12:00', nuevo: '12:01' })).rejects.toThrow(/permiso/)
+    await h.leer({ ruta: 'src/reloj.ts' })
+    await expect(h.editar({ ruta: 'src/reloj.ts', viejo: '12:00', nuevo: '12:01' })).rejects.toThrow(/permiso/)
     expect(await readFile(join(copia, 'src', 'reloj.ts'), 'utf8')).toContain('12:00')
     expect(permisos.map((p) => p.clase)).toEqual(['edit', 'edit'])
   })
   it('editar cambia un trozo que aparece una vez; si no está, o está varias veces sin pedirlo, lo dice', async () => {
-    await manos().editar({ ruta: 'src/reloj.ts', viejo: '12:00', nuevo: '12:01' })
+    const h = manos()
+    await h.leer({ ruta: 'src/reloj.ts' })
+    await h.editar({ ruta: 'src/reloj.ts', viejo: '12:00', nuevo: '12:01' })
     expect(await readFile(join(copia, 'src', 'reloj.ts'), 'utf8')).toContain('12:01')
-    await expect(manos().editar({ ruta: 'src/reloj.ts', viejo: 'no está', nuevo: 'x' })).rejects.toThrow(/no aparece/)
+    await expect(h.editar({ ruta: 'src/reloj.ts', viejo: 'no está', nuevo: 'x' })).rejects.toThrow(/no aparece/)
     await writeFile(join(copia, 'b.ts'), 'a a a')
-    await expect(manos().editar({ ruta: 'b.ts', viejo: 'a', nuevo: 'b' })).rejects.toThrow(/aparece 3 veces/)
-    await manos().editar({ ruta: 'b.ts', viejo: 'a', nuevo: 'b', todas: true })
+    await h.leer({ ruta: 'b.ts' })
+    await expect(h.editar({ ruta: 'b.ts', viejo: 'a', nuevo: 'b' })).rejects.toThrow(/aparece 3 veces/)
+    await h.editar({ ruta: 'b.ts', viejo: 'a', nuevo: 'b', todas: true })
     expect(await readFile(join(copia, 'b.ts'), 'utf8')).toBe('b b b')
   })
   it('ejecutar pide permiso como «execute», corre en la copia y devuelve su salida; si falla, falla con ella', async () => {
@@ -117,7 +122,9 @@ describe('leer v2: lo justo, numerado y sin llenar el contexto (OpenCode, Gemini
 describe('editar v2: la escalera de tolerancia, solo si queda una coincidencia (OpenCode, Codex, Aider, Goose, Cline)', () => {
   const editarEn = async (fichero: string, contenido: string, viejo: string, nuevo: string, todas?: boolean) => {
     await writeFile(join(copia, fichero), contenido)
-    const r = await manos().editar({ ruta: fichero, viejo, nuevo, ...(todas ? { todas } : {}) })
+    const h = manos()
+    await h.leer({ ruta: fichero })
+    const r = await h.editar({ ruta: fichero, viejo, nuevo, ...(todas ? { todas } : {}) })
     return { r, queda: await readFile(join(copia, fichero), 'utf8') }
   }
   it('exacto: devuelve el cambio como un mini-diff con sus números de línea', async () => {
@@ -141,7 +148,8 @@ describe('editar v2: la escalera de tolerancia, solo si queda una coincidencia (
   })
   it('si un nivel tolerante da dos sitios, no adivina: lo dice', async () => {
     await writeFile(join(copia, 'e.ts'), '  x()\n    x()\n')
-    await expect(manos().editar({ ruta: 'e.ts', viejo: 'x()  ', nuevo: 'y()' })).rejects.toThrow(/aparece 2 veces/)
+    const h = manos(); await h.leer({ ruta: 'e.ts' })
+    await expect(h.editar({ ruta: 'e.ts', viejo: 'x()  ', nuevo: 'y()' })).rejects.toThrow(/aparece 2 veces/)
   })
   it('respeta los finales de línea de Windows y la marca BOM', async () => {
     expect((await editarEn('f.txt', 'a\r\nb\r\n', 'a\nb', 'x\ny')).queda).toBe('x\r\ny\r\n')
@@ -149,18 +157,49 @@ describe('editar v2: la escalera de tolerancia, solo si queda una coincidencia (
   })
   it('lo que no tiene sentido lo dice antes de pedir permiso: iguales, o el cambio ya está hecho', async () => {
     await writeFile(join(copia, 'h.ts'), 'const h = "12:01"\n')
-    await expect(manos().editar({ ruta: 'h.ts', viejo: 'x', nuevo: 'x' })).rejects.toThrow(/iguales/)
-    await expect(manos().editar({ ruta: 'h.ts', viejo: 'const h = "12:00"', nuevo: 'const h = "12:01"' })).rejects.toThrow(/ya está hecho/)
+    const h = manos(); await h.leer({ ruta: 'h.ts' })
+    await expect(h.editar({ ruta: 'h.ts', viejo: 'x', nuevo: 'x' })).rejects.toThrow(/iguales/)
+    await expect(h.editar({ ruta: 'h.ts', viejo: 'const h = "12:00"', nuevo: 'const h = "12:01"' })).rejects.toThrow(/ya está hecho/)
     expect(permisos).toEqual([])
   })
   it('si no aparece, enseña lo más parecido con su número de línea para que vuelva a intentarlo bien', async () => {
     await writeFile(join(copia, 'i.ts'), 'import x from "y"\nexport const hora = () => "12:00"\nexport default hora\n')
-    await expect(manos().editar({ ruta: 'i.ts', viejo: 'export const horas = () => "12:00"', nuevo: 'z' }))
+    const h = manos(); await h.leer({ ruta: 'i.ts' })
+    await expect(h.editar({ ruta: 'i.ts', viejo: 'export const horas = () => "12:00"', nuevo: 'z' }))
       .rejects.toThrow(/no aparece en i\.ts[\s\S]*Lo más parecido:\n {2}2: export const hora = \(\) => "12:00"/)
   })
   it('si aparece varias veces sin pedir todas, dice dónde (las líneas)', async () => {
     await writeFile(join(copia, 'j.ts'), 'x\ny\nx\ny\nx\n')
-    await expect(manos().editar({ ruta: 'j.ts', viejo: 'x', nuevo: 'z' })).rejects.toThrow('El trozo aparece 3 veces en j.ts (líneas 1, 3 y 5): da más contexto para que sea único, o pide cambiarlas todas.')
+    const h = manos(); await h.leer({ ruta: 'j.ts' })
+    await expect(h.editar({ ruta: 'j.ts', viejo: 'x', nuevo: 'z' })).rejects.toThrow('El trozo aparece 3 veces en j.ts (líneas 1, 3 y 5): da más contexto para que sea único, o pide cambiarlas todas.')
+  })
+})
+
+describe('leer antes de escribir, y si cambió, otra vez (Qwen Code, Cline)', () => {
+  it('no edita lo que no ha visto: primero leerlo', async () => {
+    await expect(manos().editar({ ruta: 'src/reloj.ts', viejo: '12:00', nuevo: '12:01' })).rejects.toThrow('Antes de cambiar «src/reloj.ts», léelo: así no escribes sobre lo que no has visto.')
+    expect(permisos).toEqual([])
+  })
+  it('lo encontrado con buscar cuenta como visto para editar, no para reescribirlo entero', async () => {
+    const h = manos()
+    await h.buscar({ patron: 'reloj' })
+    await h.editar({ ruta: 'src/reloj.ts', viejo: '12:00', nuevo: '12:01' })
+    await expect(h.escribir({ ruta: 'src/reloj.ts', contenido: 'todo nuevo' })).rejects.toThrow(/léelo entero/)
+    await h.leer({ ruta: 'src/reloj.ts' })
+    await h.escribir({ ruta: 'src/reloj.ts', contenido: 'todo nuevo' })
+  })
+  it('si el fichero cambió desde que lo leyó (otro motor, tú), no lo pisa: que lo lea otra vez', async () => {
+    const h = manos()
+    await h.leer({ ruta: 'src/reloj.ts' })
+    await writeFile(join(copia, 'src', 'reloj.ts'), 'export const hora = () => "13:00"\n// cambiado por otro\n')
+    await expect(h.editar({ ruta: 'src/reloj.ts', viejo: '13:00', nuevo: '13:01' })).rejects.toThrow('«src/reloj.ts» cambió desde que lo leíste: léelo otra vez antes de cambiarlo.')
+  })
+  it('lo que escribe ella misma cuenta como visto: puede seguir editándolo sin releer', async () => {
+    const h = manos()
+    await h.escribir({ ruta: 'nuevo.ts', contenido: 'const a = 1\n' })
+    await h.editar({ ruta: 'nuevo.ts', viejo: 'const a = 1', nuevo: 'const a = 2' })
+    await h.editar({ ruta: 'nuevo.ts', viejo: 'const a = 2', nuevo: 'const a = 3' })
+    expect(await readFile(join(copia, 'nuevo.ts'), 'utf8')).toBe('const a = 3\n')
   })
 })
 
