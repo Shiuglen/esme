@@ -9,7 +9,7 @@ import type { VistaModulo } from '../../main/modulos/ipc'
 import type { ModuloPublicado } from '../../main/modulos/tienda'
 export type { VistaModulo, ModuloPublicado }
 import type { Producto } from '../../main/tienda/catalogo'
-import type { Tarea as TareaTaller, Veredicto as VeredictoTaller } from '../../main/taller/taller'
+import type { Tarea as TareaTaller, Veredicto as VeredictoTaller, ConsejoTarea } from '../../main/taller/taller'
 import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 import type { Rol } from '../../main/taller/roles'
 import type { Plantilla, NuevaPlantilla } from '../../main/taller/plantillas'
@@ -98,7 +98,7 @@ export type ConsumoConCoste = Consumo & { costeUSD: number }
 export type MotorDetectado = MotorACP & { instalado: boolean; ruta?: string }
 export type ResumenUso = ReturnType<RegistroUso['resumen']>
 export type { EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
-export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller }
+export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller, ConsejoTarea }
 export type ResultadoTaller = { ok: true } | { ok: false; error: string; ficheros?: string[] }
 /** Lo que devuelve el espejo: el informe (el texto) y sus cuentas. */
 export type Espejo = {
@@ -232,7 +232,7 @@ type ElectronApi = {
     parlamentar(p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento>
     vistaPrevia(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>; cerrarVista(id: string): Promise<ResultadoTaller>
     configurar(id: string, opcion: string, valor: string): Promise<ResultadoTaller>; opcionesMotor(motor: string): Promise<OpcionMotor[]>
-    aplicar(id: string): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; deshacer(id: string): Promise<ResultadoTaller>
+    aplicar(id: string, forzar?: boolean): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; consejo(id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
     puntos(id: string): Promise<{ ok: true; puntos: { sha: string; mensaje: string; turno: number | null }[] } | { ok: false; error: string }>
     deshacerTurno(id: string, sha: string): Promise<ResultadoTaller>
     deshacerUltimoTurno(id: string): Promise<{ ok: true; turno: number } | { ok: false; error: string }>
@@ -508,7 +508,8 @@ export const bridge = {
     cerrarVista: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.cerrarVista(id) : SOLO_ESCRITORIO),
     configurar: async (id: string, opcion: string, valor: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.configurar(id, opcion, valor) : SOLO_ESCRITORIO),
     opcionesMotor: async (motor: string): Promise<OpcionMotor[]> => (isElectron() ? window.daimon!.taller.opcionesMotor(motor) : []),
-    aplicar: async (id: string): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }> => (isElectron() ? window.daimon!.taller.aplicar(id) : SOLO_ESCRITORIO),
+    aplicar: async (id: string, forzar = false): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }> => (isElectron() ? window.daimon!.taller.aplicar(id, forzar) : SOLO_ESCRITORIO),
+    consejo: async (id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejo(id) : SOLO_ESCRITORIO),
     deshacer: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacer(id) : SOLO_ESCRITORIO),
     puntos: async (id: string) => (isElectron() ? window.daimon!.taller.puntos(id) : { ok: false as const, error: 'Sólo lectura' }),
     deshacerTurno: async (id: string, sha: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacerTurno(id, sha) : SOLO_ESCRITORIO),

@@ -8,7 +8,7 @@ import '@fontsource-variable/jetbrains-mono'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Atlas } from '../lib/brain'
-import type { Curva, TareaTaller } from '../lib/bridge'
+import type { ConsejoTarea, Curva, TareaTaller } from '../lib/bridge'
 import { Chispa } from '../marca/ChispaVista'
 import { FirmaMente, Sello } from '../marca/SelloVista'
 import { firmaDe, giroSello } from '../marca/sello'
@@ -21,6 +21,8 @@ import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
 import { AvisoRelevo } from '../taller/AvisoRelevo'
 import { Seguir } from '../taller/Detalle'
+import { PanelConsejo } from '../taller/Consejo'
+import { Decision } from '../taller/Revision'
 import { FilaCuenta } from '../paginas/CuentasIA'
 import { TarjetaRepeticion } from '../taller/Repeticion'
 import { FormaPlantilla } from '../taller/NuevaTarea'
@@ -219,6 +221,36 @@ function PiezaCorregir() {
   )
 }
 
+/** El consejo antes de aplicar: el panel en cada estado y la barra de decisión real (bloqueado → «Aplicar de todos modos»). */
+function PiezaConsejo() {
+  const [ultimo, setUltimo] = useState('')
+  const rv = (motorNombre: string, veredicto: 'aprueba' | 'bloquea' | 'duda', motivo = '') => ({ motor: motorNombre.toLowerCase(), motorNombre, veredicto, motivo })
+  const estados: ConsejoTarea[] = [
+    { estado: 'revisando', revisiones: [], frase: 'Revisan Qwen Code, Gemini CLI, OpenCode…', cuando: 0 },
+    { estado: 'aprobado', revisiones: [rv('Qwen Code', 'aprueba'), rv('Gemini CLI', 'aprueba'), rv('OpenCode', 'duda', 'no respondió a tiempo')], frase: 'El consejo lo aprueba (2 de 3).', cuando: 0 },
+    { estado: 'bloqueado', revisiones: [rv('Qwen Code', 'aprueba'), rv('Gemini CLI', 'bloquea', 'rompe el login'), rv('OpenCode', 'aprueba')], frase: 'El consejo lo bloquea: Gemini CLI («rompe el login»).', cuando: 0 },
+    { estado: 'sin-consenso', revisiones: [rv('Qwen Code', 'aprueba'), rv('Gemini CLI', 'duda', 'no dio un veredicto claro')], frase: 'Sin consenso: aprueban 1 de 2; el resto duda o no respondió.', cuando: 0 },
+  ]
+  const tarea = (consejo?: ConsejoTarea) => ({ id: 'lab', titulo: 'Web de presentación', motorNombre: 'Claude', estado: 'lista', carpeta: '/home/tu/web',
+    copia: { repo: '/home/tu/web', rama: 'esme/lab' }, ...(consejo ? { consejo } : {}) }) as unknown as TareaTaller
+  const clic = (q: string) => async () => { setUltimo(q); return true }
+  const acciones = { onAplicar: clic('aplicar'), onAplicarIgual: clic('aplicar de todos modos'), onConsejo: clic('pedir consejo'),
+    onDeshacer: clic('deshacer'), onGuardarRama: clic('rama'), onExportar: clic('exportar'), onAbrir: () => {}, onVolverTurno: clic('volver') }
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[760px] gap-6">
+        {[undefined, ...estados].map((c, i) => (
+          <section key={i} aria-label={c?.estado ?? 'sin pedir'} className="vidrio rounded-4 border pt-3">
+            {c && <PanelConsejo consejo={c} />}
+            <Decision t={tarea(c)} ficheros={3} acciones={acciones} />
+          </section>
+        ))}
+        <p className="m-0 text-[12px] text-texto-3">Último clic: {ultimo || 'nada'}</p>
+      </div>
+    </div>
+  )
+}
+
 /** Tus cuentas de IA con los estados que dieron los motores reales el 24-oct (la prueba de cuenta, en entorno limpio). */
 function PiezaCuentas() {
   const m = (id: string, terminal = false) => ({ id, nombre: id, descripcion: '', terminal })
@@ -315,7 +347,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

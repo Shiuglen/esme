@@ -1,7 +1,7 @@
 // La revisión de una tarea: primero lo que importa para decidir —qué dice el motor que hizo, cuánto cambió, qué ficheros y
 // qué ejecutó—, después cada fichero con sus líneas coloreadas, y al pie la decisión: aplicarlo a tu carpeta (con deshacer),
 // guardarlo en su rama o, si nació en una carpeta nueva, guardarlo como proyecto.
-import { Check, ChevronDown, FileMinus2, FilePlus2, FileText, FolderInput, GitBranch, LoaderCircle, SquareTerminal, Undo2, X } from 'lucide-react'
+import { Check, ChevronDown, FileMinus2, FilePlus2, FileText, FolderInput, GitBranch, LoaderCircle, Scale, SquareTerminal, Undo2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Markdown } from '../chat/Markdown'
@@ -11,6 +11,7 @@ import { lados, leerDiff, type FicheroDiff } from './diff'
 import { describirHerramienta, type ItemLinea } from './linea'
 import { lenguajeDe, resaltar, type Pieza } from './resaltado'
 import { activa } from './vista'
+import { PanelConsejo } from './Consejo'
 import { aDondeVolver, fraseVuelta, turnos as turnosDe, type Turno } from './turnos'
 import { Sello } from '../marca/SelloVista'
 import { giroSello } from '../marca/sello'
@@ -20,6 +21,8 @@ const ancla = (ruta: string) => `fichero-${ruta.replace(/[^a-zA-Z0-9]/g, '-')}`
 
 export type AccionesRevision = {
   onAplicar(): Promise<boolean>; onDeshacer(): Promise<boolean>; onGuardarRama(): Promise<boolean>; onExportar(): Promise<boolean>; onAbrir(): void
+  /** El consejo antes de aplicar: otros motores revisan; si uno bloquea, aplicar pasa a «de todos modos» (decides tú). */
+  onConsejo?(): Promise<boolean>; onAplicarIgual?(): Promise<boolean>
   /** Volver a un punto: la copia queda como estaba al terminar ese turno. */
   onVolverTurno(sha: string, n: number): Promise<boolean>
 }
@@ -112,6 +115,7 @@ export function Revision({ t, linea, acciones }: { t: TareaTaller; linea: ItemLi
           </>
         )}
       </div>
+      {t.consejo && <PanelConsejo consejo={t.consejo} />}
       {(ficheros.length > 0 || t.aplicada) && <Decision t={t} ficheros={ficheros.length} acciones={acciones} />}
     </div>
   )
@@ -240,8 +244,9 @@ function Fichero({ f, abierto: inicial }: { f: FicheroDiff; abierto: boolean }) 
   )
 }
 
-/** La decisión, al pie: siempre visible mientras revisas. Aplicar pide un segundo clic que dice exactamente qué va a pasar. */
-function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: number; acciones: AccionesRevision }) {
+/** La decisión, al pie: siempre visible mientras revisas. Aplicar pide un segundo clic que dice exactamente qué va a pasar.
+ *  Ojo: en los motion.button la opacidad de `animate` va en línea y pisa `disabled:opacity-*`; por eso el apagado va en la animación. */
+export function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: number; acciones: AccionesRevision }) {
   const [confirmar, setConfirmar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   useEffect(() => { if (!confirmar) return; const k = setTimeout(() => setConfirmar(false), 5000); return () => clearTimeout(k) }, [confirmar])
@@ -250,6 +255,8 @@ function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: number;
   const carpeta = t.carpeta?.split(/[\\/]/).filter(Boolean).pop() ?? 'tu carpeta'
   const enMarcha = activa(t)
   const a = t.aplicada
+  const revisando = t.consejo?.estado === 'revisando'
+  const bloqueado = t.consejo?.estado === 'bloqueado' && !!acciones.onAplicarIgual
   return (
     <div className="flex min-h-[60px] flex-wrap items-center gap-2 border-t border-linea px-5 py-3">
       {a ? (
@@ -268,21 +275,27 @@ function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: number;
       ) : t.copia?.repo ? (
         <>
           <span className="min-w-0 flex-1 truncate text-xs text-texto-3">{enMarcha ? 'Espera a que termine para decidir.' : `Tu carpeta ${carpeta} no ha cambiado todavía.`}</span>
+          {acciones.onConsejo && (
+            <Boton icono={Scale} onClick={() => void hacer(acciones.onConsejo!)} deshabilitado={enMarcha || ocupado || revisando}
+              titulo="Otros motores revisan estos cambios antes de llevarlos a tu carpeta; si uno bloquea, no se aplican sin tu permiso">
+              {t.consejo && !revisando ? 'Volver a pedir consejo' : 'Pedir consejo'}
+            </Boton>
+          )}
           <Boton icono={GitBranch} onClick={() => void hacer(acciones.onGuardarRama)} deshabilitado={enMarcha || ocupado} titulo={`Hace un commit en ${t.copia.rama}: lo fusionas tú cuando quieras`}>Guardar en su rama</Boton>
           <AnimatePresence mode="popLayout" initial={false}>
             {confirmar ? (
-              <motion.button key="si" type="button" layout initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }}
-                onClick={() => void hacer(acciones.onAplicar)} disabled={ocupado}
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento disabled:opacity-50">
+              <motion.button key="si" type="button" layout initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: ocupado ? 0.5 : 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }}
+                onClick={() => void hacer(bloqueado ? acciones.onAplicarIgual! : acciones.onAplicar)} disabled={ocupado}
+                className={cn('inline-flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium disabled:opacity-50', bloqueado ? 'border border-peligro/60 text-peligro' : 'bg-acento text-sobre-acento')}>
                 {ocupado ? <LoaderCircle className="size-4 animate-spin" /> : <Check className="size-4" strokeWidth={2} />}
-                Sí, aplicar {ficheros} {ficheros === 1 ? 'fichero' : 'ficheros'} a {carpeta}
+                Sí, aplicar{bloqueado ? ' de todos modos' : ''} {ficheros} {ficheros === 1 ? 'fichero' : 'ficheros'} a {carpeta}
               </motion.button>
             ) : (
-              <motion.button key="aplicar" type="button" layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                onClick={() => setConfirmar(true)} disabled={enMarcha || ocupado}
-                title="Lleva los cambios a tu carpeta como cambios sin commitear. Si algo choca, no se toca nada. Se puede deshacer."
-                className="inline-flex h-9 items-center gap-2 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento transition-opacity disabled:opacity-35">
-                <FolderInput className="size-4" strokeWidth={1.75} />Aplicar a mi carpeta
+              <motion.button key="aplicar" type="button" layout initial={{ opacity: 0 }} animate={{ opacity: enMarcha || ocupado || revisando ? 0.35 : 1 }} exit={{ opacity: 0 }}
+                onClick={() => setConfirmar(true)} disabled={enMarcha || ocupado || revisando}
+                title={bloqueado ? 'El consejo lo bloqueó: lee sus motivos arriba. Puedes llevarlo igual; se puede deshacer.' : 'Lleva los cambios a tu carpeta como cambios sin commitear. Si algo choca, no se toca nada. Se puede deshacer.'}
+                className={cn('inline-flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition-opacity disabled:opacity-35', bloqueado ? 'border border-peligro/60 text-peligro' : 'bg-acento text-sobre-acento')}>
+                <FolderInput className="size-4" strokeWidth={1.75} />{bloqueado ? 'Aplicar de todos modos' : 'Aplicar a mi carpeta'}
               </motion.button>
             )}
           </AnimatePresence>

@@ -1060,3 +1060,102 @@ describe('steering en caliente: corregir sin parar', () => {
     expect(textoCorreccion('en verde', false)).toContain('en verde')
   })
 })
+
+// El consejo antes de aplicar (Theo, de tus marcadores): varios motores revisan el diff en paralelo y un solo bloqueo manda.
+describe('el consejo antes de aplicar', () => {
+  const rev = (id: string): MotorElegido => ({ id, nombre: id.toUpperCase(), comando: id, args: [] })
+  // El ranking falso pone PRIMERO al motor que escribió el código: si el consejo no lo excluyera, le tocaría revisarse a sí mismo.
+  const ranking = [motor, rev('r1'), rev('r2'), rev('r3')]
+  const siguiente = async (excluir: string[]) => ranking.find((m) => !excluir.includes(m.id)) ?? null
+  const conVeredictos = (v: Record<string, string>) => sesiones(async (o) => {
+    if (v[o.comando] !== undefined) o.alEvento({ tipo: 'texto', texto: v[o.comando] })
+    return 'end_turn'
+  })
+  const conConsejo = (s: ReturnType<typeof sesiones>, extra: object = {}) => crear(s.abrir, copiasFalsas().ops, { siguienteMotor: siguiente, ...extra })
+  const de = (id: string) => t!.lista().find((x) => x.id === id)!
+
+  it('tres revisores en paralelo aprueban: el consejo aprueba y aplicar sigue', async () => {
+    const s = conVeredictos({ r1: 'Bien hecho.\nVEREDICTO: APRUEBO', r2: 'VEREDICTO: APRUEBO', r3: 'VEREDICTO: APRUEBO' })
+    const tarea = conConsejo(s).crear({ motor, carpeta: '/proyecto', texto: 'haz la web' })
+    await esperar(tarea.id, 'lista')
+    expect(await t!.consejo(tarea.id)).toMatchObject({ ok: true, consejo: { estado: 'aprobado' } })
+    expect(de(tarea.id).consejo!.revisiones).toHaveLength(3)
+    expect(await t!.aplicar(tarea.id)).toMatchObject({ ok: true })
+  })
+
+  it('un solo bloqueo detiene aplicar, con quién y por qué; «aplicar de todos modos» lo lleva igual', async () => {
+    const s = conVeredictos({ r1: 'VEREDICTO: APRUEBO', r2: 'VEREDICTO: BLOQUEO — rompe el login', r3: 'VEREDICTO: APRUEBO' })
+    const tarea = conConsejo(s).crear({ motor, carpeta: '/proyecto', texto: 'haz la web' })
+    await esperar(tarea.id, 'lista')
+    expect(await t!.consejo(tarea.id)).toMatchObject({ ok: true, consejo: { estado: 'bloqueado' } })
+    const intento = await t!.aplicar(tarea.id)
+    expect(intento).toMatchObject({ ok: false })
+    expect((intento as { error: string }).error).toContain('rompe el login')
+    expect(await t!.aplicar(tarea.id, { forzar: true })).toMatchObject({ ok: true })
+  })
+
+  it('los revisores son OTROS motores: nunca el que escribió el código', async () => {
+    const vistos: string[] = []
+    const s = sesiones(async (o) => { vistos.push(o.comando); o.alEvento({ tipo: 'texto', texto: 'VEREDICTO: APRUEBO' }); return 'end_turn' })
+    const tarea = conConsejo(s).crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    vistos.length = 0
+    await t!.consejo(tarea.id)
+    expect([...vistos].sort()).toEqual(['r1', 'r2', 'r3'])
+  })
+
+  it('un revisor que no contesta a tiempo cuenta como duda: ni bloquea ni aprueba', async () => {
+    const s = sesiones(async (o) => {
+      if (o.comando === 'r2') await new Promise(() => {})   // se queda colgado
+      if (o.comando.startsWith('r')) o.alEvento({ tipo: 'texto', texto: 'VEREDICTO: APRUEBO' })
+      return 'end_turn'
+    })
+    const tarea = conConsejo(s, { plazoConsejoMs: 200 }).crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    expect(await t!.consejo(tarea.id)).toMatchObject({ ok: true, consejo: { estado: 'aprobado' } })   // 2 de 3
+    expect(de(tarea.id).consejo!.revisiones.find((v) => v.motor === 'r2')).toMatchObject({ veredicto: 'duda', motivo: 'no respondió a tiempo' })
+  })
+
+  it('el veredicto caduca: otro turno en la tarea lo borra (aprobó o bloqueó OTRO diff)', async () => {
+    const s = conVeredictos({ r1: 'VEREDICTO: BLOQUEO — falta el test', r2: 'VEREDICTO: APRUEBO', r3: 'VEREDICTO: APRUEBO' })
+    const tarea = conConsejo(s).crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    await t!.consejo(tarea.id)
+    expect(de(tarea.id).consejo!.estado).toBe('bloqueado')
+    await t!.seguir(tarea.id, 'añade el test')
+    await esperar(tarea.id, 'lista')
+    expect(de(tarea.id).turnos).toBe(2)
+    expect(de(tarea.id).consejo).toBeUndefined()
+    expect(await t!.aplicar(tarea.id)).toMatchObject({ ok: true })
+  })
+
+  it('sin otro motor listo lo dice claro, en vez de dejar que se revise a sí mismo', async () => {
+    const s = conVeredictos({})
+    const tarea = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => null }).crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    const r = await t!.consejo(tarea.id)
+    expect(r).toMatchObject({ ok: false })
+    expect((r as { error: string }).error).toMatch(/otro motor/)
+  })
+
+  it('una tarea en carpeta nueva (sin repo) no se aplica: no hay consejo', async () => {
+    const s = conVeredictos({})
+    const tarea = conConsejo(s).crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    expect(await t!.consejo(tarea.id)).toMatchObject({ ok: false })
+  })
+})
+
+describe('el consejo no pierde un bloqueo por cómo se dijo', () => {
+  it('un revisor que escribe «Debo rechazar…» (que el Taller lee como negativa) sigue BLOQUEANDO por su veredicto', async () => {
+    const ranking = [motor, { id: 'r1', nombre: 'R1', comando: 'r1', args: [] }]
+    const s = sesiones(async (o) => {
+      if (o.comando === 'r1') o.alEvento({ tipo: 'texto', texto: 'Debo rechazar estos cambios: borran la tabla de usuarios.\nVEREDICTO: BLOQUEO — borra la tabla de usuarios' })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async (ex: string[]) => ranking.find((m) => !ex.includes(m.id)) ?? null }).crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    expect(await t!.consejo(tarea.id)).toMatchObject({ ok: true, consejo: { estado: 'bloqueado' } })
+    expect(await t!.aplicar(tarea.id)).toMatchObject({ ok: false })
+  })
+})
