@@ -23,6 +23,8 @@ import { AvisoRelevo } from '../taller/AvisoRelevo'
 import { Seguir } from '../taller/Detalle'
 import { PanelConsejo } from '../taller/Consejo'
 import { Decision } from '../taller/Revision'
+import { LineaUso } from '../taller/UsoMotores'
+import { usoPorMotor } from '../taller/uso-motores'
 import { FilaCuenta } from '../paginas/CuentasIA'
 import { TarjetaRepeticion } from '../taller/Repeticion'
 import { FormaPlantilla } from '../taller/NuevaTarea'
@@ -251,6 +253,34 @@ function PiezaConsejo() {
   )
 }
 
+/** El uso por motor donde eliges motor: Automático (orden del relevo), un motor elegido, sin relevo posible y sin historia. */
+function PiezaUso() {
+  const ms = [{ id: 'qwen', nombre: 'Qwen Code', cumplimiento: 'permitido' }, { id: 'gemini', nombre: 'Gemini CLI', cumplimiento: 'permitido' },
+    { id: 'opencode', nombre: 'OpenCode', cumplimiento: 'permitido' }, { id: 'claude', nombre: 'Claude', cumplimiento: 'requiere-aprobacion' }]
+  const fila = (motor: string, veredictos: number, aciertos: number, tokens: number, coste: number, error = 0) => ({ motor, veredictos, aciertos, tareas: veredictos + error, error, tokens, coste })
+  const historia = [fila('qwen', 20, 18, 412_000, 0.031, 2), fila('gemini', 6, 4, 88_500, 0), fila('opencode', 0, 0, 3_200, 0, 1)]
+  const usos = usoPorMotor(ms, historia)
+  const soloQwen = usoPorMotor(ms, historia, new Map([['gemini', 'Inicia sesión en Gemini CLI'], ['opencode', 'Se quedó mudo la última vez']]))
+  const casos: { titulo: string; usos: ReturnType<typeof usoPorMotor>; elegido: string | null }[] = [
+    { titulo: 'Automático: el orden del relevo', usos, elegido: null },
+    { titulo: 'Qwen Code elegido', usos, elegido: 'qwen' },
+    { titulo: 'Qwen Code elegido, sin otro motor listo', usos: soloQwen, elegido: 'qwen' },
+    { titulo: 'Sin historia todavía (no se pinta nada)', usos: usoPorMotor(ms, []), elegido: null },
+  ]
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[760px] gap-6">
+        {casos.map((c) => (
+          <section key={c.titulo} aria-label={c.titulo} className="vidrio rounded-4 border pt-3">
+            <p className="m-0 px-3 pb-2 text-[12px] text-texto-3">{c.titulo}</p>
+            <LineaUso usos={c.usos} elegido={c.elegido} />
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Tus cuentas de IA con los estados que dieron los motores reales el 24-oct (la prueba de cuenta, en entorno limpio). */
 function PiezaCuentas() {
   const m = (id: string, terminal = false) => ({ id, nombre: id, descripcion: '', terminal })
@@ -347,7 +377,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

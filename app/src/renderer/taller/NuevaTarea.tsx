@@ -11,13 +11,15 @@ import { cuandoDe, fraseCuando, type OpcionCuando } from './cuando'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { useEffect, useMemo, useState } from 'react'
-import { bridge, type MotorTaller, type OpcionMotor, type AccesoTarea, type Repeticion, type EncargoFuera, type Plantilla, type NuevaPlantilla, type ResultadoParlamento } from '../lib/bridge'
+import { bridge, type Curva, type MotorTaller, type OpcionMotor, type AccesoTarea, type Repeticion, type EncargoFuera, type Plantilla, type NuevaPlantilla, type ResultadoParlamento } from '../lib/bridge'
 import type { Rol } from '../../main/taller/roles'
 import { cn } from '../lib/cn'
 import { candidatosDe, elegibles, elegir, elegirVarios, historial, type Eleccion, type Veredicto } from './eleccion'
 import { configInicial, nombreValor, SelectorOpcion } from './Opciones'
 import { Bicho } from '../marca/SerVista'
 import { Oficios } from './Oficios'
+import { LineaUso } from './UsoMotores'
+import { fraseUso, usoPorMotor } from './uso-motores'
 import { TarjetaNecesidad, TarjetaRepeticion, TarjetaEncargoFuera, EditorSkill, useNecesidades, useRepeticiones, useEncargosFuera } from './Repeticion'
 import { useMuelle } from '../tinta/movimiento'
 
@@ -60,6 +62,8 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     else toast.error(r.error)
   }
   const [veredictos, setVeredictos] = useState<Veredicto[]>([])
+  const [curva, setCurva] = useState<Curva | null>(null)   // el uso por motor: los mismos datos que usa el relevo
+  const usos = useMemo(() => usoPorMotor(motores.filter((m) => m.instalado), curva?.porMotor ?? [], noListos), [motores, curva, noListos])
   const [carpeta, setCarpeta] = useState<string | null>(() => leer<string | null>('carpeta', null))
   const [texto, setTexto] = useState('')
   const [opciones, setOpciones] = useState<OpcionMotor[] | null>(null)
@@ -84,8 +88,8 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   useEffect(() => {
     if (!instalados.length) return
     let vivo = true
-    void Promise.all([Promise.all(instalados.map(async (m) => [m.id, await bridge.taller.opcionesMotor(m.id)] as const)), bridge.taller.veredictos()])
-      .then(([os, vs]) => { if (vivo) { setTodas(Object.fromEntries(os)); setVeredictos(vs) } })
+    void Promise.all([Promise.all(instalados.map(async (m) => [m.id, await bridge.taller.opcionesMotor(m.id)] as const)), bridge.taller.veredictos(), bridge.taller.curva()])
+      .then(([os, vs, cv]) => { if (vivo) { setTodas(Object.fromEntries(os)); setVeredictos(vs); setCurva(cv) } })
     return () => { vivo = false }
   }, [instalados.map((m) => m.id).join()])   // eslint-disable-line react-hooks/exhaustive-deps
   const candidatos = todas ? elegibles(candidatosDe(instalados, todas, leer<string[]>('caidos', [])), veredictos).filter((c) => auto ? !noListos.has(c.motor) : c.motor === actual?.id) : []
@@ -215,9 +219,10 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
             <div role="radiogroup" aria-label="Motor" className="relative flex max-w-full overflow-x-auto rounded-full border border-linea bg-s1/70 p-0.5 [scrollbar-width:none]">
               {[{ id: AUTO, nombre: 'Automático' }, ...instalados].map((m) => {
                 const on = m.id === AUTO ? auto : m.id === actual?.id, motivo = noListos.get(m.id)
+                const uso = usos.find((u) => u.id === m.id), pista = motivo ?? (uso && uso.tareas > 0 ? fraseUso(uso) : undefined)
                 return (
-                  <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => elegirMotor(m.id)} title={motivo}
-                    aria-description={motivo}
+                  <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => elegirMotor(m.id)} title={pista}
+                    aria-description={pista}
                     className={cn('relative h-7 shrink-0 whitespace-nowrap rounded-full px-3 text-[12.5px] transition-colors', on ? 'text-sobre-acento' : 'text-texto-2 hover:text-texto', motivo && !on && 'opacity-50 line-through decoration-texto-3/60')}>
                     {on && <motion.span layoutId="motor-elegido" className="absolute inset-0 rounded-full bg-acento" transition={muelle} />}
                     <span className="relative inline-flex items-center gap-1.5">{m.id === AUTO ? <Sparkles className="size-3" strokeWidth={2} /> : <Bicho de={m.id} tamaño={13} vivo={on} />}{m.nombre}</span>
@@ -264,6 +269,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
               <kbd className="inline-flex items-center gap-0.5 font-sans text-[11px] opacity-70">Ctrl<CornerDownLeft className="size-3" /></kbd>
             </button>
           </div>
+          <LineaUso usos={usos} elegido={auto ? null : actual?.id ?? null} />
           <div role="radiogroup" aria-label="Qué puede hacer sin preguntarte" className="flex flex-wrap items-center gap-1.5 border-t border-linea px-3 py-2 text-[12.5px]">
             <ShieldCheck className="mr-0.5 size-3.5 text-texto-3" strokeWidth={1.5} aria-hidden />
             {([['ediciones', 'Ediciones solas'], ['preguntar', 'Preguntar todo'], ['todo', 'Todo']] as const).map(([m, nombre]) => (
