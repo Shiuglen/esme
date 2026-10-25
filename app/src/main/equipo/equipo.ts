@@ -13,6 +13,15 @@ export type Guardado = { leer(): string | undefined; guardar(v: string): void; b
 
 const PREFIJO = 'ESMEQ-'
 
+/** ¿Es una dirección de tu máquina o de una red privada (10/8, 172.16/12, 192.168/16, 100.64/10 de Tailscale)? */
+export function redPrivada(host: string): boolean {
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return true
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host)
+  if (!m) return false
+  const [a, b] = [Number(m[1]), Number(m[2])]
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)
+}
+
 /** Lo que lleva una invitación: la dirección del equipo. No comprueba nada más: eso lo hace el servidor. */
 export function leerInvitacion(codigo: string): { ok: true; url: string } | { ok: false; motivo: string } {
   const c = String(codigo ?? '').replace(/\s+/g, '')
@@ -21,8 +30,9 @@ export function leerInvitacion(codigo: string): { ok: true; url: string } | { ok
     const d = JSON.parse(Buffer.from(c.slice(PREFIJO.length), 'base64url').toString('utf8')) as { u?: unknown; i?: unknown; s?: unknown }
     const url = String(d.u ?? '')
     if (!/^https?:\/\//.test(url) || typeof d.i !== 'string' || typeof d.s !== 'string') throw new Error('incompleta')
-    // Fuera de tu equipo, sólo por HTTPS: el token viaja en cada petición.
-    if (url.startsWith('http://') && !/^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url)) {
+    // El token viaja en cada petición: por internet, sólo HTTPS. Sin cifrar sólo dentro de tu máquina o de una red
+    // privada (una VPN o una red como Tailscale ya cifran el camino).
+    if (url.startsWith('http://') && !redPrivada(new URL(url).hostname)) {
       return { ok: false, motivo: 'La dirección del equipo no es segura (http). Pide una invitación con https.' }
     }
     return { ok: true, url: url.replace(/\/+$/, '') }

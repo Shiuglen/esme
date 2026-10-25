@@ -17,8 +17,12 @@ describe('la invitación', () => {
     expect(leerInvitacion('ESME-abc').ok).toBe(false)
     expect(leerInvitacion('ESMEQ-%%%').ok).toBe(false)
   })
-  it('no manda el token por http a otra máquina', () => {
-    expect(leerInvitacion(codigo('http://10.0.0.10')).ok).toBe(false)
+  it('no manda el token por http a internet; sí dentro de una red privada', () => {
+    expect(leerInvitacion(codigo('http://equipo.ejemplo')).ok).toBe(false)
+    expect(leerInvitacion(codigo('http://8.8.8.8:8790')).ok).toBe(false)
+    expect(leerInvitacion(codigo('http://172.32.0.1:8790')).ok).toBe(false)
+    expect(leerInvitacion(codigo('http://10.0.0.10:8790')).ok).toBe(true)
+    expect(leerInvitacion(codigo('http://100.101.1.2:8790')).ok).toBe(true)
     expect(leerInvitacion(codigo('http://127.0.0.1:8765')).ok).toBe(true)
   })
 })
