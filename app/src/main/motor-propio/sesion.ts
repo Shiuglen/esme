@@ -1,0 +1,79 @@
+// La sesión del motor propio (spec 2026-10-25-esme-motor-propio): la misma interfaz que cualquier motor del Taller
+// (SesionMotor), con el bucle de Esme dentro de la app. Anuncia sus modelos —con ellos el Taller cambia de modelo cuando
+// uno se agota—, guarda la conversación entre turnos, cancela con AbortSignal y lanza el error del proveedor tal cual
+// para que el Taller lo clasifique (cuota, ritmo, sesión) y haga lo suyo: otro modelo, esperar o el relevo.
+import { stepCountIs, streamText, type LanguageModel, type ModelMessage, type StopCondition, type ToolSet } from 'ai'
+import { entornoDelAgente } from '../motores/sesion-acp'
+import type { AbrirSesion, SesionMotor } from '../taller/taller'
+import { herramientasDeCodigo } from './herramientas'
+import { nuevoUso, Traductor } from './traductor'
+
+/** El «comando» con el que el Taller abre a Esme: no es un programa, es ella. */
+export const MOTOR_PROPIO = 'esme:propio'
+const MAX_PASOS = 60
+const OPCIONES = [{ id: 'permitir', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'rechazar', nombre: 'Rechazar', tipo: 'reject_once' }]
+
+export type Correr = (o: { model: LanguageModel; system: string; messages: ModelMessage[]; tools: ToolSet; stopWhen: StopCondition<ToolSet>; abortSignal: AbortSignal }) =>
+  { fullStream: AsyncIterable<unknown>; response: PromiseLike<{ messages: ModelMessage[] }> }
+export type DepsPropio = {
+  modelos(): Promise<{ id: string; nombre: string }[]>   // ids «proveedor/modelo», lo gratis primero
+  hacerModelo(id: string): LanguageModel
+  correr?: Correr                                         // streamText; las pruebas dan uno falso
+  sistema?(cwd: string): string
+  entorno?: Record<string, string>                        // el de las órdenes; si no, el del agente sin secretos
+  pasos?: number
+}
+
+export function sistemaDe(cwd: string): string {
+  return [
+    `Eres Esme, la IA de tu creador. Ahora programas en la copia aislada de su proyecto (${cwd}): nada de lo que hagas toca su carpeta hasta que él lo apruebe.`,
+    'Cómo trabajas:',
+    '- Antes de cambiar nada, mira: lista, busca y lee lo que vas a tocar. No inventes ficheros, funciones ni APIs.',
+    '- Cambia lo justo: editar para un trozo exacto, escribir para un fichero entero. Sigue el estilo del código que ya hay.',
+    '- Verifica: si el proyecto tiene tests, build o linter, ejecútalos y arregla lo que rompas.',
+    '- Si algo falla, lee el error y corrige la causa; no repitas lo mismo esperando otro resultado.',
+    '- Al terminar, di en pocas líneas qué cambiaste, cómo lo verificaste y qué queda pendiente. Responde en español.',
+  ].join('\n')
+}
+
+const resumenParcial = (tr: Traductor) =>
+  `(Me interrumpiste mientras trabajaba. Hasta entonces: ${tr.hechas.length ? tr.hechas.join('; ') : 'aún no había usado ninguna herramienta'}`
+  + `${tr.texto.trim() ? `. Iba diciendo: «${tr.texto.trim().slice(-400)}»` : ''}.)`
+
+export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPropio): Promise<SesionMotor> {
+  const valores = await d.modelos()
+  if (!valores.length) throw new Error('Esme no tiene ningún modelo con el que trabajar: conecta un proveedor en Ajustes (OpenRouter tiene modelos gratis).')
+  let actual = o.config?.model && valores.some((v) => v.id === o.config!.model) ? o.config.model : valores[0].id
+  const anunciar = () => o.alEvento({ tipo: 'opciones', opciones: [{ id: 'model', nombre: 'Modelo', actual, valores }] })
+  anunciar()
+  const pasos = d.pasos ?? MAX_PASOS
+  const historia: ModelMessage[] = []
+  const uso = nuevoUso()   // de toda la sesión: cada turno suma al mismo
+  const tools = herramientasDeCodigo({ cwd: o.cwd, entorno: d.entorno ?? entornoDelAgente(o),
+    pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' })
+  const correr: Correr = d.correr ?? ((x) => streamText(x))
+  let ac: AbortController | null = null
+  return {
+    async preguntar(texto) {
+      const turno = (ac = new AbortController())
+      const tr = new Traductor(o.alEvento, uso)
+      const r = correr({ model: d.hacerModelo(actual), system: (d.sistema ?? sistemaDe)(o.cwd), messages: [...historia, { role: 'user', content: texto }],
+        tools, stopWhen: stepCountIs(pasos), abortSignal: turno.signal })
+      try { for await (const p of r.fullStream) tr.parte(p) } catch (e) { if (!turno.signal.aborted) throw e }
+      if (turno.signal.aborted) {
+        // lo hecho queda en la conversación: la corrección que viene después tiene que saber de qué iba
+        historia.push({ role: 'user', content: texto }, { role: 'assistant', content: resumenParcial(tr) })
+        return 'cancelled'
+      }
+      // el turno solo se confirma si acabó bien: el reintento del Taller vuelve a mandar el mismo mensaje
+      if (tr.error) throw new Error(tr.error)
+      historia.push({ role: 'user', content: texto }, ...(await r.response).messages)
+      return tr.pasos >= pasos && tr.ultimoFin !== 'stop' ? 'max_turn_requests' : 'end_turn'
+    },
+    async cancelar() { ac?.abort() },
+    cerrar() { ac?.abort() },
+    async configurar(id, valor) {
+      if (id === 'model' && valor !== actual && valores.some((v) => v.id === valor)) { actual = valor; anunciar() }
+    },
+  }
+}

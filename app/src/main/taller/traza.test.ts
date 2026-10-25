@@ -123,4 +123,12 @@ describe('la traza de una tarea: en qué se fue el tiempo, qué gastó cada turn
     expect(trazaDe(ev).turnos.map((x) => x.cascada !== null)).toEqual([false, false, true, true, true, true, true, true, true, true])
     expect(trazaDe([usuario('x'), fin(5000)]).turnos[0].cascada).toBeNull()
   })
+
+  it('lo que un motor anuncia al abrir su sesión (sus opciones, su uso) no es un turno: el primero empieza con tu mensaje', () => {
+    const t = trazaDe([
+      { tipo: 'opciones', opciones: [{ id: 'model', nombre: 'Modelo', actual: 'a', valores: [] }], ts: 0 }, { tipo: 'uso', entrada: 0, salida: 0, ts: 0 },
+      usuario('Arregla el reloj', 10), fin(1000, { ts: 1010 }),
+    ])
+    expect(t.turnos.map((x) => x.pedido)).toEqual(['Arregla el reloj'])
+  })
 })

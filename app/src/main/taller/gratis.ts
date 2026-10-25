@@ -2,7 +2,7 @@
 // probado en esa tarea. Nunca a uno de pago sin que lo elijas tú.
 import type { OpcionConfig } from '../motores/sesion-acp'
 
-const GRATIS = /(^|[-:_/])free($|[-:_/])|gratis/i
+export const GRATIS = /(^|[-:_/])free($|[-:_/])|gratis/i
 /** Cuando lo que se agotó es la cuenta de un proveedor (no el ritmo de un modelo), otro gratis del mismo proveedor
  *  no sirve: es la misma cuenta. Se busca un gratis de OTRO proveedor del mismo motor (OpenCode: de su cuenta Zen a tus
  *  modelos de OpenRouter). Nunca uno de pago. */

@@ -14,7 +14,10 @@ import { guardarEntrada, leerEntradas } from './motores/entrada'
 import { prepararPath } from './motores/path-login'
 import { actualizar, versionDe } from './motores/actualizar'
 import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig, probarCuenta, type EstadoCuenta } from './motores/sesion-acp'
-import { anotarConsumo } from './ipc-proveedores'
+import { anotarConsumo, catalogoProveedores } from './ipc-proveedores'
+import { makeModel, PROVIDERS, type ProviderId } from './providers'
+import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
+import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { keys } from './keys'
 import { Taller, type MotorElegido } from './taller/taller'
 import { ordenarMotoresPorHistorial } from './taller/eleccion'
@@ -25,7 +28,7 @@ import { servirCopia, type Servidor } from './taller/vista-previa'
 import { accesoValido } from './taller/acceso'
 import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
 
-export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro'; instalacion?: string | null; credencia?: string | null }
+export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
 
 const ID = /^[a-z0-9]{6,16}$/
 const MAX_TEXTO = 20_000
@@ -62,13 +65,25 @@ export async function encargarDesdeChat(encargo: string, agente?: string) {
 }
 /** Tus agentes de este equipo, para hablar con ellos en la conversación (src/main/router/cerebro.ts). */
 export const agentesParaConversar = async () => (await detectar()).map((m) => ({ id: m.id, nombre: m.nombre, instalado: m.instalado }))
-export const motorParaConversar = (id: string) => elegirMotor(id)
+// la conversación ya es Esme: ella no es un agente con el que conversar por ACP
+export const motorParaConversar = async (id: string) => (id === 'esme' ? { error: 'Esme ya es quien conversa contigo: elige un modelo, no un agente.' } : elegirMotor(id))
+// Esme, motor propio (spec 2026-10-25-esme-motor-propio): un motor más, sin programa ajeno detrás. Trabaja con los modelos
+// de tus proveedores (tus claves; los locales no), lo gratis primero; si una cuenta se agota, el Taller pasa a otra.
+const ESME: MotorElegido = { id: 'esme', nombre: 'Esme', comando: MOTOR_PROPIO, args: [] }
+const usableParaEsme = (id: string) => { const p = PROVIDERS.find((x) => x.id === id); return !!p && !p.local && !!keys.get(p.id) }
+const depsPropio: DepsPropio = {
+  modelos: async () => modelosParaEsme(await catalogoProveedores(), usableParaEsme),
+  hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return makeModel(proveedor as ProviderId, modelo, (i) => keys.get(i)) },
+}
+const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
+const SIN_PROVEEDOR = 'Esme aún no tiene con qué trabajar: conecta un proveedor en Ajustes (OpenRouter tiene modelos gratis).'
+
 /** Con quién seguir si el cerebro de la conversación se agota: primero el agente que mejor ha trabajado, luego los demás instalados. */
 export async function agentesDeRespaldo(): Promise<MotorElegido[]> {
   const mejor = await agentePreferido()
   const ids = [...new Set([mejor, ...(await detectar()).filter((m) => m.instalado).map((m) => m.id)].filter((x): x is string => !!x))]
   const motores = await Promise.all(ids.map((id) => elegirMotor(id)))
-  return motores.filter((m): m is MotorElegido => !('error' in m))
+  return motores.filter((m): m is MotorElegido => !('error' in m) && m.comando !== MOTOR_PROPIO)
 }
 /** La carpeta de trabajo (copia aislada) de una tarea, para la Forja. */
 export const copiaDeTarea = (id: string) => taller?.lista().find((x) => x.id === id)?.copia?.ruta ?? null
@@ -176,7 +191,11 @@ async function motoresTaller(): Promise<MotorTaller[]> {
           : m.descripcion ? `${m.descripcion} (del registro ACP; no puede arrancar hasta que esté instalado).` : 'Motor del registro ACP; no puede arrancar hasta que esté instalado.',
       }
     })
-  return [...locales, ...delRegistro]
+  const modelos = await modelosDeEsme()
+  const esme: MotorTaller = { id: ESME.id, nombre: ESME.nombre, instalado: modelos.length > 0, cumplimiento: 'permitido', via: 'propio',
+    login: 'Esme trabaja con tus proveedores (Ajustes › Proveedores): tus claves y lo gratis de OpenRouter.',
+    nota: modelos.length ? `Lista: trabaja ella misma con ${modelos.length} modelos de tus proveedores; si uno se agota, sigue con otro.` : SIN_PROVEEDOR }
+  return [esme, ...locales, ...delRegistro]
 }
 
 // Los paquetes globales npm, con memoria breve: 45 consultas serían un gasto, una cada minuto es un suspiro.
@@ -196,6 +215,7 @@ const ficheroEntradas = () => join(app.getPath('userData'), 'motores', 'entrada.
 
 async function elegirMotorSinEntrada(id: unknown): Promise<MotorElegido | { error: string }> {
   if (typeof id !== 'string') return { error: 'Motor no válido.' }
+  if (id === ESME.id) return (await modelosDeEsme()).length ? ESME : { error: SIN_PROVEEDOR }
   const m = (await detectar()).find((x) => x.id === id)
   if (m) {
     if (!m.instalado || !m.ruta) return { error: `«${m.nombre}» no está instalado en este equipo.` }
@@ -265,6 +285,8 @@ export function aprenderEquipo() {
 
 export function registerTaller(o: { brainInfo: () => { url: string; token: string } | null }) {  const t = new Taller({
     dir: join(app.getPath('userData'), 'taller'),
+    // Esme trabaja dentro de la app; los demás motores, por ACP
+    abrirSesion: (x) => (x.comando === MOTOR_PROPIO ? abrirSesionPropia(x, depsPropio) : abrirSesionACP(x)),
     emitir: (canal, dato) => emitir(`taller:${canal}`, dato),
     mcp: () => mcpDeEsme(o.brainInfo()),
     // La herencia: la mente a la que el Taller le pregunta qué sabe del encargo antes de la primera pregunta.
@@ -316,6 +338,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     return actualizar({ id: m.id, comando: m.ruta! })
   })
   ipcMain.handle('agentes:metodos', async (_e, id: unknown): Promise<{ ok: true; metodos: MetodoEntrada[]; actual: string | null } | { ok: false; error: string }> => {
+    if (id === ESME.id) return { ok: true, metodos: [], actual: null }   // Esme no entra en ninguna cuenta: usa tus proveedores
     const m = await elegirMotorSinEntrada(id)
     if ('error' in m) return { ok: false, error: m.error }
     try { return { ok: true, metodos: await metodosDeEntrada({ comando: m.comando, args: m.args, cwd: tmpdir(), env: m.env }), actual: leerEntradas(ficheroEntradas())[m.id] ?? null } }
@@ -323,6 +346,10 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   })
   // La prueba de cuenta (sesion-acp.ts → probarCuenta): ¿este motor puede trabajar ahora mismo? Gasta una palabra.
   ipcMain.handle('agentes:probar', async (_e, id: unknown): Promise<{ ok: true; cuenta: EstadoCuenta } | { ok: false; error: string }> => {
+    if (id === ESME.id) {
+      const m = await modelosDeEsme()
+      return { ok: true, cuenta: m.length ? { estado: 'lista', ms: 0, modelo: m[0].nombre } : { estado: 'entrar', motivo: SIN_PROVEEDOR, metodos: [] } }
+    }
     const m = await elegirMotor(id)
     if ('error' in m) return { ok: false, error: m.error }
     const cwd = await mkdtemp(join(tmpdir(), 'esme-cuenta-'))
@@ -334,6 +361,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     finally { void rm(cwd, { recursive: true, force: true }).catch(() => {}) }
   })
   ipcMain.handle('agentes:entrar', async (_e, id: unknown, metodo: unknown) => {
+    if (id === ESME.id) return { ok: false, error: 'Esme no entra en ninguna cuenta: trabaja con tus proveedores de Ajustes.' }
     const m = await elegirMotorSinEntrada(id)
     if ('error' in m) return { ok: false, error: m.error }
     if (metodo === null) { guardarEntrada(ficheroEntradas(), m.id, null); return { ok: true } }
@@ -387,6 +415,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     (idValido(id) && textoCorto(opcion) && textoCorto(valor) ? accion(() => t.configurar(id, opcion, valor)) : entrada))
   ipcMain.handle('taller:opcionesMotor', async (_e, motorId: unknown): Promise<OpcionConfig[]> => {
     if (typeof motorId !== 'string') return []
+    if (motorId === ESME.id) { const valores = await modelosDeEsme(); return valores.length ? [{ id: 'model', nombre: 'Modelo', actual: valores[0].id, valores }] : [] }
     const previo = cacheOpciones.get(motorId)
     if (previo) return previo
     const motor = await elegirMotor(motorId)

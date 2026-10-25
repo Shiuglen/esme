@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import type { LanguageModel, ModelMessage } from 'ai'
+import type { EventoMotor } from '../motores/sesion-acp'
+import { abrirSesionPropia, type Correr, type DepsPropio } from './sesion'
+
+type Llamada = { modelo: string; messages: ModelMessage[]; abortSignal: AbortSignal }
+const MODELOS = [{ id: 'openrouter/qwen/qwen3-coder:free', nombre: 'Qwen3 Coder (gratis)' }, { id: 'google/gemini-2.5-flash', nombre: 'Gemini 2.5 Flash' }]
+const paso = { type: 'finish-step', usage: { inputTokens: 10, outputTokens: 2 } }
+
+/** Un `correr` falso: cada llamada sigue su guion (las partes del flujo) y contesta con su respuesta. */
+function falso(guiones: ((signal: AbortSignal) => AsyncIterable<unknown>)[]) {
+  const llamadas: Llamada[] = []
+  const correr: Correr = (o) => {
+    const n = llamadas.length
+    llamadas.push({ modelo: (o.model as unknown as { id: string }).id, messages: [...o.messages], abortSignal: o.abortSignal })
+    return { fullStream: guiones[n](o.abortSignal), response: Promise.resolve({ messages: [{ role: 'assistant' as const, content: `respuesta ${n + 1}` }] }) }
+  }
+  return { correr, llamadas }
+}
+async function* de(...partes: unknown[]) { for (const p of partes) yield p }
+
+const abrir = async (correr: Correr, extra: Partial<DepsPropio> = {}, config?: Record<string, string>) => {
+  const ev: EventoMotor[] = []
+  const deps: DepsPropio = { modelos: async () => MODELOS, hacerModelo: (id) => ({ id }) as unknown as LanguageModel, correr, entorno: { PATH: '/usr/bin:/bin' }, ...extra }
+  const s = await abrirSesionPropia({ comando: 'esme:propio', args: [], cwd: '/tmp', ...(config ? { config } : {}), alEvento: (e) => ev.push(e), alPedirPermiso: async () => 'permitir' }, deps)
+  return { s, ev }
+}
+
+describe('Esme, motor propio: la sesión', () => {
+  it('anuncia sus modelos al abrir (con ellos el Taller cambia de modelo cuando uno se agota) y trabaja con el elegido', async () => {
+    const f = falso([() => de({ type: 'text-delta', text: 'Hola' }, paso)])
+    const { s, ev } = await abrir(f.correr, {}, { model: 'google/gemini-2.5-flash' })
+    expect(ev[0]).toEqual({ tipo: 'opciones', opciones: [{ id: 'model', nombre: 'Modelo', actual: 'google/gemini-2.5-flash', valores: MODELOS }] })
+    expect(await s.preguntar('Arregla el reloj')).toBe('end_turn')
+    expect(f.llamadas[0].modelo).toBe('google/gemini-2.5-flash')
+    expect(ev).toContainEqual({ tipo: 'texto', texto: 'Hola' })
+  })
+
+  it('la conversación sigue de un turno al siguiente', async () => {
+    const f = falso([() => de(paso), () => de(paso)])
+    const { s } = await abrir(f.correr)
+    await s.preguntar('uno'); await s.preguntar('dos')
+    expect(f.llamadas[1].messages).toEqual([{ role: 'user', content: 'uno' }, { role: 'assistant', content: 'respuesta 1' }, { role: 'user', content: 'dos' }])
+  })
+
+  it('si el proveedor falla, se lanza su error tal cual; y el reintento del Taller no duplica tu mensaje', async () => {
+    const f = falso([() => de({ type: 'error', error: { message: 'Rate limit exceeded' } }), () => de(paso)])
+    const { s } = await abrir(f.correr)
+    await expect(s.preguntar('uno')).rejects.toThrow('Rate limit exceeded')
+    await s.preguntar('uno')
+    expect(f.llamadas[1].messages).toEqual([{ role: 'user', content: 'uno' }])
+  })
+
+  it('configurar cambia de modelo y lo anuncia; uno que no tiene, no', async () => {
+    const f = falso([() => de(paso)])
+    const { s, ev } = await abrir(f.correr)
+    await s.configurar('model', 'nada/de/esto')
+    await s.configurar('model', 'google/gemini-2.5-flash')
+    await s.preguntar('uno')
+    expect(f.llamadas[0].modelo).toBe('google/gemini-2.5-flash')
+    expect(ev.filter((e) => e.tipo === 'opciones').map((e) => (e as Extract<EventoMotor, { tipo: 'opciones' }>).opciones[0].actual))
+      .toEqual(['openrouter/qwen/qwen3-coder:free', 'google/gemini-2.5-flash'])
+  })
+
+  it('cancelar corta el turno; lo hecho queda en la conversación, para que tu corrección sepa de qué va', async () => {
+    const f = falso([
+      (signal) => (async function* () {
+        yield { type: 'tool-call', toolCallId: 'a', toolName: 'leer', input: { ruta: 'src/reloj.ts' } }
+        yield { type: 'tool-result', toolCallId: 'a', toolName: 'leer', output: '…' }
+        await new Promise((ok) => signal.addEventListener('abort', ok))
+        yield { type: 'abort' }
+      })(),
+      () => de(paso),
+    ])
+    const { s } = await abrir(f.correr)
+    const turno = s.preguntar('Arregla el reloj')
+    await new Promise((ok) => setTimeout(ok, 20))
+    await s.cancelar()
+    expect(await turno).toBe('cancelled')
+    await s.preguntar('Mejor en verde')
+    const m = f.llamadas[1].messages
+    expect(m[0]).toEqual({ role: 'user', content: 'Arregla el reloj' })
+    expect(m[1]).toMatchObject({ role: 'assistant' })
+    expect(String(m[1].content)).toContain('Leer src/reloj.ts')
+    expect(m[2]).toEqual({ role: 'user', content: 'Mejor en verde' })
+  })
+
+  it('el uso se acumula en la sesión, no en el turno: el Taller saca el delta de cada uno sin contar nada dos veces', async () => {
+    const f = falso([() => de(paso), () => de(paso, paso)])
+    const { s, ev } = await abrir(f.correr)
+    await s.preguntar('uno'); await s.preguntar('dos')
+    expect(ev.filter((e) => e.tipo === 'uso').map((e) => (e as Extract<EventoMotor, { tipo: 'uso' }>).entrada)).toEqual([10, 20, 30])   // nunca baja
+  })
+
+  it('si agota sus pasos lo dice (max_turn_requests), sin darlo por terminado', async () => {
+    const f = falso([() => de(paso, paso)])
+    const { s } = await abrir(f.correr, { pasos: 2 })
+    expect(await s.preguntar('uno')).toBe('max_turn_requests')
+  })
+
+  it('sin ningún modelo con el que trabajar, lo dice al abrir y dice cómo arreglarlo', async () => {
+    await expect(abrir(falso([]).correr, { modelos: async () => [] })).rejects.toThrow(/proveedor/)
+  })
+})
