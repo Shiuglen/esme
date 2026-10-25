@@ -5,6 +5,8 @@ import { clipboard, ipcMain } from 'electron'
 import type { BrainInfo } from '../brain-process'
 import { ClienteCerebro } from './cliente'
 import { entradaParaCopiar } from './compartir'
+import { equipoActivo } from '../equipo/activo'
+import { recordarConEquipo } from '../equipo/equipo'
 
 export type Resultado<T> = { ok: true; dato: T } | { ok: false; error: string }
 
@@ -30,9 +32,9 @@ export function registerMente(o: Opciones) {
   ipcMain.handle('mente:rumbo:mover', (_e, accion: unknown, datos: unknown) =>
     conMente((c) => c.moverRumbo(String(accion ?? ''), (datos ?? {}) as Record<string, unknown>)))
   ipcMain.handle('mente:recuerdos', (_e, q: unknown, limit: unknown) => conMente((c) => c.recuerdos(String(q ?? ''), Number(limit) || 20)))
-  ipcMain.handle('mente:recordar', (_e, query: unknown, opts: unknown) => conMente((c) => c.recordar(String(query ?? ''), (opts ?? {}) as { motor?: string; budget?: number; who?: string })))
+  ipcMain.handle('mente:recordar', (_e, query: unknown, opts: unknown) => conMente((c) => recordarConEquipo(c, equipoActivo(), String(query ?? ''), (opts ?? {}) as { motor?: string; budget?: number; who?: string })))
   ipcMain.handle('mente:escribir', (_e, texto: unknown, kind: unknown) => conMente((c) => c.escribir(String(texto ?? ''), String(kind ?? 'note'))))
-  ipcMain.handle('mente:feedback', (_e, ids: unknown, useful: unknown, query: unknown) => conMente((c) => c.feedback(Array.isArray(ids) ? ids.map(String) : [], Boolean(useful), String(query ?? ''))))
+  ipcMain.handle('mente:feedback', (_e, ids: unknown, useful: unknown, query: unknown) => conMente((c) => c.feedback(Array.isArray(ids) ? ids.map(String).filter((i) => !i.startsWith('equipo:')) : [], Boolean(useful), String(query ?? ''))))
   ipcMain.handle('mente:olvidar', (_e, id: unknown) => conMente((c) => c.olvidar(String(id ?? ''))))
   ipcMain.handle('mente:ingerir', (_e, paths: unknown) => conMente((c) => c.ingerir(Array.isArray(paths) ? paths.map(String) : [])))
   ipcMain.handle('mente:atlas', () => conMente((c) => c.atlas()))

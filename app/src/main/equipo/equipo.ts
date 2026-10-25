@@ -71,3 +71,57 @@ export function salir(guardado: Guardado): EstadoEquipo {
   guardado.borrar()
   return { conectado: false }
 }
+
+// --- C2: la mente de equipo junto a la tuya -------------------------------------------------------------------------
+
+type Recuerdos = { context: string; tokens: number; ids: string[]; abstained: boolean }
+/** La parte del presupuesto que va al equipo: lo tuyo manda, lo del equipo acompaña. */
+export const PARTE_EQUIPO = 0.35
+const PRESUPUESTO_POR_DEFECTO = 4000
+/** Si el equipo no contesta, no se le vuelve a preguntar en un minuto: el chat no puede esperar a un servidor caído. */
+export const PAUSA_SI_CAE_MS = 60_000
+export const RELOJ_EQUIPO_MS = 2_500
+
+/** Lo tuyo primero y lo del equipo después, cada parte dicha. Los ids del equipo llevan `equipo:` delante: el
+ *  feedback de tu mente no puede tocar recuerdos que no son suyos. */
+export function fusionar(tuyo: Recuerdos, delEquipo: Recuerdos | null, nombre: string): Recuerdos {
+  if (!delEquipo || !delEquipo.context.trim()) return tuyo
+  const cabecera = `De la mente del equipo${nombre ? ` «${nombre}»` : ''} (lo compartieron tus compañeros):`
+  const context = tuyo.context.trim() ? `${tuyo.context.trim()}\n\n${cabecera}\n${delEquipo.context.trim()}` : `${cabecera}\n${delEquipo.context.trim()}`
+  return {
+    context, tokens: tuyo.tokens + delEquipo.tokens,
+    ids: [...tuyo.ids, ...delEquipo.ids.map((i) => `equipo:${i}`)],
+    abstained: tuyo.abstained && delEquipo.abstained,
+  }
+}
+
+export type Equipo = { cliente: ClienteCerebro; nombre: string }
+let caidoHasta = 0
+
+/** Pregunta a tu mente y, si estás en un equipo, también a la suya, sin que un equipo caído te haga esperar. */
+export async function recordarConEquipo(tuya: ClienteCerebro, equipo: Equipo | null, query: string,
+  o: { motor?: string; budget?: number; who?: string } = {}, ahora = Date.now()): Promise<Recuerdos> {
+  if (!equipo || ahora < caidoHasta) return tuya.recordar(query, o)
+  const total = o.budget && o.budget > 0 ? o.budget : PRESUPUESTO_POR_DEFECTO
+  const suyo = Math.max(200, Math.round(total * PARTE_EQUIPO))
+  const [a, b] = await Promise.allSettled([
+    tuya.recordar(query, { ...o, budget: total - suyo }),
+    equipo.cliente.recordar(query, { ...o, budget: suyo }),
+  ])
+  if (b.status === 'rejected') caidoHasta = ahora + PAUSA_SI_CAE_MS
+  if (a.status === 'rejected') {
+    if (b.status === 'fulfilled') return fusionar({ context: '', tokens: 0, ids: [], abstained: true }, b.value, equipo.nombre)
+    throw a.reason
+  }
+  return fusionar(a.value, b.status === 'fulfilled' ? b.value : null, equipo.nombre)
+}
+/** Sólo para las pruebas: olvidar que el equipo se cayó. */
+export const _reiniciarPausa = () => { caidoHasta = 0 }
+
+/** El equipo de esta app, si hay conexión guardada: el cliente con un reloj corto. */
+export function equipoDe(guardado: Guardado, http: typeof fetch = fetch): Equipo | null {
+  const c = conexion(guardado)
+  if (!c) return null
+  const conReloj: typeof fetch = (url, init) => http(url, { ...init, signal: AbortSignal.timeout(RELOJ_EQUIPO_MS) })
+  return { cliente: new ClienteCerebro({ url: c.url, token: c.token }, conReloj), nombre: c.equipo }
+}

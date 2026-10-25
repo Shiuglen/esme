@@ -60,3 +60,51 @@ describe('unirse y estado', () => {
     expect(salir(g)).toEqual({ conectado: false }); expect(g.v).toBeUndefined()
   })
 })
+
+import { ClienteCerebro } from '../mente/cliente'
+import { _reiniciarPausa, fusionar, recordarConEquipo, PAUSA_SI_CAE_MS } from './equipo'
+import { heredar } from '../taller/herencia'
+
+const recuerdos = (context: string, ids: string[], tokens = 10) => ({ context, ids, tokens, abstained: !ids.length })
+const cerebro = (r: unknown, pedido?: (b: { budget?: number }) => void) => new ClienteCerebro({ url: 'http://m', token: 't' },
+  falso(async (_u, init) => { pedido?.(JSON.parse(String(init?.body ?? '{}'))); return r instanceof Error ? Promise.reject(r) : respuesta(200, r) }))
+
+describe('la mente de equipo junto a la tuya', () => {
+  it('lo tuyo primero, lo del equipo dicho y con sus ids marcados', () => {
+    const f = fusionar(recuerdos('Prefiero TypeScript.', ['a']), recuerdos('La beta sale el 15.', ['b']), 'Esme')
+    expect(f.context).toMatch(/^Prefiero TypeScript\.\n\nDe la mente del equipo «Esme».*\nLa beta sale el 15\.$/s)
+    expect(f.ids).toEqual(['a', 'equipo:b'])
+    expect(f.tokens).toBe(20)
+  })
+  it('sin equipo o sin nada que decir, queda igual', () => {
+    const t = recuerdos('x', ['a'])
+    expect(fusionar(t, null, 'Esme')).toBe(t)
+    expect(fusionar(t, recuerdos('  ', []), 'Esme')).toBe(t)
+  })
+  it('reparte el presupuesto: lo tuyo manda', async () => {
+    _reiniciarPausa()
+    const pedidos: number[] = []
+    const r = await recordarConEquipo(cerebro(recuerdos('tuyo', ['a']), (b) => pedidos.push(b.budget!)),
+      { cliente: cerebro(recuerdos('suyo', ['b']), (b) => pedidos.push(b.budget!)), nombre: 'Esme' }, 'beta', { budget: 1000 })
+    expect(pedidos.sort((x, y) => x - y)).toEqual([350, 650])
+    expect(r.ids).toEqual(['a', 'equipo:b'])
+  })
+  it('si el equipo cae, sigue con lo tuyo y no le vuelve a preguntar en un minuto', async () => {
+    _reiniciarPausa()
+    let preguntas = 0
+    const caido = { cliente: cerebro(new Error('ECONNREFUSED'), () => { preguntas++ }), nombre: 'Esme' }
+    const t0 = 1_000_000
+    expect((await recordarConEquipo(cerebro(recuerdos('tuyo', ['a'])), caido, 'q', {}, t0)).ids).toEqual(['a'])
+    await recordarConEquipo(cerebro(recuerdos('tuyo', ['a'])), caido, 'q', {}, t0 + 1000)
+    expect(preguntas).toBe(1)
+    await recordarConEquipo(cerebro(recuerdos('tuyo', ['a'])), caido, 'q', {}, t0 + PAUSA_SI_CAE_MS + 1)
+    expect(preguntas).toBe(2)
+  })
+  it('la herencia del Taller también trae lo del equipo', async () => {
+    _reiniciarPausa()
+    const http = falso(async () => respuesta(200, recuerdos('tuyo', ['a'])))
+    const h = await heredar({ url: 'http://m', token: 't' }, 'arregla el instalador', { fetch: http, equipo: { cliente: cerebro(recuerdos('El icono va en build/icons.', ['b'])), nombre: 'Esme' } })
+    expect(h?.texto).toContain('El icono va en build/icons.')
+    expect(h?.ids).toEqual(['a', 'equipo:b'])
+  })
+})
