@@ -5,7 +5,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createOllama } from 'ollama-ai-provider-v2'
 
-export type ProviderId = 'ollama' | 'llamacpp' | 'opencode-zen' | 'anthropic' | 'openai' | 'google' | 'openrouter' | 'deepseek' | 'groq'
+export type ProviderId = 'ollama' | 'llamacpp' | 'opencode-zen' | 'anthropic' | 'openai' | 'google' | 'openrouter' | 'deepseek' | 'groq' | 'xai' | 'mistral' | 'together' | 'fireworks' | 'cerebras' | 'perplexity'
 
 export type ProviderInfo = {
   id: ProviderId
@@ -28,6 +28,12 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'openrouter', label: 'OpenRouter', local: false, needsKey: true, baseURL: 'https://openrouter.ai/api/v1', retainsData: 'depends' },
   { id: 'deepseek', label: 'DeepSeek', local: false, needsKey: true, baseURL: 'https://api.deepseek.com/v1', retainsData: true },
   { id: 'groq', label: 'Groq', local: false, needsKey: true, baseURL: 'https://api.groq.com/openai/v1', retainsData: false },
+  { id: 'xai', label: 'xAI (Grok)', local: false, needsKey: true, baseURL: 'https://api.x.ai/v1', retainsData: 'depends' },
+  { id: 'mistral', label: 'Mistral', local: false, needsKey: true, baseURL: 'https://api.mistral.ai/v1', retainsData: 'depends' },
+  { id: 'together', label: 'Together AI', local: false, needsKey: true, baseURL: 'https://api.together.xyz/v1', retainsData: 'depends' },
+  { id: 'fireworks', label: 'Fireworks AI', local: false, needsKey: true, baseURL: 'https://api.fireworks.ai/inference/v1', retainsData: 'depends' },
+  { id: 'cerebras', label: 'Cerebras', local: false, needsKey: true, baseURL: 'https://api.cerebras.ai/v1', retainsData: 'depends' },
+  { id: 'perplexity', label: 'Perplexity', local: false, needsKey: true, baseURL: 'https://api.perplexity.ai', retainsData: 'depends' },
 ]
 
 export class MissingKeyError extends Error {}
