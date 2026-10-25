@@ -110,8 +110,9 @@ export function vestir(p: Piel, tema: Tema): Record<string, string> {
 }
 
 export const FAMILIA: Record<Letra, string> = {
-  fraunces: '"Fraunces Variable", Georgia, serif', newsreader: '"Newsreader Variable", Georgia, serif',
-  instrument: '"Instrument Sans Variable", "Helvetica Neue", Arial, sans-serif', mono: '"JetBrains Mono Variable", Menlo, monospace',
+  // el nombre de fontsource (la app) y el de Google Fonts (las páginas publicadas): la misma letra en los dos sitios
+  fraunces: '"Fraunces Variable", Fraunces, Georgia, serif', newsreader: '"Newsreader Variable", Newsreader, Georgia, serif',
+  instrument: '"Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", Arial, sans-serif', mono: '"JetBrains Mono Variable", "JetBrains Mono", Menlo, monospace',
 }
 
 /** Los pares que tienen que leerse (vacío: todo se lee). Texto 4,5:1; lo gráfico (acento suelto, luz, sello) 3:1. */
@@ -136,4 +137,10 @@ export const PIELES_MUESTRA: Piel[] = [
     letra: { titulos: 'newsreader', lectura: 'newsreader', interfaz: 'instrument' }, radio: 0.5, ancho: 100, suavidad: 100, secado: 900 },
   { id: 'ambar', nombre: 'Ámbar', lema: 'Terminal de fósforo: todo en monoespaciada, cantos vivos', semilla: { tono: 72, croma: 0.15, papelTono: 60, papelCroma: 0.012 },
     letra: { titulos: 'mono', lectura: 'mono', interfaz: 'mono' }, radio: 0, ancho: 80, suavidad: 0, secado: 250 },
+  { id: 'bruma', nombre: 'Bruma', lema: 'Lila de amanecer, letra blanda y cantos muy redondos', semilla: { tono: 295, croma: 0.12, papelTono: 290, papelCroma: 0.025 },
+    letra: { titulos: 'fraunces', lectura: 'newsreader', interfaz: 'instrument' }, radio: 1.8, ancho: 100, suavidad: 100, secado: 1100 },
+  { id: 'vino', nombre: 'Vino', lema: 'Tinta de vino sobre negro cálido: para escribir de noche', semilla: { tono: 355, croma: 0.14, papelTono: 20, papelCroma: 0.02 },
+    letra: { titulos: 'newsreader', lectura: 'newsreader', interfaz: 'instrument' }, radio: 0.8, ancho: 88, suavidad: 30, secado: 800 },
+  { id: 'bosque', nombre: 'Bosque', lema: 'Musgo y papel verde: la mente como un herbario', semilla: { tono: 145, croma: 0.11, papelTono: 130, papelCroma: 0.03 },
+    letra: { titulos: 'fraunces', lectura: 'instrument', interfaz: 'instrument' }, radio: 1.2, ancho: 95, suavidad: 80, secado: 900 },
 ]
