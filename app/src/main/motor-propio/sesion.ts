@@ -16,7 +16,9 @@ export const MOTOR_PROPIO = 'esme:propio'
 const MAX_PASOS = 60
 const OPCIONES = [{ id: 'permitir', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'rechazar', nombre: 'Rechazar', tipo: 'reject_once' }]
 
-export type Correr = (o: { model: LanguageModel; system: string; messages: ModelMessage[]; tools: ToolSet; stopWhen: StopCondition<ToolSet>; abortSignal: AbortSignal }) =>
+export type Paso = { system?: string; toolChoice?: 'none'; activeTools?: string[] } | undefined
+export type Correr = (o: { model: LanguageModel; system: string; messages: ModelMessage[]; tools: ToolSet; stopWhen: StopCondition<ToolSet>; abortSignal: AbortSignal
+  prepareStep?: (x: { stepNumber: number }) => Paso }) =>
   { fullStream: AsyncIterable<unknown>; response: PromiseLike<{ messages: ModelMessage[] }> }
 export type DepsPropio = {
   modelos(): Promise<{ id: string; nombre: string }[]>   // ids «proveedor/modelo», lo gratis primero
@@ -41,6 +43,16 @@ export function sistemaDe(cwd: string, o: { mente: boolean; consulta?: boolean }
     ...(o.consulta ? ['- Cuando dudes de algo importante (la causa de un fallo, un diseño, una decisión difícil), pide otros puntos de vista con consultar; luego decide tú.'] : []),
     '- Al terminar, di en pocas líneas qué cambiaste, cómo lo verificaste y qué queda pendiente. Responde en español.',
   ].join('\n')
+}
+
+export const CIERRE = 'MÁXIMO DE PASOS: en este último paso no puedes usar herramientas. Responde solo con texto: qué hiciste, qué falta y qué recomiendas para seguir.'
+
+/** Cerrar bien el bucle (OpenCode, Gemini CLI, Cline): desde el 75 % de los pasos sabe cuánto le queda; en el último no hay
+ *  herramientas y tiene que dejar un traspaso útil. Antes, al agotar los pasos, el turno acababa sin decir nada. */
+export function prepararPaso(n: number, pasos: number, sistema: string): Paso {
+  if (n >= pasos - 1) return { system: `${sistema}\n\n${CIERRE}`, toolChoice: 'none', activeTools: [] }
+  if (n >= Math.floor(pasos * 0.75)) return { system: `${sistema}\n\n<presupuesto>Te quedan ${pasos - n} pasos: sé directa, agrupa llamadas y termina.</presupuesto>` }
+  return undefined
 }
 
 const resumenParcial = (tr: Traductor) =>
@@ -79,7 +91,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
       const turno = (ac = new AbortController())
       const tr = new Traductor(o.alEvento, uso)
       const r = correr({ model: d.hacerModelo(actual), system: sistema, messages: [...historia, { role: 'user', content: texto }],
-        tools, stopWhen: stepCountIs(pasos), abortSignal: turno.signal })
+        tools, stopWhen: stepCountIs(pasos), abortSignal: turno.signal, prepareStep: ({ stepNumber }) => prepararPaso(stepNumber, pasos, sistema) })
       try { for await (const p of r.fullStream) tr.parte(p) } catch (e) { if (!turno.signal.aborted) throw e }
       if (turno.signal.aborted) {
         // lo hecho queda en la conversación: la corrección que viene después tiene que saber de qué iba
@@ -89,7 +101,8 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
       // el turno solo se confirma si acabó bien: el reintento del Taller vuelve a mandar el mismo mensaje
       if (tr.error) throw new Error(tr.error)
       historia.push({ role: 'user', content: texto }, ...(await r.response).messages)
-      return tr.pasos >= pasos && tr.ultimoFin !== 'stop' ? 'max_turn_requests' : 'end_turn'
+      // agotó sus pasos: aunque cerrara con su resumen, el trabajo puede seguir (y se dice)
+      return tr.pasos >= pasos ? 'max_turn_requests' : 'end_turn'
     },
     async cancelar() { ac?.abort() },
     cerrar() { ac?.abort(); void mente?.cerrar().catch(() => {}) },

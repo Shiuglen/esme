@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LanguageModel, ModelMessage, ToolSet } from 'ai'
 import type { EventoMotor } from '../motores/sesion-acp'
-import { abrirSesionPropia, type Correr, type DepsPropio } from './sesion'
+import { abrirSesionPropia, CIERRE, prepararPaso, type Correr, type DepsPropio } from './sesion'
 
 type Llamada = { modelo: string; messages: ModelMessage[]; abortSignal: AbortSignal; tools: ToolSet; system: string }
 const MODELOS = [{ id: 'openrouter/qwen/qwen3-coder:free', nombre: 'Qwen3 Coder (gratis)' }, { id: 'google/gemini-2.5-flash', nombre: 'Gemini 2.5 Flash' }]
@@ -150,4 +150,20 @@ describe('Esme, motor propio: la sesión', () => {
     expect(Object.keys(f.llamadas[0].tools)).not.toContain('consultar')
     expect(f.llamadas[0].system).not.toMatch(/consultar/)
   })
+
+  it('cerrar bien el bucle: desde el 75 % sabe cuánto le queda; en el último paso no hay herramientas y tiene que resumir', () => {
+    expect(prepararPaso(0, 60, 'S')).toBeUndefined()
+    expect(prepararPaso(45, 60, 'S')).toEqual({ system: 'S\n\n<presupuesto>Te quedan 15 pasos: sé directa, agrupa llamadas y termina.</presupuesto>' })
+    expect(prepararPaso(59, 60, 'S')).toEqual({ system: `S\n\n${CIERRE}`, toolChoice: 'none', activeTools: [] })
+    expect(CIERRE).toMatch(/qué hiciste, qué falta y qué recomiendas/)
+  })
+
+  it('la sesión le da al bucle ese cierre en cada paso', async () => {
+    let paso59: unknown
+    const correr: Correr = (o) => { paso59 = o.prepareStep?.({ stepNumber: 59 }); return { fullStream: de(paso), response: Promise.resolve({ messages: [] }) } }
+    const { s } = await abrir(correr)
+    await s.preguntar('uno')
+    expect(paso59).toMatchObject({ toolChoice: 'none', activeTools: [] })
+  })
 })
+
