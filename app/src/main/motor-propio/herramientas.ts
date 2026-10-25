@@ -2,6 +2,7 @@
 // ejecutar. Todo enjaulado en la copia —una ruta que sale de ella, también por un enlace simbólico, se rechaza— y lo que
 // actúa pide permiso con su clase: el modo de acceso de la tarea decide qué se aprueba solo, como con cualquier motor.
 import { spawn } from 'node:child_process'
+import type { Stats } from 'node:fs'
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { tool, type ToolSet } from 'ai'
@@ -93,6 +94,25 @@ export function manosDe(m: Manos) {
   const permiso = async (titulo: string, clase: Clase) => {
     if (!(await m.pedirPermiso({ titulo, clase }))) throw new Error(`No te dio permiso: ${titulo}.`)
   }
+  // Leer antes de escribir, y si cambió, otra vez (Qwen Code, Cline): lo visto de cada fichero, con su versión.
+  const vistos = new Map<string, { mtimeMs: number; tamaño: number; entero: boolean }>()
+  /** Anota lo que vio. Si es la misma versión, lo visto se suma: un tramo más no borra haberlo leído entero. */
+  const visto = async (p: string, entero: boolean, sumar = true) => {
+    const st = await stat(p)
+    const prev = vistos.get(p)
+    const misma = !!prev && prev.mtimeMs === st.mtimeMs && prev.tamaño === st.size
+    vistos.set(p, { mtimeMs: st.mtimeMs, tamaño: st.size, entero: entero || (sumar && misma && prev!.entero) })
+  }
+  /** Antes de cambiar un fichero que existe: que lo haya visto, que no haya cambiado desde entonces y, para reescribirlo
+   *  entero, que lo haya leído entero. Un stat que falla por algo raro no deja pasar (cerrado). */
+  const comprobar = async (p: string, ruta: string, entero: boolean) => {
+    let st: Stats
+    try { st = await stat(p) } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; throw e }
+    const v = vistos.get(p)
+    if (!v) throw new Error(`Antes de cambiar «${ruta}», léelo: así no escribes sobre lo que no has visto.`)
+    if (v.mtimeMs !== st.mtimeMs || v.tamaño !== st.size) throw new Error(`«${ruta}» cambió desde que lo leíste: léelo otra vez antes de cambiarlo.`)
+    if (entero && !v.entero) throw new Error(`Para reescribir «${ruta}» entero, léelo entero antes: solo has visto una parte.`)
+  }
   const listar = async ({ ruta }: { ruta?: string }): Promise<string[]> => {
     const entradas = await readdir(await dentro(m.cwd, ruta ?? '.'), { withFileTypes: true })
     return entradas.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort().slice(0, 500)
@@ -111,6 +131,7 @@ export function manosDe(m: Manos) {
       const total = lineas.length
       const a = Math.min(Math.max(1, desde ?? 1), total)
       const b = Math.min(total, a + Math.min(Math.max(1, limite ?? MAX_LINEAS), MAX_LINEAS) - 1)
+      await visto(p, a === 1 && b === total)
       const cuerpo = lineas.slice(a - 1, b).map((l, i) => {
         const x = l.replace(/\r$/, '')   // el CRLF no se enseña: lo respeta editar
         return `${a + i}: ${x.length > MAX_ANCHO ? `${x.slice(0, MAX_ANCHO)}… [línea recortada: ${x.length} caracteres]` : x}`
@@ -131,7 +152,9 @@ export function manosDe(m: Manos) {
           if (!e.isFile() || (await stat(f)).size > MAX_FICHERO) continue   // los enlaces no se siguen
           const texto = await readFile(f, 'utf8')
           if (texto.includes('\0')) continue
+          const antes = out.length
           texto.split('\n').forEach((l, i) => { if (out.length < MAX_COINCIDENCIAS && re.test(l)) out.push(`${relative(raiz, f)}:${i + 1}: ${l.trim().slice(0, 300)}`) })
+          if (out.length > antes) await visto(f, false)   // lo encontrado cuenta como visto en parte
         }
       }
       await recorrer(await dentro(m.cwd, ruta ?? '.'))
@@ -139,15 +162,18 @@ export function manosDe(m: Manos) {
     },
     async escribir({ ruta, contenido }: { ruta: string; contenido: string }): Promise<string> {
       const p = await dentro(m.cwd, ruta)
+      await comprobar(p, ruta, true)
       await permiso(`Escribir ${ruta}`, 'edit')
       await mkdir(dirname(p), { recursive: true })
       await writeFile(p, contenido)
+      await visto(p, true, false)   // lo que escribe ella misma, lo ha visto entero
       return `Escrito ${ruta} (${contenido.length} caracteres).`
     },
     /** Con la escalera de tolerancia (edicion.ts); respeta el BOM y los finales de línea de Windows del fichero. */
     async editar({ ruta, viejo, nuevo, todas }: { ruta: string; viejo: string; nuevo: string; todas?: boolean }): Promise<string> {
       const p = await dentro(m.cwd, ruta)
-      const crudo = await readFile(p, 'utf8')
+      await comprobar(p, ruta, false)
+      const crudo = await readFile(p, 'utf8').catch(async (e: NodeJS.ErrnoException) => { throw e.code === 'ENOENT' ? new Error(await noExiste(m.cwd, ruta)) : e })
       const bom = crudo.startsWith('\uFEFF')
       const cuerpo = bom ? crudo.slice(1) : crudo
       const saltos = (cuerpo.match(/\n/g) ?? []).length
@@ -156,7 +182,9 @@ export function manosDe(m: Manos) {
       // lo que no puede salir bien (iguales, no aparece, varias veces, ya hecho) se dice antes de pedirte permiso
       const e = editarTexto(crlf ? lf(cuerpo) : cuerpo, lf(viejo), lf(nuevo), { ruta, todas })
       await permiso(`Editar ${ruta}`, 'edit')
+      const eraEntero = vistos.get(p)?.entero ?? false
       await writeFile(p, (bom ? '\uFEFF' : '') + (crlf ? e.texto.replace(/\n/g, '\r\n') : e.texto))
+      await visto(p, eraEntero, false)   // su propio cambio no cuenta como «cambió desde que lo leíste»
       const nota = notaDe(e.nivel)
       return `Editado ${ruta}${nota ? ` (${nota})` : ''}:\n${e.diff}`
     },
