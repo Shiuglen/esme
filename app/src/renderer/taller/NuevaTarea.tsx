@@ -1,16 +1,17 @@
 // Pedir una tarea: qué quieres, con qué motor y modelo, y sobre qué carpeta. Esme monta una copia aislada y el motor trabaja ahí.
 // Recuerda tu motor, tu carpeta y tus opciones por motor; si el motor trae un modelo lento o de pago, propone uno gratis.
-import { LayoutTemplate as ILayoutTemplate, Rocket as IRocket, Plus as IPlus, FlaskConical as IFlaskConical, Wrench as IWrench, ScanSearch as IScanSearch, ShieldCheck as IShieldCheck, PackageCheck as IPackageCheck, BookOpen as IBookOpen, FileText as IFileText, Shuffle as IShuffle, Languages as ILanguages, Gauge as IGauge, Accessibility as IAccessibility, Sparkles as ISparkles, Server as IServer, Binary as IBinary, Smartphone as ISmartphone, Apple as IApple, MonitorSmartphone as IMonitorSmartphone, Globe as IGlobe, Network as INetwork, BarChart3 as IBarChart3, LayoutDashboard as ILayoutDashboard, FolderSync as IFolderSync, GitBranch as IGitBranch, Container as IContainer, CloudUpload as ICloudUpload, Palette as IPalette, PenLine as IPenLine, Workflow as IWorkflow, Trash2 as ITrash2, type LucideIcon, Target } from 'lucide-react'
+import { LayoutTemplate as ILayoutTemplate, Rocket as IRocket, Plus as IPlus, FlaskConical as IFlaskConical, Wrench as IWrench, ScanSearch as IScanSearch, ShieldCheck as IShieldCheck, PackageCheck as IPackageCheck, BookOpen as IBookOpen, FileText as IFileText, Shuffle as IShuffle, Languages as ILanguages, Gauge as IGauge, Accessibility as IAccessibility, Sparkles as ISparkles, Server as IServer, Binary as IBinary, Smartphone as ISmartphone, Apple as IApple, MonitorSmartphone as IMonitorSmartphone, Globe as IGlobe, Network as INetwork, BarChart3 as IBarChart3, LayoutDashboard as ILayoutDashboard, FolderSync as IFolderSync, GitBranch as IGitBranch, Container as IContainer, CloudUpload as ICloudUpload, Palette as IPalette, PenLine as IPenLine, Workflow as IWorkflow, Trash2 as ITrash2, Repeat as IRepeat, type LucideIcon, Target } from 'lucide-react'
 import { PLANTILLAS_CASA } from '../../main/taller/plantillas-casa'
 import { flujoLanzable, relevosDeFlujo } from '../../main/taller/flujo'
 import { PanelFlujo } from './PanelFlujo'
 import { Huecos } from './Huecos'
+import { plantillaDeRepeticion } from '../../main/taller/de-repeticion'
 import { CalendarClock, CornerDownLeft, Dices, Folder, FolderPlus, ShieldCheck, Sparkles, Swords, X } from 'lucide-react'
 import { cuandoDe, fraseCuando, type OpcionCuando } from './cuando'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { useEffect, useMemo, useState } from 'react'
-import { bridge, type MotorTaller, type OpcionMotor, type AccesoTarea, type Repeticion, type EncargoFuera, type Plantilla, type ResultadoParlamento } from '../lib/bridge'
+import { bridge, type MotorTaller, type OpcionMotor, type AccesoTarea, type Repeticion, type EncargoFuera, type Plantilla, type NuevaPlantilla, type ResultadoParlamento } from '../lib/bridge'
 import type { Rol } from '../../main/taller/roles'
 import { cn } from '../lib/cn'
 import { candidatosDe, elegibles, elegir, elegirVarios, historial, type Eleccion, type Veredicto } from './eleccion'
@@ -49,6 +50,9 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   const necesidades = useNecesidades()
   // la receta que se está escribiendo: una repetición convertida en skill (la escribe el creador)
   const [receta, setReceta] = useState<Repeticion | null>(null)
+  // una repetición que se guarda como plantilla: lo que cambia entre sus encargos es el hueco (de-repeticion.ts)
+  const [aPlantilla, setAPlantilla] = useState<Repeticion | null>(null)
+  const [verPlantillas, setVerPlantillas] = useState(0)
   // Fabricar una herramienta que falta: la Forja la escribe y tú la apruebas.
   const fabricar = async (encargo: string) => {
     const r = await bridge.forja.encargar(encargo)
@@ -327,7 +331,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
         </div>
       )}
 
-      {instalados.length > 0 && !texto && <Recetas onElegir={(p) => { setTexto(p.encargo); setFlujo((p.pasos?.length ?? 0) >= 2 ? p : null); setComoFlujo(true) }} />}
+      {instalados.length > 0 && !texto && <Recetas key={verPlantillas} onElegir={(p) => { setTexto(p.encargo); setFlujo((p.pasos?.length ?? 0) >= 2 ? p : null); setComoFlujo(true) }} />}
       {instalados.length > 0 && !texto && repetidas.length > 0 && (
         <section aria-label="Tareas repetidas" className="mt-5 grid gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -336,9 +340,12 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
           </div>
           {receta ? (
             <EditorSkill r={receta} onCerrar={() => setReceta(null)} />
+          ) : aPlantilla ? (
+            <FormaPlantilla inicial={plantillaDeRepeticion(aPlantilla)} cats={['Lo que repites']} onCerrar={() => setAPlantilla(null)}
+              onGuardada={() => { setAPlantilla(null); setVerPlantillas((v) => v + 1); toast.success('Guardada en tus plantillas', { description: 'La tienes arriba, en la galería, con su marca «tuya».' }) }} />
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
-              {repetidas.map((r) => <TarjetaRepeticion key={`${r.titulo}-${r.desde}`} r={r} onElegir={(t) => { setTexto(t); setFlujo(null) }} onConvertir={setReceta} />)}
+              {repetidas.map((r) => <TarjetaRepeticion key={`${r.titulo}-${r.desde}`} r={r} onElegir={(t) => { setTexto(t); setFlujo(null) }} onConvertir={setReceta} onPlantilla={setAPlantilla} />)}
             </div>
           )}
         </section>
@@ -378,7 +385,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   )
 }
 
-const ICONOS_RECETA: Record<string, LucideIcon> = { LayoutTemplate: ILayoutTemplate, Rocket: IRocket, Plus: IPlus, FlaskConical: IFlaskConical, Wrench: IWrench, ScanSearch: IScanSearch, ShieldCheck: IShieldCheck, PackageCheck: IPackageCheck, BookOpen: IBookOpen, FileText: IFileText, Shuffle: IShuffle, Languages: ILanguages, Gauge: IGauge, Accessibility: IAccessibility, Sparkles: ISparkles, Server: IServer, Binary: IBinary, Smartphone: ISmartphone, Apple: IApple, MonitorSmartphone: IMonitorSmartphone, Globe: IGlobe, Network: INetwork, BarChart3: IBarChart3, LayoutDashboard: ILayoutDashboard, FolderSync: IFolderSync, GitBranch: IGitBranch, Container: IContainer, CloudUpload: ICloudUpload, Palette: IPalette, PenLine: IPenLine, Workflow: IWorkflow }
+const ICONOS_RECETA: Record<string, LucideIcon> = { LayoutTemplate: ILayoutTemplate, Rocket: IRocket, Plus: IPlus, FlaskConical: IFlaskConical, Wrench: IWrench, ScanSearch: IScanSearch, ShieldCheck: IShieldCheck, PackageCheck: IPackageCheck, BookOpen: IBookOpen, FileText: IFileText, Shuffle: IShuffle, Languages: ILanguages, Gauge: IGauge, Accessibility: IAccessibility, Sparkles: ISparkles, Server: IServer, Binary: IBinary, Smartphone: ISmartphone, Apple: IApple, MonitorSmartphone: IMonitorSmartphone, Globe: IGlobe, Network: INetwork, BarChart3: IBarChart3, LayoutDashboard: ILayoutDashboard, FolderSync: IFolderSync, GitBranch: IGitBranch, Container: IContainer, CloudUpload: ICloudUpload, Palette: IPalette, PenLine: IPenLine, Workflow: IWorkflow, Repeat: IRepeat }
 
 // La galería de recetas (taller/recetas.ts): encargos completos por categoría; al elegir uno, su texto queda en la caja.
 /** El final de un flujo: el veredicto del juez con su frase, o por qué no arrancó. */
@@ -435,17 +442,17 @@ function Recetas({ onElegir }: { onElegir(p: Plantilla): void }) {
   )
 }
 
-function FormaPlantilla({ cats, onGuardada, onCerrar }: { cats: string[]; onGuardada(): void; onCerrar(): void }) {
-  const [titulo, setTitulo] = useState('')
-  const [categoria, setCategoria] = useState(cats[0] ?? 'Lo mío')
-  const [descripcion, setDescripcion] = useState('')
-  const [encargo, setEncargo] = useState('')
-  const [pasosTxt, setPasosTxt] = useState('')
+export function FormaPlantilla({ cats, onGuardada, onCerrar, inicial }: { cats: string[]; onGuardada(): void; onCerrar(): void; inicial?: NuevaPlantilla }) {
+  const [titulo, setTitulo] = useState(inicial?.titulo ?? '')
+  const [categoria, setCategoria] = useState(inicial?.categoria ?? cats[0] ?? 'Lo mío')
+  const [descripcion, setDescripcion] = useState(inicial?.descripcion ?? '')
+  const [encargo, setEncargo] = useState(inicial?.encargo ?? '')
+  const [pasosTxt, setPasosTxt] = useState((inicial?.pasos ?? []).join('\n'))
   const [error, setError] = useState('')
   const campo = 'h-9 rounded-2 border border-linea bg-s1/60 px-3 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-foco'
   const guardar = async () => {
     const pasos = pasosTxt.split('\n').map((s) => s.trim()).filter(Boolean)
-    const r = await bridge.taller.guardarPlantilla({ titulo, categoria, descripcion, encargo, ...(pasos.length ? { pasos } : {}) })
+    const r = await bridge.taller.guardarPlantilla({ titulo, categoria, descripcion, encargo, ...(inicial?.icono ? { icono: inicial.icono } : {}), ...(pasos.length ? { pasos } : {}) })
     if (r.ok) onGuardada(); else setError(r.error)
   }
   return (
