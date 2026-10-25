@@ -5,7 +5,9 @@
 import { generateText, stepCountIs, streamText, tool, type LanguageModel, type ModelMessage, type StopCondition, type ToolCallRepairFunction, type ToolSet } from 'ai'
 import { z } from 'zod'
 import { entornoDelAgente } from '../motores/sesion-acp'
+import { gratisDeOtroProveedor } from '../taller/gratis'
 import type { AbrirSesion, SesionMotor } from '../taller/taller'
+import { llamadasDePasos, vigilarBucle } from './bucle'
 import { consultarModelos, elegirConsultados, type Generar } from './consulta'
 import { herramientasDeCodigo } from './herramientas'
 import type { Mente } from './mente'
@@ -15,12 +17,13 @@ import { nuevoUso, Traductor } from './traductor'
 /** El «comando» con el que el Taller abre a Esme: no es un programa, es ella. */
 export const MOTOR_PROPIO = 'esme:propio'
 const MAX_PASOS = 60
+const MAX_ESCALADAS = 2   // a cuántos modelos más pasa un turno atascado antes de rendirse
 const OPCIONES = [{ id: 'permitir', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'rechazar', nombre: 'Rechazar', tipo: 'reject_once' }]
 
 export type Paso = { system?: string; toolChoice?: 'none'; activeTools?: string[] } | undefined
-export type Correr = (o: { model: LanguageModel; system: string; messages: ModelMessage[]; tools: ToolSet; stopWhen: StopCondition<ToolSet>; abortSignal: AbortSignal
-  prepareStep?: (x: { stepNumber: number }) => Paso; repairToolCall?: ToolCallRepairFunction<ToolSet> }) =>
-  { fullStream: AsyncIterable<unknown>; response: PromiseLike<{ messages: ModelMessage[] }> }
+export type Correr = (o: { model: LanguageModel; system: string; messages: ModelMessage[]; tools: ToolSet; stopWhen: StopCondition<ToolSet>[]; abortSignal: AbortSignal
+  prepareStep?: (x: { stepNumber: number; steps?: readonly { content: readonly unknown[] }[] }) => Paso; repairToolCall?: ToolCallRepairFunction<ToolSet> }) =>
+  { fullStream: AsyncIterable<unknown>; responseMessages: PromiseLike<ModelMessage[]> }   // los de TODOS los pasos (`response` es solo el último)
 export type DepsPropio = {
   modelos(): Promise<{ id: string; nombre: string }[]>   // ids «proveedor/modelo», lo gratis primero
   hacerModelo(id: string): LanguageModel
@@ -54,6 +57,20 @@ export function prepararPaso(n: number, pasos: number, sistema: string): Paso {
   if (n >= pasos - 1) return { system: `${sistema}\n\n${CIERRE}`, toolChoice: 'none', activeTools: [] }
   if (n >= Math.floor(pasos * 0.75)) return { system: `${sistema}\n\n<presupuesto>Te quedan ${pasos - n} pasos: sé directa, agrupa llamadas y termina.</presupuesto>` }
   return undefined
+}
+
+const AVISO = (motivo: string) => `<bucle>Atención: ${motivo}. Si sigues así, pararé el turno. Cambia de enfoque: lee el último error, prueba otro camino o termina.</bucle>`
+const PARADA = (motivo: string) => `<bucle>PARADA: ${motivo}. En este paso no puedes usar herramientas. Resume en pocas líneas qué intentabas, qué falló y qué harías distinto: otro modelo seguirá desde aquí.</bucle>`
+const RELEVO = (nombre: string, motivo: string) => `(El modelo anterior, ${nombre}, se atascó en un bucle: ${motivo}. Lo que hizo está arriba y sus cambios siguen en la copia. `
+  + 'Sigue tú con el encargo desde donde lo dejó, por otro camino: no repitas lo que no funcionó.)'
+
+/** Cada paso: el vigía de bucles (bucle.ts) sobre lo que ya pasó en esta corrida, sumado al cierre por pasos. Un aviso va
+ *  al system de ese paso; una parada quita las herramientas para que resuma, y `alParar` lo anota para escalar. */
+export function vigilarPaso(n: number, steps: readonly { content: readonly unknown[] }[], pasos: number, sistema: string, alParar: (motivo: string) => void): Paso {
+  const v = vigilarBucle(llamadasDePasos(steps))
+  if (v.tipo === 'parar') { alParar(v.motivo); return { system: `${sistema}\n\n${PARADA(v.motivo)}`, toolChoice: 'none', activeTools: [] } }
+  const base = prepararPaso(n, pasos, sistema)
+  return v.tipo === 'aviso' ? { ...base, system: `${base?.system ?? sistema}\n\n${AVISO(v.motivo)}` } : base
 }
 
 const resumenParcial = (tr: Traductor) =>
@@ -96,19 +113,43 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
     async preguntar(texto) {
       const turno = (ac = new AbortController())
       const tr = new Traductor(o.alEvento, uso)
-      const r = correr({ model: d.hacerModelo(actual), system: sistema, messages: [...historia, { role: 'user', content: texto }],
-        tools, stopWhen: stepCountIs(pasos), abortSignal: turno.signal, prepareStep: ({ stepNumber }) => prepararPaso(stepNumber, pasos, sistema), repairToolCall: reparar })
-      try { for await (const p of r.fullStream) tr.parte(p) } catch (e) { if (!turno.signal.aborted) throw e }
-      if (turno.signal.aborted) {
-        // lo hecho queda en la conversación: la corrección que viene después tiene que saber de qué iba
-        historia.push({ role: 'user', content: texto }, { role: 'assistant', content: resumenParcial(tr) })
-        return 'cancelled'
+      const nuevos: ModelMessage[] = [{ role: 'user', content: texto }]   // lo de este turno: solo entra en la historia si acaba bien
+      const probados = new Set([actual])
+      for (let escaladas = 0; ; escaladas++) {
+        let atasco: string | null = null
+        const inicio = tr.pasos
+        const r = correr({ model: d.hacerModelo(actual), system: sistema, messages: [...historia, ...nuevos], tools,
+          // tras la parada solo queda el paso de resumen: luego, fuera
+          stopWhen: [stepCountIs(pasos), () => atasco !== null], abortSignal: turno.signal, repairToolCall: reparar,
+          prepareStep: ({ stepNumber, steps }) => vigilarPaso(stepNumber, steps ?? [], pasos, sistema, (m) => { atasco = m }) })
+        try { for await (const p of r.fullStream) tr.parte(p) } catch (e) { if (!turno.signal.aborted) throw e }
+        if (turno.signal.aborted) {
+          // lo hecho queda en la conversación: la corrección que viene después tiene que saber de qué iba
+          historia.push(...nuevos, { role: 'assistant', content: resumenParcial(tr) })
+          return 'cancelled'
+        }
+        // el turno solo se confirma si acabó bien: el reintento del Taller vuelve a mandar el mismo mensaje
+        if (tr.error) throw new Error(tr.error)
+        nuevos.push(...(await r.responseMessages))
+        if (atasco === null) {
+          historia.push(...nuevos)
+          // agotó sus pasos: aunque cerrara con su resumen, el trabajo puede seguir (y se dice)
+          return tr.pasos - inicio >= pasos ? 'max_turn_requests' : 'end_turn'
+        }
+        // Atascada: los agentes de un solo modelo se rinden aquí; Esme le pasa lo hecho a un gratis de otro proveedor
+        const motivo: string = atasco
+        const nombre = valores.find((v) => v.id === actual)?.nombre ?? actual
+        const sig = escaladas < MAX_ESCALADAS ? gratisDeOtroProveedor([{ id: 'model', nombre: 'Modelo', actual, valores }], probados) : null
+        if (!sig) {
+          throw new Error(`Esme se atascó en un bucle (${motivo}) con ${nombre} y ${escaladas >= MAX_ESCALADAS
+            ? `ya lo pasé a otros ${escaladas} modelos en este turno` : 'no queda otro modelo gratis de otro proveedor al que pasarle el trabajo'}.`)
+        }
+        o.alEvento({ tipo: 'reintento', ms: 0, motivo: `Bucle: ${motivo} · paso a ${sig}` })
+        actual = sig
+        probados.add(sig)
+        anunciar()
+        nuevos.push({ role: 'user', content: RELEVO(nombre, motivo) })
       }
-      // el turno solo se confirma si acabó bien: el reintento del Taller vuelve a mandar el mismo mensaje
-      if (tr.error) throw new Error(tr.error)
-      historia.push({ role: 'user', content: texto }, ...(await r.response).messages)
-      // agotó sus pasos: aunque cerrara con su resumen, el trabajo puede seguir (y se dice)
-      return tr.pasos >= pasos ? 'max_turn_requests' : 'end_turn'
     },
     async cancelar() { ac?.abort() },
     cerrar() { ac?.abort(); void mente?.cerrar().catch(() => {}) },

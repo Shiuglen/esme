@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actividadActual, aplicar, aplicarLote, describirHerramienta, plegar, type Evento, type ItemLinea } from './linea'
+import { actividadActual, aplicar, aplicarLote, describirHerramienta, leerReintento, plegar, type Evento, type ItemLinea } from './linea'
 
 describe('aplicarLote', () => {
   it('da lo mismo que aplicar evento a evento', () => {
@@ -118,6 +118,20 @@ describe('reintentos', () => {
     const l = plegar([{ tipo: 'usuario', texto: 'a' }, { tipo: 'reintento', ms: 20000, motivo: 'Rate limit exceeded' }])
     expect(l[1]).toMatchObject({ tipo: 'reintento', ms: 20000 })
     expect(actividadActual(l)).toBe('Esperando al proveedor: límite de peticiones')
+  })
+  it('una espera dice qué espera: el límite, la sesión que se cerró o un fallo del proveedor', () => {
+    expect(leerReintento(20000, 'Rate limit exceeded')).toEqual({ tipo: 'espera', titulo: 'El proveedor limita las peticiones: lo reintento en 20 s', detalle: 'Rate limit exceeded' })
+    expect(leerReintento(4000, 'session closed · abro sesión nueva')).toEqual({ tipo: 'espera', titulo: 'Se cerró la sesión del motor: abro otra en 4 s', detalle: 'session closed' })
+    expect(leerReintento(8000, 'Internal error')).toEqual({ tipo: 'espera', titulo: 'El proveedor falló: lo reintento en 8 s', detalle: 'Internal error' })
+  })
+  it('con 0 ms no es una espera: es un cambio de camino, y se lee lo que hizo (sin el #gratis) con su motivo debajo', () => {
+    expect(leerReintento(0, 'Bucle: repites la misma llamada (leer) 5 veces seguidas · paso a cerebras/llama3.1-8b#gratis'))
+      .toEqual({ tipo: 'cambio', titulo: 'Se atascó en un bucle: paso a cerebras/llama3.1-8b', detalle: 'repites la misma llamada (leer) 5 veces seguidas' })
+    expect(leerReintento(0, 'Rate limit exceeded · paso a openrouter/kimi:free')).toEqual({ tipo: 'cambio', titulo: 'Paso a openrouter/kimi:free', detalle: 'Rate limit exceeded' })
+    expect(leerReintento(0, 'Free usage limit reached · sigo con otra cuenta: openrouter/x:free')).toMatchObject({ tipo: 'cambio', titulo: 'Sigo con otra cuenta: openrouter/x:free' })
+    expect(leerReintento(0, 'algo raro')).toEqual({ tipo: 'cambio', titulo: 'Cambio de camino', detalle: 'algo raro' })
+    const l = plegar([{ tipo: 'usuario', texto: 'a' }, { tipo: 'reintento', ms: 0, motivo: 'Rate limit exceeded · paso a openrouter/kimi:free' }])
+    expect(actividadActual(l)).toBe('Paso a openrouter/kimi:free')
   })
 })
 

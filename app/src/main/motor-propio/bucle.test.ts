@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { vigilarBucle, type Llamada } from './bucle'
+import { llamadasDePasos, vigilarBucle, type Llamada } from './bucle'
 
 const l = (herramienta: string, entrada: Record<string, unknown> = {}, error = false): Llamada => ({ herramienta, entrada, error })
 const veces = (n: number, x: Llamada) => Array.from({ length: n }, () => x)
@@ -46,5 +46,18 @@ describe('el vigía de bucles: avisa antes, para después (Qwen Code, Gemini CLI
   })
   it('sin llamadas no hay nada que vigilar (y no se rompe)', () => {
     expect(vigilarBucle([])).toEqual({ tipo: 'nada' })
+  })
+  it('las llamadas salen de los pasos del AI SDK (lo que ya pasó, sin carreras con el flujo); un error marca la suya', () => {
+    const steps = [
+      { content: [{ type: 'text', text: 'miro' }, { type: 'tool-call', toolCallId: 'a', toolName: 'leer', input: { ruta: 'a.ts' } }, { type: 'tool-result', toolCallId: 'a', toolName: 'leer', output: 'x' }] },
+      { content: [{ type: 'tool-call', toolCallId: 'b', toolName: 'editar', input: { ruta: 'a.ts' } }, { type: 'tool-call', toolCallId: 'c', toolName: 'leer', input: { ruta: 'b.ts' } },
+        { type: 'tool-error', toolCallId: 'b', toolName: 'editar', error: 'no casa' }, { type: 'tool-result', toolCallId: 'c', toolName: 'leer', output: 'y' }] },
+    ]
+    expect(llamadasDePasos(steps)).toEqual([
+      { herramienta: 'leer', entrada: { ruta: 'a.ts' } },
+      { herramienta: 'editar', entrada: { ruta: 'a.ts' }, error: true },
+      { herramienta: 'leer', entrada: { ruta: 'b.ts' } },
+    ])
+    expect(llamadasDePasos([])).toEqual([])
   })
 })
