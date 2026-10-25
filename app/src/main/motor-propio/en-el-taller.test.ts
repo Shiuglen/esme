@@ -49,7 +49,7 @@ const modeloFalso = (guiones: ({ herramienta: string; input: Record<string, unkn
         yield { type: 'text-delta', text: 'Listo: el reloj marca 12:01.' }
         yield { type: 'finish-step', finishReason: 'stop', usage: { inputTokens: 50, outputTokens: 20 } }
       })(),
-      response: Promise.resolve({ messages: [{ role: 'assistant' as const, content: 'Listo: el reloj marca 12:01.' }] }),
+      responseMessages: Promise.resolve([{ role: 'assistant' as const, content: 'Listo: el reloj marca 12:01.' }]),
     }
   }
 }

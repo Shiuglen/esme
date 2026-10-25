@@ -21,7 +21,7 @@ import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
 import { AvisoRelevo } from '../taller/AvisoRelevo'
-import { Seguir, TarjetaError } from '../taller/Detalle'
+import { Item, Seguir, TarjetaError } from '../taller/Detalle'
 import { VistaDesglose } from '../taller/Desglose'
 import type { TrazaTarea } from '../lib/bridge'
 import type { BarraCascada, Cascada as DatosCascada } from '../../main/taller/traza'
@@ -321,6 +321,26 @@ function PiezaError() {
   )
 }
 
+/** Cómo se leen los reintentos en la línea del Detalle: las esperas dicen qué esperan; los de 0 ms, el cambio que hicieron. */
+function PiezaReintentos() {
+  const casos: [number, string][] = [
+    [20000, 'Rate limit exceeded'],
+    [4000, 'La sesión del motor está cerrada · abro sesión nueva'],
+    [8000, 'Internal error'],
+    [0, 'Rate limit exceeded · paso a openrouter/moonshotai/kimi-k2:free'],
+    [0, 'Free usage limit reached. Subscribe to OpenCode Go · sigo con otra cuenta: openrouter/qwen/qwen3-coder:free'],
+    [0, 'Bucle: repites la misma llamada (leer) 5 veces seguidas · paso a cerebras/llama3.1-8b#gratis'],
+    [0, 'Free usage limit reached · relevo automático a Gemini CLI'],
+  ]
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <section aria-label="Reintentos" className="vidrio mx-auto grid max-w-[720px] gap-4 rounded-4 border p-5">
+        {casos.map(([ms, motivo], n) => <Item key={n} i={{ tipo: 'reintento', clave: `r${n}`, ms, motivo }} />)}
+      </section>
+    </div>
+  )
+}
+
 function PiezaCorregir() {
   const [ultimo, setUltimo] = useState('')
   const tarea = (estado: string) => ({ id: 'lab', titulo: 'Web de presentación', motorNombre: 'Gemini CLI', estado }) as unknown as TareaTaller
@@ -498,7 +518,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'reintentos' ? <PiezaReintentos /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

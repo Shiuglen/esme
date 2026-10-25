@@ -63,3 +63,16 @@ export function vigilarBucle(ls: Llamada[]): Veredicto {
   const vs = [misma(ls), ciclo(ls), mirar(ls), fallos(ls)]
   return vs.find((v) => v.tipo === 'parar') ?? vs.find((v) => v.tipo === 'aviso') ?? NADA
 }
+
+type Parte = { type?: unknown; toolCallId?: unknown; toolName?: unknown; input?: unknown }
+/** Las llamadas del turno, de los pasos que el AI SDK ya cerró (`prepareStep` los recibe): es lo que pasó de verdad, sin
+ *  depender de que el flujo se haya leído ya. Un `tool-error` marca la llamada a la que pertenece. */
+export function llamadasDePasos(steps: readonly { content: readonly unknown[] }[]): Llamada[] {
+  const ls: Llamada[] = []
+  const porId = new Map<unknown, Llamada>()
+  for (const s of steps) for (const p of s.content as Parte[]) {
+    if (p.type === 'tool-call') { const l: Llamada = { herramienta: String(p.toolName), entrada: p.input }; ls.push(l); porId.set(p.toolCallId, l) }
+    else if (p.type === 'tool-error') { const l = porId.get(p.toolCallId); if (l) l.error = true }
+  }
+  return ls
+}

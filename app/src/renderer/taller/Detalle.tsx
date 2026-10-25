@@ -5,7 +5,7 @@ import { TintaVista, tintaDeTarea } from '../marca/PuntoVista'
 import AILoadingState from '../ui/ai-loading'
 import { pasosDe } from '../paginas/mando'
 import {
-  ArrowUp, Brain, Hourglass, Check, ChevronRight, Circle, CircleCheck, Eye, FolderOpen, GitBranch, Globe, LoaderCircle, MoveRight, PencilLine, RefreshCcw,
+  ArrowUp, Brain, Hourglass, Check, Shuffle, ChevronRight, Circle, CircleCheck, Eye, FolderOpen, GitBranch, Globe, LoaderCircle, MoveRight, PencilLine, RefreshCcw,
   Search, ShieldCheck, Square, SquareTerminal, Trash2, Undo2, Wrench, X, type LucideIcon,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
@@ -23,7 +23,7 @@ import { VistaPrevia } from './VistaPrevia'
 import { contarLineas } from './diff'
 import type { Eleccion } from './eleccion'
 import { PastillaEstado } from './FilaMotor'
-import { describirHerramienta, type ItemLinea } from './linea'
+import { describirHerramienta, leerReintento, type ItemLinea } from './linea'
 import { SelectorOpcion } from './Opciones'
 import { activa, barrasDe, duracion, explicarError, motivoFin, notaDeError } from './vista'
 import { BarrasActividad } from './Micrografica'
@@ -345,7 +345,7 @@ function EnVivo({ t, linea }: { t: TareaTaller; linea: ItemLinea[] | undefined }
   )
 }
 
-const Item = memo(function Item({ i }: { i: ItemLinea }) {
+export const Item = memo(function Item({ i }: { i: ItemLinea }) {
   switch (i.tipo) {
     case 'usuario': return <div className="rounded-3 border border-linea bg-s2/60 px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap text-texto">{i.texto}</div>
     case 'texto': return <div className="text-[14px] leading-[22px] text-texto"><Markdown texto={i.texto} /></div>
@@ -378,10 +378,16 @@ const Item = memo(function Item({ i }: { i: ItemLinea }) {
       <p className="flex items-center gap-2 text-[12px] text-texto-3" title="La tarea trabaja en una copia aislada: lo que no sale de ella lo apruebo yo, según su modo de acceso">
         <ShieldCheck className="size-3.5 shrink-0" strokeWidth={1.75} />Lo aprobé yo, dentro de la copia: {i.titulo}
       </p>)
-    case 'reintento': return (
-      <p className="flex items-center gap-2 text-[12.5px] text-atencion" title={i.motivo}>
-        <Hourglass className="size-3.5 shrink-0" strokeWidth={1.75} />El proveedor limita las peticiones: lo reintento en {Math.round(i.ms / 1000)} s
-      </p>)
+    case 'reintento': {
+      const r = leerReintento(i.ms, i.motivo)
+      const Icono = r.tipo === 'espera' ? Hourglass : Shuffle
+      return (
+        <p className={cn('flex min-w-0 items-baseline gap-2 text-[12.5px]', r.tipo === 'espera' ? 'text-atencion' : 'text-texto-2')} title={i.motivo}>
+          <Icono className="size-3.5 shrink-0 translate-y-0.5" strokeWidth={1.75} />
+          <span className="min-w-0"><span className="font-[450]">{r.titulo}</span>
+            {r.detalle && <span className="block truncate text-[12px] text-texto-3">{r.detalle}</span>}</span>
+        </p>)
+    }
     case 'herencia': return (
       <p className="flex items-center gap-2 text-[12px] text-texto-3" title="Lo que tu mente ya sabía del encargo: el motor arranca con esto, sin que tengas que pegarle nada">
         <Brain className="size-3.5 shrink-0" strokeWidth={1.5} />Le heredé tu memoria: {i.recuerdos} {i.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} ({i.tokens} tokens)

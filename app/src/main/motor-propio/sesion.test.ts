@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LanguageModel, ModelMessage, ToolSet } from 'ai'
 import type { EventoMotor } from '../motores/sesion-acp'
-import { abrirSesionPropia, CIERRE, prepararPaso, type Correr, type DepsPropio } from './sesion'
+import { abrirSesionPropia, CIERRE, prepararPaso, type Correr, type DepsPropio, type Paso } from './sesion'
 
 type Llamada = { modelo: string; messages: ModelMessage[]; abortSignal: AbortSignal; tools: ToolSet; system: string }
 const MODELOS = [{ id: 'openrouter/qwen/qwen3-coder:free', nombre: 'Qwen3 Coder (gratis)' }, { id: 'google/gemini-2.5-flash', nombre: 'Gemini 2.5 Flash' }]
@@ -13,7 +13,7 @@ function falso(guiones: ((signal: AbortSignal) => AsyncIterable<unknown>)[]) {
   const correr: Correr = (o) => {
     const n = llamadas.length
     llamadas.push({ modelo: (o.model as unknown as { id: string }).id, messages: [...o.messages], abortSignal: o.abortSignal, tools: o.tools, system: o.system })
-    return { fullStream: guiones[n](o.abortSignal), response: Promise.resolve({ messages: [{ role: 'assistant' as const, content: `respuesta ${n + 1}` }] }) }
+    return { fullStream: guiones[n](o.abortSignal), responseMessages: Promise.resolve([{ role: 'assistant' as const, content: `respuesta ${n + 1}` }]) }
   }
   return { correr, llamadas }
 }
@@ -133,7 +133,7 @@ describe('Esme, motor propio: la sesión', () => {
       return { fullStream: (async function* () {
         respuesta = await (o.tools.consultar as unknown as { execute(i: unknown, x: unknown): Promise<string> }).execute({ pregunta: '¿Por qué falla?' }, { toolCallId: 'c', messages: [] })
         yield { type: 'finish-step', usage: { inputTokens: 10, outputTokens: 2 } }
-      })(), response: Promise.resolve({ messages: [] }) }
+      })(), responseMessages: Promise.resolve([]) }
     }
     const { s, ev } = await abrir(correr, { generar, modelos: async () => [...MODELOS, { id: 'cerebras/llama3.1-8b#gratis', nombre: 'Llama 3.1 8B (gratis) · Cerebras' }] })
     await s.preguntar('uno')
@@ -160,7 +160,7 @@ describe('Esme, motor propio: la sesión', () => {
 
   it('la sesión le da al bucle ese cierre en cada paso', async () => {
     let paso59: unknown
-    const correr: Correr = (o) => { paso59 = o.prepareStep?.({ stepNumber: 59 }); return { fullStream: de(paso), response: Promise.resolve({ messages: [] }) } }
+    const correr: Correr = (o) => { paso59 = o.prepareStep?.({ stepNumber: 59 }); return { fullStream: de(paso), responseMessages: Promise.resolve([]) } }
     const { s } = await abrir(correr)
     await s.preguntar('uno')
     expect(paso59).toMatchObject({ toolChoice: 'none', activeTools: [] })
@@ -170,11 +170,106 @@ describe('Esme, motor propio: la sesión', () => {
     let reparada: unknown
     const correr: Correr = (o) => {
       void o.repairToolCall?.({ toolCall: { type: 'tool-call', toolCallId: 't1', toolName: 'read_file', input: '{"file_path":"a.ts"}' } } as never).then((x) => { reparada = x })
-      return { fullStream: de(paso), response: Promise.resolve({ messages: [] }) }
+      return { fullStream: de(paso), responseMessages: Promise.resolve([]) }
     }
     const { s } = await abrir(correr)
     await s.preguntar('uno')
     await vi.waitFor(() => expect(reparada).toMatchObject({ toolCallId: 't1', toolName: 'leer', input: '{"ruta":"a.ts"}' }))
   })
-})
 
+  describe('el vigía de bucles dentro del turno: avisa, para y pasa el trabajo a otro modelo', () => {
+    type PlanPaso = { herramienta: string; entrada: unknown }[]
+    const leerA = [{ herramienta: 'leer', entrada: { ruta: 'a.ts' } }]
+    const atascado: PlanPaso[] = Array.from({ length: 8 }, () => leerA)
+    const sano: PlanPaso[] = [[{ herramienta: 'editar', entrada: { ruta: 'a.ts' } }], []]
+    const VARIOS = [...MODELOS, { id: 'cerebras/llama3.1-8b#gratis', nombre: 'Llama 3.1 8B (gratis) · Cerebras' }, { id: 'groq/kimi:free', nombre: 'Kimi (gratis) · Groq' }]
+
+    /** Un bucle de pasos falso: en cada paso pregunta a prepareStep con los pasos ya cerrados, como el AI SDK. */
+    function bucleFalso(plan: (modelo: string) => PlanPaso[]) {
+      const corridas: { modelo: string; messages: ModelMessage[]; pasos: Paso[] }[] = []
+      const correr: Correr = (o) => {
+        const modelo = (o.model as unknown as { id: string }).id
+        const guion = plan(modelo)
+        const reg = { modelo, messages: [...o.messages], pasos: [] as Paso[] }
+        corridas.push(reg)
+        const steps: { content: unknown[] }[] = []
+        const fullStream = (async function* () {
+          for (let i = 0; i < guion.length; i++) {
+            const p = o.prepareStep?.({ stepNumber: i, steps: [...steps] })
+            reg.pasos.push(p)
+            if (p?.toolChoice === 'none') { yield { type: 'text-delta', text: `resumen de ${modelo}` }; yield paso; return }
+            const content = guion[i].map((l, j) => ({ type: 'tool-call', toolCallId: `${modelo}-${i}-${j}`, toolName: l.herramienta, input: l.entrada }))
+            for (const c of content) yield c
+            steps.push({ content })
+            yield paso
+          }
+        })()
+        return { fullStream, responseMessages: Promise.resolve([{ role: 'assistant' as const, content: `de ${modelo}` }]) }
+      }
+      return { correr, corridas }
+    }
+
+    it('a la 3.ª llamada igual le avisa en el system de ese paso, sin quitarle las herramientas', async () => {
+      const f = bucleFalso(() => [leerA, leerA, leerA, []])
+      const { s } = await abrir(f.correr)
+      expect(await s.preguntar('uno')).toBe('end_turn')
+      const [p0, , , p3] = f.corridas[0].pasos
+      expect(p0).toBeUndefined()
+      expect(p3?.system).toMatch(/repites la misma llamada \(leer\) 3 veces seguidas/)
+      expect(p3?.system).toMatch(/pararé/)
+      expect(p3?.toolChoice).toBeUndefined()
+      expect(f.corridas).toHaveLength(1)
+    })
+
+    it('a la 5.ª para: un paso sin herramientas para que resuma, y sigue con un gratis de OTRO proveedor que hereda lo hecho', async () => {
+      const f = bucleFalso((m) => (m.startsWith('openrouter/') ? atascado : sano))
+      const { s, ev } = await abrir(f.correr, { modelos: async () => VARIOS })
+      expect(await s.preguntar('Arregla el reloj')).toBe('end_turn')
+      const parada = f.corridas[0].pasos[5]
+      expect(parada).toMatchObject({ toolChoice: 'none', activeTools: [] })
+      expect(parada?.system).toMatch(/PARADA/)
+      expect(f.corridas.map((c) => c.modelo)).toEqual(['openrouter/qwen/qwen3-coder:free', 'cerebras/llama3.1-8b#gratis'])
+      const m = f.corridas[1].messages
+      expect(m[0]).toEqual({ role: 'user', content: 'Arregla el reloj' })
+      expect(m[1]).toEqual({ role: 'assistant', content: 'de openrouter/qwen/qwen3-coder:free' })
+      expect(m[2].role).toBe('user')
+      expect(String(m[2].content)).toMatch(/Qwen3 Coder \(gratis\).*se atascó.*repites la misma llamada \(leer\) 5 veces/s)
+      expect(ev).toContainEqual({ tipo: 'reintento', ms: 0, motivo: 'Bucle: repites la misma llamada (leer) 5 veces seguidas · paso a cerebras/llama3.1-8b#gratis' })
+      expect(ev.filter((e) => e.tipo === 'opciones').at(-1)).toMatchObject({ opciones: [{ actual: 'cerebras/llama3.1-8b#gratis' }] })
+      // el turno entero (con la nota) queda en la conversación, y el siguiente turno sigue con el modelo nuevo
+      await s.preguntar('dos')
+      expect(f.corridas[2].modelo).toBe('cerebras/llama3.1-8b#gratis')
+      expect(f.corridas[2].messages.map((x) => x.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user'])
+    })
+
+    it('tras la parada, el bucle del SDK se corta después del paso de resumen (no depende de que el modelo obedezca)', async () => {
+      let paraTras: boolean[] = []
+      const correr: Correr = (o) => {
+        const pasar = () => o.stopWhen.map((c) => c({ steps: [] } as never))
+        const antes = pasar().some(Boolean)
+        const steps = Array.from({ length: 5 }, (_, i) => ({ content: [{ type: 'tool-call', toolCallId: `${i}`, toolName: 'leer', input: { ruta: 'a.ts' } }] }))
+        o.prepareStep?.({ stepNumber: 5, steps })
+        paraTras = [antes, pasar().some(Boolean)]
+        return { fullStream: de(paso), responseMessages: Promise.resolve([]) }
+      }
+      const { s } = await abrir(correr)
+      await s.preguntar('uno').catch(() => {})
+      expect(paraTras).toEqual([false, true])
+    })
+
+    it('sin otro gratis de otro proveedor, falla con un error que dice qué pasó (y el Taller decide)', async () => {
+      const f = bucleFalso(() => atascado)
+      const { s } = await abrir(f.correr)   // Qwen gratis de OpenRouter + Gemini de pago
+      await expect(s.preguntar('uno')).rejects.toThrow(/se atascó en un bucle \(repites la misma llamada \(leer\) 5 veces seguidas\).*no queda otro modelo gratis de otro proveedor/)
+      expect(f.corridas).toHaveLength(1)
+    })
+
+    it('como mucho dos escaladas por turno: si todos se atascan, para y lo dice', async () => {
+      const f = bucleFalso(() => atascado)
+      const { s, ev } = await abrir(f.correr, { modelos: async () => [...VARIOS, { id: 'mistral/devstral:free', nombre: 'Devstral (gratis)' }] })
+      await expect(s.preguntar('uno')).rejects.toThrow(/se atascó en un bucle.*ya lo pasé a otros 2 modelos/)
+      expect(f.corridas.map((c) => c.modelo)).toEqual(['openrouter/qwen/qwen3-coder:free', 'cerebras/llama3.1-8b#gratis', 'groq/kimi:free'])
+      expect(ev.filter((e) => e.tipo === 'reintento')).toHaveLength(2)
+    })
+  })
+})

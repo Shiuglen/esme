@@ -92,12 +92,35 @@ export function aplicarLote(l: ItemLinea[], eventos: Evento[]): ItemLinea[] {
 
 export const plegar = (eventos: Evento[]) => aplicarLote([] as ItemLinea[], eventos)
 
+const LIMITE = /rate.?limit|429|too many requests|límite de peticiones/i
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Cómo se lee un reintento. Con espera, qué se espera; con 0 ms no hay espera: es un cambio de camino (otro modelo, otra
+ *  cuenta, el relevo) y el motivo `«causa» · «lo que hizo»` se lee al revés: primero lo que hizo, debajo por qué. */
+export function leerReintento(ms: number, motivo: string): { tipo: 'espera' | 'cambio'; titulo: string; detalle: string } {
+  const corte = motivo.lastIndexOf(' · ')
+  const causa = corte < 0 ? motivo : motivo.slice(0, corte), accion = corte < 0 ? '' : motivo.slice(corte + 3).replace(/#gratis\b/g, '')
+  if (ms > 0) {
+    const s = Math.round(ms / 1000)
+    const titulo = accion === 'abro sesión nueva' ? `Se cerró la sesión del motor: abro otra en ${s} s`
+      : LIMITE.test(causa) ? `El proveedor limita las peticiones: lo reintento en ${s} s` : `El proveedor falló: lo reintento en ${s} s`
+    return { tipo: 'espera', titulo, detalle: causa }
+  }
+  if (!accion) return { tipo: 'cambio', titulo: 'Cambio de camino', detalle: causa }
+  const bucle = /^Bucle: /.exec(causa)
+  return bucle ? { tipo: 'cambio', titulo: `Se atascó en un bucle: ${accion}`, detalle: causa.slice(bucle[0].length) }
+    : { tipo: 'cambio', titulo: mayuscula(accion), detalle: causa }
+}
+
 /** Lo que hace el motor ahora mismo, en una línea; null si el turno ya acabó o aún no hay nada. */
 export function actividadActual(l: ItemLinea[]): string | null {
   const u = l[l.length - 1]
   if (!u || u.tipo === 'fin' || u.tipo === 'fallo' || u.tipo === 'usuario') return null
   if (u.tipo === 'pensamiento') return 'Pensando…'
-  if (u.tipo === 'reintento') return 'Esperando al proveedor: límite de peticiones'
+  if (u.tipo === 'reintento') {
+    const r = leerReintento(u.ms, u.motivo)
+    return r.tipo === 'cambio' ? r.titulo : LIMITE.test(u.motivo) ? 'Esperando al proveedor: límite de peticiones' : 'Esperando para reintentar'
+  }
   if (u.tipo === 'aprobado') return `Aprobado dentro de la copia: ${u.titulo}`
   if (u.tipo === 'herencia') return `Le heredé tu memoria: ${u.recuerdos} recuerdos`
   if (u.tipo === 'texto') return u.texto.trim().split('\n').filter(Boolean).pop() ?? null
