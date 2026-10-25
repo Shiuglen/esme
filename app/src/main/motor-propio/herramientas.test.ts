@@ -113,3 +113,54 @@ describe('leer v2: lo justo, numerado y sin llenar el contexto (OpenCode, Gemini
     await expect(manos().leer({ ruta: 'src/relog.ts' })).rejects.toThrow('No existe «src/relog.ts». ¿Quisiste decir: src/reloj.ts, src/relojes.ts, src/otro.ts?')
   })
 })
+
+describe('editar v2: la escalera de tolerancia, solo si queda una coincidencia (OpenCode, Codex, Aider, Goose, Cline)', () => {
+  const editarEn = async (fichero: string, contenido: string, viejo: string, nuevo: string, todas?: boolean) => {
+    await writeFile(join(copia, fichero), contenido)
+    const r = await manos().editar({ ruta: fichero, viejo, nuevo, ...(todas ? { todas } : {}) })
+    return { r, queda: await readFile(join(copia, fichero), 'utf8') }
+  }
+  it('exacto: devuelve el cambio como un mini-diff con sus números de línea', async () => {
+    const { r } = await editarEn('a.ts', 'uno\nconst h = "12:00"\ntres\n', 'const h = "12:00"', 'const h = "12:01"')
+    expect(r).toBe('Editado a.ts:\n- 2: const h = "12:00"\n+ 2: const h = "12:01"')
+  })
+  it('comillas y guiones tipográficos: casa por equivalencia y lo dice', async () => {
+    const { r, queda } = await editarEn('b.md', 'dijo “hola” — y se fue\n', 'dijo "hola" - y se fue', 'dijo "adiós"')
+    expect(queda).toBe('dijo "adiós"\n')
+    expect(r).toMatch(/casó tras igualar comillas, guiones y espacios duros: revisa que quedó bien/)
+  })
+  it('espacios al final de las líneas: casa sin ellos', async () => {
+    const { queda, r } = await editarEn('c.ts', 'const a = 1\nconst b = 2\n', 'const a = 1   \nconst b = 2  ', 'const a = 10\nconst b = 20')
+    expect(queda).toBe('const a = 10\nconst b = 20\n')
+    expect(r).toMatch(/espacios al final/)
+  })
+  it('sangría distinta: casa por las líneas y reaplica la sangría del fichero al texto nuevo', async () => {
+    const { queda, r } = await editarEn('d.ts', 'function f() {\n    if (x) {\n        return 1\n    }\n}\n', 'if (x) {\n    return 1\n}', 'if (x) {\n    return 2\n}')
+    expect(queda).toBe('function f() {\n    if (x) {\n        return 2\n    }\n}\n')
+    expect(r).toMatch(/sangría/)
+  })
+  it('si un nivel tolerante da dos sitios, no adivina: lo dice', async () => {
+    await writeFile(join(copia, 'e.ts'), '  x()\n    x()\n')
+    await expect(manos().editar({ ruta: 'e.ts', viejo: 'x()  ', nuevo: 'y()' })).rejects.toThrow(/aparece 2 veces/)
+  })
+  it('respeta los finales de línea de Windows y la marca BOM', async () => {
+    expect((await editarEn('f.txt', 'a\r\nb\r\n', 'a\nb', 'x\ny')).queda).toBe('x\r\ny\r\n')
+    expect((await editarEn('g.txt', '﻿hola\n', 'hola', 'adiós')).queda).toBe('﻿adiós\n')
+  })
+  it('lo que no tiene sentido lo dice antes de pedir permiso: iguales, o el cambio ya está hecho', async () => {
+    await writeFile(join(copia, 'h.ts'), 'const h = "12:01"\n')
+    await expect(manos().editar({ ruta: 'h.ts', viejo: 'x', nuevo: 'x' })).rejects.toThrow(/iguales/)
+    await expect(manos().editar({ ruta: 'h.ts', viejo: 'const h = "12:00"', nuevo: 'const h = "12:01"' })).rejects.toThrow(/ya está hecho/)
+    expect(permisos).toEqual([])
+  })
+  it('si no aparece, enseña lo más parecido con su número de línea para que vuelva a intentarlo bien', async () => {
+    await writeFile(join(copia, 'i.ts'), 'import x from "y"\nexport const hora = () => "12:00"\nexport default hora\n')
+    await expect(manos().editar({ ruta: 'i.ts', viejo: 'export const horas = () => "12:00"', nuevo: 'z' }))
+      .rejects.toThrow(/no aparece en i\.ts[\s\S]*Lo más parecido:\n {2}2: export const hora = \(\) => "12:00"/)
+  })
+  it('si aparece varias veces sin pedir todas, dice dónde (las líneas)', async () => {
+    await writeFile(join(copia, 'j.ts'), 'x\ny\nx\ny\nx\n')
+    await expect(manos().editar({ ruta: 'j.ts', viejo: 'x', nuevo: 'z' })).rejects.toThrow('El trozo aparece 3 veces en j.ts (líneas 1, 3 y 5): da más contexto para que sea único, o pide cambiarlas todas.')
+  })
+})
+
