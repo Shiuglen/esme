@@ -198,7 +198,9 @@ async function elegirMotorSinEntrada(id: unknown): Promise<MotorElegido | { erro
   const m = (await detectar()).find((x) => x.id === id)
   if (m) {
     if (!m.instalado || !m.ruta) return { error: `«${m.nombre}» no está instalado en este equipo.` }
-    return { id: m.id, nombre: m.nombre, comando: m.ruta, args: m.args }
+    // también los locales reciben sus llaves del llavero (OpenCode y Qwen: tu OpenRouter), no solo los del registro
+    const propia = credencialesDe(m.id, (i) => keys.get(i), join(app.getPath('userData'), 'motores'))
+    return { id: m.id, nombre: m.nombre, comando: m.ruta, args: [...m.args, ...(propia?.argsExtra ?? [])], ...(propia ? { env: propia.env } : {}) }
   }
   // Escalón del registro: motor instalado por el propio Taller (`npm install -g`) y lanzado por el puente,
   // con las credenciales del llavero si el motor las pide y el llavero las tiene.

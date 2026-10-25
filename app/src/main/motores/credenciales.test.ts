@@ -31,3 +31,18 @@ describe('credencialesDe', () => {
     expect(credencialesDe('qwen-code', () => undefined, '/tmp/esme-motores')).toBe(null)
   })
 })
+
+describe('tu OpenRouter también para OpenCode y para el Qwen local', () => {
+  const llavero = (id: 'openrouter') => (id === 'openrouter' ? 'sk-or-de-prueba' : undefined)
+  it('OpenCode recibe tu llave por env: con ella ve los modelos de OpenRouter (372 medidos el 24-oct)', () => {
+    expect(credencialesDe('opencode', llavero, '/tmp/m')).toMatchObject({ env: { OPENROUTER_API_KEY: 'sk-or-de-prueba' }, argsExtra: [] })
+  })
+  it('el Qwen local (`qwen`) se conecta igual que el del registro (`qwen-code`)', () => {
+    const local = credencialesDe('qwen', llavero, '/tmp/m')!
+    const registro = credencialesDe('qwen-code', llavero, '/tmp/m')!
+    expect(local.env).toEqual(registro.env)
+  })
+  it('sin llave, nada', () => {
+    expect(credencialesDe('opencode', () => undefined, '/tmp/m')).toBeNull()
+  })
+})

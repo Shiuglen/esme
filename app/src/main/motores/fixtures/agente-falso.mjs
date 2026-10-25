@@ -5,10 +5,13 @@ import { Readable, Writable } from 'node:stream'
 const stream = ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin))
 let mcp = []
 let cwd = ''
-let modelo = 'lento'
+// FALSO_PROVEEDORES: dos proveedores dentro del motor (como OpenCode con tu OpenRouter) y la cuenta «zen» agotada
+const PROV = !!process.env.FALSO_PROVEEDORES
+let modelo = PROV ? 'zen/uno-free' : 'lento'
 let dentro = !process.env.FALSO_LOGIN   // con FALSO_LOGIN, como Cline: no abre sesión hasta que se llama a authenticate
 const configOptions = () => [{ type: 'select', id: 'model', name: 'Modelo', category: 'model', currentValue: modelo,
-  options: [{ value: 'lento', name: 'Lento' }, { value: 'rapido', name: 'Rápido', description: 'Responde antes' }] }]
+  options: PROV ? [{ value: 'zen/uno-free', name: 'Uno' }, { value: 'openrouter/dos:free', name: 'Dos' }]
+    : [{ value: 'lento', name: 'Lento' }, { value: 'rapido', name: 'Rápido', description: 'Responde antes' }] }]
 new AgentSideConnection((conn) => ({
   async initialize() {
     return { protocolVersion: PROTOCOL_VERSION, agentCapabilities: { mcpCapabilities: { http: !process.env.FALSO_SIN_HTTP } },
@@ -20,7 +23,7 @@ new AgentSideConnection((conn) => ({
     mcp = p.mcpServers
     cwd = p.cwd
     // Como OpenCode: poco después de abrir, el motor vuelve a poner su modelo de la configuración del usuario.
-    setTimeout(() => { modelo = 'lento'; conn.sessionUpdate({ sessionId: 's1', update: { sessionUpdate: 'config_option_update', configOptions: configOptions() } }).catch(() => {}) }, 50)
+    if (!PROV) setTimeout(() => { modelo = 'lento'; conn.sessionUpdate({ sessionId: 's1', update: { sessionUpdate: 'config_option_update', configOptions: configOptions() } }).catch(() => {}) }, 50)
     return { sessionId: 's1', configOptions: configOptions() }
   },
   async setSessionConfigOption(p) { if (p.configId === 'model') modelo = p.value; return { configOptions: configOptions() } },
@@ -28,7 +31,7 @@ new AgentSideConnection((conn) => ({
   async cancel() {},
   async prompt(p) {
     // FALSO_PROMPT_FALLA: abre sesión pero falla al preguntar (como el adaptador de Claude sin cuenta, u OpenCode agotado)
-    const falla = process.env.FALSO_PROMPT_FALLA
+    const falla = process.env.FALSO_PROMPT_FALLA || (PROV && modelo.startsWith('zen/') ? 'Internal error: Free usage limit reached. Subscribe to OpenCode Go' : '')
     if (falla) throw (/authenticat/i.test(falla) ? RequestError.authRequired(undefined, falla) : RequestError.internalError(undefined, falla))
     const texto = p.prompt.map((b) => (b.type === 'text' ? b.text : '')).join('')
     const upd = (u) => conn.sessionUpdate({ sessionId: 's1', update: u })

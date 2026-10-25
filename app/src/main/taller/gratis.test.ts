@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { otroModeloGratis } from './gratis'
+import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import type { OpcionConfig } from '../motores/sesion-acp'
 
 const modelo = (actual: string, ids: string[]): OpcionConfig[] => [{ id: 'model', nombre: 'Model', actual, valores: ids.map((id) => ({ id, nombre: id })) }]
@@ -14,5 +14,17 @@ describe('cuando un modelo gratis llega a su límite', () => {
     expect(otroModeloGratis(modelo('a-free', ['a-free', 'b-pago']), new Set(['a-free']))).toBeNull()
     expect(otroModeloGratis([], new Set())).toBeNull()
     expect(otroModeloGratis(undefined, new Set())).toBeNull()
+  })
+})
+
+describe('la cuenta de un proveedor agotada: otro gratis, pero de OTRO proveedor del mismo motor', () => {
+  it('de Zen agotado a un gratis de OpenRouter (no a otro de Zen: es la misma cuenta)', () => {
+    const o = modelo('opencode/ling-3.1-flash-free', ['opencode/ling-3.1-flash-free', 'opencode/exo-free', 'openrouter/google/gemma-4-31b-it:free', 'openrouter/anthropic/claude-x'])
+    expect(gratisDeOtroProveedor(o, new Set())).toBe('openrouter/google/gemma-4-31b-it:free')
+  })
+  it('nunca uno de pago, ni uno ya probado; si no hay, null', () => {
+    const o = modelo('opencode/a-free', ['opencode/a-free', 'openrouter/caro', 'openrouter/b:free'])
+    expect(gratisDeOtroProveedor(o, new Set(['openrouter/b:free']))).toBeNull()
+    expect(gratisDeOtroProveedor(modelo('opencode/a-free', ['opencode/a-free', 'opencode/c-free']), new Set())).toBeNull()
   })
 })

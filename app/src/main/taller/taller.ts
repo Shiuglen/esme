@@ -15,7 +15,7 @@ import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evi
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
 import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
-import { otroModeloGratis } from './gratis'
+import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
 import { declaradas, enjaular } from '../motores/jaula'
 import { aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
@@ -736,9 +736,20 @@ export class Taller {
     for (let intento = 0; ; ) {
       try { return await r.sesion!.preguntar(texto) } catch (e) {
         const motivo = e instanceof Error ? e.message : String(e)
-        // Sin salida con este motor (su cuenta se agotó o pide que entres): ni otro modelo suyo ni esperar lo arreglan.
-        // Sale de aquí y el relevo automático decide si sigue otro motor (ejecutar → relevoAutomatico).
-        if (motorSinSalida(motivo)) throw e
+        // Sin salida con este motor (su cuenta se agotó o pide que entres): otro modelo de la MISMA cuenta no lo arregla.
+        // Si lo agotado es una cuenta y el motor tiene otra (tu OpenRouter en OpenCode), se sigue con un gratis de ese otro
+        // proveedor; si no, sale y el relevo automático decide si sigue otro motor (ejecutar → relevoAutomatico).
+        if (motorSinSalida(motivo)) {
+          const actual = r.tarea.opciones?.find((o) => o.id === 'model')?.actual
+          if (actual) probados.add(actual)
+          const otra = cuotaAgotada(motivo) && !r.cancelado && !r.descartada && !this.cerrado ? gratisDeOtroProveedor(r.tarea.opciones, probados) : null
+          if (!otra) throw e
+          await r.sesion!.configurar('model', otra).catch(() => {})
+          probados.add(otra)
+          this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · sigo con otra cuenta: ${otra}` })
+          this.cambio(r, true)
+          continue
+        }
         const limite = /rate limit|too many requests|\b429\b|quota exceeded/i.test(motivo)
         const muerta = sesionMuerta(motivo)
         const temporal = esTemporal(motivo) || (errorDelProveedor(motivo) && intento < 1)
