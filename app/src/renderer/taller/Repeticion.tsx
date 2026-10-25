@@ -9,7 +9,7 @@
 // esqueleto (los encargos de verdad y los huecos), el creador lo escribe y lo instala
 // para sus agentes. Sin el clic del creador no se escribe ningún fichero.
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, Hammer, Repeat } from 'lucide-react'
+import { BookOpen, Hammer, LayoutTemplate, Repeat } from 'lucide-react'
 import { toast } from 'sonner'
 import { bridge, type Necesidad, type Repeticion } from '../lib/bridge'
 import { cn } from '../lib/cn'
@@ -38,7 +38,7 @@ export function useRepeticiones(): Repeticion[] {
 }
 
 /** La tarjeta de una tarea repetida: el ejemplo y los dos caminos. */
-export function TarjetaRepeticion({ r, onElegir, onConvertir }: { r: Repeticion; onElegir(texto: string): void; onConvertir?(r: Repeticion): void }) {
+export function TarjetaRepeticion({ r, onElegir, onConvertir, onPlantilla }: { r: Repeticion; onElegir(texto: string): void; onConvertir?(r: Repeticion): void; onPlantilla?(r: Repeticion): void }) {
   return (
     <div className="group grid content-start gap-1.5 rounded-3 border border-acento/30 bg-acento-velo/50 p-3.5 text-left">
       <span className="flex items-center gap-2">
@@ -63,6 +63,14 @@ export function TarjetaRepeticion({ r, onElegir, onConvertir }: { r: Repeticion;
               'text-texto-2 hover:border-linea-fuerte hover:text-texto')}>
             <BookOpen className="size-3" strokeWidth={1.75} />
             Convertir en skill
+          </button>
+        )}
+        {onPlantilla && sePuedeUsar(r) && (
+          <button type="button" onClick={() => onPlantilla(r)}
+            className={cn('inline-flex w-fit items-center gap-1 rounded-full border border-linea px-2.5 py-1 text-[11.5px] transition-colors',
+              'text-texto-2 hover:border-linea-fuerte hover:text-texto')}>
+            <LayoutTemplate className="size-3" strokeWidth={1.75} />
+            Guardar como plantilla
           </button>
         )}
       </span>

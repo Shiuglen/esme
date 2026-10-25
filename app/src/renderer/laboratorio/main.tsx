@@ -19,6 +19,10 @@ import { Bienvenida } from '../paginas/Bienvenida'
 import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
+import { TarjetaRepeticion } from '../taller/Repeticion'
+import { FormaPlantilla } from '../taller/NuevaTarea'
+import { plantillaDeRepeticion } from '../../main/taller/de-repeticion'
+import type { Repeticion } from '../lib/bridge'
 import { relevosDeFlujo } from '../../main/taller/flujo'
 import { PLANTILLAS_CASA } from '../../main/taller/plantillas-casa'
 import { RedNeuronal, type RedHandle } from '../memoria/RedNeuronal'
@@ -157,6 +161,22 @@ function PiezaHuecos() {
   )
 }
 
+/** Lo que repites hecho plantilla: una repetición de verdad (tres encargos que solo cambian en el número) y el
+ *  formulario que abre «Guardar como plantilla», ya relleno con el hueco que sale de lo que cambia. */
+function PiezaRepite() {
+  const encargos = ['Revisa la PR 123 de esme y dime qué falla', 'Revisa la PR 456 de esme y dime qué falla', 'Revisa la PR 789 de esme y dime qué falla']
+  const r: Repeticion = { titulo: 'Revisar la PR de esme', veces: 3, terminos: ['revisa', 'pr'], ejemplo: encargos[0], desde: '2026-10-01', hasta: '2026-10-20', motores: ['opencode'], encargos }
+  const [abierta, setAbierta] = useState(false)
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[720px] gap-6">
+        <div className="max-w-[340px]"><TarjetaRepeticion r={r} onElegir={() => {}} onPlantilla={() => setAbierta(true)} /></div>
+        {abierta && <FormaPlantilla inicial={plantillaDeRepeticion(r)} cats={['Lo que repites']} onGuardada={() => setAbierta(false)} onCerrar={() => setAbierta(false)} />}
+      </div>
+    </div>
+  )
+}
+
 function PiezaArena() {
   const ahora = Date.now()
   const tarea = (id: string, rol: string, motor: string, modelo: string, mas: number, ficheros: string[], extra: object = {}): TareaTaller => ({
@@ -232,7 +252,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }
