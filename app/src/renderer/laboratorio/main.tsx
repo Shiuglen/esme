@@ -11,6 +11,7 @@ import type { Atlas } from '../lib/brain'
 import type { ConsejoTarea, Curva, TareaTaller } from '../lib/bridge'
 import { Chispa } from '../marca/ChispaVista'
 import { FirmaMente, Sello } from '../marca/SelloVista'
+import { Bicho, SerCasa } from '../marca/SerVista'
 import { firmaDe, giroSello } from '../marca/sello'
 import { Escena } from '../taller/Escena'
 import { CurvaTaller } from '../paginas/CurvaTaller'
@@ -206,6 +207,25 @@ function PiezaRelevo() {
 /** Steering en caliente: el compositor del detalle con el motor trabajando (corrige sin parar), sin steering y quieto. */
 // La tarjeta del error con sus salidas (vuelta 22): tras la cuota sin relevo, a quién pasarle lo hecho; con relevo, nada que
 // repetir; la sesión la abres tú; tras una negativa, los que sí pueden. comoSigue sale de salidaDe, la lógica de verdad.
+// Las caras de los motores (vuelta 24): cada motor ajeno, su bichito; Esme, su motor propio, la cara de la casa.
+function PiezaCaras() {
+  const motores = [['esme', 'Esme'], ['opencode', 'OpenCode'], ['qwen-code', 'Qwen Code'], ['gemini', 'Gemini CLI'], ['claude-code', 'Claude Code']]
+  return (
+    <div className="grid h-full place-items-center p-10">
+      <div className="vidrio grid gap-4 rounded-4 border p-6">
+        <p className="m-0 flex items-center gap-2 text-[13px] text-texto-2"><SerCasa tamaño={22} vivo /> La casa</p>
+        <div className="flex flex-wrap gap-2">
+          {motores.map(([id, nombre]) => (
+            <span key={id} data-motor={id} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea bg-s1/70 px-3 text-[12.5px] text-texto-2">
+              <Bicho de={id} tamaño={15} vivo={id === 'esme'} />{nombre}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // Una cascada creíble y siempre igual (semilla fija): herramientas de un turno real de arreglar un reloj.
 function cascadaDeMuestra(total: number, n: number, semilla: number, extra: Partial<DatosCascada> & { fijas?: BarraCascada[] }): DatosCascada {
   let x = semilla
@@ -478,7 +498,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from 'motion/react'
 import { useContext, useMemo } from 'react'
 import { FirmaMente } from './SelloVista'
-import { nacer } from './ser'
+import { nacer, semillaDeMotor } from './ser'
 
 export function Ser({ de, tamaño = 18, vivo = false, className }: { de: string; tamaño?: number; vivo?: boolean; className?: string }) {
   const firma = useContext(FirmaMente)
@@ -33,7 +33,7 @@ export function Ser({ de, tamaño = 18, vivo = false, className }: { de: string;
 
 /** El bichito de un motor (la colmena le da a cada motor, determinista por su id, su parte de la mente). */
 export function Bicho({ de, tamaño, vivo, className }: { de: string; tamaño?: number; vivo?: boolean; className?: string }) {
-  return <Ser de={`motor:${de}`} tamaño={tamaño} vivo={vivo} className={className} />
+  return <Ser de={semillaDeMotor(de)} tamaño={tamaño} vivo={vivo} className={className} />
 }
 
 /** La casa misma: el ser grande que ve el Taller, despierto cuando algo trabaja. */

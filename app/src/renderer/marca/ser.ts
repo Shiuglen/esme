@@ -48,6 +48,9 @@ const lisar = (pts: Array<[number, number]>): string => {
 }
 
 /** El cuerpo: un trozo de TU mente, girado desde su centro, sentado en el cuadro 0–100. */
+/** De qué nace la cara de un motor: cada motor ajeno, su bichito; Esme no es ajena, su motor propio tiene la cara de la casa. */
+export const semillaDeMotor = (id: string) => (id === 'esme' ? 'la-casa' : `motor:${id}`)
+
 export function nacer(firma: Firma, semilla: string): Forma {
   const h = rio(huella(`${semilla}·nace`))
   // La forma de casa: sin mente conectada, el bichito es un panal sencillo y digno.
