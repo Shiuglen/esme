@@ -126,10 +126,20 @@ export function useTaller() {
     descartar: async (id: string) => hecho(await bridge.taller.descartar(id), 'Copia descartada: su carpeta y su rama ya no existen.'),
     configurar: async (id: string, opcion: string, valor: string) => hecho(await bridge.taller.configurar(id, opcion, valor)),
     abrir: (id: string) => { void bridge.taller.abrir(id) },
-    aplicar: async (id: string, deshacer: () => void) => {
-      const r = await bridge.taller.aplicar(id)
+    aplicar: async (id: string, deshacer: () => void, forzar = false) => {
+      const r = await bridge.taller.aplicar(id, forzar)
       if (!r.ok) { toast.error(r.error, r.ficheros?.length ? { description: r.ficheros.slice(0, 6).join(', ') + (r.ficheros.length > 6 ? '…' : '') } : undefined); return false }
       toast(`${r.ficheros} ${r.ficheros === 1 ? 'fichero aplicado' : 'ficheros aplicados'} a tu carpeta`, { description: 'Quedan como cambios sin commitear.', action: { label: 'Deshacer', onClick: deshacer } })
+      return true
+    },
+    // El consejo antes de aplicar: tarda lo que tarden los revisores; su decisión queda en la tarea (t.consejo).
+    consejo: async (id: string) => {
+      const r = await bridge.taller.consejo(id)
+      if (!r.ok) { toast.error(r.error); return false }
+      const c = r.consejo
+      if (c.estado === 'aprobado') toast.success(c.frase)
+      else if (c.estado === 'bloqueado') toast.warning(c.frase, { description: 'Lee sus motivos; si aun así quieres, puedes aplicarlo de todos modos.' })
+      else toast(c.frase)
       return true
     },
     deshacer: async (id: string) => {

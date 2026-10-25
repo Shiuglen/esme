@@ -12,6 +12,7 @@ import type { Curva } from './curva'
 import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
+import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
 import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
@@ -24,6 +25,8 @@ import { mensajeTurno, turnosDe } from './turnos'
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
 export type Permiso = { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }   // clase: read, edit, execute, fetch… (ACP)
 export type UsoTarea = { entrada: number; salida: number; pensamiento: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
+/** El consejo antes de aplicar (consejo.ts): quién revisó, qué dijo cada uno y la decisión. Caduca con el siguiente turno. */
+export type ConsejoTarea = { estado: EstadoConsejo; revisiones: Revision[]; frase: string; cuando: number }
 export type Tarea = {
   id: string; titulo: string; texto: string; motor: string; motorNombre: string; carpeta: string | null
   estado: EstadoTarea; copia: Copia | null; inicio: number; fin?: number; turnos: number
@@ -41,6 +44,7 @@ export type Tarea = {
   relevoA?: string    // y la que continuó a esta
   objetivo?: string   // el objetivo del rumbo al que sirve esta tarea (id del objetivo en la mente)
   credenciales?: { vistas: string[]; ocultas: string[] }   // la jaula: qué credenciales ve el agente y cuáles no
+  consejo?: ConsejoTarea   // el consejo antes de aplicar: varios motores revisaron el diff; un bloqueo detiene aplicar()
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -85,6 +89,11 @@ type Registro = {
 
 const finCubo = (ms: number) => (Math.floor(ms / MS_CUBO) + 1) * MS_CUBO
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** La promesa, o 'plazo' si no llega a tiempo (el temporizador se limpia: no deja el proceso vivo). */
+const conPlazo = <T,>(p: Promise<T>, ms: number): Promise<T | 'plazo'> => new Promise((ok) => {
+  const tm = setTimeout(() => ok('plazo'), ms)
+  void p.then((v) => { clearTimeout(tm); ok(v) }, () => { clearTimeout(tm); ok('plazo') })
+})
 const nuevoId = () => Array.from(randomBytes(8), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')
 
 /** Lo que el motor lee cuando le corriges: si cortó su turno, que siga desde donde iba (sus cambios siguen en la copia);
@@ -121,6 +130,7 @@ export class Taller {
   private readonly esperas: number[]
   private readonly intervaloVigila: number
   private readonly silencioMaximo: number
+  private readonly plazoConsejo: number
   private guardado?: NodeJS.Timeout
   private vigilante?: NodeJS.Timeout
   private cerrado = false
@@ -129,7 +139,7 @@ export class Taller {
     abrirSesion?: AbrirSesion; copias?: OperacionesCopia; mcp?: () => Mcp | null; masMcp?: () => McpServer[]
     mente?: () => Mente | null
     resolverMotor?: (id: string) => Promise<MotorElegido | null>; siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>; alAnotar?: (a: Anoto) => void; ahora?: () => number; esperasReintento?: number[]
-    vigilarMs?: number; silencioMs?: number }) {
+    vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number }) {
     this.dir = o.dir
     this.dirCopias = join(o.dir, 'copias')
     this.emitir = o.emitir
@@ -145,6 +155,7 @@ export class Taller {
     this.esperas = o.esperasReintento ?? [8000, 20_000, 45_000]
     this.intervaloVigila = o.vigilarMs ?? MS_VIGILIA
     this.silencioMaximo = o.silencioMs ?? MS_SILENCIO
+    this.plazoConsejo = o.plazoConsejoMs ?? 6 * 60_000   // cuánto espera el consejo a cada revisor
   }
 
   /** El vigilante: una tarea cuyo motor no da señales desde hace media hora tiene el motor muerto.
@@ -190,6 +201,7 @@ export class Taller {
     for (const t of guardadas) {
       if (!t || typeof t.id !== 'string') continue
       if (ACTIVAS.includes(t.estado)) { t.estado = 'parada'; t.fin = t.fin ?? this.ahora() }
+      if (t.consejo?.estado === 'revisando') t.consejo = undefined   // el consejo se cortó al cerrar
       t.permiso = null; t.opciones ??= []; t.modelo ??= null
       t.actividadMs ??= finCubo(t.fin ?? t.inicio)
       const r = this.registroNuevo(t, true)
@@ -434,10 +446,62 @@ export class Taller {
   }
 
   // Trae los cambios a la carpeta real del usuario (solo el árbol de trabajo). Si algo choca, no se toca nada.
-  async aplicar(id: string): Promise<{ ok: true; ficheros: number } | Fallo> {
+  /** El consejo antes de aplicar (Theo): varios motores revisan el diff EN PARALELO —tareas reales, como los relevos del
+   *  parlamento— y deciden por consenso; un solo bloqueo manda. Los revisores salen del ranking por historial y nunca son
+   *  el motor que escribió el código (revisión independiente). La decisión queda en la tarea y aplicar() la respeta. */
+  async consejo(id: string, o: { cuantos?: number } = {}): Promise<{ ok: true; consejo: ConsejoTarea } | Fallo> {
+    const r = this.registro(id)
+    const t = r.tarea
+    const previo = this.puedeLlevar(r, true)
+    if (previo) return previo
+    if (t.consejo?.estado === 'revisando') return { ok: false, error: 'El consejo ya está revisando estos cambios.' }
+    let diff: string
+    try { diff = await this.copias.parche(t.copia!) } catch (e) { return { ok: false, error: mensajeDe(e) } }
+    if (!diff.trim()) return { ok: false, error: 'No hay cambios que revisar.' }
+    const cuantos = Math.max(1, Math.min(o.cuantos ?? 3, 5))
+    const elegidos: MotorElegido[] = []
+    const excluir = [t.motor]
+    while (elegidos.length < cuantos) {
+      const m = await this.siguienteMotor?.(excluir).catch(() => null)
+      if (!m) break
+      elegidos.push(m); excluir.push(m.id)
+    }
+    if (!elegidos.length) return { ok: false, error: 'No hay otro motor listo para revisar: entra en otro de tus motores (Tienda › Agentes) y vuelve a pedir el consejo.' }
+    const version = t.turnos
+    t.consejo = { estado: 'revisando', revisiones: [], frase: `Revisan ${elegidos.map((m) => m.nombre).join(', ')}…`, cuando: this.ahora() }
+    this.cambio(r, true)
+    const encargo = encargoRevision(t.texto, diff)
+    const revisores = elegidos.map((m) => ({ m, rid: this.crear({ motor: m, carpeta: null, texto: encargo, arena: `consejo:${t.id}`, titulo: `Consejo · revisa «${t.titulo}»` }).id }))
+    const tarde = new Set<string>()
+    await Promise.all(revisores.map(async ({ rid }) => {
+      if ((await conPlazo(this.esperarFin(rid), this.plazoConsejo)) === 'plazo') { tarde.add(rid); await this.parar(rid).catch(() => undefined) }
+    }))
+    if (this.cerrado) return { ok: false, error: 'El Taller se cerró mientras el consejo revisaba.' }
+    if (t.turnos !== version) { t.consejo = undefined; this.cambio(r, true); return { ok: false, error: 'La tarea cambió mientras el consejo revisaba: vuelve a pedirlo.' } }
+    const revisiones: Revision[] = revisores.map(({ m, rid }) => {
+      const base = { motor: m.id, motorNombre: m.nombre, tareaId: rid }
+      const rr = this.registros.get(rid)
+      // Manda el VEREDICTO escrito: aunque el Taller leyera un «debo rechazar» como negativa a la tarea (error), o el
+      // revisor tardara, su veredicto explícito es su respuesta. Un bloqueo nunca se pierde por cómo lo dijo.
+      const leido = leerVeredicto(rr?.textoUltimo ?? '')
+      if (leido.veredicto !== 'duda') return { ...base, ...leido }
+      if (tarde.has(rid)) return { ...base, veredicto: 'duda', motivo: 'no respondió a tiempo' }
+      if (!rr || rr.tarea.estado === 'error') return { ...base, veredicto: 'duda', motivo: rr?.tarea.error ? `no pudo revisar: ${rr.tarea.error}` : 'no pudo revisar' }
+      return { ...base, ...leido }
+    })
+    const d = decisionDelConsejo(revisiones)
+    t.consejo = { estado: d.estado, revisiones, frase: d.frase, cuando: this.ahora() }
+    this.cambio(r, true)
+    return { ok: true, consejo: { ...t.consejo, revisiones: revisiones.map((x) => ({ ...x })) } }
+  }
+
+  async aplicar(id: string, o: { forzar?: boolean } = {}): Promise<{ ok: true; ficheros: number } | Fallo> {
     const r = this.registro(id)
     const previo = this.puedeLlevar(r, true)
     if (previo) return previo
+    // El consejo: un bloqueo manda… salvo que el creador decida llevarlo de todos modos (él es soberano).
+    if (r.tarea.consejo?.estado === 'revisando') return { ok: false, error: 'El consejo aún está revisando estos cambios.' }
+    if (r.tarea.consejo?.estado === 'bloqueado' && !o.forzar) return { ok: false, error: `${r.tarea.consejo.frase} Si aun así quieres llevarlo, aplícalo de todos modos.` }
     const copia = r.tarea.copia!
     let parche: string
     try { parche = await this.copias.parche(copia) } catch (e) { return { ok: false, error: mensajeDe(e) } }
@@ -757,6 +821,7 @@ export class Taller {
       const cambios = await this.copias.cambios(t.copia).catch(() => null)
       t.cambios = cambios
       t.turnos++; t.fin = this.ahora()
+      if (t.consejo && t.consejo.estado !== 'revisando') t.consejo = undefined   // diff nuevo: el veredicto viejo ya no vale
       // El punto del turno: el estado de la copia tal como quedó. Deshacer un turno, no la tarea.
       await this.punto(r, t.turnos)
       // La negativa, con palabras o por el motivo del ACP: no es un éxito (el motor pudo y no quiso) ni «lista».
