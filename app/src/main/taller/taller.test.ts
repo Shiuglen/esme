@@ -97,6 +97,58 @@ describe('Taller', () => {
     expect(s.cerrar).toHaveBeenCalled()
   })
 
+  describe('el relevo automático: si un motor se queda sin cuota o sin cuenta, sigue otro de los tuyos', () => {
+    const oc: MotorElegido = { id: 'opencode', nombre: 'OpenCode', comando: 'oc', args: [] }
+    const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
+    const AGOTADO = 'Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go'
+
+    it('cuota agotada: la tarea pasa a otro motor con el trabajo real (el parche) y la evidencia', async () => {
+      const s = sesiones(async (o) => { if (o.comando === 'oc') throw new Error(AGOTADO); o.alEvento({ tipo: 'texto', texto: 'seguí' }); return 'end_turn' })
+      const pedidos: string[][] = []
+      const { ops } = copiasFalsas()
+      const taller = crear(s.abrir, ops, { siguienteMotor: async (excluir: string[]) => { pedidos.push(excluir); return qw } })
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+      const nueva = taller.lista().find((x) => x.id !== t.id)!
+      await vi.waitFor(() => expect(taller.lista().find((x) => x.id === t.id)).toMatchObject({ estado: 'error', relevoA: nueva.id }), { timeout: 3000 })
+      expect(nueva).toMatchObject({ motor: 'qwen', relevoDe: t.id, titulo: 'Arregla el reloj · relevo a Qwen Code' })
+      expect(nueva.texto).toContain('Relevo automático: OpenCode se quedó sin cuota')
+      expect(nueva.texto).toContain('Encargo:\nArregla el reloj')
+      expect(pedidos[0]).toContain('opencode')
+      await vi.waitFor(() => expect(ops.aplicar).toHaveBeenCalledWith(expect.any(String), 'PARCHE'), { timeout: 3000 })
+      expect(s.configurar).not.toHaveBeenCalled()   // otro modelo del mismo motor no sirve: se agotó la cuenta entera
+    })
+
+    it('sin cuenta también salta, y como mucho tres relevos seguidos', async () => {
+      const s = sesiones(async () => { throw new Error('Authentication required: provider authentication required') })
+      const otros: MotorElegido[] = ['qw', 'cl', 'gm', 'cn', 'ot'].map((c) => ({ id: c, nombre: c.toUpperCase(), comando: c, args: [] }))
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async (excluir: string[]) => otros.find((m) => !excluir.includes(m.id)) ?? null })
+      taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await vi.waitFor(() => expect(taller.lista().filter((x) => x.estado === 'error')).toHaveLength(4), { timeout: 4000 })
+      await new Promise((ok) => setTimeout(ok, 200))
+      expect(taller.lista()).toHaveLength(4)   // la de origen y tres relevos: ni uno más
+    })
+
+    it('si no queda otro motor, se queda en error y lo dice', async () => {
+      const s = sesiones(async () => { throw new Error(AGOTADO) })
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => null })
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'x' })
+      await esperar(t.id, 'error')
+      await vi.waitFor(async () => expect((await taller.eventos(t.id)).some((e) => e.tipo === 'fallo' && /No queda otro motor/.test(String((e as { mensaje?: string }).mensaje)))).toBe(true), { timeout: 3000 })
+      expect(taller.lista()).toHaveLength(1)
+    })
+
+    it('un error cualquiera no salta de motor (eso es la reencarnación, a mano)', async () => {
+      const s = sesiones(async () => { throw new Error('se rompió el motor') })
+      const siguiente = vi.fn(async () => qw)
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: siguiente })
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'x' })
+      await esperar(t.id, 'error')
+      await new Promise((ok) => setTimeout(ok, 100))
+      expect(siguiente).not.toHaveBeenCalled()
+    })
+  })
+
   describe('el parlamento — los relevos encadenados', () => {
     const rr = [{ rol: 'constructor', motor: 'falso-a' }, { rol: 'revisor', motor: 'falso-b' }, { rol: 'probador', motor: 'falso-c' }]
     const mm = (id: string, nombre: string): MotorElegido => ({ id, nombre, comando: 'x', args: [] })

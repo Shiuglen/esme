@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorDelProveedor, esTemporal, necesitaSesion, sesionMuerta } from './fallos'
+import { errorDelProveedor, esTemporal, necesitaSesion, sesionMuerta, cuotaAgotada, motorSinSalida } from './fallos'
 
 describe('qué fallos se van solos', () => {
   it('la red y el proveedor caídos son temporales', () => {
@@ -32,5 +32,23 @@ describe('qué fallos se van solos', () => {
     expect(necesitaSesion('Authentication required: provider authentication required')).toBe(true)
     expect(necesitaSesion('not authenticated')).toBe(true)
     expect(necesitaSesion('Internal error')).toBe(false)
+  })
+})
+
+describe('la cuenta del motor agotada: no es un tropiezo de un modelo', () => {
+  it('reconoce el mensaje real de OpenCode y los de saldo', () => {
+    expect(cuotaAgotada('Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go')).toBe(true)
+    expect(cuotaAgotada('402 Payment Required')).toBe(true)
+    expect(cuotaAgotada('You exceeded your current quota, please check your plan and billing details')).toBe(true)
+    expect(cuotaAgotada('Insufficient credits to run this model')).toBe(true)
+  })
+  it('un límite de ritmo no es la cuenta agotada (eso se arregla con otro modelo)', () => {
+    expect(cuotaAgotada('Internal error: Rate limit exceeded. Please try again later.')).toBe(false)
+    expect(cuotaAgotada('429 Too Many Requests')).toBe(false)
+  })
+  it('sin salida con este motor: la cuota agotada o falta entrar en la cuenta', () => {
+    expect(motorSinSalida('Authentication required: provider authentication required')).toBe(true)
+    expect(motorSinSalida('Internal error: Free usage limit reached. Subscribe to OpenCode Go')).toBe(true)
+    expect(motorSinSalida('getaddrinfo ETIMEOUT')).toBe(false)
   })
 })

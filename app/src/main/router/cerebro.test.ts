@@ -37,3 +37,9 @@ describe('límite o falta de sesión: se resuelven distinto', () => {
     expect(agotado('Authentication required')).toBe(true)
   })
 })
+
+describe('la cuenta agotada también hace saltar la conversación a otro cerebro', () => {
+  it('el mensaje real de OpenCode Zen ya no deja a Esme muda', () => {
+    expect(agotado('Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go')).toBe(true)
+  })
+})

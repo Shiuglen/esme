@@ -9,9 +9,9 @@ import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
-import { errorDelProveedor, esTemporal, sesionMuerta } from './fallos'
+import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta } from './fallos'
 import { esNegativaTexto } from './negativa'
-import { encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
+import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
 import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
@@ -37,6 +37,8 @@ export type Tarea = {
   rol?: string     // el oficio del motor en esa arena (constructor, revisor, probador…)
   origen?: string  // de dónde salió el encargo: vacío (el creador), 'fuera' (la puerta de la mente)
   acceso?: Acceso   // cuánto puede hacer sin preguntarte (taller/acceso.ts); las antiguas, sin campo, preguntan todo
+  relevoDe?: string   // el relevo automático: la tarea que esta continúa porque su motor se quedó sin cuota o sin cuenta
+  relevoA?: string    // y la que continuó a esta
   objetivo?: string   // el objetivo del rumbo al que sirve esta tarea (id del objetivo en la mente)
   credenciales?: { vistas: string[]; ocultas: string[] }   // la jaula: qué credenciales ve el agente y cuáles no
 }
@@ -58,6 +60,10 @@ type Mcp = { nombre: string; url: string; token: string }
 const CUBOS = 40
 const MS_CUBO = 1500
 const MAX_EVENTOS = 4000
+// Relevos automáticos seguidos como mucho: si tres motores más tampoco pueden, la tarea se queda en error con su motivo.
+const MAX_RELEVOS_AUTO = 3
+// Cuánto se recuerda que un motor se quedó sin salida (lo gratis suele volver al día; la cuenta, cuando entras).
+const SIN_SALIDA_MS = 6 * 3600_000
 const MS_CAMBIO = 250
 const MS_GUARDADO = 500
 const ACTIVAS: EstadoTarea[] = ['preparando', 'trabajando', 'esperando']
@@ -98,6 +104,7 @@ export class Taller {
   private readonly masMcp: () => McpServer[]
   private readonly mente: () => Mente | null
   private readonly resolverMotor?: (id: string) => Promise<MotorElegido | null>
+  private readonly siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>
   private readonly alAnotar?: (a: Anoto) => void
   private readonly ahora: () => number
   private readonly esperas: number[]
@@ -110,7 +117,7 @@ export class Taller {
   constructor(o: { dir: string; emitir(canal: 'cambio' | 'evento' | 'quitada', dato: unknown): void
     abrirSesion?: AbrirSesion; copias?: OperacionesCopia; mcp?: () => Mcp | null; masMcp?: () => McpServer[]
     mente?: () => Mente | null
-    resolverMotor?: (id: string) => Promise<MotorElegido | null>; alAnotar?: (a: Anoto) => void; ahora?: () => number; esperasReintento?: number[]
+    resolverMotor?: (id: string) => Promise<MotorElegido | null>; siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>; alAnotar?: (a: Anoto) => void; ahora?: () => number; esperasReintento?: number[]
     vigilarMs?: number; silencioMs?: number }) {
     this.dir = o.dir
     this.dirCopias = join(o.dir, 'copias')
@@ -121,6 +128,7 @@ export class Taller {
     this.masMcp = o.masMcp ?? (() => [])
     this.mente = o.mente ?? (() => null)
     this.resolverMotor = o.resolverMotor
+    this.siguienteMotor = o.siguienteMotor
     this.alAnotar = o.alAnotar
     this.ahora = o.ahora ?? Date.now
     this.esperas = o.esperasReintento ?? [8000, 20_000, 45_000]
@@ -180,17 +188,17 @@ export class Taller {
     }
   }
 
-  crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string }): Tarea {
+  crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string }): Tarea {
     let id = nuevoId()
     while (this.registros.has(id)) id = nuevoId()
-    const titulo = (p.texto.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 120)
+    const titulo = (p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 120)
     // El oficio va delante del encargo: el motor sabe de entrada para qué está trabajando.
     const encargo = textoConRol(p.texto, p.rol)
     const tarea: Tarea = { id, titulo, texto: encargo, motor: p.motor.id, motorNombre: p.motor.nombre, carpeta: p.carpeta, ...(p.arena ? { arena: p.arena } : {}),
       ...(p.rol ? { rol: p.rol.nombre } : {}),
       estado: 'preparando', copia: null, inicio: this.ahora(), turnos: 0, herramientas: 0, cambios: null,
       uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: new Array(CUBOS).fill(0), actividadMs: 0, opciones: [], modelo: null,
-      acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}) }
+      acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}), ...(p.relevoDe ? { relevoDe: p.relevoDe } : {}) }
     tarea.actividadMs = finCubo(tarea.inicio)
     const r = this.registroNuevo(tarea, false)
     r.motor = p.motor; r.config = { ...p.config }
@@ -287,6 +295,55 @@ export class Taller {
     }
     const veredicto = juezDe({ resumen, eventos: await this.eventos(ids[ids.length - 1]) })
     return cierra({ ids, estado: veredicto.estado, frase: veredicto.frase })
+  }
+
+  /** El relevo automático (24-oct): si el motor se quedó sin cuota o sin cuenta, la tarea no muere ahí. Sigue otro de
+   *  tus motores en una tarea hermana que hereda el trabajo REAL (el parche de esta copia) y la evidencia de lo que se
+   *  hizo, como un relevo del parlamento. No se le pasa a un motor que ya se quedó sin salida en esta cadena ni en las
+   *  últimas horas, y como mucho van MAX_RELEVOS_AUTO seguidos. Si no queda ninguno, la tarea se queda en error y lo dice. */
+  private async relevoAutomatico(r: Registro, motivo: string): Promise<void> {
+    if (!this.siguienteMotor || this.cerrado) return
+    const cadena = this.cadenaDe(r.tarea)
+    if (cadena.length > MAX_RELEVOS_AUTO) return
+    const excluir = [...new Set([...cadena.map((t) => t.motor), ...this.sinSalidaRecientes()])]
+    const sig = await this.siguienteMotor(excluir).catch(() => null)
+    if (this.cerrado || r.descartada) return
+    if (!sig) {
+      this.registrar(r, { tipo: 'fallo', mensaje: 'No queda otro motor tuyo con cuenta y cuota para seguir: entra en uno (Taller › Motores) o pon una clave.' })
+      this.cambio(r, true)
+      return
+    }
+    const parche = r.tarea.copia ? await this.copias.parche(r.tarea.copia).catch(() => '') : ''
+    const evidencia = podarEvidencia({ resumen: r.textoUltimo, caido: motivo,
+      ficheros: r.tarea.cambios?.lista?.map((f) => ({ nombre: f.ruta, mas: f.mas, menos: f.menos })) })
+    const porque = cuotaAgotada(motivo) ? 'se quedó sin cuota' : 'necesita que entres en su cuenta'
+    const cabeza = `Relevo automático: ${r.tarea.motorNombre} ${porque}. Sigue el trabajo donde lo dejó: no empieces de cero.`
+    const texto = `${cabeza}\n\n${encargoRelevo({ orden: cadena.length + 1, rol: '', motor: sig.id, encargo: baseDe(r.tarea.texto) }, evidencia)}`
+    const nueva = this.crear({ motor: sig, carpeta: r.tarea.carpeta, texto, acceso: r.tarea.acceso, relevoDe: r.tarea.id,
+      titulo: `${(cadena[cadena.length - 1] ?? r.tarea).titulo} · relevo a ${sig.nombre}`,
+      ...(parche.trim() ? { parche } : {}), ...(r.tarea.origen ? { origen: r.tarea.origen } : {}) })
+    r.tarea.relevoA = nueva.id
+    this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · relevo automático a ${sig.nombre}` })
+    this.cambio(r, true)
+  }
+
+  /** La cadena de relevos de una tarea, de ella hacia atrás hasta la que empezó. */
+  private cadenaDe(t: Tarea): Tarea[] {
+    const out = [t]
+    for (let x = t; x.relevoDe && out.length <= MAX_RELEVOS_AUTO + 1;) {
+      const previa = this.registros.get(x.relevoDe)?.tarea
+      if (!previa) break
+      out.push(previa); x = previa
+    }
+    return out
+  }
+
+  /** Los motores que se quedaron sin salida hace poco (cuota o cuenta): no se les pasa el testigo. */
+  private sinSalidaRecientes(): string[] {
+    const desde = this.ahora() - SIN_SALIDA_MS
+    const out = new Set<string>()
+    for (const { tarea: t } of this.registros.values()) if (t.estado === 'error' && (t.fin ?? 0) >= desde && t.error && motorSinSalida(t.error)) out.add(t.motor)
+    return [...out]
   }
 
   /** Espera a que un relevo salga de los estados activos; la vigilancia de 30 min ya mata al motor
@@ -657,7 +714,9 @@ export class Taller {
       this.anotarTurno(r)
     } catch (e) {
       if (r.descartada || this.cerrado) return
-      t.estado = 'error'; t.error = this.conLaJaula(e instanceof Error ? e.message : String(e), t); t.fin = this.ahora()
+      const crudo = e instanceof Error ? e.message : String(e)
+      t.estado = 'error'; t.error = this.conLaJaula(crudo, t); t.fin = this.ahora()
+      if (motorSinSalida(crudo) && !r.cancelado) void this.relevoAutomatico(r, crudo)
       this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       this.anotarTurno(r)
       // Lo que se rompe también es una lección: la mente se lo apunta para el siguiente encargo.
@@ -677,6 +736,9 @@ export class Taller {
     for (let intento = 0; ; ) {
       try { return await r.sesion!.preguntar(texto) } catch (e) {
         const motivo = e instanceof Error ? e.message : String(e)
+        // Sin salida con este motor (su cuenta se agotó o pide que entres): ni otro modelo suyo ni esperar lo arreglan.
+        // Sale de aquí y el relevo automático decide si sigue otro motor (ejecutar → relevoAutomatico).
+        if (motorSinSalida(motivo)) throw e
         const limite = /rate limit|too many requests|\b429\b|quota exceeded/i.test(motivo)
         const muerta = sesionMuerta(motivo)
         const temporal = esTemporal(motivo) || (errorDelProveedor(motivo) && intento < 1)
