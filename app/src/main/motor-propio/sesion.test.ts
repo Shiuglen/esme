@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import type { LanguageModel, ModelMessage } from 'ai'
+import { describe, expect, it, vi } from 'vitest'
+import type { LanguageModel, ModelMessage, ToolSet } from 'ai'
 import type { EventoMotor } from '../motores/sesion-acp'
 import { abrirSesionPropia, type Correr, type DepsPropio } from './sesion'
 
-type Llamada = { modelo: string; messages: ModelMessage[]; abortSignal: AbortSignal }
+type Llamada = { modelo: string; messages: ModelMessage[]; abortSignal: AbortSignal; tools: ToolSet; system: string }
 const MODELOS = [{ id: 'openrouter/qwen/qwen3-coder:free', nombre: 'Qwen3 Coder (gratis)' }, { id: 'google/gemini-2.5-flash', nombre: 'Gemini 2.5 Flash' }]
 const paso = { type: 'finish-step', usage: { inputTokens: 10, outputTokens: 2 } }
 
@@ -12,17 +12,17 @@ function falso(guiones: ((signal: AbortSignal) => AsyncIterable<unknown>)[]) {
   const llamadas: Llamada[] = []
   const correr: Correr = (o) => {
     const n = llamadas.length
-    llamadas.push({ modelo: (o.model as unknown as { id: string }).id, messages: [...o.messages], abortSignal: o.abortSignal })
+    llamadas.push({ modelo: (o.model as unknown as { id: string }).id, messages: [...o.messages], abortSignal: o.abortSignal, tools: o.tools, system: o.system })
     return { fullStream: guiones[n](o.abortSignal), response: Promise.resolve({ messages: [{ role: 'assistant' as const, content: `respuesta ${n + 1}` }] }) }
   }
   return { correr, llamadas }
 }
 async function* de(...partes: unknown[]) { for (const p of partes) yield p }
 
-const abrir = async (correr: Correr, extra: Partial<DepsPropio> = {}, config?: Record<string, string>) => {
+const abrir = async (correr: Correr, extra: Partial<DepsPropio> = {}, config?: Record<string, string>, mcp?: { nombre: string; url: string; token: string }) => {
   const ev: EventoMotor[] = []
   const deps: DepsPropio = { modelos: async () => MODELOS, hacerModelo: (id) => ({ id }) as unknown as LanguageModel, correr, entorno: { PATH: '/usr/bin:/bin' }, ...extra }
-  const s = await abrirSesionPropia({ comando: 'esme:propio', args: [], cwd: '/tmp', ...(config ? { config } : {}), alEvento: (e) => ev.push(e), alPedirPermiso: async () => 'permitir' }, deps)
+  const s = await abrirSesionPropia({ comando: 'esme:propio', args: [], cwd: '/tmp', ...(config ? { config } : {}), ...(mcp ? { mcp } : {}), alEvento: (e) => ev.push(e), alPedirPermiso: async () => 'permitir' }, deps)
   return { s, ev }
 }
 
@@ -100,5 +100,28 @@ describe('Esme, motor propio: la sesión', () => {
 
   it('sin ningún modelo con el que trabajar, lo dice al abrir y dice cómo arreglarlo', async () => {
     await expect(abrir(falso([]).correr, { modelos: async () => [] })).rejects.toThrow(/proveedor/)
+  })
+
+  it('con tu mente en marcha, Esme puede recordar a mitad de la tarea (solo leer: no escribe en tu memoria) y la cierra al acabar', async () => {
+    const recordar = { description: 'recuerda', inputSchema: { type: 'object' }, execute: async () => 'prefiere nombres en español' } as unknown as ToolSet[string]
+    const cerrar = vi.fn(async () => {})
+    const conectarMente = vi.fn(async () => ({ tools: { recordar }, cerrar }))
+    const f = falso([() => de(paso)])
+    const { s } = await abrir(f.correr, { conectarMente }, undefined, { nombre: 'esme', url: 'http://127.0.0.1:47321/mcp', token: 't' })
+    await s.preguntar('uno')
+    expect(conectarMente).toHaveBeenCalledWith({ nombre: 'esme', url: 'http://127.0.0.1:47321/mcp', token: 't' })
+    expect(Object.keys(f.llamadas[0].tools)).toContain('recordar')
+    expect(f.llamadas[0].system).toMatch(/recordar/)
+    s.cerrar()
+    await vi.waitFor(() => expect(cerrar).toHaveBeenCalled())
+  })
+
+  it('sin mente (no arrancó o no hay), trabaja igual y no le habla de una herramienta que no tiene', async () => {
+    const f = falso([() => de(paso), () => de(paso)])
+    const sinMente = await abrir(f.correr, { conectarMente: async () => null }, undefined, { nombre: 'esme', url: 'http://x/mcp', token: 't' })
+    await sinMente.s.preguntar('uno')
+    const sinMcp = await abrir(f.correr, { conectarMente: vi.fn() })
+    await sinMcp.s.preguntar('dos')
+    for (const l of f.llamadas) { expect(Object.keys(l.tools)).not.toContain('recordar'); expect(l.system).not.toMatch(/recordar/) }
   })
 })

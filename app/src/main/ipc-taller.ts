@@ -18,6 +18,7 @@ import { anotarConsumo, catalogoProveedores } from './ipc-proveedores'
 import { makeModel, PROVIDERS, type ProviderId } from './providers'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
+import { conectarMente } from './motor-propio/mente'
 import { keys } from './keys'
 import { Taller, type MotorElegido } from './taller/taller'
 import { ordenarMotoresPorHistorial } from './taller/eleccion'
@@ -74,6 +75,7 @@ const usableParaEsme = (id: string) => { const p = PROVIDERS.find((x) => x.id ==
 const depsPropio: DepsPropio = {
   modelos: async () => modelosParaEsme(await catalogoProveedores(), usableParaEsme),
   hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return makeModel(proveedor as ProviderId, modelo, (i) => keys.get(i)) },
+  conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
 const SIN_PROVEEDOR = 'Esme aún no tiene con qué trabajar: conecta un proveedor en Ajustes (OpenRouter tiene modelos gratis).'

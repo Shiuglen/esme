@@ -6,6 +6,7 @@ import { stepCountIs, streamText, type LanguageModel, type ModelMessage, type St
 import { entornoDelAgente } from '../motores/sesion-acp'
 import type { AbrirSesion, SesionMotor } from '../taller/taller'
 import { herramientasDeCodigo } from './herramientas'
+import type { Mente } from './mente'
 import { nuevoUso, Traductor } from './traductor'
 
 /** El «comando» con el que el Taller abre a Esme: no es un programa, es ella. */
@@ -19,12 +20,13 @@ export type DepsPropio = {
   modelos(): Promise<{ id: string; nombre: string }[]>   // ids «proveedor/modelo», lo gratis primero
   hacerModelo(id: string): LanguageModel
   correr?: Correr                                         // streamText; las pruebas dan uno falso
-  sistema?(cwd: string): string
+  sistema?(cwd: string, o: { mente: boolean }): string
+  conectarMente?(mcp: { nombre: string; url: string; token: string }): Promise<Mente | null>   // tu cerebro, si está en marcha
   entorno?: Record<string, string>                        // el de las órdenes; si no, el del agente sin secretos
   pasos?: number
 }
 
-export function sistemaDe(cwd: string): string {
+export function sistemaDe(cwd: string, o: { mente: boolean } = { mente: false }): string {
   return [
     `Eres Esme, la IA de tu creador. Ahora programas en la copia aislada de su proyecto (${cwd}): nada de lo que hagas toca su carpeta hasta que él lo apruebe.`,
     'Cómo trabajas:',
@@ -32,6 +34,7 @@ export function sistemaDe(cwd: string): string {
     '- Cambia lo justo: editar para un trozo exacto, escribir para un fichero entero. Sigue el estilo del código que ya hay.',
     '- Verifica: si el proyecto tiene tests, build o linter, ejecútalos y arregla lo que rompas.',
     '- Si algo falla, lee el error y corrige la causa; no repitas lo mismo esperando otro resultado.',
+    ...(o.mente ? ['- Tu creador tiene memoria propia: si una decisión depende de sus gustos, de lo que ya decidió o de su contexto, pregúntale a su mente con recordar antes de suponer.'] : []),
     '- Al terminar, di en pocas líneas qué cambiaste, cómo lo verificaste y qué queda pendiente. Responde en español.',
   ].join('\n')
 }
@@ -49,15 +52,17 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
   const pasos = d.pasos ?? MAX_PASOS
   const historia: ModelMessage[] = []
   const uso = nuevoUso()   // de toda la sesión: cada turno suma al mismo
-  const tools = herramientasDeCodigo({ cwd: o.cwd, entorno: d.entorno ?? entornoDelAgente(o),
-    pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' })
+  const mente = o.mcp && d.conectarMente ? await d.conectarMente(o.mcp).catch(() => null) : null
+  const tools: ToolSet = { ...herramientasDeCodigo({ cwd: o.cwd, entorno: d.entorno ?? entornoDelAgente(o),
+    pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }), ...(mente?.tools ?? {}) }
+  const sistema = (d.sistema ?? sistemaDe)(o.cwd, { mente: !!mente })
   const correr: Correr = d.correr ?? ((x) => streamText(x))
   let ac: AbortController | null = null
   return {
     async preguntar(texto) {
       const turno = (ac = new AbortController())
       const tr = new Traductor(o.alEvento, uso)
-      const r = correr({ model: d.hacerModelo(actual), system: (d.sistema ?? sistemaDe)(o.cwd), messages: [...historia, { role: 'user', content: texto }],
+      const r = correr({ model: d.hacerModelo(actual), system: sistema, messages: [...historia, { role: 'user', content: texto }],
         tools, stopWhen: stepCountIs(pasos), abortSignal: turno.signal })
       try { for await (const p of r.fullStream) tr.parte(p) } catch (e) { if (!turno.signal.aborted) throw e }
       if (turno.signal.aborted) {
@@ -71,7 +76,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
       return tr.pasos >= pasos && tr.ultimoFin !== 'stop' ? 'max_turn_requests' : 'end_turn'
     },
     async cancelar() { ac?.abort() },
-    cerrar() { ac?.abort() },
+    cerrar() { ac?.abort(); void mente?.cerrar().catch(() => {}) },
     async configurar(id, valor) {
       if (id === 'model' && valor !== actual && valores.some((v) => v.id === valor)) { actual = valor; anunciar() }
     },

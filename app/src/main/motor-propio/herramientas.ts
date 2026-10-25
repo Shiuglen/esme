@@ -15,7 +15,7 @@ export type Manos = {
   ordenMs?: number
 }
 
-export const CLASE: Record<string, Clase> = { leer: 'read', listar: 'search', buscar: 'search', escribir: 'edit', editar: 'edit', ejecutar: 'execute' }
+export const CLASE: Record<string, Clase> = { leer: 'read', listar: 'search', buscar: 'search', escribir: 'edit', editar: 'edit', ejecutar: 'execute', recordar: 'search' }
 const ORDEN_MS = 120_000
 const MAX_SALIDA = 30_000
 const MAX_LECTURA = 200_000
@@ -34,6 +34,7 @@ export function tituloDe(nombre: string, input: unknown): string {
     case 'escribir': return `Escribir ${s('ruta')}`
     case 'editar': return `Editar ${s('ruta')}`
     case 'ejecutar': return s('orden')
+    case 'recordar': return `Recordar «${s('query')}»`
     default: return nombre
   }
 }
