@@ -178,3 +178,64 @@ def test_explorar_cambia_el_orden(tmp_path):
     th.eps = 1.0
     base = th.compose("tema3 detalle", 400)[2]
     assert any(th.compose("tema3 detalle", 400, explore=True)[2] != base for _ in range(5))
+
+
+# ---- La palanca del programa nombrado -------------------------------
+
+def _programas(tmp_path):
+    """Una mente con el informe de DOS programas y recuerdos temáticos.
+
+    El programa `out` trae el hecho que la pregunta busca; el programa `mem0` trae el informe
+    de otro con la misma malla («el corazón: las funciones más llamadas»), el exacto fallo
+    medido en el banco del espejo: la malla repetida de otro programa se lleva la pregunta.
+    """
+    evs = [
+        # el otro programa: se parece a la pregunta y va primero sin la palanca
+        Event("m0", "el corazón: las funciones más llamadas del programa", "rea:mem0-556d81", "doc",
+              "2026-10-20T00:00:00Z", 0.9),
+        Event("m1", "el corazón: las funciones más llamadas, formatos y visitas", "rea:mem0-556d81", "doc",
+              "2026-10-20T00:00:00Z", 0.9),
+        # el programa nombrado: el hecho no ganaba por similitud (dense 0,345 contra 0,6)
+        Event("o0", "del programa out: funciones más llamadas de out, JavaScript analizados: 93",
+              "rea:out-5b62e6", "doc", "2026-10-23T00:00:00Z", 0.9),
+        Event("o1", "otro trozo de out con números y listas", "rea:out-5b62e6", "doc",
+              "2026-10-23T00:00:00Z", 0.9),
+        # temático de siempre: el sueño que hoy lo roba
+        Event("s0", "persona Funciones: hablas de funciones, entrada, detalle", "sueño", "note",
+              "2026-09-05T00:00:00Z", 0.6),
+    ]
+    return _setup(tmp_path, evs)
+
+
+def test_fuentes_nombradas(tmp_path):
+    th = _programas(tmp_path)
+    assert th.fuentes_nombradas("¿Qué funciones de out se llaman más?") == {"rea:out-5b62e6"}
+    assert th.fuentes_nombradas("¿Qué pinta mem0 aquí?") == {"rea:mem0-556d81"}
+    assert th.fuentes_nombradas("¿Qué funciones se llaman más y cuántas voladas?") == set()
+    assert th.fuentes_nombradas("¿QUÉ FUNCIONES DE OUT?") == {"rea:out-5b62e6"}   # mayúsculas no importan
+
+
+def test_palanca_pone_al_programa_delante(tmp_path):
+    th = _programas(tmp_path)
+    _, _, ids = th.compose("¿Qué funciones de out se llaman más?", 400)
+    assert ids[0].startswith("o")        # el informe del programa nombrado manda
+    # y el hecho del programa sale en el contexto (denso y léxico estarían en desventaja)
+    text, _, _ = th.compose("¿Qué funciones de out se llaman más?", 400)
+    assert "JavaScript analizados: 93" in text
+
+
+def test_sin_nombres_la_palanca_no_mueve_nada(tmp_path):
+    """Sin programa nombrado, el ranking es el de siempre (nada se sube ni se empieza a meter)."""
+    th = _programas(tmp_path)
+    q = "¿Qué funciones se llaman más del resto?"
+    w = th.pesos(None)
+    esperado = [e.id for e, _ in sorted(th.candidates(q, k=th.k_para(400), cola=True, programa=True),
+                                        key=lambda t: -float(t[1] @ w))]
+    assert [e.id for e, _, _ in th.rank(q)] == esperado
+
+
+def test_el_otro_programa_no_gana_con_la_palanca(tmp_path):
+    """El informe de mem0 se parece más a la pregunta; nombrar out lo aparta."""
+    th = _programas(tmp_path)
+    ids = [e.id for e, _, _ in th.rank("¿Qué funciones de out se llaman más?")]
+    assert ids[0].startswith("o") and not ids[0].startswith("m")
