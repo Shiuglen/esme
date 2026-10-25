@@ -79,8 +79,8 @@ function PiezaCurva() {
       { dia: '2026-10-20', positivos: 1, negativos: 1, aciertos: 0.5 },
     ],
     porMotor: [
-      { motor: 'opencode', tareas: 21, terminadas: 10, error: 3, parada: 8, trabajando: 0, herramientas: 1884, tokens: 2512986, coste: 0, ficheros: 210, veredictos: 8, aciertos: 5, aciertosPorTarea: 0.238, herramientasPorTarea: 89.7, tokensPorTarea: 119666, costePorTarea: 0 },
-      { motor: 'qwen-code', tareas: 22, terminadas: 11, error: 10, parada: 1, trabajando: 0, herramientas: 9, tokens: 0, coste: 0, ficheros: 3, veredictos: 3, aciertos: 2, aciertosPorTarea: 0.091, herramientasPorTarea: 0.4, tokensPorTarea: 0, costePorTarea: 0 },
+      { motor: 'opencode', tareas: 21, terminadas: 10, error: 3, parada: 8, trabajando: 0, herramientas: 1884, tokens: 2512986, coste: 0, ficheros: 210, veredictos: 8, aciertos: 5, fallos: 1, aciertosPorTarea: 0.238, herramientasPorTarea: 89.7, tokensPorTarea: 119666, costePorTarea: 0 },
+      { motor: 'qwen-code', tareas: 22, terminadas: 11, error: 10, parada: 1, trabajando: 0, herramientas: 9, tokens: 0, coste: 0, ficheros: 3, veredictos: 3, aciertos: 2, fallos: 4, aciertosPorTarea: 0.091, herramientasPorTarea: 0.4, tokensPorTarea: 0, costePorTarea: 0 },
     ],
     porGrupo: [
       { grupo: 'arena', tareas: 11, veredictos: 0, aciertos: 0, aciertosPorVeredicto: 0, tokensPorTarea: 118000 },
@@ -257,7 +257,7 @@ function PiezaConsejo() {
 function PiezaUso() {
   const ms = [{ id: 'qwen', nombre: 'Qwen Code', cumplimiento: 'permitido' }, { id: 'gemini', nombre: 'Gemini CLI', cumplimiento: 'permitido' },
     { id: 'opencode', nombre: 'OpenCode', cumplimiento: 'permitido' }, { id: 'claude', nombre: 'Claude', cumplimiento: 'requiere-aprobacion' }]
-  const fila = (motor: string, veredictos: number, aciertos: number, tokens: number, coste: number, error = 0) => ({ motor, veredictos, aciertos, tareas: veredictos + error, error, tokens, coste })
+  const fila = (motor: string, veredictos: number, aciertos: number, tokens: number, coste: number, error = 0) => ({ motor, veredictos, aciertos, tareas: veredictos + error, error, fallos: error, tokens, coste })
   const historia = [fila('qwen', 20, 18, 412_000, 0.031, 2), fila('gemini', 6, 4, 88_500, 0), fila('opencode', 0, 0, 3_200, 0, 1)]
   const usos = usoPorMotor(ms, historia)
   const soloQwen = usoPorMotor(ms, historia, new Map([['gemini', 'Inicia sesión en Gemini CLI'], ['opencode', 'Se quedó mudo la última vez']]))

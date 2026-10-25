@@ -35,7 +35,25 @@ export function cuotaAgotada(motivo: string): boolean {
   return /usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|exhausted your (daily )?quota|credit balance/i.test(motivo)
 }
 
+/** Las horas que un motor sin salida (cuota agotada o sin sesión) queda fuera del relevo: lo gratis suele volver al día,
+ *  y la cuenta, cuando entras. Una sola constante: el relevo (taller.ts) y la vista (noListos, en el renderer) usan la misma. */
+export const SIN_SALIDA_MS = 6 * 3600_000
+
+/** El límite de ritmo: demasiadas peticiones a la vez (los modelos gratis aceptan pocas). Se arregla con otro modelo o
+ *  esperando; no es la cuenta agotada. Incluye el «Quota exceeded» a secas de Gemini, que es por minuto (vuelta 13). */
+export function limiteDeRitmo(motivo: string): boolean {
+  return /rate limit|too many requests|\b429\b|quota exceeded/i.test(motivo)
+}
+
 /** Sin salida con este motor: su cuenta se agotó o necesita que entres. Otro de tus motores sí puede seguir. */
 export function motorSinSalida(motivo: string): boolean {
   return cuotaAgotada(motivo) || necesitaSesion(motivo)
+}
+
+/** ¿Dice este error algo de la CALIDAD del motor o del modelo? Lo temporal (la red, la saturación), la sesión que se cae,
+ *  el límite de ritmo y lo que pide al creador (entrar, la cuota) tienen cada uno su arreglo —reintentar, reabrir, otro
+ *  modelo, entrar, esperar o relevar—; contarlos como fallo castigaría para siempre a un buen motor por un mal rato. Lo
+ *  demás —se negó, se cayó sin decidir («Internal error»), murió— sí cuenta. Lo usan el relevo, Automático y la vista. */
+export function cuentaComoFallo(motivo: string): boolean {
+  return !(esTemporal(motivo) || sesionMuerta(motivo) || limiteDeRitmo(motivo) || motorSinSalida(motivo))
 }

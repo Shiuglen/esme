@@ -1,5 +1,6 @@
 // Cálculos de la vista del Taller: duraciones, orden de la planta, la micrográfica en el tiempo y el silencio de un motor.
 import type { TareaTaller } from '../lib/bridge'
+import { cuotaAgotada, limiteDeRitmo, necesitaSesion } from '../../main/taller/fallos'
 
 const MS_CUBO = 1500
 export const ACTIVAS: TareaTaller['estado'][] = ['preparando', 'trabajando', 'esperando']
@@ -58,16 +59,20 @@ export const ESTADOS: Record<TareaTaller['estado'], { texto: string; tono: 'vida
   error: { texto: 'No pudo', tono: 'peligro' },
 }
 
-export type Explicacion = { tipo: 'negativa' | 'sesion' | 'modelo' | 'limite' | 'motor'; titulo: string; consejo: string }
-/** Traduce los errores típicos de los motores a qué pasa y qué hacer. null si no es uno conocido. */
+export type Explicacion = { tipo: 'negativa' | 'sesion' | 'cuota' | 'modelo' | 'limite' | 'motor'; titulo: string; consejo: string }
+/** Traduce los errores típicos de los motores a qué pasa y qué hacer. null si no es uno conocido. La sesión, la cuota y el
+ *  ritmo se reconocen con main/taller/fallos.ts: una sola verdad con el Taller (los mensajes reales, vuelta 13). */
 export function explicarError(error: string, motor: string, login: string): Explicacion | null {
   if (/se negó (a hacer|a hacerlo)|\brefusal\b/i.test(error))
     return { tipo: 'negativa', titulo: `${motor} se negó`, consejo: 'No es un fallo técnico: el motor pudo y no quiso, por sus reglas o su criterio. Reintentar con él no cambia nada. Abajo están los que sí pueden: elige uno y la tarea renace con el mismo encargo.' }
   if (/dejó de responder|sin señales/i.test(error))
     return { tipo: 'motor', titulo: 'El motor se quedó mudo', consejo: 'Dejó de dar señales durante mucho rato y se le dio por muerto. Lo que había hecho quedó a salvo en su copia: reencarna la tarea con otro motor (⟳ arriba).' }
-  if (/auth(entication|enticate)? required|authMethods|not authenticated|unauthori[sz]ed|sign in|log ?in required/i.test(error))
+  if (necesitaSesion(error))
     return { tipo: 'sesion', titulo: `${motor} necesita que inicies sesión`, consejo: login || `Inicia sesión en ${motor} desde una terminal.` }
-  if (/rate limit|too many requests|\b429\b|quota exceeded/i.test(error))
+  // Antes que el «internal error» de abajo: OpenCode avisa de la cuenta agotada con «Internal error: Free usage limit reached».
+  if (cuotaAgotada(error))
+    return { tipo: 'cuota', titulo: `${motor} se quedó sin cuota`, consejo: 'Se agotó lo gratis o el saldo de esa cuenta: no es un fallo del motor. El relevo sigue solo con otro de tus motores; vuelve a este cuando se renueve, o entra con otra cuenta.' }
+  if (limiteDeRitmo(error))
     return { tipo: 'limite', titulo: 'El proveedor ha limitado las peticiones', consejo: 'Los modelos gratis aceptan pocas peticiones a la vez. Espera un poco y pídeselo de nuevo, o usa otro modelo.' }
   if (/deprecated|unavailable|not (found|supported)|no (such|longer) model|model .* (retired|disabled)/i.test(error))
     return { tipo: 'modelo', titulo: 'Ese modelo no está disponible', consejo: 'Elige otro modelo en el selector y pídeselo de nuevo.' }

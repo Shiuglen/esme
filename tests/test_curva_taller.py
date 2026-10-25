@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -75,3 +76,37 @@ def test_sin_datos_no_hay_curva_pero_no_se_rompe(tmp_path: Path):
     assert c["porMotor"] == []
     assert c["fallos"] == []
     assert c["costeDelAcierto"] is None
+
+
+def test_el_clasificador_es_el_mismo_que_el_de_la_app():
+    """Los mismos casos reales que app/src/main/taller/fallos.test.ts: si una regex se separa, una de las dos cae."""
+    casos = json.loads((RAIZ / "tests" / "fixtures" / "fallos" / "casos.json").read_text(encoding="utf-8"))
+    for c in casos:
+        assert curva.cuenta_como_fallo(c["motivo"]) is c["cuenta"], c["motivo"]
+
+
+def test_los_fallos_por_motor_son_solo_los_de_calidad_y_sin_veredicto():
+    """El mismo caso que curva.test.ts: la cuota y la red tienen su arreglo; la tarea con veredicto ya cuenta por él."""
+    dia = int(datetime(2026, 5, 10, 12).timestamp() * 1000)
+
+    def e(id_: str, error: str) -> dict:
+        return {"id": id_, "motor": "opencode", "inicio": dia - 1000, "fin": dia + 1000, "estado": "error", "error": error}
+
+    tareas = [e("a", "Internal error"), e("b", "Internal error: Free usage limit reached. Subscribe to OpenCode Go"),
+              e("c", "getaddrinfo ETIMEOUT opencode.ai"), e("d", "Falso se negó a hacer el encargo")]
+    veredictos = [{"ts": dia, "motor": "opencode", "modelo": "m", "exito": False, "tarea": "d"}]
+    oc = next(m for m in curva.curva_de({"tareas": tareas, "veredictos": veredictos, "fallos": []})["porMotor"]
+              if m["motor"] == "opencode")
+    assert oc["error"] == 4      # los errores, todos
+    assert oc["fallos"] == 1     # de calidad y sin veredicto: solo «a»
+    assert oc["veredictos"] == 1
+
+
+def test_las_regex_son_las_de_la_app_tal_cual():
+    """Los casos sólo prueban sus mensajes: si una regex cambia en fallos.ts y no aquí, esto cae aunque ningún caso la toque."""
+    ts = (RAIZ / "app" / "src" / "main" / "taller" / "fallos.ts").read_text(encoding="utf-8")
+    for var, fn in [("_TEMPORAL", "esTemporal"), ("_SESION_MUERTA", "sesionMuerta"), ("_LIMITE_DE_RITMO", "limiteDeRitmo"),
+                    ("_CUOTA_AGOTADA", "cuotaAgotada"), ("_NECESITA_SESION", "necesitaSesion")]:
+        m = re.search(r"export function " + fn + r"\(motivo: string\): boolean \{\n(?:\s*//.*\n)*\s*return /(.*)/i\.test\(motivo\)", ts)
+        assert m, f"{fn} ya no está en fallos.ts con la forma de siempre"
+        assert getattr(curva, var).pattern == m.group(1).replace(r"\b", r"(?a:\b)"), fn

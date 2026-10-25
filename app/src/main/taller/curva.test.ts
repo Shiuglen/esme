@@ -49,6 +49,18 @@ describe('la curva del Taller', () => {
     expect(c.fallos[0]).toEqual({ mensaje: 'se cayó', veces: 2 })
   })
 
+  it('fallos por motor: solo los errores que dicen algo de su calidad, y una tarea con veredicto no cuenta dos veces', () => {
+    const dia = new Date(2026, 4, 10, 12).getTime()
+    const e = (id: string, error: string) => tarea({ id, motor: 'opencode', inicio: dia - 1000, fin: dia + 1000, estado: 'error', error })
+    const tareas = [e('a', 'Internal error'), e('b', 'Internal error: Free usage limit reached. Subscribe to OpenCode Go'),
+      e('c', 'getaddrinfo ETIMEOUT opencode.ai'), e('d', 'Falso se negó a hacer el encargo')]
+    const veredictos: Veredicto[] = [{ ts: dia, motor: 'opencode', modelo: 'm', exito: false, tarea: 'd' }]
+    const oc = curvaDe({ tareas, veredictos, fallos: [] }).porMotor.find((m) => m.motor === 'opencode')!
+    expect(oc.error).toBe(4)        // los errores, todos
+    expect(oc.fallos).toBe(1)       // de calidad y sin veredicto: solo «a» (la cuota y la red tienen su arreglo; «d» ya cuenta por su veredicto)
+    expect(oc.veredictos).toBe(1)
+  })
+
   it('el coste del acierto sólo cuenta las tareas que el creador se quedó', () => {
     const dia = new Date(2026, 4, 10, 12).getTime()
     const tareas = [

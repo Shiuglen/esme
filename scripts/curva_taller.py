@@ -15,7 +15,8 @@ separan, una de las dos se cae.
 De cada tarea sale una fila y de las filas salen cuatro cosas:
 
 1. **La curva**: aciertos por día — la línea que sube o baja cada noche.
-2. **Por motor**: quién termina más, quién falla más, quién cuesta más.
+2. **Por motor**: quién termina más, quién falla más, quién cuesta más. `fallos` son los errores que dicen algo
+   del motor (no la red, la cuota, el ritmo ni la sesión): los que bajan su puntaje en el relevo y en Automático.
 3. **El coste del acierto**: tokens y euros por tarea *aplicada* (no por tarea: una tarea que se
    descarta no acertó).
 4. **Los fallos**: los mensajes de error más repetidos, que son el trabajo pendiente de verdad.
@@ -31,12 +32,40 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+# El clasificador de fallos: el espejo de `app/src/main/taller/fallos.ts`, con las MISMAS regex (si cambias una allí,
+# cópiala aquí tal cual). `tests/fixtures/fallos/casos.json` se comprueba en los dos lados: si se separan, cae una prueba.
+def _js(patron: str) -> re.Pattern[str]:
+    """Una regex de fallos.ts leída como la lee JavaScript (`/…/i`): allí `\\b` sólo mira ASCII y aquí miraría Unicode,
+    así que «请求过多429» sería límite de ritmo en la app y fallo en la terminal. `re.ASCII` entero tampoco vale: dejaría
+    de igualar «SESIÓN» con «sesión»."""
+    return re.compile(patron.replace(r"\b", r"(?a:\b)"), re.IGNORECASE)
+
+
+# esTemporal: la red o el proveedor saturado: vuelven solos
+_TEMPORAL = _js(r"econnrefused|econnreset|epipe|eai_again|enotfound|eai_noname|etimedout|getaddrinfo|socket hang ?up|fetch failed|network|timeout|timed ?out|\b50[234]\b|bad gateway|gateway time-?out|overloaded|\b529\b")
+# sesionMuerta: la sesión del motor se cayó: se reabre
+_SESION_MUERTA = _js(r"sesión del motor está cerrada|sesion del motor esta cerrada|session (is )?closed|not connected|connection closed|sesion cerrada")
+# limiteDeRitmo: demasiadas peticiones seguidas: se espera
+_LIMITE_DE_RITMO = _js(r"rate limit|too many requests|\b429\b|quota exceeded")
+# cuotaAgotada: se acabó lo gratis o el saldo: releva otro motor
+_CUOTA_AGOTADA = _js(r"usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|exhausted your (daily )?quota|credit balance")
+# necesitaSesion: hay que entrar en la cuenta: lo hace el creador
+_NECESITA_SESION = _js(r"auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|no authentication method selected|set an auth method|api key (is )?(missing|not (set|configured))|missing (an? )?api key")
+
+
+def cuenta_como_fallo(motivo: str) -> bool:
+    """¿Dice este error algo de la CALIDAD del motor? Como `cuentaComoFallo`: lo temporal, la sesión caída, el ritmo, la
+    cuota y entrar en la cuenta tienen cada uno su arreglo; lo demás (se negó, «Internal error», murió) sí cuenta."""
+    return not any(p.search(motivo) for p in (_TEMPORAL, _SESION_MUERTA, _LIMITE_DE_RITMO, _CUOTA_AGOTADA, _NECESITA_SESION))
 
 
 def redondea(n: float, d: int = 3) -> float:
@@ -116,7 +145,7 @@ def _tarea_del_veredicto(v: dict, tareas: list[dict]) -> dict | None:
 
 def _caja(nombre: str) -> dict:
     return {"motor": nombre, "tareas": 0, "terminadas": 0, "error": 0, "parada": 0, "trabajando": 0,
-            "herramientas": 0, "tokens": 0, "coste": 0.0, "ficheros": 0, "veredictos": 0, "aciertos": 0,
+            "herramientas": 0, "tokens": 0, "coste": 0.0, "ficheros": 0, "veredictos": 0, "aciertos": 0, "fallos": 0,
             "aciertosPorTarea": 0, "herramientasPorTarea": 0, "tokensPorTarea": 0, "costePorTarea": 0}
 
 
@@ -146,6 +175,7 @@ def _por_campo(tareas: list[dict], veredictos: list[dict], campo: str) -> list[d
         b["coste"] += float((uso.get("coste") or {}).get("cantidad") or 0)
         b["ficheros"] += int((t.get("cambios") or {}).get("ficheros") or 0)
 
+    con_veredicto: set = set()
     for v in veredictos:
         t = _tarea_del_veredicto(v, tareas)
         if not t:
@@ -153,9 +183,18 @@ def _por_campo(tareas: list[dict], veredictos: list[dict], campo: str) -> list[d
         b = grupos.get(t.get(campo) or "desconocido")
         if not b:
             continue
+        con_veredicto.add(t.get("id"))
         b["veredictos"] += 1
         if v.get("exito"):
             b["aciertos"] += 1
+
+    # Los fallos de calidad: tareas en error cuyo `error` dice algo del motor, y que no tienen ya su veredicto (esas
+    # cuentan una vez, por él). Como la app (curva.ts) y Automático (fallosDe): el motivo es el `error` de la tarea.
+    for t in tareas:
+        error = t.get("error")
+        if t.get("estado") != "error" or t.get("id") in con_veredicto or (error and not cuenta_como_fallo(str(error))):
+            continue
+        grupos[t.get(campo) or "desconocido"]["fallos"] += 1
 
     for b in grupos.values():
         n = b["tareas"]
@@ -274,13 +313,13 @@ def imprime(c: dict, por_modelo: list[dict] | None = None) -> None:
             print(f"  {d['dia']}  {d['aciertos']:.2f}  ({d['positivos']}/{total})")
     print("\npor motor:")
     for m in c["porMotor"]:
-        print(f"  {m['motor']:12s} tareas {m['tareas']:3d} · error {m['error']:3d} · parada {m['parada']:3d} · "
+        print(f"  {m['motor']:12s} tareas {m['tareas']:3d} · error {m['error']:3d} ({m['fallos']} de calidad) · parada {m['parada']:3d} · "
               f"aciertos {m['aciertosPorTarea']:6.3f} · herramientas/tarea {m['herramientasPorTarea']:7.1f} · "
               f"tokens/tarea {m['tokensPorTarea']:9d} · coste {m['costePorTarea']:.6f} $")
     if por_modelo:
         print("\npor modelo:")
         for m in por_modelo:
-            print(f"  {m['motor']:16s} tareas {m['tareas']:3d} · error {m['error']:3d} · "
+            print(f"  {m['motor']:16s} tareas {m['tareas']:3d} · error {m['error']:3d} ({m['fallos']} de calidad) · "
                   f"tokens/tarea {m['tokensPorTarea']:9d} · coste {m['costePorTarea']:.6f} $")
     if c["costeDelAcierto"]:
         a = c["costeDelAcierto"]
