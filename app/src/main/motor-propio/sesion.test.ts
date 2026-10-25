@@ -165,5 +165,16 @@ describe('Esme, motor propio: la sesión', () => {
     await s.preguntar('uno')
     expect(paso59).toMatchObject({ toolChoice: 'none', activeTools: [] })
   })
+
+  it('una llamada con el nombre o las claves de otro agente se repara en local, sin gastar otra vuelta', async () => {
+    let reparada: unknown
+    const correr: Correr = (o) => {
+      void o.repairToolCall?.({ toolCall: { type: 'tool-call', toolCallId: 't1', toolName: 'read_file', input: '{"file_path":"a.ts"}' } } as never).then((x) => { reparada = x })
+      return { fullStream: de(paso), response: Promise.resolve({ messages: [] }) }
+    }
+    const { s } = await abrir(correr)
+    await s.preguntar('uno')
+    await vi.waitFor(() => expect(reparada).toMatchObject({ toolCallId: 't1', toolName: 'leer', input: '{"ruta":"a.ts"}' }))
+  })
 })
 

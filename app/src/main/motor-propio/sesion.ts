@@ -2,13 +2,14 @@
 // (SesionMotor), con el bucle de Esme dentro de la app. Anuncia sus modelos —con ellos el Taller cambia de modelo cuando
 // uno se agota—, guarda la conversación entre turnos, cancela con AbortSignal y lanza el error del proveedor tal cual
 // para que el Taller lo clasifique (cuota, ritmo, sesión) y haga lo suyo: otro modelo, esperar o el relevo.
-import { generateText, stepCountIs, streamText, tool, type LanguageModel, type ModelMessage, type StopCondition, type ToolSet } from 'ai'
+import { generateText, stepCountIs, streamText, tool, type LanguageModel, type ModelMessage, type StopCondition, type ToolCallRepairFunction, type ToolSet } from 'ai'
 import { z } from 'zod'
 import { entornoDelAgente } from '../motores/sesion-acp'
 import type { AbrirSesion, SesionMotor } from '../taller/taller'
 import { consultarModelos, elegirConsultados, type Generar } from './consulta'
 import { herramientasDeCodigo } from './herramientas'
 import type { Mente } from './mente'
+import { repararLlamada } from './reparacion'
 import { nuevoUso, Traductor } from './traductor'
 
 /** El «comando» con el que el Taller abre a Esme: no es un programa, es ella. */
@@ -18,7 +19,7 @@ const OPCIONES = [{ id: 'permitir', nombre: 'Permitir', tipo: 'allow_once' }, { 
 
 export type Paso = { system?: string; toolChoice?: 'none'; activeTools?: string[] } | undefined
 export type Correr = (o: { model: LanguageModel; system: string; messages: ModelMessage[]; tools: ToolSet; stopWhen: StopCondition<ToolSet>; abortSignal: AbortSignal
-  prepareStep?: (x: { stepNumber: number }) => Paso }) =>
+  prepareStep?: (x: { stepNumber: number }) => Paso; repairToolCall?: ToolCallRepairFunction<ToolSet> }) =>
   { fullStream: AsyncIterable<unknown>; response: PromiseLike<{ messages: ModelMessage[] }> }
 export type DepsPropio = {
   modelos(): Promise<{ id: string; nombre: string }[]>   // ids «proveedor/modelo», lo gratis primero
@@ -84,6 +85,11 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
     },
   })
   const sistema = (d.sistema ?? sistemaDe)(o.cwd, { mente: !!mente, consulta })
+  // una llamada con el nombre o las claves de otro agente se arregla en local, sin gastar otra vuelta (reparacion.ts)
+  const reparar: ToolCallRepairFunction<ToolSet> = async ({ toolCall }) => {
+    const r = repararLlamada({ toolName: toolCall.toolName, input: toolCall.input }, Object.keys(tools))
+    return r ? { ...toolCall, ...r } : null
+  }
   const correr: Correr = d.correr ?? ((x) => streamText(x))
   let ac: AbortController | null = null
   return {
@@ -91,7 +97,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
       const turno = (ac = new AbortController())
       const tr = new Traductor(o.alEvento, uso)
       const r = correr({ model: d.hacerModelo(actual), system: sistema, messages: [...historia, { role: 'user', content: texto }],
-        tools, stopWhen: stepCountIs(pasos), abortSignal: turno.signal, prepareStep: ({ stepNumber }) => prepararPaso(stepNumber, pasos, sistema) })
+        tools, stopWhen: stepCountIs(pasos), abortSignal: turno.signal, prepareStep: ({ stepNumber }) => prepararPaso(stepNumber, pasos, sistema), repairToolCall: reparar })
       try { for await (const p of r.fullStream) tr.parte(p) } catch (e) { if (!turno.signal.aborted) throw e }
       if (turno.signal.aborted) {
         // lo hecho queda en la conversación: la corrección que viene después tiene que saber de qué iba
