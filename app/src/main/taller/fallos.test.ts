@@ -59,3 +59,24 @@ describe('una clave que falta también pide al creador', () => {
     expect(motorSinSalida('Gemini API key is missing or not configured.')).toBe(true)
   })
 })
+
+// Sacado del adaptador de Claude que el creador tiene instalado (@agentclientprotocol/claude-agent-acp):
+// sus mensajes reales de saturación, de cuota y de entrar, para que el relevo salte en vez de morir.
+describe('el adaptador de Claude, por dentro: sus mensajes reales', () => {
+  it('«overloaded» (el 529 de Anthropic) es temporal: se reintenta/releva, no mata', () => {
+    expect(esTemporal('overloaded')).toBe(true)
+    expect(esTemporal('API error: Overloaded')).toBe(true)
+    expect(cuotaAgotada('overloaded')).toBe(false)
+  })
+  it('«The Claude account has no available quota.» es la cuenta agotada', () => {
+    expect(cuotaAgotada('The Claude account has no available quota.')).toBe(true)
+    expect(motorSinSalida('The Claude account has no available quota.')).toBe(true)
+    // pero tener cuota no es estar sin ella
+    expect(cuotaAgotada('available quota: 5000 tokens')).toBe(false)
+  })
+  it('«Please run /login» pide entrar aunque no diga «sign in»', () => {
+    expect(necesitaSesion('Please run /login')).toBe(true)
+    expect(necesitaSesion('Please run /login to sign in again.')).toBe(true)
+    expect(motorSinSalida('Please run /login')).toBe(true)
+  })
+})
