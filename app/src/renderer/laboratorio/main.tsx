@@ -20,6 +20,7 @@ import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
 import { AvisoRelevo } from '../taller/AvisoRelevo'
+import { Seguir } from '../taller/Detalle'
 import { FilaCuenta } from '../paginas/CuentasIA'
 import { TarjetaRepeticion } from '../taller/Repeticion'
 import { FormaPlantilla } from '../taller/NuevaTarea'
@@ -194,6 +195,30 @@ function PiezaRelevo() {
   )
 }
 
+/** Steering en caliente: el compositor del detalle con el motor trabajando (corrige sin parar), sin steering y quieto. */
+function PiezaCorregir() {
+  const [ultimo, setUltimo] = useState('')
+  const tarea = (estado: string) => ({ id: 'lab', titulo: 'Web de presentación', motorNombre: 'Gemini CLI', estado }) as unknown as TareaTaller
+  const anota = (q: string) => { setUltimo(q); return Promise.resolve(true) }
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[720px] gap-6">
+        {[
+          { titulo: 'Trabajando, con steering: corrige sin parar', t: tarea('trabajando'), corrige: true },
+          { titulo: 'Trabajando, sin steering (otros usos del detalle)', t: tarea('trabajando'), corrige: false },
+          { titulo: 'Lista: pídele algo más', t: tarea('lista'), corrige: false },
+        ].map((c) => (
+          <section key={c.titulo} aria-label={c.titulo} className="vidrio rounded-4 border pt-3">
+            <p className="m-0 px-4 pb-2 text-[12px] text-texto-3">{c.titulo}</p>
+            <Seguir t={c.t} onSeguir={(q) => anota(`seguir: ${q}`)} {...(c.corrige ? { onCorregir: (q: string) => anota(`corregir: ${q}`) } : {})} />
+          </section>
+        ))}
+        <p className="m-0 text-[12px] text-texto-3">Último envío: {ultimo || 'nada'}</p>
+      </div>
+    </div>
+  )
+}
+
 /** Tus cuentas de IA con los estados que dieron los motores reales el 24-oct (la prueba de cuenta, en entorno limpio). */
 function PiezaCuentas() {
   const m = (id: string, terminal = false) => ({ id, nombre: id, descripcion: '', terminal })
@@ -290,7 +315,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

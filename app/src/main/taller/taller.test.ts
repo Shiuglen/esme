@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Taller, type AbrirSesion, type Anoto, type MotorElegido, type OperacionesCopia, type SesionMotor, type Tarea } from './taller'
+import { Taller, textoCorreccion, type AbrirSesion, type Anoto, type MotorElegido, type OperacionesCopia, type SesionMotor, type Tarea } from './taller'
 import { actaValida, leeActas, parDeFirma } from './acta'
 import type { EventoMotor } from '../motores/sesion-acp'
 import type { Cambios } from './copias'
@@ -972,5 +972,91 @@ describe('Taller: el grifo del Uso', () => {
     const callada = t.crear({ motor, carpeta: null, texto: 'sin cuento' })
     await esperar(callada.id, 'lista')
     expect(anotaciones).toHaveLength(1)
+  })
+})
+
+// Steering en caliente (la capacidad #1 del mapa, mineada de claude-agent-acp: isSteering/disarmForceCancel): corregir al
+// motor MIENTRAS trabaja, sin perder lo hecho. La sesión ACP sobrevive al cancel; la copia guarda los cambios.
+describe('steering en caliente: corregir sin parar', () => {
+  // Una sesión cuyo primer turno se queda trabajando hasta que se corta; los siguientes acaban solos.
+  const sesionLarga = (alCortar: string) => {
+    let soltarTurno!: (motivo: string) => void
+    const textos: string[] = []
+    const cancelar = vi.fn(async () => { soltarTurno(alCortar) })
+    const abrir = vi.fn<AbrirSesion>(async () => ({
+      preguntar: (texto: string) => { textos.push(texto); return textos.length === 1 ? new Promise<string>((r) => { soltarTurno = r }) : Promise.resolve('end_turn') },
+      cancelar, cerrar: vi.fn(), configurar: vi.fn(async () => {}),
+    } satisfies SesionMotor))
+    return { abrir, cancelar, textos }
+  }
+
+  it('corregir mientras trabaja corta su turno y sigue en la MISMA sesión con la corrección, sin pasar por «parada»', async () => {
+    const s = sesionLarga('cancelled')
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'haz la web en azul' })
+    await vi.waitFor(() => expect(s.textos).toHaveLength(1))   // el motor ya tiene el encargo
+    await t!.corregir(tarea.id, 'mejor en verde')
+    await vi.waitFor(() => expect(s.textos).toHaveLength(2))
+    await esperar(tarea.id, 'lista')
+    expect(s.cancelar).toHaveBeenCalledTimes(1)
+    expect(s.abrir).toHaveBeenCalledTimes(1)   // la misma sesión: el motor conserva todo su contexto
+    expect(s.textos[1]).toContain('mejor en verde')
+    expect(s.textos[1]).toMatch(/mientras trabajabas/)
+    expect(estados()).not.toContain('parada')
+    expect(t!.lista()[0].turnos).toBe(2)
+  })
+
+  it('si el turno acaba solo justo al cortarlo, la corrección no se pierde: va como el siguiente turno', async () => {
+    const s = sesionLarga('end_turn')
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'haz la web' })
+    await vi.waitFor(() => expect(s.textos).toHaveLength(1))
+    await t!.corregir(tarea.id, 'y pon un pie de página')
+    await vi.waitFor(() => expect(s.textos).toHaveLength(2))
+    await esperar(tarea.id, 'lista')
+    expect(s.textos[1]).toContain('y pon un pie de página')
+    expect(t!.lista()[0].turnos).toBe(2)
+  })
+
+  it('corregir antes de que el motor empiece: la corrección viaja en su primer mensaje, sin cortar nada', async () => {
+    let soltar!: () => void
+    const listo = new Promise<void>((r) => { soltar = r })
+    const textos: string[] = []
+    const s = sesiones(async (_o, texto) => { textos.push(texto); return 'end_turn' })
+    const abrir = vi.fn<AbrirSesion>(async (o) => { await listo; return s.abrir(o) })
+    const tarea = crear(abrir).crear({ motor, carpeta: null, texto: 'haz la web' })
+    await t!.corregir(tarea.id, 'y en verde')
+    soltar()
+    await esperar(tarea.id, 'lista')
+    expect(s.cancelar).not.toHaveBeenCalled()
+    expect(textos).toHaveLength(1)
+    expect(textos[0]).toContain('haz la web')
+    expect(textos[0]).toContain('y en verde')
+    expect(t!.lista()[0].turnos).toBe(1)
+  })
+
+  it('corregir una tarea que ya terminó es un seguir normal, sin cortar nada', async () => {
+    const textos: string[] = []
+    const s = sesiones(async (_o, texto) => { textos.push(texto); return 'end_turn' })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'uno' })
+    await esperar(tarea.id, 'lista')
+    await t!.corregir(tarea.id, 'dos')
+    await vi.waitFor(() => expect(textos).toHaveLength(2))
+    await esperar(tarea.id, 'lista')
+    expect(textos[1]).toBe('dos')
+    expect(s.cancelar).not.toHaveBeenCalled()
+    expect(t!.lista()[0].turnos).toBe(2)
+  })
+
+  it('una corrección vacía no se manda', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'uno' })
+    await esperar(tarea.id, 'lista')
+    await expect(t!.corregir(tarea.id, '   ')).rejects.toThrow(/vacía/)
+  })
+
+  it('el texto dice si corta un trabajo en marcha o se suma al encargo', () => {
+    expect(textoCorreccion('en verde', true)).toMatch(/mientras trabajabas/)
+    expect(textoCorreccion('en verde', true)).toMatch(/no empieces de cero/)
+    expect(textoCorreccion('en verde', false)).toMatch(/Antes de que empezaras/)
+    expect(textoCorreccion('en verde', false)).toContain('en verde')
   })
 })

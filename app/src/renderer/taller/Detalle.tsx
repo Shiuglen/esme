@@ -122,11 +122,11 @@ const PERMISO: Record<string, string> = { allow_once: 'Permitir', allow_always: 
 
 
 export type Pestana = 'vivo' | 'revision' | 'previa' | 'arena'
-export function Detalle({ t, linea, login = '', onSeguir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, onReencarnarCon, oficios, onParlamentar, onIrA, ahora = Date.now() }: {
+export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, onReencarnarCon, oficios, onParlamentar, onIrA, ahora = Date.now() }: {
   ahora?: number
   t: TareaTaller; linea: ItemLinea[] | undefined; login?: string; onTerminal(): void; revision: AccionesRevision; onPestana?(p: Pestana): void
   arena?: Omit<React.ComponentProps<typeof Arena>, 'actual'>; pedida?: { p: Pestana; n: number } | null
-  onSeguir(texto: string): Promise<boolean>; onResponder(opcion: string): void; onParar(): void; onDescartar(): void; onAbrir(): void; onReencarnar(): void
+  onSeguir(texto: string): Promise<boolean>; onCorregir?(texto: string): Promise<boolean>; onResponder(opcion: string): void; onParar(): void; onDescartar(): void; onAbrir(): void; onReencarnar(): void
   onDeshacerTurno(): Promise<boolean> | void
   onConfigurar(opcion: string, valor: string): void
   pueden?: Eleccion[]; onReencarnarCon?(e: Eleccion): void
@@ -285,7 +285,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onResponder, onParar, 
           </div>
         </motion.div>
       )}
-      <Seguir t={t} onSeguir={onSeguir} />
+      <Seguir t={t} onSeguir={onSeguir} onCorregir={onCorregir} />
     </div>
   )
 }
@@ -428,22 +428,29 @@ function Herramienta({ i }: { i: Extract<ItemLinea, { tipo: 'herramienta' }> }) 
   )
 }
 
-function Seguir({ t, onSeguir }: { t: TareaTaller; onSeguir(texto: string): Promise<boolean> }) {
+export function Seguir({ t, onSeguir, onCorregir }: { t: TareaTaller; onSeguir(texto: string): Promise<boolean>; onCorregir?(texto: string): Promise<boolean> }) {
   const [texto, setTexto] = useState('')
   const enMarcha = activa(t)
-  const enviar = async () => { const q = texto.trim(); if (!q || enMarcha) return; if (await onSeguir(q)) setTexto('') }
+  // Steering en caliente: con el motor trabajando, lo que escribes le corrige sin pararle (taller.ts → corregir).
+  const corrige = enMarcha && !!onCorregir
+  const bloqueado = enMarcha && !corrige
+  const enviar = async () => {
+    const q = texto.trim(); if (!q || bloqueado) return
+    if (await (corrige ? onCorregir!(q) : onSeguir(q))) setTexto('')
+  }
   return (
     <div className="px-4 pb-4">
       <div className="vidrio aurora-foco flex items-end gap-2 rounded-4 border px-3.5 py-2.5">
-        <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={1} disabled={enMarcha}
+        <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={1} disabled={bloqueado}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void enviar() } }}
-          placeholder={enMarcha ? `${t.motorNombre} está trabajando…` : `Pídele algo más a ${t.motorNombre}…`}
+          placeholder={corrige ? `Corrige sin parar: ${t.motorNombre} sigue con tu cambio…` : enMarcha ? `${t.motorNombre} está trabajando…` : `Pídele algo más a ${t.motorNombre}…`}
           className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-0.5 text-[14px] text-texto outline-none placeholder:text-texto-3 [field-sizing:content] disabled:cursor-not-allowed" />
-        <button type="button" onClick={() => void enviar()} disabled={!texto.trim() || enMarcha} aria-label="Enviar"
+        <button type="button" onClick={() => void enviar()} disabled={!texto.trim() || bloqueado} aria-label={corrige ? 'Corregir sin parar' : 'Enviar'}
           className="grid size-8 shrink-0 place-items-center rounded-full bg-acento text-sobre-acento transition-opacity disabled:opacity-30">
           <ArrowUp className="size-4" strokeWidth={2} />
         </button>
       </div>
+      {corrige && <p className="m-0 mt-1.5 px-1 text-[11.5px] text-texto-3">Tu corrección corta su turno y {t.motorNombre} sigue con ella en la misma sesión, sin perder lo hecho.</p>}
     </div>
   )
 }

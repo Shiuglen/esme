@@ -79,11 +79,22 @@ type Registro = {
   usoMotor?: Estado   // lo último que reportó el motor y en qué idioma habla: el delta sale de ahí
   textoUltimo?: string   // el último mensaje del motor del turno (los trozos del ACP se juntan): aquí mira la negativa
   parcheInicial?: string   // el trabajo heredado (el testigo del parlamento): se aplica en la copia ANTES de encender al motor
+  correccion?: string   // steering en caliente: lo que el creador corrigió mientras el motor trabajaba (varias se suman)
+  enTurno?: boolean   // el motor ya tiene el mensaje (preguntar en vuelo): una corrección corta su turno; si no, viaja en él
 }
 
 const finCubo = (ms: number) => (Math.floor(ms / MS_CUBO) + 1) * MS_CUBO
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const nuevoId = () => Array.from(randomBytes(8), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')
+
+/** Lo que el motor lee cuando le corriges: si cortó su turno, que siga desde donde iba (sus cambios siguen en la copia);
+ *  si aún no había empezado, va sumado al encargo. */
+export function textoCorreccion(c: string, enCaliente: boolean): string {
+  return enCaliente
+    ? `Corrección del creador mientras trabajabas: «${c}». Sigue desde donde lo dejaste aplicando esta corrección; tus cambios siguen en la copia, no empieces de cero.`
+    : `Antes de que empezaras, el creador añadió: «${c}».`
+}
+
 const instantanea = (t: Tarea): Tarea => ({ ...t, uso: { ...t.uso }, actividad: [...t.actividad] })
 
 // El vigilante: cada cuánto se mira si algún motor se ha muerto en silencio, y cuánto se le
@@ -222,6 +233,18 @@ export class Taller {
     r.tarea.error = undefined; r.tarea.fin = undefined
     this.cambio(r, true)
     void this.ejecutar(r, texto)
+  }
+
+  /** Steering en caliente: corrige al motor MIENTRAS trabaja, sin perder lo hecho. Si el motor ya tiene el mensaje, se
+   *  corta su turno (la sesión ACP sobrevive al cancel, con todo su contexto) y la corrección sigue en la MISMA sesión;
+   *  si aún no lo tiene, viaja sumada al encargo. Con la tarea quieta, es un seguir normal. */
+  async corregir(id: string, texto: string): Promise<void> {
+    const r = this.registro(id)
+    const c = texto.trim()
+    if (!c) throw new Error('La corrección está vacía.')
+    if (!ACTIVAS.includes(r.tarea.estado)) return this.seguir(id, c)
+    r.correccion = r.correccion !== undefined ? `${r.correccion}\n${c}` : c
+    if (r.enTurno) await this.cortar(r)
   }
 
   /** El parlamento: el comité de relevos (docs/superpowers/specs/2026-10-21-parlamento-live.md, fase 2).
@@ -376,9 +399,15 @@ export class Taller {
 
   async parar(id: string): Promise<void> {
     const r = this.registro(id)
+    r.correccion = undefined   // parar es parar: una corrección pendiente tampoco sigue
+    await this.cortar(r)
+  }
+
+  /** Corta el turno en curso (cancel del ACP: la sesión sigue viva) sin decidir qué viene después. */
+  private async cortar(r: Registro): Promise<void> {
     if (!ACTIVAS.includes(r.tarea.estado)) return
     r.cancelado = true
-    this.responder(id, 'cancelar')
+    this.responder(r.tarea.id, 'cancelar')
     await r.sesion?.cancelar().catch(() => undefined)
   }
 
@@ -646,7 +675,34 @@ export class Taller {
       tareaId: t.id, titulo: t.titulo, delta: { entrada, salida: delta.salida, pensamiento: delta.pensamiento }, ...(coste ? { coste } : {}) })
   }
 
+  /** Un turno y, si el creador corrigió mientras tanto, el siguiente con su corrección en la MISMA sesión
+   *  (steering en caliente): el motor conserva su contexto y la copia sus cambios. */
   private async ejecutar(r: Registro, texto: string): Promise<void> {
+    let siguiente: string | undefined = texto
+    while (siguiente !== undefined) {
+      await this.ejecutarTurno(r, siguiente)
+      siguiente = this.tomarCorreccion(r)
+    }
+  }
+
+  /** La corrección pendiente, lista para su turno; undefined si no hay o si la tarea ya no puede seguir. */
+  private tomarCorreccion(r: Registro): string | undefined {
+    const c = r.correccion
+    if (c === undefined) return undefined
+    r.correccion = undefined
+    const t = r.tarea
+    if (r.descartada || this.cerrado) return undefined
+    if (t.estado === 'error') {
+      this.registrar(r, { tipo: 'fallo', mensaje: `Tu corrección no llegó al motor (el turno se cayó antes): «${c}». Vuelve a mandarla.` })
+      return undefined
+    }
+    r.cancelado = false
+    t.error = undefined; t.fin = undefined
+    if (!ACTIVAS.includes(t.estado)) { t.estado = 'preparando'; this.cambio(r, true) }   // que nadie cuele un seguir entre turnos
+    return textoCorreccion(c, true)
+  }
+
+  private async ejecutarTurno(r: Registro, texto: string): Promise<void> {
     const t = r.tarea
     const parada = () => {
       if (!r.cancelado || r.descartada || this.cerrado) return false
@@ -690,9 +746,12 @@ export class Taller {
         const e = await heredarEquipo(this.mente())
         if (e) mensaje = bloqueEquipo(e) + mensaje
       }
+      // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
+      if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
       r.textoUltimo = ''
-      const motivo = await this.preguntar(r, mensaje)
+      r.enTurno = true
+      const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
       if (r.descartada || this.cerrado) return
       this.registrar(r, { tipo: 'fin', motivo, ms: this.ahora() - r.inicioTurno })
       const cambios = await this.copias.cambios(t.copia).catch(() => null)
@@ -709,7 +768,8 @@ export class Taller {
         r.sesion?.cerrar(); r.sesion = undefined
         void this.aprenderEquipo()   // lo que se niega también es una lección para el equipo
       } else {
-        t.estado = motivo === 'cancelled' ? 'parada' : 'lista'
+        // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
+        t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'
       }
       this.anotarTurno(r)
     } catch (e) {
