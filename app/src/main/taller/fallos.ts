@@ -24,7 +24,7 @@ export function sesionMuerta(motivo: string): boolean {
 /** Fallos que necesitan al creador (entrar en su cuenta): reintentarlos no arregla nada. */
 export function necesitaSesion(motivo: string): boolean {
   // y la clave que falta («Gemini API key is missing or not configured»): también la pone el creador
-  return /auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|api key (is )?(missing|not (set|configured))|missing (an? )?api key/i.test(motivo)
+  return /auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|no authentication method selected|set an auth method|api key (is )?(missing|not (set|configured))|missing (an? )?api key/i.test(motivo)
 }
 
 /** La cuenta del motor se quedó sin uso (lo gratis, los créditos o el saldo). No es el tropiezo de un modelo: es la
@@ -32,7 +32,7 @@ export function necesitaSesion(motivo: string): boolean {
  *  (19-oct, tres tareas muertas): OpenCode Zen dice «Free usage limit reached. Subscribe to OpenCode Go to keep going»,
  *  que no casaba con ningún patrón de límite y mataba la tarea. Un límite de ritmo (429) sí se arregla con otro modelo. */
 export function cuotaAgotada(motivo: string): boolean {
-  return /usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|credit balance/i.test(motivo)
+  return /usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|exhausted your (daily )?quota|credit balance/i.test(motivo)
 }
 
 /** Sin salida con este motor: su cuenta se agotó o necesita que entres. Otro de tus motores sí puede seguir. */
