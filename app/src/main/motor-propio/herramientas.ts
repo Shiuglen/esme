@@ -3,7 +3,7 @@
 // actúa pide permiso con su clase: el modo de acceso de la tarea decide qué se aprueba solo, como con cualquier motor.
 import { spawn } from 'node:child_process'
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
 
@@ -18,7 +18,8 @@ export type Manos = {
 export const CLASE: Record<string, Clase> = { leer: 'read', listar: 'search', buscar: 'search', escribir: 'edit', editar: 'edit', ejecutar: 'execute', recordar: 'search', consultar: 'think' }
 const ORDEN_MS = 120_000
 const MAX_SALIDA = 30_000
-const MAX_LECTURA = 200_000
+const MAX_LINEAS = 2000     // una página de leer: lo justo, sin llenar el contexto
+const MAX_ANCHO = 2000      // una línea más larga (un .min.js) se recorta
 const MAX_COINCIDENCIAS = 200
 const MAX_FICHERO = 1_000_000
 const SALTAR = new Set(['.git', 'node_modules', 'dist', 'build', 'out', '.next', '.venv', '__pycache__'])
@@ -63,21 +64,59 @@ export async function dentro(cwd: string, ruta: string): Promise<string> {
   }
 }
 
+/** Lo que cuesta pasar de un nombre a otro (letras cambiadas, puestas o quitadas): solo para sugerir, nunca para aplicar. */
+function distancia(a: string, b: string): number {
+  let fila = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const sig = [i]
+    for (let j = 1; j <= b.length; j++) sig[j] = Math.min(fila[j] + 1, sig[j - 1] + 1, fila[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    fila = sig
+  }
+  return fila[b.length]
+}
+
+/** «No existe…», con los tres nombres más parecidos de la carpeta existente más cercana (dentro de la copia). */
+async function noExiste(cwd: string, ruta: string): Promise<string> {
+  const raiz = await realpath(cwd)
+  const abs = resolve(raiz, ruta)
+  let dir = dirname(abs)
+  while (dir !== raiz && !(await stat(dir).then((x) => x.isDirectory(), () => false))) dir = dirname(dir)
+  const nombre = basename(abs)
+  const parecidos = (await readdir(dir).catch(() => [] as string[])).filter((e) => !e.startsWith('.'))
+    .map((e) => ({ e, d: distancia(e, nombre) })).sort((x, y) => x.d - y.d || x.e.localeCompare(y.e)).slice(0, 3)
+    .map((x) => relative(raiz, join(dir, x.e)))
+  return `No existe «${ruta}».${parecidos.length ? ` ¿Quisiste decir: ${parecidos.join(', ')}?` : ''}`
+}
+
 export function manosDe(m: Manos) {
   const permiso = async (titulo: string, clase: Clase) => {
     if (!(await m.pedirPermiso({ titulo, clase }))) throw new Error(`No te dio permiso: ${titulo}.`)
   }
+  const listar = async ({ ruta }: { ruta?: string }): Promise<string[]> => {
+    const entradas = await readdir(await dentro(m.cwd, ruta ?? '.'), { withFileTypes: true })
+    return entradas.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort().slice(0, 500)
+  }
   return {
-    async leer({ ruta, desde, hasta }: { ruta: string; desde?: number; hasta?: number }): Promise<string> {
-      const texto = await readFile(await dentro(m.cwd, ruta), 'utf8')
+    /** Con sus números de línea («N: texto»), de 2000 en 2000: lo justo, sin llenar el contexto (OpenCode, Gemini, Cline). */
+    async leer({ ruta, desde, limite }: { ruta: string; desde?: number; limite?: number }): Promise<string> {
+      const p = await dentro(m.cwd, ruta)
+      const st = await stat(p).catch(async (e: NodeJS.ErrnoException) => { throw e.code === 'ENOENT' ? new Error(await noExiste(m.cwd, ruta)) : e })
+      if (st.isDirectory()) return `«${ruta}» es una carpeta:\n${(await listar({ ruta })).join('\n')}`
+      const texto = await readFile(p, 'utf8')
       if (texto.includes('\0')) return `«${ruta}» es binario: no lo leo como texto.`
-      if (desde !== undefined || hasta !== undefined) { const l = texto.split('\n'); return l.slice((desde ?? 1) - 1, hasta ?? l.length).join('\n') }
-      return texto.length > MAX_LECTURA ? `${texto.slice(0, MAX_LECTURA)}\n… (recortado: ${texto.length} caracteres; lee por líneas con desde y hasta)` : texto
+      if (!texto) return `«${ruta}» está vacío.`
+      const lineas = texto.split('\n')
+      if (lineas[lineas.length - 1] === '') lineas.pop()
+      const total = lineas.length
+      const a = Math.min(Math.max(1, desde ?? 1), total)
+      const b = Math.min(total, a + Math.min(Math.max(1, limite ?? MAX_LINEAS), MAX_LINEAS) - 1)
+      const cuerpo = lineas.slice(a - 1, b).map((l, i) => {
+        const x = l.replace(/\r$/, '')   // el CRLF no se enseña: lo respeta editar
+        return `${a + i}: ${x.length > MAX_ANCHO ? `${x.slice(0, MAX_ANCHO)}… [línea recortada: ${x.length} caracteres]` : x}`
+      })
+      return [`«${ruta}» · líneas ${a}-${b} de ${total}`, ...cuerpo, ...(b < total ? [`[Continúa con desde: ${b + 1}]`] : [])].join('\n')
     },
-    async listar({ ruta }: { ruta?: string }): Promise<string[]> {
-      const entradas = await readdir(await dentro(m.cwd, ruta ?? '.'), { withFileTypes: true })
-      return entradas.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort().slice(0, 500)
-    },
+    listar,
     async buscar({ patron, ruta }: { patron: string; ruta?: string }): Promise<string[]> {
       const raiz = await realpath(m.cwd)
       let re: RegExp
@@ -144,8 +183,8 @@ export function manosDe(m: Manos) {
 export function herramientasDeCodigo(m: Manos): ToolSet {
   const x = manosDe(m)
   return {
-    leer: tool({ description: 'Lee un fichero de la copia de la tarea: entero, o de la línea «desde» a «hasta».',
-      inputSchema: z.object({ ruta: z.string().min(1), desde: z.number().int().positive().optional(), hasta: z.number().int().positive().optional() }),
+    leer: tool({ description: 'Lee un fichero de la copia con sus números de línea («N: texto»), de 2000 en 2000 líneas: para seguir, usa desde. Si es una carpeta, la lista.',
+      inputSchema: z.object({ ruta: z.string().min(1), desde: z.number().int().positive().optional(), limite: z.number().int().positive().optional() }),
       execute: (i) => x.leer(i) }),
     listar: tool({ description: 'Lista una carpeta de la copia (las carpetas acaban en «/»).',
       inputSchema: z.object({ ruta: z.string().optional() }), execute: async (i) => (await x.listar(i)).join('\n') || '(vacía)' }),
@@ -153,7 +192,7 @@ export function herramientasDeCodigo(m: Manos): ToolSet {
       inputSchema: z.object({ patron: z.string().min(1), ruta: z.string().optional() }), execute: async (i) => (await x.buscar(i)).join('\n') || 'Nada.' }),
     escribir: tool({ description: 'Crea o reescribe entero un fichero de la copia. Para cambiar un trozo, usa editar.',
       inputSchema: z.object({ ruta: z.string().min(1), contenido: z.string() }), execute: (i) => x.escribir(i) }),
-    editar: tool({ description: 'Cambia un trozo exacto de un fichero de la copia por otro. El trozo tiene que ser único, o pide todas.',
+    editar: tool({ description: 'Cambia un trozo exacto de un fichero de la copia por otro. El trozo tiene que ser único, o pide todas. No incluyas el prefijo «N: » que pone leer.',
       inputSchema: z.object({ ruta: z.string().min(1), viejo: z.string().min(1), nuevo: z.string(), todas: z.boolean().optional() }), execute: (i) => x.editar(i) }),
     ejecutar: tool({ description: 'Ejecuta una orden de terminal en la copia (tests, build, git…). Devuelve su salida; si falla, falla con ella.',
       inputSchema: z.object({ orden: z.string().min(1) }), execute: (i) => x.ejecutar(i) }),

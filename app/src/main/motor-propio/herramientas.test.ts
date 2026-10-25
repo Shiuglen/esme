@@ -34,9 +34,9 @@ describe('la jaula: nada sale de la copia de la tarea', () => {
 })
 
 describe('las manos de Esme en la copia', () => {
-  it('lee un fichero, entero o por líneas', async () => {
-    expect(await manos().leer({ ruta: 'src/reloj.ts' })).toContain('export const hora')
-    expect(await manos().leer({ ruta: 'src/reloj.ts', desde: 2, hasta: 2 })).toBe('// el reloj')
+  it('lee un fichero con sus números de línea, entero o por tramos', async () => {
+    expect(await manos().leer({ ruta: 'src/reloj.ts' })).toBe('«src/reloj.ts» · líneas 1-2 de 2\n1: export const hora = () => "12:00"\n2: // el reloj')
+    expect(await manos().leer({ ruta: 'src/reloj.ts', desde: 2, limite: 1 })).toBe('«src/reloj.ts» · líneas 2-2 de 2\n2: // el reloj')
   })
   it('lista una carpeta (las carpetas, con su barra) y busca en el código saltándose .git y node_modules', async () => {
     await mkdir(join(copia, 'node_modules', 'x'), { recursive: true }); await writeFile(join(copia, 'node_modules', 'x', 'i.js'), 'reloj')
@@ -84,5 +84,32 @@ describe('cómo se ven en el Taller', () => {
     expect(tituloDe('buscar', { patron: 'hora' })).toBe('Buscar «hora»')
     expect(tituloDe('ejecutar', { orden: 'pnpm test' })).toBe('pnpm test')
     expect(tituloDe('rara', {})).toBe('rara')
+  })
+})
+
+
+describe('leer v2: lo justo, numerado y sin llenar el contexto (OpenCode, Gemini, Cline)', () => {
+  it('pagina de 2000 en 2000 líneas y avisa de cómo seguir; al final, no', async () => {
+    await writeFile(join(copia, 'largo.txt'), Array.from({ length: 5000 }, (_, i) => `línea ${i + 1}`).join('\n') + '\n')
+    const primera = await manos().leer({ ruta: 'largo.txt' })
+    expect(primera.split('\n')[0]).toBe('«largo.txt» · líneas 1-2000 de 5000')
+    expect(primera.split('\n').at(-1)).toBe('[Continúa con desde: 2001]')
+    const ultima = await manos().leer({ ruta: 'largo.txt', desde: 4500, limite: 1000 })
+    expect(ultima.split('\n')[0]).toBe('«largo.txt» · líneas 4500-5000 de 5000')
+    expect(ultima.split('\n').at(-1)).toBe('5000: línea 5000')
+  })
+  it('una línea enorme se recorta (y lo dice)', async () => {
+    await writeFile(join(copia, 'min.js'), 'x'.repeat(3000))
+    const l = (await manos().leer({ ruta: 'min.js' })).split('\n')[1]
+    expect(l).toBe(`1: ${'x'.repeat(2000)}… [línea recortada: 3000 caracteres]`)
+  })
+  it('una carpeta se lista; un fichero vacío lo dice', async () => {
+    expect(await manos().leer({ ruta: 'src' })).toBe('«src» es una carpeta:\nreloj.ts')
+    await writeFile(join(copia, 'vacio.txt'), '')
+    expect(await manos().leer({ ruta: 'vacio.txt' })).toBe('«vacio.txt» está vacío.')
+  })
+  it('si no existe, propone los nombres más parecidos que sí existen', async () => {
+    await writeFile(join(copia, 'src', 'relojes.ts'), ''); await writeFile(join(copia, 'src', 'otro.ts'), '')
+    await expect(manos().leer({ ruta: 'src/relog.ts' })).rejects.toThrow('No existe «src/relog.ts». ¿Quisiste decir: src/reloj.ts, src/relojes.ts, src/otro.ts?')
   })
 })
