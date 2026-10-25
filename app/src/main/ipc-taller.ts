@@ -17,6 +17,7 @@ import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig
 import { anotarConsumo } from './ipc-proveedores'
 import { keys } from './keys'
 import { Taller, type MotorElegido } from './taller/taller'
+import { argsInstalar, pathConPrefijo, prefijoMotores } from './motores/prefijo'
 import { borraPlantilla, guardaPlantilla, leePlantillas, type NuevaPlantilla } from './taller/plantillas'
 import { mcpParaTaller } from './herramientas/ipc'
 import { servirCopia, type Servidor } from './taller/vista-previa'
@@ -144,7 +145,8 @@ const textoValido = (v: unknown): v is string => typeof v === 'string' && v.trim
 async function detectar() {
   await prepararPath()   // abierta desde el menú, Esme aún no conoce el PATH de tu terminal (mise, nvm, ~/.local/bin…)
   const existe = (r: string) => access(r, constants.X_OK).then(() => true, () => false)
-  return detectarMotores(crearWhich(process.env.PATH, existe, { exts: extsPlataforma(process.platform, process.env.PATHEXT) }))
+  // los motores que instala Esme viven en su carpeta (prefijo.ts): se buscan ahí primero, luego en el PATH de tu terminal
+  return detectarMotores(crearWhich(pathConPrefijo(process.env.PATH, prefijoMotores(app.getPath('userData'))), existe, { exts: extsPlataforma(process.platform, process.env.PATHEXT) }))
 }
 
 async function motoresTaller(): Promise<MotorTaller[]> {
@@ -180,7 +182,8 @@ async function motoresTaller(): Promise<MotorTaller[]> {
 let globalesMemo: { cuando: number; nombres: GlobalesNpm } | null = null
 function globalesConMemo(): Promise<GlobalesNpm> {
   if (globalesMemo && Date.now() - globalesMemo.cuando < 60_000) return Promise.resolve(globalesMemo.nombres)
-  return instaladosNpm().then((nombres) => { globalesMemo = { cuando: Date.now(), nombres }; return nombres })
+  return Promise.all([instaladosNpm(), instaladosNpm(spawn, prefijoMotores(app.getPath('userData')))])
+    .then(([globales, propios]) => { const nombres = new Map([...globales, ...propios]); globalesMemo = { cuando: Date.now(), nombres }; return nombres })
 }
 
 async function elegirMotor(id: unknown): Promise<MotorElegido | { error: string }> {
@@ -217,7 +220,8 @@ async function elegirMotorSinEntrada(id: unknown): Promise<MotorElegido | { erro
 // ---------- El instalador y el puente del registro: el catálogo deja de mirar y empieza a hacer ----------
 const instancias = new Set<string>()
 
-/** Instala de verdad un motor del registro: `npm install -g <paquete>`, con el detalle corriendo en vivo. */
+/** Instala de verdad un motor del registro en la carpeta de motores de Esme (`npm install -g --prefix …`, prefijo.ts):
+ *  así un cambio de versión de Node no lo borra. El detalle corre en vivo. */
 export async function instalarMotor(id: unknown, lanzar: typeof spawn = spawn): Promise<{ ok: true; nombre: string } | { ok: false; error: string }> {
   if (typeof id !== 'string' || !id || id.length > 80) return { ok: false, error: 'Datos no válidos.' }
   if (instancias.has(id)) return { ok: false, error: 'Su instalación ya está corriendo.' }
@@ -229,7 +233,7 @@ export async function instalarMotor(id: unknown, lanzar: typeof spawn = spawn): 
   instancias.add(id)
   try {
     return await new Promise((res) => {
-      const p = lanzar(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '-g', '--no-audit', '--no-fund', paquete], { env: process.env })
+      const p = lanzar(process.platform === 'win32' ? 'npm.cmd' : 'npm', argsInstalar(paquete, prefijoMotores(app.getPath('userData'))), { env: process.env })
       let viviendo = true
       const reloj = setTimeout(() => { viviendo = false; p.kill('SIGKILL') }, 10 * 60_000)
       p.stdout?.on('data', (d: unknown) => emitir('taller:instalar-progreso', { id, trozo: String(d) }))

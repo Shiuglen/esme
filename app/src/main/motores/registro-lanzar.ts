@@ -28,9 +28,10 @@ export function partesDe(instalacion: string): { paquete: string; args: string[]
 }
 
 /** Los paquetes npm globales ya presentes, name → carpeta (`npm ls -g --parseable`, una consulta para todo el catálogo). */
-export function instaladosNpm(lanzar: typeof spawn = spawn): Promise<GlobalesNpm> {
+/** Los paquetes globales de npm (nombre → ruta). Con `prefijo`, los de esa carpeta (la de los motores de Esme, prefijo.ts). */
+export function instaladosNpm(lanzar: typeof spawn = spawn, prefijo?: string): Promise<GlobalesNpm> {
   return new Promise((res) => {
-    const p = lanzar(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ls', '-g', '--parseable', '--depth', '0'])
+    const p = lanzar(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ls', '-g', '--parseable', '--depth', '0', ...(prefijo ? ['--prefix', prefijo] : [])])
     let fuera = ''
     p.stdout?.on('data', (d: unknown) => { fuera += String(d) })
     p.on('error', () => res(new Map()))
