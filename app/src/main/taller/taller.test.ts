@@ -166,6 +166,63 @@ describe('Taller', () => {
     })
   })
 
+  describe('el relevo a mano: si el automático no pudo seguir, eliges tú a quién pasarle el testigo', () => {
+    const oc: MotorElegido = { id: 'opencode', nombre: 'OpenCode', comando: 'oc', args: [] }
+    const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
+    const gm: MotorElegido = { id: 'gemini', nombre: 'Gemini CLI', comando: 'gm', args: [] }
+    const AGOTADO = 'Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go'
+    const agotaOpenCode = () => sesiones(async (o) => { if (o.comando === 'oc') throw new Error(AGOTADO); o.alEvento({ tipo: 'texto', texto: 'seguí' }); return 'end_turn' })
+
+    it('pasa el testigo al motor que eliges, con el parche real y su modelo: no empieza de cero', async () => {
+      const s = agotaOpenCode()
+      const { ops } = copiasFalsas()
+      const taller = crear(s.abrir, ops, { siguienteMotor: async () => null })   // el automático no encontró a nadie
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await esperar(t.id, 'error')
+      const nueva = await taller.relevarA(t.id, qw, { model: 'qwen3-coder' })
+      expect(nueva).toMatchObject({ motor: 'qwen', relevoDe: t.id, titulo: 'Arregla el reloj · relevo a Qwen Code' })
+      expect(nueva.texto).toContain('OpenCode se quedó sin cuota')
+      expect(nueva.texto).toContain('Sigue el trabajo donde lo dejó: no empieces de cero.')
+      expect(nueva.texto).toContain('Encargo:\nArregla el reloj')
+      expect(taller.lista().find((x) => x.id === t.id)).toMatchObject({ estado: 'error', relevoA: nueva.id })
+      await vi.waitFor(() => expect(ops.aplicar).toHaveBeenCalledWith(expect.any(String), 'PARCHE'), { timeout: 3000 })
+      // el modelo que elegiste viaja al abrir la sesión de la tarea nueva
+      await vi.waitFor(() => expect(s.abrir).toHaveBeenCalledWith(expect.objectContaining({ comando: 'qw', config: expect.objectContaining({ model: 'qwen3-coder' }) })), { timeout: 3000 })
+    })
+
+    it('una tarea se releva una vez: ni dos clics seguidos ni uno de más duplican el trabajo', async () => {
+      const taller = crear(agotaOpenCode().abrir, copiasFalsas().ops, { siguienteMotor: async () => null })
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await esperar(t.id, 'error')
+      const dos = await Promise.allSettled([taller.relevarA(t.id, qw), taller.relevarA(t.id, gm)])
+      expect(dos.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected'])
+      await expect(taller.relevarA(t.id, gm)).rejects.toThrow(/ya siguió/)
+      expect(taller.lista()).toHaveLength(2)
+    })
+
+    it('mientras el relevo automático pasa el testigo, el tuyo no crea otro', async () => {
+      const lento = () => new Promise<MotorElegido>((ok) => setTimeout(() => ok(qw), 300))
+      const taller = crear(agotaOpenCode().abrir, copiasFalsas().ops, { siguienteMotor: lento })
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await esperar(t.id, 'error')
+      await expect(taller.relevarA(t.id, gm)).rejects.toThrow(/pasando el testigo/)
+      await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+      await new Promise((ok) => setTimeout(ok, 100))
+      expect(taller.lista()).toHaveLength(2)
+    })
+
+    it('solo se releva lo que se quedó sin cuota o sin cuenta, y nunca al mismo motor', async () => {
+      const s = sesiones(async (_o, texto) => { throw new Error(texto.includes('reloj') ? AGOTADO : 'se rompió el motor') })
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => null })
+      const rota = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla la puerta' })
+      const agotada = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await esperar(rota.id, 'error'); await esperar(agotada.id, 'error')
+      await expect(taller.relevarA(rota.id, qw)).rejects.toThrow(/reencárnala/)
+      await expect(taller.relevarA(agotada.id, oc)).rejects.toThrow(/mismo motor/)
+      expect(taller.lista()).toHaveLength(2)
+    })
+  })
+
   describe('el parlamento — los relevos encadenados', () => {
     const rr = [{ rol: 'constructor', motor: 'falso-a' }, { rol: 'revisor', motor: 'falso-b' }, { rol: 'probador', motor: 'falso-c' }]
     const mm = (id: string, nombre: string): MotorElegido => ({ id, nombre, comando: 'x', args: [] })

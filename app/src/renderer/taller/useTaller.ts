@@ -121,6 +121,13 @@ export function useTaller() {
     },
     seguir: async (id: string, texto: string) => hecho(await bridge.taller.seguir(id, texto)),
     corregir: async (id: string, texto: string) => hecho(await bridge.taller.corregir(id, texto)),
+    // El relevo a mano: lo hecho pasa al motor que elegiste; devuelve la tarea nueva para abrirla.
+    relevarA: async (id: string, motor: string, modelo?: string | null) => {
+      const r = await bridge.taller.relevarA(id, motor, modelo)
+      if (!r.ok) { toast.error(r.error); return null }
+      setTareas((v) => (v.some((x) => x.id === r.tarea.id) ? v : [r.tarea, ...v]))
+      return r.tarea.id
+    },
     responder: (id: string, opcion: string) => { void bridge.taller.responder(id, opcion) },
     parar: async (id: string) => hecho(await bridge.taller.parar(id)),
     descartar: async (id: string) => hecho(await bridge.taller.descartar(id), 'Copia descartada: su carpeta y su rama ya no existen.'),

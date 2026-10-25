@@ -14,8 +14,8 @@ import { actividadActual } from '../taller/linea'
 import { NuevaTarea } from '../taller/NuevaTarea'
 import { Terminales } from '../taller/Terminales'
 import type { useTaller } from '../taller/useTaller'
-import { activa, archivable, ESTADOS, explicarError, listosPara } from '../taller/vista'
-import { caidosDe, fallosDe, noListos, puedenHacer, type Eleccion } from '../taller/eleccion'
+import { activa, archivable, ESTADOS, listosPara } from '../taller/vista'
+import { caidosDe, fallosDe, noListos, puedenHacer, salidaDe, type Eleccion } from '../taller/eleccion'
 import { baseDe } from '../../main/taller/parlamento'
 import type { Relevo } from '../../main/taller/parlamento'   // el relevo del comité (el tipo vive con su lógica)
 import { cn } from '../lib/cn'
@@ -90,6 +90,12 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
     const id = await tl.crear({ motor: destino.motor, carpeta: muerta.carpeta, texto, config: { model: destino.modelo } })
     if (id) elegir(id)
   }
+  // Tras la cuota o la cuenta, si el relevo no siguió: lo hecho pasa al motor que elijas, sin empezar de cero (relevarA).
+  const relevarCon = async (agotada: TareaTaller, destino: Eleccion) => {
+    const id = await tl.relevarA(agotada.id, destino.motor, destino.modelo)
+    if (id) elegir(id)
+  }
+  const seguirCon = (e: Eleccion) => { if (t) void (salida?.como === 'relevar' ? relevarCon(t, e) : reencarnarCon(t, e)) }
 
   // Los errores y paradas de hace más de un día se archivan: no se borran, pero dejan de llenar la fila y las cuentas
   const [verArchivadas, setVerArchivadas] = useState(false)
@@ -100,12 +106,15 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
   const t = pedirNuevo ? undefined : tl.tareas.find((x) => x.id === seleccion)
   const enfoque = !!t && pestana !== 'vivo'   // al revisar o comparar, la planta se recoge y el detalle gana sitio
   const rivales = t?.arena ? tl.tareas.filter((x) => x.arena === t.arena).sort((a, b) => a.inicio - b.inicio) : []
-  // Una negativa activa la elección: se cargan las opciones de los motores instalados y los veredictos una vez por tarea.
-  const negada = !!t && t.estado === 'error' && !!t.error && explicarError(t.error, t.motorNombre, '')?.tipo === 'negativa'
+  // Una negativa, o una cuota sin relevo, activa la elección (salidaDe): se cargan las opciones de los motores instalados y
+  // los veredictos una vez por tarea. Nunca se propone uno que no está listo: la misma verdad que Automático.
+  const sinListo = useMemo(() => noListos(tl.tareas), [tl.tareas])
+  const salida = useMemo(() => (t ? salidaDe(t, sinListo) : null), [t, sinListo])
+  const negada = salida?.como === 'reencarnar'   // el parlamento solo se abre tras una negativa
   const [opcionesCargadas, setOpcionesCargadas] = useState<Record<string, OpcionMotor[]>>({})
   const [veredictosTuyos, setVeredictosTuyos] = useState<VeredictoTaller[]>([])
   useEffect(() => {
-    if (!negada) return
+    if (!salida) return
     let vivo = true
     const instalados = tl.motores.filter((m) => m.instalado)
     void Promise.all([...instalados.map(async (m) => [m.id, await bridge.taller.opcionesMotor(m.id)] as const), bridge.taller.veredictos()]).then((todo) => {
@@ -115,14 +124,14 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
       setVeredictosTuyos(vs)
     })
     return () => { vivo = false }
-  }, [negada, t?.id])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!salida, t?.id])   // eslint-disable-line react-hooks/exhaustive-deps
   const pueden = useMemo(
-    () => (t && negada ? puedenHacer({
+    () => (salida ? puedenHacer({
       motores: tl.motores, opciones: opcionesCargadas, caidos,
       veredictos: [...veredictosTuyos, ...fallosDe(tl.tareas)],
-      sin: { motor: t.motor, modelo: t.modelo },
+      sin: salida.sin, fuera: salida.fuera,
     }) : []),
-    [t, negada, opcionesCargadas, veredictosTuyos, caidos],   // eslint-disable-line react-hooks/exhaustive-deps
+    [salida, opcionesCargadas, veredictosTuyos, caidos],   // eslint-disable-line react-hooks/exhaustive-deps
   )
   // quedarse con una de la arena: las demás se descartan (veredicto negativo para su modelo) y se abre su revisión
   const quedarme = async (id: string) => {
@@ -141,7 +150,6 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
   // cada relevo pone el suyo) y trabaja en la MISMA copia donde la tarea falló
   const parlamentar = async (tarea: TareaTaller, relevos: Relevo[]): Promise<ResultadoParlamento> =>
     bridge.taller.parlamentar({ texto: baseDe(tarea.texto), carpeta: tarea.carpeta, relevos })
-  const sinListo = useMemo(() => noListos(tl.tareas), [tl.tareas])
   // lo que ya falló sin que el creador etiquete nada: el router lo tiene en cuenta al elegir
   const fallos = useMemo(() => fallosDe(tl.tareas), [tl.tareas])
   const cuenta = (e: string) => ordenadas.filter((x) => x.estado === e).length
@@ -280,7 +288,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
                     onVolverTurno: (sha, n) => tl.deshacerTurno(t.id, sha, n) }} onSeguir={(q) => tl.seguir(t.id, q)} onCorregir={(q) => tl.corregir(t.id, q)} onResponder={(o) => tl.responder(t.id, o)}
                   onParar={() => void tl.parar(t.id)} onDescartar={() => void tl.descartar(t.id)} onAbrir={() => tl.abrir(t.id)} onReencarnar={() => void reincarna(t)}
                   onDeshacerTurno={() => tl.deshacerUltimoTurno(t.id)}
-                  pueden={pueden} onReencarnarCon={(e) => { if (t) void reencarnarCon(t, e) }}
+                  pueden={pueden} comoSigue={salida?.como} onElegir={seguirCon}
                   oficios={oficios} onParlamentar={(rs) => parlamentar(t, rs)}
                   onConfigurar={(o, v) => void tl.configurar(t.id, o, v)} />
               ) : (
@@ -314,7 +322,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
               onVolverTurno: (sha, n) => tl.deshacerTurno(t.id, sha, n) }} onSeguir={(q) => tl.seguir(t.id, q)} onCorregir={(q) => tl.corregir(t.id, q)} onResponder={(o) => tl.responder(t.id, o)}
             onParar={() => void tl.parar(t.id)} onDescartar={() => void tl.descartar(t.id)} onAbrir={() => tl.abrir(t.id)} onReencarnar={() => void reincarna(t)}
             onDeshacerTurno={() => tl.deshacerUltimoTurno(t.id)}
-            pueden={pueden} onReencarnarCon={(e) => { if (t) void reencarnarCon(t, e) }}
+            pueden={pueden} comoSigue={salida?.como} onElegir={seguirCon}
             oficios={oficios} onParlamentar={(rs) => parlamentar(t, rs)}
             onConfigurar={(o, v) => void tl.configurar(t.id, o, v)} />
         </BottomSheet>

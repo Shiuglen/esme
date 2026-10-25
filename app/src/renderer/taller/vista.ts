@@ -71,7 +71,7 @@ export function explicarError(error: string, motor: string, login: string): Expl
     return { tipo: 'sesion', titulo: `${motor} necesita que inicies sesión`, consejo: login || `Inicia sesión en ${motor} desde una terminal.` }
   // Antes que el «internal error» de abajo: OpenCode avisa de la cuenta agotada con «Internal error: Free usage limit reached».
   if (cuotaAgotada(error))
-    return { tipo: 'cuota', titulo: `${motor} se quedó sin cuota`, consejo: 'Se agotó lo gratis o el saldo de esa cuenta: no es un fallo del motor. El relevo sigue solo con otro de tus motores; vuelve a este cuando se renueve, o entra con otra cuenta.' }
+    return { tipo: 'cuota', titulo: `${motor} se quedó sin cuota`, consejo: 'Se agotó lo gratis o el saldo de esa cuenta: no es un fallo del motor. Vuelve a él cuando se renueve, o entra con otra cuenta.' }
   if (limiteDeRitmo(error))
     return { tipo: 'limite', titulo: 'El proveedor ha limitado las peticiones', consejo: 'Los modelos gratis aceptan pocas peticiones a la vez. Espera un poco y pídeselo de nuevo, o usa otro modelo.' }
   if (/deprecated|unavailable|not (found|supported)|no (such|longer) model|model .* (retired|disabled)/i.test(error))
@@ -83,6 +83,14 @@ export function explicarError(error: string, motor: string, login: string): Expl
   if (/timeout|timed\s?\-?out|timed out/i.test(error))
     return { tipo: 'motor', titulo: 'Se quedó sin tiempo', consejo: 'El motor tardó demasiado. Divide la petición, pídeselo de nuevo o reencarna (⟳) con otro motor.' }
   return null
+}
+
+/** La última línea de la tarjeta del error: qué te queda por hacer. Tras la cuota, si el relevo no siguió, lo hecho se le
+ *  puede pasar a otro motor (el relevo a mano); si siguió, su aviso ya lo cuenta y no se repite. */
+export function notaDeError(x: Explicacion, t: { relevoA?: string }): string | null {
+  if (x.tipo === 'sesion') return 'El inicio de sesión lo haces tú, en tu terminal: Esme no ve ni guarda tus claves. Después, pídele algo más aquí abajo.'
+  if (x.tipo === 'cuota') return t.relevoA ? null : 'Tu copia sigue intacta: pásale lo hecho a otro de tus motores, sin empezar de cero.'
+  return 'Tu copia sigue intacta: puedes pedírselo otra vez con otro modelo.'
 }
 
 /** El radar del error: cuántos motores instalados y listos pueden reencarnarla — sin abrir el detalle. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
-import { actividadAhora, archivable, barrasDe, duracion, explicarError, listosPara, motivoFin, ordenPlanta, silencioMs, textoCambios } from './vista'
+import { actividadAhora, archivable, barrasDe, duracion, explicarError, listosPara, motivoFin, notaDeError, ordenPlanta, silencioMs, textoCambios } from './vista'
 
 const tarea = (p: Partial<TareaTaller>): TareaTaller => ({
   id: 'aaaaaaaa', titulo: 't', texto: 't', motor: 'opencode', motorNombre: 'OpenCode', carpeta: null, estado: 'lista', copia: null,
@@ -178,5 +178,24 @@ describe('explicarError habla con la misma voz que el Taller', () => {
   })
   it('el «Quota exceeded» a secas sigue siendo límite de ritmo (por minuto)', () => {
     expect(explicarError('Quota exceeded', 'Gemini', '')?.tipo).toBe('limite')
+  })
+})
+
+// La tarjeta del error no promete lo que no pasó: si la tarea sigue en error, el relevo NO siguió (o ya lo dice su aviso).
+describe('la tarjeta del error dice lo que de verdad puedes hacer', () => {
+  const AGOTADO = 'Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go'
+  it('el consejo de la cuota no promete un relevo: puede no haber habido', () => {
+    const x = explicarError(AGOTADO, 'OpenCode', '')!
+    expect(x.consejo).toContain('no es un fallo del motor')
+    expect(x.consejo).not.toMatch(/el relevo sigue/i)
+  })
+  it('sin cuota y sin relevo: lo hecho se puede pasar a otro motor; si el relevo ya siguió, su aviso lo cuenta', () => {
+    const x = explicarError(AGOTADO, 'OpenCode', '')!
+    expect(notaDeError(x, {})).toBe('Tu copia sigue intacta: pásale lo hecho a otro de tus motores, sin empezar de cero.')
+    expect(notaDeError(x, { relevoA: 'otra' })).toBeNull()
+  })
+  it('la sesión la abres tú; lo demás, otra vez con otro modelo', () => {
+    expect(notaDeError(explicarError('Please run /login', 'Claude', '')!, {})).toContain('Esme no ve ni guarda tus claves')
+    expect(notaDeError(explicarError('OpenCode se negó a hacer el encargo', 'OpenCode', '')!, {})).toBe('Tu copia sigue intacta: puedes pedírselo otra vez con otro modelo.')
   })
 })

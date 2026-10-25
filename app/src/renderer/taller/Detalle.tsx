@@ -24,7 +24,7 @@ import type { Eleccion } from './eleccion'
 import { PastillaEstado } from './FilaMotor'
 import { describirHerramienta, type ItemLinea } from './linea'
 import { SelectorOpcion } from './Opciones'
-import { activa, barrasDe, duracion, explicarError, motivoFin } from './vista'
+import { activa, barrasDe, duracion, explicarError, motivoFin, notaDeError } from './vista'
 import { BarrasActividad } from './Micrografica'
 import { VENTANA, ventanaDe, visiblesDe } from './ventana'
 import type { ResultadoParlamento, Rol } from '../lib/bridge'
@@ -122,14 +122,54 @@ const PERMISO: Record<string, string> = { allow_once: 'Permitir', allow_always: 
 
 
 export type Pestana = 'vivo' | 'revision' | 'previa' | 'arena'
-export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, onReencarnarCon, oficios, onParlamentar, onIrA, ahora = Date.now() }: {
+/** Lo que pasó y qué puedes hacer, cuando una tarea acaba en error. Tras una negativa, los que sí pueden (desde cero) y el
+ *  parlamento; tras la cuota o la cuenta, si el relevo no siguió, a quién pasarle lo hecho (el relevo a mano). */
+export function TarjetaError({ t, login, onTerminal, pueden, comoSigue, onElegir, oficios, onParlamentar }: {
+  t: Pick<TareaTaller, 'estado' | 'error' | 'motorNombre' | 'relevoA'>; login: string; onTerminal(): void
+  pueden?: Eleccion[]; comoSigue?: 'reencarnar' | 'relevar'; onElegir?(e: Eleccion): void
+  oficios?: Rol[]; onParlamentar?(relevos: Relevo[]): Promise<ResultadoParlamento>
+}) {
+  const x = t.estado === 'error' && t.error ? explicarError(t.error, t.motorNombre, login) : null
+  if (!x) return null
+  const nota = notaDeError(x, t)
+  return (
+    <div role="status" className="mx-4 mt-3 rounded-3 border border-atencion/40 bg-atencion-velo px-4 py-3">
+      <p className="text-[14px] text-texto">{x.titulo}</p>
+      <p className="mt-0.5 text-[13px] text-texto-2">{x.consejo.split('`').map((p, k) => (k % 2 ? <code key={k} className="rounded-1 bg-s2 px-1.5 py-0.5 font-mono text-[12px] text-texto">{p}</code> : p))}</p>
+      {nota && <p className="mt-2 text-xs text-texto-3">{nota}</p>}
+      {x.tipo === 'sesion' && (
+        <button type="button" onClick={onTerminal} className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-full bg-acento px-3.5 text-[13px] font-medium text-sobre-acento">
+          <SquareTerminal className="size-3.5" strokeWidth={1.75} />Abrir una terminal
+        </button>
+      )}
+      {comoSigue && !!pueden?.length && onElegir && (
+        <div className="mt-2.5">
+          <p className="text-xs text-texto-3">{comoSigue === 'relevar' ? 'Quién puede seguir con lo hecho:' : 'Los que sí pueden (con lo que han demostrado):'}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {pueden.map((e) => (
+              <button key={`${e.motor}/${e.modelo}`} type="button" title={e.motivo} onClick={() => onElegir(e)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea bg-s2 px-3 text-[13px] text-texto transition-colors hover:border-atencion/60 hover:text-atencion">
+                {e.modeloNombre}<span className="text-xs text-texto-3">· {e.motorNombre}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {x.tipo === 'negativa' && oficios && onParlamentar && (
+        <ParlamentoPuerta oficios={oficios} candidatos={pueden ?? []} onArmar={onParlamentar} />
+      )}
+    </div>
+  )
+}
+
+export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, comoSigue, onElegir, oficios, onParlamentar, onIrA, ahora = Date.now() }: {
   ahora?: number
   t: TareaTaller; linea: ItemLinea[] | undefined; login?: string; onTerminal(): void; revision: AccionesRevision; onPestana?(p: Pestana): void
   arena?: Omit<React.ComponentProps<typeof Arena>, 'actual'>; pedida?: { p: Pestana; n: number } | null
   onSeguir(texto: string): Promise<boolean>; onCorregir?(texto: string): Promise<boolean>; onResponder(opcion: string): void; onParar(): void; onDescartar(): void; onAbrir(): void; onReencarnar(): void
   onDeshacerTurno(): Promise<boolean> | void
   onConfigurar(opcion: string, valor: string): void
-  pueden?: Eleccion[]; onReencarnarCon?(e: Eleccion): void
+  pueden?: Eleccion[]; comoSigue?: 'reencarnar' | 'relevar'; onElegir?(e: Eleccion): void   // salidaDe: tras una negativa, otro modelo; tras la cuota, otro motor con lo hecho
   onIrA?(id: string): void   // el relevo automático: ir a la tarea que siguió (o a la de antes)
   oficios?: Rol[]; onParlamentar?(relevos: Relevo[]): Promise<ResultadoParlamento>   // el parlamento: la puerta sólo se instala en el error de negativa
 }) {
@@ -233,37 +273,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
       </header>
 
       <AvisoRelevo t={t} onIrA={onIrA} />
-      {t.estado === 'error' && t.error && (() => {
-        const x = explicarError(t.error, t.motorNombre, login)
-        return x && (
-          <div role="status" className="mx-4 mt-3 rounded-3 border border-atencion/40 bg-atencion-velo px-4 py-3">
-            <p className="text-[14px] text-texto">{x.titulo}</p>
-            <p className="mt-0.5 text-[13px] text-texto-2">{x.consejo.split('`').map((p, k) => (k % 2 ? <code key={k} className="rounded-1 bg-s2 px-1.5 py-0.5 font-mono text-[12px] text-texto">{p}</code> : p))}</p>
-            <p className="mt-2 text-xs text-texto-3">{x.tipo === 'sesion' ? 'El inicio de sesión lo haces tú, en tu terminal: Esme no ve ni guarda tus claves. Después, pídele algo más aquí abajo.' : 'Tu copia sigue intacta: puedes pedírselo otra vez con otro modelo.'}</p>
-            {x.tipo === 'sesion' && (
-              <button type="button" onClick={onTerminal} className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-full bg-acento px-3.5 text-[13px] font-medium text-sobre-acento">
-                <SquareTerminal className="size-3.5" strokeWidth={1.75} />Abrir una terminal
-              </button>
-            )}
-            {x.tipo === 'negativa' && !!pueden?.length && onReencarnarCon && (
-              <div className="mt-2.5">
-                <p className="text-xs text-texto-3">Los que sí pueden (con lo que han demostrado):</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {pueden.map((e) => (
-                    <button key={`${e.motor}/${e.modelo}`} type="button" title={e.motivo} onClick={() => onReencarnarCon(e)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea bg-s2 px-3 text-[13px] text-texto transition-colors hover:border-atencion/60 hover:text-atencion">
-                      {e.modeloNombre}<span className="text-xs text-texto-3">· {e.motorNombre}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {x.tipo === 'negativa' && oficios && onParlamentar && (
-              <ParlamentoPuerta oficios={oficios} candidatos={pueden ?? []} onArmar={onParlamentar} />
-            )}
-          </div>
-        )
-      })()}
+      <TarjetaError t={t} login={login} onTerminal={onTerminal} pueden={pueden} comoSigue={comoSigue} onElegir={onElegir} oficios={oficios} onParlamentar={onParlamentar} />
       <div className="min-h-0 flex-1">
         {pestana === 'arena' && arena ? <Arena {...arena} actual={t.id} /> : pestana === 'previa' ? <VistaPrevia t={t} linea={linea} onPedir={onSeguir} /> : pestana === 'revision' ? <Revision t={t} linea={linea} acciones={revision} /> : <EnVivo t={t} linea={linea} />}
       </div>
