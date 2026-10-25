@@ -70,6 +70,13 @@ describe('los que sí pueden (tras una negativa)', () => {
   })
 })
 
+describe('qué es gratis: una sola verdad con el Taller (gratis.ts)', () => {
+  it('lo que el catálogo marca como gratis aunque su nombre no lo diga (Esme, motor propio) también es gratis para Automático', () => {
+    const cs = candidatosDe([{ id: 'esme', nombre: 'Esme', instalado: true }], { esme: [opcionModelo(['openrouter/qwen/qwen3-coder:free', 'cerebras/llama3.1-8b#gratis', 'google/gemini-2.5-flash'])] }, [])
+    expect(cs.map((c) => [c.modelo, c.gratis])).toEqual([['openrouter/qwen/qwen3-coder:free', true], ['cerebras/llama3.1-8b#gratis', true], ['google/gemini-2.5-flash', false]])
+  })
+})
+
 describe('quién puede seguir: nunca uno que no está listo', () => {
   it('fuera los motores que no están listos (sin sesión, sin cuota): la misma verdad que Automático', () => {
     const opciones = { opencode: [opcionModelo(['opencode/negado-free', 'opencode/otro-free'])], cline: [opcionModelo(['cline/a-free'])] }

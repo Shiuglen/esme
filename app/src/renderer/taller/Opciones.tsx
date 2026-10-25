@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react'
 import type { OpcionMotor } from '../lib/bridge'
 import { cn } from '../lib/cn'
+import { GRATIS } from '../../main/taller/gratis'   // una sola verdad con el Taller: qué es gratis
 
 const NOMBRES: Record<string, string> = { model: 'Modelo', effort: 'Esfuerzo', mode: 'Modo' }
 const VALORES: Record<string, string> = { build: 'Construir', plan: 'Solo planear', default: 'Normal', high: 'Alto' }
@@ -32,8 +33,8 @@ export function configInicial(opciones: OpcionMotor[], guardada: Record<string, 
   for (const o of opciones) {
     const g = guardada[o.id]
     if (g && sirve(g) && o.valores.some((v) => v.id === g)) out[o.id] = g
-    else if (o.id === 'model' && (!/free/i.test(o.actual) || !sirve(o.actual))) {
-      const gratis = o.valores.find((v) => /free/i.test(v.id) && sirve(v.id))
+    else if (o.id === 'model' && (!GRATIS.test(o.actual) || !sirve(o.actual))) {
+      const gratis = o.valores.find((v) => GRATIS.test(v.id) && sirve(v.id))
       if (gratis) out[o.id] = gratis.id
     }
   }
