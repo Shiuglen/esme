@@ -25,3 +25,16 @@ export function sesionMuerta(motivo: string): boolean {
 export function necesitaSesion(motivo: string): boolean {
   return /auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required/i.test(motivo)
 }
+
+/** La cuenta del motor se quedó sin uso (lo gratis, los créditos o el saldo). No es el tropiezo de un modelo: es la
+ *  cuenta entera, así que cambiar a otro modelo del mismo motor no sirve — hace falta OTRO motor. Medido en este equipo
+ *  (19-oct, tres tareas muertas): OpenCode Zen dice «Free usage limit reached. Subscribe to OpenCode Go to keep going»,
+ *  que no casaba con ningún patrón de límite y mataba la tarea. Un límite de ritmo (429) sí se arregla con otro modelo. */
+export function cuotaAgotada(motivo: string): boolean {
+  return /usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|credit balance/i.test(motivo)
+}
+
+/** Sin salida con este motor: su cuenta se agotó o necesita que entres. Otro de tus motores sí puede seguir. */
+export function motorSinSalida(motivo: string): boolean {
+  return cuotaAgotada(motivo) || necesitaSesion(motivo)
+}

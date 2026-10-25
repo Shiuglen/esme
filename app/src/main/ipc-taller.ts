@@ -260,6 +260,16 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     mente: () => o.brainInfo(),
     masMcp: () => { try { return mcpParaTaller() } catch { return [] } },
     resolverMotor: async (id) => { const m = await elegirMotor(id); return 'error' in m ? null : m },
+    // El relevo automático (taller.ts): si un motor se queda sin cuota o sin cuenta, la tarea sigue con otro de los tuyos,
+    // instalado y que no pida tu aprobación, en el orden de la lista de motores.
+    siguienteMotor: async (excluir) => {
+      for (const m of await motoresTaller()) {
+        if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion') continue
+        const e = await elegirMotor(m.id)
+        if (!('error' in e)) return e
+      }
+      return null
+    },
     // Cada turno que termina alimenta el Uso de la app: la historia del gasto real por tarea.
     alAnotar: (a) => anotarConsumo({ ts: Date.now(), proveedor: a.motorId, modelo: a.modelo ?? a.motorNombre, entrada: a.delta.entrada,
       salida: a.delta.salida + a.delta.pensamiento, origen: a.origen, tarea: a.tareaId, titulo: a.titulo,
