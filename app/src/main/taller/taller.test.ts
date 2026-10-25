@@ -119,6 +119,23 @@ describe('Taller', () => {
       expect(s.configurar).not.toHaveBeenCalled()   // otro modelo del mismo motor no sirve: se agotó la cuenta entera
     })
 
+    it('cuenta agotada con otro proveedor dentro del mismo motor (tu OpenRouter): sigue ahí, sin saltar de motor', async () => {
+      const opcion = { id: 'model', nombre: 'Modelo', actual: 'opencode/ling-free', valores: [{ id: 'opencode/ling-free', nombre: 'Ling' }, { id: 'openrouter/gemma:free', nombre: 'Gemma' }] }
+      let primera = true
+      const s = sesiones(async (o) => {
+        o.alEvento({ tipo: 'opciones', opciones: [opcion] })
+        if (primera) { primera = false; throw new Error(AGOTADO) }
+        o.alEvento({ tipo: 'texto', texto: 'seguí con otra cuenta' }); return 'end_turn'
+      })
+      const siguiente = vi.fn(async () => qw)
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: siguiente })
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await esperar(t.id, 'lista')
+      expect(s.configurar).toHaveBeenCalledWith('model', 'openrouter/gemma:free')
+      expect(siguiente).not.toHaveBeenCalled()
+      expect(taller.lista()).toHaveLength(1)
+    })
+
     it('sin cuenta también salta, y como mucho tres relevos seguidos', async () => {
       const s = sesiones(async () => { throw new Error('Authentication required: provider authentication required') })
       const otros: MotorElegido[] = ['qw', 'cl', 'gm', 'cn', 'ot'].map((c) => ({ id: c, nombre: c.toUpperCase(), comando: c, args: [] }))

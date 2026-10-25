@@ -35,10 +35,15 @@ type Llavero = (id: 'openrouter') => string | undefined
 /** La credencial que un motor del registro necesita, tejida con tu llavero. null si le falta la llave. */
 export function credencialesDe(id: string, llavero: Llavero, carpetaMotores: string): CredencialesMotor {
   const llave = llavero('openrouter')
-  if (llave && id === 'qwen-code') {
+  if (!llave) return null
+  // Qwen Code, del registro (`qwen-code`) o instalado en local (`qwen`): el mismo binario, la misma puerta
+  if (id === 'qwen-code' || id === 'qwen') {
     const carpeta = join(carpetaMotores, 'qwen-code')
     ajustesQwen(carpeta)
     return { env: { OPENROUTER_API_KEY: llave, QWEN_HOME: carpeta }, argsExtra: [], nota: 'conecta con tu OpenRouter' }
   }
+  // OpenCode habla OpenRouter de serie: con la llave en el env enseña sus modelos (372 medidos el 24-oct, muchos
+  // gratis), y si se agota su propia cuenta gratuita aún puede seguir con otra (taller.ts → gratisDeOtroProveedor)
+  if (id === 'opencode') return { env: { OPENROUTER_API_KEY: llave }, argsExtra: [], nota: 'tus modelos de OpenRouter' }
   return null
 }

@@ -1,4 +1,5 @@
 import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
+import { gratisDeOtroProveedor } from '../taller/gratis'
 import { enjaular } from './jaula'
 // Cliente ACP sobre stdio (ClientSideConnection del SDK): abre un motor, traduce sus eventos y reenvía permisos.
 import { spawn as spawnReal } from 'node:child_process'
@@ -61,7 +62,7 @@ const aMetodos = (metodos: { id: string; name: string; description?: string | nu
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : String(e))
 
 export type EstadoCuenta =
-  | { estado: 'lista'; ms: number }
+  | { estado: 'lista'; ms: number; modelo?: string }   // modelo: si hubo que cambiar a otra cuenta para que respondiera
   | { estado: 'entrar'; motivo: string; metodos: MetodoEntrada[] }
   | { estado: 'sin-cuota'; motivo: string }
   | { estado: 'no-arranca'; motivo: string }
@@ -90,7 +91,15 @@ export async function probarCuenta(o: Pick<Opciones, 'comando' | 'args' | 'cwd' 
     // como el Taller: si entraste con un método, cada sesión empieza llamándolo
     if (o.entrarCon) await carrera(conn.authenticate({ methodId: o.entrarCon }))
     const s = await carrera(conn.newSession({ cwd: o.cwd, mcpServers: [] }))
-    await carrera(conn.prompt({ sessionId: s.sessionId, prompt: [{ type: 'text', text: 'Responde solo con la palabra: ok' }] }))
+    const preguntar = () => carrera(conn.prompt({ sessionId: s.sessionId, prompt: [{ type: 'text', text: 'Responde solo con la palabra: ok' }] }))
+    try { await preguntar() } catch (e) {
+      // como el Taller: si lo agotado es una cuenta y el motor tiene otra (tu OpenRouter en OpenCode), se prueba con esa
+      const otra = cuotaAgotada(mensajeDe(e)) ? gratisDeOtroProveedor(s.configOptions ? traducirOpciones(s.configOptions) : [], new Set()) : null
+      if (!otra) throw e
+      await carrera(conn.setSessionConfigOption({ sessionId: s.sessionId, configId: 'model', value: otra }))
+      await preguntar()
+      return { estado: 'lista', ms: Date.now() - inicio, modelo: otra }
+    }
     return { estado: 'lista', ms: Date.now() - inicio }
   } catch (e) {
     const motivo = mensajeDe(e)

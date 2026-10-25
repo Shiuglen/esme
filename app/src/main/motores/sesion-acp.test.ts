@@ -199,6 +199,9 @@ describe('probarCuenta: saber si un motor tiene cuenta sin esperar a que una tar
   it('después de entrar con su método (como hace el Taller con entrarCon): lista', async () => {
     expect(await probarCuenta({ comando: process.execPath, args: [FALSO], cwd: process.cwd(), env: { FALSO_LOGIN: '1' }, entrarCon: 'falso-login' }, 15_000)).toMatchObject({ estado: 'lista' })
   })
+  it('cuenta agotada pero con otro proveedor dentro (tu OpenRouter en OpenCode): lista, y dice con qué modelo', async () => {
+    expect(await probar({ FALSO_PROVEEDORES: '1' })).toMatchObject({ estado: 'lista', modelo: 'openrouter/dos:free' })
+  })
   it('un comando que no existe: no arranca', async () => {
     expect(await probarCuenta({ comando: '/no/existe/motor-de-nadie', args: [], cwd: process.cwd() }, 5_000)).toMatchObject({ estado: 'no-arranca' })
   })

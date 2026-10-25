@@ -30,7 +30,7 @@ export function FilaCuenta({ id, nombre, login, fila, entrar = true }: { id: str
           <chip.Icono className={cn('size-3.5', fila.estado === 'probando' && 'animate-spin')} strokeWidth={1.75} aria-hidden />{chip.texto}
         </span>
       </div>
-      {fila.estado === 'lista' && <p className="m-0 text-[12.5px] text-texto-3">Respondió en {(fila.ms / 1000).toFixed(1)} s: puede trabajar.</p>}
+      {fila.estado === 'lista' && <p className="m-0 text-[12.5px] text-texto-3">Respondió en {(fila.ms / 1000).toFixed(1)} s{fila.modelo ? <> con <code className="rounded-1 bg-s2 px-1 font-mono text-[11.5px]">{fila.modelo}</code>: su cuenta gratis estaba agotada y sigue con la tuya de otro proveedor</> : ''}. Puede trabajar.</p>}
       {fila.estado === 'sin-cuota' && <p className="m-0 text-[12.5px] text-texto-2">Su parte gratis o su saldo se agotó. Vuelve a probar más tarde, o entra en otro motor: el relevo salta solo al que esté listo.</p>}
       {(fila.estado === 'no-arranca' || fila.estado === 'error') && <p className="m-0 text-[12.5px] text-texto-3">{fila.motivo.slice(0, 160)}</p>}
       {fila.estado === 'entrar' && (
