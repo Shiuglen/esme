@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/pro
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
+import { editarTexto, notaDe } from './edicion'
 
 export type Clase = 'read' | 'search' | 'edit' | 'execute' | 'think'
 export type Manos = {
@@ -143,16 +144,21 @@ export function manosDe(m: Manos) {
       await writeFile(p, contenido)
       return `Escrito ${ruta} (${contenido.length} caracteres).`
     },
+    /** Con la escalera de tolerancia (edicion.ts); respeta el BOM y los finales de línea de Windows del fichero. */
     async editar({ ruta, viejo, nuevo, todas }: { ruta: string; viejo: string; nuevo: string; todas?: boolean }): Promise<string> {
       const p = await dentro(m.cwd, ruta)
-      const texto = await readFile(p, 'utf8')
-      const veces = viejo ? texto.split(viejo).length - 1 : 0
-      // lo que no puede salir bien se dice antes de pedirte permiso
-      if (!veces) throw new Error(`El trozo no aparece en ${ruta}: vuelve a leerlo y copia el texto exacto.`)
-      if (veces > 1 && !todas) throw new Error(`El trozo aparece ${veces} veces en ${ruta}: da más contexto para que sea único, o pide cambiarlas todas.`)
+      const crudo = await readFile(p, 'utf8')
+      const bom = crudo.startsWith('\uFEFF')
+      const cuerpo = bom ? crudo.slice(1) : crudo
+      const saltos = (cuerpo.match(/\n/g) ?? []).length
+      const crlf = saltos > 0 && (cuerpo.match(/\r\n/g) ?? []).length === saltos
+      const lf = (x: string) => x.replace(/\r\n/g, '\n')
+      // lo que no puede salir bien (iguales, no aparece, varias veces, ya hecho) se dice antes de pedirte permiso
+      const e = editarTexto(crlf ? lf(cuerpo) : cuerpo, lf(viejo), lf(nuevo), { ruta, todas })
       await permiso(`Editar ${ruta}`, 'edit')
-      await writeFile(p, todas ? texto.split(viejo).join(nuevo) : texto.replace(viejo, () => nuevo))
-      return `Editado ${ruta}${todas ? ` (${veces} veces)` : ''}.`
+      await writeFile(p, (bom ? '\uFEFF' : '') + (crlf ? e.texto.replace(/\n/g, '\r\n') : e.texto))
+      const nota = notaDe(e.nivel)
+      return `Editado ${ruta}${nota ? ` (${nota})` : ''}:\n${e.diff}`
     },
     async ejecutar({ orden }: { orden: string }): Promise<string> {
       await permiso(orden, 'execute')
