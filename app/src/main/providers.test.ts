@@ -7,6 +7,16 @@ describe('proveedores', () => {
     for (const id of ['ollama', 'llamacpp', 'opencode-zen', 'anthropic', 'openai', 'google', 'openrouter', 'deepseek', 'groq']) expect(ids).toContain(id)
     expect(PROVIDERS.find((p) => p.id === 'opencode-zen')!.baseURL).toBe('https://opencode.ai/zen/v1')
   })
+  it('escala a más IAs de golpe (xAI/Grok, Mistral, Together, Fireworks, Cerebras, Perplexity) por el dialecto OpenAI', () => {
+    const ids = PROVIDERS.map((p) => p.id)
+    for (const id of ['xai', 'mistral', 'together', 'fireworks', 'cerebras', 'perplexity']) expect(ids, id).toContain(id)
+    expect(PROVIDERS.find((p) => p.id === 'xai')!.baseURL).toBe('https://api.x.ai/v1')
+    expect(PROVIDERS.find((p) => p.id === 'fireworks')!.baseURL).toBe('https://api.fireworks.ai/inference/v1')
+    expect(PROVIDERS.find((p) => p.id === 'perplexity')!.baseURL).toBe('https://api.perplexity.ai')
+    // piden clave y la usan por el camino OpenAI-compatible (rama default de makeModel)
+    expect(() => makeModel('xai', 'grok', () => undefined)).toThrow(MissingKeyError)
+    expect(() => makeModel('xai', 'grok', () => 'xk')).not.toThrow()
+  })
 
   it('los locales no piden clave; los de pago fallan claro sin clave', () => {
     expect(() => makeModel('ollama', 'qwen', () => undefined)).not.toThrow()
