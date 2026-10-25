@@ -17,6 +17,7 @@ import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig
 import { anotarConsumo } from './ipc-proveedores'
 import { keys } from './keys'
 import { Taller, type MotorElegido } from './taller/taller'
+import { ordenarMotoresPorHistorial } from './taller/eleccion'
 import { argsInstalar, pathConPrefijo, prefijoMotores } from './motores/prefijo'
 import { borraPlantilla, guardaPlantilla, leePlantillas, type NuevaPlantilla } from './taller/plantillas'
 import { mcpParaTaller } from './herramientas/ipc'
@@ -271,9 +272,14 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     masMcp: () => { try { return mcpParaTaller() } catch { return [] } },
     resolverMotor: async (id) => { const m = await elegirMotor(id); return 'error' in m ? null : m },
     // El relevo automático (taller.ts): si un motor se queda sin cuota o sin cuenta, la tarea sigue con otro de los tuyos,
-    // instalado y que no pida tu aprobación, en el orden de la lista de motores.
+    // instalado y que no pida tu aprobación. No coge el primero de la lista: coge el que MÁS acierta según su
+    // historial real (eleccion.ts, el Tálamo de los motores); los nuevos arrancan en 0,5 y se prueban igual.
     siguienteMotor: async (excluir) => {
-      for (const m of await motoresTaller()) {
+      const todos = await motoresTaller()
+      const porMotor = taller ? (await taller.curva()).porMotor : []
+      const porId = new Map(todos.map((m) => [m.id, m]))
+      for (const id of ordenarMotoresPorHistorial(todos.map((m) => m.id), porMotor)) {
+        const m = porId.get(id)!
         if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion' || !cuentaUtil(m.id)) continue
         const e = await elegirMotor(m.id)
         if (!('error' in e)) return e
