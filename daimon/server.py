@@ -24,6 +24,7 @@ from .atlas import atlas_for
 from .gate import build_server, feedback_tool, remember_tool
 from .home import Home
 from .ingest import collect
+from .miembros import ErrEquipo, quien
 
 ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173", "app://daimon"}
 
@@ -77,10 +78,31 @@ class EventBus:
 PUBLICAS = ("/.well-known/agent-card.json", "/.well-known/agent.json")
 
 
+# Lo que puede tocar cada papel en una mente de equipo. Todo lo demás (absorber ficheros del
+# servidor, REA, olvidar, la voz, el MCP entero) es sólo del dueño: el servidor es suyo.
+_LECTOR = {("GET", "/health"), ("GET", "/taller/tablero"), ("POST", "/recall"), ("GET", "/memories"), ("GET", "/memory/*"),
+           ("GET", "/events"), ("GET", "/equipo/yo"), ("GET", "/equipo/miembros"), ("GET", "/taller/encargo")}
+_COLABORADOR = _LECTOR | {("POST", "/remember"), ("POST", "/feedback"), ("POST", "/taller/encargo"),
+                          ("POST", "/taller/encargo/*")}
+PERMISOS = {"lector": _LECTOR, "colaborador": _COLABORADOR}
+DUENO = {"id": "dueno", "nombre": "dueño", "papel": "dueño"}
+
+
+def _permitido(papel: str, metodo: str, ruta: str) -> bool:
+    if papel == "dueño":
+        return True
+    reglas = PERMISOS.get(papel, set())
+    if (metodo, ruta) in reglas:
+        return True
+    return any(r.endswith("/*") and m == metodo and ruta.startswith(r[:-1]) for m, r in reglas)
+
+
 class Guard(BaseHTTPMiddleware):
-    def __init__(self, app, token: str, hosts: set[str]):
+    def __init__(self, app, token: str, hosts: set[str], home: Home | None = None, equipo: bool = False):
         super().__init__(app)
-        self.token, self.hosts = token, hosts
+        self.token, self.hosts, self.home, self.equipo = token, hosts, home, equipo
+        self.altas: deque[float] = deque(maxlen=10)   # la puerta de alta no se deja aporrear
+
     async def dispatch(self, request: Request, call_next):
         host = (request.headers.get("host") or "").split(":")[0]
         if host not in self.hosts:
@@ -92,18 +114,32 @@ class Guard(BaseHTTPMiddleware):
             return Response(status_code=204, headers=_cors(origin))
         auth = request.headers.get("authorization", "")
         qtok = request.query_params.get("token") if request.url.path == "/events" else None
-        # La Agent Card es pública: sólo dice qué sabe hacer Esme, no lleva nada de tu memoria.
-        if request.url.path in PUBLICAS:
-            resp = await call_next(request)
-            for k, v in _cors(origin).items():
-                resp.headers[k] = v
-            return resp
-        if auth != f"Bearer {self.token}" and qtok != self.token:
-            return JSONResponse({"error": "token requerido"}, 401)
+        ruta = request.url.path
+        publica = ruta in PUBLICAS or (self.equipo and ruta == "/equipo/alta" and request.method == "POST")
+        if publica and ruta == "/equipo/alta":
+            ahora = time.monotonic()
+            if len(self.altas) == self.altas.maxlen and ahora - self.altas[0] < 60:
+                return JSONResponse({"error": "demasiados intentos: espera un minuto"}, 429)
+            self.altas.append(ahora)
+        if not publica:
+            dado = auth[7:] if auth.startswith("Bearer ") else (qtok or "")
+            if dado == self.token:
+                request.state.miembro = DUENO
+            elif self.equipo and self.home is not None and (m := quien(self.home, dado)):
+                if not _permitido(m["papel"], request.method, ruta):
+                    return JSONResponse({"error": f"tu papel ({m['papel']}) no permite esto"}, 403)
+                request.state.miembro = m
+            else:
+                return JSONResponse({"error": "token requerido"}, 401)
         resp = await call_next(request)
         for k, v in _cors(origin).items():
             resp.headers[k] = v
         return resp
+
+
+def _miembro(req: Request) -> dict:
+    """Quién hace la petición (lo deja el Guard); sin equipo, siempre el dueño."""
+    return getattr(req.state, "miembro", DUENO)
 
 
 def _cors(origin: str | None) -> dict:
@@ -117,7 +153,9 @@ def _event_dict(e) -> dict:
     return {"id": e.id, "text": e.text, "source": e.source, "kind": e.kind, "ts": e.ts, "trust": e.trust,            "compartment": e.compartment}
 
 
-def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, voz=None):
+def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, voz=None, equipo: bool = False):
+    """`equipo=True`: una mente compartida. Además del dueño (el token del arranque) entran los miembros
+    del equipo, cada uno con su token y su papel (daimon/miembros.py), y cada recuerdo dice quién lo puso."""
     from mcp.server.transport_security import TransportSecuritySettings
 
     bus, lock = EventBus(), threading.Lock()
@@ -148,10 +186,12 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     @mcp.custom_route("/remember", methods=["POST"])
     async def remember(req: Request):
         b = await req.json()
-        out = await locked(remember_tool)(home, b["text"], b.get("kind", "note"))
+        m = _miembro(req)
+        fuente = f"equipo:{m['id']}" if equipo else "mcp"
+        out = await locked(remember_tool)(home, b["text"], b.get("kind", "note"), fuente)
         if out.startswith("rechazado"):
             return JSONResponse({"error": out}, 400)
-        bus.publish({"type": "remember", "id": out})
+        bus.publish({"type": "remember", "id": out, **({"quien": m["nombre"]} if equipo else {})})
         return JSONResponse({"id": out})
 
     @mcp.custom_route("/feedback", methods=["POST"])
@@ -318,7 +358,9 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         from .taller_cola import ErrPuerta, entrar
         b = await req.json()
         try:
-            x = await locked(entrar)(home, b.get("texto"), titulo=b.get("titulo"), origen=str(b.get("origen", "fuera")))
+            # En un equipo el origen lo pone la puerta, no quien llama: nadie firma por otro.
+            origen = f"equipo:{_miembro(req)['nombre']}" if equipo else str(b.get("origen", "fuera"))
+            x = await locked(entrar)(home, b.get("texto"), titulo=b.get("titulo"), origen=origen)
         except ErrPuerta as e:
             return JSONResponse({"error": str(e)}, 400)
         bus.publish({"type": "taller:encargo", "id": x["id"], "titulo": x["titulo"]})
@@ -333,17 +375,47 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     @mcp.custom_route("/taller/encargo/{id}", methods=["POST"])
     async def taller_encargo_respuesta(req: Request):
         """La respuesta del creador: 'aceptado' o 'rechazado'. Lo aceptado lo crea la app, no la mente."""
-        from .taller_cola import ErrPuerta, responder
+        from .taller_cola import ErrPuerta, recoger, responder
         b = await req.json()
+        decision = str(b.get("decision", ""))
+        m = _miembro(req)
         try:
-            x = await locked(responder)(home, req.path_params["id"], str(b.get("decision", "")))
+            if equipo and decision == "aceptado":
+                # en un equipo, aceptar es RECOGER: quién lo pone la puerta
+                x = await locked(recoger)(home, req.path_params["id"], m["nombre"])
+            elif equipo and m["papel"] != "dueño":
+                return JSONResponse({"error": "sólo el dueño del equipo rechaza encargos"}, 403)
+            else:
+                x = await locked(responder)(home, req.path_params["id"], decision)
         except ErrPuerta as e:
             return JSONResponse({"error": str(e)}, 400)
         bus.publish({"type": "taller:encargo-respuesta", "id": x["id"], "estado": x["estado"]})
         return JSONResponse(x)
 
+    @mcp.custom_route("/taller/tablero", methods=["GET"])
+    async def taller_tablero(_: Request):
+        """El tablero del equipo: pendiente, en marcha (y quién) y lo hecho en la semana."""
+        from .taller_cola import tablero
+        return JSONResponse(await locked(tablero)(home))
+
+    @mcp.custom_route("/taller/encargo/{id}/hecho", methods=["POST"])
+    async def taller_encargo_hecho(req: Request):
+        """Quien recogió el encargo cuenta cómo acabó; lo hecho entra en la mente del equipo."""
+        from .taller_cola import ErrPuerta, terminar
+        b = await req.json()
+        m = _miembro(req)
+        try:
+            x = await locked(terminar)(home, req.path_params["id"], m["nombre"], str(b.get("resumen", "")),
+                                       dueno=m["papel"] == "dueño")
+        except ErrPuerta as e:
+            return JSONResponse({"error": str(e)}, 400)
+        texto = f"{x['por']} terminó el encargo del equipo «{x['titulo']}»: {x['resumen']}"
+        await locked(remember_tool)(home, texto, "taller", f"equipo:{m['id']}" if equipo else "taller")
+        bus.publish({"type": "taller:encargo-hecho", "id": x["id"], "quien": x["por"]})
+        return JSONResponse(x)
+
     @mcp.custom_route("/equipo", methods=["POST"])
-    async def equipo(req: Request):
+    async def equipo_aprender(req: Request):
         """Lo que la mente aprende del equipo: cada veredicto del creador es una lección."""
         from .equipo import aprender
         b = await req.json()
@@ -390,6 +462,53 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
             return JSONResponse({"error": "no hay nada que decir"}, 400)
         return Response(await con_voz(voz.decir)(texto), media_type="audio/wav")
 
+    # El equipo (sólo con equipo=True): alta con invitación, quién soy, quiénes somos, invitar y revocar.
+    if equipo:
+        from . import miembros as mb
+
+        @mcp.custom_route("/equipo/alta", methods=["POST"])
+        async def equipo_alta(req: Request):
+            b = await req.json()
+            try:
+                x = await locked(mb.alta)(home, str(b.get("codigo", "")))
+            except ErrEquipo as e:
+                return JSONResponse({"error": str(e)}, 400)
+            bus.publish({"type": "equipo:alta", "quien": x["miembro"]["nombre"]})
+            return JSONResponse({**x, "equipo": home.config.get("equipo_nombre", "")}, 201)
+
+        @mcp.custom_route("/equipo/yo", methods=["GET"])
+        async def equipo_yo(req: Request):
+            return JSONResponse({"yo": _miembro(req), "equipo": home.config.get("equipo_nombre", ""),
+                                 "memories": len(home.hippo)})
+
+        @mcp.custom_route("/equipo/miembros", methods=["GET"])
+        async def equipo_miembros(req: Request):
+            todo = await locked(mb.lista)(home)
+            if _miembro(req)["papel"] != "dueño":   # los demás ven quién es quién, no las invitaciones
+                return JSONResponse({"miembros": [{k: m[k] for k in ("id", "nombre", "papel")}
+                                                  for m in todo["miembros"] if not m["revocado"]]})
+            return JSONResponse(todo)
+
+        @mcp.custom_route("/equipo/invitar", methods=["POST"])
+        async def equipo_invitar(req: Request):
+            b = await req.json()
+            url = b.get("url") or home.config.get("equipo_url") or str(req.base_url)
+            try:
+                x = await locked(mb.invitar)(home, b.get("para", ""), url, b.get("papel", "colaborador"))
+            except ErrEquipo as e:
+                return JSONResponse({"error": str(e)}, 400)
+            return JSONResponse(x, 201)
+
+        @mcp.custom_route("/equipo/revocar", methods=["POST"])
+        async def equipo_revocar(req: Request):
+            b = await req.json()
+            try:
+                x = await locked(mb.revocar)(home, str(b.get("id", "")))
+            except ErrEquipo as e:
+                return JSONResponse({"error": str(e)}, 404)
+            bus.publish({"type": "equipo:revocado", "quien": x["nombre"]})
+            return JSONResponse(x)
+
     @mcp.custom_route("/events", methods=["GET"])
     async def events(_: Request):
         return StreamingResponse(bus.stream(), media_type="text/event-stream",
@@ -413,5 +532,5 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     app = mcp.streamable_http_app(
         stateless_http=True, json_response=True, host="127.0.0.1",
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
-    app.add_middleware(Guard, token=token, hosts=hosts)
+    app.add_middleware(Guard, token=token, hosts=hosts, home=home, equipo=equipo)
     return app, bus

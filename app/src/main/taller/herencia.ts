@@ -9,16 +9,20 @@
 // Si la mente no está (la app se está empezando, el servidor cayó), la tarea arranca igual: la
 // herencia es una mejora, nunca una condición.
 import { ClienteCerebro } from '../mente/cliente'
+import { equipoActivo } from '../equipo/activo'
+import { recordarConEquipo, type Equipo } from '../equipo/equipo'
 
 export type Mente = { url: string; token: string }
 export type Recuerdo = { texto: string; tokens: number; ids: string[] }
 
 /** Lo que la mente sabe del encargo. `null` si no hay nada que heredar. */
-export async function heredar(mente: Mente | null, consulta: string, o: { presupuesto?: number; fetch?: typeof fetch } = {}): Promise<Recuerdo | null> {
+export async function heredar(mente: Mente | null, consulta: string, o: { presupuesto?: number; fetch?: typeof fetch; equipo?: Equipo | null } = {}): Promise<Recuerdo | null> {
   if (!mente || !consulta.trim()) return null
   try {
     // por la puerta, como todo lo demás: el token y el reloj son de la puerta
-    const j = await new ClienteCerebro(mente, o.fetch).recordar(consulta, { budget: o.presupuesto ?? 0, who: 'taller' })
+    // y si estás en un equipo, también lo que tus compañeros compartieron
+    const equipo = o.equipo === undefined ? equipoActivo() : o.equipo
+    const j = await recordarConEquipo(new ClienteCerebro(mente, o.fetch), equipo, consulta, { budget: o.presupuesto ?? 0, who: 'taller' })
     const texto = (j.context ?? '').trim()
     if (!texto) return null
     return { texto, tokens: j.tokens ?? 0, ids: j.ids ?? [] }
