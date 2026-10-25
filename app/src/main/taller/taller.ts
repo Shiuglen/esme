@@ -309,7 +309,7 @@ export class Taller {
     const sig = await this.siguienteMotor(excluir).catch(() => null)
     if (this.cerrado || r.descartada) return
     if (!sig) {
-      this.registrar(r, { tipo: 'fallo', mensaje: 'No queda otro motor tuyo con cuenta y cuota para seguir: entra en uno (Taller › Motores) o pon una clave.' })
+      this.registrar(r, { tipo: 'fallo', mensaje: 'No queda otro motor tuyo con cuenta y cuota para seguir: entra en uno (Tienda › Agentes) o pon una clave.' })
       this.cambio(r, true)
       return
     }
