@@ -2,9 +2,11 @@
 // (SesionMotor), con el bucle de Esme dentro de la app. Anuncia sus modelos —con ellos el Taller cambia de modelo cuando
 // uno se agota—, guarda la conversación entre turnos, cancela con AbortSignal y lanza el error del proveedor tal cual
 // para que el Taller lo clasifique (cuota, ritmo, sesión) y haga lo suyo: otro modelo, esperar o el relevo.
-import { stepCountIs, streamText, type LanguageModel, type ModelMessage, type StopCondition, type ToolSet } from 'ai'
+import { generateText, stepCountIs, streamText, tool, type LanguageModel, type ModelMessage, type StopCondition, type ToolSet } from 'ai'
+import { z } from 'zod'
 import { entornoDelAgente } from '../motores/sesion-acp'
 import type { AbrirSesion, SesionMotor } from '../taller/taller'
+import { consultarModelos, elegirConsultados, type Generar } from './consulta'
 import { herramientasDeCodigo } from './herramientas'
 import type { Mente } from './mente'
 import { nuevoUso, Traductor } from './traductor'
@@ -20,13 +22,14 @@ export type DepsPropio = {
   modelos(): Promise<{ id: string; nombre: string }[]>   // ids «proveedor/modelo», lo gratis primero
   hacerModelo(id: string): LanguageModel
   correr?: Correr                                         // streamText; las pruebas dan uno falso
-  sistema?(cwd: string, o: { mente: boolean }): string
+  sistema?(cwd: string, o: { mente: boolean; consulta?: boolean }): string
+  generar?: Generar                                       // generateText: para consultar a otros modelos
   conectarMente?(mcp: { nombre: string; url: string; token: string }): Promise<Mente | null>   // tu cerebro, si está en marcha
   entorno?: Record<string, string>                        // el de las órdenes; si no, el del agente sin secretos
   pasos?: number
 }
 
-export function sistemaDe(cwd: string, o: { mente: boolean } = { mente: false }): string {
+export function sistemaDe(cwd: string, o: { mente: boolean; consulta?: boolean } = { mente: false }): string {
   return [
     `Eres Esme, la IA de tu creador. Ahora programas en la copia aislada de su proyecto (${cwd}): nada de lo que hagas toca su carpeta hasta que él lo apruebe.`,
     'Cómo trabajas:',
@@ -35,6 +38,7 @@ export function sistemaDe(cwd: string, o: { mente: boolean } = { mente: false })
     '- Verifica: si el proyecto tiene tests, build o linter, ejecútalos y arregla lo que rompas.',
     '- Si algo falla, lee el error y corrige la causa; no repitas lo mismo esperando otro resultado.',
     ...(o.mente ? ['- Tu creador tiene memoria propia: si una decisión depende de sus gustos, de lo que ya decidió o de su contexto, pregúntale a su mente con recordar antes de suponer.'] : []),
+    ...(o.consulta ? ['- Cuando dudes de algo importante (la causa de un fallo, un diseño, una decisión difícil), pide otros puntos de vista con consultar; luego decide tú.'] : []),
     '- Al terminar, di en pocas líneas qué cambiaste, cómo lo verificaste y qué queda pendiente. Responde en español.',
   ].join('\n')
 }
@@ -55,7 +59,19 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
   const mente = o.mcp && d.conectarMente ? await d.conectarMente(o.mcp).catch(() => null) : null
   const tools: ToolSet = { ...herramientasDeCodigo({ cwd: o.cwd, entorno: d.entorno ?? entornoDelAgente(o),
     pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }), ...(mente?.tools ?? {}) }
-  const sistema = (d.sistema ?? sistemaDe)(o.cwd, { mente: !!mente })
+  // «Tenerlos todos»: si hay otros modelos gratis, Esme puede consultarlos; lo que gastan suma al uso de la sesión
+  const generar: Generar = d.generar ?? ((x) => generateText(x))
+  const consulta = elegirConsultados(valores, actual, 1).length > 0
+  if (consulta) tools.consultar = tool({
+    description: 'Pide una segunda opinión a otros modelos (de otros proveedores) sobre algo difícil: la causa de un fallo, un diseño, una decisión. Devuelve lo que dice cada uno, firmado; decides tú. Para dudas de verdad, no para lo obvio.',
+    inputSchema: z.object({ pregunta: z.string().min(1).max(4000), contexto: z.string().max(20_000).optional() }),
+    execute: async ({ pregunta, contexto }) => {
+      const r = await consultarModelos({ pregunta, contexto, consultados: elegirConsultados(valores, actual, 3), hacerModelo: d.hacerModelo, generar })
+      uso.entrada += r.uso.entrada; uso.salida += r.uso.salida
+      return r.texto
+    },
+  })
+  const sistema = (d.sistema ?? sistemaDe)(o.cwd, { mente: !!mente, consulta })
   const correr: Correr = d.correr ?? ((x) => streamText(x))
   let ac: AbortController | null = null
   return {

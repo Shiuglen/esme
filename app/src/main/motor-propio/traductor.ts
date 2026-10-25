@@ -36,10 +36,10 @@ export class Traductor {
           estado: 'in_progress', ...(typeof input.ruta === 'string' ? { rutas: [input.ruta] } : {}) })
         return
       }
-      // de lo que devuelve una herramienta solo viaja lo que dijo una orden: lo leído pesa y no se pinta
+      // de lo que devuelve una herramienta solo viaja lo que dijo una orden o lo que opinaron otros modelos: lo leído pesa y no se pinta
       case 'tool-result':
         this.alEvento({ tipo: 'herramienta', id: String(x.toolCallId), estado: 'completed',
-          ...(x.toolName === 'ejecutar' && typeof x.output === 'string' ? { detalle: recorte(x.output) } : {}) })
+          ...((x.toolName === 'ejecutar' || x.toolName === 'consultar') && typeof x.output === 'string' ? { detalle: recorte(x.output) } : {}) })
         return
       case 'tool-error': this.alEvento({ tipo: 'herramienta', id: String(x.toolCallId), estado: 'failed', detalle: recorte(mensajeDe(x.error)) }); return
       case 'finish-step': {

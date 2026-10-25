@@ -7,7 +7,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
 
-export type Clase = 'read' | 'search' | 'edit' | 'execute'
+export type Clase = 'read' | 'search' | 'edit' | 'execute' | 'think'
 export type Manos = {
   cwd: string
   pedirPermiso(p: { titulo: string; clase: Clase }): Promise<boolean>
@@ -15,7 +15,7 @@ export type Manos = {
   ordenMs?: number
 }
 
-export const CLASE: Record<string, Clase> = { leer: 'read', listar: 'search', buscar: 'search', escribir: 'edit', editar: 'edit', ejecutar: 'execute', recordar: 'search' }
+export const CLASE: Record<string, Clase> = { leer: 'read', listar: 'search', buscar: 'search', escribir: 'edit', editar: 'edit', ejecutar: 'execute', recordar: 'search', consultar: 'think' }
 const ORDEN_MS = 120_000
 const MAX_SALIDA = 30_000
 const MAX_LECTURA = 200_000
@@ -35,6 +35,7 @@ export function tituloDe(nombre: string, input: unknown): string {
     case 'editar': return `Editar ${s('ruta')}`
     case 'ejecutar': return s('orden')
     case 'recordar': return `Recordar «${s('query')}»`
+    case 'consultar': { const q = s('pregunta'); return `Consultar a otros modelos: «${q.length > 80 ? `${q.slice(0, 79)}…` : q}»` }
     default: return nombre
   }
 }
