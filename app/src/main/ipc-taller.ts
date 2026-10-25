@@ -13,7 +13,7 @@ import { crearWhich, extsPlataforma } from './motores/which'
 import { guardarEntrada, leerEntradas } from './motores/entrada'
 import { prepararPath } from './motores/path-login'
 import { actualizar, versionDe } from './motores/actualizar'
-import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig } from './motores/sesion-acp'
+import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig, probarCuenta, type EstadoCuenta } from './motores/sesion-acp'
 import { anotarConsumo } from './ipc-proveedores'
 import { keys } from './keys'
 import { Taller, type MotorElegido } from './taller/taller'
@@ -219,6 +219,10 @@ async function elegirMotorSinEntrada(id: unknown): Promise<MotorElegido | { erro
 
 // ---------- El instalador y el puente del registro: el catálogo deja de mirar y empieza a hacer ----------
 const instancias = new Set<string>()
+// Lo que dijo la última prueba de cuenta de cada motor: el relevo no le pasa el testigo a uno que hace poco pedía entrar o
+// no tenía cuota (lo que no se ha probado sí cuenta: no se sabe que falle).
+const cuentasProbadas = new Map<string, { estado: EstadoCuenta['estado']; cuando: number }>()
+const cuentaUtil = (id: string) => { const c = cuentasProbadas.get(id); return !c || c.estado === 'lista' || Date.now() - c.cuando > 6 * 3600_000 }
 
 /** Instala de verdad un motor del registro en la carpeta de motores de Esme (`npm install -g --prefix …`, prefijo.ts):
  *  así un cambio de versión de Node no lo borra. El detalle corre en vivo. */
@@ -268,7 +272,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     // instalado y que no pida tu aprobación, en el orden de la lista de motores.
     siguienteMotor: async (excluir) => {
       for (const m of await motoresTaller()) {
-        if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion') continue
+        if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion' || !cuentaUtil(m.id)) continue
         const e = await elegirMotor(m.id)
         if (!('error' in e)) return e
       }
@@ -308,6 +312,18 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     if ('error' in m) return { ok: false, error: m.error }
     try { return { ok: true, metodos: await metodosDeEntrada({ comando: m.comando, args: m.args, cwd: tmpdir(), env: m.env }), actual: leerEntradas(ficheroEntradas())[m.id] ?? null } }
     catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  // La prueba de cuenta (sesion-acp.ts → probarCuenta): ¿este motor puede trabajar ahora mismo? Gasta una palabra.
+  ipcMain.handle('agentes:probar', async (_e, id: unknown): Promise<{ ok: true; cuenta: EstadoCuenta } | { ok: false; error: string }> => {
+    const m = await elegirMotor(id)
+    if ('error' in m) return { ok: false, error: m.error }
+    const cwd = await mkdtemp(join(tmpdir(), 'esme-cuenta-'))
+    try {
+      const cuenta = await probarCuenta({ comando: m.comando, args: m.args, cwd, env: m.env, ...(m.entrarCon ? { entrarCon: m.entrarCon } : {}) })
+      cuentasProbadas.set(m.id, { estado: cuenta.estado, cuando: Date.now() })
+      return { ok: true, cuenta }
+    } catch (e) { return { ok: false, error: mensaje(e) } }
+    finally { void rm(cwd, { recursive: true, force: true }).catch(() => {}) }
   })
   ipcMain.handle('agentes:entrar', async (_e, id: unknown, metodo: unknown) => {
     const m = await elegirMotorSinEntrada(id)

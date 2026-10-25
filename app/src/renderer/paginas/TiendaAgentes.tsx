@@ -3,6 +3,7 @@
 // Vienen del catálogo firmado (o de la colección de casa si no hay red), así que no son comandos sueltos: cada uno
 // viene con la firma de Esme, con su versión y con lo que trae. La ficha dice lo que hace, con qué herramientas
 // cuenta y qué necesita antes de poder usarlo. Nada se ejecuta sin que lo pidas.
+import { CuentasIA } from './CuentasIA'
 import { useEffect, useMemo, useState } from 'react'
 import { Bot, Check, CircleAlert, Download, LoaderCircle, Search, Sparkles, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -63,6 +64,8 @@ export function TiendaAgentes() {
           Los agentes que puedes usar en el Taller. Cada uno viene firmado con su versión y con lo que necesita.
         </p>
       </header>
+
+      <CuentasIA />
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex h-10 w-[320px] max-w-full items-center gap-2 rounded-full border border-linea px-3.5 focus-within:border-foco">

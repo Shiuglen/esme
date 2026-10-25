@@ -20,6 +20,7 @@ import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
 import { AvisoRelevo } from '../taller/AvisoRelevo'
+import { FilaCuenta } from '../paginas/CuentasIA'
 import { TarjetaRepeticion } from '../taller/Repeticion'
 import { FormaPlantilla } from '../taller/NuevaTarea'
 import { plantillaDeRepeticion } from '../../main/taller/de-repeticion'
@@ -193,6 +194,27 @@ function PiezaRelevo() {
   )
 }
 
+/** Tus cuentas de IA con los estados que dieron los motores reales el 24-oct (la prueba de cuenta, en entorno limpio). */
+function PiezaCuentas() {
+  const m = (id: string, terminal = false) => ({ id, nombre: id, descripcion: '', terminal })
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <section className="mx-auto max-w-[720px] rounded-4 border border-linea bg-s1/40 p-5">
+        <h3 className="m-0 text-[16px] font-medium text-texto">Tus cuentas</h3>
+        <p className="m-0 mt-1.5 text-[13px] text-texto-3">Listos: 1 de 6. Qué motores pueden trabajar ahora mismo.</p>
+        <ul className="m-0 mt-2 list-none p-0">
+          <FilaCuenta id="opencode" nombre="OpenCode" fila={{ estado: 'sin-cuota', motivo: 'Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going' }} />
+          <FilaCuenta id="cline" nombre="Cline" login="Pulsa «Entrar»: con tu cuenta de Cline o con tu suscripción de ChatGPT." fila={{ estado: 'entrar', motivo: 'Authentication required', metodos: [m('cline'), m('cline-pass'), m('openai-codex')] }} />
+          <FilaCuenta id="claude" nombre="Claude (adaptador)" login="Inicia sesión con tu cuenta de Claude en el Claude Code oficial (`claude /login`)." fila={{ estado: 'entrar', motivo: 'Authentication required', metodos: [] }} />
+          <FilaCuenta id="qwen-code" nombre="Qwen Code" login="Ejecuta `qwen` una vez en una terminal y entra con Qwen OAuth (gratis), o pon una clave compatible con OpenAI." fila={{ estado: 'entrar', motivo: 'Authentication required: Use Qwen Code CLI to authenticate first.', metodos: [m('openai')] }} />
+          <FilaCuenta id="gemini" nombre="Gemini CLI" login="Pulsa «Entrar» y elige tu cuenta de Google (o ejecuta `gemini` una vez y entra con Google)." fila={{ estado: 'entrar', motivo: 'Gemini API key is missing or not configured.', metodos: [m('oauth-personal'), m('gemini-api-key')] }} />
+          <FilaCuenta id="ejemplo" nombre="Un motor ya listo" fila={{ estado: 'lista', ms: 2400 }} />
+        </ul>
+      </section>
+    </div>
+  )
+}
+
 function PiezaArena() {
   const ahora = Date.now()
   const tarea = (id: string, rol: string, motor: string, modelo: string, mas: number, ficheros: string[], extra: object = {}): TareaTaller => ({
@@ -268,7 +290,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

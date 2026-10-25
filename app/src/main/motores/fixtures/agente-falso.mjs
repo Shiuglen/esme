@@ -27,6 +27,9 @@ new AgentSideConnection((conn) => ({
   async authenticate(p) { if (p.methodId !== 'falso-login') throw RequestError.invalidParams(undefined, 'método desconocido'); dentro = true; return {} },
   async cancel() {},
   async prompt(p) {
+    // FALSO_PROMPT_FALLA: abre sesión pero falla al preguntar (como el adaptador de Claude sin cuenta, u OpenCode agotado)
+    const falla = process.env.FALSO_PROMPT_FALLA
+    if (falla) throw (/authenticat/i.test(falla) ? RequestError.authRequired(undefined, falla) : RequestError.internalError(undefined, falla))
     const texto = p.prompt.map((b) => (b.type === 'text' ? b.text : '')).join('')
     const upd = (u) => conn.sessionUpdate({ sessionId: 's1', update: u })
     if (texto === 'morir') process.exit(3)
