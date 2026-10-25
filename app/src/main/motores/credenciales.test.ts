@@ -4,6 +4,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ajustesQwen, credencialesDe } from './credenciales'
+import type { ProviderId } from '../providers'
 
 describe('ajustesQwen', () => {
   it('escribe settings.json apuntando a OpenRouter, con la llave nombrada por env (nunca en disco)', async () => {
@@ -33,7 +34,7 @@ describe('credencialesDe', () => {
 })
 
 describe('tu OpenRouter también para OpenCode y para el Qwen local', () => {
-  const llavero = (id: 'openrouter') => (id === 'openrouter' ? 'sk-or-de-prueba' : undefined)
+  const llavero = (id: ProviderId) => (id === 'openrouter' ? 'sk-or-de-prueba' : undefined)
   it('OpenCode recibe tu llave por env: con ella ve los modelos de OpenRouter (372 medidos el 24-oct)', () => {
     expect(credencialesDe('opencode', llavero, '/tmp/m')).toMatchObject({ env: { OPENROUTER_API_KEY: 'sk-or-de-prueba' }, argsExtra: [] })
   })
@@ -44,5 +45,20 @@ describe('tu OpenRouter también para OpenCode y para el Qwen local', () => {
   })
   it('sin llave, nada', () => {
     expect(credencialesDe('opencode', () => undefined, '/tmp/m')).toBeNull()
+  })
+})
+
+describe('cualquier proveedor, no solo OpenRouter: Gemini con tu clave de Google', () => {
+  it('Gemini CLI recibe tu clave de Google por env (GEMINI_API_KEY)', () => {
+    const r = credencialesDe('gemini', (id) => (id === 'google' ? 'ya-de-prueba' : undefined), '/tmp/m')
+    expect(r).toMatchObject({ env: { GEMINI_API_KEY: 'ya-de-prueba' } })
+    expect(r!.nota.toLowerCase()).toContain('google')
+  })
+  it('sin clave de Google, Gemini no da credencial (entra por OAuth con tu cuenta)', () => {
+    expect(credencialesDe('gemini', () => undefined, '/tmp/m')).toBeNull()
+  })
+  it('Gemini usa su proveedor (google), no OpenRouter: una llave de OpenRouter no le sirve', () => {
+    const soloOpenRouter = (id: ProviderId) => (id === 'openrouter' ? 'sk-or' : undefined)
+    expect(credencialesDe('gemini', soloOpenRouter, '/tmp/m')).toBeNull()
   })
 })
