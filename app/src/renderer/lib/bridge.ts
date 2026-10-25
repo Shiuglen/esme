@@ -1,7 +1,7 @@
 import type { ModeloCatalogo } from '../../main/catalogo/modelsdev'
 import type { MotorACP } from '../../main/motores/acp-motores'
 import type { MotorTaller } from '../../main/ipc-taller'
-import type { EventoMotor as EventoTaller, OpcionConfig as OpcionMotor } from '../../main/motores/sesion-acp'
+import type { EventoMotor as EventoTaller, OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motores/sesion-acp'
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { Hilo, ResumenHilo, TurnoHilo } from '../../main/hilos/hilos'
 import type { RespuestaCatalogo } from '../../main/tienda/ipc'
@@ -17,6 +17,7 @@ import type { FinParlamento } from '../../main/taller/parlamento'
 
 export type { Rol }
 export type { Plantilla, NuevaPlantilla }
+export type { EstadoCuenta }
 export type ResultadoParlamento = FinParlamento | { ok: false; error: string }
 export type { Curva }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
@@ -219,6 +220,7 @@ type ElectronApi = {
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
     plantillas(): Promise<Plantilla[]>
+    probarCuenta(id: string): Promise<{ ok: true; cuenta: EstadoCuenta } | { ok: false; error: string }>
     guardarPlantilla(p: NuevaPlantilla): Promise<{ ok: true; id: string } | { ok: false; error: string }>
     borrarPlantilla(id: string): Promise<{ ok: true } | { ok: false; error: string }>
     versiones(): Promise<VersionAgente[]>; actualizar(id: string): Promise<{ ok: boolean; antes: string | null; despues: string | null; detalle: string }>
@@ -483,6 +485,7 @@ export const bridge = {
   taller: {
     motores: async (): Promise<MotorTaller[]> => (isElectron() ? window.daimon!.taller.motores() : []),
     plantillas: async (): Promise<Plantilla[]> => (isElectron() ? window.daimon!.taller.plantillas() : []),
+    probarCuenta: async (id: string) => (isElectron() ? window.daimon!.taller.probarCuenta(id) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
     guardarPlantilla: async (p: NuevaPlantilla) => (isElectron() ? window.daimon!.taller.guardarPlantilla(p) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
     borrarPlantilla: async (id: string) => (isElectron() ? window.daimon!.taller.borrarPlantilla(id) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
     // tus agentes al día (main/motores/actualizar.ts)

@@ -1,3 +1,4 @@
+import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
 import { enjaular } from './jaula'
 // Cliente ACP sobre stdio (ClientSideConnection del SDK): abre un motor, traduce sus eventos y reenvía permisos.
 import { spawn as spawnReal } from 'node:child_process'
@@ -47,11 +48,59 @@ export async function metodosDeEntrada(o: Pick<Opciones, 'comando' | 'args' | 'c
     const muerto = new Promise<never>((_, rej) => { hijo.on('error', rej); hijo.on('close', () => rej(new Error('El agente se cerró sin responder.'))) })
     const tarde = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('El agente no respondió a tiempo.')), 20_000))
     const ini = await Promise.race([conn.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: 'esme', version: '0.1.0' } }), muerto, tarde])
-    return (ini.authMethods ?? []).map((m) => {
-      const meta = (m as { _meta?: { type?: string } })._meta
-      return { id: m.id, nombre: m.name, descripcion: m.description ?? '', terminal: meta?.type === 'terminal' }
-    })
+    return aMetodos(ini.authMethods)
   } finally { if (hijo.exitCode === null && !hijo.killed) hijo.kill('SIGTERM') }
+}
+
+const aMetodos = (metodos: { id: string; name: string; description?: string | null }[] | undefined): MetodoEntrada[] =>
+  (metodos ?? []).map((m) => {
+    const meta = (m as { _meta?: { type?: string } })._meta
+    return { id: m.id, nombre: m.name, descripcion: m.description ?? '', terminal: meta?.type === 'terminal' }
+  })
+
+const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : String(e))
+
+export type EstadoCuenta =
+  | { estado: 'lista'; ms: number }
+  | { estado: 'entrar'; motivo: string; metodos: MetodoEntrada[] }
+  | { estado: 'sin-cuota'; motivo: string }
+  | { estado: 'no-arranca'; motivo: string }
+
+/** La prueba de cuenta (el `probe()` que Deska hace por instancia): abre el motor, una sesión en una carpeta vacía y una
+ *  pregunta mínima. Hay que preguntar: algún motor (el adaptador de Claude) abre la sesión sin cuenta y solo falla al
+ *  responder. Gasta lo mínimo de su cuota (una palabra), así que se lanza a mano, no sola. Según dónde y cómo falle:
+ *  lista · pide entrar (con sus métodos) · sin cuota · no arranca. */
+export async function probarCuenta(o: Pick<Opciones, 'comando' | 'args' | 'cwd' | 'env' | 'lanzar' | 'permitidas'> & { entrarCon?: string }, plazoMs = 60_000): Promise<EstadoCuenta> {
+  const inicio = Date.now()
+  let hijo: ReturnType<typeof spawnReal>
+  try { hijo = (o.lanzar ?? spawnReal)(o.comando, o.args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'ignore'] }) }
+  catch (e) { return { estado: 'no-arranca', motivo: mensajeDe(e) } }
+  hijo.stdin?.on('error', () => {})
+  const conn = new ClientSideConnection(() => ({ sessionUpdate: async () => {}, requestPermission: async () => ({ outcome: { outcome: 'cancelled' } }) }),
+    ndJsonStream(Writable.toWeb(hijo.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(hijo.stdout!) as ReadableStream<Uint8Array>))
+  let reloj: NodeJS.Timeout | undefined
+  const muerto = new Promise<never>((_, rej) => { hijo.on('error', rej); hijo.on('close', () => rej(new Error('El motor se cerró sin responder.'))) })
+  const tarde = new Promise<never>((_, rej) => { reloj = setTimeout(() => rej(new Error(`El motor no respondió en ${Math.round(plazoMs / 1000)} s.`)), plazoMs) })
+  muerto.catch(() => {}); tarde.catch(() => {})   // la carrera ya las atiende: que una perdedora no quede como rechazo suelto
+  const carrera = <T,>(p: Promise<T>) => Promise.race([p, muerto, tarde])
+  let metodos: MetodoEntrada[] = []
+  try {
+    const ini = await carrera(conn.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: 'esme', version: '0.1.0' } }))
+    metodos = aMetodos(ini.authMethods)
+    // como el Taller: si entraste con un método, cada sesión empieza llamándolo
+    if (o.entrarCon) await carrera(conn.authenticate({ methodId: o.entrarCon }))
+    const s = await carrera(conn.newSession({ cwd: o.cwd, mcpServers: [] }))
+    await carrera(conn.prompt({ sessionId: s.sessionId, prompt: [{ type: 'text', text: 'Responde solo con la palabra: ok' }] }))
+    return { estado: 'lista', ms: Date.now() - inicio }
+  } catch (e) {
+    const motivo = mensajeDe(e)
+    if (cuotaAgotada(motivo)) return { estado: 'sin-cuota', motivo }
+    if (necesitaSesion(motivo)) return { estado: 'entrar', motivo, metodos }
+    return { estado: 'no-arranca', motivo }
+  } finally {
+    clearTimeout(reloj)
+    if (hijo.exitCode === null && !hijo.killed) hijo.kill('SIGTERM')
+  }
 }
 
 export function traducirOpciones(cfg: SessionConfigOption[]): OpcionConfig[] {

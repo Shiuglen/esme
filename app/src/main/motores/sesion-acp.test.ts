@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { abrirSesionACP, metodosDeEntrada, ultimaPalabraDe, type EventoMotor } from './sesion-acp'
+import { abrirSesionACP, metodosDeEntrada, probarCuenta, ultimaPalabraDe, type EventoMotor } from './sesion-acp'
 
 const FALSO = fileURLToPath(new URL('./fixtures/agente-falso.mjs', import.meta.url))
 const base = (extra: Record<string, unknown> = {}) => {
@@ -177,5 +177,29 @@ describe('ultimaPalabraDe', () => {
   it('se conforma con lo último cuando nada explica', () => {
     expect(ultimaPalabraDe('una cosa\notra cosa')).toBe('otra cosa')
     expect(ultimaPalabraDe('   ')).toBe('')
+  })
+})
+
+describe('probarCuenta: saber si un motor tiene cuenta sin esperar a que una tarea muera', () => {
+  const probar = (env: Record<string, string>) => probarCuenta({ comando: process.execPath, args: [FALSO], cwd: process.cwd(), env }, 15_000)
+  it('abre sesión y responde: lista', async () => {
+    expect(await probar({})).toMatchObject({ estado: 'lista' })
+  })
+  it('no abre sesión sin entrar (como Cline): pide entrar y dice cómo', async () => {
+    const r = await probar({ FALSO_LOGIN: '1' })
+    expect(r).toMatchObject({ estado: 'entrar' })
+    expect(r.estado === 'entrar' ? r.metodos.map((m) => m.id) : []).toEqual(['falso-login', 'falso-terminal'])
+  })
+  it('abre sesión pero falla al preguntar sin cuenta (como el adaptador de Claude): pide entrar', async () => {
+    expect(await probar({ FALSO_PROMPT_FALLA: 'Authentication required' })).toMatchObject({ estado: 'entrar' })
+  })
+  it('la cuenta agotada (como OpenCode Zen): sin cuota', async () => {
+    expect(await probar({ FALSO_PROMPT_FALLA: 'Free usage limit reached. Subscribe to OpenCode Go to keep going' })).toMatchObject({ estado: 'sin-cuota' })
+  })
+  it('después de entrar con su método (como hace el Taller con entrarCon): lista', async () => {
+    expect(await probarCuenta({ comando: process.execPath, args: [FALSO], cwd: process.cwd(), env: { FALSO_LOGIN: '1' }, entrarCon: 'falso-login' }, 15_000)).toMatchObject({ estado: 'lista' })
+  })
+  it('un comando que no existe: no arranca', async () => {
+    expect(await probarCuenta({ comando: '/no/existe/motor-de-nadie', args: [], cwd: process.cwd() }, 5_000)).toMatchObject({ estado: 'no-arranca' })
   })
 })

@@ -52,3 +52,10 @@ describe('la cuenta del motor agotada: no es un tropiezo de un modelo', () => {
     expect(motorSinSalida('getaddrinfo ETIMEOUT')).toBe(false)
   })
 })
+
+describe('una clave que falta también pide al creador', () => {
+  it('Gemini sin cuenta: «API key is missing or not configured»', () => {
+    expect(necesitaSesion('Gemini API key is missing or not configured.')).toBe(true)
+    expect(motorSinSalida('Gemini API key is missing or not configured.')).toBe(true)
+  })
+})

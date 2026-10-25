@@ -23,7 +23,8 @@ export function sesionMuerta(motivo: string): boolean {
 
 /** Fallos que necesitan al creador (entrar en su cuenta): reintentarlos no arregla nada. */
 export function necesitaSesion(motivo: string): boolean {
-  return /auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required/i.test(motivo)
+  // y la clave que falta («Gemini API key is missing or not configured»): también la pone el creador
+  return /auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|api key (is )?(missing|not (set|configured))|missing (an? )?api key/i.test(motivo)
 }
 
 /** La cuenta del motor se quedó sin uso (lo gratis, los créditos o el saldo). No es el tropiezo de un modelo: es la
