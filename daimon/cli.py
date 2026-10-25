@@ -125,8 +125,25 @@ La memoria es tuya y se queda en tu equipo: nadie más la ve.
 """ % (home_path, home_path))
 
 
-def serve(home_path: Path, port: int = 0, token: str | None = None) -> None:
-    """Arranca el cerebro y anuncia por stdout una línea JSON {port, token} para quien lo lanzó (la app)."""
+def token_de_dueno(home_path: Path) -> str:
+    """El token del dueño de una mente de equipo: fijo entre arranques (el dueño lo guarda en su app),
+    en un fichero sólo legible por él. Se crea la primera vez."""
+    import os
+    import secrets
+    f = Path(home_path) / "dueno.token"
+    if not f.exists():
+        f.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+        os.chmod(f, 0o600)
+    return f.read_text(encoding="utf-8").strip()
+
+
+def serve(home_path: Path, port: int = 0, token: str | None = None, equipo: bool = False,
+          hosts: list[str] | None = None) -> None:
+    """Arranca el cerebro y anuncia por stdout una línea JSON {port, token} para quien lo lanzó (la app).
+
+    Con `equipo`, es una mente compartida: entran también los miembros (daimon/miembros.py). Sigue
+    escuchando sólo en 127.0.0.1: lo que la publica (con HTTPS) es el proxy de delante, y `hosts`
+    son los nombres por los que se la llama."""
     import fcntl
     import os
     import secrets
@@ -147,8 +164,8 @@ def serve(home_path: Path, port: int = 0, token: str | None = None) -> None:
     except OSError:
         print("daimon: ya hay un cerebro usando esta mente", file=sys.stderr)
         raise SystemExit(3)
-    token = token or secrets.token_urlsafe(24)
-    app, _ = create_app(Home(home_path), token)
+    token = token or (token_de_dueno(home_path) if equipo else secrets.token_urlsafe(24))
+    app, _ = create_app(Home(home_path), token, allowed_hosts=hosts, equipo=equipo)
     sock = socket.socket()
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("127.0.0.1", port))
@@ -200,6 +217,29 @@ def rea_shell_cmd(resto: list[str]) -> int:
     return rc
 
 
+def equipo_cmd(a) -> int:
+    """Invitar, ver y revocar sin servidor: escribe el mismo fichero que lee el servidor en marcha."""
+    from . import miembros as mb
+    home = Path(a.home)
+    home.mkdir(parents=True, exist_ok=True)
+    try:
+        if a.accion == "invitar":
+            cfg = home / "config.json"
+            url = a.url or (json.loads(cfg.read_text()).get("equipo_url") if cfg.exists() else None)
+            x = mb.invitar(home, a.para, url or "", a.papel, a.horas)
+            print(f"Invitación para {a.para} ({a.papel}), válida {a.horas:g} h y de un solo uso:\n\n{x['codigo']}\n")
+            print("Pásasela por un canal privado: quien la tenga entra en el equipo.")
+        elif a.accion == "lista":
+            print(json.dumps(mb.lista(home), ensure_ascii=False, indent=1))
+        elif a.accion == "revocar":
+            m = mb.revocar(home, a.id)
+            print(f"{m['nombre']} ya no puede entrar.")
+    except mb.ErrEquipo as e:
+        print(f"daimon: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "rea-shell":
@@ -215,6 +255,19 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--home", default="data/mente_v2")
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--token", default=None)
+    p.add_argument("--equipo", action="store_true", help="mente de equipo: entran también los miembros invitados")
+    p.add_argument("--host-permitido", action="append", default=[], help="nombre por el que se llama (repetible)")
+    p = sub.add_parser("equipo", help="el equipo de una mente compartida: invitar, ver y revocar")
+    p.add_argument("--home", default="data/mente_equipo")
+    eq = p.add_subparsers(dest="accion", required=True)
+    q = eq.add_parser("invitar", help="crea un código de invitación de un solo uso")
+    q.add_argument("--para", required=True)
+    q.add_argument("--url", default=None, help="la dirección del equipo (https://…); por defecto, la de la config")
+    q.add_argument("--papel", default="colaborador", choices=["colaborador", "lector"])
+    q.add_argument("--horas", type=float, default=72)
+    eq.add_parser("lista", help="quién está y qué invitaciones quedan")
+    q = eq.add_parser("revocar", help="quita la llave a una persona")
+    q.add_argument("id")
     p = sub.add_parser("bench-mine", help="mina preguntas reales de las sesiones")
     p.add_argument("--out", default="data/bench/minadas.jsonl")
     p.add_argument("sessions", nargs="+")
@@ -266,7 +319,9 @@ def main(argv: list[str] | None = None) -> None:
         build_server(Home(Path(a.home))).run("stdio")
     elif a.cmd == "serve":
         asegura_lente(Path(a.home))
-        serve(Path(a.home), a.port, a.token)
+        serve(Path(a.home), a.port, a.token, a.equipo, a.host_permitido)
+    elif a.cmd == "equipo":
+        raise SystemExit(equipo_cmd(a))
     elif a.cmd == "sueño":
         from .home import Home
         from .suenio import dormir
