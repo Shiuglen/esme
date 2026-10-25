@@ -37,3 +37,18 @@ describe('detectarMotores', () => {
     expect(r.every((m) => !m.instalado)).toBe(true)
   })
 })
+
+describe('lo comprobado de verdad el 24-oct (binario instalado y protocolo ACP respondiendo)', () => {
+  const de = (id: string) => MOTORES_ACP.find((m) => m.id === id)!
+  it('Gemini, Qwen y Claude ya no dicen «sin verificar» y llevan la fecha de la prueba', () => {
+    for (const id of ['gemini', 'qwen', 'claude']) {
+      expect(de(id).nota, id).not.toMatch(/sin verificar|no instalado aquí|no verificado con el binario/i)
+      expect(de(id).verificado >= '2026-10-24', id).toBe(true)
+    }
+  })
+  it('cada uno dice cómo se entra de verdad', () => {
+    expect(de('qwen').login).toMatch(/qwen/)
+    expect(de('gemini').login).toMatch(/Google/)
+    expect(de('claude').login).toMatch(/claude/)
+  })
+})
