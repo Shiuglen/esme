@@ -3,6 +3,7 @@ import type { MotorACP } from '../../main/motores/acp-motores'
 import type { MotorTaller } from '../../main/ipc-taller'
 import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motores/sesion-acp'
 import type { EstadoPlan } from '../../main/licencia/licencia'
+import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { Hilo, ResumenHilo, TurnoHilo } from '../../main/hilos/hilos'
 import type { RespuestaCatalogo } from '../../main/tienda/ipc'
 import type { VistaModulo } from '../../main/modulos/ipc'
@@ -98,7 +99,7 @@ export type UsoExterno = UsoExternoMain
 export type ConsumoConCoste = Consumo & { costeUSD: number }
 export type MotorDetectado = MotorACP & { instalado: boolean; ruta?: string }
 export type ResumenUso = ReturnType<RegistroUso['resumen']>
-export type { EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
+export type { EstadoEquipo, EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
 export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller, ConsejoTarea, TrazaTarea }
 export type ResultadoTaller = { ok: true } | { ok: false; error: string; ficheros?: string[] }
 /** Lo que devuelve el espejo: el informe (el texto) y sus cuentas. */
@@ -217,6 +218,7 @@ type ElectronApi = {
     desactiva(id: string): Promise<{ ok: true; modulos: VistaModulo[] } | { ok: false; error: string }>
   }
   hilos: { lista(): Promise<ResumenHilo[]>; leer(id: string): Promise<Hilo | null>; guardar(h: Hilo): Promise<boolean>; borrar(id: string): Promise<boolean>; buscar(q: string): Promise<(ResumenHilo & { trozo: string })[]>; nuevoId(): Promise<string> }
+  equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo> }
   licencia: { estado(): Promise<EstadoPlan>; activar(c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }>; quitar(): Promise<EstadoPlan> }
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
@@ -478,6 +480,11 @@ export const bridge = {
     borrar: async (id: string) => (isElectron() ? window.daimon!.hilos.borrar(id) : false),
     buscar: async (q: string) => (isElectron() ? window.daimon!.hilos.buscar(q) : []),
     nuevoId: async (): Promise<string> => (isElectron() ? window.daimon!.hilos.nuevoId() : `c-${Date.now().toString(36)}-web`),
+  },
+  equipo: {
+    estado: async (): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.estado() : { conectado: false }),
+    unirse: async (c: string): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.unirse(c) : { conectado: false, motivo: 'Solo en la app de escritorio.' }),
+    salir: async (): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.salir() : { conectado: false }),
   },
   licencia: {
     estado: async (): Promise<EstadoPlan> => (isElectron() ? window.daimon!.licencia.estado() : { plan: 'gratis', nombre: 'Gratis' }),

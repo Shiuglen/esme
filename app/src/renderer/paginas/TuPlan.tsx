@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { bridge, type EstadoPlan } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { ROTULO } from '../memoria/pintar'
+import { TuEquipo } from './TuEquipo'
 
 const PLANES = [
   { id: 'gratis', nombre: 'Gratis', para: 'Con tus propios motores: locales, por API o con tu suscripción.', precio: 'Sin coste' },
@@ -43,6 +44,8 @@ export function TuPlan() {
           <button type="button" onClick={quitar} className="mt-2 justify-self-start text-sm text-texto-3 underline decoration-linea-fuerte underline-offset-4 hover:text-texto">Quitar este código</button>
         )}
       </section>
+
+      <TuEquipo />
 
       <section className="grid gap-2">
         <label htmlFor="codigo-esme" className="text-sm font-medium text-texto">¿Tienes una invitación o una licencia?</label>
