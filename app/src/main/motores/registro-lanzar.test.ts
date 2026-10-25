@@ -1,6 +1,7 @@
+import { EventEmitter } from 'node:events'
 // El puente de arranque del registro: separa el paquete, encuentra el binario global y lo convierte en lanzable.
 import { describe, expect, it } from 'vitest'
-import { lanzarRegistro, paqueteDe, partesDe } from './registro-lanzar'
+import { lanzarRegistro, paqueteDe, partesDe, instaladosNpm } from './registro-lanzar'
 
 describe('paqueteDe y partesDe', () => {
   it('sacan el paquete crudo de la instalación del registro', () => {
@@ -47,5 +48,27 @@ describe('lanzarRegistro', () => {
 
     const sinInstalacion = await lanzarRegistro({ ...qwen, instalacion: null }, new Map())
     expect('error' in sinInstalacion && sinInstalacion.error).toContain('instalación automática')
+  })
+})
+
+describe('instaladosNpm también mira la carpeta de motores de Esme', () => {
+  const falso = (salida: string) => {
+    const vistos: string[][] = []
+    const lanzar = ((_c: string, args: string[]) => {
+      vistos.push(args)
+      const ee = new EventEmitter() as EventEmitter & { stdout: EventEmitter }
+      ee.stdout = new EventEmitter()
+      queueMicrotask(() => { ee.stdout.emit('data', salida); ee.emit('close', 0) })
+      return ee
+    }) as unknown as typeof import('node:child_process').spawn
+    return { lanzar, vistos }
+  }
+  it('sin prefijo pregunta al npm global; con prefijo, a la carpeta de Esme', async () => {
+    const { lanzar, vistos } = falso('/p/lib/node_modules/@qwen-code/qwen-code\n')
+    expect(await instaladosNpm(lanzar)).toBeInstanceOf(Map)
+    const m = await instaladosNpm(lanzar, '/p')
+    expect(vistos[0]).not.toContain('--prefix')
+    expect(vistos[1]).toEqual(expect.arrayContaining(['--prefix', '/p']))
+    expect(m.get('@qwen-code/qwen-code')).toBe('/p/lib/node_modules/@qwen-code/qwen-code')
   })
 })
