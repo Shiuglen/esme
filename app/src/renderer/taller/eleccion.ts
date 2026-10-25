@@ -5,6 +5,7 @@
 import type { TareaTaller } from '../lib/bridge'
 import { explicarError } from './vista'
 import type { MotorTaller, OpcionMotor } from '../lib/bridge'
+import { cuentaComoFallo, SIN_SALIDA_MS } from '../../main/taller/fallos'
 
 export type Candidato = { motor: string; motorNombre: string; modelo: string; modeloNombre: string; gratis: boolean }
 export type Veredicto = { motor: string; modelo: string | null; exito: boolean; error?: string; tarea?: string }
@@ -54,7 +55,8 @@ export function caidosDe(tareas: Pick<TareaTaller, 'inicio' | 'error' | 'opcione
  *  y de ésos se ocupa `noListos`. */
 export function fallosDe(tareas: Pick<TareaTaller, 'id' | 'motor' | 'modelo' | 'estado' | 'error' | 'inicio'>[]): Veredicto[] {
   return tareas
-    .filter((t) => t.estado === 'error' && !!t.motor && !!t.modelo)
+    // Solo lo que dice algo de la calidad del modelo: la cuota, la sesión, el ritmo o la red tienen su arreglo (fallos.ts)
+    .filter((t) => t.estado === 'error' && !!t.motor && !!t.modelo && (!t.error || cuentaComoFallo(t.error)))
     .sort((a, b) => b.inicio - a.inicio)
     .map((t) => ({ motor: t.motor, modelo: t.modelo, exito: false, error: t.error, tarea: t.id }))
 }
@@ -136,10 +138,10 @@ export function puedenHacer(o: {
   return elegirVarios(elegibles(cs, o.veredictos), o.veredictos, o.n ?? 3, { azar: o.azar })
 }
 
-/** Los motores que hoy no están listos, aprendido de su último intento real: si falló por la sesión o porque no existe en el
- *  equipo, no se ofrece en Automático y su botón dice por qué. En cuanto vuelve a funcionar una vez, vuelve a estar listo.
- *  Un límite de peticiones o un fallo de red es pasajero: no cuenta. */
-export function noListos(tareas: Pick<TareaTaller, 'motor' | 'motorNombre' | 'inicio' | 'estado' | 'error'>[]): Map<string, string> {
+/** Los motores que hoy no están listos, aprendido de su último intento real: si falló por la sesión, porque no existe en el
+ *  equipo o (6 h, como el relevo) porque se quedó sin cuota, no se ofrece en Automático y su botón dice por qué. En cuanto
+ *  vuelve a funcionar una vez, vuelve a estar listo. Un límite de peticiones o un fallo de red es pasajero: no cuenta. */
+export function noListos(tareas: Pick<TareaTaller, 'motor' | 'motorNombre' | 'inicio' | 'fin' | 'estado' | 'error'>[], ahora = Date.now()): Map<string, string> {
   const ultimo = new Map<string, (typeof tareas)[number]>()
   for (const t of tareas) {
     if (t.estado !== 'lista' && t.estado !== 'error') continue
@@ -151,6 +153,8 @@ export function noListos(tareas: Pick<TareaTaller, 'motor' | 'motorNombre' | 'in
     if (/ENOENT|not found|no se encuentra/i.test(t.error)) out.set(motor, 'No se encuentra en este equipo')
     else if (/dejó de responder|sin señales/i.test(t.error)) out.set(motor, 'Se quedó mudo la última vez')
     else if (explicarError(t.error, t.motorNombre, '')?.tipo === 'sesion') out.set(motor, `Inicia sesión en ${t.motorNombre}`)
+    // sin cuota: fuera las mismas 6 h que en el relevo; después su cuota pudo renovarse y vuelve a contar
+    else if (explicarError(t.error, t.motorNombre, '')?.tipo === 'cuota' && ahora - (t.fin ?? t.inicio) < SIN_SALIDA_MS) out.set(motor, `${t.motorNombre} se quedó sin cuota`)
   }
   return out
 }

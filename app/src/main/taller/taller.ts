@@ -9,7 +9,7 @@ import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
-import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta } from './fallos'
+import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
@@ -66,8 +66,6 @@ const MS_CUBO = 1500
 const MAX_EVENTOS = 4000
 // Relevos automáticos seguidos como mucho: si tres motores más tampoco pueden, la tarea se queda en error con su motivo.
 const MAX_RELEVOS_AUTO = 3
-// Cuánto se recuerda que un motor se quedó sin salida (lo gratis suele volver al día; la cuenta, cuando entras).
-const SIN_SALIDA_MS = 6 * 3600_000
 const MS_CAMBIO = 250
 const MS_GUARDADO = 500
 const ACTIVAS: EstadoTarea[] = ['preparando', 'trabajando', 'esperando']
@@ -875,7 +873,7 @@ export class Taller {
           this.cambio(r, true)
           continue
         }
-        const limite = /rate limit|too many requests|\b429\b|quota exceeded/i.test(motivo)
+        const limite = limiteDeRitmo(motivo)
         const muerta = sesionMuerta(motivo)
         const temporal = esTemporal(motivo) || (errorDelProveedor(motivo) && intento < 1)
         if (limite && !r.cancelado && !r.descartada && !this.cerrado) {

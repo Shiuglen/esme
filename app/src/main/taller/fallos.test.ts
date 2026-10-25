@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorDelProveedor, esTemporal, necesitaSesion, sesionMuerta, cuotaAgotada, motorSinSalida } from './fallos'
+import { errorDelProveedor, esTemporal, necesitaSesion, sesionMuerta, cuotaAgotada, motorSinSalida, limiteDeRitmo, cuentaComoFallo, SIN_SALIDA_MS } from './fallos'
 
 describe('qué fallos se van solos', () => {
   it('la red y el proveedor caídos son temporales', () => {
@@ -94,5 +94,40 @@ describe('gemini-cli, por dentro: entrar y el cupo diario', () => {
   })
   it('«Quota exceeded» a secas NO se da por agotada: puede ser un 429 por minuto', () => {
     expect(cuotaAgotada('Quota exceeded')).toBe(false)
+  })
+})
+
+// Una sola verdad sobre los errores: el Taller, la conversación, el relevo, Automático y la vista leen de aquí.
+describe('qué errores dicen algo de la CALIDAD de un motor', () => {
+  it('el límite de ritmo vive aquí (antes, una regex suelta en taller.ts)', () => {
+    expect(limiteDeRitmo('Internal error: Rate limit exceeded. Please try again later.')).toBe(true)
+    expect(limiteDeRitmo('429 Too Many Requests')).toBe(true)
+    expect(limiteDeRitmo('Quota exceeded')).toBe(true)   // el «Quota exceeded» a secas de Gemini: por minuto (vuelta 13)
+    expect(limiteDeRitmo('Free usage limit reached. Subscribe to OpenCode Go')).toBe(false)   // eso es la cuenta, no el ritmo
+  })
+  it('las 6 h sin salida son una sola constante', () => {
+    expect(SIN_SALIDA_MS).toBe(6 * 3600_000)
+  })
+  it('cuenta como fallo lo que es del motor: se negó, se cayó sin decidir, murió', () => {
+    expect(cuentaComoFallo('Falso se negó a hacer el encargo')).toBe(true)
+    expect(cuentaComoFallo('Internal error')).toBe(true)
+    expect(cuentaComoFallo('El motor terminó inesperadamente (código 3).')).toBe(true)
+  })
+  it('NO cuenta lo que tiene su propio arreglo: red, saturación, sesión caída, ritmo, cuota, entrar', () => {
+    for (const m of ['getaddrinfo ETIMEOUT opencode.ai', 'overloaded', 'La sesión del motor está cerrada.',
+      'Internal error: Rate limit exceeded.', 'Internal error: Free usage limit reached. Subscribe to OpenCode Go',
+      'The Claude account has no available quota.', 'Please run /login', 'No authentication method selected.',
+      'Internal error: 503 Service Unavailable']) expect(cuentaComoFallo(m), m).toBe(false)
+  })
+})
+
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+// Los mismos casos reales los comprueba la terminal (tests/test_curva_taller.py contra scripts/curva_taller.py):
+// si una regex se separa entre la app y la terminal, una de las dos pruebas cae.
+const CASOS = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../tests/fixtures/fallos/casos.json', import.meta.url)), 'utf8')) as { motivo: string; cuenta: boolean }[]
+describe('el mismo clasificador en la app y en la terminal (tests/fixtures/fallos/casos.json)', () => {
+  it('cada caso real se clasifica como en scripts/curva_taller.py', () => {
+    for (const c of CASOS) expect(cuentaComoFallo(c.motivo), c.motivo).toBe(c.cuenta)
   })
 })

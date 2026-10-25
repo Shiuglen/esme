@@ -157,3 +157,20 @@ describe('el router aprende de los fallos que ya sabemos', () => {
     expect(historial([{ motor: 'opencode', modelo: 'roto N', exito: false }], f)).toHaveLength(2)
   })
 })
+
+describe('una sola verdad sobre los errores (main/taller/fallos.ts)', () => {
+  const t = (motor: string, fin: number, estado: string, error?: string) => ({ id: `${motor}${fin}`, motor, motorNombre: motor, inicio: fin - 1, fin, estado, error }) as never
+  const H = 3600_000, ahora = 100 * H
+  it('el que se quedó sin cuota no está listo durante 6 h, como en el relevo; luego vuelve', () => {
+    const r = noListos([t('opencode', ahora - H, 'error', 'Internal error: Free usage limit reached. Subscribe to OpenCode Go'),
+      t('claude', ahora - 7 * H, 'error', 'The Claude account has no available quota.')], ahora)
+    expect(r.get('opencode')).toBe('opencode se quedó sin cuota')
+    expect(r.has('claude')).toBe(false)   // hace 7 h: su cuota pudo renovarse
+  })
+  it('fallosDe no castiga la CALIDAD de un modelo por cuota, sesión, ritmo o red; un «Internal error» sí cuenta', () => {
+    const tf = (id: string, error: string) => ({ id, motor: 'opencode', modelo: 'opencode/M', estado: 'error', error, inicio: 1 }) as Parameters<typeof fallosDe>[0][number]
+    const f = fallosDe([tf('a', 'Internal error: Free usage limit reached. Subscribe to OpenCode Go'), tf('b', 'Please run /login'),
+      tf('c', 'Internal error: Rate limit exceeded.'), tf('d', 'getaddrinfo ETIMEOUT opencode.ai'), tf('e', 'Internal error')])
+    expect(f.map((x) => x.tarea)).toEqual(['e'])
+  })
+})

@@ -5,6 +5,7 @@
 // Con eso se sabe si el equipo está mejorando o empeorando, motor a motor y día a día: la línea que
 // sube o baja cada noche. Antes esto era una creencia; ahora es un número.
 import type { Tarea, Veredicto } from './taller'
+import { cuentaComoFallo } from './fallos'
 
 export type CurvaDia = { dia: string; positivos: number; negativos: number; aciertos: number }
 /** Un grupo de tareas: las solas, o las que compartieron arena (dos agentes en el mismo encargo). */
@@ -20,6 +21,7 @@ export type CurvaMotor = {
   motor: string; tareas: number; terminadas: number; error: number; parada: number; trabajando: number
   herramientas: number; tokens: number; coste: number; ficheros: number
   veredictos: number; aciertos: number
+  fallos: number   // errores de CALIDAD (fallos.ts → cuentaComoFallo) en tareas sin veredicto: los que cuentan para el relevo
   aciertosPorTarea: number; herramientasPorTarea: number; tokensPorTarea: number; costePorTarea: number
 }
 export type Curva = {
@@ -68,7 +70,7 @@ export function curvaDe(datos: { tareas: Tarea[]; veredictos: Veredicto[]; fallo
   for (const t of tareas) {
     const m = motores.get(motorDe(t)) ?? {
       motor: motorDe(t), tareas: 0, terminadas: 0, error: 0, parada: 0, trabajando: 0,
-      herramientas: 0, tokens: 0, coste: 0, ficheros: 0, veredictos: 0, aciertos: 0,
+      herramientas: 0, tokens: 0, coste: 0, ficheros: 0, veredictos: 0, aciertos: 0, fallos: 0,
       aciertosPorTarea: 0, herramientasPorTarea: 0, tokensPorTarea: 0, costePorTarea: 0,
     }
     m.tareas++
@@ -101,13 +103,21 @@ export function curvaDe(datos: { tareas: Tarea[]; veredictos: Veredicto[]; fallo
     }
     return undefined
   }
+  const conVeredicto = new Set<string>()
   for (const v of veredictos) {
     const t = tareaDelVeredicto(v)
     if (!t) continue
     const m = motores.get(motorDe(t))
     if (!m) continue
+    conVeredicto.add(t.id)
     m.veredictos++
     if (v.exito) m.aciertos++
+  }
+  // Los fallos de calidad: tareas en error que dicen algo del motor (no la cuota, la sesión, el ritmo ni la red), y que no
+  // tienen ya su veredicto —esas cuentan una vez, por el veredicto—. Es lo mismo que cuenta Automático (fallosDe).
+  for (const t of tareas) {
+    if (t.estado !== 'error' || conVeredicto.has(t.id) || (t.error && !cuentaComoFallo(t.error))) continue
+    const m = motores.get(motorDe(t)); if (m) m.fallos++
   }
   for (const m of motores.values()) {
     m.aciertosPorTarea = m.tareas ? redondea(m.aciertos / m.tareas) : 0

@@ -6,12 +6,13 @@ import { ordenarMotoresPorHistorial, puntajeMotor } from '../../main/taller/elec
 
 export type UsoMotor = {
   id: string; nombre: string
-  tareas: number; aciertos: number; veredictos: number; errores: number; tokens: number; coste: number
-  fiabilidad: number   // la media suavizada del relevo: (aciertos+1)/(veredictos+2)
+  tareas: number; aciertos: number; veredictos: number; tokens: number; coste: number
+  errores: number   // los de CALIDAD (fallos.ts): la cuota agotada no cuenta, se ve en el botón, tachado 6 h
+  fiabilidad: number   // la media del relevo: Beta(aciertos+2, fallos+2), la misma creencia que Automático
   puedeRelevar: boolean   // como el relevo de verdad: ni los que piden aprobación ni los que no están listos
   noListo?: string
 }
-type Fila = Pick<CurvaMotor, 'motor' | 'tareas' | 'error' | 'tokens' | 'coste' | 'veredictos' | 'aciertos'>
+type Fila = Pick<CurvaMotor, 'motor' | 'tareas' | 'error' | 'fallos' | 'tokens' | 'coste' | 'veredictos' | 'aciertos'>
 
 /** Cada motor con lo que sabe Esme de él, en el orden en que el relevo los probaría: del que más acierta al que menos. */
 export function usoPorMotor(motores: { id: string; nombre: string; cumplimiento?: string }[], porMotor: Fila[], noListos: Map<string, string> = new Map()): UsoMotor[] {
@@ -23,7 +24,7 @@ export function usoPorMotor(motores: { id: string; nombre: string; cumplimiento?
     const noListo = noListos.get(id)
     return {
       id, nombre: m.nombre,
-      tareas: f?.tareas ?? 0, aciertos: f?.aciertos ?? 0, veredictos: f?.veredictos ?? 0, errores: f?.error ?? 0, tokens: f?.tokens ?? 0, coste: f?.coste ?? 0,
+      tareas: f?.tareas ?? 0, aciertos: f?.aciertos ?? 0, veredictos: f?.veredictos ?? 0, errores: f?.fallos ?? 0, tokens: f?.tokens ?? 0, coste: f?.coste ?? 0,
       fiabilidad: puntajeMotor(f),
       puedeRelevar: m.cumplimiento !== 'requiere-aprobacion' && !noListo,
       ...(noListo ? { noListo } : {}),

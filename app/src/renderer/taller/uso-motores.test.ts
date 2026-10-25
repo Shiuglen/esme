@@ -3,8 +3,8 @@ import { puntajeMotor } from '../../main/taller/eleccion'
 import { fraseUso, ordenRelevo, usoPorMotor } from './uso-motores'
 
 const motor = (id: string, cumplimiento = 'permitido') => ({ id, nombre: id.toUpperCase(), cumplimiento })
-const fila = (motor: string, veredictos: number, aciertos: number, extra: Partial<{ tareas: number; error: number; tokens: number; coste: number }> = {}) =>
-  ({ motor, veredictos, aciertos, tareas: extra.tareas ?? veredictos, error: extra.error ?? 0, tokens: extra.tokens ?? 0, coste: extra.coste ?? 0 })
+const fila = (motor: string, veredictos: number, aciertos: number, extra: Partial<{ tareas: number; error: number; fallos: number; tokens: number; coste: number }> = {}) =>
+  ({ motor, veredictos, aciertos, tareas: extra.tareas ?? veredictos, error: extra.error ?? 0, fallos: extra.fallos ?? extra.error ?? 0, tokens: extra.tokens ?? 0, coste: extra.coste ?? 0 })
 
 describe('el uso de cada motor, en el MISMO orden que el relevo', () => {
   it('ordena como el relevo: el bien probado antes que la racha corta, el nuevo neutro, el que falla al final', () => {
@@ -15,7 +15,7 @@ describe('el uso de cada motor, en el MISMO orden que el relevo', () => {
   it('lleva lo que gastó y falló, y su fiabilidad es la misma cuenta del relevo', () => {
     const [u] = usoPorMotor([motor('qwen')], [fila('qwen', 20, 18, { tokens: 12_400, coste: 0.031, error: 2, tareas: 22 })])
     expect(u).toMatchObject({ tareas: 22, aciertos: 18, veredictos: 20, errores: 2, tokens: 12_400, coste: 0.031 })
-    expect(u.fiabilidad).toBe(puntajeMotor({ motor: 'qwen', veredictos: 20, aciertos: 18 }))
+    expect(u.fiabilidad).toBe(puntajeMotor({ motor: 'qwen', veredictos: 20, aciertos: 18, fallos: 2 }))
   })
   it('un motor sin historia sale a cero y neutro (0,5)', () => {
     const [u] = usoPorMotor([motor('nuevo')], [])

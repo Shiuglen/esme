@@ -163,3 +163,20 @@ describe('el radar del error — listosPara', () => {
     expect(listosPara('opencode', [], new Map())).toBe(0)
   })
 })
+
+// Una sola verdad: el renderer clasifica con main/taller/fallos.ts (vuelta 13: los mensajes reales de Claude y Gemini).
+describe('explicarError habla con la misma voz que el Taller', () => {
+  it('la cuota agotada ya no se llama «temporal»: es la cuenta, y lo dice', () => {
+    for (const m of ['Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go',
+      'The Claude account has no available quota.', 'You have exhausted your daily quota on this model.'])
+      expect(explicarError(m, 'OpenCode', '')?.tipo, m).toBe('cuota')
+    expect(explicarError('The Claude account has no available quota.', 'Claude', '')?.titulo).toBe('Claude se quedó sin cuota')
+  })
+  it('reconoce los «entra en tu cuenta» reales de Claude y Gemini', () => {
+    for (const m of ['Please run /login', 'No authentication method selected.', 'Gemini API key is missing or not configured.'])
+      expect(explicarError(m, 'X', '')?.tipo, m).toBe('sesion')
+  })
+  it('el «Quota exceeded» a secas sigue siendo límite de ritmo (por minuto)', () => {
+    expect(explicarError('Quota exceeded', 'Gemini', '')?.tipo).toBe('limite')
+  })
+})
