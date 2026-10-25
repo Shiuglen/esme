@@ -15,7 +15,8 @@ export function AvisoRelevo({ t, onIrA }: { t: Pick<TareaTaller, 'relevoDe' | 'r
   return (
     <div role="status" className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-3 border border-acento/30 bg-acento-velo/50 px-4 py-2.5 text-[13px] text-texto-2">
       <Repeat2 className="size-4 shrink-0 text-acento" strokeWidth={1.75} aria-hidden />
-      <span className="min-w-0 flex-1">
+      {/* un ancho mínimo: sin él, en ventanas estrechas el texto se encogía a una palabra por línea en vez de bajar el botón */}
+      <span className="min-w-[10rem] flex-1">
         {t.relevoA ? 'El trabajo no se perdió: siguió solo con otro de tus motores, con los cambios que ya llevaba.'
           : 'Relevo automático: sigue el trabajo de una tarea cuyo motor se quedó sin cuota o sin cuenta.'}
       </span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidatosDe, caidosDe, elegibles, elegir, elegirVarios, fallosDe, historial, puedenHacer, semillado, type Candidato, noListos } from './eleccion'
+import { candidatosDe, caidosDe, elegibles, elegir, elegirVarios, fallosDe, historial, puedenHacer, salidaDe, semillado, type Candidato, noListos } from './eleccion'
 
 const opcionModelo = (ids: string[], actual = ids[0]) => ({ id: 'model', nombre: 'Model', actual, valores: ids.map((id) => ({ id, nombre: `opencode/${id.split('/')[1]} Nombre` })) })
 const motores = [{ id: 'opencode', nombre: 'OpenCode', instalado: true }, { id: 'cline', nombre: 'Cline', instalado: true }, { id: 'gemini', nombre: 'Gemini CLI', instalado: false }]
@@ -67,6 +67,35 @@ describe('los que sí pueden (tras una negativa)', () => {
     const r = puedenHacer({ motores, opciones, caidos: [], veredictos: vs, sin: { motor: 'opencode', modelo: 'opencode/negado-free' }, azar: semillado(11) })
     expect(r[0].modelo).toBe('opencode/bueno-free')
     expect(r[0].motivo).toContain('Acertó 4 de 4')
+  })
+})
+
+describe('quién puede seguir: nunca uno que no está listo', () => {
+  it('fuera los motores que no están listos (sin sesión, sin cuota): la misma verdad que Automático', () => {
+    const opciones = { opencode: [opcionModelo(['opencode/negado-free', 'opencode/otro-free'])], cline: [opcionModelo(['cline/a-free'])] }
+    const r = puedenHacer({ motores, opciones, caidos: [], veredictos: [], sin: { motor: 'opencode', modelo: 'opencode/negado-free' }, fuera: ['cline'] })
+    expect(r.map((x) => x.modelo)).toEqual(['opencode/otro-free'])
+  })
+})
+
+describe('cómo sigue una tarea en error', () => {
+  const t = (error: string, extra: object = {}) => ({ motor: 'opencode', modelo: 'opencode/m-free', motorNombre: 'OpenCode', estado: 'error', error, ...extra }) as never
+  const listos = new Map([['gemini', 'Inicia sesión en Gemini CLI']])
+  it('tras una negativa, otro modelo desde cero: fuera solo el par que se negó y los que no están listos', () => {
+    expect(salidaDe(t('OpenCode se negó a hacer el encargo'), listos)).toEqual({ como: 'reencarnar', sin: { motor: 'opencode', modelo: 'opencode/m-free' }, fuera: ['gemini'] })
+  })
+  it('tras la cuota o la cuenta, otro MOTOR con lo hecho: se agotó la cuenta entera, así que el suyo queda fuera', () => {
+    expect(salidaDe(t('Internal error: Free usage limit reached. Subscribe to OpenCode Go'), listos)).toEqual({ como: 'relevar', sin: { motor: 'opencode', modelo: 'opencode/m-free' }, fuera: ['gemini', 'opencode'] })
+    expect(salidaDe(t('Authentication required'), listos)?.como).toBe('relevar')
+  })
+  it('si el relevo ya siguió, no se ofrece otro: no se duplica el trabajo', () => {
+    expect(salidaDe(t('Internal error: Free usage limit reached. Subscribe to OpenCode Go', { relevoA: 'otra' }), listos)).toBeNull()
+  })
+  it('lo demás no se elige aquí: la red, el ritmo, un fallo cualquiera, o una tarea que no está en error', () => {
+    expect(salidaDe(t('getaddrinfo ETIMEOUT opencode.ai'), listos)).toBeNull()
+    expect(salidaDe(t('Rate limit exceeded'), listos)).toBeNull()
+    expect(salidaDe(t('se rompió el motor'), listos)).toBeNull()
+    expect(salidaDe(t('Internal error: Free usage limit reached', { estado: 'lista' }), listos)).toBeNull()
   })
 })
 

@@ -83,6 +83,7 @@ type Registro = {
   parcheInicial?: string   // el trabajo heredado (el testigo del parlamento): se aplica en la copia ANTES de encender al motor
   correccion?: string   // steering en caliente: lo que el creador corrigió mientras el motor trabajaba (varias se suman)
   enTurno?: boolean   // el motor ya tiene el mensaje (preguntar en vuelo): una corrección corta su turno; si no, viaja en él
+  relevando?: boolean   // pasando el testigo (el relevo automático o el tuyo): mientras tanto no se crea otro
 }
 
 const finCubo = (ms: number) => (Math.floor(ms / MS_CUBO) + 1) * MS_CUBO
@@ -335,29 +336,61 @@ export class Taller {
    *  hizo, como un relevo del parlamento. No se le pasa a un motor que ya se quedó sin salida en esta cadena ni en las
    *  últimas horas, y como mucho van MAX_RELEVOS_AUTO seguidos. Si no queda ninguno, la tarea se queda en error y lo dice. */
   private async relevoAutomatico(r: Registro, motivo: string): Promise<void> {
-    if (!this.siguienteMotor || this.cerrado) return
+    if (!this.siguienteMotor || this.cerrado || r.relevando) return
     const cadena = this.cadenaDe(r.tarea)
     if (cadena.length > MAX_RELEVOS_AUTO) return
-    const excluir = [...new Set([...cadena.map((t) => t.motor), ...this.sinSalidaRecientes()])]
-    const sig = await this.siguienteMotor(excluir).catch(() => null)
-    if (this.cerrado || r.descartada) return
-    if (!sig) {
-      this.registrar(r, { tipo: 'fallo', mensaje: 'No queda otro motor tuyo con cuenta y cuota para seguir: entra en uno (Tienda › Agentes) o pon una clave.' })
-      this.cambio(r, true)
-      return
-    }
+    r.relevando = true   // antes del primer await: un relevo a mano que llegue mientras tanto no crea otro
+    try {
+      const excluir = [...new Set([...cadena.map((t) => t.motor), ...this.sinSalidaRecientes()])]
+      const sig = await this.siguienteMotor(excluir).catch(() => null)
+      if (this.cerrado || r.descartada) return
+      if (!sig) {
+        this.registrar(r, { tipo: 'fallo', mensaje: 'No queda otro motor tuyo con cuenta y cuota para seguir: entra en uno (Tienda › Agentes) o pon una clave.' })
+        this.cambio(r, true)
+        return
+      }
+      await this.pasarTestigo(r, motivo, sig, 'automático')
+    } finally { r.relevando = false }
+  }
+
+  /** El relevo a mano: si la cuota o la cuenta dejó sin salida a un motor y el automático no pudo seguir (no quedaba otro
+   *  listo, o llegó al tope), eliges tú a quién pasarle el testigo. Es el mismo relevo —el parche real de la copia y la
+   *  evidencia, sin empezar de cero—, y una tarea se releva una sola vez: si ya siguió en otra, no se duplica el trabajo. */
+  async relevarA(id: string, motor: MotorElegido, config?: Record<string, string>): Promise<Tarea> {
+    const r = this.registro(id)
+    const t = r.tarea
+    if (r.relevando) throw new Error('Ya está pasando el testigo a otro motor: espera un momento.')
+    if (t.relevoA) throw new Error('Esta tarea ya siguió en otra: no se duplica el trabajo.')
+    if (t.estado !== 'error' || !t.error || !motorSinSalida(t.error)) throw new Error('Solo se releva una tarea que se quedó sin cuota o sin cuenta; para lo demás, reencárnala.')
+    if (motor.id === t.motor) throw new Error(`${motor.nombre} es el mismo motor que se quedó sin salida: elige otro.`)
+    r.relevando = true
+    try {
+      const nueva = await this.pasarTestigo(r, t.error, motor, 'a mano', config)
+      if (!nueva) throw new Error('La tarea se descartó mientras tanto: no queda trabajo que pasar.')
+      return nueva
+    } finally { r.relevando = false }
+  }
+
+  /** Pasa el testigo de `r` a `sig`: una tarea hermana que hereda el trabajo REAL (el parche de esta copia) y la evidencia
+   *  de lo que se hizo, como un relevo del parlamento. null si la tarea se descartó mientras se sacaba el parche. */
+  private async pasarTestigo(r: Registro, motivo: string, sig: MotorElegido, como: 'automático' | 'a mano', config?: Record<string, string>): Promise<Tarea | null> {
+    const cadena = this.cadenaDe(r.tarea)
     const parche = r.tarea.copia ? await this.copias.parche(r.tarea.copia).catch(() => '') : ''
+    if (this.cerrado || r.descartada) return null
     const evidencia = podarEvidencia({ resumen: r.textoUltimo, caido: motivo,
       ficheros: r.tarea.cambios?.lista?.map((f) => ({ nombre: f.ruta, mas: f.mas, menos: f.menos })) })
     const porque = cuotaAgotada(motivo) ? 'se quedó sin cuota' : 'necesita que entres en su cuenta'
-    const cabeza = `Relevo automático: ${r.tarea.motorNombre} ${porque}. Sigue el trabajo donde lo dejó: no empieces de cero.`
+    const cabeza = como === 'automático'
+      ? `Relevo automático: ${r.tarea.motorNombre} ${porque}. Sigue el trabajo donde lo dejó: no empieces de cero.`
+      : `Relevo: ${r.tarea.motorNombre} ${porque} y el creador te pasa su trabajo. Sigue el trabajo donde lo dejó: no empieces de cero.`
     const texto = `${cabeza}\n\n${encargoRelevo({ orden: cadena.length + 1, rol: '', motor: sig.id, encargo: baseDe(r.tarea.texto) }, evidencia)}`
     const nueva = this.crear({ motor: sig, carpeta: r.tarea.carpeta, texto, acceso: r.tarea.acceso, relevoDe: r.tarea.id,
-      titulo: `${(cadena[cadena.length - 1] ?? r.tarea).titulo} · relevo a ${sig.nombre}`,
+      titulo: `${(cadena[cadena.length - 1] ?? r.tarea).titulo} · relevo a ${sig.nombre}`, ...(config ? { config } : {}),
       ...(parche.trim() ? { parche } : {}), ...(r.tarea.origen ? { origen: r.tarea.origen } : {}) })
     r.tarea.relevoA = nueva.id
-    this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · relevo automático a ${sig.nombre}` })
+    this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · relevo ${como} a ${sig.nombre}` })
     this.cambio(r, true)
+    return nueva
   }
 
   /** La cadena de relevos de una tarea, de ella hacia atrás hasta la que empezó. */

@@ -20,7 +20,8 @@ import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
 import { AvisoRelevo } from '../taller/AvisoRelevo'
-import { Seguir } from '../taller/Detalle'
+import { Seguir, TarjetaError } from '../taller/Detalle'
+import { salidaDe, type Eleccion } from '../taller/eleccion'
 import { PanelConsejo } from '../taller/Consejo'
 import { Decision } from '../taller/Revision'
 import { LineaUso } from '../taller/UsoMotores'
@@ -200,6 +201,41 @@ function PiezaRelevo() {
 }
 
 /** Steering en caliente: el compositor del detalle con el motor trabajando (corrige sin parar), sin steering y quieto. */
+// La tarjeta del error con sus salidas (vuelta 22): tras la cuota sin relevo, a quién pasarle lo hecho; con relevo, nada que
+// repetir; la sesión la abres tú; tras una negativa, los que sí pueden. comoSigue sale de salidaDe, la lógica de verdad.
+function PiezaError() {
+  const [ultimo, setUltimo] = useState('')
+  const AGOTADO = 'Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go'
+  const tarea = (error: string, extra: Partial<TareaTaller> = {}) => ({ id: 'lab', titulo: 'Web de presentación', motor: 'opencode', modelo: 'opencode/ling-free',
+    motorNombre: 'OpenCode', estado: 'error', error, ...extra }) as unknown as TareaTaller
+  const eleccion = (motor: string, motorNombre: string, modelo: string, modeloNombre: string, aciertos: number, total: number): Eleccion =>
+    ({ motor, motorNombre, modelo, modeloNombre, gratis: true, aciertos, total, fallos: 0, motivo: `Acertó ${aciertos} de ${total}` })
+  const pueden = [eleccion('qwen', 'Qwen Code', 'qwen3-coder', 'Qwen3 Coder', 18, 20), eleccion('gemini', 'Gemini CLI', 'gemini-2.5-flash', 'Gemini 2.5 Flash', 4, 6)]
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[720px] gap-6">
+        {[
+          { titulo: 'Sin cuota y el relevo no pudo seguir: pásale lo hecho a otro', t: tarea(AGOTADO) },
+          { titulo: 'Sin cuota, pero el relevo ya siguió: nada que repetir', t: tarea(AGOTADO, { relevoA: 'otra' }) },
+          { titulo: 'Necesita que entres en tu cuenta', t: tarea('Please run /login', { motorNombre: 'Claude', motor: 'claude' }) },
+          { titulo: 'Se negó: los que sí pueden, desde cero', t: tarea('OpenCode se negó a hacer el encargo') },
+        ].map((c) => {
+          const salida = salidaDe(c.t, new Map())
+          return (
+            <section key={c.titulo} aria-label={c.titulo} className="vidrio rounded-4 border pb-3">
+              <p className="m-0 px-4 pt-3 text-[12px] text-texto-3">{c.titulo}</p>
+              <AvisoRelevo t={c.t} onIrA={(id) => setUltimo(`ir a ${id}`)} />
+              <TarjetaError t={c.t} login="claude /login" onTerminal={() => setUltimo('abrir una terminal')}
+                pueden={salida ? pueden : []} comoSigue={salida?.como} onElegir={(e) => setUltimo(`${salida?.como}: ${e.motorNombre} · ${e.modeloNombre}`)} />
+            </section>
+          )
+        })}
+        <p className="m-0 text-[12px] text-texto-3">Último: {ultimo || 'nada'}</p>
+      </div>
+    </div>
+  )
+}
+
 function PiezaCorregir() {
   const [ultimo, setUltimo] = useState('')
   const tarea = (estado: string) => ({ id: 'lab', titulo: 'Web de presentación', motorNombre: 'Gemini CLI', estado }) as unknown as TareaTaller
@@ -377,7 +413,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

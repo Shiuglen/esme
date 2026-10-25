@@ -5,7 +5,7 @@
 import type { TareaTaller } from '../lib/bridge'
 import { explicarError } from './vista'
 import type { MotorTaller, OpcionMotor } from '../lib/bridge'
-import { cuentaComoFallo, SIN_SALIDA_MS } from '../../main/taller/fallos'
+import { cuentaComoFallo, motorSinSalida, SIN_SALIDA_MS } from '../../main/taller/fallos'
 
 export type Candidato = { motor: string; motorNombre: string; modelo: string; modeloNombre: string; gratis: boolean }
 export type Veredicto = { motor: string; modelo: string | null; exito: boolean; error?: string; tarea?: string }
@@ -129,13 +129,27 @@ export function puedenHacer(o: {
   caidos: string[]
   veredictos: Veredicto[]
   sin?: { motor: string; modelo: string | null }
+  fuera?: string[]   // los motores que no se proponen: los que no están listos y, tras la cuota, el que se agotó
   n?: number
   azar?: () => number
 }): Eleccion[] {
   const cs = candidatosDe(o.motores, o.opciones, o.caidos).filter(
-    (c) => !(o.sin && c.motor === o.sin.motor && c.modelo === o.sin.modelo),
+    (c) => !(o.sin && c.motor === o.sin.motor && c.modelo === o.sin.modelo) && !o.fuera?.includes(c.motor),
   )
   return elegirVarios(elegibles(cs, o.veredictos), o.veredictos, o.n ?? 3, { azar: o.azar })
+}
+
+/** Cómo sigue una tarea en error, si toca elegir: tras una negativa, otro modelo desde cero (reencarnar: no hay trabajo que
+ *  heredar); tras la cuota o la cuenta, otro MOTOR con lo hecho (el relevo a mano: se agotó la cuenta entera, así que el
+ *  suyo queda fuera), salvo que el relevo ya siguiera. Nunca uno que no está listo: la misma verdad que Automático. */
+export function salidaDe(t: Pick<TareaTaller, 'motor' | 'modelo' | 'motorNombre' | 'estado' | 'error' | 'relevoA'>, listos: Map<string, string>):
+    { como: 'reencarnar' | 'relevar'; sin: { motor: string; modelo: string | null }; fuera: string[] } | null {
+  if (t.estado !== 'error' || !t.error) return null
+  const sin = { motor: t.motor, modelo: t.modelo ?? null }
+  const fuera = [...listos.keys()]
+  if (explicarError(t.error, t.motorNombre, '')?.tipo === 'negativa') return { como: 'reencarnar', sin, fuera }
+  if (motorSinSalida(t.error) && !t.relevoA) return { como: 'relevar', sin, fuera: [...new Set([...fuera, t.motor])] }
+  return null
 }
 
 /** Los motores que hoy no están listos, aprendido de su último intento real: si falló por la sesión, porque no existe en el
