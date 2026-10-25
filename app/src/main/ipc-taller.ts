@@ -400,6 +400,11 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:aplicar', (_e, id: unknown, forzar: unknown) => (idValido(id) ? t.aplicar(id, { forzar: forzar === true }) : entrada))
   // El consejo antes de aplicar: otros motores revisan el diff en paralelo; un bloqueo manda (taller.ts → consejo).
   ipcMain.handle('taller:consejo', (_e, id: unknown) => (idValido(id) ? t.consejo(id) : entrada))
+  // La traza: en qué se fue el tiempo de una tarea (taller.ts → traza). Solo el resumen cruza a la vista.
+  ipcMain.handle('taller:traza', async (_e, id: unknown) => {
+    if (!idValido(id)) return entrada
+    try { return { ok: true, traza: await t.traza(id) } } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
   ipcMain.handle('taller:deshacer', (_e, id: unknown) => (idValido(id) ? t.deshacer(id) : entrada))
   ipcMain.handle('taller:puntos', (_e, id: unknown) => (idValido(id) ? t.puntos(id) : entrada))
   ipcMain.handle('taller:deshacerTurno', (_e, id: unknown, sha: unknown) =>

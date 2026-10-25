@@ -21,6 +21,9 @@ import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
 import { AvisoRelevo } from '../taller/AvisoRelevo'
 import { Seguir, TarjetaError } from '../taller/Detalle'
+import { VistaDesglose } from '../taller/Desglose'
+import type { TrazaTarea } from '../lib/bridge'
+import type { BarraCascada, Cascada as DatosCascada } from '../../main/taller/traza'
 import { salidaDe, type Eleccion } from '../taller/eleccion'
 import { PanelConsejo } from '../taller/Consejo'
 import { Decision } from '../taller/Revision'
@@ -203,6 +206,68 @@ function PiezaRelevo() {
 /** Steering en caliente: el compositor del detalle con el motor trabajando (corrige sin parar), sin steering y quieto. */
 // La tarjeta del error con sus salidas (vuelta 22): tras la cuota sin relevo, a quién pasarle lo hecho; con relevo, nada que
 // repetir; la sesión la abres tú; tras una negativa, los que sí pueden. comoSigue sale de salidaDe, la lógica de verdad.
+// Una cascada creíble y siempre igual (semilla fija): herramientas de un turno real de arreglar un reloj.
+function cascadaDeMuestra(total: number, n: number, semilla: number, extra: Partial<DatosCascada> & { fijas?: BarraCascada[] }): DatosCascada {
+  let x = semilla
+  const azar = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }
+  const tipos = [['read', 'Leer src/App.tsx'], ['read', 'Leer src/reloj.ts'], ['search', 'Buscar «Date.now» en src'], ['edit', 'Editar src/reloj.ts'],
+    ['execute', 'pnpm vitest run reloj'], ['read', 'Leer package.json'], ['edit', 'Editar src/App.test.tsx'], ['fetch', 'Consultar la doc de Intl']]
+  const barras: BarraCascada[] = [...(extra.fijas ?? [])]
+  let t = 1500
+  while (barras.length < n) {
+    const [clase, titulo] = tipos[Math.floor(azar() * tipos.length)]
+    const ms = clase === 'execute' ? 4000 + azar() * 9000 : clase === 'search' ? 900 + azar() * 2500 : 200 + azar() * 1600
+    barras.push({ titulo, clase, desde: Math.round(t), ms: Math.round(ms), estado: 'completed' })
+    t += ms + 800 + azar() * (total / n)
+    if (t > total - 4000) t = 1500 + azar() * total * 0.8
+  }
+  const { fijas: _, ...resto } = extra
+  return { total, esperas: [], proveedor: [], silencios: [], omitidas: 0, ...resto, barras: barras.sort((a, b) => a.desde - b.desde) }
+}
+
+// El desglose de una tarea (vuelta 23): en qué se fue el tiempo, su cascada, sus herramientas y sus turnos.
+function PiezaDesglose() {
+  const conHora: TrazaTarea = {
+    conHoras: true,
+    tiempo: { modelo: 382_000, herramientas: 151_000, espera: 60_000, proveedor: 18_000 },
+    silencio: { ms: 150_000, despues: '«Leer src/App.tsx»' },
+    porClase: [{ clase: 'execute', veces: 23, fallidas: 2, ms: 98_000 }, { clase: 'edit', veces: 14, fallidas: 0, ms: 9_000 },
+      { clase: 'read', veces: 31, fallidas: 0, ms: 12_000 }, { clase: 'search', veces: 6, fallidas: 0, ms: 32_000 }],
+    lentas: [{ titulo: 'pnpm test', clase: 'execute', ms: 64_000 }, { titulo: 'Buscar «useEffect» en src', clase: 'search', ms: 21_000 }, { titulo: 'pnpm build', clase: 'execute', ms: 19_000 }],
+    fallidas: [{ titulo: 'pnpm test', clase: 'execute', detalle: 'FAIL src/App.test.tsx > el reloj marca la hora\nAssertionError: expected "12:00" to be "12:01"' },
+      { titulo: 'pnpm lint', clase: 'execute', detalle: 'src/App.tsx:14:3  error  React Hook useEffect has a missing dependency' }],
+    turnos: [
+      { n: 1, pedido: 'Arregla el reloj de la cabecera: va un minuto tarde', ms: 412_000, motivo: 'end_turn', error: null, herramientas: 52, fallidas: 2, tokens: { entrada: 184_000, salida: 9_200, pensamiento: 3_100 }, tiempo: null,
+        cascada: cascadaDeMuestra(412_000, 52, 7, { esperas: [[120_000, 180_000]], proveedor: [[60_000, 78_000]], silencios: [[200_000, 350_000]], fijas: [
+          { titulo: 'pnpm test', clase: 'execute', desde: 118_000, ms: 126_000, estado: 'failed', detalle: 'FAIL src/App.test.tsx > el reloj marca la hora\nAssertionError: expected "12:00" to be "12:01"' },
+          { titulo: 'pnpm lint', clase: 'execute', desde: 382_000, ms: 9_000, estado: 'failed', detalle: 'src/App.tsx:14:3  error  React Hook useEffect has a missing dependency' }] }) },
+      { n: 2, pedido: 'Ahora que el test pase también en CI', ms: 199_000, motivo: 'end_turn', error: null, herramientas: 22, fallidas: 0, tokens: { entrada: 61_000, salida: 2_400, pensamiento: 900 }, tiempo: null,
+        cascada: cascadaDeMuestra(199_000, 22, 42, { esperas: [[24_000, 39_000]], fijas: [
+          { titulo: 'pnpm test --run', clase: 'execute', desde: 24_000, ms: 64_000, estado: 'completed' }] }) },
+    ],
+  }
+  const deAntes: TrazaTarea = {
+    conHoras: false, tiempo: null, silencio: null, lentas: [],
+    porClase: [{ clase: 'execute', veces: 214, fallidas: 3, ms: null }, { clase: 'edit', veces: 199, fallidas: 0, ms: null }, { clase: 'read', veces: 110, fallidas: 0, ms: null }],
+    fallidas: [{ titulo: 'npm run build', clase: 'execute', detalle: 'exit 2' }, { titulo: 'npm test', clase: 'execute', detalle: '3 failed, 41 passed' },
+      { titulo: 'npm run lint', clase: 'execute' }],
+    turnos: Array.from({ length: 15 }, (_, i) => ({ n: i + 1, pedido: `Encargo número ${i + 1}`, ms: 60_000 * (i + 1), motivo: i === 9 ? null : 'end_turn',
+      error: i === 9 ? 'Internal error' : null, herramientas: 40, fallidas: i === 3 ? 1 : 0, tokens: null, tiempo: null, cascada: null })),
+  }
+  return (
+    <div className="h-full overflow-y-auto p-10">
+      <div className="mx-auto grid max-w-[720px] gap-6">
+        {[{ titulo: 'Con hora: en qué se fue el tiempo', traza: conHora }, { titulo: 'Una tarea de antes, sin hora', traza: deAntes }].map((c) => (
+          <section key={c.titulo} aria-label={c.titulo} className="vidrio rounded-4 border">
+            <p className="m-0 px-4 pt-3 text-[12px] text-texto-3">{c.titulo}</p>
+            <VistaDesglose traza={c.traza} />
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function PiezaError() {
   const [ultimo, setUltimo] = useState('')
   const AGOTADO = 'Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go'
@@ -413,7 +478,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

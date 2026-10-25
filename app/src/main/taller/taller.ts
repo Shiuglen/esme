@@ -13,6 +13,7 @@ import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuer
 import { esNegativaTexto } from './negativa'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
+import { trazaDe, type Traza } from './traza'
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
 import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
@@ -23,6 +24,8 @@ import { aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, export
 import { mensajeTurno, turnosDe } from './turnos'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
+/** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
+export type EventoGuardado = EventoMotor & { ts?: number }
 export type Permiso = { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }   // clase: read, edit, execute, fetch… (ACP)
 export type UsoTarea = { entrada: number; salida: number; pensamiento: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
 /** El consejo antes de aplicar (consejo.ts): quién revisó, qué dijo cada uno y la decisión. Caduca con el siguiente turno. */
@@ -63,6 +66,8 @@ type Mcp = { nombre: string; url: string; token: string }
 
 const CUBOS = 40
 const MS_CUBO = 1500
+// Los trozos de texto y de pensamiento llegan a decenas de miles por sesión: llevan hora con un latido, no uno a uno.
+const LATIDO_MS = 1000
 const MAX_EVENTOS = 4000
 // Relevos automáticos seguidos como mucho: si tres motores más tampoco pueden, la tarea se queda en error con su motivo.
 const MAX_RELEVOS_AUTO = 3
@@ -83,6 +88,8 @@ type Registro = {
   parcheInicial?: string   // el trabajo heredado (el testigo del parlamento): se aplica en la copia ANTES de encender al motor
   correccion?: string   // steering en caliente: lo que el creador corrigió mientras el motor trabajaba (varias se suman)
   enTurno?: boolean   // el motor ya tiene el mensaje (preguntar en vuelo): una corrección corta su turno; si no, viaja en él
+  ultimaHora?: number   // la hora del último evento que la llevó: un trozo de texto solo la lleva si ya pasó un latido
+  permisoDesde?: number   // cuándo se te pidió el permiso que espera: lo que te esperó queda en la traza
   relevando?: boolean   // pasando el testigo (el relevo automático o el tuyo): mientras tanto no se crea otro
 }
 
@@ -434,6 +441,10 @@ export class Taller {
     if (!r?.resolverPermiso) return
     const resolver = r.resolverPermiso
     r.resolverPermiso = undefined
+    // Tu respuesta y lo que te esperó, a la traza. 'cancelar' no la diste tú (parar, o llegó otro permiso): no se anota.
+    const p = r.tarea.permiso
+    if (p && opcion !== 'cancelar') this.registrar(r, { tipo: 'permiso', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}),
+      concedido: !!p.opciones.find((o) => o.id === opcion)?.tipo.startsWith('allow'), ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
     r.tarea.permiso = null
     if (r.tarea.estado === 'esperando') r.tarea.estado = 'trabajando'
     this.cambio(r, true)
@@ -677,12 +688,18 @@ export class Taller {
     return [...this.registros.values()].map((r) => instantanea(r.tarea)).sort((a, b) => b.inicio - a.inicio)
   }
 
-  async eventos(id: string): Promise<EventoMotor[]> {
+  async eventos(id: string): Promise<EventoGuardado[]> {
     const r = this.registro(id)
     if (!r.parcial) return [...r.eventos]
     let texto = ''
     try { texto = await readFile(this.archivoEventos(id), 'utf8') } catch { return [...r.eventos] }
-    return texto.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as EventoMotor] } catch { return [] } })
+    return texto.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as EventoGuardado] } catch { return [] } })
+  }
+
+  /** La traza de una tarea (traza.ts): en qué se fue el tiempo, qué gastó cada turno y qué falló. A la vista solo viaja el
+   *  resumen, no los miles de eventos (110.484 en la tarea más larga de este equipo: 22 ms). */
+  async traza(id: string): Promise<Traza> {
+    return trazaDe(await this.eventos(id))
   }
 
   async diff(id: string): Promise<{ texto: string; truncado: boolean }> {
@@ -755,14 +772,21 @@ export class Taller {
   private archivoEventos = (id: string) => join(this.dir, `${id}.jsonl`)
 
   // El grifo del Uso: al cerrar cada turno anota el delta de trabajo real del motor (lista, parada o fallo).
-  private anotarTurno(r: Registro): void {
-    if (!this.alAnotar || !r.motor) return
+  /** Lo que gastó el turno que acaba: la diferencia con lo anotado al cerrar el anterior. Lo mismo va al Uso y a la traza. */
+  private tokensDelTurno(r: Registro): { entrada: number; salida: number; pensamiento: number } {
     const t = r.tarea, e = r.usoEscrito ?? { entrada: 0, salida: 0, pensamiento: 0, contexto: 0 }
     const delta = { entrada: t.uso.entrada - e.entrada, salida: t.uso.salida - e.salida, pensamiento: (t.uso.pensamiento ?? 0) - e.pensamiento }
     const contexto = Math.max(0, (t.uso.contextoUsado ?? 0) - e.contexto)
-    r.usoEscrito = { entrada: t.uso.entrada, salida: t.uso.salida, pensamiento: t.uso.pensamiento ?? 0, contexto: t.uso.contextoUsado ?? 0, coste: t.uso.coste?.cantidad }
     // Motores que solo cuentan el contexto (el usage del ACP): los tokens leídos son el uso honesto que puede verse.
-    const entrada = delta.entrada > 0 ? delta.entrada : contexto
+    return { entrada: delta.entrada > 0 ? delta.entrada : contexto, salida: delta.salida, pensamiento: delta.pensamiento }
+  }
+
+  private anotarTurno(r: Registro): void {
+    const t = r.tarea, e = r.usoEscrito ?? { entrada: 0, salida: 0, pensamiento: 0, contexto: 0 }
+    const { entrada, ...delta } = this.tokensDelTurno(r)
+    // La referencia se mueve en cada turno, haya o no Uso conectado: si no, el turno siguiente se contaría desde el principio.
+    r.usoEscrito = { entrada: t.uso.entrada, salida: t.uso.salida, pensamiento: t.uso.pensamiento ?? 0, contexto: t.uso.contextoUsado ?? 0, coste: t.uso.coste?.cantidad }
+    if (!this.alAnotar || !r.motor) return
     if (entrada + delta.salida + delta.pensamiento <= 0) return
     // El coste en cambio: los motores lo mandan acumulado; solo se anota cuando difiere del ya escrito.
     const coste = t.uso.coste && t.uso.coste.cantidad > 0 && t.uso.coste.cantidad !== e.coste ? t.uso.coste : undefined
@@ -848,7 +872,7 @@ export class Taller {
       r.enTurno = true
       const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
       if (r.descartada || this.cerrado) return
-      this.registrar(r, { tipo: 'fin', motivo, ms: this.ahora() - r.inicioTurno })
+      this.registrar(r, { tipo: 'fin', motivo, ms: this.ahora() - r.inicioTurno, tokens: this.tokensDelTurno(r) })
       const cambios = await this.copias.cambios(t.copia).catch(() => null)
       t.cambios = cambios
       t.turnos++; t.fin = this.ahora()
@@ -956,7 +980,7 @@ export class Taller {
     this.responder(r.tarea.id, 'cancelar')   // si había otro pendiente, se cancela
     return new Promise((resolver) => {
       r.resolverPermiso = resolver
-      r.tarea.permiso = p; r.tarea.estado = 'esperando'
+      r.tarea.permiso = p; r.tarea.estado = 'esperando'; r.permisoDesde = this.ahora()
       this.cambio(r, true)
     })
   }
@@ -997,6 +1021,10 @@ export class Taller {
   // Guarda el evento en memoria y en el .jsonl, y lo emite.
   private registrar(r: Registro, e: EventoMotor): void {
     if (r.descartada || this.cerrado) return
+    // La hora: sin ella no se sabe en qué se fue el tiempo. Los trozos de texto y pensamiento, solo con un latido.
+    const ahora = this.ahora()
+    const trozo = e.tipo === 'texto' || e.tipo === 'pensamiento'
+    if (!trozo || r.ultimaHora === undefined || ahora - r.ultimaHora >= LATIDO_MS) { e = { ...e, ts: ahora } as EventoGuardado; r.ultimaHora = ahora }
     r.eventos.push(e)
     if (r.eventos.length > MAX_EVENTOS) { r.eventos.shift(); r.parcial = true }
     r.total ??= this.contarEventos(r.tarea.id)
