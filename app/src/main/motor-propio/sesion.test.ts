@@ -124,4 +124,30 @@ describe('Esme, motor propio: la sesión', () => {
     await sinMcp.s.preguntar('dos')
     for (const l of f.llamadas) { expect(Object.keys(l.tools)).not.toContain('recordar'); expect(l.system).not.toMatch(/recordar/) }
   })
+
+  it('«tenerlos todos»: con otros modelos gratis a mano puede consultarlos, y lo que gastan cuenta en su uso', async () => {
+    const generar = vi.fn(async () => ({ text: 'otra vista', usage: { inputTokens: 40, outputTokens: 5 } }))
+    let respuesta = '', sistema = ''
+    const correr: Correr = (o) => {
+      sistema = o.system
+      return { fullStream: (async function* () {
+        respuesta = await (o.tools.consultar as unknown as { execute(i: unknown, x: unknown): Promise<string> }).execute({ pregunta: '¿Por qué falla?' }, { toolCallId: 'c', messages: [] })
+        yield { type: 'finish-step', usage: { inputTokens: 10, outputTokens: 2 } }
+      })(), response: Promise.resolve({ messages: [] }) }
+    }
+    const { s, ev } = await abrir(correr, { generar, modelos: async () => [...MODELOS, { id: 'cerebras/llama3.1-8b#gratis', nombre: 'Llama 3.1 8B (gratis) · Cerebras' }] })
+    await s.preguntar('uno')
+    expect(respuesta).toContain('Llama 3.1 8B (gratis) · Cerebras')
+    expect(respuesta).toContain('otra vista')
+    expect(sistema).toMatch(/consultar/)
+    expect(ev.filter((e) => e.tipo === 'uso').at(-1)).toMatchObject({ entrada: 50, salida: 7 })   // 10 + 40 · 2 + 5
+  })
+
+  it('sin otros modelos gratis no hay a quién consultar: ni herramienta ni promesa en el prompt', async () => {
+    const f = falso([() => de(paso)])
+    const { s } = await abrir(f.correr, { generar: vi.fn() })   // Qwen gratis + Gemini de pago: nadie más gratis
+    await s.preguntar('uno')
+    expect(Object.keys(f.llamadas[0].tools)).not.toContain('consultar')
+    expect(f.llamadas[0].system).not.toMatch(/consultar/)
+  })
 })
