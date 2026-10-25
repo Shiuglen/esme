@@ -135,3 +135,41 @@ export function equipoDe(guardado: Guardado, http: typeof fetch = fetch): Equipo
   const conReloj: typeof fetch = (url, init) => http(url, { ...init, signal: AbortSignal.timeout(RELOJ_EQUIPO_MS) })
   return { cliente: new ClienteCerebro({ url: c.url, token: c.token }, conReloj), nombre: c.equipo }
 }
+
+// --- C3: el tablero del equipo ---------------------------------------------------------------------------------------
+
+/** El origen de una tarea nacida de un encargo del equipo: así, al terminar, se sabe a quién contárselo. */
+export const ORIGEN_EQUIPO = 'equipo:'
+export const encargoDeOrigen = (origen?: string) => (origen?.startsWith(ORIGEN_EQUIPO) ? origen.slice(ORIGEN_EQUIPO.length) : null)
+
+type TareaVista = { id: string; titulo: string; estado: string; origen?: string; motorNombre: string; cambios: { ficheros: number; mas: number; menos: number } | null }
+
+/** La frase que el equipo lee cuando terminas su encargo: qué motor lo hizo y qué tocó. Sin inventar nada. */
+export function resumenDe(t: TareaVista): string {
+  const c = t.cambios
+  const toco = c && c.ficheros ? `${c.ficheros} ${c.ficheros === 1 ? 'fichero' : 'ficheros'} (+${c.mas} −${c.menos})` : 'sin cambios en ficheros'
+  return `Hecho con ${t.motorNombre}: ${toco}. La tarea de Taller fue «${t.titulo}».`
+}
+
+/** Mira cada cambio de tarea: la primera vez que una tarea del equipo queda lista, se lo cuenta al tablero. Una vez. */
+export function vigiaTablero(equipo: () => Equipo | null) {
+  const contadas = new Set<string>()
+  return async (t: TareaVista) => {
+    const id = encargoDeOrigen(t.origen)
+    if (!id || t.estado !== 'lista' || contadas.has(t.id)) return
+    contadas.add(t.id)
+    const eq = equipo()
+    if (!eq) return
+    try { await eq.cliente.terminarEncargo(id, resumenDe(t)) } catch { contadas.delete(t.id) }   // si el equipo no está, se reintenta en el próximo cambio
+  }
+}
+
+/** Las palabras del equipo cuando dice que no («ya está recogido por Beto»), no el error técnico de la puerta. */
+export function motivoDe(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e)
+  const j = /respondió \d+: (\{.*\})/.exec(m)?.[1]
+  if (j) { try { const x = JSON.parse(j) as { error?: string }; if (x.error) return x.error } catch { /* sigue */ } }
+  if (/respondió 403/.test(m)) return 'Tu papel en el equipo no permite esto.'
+  if (/respondió 401/.test(m)) return 'El equipo ya no te deja entrar.'
+  return 'El equipo no respondió. Inténtalo en un momento.'
+}

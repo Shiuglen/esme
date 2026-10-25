@@ -80,9 +80,10 @@ PUBLICAS = ("/.well-known/agent-card.json", "/.well-known/agent.json")
 
 # Lo que puede tocar cada papel en una mente de equipo. Todo lo demás (absorber ficheros del
 # servidor, REA, olvidar, la voz, el MCP entero) es sólo del dueño: el servidor es suyo.
-_LECTOR = {("GET", "/health"), ("POST", "/recall"), ("GET", "/memories"), ("GET", "/memory/*"),
+_LECTOR = {("GET", "/health"), ("GET", "/taller/tablero"), ("POST", "/recall"), ("GET", "/memories"), ("GET", "/memory/*"),
            ("GET", "/events"), ("GET", "/equipo/yo"), ("GET", "/equipo/miembros"), ("GET", "/taller/encargo")}
-_COLABORADOR = _LECTOR | {("POST", "/remember"), ("POST", "/feedback"), ("POST", "/taller/encargo")}
+_COLABORADOR = _LECTOR | {("POST", "/remember"), ("POST", "/feedback"), ("POST", "/taller/encargo"),
+                          ("POST", "/taller/encargo/*")}
 PERMISOS = {"lector": _LECTOR, "colaborador": _COLABORADOR}
 DUENO = {"id": "dueno", "nombre": "dueño", "papel": "dueño"}
 
@@ -374,13 +375,43 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     @mcp.custom_route("/taller/encargo/{id}", methods=["POST"])
     async def taller_encargo_respuesta(req: Request):
         """La respuesta del creador: 'aceptado' o 'rechazado'. Lo aceptado lo crea la app, no la mente."""
-        from .taller_cola import ErrPuerta, responder
+        from .taller_cola import ErrPuerta, recoger, responder
         b = await req.json()
+        decision = str(b.get("decision", ""))
+        m = _miembro(req)
         try:
-            x = await locked(responder)(home, req.path_params["id"], str(b.get("decision", "")))
+            if equipo and decision == "aceptado":
+                # en un equipo, aceptar es RECOGER: quién lo pone la puerta
+                x = await locked(recoger)(home, req.path_params["id"], m["nombre"])
+            elif equipo and m["papel"] != "dueño":
+                return JSONResponse({"error": "sólo el dueño del equipo rechaza encargos"}, 403)
+            else:
+                x = await locked(responder)(home, req.path_params["id"], decision)
         except ErrPuerta as e:
             return JSONResponse({"error": str(e)}, 400)
         bus.publish({"type": "taller:encargo-respuesta", "id": x["id"], "estado": x["estado"]})
+        return JSONResponse(x)
+
+    @mcp.custom_route("/taller/tablero", methods=["GET"])
+    async def taller_tablero(_: Request):
+        """El tablero del equipo: pendiente, en marcha (y quién) y lo hecho en la semana."""
+        from .taller_cola import tablero
+        return JSONResponse(await locked(tablero)(home))
+
+    @mcp.custom_route("/taller/encargo/{id}/hecho", methods=["POST"])
+    async def taller_encargo_hecho(req: Request):
+        """Quien recogió el encargo cuenta cómo acabó; lo hecho entra en la mente del equipo."""
+        from .taller_cola import ErrPuerta, terminar
+        b = await req.json()
+        m = _miembro(req)
+        try:
+            x = await locked(terminar)(home, req.path_params["id"], m["nombre"], str(b.get("resumen", "")),
+                                       dueno=m["papel"] == "dueño")
+        except ErrPuerta as e:
+            return JSONResponse({"error": str(e)}, 400)
+        texto = f"{x['por']} terminó el encargo del equipo «{x['titulo']}»: {x['resumen']}"
+        await locked(remember_tool)(home, texto, "taller", f"equipo:{m['id']}" if equipo else "taller")
+        bus.publish({"type": "taller:encargo-hecho", "id": x["id"], "quien": x["por"]})
         return JSONResponse(x)
 
     @mcp.custom_route("/equipo", methods=["POST"])

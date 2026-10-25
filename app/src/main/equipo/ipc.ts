@@ -2,8 +2,8 @@
 // vive en el llavero; la ventana sólo ve nombres y estados.
 import { ipcMain } from 'electron'
 import { keys } from '../keys'
-import { fijarEquipo } from './activo'
-import { equipoDe, estado, salir, unirse, type Guardado } from './equipo'
+import { equipoActivo, fijarEquipo } from './activo'
+import { equipoDe, estado, motivoDe, salir, unirse, type Guardado } from './equipo'
 
 const guardado: Guardado = {
   leer: () => keys.get('equipo'),
@@ -16,6 +16,16 @@ export function registerEquipo() {
   ipcMain.handle('equipo:estado', () => estado(fetch, guardado))
   ipcMain.handle('equipo:unirse', (_e, codigo: string) => unirse(String(codigo ?? ''), fetch, guardado))
   ipcMain.handle('equipo:salir', () => salir(guardado))
+  // El tablero: lo que el equipo pide, recogerlo (lo haces en tu Taller, con tus motores) y dejar un encargo.
+  const conEquipo = async <T>(fn: (e: NonNullable<ReturnType<typeof equipoActivo>>) => Promise<T>) => {
+    const eq = equipoActivo()
+    if (!eq) return { ok: false as const, error: 'No estás en ningún equipo.' }
+    try { return { ok: true as const, dato: await fn(eq) } }
+    catch (e) { return { ok: false as const, error: motivoDe(e) } }
+  }
+  ipcMain.handle('equipo:tablero', () => conEquipo((e) => e.cliente.tablero()))
+  ipcMain.handle('equipo:recoger', (_e, id: unknown) => conEquipo((e) => e.cliente.responderEncargo(String(id ?? ''), 'aceptado')))
+  ipcMain.handle('equipo:encargar', (_e, texto: unknown, titulo: unknown) => conEquipo((e) => e.cliente.encargar(String(texto ?? ''), titulo ? String(titulo) : undefined)))
   // Compartir es un acto: sólo sube lo que la persona pulsa, con su texto tal cual.
   ipcMain.handle('equipo:compartir', async (_e, texto: unknown, kind: unknown) => {
     const eq = equipoDe(guardado)

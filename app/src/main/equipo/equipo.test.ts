@@ -112,3 +112,42 @@ describe('la mente de equipo junto a la tuya', () => {
     expect(h?.ids).toEqual(['a', 'equipo:b'])
   })
 })
+
+import { encargoDeOrigen, motivoDe, resumenDe, vigiaTablero } from './equipo'
+
+describe('el tablero del equipo', () => {
+  const tarea = (o: Partial<{ id: string; estado: string; origen: string }> = {}) => ({
+    id: 't1', titulo: 'Arregla el icono', estado: 'lista', origen: 'equipo:enc-1', motorNombre: 'Qwen Code',
+    cambios: { ficheros: 2, mas: 30, menos: 4 }, ...o })
+  it('sabe de qué encargo viene una tarea', () => {
+    expect(encargoDeOrigen('equipo:enc-1')).toBe('enc-1')
+    expect(encargoDeOrigen('fuera')).toBeNull()
+    expect(encargoDeOrigen(undefined)).toBeNull()
+  })
+  it('el resumen dice qué motor y qué tocó, sin inventar', () => {
+    expect(resumenDe(tarea())).toBe('Hecho con Qwen Code: 2 ficheros (+30 −4). La tarea de Taller fue «Arregla el icono».')
+    expect(resumenDe({ ...tarea(), cambios: null })).toMatch(/sin cambios en ficheros/)
+  })
+  it('cuenta al equipo una sola vez, sólo las tareas del equipo y sólo al quedar listas', async () => {
+    const contados: [string, string][] = []
+    const eq = { nombre: 'Esme', cliente: { terminarEncargo: async (id: string, r: string) => { contados.push([id, r]); return {} } } } as never
+    const vigia = vigiaTablero(() => eq)
+    await vigia(tarea({ estado: 'trabajando' }))
+    await vigia(tarea({ origen: 'fuera' }))
+    await vigia(tarea())
+    await vigia(tarea())
+    expect(contados.map((c) => c[0])).toEqual(['enc-1'])
+  })
+  it('si el equipo no estaba, lo vuelve a intentar en el siguiente cambio', async () => {
+    let intentos = 0
+    const eq = { nombre: 'Esme', cliente: { terminarEncargo: async () => { intentos++; if (intentos === 1) throw new Error('caído'); return {} } } } as never
+    const vigia = vigiaTablero(() => eq)
+    await vigia(tarea()); await vigia(tarea()); await vigia(tarea())
+    expect(intentos).toBe(2)
+  })
+  it('las palabras del equipo, no el error técnico', () => {
+    expect(motivoDe(new Error('el cerebro respondió 400: {"error": "Ese encargo ya está recogido por Beto."} (/taller/encargo/x)'))).toBe('Ese encargo ya está recogido por Beto.')
+    expect(motivoDe(new Error('el cerebro respondió 403: {"error":"x"'))).toBe('Tu papel en el equipo no permite esto.')
+    expect(motivoDe(new Error('el cerebro no está disponible (/taller/tablero)'))).toMatch(/no respondió/)
+  })
+})

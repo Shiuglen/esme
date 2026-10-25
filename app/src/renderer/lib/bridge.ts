@@ -4,6 +4,9 @@ import type { MotorTaller } from '../../main/ipc-taller'
 import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motores/sesion-acp'
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
+import type { EncargoFuera, Tablero } from '../../main/mente/cliente'
+export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
+const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
 import type { Hilo, ResumenHilo, TurnoHilo } from '../../main/hilos/hilos'
 import type { RespuestaCatalogo } from '../../main/tienda/ipc'
 import type { VistaModulo } from '../../main/modulos/ipc'
@@ -75,16 +78,8 @@ export type Repeticion = { titulo: string; veces: number; terminos: string[]; ej
 export type BorradorSkill = { nombre: string; descripcion: string; cuerpo: string }
 /** Una herramienta que el equipo echa de menos: la Forja puede fabricarla. */
 export type Necesidad = { titulo: string; fallo: string; veces: number; motores: string[]; herramienta: string; encargos: string[] }
-/** Un encargo que llegó de fuera y espera a que el creador lo apruebe (la puerta del Taller). */
-export type EncargoFuera = {
-  id: string
-  ts: number
-  titulo: string
-  texto: string
-  origen: string
-  estado: 'pendiente' | 'aceptado' | 'rechazado'
-  respondido: number | null
-}
+/** Un encargo que llegó de fuera (o, en un equipo, del tablero): el mismo tipo que da la puerta. */
+export type { EncargoFuera, Tablero }
 export type BrainInfo = { url: string | null; estado: EstadoMente }
 export type ProviderView = { id: string; label: string; local: boolean; needsKey: boolean; hasKey: boolean; retainsData: boolean | 'depends'; defaultModel?: string }
 export type AgentView = { id: string; label: string; installed: boolean; memory: boolean; note?: string }
@@ -218,7 +213,8 @@ type ElectronApi = {
     desactiva(id: string): Promise<{ ok: true; modulos: VistaModulo[] } | { ok: false; error: string }>
   }
   hilos: { lista(): Promise<ResumenHilo[]>; leer(id: string): Promise<Hilo | null>; guardar(h: Hilo): Promise<boolean>; borrar(id: string): Promise<boolean>; buscar(q: string): Promise<(ResumenHilo & { trozo: string })[]>; nuevoId(): Promise<string> }
-  equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo>; compartir(texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }> }
+  equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo>; compartir(texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }>
+    tablero(): Promise<ResultadoEquipo<Tablero>>; recoger(id: string): Promise<ResultadoEquipo<EncargoFuera>>; encargar(texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> }
   licencia: { estado(): Promise<EstadoPlan>; activar(c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }>; quitar(): Promise<EstadoPlan> }
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
@@ -486,6 +482,9 @@ export const bridge = {
     unirse: async (c: string): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.unirse(c) : { conectado: false, motivo: 'Solo en la app de escritorio.' }),
     salir: async (): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.salir() : { conectado: false }),
     compartir: async (texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }> => (isElectron() ? window.daimon!.equipo.compartir(texto, kind) : { ok: false, error: 'Solo en la app de escritorio.' }),
+    tablero: async (): Promise<ResultadoEquipo<Tablero>> => (isElectron() ? window.daimon!.equipo.tablero() : SOLO_ESCRITORIO_EQUIPO),
+    recoger: async (id: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.recoger(id) : SOLO_ESCRITORIO_EQUIPO),
+    encargar: async (texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.encargar(texto, titulo) : SOLO_ESCRITORIO_EQUIPO),
   },
   licencia: {
     estado: async (): Promise<EstadoPlan> => (isElectron() ? window.daimon!.licencia.estado() : { plan: 'gratis', nombre: 'Gratis' }),

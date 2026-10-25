@@ -55,9 +55,13 @@ export type EncargoFuera = {
   titulo: string
   texto: string
   origen: string
-  estado: 'pendiente' | 'aceptado' | 'rechazado'
+  estado: 'pendiente' | 'aceptado' | 'rechazado' | 'recogido' | 'hecho'
   respondido: number | null
+  por?: string        // en un equipo: quién lo recogió
+  resumen?: string    // y cómo acabó
+  terminado?: number
 }
+export type Tablero = { pendientes: EncargoFuera[]; en_marcha: EncargoFuera[]; hechos: EncargoFuera[] }
 
 /** Un fallo del cerebro, siempre con la misma forma (nunca una excepción suelta de fetch). */
 export type FalloCerebro = { ok: false; error: string }
@@ -93,6 +97,8 @@ export const RUTAS = {
   // la mente de un equipo (modo colaborador): darse de alta con una invitación y saber quién eres dentro
   equipoAlta: '/equipo/alta',
   equipoYo: '/equipo/yo',
+  tallerTablero: '/taller/tablero',
+  tallerHecho: '/taller/encargo/{id}/hecho',
 } as const
 
 const MS = 10_000
@@ -194,6 +200,21 @@ export class ClienteCerebro {
   /** La respuesta de la mente a un encargo de fuera; la tarea, si aceptas, la crea el Taller. */
   async responderEncargo(id: string, decision: 'aceptado' | 'rechazado'): Promise<EncargoFuera> {
     return this.llamar<EncargoFuera>(RUTAS.tallerRespuesta.replace('{id}', encodeURIComponent(id)), { method: 'POST', body: JSON.stringify({ decision }) })
+  }
+
+  /** Dejar un encargo en la puerta (en un equipo: en el tablero, firmado por la puerta). */
+  async encargar(texto: string, titulo?: string): Promise<EncargoFuera> {
+    return this.llamar<EncargoFuera>(RUTAS.tallerPendientes, { method: 'POST', body: JSON.stringify({ texto, ...(titulo ? { titulo } : {}) }) })
+  }
+
+  /** El tablero del equipo: pendiente, en marcha (y quién) y lo hecho en la semana. */
+  async tablero(): Promise<Tablero> {
+    return this.llamar<Tablero>(RUTAS.tallerTablero)
+  }
+
+  /** Contar al equipo cómo acabó un encargo que recogiste. */
+  async terminarEncargo(id: string, resumen: string): Promise<EncargoFuera> {
+    return this.llamar<EncargoFuera>(RUTAS.tallerHecho.replace('{id}', encodeURIComponent(id)), { method: 'POST', body: JSON.stringify({ resumen }) })
   }
 
   /** El Tálamo compone el contexto con presupuesto: lo que entra en el prompt. */

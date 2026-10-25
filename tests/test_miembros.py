@@ -175,3 +175,55 @@ def test_el_cli_invita_y_el_servidor_lo_acepta(tmp_path, capsys):
         assert c.post("/equipo/alta", json={"codigo": codigo}).status_code == 201
     assert equipo_cmd(SimpleNamespace(home=str(tmp_path), accion="invitar", para="Ana", url=None,
                                       papel="colaborador", horas=72)) == 2   # sin dirección no hay invitación
+
+
+# --- C3: el tablero del equipo ---------------------------------------------------------------
+
+ENCARGO = "Arregla el icono del instalador de Windows, que sale pixelado"
+
+
+def test_tablero_dejar_recoger_y_terminar(equipo):
+    c, home = equipo
+    ana, beto = _h(_alta(c, "Ana")["token"]), _h(_alta(c, "Beto")["token"])
+    eid = c.post("/taller/encargo", json={"texto": ENCARGO}, headers=ana).json()["id"]
+    assert [x["id"] for x in c.get("/taller/tablero", headers=beto).json()["pendientes"]] == [eid]
+    r = c.post(f"/taller/encargo/{eid}", json={"decision": "aceptado"}, headers=beto)
+    assert r.status_code == 200 and r.json()["estado"] == "recogido" and r.json()["por"] == "Beto"
+    # nadie más lo recoge, y sólo Beto cuenta cómo acabó
+    assert c.post(f"/taller/encargo/{eid}", json={"decision": "aceptado"}, headers=ana).status_code == 400
+    assert c.post(f"/taller/encargo/{eid}/hecho", json={"resumen": "hecho"}, headers=ana).status_code == 400
+    r = c.post(f"/taller/encargo/{eid}/hecho", json={"resumen": "Nuevo icono de 256 px en build/icons"}, headers=beto)
+    assert r.status_code == 200 and r.json()["estado"] == "hecho"
+    t = c.get("/taller/tablero", headers=ana).json()
+    assert t["pendientes"] == [] and t["hechos"][0]["por"] == "Beto"
+    # lo hecho entra en la mente del equipo, firmado
+    hits = c.get("/memories", params={"q": "icono instalador"}, headers=ana).json()
+    assert any("Beto terminó" in h["text"] and h["source"].startswith("equipo:") for h in hits)
+
+
+def test_un_colaborador_no_rechaza_y_un_lector_no_recoge(equipo):
+    c, _ = equipo
+    ana = _h(_alta(c, "Ana")["token"])
+    lia = _h(_alta(c, "Lía", "lector")["token"])
+    eid = c.post("/taller/encargo", json={"texto": ENCARGO}, headers=ana).json()["id"]
+    assert c.post(f"/taller/encargo/{eid}", json={"decision": "rechazado"}, headers=ana).status_code == 403
+    assert c.post(f"/taller/encargo/{eid}", json={"decision": "aceptado"}, headers=lia).status_code == 403
+    assert c.get("/taller/tablero", headers=lia).status_code == 200
+
+
+def test_sin_equipo_aceptar_sigue_siendo_aceptar(tmp_path):
+    home = Home(tmp_path, encoder=fake_encoder(32))
+    app, _ = create_app(home, TOKEN, allowed_hosts=["testserver"])
+    with TestClient(app) as c:
+        eid = c.post("/taller/encargo", json={"texto": ENCARGO}, headers=_h(TOKEN)).json()["id"]
+        assert c.post(f"/taller/encargo/{eid}", json={"decision": "aceptado"}, headers=_h(TOKEN)).json()["estado"] == "aceptado"
+
+
+def test_limpiar_no_suelta_lo_que_esta_en_marcha(tmp_path):
+    from daimon import taller_cola as tc
+    class H:  # noqa: D401
+        path = tmp_path
+    x = tc.entrar(H, ENCARGO, ahora=1000.0)
+    tc.recoger(H, x["id"], "Beto", ahora=1001.0)
+    tc.limpiar(H, ahora=1000.0 + 3 * 86400)
+    assert tc.tablero(H, ahora=1000.0 + 3 * 86400)["en_marcha"][0]["por"] == "Beto"
