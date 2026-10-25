@@ -365,6 +365,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   })
   ipcMain.handle('taller:roles', () => t.roles())
   ipcMain.handle('taller:seguir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.seguir(id, texto)) : entrada))
+  // Steering en caliente: corregir al motor mientras trabaja, sin perder lo hecho (taller.ts → corregir).
+  ipcMain.handle('taller:corregir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.corregir(id, texto)) : entrada))
   // El parlamento: relevos reales de 2 a 5, cada uno con su oficio y su motor (la elección la hace el creador).
   ipcMain.handle('taller:parlamentar', async (_e, p: unknown) => {
     if (!parlamentoValido(p)) return entrada

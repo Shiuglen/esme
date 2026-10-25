@@ -120,6 +120,7 @@ export function useTaller() {
       return r.tarea.id
     },
     seguir: async (id: string, texto: string) => hecho(await bridge.taller.seguir(id, texto)),
+    corregir: async (id: string, texto: string) => hecho(await bridge.taller.corregir(id, texto)),
     responder: (id: string, opcion: string) => { void bridge.taller.responder(id, opcion) },
     parar: async (id: string) => hecho(await bridge.taller.parar(id)),
     descartar: async (id: string) => hecho(await bridge.taller.descartar(id), 'Copia descartada: su carpeta y su rama ya no existen.'),
