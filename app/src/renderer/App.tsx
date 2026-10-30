@@ -57,7 +57,9 @@ export function App() {
     const guardado = cargar<Historial | null>('pieles', null), ok = guardado && validarPiel(guardado.actual)
     const sanas = (l: unknown) => (Array.isArray(l) ? l : []).flatMap((x) => { const r = validarPiel(x); return r.ok ? [r.piel] : [] })
     if (guardado && ok && ok.ok) return { actual: ok.piel, pasado: sanas(guardado.pasado), futuro: sanas(guardado.futuro) }
-    const estilo = cargar<EstiloId>('estilo', 'esmeralda'), gustos = cargar<Gustos>('gustos', { tono: 165, papel: 30, fuerza: 70 })
+    // sin piel ni estilo guardados (la primera vez), la de casa tal cual: un estilo por defecto le taparía sus colores
+    const estilo = cargar<EstiloId | null>('estilo', null), gustos = cargar<Gustos>('gustos', { tono: 165, papel: 30, fuerza: 70 })
+    if (estilo === null) return historialDe(PIEL_BASE)
     return historialDe({ ...PIEL_BASE, nombre: estilo === 'propio' ? 'Mi estilo' : PIEL_BASE.nombre,
       color: estilo === 'propio' ? { tipo: 'gustos', gustos } : { tipo: 'estilo', estilo } })
   })
@@ -312,8 +314,10 @@ export function App() {
         onTema={() => setTema((t) => (t === 'noche' ? 'dia' : 'noche'))} onBuscar={() => setPaleta(true)} paletaAbierta={paleta}
         taller={{ trabajando: tl.tareas.filter((t) => t.estado === 'trabajando' || t.estado === 'preparando').length, esperando: tl.tareas.filter((t) => t.estado === 'esperando').length }}
         onTaller={() => ir('taller')} />
-      <main className="relative min-h-0 overflow-hidden">
-        <div className={cn('absolute inset-0 transition-opacity duration-500', tapada && 'opacity-40', piel.portada === 'mando' && seccion === 'inicio' && 'opacity-0')}>
+      <main className={cn('relative min-h-0 overflow-hidden', piel.fondo === 'paisaje' && 'ventanal')}>
+        {/* con el paisaje de fondo, la red solo se ve en Memoria: ahí es la protagonista; en el resto taparía el mundo */}
+        <div className={cn('absolute inset-0 transition-opacity duration-500', tapada && 'opacity-40', piel.portada === 'mando' && seccion === 'inicio' && 'opacity-0',
+          piel.fondo === 'paisaje' && seccion !== 'memoria' && 'pointer-events-none opacity-0')}>
           <RedNeuronal ref={redRef} atlas={atlas} tema={tema} recordados={recordados} onPick={(id) => { setEnfocado(id); if (seccion !== 'memoria') ir('memoria') }}
             adornos={seccion === 'memoria'} hueco={hueco} />
         </div>

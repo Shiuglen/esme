@@ -5,7 +5,9 @@
 import { NeuroNoise, PaperTexture } from '@paper-design/shaders-react'
 import { useEffect, useState } from 'react'
 import type { EstadoSenal } from '../marca/SenalVista'
+import type { FondoPiel } from '../tinta/piel'
 import { anguloSol } from '../tinta/sol'
+import { Paisaje } from './Paisaje'
 
 const LUZ: Record<EstadoSenal, { brillo: number; velocidad: number; opacidad: number }> = {
   reposo: { brillo: 0, velocidad: 0, opacidad: 0 },
@@ -14,8 +16,9 @@ const LUZ: Record<EstadoSenal, { brillo: number; velocidad: number; opacidad: nu
 }
 
 /** El fondo obedece a la piel: «liso» no pinta nada (el color de fondo y cero GPU), «aurora» es un resplandor quieto de CSS
- *  y «papel» es el papel con fibras y tu sol, ahora en los colores de la piel. De noche, al pensar, se enciende la luz. */
-export function FondoVivo({ tema, estado, fondo = 'aurora', clave = '' }: { tema: 'noche' | 'dia'; estado: EstadoSenal; fondo?: 'liso' | 'aurora' | 'papel'; clave?: string }) {
+ *  «papel» es el papel con fibras y tu sol, ahora en los colores de la piel, y «paisaje» es el mundo pintado de Ventanal,
+ *  que sigue tu hora. De noche, al pensar, se enciende la luz (salvo en el paisaje, que ya tiene su cielo). */
+export function FondoVivo({ tema, estado, fondo = 'aurora', clave = '' }: { tema: 'noche' | 'dia'; estado: EstadoSenal; fondo?: FondoPiel; clave?: string }) {
   const [activo, setActivo] = useState(() => (typeof document === 'undefined' ? true : document.hasFocus() && !document.hidden))
   const [quieto] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [sol, setSol] = useState(() => anguloSol(new Date()))
@@ -39,13 +42,14 @@ export function FondoVivo({ tema, estado, fondo = 'aurora', clave = '' }: { tema
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-0" style={{ background: 'var(--fondo)' }}>
       {fondo === 'aurora' && <div className="fondo-aurora absolute inset-0" />}
+      {fondo === 'paisaje' && <Paisaje tema={tema} />}
       {fondo === 'papel' && (
         <PaperTexture className="absolute inset-0 size-full" fit="cover" scale={1} speed={0} angle={sol} seed={7}
           colorBack={c.fondo} colorPaper={c.hoja} colorShadow={c.sombra} blending={1} distortion={tema === 'dia' ? 0.15 : 0.1}
           roughness={tema === 'dia' ? 0.32 : 0.28} roughnessSize={0.45} fiber={tema === 'dia' ? 0.55 : 0.45} fiberSize={0.45} folds={0.08} foldSizeX={1} foldSizeY={1}
           wrinkles={0.14} wrinkleSize={0.7} crumples={0} crumpleCount={6} drops={0} />
       )}
-      {tema === 'noche' && fondo !== 'liso' && (
+      {tema === 'noche' && fondo !== 'liso' && fondo !== 'paisaje' && (
         <div className="absolute inset-0 mix-blend-screen transition-opacity duration-[1600ms]" style={{ opacity: luz.opacidad }}>
           {luz.opacidad > 0 && (
             <NeuroNoise className="size-full" scale={0.75} speed={mueve ? luz.velocidad : 0}

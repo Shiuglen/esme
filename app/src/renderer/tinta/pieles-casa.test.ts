@@ -7,6 +7,10 @@ describe('las pieles de casa', () => {
     expect(PIELES_CASA.length).toBeGreaterThanOrEqual(10)
     expect(new Set(PIELES_CASA.map((p) => p.nombre)).size).toBe(PIELES_CASA.length)
   })
+  it('la primera es la de casa (Ventanal) y Tinta y Luz sigue entre ellas', () => {
+    expect(PIELES_CASA[0].nombre).toBe('Ventanal')
+    expect(PIELES_CASA.map((p) => p.nombre)).toContain('Tinta y Luz')
+  })
   for (const piel of PIELES_CASA) {
     it(`«${piel.nombre}» es válida y se lee de día y de noche`, () => {
       expect(validarPiel(piel)).toEqual({ ok: true, piel })
