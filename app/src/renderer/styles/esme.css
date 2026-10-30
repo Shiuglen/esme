@@ -546,3 +546,13 @@
 .punto-final { vertical-align: baseline; transform: translateY(11.5%) }
 /* con la superficie «tinta», tampoco el halo que seguía al cursor por los bordes de las cajas */
 [data-superficie="tinta"] .halo::after { display: none }
+/* «Ventanal» (30-oct): la app vive en una ventana y el mundo pintado queda alrededor (tinta/paisaje.ts). Sin desenfoque:
+   un velo casi opaco del color de la piel deja intuir el paisaje detrás sin recalcular nada al pintar dentro. */
+.ventanal {
+  margin: 6px clamp(16px, 3.6vw, 64px) clamp(14px, 3vh, 34px);
+  border-radius: calc(var(--forma-r2, 12px) * 1.6);
+  background: color-mix(in oklab, var(--fondo) 88%, transparent);
+  border: 1px solid color-mix(in oklab, var(--texto) 12%, transparent);
+  box-shadow: 0 30px 80px -24px rgb(0 0 0 / 0.55), 0 1px 0 0 color-mix(in oklab, var(--texto) 8%, transparent) inset;
+}
+@media (max-width: 640px) { .ventanal { margin: 2px 8px 10px; } }

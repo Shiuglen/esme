@@ -426,7 +426,7 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
           <label className="grid gap-1.5 text-xs text-texto-2">Densidad<Segmentado etiqueta="Densidad" valor={p.densidad} onCambio={(densidad) => cambia({ densidad })} opciones={[['compacta', 'Compacta'], ['comoda', 'Cómoda'], ['amplia', 'Amplia']]} /></label>
           <label className="grid gap-1.5 text-xs text-texto-2">Movimiento<Segmentado etiqueta="Movimiento" valor={p.movimiento} onCambio={(movimiento) => cambia({ movimiento })} opciones={[['nada', 'Nada'], ['sutil', 'Sutil'], ['vivo', 'Vivo']]} /></label>
           <label className="grid gap-1.5 text-xs text-texto-2">Navegación<Segmentado etiqueta="Navegación" valor={p.navegacion} onCambio={(navegacion) => cambia({ navegacion })} opciones={[['leyenda', 'Leyenda'], ['riel', 'Riel'], ['muelle', 'Muelle']]} /></label>
-          <label className="grid gap-1.5 text-xs text-texto-2">Fondo<Segmentado etiqueta="Fondo" valor={p.fondo} onCambio={(fondo) => cambia({ fondo })} opciones={[['liso', 'Liso'], ['aurora', 'Resplandor'], ['papel', 'Papel']]} /></label>
+          <label className="grid gap-1.5 text-xs text-texto-2">Fondo<Segmentado etiqueta="Fondo" valor={p.fondo} onCambio={(fondo) => cambia({ fondo })} opciones={[['liso', 'Liso'], ['aurora', 'Resplandor'], ['papel', 'Papel'], ['paisaje', 'Paisaje']]} /></label>
         </div>
         <div className="grid gap-1.5 text-xs text-texto-2">
           Carácter del movimiento

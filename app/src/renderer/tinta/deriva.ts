@@ -3,7 +3,7 @@
 // La idea: el color que una web más usa es su fondo (el extractor los deja ordenados por frecuencia), el más vivo es su
 // acento, y el resto son matices. De ahí sale una piel completa: fondo, superficie, texto y acento, de noche y de día.
 // Y se comprueba que todo se lea (WCAG AA), porque una piel que no se lee no es una piel: es ruido.
-import { contraste, revisarContraste, validarPiel, variablesDePiel, PIEL_BASE, type Piel } from './piel'
+import { contraste, revisarContraste, validarPiel, variablesDePiel, PIEL_TINTA_Y_LUZ as PIEL_BASE, type Piel } from './piel'   // una piel derivada de una web parte de Tinta y Luz (sin paisaje detrás)
 import { aRgb } from './luz'
 
 const hex = (rgb: number[]) => `#${rgb.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('')}`

@@ -1,7 +1,7 @@
 // La colección de lanzamiento de la Tienda: pieles completas (color, letra, superficie, escena, presencia y piezas) para
 // que la Tienda nazca llena y se vea hasta dónde llega Esme. Todas validadas y legibles de día y de noche
 // (pieles-tienda.test.ts). Cualquiera se prueba en vivo, se viste, se copia y se cambia.
-import { PIEL_BASE, type Piel } from './piel'
+import { PIEL_TINTA_Y_LUZ as PIEL_BASE, type Piel } from './piel'   // las de la Tienda parten de Tinta y Luz: no cambian con la piel de casa
 import { PIEZAS_BASE } from './piezas'
 
 export type PielTienda = { id: string; piel: Piel; descripcion: string; etiquetas: string[]; autor: string }
