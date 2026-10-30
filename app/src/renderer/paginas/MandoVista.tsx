@@ -90,19 +90,22 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
   const hablar = () => { if (escuchando) { parar(false); enConversacion.current = false } else if (nivelVoz > 0 || vivo) { onCerrarVivo?.(); enConversacion.current = false } else { enConversacion.current = true; setEscuchando(true) } }
 
   return (
-    <div aria-hidden={!visible} inert={!visible} className={cn('absolute inset-0 z-10 transition-opacity duration-700', visible ? 'opacity-100' : 'pointer-events-none opacity-0')}>
+    // En pantallas estrechas (menos de 1280 px de ancho o de 820 de alto: móvil, tableta, portátil pequeño) la portada deja de ser un lienzo con piezas colocadas y pasa a ser una columna que se
+    // desplaza: el saludo y la pregunta primero, tu mente después y «Ahora» en dos columnas. En escritorio, lo de siempre.
+    <div aria-hidden={!visible} inert={!visible} style={{ '--izq': `${Math.max(sitio.izquierda, 96) + 24}px`, '--abajo': `${Math.max(24, sitio.abajo)}px` } as React.CSSProperties}
+      className={cn('absolute inset-0 z-10 transition-opacity duration-700 estrecha:flex estrecha:flex-col estrecha:gap-8 estrecha:overflow-y-auto estrecha:px-4 estrecha:pt-8 estrecha:pb-28', visible ? 'opacity-100' : 'pointer-events-none opacity-0')}>
       <div className="absolute top-4 left-1/2 z-20 -translate-x-1/2">{isla.length > 0 && <StatusIsland tasks={isla} />}</div>
 
       {/* tu mente: la imagen principal, con Esme en su centro */}
-      <div className="absolute top-0 right-0 bottom-[172px] w-[54%] text-texto-2">
+      <div className="absolute top-0 right-0 bottom-[172px] w-[54%] text-texto-2 estrecha:relative estrecha:order-2 estrecha:h-[240px] estrecha:w-full estrecha:shrink-0">
         {/* la máscara funde la mente con lo que haya detrás (antes una viñeta pintada del color de fondo dejaba una costura) */}
         <div className="absolute inset-0 [mask-image:radial-gradient(closest-side,black_62%,transparent)]">
           <Constelacion atlas={atlas} color={color} activa={visible} className="absolute inset-0 size-full" />
         </div>
         {/* sin mapa no hay lienzo en negro: se dice qué pasa y se ofrece el camino */}
         {!atlas?.points.length && (
-          <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 px-12 text-center">
-            <p className="m-0 max-w-[36ch] font-display text-[23px] leading-snug text-texto-2">
+          <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 px-12 text-center estrecha:px-2">
+            <p className="m-0 max-w-[36ch] font-display text-[23px] leading-snug text-texto-2 estrecha:text-[18px]">
               {conectado
                 ? 'Tu mente todavía no tiene mapa. Cuéntale algo y aquí se verá dónde se encuadre.'
                 : estadoMente === 'conectando'
@@ -117,18 +120,18 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
             )}
           </div>
         )}
-        <button type="button" onClick={() => onIr({ lugar: 'memoria' })} className="absolute right-8 bottom-2 text-[12.5px] text-texto-3 hover:text-texto">
+        <button type="button" onClick={() => onIr({ lugar: 'memoria' })} className="absolute right-8 bottom-2 text-[12.5px] text-texto-3 hover:text-texto estrecha:right-0 estrecha:-bottom-2">
           {(recuerdos ?? 0).toLocaleString('es-ES', { useGrouping: 'always' } as Intl.NumberFormatOptions)} recuerdos · {temas} temas · abrir tu mente
         </button>
       </div>
 
       {/* el saludo, el estado de tu mundo y la pregunta */}
-      <div className="absolute top-[20%] grid w-[min(600px,44%)] content-start gap-5" style={{ left: Math.max(sitio.izquierda, 96) + 24 }}>
+      <div className="grid content-start gap-5 ancha:absolute ancha:top-[20%] ancha:left-(--izq) ancha:w-[min(600px,44%)] estrecha:order-1 estrecha:w-full estrecha:max-w-[680px]">
         <div className="grid gap-3">
           <p className="m-0 text-[13px] tracking-[0.02em] text-texto-3">{fechaLarga(new Date())}</p>
           {/* El saludo y la presencia son una sola línea: antes la presencia se caía a la línea siguiente
               y quedaba un hexágono suelto en medio de la pantalla, como un resto. */}
-          <h1 className="m-0 flex flex-nowrap items-baseline whitespace-nowrap font-display text-[clamp(46px,5.2vw,78px)] leading-[0.95] font-normal tracking-[-0.025em] text-texto italic">
+          <h1 className="m-0 flex flex-nowrap items-baseline whitespace-nowrap font-display text-[clamp(46px,5.2vw,78px)] leading-[0.95] font-normal tracking-[-0.025em] text-texto italic estrecha:text-[clamp(40px,12vw,56px)]">
             <Saludo texto={saludo()} pieza={piezas.saludo} />
             {presencia === 'ninguna' ? '.' : (
               <button type="button" onClick={hablar} aria-pressed={escuchando} aria-label={escuchando ? 'Dejar de escuchar' : 'Hablar con Esme (manos libres)'}
@@ -197,7 +200,7 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
       </div>
 
       {/* «Ahora»: tu equipo, lo próximo, tus manos, la casa y lo último que pasó */}
-      <section aria-label="Ahora" className="absolute right-8 grid grid-cols-[1.4fr_1fr_0.8fr_0.9fr_1.4fr] gap-x-8 border-t border-linea/70 pt-4" style={{ left: Math.max(sitio.izquierda, 96) + 24, bottom: Math.max(24, sitio.abajo) }}>
+      <section aria-label="Ahora" className="grid gap-x-8 border-t border-linea/70 pt-4 ancha:absolute ancha:right-8 ancha:bottom-(--abajo) ancha:left-(--izq) ancha:grid-cols-[1.4fr_1fr_0.8fr_0.9fr_1.4fr] estrecha:order-3 estrecha:grid-cols-2 estrecha:gap-x-5 estrecha:gap-y-5">
         <div className="grid min-w-0 content-start gap-2">
           <p className="m-0 text-[12px] text-texto-3">Tu equipo</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2">
