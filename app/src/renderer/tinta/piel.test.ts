@@ -102,6 +102,12 @@ describe('la piel de la casa: Ventanal (30-oct)', () => {
     expect(PIEL_BASE.escena).toBe('ninguna')
     expect(PIEL_BASE.piezas.superficie).toBe('esmerilado')
   })
+  it('en el Taller, Ventanal dibuja tu equipo como aparatos de lámina; Tinta y Luz sigue con caras', async () => {
+    const { PIEL_TINTA_Y_LUZ } = await import('./piel')
+    expect(PIEL_BASE.piezas.equipo).toBe('aparatos')
+    expect(PIEL_TINTA_Y_LUZ.piezas.equipo).toBe('caras')
+    expect(validarPiel({ piezas: { equipo: 'hologramas' } }).ok).toBe(false)
+  })
   it('titulares en serif (Newsreader) y texto en Instrument Sans; la ventana se lanza con peso', () => {
     expect(PIEL_BASE.letra).toEqual({ titulos: 'newsreader', texto: 'instrument', escala: 1 })
     expect(PIEL_BASE.caracter).toBe('lanzado')
