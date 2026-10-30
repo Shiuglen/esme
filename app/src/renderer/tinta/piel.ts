@@ -67,7 +67,7 @@ export const PIEL_BASE: Piel = {
     dia: { fondo: '#e9edf2', superficie: '#fbfcfd', texto: '#14171c', acento: '#1f5fd1', atencion: '#9a5b00', peligro: '#b42318', exito: '#1f7a3f' } },
   letra: { titulos: 'newsreader', texto: 'instrument', escala: 1 }, forma: { radio: 1.2, sombra: 'honda' },
   densidad: 'comoda', movimiento: 'vivo', caracter: 'lanzado', fondo: 'paisaje', navegacion: 'muelle', portada: 'mando', escena: 'ninguna', presencia: 'orbe-voz',
-  piezas: { ...PIEZAS_BASE, superficie: 'esmerilado' },
+  piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
 }
 
 const SOMBRAS: Sombra[] = ['plana', 'suave', 'honda'], DENSIDADES: Densidad[] = ['compacta', 'comoda', 'amplia']

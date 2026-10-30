@@ -19,12 +19,15 @@ export const PIEZAS = {
   trabajo: { nombre: 'Mientras Esme trabaja', variantes: [
     { id: 'electrico', nombre: 'Borde eléctrico' }, { id: 'estrella', nombre: 'Estrella que orbita' }, { id: 'brillo', nombre: 'Brillo suave' }, { id: 'nada', nombre: 'Nada' },
   ] },
+  equipo: { nombre: 'Tu equipo en el Taller', variantes: [
+    { id: 'caras', nombre: 'Caras' }, { id: 'aparatos', nombre: 'Aparatos (lámina técnica)' },
+  ] },
 } as const
 
 export type Hueco = keyof typeof PIEZAS
 export type Piezas = { [H in Hueco]: (typeof PIEZAS)[H]['variantes'][number]['id'] }
 // las de la casa: tinta (líneas de 1 px, sin cristal ni halos; la luz solo en lo vivo) y un brillo sereno al trabajar (19-oct)
-export const PIEZAS_BASE: Piezas = { superficie: 'tinta', saludo: 'enfoque', pulsar: 'nada', sonido: 'avisos', trabajo: 'brillo' }
+export const PIEZAS_BASE: Piezas = { superficie: 'tinta', saludo: 'enfoque', pulsar: 'nada', sonido: 'avisos', trabajo: 'brillo', equipo: 'caras' }
 
 /** Valida las piezas que trae una piel: completa lo que falta con la base y devuelve los errores de lo que no existe.
  *  La base que completa es la de la PIEL (la de casa), no la neutra: si la piel de casa usa vidrio, una piel
