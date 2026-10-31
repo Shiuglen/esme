@@ -218,7 +218,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
           <input ref={campo} value={texto} aria-label="Pide algo a Esme"
             onChange={(e) => { setTexto(e.target.value); setMenu(e.target.value.startsWith('/') ? 'ordenes' : null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') enviar(); if (e.key === 'Escape') { setMenu(null); setTexto('') } }}
-            placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
+            placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto text-ellipsis outline-none placeholder:text-texto-3" />
           {texto.trim() && !texto.startsWith('/')
             ? <button type="button" onClick={enviar} aria-label="Encargar" className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
             : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} {palabra(p.caracter ?? CARACTER_ESME, 'te-necesita').toLowerCase()} · {p.cuenta.enMarcha} {palabra(p.caracter ?? CARACTER_ESME, 'en-marcha').toLowerCase()}</span>}
