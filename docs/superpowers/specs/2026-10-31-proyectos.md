@@ -65,20 +65,26 @@ nota más nueva a la más vieja, dentro de un presupuesto; el encargo nunca se r
 «Nota: tema: texto» entran en la memoria del proyecto.
 
 ## 6. Con la interfaz nueva (Oficio, spec 2026-10-31-esme-v1-colaboradores)
-- Los asuntos de la bandeja de cada proyecto entran en **«Hoy › Te necesita»** (decisión que bloquea, hilo que te
-  espera, bloqueos, choques) y en **«Terminado»** (para revisar, hecho).
-- «Proyectos» es una **vista de casa** (`esme.proyectos`) que cualquier plantilla de oficio puede poner en su rail.
-- En la interfaz clásica, Proyectos es una página más.
+- Arriba en **«Hoy»**, «De tus proyectos»: cada asunto urgente de la bandeja (hilo que te espera, decisión que bloquea,
+  choque, algo por revisar) con su proyecto, contestable sin salir (elegir, traer a casa, reintentar, abrir en el
+  Taller) y «Ver el proyecto». Un hilo que te espera por un permiso **no sale dos veces**: ese permiso ya está en Hoy
+  como tarea, con sus botones de verdad (`sinRepetir`).
+- «Proyectos» es una **vista de casa** (`esme.proyectos`) que cualquier plantilla de oficio puede poner en su rail; la
+  de Esme la trae detrás de Hoy.
+- En la interfaz clásica, Proyectos es una página más (Ctrl 7).
 
 ## 7. Fases (cada una cerrada antes de la siguiente)
 1. **F1 — El núcleo** ✅ (puro, TDD, mutantes): modelo, reductor, registro compatible con el kit, plan, choques,
    bandeja, puente con el Taller, contexto y plantillas.
-2. **F2 — El director y el almacén**: el registro en disco (un escritor, apagones), el director contra un Taller falso
-   en las pruebas y el real en la app, y los canales IPC.
-3. **F3 — La coordinadora**: un modelo con herramientas (crear hilo, mensaje a un hilo, preguntar, anotar, ajustar,
-   parar, reintentar, cerrar), despertada por la bandeja; probada con un modelo falso.
-4. **F4 — La vista**: la página Proyectos (conversación, hilos con su lista de pasos, bandeja, memoria, biblioteca) y su
-   pieza en el laboratorio (`?pieza=proyectos`).
+2. **F2 — El director y el almacén** ✅: el registro en disco (un escritor, apagones), el director contra un Taller falso
+   en las pruebas y el real en la app, los canales IPC, el testigo entre hilos y hablarle a un hilo que trabaja.
+3. **F3 — La coordinadora** ✅: un modelo con herramientas (crear hilo, mensaje a un hilo, preguntar, anotar, ajustar,
+   parar, reintentar, cerrar), despertada por la bandeja; probada con un modelo falso. Las opciones de una decisión
+   hacen lo que dicen.
+4. **F4 — La vista** ✅: la página Proyectos (lista, nuevo desde plantilla con sus huecos, y el proyecto abierto:
+   conversación con la coordinadora, «Te necesita», hilos por fases con su lista de pasos, autonomía, cupo y tope,
+   memoria y biblioteca), «De tus proyectos» en Hoy, y su pieza en el laboratorio (`?pieza=proyectos`, con `&abrir=orquesta`,
+   `&nuevo`, `&vacio`, `&hoy` y `&tema=dia`). Comprobada en Chromium sin interfaz a 1440, 820 y 375 px, de noche y de día.
 5. **F5 — Otras máquinas**: hilos que corren en el 101 o en un VPS (`ejecutor`), y mudar el proyecto entero.
 6. **F6 — Plantillas en la Tienda**: `kind: template` del kit v2 con su plan de hilos.
 7. **F7 — Con personas**: proyectos de equipo sobre la mente de equipo y el tablero (C3).
