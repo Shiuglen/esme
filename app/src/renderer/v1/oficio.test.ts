@@ -4,9 +4,9 @@ import { leerOficio, OFICIO_ESME, VISTA_DE_RESERVA, VISTAS_KIT } from './oficio'
 // Las reglas son las del kit (Shiuglen/esme-platform, rama claude/paquetes-oficio, core/paquetes/oficio.ts): la app lee
 // lo mismo que el kit valida. Donde el kit rechaza, aquí la sección o la orden se quita con su motivo y el resto se queda.
 describe('el oficio de una plantilla: las secciones que monta en el rail', () => {
-  it('sin oficio, el de Esme (Hoy, Tareas, Memoria y Terminal) y sin errores', () => {
+  it('sin oficio, el de Esme (Hoy, Proyectos, Tareas, Memoria y Terminal) y sin errores', () => {
     expect(leerOficio(undefined)).toEqual({ oficio: OFICIO_ESME, errores: [] })
-    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'tareas', 'memoria', 'terminal'])
+    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'proyectos', 'tareas', 'memoria', 'terminal'])
     expect(leerOficio(OFICIO_ESME).errores).toEqual([])
   })
   it('lee uno bueno tal cual: la piel de un paquete, secciones con su vista y su filtro, y órdenes propias y de un paquete', () => {

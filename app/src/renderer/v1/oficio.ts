@@ -5,20 +5,21 @@
 export type Seccion = { id: string; nombre: string; vista?: string; filtro?: string }
 export type Oficio = { piel?: string; secciones: Seccion[]; ordenes: string[] }
 
-/** Las vistas que conoce el kit; una que no esté aquí no vale. */
-export const VISTAS_KIT = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.mesa'] as const
+/** Las vistas que conoce el kit; una que no esté aquí no vale. (`esme.proyectos` va también en la lista del kit:
+ *  claude/paquetes-oficio.) */
+export const VISTAS_KIT = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.mesa', 'esme.proyectos'] as const
 /** Las que listan tareas: las únicas que admiten un filtro. */
 export const VISTAS_CON_FILTRO = ['esme.hoy', 'esme.tareas'] as const
 /** La que se enseña cuando esta app aún no tiene una vista de la lista. */
 export const VISTA_DE_RESERVA = 'esme.tareas'
 /** Las que esta app sabe pintar hoy (la Mesa llega en la fase 5). */
-export const VISTAS_DE_LA_APP: readonly string[] = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal']
+export const VISTAS_DE_LA_APP: readonly string[] = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.proyectos']
 export const ESTADOS_FILTRO = ['te-necesita', 'en-marcha', 'terminado', 'quieto'] as const
 export const MAX_SECCIONES = 12, MAX_ORDENES = 40, MAX_LARGO = 32
 
 /** El oficio de Esme cuando la plantilla no trae el suyo. */
 export const OFICIO_ESME: Oficio = {
-  secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
+  secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'proyectos', nombre: 'Proyectos', vista: 'esme.proyectos' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
     { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }],
   ordenes: [],
 }
