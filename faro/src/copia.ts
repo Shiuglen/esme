@@ -1,7 +1,9 @@
 // La copia de seguridad del Faro, con el servidor en marcha: la base con la copia en línea de SQLite (una foto
 // coherente aunque alguien esté entrando en ese momento), el secreto, las llaves de versiones y los instaladores.
 // Se comprueba al terminar (integrity_check y que se abre); una copia que no se ha probado no es una copia.
-// Contiene el secreto del servidor y las llaves de los tokens: se guarda como se guardaría la propia carpeta de datos.
+// Contiene el secreto del servidor: se guarda como se guardaría la propia carpeta de datos. La llave privada de los
+// tokens no viaja: quien se lleve una copia no puede fabricar tokens, y un Faro restaurado crea otra al arrancar (los
+// tokens viven 10 minutos, así que nadie lo nota: la app renueva el suyo con su refresco).
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +22,11 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   // La copia sale en modo WAL, como la base: se pasa a un solo fichero (sin -wal ni -shm al lado) para llevarla entera.
   const sola = new DatabaseSync(base)
   sola.exec('pragma journal_mode = delete')
+  // Fuera la privada de los tokens, sin dejar sus bytes en páginas libres (secure_delete y vacuum). Las llaves quedan
+  // retiradas: el Faro restaurado no encuentra ninguna con la que firmar y hace otra.
+  sola.exec('pragma secure_delete = on')
+  sola.prepare(`update llaves_jwt set privada = '', retirada_en = coalesce(retirada_en, ?)`).run(ctx.ahora())
+  sola.exec('vacuum')
   sola.close()
   chmodSync(base, 0o600)
   writeFileSync(join(destino, 'secreto'), `${ctx.secreto}\n`, { mode: 0o600 })

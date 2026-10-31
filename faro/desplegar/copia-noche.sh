@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # La copia de cada noche del Faro, la que lanza esme-faro-copia.timer.
 #
-#   diarias/<fecha>/   la base, el secreto y las llaves (`faro copia --sin-ficheros`): pocos MB cada una
+#   diarias/<fecha>/   la base (sin la llave privada de los tokens), el secreto y las llaves de versiones
+#                      (`faro copia --sin-ficheros`): pocos MB cada una
 #   ficheros/          los instaladores, una sola vez: se guardan por su sha512 y no cambian nunca, así que
 #                      copiarlos cada noche (cientos de MB por versión) llenaría el disco sin guardar nada nuevo
 #

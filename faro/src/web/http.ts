@@ -105,14 +105,15 @@ export function modoSeguro(ctx: Ctx): MiddlewareHandler<Entorno> {
   }
 }
 
-/** Quién eres en la API: un token de acceso vigente cuya sesión siga abierta. */
+/** Quién eres en la API: un token de acceso vigente cuya sesión siga abierta. Los tokens solo se dan a la app, así que
+ *  su sesión tiene que ser de un dispositivo: un token con el `sid` de una sesión web lo ha fabricado otro. */
 export async function deToken(c: Context, ctx: Ctx): Promise<Yo | null> {
   const a = c.req.header('authorization') ?? ''
   if (!a.startsWith('Bearer ')) return null
   const acceso = await comprobarAcceso(ctx, a.slice(7).trim())
   if (!acceso) return null
   const r = leerSesionPorId(ctx, acceso.sid)
-  return r && r.usuario.id === acceso.sub ? r : null
+  return r && r.usuario.id === acceso.sub && r.sesion.tipo === 'dispositivo' ? r : null
 }
 
 export const errorApi = (c: Context, http: 400 | 401 | 403 | 404 | 409 | 429, error: string, mensaje: string) =>

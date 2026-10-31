@@ -8,7 +8,7 @@ import { leerConfig, type Config } from './config.ts'
 import type { Ctx } from './contexto.ts'
 import { crearLlave } from './cuentas/llaves-api.ts'
 import { anotar } from './cuentas/registro.ts'
-import { rotarLlave } from './cuentas/tokens.ts'
+import { asegurarLlave, rotarLlave } from './cuentas/tokens.ts'
 import { cambiarPapel, crearCreador, normalizarCorreo, PAPELES, porCorreo, type Papel } from './cuentas/usuarios.ts'
 import { hacerCopia } from './copia.ts'
 import { limpiar } from './mantenimiento.ts'
@@ -19,9 +19,11 @@ const AYUDA = `El Faro de Esme
   faro crear-creador --correo <c> [--nombre <n>] nombra al creador (la primera vez, o si pierde el acceso)
   faro papel --correo <c> --papel <p>           cambia el papel de alguien (${PAPELES.filter((p) => p !== 'creador').join(', ')})
   faro llave-publicar --nombre <n>              una llave para publicar versiones (se enseña una vez)
-  faro rotar-llave                              llave nueva para los tokens de la app (la vieja vale un día más)
+  faro rotar-llave [--comprometida]             llave nueva para los tokens de la app (la vieja deja de valer en 10 minutos;
+                                                con --comprometida, al momento)
   faro limpiar                                  borra lo caducado (también se hace solo cada hora)
-  faro copia --a <carpeta> [--sin-ficheros]     copia de seguridad en marcha (base, secreto, llaves, instaladores)
+  faro copia --a <carpeta> [--sin-ficheros]     copia de seguridad en marcha (base sin la llave privada de los tokens,
+                                                secreto, llaves de versiones, instaladores)
   faro comprobar                                dice cómo está configurado, sin enseñar secretos
 `
 
@@ -40,6 +42,8 @@ function contexto(): { config: Config; ctx: Ctx } {
 
 function iniciar() {
   const { config, ctx } = contexto()
+  // Con qué se firman los tokens: si no hay llave (la primera vez, o una copia restaurada, que no lleva la privada), otra.
+  asegurarLlave(ctx)
   const app = crearApp(ctx)
   // Detrás de Caddy, escucha solo en local; FARO_HOST=0.0.0.0 para una red privada.
   const hostname = process.env.FARO_HOST ?? '127.0.0.1'
@@ -76,7 +80,7 @@ function iniciar() {
 
 function main(argv: string[]) {
   const [orden, ...resto] = argv
-  const { values: o } = parseArgs({ args: resto, options: { correo: { type: 'string' }, nombre: { type: 'string' }, papel: { type: 'string' }, a: { type: 'string' }, 'sin-ficheros': { type: 'boolean' } }, strict: true })
+  const { values: o } = parseArgs({ args: resto, options: { correo: { type: 'string' }, nombre: { type: 'string' }, papel: { type: 'string' }, a: { type: 'string' }, 'sin-ficheros': { type: 'boolean' }, comprometida: { type: 'boolean' } }, strict: true })
   switch (orden) {
     case 'iniciar':
       return iniciar()
@@ -108,9 +112,12 @@ function main(argv: string[]) {
     }
     case 'rotar-llave': {
       const { ctx } = contexto()
-      const l = rotarLlave(ctx)
-      anotar(ctx, 'llave_jwt_rotada', { datos: { kid: l.kid }, ip: 'linea-de-ordenes' })
-      console.log(`Llave nueva de los tokens: ${l.kid}. La anterior sigue publicada un día (los tokens viven 10 minutos).`)
+      const comprometida = !!o.comprometida
+      const l = rotarLlave(ctx, { comprometida })
+      anotar(ctx, 'llave_jwt_rotada', { datos: { kid: l.kid, comprometida }, ip: 'linea-de-ordenes' })
+      console.log(comprometida
+        ? `Llave nueva de los tokens: ${l.kid}. La anterior se ha borrado: sus tokens ya no valen. Las Esmes conectadas piden otro con su refresco, sin que nadie haga nada.`
+        : `Llave nueva de los tokens: ${l.kid}. La anterior ya no firma y deja de valer en 10 minutos (lo que vive un token). Si crees que alguien la tiene, usa --comprometida.`)
       return ctx.db.close()
     }
     case 'limpiar': {

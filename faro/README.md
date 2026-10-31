@@ -109,14 +109,18 @@ menos los instaladores, de las que se guardan las 14 últimas y la última de ca
 `ficheros/`, cada instalador una sola vez. Con Docker no hay copia programada: lánzala tú o con un temporizador.
 Las copias no salen de la máquina ni van cifradas: eso falta.
 
-La copia lleva el secreto del servidor y las llaves de los tokens: guárdala como guardarías la carpeta de datos.
+La copia lleva el secreto del servidor: guárdala como guardarías la carpeta de datos. La llave privada de los tokens no
+viaja en ella: quien se lleve una copia no puede fabricar tokens. Un Faro restaurado crea otra al arrancar; los tokens
+viven 10 minutos y la app renueva el suyo con su refresco, así que nadie lo nota.
 
 Para restaurar, para el Faro y copia `faro.db`, `secreto`, `llaves-versiones.pem` (si está) y `ficheros/` a la carpeta
 de datos (0600 y 0700). Luego arráncalo.
 
 ## Mantenimiento
 
-- `faro rotar-llave`: crea una llave nueva para los tokens de la app. La vieja sigue publicada un día; los tokens
-  viven 10 minutos.
+- `faro rotar-llave`: crea una llave nueva para los tokens de la app. La vieja ya no firma y deja de valer en 10
+  minutos, lo que vive un token. Si crees que alguien la tiene (se filtró la base o una copia vieja), usa
+  `faro rotar-llave --comprometida`: la borra al momento y sus tokens dejan de valer ya. Las Esmes conectadas piden
+  otro con su refresco, sin que nadie haga nada.
 - `faro limpiar`: borra lo caducado. También se hace solo cada hora.
 - `faro papel --correo … --papel equipo`: da acceso a Esme Dev. Lo mismo se hace desde el panel.
