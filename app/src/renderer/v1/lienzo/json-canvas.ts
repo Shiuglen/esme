@@ -54,7 +54,7 @@ export function aCanvas(l: Lienzo): Canvas {
       // un flujo enseña su orden como etiqueta en quien no conoce Esme
       ...si('label', corta(c.etiqueta ?? (c.tipo === 'flujo' ? c.orden : undefined), TOPES.etiqueta)),
       ...(c.color && COLOR.test(c.color) ? { color: c.color } : {}), ...otros,
-      ...(c.tipo === 'flujo' ? { 'esme:tipo': 'flujo', ...si('esme:orden', corta(c.orden, TOPES.etiqueta)) } : {}), ...si('esme:tarea', corta(c.tareaId, TOPES.etiqueta)) }
+      ...(c.tipo === 'flujo' ? { 'esme:tipo': 'flujo', ...si('esme:orden', corta(c.orden, TOPES.etiqueta)) } : {}), ...si('esme:tarea', corta(c.tareaId, TOPES.etiqueta)), ...si('esme:entregada', corta(c.entregada, TOPES.etiqueta)) }
   })
   return { nodes, edges }
 }
@@ -108,7 +108,8 @@ export function leerCanvas(x: unknown): { lienzo: Lienzo; errores: string[] } {
       // la etiqueta que se puso solo para enseñar la orden de un flujo no es una etiqueta
       ...si('etiqueta', tipo === 'flujo' && label === orden ? undefined : label),
       ...si('ladoDesde', lado(o.fromSide)), ...si('ladoHasta', lado(o.toSide)), ...si('color', typeof o.color === 'string' ? o.color : undefined),
-      ...si('tareaId', typeof esme.tarea === 'string' ? esme.tarea : undefined), ...otrosDe(o, DEL_ESTANDAR_ARISTA) } as Conexion)
+      ...si('tareaId', typeof esme.tarea === 'string' ? esme.tarea : undefined), ...si('entregada', typeof esme.entregada === 'string' ? esme.entregada : undefined),
+      ...otrosDe(o, DEL_ESTANDAR_ARISTA) } as Conexion)
   })
   // las sugerencias rechazadas ya no viajan en el fichero (son tuyas, no del lienzo: almacen.ts las guarda aparte);
   // se leen las que traía el formato de antes

@@ -91,6 +91,11 @@ contextBridge.exposeInMainWorld('daimon', {
     onAlerta: (fn: (e: unknown) => void) => on('uso:alerta', (e) => fn(e)),
   },
   motores: { detectar: () => ipcRenderer.invoke('motores:detectar') },
+  lienzo: {
+    leer: (p: string) => ipcRenderer.invoke('lienzo:leer', p),
+    guardar: (p: string, canvas: string, rechazadas: string) => ipcRenderer.invoke('lienzo:guardar', p, canvas, rechazadas),
+    apartar: (p: string) => ipcRenderer.invoke('lienzo:apartar', p),
+  },
   pieles: {
     listar: () => ipcRenderer.invoke('pieles:listar'),
     guardar: (piel: unknown, o: unknown) => ipcRenderer.invoke('pieles:guardar', piel, o),
