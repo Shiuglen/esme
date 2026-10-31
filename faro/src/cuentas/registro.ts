@@ -5,7 +5,8 @@ import type { Ctx } from '../contexto.ts'
 
 export type Evento =
   | 'entro' | 'entrada_fallida' | 'salio' | 'cuenta_creada' | 'cuenta_borrada' | 'perfil_cambiado' | 'correo_cambiado'
-  | 'passkey_anadida' | 'passkey_borrada' | 'identidad_enlazada' | 'sesion_cerrada' | 'sesiones_cerradas'
+  | 'passkey_anadida' | 'passkey_borrada' | 'identidad_enlazada' | 'identidad_quitada' | 'codigo_parado'
+  | 'sesion_cerrada' | 'sesiones_cerradas'
   | 'dispositivo_conectado' | 'dispositivo_denegado' | 'refresco_reutilizado'
   | 'papel_cambiado' | 'plan_cambiado' | 'estado_cambiado' | 'invitacion_creada' | 'invitacion_usada'
   | 'llave_api_creada' | 'llave_api_revocada' | 'version_recibida' | 'version_salida' | 'version_detenida'

@@ -11,7 +11,8 @@ export type Yo = { usuario: Usuario; sesion: Sesion }
 export type Entorno = { Variables: { yo?: Yo; ip: string } }
 export type C = Context<Entorno>
 
-export const COOKIES = { sesion: 'faro_sesion', intento: 'faro_intento', ceremonia: 'faro_ceremonia' } as const
+// `ceremonia` es la de Google y GitHub; `cambio`, la del cambio de correo (cada una la suya: empezar una no rompe la otra).
+export const COOKIES = { sesion: 'faro_sesion', intento: 'faro_intento', ceremonia: 'faro_ceremonia', cambio: 'faro_cambio_correo' } as const
 type NombreCookie = keyof typeof COOKIES
 
 /** Con https, `__Host-`: el navegador exige Secure, ruta / y ningún Domain (nadie de un subdominio puede pisarla). */

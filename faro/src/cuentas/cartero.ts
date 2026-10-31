@@ -55,6 +55,18 @@ export const cartas = {
     titulo: 'Nueva passkey en tu cuenta', frases: [`«${nombre}» ya puede entrar en tu cuenta.`],
     boton: { texto: 'Ver mis passkeys', url: cuenta }, pie: 'Si no fuiste tú, bórrala desde tu cuenta y cierra tus sesiones.',
   }),
+  identidadEnlazada: (para: string, proveedor: string, correo: string | null, cuenta: string) => carta(para, `Se ha enlazado ${proveedor} a tu cuenta de Esme`, {
+    titulo: `${proveedor} ya puede entrar en tu cuenta`,
+    frases: [`Una cuenta de ${proveedor}${correo ? ` (${correo})` : ''} se ha enlazado a tu cuenta de Esme. Con ella se entra sin código.`],
+    boton: { texto: 'Ver mis cuentas enlazadas', url: cuenta }, pie: 'Si no fuiste tú, quítala desde tu cuenta y cierra tus sesiones.',
+  }),
+  codigoParado: (para: string) => carta(para, 'Hemos parado la entrada con código en Esme', {
+    titulo: 'Demasiados códigos fallados', frases: [
+      'Alguien ha escrito mal muchas veces el código para entrar en Esme con este correo. Por seguridad, durante un día no se puede entrar con código.',
+      'Tú puedes seguir entrando con el enlace de los correos de entrada o con una passkey.',
+    ],
+    pie: 'Si fuiste tú, no tienes que hacer nada. Si no, nadie ha entrado: mientras dure, el código no se puede adivinar.',
+  }),
   invitacion: (para: string, quien: string, papel: string, enlace: string, nota: string) => carta(para, `${quien} te invita a Esme`, {
     titulo: `${quien} te invita a Esme`, frases: [`Entrarás como ${papel}.`, ...(nota ? [`«${nota}»`] : []), 'La invitación vale 7 días.'],
     boton: { texto: 'Aceptar la invitación', url: enlace },

@@ -200,4 +200,17 @@ export const MIGRACIONES: string[] = [
   alter table sesiones add column descartado_hash text;
   create index sesiones_descartado on sesiones(descartado_hash);
   `,
+  // 4 (grupo de cuentas y entrada, revisión de seguridad del 31-oct): los códigos fallados se suman por correo y paran
+  // la entrada con código un día; un código nuevo anula los anteriores; barrer las ceremonias caducadas va por índice.
+  `
+  create index ceremonias_expira on ceremonias(expira_en);
+  alter table entradas_correo add column fallos integer not null default 0;
+  alter table entradas_correo add column codigo_anulado_en integer;
+  create index entradas_correo_correo on entradas_correo(correo, creada_en);
+  create table codigos_parados (
+    correo text primary key,
+    desde integer not null,
+    hasta integer not null
+  );
+  `,
 ]

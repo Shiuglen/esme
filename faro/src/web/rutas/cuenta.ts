@@ -5,10 +5,10 @@ import type { Ctx } from '../../contexto.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { opinionesDe } from '../../opiniones/opiniones.ts'
 import { borrar, crearCeremonia, gastarCeremonia, opcionesRegistro, passkeysDe, registrar, renombrar } from '../../cuentas/passkeys.ts'
-import { activos, empezar, identidadesDe, type ProveedorId } from '../../cuentas/proveedores.ts'
+import { activos, desenlazar, empezar, identidadesDe, type ProveedorId } from '../../cuentas/proveedores.ts'
 import { actividadDe, anotar } from '../../cuentas/registro.ts'
 import { cerrarSesion, cerrarTodas, enModoSeguro, familiaDeAgente, sesionesDe } from '../../cuentas/sesiones.ts'
-import { borrarCuenta, cambiarCorreo, cambiarPerfil, normalizarCorreo, porCorreo } from '../../cuentas/usuarios.ts'
+import { borrarCuenta, cambiarCorreo, cambiarPerfil, normalizarCorreo } from '../../cuentas/usuarios.ts'
 import { codigoCorreo, hmac, igualSeguro } from '../../nucleo/azar.ts'
 import { LIMITES } from '../../nucleo/limites.ts'
 import { conSesion, leerCookie, modoSeguro, ponerCookie, quitarCookie, type Entorno } from '../http.ts'
@@ -60,19 +60,28 @@ export function rutasCuenta(ctx: Ctx) {
     return c.redirect('/cuenta?aviso=passkey-borrada#entrar', 303)
   })
 
-  // ——— Enlazar Google o GitHub ———
-  r.get('/cuenta/enlazar/:p{google|github}', seguro, (c) => {
+  // ——— Enlazar Google o GitHub: un POST desde el formulario de la cuenta (pasa por la comprobación de origen), nunca un
+  // GET que cualquier sitio pueda poner en marcha. Quitar una, también en modo seguro. ———
+  r.post('/cuenta/enlazar/:p{google|github}', seguro, (c) => {
     const p = c.req.param('p') as ProveedorId
     if (!activos(ctx).includes(p)) return c.redirect('/cuenta#entrar', 303)
+    if (!permitir(c, ctx, porIp(c, 'oauth'), LIMITES.oauthPorIp)) return c.redirect('/cuenta?aviso=demasiados#entrar', 303)
     const { url, ceremonia } = empezar(ctx, p, { siguiente: '/cuenta', enlazarA: c.get('yo')!.usuario.id })
     ponerCookie(c, ctx, 'ceremonia', ceremonia, 600)
-    return c.redirect(url, 302)
+    return c.redirect(url, 303)
+  })
+
+  r.post('/cuenta/enlazadas/:p{google|github}/:sujeto/quitar', seguro, (c) => {
+    const quitada = desenlazar(ctx, c.get('yo')!.usuario.id, c.req.param('p') as ProveedorId, c.req.param('sujeto'), c.get('ip'))
+    return c.redirect(quitada ? '/cuenta?aviso=enlace-quitado#entrar' : '/cuenta#entrar', 303)
   })
 
   // ——— Sesiones ———
   r.post('/cuenta/sesiones/cerrar-todas', (c) => {
     const yo = c.get('yo')!
     cerrarTodas(ctx, yo.usuario.id, yo.sesion.id, c.get('ip'))
+    // Cerrar sesiones no quita las cuentas enlazadas: si hay, se recuerda revisarlas (son otra forma de entrar).
+    if (identidadesDe(ctx, yo.usuario.id).length) return c.redirect('/cuenta?aviso=sesiones-cerradas-enlazadas#entrar', 303)
     return c.redirect('/cuenta?aviso=sesiones-cerradas#sesiones', 303)
   })
 
@@ -85,8 +94,9 @@ export function rutasCuenta(ctx: Ctx) {
     return c.redirect('/cuenta?aviso=sesion-cerrada#sesiones', 303)
   })
 
-  // ——— Cambiar el correo: un código al nuevo (un intento) y un aviso al viejo ———
-  r.get('/cuenta/correo', seguro, (c) => c.html(v.cambiarCorreo({ usuario: c.get('yo')!.usuario, paso: leerCookie(c, ctx, 'ceremonia') && c.req.query('paso') === 'codigo' ? 'codigo' : 'pedir' })))
+  // ——— Cambiar el correo: un código al nuevo (un intento) y un aviso al viejo. Pedirlo no dice si el correo nuevo ya es
+  // de otra cuenta: el código sale igual, y el conflicto solo lo ve al confirmar quien tiene ese buzón. ———
+  r.get('/cuenta/correo', seguro, (c) => c.html(v.cambiarCorreo({ usuario: c.get('yo')!.usuario, paso: leerCookie(c, ctx, 'cambio') && c.req.query('paso') === 'codigo' ? 'codigo' : 'pedir' })))
 
   r.post('/cuenta/correo', seguro, async (c) => {
     const yo = c.get('yo')!
@@ -95,26 +105,27 @@ export function rutasCuenta(ctx: Ctx) {
     const fallo = (error: string, status: 400 | 409 | 429 | 503 = 400) => c.html(v.cambiarCorreo({ usuario: yo.usuario, paso: 'pedir', error, nuevo: String(f.nuevo ?? '').slice(0, 254) }), status)
     if (!nuevo) return fallo('Ese correo no parece válido.')
     if (nuevo === yo.usuario.correo) return fallo('Ese ya es tu correo.')
-    if (porCorreo(ctx, nuevo)) return fallo('Ese correo ya es de otra cuenta de Esme.', 409)
     if (!permitir(c, ctx, porIp(c, 'correo'), LIMITES.correoPorIp) || !permitir(c, ctx, `correo:${nuevo}`, LIMITES.correoPorDireccion)) return fallo('Has pedido muchos códigos seguidos. Espera un rato.', 429)
     const codigo = codigoCorreo()
     const ceremonia = crearCeremonia(ctx, 'cambio-correo', hmac(ctx.secreto, `cambio:${codigo}`), yo.usuario.id, { correo: nuevo })
     try { await ctx.cartero.enviar(cartas.cambioCorreo(nuevo, codigo)) } catch { return fallo('No hemos podido mandar el correo ahora mismo.', 503) }
-    ponerCookie(c, ctx, 'ceremonia', ceremonia, 600)
+    ponerCookie(c, ctx, 'cambio', ceremonia, 600)
     return c.redirect('/cuenta/correo?paso=codigo', 303)
   })
 
   r.post('/cuenta/correo/confirmar', seguro, async (c) => {
     const yo = c.get('yo')!
     const codigo = ((await formulario(c)).codigo ?? '').replace(/\D/g, '')
-    const ce = gastarCeremonia(ctx, leerCookie(c, ctx, 'ceremonia'), 'cambio-correo')
-    quitarCookie(c, ctx, 'ceremonia')
+    const ce = gastarCeremonia(ctx, leerCookie(c, ctx, 'cambio'), 'cambio-correo')
+    quitarCookie(c, ctx, 'cambio')
     if (!ce || ce.usuario_id !== yo.usuario.id || codigo.length !== 6 || !igualSeguro(hmac(ctx.secreto, `cambio:${codigo}`), ce.reto)) {
       return c.html(v.cambiarCorreo({ usuario: yo.usuario, paso: 'pedir', error: 'Ese código no es o caducó. Pide otro.' }), 400)
     }
     const nuevo = String(ce.datosObj.correo)
     if (!cambiarCorreo(ctx, yo.usuario.id, nuevo, c.get('ip'))) return c.html(v.cambiarCorreo({ usuario: yo.usuario, paso: 'pedir', error: 'Ese correo ya es de otra cuenta de Esme.' }), 409)
     await avisar(ctx, () => cartas.correoCambiado(yo.usuario.correo, nuevo, `${ctx.config.url}/cuenta`))
+    // Las cuentas enlazadas no dependen del correo: siguen pudiendo entrar. Si hay, se recuerda revisarlas.
+    if (identidadesDe(ctx, yo.usuario.id).length) return c.redirect('/cuenta?aviso=correo-enlazadas#entrar', 303)
     return c.redirect('/cuenta?aviso=correo#perfil', 303)
   })
 

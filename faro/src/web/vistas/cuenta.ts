@@ -1,7 +1,7 @@
 // Tu cuenta: quién eres, cómo entras, dónde estás dentro, qué canales ves, qué ha pasado y tus datos. Una sola
 // página con secciones (y su índice), como las cuentas que la gente ya conoce: nada escondido tres menús más abajo.
 import type { Passkey } from '../../cuentas/passkeys.ts'
-import { NOMBRES, type ProveedorId } from '../../cuentas/proveedores.ts'
+import { NOMBRES, type IdentidadEnlazada, type ProveedorId } from '../../cuentas/proveedores.ts'
 import type { FilaRegistro } from '../../cuentas/registro.ts'
 import { familiaDeAgente, type Sesion } from '../../cuentas/sesiones.ts'
 import { canalesDe, type Usuario } from '../../cuentas/usuarios.ts'
@@ -13,7 +13,7 @@ export type DatosCuenta = {
   sesionActual: string
   enModoSeguro: boolean
   passkeys: Passkey[]
-  identidades: { proveedor: ProveedorId; correo: string | null; creada_en: number }[]
+  identidades: IdentidadEnlazada[]
   proveedores: ProveedorId[]
   sesiones: Sesion[]
   actividad: FilaRegistro[]
@@ -69,8 +69,6 @@ function perfil(d: DatosCuenta): H {
 }
 
 function entrar(d: DatosCuenta): H {
-  const enlazados = new Set(d.identidades.map((i) => i.proveedor))
-  const sinEnlazar = d.proveedores.filter((p) => !enlazados.has(p))
   return html`<section id="entrar" class="tarjeta">
 <h2>Cómo entras</h2>
 <p class="entradilla-seccion">Las passkeys son la forma más segura y rápida: viven en tu equipo o tu móvil, no se pueden copiar y no hay nada que te puedan robar por correo.</p>
@@ -85,11 +83,13 @@ ${d.passkeys.length ? html`<ul class="lista">${d.passkeys.map((p) => html`<li cl
 <div class="fila-botones"><button class="boton boton-primario" type="button" data-passkey="anadir">Añadir una passkey</button></div>
 <p class="error-js" data-error hidden></p>
 <h3>Cuentas enlazadas</h3>
+${d.identidades.length ? html`<p class="letra-pequena">Con cada una se entra sin código. Si no reconoces alguna, quítala.</p>` : ''}
 <ul class="lista">
-  ${d.identidades.map((i) => html`<li class="fila"><div class="fila-texto"><p>${NOMBRES[i.proveedor]}</p><p class="letra-pequena">${i.correo ?? ''} · enlazada ${hace(i.creada_en, d.ahora)}</p></div></li>`)}
+  ${d.identidades.map((i) => html`<li class="fila"><div class="fila-texto"><p>${NOMBRES[i.proveedor]}</p><p class="letra-pequena">${i.correo ? `${i.correo} · ` : ''}enlazada ${hace(i.creada_en, d.ahora)}</p></div>
+  <form method="post" action="/cuenta/enlazadas/${i.proveedor}/${encodeURIComponent(i.sujeto)}/quitar" data-confirmar="¿Quitar esta cuenta de ${NOMBRES[i.proveedor]}? Ya no podrás entrar con ella."><button class="boton boton-peligro boton-pequeno" type="submit">Quitar</button></form></li>`)}
   <li class="fila"><div class="fila-texto"><p>Código por correo</p><p class="letra-pequena">Siempre disponible: te mandamos un código a ${d.usuario.correo}.</p></div></li>
 </ul>
-${sinEnlazar.length ? html`<div class="fila-botones">${sinEnlazar.map((p) => html`<a class="boton boton-suave" href="/cuenta/enlazar/${p}">Enlazar ${NOMBRES[p]}</a>`)}</div>` : ''}
+${d.proveedores.length ? html`<div class="fila-botones">${d.proveedores.map((p) => html`<form method="post" action="/cuenta/enlazar/${p}"><button class="boton boton-suave" type="submit">Enlazar ${NOMBRES[p]}</button></form>`)}</div>` : ''}
 </section>`
 }
 
@@ -142,6 +142,8 @@ const QUE: Record<string, (d: Record<string, unknown>) => string> = {
   passkey_anadida: (d) => `Añadiste la passkey «${d.nombre}»`,
   passkey_borrada: (d) => `Borraste la passkey «${d.nombre}»`,
   identidad_enlazada: (d) => `Enlazaste ${NOMBRES[d.proveedor as ProveedorId] ?? d.proveedor}`,
+  identidad_quitada: (d) => `Quitaste ${NOMBRES[d.proveedor as ProveedorId] ?? d.proveedor} de tus cuentas enlazadas`,
+  codigo_parado: () => 'Se paró un día la entrada con código: hubo demasiados códigos fallados',
   sesion_cerrada: () => 'Se cerró una sesión',
   sesiones_cerradas: (d) => `Cerraste ${d.cerradas} sesiones`,
   dispositivo_conectado: (d) => `Conectaste ${d.edicion ? NOMBRE_PRODUCTO[String(d.edicion)] ?? d.edicion : 'Esme'}${d.sistema ? ` (${NOMBRE_SISTEMA[String(d.sistema)] ?? d.sistema})` : ''}`,
