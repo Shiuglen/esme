@@ -30,8 +30,11 @@ for (const p of PLANTILLAS_CASA) {
 }
 // un lienzo que exporta la app tiene que valer tal cual como lienzo de partida (las rutas de sus ficheros, como si estuvieran)
 const espacial = { ...LIENZO_EJEMPLO, piezas: LIENZO_EJEMPLO.piezas.map((p, i) => (i === 1 ? { ...p, z: 120, profundidad: 8 } : p)) }
-for (const [nombre, l] of [['el lienzo de ejemplo', LIENZO_EJEMPLO], ['el de ejemplo con z y profundidad', espacial], ['un lienzo en blanco', LIENZO_VACIO]]) {
-  const p = problemasDelLienzo(JSON.stringify(aCanvas(l)), () => true)
+// un lienzo con un flujo ya lanzado (y una entrega): exportado COMO PLANTILLA, no debe llevar esme:tarea ni esme:entregada
+const lanzado = { ...LIENZO_EJEMPLO, conexiones: LIENZO_EJEMPLO.conexiones.map((c) => (c.tipo === 'flujo' ? { ...c, tareaId: 't123', entregada: 't123' } : c)) }
+for (const [nombre, l, modo] of [['el lienzo de ejemplo', LIENZO_EJEMPLO, 'completo'], ['el de ejemplo con z y profundidad', espacial, 'completo'],
+    ['un lienzo en blanco', LIENZO_VACIO, 'completo'], ['un flujo lanzado, exportado como plantilla', lanzado, 'plantilla']]) {
+  const p = problemasDelLienzo(JSON.stringify(aCanvas(l, modo)), () => true)
   console.log((p.length ? 'NO VALE ' : 'VALE    ') + 'lienzo: ' + nombre + (p.length ? '\\n   ' + p.join('\\n   ') : ''))
   if (p.length) mal++
 }

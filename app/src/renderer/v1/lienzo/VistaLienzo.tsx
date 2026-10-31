@@ -222,7 +222,7 @@ export function VistaLienzo(p: PropsLienzo) {
   while (paso * cam.zoom < 14) paso *= 4
 
   const exportar = (nombre = 'lienzo.canvas') => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(aCanvas(l), null, 2)], { type: 'application/json' }))
+    const url = URL.createObjectURL(new Blob([JSON.stringify(aCanvas(l, nombre === 'lienzo.canvas' ? 'completo' : 'plantilla'), null, 2)], { type: 'application/json' }))
     Object.assign(document.createElement('a'), { href: url, download: nombre }).click()
     URL.revokeObjectURL(url)
   }

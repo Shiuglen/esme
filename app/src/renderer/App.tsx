@@ -39,7 +39,8 @@ import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
 import { useAvisosProyectos } from './proyectos/usar-proyecto'
 import { asuntosDe } from './v1/asuntos'
-import { EVENTO_INTERFAZ, leerInterfaz, leerPlantilla } from './v1/interfaz'
+import { EVENTO_INTERFAZ, leerCapa, leerInterfaz, leerPlantilla } from './v1/interfaz'
+import { conCapa, pielDelOficio } from './v1/caracter-oficio'
 import { PLANTILLAS_CASA } from './v1/plantillas-casa'
 import { Hoja, type Origen } from './shell/Hoja'
 import { marcoDe } from './shell/marcos'
@@ -75,13 +76,19 @@ export function App() {
   // qué interfaz (Oficio, la de la v1, o la clásica) y qué plantilla monta el oficio; cambian desde cualquier sitio
   const [interfaz, setInterfaz] = useState(leerInterfaz)
   const [plantillaId, setPlantillaId] = useState(leerPlantilla)
+  const [capaVersion, setCapaVersion] = useState(0)
   useEffect(() => {
-    const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(leerPlantilla()) }
+    const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(leerPlantilla()); setCapaVersion((n) => n + 1) }
     addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
   }, [])
+  // el oficio viste la piel (letra, densidad, movimiento); encima, la capa del usuario (spec v1 §3b). El color sigue siendo tuyo.
+  const caracterOficio = useMemo(() => conCapa((PLANTILLAS_CASA.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]).caracter, leerCapa(plantillaId)),
+    [plantillaId, capaVersion])
   // un ensayo (mientras arrastras un deslizador) se ve en vivo pero no entra en el historial hasta que sueltas
   const [ensayo, setEnsayo] = useState<Piel | null>(null)
   const piel = ensayo ?? historial.actual
+  // el oficio viste la piel (letra, densidad, movimiento); el color sigue siendo el tuyo
+  const pielVestida = interfaz === 'oficio' ? pielDelOficio(piel, caracterOficio) : piel
   const pieles = {
     actual: piel, puedeDeshacer: historial.pasado.length > 0, puedeRehacer: historial.futuro.length > 0,
     ensayar: (p: Piel) => setEnsayo(p),
@@ -164,7 +171,7 @@ export function App() {
   }, [tl.tareas, verTarea])
   useEffect(() => { document.documentElement.dataset.theme = tema; guardar('tema', tema) }, [tema])
   // La piel viste toda la app en vivo; el historial se guarda para deshacer también mañana.
-  useEffect(() => { vestirApp(piel, tema); guardar('pieles', historial) }, [piel, tema, historial])
+  useEffect(() => { vestirApp(pielVestida, tema); guardar('pieles', historial) }, [pielVestida, tema, historial])
   // en escritorio, los botones de la ventana toman el color de la barra del tema activo
   useEffect(() => {
     const v = bridge.ventana(); if (!v) return
@@ -337,7 +344,7 @@ export function App() {
       <MotionConfig reducedMotion={piel.movimiento === 'nada' ? 'always' : 'user'}>
       <AlPulsar pieza={piel.piezas.pulsar}>
       <div className="h-full">
-        <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
+        <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
           onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}

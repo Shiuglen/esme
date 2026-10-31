@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { leerOficio } from './oficio'
 import { problemasDeOrden } from './orden'
+import { leerCaracter } from './caracter-oficio'
 import { manifiestoDe, PLANTILLAS_CASA } from './plantillas-casa'
 
 describe('las plantillas de casa de la v1', () => {
@@ -20,12 +21,19 @@ describe('las plantillas de casa de la v1', () => {
       }
     })
   }
-  it('lo que es solo de la app (el equipo, las etiquetas de cada orden y la memoria de partida) no viaja en el manifiesto', () => {
+  it('lo que es solo de la app (el carácter, las etiquetas de cada orden y la memoria de partida) no viaja en el manifiesto', () => {
     for (const p of PLANTILLAS_CASA) {
       const m = manifiestoDe(p) as Record<string, unknown>
-      for (const k of ['equipo', 'etiquetas', 'memoria']) expect(m, `${p.id}: ${k}`).not.toHaveProperty(k)
+      for (const k of ['caracter', 'etiquetas', 'memoria']) expect(m, `${p.id}: ${k}`).not.toHaveProperty(k)
       expect(m.contributes).toEqual(p.contributes)
       expect(m.oficio).toEqual(p.oficio)
+    }
+  })
+  it('el carácter de cada plantilla se lee sin un solo error (letra, densidad, movimiento, vocabulario y equipo)', () => {
+    for (const p of PLANTILLAS_CASA) {
+      const r = leerCaracter(p.caracter)
+      expect(r.errores, p.id).toEqual([])
+      expect(r.caracter, p.id).toEqual(p.caracter)
     }
   })
   it('las etiquetas de cada orden son kebab-case, de un comando que existe, y caen en una sección de su oficio (si no, la tarea no se vería)', () => {
