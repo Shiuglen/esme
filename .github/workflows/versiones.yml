@@ -1,12 +1,22 @@
 # Las versiones de Esme en su propio sistema (docs/superpowers/specs/2026-10-18-versiones.md): Linux, Windows y macOS.
 # Se lanza a mano (Actions → Versiones → Run workflow) o al subir una etiqueta v*. Deja los instaladores como artefactos.
+# A mano se elige la edición (spec 2026-10-31-esme-dev-y-faro): «esme», la de todos, o «esme-dev», la cerrada del
+# creador y su equipo, que se instala junto a la normal (electron-builder.dev.yml). Una etiqueta v* es siempre «esme».
 name: Versiones
 on:
   workflow_dispatch:
+    inputs:
+      edicion:
+        description: Qué edición compilar
+        type: choice
+        options: [esme, esme-dev]
+        default: esme
   push:
     tags: ['v*']
 permissions:
   contents: read
+env:
+  EDICION: ${{ inputs.edicion || 'esme' }}
 jobs:
   version:
     strategy:
@@ -26,16 +36,22 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: app/package-lock.json }
       - uses: astral-sh/setup-uv@v6
       - run: npm ci
+      # Cada compilación de la Dev es más nueva que la anterior (el canal dev nunca va hacia atrás): la versión del
+      # package.json con «-dev.<fecha>.<número de ejecución>». Solo en esta copia de la máquina de Actions.
+      - name: La versión de Esme Dev
+        if: env.EDICION == 'esme-dev'
+        shell: bash
+        run: npm pkg set version="$(node -p "require('./package.json').version.split('-')[0]")-dev.$(date -u +%Y%m%d).${{ github.run_number }}"
       - name: El cerebro de este sistema
         run: node scripts/preparar-cerebro.mjs ${{ matrix.sistema }}
         env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
       - run: npx electron-vite build
       - name: Empaquetar
-        run: npx electron-builder ${{ matrix.objetivo }} --publish never
+        run: npx electron-builder ${{ matrix.objetivo }} -c ${{ env.EDICION == 'esme-dev' && 'electron-builder.dev.yml' || 'electron-builder.yml' }} --publish never
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
       - uses: actions/upload-artifact@v4
         with:
-          name: esme-${{ matrix.sistema }}
+          name: ${{ env.EDICION }}-${{ matrix.sistema }}
           path: |
             app/dist/*.AppImage
             app/dist/*.deb
