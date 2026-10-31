@@ -25,6 +25,13 @@ describe('las plantillas de casa de la v1', () => {
       expect(o.prompt).not.toMatch(/\[[^\]]+\]/)   // nada de huecos sueltos: son campos
     }
   })
+  it('las etiquetas de las órdenes son kebab-case y caen en una sección de su oficio (si no, la tarea no se vería en ninguna)', () => {
+    for (const p of PLANTILLAS_CASA) for (const o of p.contributes.commands) for (const e of o.etiquetas ?? []) {
+      expect(e).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+      const secciones = p.oficio.secciones.map((x) => x.filtro)
+      expect(secciones, `${p.id}/${o.id}`).toContain(`etiqueta:${e}`)
+    }
+  })
   it('la de auditoría lo dice en su descripción, su rumbo y su memoria: solo con permiso firmado', () => {
     const a = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.auditoria')!
     for (const t of [a.description, a.settings.rumbo, a.memoria.join(' ')]) expect(t.toLowerCase()).toMatch(/firmad/)

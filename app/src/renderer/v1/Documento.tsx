@@ -11,13 +11,16 @@ import { documentoDe } from './leer-documento'
 
 const NOMBRE = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado', quieto: 'Quieto' } as const
 
-export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar }: {
+export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar }: {
   t: TareaTaller; linea: ItemLinea[] | undefined; ahora: number
   onVolver(): void; onResponder(id: string, opcion: string): void; onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void
-  onTaller(id: string): void; cargar(id: string): void
+  onTaller(id: string): void; cargar(id: string): void; onEtiquetar(id: string, etiquetas: string[]): void
 }) {
   useEffect(() => { if (!linea) cargar(t.id) }, [t.id, linea, cargar])
   const [texto, setTexto] = useState('')
+  const [nueva, setNueva] = useState('')
+  const etiquetas = t.etiquetas ?? []
+  const anadir = () => { const x = nueva.trim(); if (!x) return; onEtiquetar(t.id, [...etiquetas, x]); setNueva('') }
   const bloques = useMemo(() => documentoDe(linea ?? []), [linea])
   const asunto = asuntosDe([t], ahora)[0]
   const trabaja = t.estado === 'trabajando' || t.estado === 'preparando'
@@ -30,6 +33,17 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
       </button>
       <p className="m-0 text-[12.5px] text-texto-3">{asunto ? NOMBRE[asunto.estado] : 'Archivado'} · {t.motorNombre} · {haceCuanto(t.fin ?? t.inicio, ahora)}</p>
       <h1 className="m-0 font-display text-[34px] leading-[1.12] font-normal tracking-[-0.015em] text-texto">{t.titulo}</h1>
+      {/* sus etiquetas: las pone la plantilla, la orden o tú; las secciones del oficio filtran por ellas */}
+      <div className="flex flex-wrap items-center gap-1.5" aria-label="Etiquetas">
+        {etiquetas.map((e) => (
+          <span key={e} className="inline-flex items-center gap-1 rounded-full border border-linea py-0.5 pr-1 pl-2.5 font-mono text-[12px] text-texto-2">#{e}
+            <button type="button" onClick={() => onEtiquetar(t.id, etiquetas.filter((x) => x !== e))} aria-label={`Quitar la etiqueta ${e}`}
+              className="grid size-4 place-items-center rounded-full text-texto-3 hover:bg-s2 hover:text-texto">×</button>
+          </span>
+        ))}
+        <input value={nueva} onChange={(e) => setNueva(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') anadir() }} aria-label="Añadir una etiqueta"
+          placeholder={etiquetas.length ? '+ etiqueta' : '+ añade una etiqueta'} className="w-32 bg-transparent font-mono text-[12px] text-texto-2 outline-none placeholder:text-texto-3" />
+      </div>
 
       {/* lo que espera tu decisión, arriba y con sus botones de verdad */}
       {(t.permiso && t.estado === 'esperando' || t.estado === 'error' && !t.relevoA || t.estado === 'lista' && t.cambios?.ficheros && !t.aplicada) && (
