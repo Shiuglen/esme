@@ -2,13 +2,15 @@
 // los tokens; aquí solo llegan estados y frases. En la web (sin escritorio) cada llamada dice que no está y no rompe.
 import type { EstadoActualizar } from '../../main/actualizar/actualizar'
 import type { Canal } from '../../main/actualizar/manifiesto'
-import type { VistaCuenta, Yo } from '../../main/cuenta/cuenta'
+import type { Causa, VistaCuenta, Yo } from '../../main/cuenta/cuenta'
 import type { Faro } from '../../main/cuenta/faro'
 import type { Edicion } from '../../main/edicion'
 import type { ResultadoOpinion, TipoOpinion } from '../../main/opiniones/opiniones'
 import { isElectron } from './bridge'
 
-export type { Canal, EstadoActualizar, Faro, ResultadoOpinion, TipoOpinion, VistaCuenta, Yo }
+export type { Canal, Causa, EstadoActualizar, Faro, ResultadoOpinion, TipoOpinion, VistaCuenta, Yo }
+/** Las páginas del Faro que la app puede abrir en tu navegador. */
+export type PaginaAbrir = 'conectar' | 'cuenta' | 'sesiones'
 export type InfoEdicion = { edicion: Edicion; nombre: string; version: string; empaquetada: boolean }
 export type Entrada = { ok: true; user_code: string; verification_uri_complete: string; abierto: boolean } | { ok: false; motivo: string }
 export type CambioFaro = { ok: true; faro: Faro; cuenta: VistaCuenta } | { ok: false; motivo: string }
@@ -20,6 +22,7 @@ export type ApiFaro = {
   cuenta: {
     estado(): Promise<VistaCuenta>; entrar(): Promise<Entrada>; cancelar(): Promise<VistaCuenta>; salir(): Promise<VistaCuenta>
     faro(): Promise<Faro>; ponerFaro(url: string): Promise<CambioFaro>; onCambio(fn: (v: VistaCuenta) => void): () => void
+    abrir(pagina: PaginaAbrir): Promise<{ ok: true } | { ok: false; motivo: string }>
   }
   actualizar: {
     estado(): Promise<EstadoActualizar>; buscar(): Promise<EstadoActualizar>; descargar(): Promise<EstadoActualizar>; instalar(): Promise<Instalacion>
@@ -27,6 +30,8 @@ export type ApiFaro = {
   }
   opiniones: { enviar(o: { tipo: TipoOpinion; texto: string }): Promise<ResultadoOpinion> }
   edicion(): Promise<InfoEdicion>
+  /** La edición de esta ventana, sin esperar (llega en sus argumentos). */
+  edicionActual?: Edicion
 }
 
 const SOLO = 'Solo en la app de escritorio.'
@@ -42,6 +47,7 @@ export const faro = {
     faro: async (): Promise<Faro> => (isElectron() ? window.daimon!.cuenta.faro() : { url: null, origen: 'ninguno' }),
     ponerFaro: async (url: string): Promise<CambioFaro> => (isElectron() ? window.daimon!.cuenta.ponerFaro(url) : { ok: false, motivo: SOLO }),
     onCambio: (fn: (v: VistaCuenta) => void): (() => void) => (isElectron() ? window.daimon!.cuenta.onCambio(fn) : nada()),
+    abrir: async (pagina: PaginaAbrir): Promise<{ ok: true } | { ok: false; motivo: string }> => (isElectron() ? window.daimon!.cuenta.abrir(pagina) : { ok: false, motivo: SOLO }),
   },
   actualizar: {
     estado: async (): Promise<EstadoActualizar | null> => (isElectron() ? window.daimon!.actualizar.estado() : null),
@@ -55,4 +61,6 @@ export const faro = {
     enviar: async (o: { tipo: TipoOpinion; texto: string }): Promise<ResultadoOpinion> => (isElectron() ? window.daimon!.opiniones.enviar(o) : { ok: false, motivo: SOLO }),
   },
   edicion: async (): Promise<InfoEdicion> => (isElectron() ? window.daimon!.edicion().catch(() => EDICION_WEB) : EDICION_WEB),
+  /** La edición, ya: para lo que se pinta en el primer fotograma (el cielo de Esme Dev, su sello). */
+  edicionAhora: (): Edicion => (isElectron() && window.daimon!.edicionActual === 'esme-dev' ? 'esme-dev' : 'esme'),
 }

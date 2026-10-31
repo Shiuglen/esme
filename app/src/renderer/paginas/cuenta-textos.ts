@@ -1,6 +1,6 @@
 // Lo que Ajustes › Cuenta dice con palabras: el estado de las actualizaciones, cuánto hace que se miró y qué es cada
 // canal. Puro, para probarlo sin ventana.
-import type { Canal, EstadoActualizar } from '../lib/faro'
+import type { Canal, Causa, EstadoActualizar } from '../lib/faro'
 
 export type AccionActualizar = { tipo: 'buscar' | 'descargar' | 'instalar'; texto: string; desactivada?: boolean }
 export type VistaActualizar = { titulo: string; detalle: string | null; accion: AccionActualizar | null; progreso: number | null; tono: 'normal' | 'atencion' | 'peligro' }
@@ -40,4 +40,31 @@ export function vistaActualizar(e: EstadoActualizar, ahora: number): VistaActual
       : v(`La ${e.version} está lista`, 'Se instala al reiniciar Esme; nada se reinicia sin que lo pidas.', { tipo: 'instalar', texto: 'Reiniciar e instalar' }, 'atencion')
     case 'error': return v('No se pudo actualizar', e.motivo, { tipo: 'buscar', texto: 'Reintentar' }, 'peligro')
   }
+}
+
+export type VistaFuera = { titulo: string; texto: string; boton: string; tono: 'normal' | 'atencion' | 'peligro'; sesiones?: boolean }
+
+/** Fuera de la cuenta, contado según por qué (la frase exacta del motivo va aparte, en el aviso). */
+export function vistaFuera(causa: Causa | undefined): VistaFuera {
+  switch (causa) {
+    case 'caducado': return { titulo: 'El código caducó', texto: 'Pasaron diez minutos sin confirmarlo en el navegador. Pide otro: es un momento.', boton: 'Pedir otro código', tono: 'atencion' }
+    case 'denegado': return { titulo: 'No se conectó', texto: 'En el navegador dijiste que no a este equipo. Si fue sin querer, vuelve a intentarlo.', boton: 'Volver a intentarlo', tono: 'atencion' }
+    case 'revocada': return { titulo: 'Tu sesión se cerró', texto: 'Se cerró desde otro sitio (por ejemplo, con «Cerrar en todos» en la web) o caducó. Lo tuyo sigue aquí, entero; vuelve a entrar para recibir las versiones.', boton: 'Volver a entrar', tono: 'atencion' }
+    case 'otro-faro': return { titulo: 'Tu sesión es de otro Faro', texto: 'Cambiaste la dirección del Faro y tu sesión era del anterior. Entra en este con tu cuenta.', boton: 'Entrar en este Faro', tono: 'atencion' }
+    case 'no-revocada': return { titulo: 'Has salido', texto: 'En este equipo ya no hay sesión, pero el Faro no respondió. Si quieres asegurarte, ciérrala desde la web.', boton: 'Entrar otra vez', tono: 'atencion', sesiones: true }
+    case 'rechazado': return { titulo: 'No se pudo entrar', texto: 'El Faro no dejó entrar a este equipo.', boton: 'Volver a intentarlo', tono: 'peligro' }
+    default: return { titulo: 'Entra con tu cuenta', texto: 'Se entra en el navegador, con tu passkey o con Google, y vuelves aquí sin escribir ninguna contraseña en la app. Con la cuenta te llegan las versiones nuevas y puedes contarnos lo que veas.', boton: 'Entrar con el navegador', tono: 'normal' }
+  }
+}
+
+/** «BCDF-GHJK» → «B C D F, G H J K»: un lector de pantalla lo deletrea en vez de leer una palabra rara. */
+export const codigoParaLeer = (codigo: string) => codigo.split('-').map((p) => p.split('').join(' ')).join(', ')
+
+/** Cuánto le queda a un código: en minutos redondeados, y nunca «caduca en 0». */
+export function quedan(caduca: number, ahora: number): string {
+  const ms = caduca - ahora
+  if (ms <= 0) return 'ha caducado'
+  if (ms < 60_000) return 'caduca en menos de un minuto'
+  const min = Math.round(ms / 60_000)
+  return `caduca en ${plural(min, 'minuto', 'minutos')}`
 }
