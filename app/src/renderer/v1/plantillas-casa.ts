@@ -1,57 +1,74 @@
-// Las plantillas de casa de la v1 (spec 2026-10-31-esme-v1-colaboradores, §3): la forma de una plantilla del kit v2
-// (`kind: template`, solo datos) más la clave `oficio` que se propone al kit. Lo que traen de código (herramientas,
-// vistas, memoria) llegará con los paquetes que usen, cuando el kit v2 esté en la app.
+// Las plantillas de casa de la v1 (spec 2026-10-31-esme-v1-colaboradores, §3). Cada una es un manifiesto del kit v2
+// (`kind: template`, solo datos, con su `oficio`) más tres cosas que son solo de la app y no viajan en el manifiesto
+// (`manifiestoDe` las quita): el equipo que enseña (en el kit, un agente lleva una receta en un fichero), las etiquetas que
+// pone cada orden en sus tareas y lo que la plantilla trae sabido. El arnés del kit valida `manifiestoDe` de cada una.
 import type { Oficio } from './oficio'
+import type { ComandoPlantilla, TareaPlantilla } from './orden'
 
-export type AgentePlantilla = { id: string; nombre: string; puesto: string }
-// los argumentos de una orden son campos con tipo (regla del kit); en el prompt van como {clave}
-export type CampoOrden = { key: string; description: string; tipo: 'texto' | 'numero' | 'eleccion'; opciones?: string[] }
-// las etiquetas de una orden van en las tareas que encarga: así caen en su sección del oficio
-export type OrdenPlantilla = { id: string; title: string; prompt: string; campos?: CampoOrden[]; etiquetas?: string[] }
 export type PlantillaCasa = {
   schema_version: 2; id: string; version: string; kind: 'template'; name: string; description: string; author: string; license: string
-  contributes: { agents: AgentePlantilla[]; commands: OrdenPlantilla[] }
+  contributes: { tasks: TareaPlantilla[]; commands: ComandoPlantilla[] }
   settings: { rumbo: string }
   success: { task: string }   // del kit: «cómo se ve que la plantilla funciona»; aquí, la primera tarea guiada de la bienvenida
   oficio: Oficio
-  memoria: string[]   // lo que la plantilla trae sabido; entra en la mente con su procedencia al instalarla
+  // solo de la app
+  equipo: { id: string; nombre: string; puesto: string }[]
+  etiquetas: Record<string, string[]>   // las que pone cada orden (por id de comando) en las tareas que encarga
+  memoria: string[]                     // lo que la plantilla trae sabido; entra en la mente con su procedencia al instalarla
+}
+
+/** El manifiesto del kit de una plantilla de casa: lo mismo sin lo que es solo de la app. */
+export function manifiestoDe(p: PlantillaCasa): Omit<PlantillaCasa, 'equipo' | 'etiquetas' | 'memoria'> {
+  const { equipo: _e, etiquetas: _t, memoria: _m, ...manifiesto } = p
+  return manifiesto
 }
 
 const base = { schema_version: 2 as const, version: '1.0.0', kind: 'template' as const, author: 'esme', license: 'MIT' }
 
 export const PLANTILLAS_CASA: PlantillaCasa[] = [
   { ...base, id: 'esme.casa.esme', name: 'Esme', description: 'Para cualquier trabajo: tus tareas, tu memoria y tu terminal.',
-    contributes: { agents: [], commands: [{ id: 'resumen', title: 'Qué me perdí hoy', prompt: '¿Qué me perdí hoy?' }] },
-    settings: { rumbo: '' },
+    contributes: {
+      tasks: [{ id: 'resumen', title: 'Qué me perdí hoy', prompt: 'Cuéntame en cinco frases qué ha pasado hoy en mi equipo y qué me espera.' }],
+      commands: [{ id: 'resumen', title: 'Qué me perdí hoy', task: 'resumen' }] },
+    settings: { rumbo: 'Ayudarme en lo que pida, con lo que ya sabes de mí.' },
     success: { task: 'Mira los ficheros de mi carpeta de trabajo y dime en cinco frases de qué va el proyecto y qué harías primero.' },
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
       { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }], ordenes: ['resumen'] },
-    memoria: [] },
+    equipo: [], etiquetas: {}, memoria: [] },
   { ...base, id: 'esme.casa.auditoria', name: 'Auditoría ofensiva',
     description: 'Para pentesters y equipos rojos, solo con permiso firmado y dentro del alcance acordado.',
     contributes: {
-      agents: [{ id: 'recon', nombre: 'Reconocimiento', puesto: 'mapea la superficie' }, { id: 'revisor', nombre: 'Revisor', puesto: 'lee el código' },
-        { id: 'redactor', nombre: 'Redactor', puesto: 'escribe el informe' }],
-      commands: [{ id: 'objetivo', title: 'Nuevo objetivo', prompt: 'Añade un objetivo dentro del alcance firmado: {objetivo}', campos: [{ key: 'objetivo', description: 'el dominio o la IP, dentro del alcance', tipo: 'texto' }], etiquetas: ['objetivo'] },
-        { id: 'informe', title: 'Resumir hallazgos para el cliente', prompt: 'Resume los hallazgos abiertos para el cliente, con su CVSS.', etiquetas: ['hallazgo'] }] },
+      tasks: [
+        { id: 'objetivo', title: 'Nuevo objetivo', prompt: 'Añade un objetivo dentro del alcance firmado: {{objetivo}}.',
+          inputs: [{ key: 'objetivo', description: 'el dominio o la IP, dentro del alcance', type: 'text' }] },
+        { id: 'informe', title: 'Resumir hallazgos para el cliente', prompt: 'Resume los hallazgos abiertos para el cliente, con su CVSS.' }],
+      commands: [{ id: 'objetivo', title: 'Nuevo objetivo', task: 'objetivo' }, { id: 'informe', title: 'Resumir hallazgos', task: 'informe' }] },
     settings: { rumbo: 'Auditar solo lo que está dentro del alcance firmado, y documentar cada hallazgo con su prueba.' },
     success: { task: 'Prepara la plantilla de informe de auditoría (portada, alcance firmado, metodología OWASP, tabla de hallazgos con CVSS 4.0) sin tocar ningún objetivo.' },
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'objetivos', nombre: 'Objetivos', vista: 'esme.tareas', filtro: 'etiqueta:objetivo' },
       { id: 'hallazgos', nombre: 'Hallazgos', vista: 'esme.tareas', filtro: 'etiqueta:hallazgo' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }],
       ordenes: ['objetivo', 'informe'] },
+    equipo: [{ id: 'recon', nombre: 'Reconocimiento', puesto: 'mapea la superficie' }, { id: 'revisor', nombre: 'Revisor', puesto: 'lee el código' },
+      { id: 'redactor', nombre: 'Redactor', puesto: 'escribe el informe' }],
+    etiquetas: { objetivo: ['objetivo'], informe: ['hallazgo'] },
     memoria: ['Solo se audita con permiso firmado y dentro de su alcance.'] },
   { ...base, id: 'esme.casa.despacho', name: 'Despacho', description: 'Para abogadas y abogados que llevan expedientes, plazos y escritos.',
     contributes: {
-      agents: [{ id: 'pasante', nombre: 'Pasante', puesto: 'busca jurisprudencia' }, { id: 'redactora', nombre: 'Redactora', puesto: 'prepara escritos' },
-        { id: 'agenda', nombre: 'Agenda', puesto: 'vigila los plazos' }],
-      commands: [{ id: 'burofax', title: 'Redactar un burofax', prompt: 'Redacta un burofax para {destinatario} sobre {asunto}, en tono {tono}.', campos: [{ key: 'destinatario', description: 'a quién va', tipo: 'texto' },
-          { key: 'asunto', description: 'de qué trata', tipo: 'texto' }, { key: 'tono', description: 'cómo suena', tipo: 'eleccion', opciones: ['cordial', 'firme', 'último aviso'] }], etiquetas: ['escrito'] },
-        { id: 'jurisprudencia', title: 'Buscar jurisprudencia', prompt: 'Busca jurisprudencia de los últimos {anos} años sobre {tema} y resume lo relevante.', campos: [{ key: 'tema', description: 'el tema', tipo: 'texto' },
-          { key: 'anos', description: 'cuántos años atrás', tipo: 'numero' }], etiquetas: ['jurisprudencia'] }] },
+      tasks: [
+        { id: 'burofax', title: 'Redactar un burofax', prompt: 'Redacta un burofax para {{destinatario}} sobre {{asunto}}, en tono {{tono}}.',
+          inputs: [{ key: 'destinatario', description: 'a quién va', type: 'text' }, { key: 'asunto', description: 'de qué trata', type: 'text' },
+            { key: 'tono', description: 'cómo suena', type: 'choice', options: ['cordial', 'firme', 'último aviso'], default: 'cordial' }] },
+        { id: 'jurisprudencia', title: 'Buscar jurisprudencia', prompt: 'Busca jurisprudencia de los últimos {{anos}} años sobre {{tema}} y resume lo relevante.',
+          inputs: [{ key: 'tema', description: 'el tema', type: 'text' }, { key: 'anos', description: 'cuántos años atrás', type: 'number', default: '5' }] }],
+      commands: [{ id: 'burofax', title: 'Redactar un burofax', task: 'burofax' }, { id: 'jurisprudencia', title: 'Buscar jurisprudencia', task: 'jurisprudencia' }] },
     settings: { rumbo: 'Que ningún plazo se pase y que cada escrito salga revisado.' },
     success: { task: 'Prepara una tabla de plazos procesales civiles habituales (contestación, recurso de apelación, casación) con su plazo en días hábiles y su base legal.' },
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'expedientes', nombre: 'Expedientes', vista: 'esme.tareas', filtro: 'etiqueta:expediente' },
-      { id: 'escritos', nombre: 'Escritos', vista: 'esme.tareas', filtro: 'etiqueta:escrito' }, { id: 'jurisprudencia', nombre: 'Jurisprudencia', vista: 'esme.tareas', filtro: 'etiqueta:jurisprudencia' }],
+      { id: 'escritos', nombre: 'Escritos', vista: 'esme.tareas', filtro: 'etiqueta:escrito' },
+      { id: 'jurisprudencia', nombre: 'Jurisprudencia', vista: 'esme.tareas', filtro: 'etiqueta:jurisprudencia' }],
       ordenes: ['burofax', 'jurisprudencia'] },
+    equipo: [{ id: 'pasante', nombre: 'Pasante', puesto: 'busca jurisprudencia' }, { id: 'redactora', nombre: 'Redactora', puesto: 'prepara escritos' },
+      { id: 'agenda', nombre: 'Agenda', puesto: 'vigila los plazos' }],
+    etiquetas: { burofax: ['escrito'], jurisprudencia: ['jurisprudencia'] },
     memoria: [] },
 ]
