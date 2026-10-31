@@ -9,7 +9,7 @@ export function pedirCodigo(d: { usuario: Usuario; error?: string | null; codigo
   return pagina({
     titulo: 'Conectar Esme', usuario: d.usuario, aqui: 'conectar',
     cuerpo: html`
-${cabecera('Conectar Esme', 'Escribe el código de tu Esme', 'Lo ves en Esme, en Ajustes › Cuenta › Conectar. Son ocho letras.')}
+${cabecera('', 'Escribe el código de tu Esme', 'Lo ves en Esme, en Ajustes › Cuenta › Conectar. Son ocho letras.')}
 ${aviso(d.error, 'mal')}
 <form method="get" action="/conectar" class="pila">
   <label class="campo"><span>Código</span><input class="codigo codigo-letras" type="text" name="codigo" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" autofocus placeholder="BCDF-GHJK" value="${d.codigo ?? ''}"></label>
@@ -25,7 +25,7 @@ export function confirmar(d: { usuario: Usuario; p: Pendiente; codigo: string })
   return pagina({
     titulo: 'Conectar Esme', usuario: d.usuario, aqui: 'conectar',
     cuerpo: html`
-${cabecera('Conectar Esme', `¿Conectar ${edicion} con tu cuenta?`, html`Entrará como <strong>${d.usuario.correo}</strong> y recibirá las versiones de tus canales.`)}
+${cabecera('', `¿Conectar ${edicion} con tu cuenta?`, html`Entrará como <strong>${d.usuario.correo}</strong> y recibirá las versiones de tus canales.`)}
 <dl class="ficha">
   <div><dt>Qué</dt><dd>${edicion}${p.version ? ` ${p.version}` : ''}</dd></div>
   <div><dt>Dónde</dt><dd>${p.nombre ? `«${p.nombre}», ` : ''}${sistema}</dd></div>

@@ -53,7 +53,7 @@ export function crearApp(ctx: Ctx) {
   // De aquí para abajo, la web: formularios del propio Faro y la sesión por cookie.
   app.use('*', soloMismoOrigen(ctx))
   app.use('*', quienEres(ctx))
-  app.get('/', (c) => c.html(inicio({ usuario: c.get('yo')?.usuario ?? null, establePublico: ctx.config.establePublico })))
+  app.get('/', (c) => c.html(inicio({ usuario: c.get('yo')?.usuario ?? null, establePublico: ctx.config.establePublico, google: !!ctx.config.google, github: !!ctx.config.github })))
   app.route('/', rutasEntrar(ctx))
   app.route('/', rutasCuenta(ctx))
   app.route('/', rutasConectar(ctx))

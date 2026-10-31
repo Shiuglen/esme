@@ -29,7 +29,7 @@ export function cuenta(d: DatosCuenta): H {
   return pagina({
     titulo: 'Tu cuenta', forma: 'ancha', usuario: u, aqui: 'cuenta',
     cuerpo: html`
-${cabecera('Tu cuenta', u.nombre || u.correo, html`${u.correo} · cuenta desde ${fecha(u.creada_en, true)}`)}
+${cabecera('', u.nombre || u.correo, html`${u.correo} · cuenta desde ${fecha(u.creada_en, true)}`)}
 ${d.aviso ? aviso(d.aviso.texto, d.aviso.tipo) : ''}
 <div class="cuenta">
 <nav class="indice" aria-label="Secciones">
@@ -191,14 +191,14 @@ export function cambiarCorreo(d: { usuario: Usuario; error?: string | null; paso
   return pagina({
     titulo: 'Cambiar tu correo', usuario: d.usuario, aqui: 'cuenta',
     cuerpo: d.paso === 'pedir' ? html`
-${cabecera('Tu cuenta', 'Cambiar tu correo', html`Ahora entras con <strong>${d.usuario.correo}</strong>. Te mandaremos un código al nuevo para comprobar que es tuyo.`)}
+${cabecera('', 'Cambiar tu correo', html`Ahora entras con <strong>${d.usuario.correo}</strong>. Te mandaremos un código al nuevo para comprobar que es tuyo.`)}
 ${aviso(d.error, 'mal')}
 <form method="post" action="/cuenta/correo" class="pila">
   <label class="campo"><span>Correo nuevo</span><input type="email" name="nuevo" required maxlength="254" autocomplete="email" value="${d.nuevo ?? ''}"></label>
   <button class="boton boton-primario boton-ancho" type="submit">Mandar el código</button>
 </form>
 <p class="letra-pequena"><a href="/cuenta">Volver a tu cuenta</a></p>` : html`
-${cabecera('Tu cuenta', 'Escribe el código', 'Te lo hemos mandado al correo nuevo. Vale 10 minutos y un solo intento.')}
+${cabecera('', 'Escribe el código', 'Te lo hemos mandado al correo nuevo. Vale 10 minutos y un solo intento.')}
 ${aviso(d.error, 'mal')}
 <form method="post" action="/cuenta/correo/confirmar" class="pila">
   <label class="campo"><span>Código</span><input class="codigo" type="text" name="codigo" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" autofocus placeholder="000000"></label>

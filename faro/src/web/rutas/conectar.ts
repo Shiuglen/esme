@@ -38,8 +38,8 @@ export function rutasConectar(ctx: Ctx) {
     if (!permitir(c, ctx, `conectar:${yo.usuario.id}`, LIMITES.conectarPorUsuario)) return c.html(v.pedirCodigo({ usuario: yo.usuario, error: 'Demasiados códigos seguidos. Espera unos minutos.' }), 429)
     if (!decidir(ctx, n, yo.usuario, aprobar, c.get('ip'))) return c.html(v.pedirCodigo({ usuario: yo.usuario, error: 'Ese código ya no vale. Pide otro en Esme.' }), 410)
     return c.html(aprobar
-      ? mensaje({ titulo: 'Esme conectada', antes: 'Conectar Esme', texto: 'Listo. Vuelve a Esme: en unos segundos verá tu cuenta. Ya puedes cerrar esta página.', tipo: 'bien', usuario: yo.usuario })
-      : mensaje({ titulo: 'Rechazado', antes: 'Conectar Esme', texto: 'Ese dispositivo no entrará en tu cuenta. Si no lo pediste tú, añade una passkey y revisa dónde estás dentro.', tipo: 'info', usuario: yo.usuario, boton: { texto: 'Revisar mi cuenta', url: '/cuenta#sesiones' } }))
+      ? mensaje({ titulo: 'Esme conectada', antes: '', texto: 'Listo. Vuelve a Esme: en unos segundos verá tu cuenta. Ya puedes cerrar esta página.', tipo: 'bien', usuario: yo.usuario, destello: true })
+      : mensaje({ titulo: 'Rechazado', antes: '', texto: 'Ese dispositivo no entrará en tu cuenta. Si no lo pediste tú, añade una passkey y revisa dónde estás dentro.', tipo: 'info', usuario: yo.usuario, boton: { texto: 'Revisar mi cuenta', url: '/cuenta#sesiones' } }))
   })
 
   return r

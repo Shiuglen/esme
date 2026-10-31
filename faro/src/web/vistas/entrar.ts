@@ -18,7 +18,7 @@ export function entrar(d: DatosEntrar): H {
   return pagina({
     titulo: 'Entrar',
     cuerpo: html`
-${cabecera('Tu cuenta de Esme', 'Entra en Esme', 'Una cuenta para tus dispositivos, tus versiones y tu equipo. Si aún no tienes, se crea al entrar.')}
+${cabecera('', 'Entra en Esme', 'Una cuenta para tus dispositivos, tus versiones y tu equipo. Si aún no tienes, se crea al entrar.')}
 ${aviso(d.error, 'mal')}${aviso(d.info, 'info')}
 <div class="pila">
   <button class="boton boton-primario boton-ancho" type="button" data-passkey="entrar" data-siguiente="${d.siguiente ?? ''}">${PASSKEY}<span>Entrar con una passkey</span></button>
@@ -68,9 +68,9 @@ ${cabecera('Enlace del correo', '¿Entramos?', html`Vas a entrar en Esme como <s
   })
 }
 
-export function mensaje(d: { titulo: string; antes: string; texto: string | H; boton?: { texto: string; url: string }; usuario?: Usuario | null; tipo?: 'bien' | 'mal' | 'info' }): H {
+export function mensaje(d: { titulo: string; antes: string; texto: string | H; boton?: { texto: string; url: string }; usuario?: Usuario | null; tipo?: 'bien' | 'mal' | 'info'; destello?: boolean }): H {
   return pagina({
-    titulo: d.titulo, usuario: d.usuario,
+    titulo: d.titulo, usuario: d.usuario, destello: d.destello,
     cuerpo: html`
 ${cabecera(d.antes, d.titulo)}
 ${aviso(d.texto, d.tipo ?? 'info')}
