@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Monta (o actualiza) la mente de equipo de Esme en un servidor Linux por SSH.
+#
+#   scripts/equipo/desplegar.sh ubuntu@10.0.0.10 --llave ~/.ssh/id_ed25519_esme --nombre "Esme"
+#
+# Qué deja en el servidor:
+#   /opt/esme-equipo          el cerebro (este repo, sólo daimon/) en un venv propio
+#   /srv/esme-equipo          la mente del equipo (recuerdos, miembros.json, dueno.token: 0600, del usuario esme)
+#   esme-equipo.service       systemd: arranca solo, reinicia si cae, escucha SOLO en 127.0.0.1:8791
+#   Caddy :8790 → 127.0.0.1:8791   la puerta que ven los demás (sin tocar el resto del Caddyfile)
+#
+# Es idempotente: se puede lanzar otra vez para actualizar el código; la mente no se toca.
+# El traslado a otro servidor es lo mismo apuntando a otra máquina, más copiar /srv/esme-equipo
+# (ver scripts/equipo/trasladar.sh). Con un dominio, usa --direccion https://equipo.ejemplo y Caddy
+# saca el certificado solo.
+set -euo pipefail
+
+DESTINO="${1:?uso: desplegar.sh usuario@servidor [--llave fichero] [--nombre texto] [--direccion url]}"; shift
+LLAVE=""; NOMBRE="Esme"; DIRECCION=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --llave) LLAVE="$2"; shift 2 ;;
+    --nombre) NOMBRE="$2"; shift 2 ;;
+    --direccion) DIRECCION="$2"; shift 2 ;;
+    *) echo "opción desconocida: $1" >&2; exit 2 ;;
+  esac
+done
+HOST="${DESTINO#*@}"
+[ -n "$DIRECCION" ] || DIRECCION="http://${HOST}:8790"
+SSH=(ssh -o ConnectTimeout=10); [ -n "$LLAVE" ] && SSH+=(-i "$LLAVE")
+RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
+
+echo "· comprobando el servidor"
+"${SSH[@]}" "$DESTINO" 'sudo -n true' || { echo "hace falta sudo sin contraseña en el servidor" >&2; exit 1; }
+
+echo "· subiendo el cerebro"
+PAQ="$(mktemp -d)/esme-equipo.tar.gz"
+tar -C "$RAIZ" -czf "$PAQ" --exclude='__pycache__' daimon pyproject.toml README.md LICENSE
+"${SSH[@]}" "$DESTINO" 'mkdir -p /tmp/esme-equipo-subida' && \
+  "${SSH[@]}" "$DESTINO" 'cat > /tmp/esme-equipo-subida/esme.tar.gz' < "$PAQ"
+
+# El nombre del equipo y su dirección viajan como base64: nada del texto se interpreta en el shell remoto.
+CFG64="$(printf '{"equipo_nombre": %s, "equipo_url": %s}' \
+  "$(printf '%s' "$NOMBRE" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')" \
+  "$(printf '%s' "$DIRECCION" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')" | base64 -w0)"
+ESCUCHA="$(python3 -c 'import sys,urllib.parse as u;p=u.urlparse(sys.argv[1]);print(f"{p.hostname}:{p.port}" if p.scheme=="http" else p.hostname)' "$DIRECCION")"
+PERMITIDO="$(python3 -c 'import sys,urllib.parse as u;print(u.urlparse(sys.argv[1]).hostname)' "$DIRECCION")"
+
+echo "· instalando en el servidor"
+"${SSH[@]}" "$DESTINO" "CFG64='$CFG64' ESCUCHA='$ESCUCHA' PERMITIDO='$PERMITIDO' bash -s" <<'REMOTO'
+set -euo pipefail
+id esme >/dev/null 2>&1 || sudo useradd --system --home /srv/esme-equipo --shell /usr/sbin/nologin esme
+sudo mkdir -p /opt/esme-equipo /srv/esme-equipo
+sudo rm -rf /opt/esme-equipo/src && sudo mkdir -p /opt/esme-equipo/src
+sudo tar -C /opt/esme-equipo/src -xzf /tmp/esme-equipo-subida/esme.tar.gz && rm -rf /tmp/esme-equipo-subida
+command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
+sudo uv venv --quiet --python 3.13 /opt/esme-equipo/venv 2>/dev/null || sudo uv venv --quiet /opt/esme-equipo/venv
+sudo uv pip install --quiet --python /opt/esme-equipo/venv/bin/python /opt/esme-equipo/src
+# La config se escribe sólo la primera vez: después la manda el dueño.
+[ -f /srv/esme-equipo/config.json ] || echo "$CFG64" | base64 -d | sudo tee /srv/esme-equipo/config.json >/dev/null
+sudo chown -R esme:esme /srv/esme-equipo && sudo chmod 700 /srv/esme-equipo
+sudo -u esme HOME=/srv/esme-equipo /opt/esme-equipo/venv/bin/daimon modelos
+
+sudo tee /etc/systemd/system/esme-equipo.service >/dev/null <<UNIT
+[Unit]
+Description=Esme: la mente de equipo
+After=network-online.target
+
+[Service]
+User=esme
+Environment=HOME=/srv/esme-equipo
+ExecStart=/opt/esme-equipo/venv/bin/daimon serve --equipo --home /srv/esme-equipo --port 8791 --host-permitido ${PERMITIDO}
+Restart=on-failure
+RestartSec=5
+MemoryMax=2G
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/esme-equipo
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo systemctl daemon-reload && sudo systemctl enable --now esme-equipo && sudo systemctl restart esme-equipo
+
+# Caddy: un fichero propio, importado una vez. Si el Caddyfile resultante no valida, se deja como estaba.
+if command -v caddy >/dev/null; then
+  printf '%s {\n\treverse_proxy 127.0.0.1:8791\n}\n' "$ESCUCHA" | sudo tee /etc/caddy/esme-equipo.caddy >/dev/null
+  sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.antes-de-esme-equipo
+  grep -q 'import /etc/caddy/esme-equipo.caddy' /etc/caddy/Caddyfile || echo 'import /etc/caddy/esme-equipo.caddy' | sudo tee -a /etc/caddy/Caddyfile >/dev/null
+  if sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    sudo systemctl reload caddy
+  else
+    sudo cp /etc/caddy/Caddyfile.antes-de-esme-equipo /etc/caddy/Caddyfile
+    echo "Caddy no aceptó la puerta: el Caddyfile queda como estaba" >&2; exit 1
+  fi
+fi
+for i in $(seq 1 60); do curl -fs "http://127.0.0.1:8791/.well-known/agent.json" >/dev/null && break; sleep 2; done
+systemctl is-active esme-equipo
+REMOTO
+echo
+echo "Listo: la mente de equipo responde en ${DIRECCION}"
+echo "Invita a alguien:  ${SSH[*]} $DESTINO sudo -u esme /opt/esme-equipo/venv/bin/daimon equipo --home /srv/esme-equipo invitar --para \"Nombre\""

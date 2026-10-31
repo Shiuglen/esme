@@ -1,4 +1,5 @@
 // Runtime del Taller: tareas con motores ACP, cada una en su copia aislada, con permisos, uso, cambios y persistencia.
+import { normalizarEtiquetas } from './etiquetas'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { createHash, randomBytes } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -48,6 +49,7 @@ export type Tarea = {
   objetivo?: string   // el objetivo del rumbo al que sirve esta tarea (id del objetivo en la mente)
   credenciales?: { vistas: string[]; ocultas: string[] }   // la jaula: qué credenciales ve el agente y cuáles no
   consejo?: ConsejoTarea   // el consejo antes de aplicar: varios motores revisaron el diff; un bloqueo detiene aplicar()
+  etiquetas?: string[]     // las etiquetas propias (etiquetas.ts): sin el campo, una tarea de antes; las secciones del oficio filtran por ellas
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -210,6 +212,7 @@ export class Taller {
       if (t.consejo?.estado === 'revisando') t.consejo = undefined   // el consejo se cortó al cerrar
       t.permiso = null; t.opciones ??= []; t.modelo ??= null
       t.actividadMs ??= finCubo(t.fin ?? t.inicio)
+      if (t.etiquetas !== undefined) t.etiquetas = normalizarEtiquetas(t.etiquetas)   // a mano o de otra versión: se cargan limpias
       const r = this.registroNuevo(t, true)
       // tras reiniciar, la sesión que se reabra debe pedir el modelo y el modo que la tarea usaba, no los de la config del motor
       r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales').map((o) => [o.id, o.actual]))
@@ -217,7 +220,7 @@ export class Taller {
     }
   }
 
-  crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string }): Tarea {
+  crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[] }): Tarea {
     let id = nuevoId()
     while (this.registros.has(id)) id = nuevoId()
     const titulo = (p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 120)
@@ -228,6 +231,8 @@ export class Taller {
       estado: 'preparando', copia: null, inicio: this.ahora(), turnos: 0, herramientas: 0, cambios: null,
       uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: new Array(CUBOS).fill(0), actividadMs: 0, opciones: [], modelo: null,
       acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}), ...(p.relevoDe ? { relevoDe: p.relevoDe } : {}) }
+    const etiquetas = normalizarEtiquetas(p.etiquetas)
+    if (etiquetas.length) tarea.etiquetas = etiquetas
     tarea.actividadMs = finCubo(tarea.inicio)
     const r = this.registroNuevo(tarea, false)
     r.motor = p.motor; r.config = { ...p.config }
@@ -236,6 +241,14 @@ export class Taller {
     this.cambio(r, true)
     void this.ejecutar(r, encargo)
     return instantanea(tarea)
+  }
+
+  /** Cambia las etiquetas de una tarea (las pone o las quita todas). Se guardan limpias y la vista se entera. */
+  etiquetar(id: string, etiquetas: string[]): Tarea {
+    const r = this.registro(id)
+    r.tarea.etiquetas = normalizarEtiquetas(etiquetas)
+    this.cambio(r, true)
+    return instantanea(r.tarea)
   }
 
   async seguir(id: string, texto: string): Promise<void> {

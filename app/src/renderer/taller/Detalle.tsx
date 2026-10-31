@@ -13,7 +13,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Markdown } from '../chat/Markdown'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
-import { useMuelle } from '../tinta/movimiento'
+import { useMuelle, usePiezas } from '../tinta/movimiento'
+import { Aparato } from './Aparato'
 import { Revision, type AccionesRevision } from './Revision'
 import { Arena } from './Arena'
 import { CadenaComite } from './CadenaComite'
@@ -189,12 +190,13 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
   // del proyecto o uno nuevo) y con un turno anterior al que volver.
   const sePuedeDeshacerTurno = !!t.copia && t.turnos >= 2 && !enMarcha
 
+  const { piezas } = usePiezas()
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="border-b border-linea px-5 pt-4 pb-3">
         <div className="flex items-start gap-3">
           {/* quién trabaja: la cara del agente, que dice en qué está (agentfaces) */}
-          <span className="shrink-0"><TintaVista motor={t.motor} px={52} estado={tintaDeTarea(t.estado)} /></span>
+          <span className="shrink-0">{piezas.equipo === 'aparatos' ? <Aparato estado={t.estado} ancho={64} etiqueta={`${t.motor}: ${t.estado}`} /> : <TintaVista motor={t.motor} px={52} estado={tintaDeTarea(t.estado)} />}</span>
           <h2 className="line-clamp-2 min-w-0 flex-1 font-display text-[19px] leading-[25px] tracking-[-0.01em] text-texto">{t.titulo}</h2>
           <div className="flex shrink-0 items-center gap-1">
             {enMarcha && <Accion icono={Square} texto="Parar" onClick={onParar} />}

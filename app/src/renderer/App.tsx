@@ -32,6 +32,9 @@ import { MemoryPanel } from './panels/MemoryPanel'
 import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
+import { OficioApp } from './v1/OficioApp'
+import { EVENTO_INTERFAZ, leerInterfaz, leerPlantilla } from './v1/interfaz'
+import { PLANTILLAS_CASA } from './v1/plantillas-casa'
 import { Hoja, type Origen } from './shell/Hoja'
 import { marcoDe } from './shell/marcos'
 import { callar, paraDecir, reproducir } from './lib/voz'
@@ -57,10 +60,19 @@ export function App() {
     const guardado = cargar<Historial | null>('pieles', null), ok = guardado && validarPiel(guardado.actual)
     const sanas = (l: unknown) => (Array.isArray(l) ? l : []).flatMap((x) => { const r = validarPiel(x); return r.ok ? [r.piel] : [] })
     if (guardado && ok && ok.ok) return { actual: ok.piel, pasado: sanas(guardado.pasado), futuro: sanas(guardado.futuro) }
-    const estilo = cargar<EstiloId>('estilo', 'esmeralda'), gustos = cargar<Gustos>('gustos', { tono: 165, papel: 30, fuerza: 70 })
+    // sin piel ni estilo guardados (la primera vez), la de casa tal cual: un estilo por defecto le taparía sus colores
+    const estilo = cargar<EstiloId | null>('estilo', null), gustos = cargar<Gustos>('gustos', { tono: 165, papel: 30, fuerza: 70 })
+    if (estilo === null) return historialDe(PIEL_BASE)
     return historialDe({ ...PIEL_BASE, nombre: estilo === 'propio' ? 'Mi estilo' : PIEL_BASE.nombre,
       color: estilo === 'propio' ? { tipo: 'gustos', gustos } : { tipo: 'estilo', estilo } })
   })
+  // qué interfaz (Oficio, la de la v1, o la clásica) y qué plantilla monta el oficio; cambian desde cualquier sitio
+  const [interfaz, setInterfaz] = useState(leerInterfaz)
+  const [plantillaId, setPlantillaId] = useState(leerPlantilla)
+  useEffect(() => {
+    const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(leerPlantilla()) }
+    addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
+  }, [])
   // un ensayo (mientras arrastras un deslizador) se ve en vivo pero no entra en el historial hasta que sueltas
   const [ensayo, setEnsayo] = useState<Piel | null>(null)
   const piel = ensayo ?? historial.actual
@@ -244,8 +256,8 @@ export function App() {
   // una cita enfoca su recuerdo en tu mente sin salir de donde estás (la mente está siempre de fondo)
   const enfocarRecuerdo = (id: string) => { setEnfocado(id); redRef.current?.enfocar(id) }
   // encargar desde la paleta: el mismo camino que el lanzador (el agente que mejor ha trabajado, en una copia aislada)
-  const encargarDesdePaleta = async (t: string) => {
-    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t)
+  const encargarDesdePaleta = async (t: string, etiquetas?: string[]) => {
+    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string, e?: string[]): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t, etiquetas)
     if (r?.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { action: { label: 'Ver', onClick: () => ir('taller') } })
     else toast.error(r?.error ?? 'No se pudo encargar.')
   }
@@ -299,6 +311,34 @@ export function App() {
     ajustes: callados.length ? { texto: `${callados.join(', ')} no ${callados.length === 1 ? 'responde' : 'responden'}` } : undefined,
   }
 
+  // La v1 (spec 2026-10-31-esme-v1-colaboradores): con la interfaz «Oficio», la plantilla monta el puesto de trabajo. Las
+  // páginas de siempre (el Taller, la Memoria, la Tienda, los Ajustes) siguen siendo las mismas y se abren dentro del oficio.
+  if (interfaz === 'oficio') {
+    const plantilla = PLANTILLAS_CASA.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+    return (
+      <FirmaMente.Provider value={firma}>
+      <MovimientoPiel value={movimientoPiel}>
+      <MotionConfig reducedMotion={piel.movimiento === 'nada' ? 'always' : 'user'}>
+      <AlPulsar pieza={piel.piezas.pulsar}>
+      <div className="h-full">
+        <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
+          onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
+          onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
+          onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
+          vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes') : pagina('taller')} />
+      </div>
+      <Paleta abierta={paleta} onCerrar={() => setPaleta(false)} onIr={ir} onPreguntar={preguntar}
+        onTema={() => setTema((t) => (t === 'noche' ? 'dia' : 'noche'))}
+        brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
+        onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
+      <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      </AlPulsar>
+      </MotionConfig>
+      </MovimientoPiel>
+      </FirmaMente.Provider>
+    )
+  }
+
   return (
     <FirmaMente.Provider value={firma}>
     <MovimientoPiel value={movimientoPiel}>
@@ -312,8 +352,10 @@ export function App() {
         onTema={() => setTema((t) => (t === 'noche' ? 'dia' : 'noche'))} onBuscar={() => setPaleta(true)} paletaAbierta={paleta}
         taller={{ trabajando: tl.tareas.filter((t) => t.estado === 'trabajando' || t.estado === 'preparando').length, esperando: tl.tareas.filter((t) => t.estado === 'esperando').length }}
         onTaller={() => ir('taller')} />
-      <main className="relative min-h-0 overflow-hidden">
-        <div className={cn('absolute inset-0 transition-opacity duration-500', tapada && 'opacity-40', piel.portada === 'mando' && seccion === 'inicio' && 'opacity-0')}>
+      <main className={cn('relative min-h-0 overflow-hidden', piel.fondo === 'paisaje' && 'ventanal')}>
+        {/* con el paisaje de fondo, la red solo se ve en Memoria: ahí es la protagonista; en el resto taparía el mundo */}
+        <div className={cn('absolute inset-0 transition-opacity duration-500', tapada && 'opacity-40', piel.portada === 'mando' && seccion === 'inicio' && 'opacity-0',
+          piel.fondo === 'paisaje' && seccion !== 'memoria' && 'pointer-events-none opacity-0')}>
           <RedNeuronal ref={redRef} atlas={atlas} tema={tema} recordados={recordados} onPick={(id) => { setEnfocado(id); if (seccion !== 'memoria') ir('memoria') }}
             adornos={seccion === 'memoria'} hueco={hueco} />
         </div>

@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('daimon', {
   brain: { info: () => ipcRenderer.invoke('brain:info'), onChange: (fn: (i: unknown) => void) => on('brain:changed', fn) },
   lanzador: {
     ocultar: () => ipcRenderer.send('lanzador:ocultar'), abrirEsme: (x: unknown) => ipcRenderer.send('lanzador:abrirEsme', x),
-    encargar: (t: string) => ipcRenderer.invoke('lanzador:encargar', t), onAbierto: (fn: () => void) => on('lanzador:abierto', () => fn()),
+    encargar: (t: string, etiquetas?: string[]) => ipcRenderer.invoke('lanzador:encargar', t, etiquetas), onAbierto: (fn: () => void) => on('lanzador:abierto', () => fn()),
     onIr: (fn: (x: unknown) => void) => on('lanzador:ir', (x) => fn(x)),
     alternar: () => ipcRenderer.send('lanzador:alternar'), estado: () => ipcRenderer.invoke('lanzador:estado'),
   },
@@ -114,6 +114,7 @@ contextBridge.exposeInMainWorld('daimon', {
   },
   hilos: { lista: () => ipcRenderer.invoke('hilos:lista'), leer: (id: string) => ipcRenderer.invoke('hilos:leer', id), guardar: (h: unknown) => ipcRenderer.invoke('hilos:guardar', h),
     borrar: (id: string) => ipcRenderer.invoke('hilos:borrar', id), buscar: (q: string) => ipcRenderer.invoke('hilos:buscar', q), nuevoId: () => ipcRenderer.invoke('hilos:nuevoId') },
+  equipo: { estado: () => ipcRenderer.invoke('equipo:estado'), unirse: (c: string) => ipcRenderer.invoke('equipo:unirse', c), salir: () => ipcRenderer.invoke('equipo:salir'), compartir: (t: string, k?: string) => ipcRenderer.invoke('equipo:compartir', t, k), tablero: () => ipcRenderer.invoke('equipo:tablero'), recoger: (id: string) => ipcRenderer.invoke('equipo:recoger', id), encargar: (t: string, ti?: string) => ipcRenderer.invoke('equipo:encargar', t, ti) },
   licencia: { estado: () => ipcRenderer.invoke('licencia:estado'), activar: (c: string) => ipcRenderer.invoke('licencia:activar', c), quitar: () => ipcRenderer.invoke('licencia:quitar') },
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
@@ -125,6 +126,7 @@ contextBridge.exposeInMainWorld('daimon', {
     instalarMotor: (id: string) => ipcRenderer.invoke('taller:instalarMotor', id),
     onInstalacion: (fn: (p: unknown) => void) => on('taller:instalar-progreso', (p) => fn(p)),
     eventos: (id: string) => ipcRenderer.invoke('taller:eventos', id), crear: (p: unknown) => ipcRenderer.invoke('taller:crear', p),
+    etiquetar: (id: string, etiquetas: string[]) => ipcRenderer.invoke('taller:etiquetar', id, etiquetas),
     seguir: (id: string, texto: string) => ipcRenderer.invoke('taller:seguir', id, texto), corregir: (id: string, texto: string) => ipcRenderer.invoke('taller:corregir', id, texto),
     relevarA: (id: string, motor: string, modelo?: string | null) => ipcRenderer.invoke('taller:relevarA', id, motor, modelo ?? null), responder: (id: string, opcion: string) => ipcRenderer.invoke('taller:responder', id, opcion),
     parlamentar: (p: unknown) => ipcRenderer.invoke('taller:parlamentar', p),
