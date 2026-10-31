@@ -16,3 +16,10 @@ export function lienzoGuardado(texto: string | null, rechazadas: string | null =
   const propias = Array.isArray(r) ? r.filter((x): x is string => typeof x === 'string') : []
   return propias.length ? { ...l, rechazadas: [...new Set([...l.rechazadas, ...propias])] } : l
 }
+
+/** Abrir lo que había: el lienzo y si estaba roto (había algo y no se entiende). Roto no rompe: se abre en blanco. */
+export function abrirLienzo(canvas: string | null, rechazadas: string | null): { lienzo: Lienzo; roto: boolean } {
+  let roto = false
+  if (canvas) try { const x = JSON.parse(canvas); roto = typeof x !== 'object' || x === null || Array.isArray(x) } catch { roto = true }
+  return { lienzo: lienzoGuardado(roto ? null : canvas, rechazadas), roto }
+}

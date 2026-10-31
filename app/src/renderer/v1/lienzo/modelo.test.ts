@@ -74,6 +74,31 @@ describe('el lienzo: toda la interacción es una intención (ratón, teclado, vo
     const r = aplicar(l, { tipo: 'lanzado', conexion: 'f', tareaId: 't9' }, ids)
     expect(r.lienzo.conexiones[0].tareaId).toBe('t9')
   })
+  it('entregar: el resultado de un flujo se añade debajo de su nota de destino, con su fecha y su tarea, una sola vez', () => {
+    const l = L([nota('a', 0, 0, 'Demanda'), nota('b', 400, 0, 'Jurisprudencia')], [{ id: 'f', desde: 'a', hasta: 'b', tipo: 'flujo', orden: 'Busca', tareaId: 't1' }])
+    const r = aplicar(l, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'Busca', fecha: '31 oct, 14:02', texto: 'Dos sentencias.' }, ids)
+    expect(r.lienzo.piezas[1].texto).toBe('Jurisprudencia\n\n— Resultado de «Busca» · 31 oct, 14:02\nDos sentencias.')
+    expect(r.lienzo.piezas[1].alto).toBeGreaterThanOrEqual(100)
+    expect(r.lienzo.conexiones[0].entregada).toBe('t1')
+    const otra = aplicar(r.lienzo, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'Busca', fecha: 'x', texto: 'Dos sentencias.' }, ids)
+    expect(otra.lienzo).toBe(r.lienzo)   // la misma tarea no se entrega dos veces
+    expect(aplicar(l, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'B', fecha: 'x', texto: '  ' }, ids).error).toMatch(/no dejó texto/)
+    expect(aplicar(l, { tipo: 'entregar', conexion: 'zz', tareaId: 't1', titulo: 'B', fecha: 'x', texto: 'y' }, ids).error).toMatch(/no existe/)
+  })
+  it('entregar a algo que no es una nota crea una nota nueva debajo, unida a él con la etiqueta «resultado»', () => {
+    const doc: Pieza = { id: 'd', tipo: 'documento', x: 400, y: 0, ancho: 240, alto: 96, ruta: 'a.pdf' }
+    const l = L([nota('a'), doc], [{ id: 'f', desde: 'a', hasta: 'd', tipo: 'flujo', orden: 'Resume', tareaId: 't1' }])
+    const r = aplicar(l, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'Resume', fecha: '31 oct', texto: 'Resumen.' }, () => 'n')
+    expect(r.lienzo.piezas[2]).toMatchObject({ id: 'n', tipo: 'nota', x: 400, y: 156, texto: '— Resultado de «Resume» · 31 oct\nResumen.' })
+    expect(r.lienzo.conexiones[1]).toMatchObject({ desde: 'd', hasta: 'n', tipo: 'enlace', etiqueta: 'resultado' })
+  })
+  it('el texto de una nota no pasa del tope del kit: el resultado se recorta, lo de antes se queda', () => {
+    const l = L([nota('a'), nota('b', 400, 0, 'x'.repeat(3990))], [{ id: 'f', desde: 'a', hasta: 'b', tipo: 'flujo', orden: 'B', tareaId: 't' }])
+    const t = aplicar(l, { tipo: 'entregar', conexion: 'f', tareaId: 't', titulo: 'B', fecha: 'f', texto: 'y'.repeat(500) }, ids).lienzo.piezas[1].texto!
+    expect(t.length).toBe(4000)
+    expect(t.startsWith('x'.repeat(3990))).toBe(true)
+    expect(t.endsWith('…')).toBe(true)
+  })
   it('agrupar envuelve las piezas en un grupo con margen; borrar se lleva sus conexiones', () => {
     const l = L([nota('a', 0, 0), nota('b', 300, 200)], [{ id: 'c', desde: 'a', hasta: 'b', tipo: 'enlace' }])
     const g = aplicar(l, { tipo: 'agrupar', ids: ['a', 'b'], titulo: 'Pruebas' }, () => 'g').lienzo.piezas[0]

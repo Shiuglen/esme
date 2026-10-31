@@ -10,7 +10,7 @@ const LIENZO: Lienzo = { ...LIENZO_VACIO, piezas: [
   { id: 't', tipo: 'tarea', x: 600, y: 400, ancho: 240, alto: 90, tareaId: 'k3', texto: 'Burofax a Martín' },
   { id: 'g', tipo: 'grupo', x: -40, y: -56, ancho: 1000, alto: 700, titulo: 'Caso Ortega', color: '#8f2a1c' }],
   conexiones: [{ id: 'e1', desde: 'a', hasta: 'b', tipo: 'enlace', etiqueta: 'prueba', ladoDesde: 'right', ladoHasta: 'left' },
-    { id: 'f1', desde: 'a', hasta: 't', tipo: 'flujo', orden: 'Redacta el burofax', tareaId: 'k3' }] }
+    { id: 'f1', desde: 'a', hasta: 't', tipo: 'flujo', orden: 'Redacta el burofax', tareaId: 'k3', entregada: 'k3' }] }
 
 describe('se guarda en JSON Canvas 1.0 estricto (el del kit): Obsidian y cualquier otro lo abren, y vale como lienzo de partida', () => {
   it('cada pieza es un nodo con las claves de su clase; lo de Esme va en claves planas «esme:»', () => {
@@ -23,7 +23,7 @@ describe('se guarda en JSON Canvas 1.0 estricto (el del kit): Obsidian y cualqui
     expect(c.nodes[4]).toMatchObject({ type: 'text', text: 'Burofax a Martín', 'esme:tipo': 'tarea', 'esme:tarea': 'k3' })
     expect(c.nodes[5]).toEqual({ id: 'g', type: 'group', x: -40, y: -56, width: 1000, height: 700, label: 'Caso Ortega', color: '#8f2a1c', 'esme:tipo': 'grupo' })
     expect(c.edges[0]).toEqual({ id: 'e1', fromNode: 'a', toNode: 'b', fromSide: 'right', toSide: 'left', label: 'prueba' })
-    expect(c.edges[1]).toEqual({ id: 'f1', fromNode: 'a', toNode: 't', label: 'Redacta el burofax', 'esme:tipo': 'flujo', 'esme:orden': 'Redacta el burofax', 'esme:tarea': 'k3' })
+    expect(c.edges[1]).toEqual({ id: 'f1', fromNode: 'a', toNode: 't', label: 'Redacta el burofax', 'esme:tipo': 'flujo', 'esme:orden': 'Redacta el burofax', 'esme:tarea': 'k3', 'esme:entregada': 'k3' })
   })
   it('ida y vuelta sin perder nada (salvo los decimales: el estándar pide enteros)', () => {
     const r = leerCanvas(JSON.parse(JSON.stringify(aCanvas(LIENZO))))
