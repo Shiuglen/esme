@@ -4,6 +4,7 @@
 // nombre, rol y carácter. Encima va la capa del usuario (spec v1 §3b): cambia, quita (null) o añade cualquier parte sin
 // tocar la original. Y el oficio viste la piel: la misma Esme, otra app. Puro.
 import type { Piel } from '../tinta/piel'
+import { FORMAS_PERSONAJE, type PersonajeForma } from './Personaje'
 
 export type LetraOficio = 'editorial' | 'tecnica' | 'mixta'
 export type DensidadOficio = 'compacta' | 'comoda' | 'amplia'
@@ -20,7 +21,10 @@ export type CaracterOficio = {
   sonido: { paleta: string | null }
   vocabulario: Partial<Record<Palabra, string>>
   equipo: Miembro[]
+  personaje?: PersonajeForma   // la forma de Esme en la muesca; si la plantilla no la trae, la de casa (gota)
 }
+/** La forma de Esme por defecto, cuando ni la plantilla ni la capa dicen otra cosa. No cambiarla sin decisión de operador. */
+export const PERSONAJE_POR_DEFECTO: PersonajeForma = 'gota'
 export const CARACTER_ESME: CaracterOficio = { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null }, vocabulario: {}, equipo: [] }
 
 const LETRAS: LetraOficio[] = ['editorial', 'tecnica', 'mixta'], DENSIDADES: DensidadOficio[] = ['compacta', 'comoda', 'amplia'], MOVIMIENTOS: MovimientoOficio[] = ['sobrio', 'vivo']
@@ -57,7 +61,13 @@ export function leerCaracter(x: unknown): { caracter: CaracterOficio; errores: s
     if (esMiembro(m) && !equipo.some((e) => e.id === m.id)) equipo.push({ id: m.id, nombre: m.nombre, rol: m.rol, caracter: m.caracter })
     else errores.push(`caracter.equipo[${i}]: un miembro lleva id (kebab-case), nombre, rol y carácter`)
   })
-  return { caracter: { letra, densidad, movimiento, sonido: { paleta }, vocabulario, equipo }, errores }
+  // la forma de Esme es opcional: solo se devuelve si la plantilla la trae (así el carácter sigue siendo limpio para el kit)
+  let personaje: PersonajeForma | undefined
+  if (o.personaje !== undefined) {
+    if (FORMAS_PERSONAJE.includes(o.personaje as PersonajeForma)) personaje = o.personaje as PersonajeForma
+    else errores.push(`caracter.personaje: «${String(o.personaje)}» no es una forma (${FORMAS_PERSONAJE.join(', ')})`)
+  }
+  return { caracter: { letra, densidad, movimiento, sonido: { paleta }, vocabulario, equipo, ...(personaje ? { personaje } : {}) }, errores }
 }
 
 /** Cómo se dice una palabra en este oficio (la de la plantilla, o si no la cambia, la de Esme). */
@@ -68,11 +78,14 @@ export type CapaCaracter = {
   letra?: LetraOficio; densidad?: DensidadOficio; movimiento?: MovimientoOficio; sonido?: { paleta: string | null }
   vocabulario?: Partial<Record<Palabra, string | null>>
   equipo?: Record<string, Partial<Omit<Miembro, 'id'>> | null>
+  personaje?: PersonajeForma | null   // la persona elige la forma de Esme; null vuelve a la de casa
 }
 export function conCapa(original: CaracterOficio, capa: CapaCaracter): CaracterOficio {
   const vale = (parcial: Record<string, unknown>) => leerCaracter(parcial).errores.length === 0
   const c: CaracterOficio = { ...original, sonido: { ...original.sonido }, vocabulario: { ...original.vocabulario }, equipo: [...original.equipo] }
   for (const k of ['letra', 'densidad', 'movimiento'] as const) if (capa[k] !== undefined && vale({ [k]: capa[k] })) (c as Record<string, unknown>)[k] = capa[k]
+  if (capa.personaje === null) delete c.personaje
+  else if (capa.personaje !== undefined && vale({ personaje: capa.personaje })) c.personaje = capa.personaje
   if (capa.sonido && (capa.sonido.paleta === null || vale({ sonido: capa.sonido }))) c.sonido = { paleta: capa.sonido.paleta }
   for (const [k, v] of Object.entries(capa.vocabulario ?? {})) {
     if (!(k in PALABRAS)) continue
