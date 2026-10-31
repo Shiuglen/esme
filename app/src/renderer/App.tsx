@@ -323,7 +323,8 @@ export function App() {
       <div className="h-full">
         <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
           onEncargar={(t) => void encargarDesdePaleta(t)} onResponder={tl.responder} abierta={focoTaller}
-          onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
+          onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
+          onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes') : pagina('taller')} />
       </div>
       <Paleta abierta={paleta} onCerrar={() => setPaleta(false)} onIr={ir} onPreguntar={preguntar}
