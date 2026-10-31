@@ -91,6 +91,12 @@ contextBridge.exposeInMainWorld('daimon', {
     onAlerta: (fn: (e: unknown) => void) => on('uso:alerta', (e) => fn(e)),
   },
   motores: { detectar: () => ipcRenderer.invoke('motores:detectar') },
+  plantilla: {
+    proponer: (prompt: string, modelo?: string) => ipcRenderer.invoke('plantilla:proponer', prompt, modelo),
+    lista: () => ipcRenderer.invoke('plantilla:usuario:lista'),
+    guardar: (id: string, pl: unknown) => ipcRenderer.invoke('plantilla:usuario:guardar', id, pl),
+    quitar: (id: string) => ipcRenderer.invoke('plantilla:usuario:quitar', id),
+  },
   lienzo: {
     leer: (p: string) => ipcRenderer.invoke('lienzo:leer', p),
     guardar: (p: string, canvas: string, rechazadas: string) => ipcRenderer.invoke('lienzo:guardar', p, canvas, rechazadas),

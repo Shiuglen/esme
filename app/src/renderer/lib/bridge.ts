@@ -191,6 +191,12 @@ type ElectronApi = {
     onConsumo(fn: (c: ConsumoConCoste) => void): () => void; onAlerta(fn: (e: EstadoUso['evaluacion']) => void): () => void
   }
   motores: { detectar(): Promise<MotorDetectado[]> }
+  plantilla: {
+    proponer(prompt: string, modelo?: string): Promise<{ ok: true; texto: string } | { ok: false; error: string }>
+    lista(): Promise<{ ok: true; lista: { id: string; plantilla: unknown }[] } | { ok: false; error: string }>
+    guardar(id: string, pl: unknown): Promise<{ ok: true } | { ok: false; error: string }>
+    quitar(id: string): Promise<{ ok: true } | { ok: false; error: string }>
+  }
   lienzo: {
     leer(p: string): Promise<{ ok: true; canvas: string | null; rechazadas: string | null } | { ok: false; error: string }>
     guardar(p: string, canvas: string, rechazadas: string): Promise<{ ok: true } | { ok: false; error: string }>
@@ -453,6 +459,13 @@ export const bridge = {
     onAlerta: (fn: (e: EstadoUso['evaluacion']) => void): (() => void) => (isElectron() ? window.daimon!.uso.onAlerta(fn) : () => {}),
   },
   motores: { detectar: async (): Promise<MotorDetectado[]> => (isElectron() ? window.daimon!.motores.detectar() : []) },
+  // las plantillas del usuario (hacerla mía, crear hablando): solo en la app de escritorio
+  plantilla: {
+    proponer: async (prompt: string, modelo?: string) => (isElectron() ? window.daimon!.plantilla.proponer(prompt, modelo) : { ok: false as const, error: 'Solo en la app de escritorio' }),
+    lista: async () => (isElectron() ? window.daimon!.plantilla.lista() : { ok: true as const, lista: [] }),
+    guardar: async (id: string, pl: unknown) => (isElectron() ? window.daimon!.plantilla.guardar(id, pl) : { ok: false as const, error: 'Solo en la app de escritorio' }),
+    quitar: async (id: string) => (isElectron() ? window.daimon!.plantilla.quitar(id) : { ok: false as const, error: 'Solo en la app de escritorio' }),
+  },
   // el lienzo de cada plantilla: en disco en la app de escritorio; en el navegador, en el almacén de la ventana
   lienzo: {
     leer: async (p: string): Promise<{ ok: true; canvas: string | null; rechazadas: string | null } | { ok: false; error: string }> =>
