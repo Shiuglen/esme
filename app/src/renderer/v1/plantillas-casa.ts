@@ -4,7 +4,9 @@
 import type { Oficio } from './oficio'
 
 export type AgentePlantilla = { id: string; nombre: string; puesto: string }
-export type OrdenPlantilla = { id: string; title: string; prompt: string }
+// los argumentos de una orden son campos con tipo (regla del kit); en el prompt van como {clave}
+export type CampoOrden = { key: string; description: string; tipo: 'texto' | 'numero' | 'eleccion'; opciones?: string[] }
+export type OrdenPlantilla = { id: string; title: string; prompt: string; campos?: CampoOrden[] }
 export type PlantillaCasa = {
   schema_version: 2; id: string; version: string; kind: 'template'; name: string; description: string; author: string; license: string
   contributes: { agents: AgentePlantilla[]; commands: OrdenPlantilla[] }
@@ -27,22 +29,24 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
     contributes: {
       agents: [{ id: 'recon', nombre: 'Reconocimiento', puesto: 'mapea la superficie' }, { id: 'revisor', nombre: 'Revisor', puesto: 'lee el código' },
         { id: 'redactor', nombre: 'Redactor', puesto: 'escribe el informe' }],
-      commands: [{ id: 'objetivo', title: 'Nuevo objetivo', prompt: 'Añade un objetivo dentro del alcance firmado: [objetivo]' },
+      commands: [{ id: 'objetivo', title: 'Nuevo objetivo', prompt: 'Añade un objetivo dentro del alcance firmado: {objetivo}', campos: [{ key: 'objetivo', description: 'el dominio o la IP, dentro del alcance', tipo: 'texto' }] },
         { id: 'informe', title: 'Resumir hallazgos para el cliente', prompt: 'Resume los hallazgos abiertos para el cliente, con su CVSS.' }] },
     settings: { rumbo: 'Auditar solo lo que está dentro del alcance firmado, y documentar cada hallazgo con su prueba.' },
-    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'objetivos', nombre: 'Objetivos', vista: 'esme.tareas', filtro: 'objetivo' },
-      { id: 'hallazgos', nombre: 'Hallazgos', vista: 'esme.tareas', filtro: 'hallazgo' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }],
+    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'objetivos', nombre: 'Objetivos', vista: 'esme.tareas', filtro: 'etiqueta:objetivo' },
+      { id: 'hallazgos', nombre: 'Hallazgos', vista: 'esme.tareas', filtro: 'etiqueta:hallazgo' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }],
       ordenes: ['objetivo', 'informe'] },
     memoria: ['Solo se audita con permiso firmado y dentro de su alcance.'] },
   { ...base, id: 'esme.casa.despacho', name: 'Despacho', description: 'Para abogadas y abogados que llevan expedientes, plazos y escritos.',
     contributes: {
       agents: [{ id: 'pasante', nombre: 'Pasante', puesto: 'busca jurisprudencia' }, { id: 'redactora', nombre: 'Redactora', puesto: 'prepara escritos' },
         { id: 'agenda', nombre: 'Agenda', puesto: 'vigila los plazos' }],
-      commands: [{ id: 'burofax', title: 'Redactar un burofax', prompt: 'Redacta un burofax para [destinatario] sobre [asunto].' },
-        { id: 'jurisprudencia', title: 'Buscar jurisprudencia', prompt: 'Busca jurisprudencia reciente sobre [tema] y resume lo relevante.' }] },
+      commands: [{ id: 'burofax', title: 'Redactar un burofax', prompt: 'Redacta un burofax para {destinatario} sobre {asunto}, en tono {tono}.', campos: [{ key: 'destinatario', description: 'a quién va', tipo: 'texto' },
+          { key: 'asunto', description: 'de qué trata', tipo: 'texto' }, { key: 'tono', description: 'cómo suena', tipo: 'eleccion', opciones: ['cordial', 'firme', 'último aviso'] }] },
+        { id: 'jurisprudencia', title: 'Buscar jurisprudencia', prompt: 'Busca jurisprudencia de los últimos {anos} años sobre {tema} y resume lo relevante.', campos: [{ key: 'tema', description: 'el tema', tipo: 'texto' },
+          { key: 'anos', description: 'cuántos años atrás', tipo: 'numero' }] }] },
     settings: { rumbo: 'Que ningún plazo se pase y que cada escrito salga revisado.' },
-    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'expedientes', nombre: 'Expedientes', vista: 'esme.tareas', filtro: 'expediente' },
-      { id: 'escritos', nombre: 'Escritos', vista: 'esme.tareas', filtro: 'escrito' }, { id: 'memoria', nombre: 'Jurisprudencia', vista: 'esme.memoria' }],
+    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'expedientes', nombre: 'Expedientes', vista: 'esme.tareas', filtro: 'etiqueta:expediente' },
+      { id: 'escritos', nombre: 'Escritos', vista: 'esme.tareas', filtro: 'etiqueta:escrito' }, { id: 'memoria', nombre: 'Jurisprudencia', vista: 'esme.memoria' }],
       ordenes: ['burofax', 'jurisprudencia'] },
     memoria: [] },
 ]
