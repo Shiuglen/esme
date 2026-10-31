@@ -2,6 +2,7 @@
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
 import { useEffect } from 'react'
 import type { MotorTaller, TareaTaller } from '../lib/bridge'
+import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
@@ -24,14 +25,27 @@ const TAREAS: TareaTaller[] = [
 const MOTORES = [{ id: 'esme', nombre: 'Esme', instalado: true }, { id: 'qwen-code', nombre: 'Qwen Code', instalado: true }, { id: 'gemini', nombre: 'Gemini CLI', instalado: true },
   { id: 'opencode', nombre: 'OpenCode', instalado: true }, { id: 'claude', nombre: 'Claude Code', instalado: true }] as MotorTaller[]
 
+// la línea de la contestación, para ver el documento (?pieza=oficio&abrir=a)
+const LINEAS: Record<string, ItemLinea[]> = { a: [
+  { tipo: 'usuario', clave: 'u', texto: 'Prepara la contestación a la demanda del expediente 214/26 con nuestra plantilla de 2025.' },
+  { tipo: 'herencia', clave: 'm', tokens: 420, recuerdos: 3 },
+  { tipo: 'texto', clave: 't1', texto: 'He leído la demanda y el expediente. La contraparte reclama **12.400 €** por daños; los hechos tercero y quinto no cuadran con las facturas que tenemos.' },
+  { tipo: 'herramienta', clave: 'h1', id: 'h1', titulo: 'Leer expedientes/214-26/demanda.pdf', estado: 'completed' },
+  { tipo: 'herramienta', clave: 'h2', id: 'h2', titulo: 'Leer plantillas/contestacion-2025.docx', estado: 'completed' },
+  { tipo: 'herramienta', clave: 'h3', id: 'h3', titulo: 'Buscar jurisprudencia sobre lucro cesante', estado: 'completed' },
+  { tipo: 'texto', clave: 't2', texto: 'El borrador está listo: niega los hechos tercero y quinto con las facturas como prueba, y cita dos sentencias de la Audiencia de Valencia. Antes de guardarlo en la carpeta de escritos, necesito tu permiso.' },
+] }
+
 export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const q = new URLSearchParams(location.search)
+  const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
   const plantilla = PLANTILLAS_CASA.find((p) => p.id === q.get('plantilla')) ?? PLANTILLAS_CASA[0]
   useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
   return (
     <div className="absolute inset-0">
       <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={TAREAS} motores={MOTORES} vivo
-        onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={null}
+        onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
+        onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}}
         vista={({ vista }) => <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )

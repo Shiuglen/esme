@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MotorTaller, TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
+import type { ItemLinea } from '../taller/linea'
+import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
 import { guardarInterfaz, guardarPlantilla } from './interfaz'
 import type { Seccion } from './oficio'
@@ -23,18 +25,23 @@ export type PropsOficio = {
   vista(v: { vista: string; filtro?: string }): React.ReactNode
   /** Si hay una tarea abierta desde fuera (un aviso, la paleta), el oficio la enseña. */
   abierta: { id: string; n: number } | null
+  /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
+  lineas: Record<string, ItemLinea[]>; cargar(id: string): void
+  onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
 }
 
 export function OficioApp(p: PropsOficio) {
   const [seccion, setSeccion] = useState('hoy')
   const [ahora, setAhora] = useState(() => Date.now())
   useEffect(() => { const k = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(k) }, [])
-  useEffect(() => { if (p.abierta) setSeccion('__tarea') }, [p.abierta])
+  const [doc, setDoc] = useState<string | null>(null)
+  useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion('__doc') } }, [p.abierta])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = cuentaDe(asuntos)
   const secciones = p.plantilla.oficio.secciones
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
-  const abrir = (id: string) => { p.onAbrir(id); setSeccion('__tarea') }
+  const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
+  const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
@@ -71,8 +78,10 @@ export function OficioApp(p: PropsOficio) {
             ))}
           </nav>
           {seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
-            : seccion === 'hoy' || !actual && seccion !== '__tarea'
+            : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
             ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir} />
+            : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
+              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
             : actual?.vista === 'esme.tareas' ? <Lista asuntos={p.tareas} filtro={actual.filtro} titulo={actual.nombre} ahora={ahora} onAbrir={abrir} />
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
