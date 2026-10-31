@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { leerOficio, OFICIO_ESME, VISTA_DE_RESERVA, VISTAS_DE_CASA } from './oficio'
 
 describe('el oficio de una plantilla: las secciones que monta en el rail', () => {
-  it('sin oficio, el de Esme (Hoy, Tareas, Memoria y Terminal) y sin errores', () => {
+  it('sin oficio, el de Esme (Hoy, Proyectos, Tareas, Memoria y Terminal) y sin errores', () => {
     expect(leerOficio(undefined)).toEqual({ oficio: OFICIO_ESME, errores: [] })
-    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'tareas', 'memoria', 'terminal'])
+    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'proyectos', 'tareas', 'memoria', 'terminal'])
   })
   it('lee uno bueno tal cual: secciones con su vista y su filtro, y las órdenes', () => {
     const r = leerOficio({ piel: 'esme.casa.piel-despacho', ordenes: ['burofax'], secciones: [

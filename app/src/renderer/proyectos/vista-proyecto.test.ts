@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { EventoLeido, EventoProyecto } from '../../main/proyectos/modelo'
+import type { EstadoHilo, EventoLeido, EventoProyecto } from '../../main/proyectos/modelo'
 import { planificar } from '../../main/proyectos/plan'
 import { reducir } from '../../main/proyectos/reductor'
-import { accionesDe, conversacion, esperaDe, fases, nombreDe, progresoDe, resumenHilos } from './vista-proyecto'
+import { bandeja } from '../../main/proyectos/bandeja'
+import { accionesDe, barra, botonesDe, conversacion, esperaDe, fases, gasto, nombreDe, progresoDe, resumenDeCuentas, resumenHilos } from './vista-proyecto'
 
 const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
 const COORD = { tipo: 'coordinadora' as const }
@@ -93,5 +94,39 @@ describe('cada hilo', () => {
       { tipo: 'hilo-tarea', hilo: 'b', tarea: 't2' }, { tipo: 'hilo-estado', hilo: 'b', estado: 'fallido' })
     expect(accionesDe(quietos, 'a')).toEqual(['reintentar', 'decir'])
     expect(accionesDe(quietos, 'b')).toEqual(['reintentar', 'decir'])
+  })
+})
+
+describe('la lista de proyectos', () => {
+  const cuentas = (x: Partial<Record<EstadoHilo, number>>) => ({ 'en-cola': 0, trabajando: 0, 'te-espera': 0, 'para-revisar': 0, hecho: 0, fallido: 0, parado: 0, ...x })
+  it('la barra va de lo acabado a lo que falta, un tramo por estado con hilos', () => {
+    expect(barra(cuentas({ 'en-cola': 1, trabajando: 2, hecho: 1 }))).toEqual([
+      { estado: 'hecho', n: 1, parte: 0.25 }, { estado: 'trabajando', n: 2, parte: 0.5 }, { estado: 'en-cola', n: 1, parte: 0.25 }])
+    expect(barra(cuentas({}))).toEqual([])
+  })
+  it('cuenta los hilos igual con las cuentas que con el estado', () => {
+    expect(resumenDeCuentas(cuentas({ trabajando: 2, hecho: 1, fallido: 1 }))).toBe('2 trabajando · 1 falló · 1 hecho de 4')
+    expect(resumenDeCuentas(cuentas({}))).toBe('Todavía sin hilos')
+  })
+  it('el gasto, sin decimales de más', () => {
+    expect(gasto(0)).toBe('sin gasto')
+    expect(gasto(0.004)).toBe('menos de 0,01 $')
+    expect(gasto(0.031)).toBe('0,03 $')
+    expect(gasto(12.5)).toBe('12,5 $')
+  })
+})
+
+describe('lo que la bandeja te deja hacer', () => {
+  it('cada asunto con sus botones; abrir en el Taller solo si el hilo tiene tarea', () => {
+    const e = estado(nace(), hilo('a'), hilo('b'), hilo('c'),
+      { tipo: 'hilo-tarea', hilo: 'a', tarea: 't1' }, { tipo: 'hilo-estado', hilo: 'a', estado: 'te-espera', motivo: 'un permiso' },
+      { tipo: 'hilo-tarea', hilo: 'b', tarea: 't2' }, { tipo: 'hilo-tarea', hilo: 'b', tarea: 't3' }, { tipo: 'hilo-estado', hilo: 'b', estado: 'para-revisar' },
+      { tipo: 'hilo-estado', hilo: 'c', estado: 'fallido' })
+    const por = Object.fromEntries(bandeja(e).map((a) => ['hilo' in a ? a.hilo : a.tipo, botonesDe(a, e)]))
+    expect(por.a).toEqual([{ que: 'taller', tarea: 't1' }])
+    expect(por.b).toEqual([{ que: 'traer', hilo: 'b' }, { que: 'taller', tarea: 't3' }])
+    expect(por.c).toEqual([{ que: 'reintentar', hilo: 'c' }])
+    const fin = estado(nace(), hilo('a'), { tipo: 'hilo-estado', hilo: 'a', estado: 'hecho' })
+    expect(bandeja(fin).map((a) => botonesDe(a, fin))).toEqual([[{ que: 'cerrar' }]])
   })
 })

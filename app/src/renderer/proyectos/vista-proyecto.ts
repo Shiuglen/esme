@@ -2,7 +2,8 @@
 // conversación con la coordinadora y lo que puedes hacer con cada hilo. Las reglas viven en main/proyectos (el plan, el
 // testigo): aquí solo se cuentan en palabras, para que la página no tenga que saberlas.
 // Puro, sin dependencias de Node.
-import type { Autor, Decision, EstadoHilo, EstadoProyecto, Hilo, Mensaje } from '../../main/proyectos/modelo'
+import type { Asunto } from '../../main/proyectos/bandeja'
+import type { Autonomia, Autor, Decision, EstadoHilo, EstadoProyecto, Hilo, Mensaje } from '../../main/proyectos/modelo'
 import { QUIETOS } from '../../main/proyectos/modelo'
 import { llevadoPor, type Plan } from '../../main/proyectos/plan'
 
@@ -52,12 +53,52 @@ const ORDEN_RESUMEN: EstadoHilo[] = ['trabajando', 'te-espera', 'para-revisar', 
 
 /** Los hilos en una línea, lo que trabaja y lo que te espera primero: «2 trabajando · 1 te espera · 3 hechos de 6». */
 export function resumenHilos(e: EstadoProyecto): string {
-  const n = e.orden.length
+  const c = Object.fromEntries(Object.keys(ESTADOS).map((s) => [s, 0])) as Record<EstadoHilo, number>
+  for (const id of e.orden) c[e.hilos[id].estado]++
+  return resumenDeCuentas(c)
+}
+
+/** Lo mismo, desde las cuentas de cada estado (lo que trae la lista de proyectos). */
+export function resumenDeCuentas(c: Record<EstadoHilo, number>): string {
+  const n = Object.values(c).reduce((s, x) => s + x, 0)
   if (!n) return 'Todavía sin hilos'
-  const cuenta = (s: EstadoHilo) => e.orden.filter((id) => e.hilos[id].estado === s).length
-  const partes = ORDEN_RESUMEN.map((s) => [s, cuenta(s)] as const).filter(([, c]) => c).map(([s, c]) => `${c} ${ESTADOS[s].nombre.toLowerCase()}`)
-  const hechos = cuenta('hecho')
-  return [...partes, `${hechos} ${hechos === 1 ? 'hecho' : 'hechos'} de ${n}`].join(' · ')
+  const partes = ORDEN_RESUMEN.filter((s) => c[s]).map((s) => `${c[s]} ${ESTADOS[s].nombre.toLowerCase()}`)
+  return [...partes, `${c.hecho} ${c.hecho === 1 ? 'hecho' : 'hechos'} de ${n}`].join(' · ')
+}
+
+const ORDEN_BARRA: EstadoHilo[] = ['hecho', 'para-revisar', 'trabajando', 'te-espera', 'en-cola', 'fallido', 'parado']
+
+/** La barra de un proyecto en la lista: un tramo por estado con hilos, de lo acabado a lo que falta. */
+export function barra(c: Record<EstadoHilo, number>): Array<{ estado: EstadoHilo; n: number; parte: number }> {
+  const total = ORDEN_BARRA.reduce((s, x) => s + c[x], 0)
+  return ORDEN_BARRA.filter((x) => c[x] > 0).map((x) => ({ estado: x, n: c[x], parte: c[x] / total }))
+}
+
+/** Lo gastado, como se lee: sin decimales de más y sin un «0,00 $» que parezca gratis cuando no lo es. */
+export function gasto(coste: number): string {
+  if (coste <= 0) return 'sin gasto'
+  if (coste < 0.01) return 'menos de 0,01 $'
+  return `${coste.toLocaleString('es-ES', { maximumFractionDigits: 2 })} $`
+}
+
+export const AUTONOMIA: Record<Autonomia, { nombre: string; frase: string }> = {
+  pregunta: { nombre: 'Te pregunta', frase: 'Te enseña el plan y espera tu sí antes de lanzar nada.' },
+  equilibrio: { nombre: 'Equilibrio', frase: 'Lanza lo que tiene vuelta atrás y te pregunta lo que no.' },
+  'manos-libres': { nombre: 'Manos libres', frase: 'Decide sola lo que tiene vuelta atrás y te lo cuenta. Lo que no, te lo pregunta siempre.' },
+}
+
+export type Boton = { que: 'taller'; tarea: string } | { que: 'traer' | 'reintentar'; hilo: string } | { que: 'cerrar' }
+
+/** Lo que puedes hacer con un asunto de la bandeja sin salir de ella. Las decisiones llevan sus opciones aparte. */
+export function botonesDe(a: Asunto, e: EstadoProyecto): Boton[] {
+  const tarea = (id: string): Boton[] => { const t = e.hilos[id]?.tareas.at(-1); return t ? [{ que: 'taller', tarea: t }] : [] }
+  switch (a.tipo) {
+    case 'te-espera': return tarea(a.hilo)
+    case 'para-revisar': return [{ que: 'traer', hilo: a.hilo }, ...tarea(a.hilo)]
+    case 'fallido': return [{ que: 'reintentar', hilo: a.hilo }, ...tarea(a.hilo)]
+    case 'terminado': return [{ que: 'cerrar' }]
+    default: return []
+  }
 }
 
 /** Quién habló, como se enseña: tu nombre (o «Tú»), la coordinadora, Esme o el hilo por su título. */

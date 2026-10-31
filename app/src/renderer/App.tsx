@@ -33,6 +33,7 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
+import { Proyectos } from './proyectos/Proyectos'
 import { EVENTO_INTERFAZ, leerInterfaz, leerPlantilla } from './v1/interfaz'
 import { PLANTILLAS_CASA } from './v1/plantillas-casa'
 import { Hoja, type Origen } from './shell/Hoja'
@@ -174,7 +175,7 @@ export function App() {
     })
   }, [tema, piel])
 
-  // atajos: Ctrl K paleta, Ctrl 1…6 secciones, Ctrl , ajustes
+  // atajos: Ctrl K paleta, Ctrl 1…7 secciones, Ctrl , ajustes
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
@@ -183,7 +184,7 @@ export function App() {
       if (e.shiftKey && e.code === 'Digit0') { e.preventDefault(); setHistorial((h) => vestir(h, PIEL_BASE)); return }
       if (t === 'k') { e.preventDefault(); setPaleta(true) }
       else if (t === ',') { e.preventDefault(); ir('ajustes') }
-      else if (/^[1-6]$/.test(t)) { e.preventDefault(); ir(SECCIONES[Number(t) - 1].id) }
+      else if (/^[1-7]$/.test(t)) { e.preventDefault(); ir(SECCIONES[Number(t) - 1].id) }
     }
     // Esc pliega la hoja abierta y vuelve a tu mente (salvo si escribes, o en una terminal o un diálogo)
     const esc = (e: KeyboardEvent) => {
@@ -291,8 +292,12 @@ export function App() {
       case 'ajustes': return <Ajustes tema={tema} onTema={setTema} pieles={pieles} />
       case 'uso': return <Uso onIr={ir} />
       case 'tienda': return <Tienda tema={tema} pieles={pieles} />
+      case 'proyectos': return proyectosDe(verTarea)
     }
   }
+  // Proyectos: sus hilos son tareas del Taller; abrir una la lleva al Taller (en Oficio, a su documento)
+  const proyectosDe = (abrir: (tarea: string) => void) => (
+    <div className="h-full overflow-y-auto"><Proyectos onTaller={abrir} elegirCarpeta={() => bridge.taller.carpeta()} motores={tl.motores} /></div>)
 
   // Dónde va cada hoja, qué tapa de tu mente (para que la cámara la encuadre en el resto) y cuánto se atenúa la mente
   // (el sitio libre depende de cómo navega la piel: leyenda, riel o muelle — shell/marcos.ts)
@@ -302,7 +307,7 @@ export function App() {
   const grande = 'top-3 right-3'
   const sitioDe = (_id: SeccionId): React.CSSProperties => ({ left: marco.izquierda, bottom: marco.abajo })
   const hueco: Hueco = seccion === 'memoria' ? { izquierda: marco.izquierda + 400 + 12, derecha: 0 } : seccion === 'inicio' ? { izquierda: marco.inicio, derecha: 0 } : { izquierda: 0, derecha: 0 }
-  const tapada = seccion === 'conversacion' || seccion === 'taller' || seccion === 'uso' || seccion === 'tienda' || seccion === 'ajustes'
+  const tapada = seccion === 'conversacion' || seccion === 'taller' || seccion === 'uso' || seccion === 'tienda' || seccion === 'proyectos' || seccion === 'ajustes'
   const notas: Partial<Record<SeccionId, NotaLugar>> = {
     conversacion: preguntas ? { texto: `${preguntas} ${preguntas === 1 ? 'pregunta' : 'preguntas'} en esta sesión` } : undefined,
     taller: notaTaller(resumenTaller),
@@ -325,7 +330,8 @@ export function App() {
           onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
-          vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes') : pagina('taller')} />
+          vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes')
+            : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller')} />
       </div>
       <Paleta abierta={paleta} onCerrar={() => setPaleta(false)} onIr={ir} onPreguntar={preguntar}
         onTema={() => setTema((t) => (t === 'noche' ? 'dia' : 'noche'))}
