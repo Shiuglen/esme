@@ -43,9 +43,10 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={TAREAS} motores={MOTORES} vivo
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
         onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
+        {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
         vista={({ vista }) => <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )

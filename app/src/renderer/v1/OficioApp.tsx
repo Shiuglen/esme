@@ -10,7 +10,8 @@ import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
-import { guardarInterfaz, guardarPlantilla } from './interfaz'
+import { debeVerBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida } from './interfaz'
+import { Bienvenida } from './Bienvenida'
 import type { Seccion } from './oficio'
 import type { OrdenPlantilla, PlantillaCasa } from './plantillas-casa'
 import { componerOrden, filtrarTareas } from './orden'
@@ -27,6 +28,8 @@ export type PropsOficio = {
   vista(v: { vista: string; filtro?: string }): React.ReactNode
   /** Si hay una tarea abierta desde fuera (un aviso, la paleta), el oficio la enseña. */
   abierta: { id: string; n: number } | null
+  /** Solo para el laboratorio: enseña la bienvenida en ese paso, haya tareas o no. */
+  bienvenida?: number
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
   lineas: Record<string, ItemLinea[]>; cargar(id: string): void
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
@@ -37,6 +40,11 @@ export function OficioApp(p: PropsOficio) {
   const [ahora, setAhora] = useState(() => Date.now())
   useEffect(() => { const k = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(k) }, [])
   const [doc, setDoc] = useState<string | null>(null)
+  // la bienvenida: sale sola una vez a quien empieza; si sale sola y luego llegan tareas (las del Taller cargan después),
+  // se retira, salvo que ya la estés usando (encargaste tu primera tarea desde ella)
+  const [bienvenida, setBienvenida] = useState<'sola' | 'pedida' | null>(() => p.bienvenida !== undefined ? 'pedida' : debeVerBienvenida(leerBienvenida(), p.tareas.length) ? 'sola' : null)
+  const tocada = useRef(false)
+  useEffect(() => { if (bienvenida === 'sola' && p.tareas.length > 0 && !tocada.current) setBienvenida(null) }, [bienvenida, p.tareas.length])
   useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion('__doc') } }, [p.abierta])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = cuentaDe(asuntos)
@@ -67,7 +75,8 @@ export function OficioApp(p: PropsOficio) {
           <div className="mt-auto grid gap-1 rounded-3 border border-dashed border-linea p-3 text-[12px] text-texto-3">
             <span className="text-texto-2">{p.plantilla.name}</span>
             <span>{p.plantilla.description}</span>
-            <button type="button" onClick={() => guardarInterfaz('clasica')} className="mt-1 justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>
+            <button type="button" onClick={() => setBienvenida('pedida')} className="mt-1 justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Ver la bienvenida</button>
+            <button type="button" onClick={() => guardarInterfaz('clasica')} className="justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>
           </div>
         </nav>
 
@@ -79,7 +88,9 @@ export function OficioApp(p: PropsOficio) {
                 className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
             ))}
           </nav>
-          {seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
+          {bienvenida ? <Bienvenida plantillas={p.plantillas} plantilla={p.plantilla} motores={p.motores.filter((m) => m.instalado).length} pasoInicial={p.bienvenida ?? 0}
+              onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }} onTienda={() => { setBienvenida(null); setSeccion('__tienda') }} onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
+            : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
             ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}

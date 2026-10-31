@@ -32,6 +32,12 @@ describe('las plantillas de casa de la v1', () => {
       expect(secciones, `${p.id}/${o.id}`).toContain(`etiqueta:${e}`)
     }
   })
+  it('cada plantilla trae su primera tarea (success.task del kit): concreta y sin huecos por rellenar', () => {
+    for (const p of PLANTILLAS_CASA) {
+      expect(p.success.task.length, p.id).toBeGreaterThan(40)
+      expect(p.success.task, p.id).not.toMatch(/[[{]/)
+    }
+  })
   it('la de auditoría lo dice en su descripción, su rumbo y su memoria: solo con permiso firmado', () => {
     const a = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.auditoria')!
     for (const t of [a.description, a.settings.rumbo, a.memoria.join(' ')]) expect(t.toLowerCase()).toMatch(/firmad/)
