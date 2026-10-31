@@ -23,7 +23,7 @@ function marco(b: Base, aqui: Pestana, titulo: string, cuerpo: H, extra?: { buzo
   return pagina({
     titulo, forma: 'panel', usuario: b.usuario, aqui: 'panel',
     cuerpo: html`
-${cabecera('Panel del creador', titulo)}
+${cabecera('', titulo)}
 <nav class="pestanas" aria-label="Panel">${PESTANAS.map(([id, texto, ruta]) => html`<a href="${ruta}"${id === aqui ? raw(' aria-current="page"') : ''}>${texto}${id === 'buzon' && extra?.buzon ? html` <span class="contador">${extra.buzon}</span>` : ''}</a>`)}</nav>
 ${b.aviso ? aviso(b.aviso.texto, b.aviso.tipo) : ''}
 ${cuerpo}`,
@@ -38,7 +38,7 @@ const n = (x: number) => N.format(x)
 export function cifras(b: Base & { c: Cifras }): H {
   const c = b.c
   const tiles: [string, number, string][] = [
-    ['Cuentas', c.cuentas, `${n(c.nuevas7)} nuevas en 7 días`],
+    ['Cuentas', c.cuentas, `${n(c.nuevas7)} ${c.nuevas7 === 1 ? 'nueva' : 'nuevas'} en 7 días`],
     ['Activas hoy', c.activas1, `${n(c.activas7)} en 7 días · ${n(c.activas30)} en 30`],
     ['Instalaciones activas', c.instalaciones30, `${n(c.instalaciones7)} en los últimos 7 días`],
     ['Esme conectadas', c.dispositivosConectados, 'sesiones de la app abiertas'],

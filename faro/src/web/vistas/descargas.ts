@@ -15,8 +15,10 @@ export function descargas(d: { usuario: Usuario | null; canales: Canal[] }): H {
   return pagina({
     titulo: 'Descargas', forma: 'ancha', usuario: d.usuario, aqui: 'descargas',
     cuerpo: html`
-${cabecera('Descargas', 'Instala Esme', 'Cada versión va firmada por el creador: Esme comprueba la firma antes de instalar una actualización, y si no cuadra, no la instala.')}
-<div class="secciones">${d.canales.map(canal)}</div>`,
+${cabecera('', 'Instala Esme', 'Cada versión va firmada por el creador: Esme comprueba la firma antes de instalar una actualización, y si no cuadra, no la instala.')}
+${d.canales.some((k) => k.version && k.manifiesto)
+  ? html`<div class="secciones">${d.canales.map(canal)}</div>`
+  : html`<section class="tarjeta"><p class="vacio">Todavía no hay ninguna versión publicada. Cuando salga una, aparece aquí con su instalador para cada sistema.</p></section>`}`,
   })
 }
 
