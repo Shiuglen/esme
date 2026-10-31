@@ -15,16 +15,20 @@ import { Bienvenida } from './Bienvenida'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
 import { Personaje } from './Personaje'
+import { CARACTER_ESME, palabra, type CaracterOficio } from './caracter-oficio'
 import { fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
 
-const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado hoy', quieto: 'Quieto' }
 const URGENCIA = ['esperando', 'error', 'trabajando', 'preparando', 'lista', 'parada'] as const
 
 export type PropsOficio = {
   plantilla: PlantillaCasa; plantillas: PlantillaCasa[]
+  /** El carácter activo del oficio (plantilla ⊕ capa del usuario): vocabulario y equipo. */
+  caracter?: CaracterOficio
+  /** Avisa de que la capa del usuario cambió, para re-vestir. */
+  onCapa?(): void
   tareas: TareaTaller[]; motores: MotorTaller[]; vivo: boolean
   onEncargar(texto: string, etiquetas?: string[]): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
   onEtiquetar(id: string, etiquetas: string[]): void
@@ -43,6 +47,7 @@ export type PropsOficio = {
 }
 
 export function OficioApp(p: PropsOficio) {
+  const car = p.caracter ?? CARACTER_ESME
   const [seccion, setSeccion] = useState('hoy')
   const [ahora, setAhora] = useState(() => Date.now())
   useEffect(() => { const k = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(k) }, [])
@@ -57,6 +62,7 @@ export function OficioApp(p: PropsOficio) {
   const cuenta = cuentaDe(asuntos)
   const secciones = p.plantilla.oficio.secciones
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
+  const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
 
@@ -69,7 +75,7 @@ export function OficioApp(p: PropsOficio) {
             <button key={s.id} type="button" onClick={() => setSeccion(s.id)} aria-current={seccion === s.id ? 'page' : undefined}
               className={cn('flex items-center justify-between rounded-2 px-3 py-2 text-left text-[14px] transition-colors',
                 seccion === s.id ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
-              {s.nombre}{s.id === 'hoy' && cuenta.teNecesita > 0 && <span className="rounded-full bg-acento px-1.5 text-[11px] font-medium tabular-nums text-sobre-acento">{cuenta.teNecesita}</span>}
+              {s.id === 'hoy' && s.nombre === 'Hoy' ? palabra(car, 'hoy') : s.nombre}{s.id === 'hoy' && cuenta.teNecesita > 0 && <span className="rounded-full bg-acento px-1.5 text-[11px] font-medium tabular-nums text-sobre-acento">{cuenta.teNecesita}</span>}
             </button>
           ))}
           {/* lo de la casa, debajo de lo del oficio: la Tienda (plantillas, agentes, herramientas) y tus ajustes */}
@@ -99,7 +105,7 @@ export function OficioApp(p: PropsOficio) {
               onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }} onTienda={() => { setBienvenida(null); setSeccion('__tienda') }} onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
-            ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
+            ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
                 arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
@@ -108,7 +114,7 @@ export function OficioApp(p: PropsOficio) {
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
         </main>
 
-        <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} />
+        <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} car={car} />
       </div>
     </div>
   )
@@ -190,7 +196,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
             placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
           {texto.trim() && !texto.startsWith('/')
             ? <button type="button" onClick={enviar} aria-label="Encargar" className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
-            : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} te necesitan · {p.cuenta.enMarcha} en marcha</span>}
+            : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} {palabra(p.caracter ?? CARACTER_ESME, 'te-necesita').toLowerCase()} · {p.cuenta.enMarcha} {palabra(p.caracter ?? CARACTER_ESME, 'en-marcha').toLowerCase()}</span>}
         </div>
         {menu === 'ordenes' && (
           <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
@@ -230,17 +236,17 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   )
 }
 
-function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void; arriba?: React.ReactNode }) {
+function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba, nombre, titulo }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void; arriba?: React.ReactNode; nombre: Record<EstadoAsunto, string>; titulo: string }) {
   const necesita = asuntos.filter((a) => a.estado === 'te-necesita')
   const grupos = (['en-marcha', 'terminado', 'quieto'] as const).map((e) => [e, asuntos.filter((a) => a.estado === e)] as const).filter(([, l]) => l.length)
   return (
     <div className="mx-auto grid max-w-[860px] content-start gap-8 px-8 py-8 max-md:px-4">
-      <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">Hoy</h1>
+      <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">{titulo}</h1>
       {arriba}
       {!asuntos.length && !arriba && <p className="m-0 max-w-[52ch] text-[15px] leading-relaxed text-texto-2">Nada pendiente. Pide algo en la barra de arriba (o escribe <kbd className="rounded border border-linea px-1 text-[12px]">/</kbd> para las órdenes de tu oficio) y aquí verás lo que te necesita, lo que está en marcha y lo que terminó.</p>}
       {necesita.length > 0 && (
-        <section aria-label="Te necesita" className="grid gap-3">
-          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-acento uppercase">Te necesita · {necesita.length}</h2>
+        <section aria-label={nombre['te-necesita']} className="grid gap-3">
+          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-acento uppercase">{nombre['te-necesita']} · {necesita.length}</h2>
           {necesita.map((a) => {
             const t = tareas.find((x) => x.id === a.id)
             return (
@@ -266,8 +272,8 @@ function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba }: { asuntos
         </section>
       )}
       {grupos.map(([e, lista]) => (
-        <section key={e} aria-label={NOMBRE[e]} className="grid gap-1">
-          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{NOMBRE[e]} · {lista.length}</h2>
+        <section key={e} aria-label={nombre[e]} className="grid gap-1">
+          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{nombre[e]} · {lista.length}</h2>
           {lista.map((a) => (
             <button key={a.id} type="button" onClick={() => onAbrir(a.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
               <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-[15px] text-texto">{a.titulo}<span className="ml-3 text-[13px] text-texto-3">{a.motivo}</span></span>
@@ -302,7 +308,7 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
 }
 
 /** Tu equipo: los motores con trabajo (en su estado más urgente) y los libres, cada uno con su aparato; y lo que sabe el oficio. */
-function Equipo({ plantilla, tareas, motores }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[] }) {
+function Equipo({ plantilla, tareas, motores, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; car: CaracterOficio }) {
   const conTrabajo = Object.values(tareas.reduce<Record<string, { id: string; nombre: string; estado: string; titulo: string }>>((acc, t) => {
     const a = acc[t.motor]
     if (!a || URGENCIA.indexOf(t.estado as never) < URGENCIA.indexOf(a.estado as never)) acc[t.motor] = { id: t.motor, nombre: t.motorNombre, estado: t.estado, titulo: t.titulo }
@@ -311,9 +317,19 @@ function Equipo({ plantilla, tareas, motores }: { plantilla: PlantillaCasa; tare
   const libres = motores.filter((m) => m.instalado && !conTrabajo.some((c) => c.id === m.id)).slice(0, Math.max(0, 5 - conTrabajo.length))
   const frase = (e: string) => ({ esperando: 'te espera', error: 'no pudo', trabajando: 'trabajando', preparando: 'preparando', lista: 'terminó', parada: 'parado' } as Record<string, string>)[e] ?? e
   return (
-    <aside aria-label="Tu equipo" className="grid min-h-0 content-start gap-5 overflow-auto border-l border-linea p-5 max-lg:hidden">
-      <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Tu equipo</h2>
-      {!conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">Aún no hay motores instalados. Tienda › Agentes.</p>}
+    <aside aria-label={palabra(car, 'equipo')} className="grid min-h-0 content-start gap-5 overflow-auto border-l border-linea p-5 max-lg:hidden">
+      <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{palabra(car, 'equipo')}</h2>
+      {car.equipo.map((m) => (
+        <div key={m.id} className="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3" title={m.caracter}>
+          <Aparato estado="parada" ancho={46} etiqueta={`${m.nombre}: ${m.rol}`} />
+          <div className="grid min-w-0 gap-0.5">
+            <span className="text-[14px] text-texto">{m.nombre}</span>
+            <span className="truncate text-[12.5px] text-texto-3">{m.rol}</span>
+          </div>
+        </div>
+      ))}
+      {(conTrabajo.length > 0 || libres.length > 0) && <h2 className="m-0 mt-1 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Motores</h2>}
+      {!conTrabajo.length && !libres.length && !car.equipo.length && <p className="m-0 text-[13px] text-texto-3">Aún no hay motores instalados. Tienda › Agentes.</p>}
       {conTrabajo.map((g) => (
         <div key={g.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3">
           <Aparato estado={g.estado} ancho={56} etiqueta={`${g.nombre}: ${frase(g.estado)}`} />

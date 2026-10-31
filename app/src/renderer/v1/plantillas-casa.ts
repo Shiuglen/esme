@@ -4,6 +4,7 @@
 // pone cada orden en sus tareas y lo que la plantilla trae sabido. El arnés del kit valida `manifiestoDe` de cada una.
 import type { Oficio } from './oficio'
 import type { ComandoPlantilla, TareaPlantilla } from './orden'
+import type { CaracterOficio } from './caracter-oficio'
 
 export type PlantillaCasa = {
   schema_version: 2; id: string; version: string; kind: 'template'; name: string; description: string; author: string; license: string
@@ -12,14 +13,14 @@ export type PlantillaCasa = {
   success: { task: string }   // del kit: «cómo se ve que la plantilla funciona»; aquí, la primera tarea guiada de la bienvenida
   oficio: Oficio
   // solo de la app
-  equipo: { id: string; nombre: string; puesto: string }[]
+  caracter: CaracterOficio   // letra, densidad, movimiento, sonido, vocabulario y equipo (con nombre, rol y carácter)
   etiquetas: Record<string, string[]>   // las que pone cada orden (por id de comando) en las tareas que encarga
   memoria: string[]                     // lo que la plantilla trae sabido; entra en la mente con su procedencia al instalarla
 }
 
 /** El manifiesto del kit de una plantilla de casa: lo mismo sin lo que es solo de la app. */
-export function manifiestoDe(p: PlantillaCasa): Omit<PlantillaCasa, 'equipo' | 'etiquetas' | 'memoria'> {
-  const { equipo: _e, etiquetas: _t, memoria: _m, ...manifiesto } = p
+export function manifiestoDe(p: PlantillaCasa): Omit<PlantillaCasa, 'caracter' | 'etiquetas' | 'memoria'> {
+  const { caracter: _c, etiquetas: _t, memoria: _m, ...manifiesto } = p
   return manifiesto
 }
 
@@ -34,7 +35,9 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
     success: { task: 'Mira los ficheros de mi carpeta de trabajo y dime en cinco frases de qué va el proyecto y qué harías primero.' },
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'proyectos', nombre: 'Proyectos', vista: 'esme.proyectos' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
       { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }], ordenes: ['resumen'] },
-    equipo: [], etiquetas: {}, memoria: [] },
+    caracter: { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null }, vocabulario: {},
+      equipo: [{ id: 'esme', nombre: 'Esme', rol: 'hace lo que pidas', caracter: 'directa, recuerda lo tuyo, actúa con permiso' }] },
+    etiquetas: {}, memoria: [] },
   { ...base, id: 'esme.casa.auditoria', name: 'Auditoría ofensiva',
     description: 'Para pentesters y equipos rojos, solo con permiso firmado y dentro del alcance acordado.',
     contributes: {
@@ -48,8 +51,11 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'objetivos', nombre: 'Objetivos', vista: 'esme.tareas', filtro: 'etiqueta:objetivo' },
       { id: 'hallazgos', nombre: 'Hallazgos', vista: 'esme.tareas', filtro: 'etiqueta:hallazgo' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }],
       ordenes: ['objetivo', 'informe'] },
-    equipo: [{ id: 'recon', nombre: 'Reconocimiento', puesto: 'mapea la superficie' }, { id: 'revisor', nombre: 'Revisor', puesto: 'lee el código' },
-      { id: 'redactor', nombre: 'Redactor', puesto: 'escribe el informe' }],
+    caracter: { letra: 'tecnica', densidad: 'compacta', movimiento: 'sobrio', sonido: { paleta: null },
+      vocabulario: { hoy: 'Operación', tarea: 'objetivo', tareas: 'objetivos', 'te-necesita': 'Requiere decisión', equipo: 'El equipo rojo' },
+      equipo: [{ id: 'recon', nombre: 'Reconocimiento', rol: 'mapea la superficie', caracter: 'exhaustivo, no asume nada' },
+        { id: 'revisor', nombre: 'Revisor', rol: 'lee el código', caracter: 'escéptico, busca el camino que nadie mira' },
+        { id: 'redactor', nombre: 'Redactor', rol: 'escribe el informe', caracter: 'claro, cada hallazgo con su prueba y su CVSS' }] },
     etiquetas: { objetivo: ['objetivo'], informe: ['hallazgo'] },
     memoria: ['Solo se audita con permiso firmado y dentro de su alcance.'] },
   { ...base, id: 'esme.casa.despacho', name: 'Despacho', description: 'Para abogadas y abogados que llevan expedientes, plazos y escritos.',
@@ -67,8 +73,11 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
       { id: 'escritos', nombre: 'Escritos', vista: 'esme.tareas', filtro: 'etiqueta:escrito' },
       { id: 'jurisprudencia', nombre: 'Jurisprudencia', vista: 'esme.tareas', filtro: 'etiqueta:jurisprudencia' }],
       ordenes: ['burofax', 'jurisprudencia'] },
-    equipo: [{ id: 'pasante', nombre: 'Pasante', puesto: 'busca jurisprudencia' }, { id: 'redactora', nombre: 'Redactora', puesto: 'prepara escritos' },
-      { id: 'agenda', nombre: 'Agenda', puesto: 'vigila los plazos' }],
+    caracter: { letra: 'editorial', densidad: 'amplia', movimiento: 'vivo', sonido: { paleta: null },
+      vocabulario: { hoy: 'Hoy en el despacho', tarea: 'asunto', tareas: 'asuntos', terminado: 'Resuelto hoy', equipo: 'El despacho', encargar: 'Encargar al despacho' },
+      equipo: [{ id: 'pasante', nombre: 'Pasante', rol: 'busca jurisprudencia', caracter: 'meticuloso, cita siempre la fuente' },
+        { id: 'redactora', nombre: 'Redactora', rol: 'prepara escritos', caracter: 'formal, cuida el tono y los plazos' },
+        { id: 'agenda', nombre: 'Agenda', rol: 'vigila los plazos', caracter: 'puntual, no deja pasar ni un día' }] },
     etiquetas: { burofax: ['escrito'], jurisprudencia: ['jurisprudencia'] },
     memoria: [] },
   // la plantilla estrella (spec 2026-10-31-lienzo): pensar en el espacio, y que las uniones con orden trabajen
@@ -85,7 +94,9 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo' },
       { id: 'trabajo', nombre: 'Lo que hacen los flujos', vista: 'esme.tareas', filtro: 'etiqueta:lienzo' }, { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }],
       ordenes: ['investigar', 'plan'] },
-    equipo: [{ id: 'esme', nombre: 'Esme', puesto: 'une, sugiere y ejecuta los flujos' }],
+    caracter: { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null },
+      vocabulario: { hoy: 'En la mesa', tarea: 'hilo', tareas: 'hilos', equipo: 'Quien piensa contigo' },
+      equipo: [{ id: 'esme', nombre: 'Esme', rol: 'une, sugiere y ejecuta los flujos', caracter: 'curiosa, ve relaciones y convierte lo pensado en trabajo' }] },
     etiquetas: { investigar: ['lienzo'], plan: ['lienzo'] },
     memoria: [] },
 ]

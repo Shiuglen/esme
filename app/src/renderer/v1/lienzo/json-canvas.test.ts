@@ -25,6 +25,14 @@ describe('se guarda en JSON Canvas 1.0 estricto (el del kit): Obsidian y cualqui
     expect(c.edges[0]).toEqual({ id: 'e1', fromNode: 'a', toNode: 'b', fromSide: 'right', toSide: 'left', label: 'prueba' })
     expect(c.edges[1]).toEqual({ id: 'f1', fromNode: 'a', toNode: 't', label: 'Redacta el burofax', 'esme:tipo': 'flujo', 'esme:orden': 'Redacta el burofax', 'esme:tarea': 'k3', 'esme:entregada': 'k3' })
   })
+  it('como plantilla, un lienzo de partida no lleva lo de ejecución (esme:tarea, esme:entregada); el flujo y su orden sí', () => {
+    const c = aCanvas(LIENZO, 'plantilla')
+    expect(c.nodes[4]).not.toHaveProperty('esme:tarea')   // la pieza de tarea pierde su tarea del Taller
+    expect(c.nodes[4]).toMatchObject({ 'esme:tipo': 'tarea' })
+    expect(c.edges[1]).toEqual({ id: 'f1', fromNode: 'a', toNode: 't', label: 'Redacta el burofax', 'esme:tipo': 'flujo', 'esme:orden': 'Redacta el burofax' })
+    expect(c.edges[1]).not.toHaveProperty('esme:tarea')
+    expect(c.edges[1]).not.toHaveProperty('esme:entregada')
+  })
   it('ida y vuelta sin perder nada (salvo los decimales: el estándar pide enteros)', () => {
     const r = leerCanvas(JSON.parse(JSON.stringify(aCanvas(LIENZO))))
     expect(r.errores).toEqual([])

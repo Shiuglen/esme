@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import type { MotorTaller, TareaTaller } from '../lib/bridge'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
+import { conCapa, pielDelOficio } from '../v1/caracter-oficio'
 import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
 import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
@@ -41,10 +42,13 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const q = new URLSearchParams(location.search)
   const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
   const plantilla = PLANTILLAS_CASA.find((p) => p.id === q.get('plantilla')) ?? PLANTILLAS_CASA[0]
-  useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
+  // &capa: una capa de usuario de ejemplo (más compacta, otra palabra, un miembro menos) para ver que las capas funcionan
+  const capa = q.get('capa') !== null ? { densidad: 'compacta' as const, vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } : {}
+  const car = conCapa(plantilla.caracter, capa)
+  useEffect(() => { vestirApp(pielDelOficio(PIEL_BASE, car), tema) }, [tema, car])
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
         onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
         {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
