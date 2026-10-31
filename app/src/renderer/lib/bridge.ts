@@ -29,6 +29,7 @@ import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
+import type { ApiProyectos } from '../proyectos/api'
 export type { Ficha }
 export type AgenteMente = { id: string; nombre: string; fichero: string; instalado: boolean; conectado: boolean }
 export type EncargoForja = { slug: string; necesidad: string; instalada?: boolean; listo: boolean; avisos: string[] }
@@ -216,6 +217,7 @@ type ElectronApi = {
   equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo>; compartir(texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }>
     tablero(): Promise<ResultadoEquipo<Tablero>>; recoger(id: string): Promise<ResultadoEquipo<EncargoFuera>>; encargar(texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> }
   licencia: { estado(): Promise<EstadoPlan>; activar(c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }>; quitar(): Promise<EstadoPlan> }
+  proyectos: ApiProyectos
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
     plantillas(): Promise<Plantilla[]>

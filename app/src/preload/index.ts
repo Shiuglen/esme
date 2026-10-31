@@ -116,6 +116,17 @@ contextBridge.exposeInMainWorld('daimon', {
     borrar: (id: string) => ipcRenderer.invoke('hilos:borrar', id), buscar: (q: string) => ipcRenderer.invoke('hilos:buscar', q), nuevoId: () => ipcRenderer.invoke('hilos:nuevoId') },
   equipo: { estado: () => ipcRenderer.invoke('equipo:estado'), unirse: (c: string) => ipcRenderer.invoke('equipo:unirse', c), salir: () => ipcRenderer.invoke('equipo:salir'), compartir: (t: string, k?: string) => ipcRenderer.invoke('equipo:compartir', t, k), tablero: () => ipcRenderer.invoke('equipo:tablero'), recoger: (id: string) => ipcRenderer.invoke('equipo:recoger', id), encargar: (t: string, ti?: string) => ipcRenderer.invoke('equipo:encargar', t, ti) },
   licencia: { estado: () => ipcRenderer.invoke('licencia:estado'), activar: (c: string) => ipcRenderer.invoke('licencia:activar', c), quitar: () => ipcRenderer.invoke('licencia:quitar') },
+  // Proyectos: un objetivo, su coordinadora y sus hilos, cada uno una tarea del Taller (main/ipc-proyectos.ts).
+  proyectos: {
+    lista: () => ipcRenderer.invoke('proyectos:lista'), ver: (id: string) => ipcRenderer.invoke('proyectos:ver', id),
+    plantillas: () => ipcRenderer.invoke('proyectos:plantillas'), crear: (p: unknown) => ipcRenderer.invoke('proyectos:crear', p),
+    pedir: (id: string, pedido: unknown) => ipcRenderer.invoke('proyectos:pedir', id, pedido),
+    decir: (id: string, hilo: string, texto: string) => ipcRenderer.invoke('proyectos:decir', id, hilo, texto),
+    parar: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:parar', id, hilo),
+    reintentar: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:reintentar', id, hilo),
+    traer: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:traer', id, hilo),
+    onCambio: (fn: (x: unknown) => void) => on('proyectos:cambio', fn),
+  },
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
     plantillas: () => ipcRenderer.invoke('taller:plantillas'),

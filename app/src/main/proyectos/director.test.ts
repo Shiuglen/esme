@@ -22,6 +22,7 @@ class TallerFalso implements PuertoTaller {
   textos = new Map<string, string>()
   paradas: string[] = []
   aplicadas: string[] = []
+  dichos: Array<[string, string]> = []
   falla: string | null = null
   /** Cómo nace cada tarea (un Taller rápido puede acabarla antes de contestar). */
   nace: Partial<TareaVista> = {}
@@ -37,11 +38,13 @@ class TallerFalso implements PuertoTaller {
   async ultimoTexto(id: string) { return this.textos.get(id) ?? '' }
   async parar(id: string) { this.paradas.push(id); this.mover(id, { estado: 'parada' }) }
   async aplicar(id: string) { this.aplicadas.push(id); this.mover(id, { aplicada: { cuando: 1, modo: 'carpeta', ficheros: 1 } }); return { ok: true as const } }
+  async decir(id: string, texto: string) { this.dichos.push([id, texto]); return id === 'roto' ? { ok: false as const, error: 'el motor no contesta' } : { ok: true as const } }
   mover(id: string, x: Partial<TareaVista>) { const t = this.tareas.get(id)!; this.tareas.set(id, { ...t, ...x }); return this.tareas.get(id)! }
 }
 
 let dir: string, taller: TallerFalso, director: Director, despertares: Array<[string, Despertar]>
-const nuevo = () => new Director({ almacen: new Almacen(dir, { aparato: 'pc' }), taller, despertar: (id, d) => despertares.push([id, d]) })
+let ids = 0
+const nuevo = () => new Director({ almacen: new Almacen(dir, { aparato: 'pc' }), taller, despertar: (id, d) => despertares.push([id, d]), nuevoId: () => `m${++ids}` })
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'director-')); taller = new TallerFalso(); despertares = []; director = nuevo() })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 const mover = (id: string, x: Partial<TareaVista>) => director.alCambiarTarea(taller.mover(id, x))
@@ -133,6 +136,36 @@ describe('el director', () => {
     expect(() => director.hacer('p1', [hilo('b'), hilo('a')])).toThrow(/no casa con el proyecto/)
     expect(director.estado('p1')!.orden).toEqual(['a'])
     expect(() => director.hacer('zeta', [hilo('b')])).toThrow(/No hay un proyecto/)
+  })
+  it('lo que le dices a un hilo le llega a su agente ya, sin cortar lo hecho; y si aún no arrancó, lo lleva en su encargo', async () => {
+    await director.crear([nace({ cupo: 1 }), hilo('a'), hilo('b')])
+    const r = await director.decirAHilo('p1', 'a', 'Mejor en verde')
+    expect(r).toMatchObject({ entregado: true })
+    expect(taller.dichos).toEqual([['t1', 'Mejor en verde']])
+    expect(await director.decirAHilo('p1', 'b', 'Empieza por las pruebas')).toMatchObject({ entregado: false })
+    expect(taller.dichos).toHaveLength(1)
+    await mover('t1', { estado: 'lista' })   // sin cambios: a queda hecho y entra b
+    expect(taller.lanzadas[1].texto).toContain('## Lo que te dijeron\n- tú: Empieza por las pruebas')
+    expect(taller.lanzadas[0].texto).not.toContain('Empieza por las pruebas')
+    await expect(director.decirAHilo('p1', 'a', 'otra cosa')).rejects.toThrow(/ya está hecho/)
+    // decirle algo a un hilo no despierta a la coordinadora: no es para ella
+    expect(despertares.filter(([, d]) => d.tipo === 'mensaje')).toEqual([])
+  })
+  it('a un hilo que falló se le apunta para cuando lo reintentes; si el motor no contesta, se dice', async () => {
+    await director.crear([nace(), hilo('a'), hilo('b', { dependeDe: ['a'] })])
+    await mover('t1', { estado: 'error', error: 'Se cayó' })
+    expect(director.estado('p1')!.hilos.a.estado).toBe('fallido')
+    expect(await director.decirAHilo('p1', 'a', 'Prueba con otro motor')).toMatchObject({ entregado: false })
+    expect(taller.dichos).toEqual([])
+    taller.tareas.set('roto', { id: 'roto', estado: 'trabajando', cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null })
+    director.hacer('p1', [{ tipo: 'hilo-tarea', hilo: 'a', tarea: 'roto' }, { tipo: 'hilo-estado', hilo: 'a', estado: 'trabajando' }])
+    expect(await director.decirAHilo('p1', 'a', 'hola')).toMatchObject({ entregado: false, error: 'el motor no contesta' })
+  })
+  it('a un hilo cuyo trabajo ya va dentro de otro no se le dice nada: se le dice al que lo lleva', async () => {
+    await director.crear([nace(), hilo('a'), hilo('b', { dependeDe: ['a'] })])
+    await mover('t1', { estado: 'lista', cambios: cambios('x.ts') })
+    await expect(director.decirAHilo('p1', 'a', 'cambia x')).rejects.toThrow('El trabajo de «Hacer a» ya va dentro de «Hacer b»: díselo a ese hilo.')
+    expect(taller.dichos).toEqual([])
   })
   it('tu mensaje y tu decisión despiertan a la coordinadora', async () => {
     const opciones = [{ etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '' }]

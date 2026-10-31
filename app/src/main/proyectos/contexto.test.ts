@@ -54,6 +54,19 @@ describe('lo que recibe un hilo', () => {
     expect(t).toContain('- «Hacer nucleo» (hecho)')
     expect(t).not.toContain('entregó:')
   })
+  it('lo que le dijeron a él (tú o la coordinadora) va con su parte, y lo dicho a otro hilo no', () => {
+    const x = proyecto(nace(), hilo('a'), hilo('b'),
+      { tipo: 'mensaje', id: 'm1', por: OPERADOR, a: { hilo: 'a' }, texto: 'Usa el verde de la piel' },
+      { tipo: 'mensaje', id: 'm2', por: { tipo: 'coordinadora' }, a: { hilo: 'a' }, texto: 'Mira primero plan.ts' },
+      { tipo: 'mensaje', id: 'm3', por: OPERADOR, a: { hilo: 'b' }, texto: 'Esto es para b' },
+      { tipo: 'mensaje', id: 'm4', por: OPERADOR, a: { proyecto: true }, texto: 'Esto es para todos' })
+    const t = encargoDeHilo(x, 'a', { maxCaracteres: 10 })   // aunque no quepa: es parte del encargo
+    expect(t).toContain('## Lo que te dijeron\n- operador: Usa el verde de la piel\n- la coordinadora: Mira primero plan.ts')
+    expect(t).not.toContain('Esto es para b')
+    expect(t).not.toContain('Esto es para todos')
+    expect(encargoDeHilo(x, 'b')).toContain('- operador: Esto es para b')
+    expect(encargoDeHilo(proyecto(nace(), hilo('a')), 'a')).not.toContain('Lo que te dijeron')
+  })
   it('un hilo que no existe es un error, no un encargo vacío', () => {
     expect(() => encargoDeHilo(e, 'zeta')).toThrow(/no existe/)
   })
