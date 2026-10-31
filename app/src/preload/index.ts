@@ -116,6 +116,19 @@ contextBridge.exposeInMainWorld('daimon', {
     borrar: (id: string) => ipcRenderer.invoke('hilos:borrar', id), buscar: (q: string) => ipcRenderer.invoke('hilos:buscar', q), nuevoId: () => ipcRenderer.invoke('hilos:nuevoId') },
   equipo: { estado: () => ipcRenderer.invoke('equipo:estado'), unirse: (c: string) => ipcRenderer.invoke('equipo:unirse', c), salir: () => ipcRenderer.invoke('equipo:salir'), compartir: (t: string, k?: string) => ipcRenderer.invoke('equipo:compartir', t, k), tablero: () => ipcRenderer.invoke('equipo:tablero'), recoger: (id: string) => ipcRenderer.invoke('equipo:recoger', id), encargar: (t: string, ti?: string) => ipcRenderer.invoke('equipo:encargar', t, ti) },
   licencia: { estado: () => ipcRenderer.invoke('licencia:estado'), activar: (c: string) => ipcRenderer.invoke('licencia:activar', c), quitar: () => ipcRenderer.invoke('licencia:quitar') },
+  // Tu cuenta de Esme y las actualizaciones: los tokens se quedan en el proceso principal; aquí solo llegan estados.
+  cuenta: {
+    estado: () => ipcRenderer.invoke('cuenta:estado'), entrar: () => ipcRenderer.invoke('cuenta:entrar'), cancelar: () => ipcRenderer.invoke('cuenta:cancelar'),
+    salir: () => ipcRenderer.invoke('cuenta:salir'), faro: () => ipcRenderer.invoke('cuenta:faro'), ponerFaro: (url: string) => ipcRenderer.invoke('cuenta:ponerFaro', url),
+    onCambio: (fn: (v: unknown) => void) => on('cuenta:cambio', (v) => fn(v)),
+  },
+  actualizar: {
+    estado: () => ipcRenderer.invoke('actualizar:estado'), buscar: () => ipcRenderer.invoke('actualizar:buscar'), descargar: () => ipcRenderer.invoke('actualizar:descargar'),
+    instalar: () => ipcRenderer.invoke('actualizar:instalar'), canal: () => ipcRenderer.invoke('actualizar:canal'), ponerCanal: (c: string) => ipcRenderer.invoke('actualizar:ponerCanal', c),
+    onCambio: (fn: (e: unknown) => void) => on('actualizar:cambio', (e) => fn(e)),
+  },
+  opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
+  edicion: () => ipcRenderer.invoke('app:edicion'),
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
     plantillas: () => ipcRenderer.invoke('taller:plantillas'),

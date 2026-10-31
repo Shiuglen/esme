@@ -29,6 +29,9 @@ import { listModels, PROVIDERS, type ProviderId } from './providers'
 import { cerebrosDeAgentes, esAgente } from './router/cerebro'
 import { rutasDe } from './rutas'
 import { carpetaDatosDe, EDICIONES, edicionDe } from './edicion'
+import { registerCuenta } from './cuenta/ipc'
+import { registerActualizar } from './actualizar/ipc'
+import { registerOpiniones } from './opiniones/ipc'
 import { prepararPath } from './motores/path-login'
 import { registerSkills } from './skills/ipc'
 import { registerModulos } from './modulos/ipc'
@@ -140,6 +143,10 @@ function startPtyHost() {
 function registerIpc() {
   registerLicencia()
   registerEquipo()
+  registerCuenta({ edicion: EDICION.id })
+  registerActualizar({ edicion: EDICION.id })
+  registerOpiniones({ edicion: EDICION.id })
+  ipcMain.handle('app:edicion', () => ({ edicion: EDICION.id, nombre: EDICION.nombre, version: app.getVersion(), empaquetada: app.isPackaged }))
   registerUso()
   registerHilos()
   registerTienda({ brainInfo: () => brain.info })
