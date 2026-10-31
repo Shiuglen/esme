@@ -14,6 +14,17 @@ describe('las plantillas de casa de la v1', () => {
       for (const o of p.oficio.ordenes) expect(ids).toContain(o)
     })
   }
+  it('los argumentos de las órdenes son campos con tipo (texto, número o elección), y el prompt solo usa los que declara', () => {
+    for (const p of PLANTILLAS_CASA) for (const o of p.contributes.commands) {
+      const usados = [...o.prompt.matchAll(/\{([a-z0-9-]+)\}/g)].map((m) => m[1])
+      expect(new Set(usados), `${p.id}/${o.id}`).toEqual(new Set((o.campos ?? []).map((c) => c.key)))
+      for (const c of o.campos ?? []) {
+        expect(['texto', 'numero', 'eleccion']).toContain(c.tipo)
+        if (c.tipo === 'eleccion') expect(c.opciones?.length).toBeGreaterThan(1)
+      }
+      expect(o.prompt).not.toMatch(/\[[^\]]+\]/)   // nada de huecos sueltos: son campos
+    }
+  })
   it('la de auditoría lo dice en su descripción, su rumbo y su memoria: solo con permiso firmado', () => {
     const a = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.auditoria')!
     for (const t of [a.description, a.settings.rumbo, a.memoria.join(' ')]) expect(t.toLowerCase()).toMatch(/firmad/)

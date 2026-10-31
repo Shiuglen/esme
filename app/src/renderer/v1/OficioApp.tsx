@@ -12,7 +12,8 @@ import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
 import { guardarInterfaz, guardarPlantilla } from './interfaz'
 import type { Seccion } from './oficio'
-import type { PlantillaCasa } from './plantillas-casa'
+import type { OrdenPlantilla, PlantillaCasa } from './plantillas-casa'
+import { componerOrden, filtrarTareas } from './orden'
 
 const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado hoy', quieto: 'Quieto' }
 const URGENCIA = ['esperando', 'error', 'trabajando', 'preparando', 'lista', 'parada'] as const
@@ -96,6 +97,10 @@ export function OficioApp(p: PropsOficio) {
 function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number } }) {
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
+  // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
+  const [orden, setOrden] = useState<OrdenPlantilla | null>(null)
+  const [valores, setValores] = useState<Record<string, string>>({})
+  const [errores, setErrores] = useState<Record<string, string>>({})
   const campo = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
@@ -103,6 +108,17 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   }, [])
   const ordenes = p.plantilla.contributes.commands.filter((c) => p.plantilla.oficio.ordenes.includes(c.id))
   const enviar = () => { const t = texto.trim(); if (!t || t.startsWith('/')) return; p.onEncargar(t); setTexto(''); setMenu(null) }
+  const elegir = (o: OrdenPlantilla) => {
+    setMenu(null)
+    if (!o.campos?.length) { setTexto(o.prompt); campo.current?.focus(); return }
+    setTexto(''); setOrden(o); setErrores({}); setValores(Object.fromEntries(o.campos.map((c) => [c.key, c.tipo === 'eleccion' ? c.opciones?.[0] ?? '' : ''])))
+  }
+  const encargarOrden = () => {
+    if (!orden) return
+    const r = componerOrden(orden, valores)
+    if (!r.ok) { setErrores(r.errores); return }
+    p.onEncargar(r.texto); setOrden(null); setValores({}); setErrores({})
+  }
   return (
     <header className="relative flex items-center gap-3 border-b border-linea px-4">
       <div className="relative">
@@ -140,13 +156,35 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
         {menu === 'ordenes' && (
           <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
             {ordenes.length ? ordenes.filter((o) => (`/${o.id} ${o.title}`).toLowerCase().includes(texto.slice(1).toLowerCase())).map((o) => (
-              <button key={o.id} type="button" role="option" aria-selected={false} onClick={() => { setTexto(o.prompt); setMenu(null); campo.current?.focus() }}
+              <button key={o.id} type="button" role="option" aria-selected={false} onClick={() => elegir(o)}
                 className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
                 <span className="text-[13.5px] text-texto">/{o.id} <span className="text-texto-2">{o.title}</span></span>
-                <span className="truncate text-[12px] text-texto-3">{o.prompt}</span>
+                <span className="truncate text-[12px] text-texto-3">{o.prompt.replace(/\{([a-z0-9-]+)\}/g, '…')}</span>
               </button>
             )) : <span className="px-3 py-2 text-[13px] text-texto-3">Esta plantilla no trae órdenes.</span>}
           </div>
+        )}
+        {orden && (
+          <form aria-label={orden.title} onSubmit={(e) => { e.preventDefault(); encargarOrden() }} onKeyDown={(e) => { if (e.key === 'Escape') setOrden(null) }}
+            className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-3 rounded-3 border border-linea bg-s1 p-4 shadow-flotante">
+            <span className="text-[13.5px] text-texto">/{orden.id} <span className="text-texto-2">{orden.title}</span></span>
+            {orden.campos?.map((c) => (
+              <label key={c.key} className="grid gap-1 text-[12.5px] text-texto-2">
+                {c.description.charAt(0).toUpperCase() + c.description.slice(1)}
+                {c.tipo === 'eleccion'
+                  ? <select id={`orden-${orden.id}-${c.key}`} value={valores[c.key] ?? ''} onChange={(e) => setValores((v) => ({ ...v, [c.key]: e.target.value }))}
+                      className="h-9 rounded-2 border border-linea bg-fondo px-2 text-[13.5px] text-texto">{c.opciones?.map((x) => <option key={x}>{x}</option>)}</select>
+                  : <input id={`orden-${orden.id}-${c.key}`} inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.key] ?? ''}
+                      onChange={(e) => setValores((v) => ({ ...v, [c.key]: e.target.value }))} aria-invalid={!!errores[c.key]}
+                      className={cn('h-9 rounded-2 border bg-fondo px-3 text-[13.5px] text-texto outline-none focus:border-acento', errores[c.key] ? 'border-peligro' : 'border-linea')} />}
+                {errores[c.key] && <span className="text-[12px] text-peligro">{errores[c.key]}</span>}
+              </label>
+            ))}
+            <div className="flex gap-2">
+              <button type="submit" className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Encargar</button>
+              <button type="button" onClick={() => setOrden(null)} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Cancelar</button>
+            </div>
+          </form>
         )}
       </div>
     </header>
@@ -203,12 +241,12 @@ function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir }: { asuntos: Asunto
 
 /** Una sección de tareas de la plantilla: las del Taller cuyo título o encargo nombra su filtro (o todas, sin filtro). */
 function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTaller[]; filtro?: string; titulo: string; ahora: number; onAbrir(id: string): void }) {
-  const f = filtro?.toLowerCase()
-  const lista = asuntos.filter((t) => !f || t.titulo.toLowerCase().includes(f) || t.texto.toLowerCase().includes(f)).sort((a, b) => b.inicio - a.inicio)
+  const lista = filtrarTareas(asuntos, filtro, ahora).sort((a, b) => b.inicio - a.inicio)
+  const f = filtro?.split(':')[1]?.replace(/-/g, ' ')
   return (
     <div className="mx-auto grid max-w-[860px] content-start gap-6 px-8 py-8 max-md:px-4">
       <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">{titulo}</h1>
-      {!lista.length && <p className="m-0 text-[15px] text-texto-2">{f ? `Aún no hay tareas que hablen de «${filtro}». Pídelo en la barra de arriba.` : 'Aún no hay tareas.'}</p>}
+      {!lista.length && <p className="m-0 text-[15px] text-texto-2">{f ? `Aún no hay tareas de «${f}». Pídelo en la barra de arriba.` : 'Aún no hay tareas.'}</p>}
       <div className="grid gap-1">
         {lista.map((t) => (
           <button key={t.id} type="button" onClick={() => onAbrir(t.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
