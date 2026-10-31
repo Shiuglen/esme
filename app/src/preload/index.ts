@@ -7,6 +7,10 @@ const on = (channel: string, fn: (...a: unknown[]) => void) => {
   return () => { ipcRenderer.removeListener(channel, h) }
 }
 
+// La edición llega en los argumentos de la ventana: así la ventana la sabe desde el primer fotograma (Esme Dev pinta su
+// cielo de hora azul sin pintar antes el de tu Esme).
+const EDICION_ACTUAL = process.argv.includes('--esme-edicion=esme-dev') ? 'esme-dev' : 'esme'
+
 contextBridge.exposeInMainWorld('daimon', {
   brain: { info: () => ipcRenderer.invoke('brain:info'), onChange: (fn: (i: unknown) => void) => on('brain:changed', fn) },
   lanzador: {
@@ -120,6 +124,7 @@ contextBridge.exposeInMainWorld('daimon', {
   cuenta: {
     estado: () => ipcRenderer.invoke('cuenta:estado'), entrar: () => ipcRenderer.invoke('cuenta:entrar'), cancelar: () => ipcRenderer.invoke('cuenta:cancelar'),
     salir: () => ipcRenderer.invoke('cuenta:salir'), faro: () => ipcRenderer.invoke('cuenta:faro'), ponerFaro: (url: string) => ipcRenderer.invoke('cuenta:ponerFaro', url),
+    abrir: (pagina: string) => ipcRenderer.invoke('cuenta:abrir', pagina),
     onCambio: (fn: (v: unknown) => void) => on('cuenta:cambio', (v) => fn(v)),
   },
   actualizar: {
@@ -129,6 +134,7 @@ contextBridge.exposeInMainWorld('daimon', {
   },
   opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
   edicion: () => ipcRenderer.invoke('app:edicion'),
+  edicionActual: EDICION_ACTUAL,
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
     plantillas: () => ipcRenderer.invoke('taller:plantillas'),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EstadoActualizar } from '../lib/faro'
-import { hace, nombreCanal, vistaActualizar } from './cuenta-textos'
+import { codigoParaLeer, hace, nombreCanal, quedan, vistaActualizar, vistaFuera } from './cuenta-textos'
 
 const AHORA = Date.UTC(2026, 9, 31, 12)
 const base = { actual: '0.2.0', canal: 'estable', canales: ['estable'], comprobado: null, instalable: true } as const
@@ -56,5 +56,34 @@ describe('los canales', () => {
     expect(nombreCanal('estable').nombre).toBe('Estable')
     expect(nombreCanal('beta').pista).toMatch(/antes/i)
     expect(nombreCanal('dev').nombre).toBe('Dev')
+  })
+})
+
+describe('fuera de la cuenta, según por qué', () => {
+  it('sin causa, la invitación de siempre', () => {
+    expect(vistaFuera(undefined)).toMatchObject({ titulo: 'Entra con tu cuenta', boton: 'Entrar con el navegador', tono: 'normal' })
+  })
+  it('el código caducó: se pide otro', () => {
+    expect(vistaFuera('caducado')).toMatchObject({ titulo: 'El código caducó', boton: 'Pedir otro código', tono: 'atencion' })
+  })
+  it('la sesión se cerró desde otro sitio: volver a entrar, y lo tuyo sigue aquí', () => {
+    const v = vistaFuera('revocada')
+    expect(v).toMatchObject({ titulo: 'Tu sesión se cerró', boton: 'Volver a entrar', tono: 'atencion' })
+    expect(v.texto).toMatch(/sigue/)
+  })
+  it('dijiste que no, era de otro Faro, o el Faro no se enteró de que saliste', () => {
+    expect(vistaFuera('denegado').titulo).toBe('No se conectó')
+    expect(vistaFuera('otro-faro').boton).toBe('Entrar en este Faro')
+    expect(vistaFuera('no-revocada')).toMatchObject({ titulo: 'Has salido', sesiones: true })
+    expect(vistaFuera('rechazado').tono).toBe('peligro')
+  })
+})
+
+describe('el código del dispositivo', () => {
+  it('se lee letra a letra (para un lector de pantalla) y se dice cuánto le queda', () => {
+    expect(codigoParaLeer('BCDF-GHJK')).toBe('B C D F, G H J K')
+    expect(quedan(AHORA + 9.5 * 60_000, AHORA)).toBe('caduca en 10 minutos')
+    expect(quedan(AHORA + 50_000, AHORA)).toBe('caduca en menos de un minuto')
+    expect(quedan(AHORA - 1, AHORA)).toBe('ha caducado')
   })
 })

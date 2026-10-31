@@ -1,22 +1,38 @@
 // Ajustes › Cuenta (spec 2026-10-31-esme-dev-y-faro §4.2): entrar con tu cuenta de Esme por el navegador, ver quién eres
 // y qué ves, las versiones de esta Esme (y el canal que escuchas) y «Contar algo». La cuenta no es obligatoria: sin ella
-// Esme funciona entera. Los tokens no llegan nunca aquí: viven en el proceso principal.
-import { ArrowUpRight, Copy, LogOut, RefreshCw } from 'lucide-react'
+// Esme funciona entera. Los tokens no llegan nunca aquí: viven en el proceso principal; esta ventana ve estados, frases
+// y el código que tienes que comprobar. Las piezas que pintan (TarjetaCuenta, TarjetaVersiones) no piden nada: así se
+// ven en el laboratorio (?pieza=cuenta) con datos de ejemplo.
+import { ArrowUpRight, Check, Copy, ExternalLink, LogOut, MonitorSmartphone, RefreshCw, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { toast } from 'sonner'
 import { cn } from '../lib/cn'
-import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type TipoOpinion, type VistaCuenta } from '../lib/faro'
-import { ROTULO } from '../memoria/pintar'
-import { nombreCanal, vistaActualizar, type AccionActualizar } from './cuenta-textos'
+import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type PaginaAbrir, type TipoOpinion, type VistaCuenta } from '../lib/faro'
+import { MarcaEdicion } from '../shell/MarcaEdicion'
+import { codigoParaLeer, nombreCanal, quedan, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
 
-const PAPEL = { usuario: 'usuario', probador: 'probador', equipo: 'del equipo de Esme', creador: 'creador' } as const
+const PAPEL = { usuario: 'Usuario', probador: 'Probador', equipo: 'Equipo de Esme', creador: 'Creador' } as const
 const PLAN = { gratis: 'Gratis', colaborador: 'Colaborador', pro: 'Pro', equipo: 'Equipo' } as const
 const TIPOS: { id: TipoOpinion; texto: string }[] = [{ id: 'fallo', texto: 'Un fallo' }, { id: 'idea', texto: 'Una idea' }, { id: 'otro', texto: 'Otra cosa' }]
 const MAXIMO = 8000
 
 const boton = 'justify-self-start rounded-3 bg-acento px-4 py-2 text-sm font-medium text-sobre-acento transition-opacity disabled:opacity-40'
-const enlace = 'justify-self-start text-sm text-texto-3 underline decoration-linea-fuerte underline-offset-4 hover:text-texto'
+const enlace = 'justify-self-start text-sm text-texto-3 underline decoration-linea-fuerte underline-offset-4 transition-colors hover:text-texto'
 const campo = 'rounded-3 border border-linea bg-s1 px-3 py-2.5 text-[13.5px] text-texto outline-none placeholder:text-texto-3 focus:border-acento'
+const titular = 'm-0 font-display text-[28px] leading-tight italic font-medium text-texto'
+const TONO = { normal: 'text-texto-2', atencion: 'text-atencion', peligro: 'text-peligro' } as const
+
+const abrir = (p: PaginaAbrir) => { void faro.cuenta.abrir(p).then((r) => { if (!r.ok) toast.error(r.motivo) }) }
+const hostDe = (url: string) => { try { const u = new URL(url); return `${u.host}${u.pathname === '/' ? '' : u.pathname}` } catch { return url } }
+
+/** La hora de ahora, renovada cada `ms` solo mientras el componente está a la vista (para una cuenta atrás). */
+function useAhora(ms: number) {
+  const [ahora, setAhora] = useState(Date.now)
+  useEffect(() => { const t = setInterval(() => setAhora(Date.now()), ms); return () => clearInterval(t) }, [ms])
+  return ahora
+}
 
 export function TuCuenta() {
   const [cuenta, setCuenta] = useState<VistaCuenta | null>(null)
@@ -39,8 +55,8 @@ export function TuCuenta() {
 
   return (
     <div className="grid gap-6">
-      <section className="hoja grid gap-3 rounded-4 border border-linea p-6" aria-label="Tu cuenta">
-        <TarjetaCuenta cuenta={cuenta} abierto={abierto} onEntrar={entrar} />
+      <section className="hoja grid gap-3 rounded-4 border border-linea p-6 max-sm:p-5" aria-label="Tu cuenta">
+        <TarjetaCuenta cuenta={cuenta} abierto={abierto} onEntrar={() => void entrar()} />
         <DireccionFaro f={dirFaro} abiertaAlEmpezar={cuenta?.estado === 'sin-faro'} onCambio={(f, v) => { setDirFaro(f); setCuenta(v) }} />
       </section>
 
@@ -53,27 +69,33 @@ export function TuCuenta() {
 
 /** Lo de dentro de la tarjeta de la cuenta, según su estado (sin la dirección del Faro). */
 export function TarjetaCuenta({ cuenta, abierto, onEntrar }: { cuenta: VistaCuenta | null; abierto: boolean; onEntrar(): void }) {
+  if (!cuenta) return <p className="m-0 text-[15px] text-texto-3">…</p>
+  if (cuenta.estado === 'dentro') return <Dentro v={cuenta} />
+  if (cuenta.estado === 'esperando') return <Esperando v={cuenta} abierto={abierto} />
+  if (cuenta.estado === 'sin-faro') {
+    return (
+      <>
+        <p className="m-0 text-xs text-texto-3">Tu cuenta de Esme</p>
+        <h2 className={titular}>Sin Faro todavía</h2>
+        <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">El Faro es el servidor de cuentas y versiones de Esme. Sin él, Esme funciona entera; solo faltan la cuenta y las actualizaciones.</p>
+        {cuenta.aviso && <p role="status" className="m-0 text-sm text-atencion">{cuenta.aviso}</p>}
+      </>
+    )
+  }
+  const f = vistaFuera(cuenta.causa)
+  // La frase exacta del motivo solo se enseña cuando dice algo que la vista no dice ya (lo que contestó el Faro).
+  const detalle = cuenta.aviso && (!cuenta.causa || cuenta.causa === 'rechazado' || cuenta.causa === 'otro-faro') ? cuenta.aviso : null
   return (
     <>
       <p className="m-0 text-xs text-texto-3">Tu cuenta de Esme</p>
-      {!cuenta ? <p className="m-0 text-[15px] text-texto-3">…</p>
-        : cuenta.estado === 'dentro' ? <Dentro v={cuenta} />
-        : cuenta.estado === 'esperando' ? <Esperando v={cuenta} abierto={abierto} />
-        : cuenta.estado === 'fuera' ? (
-          <>
-            <h2 className="m-0 text-[28px] leading-tight italic font-medium text-texto" style={{ fontFamily: ROTULO }}>Entra con tu cuenta</h2>
-            <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">Se entra en el navegador, con tu passkey o con Google, y vuelves aquí sin escribir ninguna contraseña en la app. Con la cuenta te llegan las versiones nuevas y puedes contarnos lo que veas.</p>
-            {cuenta.aviso && <p role="status" className="m-0 text-sm text-atencion">{cuenta.aviso}</p>}
-            <button type="button" onClick={onEntrar} className={cn(boton, 'inline-flex items-center gap-1.5')}>Entrar con el navegador <ArrowUpRight className="size-4" strokeWidth={1.75} /></button>
-            <p className="m-0 text-xs text-texto-3">No hace falta para usar Esme: tu mente, tus motores y tu Taller siguen igual sin cuenta.</p>
-          </>
-        ) : (
-          <>
-            <h2 className="m-0 text-[28px] leading-tight italic font-medium text-texto" style={{ fontFamily: ROTULO }}>Sin Faro todavía</h2>
-            <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">El Faro es el servidor de cuentas y versiones de Esme. Sin él, Esme funciona entera; solo faltan la cuenta y las actualizaciones.</p>
-            {cuenta.aviso && <p role="status" className="m-0 text-sm text-atencion">{cuenta.aviso}</p>}
-          </>
-        )}
+      <h2 className={cn(titular, f.tono === 'peligro' && 'text-peligro')}>{f.titulo}</h2>
+      <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">{f.texto}</p>
+      {detalle && <p role="status" className={cn('m-0 text-sm', TONO[f.tono === 'normal' ? 'atencion' : f.tono])}>{detalle}</p>}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <button type="button" onClick={onEntrar} className={cn(boton, 'inline-flex items-center gap-1.5')}>{f.boton} <ArrowUpRight className="size-4" strokeWidth={1.75} /></button>
+        {f.sesiones && <button type="button" onClick={() => abrir('sesiones')} className={cn(enlace, 'inline-flex items-center gap-1.5')}><MonitorSmartphone className="size-3.5" strokeWidth={1.5} />Revisar tus dispositivos en la web</button>}
+      </div>
+      {!cuenta.causa && <p className="m-0 text-xs text-texto-3">No hace falta para usar Esme: tu mente, tus motores y tu Taller siguen igual sin cuenta.</p>}
     </>
   )
 }
@@ -82,40 +104,65 @@ function Dentro({ v }: { v: Extract<VistaCuenta, { estado: 'dentro' }> }) {
   const [saliendo, setSaliendo] = useState(false)
   const salir = async () => { setSaliendo(true); await faro.cuenta.salir(); setSaliendo(false); toast('Has salido de tu cuenta en este equipo.') }
   const { yo } = v
+  const ficha = 'inline-flex h-6 items-center rounded-full border border-linea px-2.5 text-xs text-texto-2'
   return (
     <>
-      <div className="flex items-center gap-3">
-        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border border-linea bg-s2 text-[18px] text-texto" style={{ fontFamily: ROTULO }}>
+      <p className="m-0 text-xs text-texto-3">Tu cuenta de Esme</p>
+      <div className="flex items-center gap-3.5">
+        <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full border border-linea bg-s2 font-display text-[21px] italic text-texto">
           {(yo.nombre || yo.correo).trim().charAt(0).toUpperCase()}
         </span>
-        <div className="grid min-w-0">
-          <h2 className="m-0 truncate text-[22px] leading-tight font-medium text-texto">{yo.nombre || yo.correo}</h2>
+        <div className="grid min-w-0 gap-0.5">
+          <h2 className="m-0 truncate font-display text-[24px] leading-tight italic font-medium text-texto">{yo.nombre || yo.correo}</h2>
           {yo.nombre && <p className="m-0 truncate text-[13.5px] text-texto-2">{yo.correo}</p>}
         </div>
       </div>
-      <p className="m-0 text-[15px] text-texto-2">Plan {PLAN[yo.plan] ?? yo.plan} · {PAPEL[yo.papel] ?? yo.papel}</p>
-      {v.aviso && <p role="status" className="m-0 text-sm text-atencion">{v.aviso}</p>}
-      <button type="button" onClick={salir} disabled={saliendo} className={cn(enlace, 'inline-flex items-center gap-1.5')}><LogOut className="size-3.5" strokeWidth={1.5} />{saliendo ? 'Saliendo…' : 'Salir en este equipo'}</button>
+      <div className="flex flex-wrap gap-1.5">
+        <span className={ficha}>Plan {PLAN[yo.plan] ?? yo.plan}</span>
+        <span className={ficha}>{PAPEL[yo.papel] ?? yo.papel}</span>
+      </div>
+      {v.aviso && (
+        <p role="status" className="m-0 flex items-start gap-2 text-sm text-atencion">
+          <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-atencion" aria-hidden />{v.aviso}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
+        <button type="button" onClick={() => abrir('sesiones')} className={cn(enlace, 'inline-flex items-center gap-1.5')}><MonitorSmartphone className="size-3.5" strokeWidth={1.5} />Tus dispositivos</button>
+        <button type="button" onClick={() => abrir('cuenta')} className={cn(enlace, 'inline-flex items-center gap-1.5')}><ExternalLink className="size-3.5" strokeWidth={1.5} />Tu cuenta en la web</button>
+        <button type="button" onClick={salir} disabled={saliendo} className={cn(enlace, 'inline-flex items-center gap-1.5')}><LogOut className="size-3.5" strokeWidth={1.5} />{saliendo ? 'Saliendo…' : 'Salir en este equipo'}</button>
+      </div>
     </>
   )
 }
 
 function Esperando({ v, abierto }: { v: Extract<VistaCuenta, { estado: 'esperando' }>; abierto: boolean }) {
-  const minutos = Math.max(1, Math.round((v.caduca - Date.now()) / 60_000))
-  const copiar = () => { void navigator.clipboard.writeText(v.url).then(() => toast('Dirección copiada'), () => toast.error('No se pudo copiar')) }
+  const ahora = useAhora(30_000)
+  const [copiado, setCopiado] = useState(false)
+  const copiar = (texto: string, que: string) => {
+    void navigator.clipboard.writeText(texto).then(() => { if (que === 'código') { setCopiado(true); setTimeout(() => setCopiado(false), 1600) } else toast(`${que[0].toUpperCase()}${que.slice(1)} copiada`) }, () => toast.error('No se pudo copiar'))
+  }
   return (
     <>
-      <p className="m-0 text-[15px] text-texto-2">{abierto ? 'Se abrió tu navegador: comprueba que ves este mismo código y pulsa «Conectar».' : 'Abre esta dirección en tu navegador y comprueba que ves este mismo código:'}</p>
-      <p className="m-0 font-mono text-[34px] leading-none font-medium tracking-[0.12em] whitespace-nowrap text-texto tabular-nums" aria-label={`Código ${v.codigo.split('').join(' ')}`}>{v.codigo}</p>
-      {!abierto && (
-        <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] text-texto-2">
-          <span className="font-mono break-all">{v.url}</span>
-          <button type="button" onClick={copiar} className="inline-flex items-center gap-1 text-texto-3 hover:text-texto"><Copy className="size-3.5" strokeWidth={1.5} />Copiar</button>
-        </p>
-      )}
+      <p className="m-0 text-xs text-texto-3">Conectar este equipo</p>
+      <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">
+        {abierto ? 'Se abrió tu navegador en el Faro: comprueba que ves este mismo código y pulsa «Conectar».' : 'No se pudo abrir el navegador: abre la página del Faro y comprueba que ves este mismo código.'}
+      </p>
+      <div className="flex flex-wrap items-center gap-3 justify-self-start rounded-4 border border-linea bg-s1/60 py-3 pr-3 pl-5">
+        <p className="m-0 font-mono text-[34px] leading-none font-medium tracking-[0.12em] whitespace-nowrap text-texto tabular-nums" aria-label={`Código: ${codigoParaLeer(v.codigo)}`}>{v.codigo}</p>
+        <button type="button" onClick={() => copiar(v.codigo, 'código')} aria-label="Copiar el código"
+          className="inline-flex h-8 items-center gap-1.5 rounded-3 border border-linea px-2.5 text-[13px] text-texto-2 transition-colors hover:text-texto">
+          {copiado ? <Check className="size-3.5" strokeWidth={2} /> : <Copy className="size-3.5" strokeWidth={1.5} />}{copiado ? 'Copiado' : 'Copiar'}
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <button type="button" onClick={() => abrir('conectar')} className={cn(enlace, 'inline-flex items-center gap-1.5 text-texto-2')}><ArrowUpRight className="size-3.5" strokeWidth={1.75} />{abierto ? 'Abrir la página otra vez' : 'Abrir la página del Faro'}</button>
+        <span className="font-mono text-xs text-texto-3 break-all">{hostDe(v.url)}</span>
+        <button type="button" onClick={() => copiar(v.url, 'dirección')} className="inline-flex items-center gap-1 text-xs text-texto-3 hover:text-texto"><Copy className="size-3" strokeWidth={1.5} />Copiar la dirección</button>
+      </div>
       <p className="m-0 flex items-center gap-2 text-xs text-texto-3">
-        <span className="size-1.5 rounded-full bg-atencion animate-[baliza_1.3s_ease-in-out_infinite]" aria-hidden />
-        Esperando a que lo confirmes · caduca en {minutos} {minutos === 1 ? 'minuto' : 'minutos'}
+        {/* espera de verdad (a ti, en el navegador) y con final: caduca en diez minutos */}
+        <span className="size-1.5 shrink-0 rounded-full bg-atencion animate-[baliza_1.3s_ease-in-out_infinite]" aria-hidden />
+        Esperando a que lo confirmes · {quedan(v.caduca, ahora)}
       </p>
       <button type="button" onClick={() => { void faro.cuenta.cancelar() }} className={enlace}>Cancelar</button>
     </>
@@ -136,14 +183,14 @@ function DireccionFaro({ f, abiertaAlEmpezar, onCambio }: { f: Faro | null; abie
   }
   if (!abierta) {
     return (
-      <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-texto-3">
-        <span>Faro: <span className="font-mono">{f.url ?? 'ninguno'}</span>{f.origen === 'entorno' ? ' (lo fija ESME_FARO en este arranque)' : ''}</span>
+      <p className="m-0 flex flex-wrap items-center gap-x-2 border-t border-linea pt-3 text-xs text-texto-3">
+        <span>Faro: <span className="font-mono">{f.url ? hostDe(f.url) : 'ninguno'}</span>{f.origen === 'entorno' ? ' (lo fija ESME_FARO en este arranque)' : ''}</span>
         {f.origen !== 'entorno' && <button type="button" onClick={() => setEditando(true)} className="underline decoration-linea-fuerte underline-offset-4 hover:text-texto">Cambiar</button>}
       </p>
     )
   }
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 border-t border-linea pt-3">
       <label htmlFor="direccion-faro" className="text-sm font-medium text-texto">Dirección del Faro</label>
       <div className="flex flex-wrap gap-2">
         <input id="direccion-faro" value={texto} onChange={(e) => { setTexto(e.target.value); setError(null) }} spellCheck={false} inputMode="url"
@@ -186,35 +233,59 @@ function Versiones({ edicion }: { edicion: InfoEdicion | null }) {
   return <TarjetaVersiones e={e} edicion={edicion} onAccion={(t) => void actuar(t)} onCanal={(c) => void ponerCanal(c)} />
 }
 
+// Las notas de una versión vienen firmadas (su huella va en el manifiesto) y son Markdown. Sin HTML crudo y sin enlaces
+// que naveguen: se leen aquí.
+const NOTAS: Components = {
+  h1: ({ children }) => <p className="m-0 font-medium text-texto">{children}</p>,
+  h2: ({ children }) => <p className="m-0 font-medium text-texto">{children}</p>,
+  h3: ({ children }) => <p className="m-0 font-medium text-texto">{children}</p>,
+  p: ({ children }) => <p className="m-0">{children}</p>,
+  ul: ({ children }) => <ul className="m-0 grid list-disc gap-1 pl-4">{children}</ul>,
+  ol: ({ children }) => <ol className="m-0 grid list-decimal gap-1 pl-4">{children}</ol>,
+  li: ({ children }) => <li className="marker:text-texto-3">{children}</li>,
+  a: ({ children }) => <span className="underline decoration-linea-fuerte underline-offset-2">{children}</span>,
+  img: () => null,
+  code: ({ children }) => <code className="rounded-[4px] bg-s2 px-1 font-mono text-[12.5px]">{children}</code>,
+}
+
 /** Las versiones de esta Esme: su estado con palabras, su botón y el canal que escuchas. */
 export function TarjetaVersiones({ e, edicion, onAccion, onCanal }: { e: EstadoActualizar; edicion: InfoEdicion | null; onAccion(t: AccionActualizar['tipo']): void; onCanal(c: Canal): void }) {
-  const [verNotas, setVerNotas] = useState(false)
+  const [verNotas, setVerNotas] = useState(e.estado === 'lista')
   const v = vistaActualizar(e, Date.now())
   const notas = e.estado === 'disponible' || e.estado === 'lista' ? e.notas.trim() : ''
+  const version = e.estado === 'disponible' || e.estado === 'lista' || e.estado === 'descargando' ? e.version : null
+  const Icono = v.accion?.tipo === 'instalar' ? RotateCw : v.accion?.tipo === 'buscar' ? RefreshCw : null
   return (
     <section className="grid gap-3" aria-label="Versiones">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="m-0 text-[15px] font-semibold text-texto">{edicion?.nombre ?? 'Esme'} {e.actual}</h3>
-        {edicion?.edicion === 'esme-dev' && <span className="rounded-full border border-atencion px-2 py-px text-[11px] font-medium tracking-[0.06em] text-atencion uppercase">Dev</span>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="m-0 text-[15px] font-semibold text-texto">{edicion?.nombre ?? 'Esme'} <span className="font-normal text-texto-2 tabular-nums">{e.actual}</span></h3>
+        <MarcaEdicion dev={edicion?.edicion === 'esme-dev'} />
         {edicion && !edicion.empaquetada && <span className="text-xs text-texto-3">desde el código</span>}
       </div>
-      <div className={cn('grid gap-1.5 rounded-4 border p-4', v.tono === 'peligro' ? 'border-peligro/50' : v.tono === 'atencion' ? 'border-acento bg-acento-velo' : 'border-linea')}>
+      <div className={cn('grid gap-2 rounded-4 border p-4', v.tono === 'peligro' ? 'border-peligro/50' : v.tono === 'atencion' ? 'border-acento bg-acento-velo' : 'border-linea')}>
         <p className={cn('m-0 text-[15px] font-medium', v.tono === 'peligro' ? 'text-peligro' : 'text-texto')}>{v.titulo}</p>
         {v.detalle && <p className="m-0 text-[13.5px] text-texto-2">{v.detalle}</p>}
         {v.progreso !== null && (
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-s2" role="progressbar" aria-valuenow={v.progreso} aria-valuemin={0} aria-valuemax={100} aria-label="Descarga">
-            <div className="h-full rounded-full bg-acento transition-[width] duration-300" style={{ width: `${v.progreso}%` }} />
+          <div className="flex items-center gap-3">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-s2" role="progressbar" aria-valuenow={v.progreso} aria-valuemin={0} aria-valuemax={100} aria-label={`Descarga de la ${version ?? 'versión nueva'}`}>
+              <div className="h-full rounded-full bg-acento transition-[width] duration-300" style={{ width: `${v.progreso}%` }} />
+            </div>
+            <span className="w-10 text-right text-xs text-texto-2 tabular-nums">{v.progreso} %</span>
           </div>
         )}
         {notas && (
-          <>
-            <button type="button" onClick={() => setVerNotas((x) => !x)} className={cn(enlace, 'text-[13px]')}>{verNotas ? 'Ocultar qué trae' : 'Qué trae'}</button>
-            {verNotas && <p className="m-0 max-h-60 overflow-y-auto text-[13.5px] leading-relaxed whitespace-pre-wrap text-texto-2">{notas}</p>}
-          </>
+          <div className="grid gap-1.5">
+            <button type="button" onClick={() => setVerNotas((x) => !x)} aria-expanded={verNotas} className={cn(enlace, 'text-[13px]')}>{verNotas ? 'Ocultar las novedades' : `Qué trae la ${version}`}</button>
+            {verNotas && (
+              <div className="grid max-h-64 gap-1.5 overflow-y-auto rounded-3 border border-linea bg-s1/50 px-3.5 py-3 text-[13.5px] leading-relaxed text-texto-2">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={NOTAS} skipHtml>{notas}</ReactMarkdown>
+              </div>
+            )}
+          </div>
         )}
         {v.accion && (
           <button type="button" onClick={() => v.accion && onAccion(v.accion.tipo)} disabled={v.accion.desactivada} className={cn(boton, 'mt-1 inline-flex items-center gap-1.5')}>
-            {v.accion.tipo === 'buscar' && <RefreshCw className="size-3.5" strokeWidth={1.75} />}{v.accion.texto}
+            {Icono && <Icono className="size-3.5" strokeWidth={1.75} />}{v.accion.texto}
           </button>
         )}
       </div>
@@ -224,14 +295,14 @@ export function TarjetaVersiones({ e, edicion, onAccion, onCanal }: { e: EstadoA
           <div className="flex flex-wrap gap-2">
             {e.canales.map((c) => (
               <button key={c} type="button" role="radio" aria-checked={e.canal === c} onClick={() => { if (e.canal !== c) onCanal(c) }}
-                className={cn('grid gap-0.5 rounded-3 border px-3 py-2 text-left', e.canal === c ? 'border-acento bg-acento-velo' : 'border-linea hover:border-linea-fuerte')}>
+                className={cn('grid gap-0.5 rounded-3 border px-3 py-2 text-left transition-colors', e.canal === c ? 'border-acento bg-acento-velo' : 'border-linea hover:border-linea-fuerte')}>
                 <span className="text-[13.5px] font-medium text-texto">{nombreCanal(c).nombre}</span>
                 <span className="text-xs text-texto-2">{nombreCanal(c).pista}</span>
               </button>
             ))}
           </div>
         </div>
-      ) : <p className="m-0 text-xs text-texto-3">Canal: {nombreCanal(e.canal).nombre}. {nombreCanal(e.canal).pista}</p>}
+      ) : <p className="m-0 text-xs text-texto-3">Canal {nombreCanal(e.canal).nombre.toLowerCase()}: {nombreCanal(e.canal).pista.charAt(0).toLowerCase() + nombreCanal(e.canal).pista.slice(1)}</p>}
     </section>
   )
 }
@@ -254,7 +325,7 @@ function ContarAlgo() {
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Qué es">
         {TIPOS.map((t) => (
           <button key={t.id} type="button" role="radio" aria-checked={tipo === t.id} onClick={() => setTipo(t.id)}
-            className={cn('h-8 rounded-full border px-3 text-[13px]', tipo === t.id ? 'border-acento bg-acento-velo text-texto' : 'border-linea text-texto-2 hover:text-texto')}>{t.texto}</button>
+            className={cn('h-8 rounded-full border px-3 text-[13px] transition-colors', tipo === t.id ? 'border-acento bg-acento-velo text-texto' : 'border-linea text-texto-2 hover:text-texto')}>{t.texto}</button>
         ))}
       </div>
       <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setError(null) }} rows={4} maxLength={MAXIMO} aria-label="Lo que quieres contar"

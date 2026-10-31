@@ -104,7 +104,7 @@ function createWindow() {
     width: 1480, height: 940, minWidth: 980, minHeight: 640, backgroundColor: '#07080b', title: EDICION.titulo, show: false,
     autoHideMenuBar: true, titleBarStyle: 'hidden', icon: ICONO,
     ...(MAC ? { trafficLightPosition: { x: 18, y: 16 } } : { titleBarOverlay: { color: '#0e1015', symbolColor: '#a3a9b4', height: ALTO_BARRA } }),
-    webPreferences: { preload: join(__dirname, '../preload/index.mjs'), contextIsolation: true, sandbox: false, nodeIntegration: false },
+    webPreferences: { preload: join(__dirname, '../preload/index.mjs'), contextIsolation: true, sandbox: false, nodeIntegration: false, additionalArguments: [`--esme-edicion=${EDICION.id}`] },
   })
   win.once('ready-to-show', () => win?.show())
   // Cerrar la ventana no apaga a tu equipo: si hay encargos programados o agentes trabajando, Esme se queda junto al reloj.
