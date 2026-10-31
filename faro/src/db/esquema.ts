@@ -200,4 +200,19 @@ export const MIGRACIONES: string[] = [
   alter table sesiones add column descartado_hash text;
   create index sesiones_descartado on sesiones(descartado_hash);
   `,
+  // 4 (grupo de seguridad: sesiones, tokens y dispositivos): la familia entera de refrescos de cada sesión. Con solo el
+  // anterior, quien robaba uno y lo rotaba dos veces borraba su rastro. Se siembra con lo que ya se sabía.
+  `
+  create table refrescos_retirados (
+    hash text primary key,
+    sesion_id text not null references sesiones(id) on delete cascade,
+    tipo text not null check (tipo in ('usado','descartado')),
+    retirado_en integer not null
+  );
+  create index refrescos_retirados_sesion on refrescos_retirados(sesion_id);
+  insert or ignore into refrescos_retirados (hash, sesion_id, tipo, retirado_en)
+    select anterior_hash, id, 'usado', coalesce(rotado_en, usada_en) from sesiones where tipo = 'dispositivo' and anterior_hash is not null;
+  insert or ignore into refrescos_retirados (hash, sesion_id, tipo, retirado_en)
+    select descartado_hash, id, 'descartado', coalesce(rotado_en, usada_en) from sesiones where tipo = 'dispositivo' and descartado_hash is not null;
+  `,
 ]

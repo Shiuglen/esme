@@ -1,6 +1,6 @@
 // Las sesiones: la de la web (una cookie) y la de cada dispositivo (la app, con su refresco). En la base solo está la
-// huella de cada secreto. El refresco rota en cada uso y, si alguien usa uno que ya rotó, la sesión entera se cierra
-// (RFC 9700 §4.14.2): el ladrón y la víctima no pueden convivir con el mismo refresco.
+// huella de cada secreto. El refresco rota en cada uso y, si alguien usa uno que ya rotó (cualquiera de la familia de
+// esa sesión), la sesión entera se cierra (RFC 9700 §4.14.2): el ladrón y la víctima no pueden convivir.
 import { ejecutar, enTransaccion, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { nuevoId, secreto, sha256 } from '../nucleo/azar.ts'
@@ -95,10 +95,13 @@ export type Refresco = { ok: true; sesion: Sesion; usuario: Usuario; refresco: s
 /** Lo que tarda una respuesta perdida en reintentarse (la red se cortó justo al contestar). Okta deja hasta 60 s. */
 export const GRACIA_REFRESCO_MS = 20_000
 
-/** Cambia un refresco por otro. El viejo deja de valer; si vuelve a aparecer, alguien lo copió: se cierra la sesión.
- *  Con una excepción, la de RFC 9700 §4.14.2: si el viejo llega otra vez a los pocos segundos de cambiarlo, lo normal es
- *  que la respuesta se perdiera. Se da otro nuevo y el que no llegó queda «descartado»: si algún día aparece, quien lo
- *  tiene no es la app (que nunca lo recibió) y la sesión se cierra igual. La gracia cuenta desde el primer cambio. */
+/** Cambia un refresco por otro. El viejo deja de valer y queda en la familia de la sesión (todos los refrescos que tuvo,
+ *  mientras viva). Si uno de la familia vuelve a aparecer, alguien lo copió: se cierra la sesión entera. Recordar solo
+ *  el anterior no basta: quien roba uno y lo rota dos veces borraría su rastro.
+ *  Con una excepción, la de RFC 9700 §4.14.2: si el anterior llega otra vez a los pocos segundos de cambiarlo, lo normal
+ *  es que la respuesta se perdiera. Se da otro nuevo y el que no llegó queda «descartado»: si algún día aparece, quien
+ *  lo tiene no es la app (que nunca lo recibió) y la sesión se cierra igual. La gracia cuenta desde el cambio, vale una
+ *  sola vez y solo para el anterior vigente: si su sucesor ya se usó, ese ya no es el anterior. */
 export function refrescar(ctx: Ctx, refresco: string, ip?: string | null): Refresco {
   if (typeof refresco !== 'string' || refresco.length < 20 || refresco.length > 100) return { ok: false, motivo: 'desconocido' }
   const h = sha256(refresco), ahora = ctx.ahora()
@@ -115,24 +118,29 @@ export function refrescar(ctx: Ctx, refresco: string, ip?: string | null): Refre
       const u = porId(ctx, s.usuario_id)
       return u && u.estado === 'activa' ? u : { ok: false, motivo: 'suspendida' }
     }
+    const retirar = (hash: string, sesion: string, tipo: 'usado' | 'descartado') =>
+      ejecutar(ctx.db, 'insert into refrescos_retirados (hash, sesion_id, tipo, retirado_en) values (?, ?, ?, ?)', hash, sesion, tipo, ahora)
     const s = uno<Sesion>(ctx.db, `select * from sesiones where secreto_hash = ? and tipo = 'dispositivo'`, h)
     if (!s) {
-      const descartada = uno<Sesion>(ctx.db, `select * from sesiones where descartado_hash = ? and tipo = 'dispositivo'`, h)
-      if (descartada) return robo(descartada)
-      const anterior = uno<Sesion>(ctx.db, `select * from sesiones where anterior_hash = ? and tipo = 'dispositivo'`, h)
-      if (!anterior) return { ok: false, motivo: 'desconocido' }
-      if (anterior.revocada_en || anterior.rotado_en === null || ahora - anterior.rotado_en > GRACIA_REFRESCO_MS) return robo(anterior)
-      const u = vigenteYActiva(anterior)
+      const retirado = uno<{ sesion_id: string; tipo: 'usado' | 'descartado' }>(ctx.db, 'select sesion_id, tipo from refrescos_retirados where hash = ?', h)
+      const familia = retirado ? porIdSesion(ctx, retirado.sesion_id) : undefined
+      if (!retirado || !familia || familia.tipo !== 'dispositivo') return { ok: false, motivo: 'desconocido' }
+      const gracia = retirado.tipo === 'usado' && familia.anterior_hash === h && !familia.revocada_en &&
+        familia.rotado_en !== null && ahora - familia.rotado_en <= GRACIA_REFRESCO_MS
+      if (!gracia) return robo(familia)
+      const u = vigenteYActiva(familia)
       if (!('id' in u)) return u
-      // Reintento dentro de la gracia: el que se entregó (y quizá no llegó) pasa a descartado; el viejo sigue de anterior.
+      // Reintento dentro de la gracia: el que se entregó (y quizá no llegó) pasa a descartado, y la gracia se gasta.
       const nuevo = secreto()
-      ejecutar(ctx.db, 'update sesiones set descartado_hash = secreto_hash, secreto_hash = ?, ip = coalesce(?, ip) where id = ?', sha256(nuevo), ip ?? null, anterior.id)
-      return { ok: true, sesion: porIdSesion(ctx, anterior.id)!, usuario: u, refresco: nuevo }
+      retirar(familia.secreto_hash, familia.id, 'descartado')
+      ejecutar(ctx.db, 'update sesiones set secreto_hash = ?, anterior_hash = null, ip = coalesce(?, ip) where id = ?', sha256(nuevo), ip ?? null, familia.id)
+      return { ok: true, sesion: porIdSesion(ctx, familia.id)!, usuario: u, refresco: nuevo }
     }
     const u = vigenteYActiva(s)
     if (!('id' in u)) return u
     const nuevo = secreto()
-    ejecutar(ctx.db, 'update sesiones set anterior_hash = ?, secreto_hash = ?, descartado_hash = null, rotado_en = ?, usada_en = ?, ip = coalesce(?, ip) where id = ?', h, sha256(nuevo), ahora, ahora, ip ?? null, s.id)
+    retirar(h, s.id, 'usado')
+    ejecutar(ctx.db, 'update sesiones set anterior_hash = ?, secreto_hash = ?, rotado_en = ?, usada_en = ?, ip = coalesce(?, ip) where id = ?', h, sha256(nuevo), ahora, ahora, ip ?? null, s.id)
     if (!u.ultima_vez || ahora - u.ultima_vez > 60_000) ejecutar(ctx.db, 'update usuarios set ultima_vez = ? where id = ?', ahora, u.id)
     return { ok: true, sesion: porIdSesion(ctx, s.id)!, usuario: u, refresco: nuevo }
   })
