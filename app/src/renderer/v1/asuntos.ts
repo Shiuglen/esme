@@ -16,7 +16,7 @@ function clasificar(t: TareaTaller, ahora: number): { estado: EstadoAsunto; peso
   if (t.estado === 'esperando') return { estado: 'te-necesita', peso: 0, ts: t.inicio, motivo: t.permiso ? `Pide permiso: ${t.permiso.titulo}` : 'Espera tu respuesta' }
   if (t.estado === 'error') return t.relevoA ? null : { estado: 'te-necesita', peso: 1, ts: t.inicio, motivo: `No pudo: ${t.error ?? 'sin motivo'}` }
   if (t.estado === 'lista' && t.cambios?.ficheros && !t.aplicada)
-    return { estado: 'te-necesita', peso: 2, ts: fin, motivo: `${ficheros(t.cambios.ficheros)} listos para revisar (+${t.cambios.mas} −${t.cambios.menos})` }
+    return { estado: 'te-necesita', peso: 2, ts: fin, motivo: `${t.cambios.ficheros === 1 ? '1 fichero listo' : `${t.cambios.ficheros} ficheros listos`} para revisar (+${t.cambios.mas} −${t.cambios.menos})` }
   if (t.estado === 'trabajando' || t.estado === 'preparando') return { estado: 'en-marcha', peso: 0, ts: t.inicio, motivo: t.estado === 'preparando' ? 'Preparando su copia' : 'Trabajando' }
   if (t.estado === 'lista') return ahora - fin > DIA ? null : { estado: 'terminado', peso: 0, ts: fin, motivo: t.aplicada ? `Aplicado: ${ficheros(t.aplicada.ficheros)}` : 'Terminó sin cambios' }
   if (t.estado === 'parada') return ahora - fin > 7 * DIA ? null : { estado: 'quieto', peso: 0, ts: fin, motivo: 'Parada' }
@@ -32,3 +32,14 @@ export function asuntosDe(tareas: TareaTaller[], ahora = Date.now()): Asunto[] {
 
 /** Lo que cuenta la muesca. */
 export const cuentaDe = (a: Asunto[]) => ({ teNecesita: a.filter((x) => x.estado === 'te-necesita').length, enMarcha: a.filter((x) => x.estado === 'en-marcha').length })
+
+/** Hace cuánto, en palabras: «ahora mismo», «hace 5 min», «hace 2 h», «ayer», «hace 4 días». */
+export function haceCuanto(ts: number, ahora = Date.now()): string {
+  const m = Math.floor((ahora - ts) / 60_000)
+  if (m < 1) return 'ahora mismo'
+  if (m < 60) return `hace ${m} min`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `hace ${h} h`
+  const d = Math.floor(h / 24)
+  return d === 1 ? 'ayer' : `hace ${d} días`
+}

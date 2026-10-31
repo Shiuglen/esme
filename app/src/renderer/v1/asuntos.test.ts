@@ -20,6 +20,7 @@ describe('Hoy: las tareas reales del Taller, ordenadas por lo que piden de ti', 
     expect(r[0].motivo).toBe('Pide permiso: Ejecutar npm test')
     expect(r[1].motivo).toBe('No pudo: Free usage limit reached')
     expect(r[2].motivo).toBe('2 ficheros listos para revisar (+30 −4)')
+    expect(asuntosDe([t({ id: 'uno', estado: 'lista', fin: AHORA, cambios: { ficheros: 1, mas: 3, menos: 0, lista: [] } })], AHORA)[0].motivo).toBe('1 fichero listo para revisar (+3 −0)')
   })
   it('en marcha, terminado y quieto; lo terminado viejo y lo parado viejo no salen en Hoy', () => {
     const r = asuntosDe([
@@ -50,5 +51,17 @@ describe('Hoy: las tareas reales del Taller, ordenadas por lo que piden de ti', 
   it('la cuenta de la muesca: cuántos te necesitan y cuántos están en marcha', () => {
     const r = asuntosDe([t({ id: 'p', estado: 'esperando', permiso: { titulo: 'x', opciones: [] } }), t({ id: 'w', estado: 'trabajando' }), t({ id: 'w2', estado: 'trabajando' })], AHORA)
     expect(cuentaDe(r)).toEqual({ teNecesita: 1, enMarcha: 2 })
+  })
+})
+
+describe('hace cuánto: lo que se lee junto a cada asunto', () => {
+  it('de ahora mismo a hace días, sin «hace 0 min» ni horas en el futuro', async () => {
+    const { haceCuanto } = await import('./asuntos')
+    expect(haceCuanto(AHORA - 20_000, AHORA)).toBe('ahora mismo')
+    expect(haceCuanto(AHORA + 60_000, AHORA)).toBe('ahora mismo')
+    expect(haceCuanto(AHORA - 5 * 60_000, AHORA)).toBe('hace 5 min')
+    expect(haceCuanto(AHORA - 2 * H, AHORA)).toBe('hace 2 h')
+    expect(haceCuanto(AHORA - 30 * H, AHORA)).toBe('ayer')
+    expect(haceCuanto(AHORA - 4 * 24 * H, AHORA)).toBe('hace 4 días')
   })
 })
