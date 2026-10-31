@@ -27,8 +27,10 @@ npm test && npm run typecheck                      # 61 pruebas
 
 ## Desplegarlo
 
-Las passkeys quedan atadas al dominio de `FARO_URL`. Si cambias de dominio después, todos tienen que crear la suya otra
-vez, así que elígelo bien desde el principio.
+Las passkeys quedan atadas al dominio de `FARO_URL`, o al de `FARO_RP_ID` si lo pones. Si cambias de dominio después,
+todos tienen que crear la suya otra vez. Con un dominio propio, pon `FARO_RP_ID` en el dominio raíz (`esme.app` para
+`https://cuentas.esme.app`): así el Faro puede cambiar de subdominio sin que nadie rehaga nada. Con una dirección gratis
+(`*.ts.net`, `*.duckdns.org`) no se puede: van atadas al nombre entero.
 
 **Con Docker**: la imagen está fijada por su huella y Caddy saca el certificado solo.
 
@@ -64,7 +66,8 @@ conserva la configuración.
 
 | Variable | Qué es |
 |---|---|
-| `FARO_URL` | El origen público, `https://dominio` sin ruta (http solo en localhost). Es el dominio de las passkeys. |
+| `FARO_URL` | El origen público, `https://dominio` sin ruta (http solo en localhost). Es el dominio de las passkeys si no pones `FARO_RP_ID`. |
+| `FARO_RP_ID` | Opcional: el dominio de las passkeys, el de `FARO_URL` o uno que lo contenga (`esme.app`). |
 | `FARO_DATOS` | La carpeta de datos (`datos/` por defecto): `faro.db`, `secreto`, `ficheros/`. |
 | `FARO_PUERTO`, `FARO_HOST` | Dónde escucha. Por defecto, `8787` en `127.0.0.1`. |
 | `FARO_CORREO=smtp`, `FARO_SMTP_URL`, `FARO_REMITENTE` | Correo de verdad. Sin ellos, los códigos salen en el registro del servidor. |
@@ -100,13 +103,16 @@ faro copia --a /ruta/nueva                 # con el Faro en marcha; se comprueba
 faro copia --a /ruta/nueva --sin-ficheros  # sin instaladores (no cambian nunca: se copian aparte)
 ```
 
-La copia contiene la base (un solo fichero), el `secreto` y los instaladores. Con el despliegue sin Docker se hace cada
-noche en `/var/backups/esme-faro` y se guardan las 14 últimas.
+La copia contiene la base (un solo fichero), el `secreto`, las llaves públicas de versiones y los instaladores. Con el
+despliegue sin Docker se hace cada noche en `/var/backups/esme-faro` (`desplegar/copia-noche.sh`): en `diarias/`, todo
+menos los instaladores, de las que se guardan las 14 últimas y la última de cada semana hasta 8 semanas; en
+`ficheros/`, cada instalador una sola vez. Con Docker no hay copia programada: lánzala tú o con un temporizador.
+Las copias no salen de la máquina ni van cifradas: eso falta.
 
 La copia lleva el secreto del servidor y las llaves de los tokens: guárdala como guardarías la carpeta de datos.
 
-Para restaurar, para el Faro y copia `faro.db`, `secreto` y `ficheros/` a la carpeta de datos (0600 y 0700). Luego
-arráncalo.
+Para restaurar, para el Faro y copia `faro.db`, `secreto`, `llaves-versiones.pem` (si está) y `ficheros/` a la carpeta
+de datos (0600 y 0700). Luego arráncalo.
 
 ## Mantenimiento
 
