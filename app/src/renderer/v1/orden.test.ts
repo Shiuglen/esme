@@ -30,6 +30,11 @@ describe('las secciones filtradas de una plantilla', () => {
   it('etiqueta: las tareas que la nombran como palabra entera (en el título o en el encargo), sin distinguir mayúsculas', () => {
     expect(filtrarTareas(tareas, 'etiqueta:expediente', AHORA).map((x) => x.id)).toEqual(['a', 'd'])
   })
+  it('con etiquetas propias manda la etiqueta, no el texto: una que la nombra sin llevarla no entra, y una que la lleva sin nombrarla sí', () => {
+    const conEtiquetas = [t('x', 'Expediente Ruiz', 'lista', { fin: AHORA, etiquetas: ['plazo'] }), t('y', 'Llamar a Lumen', 'lista', { fin: AHORA, etiquetas: ['expediente'] }),
+      t('z', 'Sin etiquetas: el expediente viejo', 'lista', { fin: AHORA })]
+    expect(filtrarTareas(conEtiquetas, 'etiqueta:expediente', AHORA).map((x) => x.id)).toEqual(['y', 'z'])
+  })
   it('estado: las que están en ese estado de Hoy', () => {
     expect(filtrarTareas(tareas, 'estado:te-necesita', AHORA).map((x) => x.id)).toEqual(['b'])
     expect(filtrarTareas(tareas, 'estado:en-marcha', AHORA).map((x) => x.id)).toEqual(['d'])

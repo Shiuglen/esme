@@ -119,6 +119,7 @@ export function useTaller() {
       setTareas((v) => (v.some((x) => x.id === r.tarea.id) ? v : [r.tarea, ...v]))
       return r.tarea.id
     },
+    etiquetar: async (id: string, etiquetas: string[]) => hecho(await bridge.taller.etiquetar(id, etiquetas)),
     seguir: async (id: string, texto: string) => hecho(await bridge.taller.seguir(id, texto)),
     corregir: async (id: string, texto: string) => hecho(await bridge.taller.corregir(id, texto)),
     // El relevo a mano: lo hecho pasa al motor que elegiste; devuelve la tarea nueva para abrirla.
