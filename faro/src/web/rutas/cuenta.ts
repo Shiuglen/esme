@@ -1,0 +1,153 @@
+// Tu cuenta: perfil, passkeys, cuentas enlazadas, sesiones, cambiar el correo, descargar tus datos y borrarte. Lo
+// delicado (añadir o quitar una forma de entrar, cambiar el correo, exportar, borrar) pide el modo seguro.
+import { Hono } from 'hono'
+import type { Ctx } from '../../contexto.ts'
+import { cartas } from '../../cuentas/cartero.ts'
+import { opinionesDe } from '../../opiniones/opiniones.ts'
+import { borrar, crearCeremonia, gastarCeremonia, opcionesRegistro, passkeysDe, registrar, renombrar } from '../../cuentas/passkeys.ts'
+import { activos, empezar, identidadesDe, type ProveedorId } from '../../cuentas/proveedores.ts'
+import { actividadDe, anotar } from '../../cuentas/registro.ts'
+import { cerrarSesion, cerrarTodas, enModoSeguro, familiaDeAgente, sesionesDe } from '../../cuentas/sesiones.ts'
+import { borrarCuenta, cambiarCorreo, cambiarPerfil, normalizarCorreo, porCorreo } from '../../cuentas/usuarios.ts'
+import { codigoCorreo, hmac, igualSeguro } from '../../nucleo/azar.ts'
+import { LIMITES } from '../../nucleo/limites.ts'
+import { conSesion, leerCookie, modoSeguro, ponerCookie, quitarCookie, type Entorno } from '../http.ts'
+import * as v from '../vistas/cuenta.ts'
+import { avisar, avisoDe, formulario, json, permitir, porIp } from './comun.ts'
+
+export function rutasCuenta(ctx: Ctx) {
+  const r = new Hono<Entorno>()
+  const seguro = modoSeguro(ctx)
+  r.use('/cuenta', conSesion)
+  r.use('/cuenta/*', conSesion)
+
+  r.get('/cuenta', (c) => {
+    const yo = c.get('yo')!
+    return c.html(v.cuenta({
+      usuario: yo.usuario, sesionActual: yo.sesion.id, enModoSeguro: enModoSeguro(ctx, yo.sesion),
+      passkeys: passkeysDe(ctx, yo.usuario.id), identidades: identidadesDe(ctx, yo.usuario.id), proveedores: activos(ctx),
+      sesiones: sesionesDe(ctx, yo.usuario.id), actividad: actividadDe(ctx, yo.usuario.id, 25), ahora: ctx.ahora(), aviso: avisoDe(c),
+    }))
+  })
+
+  r.post('/cuenta/perfil', async (c) => {
+    const f = await formulario(c)
+    cambiarPerfil(ctx, c.get('yo')!.usuario.id, { nombre: f.nombre, avisos_producto: f.avisos_producto === '1' }, c.get('ip'))
+    return c.redirect('/cuenta?aviso=guardado#perfil', 303)
+  })
+
+  // ——— Passkeys ———
+  r.post('/cuenta/passkeys/opciones', seguro, async (c) => c.json(await opcionesRegistro(ctx, c.get('yo')!.usuario)))
+
+  r.post('/cuenta/passkeys', seguro, async (c) => {
+    const yo = c.get('yo')!
+    const b = await json(c)
+    if (!b) return c.json({ error: 'peticion', mensaje: 'Petición mal formada.' }, 400)
+    const nombre = familiaDeAgente(c.req.header('user-agent'))
+    const r1 = await registrar(ctx, yo.usuario, typeof b.ceremonia === 'string' ? b.ceremonia : undefined, b.respuesta as never, nombre, c.get('ip'))
+    if (!r1.ok) return c.json({ error: 'passkey', mensaje: r1.motivo }, 400)
+    await avisar(ctx, () => cartas.passkeyNueva(yo.usuario.correo, r1.passkey.nombre, `${ctx.config.url}/cuenta#entrar`))
+    return c.json({ ir: '/cuenta?aviso=passkey#entrar' })
+  })
+
+  r.post('/cuenta/passkeys/:id/nombre', async (c) => {
+    renombrar(ctx, c.get('yo')!.usuario.id, c.req.param('id'), (await formulario(c)).nombre ?? '')
+    return c.redirect('/cuenta?aviso=guardado#entrar', 303)
+  })
+
+  r.post('/cuenta/passkeys/:id/borrar', seguro, (c) => {
+    borrar(ctx, c.get('yo')!.usuario.id, c.req.param('id'), c.get('ip'))
+    return c.redirect('/cuenta?aviso=passkey-borrada#entrar', 303)
+  })
+
+  // ——— Enlazar Google o GitHub ———
+  r.get('/cuenta/enlazar/:p{google|github}', seguro, (c) => {
+    const p = c.req.param('p') as ProveedorId
+    if (!activos(ctx).includes(p)) return c.redirect('/cuenta#entrar', 303)
+    const { url, ceremonia } = empezar(ctx, p, { siguiente: '/cuenta', enlazarA: c.get('yo')!.usuario.id })
+    ponerCookie(c, ctx, 'ceremonia', ceremonia, 600)
+    return c.redirect(url, 302)
+  })
+
+  // ——— Sesiones ———
+  r.post('/cuenta/sesiones/cerrar-todas', (c) => {
+    const yo = c.get('yo')!
+    cerrarTodas(ctx, yo.usuario.id, yo.sesion.id, c.get('ip'))
+    return c.redirect('/cuenta?aviso=sesiones-cerradas#sesiones', 303)
+  })
+
+  r.post('/cuenta/sesiones/:id/cerrar', (c) => {
+    const yo = c.get('yo')!
+    const id = c.req.param('id')
+    if (!sesionesDe(ctx, yo.usuario.id).some((s) => s.id === id)) return c.redirect('/cuenta#sesiones', 303)
+    cerrarSesion(ctx, id, id === yo.sesion.id ? 'salió' : 'cerrada desde la cuenta', { usuario: yo.usuario.id, ip: c.get('ip') })
+    if (id === yo.sesion.id) { quitarCookie(c, ctx, 'sesion'); return c.redirect('/entrar?aviso=salio', 303) }
+    return c.redirect('/cuenta?aviso=sesion-cerrada#sesiones', 303)
+  })
+
+  // ——— Cambiar el correo: un código al nuevo (un intento) y un aviso al viejo ———
+  r.get('/cuenta/correo', seguro, (c) => c.html(v.cambiarCorreo({ usuario: c.get('yo')!.usuario, paso: leerCookie(c, ctx, 'ceremonia') && c.req.query('paso') === 'codigo' ? 'codigo' : 'pedir' })))
+
+  r.post('/cuenta/correo', seguro, async (c) => {
+    const yo = c.get('yo')!
+    const f = await formulario(c)
+    const nuevo = normalizarCorreo(f.nuevo)
+    const fallo = (error: string, status: 400 | 409 | 429 | 503 = 400) => c.html(v.cambiarCorreo({ usuario: yo.usuario, paso: 'pedir', error, nuevo: String(f.nuevo ?? '').slice(0, 254) }), status)
+    if (!nuevo) return fallo('Ese correo no parece válido.')
+    if (nuevo === yo.usuario.correo) return fallo('Ese ya es tu correo.')
+    if (porCorreo(ctx, nuevo)) return fallo('Ese correo ya es de otra cuenta de Esme.', 409)
+    if (!permitir(c, ctx, porIp(c, 'correo'), LIMITES.correoPorIp) || !permitir(c, ctx, `correo:${nuevo}`, LIMITES.correoPorDireccion)) return fallo('Has pedido muchos códigos seguidos. Espera un rato.', 429)
+    const codigo = codigoCorreo()
+    const ceremonia = crearCeremonia(ctx, 'cambio-correo', hmac(ctx.secreto, `cambio:${codigo}`), yo.usuario.id, { correo: nuevo })
+    try { await ctx.cartero.enviar(cartas.cambioCorreo(nuevo, codigo)) } catch { return fallo('No hemos podido mandar el correo ahora mismo.', 503) }
+    ponerCookie(c, ctx, 'ceremonia', ceremonia, 600)
+    return c.redirect('/cuenta/correo?paso=codigo', 303)
+  })
+
+  r.post('/cuenta/correo/confirmar', seguro, async (c) => {
+    const yo = c.get('yo')!
+    const codigo = ((await formulario(c)).codigo ?? '').replace(/\D/g, '')
+    const ce = gastarCeremonia(ctx, leerCookie(c, ctx, 'ceremonia'), 'cambio-correo')
+    quitarCookie(c, ctx, 'ceremonia')
+    if (!ce || ce.usuario_id !== yo.usuario.id || codigo.length !== 6 || !igualSeguro(hmac(ctx.secreto, `cambio:${codigo}`), ce.reto)) {
+      return c.html(v.cambiarCorreo({ usuario: yo.usuario, paso: 'pedir', error: 'Ese código no es o caducó. Pide otro.' }), 400)
+    }
+    const nuevo = String(ce.datosObj.correo)
+    if (!cambiarCorreo(ctx, yo.usuario.id, nuevo, c.get('ip'))) return c.html(v.cambiarCorreo({ usuario: yo.usuario, paso: 'pedir', error: 'Ese correo ya es de otra cuenta de Esme.' }), 409)
+    await avisar(ctx, () => cartas.correoCambiado(yo.usuario.correo, nuevo, `${ctx.config.url}/cuenta`))
+    return c.redirect('/cuenta?aviso=correo#perfil', 303)
+  })
+
+  // ——— Tus datos ———
+  r.get('/cuenta/exportar', seguro, (c) => {
+    const yo = c.get('yo')!
+    const u = yo.usuario
+    anotar(ctx, 'datos_exportados', { usuario: u.id, ip: c.get('ip') })
+    const datos = {
+      formato: 'esme-faro-datos/1', exportado: new Date(ctx.ahora()).toISOString(),
+      cuenta: { id: u.id, correo: u.correo, nombre: u.nombre, avatar: u.avatar, idioma: u.idioma, papel: u.papel, plan: u.plan, estado: u.estado, avisos_producto: !!u.avisos_producto, creada: iso(u.creada_en), ultima_vez: iso(u.ultima_vez) },
+      cuentas_enlazadas: identidadesDe(ctx, u.id).map((i) => ({ proveedor: i.proveedor, correo: i.correo, enlazada: iso(i.creada_en) })),
+      passkeys: passkeysDe(ctx, u.id).map((p) => ({ nombre: p.nombre, creada: iso(p.creada_en), usada: iso(p.usada_en), sincronizada: !!p.respaldada, tipo: p.tipo_dispositivo })),
+      sesiones: sesionesDe(ctx, u.id).map((s) => ({ tipo: s.tipo, donde: v.nombreSesion(s), metodo: s.metodo, creada: iso(s.creada_en), usada: iso(s.usada_en), ip: s.ip, version: s.version })),
+      actividad: actividadDe(ctx, u.id, 1000).map((f) => ({ que: v.textoEvento(f), evento: f.evento, cuando: iso(f.creado_en), ip: f.ip })),
+      opiniones: opinionesDe(ctx, u.id).map((o) => ({ tipo: o.tipo, texto: o.texto, version: o.version, estado: o.estado, cuando: iso(o.creada_en) })),
+    }
+    c.header('content-disposition', 'attachment; filename="esme-cuenta.json"')
+    return c.body(JSON.stringify(datos, null, 2), 200, { 'content-type': 'application/json; charset=utf-8' })
+  })
+
+  r.post('/cuenta/borrar', seguro, async (c) => {
+    const yo = c.get('yo')!
+    if (yo.usuario.papel === 'creador') return c.redirect('/cuenta#datos', 303)
+    if (normalizarCorreo((await formulario(c)).confirmar) !== yo.usuario.correo) return c.redirect('/cuenta?aviso=no-confirmado#datos', 303)
+    const correo = yo.usuario.correo
+    borrarCuenta(ctx, yo.usuario.id, c.get('ip'))
+    quitarCookie(c, ctx, 'sesion')
+    await avisar(ctx, () => cartas.cuentaBorrada(correo))
+    return c.redirect('/entrar?aviso=borrada', 303)
+  })
+
+  return r
+}
+
+const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString() : null)

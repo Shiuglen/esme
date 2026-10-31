@@ -1,0 +1,147 @@
+// Las sesiones: la de la web (una cookie) y la de cada dispositivo (la app, con su refresco). En la base solo está la
+// huella de cada secreto. El refresco rota en cada uso y, si alguien usa uno que ya rotó, la sesión entera se cierra
+// (RFC 9700 §4.14.2): el ladrón y la víctima no pueden convivir con el mismo refresco.
+import { ejecutar, enTransaccion, todos, uno } from '../db/base.ts'
+import type { Ctx } from '../contexto.ts'
+import { nuevoId, secreto, sha256 } from '../nucleo/azar.ts'
+import { anotar } from './registro.ts'
+import { porId, type Usuario } from './usuarios.ts'
+
+const DIA = 86_400_000
+export const DURACION = {
+  webSinUso: 14 * DIA, webMaxima: 60 * DIA,
+  dispositivoSinUso: 60 * DIA, dispositivoMaxima: 365 * DIA,
+  modoSeguro: 10 * 60_000,
+}
+
+export type Metodo = 'correo' | 'enlace' | 'passkey' | 'google' | 'github' | 'invitacion' | 'dispositivo'
+export type Sesion = {
+  id: string; usuario_id: string; tipo: 'web' | 'dispositivo'; secreto_hash: string; anterior_hash: string | null
+  metodo: Metodo; creada_en: number; usada_en: number; autenticada_en: number; expira_en: number
+  ip: string | null; agente: string | null; nombre: string | null; sistema: string | null; edicion: string | null
+  version: string | null; instalacion: string | null; revocada_en: number | null; motivo: string | null
+}
+export type DatosDispositivo = { nombre?: string | null; sistema?: string | null; edicion?: string | null; version?: string | null; instalacion?: string | null }
+
+const vigente = (s: Sesion, ahora: number) => {
+  if (s.revocada_en) return false
+  if (ahora >= s.expira_en) return false
+  const sinUso = s.tipo === 'web' ? DURACION.webSinUso : DURACION.dispositivoSinUso
+  return ahora - s.usada_en < sinUso
+}
+
+/** «Chrome en Linux», para que la persona reconozca sus sesiones (y para saber si un dispositivo es nuevo). */
+export function familiaDeAgente(ua: string | null | undefined): string {
+  const a = String(ua ?? '')
+  // Electron y Edge dicen también «Chrome/»: van antes.
+  const nav = /Electron\//.test(a) ? 'Esme' : /Edg\//.test(a) ? 'Edge' : /OPR\/|Opera/.test(a) ? 'Opera' : /Firefox\//.test(a) ? 'Firefox'
+    : /Chrome\//.test(a) ? 'Chrome' : /Safari\//.test(a) ? 'Safari' : null
+  const so = /Android/.test(a) ? 'Android' : /iPhone|iPad|iOS/.test(a) ? 'iOS' : /Windows/.test(a) ? 'Windows'
+    : /Mac OS X|Macintosh/.test(a) ? 'macOS' : /Linux|X11/.test(a) ? 'Linux' : null
+  return nav && so ? `${nav} en ${so}` : nav ?? (so ? `un navegador en ${so}` : 'un navegador sin nombre')
+}
+
+export function crearSesionWeb(ctx: Ctx, u: Usuario, o: { metodo: Metodo; ip?: string | null; agente?: string | null }): { sesion: Sesion; cookie: string } {
+  const valor = secreto(), ahora = ctx.ahora(), id = nuevoId('s')
+  ejecutar(ctx.db, `insert into sesiones (id, usuario_id, tipo, secreto_hash, metodo, creada_en, usada_en, autenticada_en, expira_en, ip, agente)
+    values (?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?)`, id, u.id, sha256(valor), o.metodo, ahora, ahora, ahora, ahora + DURACION.webMaxima,
+  o.ip ?? null, (o.agente ?? '').slice(0, 300) || null)
+  anotar(ctx, 'entro', { usuario: u.id, ip: o.ip, datos: { metodo: o.metodo, donde: familiaDeAgente(o.agente) } })
+  return { sesion: porIdSesion(ctx, id)!, cookie: valor }
+}
+
+export const porIdSesion = (ctx: Ctx, id: string) => uno<Sesion>(ctx.db, 'select * from sesiones where id = ?', id)
+
+/** La sesión web de esta cookie, si sigue viva y la cuenta está activa. Apunta el uso (una vez por minuto). */
+export function leerSesionWeb(ctx: Ctx, cookie: string | undefined | null): { sesion: Sesion; usuario: Usuario } | null {
+  if (!cookie || cookie.length > 100) return null
+  const s = uno<Sesion>(ctx.db, `select * from sesiones where secreto_hash = ? and tipo = 'web'`, sha256(cookie))
+  return s ? viva(ctx, s) : null
+}
+
+/** La sesión de un token de acceso (`sid`): el Faro mira que no la hayan cerrado aunque el token aún no caduque. */
+export function leerSesionPorId(ctx: Ctx, id: string): { sesion: Sesion; usuario: Usuario } | null {
+  const s = porIdSesion(ctx, id)
+  return s ? viva(ctx, s) : null
+}
+
+function viva(ctx: Ctx, s: Sesion): { sesion: Sesion; usuario: Usuario } | null {
+  const ahora = ctx.ahora()
+  if (!vigente(s, ahora)) return null
+  const u = porId(ctx, s.usuario_id)
+  if (!u || u.estado !== 'activa') return null
+  if (ahora - s.usada_en > 60_000) ejecutar(ctx.db, 'update sesiones set usada_en = ? where id = ?', ahora, s.id)
+  if (!u.ultima_vez || ahora - u.ultima_vez > 60_000) ejecutar(ctx.db, 'update usuarios set ultima_vez = ? where id = ?', ahora, u.id)
+  return { sesion: s, usuario: u }
+}
+
+export const enModoSeguro = (ctx: Ctx, s: Sesion) => ctx.ahora() - s.autenticada_en < DURACION.modoSeguro
+
+/** Volver a demostrar quién eres (passkey o código) abre el modo seguro otros 10 minutos. */
+export const reautenticada = (ctx: Ctx, id: string) => ejecutar(ctx.db, 'update sesiones set autenticada_en = ? where id = ?', ctx.ahora(), id)
+
+export function crearSesionDispositivo(ctx: Ctx, u: Usuario, d: DatosDispositivo & { ip?: string | null }): { sesion: Sesion; refresco: string } {
+  const refresco = secreto(), ahora = ctx.ahora(), id = nuevoId('s')
+  const t = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, n) : null) || null
+  ejecutar(ctx.db, `insert into sesiones (id, usuario_id, tipo, secreto_hash, metodo, creada_en, usada_en, autenticada_en, expira_en, ip, nombre, sistema, edicion, version, instalacion)
+    values (?, ?, 'dispositivo', ?, 'dispositivo', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, u.id, sha256(refresco), ahora, ahora, ahora,
+  ahora + DURACION.dispositivoMaxima, d.ip ?? null, t(d.nombre, 80), t(d.sistema, 20), t(d.edicion, 20), t(d.version, 40), t(d.instalacion, 64))
+  anotar(ctx, 'dispositivo_conectado', { usuario: u.id, ip: d.ip, datos: { nombre: t(d.nombre, 80), sistema: t(d.sistema, 20), edicion: t(d.edicion, 20) } })
+  return { sesion: porIdSesion(ctx, id)!, refresco }
+}
+
+export type Refresco = { ok: true; sesion: Sesion; usuario: Usuario; refresco: string } | { ok: false; motivo: 'desconocido' | 'reutilizado' | 'cerrada' | 'suspendida' }
+
+/** Cambia un refresco por otro. El viejo deja de valer; si vuelve a aparecer, alguien lo copió: se cierra la sesión. */
+export function refrescar(ctx: Ctx, refresco: string, ip?: string | null): Refresco {
+  if (typeof refresco !== 'string' || refresco.length < 20 || refresco.length > 100) return { ok: false, motivo: 'desconocido' }
+  const h = sha256(refresco), ahora = ctx.ahora()
+  return enTransaccion(ctx.db, () => {
+    const s = uno<Sesion>(ctx.db, `select * from sesiones where secreto_hash = ? and tipo = 'dispositivo'`, h)
+    if (!s) {
+      const robada = uno<Sesion>(ctx.db, `select * from sesiones where anterior_hash = ? and tipo = 'dispositivo'`, h)
+      if (robada && !robada.revocada_en) {
+        ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'refresco reutilizado' where id = ?`, ahora, robada.id)
+        anotar(ctx, 'refresco_reutilizado', { usuario: robada.usuario_id, ip, datos: { sesion: robada.id } })
+        return { ok: false, motivo: 'reutilizado' }
+      }
+      return { ok: false, motivo: 'desconocido' }
+    }
+    if (!vigente(s, ahora)) return { ok: false, motivo: 'cerrada' }
+    const u = porId(ctx, s.usuario_id)
+    if (!u || u.estado !== 'activa') return { ok: false, motivo: 'suspendida' }
+    const nuevo = secreto()
+    ejecutar(ctx.db, 'update sesiones set anterior_hash = ?, secreto_hash = ?, usada_en = ?, ip = coalesce(?, ip) where id = ?', h, sha256(nuevo), ahora, ip ?? null, s.id)
+    if (!u.ultima_vez || ahora - u.ultima_vez > 60_000) ejecutar(ctx.db, 'update usuarios set ultima_vez = ? where id = ?', ahora, u.id)
+    return { ok: true, sesion: porIdSesion(ctx, s.id)!, usuario: u, refresco: nuevo }
+  })
+}
+
+export function cerrarSesion(ctx: Ctx, id: string, motivo: string, o: { usuario?: string; ip?: string | null } = {}) {
+  ejecutar(ctx.db, 'update sesiones set revocada_en = ?, motivo = ? where id = ? and revocada_en is null', ctx.ahora(), motivo, id)
+  if (o.usuario) anotar(ctx, 'sesion_cerrada', { usuario: o.usuario, ip: o.ip, datos: { sesion: id, motivo } })
+}
+
+/** «Cerrar sesión en todos»: todas menos (si se dice) la que lo pide. */
+export function cerrarTodas(ctx: Ctx, usuario: string, salvo: string | null, ip?: string | null): number {
+  const r = ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'cerrar todas' where usuario_id = ? and revocada_en is null and id != ?`,
+    ctx.ahora(), usuario, salvo ?? '')
+  anotar(ctx, 'sesiones_cerradas', { usuario, ip, datos: { cerradas: Number(r.changes) } })
+  return Number(r.changes)
+}
+
+/** Las sesiones abiertas de una persona, de la más reciente a la más vieja. */
+export function sesionesDe(ctx: Ctx, usuario: string): Sesion[] {
+  const ahora = ctx.ahora()
+  return todos<Sesion>(ctx.db, 'select * from sesiones where usuario_id = ? and revocada_en is null order by usada_en desc', usuario).filter((s) => vigente(s, ahora))
+}
+
+/** ¿Es la primera vez que esta cuenta entra desde este navegador o este equipo? (para avisar por correo). La primera
+ *  sesión de una cuenta no avisa: es el alta. */
+export function esDispositivoNuevo(ctx: Ctx, usuario: string, actual: Sesion): boolean {
+  const antes = todos<Sesion>(ctx.db, 'select * from sesiones where usuario_id = ? and id != ?', usuario, actual.id)
+  if (!antes.length) return false
+  if (actual.tipo === 'dispositivo') return !antes.some((s) => s.tipo === 'dispositivo' && ((actual.instalacion && s.instalacion === actual.instalacion) || (s.sistema === actual.sistema && s.edicion === actual.edicion)))
+  const huella = familiaDeAgente(actual.agente)
+  return !antes.some((s) => s.tipo === 'web' && familiaDeAgente(s.agente) === huella)
+}

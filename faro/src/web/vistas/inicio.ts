@@ -1,0 +1,27 @@
+// La portada del Faro: qué es (una cuenta, no una nube que lea tu mente) y por dónde se sigue.
+import type { Usuario } from '../../cuentas/usuarios.ts'
+import { cabecera, html, pagina, type H } from './plantilla.ts'
+
+export function inicio(d: { usuario: Usuario | null; establePublico: boolean }): H {
+  const u = d.usuario
+  return pagina({
+    titulo: u ? 'Inicio' : 'Tu cuenta de Esme', usuario: u,
+    cuerpo: u ? html`
+${cabecera('Esme', `Hola, ${u.nombre || u.correo}`, 'Desde aquí conectas tus Esme, descargas versiones y ves dónde estás dentro.')}
+<div class="pila">
+  <a class="boton boton-primario boton-ancho" href="/conectar">Conectar una Esme</a>
+  <a class="boton boton-ancho" href="/descargas">Descargar Esme</a>
+  <a class="boton boton-suave boton-ancho" href="/cuenta">Tu cuenta</a>
+</div>` : html`
+${cabecera('Esme', 'Tu cuenta de Esme', 'Esme vive en tu equipo y su mente es tuya. La cuenta solo sirve para conectar tus Esme, recibir sus versiones y trabajar con tu equipo.')}
+<div class="pila">
+  <a class="boton boton-primario boton-ancho" href="/entrar">Entrar o crear tu cuenta</a>
+  ${d.establePublico ? html`<a class="boton boton-ancho" href="/descargas">Descargar Esme</a>` : ''}
+</div>
+<ul class="promesas">
+  <li><strong>Sin contraseñas.</strong> Passkey, un código por correo, Google o GitHub.</li>
+  <li><strong>Versiones firmadas.</strong> Esme no instala nada que no lleve la firma del creador.</li>
+  <li><strong>Tu mente no viaja.</strong> Aquí no hay ni un recuerdo tuyo: solo quién eres y dónde estás dentro.</li>
+</ul>`,
+  })
+}
