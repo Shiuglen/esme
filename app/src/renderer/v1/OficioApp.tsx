@@ -1,0 +1,249 @@
+// La interfaz de la v1, «Oficio» (spec 2026-10-31-esme-v1-colaboradores): la plantilla monta el puesto de trabajo. Arriba,
+// la muesca (el oficio, Esme con su barra de órdenes y la cuenta de lo que te necesita); a la izquierda, las secciones de
+// la plantilla; en el centro, la sección (Hoy siempre primero); a la derecha, tu equipo con sus aparatos y lo que el
+// oficio ya sabe. Los colores son los de la piel puesta: el oficio cambia la estructura, la piel cambia el aspecto.
+import { ArrowUp, ChevronDown } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { MotorTaller, TareaTaller } from '../lib/bridge'
+import { cn } from '../lib/cn'
+import { Aparato } from '../taller/Aparato'
+import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
+import { guardarInterfaz, guardarPlantilla } from './interfaz'
+import type { Seccion } from './oficio'
+import type { PlantillaCasa } from './plantillas-casa'
+
+const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado hoy', quieto: 'Quieto' }
+const URGENCIA = ['esperando', 'error', 'trabajando', 'preparando', 'lista', 'parada'] as const
+
+export type PropsOficio = {
+  plantilla: PlantillaCasa; plantillas: PlantillaCasa[]
+  tareas: TareaTaller[]; motores: MotorTaller[]; vivo: boolean
+  onEncargar(texto: string): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  /** Dibuja una vista de casa que no es «hoy» (tareas, memoria, terminal) o la tarea abierta. */
+  vista(v: { vista: string; filtro?: string }): React.ReactNode
+  /** Si hay una tarea abierta desde fuera (un aviso, la paleta), el oficio la enseña. */
+  abierta: { id: string; n: number } | null
+}
+
+export function OficioApp(p: PropsOficio) {
+  const [seccion, setSeccion] = useState('hoy')
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => { const k = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(k) }, [])
+  useEffect(() => { if (p.abierta) setSeccion('__tarea') }, [p.abierta])
+  const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
+  const cuenta = cuentaDe(asuntos)
+  const secciones = p.plantilla.oficio.secciones
+  const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
+  const abrir = (id: string) => { p.onAbrir(id); setSeccion('__tarea') }
+
+  return (
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
+      <Muesca {...p} cuenta={cuenta} />
+      <div className="grid min-h-0 grid-cols-[220px_minmax(0,1fr)_300px] max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
+        <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-4 max-md:hidden">
+          {secciones.map((s) => (
+            <button key={s.id} type="button" onClick={() => setSeccion(s.id)} aria-current={seccion === s.id ? 'page' : undefined}
+              className={cn('flex items-center justify-between rounded-2 px-3 py-2 text-left text-[14px] transition-colors',
+                seccion === s.id ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
+              {s.nombre}{s.id === 'hoy' && cuenta.teNecesita > 0 && <span className="rounded-full bg-acento px-1.5 text-[11px] font-medium tabular-nums text-sobre-acento">{cuenta.teNecesita}</span>}
+            </button>
+          ))}
+          {/* lo de la casa, debajo de lo del oficio: la Tienda (plantillas, agentes, herramientas) y tus ajustes */}
+          <div className="mt-4 grid gap-1 border-t border-linea pt-3">
+            {([['__tienda', 'Tienda'], ['__ajustes', 'Ajustes']] as const).map(([id, nombre]) => (
+              <button key={id} type="button" onClick={() => setSeccion(id)} aria-current={seccion === id ? 'page' : undefined}
+                className={cn('rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3 hover:bg-s1 hover:text-texto')}>{nombre}</button>
+            ))}
+          </div>
+          <div className="mt-auto grid gap-1 rounded-3 border border-dashed border-linea p-3 text-[12px] text-texto-3">
+            <span className="text-texto-2">{p.plantilla.name}</span>
+            <span>{p.plantilla.description}</span>
+            <button type="button" onClick={() => guardarInterfaz('clasica')} className="mt-1 justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>
+          </div>
+        </nav>
+
+        <main className="min-h-0 overflow-auto">
+          {/* en el móvil no hay rail: las secciones van en una tira arriba */}
+          <nav aria-label="Secciones" className="sticky top-0 z-10 hidden gap-1 overflow-x-auto border-b border-linea bg-fondo px-3 py-2 max-md:flex">
+            {[...secciones.map((s) => [s.id, s.nombre] as const), ['__tienda', 'Tienda'] as const, ['__ajustes', 'Ajustes'] as const].map(([id, nombre]) => (
+              <button key={id} type="button" onClick={() => setSeccion(id)} aria-current={seccion === id ? 'page' : undefined}
+                className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
+            ))}
+          </nav>
+          {seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
+            : seccion === 'hoy' || !actual && seccion !== '__tarea'
+            ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir} />
+            : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
+            : actual?.vista === 'esme.tareas' ? <Lista asuntos={p.tareas} filtro={actual.filtro} titulo={actual.nombre} ahora={ahora} onAbrir={abrir} />
+            : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
+        </main>
+
+        <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} />
+      </div>
+    </div>
+  )
+}
+
+function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number } }) {
+  const [texto, setTexto] = useState('')
+  const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
+  const campo = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
+    addEventListener('keydown', f); return () => removeEventListener('keydown', f)
+  }, [])
+  const ordenes = p.plantilla.contributes.commands.filter((c) => p.plantilla.oficio.ordenes.includes(c.id))
+  const enviar = () => { const t = texto.trim(); if (!t || t.startsWith('/')) return; p.onEncargar(t); setTexto(''); setMenu(null) }
+  return (
+    <header className="relative flex items-center gap-3 border-b border-linea px-4">
+      <div className="relative">
+        <button type="button" onClick={() => setMenu((m) => (m === 'oficio' ? null : 'oficio'))} aria-expanded={menu === 'oficio'}
+          className="flex items-center gap-2 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto hover:border-linea-fuerte">
+          <span className="size-2 rounded-full bg-acento" />{p.plantilla.name}<ChevronDown className="size-3.5 text-texto-3" />
+        </button>
+        {menu === 'oficio' && (
+          <div role="menu" className="absolute top-full left-0 z-30 mt-2 grid w-72 gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
+            {p.plantillas.map((x) => (
+              <button key={x.id} type="button" role="menuitemradio" aria-checked={x.id === p.plantilla.id} onClick={() => { guardarPlantilla(x.id); setMenu(null) }}
+                className={cn('grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2', x.id === p.plantilla.id && 'bg-s2')}>
+                <span className="text-[13.5px] text-texto">{x.name}</span><span className="text-[12px] text-texto-3">{x.description}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Esme vive aquí: su punto, la barra de órdenes y lo que te necesita */}
+      <div className="absolute top-2 left-1/2 w-[min(580px,52vw)] -translate-x-1/2 max-md:static max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:translate-x-0">
+        <div className="flex h-10 items-center gap-3 rounded-full border border-linea bg-s1 px-4 shadow-flotante focus-within:border-acento">
+          <span className="relative grid size-4 shrink-0 place-items-center" aria-label={p.vivo ? 'Esme trabaja' : 'Esme en reposo'}>
+            {p.vivo && <span className="absolute size-4 rounded-full bg-acento/30 motion-safe:animate-[respirar_1.6s_ease-in-out_infinite]" />}
+            <span className="size-2 rounded-full bg-acento" />
+          </span>
+          <input ref={campo} value={texto} aria-label="Pide algo a Esme"
+            onChange={(e) => { setTexto(e.target.value); setMenu(e.target.value.startsWith('/') ? 'ordenes' : null) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') enviar(); if (e.key === 'Escape') { setMenu(null); setTexto('') } }}
+            placeholder="Pide algo, o escribe / para una orden" className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
+          {texto.trim() && !texto.startsWith('/')
+            ? <button type="button" onClick={enviar} aria-label="Encargar" className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
+            : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} te necesitan · {p.cuenta.enMarcha} en marcha</span>}
+        </div>
+        {menu === 'ordenes' && (
+          <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
+            {ordenes.length ? ordenes.filter((o) => (`/${o.id} ${o.title}`).toLowerCase().includes(texto.slice(1).toLowerCase())).map((o) => (
+              <button key={o.id} type="button" role="option" aria-selected={false} onClick={() => { setTexto(o.prompt); setMenu(null); campo.current?.focus() }}
+                className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
+                <span className="text-[13.5px] text-texto">/{o.id} <span className="text-texto-2">{o.title}</span></span>
+                <span className="truncate text-[12px] text-texto-3">{o.prompt}</span>
+              </button>
+            )) : <span className="px-3 py-2 text-[13px] text-texto-3">Esta plantilla no trae órdenes.</span>}
+          </div>
+        )}
+      </div>
+    </header>
+  )
+}
+
+function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void }) {
+  const necesita = asuntos.filter((a) => a.estado === 'te-necesita')
+  const grupos = (['en-marcha', 'terminado', 'quieto'] as const).map((e) => [e, asuntos.filter((a) => a.estado === e)] as const).filter(([, l]) => l.length)
+  return (
+    <div className="mx-auto grid max-w-[860px] content-start gap-8 px-8 py-8 max-md:px-4">
+      <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">Hoy</h1>
+      {!asuntos.length && <p className="m-0 max-w-[52ch] text-[15px] leading-relaxed text-texto-2">Nada pendiente. Pide algo en la barra de arriba (o escribe <kbd className="rounded border border-linea px-1 text-[12px]">/</kbd> para las órdenes de tu oficio) y aquí verás lo que te necesita, lo que está en marcha y lo que terminó.</p>}
+      {necesita.length > 0 && (
+        <section aria-label="Te necesita" className="grid gap-3">
+          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-acento uppercase">Te necesita · {necesita.length}</h2>
+          {necesita.map((a) => {
+            const t = tareas.find((x) => x.id === a.id)
+            return (
+              <article key={a.id} className="grid gap-3 rounded-4 border border-linea bg-s1 p-5">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h3 className="m-0 font-display text-[18px] font-normal">{a.titulo}</h3>
+                  <span className="shrink-0 text-[12px] text-texto-3">{a.quien} · {haceCuanto(a.ts, ahora)}</span>
+                </div>
+                <p className="m-0 text-[14.5px] leading-relaxed text-texto-2">{a.motivo}</p>
+                <div className="flex flex-wrap gap-2">
+                  {t?.estado === 'esperando' && t.permiso?.opciones.map((o, i) => (
+                    <button key={o.id} type="button" onClick={() => onResponder(a.id, o.id)}
+                      className={cn('rounded-full px-4 py-1.5 text-[13px]', i === 0 ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>{o.nombre}</button>
+                  ))}
+                  <button type="button" onClick={() => onAbrir(a.id)} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">
+                    {t?.estado === 'lista' ? 'Revisar los cambios' : t?.estado === 'error' ? 'Ver qué pasó' : 'Abrir'}
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+        </section>
+      )}
+      {grupos.map(([e, lista]) => (
+        <section key={e} aria-label={NOMBRE[e]} className="grid gap-1">
+          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{NOMBRE[e]} · {lista.length}</h2>
+          {lista.map((a) => (
+            <button key={a.id} type="button" onClick={() => onAbrir(a.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
+              <span className="min-w-0 truncate text-[15px] text-texto">{a.titulo}<span className="ml-3 text-[13px] text-texto-3">{a.motivo}</span></span>
+              <span className="text-[12px] whitespace-nowrap text-texto-3">{a.quien} · {haceCuanto(a.ts, ahora)}</span>
+            </button>
+          ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** Una sección de tareas de la plantilla: las del Taller cuyo título o encargo nombra su filtro (o todas, sin filtro). */
+function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTaller[]; filtro?: string; titulo: string; ahora: number; onAbrir(id: string): void }) {
+  const f = filtro?.toLowerCase()
+  const lista = asuntos.filter((t) => !f || t.titulo.toLowerCase().includes(f) || t.texto.toLowerCase().includes(f)).sort((a, b) => b.inicio - a.inicio)
+  return (
+    <div className="mx-auto grid max-w-[860px] content-start gap-6 px-8 py-8 max-md:px-4">
+      <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">{titulo}</h1>
+      {!lista.length && <p className="m-0 text-[15px] text-texto-2">{f ? `Aún no hay tareas que hablen de «${filtro}». Pídelo en la barra de arriba.` : 'Aún no hay tareas.'}</p>}
+      <div className="grid gap-1">
+        {lista.map((t) => (
+          <button key={t.id} type="button" onClick={() => onAbrir(t.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
+            <span className="min-w-0 truncate text-[15px]">{t.titulo}</span>
+            <span className="text-[12px] whitespace-nowrap text-texto-3">{t.motorNombre} · {haceCuanto(t.fin ?? t.inicio, ahora)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Tu equipo: los motores con trabajo (en su estado más urgente) y los libres, cada uno con su aparato; y lo que sabe el oficio. */
+function Equipo({ plantilla, tareas, motores }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[] }) {
+  const conTrabajo = Object.values(tareas.reduce<Record<string, { id: string; nombre: string; estado: string; titulo: string }>>((acc, t) => {
+    const a = acc[t.motor]
+    if (!a || URGENCIA.indexOf(t.estado as never) < URGENCIA.indexOf(a.estado as never)) acc[t.motor] = { id: t.motor, nombre: t.motorNombre, estado: t.estado, titulo: t.titulo }
+    return acc
+  }, {})).sort((a, b) => URGENCIA.indexOf(a.estado as never) - URGENCIA.indexOf(b.estado as never)).slice(0, 5)
+  const libres = motores.filter((m) => m.instalado && !conTrabajo.some((c) => c.id === m.id)).slice(0, Math.max(0, 5 - conTrabajo.length))
+  const frase = (e: string) => ({ esperando: 'te espera', error: 'no pudo', trabajando: 'trabajando', preparando: 'preparando', lista: 'terminó', parada: 'parado' } as Record<string, string>)[e] ?? e
+  return (
+    <aside aria-label="Tu equipo" className="grid min-h-0 content-start gap-5 overflow-auto border-l border-linea p-5 max-lg:hidden">
+      <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Tu equipo</h2>
+      {!conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">Aún no hay motores instalados. Tienda › Agentes.</p>}
+      {conTrabajo.map((g) => (
+        <div key={g.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3">
+          <Aparato estado={g.estado} ancho={56} etiqueta={`${g.nombre}: ${frase(g.estado)}`} />
+          <div className="grid min-w-0 gap-0.5">
+            <span className="text-[14px] text-texto">{g.nombre} <span className={cn('text-[12px]', g.estado === 'esperando' ? 'text-atencion' : g.estado === 'error' ? 'text-peligro' : 'text-texto-3')}>· {frase(g.estado)}</span></span>
+            <span className="truncate text-[12.5px] text-texto-3">{g.titulo}</span>
+          </div>
+        </div>
+      ))}
+      {libres.map((m) => (
+        <div key={m.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3 opacity-75">
+          <Aparato estado="parada" ancho={48} etiqueta={`${m.nombre}: libre`} />
+          <span className="text-[13.5px] text-texto-2">{m.nombre} <span className="text-[12px] text-texto-3">· libre</span></span>
+        </div>
+      ))}
+      {plantilla.memoria.length > 0 && <>
+        <h2 className="m-0 mt-2 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Lo que ya sabe</h2>
+        <ul className="m-0 grid list-none gap-2 p-0">{plantilla.memoria.map((m) => <li key={m} className="rounded-2 bg-s1 px-3 py-2 text-[13px] text-texto-2">{m}</li>)}</ul>
+      </>}
+    </aside>
+  )
+}
