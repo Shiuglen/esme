@@ -64,6 +64,7 @@ describe('los enlaces a la web del Faro', () => {
   it('solo a sus páginas conocidas, en el mismo Faro', () => {
     expect(enlaceDelFaro('https://faro.esme.app', 'cuenta')).toBe('https://faro.esme.app/cuenta')
     expect(enlaceDelFaro('https://faro.esme.app', 'sesiones')).toBe('https://faro.esme.app/cuenta#sesiones')
+    expect(enlaceDelFaro('https://faro.esme.app', 'descargas')).toBe('https://faro.esme.app/descargas')
     expect(enlaceDelFaro('https://faro.esme.app', 'otra' as never)).toBeNull()
   })
 })

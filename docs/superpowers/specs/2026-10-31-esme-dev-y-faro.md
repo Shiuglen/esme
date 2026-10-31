@@ -67,7 +67,9 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
   - un **token de acceso** JWT EdDSA de 10 minutos (`iss`, `sub`, `aud: "esme"`, `sid`, `papel`, `plan`, `canales`,
     `iat`, `exp`, `jti`), verificable por cualquier servicio de Esme con `/.well-known/jwks.json`;
   - un **token de refresco** opaco que **rota en cada uso**; si alguien usa uno ya cambiado, se revoca la sesión entera
-    (detección de reutilización, RFC 9700).
+    (detección de reutilización, RFC 9700). Con 20 s de gracia (RFC 9700 §4.14.2): si la respuesta se perdió y la app
+    reintenta con el viejo, recibe otro nuevo, y el que no le llegó queda descartado. Si ese aparece después, lo tenía
+    otro, y la sesión se cierra igual.
   - Código de usuario: 8 letras de un alfabeto de 20 consonantes (`BCDFGHJKLMNPQRSTVWXZ`), con guion; caduca en 10
     min; intervalo de sondeo 5 s con `slow_down`.
 - El Faro comprueba en cada petición que la sesión del token (`sid`) no está revocada: «Cerrar en todos» es inmediato
@@ -94,17 +96,21 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
   firma va aparte (base64). `sha512` en base64, como lo escribe electron-builder en `latest*.yml`.
 - `serie` crece en cada publicación de un canal; `llave` es la huella (los 16 primeros hex del SHA-256 de la clave
   pública en DER) para poder rotar.
-- **Vectores compartidos**: `faro/test/vectores/manifiesto-*.json` los comprueban el Faro y la app (la misma firma
+- **Vectores compartidos**: `faro/test/vectores/manifiestos.json` los comprueban el Faro y la app (la misma firma
   tiene que valer en los dos).
 
 ### 5.2 Publicar
 1. `node scripts/esme-versiones.mjs llaves` (una vez): crea la llave en `~/.config/esme-versiones/` (0600) y enseña la
    pública para `app/src/main/claves.ts` (`CLAVES_VERSIONES`) y para el Faro (`FARO_LLAVES_VERSIONES`).
-2. `firmar --dir app/dist --producto esme --canal beta [--notas notas.md]`: lee la versión de los nombres, calcula los
-   sha512 y escribe `esme-version.json` + `.firma`.
-3. `publicar --faro https://… --dir app/dist` (con `FARO_LLAVE` de publicar en el entorno): el Faro **comprueba la firma
-   él también**, crea la versión, recibe cada fichero en streaming comprobando su sha512 y la deja «lista».
-4. En el panel (o `--salida 10`): se abre la tirada al 10 %, 50 %, 100 %; **parar** y **retirar** son un botón.
+2. `firmar --dir app/dist --producto esme --canal beta [--notas notas.md]`: la versión sale de `app/package.json` (o
+   de `--version`). Solo entran los instaladores cuyo nombre lleva **esa** versión entera: «1.4.0» no recoge
+   «1.4.00» ni «1.4.0-beta.1». Calcula los sha512 y escribe `esme-version.json` (manifiesto, firma y notas).
+3. `publicar --faro https://… --dir app/dist` (con `FARO_LLAVE_PUBLICAR` en el entorno, nunca como argumento; solo
+   https salvo localhost). El Faro **comprueba la firma él también**, crea la versión, recibe cada fichero en
+   streaming comprobando su sha512 y la deja «lista». Publicar otra vez lo mismo sigue donde se quedó (200,
+   `nueva: false`): una subida cortada no obliga a firmar de nuevo.
+4. En el panel (o `publicar --porcentaje 10`, y luego `salida --id … --porcentaje 50`): se abre la tirada al 10 %,
+   50 %, 100 %. **Detener** y **retirar** son un botón (o `detener`/`retirar --id …`).
 - **Ascender** beta → estable sin recompilar: se firma otro manifiesto con `canal: estable` sobre los mismos ficheros.
 - Esme Dev se compila con `electron-builder -c electron-builder.dev.yml` (y en Actions con `edicion: esme-dev`).
 
@@ -121,6 +127,12 @@ módulo 100. Así la misma instalación cae siempre del mismo lado y cada versi�
    elección) con la cabecera de la instalación y el token; **antes de descargar**, la app exige que el `sha512` del yml
    sea el del manifiesto firmado. electron-updater comprueba el fichero contra ese sha512 al bajarlo.
 4. Descargada: «Reiniciar para actualizar». Nunca se reinicia sola con tareas del Taller en marcha.
+5. **macOS**: electron-updater instala con Squirrel.Mac, que pide el `.zip` (por eso `mac.target` es `[dmg, zip]`) y
+   solo acepta la nueva si va firmada con el mismo **Developer ID** que la que corre. Las versiones de Actions salen
+   sin firmar (o ad hoc en Apple Silicon), así que al arrancar la app mira su firma con `codesign` (`firma-mac.ts`):
+   sin Developer ID, no descarga nada y el botón pasa a «Descargar desde la web» (la página `/descargas` del Faro),
+   diciendo por qué. Cuando haya firma y notarización (un Mac o CI con macOS y la cuenta de Apple del creador), se
+   actualiza sola sin tocar nada más.
 
 ## 6. «Contar algo» y lo que el creador ve
 - Desde la app (Ajustes › Cuenta): fallo, idea u otra cosa, con la versión, la edición y el sistema. Llega al **buzón**

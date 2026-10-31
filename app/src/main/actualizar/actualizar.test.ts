@@ -25,6 +25,7 @@ const json = (status: number, cuerpo?: unknown) => new Response(cuerpo === undef
 function montar(o: {
   respuesta?: () => Response | Promise<Response>; llaves?: string[]; faro?: string | null; token?: string | null; edicion?: 'esme' | 'esme-dev'
   canales?: { producto: string; canal: string }[] | null; motor?: Motor | null; taller?: number; guardado?: DatosGuardados; instalable?: boolean
+  web?: string | null
 } = {}) {
   const pedidos: Pedido[] = []
   const estados: EstadoActualizar[] = []
@@ -34,14 +35,14 @@ function montar(o: {
     pedidos.push({ url: new URL(url), cabeceras: (init?.headers ?? {}) as Record<string, string> })
     return (o.respuesta ?? (() => json(204)))()
   }) as unknown as typeof fetch
-  const ctl = { taller: o.taller ?? 0, token: o.token === undefined ? null : o.token, yo }
+  const ctl = { taller: o.taller ?? 0, token: o.token === undefined ? null : o.token, yo, web: o.web ?? null }
   const act = crearActualizar({
     edicion: o.edicion ?? 'esme', version: '0.2.0', sistema: 'linux-x64', instalable: o.instalable ?? true,
     llaves: () => o.llaves ?? [PUBLICA], faro: () => (o.faro === undefined ? FARO : o.faro), http,
     token: async () => ctl.token, yo: () => ctl.yo, instalacion: () => '8c1f',
     guardado: { leer: () => datos, guardar: (d) => { datos = d } },
     motor: async () => (o.motor === undefined ? null : o.motor), taller: () => ctl.taller, ahora: () => 5_000,
-    alCambiar: (e) => estados.push(e),
+    alCambiar: (e) => estados.push(e), porLaWeb: () => ctl.web,
   })
   return { act, pedidos, estados, ctl, datos: () => datos }
 }
@@ -168,6 +169,18 @@ describe('descargar e instalar', () => {
     const t = montar({ respuesta: () => json(200, firmada()), instalable: false })
     expect(await t.act.buscar()).toMatchObject({ estado: 'disponible', instalable: false })
     expect(await t.act.descargar()).toMatchObject({ estado: 'error', motivo: expect.stringMatching(/código/) })
+  })
+  it('si esta instalación se actualiza desde la web (macOS sin firmar), se ofrece la web y no se descarga nada', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, web: 'Sin firma de Apple: desde la web.' })
+    expect(await t.act.buscar()).toMatchObject({ estado: 'disponible', version: '0.3.0', web: 'Sin firma de Apple: desde la web.' })
+    expect(await t.act.descargar()).toMatchObject({ estado: 'disponible', web: 'Sin firma de Apple: desde la web.' })
+    expect(m.buscados).toHaveLength(0)
+    expect(m.descargas).toBe(0)
+  })
+  it('si se actualiza sola, el estado no habla de la web', async () => {
+    const t = montar({ respuesta: () => json(200, firmada()) })
+    expect(await t.act.buscar()).toMatchObject({ estado: 'disponible', web: null })
   })
   it('si esta instalación no puede actualizarse sola (no es un AppImage, por ejemplo), lo dice', async () => {
     const { motor } = motorFalso(null)

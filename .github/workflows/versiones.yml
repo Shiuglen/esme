@@ -57,4 +57,5 @@ jobs:
             app/dist/*.deb
             app/dist/*.exe
             app/dist/*.dmg
+            app/dist/*.zip
           if-no-files-found: error

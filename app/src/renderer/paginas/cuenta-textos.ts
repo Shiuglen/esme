@@ -2,7 +2,7 @@
 // canal. Puro, para probarlo sin ventana.
 import type { Canal, Causa, EstadoActualizar } from '../lib/faro'
 
-export type AccionActualizar = { tipo: 'buscar' | 'descargar' | 'instalar'; texto: string; desactivada?: boolean }
+export type AccionActualizar = { tipo: 'buscar' | 'descargar' | 'instalar' | 'web'; texto: string; desactivada?: boolean }
 export type VistaActualizar = { titulo: string; detalle: string | null; accion: AccionActualizar | null; progreso: number | null; tono: 'normal' | 'atencion' | 'peligro' }
 
 const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`
@@ -31,7 +31,9 @@ export function vistaActualizar(e: EstadoActualizar, ahora: number): VistaActual
     case 'sin-faro': return v(`Tienes la ${e.actual}`, 'Sin Faro no hay de dónde recibir versiones.')
     case 'al-dia': return v(`Estás al día: ${e.actual}`, e.nota ?? (e.comprobado === null ? 'Aún no se ha comprobado.' : `Se comprobó ${hace(e.comprobado, ahora)}.`), { tipo: 'buscar', texto: 'Buscar ahora' })
     case 'buscando': return v('Buscando versiones…', null)
-    case 'disponible': return e.instalable
+    case 'disponible': return e.instalable && e.web
+      ? v(`Hay una versión nueva: ${e.version}`, e.web, { tipo: 'web', texto: 'Descargar desde la web' }, 'atencion')
+      : e.instalable
       ? v(`Hay una versión nueva: ${e.version}`, null, { tipo: 'descargar', texto: 'Descargar' }, 'atencion')
       : v(`Hay una versión nueva: ${e.version}`, 'Esta Esme corre desde el código: se actualiza con git, no desde aquí.', { tipo: 'descargar', texto: 'Descargar', desactivada: true }, 'atencion')
     case 'descargando': return v(`Descargando ${e.version}…`, null, null, 'normal', e.porcentaje)

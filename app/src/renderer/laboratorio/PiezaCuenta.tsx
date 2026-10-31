@@ -23,7 +23,7 @@ const CUENTAS: { titulo: string; v: VistaCuenta; abierto?: boolean }[] = [
   { titulo: 'Saliste, pero el Faro no se enteró', v: { estado: 'fuera', faro: FARO, causa: 'no-revocada', aviso: 'Has salido en este equipo, pero el Faro no respondió.' } },
   { titulo: 'El Faro dijo que no', v: { estado: 'fuera', faro: FARO, causa: 'rechazado', aviso: 'Esta cuenta está en pausa: escribe al equipo de Esme.' } },
 ]
-const base = { actual: '0.2.0', canal: 'estable' as Canal, canales: ['estable', 'beta'] as Canal[], comprobado: AHORA - 3 * 3_600_000, instalable: true }
+const base = { actual: '0.2.0', canal: 'estable' as Canal, canales: ['estable', 'beta'] as Canal[], comprobado: AHORA - 3 * 3_600_000, instalable: true, web: null as string | null }
 const NOTAS = '**Lo nuevo**\n\n- El Taller te avisa al terminar.\n- Entras con tu cuenta desde el navegador.\n- Arreglado: el aviso de cuota decía «temporal».\n\nGracias a quien lo contó con `Contar algo`.'
 const v = (titulo: string, e: Partial<EstadoActualizar> & { estado: EstadoActualizar['estado'] }) => ({ titulo, e: { ...base, ...e } as EstadoActualizar })
 const VERSIONES = [
@@ -32,6 +32,7 @@ const VERSIONES = [
   v('Buscando', { estado: 'buscando' }),
   v('Hay una nueva', { estado: 'disponible', version: '0.3.0', notas: NOTAS }),
   v('Hay una nueva, pero corre desde el código', { estado: 'disponible', version: '0.3.0', notas: NOTAS, instalable: false }),
+  v('Hay una nueva, en un Mac sin firmar', { estado: 'disponible', version: '0.3.0', notas: NOTAS, web: 'Esta Esme de macOS aún no va firmada por Apple, y sin esa firma macOS no deja que se actualice sola. Descarga la nueva desde la web: tus datos se quedan donde están.' }),
   v('Descargando', { estado: 'descargando', version: '0.3.0', porcentaje: 42 }),
   v('Lista para reiniciar', { estado: 'lista', version: '0.3.0', notas: NOTAS, taller: 0 }),
   v('Lista, con el Taller trabajando', { estado: 'lista', version: '0.3.0', notas: NOTAS, taller: 2 }),

@@ -10,7 +10,7 @@ import { isElectron } from './bridge'
 
 export type { Canal, Causa, EstadoActualizar, Faro, ResultadoOpinion, TipoOpinion, VistaCuenta, Yo }
 /** Las páginas del Faro que la app puede abrir en tu navegador. */
-export type PaginaAbrir = 'conectar' | 'cuenta' | 'sesiones'
+export type PaginaAbrir = 'conectar' | 'cuenta' | 'sesiones' | 'descargas'
 export type InfoEdicion = { edicion: Edicion; nombre: string; version: string; empaquetada: boolean }
 export type Entrada = { ok: true; user_code: string; verification_uri_complete: string; abierto: boolean } | { ok: false; motivo: string }
 export type CambioFaro = { ok: true; faro: Faro; cuenta: VistaCuenta } | { ok: false; motivo: string }

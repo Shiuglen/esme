@@ -3,7 +3,7 @@ import type { EstadoActualizar } from '../lib/faro'
 import { codigoParaLeer, hace, nombreCanal, quedan, vistaActualizar, vistaFuera } from './cuenta-textos'
 
 const AHORA = Date.UTC(2026, 9, 31, 12)
-const base = { actual: '0.2.0', canal: 'estable', canales: ['estable'], comprobado: null, instalable: true } as const
+const base = { actual: '0.2.0', canal: 'estable', canales: ['estable'], comprobado: null, instalable: true, web: null } as const
 const e = (f: Partial<EstadoActualizar> & { estado: EstadoActualizar['estado'] }) => ({ ...base, ...f }) as EstadoActualizar
 
 describe('hace', () => {
@@ -35,6 +35,11 @@ describe('las actualizaciones, contadas', () => {
     const desdeCodigo = vistaActualizar(e({ estado: 'disponible', version: '0.3.0', notas: '', instalable: false }), AHORA)
     expect(desdeCodigo.accion).toMatchObject({ tipo: 'descargar', desactivada: true })
     expect(desdeCodigo.detalle).toMatch(/git/)
+  })
+  it('si esta Esme se actualiza desde la web (macOS sin firmar), el botón lleva a la web y dice por qué', () => {
+    const v = vistaActualizar(e({ estado: 'disponible', version: '0.3.0', notas: '', web: 'Sin la firma de Apple, desde la web.' }), AHORA)
+    expect(v).toMatchObject({ titulo: 'Hay una versión nueva: 0.3.0', detalle: 'Sin la firma de Apple, desde la web.', accion: { tipo: 'web', texto: 'Descargar desde la web' }, tono: 'atencion' })
+    expect(v.accion?.desactivada).toBeFalsy()
   })
   it('descargando enseña el progreso', () => {
     expect(vistaActualizar(e({ estado: 'descargando', version: '0.3.0', porcentaje: 42 }), AHORA)).toMatchObject({ titulo: 'Descargando 0.3.0…', progreso: 42, accion: null })

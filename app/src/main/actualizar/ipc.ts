@@ -9,6 +9,7 @@ import type { Edicion } from '../edicion'
 import { tareasVivas } from '../ipc-taller'
 import { crearActualizar, type DatosGuardados, type Motor } from './actualizar'
 import { cargarMotor } from './actualizador'
+import { motivoWebMac } from './firma-mac'
 import { instalacionDe, sistemaDe } from './instalacion'
 
 const PRIMERA_MS = 30_000
@@ -32,6 +33,11 @@ export function registerActualizar(o: { edicion: Edicion }) {
     motor ??= cargarMotor({ carpeta: join(datos, 'actualizar'), cache: `${o.edicion}-actualizaciones` }).catch((e) => { motor = null; throw e })
     return motor
   }
+  // En macOS, una vez al arrancar: si la app no va firmada para que Squirrel la instale, la nueva se baja desde la web.
+  let web: string | null = null
+  const comprobada = process.platform === 'darwin' && app.isPackaged
+    ? motivoWebMac(process.execPath).then((m) => { web = m })
+    : Promise.resolve()
   const act = crearActualizar({
     edicion: o.edicion, version: app.getVersion(), sistema: sistemaDe(process.platform, process.arch), instalable: app.isPackaged,
     llaves: () => CLAVES_VERSIONES, faro: () => faroActual().url, http: fetch,
@@ -42,12 +48,13 @@ export function registerActualizar(o: { edicion: Edicion }) {
     motor: cargar,
     taller: tareasVivas,
     alCambiar: (e) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('actualizar:cambio', e) },
+    porLaWeb: () => web,
   })
   alCambiarCuenta(() => { act.cuentaCambio() })
 
   ipcMain.handle('actualizar:estado', () => act.estado())
-  ipcMain.handle('actualizar:buscar', () => act.buscar())
-  ipcMain.handle('actualizar:descargar', () => act.descargar())
+  ipcMain.handle('actualizar:buscar', async () => { await comprobada; return act.buscar() })
+  ipcMain.handle('actualizar:descargar', async () => { await comprobada; return act.descargar() })
   ipcMain.handle('actualizar:instalar', () => act.instalar())
   ipcMain.handle('actualizar:canal', () => act.canal())
   ipcMain.handle('actualizar:ponerCanal', (_e, c: unknown) => act.ponerCanal(c))
