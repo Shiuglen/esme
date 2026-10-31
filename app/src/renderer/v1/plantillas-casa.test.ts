@@ -21,12 +21,13 @@ describe('las plantillas de casa de la v1', () => {
       }
     })
   }
-  it('lo que es solo de la app (el carácter, las etiquetas de cada orden y la memoria de partida) no viaja en el manifiesto', () => {
+  it('el manifiesto del kit ya no quita nada: carácter, recuerdos y las tags de cada tarea viajan enteros (PR #4 del kit)', () => {
     for (const p of PLANTILLAS_CASA) {
-      const m = manifiestoDe(p) as Record<string, unknown>
-      for (const k of ['caracter', 'etiquetas', 'memoria']) expect(m, `${p.id}: ${k}`).not.toHaveProperty(k)
-      expect(m.contributes).toEqual(p.contributes)
-      expect(m.oficio).toEqual(p.oficio)
+      const m = manifiestoDe(p)
+      expect(m).toBe(p)
+      for (const k of ['caracter', 'recuerdos', 'oficio', 'contributes']) expect(m, `${p.id}: ${k}`).toHaveProperty(k)
+      expect(m).not.toHaveProperty('etiquetas')
+      expect(m).not.toHaveProperty('memoria')
     }
   })
   it('el carácter de cada plantilla se lee sin un solo error (letra, densidad, movimiento, vocabulario y equipo)', () => {
@@ -36,12 +37,25 @@ describe('las plantillas de casa de la v1', () => {
       expect(r.caracter, p.id).toEqual(p.caracter)
     }
   })
-  it('las etiquetas de cada orden son kebab-case, de un comando que existe, y caen en una sección de su oficio (si no, la tarea no se vería)', () => {
-    for (const p of PLANTILLAS_CASA) for (const [orden, etiquetas] of Object.entries(p.etiquetas)) {
-      expect(p.contributes.commands.map((c) => c.id)).toContain(orden)
-      for (const e of etiquetas) {
+  it('las tags de cada tarea son kebab-case y caen en una sección de su oficio (si no, la tarea no se vería)', () => {
+    for (const p of PLANTILLAS_CASA) for (const t of p.contributes.tasks) {
+      for (const e of t.tags ?? []) {
         expect(e).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-        expect(p.oficio.secciones.map((x) => x.filtro), `${p.id}/${orden}`).toContain(`etiqueta:${e}`)
+        expect(p.oficio.secciones.map((x) => x.filtro), `${p.id}/${t.id}`).toContain(`etiqueta:${e}`)
+      }
+    }
+  })
+  it('los recuerdos de partida tienen id kebab, texto de una línea (1-280) y, si traen tipo, uno válido; sin repetir id ni texto', () => {
+    for (const p of PLANTILLAS_CASA) {
+      expect(p.recuerdos.length, p.id).toBeLessThanOrEqual(20)
+      const ids = new Set<string>(); const textos = new Set<string>()
+      for (const r of p.recuerdos) {
+        expect(r.id, p.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+        expect(r.texto.length, `${p.id}/${r.id}`).toBeGreaterThan(0); expect(r.texto.length).toBeLessThanOrEqual(280)
+        expect(r.texto, `${p.id}/${r.id}`).not.toMatch(/\n/)
+        if (r.tipo) expect(['nota', 'decision', 'preferencia'], `${p.id}/${r.id}`).toContain(r.tipo)
+        expect(ids.has(r.id), `${p.id}: id ${r.id} repetido`).toBe(false); ids.add(r.id)
+        const t = r.texto.toLowerCase(); expect(textos.has(t), `${p.id}: texto repetido`).toBe(false); textos.add(t)
       }
     }
   })
@@ -51,8 +65,8 @@ describe('las plantillas de casa de la v1', () => {
       expect(p.success.task, p.id).not.toMatch(/[[{]/)
     }
   })
-  it('la de auditoría lo dice en su descripción, su rumbo y su memoria: solo con permiso firmado', () => {
+  it('la de auditoría lo dice en su descripción, su rumbo y sus recuerdos de partida: solo con permiso firmado', () => {
     const a = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.auditoria')!
-    for (const t of [a.description, a.settings.rumbo, a.memoria.join(' ')]) expect(t.toLowerCase()).toMatch(/firmad/)
+    for (const t of [a.description, a.settings.rumbo, a.recuerdos.map((r) => r.texto).join(' ')]) expect(t.toLowerCase()).toMatch(/firmad/)
   })
 })

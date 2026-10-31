@@ -68,20 +68,22 @@ export function leerPropuesta(texto: string, yo: string): Propuesta {
     if (!t) problemas.push(`el comando «${c.id}» lanza «${c.task}», que no es una tarea de la propuesta`)
     else problemas.push(...problemasDeOrden(t).map((p) => `la orden «${c.id}»: ${p}`))
   }
-  // etiquetas por comando: kebab, de un comando que existe
+  // etiquetas por comando (kebab, de un comando que existe): se guardan como `tags` de la tarea que lanza ese comando
   const etiquetas: Record<string, string[]> = {}
   for (const [cmd, et] of Object.entries(esObj(x.etiquetas) ? x.etiquetas : {})) {
-    if (!comandos.some((c) => c.id === cmd)) { problemas.push(`etiquetas: «${cmd}» no es un comando de la propuesta`); continue }
+    const comando = comandos.find((c) => c.id === cmd)
+    if (!comando) { problemas.push(`etiquetas: «${cmd}» no es un comando de la propuesta`); continue }
     const lista = (Array.isArray(et) ? et : []).filter((e): e is string => typeof e === 'string' && KEBAB.test(e))
-    if (lista.length) etiquetas[cmd] = [...new Set(lista)]
+    if (lista.length) etiquetas[comando.task] = [...new Set([...(etiquetas[comando.task] ?? []), ...lista])]
   }
   if (problemas.length) return { ok: false, problemas }
   const { oficio } = leerOficio(x.oficio), { caracter } = leerCaracter(x.caracter)
   const plantilla: PlantillaCasa = {
     schema_version: 2, id: `esme.${yo}.${(x.name as string).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)}`,
     version: '1.0.0', kind: 'template', name: x.name as string, description: x.description as string, author: yo, license: 'MIT',
-    contributes: { tasks: tareas, commands: comandos }, settings: { rumbo: x.description as string },
-    success: { task: (success.task as string).trim() }, oficio, caracter, etiquetas, memoria: [],
+    contributes: { tasks: tareas.map((t) => (etiquetas[t.id] ? { ...t, tags: etiquetas[t.id] } : t)), commands: comandos },
+    settings: { rumbo: x.description as string },
+    success: { task: (success.task as string).trim() }, oficio, caracter, recuerdos: [],
   }
   return { ok: true, plantilla }
 }
