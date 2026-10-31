@@ -5,6 +5,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto'
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import { describe, expect, it } from 'vitest'
 import { crearLlave } from '../../src/cuentas/llaves-api.ts'
+import { GRACIA_REFRESCO_MS } from '../../src/cuentas/sesiones.ts'
 import { cambiarPapel, porCorreo } from '../../src/cuentas/usuarios.ts'
 import { firmarManifiesto, idLlave, leerManifiesto, sha256Hex, type Manifiesto } from '../../src/nucleo/manifiesto.ts'
 import { cubo } from '../../src/versiones/versiones.ts'
@@ -78,11 +79,44 @@ describe('conectar Esme (RFC 8628)', () => {
     const t1 = await conectar(f, n)
     const t2 = await (await f.pedir('/v1/token', form({ grant_type: 'refresh_token', refresh_token: t1.refresh_token }))).json() as { refresh_token: string; access_token: string }
     expect(t2.refresh_token).not.toBe(t1.refresh_token)
+    f.avanzar(GRACIA_REFRESCO_MS + 1)
     const robado = await f.pedir('/v1/token', form({ grant_type: 'refresh_token', refresh_token: t1.refresh_token }))
     expect(await robado.json()).toMatchObject({ error: 'invalid_grant', mensaje: expect.stringMatching(/ya se había usado/) })
     expect(await (await f.pedir('/v1/token', form({ grant_type: 'refresh_token', refresh_token: t2.refresh_token }))).json()).toMatchObject({ error: 'invalid_grant' })
     // Y el token de acceso de esa sesión deja de valer al momento (el Faro mira la sesión en cada petición).
     expect((await f.pedir('/v1/yo', { headers: { authorization: `Bearer ${t2.access_token}` } })).status).toBe(401)
+  })
+
+  it('si la respuesta del refresco se pierde, repetirlo enseguida no desconecta (y lo descartado sigue vigilado)', async () => {
+    const f = montar()
+    const n = f.navegador()
+    await n.entrarConCodigo(f, 'ana@ejemplo.com')
+    const t1 = await conectar(f, n)
+    const refrescar = (rt: string) => f.pedir('/v1/token', form({ grant_type: 'refresh_token', refresh_token: rt }))
+    // La app manda t1, el Faro rota a t2… y la respuesta no llega (la red se cortó). La app reintenta con t1.
+    const perdido = await (await refrescar(t1.refresh_token)).json() as { refresh_token: string }
+    f.avanzar(5_000)
+    const r = await refrescar(t1.refresh_token)
+    expect(r.status).toBe(200)
+    const t3 = await r.json() as { refresh_token: string; access_token: string }
+    expect(t3.refresh_token).not.toBe(perdido.refresh_token)
+    expect((await f.pedir('/v1/yo', { headers: { authorization: `Bearer ${t3.access_token}` } })).status).toBe(200)
+    // Si el que se «perdió» aparece después, es que lo tenía otro: la sesión entera se cierra.
+    expect(await (await refrescar(perdido.refresh_token)).json()).toMatchObject({ error: 'invalid_grant', mensaje: expect.stringMatching(/ya se había usado/) })
+    expect(await (await refrescar(t3.refresh_token)).json()).toMatchObject({ error: 'invalid_grant' })
+  })
+
+  it('la gracia del refresco no se alarga reintentando: cuenta desde el primer cambio', async () => {
+    const f = montar()
+    const n = f.navegador()
+    await n.entrarConCodigo(f, 'ana@ejemplo.com')
+    const t1 = await conectar(f, n)
+    const refrescar = (rt: string) => f.pedir('/v1/token', form({ grant_type: 'refresh_token', refresh_token: rt }))
+    await refrescar(t1.refresh_token)
+    f.avanzar(GRACIA_REFRESCO_MS - 5_000)
+    expect((await refrescar(t1.refresh_token)).status).toBe(200)
+    f.avanzar(10_000)
+    expect(await (await refrescar(t1.refresh_token)).json()).toMatchObject({ error: 'invalid_grant', mensaje: expect.stringMatching(/ya se había usado/) })
   })
 
   it('cerrar la Esme desde la web la desconecta', async () => {

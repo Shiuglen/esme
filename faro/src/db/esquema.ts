@@ -194,4 +194,10 @@ export const MIGRACIONES: string[] = [
     creada_en integer not null
   );
   `,
+  // 3: la gracia del refresco (una respuesta perdida no desconecta) sin perder la detección de robo
+  `
+  alter table sesiones add column rotado_en integer;
+  alter table sesiones add column descartado_hash text;
+  create index sesiones_descartado on sesiones(descartado_hash);
+  `,
 ]
