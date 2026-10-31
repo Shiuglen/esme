@@ -75,12 +75,13 @@ describe('entrar desde la app (RFC 8628)', () => {
     expect(JSON.parse(m.guardado.v!)).toEqual({ faro: FARO, refresco: 'refresco-1', yo: ANA })
     expect(JSON.stringify(JSON.parse(m.guardado.v!))).not.toContain('acceso-1')
     expect(m.cambios).toContain('dentro')
+    expect(v).not.toHaveProperty('causa')
   })
   it('si dices que no, o el código caduca, para y lo dice', async () => {
-    for (const [error, frase] of [['access_denied', /dijiste que no/i], ['expired_token', /caducó/]] as const) {
+    for (const [error, frase, causa] of [['access_denied', /dijiste que no/i, 'denegado'], ['expired_token', /caducó/, 'caducado']] as const) {
       const m = montar({ rutas: { '/v1/dispositivo/codigo': () => json(200, CODIGO), '/v1/dispositivo/token': () => json(400, { error }) } })
       await m.cuenta.entrar(); await m.cuenta.enCurso()
-      expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(frase) })
+      expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(frase), causa })
       expect(m.guardado.v).toBeUndefined()
     }
   })
@@ -88,7 +89,7 @@ describe('entrar desde la app (RFC 8628)', () => {
     const m = montar({ rutas: { '/v1/dispositivo/codigo': () => json(200, { ...CODIGO, expires_in: 12 }), '/v1/dispositivo/token': () => json(400, { error: 'authorization_pending' }) } })
     await m.cuenta.entrar(); await m.cuenta.enCurso()
     expect(m.esperas.length).toBeLessThanOrEqual(3)
-    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/caducó/) })
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/caducó/), causa: 'caducado' })
   })
   it('sin red durante el sondeo, sigue intentándolo', async () => {
     let i = 0
@@ -155,20 +156,20 @@ describe('el token de acceso', () => {
     const m = montar({ guardado: memoria(sesion), rutas: { '/v1/token': () => json(400, { error: 'invalid_grant' }) } })
     expect(await m.cuenta.token()).toBeNull()
     expect(m.guardado.v).toBeUndefined()
-    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/sesión se cerró/) })
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/sesión se cerró/), causa: 'revocada' })
     expect(m.cambios).toContain('fuera')
   })
   it('sin red, la sesión se queda (lo tuyo funciona sin red) y se avisa', async () => {
     const m = montar({ guardado: memoria(sesion), rutas: { '/v1/token': () => { throw new Error('ENOTFOUND') } } })
     expect(await m.cuenta.token()).toBeNull()
     expect(JSON.parse(m.guardado.v!).refresco).toBe('refresco-0')
-    expect(m.cuenta.vista()).toMatchObject({ estado: 'dentro', yo: ANA, aviso: expect.stringMatching(/no se llega al Faro/i) })
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'dentro', yo: ANA, aviso: expect.stringMatching(/no se llega al Faro/i), causa: 'sin-red' })
   })
   it('una sesión de otro Faro no vale con este', async () => {
     const m = montar({ guardado: memoria({ ...sesion, faro: 'https://otro.esme.app' }), rutas: { '/v1/token': () => json(200, tokens(1)) } })
     expect(await m.cuenta.token()).toBeNull()
     expect(m.pedidos).toHaveLength(0)
-    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/otro Faro/) })
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/otro Faro/), causa: 'otro-faro' })
   })
   it('sin cuenta no hay token', async () => {
     const m = montar({ rutas: {} })
@@ -189,7 +190,7 @@ describe('salir', () => {
   it('sin red, sale de aquí igual y dice que el Faro no se enteró', async () => {
     const m = montar({ guardado: memoria(sesion), rutas: { '/v1/token': () => json(200, tokens(1)), '/v1/salir': () => { throw new Error('ECONNREFUSED') } } })
     const v = await m.cuenta.salir()
-    expect(v).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/web/) })
+    expect(v).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/web/), causa: 'no-revocada' })
     expect(m.guardado.v).toBeUndefined()
   })
   it('a mitad de entrar, salir también para el sondeo', async () => {

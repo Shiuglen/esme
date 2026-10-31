@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { faroDe, FARO_POR_DEFECTO, guardarFaro, leerFaroGuardado, validarFaro } from './faro'
+import { enlaceDelFaro, faroDe, FARO_POR_DEFECTO, guardarFaro, leerFaroGuardado, validarFaro } from './faro'
 
 describe('una dirección de Faro', () => {
   it('por internet, solo https', () => {
@@ -57,5 +57,13 @@ describe('la dirección guardada', () => {
     guardarFaro(fichero, null)
     expect(leerFaroGuardado(fichero)).toBeNull()
     expect(JSON.parse(readFileSync(fichero, 'utf8'))).toEqual({ alCerrar: 'siempre' })
+  })
+})
+
+describe('los enlaces a la web del Faro', () => {
+  it('solo a sus páginas conocidas, en el mismo Faro', () => {
+    expect(enlaceDelFaro('https://faro.esme.app', 'cuenta')).toBe('https://faro.esme.app/cuenta')
+    expect(enlaceDelFaro('https://faro.esme.app', 'sesiones')).toBe('https://faro.esme.app/cuenta#sesiones')
+    expect(enlaceDelFaro('https://faro.esme.app', 'otra' as never)).toBeNull()
   })
 })
