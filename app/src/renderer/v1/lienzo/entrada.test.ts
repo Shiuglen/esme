@@ -27,5 +27,8 @@ describe('el teclado solo traduce a intenciones (como harán la voz y los gestos
   })
   it('una letra suelta no hace nada (se está escribiendo)', () => {
     expect(accionDeTecla(t('a'), { piezas: ['a'] })).toBeNull()
+    // con Ctrl, solo los atajos de la lista: Ctrl+Supr o Ctrl+Flecha son del sistema, no del lienzo
+    expect(accionDeTecla(t('Delete', { ctrl: true }), { piezas: ['a'] })).toBeNull()
+    expect(accionDeTecla(t('ArrowRight', { ctrl: true }), { piezas: ['a'] })).toBeNull()
   })
 })

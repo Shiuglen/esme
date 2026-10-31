@@ -7,13 +7,13 @@ export type Oficio = { piel?: string; secciones: Seccion[]; ordenes: string[] }
 
 /** Las vistas que conoce el kit; una que no esté aquí no vale. (`esme.proyectos` va también en la lista del kit:
  *  claude/paquetes-oficio.) */
-export const VISTAS_KIT = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.mesa', 'esme.proyectos'] as const
+export const VISTAS_KIT = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.lienzo', 'esme.proyectos'] as const
 /** Las que listan tareas: las únicas que admiten un filtro. */
 export const VISTAS_CON_FILTRO = ['esme.hoy', 'esme.tareas'] as const
 /** La que se enseña cuando esta app aún no tiene una vista de la lista. */
 export const VISTA_DE_RESERVA = 'esme.tareas'
-/** Las que esta app sabe pintar hoy (la Mesa llega en la fase 5). */
-export const VISTAS_DE_LA_APP: readonly string[] = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.proyectos']
+/** Las que esta app sabe pintar hoy. (`esme.lienzo` sustituye a la Mesa, 31-oct: spec 2026-10-31-lienzo.) */
+export const VISTAS_DE_LA_APP: readonly string[] = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.proyectos', 'esme.lienzo']
 export const ESTADOS_FILTRO = ['te-necesita', 'en-marcha', 'terminado', 'quieto'] as const
 export const MAX_SECCIONES = 12, MAX_ORDENES = 40, MAX_LARGO = 32
 

@@ -71,4 +71,21 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
       { id: 'agenda', nombre: 'Agenda', puesto: 'vigila los plazos' }],
     etiquetas: { burofax: ['escrito'], jurisprudencia: ['jurisprudencia'] },
     memoria: [] },
+  // la plantilla estrella (spec 2026-10-31-lienzo): pensar en el espacio, y que las uniones con orden trabajen
+  { ...base, id: 'esme.casa.lienzo', name: 'Lienzo', description: 'Para pensar en el espacio: notas, uniones con nombre y flujos que Esme convierte en trabajo.',
+    contributes: {
+      tasks: [
+        { id: 'investigar', title: 'Investigar un tema', prompt: 'Investiga {{tema}} y devuélveme lo esencial en notas cortas, una idea por nota, con su fuente.',
+          inputs: [{ key: 'tema', description: 'qué quieres entender', type: 'text' }] },
+        { id: 'plan', title: 'Convertir ideas en un plan', prompt: 'Convierte estas ideas en un plan de pasos concretos, con quién hace cada uno y qué falta decidir: {{ideas}}',
+          inputs: [{ key: 'ideas', description: 'las ideas, como las tienes', type: 'text' }] }],
+      commands: [{ id: 'investigar', title: 'Investigar un tema', task: 'investigar' }, { id: 'plan', title: 'Convertir ideas en un plan', task: 'plan' }] },
+    settings: { rumbo: 'Ayudarme a pensar: unir lo que se parece, señalar lo que choca y convertir lo decidido en trabajo.' },
+    success: { task: 'Mira los ficheros de mi carpeta de trabajo y dame las cinco ideas principales que hay en ella, una por línea, para empezar un lienzo con ellas.' },
+    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo' },
+      { id: 'trabajo', nombre: 'Lo que hacen los flujos', vista: 'esme.tareas', filtro: 'etiqueta:lienzo' }, { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }],
+      ordenes: ['investigar', 'plan'] },
+    equipo: [{ id: 'esme', nombre: 'Esme', puesto: 'une, sugiere y ejecuta los flujos' }],
+    etiquetas: { investigar: ['lienzo'], plan: ['lienzo'] },
+    memoria: [] },
 ]

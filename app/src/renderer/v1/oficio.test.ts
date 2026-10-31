@@ -67,9 +67,13 @@ describe('el oficio de una plantilla: las secciones que monta en el rail', () =>
     expect(r.oficio.secciones.map((s) => s.id)).toEqual(['hoy'])
   })
   it('una vista de la lista que esta app aún no tiene se enseña con la de reserva, con aviso', () => {
-    const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'mesa', nombre: 'Mesa', vista: 'esme.mesa' }] }, ['esme.hoy', 'esme.tareas'])
-    expect(r.oficio.secciones[1]).toEqual({ id: 'mesa', nombre: 'Mesa', vista: VISTA_DE_RESERVA })
-    expect(r.errores).toEqual([`oficio.secciones[1]: esta app aún no tiene la vista «esme.mesa»: se enseña ${VISTA_DE_RESERVA}`])
+    const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo' }] }, ['esme.hoy', 'esme.tareas'])
+    expect(r.oficio.secciones[1]).toEqual({ id: 'lienzo', nombre: 'Lienzo', vista: VISTA_DE_RESERVA })
+    expect(r.errores).toEqual([`oficio.secciones[1]: esta app aún no tiene la vista «esme.lienzo»: se enseña ${VISTA_DE_RESERVA}`])
+  })
+  it('el Lienzo sustituye a la Mesa: esme.lienzo es de la lista y esta app lo pinta; esme.mesa ya no vale', () => {
+    expect(leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo' }] }).errores).toEqual([])
+    expect(leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'mesa', nombre: 'Mesa', vista: 'esme.mesa' }] }).oficio.secciones.map((s) => s.id)).toEqual(['hoy'])
   })
   it('una clave de más en el oficio o en una sección es un error (el oficio es cerrado)', () => {
     const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'a', nombre: 'A', vista: 'esme.tareas', icono: 'x' }], ordenes: [], colores: {} })
