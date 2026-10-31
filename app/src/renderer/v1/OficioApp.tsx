@@ -13,8 +13,8 @@ import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from 
 import { debeVerBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida } from './interfaz'
 import { Bienvenida } from './Bienvenida'
 import type { Seccion } from './oficio'
-import type { OrdenPlantilla, PlantillaCasa } from './plantillas-casa'
-import { componerOrden, filtrarTareas } from './orden'
+import type { PlantillaCasa } from './plantillas-casa'
+import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
 
 const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado hoy', quieto: 'Quieto' }
 const URGENCIA = ['esperando', 'error', 'trabajando', 'preparando', 'lista', 'parada'] as const
@@ -110,7 +110,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
-  const [orden, setOrden] = useState<OrdenPlantilla | null>(null)
+  const [orden, setOrden] = useState<{ comando: ComandoPlantilla; tarea: TareaPlantilla } | null>(null)
   const [valores, setValores] = useState<Record<string, string>>({})
   const [errores, setErrores] = useState<Record<string, string>>({})
   const campo = useRef<HTMLInputElement>(null)
@@ -118,20 +118,26 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
   }, [])
-  const ordenes = p.plantilla.contributes.commands.filter((c) => p.plantilla.oficio.ordenes.includes(c.id))
+  // cada orden del oficio es un comando que lanza una tarea con sus campos (la forma del kit); las de un paquete que se usa
+  // llegarán cuando la app resuelva paquetes (fase 4): hoy solo se listan las que la propia plantilla trae
+  const ordenes = p.plantilla.oficio.ordenes.flatMap((id) => {
+    const comando = p.plantilla.contributes.commands.find((c) => c.id === id), tarea = comando && p.plantilla.contributes.tasks.find((t) => t.id === comando.task)
+    return comando && tarea ? [{ comando, tarea }] : []
+  })
   // lo que encargas dentro de una sección filtrada lleva su etiqueta: así aparece donde lo pediste
   const conSeccion = (e: string[] = []) => { const l = p.etiquetaSeccion && !e.includes(p.etiquetaSeccion) ? [...e, p.etiquetaSeccion] : e; return l.length ? l : undefined }
   const enviar = () => { const t = texto.trim(); if (!t || t.startsWith('/')) return; p.onEncargar(t, conSeccion()); setTexto(''); setMenu(null) }
-  const elegir = (o: OrdenPlantilla) => {
+  const etiquetasDe = (comando: ComandoPlantilla) => conSeccion(p.plantilla.etiquetas[comando.id])
+  const elegir = (o: { comando: ComandoPlantilla; tarea: TareaPlantilla }) => {
     setMenu(null)
-    if (!o.campos?.length) { p.onEncargar(o.prompt, conSeccion(o.etiquetas)); return }
-    setTexto(''); setOrden(o); setErrores({}); setValores(Object.fromEntries(o.campos.map((c) => [c.key, c.tipo === 'eleccion' ? c.opciones?.[0] ?? '' : ''])))
+    if (!o.tarea.inputs?.length) { p.onEncargar(o.tarea.prompt, etiquetasDe(o.comando)); return }
+    setTexto(''); setOrden(o); setErrores({}); setValores(valoresDePartida(o.tarea))
   }
   const encargarOrden = () => {
     if (!orden) return
-    const r = componerOrden(orden, valores)
+    const r = componerOrden(orden.tarea, valores)
     if (!r.ok) { setErrores(r.errores); return }
-    p.onEncargar(r.texto, conSeccion(orden.etiquetas)); setOrden(null); setValores({}); setErrores({})
+    p.onEncargar(r.texto, etiquetasDe(orden.comando)); setOrden(null); setValores({}); setErrores({})
   }
   return (
     <header className="relative flex items-center gap-3 border-b border-linea px-4">
@@ -169,26 +175,26 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
         </div>
         {menu === 'ordenes' && (
           <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
-            {ordenes.length ? ordenes.filter((o) => (`/${o.id} ${o.title}`).toLowerCase().includes(texto.slice(1).toLowerCase())).map((o) => (
-              <button key={o.id} type="button" role="option" aria-selected={false} onClick={() => elegir(o)}
+            {ordenes.length ? ordenes.filter((o) => (`/${o.comando.id} ${o.comando.title}`).toLowerCase().includes(texto.slice(1).toLowerCase())).map((o) => (
+              <button key={o.comando.id} type="button" role="option" aria-selected={false} onClick={() => elegir(o)}
                 className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
-                <span className="text-[13.5px] text-texto">/{o.id} <span className="text-texto-2">{o.title}</span></span>
-                <span className="truncate text-[12px] text-texto-3">{o.prompt.replace(/\{([a-z0-9-]+)\}/g, '…')}</span>
+                <span className="text-[13.5px] text-texto">/{o.comando.id} <span className="text-texto-2">{o.comando.title}</span></span>
+                <span className="truncate text-[12px] text-texto-3">{o.tarea.prompt.replace(/\{\{\s*[^{}]*?\s*\}\}/g, '…')}</span>
               </button>
             )) : <span className="px-3 py-2 text-[13px] text-texto-3">Esta plantilla no trae órdenes.</span>}
           </div>
         )}
         {orden && (
-          <form aria-label={orden.title} onSubmit={(e) => { e.preventDefault(); encargarOrden() }} onKeyDown={(e) => { if (e.key === 'Escape') setOrden(null) }}
+          <form aria-label={orden.comando.title} onSubmit={(e) => { e.preventDefault(); encargarOrden() }} onKeyDown={(e) => { if (e.key === 'Escape') setOrden(null) }}
             className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-3 rounded-3 border border-linea bg-s1 p-4 shadow-flotante">
-            <span className="text-[13.5px] text-texto">/{orden.id} <span className="text-texto-2">{orden.title}</span></span>
-            {orden.campos?.map((c) => (
+            <span className="text-[13.5px] text-texto">/{orden.comando.id} <span className="text-texto-2">{orden.comando.title}</span></span>
+            {orden.tarea.inputs?.map((c) => (
               <label key={c.key} className="grid gap-1 text-[12.5px] text-texto-2">
                 {c.description.charAt(0).toUpperCase() + c.description.slice(1)}
-                {c.tipo === 'eleccion'
-                  ? <select id={`orden-${orden.id}-${c.key}`} value={valores[c.key] ?? ''} onChange={(e) => setValores((v) => ({ ...v, [c.key]: e.target.value }))}
-                      className="h-9 rounded-2 border border-linea bg-fondo px-2 text-[13.5px] text-texto">{c.opciones?.map((x) => <option key={x}>{x}</option>)}</select>
-                  : <input id={`orden-${orden.id}-${c.key}`} inputMode={c.tipo === 'numero' ? 'decimal' : undefined} value={valores[c.key] ?? ''}
+                {c.type === 'choice'
+                  ? <select id={`orden-${orden.comando.id}-${c.key}`} value={valores[c.key] ?? ''} onChange={(e) => setValores((v) => ({ ...v, [c.key]: e.target.value }))}
+                      className="h-9 rounded-2 border border-linea bg-fondo px-2 text-[13.5px] text-texto">{c.options?.map((x) => <option key={x}>{x}</option>)}</select>
+                  : <input id={`orden-${orden.comando.id}-${c.key}`} inputMode={c.type === 'number' ? 'decimal' : undefined} value={valores[c.key] ?? ''}
                       onChange={(e) => setValores((v) => ({ ...v, [c.key]: e.target.value }))} aria-invalid={!!errores[c.key]}
                       className={cn('h-9 rounded-2 border bg-fondo px-3 text-[13.5px] text-texto outline-none focus:border-acento', errores[c.key] ? 'border-peligro' : 'border-linea')} />}
                 {errores[c.key] && <span className="text-[12px] text-peligro">{errores[c.key]}</span>}
