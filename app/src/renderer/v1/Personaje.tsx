@@ -8,17 +8,20 @@ import type { Gesto } from './gestos-esme'
 export type PersonajeForma = 'gota' | 'luz' | 'trazo' | 'particulas'
 export const FORMAS_PERSONAJE: PersonajeForma[] = ['gota', 'luz', 'trazo', 'particulas']
 
-export function Personaje({ gesto, tam = 26, forma = 'gota' }: { gesto: Gesto; tam?: number; forma?: PersonajeForma }) {
+// Esme se entibia cuando te necesita o celebra: color cálido (atención/éxito) en esos dos gestos, frío (acento) en reposo y al trabajar.
+const COLOR: Record<Gesto, string> = { quieta: 'var(--acento)', respira: 'var(--acento)', asoma: 'var(--atencion)', celebra: 'var(--exito)' }
+
+export function Personaje({ gesto, tam = 26, forma = 'trazo' }: { gesto: Gesto; tam?: number; forma?: PersonajeForma }) {
   const Cuerpo = { gota: Gota, luz: Luz, trazo: Trazo, particulas: Particulas }[forma]
   return (
     <span className={`es-personaje es-${gesto} es-f-${forma} relative inline-grid shrink-0 place-items-center`} style={{ width: tam, height: tam }} aria-hidden>
       <style>{CSS}</style>
-      <Cuerpo gesto={gesto} tam={tam} />
+      <Cuerpo gesto={gesto} tam={tam} col={COLOR[gesto]} />
     </span>
   )
 }
 
-type Props = { gesto: Gesto; tam: number }
+type Props = { gesto: Gesto; tam: number; col: string }
 
 // (a) LA GOTA: una gota de tinta con ojos. La punta arriba, un poco ladeada, con brillo de tinta fresca.
 function Gota({ gesto, tam }: Props) {
@@ -38,35 +41,40 @@ function Gota({ gesto, tam }: Props) {
 }
 
 // (b) LUZ PURA: sin figura. Un halo que late y se abre; la muesca se ilumina. Quieta, una brasa tenue.
-function Luz({ gesto, tam }: Props) {
+function Luz({ gesto, tam, col }: Props) {
   return (
     <svg viewBox="0 0 26 26" width={tam} height={tam} className="es-cuerpo overflow-visible">
-      <defs>
-        <radialGradient id="es-luz-g" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--acento)" stopOpacity="0.95" />
-          <stop offset="55%" stopColor="var(--acento)" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="var(--acento)" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle className="es-halo" cx="13" cy="13" r="12" fill="url(#es-luz-g)" />
-      <circle className="es-nucleo" cx="13" cy="13" r="3.4" fill="var(--acento)" />
-      {gesto === 'celebra' && <circle className="es-anillo" cx="13" cy="13" r="6" fill="none" stroke="var(--acento)" strokeWidth="1.6" />}
+      <radialGradient id={`es-luz-${gesto}`} cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor={col} stopOpacity="0.95" />
+        <stop offset="55%" stopColor={col} stopOpacity="0.45" />
+        <stop offset="100%" stopColor={col} stopOpacity="0" />
+      </radialGradient>
+      <circle className="es-halo" cx="13" cy="13" r="12" fill={`url(#es-luz-${gesto})`} />
+      <circle className="es-nucleo" cx="13" cy="13" r="3.4" fill={col} />
+      {gesto === 'celebra' && <circle className="es-anillo" cx="13" cy="13" r="6" fill="none" stroke={col} strokeWidth="1.6" />}
     </svg>
   )
 }
 
-// (c) TRAZO VIVO: una sola línea que se dibuja y se reorganiza. Quieta, un lazo sereno; al asomar, sube; al celebrar, florece.
+// (c) TRAZO VIVO: una sola línea que se reorganiza. Cada postura se LEE sin movimiento (decisión de operador, 31-oct):
+//   · quieta  — un lazo cerrado y sereno;
+//   · respira — una línea ascendente ABIERTA y DISCONTINUA, con el extremo levantado (así se lee «trabajando» en estático);
+//   · asoma   — una línea que sube y se engancha hacia arriba, mirando a lo que te necesita;
+//   · celebra — un trazo completo que florece y remata en un punto.
 const TRAZOS: Record<Gesto, string> = {
-  quieta: 'M5 15 C8 9, 18 9, 21 15 C18 20, 8 20, 5 15',
-  respira: 'M5 16 C8 9, 12 9, 13 13 C14 17, 18 17, 21 11',
-  asoma: 'M5 18 C9 15, 11 8, 14 7 C18 6, 20 9, 21 12',
-  celebra: 'M4 16 C8 12, 10 20, 13 15 C16 10, 18 18, 22 13',
+  quieta: 'M5 14 C8 9, 18 9, 21 14 C18 19, 8 19, 5 14',
+  respira: 'M4 20 C8 18, 10 14, 13 12 C16 10, 18 7, 22 4',
+  asoma: 'M4 20 C7 18, 10 12, 13 9 C15 7, 15 4, 13 3',
+  celebra: 'M3 15 C7 10, 9 20, 13 15 C17 10, 19 18, 23 12',
 }
-function Trazo({ gesto, tam }: Props) {
+function Trazo({ gesto, tam, col }: Props) {
+  const trabajando = gesto === 'respira'
   return (
     <svg viewBox="0 0 26 26" width={tam} height={tam} className="es-cuerpo overflow-visible" fill="none">
-      <path className="es-linea" d={TRAZOS[gesto]} stroke="var(--acento)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" pathLength={100} />
-      {gesto === 'celebra' && <circle className="es-punto" cx="22" cy="13" r="1.9" fill="var(--acento)" />}
+      <path className="es-linea" d={TRAZOS[gesto]} stroke={col} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
+        pathLength={100} strokeDasharray={trabajando ? '7 5' : undefined} />
+      {gesto === 'celebra' && <circle className="es-punto" cx="23" cy="12" r="2" fill={col} />}
+      {gesto === 'asoma' && <circle className="es-punto" cx="13" cy="3" r="1.9" fill={col} />}
     </svg>
   )
 }
@@ -78,11 +86,11 @@ const NUBES: Record<Gesto, [number, number][]> = {
   asoma: [[16, 8], [13, 11], [18, 12], [12, 15], [16, 15]],
   celebra: [[13, 4], [5, 12], [21, 12], [8, 20], [18, 20]],
 }
-function Particulas({ gesto, tam }: Props) {
+function Particulas({ gesto, tam, col }: Props) {
   return (
     <svg viewBox="0 0 26 26" width={tam} height={tam} className="es-cuerpo overflow-visible">
       {NUBES[gesto].map(([cx, cy], i) => (
-        <circle key={i} className="es-punto" cx={cx} cy={cy} r="2" fill="var(--acento)" style={{ ['--i' as string]: i }} />
+        <circle key={i} className="es-punto" cx={cx} cy={cy} r="2" fill={col} style={{ ['--i' as string]: i }} />
       ))}
     </svg>
   )
