@@ -137,7 +137,7 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
                       <select value={s.filtro?.replace('etiqueta:', '') ?? ''} aria-label="Filtro por etiqueta" onChange={(e) => setSecciones(secciones.map((x, j) => (j === i ? { ...x, ...(e.target.value ? { filtro: `etiqueta:${e.target.value}` } : { filtro: undefined }) } : x)))}
                         className="rounded border border-linea bg-fondo px-1 py-0.5" disabled={s.vista !== 'esme.tareas' && s.vista !== 'esme.hoy'}>
                         <option value="">sin filtro</option>
-                        {[...new Set(Object.values(base.etiquetas).flat())].map((t) => <option key={t} value={t}>#{t}</option>)}
+                        {[...new Set(base.contributes.tasks.flatMap((t) => t.tags ?? []))].map((t) => <option key={t} value={t}>#{t}</option>)}
                       </select>
                     </div>
                   )}

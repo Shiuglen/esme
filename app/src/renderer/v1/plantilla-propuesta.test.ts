@@ -32,7 +32,9 @@ describe('crear una plantilla hablando: lo que Esme debe devolver', () => {
       expect(r.plantilla.oficio.secciones.map((s) => s.id)).toEqual(['hoy', 'obras', 'licencias'])
       expect(r.plantilla.caracter.equipo.map((m) => m.nombre)).toEqual(['Delineante', 'Trámites'])
       expect(r.plantilla.contributes.commands).toHaveLength(2)
-      expect(r.plantilla.etiquetas['memoria-obra']).toEqual(['obra'])
+      // las etiquetas de la propuesta (por comando) caen como tags de la tarea que lanza ese comando
+      expect(r.plantilla.contributes.tasks.find((t) => t.id === 'memoria-obra')?.tags).toEqual(['obra'])
+      expect(r.plantilla.recuerdos).toEqual([])
     }
   })
   it('el modelo acepta el JSON dentro de una valla de código (```json … ```)', () => {

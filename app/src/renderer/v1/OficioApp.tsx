@@ -177,7 +177,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   // lo que encargas dentro de una sección filtrada lleva su etiqueta: así aparece donde lo pediste
   const conSeccion = (e: string[] = []) => { const l = p.etiquetaSeccion && !e.includes(p.etiquetaSeccion) ? [...e, p.etiquetaSeccion] : e; return l.length ? l : undefined }
   const enviar = () => { const t = texto.trim(); if (!t || t.startsWith('/')) return; p.onEncargar(t, conSeccion()); setTexto(''); setMenu(null) }
-  const etiquetasDe = (comando: ComandoPlantilla) => conSeccion(p.plantilla.etiquetas[comando.id])
+  const etiquetasDe = (comando: ComandoPlantilla) => conSeccion(p.plantilla.contributes.tasks.find((t) => t.id === comando.task)?.tags)
   const elegir = (o: { comando: ComandoPlantilla; tarea: TareaPlantilla }) => {
     setMenu(null)
     if (!o.tarea.inputs?.length) { p.onEncargar(o.tarea.prompt, etiquetasDe(o.comando)); return }
@@ -376,9 +376,9 @@ function Equipo({ plantilla, tareas, motores, car }: { plantilla: PlantillaCasa;
           <span className="text-[13.5px] text-texto-2">{m.nombre} <span className="text-[12px] text-texto-3">· libre</span></span>
         </div>
       ))}
-      {plantilla.memoria.length > 0 && <>
+      {plantilla.recuerdos.length > 0 && <>
         <h2 className="m-0 mt-2 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Lo que ya sabe</h2>
-        <ul className="m-0 grid list-none gap-2 p-0">{plantilla.memoria.map((m) => <li key={m} className="rounded-2 bg-s1 px-3 py-2 text-[13px] text-texto-2">{m}</li>)}</ul>
+        <ul className="m-0 grid list-none gap-2 p-0">{plantilla.recuerdos.map((r) => <li key={r.id} className="rounded-2 bg-s1 px-3 py-2 text-[13px] text-texto-2">{r.texto}</li>)}</ul>
       </>}
     </aside>
   )

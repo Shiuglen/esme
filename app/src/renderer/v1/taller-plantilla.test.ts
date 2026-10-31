@@ -23,6 +23,18 @@ describe('el Taller de la plantilla: la capa del usuario se compone en vivo sobr
     expect(e.lienzo).toBe('lienzos/caso.canvas')
     expect(DESPACHO.caracter.densidad).toBe('amplia')   // intacta
   })
+  it('una versión nueva de la plantilla nunca pisa lo que la persona cambió o quitó (la capa manda sobre la base)', () => {
+    // la persona cambió la densidad y las órdenes en su capa
+    const capa: CapaPlantilla = { caracter: { densidad: 'compacta' }, oficio: { ordenes: ['burofax'] } }
+    // llega una versión nueva de la plantilla con OTRA densidad y OTRAS órdenes de casa
+    const v2 = { ...DESPACHO, version: '2.0.0', caracter: { ...DESPACHO.caracter, densidad: 'comoda' as const },
+      oficio: { ...DESPACHO.oficio, ordenes: ['burofax', 'jurisprudencia'] } }
+    const e = componer(v2, capa)
+    expect(e.caracter.densidad).toBe('compacta')   // lo que la persona puso, no la base nueva
+    expect(e.oficio.ordenes).toEqual(['burofax'])
+    // lo que la persona NO tocó sí toma la versión nueva (p. ej. el vocabulario de casa)
+    expect(e.caracter.vocabulario).toEqual(v2.caracter.vocabulario)
+  })
 })
 
 describe('volver a la original por parte', () => {

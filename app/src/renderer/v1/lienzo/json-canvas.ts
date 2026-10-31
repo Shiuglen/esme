@@ -1,6 +1,8 @@
 // El Lienzo se guarda en JSON Canvas 1.0 (jsoncanvas.org, MIT) en la versión estricta del kit (esme-platform,
 // core/paquetes/lienzo.ts → problemasDelLienzo): arriba solo `nodes` y `edges`; en cada pieza, las claves de su clase;
-// lo propio de Esme en claves planas `esme:<kebab>` (como mucho 8, con un valor simple); y todo dentro de los topes. Así
+// lo propio de Esme en claves planas `esme:<kebab>` de una lista cerrada (en una pieza, `esme:tipo`, `esme:z` y
+// `esme:profundidad`; en una conexión, `esme:tipo` y `esme:orden`; y, apuntando al Taller de quien lo hizo, `esme:tarea`
+// y `esme:entregada`), cada una con un valor simple; y todo dentro de los topes. Así
 // un lienzo que exporta la app vale tal cual como lienzo de partida de una plantilla, y Obsidian lo abre. Las claves del
 // estándar que la app no usa (los extremos de una flecha, el fondo de un grupo) se guardan y se vuelven a escribir; las
 // que inventa otro programa no caben en el formato estricto y no se escriben. Leer no rompe nunca: lo que no vale se
