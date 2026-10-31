@@ -54,7 +54,8 @@
           "saludo": "glitch",
           "pulsar": "chispas",
           "sonido": "completo",
-          "trabajo": "electrico"
+          "trabajo": "electrico",
+          "equipo": "caras"
         }
       }
     },
@@ -111,7 +112,8 @@
           "saludo": "enfoque",
           "pulsar": "chispas",
           "sonido": "avisos",
-          "trabajo": "brillo"
+          "trabajo": "brillo",
+          "equipo": "caras"
         }
       }
     },
@@ -167,7 +169,8 @@
           "saludo": "fijo",
           "pulsar": "nada",
           "sonido": "completo",
-          "trabajo": "estrella"
+          "trabajo": "estrella",
+          "equipo": "caras"
         }
       }
     },
@@ -223,7 +226,8 @@
           "saludo": "brillo",
           "pulsar": "nada",
           "sonido": "avisos",
-          "trabajo": "brillo"
+          "trabajo": "brillo",
+          "equipo": "caras"
         }
       }
     },
@@ -279,7 +283,8 @@
           "saludo": "degradado",
           "pulsar": "chispas",
           "sonido": "avisos",
-          "trabajo": "electrico"
+          "trabajo": "electrico",
+          "equipo": "caras"
         }
       }
     },
@@ -335,7 +340,8 @@
           "saludo": "enfoque",
           "pulsar": "chispas",
           "sonido": "avisos",
-          "trabajo": "brillo"
+          "trabajo": "brillo",
+          "equipo": "caras"
         }
       }
     },
@@ -391,7 +397,8 @@
           "saludo": "descifrar",
           "pulsar": "nada",
           "sonido": "avisos",
-          "trabajo": "estrella"
+          "trabajo": "estrella",
+          "equipo": "caras"
         }
       }
     },
@@ -447,7 +454,8 @@
           "saludo": "descifrar",
           "pulsar": "nada",
           "sonido": "completo",
-          "trabajo": "electrico"
+          "trabajo": "electrico",
+          "equipo": "caras"
         }
       }
     },
@@ -503,7 +511,8 @@
           "saludo": "degradado",
           "pulsar": "chispas",
           "sonido": "avisos",
-          "trabajo": "electrico"
+          "trabajo": "electrico",
+          "equipo": "caras"
         }
       }
     },
@@ -559,7 +568,8 @@
           "saludo": "enfoque",
           "pulsar": "chispas",
           "sonido": "avisos",
-          "trabajo": "estrella"
+          "trabajo": "estrella",
+          "equipo": "caras"
         }
       }
     },
@@ -615,7 +625,8 @@
           "saludo": "fijo",
           "pulsar": "nada",
           "sonido": "nada",
-          "trabajo": "nada"
+          "trabajo": "nada",
+          "equipo": "caras"
         }
       }
     },
@@ -671,7 +682,8 @@
           "saludo": "brillo",
           "pulsar": "chispas",
           "sonido": "completo",
-          "trabajo": "electrico"
+          "trabajo": "electrico",
+          "equipo": "caras"
         }
       }
     },

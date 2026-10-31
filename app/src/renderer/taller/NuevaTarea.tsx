@@ -21,6 +21,7 @@ import { Oficios } from './Oficios'
 import { LineaUso } from './UsoMotores'
 import { fraseUso, usoPorMotor } from './uso-motores'
 import { TarjetaNecesidad, TarjetaRepeticion, TarjetaEncargoFuera, EditorSkill, useNecesidades, useRepeticiones, useEncargosFuera } from './Repeticion'
+import { TableroEquipo, useTableroEquipo } from './TableroEquipo'
 import { useMuelle } from '../tinta/movimiento'
 
 const leer = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`esme:taller:${k}`); return v === null ? d : (JSON.parse(v) as T) } catch { return d } }
@@ -48,6 +49,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   // lo que el creador repite: la mente lo ve y lo propone (no se crea nada solo)
   const repetidas = useRepeticiones()
   const [fuera, quitarFuera] = useEncargosFuera()
+  const [tablero, recargarTablero] = useTableroEquipo()
   // lo que falta: herramientas que el equipo echa de menos (el fallo se repitió)
   const necesidades = useNecesidades()
   // la receta que se está escribiendo: una repetición convertida en skill (la escribe el creador)
@@ -187,6 +189,18 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
       toast('Encargo aceptado', { description: 'La tarea está en marcha con acceso «ediciones» y sin ninguna credencial.' })
     } catch (err) { toast.error(err instanceof Error ? err.message : 'la mente no respondió') }
   }
+  /** Un encargo del tablero del equipo, ya recogido: arranca en tu Taller con su origen (para contar luego cómo acabó). */
+  const arrancarDelEquipo = async (e: EncargoFuera) => {
+    const p = peticionPara(e.texto, { acceso: 'ediciones', origen: `equipo:${e.id}` })
+    return !!p && await onCrear([p])
+  }
+  /** Dejar el encargo de la caja en el tablero del equipo, para que lo recoja quien pueda. */
+  const encargarAlEquipo = async () => {
+    const r = await bridge.equipo.encargar(texto.trim())
+    if (!r.ok) { toast.error(r.error); return }
+    setTexto(''); recargarTablero()
+    toast('En el tablero del equipo', { description: 'Lo verá tu equipo en su «Nueva tarea»; quien lo recoja lo hará con sus motores.' })
+  }
   const rechazarFuera = async (e: EncargoFuera) => {
     try {
       await bridge.mente.tallerEncargoResponder(e.id, 'rechazado')
@@ -263,8 +277,15 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
                   className="grid h-full w-7 place-items-center rounded-r-2 border-l border-linea text-texto-3 hover:text-texto"><X className="size-3" /></button>
               )}
             </span>
+            {tablero && (
+              <button type="button" onClick={() => void encargarAlEquipo()} disabled={texto.trim().length < 20 || enviando}
+                title="Déjalo en el tablero del equipo: lo hará quien lo recoja, con sus motores"
+                className="ml-auto inline-flex h-8 items-center rounded-full border border-linea px-3 text-[12.5px] text-texto-2 transition-colors hover:text-texto disabled:opacity-35">
+                Encargar al equipo
+              </button>
+            )}
             <button type="button" onClick={() => void empezar()} disabled={!texto.trim() || enviando || !listo || (arena && rivales.length < 2) || (enFlujo && !flujoOk.ok)}
-              className="cta-viva ml-auto inline-flex h-8 items-center gap-2 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento transition-opacity disabled:opacity-35">
+              className={cn('cta-viva inline-flex h-8 items-center gap-2 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento transition-opacity disabled:opacity-35', !tablero && 'ml-auto')}>
               {enviando ? 'Montando…' : !listo ? 'Leyendo los motores…' : arena ? `Empezar arena de ${rivales.length}` : enFlujo ? `Empezar flujo de ${pasosFlujo.length}` : regla ? 'Programar' : 'Empezar'}
               <kbd className="inline-flex items-center gap-0.5 font-sans text-[11px] opacity-70">Ctrl<CornerDownLeft className="size-3" /></kbd>
             </button>
@@ -356,6 +377,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
           )}
         </section>
       )}
+      {tablero && <TableroEquipo tablero={tablero} recargar={recargarTablero} arrancar={arrancarDelEquipo} />}
       {fuera.length > 0 && (
         <section aria-label="Encargos de fuera" className="mt-5 grid gap-3">
           <div className="flex flex-wrap items-center gap-1.5">

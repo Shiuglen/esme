@@ -3,6 +3,10 @@ import type { MotorACP } from '../../main/motores/acp-motores'
 import type { MotorTaller } from '../../main/ipc-taller'
 import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motores/sesion-acp'
 import type { EstadoPlan } from '../../main/licencia/licencia'
+import type { EstadoEquipo } from '../../main/equipo/equipo'
+import type { EncargoFuera, Tablero } from '../../main/mente/cliente'
+export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
+const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
 import type { Hilo, ResumenHilo, TurnoHilo } from '../../main/hilos/hilos'
 import type { RespuestaCatalogo } from '../../main/tienda/ipc'
 import type { VistaModulo } from '../../main/modulos/ipc'
@@ -74,16 +78,8 @@ export type Repeticion = { titulo: string; veces: number; terminos: string[]; ej
 export type BorradorSkill = { nombre: string; descripcion: string; cuerpo: string }
 /** Una herramienta que el equipo echa de menos: la Forja puede fabricarla. */
 export type Necesidad = { titulo: string; fallo: string; veces: number; motores: string[]; herramienta: string; encargos: string[] }
-/** Un encargo que llegó de fuera y espera a que el creador lo apruebe (la puerta del Taller). */
-export type EncargoFuera = {
-  id: string
-  ts: number
-  titulo: string
-  texto: string
-  origen: string
-  estado: 'pendiente' | 'aceptado' | 'rechazado'
-  respondido: number | null
-}
+/** Un encargo que llegó de fuera (o, en un equipo, del tablero): el mismo tipo que da la puerta. */
+export type { EncargoFuera, Tablero }
 export type BrainInfo = { url: string | null; estado: EstadoMente }
 export type ProviderView = { id: string; label: string; local: boolean; needsKey: boolean; hasKey: boolean; retainsData: boolean | 'depends'; defaultModel?: string }
 export type AgentView = { id: string; label: string; installed: boolean; memory: boolean; note?: string }
@@ -98,7 +94,7 @@ export type UsoExterno = UsoExternoMain
 export type ConsumoConCoste = Consumo & { costeUSD: number }
 export type MotorDetectado = MotorACP & { instalado: boolean; ruta?: string }
 export type ResumenUso = ReturnType<RegistroUso['resumen']>
-export type { EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
+export type { EstadoEquipo, EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
 export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller, ConsejoTarea, TrazaTarea }
 export type ResultadoTaller = { ok: true } | { ok: false; error: string; ficheros?: string[] }
 /** Lo que devuelve el espejo: el informe (el texto) y sus cuentas. */
@@ -217,6 +213,8 @@ type ElectronApi = {
     desactiva(id: string): Promise<{ ok: true; modulos: VistaModulo[] } | { ok: false; error: string }>
   }
   hilos: { lista(): Promise<ResumenHilo[]>; leer(id: string): Promise<Hilo | null>; guardar(h: Hilo): Promise<boolean>; borrar(id: string): Promise<boolean>; buscar(q: string): Promise<(ResumenHilo & { trozo: string })[]>; nuevoId(): Promise<string> }
+  equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo>; compartir(texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }>
+    tablero(): Promise<ResultadoEquipo<Tablero>>; recoger(id: string): Promise<ResultadoEquipo<EncargoFuera>>; encargar(texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> }
   licencia: { estado(): Promise<EstadoPlan>; activar(c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }>; quitar(): Promise<EstadoPlan> }
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
@@ -229,7 +227,7 @@ type ElectronApi = {
     entrar(id: string, metodo: string | null): Promise<{ ok: boolean; error?: string; terminal?: boolean }>
     instalarMotor(id: string): Promise<InstalarMotor>; onInstalacion(fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): () => void
     crear(p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>
-    seguir(id: string, texto: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
+    etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
     relevarA(id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>; responder(id: string, opcion: string): Promise<ResultadoTaller>
     parlamentar(p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento>
     vistaPrevia(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>; cerrarVista(id: string): Promise<ResultadoTaller>
@@ -479,6 +477,15 @@ export const bridge = {
     buscar: async (q: string) => (isElectron() ? window.daimon!.hilos.buscar(q) : []),
     nuevoId: async (): Promise<string> => (isElectron() ? window.daimon!.hilos.nuevoId() : `c-${Date.now().toString(36)}-web`),
   },
+  equipo: {
+    estado: async (): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.estado() : { conectado: false }),
+    unirse: async (c: string): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.unirse(c) : { conectado: false, motivo: 'Solo en la app de escritorio.' }),
+    salir: async (): Promise<EstadoEquipo> => (isElectron() ? window.daimon!.equipo.salir() : { conectado: false }),
+    compartir: async (texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }> => (isElectron() ? window.daimon!.equipo.compartir(texto, kind) : { ok: false, error: 'Solo en la app de escritorio.' }),
+    tablero: async (): Promise<ResultadoEquipo<Tablero>> => (isElectron() ? window.daimon!.equipo.tablero() : SOLO_ESCRITORIO_EQUIPO),
+    recoger: async (id: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.recoger(id) : SOLO_ESCRITORIO_EQUIPO),
+    encargar: async (texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.encargar(texto, titulo) : SOLO_ESCRITORIO_EQUIPO),
+  },
   licencia: {
     estado: async (): Promise<EstadoPlan> => (isElectron() ? window.daimon!.licencia.estado() : { plan: 'gratis', nombre: 'Gratis' }),
     activar: async (c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }> => (isElectron() ? window.daimon!.licencia.activar(c) : { ok: false, motivo: 'Solo en la app de escritorio.', estado: { plan: 'gratis', nombre: 'Gratis' } }),
@@ -503,6 +510,7 @@ export const bridge = {
     eventos: async (id: string): Promise<EventoTaller[]> => (isElectron() ? window.daimon!.taller.eventos(id) : []),
     crear: async (p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; objetivo?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.crear(p) : SOLO_ESCRITORIO),
+    etiquetar: async (id: string, etiquetas: string[]): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.etiquetar(id, etiquetas) : SOLO_ESCRITORIO),
     seguir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.seguir(id, texto) : SOLO_ESCRITORIO),
     corregir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.corregir(id, texto) : SOLO_ESCRITORIO),
     relevarA: async (id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>

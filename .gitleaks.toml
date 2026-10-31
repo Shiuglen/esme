@@ -1,0 +1,14 @@
+# Configuración de gitleaks para Esme (la usan la CI, .github/workflows/secretos.yml, y quien lo corra a mano).
+# Reglas: las de serie de gitleaks. Excepciones, solo las que se pueden justificar una a una:
+#   - tests/test_immune.py es el test del redactor de secretos: su trabajo es llevar secretos inventados
+#     («hunter22», una «clave privada» de 6 caracteres…) para comprobar que se tapan. No son claves reales.
+# Un hallazgo concreto que no sea de ese fichero va a .gitleaksignore por su huella (commit:fichero:regla:línea),
+# nunca por ruta entera: así un secreto real que entre mañana en el mismo fichero sigue saltando.
+title = "Esme"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Secretos inventados del test del redactor"
+paths = ['''^tests/test_immune\.py$''']

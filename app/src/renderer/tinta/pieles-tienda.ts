@@ -1,11 +1,12 @@
 // La colección de lanzamiento de la Tienda: pieles completas (color, letra, superficie, escena, presencia y piezas) para
 // que la Tienda nazca llena y se vea hasta dónde llega Esme. Todas validadas y legibles de día y de noche
 // (pieles-tienda.test.ts). Cualquiera se prueba en vivo, se viste, se copia y se cambia.
-import { PIEL_BASE, type Piel } from './piel'
-import { PIEZAS_BASE } from './piezas'
+import { PIEL_TINTA_Y_LUZ as PIEL_BASE, type Piel } from './piel'   // las de la Tienda parten de Tinta y Luz: no cambian con la piel de casa
+import { PIEZAS_BASE, type Piezas } from './piezas'
 
 export type PielTienda = { id: string; piel: Piel; descripcion: string; etiquetas: string[]; autor: string }
-const p = (id: string, descripcion: string, etiquetas: string[], x: Partial<Piel> & Pick<Piel, 'nombre'>): PielTienda =>
+// las piezas se dan en parte: lo que no dice una piel (un hueco nuevo, como «equipo») lo pone la base
+const p = (id: string, descripcion: string, etiquetas: string[], x: Partial<Omit<Piel, 'piezas'>> & Pick<Piel, 'nombre'> & { piezas?: Partial<Piezas> }): PielTienda =>
   ({ id, descripcion, etiquetas, autor: 'Esme', piel: { ...PIEL_BASE, ...x, piezas: { ...PIEZAS_BASE, ...x.piezas } } })
 
 export const PIELES_TIENDA: PielTienda[] = [

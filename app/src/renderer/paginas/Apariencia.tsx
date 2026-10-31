@@ -8,6 +8,9 @@ import { toast } from 'sonner'
 import { muelleCon } from '../tinta/caracter'
 import { ESCENA_IDS, ESCENAS } from '../tinta/escenas'
 import { PIEZAS, type Hueco, type Piezas } from '../tinta/piezas'
+import { Aparato } from '../taller/Aparato'
+import { guardarInterfaz, leerInterfaz, type Interfaz } from '../v1/interfaz'
+import { TintaVista } from '../marca/PuntoVista'
 import { AlPulsar, BordeTrabajo, Saludo } from '../tinta/PiezasVivas'
 import { probarSonido } from '../tinta/sonido'
 import type { ModoSonido } from '../tinta/estado'
@@ -282,6 +285,8 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
           <span className="font-display text-[22px] leading-tight font-semibold tracking-[-0.02em]">{p.nombre}</span>
         </div>
         <div className="flex items-center gap-2">
+          {/* la interfaz (v1): Oficio, donde la plantilla monta el puesto, o la clásica de siempre */}
+          <Segmentado<Interfaz> etiqueta="Interfaz" valor={leerInterfaz()} onCambio={guardarInterfaz} opciones={[['oficio', 'Oficio'], ['clasica', 'Clásica']]} />
           <Segmentado<Tema> etiqueta="Día o noche" valor={tema} onCambio={onTema} opciones={[['noche', 'Noche'], ['dia', 'Día']]} />
           <button type="button" onClick={pieles.deshacer} disabled={!pieles.puedeDeshacer} title="Deshacer el último cambio de piel"
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea px-3 text-[12.5px] text-texto-2 hover:text-texto disabled:opacity-35"><Undo2 className="size-3.5" />Deshacer</button>
@@ -407,6 +412,8 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
                       {h === 'trabajo' && <BordeTrabajo pieza={v.id as Piezas['trabajo']} activo radio={12}><span className="block rounded-[12px] border border-linea bg-s2/60 px-4 py-1.5 text-[13px] text-texto-2">pensando…</span></BordeTrabajo>}
                       {h === 'superficie' && <span data-superficie={v.id} className="block"><span className={cn('hoja flota block rounded-[12px] px-4 py-2 text-[13px] text-texto-2', v.id === 'vidrio' && 'bg-s2/40 backdrop-blur-xl')}>Aa · tu Esme</span></span>}
                       {h === 'sonido' && <span role="presentation" onClick={(e) => { e.stopPropagation(); void probarSonido(v.id as ModoSonido) }} className="rounded-full border border-linea px-3 py-1 text-[12px] text-texto-2 hover:text-texto">{v.id === 'nada' ? '—' : '▶ escuchar'}</span>}
+                      {h === 'equipo' && (v.id === 'aparatos' ? <span className="flex items-end gap-2"><Aparato estado="trabajando" ancho={46} /><Aparato estado="esperando" ancho={46} /></span>
+                        : <span className="flex items-end gap-2"><TintaVista motor="qwen-code" px={34} estado="trabajando" /><TintaVista motor="gemini" px={34} estado="esperando" /></span>)}
                       {h === 'pulsar' && <AlPulsar pieza={v.id as Piezas['pulsar']}><span className="block px-3 py-1.5 text-[13px] text-texto-2">pulsa aquí</span></AlPulsar>}
                     </span>
                     <span className="flex items-center gap-1.5 px-1">
@@ -426,7 +433,7 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
           <label className="grid gap-1.5 text-xs text-texto-2">Densidad<Segmentado etiqueta="Densidad" valor={p.densidad} onCambio={(densidad) => cambia({ densidad })} opciones={[['compacta', 'Compacta'], ['comoda', 'Cómoda'], ['amplia', 'Amplia']]} /></label>
           <label className="grid gap-1.5 text-xs text-texto-2">Movimiento<Segmentado etiqueta="Movimiento" valor={p.movimiento} onCambio={(movimiento) => cambia({ movimiento })} opciones={[['nada', 'Nada'], ['sutil', 'Sutil'], ['vivo', 'Vivo']]} /></label>
           <label className="grid gap-1.5 text-xs text-texto-2">Navegación<Segmentado etiqueta="Navegación" valor={p.navegacion} onCambio={(navegacion) => cambia({ navegacion })} opciones={[['leyenda', 'Leyenda'], ['riel', 'Riel'], ['muelle', 'Muelle']]} /></label>
-          <label className="grid gap-1.5 text-xs text-texto-2">Fondo<Segmentado etiqueta="Fondo" valor={p.fondo} onCambio={(fondo) => cambia({ fondo })} opciones={[['liso', 'Liso'], ['aurora', 'Resplandor'], ['papel', 'Papel']]} /></label>
+          <label className="grid gap-1.5 text-xs text-texto-2">Fondo<Segmentado etiqueta="Fondo" valor={p.fondo} onCambio={(fondo) => cambia({ fondo })} opciones={[['liso', 'Liso'], ['aurora', 'Resplandor'], ['papel', 'Papel'], ['paisaje', 'Paisaje']]} /></label>
         </div>
         <div className="grid gap-1.5 text-xs text-texto-2">
           Carácter del movimiento

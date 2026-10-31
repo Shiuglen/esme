@@ -23,9 +23,9 @@ export function BarraSuperior({ seccion, estado, tema, onTema, onBuscar, paletaA
       </Vidrio>
       {/* el buscador y la paleta son el mismo objeto: al abrirla, este botón se estira hasta convertirse en ella.
           En una ventana estrecha no cabe el botón entero: se queda con el icono y el atajo se va. */}
-      {paletaAbierta ? <span className="ml-auto h-9 w-[320px] max-w-[42vw]" aria-hidden /> : (
+      {paletaAbierta ? <span className="ml-auto h-9 w-[320px] max-w-[42vw] max-sm:w-9" aria-hidden /> : (
         <motion.button layoutId="buscador" transition={muelle} type="button" onClick={onBuscar} style={{ borderRadius: 18 }}
-          className="ml-auto flex h-9 w-[320px] max-w-[42vw] items-center gap-2 border border-linea bg-s1/50 px-3 text-[13px] text-texto-3 shadow-flotante backdrop-blur-xl transition-colors hover:text-texto-2">
+          className="ml-auto flex h-9 w-[320px] max-w-[42vw] items-center gap-2 border border-linea bg-s1/50 px-3 max-sm:w-9 max-sm:justify-center max-sm:px-0 text-[13px] text-texto-3 shadow-flotante backdrop-blur-xl transition-colors hover:text-texto-2">
           <Search className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
           <span className="hidden truncate min-w-0 sm:inline">Busca o pregunta</span>
           <kbd className="ml-auto hidden shrink-0 rounded-[5px] border border-linea bg-s1 px-1.5 py-0.5 font-sans text-[11px] text-texto-3 sm:inline">Ctrl K</kbd>
@@ -41,7 +41,7 @@ export function BarraSuperior({ seccion, estado, tema, onTema, onBuscar, paletaA
           {taller.esperando ? `${taller.esperando} te ${taller.esperando === 1 ? 'necesita' : 'necesitan'}` : `${taller.trabajando} trabajando`}
         </button>
       )}
-      <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium',
+      <span className={cn('inline-flex h-6 items-center whitespace-nowrap gap-1.5 rounded-full px-2.5 text-xs font-medium',
         estado.conectado ? 'bg-acento-velo text-acento' : 'border border-linea bg-s2 text-texto-3')}
         title={estado.conectado ? 'El cerebro está en marcha' : 'No encuentro el cerebro'}>
         {estado.conectado && <SerCasa tamaño={13} vivo={estado.pensando} className="shrink-0 -ml-0.5" />}

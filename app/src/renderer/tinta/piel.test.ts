@@ -55,7 +55,7 @@ describe('cada capa se vuelve variables en vivo', () => {
     expect(v['--espaciado']).toBe('0.21rem')
     expect(v['--letra-texto']).toContain('Geist Variable')
     expect(v['--letra-titulos']).toContain('Fraunces Variable')
-    expect(variablesDePiel(PIEL_BASE, 'noche')['--forma-r2']).toBe('10px')   // Tinta y Luz: radio 0,6
+    expect(variablesDePiel(PIEL_BASE, 'noche')['--forma-r2']).toBe('12px')   // Ventanal: radio 1,2
   })
 
   it('la densidad cambia el espaciado de verdad (antes no cambiaba nada)', () => {
@@ -95,15 +95,44 @@ describe('la navegación también es de la piel', () => {
   })
 })
 
-describe('la piel de la casa: Tinta y Luz (18-oct; «nivel dios» 21-oct)', () => {
+describe('la piel de la casa: Ventanal (30-oct)', () => {
+  it('una ventana sobria sobre un mundo pintado: fondo de paisaje, sin escena ni red delante', () => {
+    expect(PIEL_BASE.nombre).toBe('Ventanal')
+    expect(PIEL_BASE.fondo).toBe('paisaje')
+    expect(PIEL_BASE.escena).toBe('ninguna')
+    expect(PIEL_BASE.piezas.superficie).toBe('esmerilado')
+  })
+  it('en el Taller, Ventanal dibuja tu equipo como aparatos de lámina; Tinta y Luz sigue con caras', async () => {
+    const { PIEL_TINTA_Y_LUZ } = await import('./piel')
+    expect(PIEL_BASE.piezas.equipo).toBe('aparatos')
+    expect(PIEL_TINTA_Y_LUZ.piezas.equipo).toBe('caras')
+    expect(validarPiel({ piezas: { equipo: 'hologramas' } }).ok).toBe(false)
+  })
+  it('titulares en serif (Newsreader) y texto en Instrument Sans; la ventana se lanza con peso', () => {
+    expect(PIEL_BASE.letra).toEqual({ titulos: 'newsreader', texto: 'instrument', escala: 1 })
+    expect(PIEL_BASE.caracter).toBe('lanzado')
+    expect(PIEL_BASE.forma.sombra).toBe('honda')
+  })
+  it('es válida y legible de día y de noche', () => {
+    expect(validarPiel(PIEL_BASE)).toEqual({ ok: true, piel: PIEL_BASE })
+    for (const t of ['noche', 'dia'] as const) expect(revisarContraste(variablesDePiel(PIEL_BASE, t)), t).toEqual([])
+  })
+  it('el paisaje es un fondo como los demás: se valida y lo desconocido se rechaza', () => {
+    const r = validarPiel({ fondo: 'paisaje' })
+    expect(r.ok && r.piel.fondo).toBe('paisaje')
+    expect(validarPiel({ fondo: 'cuadro-de-van-gogh' }).ok).toBe(false)
+  })
+})
+
+describe('Tinta y Luz sigue en casa (la piel del 18-oct, ahora una más)', () => {
   it('materia impresa: Bodoni para los títulos, Geist para el texto, superficie de vidrio (cristal líquido)', async () => {
-    const { PIEL_BASE: p } = await import('./piel')
+    const { PIEL_TINTA_Y_LUZ: p } = await import('./piel')
     expect(p.nombre).toBe('Tinta y Luz')
     expect(p.letra.titulos).toBe('bodoni'); expect(p.letra.texto).toBe('geist')
     expect(p.piezas.superficie).toBe('vidrio')
   })
   it('nivel dios: la escena tiene luz, el fondo resplandece, la sombra es honda y la navegación es el muelle', async () => {
-    const { PIEL_BASE: p } = await import('./piel')
+    const { PIEL_TINTA_Y_LUZ: p } = await import('./piel')
     expect(p.escena).toBe('aurora-suave')
     expect(p.fondo).toBe('aurora')
     expect(p.forma.sombra).toBe('honda')
@@ -112,7 +141,7 @@ describe('la piel de la casa: Tinta y Luz (18-oct; «nivel dios» 21-oct)', () =
     expect(p.caracter).toBe('magnetico')
   })
   it('tinta azul profunda con luz bioluminiscente, válida y legible de día y de noche', async () => {
-    const { PIEL_BASE: p, validarPiel: v, revisarContraste: c, variablesDePiel: vars } = await import('./piel')
+    const { PIEL_TINTA_Y_LUZ: p, validarPiel: v, revisarContraste: c, variablesDePiel: vars } = await import('./piel')
     expect(v(p)).toEqual({ ok: true, piel: p })
     expect(p.color.tipo).toBe('libre')
     for (const t of ['noche', 'dia'] as const) expect(c(vars(p, t)), t).toEqual([])

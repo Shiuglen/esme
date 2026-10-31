@@ -29,7 +29,7 @@ export type ColorPiel = { tipo: 'estilo'; estilo: Exclude<EstiloId, 'propio'> } 
 export type Sombra = 'plana' | 'suave' | 'honda'
 export type Densidad = 'compacta' | 'comoda' | 'amplia'
 export type Movimiento = 'nada' | 'sutil' | 'vivo'
-export type FondoPiel = 'liso' | 'aurora' | 'papel'
+export type FondoPiel = 'liso' | 'aurora' | 'papel' | 'paisaje'
 export type Navegacion = 'leyenda' | 'riel' | 'muelle'
 export type PortadaPiel = 'mando' | 'mente'
 export type Presencia = 'orbe' | 'orbe-voz' | 'cara' | 'ninguna'
@@ -42,9 +42,9 @@ export type Piel = {
   densidad: Densidad; movimiento: Movimiento; caracter: Caracter; fondo: FondoPiel; navegacion: Navegacion; portada: PortadaPiel; escena: EscenaPiel; presencia: Presencia; piezas: Piezas
 }
 
-// La piel de la casa: «Tinta y Luz» (18-oct). Materia impresa en vez de cristal (la gran señal del FYP del creador): tinta
-// azul profunda, texto color papel y luz bioluminiscente que solo está en lo vivo; Bodoni para los títulos, Geist para leer.
-export const PIEL_BASE: Piel = {
+// «Tinta y Luz» (18-oct), la piel de casa hasta el 30-oct: materia impresa en vez de cristal, tinta azul profunda, texto
+// color papel y luz bioluminiscente que solo está en lo vivo; Bodoni para los títulos, Geist para leer. Sigue en casa.
+export const PIEL_TINTA_Y_LUZ: Piel = {
   version: 1, nombre: 'Tinta y Luz',
   color: { tipo: 'libre',
     noche: { fondo: '#070b14', superficie: '#0d1424', texto: '#ece6d8', acento: '#4fe3c1', atencion: '#f2b45b', peligro: '#ff7a6b', exito: '#7ee0a1' },
@@ -57,8 +57,21 @@ export const PIEL_BASE: Piel = {
   piezas: { ...PIEZAS_BASE, superficie: 'vidrio' },
 }
 
+// La piel de la casa: «Ventanal» (30-oct, elegida entre cuatro direcciones; docs/vision/mundos). Esme es una ventana
+// sobria y detrás hay un mundo pintado que sigue tu hora real (tinta/paisaje.ts): se pinta una vez, en reposo no cuesta
+// nada. La red ya no es el decorado: se ve en Memoria, que es donde cuenta. Serif para lo que se dice, Instrument para leer.
+export const PIEL_BASE: Piel = {
+  version: 1, nombre: 'Ventanal',
+  color: { tipo: 'libre',
+    noche: { fondo: '#0d0f13', superficie: '#16191f', texto: '#eef1f5', acento: '#8db4ff', atencion: '#f2b45b', peligro: '#ff7a6b', exito: '#7ee0a1' },
+    dia: { fondo: '#e9edf2', superficie: '#fbfcfd', texto: '#14171c', acento: '#1f5fd1', atencion: '#9a5b00', peligro: '#b42318', exito: '#1f7a3f' } },
+  letra: { titulos: 'newsreader', texto: 'instrument', escala: 1 }, forma: { radio: 1.2, sombra: 'honda' },
+  densidad: 'comoda', movimiento: 'vivo', caracter: 'lanzado', fondo: 'paisaje', navegacion: 'muelle', portada: 'mando', escena: 'ninguna', presencia: 'orbe-voz',
+  piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
+}
+
 const SOMBRAS: Sombra[] = ['plana', 'suave', 'honda'], DENSIDADES: Densidad[] = ['compacta', 'comoda', 'amplia']
-const MOVIMIENTOS: Movimiento[] = ['nada', 'sutil', 'vivo'], FONDOS: FondoPiel[] = ['liso', 'aurora', 'papel'], NAVEGACIONES: Navegacion[] = ['leyenda', 'riel', 'muelle']
+const MOVIMIENTOS: Movimiento[] = ['nada', 'sutil', 'vivo'], FONDOS: FondoPiel[] = ['liso', 'aurora', 'papel', 'paisaje'], NAVEGACIONES: Navegacion[] = ['leyenda', 'riel', 'muelle']
 const PORTADAS: PortadaPiel[] = ['mando', 'mente']
 const PRESENCIAS: Presencia[] = ['orbe', 'orbe-voz', 'cara', 'ninguna'], ESCENAS_PIEL: EscenaPiel[] = ['ninguna', ...ESCENA_IDS]
 export const CARACTERES: Caracter[] = ['preciso', 'pesado', 'magnetico', 'elastico', 'lanzado']

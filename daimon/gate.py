@@ -27,7 +27,7 @@ def recall_tool(home: Home, query: str, budget: int | None = None, motor: str | 
     return f"{text}\n\n[recuerdos: {', '.join(ids)}]" if text else "Sin recuerdos relevantes."
 
 
-def remember_tool(home: Home, text: str, kind: str = "note") -> str:
+def remember_tool(home: Home, text: str, kind: str = "note", source: str = "mcp") -> str:
     cleaned = clean(text)
     if cleaned is None:
         return "rechazado: contenido excluido por el sistema inmune"
@@ -38,7 +38,7 @@ def remember_tool(home: Home, text: str, kind: str = "note") -> str:
     eid = hashlib.sha1(" ".join(cleaned.lower().split()).encode()).hexdigest()[:16]
     # El tipo ya no se fuerza a los cuatro conocidos: si el agente dice "decision" o "preferencia",
     # se guarda con ese tipo y no se pierde información.
-    ev = Event(eid, cleaned, "mcp", (kind or "note").strip().lower() or "note",
+    ev = Event(eid, cleaned, source, (kind or "note").strip().lower() or "note",
                datetime.now(timezone.utc).isoformat(), TRUST["user"])
     home.add([ev])
     return eid

@@ -1,9 +1,10 @@
 // Memoria: buscar por significado, ver el DNI de cada recuerdo, olvidar con certificado y absorber fuentes nuevas. Sin
 // búsqueda, lo último que aprendió tu mente (nunca una caja vacía). Olvidar se confirma en la propia ficha, en dos pasos,
 // sin ventanas del sistema que congelen la app.
-import { Brain, Check, Eye, Search, Trash2, Upload } from 'lucide-react'
+import { Brain, Check, Eye, Search, Share2, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BrainClient, Certificate, Memory } from '../lib/brain'
+import { bridge } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { haceCuanto } from '../paginas/diario'
 import { sinMarkdown } from '../lib/texto-plano'
@@ -21,6 +22,10 @@ export function MemoryPanel(props: { brain: BrainClient | null; focusId: string 
   const [path, setPath] = useState('')
   const [msg, setMsg] = useState('')
   const buscando = !!q.trim()
+  // el equipo, si estás en uno: compartir un recuerdo es un acto tuyo, recuerdo a recuerdo
+  const [equipo, setEquipo] = useState<string | null>(null)
+  const [compartido, setCompartido] = useState<string | null>(null)
+  useEffect(() => { void bridge.equipo.estado().then((e) => setEquipo(e.conectado ? (e.equipo || 'tu equipo') : null)).catch(() => {}) }, [])
 
   useEffect(() => { if (props.focusId && props.brain) void props.brain.memory(props.focusId).then((m) => { setSel(m); setSeguro(false) }).catch(() => {}) }, [props.focusId, props.brain])
   useEffect(() => {
@@ -34,6 +39,10 @@ export function MemoryPanel(props: { brain: BrainClient | null; focusId: string 
     if (!props.brain) return
     if (!seguro) { setSeguro(true); return }
     setCert(await props.brain.forget(m.id)); setSel(null); setSeguro(false); setHits((h) => h.filter((x) => x.id !== m.id)); props.onChanged()
+  }
+  async function compartir(m: Memory) {
+    const r = await bridge.equipo.compartir(m.text, m.kind)
+    setCompartido(r.ok ? m.id : null); setMsg(r.ok ? `Compartido con ${equipo}.` : (r.error ?? 'No se pudo compartir.'))
   }
   async function absorber() {
     if (!props.brain || !path.trim()) return
@@ -62,6 +71,12 @@ export function MemoryPanel(props: { brain: BrainClient | null; focusId: string 
             <p className="m-0 text-[11.5px] text-texto-3">{origen(sel.source)} · {haceCuanto(Date.parse(sel.ts), ahora)} · {sel.kind} · confianza {Math.round(sel.trust * 100)} %</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => props.onFocus(sel.id)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-linea px-3 text-[12px] text-texto-2 hover:text-texto"><Eye className="size-3.5" strokeWidth={1.75} />Verlo en el mapa</button>
+              {equipo && !sel.source.startsWith('equipo:') && (
+                <button type="button" onClick={() => void compartir(sel)} disabled={compartido === sel.id}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-linea px-3 text-[12px] text-texto-2 hover:text-texto disabled:opacity-50">
+                  <Share2 className="size-3.5" strokeWidth={1.75} />{compartido === sel.id ? 'Compartido' : `Compartir con ${equipo}`}
+                </button>
+              )}
               <button type="button" onClick={() => void olvidar(sel)} onBlur={() => setSeguro(false)}
                 className={cn('inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px]', seguro ? 'bg-peligro text-sobre-peligro' : 'text-texto-3 hover:text-peligro')}>
                 <Trash2 className="size-3.5" strokeWidth={1.75} />{seguro ? 'Olvidar para siempre' : 'Olvidar'}

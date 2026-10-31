@@ -1,12 +1,14 @@
 // Las pieles de casa: el punto de partida, no el límite. Muy distintas entre sí para que se vea hasta dónde llega Esme;
 // cualquiera se puede copiar y cambiar, y la persona (o Esme, a petición) puede crear las suyas. Todas se comprueban:
 // válidas y legibles de día y de noche (pieles-casa.test.ts).
-import { PIEL_BASE, type Piel } from './piel'
+import { PIEL_BASE, PIEL_TINTA_Y_LUZ, type Piel } from './piel'
 
-const piel = (p: Partial<Piel> & Pick<Piel, 'nombre'>): Piel => ({ ...PIEL_BASE, ...p })
+// las demás parten de Tinta y Luz (la base de antes): así no cambian ni un detalle al cambiar la piel de casa
+const piel = (p: Partial<Piel> & Pick<Piel, 'nombre'>): Piel => ({ ...PIEL_TINTA_Y_LUZ, ...p })
 
 export const PIELES_CASA: Piel[] = [
   PIEL_BASE,
+  PIEL_TINTA_Y_LUZ,
   piel({ nombre: 'Grabado', color: { tipo: 'estilo', estilo: 'grabado' }, letra: { titulos: 'bodoni', texto: 'funnel', escala: 1 },
     forma: { radio: 0.8, sombra: 'plana' }, fondo: 'papel' }),
   piel({ nombre: 'Cuarzo', color: { tipo: 'estilo', estilo: 'quartz' }, letra: { titulos: 'inter', texto: 'inter', escala: 1 }, forma: { radio: 1.2, sombra: 'suave' } }),
