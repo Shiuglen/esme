@@ -95,6 +95,11 @@ contextBridge.exposeInMainWorld('daimon', {
     onAlerta: (fn: (e: unknown) => void) => on('uso:alerta', (e) => fn(e)),
   },
   motores: { detectar: () => ipcRenderer.invoke('motores:detectar') },
+  lienzo: {
+    leer: (p: string) => ipcRenderer.invoke('lienzo:leer', p),
+    guardar: (p: string, canvas: string, rechazadas: string) => ipcRenderer.invoke('lienzo:guardar', p, canvas, rechazadas),
+    apartar: (p: string) => ipcRenderer.invoke('lienzo:apartar', p),
+  },
   pieles: {
     listar: () => ipcRenderer.invoke('pieles:listar'),
     guardar: (piel: unknown, o: unknown) => ipcRenderer.invoke('pieles:guardar', piel, o),
@@ -135,6 +140,18 @@ contextBridge.exposeInMainWorld('daimon', {
   opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
   edicion: () => ipcRenderer.invoke('app:edicion'),
   edicionActual: EDICION_ACTUAL,
+  // Proyectos: un objetivo, su coordinadora y sus hilos, cada uno una tarea del Taller (main/ipc-proyectos.ts).
+  proyectos: {
+    lista: () => ipcRenderer.invoke('proyectos:lista'), ver: (id: string) => ipcRenderer.invoke('proyectos:ver', id),
+    plantillas: () => ipcRenderer.invoke('proyectos:plantillas'), crear: (p: unknown) => ipcRenderer.invoke('proyectos:crear', p),
+    pedir: (id: string, pedido: unknown) => ipcRenderer.invoke('proyectos:pedir', id, pedido),
+    decir: (id: string, hilo: string, texto: string) => ipcRenderer.invoke('proyectos:decir', id, hilo, texto),
+    parar: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:parar', id, hilo),
+    reintentar: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:reintentar', id, hilo),
+    traer: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:traer', id, hilo),
+    onCambio: (fn: (x: unknown) => void) => on('proyectos:cambio', fn),
+    onPensando: (fn: (x: unknown) => void) => on('proyectos:pensando', fn),
+  },
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
     plantillas: () => ipcRenderer.invoke('taller:plantillas'),

@@ -16,6 +16,8 @@ import { registerProveedores } from './ipc-proveedores'
 import { keys } from './keys'
 import { registerLicencia } from './licencia/ipc'
 import { registerEquipo } from './equipo/ipc'
+import { registerProyectos } from './ipc-proyectos'
+import { registerLienzos } from './lienzos'
 import { registerUso } from './uso/ipc'
 import { registerHilos } from './hilos/ipc'
 import { registerTienda } from './tienda/ipc'
@@ -206,6 +208,8 @@ function registerIpc() {
   // la puerta de la mente: el renderer pide por IPC y el proceso principal habla con el cerebro (Python)
   registerMente({ brainInfo: () => brain.info, emitir: (evento) => win?.webContents.send('mente:evento', evento) })
   registerTaller({ brainInfo: () => brain.info })
+  registerProyectos()
+  registerLienzos()
   // lo que la agenda lanza sola se avisa fuera de la ventana si no la estás mirando
   alLanzar((p) => { if (!win?.isFocused()) avisar('Tu equipo empezó un encargo programado', p.texto.replace(/\s+/g, ' ').slice(0, 140)) })
 }

@@ -4,9 +4,9 @@ import { leerOficio, OFICIO_ESME, VISTA_DE_RESERVA, VISTAS_KIT } from './oficio'
 // Las reglas son las del kit (Shiuglen/esme-platform, rama claude/paquetes-oficio, core/paquetes/oficio.ts): la app lee
 // lo mismo que el kit valida. Donde el kit rechaza, aquí la sección o la orden se quita con su motivo y el resto se queda.
 describe('el oficio de una plantilla: las secciones que monta en el rail', () => {
-  it('sin oficio, el de Esme (Hoy, Tareas, Memoria y Terminal) y sin errores', () => {
+  it('sin oficio, el de Esme (Hoy, Proyectos, Tareas, Memoria y Terminal) y sin errores', () => {
     expect(leerOficio(undefined)).toEqual({ oficio: OFICIO_ESME, errores: [] })
-    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'tareas', 'memoria', 'terminal'])
+    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'proyectos', 'tareas', 'memoria', 'terminal'])
     expect(leerOficio(OFICIO_ESME).errores).toEqual([])
   })
   it('lee uno bueno tal cual: la piel de un paquete, secciones con su vista y su filtro, y órdenes propias y de un paquete', () => {
@@ -42,7 +42,7 @@ describe('el oficio de una plantilla: las secciones que monta en el rail', () =>
     expect(tarde.errores).toContain('oficio.secciones: «hoy» va la primera')
     const conVista = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy', vista: 'esme.tareas', filtro: 'estado:quieto' }] })
     expect(conVista.oficio.secciones[0]).toEqual({ id: 'hoy', nombre: 'Hoy' })
-    expect(conVista.errores).toEqual(['oficio.secciones[0]: «hoy» va sin vista ni filtro'])
+    expect(conVista.errores).toEqual(['oficio.secciones[0]: «hoy» va sin vista, filtro ni lienzo'])
   })
   it('lo que no vale se quita con su motivo y el resto se queda', () => {
     const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'a', nombre: 'A', vista: 'esme.tareas' }, { id: 'a', nombre: 'Otra A', vista: 'esme.tareas' },
@@ -67,13 +67,28 @@ describe('el oficio de una plantilla: las secciones que monta en el rail', () =>
     expect(r.oficio.secciones.map((s) => s.id)).toEqual(['hoy'])
   })
   it('una vista de la lista que esta app aún no tiene se enseña con la de reserva, con aviso', () => {
-    const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'mesa', nombre: 'Mesa', vista: 'esme.mesa' }] }, ['esme.hoy', 'esme.tareas'])
-    expect(r.oficio.secciones[1]).toEqual({ id: 'mesa', nombre: 'Mesa', vista: VISTA_DE_RESERVA })
-    expect(r.errores).toEqual([`oficio.secciones[1]: esta app aún no tiene la vista «esme.mesa»: se enseña ${VISTA_DE_RESERVA}`])
+    const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo' }] }, ['esme.hoy', 'esme.tareas'])
+    expect(r.oficio.secciones[1]).toEqual({ id: 'lienzo', nombre: 'Lienzo', vista: VISTA_DE_RESERVA })
+    expect(r.errores).toEqual([`oficio.secciones[1]: esta app aún no tiene la vista «esme.lienzo»: se enseña ${VISTA_DE_RESERVA}`])
+  })
+  it('las vistas del kit son estas seis, y esta app pinta el Lienzo', () => {
+    expect(leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo' }] }).errores).toEqual([])
+    expect(VISTAS_KIT).toEqual(['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.lienzo', 'esme.proyectos'])
+  })
+  it('una sección del Lienzo puede traer su lienzo de partida: un .canvas del paquete, nunca en «hoy» ni con otra vista', () => {
+    const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo', lienzo: 'lienzos/caso.canvas' }] })
+    expect(r.errores).toEqual([])
+    expect(r.oficio.secciones[1]).toEqual({ id: 'lienzo', nombre: 'Lienzo', vista: 'esme.lienzo', lienzo: 'lienzos/caso.canvas' })
+    const mal = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy', lienzo: 'a.canvas' }, { id: 'a', nombre: 'A', vista: 'esme.tareas', lienzo: 'a.canvas' },
+      { id: 'b', nombre: 'B', vista: 'esme.lienzo', lienzo: '../fuera.canvas' }, { id: 'c', nombre: 'C', vista: 'esme.lienzo', lienzo: 'notas.json' },
+      { id: 'd', nombre: 'D', vista: 'esme.lienzo', lienzo: '/abs.canvas' }, { id: 'e', nombre: 'E', vista: 'esme.lienzo', lienzo: 3 }] })
+    expect(mal.oficio.secciones.map((s) => s.id)).toEqual(['hoy'])
+    expect(mal.errores).toEqual(['oficio.secciones[0]: «hoy» va sin vista, filtro ni lienzo', 'oficio.secciones[1]: un lienzo de partida solo va con la vista esme.lienzo',
+      ...[2, 3, 4, 5].map((i) => `oficio.secciones[${i}]: el lienzo de partida es un fichero .canvas del paquete (ruta relativa, con «/», que no sale con «..»)`)])
   })
   it('una clave de más en el oficio o en una sección es un error (el oficio es cerrado)', () => {
     const r = leerOficio({ secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'a', nombre: 'A', vista: 'esme.tareas', icono: 'x' }], ordenes: [], colores: {} })
-    expect(r.errores).toEqual(['oficio: la clave «colores» no es del oficio (piel, secciones, ordenes)', 'oficio.secciones[1]: la clave «icono» no es de una sección (id, nombre, vista, filtro)'])
+    expect(r.errores).toEqual(['oficio: la clave «colores» no es del oficio (piel, secciones, ordenes)', 'oficio.secciones[1]: la clave «icono» no es de una sección (id, nombre, vista, filtro, lienzo)'])
     expect(r.oficio.secciones.map((s) => s.id)).toEqual(['hoy', 'a'])
   })
   it('como mucho 12 secciones y 40 órdenes: lo que sobra se quita y se dice', () => {
