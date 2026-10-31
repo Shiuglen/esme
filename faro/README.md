@@ -22,7 +22,7 @@ SQLite (`node:sqlite`) en un solo fichero.
 cd faro && npm ci
 npm run faro -- crear-creador --correo tu@correo   # la primera vez
 npm start                                          # http://localhost:8787 (los códigos del correo salen aquí)
-npm test && npm run typecheck                      # 59 pruebas
+npm test && npm run typecheck                      # 61 pruebas
 ```
 
 ## Desplegarlo

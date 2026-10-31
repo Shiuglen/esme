@@ -16,7 +16,7 @@ export const DURACION = {
 
 export type Metodo = 'correo' | 'enlace' | 'passkey' | 'google' | 'github' | 'invitacion' | 'dispositivo'
 export type Sesion = {
-  id: string; usuario_id: string; tipo: 'web' | 'dispositivo'; secreto_hash: string; anterior_hash: string | null
+  id: string; usuario_id: string; tipo: 'web' | 'dispositivo'; secreto_hash: string; anterior_hash: string | null; rotado_en: number | null; descartado_hash: string | null
   metodo: Metodo; creada_en: number; usada_en: number; autenticada_en: number; expira_en: number
   ip: string | null; agente: string | null; nombre: string | null; sistema: string | null; edicion: string | null
   version: string | null; instalacion: string | null; revocada_en: number | null; motivo: string | null
@@ -92,26 +92,47 @@ export function crearSesionDispositivo(ctx: Ctx, u: Usuario, d: DatosDispositivo
 
 export type Refresco = { ok: true; sesion: Sesion; usuario: Usuario; refresco: string } | { ok: false; motivo: 'desconocido' | 'reutilizado' | 'cerrada' | 'suspendida' }
 
-/** Cambia un refresco por otro. El viejo deja de valer; si vuelve a aparecer, alguien lo copió: se cierra la sesión. */
+/** Lo que tarda una respuesta perdida en reintentarse (la red se cortó justo al contestar). Okta deja hasta 60 s. */
+export const GRACIA_REFRESCO_MS = 20_000
+
+/** Cambia un refresco por otro. El viejo deja de valer; si vuelve a aparecer, alguien lo copió: se cierra la sesión.
+ *  Con una excepción, la de RFC 9700 §4.14.2: si el viejo llega otra vez a los pocos segundos de cambiarlo, lo normal es
+ *  que la respuesta se perdiera. Se da otro nuevo y el que no llegó queda «descartado»: si algún día aparece, quien lo
+ *  tiene no es la app (que nunca lo recibió) y la sesión se cierra igual. La gracia cuenta desde el primer cambio. */
 export function refrescar(ctx: Ctx, refresco: string, ip?: string | null): Refresco {
   if (typeof refresco !== 'string' || refresco.length < 20 || refresco.length > 100) return { ok: false, motivo: 'desconocido' }
   const h = sha256(refresco), ahora = ctx.ahora()
   return enTransaccion(ctx.db, () => {
+    const robo = (s: Sesion): Refresco => {
+      if (!s.revocada_en) {
+        ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'refresco reutilizado' where id = ?`, ahora, s.id)
+        anotar(ctx, 'refresco_reutilizado', { usuario: s.usuario_id, ip, datos: { sesion: s.id } })
+      }
+      return { ok: false, motivo: 'reutilizado' }
+    }
+    const vigenteYActiva = (s: Sesion): Usuario | Refresco => {
+      if (!vigente(s, ahora)) return { ok: false, motivo: 'cerrada' }
+      const u = porId(ctx, s.usuario_id)
+      return u && u.estado === 'activa' ? u : { ok: false, motivo: 'suspendida' }
+    }
     const s = uno<Sesion>(ctx.db, `select * from sesiones where secreto_hash = ? and tipo = 'dispositivo'`, h)
     if (!s) {
-      const robada = uno<Sesion>(ctx.db, `select * from sesiones where anterior_hash = ? and tipo = 'dispositivo'`, h)
-      if (robada && !robada.revocada_en) {
-        ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'refresco reutilizado' where id = ?`, ahora, robada.id)
-        anotar(ctx, 'refresco_reutilizado', { usuario: robada.usuario_id, ip, datos: { sesion: robada.id } })
-        return { ok: false, motivo: 'reutilizado' }
-      }
-      return { ok: false, motivo: 'desconocido' }
+      const descartada = uno<Sesion>(ctx.db, `select * from sesiones where descartado_hash = ? and tipo = 'dispositivo'`, h)
+      if (descartada) return robo(descartada)
+      const anterior = uno<Sesion>(ctx.db, `select * from sesiones where anterior_hash = ? and tipo = 'dispositivo'`, h)
+      if (!anterior) return { ok: false, motivo: 'desconocido' }
+      if (anterior.revocada_en || anterior.rotado_en === null || ahora - anterior.rotado_en > GRACIA_REFRESCO_MS) return robo(anterior)
+      const u = vigenteYActiva(anterior)
+      if (!('id' in u)) return u
+      // Reintento dentro de la gracia: el que se entregó (y quizá no llegó) pasa a descartado; el viejo sigue de anterior.
+      const nuevo = secreto()
+      ejecutar(ctx.db, 'update sesiones set descartado_hash = secreto_hash, secreto_hash = ?, ip = coalesce(?, ip) where id = ?', sha256(nuevo), ip ?? null, anterior.id)
+      return { ok: true, sesion: porIdSesion(ctx, anterior.id)!, usuario: u, refresco: nuevo }
     }
-    if (!vigente(s, ahora)) return { ok: false, motivo: 'cerrada' }
-    const u = porId(ctx, s.usuario_id)
-    if (!u || u.estado !== 'activa') return { ok: false, motivo: 'suspendida' }
+    const u = vigenteYActiva(s)
+    if (!('id' in u)) return u
     const nuevo = secreto()
-    ejecutar(ctx.db, 'update sesiones set anterior_hash = ?, secreto_hash = ?, usada_en = ?, ip = coalesce(?, ip) where id = ?', h, sha256(nuevo), ahora, ip ?? null, s.id)
+    ejecutar(ctx.db, 'update sesiones set anterior_hash = ?, secreto_hash = ?, descartado_hash = null, rotado_en = ?, usada_en = ?, ip = coalesce(?, ip) where id = ?', h, sha256(nuevo), ahora, ahora, ip ?? null, s.id)
     if (!u.ultima_vez || ahora - u.ultima_vez > 60_000) ejecutar(ctx.db, 'update usuarios set ultima_vez = ? where id = ?', ahora, u.id)
     return { ok: true, sesion: porIdSesion(ctx, s.id)!, usuario: u, refresco: nuevo }
   })
