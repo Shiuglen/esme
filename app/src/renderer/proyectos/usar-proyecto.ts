@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Respuesta, ResumenProyecto, VistaProyecto } from '../../main/proyectos/canales'
 import type { ApiProyectos } from './api'
+import { necesitan } from './vista-proyecto'
 
 export function useProyecto(api: ApiProyectos, id: string) {
   const [vista, setVista] = useState<VistaProyecto | null>(null)
@@ -43,4 +44,34 @@ export function useProyectos(api: ApiProyectos) {
     return () => { clearTimeout(espera); sin() }
   }, [api, recargar])
   return { lista, error, recargar }
+}
+
+/** Los minutos pasan solos en «hace 3 min»: un reloj de un minuto, que no despierta nada más. */
+export function useAhora() {
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(t) }, [])
+  return ahora
+}
+
+export type AvisoProyecto = { id: string; nombre: string; vista: VistaProyecto }
+
+/** Los proyectos que te necesitan, con su vista, para enseñarlo en «Hoy». Solo se pide de nuevo cuando algo cambia;
+ *  sin proyectos (o en el navegador, donde no los hay) no hace nada más. */
+export function useAvisosProyectos(api: ApiProyectos): AvisoProyecto[] {
+  const [avisos, setAvisos] = useState<AvisoProyecto[]>([])
+  useEffect(() => {
+    let vivo = true
+    const cargar = async () => {
+      const r = await api.lista()
+      if (!r.ok) { if (vivo) setAvisos([]); return }
+      const con = r.proyectos.filter((p) => p.teNecesita > 0 && p.estado !== 'archivado')
+      const vistas = await Promise.all(con.map(async (p) => { const v = await api.ver(p.id); return v.ok && necesitan(v.vista.bandeja).length ? { id: p.id, nombre: p.nombre, vista: v.vista } : null }))
+      if (vivo) setAvisos(vistas.filter((x): x is AvisoProyecto => !!x))
+    }
+    void cargar()
+    let espera: ReturnType<typeof setTimeout> | undefined
+    const sin = api.onCambio(() => { clearTimeout(espera); espera = setTimeout(() => void cargar(), 400) })
+    return () => { vivo = false; clearTimeout(espera); sin() }
+  }, [api])
+  return avisos
 }

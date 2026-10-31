@@ -3,7 +3,7 @@ import type { EstadoHilo, EventoLeido, EventoProyecto } from '../../main/proyect
 import { planificar } from '../../main/proyectos/plan'
 import { reducir } from '../../main/proyectos/reductor'
 import { bandeja } from '../../main/proyectos/bandeja'
-import { accionesDe, barra, botonesDe, conversacion, esperaDe, fases, gasto, nombreDe, progresoDe, resumenDeCuentas, resumenHilos } from './vista-proyecto'
+import { accionesDe, barra, botonesDe, necesitan, sinRepetir, conversacion, esperaDe, fases, gasto, nombreDe, progresoDe, resumenDeCuentas, resumenHilos } from './vista-proyecto'
 
 const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
 const COORD = { tipo: 'coordinadora' as const }
@@ -128,5 +128,29 @@ describe('lo que la bandeja te deja hacer', () => {
     expect(por.c).toEqual([{ que: 'reintentar', hilo: 'c' }])
     const fin = estado(nace(), hilo('a'), { tipo: 'hilo-estado', hilo: 'a', estado: 'hecho' })
     expect(bandeja(fin).map((a) => botonesDe(a, fin))).toEqual([[{ que: 'cerrar' }]])
+  })
+})
+
+describe('lo que te necesita de un proyecto', () => {
+  it('lo urgente de la bandeja: un agente parado, un bloqueo, un choque o algo por revisar; no lo que puede esperar', () => {
+    const e = estado(nace(), hilo('a'), hilo('b'), { tipo: 'hilo-estado', hilo: 'a', estado: 'para-revisar' }, { tipo: 'hilo-estado', hilo: 'b', estado: 'hecho' },
+      { tipo: 'decision', id: 'q', pregunta: '¿Y esto?', opciones: [{ etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '' }], recomendada: 0, por: COORD })
+    const b = bandeja(e)
+    expect(b.map((a) => a.tipo)).toEqual(['para-revisar', 'decision'])
+    expect(necesitan(b).map((a) => a.tipo)).toEqual(['para-revisar'])
+  })
+  it('lo que Hoy ya te pide con su permiso (la tarea del hilo) no sale dos veces; lo demás del hilo sí', () => {
+    const e = estado(nace(), hilo('a'), hilo('b'), hilo('c'),
+      { tipo: 'hilo-tarea', hilo: 'a', tarea: 't0' }, { tipo: 'hilo-tarea', hilo: 'a', tarea: 't1' }, { tipo: 'hilo-estado', hilo: 'a', estado: 'te-espera' },
+      { tipo: 'hilo-tarea', hilo: 'b', tarea: 't2' }, { tipo: 'hilo-estado', hilo: 'b', estado: 'te-espera' },
+      { tipo: 'hilo-tarea', hilo: 'c', tarea: 't1x' }, { tipo: 'hilo-estado', hilo: 'c', estado: 'para-revisar' })
+    const b = necesitan(bandeja(e))
+    const hilos = (xs: typeof b) => xs.map((a) => ('hilo' in a ? a.hilo : a.tipo))
+    expect(hilos(b)).toEqual(['a', 'b', 'c'])
+    // Hoy ya pide t1 (la última de a) y t1x (la de c, que no espera: está por revisar)
+    expect(hilos(sinRepetir(b, e, new Set(['t1', 't1x'])))).toEqual(['b', 'c'])
+    // una tarea vieja del hilo no cuenta: manda la última
+    expect(hilos(sinRepetir(b, e, new Set(['t0'])))).toEqual(['a', 'b', 'c'])
+    expect(sinRepetir(b, e, new Set())).toEqual(b)
   })
 })

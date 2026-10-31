@@ -9,24 +9,27 @@ import { proyectos as apiDeCasa, type ApiProyectos } from './api'
 import { FONDO } from './Estado'
 import { NuevoProyecto } from './NuevoProyecto'
 import { ProyectoAbierto } from './ProyectoAbierto'
-import { useProyectos } from './usar-proyecto'
+import { useAhora, useProyectos } from './usar-proyecto'
 import { barra, ESTADOS, gasto, resumenDeCuentas } from './vista-proyecto'
 
 type Vista = { que: 'lista' } | { que: 'nuevo' } | { que: 'abierto'; id: string }
 
-/** Los minutos pasan solos en «hace 3 min»: un reloj de un minuto, que no despierta nada más. */
-function useAhora() {
-  const [ahora, setAhora] = useState(() => Date.now())
-  useEffect(() => { const t = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(t) }, [])
-  return ahora
-}
+// el último «abre este proyecto» que llegó de fuera (de «Hoy»): sobrevive a que la página se vuelva a montar, para que
+// volver a Proyectos más tarde no reabra el mismo proyecto
+let pedidoAtendido = 0
 
-export function Proyectos({ api = apiDeCasa, onTaller, elegirCarpeta, motores, inicial }: {
+export function Proyectos({ api = apiDeCasa, onTaller, elegirCarpeta, motores, inicial, abrir }: {
   api?: ApiProyectos; onTaller(tarea: string): void; elegirCarpeta?: () => Promise<string | null>
   /** Los motores del Taller, para llamar a cada uno por su nombre. */
   motores?: Array<{ id: string; nombre: string }>; inicial?: Vista
+  /** Abre un proyecto desde fuera (cada `n` nuevo, una vez). */
+  abrir?: { id: string; n: number } | null
 }) {
-  const [vista, setVista] = useState<Vista>(inicial ?? { que: 'lista' })
+  const [vista, setVista] = useState<Vista>(() => {
+    if (abrir && abrir.n > pedidoAtendido) { pedidoAtendido = abrir.n; return { que: 'abierto', id: abrir.id } }
+    return inicial ?? { que: 'lista' }
+  })
+  useEffect(() => { if (abrir && abrir.n > pedidoAtendido) { pedidoAtendido = abrir.n; setVista({ que: 'abierto', id: abrir.id }) } }, [abrir])
   const ahora = useAhora()
   const motor = (id: string) => motores?.find((m) => m.id === id)?.nombre ?? id
   if (vista.que === 'nuevo') return <NuevoProyecto api={api} elegirCarpeta={elegirCarpeta} onCancelar={() => setVista({ que: 'lista' })} onCreado={(id) => setVista({ que: 'abierto', id })} />
