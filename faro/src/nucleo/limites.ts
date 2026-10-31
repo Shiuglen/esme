@@ -35,6 +35,7 @@ export const LIMITES = {
   conectarPorUsuario: { max: 10, ventanaMs: 600_000 },
   opinionesPorUsuario: { max: 20, ventanaMs: 3_600_000 },
   passkeyPorIp: { max: 30, ventanaMs: 600_000 },
+  oauthPorIp: { max: 30, ventanaMs: 600_000 },
   refrescoPorIp: { max: 120, ventanaMs: 600_000 },
   actualizacionesPorIp: { max: 120, ventanaMs: 600_000 },
 } satisfies Record<string, Limite>

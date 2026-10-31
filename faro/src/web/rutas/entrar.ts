@@ -5,16 +5,18 @@ import type { Ctx } from '../../contexto.ts'
 import { comprobarCodigo, consumirEnlace, emitirEntrada, INTENTOS_MAXIMOS, intento, siguienteSeguro, verEnlace } from '../../cuentas/entrada-correo.ts'
 import { aceptar, NOMBRE_PAPEL, verInvitacion } from '../../cuentas/invitaciones.ts'
 import { entrar as entrarConPasskey, opcionesEntrada, passkeysDe } from '../../cuentas/passkeys.ts'
-import { activos, empezar, resolver, terminar, type ProveedorId } from '../../cuentas/proveedores.ts'
+import { cartas } from '../../cuentas/cartero.ts'
+import { activos, empezar, NOMBRES, resolver, terminar, type Perfil, type ProveedorId } from '../../cuentas/proveedores.ts'
 import { anotar } from '../../cuentas/registro.ts'
 import { cerrarSesion, reautenticada } from '../../cuentas/sesiones.ts'
-import { normalizarCorreo, obtenerOCrear, porId } from '../../cuentas/usuarios.ts'
+import { normalizarCorreo, obtenerOCrear, porId, type Usuario } from '../../cuentas/usuarios.ts'
 import { LIMITES } from '../../nucleo/limites.ts'
 import { conSesion, leerCookie, ponerCookie, quitarCookie, type Entorno } from '../http.ts'
 import * as v from '../vistas/entrar.ts'
-import { AVISOS, avisoDe, entrarComo, formulario, json, permitir, porIp } from './comun.ts'
+import { avisar, AVISOS, avisoDe, entrarComo, formulario, json, permitir, porIp } from './comun.ts'
 
 const DIEZ_MINUTOS_S = 600
+const CODIGO_PARADO = 'Hubo demasiados códigos fallados con este correo y la entrada con código está parada un día. Usa el enlace del correo o una passkey.'
 
 export function rutasEntrar(ctx: Ctx) {
   const r = new Hono<Entorno>()
@@ -60,15 +62,17 @@ export function rutasEntrar(ctx: Ctx) {
     if (!permitir(c, ctx, porIp(c, 'codigo'), LIMITES.codigoPorIp)) {
       return c.html(v.codigo({ correo: f.correo, siguiente: f.siguiente, accion: '/entrar/codigo', error: 'Demasiados intentos desde aquí. Espera unos minutos.' }), 429)
     }
-    const r1 = comprobarCodigo(ctx, id, (await formulario(c)).codigo ?? '')
+    const r1 = comprobarCodigo(ctx, id, (await formulario(c)).codigo ?? '', c.get('ip'))
     if (!r1.ok) {
       if (r1.motivo === 'incorrecto') {
         const quedan = INTENTOS_MAXIMOS - (intento(ctx, id)?.intentos ?? INTENTOS_MAXIMOS)
         anotar(ctx, 'entrada_fallida', { ip: c.get('ip'), datos: { via: 'codigo' } })
         return c.html(v.codigo({ correo: f.correo, siguiente: f.siguiente, accion: '/entrar/codigo', error: `Ese código no es. ${quedan === 1 ? 'Te queda un intento.' : `Te quedan ${quedan} intentos.`}` }), 400)
       }
+      if (r1.recienParado) await avisar(ctx, () => cartas.codigoParado(f.correo))
       quitarCookie(c, ctx, 'intento')
-      return c.redirect(`/entrar?aviso=${r1.motivo === 'intentos' ? 'intentos' : 'caducado'}`, 303)
+      const aviso = r1.motivo === 'intentos' ? 'intentos' : r1.motivo === 'parado' ? 'codigo-parado' : r1.motivo === 'anulado' ? 'codigo-anulado' : 'caducado'
+      return c.redirect(`/entrar?aviso=${aviso}`, 303)
     }
     const { usuario } = obtenerOCrear(ctx, r1.correo, { ip: c.get('ip'), via: 'correo' })
     const e = await entrarComo(c, ctx, usuario, 'correo', r1.siguiente)
@@ -98,11 +102,14 @@ export function rutasEntrar(ctx: Ctx) {
   })
 
   r.post('/entrar/passkey', async (c) => {
+    if (!permitir(c, ctx, porIp(c, 'passkey'), LIMITES.passkeyPorIp)) return c.json({ error: 'demasiadas', mensaje: 'Demasiados intentos. Espera unos minutos.' }, 429)
     const b = await json(c)
     if (!b) return c.json({ error: 'peticion', mensaje: 'Petición mal formada.' }, 400)
     const r1 = await entrarConPasskey(ctx, typeof b.ceremonia === 'string' ? b.ceremonia : undefined, b.respuesta as never)
     if (!r1.ok) {
-      anotar(ctx, 'entrada_fallida', { ip: c.get('ip'), datos: { via: 'passkey' } })
+      // Solo es un intento de entrar el que traía una ceremonia viva (pedida en /opciones, que tiene su límite): un
+      // cuerpo vacío repetido no escribe en el registro.
+      if (!r1.sinCeremonia) anotar(ctx, 'entrada_fallida', { ip: c.get('ip'), datos: { via: 'passkey' } })
       return c.json({ error: 'passkey', mensaje: r1.motivo, ...(r1.desconocida ? { olvidar: { rpID: ctx.config.rpId } } : {}) }, 400)
     }
     const e = await entrarComo(c, ctx, r1.usuario, 'passkey', b.siguiente)
@@ -112,10 +119,18 @@ export function rutasEntrar(ctx: Ctx) {
   // ——— Google y GitHub ———
   const proveedor = (p: string): ProveedorId | null => (proveedores() as string[]).includes(p) ? p as ProveedorId : null
 
+  /** Una cuenta de Google o GitHub se acaba de enlazar a `u` (a mano o por su correo verificado): se le avisa por correo. */
+  const avisarEnlace = (u: Usuario, p: ProveedorId, perfil: Perfil) =>
+    avisar(ctx, () => cartas.identidadEnlazada(u.correo, NOMBRES[p], perfil.correo, `${ctx.config.url}/cuenta#entrar`))
+
   r.get('/entrar/:p{google|github}', (c) => {
     const p = proveedor(c.req.param('p'))
     if (!p) return c.redirect('/entrar', 303)
-    const { url, ceremonia } = empezar(ctx, p, { siguiente: siguienteSeguro(c.req.query('siguiente')) })
+    const siguiente = siguienteSeguro(c.req.query('siguiente'))
+    if (!permitir(c, ctx, porIp(c, 'oauth'), LIMITES.oauthPorIp)) {
+      return c.html(v.entrar({ siguiente, proveedores: proveedores(), error: 'Demasiados intentos desde aquí. Espera unos minutos y vuelve a intentarlo.' }), 429)
+    }
+    const { url, ceremonia } = empezar(ctx, p, { siguiente })
     ponerCookie(c, ctx, 'ceremonia', ceremonia, DIEZ_MINUTOS_S)
     return c.redirect(url, 302)
   })
@@ -131,10 +146,12 @@ export function rutasEntrar(ctx: Ctx) {
       const yo = c.get('yo')
       if (!yo || yo.usuario.id !== vuelta.enlazarA) return fallo('Para enlazar una cuenta tienes que seguir dentro de la tuya. Vuelve a intentarlo.', 403)
       const id = resolver(ctx, p, vuelta.perfil, { enlazarA: yo.usuario.id, ip: c.get('ip') })
+      if (id.ok && id.enlazada) await avisarEnlace(id.usuario, p, vuelta.perfil)
       return c.redirect(`/cuenta?aviso=${id.ok ? 'enlazada' : 'enlace-ocupado'}#entrar`, 303)
     }
     const id = resolver(ctx, p, vuelta.perfil, { ip: c.get('ip') })
     if (!id.ok) return fallo(id.motivo, 409)
+    if (id.enlazada) await avisarEnlace(id.usuario, p, vuelta.perfil)
     const e = await entrarComo(c, ctx, id.usuario, p, vuelta.siguiente)
     return e.ok ? c.redirect(e.ir, 303) : fallo(e.motivo, 403)
   })
@@ -196,10 +213,14 @@ export function rutasEntrar(ctx: Ctx) {
     const f = intento(ctx, id)
     if (!id || !f) return c.redirect('/reautenticar', 303)
     if (!permitir(c, ctx, porIp(c, 'codigo'), LIMITES.codigoPorIp)) return c.redirect('/reautenticar', 303)
-    const r1 = comprobarCodigo(ctx, id, (await formulario(c)).codigo ?? '')
+    const r1 = comprobarCodigo(ctx, id, (await formulario(c)).codigo ?? '', c.get('ip'))
     if (!r1.ok) {
       if (r1.motivo === 'incorrecto') return c.html(v.codigo({ correo: f.correo, siguiente: f.siguiente, accion: '/reautenticar/codigo', titulo: 'Confirma que eres tú', error: 'Ese código no es.' }), 400)
       quitarCookie(c, ctx, 'intento')
+      if (r1.motivo === 'parado') {
+        if (r1.recienParado) await avisar(ctx, () => cartas.codigoParado(f.correo))
+        return c.html(v.reautenticar({ usuario: yo.usuario, siguiente: f.siguiente, tienePasskeys: passkeysDe(ctx, yo.usuario.id).length > 0, error: CODIGO_PARADO }), 429)
+      }
       return c.redirect('/reautenticar', 303)
     }
     quitarCookie(c, ctx, 'intento')
