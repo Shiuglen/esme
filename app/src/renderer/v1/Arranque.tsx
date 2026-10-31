@@ -8,18 +8,23 @@ import { useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/cn'
 import { palabra, type CaracterOficio } from './caracter-oficio'
 import { eleccionArranque, siguiente, type Fase } from './arranque-logica'
+import { leerPropuesta } from './plantilla-propuesta'
 import { guardarBienvenida, guardarPlantilla } from './interfaz'
 import { Personaje } from './Personaje'
 import type { PlantillaCasa } from './plantillas-casa'
 
-export function Arranque({ plantillas, plantilla, caracter, motores, onEncargar, onTienda, onTerminar, faseInicial = 'hola' }: {
+export function Arranque({ plantillas, plantilla, caracter, motores, onEncargar, onTienda, onTerminar, onProponer, onPlantillaLocal, faseInicial = 'hola' }: {
   plantillas: PlantillaCasa[]; plantilla: PlantillaCasa; caracter: CaracterOficio; motores: number
   onEncargar(texto: string): void; onTienda(): void; onTerminar(): void; faseInicial?: Fase
+  onProponer?(descripcion: string): Promise<string>
+  onPlantillaLocal?(local: PlantillaCasa): void
 }) {
   const [fase, setFase] = useState<Fase>(faseInicial)
   const [libre, setLibre] = useState('')
   const [texto, setTexto] = useState(plantilla.success.task)
   const [encargada, setEncargada] = useState(false)
+  const [proponiendo, setProponiendo] = useState(false)
+  const [avisoProp, setAvisoProp] = useState<string | null>(null)
   const avanzar = (f: Fase) => { if (f === 'fin') { guardarBienvenida(); onTerminar() } else setFase(f) }
   const saltar = () => avanzar('fin')
   // la gota saluda y, si no tocas, da paso a la pregunta
@@ -30,6 +35,17 @@ export function Arranque({ plantillas, plantilla, caracter, motores, onEncargar,
     guardarPlantilla(r.plantillaId)   // la app de detrás se transforma al momento (App re-viste la piel y cambia el oficio)
     setTexto(r.primeraTarea)
     setFase('montaje')
+  }
+  const proponer = async () => {
+    if (!onProponer || !onPlantillaLocal || libre.trim().length < 12) return
+    setProponiendo(true); setAvisoProp(null)
+    try {
+      const r = leerPropuesta(await onProponer(libre.trim()), 'yo')
+      if (!r.ok) { setAvisoProp('Esme no pudo montarte una plantilla a medida; elige una de arriba o prueba con otras palabras.'); return }
+      onPlantillaLocal(r.plantilla)   // la guarda, cambia a ella y la app se transforma
+      setTexto(r.plantilla.success.task); setFase('montaje')
+    } catch { setAvisoProp('No pude proponer una plantilla ahora mismo; elige una de arriba.') }
+    finally { setProponiendo(false) }
   }
   const gesto = fase === 'montaje' || encargada ? 'celebra' : fase === 'oficio' || fase === 'tarea' ? 'asoma' : 'respira'
 
@@ -69,10 +85,15 @@ export function Arranque({ plantillas, plantilla, caracter, motores, onEncargar,
                 </button>
               ))}
             </div>
-            <form onSubmit={(e) => { e.preventDefault(); elegir({ libre }) }} className="flex gap-2 max-sm:flex-col">
-              <input value={libre} onChange={(e) => setLibre(e.target.value)} placeholder="O dímelo con tus palabras: «llevo una tienda y quiero orden en los pedidos»"
-                aria-label="Dilo con tus palabras" className="min-w-0 flex-1 rounded-full border border-linea bg-s1 px-4 py-2.5 text-[14px] text-texto outline-none focus:border-acento" />
-              <button type="submit" disabled={libre.trim().length < 12} className="shrink-0 rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento disabled:opacity-40">Montar mi sitio</button>
+            <form onSubmit={(e) => { e.preventDefault(); if (onProponer) void proponer(); else elegir({ libre }) }} className="grid gap-2">
+              <div className="flex gap-2 max-sm:flex-col">
+                <input value={libre} onChange={(e) => setLibre(e.target.value)} placeholder="O dímelo con tus palabras: «soy arquitecta y llevo obras»"
+                  aria-label="Dilo con tus palabras" className="min-w-0 flex-1 rounded-full border border-linea bg-s1 px-4 py-2.5 text-[14px] text-texto outline-none focus:border-acento" />
+                {onProponer
+                  ? <button type="submit" disabled={proponiendo || libre.trim().length < 12} className="shrink-0 rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento disabled:opacity-40">{proponiendo ? 'Esme piensa…' : 'Montarme una plantilla con esto'}</button>
+                  : <button type="submit" disabled={libre.trim().length < 12} className="shrink-0 rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento disabled:opacity-40">Montar mi sitio</button>}
+              </div>
+              {avisoProp && <p className="m-0 text-[13px] text-peligro">{avisoProp}</p>}
             </form>
           </section>
         )}
