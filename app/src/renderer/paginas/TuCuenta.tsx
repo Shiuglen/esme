@@ -223,6 +223,7 @@ function Versiones({ edicion }: { edicion: InfoEdicion | null }) {
   const actuar = async (tipo: AccionActualizar['tipo']) => {
     if (tipo === 'buscar') { const r = await faro.actualizar.buscar(); if (r) setE(r) }
     else if (tipo === 'descargar') { const r = await faro.actualizar.descargar(); if (r) setE(r) }
+    else if (tipo === 'web') abrir('descargas')
     else { const r = await faro.actualizar.instalar(); if (!r.ok) toast.error(r.error) }
   }
   const ponerCanal = async (c: Canal) => {
@@ -254,7 +255,7 @@ export function TarjetaVersiones({ e, edicion, onAccion, onCanal }: { e: EstadoA
   const v = vistaActualizar(e, Date.now())
   const notas = e.estado === 'disponible' || e.estado === 'lista' ? e.notas.trim() : ''
   const version = e.estado === 'disponible' || e.estado === 'lista' || e.estado === 'descargando' ? e.version : null
-  const Icono = v.accion?.tipo === 'instalar' ? RotateCw : v.accion?.tipo === 'buscar' ? RefreshCw : null
+  const Icono = v.accion?.tipo === 'instalar' ? RotateCw : v.accion?.tipo === 'buscar' ? RefreshCw : v.accion?.tipo === 'web' ? ArrowUpRight : null
   return (
     <section className="grid gap-3" aria-label="Versiones">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

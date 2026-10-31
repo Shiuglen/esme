@@ -48,7 +48,7 @@ export function registerCuenta(o: { edicion: Edicion }) {
   ipcMain.handle('cuenta:abrir', async (_e, pagina: unknown) => {
     const v = c.vista(), faro = faroActual().url
     const url = pagina === 'conectar' ? (v.estado === 'esperando' ? v.url : null)
-      : faro && (pagina === 'cuenta' || pagina === 'sesiones') ? enlaceDelFaro(faro, pagina as PaginaFaro) : null
+      : faro && (pagina === 'cuenta' || pagina === 'sesiones' || pagina === 'descargas') ? enlaceDelFaro(faro, pagina as PaginaFaro) : null
     if (!url) return { ok: false, motivo: 'Esa página no está disponible ahora.' }
     return shell.openExternal(url).then(() => ({ ok: true }), () => ({ ok: false, motivo: 'No se pudo abrir el navegador.' }))
   })

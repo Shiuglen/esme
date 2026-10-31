@@ -16,8 +16,9 @@ export type Fase =
   | { estado: 'descargando'; version: string; porcentaje: number }
   | { estado: 'lista'; version: string; notas: string; taller: number }
   | { estado: 'error'; motivo: string }
-/** Lo que ve la ventana: la fase y, siempre, tu versión, tu canal y los que puedes elegir. */
-export type EstadoActualizar = Fase & { actual: string; canal: Canal; canales: Canal[]; comprobado: number | null; instalable: boolean }
+/** Lo que ve la ventana: la fase y, siempre, tu versión, tu canal y los que puedes elegir. `web` dice por qué esta Esme
+ *  se actualiza desde la web del Faro y no sola (macOS sin la firma de Apple), o null. */
+export type EstadoActualizar = Fase & { actual: string; canal: Canal; canales: Canal[]; comprobado: number | null; instalable: boolean; web: string | null }
 
 /** electron-updater, adaptado (actualizador.ts): leer el feed, descargar y reiniciar para instalar. */
 export interface Motor {
@@ -48,6 +49,8 @@ export function crearActualizar(d: {
   taller: () => number
   ahora?: () => number
   alCambiar?: (e: EstadoActualizar) => void
+  /** Por qué esta instalación se actualiza desde la web y no sola (firma-mac.ts), o null si puede sola. */
+  porLaWeb?: () => string | null
 }) {
   const ahora = d.ahora ?? Date.now
   const producto = EDICIONES[d.edicion].producto
@@ -70,7 +73,7 @@ export function crearActualizar(d: {
   }
   function estado(): EstadoActualizar {
     const f: Fase = fase.estado === 'lista' ? { ...fase, taller: d.taller() } : fase
-    return { ...f, actual: d.version, canal: canal(), canales: canales(), comprobado, instalable: d.instalable }
+    return { ...f, actual: d.version, canal: canal(), canales: canales(), comprobado, instalable: d.instalable, web: d.porLaWeb?.() ?? null }
   }
   const poner = (f: Fase) => { fase = f; const e = estado(); try { d.alCambiar?.(e) } catch { /* quien escucha no rompe esto */ } return e }
 
@@ -125,6 +128,8 @@ export function crearActualizar(d: {
     async descargar(): Promise<EstadoActualizar> {
       if (fase.estado !== 'disponible' || !pendiente) return estado()
       if (!d.instalable) return poner({ estado: 'error', motivo: 'Esta Esme corre desde el código: se actualiza con git, no desde aquí.' })
+      // La nueva se baja desde la web: aquí no se descarga nada que luego no se pueda instalar.
+      if (d.porLaWeb?.()) return estado()
       const faro = d.faro()
       if (!faro) return poner({ estado: 'sin-faro' })
       const { manifiesto, notas, canal: c } = pendiente
