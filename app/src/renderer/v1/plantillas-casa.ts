@@ -32,7 +32,7 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
       commands: [{ id: 'resumen', title: 'Qué me perdí hoy', task: 'resumen' }] },
     settings: { rumbo: 'Ayudarme en lo que pida, con lo que ya sabes de mí.' },
     success: { task: 'Mira los ficheros de mi carpeta de trabajo y dime en cinco frases de qué va el proyecto y qué harías primero.' },
-    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
+    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'proyectos', nombre: 'Proyectos', vista: 'esme.proyectos' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
       { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }], ordenes: ['resumen'] },
     equipo: [], etiquetas: {}, memoria: [] },
   { ...base, id: 'esme.casa.auditoria', name: 'Auditoría ofensiva',

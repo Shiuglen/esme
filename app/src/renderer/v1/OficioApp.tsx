@@ -33,6 +33,9 @@ export type PropsOficio = {
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
   lineas: Record<string, ItemLinea[]>; cargar(id: string): void
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
+  /** Lo que te necesita de fuera de las tareas (tus proyectos), arriba en Hoy. Recibe cómo ir a la sección de una vista
+   *  (null si este oficio no la tiene). Sin él, Hoy es solo de las tareas. */
+  avisos?: (irA: (vista: string) => (() => void) | null) => React.ReactNode
 }
 
 export function OficioApp(p: PropsOficio) {
@@ -92,7 +95,8 @@ export function OficioApp(p: PropsOficio) {
               onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }} onTienda={() => { setBienvenida(null); setSeccion('__tienda') }} onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
-            ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir} />
+            ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
+                arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
@@ -211,13 +215,14 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   )
 }
 
-function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void }) {
+function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void; arriba?: React.ReactNode }) {
   const necesita = asuntos.filter((a) => a.estado === 'te-necesita')
   const grupos = (['en-marcha', 'terminado', 'quieto'] as const).map((e) => [e, asuntos.filter((a) => a.estado === e)] as const).filter(([, l]) => l.length)
   return (
     <div className="mx-auto grid max-w-[860px] content-start gap-8 px-8 py-8 max-md:px-4">
       <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">Hoy</h1>
-      {!asuntos.length && <p className="m-0 max-w-[52ch] text-[15px] leading-relaxed text-texto-2">Nada pendiente. Pide algo en la barra de arriba (o escribe <kbd className="rounded border border-linea px-1 text-[12px]">/</kbd> para las órdenes de tu oficio) y aquí verás lo que te necesita, lo que está en marcha y lo que terminó.</p>}
+      {arriba}
+      {!asuntos.length && !arriba && <p className="m-0 max-w-[52ch] text-[15px] leading-relaxed text-texto-2">Nada pendiente. Pide algo en la barra de arriba (o escribe <kbd className="rounded border border-linea px-1 text-[12px]">/</kbd> para las órdenes de tu oficio) y aquí verás lo que te necesita, lo que está en marcha y lo que terminó.</p>}
       {necesita.length > 0 && (
         <section aria-label="Te necesita" className="grid gap-3">
           <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-acento uppercase">Te necesita · {necesita.length}</h2>
