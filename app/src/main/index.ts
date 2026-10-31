@@ -28,12 +28,17 @@ import { AGENTES, conectar as conectarMente, desconectar as desconectarMente, es
 import { listModels, PROVIDERS, type ProviderId } from './providers'
 import { cerebrosDeAgentes, esAgente } from './router/cerebro'
 import { rutasDe } from './rutas'
+import { carpetaDatosDe, EDICIONES, edicionDe } from './edicion'
 import { prepararPath } from './motores/path-login'
 import { registerSkills } from './skills/ipc'
 import { registerModulos } from './modulos/ipc'
 import { cierraModulos } from './modulos/runtime'
 
-const RUTAS = rutasDe({ empaquetada: app.isPackaged, plataforma: process.platform, home: homedir(), userData: app.getPath('userData'), resources: process.resourcesPath, env: process.env })
+// Esme o Esme Dev: cada edición con su carpeta de datos, su mente y su puerto. Se fija antes de leer ninguna ruta.
+const EDICION = EDICIONES[edicionDe({ nombreApp: app.getName(), empaquetada: app.isPackaged, env: process.env })]
+const carpetaDev = carpetaDatosDe(EDICION.id, { empaquetada: app.isPackaged, appData: app.getPath('appData') })
+if (carpetaDev) app.setPath('userData', carpetaDev)
+const RUTAS = rutasDe({ empaquetada: app.isPackaged, plataforma: process.platform, home: homedir(), userData: app.getPath('userData'), resources: process.resourcesPath, env: process.env, edicion: EDICION.id })
 let win: BrowserWindow | null = null
 let ptyHost: UtilityProcess | null = null
 let bandeja: Tray | null = null
@@ -41,10 +46,11 @@ let lanzador: ReturnType<typeof registrarLanzador> | null = null
 let saliendo = false
 let avisadoSegundoPlano = false
 const ficheroAjustes = () => join(app.getPath('userData'), 'ajustes.json')
-const ICONO = join(__dirname, '../../resources/esme.png')
+const ICONO = join(__dirname, '../../resources', EDICION.icono)
 
-// tu mente siempre en el mismo sitio (127.0.0.1:47321) y con su token fijo en el llavero: así tus otras IAs la encuentran
-const MENTE_PUERTO = 47321
+// tu mente siempre en el mismo sitio (127.0.0.1:47321; la de Esme Dev en el 47322) y con su token fijo en el llavero:
+// así tus otras IAs la encuentran
+const MENTE_PUERTO = EDICION.puertoMente
 const tokenMente = () => { let t = keys.get('mente'); if (!t) { t = randomBytes(32).toString('hex'); keys.set('mente', t) } return t }
 const extraCerebro: Record<string, string> = {}
 const brain = new BrainProcess({ python: RUTAS.python, extraPython: RUTAS.extraPython, puerto: MENTE_PUERTO, token: tokenMente }, RUTAS.mente, (info: BrainInfo | null) => {
@@ -92,8 +98,8 @@ const ALTO_BARRA = 48
 // en Windows y Linux, los botones del sistema se superponen a la derecha y la interfaz les pone el color del tema.
 function createWindow() {
   win = new BrowserWindow({
-    width: 1480, height: 940, minWidth: 980, minHeight: 640, backgroundColor: '#07080b', title: 'esme', show: false,
-    autoHideMenuBar: true, titleBarStyle: 'hidden', icon: join(__dirname, '../../resources/esme.png'),
+    width: 1480, height: 940, minWidth: 980, minHeight: 640, backgroundColor: '#07080b', title: EDICION.titulo, show: false,
+    autoHideMenuBar: true, titleBarStyle: 'hidden', icon: ICONO,
     ...(MAC ? { trafficLightPosition: { x: 18, y: 16 } } : { titleBarOverlay: { color: '#0e1015', symbolColor: '#a3a9b4', height: ALTO_BARRA } }),
     webPreferences: { preload: join(__dirname, '../preload/index.mjs'), contextIsolation: true, sandbox: false, nodeIntegration: false },
   })
@@ -147,6 +153,8 @@ function registerIpc() {
   ipcMain.handle('mente:conectar', (_e, id: unknown, conectada: unknown) => {
     const a = AGENTES.find((x) => x.id === id)
     if (!a || typeof conectada !== 'boolean') return { ok: false, error: 'Datos no válidos.' }
+    // la entrada «esme» de tus otras IAs es la de tu mente de verdad: la de pruebas de Esme Dev no la pisa
+    if (EDICION.id === 'esme-dev') return { ok: false, error: 'Esme Dev tiene una mente de pruebas: tus otras IAs siguen con la de tu Esme.' }
     if (conectada && !brain.info) return { ok: false, error: 'Tu mente aún no está despierta: espera unos segundos.' }
     try { if (conectada) conectarMente(a, homedir(), configMcp(brain.info!).url, tokenMente()); else desconectarMente(a, homedir()); return { ok: true } }
     catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
