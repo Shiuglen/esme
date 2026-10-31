@@ -1,5 +1,6 @@
 // Pasa las plantillas de casa de la app por el validador DEL KIT (core/paquetes/manifiesto.ts → leePaquete), sin copiar
 // sus reglas: así la app y el kit no pueden decir cosas distintas sin que se note.
+// Mira también que un lienzo exportado por la app valga como lienzo de partida (core/paquetes/lienzo.ts → problemasDelLienzo).
 // Uso: node scripts/validar-plantillas-kit.mjs <carpeta del kit con core/ y tienda/>
 //   (por ejemplo, la rama claude/paquetes-oficio sacada con: git -C ../esme-platform archive <rama> core tienda | tar -x -C /tmp/kit)
 import { build } from 'esbuild'
@@ -16,12 +17,23 @@ const dir = mkdtempSync(join(tmpdir(), 'esme-arnes-'))
 const entrada = join(dir, 'entrada.ts')
 writeFileSync(entrada, `
 import { leePaquete } from ${JSON.stringify(join(kit, 'core/paquetes/manifiesto.ts'))}
+import { problemasDelLienzo } from ${JSON.stringify(join(kit, 'core/paquetes/lienzo.ts'))}
 import { PLANTILLAS_CASA, manifiestoDe } from ${JSON.stringify(join(app, 'src/renderer/v1/plantillas-casa.ts'))}
+import { aCanvas } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/json-canvas.ts'))}
+import { LIENZO_EJEMPLO } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/ejemplo.ts'))}
+import { LIENZO_VACIO } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/modelo.ts'))}
 let mal = 0
 for (const p of PLANTILLAS_CASA) {
   const r = leePaquete(manifiestoDe(p))
   console.log((r.ok ? 'VALE    ' : 'NO VALE ') + p.id + (r.ok ? '' : '\\n   ' + r.errores.join('\\n   ')) + (r.avisos?.length ? '\\n   avisos: ' + r.avisos.join(' | ') : ''))
   if (!r.ok) mal++
+}
+// un lienzo que exporta la app tiene que valer tal cual como lienzo de partida (las rutas de sus ficheros, como si estuvieran)
+const espacial = { ...LIENZO_EJEMPLO, piezas: LIENZO_EJEMPLO.piezas.map((p, i) => (i === 1 ? { ...p, z: 120, profundidad: 8 } : p)) }
+for (const [nombre, l] of [['el lienzo de ejemplo', LIENZO_EJEMPLO], ['el de ejemplo con z y profundidad', espacial], ['un lienzo en blanco', LIENZO_VACIO]]) {
+  const p = problemasDelLienzo(JSON.stringify(aCanvas(l)), () => true)
+  console.log((p.length ? 'NO VALE ' : 'VALE    ') + 'lienzo: ' + nombre + (p.length ? '\\n   ' + p.join('\\n   ') : ''))
+  if (p.length) mal++
 }
 process.exitCode = mal ? 1 : 0
 `)

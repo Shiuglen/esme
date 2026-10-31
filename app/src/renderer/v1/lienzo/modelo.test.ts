@@ -42,6 +42,10 @@ describe('el lienzo: toda la interacción es una intención (ratón, teclado, vo
     const r = aplicar(l, { tipo: 'conectar', desde: 'a', hasta: 'b', orden: 'Resúmelo en tres frases' }, () => 'f')
     expect(r.lienzo.conexiones[0]).toMatchObject({ tipo: 'flujo', orden: 'Resúmelo en tres frases' })
     expect(aplicar(l, { tipo: 'conectar', desde: 'a', hasta: 'b', orden: '   ' }, ids).error).toMatch(/orden/)
+    expect(aplicar(l, { tipo: 'conectar', desde: 'a', hasta: 'b', orden: 'x'.repeat(121) }, ids).error).toMatch(/hasta 120/)
+    expect(aplicar(l, { tipo: 'conectar', desde: 'a', hasta: 'b', orden: 'x'.repeat(120) }, ids).error).toBeUndefined()
+    const c = aplicar(l, { tipo: 'conectar', desde: 'a', hasta: 'b' }, () => 'k').lienzo
+    expect(aplicar(c, { tipo: 'ordenar', conexion: 'k', orden: 'x'.repeat(121) }, ids).error).toMatch(/hasta 120/)
   })
   it('ordenar convierte una conexión en flujo (con su orden) y una orden vacía la devuelve a enlace', () => {
     const l = L([nota('a'), nota('b', 400)], [{ id: 'c', desde: 'a', hasta: 'b', tipo: 'enlace', etiqueta: 'x' }])

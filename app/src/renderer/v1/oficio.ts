@@ -2,7 +2,7 @@
 // kit (Shiuglen/esme-platform, rama claude/paquetes-oficio, core/paquetes/oficio.ts): la app lee lo mismo que el kit valida.
 // Donde el kit rechaza la plantilla entera, aquí se quita la pieza con su motivo y el resto se queda: abrir no rompe nunca
 // (la Tienda, al instalar, sí exige la plantilla entera válida).
-export type Seccion = { id: string; nombre: string; vista?: string; filtro?: string }
+export type Seccion = { id: string; nombre: string; vista?: string; filtro?: string; lienzo?: string }
 export type Oficio = { piel?: string; secciones: Seccion[]; ordenes: string[] }
 
 /** Las vistas que conoce el kit; una que no esté aquí no vale. (`esme.proyectos` va también en la lista del kit:
@@ -40,7 +40,9 @@ export function filtroValido(f: string): boolean {
   return clave === 'estado' ? (ESTADOS_FILTRO as readonly string[]).includes(valor) : clave === 'etiqueta' && esKebab(valor)
 }
 
-const CLAVES_OFICIO = ['piel', 'secciones', 'ordenes'], CLAVES_SECCION = ['id', 'nombre', 'vista', 'filtro']
+const CLAVES_OFICIO = ['piel', 'secciones', 'ordenes'], CLAVES_SECCION = ['id', 'nombre', 'vista', 'filtro', 'lienzo']
+/** El lienzo de partida de una sección del Lienzo: un `.canvas` del paquete, desde su raíz, que no sale con «..». */
+export const esRutaLienzo = (r: string) => !r.startsWith('/') && !r.includes('\\') && !r.split('/').some((t) => t === '..' || t === '.' || t === '') && /\.canvas$/.test(r)
 
 export function leerOficio(x: unknown, vistasDeLaApp: readonly string[] = VISTAS_DE_LA_APP): { oficio: Oficio; errores: string[] } {
   if (x === undefined) return { oficio: OFICIO_ESME, errores: [] }
@@ -52,11 +54,12 @@ export function leerOficio(x: unknown, vistasDeLaApp: readonly string[] = VISTAS
     for (const k of Object.keys(r)) if (!CLAVES_SECCION.includes(k)) errores.push(`${donde}: la clave «${k}» no es de una sección (${CLAVES_SECCION.join(', ')})`)
     const id = typeof r.id === 'string' ? r.id : '', nombre = typeof r.nombre === 'string' ? r.nombre : ''
     const filtro = typeof r.filtro === 'string' ? r.filtro : '', vistaPedida = typeof r.vista === 'string' ? r.vista : ''
+    const lienzo = typeof r.lienzo === 'string' ? r.lienzo : r.lienzo === undefined ? '' : null
     if (!esKebab(id)) return void errores.push(`${donde}: el id «${id}» tiene que ser kebab-case, de hasta ${MAX_LARGO} (minúsculas, cifras y guiones sueltos)`)
     if (vistos.has(id)) return void errores.push(`${donde}: el id «${id}» está repetido`)
     if (!esTextoCorto(nombre)) return void errores.push(`${donde}: el nombre tiene que tener de 1 a ${MAX_LARGO} caracteres, sin espacios a los lados`)
     if (id === 'hoy') {
-      if (vistaPedida || filtro) errores.push(`${donde}: «hoy» va sin vista ni filtro`)
+      if (vistaPedida || filtro || lienzo) errores.push(`${donde}: «hoy» va sin vista, filtro ni lienzo`)
       vistos.add(id); return void secciones.push({ id, nombre })
     }
     if (filtro && !filtroValido(filtro))
@@ -65,10 +68,13 @@ export function leerOficio(x: unknown, vistasDeLaApp: readonly string[] = VISTAS
     if (!(VISTAS_KIT as readonly string[]).includes(vistaPedida)) return void errores.push(`${donde}: la vista «${vistaPedida}» no es de la lista (${VISTAS_KIT.join(', ')})`)
     if (filtro && !(VISTAS_CON_FILTRO as readonly string[]).includes(vistaPedida))
       return void errores.push(`${donde}: el filtro solo va con ${VISTAS_CON_FILTRO.join(' o ')} (es la vista que lista tareas)`)
+    if (lienzo === null || (lienzo && !esRutaLienzo(lienzo)))
+      return void errores.push(`${donde}: el lienzo de partida es un fichero .canvas del paquete (ruta relativa, con «/», que no sale con «..»)`)
+    if (lienzo && vistaPedida !== 'esme.lienzo') return void errores.push(`${donde}: un lienzo de partida solo va con la vista esme.lienzo`)
     let vista = vistaPedida
     if (!vistasDeLaApp.includes(vista)) { errores.push(`${donde}: esta app aún no tiene la vista «${vista}»: se enseña ${VISTA_DE_RESERVA}`); vista = VISTA_DE_RESERVA }
     vistos.add(id)
-    secciones.push({ id, nombre, vista, ...(filtro ? { filtro } : {}) })
+    secciones.push({ id, nombre, vista, ...(filtro ? { filtro } : {}), ...(lienzo ? { lienzo } : {}) })
   })
   const k = secciones.findIndex((s) => s.id === 'hoy')
   if (k === -1) { errores.push('oficio.secciones: falta «hoy» (se pone la primera)'); secciones.unshift({ id: 'hoy', nombre: 'Hoy' }) }
