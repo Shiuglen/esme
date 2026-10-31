@@ -214,6 +214,8 @@ export function App() {
     addEventListener('esme:mente', alConectar)
     return () => removeEventListener('esme:mente', alConectar)
   }, [conectar])
+  // ir a un sitio desde cualquier rincón (lib/ir.ts): p. ej., la bienvenida lleva a Ajustes › Cuenta
+  useEffect(() => { const f = (e: Event) => { if ((e as CustomEvent<{ seccion?: string }>).detail?.seccion === 'ajustes') ir('ajustes') }; addEventListener('esme:ir', f); return () => removeEventListener('esme:ir', f) }, [ir])
   const refrescar = useCallback(() => {
     if (!brain) return
     void brain.health().then((h) => setRecuerdos(h.memories)).catch(() => setRecuerdos(null))

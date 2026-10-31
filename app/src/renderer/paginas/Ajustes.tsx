@@ -11,6 +11,8 @@ import { cn } from '../lib/cn'
 import { Espejo } from './Espejo'
 import { Apariencia, type Pieles } from './Apariencia'
 import { TuPlan } from './TuPlan'
+import { TuCuenta } from './TuCuenta'
+import { tomarPestana } from '../lib/ir'
 import { useMuelle } from '../tinta/movimiento'
 import { EntrarAgente } from './EntrarAgente'
 import { TintaVista } from '../marca/PuntoVista'
@@ -18,7 +20,9 @@ import { useVersiones, VersionDeAgente } from './VersionAgente'
 import { ClienteCerebro } from '../../main/mente/cliente'
 import { conexionGuardada, guardarConexion, olvidarConexion } from '../lib/mente-web'
 
-type Pestana = 'motores' | 'presupuesto' | 'apariencia' | 'plan' | 'sistema' | 'espejo'
+type Pestana = 'motores' | 'presupuesto' | 'apariencia' | 'plan' | 'cuenta' | 'sistema' | 'espejo'
+const PESTANAS: Pestana[] = ['motores', 'presupuesto', 'apariencia', 'plan', 'cuenta', 'sistema', 'espejo']
+const pedida = (): Pestana | null => { const p = tomarPestana('ajustes'); return PESTANAS.includes(p as Pestana) ? p as Pestana : null }
 type Vista = 'conectados' | 'suscripcion' | 'catalogo' | 'local'
 
 function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor: T; opciones: { id: T; texto: string }[]; onCambio(v: T): void; id: string }) {
@@ -435,7 +439,8 @@ function MenteDesdeElNavegador() {
 }
 
 export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTema(t: 'noche' | 'dia'): void; pieles: Pieles }) {
-  const [pestana, setPestana] = useState<Pestana>('motores')
+  const [pestana, setPestana] = useState<Pestana>(() => pedida() ?? 'motores')
+  useEffect(() => { const f = () => { const p = pedida(); if (p) setPestana(p) }; addEventListener('esme:ir', f); return () => removeEventListener('esme:ir', f) }, [])
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[980px] gap-6 px-10 pt-10 pb-12">
@@ -443,11 +448,12 @@ export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTem
           <h1 className="m-0 font-display text-[32px] leading-[1.1] font-semibold tracking-[-0.03em]">Ajustes</h1>
           <p className="m-0 text-[15px] text-texto-2">Esme funciona con cualquier IA. Conecta las que quieras: por API, con tu suscripción o en tu ordenador.</p>
         </div>
-        <Segmentos<Pestana> id="pestana" valor={pestana} onCambio={setPestana} opciones={[{ id: 'motores', texto: 'Motores' }, { id: 'presupuesto', texto: 'Presupuesto' }, { id: 'apariencia', texto: 'Apariencia' }, { id: 'plan', texto: 'Tu plan' }, { id: 'sistema', texto: 'Sistema' }, { id: 'espejo', texto: 'Espejo' }]} />
+        <Segmentos<Pestana> id="pestana" valor={pestana} onCambio={setPestana} opciones={[{ id: 'motores', texto: 'Motores' }, { id: 'presupuesto', texto: 'Presupuesto' }, { id: 'apariencia', texto: 'Apariencia' }, { id: 'plan', texto: 'Tu plan' }, { id: 'cuenta', texto: 'Cuenta' }, { id: 'sistema', texto: 'Sistema' }, { id: 'espejo', texto: 'Espejo' }]} />
         {pestana === 'motores' && <Motores />}
         {pestana === 'presupuesto' && <Presupuesto />}
         {pestana === 'apariencia' && <Apariencia tema={tema} onTema={onTema} pieles={pieles} />}
         {pestana === 'plan' && <TuPlan />}
+        {pestana === 'cuenta' && <TuCuenta />}
         {pestana === 'sistema' && <Sistema />}
         {pestana === 'espejo' && <Espejo />}
         {pestana === 'sistema' && bridge.mode() === 'web' && <MenteDesdeElNavegador />}
