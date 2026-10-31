@@ -9,7 +9,8 @@
 #   /srv/esme-faro               los datos (base, secreto, instaladores), 0700, del usuario esme-faro
 #   /etc/esme-faro/faro.env      la configuración (0640 root:esme-faro); solo se sube si pasas --env
 #   esme-faro.service            arranca solo, reinicia si cae, escucha SOLO en 127.0.0.1, con el sistema cerrado
-#   esme-faro-copia.timer        una copia comprobada cada noche en /var/backups/esme-faro (se guardan 14)
+#   esme-faro-copia.timer        una copia comprobada cada noche en /var/backups/esme-faro: 14 diarias y 8 semanales,
+#                                y los instaladores una sola vez (desplegar/copia-noche.sh)
 #   /usr/local/bin/esme-faro     la línea de órdenes:  sudo -u esme-faro esme-faro crear-creador --correo tú@…
 #   Caddy: <dominio> → 127.0.0.1:<puerto>, en un fichero propio importado una vez (si no valida, no se toca nada)
 #
@@ -46,7 +47,7 @@ echo "· comprobando el servidor"
 
 echo "· subiendo el Faro"
 PAQ="$(mktemp -d)"; trap 'rm -rf "$PAQ"' EXIT
-tar -C "$FARO" -czf "$PAQ/faro.tar.gz" package.json package-lock.json src
+tar -C "$FARO" -czf "$PAQ/faro.tar.gz" package.json package-lock.json src desplegar/copia-noche.sh
 "${SSH[@]}" "$DESTINO" 'rm -rf /tmp/esme-faro-subida && mkdir -m 700 /tmp/esme-faro-subida && cat > /tmp/esme-faro-subida/faro.tar.gz' < "$PAQ/faro.tar.gz"
 if [ -n "$ENV_LOCAL" ]; then
   # La configuración lleva secretos: viaja por la entrada de ssh, nunca en la línea de órdenes.
@@ -148,7 +149,7 @@ SystemCallFilter=@system-service
 WantedBy=multi-user.target
 UNIT
 
-# La copia de cada noche: se hace con el Faro en marcha, se comprueba, y se guardan las 14 últimas.
+# La copia de cada noche: se hace con el Faro en marcha y se comprueba. Qué guarda y cuántas: desplegar/copia-noche.sh.
 sudo tee /etc/systemd/system/esme-faro-copia.service >/dev/null <<UNIT
 [Unit]
 Description=Esme: copia de seguridad del Faro
@@ -159,8 +160,7 @@ Type=oneshot
 User=esme-faro
 Group=esme-faro
 UMask=0077
-ExecStart=/bin/bash -c '/usr/local/bin/esme-faro copia --a /var/backups/esme-faro/\$\$(date +%%Y-%%m-%%d-%%H%%M)'
-ExecStartPost=/bin/bash -c 'ls -1d /var/backups/esme-faro/*/ | head -n -14 | xargs -r rm -rf --'
+ExecStart=/bin/bash /opt/esme-faro/app/desplegar/copia-noche.sh
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

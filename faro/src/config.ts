@@ -40,13 +40,30 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
   const datos = resolve(env.FARO_DATOS ?? 'datos')
   const rutaLlaves = env.FARO_LLAVES_VERSIONES ?? join(datos, 'llaves-versiones.pem')
   const llavesVersiones = existsSync(rutaLlaves) ? leerPems(readFileSync(rutaLlaves, 'utf8')) : []
+  const rpId = dominioDePasskeys(u.hostname, env.FARO_RP_ID)
   const puerto = Number(env.FARO_PUERTO ?? 8787)
   if (!Number.isInteger(puerto) || puerto < 1 || puerto > 65535) throw new Error('FARO_PUERTO no válido.')
   return {
-    url, origen: u.origin, rpId: u.hostname, segura: u.protocol === 'https:', nombre: env.FARO_NOMBRE ?? 'Esme',
+    url, origen: u.origin, rpId, segura: u.protocol === 'https:', nombre: env.FARO_NOMBRE ?? 'Esme',
     datos, puerto, correo, google: prov('GOOGLE'), github: prov('GITHUB'), llavesVersiones,
     establePublico: SI(env.FARO_ESTABLE_PUBLICO), proxyConfiable: SI(env.FARO_PROXY_CONFIABLE),
   }
+}
+
+// Los sufijos públicos que el Faro puede usar mientras no hay dominio propio: ahí una passkey no puede atarse más
+// arriba del nombre entero (el navegador lo rechaza), así que FARO_RP_ID no vale con ellos.
+const SUFIJOS_PUBLICOS = new Set(['ts.net', 'duckdns.org', 'trycloudflare.com', 'sslip.io', 'nip.io'])
+
+/** A qué dominio quedan atadas las passkeys: el nombre de FARO_URL, o FARO_RP_ID si es un dominio que lo contiene
+ * (FARO_URL=https://faro.esme.app con FARO_RP_ID=esme.app). Así el Faro puede cambiar de subdominio sin que nadie
+ * tenga que rehacer su passkey. */
+function dominioDePasskeys(nombre: string, rp: string | undefined): string {
+  if (!rp) return nombre
+  const id = rp.trim().toLowerCase().replace(/\.$/, '')
+  const contiene = nombre === id || nombre.endsWith(`.${id}`)
+  if (!contiene) throw new Error(`FARO_RP_ID (${id}) tiene que ser el dominio de FARO_URL (${nombre}) o uno que lo contenga.`)
+  if (nombre !== id && (!id.includes('.') || SUFIJOS_PUBLICOS.has(id))) throw new Error(`FARO_RP_ID (${id}) es un sufijo público: las passkeys tienen que ir atadas a un dominio propio.`)
+  return id
 }
 
 function req(env: Record<string, string | undefined>, k: string): string {
