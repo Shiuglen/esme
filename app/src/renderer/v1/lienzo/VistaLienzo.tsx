@@ -7,8 +7,8 @@ import type { TareaTaller } from '../../lib/bridge'
 import { aMundo, CAMARA_INICIAL, cajaDe, desplazar, encuadrar, visibles, zoomEn, type Camara, type Punto } from './camara'
 import { accionDeTecla, type Accion } from './entrada'
 import { rutaConexion } from './geometria'
-import { aCanvas, leerCanvas } from './json-canvas'
-import { contenidasEn, deshacer, hacer, historia, rehacer, type Conexion, type Historia, type Lienzo, type Pieza, type TipoPieza } from './modelo'
+import { aCanvas, leerCanvas, TOPES } from './json-canvas'
+import { contenidasEn, deshacer, hacer, historia, rehacer, TOPE_ORDEN, type Conexion, type Historia, type Lienzo, type Pieza, type TipoPieza } from './modelo'
 import { sugerencias } from './sugerencias'
 
 export type PropsLienzo = {
@@ -230,7 +230,7 @@ export function VistaLienzo(p: PropsLienzo) {
               style={{ left: g.x, top: g.y, width: g.ancho, height: g.alto, ['--tono' as string]: tono(g.color) ?? 'var(--texto-3)' }}
               onPointerDown={(e) => alPulsarPieza(e, g0)} onDoubleClick={(e) => { e.stopPropagation(); setEditando(g.id) }}>
               {editando === g.id
-                ? <input autoFocus defaultValue={g.titulo ?? ''} aria-label="Nombre del grupo" className="absolute left-3 top-2 w-[min(320px,80%)] rounded-2 border border-acento bg-s1 px-2 py-1 font-display text-[18px] outline-none"
+                ? <input autoFocus defaultValue={g.titulo ?? ''} maxLength={TOPES.etiqueta} aria-label="Nombre del grupo" className="absolute left-3 top-2 w-[min(320px,80%)] rounded-2 border border-acento bg-s1 px-2 py-1 font-display text-[18px] outline-none"
                     onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => { actuar({ tipo: 'editar', id: g.id, cambios: { titulo: e.target.value.trim() || undefined } }); setEditando(null) }}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur() }} />
                 : <span className="absolute left-4 top-3 font-display text-[18px] text-texto-2">{g.titulo ?? 'Grupo'}</span>}
@@ -403,7 +403,7 @@ function Editor({ x, actuar, salir }: { x: Pieza; actuar(a: Accion): void; salir
   const campo = x.tipo === 'enlace' ? 'url' : x.tipo === 'documento' || x.tipo === 'imagen' ? 'ruta' : 'texto'
   const ph = campo === 'url' ? 'https://…' : campo === 'ruta' ? 'carpeta/fichero.pdf' : x.tipo === 'tarea' ? 'Qué hay que hacer' : 'Escribe…'
   const guardar = (v: string) => { actuar({ tipo: 'editar', id: x.id, cambios: { [campo]: v } }); salir() }
-  const comun = { autoFocus: true, defaultValue: (x[campo] as string | undefined) ?? '', placeholder: ph, 'aria-label': ph,
+  const comun = { autoFocus: true, defaultValue: (x[campo] as string | undefined) ?? '', placeholder: ph, 'aria-label': ph, maxLength: campo === 'texto' ? TOPES.texto : 2048,
     onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => guardar(e.target.value) }
   return campo === 'texto'
     ? <textarea {...comun} className="h-full w-full resize-none rounded-3 bg-transparent px-4 py-3 text-[14px] leading-[21px] outline-none"
@@ -424,12 +424,12 @@ function Inspector({ c, actuar, tarea, cerrar, onAbrirTarea }: { c: Conexion; ac
         <button type="button" className="text-[13px] text-texto-3 hover:text-texto" onClick={cerrar} aria-label="Cerrar">✕</button>
       </div>
       <label className="flex flex-col gap-1 text-[13px] text-texto-2">Etiqueta
-        <input key={c.id} defaultValue={c.etiqueta ?? ''} placeholder="causa, prueba de, contradice…" className="rounded-2 border border-linea bg-fondo px-2.5 py-1.5 text-[14px] text-texto outline-none focus:border-acento"
+        <input key={c.id} defaultValue={c.etiqueta ?? ''} maxLength={TOPES.etiqueta} placeholder="causa, prueba de, contradice…" className="rounded-2 border border-linea bg-fondo px-2.5 py-1.5 text-[14px] text-texto outline-none focus:border-acento"
           onBlur={(e) => { if (e.target.value.trim() !== (c.etiqueta ?? '')) actuar({ tipo: 'etiquetar', conexion: c.id, etiqueta: e.target.value }) }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
       </label>
       <label className="flex flex-col gap-1 text-[13px] text-texto-2">Orden de Esme <span className="text-[12px] text-texto-3">Si la escribes, la unión es un flujo: Esme hace esto con lo que entra.</span>
-        <textarea value={orden} onChange={(e) => setOrden(e.target.value)} rows={3} placeholder="Resúmelo en tres frases · Busca jurisprudencia que lo rebata"
+        <textarea value={orden} onChange={(e) => setOrden(e.target.value)} rows={3} maxLength={TOPE_ORDEN} placeholder="Resúmelo en tres frases · Busca jurisprudencia que lo rebata"
           className="resize-none rounded-2 border border-linea bg-fondo px-2.5 py-1.5 text-[14px] text-texto outline-none focus:border-acento"
           onBlur={() => { if (orden.trim() !== (c.orden ?? '')) actuar({ tipo: 'ordenar', conexion: c.id, orden }) }} />
       </label>

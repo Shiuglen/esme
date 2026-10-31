@@ -2,14 +2,16 @@
 // pantallas: toda la interacción llega como una INTENCIÓN (crear, mover, conectar, abrir, agrupar, ejecutar un flujo…) y
 // el ratón, el teclado, la voz o, mañana, los gestos solo traducen a ellas. Lo que no es un cambio del lienzo (abrir una
 // pieza, lanzar un flujo al Taller) sale como EFECTO, para que lo haga quien pinta. Camino a lo espacial: cada pieza
-// guarda una z y una profundidad opcionales, que el render 2D de hoy ignora.
+// guarda una z y una profundidad opcionales (enteros), que el render 2D de hoy ignora.
 export type TipoPieza = 'nota' | 'documento' | 'enlace' | 'tarea' | 'imagen' | 'grupo'
 /** Un color de JSON Canvas: de '1' a '6' (los de la paleta de quien lo abre) o un hex. */
 export type ColorLienzo = string
 export type Lado = 'top' | 'right' | 'bottom' | 'left'
 export type Pieza = {
   id: string; tipo: TipoPieza; x: number; y: number; ancho: number; alto: number
-  z?: number; fondo?: number             // lo espacial: altura sobre el plano y grosor (el render 2D no los usa)
+  // lo espacial (el render 2D no los usa): la altura sobre el plano, entero de ±1.000.000 en las unidades de x e y, y el
+  // grosor, entero de 0 a 100.000; son las reglas del kit para `esme:z` y `esme:profundidad`
+  z?: number; profundidad?: number
   texto?: string                         // nota y tarea
   ruta?: string                          // documento e imagen (con su #subruta, si la trae)
   url?: string                           // enlace
@@ -45,6 +47,8 @@ export type Efecto = { tipo: 'abrir'; pieza: Pieza } | { tipo: 'lanzar'; conexio
 export type Resultado = { lienzo: Lienzo; efecto?: Efecto; error?: string }
 
 const MARGEN_GRUPO = 40, CABEZA_GRUPO = 56
+/** La orden de un flujo viaja en el fichero como `esme:orden`, y un valor propio del kit tiene como mucho 120. */
+export const TOPE_ORDEN = 120
 export const parDe = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
 const medidasValidas = (p: { x: number; y: number; ancho: number; alto: number }) =>
   [p.x, p.y, p.ancho, p.alto].every(Number.isFinite) && p.ancho > 0 && p.alto > 0
@@ -111,6 +115,7 @@ export function aplicar(l: Lienzo, i: Intencion, nuevoId: () => string): Resulta
       if (l.conexiones.some((c) => parDe(c.desde, c.hasta) === parDe(i.desde, i.hasta))) return no('esas dos piezas ya están conectadas')
       const orden = i.orden?.trim(), etiqueta = i.etiqueta?.trim()
       if (i.orden !== undefined && !orden) return no('un flujo necesita su orden (lo que Esme hará con lo que entra)')
+      if (orden && orden.length > TOPE_ORDEN) return no(`una orden de hasta ${TOPE_ORDEN} caracteres (lo demás, en la nota de origen)`)
       const c: Conexion = { id: nuevoId(), desde: i.desde, hasta: i.hasta, ...(etiqueta ? { etiqueta } : {}), tipo: orden ? 'flujo' : 'enlace', ...(orden ? { orden } : {}) }
       return { lienzo: { ...l, conexiones: [...l.conexiones, c] } }
     }
@@ -125,6 +130,7 @@ export function aplicar(l: Lienzo, i: Intencion, nuevoId: () => string): Resulta
       if (!c) return no(`la conexión «${i.conexion}» no existe`)
       // una conexión que deja de ser flujo olvida su orden y su tarea; una que pasa a serlo empieza sin tarea
       const { orden: _o, tareaId: _t, ...resto } = c, orden = i.orden.trim()
+      if (orden.length > TOPE_ORDEN) return no(`una orden de hasta ${TOPE_ORDEN} caracteres (lo demás, en la nota de origen)`)
       return { lienzo: { ...l, conexiones: l.conexiones.map((x) => (x.id === c.id ? { ...resto, tipo: orden ? 'flujo' : 'enlace', ...(orden ? { orden } : {}) } : x)) } }
     }
     case 'desconectar':
