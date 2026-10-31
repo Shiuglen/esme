@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { oirTaller, tallerParaProyectos } from './ipc-taller'
 import { Almacen } from './proyectos/almacen'
+import { Coordinadora } from './proyectos/coordinadora'
 import { eventosDePedido, idDe, MAX_TEXTO, pedidoDeCrear, resumenDe, vistaDe, type ResumenProyecto } from './proyectos/canales'
 import { Director, type Despertar } from './proyectos/director'
 import type { Autor } from './proyectos/modelo'
@@ -25,12 +26,9 @@ const emitir = (canal: string, dato: unknown) => { for (const w of BrowserWindow
 const entrada = { ok: false as const, error: 'Datos no válidos.' }
 
 let director: Director | null = null
-// Quién escucha cuando hay que despertar a la coordinadora (la pone ipc-coordinadora); hasta entonces, se guarda.
+// Lo que despierta a la coordinadora antes de que esté lista se guarda y se le da al arrancar.
 const pendientes: Array<[string, Despertar]> = []
 let alDespertar: (proyecto: string, d: Despertar) => void = (p, d) => { pendientes.push([p, d]) }
-export function oirDespertares(fn: (proyecto: string, d: Despertar) => void) { alDespertar = fn; for (const [p, d] of pendientes.splice(0)) fn(p, d) }
-/** El director, para la coordinadora (null hasta que el Taller cargó). */
-export const directorDeProyectos = () => director
 
 export function registerProyectos() {
   const dir = join(app.getPath('userData'), 'proyectos')
@@ -48,6 +46,11 @@ export function registerProyectos() {
   void tallerParaProyectos.listo().then(async (ok) => {
     if (!ok) { console.error('[proyectos] el Taller no cargó: los proyectos esperan'); return }
     director = d
+    // la coordinadora piensa con los modelos de tus proveedores, como Esme en el Taller (lo gratis primero)
+    const coord = new Coordinadora({ director: d, modelos: tallerParaProyectos.modelos, hacerModelo: tallerParaProyectos.hacerModelo, alPensar: (id, pensando) => emitir('proyectos:pensando', { id, pensando }) })
+    app.once('will-quit', () => coord.cerrar())
+    alDespertar = (p, x) => coord.despertar(p, x)
+    for (const [p, x] of pendientes.splice(0)) coord.despertar(p, x)
     await d.arrancar()
   }).catch((e) => console.error('[proyectos] no arrancó:', mensaje(e)))
 

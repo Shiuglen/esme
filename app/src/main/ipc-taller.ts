@@ -40,7 +40,8 @@ let taller: Taller | null = null
 const oyentes = new Set<(canal: string, dato: unknown) => void>()
 let listo: Promise<boolean> | null = null
 export const oirTaller = (fn: (canal: string, dato: unknown) => void) => { oyentes.add(fn); return () => { oyentes.delete(fn) } }
-export const tallerParaProyectos = { taller: () => taller, elegirMotor: (id: string) => elegirMotor(id), preferido: () => agentePreferido(), listo: () => listo ?? Promise.resolve(false) }
+export const tallerParaProyectos = { taller: () => taller, elegirMotor: (id: string) => elegirMotor(id), preferido: () => agentePreferido(), listo: () => listo ?? Promise.resolve(false),
+  modelos: () => modelosDeEsme(), hacerModelo: (id: string) => depsPropio.hacerModelo(id) }
 let relojAgenda: NodeJS.Timeout | null = null
 let agenda: Programado[] = []
 let alLanzarProgramado: (p: Programado) => void = () => {}

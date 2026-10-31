@@ -14,6 +14,8 @@ export type ApiProyectos = {
   reintentar(id: string, hilo: string): Promise<Respuesta<{ vista: VistaProyecto }>>
   traer(id: string, hilo: string): Promise<Respuesta<{ vista: VistaProyecto }>>
   onCambio(fn: (x: { id: string; vista: VistaProyecto }) => void): () => void
+  /** La coordinadora empieza o acaba de pensar en un proyecto. */
+  onPensando(fn: (x: { id: string; pensando: boolean }) => void): () => void
 }
 
 const SOLO = { ok: false as const, error: 'Proyectos solo está en la app de escritorio.' }
@@ -31,4 +33,5 @@ export const proyectos: ApiProyectos = {
   reintentar: async (id, hilo) => api()?.reintentar(id, hilo) ?? SOLO,
   traer: async (id, hilo) => api()?.traer(id, hilo) ?? SOLO,
   onCambio: (fn) => api()?.onCambio(fn) ?? (() => {}),
+  onPensando: (fn) => api()?.onPensando(fn) ?? (() => {}),
 }

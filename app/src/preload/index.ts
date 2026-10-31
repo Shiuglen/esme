@@ -126,6 +126,7 @@ contextBridge.exposeInMainWorld('daimon', {
     reintentar: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:reintentar', id, hilo),
     traer: (id: string, hilo: string) => ipcRenderer.invoke('proyectos:traer', id, hilo),
     onCambio: (fn: (x: unknown) => void) => on('proyectos:cambio', fn),
+    onPensando: (fn: (x: unknown) => void) => on('proyectos:pensando', fn),
   },
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
