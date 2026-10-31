@@ -61,7 +61,13 @@ export type Hilo = {
   por: Autor              // quién lo creó
 }
 
-export type Opcion = { etiqueta: string; consecuencia: string }
+/** Lo que una opción hace cuando se elige: pararlo, volver a ponerlo en cola, ajustar el proyecto o anotar algo. Así una
+ *  decisión no depende de que alguien se acuerde de hacer lo que prometía su opción: elegirla ya lo hace. */
+export type Efecto =
+  | { tipo: 'hilo-estado'; hilo: string; estado: 'parado' | 'en-cola'; motivo?: string }
+  | { tipo: 'ajuste'; cambios: Partial<Pick<Proyecto, 'cupo' | 'presupuesto' | 'autonomia' | 'estado' | 'reglas'>> }
+  | { tipo: 'nota'; tema: string; texto: string }
+export type Opcion = { etiqueta: string; consecuencia: string; efectos?: Efecto[] }
 /** Una pregunta con opciones, una de ellas recomendada. Mientras está abierta, el trabajo sigue por la recomendada
  *  salvo que lo que viene no tenga vuelta atrás (entonces el hilo se queda esperando: `bloquea`). */
 export type Decision = {

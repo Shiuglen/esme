@@ -167,6 +167,64 @@ describe('el director', () => {
     await expect(director.decirAHilo('p1', 'a', 'cambia x')).rejects.toThrow('El trabajo de «Hacer a» ya va dentro de «Hacer b»: díselo a ese hilo.')
     expect(taller.dichos).toEqual([])
   })
+  it('elegir una opción hace lo que dice: «No» para el hilo antes de que arranque, «Sí» lo deja salir', async () => {
+    const pregunta = (h: string): EventoProyecto => ({ tipo: 'decision', id: `d-${h}`, pregunta: `¿Arranco «${h}»?`, recomendada: 0, hilo: h, bloquea: true, por: { tipo: 'coordinadora' }, opciones: [
+      { etiqueta: 'Sí', consecuencia: 'Arranca' },
+      { etiqueta: 'No', consecuencia: 'Se para', efectos: [{ tipo: 'hilo-estado', hilo: h, estado: 'parado', motivo: 'dijiste que no' }, { tipo: 'nota', tema: 'plan', texto: `Sin ${h}` }, { tipo: 'ajuste', cambios: { cupo: 2 } }] }] })
+    await director.crear([nace(), hilo('a'), pregunta('a'), hilo('b'), pregunta('b')])
+    expect(taller.lanzadas).toEqual([])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd-a', elegida: 1, quien: OPERADOR }])
+    await director.avanzar('p1')
+    let e = director.estado('p1')!
+    expect(e.hilos.a).toMatchObject({ estado: 'parado', motivo: 'dijiste que no' })
+    expect(e.memoria.plan).toMatchObject({ texto: 'Sin a', autor: OPERADOR })
+    expect(e.proyecto.cupo).toBe(2)
+    expect(taller.lanzadas).toEqual([])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd-b', elegida: 0, quien: OPERADOR }])
+    await director.avanzar('p1')
+    e = director.estado('p1')!
+    expect(e.hilos.b.estado).toBe('trabajando')
+    expect(taller.lanzadas.map((l) => l.titulo)).toEqual(['Hacer b'])
+  })
+  it('lo que una opción ya no puede cumplir se deja, y tu decisión cuenta igual', async () => {
+    await director.crear([nace(), hilo('a'), { tipo: 'decision', id: 'd1', pregunta: '¿?', recomendada: 0, por: { tipo: 'coordinadora' }, opciones: [
+      { etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'Para', consecuencia: '', efectos: [{ tipo: 'hilo-estado', hilo: 'a', estado: 'en-cola' }, { tipo: 'nota', tema: 't', texto: 'x' }] }] }])
+    // a está trabajando: volver a ponerlo en cola desde «trabajando» no casa; la nota sí
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }])
+    const e = director.estado('p1')!
+    expect(e.decisiones.d1.estado).toBe('elegida')
+    expect(e.hilos.a.estado).toBe('trabajando')
+    expect(e.memoria.t.texto).toBe('x')
+    expect(taller.lanzadas).toHaveLength(1)
+  })
+  it('«No» sobre un hilo que ya trabaja para también a su agente; sobre uno hecho no hace nada', async () => {
+    const no = (id: string, h: string): EventoProyecto => ({ tipo: 'decision', id, pregunta: '¿Sigo?', recomendada: 0, por: { tipo: 'coordinadora' }, opciones: [
+      { etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '', efectos: [{ tipo: 'hilo-estado', hilo: h, estado: 'parado' }] }] })
+    await director.crear([nace(), hilo('a'), hilo('b'), no('d1', 'a'), no('d2', 'b')])
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }])
+    expect(director.estado('p1')!.hilos.a.estado).toBe('parado')
+    await Promise.resolve()
+    expect(taller.paradas).toEqual(['t1'])
+    await mover('t2', { estado: 'lista' })
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd2', elegida: 1, quien: OPERADOR }])
+    expect(director.estado('p1')!.hilos.b.estado).toBe('hecho')
+    expect(taller.paradas).toEqual(['t1'])
+  })
+  it('parar un hilo que acabó y espera revisión no toca a su tarea (su trabajo sigue ahí para traerlo)', async () => {
+    await director.crear([nace(), hilo('a')])
+    await mover('t1', { estado: 'lista', cambios: cambios('x.ts') })
+    await director.pararHilo('p1', 'a')
+    expect(taller.paradas).toEqual([])
+    expect(() => director.hacer('p1', [{ tipo: 'decidido', decision: 'nada', elegida: 0, quien: OPERADOR }])).toThrow(/no casa con el proyecto/)
+  })
+  it('una opción que vuelve a poner en cola un hilo que falló lo reintenta', async () => {
+    await director.crear([nace(), hilo('a'), { tipo: 'decision', id: 'd1', pregunta: '¿Reintento?', recomendada: 0, por: { tipo: 'coordinadora' }, opciones: [
+      { etiqueta: 'Sí', consecuencia: '', efectos: [{ tipo: 'hilo-estado', hilo: 'a', estado: 'en-cola', motivo: 'otra vez' }] }, { etiqueta: 'No', consecuencia: '' }] }])
+    await mover('t1', { estado: 'error', error: 'Se cayó' })
+    director.hacer('p1', [{ tipo: 'decidido', decision: 'd1', elegida: 0, quien: OPERADOR }])
+    await director.avanzar('p1')
+    expect(director.estado('p1')!.hilos.a).toMatchObject({ estado: 'trabajando', tareas: ['t1', 't2'] })
+  })
   it('tu mensaje y tu decisión despiertan a la coordinadora', async () => {
     const opciones = [{ etiqueta: 'Sí', consecuencia: '' }, { etiqueta: 'No', consecuencia: '' }]
     await director.crear([nace(), { tipo: 'decision', id: 'd1', pregunta: '¿Sí?', opciones, recomendada: 0, por: { tipo: 'coordinadora' } }])
