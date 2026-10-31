@@ -7,14 +7,14 @@ export type Seccion = { id: string; nombre: string; vista?: string; filtro?: str
 export type Oficio = { piel?: string; secciones: Seccion[]; ordenes: string[] }
 
 /** Las vistas que se conocen; una que no se conozca usa la de reserva (y se avisa). */
-export const VISTAS_DE_CASA = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal'] as const
+export const VISTAS_DE_CASA = ['esme.hoy', 'esme.tareas', 'esme.memoria', 'esme.terminal', 'esme.proyectos'] as const
 export const VISTA_DE_RESERVA = 'esme.tareas'
 export const ESTADOS_FILTRO = ['te-necesita', 'en-marcha', 'terminado', 'quieto'] as const
 export const MAX_SECCIONES = 12, MAX_ORDENES = 40
 
 /** El oficio de Esme cuando la plantilla no trae el suyo. */
 export const OFICIO_ESME: Oficio = {
-  secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
+  secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'proyectos', nombre: 'Proyectos', vista: 'esme.proyectos' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
     { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }],
   ordenes: [],
 }
