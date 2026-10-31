@@ -14,6 +14,10 @@ import { debeVerBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida } 
 import { Bienvenida } from './Bienvenida'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
+import { Personaje } from './Personaje'
+import { fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
+
+const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
 
 const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado hoy', quieto: 'Quieto' }
@@ -33,6 +37,9 @@ export type PropsOficio = {
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
   lineas: Record<string, ItemLinea[]>; cargar(id: string): void
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
+  /** Lo que te necesita de fuera de las tareas (tus proyectos), arriba en Hoy. Recibe cómo ir a la sección de una vista
+   *  (null si este oficio no la tiene). Sin él, Hoy es solo de las tareas. */
+  avisos?: (irA: (vista: string) => (() => void) | null) => React.ReactNode
 }
 
 export function OficioApp(p: PropsOficio) {
@@ -92,7 +99,8 @@ export function OficioApp(p: PropsOficio) {
               onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }} onTienda={() => { setBienvenida(null); setSeccion('__tienda') }} onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
-            ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir} />
+            ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
+                arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
@@ -114,6 +122,20 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   const [valores, setValores] = useState<Record<string, string>>({})
   const [errores, setErrores] = useState<Record<string, string>>({})
   const campo = useRef<HTMLInputElement>(null)
+  // Esme en la muesca: celebra lo que acaba de terminar bien (cuatro segundos), se asoma si algo te necesita y respira
+  // mientras trabaja; si no pasa nada, quieta. La frase cambia con los hechos, no con el reloj.
+  const antes = useRef<TareaTaller[]>([])
+  const [celebrada, setCelebrada] = useState<string | null>(null)
+  useEffect(() => {
+    const [hecha] = recienTerminadas(antes.current, p.tareas)
+    antes.current = p.tareas
+    if (!hecha) return
+    setCelebrada(hecha.titulo)
+    const k = setTimeout(() => setCelebrada(null), 4000)
+    return () => clearTimeout(k)
+  }, [p.tareas])
+  const gesto = gestoDe({ vivo: p.vivo, teNecesita: p.cuenta.teNecesita, celebrando: celebrada !== null })
+  const frase = fraseDe(gesto, { ...p.cuenta, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length)
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
@@ -161,14 +183,11 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
       {/* Esme vive aquí: su punto, la barra de órdenes y lo que te necesita */}
       <div className="absolute top-2 left-1/2 w-[min(580px,52vw)] -translate-x-1/2 max-md:static max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:translate-x-0">
         <div className="flex h-10 items-center gap-3 rounded-full border border-linea bg-s1 px-4 shadow-flotante focus-within:border-acento">
-          <span className="relative grid size-4 shrink-0 place-items-center" aria-label={p.vivo ? 'Esme trabaja' : 'Esme en reposo'}>
-            {p.vivo && <span className="absolute size-4 rounded-full bg-acento/30 motion-safe:animate-[respirar_1.6s_ease-in-out_infinite]" />}
-            <span className="size-2 rounded-full bg-acento" />
-          </span>
+          <span role="img" className="-ml-1.5 grid place-items-center" aria-label={GESTO_DICHO[gesto]}><Personaje gesto={gesto} /></span>
           <input ref={campo} value={texto} aria-label="Pide algo a Esme"
             onChange={(e) => { setTexto(e.target.value); setMenu(e.target.value.startsWith('/') ? 'ordenes' : null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') enviar(); if (e.key === 'Escape') { setMenu(null); setTexto('') } }}
-            placeholder="Pide algo, o escribe / para una orden" className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
+            placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
           {texto.trim() && !texto.startsWith('/')
             ? <button type="button" onClick={enviar} aria-label="Encargar" className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
             : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} te necesitan · {p.cuenta.enMarcha} en marcha</span>}
@@ -211,13 +230,14 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   )
 }
 
-function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void }) {
+function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void; arriba?: React.ReactNode }) {
   const necesita = asuntos.filter((a) => a.estado === 'te-necesita')
   const grupos = (['en-marcha', 'terminado', 'quieto'] as const).map((e) => [e, asuntos.filter((a) => a.estado === e)] as const).filter(([, l]) => l.length)
   return (
     <div className="mx-auto grid max-w-[860px] content-start gap-8 px-8 py-8 max-md:px-4">
       <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">Hoy</h1>
-      {!asuntos.length && <p className="m-0 max-w-[52ch] text-[15px] leading-relaxed text-texto-2">Nada pendiente. Pide algo en la barra de arriba (o escribe <kbd className="rounded border border-linea px-1 text-[12px]">/</kbd> para las órdenes de tu oficio) y aquí verás lo que te necesita, lo que está en marcha y lo que terminó.</p>}
+      {arriba}
+      {!asuntos.length && !arriba && <p className="m-0 max-w-[52ch] text-[15px] leading-relaxed text-texto-2">Nada pendiente. Pide algo en la barra de arriba (o escribe <kbd className="rounded border border-linea px-1 text-[12px]">/</kbd> para las órdenes de tu oficio) y aquí verás lo que te necesita, lo que está en marcha y lo que terminó.</p>}
       {necesita.length > 0 && (
         <section aria-label="Te necesita" className="grid gap-3">
           <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-acento uppercase">Te necesita · {necesita.length}</h2>

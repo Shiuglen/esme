@@ -7,18 +7,24 @@ import type { TareaTaller } from '../../lib/bridge'
 import { aMundo, CAMARA_INICIAL, cajaDe, desplazar, encuadrar, visibles, zoomEn, type Camara, type Punto } from './camara'
 import { accionDeTecla, type Accion } from './entrada'
 import { rutaConexion } from './geometria'
-import { aCanvas, leerCanvas } from './json-canvas'
-import { contenidasEn, deshacer, hacer, historia, rehacer, type Conexion, type Historia, type Lienzo, type Pieza, type TipoPieza } from './modelo'
+import { aCanvas, leerCanvas, TOPES } from './json-canvas'
+import { contenidasEn, deshacer, hacer, historia, rehacer, TOPE_ORDEN, type Conexion, type Historia, type Lienzo, type Pieza, type TipoPieza } from './modelo'
+import { enlacesDudosos } from './enlaces'
 import { sugerencias } from './sugerencias'
 
 export type PropsLienzo = {
   inicial: Lienzo
-  onGuardar(l: Lienzo): void
+  /** Lo que hay que decir al abrir (un fichero roto que se apartó, uno que no se pudo leer). */
+  avisoInicial?: string
+  /** Guarda el lienzo; si devuelve un texto, es lo que salió mal y se dice. */
+  onGuardar(l: Lienzo): void | Promise<string | null | void>
   /** Las tareas del Taller: el estado de cada flujo y de cada pieza de tarea se lee de aquí. */
   tareas?: TareaTaller[]
   /** Lanza el encargo de un flujo en el Taller; si devuelve el id de la tarea, la conexión la recuerda. */
   onLanzar?(encargo: string, etiquetas: string[]): Promise<string | null | undefined> | void
   onAbrirTarea?(id: string): void
+  /** Lo que dejó una tarea terminada (su último turno): cae en la pieza de destino de su flujo. */
+  resultadoDe?(tareaId: string): Promise<string | null>
   onAbrirEnlace?(url: string): void
 }
 
@@ -49,7 +55,7 @@ export function VistaLienzo(p: PropsLienzo) {
   const [editando, setEditando] = useState<string | null>(null)
   const [arrastre, setArrastre] = useState<Arrastre | null>(null)
   const [recien, setRecien] = useState<string | null>(null)
-  const [aviso, setAviso] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(p.avisoInicial ?? null)
   const espacio = useRef(false)
   const dedos = useRef(new Map<number, Punto>())   // los dedos sobre la pantalla: uno desplaza, dos pellizcan
   const caja = useRef<HTMLDivElement>(null)
@@ -68,9 +74,23 @@ export function VistaLienzo(p: PropsLienzo) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // cuando la tarea de un flujo termina bien, su resultado cae en el destino (una vez por tarea; la intención lo garantiza)
+  const pidiendo = useRef(new Set<string>())
+  useEffect(() => {
+    if (!p.resultadoDe) return
+    for (const c of l.conexiones) {
+      const t = c.tipo === 'flujo' && c.tareaId && c.entregada !== c.tareaId ? p.tareas?.find((x) => x.id === c.tareaId) : undefined
+      if (!t || t.estado !== 'lista' || pidiendo.current.has(t.id)) continue
+      pidiendo.current.add(t.id)
+      void p.resultadoDe(t.id).then((texto) => {
+        if (texto) actuar({ tipo: 'entregar', conexion: c.id, tareaId: t.id, titulo: c.orden ?? t.titulo, texto,
+          fecha: new Date(t.fin ?? Date.now()).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
+      }).finally(() => pidiendo.current.delete(t.id))
+    }
+  }, [p.tareas, l.conexiones]) // eslint-disable-line react-hooks/exhaustive-deps
   // se guarda al medio segundo de quietud (nunca en cada movimiento)
-  useEffect(() => { const k = setTimeout(() => p.onGuardar(l), 500); return () => clearTimeout(k) }, [l]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!aviso) return; const k = setTimeout(() => setAviso(null), 3200); return () => clearTimeout(k) }, [aviso])
+  useEffect(() => { const k = setTimeout(() => void Promise.resolve(p.onGuardar(l)).then((e) => { if (e) setAviso(e) }), 500); return () => clearTimeout(k) }, [l]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!aviso) return; const k = setTimeout(() => setAviso(null), aviso.length > 60 ? 7000 : 3200); return () => clearTimeout(k) }, [aviso])
   useEffect(() => { if (!recien) return; const k = setTimeout(() => setRecien(null), 900); return () => clearTimeout(k) }, [recien])
 
   // el único sitio donde una intención toca el lienzo
@@ -201,11 +221,15 @@ export function VistaLienzo(p: PropsLienzo) {
   let paso = 24
   while (paso * cam.zoom < 14) paso *= 4
 
-  const exportar = () => {
+  const exportar = (nombre = 'lienzo.canvas') => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(aCanvas(l), null, 2)], { type: 'application/json' }))
-    Object.assign(document.createElement('a'), { href: url, download: 'lienzo.canvas' }).click()
+    Object.assign(document.createElement('a'), { href: url, download: nombre }).click()
     URL.revokeObjectURL(url)
   }
+  // como plantilla: primero, los enlaces que quien la instale no podría abrir (con su motivo y su arreglo)
+  const [revisando, setRevisando] = useState(false)
+  const dudosos = useMemo(() => enlacesDudosos(l), [l])
+  const comoPlantilla = () => { if (dudosos.length) setRevisando(true); else { exportar('lienzo-de-partida.canvas'); setAviso('Exportado como lienzo de partida.') } }
   const importar = (f: File) => f.text().then((t) => {
     try {
       const r = leerCanvas(JSON.parse(t))
@@ -230,7 +254,7 @@ export function VistaLienzo(p: PropsLienzo) {
               style={{ left: g.x, top: g.y, width: g.ancho, height: g.alto, ['--tono' as string]: tono(g.color) ?? 'var(--texto-3)' }}
               onPointerDown={(e) => alPulsarPieza(e, g0)} onDoubleClick={(e) => { e.stopPropagation(); setEditando(g.id) }}>
               {editando === g.id
-                ? <input autoFocus defaultValue={g.titulo ?? ''} aria-label="Nombre del grupo" className="absolute left-3 top-2 w-[min(320px,80%)] rounded-2 border border-acento bg-s1 px-2 py-1 font-display text-[18px] outline-none"
+                ? <input autoFocus defaultValue={g.titulo ?? ''} maxLength={TOPES.etiqueta} aria-label="Nombre del grupo" className="absolute left-3 top-2 w-[min(320px,80%)] rounded-2 border border-acento bg-s1 px-2 py-1 font-display text-[18px] outline-none"
                     onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => { actuar({ tipo: 'editar', id: g.id, cambios: { titulo: e.target.value.trim() || undefined } }); setEditando(null) }}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur() }} />
                 : <span className="absolute left-4 top-3 font-display text-[18px] text-texto-2">{g.titulo ?? 'Grupo'}</span>}
@@ -340,11 +364,36 @@ export function VistaLienzo(p: PropsLienzo) {
         <BotonBarra disabled={!h.pasado.length} onClick={() => actuar({ tipo: 'deshacer' })} aria-label="Deshacer (Ctrl+Z)">↶</BotonBarra>
         <BotonBarra disabled={!h.futuro.length} onClick={() => actuar({ tipo: 'rehacer' })} aria-label="Rehacer (Ctrl+Mayús+Z)">↷</BotonBarra>
         <span aria-hidden className="mx-1 h-5 w-px bg-linea" />
-        <BotonBarra onClick={exportar} title="Guardar como JSON Canvas (se abre en Obsidian)">Exportar</BotonBarra>
+        <BotonBarra onClick={() => exportar()} title="Guardar tal cual como JSON Canvas (se abre en Obsidian)">Exportar</BotonBarra>
+        <BotonBarra onClick={comoPlantilla} title="Exportar como lienzo de partida de una plantilla (revisa antes los enlaces)">Como plantilla</BotonBarra>
         <label className="cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] text-texto-2 hover:bg-s2">Abrir
           <input type="file" accept=".canvas,application/json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) importar(f); e.target.value = '' }} />
         </label>
       </div>
+
+      {revisando && (
+        <div role="dialog" aria-modal="true" aria-labelledby="lz-revisar" className="absolute inset-0 z-20 grid place-items-center bg-fondo/70 p-4" onKeyDown={(e) => { if (e.key === 'Escape') setRevisando(false) }}>
+          <div className="lz-aparece flex w-[520px] max-w-full flex-col gap-3 rounded-4 border border-linea bg-s1 p-5 shadow-flotante">
+            <p id="lz-revisar" className="font-display text-[22px] leading-tight">{dudosos.length ? 'Antes de hacerlo plantilla, mira estos enlaces' : 'Los enlaces ya están bien'}</p>
+            <p className="text-[13px] text-texto-2">Quien instale la plantilla solo podrá abrir enlaces https de internet. Tu lienzo no cambia hasta que elijas.</p>
+            <ul className="flex max-h-[50vh] flex-col gap-2 overflow-auto">
+              {dudosos.map((d) => (
+                <li key={d.pieza} className="rounded-3 border border-linea bg-fondo p-3">
+                  <p className="truncate font-mono text-[12px]">{d.url}</p>
+                  <p className="mt-1 text-[13px] text-texto-2">{d.motivo[0].toUpperCase() + d.motivo.slice(1)}.</p>
+                  <div className="mt-2 flex gap-2">
+                    {d.https && <button type="button" className="rounded-full bg-acento px-3 py-1 text-[12px] font-medium text-sobre-acento" onClick={() => actuar({ tipo: 'editar', id: d.pieza, cambios: { url: d.https } })}>Pasar a https</button>}
+                    <button type="button" className="rounded-full border border-linea px-3 py-1 text-[12px] text-texto-2" onClick={() => actuar({ tipo: 'borrar', ids: [d.pieza] })}>Quitar el enlace</button>
+                  </div>
+                </li>))}
+            </ul>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="rounded-full border border-linea px-3.5 py-1.5 text-[13px] text-texto-2" onClick={() => setRevisando(false)}>Ahora no</button>
+              <button type="button" disabled={dudosos.length > 0} className="rounded-full bg-acento px-3.5 py-1.5 text-[13px] font-medium text-sobre-acento disabled:opacity-40"
+                onClick={() => { exportar('lienzo-de-partida.canvas'); setRevisando(false); setAviso('Exportado como lienzo de partida.') }}>Exportar como plantilla</button>
+            </div>
+          </div>
+        </div>)}
 
       {aviso && <p role="status" className="lz-aparece absolute left-1/2 top-4 -translate-x-1/2 rounded-full border border-linea bg-s1 px-4 py-1.5 text-[13px] shadow-flotante">{aviso}</p>}
     </div>
@@ -403,7 +452,7 @@ function Editor({ x, actuar, salir }: { x: Pieza; actuar(a: Accion): void; salir
   const campo = x.tipo === 'enlace' ? 'url' : x.tipo === 'documento' || x.tipo === 'imagen' ? 'ruta' : 'texto'
   const ph = campo === 'url' ? 'https://…' : campo === 'ruta' ? 'carpeta/fichero.pdf' : x.tipo === 'tarea' ? 'Qué hay que hacer' : 'Escribe…'
   const guardar = (v: string) => { actuar({ tipo: 'editar', id: x.id, cambios: { [campo]: v } }); salir() }
-  const comun = { autoFocus: true, defaultValue: (x[campo] as string | undefined) ?? '', placeholder: ph, 'aria-label': ph,
+  const comun = { autoFocus: true, defaultValue: (x[campo] as string | undefined) ?? '', placeholder: ph, 'aria-label': ph, maxLength: campo === 'texto' ? TOPES.texto : 2048,
     onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => guardar(e.target.value) }
   return campo === 'texto'
     ? <textarea {...comun} className="h-full w-full resize-none rounded-3 bg-transparent px-4 py-3 text-[14px] leading-[21px] outline-none"
@@ -424,12 +473,12 @@ function Inspector({ c, actuar, tarea, cerrar, onAbrirTarea }: { c: Conexion; ac
         <button type="button" className="text-[13px] text-texto-3 hover:text-texto" onClick={cerrar} aria-label="Cerrar">✕</button>
       </div>
       <label className="flex flex-col gap-1 text-[13px] text-texto-2">Etiqueta
-        <input key={c.id} defaultValue={c.etiqueta ?? ''} placeholder="causa, prueba de, contradice…" className="rounded-2 border border-linea bg-fondo px-2.5 py-1.5 text-[14px] text-texto outline-none focus:border-acento"
+        <input key={c.id} defaultValue={c.etiqueta ?? ''} maxLength={TOPES.etiqueta} placeholder="causa, prueba de, contradice…" className="rounded-2 border border-linea bg-fondo px-2.5 py-1.5 text-[14px] text-texto outline-none focus:border-acento"
           onBlur={(e) => { if (e.target.value.trim() !== (c.etiqueta ?? '')) actuar({ tipo: 'etiquetar', conexion: c.id, etiqueta: e.target.value }) }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
       </label>
       <label className="flex flex-col gap-1 text-[13px] text-texto-2">Orden de Esme <span className="text-[12px] text-texto-3">Si la escribes, la unión es un flujo: Esme hace esto con lo que entra.</span>
-        <textarea value={orden} onChange={(e) => setOrden(e.target.value)} rows={3} placeholder="Resúmelo en tres frases · Busca jurisprudencia que lo rebata"
+        <textarea value={orden} onChange={(e) => setOrden(e.target.value)} rows={3} maxLength={TOPE_ORDEN} placeholder="Resúmelo en tres frases · Busca jurisprudencia que lo rebata"
           className="resize-none rounded-2 border border-linea bg-fondo px-2.5 py-1.5 text-[14px] text-texto outline-none focus:border-acento"
           onBlur={() => { if (orden.trim() !== (c.orden ?? '')) actuar({ tipo: 'ordenar', conexion: c.id, orden }) }} />
       </label>

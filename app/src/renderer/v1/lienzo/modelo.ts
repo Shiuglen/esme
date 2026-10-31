@@ -2,14 +2,16 @@
 // pantallas: toda la interacción llega como una INTENCIÓN (crear, mover, conectar, abrir, agrupar, ejecutar un flujo…) y
 // el ratón, el teclado, la voz o, mañana, los gestos solo traducen a ellas. Lo que no es un cambio del lienzo (abrir una
 // pieza, lanzar un flujo al Taller) sale como EFECTO, para que lo haga quien pinta. Camino a lo espacial: cada pieza
-// guarda una z y una profundidad opcionales, que el render 2D de hoy ignora.
+// guarda una z y una profundidad opcionales (enteros), que el render 2D de hoy ignora.
 export type TipoPieza = 'nota' | 'documento' | 'enlace' | 'tarea' | 'imagen' | 'grupo'
 /** Un color de JSON Canvas: de '1' a '6' (los de la paleta de quien lo abre) o un hex. */
 export type ColorLienzo = string
 export type Lado = 'top' | 'right' | 'bottom' | 'left'
 export type Pieza = {
   id: string; tipo: TipoPieza; x: number; y: number; ancho: number; alto: number
-  z?: number; fondo?: number             // lo espacial: altura sobre el plano y grosor (el render 2D no los usa)
+  // lo espacial (el render 2D no los usa): la altura sobre el plano, entero de ±1.000.000 en las unidades de x e y, y el
+  // grosor, entero de 0 a 100.000; son las reglas del kit para `esme:z` y `esme:profundidad`
+  z?: number; profundidad?: number
   texto?: string                         // nota y tarea
   ruta?: string                          // documento e imagen (con su #subruta, si la trae)
   url?: string                           // enlace
@@ -20,6 +22,7 @@ export type Pieza = {
 export type Conexion = {
   id: string; desde: string; hasta: string; tipo: 'enlace' | 'flujo'
   etiqueta?: string; orden?: string; tareaId?: string; ladoDesde?: Lado; ladoHasta?: Lado; color?: ColorLienzo
+  entregada?: string   // la tarea cuyo resultado ya cayó en el destino (para no ponerlo dos veces)
 }
 /** `rechazadas`: los pares («a|b», ordenados) cuya sugerencia ya dijiste que no. */
 export type Lienzo = { piezas: Pieza[]; conexiones: Conexion[]; rechazadas: string[] }
@@ -40,11 +43,19 @@ export type Intencion =
   | { tipo: 'abrir'; id: string }
   | { tipo: 'ejecutar'; conexion: string }
   | { tipo: 'lanzado'; conexion: string; tareaId: string }
+  | { tipo: 'entregar'; conexion: string; tareaId: string; titulo: string; fecha: string; texto: string }
   | { tipo: 'rechazar-sugerencia'; desde: string; hasta: string }
 export type Efecto = { tipo: 'abrir'; pieza: Pieza } | { tipo: 'lanzar'; conexion: string; encargo: string; etiquetas: string[] }
 export type Resultado = { lienzo: Lienzo; efecto?: Efecto; error?: string }
 
 const MARGEN_GRUPO = 40, CABEZA_GRUPO = 56
+/** El texto de una nota no pasa de lo que admite el kit (4.000): se recorta lo nuevo, nunca lo que había (`desde`). */
+const TOPE_TEXTO = 4000
+const recorta = (t: string, desde: number) => (t.length <= TOPE_TEXTO ? t : t.slice(0, Math.max(desde, TOPE_TEXTO - 1)) + '…')
+/** Cuánto alto pide un texto en una nota de ese ancho (líneas de 21 px; unos 7,2 px por carácter), hasta 900. */
+const altoPara = (t: string, ancho: number) => Math.min(900, 24 + 21 * t.split('\n').reduce((n, p) => n + Math.max(1, Math.ceil(p.length / ((ancho - 32) / 7.2))), 0))
+/** La orden de un flujo viaja en el fichero como `esme:orden`, y un valor propio del kit tiene como mucho 120. */
+export const TOPE_ORDEN = 120
 export const parDe = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
 const medidasValidas = (p: { x: number; y: number; ancho: number; alto: number }) =>
   [p.x, p.y, p.ancho, p.alto].every(Number.isFinite) && p.ancho > 0 && p.alto > 0
@@ -111,6 +122,7 @@ export function aplicar(l: Lienzo, i: Intencion, nuevoId: () => string): Resulta
       if (l.conexiones.some((c) => parDe(c.desde, c.hasta) === parDe(i.desde, i.hasta))) return no('esas dos piezas ya están conectadas')
       const orden = i.orden?.trim(), etiqueta = i.etiqueta?.trim()
       if (i.orden !== undefined && !orden) return no('un flujo necesita su orden (lo que Esme hará con lo que entra)')
+      if (orden && orden.length > TOPE_ORDEN) return no(`una orden de hasta ${TOPE_ORDEN} caracteres (lo demás, en la nota de origen)`)
       const c: Conexion = { id: nuevoId(), desde: i.desde, hasta: i.hasta, ...(etiqueta ? { etiqueta } : {}), tipo: orden ? 'flujo' : 'enlace', ...(orden ? { orden } : {}) }
       return { lienzo: { ...l, conexiones: [...l.conexiones, c] } }
     }
@@ -125,6 +137,7 @@ export function aplicar(l: Lienzo, i: Intencion, nuevoId: () => string): Resulta
       if (!c) return no(`la conexión «${i.conexion}» no existe`)
       // una conexión que deja de ser flujo olvida su orden y su tarea; una que pasa a serlo empieza sin tarea
       const { orden: _o, tareaId: _t, ...resto } = c, orden = i.orden.trim()
+      if (orden.length > TOPE_ORDEN) return no(`una orden de hasta ${TOPE_ORDEN} caracteres (lo demás, en la nota de origen)`)
       return { lienzo: { ...l, conexiones: l.conexiones.map((x) => (x.id === c.id ? { ...resto, tipo: orden ? 'flujo' : 'enlace', ...(orden ? { orden } : {}) } : x)) } }
     }
     case 'desconectar':
@@ -147,6 +160,25 @@ export function aplicar(l: Lienzo, i: Intencion, nuevoId: () => string): Resulta
       return conexion(i.conexion)
         ? { lienzo: { ...l, conexiones: l.conexiones.map((c) => (c.id === i.conexion ? { ...c, tareaId: i.tareaId } : c)) } }
         : no(`la conexión «${i.conexion}» no existe`)
+    case 'entregar': {
+      const c = conexion(i.conexion)
+      if (!c) return no(`la conexión «${i.conexion}» no existe`)
+      if (c.entregada === i.tareaId) return { lienzo: l }
+      const destino = pieza(c.hasta), texto = i.texto.trim()
+      if (!destino) return no('al flujo le falta su pieza de destino')
+      if (!texto) return no('la tarea no dejó texto que entregar')
+      const bloque = `— Resultado de «${i.titulo}» · ${i.fecha}\n${texto}`
+      const marcada = l.conexiones.map((x) => (x.id === c.id ? { ...x, entregada: i.tareaId } : x))
+      if (destino.tipo === 'nota') {
+        const antes = destino.texto?.trim() ? `${destino.texto}\n\n` : ''
+        const junto = recorta(antes + bloque, antes.length)
+        const nueva = { ...destino, texto: junto, alto: Math.max(destino.alto, altoPara(junto, destino.ancho)) }
+        return { lienzo: { ...l, piezas: l.piezas.map((p) => (p.id === destino.id ? nueva : p)), conexiones: marcada } }
+      }
+      const texto2 = recorta(bloque, 0), id = nuevoId()
+      const n: Pieza = { id, tipo: 'nota', x: destino.x, y: destino.y + destino.alto + 60, ancho: 300, alto: altoPara(texto2, 300), texto: texto2 }
+      return { lienzo: { ...l, piezas: [...l.piezas, n], conexiones: [...marcada, { id: nuevoId(), desde: destino.id, hasta: id, tipo: 'enlace', etiqueta: 'resultado' }] } }
+    }
     case 'rechazar-sugerencia': {
       const k = parDe(i.desde, i.hasta)
       return l.rechazadas.includes(k) ? { lienzo: l } : { lienzo: { ...l, rechazadas: [...l.rechazadas, k] } }

@@ -30,6 +30,7 @@ import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
+import type { ApiProyectos } from '../proyectos/api'
 export type { Ficha }
 export type AgenteMente = { id: string; nombre: string; fichero: string; instalado: boolean; conectado: boolean }
 export type EncargoForja = { slug: string; necesidad: string; instalada?: boolean; listo: boolean; avisos: string[] }
@@ -191,6 +192,11 @@ type ElectronApi = ApiFaro & {
     onConsumo(fn: (c: ConsumoConCoste) => void): () => void; onAlerta(fn: (e: EstadoUso['evaluacion']) => void): () => void
   }
   motores: { detectar(): Promise<MotorDetectado[]> }
+  lienzo: {
+    leer(p: string): Promise<{ ok: true; canvas: string | null; rechazadas: string | null } | { ok: false; error: string }>
+    guardar(p: string, canvas: string, rechazadas: string): Promise<{ ok: true } | { ok: false; error: string }>
+    apartar(p: string): Promise<{ ok: true; ruta: string | null } | { ok: false; error: string }>
+  }
   pieles: {
     listar(): Promise<PielPropia[]>
     guardar(piel: unknown, o: { nombre: string; origen?: OrigenPiel | null }): Promise<{ ok: true; piel: PielPropia } | { ok: false; error: string }>
@@ -217,6 +223,7 @@ type ElectronApi = ApiFaro & {
   equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo>; compartir(texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }>
     tablero(): Promise<ResultadoEquipo<Tablero>>; recoger(id: string): Promise<ResultadoEquipo<EncargoFuera>>; encargar(texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> }
   licencia: { estado(): Promise<EstadoPlan>; activar(c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }>; quitar(): Promise<EstadoPlan> }
+  proyectos: ApiProyectos
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
     plantillas(): Promise<Plantilla[]>
@@ -447,6 +454,21 @@ export const bridge = {
     onAlerta: (fn: (e: EstadoUso['evaluacion']) => void): (() => void) => (isElectron() ? window.daimon!.uso.onAlerta(fn) : () => {}),
   },
   motores: { detectar: async (): Promise<MotorDetectado[]> => (isElectron() ? window.daimon!.motores.detectar() : []) },
+  // el lienzo de cada plantilla: en disco en la app de escritorio; en el navegador, en el almacén de la ventana
+  lienzo: {
+    leer: async (p: string): Promise<{ ok: true; canvas: string | null; rechazadas: string | null } | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.lienzo.leer(p) : { ok: true, canvas: guardadoWeb(`esme:lienzo:${p}`), rechazadas: guardadoWeb(`esme:lienzo:${p}:rechazadas`) }),
+    guardar: async (p: string, canvas: string, rechazadas: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (isElectron()) return window.daimon!.lienzo.guardar(p, canvas, rechazadas)
+      guardarWeb(`esme:lienzo:${p}`, canvas); guardarWeb(`esme:lienzo:${p}:rechazadas`, rechazadas); return { ok: true }
+    },
+    apartar: async (p: string): Promise<{ ok: true; ruta: string | null } | { ok: false; error: string }> => {
+      if (isElectron()) return window.daimon!.lienzo.apartar(p)
+      const k = `esme:lienzo:${p}`, roto = guardadoWeb(k)
+      if (roto === null) return { ok: true, ruta: null }
+      guardarWeb(`${k}:roto-${Date.now()}`, roto); quitarWeb(k); return { ok: true, ruta: 'el almacén de la ventana' }
+    },
+  },
   pieles: {
     listar: async (): Promise<PielPropia[]> => (isElectron() ? window.daimon!.pieles.listar() : []),
     guardar: async (piel: unknown, o: { nombre: string; origen?: OrigenPiel | null }): Promise<{ ok: true; piel: PielPropia } | { ok: false; error: string }> =>
@@ -553,3 +575,8 @@ export const bridge = {
   pty: () => (isElectron() ? window.daimon!.pty : null),
   newId,
 }
+
+// el almacén de la ventana (modo web): puede no estar (ventana privada); entonces se trabaja sin guardar
+function guardadoWeb(k: string): string | null { try { return localStorage.getItem(k) } catch { return null } }
+function guardarWeb(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* sin almacén */ } }
+function quitarWeb(k: string) { try { localStorage.removeItem(k) } catch { /* sin almacén */ } }
