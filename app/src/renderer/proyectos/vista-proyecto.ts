@@ -1,0 +1,105 @@
+// Lo que la página de un proyecto enseña, sacado del estado: las fases del plan, por qué espera cada hilo, la
+// conversación con la coordinadora y lo que puedes hacer con cada hilo. Las reglas viven en main/proyectos (el plan, el
+// testigo): aquí solo se cuentan en palabras, para que la página no tenga que saberlas.
+// Puro, sin dependencias de Node.
+import type { Autor, Decision, EstadoHilo, EstadoProyecto, Hilo, Mensaje } from '../../main/proyectos/modelo'
+import { QUIETOS } from '../../main/proyectos/modelo'
+import { llevadoPor, type Plan } from '../../main/proyectos/plan'
+
+export type Tono = 'luz' | 'atencion' | 'peligro' | 'calma' | 'hecho'
+export const ESTADOS: Record<EstadoHilo, { nombre: string; tono: Tono }> = {
+  'en-cola': { nombre: 'En cola', tono: 'calma' },
+  trabajando: { nombre: 'Trabajando', tono: 'luz' },
+  'te-espera': { nombre: 'Te espera', tono: 'atencion' },
+  'para-revisar': { nombre: 'Para revisar', tono: 'atencion' },
+  hecho: { nombre: 'Hecho', tono: 'hecho' },
+  fallido: { nombre: 'Falló', tono: 'peligro' },
+  parado: { nombre: 'Parado', tono: 'calma' },
+}
+
+const titulo = (e: EstadoProyecto, id: string) => `«${e.hilos[id]?.titulo ?? id}»`
+const lista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`)
+
+/** Las fases del plan: cada hilo va en la columna siguiente a la de su dependencia más tardía. El registro no admite
+ *  ciclos (un hilo solo depende de hilos de antes), así que basta un recorrido en el orden de creación. */
+export function fases(e: EstadoProyecto): string[][] {
+  const nivel = new Map<string, number>()
+  const cols: string[][] = []
+  for (const id of e.orden) {
+    const n = Math.max(-1, ...e.hilos[id].dependeDe.map((d) => nivel.get(d) ?? -1)) + 1
+    nivel.set(id, n)
+    ;(cols[n] ??= []).push(id)
+  }
+  return cols
+}
+
+/** Por qué espera un hilo, en palabras y con los títulos de los demás. null si no espera (trabaja, acabó…). */
+export function esperaDe(e: EstadoProyecto, plan: Plan, id: string): string | null {
+  if (plan.arrancar.includes(id)) return 'Arranca ahora'
+  const w = plan.esperan.find((x) => x.hilo === id)
+  if (!w) return null
+  switch (w.por) {
+    case 'dependencias': return `Espera a ${lista(w.faltan.map((x) => titulo(e, x)))}`
+    case 'bloqueado': return `No puede seguir: ${w.fallaron.length === 1 ? 'falló' : 'fallaron'} ${lista(w.fallaron.map((x) => titulo(e, x)))}`
+    case 'decision': return `Espera tu respuesta: ${lista(w.decisiones.map((d) => `«${e.decisiones[d]?.pregunta ?? d}»`))}`
+    case 'zona': return `Espera a ${lista(w.con.map((x) => titulo(e, x)))}: tocan lo mismo`
+    case 'cupo': return `Espera hueco: ${w.cupo === 1 ? 'trabaja 1' : `trabajan ${w.cupo}`} a la vez`
+    case 'proyecto': case 'presupuesto': return `Espera: ${w.detalle}`
+  }
+}
+
+const ORDEN_RESUMEN: EstadoHilo[] = ['trabajando', 'te-espera', 'para-revisar', 'en-cola', 'fallido', 'parado']
+
+/** Los hilos en una línea, lo que trabaja y lo que te espera primero: «2 trabajando · 1 te espera · 3 hechos de 6». */
+export function resumenHilos(e: EstadoProyecto): string {
+  const n = e.orden.length
+  if (!n) return 'Todavía sin hilos'
+  const cuenta = (s: EstadoHilo) => e.orden.filter((id) => e.hilos[id].estado === s).length
+  const partes = ORDEN_RESUMEN.map((s) => [s, cuenta(s)] as const).filter(([, c]) => c).map(([s, c]) => `${c} ${ESTADOS[s].nombre.toLowerCase()}`)
+  const hechos = cuenta('hecho')
+  return [...partes, `${hechos} ${hechos === 1 ? 'hecho' : 'hechos'} de ${n}`].join(' · ')
+}
+
+/** Quién habló, como se enseña: tu nombre (o «Tú»), la coordinadora, Esme o el hilo por su título. */
+export function nombreDe(a: Autor, e: EstadoProyecto): string {
+  if (a.tipo === 'coordinadora') return 'Coordinadora'
+  if (a.tipo === 'esme') return 'Esme'
+  if (a.tipo === 'hilo') return (a.id && e.hilos[a.id]?.titulo) || a.id || 'Un hilo'
+  return a.nombre ?? 'Tú'
+}
+
+export type Turno = { tipo: 'mensaje'; m: Mensaje; quien: string; mio: boolean } | { tipo: 'decision'; d: Decision }
+
+/** La conversación del proyecto: tus mensajes, los de la coordinadora y Esme, y sus preguntas, en el orden en que
+ *  pasaron. Lo que se le dijo a un hilo va en ese hilo, no aquí. */
+export function conversacion(e: EstadoProyecto): Turno[] {
+  const turnos: Array<Turno & { ts: number }> = [
+    ...e.mensajes.filter((m) => 'proyecto' in m.a).map((m) => ({ tipo: 'mensaje' as const, m, quien: nombreDe(m.por, e), mio: m.por.tipo === 'persona', ts: m.ts })),
+    ...Object.values(e.decisiones).map((d) => ({ tipo: 'decision' as const, d, ts: d.ts })),
+  ]
+  return turnos.sort((a, b) => a.ts - b.ts).map(({ ts: _, ...t }) => t as Turno)
+}
+
+/** En qué va un hilo: el paso en curso (o el siguiente que falta) y cuántos lleva hechos. */
+export function progresoDe(h: Hilo): { hechos: number; total: number; ahora?: string } {
+  const hechos = h.checklist.filter((p) => p.estado === 'hecho').length
+  const ahora = (h.checklist.find((p) => p.estado === 'en-curso') ?? h.checklist.find((p) => p.estado === 'pendiente'))?.texto
+  return { hechos, total: h.checklist.length, ...(ahora ? { ahora } : {}) }
+}
+
+export type Accion = 'traer' | 'reintentar' | 'decir' | 'parar' | 'taller'
+
+/** Lo que puedes hacer con un hilo ahora, lo principal primero. Un hilo cuyo trabajo ya va dentro de otro (el testigo)
+ *  se trae y se le habla a través de ese otro. */
+export function accionesDe(e: EstadoProyecto, id: string): Accion[] {
+  const h = e.hilos[id]
+  const dentro = !!llevadoPor(e, id)
+  const quieto = QUIETOS.includes(h.estado)
+  const a: Accion[] = []
+  if (h.estado === 'para-revisar' && !dentro) a.push('traer')
+  if (h.estado === 'fallido' || h.estado === 'parado') a.push('reintentar')
+  if (h.estado !== 'hecho' && !dentro) a.push('decir')
+  if (!quieto) a.push('parar')
+  if (h.tareas.length && h.estado !== 'hecho' && h.estado !== 'fallido' && h.estado !== 'parado') a.push('taller')
+  return a
+}
