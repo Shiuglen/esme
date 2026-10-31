@@ -1,0 +1,70 @@
+{
+  "aviso": "SOLO PRUEBAS",
+  "llave_publica": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKv/jZpYqfkunukHUUnYXgqkY5f1IUCR7Zbf/XxR41+g=\n-----END PUBLIC KEY-----\n",
+  "vectores": [
+    {
+      "nombre": "valido",
+      "texto": "{\"canal\":\"beta\",\"emitido\":\"2026-10-31T12:00:00.000Z\",\"ficheros\":[{\"nombre\":\"Esme-0.3.0-beta.2-x86_64.AppImage\",\"sha512\":\"bGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbA==\",\"sistema\":\"linux-x64\",\"tamano\":182000123},{\"nombre\":\"Esme Setup 0.3.0-beta.2.exe\",\"sha512\":\"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dw==\",\"sistema\":\"win-x64\",\"tamano\":151000456}],\"formato\":\"esme-version/1\",\"llave\":\"35126f1518f56eca\",\"notas_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"producto\":\"esme\",\"serie\":7,\"version\":\"0.3.0-beta.2\"}",
+      "firma": "rhEdtQIuQB8RYRmTHw0SPSozINpu/o2wqJo5Kr+zfaOQzzN5oHQnzNGapoU2ghmh4TJ/bBv6K0U/2Vn+XoK8BQ==",
+      "llaves": [
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKv/jZpYqfkunukHUUnYXgqkY5f1IUCR7Zbf/XxR41+g=\n-----END PUBLIC KEY-----\n"
+      ],
+      "ok": true
+    },
+    {
+      "nombre": "valido-dev",
+      "texto": "{\"canal\":\"dev\",\"emitido\":\"2026-10-31T12:00:00.000Z\",\"ficheros\":[{\"nombre\":\"Esme-Dev-0.3.0-dev.20261031-x86_64.AppImage\",\"sha512\":\"ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZA==\",\"sistema\":\"linux-x64\",\"tamano\":182500000}],\"formato\":\"esme-version/1\",\"llave\":\"35126f1518f56eca\",\"notas_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"producto\":\"esme-dev\",\"serie\":31,\"version\":\"0.3.0-dev.20261031\"}",
+      "firma": "9TTHMi9MsvgShhMxdg/n0hUgHtG7gamnNGeDgpiv2fXRuAu3GYTn4fZnsjmfjIfQU3UkYL3jjlLUCH5tz7S3AA==",
+      "llaves": [
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAB+bFRPv5peKgmznXVtcbQgHLhusDJaZ7w30oKWJpy+4=\n-----END PUBLIC KEY-----\n",
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKv/jZpYqfkunukHUUnYXgqkY5f1IUCR7Zbf/XxR41+g=\n-----END PUBLIC KEY-----\n"
+      ],
+      "ok": true
+    },
+    {
+      "nombre": "firma-de-otro-texto",
+      "texto": "{\"canal\":\"beta\",\"emitido\":\"2026-10-31T12:00:00.000Z\",\"ficheros\":[{\"nombre\":\"Esme-0.3.0-beta.2-x86_64.AppImage\",\"sha512\":\"bGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbA==\",\"sistema\":\"linux-x64\",\"tamano\":182000123},{\"nombre\":\"Esme Setup 0.3.0-beta.2.exe\",\"sha512\":\"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dw==\",\"sistema\":\"win-x64\",\"tamano\":151000456}],\"formato\":\"esme-version/1\",\"llave\":\"35126f1518f56eca\",\"notas_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"producto\":\"esme\",\"serie\":7,\"version\":\"0.3.1\"}",
+      "firma": "rhEdtQIuQB8RYRmTHw0SPSozINpu/o2wqJo5Kr+zfaOQzzN5oHQnzNGapoU2ghmh4TJ/bBv6K0U/2Vn+XoK8BQ==",
+      "llaves": [
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKv/jZpYqfkunukHUUnYXgqkY5f1IUCR7Zbf/XxR41+g=\n-----END PUBLIC KEY-----\n"
+      ],
+      "ok": false
+    },
+    {
+      "nombre": "canal-cambiado",
+      "texto": "{\"canal\":\"estable\",\"emitido\":\"2026-10-31T12:00:00.000Z\",\"ficheros\":[{\"nombre\":\"Esme-0.3.0-beta.2-x86_64.AppImage\",\"sha512\":\"bGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbA==\",\"sistema\":\"linux-x64\",\"tamano\":182000123},{\"nombre\":\"Esme Setup 0.3.0-beta.2.exe\",\"sha512\":\"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dw==\",\"sistema\":\"win-x64\",\"tamano\":151000456}],\"formato\":\"esme-version/1\",\"llave\":\"35126f1518f56eca\",\"notas_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"producto\":\"esme\",\"serie\":7,\"version\":\"0.3.0-beta.2\"}",
+      "firma": "rhEdtQIuQB8RYRmTHw0SPSozINpu/o2wqJo5Kr+zfaOQzzN5oHQnzNGapoU2ghmh4TJ/bBv6K0U/2Vn+XoK8BQ==",
+      "llaves": [
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKv/jZpYqfkunukHUUnYXgqkY5f1IUCR7Zbf/XxR41+g=\n-----END PUBLIC KEY-----\n"
+      ],
+      "ok": false
+    },
+    {
+      "nombre": "llave-desconocida",
+      "texto": "{\"canal\":\"beta\",\"emitido\":\"2026-10-31T12:00:00.000Z\",\"ficheros\":[{\"nombre\":\"Esme-0.3.0-beta.2-x86_64.AppImage\",\"sha512\":\"bGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbA==\",\"sistema\":\"linux-x64\",\"tamano\":182000123},{\"nombre\":\"Esme Setup 0.3.0-beta.2.exe\",\"sha512\":\"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dw==\",\"sistema\":\"win-x64\",\"tamano\":151000456}],\"formato\":\"esme-version/1\",\"llave\":\"35126f1518f56eca\",\"notas_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"producto\":\"esme\",\"serie\":7,\"version\":\"0.3.0-beta.2\"}",
+      "firma": "rhEdtQIuQB8RYRmTHw0SPSozINpu/o2wqJo5Kr+zfaOQzzN5oHQnzNGapoU2ghmh4TJ/bBv6K0U/2Vn+XoK8BQ==",
+      "llaves": [
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAB+bFRPv5peKgmznXVtcbQgHLhusDJaZ7w30oKWJpy+4=\n-----END PUBLIC KEY-----\n"
+      ],
+      "ok": false
+    },
+    {
+      "nombre": "no-canonico",
+      "texto": "{\n \"canal\": \"beta\",\n \"emitido\": \"2026-10-31T12:00:00.000Z\",\n \"ficheros\": [\n  {\n   \"nombre\": \"Esme-0.3.0-beta.2-x86_64.AppImage\",\n   \"sha512\": \"bGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbA==\",\n   \"sistema\": \"linux-x64\",\n   \"tamano\": 182000123\n  },\n  {\n   \"nombre\": \"Esme Setup 0.3.0-beta.2.exe\",\n   \"sha512\": \"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dw==\",\n   \"sistema\": \"win-x64\",\n   \"tamano\": 151000456\n  }\n ],\n \"formato\": \"esme-version/1\",\n \"llave\": \"35126f1518f56eca\",\n \"notas_sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n \"producto\": \"esme\",\n \"serie\": 7,\n \"version\": \"0.3.0-beta.2\"\n}",
+      "firma": "rhEdtQIuQB8RYRmTHw0SPSozINpu/o2wqJo5Kr+zfaOQzzN5oHQnzNGapoU2ghmh4TJ/bBv6K0U/2Vn+XoK8BQ==",
+      "llaves": [
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKv/jZpYqfkunukHUUnYXgqkY5f1IUCR7Zbf/XxR41+g=\n-----END PUBLIC KEY-----\n"
+      ],
+      "ok": false
+    },
+    {
+      "nombre": "firma-vacia",
+      "texto": "{\"canal\":\"beta\",\"emitido\":\"2026-10-31T12:00:00.000Z\",\"ficheros\":[{\"nombre\":\"Esme-0.3.0-beta.2-x86_64.AppImage\",\"sha512\":\"bGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbA==\",\"sistema\":\"linux-x64\",\"tamano\":182000123},{\"nombre\":\"Esme Setup 0.3.0-beta.2.exe\",\"sha512\":\"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dw==\",\"sistema\":\"win-x64\",\"tamano\":151000456}],\"formato\":\"esme-version/1\",\"llave\":\"35126f1518f56eca\",\"notas_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"producto\":\"esme\",\"serie\":7,\"version\":\"0.3.0-beta.2\"}",
+      "firma": "",
+      "llaves": [
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKv/jZpYqfkunukHUUnYXgqkY5f1IUCR7Zbf/XxR41+g=\n-----END PUBLIC KEY-----\n"
+      ],
+      "ok": false
+    }
+  ]
+}
