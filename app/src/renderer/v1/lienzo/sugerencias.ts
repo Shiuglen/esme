@@ -5,8 +5,14 @@ import { contenidoDe, parDe, type Lienzo, type Pieza } from './modelo'
 
 const VACIAS = new Set(('el la los las un una unos unas de del al a en y o u que por para con sin sobre entre es son se su sus lo le les ' +
   'mi tu este esta estos estas ese esa eso the and for with from that this are was not you your our').split(' '))
-const palabras = (t: string): string[] => [...new Set(t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-  .split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !VACIAS.has(w)))]
+const plana = (w: string) => w.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+/** Las palabras con sustancia, sin acentos ni mayúsculas, cada una con la forma en que se escribió la primera vez. */
+const formas = (t: string): Map<string, string> => {
+  const m = new Map<string, string>()
+  for (const w of t.split(/[^\p{L}\p{N}]+/u)) { const k = plana(w); if (k.length >= 3 && !VACIAS.has(k) && !m.has(k)) m.set(k, w.toLowerCase()) }
+  return m
+}
+const palabras = (t: string): string[] => [...formas(t).keys()]
 
 /** De 0 a 1: las palabras que comparten entre todas las que tienen (Jaccard). */
 export function parecido(a: string, b: string): number {
@@ -29,7 +35,7 @@ export function sugerencias(l: Lienzo, { tope = 3, umbral = 0.3 } = {}): Sugeren
     const puntuacion = parecido(a.texto, b.texto)
     if (puntuacion < umbral) continue
     const B = new Set(palabras(b.texto))
-    out.push({ desde: a.p.id, hasta: b.p.id, puntuacion, motivo: `Las dos hablan de ${yLista(palabras(a.texto).filter((w) => B.has(w)).slice(0, 3))}` })
+    out.push({ desde: a.p.id, hasta: b.p.id, puntuacion, motivo: `Las dos hablan de ${yLista([...formas(a.texto)].filter(([k]) => B.has(k)).map(([, w]) => w).slice(0, 3))}` })
   }
   return out.sort((x, y) => y.puntuacion - x.puntuacion).slice(0, tope)
 }

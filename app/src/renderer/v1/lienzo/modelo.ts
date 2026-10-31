@@ -35,6 +35,7 @@ export type Intencion =
   | { tipo: 'agrupar'; ids: string[]; titulo: string }
   | { tipo: 'conectar'; desde: string; hasta: string; etiqueta?: string; orden?: string }
   | { tipo: 'etiquetar'; conexion: string; etiqueta: string }
+  | { tipo: 'ordenar'; conexion: string; orden: string }
   | { tipo: 'desconectar'; id: string }
   | { tipo: 'abrir'; id: string }
   | { tipo: 'ejecutar'; conexion: string }
@@ -118,6 +119,13 @@ export function aplicar(l: Lienzo, i: Intencion, nuevoId: () => string): Resulta
       if (!c) return no(`la conexión «${i.conexion}» no existe`)
       const { etiqueta: _e, ...resto } = c, e = i.etiqueta.trim()
       return { lienzo: { ...l, conexiones: l.conexiones.map((x) => (x.id === c.id ? { ...resto, ...(e ? { etiqueta: e } : {}) } : x)) } }
+    }
+    case 'ordenar': {
+      const c = conexion(i.conexion)
+      if (!c) return no(`la conexión «${i.conexion}» no existe`)
+      // una conexión que deja de ser flujo olvida su orden y su tarea; una que pasa a serlo empieza sin tarea
+      const { orden: _o, tareaId: _t, ...resto } = c, orden = i.orden.trim()
+      return { lienzo: { ...l, conexiones: l.conexiones.map((x) => (x.id === c.id ? { ...resto, tipo: orden ? 'flujo' : 'enlace', ...(orden ? { orden } : {}) } : x)) } }
     }
     case 'desconectar':
       return conexion(i.id) ? { lienzo: { ...l, conexiones: l.conexiones.filter((c) => c.id !== i.id) } } : no(`la conexión «${i.id}» no existe`)

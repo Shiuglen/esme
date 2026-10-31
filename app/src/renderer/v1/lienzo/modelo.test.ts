@@ -43,6 +43,14 @@ describe('el lienzo: toda la interacción es una intención (ratón, teclado, vo
     expect(r.lienzo.conexiones[0]).toMatchObject({ tipo: 'flujo', orden: 'Resúmelo en tres frases' })
     expect(aplicar(l, { tipo: 'conectar', desde: 'a', hasta: 'b', orden: '   ' }, ids).error).toMatch(/orden/)
   })
+  it('ordenar convierte una conexión en flujo (con su orden) y una orden vacía la devuelve a enlace', () => {
+    const l = L([nota('a'), nota('b', 400)], [{ id: 'c', desde: 'a', hasta: 'b', tipo: 'enlace', etiqueta: 'x' }])
+    const f = aplicar(l, { tipo: 'ordenar', conexion: 'c', orden: '  Resúmelo  ' }, ids).lienzo
+    expect(f.conexiones[0]).toEqual({ id: 'c', desde: 'a', hasta: 'b', tipo: 'flujo', etiqueta: 'x', orden: 'Resúmelo' })
+    const e = aplicar({ ...f, conexiones: [{ ...f.conexiones[0], tareaId: 't1' }] }, { tipo: 'ordenar', conexion: 'c', orden: '' }, ids).lienzo
+    expect(e.conexiones[0]).toEqual({ id: 'c', desde: 'a', hasta: 'b', tipo: 'enlace', etiqueta: 'x' })
+    expect(aplicar(l, { tipo: 'ordenar', conexion: 'zz', orden: 'x' }, ids).error).toMatch(/no existe/)
+  })
   it('ejecutar un flujo no hace nada por sí mismo: devuelve el encargo para el Taller, con lo que entra y adónde va', () => {
     const l = L([nota('a', 0, 0, 'Demanda de 12.400 € por daños'), { ...nota('b', 400), texto: '' }],
       [{ id: 'f', desde: 'a', hasta: 'b', tipo: 'flujo', orden: 'Busca jurisprudencia que la rebata' }])
