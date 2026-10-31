@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { cn } from '../lib/cn'
 import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type TipoOpinion, type VistaCuenta } from '../lib/faro'
 import { ROTULO } from '../memoria/pintar'
-import { nombreCanal, vistaActualizar } from './cuenta-textos'
+import { nombreCanal, vistaActualizar, type AccionActualizar } from './cuenta-textos'
 
 const PAPEL = { usuario: 'usuario', probador: 'probador', equipo: 'del equipo de Esme', creador: 'creador' } as const
 const PLAN = { gratis: 'Gratis', colaborador: 'Colaborador', pro: 'Pro', equipo: 'Equipo' } as const
@@ -40,25 +40,7 @@ export function TuCuenta() {
   return (
     <div className="grid gap-6">
       <section className="hoja grid gap-3 rounded-4 border border-linea p-6" aria-label="Tu cuenta">
-        <p className="m-0 text-xs text-texto-3">Tu cuenta de Esme</p>
-        {!cuenta ? <p className="m-0 text-[15px] text-texto-3">…</p>
-          : cuenta.estado === 'dentro' ? <Dentro v={cuenta} />
-          : cuenta.estado === 'esperando' ? <Esperando v={cuenta} abierto={abierto} />
-          : cuenta.estado === 'fuera' ? (
-            <>
-              <h2 className="m-0 text-[28px] leading-tight italic font-medium text-texto" style={{ fontFamily: ROTULO }}>Entra con tu cuenta</h2>
-              <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">Se entra en el navegador, con tu passkey o con Google, y vuelves aquí sin escribir ninguna contraseña en la app. Con la cuenta te llegan las versiones nuevas y puedes contarnos lo que veas.</p>
-              {cuenta.aviso && <p role="status" className="m-0 text-sm text-atencion">{cuenta.aviso}</p>}
-              <button type="button" onClick={entrar} className={cn(boton, 'inline-flex items-center gap-1.5')}>Entrar con el navegador <ArrowUpRight className="size-4" strokeWidth={1.75} /></button>
-              <p className="m-0 text-xs text-texto-3">No hace falta para usar Esme: tu mente, tus motores y tu Taller siguen igual sin cuenta.</p>
-            </>
-          ) : (
-            <>
-              <h2 className="m-0 text-[28px] leading-tight italic font-medium text-texto" style={{ fontFamily: ROTULO }}>Sin Faro todavía</h2>
-              <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">El Faro es el servidor de cuentas y versiones de Esme. Sin él, Esme funciona entera; solo faltan la cuenta y las actualizaciones.</p>
-              {cuenta.aviso && <p role="status" className="m-0 text-sm text-atencion">{cuenta.aviso}</p>}
-            </>
-          )}
+        <TarjetaCuenta cuenta={cuenta} abierto={abierto} onEntrar={entrar} />
         <DireccionFaro f={dirFaro} abiertaAlEmpezar={cuenta?.estado === 'sin-faro'} onCambio={(f, v) => { setDirFaro(f); setCuenta(v) }} />
       </section>
 
@@ -66,6 +48,33 @@ export function TuCuenta() {
 
       {cuenta?.estado === 'dentro' && <ContarAlgo />}
     </div>
+  )
+}
+
+/** Lo de dentro de la tarjeta de la cuenta, según su estado (sin la dirección del Faro). */
+export function TarjetaCuenta({ cuenta, abierto, onEntrar }: { cuenta: VistaCuenta | null; abierto: boolean; onEntrar(): void }) {
+  return (
+    <>
+      <p className="m-0 text-xs text-texto-3">Tu cuenta de Esme</p>
+      {!cuenta ? <p className="m-0 text-[15px] text-texto-3">…</p>
+        : cuenta.estado === 'dentro' ? <Dentro v={cuenta} />
+        : cuenta.estado === 'esperando' ? <Esperando v={cuenta} abierto={abierto} />
+        : cuenta.estado === 'fuera' ? (
+          <>
+            <h2 className="m-0 text-[28px] leading-tight italic font-medium text-texto" style={{ fontFamily: ROTULO }}>Entra con tu cuenta</h2>
+            <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">Se entra en el navegador, con tu passkey o con Google, y vuelves aquí sin escribir ninguna contraseña en la app. Con la cuenta te llegan las versiones nuevas y puedes contarnos lo que veas.</p>
+            {cuenta.aviso && <p role="status" className="m-0 text-sm text-atencion">{cuenta.aviso}</p>}
+            <button type="button" onClick={onEntrar} className={cn(boton, 'inline-flex items-center gap-1.5')}>Entrar con el navegador <ArrowUpRight className="size-4" strokeWidth={1.75} /></button>
+            <p className="m-0 text-xs text-texto-3">No hace falta para usar Esme: tu mente, tus motores y tu Taller siguen igual sin cuenta.</p>
+          </>
+        ) : (
+          <>
+            <h2 className="m-0 text-[28px] leading-tight italic font-medium text-texto" style={{ fontFamily: ROTULO }}>Sin Faro todavía</h2>
+            <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">El Faro es el servidor de cuentas y versiones de Esme. Sin él, Esme funciona entera; solo faltan la cuenta y las actualizaciones.</p>
+            {cuenta.aviso && <p role="status" className="m-0 text-sm text-atencion">{cuenta.aviso}</p>}
+          </>
+        )}
+    </>
   )
 }
 
@@ -97,7 +106,7 @@ function Esperando({ v, abierto }: { v: Extract<VistaCuenta, { estado: 'esperand
   return (
     <>
       <p className="m-0 text-[15px] text-texto-2">{abierto ? 'Se abrió tu navegador: comprueba que ves este mismo código y pulsa «Conectar».' : 'Abre esta dirección en tu navegador y comprueba que ves este mismo código:'}</p>
-      <p className="m-0 font-mono text-[40px] leading-none font-medium tracking-[0.18em] text-texto tabular-nums" aria-label={`Código ${v.codigo.split('').join(' ')}`}>{v.codigo}</p>
+      <p className="m-0 font-mono text-[34px] leading-none font-medium tracking-[0.12em] whitespace-nowrap text-texto tabular-nums" aria-label={`Código ${v.codigo.split('').join(' ')}`}>{v.codigo}</p>
       {!abierto && (
         <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] text-texto-2">
           <span className="font-mono break-all">{v.url}</span>
@@ -151,18 +160,22 @@ function DireccionFaro({ f, abiertaAlEmpezar, onCambio }: { f: Faro | null; abie
 
 function Versiones({ edicion }: { edicion: InfoEdicion | null }) {
   const [e, setE] = useState<EstadoActualizar | null>(null)
-  const [verNotas, setVerNotas] = useState(false)
   useEffect(() => {
     void faro.actualizar.estado().then(setE)
     return faro.actualizar.onCambio(setE)
   }, [])
+  // Lista pero con el Taller trabajando: se vuelve a mirar cada poco, para que el botón se encienda cuando terminen.
+  // Solo en ese caso y solo con esta pestaña abierta; el resto del tiempo no se pregunta nada.
+  const esperandoAlTaller = e?.estado === 'lista' && e.taller > 0
+  useEffect(() => {
+    if (!esperandoAlTaller) return
+    const t = setInterval(() => { void faro.actualizar.estado().then((x) => { if (x) setE(x) }) }, 15_000)
+    return () => clearInterval(t)
+  }, [esperandoAlTaller])
   if (!e) return null
-  const v = vistaActualizar(e, Date.now())
-  const notas = e.estado === 'disponible' || e.estado === 'lista' ? e.notas.trim() : ''
-  const actuar = async () => {
-    if (!v.accion) return
-    if (v.accion.tipo === 'buscar') { const r = await faro.actualizar.buscar(); if (r) setE(r) }
-    else if (v.accion.tipo === 'descargar') { const r = await faro.actualizar.descargar(); if (r) setE(r) }
+  const actuar = async (tipo: AccionActualizar['tipo']) => {
+    if (tipo === 'buscar') { const r = await faro.actualizar.buscar(); if (r) setE(r) }
+    else if (tipo === 'descargar') { const r = await faro.actualizar.descargar(); if (r) setE(r) }
     else { const r = await faro.actualizar.instalar(); if (!r.ok) toast.error(r.error) }
   }
   const ponerCanal = async (c: Canal) => {
@@ -170,6 +183,14 @@ function Versiones({ edicion }: { edicion: InfoEdicion | null }) {
     if (!r.ok) { toast.error(r.motivo); return }
     setE(r.estado)
   }
+  return <TarjetaVersiones e={e} edicion={edicion} onAccion={(t) => void actuar(t)} onCanal={(c) => void ponerCanal(c)} />
+}
+
+/** Las versiones de esta Esme: su estado con palabras, su botón y el canal que escuchas. */
+export function TarjetaVersiones({ e, edicion, onAccion, onCanal }: { e: EstadoActualizar; edicion: InfoEdicion | null; onAccion(t: AccionActualizar['tipo']): void; onCanal(c: Canal): void }) {
+  const [verNotas, setVerNotas] = useState(false)
+  const v = vistaActualizar(e, Date.now())
+  const notas = e.estado === 'disponible' || e.estado === 'lista' ? e.notas.trim() : ''
   return (
     <section className="grid gap-3" aria-label="Versiones">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -192,7 +213,7 @@ function Versiones({ edicion }: { edicion: InfoEdicion | null }) {
           </>
         )}
         {v.accion && (
-          <button type="button" onClick={actuar} disabled={v.accion.desactivada} className={cn(boton, 'mt-1 inline-flex items-center gap-1.5')}>
+          <button type="button" onClick={() => v.accion && onAccion(v.accion.tipo)} disabled={v.accion.desactivada} className={cn(boton, 'mt-1 inline-flex items-center gap-1.5')}>
             {v.accion.tipo === 'buscar' && <RefreshCw className="size-3.5" strokeWidth={1.75} />}{v.accion.texto}
           </button>
         )}
@@ -202,7 +223,7 @@ function Versiones({ edicion }: { edicion: InfoEdicion | null }) {
           <p className="m-0 text-sm font-medium text-texto">Qué versiones recibes</p>
           <div className="flex flex-wrap gap-2">
             {e.canales.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={e.canal === c} onClick={() => { if (e.canal !== c) void ponerCanal(c) }}
+              <button key={c} type="button" role="radio" aria-checked={e.canal === c} onClick={() => { if (e.canal !== c) onCanal(c) }}
                 className={cn('grid gap-0.5 rounded-3 border px-3 py-2 text-left', e.canal === c ? 'border-acento bg-acento-velo' : 'border-linea hover:border-linea-fuerte')}>
                 <span className="text-[13.5px] font-medium text-texto">{nombreCanal(c).nombre}</span>
                 <span className="text-xs text-texto-2">{nombreCanal(c).pista}</span>
