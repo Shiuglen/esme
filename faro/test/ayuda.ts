@@ -2,7 +2,7 @@
 // correos, un navegador con su tarro de cookies y una passkey de software (un autenticador WebAuthn de verdad, con
 // su clave P-256, que firma lo que firmaría la huella de un portátil).
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isoCBOR } from '@simplewebauthn/server/helpers'
@@ -14,8 +14,15 @@ import { almacenDisco } from '../src/versiones/almacen.ts'
 
 export const URL_FARO = 'http://localhost:8787'
 
+// Las carpetas de datos de cada Faro de prueba se borran al terminar cada fichero de pruebas (test/limpieza.ts).
+const carpetas: string[] = []
+export function limpiarCarpetas() {
+  for (const d of carpetas.splice(0)) rmSync(d, { recursive: true, force: true })
+}
+
 export function montar(o: { config?: Partial<Config>; env?: Record<string, string> } = {}) {
   const datos = mkdtempSync(join(tmpdir(), 'faro-prueba-'))
+  carpetas.push(datos)
   const config: Config = { ...leerConfig({ FARO_URL: URL_FARO, FARO_DATOS: datos, ...o.env }), proxyConfiable: true, ...o.config }
   let ahora = Date.UTC(2026, 9, 31, 10, 0, 0)
   const cartero = carteroConsola(() => {})

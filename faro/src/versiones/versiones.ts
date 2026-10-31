@@ -23,7 +23,7 @@ export const ficherosDe = (ctx: Ctx, id: string) => todos<Fichero>(ctx.db, 'sele
 const faltan = (ctx: Ctx, id: string) => ficherosDe(ctx, id).filter((f) => !f.recibido).map((f) => f.nombre)
 
 /** Recibe una versión firmada. Los ficheros que el almacén ya tiene (una versión ascendida) cuentan como recibidos. */
-export function recibirVersion(ctx: Ctx, d: { manifiesto?: unknown; firma?: unknown; notas?: unknown }, autor: string): { ok: true; id: string; faltan: string[] } | Fallo {
+export function recibirVersion(ctx: Ctx, d: { manifiesto?: unknown; firma?: unknown; notas?: unknown }, autor: string): { ok: true; id: string; faltan: string[]; nueva: boolean } | Fallo {
   const notas = typeof d.notas === 'string' ? d.notas : ''
   if (notas.length > 50_000) return { ok: false, motivo: 'Las notas son demasiado largas.', http: 400 }
   const l = leerManifiesto(String(d.manifiesto ?? ''), String(d.firma ?? ''), ctx.config.llavesVersiones)
@@ -32,6 +32,9 @@ export function recibirVersion(ctx: Ctx, d: { manifiesto?: unknown; firma?: unkn
   if (sha256Hex(notas) !== m.notas_sha256) return { ok: false, motivo: 'Las notas no son las que se firmaron.', http: 400 }
   return enTransaccion(ctx.db, () => {
     const previas = todos<Version>(ctx.db, 'select * from versiones where producto = ? and canal = ?', m.producto, m.canal)
+    // La misma versión otra vez (una subida que se cortó): se sigue donde se quedó, no se rechaza.
+    const misma = previas.find((v) => v.serie === m.serie && v.manifiesto === String(d.manifiesto))
+    if (misma) return { ok: true as const, id: misma.id, faltan: faltan(ctx, misma.id), nueva: false }
     const choque = previas.find((v) => v.serie >= m.serie)
     if (choque) return { ok: false as const, motivo: `La serie ${m.serie} no es nueva en ${m.producto}/${m.canal} (ya hay la ${choque.serie}).`, http: 409 as const }
     const mayor = previas.find((v) => compararSemver(v.version, m.version) >= 0)
@@ -43,7 +46,7 @@ export function recibirVersion(ctx: Ctx, d: { manifiesto?: unknown; firma?: unkn
       id, f.nombre, f.sistema, f.sha512, f.tamano, ctx.almacen.tiene(f.sha512) && ctx.almacen.tamano(f.sha512) === f.tamano ? 1 : 0)
     anotar(ctx, 'version_recibida', { actor: autor, datos: { producto: m.producto, canal: m.canal, version: m.version } })
     completarSiToca(ctx, id)
-    return { ok: true as const, id, faltan: faltan(ctx, id) }
+    return { ok: true as const, id, faltan: faltan(ctx, id), nueva: true }
   })
 }
 

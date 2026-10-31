@@ -1,3 +1,3 @@
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({ test: { include: ['test/**/*.test.ts', 'src/**/*.test.ts'], environment: 'node', pool: 'forks' } })
+export default defineConfig({ test: { include: ['test/**/*.test.ts', 'src/**/*.test.ts'], environment: 'node', pool: 'forks', setupFiles: ['test/limpieza.ts'] } })

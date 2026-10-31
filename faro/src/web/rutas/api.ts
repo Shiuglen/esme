@@ -209,7 +209,7 @@ export function rutasApi(ctx: Ctx) {
     const l = conLlave(c)
     if (l instanceof Response) return l
     const r1 = recibirVersion(ctx, await cuerpo(c), `llave:${l.id}`)
-    return r1.ok ? c.json({ id: r1.id, faltan: r1.faltan }, 201) : errorApi(c, r1.http, 'version', r1.motivo)
+    return r1.ok ? c.json({ id: r1.id, faltan: r1.faltan, nueva: r1.nueva }, r1.nueva ? 201 : 200) : errorApi(c, r1.http, 'version', r1.motivo)
   })
 
   r.put('/v1/versiones/:id/ficheros/:nombre', async (c) => {
