@@ -14,6 +14,10 @@ import { debeVerBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida } 
 import { Bienvenida } from './Bienvenida'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
+import { Personaje } from './Personaje'
+import { fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
+
+const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
 
 const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado hoy', quieto: 'Quieto' }
@@ -118,6 +122,20 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   const [valores, setValores] = useState<Record<string, string>>({})
   const [errores, setErrores] = useState<Record<string, string>>({})
   const campo = useRef<HTMLInputElement>(null)
+  // Esme en la muesca: celebra lo que acaba de terminar bien (cuatro segundos), se asoma si algo te necesita y respira
+  // mientras trabaja; si no pasa nada, quieta. La frase cambia con los hechos, no con el reloj.
+  const antes = useRef<TareaTaller[]>([])
+  const [celebrada, setCelebrada] = useState<string | null>(null)
+  useEffect(() => {
+    const [hecha] = recienTerminadas(antes.current, p.tareas)
+    antes.current = p.tareas
+    if (!hecha) return
+    setCelebrada(hecha.titulo)
+    const k = setTimeout(() => setCelebrada(null), 4000)
+    return () => clearTimeout(k)
+  }, [p.tareas])
+  const gesto = gestoDe({ vivo: p.vivo, teNecesita: p.cuenta.teNecesita, celebrando: celebrada !== null })
+  const frase = fraseDe(gesto, { ...p.cuenta, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length)
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
@@ -165,14 +183,11 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
       {/* Esme vive aquí: su punto, la barra de órdenes y lo que te necesita */}
       <div className="absolute top-2 left-1/2 w-[min(580px,52vw)] -translate-x-1/2 max-md:static max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:translate-x-0">
         <div className="flex h-10 items-center gap-3 rounded-full border border-linea bg-s1 px-4 shadow-flotante focus-within:border-acento">
-          <span className="relative grid size-4 shrink-0 place-items-center" aria-label={p.vivo ? 'Esme trabaja' : 'Esme en reposo'}>
-            {p.vivo && <span className="absolute size-4 rounded-full bg-acento/30 motion-safe:animate-[respirar_1.6s_ease-in-out_infinite]" />}
-            <span className="size-2 rounded-full bg-acento" />
-          </span>
+          <span role="img" className="-ml-1.5 grid place-items-center" aria-label={GESTO_DICHO[gesto]}><Personaje gesto={gesto} /></span>
           <input ref={campo} value={texto} aria-label="Pide algo a Esme"
             onChange={(e) => { setTexto(e.target.value); setMenu(e.target.value.startsWith('/') ? 'ordenes' : null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') enviar(); if (e.key === 'Escape') { setMenu(null); setTexto('') } }}
-            placeholder="Pide algo, o escribe / para una orden" className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
+            placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
           {texto.trim() && !texto.startsWith('/')
             ? <button type="button" onClick={enviar} aria-label="Encargar" className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
             : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} te necesitan · {p.cuenta.enMarcha} en marcha</span>}
