@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, describe, expect, it } from 'vitest'
+import { crearContexto } from '../src/app.ts'
 import { hacerCopia } from '../src/copia.ts'
+import { asegurarLlave, jwks } from '../src/cuentas/tokens.ts'
+import { abrirBase } from '../src/db/base.ts'
 import { montar } from './ayuda.ts'
 
 const temporales: string[] = []
@@ -40,6 +43,31 @@ describe('la copia de seguridad', () => {
     const resumen = JSON.parse(readFileSync(join(destino, 'copia.json'), 'utf8'))
     expect(resumen).toMatchObject({ usuarios: 1, faro: 'http://localhost:8787' })
     expect(resumen.sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('la llave privada de los tokens no viaja en la copia, y un Faro restaurado crea otra al arrancar', async () => {
+    const f = montar()
+    const actual = asegurarLlave(f.ctx)
+    const cuerpo = actual.privada.split('\n')[1]
+    expect(cuerpo.length).toBeGreaterThan(20)
+    const destino = join(carpeta(), 'copia')
+    await hacerCopia(f.ctx, destino)
+
+    // Ni un byte de la privada en el fichero (tampoco en páginas libres de SQLite).
+    const bytes = readFileSync(join(destino, 'faro.db'))
+    expect(bytes.includes(Buffer.from(cuerpo))).toBe(false)
+    expect(bytes.includes(Buffer.from('PRIVATE KEY'))).toBe(false)
+    // El Faro del que salió sigue firmando con la suya.
+    expect(asegurarLlave(f.ctx).kid).toBe(actual.kid)
+
+    // Restaurado: la llave vieja está retirada y sin privada; al arrancar hace otra y la publica.
+    const db = abrirBase(join(destino, 'faro.db'))
+    const restaurado = crearContexto(f.ctx.config, { db, almacen: f.ctx.almacen, cartero: f.cartero, secreto: f.ctx.secreto, ahora: () => f.ahora + 86_400_000 })
+    const nueva = asegurarLlave(restaurado)
+    expect(nueva.kid).not.toBe(actual.kid)
+    expect(nueva.privada).toMatch(/PRIVATE KEY/)
+    expect((await jwks(restaurado)).keys.map((k) => k.kid)).toEqual([nueva.kid])
+    db.close()
   })
 
   it('no pisa una carpeta con cosas dentro', async () => {
