@@ -14,3 +14,8 @@ export const leerInterfaz = (): Interfaz => (leer('esme:interfaz') === 'clasica'
 export const guardarInterfaz = (v: Interfaz) => guardar('esme:interfaz', v)
 export const leerPlantilla = (): string => { const v = leer('esme:plantilla'); return PLANTILLAS_CASA.some((p) => p.id === v) ? (v as string) : 'esme.casa.esme' }
 export const guardarPlantilla = (id: string) => guardar('esme:plantilla', id)
+
+/** La bienvenida de la v1 sale una vez, a quien empieza: sin haberla visto y sin ninguna tarea todavía. */
+export const debeVerBienvenida = (vista: boolean, tareas: number) => !vista && tareas === 0
+export const leerBienvenida = (): boolean => leer('esme:bienvenida-v1') === 'vista'
+export const guardarBienvenida = () => guardar('esme:bienvenida-v1', 'vista')

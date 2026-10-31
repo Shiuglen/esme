@@ -205,7 +205,7 @@ app.whenReady().then(async () => {
   startPtyHost()
   createWindow()
   // el lanzador: Esme desde cualquier app con Ctrl+Mayús+Espacio
-  lanzador = registrarLanzador({ preload: join(__dirname, '../preload/index.mjs'), encargar: (t) => encargarDesdeChat(t),
+  lanzador = registrarLanzador({ preload: join(__dirname, '../preload/index.mjs'), encargar: (t, e) => encargarDesdeChat(t, undefined, e),
     abrirEsme: (x) => { mostrar(); win?.webContents.send('lanzador:ir', x) } })
   // La puerta del navegador: el cerebro la usa para sus herramientas MCP (navegar, clic, escribir).
   // Mismo token que la mente: quien puede leer tu memoria puede abrir tu navegador.

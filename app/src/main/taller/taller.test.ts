@@ -943,6 +943,37 @@ describe('Taller: arena', () => {
     otro.cerrarTodo()
   })
 
+  it('las etiquetas de una tarea: se ponen al crearla, se editan, se guardan y una tarea vieja sin ellas sigue cargando', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const a = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Contestación 214/26', etiquetas: ['Escrito', 'expediente 214'] })
+    const b = t!.crear({ motor, carpeta: null, texto: 'Otra cosa' })
+    expect(a.etiquetas).toEqual(['escrito', 'expediente-214'])
+    expect(b.etiquetas).toBeUndefined()   // sin etiquetas, el campo no aparece (las tareas viejas son así)
+    await esperar(a.id, 'lista'); await esperar(b.id, 'lista')
+    expect(t!.etiquetar(a.id, ['escrito', 'Plazo urgente']).etiquetas).toEqual(['escrito', 'plazo-urgente'])
+    expect(t!.etiquetar(b.id, []).etiquetas).toEqual([])   // quitar todas deja la lista vacía: ya es una tarea con etiquetas
+    expect(emisiones.filter((e) => e.canal === 'cambio' && (e.dato as Tarea).id === a.id).at(-1)?.dato).toMatchObject({ etiquetas: ['escrito', 'plazo-urgente'] })
+    t!.cerrarTodo()
+    const otro = new Taller({ dir, emitir: () => {} }); await otro.cargar()
+    expect(otro.lista().find((x) => x.id === a.id)?.etiquetas).toEqual(['escrito', 'plazo-urgente'])
+    expect(otro.lista().find((x) => x.id === b.id)?.etiquetas).toEqual([])
+    otro.cerrarTodo()
+  })
+
+  it('una tarea guardada con etiquetas malas (a mano, o de otra versión) carga con ellas limpias', async () => {
+    const { writeFile } = await import('node:fs/promises')
+    await writeFile(join(dir, 'tareas.json'), JSON.stringify([{ id: 'viejaaaa', titulo: 'v', texto: 'v', motor: 'falso', motorNombre: 'Falso', carpeta: null, estado: 'lista',
+      copia: null, inicio: 1, turnos: 1, herramientas: 0, cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: [], etiquetas: ['Bien', 7, 'Bien'] }]))
+    const otro = new Taller({ dir, emitir: () => {} }); await otro.cargar()
+    expect(otro.lista()[0].etiquetas).toEqual(['bien'])
+    otro.cerrarTodo()
+  })
+
+  it('etiquetar una tarea que no existe falla con su motivo', () => {
+    crear(sesiones(async () => 'end_turn').abrir)
+    expect(() => t!.etiquetar('noexiste', ['x'])).toThrow()
+  })
+
   it('cada motor de la arena trabaja con su oficio, y el encargo lo lleva delante', async () => {
     const s = sesiones(async () => 'end_turn')
     const rol = { id: 'revisor', nombre: 'Revisor', instruccion: 'Míralo con ojo crítico.' }

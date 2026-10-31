@@ -19,13 +19,14 @@ export function componerOrden(o: OrdenPlantilla, valores: Record<string, string>
   return { ok: true, texto: o.prompt.replace(/\{([a-z0-9-]+)\}/g, (_, k: string) => limpios[k] ?? `{${k}}`) }
 }
 
-/** Las tareas de una sección: por estado de Hoy o por etiqueta (palabra entera en el título o el encargo, hasta que las
- *  tareas lleven etiquetas propias). Un filtro que no es de la lista no devuelve nada: no se adivina. */
+/** Las tareas de una sección: por estado de Hoy o por etiqueta (las propias de la tarea; una tarea de antes, sin etiquetas,
+ *  se busca como palabra entera en su título o su encargo). Un filtro que no es de la lista no devuelve nada: no se adivina. */
 export function filtrarTareas(tareas: TareaTaller[], filtro: string | undefined, ahora = Date.now()): TareaTaller[] {
   if (!filtro) return tareas
   if (!filtroValido(filtro)) return []
   const [clave, valor] = filtro.split(':')
   if (clave === 'estado') { const ids = new Set(asuntosDe(tareas, ahora).filter((a) => a.estado === valor).map((a) => a.id)); return tareas.filter((t) => ids.has(t.id)) }
   const palabra = new RegExp(`(^|[^\\p{L}\\p{N}])${valor.replace(/-/g, '[- ]')}($|[^\\p{L}\\p{N}])`, 'iu')
-  return tareas.filter((t) => palabra.test(t.titulo) || palabra.test(t.texto))
+  // con etiquetas propias manda la etiqueta; las tareas de antes (sin el campo) se buscan por el texto
+  return tareas.filter((t) => (t.etiquetas ? t.etiquetas.includes(valor) : palabra.test(t.titulo) || palabra.test(t.texto)))
 }
