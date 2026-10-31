@@ -24,6 +24,20 @@ export function PiezaPersonajes({ tema }: { tema: 'noche' | 'dia' }) {
           <h1 className="m-0 font-display text-[26px]">Cuatro Esme para la muesca</h1>
           <p className="m-0 text-[13.5px] text-texto-2">Los mismos cuatro gestos (el contrato), cada forma en su fila. Pulsa una tarjeta para repetir los gestos que se mueven.</p>
         </header>
+
+        {/* A tamaño de muesca: 24 px en la píldora real, para leer el gesto de un vistazo (lo que de verdad verá la persona) */}
+        <section className="grid gap-2 rounded-3 border border-linea bg-s1 p-4">
+          <h2 className="m-0 text-[12px] font-medium tracking-[0.1em] text-texto-3 uppercase">A tamaño de muesca</h2>
+          {FORMAS_PERSONAJE.map((forma) => (
+            <div key={forma} className="flex flex-wrap items-center gap-2">
+              <span className="w-24 shrink-0 text-[12.5px] text-texto-2">{NOMBRE[forma]}</span>
+              {GESTOS.map(([g, que]) => (
+                <span key={g} className="flex h-9 items-center gap-2 rounded-full border border-linea bg-fondo px-3">
+                  <Personaje key={`m-${forma}-${g}-${vuelta}`} gesto={g} forma={forma} tam={22} />
+                  <span className="text-[11px] text-texto-3">{que}</span>
+                </span>))}
+            </div>))}
+        </section>
         {FORMAS_PERSONAJE.map((forma) => (
           <section key={forma} className="grid gap-2">
             <div className="flex items-baseline gap-3">

@@ -7,7 +7,8 @@
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cn } from '../lib/cn'
-import { CARACTER_ESME, PALABRAS, palabra, type CaracterOficio, type LetraOficio, type DensidadOficio, type MovimientoOficio, type Miembro, type Palabra } from './caracter-oficio'
+import { CARACTER_ESME, PALABRAS, palabra, PERSONAJE_POR_DEFECTO, type CaracterOficio, type LetraOficio, type DensidadOficio, type MovimientoOficio, type Miembro, type Palabra } from './caracter-oficio'
+import { FORMAS_PERSONAJE, Personaje, type PersonajeForma } from './Personaje'
 import { ESTADOS_FILTRO, esRutaLienzo, VISTAS_DE_LA_APP, type Seccion } from './oficio'
 import { leerPropuesta } from './plantilla-propuesta'
 import type { PlantillaCasa } from './plantillas-casa'
@@ -16,6 +17,7 @@ import { componer, exportarPlantilla, hacerlaMia, PARTES, volverParte, type Capa
 const LETRAS: [LetraOficio, string][] = [['editorial', 'Editorial'], ['tecnica', 'Técnica'], ['mixta', 'Mixta']]
 const DENSIDADES: [DensidadOficio, string][] = [['compacta', 'Compacta'], ['comoda', 'Cómoda'], ['amplia', 'Amplia']]
 const MOVIMIENTOS: [MovimientoOficio, string][] = [['sobrio', 'Sobrio'], ['vivo', 'Vivo']]
+const PERSONAJES: [PersonajeForma, string][] = [['trazo', 'Trazo'], ['gota', 'Gota'], ['luz', 'Luz'], ['particulas', 'Partículas']]
 const PALABRAS_EDIT: Palabra[] = ['hoy', 'tarea', 'tareas', 'equipo', 'te-necesita', 'en-marcha', 'terminado', 'encargar']
 
 export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, yo = 'yo' }: {
@@ -93,6 +95,12 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
           <Fila etiqueta="Letra"><Segmento opciones={LETRAS} valor={car.letra} onElegir={(v) => mutCar({ letra: v })} /></Fila>
           <Fila etiqueta="Densidad"><Segmento opciones={DENSIDADES} valor={car.densidad} onElegir={(v) => mutCar({ densidad: v })} /></Fila>
           <Fila etiqueta="Movimiento"><Segmento opciones={MOVIMIENTOS} valor={car.movimiento} onElegir={(v) => mutCar({ movimiento: v })} /></Fila>
+          <Fila etiqueta="Esme">
+            <div className="flex items-center gap-3">
+              <Segmento opciones={PERSONAJES} valor={car.personaje ?? PERSONAJE_POR_DEFECTO} onElegir={(v) => cambiar({ ...capa, caracter: { ...capa.caracter, personaje: v } })} />
+              <span className="grid size-8 place-items-center rounded-full border border-linea bg-fondo"><Personaje gesto="asoma" forma={car.personaje ?? PERSONAJE_POR_DEFECTO} tam={22} /></span>
+            </div>
+          </Fila>
         </Bloque>
 
         <Bloque titulo="Vocabulario" parte="caracter" tocada={false}>

@@ -23,8 +23,8 @@ export type CaracterOficio = {
   equipo: Miembro[]
   personaje?: PersonajeForma   // la forma de Esme en la muesca; si la plantilla no la trae, la de casa (gota)
 }
-/** La forma de Esme por defecto, cuando ni la plantilla ni la capa dicen otra cosa. No cambiarla sin decisión de operador. */
-export const PERSONAJE_POR_DEFECTO: PersonajeForma = 'gota'
+/** La forma de Esme por defecto (31-oct, decisión de operador: el trazo vivo). No cambiarla sin decisión de operador. */
+export const PERSONAJE_POR_DEFECTO: PersonajeForma = 'trazo'
 export const CARACTER_ESME: CaracterOficio = { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null }, vocabulario: {}, equipo: [] }
 
 const LETRAS: LetraOficio[] = ['editorial', 'tecnica', 'mixta'], DENSIDADES: DensidadOficio[] = ['compacta', 'comoda', 'amplia'], MOVIMIENTOS: MovimientoOficio[] = ['sobrio', 'vivo']
