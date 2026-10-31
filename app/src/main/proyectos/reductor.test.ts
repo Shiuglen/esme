@@ -34,7 +34,7 @@ describe('el proyecto nace de su primer evento', () => {
 describe('los hilos', () => {
   it('nacen en cola, en tu PC, sin pasos ni ficheros', () => {
     const e = reducir(leidos([nace, hilo('a')]))!
-    expect(e.hilos.a).toMatchObject({ id: 'a', estado: 'en-cola', ejecutor: 'pc', dependeDe: [], zonas: [], tareas: [], checklist: [], ficheros: [], resultados: [],
+    expect(e.hilos.a).toMatchObject({ id: 'a', estado: 'en-cola', ejecutor: 'pc', dependeDe: [], zonas: [], tareas: [], lleva: [], checklist: [], ficheros: [], resultados: [],
       uso: { entrada: 0, salida: 0, coste: 0 }, usoTareas: {}, creado: 1001, actualizado: 1001, por: COORD })
     expect(e.orden).toEqual(['a'])
   })
@@ -98,6 +98,17 @@ describe('los hilos', () => {
     expect(e.hilos.a.usoTareas).toEqual({ t1: { entrada: 150, salida: 30, coste: 0.2 }, t2: { entrada: 40, salida: 5, coste: 0 } })
     expect(e.uso.entrada).toBe(197); expect(e.uso.salida).toBe(38); expect(e.uso.coste).toBeCloseTo(0.21)
     expect(e.ignorados).toBe(2)
+  })
+})
+
+describe('el testigo', () => {
+  it('un hilo solo lleva el trabajo de hilos de los que depende', () => {
+    const e = reducir(leidos([nace, hilo('a'), hilo('b'), hilo('c', { dependeDe: ['a', 'b'] }),
+      { tipo: 'testigo', hilo: 'c', desde: ['a'] }, { tipo: 'testigo', hilo: 'c', desde: ['a', 'b'] },
+      { tipo: 'testigo', hilo: 'a', desde: ['b'] }, { tipo: 'testigo', hilo: 'c', desde: [] }, { tipo: 'testigo', hilo: 'zeta', desde: ['a'] }]))!
+    expect(e.hilos.c.lleva).toEqual(['a', 'b'])
+    expect(e.hilos.a.lleva).toEqual([])
+    expect(e.ignorados).toBe(3)
   })
 })
 

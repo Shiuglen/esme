@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { coincide, radar, sePisan, zonasQueSePisan } from './choques'
 import type { EstadoHilo, EventoLeido, EventoProyecto } from './modelo'
-import { cadenaDetras, planificar } from './plan'
+import { cadenaDetras, llevadoPor, llevaTodo, planificar, testigosPara } from './plan'
 import { reducir } from './reductor'
 
 const OPERADOR = { tipo: 'persona' as const, nombre: 'operador' }
@@ -85,11 +85,30 @@ describe('el plan', () => {
     const e = proyecto(nace({ cupo: 2 }), hilo('a'), hilo('b'), hilo('c'), estado('a', 'trabajando'), estado('b', 'te-espera'))
     expect(planificar(e)).toMatchObject({ arrancar: [], esperan: [{ hilo: 'c', por: 'cupo' }] })
   })
-  it('un hilo arranca cuando todas sus dependencias están hechas', () => {
-    const e = proyecto(nace(), hilo('a'), hilo('b'), hilo('c', { dependeDe: ['a', 'b'] }), estado('a', 'hecho'), estado('b', 'para-revisar'))
+  it('un hilo arranca cuando todas sus dependencias acabaron su trabajo', () => {
+    const e = proyecto(nace(), hilo('a'), hilo('b'), hilo('c', { dependeDe: ['a', 'b'] }), estado('a', 'hecho'), estado('b', 'trabajando'))
     expect(planificar(e).esperan).toEqual([{ hilo: 'c', por: 'dependencias', faltan: ['b'] }])
     const listo = proyecto(nace(), hilo('a'), hilo('b'), hilo('c', { dependeDe: ['a', 'b'] }), estado('a', 'hecho'), estado('b', 'hecho'))
     expect(planificar(listo).arrancar).toEqual(['c'])
+  })
+  it('lo terminado sin traer a casa también vale: el que depende empieza con ese trabajo en su copia (el testigo)', () => {
+    const e = proyecto(nace(), hilo('a'), hilo('b'), hilo('c', { dependeDe: ['a', 'b'] }), estado('a', 'hecho'), estado('b', 'para-revisar'))
+    expect(planificar(e).arrancar).toEqual(['c'])
+    // de lo hecho no hace falta testigo (ya está en casa); de lo que espera revisión, sí
+    expect(testigosPara(e, 'c')).toEqual(['b'])
+  })
+  it('el trabajo de un hilo no entra dos veces: si ya va dentro de otro, solo se lleva el otro', () => {
+    const e = proyecto(nace(), hilo('a'), hilo('b', { dependeDe: ['a'] }), hilo('c', { dependeDe: ['a', 'b'] }),
+      estado('a', 'para-revisar'), { tipo: 'testigo', hilo: 'b', desde: ['a'] }, estado('b', 'para-revisar'))
+    expect(testigosPara(e, 'c')).toEqual(['b'])
+    expect(llevaTodo(e, 'b')).toEqual(['a'])
+    const d = proyecto(nace(), hilo('a'), hilo('b', { dependeDe: ['a'] }), hilo('c', { dependeDe: ['b'] }),
+      { tipo: 'testigo', hilo: 'b', desde: ['a'] }, { tipo: 'testigo', hilo: 'c', desde: ['b'] })
+    expect(llevaTodo(d, 'c')).toEqual(['a', 'b'])
+    expect(llevadoPor(d, 'a')).toBe('b')
+    // si el que lo llevaba cayó, el trabajo vuelve a ser de quien lo hizo
+    const cae = proyecto(nace(), hilo('a'), hilo('b', { dependeDe: ['a'] }), { tipo: 'testigo', hilo: 'b', desde: ['a'] }, estado('b', 'fallido'))
+    expect(llevadoPor(cae, 'a')).toBeNull()
   })
   it('si una dependencia falló o la paraste, el hilo queda bloqueado (no espera para siempre en silencio)', () => {
     const e = proyecto(nace(), hilo('a'), hilo('b'), hilo('c', { dependeDe: ['a', 'b'] }), estado('a', 'fallido'), estado('b', 'parado'))

@@ -57,7 +57,7 @@ export function encargoDeHilo(e: EstadoProyecto, id: string, o: { maxCaracteres?
 
 /** Lo que entregó un hilo, en pocas líneas: su estado, lo que dejó en la biblioteca y los ficheros que tocó. */
 function entrega(d: Hilo): string {
-  const estado = d.estado === 'hecho' ? 'hecho' : d.estado === 'para-revisar' ? 'terminado, sin traer a casa todavía' : d.estado
+  const estado = d.estado === 'hecho' ? 'hecho' : d.estado === 'para-revisar' ? 'terminado: su trabajo ya está en tu copia' : d.estado
   const lineas = [`- «${d.titulo}» (${estado}${d.motivo ? `: ${d.motivo}` : ''})`]
   if (d.resultados.length) lineas.push(`  entregó: ${d.resultados.map((r) => r.titulo ? `${r.titulo} (${r.ref})` : r.ref).join(' · ')}`)
   if (d.ficheros.length) lineas.push(`  tocó: ${lista(d.ficheros, MAX_FICHEROS)}`)

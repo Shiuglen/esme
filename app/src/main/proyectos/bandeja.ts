@@ -6,7 +6,7 @@
 // Puro, sin dependencias de Node.
 import { radar, type Choque } from './choques'
 import type { EstadoProyecto } from './modelo'
-import { planificar } from './plan'
+import { llevadoPor, llevaTodo, planificar } from './plan'
 
 export type Asunto =
   | { tipo: 'decision'; id: string; hilo?: string; bloquea: boolean; urgencia: number; desde: number; frase: string }
@@ -37,8 +37,12 @@ export function bandeja(e: EstadoProyecto): Asunto[] {
     const h = e.hilos[id]
     if (h.estado === 'te-espera') asuntos.push({ tipo: 'te-espera', hilo: id, urgencia: URGENCIA.agenteParado, desde: h.actualizado, frase: `${t(id)} te espera${h.motivo ? `: ${h.motivo}` : ''}` })
     else if (h.estado === 'fallido') asuntos.push({ tipo: 'fallido', hilo: id, urgencia: URGENCIA.bloqueaPlan, desde: h.actualizado, frase: `${t(id)} no pudo${h.motivo ? `: ${h.motivo}` : ''}` })
-    else if (h.estado === 'para-revisar') asuntos.push({ tipo: 'para-revisar', hilo: id, ficheros: h.ficheros.length, urgencia: URGENCIA.revisar, desde: h.actualizado,
-      frase: `${t(id)} terminó${h.ficheros.length ? ` y tocó ${h.ficheros.length === 1 ? 'un fichero' : `${h.ficheros.length} ficheros`}` : ''}: revisa y tráelo a casa` })
+    // lo que va dentro de la copia de otro hilo se revisa con él: traer los dos por separado chocaría
+    else if (h.estado === 'para-revisar' && !llevadoPor(e, id)) {
+      const lleva = llevaTodo(e, id)
+      asuntos.push({ tipo: 'para-revisar', hilo: id, ficheros: h.ficheros.length, urgencia: URGENCIA.revisar, desde: h.actualizado,
+        frase: `${t(id)} terminó${h.ficheros.length ? ` y tocó ${h.ficheros.length === 1 ? 'un fichero' : `${h.ficheros.length} ficheros`}` : ''}${lleva.length ? ` (lleva lo de ${lista(lleva.map(t))})` : ''}: revisa y tráelo a casa` })
+    }
   }
   const plan = planificar(e)
   for (const w of plan.esperan) {

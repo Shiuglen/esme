@@ -82,7 +82,7 @@ function aplicarEn(e: EstadoProyecto, ev: EventoLeido): boolean {
       // solo de hilos que ya existen (y nunca de sí mismo): el registro no puede contener un ciclo
       if (dependeDe.some((d) => !e.hilos[d])) return false
       e.hilos[ev.id] = { id: ev.id, titulo, encargo, dependeDe, zonas: textos(ev.zonas), ...(ev.motor ? { motor: ev.motor } : {}),
-        ejecutor: typeof ev.ejecutor === 'string' && ev.ejecutor.trim() ? ev.ejecutor.trim() : 'pc', estado: 'en-cola', tareas: [], checklist: [], ficheros: [],
+        ejecutor: typeof ev.ejecutor === 'string' && ev.ejecutor.trim() ? ev.ejecutor.trim() : 'pc', estado: 'en-cola', tareas: [], lleva: [], checklist: [], ficheros: [],
         resultados: [], uso: { entrada: 0, salida: 0, coste: 0 }, usoTareas: {}, creado: ts, actualizado: ts, por: ev.por }
       e.orden.push(ev.id)
       return true
@@ -98,6 +98,14 @@ function aplicarEn(e: EstadoProyecto, ev: EventoLeido): boolean {
       const h = e.hilos[ev.hilo]
       if (!h || typeof ev.tarea !== 'string' || !ev.tarea) return false
       if (!h.tareas.includes(ev.tarea)) h.tareas.push(ev.tarea)
+      tocar(h); return true
+    }
+    case 'testigo': {
+      const h = e.hilos[ev.hilo]
+      const desde = textos(ev.desde)
+      // solo el trabajo de hilos de los que depende (es lo único que puede necesitar en su copia)
+      if (!h || !desde.length || desde.some((d) => !h.dependeDe.includes(d))) return false
+      h.lleva = [...new Set([...h.lleva, ...desde])]
       tocar(h); return true
     }
     case 'checklist': {
