@@ -1,6 +1,6 @@
 // Qué interfaz se ve (Oficio, la de la v1, o la clásica) y qué plantilla monta el oficio. Se guarda en este equipo y se
 // avisa con un evento, para que cambiar desde cualquier sitio (la muesca, Ajustes) se vea al momento.
-import type { CapaCaracter } from './caracter-oficio'
+import type { CapaPlantilla } from './taller-plantilla'
 import { PLANTILLAS_CASA } from './plantillas-casa'
 
 export type Interfaz = 'oficio' | 'clasica'
@@ -22,5 +22,9 @@ export const leerBienvenida = (): boolean => leer('esme:bienvenida-v1') === 'vis
 export const guardarBienvenida = () => guardar('esme:bienvenida-v1', 'vista')
 
 /** La capa del usuario sobre una plantilla (spec v1 §3b): lo que cambió, quitó o añadió del carácter de la plantilla. */
-export const leerCapa = (plantilla: string): CapaCaracter => { const v = leer(`esme:capa:${plantilla}`); return v && typeof v === 'object' ? (v as CapaCaracter) : {} }
-export const guardarCapa = (plantilla: string, capa: CapaCaracter) => guardar(`esme:capa:${plantilla}`, capa as unknown as string)
+export const leerCapa = (plantilla: string): CapaPlantilla => { const v = leer(`esme:capa:${plantilla}`); return v && typeof v === 'object' && !Array.isArray(v) ? (v as CapaPlantilla) : {} }
+export const guardarCapa = (plantilla: string, capa: CapaPlantilla) => guardar(`esme:capa:${plantilla}`, capa as unknown as string)
+
+/** Pedir abrir una vista de Oficio desde fuera (Ajustes › Apariencia). OficioApp la toma y la limpia. */
+export const pedirIr = (seccion: string) => { try { localStorage.setItem('esme:ir', seccion) } catch { /* sin almacén */ } try { dispatchEvent(new Event(EVENTO_INTERFAZ)) } catch { /* fuera de una ventana */ } }
+export const tomarIr = (): string | null => { try { const v = localStorage.getItem('esme:ir'); if (v) localStorage.removeItem('esme:ir'); return v } catch { return null } }

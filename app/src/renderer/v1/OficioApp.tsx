@@ -10,8 +10,10 @@ import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
-import { debeVerBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida } from './interfaz'
+import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, tomarIr } from './interfaz'
 import { Arranque } from './Arranque'
+import { TallerPlantilla } from './TallerPlantilla'
+import { componer, type CapaPlantilla } from './taller-plantilla'
 import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
@@ -30,6 +32,14 @@ export type PropsOficio = {
   caracter?: CaracterOficio
   /** Avisa de que la capa del usuario cambió, para re-vestir. */
   onCapa?(): void
+  /** La capa del usuario sobre la plantilla (el Taller de la plantilla la edita). */
+  capaPlantilla?: CapaPlantilla
+  onCapaPlantilla?(capa: CapaPlantilla): void
+  /** «Crear hablando»: un turno real de Esme con tu modelo. En pruebas, simulado. */
+  onProponer?(descripcion: string): Promise<string>
+  /** «Hacerla mía»/una propuesta aceptada: guarda la plantilla local y cambia a ella. */
+  onPlantillaLocal?(local: PlantillaCasa): void
+  yo?: string
   tareas: TareaTaller[]; motores: MotorTaller[]; vivo: boolean
   onEncargar(texto: string, etiquetas?: string[]): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
   onEtiquetar(id: string, etiquetas: string[]): void
@@ -59,9 +69,11 @@ export function OficioApp(p: PropsOficio) {
   const tocada = useRef(false)
   useEffect(() => { if (bienvenida === 'sola' && p.tareas.length > 0 && !tocada.current) setBienvenida(null) }, [bienvenida, p.tareas.length])
   useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion('__doc') } }, [p.abierta])
+  useEffect(() => { const f = () => { const ir = tomarIr(); if (ir && (ir !== '__plantilla' || p.onCapaPlantilla)) setSeccion(ir) }; addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [p.onCapaPlantilla])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = cuentaDe(asuntos)
-  const secciones = p.plantilla.oficio.secciones
+  const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
+  const secciones = oficioEf.secciones
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
   const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
@@ -69,7 +81,7 @@ export function OficioApp(p: PropsOficio) {
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
-      <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} />
+      <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} />
       <div className="grid min-h-0 grid-cols-[220px_minmax(0,1fr)_300px] max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-4 max-md:hidden">
           {secciones.map((s) => (
@@ -81,7 +93,7 @@ export function OficioApp(p: PropsOficio) {
           ))}
           {/* lo de la casa, debajo de lo del oficio: la Tienda (plantillas, agentes, herramientas) y tus ajustes */}
           <div className="mt-4 grid gap-1 border-t border-linea pt-3">
-            {([['__tienda', 'Tienda'], ['__ajustes', 'Ajustes']] as const).map(([id, nombre]) => (
+            {[...(p.onCapaPlantilla ? [['__plantilla', 'Taller de la plantilla'] as const] : []), ['__tienda', 'Tienda'] as const, ['__ajustes', 'Ajustes'] as const].map(([id, nombre]) => (
               <button key={id} type="button" onClick={() => setSeccion(id)} aria-current={seccion === id ? 'page' : undefined}
                 className={cn('rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3 hover:bg-s1 hover:text-texto')}>{nombre}</button>
             ))}
@@ -102,7 +114,9 @@ export function OficioApp(p: PropsOficio) {
                 className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
             ))}
           </nav>
-          {seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
+          {seccion === '__plantilla' && p.onCapaPlantilla ? <TallerPlantilla base={p.plantilla} capa={p.capaPlantilla ?? {}} onCapa={p.onCapaPlantilla} yo={p.yo ?? 'yo'}
+              {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onHacerlaMia: p.onPlantillaLocal } : {})} />
+            : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
                 arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
@@ -117,6 +131,7 @@ export function OficioApp(p: PropsOficio) {
       </div>
       {bienvenida && (
         <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motores.filter((m) => m.instalado).length}
+          {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onPlantillaLocal: p.onPlantillaLocal } : {})}
           {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
           onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }}
           onTienda={() => { setBienvenida(null); setSeccion('__tienda') }}
@@ -126,7 +141,7 @@ export function OficioApp(p: PropsOficio) {
   )
 }
 
-function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string }) {
+function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void }) {
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
@@ -154,7 +169,8 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   }, [])
   // cada orden del oficio es un comando que lanza una tarea con sus campos (la forma del kit); las de un paquete que se usa
   // llegarán cuando la app resuelva paquetes (fase 4): hoy solo se listan las que la propia plantilla trae
-  const ordenes = p.plantilla.oficio.ordenes.flatMap((id) => {
+  const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
+  const ordenes = oficioEf.ordenes.flatMap((id) => {
     const comando = p.plantilla.contributes.commands.find((c) => c.id === id), tarea = comando && p.plantilla.contributes.tasks.find((t) => t.id === comando.task)
     return comando && tarea ? [{ comando, tarea }] : []
   })
@@ -188,6 +204,9 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
                 <span className="text-[13.5px] text-texto">{x.name}</span><span className="text-[12px] text-texto-3">{x.description}</span>
               </button>
             ))}
+            {p.onAbrirPlantilla && (
+              <button type="button" onClick={() => { p.onAbrirPlantilla!(); setMenu(null) }} className="mt-1 border-t border-linea px-3 py-2 text-left text-[13px] text-acento hover:bg-s2">Taller de la plantilla…</button>
+            )}
           </div>
         )}
       </div>
@@ -206,6 +225,12 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
         </div>
         {menu === 'ordenes' && (
           <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
+            {p.onAbrirPlantilla && '/plantilla'.includes(texto.toLowerCase()) && (
+              <button type="button" role="option" aria-selected={false} onClick={() => { p.onAbrirPlantilla!(); setTexto(''); setMenu(null) }} className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
+                <span className="text-[13.5px] text-texto">/plantilla <span className="text-texto-2">El taller de tu plantilla</span></span>
+                <span className="truncate text-[12px] text-texto-3">Cambia secciones, vocabulario, equipo, letra… o dile a Esme a qué te dedicas.</span>
+              </button>
+            )}
             {ordenes.length ? ordenes.filter((o) => (`/${o.comando.id} ${o.comando.title}`).toLowerCase().includes(texto.slice(1).toLowerCase())).map((o) => (
               <button key={o.comando.id} type="button" role="option" aria-selected={false} onClick={() => elegir(o)}
                 className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">

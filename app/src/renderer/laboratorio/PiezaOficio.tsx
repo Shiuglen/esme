@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import type { MotorTaller, TareaTaller } from '../lib/bridge'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
-import { conCapa, pielDelOficio } from '../v1/caracter-oficio'
+import { pielDelOficio } from '../v1/caracter-oficio'
+import { componer, type CapaPlantilla } from '../v1/taller-plantilla'
 import { EVENTO_INTERFAZ, leerPlantilla } from '../v1/interfaz'
 import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
@@ -39,6 +40,17 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'texto', clave: 't2', texto: 'El borrador está listo: niega los hechos tercero y quinto con las facturas como prueba, y cita dos sentencias de la Audiencia de Valencia. Antes de guardarlo en la carpeta de escritos, necesito tu permiso.' },
 ] }
 
+const PROPUESTA_SIMULADA = JSON.stringify({
+  name: 'Estudio de arquitectura', description: 'Para arquitectas que llevan obras, planos y licencias con sus plazos.',
+  caracter: { letra: 'editorial', densidad: 'comoda', vocabulario: { hoy: 'En la obra', tarea: 'obra', tareas: 'obras' },
+    equipo: [{ id: 'delineante', nombre: 'Delineante', rol: 'prepara los planos', caracter: 'preciso, cota cada medida' }] },
+  oficio: { secciones: [{ id: 'hoy', nombre: 'En la obra' }, { id: 'obras', nombre: 'Obras', vista: 'esme.tareas', filtro: 'etiqueta:obra' }], ordenes: ['memoria-obra'] },
+  tareas: [{ id: 'memoria-obra', title: 'Memoria de una obra', prompt: 'Redacta la memoria descriptiva de la obra {{obra}}.', inputs: [{ key: 'obra', description: 'qué obra', type: 'text' }] }],
+  comandos: [{ id: 'memoria-obra', title: 'Memoria de una obra', task: 'memoria-obra' }],
+  etiquetas: { 'memoria-obra': ['obra'] },
+  success: { task: 'Prepara una tabla con las fases habituales de una obra (proyecto, licencia, ejecución, fin de obra) y la documentación que pide cada una.' },
+})
+
 export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const q = new URLSearchParams(location.search)
   const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
@@ -46,14 +58,17 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   useEffect(() => { const f = () => setPlId(leerPlantilla()); addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [])
   const plantilla = PLANTILLAS_CASA.find((p) => p.id === plId) ?? PLANTILLAS_CASA[0]
   // &capa: una capa de usuario de ejemplo (más compacta, otra palabra, un miembro menos) para ver que las capas funcionan
-  const capa = q.get('capa') !== null ? { densidad: 'compacta' as const, vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } : {}
-  const car = conCapa(plantilla.caracter, capa)
+  const [capa, setCapa] = useState<CapaPlantilla>(q.get('capa') !== null ? { caracter: { densidad: 'compacta', vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } } : {})
+  const car = componer(plantilla, capa).caracter
   useEffect(() => { vestirApp(pielDelOficio(PIEL_BASE, car), tema) }, [tema, car])
   return (
     <div className="absolute inset-0">
       <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
         onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
+        capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
+        onProponer={async () => { await new Promise((r) => setTimeout(r, 300)); return '```json\n' + PROPUESTA_SIMULADA + '\n```' }}
+        onPlantillaLocal={(l) => console.log('plantilla local', l.id)}
         {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
         vista={({ vista }) => vista === 'esme.lienzo'
           ? <LienzoDeOficio plantilla={plantilla.id} tareas={TAREAS} onLanzar={async () => 'c'} onAbrirTarea={() => {}} />

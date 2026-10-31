@@ -39,8 +39,10 @@ import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
 import { useAvisosProyectos } from './proyectos/usar-proyecto'
 import { asuntosDe } from './v1/asuntos'
-import { EVENTO_INTERFAZ, leerCapa, leerInterfaz, leerPlantilla } from './v1/interfaz'
+import { EVENTO_INTERFAZ, guardarCapa, guardarPlantilla, leerCapa, leerInterfaz, leerPlantilla } from './v1/interfaz'
 import { conCapa, pielDelOficio } from './v1/caracter-oficio'
+import type { CapaPlantilla } from './v1/taller-plantilla'
+import { promptPropuesta } from './v1/plantilla-propuesta'
 import { PLANTILLAS_CASA } from './v1/plantillas-casa'
 import { Hoja, type Origen } from './shell/Hoja'
 import { marcoDe } from './shell/marcos'
@@ -82,13 +84,28 @@ export function App() {
     addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
   }, [])
   // el oficio viste la piel (letra, densidad, movimiento); encima, la capa del usuario (spec v1 §3b). El color sigue siendo tuyo.
-  const caracterOficio = useMemo(() => conCapa((PLANTILLAS_CASA.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]).caracter, leerCapa(plantillaId)),
-    [plantillaId, capaVersion])
+  const plantillaOficio = PLANTILLAS_CASA.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+  const capaPlantilla = useMemo(() => leerCapa(plantillaId), [plantillaId, capaVersion])
+  const caracterOficio = useMemo(() => conCapa(plantillaOficio.caracter, capaPlantilla.caracter ?? {}), [plantillaOficio, capaPlantilla])
   // un ensayo (mientras arrastras un deslizador) se ve en vivo pero no entra en el historial hasta que sueltas
   const [ensayo, setEnsayo] = useState<Piel | null>(null)
   const piel = ensayo ?? historial.actual
   // el oficio viste la piel (letra, densidad, movimiento); el color sigue siendo el tuyo
   const pielVestida = interfaz === 'oficio' ? pielDelOficio(piel, caracterOficio) : piel
+  // el Taller de la plantilla: proponer con un turno real de Esme, y guardar una plantilla local y cambiar a ella
+  const yoDeLaPlantilla = 'yo'
+  const proponerPlantilla = useCallback(async (descripcion: string): Promise<string> => {
+    const r = await bridge.plantilla.proponer(promptPropuesta(descripcion))
+    if (!r.ok) throw new Error(r.error)
+    return r.texto
+  }, [])
+  const usarPlantillaLocal = useCallback((local: import('./v1/plantillas-casa').PlantillaCasa) => {
+    void bridge.plantilla.guardar(local.id, local).then((r) => {
+      if (!r.ok) { toast.error(r.error); return }
+      guardarPlantilla(local.id); setPlantillaId(local.id); setCapaVersion((n) => n + 1)
+      toast(`«${local.name}» es tuya. Cámbiala en el taller de la plantilla.`)
+    })
+  }, [])
   const pieles = {
     actual: piel, puedeDeshacer: historial.pasado.length > 0, puedeRehacer: historial.futuro.length > 0,
     ensayar: (p: Piel) => setEnsayo(p),
@@ -344,7 +361,9 @@ export function App() {
       <MotionConfig reducedMotion={piel.movimiento === 'nada' ? 'always' : 'user'}>
       <AlPulsar pieza={piel.piezas.pulsar}>
       <div className="h-full">
-        <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
+        <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)}
+          capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
+          onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
           onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
