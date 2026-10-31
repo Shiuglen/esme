@@ -10,6 +10,7 @@ import { crearLlave } from './cuentas/llaves-api.ts'
 import { anotar } from './cuentas/registro.ts'
 import { rotarLlave } from './cuentas/tokens.ts'
 import { cambiarPapel, crearCreador, normalizarCorreo, PAPELES, porCorreo, type Papel } from './cuentas/usuarios.ts'
+import { hacerCopia } from './copia.ts'
 import { limpiar } from './mantenimiento.ts'
 
 const AYUDA = `El Faro de Esme
@@ -20,8 +21,11 @@ const AYUDA = `El Faro de Esme
   faro llave-publicar --nombre <n>              una llave para publicar versiones (se enseña una vez)
   faro rotar-llave                              llave nueva para los tokens de la app (la vieja vale un día más)
   faro limpiar                                  borra lo caducado (también se hace solo cada hora)
+  faro copia --a <carpeta> [--sin-ficheros]     copia de seguridad en marcha (base, secreto, llaves, instaladores)
   faro comprobar                                dice cómo está configurado, sin enseñar secretos
 `
+
+const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 const fallar = (texto: string): never => {
   console.error(texto)
@@ -72,7 +76,7 @@ function iniciar() {
 
 function main(argv: string[]) {
   const [orden, ...resto] = argv
-  const { values: o } = parseArgs({ args: resto, options: { correo: { type: 'string' }, nombre: { type: 'string' }, papel: { type: 'string' } }, strict: true })
+  const { values: o } = parseArgs({ args: resto, options: { correo: { type: 'string' }, nombre: { type: 'string' }, papel: { type: 'string' }, a: { type: 'string' }, 'sin-ficheros': { type: 'boolean' } }, strict: true })
   switch (orden) {
     case 'iniciar':
       return iniciar()
@@ -113,6 +117,14 @@ function main(argv: string[]) {
       const { ctx } = contexto()
       console.log(limpiar(ctx))
       return ctx.db.close()
+    }
+    case 'copia': {
+      if (!o.a) return fallar('Falta --a <carpeta> (una carpeta nueva o vacía, mejor en otro disco).')
+      const { ctx } = contexto()
+      return hacerCopia(ctx, o.a, { conFicheros: !o['sin-ficheros'] })
+        .then((r) => console.log(`Copia hecha y comprobada en ${r.carpeta}: ${cuantos(r.usuarios, 'cuenta', 'cuentas')}, ${cuantos(r.versiones, 'versión', 'versiones')} y ${cuantos(r.ficheros, 'instalador', 'instaladores')} (base sha256 ${r.sha256.slice(0, 16)}…).`))
+        .catch((e: unknown) => fallar(`La copia no se hizo: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => ctx.db.close())
     }
     case 'comprobar': {
       const { config } = contexto()

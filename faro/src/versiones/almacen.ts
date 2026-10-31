@@ -2,7 +2,7 @@
 // de beta a estable no se sube dos veces, y un fichero no puede cambiar sin cambiar de nombre. Se escribe primero en
 // una carpeta temporal y solo se mueve a su sitio si el sha512 y el tamaño son los del manifiesto firmado.
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { createWriteStream } from 'node:fs'
 import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
@@ -20,8 +20,8 @@ const nombre = (sha512: string) => Buffer.from(sha512, 'base64').toString('hex')
 
 export function almacenDisco(carpeta: string): Almacen {
   const ficheros = join(carpeta, 'ficheros'), temporal = join(carpeta, 'subiendo')
-  mkdirSync(ficheros, { recursive: true })
-  mkdirSync(temporal, { recursive: true })
+  // Solo el Faro las lee: sin depender de la umask de quien lo arranque (un contenedor puede venir con 0000).
+  for (const d of [ficheros, temporal]) { mkdirSync(d, { recursive: true, mode: 0o700 }); chmodSync(d, 0o700) }
   const ruta = (sha512: string) => join(ficheros, nombre(sha512))
   return {
     tiene: (sha512) => existsSync(ruta(sha512)),

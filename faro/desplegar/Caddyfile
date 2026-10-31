@@ -1,0 +1,17 @@
+# La puerta del Faro. FARO_DOMINIO sale de faro.env (solo el nombre: faro.ejemplo.com). Caddy saca y renueva el
+# certificado solo; el Faro pone sus propias cabeceras de seguridad (CSP, HSTS, no-store).
+{$FARO_DOMINIO} {
+	encode zstd gzip
+	# Los instaladores pesan cientos de MB: sin límite de cuerpo en la subida y sin cortar descargas largas.
+	reverse_proxy faro:8787 {
+		flush_interval -1
+		transport http {
+			read_timeout 30m
+			write_timeout 30m
+		}
+	}
+	log {
+		output stdout
+		format console
+	}
+}
