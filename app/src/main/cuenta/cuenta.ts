@@ -13,12 +13,18 @@ export type Yo = { id: string; correo: string; nombre: string; avatar: string | 
 export type Dispositivo = { nombre: string; sistema: string; edicion: Edicion; version: string; instalacion: string }
 export type Guardado = { leer(): string | undefined; guardar(v: string): void; borrar(): void }
 
+/** Por qué se está como se está, para que la ventana lo cuente con su forma (la frase va en `aviso`):
+ *  caducado (el código pasó de tiempo) · denegado (dijiste que no en el navegador) · revocada (la sesión se cerró desde
+ *  otro sitio o caducó) · otro-faro (tu sesión es de otro servidor) · no-revocada (saliste, pero el Faro no se enteró) ·
+ *  sin-red (no se llega al Faro; lo tuyo sigue) · rechazado (el Faro dijo que no por otra razón). */
+export type Causa = 'caducado' | 'denegado' | 'revocada' | 'otro-faro' | 'no-revocada' | 'sin-red' | 'rechazado'
+
 /** Lo que ve la ventana: nunca un token. */
 export type VistaCuenta =
   | { estado: 'sin-faro'; aviso?: string }
-  | { estado: 'fuera'; faro: string; aviso?: string }
+  | { estado: 'fuera'; faro: string; aviso?: string; causa?: Causa }
   | { estado: 'esperando'; faro: string; codigo: string; url: string; caduca: number }
-  | { estado: 'dentro'; faro: string; yo: Yo; aviso?: string }
+  | { estado: 'dentro'; faro: string; yo: Yo; aviso?: string; causa?: Causa }
 
 export type CodigoDispositivo =
   | { ok: true; user_code: string; verification_uri: string; verification_uri_complete: string; expires_in: number }
@@ -78,7 +84,9 @@ export function crearCuenta(d: {
   let gen = 0
   let sondeo: Promise<void> | null = null
   let enVuelo: Promise<string | null> | null = null
-  let aviso: string | undefined
+  let aviso: { texto: string; causa?: Causa } | undefined
+  const avisoDe = (texto: string, causa?: Causa) => ({ texto, ...(causa ? { causa } : {}) })
+  const conAviso = () => (aviso ? { aviso: aviso.texto, ...(aviso.causa ? { causa: aviso.causa } : {}) } : {})
 
   const post = (url: string, cuerpo?: unknown, token?: string) => d.http(url, {
     method: 'POST', signal: AbortSignal.timeout(RELOJ_MS),
@@ -99,9 +107,9 @@ export function crearCuenta(d: {
     if (!faro) return { estado: 'sin-faro' }
     if (espera) return { estado: 'esperando', faro, codigo: espera.codigo, url: espera.url, caduca: espera.caduca }
     const s = sesion()
-    if (s && s.faro === faro) return { estado: 'dentro', faro, yo: s.yo, ...(aviso ? { aviso } : {}) }
-    if (s) return { estado: 'fuera', faro, aviso: `Tu sesión es de otro Faro (${s.faro}): vuelve a entrar en este.` }
-    return { estado: 'fuera', faro, ...(aviso ? { aviso } : {}) }
+    if (s && s.faro === faro) return { estado: 'dentro', faro, yo: s.yo, ...conAviso() }
+    if (s) return { estado: 'fuera', faro, aviso: `Tu sesión es de otro Faro (${s.faro}): vuelve a entrar en este.`, causa: 'otro-faro' }
+    return { estado: 'fuera', faro, ...conAviso() }
   }
   const cambio = () => { try { d.alCambiar?.(vista()) } catch { /* quien escucha no puede romper la cuenta */ } }
 
@@ -113,7 +121,7 @@ export function crearCuenta(d: {
     cambio()
   }
 
-  function olvidar(motivo?: string) {
+  function olvidar(motivo?: { texto: string; causa?: Causa }) {
     d.guardado.borrar()
     acceso = null
     aviso = motivo
@@ -123,13 +131,13 @@ export function crearCuenta(d: {
   async function refrescar(s: Sesion): Promise<string | null> {
     let r: Response
     try { r = await post(`${s.faro}/v1/token`, { grant_type: 'refresh_token', refresh_token: s.refresco }) }
-    catch { aviso = SIN_RED; cambio(); return null }
+    catch { aviso = avisoDe(SIN_RED, 'sin-red'); cambio(); return null }
     const c = await leerJson(r)
     // Si mientras tanto saliste o entraste con otra cuenta, esta respuesta ya no es de nadie.
     if (sesion()?.refresco !== s.refresco) return null
     if (r.ok && tokensValidos(c)) { recibir(s.faro, c); return c.access_token }
-    if (r.status === 400 && c?.error === 'invalid_grant') { olvidar(SESION_PERDIDA); return null }
-    aviso = r.ok ? NO_ENTIENDE : r.status >= 500 ? SIN_RED : fraseDe(c, `El Faro respondió ${r.status} al renovar tu sesión.`)
+    if (r.status === 400 && c?.error === 'invalid_grant') { olvidar(avisoDe(SESION_PERDIDA, 'revocada')); return null }
+    aviso = r.ok ? avisoDe(NO_ENTIENDE) : r.status >= 500 ? avisoDe(SIN_RED, 'sin-red') : avisoDe(fraseDe(c, `El Faro respondió ${r.status} al renovar tu sesión.`))
     cambio()
     return null
   }
@@ -141,10 +149,10 @@ export function crearCuenta(d: {
     return enVuelo
   }
 
-  function terminar(miGen: number, motivo: string) {
+  function terminar(miGen: number, motivo: string, causa?: Causa) {
     if (miGen !== gen) return
     espera = null
-    aviso = motivo
+    aviso = avisoDe(motivo, causa)
     cambio()
   }
 
@@ -152,7 +160,7 @@ export function crearCuenta(d: {
     for (;;) {
       await esperar(intervalo * 1000)
       if (miGen !== gen) return
-      if (ahora() >= caduca) return terminar(miGen, CADUCO)
+      if (ahora() >= caduca) return terminar(miGen, CADUCO, 'caducado')
       let r: Response
       try { r = await post(`${faro}/v1/dispositivo/token`, { grant_type: DEVICE_GRANT, device_code: deviceCode }) }
       catch { continue }   // sin red un momento: el código sigue valiendo hasta que caduque
@@ -168,9 +176,9 @@ export function crearCuenta(d: {
       if (error === 'authorization_pending') continue
       if (error === 'slow_down' || r.status === 429) { intervalo += 5; continue }   // RFC 8628 §3.5: cinco segundos más, para siempre
       if (r.status >= 500) continue
-      if (error === 'access_denied') return terminar(miGen, 'Dijiste que no desde el navegador: este equipo no ha entrado.')
-      if (error === 'expired_token') return terminar(miGen, CADUCO)
-      return terminar(miGen, fraseDe(c, `El Faro no dejó entrar a este equipo (${error || r.status}).`))
+      if (error === 'access_denied') return terminar(miGen, 'Dijiste que no desde el navegador: este equipo no ha entrado.', 'denegado')
+      if (error === 'expired_token') return terminar(miGen, CADUCO, 'caducado')
+      return terminar(miGen, fraseDe(c, `El Faro no dejó entrar a este equipo (${error || r.status}).`), 'rechazado')
     }
   }
 
@@ -230,13 +238,14 @@ export function crearCuenta(d: {
     async salir(): Promise<VistaCuenta> {
       gen++; espera = null
       const s = sesion()
-      let motivo: string | undefined
+      let motivo: { texto: string; causa: Causa } | undefined
+      const noRevocada = avisoDe(NO_REVOCADA, 'no-revocada') as { texto: string; causa: Causa }
       if (s) {
         const t = await tokenDe(s)
         if (t) {
-          try { const r = await post(`${s.faro}/v1/salir`, undefined, t); if (!r.ok && r.status !== 401) motivo = NO_REVOCADA }
-          catch { motivo = NO_REVOCADA }
-        } else if (sesion()) motivo = NO_REVOCADA
+          try { const r = await post(`${s.faro}/v1/salir`, undefined, t); if (!r.ok && r.status !== 401) motivo = noRevocada }
+          catch { motivo = noRevocada }
+        } else if (sesion()) motivo = noRevocada
       }
       olvidar(motivo)
       return vista()

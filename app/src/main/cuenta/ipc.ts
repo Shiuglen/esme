@@ -8,7 +8,7 @@ import { instalacionDe, sistemaDe } from '../actualizar/instalacion'
 import type { Edicion } from '../edicion'
 import { keys } from '../keys'
 import { crearCuenta, type Cuenta, type Guardado, type VistaCuenta } from './cuenta'
-import { faroDe, guardarFaro, leerFaroGuardado, validarFaro, type Faro } from './faro'
+import { enlaceDelFaro, faroDe, guardarFaro, leerFaroGuardado, validarFaro, type Faro, type PaginaFaro } from './faro'
 
 const guardado: Guardado = { leer: () => keys.get('cuenta'), guardar: (v) => keys.set('cuenta', v), borrar: () => keys.remove('cuenta') }
 const ficheroAjustes = () => join(app.getPath('userData'), 'ajustes.json')
@@ -43,6 +43,15 @@ export function registerCuenta(o: { edicion: Edicion }) {
     return { ok: true, user_code: r.user_code, verification_uri_complete: r.verification_uri_complete, abierto }
   })
   ipcMain.handle('cuenta:cancelar', () => conFaro(c.cancelar()))
+  // Abrir en el navegador una página del Faro: la ventana dice cuál, la dirección la pone este proceso. «conectar» es la
+  // del código que se está esperando (ya comprobada: es del mismo Faro); las demás, de una lista fija.
+  ipcMain.handle('cuenta:abrir', async (_e, pagina: unknown) => {
+    const v = c.vista(), faro = faroActual().url
+    const url = pagina === 'conectar' ? (v.estado === 'esperando' ? v.url : null)
+      : faro && (pagina === 'cuenta' || pagina === 'sesiones') ? enlaceDelFaro(faro, pagina as PaginaFaro) : null
+    if (!url) return { ok: false, motivo: 'Esa página no está disponible ahora.' }
+    return shell.openExternal(url).then(() => ({ ok: true }), () => ({ ok: false, motivo: 'No se pudo abrir el navegador.' }))
+  })
   ipcMain.handle('cuenta:salir', async () => conFaro(await c.salir()))
   ipcMain.handle('cuenta:faro', () => faroActual())
   // Cambiar de Faro es cambiar de servidor: la sesión del anterior se cierra allí antes (no vale en el nuevo).

@@ -34,6 +34,12 @@ export function faroDe(o: { env: Record<string, string | undefined>; guardada: s
 
 const leer = (fichero: string): Record<string, unknown> => { try { return JSON.parse(readFileSync(fichero, 'utf8')) as Record<string, unknown> } catch { return {} } }
 
+/** Las páginas de la web del Faro a las que la app puede llevarte (la ventana pide un nombre, nunca una dirección). */
+const PAGINAS = { cuenta: '/cuenta', sesiones: '/cuenta#sesiones' } as const
+export type PaginaFaro = keyof typeof PAGINAS
+export const enlaceDelFaro = (faro: string, pagina: PaginaFaro): string | null =>
+  Object.hasOwn(PAGINAS, pagina) ? `${faro}${PAGINAS[pagina]}` : null
+
 export function leerFaroGuardado(fichero: string): string | null {
   const v = leer(fichero).faro
   return typeof v === 'string' && v ? v : null
