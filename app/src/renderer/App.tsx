@@ -256,8 +256,8 @@ export function App() {
   // una cita enfoca su recuerdo en tu mente sin salir de donde estás (la mente está siempre de fondo)
   const enfocarRecuerdo = (id: string) => { setEnfocado(id); redRef.current?.enfocar(id) }
   // encargar desde la paleta: el mismo camino que el lanzador (el agente que mejor ha trabajado, en una copia aislada)
-  const encargarDesdePaleta = async (t: string) => {
-    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t)
+  const encargarDesdePaleta = async (t: string, etiquetas?: string[]) => {
+    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string, e?: string[]): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t, etiquetas)
     if (r?.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { action: { label: 'Ver', onClick: () => ir('taller') } })
     else toast.error(r?.error ?? 'No se pudo encargar.')
   }
@@ -322,7 +322,7 @@ export function App() {
       <AlPulsar pieza={piel.piezas.pulsar}>
       <div className="h-full">
         <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
-          onEncargar={(t) => void encargarDesdePaleta(t)} onResponder={tl.responder} abierta={focoTaller}
+          onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes') : pagina('taller')} />

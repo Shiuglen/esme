@@ -63,13 +63,13 @@ async function agentePreferido(): Promise<string | null> {
 }
 export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) => b.inicio - a.inicio).slice(0, 15)
   .map((x) => ({ titulo: x.titulo, estado: x.estado, agente: x.motorNombre }))
-export async function encargarDesdeChat(encargo: string, agente?: string) {
+export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[]) {
   if (!taller) throw new Error('El Taller aún no está listo.')
   const id = agente ?? await agentePreferido()
   if (!id) throw new Error('No hay ningún agente instalado en el Taller.')
   const motor = await elegirMotor(id)
   if ('error' in motor) throw new Error(motor.error)
-  const t = taller.crear({ motor, carpeta: null, texto: encargo })
+  const t = taller.crear({ motor, carpeta: null, texto: encargo, ...(etiquetas?.length ? { etiquetas } : {}) })
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
 }
 /** Tus agentes de este equipo, para hablar con ellos en la conversación (src/main/router/cerebro.ts). */
@@ -116,6 +116,8 @@ async function buscarIndice(raiz: string): Promise<string | null> {
 
 const cacheOpciones = new Map<string, OpcionConfig[]>()
 const textoCorto = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200
+// las etiquetas que llegan de la ventana: una lista corta de textos cortos (se normalizan en el Taller, etiquetas.ts)
+const etiquetasValidas = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 20 && v.every((x) => typeof x === 'string' && x.length <= 64)
 
 // El parlamento: encargo con sustancia, carpeta real (o null) y de 2 a 5 relevos, cada uno con su
 // oficio y su motor (nombres cortos; la verdad de los oficios la comprueba el plan en el runtime). En un
@@ -400,15 +402,17 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:instalarMotor', (_e, id: unknown) => instalarMotor(id))
   ipcMain.handle('taller:lista', () => t.lista())
   ipcMain.handle('taller:eventos', async (_e, id: unknown) => (idValido(id) ? t.eventos(id).catch(() => []) : []))
-  ipcMain.handle('taller:crear', async (_e, p: { motor?: unknown; carpeta?: unknown; texto?: unknown; config?: unknown; arena?: unknown; acceso?: unknown; rol?: unknown; objetivo?: unknown; origen?: unknown } | null) => {
+  ipcMain.handle('taller:crear', async (_e, p: { motor?: unknown; carpeta?: unknown; texto?: unknown; config?: unknown; arena?: unknown; acceso?: unknown; rol?: unknown; objetivo?: unknown; origen?: unknown; etiquetas?: unknown } | null) => {
     const config = p ? configValida(p.config) : undefined
-    if (!p || config === null || (p.arena !== undefined && !idValido(p.arena)) || !textoValido(p.texto) || !(p.carpeta === null || (typeof p.carpeta === 'string' && p.carpeta.length > 0)) || (p.origen !== undefined && !textoCorto(p.origen))) return entrada
+    if (!p || config === null || (p.etiquetas !== undefined && !etiquetasValidas(p.etiquetas)) || (p.arena !== undefined && !idValido(p.arena)) || !textoValido(p.texto) || !(p.carpeta === null || (typeof p.carpeta === 'string' && p.carpeta.length > 0)) || (p.origen !== undefined && !textoCorto(p.origen))) return entrada
     const motor = await elegirMotor(p.motor)
     if ('error' in motor) return { ok: false, error: motor.error }
     const rol = rolValido(p.rol) ? t.roles().find((r) => r.id === p.rol) ?? null : null
-    try { return { ok: true, tarea: t.crear({ motor, carpeta: p.carpeta, texto: p.texto, config, ...(typeof p.arena === 'string' ? { arena: p.arena } : {}), ...(accesoValido(p.acceso) ? { acceso: p.acceso } : {}), ...(rol ? { rol } : {}), ...(typeof p.objetivo === 'string' && p.objetivo ? { objetivo: p.objetivo } : {}), ...(typeof p.origen === 'string' && p.origen ? { origen: p.origen } : {}) }) } } catch (e) { return { ok: false, error: mensaje(e) } }
+    try { return { ok: true, tarea: t.crear({ motor, carpeta: p.carpeta, texto: p.texto, config, ...(typeof p.arena === 'string' ? { arena: p.arena } : {}), ...(accesoValido(p.acceso) ? { acceso: p.acceso } : {}), ...(rol ? { rol } : {}), ...(typeof p.objetivo === 'string' && p.objetivo ? { objetivo: p.objetivo } : {}), ...(typeof p.origen === 'string' && p.origen ? { origen: p.origen } : {}), ...(etiquetasValidas(p.etiquetas) ? { etiquetas: p.etiquetas } : {}) }) } } catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:roles', () => t.roles())
+  // Las etiquetas propias de una tarea: las cambias tú (desde su documento); las secciones del oficio filtran por ellas.
+  ipcMain.handle('taller:etiquetar', (_e, id: unknown, etiquetas: unknown) => (idValido(id) && etiquetasValidas(etiquetas) ? accion(() => { t.etiquetar(id, etiquetas) }) : entrada))
   ipcMain.handle('taller:seguir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.seguir(id, texto)) : entrada))
   // Steering en caliente: corregir al motor mientras trabaja, sin perder lo hecho (taller.ts → corregir).
   ipcMain.handle('taller:corregir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.corregir(id, texto)) : entrada))

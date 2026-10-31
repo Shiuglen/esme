@@ -10,7 +10,8 @@ import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
-import { guardarInterfaz, guardarPlantilla } from './interfaz'
+import { debeVerBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida } from './interfaz'
+import { Bienvenida } from './Bienvenida'
 import type { Seccion } from './oficio'
 import type { OrdenPlantilla, PlantillaCasa } from './plantillas-casa'
 import { componerOrden, filtrarTareas } from './orden'
@@ -21,11 +22,14 @@ const URGENCIA = ['esperando', 'error', 'trabajando', 'preparando', 'lista', 'pa
 export type PropsOficio = {
   plantilla: PlantillaCasa; plantillas: PlantillaCasa[]
   tareas: TareaTaller[]; motores: MotorTaller[]; vivo: boolean
-  onEncargar(texto: string): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  onEncargar(texto: string, etiquetas?: string[]): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  onEtiquetar(id: string, etiquetas: string[]): void
   /** Dibuja una vista de casa que no es «hoy» (tareas, memoria, terminal) o la tarea abierta. */
   vista(v: { vista: string; filtro?: string }): React.ReactNode
   /** Si hay una tarea abierta desde fuera (un aviso, la paleta), el oficio la enseña. */
   abierta: { id: string; n: number } | null
+  /** Solo para el laboratorio: enseña la bienvenida en ese paso, haya tareas o no. */
+  bienvenida?: number
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
   lineas: Record<string, ItemLinea[]>; cargar(id: string): void
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
@@ -36,6 +40,11 @@ export function OficioApp(p: PropsOficio) {
   const [ahora, setAhora] = useState(() => Date.now())
   useEffect(() => { const k = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(k) }, [])
   const [doc, setDoc] = useState<string | null>(null)
+  // la bienvenida: sale sola una vez a quien empieza; si sale sola y luego llegan tareas (las del Taller cargan después),
+  // se retira, salvo que ya la estés usando (encargaste tu primera tarea desde ella)
+  const [bienvenida, setBienvenida] = useState<'sola' | 'pedida' | null>(() => p.bienvenida !== undefined ? 'pedida' : debeVerBienvenida(leerBienvenida(), p.tareas.length) ? 'sola' : null)
+  const tocada = useRef(false)
+  useEffect(() => { if (bienvenida === 'sola' && p.tareas.length > 0 && !tocada.current) setBienvenida(null) }, [bienvenida, p.tareas.length])
   useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion('__doc') } }, [p.abierta])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = cuentaDe(asuntos)
@@ -46,7 +55,7 @@ export function OficioApp(p: PropsOficio) {
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
-      <Muesca {...p} cuenta={cuenta} />
+      <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} />
       <div className="grid min-h-0 grid-cols-[220px_minmax(0,1fr)_300px] max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-4 max-md:hidden">
           {secciones.map((s) => (
@@ -66,7 +75,8 @@ export function OficioApp(p: PropsOficio) {
           <div className="mt-auto grid gap-1 rounded-3 border border-dashed border-linea p-3 text-[12px] text-texto-3">
             <span className="text-texto-2">{p.plantilla.name}</span>
             <span>{p.plantilla.description}</span>
-            <button type="button" onClick={() => guardarInterfaz('clasica')} className="mt-1 justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>
+            <button type="button" onClick={() => setBienvenida('pedida')} className="mt-1 justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Ver la bienvenida</button>
+            <button type="button" onClick={() => guardarInterfaz('clasica')} className="justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>
           </div>
         </nav>
 
@@ -78,11 +88,13 @@ export function OficioApp(p: PropsOficio) {
                 className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
             ))}
           </nav>
-          {seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
+          {bienvenida ? <Bienvenida plantillas={p.plantillas} plantilla={p.plantilla} motores={p.motores.filter((m) => m.instalado).length} pasoInicial={p.bienvenida ?? 0}
+              onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }} onTienda={() => { setBienvenida(null); setSeccion('__tienda') }} onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
+            : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
             ? <Hoy asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
-              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
+              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
             : actual?.vista === 'esme.tareas' ? <Lista asuntos={p.tareas} filtro={actual.filtro} titulo={actual.nombre} ahora={ahora} onAbrir={abrir} />
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
@@ -94,7 +106,7 @@ export function OficioApp(p: PropsOficio) {
   )
 }
 
-function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number } }) {
+function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string }) {
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
@@ -107,17 +119,19 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
   }, [])
   const ordenes = p.plantilla.contributes.commands.filter((c) => p.plantilla.oficio.ordenes.includes(c.id))
-  const enviar = () => { const t = texto.trim(); if (!t || t.startsWith('/')) return; p.onEncargar(t); setTexto(''); setMenu(null) }
+  // lo que encargas dentro de una sección filtrada lleva su etiqueta: así aparece donde lo pediste
+  const conSeccion = (e: string[] = []) => { const l = p.etiquetaSeccion && !e.includes(p.etiquetaSeccion) ? [...e, p.etiquetaSeccion] : e; return l.length ? l : undefined }
+  const enviar = () => { const t = texto.trim(); if (!t || t.startsWith('/')) return; p.onEncargar(t, conSeccion()); setTexto(''); setMenu(null) }
   const elegir = (o: OrdenPlantilla) => {
     setMenu(null)
-    if (!o.campos?.length) { setTexto(o.prompt); campo.current?.focus(); return }
+    if (!o.campos?.length) { p.onEncargar(o.prompt, conSeccion(o.etiquetas)); return }
     setTexto(''); setOrden(o); setErrores({}); setValores(Object.fromEntries(o.campos.map((c) => [c.key, c.tipo === 'eleccion' ? c.opciones?.[0] ?? '' : ''])))
   }
   const encargarOrden = () => {
     if (!orden) return
     const r = componerOrden(orden, valores)
     if (!r.ok) { setErrores(r.errores); return }
-    p.onEncargar(r.texto); setOrden(null); setValores({}); setErrores({})
+    p.onEncargar(r.texto, conSeccion(orden.etiquetas)); setOrden(null); setValores({}); setErrores({})
   }
   return (
     <header className="relative flex items-center gap-3 border-b border-linea px-4">
@@ -210,6 +224,7 @@ function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir }: { asuntos: Asunto
                   <span className="shrink-0 text-[12px] text-texto-3">{a.quien} · {haceCuanto(a.ts, ahora)}</span>
                 </div>
                 <p className="m-0 text-[14.5px] leading-relaxed text-texto-2">{a.motivo}</p>
+                <Etiquetas lista={t?.etiquetas} />
                 <div className="flex flex-wrap gap-2">
                   {t?.estado === 'esperando' && t.permiso?.opciones.map((o, i) => (
                     <button key={o.id} type="button" onClick={() => onResponder(a.id, o.id)}
@@ -229,7 +244,8 @@ function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir }: { asuntos: Asunto
           <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{NOMBRE[e]} · {lista.length}</h2>
           {lista.map((a) => (
             <button key={a.id} type="button" onClick={() => onAbrir(a.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
-              <span className="min-w-0 truncate text-[15px] text-texto">{a.titulo}<span className="ml-3 text-[13px] text-texto-3">{a.motivo}</span></span>
+              <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-[15px] text-texto">{a.titulo}<span className="ml-3 text-[13px] text-texto-3">{a.motivo}</span></span>
+                <Etiquetas lista={tareas.find((x) => x.id === a.id)?.etiquetas} /></span>
               <span className="text-[12px] whitespace-nowrap text-texto-3">{a.quien} · {haceCuanto(a.ts, ahora)}</span>
             </button>
           ))}
@@ -250,7 +266,7 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
       <div className="grid gap-1">
         {lista.map((t) => (
           <button key={t.id} type="button" onClick={() => onAbrir(t.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
-            <span className="min-w-0 truncate text-[15px]">{t.titulo}</span>
+            <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-[15px]">{t.titulo}</span><Etiquetas lista={t.etiquetas} /></span>
             <span className="text-[12px] whitespace-nowrap text-texto-3">{t.motorNombre} · {haceCuanto(t.fin ?? t.inicio, ahora)}</span>
           </button>
         ))}
@@ -293,4 +309,10 @@ function Equipo({ plantilla, tareas, motores }: { plantilla: PlantillaCasa; tare
       </>}
     </aside>
   )
+}
+
+/** Las etiquetas de una tarea, como marcas pequeñas; sin etiquetas, nada. */
+export function Etiquetas({ lista }: { lista?: string[] }) {
+  if (!lista?.length) return null
+  return <span className="flex shrink-0 flex-wrap gap-1">{lista.map((e) => <span key={e} className="rounded-full border border-linea px-2 py-px font-mono text-[11px] text-texto-3">#{e}</span>)}</span>
 }

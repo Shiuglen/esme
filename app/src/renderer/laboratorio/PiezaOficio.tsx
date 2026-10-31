@@ -16,9 +16,9 @@ const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTalle
 
 const TAREAS: TareaTaller[] = [
   t({ id: 'a', titulo: 'Contestación al expediente 214/26', estado: 'esperando', motor: 'esme', motorNombre: 'Esme', inicio: AHORA - 4 * MIN,
-    permiso: { titulo: 'Guardar el borrador en escritos/214-26-contestacion.docx', opciones: [{ id: 'si', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Siempre', tipo: 'allow_always' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }] } }),
-  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, cambios: { ficheros: 1, mas: 48, menos: 0, lista: [] } }),
-  t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN }),
+    etiquetas: ['escrito', 'expediente-214-26'], permiso: { titulo: 'Guardar el borrador en escritos/214-26-contestacion.docx', opciones: [{ id: 'si', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Siempre', tipo: 'allow_always' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }] } }),
+  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, cambios: { ficheros: 1, mas: 48, menos: 0, lista: [] }, etiquetas: ['escrito', 'martin'] }),
+  t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN }),
   t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
   t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
 ]
@@ -43,9 +43,10 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={TAREAS} motores={MOTORES} vivo
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
         onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
-        onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}}
+        onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
+        {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
         vista={({ vista }) => <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )
