@@ -36,6 +36,11 @@ export type MotorTaller = { id: string; nombre: string; instalado: boolean; cump
 const ID = /^[a-z0-9]{6,16}$/
 const MAX_TEXTO = 20_000
 let taller: Taller | null = null
+// Proyectos (ipc-proyectos.ts) mira el Taller por aquí: sus tareas, sus avisos y cuándo terminó de cargar.
+const oyentes = new Set<(canal: string, dato: unknown) => void>()
+let listo: Promise<boolean> | null = null
+export const oirTaller = (fn: (canal: string, dato: unknown) => void) => { oyentes.add(fn); return () => { oyentes.delete(fn) } }
+export const tallerParaProyectos = { taller: () => taller, elegirMotor: (id: string) => elegirMotor(id), preferido: () => agentePreferido(), listo: () => listo ?? Promise.resolve(false) }
 let relojAgenda: NodeJS.Timeout | null = null
 let agenda: Programado[] = []
 let alLanzarProgramado: (p: Programado) => void = () => {}
@@ -294,7 +299,11 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     dir: join(app.getPath('userData'), 'taller'),
     // Esme trabaja dentro de la app; los demás motores, por ACP
     abrirSesion: (x) => (x.comando === MOTOR_PROPIO ? abrirSesionPropia(x, depsPropio) : abrirSesionACP(x)),
-    emitir: (canal, dato) => { if (canal === 'cambio') void vigia(dato as Parameters<typeof vigia>[0]); emitir(`taller:${canal}`, dato) },
+    emitir: (canal, dato) => {
+      if (canal === 'cambio') void vigia(dato as Parameters<typeof vigia>[0])
+      for (const f of oyentes) try { f(canal, dato) } catch (e) { console.error('[taller] un oyente falló:', mensaje(e)) }
+      emitir(`taller:${canal}`, dato)
+    },
     mcp: () => mcpDeEsme(o.brainInfo()),
     // La herencia: la mente a la que el Taller le pregunta qué sabe del encargo antes de la primera pregunta.
     mente: () => o.brainInfo(),
@@ -321,7 +330,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
       ...(a.coste ? { costeDirecto: { cantidad: a.coste.cantidad, moneda: a.coste.moneda } } : {}) }),
   })
   taller = t
-  void t.cargar().catch((e) => console.error('[taller] no cargó:', mensaje(e)))
+  listo = t.cargar().then(() => true, (e) => { console.error('[taller] no cargó:', mensaje(e)); return false })
 
   const accion = async (f: () => Promise<unknown> | unknown) => {
     try { await f(); return { ok: true } } catch (e) { return { ok: false, error: mensaje(e) } }

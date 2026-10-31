@@ -7,7 +7,7 @@
 import { Almacen } from './almacen'
 import { encargoDeHilo, notasDelMensaje } from './contexto'
 import { eventosDeTarea, pasosDePlan, type TareaVista } from './hilo-de-tareas'
-import type { EstadoProyecto, EventoProyecto, Hilo } from './modelo'
+import type { Autor, EstadoProyecto, EventoProyecto, Hilo } from './modelo'
 import { llevadoPor, llevaTodo, planificar, testigosPara } from './plan'
 import { aplicar } from './reductor'
 
@@ -21,7 +21,14 @@ export type PuertoTaller = {
   ultimoTexto(id: string): Promise<string>
   parar(id: string): Promise<void>
   aplicar(id: string): Promise<{ ok: true } | { ok: false; error: string }>
+  /** Le dice algo al motor de una tarea: si trabaja, sin cortarle lo hecho (la corrección en caliente); si está quieta,
+   *  como un turno más. */
+  decir(id: string, texto: string): Promise<{ ok: true } | { ok: false; error: string }>
 }
+
+const PERSONA: Autor = { tipo: 'persona' }
+/** Donde el agente de un hilo todavía escucha: trabajando, esperándote o con su trabajo sin traer. */
+const ESCUCHA: readonly Hilo['estado'][] = ['trabajando', 'te-espera', 'para-revisar']
 
 /** Por qué se despierta la coordinadora. */
 export type Despertar =
@@ -36,13 +43,15 @@ export class Director {
   private readonly taller: PuertoTaller
   private readonly alCambio: (id: string, e: EstadoProyecto) => void
   private readonly despertar: (id: string, d: Despertar) => void
+  private readonly nuevoId: () => string
   /** De qué proyecto y de qué hilo es cada tarea. */
   private deTarea = new Map<string, { proyecto: string; hilo: string }>()
   private avanzando = new Map<string, Promise<void>>()
 
-  constructor(o: { almacen: Almacen; taller: PuertoTaller; alCambio?: (id: string, e: EstadoProyecto) => void; despertar?: (id: string, d: Despertar) => void }) {
+  constructor(o: { almacen: Almacen; taller: PuertoTaller; alCambio?: (id: string, e: EstadoProyecto) => void; despertar?: (id: string, d: Despertar) => void; nuevoId?: () => string }) {
     this.almacen = o.almacen; this.taller = o.taller
     this.alCambio = o.alCambio ?? (() => {}); this.despertar = o.despertar ?? (() => {})
+    this.nuevoId = o.nuevoId ?? (() => globalThis.crypto.randomUUID().slice(0, 12))
   }
 
   /** Lee los proyectos del disco, se pone al día con lo que hicieron sus tareas mientras Esme estaba cerrada y sigue. */
@@ -83,7 +92,7 @@ export class Director {
     }
     const tras = this.anotar(id, eventos)
     for (const ev of eventos) {
-      if (ev.tipo === 'mensaje' && ev.por.tipo === 'persona') this.despertar(id, { tipo: 'mensaje', id: ev.id })
+      if (ev.tipo === 'mensaje' && ev.por.tipo === 'persona' && 'proyecto' in ev.a) this.despertar(id, { tipo: 'mensaje', id: ev.id })
       if (ev.tipo === 'decidido') this.despertar(id, { tipo: 'decidido', decision: ev.decision })
     }
     void this.avanzar(id)
@@ -177,6 +186,21 @@ export class Director {
     const h = this.hilo(id, hid)
     if (h.estado !== 'fallido' && h.estado !== 'parado') throw new ErrorProyecto(`«${h.titulo}» no está fallido ni parado: no hay nada que reintentar.`)
     return this.hacer(id, [{ tipo: 'hilo-estado', hilo: hid, estado: 'en-cola', motivo: 'otra vez' }])
+  }
+
+  /** Le dices algo a un hilo. Queda en el proyecto y, si su agente aún escucha, le llega ya sin perder lo hecho; si no
+   *  ha arrancado (o falló y lo reintentas), se lo encontrará en su encargo. */
+  async decirAHilo(id: string, hid: string, texto: string, por: Autor = PERSONA): Promise<{ estado: EstadoProyecto; entregado: boolean; error?: string }> {
+    const e = this.almacen.estado(id)
+    const h = this.hilo(id, hid)
+    if (h.estado === 'hecho') throw new ErrorProyecto(`«${h.titulo}» ya está hecho: para otra cosa, abre otro hilo.`)
+    const con = llevadoPor(e!, hid)
+    if (con) throw new ErrorProyecto(`El trabajo de «${h.titulo}» ya va dentro de «${e!.hilos[con].titulo}»: díselo a ese hilo.`)
+    const estado = this.hacer(id, [{ tipo: 'mensaje', id: this.nuevoId(), por, a: { hilo: hid }, texto }])
+    const viva = h.tareas.at(-1)
+    if (!viva || !ESCUCHA.includes(h.estado) || !this.taller.tarea(viva)) return { estado, entregado: false }
+    const r = await this.taller.decir(viva, texto)
+    return r.ok ? { estado, entregado: true } : { estado, entregado: false, error: r.error }
   }
 
   /** Trae a casa lo que hizo un hilo (lo aplica el Taller, con su deshacer). */

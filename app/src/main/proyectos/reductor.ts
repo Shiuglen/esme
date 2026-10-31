@@ -8,7 +8,7 @@ export const CUPO_MAX = 16
 const MAX_PASOS = 50
 const MAX_FICHEROS = 500
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
-const ESTADOS_PROYECTO: Proyecto['estado'][] = ['activo', 'pausado', 'hecho', 'archivado']
+export const ESTADOS_PROYECTO: readonly Proyecto['estado'][] = ['activo', 'pausado', 'hecho', 'archivado']
 
 const textos = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean))] : []
 const cupoValido = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= CUPO_MAX

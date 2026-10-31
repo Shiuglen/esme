@@ -5,7 +5,7 @@
 // Cabe en un presupuesto: si no cabe todo, se recortan primero las notas más viejas y después las listas largas; el
 // encargo del hilo nunca se recorta.
 // Puro, sin dependencias de Node.
-import { VIVOS, type EstadoProyecto, type Hilo } from './modelo'
+import { VIVOS, type Autor, type EstadoProyecto, type Hilo } from './modelo'
 
 export const MAX_CARACTERES = 12_000
 const MAX_FICHEROS = 20
@@ -16,6 +16,7 @@ const AUTONOMIA: Record<string, string> = {
   'manos-libres': 'Decide tú todo lo que tenga vuelta atrás; lo que no la tenga (borrar, publicar, gastar), pregúntalo siempre.',
 }
 
+const quien = (a: Autor) => a.tipo === 'coordinadora' ? 'la coordinadora' : a.tipo === 'hilo' ? `el hilo «${a.id}»` : a.nombre ?? (a.tipo === 'esme' ? 'Esme' : 'tú')
 const lista = (xs: string[], max: number) => xs.length <= max ? xs.join(', ') : `${xs.slice(0, max).join(', ')} y ${xs.length - max} más`
 
 /** El encargo entero que recibe el agente del hilo `id`. */
@@ -24,6 +25,8 @@ export function encargoDeHilo(e: EstadoProyecto, id: string, o: { maxCaracteres?
   if (!h) throw new Error(`El hilo «${id}» no existe en el proyecto.`)
   const max = o.maxCaracteres ?? MAX_CARACTERES
   const p = e.proyecto
+  // lo que le dijeron a este hilo (tú o la coordinadora) es parte de su encargo: no se recorta
+  const dichos = e.mensajes.filter((m) => 'hilo' in m.a && m.a.hilo === id).map((m) => `- ${quien(m.por)}: ${m.texto}`)
   const cabeza = [
     `Trabajas en el proyecto «${p.nombre}», junto a otros agentes. El objetivo del proyecto: ${p.objetivo}`,
     p.reglas.length ? `Las reglas del proyecto (mandan sobre cualquier costumbre tuya):\n${p.reglas.map((r) => `- ${r}`).join('\n')}` : '',
@@ -32,6 +35,7 @@ export function encargoDeHilo(e: EstadoProyecto, id: string, o: { maxCaracteres?
   const tuyo = [
     `## Tu parte: ${h.titulo}\n${h.encargo}`,
     h.zonas.length ? `Trabaja solo en: ${h.zonas.join(', ')}. Si de verdad necesitas tocar algo fuera, dilo en tu mensaje final: otro agente puede estar ahí.` : '',
+    dichos.length ? `## Lo que te dijeron\n${dichos.join('\n')}` : '',
   ]
   const deps = h.dependeDe.map((d) => e.hilos[d]).map((d) => entrega(d))
   const companeros = e.orden.map((x) => e.hilos[x]).filter((x) => x.id !== id && VIVOS.includes(x.estado))
