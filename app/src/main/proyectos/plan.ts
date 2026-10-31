@@ -3,15 +3,16 @@
 // probar (y la misma en todas las máquinas). Las reglas, en orden:
 //   1. el proyecto tiene que estar activo, y por debajo de su presupuesto (al llegar al tope no se lanza nada nuevo
 //      sin preguntarte);
-//   2. un hilo arranca cuando todos los hilos de los que depende están hechos. Si uno de ellos falló o lo paraste, el
-//      hilo queda bloqueado: seguir sin lo que necesitaba lo decides tú (la bandeja te lo pregunta);
+//   2. un hilo arranca cuando todos los hilos de los que depende acabaron su trabajo: hechos, o terminados y por revisar
+//      (entonces empieza con ese trabajo dentro de su copia: el testigo). Si uno de ellos falló o lo paraste, el hilo
+//      queda bloqueado: seguir sin lo que necesitaba lo decides tú (la bandeja te lo pregunta);
 //   3. una decisión abierta que lo bloquea lo deja esperando (lo que viene no tiene vuelta atrás);
 //   4. dos hilos con zonas que se pisan no trabajan a la vez (choques.ts);
 //   5. como mucho trabajan a la vez los que diga el cupo (los que te esperan también ocupan sitio: su agente está vivo);
 //   6. si hay más candidatos que sitio, primero los de la RUTA CRÍTICA: los que tienen detrás la cadena más larga de
 //      hilos que esperan por ellos (arrancarlos antes acorta el proyecto entero); a igualdad, el que se pidió antes.
 // Puro, sin dependencias de Node.
-import { VIVOS, type EstadoProyecto, type Hilo } from './modelo'
+import { LISTOS, VIVOS, type EstadoProyecto, type Hilo } from './modelo'
 import { zonasQueSePisan } from './choques'
 
 export type Espera =
@@ -71,7 +72,7 @@ export function planificar(e: EstadoProyecto): Plan {
   for (const h of enCola) {
     const fallaron = h.dependeDe.filter((d) => e.hilos[d].estado === 'fallido' || e.hilos[d].estado === 'parado')
     if (fallaron.length) { esperan.push({ hilo: h.id, por: 'bloqueado', fallaron }); continue }
-    const faltan = h.dependeDe.filter((d) => e.hilos[d].estado !== 'hecho')
+    const faltan = h.dependeDe.filter((d) => !LISTOS.includes(e.hilos[d].estado))
     if (faltan.length) { esperan.push({ hilo: h.id, por: 'dependencias', faltan }); continue }
     const decisiones = Object.values(e.decisiones).filter((d) => d.estado === 'abierta' && d.bloquea && d.hilo === h.id).map((d) => d.id)
     if (decisiones.length) { esperan.push({ hilo: h.id, por: 'decision', decisiones }); continue }
@@ -97,3 +98,25 @@ export function planificar(e: EstadoProyecto): Plan {
 }
 
 const redondo = (n: number) => Math.round(n * 100) / 100
+
+/** Todo lo que lleva un hilo, también lo que llevaban los que lleva. */
+export function llevaTodo(e: EstadoProyecto, id: string): string[] {
+  const vistos = new Set<string>(), pila = [...(e.hilos[id]?.lleva ?? [])]
+  while (pila.length) { const x = pila.pop()!; if (!vistos.has(x)) { vistos.add(x); pila.push(...(e.hilos[x]?.lleva ?? [])) } }
+  return e.orden.filter((x) => vistos.has(x))
+}
+
+/** De qué hilos tiene que llevarse el trabajo el hilo `id` al arrancar: los de los que depende que acabaron sin
+ *  traerse a casa. Si uno ya va dentro de otro (B empezó con lo de A, y este depende de A y de B), solo B: el trabajo
+ *  de A no puede entrar dos veces. */
+export function testigosPara(e: EstadoProyecto, id: string): string[] {
+  const deps = (e.hilos[id]?.dependeDe ?? []).filter((d) => e.hilos[d].estado === 'para-revisar')
+  const dentro = new Set(deps.flatMap((d) => llevaTodo(e, d)))
+  return deps.filter((d) => !dentro.has(d))
+}
+
+/** Quién lleva el trabajo de un hilo dentro de su copia, si alguien vivo lo lleva: traer a ese trae también a este. */
+export function llevadoPor(e: EstadoProyecto, id: string): string | null {
+  for (const x of e.orden) if (!['fallido', 'parado'].includes(e.hilos[x].estado) && llevaTodo(e, x).includes(id)) return x
+  return null
+}

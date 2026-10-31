@@ -36,6 +36,11 @@ describe('la bandeja', () => {
       ['para-revisar', '«Hacer a» terminó: revisa y tráelo a casa'],
     ])
   })
+  it('lo que va dentro de la copia de otro hilo se revisa con él, no por separado', () => {
+    const e = proyecto(nace(), hilo('a'), hilo('b', { dependeDe: ['a'] }), estado('a', 'para-revisar'),
+      { tipo: 'testigo', hilo: 'b', desde: ['a'] }, estado('b', 'para-revisar'), { tipo: 'ficheros', hilo: 'b', rutas: ['x.ts'] })
+    expect(bandeja(e).map((x) => x.frase)).toEqual(['«Hacer b» terminó y tocó un fichero (lleva lo de «Hacer a»): revisa y tráelo a casa'])
+  })
   it('a igualdad de urgencia, lo que lleva más tiempo esperando va antes', () => {
     const e = proyecto(nace(), hilo('a'), hilo('b'), estado('b', 'te-espera'), estado('a', 'te-espera'))
     expect(bandeja(e).map((x) => 'hilo' in x && x.hilo)).toEqual(['b', 'a'])
@@ -126,6 +131,13 @@ describe('el puente con el Taller', () => {
     const una = seguir(proyecto(nace(), hilo('a')), pide('Leer .env')).e
     const dos = seguir(una, pide('Borrar dist/'))
     expect(dos.evs).toEqual([{ tipo: 'hilo-estado', hilo: 'a', estado: 'te-espera', motivo: 'pide permiso para borrar dist/' }])
+  })
+  it('lo que decidió el proyecto manda: un hilo hecho no vuelve atrás y uno reencolado espera a su tarea nueva', () => {
+    const lista = t({ estado: 'lista', cambios: cambios('a.ts') })
+    const hecho = seguir(proyecto(nace(), hilo('a'), { tipo: 'hilo-tarea', hilo: 'a', tarea: 't1' }, estado('a', 'hecho')), lista)
+    expect(hecho.evs.filter((x) => x.tipo === 'hilo-estado')).toEqual([])
+    const cola = seguir(proyecto(nace(), hilo('a'), { tipo: 'hilo-tarea', hilo: 'a', tarea: 't1' }, estado('a', 'en-cola')), t({ estado: 'error', error: 'x' }))
+    expect(cola.e.hilos.a.estado).toBe('en-cola')
   })
   it('sin relevo, el fallo es del hilo, con su motivo', () => {
     const e = seguir(proyecto(nace(), hilo('a')), t({ estado: 'error', error: 'El motor dejó de responder' })).e

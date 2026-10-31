@@ -7,6 +7,8 @@
 //     revisar (Esme no da por hecho lo que no está entregado);
 //   - error: si un relevo la continúa (otro motor siguió con lo hecho), el hilo sigue vivo en la tarea nueva; si no,
 //     el hilo falló, con su motivo; parada → parado;
+//   - lo que decidió el proyecto manda sobre la tarea: un hilo hecho no vuelve atrás, y uno que volvió a la cola espera
+//     a su tarea nueva;
 //   - el plan que cuenta el motor por ACP es la lista de pasos del hilo, y los ficheros y el uso, los de sus cambios.
 // Puro: recibe la tarea, no la toca. Sin dependencias de Node.
 import type { Tarea } from '../taller/taller'
@@ -45,8 +47,11 @@ export function eventosDeTarea(h: Hilo, t: TareaVista): EventoProyecto[] {
     if (!h.tareas.includes(t.relevoA)) evs.push({ tipo: 'hilo-tarea', hilo: h.id, tarea: t.relevoA })
   } else {
     const viva = h.tareas.length === 0 || h.tareas.at(-1) === t.id || !h.tareas.includes(t.id)
+    // lo que decidió el proyecto y la tarea no sabe: un hilo hecho no vuelve atrás (pudo traerse dentro de otro), y uno
+    // que volvió a la cola espera una tarea nueva (la vieja ya no habla por él)
+    const fijo = h.estado === 'hecho' || (h.estado === 'en-cola' && h.tareas.includes(t.id))
     const { estado, motivo } = estadoDeTarea(t)
-    if (viva && (estado !== h.estado || (motivo ?? undefined) !== h.motivo)) evs.push({ tipo: 'hilo-estado', hilo: h.id, estado, ...(motivo ? { motivo } : {}) })
+    if (viva && !fijo && (estado !== h.estado || (motivo ?? undefined) !== h.motivo)) evs.push({ tipo: 'hilo-estado', hilo: h.id, estado, ...(motivo ? { motivo } : {}) })
   }
   const rutas = (t.cambios?.lista ?? []).map((f) => f.ruta).filter((r) => !h.ficheros.includes(r))
   if (rutas.length) evs.push({ tipo: 'ficheros', hilo: h.id, rutas })

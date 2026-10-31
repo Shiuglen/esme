@@ -25,6 +25,10 @@ export const ESTADOS_HILO: readonly EstadoHilo[] = ['en-cola', 'trabajando', 'te
 export const VIVOS: readonly EstadoHilo[] = ['trabajando', 'te-espera']
 /** Los que ya no van a moverse solos. */
 export const QUIETOS: readonly EstadoHilo[] = ['hecho', 'fallido', 'parado']
+/** Los que ya acabaron su trabajo: los hilos que dependen de ellos pueden empezar. Si aún no se trajo a casa
+ *  (para-revisar), el que depende empieza con ese trabajo dentro de su copia (el testigo, como en el parlamento del
+ *  Taller): una cadena de hilos no se para a esperar a que revises cada eslabón. */
+export const LISTOS: readonly EstadoHilo[] = ['hecho', 'para-revisar']
 
 /** Un paso de la lista que ves de cada hilo. Sale del plan que el propio motor cuenta por ACP (Claude Code, Gemini,
  *  Qwen… mandan su lista de tareas) o de lo que el hilo apunta él mismo. */
@@ -46,6 +50,7 @@ export type Hilo = {
   estado: EstadoHilo
   motivo?: string         // por qué está así (el error, quién lo paró, qué espera)
   tareas: string[]        // las tareas del Taller que lo llevan, en orden: la última es la viva (un relevo añade otra)
+  lleva: string[]         // los hilos cuyo trabajo empezó dentro de su copia (el testigo): traerlo a casa los trae a ellos
   checklist: Paso[]
   ficheros: string[]      // los que ha tocado de verdad (de los cambios de su copia)
   resultados: Resultado[]
@@ -106,6 +111,7 @@ export type EventoProyecto =
   | { tipo: 'hilo'; id: string; titulo: string; encargo: string; dependeDe?: string[]; zonas?: string[]; motor?: string; ejecutor?: string; por: Autor }
   | { tipo: 'hilo-estado'; hilo: string; estado: EstadoHilo; motivo?: string }
   | { tipo: 'hilo-tarea'; hilo: string; tarea: string }
+  | { tipo: 'testigo'; hilo: string; desde: string[] }
   | { tipo: 'checklist'; hilo: string; pasos: Paso[] }
   | { tipo: 'ficheros'; hilo: string; rutas: string[] }
   | { tipo: 'resultado'; hilo?: string; resultado: Omit<Resultado, 'ts' | 'hilo'> }
@@ -118,7 +124,7 @@ export type EventoProyecto =
   | { tipo: 'nota'; tema: string; texto: string; autor: Autor }
 
 export type TipoEvento = EventoProyecto['tipo']
-export const TIPOS_EVENTO: readonly TipoEvento[] = ['proyecto', 'ajuste', 'hilo', 'hilo-estado', 'hilo-tarea', 'checklist', 'ficheros', 'resultado', 'uso', 'mensaje', 'decision', 'decidido', 'nota']
+export const TIPOS_EVENTO: readonly TipoEvento[] = ['proyecto', 'ajuste', 'hilo', 'hilo-estado', 'hilo-tarea', 'testigo', 'checklist', 'ficheros', 'resultado', 'uso', 'mensaje', 'decision', 'decidido', 'nota']
 
 /** Un evento tal como sale del registro: con su número y su hora (del sobre). */
 export type EventoLeido = EventoProyecto & { n: number; ts: number }
