@@ -32,6 +32,7 @@ const ESCUCHA: readonly Hilo['estado'][] = ['trabajando', 'te-espera', 'para-rev
 
 /** Por qué se despierta la coordinadora. */
 export type Despertar =
+  | { tipo: 'creado' }
   | { tipo: 'hilo'; hilo: string; estado: Hilo['estado'] }
   | { tipo: 'mensaje'; id: string }
   | { tipo: 'decidido'; decision: string }
@@ -92,6 +93,7 @@ export class Director {
   async crear(eventos: EventoProyecto[]): Promise<EstadoProyecto> {
     const e = this.almacen.crear(eventos)
     this.alCambio(e.proyecto.id, e)
+    this.despertar(e.proyecto.id, { tipo: 'creado' })
     await this.avanzar(e.proyecto.id)
     return this.almacen.estado(e.proyecto.id)!
   }

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Almacen } from './almacen'
-import { Director, type Despertar, type PuertoTaller } from './director'
+import { Director, type Despertar } from './director'
+import { TallerFalso } from './fixtures/taller-falso'
 import type { TareaVista } from './hilo-de-tareas'
 import type { EventoProyecto } from './modelo'
 import { PLANTILLAS_CASA, desdePlantilla } from './plantillas'
@@ -13,34 +14,6 @@ const nace = (x: Partial<Extract<EventoProyecto, { tipo: 'proyecto' }>> = {}): E
   ({ tipo: 'proyecto', id: 'p1', nombre: 'P', objetivo: 'O', carpetas: ['/home/operador/Daimon'], por: OPERADOR, ...x })
 const hilo = (id: string, x: Partial<Extract<EventoProyecto, { tipo: 'hilo' }>> = {}): EventoProyecto => ({ tipo: 'hilo', id, titulo: `Hacer ${id}`, encargo: `Haz ${id}`, por: OPERADOR, ...x })
 const cambios = (...rutas: string[]) => ({ ficheros: rutas.length, mas: 1, menos: 0, lista: rutas.map((ruta) => ({ ruta, mas: 1, menos: 0, binario: false })) })
-
-/** Un Taller de mentira: guarda lo que se le pide y deja mover sus tareas a mano. */
-class TallerFalso implements PuertoTaller {
-  tareas = new Map<string, TareaVista>()
-  lanzadas: Array<{ id: string; motor?: string; carpeta: string | null; texto: string; titulo: string; parche?: string }> = []
-  parches = new Map<string, string>()
-  textos = new Map<string, string>()
-  paradas: string[] = []
-  aplicadas: string[] = []
-  dichos: Array<[string, string]> = []
-  falla: string | null = null
-  /** Cómo nace cada tarea (un Taller rápido puede acabarla antes de contestar). */
-  nace: Partial<TareaVista> = {}
-  async lanzar(p: { motor?: string; carpeta: string | null; texto: string; titulo: string; parche?: string }) {
-    if (this.falla) return { error: this.falla }
-    const id = `t${this.lanzadas.length + 1}`
-    this.lanzadas.push({ id, ...p })
-    this.tareas.set(id, { id, estado: 'preparando', cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, ...this.nace })
-    return { id }
-  }
-  tarea(id: string) { return this.tareas.get(id) }
-  async parche(id: string) { return this.parches.get(id) ?? '' }
-  async ultimoTexto(id: string) { return this.textos.get(id) ?? '' }
-  async parar(id: string) { this.paradas.push(id); this.mover(id, { estado: 'parada' }) }
-  async aplicar(id: string) { this.aplicadas.push(id); this.mover(id, { aplicada: { cuando: 1, modo: 'carpeta', ficheros: 1 } }); return { ok: true as const } }
-  async decir(id: string, texto: string) { this.dichos.push([id, texto]); return id === 'roto' ? { ok: false as const, error: 'el motor no contesta' } : { ok: true as const } }
-  mover(id: string, x: Partial<TareaVista>) { const t = this.tareas.get(id)!; this.tareas.set(id, { ...t, ...x }); return this.tareas.get(id)! }
-}
 
 let dir: string, taller: TallerFalso, director: Director, despertares: Array<[string, Despertar]>
 let ids = 0
@@ -230,7 +203,7 @@ describe('el director', () => {
     await director.crear([nace(), { tipo: 'decision', id: 'd1', pregunta: '¿Sí?', opciones, recomendada: 0, por: { tipo: 'coordinadora' } }])
     director.hacer('p1', [{ tipo: 'mensaje', id: 'm1', por: OPERADOR, a: { proyecto: true }, texto: 'Escala' }, { tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }])
     director.hacer('p1', [{ tipo: 'mensaje', id: 'm2', por: { tipo: 'coordinadora' }, a: { proyecto: true }, texto: 'Hecho' }])
-    expect(despertares).toEqual([['p1', { tipo: 'mensaje', id: 'm1' }], ['p1', { tipo: 'decidido', decision: 'd1' }]])
+    expect(despertares).toEqual([['p1', { tipo: 'creado' }], ['p1', { tipo: 'mensaje', id: 'm1' }], ['p1', { tipo: 'decidido', decision: 'd1' }]])
   })
   it('al volver a abrir Esme se pone al día con lo que hicieron sus tareas, y lo que perdió su tarea vuelve a la cola', async () => {
     await director.crear([nace({ cupo: 3 }), hilo('a'), hilo('b'), hilo('c')])
