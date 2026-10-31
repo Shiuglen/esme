@@ -1,0 +1,119 @@
+// Lo común de la web del Faro: cabeceras de seguridad, cookies, la IP de quien llama, la comprobación de origen de
+// los formularios y quién es quien llama (por cookie en la web, por token en la API).
+import type { Context, MiddlewareHandler } from 'hono'
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
+import type { Ctx } from '../contexto.ts'
+import { comprobarAcceso } from '../cuentas/tokens.ts'
+import { enModoSeguro, leerSesionPorId, leerSesionWeb, type Sesion } from '../cuentas/sesiones.ts'
+import type { Usuario } from '../cuentas/usuarios.ts'
+
+export type Yo = { usuario: Usuario; sesion: Sesion }
+export type Entorno = { Variables: { yo?: Yo; ip: string } }
+export type C = Context<Entorno>
+
+export const COOKIES = { sesion: 'faro_sesion', intento: 'faro_intento', ceremonia: 'faro_ceremonia' } as const
+type NombreCookie = keyof typeof COOKIES
+
+/** Con https, `__Host-`: el navegador exige Secure, ruta / y ningún Domain (nadie de un subdominio puede pisarla). */
+export const nombreCookie = (ctx: Ctx, n: NombreCookie) => (ctx.config.segura ? `__Host-${COOKIES[n]}` : COOKIES[n])
+
+export function ponerCookie(c: C, ctx: Ctx, n: NombreCookie, valor: string, segundos: number) {
+  setCookie(c, nombreCookie(ctx, n), valor, { path: '/', httpOnly: true, secure: ctx.config.segura, sameSite: 'Lax', maxAge: segundos })
+}
+export const leerCookie = (c: C, ctx: Ctx, n: NombreCookie) => getCookie(c, nombreCookie(ctx, n))
+export const quitarCookie = (c: C, ctx: Ctx, n: NombreCookie) => deleteCookie(c, nombreCookie(ctx, n), { path: '/', secure: ctx.config.segura })
+
+/** La IP de quien llama. `X-Forwarded-For` solo si el Faro está detrás de un proxy en el que se confía (Caddy). */
+export function ipDe(c: Context, ctx: Ctx): string {
+  if (ctx.config.proxyConfiable) {
+    // La última entrada es la que puso el proxy de confianza; las de antes las pudo escribir cualquiera.
+    const xff = c.req.header('x-forwarded-for')
+    if (xff) return (xff.split(',').at(-1) ?? '').trim().slice(0, 64) || 'desconocida'
+  }
+  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined
+  return env?.incoming?.socket?.remoteAddress ?? 'desconocida'
+}
+
+/** La IP recortada para enseñarla (de 203.0.113.42 a 203.0.113.x): basta para reconocerse, no para localizar. */
+export const ipAproximada = (ip: string | null | undefined) =>
+  !ip ? null : /^\d+\.\d+\.\d+\.\d+$/.test(ip) ? ip.replace(/\.\d+$/, '.x') : ip.includes(':') ? `${ip.split(':').slice(0, 3).join(':')}:…` : ip
+
+export function cabeceras(ctx: Ctx): MiddlewareHandler<Entorno> {
+  return async (c, next) => {
+    c.set('ip', ipDe(c, ctx))
+    await next()
+    const h = c.res.headers
+    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com https://github.com; object-src 'none'")
+    h.set('x-content-type-options', 'nosniff')
+    h.set('referrer-policy', 'no-referrer')
+    h.set('cross-origin-opener-policy', 'same-origin')
+    h.set('x-frame-options', 'DENY')
+    h.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()')
+    if (ctx.config.segura) h.set('strict-transport-security', 'max-age=63072000; includeSubDomains')
+    if (!c.req.path.startsWith('/estaticos/') && !h.has('cache-control')) h.set('cache-control', 'no-store')
+  }
+}
+
+/** Los POST con cookie solo valen si vienen de una página del propio Faro (contra CSRF, junto a SameSite=Lax). */
+export function mismoOrigen(c: Context, ctx: Ctx): boolean {
+  const origen = c.req.header('origin')
+  if (origen) return origen === ctx.config.origen
+  return c.req.header('sec-fetch-site') === 'same-origin'
+}
+
+export function soloMismoOrigen(ctx: Ctx): MiddlewareHandler<Entorno> {
+  return async (c, next) => {
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && !mismoOrigen(c, ctx)) return c.text('Petición de otro sitio: rechazada.', 403)
+    await next()
+  }
+}
+
+/** Quién eres en la web (si hay sesión). No obliga: las páginas que lo exigen usan `conSesion`. */
+export function quienEres(ctx: Ctx): MiddlewareHandler<Entorno> {
+  return async (c, next) => {
+    const r = leerSesionWeb(ctx, leerCookie(c, ctx, 'sesion'))
+    if (r) c.set('yo', r)
+    await next()
+  }
+}
+
+const aEntrar = (c: C) => c.redirect(`/entrar?siguiente=${encodeURIComponent(c.req.path + (new URL(c.req.url).search || ''))}`, 303)
+
+export const conSesion: MiddlewareHandler<Entorno> = async (c, next) => {
+  if (!c.get('yo')) return aEntrar(c)
+  await next()
+}
+
+export const soloCreador: MiddlewareHandler<Entorno> = async (c, next) => {
+  const yo = c.get('yo')
+  if (!yo) return aEntrar(c)
+  if (yo.usuario.papel !== 'creador') return c.text('Esto es solo para el creador de Esme.', 403)
+  await next()
+}
+
+/** Lo delicado pide haber entrado hace menos de 10 minutos; si no, a reautenticar y de vuelta. */
+export function modoSeguro(ctx: Ctx): MiddlewareHandler<Entorno> {
+  return async (c, next) => {
+    const yo = c.get('yo')
+    if (!yo) return aEntrar(c)
+    if (!enModoSeguro(ctx, yo.sesion)) {
+      const volver = c.req.method === 'GET' ? c.req.path : (c.req.header('referer') ? new URL(c.req.header('referer')!).pathname : '/cuenta')
+      if (c.req.header('accept')?.includes('application/json')) return c.json({ error: 'reautenticar', ir: `/reautenticar?siguiente=${encodeURIComponent(volver)}` }, 401)
+      return c.redirect(`/reautenticar?siguiente=${encodeURIComponent(volver)}`, 303)
+    }
+    await next()
+  }
+}
+
+/** Quién eres en la API: un token de acceso vigente cuya sesión siga abierta. */
+export async function deToken(c: Context, ctx: Ctx): Promise<Yo | null> {
+  const a = c.req.header('authorization') ?? ''
+  if (!a.startsWith('Bearer ')) return null
+  const acceso = await comprobarAcceso(ctx, a.slice(7).trim())
+  if (!acceso) return null
+  const r = leerSesionPorId(ctx, acceso.sid)
+  return r && r.usuario.id === acceso.sub ? r : null
+}
+
+export const errorApi = (c: Context, http: 400 | 401 | 403 | 404 | 409 | 429, error: string, mensaje: string) =>
+  c.json({ error, mensaje }, http)

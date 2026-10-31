@@ -1,0 +1,197 @@
+// El esquema del Faro, por migraciones numeradas: cada una se aplica una vez y en orden. Nunca se edita una que ya
+// salió: se añade otra. Tiempos en milisegundos desde 1970 (enteros).
+
+export const MIGRACIONES: string[] = [
+  // 1: cuentas, sesiones, passkeys, entrada por correo y dispositivos, invitaciones, registro
+  `
+  create table usuarios (
+    id text primary key,
+    correo text not null unique,
+    correo_verificado integer not null default 0,
+    nombre text not null default '',
+    avatar text,
+    idioma text not null default 'es',
+    papel text not null default 'usuario' check (papel in ('creador','equipo','probador','usuario')),
+    plan text not null default 'gratis' check (plan in ('gratis','colaborador','pro','equipo')),
+    estado text not null default 'activa' check (estado in ('activa','suspendida')),
+    avisos_producto integer not null default 0,
+    creada_en integer not null,
+    ultima_vez integer
+  );
+  create table identidades (
+    proveedor text not null,
+    sujeto text not null,
+    usuario_id text not null references usuarios(id) on delete cascade,
+    correo text,
+    creada_en integer not null,
+    primary key (proveedor, sujeto)
+  );
+  create index identidades_usuario on identidades(usuario_id);
+  create table passkeys (
+    id text primary key,
+    usuario_id text not null references usuarios(id) on delete cascade,
+    clave_publica blob not null,
+    contador integer not null default 0,
+    transportes text not null default '[]',
+    tipo_dispositivo text,
+    respaldada integer not null default 0,
+    aaguid text,
+    nombre text not null,
+    creada_en integer not null,
+    usada_en integer
+  );
+  create index passkeys_usuario on passkeys(usuario_id);
+  create table entradas_correo (
+    id text primary key,
+    correo text not null,
+    codigo_hash text not null,
+    enlace_hash text not null unique,
+    siguiente text,
+    intentos integer not null default 0,
+    ip text,
+    creada_en integer not null,
+    expira_en integer not null,
+    usada_en integer
+  );
+  create index entradas_correo_fecha on entradas_correo(creada_en);
+  create table sesiones (
+    id text primary key,
+    usuario_id text not null references usuarios(id) on delete cascade,
+    tipo text not null check (tipo in ('web','dispositivo')),
+    secreto_hash text not null unique,
+    anterior_hash text,
+    metodo text not null,
+    creada_en integer not null,
+    usada_en integer not null,
+    autenticada_en integer not null,
+    expira_en integer not null,
+    ip text,
+    agente text,
+    nombre text,
+    sistema text,
+    edicion text,
+    version text,
+    instalacion text,
+    revocada_en integer,
+    motivo text
+  );
+  create index sesiones_usuario on sesiones(usuario_id);
+  create index sesiones_anterior on sesiones(anterior_hash);
+  create table dispositivos_pendientes (
+    codigo_hash text primary key,
+    usuario_codigo_hash text not null unique,
+    cliente text not null,
+    nombre text,
+    sistema text,
+    edicion text,
+    version text,
+    instalacion text,
+    ip text,
+    estado text not null default 'pendiente' check (estado in ('pendiente','aprobado','denegado','canjeado')),
+    usuario_id text references usuarios(id) on delete cascade,
+    intervalo integer not null,
+    ultimo_sondeo integer,
+    creado_en integer not null,
+    expira_en integer not null
+  );
+  create table ceremonias (
+    id text primary key,
+    tipo text not null,
+    reto text not null,
+    usuario_id text,
+    datos text not null default '{}',
+    expira_en integer not null
+  );
+  create table invitaciones (
+    id text primary key,
+    correo text not null,
+    papel text not null check (papel in ('equipo','probador','usuario')),
+    nota text not null default '',
+    token_hash text not null unique,
+    invitado_por text references usuarios(id) on delete set null,
+    creada_en integer not null,
+    expira_en integer not null,
+    usada_en integer,
+    usada_por text
+  );
+  create table llaves_jwt (
+    kid text primary key,
+    privada text not null,
+    publica text not null,
+    creada_en integer not null,
+    retirada_en integer
+  );
+  create table llaves_api (
+    id text primary key,
+    nombre text not null,
+    hash text not null unique,
+    alcance text not null check (alcance in ('publicar')),
+    creada_por text references usuarios(id) on delete set null,
+    creada_en integer not null,
+    usada_en integer,
+    revocada_en integer
+  );
+  create table registro (
+    id integer primary key autoincrement,
+    evento text not null,
+    usuario_id text,
+    actor_id text,
+    datos text not null default '{}',
+    ip text,
+    creado_en integer not null
+  );
+  create index registro_usuario on registro(usuario_id, creado_en);
+  `,
+  // 2: versiones, ficheros, instalaciones y opiniones
+  `
+  create table versiones (
+    id text primary key,
+    producto text not null check (producto in ('esme','esme-dev')),
+    canal text not null check (canal in ('estable','beta','dev')),
+    version text not null,
+    serie integer not null,
+    manifiesto text not null,
+    firma text not null,
+    notas text not null default '',
+    estado text not null check (estado in ('subiendo','lista','saliendo','completa','detenida','retirada')),
+    porcentaje integer not null default 0 check (porcentaje between 0 and 100),
+    autor text,
+    creada_en integer not null,
+    publicada_en integer,
+    unique (producto, canal, version),
+    unique (producto, canal, serie)
+  );
+  create table ficheros (
+    version_id text not null references versiones(id) on delete cascade,
+    nombre text not null,
+    sistema text not null,
+    sha512 text not null,
+    tamano integer not null,
+    recibido integer not null default 0,
+    primary key (version_id, nombre)
+  );
+  create index ficheros_sha on ficheros(sha512);
+  create table instalaciones (
+    id text primary key,
+    producto text not null,
+    canal text not null,
+    version text not null,
+    sistema text not null,
+    usuario_id text references usuarios(id) on delete set null,
+    primera_vez integer not null,
+    ultima_vez integer not null
+  );
+  create index instalaciones_vez on instalaciones(ultima_vez);
+  create table opiniones (
+    id text primary key,
+    usuario_id text references usuarios(id) on delete cascade,
+    tipo text not null check (tipo in ('fallo','idea','otro')),
+    texto text not null,
+    version text,
+    edicion text,
+    sistema text,
+    estado text not null default 'nueva' check (estado in ('nueva','vista','resuelta')),
+    creada_en integer not null
+  );
+  `,
+]

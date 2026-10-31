@@ -1,0 +1,228 @@
+// El panel del creador: cuánta gente hay y qué usa (cifras), las personas con su papel y su plan, las invitaciones,
+// las versiones con su tirada, el buzón, el registro y las llaves de publicar.
+import type { Cifras } from '../../cifras/cifras.ts'
+import type { Invitacion } from '../../cuentas/invitaciones.ts'
+import { NOMBRE_PAPEL } from '../../cuentas/invitaciones.ts'
+import type { LlaveApi } from '../../cuentas/llaves-api.ts'
+import type { FilaRegistro } from '../../cuentas/registro.ts'
+import { PAPELES, PLANES, type Usuario } from '../../cuentas/usuarios.ts'
+import type { OpinionConAutor } from '../../opiniones/opiniones.ts'
+import type { Fichero, Version } from '../../versiones/versiones.ts'
+import { textoEvento } from './cuenta.ts'
+import { aviso, cabecera, fecha, hace, html, NOMBRE_CANAL, NOMBRE_PRODUCTO, NOMBRE_SISTEMA, pagina, raw, tamano, type H } from './plantilla.ts'
+
+export type Pestana = 'cifras' | 'personas' | 'invitaciones' | 'versiones' | 'buzon' | 'registro' | 'llaves'
+const PESTANAS: [Pestana, string, string][] = [
+  ['cifras', 'Cifras', '/panel'], ['personas', 'Personas', '/panel/personas'], ['invitaciones', 'Invitaciones', '/panel/invitaciones'],
+  ['versiones', 'Versiones', '/panel/versiones'], ['buzon', 'Buzón', '/panel/buzon'], ['registro', 'Registro', '/panel/registro'], ['llaves', 'Llaves', '/panel/llaves'],
+]
+
+type Base = { usuario: Usuario; aviso?: { texto: string; tipo: 'bien' | 'mal' | 'info' } | null; ahora: number }
+
+function marco(b: Base, aqui: Pestana, titulo: string, cuerpo: H, extra?: { buzon?: number }): H {
+  return pagina({
+    titulo, forma: 'panel', usuario: b.usuario, aqui: 'panel',
+    cuerpo: html`
+${cabecera('Panel del creador', titulo)}
+<nav class="pestanas" aria-label="Panel">${PESTANAS.map(([id, texto, ruta]) => html`<a href="${ruta}"${id === aqui ? raw(' aria-current="page"') : ''}>${texto}${id === 'buzon' && extra?.buzon ? html` <span class="contador">${extra.buzon}</span>` : ''}</a>`)}</nav>
+${b.aviso ? aviso(b.aviso.texto, b.aviso.tipo) : ''}
+${cuerpo}`,
+  })
+}
+
+const N = new Intl.NumberFormat('es-ES')
+const n = (x: number) => N.format(x)
+
+// ——— Cifras ———
+
+export function cifras(b: Base & { c: Cifras }): H {
+  const c = b.c
+  const tiles: [string, number, string][] = [
+    ['Cuentas', c.cuentas, `${n(c.nuevas7)} nuevas en 7 días`],
+    ['Activas hoy', c.activas1, `${n(c.activas7)} en 7 días · ${n(c.activas30)} en 30`],
+    ['Instalaciones activas', c.instalaciones30, `${n(c.instalaciones7)} en los últimos 7 días`],
+    ['Esme conectadas', c.dispositivosConectados, 'sesiones de la app abiertas'],
+    ['Buzón', c.opinionesNuevas, 'opiniones sin leer'],
+  ]
+  return marco(b, 'cifras', 'Cifras', html`
+<div class="tiles">${tiles.map(([etiqueta, valor, nota]) => html`<div class="tile"><p class="tile-etiqueta">${etiqueta}</p><p class="tile-valor">${n(valor)}</p><p class="tile-nota">${nota}</p></div>`)}</div>
+<section class="tarjeta">
+  <h2>Altas por día</h2>
+  <p class="entradilla-seccion">Cuentas nuevas en los últimos 30 días (UTC).</p>
+  ${columnas(c.altasPorDia)}
+  <details class="tabla-datos"><summary>Ver como tabla</summary>${tabla(['Día', 'Altas'], c.altasPorDia.map((d) => [d.dia, n(d.n)]))}</details>
+</section>
+<div class="rejilla-2">
+  <section class="tarjeta"><h2>Por papel</h2>${barras(c.porPapel.map((x) => ({ etiqueta: NOMBRE_PAPEL[x.papel as keyof typeof NOMBRE_PAPEL] ?? x.papel, n: x.n })))}</section>
+  <section class="tarjeta"><h2>Por plan</h2>${barras(c.porPlan.map((x) => ({ etiqueta: x.plan, n: x.n })))}</section>
+  <section class="tarjeta"><h2>Instalaciones por versión</h2><p class="entradilla-seccion">Activas en 30 días.</p>${barras(c.porVersion.map((x) => ({ etiqueta: `${NOMBRE_PRODUCTO[x.producto] ?? x.producto} ${x.version}`, n: x.n })))}</section>
+  <section class="tarjeta"><h2>Instalaciones por sistema</h2><p class="entradilla-seccion">Activas en 30 días.</p>${barras(c.porSistema.map((x) => ({ etiqueta: NOMBRE_SISTEMA[x.sistema] ?? x.sistema, n: x.n })))}</section>
+</div>`, { buzon: c.opinionesNuevas })
+}
+
+/** Columnas de una sola serie: ≤ 24 px, punta redondeada de 4 px y base recta, 2 px de aire, rejilla de 1 px. */
+function columnas(datos: { dia: string; n: number }[]): H {
+  if (!datos.some((d) => d.n > 0)) return html`<p class="vacio">Aún no hay altas en estos días.</p>`
+  const W = 720, H = 200, izq = 36, abajo = 22, arriba = 18
+  const max = Math.max(...datos.map((d) => d.n))
+  const paso = max <= 5 ? 1 : max <= 10 ? 2 : max <= 50 ? 10 : max <= 100 ? 20 : Math.pow(10, Math.floor(Math.log10(max)))
+  const tope = Math.ceil(max / paso) * paso
+  const y = (v: number) => arriba + (H - arriba - abajo) * (1 - v / tope)
+  const banda = (W - izq) / datos.length
+  const ancho = Math.min(24, banda - 2)
+  const marcas: string[] = []
+  for (let v = 0; v <= tope; v += paso) marcas.push(`<line class="rejilla" x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="eje" x="${izq - 8}" y="${y(v) + 4}" text-anchor="end">${N.format(v)}</text>`)
+  const imax = datos.findIndex((d) => d.n === max)
+  const barras = datos.map((d, i) => {
+    const x = izq + banda * i + (banda - ancho) / 2, base = y(0), cima = y(d.n), r = Math.min(4, (base - cima) / 2)
+    const forma = d.n > 0 ? `<path class="columna" d="M${x} ${base}V${cima + r}Q${x} ${cima} ${x + r} ${cima}H${x + ancho - r}Q${x + ancho} ${cima} ${x + ancho} ${cima + r}V${base}Z"/>` : ''
+    const etiqueta = i === imax ? `<text class="valor" x="${x + ancho / 2}" y="${cima - 6}" text-anchor="middle">${N.format(d.n)}</text>` : ''
+    const fechaCorta = d.dia.slice(8, 10) + '/' + d.dia.slice(5, 7)
+    const eje = i % 5 === 0 || i === datos.length - 1 ? `<text class="eje" x="${x + ancho / 2}" y="${H - 6}" text-anchor="middle">${fechaCorta}</text>` : ''
+    return `<g class="punto"><rect class="diana" x="${izq + banda * i}" y="${arriba}" width="${banda}" height="${H - arriba - abajo}"/>${forma}<title>${fechaCorta}: ${N.format(d.n)} ${d.n === 1 ? 'alta' : 'altas'}</title>${etiqueta}${eje}</g>`
+  }).join('')
+  return raw(`<svg class="grafica" viewBox="0 0 ${W} ${H}" role="img" aria-label="Altas por día en los últimos ${datos.length} días; el máximo fue ${N.format(max)}">${marcas.join('')}${barras}</svg>`)
+}
+
+/** Barras horizontales con su número al final: de mayor a menor, un solo tono (es magnitud, no identidad). */
+function barras(datos: { etiqueta: string; n: number }[]): H {
+  if (!datos.length) return html`<p class="vacio">Sin datos todavía.</p>`
+  const max = Math.max(...datos.map((d) => d.n), 1)
+  const total = datos.reduce((s, d) => s + d.n, 0)
+  const ordenados = [...datos].sort((a, b) => b.n - a.n)
+  return html`<ul class="barras">${ordenados.map((d) => html`<li title="${d.etiqueta}: ${n(d.n)} (${Math.round((d.n / Math.max(total, 1)) * 100)} %)">
+  <span class="barra-etiqueta">${d.etiqueta}</span>
+  ${pista(d.n / max)}
+  <span class="barra-valor">${n(d.n)}</span>
+</li>`)}</ul>`
+}
+
+/** Una pista con su relleno, en SVG (la CSP no deja estilos en línea): base recta y punta redondeada de 4 px. */
+function pista(fraccion: number): H {
+  const pct = Math.max(0, Math.min(100, fraccion * 100))
+  if (!pct) return raw('<svg class="pista" width="100%" height="8" aria-hidden="true"><rect class="pista-fondo" width="100%" height="8" rx="4"/></svg>')
+  return raw(`<svg class="pista" width="100%" height="8" aria-hidden="true"><rect class="pista-fondo" width="100%" height="8" rx="4"/><rect class="pista-relleno" width="${pct.toFixed(2)}%" height="8" rx="4"/><rect class="pista-relleno" width="${Math.min(4, pct).toFixed(2)}${pct < 4 ? '%' : ''}" height="8"/></svg>`)
+}
+
+const tabla = (cabeza: string[], filas: (string | H)[][]): H =>
+  html`<table class="tabla"><thead><tr>${cabeza.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead><tbody>${filas.map((f) => html`<tr>${f.map((x) => html`<td>${x}</td>`)}</tr>`)}</tbody></table>`
+
+// ——— Personas ———
+
+export function personas(b: Base & { lista: (Usuario & { dispositivos: number })[]; q: string; total: number }): H {
+  return marco(b, 'personas', 'Personas', html`
+<form method="get" action="/panel/personas" class="buscador"><input type="search" name="q" value="${b.q}" placeholder="Buscar por correo o nombre" aria-label="Buscar"><button class="boton boton-suave" type="submit">Buscar</button></form>
+<p class="letra-pequena">${b.q ? `${n(b.lista.length)} de ${n(b.total)} cuentas` : `${n(b.total)} cuentas`}. El papel decide qué canales ve cada persona; Esme Dev solo la ven el equipo y tú.</p>
+<div class="tabla-envoltura"><table class="tabla tabla-personas">
+<thead><tr><th scope="col">Persona</th><th scope="col">Alta</th><th scope="col">Última vez</th><th scope="col">Esme</th><th scope="col">Papel, plan y estado</th></tr></thead>
+<tbody>${b.lista.map((u) => html`<tr>
+  <td><p>${u.nombre}</p><p class="letra-pequena">${u.correo}</p></td>
+  <td>${fecha(u.creada_en, true)}</td>
+  <td>${hace(u.ultima_vez, b.ahora)}</td>
+  <td>${n(u.dispositivos)}</td>
+  <td>${u.papel === 'creador' ? html`<span class="etiqueta">Creador</span>` : html`<form method="post" action="/panel/personas/${u.id}" class="fila-formulario">
+    <select name="papel" aria-label="Papel">${PAPELES.filter((p) => p !== 'creador').map((p) => html`<option value="${p}"${p === u.papel ? raw(' selected') : ''}>${NOMBRE_PAPEL[p]}</option>`)}</select>
+    <select name="plan" aria-label="Plan">${PLANES.map((p) => html`<option value="${p}"${p === u.plan ? raw(' selected') : ''}>${p}</option>`)}</select>
+    <select name="estado" aria-label="Estado"><option value="activa"${u.estado === 'activa' ? raw(' selected') : ''}>activa</option><option value="suspendida"${u.estado === 'suspendida' ? raw(' selected') : ''}>suspendida</option></select>
+    <button class="boton boton-suave boton-pequeno" type="submit">Guardar</button>
+  </form>`}</td>
+</tr>`)}</tbody></table></div>`)
+}
+
+// ——— Invitaciones ———
+
+export function invitaciones(b: Base & { lista: Invitacion[] }): H {
+  const estado = (i: Invitacion) => (i.usada_en ? `usada ${hace(i.usada_en, b.ahora)}` : b.ahora >= i.expira_en ? 'caducada' : `pendiente (caduca ${hace(i.expira_en, b.ahora).replace('hace ', 'en ')})`)
+  return marco(b, 'invitaciones', 'Invitaciones', html`
+<section class="tarjeta">
+  <h2>Invitar a alguien</h2>
+  <p class="entradilla-seccion">Le llega un correo con un enlace de un solo uso (7 días). Si ya tiene cuenta, sube de papel; nunca baja.</p>
+  <form method="post" action="/panel/invitaciones" class="pila">
+    <div class="rejilla-2">
+      <label class="campo"><span>Correo</span><input type="email" name="correo" required maxlength="254"></label>
+      <label class="campo"><span>Entra como</span><select name="papel"><option value="equipo">parte del equipo (ve Esme Dev)</option><option value="probador">probador (ve la beta)</option><option value="usuario">usuario</option></select></label>
+    </div>
+    <label class="campo"><span>Nota (opcional)</span><input type="text" name="nota" maxlength="300" placeholder="Para que pruebes el Taller nuevo"></label>
+    <div class="fila-botones"><button class="boton boton-primario" type="submit">Mandar la invitación</button></div>
+  </form>
+</section>
+<section class="tarjeta"><h2>Mandadas</h2>
+${b.lista.length ? tabla(['Para', 'Papel', 'Cuándo', 'Estado'], b.lista.map((i) => [i.correo, NOMBRE_PAPEL[i.papel], fecha(i.creada_en), estado(i)])) : html`<p class="vacio">Aún no has invitado a nadie.</p>`}
+</section>`)
+}
+
+// ——— Versiones ———
+
+export function versiones(b: Base & { lista: (Version & { ficheros: Fichero[] })[] }): H {
+  const grupos = new Map<string, (Version & { ficheros: Fichero[] })[]>()
+  for (const v of b.lista) grupos.set(`${v.producto}/${v.canal}`, [...(grupos.get(`${v.producto}/${v.canal}`) ?? []), v])
+  const ESTADO: Record<string, string> = { subiendo: 'subiendo ficheros', lista: 'lista para salir', saliendo: 'saliendo', completa: 'publicada', detenida: 'detenida', retirada: 'retirada' }
+  return marco(b, 'versiones', 'Versiones', html`
+<p class="letra-pequena">Se publican con <code>node scripts/esme-versiones.mjs publicar</code> y salen poco a poco: cada instalación cae siempre del mismo lado de la tirada. Detener frena a quien aún no la tiene; retirar la quita de todas partes.</p>
+${grupos.size ? [...grupos].map(([clave, vs]) => {
+    const [producto, canal] = clave.split('/')
+    return html`<section class="tarjeta"><h2>${NOMBRE_PRODUCTO[producto] ?? producto} · ${NOMBRE_CANAL[canal] ?? canal}</h2>
+<ul class="lista">${vs.map((v) => html`<li class="fila fila-version">
+  <div class="fila-texto">
+    <p><strong>${v.version}</strong> <span class="etiqueta ${v.estado === 'saliendo' || v.estado === 'completa' ? 'etiqueta-viva' : 'etiqueta-suave'}">${ESTADO[v.estado]}${v.estado === 'saliendo' ? ` al ${v.porcentaje} %` : ''}</span></p>
+    <p class="letra-pequena">serie ${v.serie} · ${v.ficheros.length} ficheros (${tamano(v.ficheros.reduce((s, f) => s + f.tamano, 0))}) · subida ${hace(v.creada_en, b.ahora)}${v.ficheros.some((f) => !f.recibido) ? ` · faltan ${v.ficheros.filter((f) => !f.recibido).length}` : ''}</p>
+    ${v.estado === 'saliendo' ? html`<div class="tirada" title="${v.porcentaje} % de las instalaciones">${pista(v.porcentaje / 100)}</div>` : ''}
+  </div>
+  <div class="acciones">
+    ${['lista', 'saliendo', 'detenida'].includes(v.estado) ? html`<form method="post" action="/panel/versiones/${v.id}/salida" class="fila-formulario">
+      <select name="porcentaje" aria-label="Porcentaje">${[1, 5, 10, 25, 50, 100].filter((p) => p > (v.estado === 'saliendo' ? v.porcentaje : 0) || v.estado !== 'saliendo').map((p) => html`<option value="${p}">${p === 100 ? 'a todos' : `al ${p} %`}</option>`)}</select>
+      <button class="boton boton-pequeno" type="submit">${v.estado === 'detenida' ? 'Reanudar' : v.estado === 'lista' ? 'Sacar' : 'Ampliar'}</button>
+    </form>` : ''}
+    ${v.estado === 'saliendo' || v.estado === 'completa' ? html`<form method="post" action="/panel/versiones/${v.id}/detener"><button class="boton boton-suave boton-pequeno" type="submit">Detener</button></form>` : ''}
+    ${v.estado !== 'retirada' ? html`<form method="post" action="/panel/versiones/${v.id}/retirar" data-confirmar="¿Retirar la ${v.version}? Nadie más podrá descargarla ni actualizar a ella."><button class="boton boton-peligro boton-pequeno" type="submit">Retirar</button></form>` : ''}
+  </div>
+</li>`)}</ul></section>`
+  }) : html`<section class="tarjeta"><p class="vacio">Aún no hay versiones. Crea una llave de publicar (pestaña Llaves) y usa el script.</p></section>`}`)
+}
+
+// ——— Buzón ———
+
+export function buzon(b: Base & { lista: OpinionConAutor[] }): H {
+  const TIPO: Record<string, string> = { fallo: 'Fallo', idea: 'Idea', otro: 'Otra cosa' }
+  return marco(b, 'buzon', 'Buzón', html`
+${b.lista.length ? html`<ul class="lista buzon">${b.lista.map((o) => html`<li class="fila opinion opinion-${o.estado}">
+  <div class="fila-texto">
+    <p><span class="etiqueta ${o.tipo === 'fallo' ? 'etiqueta-alerta' : 'etiqueta-suave'}">${TIPO[o.tipo]}</span> <span class="letra-pequena">${o.nombre ?? 'Cuenta borrada'}${o.correo ? ` · ${o.correo}` : ''} · ${hace(o.creada_en, b.ahora)}${o.version ? ` · ${NOMBRE_PRODUCTO[o.edicion ?? 'esme'] ?? o.edicion} ${o.version}` : ''}${o.sistema ? ` · ${NOMBRE_SISTEMA[o.sistema] ?? o.sistema}` : ''}</span></p>
+    <p class="opinion-texto">${o.texto}</p>
+  </div>
+  <form method="post" action="/panel/buzon/${o.id}" class="fila-formulario">
+    ${o.estado !== 'vista' ? html`<button class="boton boton-suave boton-pequeno" type="submit" name="estado" value="vista">Vista</button>` : ''}
+    ${o.estado !== 'resuelta' ? html`<button class="boton boton-pequeno" type="submit" name="estado" value="resuelta">Resuelta</button>` : html`<button class="boton boton-suave boton-pequeno" type="submit" name="estado" value="nueva">Reabrir</button>`}
+  </form>
+</li>`)}</ul>` : html`<section class="tarjeta"><p class="vacio">El buzón está vacío. Lo que la gente cuente desde Esme llegará aquí.</p></section>`}`, { buzon: b.lista.filter((o) => o.estado === 'nueva').length })
+}
+
+// ——— Registro ———
+
+export function registro(b: Base & { lista: (FilaRegistro & { correo: string | null })[] }): H {
+  return marco(b, 'registro', 'Registro', html`
+<p class="letra-pequena">Lo último que ha pasado en el Faro. Nunca guarda códigos ni secretos.</p>
+<div class="tabla-envoltura">${tabla(['Cuándo', 'Quién', 'Qué', 'IP'], b.lista.map((f) => [fecha(f.creado_en), f.correo ?? (f.actor_id?.startsWith('llave:') ? 'llave de publicar' : '—'), textoEvento(f), f.ip ?? '—']))}</div>`)
+}
+
+// ——— Llaves de publicar ———
+
+export function llavesApi(b: Base & { lista: LlaveApi[]; nueva?: string | null }): H {
+  return marco(b, 'llaves', 'Llaves de publicar', html`
+${b.nueva ? html`<section class="tarjeta tarjeta-destacada">
+  <h2>Tu llave nueva</h2>
+  <p class="entradilla-seccion">Cópiala ahora: no se vuelve a enseñar. Va en la variable <code>FARO_LLAVE</code> del script (o en un secreto de GitHub Actions), nunca en el repositorio.</p>
+  <div class="copiable"><code id="llave-nueva">${b.nueva}</code><button class="boton boton-pequeno" type="button" data-copiar="#llave-nueva">Copiar</button></div>
+</section>` : ''}
+<section class="tarjeta">
+  <h2>Crear una llave</h2>
+  <p class="entradilla-seccion">Una llave solo puede subir versiones y mover su tirada. Lo que es auténtico lo decide tu firma: con una llave robada no se puede fabricar una versión que Esme instale.</p>
+  <form method="post" action="/panel/llaves" class="fila-formulario"><input type="text" name="nombre" required maxlength="60" placeholder="GitHub Actions" aria-label="Nombre de la llave"><button class="boton boton-primario" type="submit">Crear</button></form>
+</section>
+<section class="tarjeta"><h2>Tus llaves</h2>
+${b.lista.length ? html`<ul class="lista">${b.lista.map((l) => html`<li class="fila">
+  <div class="fila-texto"><p>${l.nombre}${l.revocada_en ? html` <span class="etiqueta etiqueta-suave">revocada</span>` : ''}</p><p class="letra-pequena">creada ${hace(l.creada_en, b.ahora)} · ${l.usada_en ? `usada ${hace(l.usada_en, b.ahora)}` : 'sin usar'}</p></div>
+  ${l.revocada_en ? '' : html`<form method="post" action="/panel/llaves/${l.id}/revocar" data-confirmar="¿Revocar «${l.nombre}»? Lo que la use dejará de poder publicar."><button class="boton boton-peligro boton-pequeno" type="submit">Revocar</button></form>`}
+</li>`)}</ul>` : html`<p class="vacio">Ninguna todavía.</p>`}
+</section>`)
+}
