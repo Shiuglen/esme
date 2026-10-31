@@ -1,10 +1,11 @@
 // La pieza de la interfaz v1 en marcha (?pieza=oficio&plantilla=esme.casa.despacho): el mismo OficioApp de la app, con
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { MotorTaller, TareaTaller } from '../lib/bridge'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { conCapa, pielDelOficio } from '../v1/caracter-oficio'
+import { EVENTO_INTERFAZ, leerPlantilla } from '../v1/interfaz'
 import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
 import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
@@ -41,7 +42,9 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
 export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const q = new URLSearchParams(location.search)
   const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
-  const plantilla = PLANTILLAS_CASA.find((p) => p.id === q.get('plantilla')) ?? PLANTILLAS_CASA[0]
+  const [plId, setPlId] = useState(q.get('plantilla') ?? 'esme.casa.esme')
+  useEffect(() => { const f = () => setPlId(leerPlantilla()); addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [])
+  const plantilla = PLANTILLAS_CASA.find((p) => p.id === plId) ?? PLANTILLAS_CASA[0]
   // &capa: una capa de usuario de ejemplo (más compacta, otra palabra, un miembro menos) para ver que las capas funcionan
   const capa = q.get('capa') !== null ? { densidad: 'compacta' as const, vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } : {}
   const car = conCapa(plantilla.caracter, capa)

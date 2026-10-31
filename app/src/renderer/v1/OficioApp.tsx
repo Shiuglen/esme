@@ -11,7 +11,8 @@ import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
 import { debeVerBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida } from './interfaz'
-import { Bienvenida } from './Bienvenida'
+import { Arranque } from './Arranque'
+import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
 import { Personaje } from './Personaje'
@@ -101,9 +102,7 @@ export function OficioApp(p: PropsOficio) {
                 className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
             ))}
           </nav>
-          {bienvenida ? <Bienvenida plantillas={p.plantillas} plantilla={p.plantilla} motores={p.motores.filter((m) => m.instalado).length} pasoInicial={p.bienvenida ?? 0}
-              onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }} onTienda={() => { setBienvenida(null); setSeccion('__tienda') }} onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
-            : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
+          {seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
                 arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
@@ -116,6 +115,13 @@ export function OficioApp(p: PropsOficio) {
 
         <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} car={car} />
       </div>
+      {bienvenida && (
+        <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motores.filter((m) => m.instalado).length}
+          {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
+          onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }}
+          onTienda={() => { setBienvenida(null); setSeccion('__tienda') }}
+          onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
+      )}
     </div>
   )
 }
