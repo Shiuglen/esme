@@ -6,6 +6,7 @@ import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
+import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
 
 const AHORA = Date.now(), MIN = 60_000
@@ -47,7 +48,9 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
         onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
         {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
-        vista={({ vista }) => <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
+        vista={({ vista }) => vista === 'esme.lienzo'
+          ? <LienzoDeOficio plantilla={plantilla.id} tareas={TAREAS} onLanzar={async () => 'c'} onAbrirTarea={() => {}} />
+          : <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )
 }

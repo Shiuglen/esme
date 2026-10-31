@@ -6,7 +6,7 @@ import { posicionLanzador } from './posicion'
 
 export const ATAJO_LANZADOR = 'CommandOrControl+Shift+Space'
 
-export function registrarLanzador(o: { preload: string; abrirEsme(x: { seccion?: string; pregunta?: string }): void; encargar(texto: string, etiquetas?: string[]): Promise<{ titulo: string; agente: string }> }) {
+export function registrarLanzador(o: { preload: string; abrirEsme(x: { seccion?: string; pregunta?: string }): void; encargar(texto: string, etiquetas?: string[]): Promise<{ id: string; titulo: string; agente: string }> }) {
   let v: BrowserWindow | null = null
   const crear = () => {
     v = new BrowserWindow({ width: 760, height: 520, frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false, hasShadow: false,

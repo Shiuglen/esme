@@ -33,6 +33,7 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
+import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
 import { Proyectos } from './proyectos/Proyectos'
 import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
@@ -266,10 +267,11 @@ export function App() {
   // una cita enfoca su recuerdo en tu mente sin salir de donde estás (la mente está siempre de fondo)
   const enfocarRecuerdo = (id: string) => { setEnfocado(id); redRef.current?.enfocar(id) }
   // encargar desde la paleta: el mismo camino que el lanzador (el agente que mejor ha trabajado, en una copia aislada)
-  const encargarDesdePaleta = async (t: string, etiquetas?: string[]) => {
-    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string, e?: string[]): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t, etiquetas)
+  const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => {
+    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string, e?: string[]): Promise<{ ok: boolean; error?: string; id?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t, etiquetas)
     if (r?.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { action: { label: 'Ver', onClick: () => ir('taller') } })
     else toast.error(r?.error ?? 'No se pudo encargar.')
+    return r?.ok ? r.id ?? null : null
   }
 
   useHalos()
@@ -342,6 +344,7 @@ export function App() {
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
             onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes')
+            : vista === 'esme.lienzo' ? <LienzoDeOficio plantilla={plantilla.id} tareas={tl.tareas} onLanzar={encargarDesdePaleta} onAbrirTarea={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} />
             : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller')} />
       </div>
       <Paleta abierta={paleta} onCerrar={() => setPaleta(false)} onIr={ir} onPreguntar={preguntar}
