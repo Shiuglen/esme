@@ -214,7 +214,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
       {/* Esme vive aquí: su punto, la barra de órdenes y lo que te necesita */}
       <div className="absolute top-2 left-1/2 w-[min(580px,52vw)] -translate-x-1/2 max-md:static max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:translate-x-0">
         <div className="flex h-10 items-center gap-3 rounded-full border border-linea bg-s1 px-4 shadow-flotante focus-within:border-acento">
-          <span role="img" className="-ml-1.5 grid place-items-center" aria-label={GESTO_DICHO[gesto]}><Personaje gesto={gesto} /></span>
+          <span role="img" className="-ml-1.5 grid place-items-center" aria-label={GESTO_DICHO[gesto]}><Personaje gesto={gesto} forma={p.caracter?.personaje} /></span>
           <input ref={campo} value={texto} aria-label="Pide algo a Esme"
             onChange={(e) => { setTexto(e.target.value); setMenu(e.target.value.startsWith('/') ? 'ordenes' : null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') enviar(); if (e.key === 'Escape') { setMenu(null); setTexto('') } }}

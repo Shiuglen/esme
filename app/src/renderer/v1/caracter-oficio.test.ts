@@ -72,3 +72,23 @@ describe('el oficio viste la piel: la misma Esme, otra app', () => {
     expect(pielDelOficio({ ...PIEL_BASE, movimiento: 'nada' }, { ...CARACTER_ESME, movimiento: 'vivo' }).movimiento).toBe('nada')
   })
 })
+
+describe('la forma de Esme (personaje) es parte del carácter, no fija en el núcleo', () => {
+  it('si la plantilla no la trae, el carácter no lleva personaje (sigue limpio para el kit)', () => {
+    const r = leerCaracter({ letra: 'editorial' })
+    expect(r.errores).toEqual([])
+    expect(r.caracter).not.toHaveProperty('personaje')
+  })
+  it('la plantilla puede declararla, y una forma inválida se avisa (nunca se aplica)', () => {
+    expect(leerCaracter({ personaje: 'luz' }).caracter.personaje).toBe('luz')
+    const mala = leerCaracter({ personaje: 'dragon' })
+    expect(mala.caracter).not.toHaveProperty('personaje')
+    expect(mala.errores.join(' ')).toMatch(/personaje/)
+  })
+  it('la capa del usuario la cambia, y null vuelve a la de casa', () => {
+    const base = leerCaracter({ personaje: 'gota' }).caracter
+    expect(conCapa(base, { personaje: 'trazo' }).personaje).toBe('trazo')
+    expect(conCapa(base, { personaje: null })).not.toHaveProperty('personaje')
+    expect(conCapa(base, {}).personaje).toBe('gota')   // sin capa, la de la plantilla
+  })
+})
