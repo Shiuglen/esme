@@ -7,7 +7,7 @@
 import { Almacen } from './almacen'
 import { encargoDeHilo, notasDelMensaje } from './contexto'
 import { eventosDeTarea, pasosDePlan, type TareaVista } from './hilo-de-tareas'
-import type { Autor, EstadoProyecto, EventoProyecto, Hilo } from './modelo'
+import { QUIETOS, VIVOS, type Autor, type EstadoProyecto, type EventoProyecto, type Hilo } from './modelo'
 import { llevadoPor, llevaTodo, planificar, testigosPara } from './plan'
 import { aplicar } from './reductor'
 
@@ -37,6 +37,22 @@ export type Despertar =
   | { tipo: 'decidido'; decision: string }
 
 export class ErrorProyecto extends Error {}
+
+/** Si un efecto tiene sentido ahora: parar lo que no ha acabado; volver a poner en cola lo que falló o paraste. */
+function efectoCabe(e: EstadoProyecto, x: EventoProyecto): boolean {
+  if (x.tipo !== 'hilo-estado') return true
+  const h = e.hilos[x.hilo]
+  return !!h && (x.estado === 'parado' ? !QUIETOS.includes(h.estado) : h.estado === 'fallido' || h.estado === 'parado')
+}
+
+/** Los eventos que hace la opción elegida de una decisión abierta (nada, para cualquier otro evento). */
+function efectosDe(e: EstadoProyecto, ev: EventoProyecto): EventoProyecto[] {
+  if (ev.tipo !== 'decidido' || ev.elegida === undefined) return []
+  const d = e.decisiones[ev.decision]
+  if (d?.estado !== 'abierta') return []
+  return (d.opciones[ev.elegida]?.efectos ?? []).map((x): EventoProyecto =>
+    x.tipo === 'ajuste' ? { ...x, por: ev.quien } : x.tipo === 'nota' ? { ...x, autor: ev.quien } : x)
+}
 
 export class Director {
   private readonly almacen: Almacen
@@ -85,12 +101,23 @@ export class Director {
   hacer(id: string, eventos: EventoProyecto[]): EstadoProyecto {
     let e = this.almacen.estado(id)
     if (!e) throw new ErrorProyecto(`No hay un proyecto «${id}».`)
-    for (const [i, ev] of eventos.entries()) {
-      const tras = aplicar(e, { ...ev, n: e.ignorados + i, ts: e.ultimo })
-      if (tras.ignorados > e.ignorados) throw new ErrorProyecto(`No se puede apuntar «${ev.tipo}»${'id' in ev && ev.id ? ` («${ev.id}»)` : ''}: no casa con el proyecto (un id repetido, algo que no existe o un valor fuera de rango).`)
-      e = tras
+    const prueba = (ev: EventoProyecto) => { const tras = aplicar(e!, { ...ev, n: 0, ts: e!.ultimo }); const vale = tras.ignorados === e!.ignorados; if (vale) e = tras; return vale }
+    const todos: EventoProyecto[] = []
+    for (const ev of eventos) {
+      const efectos = efectosDe(e, ev)
+      if (!prueba(ev)) throw new ErrorProyecto(`No se puede apuntar «${ev.tipo}»${'id' in ev && ev.id ? ` («${ev.id}»)` : ''}: no casa con el proyecto (un id repetido, algo que no existe o un valor fuera de rango).`)
+      todos.push(ev)
+      // lo que hace la opción elegida va detrás, en el mismo lote; lo que ya no se puede cumplir (parar un hilo que acabó,
+      // volver a poner en cola uno que trabaja) se deja
+      for (const x of efectos) if (efectoCabe(e, x) && prueba(x)) todos.push(x)
     }
-    const tras = this.anotar(id, eventos)
+    const antes = this.almacen.estado(id)!
+    const tras = this.anotar(id, todos)
+    // parar un hilo vivo es parar también a su agente
+    for (const x of todos) {
+      const viva = x.tipo === 'hilo-estado' && x.estado === 'parado' && VIVOS.includes(antes.hilos[x.hilo]?.estado) ? antes.hilos[x.hilo].tareas.at(-1) : undefined
+      if (viva && this.taller.tarea(viva)) void this.taller.parar(viva).catch(() => {})
+    }
     for (const ev of eventos) {
       if (ev.tipo === 'mensaje' && ev.por.tipo === 'persona' && 'proyecto' in ev.a) this.despertar(id, { tipo: 'mensaje', id: ev.id })
       if (ev.tipo === 'decidido') this.despertar(id, { tipo: 'decidido', decision: ev.decision })
@@ -173,12 +200,10 @@ export class Director {
     if (t) await this.alCambiarTarea(t, { avanzar: false })
   }
 
-  /** Para un hilo (su tarea viva, si la tiene). */
-  async pararHilo(id: string, hid: string): Promise<EstadoProyecto> {
-    const h = this.hilo(id, hid)
-    const viva = h.tareas.at(-1)
-    if (viva && this.taller.tarea(viva)) await this.taller.parar(viva)
-    return this.hacer(id, [{ tipo: 'hilo-estado', hilo: hid, estado: 'parado', motivo: 'lo paraste' }])
+  /** Para un hilo (y a su agente, si trabaja: lo hace `hacer`). */
+  async pararHilo(id: string, hid: string, motivo = 'lo paraste'): Promise<EstadoProyecto> {
+    this.hilo(id, hid)
+    return this.hacer(id, [{ tipo: 'hilo-estado', hilo: hid, estado: 'parado', motivo }])
   }
 
   /** Vuelve a poner en la cola un hilo que falló o paraste: el plan lo arrancará con una tarea nueva. */

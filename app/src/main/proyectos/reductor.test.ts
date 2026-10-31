@@ -150,6 +150,17 @@ describe('las decisiones', () => {
     const e = reducir(leidos([nace, pide, { tipo: 'decidido', decision: 'd1', elegida: 0, quien: OPERADOR }, { tipo: 'decidido', decision: 'd1', elegida: 1, quien: OPERADOR }]))!
     expect(e.decisiones.d1).toMatchObject({ estado: 'elegida', elegida: 0, quien: OPERADOR, cuando: 1002 }); expect(e.ignorados).toBe(1)
   })
+  it('cada opción guarda lo que hace al elegirla, y solo lo que se puede cumplir', () => {
+    const conEfectos: EventoProyecto = { tipo: 'decision', id: 'd9', pregunta: '¿Arranco «a»?', recomendada: 0, por: COORD, opciones: [
+      { etiqueta: 'Sí', consecuencia: 'Arranca' },
+      { etiqueta: 'No', consecuencia: 'Se para', efectos: [{ tipo: 'hilo-estado', hilo: 'a', estado: 'parado', motivo: 'dijiste que no' }, { tipo: 'hilo-estado', hilo: 'zeta', estado: 'parado' },
+        { tipo: 'hilo-estado', hilo: 'a', estado: 'hecho' } as never, { tipo: 'hilo', id: 'x' } as never, { tipo: 'nota', tema: 'plan', texto: 'Sin «a»' }, { tipo: 'nota', tema: ' ', texto: 'x' },
+        { tipo: 'ajuste', cambios: { cupo: 1 } }, { tipo: 'ajuste', cambios: [] } as never, null as never] },
+    ] }
+    const e = reducir(leidos([nace, { tipo: 'hilo', id: 'a', titulo: 'A', encargo: 'a', por: OPERADOR }, conEfectos]))!
+    expect(e.decisiones.d9.opciones[0]).toEqual({ etiqueta: 'Sí', consecuencia: 'Arranca' })
+    expect(e.decisiones.d9.opciones[1].efectos).toEqual([{ tipo: 'hilo-estado', hilo: 'a', estado: 'parado', motivo: 'dijiste que no' }, { tipo: 'nota', tema: 'plan', texto: 'Sin «a»' }, { tipo: 'ajuste', cambios: { cupo: 1 } }])
+  })
   it('sin opción elegida, la decisión se retira', () => {
     expect(reducir(leidos([nace, pide, { tipo: 'decidido', decision: 'd1', quien: COORD }]))!.decisiones.d1.estado).toBe('retirada')
   })

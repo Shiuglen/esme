@@ -1,13 +1,26 @@
 // El reductor del proyecto: de su registro a lo que se enseña. Puro y determinista: el mismo registro da siempre el
 // mismo proyecto, en cualquier aparato. Lo que no se puede aplicar (un tipo del futuro, un hilo que no existe, un valor
 // imposible) no rompe nada: se cuenta en `ignorados` y se sigue. Sin dependencias de Node.
-import { AUTONOMIAS, ESTADOS_HILO, type Autonomia, type Decision, type EstadoProyecto, type EventoLeido, type EventoProyecto, type Hilo, type Paso, type Proyecto, type Resultado, type Uso } from './modelo'
+import { AUTONOMIAS, ESTADOS_HILO, type Autonomia, type Decision, type Efecto, type EstadoProyecto, type EventoLeido, type EventoProyecto, type Hilo, type Paso, type Proyecto, type Resultado, type Uso } from './modelo'
 
 export const CUPO_CASA = 3
 export const CUPO_MAX = 16
 const MAX_PASOS = 50
 const MAX_FICHEROS = 500
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
+/** Los efectos de una opción que se pueden cumplir (los de un hilo que no existe, o de un tipo que no es un efecto, no). */
+function efectosDe(v: unknown, e: EstadoProyecto): Efecto[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((x): Efecto[] => {
+    if (!x || typeof x !== 'object') return []
+    if (x.tipo === 'hilo-estado' && e.hilos[x.hilo] && (x.estado === 'parado' || x.estado === 'en-cola'))
+      return [{ tipo: 'hilo-estado', hilo: x.hilo, estado: x.estado, ...(typeof x.motivo === 'string' && x.motivo ? { motivo: x.motivo } : {}) }]
+    if (x.tipo === 'ajuste' && x.cambios && typeof x.cambios === 'object' && !Array.isArray(x.cambios)) return [{ tipo: 'ajuste', cambios: { ...x.cambios } }]
+    if (x.tipo === 'nota' && typeof x.tema === 'string' && x.tema.trim() && typeof x.texto === 'string') return [{ tipo: 'nota', tema: x.tema, texto: x.texto }]
+    return []
+  })
+}
+
 export const ESTADOS_PROYECTO: readonly Proyecto['estado'][] = ['activo', 'pausado', 'hecho', 'archivado']
 
 const textos = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean))] : []
@@ -157,7 +170,7 @@ function aplicarEn(e: EstadoProyecto, ev: EventoLeido): boolean {
       if (!ev.id || e.decisiones[ev.id] || !ev.pregunta?.trim() || ops.length < 2 || ops.length > 4) return false
       if (!Number.isInteger(ev.recomendada) || ev.recomendada < 0 || ev.recomendada >= ops.length) return false
       if (ev.hilo !== undefined && !e.hilos[ev.hilo]) return false
-      const d: Decision = { id: ev.id, pregunta: ev.pregunta.trim(), opciones: ops.map((o) => ({ etiqueta: o.etiqueta.trim(), consecuencia: (o.consecuencia ?? '').trim() })),
+      const d: Decision = { id: ev.id, pregunta: ev.pregunta.trim(), opciones: ops.map((o) => ({ etiqueta: o.etiqueta.trim(), consecuencia: (o.consecuencia ?? '').trim(), ...(efectosDe(o.efectos, e).length ? { efectos: efectosDe(o.efectos, e) } : {}) })),
         recomendada: ev.recomendada, ...(ev.motivo ? { motivo: ev.motivo } : {}), ...(ev.hilo ? { hilo: ev.hilo } : {}), bloquea: ev.bloquea === true, por: ev.por, ts, estado: 'abierta' }
       e.decisiones[ev.id] = d
       return true
