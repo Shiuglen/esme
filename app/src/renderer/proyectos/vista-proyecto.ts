@@ -2,7 +2,7 @@
 // conversación con la coordinadora y lo que puedes hacer con cada hilo. Las reglas viven en main/proyectos (el plan, el
 // testigo): aquí solo se cuentan en palabras, para que la página no tenga que saberlas.
 // Puro, sin dependencias de Node.
-import type { Asunto } from '../../main/proyectos/bandeja'
+import { URGENCIA, type Asunto } from '../../main/proyectos/bandeja'
 import type { Autonomia, Autor, Decision, EstadoHilo, EstadoProyecto, Hilo, Mensaje } from '../../main/proyectos/modelo'
 import { QUIETOS } from '../../main/proyectos/modelo'
 import { llevadoPor, type Plan } from '../../main/proyectos/plan'
@@ -144,3 +144,15 @@ export function accionesDe(e: EstadoProyecto, id: string): Accion[] {
   if (h.tareas.length && h.estado !== 'hecho' && h.estado !== 'fallido' && h.estado !== 'parado') a.push('taller')
   return a
 }
+
+/** Lo que de verdad te necesita de un proyecto (la misma cuenta que la lista): lo que puede esperar no entra. */
+export const necesitan = (b: Asunto[]) => b.filter((a) => a.urgencia <= URGENCIA.revisar)
+
+/** Quita lo que «Hoy» ya te pide por su lado: un hilo que te espera es una tarea del Taller con su permiso, y ese permiso
+ *  ya sale en Hoy con sus botones de verdad. Manda la última tarea del hilo (las de antes ya no piden nada). */
+export const sinRepetir = (b: Asunto[], e: EstadoProyecto, yaEnHoy: ReadonlySet<string>) =>
+  b.filter((a) => {
+    if (a.tipo !== 'te-espera') return true
+    const ultima = e.hilos[a.hilo]?.tareas.at(-1)
+    return !(ultima && yaEnHoy.has(ultima))
+  })

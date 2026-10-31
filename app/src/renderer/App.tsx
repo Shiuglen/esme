@@ -34,6 +34,10 @@ import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
 import { Proyectos } from './proyectos/Proyectos'
+import { AvisosProyectos } from './proyectos/AvisosProyectos'
+import { proyectos as apiProyectos } from './proyectos/api'
+import { useAvisosProyectos } from './proyectos/usar-proyecto'
+import { asuntosDe } from './v1/asuntos'
 import { EVENTO_INTERFAZ, leerInterfaz, leerPlantilla } from './v1/interfaz'
 import { PLANTILLAS_CASA } from './v1/plantillas-casa'
 import { Hoja, type Origen } from './shell/Hoja'
@@ -95,6 +99,11 @@ export function App() {
   const [pensando, setPensando] = useState(false)
   const tl = useTaller()
   const [focoTaller, setFocoTaller] = useState<{ id: string; n: number } | null>(null)
+  // Proyectos: lo que te necesita de ellos va a «Hoy» de Oficio, y desde ahí se abre el proyecto
+  const avisosProyectos = useAvisosProyectos(apiProyectos)
+  // un hilo que te espera es una tarea con su permiso, y ese permiso ya sale en Hoy: no se repite en «De tus proyectos»
+  const yaEnHoy = useMemo(() => new Set(asuntosDe(tl.tareas).filter((a) => a.estado === 'te-necesita').map((a) => a.id)), [tl.tareas])
+  const [proyectoPedido, setProyectoPedido] = useState<{ id: string; n: number } | null>(null)
   const vistas = useRef(new Map<string, TareaTaller>())
   const seccionRef = useRef(seccion); seccionRef.current = seccion
   const [memoria, setMemoria] = useState(true)
@@ -297,7 +306,7 @@ export function App() {
   }
   // Proyectos: sus hilos son tareas del Taller; abrir una la lleva al Taller (en Oficio, a su documento)
   const proyectosDe = (abrir: (tarea: string) => void) => (
-    <div className="h-full overflow-y-auto"><Proyectos onTaller={abrir} elegirCarpeta={() => bridge.taller.carpeta()} motores={tl.motores} /></div>)
+    <div className="h-full overflow-y-auto"><Proyectos onTaller={abrir} elegirCarpeta={() => bridge.taller.carpeta()} motores={tl.motores} abrir={proyectoPedido} /></div>)
 
   // Dónde va cada hoja, qué tapa de tu mente (para que la cámara la encuadre en el resto) y cuánto se atenúa la mente
   // (el sitio libre depende de cómo navega la piel: leyenda, riel o muelle — shell/marcos.ts)
@@ -330,6 +339,8 @@ export function App() {
           onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
+          avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
+            onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes')
             : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller')} />
       </div>
