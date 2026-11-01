@@ -5,6 +5,7 @@ import type { MotorTaller, TareaTaller } from '../lib/bridge'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { pielDelOficio } from '../v1/caracter-oficio'
+import { Tienda } from '../paginas/TiendaVista'
 import { componer, type CapaPlantilla } from '../v1/taller-plantilla'
 import { EVENTO_INTERFAZ, leerPlantilla } from '../v1/interfaz'
 import { vestirApp } from '../tinta/vestir'
@@ -61,6 +62,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const [capa, setCapa] = useState<CapaPlantilla>(q.get('capa') !== null ? { caracter: { densidad: 'compacta', vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } } : {})
   const car = componer(plantilla, capa).caracter
   useEffect(() => { vestirApp(pielDelOficio(PIEL_BASE, car), tema) }, [tema, car])
+  // la Tienda real dentro de Oficio (deja de ser un marcador): un `pieles` simulado que re-viste al probar un diseño
+  const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
       <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
@@ -72,6 +75,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
         {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
         vista={({ vista }) => vista === 'esme.lienzo'
           ? <LienzoDeOficio plantilla={plantilla.id} tareas={TAREAS} onLanzar={async () => 'c'} onAbrirTarea={() => {}} />
+          : vista === 'esme.tienda'
+          ? <Tienda tema={tema} pieles={pielesLab} />
           : <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )

@@ -25,6 +25,18 @@ export function manifiestoDe(p: PlantillaCasa): PlantillaCasa {
   return p
 }
 
+/**
+ * La plantilla activa, sin un solo fotograma de otra: se busca en casa + lo instalado; si es una local que el almacén
+ * aún no ha cargado (asíncrono), se usa su `snap` (una copia síncrona guardada al elegirla); y solo si no hay nada, la
+ * primera de casa. Así abrir con una plantilla local nunca enseña la de casa por un instante. Puro.
+ */
+export function resolverPlantilla(id: string, casa: PlantillaCasa[], locales: PlantillaCasa[], snap: PlantillaCasa | null): PlantillaCasa {
+  const hallada = [...locales, ...casa].find((p) => p.id === id)
+  if (hallada) return hallada
+  if (snap && snap.id === id) return snap
+  return casa[0]
+}
+
 const ID_PLANTILLA = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
 /**
  * Lee una plantilla guardada (del almacén local o de un fichero) como una `PlantillaCasa` válida, o `null`.

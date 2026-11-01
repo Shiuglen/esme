@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { debeVerBienvenida, ensayarPlantilla, guardarBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida, leerInterfaz, leerPlantilla, leerPlantillaCruda, plantillaEnsayo } from './interfaz'
+import { debeVerBienvenida, ensayarPlantilla, guardarBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida, leerInterfaz, leerPlantilla, leerPlantillaCruda, leerSnap, guardarActiva, plantillaEnsayo } from './interfaz'
 
 const almacen = new Map<string, string>()
 beforeEach(() => {
   almacen.clear()
-  vi.stubGlobal('localStorage', { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) })
+  vi.stubGlobal('localStorage', { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v), removeItem: (k: string) => void almacen.delete(k) })
   vi.stubGlobal('dispatchEvent', vi.fn())
 })
 
@@ -64,5 +64,16 @@ describe('Probar una plantilla en memoria: al volver, todo queda como estaba', (
     guardarPlantilla(plantillaEnsayo()!); ensayarPlantilla(null)   // lo que hace la barra
     expect(leerPlantillaCruda()).toBe('esme.casa.auditoria')
     expect(plantillaEnsayo()).toBe(null)
+  })
+})
+
+describe('el snapshot de la plantilla activa (contra el parpadeo)', () => {
+  it('una LOCAL guarda su copia síncrona; una de casa la borra', () => {
+    guardarActiva({ id: 'esme.ana.mia', name: 'La mía' })
+    expect((leerSnap() as { id: string }).id).toBe('esme.ana.mia')
+    expect(leerPlantillaCruda()).toBe('esme.ana.mia')
+    guardarActiva({ id: 'esme.casa.despacho' })   // una de casa no necesita snap
+    expect(leerSnap()).toBe(null)
+    expect(leerPlantillaCruda()).toBe('esme.casa.despacho')
   })
 })

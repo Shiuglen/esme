@@ -17,6 +17,16 @@ export const leerPlantilla = (): string => { const v = leer('esme:plantilla'); r
 /** El id guardado tal cual (sin forzarlo a una de casa): para resolverlo contra casa + el almacén local. */
 export const leerPlantillaCruda = (): string => { const v = leer('esme:plantilla'); return typeof v === 'string' && v ? v : 'esme.casa.esme' }
 export const guardarPlantilla = (id: string) => guardar('esme:plantilla', id)
+// Al elegir una plantilla LOCAL (no de casa), se guarda una copia síncrona: el almacén carga asíncrono, y sin esta copia
+// el primer fotograma caería a la de casa. Una de casa no la necesita (ya es síncrona), así que su snap se borra.
+export const guardarActiva = <T extends { id: string }>(p: T) => {
+  guardarPlantilla(p.id)
+  try {
+    if (PLANTILLAS_CASA.some((c) => c.id === p.id)) localStorage.removeItem('esme:plantilla-snap')
+    else localStorage.setItem('esme:plantilla-snap', JSON.stringify(p))
+  } catch { /* sin almacenamiento */ }
+}
+export const leerSnap = (): unknown => { try { const v = localStorage.getItem('esme:plantilla-snap'); return v ? JSON.parse(v) : null } catch { return null } }
 
 // Probar una plantilla en memoria: vale para esta sesión y NO se guarda. Al volver, todo queda como estaba.
 // El id vive en una variable del módulo (no en localStorage), así que recargar la ventana lo olvida: nada escrito.
