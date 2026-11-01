@@ -221,7 +221,7 @@ export function rutasApi(ctx: Ctx) {
     return r1.ok ? c.json({ faltan: r1.faltan }) : errorApi(c, r1.http, 'fichero', r1.motivo)
   })
 
-  r.post('/v1/versiones/:id/:accion{salida|detener|retirar}', async (c) => {
+  r.post('/v1/versiones/:id/:accion{(?:salida|detener|retirar)}', async (c) => {
     const l = conLlave(c)
     if (l instanceof Response) return l
     const id = c.req.param('id'), actor = `llave:${l.id}`

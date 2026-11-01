@@ -128,7 +128,7 @@ export function rutasEntrar(ctx: Ctx) {
   const avisarEnlace = (u: Usuario, p: ProveedorId, perfil: Perfil) =>
     avisar(ctx, () => cartas.identidadEnlazada(u.correo, NOMBRES[p], perfil.correo, `${ctx.config.url}/cuenta#entrar`))
 
-  r.get('/entrar/:p{google|github}', (c) => {
+  r.get('/entrar/:p{(?:google|github)}', (c) => {
     const p = proveedor(c.req.param('p'))
     if (!p) return c.redirect('/entrar', 303)
     const siguiente = siguienteSeguro(c.req.query('siguiente'))
@@ -140,7 +140,7 @@ export function rutasEntrar(ctx: Ctx) {
     return c.redirect(url, 302)
   })
 
-  r.get('/entrar/:p{google|github}/vuelta', async (c) => {
+  r.get('/entrar/:p{(?:google|github)}/vuelta', async (c) => {
     const p = proveedor(c.req.param('p'))
     if (!p) return c.redirect('/entrar', 303)
     const vuelta = await terminar(ctx, p, leerCookie(c, ctx, 'ceremonia'), { code: c.req.query('code'), state: c.req.query('state'), error: c.req.query('error') })

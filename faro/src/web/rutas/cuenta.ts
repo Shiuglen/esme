@@ -66,7 +66,7 @@ export function rutasCuenta(ctx: Ctx) {
 
   // ——— Enlazar Google o GitHub: un POST desde el formulario de la cuenta (pasa por la comprobación de origen), nunca un
   // GET que cualquier sitio pueda poner en marcha. Quitar una, también en modo seguro. ———
-  r.post('/cuenta/enlazar/:p{google|github}', seguro, (c) => {
+  r.post('/cuenta/enlazar/:p{(?:google|github)}', seguro, (c) => {
     const p = c.req.param('p') as ProveedorId
     if (!activos(ctx).includes(p)) return c.redirect('/cuenta#entrar', 303)
     if (!permitir(c, ctx, porIp(c, 'oauth'), LIMITES.oauthPorIp)) return c.redirect('/cuenta?aviso=demasiados#entrar', 303)
@@ -75,7 +75,7 @@ export function rutasCuenta(ctx: Ctx) {
     return c.redirect(url, 303)
   })
 
-  r.post('/cuenta/enlazadas/:p{google|github}/:sujeto/quitar', seguro, (c) => {
+  r.post('/cuenta/enlazadas/:p{(?:google|github)}/:sujeto/quitar', seguro, (c) => {
     const quitada = desenlazar(ctx, c.get('yo')!.usuario.id, c.req.param('p') as ProveedorId, c.req.param('sujeto'), c.get('ip'))
     return c.redirect(quitada ? '/cuenta?aviso=enlace-quitado#entrar' : '/cuenta#entrar', 303)
   })
