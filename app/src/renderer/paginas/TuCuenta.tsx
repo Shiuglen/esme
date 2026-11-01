@@ -3,7 +3,7 @@
 // Esme funciona entera. Los tokens no llegan nunca aquí: viven en el proceso principal; esta ventana ve estados, frases
 // y el código que tienes que comprobar. Las piezas que pintan (TarjetaCuenta, TarjetaVersiones) no piden nada: así se
 // ven en el laboratorio (?pieza=cuenta) con datos de ejemplo.
-import { ArrowUpRight, Check, Copy, ExternalLink, LogOut, MonitorSmartphone, RefreshCw, RotateCw } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, ExternalLink, KeyRound, LogOut, MonitorSmartphone, RefreshCw, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { cn } from '../lib/cn'
 import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type PaginaAbrir, type TipoOpinion, type VistaCuenta } from '../lib/faro'
 import { MarcaEdicion } from '../shell/MarcaEdicion'
-import { codigoParaLeer, comoConectar, nombreCanal, quedan, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
+import { codigoParaLeer, comoConectar, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
 
 const PAPEL = { usuario: 'Usuario', probador: 'Probador', equipo: 'Equipo de Esme', creador: 'Creador' } as const
 const PLAN = { gratis: 'Gratis', colaborador: 'Colaborador', pro: 'Pro', equipo: 'Equipo' } as const
@@ -67,6 +67,12 @@ export function TuCuenta() {
   )
 }
 
+/** Sin llavero de verdad en el sistema, la sesión solo vive mientras Esme está abierta: se dice, con qué hacer. */
+function SinLlavero({ v }: { v: { sinLlavero?: true } }) {
+  if (!v.sinLlavero) return null
+  return <p className="m-0 flex max-w-[60ch] items-start gap-2 text-xs text-texto-3"><KeyRound className="mt-px size-3.5 shrink-0" strokeWidth={1.5} aria-hidden />{SIN_LLAVERO}</p>
+}
+
 /** Lo de dentro de la tarjeta de la cuenta, según su estado (sin la dirección del Faro). */
 export function TarjetaCuenta({ cuenta, abierto, onEntrar }: { cuenta: VistaCuenta | null; abierto: boolean; onEntrar(): void }) {
   if (!cuenta) return <p className="m-0 text-[15px] text-texto-3">…</p>
@@ -96,6 +102,7 @@ export function TarjetaCuenta({ cuenta, abierto, onEntrar }: { cuenta: VistaCuen
         {f.sesiones && <button type="button" onClick={() => abrir('sesiones')} className={cn(enlace, 'inline-flex items-center gap-1.5')}><MonitorSmartphone className="size-3.5" strokeWidth={1.5} />Revisar tus dispositivos en la web</button>}
       </div>
       {!cuenta.causa && <p className="m-0 text-xs text-texto-3">No hace falta para usar Esme: tu mente, tus motores y tu Taller siguen igual sin cuenta.</p>}
+      <SinLlavero v={cuenta} />
     </>
   )
 }
@@ -131,6 +138,7 @@ function Dentro({ v }: { v: Extract<VistaCuenta, { estado: 'dentro' }> }) {
         <button type="button" onClick={() => abrir('cuenta')} className={cn(enlace, 'inline-flex items-center gap-1.5')}><ExternalLink className="size-3.5" strokeWidth={1.5} />Tu cuenta en la web</button>
         <button type="button" onClick={salir} disabled={saliendo} className={cn(enlace, 'inline-flex items-center gap-1.5')}><LogOut className="size-3.5" strokeWidth={1.5} />{saliendo ? 'Saliendo…' : 'Salir en este equipo'}</button>
       </div>
+      <SinLlavero v={v} />
     </>
   )
 }
@@ -165,6 +173,7 @@ function Esperando({ v, abierto }: { v: Extract<VistaCuenta, { estado: 'esperand
         Esperando a que lo confirmes · {quedan(v.caduca, ahora)}
       </p>
       <button type="button" onClick={() => { void faro.cuenta.cancelar() }} className={enlace}>Cancelar</button>
+      <SinLlavero v={v} />
     </>
   )
 }
