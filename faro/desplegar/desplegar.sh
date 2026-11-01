@@ -197,9 +197,11 @@ fi
 
 # Caddy: un fichero propio, importado una vez. Si el Caddyfile resultante no valida, se deja como estaba.
 # Sin `log`: la puerta no escribe registro de acceso, porque algunas direcciones llevan tokens (el enlace para entrar,
-# las invitaciones). Si un día lo lleva, con el mismo filtro que el Caddyfile de Docker.
+# las invitaciones, el código de conectar una Esme). Si un día lo lleva, con el mismo filtro que el Caddyfile de
+# Docker. Y con handle_errors: si el Faro no responde (al reiniciarlo, por ejemplo), Caddy contesta él y el fallo no
+# llega a su registro general, que lo apuntaría con la dirección entera.
 if command -v caddy >/dev/null; then
-  printf '%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t\ttransport http {\n\t\t\tread_timeout 30m\n\t\t\twrite_timeout 30m\n\t\t}\n\t}\n}\n' "$DOMINIO" "$PUERTO" \
+  printf '%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t\ttransport http {\n\t\t\tread_timeout 30m\n\t\t\twrite_timeout 30m\n\t\t}\n\t}\n\thandle_errors {\n\t\trespond "El Faro no responde ahora mismo. Vuelve a intentarlo en un momento." {err.status_code}\n\t}\n}\n' "$DOMINIO" "$PUERTO" \
     | sudo tee /etc/caddy/esme-faro.caddy >/dev/null
   sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.antes-de-esme-faro
   grep -q 'import /etc/caddy/esme-faro.caddy' /etc/caddy/Caddyfile || echo 'import /etc/caddy/esme-faro.caddy' | sudo tee -a /etc/caddy/Caddyfile >/dev/null

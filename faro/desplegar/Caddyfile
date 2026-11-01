@@ -2,10 +2,11 @@
 # certificado solo; el Faro pone sus propias cabeceras de seguridad (CSP, HSTS, no-store).
 #
 # Los registros de Caddy no guardan tokens. Algunos van en la dirección: el enlace para entrar (/entrar/enlace?t=…),
-# las invitaciones (/invitacion/<token>), la vuelta de Google y GitHub (?code=…) y el código de conectar una Esme. Quien
-# leyera el registro podría entrar con ellos, así que se tapan: la parte de la dirección desde «?» y el token de
-# /invitacion/ salen como «oculto», y el Referer no se guarda. Las cookies y la cabecera Authorization ya las tapa
-# Caddy solo.
+# las invitaciones (/invitacion/<token>), la vuelta de Google y GitHub (?code=…) y el código de conectar una Esme. Ese
+# código también va en las redirecciones del Faro (la cabecera Location: /entrar?siguiente=/conectar?codigo=…). Quien
+# leyera el registro podría entrar con ellos, así que se tapan: en la dirección y en Location, lo que va desde «?» y el
+# token de /invitacion/ salen como «oculto», y el Referer no se guarda. Las cookies y la cabecera Authorization ya
+# las tapa Caddy solo. Comprobado con Caddy 2.10.2 (test/desplegar.test.ts, con FARO_CADDY=<ruta de caddy>).
 {
 	# El registro general de Caddy (sus errores también llevan la dirección de la petición).
 	log default {
@@ -15,6 +16,7 @@
 			fields {
 				request>uri regexp "^(/invitacion/)[^?]*|([?]).*$" "${1}${2}oculto"
 				request>headers>Referer delete
+				resp_headers>Location regexp "(/invitacion/)[^?#]*|([?]).*$" "${1}${2}oculto"
 			}
 		}
 	}
@@ -38,6 +40,7 @@
 			fields {
 				request>uri regexp "^(/invitacion/)[^?]*|([?]).*$" "${1}${2}oculto"
 				request>headers>Referer delete
+				resp_headers>Location regexp "(/invitacion/)[^?#]*|([?]).*$" "${1}${2}oculto"
 			}
 		}
 	}
