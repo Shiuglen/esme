@@ -114,7 +114,11 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
    pública para `app/src/main/claves.ts` (`CLAVES_VERSIONES`) y para el Faro (`FARO_LLAVES_VERSIONES`).
 2. `firmar --dir app/dist --producto esme --canal beta [--notas notas.md]`: la versión sale de `app/package.json` (o
    de `--version`). Solo entran los instaladores cuyo nombre lleva **esa** versión entera: «1.4.0» no recoge
-   «1.4.00» ni «1.4.0-beta.1». Calcula los sha512 y escribe `esme-version.json` (manifiesto, firma y notas).
+   «1.4.00» ni «1.4.0-beta.1». Y solo los de **esa** edición: los de Esme Dev se llaman «Esme-Dev-…» (con cualquier puntuación delante o en
+   medio cuentan igual: «Esme--Dev», «(Esme-Dev)»); si en la carpeta
+   hay instaladores de la otra edición con la misma versión, no firma nada. El Faro y la app rechazan igualmente un
+   manifiesto de una edición con ficheros de la otra. Calcula los sha512 y escribe `esme-version.json` (manifiesto,
+   firma y notas).
 3. `publicar --faro https://… --dir app/dist` (con `FARO_LLAVE_PUBLICAR` en el entorno, nunca como argumento; solo
    https salvo localhost). El Faro **comprueba la firma él también**, crea la versión, recibe cada fichero en
    streaming comprobando su sha512 y la deja «lista». Publicar otra vez lo mismo sigue donde se quedó (200,
@@ -122,7 +126,8 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 4. En el panel (o `publicar --porcentaje 10`, y luego `salida --id … --porcentaje 50`): se abre la tirada al 10 %,
    50 %, 100 %. **Detener** y **retirar** son un botón (o `detener`/`retirar --id …`).
 - **Ascender** beta → estable sin recompilar: se firma otro manifiesto con `canal: estable` sobre los mismos ficheros.
-- Esme Dev se compila con `electron-builder -c electron-builder.dev.yml` (y en Actions con `edicion: esme-dev`).
+- Esme Dev se compila con `electron-builder -c electron-builder.dev.yml` (y en Actions con `edicion: esme-dev`) y sale a
+  su propia carpeta, `app/dist-dev`: se firma con `firmar --dir app/dist-dev --producto esme-dev --canal dev`.
 
 ### 5.3 Qué versión ve cada instalación
 `elegir(canal, instalacion)`: de la más nueva a la más vieja, la primera que esté `completa`, o que esté `saliendo` y
@@ -135,7 +140,10 @@ módulo 100. Así la misma instalación cae siempre del mismo lado y cada versi�
    actual (nunca hacia atrás); `serie` no menor que la última aceptada; hay fichero para su sistema.
 3. electron-updater (proveedor `generic`) lee `/v1/feed/:producto/:canal/latest*.yml` (el Faro lo genera de la misma
    elección) con la cabecera de la instalación y el token; **antes de descargar**, la app exige que el `sha512` del yml
-   sea el del manifiesto firmado. electron-updater comprueba el fichero contra ese sha512 al bajarlo.
+   sea el del manifiesto firmado. electron-updater comprueba el fichero contra ese sha512 al bajarlo. Y cada fichero del
+   yml tiene que ser de su sistema (en macOS, de cualquiera de las dos arquitecturas), con el nombre escrito como lo
+   escribe el Faro (`encodeURIComponent`) y, en macOS, con «arm64» en la dirección solo si es de Apple Silicon: el
+   actualizador mira la ruta sin decodificar para elegir tipo y arquitectura. Si falta el tipo que instala, no se baja otro.
 4. Descargada: «Reiniciar para actualizar». Nunca se reinicia sola con tareas del Taller en marcha.
 5. **macOS**: electron-updater instala con Squirrel.Mac, que pide el `.zip` (por eso `mac.target` es `[dmg, zip]`) y
    solo acepta la nueva si va firmada con el mismo **Developer ID** que la que corre. Las versiones de Actions salen

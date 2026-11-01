@@ -67,11 +67,26 @@ describe('manifiesto', () => {
   it('no deja firmar ni leer un manifiesto mal formado', () => {
     expect(() => firmarManifiesto({ ...m, canal: 'dev' }, privada)).toThrow(/no es de esme/)
     expect(problemas({ ...m, extra: 1 })).toContain('campo desconocido: extra')
-    expect(problemas({ ...m, producto: 'esme-dev', canal: 'estable' })).toEqual(['el canal «estable» no es de esme-dev'])
+    expect(problemas({ ...m, producto: 'esme-dev', canal: 'estable', ficheros: [{ ...m.ficheros[0], nombre: 'Esme-Dev-1.0.0-amd64.deb' }] })).toEqual(['el canal «estable» no es de esme-dev'])
     expect(problemas({ ...m, ficheros: [...m.ficheros, m.ficheros[0]] })).toContain('fichero repetido: esme_1.0.0_amd64.deb')
     expect(problemas({ ...m, ficheros: [{ ...m.ficheros[0], sha512: 'corto' }] })[0]).toMatch(/sha512/)
     expect(problemas({ ...m, serie: 0 })).toContain('serie no válida')
     expect(problemas({ ...m, version: '1.0' })).toContain('versión no válida')
+  })
+  it('una versión de Esme no lleva instaladores de Esme Dev, ni al revés', () => {
+    // «firmar» sobre una carpeta con las dos ediciones metía Esme-Dev-0.3.0-x64.exe en la estable pública.
+    const con = (producto: 'esme' | 'esme-dev', nombres: string[]) => problemas({ ...m, producto, canal: producto === 'esme' ? 'estable' : 'dev',
+      ficheros: nombres.map((nombre) => ({ ...m.ficheros[0], nombre })) })
+    // También con otra puntuación delante o en medio («Esme--Dev», «(Esme-Dev)»): el nombre lo admite nombreSeguro.
+    for (const n of ['Esme-Dev-1.0.0-x64.exe', 'esme-dev-1.0.0-x86_64.AppImage', 'ESME-DEV-1.0.0-amd64.deb', 'Esme Dev Setup 1.0.0.exe', 'Esme-Dev-1.0.0-x64.exe.blockmap',
+      'Esme--Dev-1.0.0-x64.exe', '(Esme-Dev)-1.0.0-x64.exe', 'Esme.Dev-1.0.0-arm64.zip', '_Esme_Dev_1.0.0_amd64.deb', '1Esme-Dev-1.0.0-x64.exe', 'Esme - Dev 1.0.0.exe']) {
+      expect(con('esme', ['esme_1.0.0_amd64.deb', n]), n).toEqual([`fichero de Esme Dev en una versión de Esme: ${n}`])
+    }
+    for (const n of ['Esme-1.0.0-x86_64.AppImage', 'esme_1.0.0_amd64.deb', 'Esme Setup 1.0.0.exe', 'Esme-Devolver-1.0.0.zip']) {
+      expect(con('esme-dev', ['Esme-Dev-1.0.0-x86_64.AppImage', n]), n).toEqual([`fichero que no es de Esme Dev en una versión de Esme Dev: ${n}`])
+    }
+    expect(con('esme', ['Esme-1.0.0-x86_64.AppImage', 'esme_1.0.0_amd64.deb', 'Esme Setup 1.0.0.exe', 'Esme Setup 1.0.0.exe.blockmap', 'Esme-1.0.0-arm64-mac.zip'])).toEqual([])
+    expect(con('esme-dev', ['Esme-Dev-1.0.0-x86_64.AppImage', 'Esme-Dev-1.0.0-amd64.deb', 'Esme-Dev-1.0.0-x64.exe', 'Esme-Dev-1.0.0-arm64.zip'])).toEqual([])
   })
   it('los nombres de fichero no pueden salirse de su carpeta', () => {
     for (const n of ['../x', 'a/b', 'a\\b', '.oculto', '', ' x', 'x ', 'a\nb', 'a..b', 'x'.repeat(201)]) expect(nombreSeguro(n), JSON.stringify(n)).toBe(false)
