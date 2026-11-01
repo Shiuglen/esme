@@ -35,8 +35,10 @@ export const nombreSeguro = (n: string) => typeof n === 'string' && n.length > 0
   /^[A-Za-z0-9_+()\- ][A-Za-z0-9_.+()\- ]*$/.test(n) && !n.includes('..') && n.trim() === n
 
 /** Si un instalador es de Esme Dev por su nombre: electron-builder.dev.yml los llama «Esme-Dev-…», y una versión de una
- *  edición no puede llevar los de la otra (así no se sirve una Dev como estable, ni al revés). Sin distinguir mayúsculas. */
-export const esDeEsmeDev = (nombre: string) => /^esme[-_ ]?dev(?![a-z])/i.test(nombre)
+ *  edición no puede llevar los de la otra (así no se sirve una Dev como estable, ni al revés). Sin distinguir mayúsculas
+ *  y con cualquier puntuación delante o en medio («Esme--Dev», «(Esme-Dev)»): un nombre de Esme siempre sigue con la
+ *  versión o con «Setup», nunca con «Dev». */
+export const esDeEsmeDev = (nombre: string) => /(?<![a-z])esme[^a-z0-9]*dev(?![a-z])/i.test(nombre)
 
 /** La huella de una llave pública: los 16 primeros hex del SHA-256 de su DER (SPKI). */
 export function idLlave(publicaPem: string): string {

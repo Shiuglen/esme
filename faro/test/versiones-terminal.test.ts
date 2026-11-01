@@ -210,6 +210,14 @@ describe('esme-versiones: firmar no mezcla las ediciones', () => {
     expect(firmados(dev)).toEqual([...DEV].sort())
   })
 
+  it('un instalador de Dev con otra puntuación («Esme--Dev-…») tampoco se cuela en la de Esme', async () => {
+    const d = carpeta('mezcla-rara', [...NORMAL, 'Esme--Dev-0.3.0-x64.exe'])
+    const r = await esme(['firmar', '--dir', d, '--producto', 'esme', '--canal', 'estable', '--version', '0.3.0'])
+    expect(r.codigo, r.texto).toBe(1)
+    expect(r.texto).toContain('Esme--Dev-0.3.0-x64.exe')
+    expect(existsSync(join(d, 'esme-version.json'))).toBe(false)
+  })
+
   it('una Dev de la CI (con su -dev.…) junto a una normal no estorba: cada versión es otra', async () => {
     const d = carpeta('ci', [...NORMAL, 'Esme-Dev-0.3.0-dev.20261101.7-x86_64.AppImage'])
     const r = await esme(['firmar', '--dir', d, '--producto', 'esme', '--canal', 'estable', '--version', '0.3.0'])

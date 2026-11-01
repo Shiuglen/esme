@@ -77,7 +77,9 @@ describe('manifiesto', () => {
     // «firmar» sobre una carpeta con las dos ediciones metía Esme-Dev-0.3.0-x64.exe en la estable pública.
     const con = (producto: 'esme' | 'esme-dev', nombres: string[]) => problemas({ ...m, producto, canal: producto === 'esme' ? 'estable' : 'dev',
       ficheros: nombres.map((nombre) => ({ ...m.ficheros[0], nombre })) })
-    for (const n of ['Esme-Dev-1.0.0-x64.exe', 'esme-dev-1.0.0-x86_64.AppImage', 'ESME-DEV-1.0.0-amd64.deb', 'Esme Dev Setup 1.0.0.exe', 'Esme-Dev-1.0.0-x64.exe.blockmap']) {
+    // También con otra puntuación delante o en medio («Esme--Dev», «(Esme-Dev)»): el nombre lo admite nombreSeguro.
+    for (const n of ['Esme-Dev-1.0.0-x64.exe', 'esme-dev-1.0.0-x86_64.AppImage', 'ESME-DEV-1.0.0-amd64.deb', 'Esme Dev Setup 1.0.0.exe', 'Esme-Dev-1.0.0-x64.exe.blockmap',
+      'Esme--Dev-1.0.0-x64.exe', '(Esme-Dev)-1.0.0-x64.exe', 'Esme.Dev-1.0.0-arm64.zip', '_Esme_Dev_1.0.0_amd64.deb', '1Esme-Dev-1.0.0-x64.exe', 'Esme - Dev 1.0.0.exe']) {
       expect(con('esme', ['esme_1.0.0_amd64.deb', n]), n).toEqual([`fichero de Esme Dev en una versión de Esme: ${n}`])
     }
     for (const n of ['Esme-1.0.0-x86_64.AppImage', 'esme_1.0.0_amd64.deb', 'Esme Setup 1.0.0.exe', 'Esme-Devolver-1.0.0.zip']) {

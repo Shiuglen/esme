@@ -104,7 +104,8 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
    pública para `app/src/main/claves.ts` (`CLAVES_VERSIONES`) y para el Faro (`FARO_LLAVES_VERSIONES`).
 2. `firmar --dir app/dist --producto esme --canal beta [--notas notas.md]`: la versión sale de `app/package.json` (o
    de `--version`). Solo entran los instaladores cuyo nombre lleva **esa** versión entera: «1.4.0» no recoge
-   «1.4.00» ni «1.4.0-beta.1». Y solo los de **esa** edición: los de Esme Dev se llaman «Esme-Dev-…»; si en la carpeta
+   «1.4.00» ni «1.4.0-beta.1». Y solo los de **esa** edición: los de Esme Dev se llaman «Esme-Dev-…» (con cualquier puntuación delante o en
+   medio cuentan igual: «Esme--Dev», «(Esme-Dev)»); si en la carpeta
    hay instaladores de la otra edición con la misma versión, no firma nada. El Faro y la app rechazan igualmente un
    manifiesto de una edición con ficheros de la otra. Calcula los sha512 y escribe `esme-version.json` (manifiesto,
    firma y notas).
