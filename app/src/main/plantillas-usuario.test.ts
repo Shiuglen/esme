@@ -27,4 +27,10 @@ describe('el almacén local de plantillas del usuario', () => {
     for (const mal of ['../x', 'a/b', 'sinpunto', '']) expect(() => a.guardar(mal, {}), mal).toThrow(/id/)
     expect(() => a.guardar('esme.ana.grande', { x: 'y'.repeat(1024 * 1024 + 1) })).toThrow(/grande/)
   })
+  it('persiste tras reabrir: una instancia nueva sobre la misma carpeta lee lo guardado', () => {
+    const { dir } = nuevo()
+    new AlmacenPlantillas(dir).guardar('esme.ana.obra', { id: 'esme.ana.obra', name: 'Obra' })
+    // «cerrar y reabrir»: otra instancia, misma carpeta en disco
+    expect(new AlmacenPlantillas(dir).lista()).toEqual([{ id: 'esme.ana.obra', plantilla: { id: 'esme.ana.obra', name: 'Obra' } }])
+  })
 })
