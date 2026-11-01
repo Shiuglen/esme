@@ -63,7 +63,7 @@ export function rutasPanel(ctx: Ctx) {
   // ——— Versiones ———
   r.get('/panel/versiones', (c) => c.html(v.versiones({ ...base(c), lista: versionesDe(ctx).map((x) => ({ ...x, ficheros: ficherosDe(ctx, x.id) })) })))
 
-  r.post('/panel/versiones/:id/:accion{salida|detener|retirar}', seguro, async (c) => {
+  r.post('/panel/versiones/:id/:accion{(?:salida|detener|retirar)}', seguro, async (c) => {
     const yo = c.get('yo')!, id = c.req.param('id'), ip = c.get('ip')
     const accion = c.req.param('accion')
     const hecho = accion === 'salida' ? fijarSalida(ctx, id, Number((await formulario(c)).porcentaje), yo.usuario.id, ip).ok

@@ -32,12 +32,15 @@ export function gastarCeremonia(ctx: Ctx, id: string | undefined | null, tipo: s
 }
 
 /** Como gastarCeremonia, pero solo si `casa` la reconoce (el `state` de OAuth). Si no casa, la deja viva: una petición
- *  que no sabe el reto no es de esta ceremonia, y no puede cortar la entrada que está en curso en este navegador. */
+ *  que no sabe el reto no es de esta ceremonia, y no puede cortar la entrada que está en curso en este navegador. Una
+ *  ceremonia de otro tipo tampoco es de esta petición (la vuelta de GitHub con la cookie de una entrada con Google):
+ *  se deja como estaba. */
 export function gastarCeremoniaSi(ctx: Ctx, id: string | undefined | null, tipo: string, casa: (c: Ceremonia) => boolean): (Ceremonia & { datosObj: Record<string, unknown> }) | 'no-casa' | null {
   if (!id) return null
   return enTransaccion(ctx.db, () => {
     const c = uno<Ceremonia>(ctx.db, 'select * from ceremonias where id = ?', id)
-    const viva = !!c && c.tipo === tipo && ctx.ahora() < c.expira_en
+    if (c && c.tipo !== tipo) return 'no-casa'
+    const viva = !!c && ctx.ahora() < c.expira_en
     if (viva && !casa(c)) return 'no-casa'
     if (c) ejecutar(ctx.db, 'delete from ceremonias where id = ?', id)
     if (!c || !viva) return null
