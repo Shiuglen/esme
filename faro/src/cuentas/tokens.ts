@@ -36,12 +36,17 @@ export function rotarLlave(ctx: Ctx, o: { comprometida?: boolean } = {}): Llave 
   const kid = nuevoId('k').slice(2)
   const privada = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
   const publica = publicKey.export({ type: 'spki', format: 'pem' }) as string
-  return enTransaccion(ctx.db, () => {
+  const nueva = enTransaccion(ctx.db, () => {
     if (o.comprometida) ejecutar(ctx.db, 'delete from llaves_jwt')
     else ejecutar(ctx.db, `update llaves_jwt set retirada_en = coalesce(retirada_en, ?), privada = '' where retirada_en is null or privada != ''`, ctx.ahora())
     ejecutar(ctx.db, 'insert into llaves_jwt (kid, privada, publica, creada_en) values (?, ?, ?, ?)', kid, privada, publica, ctx.ahora())
     return uno<Llave>(ctx.db, 'select * from llaves_jwt where kid = ?', kid)!
   })
+  // La base borra con ceros (secure_delete, en abrirBase), pero el WAL guarda las versiones de antes de cada página
+  // hasta que se vacía: se pasa a la base y se deja en cero bytes, para que la privada vieja no se quede ahí. Dentro de
+  // otra transacción no se puede: entonces lo hará el siguiente checkpoint de SQLite.
+  try { ctx.db.exec('pragma wal_checkpoint(truncate)') } catch { /* se vaciará en el siguiente checkpoint */ }
+  return nueva
 }
 
 async function importada(ctx: Ctx, l: Llave) {

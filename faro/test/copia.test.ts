@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { crearContexto } from '../src/app.ts'
 import { hacerCopia } from '../src/copia.ts'
 import { asegurarLlave, jwks } from '../src/cuentas/tokens.ts'
@@ -68,6 +68,33 @@ describe('la copia de seguridad', () => {
     expect(nueva.privada).toMatch(/PRIVATE KEY/)
     expect((await jwks(restaurado)).keys.map((k) => k.kid)).toEqual([nueva.kid])
     db.close()
+  })
+
+  it('una copia que se corta antes de quitar la privada no se llama faro.db ni la deja en la carpeta', async () => {
+    const f = montar()
+    const cuerpo = asegurarLlave(f.ctx).privada.split('\n')[1]
+    const destino = join(carpeta(), 'copia')
+    // Se corta justo antes de quitar la privada de la copia: en ese momento no puede haber un faro.db a medias.
+    const preparar = DatabaseSync.prototype.prepare
+    let habiaBase: boolean | null = null
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
+      if (/update llaves_jwt set privada/.test(sql)) {
+        habiaBase = existsSync(join(destino, 'faro.db'))
+        throw new Error('se fue la luz')
+      }
+      return preparar.call(this, sql)
+    })
+    try {
+      await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/se fue la luz/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(habiaBase).toBe(false)
+    // Y lo que se escribió a medias se recoge: la carpeta queda vacía, sin la privada en ningún fichero.
+    expect(readdirSync(destino)).toEqual([])
+    // Se puede volver a copiar en la misma carpeta, y esa copia no lleva la privada.
+    await hacerCopia(f.ctx, destino)
+    expect(readFileSync(join(destino, 'faro.db')).includes(Buffer.from(cuerpo))).toBe(false)
   })
 
   it('no pisa una carpeta con cosas dentro', async () => {
