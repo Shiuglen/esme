@@ -4,8 +4,8 @@
 // Contiene el secreto del servidor: se guarda como se guardaría la propia carpeta de datos. La llave privada de los
 // tokens no viaja: quien se lleve una copia no puede fabricar tokens, y un Faro restaurado crea otra al arrancar (los
 // tokens viven 10 minutos, así que nadie lo nota: la app renueva el suyo con su refresco).
-import { createHash } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { Ctx } from './contexto.ts'
@@ -18,9 +18,12 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   chmodSync(destino, 0o700)
 
   const base = join(destino, 'faro.db')
-  // Se trabaja en un temporal y solo se llama faro.db cuando ya no lleva la privada: una copia que se corta a medias
-  // nunca es un faro.db con la llave. Si algo falla, el temporal se borra.
-  const temporal = join(destino, '.faro.db.parcial')
+  // Se trabaja en un temporal de la carpeta de datos (donde la privada ya vive) y a la carpeta de destino solo llega
+  // la base sin ella: una copia cortada de golpe (un SIGKILL, sin catch que la recoja) no deja la llave en la copia.
+  // Lo que deje una copia así se recoge en la siguiente; una de menos de una hora puede ser otra copia en marcha.
+  recogerRestos(ctx.config.datos)
+  const temporal = join(ctx.config.datos, `.copia-${process.pid}-${randomBytes(6).toString('hex')}.db`)
+  const llegando = join(destino, '.faro.db.parcial')
   try {
     await backup(ctx.db, temporal)
     const sola = new DatabaseSync(temporal)
@@ -36,11 +39,14 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
     } finally {
       sola.close()
     }
-    chmodSync(temporal, 0o600)
-    renameSync(temporal, base)
+    copyFileSync(temporal, llegando)
+    chmodSync(llegando, 0o600)
+    renameSync(llegando, base)
   } catch (e) {
-    for (const f of ['', '-journal', '-wal', '-shm']) rmSync(`${temporal}${f}`, { force: true })
+    rmSync(llegando, { force: true })
     throw e
+  } finally {
+    for (const f of ['', '-journal', '-wal', '-shm']) rmSync(`${temporal}${f}`, { force: true })
   }
   writeFileSync(join(destino, 'secreto'), `${ctx.secreto}\n`, { mode: 0o600 })
   const pem = join(ctx.config.datos, 'llaves-versiones.pem')
@@ -73,5 +79,16 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
     return resumen
   } finally {
     copia.close()
+  }
+}
+
+/** Los temporales de copias que se cortaron de golpe (llevan la privada): fuera los de más de una hora. */
+function recogerRestos(datos: string) {
+  for (const n of readdirSync(datos)) {
+    if (!/^\.copia-[\w-]+\.db(-journal|-wal|-shm)?$/.test(n)) continue
+    const ruta = join(datos, n)
+    try {
+      if (Date.now() - statSync(ruta).mtimeMs > 3_600_000) rmSync(ruta, { force: true })
+    } catch { /* otra copia la acaba de borrar */ }
   }
 }

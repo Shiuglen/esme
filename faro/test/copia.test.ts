@@ -1,7 +1,7 @@
 // La copia de seguridad: se hace con el Faro abierto, se puede abrir sola, no pisa nada y guarda lo que hace falta
 // para levantar el Faro en otra máquina (la base, el secreto y los instaladores).
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -95,6 +95,42 @@ describe('la copia de seguridad', () => {
     // Se puede volver a copiar en la misma carpeta, y esa copia no lleva la privada.
     await hacerCopia(f.ctx, destino)
     expect(readFileSync(join(destino, 'faro.db')).includes(Buffer.from(cuerpo))).toBe(false)
+  })
+
+  it('mientras la copia aún lleva la privada, no está en la carpeta de destino (un SIGKILL no la deja allí)', async () => {
+    const f = montar()
+    const cuerpo = Buffer.from(asegurarLlave(f.ctx).privada.split('\n')[1])
+    const destino = join(carpeta(), 'copia')
+    const preparar = DatabaseSync.prototype.prepare
+    let enDestino: string[] | null = null
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
+      // Justo antes de quitar la privada: es el momento en que un SIGKILL dejaría la copia con la llave dentro.
+      if (/update llaves_jwt set privada/.test(sql) && enDestino === null) {
+        enDestino = readdirSync(destino).filter((n) => readFileSync(join(destino, n)).includes(cuerpo))
+      }
+      return preparar.call(this, sql)
+    })
+    try {
+      await hacerCopia(f.ctx, destino)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(enDestino).toEqual([])
+    // Y en la carpeta de datos no queda nada de la copia al terminar.
+    expect(readdirSync(f.ctx.config.datos).filter((n) => n.startsWith('.copia-'))).toEqual([])
+  })
+
+  it('los restos de una copia cortada de golpe (en la carpeta de datos) se recogen en la siguiente', async () => {
+    const f = montar()
+    const resto = join(f.ctx.config.datos, '.copia-12345-viejo.db')
+    writeFileSync(resto, 'una copia que se cortó con la privada dentro')
+    const viejo = new Date(Date.now() - 2 * 3_600_000)
+    utimesSync(resto, viejo, viejo)
+    const reciente = join(f.ctx.config.datos, '.copia-999-en-marcha.db')
+    writeFileSync(reciente, 'otra copia que está en marcha ahora mismo')
+    await hacerCopia(f.ctx, join(carpeta(), 'copia'))
+    expect(existsSync(resto)).toBe(false)
+    expect(existsSync(reciente)).toBe(true)
   })
 
   it('no pisa una carpeta con cosas dentro', async () => {
