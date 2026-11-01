@@ -13,7 +13,7 @@ import type { VistaModulo } from '../../main/modulos/ipc'
 import type { ModuloPublicado } from '../../main/modulos/tienda'
 export type { VistaModulo, ModuloPublicado }
 import type { Producto } from '../../main/tienda/catalogo'
-import type { Tarea as TareaTaller, Veredicto as VeredictoTaller, ConsejoTarea, EventoGuardado as EventoTaller } from '../../main/taller/taller'
+import type { Tarea as TareaTaller, Veredicto as VeredictoTaller, ConsejoTarea, PosturaConsejo, EventoGuardado as EventoTaller } from '../../main/taller/taller'
 import type { Traza as TrazaTarea } from '../../main/taller/traza'
 import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 import type { Rol } from '../../main/taller/roles'
@@ -29,6 +29,7 @@ import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
+import type { ApiProyectos } from '../proyectos/api'
 export type { Ficha }
 export type AgenteMente = { id: string; nombre: string; fichero: string; instalado: boolean; conectado: boolean }
 export type EncargoForja = { slug: string; necesidad: string; instalada?: boolean; listo: boolean; avisos: string[] }
@@ -95,7 +96,7 @@ export type ConsumoConCoste = Consumo & { costeUSD: number }
 export type MotorDetectado = MotorACP & { instalado: boolean; ruta?: string }
 export type ResumenUso = ReturnType<RegistroUso['resumen']>
 export type { EstadoEquipo, EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
-export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller, ConsejoTarea, TrazaTarea }
+export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller, ConsejoTarea, PosturaConsejo, TrazaTarea }
 export type ResultadoTaller = { ok: true } | { ok: false; error: string; ficheros?: string[] }
 /** Lo que devuelve el espejo: el informe (el texto) y sus cuentas. */
 export type Espejo = {
@@ -190,6 +191,17 @@ type ElectronApi = {
     onConsumo(fn: (c: ConsumoConCoste) => void): () => void; onAlerta(fn: (e: EstadoUso['evaluacion']) => void): () => void
   }
   motores: { detectar(): Promise<MotorDetectado[]> }
+  plantilla: {
+    proponer(prompt: string, modelo?: string): Promise<{ ok: true; texto: string } | { ok: false; error: string }>
+    lista(): Promise<{ ok: true; lista: { id: string; plantilla: unknown }[] } | { ok: false; error: string }>
+    guardar(id: string, pl: unknown): Promise<{ ok: true } | { ok: false; error: string }>
+    quitar(id: string): Promise<{ ok: true } | { ok: false; error: string }>
+  }
+  lienzo: {
+    leer(p: string): Promise<{ ok: true; canvas: string | null; rechazadas: string | null } | { ok: false; error: string }>
+    guardar(p: string, canvas: string, rechazadas: string): Promise<{ ok: true } | { ok: false; error: string }>
+    apartar(p: string): Promise<{ ok: true; ruta: string | null } | { ok: false; error: string }>
+  }
   pieles: {
     listar(): Promise<PielPropia[]>
     guardar(piel: unknown, o: { nombre: string; origen?: OrigenPiel | null }): Promise<{ ok: true; piel: PielPropia } | { ok: false; error: string }>
@@ -216,6 +228,7 @@ type ElectronApi = {
   equipo: { estado(): Promise<EstadoEquipo>; unirse(c: string): Promise<EstadoEquipo>; salir(): Promise<EstadoEquipo>; compartir(texto: string, kind?: string): Promise<{ ok: boolean; id?: string; error?: string }>
     tablero(): Promise<ResultadoEquipo<Tablero>>; recoger(id: string): Promise<ResultadoEquipo<EncargoFuera>>; encargar(texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> }
   licencia: { estado(): Promise<EstadoPlan>; activar(c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }>; quitar(): Promise<EstadoPlan> }
+  proyectos: ApiProyectos
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
     plantillas(): Promise<Plantilla[]>
@@ -233,6 +246,7 @@ type ElectronApi = {
     vistaPrevia(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>; cerrarVista(id: string): Promise<ResultadoTaller>
     configurar(id: string, opcion: string, valor: string): Promise<ResultadoTaller>; opcionesMotor(motor: string): Promise<OpcionMotor[]>
     aplicar(id: string, forzar?: boolean): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; consejo(id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }>;
+    consejoPregunta(pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }>;
     traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
     puntos(id: string): Promise<{ ok: true; puntos: { sha: string; mensaje: string; turno: number | null }[] } | { ok: false; error: string }>
     deshacerTurno(id: string, sha: string): Promise<ResultadoTaller>
@@ -446,6 +460,28 @@ export const bridge = {
     onAlerta: (fn: (e: EstadoUso['evaluacion']) => void): (() => void) => (isElectron() ? window.daimon!.uso.onAlerta(fn) : () => {}),
   },
   motores: { detectar: async (): Promise<MotorDetectado[]> => (isElectron() ? window.daimon!.motores.detectar() : []) },
+  // las plantillas del usuario (hacerla mía, crear hablando): solo en la app de escritorio
+  plantilla: {
+    proponer: async (prompt: string, modelo?: string) => (isElectron() ? window.daimon!.plantilla.proponer(prompt, modelo) : { ok: false as const, error: 'Solo en la app de escritorio' }),
+    lista: async () => (isElectron() ? window.daimon!.plantilla.lista() : { ok: true as const, lista: [] }),
+    guardar: async (id: string, pl: unknown) => (isElectron() ? window.daimon!.plantilla.guardar(id, pl) : { ok: false as const, error: 'Solo en la app de escritorio' }),
+    quitar: async (id: string) => (isElectron() ? window.daimon!.plantilla.quitar(id) : { ok: false as const, error: 'Solo en la app de escritorio' }),
+  },
+  // el lienzo de cada plantilla: en disco en la app de escritorio; en el navegador, en el almacén de la ventana
+  lienzo: {
+    leer: async (p: string): Promise<{ ok: true; canvas: string | null; rechazadas: string | null } | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.lienzo.leer(p) : { ok: true, canvas: guardadoWeb(`esme:lienzo:${p}`), rechazadas: guardadoWeb(`esme:lienzo:${p}:rechazadas`) }),
+    guardar: async (p: string, canvas: string, rechazadas: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (isElectron()) return window.daimon!.lienzo.guardar(p, canvas, rechazadas)
+      guardarWeb(`esme:lienzo:${p}`, canvas); guardarWeb(`esme:lienzo:${p}:rechazadas`, rechazadas); return { ok: true }
+    },
+    apartar: async (p: string): Promise<{ ok: true; ruta: string | null } | { ok: false; error: string }> => {
+      if (isElectron()) return window.daimon!.lienzo.apartar(p)
+      const k = `esme:lienzo:${p}`, roto = guardadoWeb(k)
+      if (roto === null) return { ok: true, ruta: null }
+      guardarWeb(`${k}:roto-${Date.now()}`, roto); quitarWeb(k); return { ok: true, ruta: 'el almacén de la ventana' }
+    },
+  },
   pieles: {
     listar: async (): Promise<PielPropia[]> => (isElectron() ? window.daimon!.pieles.listar() : []),
     guardar: async (piel: unknown, o: { nombre: string; origen?: OrigenPiel | null }): Promise<{ ok: true; piel: PielPropia } | { ok: false; error: string }> =>
@@ -523,6 +559,7 @@ export const bridge = {
     opcionesMotor: async (motor: string): Promise<OpcionMotor[]> => (isElectron() ? window.daimon!.taller.opcionesMotor(motor) : []),
     aplicar: async (id: string, forzar = false): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }> => (isElectron() ? window.daimon!.taller.aplicar(id, forzar) : SOLO_ESCRITORIO),
     consejo: async (id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejo(id) : SOLO_ESCRITORIO),
+    consejoPregunta: async (pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejoPregunta(pregunta, carpeta, cuantos) : SOLO_ESCRITORIO),
     traza: async (id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.traza(id) : SOLO_ESCRITORIO),
     deshacer: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacer(id) : SOLO_ESCRITORIO),
     puntos: async (id: string) => (isElectron() ? window.daimon!.taller.puntos(id) : { ok: false as const, error: 'Sólo lectura' }),
@@ -552,3 +589,8 @@ export const bridge = {
   pty: () => (isElectron() ? window.daimon!.pty : null),
   newId,
 }
+
+// el almacén de la ventana (modo web): puede no estar (ventana privada); entonces se trabaja sin guardar
+function guardadoWeb(k: string): string | null { try { return localStorage.getItem(k) } catch { return null } }
+function guardarWeb(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* sin almacén */ } }
+function quitarWeb(k: string) { try { localStorage.removeItem(k) } catch { /* sin almacén */ } }

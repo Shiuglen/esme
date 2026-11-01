@@ -1,11 +1,16 @@
 // La pieza de la interfaz v1 en marcha (?pieza=oficio&plantilla=esme.casa.despacho): el mismo OficioApp de la app, con
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { MotorTaller, TareaTaller } from '../lib/bridge'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
+import { pielDelOficio } from '../v1/caracter-oficio'
+import { Tienda } from '../paginas/TiendaVista'
+import { componer, type CapaPlantilla } from '../v1/taller-plantilla'
+import { EVENTO_INTERFAZ, leerPlantilla } from '../v1/interfaz'
 import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
+import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
 
 const AHORA = Date.now(), MIN = 60_000
@@ -36,18 +41,51 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'texto', clave: 't2', texto: 'El borrador está listo: niega los hechos tercero y quinto con las facturas como prueba, y cita dos sentencias de la Audiencia de Valencia. Antes de guardarlo en la carpeta de escritos, necesito tu permiso.' },
 ] }
 
+const PROPUESTA_SIMULADA = JSON.stringify({
+  name: 'Estudio de arquitectura', description: 'Para arquitectas que llevan obras, planos y licencias con sus plazos.',
+  caracter: { letra: 'editorial', densidad: 'comoda', vocabulario: { hoy: 'En la obra', tarea: 'obra', tareas: 'obras' },
+    equipo: [{ id: 'delineante', nombre: 'Delineante', rol: 'prepara los planos', caracter: 'preciso, cota cada medida' }] },
+  oficio: { secciones: [{ id: 'hoy', nombre: 'En la obra' }, { id: 'obras', nombre: 'Obras', vista: 'esme.tareas', filtro: 'etiqueta:obra' }], ordenes: ['memoria-obra'] },
+  tareas: [{ id: 'memoria-obra', title: 'Memoria de una obra', prompt: 'Redacta la memoria descriptiva de la obra {{obra}}.', inputs: [{ key: 'obra', description: 'qué obra', type: 'text' }] }],
+  comandos: [{ id: 'memoria-obra', title: 'Memoria de una obra', task: 'memoria-obra' }],
+  etiquetas: { 'memoria-obra': ['obra'] },
+  success: { task: 'Prepara una tabla con las fases habituales de una obra (proyecto, licencia, ejecución, fin de obra) y la documentación que pide cada una.' },
+})
+
 export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const q = new URLSearchParams(location.search)
   const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
-  const plantilla = PLANTILLAS_CASA.find((p) => p.id === q.get('plantilla')) ?? PLANTILLAS_CASA[0]
-  useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
+  const [plId, setPlId] = useState(q.get('plantilla') ?? 'esme.casa.esme')
+  useEffect(() => { const f = () => setPlId(leerPlantilla()); addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [])
+  const plantilla = PLANTILLAS_CASA.find((p) => p.id === plId) ?? PLANTILLAS_CASA[0]
+  // &capa: una capa de usuario de ejemplo (más compacta, otra palabra, un miembro menos) para ver que las capas funcionan
+  const [capa, setCapa] = useState<CapaPlantilla>(q.get('capa') !== null ? { caracter: { densidad: 'compacta', vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } } : {})
+  const car = componer(plantilla, capa).caracter
+  useEffect(() => { vestirApp(pielDelOficio(PIEL_BASE, car), tema) }, [tema, car])
+  // la Tienda real dentro de Oficio (deja de ser un marcador): un `pieles` simulado que re-viste al probar un diseño
+  const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
         onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
+        capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
+        onProponer={async () => { await new Promise((r) => setTimeout(r, 300)); return '```json\n' + PROPUESTA_SIMULADA + '\n```' }}
+        onPlantillaLocal={(l) => console.log('plantilla local', l.id)}
+        {...(q.get('consejo') !== null ? { consejoInicial: q.get('consejo') || '¿Qué base de datos uso para una app de escritorio con sincronización?' } : {})}
+        onConsejo={async () => { await new Promise((r) => setTimeout(r, 300)); return { ok: true, posturas: [
+          { motor: 'claude', motorNombre: 'Claude Code', estado: 'respondio', texto: 'SQLite local con una capa de sincronización por CRDT: cero fricción en escritorio y funciona sin red.' },
+          { motor: 'gemini', motorNombre: 'Gemini CLI', estado: 'respondio', texto: 'SQLite + Litestream para el respaldo continuo, y Turso si quieres la sync gestionada.' },
+          { motor: 'qwen', motorNombre: 'Qwen Code', estado: 'respondio', texto: 'SQLite. Para la sincronización, un log de operaciones propio antes que atarte a un servicio.' },
+        ] } }}
+        onSintesis={async () => { await new Promise((r) => setTimeout(r, 400)); return 'COINCIDEN: las tres eligen SQLite como base local\nDISCREPAN: en la sincronización (CRDT · Litestream/Turso · log propio)\nSÍNTESIS: Usa SQLite, es la apuesta común. Para la sync, empieza por un log de operaciones propio y deja Turso/Litestream como el atajo gestionado si se queda corto.' }}
+        onConsejoLienzo={async (ints) => console.log('consejo al lienzo:', ints.length, 'intenciones')}
         {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
-        vista={({ vista }) => <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
+        vista={({ vista }) => vista === 'esme.lienzo'
+          ? <LienzoDeOficio plantilla={plantilla.id} tareas={TAREAS} onLanzar={async () => 'c'} onAbrirTarea={() => {}} />
+          : vista === 'esme.tienda'
+          ? <Tienda tema={tema} pieles={pielesLab} />
+          : <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )
 }

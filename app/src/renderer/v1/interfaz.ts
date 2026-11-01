@@ -1,5 +1,6 @@
 // Qué interfaz se ve (Oficio, la de la v1, o la clásica) y qué plantilla monta el oficio. Se guarda en este equipo y se
 // avisa con un evento, para que cambiar desde cualquier sitio (la muesca, Ajustes) se vea al momento.
+import type { CapaPlantilla } from './taller-plantilla'
 import { PLANTILLAS_CASA } from './plantillas-casa'
 
 export type Interfaz = 'oficio' | 'clasica'
@@ -13,9 +14,35 @@ const guardar = (k: string, v: string) => {
 export const leerInterfaz = (): Interfaz => (leer('esme:interfaz') === 'clasica' ? 'clasica' : 'oficio')
 export const guardarInterfaz = (v: Interfaz) => guardar('esme:interfaz', v)
 export const leerPlantilla = (): string => { const v = leer('esme:plantilla'); return PLANTILLAS_CASA.some((p) => p.id === v) ? (v as string) : 'esme.casa.esme' }
+/** El id guardado tal cual (sin forzarlo a una de casa): para resolverlo contra casa + el almacén local. */
+export const leerPlantillaCruda = (): string => { const v = leer('esme:plantilla'); return typeof v === 'string' && v ? v : 'esme.casa.esme' }
 export const guardarPlantilla = (id: string) => guardar('esme:plantilla', id)
+// Al elegir una plantilla LOCAL (no de casa), se guarda una copia síncrona: el almacén carga asíncrono, y sin esta copia
+// el primer fotograma caería a la de casa. Una de casa no la necesita (ya es síncrona), así que su snap se borra.
+export const guardarActiva = <T extends { id: string }>(p: T) => {
+  guardarPlantilla(p.id)
+  try {
+    if (PLANTILLAS_CASA.some((c) => c.id === p.id)) localStorage.removeItem('esme:plantilla-snap')
+    else localStorage.setItem('esme:plantilla-snap', JSON.stringify(p))
+  } catch { /* sin almacenamiento */ }
+}
+export const leerSnap = (): unknown => { try { const v = localStorage.getItem('esme:plantilla-snap'); return v ? JSON.parse(v) : null } catch { return null } }
+
+// Probar una plantilla en memoria: vale para esta sesión y NO se guarda. Al volver, todo queda como estaba.
+// El id vive en una variable del módulo (no en localStorage), así que recargar la ventana lo olvida: nada escrito.
+let ensayo: string | null = null
+export const ensayarPlantilla = (id: string | null) => { ensayo = id; try { dispatchEvent(new Event(EVENTO_INTERFAZ)) } catch { /* fuera de una ventana */ } }
+export const plantillaEnsayo = (): string | null => ensayo
 
 /** La bienvenida de la v1 sale una vez, a quien empieza: sin haberla visto y sin ninguna tarea todavía. */
 export const debeVerBienvenida = (vista: boolean, tareas: number) => !vista && tareas === 0
 export const leerBienvenida = (): boolean => leer('esme:bienvenida-v1') === 'vista'
 export const guardarBienvenida = () => guardar('esme:bienvenida-v1', 'vista')
+
+/** La capa del usuario sobre una plantilla (spec v1 §3b): lo que cambió, quitó o añadió del carácter de la plantilla. */
+export const leerCapa = (plantilla: string): CapaPlantilla => { const v = leer(`esme:capa:${plantilla}`); return v && typeof v === 'object' && !Array.isArray(v) ? (v as CapaPlantilla) : {} }
+export const guardarCapa = (plantilla: string, capa: CapaPlantilla) => guardar(`esme:capa:${plantilla}`, capa as unknown as string)
+
+/** Pedir abrir una vista de Oficio desde fuera (Ajustes › Apariencia). OficioApp la toma y la limpia. */
+export const pedirIr = (seccion: string) => { try { localStorage.setItem('esme:ir', seccion) } catch { /* sin almacén */ } try { dispatchEvent(new Event(EVENTO_INTERFAZ)) } catch { /* fuera de una ventana */ } }
+export const tomarIr = (): string | null => { try { const v = localStorage.getItem('esme:ir'); if (v) localStorage.removeItem('esme:ir'); return v } catch { return null } }

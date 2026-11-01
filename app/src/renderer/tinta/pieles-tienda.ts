@@ -1,7 +1,7 @@
 // La colección de lanzamiento de la Tienda: pieles completas (color, letra, superficie, escena, presencia y piezas) para
 // que la Tienda nazca llena y se vea hasta dónde llega Esme. Todas validadas y legibles de día y de noche
 // (pieles-tienda.test.ts). Cualquiera se prueba en vivo, se viste, se copia y se cambia.
-import { PIEL_TINTA_Y_LUZ as PIEL_BASE, type Piel } from './piel'   // las de la Tienda parten de Tinta y Luz: no cambian con la piel de casa
+import { PIEL_TINTA_Y_LUZ as PIEL_BASE, PIEL_VENTANAL, type Piel } from './piel'   // las de la Tienda parten de Tinta y Luz: no cambian con la piel de casa
 import { PIEZAS_BASE, type Piezas } from './piezas'
 
 export type PielTienda = { id: string; piel: Piel; descripcion: string; etiquetas: string[]; autor: string }
@@ -58,4 +58,16 @@ export const PIELES_TIENDA: PielTienda[] = [
     nombre: 'Prisma', color: { tipo: 'libre', noche: { fondo: '#08080c', superficie: '#121219', texto: '#f2f3fa', acento: '#7fd4ff' }, dia: { fondo: '#f5f7fc', superficie: '#ffffff', texto: '#10131d', acento: '#1d5f9e' } },
     letra: { titulos: 'manrope', texto: 'manrope', escala: 1 }, forma: { radio: 1.4, sombra: 'suave' }, movimiento: 'vivo', caracter: 'elastico', escena: 'iridiscencia', presencia: 'orbe',
     fondo: 'liso', navegacion: 'muelle', piezas: { superficie: 'vidrio', saludo: 'brillo', pulsar: 'chispas', sonido: 'completo', trabajo: 'electrico' } }),
+  // Ventanal, la piel de casa hasta el 31-oct: una ventana sobre un mundo pintado que sigue tu hora. Entera, para no perder nada.
+  { id: 'ventanal', descripcion: 'La ventana sobre un mundo pintado que sigue tu hora real: cielo, cordilleras y agua, pintados una vez.', etiquetas: ['paisaje', 'mundo', 'ventana', 'sereno'], autor: 'Esme', piel: PIEL_VENTANAL },
+  // Risograma: semitono cálido con una sola tinta riso (de los marcadores de X). Editorial, con alma.
+  p('risograma', 'Semitono cálido impreso con una sola tinta riso: papel de verdad y una vermellón que se recuerda.', ['impreso', 'riso', 'cálido', 'editorial'], {
+    nombre: 'Risograma', color: { tipo: 'libre', noche: { fondo: '#17110d', superficie: '#22190f', texto: '#f0e6d6', acento: '#ff7a5c' }, dia: { fondo: '#f2e9db', superficie: '#fbf6ec', texto: '#1c140d', acento: '#b02d18' } },
+    letra: { titulos: 'fraunces', texto: 'instrument', escala: 1.02 }, forma: { radio: 1, sombra: 'suave' }, caracter: 'pesado', escena: 'ninguna', presencia: 'ninguna',
+    fondo: 'papel', navegacion: 'leyenda', piezas: { superficie: 'papel', saludo: 'fijo', pulsar: 'nada', sonido: 'avisos', trabajo: 'brillo' } }),
+  // Fósforo: terminal de caracteres, verde fósforo sobre negro (de los marcadores de X). Para devs.
+  p('fosforo', 'Terminal de caracteres: negro profundo y verde fósforo, monoespaciada y sin adornos. Para quien vive en la consola.', ['terminal', 'fósforo', 'mono', 'hacker'], {
+    nombre: 'Fósforo', color: { tipo: 'libre', noche: { fondo: '#080c09', superficie: '#0f160f', texto: '#cfe8d4', acento: '#6ef09a' }, dia: { fondo: '#eaeee6', superficie: '#f6f8f3', texto: '#101810', acento: '#1f7a43' } },
+    letra: { titulos: 'grotesk', texto: 'mono', escala: 0.96 }, forma: { radio: 0.3, sombra: 'plana' }, densidad: 'compacta', movimiento: 'sutil', caracter: 'preciso', escena: 'ninguna', presencia: 'ninguna',
+    fondo: 'liso', navegacion: 'riel', piezas: { superficie: 'brutal', saludo: 'fijo', pulsar: 'nada', sonido: 'nada', trabajo: 'estrella' } }),
 ]
