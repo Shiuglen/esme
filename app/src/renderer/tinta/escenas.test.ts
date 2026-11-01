@@ -18,7 +18,7 @@ describe('las escenas: fondos vivos que son parte de la piel', () => {
     expect(validarPiel({ escena: 'volcan' }).ok).toBe(false)
   })
   it('la presencia de Esme también se elige', () => {
-    expect(PIEL_BASE.presencia).toBe('orbe-voz')
+    expect(PIEL_BASE.presencia).toBe('ninguna')   // Cianotipo (31-oct): la presencia es el personaje en la muesca
     expect(validarPiel({ presencia: 'ninguna' }).ok).toBe(true)
     expect(validarPiel({ presencia: 'dragon' }).ok).toBe(false)
   })

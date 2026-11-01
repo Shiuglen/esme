@@ -12,7 +12,7 @@ const tarea = (p: Partial<TareaTaller>): TareaTaller => ({
 
 describe('la portada también es de la piel', () => {
   it('«mando» por defecto; «mente» es la red de siempre; lo demás se rechaza', () => {
-    expect(PIEL_BASE.portada).toBe('mando')
+    expect(PIEL_BASE.portada).toBe('mente')   // Cianotipo (31-oct): la portada es la mente
     expect(validarPiel({ portada: 'mente' }).ok).toBe(true)
     expect(validarPiel({ portada: 'revista' }).ok).toBe(false)
   })

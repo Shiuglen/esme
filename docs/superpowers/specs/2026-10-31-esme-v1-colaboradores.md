@@ -100,7 +100,7 @@ oficio:
 ```
 
 Reglas (las mismas del kit): solo datos (respeta la regla 1: la plantilla no trae código); `vista` nombra una vista de un
-paquete de `uses` o una vista de casa (`esme.hoy`, `esme.tareas`, `esme.memoria`, `esme.terminal`); `hoy` es obligatoria;
+paquete de `uses` o una vista de casa (`esme.hoy`, `esme.tareas`, `esme.memoria`, `esme.terminal`, `esme.lienzo`); `hoy` es obligatoria;
 un id no se repite; lo que se nombra existe.
 
 **Instalar una plantilla** (diseño): en la Tienda, la ficha enseña **la captura de su oficio** (como las de este
@@ -111,6 +111,33 @@ puede tener varios oficios y cambiar con el selector de la muesca.
 Plantillas de casa para la v1: **Esme** (general: Hoy, Tareas, Memoria, Terminal), **Auditoría ofensiva** y **Despacho**.
 La de auditoría lleva en su descripción y en su rumbo que es **solo con permiso firmado** (alcance en «Lo que ya sabe»).
 
+## 3b. Instalar una plantilla es componerla, nunca un bloque cerrado (decisión de operador, 31-oct)
+
+Toda plantilla se integra **como quiera cada persona**. La instalación (F4) nace en capas:
+
+1. **La original queda intacta.** Lo que se instala de la Tienda (el manifiesto del kit con su versión y su huella) no se
+   edita nunca; es la capa de abajo.
+2. **Encima, la capa del usuario.** Un parche que puede **cambiar, quitar o añadir** cualquier parte: secciones, órdenes,
+   agentes, piel, letra, sonido y piezas del lienzo. Lo que se ve es `original ⊕ capa`; quitar la capa devuelve la
+   original. Cada cambio se guarda con su ruta (`oficio.secciones[escritos].nombre`), no como copia entera, para poder
+   reaplicarlo.
+3. **«Hacerla mía»** bifurca: copia `original ⊕ capa` en una **plantilla local editable** (id propio `esme.<yo>.<slug>`,
+   con `deriva_de` y la versión de la que salió). Desde ahí, **«Publicar en la Tienda»**: cualquier usuario puede publicar
+   sus plantillas, con el mismo escudo y juez que el resto (licencia, permisos declarados, firma).
+4. **Al actualizarse la original**, la capa se reaplica sobre la versión nueva. Lo que sigue encajando se queda; lo que
+   choca (la sección que cambiaste ya no existe, la orden se renombró) se enseña como **conflicto**, con las dos
+   versiones y la elección a un clic. Nunca se pierde un cambio del usuario en silencio.
+5. **Mezclar plantillas.** La capa puede traer piezas de otras plantillas instaladas (`<plantilla>/<parte>`: la sección
+   «Plazos» de Despacho dentro de tu oficio de Esme). Cada pieza ajena conserva su procedencia y se actualiza con su
+   plantilla.
+
+Detrás de la costura de F4 (`validarPlantilla`, el almacén y el IPC `plantillas:*`) esto es: el almacén guarda
+`{ original, capa, deriva_de? }` por plantilla y la app compone al leer; los conflictos son el resultado puro de
+reaplicar una capa sobre otra versión, con pruebas.
+
+La **plantilla espacial** (Vision Pro, Quest, gestos) se aparca: será una plantilla oficial de la Tienda más adelante y
+no entra en la v1. El núcleo del Lienzo ya queda preparado (ver su spec, «Camino a lo espacial»).
+
 ## 4. Fases (cada una cerrada antes de la siguiente)
 
 1. **F1 — El modelo** (puro, con TDD): `app/src/renderer/v1/plantilla.ts` lee y valida el `oficio` de una plantilla (con
@@ -120,9 +147,10 @@ La de auditoría lleva en su descripción y en su rumbo que es **solo con permis
 2. **F2 — El armazón** en la app, detrás de un ajuste (`interfaz: 'oficio' | 'clasica'`): muesca, rail, Hoy con las
    tareas reales, equipo con sus aparatos. La interfaz clásica sigue entera.
 3. **F3 — Abrir un asunto**: el documento (lo de Bandeja) con la tarjeta de decisión cableada a los permisos del Taller.
-4. **F4 — Instalar plantillas**: la ficha en la Tienda y la resolución con el kit (cuando el PR #2 de `esme-platform`
-   entre), y la propuesta `oficio` en el kit.
-5. **F5 — Mesa** como vista aportable.
+4. **F4 — Instalar plantillas**: la ficha en la Tienda y la resolución con el kit (cuando salga `esme-platform` v0.2.0,
+   con los PR #2 y #3), **en capas** (ver §3b).
+5. **F5 — Lienzo** (sustituye a Mesa, 31-oct): la vista `esme.lienzo` y la plantilla estrella «Lienzo». Spec propia:
+   `2026-10-31-lienzo.md`.
 
 ## 5. Lo que no entra en este hilo
 - Inicio de sesión y cuentas; la app de versiones con canales (otro hilo).

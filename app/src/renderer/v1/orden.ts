@@ -7,7 +7,7 @@ import { filtroValido } from './oficio'
 // La forma de una orden es la del kit (core/paquetes/oficio.ts): un comando ({id, title, task}) lanza una tarea, y los
 // argumentos son los `inputs` de esa tarea, con su tipo. El prompt los nombra con {{clave}} (o {{ clave }}).
 export type CampoTarea = { key: string; description: string; type: 'text' | 'number' | 'choice'; options?: string[]; default?: string; required?: boolean }
-export type TareaPlantilla = { id: string; title: string; prompt: string; steps?: string[]; inputs?: CampoTarea[] }
+export type TareaPlantilla = { id: string; title: string; prompt: string; steps?: string[]; inputs?: CampoTarea[]; tags?: string[] }
 export type ComandoPlantilla = { id: string; title: string; task: string }
 
 const HUECO = /\{\{\s*([^{}]*?)\s*\}\}/g

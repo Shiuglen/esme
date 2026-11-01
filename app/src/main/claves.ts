@@ -12,8 +12,14 @@ export const CLAVE_LICENCIA = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA3k4rgijL+T8EtKrRHyAwQ4VZL5zvoVsXSIyXhqFd280=
 -----END PUBLIC KEY-----`
 
+// La primera es la dev key (adaaf79999a7296f). La segunda es la de RELEASE (76b0d2152bf7c3d9), sucesora de adaaf799 en
+// tienda/rotaciones.json del kit (sucesiones[2].nueva): con ella entran los catálogos y veredictos firmados en release.
+// adaaf799 se queda por ahora (no se quita hasta que todo lo firmado con ella caduque).
 export const CLAVES_TIENDA = [`-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAkePUK6fQTkQ5Il5Wwq5W0Dtf99h8j1P8eY2z7X3p1rk=
+-----END PUBLIC KEY-----`,
+`-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAgX6/fcCxS3XNflR01isjqUqU09kUlHjkcSqK3t6Qwy0=
 -----END PUBLIC KEY-----`]
 
 export const CLAVE_RAIZ_TIENDA = `-----BEGIN PUBLIC KEY-----
