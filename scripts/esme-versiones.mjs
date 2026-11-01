@@ -1,7 +1,7 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
 // Las versiones de Esme, del lado del creador (docs/superpowers/specs/2026-10-31-esme-dev-y-faro.md §5).
 //   node scripts/esme-versiones.mjs llaves [--forzar] [--app ruta/claves.ts]   tu llave de versiones (una vez; la pública va a la app y al Faro)
-//   node scripts/esme-versiones.mjs firmar --dir app/dist --producto esme|esme-dev --canal estable|beta|dev [--version X] [--notas notas.md]
+//   node scripts/esme-versiones.mjs firmar --dir app/dist --producto esme|esme-dev --canal estable|beta|dev [--version X] [--notas notas.md]   (Esme Dev: --dir app/dist-dev)
 //   node scripts/esme-versiones.mjs publicar --dir app/dist --faro https://faro… [--porcentaje 10]
 //   node scripts/esme-versiones.mjs salida|detener|retirar --faro https://faro… --id v_… [--porcentaje 50]
 //   node scripts/esme-versiones.mjs lista --faro https://faro…
@@ -14,7 +14,7 @@ import { basename, dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 // El mismo código que comprueba el Faro (y la copia de la app, atada por los vectores): no hay dos formas de firmar.
-import { CANALES_DE, firmarManifiesto, idLlave, leerManifiesto, sha256Hex } from '../faro/src/nucleo/manifiesto.ts'
+import { CANALES_DE, esDeEsmeDev, firmarManifiesto, idLlave, leerManifiesto, sha256Hex } from '../faro/src/nucleo/manifiesto.ts'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
 const DIR = process.env.ESME_VERSIONES_DIR ?? join(homedir(), '.config', 'esme-versiones')
@@ -35,6 +35,11 @@ function sistemaDe(nombre) {
   if (/\.(dmg|zip)$/i.test(n)) return arm ? 'mac-arm64' : 'mac-x64'
   return null
 }
+
+/** De qué edición es un instalador, por su nombre: Esme Dev se llama «Esme-Dev-…» (electron-builder.dev.yml); Esme,
+ *  «Esme-…» (AppImage, dmg, zip), «Esme Setup …» (exe) o «esme_…» (deb). Lo que no se parece a ninguna, null. */
+const edicionDe = (n) => (esDeEsmeDev(n) ? 'esme-dev' : /^(?:Esme-|Esme Setup |esme_)/.test(n) ? 'esme' : null)
+const NOMBRE_EDICION = { esme: 'Esme', 'esme-dev': 'Esme Dev' }
 
 /** Si el instalador es de ESTA versión: «1.4.0» no vale para «1.4.00», «1.4.0.1» ni «1.4.0-beta.1»; sí para «-arm64». */
 function esDeLaVersion(nombre, version) {
@@ -95,15 +100,22 @@ if (orden === 'llaves') {
   }
   console.log(`Llave de versiones ${idLlave(pem)}. Privada: ${PRIVADA} (permisos 600).\n\nEn el Faro, añade esta pública al fichero de FARO_LLAVES_VERSIONES (por defecto <datos>/llaves-versiones.pem):\n\n${pem}`)
 } else if (orden === 'firmar') {
-  const dir = opcion('dir') ?? salir('Falta --dir (la carpeta con los instaladores, p. ej. app/dist).')
+  const dir = opcion('dir') ?? salir('Falta --dir (la carpeta con los instaladores: app/dist, o app/dist-dev para Esme Dev).')
   const producto = opcion('producto') ?? salir('Falta --producto esme|esme-dev.')
   const canal = opcion('canal') ?? salir('Falta --canal estable|beta|dev.')
   if (!CANALES_DE[producto]?.includes(canal)) salir(`${producto} no sale por ${canal}. Esme: estable o beta; Esme Dev: dev.`)
   if (!existsSync(PRIVADA)) salir('Aún no tienes llave: ejecuta primero «node scripts/esme-versiones.mjs llaves».')
   const version = opcion('version') ?? JSON.parse(readFileSync(join(RAIZ, 'app', 'package.json'), 'utf8')).version
   const notas = opcion('notas') ? readFileSync(opcion('notas'), 'utf8') : ''
-  const nombres = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile() && sistemaDe(n) && esDeLaVersion(n, version)).sort()
-  if (!nombres.some((n) => !n.endsWith('.blockmap'))) salir(`No hay instaladores de la ${version} en ${dir} (AppImage, deb, exe, dmg o zip con la versión en el nombre).`)
+  const deLaVersion = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile() && sistemaDe(n) && esDeLaVersion(n, version)).sort()
+  // Una carpeta, una edición: con las dos de la misma versión, la Dev (la del equipo) acabaría en la versión pública.
+  const otra = producto === 'esme' ? 'esme-dev' : 'esme'
+  const ajenos = deLaVersion.filter((n) => edicionDe(n) === otra)
+  if (ajenos.length) salir(`En ${dir} también hay instaladores de ${NOMBRE_EDICION[otra]} ${version}: ${ajenos.join(', ')}.\nNo se firma nada: compila cada edición en su carpeta (Esme Dev sale a app/dist-dev) o quita esos ficheros, y vuelve a firmar.`)
+  const sueltos = deLaVersion.filter((n) => edicionDe(n) === null)
+  if (sueltos.length) console.warn(`Se quedan fuera porque su nombre no es de ninguna edición: ${sueltos.join(', ')}.`)
+  const nombres = deLaVersion.filter((n) => edicionDe(n) === producto)
+  if (!nombres.some((n) => !n.endsWith('.blockmap'))) salir(`No hay instaladores de ${NOMBRE_EDICION[producto]} ${version} en ${dir} (AppImage, deb, exe, dmg o zip con la versión en el nombre${producto === 'esme-dev' ? ', que empiecen por «Esme-Dev-»' : ''}).`)
   const ficheros = []
   for (const n of nombres) ficheros.push({ nombre: n, sistema: sistemaDe(n), sha512: await sha512(join(dir, n)), tamano: statSync(join(dir, n)).size })
   const privada = readFileSync(PRIVADA, 'utf8')
