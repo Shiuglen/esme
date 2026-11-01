@@ -13,6 +13,7 @@ import { secreto as nuevoSecreto } from './nucleo/azar.ts'
 import { Limitador } from './nucleo/limites.ts'
 import { almacenDisco, type Almacen } from './versiones/almacen.ts'
 import { cabeceras, quienEres, soloMismoOrigen, type Entorno } from './web/http.ts'
+import { anotarModoSeguro } from './web/modo-seguro.ts'
 import { rutasApi } from './web/rutas/api.ts'
 import { rutasConectar } from './web/rutas/conectar.ts'
 import { rutasCuenta } from './web/rutas/cuenta.ts'
@@ -54,6 +55,9 @@ export function crearApp(ctx: Ctx) {
   app.use('*', soloMismoOrigen(ctx))
   app.use('*', quienEres(ctx))
   app.get('/', (c) => c.html(inicio({ usuario: c.get('yo')?.usuario ?? null, establePublico: ctx.config.establePublico, google: !!ctx.config.google, github: !!ctx.config.github })))
+  // Volver al modo seguro (bien o mal) queda en el registro.
+  app.use('/reautenticar/passkey', anotarModoSeguro(ctx, 'passkey'))
+  app.use('/reautenticar/codigo', anotarModoSeguro(ctx, 'codigo'))
   app.route('/', rutasEntrar(ctx))
   app.route('/', rutasCuenta(ctx))
   app.route('/', rutasConectar(ctx))

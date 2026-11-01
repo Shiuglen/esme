@@ -200,4 +200,9 @@ export const MIGRACIONES: string[] = [
   alter table sesiones add column descartado_hash text;
   create index sesiones_descartado on sesiones(descartado_hash);
   `,
+  // 4 (grupo del panel y el registro): el registro del panel filtra por evento y va por páginas de lo nuevo a lo
+  // viejo. Sin este índice, ver lo delicado entre millones de entradas fallidas sería recorrerlas todas.
+  `
+  create index registro_evento on registro(evento, id);
+  `,
 ]
