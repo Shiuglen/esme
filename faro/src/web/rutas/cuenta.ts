@@ -37,7 +37,11 @@ export function rutasCuenta(ctx: Ctx) {
   })
 
   // ——— Passkeys ———
-  r.post('/cuenta/passkeys/opciones', seguro, async (c) => c.json(await opcionesRegistro(ctx, c.get('yo')!.usuario)))
+  r.post('/cuenta/passkeys/opciones', seguro, async (c) => {
+    // Cada llamada crea una ceremonia, y el alta es abierta: sin límite, cualquiera con una cuenta llenaba la tabla.
+    if (!permitir(c, ctx, porIp(c, 'passkey-alta'), LIMITES.passkeyAltaPorIp)) return c.json({ error: 'demasiadas', mensaje: 'Demasiados intentos. Espera unos minutos.' }, 429)
+    return c.json(await opcionesRegistro(ctx, c.get('yo')!.usuario))
+  })
 
   r.post('/cuenta/passkeys', seguro, async (c) => {
     const yo = c.get('yo')!

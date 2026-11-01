@@ -207,8 +207,38 @@ describe('la vuelta de Google o GitHub', () => {
     const cuerpo = await r1.text()
     expect(cuerpo).not.toContain('soporte@esme-ayuda.example')
     expect(cuerpo).toContain('GitHub no completó la entrada. Vuelve a intentarlo.')
+    // Con el state bueno, la respuesta es de esta entrada: se gasta aunque traiga un error.
+    expect((f.ctx.db.prepare('select count(*) n from ceremonias').get() as { n: number }).n).toBe(0)
     const r2 = await n.get(`/entrar/github/vuelta?state=${state(await n.get('/entrar/github'))}&error=access_denied`)
     expect(await r2.text()).toContain('Cancelaste la entrada con GitHub.')
+  })
+
+  it('una vuelta sin el state bueno no corta la entrada que estaba en curso; con el state bueno, sí se gasta', async () => {
+    const f = montar({ env: GITHUB })
+    githubFalso(f, { 'cod-ana': { id: 7, login: 'ana', correo: 'ana@ejemplo.com' } })
+    const n = f.navegador()
+    const inicio = await n.get('/entrar/github')
+    const cookie = n.cookies.get('faro_ceremonia')
+    const vivas = () => (f.ctx.db.prepare("select count(*) n from ceremonias where tipo = 'oauth-github'").get() as { n: number }).n
+
+    // Otra página navega la pestaña a la vuelta sin state, o con uno inventado: ni la ceremonia ni su cookie se pierden.
+    expect((await n.get(`/entrar/github/vuelta?error=${encodeURIComponent(TEXTO)}`)).status).toBe(400)
+    expect((await n.get('/entrar/github/vuelta?code=cod-ana&state=inventado')).status).toBe(400)
+    expect(n.cookies.get('faro_ceremonia')).toBe(cookie)
+    expect(vivas()).toBe(1)
+
+    // La entrada de verdad sigue y termina.
+    const r = await volverDeGithub(n, inicio, 'cod-ana')
+    expect(r.status).toBe(303)
+    expect(n.cookies.has('faro_sesion')).toBe(true)
+    expect(n.cookies.has('faro_ceremonia')).toBe(false)
+    expect(vivas()).toBe(0)
+
+    // Con el state bueno la ceremonia se gastó: repetir la misma vuelta (con su cookie) ya no vale.
+    n.cookies.set('faro_ceremonia', cookie!)
+    const otra = await volverDeGithub(n, inicio, 'cod-ana')
+    expect(otra.status).toBe(400)
+    expect(await otra.text()).toContain('La entrada caducó')
   })
 })
 

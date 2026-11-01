@@ -6,7 +6,7 @@ import { siguienteSeguro } from '../../cuentas/entrada-correo.ts'
 import { cerrarSesion, crearSesionWeb, DURACION, esDispositivoNuevo, familiaDeAgente, type Metodo } from '../../cuentas/sesiones.ts'
 import type { Usuario } from '../../cuentas/usuarios.ts'
 import type { Limite } from '../../nucleo/limites.ts'
-import { ipAproximada, ponerCookie, quitarCookie, type C } from '../http.ts'
+import { ipAproximada, ipDeLimite, ponerCookie, quitarCookie, type C } from '../http.ts'
 import { fechaTexto } from '../vistas/plantilla.ts'
 
 export type Entrada = { ok: true; ir: string } | { ok: false; motivo: string }
@@ -32,7 +32,8 @@ export async function avisar(ctx: Ctx, carta: () => ReturnType<(typeof cartas)[k
 }
 
 export const permitir = (c: C, ctx: Ctx, clave: string, l: Limite) => ctx.limites.permitir(clave, l, ctx.ahora())
-export const porIp = (c: C, nombre: string) => `${nombre}:${c.get('ip')}`
+/** La clave de un límite por IP: una IPv6 cuenta por su /64 (ver ipDeLimite). */
+export const porIp = (c: C, nombre: string) => `${nombre}:${ipDeLimite(c.get('ip'))}`
 
 /** Un formulario como mapa de textos (los ficheros no se aceptan en la web). */
 export async function formulario(c: C): Promise<Record<string, string>> {

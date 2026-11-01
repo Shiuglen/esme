@@ -7,7 +7,7 @@ import { aceptar, NOMBRE_PAPEL, verInvitacion } from '../../cuentas/invitaciones
 import { entrar as entrarConPasskey, opcionesEntrada, passkeysDe } from '../../cuentas/passkeys.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { activos, empezar, NOMBRES, resolver, terminar, type Perfil, type ProveedorId } from '../../cuentas/proveedores.ts'
-import { anotar } from '../../cuentas/registro.ts'
+import { anotar, anotarEntradaFallida } from '../../cuentas/registro.ts'
 import { cerrarSesion, reautenticada } from '../../cuentas/sesiones.ts'
 import { normalizarCorreo, obtenerOCrear, porId, type Usuario } from '../../cuentas/usuarios.ts'
 import { LIMITES } from '../../nucleo/limites.ts'
@@ -66,7 +66,7 @@ export function rutasEntrar(ctx: Ctx) {
     if (!r1.ok) {
       if (r1.motivo === 'incorrecto') {
         const quedan = INTENTOS_MAXIMOS - (intento(ctx, id)?.intentos ?? INTENTOS_MAXIMOS)
-        anotar(ctx, 'entrada_fallida', { ip: c.get('ip'), datos: { via: 'codigo' } })
+        anotarEntradaFallida(ctx, { ip: c.get('ip'), datos: { via: 'codigo' } })
         return c.html(v.codigo({ correo: f.correo, siguiente: f.siguiente, accion: '/entrar/codigo', error: `Ese código no es. ${quedan === 1 ? 'Te queda un intento.' : `Te quedan ${quedan} intentos.`}` }), 400)
       }
       if (r1.recienParado) await avisar(ctx, () => cartas.codigoParado(f.correo))
@@ -102,14 +102,14 @@ export function rutasEntrar(ctx: Ctx) {
   })
 
   r.post('/entrar/passkey', async (c) => {
-    if (!permitir(c, ctx, porIp(c, 'passkey'), LIMITES.passkeyPorIp)) return c.json({ error: 'demasiadas', mensaje: 'Demasiados intentos. Espera unos minutos.' }, 429)
+    if (!permitir(c, ctx, porIp(c, 'passkey-entrar'), LIMITES.passkeyEntrarPorIp)) return c.json({ error: 'demasiadas', mensaje: 'Demasiados intentos. Espera unos minutos.' }, 429)
     const b = await json(c)
     if (!b) return c.json({ error: 'peticion', mensaje: 'Petición mal formada.' }, 400)
     const r1 = await entrarConPasskey(ctx, typeof b.ceremonia === 'string' ? b.ceremonia : undefined, b.respuesta as never)
     if (!r1.ok) {
       // Solo es un intento de entrar el que traía una ceremonia viva (pedida en /opciones, que tiene su límite): un
       // cuerpo vacío repetido no escribe en el registro.
-      if (!r1.sinCeremonia) anotar(ctx, 'entrada_fallida', { ip: c.get('ip'), datos: { via: 'passkey' } })
+      if (!r1.sinCeremonia) anotarEntradaFallida(ctx, { ip: c.get('ip'), datos: { via: 'passkey' } })
       return c.json({ error: 'passkey', mensaje: r1.motivo, ...(r1.desconocida ? { olvidar: { rpID: ctx.config.rpId } } : {}) }, 400)
     }
     const e = await entrarComo(c, ctx, r1.usuario, 'passkey', b.siguiente)
@@ -139,7 +139,8 @@ export function rutasEntrar(ctx: Ctx) {
     const p = proveedor(c.req.param('p'))
     if (!p) return c.redirect('/entrar', 303)
     const vuelta = await terminar(ctx, p, leerCookie(c, ctx, 'ceremonia'), { code: c.req.query('code'), state: c.req.query('state'), error: c.req.query('error') })
-    quitarCookie(c, ctx, 'ceremonia')
+    // Una vuelta sin el state de la ceremonia no es de ella: la cookie se queda para la vuelta de verdad.
+    if (vuelta.ok || !vuelta.ajena) quitarCookie(c, ctx, 'ceremonia')
     const fallo = (motivo: string, status: 400 | 403 | 409 = 400) => c.html(v.entrar({ siguiente: null, proveedores: proveedores(), error: motivo }), status)
     if (!vuelta.ok) return fallo(vuelta.motivo)
     if (vuelta.enlazarA) {
