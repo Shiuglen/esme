@@ -97,3 +97,17 @@ describe('hacerla mía: bifurca en una plantilla local', () => {
     expect(r.name).toBe(DESPACHO.name)
   })
 })
+
+describe('exportar como paquete para publicar: forma del kit', () => {
+  it('el paquete no lleva «personaje» (extensión de la app que el kit aún no tiene)', () => {
+    const conPersonaje = { ...DESPACHO, caracter: { ...DESPACHO.caracter, personaje: 'luz' as const } }
+    const r = exportarPlantilla(conPersonaje, {}, siempre)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.plantilla.caracter).not.toHaveProperty('personaje')
+  })
+  it('exporta oficio, carácter, órdenes y recuerdos de la plantilla efectiva', () => {
+    const r = exportarPlantilla(DESPACHO, { caracter: { densidad: 'compacta' } }, siempre)
+    expect(r.ok).toBe(true)
+    if (r.ok) { expect(r.plantilla.caracter.densidad).toBe('compacta'); expect(r.plantilla.recuerdos).toEqual(DESPACHO.recuerdos); expect(r.plantilla.contributes).toEqual(DESPACHO.contributes) }
+  })
+})

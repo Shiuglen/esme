@@ -22,11 +22,24 @@ import { PLANTILLAS_CASA, manifiestoDe } from ${JSON.stringify(join(app, 'src/re
 import { aCanvas } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/json-canvas.ts'))}
 import { LIENZO_EJEMPLO } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/ejemplo.ts'))}
 import { LIENZO_VACIO } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/modelo.ts'))}
+import { hacerlaMia, exportarPlantilla } from ${JSON.stringify(join(app, 'src/renderer/v1/taller-plantilla.ts'))}
 let mal = 0
 for (const p of PLANTILLAS_CASA) {
   const r = leePaquete(manifiestoDe(p))
   console.log((r.ok ? 'VALE    ' : 'NO VALE ') + p.id + (r.ok ? '' : '\\n   ' + r.errores.join('\\n   ')) + (r.avisos?.length ? '\\n   avisos: ' + r.avisos.join(' | ') : ''))
   if (!r.ok) mal++
+}
+// «Publicar»: una plantilla hecha mía (con una capa) y exportada como paquete tiene que pasar el validador del kit
+{
+  const despacho = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.despacho')
+  const mia = hacerlaMia(despacho, { caracter: { densidad: 'compacta', personaje: 'luz' }, oficio: { ordenes: ['burofax'] } }, 'ana')
+  const exp = exportarPlantilla(mia, {}, () => [])
+  if (!exp.ok) { console.log('NO VALE paquete: exportar la hecha mía\\n   ' + exp.problemas.join('\\n   ')); mal++ }
+  else {
+    const r = leePaquete(exp.plantilla)
+    console.log((r.ok ? 'VALE    ' : 'NO VALE ') + 'paquete: la hecha mía, exportada (' + exp.plantilla.id + ')' + (r.ok ? '' : '\\n   ' + r.errores.join('\\n   ')))
+    if (!r.ok) mal++
+  }
 }
 // un lienzo que exporta la app tiene que valer tal cual como lienzo de partida (las rutas de sus ficheros, como si estuvieran)
 const espacial = { ...LIENZO_EJEMPLO, piezas: LIENZO_EJEMPLO.piezas.map((p, i) => (i === 1 ? { ...p, z: 120, profundidad: 8 } : p)) }
