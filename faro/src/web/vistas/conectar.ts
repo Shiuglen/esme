@@ -1,10 +1,11 @@
 // Conectar una Esme con tu cuenta (RFC 8628): escribes el código que te enseña la app, ves qué dispositivo es y lo
 // apruebas. Un código que llega ya puesto en un enlace no se da por bueno: lo escribe la persona, mirando su Esme. Es
 // la defensa contra quien te pase un código suyo (§5.4 del RFC). La ficha separa lo que dice el equipo de sí mismo
-// (lo escribe quien pidió el código) de lo que ve el Faro (la IP y la hora), y avisa si el código se pidió desde otra red.
+// (lo escribe quien pidió el código) de lo que ve el Faro (la IP y la hora), y avisa si el código se pidió desde otra red
+// (si una IP es IPv4 y la otra IPv6, no se pueden comparar, y lo dice sin alarma).
 import type { Pendiente } from '../../cuentas/dispositivo.ts'
 import type { Usuario } from '../../cuentas/usuarios.ts'
-import { ipAproximada, mismaRed } from '../http.ts'
+import { compararRedes, ipAproximada } from '../http.ts'
 import { aviso, cabecera, fecha, html, NOMBRE_PRODUCTO, NOMBRE_SISTEMA, pagina, type H } from './plantilla.ts'
 
 export function pedirCodigo(d: { usuario: Usuario; error?: string | null; codigo?: string; delEnlace?: boolean }): H {
@@ -26,14 +27,15 @@ export function confirmar(d: { usuario: Usuario; p: Pendiente; codigo: string; i
   // Edición y sistema ya vienen validados (si no, la página es la de noSeConoce): aquí solo se traducen.
   const edicion = p.edicion ? NOMBRE_PRODUCTO[p.edicion] : 'Esme'
   const sistema = p.sistema ? NOMBRE_SISTEMA[p.sistema] : null
-  const ipPedido = ipAproximada(p.ip)
-  const otraRed = !mismaRed(p.ip, d.ipNavegador)
+  const ipPedido = ipAproximada(p.ip), ipAqui = ipAproximada(d.ipNavegador)
+  const redes = compararRedes(p.ip, d.ipNavegador)
   const dice = html`${p.nombre ? html`Dice llamarse <bdi>«${p.nombre}»</bdi> y ser ` : 'Dice ser '}${edicion}${p.version ? ` ${p.version}` : ''}${sistema ? ` en ${sistema}` : ''}.`
   return pagina({
     titulo: 'Conectar Esme', usuario: d.usuario, aqui: 'conectar',
     cuerpo: html`
 ${cabecera('', '¿Conectar este equipo con tu cuenta?', html`Entrará como <strong>${d.usuario.correo}</strong> y recibirá las versiones de tus canales.`)}
-${otraRed ? aviso(`Este código se pidió desde otra red (IP ${ipPedido}), no desde la de este navegador (IP ${ipAproximada(d.ipNavegador)}). Si tu Esme está en este mismo equipo o en tu casa, no lo apruebes: puede ser el equipo de otra persona.`, 'mal') : ''}
+${redes === 'otra' ? aviso(`Este código se pidió desde otra red (IP ${ipPedido}), no desde la de este navegador (IP ${ipAqui}). Si tu Esme está en este mismo equipo o en tu casa, no lo apruebes: puede ser el equipo de otra persona.`, 'mal') : ''}
+${redes === 'otra-familia' ? aviso(`El código se pidió desde la IP ${ipPedido} y este navegador usa la IP ${ipAqui}. No se puede saber si es la misma red: una es IPv4 y la otra IPv6, algo normal en muchas casas.`, 'info') : ''}
 <dl class="ficha">
   <div><dt>El equipo</dt><dd>${dice}</dd></div>
   <div><dt>Lo pidió</dt><dd>${ipPedido ? `desde la IP ${ipPedido}` : 'desde una red desconocida'}, el ${fecha(p.creado_en)}</dd></div>

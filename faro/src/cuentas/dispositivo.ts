@@ -28,14 +28,28 @@ export type Pendiente = {
 }
 
 const huellaUsuario = (ctx: Ctx, normalizado: string) => hmac(ctx.secreto, `dispositivo:${normalizado}`)
-const texto = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n) : '') || null
+/** Un texto que manda el equipo, sin lo invisible: controles (también los C1), caracteres de formato (los bidi, que dan
+ *  la vuelta a lo que se lee, los de anchura cero, el guion blando…) y separadores de línea. Lo que se enseña es lo que
+ *  hay. */
+const texto = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').trim().slice(0, n) : '') || null
+
+/** Lo más largo que puede ser el pre-release de una versión de Esme. Las de Esme Dev que hace la CI son
+ *  «-dev.<fecha>.<número de ejecución>» (.github/workflows/versiones.yml): caben hasta con 7 cifras; una frase, no. */
+export const PRE_RELEASE_MAXIMO = 20
+
+/** Si es una versión que puede llevar una Esme: semver sin «+…» y con un pre-release corto. */
+export function versionDeEsme(v: string): boolean {
+  if (!leerSemver(v) || v.includes('+')) return false
+  const guion = v.indexOf('-')
+  return guion < 0 || v.length - guion - 1 <= PRE_RELEASE_MAXIMO
+}
 
 /** Lo que el equipo dice de sí mismo, si Esme no lo conoce (una edición, un sistema o una versión inventados), o null.
  *  El nombre es libre: la página lo enseña como lo que el equipo «dice llamarse». */
 export function problemaDeDatos(d: { edicion?: string | null; sistema?: string | null; version?: string | null }): string | null {
   if (d.edicion != null && !(PRODUCTOS as readonly string[]).includes(d.edicion)) return 'Esa edición de Esme no existe.'
   if (d.sistema != null && !(SISTEMAS as readonly string[]).includes(d.sistema)) return 'Esme no se publica para ese sistema: no se puede conectar desde él.'
-  if (d.version != null && !leerSemver(d.version)) return 'La versión que manda Esme no es válida.'
+  if (d.version != null && !versionDeEsme(d.version)) return 'La versión que manda Esme no es válida.'
   return null
 }
 

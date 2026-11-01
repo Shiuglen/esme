@@ -42,10 +42,19 @@ export const ipAproximada = (ip: string | null | undefined) => {
   return /^\d+\.\d+\.\d+\.\d+$/.test(v4) ? v4.replace(/\.\d+$/, '.x') : v4.includes(':') ? `${v4.split(':').slice(0, 3).join(':')}:…` : v4
 }
 
-/** Si dos IP parecen de la misma red (`redAproximada`). Si alguna no se sabe, no se puede decir que no. */
-export function mismaRed(a: string | null | undefined, b: string | null | undefined): boolean {
-  const x = redAproximada(a), y = redAproximada(b)
-  return !x || !y || x === y
+const familiaIp = (ip: string | null | undefined): 4 | 6 | null => {
+  const v4 = ip?.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '')
+  return !v4 ? null : /^\d+\.\d+\.\d+\.\d+$/.test(v4) ? 4 : v4.includes(':') ? 6 : null
+}
+
+/** Cómo son las redes de dos IP (`redAproximada`): la misma, otra, de familias distintas o sin datos. Una IPv4 y una
+ *  IPv6 no se pueden comparar: una casa con las dos sale por una u otra según el programa. Una IPv4 escrita como IPv6
+ *  (::ffff:…) cuenta como IPv4. */
+export function compararRedes(a: string | null | undefined, b: string | null | undefined): 'misma' | 'otra' | 'otra-familia' | 'sin-datos' {
+  const x = redAproximada(a), y = redAproximada(b), fa = familiaIp(a), fb = familiaIp(b)
+  if (!x || !y || !fa || !fb) return 'sin-datos'
+  if (fa !== fb) return 'otra-familia'
+  return x === y ? 'misma' : 'otra'
 }
 
 export function cabeceras(ctx: Ctx): MiddlewareHandler<Entorno> {
