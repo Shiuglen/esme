@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crearCuenta, type Guardado, type Yo } from './cuenta'
+import { crearCuenta, guardadoDeSesion, type Guardado, type Yo } from './cuenta'
 
 const FARO = 'https://faro.esme.app'
 const ANA: Yo = { id: 'u_1', correo: 'ana@x.com', nombre: 'Ana', avatar: null, papel: 'probador', plan: 'gratis',
@@ -28,7 +28,7 @@ const memoria = (inicial?: unknown): Guardado & { v?: string } => {
   const g: Guardado & { v?: string } = { v: inicial ? JSON.stringify(inicial) : undefined, leer: () => g.v, guardar: (v) => { g.v = v }, borrar: () => { g.v = undefined } }
   return g
 }
-function montar(o: { rutas: Record<string, (p: Pedido) => Response | Promise<Response>>; guardado?: Guardado & { v?: string }; faro?: string | null }) {
+function montar(o: { rutas: Record<string, (p: Pedido) => Response | Promise<Response>>; guardado?: Guardado & { v?: string }; faro?: string | null; soloMemoria?: boolean }) {
   const reloj = { t: 1_000_000 }
   const esperas: number[] = []
   const cambios: string[] = []
@@ -37,6 +37,7 @@ function montar(o: { rutas: Record<string, (p: Pedido) => Response | Promise<Res
   const cuenta = crearCuenta({
     faro: () => (o.faro === undefined ? FARO : o.faro), http: f.http, guardado, dispositivo: () => DISPOSITIVO,
     ahora: () => reloj.t, esperar: async (ms) => { esperas.push(ms); reloj.t += ms }, alCambiar: (v) => cambios.push(v.estado),
+    ...(o.soloMemoria === undefined ? {} : { soloMemoria: o.soloMemoria }),
   })
   return { cuenta, reloj, esperas, cambios, guardado, pedidos: f.pedidos }
 }
@@ -199,5 +200,77 @@ describe('salir', () => {
     expect((await m.cuenta.salir()).estado).toBe('fuera')
     await m.cuenta.enCurso()
     expect(m.cuenta.vista().estado).toBe('fuera')
+  })
+})
+
+/** El llavero del disco (keys.json), visto desde fuera: apunta lo que se escribe y lo que se borra. */
+function disco(inicial?: string, o: { ilegible?: boolean } = {}) {
+  const d = { v: inicial, escrituras: [] as string[], borrados: 0,
+    leer: () => { if (o.ilegible) throw new Error('no se puede descifrar'); return d.v },
+    guardar: (v: string) => { d.escrituras.push(v); d.v = v },
+    borrar: () => { d.borrados++; d.v = undefined } }
+  return d
+}
+
+describe('sin llavero de verdad (Linux con basic_text: la «cifra» una clave fija), la sesión no toca el disco', () => {
+  const rutasEntrar = (extra: Record<string, (p: Pedido) => Response> = {}) => ({
+    '/v1/dispositivo/codigo': () => json(200, CODIGO), '/v1/dispositivo/token': () => json(200, tokens(1)), ...extra,
+  })
+
+  it('con llavero, la sesión va al llavero como siempre', () => {
+    const llavero = disco(JSON.stringify(sesion))
+    const s = guardadoDeSesion(llavero, true)
+    expect(s.soloMemoria).toBe(false)
+    expect(s.heredada).toBe(false)
+    s.guardado.guardar('x')
+    expect(llavero.escrituras).toEqual(['x'])
+    expect(llavero.borrados).toBe(0)
+  })
+  it('entrar no escribe el refresco en el disco, ni al entrar ni al renovarlo: vive en memoria', async () => {
+    const llavero = disco()
+    const s = guardadoDeSesion(llavero, false)
+    const m = montar({ guardado: s.guardado, soloMemoria: s.soloMemoria, rutas: rutasEntrar({ '/v1/token': () => json(200, tokens(2)) }) })
+    await m.cuenta.entrar(); await m.cuenta.enCurso()
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'dentro', yo: ANA })
+    expect(await m.cuenta.token()).toBe('acceso-1')
+    m.reloj.t += 9.5 * 60_000
+    expect(await m.cuenta.token()).toBe('acceso-2')
+    expect(llavero.escrituras).toEqual([])
+    expect(llavero.v).toBeUndefined()
+    expect(JSON.parse(s.guardado.leer()!).refresco).toBe('refresco-2')
+  })
+  it('la vista dice que la sesión dura hasta cerrar Esme (fuera, esperando y dentro), y con llavero no dice nada', async () => {
+    const s = guardadoDeSesion(disco(), false)
+    const m = montar({ guardado: s.guardado, soloMemoria: s.soloMemoria, rutas: rutasEntrar({ '/v1/dispositivo/token': () => json(400, { error: 'authorization_pending' }) }) })
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', sinLlavero: true })
+    await m.cuenta.entrar()
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'esperando', sinLlavero: true })
+    m.cuenta.cancelar(); await m.cuenta.enCurso()
+    const dentro = montar({ guardado: guardadoDeSesion(disco(JSON.stringify(sesion)), false).guardado, soloMemoria: true, rutas: {} })
+    expect(dentro.cuenta.vista()).toMatchObject({ estado: 'dentro', sinLlavero: true })
+    const conLlavero = montar({ guardado: memoria(sesion), rutas: {} })
+    expect(conLlavero.cuenta.vista()).not.toHaveProperty('sinLlavero')
+  })
+  it('una sesión que una versión anterior dejó en el disco sale de ahí al arrancar y sigue en memoria', () => {
+    const llavero = disco(JSON.stringify(sesion))
+    const s = guardadoDeSesion(llavero, false)
+    expect(llavero.v).toBeUndefined()
+    expect(llavero.borrados).toBe(1)
+    expect(s.heredada).toBe(true)
+    expect(s.guardado.leer()).toBe(JSON.stringify(sesion))
+    expect(llavero.escrituras).toEqual([])
+  })
+  it('si la del disco no se puede leer, se borra igual', () => {
+    const llavero = disco('basura', { ilegible: true })
+    const s = guardadoDeSesion(llavero, false)
+    expect(llavero.borrados).toBe(1)
+    expect(s.heredada).toBe(false)
+    expect(s.guardado.leer()).toBeUndefined()
+  })
+  it('sin nada en el disco, no se toca el disco al arrancar', () => {
+    const llavero = disco()
+    const s = guardadoDeSesion(llavero, false)
+    expect(llavero.borrados).toBe(0)
+    expect(s.heredada).toBe(false)
   })
 })
