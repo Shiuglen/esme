@@ -25,6 +25,39 @@ export function manifiestoDe(p: PlantillaCasa): PlantillaCasa {
   return p
 }
 
+const ID_PLANTILLA = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
+/**
+ * Lee una plantilla guardada (del almacén local o de un fichero) como una `PlantillaCasa` válida, o `null`.
+ * Las mismas reglas que la app: id, `kind: template`, su oficio y su carácter sin un solo error, sus tareas y
+ * comandos, su `success.task`. Lo que no vale no se usa (nunca a medias). Puro; no importa `./oficio`/`./caracter-oficio`
+ * aquí para no hacer un ciclo: los validadores llegan como argumento desde quien ya los tiene.
+ */
+export function leerPlantillaGuardada(
+  x: unknown,
+  valida: { oficio: (o: unknown) => { oficio: PlantillaCasa['oficio']; errores: string[] }; caracter: (c: unknown) => { caracter: CaracterOficio; errores: string[] } },
+): PlantillaCasa | null {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null
+  const o = x as Record<string, unknown>
+  if (typeof o.id !== 'string' || !ID_PLANTILLA.test(o.id) || o.kind !== 'template' || typeof o.name !== 'string' || !o.name) return null
+  const c = o.contributes as { tasks?: unknown; commands?: unknown } | undefined
+  if (!c || !Array.isArray(c.tasks) || !Array.isArray(c.commands)) return null
+  const of = valida.oficio(o.oficio); if (of.errores.length) return null
+  const car = valida.caracter(o.caracter); if (car.errores.length) return null
+  const success = o.success as { task?: unknown } | undefined
+  if (!success || typeof success.task !== 'string' || !success.task.trim()) return null
+  const texto = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
+  const recuerdos = (Array.isArray(o.recuerdos) ? o.recuerdos : []).filter(
+    (r): r is RecuerdoPlantilla => !!r && typeof r === 'object' && typeof (r as RecuerdoPlantilla).id === 'string' && typeof (r as RecuerdoPlantilla).texto === 'string',
+  )
+  return {
+    schema_version: 2, id: o.id, version: texto(o.version, '1.0.0'), kind: 'template', name: o.name,
+    description: texto(o.description, ''), author: texto(o.author, 'yo'), license: texto(o.license, 'MIT'),
+    contributes: { tasks: c.tasks as PlantillaCasa['contributes']['tasks'], commands: c.commands as PlantillaCasa['contributes']['commands'] },
+    settings: { rumbo: texto((o.settings as { rumbo?: unknown } | undefined)?.rumbo, texto(o.description, '')) },
+    success: { task: success.task.trim() }, oficio: of.oficio, caracter: car.caracter, recuerdos,
+  }
+}
+
 const base = { schema_version: 2 as const, version: '1.0.0', kind: 'template' as const, author: 'esme', license: 'MIT' }
 
 export const PLANTILLAS_CASA: PlantillaCasa[] = [

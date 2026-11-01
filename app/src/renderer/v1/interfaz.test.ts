@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { debeVerBienvenida, guardarBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida, leerInterfaz, leerPlantilla } from './interfaz'
+import { debeVerBienvenida, ensayarPlantilla, guardarBienvenida, guardarInterfaz, guardarPlantilla, leerBienvenida, leerInterfaz, leerPlantilla, leerPlantillaCruda, plantillaEnsayo } from './interfaz'
 
 const almacen = new Map<string, string>()
 beforeEach(() => {
@@ -42,5 +42,27 @@ describe('la bienvenida de la v1: sale una vez, a quien empieza', () => {
     expect(leerBienvenida()).toBe(false)
     guardarBienvenida()
     expect(leerBienvenida()).toBe(true)
+  })
+})
+
+describe('Probar una plantilla en memoria: al volver, todo queda como estaba', () => {
+  it('el ensayo manda pero no se guarda; «Volver» lo deja todo igual', () => {
+    ensayarPlantilla(null)
+    guardarPlantilla('esme.casa.despacho')                 // lo tuyo, guardado
+    expect(leerPlantillaCruda()).toBe('esme.casa.despacho')
+    ensayarPlantilla('esme.casa.auditoria')                // «Probar» otra
+    expect(plantillaEnsayo()).toBe('esme.casa.auditoria')
+    expect(leerPlantillaCruda()).toBe('esme.casa.despacho') // nada escrito
+    ensayarPlantilla(null)                                  // «Volver»
+    expect(plantillaEnsayo()).toBe(null)
+    expect(leerPlantillaCruda()).toBe('esme.casa.despacho') // todo como estaba
+  })
+  it('«Quedármela» sí guarda el ensayo', () => {
+    ensayarPlantilla(null)
+    guardarPlantilla('esme.casa.despacho')
+    ensayarPlantilla('esme.casa.auditoria')
+    guardarPlantilla(plantillaEnsayo()!); ensayarPlantilla(null)   // lo que hace la barra
+    expect(leerPlantillaCruda()).toBe('esme.casa.auditoria')
+    expect(plantillaEnsayo()).toBe(null)
   })
 })
