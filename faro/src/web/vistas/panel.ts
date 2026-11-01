@@ -222,6 +222,7 @@ const conQue = (via: unknown) => (via === 'passkey' ? 'su passkey' : 'un código
 // En el panel, el registro se lee en tercera persona: quién lo hizo y a quién van en sus columnas.
 const QUE_PANEL: Partial<Record<Evento, (d: Record<string, unknown>, f: FilaPanel) => string>> = {
   entro: (d) => `Entró desde ${d.donde ?? 'un navegador'} con ${NOMBRE_METODO[String(d.metodo)] ?? d.metodo}`,
+  entradas_fallidas_resumidas: (d) => `${d.cuenta} entradas fallidas más en esa hora (de ${fecha(Number(d.desde))} a ${fecha(Number(d.hasta))}), sin anotar una a una`,
   modo_seguro: (d) => `Abrió el modo seguro con ${conQue(d.via)}`,
   modo_seguro_fallido: (d) => `Intentó abrir el modo seguro con ${conQue(d.via)} y falló`,
   papel_cambiado: (d) => `Papel: ${PAPEL_PANEL[String(d.papel)] ?? d.papel}`,

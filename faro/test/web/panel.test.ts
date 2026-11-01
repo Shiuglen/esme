@@ -254,3 +254,28 @@ describe('la puerta de las passkeys no se puede usar para llenar el registro', (
     expect(todos<{ evento: string; ip: string }>(f.ctx.db, `select evento, ip from registro where evento = 'entrada_fallida'`)).toEqual([{ evento: 'entrada_fallida', ip: '203.0.113.67' }])
   })
 })
+
+describe('cada evento se cuenta con palabras', () => {
+  it('el resumen de entradas fallidas dice cuántas fueron y entre qué horas', async () => {
+    const f = montar()
+    const { operador } = await conCreador(f)
+    const { anotarEntradaFallida, TOPE_FALLIDAS_POR_HORA } = await import('../../src/cuentas/registro.ts')
+    for (let i = 0; i < TOPE_FALLIDAS_POR_HORA + 37; i++) anotarEntradaFallida(f.ctx, { ip: '203.0.113.9' })
+    const fila = filas(await (await operador.get('/panel/registro?ver=todo&evento=entradas_fallidas_resumidas')).text())
+    expect(fila).toHaveLength(1)
+    expect(fila[0][3]).toMatch(/37 entradas fallidas más/)
+    expect(fila[0][3]).toMatch(/\d{2}:\d{2}/)
+  })
+
+  it('ningún evento sale con su nombre interno en la actividad de una cuenta', async () => {
+    const { EVENTOS } = await import('../../src/cuentas/registro.ts')
+    const { textoEvento } = await import('../../src/web/vistas/cuenta.ts')
+    const datos = JSON.stringify({ nombre: 'n', id: 'i', via: 'passkey', metodo: 'correo', proveedor: 'github', edicion: 'esme', sistema: 'linux', cerradas: 2,
+      papel: 'equipo', plan: 'pro', estado: 'activa', correo: 'a@b.c', version: '1.0.0', canal: 'estable', producto: 'esme', porcentaje: 50, cuenta: 3, desde: 0, hasta: 3_600_000 })
+    for (const evento of EVENTOS) {
+      const t = textoEvento({ id: 1, evento, usuario_id: 'u', actor_id: 'u', datos, ip: null, creado_en: 0, de_creador: 0 })
+      expect(t, evento).not.toBe(evento.replace(/_/g, ' '))
+      expect(t, evento).not.toMatch(/_|undefined/)
+    }
+  })
+})
