@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EstadoActualizar } from '../lib/faro'
-import { codigoParaLeer, hace, nombreCanal, quedan, vistaActualizar, vistaFuera } from './cuenta-textos'
+import { codigoParaLeer, hace, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera } from './cuenta-textos'
 
 const AHORA = Date.UTC(2026, 9, 31, 12)
 const base = { actual: '0.2.0', canal: 'estable', canales: ['estable'], comprobado: null, instalable: true, web: null } as const
@@ -90,5 +90,14 @@ describe('el código del dispositivo', () => {
     expect(quedan(AHORA + 9.5 * 60_000, AHORA)).toBe('caduca en 10 minutos')
     expect(quedan(AHORA + 50_000, AHORA)).toBe('caduca en menos de un minuto')
     expect(quedan(AHORA - 1, AHORA)).toBe('ha caducado')
+  })
+})
+
+describe('sin llavero en el sistema', () => {
+  it('lo dice en una frase, sin alarma y con qué hacer', () => {
+    expect(SIN_LLAVERO).toMatch(/^Tu sistema no tiene llavero: la sesión dura hasta que cierres Esme\./)
+    expect(SIN_LLAVERO).toMatch(/GNOME Keyring o KWallet/)
+    expect(SIN_LLAVERO).not.toMatch(/peligro|insegur|cuidado|riesgo|!/i)
+    expect(SIN_LLAVERO).not.toMatch(/—/)
   })
 })

@@ -2,8 +2,9 @@
 // passkeys y Google funcionan de verdad, con el flujo de dispositivo (RFC 8628): la app pide un código, tú lo ves en el
 // navegador y pulsas «Conectar», y la app, que estaba sondeando, recibe dos tokens:
 // - el de acceso (10 minutos): vive SOLO en memoria, en este proceso; la ventana no lo ve nunca;
-// - el de refresco: cifrado en el llavero. Rota en cada uso y, si alguien usa uno ya cambiado, el Faro revoca la sesión
-//   entera (RFC 9700). Por eso solo hay UN refresco en vuelo a la vez: dos que piden token a la vez comparten la promesa.
+// - el de refresco: cifrado en el llavero del sistema, si lo hay de verdad; si no (Linux sin llavero), solo en memoria y
+//   dura hasta que cierres Esme (guardadoDeSesion). Rota en cada uso y, si alguien usa uno ya cambiado, el Faro revoca la
+//   sesión entera (RFC 9700). Por eso solo hay UN refresco en vuelo a la vez: dos que piden token a la vez comparten la promesa.
 // Nada de aquí habla con Electron: el fetch, el llavero, el reloj y la espera se pasan, para probarlo sin red.
 import type { Edicion } from '../edicion'
 
@@ -13,18 +14,33 @@ export type Yo = { id: string; correo: string; nombre: string; avatar: string | 
 export type Dispositivo = { nombre: string; sistema: string; edicion: Edicion; version: string; instalacion: string }
 export type Guardado = { leer(): string | undefined; guardar(v: string): void; borrar(): void }
 
+/** Dónde vive la sesión. Con un llavero de verdad, en él: cifrada, y sigue ahí al volver a abrir Esme. Sin él (Linux sin
+ *  Secret Service: el modo basic_text «cifra» con una clave fija de Chromium, y en el disco quedaría casi en claro un
+ *  refresco que vale meses), el refresco no toca el disco: vive en la memoria de este proceso y dura hasta que cierres
+ *  Esme. Una sesión que una versión anterior dejara en el disco sale de ahí al arrancar y sigue en memoria (`heredada`):
+ *  quien la arranca la rota en cuanto pueda, para que la copia que estuvo en el disco deje de valer. */
+export function guardadoDeSesion(llavero: Guardado, seguro: boolean): { guardado: Guardado; soloMemoria: boolean; heredada: boolean } {
+  if (seguro) return { guardado: llavero, soloMemoria: false, heredada: false }
+  let v: string | undefined, habia = false
+  try { v = llavero.leer(); habia = v !== undefined } catch { habia = true }   // ilegible: se borra igual
+  if (habia) llavero.borrar()
+  const guardado: Guardado = { leer: () => v, guardar: (nuevo) => { v = nuevo }, borrar: () => { v = undefined } }
+  return { guardado, soloMemoria: true, heredada: v !== undefined }
+}
+
 /** Por qué se está como se está, para que la ventana lo cuente con su forma (la frase va en `aviso`):
  *  caducado (el código pasó de tiempo) · denegado (dijiste que no en el navegador) · revocada (la sesión se cerró desde
  *  otro sitio o caducó) · otro-faro (tu sesión es de otro servidor) · no-revocada (saliste, pero el Faro no se enteró) ·
  *  sin-red (no se llega al Faro; lo tuyo sigue) · rechazado (el Faro dijo que no por otra razón). */
 export type Causa = 'caducado' | 'denegado' | 'revocada' | 'otro-faro' | 'no-revocada' | 'sin-red' | 'rechazado'
 
-/** Lo que ve la ventana: nunca un token. */
+/** Lo que ve la ventana: nunca un token. `sinLlavero`: este sistema no tiene llavero de verdad, así que la sesión vive
+ *  solo en memoria y dura hasta que cierres Esme (la ventana lo cuenta en una frase). */
 export type VistaCuenta =
   | { estado: 'sin-faro'; aviso?: string }
-  | { estado: 'fuera'; faro: string; aviso?: string; causa?: Causa }
-  | { estado: 'esperando'; faro: string; codigo: string; url: string; caduca: number }
-  | { estado: 'dentro'; faro: string; yo: Yo; aviso?: string; causa?: Causa }
+  | { estado: 'fuera'; faro: string; aviso?: string; causa?: Causa; sinLlavero?: true }
+  | { estado: 'esperando'; faro: string; codigo: string; url: string; caduca: number; sinLlavero?: true }
+  | { estado: 'dentro'; faro: string; yo: Yo; aviso?: string; causa?: Causa; sinLlavero?: true }
 
 export type CodigoDispositivo =
   | { ok: true; user_code: string; verification_uri: string; verification_uri_complete: string; expires_in: number }
@@ -76,6 +92,8 @@ export function crearCuenta(d: {
   ahora?: () => number
   esperar?: (ms: number) => Promise<void>
   alCambiar?: (v: VistaCuenta) => void
+  /** La sesión vive solo en memoria (no hay llavero de verdad): la vista lo dice. */
+  soloMemoria?: boolean
 }) {
   const ahora = d.ahora ?? Date.now
   const esperar = d.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
@@ -102,18 +120,20 @@ export function crearCuenta(d: {
     } catch { return null }
   }
 
+  const llavero = d.soloMemoria ? { sinLlavero: true as const } : {}
   function vista(): VistaCuenta {
     const faro = d.faro()
     if (!faro) return { estado: 'sin-faro' }
-    if (espera) return { estado: 'esperando', faro, codigo: espera.codigo, url: espera.url, caduca: espera.caduca }
+    if (espera) return { estado: 'esperando', faro, codigo: espera.codigo, url: espera.url, caduca: espera.caduca, ...llavero }
     const s = sesion()
-    if (s && s.faro === faro) return { estado: 'dentro', faro, yo: s.yo, ...conAviso() }
-    if (s) return { estado: 'fuera', faro, aviso: `Tu sesión es de otro Faro (${s.faro}): vuelve a entrar en este.`, causa: 'otro-faro' }
-    return { estado: 'fuera', faro, ...conAviso() }
+    if (s && s.faro === faro) return { estado: 'dentro', faro, yo: s.yo, ...conAviso(), ...llavero }
+    if (s) return { estado: 'fuera', faro, aviso: `Tu sesión es de otro Faro (${s.faro}): vuelve a entrar en este.`, causa: 'otro-faro', ...llavero }
+    return { estado: 'fuera', faro, ...conAviso(), ...llavero }
   }
   const cambio = () => { try { d.alCambiar?.(vista()) } catch { /* quien escucha no puede romper la cuenta */ } }
 
-  /** Guarda lo que llega: el refresco (rotado) al llavero antes que nada, el acceso solo en memoria. */
+  /** Guarda lo que llega: el refresco (rotado) en su sitio antes que nada (el llavero, o la memoria si no lo hay), el
+   *  acceso solo en memoria. */
   function recibir(faro: string, t: Tokens) {
     d.guardado.guardar(JSON.stringify({ faro, refresco: t.refresh_token, yo: yoDe(t.usuario) }))
     acceso = { token: t.access_token, caduca: ahora() + t.expires_in * 1000, refresco: t.refresh_token }

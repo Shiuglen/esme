@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import type { ProviderId } from './providers'
 
 // además de los proveedores: la clave de Brave (buscar) y las de cada herramienta conectada (mcp:<herramienta>:<variable>);
-// «cuenta» es la sesión de tu cuenta de Esme (el token de refresco del Faro; el de acceso nunca se guarda)
+// «cuenta» es la sesión de tu cuenta de Esme (el token de refresco del Faro; el de acceso nunca se guarda), y solo cuando
+// secure(): sin un llavero de verdad la sesión vive en memoria (cuenta/ipc.ts)
 export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | `mcp:${string}`
 const file = () => join(app.getPath('userData'), 'keys.json')
 const load = (): Record<string, string> => (existsSync(file()) ? JSON.parse(readFileSync(file(), 'utf8')) : {})

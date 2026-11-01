@@ -1,16 +1,16 @@
 // La cuenta en la app: entrar por el navegador, ver quién eres, salir y elegir el Faro. El token de refresco vive cifrado
-// en el llavero y el de acceso en la memoria de este proceso: la ventana solo ve nombres, estados y el código que tiene
-// que comprobar en el navegador. Las actualizaciones y «Contar algo» piden el token aquí (cuentaActiva()).
+// en el llavero del sistema (sin un llavero de verdad, solo en la memoria de este proceso, hasta que cierres Esme) y el de
+// acceso en memoria: la ventana solo ve nombres, estados y el código que tiene que comprobar en el navegador. Las actualizaciones y «Contar algo» piden el token aquí (cuentaActiva()).
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { instalacionDe, sistemaDe } from '../actualizar/instalacion'
 import type { Edicion } from '../edicion'
 import { keys } from '../keys'
-import { crearCuenta, type Cuenta, type Guardado, type VistaCuenta } from './cuenta'
+import { crearCuenta, guardadoDeSesion, type Cuenta, type Guardado, type VistaCuenta } from './cuenta'
 import { enlaceDelFaro, faroDe, guardarFaro, leerFaroGuardado, validarFaro, type Faro, type PaginaFaro } from './faro'
 
-const guardado: Guardado = { leer: () => keys.get('cuenta'), guardar: (v) => keys.set('cuenta', v), borrar: () => keys.remove('cuenta') }
+const llavero: Guardado = { leer: () => keys.get('cuenta'), guardar: (v) => keys.set('cuenta', v), borrar: () => keys.remove('cuenta') }
 const ficheroAjustes = () => join(app.getPath('userData'), 'ajustes.json')
 export const faroActual = (): Faro => faroDe({ env: process.env, guardada: leerFaroGuardado(ficheroAjustes()) })
 /** El sistema como lo nombran los manifiestos; si aún no hay versiones para el tuyo, tal cual lo dice Node. */
@@ -29,11 +29,17 @@ const emitir = (v: VistaCuenta) => {
 }
 
 export function registerCuenta(o: { edicion: Edicion }) {
+  // Si el llavero es de verdad solo se sabe con la app lista: por eso se mira aquí y no al cargar el módulo. Sin él
+  // (basic_text), el refresco no se escribe en keys.json: con la clave fija de Chromium, sería casi texto plano.
+  const sesion = guardadoDeSesion(llavero, keys.secure())
   const c = crearCuenta({
-    faro: () => faroActual().url, http: fetch, guardado, alCambiar: emitir,
+    faro: () => faroActual().url, http: fetch, guardado: sesion.guardado, soloMemoria: sesion.soloMemoria, alCambiar: emitir,
     dispositivo: () => ({ nombre: hostname(), sistema: sistemaActual(), edicion: o.edicion, version: app.getVersion(), instalacion: instalacionDe(app.getPath('userData')) }),
   })
   cuenta = c
+  // La sesión que una versión anterior dejó en keys.json sin llavero ya salió de ahí; se rota ahora, para que la copia
+  // que estuvo en el disco deje de valer (si alguien la usa después, el Faro lo ve como reutilización y cierra la sesión).
+  if (sesion.heredada) void c.estado()
   ipcMain.handle('cuenta:estado', async () => conFaro(await c.estado()))
   // Abre el navegador en el Faro con el código ya puesto; si no se puede abrir, la ventana enseña la dirección.
   ipcMain.handle('cuenta:entrar', async () => {
