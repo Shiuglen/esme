@@ -54,7 +54,10 @@ export function exportarPlantilla(base: PlantillaCasa, capa: CapaPlantilla, vali
   }
   if (e.lienzo) problemas.push(...validaLienzo(e.lienzo).map((p) => `el lienzo de partida: ${p}`))
   if (problemas.length) return { ok: false, problemas }
-  return { ok: true, plantilla: { ...base, oficio: e.oficio, caracter: e.caracter } }
+  // el manifiesto para publicar es forma del kit: la forma de Esme en la muesca (`personaje`) es una extensión de la app
+  // que el kit aún no tiene (falta su clave de carácter), así que no viaja en el paquete hasta que el kit la soporte.
+  const { personaje: _p, ...caracter } = e.caracter
+  return { ok: true, plantilla: { ...base, oficio: e.oficio, caracter } }
 }
 
 const slug = /** la última parte del id de la original, para componer el id local */ (id: string) => id.split('.').slice(-1)[0]

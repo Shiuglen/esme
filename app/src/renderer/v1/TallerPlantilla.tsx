@@ -188,10 +188,12 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
           <button type="button" onClick={deshacer} disabled={!historia.length} className="inline-flex items-center gap-1.5 rounded-full border border-linea px-4 py-2 text-[13.5px] text-texto-2 disabled:opacity-40"><RotateCcw className="size-4" />Deshacer</button>
           <button type="button" onClick={() => onCapa({})} disabled={PARTES.every((p) => capa[p] === undefined)} className="rounded-full border border-linea px-4 py-2 text-[13.5px] text-texto-2 disabled:opacity-40">Volver a la original</button>
           {onHacerlaMia && <button type="button" onClick={() => onHacerlaMia(hacerlaMia(base, capa, yo))} className="rounded-full border border-acento px-4 py-2 text-[13.5px] text-acento">Hacerla mía</button>}
-          <button type="button" onClick={exportar} disabled={!exportacion.ok} title={exportacion.ok ? undefined : exportacion.problemas.join('\n')}
-            className="ml-auto rounded-full bg-acento px-5 py-2 text-[13.5px] font-medium text-sobre-acento disabled:opacity-40">Exportar</button>
+          <button type="button" onClick={exportar} disabled={!exportacion.ok} title={exportacion.ok ? 'Un manifiesto válido que pasa el validador del kit' : exportacion.problemas.join('\n')}
+            className="ml-auto rounded-full bg-acento px-5 py-2 text-[13.5px] font-medium text-sobre-acento disabled:opacity-40">Exportar como paquete para publicar</button>
         </footer>
-        {!exportacion.ok && <p className="m-0 whitespace-pre-wrap text-[12.5px] text-peligro">No se puede exportar aún:<br />· {exportacion.problemas.slice(0, 5).join('\n· ')}</p>}
+        {exportacion.ok
+          ? <p className="m-0 text-[12.5px] text-texto-3">El paquete lleva su oficio, su carácter, sus órdenes y lo que sabe, validado con las reglas del kit. La subida a la Tienda espera al kit v0.2.0.</p>
+          : <p className="m-0 whitespace-pre-wrap text-[12.5px] text-peligro">No se puede exportar aún:<br />· {exportacion.problemas.slice(0, 5).join('\n· ')}</p>}
       </div>
 
       {/* la vista previa, en vivo */}
