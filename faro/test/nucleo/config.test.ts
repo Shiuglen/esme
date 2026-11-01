@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { leerConfig } from '../../src/config.ts'
+import { avisosDe, leerConfig } from '../../src/config.ts'
 
-const base = { FARO_DATOS: '/tmp/faro-config-prueba' }
+const base = { FARO_DATOS: '/tmp/faro-config-prueba', FARO_CORREO: 'consola' }
 
 describe('el dominio de las passkeys (rpId)', () => {
   it('sin FARO_RP_ID es el nombre de FARO_URL', () => {
@@ -27,5 +27,44 @@ describe('el dominio de las passkeys (rpId)', () => {
     expect(() => leerConfig({ ...base, FARO_URL: 'https://faro.esme.app', FARO_RP_ID: 'app' })).toThrow(/FARO_RP_ID/)
     expect(() => leerConfig({ ...base, FARO_URL: 'https://faro.mi-red.ts.net', FARO_RP_ID: 'ts.net' })).toThrow(/FARO_RP_ID/)
     expect(() => leerConfig({ ...base, FARO_URL: 'https://esme-faro.duckdns.org', FARO_RP_ID: 'duckdns.org' })).toThrow(/FARO_RP_ID/)
+  })
+})
+
+describe('el correo (FARO_CORREO)', () => {
+  const datos = { FARO_DATOS: '/tmp/faro-config-prueba' }
+  const smtp = { FARO_CORREO: 'smtp', FARO_SMTP_URL: 'smtps://u:p@smtp.ejemplo.com:465', FARO_REMITENTE: 'Esme <hola@esme.app>' }
+
+  it('con https y sin FARO_CORREO no arranca: los códigos y enlaces acabarían en el registro del servidor', () => {
+    expect(() => leerConfig({ ...datos, FARO_URL: 'https://faro.esme.app' })).toThrow(/FARO_CORREO=smtp/)
+    // Vacío (FARO_CORREO= en faro.env) es lo mismo que no ponerlo.
+    expect(() => leerConfig({ ...datos, FARO_URL: 'https://faro.esme.app', FARO_CORREO: '' })).toThrow(/FARO_CORREO=smtp/)
+    expect(leerConfig({ ...datos, FARO_URL: 'http://localhost:8787', FARO_CORREO: '' }).correo.modo).toBe('consola')
+  })
+
+  it('solo vale «consola» o «smtp»: un valor mal escrito no cae a la consola en silencio', () => {
+    for (const malo of ['SMTP', 'smtp ', ' consola', 'correo']) {
+      expect(() => leerConfig({ ...datos, ...smtp, FARO_URL: 'https://faro.esme.app', FARO_CORREO: malo }), JSON.stringify(malo)).toThrow(/FARO_CORREO/)
+      expect(() => leerConfig({ ...datos, FARO_URL: 'http://localhost:8787', FARO_CORREO: malo }), JSON.stringify(malo)).toThrow(/FARO_CORREO/)
+    }
+  })
+
+  it('con smtp, el correo es de verdad y no hay aviso', () => {
+    const c = leerConfig({ ...datos, ...smtp, FARO_URL: 'https://faro.esme.app' })
+    expect(c.correo).toEqual({ modo: 'smtp', url: smtp.FARO_SMTP_URL, remitente: smtp.FARO_REMITENTE })
+    expect(avisosDe(c).join(' ')).not.toMatch(/consola/)
+  })
+
+  it('consola puesta a mano con https arranca (un Faro de prueba), pero avisa claro de lo que pasa', () => {
+    const c = leerConfig({ ...datos, FARO_URL: 'https://faro.esme.app', FARO_CORREO: 'consola' })
+    expect(c.correo.modo).toBe('consola')
+    const aviso = avisosDe(c).find((a) => /consola/.test(a))
+    expect(aviso).toMatch(/registro/)
+    expect(aviso).toMatch(/FARO_CORREO=smtp/)
+  })
+
+  it('en localhost, sin FARO_CORREO, la consola sigue siendo lo normal para probar', () => {
+    const c = leerConfig({ ...datos, FARO_URL: 'http://localhost:8787' })
+    expect(c.correo.modo).toBe('consola')
+    expect(avisosDe(c).some((a) => /consola/.test(a))).toBe(true)
   })
 })
