@@ -77,7 +77,7 @@ export const PIEL_BASE: Piel = {
   version: 1, nombre: 'Cianotipo',
   color: { tipo: 'libre',
     noche: { fondo: '#0a1a30', superficie: '#0f2746', texto: '#e8f0fb', acento: '#74b9ff', atencion: '#ff8a6e', peligro: '#ff6f6f', exito: '#ffc06a' },
-    dia: { fondo: '#dde6f2', superficie: '#f1f5fc', texto: '#0f2238', acento: '#1456b4', atencion: '#c2410c', peligro: '#b42318', exito: '#a8600a' } },
+    dia: { fondo: '#dde6f2', superficie: '#f1f5fc', texto: '#0f2238', acento: '#1456b4', atencion: '#a8360c', peligro: '#b42318', exito: '#8a4e08' } },
   letra: { titulos: 'grotesk', texto: 'geist', escala: 1 }, forma: { radio: 0.55, sombra: 'plana' },
   densidad: 'comoda', movimiento: 'vivo', caracter: 'preciso', fondo: 'papel', navegacion: 'riel', portada: 'mente', escena: 'ninguna', presencia: 'ninguna',
   piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
