@@ -1,8 +1,11 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { canonico } from './canonico'
-import { comprobarFeed, decidir } from './decidir'
-import { firmarManifiesto, idLlave, type Manifiesto } from './manifiesto'
+import { comprobarFeed, decidir, type InfoFeed } from './decidir'
+import { firmarManifiesto, idLlave, type Manifiesto, type Sistema } from './manifiesto'
 
 const par = () => {
   const k = generateKeyPairSync('ed25519')
@@ -119,4 +122,96 @@ describe('el feed de electron-updater tiene que ser el manifiesto firmado', () =
   it('los paquetes del instalador web no están firmados: fuera', () => {
     expect(comprobarFeed({ ...linux, packages: { x64: { path: 'esme-0.3.0-x64.nsis.7z', sha512: sha('p') } } }, base, 'linux-x64').ok).toBe(false)
   })
+})
+
+describe('el feed solo trae lo de tu sistema, y el actualizador baja lo que instala', () => {
+  // Lo que sale de electron-builder para cada sistema: solo el exe, el dmg y el zip de mac traen su .blockmap aparte.
+  const NOMBRES: [string, Sistema][] = [
+    ['Esme-0.3.0-x86_64.AppImage', 'linux-x64'], ['esme_0.3.0_amd64.deb', 'linux-x64'],
+    ['Esme-0.3.0-arm64.AppImage', 'linux-arm64'], ['esme_0.3.0_arm64.deb', 'linux-arm64'],
+    ['Esme Setup 0.3.0.exe', 'win-x64'], ['Esme Setup 0.3.0.exe.blockmap', 'win-x64'],
+    ['Esme-0.3.0-arm64-mac.zip', 'mac-arm64'], ['Esme-0.3.0-arm64-mac.zip.blockmap', 'mac-arm64'], ['Esme-0.3.0-arm64.dmg', 'mac-arm64'], ['Esme-0.3.0-arm64.dmg.blockmap', 'mac-arm64'],
+    ['Esme-0.3.0-mac.zip', 'mac-x64'], ['Esme-0.3.0-mac.zip.blockmap', 'mac-x64'], ['Esme-0.3.0.dmg', 'mac-x64'], ['Esme-0.3.0.dmg.blockmap', 'mac-x64'],
+  ]
+  const conFicheros = (lista: [string, Sistema][]): Manifiesto => ({ ...base, ficheros: lista.map(([nombre, sistema], i) => ({ nombre, sistema, sha512: sha(String.fromCharCode(65 + i)), tamano: 100 + i })) })
+  const real = conFicheros(NOMBRES)
+  // Un fichero de Linux que no es instalador (electron-builder no lo saca, pero nada impide firmarlo): es lo que
+  // AppImageUpdater cogería si en el feed no hay AppImage.
+  const conRaro = conFicheros([...NOMBRES, ['Esme-0.3.0-x86_64.AppImage.blockmap', 'linux-x64']])
+  const entrada = (m: Manifiesto, nombre: string) => { const f = m.ficheros.find((x) => x.nombre === nombre)!; return { url: `f/0.3.0/${encodeURIComponent(nombre)}`, sha512: f.sha512, size: f.tamano } }
+  const feed = (m: Manifiesto, ...nombres: string[]): InfoFeed => ({ version: '0.3.0', files: nombres.map((n) => entrada(m, n)) })
+  /** Como lo sirve el Faro (faro/src/versiones/feed.ts): cada yml con todos los ficheros recibidos de sus sistemas. */
+  const DEL_FARO: Record<string, Sistema[]> = { 'latest-linux.yml': ['linux-x64'], 'latest-linux-arm64.yml': ['linux-arm64'], 'latest.yml': ['win-x64'], 'latest-mac.yml': ['mac-arm64', 'mac-x64'] }
+  const delFaro = (m: Manifiesto, yml: string) => feed(m, ...m.ficheros.filter((f) => DEL_FARO[yml].includes(f.sistema)).map((f) => f.nombre))
+
+  it('lo que sirve el Faro para cada sistema se acepta (en macOS, con las dos arquitecturas)', () => {
+    // El reparto de ficheros por yml es el del Faro, letra por letra.
+    const delFaroFuente = readFileSync(resolve(import.meta.dirname, '../../../../faro/src/versiones/feed.ts'), 'utf8')
+    for (const [yml, sistemas] of Object.entries(DEL_FARO)) expect(delFaroFuente).toContain(`'${yml}': [${sistemas.map((x) => `'${x}'`).join(', ')}],`)
+    expect(delFaroFuente.match(/'latest[^']*\.yml':/g)).toHaveLength(Object.keys(DEL_FARO).length)
+    expect(comprobarFeed(delFaro(real, 'latest-linux.yml'), real, 'linux-x64')).toEqual({ ok: true })
+    expect(comprobarFeed(delFaro(real, 'latest-linux-arm64.yml'), real, 'linux-arm64')).toEqual({ ok: true })
+    expect(comprobarFeed(delFaro(real, 'latest.yml'), real, 'win-x64')).toEqual({ ok: true })
+    expect(comprobarFeed(delFaro(real, 'latest-mac.yml'), real, 'mac-arm64')).toEqual({ ok: true })
+    expect(comprobarFeed(delFaro(real, 'latest-mac.yml'), real, 'mac-x64')).toEqual({ ok: true })
+    // Con un .blockmap de Linux firmado, mientras esté su AppImage, también.
+    expect(comprobarFeed(delFaro(conRaro, 'latest-linux.yml'), conRaro, 'linux-x64')).toEqual({ ok: true })
+  })
+  it('un fichero firmado de otro sistema no se descarga: su sha512 cuadra, pero el actualizador lo pondría en el sitio del tuyo', () => {
+    // El .exe en Linux: AppImageUpdater no encuentra AppImage, coge el .exe, borra tu AppImage y deja Esme sin arrancar.
+    expect(comprobarFeed(feed(real, 'Esme Setup 0.3.0.exe', 'esme_0.3.0_amd64.deb'), real, 'linux-x64')).toMatchObject({ ok: false, motivo: expect.stringMatching(/«Esme Setup 0\.3\.0\.exe» es para win-x64/) })
+    expect(comprobarFeed(feed(real, 'Esme-0.3.0-arm64.AppImage', 'esme_0.3.0_amd64.deb'), real, 'linux-x64')).toMatchObject({ ok: false, motivo: expect.stringMatching(/linux-arm64/) })
+    expect(comprobarFeed(feed(real, 'Esme-0.3.0-arm64-mac.zip', 'Esme Setup 0.3.0.exe'), real, 'win-x64')).toMatchObject({ ok: false, motivo: expect.stringMatching(/mac-arm64/) })
+    expect(comprobarFeed(feed(real, 'Esme-0.3.0-x86_64.AppImage', 'Esme-0.3.0-arm64-mac.zip'), real, 'mac-arm64')).toMatchObject({ ok: false, motivo: expect.stringMatching(/linux-x64/) })
+  })
+  it('si falta lo que instala tu actualizador, no coge otro fichero en su lugar', () => {
+    expect(comprobarFeed(feed(conRaro, 'esme_0.3.0_amd64.deb', 'Esme-0.3.0-x86_64.AppImage.blockmap'), conRaro, 'linux-x64'))
+      .toMatchObject({ ok: false, motivo: expect.stringMatching(/falta el \.AppImage .*«Esme-0\.3\.0-x86_64\.AppImage\.blockmap»/) })
+    expect(comprobarFeed(feed(real, 'Esme Setup 0.3.0.exe.blockmap'), real, 'win-x64')).toMatchObject({ ok: false, motivo: expect.stringMatching(/falta el \.exe/) })
+    expect(comprobarFeed(feed(real, 'Esme-0.3.0-arm64.dmg', 'Esme-0.3.0-arm64.dmg.blockmap'), real, 'mac-arm64')).toMatchObject({ ok: false, motivo: expect.stringMatching(/falta el \.zip/) })
+  })
+
+  // Contra el electron-updater de verdad (el mismo findFile y el mismo filtro por arquitectura de macOS): con cualquier
+  // mezcla de ficheros firmados, si comprobarFeed deja descargar, lo que eligiría cada actualizador de ese sistema es un
+  // instalador firmado para él y de su tipo.
+  const requerir = createRequire(import.meta.url)
+  const { findFile, resolveFiles } = requerir('electron-updater/out/providers/Provider.js') as {
+    findFile(files: unknown[], ext: string, no?: string[]): { url: URL } | undefined; resolveFiles(info: unknown, base: URL): unknown[] }
+  const { MacUpdater } = requerir('electron-updater/out/MacUpdater.js') as { MacUpdater: { filterFilesForArch(files: unknown[], arm: boolean): unknown[] } }
+  const ACTUALIZADORES: Record<string, { ext: string; no?: string[]; arm?: boolean }[]> = {
+    linux: [{ ext: 'AppImage', no: ['rpm', 'deb', 'pacman'] }, { ext: 'deb', no: ['AppImage', 'rpm', 'pacman'] }],
+    win: [{ ext: 'exe' }],
+    mac: [{ ext: 'zip', no: ['pkg', 'dmg'], arm: true }, { ext: 'zip', no: ['pkg', 'dmg'], arm: false }],
+  }
+  const BASE = new URL('https://faro.esme.app/v1/feed/esme/beta/')
+  const subconjuntos = <T>(xs: T[]): T[][] => xs.reduce<T[][]>((acc, x) => [...acc, ...acc.map((s) => [...s, x])], [[]])
+  const POZO: Record<Sistema, string[]> = {
+    'linux-x64': ['Esme-0.3.0-x86_64.AppImage', 'esme_0.3.0_amd64.deb', 'Esme-0.3.0-x86_64.AppImage.blockmap', 'Esme-0.3.0-arm64.AppImage', 'Esme Setup 0.3.0.exe', 'Esme-0.3.0-arm64-mac.zip'],
+    'linux-arm64': ['Esme-0.3.0-arm64.AppImage', 'esme_0.3.0_arm64.deb', 'Esme-0.3.0-x86_64.AppImage', 'esme_0.3.0_amd64.deb'],
+    'win-x64': ['Esme Setup 0.3.0.exe', 'Esme Setup 0.3.0.exe.blockmap', 'esme_0.3.0_amd64.deb', 'Esme-0.3.0-mac.zip'],
+    'mac-arm64': ['Esme-0.3.0-arm64-mac.zip', 'Esme-0.3.0-arm64-mac.zip.blockmap', 'Esme-0.3.0-arm64.dmg', 'Esme-0.3.0-mac.zip', 'Esme-0.3.0.dmg.blockmap', 'Esme Setup 0.3.0.exe'],
+    'mac-x64': ['Esme-0.3.0-mac.zip', 'Esme-0.3.0.dmg', 'Esme-0.3.0.dmg.blockmap', 'Esme-0.3.0-arm64-mac.zip', 'Esme-0.3.0-arm64.dmg.blockmap', 'Esme-0.3.0-x86_64.AppImage'],
+  }
+  for (const sistema of Object.keys(POZO) as Sistema[]) {
+    it(`${sistema}: cualquier feed que pase lleva a un instalador firmado para ti`, () => {
+      const familia = sistema.split('-')[0]
+      let pasan = 0
+      for (const nombres of subconjuntos(POZO[sistema])) {
+        const info = feed(conRaro, ...nombres)
+        if (!comprobarFeed(info, conRaro, sistema).ok) continue
+        pasan++
+        for (const a of ACTUALIZADORES[familia]) {
+          let ficheros = resolveFiles(info, BASE)
+          if (a.arm !== undefined) ficheros = MacUpdater.filterFilesForArch(ficheros, a.arm)
+          const elegido = ficheros.length ? findFile(ficheros, a.ext, a.no) : undefined
+          if (!elegido) continue
+          const nombre = decodeURIComponent(elegido.url.pathname.split('/').pop()!)
+          const firmado = conRaro.ficheros.find((f) => f.nombre === nombre)!
+          expect(familia === 'mac' ? firmado.sistema.startsWith('mac-') : firmado.sistema, `${nombres.join(' + ')} → ${a.ext}`).toBe(familia === 'mac' ? true : sistema)
+          expect(nombre.toLowerCase().endsWith(`.${a.ext.toLowerCase()}`), `${nombres.join(' + ')} → ${a.ext} baja ${nombre}`).toBe(true)
+        }
+      }
+      expect(pasan).toBeGreaterThan(0)
+    })
+  }
 })
