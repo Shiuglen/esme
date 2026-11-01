@@ -31,6 +31,8 @@ export type Permiso = { titulo: string; opciones: { id: string; nombre: string; 
 export type UsoTarea = { entrada: number; salida: number; pensamiento: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
 /** El consejo antes de aplicar (consejo.ts): quién revisó, qué dijo cada uno y la decisión. Caduca con el siguiente turno. */
 export type ConsejoTarea = { estado: EstadoConsejo; revisiones: Revision[]; frase: string; cuando: number }
+/** La postura de un motor en el consejo de modelos (misma pregunta a varios): lo que dijo, o que no pudo. */
+export type PosturaConsejo = { motor: string; motorNombre: string; estado: 'respondio' | 'fallo' | 'tarde'; texto: string; tareaId: string }
 export type Tarea = {
   id: string; titulo: string; texto: string; motor: string; motorNombre: string; carpeta: string | null
   estado: EstadoTarea; copia: Copia | null; inicio: number; fin?: number; turnos: number
@@ -548,6 +550,42 @@ export class Taller {
     t.consejo = { estado: d.estado, revisiones, frase: d.frase, cuando: this.ahora() }
     this.cambio(r, true)
     return { ok: true, consejo: { ...t.consejo, revisiones: revisiones.map((x) => ({ ...x })) } }
+  }
+
+  /** El consejo de modelos, visible (nota del coordinador, 1-nov): la MISMA pregunta va a varios de tus motores a la vez,
+   *  cada uno en su TAREA REAL etiquetada «consejo» y agrupada por su arena. Devuelve lo que dijo cada uno (su postura),
+   *  con su nombre; quien se calla o se cae lo dice. La síntesis y el «lado a lado» los pone la vista (consejo-modelos.ts).
+   *  A diferencia del consejo de aplicar, aquí no hay diff ni veredicto: es pensar con varias cabezas y que las veas. */
+  async consejoPregunta(pregunta: string, o: { carpeta?: string | null; cuantos?: number } = {}): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | Fallo> {
+    const texto = pregunta.trim()
+    if (texto.length < 3) return { ok: false, error: 'Dale una pregunta al consejo.' }
+    const cuantos = Math.max(1, Math.min(o.cuantos ?? 3, 4))
+    const elegidos: MotorElegido[] = []
+    const excluir: string[] = []
+    while (elegidos.length < cuantos) {
+      const m = await this.siguienteMotor?.(excluir).catch(() => null)
+      if (!m) break
+      elegidos.push(m); excluir.push(m.id)
+    }
+    if (!elegidos.length) return { ok: false, error: 'No hay ningún motor listo para el consejo: entra en uno de tus motores (Tienda › Agentes).' }
+    const grupo = `consejo-p:${nuevoId()}`
+    const miembros = elegidos.map((m) => ({ m, id: this.crear({ motor: m, carpeta: o.carpeta ?? null, texto, arena: grupo, etiquetas: ['consejo'], titulo: `Consejo · ${texto.slice(0, 80)}` }).id }))
+    const tarde = new Set<string>()
+    await Promise.all(miembros.map(async ({ id }) => {
+      if ((await conPlazo(this.esperarFin(id), this.plazoConsejo)) === 'plazo') { tarde.add(id); await this.parar(id).catch(() => undefined) }
+    }))
+    if (this.cerrado) return { ok: false, error: 'El Taller se cerró mientras el consejo pensaba.' }
+    const posturas: PosturaConsejo[] = miembros.map(({ m, id }) => {
+      const base = { motor: m.id, motorNombre: m.nombre, tareaId: id }
+      const rr = this.registros.get(id)
+      if (rr?.tarea.estado === 'lista') {
+        const dicho = (rr.textoUltimo ?? '').trim()
+        return dicho ? { ...base, estado: 'respondio' as const, texto: dicho } : { ...base, estado: 'tarde' as const, texto: 'no dijo nada' }
+      }
+      if (tarde.has(id)) return { ...base, estado: 'tarde' as const, texto: 'no respondió a tiempo' }
+      return { ...base, estado: 'fallo' as const, texto: rr?.tarea.error ?? 'no pudo responder' }
+    })
+    return { ok: true, grupo, posturas }
   }
 
   async aplicar(id: string, o: { forzar?: boolean } = {}): Promise<{ ok: true; ficheros: number } | Fallo> {
