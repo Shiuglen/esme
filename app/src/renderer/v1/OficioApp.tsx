@@ -18,6 +18,9 @@ import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
 import { Personaje } from './Personaje'
+import { ConsejoModelos } from './ConsejoModelos'
+import { intencionesLienzo, leerSintesis, type Postura, promptSintesis, resumenConsejo, type Sintesis } from './consejo-modelos'
+import type { Intencion } from './lienzo/modelo'
 import { CARACTER_ESME, palabra, type CaracterOficio } from './caracter-oficio'
 import { fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 
@@ -39,6 +42,12 @@ export type PropsOficio = {
   onProponer?(descripcion: string): Promise<string>
   /** «Hacerla mía»/una propuesta aceptada: guarda la plantilla local y cambia a ella. */
   onPlantillaLocal?(local: PlantillaCasa): void
+  /** El consejo de modelos (/consejo <pregunta>): lanza la misma pregunta a varios motores y devuelve sus posturas. */
+  onConsejo?(pregunta: string): Promise<{ ok: true; posturas: Postura[] } | { ok: false; error: string }>
+  /** La síntesis del consejo: un turno de Esme que lee los pareceres (el mismo seam que «crear hablando»). */
+  onSintesis?(prompt: string): Promise<string>
+  /** Deja el consejo en el Lienzo de la plantilla: añade el grupo de notas conectadas a su .canvas. */
+  onConsejoLienzo?(intenciones: Intencion[]): Promise<void>
   yo?: string
   tareas: TareaTaller[]; motores: MotorTaller[]; vivo: boolean
   onEncargar(texto: string, etiquetas?: string[]): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
@@ -49,6 +58,8 @@ export type PropsOficio = {
   abierta: { id: string; n: number } | null
   /** Solo para el laboratorio: enseña la bienvenida en ese paso, haya tareas o no. */
   bienvenida?: number
+  /** Solo para el laboratorio: lanza el consejo con esta pregunta al montar. */
+  consejoInicial?: string
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
   lineas: Record<string, ItemLinea[]>; cargar(id: string): void
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
@@ -78,10 +89,34 @@ export function OficioApp(p: PropsOficio) {
   const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
+  // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
+  const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean } | null>(null)
+  const lanzarConsejo = async (pregunta: string) => {
+    if (!p.onConsejo) return
+    setConsejo({ pregunta, posturas: [], sintesis: null, cargando: true }); setSeccion('__consejo')
+    const r = await p.onConsejo(pregunta)
+    if (!r.ok) { setConsejo({ pregunta, posturas: [], sintesis: null, cargando: false }); return }
+    const dos = resumenConsejo(r.posturas).listas.length >= 2
+    setConsejo({ pregunta, posturas: r.posturas, sintesis: null, cargando: dos && !!p.onSintesis })
+    if (dos && p.onSintesis) {
+      try { const txt = await p.onSintesis(promptSintesis(pregunta, r.posturas)); setConsejo((c) => (c ? { ...c, sintesis: leerSintesis(txt), cargando: false } : c)) }
+      catch { setConsejo((c) => (c ? { ...c, cargando: false } : c)) }
+    }
+  }
+  const consejoALienzo = async () => {
+    if (!p.onConsejoLienzo || !consejo) return
+    let n = 0; const sello = Date.now().toString(36); const nuevoId = () => `cj${sello}${n++}`
+    await p.onConsejoLienzo(intencionesLienzo({ pregunta: consejo.pregunta, posturas: consejo.posturas, sintesis: consejo.sintesis, nuevoId }))
+    const l = secciones.find((s) => s.vista === 'esme.lienzo')
+    if (l) setSeccion(l.id)
+  }
+  const hayLienzo = secciones.some((s) => s.vista === 'esme.lienzo')
+  const arrancoConsejo = useRef(false)
+  useEffect(() => { if (p.consejoInicial && p.onConsejo && !arrancoConsejo.current) { arrancoConsejo.current = true; void lanzarConsejo(p.consejoInicial) } }, [])
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
-      <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} />
+      <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejo : undefined} />
       <div className="grid min-h-0 grid-cols-[220px_minmax(0,1fr)_300px] max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-4 max-md:hidden">
           {secciones.map((s) => (
@@ -117,7 +152,9 @@ export function OficioApp(p: PropsOficio) {
           {seccion === '__plantilla' && p.onCapaPlantilla ? <TallerPlantilla base={p.plantilla} capa={p.capaPlantilla ?? {}} onCapa={p.onCapaPlantilla} yo={p.yo ?? 'yo'}
               {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onHacerlaMia: p.onPlantillaLocal } : {})} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
-            : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc'
+            : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando}
+                onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
+            : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
                 arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
@@ -141,7 +178,7 @@ export function OficioApp(p: PropsOficio) {
   )
 }
 
-function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void }) {
+function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }) {
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
@@ -176,7 +213,13 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
   })
   // lo que encargas dentro de una sección filtrada lleva su etiqueta: así aparece donde lo pediste
   const conSeccion = (e: string[] = []) => { const l = p.etiquetaSeccion && !e.includes(p.etiquetaSeccion) ? [...e, p.etiquetaSeccion] : e; return l.length ? l : undefined }
-  const enviar = () => { const t = texto.trim(); if (!t || t.startsWith('/')) return; p.onEncargar(t, conSeccion()); setTexto(''); setMenu(null) }
+  const enviar = () => {
+    const t = texto.trim()
+    const c = t.match(/^\/consejo\s+(.+)/is)
+    if (c && p.lanzarConsejo) { p.lanzarConsejo(c[1].trim()); setTexto(''); setMenu(null); return }
+    if (!t || t.startsWith('/')) return
+    p.onEncargar(t, conSeccion()); setTexto(''); setMenu(null)
+  }
   const etiquetasDe = (comando: ComandoPlantilla) => conSeccion(p.plantilla.contributes.tasks.find((t) => t.id === comando.task)?.tags)
   const elegir = (o: { comando: ComandoPlantilla; tarea: TareaPlantilla }) => {
     setMenu(null)
@@ -219,7 +262,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
             onChange={(e) => { setTexto(e.target.value); setMenu(e.target.value.startsWith('/') ? 'ordenes' : null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') enviar(); if (e.key === 'Escape') { setMenu(null); setTexto('') } }}
             placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto text-ellipsis outline-none placeholder:text-texto-3" />
-          {texto.trim() && !texto.startsWith('/')
+          {(texto.trim() && !texto.startsWith('/')) || /^\/consejo\s+\S/i.test(texto.trim())
             ? <button type="button" onClick={enviar} aria-label="Encargar" className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
             : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} {palabra(p.caracter ?? CARACTER_ESME, 'te-necesita').toLowerCase()} · {p.cuenta.enMarcha} {palabra(p.caracter ?? CARACTER_ESME, 'en-marcha').toLowerCase()}</span>}
         </div>
@@ -229,6 +272,12 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
               <button type="button" role="option" aria-selected={false} onClick={() => { p.onAbrirPlantilla!(); setTexto(''); setMenu(null) }} className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
                 <span className="text-[13.5px] text-texto">/plantilla <span className="text-texto-2">El taller de tu plantilla</span></span>
                 <span className="truncate text-[12px] text-texto-3">Cambia secciones, vocabulario, equipo, letra… o dile a Esme a qué te dedicas.</span>
+              </button>
+            )}
+            {p.lanzarConsejo && (texto.toLowerCase().startsWith('/consejo') || '/consejo'.startsWith(texto.toLowerCase())) && (
+              <button type="button" role="option" aria-selected={false} onClick={() => { setTexto('/consejo '); campo.current?.focus() }} className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
+                <span className="text-[13.5px] text-texto">/consejo <span className="text-texto-2">Pregunta a varios motores</span></span>
+                <span className="truncate text-[12px] text-texto-3">Escribe tu pregunta: Esme la lleva a varios de tus motores y te enseña, lado a lado, lo que dice cada uno.</span>
               </button>
             )}
             {ordenes.length ? ordenes.filter((o) => (`/${o.comando.id} ${o.comando.title}`).toLowerCase().includes(texto.slice(1).toLowerCase())).map((o) => (

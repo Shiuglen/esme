@@ -34,6 +34,8 @@ import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
 import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
+import { abrirLienzo, textoDeLienzo, textoDeRechazadas } from './v1/lienzo/almacen'
+import { aplicar as aplicarLienzo, type Intencion } from './v1/lienzo/modelo'
 import { Proyectos } from './proyectos/Proyectos'
 import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
@@ -115,6 +117,25 @@ export function App() {
     if (!r.ok) throw new Error(r.error)
     return r.texto
   }, [])
+  // El consejo de modelos: /consejo lanza la pregunta a varios motores (tareas reales), la síntesis la escribe Esme con el
+  // mismo seam que «crear hablando», y «Dejar en el Lienzo» añade el grupo de notas al .canvas de la plantilla activa.
+  const consejoDeModelos = useCallback(async (pregunta: string) => {
+    const r = await bridge.taller.consejoPregunta(pregunta, null, 3)
+    return r.ok ? { ok: true as const, posturas: r.posturas } : { ok: false as const, error: r.error }
+  }, [])
+  const sintesisConsejo = useCallback(async (prompt: string): Promise<string> => {
+    const r = await bridge.plantilla.proponer(prompt)
+    if (!r.ok) throw new Error(r.error)
+    return r.texto
+  }, [])
+  const consejoALienzo = useCallback(async (intenciones: Intencion[]) => {
+    const r = await bridge.lienzo.leer(plantillaId)
+    const { lienzo } = abrirLienzo(r.ok ? r.canvas : null, r.ok ? r.rechazadas : null)
+    let n = 0; const sello = Date.now().toString(36); const nuevoId = () => `cx${sello}${n++}`
+    let l = lienzo
+    for (const i of intenciones) l = aplicarLienzo(l, i, nuevoId).lienzo
+    await bridge.lienzo.guardar(plantillaId, textoDeLienzo(l), textoDeRechazadas(l))
+  }, [plantillaId])
   const usarPlantillaLocal = useCallback((local: import('./v1/plantillas-casa').PlantillaCasa) => {
     void bridge.plantilla.guardar(local.id, local).then((r) => {
       if (!r.ok) { toast.error(r.error); return }
@@ -387,7 +408,8 @@ export function App() {
         )}
         <OficioApp plantilla={plantilla} plantillas={todasLasPlantillas} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)}
           capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
-          onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
+          onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
+          yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
           onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
