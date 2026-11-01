@@ -4,12 +4,13 @@
 import { parseArgs } from 'node:util'
 import { serve } from '@hono/node-server'
 import { crearApp, crearContexto } from './app.ts'
-import { leerConfig, type Config } from './config.ts'
+import { avisosDe, leerConfig, type Config } from './config.ts'
 import type { Ctx } from './contexto.ts'
 import { crearLlave } from './cuentas/llaves-api.ts'
-import { anotar } from './cuentas/registro.ts'
+import { ACTOR_LINEA, anotar } from './cuentas/registro.ts'
 import { rotarLlave } from './cuentas/tokens.ts'
-import { cambiarPapel, crearCreador, normalizarCorreo, PAPELES, porCorreo, type Papel } from './cuentas/usuarios.ts'
+import { cambiarEstado, cambiarPapel, crearCreador, creadores, normalizarCorreo, PAPELES, porCorreo, type Papel } from './cuentas/usuarios.ts'
+import { uno } from './db/base.ts'
 import { hacerCopia } from './copia.ts'
 import { limpiar } from './mantenimiento.ts'
 
@@ -17,6 +18,8 @@ const AYUDA = `El Faro de Esme
 
   faro iniciar                                  arranca el servidor (FARO_URL, FARO_DATOS, FARO_PUERTO…)
   faro crear-creador --correo <c> [--nombre <n>] nombra al creador (la primera vez, o si pierde el acceso)
+  faro quitar-creador --correo <c>              quita a un creador: pasa a usuario, se suspende y se cierran sus sesiones
+  faro suspender --correo <c>                   suspende una cuenta (también la de un creador) y cierra todas sus sesiones
   faro papel --correo <c> --papel <p>           cambia el papel de alguien (${PAPELES.filter((p) => p !== 'creador').join(', ')})
   faro llave-publicar --nombre <n>              una llave para publicar versiones (se enseña una vez)
   faro rotar-llave                              llave nueva para los tokens de la app (la vieja vale un día más)
@@ -26,6 +29,10 @@ const AYUDA = `El Faro de Esme
 `
 
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+/** Cuántas sesiones tiene abiertas una cuenta (web y Esme conectadas), para decir cuántas se cierran. */
+const abiertas = (ctx: Ctx, usuario: string) =>
+  Number(uno<{ n: number }>(ctx.db, 'select count(*) as n from sesiones where usuario_id = ? and revocada_en is null', usuario)?.n ?? 0)
 
 const fallar = (texto: string): never => {
   console.error(texto)
@@ -46,8 +53,7 @@ function iniciar() {
   const servidor = serve({ fetch: app.fetch, port: config.puerto, hostname }, (info) => {
     console.log(`[faro] ${config.url} · escuchando en ${hostname}:${info.port} · correo: ${config.correo.modo}` +
       ` · Google: ${config.google ? 'sí' : 'no'} · GitHub: ${config.github ? 'sí' : 'no'} · llaves de versiones: ${config.llavesVersiones.length}`)
-    if (!config.llavesVersiones.length) console.warn('[faro] sin llaves de versiones: no se podrá publicar ninguna versión (FARO_LLAVES_VERSIONES).')
-    if (config.correo.modo === 'consola') console.warn('[faro] el correo va a la consola: los códigos se ven aquí, no llegan a nadie.')
+    for (const aviso of avisosDe(config)) console.warn(`[faro] ${aviso}`)
   })
   const limpieza = () => {
     try {
@@ -85,6 +91,43 @@ function main(argv: string[]) {
       const { ctx } = contexto()
       const u = crearCreador(ctx, o.correo, o.nombre ?? '')
       console.log(`Creador: ${u.correo} (${u.id}). Entra en ${ctx.config.url}/entrar con ese correo.`)
+      // Si había otro creador (un correo que ya no es tuyo, o que te quitaron), sigue teniendo el panel entero.
+      const otros = creadores(ctx).filter((x) => x.id !== u.id)
+      if (otros.length) {
+        console.log(`\nOjo: ${otros.length === 1 ? 'hay otro creador' : `hay otros ${otros.length} creadores`}, con el panel entero y sus sesiones abiertas:`)
+        for (const x of otros) console.log(`  ${x.correo}${x.estado === 'suspendida' ? ' (suspendida)' : ''}`)
+        console.log(`Si alguno ya no es tuyo, quítalo (pasa a usuario, se suspende y se cierran sus sesiones):`)
+        for (const x of otros) console.log(`  faro quitar-creador --correo ${x.correo}`)
+      }
+      return ctx.db.close()
+    }
+    case 'quitar-creador': {
+      const correo = normalizarCorreo(o.correo)
+      if (!correo) return fallar('Falta --correo (válido).')
+      const { ctx } = contexto()
+      const u = porCorreo(ctx, correo) ?? fallar(`No hay nadie con el correo ${correo}.`)
+      if (u.papel !== 'creador') return fallar(`${u.correo} no es creador (es ${u.papel}). Para suspender su cuenta: faro suspender --correo ${u.correo}`)
+      if (!creadores(ctx).some((x) => x.id !== u.id && x.estado === 'activa')) {
+        return fallar(`${u.correo} es el único creador activo: si lo quitas, nadie tendría el panel. Nombra antes otro con faro crear-creador --correo <tu correo nuevo>, o suspéndelo con faro suspender --correo ${u.correo}.`)
+      }
+      const cerradas = abiertas(ctx, u.id)
+      cambiarPapel(ctx, u.id, 'usuario', ACTOR_LINEA, ACTOR_LINEA)
+      cambiarEstado(ctx, u.id, 'suspendida', ACTOR_LINEA, ACTOR_LINEA)
+      console.log(`${u.correo} ya no es creador: ahora es usuario, su cuenta está suspendida y se ${cerradas === 1 ? 'cerró 1 sesión' : `cerraron ${cerradas} sesiones`} (web y Esme conectadas).`)
+      console.log('Si solo cambiabas de correo y esa cuenta sigue siendo tuya, reactívala desde el panel, en Personas.')
+      return ctx.db.close()
+    }
+    case 'suspender': {
+      const correo = normalizarCorreo(o.correo)
+      if (!correo) return fallar('Falta --correo (válido).')
+      const { ctx } = contexto()
+      const u = porCorreo(ctx, correo) ?? fallar(`No hay nadie con el correo ${correo}.`)
+      const cerradas = abiertas(ctx, u.id)
+      cambiarEstado(ctx, u.id, 'suspendida', ACTOR_LINEA, ACTOR_LINEA)
+      console.log(`${u.correo}: cuenta suspendida. Se ${cerradas === 1 ? 'cerró 1 sesión' : `cerraron ${cerradas} sesiones`} (web y Esme conectadas) y no puede volver a entrar.`)
+      if (u.papel === 'creador' && !creadores(ctx).some((x) => x.estado === 'activa')) {
+        console.log(`Era el único creador activo: nadie tiene ahora el panel. Para volver a tener uno: faro crear-creador --correo <correo>`)
+      }
       return ctx.db.close()
     }
     case 'papel': {
@@ -93,8 +136,8 @@ function main(argv: string[]) {
       if (!PAPELES.includes(o.papel as Papel) || o.papel === 'creador') return fallar(`--papel tiene que ser uno de: ${PAPELES.filter((p) => p !== 'creador').join(', ')}. Para el creador, crear-creador.`)
       const { ctx } = contexto()
       const u = porCorreo(ctx, correo) ?? fallar(`No hay nadie con el correo ${correo}.`)
-      if (u.papel === 'creador') return fallar('Esa cuenta es la del creador: su papel no se cambia desde aquí.')
-      cambiarPapel(ctx, u.id, o.papel as Papel, u.id, 'linea-de-ordenes')
+      if (u.papel === 'creador') return fallar(`Esa cuenta es la del creador: su papel no se cambia desde aquí. Para quitarlo: faro quitar-creador --correo ${u.correo}`)
+      cambiarPapel(ctx, u.id, o.papel as Papel, ACTOR_LINEA, ACTOR_LINEA)
       console.log(`${u.correo}: ${u.papel} → ${o.papel}`)
       return ctx.db.close()
     }
@@ -132,6 +175,7 @@ function main(argv: string[]) {
         url: config.url, rpId: config.rpId, segura: config.segura, datos: config.datos, puerto: config.puerto,
         correo: config.correo.modo, google: !!config.google, github: !!config.github,
         llavesVersiones: config.llavesVersiones.length, establePublico: config.establePublico, proxyConfiable: config.proxyConfiable,
+        avisos: avisosDe(config),
       })
       return
     }
