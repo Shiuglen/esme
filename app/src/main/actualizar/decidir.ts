@@ -42,14 +42,35 @@ export function decidir(o: {
 /** Lo que electron-updater leyó del feed (`latest*.yml`): solo lo que se compara. */
 export type InfoFeed = { version: string; files?: { url: string; sha512?: string; size?: number }[]; path?: string; sha512?: string; packages?: unknown }
 
+/** La ruta como la ve electron-updater (sin decodificar: así compara las extensiones) y el nombre del fichero. */
+const rutaDe = (url: string) => {
+  try { return new URL(url, 'https://faro.invalido/').pathname } catch { return '' }
+}
 const nombreDe = (url: string) => {
-  try { return decodeURIComponent(new URL(url, 'https://faro.invalido/').pathname.split('/').pop() ?? '') } catch { return '' }
+  try { return decodeURIComponent(rutaDe(url).split('/').pop() ?? '') } catch { return '' }
+}
+
+type Familia = 'linux' | 'win' | 'mac'
+const familiaDe = (s: Sistema) => s.slice(0, s.indexOf('-')) as Familia
+/** Los actualizadores de electron-updater 6 para lo que Esme publica en cada sistema (electron-builder.yml: AppImage y
+ *  deb, el exe de NSIS y el zip de macOS): el tipo que instala cada uno y los que descarta si no lo encuentra. */
+const ACTUALIZADORES: Record<Familia, { tipo: string; descarta?: string[] }[]> = {
+  linux: [{ tipo: 'AppImage', descarta: ['rpm', 'deb', 'pacman'] }, { tipo: 'deb', descarta: ['AppImage', 'rpm', 'pacman'] }],
+  win: [{ tipo: 'exe' }],
+  mac: [{ tipo: 'zip', descarta: ['pkg', 'dmg'] }],
+}
+const acabaEn = (ruta: string, tipo: string) => ruta.toLowerCase().endsWith(`.${tipo.toLowerCase()}`)
+/** Lo que bajaría ese actualizador si en `rutas` no está su tipo (Provider.findFile coge otro fichero), o undefined. */
+function otroEnSuLugar(rutas: string[], a: { tipo: string; descarta?: string[] }): string | undefined {
+  if (!rutas.length || rutas.some((r) => acabaEn(r, a.tipo))) return undefined
+  return a.descarta ? rutas.find((r) => !a.descarta!.some((t) => acabaEn(r, t))) : rutas[0]
 }
 
 /**
  * Antes de descargar: cada fichero que electron-updater podría bajar tiene que estar en el manifiesto firmado con el
- * mismo sha512 (y el mismo tamaño, si lo dice). electron-updater comprueba después el fichero contra ese sha512, así que
- * lo que llega a tu disco es lo que el creador firmó.
+ * mismo sha512 (y el mismo tamaño, si lo dice), y ser de tu sistema. electron-updater comprueba después el fichero
+ * contra ese sha512, así que lo que llega a tu disco es lo que el creador firmó; y como solo hay ficheros de tu sistema
+ * y del tipo que instala tu actualizador, lo que instala es tu Esme y no la de otro sistema encima de la tuya.
  */
 export function comprobarFeed(info: InfoFeed, m: Manifiesto, sistema: Sistema | null): { ok: true } | { ok: false; motivo: string } {
   const no = (motivo: string) => ({ ok: false as const, motivo })
@@ -57,14 +78,34 @@ export function comprobarFeed(info: InfoFeed, m: Manifiesto, sistema: Sistema | 
   if (info.packages != null) return no('El feed trae paquetes que no están en la versión firmada: no se descarga.')
   const ficheros = info.files?.length ? info.files : info.path ? [{ url: info.path, sha512: info.sha512 }] : []
   if (!ficheros.length) return no('El feed no trae ningún fichero que descargar.')
+  if (!sistema) return no('El feed no trae ningún fichero firmado para tu sistema.')
+  const familia = familiaDe(sistema)
   let paraTi = false
+  const vistos: { ruta: string; url: string }[] = []
   for (const f of ficheros) {
     const nombre = nombreDe(f.url)
     const firmado = m.ficheros.find((x) => x.nombre === nombre)
     if (!firmado) return no(`«${nombre}» no está en la versión firmada: no se descarga.`)
     if (f.sha512 !== firmado.sha512) return no(`El sha512 de «${nombre}» no es el firmado: no se descarga.`)
     if (f.size != null && f.size !== firmado.tamano) return no(`El tamaño de «${nombre}» no es el firmado: no se descarga.`)
+    // Firmado no basta: un .exe en el feed de Linux cuadra con su sha512, y el actualizador lo pondría en el sitio de tu
+    // AppImage. En macOS el feed trae las dos arquitecturas y el actualizador elige la suya.
+    if (firmado.sistema !== sistema && !(familia === 'mac' && familiaDe(firmado.sistema) === 'mac')) {
+      return no(`«${nombre}» es para ${firmado.sistema} y esta Esme es de ${sistema}: no se descarga.`)
+    }
     if (firmado.sistema === sistema) paraTi = true
+    vistos.push({ ruta: rutaDe(f.url), url: f.url })
   }
-  return paraTi ? { ok: true } : no('El feed no trae ningún fichero firmado para tu sistema.')
+  if (!paraTi) return no('El feed no trae ningún fichero firmado para tu sistema.')
+  // Si falta el tipo que instala tu actualizador, electron-updater coge otro fichero del feed (un .blockmap, un .deb en el
+  // sitio del AppImage). En macOS mira antes la arquitectura: se comprueban los ficheros de cada una y todos juntos.
+  const arm = (v: { ruta: string; url: string }) => v.ruta.includes('arm64') || v.url.includes('arm64')
+  const grupos = familia === 'mac' ? [vistos, vistos.filter(arm), vistos.filter((v) => !arm(v))] : [vistos]
+  for (const a of ACTUALIZADORES[familia]) {
+    for (const g of grupos) {
+      const otro = otroEnSuLugar(g.map((v) => v.ruta), a)
+      if (otro !== undefined) return no(`En el feed falta el .${a.tipo} y el actualizador bajaría «${nombreDe(otro)}» en su lugar: no se descarga.`)
+    }
+  }
+  return { ok: true }
 }
