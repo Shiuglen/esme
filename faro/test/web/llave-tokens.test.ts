@@ -4,14 +4,16 @@
 // privada no viaja en las copias.
 import { execFile } from 'node:child_process'
 import { createPrivateKey } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { SignJWT } from 'jose'
 import { afterAll, describe, expect, it } from 'vitest'
-import { rotarLlave } from '../../src/cuentas/tokens.ts'
+import { crearContexto } from '../../src/app.ts'
+import { asegurarLlave, rotarLlave } from '../../src/cuentas/tokens.ts'
+import { abrirBase } from '../../src/db/base.ts'
 import { montar, URL_FARO, type Faro, type Navegador } from '../ayuda.ts'
 
 const form = (campos: Record<string, string>): RequestInit => ({ method: 'POST', body: new URLSearchParams(campos), headers: { 'content-type': 'application/x-www-form-urlencoded' } })
@@ -74,6 +76,34 @@ describe('la llave de los tokens', () => {
     expect(vieja.privada).toBe('')
     expect(vieja.retirada_en).not.toBeNull()
     expect(nueva.privada).toMatch(/PRIVATE KEY/)
+  })
+
+  it('al rotar, la privada vieja no se queda en los ficheros de la base (ni en páginas libres ni en el WAL)', async () => {
+    const f = montar()
+    const ruta = join(f.datos, 'faro.db')
+    const abrir = () => {
+      const db = abrirBase(ruta)
+      return { db, ctx: crearContexto(f.ctx.config, { db, almacen: f.ctx.almacen, cartero: f.cartero, secreto: f.ctx.secreto, ahora: () => f.ahora }) }
+    }
+    // El Faro en marcha tiene su conexión abierta todo el rato; «faro rotar-llave» rota desde otra.
+    const servidor = abrir()
+    try {
+      const viejas: string[] = []
+      for (const comprometida of [false, false, true, false]) {
+        viejas.push(asegurarLlave(servidor.ctx).privada.split('\n')[1])
+        const cli = abrir()
+        rotarLlave(cli.ctx, { comprometida })
+        cli.db.close()
+        f.avanzar(1000)
+      }
+      const actual = asegurarLlave(servidor.ctx).privada.split('\n')[1]
+      const bytes = Buffer.concat(['', '-wal'].filter((s) => existsSync(ruta + s)).map((s) => readFileSync(ruta + s)))
+      // La que firma ahora sí está (así se sabe que se busca bien); ninguna de las retiradas o borradas.
+      expect(bytes.includes(Buffer.from(actual))).toBe(true)
+      for (const vieja of viejas) expect(bytes.includes(Buffer.from(vieja))).toBe(false)
+    } finally {
+      servidor.db.close()
+    }
   })
 
   it('con --comprometida, la vieja se borra al momento: ni sus tokens de antes valen', async () => {
