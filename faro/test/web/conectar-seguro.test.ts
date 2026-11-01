@@ -125,6 +125,38 @@ describe('lo que dice el equipo y lo que ve el Faro', () => {
     expect(await texto(await n.formulario('/conectar', { codigo: pedido.user_code }))).not.toMatch(/otra red/)
   })
 
+  it('una IPv4 y una IPv6 no se pueden comparar: no se pinta la alarma, se dice en neutro', async () => {
+    for (const [app, navegador] of [['2001:db8:1:2::42', '198.51.100.7'], ['198.51.100.7', '2001:db8:1:2::42']]) {
+      const f = montar()
+      const n = f.navegador(navegador)
+      await n.entrarConCodigo(f, 'ana@ejemplo.com')
+      const { cuerpo: pedido } = await pedirCodigo(f, {}, app)
+      const ficha = await texto(await n.formulario('/conectar', { codigo: pedido.user_code }))
+      expect(ficha).not.toMatch(/aviso-mal/)
+      expect(ficha).not.toMatch(/otra red|otra persona/)
+      expect(ficha).toMatch(/aviso-info[^>]*>[^<]*una es IPv4 y la otra IPv6/)
+      expect(ficha).toContain('IP 2001:db8:1:…')
+      expect(ficha).toContain('IP 198.51.100.x')
+    }
+  })
+
+  it('entre dos IPv6 de redes distintas, la alarma sigue; una IPv4 escrita como IPv6 se compara como IPv4', async () => {
+    const f = montar()
+    const n = f.navegador('2001:db8:9:9::7')
+    await n.entrarConCodigo(f, 'ana@ejemplo.com')
+    const { cuerpo: lejos } = await pedirCodigo(f, {}, '2001:db8:1:2::42')
+    expect(await texto(await n.formulario('/conectar', { codigo: lejos.user_code }))).toMatch(/aviso-mal[^>]*>[^<]*Este código se pidió desde otra red/)
+    const g = montar()
+    const m = g.navegador('198.51.100.7')
+    await m.entrarConCodigo(g, 'ana@ejemplo.com')
+    const { cuerpo: cerca } = await pedirCodigo(g, {}, '::ffff:198.51.100.9')
+    const ficha = await texto(await m.formulario('/conectar', { codigo: cerca.user_code }))
+    expect(ficha).not.toMatch(/aviso-mal|otra red|IPv6/)
+    // Si el Faro no entiende la IP que pidió el código, no inventa nada: ni alarma ni la nota de IPv4 e IPv6.
+    const { cuerpo: rara } = await pedirCodigo(g, {}, 'detras-de-un-proxy')
+    expect(await texto(await m.formulario('/conectar', { codigo: rara.user_code }))).not.toMatch(/aviso-mal|otra red|IPv6/)
+  })
+
   it('ediciones, sistemas y versiones inventados no piden código', async () => {
     const f = montar()
     const malos: Record<string, string>[] = [{ edicion: 'Esme (verificada)' }, { sistema: 'linux-x64 de Ana' }, { version: 'la de siempre' }]
@@ -136,6 +168,33 @@ describe('lo que dice el equipo y lo que ve el Faro', () => {
     expect((await pedirCodigo(f, { edicion: 'esme-dev', sistema: 'mac-arm64', version: '0.3.0-beta.2' })).status).toBe(200)
     // Lo que no se dice, no se inventa: sin edición ni sistema también vale.
     expect((await f.pedir('/v1/dispositivo/codigo', form({ cliente: 'esme-escritorio' }))).status).toBe(200)
+  })
+
+  it('la versión es la de una Esme: un pre-release corto, sin frases ni «+…», y las de la CI de Esme Dev pasan', async () => {
+    const f = montar()
+    const malas = ['1.0.0-verificada-por-el-equipo-de-esme', '1.0.0-verificada.por.el.equipo', '1.0.0+verificada-por-esme', '0.3.0-dev.20261101.12+x']
+    for (const version of malas) expect((await pedirCodigo(f, { version })).status, version).toBe(400)
+    // Las de verdad: estable, beta y las de la CI de Esme Dev («-dev.<fecha>.<número de ejecución>», hasta 7 cifras).
+    for (const version of ['0.1.1', '0.3.0-beta.2', '0.1.1-dev.20261101.42', '0.1.1-dev.20261101.1234567']) {
+      expect((await pedirCodigo(f, { version })).status, version).toBe(200)
+    }
+  })
+
+  it('el nombre pierde los controles bidi y demás caracteres invisibles, también en el correo de aviso', async () => {
+    const { f, n } = await dentro()
+    const raro = 'ana\u202Eexe.cod\u202C \u2066x\u2069\u200B\u200F\u061C\uFEFF\u00AD\u2028\u0085-pc'
+    const { cuerpo: pedido } = await pedirCodigo(f, { nombre: raro })
+    const invisibles = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+    const ficha = await (await n.formulario('/conectar', { codigo: pedido.user_code })).text()
+    expect(ficha).toContain('«anaexe.cod x-pc»')
+    expect(ficha).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF\u00AD\u061C\u2028\u0085]/)
+    expect((await n.formulario('/conectar', { codigo: pedido.user_code, decision: 'aprobar' })).status).toBe(200)
+    expect(await sondear(f, pedido.device_code)).toMatchObject({ token_type: 'Bearer' })
+    const carta = [...f.cartero.buzon].reverse().find((c) => /nuevo inicio de sesión/i.test(c.asunto))!
+    expect(carta.texto).toContain('«anaexe.cod x-pc»')
+    expect(carta.texto.replace(/[\n\r\t]/g, '')).not.toMatch(invisibles)
+    const guardado = f.ctx.db.prepare(`select nombre from sesiones where tipo = 'dispositivo'`).get() as { nombre: string }
+    expect(guardado.nombre).toBe('anaexe.cod x-pc')
   })
 
   it('un código guardado con una edición que Esme no conoce no se enseña ni se aprueba', async () => {
