@@ -1,5 +1,6 @@
 // Lo común de la web del Faro: cabeceras de seguridad, cookies, la IP de quien llama, la comprobación de origen de
 // los formularios y quién es quien llama (por cookie en la web, por token en la API).
+import { isIPv6 } from 'node:net'
 import type { Context, MiddlewareHandler } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import type { Ctx } from '../contexto.ts'
@@ -11,7 +12,8 @@ export type Yo = { usuario: Usuario; sesion: Sesion }
 export type Entorno = { Variables: { yo?: Yo; ip: string } }
 export type C = Context<Entorno>
 
-export const COOKIES = { sesion: 'faro_sesion', intento: 'faro_intento', ceremonia: 'faro_ceremonia' } as const
+// `ceremonia` es la de Google y GitHub; `cambio`, la del cambio de correo (cada una la suya: empezar una no rompe la otra).
+export const COOKIES = { sesion: 'faro_sesion', intento: 'faro_intento', ceremonia: 'faro_ceremonia', cambio: 'faro_cambio_correo' } as const
 type NombreCookie = keyof typeof COOKIES
 
 /** Con https, `__Host-`: el navegador exige Secure, ruta / y ningún Domain (nadie de un subdominio puede pisarla). */
@@ -32,6 +34,31 @@ export function ipDe(c: Context, ctx: Ctx): string {
   }
   const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined
   return env?.incoming?.socket?.remoteAddress ?? 'desconocida'
+}
+
+/** La IP con la que cuentan los límites de ritmo. Una IPv6 cuenta por su /64: quien tiene una suele tener el /64
+ *  entero, y rotar dentro de él no puede dar cupo nuevo. Una IPv4 escrita como IPv6 (::ffff:a.b.c.d) es esa IPv4. */
+export function ipDeLimite(ip: string): string {
+  const sinZona = ip.split('%')[0]
+  if (!isIPv6(sinZona)) return ip
+  const g = gruposIPv6(sinZona)
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join('.')
+  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`
+}
+
+/** Los 8 grupos de 16 bits de una IPv6 ya validada (con `::` y con la cola en IPv4 desplegados). */
+function gruposIPv6(ip: string): number[] {
+  let s = ip.toLowerCase()
+  const cola = s.match(/^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (cola) {
+    const [a, b, c, d] = cola.slice(2).map(Number)
+    s = `${cola[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+  }
+  const [izq, der] = s.split('::')
+  const antes = izq ? izq.split(':') : []
+  const despues = der === undefined ? [] : der ? der.split(':') : []
+  const todos = der === undefined ? antes : [...antes, ...Array<string>(8 - antes.length - despues.length).fill('0'), ...despues]
+  return todos.map((x) => parseInt(x, 16))
 }
 
 /** La IP recortada para enseñarla (de 203.0.113.42 a 203.0.113.x): basta para reconocerse, no para localizar. */

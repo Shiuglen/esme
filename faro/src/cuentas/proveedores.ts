@@ -6,7 +6,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { ejecutar, enTransaccion, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { igualSeguro, secreto } from '../nucleo/azar.ts'
-import { crearCeremonia, gastarCeremonia } from './passkeys.ts'
+import { crearCeremonia, gastarCeremoniaSi } from './passkeys.ts'
 import { anotar } from './registro.ts'
 import { normalizarCorreo, obtenerOCrear, porCorreo, porId, type Usuario } from './usuarios.ts'
 
@@ -32,14 +32,18 @@ export function empezar(ctx: Ctx, p: ProveedorId, o: { siguiente: string | null;
   return { url: `${base}?${q}`, ceremonia }
 }
 
-export type Vuelta = { ok: true; perfil: Perfil; enlazarA: string | null; siguiente: string | null } | { ok: false; motivo: string }
+/** `ajena`: la respuesta no traía el state de la ceremonia; la ceremonia sigue viva (y su cookie debe quedarse). */
+export type Vuelta = { ok: true; perfil: Perfil; enlazarA: string | null; siguiente: string | null } | { ok: false; motivo: string; ajena?: true }
 
 /** Lo que vuelve del proveedor: comprueba el state, cambia el código por la identidad y la lee. */
 export async function terminar(ctx: Ctx, p: ProveedorId, ceremoniaId: string | undefined, q: { code?: string; state?: string; error?: string }): Promise<Vuelta> {
-  const c = gastarCeremonia(ctx, ceremoniaId, `oauth-${p}`)
+  // Primero el state: sin él, la dirección la pudo escribir cualquiera (otro sitio que navega esta pestaña). Nada de
+  // ella se enseña (ni su ?error=) y la ceremonia no se gasta: no corta la entrada que está en curso.
+  const c = gastarCeremoniaSi(ctx, ceremoniaId, `oauth-${p}`, (x) => !!q.state && igualSeguro(q.state, x.reto))
+  if (c === 'no-casa') return { ok: false, motivo: 'La respuesta no es de la entrada que empezaste.', ajena: true }
   if (!c) return { ok: false, motivo: 'La entrada caducó o se abrió en otro navegador. Vuelve a intentarlo.' }
-  if (q.error) return { ok: false, motivo: q.error === 'access_denied' ? `Cancelaste la entrada con ${NOMBRES[p]}.` : `${NOMBRES[p]} respondió: ${q.error}` }
-  if (!q.state || !igualSeguro(q.state, c.reto)) return { ok: false, motivo: 'La respuesta no es de la entrada que empezaste.' }
+  // El error del proveedor se dice con un texto fijo: el valor de la dirección nunca se pinta en la página.
+  if (q.error) return { ok: false, motivo: q.error === 'access_denied' ? `Cancelaste la entrada con ${NOMBRES[p]}.` : `${NOMBRES[p]} no completó la entrada. Vuelve a intentarlo.` }
   if (!q.code) return { ok: false, motivo: `${NOMBRES[p]} no devolvió el código.` }
   const d = c.datosObj as { verificador: string; nonce: string; siguiente: string | null }
   try {
@@ -122,5 +126,17 @@ function enlazar(ctx: Ctx, p: ProveedorId, perfil: Perfil, usuario: string, ip?:
   anotar(ctx, 'identidad_enlazada', { usuario, ip, datos: { proveedor: p } })
 }
 
+/** Quita una cuenta enlazada de esa persona (solo de ella). La cuenta nunca se queda sin entrada: el código por correo
+ *  vale siempre (`usuarios.correo` es obligatorio en el esquema). */
+export function desenlazar(ctx: Ctx, usuario: string, p: ProveedorId, sujeto: string, ip?: string | null): boolean {
+  return enTransaccion(ctx.db, () => {
+    const r = ejecutar(ctx.db, 'delete from identidades where usuario_id = ? and proveedor = ? and sujeto = ?', usuario, p, sujeto)
+    if (Number(r.changes) !== 1) return false
+    anotar(ctx, 'identidad_quitada', { usuario, ip, datos: { proveedor: p } })
+    return true
+  })
+}
+
+export type IdentidadEnlazada = { proveedor: ProveedorId; sujeto: string; correo: string | null; creada_en: number }
 export const identidadesDe = (ctx: Ctx, usuario: string) =>
-  (ctx.db.prepare('select proveedor, correo, creada_en from identidades where usuario_id = ?').all(usuario) as { proveedor: ProveedorId; correo: string | null; creada_en: number }[])
+  (ctx.db.prepare('select proveedor, sujeto, correo, creada_en from identidades where usuario_id = ? order by creada_en').all(usuario) as IdentidadEnlazada[])

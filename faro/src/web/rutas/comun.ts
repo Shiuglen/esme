@@ -6,7 +6,7 @@ import { siguienteSeguro } from '../../cuentas/entrada-correo.ts'
 import { cerrarSesion, crearSesionWeb, DURACION, esDispositivoNuevo, familiaDeAgente, type Metodo } from '../../cuentas/sesiones.ts'
 import type { Usuario } from '../../cuentas/usuarios.ts'
 import type { Limite } from '../../nucleo/limites.ts'
-import { ipAproximada, ponerCookie, quitarCookie, type C } from '../http.ts'
+import { ipAproximada, ipDeLimite, ponerCookie, quitarCookie, type C } from '../http.ts'
 import { fechaTexto } from '../vistas/plantilla.ts'
 
 export type Entrada = { ok: true; ir: string } | { ok: false; motivo: string }
@@ -32,7 +32,8 @@ export async function avisar(ctx: Ctx, carta: () => ReturnType<(typeof cartas)[k
 }
 
 export const permitir = (c: C, ctx: Ctx, clave: string, l: Limite) => ctx.limites.permitir(clave, l, ctx.ahora())
-export const porIp = (c: C, nombre: string) => `${nombre}:${c.get('ip')}`
+/** La clave de un límite por IP: una IPv6 cuenta por su /64 (ver ipDeLimite). */
+export const porIp = (c: C, nombre: string) => `${nombre}:${ipDeLimite(c.get('ip'))}`
 
 /** Un formulario como mapa de textos (los ficheros no se aceptan en la web). */
 export async function formulario(c: C): Promise<Record<string, string>> {
@@ -57,6 +58,8 @@ export async function json(c: C): Promise<Record<string, unknown> | null> {
 export const AVISOS: Record<string, { texto: string; tipo: 'bien' | 'mal' | 'info' }> = {
   caducado: { texto: 'Ese código o enlace caducó o ya se usó. Pide otro.', tipo: 'mal' },
   intentos: { texto: 'Demasiados intentos con ese código. Pide otro.', tipo: 'mal' },
+  'codigo-anulado': { texto: 'Ese código ya no vale: pediste otro después. Entra con el enlace del último correo o pide otro código.', tipo: 'mal' },
+  'codigo-parado': { texto: 'Hubo demasiados códigos fallados con ese correo y la entrada con código está parada un día. Entra con el enlace del correo que te mandamos o con una passkey.', tipo: 'mal' },
   salio: { texto: 'Has salido de tu cuenta.', tipo: 'info' },
   borrada: { texto: 'Tu cuenta se ha borrado. Gracias por probar Esme.', tipo: 'info' },
   guardado: { texto: 'Guardado.', tipo: 'bien' },
@@ -65,9 +68,13 @@ export const AVISOS: Record<string, { texto: string; tipo: 'bien' | 'mal' | 'inf
   'passkey-borrada': { texto: 'Passkey borrada.', tipo: 'info' },
   enlazada: { texto: 'Cuenta enlazada: ya puedes entrar con ella.', tipo: 'bien' },
   'enlace-ocupado': { texto: 'Esa cuenta ya está enlazada a otra cuenta de Esme.', tipo: 'mal' },
+  'enlace-quitado': { texto: 'Cuenta enlazada quitada: ya no se puede entrar con ella.', tipo: 'info' },
+  demasiados: { texto: 'Demasiados intentos seguidos. Espera unos minutos y vuelve a intentarlo.', tipo: 'mal' },
   'sesion-cerrada': { texto: 'Sesión cerrada.', tipo: 'info' },
   'sesiones-cerradas': { texto: 'Has cerrado tus otras sesiones.', tipo: 'info' },
+  'sesiones-cerradas-enlazadas': { texto: 'Has cerrado tus otras sesiones. Tus cuentas enlazadas de Google o GitHub siguen pudiendo entrar: revisa que sean tuyas y quita las que no.', tipo: 'info' },
   correo: { texto: 'Tu correo ha cambiado.', tipo: 'bien' },
+  'correo-enlazadas': { texto: 'Tu correo ha cambiado. Tus cuentas enlazadas de Google o GitHub siguen pudiendo entrar: revisa que sean tuyas y quita las que no.', tipo: 'bien' },
   'correo-mal': { texto: 'Ese código no es el que mandamos. Pide otro.', tipo: 'mal' },
   'no-confirmado': { texto: 'Para borrar la cuenta, escribe tu correo exactamente.', tipo: 'mal' },
   invitada: { texto: 'Invitación mandada.', tipo: 'bien' },
