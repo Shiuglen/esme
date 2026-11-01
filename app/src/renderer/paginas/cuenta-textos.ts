@@ -62,6 +62,12 @@ export function vistaFuera(causa: Causa | undefined): VistaFuera {
 /** «BCDF-GHJK» → «B C D F, G H J K»: un lector de pantalla lo deletrea en vez de leer una palabra rara. */
 export const codigoParaLeer = (codigo: string) => codigo.split('-').map((p) => p.split('').join(' ')).join(', ')
 
+/** Qué hacer en el Faro para conectar este equipo, con los botones como se llaman allí: «Seguir» (tras escribir el
+ *  código) y «Sí, conectar» (en la ficha del equipo). */
+export const comoConectar = (abierto: boolean) => abierto
+  ? 'Se abrió tu navegador en el Faro: escribe allí este código (o cópialo y pégalo), pulsa «Seguir» y luego «Sí, conectar».'
+  : 'No se pudo abrir el navegador: abre la página del Faro, escribe allí este código, pulsa «Seguir» y luego «Sí, conectar».'
+
 /** Cuánto le queda a un código: en minutos redondeados, y nunca «caduca en 0». */
 export function quedan(caduca: number, ahora: number): string {
   const ms = caduca - ahora

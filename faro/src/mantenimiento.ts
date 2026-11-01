@@ -26,7 +26,8 @@ export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR, number> {
     dispositivos: borrar('delete from dispositivos_pendientes where expira_en < ?', ahora - CONSERVAR.dispositivos),
     sesiones: borrar('delete from sesiones where coalesce(revocada_en, expira_en) < ?', ahora - CONSERVAR.sesiones),
     invitaciones: borrar('delete from invitaciones where usada_en is null and expira_en < ?', ahora - CONSERVAR.invitaciones),
-    // Una llave retirada se publica un día más (para los tokens que aún vivan); pasado eso no hace falta ni guardarla.
+    // Una llave retirada deja de valer a los 10 minutos y medio (lo que vive un token) y ya no lleva su privada; se
+    // guarda un poco más por si hay que mirar qué pasó, y luego fuera.
     llavesJwt: borrar('delete from llaves_jwt where retirada_en is not null and retirada_en < ?', ahora - CONSERVAR.llavesJwt),
     instalaciones: borrar('delete from instalaciones where ultima_vez < ?', ahora - CONSERVAR.instalaciones),
     registro: borrar('delete from registro where creado_en < ?', ahora - CONSERVAR.registro),

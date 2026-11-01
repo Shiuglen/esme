@@ -54,8 +54,9 @@ export async function emitirEntrada(ctx: Ctx, correo: string, o: { ip?: string |
 export const intento = (ctx: Ctx, id: string | undefined | null) =>
   id ? uno<Fila>(ctx.db, 'select * from entradas_correo where id = ?', id) : undefined
 
-/** `parado`: la entrada con código de ese correo está parada; `recienParado`, si la ha parado este intento (toca avisar). */
-export type Comprobacion = { ok: true; correo: string; siguiente: string | null }
+/** `id` es el del intento: el «siguiente» lo eligió quien lo pidió, y solo vale en el navegador con su cookie.
+ *  `parado`: la entrada con código de ese correo está parada; `recienParado`, si la ha parado este intento (toca avisar). */
+export type Comprobacion = { ok: true; id: string; correo: string; siguiente: string | null }
   | { ok: false; motivo: 'desconocido' | 'caducado' | 'anulado' | 'intentos' | 'incorrecto' | 'parado'; recienParado?: true }
 
 const paradaDe = (ctx: Ctx, correo: string) => uno<{ desde: number; hasta: number }>(ctx.db, 'select desde, hasta from codigos_parados where correo = ?', correo)
@@ -89,7 +90,7 @@ export function comprobarCodigo(ctx: Ctx, id: string, codigo: string, ip?: strin
       return { ok: false, motivo: f.intentos + 1 >= INTENTOS_MAXIMOS ? 'intentos' : 'incorrecto' }
     }
     ejecutar(ctx.db, 'update entradas_correo set usada_en = ? where id = ?', ctx.ahora(), id)
-    return { ok: true, correo: f.correo, siguiente: f.siguiente }
+    return { ok: true, id, correo: f.correo, siguiente: f.siguiente }
   })
 }
 
@@ -105,6 +106,6 @@ export function consumirEnlace(ctx: Ctx, token: string): Comprobacion {
     const f = verEnlace(ctx, token)
     if (!f) return { ok: false, motivo: 'caducado' }
     ejecutar(ctx.db, 'update entradas_correo set usada_en = ? where id = ?', ctx.ahora(), f.id)
-    return { ok: true, correo: f.correo, siguiente: f.siguiente }
+    return { ok: true, id: f.id, correo: f.correo, siguiente: f.siguiente }
   })
 }

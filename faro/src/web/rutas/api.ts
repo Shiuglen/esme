@@ -5,7 +5,7 @@ import type { Ctx } from '../../contexto.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { pedirCodigo, sondear } from '../../cuentas/dispositivo.ts'
 import { comprobarLlave, type LlaveApi } from '../../cuentas/llaves-api.ts'
-import { cerrarSesion, esDispositivoNuevo, refrescar, type Sesion } from '../../cuentas/sesiones.ts'
+import { cerrarSesion, refrescar, type Sesion } from '../../cuentas/sesiones.ts'
 import { DURACION_ACCESO_S, emitirAcceso, jwks } from '../../cuentas/tokens.ts'
 import { canalesDe, puedeVer, type Usuario } from '../../cuentas/usuarios.ts'
 import { apuntarInstalacion } from '../../cifras/cifras.ts'
@@ -65,7 +65,7 @@ export function rutasApi(ctx: Ctx) {
   r.post('/v1/dispositivo/codigo', async (c) => {
     if (!permitir(c, ctx, porIp(c, 'dispositivo'), LIMITES.dispositivoPorIp)) return errorOAuth(c, 'slow_down', 'Demasiadas peticiones desde aquí. Espera unos minutos.', 429)
     const r1 = pedirCodigo(ctx, await cuerpo(c), c.get('ip'))
-    return r1 ? c.json(r1) : errorOAuth(c, 'invalid_request', 'Cliente desconocido.')
+    return 'problema' in r1 ? errorOAuth(c, 'invalid_request', r1.problema) : c.json(r1)
   })
 
   r.post('/v1/dispositivo/token', async (c) => {
@@ -80,9 +80,9 @@ export function rutasApi(ctx: Ctx) {
       case 'denegado': return errorOAuth(c, 'access_denied', 'Se rechazó en el navegador.')
       case 'invalido': return errorOAuth(c, 'invalid_grant', 'Ese código no vale.')
     }
-    if (esDispositivoNuevo(ctx, s.usuario.id, s.sesion)) {
-      await avisar(ctx, () => cartas.dispositivoNuevo(s.usuario.correo, nombreSesion(s.sesion), fechaTexto(s.sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
-    }
+    // Siempre: lo que el dispositivo dice de sí mismo (sistema, edición, instalación) lo elige quien pide el código, así
+    // que no sirve para decidir si es «nuevo». Una Esme conectada es una sesión de un año: la persona lo sabe.
+    await avisar(ctx, () => cartas.dispositivoNuevo(s.usuario.correo, nombreSesion(s.sesion), fechaTexto(s.sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
     return c.json(await tokens(s.usuario, s.sesion, s.refresco))
   })
 
