@@ -39,11 +39,12 @@ import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
 import { useAvisosProyectos } from './proyectos/usar-proyecto'
 import { asuntosDe } from './v1/asuntos'
-import { EVENTO_INTERFAZ, guardarCapa, guardarPlantilla, leerCapa, leerInterfaz, leerPlantilla } from './v1/interfaz'
-import { conCapa, pielDelOficio } from './v1/caracter-oficio'
+import { EVENTO_INTERFAZ, guardarCapa, guardarPlantilla, leerCapa, leerInterfaz, leerPlantilla, leerPlantillaCruda, plantillaEnsayo, ensayarPlantilla } from './v1/interfaz'
+import { conCapa, leerCaracter, pielDelOficio } from './v1/caracter-oficio'
 import type { CapaPlantilla } from './v1/taller-plantilla'
 import { promptPropuesta } from './v1/plantilla-propuesta'
-import { PLANTILLAS_CASA } from './v1/plantillas-casa'
+import { leerPlantillaGuardada, PLANTILLAS_CASA } from './v1/plantillas-casa'
+import { leerOficio } from './v1/oficio'
 import { Hoja, type Origen } from './shell/Hoja'
 import { marcoDe } from './shell/marcos'
 import { callar, paraDecir, reproducir } from './lib/voz'
@@ -77,14 +78,28 @@ export function App() {
   })
   // qué interfaz (Oficio, la de la v1, o la clásica) y qué plantilla monta el oficio; cambian desde cualquier sitio
   const [interfaz, setInterfaz] = useState(leerInterfaz)
-  const [plantillaId, setPlantillaId] = useState(leerPlantilla)
+  // el id activo: un ensayo de la Tienda («Probar») manda; si no, el guardado. Se resuelve contra casa + el almacén local.
+  const [plantillaId, setPlantillaId] = useState(() => plantillaEnsayo() ?? leerPlantillaCruda())
   const [capaVersion, setCapaVersion] = useState(0)
-  useEffect(() => {
-    const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(leerPlantilla()); setCapaVersion((n) => n + 1) }
-    addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
+  const [locales, setLocales] = useState<import('./v1/plantillas-casa').PlantillaCasa[]>([])
+  const recargarLocales = useCallback(() => {
+    void bridge.plantilla.lista().then((r) => {
+      if (!r.ok) return
+      setLocales(r.lista.map((x) => leerPlantillaGuardada(x.plantilla, { oficio: leerOficio, caracter: leerCaracter })).filter((p): p is import('./v1/plantillas-casa').PlantillaCasa => !!p))
+    })
   }, [])
+  useEffect(() => { recargarLocales() }, [recargarLocales])
+  useEffect(() => {
+    const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(plantillaEnsayo() ?? leerPlantillaCruda()); setCapaVersion((n) => n + 1); recargarLocales() }
+    addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
+  }, [recargarLocales])
+  // casa + lo que tienes instalado (lo local tapa a una de casa con el mismo id); el oficio activo se resuelve de aquí
+  const todasLasPlantillas = useMemo(() => {
+    const ids = new Set(locales.map((p) => p.id))
+    return [...PLANTILLAS_CASA.filter((p) => !ids.has(p.id)), ...locales]
+  }, [locales])
   // el oficio viste la piel (letra, densidad, movimiento); encima, la capa del usuario (spec v1 §3b). El color sigue siendo tuyo.
-  const plantillaOficio = PLANTILLAS_CASA.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+  const plantillaOficio = todasLasPlantillas.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
   const capaPlantilla = useMemo(() => leerCapa(plantillaId), [plantillaId, capaVersion])
   const caracterOficio = useMemo(() => conCapa(plantillaOficio.caracter, capaPlantilla.caracter ?? {}), [plantillaOficio, capaPlantilla])
   // un ensayo (mientras arrastras un deslizador) se ve en vivo pero no entra en el historial hasta que sueltas
@@ -102,7 +117,7 @@ export function App() {
   const usarPlantillaLocal = useCallback((local: import('./v1/plantillas-casa').PlantillaCasa) => {
     void bridge.plantilla.guardar(local.id, local).then((r) => {
       if (!r.ok) { toast.error(r.error); return }
-      guardarPlantilla(local.id); setPlantillaId(local.id); setCapaVersion((n) => n + 1)
+      recargarLocales(); guardarPlantilla(local.id); setPlantillaId(local.id); setCapaVersion((n) => n + 1)
       toast(`«${local.name}» es tuya. Cámbiala en el taller de la plantilla.`)
     })
   }, [])
@@ -354,14 +369,22 @@ export function App() {
   // La v1 (spec 2026-10-31-esme-v1-colaboradores): con la interfaz «Oficio», la plantilla monta el puesto de trabajo. Las
   // páginas de siempre (el Taller, la Memoria, la Tienda, los Ajustes) siguen siendo las mismas y se abren dentro del oficio.
   if (interfaz === 'oficio') {
-    const plantilla = PLANTILLAS_CASA.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+    const plantilla = todasLasPlantillas.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+    const enEnsayo = plantillaEnsayo()   // «Probar» desde la Tienda: nada se ha guardado todavía
     return (
       <FirmaMente.Provider value={firma}>
       <MovimientoPiel value={movimientoPiel}>
       <MotionConfig reducedMotion={piel.movimiento === 'nada' ? 'always' : 'user'}>
       <AlPulsar pieza={piel.piezas.pulsar}>
       <div className="h-full">
-        <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)}
+        {enEnsayo && (
+          <div role="status" className="flex items-center justify-center gap-3 border-b border-acento/40 bg-acento/10 px-4 py-2 text-[13.5px] text-texto">
+            <span>Probando <b>«{plantilla.name}»</b> sobre tus datos reales. Nada se ha guardado.</span>
+            <button type="button" onClick={() => { guardarPlantilla(enEnsayo); ensayarPlantilla(null) }} className="rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Quedármela</button>
+            <button type="button" onClick={() => ensayarPlantilla(null)} className="rounded-full border border-linea px-3.5 py-1 text-[13px] text-texto">Volver</button>
+          </div>
+        )}
+        <OficioApp plantilla={plantilla} plantillas={todasLasPlantillas} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)}
           capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
           onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}

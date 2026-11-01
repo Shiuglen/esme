@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { leerOficio } from './oficio'
 import { problemasDeOrden } from './orden'
 import { leerCaracter } from './caracter-oficio'
-import { manifiestoDe, PLANTILLAS_CASA } from './plantillas-casa'
+import { leerPlantillaGuardada, manifiestoDe, PLANTILLAS_CASA } from './plantillas-casa'
 
 describe('las plantillas de casa de la v1', () => {
   it('ids únicos con la forma del kit (esme.<autor>.<slug>) y son plantillas v2', () => {
@@ -68,5 +68,24 @@ describe('las plantillas de casa de la v1', () => {
   it('la de auditoría lo dice en su descripción, su rumbo y sus recuerdos de partida: solo con permiso firmado', () => {
     const a = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.auditoria')!
     for (const t of [a.description, a.settings.rumbo, a.recuerdos.map((r) => r.texto).join(' ')]) expect(t.toLowerCase()).toMatch(/firmad/)
+  })
+})
+
+describe('leer una plantilla guardada (del almacén local o de un fichero)', () => {
+  const V = { oficio: leerOficio, caracter: leerCaracter }
+  const buena = JSON.parse(JSON.stringify(manifiestoDe(PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.despacho')!)))
+  it('una plantilla válida se lee como PlantillaCasa (su oficio y su carácter, validados)', () => {
+    const p = leerPlantillaGuardada(buena, V)
+    expect(p?.id).toBe('esme.casa.despacho'); expect(p?.name).toBe('Despacho')
+    expect(p?.oficio.secciones[0].id).toBe('hoy'); expect(p?.recuerdos.length).toBeGreaterThan(0)
+  })
+  it('null para lo que no vale (nunca a medias): sin objeto, id no kebab, kind, oficio roto, sin success, contributes malo', () => {
+    expect(leerPlantillaGuardada(null, V)).toBeNull()
+    expect(leerPlantillaGuardada([], V)).toBeNull()
+    expect(leerPlantillaGuardada({ ...buena, id: 'NoKebab' }, V)).toBeNull()
+    expect(leerPlantillaGuardada({ ...buena, kind: 'otro' }, V)).toBeNull()
+    expect(leerPlantillaGuardada({ ...buena, oficio: { secciones: [{ id: 'x', nombre: 'X', vista: 'esme.inventada' }] } }, V)).toBeNull()
+    expect(leerPlantillaGuardada({ ...buena, success: {} }, V)).toBeNull()
+    expect(leerPlantillaGuardada({ ...buena, contributes: { tasks: 'no', commands: [] } }, V)).toBeNull()
   })
 })

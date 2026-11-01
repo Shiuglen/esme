@@ -14,7 +14,15 @@ const guardar = (k: string, v: string) => {
 export const leerInterfaz = (): Interfaz => (leer('esme:interfaz') === 'clasica' ? 'clasica' : 'oficio')
 export const guardarInterfaz = (v: Interfaz) => guardar('esme:interfaz', v)
 export const leerPlantilla = (): string => { const v = leer('esme:plantilla'); return PLANTILLAS_CASA.some((p) => p.id === v) ? (v as string) : 'esme.casa.esme' }
+/** El id guardado tal cual (sin forzarlo a una de casa): para resolverlo contra casa + el almacén local. */
+export const leerPlantillaCruda = (): string => { const v = leer('esme:plantilla'); return typeof v === 'string' && v ? v : 'esme.casa.esme' }
 export const guardarPlantilla = (id: string) => guardar('esme:plantilla', id)
+
+// Probar una plantilla en memoria: vale para esta sesión y NO se guarda. Al volver, todo queda como estaba.
+// El id vive en una variable del módulo (no en localStorage), así que recargar la ventana lo olvida: nada escrito.
+let ensayo: string | null = null
+export const ensayarPlantilla = (id: string | null) => { ensayo = id; try { dispatchEvent(new Event(EVENTO_INTERFAZ)) } catch { /* fuera de una ventana */ } }
+export const plantillaEnsayo = (): string | null => ensayo
 
 /** La bienvenida de la v1 sale una vez, a quien empieza: sin haberla visto y sin ninguna tarea todavía. */
 export const debeVerBienvenida = (vista: boolean, tareas: number) => !vista && tareas === 0
