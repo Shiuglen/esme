@@ -105,6 +105,8 @@ export function rutasEntrar(ctx: Ctx) {
   })
 
   r.post('/entrar/passkey', async (c) => {
+    // Con su propio límite (no gasta el de las opciones) y sin anotar nada si no había reto: si no, cualquiera sin
+    // cuenta llenaría el registro (y el disco) a base de peticiones vacías.
     if (!permitir(c, ctx, porIp(c, 'passkey-entrar'), LIMITES.passkeyEntrarPorIp)) return c.json({ error: 'demasiadas', mensaje: 'Demasiados intentos. Espera unos minutos.' }, 429)
     const b = await json(c)
     if (!b) return c.json({ error: 'peticion', mensaje: 'Petición mal formada.' }, 400)

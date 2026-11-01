@@ -11,7 +11,7 @@ export const VIDA_INVITACION_MS = 7 * 86_400_000
 const RANGO: Record<Papel, number> = { usuario: 0, probador: 1, equipo: 2, creador: 3 }
 export const NOMBRE_PAPEL: Record<Papel, string> = { usuario: 'usuario', probador: 'probador', equipo: 'parte del equipo', creador: 'creador' }
 
-export type Invitacion = { id: string; correo: string; papel: Exclude<Papel, 'creador'>; nota: string; token_hash: string; invitado_por: string | null; creada_en: number; expira_en: number; usada_en: number | null; usada_por: string | null }
+export type Invitacion = { id: string; correo: string; papel: Exclude<Papel, 'creador'>; nota: string; token_hash: string; invitado_por: string | null; creada_en: number; expira_en: number; usada_en: number | null; usada_por: string | null; anulada_en: number | null }
 
 export async function invitar(ctx: Ctx, d: { correo: unknown; papel: unknown; nota?: unknown }, quien: Usuario, ip: string | null): Promise<{ ok: true; id: string } | { ok: false; motivo: string }> {
   const correo = normalizarCorreo(d.correo)
@@ -45,6 +45,24 @@ export function aceptar(ctx: Ctx, token: string, ip: string | null): { ok: true;
     return { ok: true, usuario: porId(ctx, usuario.id)!, nueva }
   })
 }
+
+/** Anula una invitación sin usar: deja de valer ya (caduca ahora) y queda marcada como anulada. Una ya usada no se
+ * toca (la cuenta ya existe: eso se arregla cambiando su papel o suspendiéndola). */
+export function anularInvitacion(ctx: Ctx, id: string, quien: string | null, actor: string, ip: string | null): boolean {
+  return enTransaccion(ctx.db, () => {
+    const i = uno<Invitacion>(ctx.db, 'select * from invitaciones where id = ? and usada_en is null and anulada_en is null', id)
+    if (!i) return false
+    const ahora = ctx.ahora()
+    ejecutar(ctx.db, 'update invitaciones set anulada_en = ?, expira_en = min(expira_en, ?) where id = ?', ahora, ahora, id)
+    anotar(ctx, 'invitacion_anulada', { usuario: quien, actor, ip, datos: { correo: i.correo, papel: i.papel } })
+    return true
+  })
+}
+
+/** Las invitaciones de esa cuenta que ya se aceptaron, con la cuenta que entró por ellas (para revisarlas a mano). */
+export const invitacionesUsadasDe = (ctx: Ctx, usuario: string) =>
+  todos<Invitacion & { cuenta: string | null }>(ctx.db, `select i.*, u.correo as cuenta from invitaciones i left join usuarios u on u.id = i.usada_por
+    where i.invitado_por = ? and i.usada_en is not null order by i.usada_en desc limit 20`, usuario)
 
 export const invitacionesRecientes = (ctx: Ctx) =>
   todos<Invitacion>(ctx.db, 'select * from invitaciones order by creada_en desc limit 100')

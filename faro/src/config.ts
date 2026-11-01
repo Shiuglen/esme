@@ -33,9 +33,7 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
   if (u.pathname !== '/' || u.search || u.hash) throw new Error('FARO_URL tiene que ser solo el origen (sin ruta).')
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1'
   if (u.protocol !== 'https:' && !local) throw new Error('FARO_URL tiene que ser https (salvo localhost para probar).')
-  const correo = (env.FARO_CORREO ?? 'consola') === 'smtp'
-    ? { modo: 'smtp' as const, url: req(env, 'FARO_SMTP_URL'), remitente: req(env, 'FARO_REMITENTE') }
-    : { modo: 'consola' as const }
+  const correo = leerCorreo(env, u.protocol === 'https:')
   const prov = (p: string): Proveedor | null => (env[`FARO_${p}_ID`] && env[`FARO_${p}_SECRETO`]) ? { id: env[`FARO_${p}_ID`]!, secreto: env[`FARO_${p}_SECRETO`]! } : null
   const datos = resolve(env.FARO_DATOS ?? 'datos')
   const rutaLlaves = env.FARO_LLAVES_VERSIONES ?? join(datos, 'llaves-versiones.pem')
@@ -48,6 +46,33 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
     datos, puerto, correo, google: prov('GOOGLE'), github: prov('GITHUB'), llavesVersiones,
     establePublico: SI(env.FARO_ESTABLE_PUBLICO), proxyConfiable: SI(env.FARO_PROXY_CONFIABLE),
   }
+}
+
+/** El correo: «smtp» (de verdad) o «consola» (cada correo, con su código o su enlace, sale en el registro del
+ * servidor). Cualquier otro valor es un error: uno mal escrito no puede caer a la consola en silencio. Con https hay
+ * que decirlo: sin FARO_CORREO no arranca (un Faro de verdad sin correo dejaría entrar a quien lea su registro). */
+function leerCorreo(env: Record<string, string | undefined>, segura: boolean): Config['correo'] {
+  const modo = env.FARO_CORREO || undefined
+  if (modo !== undefined && modo !== 'consola' && modo !== 'smtp') {
+    throw new Error(`FARO_CORREO tiene que ser «smtp» o «consola», en minúsculas y sin espacios (ahora es «${modo}»).`)
+  }
+  if (!modo && segura) {
+    throw new Error('Con FARO_URL en https hay que decir cómo sale el correo. Pon FARO_CORREO=smtp, con FARO_SMTP_URL y FARO_REMITENTE. '
+      + 'Sin eso, los códigos y los enlaces para entrar saldrían en el registro del servidor y no llegarían a nadie. Para un Faro de prueba, FARO_CORREO=consola.')
+  }
+  return modo === 'smtp' ? { modo: 'smtp', url: req(env, 'FARO_SMTP_URL'), remitente: req(env, 'FARO_REMITENTE') } : { modo: 'consola' }
+}
+
+/** Lo que conviene saber al arrancar: la configuración vale, pero algo no es como en un Faro de verdad. */
+export function avisosDe(c: Config): string[] {
+  const avisos: string[] = []
+  if (c.correo.modo === 'consola') {
+    avisos.push(c.segura
+      ? 'OJO: el correo va a la consola (FARO_CORREO=consola) y FARO_URL es https. Los códigos y los enlaces para entrar salen aquí, en el registro del servidor, y quien lo lea puede entrar como cualquiera, también como el creador. Vale para un Faro de prueba; para uno de verdad, FARO_CORREO=smtp.'
+      : 'El correo va a la consola: los códigos y los enlaces para entrar salen aquí, no llegan a nadie.')
+  }
+  if (!c.llavesVersiones.length) avisos.push('Sin llaves de versiones: no se podrá publicar ninguna versión (FARO_LLAVES_VERSIONES).')
+  return avisos
 }
 
 // Los sufijos públicos que el Faro puede usar mientras no hay dominio propio: ahí una passkey no puede atarse más

@@ -95,12 +95,16 @@ DOMINIO="$(sudo sed -n 's/^FARO_URL=["'"'"']\{0,1\}https:\/\/\([a-z0-9.-]*\).*/\
 rm -rf "$SUBIDA"
 
 # La línea de órdenes, con la misma configuración que el servicio (cada línea NOMBRE=valor, tal cual: sin shell).
+# faro.env lleva secretos (la contraseña del SMTP, los de Google y GitHub): van por el entorno, que solo ve este
+# usuario, y nunca como argumentos de una orden, que cualquier usuario del servidor lee en /proc/<pid>/cmdline.
+# export es de bash: no lanza ningún proceso, así que los valores no salen de aquí.
 sudo tee /usr/local/bin/esme-faro >/dev/null <<WRAP
 #!/usr/bin/env bash
 set -euo pipefail
 mapfile -t VARS < <(grep -E '^[A-Z][A-Z0-9_]*=' /etc/esme-faro/faro.env | sed -E "s/^([A-Z0-9_]+)=[\"'](.*)[\"']\$/\\1=\\2/")
-exec env "\${VARS[@]}" FARO_DATOS=/srv/esme-faro FARO_PUERTO=$PUERTO FARO_PROXY_CONFIABLE=1 \\
-  $NODE --disable-warning=ExperimentalWarning /opt/esme-faro/app/src/cli.ts "\$@"
+for VAR in "\${VARS[@]}"; do export "\$VAR"; done
+export FARO_DATOS=/srv/esme-faro FARO_PUERTO=$PUERTO FARO_PROXY_CONFIABLE=1
+exec $NODE --disable-warning=ExperimentalWarning /opt/esme-faro/app/src/cli.ts "\$@"
 WRAP
 sudo chmod 755 /usr/local/bin/esme-faro
 
@@ -192,8 +196,12 @@ if ! curl -fs "http://127.0.0.1:$PUERTO/salud" >/dev/null; then
 fi
 
 # Caddy: un fichero propio, importado una vez. Si el Caddyfile resultante no valida, se deja como estaba.
+# Sin `log`: la puerta no escribe registro de acceso, porque algunas direcciones llevan tokens (el enlace para entrar,
+# las invitaciones, el código de conectar una Esme). Si un día lo lleva, con el mismo filtro que el Caddyfile de
+# Docker. Y con handle_errors: si el Faro no responde (al reiniciarlo, por ejemplo), Caddy contesta él y el fallo no
+# llega a su registro general, que lo apuntaría con la dirección entera.
 if command -v caddy >/dev/null; then
-  printf '%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t\ttransport http {\n\t\t\tread_timeout 30m\n\t\t\twrite_timeout 30m\n\t\t}\n\t}\n}\n' "$DOMINIO" "$PUERTO" \
+  printf '%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t\ttransport http {\n\t\t\tread_timeout 30m\n\t\t\twrite_timeout 30m\n\t\t}\n\t}\n\thandle_errors {\n\t\trespond "El Faro no responde ahora mismo. Vuelve a intentarlo en un momento." {err.status_code}\n\t}\n}\n' "$DOMINIO" "$PUERTO" \
     | sudo tee /etc/caddy/esme-faro.caddy >/dev/null
   sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.antes-de-esme-faro
   grep -q 'import /etc/caddy/esme-faro.caddy' /etc/caddy/Caddyfile || echo 'import /etc/caddy/esme-faro.caddy' | sudo tee -a /etc/caddy/Caddyfile >/dev/null

@@ -4,12 +4,12 @@ import type { Cifras } from '../../cifras/cifras.ts'
 import type { Invitacion } from '../../cuentas/invitaciones.ts'
 import { NOMBRE_PAPEL } from '../../cuentas/invitaciones.ts'
 import type { LlaveApi } from '../../cuentas/llaves-api.ts'
-import type { FilaRegistro } from '../../cuentas/registro.ts'
+import { ACTOR_LINEA, DELICADOS, DELICADOS_DEL_CREADOR, EVENTOS, type Evento, type FilaPanel, type VistaRegistro } from '../../cuentas/registro.ts'
 import { PAPELES, PLANES, type Usuario } from '../../cuentas/usuarios.ts'
 import type { OpinionConAutor } from '../../opiniones/opiniones.ts'
 import type { Fichero, Version } from '../../versiones/versiones.ts'
 import { textoEvento } from './cuenta.ts'
-import { aviso, cabecera, fecha, hace, html, NOMBRE_CANAL, NOMBRE_PRODUCTO, NOMBRE_SISTEMA, pagina, raw, tamano, type H } from './plantilla.ts'
+import { aviso, cabecera, fecha, hace, html, NOMBRE_CANAL, NOMBRE_METODO, NOMBRE_PRODUCTO, NOMBRE_SISTEMA, pagina, raw, tamano, type H } from './plantilla.ts'
 
 export type Pestana = 'cifras' | 'personas' | 'invitaciones' | 'versiones' | 'buzon' | 'registro' | 'llaves'
 const PESTANAS: [Pestana, string, string][] = [
@@ -120,7 +120,7 @@ export function personas(b: Base & { lista: (Usuario & { dispositivos: number })
   <td>${fecha(u.creada_en, true)}</td>
   <td>${hace(u.ultima_vez, b.ahora)}</td>
   <td>${n(u.dispositivos)}</td>
-  <td>${u.papel === 'creador' ? html`<span class="etiqueta">Creador</span>` : html`<form method="post" action="/panel/personas/${u.id}" class="fila-formulario">
+  <td>${u.papel === 'creador' ? html`<span class="etiqueta">Creador</span><p class="letra-pequena">Un creador solo se quita o se suspende en el servidor: <code>faro quitar-creador --correo ${u.correo}</code> o <code>faro suspender</code>.</p>` : html`<form method="post" action="/panel/personas/${u.id}" class="fila-formulario">
     <select name="papel" aria-label="Papel">${PAPELES.filter((p) => p !== 'creador').map((p) => html`<option value="${p}"${p === u.papel ? raw(' selected') : ''}>${NOMBRE_PAPEL[p]}</option>`)}</select>
     <select name="plan" aria-label="Plan">${PLANES.map((p) => html`<option value="${p}"${p === u.plan ? raw(' selected') : ''}>${p}</option>`)}</select>
     <select name="estado" aria-label="Estado"><option value="activa"${u.estado === 'activa' ? raw(' selected') : ''}>activa</option><option value="suspendida"${u.estado === 'suspendida' ? raw(' selected') : ''}>suspendida</option></select>
@@ -132,7 +132,12 @@ export function personas(b: Base & { lista: (Usuario & { dispositivos: number })
 // ——— Invitaciones ———
 
 export function invitaciones(b: Base & { lista: Invitacion[] }): H {
-  const estado = (i: Invitacion) => (i.usada_en ? `usada ${hace(i.usada_en, b.ahora)}` : b.ahora >= i.expira_en ? 'caducada' : `pendiente (caduca ${hace(i.expira_en, b.ahora).replace('hace ', 'en ')})`)
+  const estado = (i: Invitacion) => (i.usada_en ? `usada ${hace(i.usada_en, b.ahora)}` : i.anulada_en ? `anulada ${hace(i.anulada_en, b.ahora)}`
+    : b.ahora >= i.expira_en ? 'caducada' : `pendiente (caduca ${hace(i.expira_en, b.ahora).replace('hace ', 'en ')})`)
+  const pendiente = (i: Invitacion) => !i.usada_en && !i.anulada_en && b.ahora < i.expira_en
+  const anular = (i: Invitacion) => (pendiente(i)
+    ? html`<form method="post" action="/panel/invitaciones/${i.id}/anular" data-confirmar="¿Anular la invitación a ${i.correo}? El enlace dejará de servir."><button class="boton boton-peligro boton-pequeno" type="submit">Anular</button></form>`
+    : '')
   return marco(b, 'invitaciones', 'Invitaciones', html`
 <section class="tarjeta">
   <h2>Invitar a alguien</h2>
@@ -147,7 +152,7 @@ export function invitaciones(b: Base & { lista: Invitacion[] }): H {
   </form>
 </section>
 <section class="tarjeta"><h2>Mandadas</h2>
-${b.lista.length ? tabla(['Para', 'Papel', 'Cuándo', 'Estado'], b.lista.map((i) => [i.correo, NOMBRE_PAPEL[i.papel], fecha(i.creada_en), estado(i)])) : html`<p class="vacio">Aún no has invitado a nadie.</p>`}
+${b.lista.length ? tabla(['Para', 'Papel', 'Cuándo', 'Estado'], b.lista.map((i) => [i.correo, NOMBRE_PAPEL[i.papel], fecha(i.creada_en), html`<p>${estado(i)}</p>${anular(i)}`])) : html`<p class="vacio">Aún no has invitado a nadie.</p>`}
 </section>`)
 }
 
@@ -199,10 +204,82 @@ ${b.lista.length ? html`<ul class="lista buzon">${b.lista.map((o) => html`<li cl
 
 // ——— Registro ———
 
-export function registro(b: Base & { lista: (FilaRegistro & { correo: string | null })[] }): H {
+const NOMBRE_EVENTO: Record<Evento, string> = {
+  entro: 'Entrar', entrada_fallida: 'Entrada fallida', entradas_fallidas_resumidas: 'Entradas fallidas (resumen)', salio: 'Salir', cuenta_creada: 'Cuenta creada', cuenta_borrada: 'Cuenta borrada',
+  perfil_cambiado: 'Perfil', correo_cambiado: 'Correo cambiado', passkey_anadida: 'Passkey añadida', passkey_borrada: 'Passkey borrada',
+  identidad_enlazada: 'Google o GitHub enlazado', identidad_quitada: 'Google o GitHub quitado', codigo_parado: 'Entrada con código parada', sesion_cerrada: 'Sesión cerrada', sesiones_cerradas: 'Sesiones cerradas',
+  dispositivo_conectado: 'Esme conectada', dispositivo_denegado: 'Esme rechazada', refresco_reutilizado: 'Refresco reutilizado',
+  modo_seguro: 'Modo seguro', modo_seguro_fallido: 'Modo seguro fallido', papel_cambiado: 'Papel', plan_cambiado: 'Plan',
+  estado_cambiado: 'Suspender o reactivar', invitacion_creada: 'Invitación mandada', invitacion_usada: 'Invitación aceptada', invitacion_anulada: 'Invitación anulada',
+  llave_api_creada: 'Llave de publicar creada', llave_api_revocada: 'Llave de publicar revocada', version_recibida: 'Versión subida',
+  version_salida: 'Tirada de una versión', version_detenida: 'Versión detenida', version_retirada: 'Versión retirada',
+  datos_exportados: 'Datos descargados', llave_jwt_rotada: 'Llave de los tokens rotada',
+}
+
+const PAPEL_PANEL: Record<string, string> = { creador: 'Creador', equipo: 'Equipo', probador: 'Probador', usuario: 'Usuario' }
+const conQue = (via: unknown) => (via === 'passkey' ? 'su passkey' : 'un código por correo')
+
+// En el panel, el registro se lee en tercera persona: quién lo hizo y a quién van en sus columnas.
+const QUE_PANEL: Partial<Record<Evento, (d: Record<string, unknown>, f: FilaPanel) => string>> = {
+  entro: (d) => `Entró desde ${d.donde ?? 'un navegador'} con ${NOMBRE_METODO[String(d.metodo)] ?? d.metodo}`,
+  modo_seguro: (d) => `Abrió el modo seguro con ${conQue(d.via)}`,
+  modo_seguro_fallido: (d) => `Intentó abrir el modo seguro con ${conQue(d.via)} y falló`,
+  papel_cambiado: (d) => `Papel: ${PAPEL_PANEL[String(d.papel)] ?? d.papel}`,
+  plan_cambiado: (d) => `Plan: ${d.plan}`,
+  estado_cambiado: (d) => (d.estado === 'suspendida' ? 'Cuenta suspendida (y todas sus sesiones cerradas)' : 'Cuenta reactivada'),
+  invitacion_creada: (d) => `Invitó a ${d.correo} como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
+  invitacion_usada: (d) => `Aceptó una invitación como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
+  invitacion_anulada: (d) => `Anuló la invitación a ${d.correo} como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
+  passkey_anadida: (d) => `Añadió la passkey «${d.nombre}»`,
+  passkey_borrada: (d) => `Borró la passkey «${d.nombre}»`,
+  llave_api_creada: (d) => `Creó la llave de publicar «${d.nombre}»`,
+  llave_api_revocada: (d) => `Revocó la llave de publicar ${d.nombre ? `«${d.nombre}» (${d.id})` : d.id}`,
+  version_recibida: (d) => `Subió la ${d.version} (${NOMBRE_PRODUCTO[String(d.producto)] ?? d.producto}, ${NOMBRE_CANAL[String(d.canal)] ?? d.canal})`,
+  version_salida: (d) => `La ${d.version} (${NOMBRE_CANAL[String(d.canal)] ?? d.canal}) sale ${d.porcentaje === 100 ? 'a todos' : `al ${d.porcentaje} %`}`,
+  version_detenida: (d, f) => `Detuvo la ${f.version_nombre ?? d.id}`,
+  version_retirada: (d, f) => `Retiró la ${f.version_nombre ?? d.id}`,
+}
+
+function textoPanel(f: FilaPanel): string {
+  const que = QUE_PANEL[f.evento]
+  if (!que) return textoEvento(f)
+  let datos: Record<string, unknown> = {}
+  try { datos = JSON.parse(f.datos) } catch { /* registro viejo */ }
+  return que(datos, f)
+}
+
+/** Quién lo hizo: el correo de quien actuó, qué llave de publicar o la línea de órdenes del servidor. Solo cuenta el
+ * actor que se anotó: la IP la puede escribir quien llama (X-Forwarded-For) y no dice nada de quién fue. */
+function quienActuo(f: FilaPanel): string {
+  if (f.actor_id === ACTOR_LINEA) return 'línea de órdenes'
+  if (f.actor_id?.startsWith('llave:')) return `llave ${f.llave_nombre ? `«${f.llave_nombre}» ` : ''}(${f.actor_id.slice(6)})`
+  return f.actor_correo ?? (f.actor_id ? 'cuenta borrada' : '—')
+}
+
+export function registro(b: Base & { lista: FilaPanel[]; ver: VistaRegistro; evento: Evento | null; antes: number | null; siguiente: number | null }): H {
+  // Las páginas siguen con la misma vista y el mismo filtro.
+  const url = (antes: number | null) => {
+    const q = new URLSearchParams()
+    if (b.ver === 'todo') q.set('ver', 'todo')
+    if (b.evento) q.set('evento', b.evento)
+    if (antes) q.set('antes', String(antes))
+    return `/panel/registro${q.size ? `?${q}` : ''}`
+  }
+  const eventos = b.ver === 'delicado' ? [...DELICADOS, ...DELICADOS_DEL_CREADOR] : EVENTOS
+  const opcion = (e: Evento) => html`<option value="${e}"${e === b.evento ? raw(' selected') : ''}>${NOMBRE_EVENTO[e]}</option>`
   return marco(b, 'registro', 'Registro', html`
-<p class="letra-pequena">Lo último que ha pasado en el Faro. Nunca guarda códigos ni secretos.</p>
-<div class="tabla-envoltura">${tabla(['Cuándo', 'Quién', 'Qué', 'IP'], b.lista.map((f) => [fecha(f.creado_en), f.correo ?? (f.actor_id?.startsWith('llave:') ? 'llave de publicar' : '—'), textoEvento(f), f.ip ?? '—']))}</div>`)
+<form method="get" action="/panel/registro" class="fila-formulario buscador">
+  <select name="ver" aria-label="Qué ver"><option value="delicado"${b.ver === 'delicado' ? raw(' selected') : ''}>Lo delicado</option><option value="todo"${b.ver === 'todo' ? raw(' selected') : ''}>Todo</option></select>
+  <select name="evento" aria-label="Qué pasó"><option value="">Cualquier cosa</option>${[...eventos].sort((x, y) => NOMBRE_EVENTO[x].localeCompare(NOMBRE_EVENTO[y], 'es')).map(opcion)}</select>
+  <button class="boton boton-suave boton-pequeno" type="submit">Ver</button>
+</form>
+<p class="letra-pequena">${b.ver === 'delicado'
+    ? 'Papeles, planes, cuentas suspendidas, invitaciones, versiones y llaves, y lo que pasa en la cuenta de un creador (también si después dejó de serlo): quién entra, quién abre el modo seguro, sus passkeys. Las entradas fallidas sin cuenta no salen aquí, así que no pueden tapar nada.'
+    : 'Todo lo que ha pasado en el Faro, de lo más nuevo a lo más viejo.'} Nunca guarda códigos ni secretos.</p>
+${b.lista.length ? html`<div class="tabla-envoltura">${tabla(['Cuándo', 'Quién lo hizo', 'A quién', 'Qué', 'IP'], b.lista.map((f) => [
+    fecha(f.creado_en), quienActuo(f), f.afectado ?? (f.usuario_id ? 'cuenta borrada' : '—'), textoPanel(f), f.actor_id === ACTOR_LINEA && f.ip === ACTOR_LINEA ? 'servidor' : f.ip ?? '—',
+  ]))}</div>` : html`<p class="vacio">${b.antes ? 'No hay nada más antiguo.' : 'Aún no hay nada aquí.'}</p>`}
+${b.antes || b.siguiente ? html`<div class="fila-botones">${b.antes ? html`<a class="boton boton-suave boton-pequeno" href="${url(null)}">Lo más nuevo</a>` : ''}${b.siguiente ? html`<a class="boton boton-suave boton-pequeno" href="${url(b.siguiente)}">Más antiguos</a>` : ''}</div>` : ''}`)
 }
 
 // ——— Llaves de publicar ———
