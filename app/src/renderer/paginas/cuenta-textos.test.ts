@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EstadoActualizar } from '../lib/faro'
-import { codigoParaLeer, hace, nombreCanal, quedan, vistaActualizar, vistaFuera } from './cuenta-textos'
+import { codigoParaLeer, comoConectar, hace, nombreCanal, quedan, vistaActualizar, vistaFuera } from './cuenta-textos'
 
 const AHORA = Date.UTC(2026, 9, 31, 12)
 const base = { actual: '0.2.0', canal: 'estable', canales: ['estable'], comprobado: null, instalable: true, web: null } as const
@@ -90,5 +90,15 @@ describe('el código del dispositivo', () => {
     expect(quedan(AHORA + 9.5 * 60_000, AHORA)).toBe('caduca en 10 minutos')
     expect(quedan(AHORA + 50_000, AHORA)).toBe('caduca en menos de un minuto')
     expect(quedan(AHORA - 1, AHORA)).toBe('ha caducado')
+  })
+
+  it('dice qué hacer en el Faro con los botones como se llaman allí («Seguir» y luego «Sí, conectar»)', () => {
+    const abierto = comoConectar(true)
+    expect(abierto).toMatch(/escribe allí este código/)
+    expect(abierto).toContain('«Seguir»')
+    expect(abierto).toContain('«Sí, conectar»')
+    expect(abierto).not.toContain('«Conectar»')
+    expect(comoConectar(false)).toMatch(/abre la página del Faro/)
+    expect(comoConectar(false)).toContain('«Sí, conectar»')
   })
 })

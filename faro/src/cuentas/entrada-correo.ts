@@ -33,7 +33,8 @@ export async function emitirEntrada(ctx: Ctx, correo: string, o: { ip?: string |
 export const intento = (ctx: Ctx, id: string | undefined | null) =>
   id ? uno<Fila>(ctx.db, 'select * from entradas_correo where id = ?', id) : undefined
 
-export type Comprobacion = { ok: true; correo: string; siguiente: string | null } | { ok: false; motivo: 'desconocido' | 'caducado' | 'intentos' | 'incorrecto' }
+/** `id` es el del intento: el «siguiente» lo eligió quien lo pidió, y solo vale en el navegador con su cookie. */
+export type Comprobacion = { ok: true; id: string; correo: string; siguiente: string | null } | { ok: false; motivo: 'desconocido' | 'caducado' | 'intentos' | 'incorrecto' }
 
 export function comprobarCodigo(ctx: Ctx, id: string, codigo: string): Comprobacion {
   const limpio = String(codigo ?? '').replace(/\D/g, '')
@@ -48,7 +49,7 @@ export function comprobarCodigo(ctx: Ctx, id: string, codigo: string): Comprobac
       return { ok: false, motivo: f.intentos + 1 >= INTENTOS_MAXIMOS ? 'intentos' : 'incorrecto' }
     }
     ejecutar(ctx.db, 'update entradas_correo set usada_en = ? where id = ?', ctx.ahora(), id)
-    return { ok: true, correo: f.correo, siguiente: f.siguiente }
+    return { ok: true, id, correo: f.correo, siguiente: f.siguiente }
   })
 }
 
@@ -64,6 +65,6 @@ export function consumirEnlace(ctx: Ctx, token: string): Comprobacion {
     const f = verEnlace(ctx, token)
     if (!f) return { ok: false, motivo: 'caducado' }
     ejecutar(ctx.db, 'update entradas_correo set usada_en = ? where id = ?', ctx.ahora(), f.id)
-    return { ok: true, correo: f.correo, siguiente: f.siguiente }
+    return { ok: true, id: f.id, correo: f.correo, siguiente: f.siguiente }
   })
 }

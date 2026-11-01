@@ -49,7 +49,10 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 - **Correo**: escribes tu correo → te llega un **código de 6 cifras** y un **enlace**, válidos 10 minutos y de un solo uso
   (usar uno gasta el otro). El código se comprueba solo contra el intento de ese navegador (cookie del intento), con 5
   intentos. **El enlace no entra al abrirlo**: abre una página con un botón «Entrar» (los escáneres de correo abren
-  enlaces solos). Si el correo no tiene cuenta, se crea al verificarlo (alta abierta).
+  enlaces solos). Si el correo no tiene cuenta, se crea al verificarlo (alta abierta). Adónde ir después de entrar
+  (el «siguiente») se guarda con el intento y solo se sigue en el navegador que pidió el código: el enlace abierto en
+  otro navegador entra igual, pero a la cuenta. Así quien pide un código para el correo de otra persona no elige adónde
+  la lleva.
 - **Passkey**: credenciales detectables (sin escribir el correo), `userVerification: required`, autocompletado
   condicional en el campo de correo. Se añaden desde la cuenta; se proponen nada más entrar por correo la primera vez.
 - **Google y GitHub**: código de autorización con **PKCE + state** (y `nonce` en Google). Se enlaza con la cuenta del
@@ -65,8 +68,10 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
   `/conectar?codigo=XXXX-XXXX`; tú, con la sesión web, **escribes el código que enseña tu Esme** (el que llega puesto en
   el enlace no se da por bueno: puede ser de otro, §5.4 del RFC), ves lo que el equipo dice ser («dice llamarse
   «portátil» y ser Esme Dev 0.3.0 en Linux») junto a lo que ve el Faro (IP y hora, con aviso si el código se pidió desde
-  otra red) y pulsas «Conectar». Solo la sesión que escribió el código puede aprobarlo, y una edición, un sistema o una
-  versión que Esme no conoce no se aceptan. La app sondea y recibe:
+  otra red; si una IP es IPv4 y la otra IPv6, no se pueden comparar y se dice sin alarma) y pulsas «Seguir» y luego
+  «Sí, conectar». Solo la sesión que escribió el código puede aprobarlo, y una edición, un sistema o una versión que
+  Esme no conoce no se aceptan (la versión, semver con un pre-release de 20 caracteres como mucho, como las de la CI de
+  Esme Dev). Del nombre se quitan los caracteres invisibles (bidi, anchura cero). La app sondea y recibe:
   - un **token de acceso** JWT EdDSA de 10 minutos (`iss`, `sub`, `aud: "esme"`, `sid`, `papel`, `plan`, `canales`,
     `iat`, `exp`, `jti`), verificable por cualquier servicio de Esme con `/.well-known/jwks.json`;
   - un **token de refresco** opaco que **rota en cada uso**; si alguien usa uno ya cambiado, se revoca la sesión entera
