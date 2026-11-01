@@ -21,10 +21,16 @@ describe('las plantillas de casa de la v1', () => {
       }
     })
   }
-  it('el manifiesto del kit ya no quita nada: carácter, recuerdos y las tags de cada tarea viajan enteros (PR #4 del kit)', () => {
+  it('el manifiesto del kit viaja entero salvo caracter.personaje (extensión de la app que el kit aún no tiene)', () => {
+    // una con personaje: el manifiesto lo quita; una sin personaje: misma referencia
+    const conP = PLANTILLAS_CASA.find((p) => p.caracter.personaje !== undefined)
+    if (conP) { const m = manifiestoDe(conP); expect(m).not.toBe(conP); expect(m.caracter).not.toHaveProperty('personaje'); expect(m.recuerdos).toBe(conP.recuerdos) }
+    const sinP = PLANTILLAS_CASA.find((p) => p.caracter.personaje === undefined)
+    if (sinP) expect(manifiestoDe(sinP)).toBe(sinP)
+  })
+  it('el manifiesto trae carácter, recuerdos y contributes; nunca etiquetas ni memoria (formas viejas)', () => {
     for (const p of PLANTILLAS_CASA) {
       const m = manifiestoDe(p)
-      expect(m).toBe(p)
       for (const k of ['caracter', 'recuerdos', 'oficio', 'contributes']) expect(m, `${p.id}: ${k}`).toHaveProperty(k)
       expect(m).not.toHaveProperty('etiquetas')
       expect(m).not.toHaveProperty('memoria')
