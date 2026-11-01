@@ -17,6 +17,8 @@ permissions:
   contents: read
 env:
   EDICION: ${{ inputs.edicion || 'esme' }}
+  # Cada edición sale a su carpeta (electron-builder.dev.yml): así nunca se firman juntas.
+  SALIDA: ${{ inputs.edicion == 'esme-dev' && 'dist-dev' || 'dist' }}
 jobs:
   version:
     strategy:
@@ -53,9 +55,9 @@ jobs:
         with:
           name: ${{ env.EDICION }}-${{ matrix.sistema }}
           path: |
-            app/dist/*.AppImage
-            app/dist/*.deb
-            app/dist/*.exe
-            app/dist/*.dmg
-            app/dist/*.zip
+            app/${{ env.SALIDA }}/*.AppImage
+            app/${{ env.SALIDA }}/*.deb
+            app/${{ env.SALIDA }}/*.exe
+            app/${{ env.SALIDA }}/*.dmg
+            app/${{ env.SALIDA }}/*.zip
           if-no-files-found: error

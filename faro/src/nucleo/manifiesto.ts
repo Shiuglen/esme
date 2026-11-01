@@ -34,6 +34,12 @@ export const CANALES_DE: Record<Producto, readonly Canal[]> = { esme: ['estable'
 export const nombreSeguro = (n: string) => typeof n === 'string' && n.length > 0 && n.length <= 200 &&
   /^[A-Za-z0-9_+()\- ][A-Za-z0-9_.+()\- ]*$/.test(n) && !n.includes('..') && n.trim() === n
 
+/** Si un instalador es de Esme Dev por su nombre: electron-builder.dev.yml los llama «Esme-Dev-…», y una versión de una
+ *  edición no puede llevar los de la otra (así no se sirve una Dev como estable, ni al revés). Sin distinguir mayúsculas
+ *  y con cualquier puntuación delante o en medio («Esme--Dev», «(Esme-Dev)»): un nombre de Esme siempre sigue con la
+ *  versión o con «Setup», nunca con «Dev». */
+export const esDeEsmeDev = (nombre: string) => /(?<![a-z])esme[^a-z0-9]*dev(?![a-z])/i.test(nombre)
+
 /** La huella de una llave pública: los 16 primeros hex del SHA-256 de su DER (SPKI). */
 export function idLlave(publicaPem: string): string {
   const der = createPublicKey(publicaPem).export({ type: 'spki', format: 'der' })
@@ -65,6 +71,8 @@ export function problemas(m: unknown): string[] {
       if (!f || typeof f !== 'object') { p.push('fichero no válido'); continue }
       for (const k of Object.keys(f)) if (!['nombre', 'sha512', 'sistema', 'tamano'].includes(k)) p.push(`campo desconocido en ${n}: ${k}`)
       if (!nombreSeguro(f.nombre as string)) p.push(`nombre de fichero no seguro: ${n}`)
+      if (x.producto === 'esme' && esDeEsmeDev(n)) p.push(`fichero de Esme Dev en una versión de Esme: ${n}`)
+      if (x.producto === 'esme-dev' && !esDeEsmeDev(n)) p.push(`fichero que no es de Esme Dev en una versión de Esme Dev: ${n}`)
       if (vistos.has(n)) p.push(`fichero repetido: ${n}`)
       vistos.add(n)
       if (typeof f.sha512 !== 'string' || !/^[A-Za-z0-9+/]{86}==$/.test(f.sha512)) p.push(`sha512 no válido en ${n}`)

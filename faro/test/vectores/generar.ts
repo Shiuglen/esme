@@ -1,9 +1,10 @@
 // Genera los vectores que comparten el Faro y la app (spec §5.1). SOLO PRUEBAS: cada vez se crea una llave nueva que
 // se tira al acabar; en el repo solo quedan su parte pública y las firmas. Se regeneran con `npm run vectores`; las
 // pruebas de los dos lados (faro/test y app/src/main/actualizar) leen el mismo fichero.
-import { generateKeyPairSync } from 'node:crypto'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { canonico } from '../../src/nucleo/canonico.ts'
 import { firmarManifiesto, idLlave, type Manifiesto } from '../../src/nucleo/manifiesto.ts'
 
 const aqui = import.meta.dirname
@@ -26,6 +27,11 @@ const dev: Manifiesto = { ...base, producto: 'esme-dev', canal: 'dev', version: 
 
 const a = firmarManifiesto(base, privada)
 const d = firmarManifiesto(dev, privada)
+// Firmados con la llave buena pero mezclando ediciones (lo que hacía «firmar» con las dos en la misma carpeta):
+// firmarManifiesto ya no los firma, así que se firman a mano. Los dos lados tienen que rechazarlos igual.
+const tal = (m: Manifiesto) => { const texto = canonico(m); return { texto, firma: sign(null, Buffer.from(texto, 'utf8'), privada).toString('base64') } }
+const devEnEsme = tal({ ...base, ficheros: [...base.ficheros, { nombre: 'Esme-Dev-0.3.0-beta.2-x64.exe', sha512: sha('x'), sistema: 'win-x64', tamano: 151_000_789 }] })
+const esmeEnDev = tal({ ...dev, ficheros: [...dev.ficheros, { nombre: 'Esme-0.3.0-dev.20261031-x86_64.AppImage', sha512: sha('n'), sistema: 'linux-x64', tamano: 182_000_999 }] })
 const vectores = [
   { nombre: 'valido', texto: a.texto, firma: a.firma, llaves: [publica], ok: true },
   { nombre: 'valido-dev', texto: d.texto, firma: d.firma, llaves: [otra, publica], ok: true },
@@ -34,6 +40,8 @@ const vectores = [
   { nombre: 'llave-desconocida', texto: a.texto, firma: a.firma, llaves: [otra], ok: false },
   { nombre: 'no-canonico', texto: JSON.stringify(JSON.parse(a.texto), null, 1), firma: a.firma, llaves: [publica], ok: false },
   { nombre: 'firma-vacia', texto: a.texto, firma: '', llaves: [publica], ok: false },
+  { nombre: 'esme-con-instalador-de-dev', texto: devEnEsme.texto, firma: devEnEsme.firma, llaves: [publica], ok: false },
+  { nombre: 'dev-con-instalador-de-esme', texto: esmeEnDev.texto, firma: esmeEnDev.firma, llaves: [publica], ok: false },
 ]
 writeFileSync(join(aqui, 'manifiestos.json'), JSON.stringify({ aviso: 'SOLO PRUEBAS', llave_publica: publica, vectores }, null, 2) + '\n')
 console.log(`${vectores.length} vectores escritos`)

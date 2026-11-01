@@ -2,7 +2,7 @@
 // llave, firmar una carpeta de instaladores, publicarla con salida escalonada, detenerla y verla en la lista. Es el
 // camino entero que hará el creador; si un día el script y el Faro dejan de entenderse, aquí se rompe.
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -167,5 +167,61 @@ describe('esme-versiones: del creador al Faro', () => {
     const r2 = await esme(['publicar', '--dir', dist, '--faro', url], env)
     expect(r2.codigo).toBe(1)
     expect(r2.texto).toMatch(/El Faro dice 409/)
+  })
+})
+
+describe('esme-versiones: firmar no mezcla las ediciones', () => {
+  // Las dos ediciones compiladas en local con la misma versión del package.json (la Dev, con electron-builder.dev.yml).
+  const NORMAL = ['Esme-0.3.0-x86_64.AppImage', 'esme_0.3.0_amd64.deb', 'Esme Setup 0.3.0.exe', 'Esme Setup 0.3.0.exe.blockmap', 'Esme-0.3.0-arm64-mac.zip', 'Esme-0.3.0-arm64.dmg']
+  const DEV = ['Esme-Dev-0.3.0-x86_64.AppImage', 'Esme-Dev-0.3.0-amd64.deb', 'Esme-Dev-0.3.0-x64.exe', 'Esme-Dev-0.3.0-x64.exe.blockmap', 'Esme-Dev-0.3.0-arm64.zip', 'Esme-Dev-0.3.0-arm64.dmg']
+  const carpeta = (nombre: string, ficheros: string[]) => {
+    const d = join(raiz, nombre)
+    mkdirSync(d, { recursive: true })
+    for (const n of ficheros) writeFileSync(join(d, n), `contenido de ${n}`)
+    return d
+  }
+  const firmados = (d: string) => (JSON.parse(JSON.parse(readFileSync(join(d, 'esme-version.json'), 'utf8')).manifiesto).ficheros as { nombre: string }[]).map((f) => f.nombre).sort()
+
+  beforeAll(async () => {
+    if (!existsSync(join(llaves, 'privada.pem'))) expect((await esme(['llaves', '--app', clavesApp])).codigo).toBe(0)
+  })
+
+  it('con las dos ediciones de la misma versión en la carpeta, no firma ninguna', async () => {
+    const d = carpeta('mezcla', [...NORMAL, ...DEV])
+    const esmeEstable = await esme(['firmar', '--dir', d, '--producto', 'esme', '--canal', 'estable', '--version', '0.3.0'])
+    expect(esmeEstable.codigo).toBe(1)
+    expect(esmeEstable.texto).toContain('Esme-Dev-0.3.0-x64.exe')
+    const dev = await esme(['firmar', '--dir', d, '--producto', 'esme-dev', '--canal', 'dev', '--version', '0.3.0'])
+    expect(dev.codigo).toBe(1)
+    expect(dev.texto).toContain('Esme-0.3.0-x86_64.AppImage')
+    expect(existsSync(join(d, 'esme-version.json'))).toBe(false)
+  })
+
+  it('cada edición en su carpeta firma solo lo suyo', async () => {
+    // Uno que no se llama como ninguna edición: se queda fuera y se avisa.
+    const normal = carpeta('dist-normal', [...NORMAL, 'Otra-0.3.0-x86_64.AppImage'])
+    const r = await esme(['firmar', '--dir', normal, '--producto', 'esme', '--canal', 'estable', '--version', '0.3.0'])
+    expect(r.codigo, r.texto).toBe(0)
+    expect(firmados(normal)).toEqual([...NORMAL].sort())
+    expect(r.texto).toMatch(/Se quedan fuera .*Otra-0\.3\.0-x86_64\.AppImage/)
+    const dev = carpeta('dist-dev', DEV)
+    const r2 = await esme(['firmar', '--dir', dev, '--producto', 'esme-dev', '--canal', 'dev', '--version', '0.3.0'])
+    expect(r2.codigo, r2.texto).toBe(0)
+    expect(firmados(dev)).toEqual([...DEV].sort())
+  })
+
+  it('un instalador de Dev con otra puntuación («Esme--Dev-…») tampoco se cuela en la de Esme', async () => {
+    const d = carpeta('mezcla-rara', [...NORMAL, 'Esme--Dev-0.3.0-x64.exe'])
+    const r = await esme(['firmar', '--dir', d, '--producto', 'esme', '--canal', 'estable', '--version', '0.3.0'])
+    expect(r.codigo, r.texto).toBe(1)
+    expect(r.texto).toContain('Esme--Dev-0.3.0-x64.exe')
+    expect(existsSync(join(d, 'esme-version.json'))).toBe(false)
+  })
+
+  it('una Dev de la CI (con su -dev.…) junto a una normal no estorba: cada versión es otra', async () => {
+    const d = carpeta('ci', [...NORMAL, 'Esme-Dev-0.3.0-dev.20261101.7-x86_64.AppImage'])
+    const r = await esme(['firmar', '--dir', d, '--producto', 'esme', '--canal', 'estable', '--version', '0.3.0'])
+    expect(r.codigo, r.texto).toBe(0)
+    expect(firmados(d)).toEqual([...NORMAL].sort())
   })
 })

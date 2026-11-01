@@ -1,14 +1,15 @@
 // Lo que habla la app de escritorio con el Faro: conectar Esme (RFC 8628), sus tokens y su refresco que rota, las
 // actualizaciones con salida escalonada y firma, el feed de electron-updater, las descargas por rangos y quién ve qué
 // canal (Esme Dev solo el equipo).
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import { describe, expect, it } from 'vitest'
 import { crearLlave } from '../../src/cuentas/llaves-api.ts'
 import { GRACIA_REFRESCO_MS } from '../../src/cuentas/sesiones.ts'
 import { cambiarPapel, porCorreo } from '../../src/cuentas/usuarios.ts'
+import { canonico } from '../../src/nucleo/canonico.ts'
 import { firmarManifiesto, idLlave, leerManifiesto, sha256Hex, type Manifiesto } from '../../src/nucleo/manifiesto.ts'
-import { cubo } from '../../src/versiones/versiones.ts'
+import { cubo, versionesDe } from '../../src/versiones/versiones.ts'
 import { llaveDeVersiones, montar, type Faro, Navegador } from '../ayuda.ts'
 
 const form = (campos: Record<string, string>): RequestInit => ({ method: 'POST', body: new URLSearchParams(campos), headers: { 'content-type': 'application/x-www-form-urlencoded' } })
@@ -155,17 +156,19 @@ const sha512 = (b: Buffer) => createHash('sha512').update(b).digest('base64')
 
 function publicable(f: Faro, llaves: { privada: string; publica: string }, o: { producto?: 'esme' | 'esme-dev'; canal?: 'estable' | 'beta' | 'dev'; version: string; serie: number }) {
   const ficheros = { 'Esme-x.AppImage': instalador(`linux ${o.version} `), 'Esme-x.exe': instalador(`windows ${o.version} `) }
+  // Como los llama electron-builder: los de Esme Dev empiezan por «Esme-Dev-» (electron-builder.dev.yml).
+  const pre = o.producto === 'esme-dev' ? 'Esme-Dev' : 'Esme'
   const notas = `- Novedades de la ${o.version}`
   const m: Manifiesto = {
     formato: 'esme-version/1', producto: o.producto ?? 'esme', canal: o.canal ?? 'estable', version: o.version, serie: o.serie,
     emitido: new Date(f.ahora).toISOString(), llave: idLlave(llaves.publica), notas_sha256: sha256Hex(notas),
     ficheros: [
-      { nombre: `Esme-${o.version}.AppImage`, sistema: 'linux-x64', sha512: sha512(ficheros['Esme-x.AppImage']), tamano: ficheros['Esme-x.AppImage'].length },
-      { nombre: `Esme-${o.version}.exe`, sistema: 'win-x64', sha512: sha512(ficheros['Esme-x.exe']), tamano: ficheros['Esme-x.exe'].length },
+      { nombre: `${pre}-${o.version}.AppImage`, sistema: 'linux-x64', sha512: sha512(ficheros['Esme-x.AppImage']), tamano: ficheros['Esme-x.AppImage'].length },
+      { nombre: `${pre}-${o.version}.exe`, sistema: 'win-x64', sha512: sha512(ficheros['Esme-x.exe']), tamano: ficheros['Esme-x.exe'].length },
     ],
   }
   const { texto, firma } = firmarManifiesto(m, llaves.privada)
-  return { texto, firma, notas, datos: { [`Esme-${o.version}.AppImage`]: ficheros['Esme-x.AppImage'], [`Esme-${o.version}.exe`]: ficheros['Esme-x.exe'] } }
+  return { texto, firma, notas, datos: { [`${pre}-${o.version}.AppImage`]: ficheros['Esme-x.AppImage'], [`${pre}-${o.version}.exe`]: ficheros['Esme-x.exe'] } }
 }
 
 async function publicar(f: Faro, llave: string, p: ReturnType<typeof publicable>, porcentaje: number) {
@@ -245,6 +248,27 @@ describe('versiones firmadas', () => {
     expect((await f.pedir('/v1/versiones', { method: 'POST', headers: { ...auth, authorization: 'Bearer faro_pub_inventada' }, body: '{}' })).status).toBe(401)
   })
 
+  it('una Esme firmada con instaladores de Esme Dev dentro no entra, y la estable no sirve la Dev', async () => {
+    // El error de «firmar» sobre una carpeta con las dos ediciones: el creador lo firmó, pero mezcla las ediciones.
+    const { f, llaves, llave } = conVersiones()
+    const auth = { authorization: `Bearer ${llave}`, 'content-type': 'application/json' }
+    const sha = Buffer.alloc(64, 1).toString('base64')
+    const firmarTalCual = (m: Manifiesto) => { const texto = canonico(m); return { manifiesto: texto, firma: sign(null, Buffer.from(texto), llaves.privada).toString('base64'), notas: '' } }
+    const base: Manifiesto = { formato: 'esme-version/1', producto: 'esme', canal: 'estable', version: '0.3.0', serie: 1, emitido: new Date(f.ahora).toISOString(),
+      llave: idLlave(llaves.publica), notas_sha256: sha256Hex(''), ficheros: [
+        { nombre: 'Esme Setup 0.3.0.exe', sistema: 'win-x64', sha512: sha, tamano: 10 },
+        { nombre: 'Esme-Dev-0.3.0-x64.exe', sistema: 'win-x64', sha512: sha, tamano: 10 },
+      ] }
+    const r = await f.pedir('/v1/versiones', { method: 'POST', headers: auth, body: JSON.stringify(firmarTalCual(base)) })
+    expect(r.status).toBe(400)
+    expect(await r.text()).toContain('Esme-Dev-0.3.0-x64.exe')
+    const alReves = await f.pedir('/v1/versiones', { method: 'POST', headers: auth, body: JSON.stringify(firmarTalCual({ ...base, producto: 'esme-dev', canal: 'dev',
+      ficheros: [{ ...base.ficheros[1], nombre: 'Esme-Dev-0.3.0-x86_64.AppImage', sistema: 'linux-x64' }, { ...base.ficheros[0], nombre: 'Esme-0.3.0-x86_64.AppImage', sistema: 'linux-x64' }] })) })
+    expect(alReves.status).toBe(400)
+    expect(versionesDe(f.ctx)).toHaveLength(0)
+    expect((await f.pedir('/v1/feed/esme/estable/f/0.3.0/Esme-Dev-0.3.0-x64.exe')).status).toBe(404)
+  })
+
   it('un fichero que no es el firmado no se guarda', async () => {
     const { f, llaves, llave } = conVersiones()
     const p = publicable(f, llaves, { version: '0.2.0', serie: 1 })
@@ -287,7 +311,7 @@ describe('quién ve qué canal', () => {
     const dev = { producto: 'esme-dev', canal: 'dev' }
     expect((await comprobar(f, 'inst_dev_00001', '0.2.0', dev)).status).toBe(401)
     expect((await comprobar(f, 'inst_dev_00001', '0.2.0', { ...dev, token: t.access_token })).status).toBe(403)
-    expect((await f.pedir('/v1/feed/esme-dev/dev/f/0.3.0-dev.1/Esme-0.3.0-dev.1.AppImage', { headers: { authorization: `Bearer ${t.access_token}` } })).status).toBe(403)
+    expect((await f.pedir('/v1/feed/esme-dev/dev/f/0.3.0-dev.1/Esme-Dev-0.3.0-dev.1.AppImage', { headers: { authorization: `Bearer ${t.access_token}` } })).status).toBe(403)
     cambiarPapel(f.ctx, porCorreo(f.ctx, 'ana@ejemplo.com')!.id, 'equipo', 'prueba')
     // El papel nuevo llega con el siguiente token (el refresco), sin volver a conectar.
     const t2 = await (await f.pedir('/v1/token', form({ grant_type: 'refresh_token', refresh_token: t.refresh_token }))).json() as { access_token: string; usuario: { canales: unknown[] } }
@@ -298,7 +322,7 @@ describe('quién ve qué canal', () => {
     const beto = f.navegador('198.51.100.99')
     await beto.entrarConCodigo(f, 'beto@ejemplo.com')
     expect(await (await beto.get('/descargas')).text()).not.toContain('0.3.0-dev.1')
-    expect((await beto.get('/descargas/esme-dev/dev/0.3.0-dev.1/Esme-0.3.0-dev.1.AppImage')).status).toBeGreaterThanOrEqual(400)
+    expect((await beto.get('/descargas/esme-dev/dev/0.3.0-dev.1/Esme-Dev-0.3.0-dev.1.AppImage')).status).toBeGreaterThanOrEqual(400)
   })
 
   it('el panel es solo del creador', async () => {
