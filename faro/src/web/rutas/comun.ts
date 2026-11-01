@@ -72,6 +72,8 @@ export const AVISOS: Record<string, { texto: string; tipo: 'bien' | 'mal' | 'inf
   'no-confirmado': { texto: 'Para borrar la cuenta, escribe tu correo exactamente.', tipo: 'mal' },
   invitada: { texto: 'Invitación mandada.', tipo: 'bien' },
   'invitacion-mal': { texto: 'No se pudo invitar: revisa el correo.', tipo: 'mal' },
+  anulada: { texto: 'Invitación anulada: ese enlace ya no sirve.', tipo: 'info' },
+  'anulada-mal': { texto: 'Esa invitación ya se usó o ya no vale, así que no hay nada que anular.', tipo: 'mal' },
   cambiado: { texto: 'Cambiado.', tipo: 'bien' },
   'version-mal': { texto: 'Esa versión no admite ese cambio ahora.', tipo: 'mal' },
   revocada: { texto: 'Llave revocada.', tipo: 'info' },

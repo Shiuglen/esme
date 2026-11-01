@@ -7,7 +7,7 @@ export const EVENTOS = [
   'entro', 'entrada_fallida', 'salio', 'cuenta_creada', 'cuenta_borrada', 'perfil_cambiado', 'correo_cambiado',
   'passkey_anadida', 'passkey_borrada', 'identidad_enlazada', 'sesion_cerrada', 'sesiones_cerradas',
   'dispositivo_conectado', 'dispositivo_denegado', 'refresco_reutilizado', 'modo_seguro', 'modo_seguro_fallido',
-  'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada',
+  'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
   'llave_api_creada', 'llave_api_revocada', 'version_recibida', 'version_salida', 'version_detenida',
   'version_retirada', 'datos_exportados', 'llave_jwt_rotada',
 ] as const
@@ -17,11 +17,14 @@ export const esEvento = (e: unknown): e is Evento => (EVENTOS as readonly unknow
 /** Quien actúa desde la línea de órdenes del servidor (no es una persona con cuenta: es quien tiene la máquina). */
 export const ACTOR_LINEA = 'linea-de-ordenes'
 
-export type FilaRegistro = { id: number; evento: Evento; usuario_id: string | null; actor_id: string | null; datos: string; ip: string | null; creado_en: number }
+export type FilaRegistro = { id: number; evento: Evento; usuario_id: string | null; actor_id: string | null; datos: string; ip: string | null; creado_en: number; de_creador: number }
 
+/** Apunta lo que pasó. `de_creador` guarda si la cuenta era de un creador en ese momento: lo que hizo mientras lo
+ * era sigue en lo delicado aunque luego deje de serlo (un creador robado al que se saca). */
 export function anotar(ctx: Ctx, evento: Evento, o: { usuario?: string | null; actor?: string | null; ip?: string | null; datos?: Record<string, unknown> } = {}) {
-  ejecutar(ctx.db, 'insert into registro (evento, usuario_id, actor_id, datos, ip, creado_en) values (?, ?, ?, ?, ?, ?)',
-    evento, o.usuario ?? null, o.actor ?? o.usuario ?? null, JSON.stringify(o.datos ?? {}), o.ip ?? null, ctx.ahora())
+  ejecutar(ctx.db, `insert into registro (evento, usuario_id, actor_id, datos, ip, creado_en, de_creador)
+    values (?, ?, ?, ?, ?, ?, coalesce((select papel = 'creador' from usuarios where id = ?), 0))`,
+  evento, o.usuario ?? null, o.actor ?? o.usuario ?? null, JSON.stringify(o.datos ?? {}), o.ip ?? null, ctx.ahora(), o.usuario ?? null)
 }
 
 export const actividadDe = (ctx: Ctx, usuario: string, limite = 50) =>
@@ -34,11 +37,12 @@ export const registroReciente = (ctx: Ctx, limite = 200) =>
 
 /** Lo delicado, venga de quien venga: quién tiene qué papel y qué cuenta está activa, las versiones, las llaves. */
 export const DELICADOS: readonly Evento[] = [
-  'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada',
+  'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
   'llave_api_creada', 'llave_api_revocada', 'llave_jwt_rotada',
   'version_recibida', 'version_salida', 'version_detenida', 'version_retirada',
 ]
-/** Y lo que pasa en la cuenta de un creador: quien entra en ella (o vuelve al modo seguro) tiene el panel entero. */
+/** Y lo que pasa en la cuenta de un creador (que lo era cuando pasó): quien entra en ella, o vuelve al modo seguro,
+ * tiene el panel entero. */
 export const DELICADOS_DEL_CREADOR: readonly Evento[] = [
   'entro', 'modo_seguro', 'modo_seguro_fallido', 'passkey_anadida', 'passkey_borrada', 'correo_cambiado',
   'identidad_enlazada', 'dispositivo_conectado', 'refresco_reutilizado', 'sesiones_cerradas',
@@ -57,7 +61,7 @@ export function registroPanel(ctx: Ctx, o: { ver: VistaRegistro; evento?: Evento
   if (o.evento) { donde.push('r.evento = ?'); p.push(o.evento) }
   if (o.ver === 'delicado') {
     // Todo con «evento in (…)»: así la consulta usa el índice por evento y no recorre el ruido.
-    donde.push(`r.evento in (${[...DELICADOS, ...DELICADOS_DEL_CREADOR].map(() => '?').join(', ')})`, `(r.evento in (${DELICADOS.map(() => '?').join(', ')}) or r.usuario_id in (select id from usuarios where papel = 'creador'))`)
+    donde.push(`r.evento in (${[...DELICADOS, ...DELICADOS_DEL_CREADOR].map(() => '?').join(', ')})`, `(r.evento in (${DELICADOS.map(() => '?').join(', ')}) or r.de_creador = 1)`)
     p.push(...DELICADOS, ...DELICADOS_DEL_CREADOR, ...DELICADOS)
   }
   if (o.antes) { donde.push('r.id < ?'); p.push(o.antes) }

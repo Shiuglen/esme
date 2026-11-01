@@ -6,10 +6,11 @@ import { serve } from '@hono/node-server'
 import { crearApp, crearContexto } from './app.ts'
 import { avisosDe, leerConfig, type Config } from './config.ts'
 import type { Ctx } from './contexto.ts'
+import { invitacionesUsadasDe } from './cuentas/invitaciones.ts'
 import { crearLlave } from './cuentas/llaves-api.ts'
 import { ACTOR_LINEA, anotar } from './cuentas/registro.ts'
 import { rotarLlave } from './cuentas/tokens.ts'
-import { cambiarEstado, cambiarPapel, crearCreador, creadores, normalizarCorreo, PAPELES, porCorreo, type Papel } from './cuentas/usuarios.ts'
+import { cambiarEstado, cambiarPapel, crearCreador, creadores, normalizarCorreo, PAPELES, porCorreo, type Cortado, type Papel } from './cuentas/usuarios.ts'
 import { uno } from './db/base.ts'
 import { hacerCopia } from './copia.ts'
 import { limpiar } from './mantenimiento.ts'
@@ -18,8 +19,9 @@ const AYUDA = `El Faro de Esme
 
   faro iniciar                                  arranca el servidor (FARO_URL, FARO_DATOS, FARO_PUERTO…)
   faro crear-creador --correo <c> [--nombre <n>] nombra al creador (la primera vez, o si pierde el acceso)
-  faro quitar-creador --correo <c>              quita a un creador: pasa a usuario, se suspende y se cierran sus sesiones
-  faro suspender --correo <c>                   suspende una cuenta (también la de un creador) y cierra todas sus sesiones
+  faro quitar-creador --correo <c>              quita a un creador: pasa a usuario y se suspende (como con suspender)
+  faro suspender --correo <c>                   suspende una cuenta (también la de un creador): cierra sus sesiones y
+                                                revoca sus llaves de publicar y sus invitaciones sin usar
   faro papel --correo <c> --papel <p>           cambia el papel de alguien (${PAPELES.filter((p) => p !== 'creador').join(', ')})
   faro llave-publicar --nombre <n>              una llave para publicar versiones (se enseña una vez)
   faro rotar-llave                              llave nueva para los tokens de la app (la vieja vale un día más)
@@ -33,6 +35,18 @@ const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? un
 /** Cuántas sesiones tiene abiertas una cuenta (web y Esme conectadas), para decir cuántas se cierran. */
 const abiertas = (ctx: Ctx, usuario: string) =>
   Number(uno<{ n: number }>(ctx.db, 'select count(*) as n from sesiones where usuario_id = ? and revocada_en is null', usuario)?.n ?? 0)
+
+/** Cuenta lo que se cortó al suspender (llaves e invitaciones sin usar) y lo que ya no se puede deshacer desde aquí:
+ * las invitaciones que alguien ya aceptó (esas cuentas hay que mirarlas una a una). */
+function contarCortado(ctx: Ctx, usuario: string, cortado: Cortado) {
+  if (cortado.llaves.length) console.log(`Llaves de publicar revocadas: ${cortado.llaves.map((l) => `«${l.nombre}» (${l.id})`).join(', ')}.`)
+  if (cortado.invitaciones.length) console.log(`Invitaciones sin usar anuladas: ${cortado.invitaciones.map((i) => `${i.correo} (${i.papel})`).join(', ')}.`)
+  const usadas = invitacionesUsadasDe(ctx, usuario)
+  if (usadas.length) {
+    console.log(`\nInvitaciones suyas que alguien ya aceptó (las más nuevas primero). Si alguna no la mandaste tú, suspende esa cuenta:`)
+    for (const i of usadas) console.log(`  ${i.cuenta ?? i.correo} (entró como ${i.papel}, ${new Date(i.usada_en!).toISOString().slice(0, 10)}): faro suspender --correo ${i.cuenta ?? i.correo}`)
+  }
+}
 
 const fallar = (texto: string): never => {
   console.error(texto)
@@ -112,9 +126,10 @@ function main(argv: string[]) {
       }
       const cerradas = abiertas(ctx, u.id)
       cambiarPapel(ctx, u.id, 'usuario', ACTOR_LINEA, ACTOR_LINEA)
-      cambiarEstado(ctx, u.id, 'suspendida', ACTOR_LINEA, ACTOR_LINEA)
+      const cortado = cambiarEstado(ctx, u.id, 'suspendida', ACTOR_LINEA, ACTOR_LINEA)
       console.log(`${u.correo} ya no es creador: ahora es usuario, su cuenta está suspendida y se ${cerradas === 1 ? 'cerró 1 sesión' : `cerraron ${cerradas} sesiones`} (web y Esme conectadas).`)
-      console.log('Si solo cambiabas de correo y esa cuenta sigue siendo tuya, reactívala desde el panel, en Personas.')
+      contarCortado(ctx, u.id, cortado)
+      console.log('\nSi solo cambiabas de correo y esa cuenta sigue siendo tuya, reactívala desde el panel, en Personas.')
       return ctx.db.close()
     }
     case 'suspender': {
@@ -123,8 +138,9 @@ function main(argv: string[]) {
       const { ctx } = contexto()
       const u = porCorreo(ctx, correo) ?? fallar(`No hay nadie con el correo ${correo}.`)
       const cerradas = abiertas(ctx, u.id)
-      cambiarEstado(ctx, u.id, 'suspendida', ACTOR_LINEA, ACTOR_LINEA)
+      const cortado = cambiarEstado(ctx, u.id, 'suspendida', ACTOR_LINEA, ACTOR_LINEA)
       console.log(`${u.correo}: cuenta suspendida. Se ${cerradas === 1 ? 'cerró 1 sesión' : `cerraron ${cerradas} sesiones`} (web y Esme conectadas) y no puede volver a entrar.`)
+      contarCortado(ctx, u.id, cortado)
       if (u.papel === 'creador' && !creadores(ctx).some((x) => x.estado === 'activa')) {
         console.log(`Era el único creador activo: nadie tiene ahora el panel. Para volver a tener uno: faro crear-creador --correo <correo>`)
       }
@@ -145,14 +161,14 @@ function main(argv: string[]) {
       const nombre = (o.nombre ?? '').trim()
       if (!nombre) return fallar('Falta --nombre (para saber luego qué la usa: «CI de GitHub», «portátil»…).')
       const { ctx } = contexto()
-      const { id, llave } = crearLlave(ctx, nombre.slice(0, 60), null, 'linea-de-ordenes')
+      const { id, llave } = crearLlave(ctx, nombre.slice(0, 60), null, ACTOR_LINEA, ACTOR_LINEA)
       console.log(`Llave «${nombre}» (${id}). Guárdala ahora: no se vuelve a enseñar.\n\n${llave}\n`)
       return ctx.db.close()
     }
     case 'rotar-llave': {
       const { ctx } = contexto()
       const l = rotarLlave(ctx)
-      anotar(ctx, 'llave_jwt_rotada', { datos: { kid: l.kid }, ip: 'linea-de-ordenes' })
+      anotar(ctx, 'llave_jwt_rotada', { datos: { kid: l.kid }, actor: ACTOR_LINEA, ip: ACTOR_LINEA })
       console.log(`Llave nueva de los tokens: ${l.kid}. La anterior sigue publicada un día (los tokens viven 10 minutos).`)
       return ctx.db.close()
     }

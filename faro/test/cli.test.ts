@@ -13,13 +13,14 @@ import type { Ctx } from '../src/contexto.ts'
 import { carteroConsola } from '../src/cuentas/cartero.ts'
 import { crearSesionDispositivo, crearSesionWeb } from '../src/cuentas/sesiones.ts'
 import { obtenerOCrear, porCorreo } from '../src/cuentas/usuarios.ts'
-import { todos, uno } from '../src/db/base.ts'
+import { ejecutar, todos, uno } from '../src/db/base.ts'
 import { Navegador, URL_FARO } from './ayuda.ts'
 
 const CLI = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 let datos: string
 let ctx: Ctx
 let app: ReturnType<typeof crearApp>
+const cartero = carteroConsola(() => {})
 
 function faro(...args: string[]) {
   const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, ...args], {
@@ -44,7 +45,7 @@ const registroDe = (correo: string, evento: string) => todos<{ actor_id: string 
 beforeAll(() => {
   datos = mkdtempSync(join(tmpdir(), 'faro-cli-'))
   expect(faro('crear-creador', '--correo', 'usuario@viejo.com', '--nombre', 'Operador').codigo).toBe(0)
-  ctx = crearContexto({ ...leerConfig({ FARO_URL: URL_FARO, FARO_DATOS: datos }), proxyConfiable: true }, { cartero: carteroConsola(() => {}) })
+  ctx = crearContexto({ ...leerConfig({ FARO_URL: URL_FARO, FARO_DATOS: datos }), proxyConfiable: true }, { cartero })
   app = crearApp(ctx)
 })
 
@@ -112,6 +113,51 @@ describe('un creador perdido o robado se puede sacar', () => {
     expect(registroDe('usuario@nuevo.com', 'estado_cambiado').at(-1)).toMatchObject({ actor_id: 'linea-de-ordenes', datos: JSON.stringify({ estado: 'activa' }) })
   })
 
+  it('lo que dejó hecho el creador robado se corta con él: sus llaves de publicar y sus invitaciones sin usar', async () => {
+    expect(faro('crear-creador', '--correo', 'usuario@robado.com').codigo).toBe(0)
+    const ladron = dentro('usuario@robado.com')
+    // El ladrón se deja una llave de publicar, una invitación sin usar y otra que su cómplice ya aceptó.
+    const html = await (await ladron.formulario('/panel/llaves', { nombre: 'mía' })).text()
+    const llave = html.match(/faro_pub_[\w-]+/)![0]
+    for (const correo of ['complice@ejemplo.com', 'complice2@ejemplo.com']) {
+      expect((await ladron.formulario('/panel/invitaciones', { correo, papel: 'equipo' })).headers.get('location')).toBe('/panel/invitaciones?aviso=invitada')
+    }
+    const tokenDe = (correo: string) => cartero.buzon.filter((c) => c.para === correo).at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
+    expect((await new Navegador(app, '203.0.113.70').formulario(`/invitacion/${tokenDe('complice2@ejemplo.com')}`, {})).status).toBe(303)
+    ejecutar(ctx.db, `insert into versiones (id, producto, canal, version, serie, manifiesto, firma, estado, porcentaje, creada_en)
+      values ('v_robada', 'esme', 'estable', '9.9.9', 99, '{}', 'x', 'completa', 100, 0)`)
+
+    const r = faro('quitar-creador', '--correo', 'usuario@robado.com')
+    expect(r.codigo, r.salida).toBe(0)
+    // Dice qué cortó y qué ya no se puede deshacer (la invitación usada: hay que mirar esa cuenta).
+    expect(r.salida).toMatch(/«mía»/)
+    expect(r.salida).toContain('complice@ejemplo.com')
+    expect(r.salida).toMatch(/faro suspender --correo complice2@ejemplo\.com/)
+
+    // La llave ya no publica ni retira nada.
+    const retirar = await app.request(`${URL_FARO}/v1/versiones/v_robada/retirar`, { method: 'POST', headers: { authorization: `Bearer ${llave}`, 'x-forwarded-for': '203.0.113.66' } })
+    expect(retirar.status).toBe(401)
+    expect(uno<{ estado: string }>(ctx.db, `select estado from versiones where id = 'v_robada'`)!.estado).toBe('completa')
+    // Y la invitación sin usar ya no deja entrar a nadie.
+    const complice = new Navegador(app, '203.0.113.71')
+    expect((await complice.formulario(`/invitacion/${tokenDe('complice@ejemplo.com')}`, {})).status).toBe(410)
+    expect(porCorreo(ctx, 'complice@ejemplo.com')).toBeUndefined()
+    // Todo queda en el registro, hecho por la línea de órdenes.
+    expect(registroDe('usuario@robado.com', 'llave_api_revocada').at(-1)!.actor_id).toBe('linea-de-ordenes')
+    expect(registroDe('usuario@robado.com', 'invitacion_anulada').map((x) => [x.actor_id, JSON.parse(x.datos).correo])).toEqual([['linea-de-ordenes', 'complice@ejemplo.com']])
+  })
+
+  it('suspender también corta lo que esa cuenta dejó hecho', async () => {
+    expect(faro('crear-creador', '--correo', 'usuario@otro.com').codigo).toBe(0)
+    const otro = dentro('usuario@otro.com')
+    const llave = (await (await otro.formulario('/panel/llaves', { nombre: 'otra' })).text()).match(/faro_pub_[\w-]+/)![0]
+    const r = faro('suspender', '--correo', 'usuario@otro.com')
+    expect(r.codigo, r.salida).toBe(0)
+    expect(r.salida).toMatch(/«otra»/)
+    const retirar = await app.request(`${URL_FARO}/v1/versiones/v_robada/retirar`, { method: 'POST', headers: { authorization: `Bearer ${llave}`, 'x-forwarded-for': '203.0.113.66' } })
+    expect(retirar.status).toBe(401)
+  })
+
   it('suspender a alguien que no existe falla y lo dice', () => {
     const r = faro('suspender', '--correo', 'nadie@ejemplo.com')
     expect(r.codigo).toBe(1)
@@ -128,5 +174,20 @@ describe('lo que hace la línea de órdenes lo firma la línea de órdenes', () 
 
   it('crear-creador también', () => {
     expect(registroDe('usuario@viejo.com', 'papel_cambiado')[0].actor_id).toBe('linea-de-ordenes')
+  })
+
+  it('rotar-llave y llave-publicar también, y el panel lo dice', async () => {
+    expect(faro('rotar-llave').codigo).toBe(0)
+    expect(faro('llave-publicar', '--nombre', 'CI de GitHub').codigo).toBe(0)
+    const de = (evento: string) => todos<{ actor_id: string | null }>(ctx.db, 'select actor_id from registro where evento = ? order by id', evento).at(-1)!.actor_id
+    expect(de('llave_jwt_rotada')).toBe('linea-de-ordenes')
+    expect(de('llave_api_creada')).toBe('linea-de-ordenes')
+    const operador = dentro('usuario@nuevo.com')
+    for (const evento of ['llave_jwt_rotada', 'llave_api_creada']) {
+      const html = await (await operador.get(`/panel/registro?ver=todo&evento=${evento}`)).text()
+      const celdas = [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td>([\s\S]*?)<\/td>/g)].map((c) => c[1])).find((f) => f.length)!
+      expect(celdas[1], evento).toBe('línea de órdenes')
+      expect(celdas[4], evento).toBe('servidor')
+    }
   })
 })

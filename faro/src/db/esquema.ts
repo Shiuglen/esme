@@ -202,7 +202,13 @@ export const MIGRACIONES: string[] = [
   `,
   // 4 (grupo del panel y el registro): el registro del panel filtra por evento y va por páginas de lo nuevo a lo
   // viejo. Sin este índice, ver lo delicado entre millones de entradas fallidas sería recorrerlas todas.
+  // `de_creador`: si la cuenta era de un creador cuando pasó (no cuando se mira): quitar a un creador robado no puede
+  // borrar de lo delicado lo que hizo mientras lo era. Lo de antes de esta migración se marca con los creadores de hoy.
+  // `anulada_en`: una invitación sin usar que el creador (o la línea de órdenes, al sacar a un creador) anuló.
   `
   create index registro_evento on registro(evento, id);
+  alter table registro add column de_creador integer not null default 0;
+  update registro set de_creador = 1 where usuario_id in (select id from usuarios where papel = 'creador');
+  alter table invitaciones add column anulada_en integer;
   `,
 ]
