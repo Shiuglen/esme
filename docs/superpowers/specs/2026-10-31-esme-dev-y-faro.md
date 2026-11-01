@@ -129,7 +129,10 @@ módulo 100. Así la misma instalación cae siempre del mismo lado y cada versi�
    actual (nunca hacia atrás); `serie` no menor que la última aceptada; hay fichero para su sistema.
 3. electron-updater (proveedor `generic`) lee `/v1/feed/:producto/:canal/latest*.yml` (el Faro lo genera de la misma
    elección) con la cabecera de la instalación y el token; **antes de descargar**, la app exige que el `sha512` del yml
-   sea el del manifiesto firmado. electron-updater comprueba el fichero contra ese sha512 al bajarlo.
+   sea el del manifiesto firmado. electron-updater comprueba el fichero contra ese sha512 al bajarlo. Y cada fichero del
+   yml tiene que ser de su sistema (en macOS, de cualquiera de las dos arquitecturas), con el nombre escrito como lo
+   escribe el Faro (`encodeURIComponent`) y, en macOS, con «arm64» en la dirección solo si es de Apple Silicon: el
+   actualizador mira la ruta sin decodificar para elegir tipo y arquitectura. Si falta el tipo que instala, no se baja otro.
 4. Descargada: «Reiniciar para actualizar». Nunca se reinicia sola con tareas del Taller en marcha.
 5. **macOS**: electron-updater instala con Squirrel.Mac, que pide el `.zip` (por eso `mac.target` es `[dmg, zip]`) y
    solo acepta la nueva si va firmada con el mismo **Developer ID** que la que corre. Las versiones de Actions salen
