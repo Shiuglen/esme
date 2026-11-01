@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { leerOficio } from './oficio'
 import { problemasDeOrden } from './orden'
 import { leerCaracter } from './caracter-oficio'
-import { leerPlantillaGuardada, manifiestoDe, PLANTILLAS_CASA } from './plantillas-casa'
+import { leerPlantillaGuardada, manifiestoDe, PLANTILLAS_CASA, resolverPlantilla } from './plantillas-casa'
 
 describe('las plantillas de casa de la v1', () => {
   it('ids únicos con la forma del kit (esme.<autor>.<slug>) y son plantillas v2', () => {
@@ -87,5 +87,23 @@ describe('leer una plantilla guardada (del almacén local o de un fichero)', () 
     expect(leerPlantillaGuardada({ ...buena, oficio: { secciones: [{ id: 'x', nombre: 'X', vista: 'esme.inventada' }] } }, V)).toBeNull()
     expect(leerPlantillaGuardada({ ...buena, success: {} }, V)).toBeNull()
     expect(leerPlantillaGuardada({ ...buena, contributes: { tasks: 'no', commands: [] } }, V)).toBeNull()
+  })
+})
+
+describe('la plantilla activa sin parpadeo: la local manda aunque el almacén no haya cargado', () => {
+  const casa = PLANTILLAS_CASA
+  const local = { ...casa.find((p) => p.id === 'esme.casa.despacho')!, id: 'esme.ana.mia', name: 'La mía' }
+  it('una de casa se resuelve síncrona', () => {
+    expect(resolverPlantilla('esme.casa.auditoria', casa, [], null).id).toBe('esme.casa.auditoria')
+  })
+  it('una local con snapshot NO cae a la de casa (ningún fotograma de otra)', () => {
+    const r = resolverPlantilla('esme.ana.mia', casa, [], local)
+    expect(r.id).toBe('esme.ana.mia'); expect(r).not.toBe(casa[0])
+  })
+  it('cuando el almacén ya cargó, manda lo instalado', () => {
+    expect(resolverPlantilla('esme.ana.mia', casa, [local], null).id).toBe('esme.ana.mia')
+  })
+  it('si no está en ningún sitio (la quitaron), la primera de casa', () => {
+    expect(resolverPlantilla('esme.ana.ida', casa, [], null)).toBe(casa[0])
   })
 })

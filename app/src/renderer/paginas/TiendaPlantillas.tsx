@@ -10,7 +10,7 @@ import { bridge } from '../lib/bridge'
 import { leerCaracter, PERSONAJE_POR_DEFECTO } from '../v1/caracter-oficio'
 import { leerOficio } from '../v1/oficio'
 import { leerPlantillaGuardada, PLANTILLAS_CASA, type PlantillaCasa } from '../v1/plantillas-casa'
-import { ensayarPlantilla, guardarPlantilla, leerPlantillaCruda } from '../v1/interfaz'
+import { ensayarPlantilla, guardarActiva, leerPlantillaCruda } from '../v1/interfaz'
 
 const FORMA: Record<string, string> = { trazo: 'Trazo', gota: 'Gota', luz: 'Luz', particulas: 'Partículas' }
 const valida = { oficio: leerOficio, caracter: leerCaracter }
@@ -27,7 +27,7 @@ export function TiendaPlantillas({ almacen = bridge.plantilla }: { almacen?: Alm
   const todas = useMemo(() => { const ids = new Set(locales.map((p) => p.id)); return [...PLANTILLAS_CASA.filter((p) => !ids.has(p.id)), ...locales] }, [locales])
   const esLocal = (id: string) => locales.some((p) => p.id === id)
 
-  const usar = (p: PlantillaCasa) => { guardarPlantilla(p.id); toast.success(`Montada «${p.name}» en tu oficio.`) }
+  const usar = (p: PlantillaCasa) => { guardarActiva(p); toast.success(`Montada «${p.name}» en tu oficio.`) }
   const probar = (p: PlantillaCasa) => { ensayarPlantilla(p.id); toast(`Probando «${p.name}». Mira la barra de arriba.`) }
   const instalar = async (f: File) => {
     let datos: unknown

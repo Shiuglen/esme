@@ -39,11 +39,11 @@ import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
 import { useAvisosProyectos } from './proyectos/usar-proyecto'
 import { asuntosDe } from './v1/asuntos'
-import { EVENTO_INTERFAZ, guardarCapa, guardarPlantilla, leerCapa, leerInterfaz, leerPlantilla, leerPlantillaCruda, plantillaEnsayo, ensayarPlantilla } from './v1/interfaz'
+import { EVENTO_INTERFAZ, guardarActiva, guardarCapa, leerCapa, leerInterfaz, leerPlantillaCruda, leerSnap, plantillaEnsayo, ensayarPlantilla } from './v1/interfaz'
 import { conCapa, leerCaracter, pielDelOficio } from './v1/caracter-oficio'
 import type { CapaPlantilla } from './v1/taller-plantilla'
 import { promptPropuesta } from './v1/plantilla-propuesta'
-import { leerPlantillaGuardada, PLANTILLAS_CASA } from './v1/plantillas-casa'
+import { leerPlantillaGuardada, PLANTILLAS_CASA, resolverPlantilla } from './v1/plantillas-casa'
 import { leerOficio } from './v1/oficio'
 import { Hoja, type Origen } from './shell/Hoja'
 import { marcoDe } from './shell/marcos'
@@ -99,7 +99,8 @@ export function App() {
     return [...PLANTILLAS_CASA.filter((p) => !ids.has(p.id)), ...locales]
   }, [locales])
   // el oficio viste la piel (letra, densidad, movimiento); encima, la capa del usuario (spec v1 §3b). El color sigue siendo tuyo.
-  const plantillaOficio = todasLasPlantillas.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+  const snap = useMemo(() => leerPlantillaGuardada(leerSnap(), { oficio: leerOficio, caracter: leerCaracter }), [plantillaId, capaVersion])
+  const plantillaOficio = resolverPlantilla(plantillaId, PLANTILLAS_CASA, locales, snap)
   const capaPlantilla = useMemo(() => leerCapa(plantillaId), [plantillaId, capaVersion])
   const caracterOficio = useMemo(() => conCapa(plantillaOficio.caracter, capaPlantilla.caracter ?? {}), [plantillaOficio, capaPlantilla])
   // un ensayo (mientras arrastras un deslizador) se ve en vivo pero no entra en el historial hasta que sueltas
@@ -117,7 +118,7 @@ export function App() {
   const usarPlantillaLocal = useCallback((local: import('./v1/plantillas-casa').PlantillaCasa) => {
     void bridge.plantilla.guardar(local.id, local).then((r) => {
       if (!r.ok) { toast.error(r.error); return }
-      recargarLocales(); guardarPlantilla(local.id); setPlantillaId(local.id); setCapaVersion((n) => n + 1)
+      recargarLocales(); guardarActiva(local); setPlantillaId(local.id); setCapaVersion((n) => n + 1)
       toast(`«${local.name}» es tuya. Cámbiala en el taller de la plantilla.`)
     })
   }, [])
@@ -369,7 +370,7 @@ export function App() {
   // La v1 (spec 2026-10-31-esme-v1-colaboradores): con la interfaz «Oficio», la plantilla monta el puesto de trabajo. Las
   // páginas de siempre (el Taller, la Memoria, la Tienda, los Ajustes) siguen siendo las mismas y se abren dentro del oficio.
   if (interfaz === 'oficio') {
-    const plantilla = todasLasPlantillas.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+    const plantilla = resolverPlantilla(plantillaId, PLANTILLAS_CASA, locales, snap)
     const enEnsayo = plantillaEnsayo()   // «Probar» desde la Tienda: nada se ha guardado todavía
     return (
       <FirmaMente.Provider value={firma}>
@@ -380,7 +381,7 @@ export function App() {
         {enEnsayo && (
           <div role="status" className="flex items-center justify-center gap-3 border-b border-acento/40 bg-acento/10 px-4 py-2 text-[13.5px] text-texto">
             <span>Probando <b>«{plantilla.name}»</b> sobre tus datos reales. Nada se ha guardado.</span>
-            <button type="button" onClick={() => { guardarPlantilla(enEnsayo); ensayarPlantilla(null) }} className="rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Quedármela</button>
+            <button type="button" onClick={() => { guardarActiva(plantilla); ensayarPlantilla(null) }} className="rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Quedármela</button>
             <button type="button" onClick={() => ensayarPlantilla(null)} className="rounded-full border border-linea px-3.5 py-1 text-[13px] text-texto">Volver</button>
           </div>
         )}
