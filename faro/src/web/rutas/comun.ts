@@ -3,13 +3,18 @@
 import type { Ctx } from '../../contexto.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { siguienteSeguro } from '../../cuentas/entrada-correo.ts'
-import { cerrarSesion, crearSesionWeb, DURACION, esDispositivoNuevo, familiaDeAgente, type Metodo } from '../../cuentas/sesiones.ts'
+import { secreto } from '../../nucleo/azar.ts'
+import { cerrarSesion, crearSesionWeb, DURACION, esNavegadorNuevo, familiaDeAgente, type Metodo } from '../../cuentas/sesiones.ts'
 import type { Usuario } from '../../cuentas/usuarios.ts'
 import type { Limite } from '../../nucleo/limites.ts'
-import { ipAproximada, ponerCookie, quitarCookie, type C } from '../http.ts'
+import { ipAproximada, leerCookie, ponerCookie, quitarCookie, type C } from '../http.ts'
 import { fechaTexto } from '../vistas/plantilla.ts'
 
 export type Entrada = { ok: true; ir: string } | { ok: false; motivo: string }
+
+/** Lo que dura la cookie que marca el navegador (el máximo que guardan los navegadores). No da acceso a nada: solo dice
+ *  «aquí ya se entró», para no avisar cada vez. */
+const VIDA_NAVEGADOR_S = 400 * 86_400
 
 /** Abre la sesión web de `u` en este navegador (cierra la que hubiera) y avisa por correo si el sitio es nuevo. */
 export async function entrarComo(c: C, ctx: Ctx, u: Usuario, metodo: Metodo, siguiente: unknown): Promise<Entrada> {
@@ -17,10 +22,13 @@ export async function entrarComo(c: C, ctx: Ctx, u: Usuario, metodo: Metodo, sig
   const antes = c.get('yo')
   if (antes) cerrarSesion(ctx, antes.sesion.id, 'nueva entrada')
   const agente = c.req.header('user-agent') ?? null
-  const { sesion, cookie } = crearSesionWeb(ctx, u, { metodo, ip: c.get('ip'), agente })
+  const previa = leerCookie(c, ctx, 'navegador')
+  const navegador = previa && /^[\w-]{20,100}$/.test(previa) ? previa : secreto()
+  const { sesion, cookie } = crearSesionWeb(ctx, u, { metodo, ip: c.get('ip'), agente, navegador })
   ponerCookie(c, ctx, 'sesion', cookie, DURACION.webMaxima / 1000)
+  ponerCookie(c, ctx, 'navegador', navegador, VIDA_NAVEGADOR_S)
   quitarCookie(c, ctx, 'intento')
-  if (esDispositivoNuevo(ctx, u.id, sesion)) {
+  if (esNavegadorNuevo(ctx, u.id, sesion)) {
     await avisar(ctx, () => cartas.dispositivoNuevo(u.correo, familiaDeAgente(agente), fechaTexto(sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
   }
   return { ok: true, ir: siguienteSeguro(siguiente) ?? '/cuenta' }

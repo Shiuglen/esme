@@ -200,9 +200,14 @@ export const MIGRACIONES: string[] = [
   alter table sesiones add column descartado_hash text;
   create index sesiones_descartado on sesiones(descartado_hash);
   `,
-  // 4 (grupo de seguridad: sesiones, tokens y dispositivos): la familia entera de refrescos de cada sesión. Con solo el
-  // anterior, quien robaba uno y lo rotaba dos veces borraba su rastro. Se siembra con lo que ya se sabía.
+  // 4 (grupo de seguridad: sesiones, tokens y dispositivos): la familia entera de refrescos de cada sesión (con solo el
+  // anterior, quien robaba uno y lo rotaba dos veces borraba su rastro; se siembra con lo que ya se sabía), y qué
+  // sesión web escribió cada código de dispositivo (solo esa puede aprobarlo: un código que llega en un enlace no basta),
+  // y la huella del navegador de cada sesión web (una cookie que pone el Faro), para saber si un navegador es nuevo sin
+  // fiarse del User-Agent, que lo escribe quien entra.
   `
+  alter table dispositivos_pendientes add column escrito_por text;
+  alter table sesiones add column navegador text;
   create table refrescos_retirados (
     hash text primary key,
     sesion_id text not null references sesiones(id) on delete cascade,

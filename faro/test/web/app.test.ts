@@ -17,7 +17,8 @@ const GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 /** Conecta una Esme de punta a punta: la app pide código, la persona lo aprueba en el navegador, la app recoge. */
 async function conectar(f: Faro, n: Navegador, datos: Record<string, string> = {}) {
   const pedido = await (await f.pedir('/v1/dispositivo/codigo', form({ cliente: 'esme-escritorio', nombre: 'portátil', sistema: 'linux-x64', edicion: 'esme', version: '0.2.0', instalacion: 'inst_portatil_01', ...datos }))).json() as Record<string, string>
-  const pagina = await n.get(`/conectar?codigo=${pedido.user_code}`)
+  // La persona escribe el código que ve en su Esme (un enlace con el código puesto no basta).
+  const pagina = await n.formulario('/conectar', { codigo: pedido.user_code })
   expect(await pagina.text()).toContain('portátil')
   expect((await n.formulario('/conectar', { codigo: pedido.user_code, decision: 'aprobar' })).status).toBe(200)
   f.avanzar(5_000)
@@ -37,7 +38,9 @@ describe('conectar Esme (RFC 8628)', () => {
     const sondeo = () => f.pedir('/v1/dispositivo/token', form({ grant_type: GRANT, device_code: String(pedido.device_code) }))
     expect(await (await sondeo()).json()).toMatchObject({ error: 'authorization_pending' })
     expect(await (await sondeo()).json()).toMatchObject({ error: 'slow_down' })
-    await n.formulario('/conectar', { codigo: String(pedido.user_code).toLowerCase().replace('-', ' '), decision: 'aprobar' })
+    const escrito = String(pedido.user_code).toLowerCase().replace('-', ' ')
+    await n.formulario('/conectar', { codigo: escrito })
+    await n.formulario('/conectar', { codigo: escrito, decision: 'aprobar' })
     f.avanzar(10_001)
     const t = await (await sondeo()).json() as { access_token: string; refresh_token: string; usuario: { correo: string } }
     expect(t.usuario.correo).toBe('ana@ejemplo.com')

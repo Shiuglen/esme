@@ -145,7 +145,7 @@ function Esperando({ v, abierto }: { v: Extract<VistaCuenta, { estado: 'esperand
     <>
       <p className="m-0 text-xs text-texto-3">Conectar este equipo</p>
       <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">
-        {abierto ? 'Se abrió tu navegador en el Faro: comprueba que ves este mismo código y pulsa «Conectar».' : 'No se pudo abrir el navegador: abre la página del Faro y comprueba que ves este mismo código.'}
+        {abierto ? 'Se abrió tu navegador en el Faro: escribe allí este código (o cópialo y pégalo) y pulsa «Conectar».' : 'No se pudo abrir el navegador: abre la página del Faro y escribe allí este código.'}
       </p>
       <div className="flex flex-wrap items-center gap-3 justify-self-start rounded-4 border border-linea bg-s1/60 py-3 pr-3 pl-5">
         <p className="m-0 font-mono text-[34px] leading-none font-medium tracking-[0.12em] whitespace-nowrap text-texto tabular-nums" aria-label={`Código: ${codigoParaLeer(v.codigo)}`}>{v.codigo}</p>

@@ -82,12 +82,16 @@ describe('entrar con el correo', () => {
 
   it('el correo manda un aviso la primera vez que se entra desde un sitio nuevo', async () => {
     const f = montar()
-    await f.navegador().entrarConCodigo(f, 'ana@ejemplo.com')
+    const n = f.navegador()
+    await n.entrarConCodigo(f, 'ana@ejemplo.com')
     const antes = f.cartero.buzon.length
     await f.navegador().entrarConCodigo(f, 'ana@ejemplo.com')
     expect(f.cartero.buzon.slice(antes).some((c) => /nuevo/i.test(c.asunto))).toBe(false)
-    // Se reconoce el navegador por su familia (Chrome en Linux), no por la IP, que cambia cada día.
-    await f.navegador('203.0.113.200').entrarConCodigo(f, 'ana@ejemplo.com')
+    // Se reconoce el navegador por la cookie que le puso el Faro, no por la IP, que cambia cada día (ni por el
+    // User-Agent, que lo escribe quien entra).
+    const deViaje = f.navegador('203.0.113.200')
+    for (const [k, v] of n.cookies) if (/navegador/.test(k)) deViaje.cookies.set(k, v)
+    await deViaje.entrarConCodigo(f, 'ana@ejemplo.com')
     expect(f.cartero.buzon.slice(antes).some((c) => /nuevo/i.test(c.asunto))).toBe(false)
     await f.navegador('203.0.113.201', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1').entrarConCodigo(f, 'ana@ejemplo.com')
     const aviso = f.cartero.buzon.find((c) => c.para === 'ana@ejemplo.com' && /nuevo/i.test(c.asunto))!

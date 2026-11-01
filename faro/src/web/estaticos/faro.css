@@ -189,7 +189,7 @@ select { appearance: auto; padding-right: 8px; }
 .nota { margin: 0 0 18px; padding: 12px 16px; border-left: 3px solid var(--acento); background: var(--linea); border-radius: 0 var(--r1) var(--r1) 0; font: italic 400 17px/1.5 var(--serif); }
 .codigo-grande { margin: 18px 0; text-align: center; font: 600 clamp(30px, 8vw, 40px)/1 var(--mono); letter-spacing: .14em; }
 .ficha { margin: 0 0 6px; display: grid; gap: 8px; }
-.ficha div { display: grid; grid-template-columns: 76px 1fr; gap: 12px; font-size: 15px; }
+.ficha div { display: grid; grid-template-columns: 84px 1fr; gap: 12px; font-size: 15px; }
 .ficha dt { color: var(--texto-3); } .ficha dd { margin: 0; }
 .promesas { margin: 26px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; color: var(--texto-2); font-size: 14.5px; }
 .promesas strong { color: var(--texto); }

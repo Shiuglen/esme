@@ -62,8 +62,11 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 - **Modo seguro** («sudo»): borrar la cuenta, cambiar papeles, invitar, crear llaves de publicar y tocar versiones exige
   haber entrado hace menos de 10 minutos; si no, `/reautenticar` (passkey o código).
 - **Dispositivo (la app)**: **RFC 8628** (*Device Authorization Grant*). La app pide un código, abre el navegador en
-  `/conectar?codigo=XXXX-XXXX`; tú, con la sesión web, ves el dispositivo («Esme Dev 0.3.0 en Linux, «portátil»») y el
-  código, y pulsas «Conectar». La app sondea y recibe:
+  `/conectar?codigo=XXXX-XXXX`; tú, con la sesión web, **escribes el código que enseña tu Esme** (el que llega puesto en
+  el enlace no se da por bueno: puede ser de otro, §5.4 del RFC), ves lo que el equipo dice ser («dice llamarse
+  «portátil» y ser Esme Dev 0.3.0 en Linux») junto a lo que ve el Faro (IP y hora, con aviso si el código se pidió desde
+  otra red) y pulsas «Conectar». Solo la sesión que escribió el código puede aprobarlo, y una edición, un sistema o una
+  versión que Esme no conoce no se aceptan. La app sondea y recibe:
   - un **token de acceso** JWT EdDSA de 10 minutos (`iss`, `sub`, `aud: "esme"`, `sid`, `papel`, `plan`, `canales`,
     `iat`, `exp`, `jti`), verificable por cualquier servicio de Esme con `/.well-known/jwks.json`;
   - un **token de refresco** opaco que **rota en cada uso**; si alguien usa uno ya cambiado, se revoca la sesión entera
@@ -78,7 +81,9 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 ### 4.3 Lo que hacen todos (y aquí también)
 - **Tu cuenta**: nombre, foto (la de Google/GitHub si la hay), idioma; correo cambiable verificando el nuevo.
 - **Dispositivos y sesiones**: cada uno con sistema, edición, versión, IP aproximada y última vez; cerrar uno o todos.
-- **Aviso de entrada nueva**: un correo cuando se entra desde un navegador o sistema que esa cuenta no había usado.
+- **Aviso de entrada nueva**: un correo cada vez que se conecta una Esme, y cuando se entra desde un navegador que esa
+  cuenta no había usado. Lo nuevo se decide con lo que ve el Faro (una cookie que marca el navegador, o la misma red y
+  el mismo navegador que una sesión de antes), nunca con lo que declara quien entra.
 - **Actividad de seguridad**: lo que pasó en tu cuenta (entradas, passkeys, dispositivos, cambios).
 - **Exportar tus datos** (JSON) y **borrar la cuenta** (en modo seguro; borra en cascada y deja en el registro solo el
   hecho, sin datos personales).
