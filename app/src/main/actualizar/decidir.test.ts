@@ -1,5 +1,6 @@
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { canonico } from './canonico'
 import { comprobarFeed, decidir } from './decidir'
 import { firmarManifiesto, idLlave, type Manifiesto } from './manifiesto'
 
@@ -46,7 +47,15 @@ describe('decidir si una versión se acepta', () => {
     expect(pedir({ llaves: [] })).toMatchObject({ ok: false, motivo: 'firma' })
   })
   it('una versión de la otra edición no se instala aquí', () => {
-    expect(pedir({ respuesta: respuesta({ producto: 'esme-dev', canal: 'dev' }) })).toMatchObject({ ok: false, motivo: 'producto' })
+    const dev = base.ficheros.map((f, i) => ({ ...f, nombre: ['Esme-Dev-0.3.0-x86_64.AppImage', 'Esme-Dev-0.3.0-amd64.deb', 'Esme-Dev-0.3.0-x64.exe'][i] }))
+    expect(pedir({ respuesta: respuesta({ producto: 'esme-dev', canal: 'dev', ficheros: dev }) })).toMatchObject({ ok: false, motivo: 'producto' })
+  })
+  it('una versión de Esme que lleva un instalador de Esme Dev no se acepta, aunque esté firmada', () => {
+    // Lo que salía de «firmar» con las dos ediciones en la misma carpeta: en Windows, electron-updater elegía el de Dev.
+    const ficheros = [...base.ficheros, { nombre: 'Esme-Dev-0.3.0-x64.exe', sha512: sha('d'), sistema: 'win-x64' as const, tamano: 80 }]
+    const texto = canonico({ ...base, ficheros })
+    const r = { manifiesto: texto, firma: sign(null, Buffer.from(texto), llave.privada).toString('base64'), notas: NOTAS }
+    expect(pedir({ respuesta: r, sistema: 'win-x64' })).toMatchObject({ ok: false, motivo: 'firma', detalle: expect.stringMatching(/Esme-Dev-0\.3\.0-x64\.exe/) })
   })
   it('una versión de otro canal no se instala aquí', () => {
     expect(pedir({ canal: 'estable' })).toMatchObject({ ok: false, motivo: 'canal' })

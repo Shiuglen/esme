@@ -34,11 +34,17 @@ describe('el instalador de Esme Dev', () => {
       expect(existsSync(join(APP, dev[s].icon))).toBe(true)
     }
   })
+  it('sale a su propia carpeta: firmar una no se lleva los instaladores de la otra', async () => {
+    const [normal, dev] = await Promise.all([leer('electron-builder.yml'), leer('electron-builder.dev.yml')])
+    expect(normal.directories.output).toBe('dist')
+    expect(dev.directories.output).toBe('dist-dev')
+    expect(dev.directories.buildResources).toBe(normal.directories.buildResources)
+  })
   it('fuera de su identidad, las dos configuraciones son la misma', async () => {
     const [normal, dev] = await Promise.all([leer('electron-builder.yml'), leer('electron-builder.dev.yml')])
     const sinIdentidad = (c: Record<string, any>) => {   // eslint-disable-line @typescript-eslint/no-explicit-any
       const x = structuredClone(c)
-      delete x.extends; delete x.appId; delete x.productName; delete x.extraMetadata; delete x.artifactName
+      delete x.extends; delete x.appId; delete x.productName; delete x.extraMetadata; delete x.artifactName; delete x.directories.output
       delete x.linux.icon; delete x.linux.executableName; delete x.linux.synopsis; delete x.linux.desktop
       delete x.win.icon; delete x.mac.icon; delete x.appImage.artifactName
       return x
