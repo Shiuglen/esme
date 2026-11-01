@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { cn } from '../lib/cn'
 import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type PaginaAbrir, type TipoOpinion, type VistaCuenta } from '../lib/faro'
 import { MarcaEdicion } from '../shell/MarcaEdicion'
-import { codigoParaLeer, nombreCanal, quedan, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
+import { codigoParaLeer, comoConectar, nombreCanal, quedan, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
 
 const PAPEL = { usuario: 'Usuario', probador: 'Probador', equipo: 'Equipo de Esme', creador: 'Creador' } as const
 const PLAN = { gratis: 'Gratis', colaborador: 'Colaborador', pro: 'Pro', equipo: 'Equipo' } as const
@@ -145,7 +145,7 @@ function Esperando({ v, abierto }: { v: Extract<VistaCuenta, { estado: 'esperand
     <>
       <p className="m-0 text-xs text-texto-3">Conectar este equipo</p>
       <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">
-        {abierto ? 'Se abrió tu navegador en el Faro: escribe allí este código (o cópialo y pégalo) y pulsa «Conectar».' : 'No se pudo abrir el navegador: abre la página del Faro y escribe allí este código.'}
+        {comoConectar(abierto)}
       </p>
       <div className="flex flex-wrap items-center gap-3 justify-self-start rounded-4 border border-linea bg-s1/60 py-3 pr-3 pl-5">
         <p className="m-0 font-mono text-[34px] leading-none font-medium tracking-[0.12em] whitespace-nowrap text-texto tabular-nums" aria-label={`Código: ${codigoParaLeer(v.codigo)}`}>{v.codigo}</p>

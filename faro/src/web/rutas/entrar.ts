@@ -87,7 +87,10 @@ export function rutasEntrar(ctx: Ctx) {
     const r1 = consumirEnlace(ctx, (await formulario(c)).t ?? '')
     if (!r1.ok) return c.redirect('/entrar?aviso=caducado', 303)
     const { usuario } = obtenerOCrear(ctx, r1.correo, { ip: c.get('ip'), via: 'enlace' })
-    const e = await entrarComo(c, ctx, usuario, 'enlace', r1.siguiente)
+    // Adónde ir después lo eligió quien pidió el código, que puede no ser quien abre el correo: solo se sigue en el
+    // navegador que lo pidió (trae la cookie de ese intento). Abierto en otro, se entra igual, pero a la cuenta.
+    const siguiente = leerCookie(c, ctx, 'intento') === r1.id ? r1.siguiente : null
+    const e = await entrarComo(c, ctx, usuario, 'enlace', siguiente)
     return e.ok ? c.redirect(e.ir, 303) : c.html(v.mensaje({ titulo: 'No puedes entrar', antes: 'Tu cuenta', texto: e.motivo, tipo: 'mal' }), 403)
   })
 
