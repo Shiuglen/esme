@@ -1,8 +1,8 @@
-// Entrar con Google o GitHub: código de autorización con PKCE y `state` (y `nonce` en Google), todo atado a una
-// ceremonia de este navegador. Se enlaza con una cuenta del mismo correo solo si el proveedor lo da por verificado:
+// Entrar con Google, Apple o GitHub: código de autorización con `state` (y `nonce` en Google y Apple; PKCE en Google y
+// GitHub, que lo admiten; Apple exige en su lugar un client_secret firmado), todo atado a una ceremonia de este navegador. Se enlaza con una cuenta del mismo correo solo si el proveedor lo da por verificado:
 // un correo sin verificar en otro sitio no abre la puerta de nadie aquí.
 import { createHash } from 'node:crypto'
-import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose'
 import { ejecutar, enTransaccion, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { igualSeguro, secreto } from '../nucleo/azar.ts'
@@ -10,12 +10,14 @@ import { crearCeremonia, gastarCeremoniaSi } from './passkeys.ts'
 import { anotar } from './registro.ts'
 import { normalizarCorreo, obtenerOCrear, porCorreo, porId, type Usuario } from './usuarios.ts'
 
-export type ProveedorId = 'google' | 'github'
+export type ProveedorId = 'google' | 'apple' | 'github'
 export type Perfil = { sujeto: string; correo: string | null; verificado: boolean; nombre: string; avatar: string | null }
-export const NOMBRES: Record<ProveedorId, string> = { google: 'Google', github: 'GitHub' }
+export const NOMBRES: Record<ProveedorId, string> = { google: 'Google', apple: 'Apple', github: 'GitHub' }
+/** En este orden salen los botones: los dos que tiene casi todo el mundo, y GitHub para quien programa. */
+export const PROVEEDORES: readonly ProveedorId[] = ['google', 'apple', 'github']
 
-const conf = (ctx: Ctx, p: ProveedorId) => (p === 'google' ? ctx.config.google : ctx.config.github)
-export const activos = (ctx: Ctx): ProveedorId[] => (['google', 'github'] as const).filter((p) => conf(ctx, p))
+const conf = (ctx: Ctx, p: ProveedorId) => ctx.config[p]
+export const activos = (ctx: Ctx): ProveedorId[] => PROVEEDORES.filter((p) => conf(ctx, p))
 const vuelta = (ctx: Ctx, p: ProveedorId) => `${ctx.config.url}/entrar/${p}/vuelta`
 const retoPkce = (v: string) => createHash('sha256').update(v).digest('base64url')
 
@@ -25,7 +27,14 @@ export function empezar(ctx: Ctx, p: ProveedorId, o: { siguiente: string | null;
   if (!c) throw new Error(`${NOMBRES[p]} no está configurado en este Faro.`)
   const state = secreto(), verificador = secreto(48), nonce = secreto()
   const ceremonia = crearCeremonia(ctx, `oauth-${p}`, state, o.enlazarA ?? null, { verificador, nonce, siguiente: o.siguiente })
-  const q = new URLSearchParams({ client_id: c.id, redirect_uri: vuelta(ctx, p), response_type: 'code', state, code_challenge: retoPkce(verificador), code_challenge_method: 'S256' })
+  const q = new URLSearchParams({ client_id: c.id, redirect_uri: vuelta(ctx, p), response_type: 'code', state })
+  if (p === 'apple') {
+    // Apple solo da el nombre y el correo si la vuelta es un POST (form_post). No admite PKCE: lo que prueba que el
+    // código es para este Faro es el client_secret, firmado con su llave al cambiarlo.
+    q.set('response_mode', 'form_post'); q.set('scope', 'name email'); q.set('nonce', nonce)
+    return { url: `https://appleid.apple.com/auth/authorize?${q}`, ceremonia }
+  }
+  q.set('code_challenge', retoPkce(verificador)); q.set('code_challenge_method', 'S256')
   if (p === 'google') { q.set('scope', 'openid email profile'); q.set('nonce', nonce); q.set('prompt', 'select_account') }
   else q.set('scope', 'read:user user:email')
   const base = p === 'google' ? 'https://accounts.google.com/o/oauth2/v2/auth' : 'https://github.com/login/oauth/authorize'
@@ -36,18 +45,20 @@ export function empezar(ctx: Ctx, p: ProveedorId, o: { siguiente: string | null;
 export type Vuelta = { ok: true; perfil: Perfil; enlazarA: string | null; siguiente: string | null } | { ok: false; motivo: string; ajena?: true }
 
 /** Lo que vuelve del proveedor: comprueba el state, cambia el código por la identidad y la lee. */
-export async function terminar(ctx: Ctx, p: ProveedorId, ceremoniaId: string | undefined, q: { code?: string; state?: string; error?: string }): Promise<Vuelta> {
+export async function terminar(ctx: Ctx, p: ProveedorId, ceremoniaId: string | undefined, q: { code?: string; state?: string; error?: string; nombre?: string }): Promise<Vuelta> {
   // Primero el state: sin él, la dirección la pudo escribir cualquiera (otro sitio que navega esta pestaña). Nada de
   // ella se enseña (ni su ?error=) y la ceremonia no se gasta: no corta la entrada que está en curso.
   const c = gastarCeremoniaSi(ctx, ceremoniaId, `oauth-${p}`, (x) => !!q.state && igualSeguro(q.state, x.reto))
   if (c === 'no-casa') return { ok: false, motivo: 'La respuesta no es de la entrada que empezaste.', ajena: true }
   if (!c) return { ok: false, motivo: 'La entrada caducó o se abrió en otro navegador. Vuelve a intentarlo.' }
   // El error del proveedor se dice con un texto fijo: el valor de la dirección nunca se pinta en la página.
-  if (q.error) return { ok: false, motivo: q.error === 'access_denied' ? `Cancelaste la entrada con ${NOMBRES[p]}.` : `${NOMBRES[p]} no completó la entrada. Vuelve a intentarlo.` }
+  if (q.error) return { ok: false, motivo: q.error === 'access_denied' || q.error === 'user_cancelled_authorize' ? `Cancelaste la entrada con ${NOMBRES[p]}.` : `${NOMBRES[p]} no completó la entrada. Vuelve a intentarlo.` }
   if (!q.code) return { ok: false, motivo: `${NOMBRES[p]} no devolvió el código.` }
   const d = c.datosObj as { verificador: string; nonce: string; siguiente: string | null }
   try {
-    const perfil = p === 'google' ? await perfilGoogle(ctx, q.code, d.verificador, d.nonce) : await perfilGithub(ctx, q.code, d.verificador)
+    const perfil = p === 'google' ? await perfilGoogle(ctx, q.code, d.verificador, d.nonce)
+      : p === 'apple' ? await perfilApple(ctx, q.code, d.nonce, q.nombre ?? '')
+        : await perfilGithub(ctx, q.code, d.verificador)
     return { ok: true, perfil, enlazarA: c.usuario_id, siguiente: d.siguiente }
   } catch (e) {
     return { ok: false, motivo: `No se pudo terminar la entrada con ${NOMBRES[p]}: ${e instanceof Error ? e.message : String(e)}` }
@@ -72,6 +83,36 @@ async function perfilGoogle(ctx: Ctx, code: string, verificador: string, nonce: 
     sujeto: payload.sub, correo: normalizarCorreo(payload.email), verificado: payload.email_verified === true,
     nombre: String(payload.name ?? '').slice(0, 80), avatar: typeof payload.picture === 'string' && payload.picture.startsWith('https://') ? payload.picture : null,
   }
+}
+
+let llavesApple: ReturnType<typeof createRemoteJWKSet> | null = null
+
+/** El client_secret de Apple: un JWT que el Faro firma con la llave .p8 del equipo cada vez que cambia un código. Dura
+ * cinco minutos (Apple acepta hasta seis meses; aquí no hace falta guardarlo). */
+async function secretoApple(ctx: Ctx): Promise<string> {
+  const a = ctx.config.apple!
+  const t = Math.floor(ctx.ahora() / 1000)
+  return new SignJWT({}).setProtectedHeader({ alg: 'ES256', kid: a.llaveId }).setIssuer(a.equipo).setSubject(a.id)
+    .setAudience('https://appleid.apple.com').setIssuedAt(t).setExpirationTime(t + 300).sign(a.llave)
+}
+
+/** Apple no da el nombre en su token: llega una sola vez, la primera, en el formulario de la vuelta (`nombre`). Se usa
+ * para la cuenta nueva y nada más. El correo y si está verificado salen del id_token, nunca del formulario. */
+async function perfilApple(ctx: Ctx, code: string, nonce: string, nombre: string): Promise<Perfil> {
+  const a = ctx.config.apple!
+  const r = await ctx.fetch('https://appleid.apple.com/auth/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    body: new URLSearchParams({ client_id: a.id, client_secret: await secretoApple(ctx), code, grant_type: 'authorization_code', redirect_uri: vuelta(ctx, 'apple') }),
+  })
+  const t = (await r.json().catch(() => ({}))) as { id_token?: string; error?: string }
+  if (!r.ok || !t.id_token) throw new Error(t.error ?? `respondió ${r.status}`)
+  const llaves = ctx.llavesApple ?? (llavesApple ??= createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys')))
+  const { payload } = await jwtVerify(t.id_token, llaves, { issuer: 'https://appleid.apple.com', audience: a.id, currentDate: new Date(ctx.ahora()) })
+  if (payload.nonce !== nonce) throw new Error('el nonce no coincide')
+  if (typeof payload.sub !== 'string') throw new Error('sin sujeto')
+  // Apple manda los booleanos como texto («true») o como booleanos, según el caso.
+  const verificado = payload.email_verified === true || payload.email_verified === 'true'
+  return { sujeto: payload.sub, correo: normalizarCorreo(payload.email), verificado, nombre: nombre.trim().slice(0, 80), avatar: null }
 }
 
 async function perfilGithub(ctx: Ctx, code: string, verificador: string): Promise<Perfil> {

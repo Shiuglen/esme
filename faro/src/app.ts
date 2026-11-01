@@ -58,7 +58,7 @@ export function crearApp(ctx: Ctx) {
   // De aquí para abajo, la web: formularios del propio Faro y la sesión por cookie.
   app.use('*', soloMismoOrigen(ctx))
   app.use('*', quienEres(ctx))
-  app.get('/', (c) => c.html(inicio({ usuario: c.get('yo')?.usuario ?? null, establePublico: ctx.config.establePublico, google: !!ctx.config.google, github: !!ctx.config.github })))
+  app.get('/', (c) => c.html(inicio({ usuario: c.get('yo')?.usuario ?? null, establePublico: ctx.config.establePublico, google: !!ctx.config.google, apple: !!ctx.config.apple, github: !!ctx.config.github })))
   // Volver al modo seguro (bien o mal) queda en el registro.
   app.use('/reautenticar/passkey', anotarModoSeguro(ctx, 'passkey'))
   app.use('/reautenticar/codigo', anotarModoSeguro(ctx, 'codigo'))

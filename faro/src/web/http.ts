@@ -107,9 +107,14 @@ export function mismoOrigen(c: Context, ctx: Ctx): boolean {
   return c.req.header('sec-fetch-site') === 'same-origin'
 }
 
+/** La única petición que puede llegar de otro sitio: la vuelta de Apple (un POST desde appleid.apple.com). Su ruta
+ * no lee cookies ni escribe nada: solo la pasa a un GET del propio Faro (rutas/entrar.ts). */
+const VUELTA_APPLE = '/entrar/apple/vuelta'
+
 export function soloMismoOrigen(ctx: Ctx): MiddlewareHandler<Entorno> {
   return async (c, next) => {
-    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && !mismoOrigen(c, ctx)) return c.text('Petición de otro sitio: rechazada.', 403)
+    const deFuera = c.req.method === 'POST' && c.req.path === VUELTA_APPLE && !!ctx.config.apple
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && !deFuera && !mismoOrigen(c, ctx)) return c.text('Petición de otro sitio: rechazada.', 403)
     await next()
   }
 }

@@ -14,7 +14,7 @@ export const DURACION = {
   modoSeguro: 10 * 60_000,
 }
 
-export type Metodo = 'correo' | 'enlace' | 'passkey' | 'google' | 'github' | 'invitacion' | 'dispositivo'
+export type Metodo = 'correo' | 'enlace' | 'passkey' | 'google' | 'apple' | 'github' | 'invitacion' | 'dispositivo'
 export type Sesion = {
   id: string; usuario_id: string; tipo: 'web' | 'dispositivo'; secreto_hash: string; anterior_hash: string | null; rotado_en: number | null; descartado_hash: string | null
   metodo: Metodo; creada_en: number; usada_en: number; autenticada_en: number; expira_en: number

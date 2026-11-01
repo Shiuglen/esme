@@ -181,7 +181,20 @@ select { appearance: auto; padding-right: 8px; }
 .boton-ancho { width: 100%; }
 .boton-pequeno { min-height: 36px; padding: 6px 12px; font-size: 13.5px; border-radius: var(--r1); }
 .boton[disabled] { opacity: .55; cursor: progress; }
-.boton-proveedor { flex: 1 1 140px; }
+/* Los botones de Google y Apple, con los colores que piden sus guías de marca (Apple: negro de día y blanco de
+   noche; Google: blanco con borde gris de día y gris oscuro de noche). GitHub, como un botón más. Todos del mismo tamaño. */
+.pila-proveedores { display: grid; gap: 10px; }
+.boton-proveedor { justify-content: center; position: relative; }
+.boton-google { background: #fff; color: #1f1f1f; border-color: #747775; }
+.boton-google:hover { background: #f8f8f8; border-color: #747775; }
+.boton-apple { background: #000; color: #fff; border-color: #000; }
+.boton-apple:hover { background: #1d1d1f; border-color: #1d1d1f; }
+@media (prefers-color-scheme: dark) {
+  .boton-google { background: #131314; color: #e3e3e3; border-color: #8e918f; }
+  .boton-google:hover { background: #1f1f20; border-color: #8e918f; }
+  .boton-apple { background: #fff; color: #000; border-color: #fff; }
+  .boton-apple:hover { background: #ececee; border-color: #ececee; }
+}
 .fila-botones { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .fila-botones-ancha > * { flex: 1 1 160px; }
 .separador { display: flex; align-items: center; gap: 12px; color: var(--texto-3); font-size: 13px; margin: 4px 0; }

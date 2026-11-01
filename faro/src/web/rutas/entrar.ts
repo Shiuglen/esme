@@ -1,4 +1,4 @@
-// Entrar y salir: código por correo (y su enlace), passkey, Google y GitHub, volver a demostrar quién eres e
+// Entrar y salir: código por correo (y su enlace), passkey, Google, Apple y GitHub, volver a demostrar quién eres e
 // invitaciones. Las respuestas no dicen si un correo tiene cuenta: el alta es abierta y el código llega igual.
 import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
@@ -121,14 +121,14 @@ export function rutasEntrar(ctx: Ctx) {
     return e.ok ? c.json({ ir: e.ir }) : c.json({ error: 'suspendida', mensaje: e.motivo }, 403)
   })
 
-  // ——— Google y GitHub ———
+  // ——— Google, Apple y GitHub ———
   const proveedor = (p: string): ProveedorId | null => (proveedores() as string[]).includes(p) ? p as ProveedorId : null
 
-  /** Una cuenta de Google o GitHub se acaba de enlazar a `u` (a mano o por su correo verificado): se le avisa por correo. */
+  /** Una cuenta de Google, Apple o GitHub se acaba de enlazar a `u` (a mano o por su correo verificado): se le avisa por correo. */
   const avisarEnlace = (u: Usuario, p: ProveedorId, perfil: Perfil) =>
     avisar(ctx, () => cartas.identidadEnlazada(u.correo, NOMBRES[p], perfil.correo, `${ctx.config.url}/cuenta#entrar`))
 
-  r.get('/entrar/:p{(?:google|github)}', (c) => {
+  r.get('/entrar/:p{(?:google|apple|github)}', (c) => {
     const p = proveedor(c.req.param('p'))
     if (!p) return c.redirect('/entrar', 303)
     const siguiente = siguienteSeguro(c.req.query('siguiente'))
@@ -140,10 +140,28 @@ export function rutasEntrar(ctx: Ctx) {
     return c.redirect(url, 302)
   })
 
-  r.get('/entrar/:p{(?:google|github)}/vuelta', async (c) => {
+  // Apple vuelve con un POST desde appleid.apple.com (form_post: es la única forma de que dé el nombre). Ese POST no
+  // trae las cookies del Faro (SameSite=Lax), así que aquí no se comprueba nada: solo se pasa lo que manda Apple al GET
+  // de la vuelta, que sí las trae y lo comprueba todo, como con Google. Por eso este POST puede venir de otro sitio
+  // (http.ts lo deja pasar): no lee cookies, no escribe nada y no hace nada que no haga ya ese GET, que cualquier
+  // página puede abrir. Solo viajan los campos de Apple, acotados; del `user` (JSON) solo el nombre: el correo sale
+  // del id_token, que va firmado.
+  r.post('/entrar/apple/vuelta', async (c) => {
+    const f = await formulario(c)
+    const q = new URLSearchParams()
+    const campo = (k: string, max: number) => { const x = f[k]; if (typeof x === 'string' && x && x.length <= max) q.set(k, x) }
+    campo('code', 2048); campo('state', 256); campo('error', 64)
+    const nombre = nombreDeApple(f.user)
+    if (nombre) q.set('nombre', nombre)
+    return c.redirect(`/entrar/apple/vuelta?${q}`, 303)
+  })
+
+  r.get('/entrar/:p{(?:google|apple|github)}/vuelta', async (c) => {
     const p = proveedor(c.req.param('p'))
     if (!p) return c.redirect('/entrar', 303)
-    const vuelta = await terminar(ctx, p, leerCookie(c, ctx, 'ceremonia'), { code: c.req.query('code'), state: c.req.query('state'), error: c.req.query('error') })
+    const vuelta = await terminar(ctx, p, leerCookie(c, ctx, 'ceremonia'), {
+      code: c.req.query('code'), state: c.req.query('state'), error: c.req.query('error'), ...(p === 'apple' ? { nombre: c.req.query('nombre') } : {}),
+    })
     // Una vuelta sin el state de la ceremonia no es de ella: la cookie se queda para la vuelta de verdad.
     if (vuelta.ok || !vuelta.ajena) quitarCookie(c, ctx, 'ceremonia')
     const fallo = (motivo: string, status: 400 | 403 | 409 = 400) => c.html(v.entrar({ siguiente: null, proveedores: proveedores(), error: motivo }), status)
@@ -252,4 +270,14 @@ export function rutasEntrar(ctx: Ctx) {
   })
 
   return r
+}
+
+/** El nombre del `user` que manda Apple la primera vez: `{"name":{"firstName":"Ana","lastName":"García"}}`. */
+export function nombreDeApple(user: unknown): string {
+  if (typeof user !== 'string' || user.length > 4096) return ''
+  try {
+    const n = (JSON.parse(user) as { name?: { firstName?: unknown; lastName?: unknown } }).name
+    const partes = [n?.firstName, n?.lastName].filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean)
+    return partes.join(' ').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80)
+  } catch { return '' }
 }
