@@ -27,11 +27,20 @@ export function crearCeremonia(ctx: Ctx, tipo: string, reto: string, usuario: st
 
 /** Saca la ceremonia y la borra: un reto no se puede usar dos veces, ni aunque falle la primera. */
 export function gastarCeremonia(ctx: Ctx, id: string | undefined | null, tipo: string): (Ceremonia & { datosObj: Record<string, unknown> }) | null {
+  const g = gastarCeremoniaSi(ctx, id, tipo, () => true)
+  return g === 'no-casa' ? null : g
+}
+
+/** Como gastarCeremonia, pero solo si `casa` la reconoce (el `state` de OAuth). Si no casa, la deja viva: una petición
+ *  que no sabe el reto no es de esta ceremonia, y no puede cortar la entrada que está en curso en este navegador. */
+export function gastarCeremoniaSi(ctx: Ctx, id: string | undefined | null, tipo: string, casa: (c: Ceremonia) => boolean): (Ceremonia & { datosObj: Record<string, unknown> }) | 'no-casa' | null {
   if (!id) return null
   return enTransaccion(ctx.db, () => {
     const c = uno<Ceremonia>(ctx.db, 'select * from ceremonias where id = ?', id)
+    const viva = !!c && c.tipo === tipo && ctx.ahora() < c.expira_en
+    if (viva && !casa(c)) return 'no-casa'
     if (c) ejecutar(ctx.db, 'delete from ceremonias where id = ?', id)
-    if (!c || c.tipo !== tipo || ctx.ahora() >= c.expira_en) return null
+    if (!c || !viva) return null
     return { ...c, datosObj: JSON.parse(c.datos) as Record<string, unknown> }
   })
 }

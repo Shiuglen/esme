@@ -34,7 +34,11 @@ export const LIMITES = {
   dispositivoPorIp: { max: 10, ventanaMs: 600_000 },
   conectarPorUsuario: { max: 10, ventanaMs: 600_000 },
   opinionesPorUsuario: { max: 20, ventanaMs: 3_600_000 },
+  // Pedir opciones de passkey (el autorrelleno de /entrar lo hace en cada carga) y entrar con ella cuentan aparte: lo
+  // primero no gasta el cupo de lo segundo detrás de un NAT compartido.
   passkeyPorIp: { max: 30, ventanaMs: 600_000 },
+  passkeyEntrarPorIp: { max: 30, ventanaMs: 600_000 },
+  passkeyAltaPorIp: { max: 20, ventanaMs: 600_000 },
   oauthPorIp: { max: 30, ventanaMs: 600_000 },
   refrescoPorIp: { max: 120, ventanaMs: 600_000 },
   actualizacionesPorIp: { max: 120, ventanaMs: 600_000 },

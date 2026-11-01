@@ -213,4 +213,15 @@ export const MIGRACIONES: string[] = [
     hasta integer not null
   );
   `,
+  // 5 (grupo de cuentas y entrada, revisión de seguridad del 31-oct): cuántas entradas fallidas lleva cada hora, para
+  // anotarlas una a una solo hasta un tope; pasado el tope, una sola fila del registro (resumen_id) cuenta las demás.
+  `
+  create table topes_registro (
+    evento text not null,
+    hora integer not null,
+    cuenta integer not null,
+    resumen_id integer,
+    primary key (evento, hora)
+  ) without rowid;
+  `,
 ]
