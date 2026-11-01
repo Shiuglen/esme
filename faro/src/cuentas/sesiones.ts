@@ -20,6 +20,8 @@ export type Sesion = {
   metodo: Metodo; creada_en: number; usada_en: number; autenticada_en: number; expira_en: number
   ip: string | null; agente: string | null; nombre: string | null; sistema: string | null; edicion: string | null
   version: string | null; instalacion: string | null; revocada_en: number | null; motivo: string | null
+  /** Solo en la web: la huella (SHA-256) de la cookie que marca el navegador. */
+  navegador: string | null
 }
 export type DatosDispositivo = { nombre?: string | null; sistema?: string | null; edicion?: string | null; version?: string | null; instalacion?: string | null }
 
@@ -41,11 +43,12 @@ export function familiaDeAgente(ua: string | null | undefined): string {
   return nav && so ? `${nav} en ${so}` : nav ?? (so ? `un navegador en ${so}` : 'un navegador sin nombre')
 }
 
-export function crearSesionWeb(ctx: Ctx, u: Usuario, o: { metodo: Metodo; ip?: string | null; agente?: string | null }): { sesion: Sesion; cookie: string } {
+/** Abre una sesión web. `navegador` es el valor de la cookie que marca este navegador (en la base solo su huella). */
+export function crearSesionWeb(ctx: Ctx, u: Usuario, o: { metodo: Metodo; ip?: string | null; agente?: string | null; navegador?: string | null }): { sesion: Sesion; cookie: string } {
   const valor = secreto(), ahora = ctx.ahora(), id = nuevoId('s')
-  ejecutar(ctx.db, `insert into sesiones (id, usuario_id, tipo, secreto_hash, metodo, creada_en, usada_en, autenticada_en, expira_en, ip, agente)
-    values (?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?)`, id, u.id, sha256(valor), o.metodo, ahora, ahora, ahora, ahora + DURACION.webMaxima,
-  o.ip ?? null, (o.agente ?? '').slice(0, 300) || null)
+  ejecutar(ctx.db, `insert into sesiones (id, usuario_id, tipo, secreto_hash, metodo, creada_en, usada_en, autenticada_en, expira_en, ip, agente, navegador)
+    values (?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, u.id, sha256(valor), o.metodo, ahora, ahora, ahora, ahora + DURACION.webMaxima,
+  o.ip ?? null, (o.agente ?? '').slice(0, 300) || null, o.navegador ? sha256(o.navegador) : null)
   anotar(ctx, 'entro', { usuario: u.id, ip: o.ip, datos: { metodo: o.metodo, donde: familiaDeAgente(o.agente) } })
   return { sesion: porIdSesion(ctx, id)!, cookie: valor }
 }
@@ -165,12 +168,25 @@ export function sesionesDe(ctx: Ctx, usuario: string): Sesion[] {
   return todos<Sesion>(ctx.db, 'select * from sesiones where usuario_id = ? and revocada_en is null order by usada_en desc', usuario).filter((s) => vigente(s, ahora))
 }
 
-/** ¿Es la primera vez que esta cuenta entra desde este navegador o este equipo? (para avisar por correo). La primera
- *  sesión de una cuenta no avisa: es el alta. */
-export function esDispositivoNuevo(ctx: Ctx, usuario: string, actual: Sesion): boolean {
+/** ¿Es la primera vez que esta cuenta entra desde este navegador? (para avisar por correo). La primera sesión de una
+ *  cuenta no avisa: es el alta. Solo para la web: cada Esme que se conecta avisa siempre (lo que dice de sí misma lo
+ *  elige quien pide el código, así que no sirve para saber si es nueva).
+ *  Se decide con lo que ve el Faro, no con el User-Agent (que lo escribe quien entra): el navegador es conocido si trae
+ *  la cookie de un navegador donde ya entraste, o si entra desde la misma red (la IP recortada) que una sesión de antes
+ *  y con el mismo navegador (una ventana privada en casa). Quien copia tu User-Agent desde otra red recibe su aviso. */
+export function esNavegadorNuevo(ctx: Ctx, usuario: string, actual: Sesion): boolean {
   const antes = todos<Sesion>(ctx.db, 'select * from sesiones where usuario_id = ? and id != ?', usuario, actual.id)
   if (!antes.length) return false
-  if (actual.tipo === 'dispositivo') return !antes.some((s) => s.tipo === 'dispositivo' && ((actual.instalacion && s.instalacion === actual.instalacion) || (s.sistema === actual.sistema && s.edicion === actual.edicion)))
-  const huella = familiaDeAgente(actual.agente)
-  return !antes.some((s) => s.tipo === 'web' && familiaDeAgente(s.agente) === huella)
+  const web = antes.filter((s) => s.tipo === 'web')
+  if (actual.navegador && web.some((s) => s.navegador === actual.navegador)) return false
+  const red = redAproximada(actual.ip), huella = familiaDeAgente(actual.agente)
+  return !(red && web.some((s) => redAproximada(s.ip) === red && familiaDeAgente(s.agente) === huella))
+}
+
+/** La red de una IP, para comparar: 203.0.113.42 → 203.0.113; una IPv6, sus tres primeros grupos. Sin IP, null. */
+export function redAproximada(ip: string | null | undefined): string | null {
+  const limpia = ip && ip !== 'desconocida' ? ip.replace(/^::ffff:/i, '') : null
+  if (!limpia) return null
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(limpia)) return limpia.replace(/\.\d+$/, '')
+  return limpia.includes(':') ? limpia.toLowerCase().split(':').slice(0, 3).join(':') : limpia
 }

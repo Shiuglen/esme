@@ -16,7 +16,7 @@ type Tokens = { access_token: string; refresh_token: string }
 
 async function conectar(f: Faro, n: Navegador): Promise<Tokens> {
   const pedido = await (await f.pedir('/v1/dispositivo/codigo', form({ cliente: 'esme-escritorio', nombre: 'portátil', sistema: 'linux-x64', edicion: 'esme', version: '0.2.0', instalacion: 'inst_portatil_01' }))).json() as Record<string, string>
-  expect((await n.get(`/conectar?codigo=${pedido.user_code}`)).status).toBe(200)
+  expect((await n.formulario('/conectar', { codigo: pedido.user_code })).status).toBe(200)
   expect((await n.formulario('/conectar', { codigo: pedido.user_code, decision: 'aprobar' })).status).toBe(200)
   f.avanzar(5_000)
   const r = await f.pedir('/v1/dispositivo/token', form({ grant_type: GRANT, device_code: pedido.device_code }))

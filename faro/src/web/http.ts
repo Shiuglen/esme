@@ -4,14 +4,14 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import type { Ctx } from '../contexto.ts'
 import { comprobarAcceso } from '../cuentas/tokens.ts'
-import { enModoSeguro, leerSesionPorId, leerSesionWeb, type Sesion } from '../cuentas/sesiones.ts'
+import { enModoSeguro, leerSesionPorId, leerSesionWeb, redAproximada, type Sesion } from '../cuentas/sesiones.ts'
 import type { Usuario } from '../cuentas/usuarios.ts'
 
 export type Yo = { usuario: Usuario; sesion: Sesion }
 export type Entorno = { Variables: { yo?: Yo; ip: string } }
 export type C = Context<Entorno>
 
-export const COOKIES = { sesion: 'faro_sesion', intento: 'faro_intento', ceremonia: 'faro_ceremonia' } as const
+export const COOKIES = { sesion: 'faro_sesion', intento: 'faro_intento', ceremonia: 'faro_ceremonia', navegador: 'faro_navegador' } as const
 type NombreCookie = keyof typeof COOKIES
 
 /** Con https, `__Host-`: el navegador exige Secure, ruta / y ningún Domain (nadie de un subdominio puede pisarla). */
@@ -34,9 +34,19 @@ export function ipDe(c: Context, ctx: Ctx): string {
   return env?.incoming?.socket?.remoteAddress ?? 'desconocida'
 }
 
-/** La IP recortada para enseñarla (de 203.0.113.42 a 203.0.113.x): basta para reconocerse, no para localizar. */
-export const ipAproximada = (ip: string | null | undefined) =>
-  !ip ? null : /^\d+\.\d+\.\d+\.\d+$/.test(ip) ? ip.replace(/\.\d+$/, '.x') : ip.includes(':') ? `${ip.split(':').slice(0, 3).join(':')}:…` : ip
+/** La IP recortada para enseñarla (de 203.0.113.42 a 203.0.113.x): basta para reconocerse, no para localizar. Una IPv4
+ *  escrita como IPv6 (::ffff:203.0.113.42) se enseña como IPv4. */
+export const ipAproximada = (ip: string | null | undefined) => {
+  if (!ip) return null
+  const v4 = ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '')
+  return /^\d+\.\d+\.\d+\.\d+$/.test(v4) ? v4.replace(/\.\d+$/, '.x') : v4.includes(':') ? `${v4.split(':').slice(0, 3).join(':')}:…` : v4
+}
+
+/** Si dos IP parecen de la misma red (`redAproximada`). Si alguna no se sabe, no se puede decir que no. */
+export function mismaRed(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = redAproximada(a), y = redAproximada(b)
+  return !x || !y || x === y
+}
 
 export function cabeceras(ctx: Ctx): MiddlewareHandler<Entorno> {
   return async (c, next) => {
