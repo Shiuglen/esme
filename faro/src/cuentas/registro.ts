@@ -102,3 +102,11 @@ export function registroPanel(ctx: Ctx, o: { ver: VistaRegistro; evento?: Evento
   if (hay) filas.pop()
   return { filas, siguiente: hay ? filas[filas.length - 1].id : null }
 }
+
+/** Los cambios de papel, plan o estado que una cuenta hizo a otras (desde el panel), los más nuevos primero, con cómo
+ *  está hoy cada una. Al quitar o suspender a un creador robado, cada cuenta que subió o reactivó es una puerta de
+ *  vuelta, y cada una que suspendió, alguien a quien quizá hay que devolver la entrada. */
+export const cambiosHechosPor = (ctx: Ctx, actor: string) =>
+  todos<{ evento: 'papel_cambiado' | 'plan_cambiado' | 'estado_cambiado'; datos: string; creado_en: number; usuario_id: string; correo: string; papel: string; plan: string; estado: string }>(ctx.db,
+    `select r.evento, r.datos, r.creado_en, r.usuario_id, u.correo, u.papel, u.plan, u.estado from registro r join usuarios u on u.id = r.usuario_id
+    where r.evento in ('papel_cambiado', 'plan_cambiado', 'estado_cambiado') and r.actor_id = ? and r.usuario_id <> ? order by r.id desc limit 200`, actor, actor)
