@@ -3,7 +3,7 @@
 import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
 import { cifras } from '../../cifras/cifras.ts'
-import { invitacionesRecientes, invitar } from '../../cuentas/invitaciones.ts'
+import { anularInvitacion, invitacionesRecientes, invitar } from '../../cuentas/invitaciones.ts'
 import { crearLlave, llaves, revocarLlave } from '../../cuentas/llaves-api.ts'
 import { esEvento, registroPanel, type VistaRegistro } from '../../cuentas/registro.ts'
 import { cambiarEstado, cambiarPapel, cambiarPlan, PAPELES, PLANES, porId, type Papel, type Plan, type Usuario } from '../../cuentas/usuarios.ts'
@@ -51,6 +51,13 @@ export function rutasPanel(ctx: Ctx) {
     const f = await formulario(c)
     const r1 = await invitar(ctx, { correo: f.correo, papel: f.papel, nota: f.nota }, c.get('yo')!.usuario, c.get('ip')).catch(() => ({ ok: false as const, motivo: 'correo' }))
     return c.redirect(`/panel/invitaciones?aviso=${r1.ok ? 'invitada' : 'invitacion-mal'}`, 303)
+  })
+
+  // Una invitación mandada por error (o por quien robó la sesión del creador) se anula antes de que alguien la use.
+  r.post('/panel/invitaciones/:id/anular', seguro, (c) => {
+    const yo = c.get('yo')!
+    const hecho = anularInvitacion(ctx, c.req.param('id'), yo.usuario.id, yo.usuario.id, c.get('ip'))
+    return c.redirect(`/panel/invitaciones?aviso=${hecho ? 'anulada' : 'anulada-mal'}`, 303)
   })
 
   // ——— Versiones ———

@@ -152,6 +152,7 @@ const QUE: Record<string, (d: Record<string, unknown>) => string> = {
   estado_cambiado: (d) => (d.estado === 'suspendida' ? 'Se suspendió tu cuenta' : 'Se reactivó tu cuenta'),
   invitacion_usada: () => 'Aceptaste una invitación',
   invitacion_creada: (d) => `Invitaste a ${d.correo}`,
+  invitacion_anulada: (d) => `Se anuló la invitación a ${d.correo}`,
   datos_exportados: () => 'Descargaste tus datos',
   llave_jwt_rotada: () => 'Se rotó la llave de los tokens',
 }

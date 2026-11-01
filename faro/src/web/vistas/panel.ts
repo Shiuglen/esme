@@ -132,7 +132,12 @@ export function personas(b: Base & { lista: (Usuario & { dispositivos: number })
 // ——— Invitaciones ———
 
 export function invitaciones(b: Base & { lista: Invitacion[] }): H {
-  const estado = (i: Invitacion) => (i.usada_en ? `usada ${hace(i.usada_en, b.ahora)}` : b.ahora >= i.expira_en ? 'caducada' : `pendiente (caduca ${hace(i.expira_en, b.ahora).replace('hace ', 'en ')})`)
+  const estado = (i: Invitacion) => (i.usada_en ? `usada ${hace(i.usada_en, b.ahora)}` : i.anulada_en ? `anulada ${hace(i.anulada_en, b.ahora)}`
+    : b.ahora >= i.expira_en ? 'caducada' : `pendiente (caduca ${hace(i.expira_en, b.ahora).replace('hace ', 'en ')})`)
+  const pendiente = (i: Invitacion) => !i.usada_en && !i.anulada_en && b.ahora < i.expira_en
+  const anular = (i: Invitacion) => (pendiente(i)
+    ? html`<form method="post" action="/panel/invitaciones/${i.id}/anular" data-confirmar="¿Anular la invitación a ${i.correo}? El enlace dejará de servir."><button class="boton boton-peligro boton-pequeno" type="submit">Anular</button></form>`
+    : '')
   return marco(b, 'invitaciones', 'Invitaciones', html`
 <section class="tarjeta">
   <h2>Invitar a alguien</h2>
@@ -147,7 +152,7 @@ export function invitaciones(b: Base & { lista: Invitacion[] }): H {
   </form>
 </section>
 <section class="tarjeta"><h2>Mandadas</h2>
-${b.lista.length ? tabla(['Para', 'Papel', 'Cuándo', 'Estado'], b.lista.map((i) => [i.correo, NOMBRE_PAPEL[i.papel], fecha(i.creada_en), estado(i)])) : html`<p class="vacio">Aún no has invitado a nadie.</p>`}
+${b.lista.length ? tabla(['Para', 'Papel', 'Cuándo', 'Estado'], b.lista.map((i) => [i.correo, NOMBRE_PAPEL[i.papel], fecha(i.creada_en), html`<p>${estado(i)}</p>${anular(i)}`])) : html`<p class="vacio">Aún no has invitado a nadie.</p>`}
 </section>`)
 }
 
@@ -205,7 +210,7 @@ const NOMBRE_EVENTO: Record<Evento, string> = {
   identidad_enlazada: 'Google o GitHub enlazado', sesion_cerrada: 'Sesión cerrada', sesiones_cerradas: 'Sesiones cerradas',
   dispositivo_conectado: 'Esme conectada', dispositivo_denegado: 'Esme rechazada', refresco_reutilizado: 'Refresco reutilizado',
   modo_seguro: 'Modo seguro', modo_seguro_fallido: 'Modo seguro fallido', papel_cambiado: 'Papel', plan_cambiado: 'Plan',
-  estado_cambiado: 'Suspender o reactivar', invitacion_creada: 'Invitación mandada', invitacion_usada: 'Invitación aceptada',
+  estado_cambiado: 'Suspender o reactivar', invitacion_creada: 'Invitación mandada', invitacion_usada: 'Invitación aceptada', invitacion_anulada: 'Invitación anulada',
   llave_api_creada: 'Llave de publicar creada', llave_api_revocada: 'Llave de publicar revocada', version_recibida: 'Versión subida',
   version_salida: 'Tirada de una versión', version_detenida: 'Versión detenida', version_retirada: 'Versión retirada',
   datos_exportados: 'Datos descargados', llave_jwt_rotada: 'Llave de los tokens rotada',
@@ -224,10 +229,11 @@ const QUE_PANEL: Partial<Record<Evento, (d: Record<string, unknown>, f: FilaPane
   estado_cambiado: (d) => (d.estado === 'suspendida' ? 'Cuenta suspendida (y todas sus sesiones cerradas)' : 'Cuenta reactivada'),
   invitacion_creada: (d) => `Invitó a ${d.correo} como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
   invitacion_usada: (d) => `Aceptó una invitación como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
+  invitacion_anulada: (d) => `Anuló la invitación a ${d.correo} como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
   passkey_anadida: (d) => `Añadió la passkey «${d.nombre}»`,
   passkey_borrada: (d) => `Borró la passkey «${d.nombre}»`,
   llave_api_creada: (d) => `Creó la llave de publicar «${d.nombre}»`,
-  llave_api_revocada: (d) => `Revocó la llave de publicar ${d.id}`,
+  llave_api_revocada: (d) => `Revocó la llave de publicar ${d.nombre ? `«${d.nombre}» (${d.id})` : d.id}`,
   version_recibida: (d) => `Subió la ${d.version} (${NOMBRE_PRODUCTO[String(d.producto)] ?? d.producto}, ${NOMBRE_CANAL[String(d.canal)] ?? d.canal})`,
   version_salida: (d) => `La ${d.version} (${NOMBRE_CANAL[String(d.canal)] ?? d.canal}) sale ${d.porcentaje === 100 ? 'a todos' : `al ${d.porcentaje} %`}`,
   version_detenida: (d, f) => `Detuvo la ${f.version_nombre ?? d.id}`,
@@ -242,9 +248,10 @@ function textoPanel(f: FilaPanel): string {
   return que(datos, f)
 }
 
-/** Quién lo hizo: el correo de quien actuó, qué llave de publicar o la línea de órdenes del servidor. */
+/** Quién lo hizo: el correo de quien actuó, qué llave de publicar o la línea de órdenes del servidor. Solo cuenta el
+ * actor que se anotó: la IP la puede escribir quien llama (X-Forwarded-For) y no dice nada de quién fue. */
 function quienActuo(f: FilaPanel): string {
-  if (f.actor_id === ACTOR_LINEA || (!f.actor_id && f.ip === ACTOR_LINEA)) return 'línea de órdenes'
+  if (f.actor_id === ACTOR_LINEA) return 'línea de órdenes'
   if (f.actor_id?.startsWith('llave:')) return `llave ${f.llave_nombre ? `«${f.llave_nombre}» ` : ''}(${f.actor_id.slice(6)})`
   return f.actor_correo ?? (f.actor_id ? 'cuenta borrada' : '—')
 }
@@ -267,10 +274,10 @@ export function registro(b: Base & { lista: FilaPanel[]; ver: VistaRegistro; eve
   <button class="boton boton-suave boton-pequeno" type="submit">Ver</button>
 </form>
 <p class="letra-pequena">${b.ver === 'delicado'
-    ? 'Papeles, planes, cuentas suspendidas, invitaciones, versiones y llaves, y lo que pasa en la cuenta de un creador: quién entra, quién abre el modo seguro, sus passkeys. Las entradas fallidas sin cuenta no salen aquí, así que no pueden tapar nada.'
+    ? 'Papeles, planes, cuentas suspendidas, invitaciones, versiones y llaves, y lo que pasa en la cuenta de un creador (también si después dejó de serlo): quién entra, quién abre el modo seguro, sus passkeys. Las entradas fallidas sin cuenta no salen aquí, así que no pueden tapar nada.'
     : 'Todo lo que ha pasado en el Faro, de lo más nuevo a lo más viejo.'} Nunca guarda códigos ni secretos.</p>
 ${b.lista.length ? html`<div class="tabla-envoltura">${tabla(['Cuándo', 'Quién lo hizo', 'A quién', 'Qué', 'IP'], b.lista.map((f) => [
-    fecha(f.creado_en), quienActuo(f), f.afectado ?? (f.usuario_id ? 'cuenta borrada' : '—'), textoPanel(f), f.ip === ACTOR_LINEA ? 'servidor' : f.ip ?? '—',
+    fecha(f.creado_en), quienActuo(f), f.afectado ?? (f.usuario_id ? 'cuenta borrada' : '—'), textoPanel(f), f.actor_id === ACTOR_LINEA && f.ip === ACTOR_LINEA ? 'servidor' : f.ip ?? '—',
   ]))}</div>` : html`<p class="vacio">${b.antes ? 'No hay nada más antiguo.' : 'Aún no hay nada aquí.'}</p>`}
 ${b.antes || b.siguiente ? html`<div class="fila-botones">${b.antes ? html`<a class="boton boton-suave boton-pequeno" href="${url(null)}">Lo más nuevo</a>` : ''}${b.siguiente ? html`<a class="boton boton-suave boton-pequeno" href="${url(b.siguiente)}">Más antiguos</a>` : ''}</div>` : ''}`)
 }

@@ -98,11 +98,14 @@ export function rutasEntrar(ctx: Ctx) {
   })
 
   r.post('/entrar/passkey', async (c) => {
+    // Con su propio límite (no gasta el de las opciones) y sin anotar nada si no había reto: si no, cualquiera sin
+    // cuenta llenaría el registro (y el disco) a base de peticiones vacías.
+    if (!permitir(c, ctx, porIp(c, 'passkey-entrar'), LIMITES.passkeyPorIp)) return c.json({ error: 'demasiadas', mensaje: 'Demasiados intentos. Espera unos minutos.' }, 429)
     const b = await json(c)
     if (!b) return c.json({ error: 'peticion', mensaje: 'Petición mal formada.' }, 400)
     const r1 = await entrarConPasskey(ctx, typeof b.ceremonia === 'string' ? b.ceremonia : undefined, b.respuesta as never)
     if (!r1.ok) {
-      anotar(ctx, 'entrada_fallida', { ip: c.get('ip'), datos: { via: 'passkey' } })
+      if (!r1.sinCeremonia) anotar(ctx, 'entrada_fallida', { ip: c.get('ip'), datos: { via: 'passkey' } })
       return c.json({ error: 'passkey', mensaje: r1.motivo, ...(r1.desconocida ? { olvidar: { rpID: ctx.config.rpId } } : {}) }, 400)
     }
     const e = await entrarComo(c, ctx, r1.usuario, 'passkey', b.siguiente)

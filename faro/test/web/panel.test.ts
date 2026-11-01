@@ -2,10 +2,12 @@
 // delicado que el ruido no puede tapar, y las páginas y el filtro por evento para llegar a todo lo demás.
 import { describe, expect, it } from 'vitest'
 import { crearLlave } from '../../src/cuentas/llaves-api.ts'
-import { anotar } from '../../src/cuentas/registro.ts'
-import { crearCreador, porCorreo } from '../../src/cuentas/usuarios.ts'
-import { ejecutar, todos } from '../../src/db/base.ts'
-import { montar, type Faro } from '../ayuda.ts'
+import { ACTOR_LINEA, anotar } from '../../src/cuentas/registro.ts'
+import { cambiarEstado, cambiarPapel, crearCreador, porCorreo } from '../../src/cuentas/usuarios.ts'
+import { DatabaseSync } from 'node:sqlite'
+import { ejecutar, migrar, todos } from '../../src/db/base.ts'
+import { MIGRACIONES } from '../../src/db/esquema.ts'
+import { montar, Passkey, type Faro } from '../ayuda.ts'
 
 /** Las filas de la tabla del registro, como texto: [cuándo, quién lo hizo, a quién, qué, IP]. */
 const filas = (html: string) => [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
@@ -131,5 +133,124 @@ describe('lo delicado no se puede tapar con ruido', () => {
     for (const q of ['evento=no_existe', "evento=' or 1=1 --", 'antes=abc', 'antes=-5', 'ver=raro']) {
       expect((await operador.get(`/panel/registro?${q}`)).status, q).toBe(200)
     }
+  })
+})
+
+describe('lo que hizo un creador no se va de lo delicado cuando deja de serlo', () => {
+  it('quitado el creador (robado), sus entradas y su modo seguro siguen en lo delicado', async () => {
+    const f = montar()
+    crearCreador(f.ctx, 'usuario@viejo.com', 'Operador')
+    const ladron = f.navegador('203.0.113.66')
+    await ladron.entrarConCodigo(f, 'usuario@viejo.com')
+    f.avanzar(11 * 60_000)
+    expect((await ladron.formulario('/reautenticar/correo', {})).status).toBe(303)
+    expect((await ladron.formulario('/reautenticar/codigo', { codigo: f.codigoPara('usuario@viejo.com') })).status).toBe(303)
+    // El dueño de verdad nombra otro creador y quita al viejo, como hace `faro quitar-creador`.
+    const nuevo = crearCreador(f.ctx, 'usuario@nuevo.com', 'Operador')
+    const viejo = porCorreo(f.ctx, 'usuario@viejo.com')!
+    cambiarPapel(f.ctx, viejo.id, 'usuario', ACTOR_LINEA, ACTOR_LINEA)
+    cambiarEstado(f.ctx, viejo.id, 'suspendida', ACTOR_LINEA, ACTOR_LINEA)
+    const operador = f.navegador('198.51.100.1')
+    await operador.entrarConCodigo(f, nuevo.correo)
+    const delicado = filas(await (await operador.get('/panel/registro')).text()).filter((x) => x[2] === 'usuario@viejo.com')
+    expect(delicado.some((x) => /^Entró/.test(x[3]) && x[4] === '203.0.113.66')).toBe(true)
+    expect(delicado.some((x) => /^Abrió el modo seguro/.test(x[3]) && x[4] === '203.0.113.66')).toBe(true)
+    // Y lo de quien no era creador cuando pasó no se cuela: Ana entra y no sale en lo delicado.
+    const ana = f.navegador('198.51.100.2')
+    await ana.entrarConCodigo(f, 'ana@ejemplo.com')
+    expect(filas(await (await operador.get('/panel/registro')).text()).some((x) => x[2] === 'ana@ejemplo.com')).toBe(false)
+  })
+})
+
+describe('un Faro que ya tenía registro al actualizarse', () => {
+  it('lo apuntado antes queda marcado con los creadores de entonces, y lo nuevo con el papel de cada momento', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec('create table esquema (version integer not null); insert into esquema (version) values (3)')
+    for (const m of MIGRACIONES.slice(0, 3)) db.exec(m)
+    db.exec(`insert into usuarios (id, correo, papel, creada_en) values ('u_operador', 'usuario@ejemplo.com', 'creador', 0), ('u_ana', 'ana@ejemplo.com', 'usuario', 0);
+      insert into registro (evento, usuario_id, datos, creado_en) values ('entro', 'u_operador', '{}', 1), ('entro', 'u_ana', '{}', 2), ('entrada_fallida', null, '{}', 3)`)
+    migrar(db)
+    expect(db.prepare('select usuario_id, de_creador from registro order by id').all()).toEqual([
+      { usuario_id: 'u_operador', de_creador: 1 }, { usuario_id: 'u_ana', de_creador: 0 }, { usuario_id: null, de_creador: 0 },
+    ])
+    expect(db.prepare('select anulada_en from invitaciones').all()).toEqual([])
+    db.close()
+  })
+})
+
+describe('una invitación se puede anular desde el panel', () => {
+  it('anulada (en modo seguro) deja de valer, se ve en la lista y queda en el registro', async () => {
+    const f = montar()
+    const { operador, idOperador } = await conCreador(f)
+    expect((await operador.formulario('/panel/invitaciones', { correo: 'complice@ejemplo.com', papel: 'equipo' })).headers.get('location')).toBe('/panel/invitaciones?aviso=invitada')
+    const token = f.cartero.buzon.at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
+    const id = (await (await operador.get('/panel/invitaciones')).text()).match(/\/panel\/invitaciones\/([\w-]+)\/anular/)![1]
+    // Sin el modo seguro, no: a volver a demostrar quién eres.
+    f.avanzar(11 * 60_000)
+    expect((await operador.formulario(`/panel/invitaciones/${id}/anular`, {})).headers.get('location')).toMatch(/^\/reautenticar/)
+    expect((await f.navegador('203.0.113.5').get(`/invitacion/${token}`)).status).toBe(200)
+    expect((await operador.formulario('/reautenticar/correo', {})).status).toBe(303)
+    expect((await operador.formulario('/reautenticar/codigo', { codigo: f.codigoPara('usuario@ejemplo.com') })).status).toBe(303)
+    expect((await operador.formulario(`/panel/invitaciones/${id}/anular`, {})).headers.get('location')).toBe('/panel/invitaciones?aviso=anulada')
+    const complice = f.navegador('203.0.113.5')
+    expect((await complice.get(`/invitacion/${token}`)).status).toBe(410)
+    expect((await complice.formulario(`/invitacion/${token}`, {})).status).toBe(410)
+    expect(porCorreo(f.ctx, 'complice@ejemplo.com')).toBeUndefined()
+    const lista = await (await operador.get('/panel/invitaciones')).text()
+    expect(lista).toContain('anulada')
+    expect(lista).not.toContain(`/panel/invitaciones/${id}/anular`)
+    const fila = filas(await (await operador.get('/panel/registro')).text()).find((x) => /anul/i.test(x[3] ?? ''))
+    expect(fila?.[1]).toBe('usuario@ejemplo.com')
+    expect(fila?.[3]).toContain('complice@ejemplo.com')
+    void idOperador
+  })
+
+  it('una invitación ya usada no se anula (ni cambia nada)', async () => {
+    const f = montar()
+    const { operador } = await conCreador(f)
+    await operador.formulario('/panel/invitaciones', { correo: 'bea@ejemplo.com', papel: 'probador' })
+    const token = f.cartero.buzon.at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
+    const id = (await (await operador.get('/panel/invitaciones')).text()).match(/\/panel\/invitaciones\/([\w-]+)\/anular/)![1]
+    expect((await f.navegador('203.0.113.5').formulario(`/invitacion/${token}`, {})).status).toBe(303)
+    expect((await operador.formulario(`/panel/invitaciones/${id}/anular`, {})).headers.get('location')).toBe('/panel/invitaciones?aviso=anulada-mal')
+    expect(porCorreo(f.ctx, 'bea@ejemplo.com')!.papel).toBe('probador')
+  })
+})
+
+describe('nadie se hace pasar por la línea de órdenes', () => {
+  it('una petición que dice venir de «linea-de-ordenes» en X-Forwarded-For no sale como la línea de órdenes', async () => {
+    const f = montar()
+    const { operador } = await conCreador(f)
+    const falso = f.navegador(ACTOR_LINEA)
+    expect((await falso.formulario('/entrar/correo', { correo: 'nadie@ejemplo.com' })).status).toBe(303)
+    const bueno = f.codigoPara('nadie@ejemplo.com')
+    expect((await falso.formulario('/entrar/codigo', { codigo: bueno === '000000' ? '111111' : '000000' })).status).toBe(400)
+    const fila = filas(await (await operador.get('/panel/registro?ver=todo&evento=entrada_fallida')).text())[0]
+    expect(fila).toBeDefined()
+    expect(fila[1]).not.toBe('línea de órdenes')
+    expect(fila[4]).not.toBe('servidor')
+  })
+})
+
+describe('la puerta de las passkeys no se puede usar para llenar el registro', () => {
+  it('sin una ceremonia de verdad no se anota nada, y a la 31.ª petición se frena', async () => {
+    const f = montar()
+    const antes = todos(f.ctx.db, 'select id from registro').length
+    const atacante = f.navegador('203.0.113.66')
+    const codigos: number[] = []
+    for (let i = 0; i < 60; i++) codigos.push((await atacante.json('/entrar/passkey', {})).status)
+    expect(codigos.slice(0, 30).every((s) => s === 400)).toBe(true)
+    expect(codigos.slice(30).every((s) => s === 429)).toBe(true)
+    expect(todos(f.ctx.db, 'select id from registro').length).toBe(antes)
+  })
+
+  it('con una ceremonia de verdad, el fallo sí se anota (una vez por ceremonia)', async () => {
+    const f = montar()
+    const n = f.navegador('203.0.113.67')
+    const o = await (await n.json('/entrar/passkey/opciones')).json() as { opciones: { challenge: string }; ceremonia: string }
+    const p = new Passkey()
+    expect((await n.json('/entrar/passkey', { ceremonia: o.ceremonia, respuesta: p.firmar(o.opciones) })).status).toBe(400)
+    expect((await n.json('/entrar/passkey', { ceremonia: o.ceremonia, respuesta: p.firmar(o.opciones) })).status).toBe(400)
+    expect(todos<{ evento: string; ip: string }>(f.ctx.db, `select evento, ip from registro where evento = 'entrada_fallida'`)).toEqual([{ evento: 'entrada_fallida', ip: '203.0.113.67' }])
   })
 })
