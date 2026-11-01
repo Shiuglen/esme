@@ -1,6 +1,6 @@
 // Tu cuenta de Esme en la app (spec 2026-10-31-esme-dev-y-faro §4.2 y Anexo A). Se entra por el navegador, donde las
-// passkeys y Google funcionan de verdad, con el flujo de dispositivo (RFC 8628): la app pide un código, tú lo ves en el
-// navegador y pulsas «Conectar», y la app, que estaba sondeando, recibe dos tokens:
+// passkeys y Google funcionan de verdad, con el flujo de dispositivo (RFC 8628): la app pide un código, tú lo escribes en
+// el navegador y pulsas «Seguir» y «Sí, conectar», y la app, que estaba sondeando, recibe dos tokens:
 // - el de acceso (10 minutos): vive SOLO en memoria, en este proceso; la ventana no lo ve nunca;
 // - el de refresco: cifrado en el llavero. Rota en cada uso y, si alguien usa uno ya cambiado, el Faro revoca la sesión
 //   entera (RFC 9700). Por eso solo hay UN refresco en vuelo a la vez: dos que piden token a la vez comparten la promesa.

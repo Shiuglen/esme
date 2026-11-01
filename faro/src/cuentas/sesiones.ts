@@ -1,6 +1,6 @@
 // Las sesiones: la de la web (una cookie) y la de cada dispositivo (la app, con su refresco). En la base solo está la
-// huella de cada secreto. El refresco rota en cada uso y, si alguien usa uno que ya rotó, la sesión entera se cierra
-// (RFC 9700 §4.14.2): el ladrón y la víctima no pueden convivir con el mismo refresco.
+// huella de cada secreto. El refresco rota en cada uso y, si alguien usa uno que ya rotó (cualquiera de la familia de
+// esa sesión), la sesión entera se cierra (RFC 9700 §4.14.2): el ladrón y la víctima no pueden convivir.
 import { ejecutar, enTransaccion, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { nuevoId, secreto, sha256 } from '../nucleo/azar.ts'
@@ -20,6 +20,8 @@ export type Sesion = {
   metodo: Metodo; creada_en: number; usada_en: number; autenticada_en: number; expira_en: number
   ip: string | null; agente: string | null; nombre: string | null; sistema: string | null; edicion: string | null
   version: string | null; instalacion: string | null; revocada_en: number | null; motivo: string | null
+  /** Solo en la web: la huella (SHA-256) de la cookie que marca el navegador. */
+  navegador: string | null
 }
 export type DatosDispositivo = { nombre?: string | null; sistema?: string | null; edicion?: string | null; version?: string | null; instalacion?: string | null }
 
@@ -41,11 +43,12 @@ export function familiaDeAgente(ua: string | null | undefined): string {
   return nav && so ? `${nav} en ${so}` : nav ?? (so ? `un navegador en ${so}` : 'un navegador sin nombre')
 }
 
-export function crearSesionWeb(ctx: Ctx, u: Usuario, o: { metodo: Metodo; ip?: string | null; agente?: string | null }): { sesion: Sesion; cookie: string } {
+/** Abre una sesión web. `navegador` es el valor de la cookie que marca este navegador (en la base solo su huella). */
+export function crearSesionWeb(ctx: Ctx, u: Usuario, o: { metodo: Metodo; ip?: string | null; agente?: string | null; navegador?: string | null }): { sesion: Sesion; cookie: string } {
   const valor = secreto(), ahora = ctx.ahora(), id = nuevoId('s')
-  ejecutar(ctx.db, `insert into sesiones (id, usuario_id, tipo, secreto_hash, metodo, creada_en, usada_en, autenticada_en, expira_en, ip, agente)
-    values (?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?)`, id, u.id, sha256(valor), o.metodo, ahora, ahora, ahora, ahora + DURACION.webMaxima,
-  o.ip ?? null, (o.agente ?? '').slice(0, 300) || null)
+  ejecutar(ctx.db, `insert into sesiones (id, usuario_id, tipo, secreto_hash, metodo, creada_en, usada_en, autenticada_en, expira_en, ip, agente, navegador)
+    values (?, ?, 'web', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, u.id, sha256(valor), o.metodo, ahora, ahora, ahora, ahora + DURACION.webMaxima,
+  o.ip ?? null, (o.agente ?? '').slice(0, 300) || null, o.navegador ? sha256(o.navegador) : null)
   anotar(ctx, 'entro', { usuario: u.id, ip: o.ip, datos: { metodo: o.metodo, donde: familiaDeAgente(o.agente) } })
   return { sesion: porIdSesion(ctx, id)!, cookie: valor }
 }
@@ -95,10 +98,13 @@ export type Refresco = { ok: true; sesion: Sesion; usuario: Usuario; refresco: s
 /** Lo que tarda una respuesta perdida en reintentarse (la red se cortó justo al contestar). Okta deja hasta 60 s. */
 export const GRACIA_REFRESCO_MS = 20_000
 
-/** Cambia un refresco por otro. El viejo deja de valer; si vuelve a aparecer, alguien lo copió: se cierra la sesión.
- *  Con una excepción, la de RFC 9700 §4.14.2: si el viejo llega otra vez a los pocos segundos de cambiarlo, lo normal es
- *  que la respuesta se perdiera. Se da otro nuevo y el que no llegó queda «descartado»: si algún día aparece, quien lo
- *  tiene no es la app (que nunca lo recibió) y la sesión se cierra igual. La gracia cuenta desde el primer cambio. */
+/** Cambia un refresco por otro. El viejo deja de valer y queda en la familia de la sesión (todos los refrescos que tuvo,
+ *  mientras viva). Si uno de la familia vuelve a aparecer, alguien lo copió: se cierra la sesión entera. Recordar solo
+ *  el anterior no basta: quien roba uno y lo rota dos veces borraría su rastro.
+ *  Con una excepción, la de RFC 9700 §4.14.2: si el anterior llega otra vez a los pocos segundos de cambiarlo, lo normal
+ *  es que la respuesta se perdiera. Se da otro nuevo y el que no llegó queda «descartado»: si algún día aparece, quien
+ *  lo tiene no es la app (que nunca lo recibió) y la sesión se cierra igual. La gracia cuenta desde el cambio, vale una
+ *  sola vez y solo para el anterior vigente: si su sucesor ya se usó, ese ya no es el anterior. */
 export function refrescar(ctx: Ctx, refresco: string, ip?: string | null): Refresco {
   if (typeof refresco !== 'string' || refresco.length < 20 || refresco.length > 100) return { ok: false, motivo: 'desconocido' }
   const h = sha256(refresco), ahora = ctx.ahora()
@@ -115,24 +121,29 @@ export function refrescar(ctx: Ctx, refresco: string, ip?: string | null): Refre
       const u = porId(ctx, s.usuario_id)
       return u && u.estado === 'activa' ? u : { ok: false, motivo: 'suspendida' }
     }
+    const retirar = (hash: string, sesion: string, tipo: 'usado' | 'descartado') =>
+      ejecutar(ctx.db, 'insert into refrescos_retirados (hash, sesion_id, tipo, retirado_en) values (?, ?, ?, ?)', hash, sesion, tipo, ahora)
     const s = uno<Sesion>(ctx.db, `select * from sesiones where secreto_hash = ? and tipo = 'dispositivo'`, h)
     if (!s) {
-      const descartada = uno<Sesion>(ctx.db, `select * from sesiones where descartado_hash = ? and tipo = 'dispositivo'`, h)
-      if (descartada) return robo(descartada)
-      const anterior = uno<Sesion>(ctx.db, `select * from sesiones where anterior_hash = ? and tipo = 'dispositivo'`, h)
-      if (!anterior) return { ok: false, motivo: 'desconocido' }
-      if (anterior.revocada_en || anterior.rotado_en === null || ahora - anterior.rotado_en > GRACIA_REFRESCO_MS) return robo(anterior)
-      const u = vigenteYActiva(anterior)
+      const retirado = uno<{ sesion_id: string; tipo: 'usado' | 'descartado' }>(ctx.db, 'select sesion_id, tipo from refrescos_retirados where hash = ?', h)
+      const familia = retirado ? porIdSesion(ctx, retirado.sesion_id) : undefined
+      if (!retirado || !familia || familia.tipo !== 'dispositivo') return { ok: false, motivo: 'desconocido' }
+      const gracia = retirado.tipo === 'usado' && familia.anterior_hash === h && !familia.revocada_en &&
+        familia.rotado_en !== null && ahora - familia.rotado_en <= GRACIA_REFRESCO_MS
+      if (!gracia) return robo(familia)
+      const u = vigenteYActiva(familia)
       if (!('id' in u)) return u
-      // Reintento dentro de la gracia: el que se entregó (y quizá no llegó) pasa a descartado; el viejo sigue de anterior.
+      // Reintento dentro de la gracia: el que se entregó (y quizá no llegó) pasa a descartado, y la gracia se gasta.
       const nuevo = secreto()
-      ejecutar(ctx.db, 'update sesiones set descartado_hash = secreto_hash, secreto_hash = ?, ip = coalesce(?, ip) where id = ?', sha256(nuevo), ip ?? null, anterior.id)
-      return { ok: true, sesion: porIdSesion(ctx, anterior.id)!, usuario: u, refresco: nuevo }
+      retirar(familia.secreto_hash, familia.id, 'descartado')
+      ejecutar(ctx.db, 'update sesiones set secreto_hash = ?, anterior_hash = null, ip = coalesce(?, ip) where id = ?', sha256(nuevo), ip ?? null, familia.id)
+      return { ok: true, sesion: porIdSesion(ctx, familia.id)!, usuario: u, refresco: nuevo }
     }
     const u = vigenteYActiva(s)
     if (!('id' in u)) return u
     const nuevo = secreto()
-    ejecutar(ctx.db, 'update sesiones set anterior_hash = ?, secreto_hash = ?, descartado_hash = null, rotado_en = ?, usada_en = ?, ip = coalesce(?, ip) where id = ?', h, sha256(nuevo), ahora, ahora, ip ?? null, s.id)
+    retirar(h, s.id, 'usado')
+    ejecutar(ctx.db, 'update sesiones set anterior_hash = ?, secreto_hash = ?, rotado_en = ?, usada_en = ?, ip = coalesce(?, ip) where id = ?', h, sha256(nuevo), ahora, ahora, ip ?? null, s.id)
     if (!u.ultima_vez || ahora - u.ultima_vez > 60_000) ejecutar(ctx.db, 'update usuarios set ultima_vez = ? where id = ?', ahora, u.id)
     return { ok: true, sesion: porIdSesion(ctx, s.id)!, usuario: u, refresco: nuevo }
   })
@@ -157,12 +168,25 @@ export function sesionesDe(ctx: Ctx, usuario: string): Sesion[] {
   return todos<Sesion>(ctx.db, 'select * from sesiones where usuario_id = ? and revocada_en is null order by usada_en desc', usuario).filter((s) => vigente(s, ahora))
 }
 
-/** ¿Es la primera vez que esta cuenta entra desde este navegador o este equipo? (para avisar por correo). La primera
- *  sesión de una cuenta no avisa: es el alta. */
-export function esDispositivoNuevo(ctx: Ctx, usuario: string, actual: Sesion): boolean {
+/** ¿Es la primera vez que esta cuenta entra desde este navegador? (para avisar por correo). La primera sesión de una
+ *  cuenta no avisa: es el alta. Solo para la web: cada Esme que se conecta avisa siempre (lo que dice de sí misma lo
+ *  elige quien pide el código, así que no sirve para saber si es nueva).
+ *  Se decide con lo que ve el Faro, no con el User-Agent (que lo escribe quien entra): el navegador es conocido si trae
+ *  la cookie de un navegador donde ya entraste, o si entra desde la misma red (la IP recortada) que una sesión de antes
+ *  y con el mismo navegador (una ventana privada en casa). Quien copia tu User-Agent desde otra red recibe su aviso. */
+export function esNavegadorNuevo(ctx: Ctx, usuario: string, actual: Sesion): boolean {
   const antes = todos<Sesion>(ctx.db, 'select * from sesiones where usuario_id = ? and id != ?', usuario, actual.id)
   if (!antes.length) return false
-  if (actual.tipo === 'dispositivo') return !antes.some((s) => s.tipo === 'dispositivo' && ((actual.instalacion && s.instalacion === actual.instalacion) || (s.sistema === actual.sistema && s.edicion === actual.edicion)))
-  const huella = familiaDeAgente(actual.agente)
-  return !antes.some((s) => s.tipo === 'web' && familiaDeAgente(s.agente) === huella)
+  const web = antes.filter((s) => s.tipo === 'web')
+  if (actual.navegador && web.some((s) => s.navegador === actual.navegador)) return false
+  const red = redAproximada(actual.ip), huella = familiaDeAgente(actual.agente)
+  return !(red && web.some((s) => redAproximada(s.ip) === red && familiaDeAgente(s.agente) === huella))
+}
+
+/** La red de una IP, para comparar: 203.0.113.42 → 203.0.113; una IPv6, sus tres primeros grupos. Sin IP, null. */
+export function redAproximada(ip: string | null | undefined): string | null {
+  const limpia = ip && ip !== 'desconocida' ? ip.replace(/^::ffff:/i, '') : null
+  if (!limpia) return null
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(limpia)) return limpia.replace(/\.\d+$/, '')
+  return limpia.includes(':') ? limpia.toLowerCase().split(':').slice(0, 3).join(':') : limpia
 }

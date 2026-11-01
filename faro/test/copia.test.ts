@@ -5,8 +5,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import { crearContexto } from '../src/app.ts'
 import { hacerCopia } from '../src/copia.ts'
+import { asegurarLlave, jwks } from '../src/cuentas/tokens.ts'
+import { abrirBase } from '../src/db/base.ts'
 import { montar } from './ayuda.ts'
 
 const temporales: string[] = []
@@ -40,6 +43,58 @@ describe('la copia de seguridad', () => {
     const resumen = JSON.parse(readFileSync(join(destino, 'copia.json'), 'utf8'))
     expect(resumen).toMatchObject({ usuarios: 1, faro: 'http://localhost:8787' })
     expect(resumen.sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('la llave privada de los tokens no viaja en la copia, y un Faro restaurado crea otra al arrancar', async () => {
+    const f = montar()
+    const actual = asegurarLlave(f.ctx)
+    const cuerpo = actual.privada.split('\n')[1]
+    expect(cuerpo.length).toBeGreaterThan(20)
+    const destino = join(carpeta(), 'copia')
+    await hacerCopia(f.ctx, destino)
+
+    // Ni un byte de la privada en el fichero (tampoco en páginas libres de SQLite).
+    const bytes = readFileSync(join(destino, 'faro.db'))
+    expect(bytes.includes(Buffer.from(cuerpo))).toBe(false)
+    expect(bytes.includes(Buffer.from('PRIVATE KEY'))).toBe(false)
+    // El Faro del que salió sigue firmando con la suya.
+    expect(asegurarLlave(f.ctx).kid).toBe(actual.kid)
+
+    // Restaurado: la llave vieja está retirada y sin privada; al arrancar hace otra y la publica.
+    const db = abrirBase(join(destino, 'faro.db'))
+    const restaurado = crearContexto(f.ctx.config, { db, almacen: f.ctx.almacen, cartero: f.cartero, secreto: f.ctx.secreto, ahora: () => f.ahora + 86_400_000 })
+    const nueva = asegurarLlave(restaurado)
+    expect(nueva.kid).not.toBe(actual.kid)
+    expect(nueva.privada).toMatch(/PRIVATE KEY/)
+    expect((await jwks(restaurado)).keys.map((k) => k.kid)).toEqual([nueva.kid])
+    db.close()
+  })
+
+  it('una copia que se corta antes de quitar la privada no se llama faro.db ni la deja en la carpeta', async () => {
+    const f = montar()
+    const cuerpo = asegurarLlave(f.ctx).privada.split('\n')[1]
+    const destino = join(carpeta(), 'copia')
+    // Se corta justo antes de quitar la privada de la copia: en ese momento no puede haber un faro.db a medias.
+    const preparar = DatabaseSync.prototype.prepare
+    let habiaBase: boolean | null = null
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
+      if (/update llaves_jwt set privada/.test(sql)) {
+        habiaBase = existsSync(join(destino, 'faro.db'))
+        throw new Error('se fue la luz')
+      }
+      return preparar.call(this, sql)
+    })
+    try {
+      await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/se fue la luz/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(habiaBase).toBe(false)
+    // Y lo que se escribió a medias se recoge: la carpeta queda vacía, sin la privada en ningún fichero.
+    expect(readdirSync(destino)).toEqual([])
+    // Se puede volver a copiar en la misma carpeta, y esa copia no lleva la privada.
+    await hacerCopia(f.ctx, destino)
+    expect(readFileSync(join(destino, 'faro.db')).includes(Buffer.from(cuerpo))).toBe(false)
   })
 
   it('no pisa una carpeta con cosas dentro', async () => {

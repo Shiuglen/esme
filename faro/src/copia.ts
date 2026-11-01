@@ -1,9 +1,11 @@
 // La copia de seguridad del Faro, con el servidor en marcha: la base con la copia en línea de SQLite (una foto
 // coherente aunque alguien esté entrando en ese momento), el secreto, las llaves de versiones y los instaladores.
 // Se comprueba al terminar (integrity_check y que se abre); una copia que no se ha probado no es una copia.
-// Contiene el secreto del servidor y las llaves de los tokens: se guarda como se guardaría la propia carpeta de datos.
+// Contiene el secreto del servidor: se guarda como se guardaría la propia carpeta de datos. La llave privada de los
+// tokens no viaja: quien se lleve una copia no puede fabricar tokens, y un Faro restaurado crea otra al arrancar (los
+// tokens viven 10 minutos, así que nadie lo nota: la app renueva el suyo con su refresco).
 import { createHash } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { Ctx } from './contexto.ts'
@@ -16,12 +18,30 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   chmodSync(destino, 0o700)
 
   const base = join(destino, 'faro.db')
-  await backup(ctx.db, base)
-  // La copia sale en modo WAL, como la base: se pasa a un solo fichero (sin -wal ni -shm al lado) para llevarla entera.
-  const sola = new DatabaseSync(base)
-  sola.exec('pragma journal_mode = delete')
-  sola.close()
-  chmodSync(base, 0o600)
+  // Se trabaja en un temporal y solo se llama faro.db cuando ya no lleva la privada: una copia que se corta a medias
+  // nunca es un faro.db con la llave. Si algo falla, el temporal se borra.
+  const temporal = join(destino, '.faro.db.parcial')
+  try {
+    await backup(ctx.db, temporal)
+    const sola = new DatabaseSync(temporal)
+    try {
+      // La copia sale en modo WAL, como la base: se pasa a un solo fichero (sin -wal ni -shm al lado) para llevarla
+      // entera.
+      sola.exec('pragma journal_mode = delete')
+      // Fuera la privada de los tokens, sin dejar sus bytes en páginas libres (secure_delete y vacuum). Las llaves
+      // quedan retiradas: el Faro restaurado no encuentra ninguna con la que firmar y hace otra.
+      sola.exec('pragma secure_delete = on')
+      sola.prepare(`update llaves_jwt set privada = '', retirada_en = coalesce(retirada_en, ?)`).run(ctx.ahora())
+      sola.exec('vacuum')
+    } finally {
+      sola.close()
+    }
+    chmodSync(temporal, 0o600)
+    renameSync(temporal, base)
+  } catch (e) {
+    for (const f of ['', '-journal', '-wal', '-shm']) rmSync(`${temporal}${f}`, { force: true })
+    throw e
+  }
   writeFileSync(join(destino, 'secreto'), `${ctx.secreto}\n`, { mode: 0o600 })
   const pem = join(ctx.config.datos, 'llaves-versiones.pem')
   if (existsSync(pem)) cpSync(pem, join(destino, 'llaves-versiones.pem'))

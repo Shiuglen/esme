@@ -49,7 +49,10 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 - **Correo**: escribes tu correo → te llega un **código de 6 cifras** y un **enlace**, válidos 10 minutos y de un solo uso
   (usar uno gasta el otro). El código se comprueba solo contra el intento de ese navegador (cookie del intento), con 5
   intentos. **El enlace no entra al abrirlo**: abre una página con un botón «Entrar» (los escáneres de correo abren
-  enlaces solos). Si el correo no tiene cuenta, se crea al verificarlo (alta abierta).
+  enlaces solos). Si el correo no tiene cuenta, se crea al verificarlo (alta abierta). Adónde ir después de entrar
+  (el «siguiente») se guarda con el intento y solo se sigue en el navegador que pidió el código: el enlace abierto en
+  otro navegador entra igual, pero a la cuenta. Así quien pide un código para el correo de otra persona no elige adónde
+  la lleva.
 - **Passkey**: credenciales detectables (sin escribir el correo), `userVerification: required`, autocompletado
   condicional en el campo de correo. Se añaden desde la cuenta; se proponen nada más entrar por correo la primera vez.
 - **Google y GitHub**: código de autorización con **PKCE + state** (y `nonce` en Google). Se enlaza con la cuenta del
@@ -62,8 +65,13 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 - **Modo seguro** («sudo»): borrar la cuenta, cambiar papeles, invitar, crear llaves de publicar y tocar versiones exige
   haber entrado hace menos de 10 minutos; si no, `/reautenticar` (passkey o código).
 - **Dispositivo (la app)**: **RFC 8628** (*Device Authorization Grant*). La app pide un código, abre el navegador en
-  `/conectar?codigo=XXXX-XXXX`; tú, con la sesión web, ves el dispositivo («Esme Dev 0.3.0 en Linux, «portátil»») y el
-  código, y pulsas «Conectar». La app sondea y recibe:
+  `/conectar?codigo=XXXX-XXXX`; tú, con la sesión web, **escribes el código que enseña tu Esme** (el que llega puesto en
+  el enlace no se da por bueno: puede ser de otro, §5.4 del RFC), ves lo que el equipo dice ser («dice llamarse
+  «portátil» y ser Esme Dev 0.3.0 en Linux») junto a lo que ve el Faro (IP y hora, con aviso si el código se pidió desde
+  otra red; si una IP es IPv4 y la otra IPv6, no se pueden comparar y se dice sin alarma) y pulsas «Seguir» y luego
+  «Sí, conectar». Solo la sesión que escribió el código puede aprobarlo, y una edición, un sistema o una versión que
+  Esme no conoce no se aceptan (la versión, semver con un pre-release de 20 caracteres como mucho, como las de la CI de
+  Esme Dev). Del nombre se quitan los caracteres invisibles (bidi, anchura cero). La app sondea y recibe:
   - un **token de acceso** JWT EdDSA de 10 minutos (`iss`, `sub`, `aud: "esme"`, `sid`, `papel`, `plan`, `canales`,
     `iat`, `exp`, `jti`), verificable por cualquier servicio de Esme con `/.well-known/jwks.json`;
   - un **token de refresco** opaco que **rota en cada uso**; si alguien usa uno ya cambiado, se revoca la sesión entera
@@ -78,7 +86,9 @@ todos los usuarios de Esme**, «para saber los usuarios y demás prácticas que 
 ### 4.3 Lo que hacen todos (y aquí también)
 - **Tu cuenta**: nombre, foto (la de Google/GitHub si la hay), idioma; correo cambiable verificando el nuevo.
 - **Dispositivos y sesiones**: cada uno con sistema, edición, versión, IP aproximada y última vez; cerrar uno o todos.
-- **Aviso de entrada nueva**: un correo cuando se entra desde un navegador o sistema que esa cuenta no había usado.
+- **Aviso de entrada nueva**: un correo cada vez que se conecta una Esme, y cuando se entra desde un navegador que esa
+  cuenta no había usado. Lo nuevo se decide con lo que ve el Faro (una cookie que marca el navegador, o la misma red y
+  el mismo navegador que una sesión de antes), nunca con lo que declara quien entra.
 - **Actividad de seguridad**: lo que pasó en tu cuenta (entradas, passkeys, dispositivos, cambios).
 - **Exportar tus datos** (JSON) y **borrar la cuenta** (en modo seguro; borra en cascada y deja en el registro solo el
   hecho, sin datos personales).

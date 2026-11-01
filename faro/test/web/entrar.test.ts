@@ -72,6 +72,31 @@ describe('entrar con el correo', () => {
     expect((await escaner.get(enlace.pathname + enlace.search)).status).toBe(410)
   })
 
+  it('el «siguiente» que va con el enlace del correo solo lo sigue el navegador que pidió el código', async () => {
+    const f = montar()
+    // Quien pide un código para el correo de otra persona elige adónde irá ella al entrar.
+    await f.navegador('203.0.113.66').formulario('/entrar/correo', { correo: 'ana@ejemplo.com', siguiente: '/conectar?codigo=BCDF-GHJK' })
+    const t = f.enlacePara('ana@ejemplo.com')!.searchParams.get('t')!
+    // Ana tiene su propio intento a medias en su navegador, y abre ahí el enlace que le llegó: entra, pero a su cuenta.
+    const ana = f.navegador('198.51.100.7')
+    await ana.formulario('/entrar/correo', { correo: 'beto@ejemplo.com' })
+    const r = await ana.formulario('/entrar/enlace', { t })
+    expect(r.headers.get('location')).toBe('/cuenta')
+    expect((await ana.get('/cuenta')).status).toBe(200)
+  })
+
+  it('en el navegador que pidió el código, el enlace del correo lleva adonde ibas', async () => {
+    const f = montar()
+    const n = f.navegador()
+    await n.formulario('/entrar/correo', { correo: 'ana@ejemplo.com', siguiente: '/descargas' })
+    const t = f.enlacePara('ana@ejemplo.com')!.searchParams.get('t')!
+    expect((await n.formulario('/entrar/enlace', { t })).headers.get('location')).toBe('/descargas')
+    // Abierto en otro navegador (el móvil, por ejemplo), entra igual, pero a la cuenta.
+    await n.formulario('/entrar/correo', { correo: 'ana@ejemplo.com', siguiente: '/descargas' })
+    const t2 = f.enlacePara('ana@ejemplo.com')!.searchParams.get('t')!
+    expect((await f.navegador('198.51.100.70').formulario('/entrar/enlace', { t: t2 })).headers.get('location')).toBe('/cuenta')
+  })
+
   it('después de entrar solo vuelve a rutas del propio Faro', async () => {
     const f = montar()
     expect(await f.navegador('198.51.100.30').entrarConCodigo(f, 'ana@ejemplo.com', '/descargas')).toBe('/descargas')
@@ -82,12 +107,16 @@ describe('entrar con el correo', () => {
 
   it('el correo manda un aviso la primera vez que se entra desde un sitio nuevo', async () => {
     const f = montar()
-    await f.navegador().entrarConCodigo(f, 'ana@ejemplo.com')
+    const n = f.navegador()
+    await n.entrarConCodigo(f, 'ana@ejemplo.com')
     const antes = f.cartero.buzon.length
     await f.navegador().entrarConCodigo(f, 'ana@ejemplo.com')
     expect(f.cartero.buzon.slice(antes).some((c) => /nuevo/i.test(c.asunto))).toBe(false)
-    // Se reconoce el navegador por su familia (Chrome en Linux), no por la IP, que cambia cada día.
-    await f.navegador('203.0.113.200').entrarConCodigo(f, 'ana@ejemplo.com')
+    // Se reconoce el navegador por la cookie que le puso el Faro, no por la IP, que cambia cada día (ni por el
+    // User-Agent, que lo escribe quien entra).
+    const deViaje = f.navegador('203.0.113.200')
+    for (const [k, v] of n.cookies) if (/navegador/.test(k)) deViaje.cookies.set(k, v)
+    await deViaje.entrarConCodigo(f, 'ana@ejemplo.com')
     expect(f.cartero.buzon.slice(antes).some((c) => /nuevo/i.test(c.asunto))).toBe(false)
     await f.navegador('203.0.113.201', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1').entrarConCodigo(f, 'ana@ejemplo.com')
     const aviso = f.cartero.buzon.find((c) => c.para === 'ana@ejemplo.com' && /nuevo/i.test(c.asunto))!

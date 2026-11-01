@@ -224,4 +224,24 @@ export const MIGRACIONES: string[] = [
     primary key (evento, hora)
   ) without rowid;
   `,
+  // 6 (grupo de seguridad: sesiones, tokens y dispositivos): la familia entera de refrescos de cada sesión (con solo el
+  // anterior, quien robaba uno y lo rotaba dos veces borraba su rastro; se siembra con lo que ya se sabía), y qué
+  // sesión web escribió cada código de dispositivo (solo esa puede aprobarlo: un código que llega en un enlace no basta),
+  // y la huella del navegador de cada sesión web (una cookie que pone el Faro), para saber si un navegador es nuevo sin
+  // fiarse del User-Agent, que lo escribe quien entra.
+  `
+  alter table dispositivos_pendientes add column escrito_por text;
+  alter table sesiones add column navegador text;
+  create table refrescos_retirados (
+    hash text primary key,
+    sesion_id text not null references sesiones(id) on delete cascade,
+    tipo text not null check (tipo in ('usado','descartado')),
+    retirado_en integer not null
+  );
+  create index refrescos_retirados_sesion on refrescos_retirados(sesion_id);
+  insert or ignore into refrescos_retirados (hash, sesion_id, tipo, retirado_en)
+    select anterior_hash, id, 'usado', coalesce(rotado_en, usada_en) from sesiones where tipo = 'dispositivo' and anterior_hash is not null;
+  insert or ignore into refrescos_retirados (hash, sesion_id, tipo, retirado_en)
+    select descartado_hash, id, 'descartado', coalesce(rotado_en, usada_en) from sesiones where tipo = 'dispositivo' and descartado_hash is not null;
+  `,
 ]
