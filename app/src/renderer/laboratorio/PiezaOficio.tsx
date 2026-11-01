@@ -72,6 +72,14 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
         capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
         onProponer={async () => { await new Promise((r) => setTimeout(r, 300)); return '```json\n' + PROPUESTA_SIMULADA + '\n```' }}
         onPlantillaLocal={(l) => console.log('plantilla local', l.id)}
+        {...(q.get('consejo') !== null ? { consejoInicial: q.get('consejo') || '¿Qué base de datos uso para una app de escritorio con sincronización?' } : {})}
+        onConsejo={async () => { await new Promise((r) => setTimeout(r, 300)); return { ok: true, posturas: [
+          { motor: 'claude', motorNombre: 'Claude Code', estado: 'respondio', texto: 'SQLite local con una capa de sincronización por CRDT: cero fricción en escritorio y funciona sin red.' },
+          { motor: 'gemini', motorNombre: 'Gemini CLI', estado: 'respondio', texto: 'SQLite + Litestream para el respaldo continuo, y Turso si quieres la sync gestionada.' },
+          { motor: 'qwen', motorNombre: 'Qwen Code', estado: 'respondio', texto: 'SQLite. Para la sincronización, un log de operaciones propio antes que atarte a un servicio.' },
+        ] } }}
+        onSintesis={async () => { await new Promise((r) => setTimeout(r, 400)); return 'COINCIDEN: las tres eligen SQLite como base local\nDISCREPAN: en la sincronización (CRDT · Litestream/Turso · log propio)\nSÍNTESIS: Usa SQLite, es la apuesta común. Para la sync, empieza por un log de operaciones propio y deja Turso/Litestream como el atajo gestionado si se queda corto.' }}
+        onConsejoLienzo={async (ints) => console.log('consejo al lienzo:', ints.length, 'intenciones')}
         {...(q.get('bienvenida') !== null ? { bienvenida: Number(q.get('bienvenida')) } : {})}
         vista={({ vista }) => vista === 'esme.lienzo'
           ? <LienzoDeOficio plantilla={plantilla.id} tareas={TAREAS} onLanzar={async () => 'c'} onAbrirTarea={() => {}} />
