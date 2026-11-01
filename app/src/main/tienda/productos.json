@@ -688,6 +688,186 @@
       }
     },
     {
+      "id": "ventanal",
+      "tipo": "piel",
+      "nombre": "Ventanal",
+      "autor": "Esme",
+      "descripcion": "La ventana sobre un mundo pintado que sigue tu hora real: cielo, cordilleras y agua, pintados una vez.",
+      "etiquetas": [
+        "paisaje",
+        "mundo",
+        "ventana",
+        "sereno"
+      ],
+      "version": 1,
+      "contenido": {
+        "version": 1,
+        "nombre": "Ventanal",
+        "color": {
+          "tipo": "libre",
+          "noche": {
+            "fondo": "#0d0f13",
+            "superficie": "#16191f",
+            "texto": "#eef1f5",
+            "acento": "#8db4ff",
+            "atencion": "#f2b45b",
+            "peligro": "#ff7a6b",
+            "exito": "#7ee0a1"
+          },
+          "dia": {
+            "fondo": "#e9edf2",
+            "superficie": "#fbfcfd",
+            "texto": "#14171c",
+            "acento": "#1f5fd1",
+            "atencion": "#9a5b00",
+            "peligro": "#b42318",
+            "exito": "#1f7a3f"
+          }
+        },
+        "letra": {
+          "titulos": "newsreader",
+          "texto": "instrument",
+          "escala": 1
+        },
+        "forma": {
+          "radio": 1.2,
+          "sombra": "honda"
+        },
+        "densidad": "comoda",
+        "movimiento": "vivo",
+        "caracter": "lanzado",
+        "fondo": "paisaje",
+        "navegacion": "muelle",
+        "portada": "mando",
+        "escena": "ninguna",
+        "presencia": "orbe-voz",
+        "piezas": {
+          "superficie": "esmerilado",
+          "saludo": "enfoque",
+          "pulsar": "nada",
+          "sonido": "avisos",
+          "trabajo": "brillo",
+          "equipo": "aparatos"
+        }
+      }
+    },
+    {
+      "id": "risograma",
+      "tipo": "piel",
+      "nombre": "Risograma",
+      "autor": "Esme",
+      "descripcion": "Semitono cálido impreso con una sola tinta riso: papel de verdad y una vermellón que se recuerda.",
+      "etiquetas": [
+        "impreso",
+        "riso",
+        "cálido",
+        "editorial"
+      ],
+      "version": 1,
+      "contenido": {
+        "version": 1,
+        "nombre": "Risograma",
+        "color": {
+          "tipo": "libre",
+          "noche": {
+            "fondo": "#17110d",
+            "superficie": "#22190f",
+            "texto": "#f0e6d6",
+            "acento": "#ff7a5c"
+          },
+          "dia": {
+            "fondo": "#f2e9db",
+            "superficie": "#fbf6ec",
+            "texto": "#1c140d",
+            "acento": "#b02d18"
+          }
+        },
+        "letra": {
+          "titulos": "fraunces",
+          "texto": "instrument",
+          "escala": 1.02
+        },
+        "forma": {
+          "radio": 1,
+          "sombra": "suave"
+        },
+        "densidad": "comoda",
+        "movimiento": "vivo",
+        "caracter": "pesado",
+        "fondo": "papel",
+        "navegacion": "leyenda",
+        "portada": "mando",
+        "escena": "ninguna",
+        "presencia": "ninguna",
+        "piezas": {
+          "superficie": "papel",
+          "saludo": "fijo",
+          "pulsar": "nada",
+          "sonido": "avisos",
+          "trabajo": "brillo",
+          "equipo": "caras"
+        }
+      }
+    },
+    {
+      "id": "fosforo",
+      "tipo": "piel",
+      "nombre": "Fósforo",
+      "autor": "Esme",
+      "descripcion": "Terminal de caracteres: negro profundo y verde fósforo, monoespaciada y sin adornos. Para quien vive en la consola.",
+      "etiquetas": [
+        "terminal",
+        "fósforo",
+        "mono",
+        "hacker"
+      ],
+      "version": 1,
+      "contenido": {
+        "version": 1,
+        "nombre": "Fósforo",
+        "color": {
+          "tipo": "libre",
+          "noche": {
+            "fondo": "#080c09",
+            "superficie": "#0f160f",
+            "texto": "#cfe8d4",
+            "acento": "#6ef09a"
+          },
+          "dia": {
+            "fondo": "#eaeee6",
+            "superficie": "#f6f8f3",
+            "texto": "#101810",
+            "acento": "#1f7a43"
+          }
+        },
+        "letra": {
+          "titulos": "grotesk",
+          "texto": "mono",
+          "escala": 0.96
+        },
+        "forma": {
+          "radio": 0.3,
+          "sombra": "plana"
+        },
+        "densidad": "compacta",
+        "movimiento": "sutil",
+        "caracter": "preciso",
+        "fondo": "liso",
+        "navegacion": "riel",
+        "portada": "mando",
+        "escena": "ninguna",
+        "presencia": "ninguna",
+        "piezas": {
+          "superficie": "brutal",
+          "saludo": "fijo",
+          "pulsar": "nada",
+          "sonido": "nada",
+          "trabajo": "estrella",
+          "equipo": "caras"
+        }
+      }
+    },
+    {
       "id": "opencode",
       "tipo": "agente",
       "nombre": "OpenCode",

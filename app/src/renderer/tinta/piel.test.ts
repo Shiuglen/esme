@@ -55,7 +55,7 @@ describe('cada capa se vuelve variables en vivo', () => {
     expect(v['--espaciado']).toBe('0.21rem')
     expect(v['--letra-texto']).toContain('Geist Variable')
     expect(v['--letra-titulos']).toContain('Fraunces Variable')
-    expect(variablesDePiel(PIEL_BASE, 'noche')['--forma-r2']).toBe('12px')   // Ventanal: radio 1,2
+    expect(variablesDePiel(PIEL_BASE, 'noche')['--forma-r2']).toBe('6px')   // Cianotipo: radio 0,55 (round(10×0,55))
   })
 
   it('la densidad cambia el espaciado de verdad (antes no cambiaba nada)', () => {
@@ -87,7 +87,7 @@ describe('nada se queda sin color', () => {
 
 describe('la navegación también es de la piel', () => {
   it('leyenda por defecto; riel y muelle son válidos; lo desconocido se rechaza', () => {
-    expect(PIEL_BASE.navegacion).toBe('muelle')
+    expect(PIEL_BASE.navegacion).toBe('riel')
     const r = validarPiel({ navegacion: 'muelle' })
     expect(r.ok && r.piel.navegacion).toBe('muelle')
     expect(validarPiel({ navegacion: 'riel' }).ok).toBe(true)
@@ -95,23 +95,23 @@ describe('la navegación también es de la piel', () => {
   })
 })
 
-describe('la piel de la casa: Ventanal (30-oct)', () => {
-  it('una ventana sobria sobre un mundo pintado: fondo de paisaje, sin escena ni red delante', () => {
-    expect(PIEL_BASE.nombre).toBe('Ventanal')
-    expect(PIEL_BASE.fondo).toBe('paisaje')
+describe('la piel de la casa: Cianotipo (31-oct)', () => {
+  it('lámina técnica impresa: papel, sin escena ni red delante', () => {
+    expect(PIEL_BASE.nombre).toBe('Cianotipo')
+    expect(PIEL_BASE.fondo).toBe('papel')
     expect(PIEL_BASE.escena).toBe('ninguna')
     expect(PIEL_BASE.piezas.superficie).toBe('esmerilado')
   })
-  it('en el Taller, Ventanal dibuja tu equipo como aparatos de lámina; Tinta y Luz sigue con caras', async () => {
+  it('en el Taller, Cianotipo dibuja tu equipo como aparatos de lámina; Tinta y Luz sigue con caras', async () => {
     const { PIEL_TINTA_Y_LUZ } = await import('./piel')
     expect(PIEL_BASE.piezas.equipo).toBe('aparatos')
     expect(PIEL_TINTA_Y_LUZ.piezas.equipo).toBe('caras')
     expect(validarPiel({ piezas: { equipo: 'hologramas' } }).ok).toBe(false)
   })
-  it('titulares en serif (Newsreader) y texto en Instrument Sans; la ventana se lanza con peso', () => {
-    expect(PIEL_BASE.letra).toEqual({ titulos: 'newsreader', texto: 'instrument', escala: 1 })
-    expect(PIEL_BASE.caracter).toBe('lanzado')
-    expect(PIEL_BASE.forma.sombra).toBe('honda')
+  it('titulares en grotesca (Space Grotesk) y texto en Geist; movimiento preciso y sombra plana', () => {
+    expect(PIEL_BASE.letra).toEqual({ titulos: 'grotesk', texto: 'geist', escala: 1 })
+    expect(PIEL_BASE.caracter).toBe('preciso')
+    expect(PIEL_BASE.forma.sombra).toBe('plana')
   })
   it('es válida y legible de día y de noche', () => {
     expect(validarPiel(PIEL_BASE)).toEqual({ ok: true, piel: PIEL_BASE })

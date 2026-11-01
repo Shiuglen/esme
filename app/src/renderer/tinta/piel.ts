@@ -57,16 +57,29 @@ export const PIEL_TINTA_Y_LUZ: Piel = {
   piezas: { ...PIEZAS_BASE, superficie: 'vidrio' },
 }
 
-// La piel de la casa: «Ventanal» (30-oct, elegida entre cuatro direcciones; docs/vision/mundos). Esme es una ventana
-// sobria y detrás hay un mundo pintado que sigue tu hora real (tinta/paisaje.ts): se pinta una vez, en reposo no cuesta
-// nada. La red ya no es el decorado: se ve en Memoria, que es donde cuenta. Serif para lo que se dice, Instrument para leer.
-export const PIEL_BASE: Piel = {
+// «Ventanal» (30-oct): Esme como ventana sobria sobre un mundo pintado. Ya no es la piel de casa (pasó a la Tienda el
+// 31-oct), pero sigue aquí entera para ofrecerla y para que las derivadas no cambien. Serif para lo dicho, Instrument para leer.
+export const PIEL_VENTANAL: Piel = {
   version: 1, nombre: 'Ventanal',
   color: { tipo: 'libre',
     noche: { fondo: '#0d0f13', superficie: '#16191f', texto: '#eef1f5', acento: '#8db4ff', atencion: '#f2b45b', peligro: '#ff7a6b', exito: '#7ee0a1' },
     dia: { fondo: '#e9edf2', superficie: '#fbfcfd', texto: '#14171c', acento: '#1f5fd1', atencion: '#9a5b00', peligro: '#b42318', exito: '#1f7a3f' } },
   letra: { titulos: 'newsreader', texto: 'instrument', escala: 1 }, forma: { radio: 1.2, sombra: 'honda' },
   densidad: 'comoda', movimiento: 'vivo', caracter: 'lanzado', fondo: 'paisaje', navegacion: 'muelle', portada: 'mando', escena: 'ninguna', presencia: 'orbe-voz',
+  piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
+}
+
+// La piel de casa: «Cianotipo» (31-oct, elegida por el coordinador, aprobada por operador sin veto; docs/vision/v1/personajes.md):
+// lámina técnica impresa en azul de Prusia (de los marcadores de X, familias impreso + láminas), fría y seria como una
+// herramienta de ingeniería, PERO se entibia donde importa: «te necesita» en coral y «terminado» en ámbar (del Risograma).
+// De día, papel cianotipo claro. Grotesca para los títulos, Geist para leer. El personaje por defecto es el trazo vivo.
+export const PIEL_BASE: Piel = {
+  version: 1, nombre: 'Cianotipo',
+  color: { tipo: 'libre',
+    noche: { fondo: '#0a1a30', superficie: '#0f2746', texto: '#e8f0fb', acento: '#74b9ff', atencion: '#ff8a6e', peligro: '#ff6f6f', exito: '#ffc06a' },
+    dia: { fondo: '#dde6f2', superficie: '#f1f5fc', texto: '#0f2238', acento: '#1456b4', atencion: '#c2410c', peligro: '#b42318', exito: '#a8600a' } },
+  letra: { titulos: 'grotesk', texto: 'geist', escala: 1 }, forma: { radio: 0.55, sombra: 'plana' },
+  densidad: 'comoda', movimiento: 'vivo', caracter: 'preciso', fondo: 'papel', navegacion: 'riel', portada: 'mente', escena: 'ninguna', presencia: 'ninguna',
   piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
 }
 

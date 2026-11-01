@@ -42,8 +42,8 @@ describe('el movimiento tiene carácter (es de la piel)', () => {
 })
 
 describe('el carácter es un dato de la piel', () => {
-  it('«lanzado» por defecto (Ventanal); lo que no existe se rechaza', () => {
-    expect(PIEL_BASE.caracter).toBe('lanzado')   // Ventanal (30-oct): la ventana se lanza con peso
+  it('«preciso» por defecto (Cianotipo); lo que no existe se rechaza', () => {
+    expect(PIEL_BASE.caracter).toBe('preciso')   // Cianotipo (31-oct): lámina técnica, movimiento preciso
     const r = validarPiel({ caracter: 'pesado' })
     expect(r.ok && r.piel.caracter).toBe('pesado')
     expect(validarPiel({ caracter: 'gelatina' }).ok).toBe(false)
