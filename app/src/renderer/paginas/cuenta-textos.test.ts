@@ -100,4 +100,8 @@ describe('sin llavero en el sistema', () => {
     expect(SIN_LLAVERO).not.toMatch(/peligro|insegur|cuidado|riesgo|!/i)
     expect(SIN_LLAVERO).not.toMatch(/—/)
   })
+  it('no promete que la sesión de ahora se guarde al reiniciar: vive en memoria, y al volver a abrir Esme hay que entrar', () => {
+    expect(SIN_LLAVERO).not.toMatch(/reinicias/)
+    expect(SIN_LLAVERO).toMatch(/vuelves a entrar/)
+  })
 })

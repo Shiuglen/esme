@@ -11,6 +11,9 @@ const h = vi.hoisted(() => ({
   disco: new Map<string, string>(),
   seguro: false,
   datos: '',
+  /** Lo que falla en keys: 'roto' (keys.json no se puede leer: todo lanza), 'ilegible' (descifrar lanza: un blob del
+   *  llavero de verdad en un arranque sin él), 'secure' (ni siquiera se sabe si hay llavero). */
+  falla: null as null | 'roto' | 'ilegible' | 'secure',
 }))
 vi.mock('electron', () => ({
   app: { getPath: () => h.datos, getVersion: () => '0.3.0' },
@@ -18,14 +21,17 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => h.manejadores.set(c, f) },
   shell: { openExternal: async () => undefined },
 }))
-vi.mock('../keys', () => ({
-  keys: {
-    secure: () => h.seguro,
-    get: (id: string) => h.disco.get(id),
-    set: (id: string, v: string) => { h.disco.set(id, v) },
-    remove: (id: string) => { h.disco.delete(id) },
-  },
-}))
+vi.mock('../keys', () => {
+  const roto = () => { if (h.falla === 'roto') throw new SyntaxError('Unterminated string in JSON at position 17') }
+  return {
+    keys: {
+      secure: () => { if (h.falla === 'secure') throw new Error('safeStorage no responde'); return h.seguro },
+      get: (id: string) => { roto(); if (h.falla === 'ilegible' && h.disco.has(id)) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.'); return h.disco.get(id) },
+      set: (id: string, v: string) => { roto(); h.disco.set(id, v) },
+      remove: (id: string) => { roto(); h.disco.delete(id) },
+    },
+  }
+})
 
 import { cuentaActiva, registerCuenta } from './ipc'
 
@@ -36,12 +42,13 @@ const tokens = (n: number) => ({ access_token: `acceso-${n}`, token_type: 'Beare
 const json = (status: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status, headers: { 'content-type': 'application/json' } })
 
 let pedidos: string[] = []
+let origenes: string[] = []
 function faro(rutas: Record<string, () => Response>) {
-  pedidos = []
+  pedidos = []; origenes = []
   vi.stubGlobal('fetch', (async (url: string) => {
-    const ruta = new URL(url).pathname
-    pedidos.push(ruta)
-    return rutas[ruta]?.() ?? json(404, { error: 'no_encontrado' })
+    const u = new URL(url)
+    pedidos.push(u.pathname); origenes.push(u.origin)
+    return rutas[u.pathname]?.() ?? json(404, { error: 'no_encontrado' })
   }) as unknown as typeof fetch)
 }
 const llamar = <T,>(canal: string) => h.manejadores.get(canal)!() as Promise<T>
@@ -55,7 +62,7 @@ async function entrar() {
 h.datos = mkdtempSync(join(tmpdir(), 'esme-cuenta-'))
 afterAll(() => rmSync(h.datos, { recursive: true, force: true }))
 beforeEach(() => {
-  h.manejadores.clear(); h.disco.clear()
+  h.manejadores.clear(); h.disco.clear(); h.falla = null
   vi.stubEnv('ESME_FARO', FARO)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
@@ -72,17 +79,58 @@ describe('la sesión de la cuenta, sin llavero de verdad', () => {
     expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'dentro', sinLlavero: true })
     expect(await cuentaActiva()!.token()).toBe('acceso-1')
   })
-  it('la sesión que una versión anterior dejó en keys.json sale de ahí al arrancar y se rota en seguida', async () => {
+  it('la sesión que una versión anterior dejó en keys.json se rota en seguida y, ya rotada, sale de ahí', async () => {
     h.seguro = false
     h.disco.set('cuenta', JSON.stringify({ faro: FARO, refresco: 'refresco-0', yo: ANA }))
     faro({ '/v1/token': () => json(200, tokens(1)) })
     registerCuenta({ edicion: 'esme' })
-    expect(h.disco.has('cuenta')).toBe(false)
-    // La copia que estuvo en el disco deja de valer: se cambia por otra que solo está en memoria.
+    // La copia que estuvo en el disco deja de valer: se cambia por otra que solo está en memoria, y entonces sale del disco.
     await vi.waitFor(() => expect(pedidos).toEqual(['/v1/token']))
+    await vi.waitFor(() => expect(h.disco.has('cuenta')).toBe(false))
     expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'dentro', sinLlavero: true })
     expect(await cuentaActiva()!.token()).toBe('acceso-1')
     expect(h.disco.has('cuenta')).toBe(false)
+  })
+  it('sin red al arrancar, la heredada no sale del disco: borrarla sin rotarla dejaría en el Faro un refresco que nadie vigila', async () => {
+    h.seguro = false
+    h.disco.set('cuenta', JSON.stringify({ faro: FARO, refresco: 'refresco-0', yo: ANA }))
+    vi.stubGlobal('fetch', (async () => { throw new TypeError('fetch failed') }) as unknown as typeof fetch)
+    registerCuenta({ edicion: 'esme' })
+    await vi.waitFor(async () => expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'dentro', causa: 'sin-red', sinLlavero: true }))
+    expect(h.disco.has('cuenta')).toBe(true)
+  })
+  it('una sesión del llavero de verdad que hoy no se puede descifrar se queda en el disco, y vuelve cuando vuelve el llavero', async () => {
+    h.seguro = false; h.falla = 'ilegible'
+    h.disco.set('cuenta', 'blob-del-llavero')
+    faro({})
+    expect(() => registerCuenta({ edicion: 'esme' })).not.toThrow()
+    expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'fuera', sinLlavero: true })
+    expect(h.disco.get('cuenta')).toBe('blob-del-llavero')
+    expect(pedidos).toEqual([])
+  })
+  it('si la heredada es de otro Faro, se rota contra el suyo', async () => {
+    h.seguro = false
+    const VIEJO = 'https://faro-viejo.esme.app'
+    h.disco.set('cuenta', JSON.stringify({ faro: VIEJO, refresco: 'refresco-0', yo: ANA }))
+    faro({ '/v1/token': () => json(200, tokens(1)) })
+    registerCuenta({ edicion: 'esme' })
+    await vi.waitFor(() => expect(h.disco.has('cuenta')).toBe(false))
+    expect(origenes).toEqual([VIEJO])
+    expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'fuera', causa: 'otro-faro' })
+  })
+})
+
+describe('un keys.json roto nunca impide que Esme arranque', () => {
+  it.each([
+    ['sin llavero', false, 'roto'],
+    ['con llavero', true, 'roto'],
+    ['sin saber si hay llavero', false, 'secure'],
+  ] as const)('%s, registrar la cuenta no lanza y la cuenta queda fuera', async (_n, seguro, falla) => {
+    h.seguro = seguro; h.falla = falla
+    faro({})
+    expect(() => registerCuenta({ edicion: 'esme' })).not.toThrow()
+    expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'fuera' })
+    expect(pedidos).toEqual([])
   })
 })
 

@@ -46,7 +46,7 @@ export function vistaActualizar(e: EstadoActualizar, ahora: number): VistaActual
 
 /** Sin un llavero de verdad (Linux sin GNOME Keyring ni KWallet), la sesión no se guarda en el disco y se pierde al cerrar
  *  Esme. Se cuenta en una frase, sin alarma y con lo que se puede hacer. */
-export const SIN_LLAVERO = 'Tu sistema no tiene llavero: la sesión dura hasta que cierres Esme. Si activas uno (GNOME Keyring o KWallet) y reinicias Esme, la guardará ahí.'
+export const SIN_LLAVERO = 'Tu sistema no tiene llavero: la sesión dura hasta que cierres Esme. Si activas uno (GNOME Keyring o KWallet) y vuelves a entrar, Esme la guardará ahí.'
 
 export type VistaFuera = { titulo: string; texto: string; boton: string; tono: 'normal' | 'atencion' | 'peligro'; sesiones?: boolean }
 

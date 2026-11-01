@@ -14,18 +14,40 @@ export type Yo = { id: string; correo: string; nombre: string; avatar: string | 
 export type Dispositivo = { nombre: string; sistema: string; edicion: Edicion; version: string; instalacion: string }
 export type Guardado = { leer(): string | undefined; guardar(v: string): void; borrar(): void }
 
+/** La sesión al arrancar: dónde vive (`guardado`), si ese sitio es solo la memoria, si hay una sesión heredada del disco
+ *  que rotar en seguida y a quién avisar cuando un refresco se cambia por el siguiente (`rotada`). */
+export type SesionAlArrancar = { guardado: Guardado; soloMemoria: boolean; heredada: boolean; rotada: (anterior: string) => void }
+
 /** Dónde vive la sesión. Con un llavero de verdad, en él: cifrada, y sigue ahí al volver a abrir Esme. Sin él (Linux sin
  *  Secret Service: el modo basic_text «cifra» con una clave fija de Chromium, y en el disco quedaría casi en claro un
  *  refresco que vale meses), el refresco no toca el disco: vive en la memoria de este proceso y dura hasta que cierres
- *  Esme. Una sesión que una versión anterior dejara en el disco sale de ahí al arrancar y sigue en memoria (`heredada`):
- *  quien la arranca la rota en cuanto pueda, para que la copia que estuvo en el disco deje de valer. */
-export function guardadoDeSesion(llavero: Guardado, seguro: boolean): { guardado: Guardado; soloMemoria: boolean; heredada: boolean } {
-  if (seguro) return { guardado: llavero, soloMemoria: false, heredada: false }
-  let v: string | undefined, habia = false
-  try { v = llavero.leer(); habia = v !== undefined } catch { habia = true }   // ilegible: se borra igual
-  if (habia) llavero.borrar()
-  const guardado: Guardado = { leer: () => v, guardar: (nuevo) => { v = nuevo }, borrar: () => { v = undefined } }
-  return { guardado, soloMemoria: true, heredada: v !== undefined }
+ *  Esme. Lo que ya hubiera en el disco:
+ *  - si se descifra, se guardó sin llavero y está expuesto: pasa a memoria (`heredada`) para rotarlo en seguida, y sale del
+ *    disco cuando se rota (`rotada`), cuando el Faro lo da por muerto o cuando sales. Nunca antes: borrarlo sin rotarlo
+ *    dejaría en el Faro un refresco válido que la app ya no usaría, y nadie notaría que otro lo usa;
+ *  - si no se descifra, es del llavero de verdad, que en este arranque no está: no está expuesto, y se queda donde está
+ *    para cuando vuelva el llavero;
+ *  - si el fichero está roto, nada de esto lanza: Esme arranca igual. */
+export function guardadoDeSesion(llavero: Guardado, seguro: boolean): SesionAlArrancar {
+  if (seguro) return { guardado: llavero, soloMemoria: false, heredada: false, rotada: () => {} }
+  let v: string | undefined
+  try { v = llavero.leer() } catch { v = undefined }
+  const refrescoDe = (x: string | undefined) => {
+    try { const r = (JSON.parse(x ?? 'null') as { refresco?: unknown } | null)?.refresco; return typeof r === 'string' && r ? r : undefined } catch { return undefined }
+  }
+  let enDisco = refrescoDe(v)   // el refresco que sigue en el disco, mientras siga
+  const soltar = () => {
+    if (enDisco === undefined) return
+    try { llavero.borrar(); enDisco = undefined } catch { /* el disco falló: sigue ahí y se vuelve a intentar */ }
+  }
+  const guardado: Guardado = {
+    leer: () => v,
+    guardar: (nuevo) => { v = nuevo },
+    // Saliste, o el Faro la dio por muerta: si la de memoria es la del disco, allí ya no hace falta. Si es otra (entraste
+    // de nuevo), la del disco no se ha rotado y no se borra a ciegas.
+    borrar: () => { if (enDisco !== undefined && refrescoDe(v) === enDisco) soltar(); v = undefined },
+  }
+  return { guardado, soloMemoria: true, heredada: enDisco !== undefined, rotada: (anterior) => { if (anterior === enDisco) soltar() } }
 }
 
 /** Por qué se está como se está, para que la ventana lo cuente con su forma (la frase va en `aviso`):
@@ -94,6 +116,9 @@ export function crearCuenta(d: {
   alCambiar?: (v: VistaCuenta) => void
   /** La sesión vive solo en memoria (no hay llavero de verdad): la vista lo dice. */
   soloMemoria?: boolean
+  /** Un refresco se acaba de cambiar por el siguiente: el de antes ya no vale (guardadoDeSesion lo usa para soltar la
+   *  copia que estuvo en el disco). Entrar de nuevo no es rotar: no avisa. */
+  alRotar?: (anterior: string) => void
 }) {
   const ahora = d.ahora ?? Date.now
   const esperar = d.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
@@ -155,7 +180,11 @@ export function crearCuenta(d: {
     const c = await leerJson(r)
     // Si mientras tanto saliste o entraste con otra cuenta, esta respuesta ya no es de nadie.
     if (sesion()?.refresco !== s.refresco) return null
-    if (r.ok && tokensValidos(c)) { recibir(s.faro, c); return c.access_token }
+    if (r.ok && tokensValidos(c)) {
+      recibir(s.faro, c)
+      try { d.alRotar?.(s.refresco) } catch { /* quien escucha no puede romper la cuenta */ }
+      return c.access_token
+    }
     if (r.status === 400 && c?.error === 'invalid_grant') { olvidar(avisoDe(SESION_PERDIDA, 'revocada')); return null }
     aviso = r.ok ? avisoDe(NO_ENTIENDE) : r.status >= 500 ? avisoDe(SIN_RED, 'sin-red') : avisoDe(fraseDe(c, `El Faro respondió ${r.status} al renovar tu sesión.`))
     cambio()
@@ -219,6 +248,15 @@ export function crearCuenta(d: {
     async token(): Promise<string | null> {
       const s = sesion()
       return s && s.faro === d.faro() ? tokenDe(s) : null
+    },
+
+    /** Rota ya el refresco guardado, contra el Faro que lo dio (aunque hoy mires otro, o ninguno). Es para la sesión que
+     *  una versión anterior dejó en el disco sin llavero: en cuanto el Faro responde, la copia de allí deja de valer. */
+    async rotar(): Promise<void> {
+      const s = sesion()
+      if (!s) return
+      enVuelo ??= refrescar(s).finally(() => { enVuelo = null })
+      await enVuelo
     },
 
     /** Pide un código de dispositivo y empieza a sondear. Devuelve lo que hay que enseñar; el resultado llega por alCambiar. */
