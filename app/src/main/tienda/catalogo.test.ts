@@ -1,6 +1,8 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { firmarCatalogo, verificaCatalogo, verificarCatalogo, type Producto } from './catalogo'
+import { alcanzablesDeRaiz, firmarCatalogo, verificaCatalogo, verificarCatalogo, type Producto } from './catalogo'
+import { CLAVE_RAIZ_TIENDA } from '../claves'
+import libroPublicado from './fixtures/rotaciones-publicado.json'
 
 const par = () => { const { publicKey, privateKey } = generateKeyPairSync('ed25519'); return { publica: publicKey.export({ type: 'spki', format: 'pem' }).toString(), privada: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() } }
 const { publica, privada } = par()
@@ -93,4 +95,22 @@ describe('la Tienda se rota sola, pero la raíz manda', () => {
         && verify(null, b, createPublicKey(s.nueva.pub), Buffer.from(s.firmaNueva, 'base64'))
     } catch { return false }
   }
+})
+
+// Contra el libro de rotaciones PUBLICADO (tienda/rotaciones.json de esme-platform, en sync con origin/main): tres
+// sucesiones, solo campos públicos (pubs y firmas, ningún privado). La raíz congelada llega a la llave de release.
+// (b85925e4 y 4b7c3266 NO están aquí: salieron de una copia vieja de node_modules del 25-oct, sin publicar.)
+describe('la cadena del libro PUBLICADO llega a la release desde la raíz congelada', () => {
+  const alcanza = alcanzablesDeRaiz((libroPublicado as { sucesiones: never[] }).sucesiones, CLAVE_RAIZ_TIENDA)
+  it('la raíz congelada alcanza 76b0d215 (la release) y a adaaf799 por el camino', () => {
+    expect(alcanza.has('76b0d2152bf7c3d9')).toBe(true)
+    expect(alcanza.has('adaaf79999a7296f')).toBe(true)
+  })
+  it('una huella ajena no se alcanza', () => {
+    expect(alcanza.has('deadbeefdeadbeef')).toBe(false)
+  })
+  it('el libro publicado no trae b85925e4 ni 4b7c3266 (eran de la copia vieja de node_modules, sin publicar)', () => {
+    expect(alcanza.has('b85925e489b76cfc')).toBe(false)
+    expect(alcanza.has('4b7c3266d4cbeab4')).toBe(false)
+  })
 })

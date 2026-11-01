@@ -73,8 +73,9 @@ const certValido = (s: Sucesion): boolean => {
   } catch { return false }
 }
 
-/** Las huellas de las llaves a las que la raíz llega por sucesiones válidas (anchura desde la raíz; la raíz incluida). */
-function alcanzablesDeRaiz(sucesiones: Sucesion[], raiz: string): Set<string> {
+/** Las huellas de las llaves a las que la raíz llega por sucesiones válidas (anchura desde la raíz; la raíz incluida).
+ *  Exportada para el arnés: comprobar contra el libro publicado a qué llaves llega la raíz, sin tener que firmar. */
+export function alcanzablesDeRaiz(sucesiones: Sucesion[], raiz: string): Set<string> {
   const alcanzados = new Set<string>([huellaDe(raiz)])
   let frontera = [...alcanzados]
   for (let saltos = 0; saltos < 32 && frontera.length; saltos++) {
