@@ -1,3 +1,10 @@
 # Hallazgos revisados a mano (30-oct): no son claves reales.
 # El plan describe con palabras el test del redactor, citando sus cadenas inventadas.
 64c78caec40cb63b7462d52fec8b3e15a99c1a2c:docs/superpowers/plans/2026-10-11-prueba0-y-fase1.md:github-pat:70
+
+# Revisados a mano (1-nov): el mismo ejemplo del plan, en otro commit de la rama base.
+069fd4df9061b2c71bb98ca214a7995af42ecab5:docs/superpowers/plans/2026-10-11-prueba0-y-fase1.md:github-pat:70
+# Las pruebas de la puerta de higiene del motor propio (rama claude/frente-1-motor): una cabecera PEM sin llave detrás
+# y un JWT de muestra ({"sub":"1234567890"}). Son las entradas que la puerta tiene que reconocer, no claves.
+82b8cd5aee203d10e27693f009231db98a6b2cd1:app/src/main/taller/higiene.test.ts:private-key:68
+82b8cd5aee203d10e27693f009231db98a6b2cd1:app/src/main/taller/higiene.test.ts:jwt:102
