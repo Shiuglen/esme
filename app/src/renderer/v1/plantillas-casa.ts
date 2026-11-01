@@ -20,9 +20,15 @@ export type PlantillaCasa = {
   recuerdos: RecuerdoPlantilla[]   // lo que la plantilla trae sabido; entra en la mente con su procedencia al aceptar el candado
 }
 
-/** El manifiesto del kit de una plantilla de casa: ya no quita nada (todo es forma del kit y viaja entero). */
+/**
+ * El manifiesto del kit de una plantilla de casa: viaja entero (oficio, carácter, recuerdos, tags) salvo `caracter.personaje`,
+ * que es una extensión de la app que el kit aún no tiene (falta su clave de carácter). Si la plantilla no elige personaje,
+ * devuelve la misma referencia (no toca nada); si lo elige, devuelve una copia sin esa clave. Igual que `exportarPlantilla`.
+ */
 export function manifiestoDe(p: PlantillaCasa): PlantillaCasa {
-  return p
+  if (p.caracter.personaje === undefined) return p
+  const { personaje: _p, ...caracter } = p.caracter
+  return { ...p, caracter }
 }
 
 /**
@@ -142,4 +148,80 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
       vocabulario: { hoy: 'En la mesa', tarea: 'hilo', tareas: 'hilos', equipo: 'Quien piensa contigo' },
       equipo: [{ id: 'esme', nombre: 'Esme', rol: 'une, sugiere y ejecuta los flujos', caracter: 'curiosa, ve relaciones y convierte lo pensado en trabajo' }] },
     recuerdos: [] },
+  // una investigadora que lee, cruza fuentes y escribe: editorial, con lienzo de fuentes y tesis; personaje de partículas (fuentes que se juntan)
+  { ...base, id: 'esme.casa.investigacion', name: 'Investigación', description: 'Para quien investiga: lee, cruza fuentes y escribe una tesis con su evidencia y sus límites.',
+    contributes: {
+      tasks: [
+        { id: 'indagar', title: 'Investigar una pregunta', prompt: 'Investiga a fondo {{pregunta}} cruzando al menos {{fuentes}} fuentes; cada afirmación con su cita y con lo que no prueba.', tags: ['indagacion'],
+          inputs: [{ key: 'pregunta', description: 'qué quieres saber', type: 'text' }, { key: 'fuentes', description: 'cuántas fuentes como mínimo', type: 'number', default: '3' }] },
+        { id: 'resumir', title: 'Resumir una fuente', prompt: 'Resume la fuente {{fuente}} en diez puntos: qué afirma, con qué evidencia y qué no demuestra.', tags: ['fuente'],
+          inputs: [{ key: 'fuente', description: 'el enlace o la cita de la fuente', type: 'text' }] },
+        { id: 'cruzar', title: 'Cruzar fuentes', prompt: 'Compara estas fuentes y señala dónde coinciden, dónde se contradicen y qué queda sin resolver: {{fuentes}}', tags: ['indagacion'],
+          inputs: [{ key: 'fuentes', description: 'las fuentes a cruzar', type: 'text' }] },
+        { id: 'tesis', title: 'Escribir la tesis', prompt: 'Escribe la tesis sobre {{tema}}: su argumento, su evidencia, las objeciones y los límites de lo que se puede afirmar.', tags: ['tesis'],
+          inputs: [{ key: 'tema', description: 'el tema de la tesis', type: 'text' }] }],
+      commands: [{ id: 'indagar', title: 'Investigar una pregunta', task: 'indagar' }, { id: 'resumir', title: 'Resumir una fuente', task: 'resumir' },
+        { id: 'cruzar', title: 'Cruzar fuentes', task: 'cruzar' }, { id: 'tesis', title: 'Escribir la tesis', task: 'tesis' }] },
+    settings: { rumbo: 'Cada afirmación con su fuente, y los límites de lo que la evidencia permite decir.' },
+    success: { task: 'Prepara una ficha de fuente (cita, afirmación principal, evidencia, qué no prueba y fiabilidad) para empezar a leer con método.' },
+    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'indagaciones', nombre: 'Indagaciones', vista: 'esme.tareas', filtro: 'etiqueta:indagacion' },
+      { id: 'fuentes', nombre: 'Fuentes', vista: 'esme.tareas', filtro: 'etiqueta:fuente' }, { id: 'tesis', nombre: 'Tesis', vista: 'esme.tareas', filtro: 'etiqueta:tesis' },
+      { id: 'lienzo', nombre: 'Fuentes y tesis', vista: 'esme.lienzo' }, { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }], ordenes: ['indagar', 'resumir', 'cruzar', 'tesis'] },
+    caracter: { letra: 'editorial', densidad: 'amplia', movimiento: 'vivo', sonido: { paleta: null }, personaje: 'particulas',
+      vocabulario: { hoy: 'Hoy en la investigación', tarea: 'indagación', tareas: 'indagaciones', equipo: 'El gabinete', terminado: 'Cerrado', encargar: 'Encargar al gabinete' },
+      equipo: [{ id: 'lectora', nombre: 'Lectora', rol: 'lee y resume', caracter: 'atenta, separa lo que la fuente afirma de lo que supone' },
+        { id: 'verificadora', nombre: 'Verificadora', rol: 'cruza las fuentes', caracter: 'escéptica, busca la contradicción y el dato que falta' },
+        { id: 'redactora', nombre: 'Redactora', rol: 'escribe la tesis', caracter: 'clara, cada frase con su respaldo' }] },
+    recuerdos: [{ id: 'cita', texto: 'Ninguna afirmación sin su fuente; distinguir lo que la evidencia prueba de lo que solo sugiere.', tipo: 'decision' }] },
+  // desarrollo: técnica y compacta, con revisar un PR, plan de cambio y depurar; personaje de luz (la brasa del terminal)
+  { ...base, id: 'esme.casa.software', name: 'Estudio de software', description: 'Para desarrollar: revisar PRs, planear cambios y depurar, con el quality gate por delante.',
+    contributes: {
+      tasks: [
+        { id: 'revisar', title: 'Revisar un PR', prompt: 'Revisa el PR {{pr}} de {{repo}}: correctness, pruebas, nombres y simplicidad; di con evidencia si lo aprobarías o qué falta.', tags: ['revision'],
+          inputs: [{ key: 'pr', description: 'el número del PR', type: 'number' }, { key: 'repo', description: 'el repositorio (dueño/nombre)', type: 'text' }] },
+        { id: 'plan', title: 'Plan de cambio', prompt: 'Escribe un plan para {{cambio}}: los ficheros que tocar, el orden de los pasos, los riesgos y las pruebas que lo cierran.', tags: ['plan'],
+          inputs: [{ key: 'cambio', description: 'qué hay que cambiar', type: 'text' }] },
+        { id: 'depurar', title: 'Depurar un fallo', prompt: 'Reproduce y aísla el fallo «{{fallo}}»: la causa raíz con su evidencia y el siguiente paso verificable, sin ocultar lo que no se pudo probar.', tags: ['fallo'],
+          inputs: [{ key: 'fallo', description: 'el fallo o el mensaje de error', type: 'text' }] },
+        { id: 'pruebas', title: 'Escribir pruebas', prompt: 'Escribe pruebas para {{objetivo}}, incluidos los casos límite, y di cuáles fallan hoy.', tags: ['prueba'],
+          inputs: [{ key: 'objetivo', description: 'qué se prueba', type: 'text' }] }],
+      commands: [{ id: 'revisar', title: 'Revisar un PR', task: 'revisar' }, { id: 'plan', title: 'Plan de cambio', task: 'plan' },
+        { id: 'depurar', title: 'Depurar un fallo', task: 'depurar' }, { id: 'pruebas', title: 'Escribir pruebas', task: 'pruebas' }] },
+    settings: { rumbo: 'El quality gate antes de dar nada por hecho: typecheck, lint, build y pruebas, y causa raíz antes que parche.' },
+    success: { task: 'Prepara una lista de comprobación de revisión de código (correctness, pruebas, nombres, errores y simplicidad) para revisar PRs con criterio.' },
+    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'revisiones', nombre: 'Revisiones', vista: 'esme.tareas', filtro: 'etiqueta:revision' },
+      { id: 'planes', nombre: 'Planes', vista: 'esme.tareas', filtro: 'etiqueta:plan' }, { id: 'fallos', nombre: 'Fallos', vista: 'esme.tareas', filtro: 'etiqueta:fallo' },
+      { id: 'pruebas', nombre: 'Pruebas', vista: 'esme.tareas', filtro: 'etiqueta:prueba' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }, { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }], ordenes: ['revisar', 'plan', 'depurar', 'pruebas'] },
+    caracter: { letra: 'tecnica', densidad: 'compacta', movimiento: 'sobrio', sonido: { paleta: null }, personaje: 'luz',
+      vocabulario: { hoy: 'Hoy en el estudio', tarea: 'ticket', tareas: 'tickets', equipo: 'El estudio', 'te-necesita': 'Necesita revisión', terminado: 'Enviado', encargar: 'Al estudio' },
+      equipo: [{ id: 'arquitecta', nombre: 'Arquitecta', rol: 'piensa el cambio antes de tocar', caracter: 'metódica, mide el riesgo y el orden' },
+        { id: 'revisora', nombre: 'Revisora', rol: 'lee los PRs', caracter: 'crítica, busca el caso que rompe y la prueba que falta' },
+        { id: 'depuradora', nombre: 'Depuradora', rol: 'reproduce y aísla', caracter: 'paciente, de la causa raíz no se mueve sin evidencia' }] },
+    recuerdos: [{ id: 'gate', texto: 'El quality gate va antes de dar algo por hecho: typecheck, lint, build y pruebas.', tipo: 'decision' },
+      { id: 'raiz', texto: 'Causa raíz antes que parche; cada conclusión con su evidencia y sus límites.', tipo: 'preferencia' }] },
+  // creación de contenido: viva y cálida, con guion, calendario y piezas; personaje de gota (cercana)
+  { ...base, id: 'esme.casa.contenido', name: 'Creación de contenido', description: 'Para crear: guiones, un calendario y piezas para cada canal, con gancho y ritmo.',
+    contributes: {
+      tasks: [
+        { id: 'guion', title: 'Escribir un guion', prompt: 'Escribe un guion de {{duracion}} para {{tema}}: gancho en los primeros segundos, desarrollo y cierre con una llamada clara.', tags: ['guion'],
+          inputs: [{ key: 'tema', description: 'de qué va', type: 'text' }, { key: 'duracion', description: 'cuánto dura', type: 'choice', options: ['30 segundos', '60 segundos', '3 minutos'], default: '60 segundos' }] },
+        { id: 'calendario', title: 'Planificar la semana', prompt: 'Propón un calendario de contenido para la semana sobre {{tema}}: una pieza por día, con su formato y su gancho.', tags: ['calendario'],
+          inputs: [{ key: 'tema', description: 'el tema de la semana', type: 'text' }] },
+        { id: 'adaptar', title: 'Adaptar una pieza', prompt: 'Adapta esta pieza a {{formato}} manteniendo el mensaje y el tono: {{pieza}}', tags: ['pieza'],
+          inputs: [{ key: 'pieza', description: 'la pieza a adaptar', type: 'text' }, { key: 'formato', description: 'a qué formato', type: 'choice', options: ['hilo de X', 'carrusel', 'newsletter', 'vídeo corto'], default: 'hilo de X' }] },
+        { id: 'ideas', title: 'Lluvia de ideas', prompt: 'Dame diez ideas de contenido sobre {{tema}}, cada una con su gancho de una línea.', tags: ['idea'],
+          inputs: [{ key: 'tema', description: 'sobre qué', type: 'text' }] }],
+      commands: [{ id: 'guion', title: 'Escribir un guion', task: 'guion' }, { id: 'calendario', title: 'Planificar la semana', task: 'calendario' },
+        { id: 'adaptar', title: 'Adaptar una pieza', task: 'adaptar' }, { id: 'ideas', title: 'Lluvia de ideas', task: 'ideas' }] },
+    settings: { rumbo: 'Cada pieza empieza por el gancho y respeta el tono de la marca; publicar con ritmo, no a tirones.' },
+    success: { task: 'Prepara un calendario editorial de ejemplo para una semana, con un formato por día y el gancho de cada pieza.' },
+    oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'guiones', nombre: 'Guiones', vista: 'esme.tareas', filtro: 'etiqueta:guion' },
+      { id: 'calendario', nombre: 'Calendario', vista: 'esme.tareas', filtro: 'etiqueta:calendario' }, { id: 'piezas', nombre: 'Piezas', vista: 'esme.tareas', filtro: 'etiqueta:pieza' },
+      { id: 'ideas', nombre: 'Ideas', vista: 'esme.tareas', filtro: 'etiqueta:idea' }, { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }], ordenes: ['guion', 'calendario', 'adaptar', 'ideas'] },
+    caracter: { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null }, personaje: 'gota',
+      vocabulario: { hoy: 'Hoy en el estudio creativo', tarea: 'pieza', tareas: 'piezas', equipo: 'El equipo creativo', terminado: 'Publicado', encargar: 'Encargar al equipo' },
+      equipo: [{ id: 'guionista', nombre: 'Guionista', rol: 'escribe los guiones', caracter: 'con gancho, cada idea en una frase que para el scroll' },
+        { id: 'planificadora', nombre: 'Planificadora', rol: 'lleva el calendario', caracter: 'constante, una pieza por día sin huecos' },
+        { id: 'editora', nombre: 'Editora', rol: 'pule el tono y el ritmo', caracter: 'exigente con el tono, quita lo que sobra' }] },
+    recuerdos: [{ id: 'gancho', texto: 'Cada pieza empieza por el gancho: si no para el scroll en tres segundos, no se lee.', tipo: 'preferencia' }] },
 ]
