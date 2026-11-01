@@ -30,16 +30,22 @@ const emitir = (v: VistaCuenta) => {
 
 export function registerCuenta(o: { edicion: Edicion }) {
   // Si el llavero es de verdad solo se sabe con la app lista: por eso se mira aquí y no al cargar el módulo. Sin él
-  // (basic_text), el refresco no se escribe en keys.json: con la clave fija de Chromium, sería casi texto plano.
-  const sesion = guardadoDeSesion(llavero, keys.secure())
+  // (basic_text), el refresco no se escribe en keys.json: con la clave fija de Chromium, sería casi texto plano. Si ni
+  // siquiera se puede saber, se hace como si no lo hubiera (nada nuevo al disco). Nada de lo que hace la cuenta al
+  // registrarse puede lanzar: un keys.json roto no puede impedir que Esme arranque.
+  let seguro = false
+  try { seguro = keys.secure() } catch { /* ver arriba */ }
+  const sesion = guardadoDeSesion(llavero, seguro)
   const c = crearCuenta({
-    faro: () => faroActual().url, http: fetch, guardado: sesion.guardado, soloMemoria: sesion.soloMemoria, alCambiar: emitir,
+    faro: () => faroActual().url, http: fetch, guardado: sesion.guardado, soloMemoria: sesion.soloMemoria, alCambiar: emitir, alRotar: sesion.rotada,
     dispositivo: () => ({ nombre: hostname(), sistema: sistemaActual(), edicion: o.edicion, version: app.getVersion(), instalacion: instalacionDe(app.getPath('userData')) }),
   })
   cuenta = c
-  // La sesión que una versión anterior dejó en keys.json sin llavero ya salió de ahí; se rota ahora, para que la copia
-  // que estuvo en el disco deje de valer (si alguien la usa después, el Faro lo ve como reutilización y cierra la sesión).
-  if (sesion.heredada) void c.estado()
+  // La sesión que una versión anterior dejó en keys.json sin llavero se rota ahora, contra el Faro que la dio: la copia del
+  // disco deja de valer (si alguien la usa después, el Faro lo ve como reutilización y cierra la sesión) y solo entonces
+  // sale de ahí. Si el Faro no responde, se queda en el disco: se vuelve a intentar cuando se pida un token o al volver a
+  // abrir Esme.
+  if (sesion.heredada) c.rotar().catch((e) => console.error('[cuenta] no se pudo rotar la sesión heredada:', e instanceof Error ? e.message : e))
   ipcMain.handle('cuenta:estado', async () => conFaro(await c.estado()))
   // Abre el navegador en el Faro con el código ya puesto; si no se puede abrir, la ventana enseña la dirección.
   ipcMain.handle('cuenta:entrar', async () => {
