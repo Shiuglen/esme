@@ -12,9 +12,11 @@ const ANA = { id: 'u_1', correo: 'ana@ejemplo.com', nombre: 'Ana Ruiz', avatar: 
 const CUENTAS: { titulo: string; v: VistaCuenta; abierto?: boolean }[] = [
   { titulo: 'Sin Faro', v: { estado: 'sin-faro' } },
   { titulo: 'Fuera', v: { estado: 'fuera', faro: FARO } },
+  { titulo: 'Fuera, sin llavero en el sistema', v: { estado: 'fuera', faro: FARO, sinLlavero: true } },
   { titulo: 'Esperando: el navegador se abrió', v: { estado: 'esperando', faro: FARO, codigo: 'BCDF-GHJK', url: CONECTAR, caduca: AHORA + 9.5 * 60_000 } },
   { titulo: 'Esperando: no se pudo abrir', v: { estado: 'esperando', faro: FARO, codigo: 'BCDF-GHJK', url: CONECTAR, caduca: AHORA + 50_000 }, abierto: false },
   { titulo: 'Dentro', v: { estado: 'dentro', faro: FARO, yo: { ...ANA, canales: [] } } },
+  { titulo: 'Dentro, sin llavero en el sistema', v: { estado: 'dentro', faro: FARO, yo: { ...ANA, canales: [] }, sinLlavero: true } },
   { titulo: 'Dentro, sin llegar al Faro', v: { estado: 'dentro', faro: FARO, yo: { ...ANA, papel: 'equipo', plan: 'colaborador', canales: [] }, causa: 'sin-red', aviso: 'Ahora no se llega al Faro: lo tuyo sigue funcionando y la cuenta se pone al día cuando vuelva.' } },
   { titulo: 'El código caducó', v: { estado: 'fuera', faro: FARO, causa: 'caducado', aviso: 'El código caducó antes de que lo confirmaras: pide otro.' } },
   { titulo: 'Dijiste que no', v: { estado: 'fuera', faro: FARO, causa: 'denegado', aviso: 'Dijiste que no desde el navegador: este equipo no ha entrado.' } },
