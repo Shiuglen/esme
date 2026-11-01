@@ -14,13 +14,15 @@ import { ensayarPlantilla, guardarPlantilla, leerPlantillaCruda } from '../v1/in
 
 const FORMA: Record<string, string> = { trazo: 'Trazo', gota: 'Gota', luz: 'Luz', particulas: 'Partículas' }
 const valida = { oficio: leerOficio, caracter: leerCaracter }
+/** El almacén local de plantillas: en la app es `bridge.plantilla`; el laboratorio le pasa uno en memoria. */
+export type AlmacenPlantillas = Pick<typeof bridge.plantilla, 'lista' | 'guardar' | 'quitar'>
 
-export function TiendaPlantillas() {
+export function TiendaPlantillas({ almacen = bridge.plantilla }: { almacen?: AlmacenPlantillas } = {}) {
   const [locales, setLocales] = useState<PlantillaCasa[]>([])
   const [activa, setActiva] = useState(leerPlantillaCruda)
   const fichero = useRef<HTMLInputElement>(null)
-  const recargar = () => void bridge.plantilla.lista().then((r) => { if (r.ok) setLocales(r.lista.map((x) => leerPlantillaGuardada(x.plantilla, valida)).filter((p): p is PlantillaCasa => !!p)) })
-  useEffect(() => { recargar(); const f = () => setActiva(leerPlantillaCruda()); addEventListener('esme:interfaz', f); return () => removeEventListener('esme:interfaz', f) }, [])
+  const recargar = () => void almacen.lista().then((r) => { if (r.ok) setLocales(r.lista.map((x) => leerPlantillaGuardada(x.plantilla, valida)).filter((p): p is PlantillaCasa => !!p)) })
+  useEffect(() => { recargar(); const f = () => setActiva(leerPlantillaCruda()); addEventListener('esme:interfaz', f); return () => removeEventListener('esme:interfaz', f) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const todas = useMemo(() => { const ids = new Set(locales.map((p) => p.id)); return [...PLANTILLAS_CASA.filter((p) => !ids.has(p.id)), ...locales] }, [locales])
   const esLocal = (id: string) => locales.some((p) => p.id === id)
@@ -32,7 +34,7 @@ export function TiendaPlantillas() {
     try { datos = JSON.parse(await f.text()) } catch { toast.error('Ese fichero no es un JSON.'); return }
     const p = leerPlantillaGuardada(datos, valida)
     if (!p) { toast.error('El fichero no es una plantilla válida (su oficio o su carácter no pasan).'); return }
-    const r = await bridge.plantilla.guardar(p.id, p)
+    const r = await almacen.guardar(p.id, p)
     if (!r.ok) { toast.error(r.error); return }
     recargar(); toast.success(`Instalada «${p.name}». Pruébala o úsala.`)
   }
@@ -66,7 +68,7 @@ export function TiendaPlantillas() {
               <div className="mt-1 flex flex-wrap gap-2">
                 <button type="button" onClick={() => usar(p)} disabled={p.id === activa} className="flex items-center gap-1.5 rounded-full bg-acento px-3.5 py-1.5 text-[13px] font-medium text-sobre-acento disabled:opacity-50"><CheckCircle2 className="size-4" />{p.id === activa ? 'En uso' : 'Usar'}</button>
                 <button type="button" onClick={() => probar(p)} className="flex items-center gap-1.5 rounded-full border border-linea px-3.5 py-1.5 text-[13px] text-texto hover:border-linea-fuerte"><Eye className="size-4" />Probar</button>
-                {esLocal(p.id) && <button type="button" onClick={() => void bridge.plantilla.quitar(p.id).then(() => recargar())} className="flex items-center gap-1.5 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto-2 hover:text-peligro">Quitar</button>}
+                {esLocal(p.id) && <button type="button" onClick={() => void almacen.quitar(p.id).then(() => recargar())} className="flex items-center gap-1.5 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto-2 hover:text-peligro">Quitar</button>}
               </div>
             </article>
           )
