@@ -469,6 +469,9 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:aplicar', (_e, id: unknown, forzar: unknown) => (idValido(id) ? t.aplicar(id, { forzar: forzar === true }) : entrada))
   // El consejo antes de aplicar: otros motores revisan el diff en paralelo; un bloqueo manda (taller.ts → consejo).
   ipcMain.handle('taller:consejo', (_e, id: unknown) => (idValido(id) ? t.consejo(id) : entrada))
+  // El consejo de modelos (misma pregunta a varios motores): cada respuesta es una tarea real etiquetada «consejo».
+  ipcMain.handle('taller:consejoPregunta', (_e, pregunta: unknown, carpeta: unknown, cuantos: unknown) =>
+    (typeof pregunta === 'string' ? t.consejoPregunta(pregunta, { carpeta: typeof carpeta === 'string' ? carpeta : null, cuantos: typeof cuantos === 'number' ? cuantos : undefined }) : entrada))
   // La traza: en qué se fue el tiempo de una tarea (taller.ts → traza). Solo el resumen cruza a la vista.
   ipcMain.handle('taller:traza', async (_e, id: unknown) => {
     if (!idValido(id)) return entrada
