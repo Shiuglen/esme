@@ -3,9 +3,9 @@
 import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
 import { cifras } from '../../cifras/cifras.ts'
-import { invitacionesRecientes, invitar } from '../../cuentas/invitaciones.ts'
+import { anularInvitacion, invitacionesRecientes, invitar } from '../../cuentas/invitaciones.ts'
 import { crearLlave, llaves, revocarLlave } from '../../cuentas/llaves-api.ts'
-import type { FilaRegistro } from '../../cuentas/registro.ts'
+import { esEvento, registroPanel, type VistaRegistro } from '../../cuentas/registro.ts'
 import { cambiarEstado, cambiarPapel, cambiarPlan, PAPELES, PLANES, porId, type Papel, type Plan, type Usuario } from '../../cuentas/usuarios.ts'
 import { todos, uno } from '../../db/base.ts'
 import { buzon, marcar, type Opinion } from '../../opiniones/opiniones.ts'
@@ -53,6 +53,13 @@ export function rutasPanel(ctx: Ctx) {
     return c.redirect(`/panel/invitaciones?aviso=${r1.ok ? 'invitada' : 'invitacion-mal'}`, 303)
   })
 
+  // Una invitación mandada por error (o por quien robó la sesión del creador) se anula antes de que alguien la use.
+  r.post('/panel/invitaciones/:id/anular', seguro, (c) => {
+    const yo = c.get('yo')!
+    const hecho = anularInvitacion(ctx, c.req.param('id'), yo.usuario.id, yo.usuario.id, c.get('ip'))
+    return c.redirect(`/panel/invitaciones?aviso=${hecho ? 'anulada' : 'anulada-mal'}`, 303)
+  })
+
   // ——— Versiones ———
   r.get('/panel/versiones', (c) => c.html(v.versiones({ ...base(c), lista: versionesDe(ctx).map((x) => ({ ...x, ficheros: ficherosDe(ctx, x.id) })) })))
 
@@ -72,10 +79,17 @@ export function rutasPanel(ctx: Ctx) {
   })
 
   // ——— Registro ———
-  r.get('/panel/registro', (c) => c.html(v.registro({
-    ...base(c),
-    lista: todos<FilaRegistro & { correo: string | null }>(ctx.db, 'select r.*, u.correo from registro r left join usuarios u on u.id = r.usuario_id order by r.id desc limit 300'),
-  })))
+  // Por defecto, lo delicado: el ruido (entradas fallidas sin cuenta) no puede empujarlo fuera de la vista. «Todo» va
+  // por páginas y se filtra por evento, así que nada queda fuera de alcance.
+  r.get('/panel/registro', (c) => {
+    const ver: VistaRegistro = c.req.query('ver') === 'todo' ? 'todo' : 'delicado'
+    const e = c.req.query('evento')
+    const evento = esEvento(e) ? e : null
+    const a = Number(c.req.query('antes'))
+    const antes = Number.isSafeInteger(a) && a > 0 ? a : null
+    const { filas, siguiente } = registroPanel(ctx, { ver, evento, antes })
+    return c.html(v.registro({ ...base(c), lista: filas, ver, evento, antes, siguiente }))
+  })
 
   // ——— Llaves de publicar ———
   r.get('/panel/llaves', (c) => c.html(v.llavesApi({ ...base(c), lista: llaves(ctx) })))

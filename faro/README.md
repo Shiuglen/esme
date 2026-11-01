@@ -22,7 +22,7 @@ SQLite (`node:sqlite`) en un solo fichero.
 cd faro && npm ci
 npm run faro -- crear-creador --correo tu@correo   # la primera vez
 npm start                                          # http://localhost:8787 (los códigos del correo salen aquí)
-npm test && npm run typecheck                      # 61 pruebas
+npm test && npm run typecheck                      # 102 pruebas (3 más con FARO_CADDY)
 ```
 
 ## Desplegarlo
@@ -70,14 +70,19 @@ conserva la configuración.
 | `FARO_RP_ID` | Opcional: el dominio de las passkeys, el de `FARO_URL` o uno que lo contenga (`esme.app`). |
 | `FARO_DATOS` | La carpeta de datos (`datos/` por defecto): `faro.db`, `secreto`, `ficheros/`. |
 | `FARO_PUERTO`, `FARO_HOST` | Dónde escucha. Por defecto, `8787` en `127.0.0.1`. |
-| `FARO_CORREO=smtp`, `FARO_SMTP_URL`, `FARO_REMITENTE` | Correo de verdad. Sin ellos, los códigos salen en el registro del servidor. |
+| `FARO_CORREO` | Cómo sale el correo: `smtp` o `consola`, nada más. Con `FARO_URL` en https es obligatoria: sin ella el Faro no arranca. |
+| `FARO_SMTP_URL`, `FARO_REMITENTE` | El correo de verdad, con `FARO_CORREO=smtp`. |
 | `FARO_GOOGLE_ID`/`_SECRETO`, `FARO_GITHUB_ID`/`_SECRETO` | Entrar con Google y GitHub. La vuelta es `https://<dominio>/entrar/google/vuelta` (o `github`). |
 | `FARO_LLAVES_VERSIONES` | El fichero con las llaves públicas que firman versiones (`<datos>/llaves-versiones.pem` por defecto). |
 | `FARO_ESTABLE_PUBLICO` | `1`: la versión estable se descarga sin cuenta. Esme Dev siempre pide ser del equipo. |
 | `FARO_PROXY_CONFIABLE` | `1` detrás de Caddy: la IP del visitante es la última de `X-Forwarded-For`. |
 | `FARO_NOMBRE` | El nombre que aparece en correos y páginas (`Esme`). |
 
-`faro comprobar` enseña la configuración que ve el Faro, sin secretos.
+`FARO_CORREO=consola` no manda correos: escribe cada código y cada enlace para entrar en el registro del servidor. Es
+para probar en tu máquina (sin `FARO_CORREO` y en localhost, es lo que usa). Con https también arranca, para un Faro de
+prueba, pero avisa al arrancar y en `faro comprobar`: quien lea ese registro puede entrar en cualquier cuenta.
+
+`faro comprobar` enseña la configuración que ve el Faro, sin secretos, y sus avisos.
 
 ## Publicar una versión
 
@@ -124,3 +129,39 @@ de datos (0600 y 0700). Luego arráncalo.
   otro con su refresco, sin que nadie haga nada.
 - `faro limpiar`: borra lo caducado. También se hace solo cada hora.
 - `faro papel --correo … --papel equipo`: da acceso a Esme Dev. Lo mismo se hace desde el panel.
+- `faro quitar-creador --correo …`: le quita el papel de creador a esa cuenta y la suspende, como `faro suspender`.
+  Es lo que hay que hacer si un creador pierde el control de su cuenta. No deja sin creador: antes nombra otro con
+  `faro crear-creador --correo …`, que avisa si ya había uno.
+- `faro suspender --correo …`: suspende cualquier cuenta. Se cierran todas sus sesiones (también las de las apps), se
+  revocan las llaves de publicar que creó y se anulan sus invitaciones sin usar. Dice qué cortó y qué invitaciones
+  suyas ya se aceptaron, con la orden para suspender esas cuentas si no las mandaste tú. Para volver a activar a un
+  creador, `faro crear-creador`; a cualquier otra persona, desde el panel. Lo cortado no vuelve: se crea de nuevo.
+
+Desde el panel un creador no puede quitar ni suspender a otro creador: si alguien le roba la sesión a uno, no puede
+echar al otro. Eso se hace siempre en el servidor.
+
+Una invitación sin usar se anula desde el panel (Invitaciones › Anular, en modo seguro): el enlace deja de servir.
+
+El registro del panel enseña quién hizo cada cosa (un correo, una llave de publicar o la línea de órdenes del
+servidor) y a quién le pasó. Abre en «Lo delicado»: papeles, planes, suspensiones, invitaciones, llaves, versiones y
+todo lo que toca la cuenta de un creador (entradas, modo seguro, passkeys), también lo que hizo una cuenta mientras era
+de creador aunque ya no lo sea. Ahí no entran las entradas fallidas, así que un aluvión de intentos no puede tapar
+nada. «Todo» va por páginas y se filtra por evento. Una entrada con passkey fallida solo se apunta si había un reto
+pedido antes, y la puerta tiene su límite por IP: peticiones vacías no llenan el registro.
+
+## Los registros de Caddy
+
+Algunos tokens viajan en la dirección: el enlace para entrar (`/entrar/enlace?t=…`), las invitaciones
+(`/invitacion/<token>`), la vuelta de Google y GitHub (`?code=…`) y el código para conectar una Esme, que además va en
+las redirecciones del Faro (la cabecera `Location`). El `Caddyfile` filtra sus registros: en la dirección y en
+`Location`, todo lo que va desde «?» y el token de `/invitacion/` salen como «oculto», y el `Referer` no se guarda.
+Caddy ya tapa solo las cookies y la cabecera `Authorization`. Si cambias el `Caddyfile`, deja el filtro en cada `log`.
+
+Sin Docker, la puerta que escribe `desplegar.sh` no tiene registro de acceso, y con `handle_errors` Caddy contesta él
+cuando el Faro no responde: así ese fallo no va a su registro general, que lo apuntaría con la dirección entera. El
+registro de errores del propio Faro tampoco apunta el token de una invitación.
+
+Para comprobarlo con un Caddy de verdad (valida el `Caddyfile` y le pasa tráfico): `FARO_CADDY=<ruta de caddy> npm test`.
+
+`desplegar.sh` tampoco pasa los secretos de `faro.env` como argumentos de un programa (cualquiera en la máquina puede
+leer los argumentos de otro): `esme-faro` los exporta y luego arranca Node.

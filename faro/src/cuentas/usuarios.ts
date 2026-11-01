@@ -4,7 +4,7 @@ import { ejecutar, enTransaccion, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { nuevoId } from '../nucleo/azar.ts'
 import type { Canal, Producto } from '../nucleo/manifiesto.ts'
-import { anotar } from './registro.ts'
+import { ACTOR_LINEA, anotar } from './registro.ts'
 
 export const PAPELES = ['creador', 'equipo', 'probador', 'usuario'] as const
 export const PLANES = ['gratis', 'colaborador', 'pro', 'equipo'] as const
@@ -54,16 +54,21 @@ export function obtenerOCrear(ctx: Ctx, correo: string, o: { nombre?: string; av
   })
 }
 
+/** Nombra creador a ese correo (desde la línea de órdenes del servidor). Si la cuenta estaba suspendida, la reactiva. */
 export function crearCreador(ctx: Ctx, correo: string, nombre: string): Usuario {
   const c = normalizarCorreo(correo)
   if (!c) throw new Error(`Ese correo no es válido: ${correo}`)
   return enTransaccion(ctx.db, () => {
-    const { usuario } = obtenerOCrear(ctx, c, { nombre, via: 'linea-de-ordenes' })
+    const { usuario } = obtenerOCrear(ctx, c, { nombre, via: ACTOR_LINEA })
     ejecutar(ctx.db, `update usuarios set papel = 'creador', estado = 'activa' where id = ?`, usuario.id)
-    anotar(ctx, 'papel_cambiado', { usuario: usuario.id, datos: { papel: 'creador', via: 'linea-de-ordenes' } })
+    anotar(ctx, 'papel_cambiado', { usuario: usuario.id, actor: ACTOR_LINEA, ip: ACTOR_LINEA, datos: { papel: 'creador', via: ACTOR_LINEA } })
+    if (usuario.estado !== 'activa') anotar(ctx, 'estado_cambiado', { usuario: usuario.id, actor: ACTOR_LINEA, ip: ACTOR_LINEA, datos: { estado: 'activa' } })
     return porId(ctx, usuario.id)!
   })
 }
+
+/** Las cuentas con papel de creador (normalmente una; dos mientras se cambia de correo o tras perder el acceso). */
+export const creadores = (ctx: Ctx) => todos<Usuario>(ctx.db, `select * from usuarios where papel = 'creador' order by creada_en`)
 
 /** Marca que la persona ha estado aquí (como mucho una escritura por minuto). */
 export function visto(ctx: Ctx, u: Usuario) {
@@ -93,12 +98,28 @@ export function cambiarPlan(ctx: Ctx, id: string, plan: Plan, actor: string, ip?
   anotar(ctx, 'plan_cambiado', { usuario: id, actor, ip, datos: { plan } })
 }
 
-export function cambiarEstado(ctx: Ctx, id: string, estado: 'activa' | 'suspendida', actor: string, ip?: string | null) {
-  enTransaccion(ctx.db, () => {
+/** Lo que una cuenta suspendida deja de tener: sus llaves de publicar y sus invitaciones sin usar. */
+export type Cortado = { llaves: { id: string; nombre: string }[]; invitaciones: { id: string; correo: string; papel: string }[] }
+
+export function cambiarEstado(ctx: Ctx, id: string, estado: 'activa' | 'suspendida', actor: string, ip?: string | null): Cortado {
+  return enTransaccion(ctx.db, () => {
     ejecutar(ctx.db, 'update usuarios set estado = ? where id = ?', estado, id)
-    // Suspender cierra todo lo abierto: una cuenta suspendida no puede seguir dentro con una sesión vieja.
-    if (estado === 'suspendida') ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'suspendida' where usuario_id = ? and revocada_en is null`, ctx.ahora(), id)
+    const cortado: Cortado = { llaves: [], invitaciones: [] }
+    // Suspender cierra todo lo abierto: una cuenta suspendida no puede seguir dentro con una sesión vieja, ni dejar
+    // hecho lo que hizo mientras estaba dentro (un creador robado: su llave de publicar, la invitación a un cómplice).
+    if (estado === 'suspendida') {
+      const ahora = ctx.ahora()
+      ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'suspendida' where usuario_id = ? and revocada_en is null`, ahora, id)
+      cortado.llaves = todos<{ id: string; nombre: string }>(ctx.db, 'select id, nombre from llaves_api where creada_por = ? and revocada_en is null order by creada_en', id)
+      ejecutar(ctx.db, 'update llaves_api set revocada_en = ? where creada_por = ? and revocada_en is null', ahora, id)
+      cortado.invitaciones = todos<{ id: string; correo: string; papel: string }>(ctx.db, `select id, correo, papel from invitaciones
+        where invitado_por = ? and usada_en is null and anulada_en is null and expira_en > ? order by creada_en`, id, ahora)
+      ejecutar(ctx.db, `update invitaciones set anulada_en = ?, expira_en = ? where invitado_por = ? and usada_en is null and anulada_en is null and expira_en > ?`, ahora, ahora, id, ahora)
+    }
     anotar(ctx, 'estado_cambiado', { usuario: id, actor, ip, datos: { estado } })
+    for (const l of cortado.llaves) anotar(ctx, 'llave_api_revocada', { usuario: id, actor, ip, datos: { id: l.id, nombre: l.nombre } })
+    for (const i of cortado.invitaciones) anotar(ctx, 'invitacion_anulada', { usuario: id, actor, ip, datos: { correo: i.correo, papel: i.papel } })
+    return cortado
   })
 }
 
