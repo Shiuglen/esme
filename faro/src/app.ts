@@ -43,6 +43,10 @@ export function crearContexto(config: Config, o: { db?: Base; cartero?: Cartero;
   }
 }
 
+/** La ruta para el registro de errores, sin el token que lleva una invitación (`/invitacion/<token>`): quien lee el
+ * registro (el journal, `docker logs`) no puede entrar con él. La dirección completa (con «?») ya no se apunta. */
+export const rutaSinTokens = (ruta: string) => ruta.replace(/^\/invitacion\/[^/]*/, '/invitacion/oculto')
+
 export function crearApp(ctx: Ctx) {
   const app = new Hono<Entorno>()
   app.use('*', cabeceras(ctx))
@@ -66,7 +70,7 @@ export function crearApp(ctx: Ctx) {
   app.notFound((c) => c.req.path.startsWith('/v1/') ? c.json({ error: 'no_existe', mensaje: 'Esa ruta no existe.' }, 404)
     : c.html(mensaje({ titulo: 'No está aquí', antes: 'Error 404', texto: 'Esa página no existe.', boton: { texto: 'Ir al inicio', url: '/' }, usuario: c.get('yo')?.usuario }), 404))
   app.onError((e, c) => {
-    console.error(`[faro] error en ${c.req.method} ${c.req.path}: ${e instanceof Error ? e.stack ?? e.message : String(e)}`)
+    console.error(`[faro] error en ${c.req.method} ${rutaSinTokens(c.req.path)}: ${e instanceof Error ? e.stack ?? e.message : String(e)}`)
     return c.req.path.startsWith('/v1/') ? c.json({ error: 'interno', mensaje: 'Algo ha fallado en el Faro.' }, 500)
       : c.html(mensaje({ titulo: 'Algo ha fallado', antes: 'Error', texto: 'Algo ha fallado en el Faro. Vuelve a intentarlo en un momento.', tipo: 'mal' }), 500)
   })
