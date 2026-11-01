@@ -158,6 +158,37 @@ describe('un creador perdido o robado se puede sacar', () => {
     expect(retirar.status).toBe(401)
   })
 
+  it('dice a quién subió de papel, cambió de plan, reactivó o suspendió desde el panel, y cómo deshacerlo', async () => {
+    expect(faro('crear-creador', '--correo', 'usuario@ladron.com').codigo).toBe(0)
+    const ladron = dentro('usuario@ladron.com')
+    const cuate = obtenerOCrear(ctx, 'cuate@ejemplo.com', { via: 'prueba' }).usuario
+    const dormido = obtenerOCrear(ctx, 'dormido@ejemplo.com', { via: 'prueba' }).usuario
+    const leal = obtenerOCrear(ctx, 'leal@ejemplo.com', { via: 'prueba' }).usuario
+    ejecutar(ctx.db, `update usuarios set estado = 'suspendida' where id = ?`, dormido.id)
+    // El ladrón se deja puertas: un cómplice en «equipo» (Esme Dev) con plan pro, otra cuenta reactivada, y echa a
+    // alguien de confianza.
+    expect((await ladron.formulario(`/panel/personas/${cuate.id}`, { papel: 'equipo', plan: 'pro' })).status).toBe(303)
+    expect((await ladron.formulario(`/panel/personas/${dormido.id}`, { estado: 'activa' })).status).toBe(303)
+    expect((await ladron.formulario(`/panel/personas/${leal.id}`, { estado: 'suspendida' })).status).toBe(303)
+    expect(porCorreo(ctx, 'cuate@ejemplo.com')!.papel).toBe('equipo')
+
+    const r = faro('quitar-creador', '--correo', 'usuario@ladron.com')
+    expect(r.codigo, r.salida).toBe(0)
+    expect(r.salida).toMatch(/cuate@ejemplo\.com/)
+    expect(r.salida).toMatch(/papel → equipo/)
+    expect(r.salida).toMatch(/plan → pro/)
+    expect(r.salida).toMatch(/faro papel --correo cuate@ejemplo\.com --papel usuario/)
+    expect(r.salida).toMatch(/faro suspender --correo dormido@ejemplo\.com/)
+    expect(r.salida).toMatch(/leal@ejemplo\.com/)
+    expect(r.salida).toMatch(/reactíva/i)
+    // Lo que hizo la línea de órdenes (al quitarle el papel y suspenderlo) no sale como «cambio de esta cuenta».
+    expect(r.salida).not.toMatch(/usuario@ladron\.com \(hoy/)
+
+    // Y suspender a esa misma cuenta otra vez lo vuelve a decir (también sirve para cuentas que no son creadoras).
+    const s = faro('suspender', '--correo', 'usuario@ladron.com')
+    expect(s.salida).toMatch(/cuate@ejemplo\.com/)
+  })
+
   it('suspender a alguien que no existe falla y lo dice', () => {
     const r = faro('suspender', '--correo', 'nadie@ejemplo.com')
     expect(r.codigo).toBe(1)

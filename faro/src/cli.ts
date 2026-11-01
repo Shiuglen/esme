@@ -8,7 +8,7 @@ import { avisosDe, leerConfig, type Config } from './config.ts'
 import type { Ctx } from './contexto.ts'
 import { invitacionesUsadasDe } from './cuentas/invitaciones.ts'
 import { crearLlave } from './cuentas/llaves-api.ts'
-import { ACTOR_LINEA, anotar } from './cuentas/registro.ts'
+import { ACTOR_LINEA, anotar, cambiosHechosPor } from './cuentas/registro.ts'
 import { asegurarLlave, rotarLlave } from './cuentas/tokens.ts'
 import { cambiarEstado, cambiarPapel, crearCreador, creadores, normalizarCorreo, PAPELES, porCorreo, type Cortado, type Papel } from './cuentas/usuarios.ts'
 import { uno } from './db/base.ts'
@@ -47,6 +47,30 @@ function contarCortado(ctx: Ctx, usuario: string, cortado: Cortado) {
   if (usadas.length) {
     console.log(`\nInvitaciones suyas que alguien ya aceptó (las más nuevas primero). Si alguna no la mandaste tú, suspende esa cuenta:`)
     for (const i of usadas) console.log(`  ${i.cuenta ?? i.correo} (entró como ${i.papel}, ${new Date(i.usada_en!).toISOString().slice(0, 10)}): faro suspender --correo ${i.cuenta ?? i.correo}`)
+  }
+  contarCambios(ctx, usuario)
+}
+
+/** Lo que esa cuenta cambió a otras desde el panel: no se deshace solo (pudo ser legítimo), pero se nombra cada cuenta,
+ *  cómo está hoy y la orden que la devuelve a su sitio. */
+function contarCambios(ctx: Ctx, usuario: string) {
+  const cambios = cambiosHechosPor(ctx, usuario)
+  if (!cambios.length) return
+  const porCuenta = new Map<string, typeof cambios>()
+  for (const x of cambios) porCuenta.set(x.correo, [...(porCuenta.get(x.correo) ?? []), x])
+  console.log(`\nCambios que hizo esta cuenta a otras personas desde el panel (los más nuevos primero). Si alguno no lo hiciste tú, deshazlo:`)
+  for (const [correo, lista] of porCuenta) {
+    const hoy = lista[0]
+    console.log(`  ${correo} (hoy: ${hoy.papel}, plan ${hoy.plan}, ${hoy.estado})`)
+    for (const x of lista) {
+      const d = JSON.parse(x.datos) as { papel?: string; plan?: string; estado?: string }
+      const que = x.evento === 'papel_cambiado' ? `papel → ${d.papel}` : x.evento === 'plan_cambiado' ? `plan → ${d.plan}` : `estado → ${d.estado}`
+      console.log(`    ${new Date(x.creado_en).toISOString().slice(0, 10)}: ${que}`)
+    }
+    const estados = lista.filter((x) => x.evento === 'estado_cambiado').map((x) => (JSON.parse(x.datos) as { estado?: string }).estado)
+    if (hoy.papel !== 'usuario' && hoy.papel !== 'creador') console.log(`    para quitarle el papel: faro papel --correo ${correo} --papel usuario`)
+    if (hoy.estado === 'activa' && (estados.includes('activa') || hoy.papel !== 'usuario')) console.log(`    para sacarla: faro suspender --correo ${correo}`)
+    if (hoy.estado === 'suspendida' && estados.includes('suspendida')) console.log(`    si era de confianza, reactívala desde el panel, en Personas`)
   }
 }
 
