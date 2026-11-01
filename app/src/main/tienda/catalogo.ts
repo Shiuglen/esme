@@ -1,7 +1,8 @@
 // El catálogo de la Tienda (docs/superpowers/specs/2026-10-18-la-tienda.md): un JSON con los productos y una firma
 // Ed25519 del creador sobre ellos. Esme solo muestra lo que trae una firma válida; cambiar una coma de un producto la
 // rompe. Aquí solo se comprueba la firma y la forma; el contenido de cada piel lo valida la ventana con validarPiel.
-import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
+import { CLAVE_RAIZ_TIENDA } from '../claves'
 
 export type TipoProducto = 'piel' | 'herramienta' | 'agente' | 'app'
 export type Producto = { id: string; tipo: TipoProducto; nombre: string; autor: string; descripcion: string; etiquetas: string[]; version: number; precio?: number; contenido: Record<string, unknown> }
@@ -24,25 +25,20 @@ const esProducto = (p: unknown): p is Producto => {
     && !!x.contenido && typeof x.contenido === 'object' && !Array.isArray(x.contenido)
 }
 
-export function verificaCatalogo(texto: string, clavePublicaPem: string | string[], libroRotaciones = ''): { ok: true; productos: Producto[]; emitido: number } | { ok: false; motivo: string } {
+export function verificaCatalogo(texto: string, clavePublicaPem: string | string[], libroRotaciones = '', raiz = CLAVE_RAIZ_TIENDA): { ok: true; productos: Producto[]; emitido: number } | { ok: false; motivo: string } {
   let c: Partial<Firmado>
   try { c = JSON.parse(texto) } catch { return { ok: false, motivo: 'El catálogo no se puede leer.' } }
   if (!c || typeof c !== 'object' || !Array.isArray(c.productos) || typeof c.firma !== 'string' || typeof c.emitido !== 'number') return { ok: false, motivo: 'El catálogo no tiene la forma esperada.' }
   const claves = Array.isArray(clavePublicaPem) ? clavePublicaPem : [clavePublicaPem]
-  const libro = libroRotaciones
   let valida = false
   for (const k of claves) {
     try { if (verify(null, cuerpo(c.emitido, c.productos), createPublicKey(k), Buffer.from(c.firma, 'base64url'))) { valida = true; break } } catch { /* esa clave no vale */ }
   }
   if (!valida) {
-    // La directa no vale: puede que lo firme una llave más nueva de la estirpe. Entonces se busca en el
-    // libro de rotaciones (el mismo que avala la Tienda de módulos): si la raíz llega al firmante por una
-    // sucesión firmada, el catálogo vale. Así la Tienda no depende de que alguien edite el código de la app
-    // cada vez que rota una llave: la confianza se extiende sola, y la raíz sigue siendo el ancla.
-    const encadenada = confiaPorRotaciones(
-      { emitido: c.emitido, productos: c.productos, firma: c.firma },
-      libro,
-    )
+    // La directa no vale: puede que lo firme una llave más nueva de la estirpe. Entonces se busca en el libro de
+    // rotaciones: el catálogo vale SOLO si la raíz CONGELADA llega al firmante por una sucesión dual-firmada. Así la
+    // Tienda no depende de editar el código cada vez que rota una llave, y la raíz sigue siendo el ancla.
+    const encadenada = confiaPorRotaciones({ emitido: c.emitido, productos: c.productos, firma: c.firma }, libroRotaciones, raiz)
     if (!encadenada.ok) return { ok: false, motivo: 'El catálogo no trae una firma válida de Esme.' }
     claves.push(encadenada.pub!)
   }
@@ -54,23 +50,61 @@ export function verificaCatalogo(texto: string, clavePublicaPem: string | string
 /** El nombre viejo, para lo que ya lo usaba. */
 export const verificarCatalogo = verificaCatalogo
 
-/** El catálogo firmado por una llave de la estirpe: se comprueba que la raíz llegue a ella por una sucesión firmada. */
-function confiaPorRotaciones(c: { emitido: number; productos: Producto[]; firma: string }, libro: string): { ok: boolean; pub?: string } {
-  if (!libro) return { ok: false }
-  let l: { sucesiones?: Array<{ vieja?: { huella?: string; pub?: string }; nueva?: { huella?: string; pub?: string } }> }
-  try { l = JSON.parse(libro) } catch { return { ok: false } }
-  if (!l || typeof l !== 'object' || !Array.isArray(l.sucesiones)) return { ok: false }
-  for (const s of l.sucesiones) {
-    if (!s || typeof s !== 'object') continue
-    for (const lado of [s.nueva, s.vieja]) {
-      const pub = lado?.pub
-      if (!pub) continue
-      try {
-        if (verify(null, cuerpo(c.emitido, c.productos), createPublicKey(pub), Buffer.from(c.firma, 'base64url'))) {
-          return { ok: true, pub }
-        }
-      } catch { /* esa llave no vale */ }
+// ── La estirpe de la Tienda: una llave nueva vale solo si la raíz congelada llega a ella ───────────────────────────────
+// Un certificado de sucesión es doble-atestado: la VIEJA firma «me sucede la nueva» y la NUEVA firma el mismo papel. Se
+// camina la cadena desde la raíz en ANCHURA (no «el primer certificado»: una misma llave puede certificar varias
+// sucesoras, y el orden del libro no debe decidir a quién se llega). Propio de la app a propósito: la seguridad de la
+// Tienda no depende de qué versión del kit esté instalada.
+type Sucesion = { vieja?: { huella?: string; pub?: string }; nueva?: { huella?: string; pub?: string }; motivo?: string; fecha?: string; firmaVieja?: string; firmaNueva?: string }
+
+const huellaDe = (pubPem: string): string =>
+  createHash('sha256').update(createPublicKey(pubPem).export({ type: 'spki', format: 'pem' })).digest('hex').slice(0, 16)
+
+/** Los bytes que firma un certificado (sin las firmas), igual que el kit: {vieja, nueva, motivo, fecha} tal cual. */
+const bytesCert = (s: Sucesion): Buffer => Buffer.from(JSON.stringify({ vieja: s.vieja, nueva: s.nueva, motivo: s.motivo, fecha: s.fecha }), 'utf8')
+
+/** Un certificado vale solo si SUS DOS firmas verifican contra las pubs que él declara (nadie firma por otro). */
+const certValido = (s: Sucesion): boolean => {
+  if (!s?.vieja?.pub || !s?.nueva?.pub || typeof s.firmaVieja !== 'string' || typeof s.firmaNueva !== 'string') return false
+  try {
+    const b = bytesCert(s)
+    return verify(null, b, createPublicKey(s.vieja.pub), Buffer.from(s.firmaVieja, 'base64'))
+      && verify(null, b, createPublicKey(s.nueva.pub), Buffer.from(s.firmaNueva, 'base64'))
+  } catch { return false }
+}
+
+/** Las huellas de las llaves a las que la raíz llega por sucesiones válidas (anchura desde la raíz; la raíz incluida). */
+function alcanzablesDeRaiz(sucesiones: Sucesion[], raiz: string): Set<string> {
+  const alcanzados = new Set<string>([huellaDe(raiz)])
+  let frontera = [...alcanzados]
+  for (let saltos = 0; saltos < 32 && frontera.length; saltos++) {
+    const siguiente: string[] = []
+    for (const actual of frontera) {
+      for (const s of sucesiones) {
+        if (!certValido(s) || huellaDe(s.vieja!.pub!) !== actual) continue
+        const n = huellaDe(s.nueva!.pub!)
+        if (!alcanzados.has(n)) { alcanzados.add(n); siguiente.push(n) }
+      }
     }
+    frontera = siguiente
+  }
+  return alcanzados
+}
+
+/** El catálogo firmado por una llave de la estirpe: vale solo si la raíz llega a esa llave por la cadena y ella firma. */
+function confiaPorRotaciones(c: { emitido: number; productos: Producto[]; firma: string }, libro: string, raiz: string): { ok: boolean; pub?: string } {
+  if (!libro) return { ok: false }
+  let l: { sucesiones?: Sucesion[] }
+  try { l = JSON.parse(libro) } catch { return { ok: false } }
+  const sucesiones = Array.isArray(l?.sucesiones) ? l.sucesiones : []
+  const alcanzables = alcanzablesDeRaiz(sucesiones, raiz)
+  const candidatas = new Set<string>()
+  for (const s of sucesiones) { if (s?.vieja?.pub) candidatas.add(s.vieja.pub); if (s?.nueva?.pub) candidatas.add(s.nueva.pub) }
+  for (const pub of candidatas) {
+    if (!alcanzables.has(huellaDe(pub))) continue   // la raíz no llega a ella: es ajena, no vale aunque firme
+    try {
+      if (verify(null, cuerpo(c.emitido, c.productos), createPublicKey(pub), Buffer.from(c.firma, 'base64url'))) return { ok: true, pub }
+    } catch { /* esa llave no vale */ }
   }
   return { ok: false }
 }
