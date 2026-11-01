@@ -27,11 +27,20 @@ export function crearCeremonia(ctx: Ctx, tipo: string, reto: string, usuario: st
 
 /** Saca la ceremonia y la borra: un reto no se puede usar dos veces, ni aunque falle la primera. */
 export function gastarCeremonia(ctx: Ctx, id: string | undefined | null, tipo: string): (Ceremonia & { datosObj: Record<string, unknown> }) | null {
+  const g = gastarCeremoniaSi(ctx, id, tipo, () => true)
+  return g === 'no-casa' ? null : g
+}
+
+/** Como gastarCeremonia, pero solo si `casa` la reconoce (el `state` de OAuth). Si no casa, la deja viva: una petición
+ *  que no sabe el reto no es de esta ceremonia, y no puede cortar la entrada que está en curso en este navegador. */
+export function gastarCeremoniaSi(ctx: Ctx, id: string | undefined | null, tipo: string, casa: (c: Ceremonia) => boolean): (Ceremonia & { datosObj: Record<string, unknown> }) | 'no-casa' | null {
   if (!id) return null
   return enTransaccion(ctx.db, () => {
     const c = uno<Ceremonia>(ctx.db, 'select * from ceremonias where id = ?', id)
+    const viva = !!c && c.tipo === tipo && ctx.ahora() < c.expira_en
+    if (viva && !casa(c)) return 'no-casa'
     if (c) ejecutar(ctx.db, 'delete from ceremonias where id = ?', id)
-    if (!c || c.tipo !== tipo || ctx.ahora() >= c.expira_en) return null
+    if (!c || !viva) return null
     return { ...c, datosObj: JSON.parse(c.datos) as Record<string, unknown> }
   })
 }
@@ -50,7 +59,8 @@ export async function opcionesRegistro(ctx: Ctx, u: Usuario) {
   return { opciones, ceremonia: crearCeremonia(ctx, 'passkey-registro', opciones.challenge, u.id) }
 }
 
-export type Resultado<T> = { ok: true } & T | { ok: false; motivo: string; desconocida?: true }
+/** `sinCeremonia`: no había una ceremonia viva (nadie pidió las opciones): no es un intento de entrar, es ruido. */
+export type Resultado<T> = { ok: true } & T | { ok: false; motivo: string; desconocida?: true; sinCeremonia?: true }
 
 export async function registrar(ctx: Ctx, u: Usuario, ceremonia: string | undefined, respuesta: RegistrationResponseJSON, nombre: string, ip?: string | null): Promise<Resultado<{ passkey: Passkey }>> {
   const c = gastarCeremonia(ctx, ceremonia, 'passkey-registro')
@@ -80,7 +90,7 @@ export async function opcionesEntrada(ctx: Ctx) {
 /** Entrar (o reautenticarse, con `usuarioEsperado`) con una passkey. */
 export async function entrar(ctx: Ctx, ceremonia: string | undefined, respuesta: AuthenticationResponseJSON, usuarioEsperado?: string): Promise<Resultado<{ usuario: Usuario }>> {
   const c = gastarCeremonia(ctx, ceremonia, 'passkey-entrada')
-  if (!c) return { ok: false, motivo: 'La petición caducó. Vuelve a intentarlo.' }
+  if (!c) return { ok: false, motivo: 'La petición caducó. Vuelve a intentarlo.', sinCeremonia: true }
   const p = typeof respuesta?.id === 'string' ? uno<Passkey>(ctx.db, 'select * from passkeys where id = ?', respuesta.id) : undefined
   // desconocida: la página pide al navegador que la olvide (Signal API), para que no la vuelva a ofrecer.
   if (!p) return { ok: false, motivo: 'Esa passkey no es de ninguna cuenta de aquí. Entra con tu correo y añádela.', desconocida: true }
