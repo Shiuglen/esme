@@ -1,8 +1,11 @@
 // La configuración del Faro sale del entorno (spec §8). Se comprueba al arrancar: mejor no arrancar que arrancar mal.
+import { createPrivateKey, type KeyObject } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 export type Proveedor = { id: string; secreto: string }
+/** Entrar con Apple: el Services ID, el Team ID, el Key ID y la llave .p8 (solo como KeyObject: no se imprime). */
+export type ProveedorApple = { id: string; equipo: string; llaveId: string; llave: KeyObject }
 export type Config = {
   url: string                 // origen público, sin barra final: https://faro.ejemplo.com
   origen: string
@@ -13,9 +16,11 @@ export type Config = {
   puerto: number
   correo: { modo: 'consola' } | { modo: 'smtp'; url: string; remitente: string }
   google: Proveedor | null
+  apple: ProveedorApple | null
   github: Proveedor | null
   llavesVersiones: string[]   // PEM públicas que firman versiones
   establePublico: boolean
+  cuentaObligatoria: boolean  // la app pide entrar al abrirse (sin «Ahora no»); por defecto solo lo propone
   proxyConfiable: boolean
 }
 
@@ -34,7 +39,10 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1'
   if (u.protocol !== 'https:' && !local) throw new Error('FARO_URL tiene que ser https (salvo localhost para probar).')
   const correo = leerCorreo(env, u.protocol === 'https:')
-  const prov = (p: string): Proveedor | null => (env[`FARO_${p}_ID`] && env[`FARO_${p}_SECRETO`]) ? { id: env[`FARO_${p}_ID`]!, secreto: env[`FARO_${p}_SECRETO`]! } : null
+  const prov = (p: string): Proveedor | null => {
+    const [id, secreto] = piezas(env, [`FARO_${p}_ID`, `FARO_${p}_SECRETO`])
+    return id && secreto ? { id, secreto } : null
+  }
   const datos = resolve(env.FARO_DATOS ?? 'datos')
   const rutaLlaves = env.FARO_LLAVES_VERSIONES ?? join(datos, 'llaves-versiones.pem')
   const llavesVersiones = existsSync(rutaLlaves) ? leerPems(readFileSync(rutaLlaves, 'utf8')) : []
@@ -43,9 +51,37 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
   if (!Number.isInteger(puerto) || puerto < 1 || puerto > 65535) throw new Error('FARO_PUERTO no válido.')
   return {
     url, origen: u.origin, rpId, segura: u.protocol === 'https:', nombre: env.FARO_NOMBRE ?? 'Esme',
-    datos, puerto, correo, google: prov('GOOGLE'), github: prov('GITHUB'), llavesVersiones,
-    establePublico: SI(env.FARO_ESTABLE_PUBLICO), proxyConfiable: SI(env.FARO_PROXY_CONFIABLE),
+    datos, puerto, correo, google: prov('GOOGLE'), apple: leerApple(env), github: prov('GITHUB'), llavesVersiones,
+    establePublico: SI(env.FARO_ESTABLE_PUBLICO), cuentaObligatoria: SI(env.FARO_CUENTA_OBLIGATORIA), proxyConfiable: SI(env.FARO_PROXY_CONFIABLE),
   }
+}
+
+/** Las piezas de un proveedor van todas o ninguna: con una a medias (el id sin el secreto, una línea mal copiada) el
+ * Faro no arranca y dice cuál falta, en vez de arrancar sin ese botón y que nadie sepa por qué. */
+function piezas(env: Record<string, string | undefined>, claves: string[]): (string | undefined)[] {
+  const valores = claves.map((k) => env[k]?.trim() || undefined)
+  const faltan = claves.filter((_, i) => !valores[i])
+  if (faltan.length && faltan.length < claves.length) throw new Error(`Falta ${faltan.join(' y ')} (las demás piezas de ese proveedor están puestas).`)
+  return valores
+}
+
+/** Entrar con Apple. La llave es el .p8 que da Apple (EC P-256): en faro.env va en una línea, lo de entre las rayas
+ * (o el fichero entero, con sus saltos de línea o con «\n» escritos). Se comprueba al arrancar. */
+function leerApple(env: Record<string, string | undefined>): ProveedorApple | null {
+  const [id, equipo, llaveId, llave] = piezas(env, ['FARO_APPLE_ID', 'FARO_APPLE_EQUIPO', 'FARO_APPLE_LLAVE_ID', 'FARO_APPLE_LLAVE'])
+  if (!id || !equipo || !llaveId || !llave) return null
+  if (!/^[A-Z0-9]{10}$/.test(equipo)) throw new Error('FARO_APPLE_EQUIPO es el Team ID de Apple: 10 letras mayúsculas o cifras.')
+  if (!/^[A-Z0-9]{10}$/.test(llaveId)) throw new Error('FARO_APPLE_LLAVE_ID es el Key ID de la llave de Apple: 10 letras mayúsculas o cifras (no el nombre del fichero).')
+  const cuerpo = llave.replace(/\\n/g, '').replace(/-----(BEGIN|END) PRIVATE KEY-----/g, '').replace(/\s+/g, '')
+  let k: KeyObject
+  try {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cuerpo)) throw new Error('no es base64')
+    k = createPrivateKey({ key: Buffer.from(cuerpo, 'base64'), format: 'der', type: 'pkcs8' })
+  } catch {
+    throw new Error('FARO_APPLE_LLAVE no es una llave .p8 de Apple. Pon lo que hay entre las líneas BEGIN y END del fichero AuthKey_….p8, en una sola línea.')
+  }
+  if (k.asymmetricKeyType !== 'ec' || k.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('FARO_APPLE_LLAVE tiene que ser una llave EC P-256 (la .p8 de Apple).')
+  return { id, equipo, llaveId, llave: k }
 }
 
 /** El correo: «smtp» (de verdad) o «consola» (cada correo, con su código o su enlace, sale en el registro del

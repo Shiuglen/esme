@@ -345,3 +345,18 @@ describe('quién ve qué canal', () => {
     expect(porCorreo(f.ctx, 'ana@ejemplo.com')!.papel).toBe('usuario')
   })
 })
+
+describe('lo que la app sabe del Faro antes de entrar', () => {
+  it('cómo se puede entrar y si la cuenta es obligatoria, sin cookies ni token y sin nada privado', async () => {
+    const f = montar({ env: { FARO_GOOGLE_ID: 'g', FARO_GOOGLE_SECRETO: 's', FARO_CUENTA_OBLIGATORIA: '1', FARO_NOMBRE: 'Esme' } })
+    const r = await f.pedir('/v1/faro')
+    expect(r.status).toBe(200)
+    expect(r.headers.get('cache-control')).toMatch(/max-age=\d+/)
+    expect(await r.json()).toEqual({ nombre: 'Esme', cuentaObligatoria: true, entradas: ['google', 'correo', 'passkey'] })
+  })
+
+  it('por defecto la cuenta se propone, no se exige', async () => {
+    const f = montar()
+    expect(await (await f.pedir('/v1/faro')).json()).toEqual({ nombre: 'Esme', cuentaObligatoria: false, entradas: ['correo', 'passkey'] })
+  })
+})

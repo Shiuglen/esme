@@ -1,7 +1,10 @@
 // La API del Faro para la app (spec, Anexo A) y para publicar versiones. JSON, sin cookies: la app se identifica con
 // su token de acceso (JWT EdDSA de 10 minutos) y lo renueva con su refresco, que rota en cada uso.
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { Hono, type Context } from 'hono'
 import type { Ctx } from '../../contexto.ts'
+import { activos } from '../../cuentas/proveedores.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { pedirCodigo, sondear } from '../../cuentas/dispositivo.ts'
 import { comprobarLlave, type LlaveApi } from '../../cuentas/llaves-api.ts'
@@ -60,6 +63,16 @@ export function rutasApi(ctx: Ctx) {
     token_endpoint_auth_methods_supported: ['none'], response_types_supported: [], service_documentation: `${ctx.config.url}/`,
   }, 200, { 'cache-control': 'public, max-age=3600' }))
   r.get('/salud', (c) => c.json({ ok: true }))
+  // Si Apple pide verificar el dominio para «Entrar con Apple», su fichero se deja en la carpeta de datos y sale aquí.
+  r.get('/.well-known/apple-developer-domain-association.txt', (c) => {
+    const ruta = join(ctx.config.datos, 'apple-developer-domain-association.txt')
+    if (!existsSync(ruta) || statSync(ruta).size > 65_536) return c.text('No existe.', 404)
+    return c.text(readFileSync(ruta, 'utf8'), 200, { 'cache-control': 'public, max-age=300' })
+  })
+  // Lo que la app enseña antes de que entres: cómo se puede entrar aquí y si la cuenta es obligatoria. Público.
+  r.get('/v1/faro', (c) => c.json({
+    nombre: ctx.config.nombre, cuentaObligatoria: ctx.config.cuentaObligatoria, entradas: [...activos(ctx), 'correo', 'passkey'],
+  }, 200, { 'cache-control': 'public, max-age=300' }))
 
   // ——— Entrar desde la app (RFC 8628) ———
   r.post('/v1/dispositivo/codigo', async (c) => {

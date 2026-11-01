@@ -157,7 +157,7 @@ export const NOMBRE_SISTEMA: Record<string, string> = {
 export const NOMBRE_PRODUCTO: Record<string, string> = { esme: 'Esme', 'esme-dev': 'Esme Dev' }
 export const NOMBRE_CANAL: Record<string, string> = { estable: 'estable', beta: 'beta', dev: 'desarrollo' }
 export const NOMBRE_METODO: Record<string, string> = {
-  correo: 'código por correo', enlace: 'enlace del correo', passkey: 'passkey', google: 'Google', github: 'GitHub',
+  correo: 'código por correo', enlace: 'enlace del correo', passkey: 'passkey', google: 'Google', apple: 'Apple', github: 'GitHub',
   invitacion: 'invitación', dispositivo: 'la app',
 }
 

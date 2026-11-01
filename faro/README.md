@@ -73,6 +73,8 @@ conserva la configuración.
 | `FARO_CORREO` | Cómo sale el correo: `smtp` o `consola`, nada más. Con `FARO_URL` en https es obligatoria: sin ella el Faro no arranca. |
 | `FARO_SMTP_URL`, `FARO_REMITENTE` | El correo de verdad, con `FARO_CORREO=smtp`. |
 | `FARO_GOOGLE_ID`/`_SECRETO`, `FARO_GITHUB_ID`/`_SECRETO` | Entrar con Google y GitHub. La vuelta es `https://<dominio>/entrar/google/vuelta` (o `github`). |
+| `FARO_APPLE_ID`, `_EQUIPO`, `_LLAVE_ID`, `_LLAVE` | Entrar con Apple: el Services ID, el Team ID, el Key ID y la llave `.p8` en una línea. Ver «Entrar con Apple». |
+| `FARO_CUENTA_OBLIGATORIA` | `1`: la app pide entrar al abrirse, sin «Ahora no». Por defecto solo lo propone. |
 | `FARO_LLAVES_VERSIONES` | El fichero con las llaves públicas que firman versiones (`<datos>/llaves-versiones.pem` por defecto). |
 | `FARO_ESTABLE_PUBLICO` | `1`: la versión estable se descarga sin cuenta. Esme Dev siempre pide ser del equipo. |
 | `FARO_PROXY_CONFIABLE` | `1` detrás de Caddy: la IP del visitante es la última de `X-Forwarded-For`. |
@@ -83,6 +85,31 @@ para probar en tu máquina (sin `FARO_CORREO` y en localhost, es lo que usa). Co
 prueba, pero avisa al arrancar y en `faro comprobar`: quien lea ese registro puede entrar en cualquier cuenta.
 
 `faro comprobar` enseña la configuración que ve el Faro, sin secretos, y sus avisos.
+
+Cada proveedor va entero o no va: con una pieza a medias (el id de Google sin su secreto, tres de las cuatro de Apple)
+el Faro no arranca y dice cuál falta.
+
+### Entrar con Apple
+
+Hace falta una cuenta de Apple Developer (99 $ al año). En [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers):
+
+1. Un **Services ID** (por ejemplo `app.esme.cuentas`) con «Sign in with Apple». En su configuración, el dominio del
+   Faro y la vuelta `https://<dominio>/entrar/apple/vuelta`, escrita tal cual. Ese Services ID es `FARO_APPLE_ID`.
+2. Una **llave** con «Sign in with Apple» (Keys). Apple da un fichero `AuthKey_XXXXXXXXXX.p8` que **solo deja bajar una
+   vez**: guárdalo fuera del servidor también. Las 10 letras son `FARO_APPLE_LLAVE_ID`; el Team ID (arriba a la
+   derecha de la cuenta) es `FARO_APPLE_EQUIPO`.
+3. `FARO_APPLE_LLAVE` es lo que hay dentro del `.p8`, en una línea (así vale igual en systemd, Docker y la terminal):
+   `grep -v -- ----- AuthKey_XXXXXXXXXX.p8 | tr -d '\n'`.
+4. Si Apple pide verificar el dominio, deja el fichero que da, `apple-developer-domain-association.txt`, en la carpeta
+   de datos: el Faro lo sirve en `/.well-known/`.
+
+Quien oculta su correo con Apple entra con una dirección `@privaterelay.appleid.com`. Para que le lleguen los códigos
+por correo, registra tu remitente (`FARO_REMITENTE`) en «Sign in with Apple for Email Communication», en la misma web.
+
+Apple vuelve con un POST desde su sitio (es la única forma de que dé el nombre). Ese POST no trae las cookies del Faro,
+así que el Faro no comprueba nada en él: lo convierte en un GET a sí mismo, que sí las trae, y ahí comprueba el
+`state`, cambia el código por el token con un `client_secret` firmado con la llave (dura cinco minutos) y verifica el
+`id_token` (emisor, destinatario, caducidad y `nonce`) contra las llaves de Apple.
 
 ## Publicar una versión
 

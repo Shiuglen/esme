@@ -21,4 +21,6 @@ export type Ctx = {
   fetch: typeof fetch
   /** Las llaves de Google para comprobar su id_token (inyectadas en las pruebas; en producción, las de Google). */
   llavesGoogle?: JWTVerifyGetKey
+  /** Las llaves públicas de Apple (inyectadas en las pruebas; si no, las de appleid.apple.com). */
+  llavesApple?: JWTVerifyGetKey
 }

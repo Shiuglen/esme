@@ -94,7 +94,7 @@ function iniciar() {
   const hostname = process.env.FARO_HOST ?? '127.0.0.1'
   const servidor = serve({ fetch: app.fetch, port: config.puerto, hostname }, (info) => {
     console.log(`[faro] ${config.url} · escuchando en ${hostname}:${info.port} · correo: ${config.correo.modo}` +
-      ` · Google: ${config.google ? 'sí' : 'no'} · GitHub: ${config.github ? 'sí' : 'no'} · llaves de versiones: ${config.llavesVersiones.length}`)
+      ` · Google: ${config.google ? 'sí' : 'no'} · Apple: ${config.apple ? 'sí' : 'no'} · GitHub: ${config.github ? 'sí' : 'no'} · llaves de versiones: ${config.llavesVersiones.length}`)
     for (const aviso of avisosDe(config)) console.warn(`[faro] ${aviso}`)
   })
   const limpieza = () => {
@@ -220,7 +220,7 @@ function main(argv: string[]) {
       const { config } = contexto()
       console.log({
         url: config.url, rpId: config.rpId, segura: config.segura, datos: config.datos, puerto: config.puerto,
-        correo: config.correo.modo, google: !!config.google, github: !!config.github,
+        correo: config.correo.modo, google: !!config.google, apple: !!config.apple, github: !!config.github,
         llavesVersiones: config.llavesVersiones.length, establePublico: config.establePublico, proxyConfiable: config.proxyConfiable,
         avisos: avisosDe(config),
       })
