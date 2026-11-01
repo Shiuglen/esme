@@ -1,5 +1,25 @@
 # La puerta del Faro. FARO_DOMINIO sale de faro.env (solo el nombre: faro.ejemplo.com). Caddy saca y renueva el
 # certificado solo; el Faro pone sus propias cabeceras de seguridad (CSP, HSTS, no-store).
+#
+# Los registros de Caddy no guardan tokens. Algunos van en la dirección: el enlace para entrar (/entrar/enlace?t=…),
+# las invitaciones (/invitacion/<token>), la vuelta de Google y GitHub (?code=…) y el código de conectar una Esme. Quien
+# leyera el registro podría entrar con ellos, así que se tapan: la parte de la dirección desde «?» y el token de
+# /invitacion/ salen como «oculto», y el Referer no se guarda. Las cookies y la cabecera Authorization ya las tapa
+# Caddy solo.
+{
+	# El registro general de Caddy (sus errores también llevan la dirección de la petición).
+	log default {
+		output stderr
+		format filter {
+			wrap console
+			fields {
+				request>uri regexp "^(/invitacion/)[^?]*|([?]).*$" "${1}${2}oculto"
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
 {$FARO_DOMINIO} {
 	encode zstd gzip
 	# Los instaladores pesan cientos de MB: sin límite de cuerpo en la subida y sin cortar descargas largas.
@@ -10,8 +30,15 @@
 			write_timeout 30m
 		}
 	}
+	# El registro de las peticiones, con el mismo filtro.
 	log {
 		output stdout
-		format console
+		format filter {
+			wrap console
+			fields {
+				request>uri regexp "^(/invitacion/)[^?]*|([?]).*$" "${1}${2}oculto"
+				request>headers>Referer delete
+			}
+		}
 	}
 }
