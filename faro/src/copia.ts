@@ -29,7 +29,8 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   prepararDestino(destino)
   // Se trabaja en un temporal de la carpeta de datos (donde la privada ya vive) y a la carpeta de destino solo llega
   // la base sin ella: una copia cortada de golpe (un SIGKILL, sin catch que la recoja) no deja la llave en la copia.
-  // Lo que deje una copia así se recoge en la siguiente; una de menos de una hora puede ser otra copia en marcha.
+  // Lo que deje una copia así se recoge en la siguiente y en la limpieza del Faro (al arrancar y cada hora); una de
+  // menos de una hora puede ser otra copia en marcha.
   recogerRestos(ctx.config.datos)
   const origen = join(ctx.config.datos, 'ficheros')
   const conFicheros = o.conFicheros !== false && existsSync(origen)
@@ -41,6 +42,9 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   const temporal = join(ctx.config.datos, `.copia-${process.pid}-${randomBytes(6).toString('hex')}.db`)
   const llegando = join(destino, PARCIAL)
   try {
+    // El temporal lleva la privada: nace 0600 antes de que entre nada, sea cual sea la umask y aunque la carpeta de
+    // datos no sea 0700. SQLite no cambia el modo de un fichero que ya existe, y sus diarios copian el de la base.
+    writeFileSync(temporal, '', { mode: 0o600, flag: 'wx' })
     await backup(ctx.db, temporal)
     const sola = new DatabaseSync(temporal)
     try {
@@ -142,13 +146,16 @@ function comprobarSitio(datos: string, destino: string, base: number, instalador
   if (quedanDestino < enDestino) throw new Error(`No hay sitio para la copia en ${destino}: hacen falta ${tamano(enDestino)} libres (${queOcupa}) y quedan ${tamano(quedanDestino)}. Haz sitio o elige otra carpeta${instaladores ? '; los instaladores se pueden copiar aparte (--sin-ficheros)' : ''}.`)
 }
 
-/** Los temporales de copias que se cortaron de golpe (llevan la privada): fuera los de más de una hora. */
-function recogerRestos(datos: string) {
+/** Los temporales de copias que se cortaron de golpe (llevan la privada): fuera los de más de una hora. Dice cuántos
+ *  ficheros recogió. */
+export function recogerRestos(datos: string): number {
+  let recogidos = 0
   for (const n of readdirSync(datos)) {
     if (!/^\.copia-[\w-]+\.db(-journal|-wal|-shm)?$/.test(n)) continue
     const ruta = join(datos, n)
     try {
-      if (Date.now() - statSync(ruta).mtimeMs > 3_600_000) rmSync(ruta, { force: true })
+      if (Date.now() - statSync(ruta).mtimeMs > 3_600_000) { rmSync(ruta, { force: true }); recogidos++ }
     } catch { /* otra copia la acaba de borrar */ }
   }
+  return recogidos
 }

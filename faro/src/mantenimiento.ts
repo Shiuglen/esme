@@ -1,6 +1,7 @@
 // La limpieza del Faro: lo que ya caducó no se guarda (un código usado, una ceremonia a medias, una sesión cerrada
 // hace un mes). Corre al arrancar y cada hora; es barata porque todo lo que borra tiene su fecha indexada o es poco.
 import type { Ctx } from './contexto.ts'
+import { recogerRestos } from './copia.ts'
 import { ejecutar, enTransaccion } from './db/base.ts'
 
 const DIA = 86_400_000
@@ -17,10 +18,10 @@ export const CONSERVAR = {
   registro: 400 * DIA,
 }
 
-export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR, number> {
+export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR | 'copias', number> {
   const ahora = ctx.ahora()
   const borrar = (sql: string, ...p: number[]) => Number(ejecutar(ctx.db, sql, ...p).changes)
-  return enTransaccion(ctx.db, () => ({
+  const base = enTransaccion(ctx.db, () => ({
     ceremonias: borrar('delete from ceremonias where expira_en < ?', ahora - CONSERVAR.ceremonias),
     codigos: borrar('delete from entradas_correo where expira_en < ?', ahora - CONSERVAR.codigos),
     dispositivos: borrar('delete from dispositivos_pendientes where expira_en < ?', ahora - CONSERVAR.dispositivos),
@@ -32,4 +33,7 @@ export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR, number> {
     instalaciones: borrar('delete from instalaciones where ultima_vez < ?', ahora - CONSERVAR.instalaciones),
     registro: borrar('delete from registro where creado_en < ?', ahora - CONSERVAR.registro),
   }))
+  // Los temporales de una copia que se cortó de golpe (llevan la llave privada de los tokens): la copia siguiente
+  // también los recoge, pero así no se quedan en la carpeta de datos hasta la noche siguiente.
+  return { ...base, copias: recogerRestos(ctx.config.datos) }
 }

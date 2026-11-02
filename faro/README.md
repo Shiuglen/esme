@@ -160,7 +160,9 @@ de datos (0600 y 0700). Luego arráncalo.
   minutos, lo que vive un token. Si crees que alguien la tiene (se filtró la base o una copia vieja), usa
   `faro rotar-llave --comprometida`: la borra al momento y sus tokens dejan de valer ya. Las Esmes conectadas piden
   otro con su refresco, sin que nadie haga nada.
-- `faro limpiar`: borra lo caducado. También se hace solo cada hora.
+- `faro limpiar`: borra lo caducado y lo que dejó en la carpeta de datos una copia cortada de golpe hace más de una
+  hora (lleva la llave privada de los tokens, aunque solo lo puede leer el Faro). También se hace solo al arrancar y
+  cada hora.
 - `faro papel --correo … --papel equipo`: da acceso a Esme Dev. Lo mismo se hace desde el panel.
 - `faro quitar-creador --correo …`: le quita el papel de creador a esa cuenta y la suspende, como `faro suspender`.
   Es lo que hay que hacer si un creador pierde el control de su cuenta. No deja sin creador: antes nombra otro con
