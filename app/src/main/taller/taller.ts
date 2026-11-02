@@ -144,12 +144,15 @@ export class Taller {
   private guardado?: NodeJS.Timeout
   private vigilante?: NodeJS.Timeout
   private cerrado = false
+  private readonly entorno: () => Record<string, string | undefined>
 
   constructor(o: { dir: string; emitir(canal: 'cambio' | 'evento' | 'quitada', dato: unknown): void
     abrirSesion?: AbrirSesion; copias?: OperacionesCopia; mcp?: () => Mcp | null; masMcp?: () => McpServer[]
     mente?: () => Mente | null
     resolverMotor?: (id: string) => Promise<MotorElegido | null>; siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>; alAnotar?: (a: Anoto) => void; ahora?: () => number; esperasReintento?: number[]
-    vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number }) {
+    vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number
+    /** El entorno del que la jaula parte (por defecto, el del proceso). Las pruebas lo fijan para no depender de la máquina. */
+    entorno?: () => Record<string, string | undefined> }) {
     this.dir = o.dir
     this.dirCopias = join(o.dir, 'copias')
     this.emitir = o.emitir
@@ -166,6 +169,7 @@ export class Taller {
     this.intervaloVigila = o.vigilarMs ?? MS_VIGILIA
     this.silencioMaximo = o.silencioMs ?? MS_SILENCIO
     this.plazoConsejo = o.plazoConsejoMs ?? 6 * 60_000   // cuánto espera el consejo a cada revisor
+    this.entorno = o.entorno ?? (() => process.env)
   }
 
   /** El vigilante: una tarea cuyo motor no da señales desde hace media hora tiene el motor muerto.
@@ -1017,7 +1021,7 @@ export class Taller {
     const t = r.tarea
     const motor = r.motor!
     const permitidas = declaradas(r.config?.credenciales)
-    const jaula = enjaular({ ...process.env, ...motor.env }, [...Object.keys(motor.env ?? {}), ...permitidas])
+    const jaula = enjaular({ ...this.entorno(), ...motor.env }, [...Object.keys(motor.env ?? {}), ...permitidas])
     t.credenciales = { vistas: jaula.vistas, ocultas: jaula.ocultas }
     return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: t.copia!.ruta, env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: { ...r.config },
       alEvento: (e) => this.alEvento(r, e), alPedirPermiso: (p) => this.alPedirPermiso(r, p) })
