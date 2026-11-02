@@ -206,7 +206,7 @@ ${b.lista.length ? html`<ul class="lista buzon">${b.lista.map((o) => html`<li cl
 
 const NOMBRE_EVENTO: Record<Evento, string> = {
   entro: 'Entrar', entrada_fallida: 'Entrada fallida', entradas_fallidas_resumidas: 'Entradas fallidas (resumen)', salio: 'Salir', cuenta_creada: 'Cuenta creada', cuenta_borrada: 'Cuenta borrada',
-  perfil_cambiado: 'Perfil', correo_cambiado: 'Correo cambiado', passkey_anadida: 'Passkey añadida', passkey_borrada: 'Passkey borrada',
+  perfil_cambiado: 'Perfil', correo_cambiado: 'Correo cambiado', passkey_anadida: 'Passkey añadida', passkey_borrada: 'Passkey borrada', passkey_renombrada: 'Passkey renombrada',
   identidad_enlazada: 'Google, Apple o GitHub enlazado', identidad_quitada: 'Google, Apple o GitHub quitado', codigo_parado: 'Entrada con código parada', sesion_cerrada: 'Sesión cerrada', sesiones_cerradas: 'Sesiones cerradas',
   dispositivo_conectado: 'Esme conectada', dispositivo_denegado: 'Esme rechazada', refresco_reutilizado: 'Refresco reutilizado',
   modo_seguro: 'Modo seguro', modo_seguro_fallido: 'Modo seguro fallido', papel_cambiado: 'Papel', plan_cambiado: 'Plan',
@@ -232,6 +232,7 @@ const QUE_PANEL: Partial<Record<Evento, (d: Record<string, unknown>, f: FilaPane
   invitacion_usada: (d) => `Aceptó una invitación como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
   invitacion_anulada: (d) => `Anuló la invitación a ${d.correo} como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
   passkey_anadida: (d) => `Añadió la passkey «${d.nombre}»`,
+  passkey_renombrada: (d) => (d.de !== undefined && d.a !== undefined ? `Cambió el nombre de la passkey «${d.de}» a «${d.a}»` : 'Cambió el nombre de una passkey'),
   passkey_borrada: (d) => `Borró la passkey «${d.nombre}»`,
   llave_api_creada: (d) => `Creó la llave de publicar «${d.nombre}»`,
   llave_api_revocada: (d) => `Revocó la llave de publicar ${d.nombre ? `«${d.nombre}» (${d.id})` : d.id}`,
