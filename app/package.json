@@ -69,7 +69,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.0",
-    "esme-platform": "https://github.com/Shiuglen/esme-platform/releases/download/v0.1.0/esme-platform-0.1.0.tgz",
+    "esme-platform": "https://github.com/Shiuglen/esme-platform/releases/download/v0.2.0/esme-platform-0.2.0.tgz",
     "lucide-react": "^1.55.0",
     "motion": "^14.1.0",
     "ollama-ai-provider-v2": "^4.0.1",
