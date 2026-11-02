@@ -11,10 +11,12 @@ import { crearApp, crearContexto } from '../src/app.ts'
 import { leerConfig } from '../src/config.ts'
 import type { Ctx } from '../src/contexto.ts'
 import { carteroConsola } from '../src/cuentas/cartero.ts'
+import { passkeysDe } from '../src/cuentas/passkeys.ts'
+import { identidadesDe, resolver } from '../src/cuentas/proveedores.ts'
 import { crearSesionDispositivo, crearSesionWeb } from '../src/cuentas/sesiones.ts'
 import { obtenerOCrear, porCorreo } from '../src/cuentas/usuarios.ts'
 import { ejecutar, todos, uno } from '../src/db/base.ts'
-import { Navegador, URL_FARO } from './ayuda.ts'
+import { Navegador, Passkey, URL_FARO } from './ayuda.ts'
 
 const CLI = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 let datos: string
@@ -261,6 +263,135 @@ describe('lo que dejó hecho un creador robado no se esconde detrás de relleno'
     // Y va antes que el relleno, que sale entero (son cuentas: no se cortan).
     expect(r.salida.indexOf('complice-inv@')).toBeLessThan(r.salida.indexOf('relleno-inv'))
     for (let i = 0; i < 20; i++) expect(r.salida).toContain(`relleno-inv${i}@ejemplo.com`)
+  })
+})
+
+describe('las passkeys y cuentas enlazadas que deja un ladrón no sobreviven sin que nadie las mire', () => {
+  type Opciones = { opciones: { challenge: string; user: { id: string } }; ceremonia: string }
+  /** El ladrón, con la sesión robada en modo seguro, se deja su passkey y enlaza su GitHub a la cuenta. */
+  async function ladronCon(correo: string) {
+    expect(faro('crear-creador', '--correo', correo).codigo).toBe(0)
+    const ladron = dentro(correo)
+    const p = new Passkey()
+    const alta = await (await ladron.json('/cuenta/passkeys/opciones')).json() as Opciones
+    expect((await ladron.json('/cuenta/passkeys', { ceremonia: alta.ceremonia, respuesta: p.registrar(alta.opciones) })).status).toBe(200)
+    const perfil = { sujeto: `gh-${correo}`, correo: 'ladron@gh.example', verificado: true, nombre: 'L', avatar: null }
+    expect(resolver(ctx, 'github', perfil, { enlazarA: porCorreo(ctx, correo)!.id, ip: '203.0.113.66' }).ok).toBe(true)
+    return { ladron, p }
+  }
+  /** Entra con esa passkey desde otro sitio y dice si llega al panel. */
+  async function panelConPasskey(p: Passkey, ip: string) {
+    const n = new Navegador(app, ip)
+    const o = await (await n.json('/entrar/passkey/opciones')).json() as Opciones
+    await n.json('/entrar/passkey', { ceremonia: o.ceremonia, respuesta: p.firmar(o.opciones) })
+    return (await n.get('/panel')).status
+  }
+  const accesos = (correo: string) => {
+    const id = porCorreo(ctx, correo)!.id
+    return { passkeys: passkeysDe(ctx, id).length, identidades: identidadesDe(ctx, id).length }
+  }
+
+  it('suspender las nombra (y dónde se añadieron) y dice cómo quitarlas', async () => {
+    const { p } = await ladronCon('usuario@llaves1.com')
+    expect(await panelConPasskey(p, '203.0.113.90')).toBe(200)
+    const s = faro('suspender', '--correo', 'usuario@llaves1.com')
+    expect(s.codigo, s.salida).toBe(0)
+    expect(s.salida).toMatch(/«Chrome en Linux», añadida el \d{4}-\d{2}-\d{2} desde la IP 203\.0\.113\.66/)
+    expect(s.salida).toMatch(/GitHub \(ladron@gh\.example\), enlazada el \d{4}-\d{2}-\d{2} desde la IP 203\.0\.113\.66/)
+    expect(s.salida).toMatch(/faro quitar-accesos --correo usuario@llaves1\.com/)
+  })
+
+  it('crear-creador sobre esa cuenta suspendida se niega hasta que se decide qué hacer con ellas', async () => {
+    const { p } = await ladronCon('usuario@llaves2.com')
+    expect(faro('suspender', '--correo', 'usuario@llaves2.com').codigo).toBe(0)
+    const c = faro('crear-creador', '--correo', 'usuario@llaves2.com')
+    expect(c.codigo).not.toBe(0)
+    expect(c.salida).toMatch(/«Chrome en Linux»/)
+    expect(c.salida).toMatch(/GitHub \(ladron@gh\.example\)/)
+    expect(c.salida).toMatch(/faro crear-creador --correo usuario@llaves2\.com --quitar-accesos/)
+    expect(c.salida).toMatch(/--conservar-accesos/)
+    // No la ha reactivado: la passkey del ladrón no vuelve a entrar.
+    expect(porCorreo(ctx, 'usuario@llaves2.com')).toMatchObject({ papel: 'creador', estado: 'suspendida' })
+    expect(await panelConPasskey(p, '203.0.113.91')).not.toBe(200)
+
+    // Con --quitar-accesos las borra (y lo dice), cierra lo que hubiera abierto y sigue.
+    const q = faro('crear-creador', '--correo', 'usuario@llaves2.com', '--quitar-accesos')
+    expect(q.codigo, q.salida).toBe(0)
+    expect(q.salida).toMatch(/«Chrome en Linux»/)
+    expect(porCorreo(ctx, 'usuario@llaves2.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(accesos('usuario@llaves2.com')).toEqual({ passkeys: 0, identidades: 0 })
+    expect(await panelConPasskey(p, '203.0.113.92')).not.toBe(200)
+    const quitados = registroDe('usuario@llaves2.com', 'accesos_quitados')
+    expect(quitados).toHaveLength(1)
+    expect(quitados[0].actor_id).toBe('linea-de-ordenes')
+    expect(JSON.parse(quitados[0].datos)).toMatchObject({ passkeys: ['Chrome en Linux'], identidades: ['github'] })
+    // Y el panel lo cuenta en lo delicado, hecho por la línea de órdenes.
+    const html = await (await dentro('usuario@llaves2.com').get('/panel/registro?evento=accesos_quitados')).text()
+    expect(html).toContain('Le quitó 1 passkey y 1 cuenta enlazada (GitHub) y cerró 0 sesiones')
+    expect(html).toContain('línea de órdenes')
+  })
+
+  it('con --conservar-accesos sigue y las deja (lo decide quien tiene el servidor)', async () => {
+    const { p } = await ladronCon('usuario@llaves3.com')
+    expect(faro('suspender', '--correo', 'usuario@llaves3.com').codigo).toBe(0)
+    const c = faro('crear-creador', '--correo', 'usuario@llaves3.com', '--conservar-accesos')
+    expect(c.codigo, c.salida).toBe(0)
+    expect(porCorreo(ctx, 'usuario@llaves3.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(accesos('usuario@llaves3.com')).toEqual({ passkeys: 1, identidades: 1 })
+    expect(await panelConPasskey(p, '203.0.113.93')).toBe(200)
+    expect(faro('crear-creador', '--correo', 'usuario@llaves3.com', '--quitar-accesos', '--conservar-accesos').codigo).not.toBe(0)
+  })
+
+  it('para una cuenta nueva o activa, crear-creador no cambia', async () => {
+    expect(faro('crear-creador', '--correo', 'usuario@estrenada.com').codigo).toBe(0)
+    const { p } = await ladronCon('usuario@llaves4.com')
+    const c = faro('crear-creador', '--correo', 'usuario@llaves4.com')
+    expect(c.codigo, c.salida).toBe(0)
+    expect(accesos('usuario@llaves4.com')).toEqual({ passkeys: 1, identidades: 1 })
+    expect(await panelConPasskey(p, '203.0.113.94')).toBe(200)
+  })
+
+  it('quitar-creador también las nombra, y quitar-accesos las borra y cierra sus sesiones', async () => {
+    const { p } = await ladronCon('usuario@llaves5.com')
+    const r = faro('quitar-creador', '--correo', 'usuario@llaves5.com')
+    expect(r.codigo, r.salida).toBe(0)
+    expect(r.salida).toMatch(/«Chrome en Linux»/)
+    expect(r.salida).toMatch(/faro quitar-accesos --correo usuario@llaves5\.com/)
+
+    dentro('usuario@llaves5.com')
+    const q = faro('quitar-accesos', '--correo', 'usuario@llaves5.com')
+    expect(q.codigo, q.salida).toBe(0)
+    expect(q.salida).toMatch(/«Chrome en Linux»/)
+    expect(q.salida).toMatch(/GitHub/)
+    expect(q.salida).toMatch(/2 sesiones/)
+    expect(accesos('usuario@llaves5.com')).toEqual({ passkeys: 0, identidades: 0 })
+    expect(abiertas('usuario@llaves5.com')).toBe(0)
+    expect(registroDe('usuario@llaves5.com', 'accesos_quitados').map((x) => x.actor_id)).toEqual(['linea-de-ordenes'])
+    // Y aunque alguien la reactive desde el panel, esa passkey ya no es de nadie.
+    ejecutar(ctx.db, `update usuarios set estado = 'activa' where correo = 'usuario@llaves5.com'`)
+    expect(await panelConPasskey(p, '203.0.113.95')).not.toBe(200)
+
+    const otra = faro('quitar-accesos', '--correo', 'usuario@llaves5.com')
+    expect(otra.codigo, otra.salida).toBe(0)
+    expect(otra.salida).toMatch(/no tenía passkeys ni cuentas enlazadas/)
+    expect(faro('quitar-accesos', '--correo', 'nadie@ejemplo.com').codigo).toBe(1)
+    expect(faro('ayuda').salida).toMatch(/quitar-accesos --correo/)
+  })
+
+  it('dice los cambios de correo, y si el correo ya no es de nadie, de qué cuenta fue', async () => {
+    const { ladron } = await ladronCon('usuario@llaves6.com')
+    expect((await ladron.formulario('/cuenta/correo', { nuevo: 'ladron@robado.example' })).status).toBe(303)
+    expect((await ladron.formulario('/cuenta/correo/confirmar', { codigo: cartero.buzon.filter((c) => c.para === 'ladron@robado.example').at(-1)!.texto.match(/\b(\d{6})\b/)![1] })).status).toBe(303)
+    expect(porCorreo(ctx, 'ladron@robado.example')).toBeTruthy()
+
+    const viejo = faro('suspender', '--correo', 'usuario@llaves6.com')
+    expect(viejo.codigo).toBe(1)
+    expect(viejo.salida).toMatch(/faro suspender --correo ladron@robado\.example/)
+
+    const s = faro('suspender', '--correo', 'ladron@robado.example')
+    expect(s.codigo, s.salida).toBe(0)
+    expect(s.salida).toMatch(/de usuario@llaves6\.com a ladron@robado\.example/)
+    expect(s.salida).toMatch(/203\.0\.113\.66/)
   })
 })
 

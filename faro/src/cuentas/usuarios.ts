@@ -123,12 +123,15 @@ export function cambiarEstado(ctx: Ctx, id: string, estado: 'activa' | 'suspendi
   })
 }
 
-/** Cambia el correo de una cuenta (ya verificado el nuevo). Devuelve false si otra cuenta lo tiene. */
+/** Cambia el correo de una cuenta (ya verificado el nuevo). Devuelve false si otra cuenta lo tiene. El registro guarda el
+ *  de antes y el nuevo (al borrar la cuenta se borran, como todo lo suyo del registro). */
 export function cambiarCorreo(ctx: Ctx, id: string, nuevo: string, ip?: string | null): boolean {
   return enTransaccion(ctx.db, () => {
     if (porCorreo(ctx, nuevo)) return false
+    const antes = porId(ctx, id)?.correo ?? null
     ejecutar(ctx.db, 'update usuarios set correo = ?, correo_verificado = 1 where id = ?', nuevo, id)
-    anotar(ctx, 'correo_cambiado', { usuario: id, ip })
+    // De cuál a cuál: si quien robó la sesión cambia el correo, el de antes ya no encuentra la cuenta en la terminal.
+    anotar(ctx, 'correo_cambiado', { usuario: id, ip, datos: { de: antes, a: nuevo } })
     return true
   })
 }

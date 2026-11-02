@@ -9,7 +9,7 @@ export const EVENTOS = [
   'dispositivo_conectado', 'dispositivo_denegado', 'refresco_reutilizado', 'modo_seguro', 'modo_seguro_fallido',
   'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
   'llave_api_creada', 'llave_api_revocada', 'version_recibida', 'version_salida', 'version_detenida',
-  'version_retirada', 'datos_exportados', 'llave_jwt_rotada',
+  'version_retirada', 'datos_exportados', 'llave_jwt_rotada', 'accesos_quitados',
 ] as const
 export type Evento = (typeof EVENTOS)[number]
 export const esEvento = (e: unknown): e is Evento => (EVENTOS as readonly unknown[]).includes(e)
@@ -63,7 +63,7 @@ export const registroReciente = (ctx: Ctx, limite = 200) =>
 /** Lo delicado, venga de quien venga: quién tiene qué papel y qué cuenta está activa, las versiones, las llaves. */
 export const DELICADOS: readonly Evento[] = [
   'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
-  'llave_api_creada', 'llave_api_revocada', 'llave_jwt_rotada',
+  'llave_api_creada', 'llave_api_revocada', 'llave_jwt_rotada', 'accesos_quitados',
   'version_recibida', 'version_salida', 'version_detenida', 'version_retirada',
 ]
 /** Y lo que pasa en la cuenta de un creador (que lo era cuando pasó): quien entra en ella, o vuelve al modo seguro,

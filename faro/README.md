@@ -165,6 +165,16 @@ de datos (0600 y 0700). Luego arráncalo.
   devuelve a su sitio. Salen todas, primero las que hoy tienen más que una cuenta normal; de cada una, sus últimos
   cambios (el resto, en el registro del panel). Para volver a activar a un creador, `faro crear-creador`; a cualquier
   otra persona, desde el panel. Lo cortado no vuelve: se crea de nuevo.
+  Las passkeys y las cuentas enlazadas (Google, Apple, GitHub) de esa cuenta no se borran al suspenderla: una cuenta
+  suspendida no entra con nada, pero si se reactiva vuelven a valer. `faro suspender` y `faro quitar-creador` las
+  enumeran (con la fecha y la IP desde la que se añadieron, si consta), junto con sus cambios de correo, y dicen cómo
+  quitarlas. Si el correo ya no encuentra a nadie porque la cuenta lo cambió, dicen cuál tiene hoy.
+- `faro quitar-accesos --correo …`: borra las passkeys y las cuentas enlazadas de esa cuenta, cierra todas sus
+  sesiones y lo apunta en el registro. Para entrar le queda el código que llega a su correo. Hazlo antes de reactivar
+  una cuenta que alguien robó.
+- `faro crear-creador` sobre una cuenta suspendida que tiene passkeys o cuentas enlazadas no sigue sin que elijas:
+  `--quitar-accesos` las borra (como `faro quitar-accesos`) y sigue; `--conservar-accesos` sigue y las deja. Con una
+  cuenta nueva o activa no pide nada.
 
 Desde el panel un creador no puede quitar ni suspender a otro creador: si alguien le roba la sesión a uno, no puede
 echar al otro. Eso se hace siempre en el servidor.
