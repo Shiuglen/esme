@@ -5,7 +5,7 @@ import type { Ctx } from '../contexto.ts'
 
 export const EVENTOS = [
   'entro', 'entrada_fallida', 'entradas_fallidas_resumidas', 'salio', 'cuenta_creada', 'cuenta_borrada', 'perfil_cambiado', 'correo_cambiado',
-  'passkey_anadida', 'passkey_borrada', 'identidad_enlazada', 'identidad_quitada', 'codigo_parado', 'sesion_cerrada', 'sesiones_cerradas',
+  'passkey_anadida', 'passkey_borrada', 'passkey_renombrada', 'identidad_enlazada', 'identidad_quitada', 'codigo_parado', 'sesion_cerrada', 'sesiones_cerradas',
   'dispositivo_conectado', 'dispositivo_denegado', 'refresco_reutilizado', 'modo_seguro', 'modo_seguro_fallido',
   'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
   'llave_api_creada', 'llave_api_revocada', 'version_recibida', 'version_salida', 'version_detenida',
@@ -69,7 +69,7 @@ export const DELICADOS: readonly Evento[] = [
 /** Y lo que pasa en la cuenta de un creador (que lo era cuando pasó): quien entra en ella, o vuelve al modo seguro,
  * tiene el panel entero. */
 export const DELICADOS_DEL_CREADOR: readonly Evento[] = [
-  'entro', 'modo_seguro', 'modo_seguro_fallido', 'passkey_anadida', 'passkey_borrada', 'correo_cambiado',
+  'entro', 'modo_seguro', 'modo_seguro_fallido', 'passkey_anadida', 'passkey_borrada', 'passkey_renombrada', 'correo_cambiado',
   'identidad_enlazada', 'dispositivo_conectado', 'refresco_reutilizado', 'sesiones_cerradas',
 ]
 

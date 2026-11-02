@@ -8,6 +8,7 @@ import { crearLlave, llaves, revocarLlave } from '../../cuentas/llaves-api.ts'
 import { esEvento, registroPanel, type VistaRegistro } from '../../cuentas/registro.ts'
 import { cambiarEstado, cambiarPapel, cambiarPlan, PAPELES, PLANES, porId, type Papel, type Plan, type Usuario } from '../../cuentas/usuarios.ts'
 import { todos, uno } from '../../db/base.ts'
+import { nombreLimpio } from '../../nucleo/texto.ts'
 import { buzon, marcar, type Opinion } from '../../opiniones/opiniones.ts'
 import { detener, ficherosDe, fijarSalida, retirar, versionesDe } from '../../versiones/versiones.ts'
 import { modoSeguro, soloCreador, type Entorno } from '../http.ts'
@@ -95,8 +96,8 @@ export function rutasPanel(ctx: Ctx) {
   r.get('/panel/llaves', (c) => c.html(v.llavesApi({ ...base(c), lista: llaves(ctx) })))
 
   r.post('/panel/llaves', seguro, async (c) => {
-    const nombre = ((await formulario(c)).nombre ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60)
-    if (!nombre) return c.redirect('/panel/llaves', 303)
+    const nombre = nombreLimpio((await formulario(c)).nombre)
+    if (!nombre) return c.redirect('/panel/llaves?aviso=nombre-vacio', 303)
     const { llave } = crearLlave(ctx, nombre, c.get('yo')!.usuario.id, c.get('ip'))
     // La llave se enseña una vez, en esta respuesta (no viaja por la dirección ni queda en el historial).
     return c.html(v.llavesApi({ ...base(c), lista: llaves(ctx), nueva: llave }))

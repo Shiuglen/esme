@@ -1,5 +1,5 @@
 // Tu cuenta: perfil, passkeys, cuentas enlazadas, sesiones, cambiar el correo, descargar tus datos y borrarte. Lo
-// delicado (añadir o quitar una forma de entrar, cambiar el correo, exportar, borrar) pide el modo seguro.
+// delicado (añadir, quitar o renombrar una forma de entrar, cambiar el correo, exportar, borrar) pide el modo seguro.
 import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
 import { cartas } from '../../cuentas/cartero.ts'
@@ -54,9 +54,11 @@ export function rutasCuenta(ctx: Ctx) {
     return c.json({ ir: '/cuenta?aviso=passkey#entrar' })
   })
 
-  r.post('/cuenta/passkeys/:id/nombre', async (c) => {
-    renombrar(ctx, c.get('yo')!.usuario.id, c.req.param('id'), (await formulario(c)).nombre ?? '')
-    return c.redirect('/cuenta?aviso=guardado#entrar', 303)
+  // El nombre es lo que mira la persona para saber qué passkeys son suyas: con una cookie robada no se puede disfrazar
+  // una (modo seguro), y cada cambio queda en el registro.
+  r.post('/cuenta/passkeys/:id/nombre', seguro, async (c) => {
+    const r1 = renombrar(ctx, c.get('yo')!.usuario.id, c.req.param('id'), (await formulario(c)).nombre ?? '', c.get('ip'))
+    return c.redirect(r1 === 'vacio' ? '/cuenta?aviso=nombre-vacio#entrar' : r1 === 'no-existe' ? '/cuenta#entrar' : '/cuenta?aviso=guardado#entrar', 303)
   })
 
   r.post('/cuenta/passkeys/:id/borrar', seguro, (c) => {
