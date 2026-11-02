@@ -8,6 +8,7 @@ import {
 import { ejecutar, enTransaccion, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { nuevoId } from '../nucleo/azar.ts'
+import { nombreLimpio } from '../nucleo/texto.ts'
 import { anotar } from './registro.ts'
 import { porId, type Usuario } from './usuarios.ts'
 
@@ -77,7 +78,7 @@ export async function registrar(ctx: Ctx, u: Usuario, ceremonia: string | undefi
   if (!v.verified) return { ok: false, motivo: 'La passkey no se pudo comprobar.' }
   const cred = v.registrationInfo.credential
   if (uno(ctx.db, 'select 1 from passkeys where id = ?', cred.id)) return { ok: false, motivo: 'Esa passkey ya está en una cuenta.' }
-  const limpio = String(nombre ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60) || 'Passkey'
+  const limpio = nombreLimpio(nombre) || 'Passkey'
   ejecutar(ctx.db, `insert into passkeys (id, usuario_id, clave_publica, contador, transportes, tipo_dispositivo, respaldada, aaguid, nombre, creada_en)
     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cred.id, u.id, cred.publicKey, cred.counter, JSON.stringify(cred.transports ?? []),
   v.registrationInfo.credentialDeviceType, v.registrationInfo.credentialBackedUp ? 1 : 0, v.registrationInfo.aaguid, limpio, ctx.ahora())
@@ -117,10 +118,20 @@ export async function entrar(ctx: Ctx, ceremonia: string | undefined, respuesta:
   return { ok: true, usuario: u }
 }
 
-export function renombrar(ctx: Ctx, usuario: string, id: string, nombre: string): boolean {
-  const limpio = String(nombre ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60)
-  if (!limpio) return false
-  return Number(ejecutar(ctx.db, 'update passkeys set nombre = ? where id = ? and usuario_id = ?', limpio, id, usuario).changes) === 1
+/** Cambia el nombre de una passkey de esa cuenta y lo deja en el registro, con el nombre de antes y el de ahora: el
+ *  nombre es lo que mira la persona para saber cuáles son suyas, así que no se puede cambiar sin rastro. `vacio`: el
+ *  nombre no tenía nada que se vea (no cambia nada); `igual`: ya se llamaba así (no se anota). */
+export function renombrar(ctx: Ctx, usuario: string, id: string, nombre: string, ip?: string | null): 'cambiado' | 'igual' | 'vacio' | 'no-existe' {
+  const limpio = nombreLimpio(nombre)
+  if (!limpio) return 'vacio'
+  return enTransaccion(ctx.db, () => {
+    const p = uno<Passkey>(ctx.db, 'select * from passkeys where id = ? and usuario_id = ?', id, usuario)
+    if (!p) return 'no-existe'
+    if (p.nombre === limpio) return 'igual'
+    ejecutar(ctx.db, 'update passkeys set nombre = ? where id = ?', limpio, id)
+    anotar(ctx, 'passkey_renombrada', { usuario, ip, datos: { id, de: nombreLimpio(p.nombre), a: limpio } })
+    return 'cambiado'
+  })
 }
 
 export function borrar(ctx: Ctx, usuario: string, id: string, ip?: string | null): boolean {
