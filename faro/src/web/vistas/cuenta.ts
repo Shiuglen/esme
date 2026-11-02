@@ -151,6 +151,7 @@ const QUE: Record<string, (d: Record<string, unknown>) => string> = {
   correo_cambiado: () => 'Cambiaste tu correo',
   passkey_anadida: (d) => `Añadiste la passkey «${d.nombre}»`,
   passkey_borrada: (d) => `Borraste la passkey «${d.nombre}»`,
+  passkey_renombrada: (d) => (d.de !== undefined && d.a !== undefined ? `Cambiaste el nombre de la passkey «${d.de}» a «${d.a}»` : 'Cambiaste el nombre de una passkey'),
   identidad_enlazada: (d) => `Enlazaste ${NOMBRES[d.proveedor as ProveedorId] ?? d.proveedor}`,
   identidad_quitada: (d) => `Quitaste ${NOMBRES[d.proveedor as ProveedorId] ?? d.proveedor} de tus cuentas enlazadas`,
   codigo_parado: () => 'Se paró un día la entrada con código: hubo demasiados códigos fallados',

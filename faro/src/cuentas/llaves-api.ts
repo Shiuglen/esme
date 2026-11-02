@@ -4,6 +4,7 @@
 import { ejecutar, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { nuevoId, secreto, sha256 } from '../nucleo/azar.ts'
+import { nombreLimpio } from '../nucleo/texto.ts'
 import { anotar } from './registro.ts'
 
 export const PREFIJO_LLAVE = 'faro_pub_'
@@ -12,7 +13,8 @@ export type LlaveApi = { id: string; nombre: string; hash: string; alcance: 'pub
 /** `actor` es quien la crea si no es una cuenta (la línea de órdenes del servidor). */
 export function crearLlave(ctx: Ctx, nombre: string, quien: string | null, ip: string | null, actor: string | null = quien): { id: string; llave: string } {
   const llave = `${PREFIJO_LLAVE}${secreto()}`, id = nuevoId('a')
-  const limpio = String(nombre ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60) || 'sin nombre'
+  // El nombre sale en el registro dentro de una frase («Creó la llave de publicar «…»»): sin «», saltos ni invisibles.
+  const limpio = nombreLimpio(nombre) || 'sin nombre'
   ejecutar(ctx.db, `insert into llaves_api (id, nombre, hash, alcance, creada_por, creada_en) values (?, ?, ?, 'publicar', ?, ?)`, id, limpio, sha256(llave), quien, ctx.ahora())
   anotar(ctx, 'llave_api_creada', { usuario: quien, actor, ip, datos: { nombre: limpio } })
   return { id, llave }
