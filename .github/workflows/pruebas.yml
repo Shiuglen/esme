@@ -1,0 +1,70 @@
+name: pruebas
+
+# La puerta de la base: nada entra en prueba0-fase1 sin pasar por aquí.
+# Dos trabajos en paralelo, en una máquina limpia (sin las claves ni los modelos de nadie):
+#   · app: los tipos (tsc) y las pruebas (vitest) de la app de escritorio.
+#   · cerebro: las pruebas (pytest) de la mente en Python, con la Lente de verdad.
+# Para que bloquee de verdad hay que marcarla como obligatoria en GitHub:
+#   Settings › Branches › prueba0-fase1 › «Require status checks to pass» › app y cerebro.
+
+on:
+  pull_request:
+  push:
+    branches: [prueba0-fase1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Una PR que recibe otro commit cancela la corrida vieja: solo cuenta la última.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: instalar (exactamente lo del package-lock)
+        run: npm ci
+      - name: tipos
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: pruebas
+        run: npx vitest run
+
+  cerebro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: instalar el cerebro y lo que usan sus pruebas
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[model2vec]' pytest umap-learn
+          python -m pip freeze
+      # La Lente (EmbeddingGemma ONNX, unos 316 MB) es el codificador por defecto y varias pruebas
+      # arrancan una mente de verdad con ella. Se baja una vez y se guarda en la caché de Actions.
+      - name: la Lente, de la caché
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/esme/modelos
+          key: lente-embeddinggemma-300m-onnx-${{ hashFiles('daimon/modelos.py') }}
+      - name: la Lente, si no estaba
+        run: python -c "from daimon.modelos import bajar_modelo, esta_instalado; esta_instalado() or bajar_modelo(progreso=print)"
+      - name: pruebas
+        run: python -m pytest -q
