@@ -22,7 +22,8 @@ SQLite (`node:sqlite`) en un solo fichero.
 cd faro && npm ci
 npm run faro -- crear-creador --correo tu@correo   # la primera vez
 npm start                                          # http://localhost:8787 (los códigos del correo salen aquí)
-npm test && npm run typecheck                      # todas (la del navegador, con FARO_NAVEGADOR=1; las de Caddy, con FARO_CADDY=<ruta>)
+npm test && npm run typecheck                      # todas (las de Caddy, con FARO_CADDY=<ruta>)
+npx playwright install chromium && FARO_NAVEGADOR=1 npm test   # y la del navegador de verdad
 ```
 
 ## Desplegarlo
