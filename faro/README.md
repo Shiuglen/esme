@@ -155,6 +155,12 @@ menos los instaladores, de las que se guardan las 14 últimas y la última de ca
 `ficheros/`, cada instalador una sola vez. Con Docker no hay copia programada: lánzala tú o con un temporizador.
 Las copias no salen de la máquina ni van cifradas: eso falta.
 
+Necesita sitio en dos sitios: en la carpeta de datos, lo que ocupa la base (ahí se prepara sin la llave privada de los
+tokens), y en el destino, la base y los instaladores. En otro disco es mejor: en el mismo, la base ocupa el doble
+mientras se prepara. Si no hay sitio, lo dice antes de empezar, con cuánto hace falta y dónde. Si una copia se corta de
+golpe, en el destino solo queda la base a medias (`.faro.db.parcial`, sin la llave privada), y la siguiente copia en
+esa carpeta la recoge.
+
 La copia lleva el secreto del servidor: guárdala como guardarías la carpeta de datos. La llave privada de los tokens no
 viaja en ella: quien se lleve una copia no puede fabricar tokens. Un Faro restaurado crea otra al arrancar; los tokens
 viven 10 minutos y la app renueva el suyo con su refresco, así que nadie lo nota.
@@ -168,7 +174,9 @@ de datos (0600 y 0700). Luego arráncalo.
   minutos, lo que vive un token. Si crees que alguien la tiene (se filtró la base o una copia vieja), usa
   `faro rotar-llave --comprometida`: la borra al momento y sus tokens dejan de valer ya. Las Esmes conectadas piden
   otro con su refresco, sin que nadie haga nada.
-- `faro limpiar`: borra lo caducado. También se hace solo cada hora.
+- `faro limpiar`: borra lo caducado y lo que dejó en la carpeta de datos una copia cortada de golpe hace más de una
+  hora (lleva la llave privada de los tokens, aunque solo lo puede leer el Faro). También se hace solo al arrancar y
+  cada hora.
 - `faro papel --correo … --papel equipo`: da acceso a Esme Dev. Lo mismo se hace desde el panel.
 - `faro quitar-creador --correo …`: le quita el papel de creador a esa cuenta y la suspende, como `faro suspender`.
   Es lo que hay que hacer si un creador pierde el control de su cuenta. No deja sin creador: antes nombra otro con
