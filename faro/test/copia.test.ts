@@ -14,6 +14,7 @@ import type { Ctx } from '../src/contexto.ts'
 import { hacerCopia } from '../src/copia.ts'
 import { asegurarLlave, jwks } from '../src/cuentas/tokens.ts'
 import { abrirBase, enTransaccion } from '../src/db/base.ts'
+import { limpiar } from '../src/mantenimiento.ts'
 import { montar, URL_FARO } from './ayuda.ts'
 
 // El sitio libre de cada disco se puede fingir (statfsSync); por defecto, el de verdad.
@@ -172,6 +173,60 @@ describe('la copia de seguridad', () => {
     expect(existsSync(reciente)).toBe(true)
   })
 
+  it('con una umask que deja leer a todos, el temporal de la carpeta de datos y su diario nacen 0600 (llevan la privada)', async () => {
+    const f = montar()
+    asegurarLlave(f.ctx)
+    const destino = join(carpeta(), 'copia')
+    const modos = () => Object.fromEntries(readdirSync(f.ctx.config.datos).filter((n) => n.startsWith('.copia-'))
+      .map((n) => [n.replace(/^\.copia-[\w-]+\.db/, 'temporal'), statSync(join(f.ctx.config.datos, n)).mode & 0o777]))
+    const preparar = DatabaseSync.prototype.prepare
+    const vistos: Record<string, number>[] = []
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
+      const st = preparar.call(this, sql)
+      if (/update llaves_jwt set privada/.test(sql)) {
+        // Justo antes de quitar la privada, y con el cambio a medio hacer (el diario de SQLite abierto, con la privada
+        // dentro): es lo que se queda en la carpeta de datos si la copia muere ahí.
+        vistos.push(modos())
+        const correr = st.run.bind(st)
+        Object.defineProperty(st, 'run', {
+          value: (...a: SQLInputValue[]) => {
+            this.exec('begin')
+            const r = correr(...a)
+            vistos.push(modos())
+            this.exec('commit')
+            return r
+          },
+        })
+      }
+      return st
+    })
+    const umask = process.umask(0o022)
+    try {
+      await hacerCopia(f.ctx, destino)
+    } finally {
+      process.umask(umask)
+      espia.mockRestore()
+    }
+    expect(vistos).toEqual([{ temporal: 0o600 }, { temporal: 0o600, 'temporal-journal': 0o600 }])
+    expect(statSync(join(destino, 'faro.db')).mode & 0o777).toBe(0o600)
+  })
+
+  it('los restos de una copia cortada de golpe se recogen también al arrancar el Faro (y cada hora, con la limpieza)', () => {
+    const f = montar()
+    const resto = join(f.ctx.config.datos, '.copia-12345-viejo.db')
+    writeFileSync(resto, 'una copia que se cortó con la privada dentro')
+    writeFileSync(`${resto}-journal`, 'su diario')
+    const viejo = new Date(Date.now() - 2 * 3_600_000)
+    utimesSync(resto, viejo, viejo)
+    utimesSync(`${resto}-journal`, viejo, viejo)
+    const reciente = join(f.ctx.config.datos, '.copia-999-en-marcha.db')
+    writeFileSync(reciente, 'otra copia que está en marcha ahora mismo')
+    expect(limpiar(f.ctx).copias).toBe(2)
+    expect(existsSync(resto)).toBe(false)
+    expect(existsSync(`${resto}-journal`)).toBe(false)
+    expect(existsSync(reciente)).toBe(true)
+  })
+
   it('no pisa una carpeta con cosas dentro', async () => {
     const f = montar()
     const destino = carpeta()
@@ -265,7 +320,8 @@ describe('la copia de seguridad', () => {
 
     const destino = join(carpeta(), 'copia')
     const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
-    const hijo = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'copia', '--a', destino, '--sin-ficheros'], {
+    // Con una umask que deja leer a todos (la de casi cualquier sistema).
+    const hijo = spawn('/bin/sh', ['-c', 'umask 022 && exec "$@"', 'sh', process.execPath, '--disable-warning=ExperimentalWarning', cli, 'copia', '--a', destino, '--sin-ficheros'], {
       env: { PATH: process.env.PATH, FARO_URL: URL_FARO, FARO_DATOS: datos }, stdio: 'ignore',
     })
     const termino = new Promise<NodeJS.Signals | null>((listo) => hijo.on('exit', (_c, senal) => listo(senal)))
@@ -283,6 +339,11 @@ describe('la copia de seguridad', () => {
       expect(readFileSync(join(destino, n)).includes(cuerpo)).toBe(false)
     }
 
+    // En la carpeta de datos se queda el temporal, con la privada dentro: solo lo puede leer el Faro.
+    const restos = readdirSync(datos).filter((n) => n.startsWith('.copia-'))
+    expect(restos.length).toBeGreaterThan(0)
+    for (const n of restos) expect([n, statSync(join(datos, n)).mode & 0o777]).toEqual([n, 0o600])
+
     // La copia siguiente en la misma carpeta recoge lo que quedó a medias (ya no es de una copia en marcha).
     const antes = new Date(Date.now() - 5 * 60_000)
     for (const n of quedan) utimesSync(join(destino, n), antes, antes)
@@ -294,6 +355,19 @@ describe('la copia de seguridad', () => {
     }
     expect(readdirSync(destino).sort()).toEqual(['copia.json', 'faro.db', 'secreto'])
     expect(readFileSync(join(destino, 'faro.db')).includes(cuerpo)).toBe(false)
+
+    // El temporal del Faro cortado no lo toca esa copia (tiene menos de una hora: podría seguir en marcha); pasada la
+    // hora, lo recoge la limpieza, que corre al arrancar el Faro y cada hora.
+    expect(restos.every((n) => existsSync(join(datos, n)))).toBe(true)
+    const viejo = new Date(Date.now() - 2 * 3_600_000)
+    for (const n of restos) utimesSync(join(datos, n), viejo, viejo)
+    const alArrancar = crearContexto(config)
+    try {
+      expect(limpiar(alArrancar).copias).toBe(restos.length)
+    } finally {
+      alArrancar.db.close()
+    }
+    expect(readdirSync(datos).filter((n) => n.startsWith('.copia-'))).toEqual([])
   }, 120_000)
 
   it('si el VACUUM INTO falla a mitad, lo que dejó en el destino se recoge y la carpeta queda vacía', async () => {
