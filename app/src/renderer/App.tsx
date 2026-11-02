@@ -33,6 +33,7 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
+import { PuertaCuenta } from './shell/PuertaCuenta'
 import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
 import { Proyectos } from './proyectos/Proyectos'
 import { AvisosProyectos } from './proyectos/AvisosProyectos'
@@ -354,6 +355,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       </AlPulsar>
       </MotionConfig>
       </MovimientoPiel>
@@ -400,6 +402,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       {/* la pila de lo que está pasando ahora: se apila, se va sola, y no tapa el trabajo */}
       <AnimatedToastStack
         toasts={pila}

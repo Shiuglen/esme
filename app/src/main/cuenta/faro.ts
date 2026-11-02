@@ -52,3 +52,60 @@ export function guardarFaro(fichero: string, url: string | null): void {
   writeFileSync(`${fichero}.tmp`, JSON.stringify(url ? { ...resto, faro: url } : resto), { mode: 0o600 })
   renameSync(`${fichero}.tmp`, fichero)
 }
+
+// ——— Cómo se entra en este Faro (lo cuenta él mismo en /v1/faro) ———
+// La app lo pregunta para proponerte la cuenta al abrir Esme con los botones que de verdad funcionan en tu Faro, y para
+// saber si tu Faro la pide siempre (FARO_CUENTA_OBLIGATORIA). Si el Faro no responde, la app no espera ni bloquea nada.
+
+/** Las entradas que la app sabe enseñar, en el orden en que salen: las de cada marca, el correo y las passkeys. */
+export const ENTRADAS = ['google', 'apple', 'github', 'correo', 'passkey'] as const
+export type EntradaFaro = (typeof ENTRADAS)[number]
+export type InfoFaro = { obligatoria: boolean; entradas: EntradaFaro[] }
+
+/** Lo que dijo el Faro, con solo lo que la app conoce. Sin ninguna entrada conocida, queda el correo: con el código del
+ *  navegador siempre se puede entrar. */
+export function leerInfoFaro(j: unknown): InfoFaro | null {
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null
+  const o = j as Record<string, unknown>
+  const dichas: unknown[] = Array.isArray(o.entradas) ? o.entradas : []
+  const entradas = ENTRADAS.filter((e) => dichas.includes(e))
+  return { obligatoria: o.cuentaObligatoria === true, entradas: entradas.length ? entradas : ['correo'] }
+}
+
+const CON_MARCA: ReadonlySet<unknown> = new Set(['google', 'apple', 'github'])
+/** La misma regla con la que el Faro acepta adónde volver (siguienteSeguro): una ruta suya, sin espacios, corta. */
+const VUELTA_VALIDA = /^\/(?![/\\])[^\s\\]*$/
+
+/** Adónde abrir el navegador para entrar. Con Google, Apple o GitHub, derecho a esa entrada del Faro y de vuelta a la
+ *  página del código; con lo demás (el correo, una passkey), la página del código, que pide entrar si hace falta. Solo se
+ *  compone dentro del mismo Faro: si algo no casa, se abre la página del código tal cual. */
+export function enlaceDeEntrada(faro: string, pagina: string, con: unknown): string {
+  if (!CON_MARCA.has(con) || !pagina.startsWith(`${faro}/`)) return pagina
+  const vuelta = pagina.slice(faro.length)
+  if (vuelta.length > 300 || !VUELTA_VALIDA.test(vuelta)) return pagina
+  return `${faro}/entrar/${con as string}?siguiente=${encodeURIComponent(vuelta)}`
+}
+
+const ESPERA_INFO = 4000
+const VIDA_INFO = 5 * 60_000
+const VIDA_FALLO = 30_000
+
+/** Pregunta al Faro cómo se entra: como mucho cuatro segundos, y lo recuerda cinco minutos (lo mismo que dice su
+ *  cabecera de caché). Un fallo se recuerda solo treinta segundos. Nunca lanza: si no se sabe, null. */
+export function crearInfoFaro(d: { http: typeof fetch; ahora?: () => number }) {
+  const ahora = d.ahora ?? Date.now
+  let ultima: { faro: string; hasta: number; info: InfoFaro | null } | null = null
+  return async (faro: string | null): Promise<InfoFaro | null> => {
+    if (!faro) return null
+    if (ultima && ultima.faro === faro && ahora() < ultima.hasta) return ultima.info
+    const corte = new AbortController()
+    const reloj = setTimeout(() => corte.abort(new Error('El Faro tardó demasiado en responder.')), ESPERA_INFO)
+    let info: InfoFaro | null = null
+    try {
+      const r = await d.http(`${faro}/v1/faro`, { signal: corte.signal, headers: { accept: 'application/json' } })
+      if (r.ok) info = leerInfoFaro(await r.json().catch(() => null))
+    } catch { info = null } finally { clearTimeout(reloj) }
+    ultima = { faro, hasta: ahora() + (info ? VIDA_INFO : VIDA_FALLO), info }
+    return info
+  }
+}

@@ -143,7 +143,7 @@ function Dentro({ v }: { v: Extract<VistaCuenta, { estado: 'dentro' }> }) {
   )
 }
 
-function Esperando({ v, abierto }: { v: Extract<VistaCuenta, { estado: 'esperando' }>; abierto: boolean }) {
+export function Esperando({ v, abierto, rotulo = true }: { v: Extract<VistaCuenta, { estado: 'esperando' }>; abierto: boolean; /** Sin rótulo cuando quien lo enseña ya lo titula. */ rotulo?: boolean }) {
   const ahora = useAhora(30_000)
   const [copiado, setCopiado] = useState(false)
   const copiar = (texto: string, que: string) => {
@@ -151,7 +151,7 @@ function Esperando({ v, abierto }: { v: Extract<VistaCuenta, { estado: 'esperand
   }
   return (
     <>
-      <p className="m-0 text-xs text-texto-3">Conectar este equipo</p>
+      {rotulo && <p className="m-0 text-xs text-texto-3">Conectar este equipo</p>}
       <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">
         {comoConectar(abierto)}
       </p>
