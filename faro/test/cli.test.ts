@@ -408,12 +408,14 @@ describe('lo que viene de la base no manda en la terminal del creador', () => {
       const u = obtenerOCrear(ctx, correo, { via: 'prueba' }).usuario
       expect((await ladron.formulario(`/panel/personas/${u.id}`, { papel: 'equipo' })).status).toBe(303)
     }
-    expect((await ladron.formulario('/panel/llaves', { nombre: 'mía\u202e\u2066' })).status).toBe(200)
+    expect((await ladron.formulario('/panel/llaves', { nombre: 'mía' })).status).toBe(200)
     const p = new Passkey()
     const alta = await (await ladron.json('/cuenta/passkeys/opciones')).json() as Opciones
     expect((await ladron.json('/cuenta/passkeys', { ceremonia: alta.ceremonia, respuesta: p.registrar(alta.opciones) })).status).toBe(200)
     const id = passkeysDe(ctx, porCorreo(ctx, 'usuario@control.com')!.id)[0].id
-    expect((await ladron.formulario(`/cuenta/passkeys/${id}/nombre`, { nombre: 'Chrome\u202e en Linux' })).status).toBe(303)
+    // Hoy los nombres se limpian al guardarlos (nombreLimpio); estos son nombres de antes, que la base aún puede tener.
+    ejecutar(ctx.db, `update llaves_api set nombre = ? where nombre = 'mía'`, 'mía\u202e\u2066')
+    ejecutar(ctx.db, 'update passkeys set nombre = ? where id = ?', 'Chrome\u202e en Linux', id)
 
     const r = faro('quitar-creador', '--correo', 'usuario@control.com')
     expect(r.codigo, r.salida).toBe(0)
