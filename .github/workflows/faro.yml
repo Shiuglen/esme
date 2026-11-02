@@ -21,8 +21,6 @@ jobs:
     defaults:
       run:
         working-directory: faro
-    env:
-      PLAYWRIGHT: 1.63.0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,10 +32,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: typecheck
         run: npm run typecheck
-      - name: Playwright y su Chromium (solo para la prueba con navegador; no es dependencia del Faro)
-        run: |
-          npm install --no-save --ignore-scripts "playwright@${PLAYWRIGHT}"
-          npx --no-install playwright install --with-deps chromium
+      - name: el Chromium de Playwright (Playwright es dependencia de desarrollo, fijada; el despliegue usa --omit=dev)
+        run: npx --no-install playwright install --with-deps chromium
       - name: pruebas, con el navegador de verdad
         run: npm test
         env:
