@@ -89,9 +89,11 @@ export function cabeceras(ctx: Ctx): MiddlewareHandler<Entorno> {
     c.set('ip', ipDe(c, ctx))
     await next()
     const h = c.res.headers
-    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com https://github.com; object-src 'none'")
+    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com https://github.com https://appleid.apple.com; object-src 'none'")
     h.set('x-content-type-options', 'nosniff')
-    h.set('referrer-policy', 'no-referrer')
+    // same-origin y no no-referrer: con no-referrer, el navegador manda «Origin: null» en los formularios del propio
+    // Faro (lo pide la spec de Fetch) y mismoOrigen no puede saber de dónde vienen. A otros sitios no les llega nada.
+    h.set('referrer-policy', 'same-origin')
     h.set('cross-origin-opener-policy', 'same-origin')
     h.set('x-frame-options', 'DENY')
     h.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()')
@@ -100,10 +102,12 @@ export function cabeceras(ctx: Ctx): MiddlewareHandler<Entorno> {
   }
 }
 
-/** Los POST con cookie solo valen si vienen de una página del propio Faro (contra CSRF, junto a SameSite=Lax). */
+/** Los POST con cookie solo valen si vienen de una página del propio Faro (contra CSRF, junto a SameSite=Lax). Un
+ *  «Origin: null» no dice de dónde viene (un navegador lo manda también desde una página del propio Faro si su política
+ *  de referente lo pide): ahí decide Sec-Fetch-Site, que pone el navegador y ninguna página puede cambiar. */
 export function mismoOrigen(c: Context, ctx: Ctx): boolean {
   const origen = c.req.header('origin')
-  if (origen) return origen === ctx.config.origen
+  if (origen && origen !== 'null') return origen === ctx.config.origen
   return c.req.header('sec-fetch-site') === 'same-origin'
 }
 
