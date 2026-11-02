@@ -1,20 +1,59 @@
 // La copia de seguridad: se hace con el Faro abierto, se puede abrir sola, no pisa nada y guarda lo que hace falta
 // para levantar el Faro en otra máquina (la base, el secreto y los instaladores).
-import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync, type PathLike } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { fileURLToPath } from 'node:url'
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { crearContexto } from '../src/app.ts'
+import { leerConfig } from '../src/config.ts'
+import type { Ctx } from '../src/contexto.ts'
 import { hacerCopia } from '../src/copia.ts'
 import { asegurarLlave, jwks } from '../src/cuentas/tokens.ts'
-import { abrirBase } from '../src/db/base.ts'
-import { montar } from './ayuda.ts'
+import { abrirBase, enTransaccion } from '../src/db/base.ts'
+import { montar, URL_FARO } from './ayuda.ts'
+
+// El sitio libre de cada disco se puede fingir (statfsSync); por defecto, el de verdad.
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  return { ...fs, statfsSync: vi.fn(fs.statfsSync) }
+})
+const fsReal = await vi.importActual<typeof import('node:fs')>('node:fs')
+afterEach(() => { vi.mocked(statfsSync).mockImplementation(fsReal.statfsSync) })
+
+/** Finge que en las rutas que empiezan por cada clave quedan esos bytes libres. */
+function fingirSitio(sitios: Record<string, number>) {
+  vi.mocked(statfsSync).mockImplementation(((ruta: PathLike) => {
+    const s = fsReal.statfsSync(ruta)
+    const libre = Object.entries(sitios).find(([d]) => String(ruta).startsWith(d))?.[1]
+    return libre === undefined ? s : { ...s, bavail: Math.floor(libre / s.bsize) }
+  }) as typeof statfsSync)
+}
 
 const temporales: string[] = []
-const carpeta = () => { const d = mkdtempSync(join(tmpdir(), 'faro-copia-')); temporales.push(d); return d }
+const carpeta = (en = tmpdir()) => { const d = mkdtempSync(join(en, 'faro-copia-')); temporales.push(d); return d }
 afterAll(() => { for (const d of temporales) rmSync(d, { recursive: true, force: true }) })
+
+/** Una carpeta en otro disco que el de las pruebas (/dev/shm suele ser un tmpfs aparte), o null si no lo hay. */
+const OTRO_DISCO = (() => {
+  try { return statSync('/dev/shm').dev !== statSync(tmpdir()).dev ? '/dev/shm' : null } catch { return null }
+})()
+
+/** Lo que ocupa la base, tal como la escribe la copia en línea: todas sus páginas. */
+const ocupa = (db: DatabaseSync) => {
+  const n = (p: string) => Number(Object.values(db.prepare(`pragma ${p}`).get()!)[0])
+  return n('page_count') * n('page_size')
+}
+const MB = 1 << 20
+
+/** Unos MB de registro de relleno, para que la base pese de verdad. */
+function engordar(ctx: Ctx, mb: number) {
+  const meter = ctx.db.prepare(`insert into registro (evento, datos, creado_en) values ('relleno', ?, ?)`)
+  enTransaccion(ctx.db, () => { for (let i = 0; i < mb * 1000; i++) meter.run(JSON.stringify({ i, relleno: randomBytes(500).toString('hex') }), ctx.ahora()) })
+}
 
 describe('la copia de seguridad', () => {
   it('copia la base entera, el secreto y los instaladores, y se comprueba', async () => {
@@ -139,6 +178,152 @@ describe('la copia de seguridad', () => {
     writeFileSync(join(destino, 'algo'), 'mío')
     await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/no está vacía/)
     expect(readdirSync(destino)).toEqual(['algo'])
+  })
+
+  it('la base va derecha al destino con VACUUM INTO desde el temporal ya limpio, sin compactar en la carpeta de datos', async () => {
+    const f = montar()
+    const cuerpo = Buffer.from(asegurarLlave(f.ctx).privada.split('\n')[1])
+    const destino = join(carpeta(), 'copia')
+    const preparar = DatabaseSync.prototype.prepare
+    let alEmpezar: { privadas: string[]; destino: string[] } | null = null
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
+      if (/^vacuum into/i.test(sql) && alEmpezar === null) {
+        // El origen del vacuum (el temporal de la carpeta de datos) ya no tiene la privada, y en el destino solo está
+        // el fichero a medias, vacío todavía.
+        const temporal = readdirSync(f.ctx.config.datos).find((n) => /^\.copia-.*\.db$/.test(n))!
+        const leer = new DatabaseSync(join(f.ctx.config.datos, temporal), { readOnly: true })
+        const privadas = (leer.prepare('select privada from llaves_jwt').all() as { privada: string }[]).map((x) => x.privada)
+        leer.close()
+        alEmpezar = { privadas, destino: readdirSync(destino).filter((n) => statSync(join(destino, n)).size > 0 || n !== '.faro.db.parcial') }
+      }
+      return preparar.call(this, sql)
+    })
+    try {
+      await hacerCopia(f.ctx, destino)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(alEmpezar).toEqual({ privadas: [''], destino: [] })
+    expect(readdirSync(destino).sort()).toEqual(['copia.json', 'faro.db', 'ficheros', 'secreto'])
+    expect(readFileSync(join(destino, 'faro.db')).includes(cuerpo)).toBe(false)
+  })
+
+  it('en el mismo disco hace falta sitio para la base dos veces (el temporal y la copia): si no lo hay, no empieza', async () => {
+    const f = montar()
+    engordar(f.ctx, 4)
+    const base = ocupa(f.ctx.db)
+    expect(base).toBeGreaterThan(4 * MB)
+    const destino = join(carpeta(), 'copia')
+    // Cabe una vez y media: no basta (sin la comprobación, se queda sin sitio a medias).
+    fingirSitio({ [tmpdir()]: 1.5 * base })
+    await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/No hay sitio para la copia: .*mismo disco que la carpeta de datos.*hacen falta .* libres.*quedan/)
+    expect(existsSync(destino)).toBe(false)
+    expect(readdirSync(f.ctx.config.datos).filter((n) => n.startsWith('.copia-'))).toEqual([])
+    // Con la base dos veces y algo más, sí.
+    fingirSitio({ [tmpdir()]: 2 * base + 2 * MB })
+    await expect(hacerCopia(f.ctx, destino)).resolves.toMatchObject({ carpeta: destino })
+  })
+
+  it.skipIf(!OTRO_DISCO)('si en la carpeta de datos no cabe la base una vez, no empieza y dice cuánto hace falta y dónde', async () => {
+    const f = montar()
+    const base = ocupa(f.ctx.db)
+    const destino = join(carpeta(OTRO_DISCO!), 'copia')
+    fingirSitio({ [f.ctx.config.datos]: base / 2 })
+    const e = await hacerCopia(f.ctx, destino).catch((x: Error) => x)
+    expect(e).toBeInstanceOf(Error)
+    expect((e as Error).message).toMatch(/^No hay sitio para preparar la copia en la carpeta de datos \(.+\): hacen falta .+ libres \(la base ocupa .+\) y quedan .+\. Haz sitio ahí/)
+    expect((e as Error).message).toContain(f.ctx.config.datos)
+    expect(existsSync(destino)).toBe(false)
+    expect(readdirSync(f.ctx.config.datos).filter((n) => n.startsWith('.copia-'))).toEqual([])
+  })
+
+  it.skipIf(!OTRO_DISCO)('si en el destino no caben la base y los instaladores, no empieza; sin los instaladores, sí', async () => {
+    const f = montar()
+    const instalador = randomBytes(4 * MB)
+    const sha512 = createHash('sha512').update(instalador).digest('base64')
+    expect(await f.ctx.almacen.guardar(new Blob([instalador]).stream(), { sha512, tamano: instalador.length })).toEqual({ ok: true })
+    const base = ocupa(f.ctx.db)
+    const destino = join(carpeta(OTRO_DISCO!), 'copia')
+    // Cabe la base con holgura, pero no los 4 MB de instaladores.
+    fingirSitio({ [OTRO_DISCO!]: base + 2 * MB })
+    const e = await hacerCopia(f.ctx, destino).catch((x: Error) => x)
+    expect((e as Error).message).toMatch(/^No hay sitio para la copia en .+: hacen falta .+ libres \(la base ocupa .+ y los instaladores, .+\) y quedan .+\. .*--sin-ficheros/)
+    expect((e as Error).message).toContain(destino)
+    expect(existsSync(destino)).toBe(false)
+    await expect(hacerCopia(f.ctx, destino, { conFicheros: false })).resolves.toMatchObject({ ficheros: 0 })
+  })
+
+  it('un SIGKILL a mitad del VACUUM INTO deja en el destino solo la base a medias (.faro.db.parcial), sin la privada, y la copia siguiente la recoge', async () => {
+    const datos = carpeta()
+    const config = leerConfig({ FARO_URL: URL_FARO, FARO_DATOS: datos })
+    const ctx = crearContexto(config)
+    const cuerpo = Buffer.from(asegurarLlave(ctx).privada.split('\n')[1])
+    // Una base de unas decenas de MB: el VACUUM INTO tarda lo bastante para cortarlo a mitad.
+    engordar(ctx, 40)
+    ctx.db.exec('pragma wal_checkpoint(truncate)')
+    ctx.db.close()
+
+    const destino = join(carpeta(), 'copia')
+    const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+    const hijo = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'copia', '--a', destino, '--sin-ficheros'], {
+      env: { PATH: process.env.PATH, FARO_URL: URL_FARO, FARO_DATOS: datos }, stdio: 'ignore',
+    })
+    const termino = new Promise<NodeJS.Signals | null>((listo) => hijo.on('exit', (_c, senal) => listo(senal)))
+    // En cuanto la base empieza a llegar al destino, se corta de golpe.
+    const parcial = join(destino, '.faro.db.parcial')
+    const hasta = Date.now() + 60_000
+    while (Date.now() < hasta && !(existsSync(parcial) && statSync(parcial).size > 0)) { /* esperar */ }
+    hijo.kill('SIGKILL')
+    expect(await termino).toBe('SIGKILL')
+
+    const quedan = readdirSync(destino)
+    expect(quedan).toContain('.faro.db.parcial')
+    for (const n of quedan) {
+      expect(n).toMatch(/^\.faro\.db\.parcial(-journal)?$/)
+      expect(readFileSync(join(destino, n)).includes(cuerpo)).toBe(false)
+    }
+
+    // La copia siguiente en la misma carpeta recoge lo que quedó a medias (ya no es de una copia en marcha).
+    const antes = new Date(Date.now() - 5 * 60_000)
+    for (const n of quedan) utimesSync(join(destino, n), antes, antes)
+    const otra = crearContexto(config)
+    try {
+      await hacerCopia(otra, destino, { conFicheros: false })
+    } finally {
+      otra.db.close()
+    }
+    expect(readdirSync(destino).sort()).toEqual(['copia.json', 'faro.db', 'secreto'])
+    expect(readFileSync(join(destino, 'faro.db')).includes(cuerpo)).toBe(false)
+  }, 120_000)
+
+  it('si el VACUUM INTO falla a mitad, lo que dejó en el destino se recoge y la carpeta queda vacía', async () => {
+    const f = montar()
+    const destino = join(carpeta(), 'copia')
+    const preparar = DatabaseSync.prototype.prepare
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
+      const st = preparar.call(this, sql)
+      if (/^vacuum into/i.test(sql)) {
+        const correr = st.run.bind(st)
+        Object.defineProperty(st, 'run', { value: (...a: SQLInputValue[]) => { correr(...a); throw new Error('se llenó el disco') } })
+      }
+      return st
+    })
+    try {
+      await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/se llenó el disco/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(readdirSync(destino)).toEqual([])
+    expect(readdirSync(f.ctx.config.datos).filter((n) => n.startsWith('.copia-'))).toEqual([])
+  })
+
+  it('una base a medias de hace menos de un minuto no se toca: puede ser de otra copia que está escribiendo ahí', async () => {
+    const f = montar()
+    const destino = carpeta()
+    writeFileSync(join(destino, '.faro.db.parcial'), 'otra copia escribiendo')
+    await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/a medias .*hace menos de un minuto/)
+    expect(readdirSync(destino)).toEqual(['.faro.db.parcial'])
+    expect(readFileSync(join(destino, '.faro.db.parcial'), 'utf8')).toBe('otra copia escribiendo')
   })
 
   it('sin instaladores si se pide (se pueden copiar aparte: no cambian nunca)', async () => {
