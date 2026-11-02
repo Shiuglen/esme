@@ -59,10 +59,5 @@ export function anularInvitacion(ctx: Ctx, id: string, quien: string | null, act
   })
 }
 
-/** Las invitaciones de esa cuenta que ya se aceptaron, con la cuenta que entró por ellas (para revisarlas a mano). */
-export const invitacionesUsadasDe = (ctx: Ctx, usuario: string) =>
-  todos<Invitacion & { cuenta: string | null }>(ctx.db, `select i.*, u.correo as cuenta from invitaciones i left join usuarios u on u.id = i.usada_por
-    where i.invitado_por = ? and i.usada_en is not null order by i.usada_en desc limit 20`, usuario)
-
 export const invitacionesRecientes = (ctx: Ctx) =>
   todos<Invitacion>(ctx.db, 'select * from invitaciones order by creada_en desc limit 100')

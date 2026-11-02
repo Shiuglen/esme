@@ -81,7 +81,8 @@ export async function registrar(ctx: Ctx, u: Usuario, ceremonia: string | undefi
   ejecutar(ctx.db, `insert into passkeys (id, usuario_id, clave_publica, contador, transportes, tipo_dispositivo, respaldada, aaguid, nombre, creada_en)
     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, cred.id, u.id, cred.publicKey, cred.counter, JSON.stringify(cred.transports ?? []),
   v.registrationInfo.credentialDeviceType, v.registrationInfo.credentialBackedUp ? 1 : 0, v.registrationInfo.aaguid, limpio, ctx.ahora())
-  anotar(ctx, 'passkey_anadida', { usuario: u.id, ip, datos: { nombre: limpio } })
+  // El id va en el evento para saber luego desde dónde se añadió cada passkey (al sacar a alguien que no debía estar).
+  anotar(ctx, 'passkey_anadida', { usuario: u.id, ip, datos: { nombre: limpio, id: cred.id } })
   return { ok: true, passkey: uno<Passkey>(ctx.db, 'select * from passkeys where id = ?', cred.id)! }
 }
 

@@ -132,6 +132,13 @@ const DESCRIPCION_CANAL: Record<string, string> = {
   'esme-dev/dev': 'Esme Dev: la edición de desarrollo, con lo último cada día. Se instala junto a la normal, con su propia mente.',
 }
 
+/** «2 passkeys y 1 cuenta enlazada (GitHub)»: lo que se quitó desde el servidor. */
+export function accesosQuitados(d: Record<string, unknown>): string {
+  const passkeys = Array.isArray(d.passkeys) ? d.passkeys.length : 0
+  const enlazadas = Array.isArray(d.identidades) ? d.identidades.map((p) => NOMBRES[p as ProveedorId] ?? String(p)) : []
+  return `${passkeys} ${passkeys === 1 ? 'passkey' : 'passkeys'} y ${enlazadas.length} ${enlazadas.length === 1 ? 'cuenta enlazada' : 'cuentas enlazadas'}${enlazadas.length ? ` (${enlazadas.join(', ')})` : ''}`
+}
+
 const QUE: Record<string, (d: Record<string, unknown>) => string> = {
   entro: (d) => `Entraste desde ${d.donde ?? 'un navegador'} con ${NOMBRE_METODO[String(d.metodo)] ?? d.metodo}`,
   entrada_fallida: () => 'Un intento de entrar falló',
@@ -167,6 +174,7 @@ const QUE: Record<string, (d: Record<string, unknown>) => string> = {
   invitacion_anulada: (d) => `Se anuló la invitación a ${d.correo}`,
   datos_exportados: () => 'Descargaste tus datos',
   llave_jwt_rotada: () => 'Se rotó la llave de los tokens',
+  accesos_quitados: (d) => `Se quitaron desde el servidor tus passkeys y cuentas enlazadas (${accesosQuitados(d)}) y se cerraron tus sesiones`,
 }
 
 export function textoEvento(f: FilaRegistro): string {
