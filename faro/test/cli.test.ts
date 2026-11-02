@@ -2,7 +2,7 @@
 // suspender (y con él se cierran todas sus sesiones, también las de sus Esme conectadas), crear-creador avisa si ya
 // hay otro, y lo que se hace aquí queda en el registro como hecho por la línea de órdenes, no por la persona afectada.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,7 @@ import { carteroConsola } from '../src/cuentas/cartero.ts'
 import { passkeysDe } from '../src/cuentas/passkeys.ts'
 import { identidadesDe, resolver } from '../src/cuentas/proveedores.ts'
 import { crearSesionDispositivo, crearSesionWeb } from '../src/cuentas/sesiones.ts'
-import { obtenerOCrear, porCorreo } from '../src/cuentas/usuarios.ts'
+import { cambiarCorreo, obtenerOCrear, porCorreo } from '../src/cuentas/usuarios.ts'
 import { ejecutar, todos, uno } from '../src/db/base.ts'
 import { Navegador, Passkey, URL_FARO } from './ayuda.ts'
 
@@ -392,6 +392,149 @@ describe('las passkeys y cuentas enlazadas que deja un ladrón no sobreviven sin
     expect(s.codigo, s.salida).toBe(0)
     expect(s.salida).toMatch(/de usuario@llaves6\.com a ladron@robado\.example/)
     expect(s.salida).toMatch(/203\.0\.113\.66/)
+  })
+})
+
+describe('lo que viene de la base no manda en la terminal del creador', () => {
+  /** Los caracteres de control o invisibles que quedan en la salida (los saltos de línea son de la terminal). */
+  const crudos = (s: string) => s.replace(/\n/g, '').match(/[\p{Cc}\p{Cf}]/gu) ?? []
+  type Opciones = { opciones: { challenge: string; user: { id: string } }; ceremonia: string }
+
+  it('correos, nombres de llaves y de passkeys con caracteres de control o invisibles se ven escapados', async () => {
+    expect(faro('crear-creador', '--correo', 'usuario@control.com').codigo).toBe(0)
+    const ladron = dentro('usuario@control.com')
+    // Cuentas de antes del arreglo, cuando el correo pasaba: una con un CSI 8 m (oculta lo que sigue), otra con un RLO.
+    for (const correo of ['cuate\u009b8m@malo.example', 'a\u202eb@malo.example']) {
+      const u = obtenerOCrear(ctx, correo, { via: 'prueba' }).usuario
+      expect((await ladron.formulario(`/panel/personas/${u.id}`, { papel: 'equipo' })).status).toBe(303)
+    }
+    expect((await ladron.formulario('/panel/llaves', { nombre: 'mía\u202e\u2066' })).status).toBe(200)
+    const p = new Passkey()
+    const alta = await (await ladron.json('/cuenta/passkeys/opciones')).json() as Opciones
+    expect((await ladron.json('/cuenta/passkeys', { ceremonia: alta.ceremonia, respuesta: p.registrar(alta.opciones) })).status).toBe(200)
+    const id = passkeysDe(ctx, porCorreo(ctx, 'usuario@control.com')!.id)[0].id
+    expect((await ladron.formulario(`/cuenta/passkeys/${id}/nombre`, { nombre: 'Chrome\u202e en Linux' })).status).toBe(303)
+
+    const r = faro('quitar-creador', '--correo', 'usuario@control.com')
+    expect(r.codigo, r.salida).toBe(0)
+    expect(crudos(r.salida)).toEqual([])
+    expect(r.salida).toContain('cuate\\u{9b}8m@malo.example')
+    expect(r.salida).toContain('a\\u{202e}b@malo.example')
+    expect(r.salida).toContain('«mía\\u{202e}\\u{2066}»')
+    expect(r.salida).toContain('«Chrome\\u{202e} en Linux»')
+
+    // Lo que escribe quien usa la terminal, tampoco.
+    const nadie = faro('suspender', '--correo', 'nadie\u009b8m@malo.example')
+    expect(nadie.codigo).toBe(1)
+    expect(crudos(nadie.salida)).toEqual([])
+    expect(nadie.salida).toContain('nadie\\u{9b}8m@malo.example')
+    const nuevo = faro('crear-creador', '--correo', 'otro\u009b8m@malo.example')
+    expect(nuevo.codigo).toBe(1)
+    expect(nuevo.salida).toMatch(/no es válido/)
+    expect(crudos(nuevo.salida)).toEqual([])
+  })
+
+  it('las órdenes que propone se pegan tal cual en la terminal: encuentran la cuenta y no ejecutan nada', async () => {
+    expect(faro('crear-creador', '--correo', 'usuario@pegar.com').codigo).toBe(0)
+    const ladron = dentro('usuario@pegar.com')
+    // Correos que valen (o valían): con un CSI, con una orden de la terminal entre acentos graves y uno que empieza por
+    // «-» (pegado tras --correo con un espacio, la línea de órdenes lo tomaría por otra opción).
+    const raros = ['c\u009b8m@pegar.example', 'x`touch${IFS}pegado`@pegar.example', '-guion@pegar.example']
+    for (const correo of raros) {
+      const u = obtenerOCrear(ctx, correo, { via: 'prueba' }).usuario
+      expect((await ladron.formulario(`/panel/personas/${u.id}`, { papel: 'equipo' })).status).toBe(303)
+    }
+    const r = faro('quitar-creador', '--correo', 'usuario@pegar.com')
+    expect(r.codigo, r.salida).toBe(0)
+    const ordenes = r.salida.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('para quitarle el papel: ')).map((l) => l.slice('para quitarle el papel: '.length))
+    expect(ordenes).toHaveLength(3)
+
+    const carpeta = mkdtempSync(join(tmpdir(), 'faro-pegar-'))
+    try {
+      for (const orden of ordenes) {
+        // Como si el creador la pegara en su terminal, con «faro» siendo esta línea de órdenes.
+        const x = spawnSync('bash', ['-c', `faro() { "$NODO" --disable-warning=ExperimentalWarning "$CLI" "$@"; }\n${orden}`], {
+          cwd: carpeta, encoding: 'utf8', timeout: 30_000,
+          env: { PATH: process.env.PATH, FARO_URL: URL_FARO, FARO_DATOS: datos, NODO: process.execPath, CLI },
+        })
+        expect(x.status, `${orden}\n${x.stdout}${x.stderr}`).toBe(0)
+      }
+      expect(readdirSync(carpeta)).toEqual([])
+    } finally {
+      rmSync(carpeta, { recursive: true, force: true })
+    }
+    for (const correo of raros) expect(porCorreo(ctx, correo)!.papel).toBe('usuario')
+  })
+
+  it('una cuenta de antes con un correo que hoy no valdría se sigue encontrando y cambiando, con su correo tal cual o escrito', () => {
+    const vieja = 'vieja‮@antes.example'
+    // De antes del arreglo, cuando ese correo pasaba: con su GitHub enlazado y el correo cambiado a ese.
+    const { id } = obtenerOCrear(ctx, 'vieja-antes@antes.example', { via: 'prueba' }).usuario
+    const perfil = { sujeto: 'gh-vieja', correo: 'vieja@gh.example', verificado: true, nombre: 'V', avatar: null }
+    expect(resolver(ctx, 'github', perfil, { enlazarA: id, ip: '203.0.113.67' }).ok).toBe(true)
+    expect(cambiarCorreo(ctx, id, vieja, '203.0.113.67')).toBe(true)
+    const escrita = 'vieja\\u{202e}@antes.example' // como la enseña la terminal
+    // Con el correo tal cual (copiado del panel, por ejemplo).
+    const tal = faro('papel', '--correo', vieja, '--papel', 'probador')
+    expect(tal.codigo, tal.salida).toBe(0)
+    expect(crudos(tal.salida)).toEqual([])
+    expect(porCorreo(ctx, vieja)!.papel).toBe('probador')
+    // Con la forma escrita (también en mayúsculas).
+    const p = faro('papel', '--correo', 'Vieja\\u{202E}@Antes.example', '--papel', 'usuario')
+    expect(p.codigo, p.salida).toBe(0)
+    expect(p.salida).toContain(escrita)
+    expect(porCorreo(ctx, vieja)!.papel).toBe('usuario')
+    // A un correo así ya no le llegan códigos (no se puede pedir uno): la terminal no promete que le quede esa entrada.
+    const s = faro('suspender', '--correo', escrita)
+    expect(s.codigo, s.salida).toBe(0)
+    expect(crudos(s.salida)).toEqual([])
+    expect(porCorreo(ctx, vieja)!.estado).toBe('suspendida')
+    expect(s.salida).toMatch(/GitHub \(vieja@gh\.example\)/)
+    expect(s.salida).toContain(`de vieja-antes@antes.example a ${escrita}`)
+    expect(s.salida).toMatch(/no le llegan códigos/)
+    expect(s.salida).not.toMatch(/le quedará el código|El código para entrar llega/)
+    const qa = faro('quitar-accesos', '--correo', escrita)
+    expect(qa.codigo, qa.salida).toBe(0)
+    expect(qa.salida).toMatch(/1 cuenta enlazada \(GitHub de vieja@gh\.example\)/)
+    expect(qa.salida).toMatch(/no le llegan códigos/)
+    expect(qa.salida).not.toMatch(/le queda el código/)
+    const c = faro('crear-creador', '--correo', escrita)
+    expect(c.codigo, c.salida).toBe(0)
+    expect(crudos(c.salida)).toEqual([])
+    expect(porCorreo(ctx, vieja)).toMatchObject({ papel: 'creador', estado: 'activa' })
+    expect(c.salida).toMatch(/no le llegan códigos/)
+    expect(c.salida).not.toMatch(/con ese correo/)
+    const q = faro('quitar-creador', '--correo', escrita)
+    expect(q.codigo, q.salida).toBe(0)
+    expect(porCorreo(ctx, vieja)).toMatchObject({ papel: 'usuario', estado: 'suspendida' })
+    // Pero un correo así no da cuenta nueva, tampoco escrito.
+    const n = faro('crear-creador', '--correo', 'nueva\\u{202e}@antes.example')
+    expect(n.codigo).toBe(1)
+    expect(n.salida).toMatch(/no es válido/)
+    expect(porCorreo(ctx, 'nueva‮@antes.example')).toBeUndefined()
+  })
+
+  it('la línea de órdenes solo escribe por decir y avisar, que solo aceptan lo que hace t (la plantilla que escapa)', () => {
+    const fuente = readFileSync(CLI, 'utf8')
+    expect(fuente.match(/\bconsole\.\w+/g)).toEqual(['console.log', 'console.error'])
+    expect(fuente).not.toMatch(/process\.(stdout|stderr)/)
+  })
+
+  it('lo que se escribe en la orden tampoco: una opción, una orden o un nombre de llave', () => {
+    const opcionRara = faro('suspender', '--correo\u009b8m', 'x@ejemplo.com')
+    expect(opcionRara.codigo).toBe(1)
+    expect(crudos(opcionRara.salida)).toEqual([])
+    expect(opcionRara.salida).toContain('--correo\\u{9b}8m')
+    expect(opcionRara.salida).not.toMatch(/\n\s+at /) // un aviso, no una traza
+    const ordenRara = faro('suspende‮r')
+    expect(ordenRara.codigo).toBe(1)
+    expect(crudos(ordenRara.salida)).toEqual([])
+    expect(ordenRara.salida).toContain('No conozco «suspende\\u{202e}r»')
+    expect(ordenRara.salida).toMatch(/faro quitar-accesos --correo/) // y la ayuda entera, con sus líneas
+    const llave = faro('llave-publicar', '--nombre', 'portátil‮\u009b8m')
+    expect(llave.codigo, llave.salida).toBe(0)
+    expect(crudos(llave.salida)).toEqual([])
+    expect(llave.salida).toContain('«portátil\\u{202e}\\u{9b}8m»')
   })
 })
 
