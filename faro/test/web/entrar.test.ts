@@ -133,6 +133,30 @@ describe('formularios de otros sitios', () => {
     expect(f.cartero.buzon).toHaveLength(0)
   })
 
+  // Lo que manda de verdad un navegador (Chromium 153 lo hace, y lo pide la spec de Fetch): en un formulario POST de una
+  // página con Referrer-Policy: no-referrer, «Origin: null» aunque la página sea del propio Faro. Con no-referrer, nadie
+  // podía pedir un código desde /entrar en un navegador de verdad: «Petición de otro sitio: rechazada».
+  const conOrigenNulo = (sitio: string) => ({ method: 'POST', origen: 'null', body: new URLSearchParams({ correo: 'ana@ejemplo.com' }), headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': sitio } })
+
+  it('un formulario del propio Faro llega aunque el navegador mande Origin: null: lo dice Sec-Fetch-Site', async () => {
+    const f = montar()
+    expect((await f.navegador().pedir('/entrar/correo', conOrigenNulo('same-origin'))).status).toBe(303)
+    expect(f.cartero.buzon).toHaveLength(1)
+  })
+
+  it('Origin: null desde otro sitio (un iframe con sandbox, una redirección de fuera) se sigue rechazando', async () => {
+    const f = montar()
+    for (const sitio of ['cross-site', 'same-site', 'none']) expect((await f.navegador().pedir('/entrar/correo', conOrigenNulo(sitio))).status).toBe(403)
+    expect(f.cartero.buzon).toHaveLength(0)
+  })
+
+  it('las páginas dejan que el navegador diga su origen en los formularios, sin dar la dirección a otros sitios', async () => {
+    const f = montar()
+    const r = await f.navegador().get('/entrar')
+    expect(r.headers.get('referrer-policy')).toBe('same-origin')
+    expect(await r.text()).toContain('<meta name="referrer" content="same-origin">')
+  })
+
   it('cerrar sesión desde otro sitio no funciona', async () => {
     const f = montar()
     const n = f.navegador()
@@ -269,6 +293,8 @@ describe('la cuenta', () => {
     expect(csp).toContain("script-src 'self'")
     expect(csp).toContain("frame-ancestors 'none'")
     expect(csp).not.toContain('unsafe-inline')
+    // Enlazar una cuenta es un formulario que acaba en el proveedor: form-action también manda en esa redirección.
+    expect(csp).toMatch(/form-action 'self' https:\/\/accounts\.google\.com https:\/\/github\.com https:\/\/appleid\.apple\.com;/)
     expect(r.headers.get('cache-control')).toBe('no-store')
     const html = await r.text()
     expect(html).not.toMatch(/<script>(?!<\/script>)|style="/)

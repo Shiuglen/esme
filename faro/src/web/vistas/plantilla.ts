@@ -26,7 +26,7 @@ export function pagina(p: Pagina): H {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <title>${p.titulo} · Esme</title>
 <link rel="icon" href="/estaticos/senal.svg" type="image/svg+xml">
 <link rel="preload" href="/estaticos/fuentes/newsreader.woff2" as="font" type="font/woff2" crossorigin>
