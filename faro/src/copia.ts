@@ -4,26 +4,42 @@
 // Contiene el secreto del servidor: se guarda como se guardaría la propia carpeta de datos. La llave privada de los
 // tokens no viaja: quien se lleve una copia no puede fabricar tokens, y un Faro restaurado crea otra al arrancar (los
 // tokens viven 10 minutos, así que nadie lo nota: la app renueva el suyo con su refresco).
+// Sitio que necesita: en la carpeta de datos, lo que ocupa la base (ahí se prepara sin la privada); en el destino, la
+// base y los instaladores. Si no lo hay, lo dice antes de empezar, con cuánto hace falta y dónde.
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { Ctx } from './contexto.ts'
+import type { Base } from './db/base.ts'
+import { tamano } from './web/vistas/plantilla.ts'
 
 export type Copia = { carpeta: string; usuarios: number; versiones: number; ficheros: number; esquema: number; sha256: string }
 
-export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: boolean } = {}): Promise<Copia> {
-  if (existsSync(destino) && readdirSync(destino).length) throw new Error(`${destino} no está vacía: la copia no pisa nada.`)
-  mkdirSync(destino, { recursive: true, mode: 0o700 })
-  chmodSync(destino, 0o700)
+/** La base a medias en la carpeta de destino: no se llama faro.db hasta que está entera y sin la privada. */
+const PARCIAL = '.faro.db.parcial'
+/** Lo que deja en el destino una copia cortada de golpe: la base a medias y el diario de SQLite que va con ella. */
+const RESTO_EN_DESTINO = /^\.faro\.db\.parcial(-journal)?$/
+/** Una base a medias que alguien ha tocado hace menos de esto puede ser de otra copia que está escribiendo ahí. */
+const EN_MARCHA_MS = 60_000
+/** Sitio de más sobre lo que ocupan la base y los instaladores: los diarios de SQLite, el secreto y las llaves. */
+const HOLGURA = 1 << 20
 
-  const base = join(destino, 'faro.db')
+export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: boolean } = {}): Promise<Copia> {
+  prepararDestino(destino)
   // Se trabaja en un temporal de la carpeta de datos (donde la privada ya vive) y a la carpeta de destino solo llega
   // la base sin ella: una copia cortada de golpe (un SIGKILL, sin catch que la recoja) no deja la llave en la copia.
   // Lo que deje una copia así se recoge en la siguiente; una de menos de una hora puede ser otra copia en marcha.
   recogerRestos(ctx.config.datos)
+  const origen = join(ctx.config.datos, 'ficheros')
+  const conFicheros = o.conFicheros !== false && existsSync(origen)
+  comprobarSitio(ctx.config.datos, destino, ocupaBase(ctx.db), conFicheros ? ocupanFicheros(origen) : 0)
+  mkdirSync(destino, { recursive: true, mode: 0o700 })
+  chmodSync(destino, 0o700)
+
+  const base = join(destino, 'faro.db')
   const temporal = join(ctx.config.datos, `.copia-${process.pid}-${randomBytes(6).toString('hex')}.db`)
-  const llegando = join(destino, '.faro.db.parcial')
+  const llegando = join(destino, PARCIAL)
   try {
     await backup(ctx.db, temporal)
     const sola = new DatabaseSync(temporal)
@@ -31,19 +47,21 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
       // La copia sale en modo WAL, como la base: se pasa a un solo fichero (sin -wal ni -shm al lado) para llevarla
       // entera.
       sola.exec('pragma journal_mode = delete')
-      // Fuera la privada de los tokens, sin dejar sus bytes en páginas libres (secure_delete y vacuum). Las llaves
-      // quedan retiradas: el Faro restaurado no encuentra ninguna con la que firmar y hace otra.
+      // Fuera la privada de los tokens (secure_delete: sus bytes no se quedan ni en el temporal). Las llaves quedan
+      // retiradas: el Faro restaurado no encuentra ninguna con la que firmar y hace otra.
       sola.exec('pragma secure_delete = on')
       sola.prepare(`update llaves_jwt set privada = '', retirada_en = coalesce(retirada_en, ?)`).run(ctx.ahora())
-      sola.exec('vacuum')
+      // Y de aquí, compactada, derecha al destino (VACUUM INTO): lo grueso se escribe allí y no en la carpeta de datos,
+      // y como solo lleva lo vivo del temporal ya limpio, la privada no llega ni en páginas libres, tampoco a medias.
+      // Nace 0600: SQLite no cambia el modo de un fichero que ya existe, y su diario copia el de la base.
+      writeFileSync(llegando, '', { mode: 0o600, flag: 'wx' })
+      sola.prepare('vacuum into ?').run(llegando)
     } finally {
       sola.close()
     }
-    copyFileSync(temporal, llegando)
-    chmodSync(llegando, 0o600)
     renameSync(llegando, base)
   } catch (e) {
-    rmSync(llegando, { force: true })
+    for (const f of ['', '-journal']) rmSync(`${llegando}${f}`, { force: true })
     throw e
   } finally {
     for (const f of ['', '-journal', '-wal', '-shm']) rmSync(`${temporal}${f}`, { force: true })
@@ -53,8 +71,7 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   if (existsSync(pem)) cpSync(pem, join(destino, 'llaves-versiones.pem'))
 
   let ficheros = 0
-  const origen = join(ctx.config.datos, 'ficheros')
-  if (o.conFicheros !== false && existsSync(origen)) {
+  if (conFicheros) {
     // Los instaladores se guardan por su sha512 y no cambian nunca: copiarlos es copiar, sin fotos ni bloqueos.
     cpSync(origen, join(destino, 'ficheros'), { recursive: true })
     chmodSync(join(destino, 'ficheros'), 0o700)
@@ -80,6 +97,49 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   } finally {
     copia.close()
   }
+}
+
+/** La carpeta de destino tiene que estar vacía: la copia no pisa nada. Lo único que recoge es lo que deja ahí una copia
+ *  cortada de golpe (la base a medias, que no lleva la privada), si es todo lo que hay y nadie lo toca desde hace un
+ *  minuto: si lo tocan, puede ser de otra copia que está escribiendo en esa carpeta. */
+function prepararDestino(destino: string) {
+  const dentro = existsSync(destino) ? readdirSync(destino) : []
+  if (!dentro.length) return
+  if (!dentro.every((n) => RESTO_EN_DESTINO.test(n))) throw new Error(`${destino} no está vacía: la copia no pisa nada.`)
+  if (dentro.some((n) => Date.now() - statSync(join(destino, n)).mtimeMs < EN_MARCHA_MS)) {
+    throw new Error(`En ${destino} hay una base a medias (${PARCIAL}) que se ha tocado hace menos de un minuto: puede ser de otra copia que está escribiendo ahí. Si no hay ninguna, vuelve a lanzarla dentro de un minuto (la recoge sola) o elige otra carpeta.`)
+  }
+  for (const n of dentro) rmSync(join(destino, n), { force: true })
+}
+
+/** Lo que ocupa la base tal como la escribe la copia en línea: todas sus páginas, también las libres. */
+function ocupaBase(db: Base): number {
+  const pragma = (p: string) => Number(Object.values(db.prepare(`pragma ${p}`).get() ?? {})[0] ?? 0)
+  return pragma('page_count') * pragma('page_size')
+}
+
+const ocupanFicheros = (carpeta: string) =>
+  readdirSync(carpeta, { withFileTypes: true }).reduce((s, e) => s + (e.isFile() ? statSync(join(carpeta, e.name)).size : 0), 0)
+
+/** La carpeta más cercana que ya existe (el destino aún no, quizá): es la que dice en qué disco va a caer. */
+const existente = (ruta: string): string => existsSync(ruta) || dirname(ruta) === ruta ? ruta : existente(dirname(ruta))
+
+/** Antes de escribir nada, que quepa: en la carpeta de datos, la base (el temporal); en el destino, la base y los
+ *  instaladores. En el mismo disco, a la vez: el temporal y la copia conviven hasta que la copia está hecha, y los
+ *  instaladores llegan cuando el temporal ya no está. */
+function comprobarSitio(datos: string, destino: string, base: number, instaladores: number) {
+  const disco = existente(destino)
+  const libre = (ruta: string) => { const s = statfsSync(ruta); return s.bavail * s.bsize }
+  const queOcupa = `la base ocupa ${tamano(base)}${instaladores ? ` y los instaladores, ${tamano(instaladores)}` : ''}`
+  if (statSync(datos).dev === statSync(disco).dev) {
+    const hace = base + Math.max(base, instaladores) + HOLGURA, queda = libre(disco)
+    if (queda < hace) throw new Error(`No hay sitio para la copia: ${destino} está en el mismo disco que la carpeta de datos (${datos}), y ahí hacen falta ${tamano(hace)} libres (${queOcupa}; la base se prepara al lado antes de llevarla) y quedan ${tamano(queda)}. Mejor cópiala a otro disco, o haz sitio.`)
+    return
+  }
+  const enDatos = base + HOLGURA, quedanDatos = libre(datos)
+  if (quedanDatos < enDatos) throw new Error(`No hay sitio para preparar la copia en la carpeta de datos (${datos}): hacen falta ${tamano(enDatos)} libres (la base ocupa ${tamano(base)} y se prepara ahí antes de llevarla) y quedan ${tamano(quedanDatos)}. Haz sitio ahí y vuelve a lanzarla.`)
+  const enDestino = base + instaladores + HOLGURA, quedanDestino = libre(disco)
+  if (quedanDestino < enDestino) throw new Error(`No hay sitio para la copia en ${destino}: hacen falta ${tamano(enDestino)} libres (${queOcupa}) y quedan ${tamano(quedanDestino)}. Haz sitio o elige otra carpeta${instaladores ? '; los instaladores se pueden copiar aparte (--sin-ficheros)' : ''}.`)
 }
 
 /** Los temporales de copias que se cortaron de golpe (llevan la privada): fuera los de más de una hora. */
