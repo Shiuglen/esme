@@ -160,9 +160,11 @@ de datos (0600 y 0700). Luego arráncalo.
   Es lo que hay que hacer si un creador pierde el control de su cuenta. No deja sin creador: antes nombra otro con
   `faro crear-creador --correo …`, que avisa si ya había uno.
 - `faro suspender --correo …`: suspende cualquier cuenta. Se cierran todas sus sesiones (también las de las apps), se
-  revocan las llaves de publicar que creó y se anulan sus invitaciones sin usar. Dice qué cortó y qué invitaciones
-  suyas ya se aceptaron, con la orden para suspender esas cuentas si no las mandaste tú. Para volver a activar a un
-  creador, `faro crear-creador`; a cualquier otra persona, desde el panel. Lo cortado no vuelve: se crea de nuevo.
+  revocan las llaves de publicar que creó y se anulan sus invitaciones sin usar. Dice qué cortó y qué cuentas tocó
+  (las que cambió desde el panel y las que entraron con sus invitaciones), cada una con cómo está hoy y la orden que la
+  devuelve a su sitio. Salen todas, primero las que hoy tienen más que una cuenta normal; de cada una, sus últimos
+  cambios (el resto, en el registro del panel). Para volver a activar a un creador, `faro crear-creador`; a cualquier
+  otra persona, desde el panel. Lo cortado no vuelve: se crea de nuevo.
 
 Desde el panel un creador no puede quitar ni suspender a otro creador: si alguien le roba la sesión a uno, no puede
 echar al otro. Eso se hace siempre en el servidor.
