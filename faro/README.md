@@ -32,6 +32,20 @@ todos tienen que crear la suya otra vez. Con un dominio propio, pon `FARO_RP_ID`
 `https://cuentas.esme.app`): así el Faro puede cambiar de subdominio sin que nadie rehaga nada. Con una dirección gratis
 (`*.ts.net`, `*.duckdns.org`) no se puede: van atadas al nombre entero.
 
+**En tu PC, gratis y sin sudo** (para probar con unas pocas personas antes de tener servidor):
+
+```bash
+faro/desplegar/en-tu-pc.sh            # instala, arranca y abre https://esme-faro.<tu-red>.ts.net con Tailscale Funnel
+~/.local/share/esme-faro/bin/esme-faro crear-creador --correo tu@correo
+faro/desplegar/en-tu-pc.sh estado     # y «parar» para pararlo (los datos se quedan)
+```
+
+Monta un Tailscale propio en modo usuario, como una máquina más de tu red llamada `esme-faro`, y el Faro como servicio
+de systemd de tu usuario. La primera vez te pide dos cosas en el navegador: entrar en Tailscale y permitir Funnel. La
+dirección es del nombre `esme-faro`, no del PC: si luego el Faro se muda a un servidor que se llame igual en tu red,
+la dirección y las passkeys siguen valiendo. El correo sale en el registro (`journalctl --user -u esme-faro -f`) hasta
+que pongas `FARO_CORREO=smtp` en `~/.config/esme-faro/faro.env`.
+
 **Con Docker**: la imagen está fijada por su huella y Caddy saca el certificado solo.
 
 ```bash
