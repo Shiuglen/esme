@@ -27,10 +27,17 @@ export function canalesDe(papel: Papel): { producto: Producto; canal: Canal }[] 
 export const puedeVer = (papel: Papel, producto: string, canal: string) =>
   canalesDe(papel).some((c) => c.producto === producto && c.canal === canal)
 
-/** Un correo a su forma única (minúsculas, sin espacios) o null si no puede ser un correo. */
+/** Lo que alguien escribió como correo, en la forma en que se guarda (minúsculas, sin espacios a los lados), sin mirar
+ *  si vale. Solo para encontrar o confirmar una cuenta que ya existe: una de antes puede tener un correo que hoy no
+ *  valdría y tiene que seguir encontrándose. Para dar de alta o cambiar un correo, normalizarCorreo. */
+export const comoSeGuarda = (texto: unknown) => String(texto ?? '').trim().toLowerCase()
+
+/** Un correo a su forma única (minúsculas, sin espacios) o null si no puede ser un correo. Uno con caracteres de control
+ *  (también los C1, que una terminal lee como órdenes: el CSI que oculta el texto) o invisibles (cambios de dirección,
+ *  anchura cero, guion invisible) no es un correo de nadie: es una trampa para quien lo lea en el panel o en la terminal. */
 export function normalizarCorreo(texto: unknown): string | null {
-  const c = String(texto ?? '').trim().toLowerCase()
-  if (c.length > 254 || /[\s\u0000-\u001f\u007f<>()[\]\\,;:"]/.test(c)) return null
+  const c = comoSeGuarda(texto)
+  if (c.length > 254 || /[\s\p{Cc}\p{Cf}<>()[\]\\,;:"]/u.test(c)) return null
   return /^[^@]+@[^@]+\.[^@.]{2,}$/.test(c) && !c.startsWith('.') && !c.includes('..') ? c : null
 }
 
@@ -54,9 +61,11 @@ export function obtenerOCrear(ctx: Ctx, correo: string, o: { nombre?: string; av
   })
 }
 
-/** Nombra creador a ese correo (desde la línea de órdenes del servidor). Si la cuenta estaba suspendida, la reactiva. */
+/** Nombra creador a ese correo (desde la línea de órdenes del servidor). Si la cuenta estaba suspendida, la reactiva.
+ *  Con el correo tal como está guardado, una cuenta que ya existe se encuentra aunque sea de antes y hoy no valdría; una
+ *  nueva pide uno válido. */
 export function crearCreador(ctx: Ctx, correo: string, nombre: string): Usuario {
-  const c = normalizarCorreo(correo)
+  const c = porCorreo(ctx, correo)?.correo ?? normalizarCorreo(correo)
   if (!c) throw new Error(`Ese correo no es válido: ${correo}`)
   return enTransaccion(ctx.db, () => {
     const { usuario } = obtenerOCrear(ctx, c, { nombre, via: ACTOR_LINEA })
@@ -123,12 +132,15 @@ export function cambiarEstado(ctx: Ctx, id: string, estado: 'activa' | 'suspendi
   })
 }
 
-/** Cambia el correo de una cuenta (ya verificado el nuevo). Devuelve false si otra cuenta lo tiene. */
+/** Cambia el correo de una cuenta (ya verificado el nuevo). Devuelve false si otra cuenta lo tiene. El registro guarda el
+ *  de antes y el nuevo (al borrar la cuenta se borran, como todo lo suyo del registro). */
 export function cambiarCorreo(ctx: Ctx, id: string, nuevo: string, ip?: string | null): boolean {
   return enTransaccion(ctx.db, () => {
     if (porCorreo(ctx, nuevo)) return false
+    const antes = porId(ctx, id)?.correo ?? null
     ejecutar(ctx.db, 'update usuarios set correo = ?, correo_verificado = 1 where id = ?', nuevo, id)
-    anotar(ctx, 'correo_cambiado', { usuario: id, ip })
+    // De cuál a cuál: si quien robó la sesión cambia el correo, el de antes ya no encuentra la cuenta en la terminal.
+    anotar(ctx, 'correo_cambiado', { usuario: id, ip, datos: { de: antes, a: nuevo } })
     return true
   })
 }

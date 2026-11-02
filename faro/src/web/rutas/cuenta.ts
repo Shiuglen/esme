@@ -8,7 +8,7 @@ import { borrar, crearCeremonia, gastarCeremonia, opcionesRegistro, passkeysDe, 
 import { activos, desenlazar, empezar, identidadesDe, type ProveedorId } from '../../cuentas/proveedores.ts'
 import { actividadDe, anotar } from '../../cuentas/registro.ts'
 import { cerrarSesion, cerrarTodas, enModoSeguro, familiaDeAgente, sesionesDe } from '../../cuentas/sesiones.ts'
-import { borrarCuenta, cambiarCorreo, cambiarPerfil, normalizarCorreo } from '../../cuentas/usuarios.ts'
+import { borrarCuenta, cambiarCorreo, cambiarPerfil, comoSeGuarda, normalizarCorreo } from '../../cuentas/usuarios.ts'
 import { codigoCorreo, hmac, igualSeguro } from '../../nucleo/azar.ts'
 import { LIMITES } from '../../nucleo/limites.ts'
 import { conSesion, leerCookie, modoSeguro, ponerCookie, quitarCookie, type Entorno } from '../http.ts'
@@ -154,7 +154,9 @@ export function rutasCuenta(ctx: Ctx) {
   r.post('/cuenta/borrar', seguro, async (c) => {
     const yo = c.get('yo')!
     if (yo.usuario.papel === 'creador') return c.redirect('/cuenta#datos', 303)
-    if (normalizarCorreo((await formulario(c)).confirmar) !== yo.usuario.correo) return c.redirect('/cuenta?aviso=no-confirmado#datos', 303)
+    // Se compara con el correo tal como se guarda, sin validarlo: una cuenta de antes con un correo que hoy no valdría
+    // también tiene que poder borrarse.
+    if (comoSeGuarda((await formulario(c)).confirmar) !== yo.usuario.correo) return c.redirect('/cuenta?aviso=no-confirmado#datos', 303)
     const correo = yo.usuario.correo
     borrarCuenta(ctx, yo.usuario.id, c.get('ip'))
     quitarCookie(c, ctx, 'sesion')

@@ -9,7 +9,7 @@ export const EVENTOS = [
   'dispositivo_conectado', 'dispositivo_denegado', 'refresco_reutilizado', 'modo_seguro', 'modo_seguro_fallido',
   'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
   'llave_api_creada', 'llave_api_revocada', 'version_recibida', 'version_salida', 'version_detenida',
-  'version_retirada', 'datos_exportados', 'llave_jwt_rotada',
+  'version_retirada', 'datos_exportados', 'llave_jwt_rotada', 'accesos_quitados',
 ] as const
 export type Evento = (typeof EVENTOS)[number]
 export const esEvento = (e: unknown): e is Evento => (EVENTOS as readonly unknown[]).includes(e)
@@ -63,7 +63,7 @@ export const registroReciente = (ctx: Ctx, limite = 200) =>
 /** Lo delicado, venga de quien venga: quién tiene qué papel y qué cuenta está activa, las versiones, las llaves. */
 export const DELICADOS: readonly Evento[] = [
   'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
-  'llave_api_creada', 'llave_api_revocada', 'llave_jwt_rotada',
+  'llave_api_creada', 'llave_api_revocada', 'llave_jwt_rotada', 'accesos_quitados',
   'version_recibida', 'version_salida', 'version_detenida', 'version_retirada',
 ]
 /** Y lo que pasa en la cuenta de un creador (que lo era cuando pasó): quien entra en ella, o vuelve al modo seguro,
@@ -103,10 +103,57 @@ export function registroPanel(ctx: Ctx, o: { ver: VistaRegistro; evento?: Evento
   return { filas, siguiente: hay ? filas[filas.length - 1].id : null }
 }
 
-/** Los cambios de papel, plan o estado que una cuenta hizo a otras (desde el panel), los más nuevos primero, con cómo
- *  está hoy cada una. Al quitar o suspender a un creador robado, cada cuenta que subió o reactivó es una puerta de
- *  vuelta, y cada una que suspendió, alguien a quien quizá hay que devolver la entrada. */
-export const cambiosHechosPor = (ctx: Ctx, actor: string) =>
-  todos<{ evento: 'papel_cambiado' | 'plan_cambiado' | 'estado_cambiado'; datos: string; creado_en: number; usuario_id: string; correo: string; papel: string; plan: string; estado: string }>(ctx.db,
-    `select r.evento, r.datos, r.creado_en, r.usuario_id, u.correo, u.papel, u.plan, u.estado from registro r join usuarios u on u.id = r.usuario_id
-    where r.evento in ('papel_cambiado', 'plan_cambiado', 'estado_cambiado') and r.actor_id = ? and r.usuario_id <> ? order by r.id desc limit 200`, actor, actor)
+/** Cuántos cambios se enseñan de cada cuenta en la terminal. Se corta el detalle, nunca la lista de cuentas. */
+export const DETALLE_POR_CUENTA = 5
+
+export type HechoACuenta = { evento: 'papel_cambiado' | 'plan_cambiado' | 'estado_cambiado' | 'invitacion_usada'; datos: string; cuando: number }
+export type CuentaTocada = {
+  id: string; correo: string; papel: string; plan: string; estado: string
+  /** Cuántos hechos hay en total (cambios desde el panel e invitaciones aceptadas), y el último, cuándo. */
+  total: number; ultimo: number
+  /** Si esta cuenta la reactivó, la suspendió, entró por una invitación suya o solo le cambió el plan. */
+  reactivada: boolean; suspendida: boolean; invitada: boolean; soloPlan: boolean
+  /** Los más nuevos primero, como mucho `detalle` (los demás están en el registro del panel). */
+  detalle: HechoACuenta[]
+}
+
+// Lo que una cuenta hizo a otras: los cambios de papel, plan o estado desde el panel y las invitaciones suyas que
+// alguien aceptó. Una fila por hecho; `orden` desempata dentro del mismo milisegundo.
+const HECHOS = `with hechos as (
+    select r.usuario_id as cuenta, r.evento, r.datos, r.creado_en as cuando, r.id as orden from registro r
+    where r.evento in ('papel_cambiado', 'plan_cambiado', 'estado_cambiado') and r.actor_id = :actor and r.usuario_id <> :actor
+    union all
+    select i.usada_por, 'invitacion_usada', json_object('papel', i.papel), i.usada_en, 0 from invitaciones i
+    where i.invitado_por = :actor and i.usada_en is not null and i.usada_por <> :actor
+  )`
+
+/** Las cuentas que esa cuenta tocó (todas, una entrada por cuenta, con cómo está hoy), primero las que hoy tienen más que
+ *  una cuenta normal (otro papel, o las que reactivó), luego las demás y al final las que solo cambiaron de plan, que
+ *  no da acceso a nada. Al quitar o suspender a un creador robado, cada cuenta que subió, reactivó o invitó es una
+ *  puerta de vuelta, y cada una que suspendió, alguien a quien quizá hay que devolver la entrada. Antes se leían las
+ *  últimas 200 filas del registro: con 200 cambios de plan a otra cuenta, el cómplice desaparecía de la lista. */
+export function cuentasTocadasPor(ctx: Ctx, actor: string, detalle = DETALLE_POR_CUENTA): CuentaTocada[] {
+  type Fila = Omit<CuentaTocada, 'reactivada' | 'suspendida' | 'invitada' | 'soloPlan' | 'detalle'> & { reactivada: number; suspendida: number; invitada: number; solo_plan: number }
+  const filas = ctx.db.prepare(`${HECHOS}
+    select h.cuenta as id, u.correo, u.papel, u.plan, u.estado, count(*) as total, max(h.cuando) as ultimo,
+      max(h.evento = 'estado_cambiado' and json_extract(h.datos, '$.estado') = 'activa') as reactivada,
+      max(h.evento = 'estado_cambiado' and json_extract(h.datos, '$.estado') = 'suspendida') as suspendida,
+      max(h.evento = 'invitacion_usada') as invitada,
+      min(h.evento = 'plan_cambiado') as solo_plan
+    from hechos h join usuarios u on u.id = h.cuenta
+    group by h.cuenta
+    order by (u.papel <> 'usuario' or reactivada) desc, solo_plan, ultimo desc, u.correo`).all({ actor }) as Fila[]
+  const hechos = ctx.db.prepare(`${HECHOS}
+    select cuenta, evento, datos, cuando from (
+      select h.*, row_number() over (partition by h.cuenta order by h.cuando desc, h.orden desc) as n from hechos h
+    ) where n <= :detalle order by cuenta, n`).all({ actor, detalle }) as (HechoACuenta & { cuenta: string })[]
+  const porCuenta = new Map<string, HechoACuenta[]>()
+  for (const { cuenta, ...h } of hechos) {
+    const lista = porCuenta.get(cuenta)
+    if (lista) lista.push(h)
+    else porCuenta.set(cuenta, [h])
+  }
+  return filas.map(({ solo_plan, ...f }) => ({
+    ...f, reactivada: !!f.reactivada, suspendida: !!f.suspendida, invitada: !!f.invitada, soloPlan: !!solo_plan, detalle: porCuenta.get(f.id) ?? [],
+  }))
+}

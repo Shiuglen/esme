@@ -174,9 +174,29 @@ de datos (0600 y 0700). Luego arráncalo.
   Es lo que hay que hacer si un creador pierde el control de su cuenta. No deja sin creador: antes nombra otro con
   `faro crear-creador --correo …`, que avisa si ya había uno.
 - `faro suspender --correo …`: suspende cualquier cuenta. Se cierran todas sus sesiones (también las de las apps), se
-  revocan las llaves de publicar que creó y se anulan sus invitaciones sin usar. Dice qué cortó y qué invitaciones
-  suyas ya se aceptaron, con la orden para suspender esas cuentas si no las mandaste tú. Para volver a activar a un
-  creador, `faro crear-creador`; a cualquier otra persona, desde el panel. Lo cortado no vuelve: se crea de nuevo.
+  revocan las llaves de publicar que creó y se anulan sus invitaciones sin usar. Dice qué cortó y qué cuentas tocó
+  (las que cambió desde el panel y las que entraron con sus invitaciones), cada una con cómo está hoy y la orden que la
+  devuelve a su sitio. Salen todas, primero las que hoy tienen más que una cuenta normal; de cada una, sus últimos
+  cambios (el resto, en el registro del panel). Para volver a activar a un creador, `faro crear-creador`; a cualquier
+  otra persona, desde el panel. Lo cortado no vuelve: se crea de nuevo.
+  Las passkeys y las cuentas enlazadas (Google, Apple, GitHub) de esa cuenta no se borran al suspenderla: una cuenta
+  suspendida no entra con nada, pero si se reactiva vuelven a valer. `faro suspender` y `faro quitar-creador` las
+  enumeran (con la fecha y la IP desde la que se añadieron, si consta), junto con sus cambios de correo, y dicen cómo
+  quitarlas. Si el correo ya no encuentra a nadie porque la cuenta lo cambió, dicen cuál tiene hoy.
+- `faro quitar-accesos --correo …`: borra las passkeys y las cuentas enlazadas de esa cuenta, cierra todas sus
+  sesiones y lo apunta en el registro. Para entrar le queda el código que llega a su correo. Hazlo antes de reactivar
+  una cuenta que alguien robó.
+- `faro crear-creador` sobre una cuenta suspendida que tiene passkeys o cuentas enlazadas no sigue sin que elijas:
+  `--quitar-accesos` las borra (como `faro quitar-accesos`) y sigue; `--conservar-accesos` sigue y las deja. Con una
+  cuenta nueva o activa no pide nada.
+- Lo que la terminal enseña de la base (correos, nombres de passkeys y de llaves, proveedores, IPs) y lo que se escribió
+  en la orden sale con lo invisible o de control escrito, como `\u{202e}`: no puede ocultar texto, cambiar el título de
+  la ventana ni dar la vuelta a lo que se lee. Las órdenes que propone se pegan tal cual sin que la terminal ejecute
+  nada de ellas (van entre comillas simples cuando hace falta), y un correo escrito así vale en `--correo`.
+- Un correo con caracteres de control o invisibles ya no vale para dar de alta una cuenta, invitar, pedir un código ni
+  cambiar de correo. Una cuenta de antes que tenga uno no recibe códigos (entra con sus passkeys o cuentas enlazadas),
+  pero se sigue encontrando en la terminal, con su correo copiado del panel o como lo enseña la terminal, y se cambia o
+  se suspende como cualquier otra. Quien la tiene la puede borrar desde su cuenta, escribiendo su correo.
 
 Desde el panel un creador no puede quitar ni suspender a otro creador: si alguien le roba la sesión a uno, no puede
 echar al otro. Eso se hace siempre en el servidor.
