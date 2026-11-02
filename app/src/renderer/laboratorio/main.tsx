@@ -18,6 +18,7 @@ import { CurvaTaller } from '../paginas/CurvaTaller'
 import { Oficios } from '../taller/Oficios'
 import { Bienvenida } from '../paginas/Bienvenida'
 import { PiezaCuenta } from './PiezaCuenta'
+import { PiezaPuerta } from './PiezaPuerta'
 import { Arena } from '../taller/Arena'
 import { PanelFlujo } from '../taller/PanelFlujo'
 import { Huecos } from '../taller/Huecos'
@@ -527,7 +528,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'reintentos' ? <PiezaReintentos /> : pieza === 'noctiluca' ? <PiezaNoctiluca atlas={atlas} /> : pieza === 'mundos' ? <PiezaMundos /> : pieza === 'aparatos' ? <PiezaAparatos tema={tema} /> : pieza === 'v1' ? <PiezaV1 /> : pieza === 'oficio' ? <PiezaOficio tema={tema} /> : pieza === 'lienzo' ? <PiezaLienzo tema={tema} /> : pieza === 'personaje' ? <PiezaPersonaje tema={tema} /> : pieza === 'proyectos' ? <PiezaProyectos tema={tema} /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'cuenta' ? <PiezaCuenta tema={tema} /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'reintentos' ? <PiezaReintentos /> : pieza === 'noctiluca' ? <PiezaNoctiluca atlas={atlas} /> : pieza === 'mundos' ? <PiezaMundos /> : pieza === 'aparatos' ? <PiezaAparatos tema={tema} /> : pieza === 'v1' ? <PiezaV1 /> : pieza === 'oficio' ? <PiezaOficio tema={tema} /> : pieza === 'lienzo' ? <PiezaLienzo tema={tema} /> : pieza === 'personaje' ? <PiezaPersonaje tema={tema} /> : pieza === 'proyectos' ? <PiezaProyectos tema={tema} /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'cuenta' ? <PiezaCuenta tema={tema} /> : pieza === 'puerta' ? <PiezaPuerta tema={tema} /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

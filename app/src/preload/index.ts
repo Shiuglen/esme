@@ -127,7 +127,8 @@ contextBridge.exposeInMainWorld('daimon', {
   licencia: { estado: () => ipcRenderer.invoke('licencia:estado'), activar: (c: string) => ipcRenderer.invoke('licencia:activar', c), quitar: () => ipcRenderer.invoke('licencia:quitar') },
   // Tu cuenta de Esme y las actualizaciones: los tokens se quedan en el proceso principal; aquí solo llegan estados.
   cuenta: {
-    estado: () => ipcRenderer.invoke('cuenta:estado'), entrar: () => ipcRenderer.invoke('cuenta:entrar'), cancelar: () => ipcRenderer.invoke('cuenta:cancelar'),
+    estado: () => ipcRenderer.invoke('cuenta:estado'), entrar: (con?: string) => ipcRenderer.invoke('cuenta:entrar', con), cancelar: () => ipcRenderer.invoke('cuenta:cancelar'),
+    infoFaro: () => ipcRenderer.invoke('cuenta:infoFaro'),
     salir: () => ipcRenderer.invoke('cuenta:salir'), faro: () => ipcRenderer.invoke('cuenta:faro'), ponerFaro: (url: string) => ipcRenderer.invoke('cuenta:ponerFaro', url),
     abrir: (pagina: string) => ipcRenderer.invoke('cuenta:abrir', pagina),
     onCambio: (fn: (v: unknown) => void) => on('cuenta:cambio', (v) => fn(v)),

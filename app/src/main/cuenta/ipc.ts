@@ -8,7 +8,7 @@ import { instalacionDe, sistemaDe } from '../actualizar/instalacion'
 import type { Edicion } from '../edicion'
 import { keys } from '../keys'
 import { crearCuenta, guardadoDeSesion, type Cuenta, type Guardado, type VistaCuenta } from './cuenta'
-import { enlaceDelFaro, faroDe, guardarFaro, leerFaroGuardado, validarFaro, type Faro, type PaginaFaro } from './faro'
+import { crearInfoFaro, enlaceDeEntrada, enlaceDelFaro, faroDe, guardarFaro, leerFaroGuardado, validarFaro, type Faro, type PaginaFaro } from './faro'
 
 const llavero: Guardado = { leer: () => keys.get('cuenta'), guardar: (v) => keys.set('cuenta', v), borrar: () => keys.remove('cuenta') }
 const ficheroAjustes = () => join(app.getPath('userData'), 'ajustes.json')
@@ -47,13 +47,20 @@ export function registerCuenta(o: { edicion: Edicion }) {
   // abrir Esme.
   if (sesion.heredada) c.rotar().catch((e) => console.error('[cuenta] no se pudo rotar la sesión heredada:', e instanceof Error ? e.message : e))
   ipcMain.handle('cuenta:estado', async () => conFaro(await c.estado()))
-  // Abre el navegador en el Faro con el código ya puesto; si no se puede abrir, la ventana enseña la dirección.
-  ipcMain.handle('cuenta:entrar', async () => {
+  // Abre el navegador en el Faro con el código ya puesto; si no se puede abrir, la ventana enseña la dirección. La ventana
+  // puede decir con qué quieres entrar (Google, Apple o GitHub): entonces el navegador va derecho a esa entrada y vuelve a
+  // la página del código. La dirección la compone este proceso (enlaceDeEntrada), nunca la ventana.
+  ipcMain.handle('cuenta:entrar', async (_e, con: unknown) => {
     const r = await c.entrar()
     if (!r.ok) return r
-    const abierto = await shell.openExternal(r.verification_uri_complete).then(() => true, () => false)
+    const faro = faroActual().url
+    const destino = faro ? enlaceDeEntrada(faro, r.verification_uri_complete, con) : r.verification_uri_complete
+    const abierto = await shell.openExternal(destino).then(() => true, () => false)
     return { ok: true, user_code: r.user_code, verification_uri_complete: r.verification_uri_complete, abierto }
   })
+  // Cómo se entra en este Faro y si pide la cuenta siempre: para proponerla al abrir Esme. Si no responde, null.
+  const info = crearInfoFaro({ http: fetch })
+  ipcMain.handle('cuenta:infoFaro', () => info(faroActual().url))
   ipcMain.handle('cuenta:cancelar', () => conFaro(c.cancelar()))
   // Abrir en el navegador una página del Faro: la ventana dice cuál, la dirección la pone este proceso. «conectar» es la
   // del código que se está esperando (ya comprobada: es del mismo Faro); las demás, de una lista fija.

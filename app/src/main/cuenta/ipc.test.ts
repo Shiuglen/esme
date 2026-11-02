@@ -14,12 +14,14 @@ const h = vi.hoisted(() => ({
   /** Lo que falla en keys: 'roto' (keys.json no se puede leer: todo lanza), 'ilegible' (descifrar lanza: un blob del
    *  llavero de verdad en un arranque sin él), 'secure' (ni siquiera se sabe si hay llavero). */
   falla: null as null | 'roto' | 'ilegible' | 'secure',
+  /** Lo que la app abrió en el navegador. */
+  abiertas: [] as string[],
 }))
 vi.mock('electron', () => ({
   app: { getPath: () => h.datos, getVersion: () => '0.3.0' },
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => h.manejadores.set(c, f) },
-  shell: { openExternal: async () => undefined },
+  shell: { openExternal: async (url: string) => { h.abiertas.push(url) } },
 }))
 vi.mock('../keys', () => {
   const roto = () => { if (h.falla === 'roto') throw new SyntaxError('Unterminated string in JSON at position 17') }
@@ -51,7 +53,7 @@ function faro(rutas: Record<string, () => Response>) {
     return rutas[u.pathname]?.() ?? json(404, { error: 'no_encontrado' })
   }) as unknown as typeof fetch)
 }
-const llamar = <T,>(canal: string) => h.manejadores.get(canal)!() as Promise<T>
+const llamar = <T,>(canal: string, ...a: unknown[]) => h.manejadores.get(canal)!({}, ...a) as Promise<T>
 /** Entra por el flujo de dispositivo: pide el código y deja pasar el segundo de espera del sondeo. */
 async function entrar() {
   await llamar('cuenta:entrar')
@@ -62,7 +64,7 @@ async function entrar() {
 h.datos = mkdtempSync(join(tmpdir(), 'esme-cuenta-'))
 afterAll(() => rmSync(h.datos, { recursive: true, force: true }))
 beforeEach(() => {
-  h.manejadores.clear(); h.disco.clear(); h.falla = null
+  h.manejadores.clear(); h.disco.clear(); h.falla = null; h.abiertas = []
   vi.stubEnv('ESME_FARO', FARO)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
@@ -149,5 +151,41 @@ describe('la sesión de la cuenta, con llavero', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(pedidos).toEqual([])
     expect(h.disco.has('cuenta')).toBe(true)
+  })
+})
+
+describe('entrar desde la propuesta de cuenta al abrir Esme', () => {
+  it('con Google, el navegador va derecho a Google y vuelve a la página del código', async () => {
+    h.seguro = true
+    faro({ '/v1/dispositivo/codigo': () => json(200, CODIGO) })
+    registerCuenta({ edicion: 'esme' })
+    const r = await llamar<{ ok: boolean; verification_uri_complete: string }>('cuenta:entrar', 'google')
+    expect(r).toMatchObject({ ok: true, user_code: 'BCDF-GHJK', abierto: true })
+    expect(h.abiertas).toEqual([`${FARO}/entrar/google?siguiente=%2Fconectar%3Fcodigo%3DBCDF-GHJK`])
+    // La ventana enseña la página del código (la que se puede copiar y volver a abrir), no la de Google.
+    expect(r.verification_uri_complete).toBe(CODIGO.verification_uri_complete)
+    await llamar('cuenta:cancelar')
+  })
+  it('sin decir con qué, o con lo que no es una marca, la página del código como siempre', async () => {
+    h.seguro = true
+    faro({ '/v1/dispositivo/codigo': () => json(200, CODIGO) })
+    registerCuenta({ edicion: 'esme' })
+    await llamar('cuenta:entrar')
+    await llamar('cuenta:entrar', 'correo')
+    await llamar('cuenta:entrar', 'https://malo.example/')
+    expect(h.abiertas).toEqual([CODIGO.verification_uri_complete, CODIGO.verification_uri_complete, CODIGO.verification_uri_complete])
+    await llamar('cuenta:cancelar')
+  })
+  it('pregunta al Faro cómo se entra: lo que la ventana recibe ya viene limpio', async () => {
+    faro({ '/v1/faro': () => json(200, { nombre: 'Esme', cuentaObligatoria: true, entradas: ['google', 'apple', 'facebook', 'correo', 'passkey'] }) })
+    registerCuenta({ edicion: 'esme' })
+    expect(await llamar('cuenta:infoFaro')).toEqual({ obligatoria: true, entradas: ['google', 'apple', 'correo', 'passkey'] })
+  })
+  it('sin Faro, la ventana recibe null sin preguntar a nadie', async () => {
+    vi.stubEnv('ESME_FARO', '')
+    faro({})
+    registerCuenta({ edicion: 'esme' })
+    expect(await llamar('cuenta:infoFaro')).toBeNull()
+    expect(pedidos).toEqual([])
   })
 })
