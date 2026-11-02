@@ -196,6 +196,74 @@ describe('un creador perdido o robado se puede sacar', () => {
   })
 })
 
+describe('lo que dejó hecho un creador robado no se esconde detrás de relleno', () => {
+  /** Un creador nuevo con su sesión en modo seguro (crear-creador avisa de los demás, pero no hace falta mirarlo). */
+  function ladronEn(correo: string) {
+    expect(faro('crear-creador', '--correo', correo).codigo).toBe(0)
+    return dentro(correo)
+  }
+  const tokenDe = (correo: string) => cartero.buzon.filter((c) => c.para === correo).at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
+
+  it('un cómplice subido a equipo sigue saliendo (y primero) aunque luego haya 200 cambios de plan a otra cuenta', async () => {
+    const ladron = ladronEn('usuario@relleno.com')
+    const cuate = obtenerOCrear(ctx, 'cuate-oculto@ejemplo.com', { via: 'prueba' }).usuario
+    const leal = obtenerOCrear(ctx, 'leal-oculto@ejemplo.com', { via: 'prueba' }).usuario
+    const relleno = obtenerOCrear(ctx, 'relleno@ejemplo.com', { via: 'prueba' }).usuario
+    expect((await ladron.formulario(`/panel/personas/${cuate.id}`, { papel: 'equipo' })).status).toBe(303)
+    expect((await ladron.formulario(`/panel/personas/${leal.id}`, { estado: 'suspendida' })).status).toBe(303)
+    for (let i = 0; i < 200; i++) expect((await ladron.formulario(`/panel/personas/${relleno.id}`, { plan: i % 2 ? 'gratis' : 'pro' })).status).toBe(303)
+
+    const r = faro('quitar-creador', '--correo', 'usuario@relleno.com')
+    expect(r.codigo, r.salida).toBe(0)
+    expect(r.salida).toMatch(/faro papel --correo cuate-oculto@ejemplo\.com --papel usuario/)
+    expect(r.salida).toMatch(/faro suspender --correo cuate-oculto@ejemplo\.com/)
+    expect(r.salida).toMatch(/leal-oculto@ejemplo\.com/)
+    // Primero quien hoy tiene más que una cuenta normal; luego a quien echó; lo que solo cambió de plan, al final.
+    const pos = (texto: string) => r.salida.indexOf(texto)
+    expect(pos('cuate-oculto@')).toBeLessThan(pos('leal-oculto@'))
+    expect(pos('leal-oculto@')).toBeLessThan(pos('relleno@'))
+    // El detalle del relleno se corta, y lo dice; la cuenta no.
+    expect(r.salida).toMatch(/relleno@ejemplo\.com \(hoy: usuario, plan gratis, activa\)/)
+    expect(r.salida).toMatch(/y 195 cambios más: míralos en \/panel\/registro/)
+    expect(r.salida.split('\n').length).toBeLessThan(60)
+  })
+
+  it('con 67 peticiones que cambian papel, plan y estado a la vez tampoco se pierde el cómplice', async () => {
+    const ladron = ladronEn('usuario@relleno3.com')
+    const cuate = obtenerOCrear(ctx, 'cuate-tres@ejemplo.com', { via: 'prueba' }).usuario
+    const relleno = obtenerOCrear(ctx, 'relleno3@ejemplo.com', { via: 'prueba' }).usuario
+    expect((await ladron.formulario(`/panel/personas/${cuate.id}`, { papel: 'equipo' })).status).toBe(303)
+    for (let i = 0; i < 67; i++) {
+      const par = i % 2 === 0
+      await ladron.formulario(`/panel/personas/${relleno.id}`, { papel: par ? 'probador' : 'usuario', plan: par ? 'pro' : 'gratis', estado: par ? 'suspendida' : 'activa' })
+    }
+    expect(Number(uno<{ n: number }>(ctx.db, `select count(*) as n from registro where usuario_id = ? and actor_id = ?`, relleno.id, porCorreo(ctx, 'usuario@relleno3.com')!.id)!.n)).toBe(201)
+    const r = faro('suspender', '--correo', 'usuario@relleno3.com')
+    expect(r.codigo, r.salida).toBe(0)
+    expect(r.salida).toMatch(/faro papel --correo cuate-tres@ejemplo\.com --papel usuario/)
+    expect(r.salida).toMatch(/y 196 cambios más: míralos en \/panel\/registro/)
+  })
+
+  it('la invitación aceptada por el cómplice sale aunque haya 20 de relleno aceptadas después', async () => {
+    const ladron = ladronEn('usuario@invita.com')
+    const invitarYAceptar = async (correo: string, papel: string, ip: string) => {
+      expect((await ladron.formulario('/panel/invitaciones', { correo, papel })).headers.get('location')).toBe('/panel/invitaciones?aviso=invitada')
+      expect((await new Navegador(app, ip).formulario(`/invitacion/${tokenDe(correo)}`, {})).status).toBe(303)
+    }
+    await invitarYAceptar('complice-inv@ejemplo.com', 'equipo', '203.0.113.80')
+    for (let i = 0; i < 20; i++) await invitarYAceptar(`relleno-inv${i}@ejemplo.com`, 'usuario', `203.0.113.${100 + i}`)
+
+    const r = faro('quitar-creador', '--correo', 'usuario@invita.com')
+    expect(r.codigo, r.salida).toBe(0)
+    expect(r.salida).toMatch(/complice-inv@ejemplo\.com \(hoy: equipo, plan gratis, activa\)/)
+    expect(r.salida).toMatch(/faro papel --correo complice-inv@ejemplo\.com --papel usuario/)
+    expect(r.salida).toMatch(/faro suspender --correo complice-inv@ejemplo\.com/)
+    // Y va antes que el relleno, que sale entero (son cuentas: no se cortan).
+    expect(r.salida.indexOf('complice-inv@')).toBeLessThan(r.salida.indexOf('relleno-inv'))
+    for (let i = 0; i < 20; i++) expect(r.salida).toContain(`relleno-inv${i}@ejemplo.com`)
+  })
+})
+
 describe('lo que hace la línea de órdenes lo firma la línea de órdenes', () => {
   it('faro papel anota como autor la línea de órdenes, no a la persona cuyo papel cambia', () => {
     obtenerOCrear(ctx, 'beto@ejemplo.com', { via: 'prueba' })
