@@ -8,7 +8,7 @@ import { ACTOR_LINEA, DELICADOS, DELICADOS_DEL_CREADOR, EVENTOS, type Evento, ty
 import { PAPELES, PLANES, type Usuario } from '../../cuentas/usuarios.ts'
 import type { OpinionConAutor } from '../../opiniones/opiniones.ts'
 import type { Fichero, Version } from '../../versiones/versiones.ts'
-import { textoEvento } from './cuenta.ts'
+import { accesosQuitados, textoEvento } from './cuenta.ts'
 import { aviso, cabecera, fecha, hace, html, NOMBRE_CANAL, NOMBRE_METODO, NOMBRE_PRODUCTO, NOMBRE_SISTEMA, pagina, raw, tamano, type H } from './plantilla.ts'
 
 export type Pestana = 'cifras' | 'personas' | 'invitaciones' | 'versiones' | 'buzon' | 'registro' | 'llaves'
@@ -213,7 +213,7 @@ const NOMBRE_EVENTO: Record<Evento, string> = {
   estado_cambiado: 'Suspender o reactivar', invitacion_creada: 'Invitación mandada', invitacion_usada: 'Invitación aceptada', invitacion_anulada: 'Invitación anulada',
   llave_api_creada: 'Llave de publicar creada', llave_api_revocada: 'Llave de publicar revocada', version_recibida: 'Versión subida',
   version_salida: 'Tirada de una versión', version_detenida: 'Versión detenida', version_retirada: 'Versión retirada',
-  datos_exportados: 'Datos descargados', llave_jwt_rotada: 'Llave de los tokens rotada',
+  datos_exportados: 'Datos descargados', llave_jwt_rotada: 'Llave de los tokens rotada', accesos_quitados: 'Passkeys y cuentas enlazadas quitadas',
 }
 
 const PAPEL_PANEL: Record<string, string> = { creador: 'Creador', equipo: 'Equipo', probador: 'Probador', usuario: 'Usuario' }
@@ -233,6 +233,8 @@ const QUE_PANEL: Partial<Record<Evento, (d: Record<string, unknown>, f: FilaPane
   invitacion_anulada: (d) => `Anuló la invitación a ${d.correo} como ${NOMBRE_PAPEL[d.papel as keyof typeof NOMBRE_PAPEL] ?? d.papel}`,
   passkey_anadida: (d) => `Añadió la passkey «${d.nombre}»`,
   passkey_borrada: (d) => `Borró la passkey «${d.nombre}»`,
+  correo_cambiado: (d) => (d.de && d.a ? `Cambió el correo de ${d.de} a ${d.a}` : 'Cambió el correo'),
+  accesos_quitados: (d) => `Le quitó ${accesosQuitados(d)} y cerró ${d.sesiones ?? 0} ${d.sesiones === 1 ? 'sesión' : 'sesiones'}`,
   llave_api_creada: (d) => `Creó la llave de publicar «${d.nombre}»`,
   llave_api_revocada: (d) => `Revocó la llave de publicar ${d.nombre ? `«${d.nombre}» (${d.id})` : d.id}`,
   version_recibida: (d) => `Subió la ${d.version} (${NOMBRE_PRODUCTO[String(d.producto)] ?? d.producto}, ${NOMBRE_CANAL[String(d.canal)] ?? d.canal})`,
