@@ -7,7 +7,7 @@
 // Sitio que necesita: en la carpeta de datos, lo que ocupa la base (ahí se prepara sin la privada); en el destino, la
 // base y los instaladores. Si no lo hay, lo dice antes de empezar, con cuánto hace falta y dónde.
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import type { Ctx } from './contexto.ts'
@@ -63,6 +63,9 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
     } finally {
       sola.close()
     }
+    // VACUUM INTO no llama a fsync: sin esto, un corte de luz justo después puede dejar una faro.db a medias que parece
+    // buena (el nombre ya cambió y los bytes aún no estaban en el disco).
+    aDisco(llegando)
     renameSync(llegando, base)
   } catch (e) {
     for (const f of ['', '-journal']) rmSync(`${llegando}${f}`, { force: true })
@@ -97,10 +100,20 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
       sha256: createHash('sha256').update(readFileSync(base)).digest('hex'),
     }
     writeFileSync(join(destino, 'copia.json'), `${JSON.stringify({ ...resumen, hecha: new Date(ctx.ahora()).toISOString(), faro: ctx.config.url }, null, 2)}\n`, { mode: 0o600 })
+    // Y la carpeta, para que los nombres nuevos (faro.db, secreto, copia.json) también estén en el disco.
+    aDisco(destino, { carpeta: true })
     return resumen
   } finally {
     copia.close()
   }
+}
+
+/** Lleva al disco lo escrito en un fichero, o los nombres de una carpeta. Si el disco falla con el fichero, la copia
+ *  falla. Una carpeta no se puede abrir así en todos los sistemas: ahí no hace nada. */
+function aDisco(ruta: string, o: { carpeta?: boolean } = {}) {
+  let fd: number
+  try { fd = openSync(ruta, 'r') } catch (e) { if (o.carpeta) return; throw e }
+  try { fsyncSync(fd) } catch (e) { if (!o.carpeta) throw e } finally { closeSync(fd) }
 }
 
 /** La carpeta de destino tiene que estar vacía: la copia no pisa nada. Lo único que recoge es lo que deja ahí una copia
