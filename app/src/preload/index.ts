@@ -95,6 +95,12 @@ contextBridge.exposeInMainWorld('daimon', {
     onAlerta: (fn: (e: unknown) => void) => on('uso:alerta', (e) => fn(e)),
   },
   motores: { detectar: () => ipcRenderer.invoke('motores:detectar') },
+  plantilla: {
+    proponer: (prompt: string, modelo?: string) => ipcRenderer.invoke('plantilla:proponer', prompt, modelo),
+    lista: () => ipcRenderer.invoke('plantilla:usuario:lista'),
+    guardar: (id: string, pl: unknown) => ipcRenderer.invoke('plantilla:usuario:guardar', id, pl),
+    quitar: (id: string) => ipcRenderer.invoke('plantilla:usuario:quitar', id),
+  },
   lienzo: {
     leer: (p: string) => ipcRenderer.invoke('lienzo:leer', p),
     guardar: (p: string, canvas: string, rechazadas: string) => ipcRenderer.invoke('lienzo:guardar', p, canvas, rechazadas),
@@ -171,7 +177,7 @@ contextBridge.exposeInMainWorld('daimon', {
     vistaPrevia: (id: string) => ipcRenderer.invoke('taller:vistaPrevia', id),
     cerrarVista: (id: string) => ipcRenderer.invoke('taller:cerrarVista', id),
     opcionesMotor: (motor: string) => ipcRenderer.invoke('taller:opcionesMotor', motor),
-    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
+    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), consejoPregunta: (pregunta: string, carpeta: string | null, cuantos?: number) => ipcRenderer.invoke('taller:consejoPregunta', pregunta, carpeta, cuantos), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
     puntos: (id: string) => ipcRenderer.invoke('taller:puntos', id),
     deshacerTurno: (id: string, sha: string) => ipcRenderer.invoke('taller:deshacerTurno', id, sha),
     deshacerUltimoTurno: (id: string) => ipcRenderer.invoke('taller:deshacerUltimoTurno', id),

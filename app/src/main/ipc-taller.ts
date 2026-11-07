@@ -20,6 +20,8 @@ import { anotarConsumo, catalogoProveedores } from './ipc-proveedores'
 import { makeModel, PROVIDERS, type ProviderId } from './providers'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
+import { generateText } from 'ai'
+import { AlmacenPlantillas } from './plantillas-usuario'
 import { conectarMente } from './motor-propio/mente'
 import { keys } from './keys'
 import { Taller, type MotorElegido } from './taller/taller'
@@ -89,6 +91,19 @@ const depsPropio: DepsPropio = {
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
 const SIN_PROVEEDOR = 'Esme aún no tiene con qué trabajar: conecta un proveedor en Ajustes (OpenRouter tiene modelos gratis).'
+
+// «Crear una plantilla hablando»: un turno real de Esme (su modelo elegido, sin herramientas). Devuelve el texto del
+// modelo; quien lo lee y valida es el renderer (plantilla-propuesta.ts), que nunca aplica algo a medias.
+export async function proponerPlantilla(prompt: string, modeloPedido?: string): Promise<{ ok: true; texto: string } | { ok: false; error: string }> {
+  try {
+    const modelos = await modelosDeEsme()
+    const id = (modeloPedido && modelos.some((m) => m.id === modeloPedido) ? modeloPedido : modelos[0]?.id)
+    if (!id) return { ok: false, error: SIN_PROVEEDOR }
+    const r = await generateText({ model: depsPropio.hacerModelo(id), prompt })
+    return { ok: true, texto: r.text }
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
+}
+const plantillasUsuario = () => new AlmacenPlantillas(join(app.getPath('userData'), 'plantillas-usuario'))
 
 /** Con quién seguir si el cerebro de la conversación se agota: primero el agente que mejor ha trabajado, luego los demás instalados. */
 export async function agentesDeRespaldo(): Promise<MotorElegido[]> {
@@ -401,6 +416,10 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     } catch (e) { return { ok: false, error: mensaje(e) } }
     finally { await rm(cwd, { recursive: true, force: true }).catch(() => {}) }
   })
+  ipcMain.handle('plantilla:proponer', (_e, prompt: unknown, modelo: unknown) => (typeof prompt === 'string' && prompt.length > 10 ? proponerPlantilla(prompt, typeof modelo === 'string' ? modelo : undefined) : Promise.resolve({ ok: false as const, error: 'Datos no válidos.' })))
+  ipcMain.handle('plantilla:usuario:lista', () => { try { return { ok: true as const, lista: plantillasUsuario().lista() } } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) } } })
+  ipcMain.handle('plantilla:usuario:guardar', (_e, id: unknown, pl: unknown) => { try { plantillasUsuario().guardar(id as string, pl); return { ok: true as const } } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) } } })
+  ipcMain.handle('plantilla:usuario:quitar', (_e, id: unknown) => { try { plantillasUsuario().quitar(id as string); return { ok: true as const } } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) } } })
   ipcMain.handle('taller:instalarMotor', (_e, id: unknown) => instalarMotor(id))
   ipcMain.handle('taller:lista', () => t.lista())
   ipcMain.handle('taller:eventos', async (_e, id: unknown) => (idValido(id) ? t.eventos(id).catch(() => []) : []))
@@ -452,6 +471,9 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:aplicar', (_e, id: unknown, forzar: unknown) => (idValido(id) ? t.aplicar(id, { forzar: forzar === true }) : entrada))
   // El consejo antes de aplicar: otros motores revisan el diff en paralelo; un bloqueo manda (taller.ts → consejo).
   ipcMain.handle('taller:consejo', (_e, id: unknown) => (idValido(id) ? t.consejo(id) : entrada))
+  // El consejo de modelos (misma pregunta a varios motores): cada respuesta es una tarea real etiquetada «consejo».
+  ipcMain.handle('taller:consejoPregunta', (_e, pregunta: unknown, carpeta: unknown, cuantos: unknown) =>
+    (typeof pregunta === 'string' ? t.consejoPregunta(pregunta, { carpeta: typeof carpeta === 'string' ? carpeta : null, cuantos: typeof cuantos === 'number' ? cuantos : undefined }) : entrada))
   // La traza: en qué se fue el tiempo de una tarea (taller.ts → traza). Solo el resumen cruza a la vista.
   ipcMain.handle('taller:traza', async (_e, id: unknown) => {
     if (!idValido(id)) return entrada

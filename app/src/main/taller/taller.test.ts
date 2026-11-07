@@ -1328,3 +1328,78 @@ describe('el consejo no pierde un bloqueo por cómo se dijo', () => {
     expect(await t!.aplicar(tarea.id)).toMatchObject({ ok: false })
   })
 })
+
+// El consejo de modelos, visible (1-nov): la misma pregunta a varios motores, cada respuesta una tarea real etiquetada «consejo».
+describe('el consejo de modelos (misma pregunta a varios)', () => {
+  const m = (id: string): MotorElegido => ({ id, nombre: id.toUpperCase(), comando: id, args: [] })
+  const banco = [m('a'), m('b'), m('c'), m('d'), m('e')]
+  const siguiente = (lista = banco) => async (excluir: string[]) => lista.find((x) => !excluir.includes(x.id)) ?? null
+  const conDichos = (dichos: Record<string, string>, extra: object = {}) => crear(sesiones(async (o) => {
+    if (dichos[o.comando] !== undefined) o.alEvento({ tipo: 'texto', texto: dichos[o.comando] })
+    return 'end_turn'
+  }).abrir, copiasFalsas().ops, { siguienteMotor: siguiente(), ...extra })
+
+  it('tres motores responden: una postura por cada uno, con su nombre, su texto y el id de su tarea', async () => {
+    const t0 = conDichos({ a: 'Yo usaría Postgres', b: 'SQLite basta', c: 'Mongo' })
+    const r = await t0.consejoPregunta('¿Qué base de datos?')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.grupo).toMatch(/^consejo-p:/)
+    expect(r.posturas).toHaveLength(3)
+    expect(r.posturas.map((p) => [p.motorNombre, p.estado, p.texto])).toEqual([
+      ['A', 'respondio', 'Yo usaría Postgres'], ['B', 'respondio', 'SQLite basta'], ['C', 'respondio', 'Mongo'],
+    ])
+    // cada respuesta es una tarea REAL, etiquetada «consejo» y agrupada por la arena del consejo
+    for (const p of r.posturas) {
+      const tarea = t0.lista().find((x) => x.id === p.tareaId)!
+      expect(tarea.etiquetas).toEqual(['consejo'])
+      expect(tarea.arena).toBe(r.grupo)
+    }
+  })
+
+  it('quien se cuelga sale como «tarde», y quien no dice nada también; no se inventa una postura', async () => {
+    const t0 = crear(sesiones(async (o) => {
+      if (o.comando === 'b') await new Promise(() => {})   // b se cuelga
+      if (o.comando === 'a') o.alEvento({ tipo: 'texto', texto: 'algo' })
+      // c no dice nada: acaba sin texto
+      return 'end_turn'
+    }).abrir, copiasFalsas().ops, { siguienteMotor: siguiente(), plazoConsejoMs: 200 })
+    const r = await t0.consejoPregunta('¿y bien?')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const porNombre = Object.fromEntries(r.posturas.map((p) => [p.motorNombre, p]))
+    expect(porNombre.A).toMatchObject({ estado: 'respondio', texto: 'algo' })
+    expect(porNombre.B).toMatchObject({ estado: 'tarde', texto: 'no respondió a tiempo' })
+    expect(porNombre.C).toMatchObject({ estado: 'tarde', texto: 'no dijo nada' })
+  })
+
+  it('con un solo motor disponible, el consejo es de uno solo (la vista lo dirá): una postura, no cero', async () => {
+    const t0 = conDichos({ a: 'solo yo' }, { siguienteMotor: siguiente([m('a')]) })
+    const r = await t0.consejoPregunta('¿cuál es mejor?')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.posturas).toHaveLength(1)
+    expect(r.posturas[0]).toMatchObject({ motorNombre: 'A', estado: 'respondio' })
+  })
+
+  it('sin ningún motor listo, lo dice y no lanza nada', async () => {
+    const t0 = crear(sesiones(async () => 'end_turn').abrir, copiasFalsas().ops, { siguienteMotor: async () => null })
+    const r = await t0.consejoPregunta('¿cuál es mejor?')
+    expect(r).toMatchObject({ ok: false })
+    expect(t0.lista()).toHaveLength(0)
+  })
+
+  it('una pregunta vacía no convoca a nadie', async () => {
+    const t0 = conDichos({ a: 'x' })
+    expect(await t0.consejoPregunta('  ')).toMatchObject({ ok: false })
+    expect(t0.lista()).toHaveLength(0)
+  })
+
+  it('se pide a lo sumo cuantos motores (como mucho 4)', async () => {
+    const t0 = conDichos({ a: '1', b: '2', c: '3', d: '4', e: '5' })
+    const r = await t0.consejoPregunta('¿cuál es mejor?', { cuantos: 9 })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.posturas).toHaveLength(4)
+  })
+})

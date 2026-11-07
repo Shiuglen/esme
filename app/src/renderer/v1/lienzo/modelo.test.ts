@@ -79,6 +79,10 @@ describe('el lienzo: toda la interacción es una intención (ratón, teclado, vo
     const r = aplicar(l, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'Busca', fecha: '31 oct, 14:02', texto: 'Dos sentencias.' }, ids)
     expect(r.lienzo.piezas[1].texto).toBe('Jurisprudencia\n\n— Resultado de «Busca» · 31 oct, 14:02\nDos sentencias.')
     expect(r.lienzo.piezas[1].alto).toBeGreaterThanOrEqual(100)
+    // un resultado largo hace crecer la nota para que se lea (hasta un tope)
+    const largo = aplicar(l, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'Busca', fecha: 'f', texto: 'palabra '.repeat(200) }, ids).lienzo.piezas[1]
+    expect(largo.alto).toBeGreaterThan(300)
+    expect(largo.alto).toBeLessThanOrEqual(900)
     expect(r.lienzo.conexiones[0].entregada).toBe('t1')
     const otra = aplicar(r.lienzo, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'Busca', fecha: 'x', texto: 'Dos sentencias.' }, ids)
     expect(otra.lienzo).toBe(r.lienzo)   // la misma tarea no se entrega dos veces
@@ -91,6 +95,12 @@ describe('el lienzo: toda la interacción es una intención (ratón, teclado, vo
     const r = aplicar(l, { tipo: 'entregar', conexion: 'f', tareaId: 't1', titulo: 'Resume', fecha: '31 oct', texto: 'Resumen.' }, () => 'n')
     expect(r.lienzo.piezas[2]).toMatchObject({ id: 'n', tipo: 'nota', x: 400, y: 156, texto: '— Resultado de «Resume» · 31 oct\nResumen.' })
     expect(r.lienzo.conexiones[1]).toMatchObject({ desde: 'd', hasta: 'n', tipo: 'enlace', etiqueta: 'resultado' })
+    // una pieza de tarea tampoco es una nota: su resultado va en una nota nueva, no dentro de la tarea
+    const tarea: Pieza = { id: 't', tipo: 'tarea', x: 0, y: 0, ancho: 200, alto: 80, texto: 'Contestación' }
+    const conTarea = aplicar(L([nota('a'), tarea], [{ id: 'f', desde: 'a', hasta: 't', tipo: 'flujo', orden: 'R', tareaId: 'k' }]),
+      { tipo: 'entregar', conexion: 'f', tareaId: 'k', titulo: 'R', fecha: 'f', texto: 'Hecho.' }, () => 'n2').lienzo
+    expect(conTarea.piezas.find((x) => x.id === 't')!.texto).toBe('Contestación')
+    expect(conTarea.piezas.find((x) => x.id === 'n2')!.texto).toContain('Hecho.')
   })
   it('el texto de una nota no pasa del tope del kit: el resultado se recorta, lo de antes se queda', () => {
     const l = L([nota('a'), nota('b', 400, 0, 'x'.repeat(3990))], [{ id: 'f', desde: 'a', hasta: 'b', tipo: 'flujo', orden: 'B', tareaId: 't' }])

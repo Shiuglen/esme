@@ -1,9 +1,11 @@
 // Las conversaciones de Esme, guardadas en disco (una por fichero JSON en la carpeta de datos de la app) para que nada de
 // lo hablado se pierda al cerrar o recargar. El id es el nombre del fichero: se valida estrictamente para que nadie pueda
 // escribir ni leer fuera de su carpeta. Se escribe a un temporal y se renombra: un cierre a medias no deja un hilo roto.
+// Con el aparato que escribe, cada guardado se apunta además en su registro de sesión (ver sombra.ts).
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { apuntarSombra, borrarSombra } from './sombra'
 
 export type TurnoHilo = { role: 'user' | 'assistant'; content: string; who?: string; ids?: string[]; query?: string; abstained?: boolean; tokens?: number; error?: boolean; judged?: boolean; pensamiento?: string
   pasos?: { id: string; nombre: string; estado: 'pide' | 'haciendo' | 'hecho' | 'error'; args?: unknown; resumen?: string; error?: string }[] }
@@ -12,6 +14,7 @@ export type ResumenHilo = { id: string; titulo: string; actualizado: number; men
 
 const ID = /^[a-z0-9-]{6,40}$/
 const ruta = (dir: string, id: string) => { if (!ID.test(id)) throw new Error('id de conversación no válido'); return join(dir, `${id}.json`) }
+const registro = (dir: string, id: string) => `${ruta(dir, id)}l`   // <id>.jsonl, junto a su JSON
 export const nuevoId = () => `c-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
 
 export function tituloDe(turnos: Pick<TurnoHilo, 'role' | 'content'>[], max = 55): string {
@@ -23,18 +26,21 @@ export function tituloDe(turnos: Pick<TurnoHilo, 'role' | 'content'>[], max = 55
   return `${(r || t.slice(0, max)).replace(/[,.;:]$/, '')}…`
 }
 
-export function guardarHilo(dir: string, h: Hilo): void {
+export function guardarHilo(dir: string, h: Hilo, sombra?: { de: string }): void {
   const f = ruta(dir, h.id)
   mkdirSync(dir, { recursive: true })
   writeFileSync(`${f}.tmp`, JSON.stringify(h), { mode: 0o600 })
   renameSync(`${f}.tmp`, f)
+  if (!sombra) return
+  // el registro apunta lo que guarda el JSON; si falla, la conversación ya está guardada y el chat sigue
+  try { apuntarSombra(registro(dir, h.id), h, sombra.de) } catch (e) { console.error(`[sombra] no apunté ${h.id}: ${e instanceof Error ? e.message : e}`) }
 }
 
 export function leerHilo(dir: string, id: string): Hilo | null {
   try { return JSON.parse(readFileSync(ruta(dir, id), 'utf8')) as Hilo } catch { return null }
 }
 
-export function borrarHilo(dir: string, id: string): void { rmSync(ruta(dir, id), { force: true }) }
+export function borrarHilo(dir: string, id: string): void { rmSync(ruta(dir, id), { force: true }); borrarSombra(registro(dir, id)) }
 
 const todos = (dir: string): Hilo[] => {
   if (!existsSync(dir)) return []

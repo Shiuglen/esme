@@ -9,7 +9,7 @@ import { muelleCon } from '../tinta/caracter'
 import { ESCENA_IDS, ESCENAS } from '../tinta/escenas'
 import { PIEZAS, type Hueco, type Piezas } from '../tinta/piezas'
 import { Aparato } from '../taller/Aparato'
-import { guardarInterfaz, leerInterfaz, type Interfaz } from '../v1/interfaz'
+import { guardarInterfaz, leerInterfaz, pedirIr, type Interfaz } from '../v1/interfaz'
 import { TintaVista } from '../marca/PuntoVista'
 import { AlPulsar, BordeTrabajo, Saludo } from '../tinta/PiezasVivas'
 import { probarSonido } from '../tinta/sonido'
@@ -287,6 +287,9 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
         <div className="flex items-center gap-2">
           {/* la interfaz (v1): Oficio, donde la plantilla monta el puesto, o la clásica de siempre */}
           <Segmentado<Interfaz> etiqueta="Interfaz" valor={leerInterfaz()} onCambio={guardarInterfaz} opciones={[['oficio', 'Oficio'], ['clasica', 'Clásica']]} />
+          {leerInterfaz() === 'oficio' && (
+            <button type="button" onClick={() => { guardarInterfaz('oficio'); pedirIr('__plantilla') }} className="justify-self-start text-sm text-acento underline underline-offset-4">El taller de tu plantilla…</button>
+          )}
           <Segmentado<Tema> etiqueta="Día o noche" valor={tema} onCambio={onTema} opciones={[['noche', 'Noche'], ['dia', 'Día']]} />
           <button type="button" onClick={pieles.deshacer} disabled={!pieles.puedeDeshacer} title="Deshacer el último cambio de piel"
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea px-3 text-[12.5px] text-texto-2 hover:text-texto disabled:opacity-35"><Undo2 className="size-3.5" />Deshacer</button>

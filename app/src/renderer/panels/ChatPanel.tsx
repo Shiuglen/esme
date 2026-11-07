@@ -16,6 +16,7 @@ import { haceCuanto, recorta } from '../paginas/diario'
 import { useMuelle } from '../tinta/movimiento'
 import { sonar } from '../tinta/sonido'
 import { explicarFallo, modeloInicial, ordenMotores } from './motor'
+import { hayQueGuardar } from './guardar'
 import { Pared } from '../components/Pared'
 import { PuntoVista } from '../marca/PuntoVista'
 import { nombreDeModelo } from '../lib/modelos'
@@ -49,9 +50,11 @@ export function ChatPanel(props: { brain: BrainClient | null; onAjustes?(): void
     const t = setTimeout(() => void bridge.hilos.buscar(busqueda).then(setEncontrados), 180)
     return () => clearTimeout(t)
   }, [busqueda])
-  // se guarda al terminar cada respuesta (nunca a medias)
+  // se guarda cuando cambian sus turnos: al terminar cada respuesta (nunca a medias), no al abrirla (panels/guardar.ts)
+  const enDisco = useRef<Turn[] | null>(null)
   useEffect(() => {
-    if (busy || !turns.length) return
+    if (!hayQueGuardar(busy, turns, enDisco.current)) return
+    enDisco.current = turns
     void (async () => {
       if (!hilo.current) { hilo.current = { id: await bridge.hilos.nuevoId(), creado: Date.now() }; setHiloId(hilo.current.id) }
       const primera = turns.find((t) => t.role === 'user')?.content ?? ''
@@ -63,7 +66,7 @@ export function ChatPanel(props: { brain: BrainClient | null; onAjustes?(): void
   const abrir = async (id: string) => {
     if (busy) return
     const h = await bridge.hilos.leer(id); if (!h) { refrescar(); return }
-    hilo.current = { id: h.id, creado: h.creado }; setHiloId(h.id); setTurns(h.turnos)
+    hilo.current = { id: h.id, creado: h.creado }; setHiloId(h.id); enDisco.current = h.turnos; setTurns(h.turnos)
   }
   const [borrando, setBorrando] = useState<string | null>(null)
   const borrar = async (id: string) => { await bridge.hilos.borrar(id); if (hilo.current?.id === id) nueva(); setBorrando(null); refrescar() }

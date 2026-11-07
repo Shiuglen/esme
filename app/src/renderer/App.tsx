@@ -35,13 +35,19 @@ import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
 import { PuertaCuenta } from './shell/PuertaCuenta'
 import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
+import { abrirLienzo, textoDeLienzo, textoDeRechazadas } from './v1/lienzo/almacen'
+import { aplicar as aplicarLienzo, type Intencion } from './v1/lienzo/modelo'
 import { Proyectos } from './proyectos/Proyectos'
 import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
 import { useAvisosProyectos } from './proyectos/usar-proyecto'
 import { asuntosDe } from './v1/asuntos'
-import { EVENTO_INTERFAZ, leerInterfaz, leerPlantilla } from './v1/interfaz'
-import { PLANTILLAS_CASA } from './v1/plantillas-casa'
+import { EVENTO_INTERFAZ, guardarActiva, guardarCapa, leerCapa, leerInterfaz, leerPlantillaCruda, leerSnap, plantillaEnsayo, ensayarPlantilla } from './v1/interfaz'
+import { conCapa, leerCaracter, pielDelOficio } from './v1/caracter-oficio'
+import type { CapaPlantilla } from './v1/taller-plantilla'
+import { promptPropuesta } from './v1/plantilla-propuesta'
+import { leerPlantillaGuardada, PLANTILLAS_CASA, resolverPlantilla } from './v1/plantillas-casa'
+import { leerOficio } from './v1/oficio'
 import { Hoja, type Origen } from './shell/Hoja'
 import { marcoDe } from './shell/marcos'
 import { callar, paraDecir, reproducir } from './lib/voz'
@@ -75,14 +81,69 @@ export function App() {
   })
   // qué interfaz (Oficio, la de la v1, o la clásica) y qué plantilla monta el oficio; cambian desde cualquier sitio
   const [interfaz, setInterfaz] = useState(leerInterfaz)
-  const [plantillaId, setPlantillaId] = useState(leerPlantilla)
-  useEffect(() => {
-    const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(leerPlantilla()) }
-    addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
+  // el id activo: un ensayo de la Tienda («Probar») manda; si no, el guardado. Se resuelve contra casa + el almacén local.
+  const [plantillaId, setPlantillaId] = useState(() => plantillaEnsayo() ?? leerPlantillaCruda())
+  const [capaVersion, setCapaVersion] = useState(0)
+  const [locales, setLocales] = useState<import('./v1/plantillas-casa').PlantillaCasa[]>([])
+  const recargarLocales = useCallback(() => {
+    void bridge.plantilla.lista().then((r) => {
+      if (!r.ok) return
+      setLocales(r.lista.map((x) => leerPlantillaGuardada(x.plantilla, { oficio: leerOficio, caracter: leerCaracter })).filter((p): p is import('./v1/plantillas-casa').PlantillaCasa => !!p))
+    })
   }, [])
+  useEffect(() => { recargarLocales() }, [recargarLocales])
+  useEffect(() => {
+    const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(plantillaEnsayo() ?? leerPlantillaCruda()); setCapaVersion((n) => n + 1); recargarLocales() }
+    addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
+  }, [recargarLocales])
+  // casa + lo que tienes instalado (lo local tapa a una de casa con el mismo id); el oficio activo se resuelve de aquí
+  const todasLasPlantillas = useMemo(() => {
+    const ids = new Set(locales.map((p) => p.id))
+    return [...PLANTILLAS_CASA.filter((p) => !ids.has(p.id)), ...locales]
+  }, [locales])
+  // el oficio viste la piel (letra, densidad, movimiento); encima, la capa del usuario (spec v1 §3b). El color sigue siendo tuyo.
+  const snap = useMemo(() => leerPlantillaGuardada(leerSnap(), { oficio: leerOficio, caracter: leerCaracter }), [plantillaId, capaVersion])
+  const plantillaOficio = resolverPlantilla(plantillaId, PLANTILLAS_CASA, locales, snap)
+  const capaPlantilla = useMemo(() => leerCapa(plantillaId), [plantillaId, capaVersion])
+  const caracterOficio = useMemo(() => conCapa(plantillaOficio.caracter, capaPlantilla.caracter ?? {}), [plantillaOficio, capaPlantilla])
   // un ensayo (mientras arrastras un deslizador) se ve en vivo pero no entra en el historial hasta que sueltas
   const [ensayo, setEnsayo] = useState<Piel | null>(null)
   const piel = ensayo ?? historial.actual
+  // el oficio viste la piel (letra, densidad, movimiento); el color sigue siendo el tuyo
+  const pielVestida = interfaz === 'oficio' ? pielDelOficio(piel, caracterOficio) : piel
+  // el Taller de la plantilla: proponer con un turno real de Esme, y guardar una plantilla local y cambiar a ella
+  const yoDeLaPlantilla = 'yo'
+  const proponerPlantilla = useCallback(async (descripcion: string): Promise<string> => {
+    const r = await bridge.plantilla.proponer(promptPropuesta(descripcion))
+    if (!r.ok) throw new Error(r.error)
+    return r.texto
+  }, [])
+  // El consejo de modelos: /consejo lanza la pregunta a varios motores (tareas reales), la síntesis la escribe Esme con el
+  // mismo seam que «crear hablando», y «Dejar en el Lienzo» añade el grupo de notas al .canvas de la plantilla activa.
+  const consejoDeModelos = useCallback(async (pregunta: string) => {
+    const r = await bridge.taller.consejoPregunta(pregunta, null, 3)
+    return r.ok ? { ok: true as const, posturas: r.posturas } : { ok: false as const, error: r.error }
+  }, [])
+  const sintesisConsejo = useCallback(async (prompt: string): Promise<string> => {
+    const r = await bridge.plantilla.proponer(prompt)
+    if (!r.ok) throw new Error(r.error)
+    return r.texto
+  }, [])
+  const consejoALienzo = useCallback(async (intenciones: Intencion[]) => {
+    const r = await bridge.lienzo.leer(plantillaId)
+    const { lienzo } = abrirLienzo(r.ok ? r.canvas : null, r.ok ? r.rechazadas : null)
+    let n = 0; const sello = Date.now().toString(36); const nuevoId = () => `cx${sello}${n++}`
+    let l = lienzo
+    for (const i of intenciones) l = aplicarLienzo(l, i, nuevoId).lienzo
+    await bridge.lienzo.guardar(plantillaId, textoDeLienzo(l), textoDeRechazadas(l))
+  }, [plantillaId])
+  const usarPlantillaLocal = useCallback((local: import('./v1/plantillas-casa').PlantillaCasa) => {
+    void bridge.plantilla.guardar(local.id, local).then((r) => {
+      if (!r.ok) { toast.error(r.error); return }
+      recargarLocales(); guardarActiva(local); setPlantillaId(local.id); setCapaVersion((n) => n + 1)
+      toast(`«${local.name}» es tuya. Cámbiala en el taller de la plantilla.`)
+    })
+  }, [])
   const pieles = {
     actual: piel, puedeDeshacer: historial.pasado.length > 0, puedeRehacer: historial.futuro.length > 0,
     ensayar: (p: Piel) => setEnsayo(p),
@@ -165,7 +226,7 @@ export function App() {
   }, [tl.tareas, verTarea])
   useEffect(() => { document.documentElement.dataset.theme = tema; guardar('tema', tema) }, [tema])
   // La piel viste toda la app en vivo; el historial se guarda para deshacer también mañana.
-  useEffect(() => { vestirApp(piel, tema); guardar('pieles', historial) }, [piel, tema, historial])
+  useEffect(() => { vestirApp(pielVestida, tema); guardar('pieles', historial) }, [pielVestida, tema, historial])
   // en escritorio, los botones de la ventana toman el color de la barra del tema activo
   useEffect(() => {
     const v = bridge.ventana(); if (!v) return
@@ -333,14 +394,25 @@ export function App() {
   // La v1 (spec 2026-10-31-esme-v1-colaboradores): con la interfaz «Oficio», la plantilla monta el puesto de trabajo. Las
   // páginas de siempre (el Taller, la Memoria, la Tienda, los Ajustes) siguen siendo las mismas y se abren dentro del oficio.
   if (interfaz === 'oficio') {
-    const plantilla = PLANTILLAS_CASA.find((x) => x.id === plantillaId) ?? PLANTILLAS_CASA[0]
+    const plantilla = resolverPlantilla(plantillaId, PLANTILLAS_CASA, locales, snap)
+    const enEnsayo = plantillaEnsayo()   // «Probar» desde la Tienda: nada se ha guardado todavía
     return (
       <FirmaMente.Provider value={firma}>
       <MovimientoPiel value={movimientoPiel}>
       <MotionConfig reducedMotion={piel.movimiento === 'nada' ? 'always' : 'user'}>
       <AlPulsar pieza={piel.piezas.pulsar}>
       <div className="h-full">
-        <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
+        {enEnsayo && (
+          <div role="status" className="flex items-center justify-center gap-3 border-b border-acento/40 bg-acento/10 px-4 py-2 text-[13.5px] text-texto">
+            <span>Probando <b>«{plantilla.name}»</b> sobre tus datos reales. Nada se ha guardado.</span>
+            <button type="button" onClick={() => { guardarActiva(plantilla); ensayarPlantilla(null) }} className="rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Quedármela</button>
+            <button type="button" onClick={() => ensayarPlantilla(null)} className="rounded-full border border-linea px-3.5 py-1 text-[13px] text-texto">Volver</button>
+          </div>
+        )}
+        <OficioApp plantilla={plantilla} plantillas={todasLasPlantillas} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)}
+          capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
+          onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
+          yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
           onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
