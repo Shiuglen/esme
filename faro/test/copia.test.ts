@@ -1,10 +1,10 @@
 // La copia de seguridad: se hace con el Faro abierto, se puede abrir sola, no pisa nada y guarda lo que hace falta
 // para levantar el Faro en otra máquina (la base, el secreto y los instaladores).
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync, type PathLike } from 'node:fs'
+import { existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync, type PathLike } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -17,13 +17,18 @@ import { abrirBase, enTransaccion } from '../src/db/base.ts'
 import { limpiar } from '../src/mantenimiento.ts'
 import { montar, URL_FARO } from './ayuda.ts'
 
-// El sitio libre de cada disco se puede fingir (statfsSync); por defecto, el de verdad.
+// El sitio libre de cada disco se puede fingir (statfsSync), y se puede mirar qué llega al disco (openSync y
+// fsyncSync); por defecto, lo de verdad.
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>()
-  return { ...fs, statfsSync: vi.fn(fs.statfsSync) }
+  return { ...fs, statfsSync: vi.fn(fs.statfsSync), openSync: vi.fn(fs.openSync), fsyncSync: vi.fn(fs.fsyncSync) }
 })
 const fsReal = await vi.importActual<typeof import('node:fs')>('node:fs')
-afterEach(() => { vi.mocked(statfsSync).mockImplementation(fsReal.statfsSync) })
+afterEach(() => {
+  vi.mocked(statfsSync).mockImplementation(fsReal.statfsSync)
+  vi.mocked(openSync).mockImplementation(fsReal.openSync)
+  vi.mocked(fsyncSync).mockImplementation(fsReal.fsyncSync)
+})
 
 /** Finge que en las rutas que empiezan por cada clave quedan esos bytes libres. */
 function fingirSitio(sitios: Record<string, number>) {
@@ -130,9 +135,9 @@ describe('la copia de seguridad', () => {
       espia.mockRestore()
     }
     expect(habiaBase).toBe(false)
-    // Y lo que se escribió a medias se recoge: la carpeta queda vacía, sin la privada en ningún fichero.
-    expect(readdirSync(destino)).toEqual([])
-    // Se puede volver a copiar en la misma carpeta, y esa copia no lleva la privada.
+    // Y lo que se escribió a medias se recoge, con la carpeta (la creó la copia): no queda nada con la privada.
+    expect(existsSync(destino)).toBe(false)
+    // Se puede volver a copiar en el mismo sitio, y esa copia no lleva la privada.
     await hacerCopia(f.ctx, destino)
     expect(readFileSync(join(destino, 'faro.db')).includes(Buffer.from(cuerpo))).toBe(false)
   })
@@ -370,9 +375,9 @@ describe('la copia de seguridad', () => {
     expect(readdirSync(datos).filter((n) => n.startsWith('.copia-'))).toEqual([])
   }, 120_000)
 
-  it('si el VACUUM INTO falla a mitad, lo que dejó en el destino se recoge y la carpeta queda vacía', async () => {
+  it('si el VACUUM INTO falla a mitad, lo que dejó en el destino se recoge y la carpeta, que ya estaba, queda vacía', async () => {
     const f = montar()
-    const destino = join(carpeta(), 'copia')
+    const destino = carpeta()
     const preparar = DatabaseSync.prototype.prepare
     const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
       const st = preparar.call(this, sql)
@@ -406,5 +411,148 @@ describe('la copia de seguridad', () => {
     const r = await hacerCopia(f.ctx, destino, { conFicheros: false })
     expect(r.ficheros).toBe(0)
     expect(existsSync(join(destino, 'ficheros'))).toBe(false)
+  })
+})
+
+/** Hace que la sentencia que case con `sql` falle al ejecutarse (o diga lo que diga `get`), como un disco que falla. */
+function fallarEn(sql: RegExp, o: { get?: unknown } = {}) {
+  const preparar = DatabaseSync.prototype.prepare
+  return vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, s: string) {
+    const st = preparar.call(this, s)
+    if (sql.test(s)) {
+      if (o.get) Object.defineProperty(st, 'get', { value: () => o.get })
+      else Object.defineProperty(st, 'run', { value: () => { throw new Error('disk I/O error') } })
+    }
+    return st
+  })
+}
+
+/** hacerCopia cargada de nuevo, con el node:fs espiado: lo que escribe a disco vive en un módulo que ya cargó
+ *  test/limpieza.ts (a través de app.ts), antes de que el vi.mock de este fichero contara. */
+async function copiaConFsEspiado() {
+  vi.resetModules()
+  return import('../src/copia.ts')
+}
+
+const PEM = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n'
+const VIEJA = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PUBLIC KEY-----\n'
+
+describe('una copia que falla no deja nada que parezca una copia', () => {
+  it('si falla después de crear la carpeta, la quita: vacía, quien cuente carpetas (la retención de cada noche) la contaría como copia', async () => {
+    const f = montar()
+    const destino = join(carpeta(), 'diarias', '2026-10-11-033000')
+    const espia = fallarEn(/^vacuum into/i)
+    try {
+      await expect(hacerCopia(f.ctx, destino, { conFicheros: false })).rejects.toThrow(/disk I\/O error/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(existsSync(destino)).toBe(false)
+    // La carpeta de encima no es de la copia: se queda.
+    expect(existsSync(join(destino, '..'))).toBe(true)
+  })
+
+  it('si falla al final (la comprobación), no deja una faro.db y un secreto sin copia.json', async () => {
+    const f = montar()
+    const sha512 = createHash('sha512').update('instalador').digest('base64')
+    expect(await f.ctx.almacen.guardar(new Blob(['instalador']).stream(), { sha512, tamano: 10 })).toEqual({ ok: true })
+    writeFileSync(join(f.datos, 'llaves-versiones.pem'), PEM)
+    const destino = join(carpeta(), 'copia')
+    const espia = fallarEn(/^pragma integrity_check/, { get: { integrity_check: 'la página 3 no se lee' } })
+    try {
+      await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/no está entera: la página 3 no se lee/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(existsSync(destino)).toBe(false)
+  })
+
+  it('una carpeta que ya estaba (vacía) no es de la copia: si falla, se queda, vacía', async () => {
+    const f = montar()
+    const destino = carpeta()
+    const espia = fallarEn(/^pragma integrity_check/, { get: { integrity_check: 'rota' } })
+    try {
+      await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/no está entera/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(readdirSync(destino)).toEqual([])
+  })
+})
+
+describe('lo que dice la copia llega al disco', () => {
+  it('cada fichero de la copia pasa por fsync (no solo la base), y copia.json, la marca de copia entera, es lo último', async () => {
+    const f = montar()
+    const sha512 = createHash('sha512').update('instalador').digest('base64')
+    expect(await f.ctx.almacen.guardar(new Blob(['instalador']).stream(), { sha512, tamano: 10 })).toEqual({ ok: true })
+    writeFileSync(join(f.datos, 'llaves-versiones.pem'), PEM)
+    const destino = join(carpeta(), 'copia')
+    const rutas = new Map<number, string>()
+    const sincronizados: string[] = []
+    vi.mocked(openSync).mockImplementation(((ruta: PathLike, ...r: unknown[]) => {
+      const fd = (fsReal.openSync as (...a: unknown[]) => number)(ruta, ...r)
+      rutas.set(fd, String(ruta))
+      return fd
+    }) as typeof openSync)
+    vi.mocked(fsyncSync).mockImplementation((fd: number) => {
+      sincronizados.push(relative(destino, rutas.get(fd) ?? '?') || '.')
+      fsReal.fsyncSync(fd)
+    })
+    await (await copiaConFsEspiado()).hacerCopia(f.ctx, destino)
+
+    const instalador = join('ficheros', readdirSync(join(destino, 'ficheros'))[0])
+    // Los bytes de cada fichero, y los nombres de cada carpeta: el fsync de una carpeta deja los nombres en el disco, no
+    // lo que hay dentro (tras un corte de luz, un fichero nuevo sin fsync se queda con su nombre y 0 bytes).
+    expect([...new Set(sincronizados)].sort()).toEqual(['.', '.faro.db.parcial', 'copia.json', 'ficheros', instalador, 'llaves-versiones.pem', 'secreto'].sort())
+    // copia.json, cuando todo lo demás (nombres incluidos) ya está en el disco; y luego su nombre.
+    expect(sincronizados.slice(-3)).toEqual(['.', 'copia.json', '.'])
+  })
+})
+
+describe('las llaves de versiones de la copia son las que usa el Faro', () => {
+  it('las lleva de donde las lee el Faro (FARO_LLAVES_VERSIONES), no las que queden en la carpeta de datos, y dice cuántas', async () => {
+    const fuera = join(carpeta(), 'llaves-versiones.pem')
+    writeFileSync(fuera, PEM)
+    const f = montar({ env: { FARO_LLAVES_VERSIONES: fuera } })
+    // Unas viejas en la carpeta de datos (se copiaron a /etc en vez de moverlas): el Faro ya no se fía de ellas.
+    writeFileSync(join(f.datos, 'llaves-versiones.pem'), VIEJA)
+    const destino = join(carpeta(), 'copia')
+    const r = await hacerCopia(f.ctx, destino, { conFicheros: false })
+
+    expect(r.llavesVersiones).toBe(1)
+    expect(readFileSync(join(destino, 'llaves-versiones.pem'), 'utf8')).toBe(PEM)
+    expect(JSON.parse(readFileSync(join(destino, 'copia.json'), 'utf8')).llavesVersiones).toBe(1)
+    // Restaurada como dice el README (en la carpeta de datos, sin FARO_LLAVES_VERSIONES), el Faro las encuentra.
+    expect(leerConfig({ FARO_URL: URL_FARO, FARO_DATOS: destino }).llavesVersiones).toEqual([PEM])
+  })
+
+  it('sin llaves donde las lee el Faro, la copia no lleva ninguna (tampoco las viejas de la carpeta de datos) y lo dice', async () => {
+    const f = montar({ env: { FARO_LLAVES_VERSIONES: join(carpeta(), 'no-esta.pem') } })
+    writeFileSync(join(f.datos, 'llaves-versiones.pem'), VIEJA)
+    const destino = join(carpeta(), 'copia')
+    const r = await hacerCopia(f.ctx, destino, { conFicheros: false })
+    expect(r.llavesVersiones).toBe(0)
+    expect(existsSync(join(destino, 'llaves-versiones.pem'))).toBe(false)
+    expect(JSON.parse(readFileSync(join(destino, 'copia.json'), 'utf8')).llavesVersiones).toBe(0)
+  })
+
+  it('la línea de órdenes dice cuántas llaves de versiones lleva la copia, y avisa cuando no lleva ninguna', () => {
+    const datos = carpeta()
+    const fuera = join(carpeta(), 'llaves.pem')
+    writeFileSync(fuera, PEM)
+    const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+    const copiar = (env: Record<string, string>) => {
+      const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'copia', '--a', join(carpeta(), 'copia'), '--sin-ficheros'], {
+        env: { PATH: process.env.PATH, FARO_URL: URL_FARO, FARO_DATOS: datos, ...env }, encoding: 'utf8', timeout: 30_000,
+      })
+      return { codigo: r.status, salida: `${r.stdout}${r.stderr}` }
+    }
+    const con = copiar({ FARO_LLAVES_VERSIONES: fuera })
+    expect(con.codigo).toBe(0)
+    expect(con.salida).toMatch(/Copia hecha y comprobada en .*1 llave de versiones/)
+    const sin = copiar({})
+    expect(sin.codigo).toBe(0)
+    expect(sin.salida).toMatch(/Copia hecha y comprobada en .*0 llaves de versiones/)
+    expect(sin.salida).toContain(`no lleva llaves de versiones (no hay ninguna en ${join(datos, 'llaves-versiones.pem')})`)
   })
 })

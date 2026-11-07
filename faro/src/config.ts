@@ -19,6 +19,7 @@ export type Config = {
   apple: ProveedorApple | null
   github: Proveedor | null
   llavesVersiones: string[]   // PEM públicas que firman versiones
+  rutaLlavesVersiones: string // de dónde salen (FARO_LLAVES_VERSIONES o <datos>/llaves-versiones.pem): la copia las lleva de ahí
   establePublico: boolean
   cuentaObligatoria: boolean  // la app pide entrar al abrirse (sin «Ahora no»); por defecto solo lo propone
   proxyConfiable: boolean
@@ -44,14 +45,14 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
     return id && secreto ? { id, secreto } : null
   }
   const datos = resolve(env.FARO_DATOS ?? 'datos')
-  const rutaLlaves = env.FARO_LLAVES_VERSIONES ?? join(datos, 'llaves-versiones.pem')
-  const llavesVersiones = existsSync(rutaLlaves) ? leerPems(readFileSync(rutaLlaves, 'utf8')) : []
+  const rutaLlavesVersiones = resolve(env.FARO_LLAVES_VERSIONES ?? join(datos, 'llaves-versiones.pem'))
+  const llavesVersiones = existsSync(rutaLlavesVersiones) ? leerPems(readFileSync(rutaLlavesVersiones, 'utf8')) : []
   const rpId = dominioDePasskeys(u.hostname, env.FARO_RP_ID)
   const puerto = Number(env.FARO_PUERTO ?? 8787)
   if (!Number.isInteger(puerto) || puerto < 1 || puerto > 65535) throw new Error('FARO_PUERTO no válido.')
   return {
     url, origen: u.origin, rpId, segura: u.protocol === 'https:', nombre: env.FARO_NOMBRE ?? 'Esme',
-    datos, puerto, correo, google: prov('GOOGLE'), apple: leerApple(env), github: prov('GITHUB'), llavesVersiones,
+    datos, puerto, correo, google: prov('GOOGLE'), apple: leerApple(env), github: prov('GITHUB'), llavesVersiones, rutaLlavesVersiones,
     establePublico: SI(env.FARO_ESTABLE_PUBLICO), cuentaObligatoria: SI(env.FARO_CUENTA_OBLIGATORIA), proxyConfiable: SI(env.FARO_PROXY_CONFIABLE),
   }
 }
