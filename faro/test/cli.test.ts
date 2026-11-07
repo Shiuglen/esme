@@ -378,6 +378,38 @@ describe('las passkeys y cuentas enlazadas que deja un ladrón no sobreviven sin
     expect(faro('ayuda').salida).toMatch(/quitar-accesos --correo/)
   })
 
+  it('quitar-accesos a un creador que sigue activo corta también lo que dejó el ladrón: su llave de publicar y sus invitaciones sin usar', async () => {
+    // operador recupera su cuenta sin sacarse a sí mismo: el ladrón ya no entra, pero lo que dejó hecho tampoco puede seguir.
+    const { ladron } = await ladronCon('usuario@llaves6.com')
+    const llave = (await (await ladron.formulario('/panel/llaves', { nombre: 'del ladrón' })).text()).match(/faro_pub_[\w-]+/)![0]
+    expect((await ladron.formulario('/panel/invitaciones', { correo: 'complice6@ejemplo.com', papel: 'equipo' })).headers.get('location')).toBe('/panel/invitaciones?aviso=invitada')
+    const token = cartero.buzon.filter((c) => c.para === 'complice6@ejemplo.com').at(-1)!.texto.match(/\/invitacion\/([\w-]+)/)![1]
+
+    const q = faro('quitar-accesos', '--correo', 'usuario@llaves6.com')
+    expect(q.codigo, q.salida).toBe(0)
+    expect(q.salida).toMatch(/«del ladrón»/)
+    expect(q.salida).toContain('complice6@ejemplo.com')
+    expect(porCorreo(ctx, 'usuario@llaves6.com')).toMatchObject({ papel: 'creador', estado: 'activa' })
+    // La llave ya no publica ni retira nada (sin llave válida, 401; con una válida y sin esa versión sería 404).
+    const retirar = await app.request(`${URL_FARO}/v1/versiones/v_robada/retirar`, { method: 'POST', headers: { authorization: `Bearer ${llave}`, 'x-forwarded-for': '203.0.113.66' } })
+    expect(retirar.status).toBe(401)
+    // Y la invitación ya no deja entrar al cómplice.
+    expect((await new Navegador(app, '203.0.113.96').formulario(`/invitacion/${token}`, {})).status).toBe(410)
+    expect(porCorreo(ctx, 'complice6@ejemplo.com')).toBeUndefined()
+    expect(registroDe('usuario@llaves6.com', 'llave_api_revocada').map((x) => x.actor_id)).toEqual(['linea-de-ordenes'])
+    expect(registroDe('usuario@llaves6.com', 'invitacion_anulada').map((x) => [x.actor_id, JSON.parse(x.datos).correo])).toEqual([['linea-de-ordenes', 'complice6@ejemplo.com']])
+  })
+
+  it('las órdenes que propone crear-creador se pueden pegar enteras: lo que explica va detrás de un #', async () => {
+    await ladronCon('usuario@llaves7.com')
+    expect(faro('suspender', '--correo', 'usuario@llaves7.com').codigo).toBe(0)
+    const c = faro('crear-creador', '--correo', 'usuario@llaves7.com')
+    expect(c.codigo).not.toBe(0)
+    const lineas = c.salida.split('\n').filter((l) => l.trim().startsWith('faro crear-creador'))
+    expect(lineas).toHaveLength(2)
+    for (const l of lineas) expect(l).toMatch(/^ *faro crear-creador --correo usuario@llaves7\.com --(quitar|conservar)-accesos +# \S/)
+  })
+
   it('dice los cambios de correo, y si el correo ya no es de nadie, de qué cuenta fue', async () => {
     const { ladron } = await ladronCon('usuario@llaves6.com')
     expect((await ladron.formulario('/cuenta/correo', { nuevo: 'ladron@robado.example' })).status).toBe(303)

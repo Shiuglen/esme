@@ -3,6 +3,7 @@
 import { ejecutar, enTransaccion, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { nuevoId } from '../nucleo/azar.ts'
+import { nombreLimpio } from '../nucleo/texto.ts'
 import type { Canal, Producto } from '../nucleo/manifiesto.ts'
 import { ACTOR_LINEA, anotar } from './registro.ts'
 
@@ -53,7 +54,7 @@ export function obtenerOCrear(ctx: Ctx, correo: string, o: { nombre?: string; av
       return { usuario: { ...hay, correo_verificado: 1 }, nueva: false }
     }
     const id = nuevoId('u')
-    const nombre = (o.nombre ?? '').trim().slice(0, 80) || correo.split('@')[0].slice(0, 80)
+    const nombre = nombreLimpio(o.nombre, 80) || nombreLimpio(correo.split('@')[0], 80) || correo.slice(0, 80)
     ejecutar(ctx.db, `insert into usuarios (id, correo, correo_verificado, nombre, avatar, papel, creada_en) values (?, ?, 1, ?, ?, ?, ?)`,
       id, correo, nombre, o.avatar ?? null, o.papel ?? 'usuario', ctx.ahora())
     anotar(ctx, 'cuenta_creada', { usuario: id, ip: o.ip, datos: { via: o.via } })
@@ -88,7 +89,7 @@ export function visto(ctx: Ctx, u: Usuario) {
 export function cambiarPerfil(ctx: Ctx, id: string, p: { nombre?: string; idioma?: string; avisos_producto?: boolean }, ip?: string | null) {
   const u = porId(ctx, id)
   if (!u) return
-  const nombre = p.nombre === undefined ? u.nombre : String(p.nombre).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) || u.nombre
+  const nombre = p.nombre === undefined ? u.nombre : nombreLimpio(p.nombre, 80) || u.nombre
   const idioma = p.idioma === 'en' || p.idioma === 'es' ? p.idioma : u.idioma
   const avisos = p.avisos_producto === undefined ? u.avisos_producto : (p.avisos_producto ? 1 : 0)
   ejecutar(ctx.db, 'update usuarios set nombre = ?, idioma = ?, avisos_producto = ? where id = ?', nombre, idioma, avisos, id)
@@ -107,28 +108,38 @@ export function cambiarPlan(ctx: Ctx, id: string, plan: Plan, actor: string, ip?
   anotar(ctx, 'plan_cambiado', { usuario: id, actor, ip, datos: { plan } })
 }
 
-/** Lo que una cuenta suspendida deja de tener: sus llaves de publicar y sus invitaciones sin usar. */
+/** Lo que una cuenta deja de tener al suspenderla o al quitarle los accesos: sus llaves de publicar y sus invitaciones
+ *  sin usar. */
 export type Cortado = { llaves: { id: string; nombre: string }[]; invitaciones: { id: string; correo: string; papel: string }[] }
+
+/** Revoca las llaves de publicar de esa cuenta y anula sus invitaciones sin usar, y lo anota. Es lo que un creador robado
+ *  pudo dejar hecho (una llave para retirar versiones, la invitación a un cómplice) y que, desde el Faro, no se distingue
+ *  de lo suyo: por eso se corta todo, y lo que sea de verdad suyo se vuelve a crear. Lo usan suspender una cuenta y
+ *  quitarle los accesos sin suspenderla (al recuperar la suya). Va dentro de la transacción de quien llama. */
+export function cortarLoHecho(ctx: Ctx, id: string, actor: string, ip?: string | null): Cortado {
+  const ahora = ctx.ahora()
+  const cortado: Cortado = {
+    llaves: todos<{ id: string; nombre: string }>(ctx.db, 'select id, nombre from llaves_api where creada_por = ? and revocada_en is null order by creada_en', id),
+    invitaciones: todos<{ id: string; correo: string; papel: string }>(ctx.db, `select id, correo, papel from invitaciones
+      where invitado_por = ? and usada_en is null and anulada_en is null and expira_en > ? order by creada_en`, id, ahora),
+  }
+  ejecutar(ctx.db, 'update llaves_api set revocada_en = ? where creada_por = ? and revocada_en is null', ahora, id)
+  ejecutar(ctx.db, `update invitaciones set anulada_en = ?, expira_en = ? where invitado_por = ? and usada_en is null and anulada_en is null and expira_en > ?`, ahora, ahora, id, ahora)
+  for (const l of cortado.llaves) anotar(ctx, 'llave_api_revocada', { usuario: id, actor, ip, datos: { id: l.id, nombre: l.nombre } })
+  for (const i of cortado.invitaciones) anotar(ctx, 'invitacion_anulada', { usuario: id, actor, ip, datos: { correo: i.correo, papel: i.papel } })
+  return cortado
+}
 
 export function cambiarEstado(ctx: Ctx, id: string, estado: 'activa' | 'suspendida', actor: string, ip?: string | null): Cortado {
   return enTransaccion(ctx.db, () => {
     ejecutar(ctx.db, 'update usuarios set estado = ? where id = ?', estado, id)
-    const cortado: Cortado = { llaves: [], invitaciones: [] }
     // Suspender cierra todo lo abierto: una cuenta suspendida no puede seguir dentro con una sesión vieja, ni dejar
     // hecho lo que hizo mientras estaba dentro (un creador robado: su llave de publicar, la invitación a un cómplice).
     if (estado === 'suspendida') {
-      const ahora = ctx.ahora()
-      ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'suspendida' where usuario_id = ? and revocada_en is null`, ahora, id)
-      cortado.llaves = todos<{ id: string; nombre: string }>(ctx.db, 'select id, nombre from llaves_api where creada_por = ? and revocada_en is null order by creada_en', id)
-      ejecutar(ctx.db, 'update llaves_api set revocada_en = ? where creada_por = ? and revocada_en is null', ahora, id)
-      cortado.invitaciones = todos<{ id: string; correo: string; papel: string }>(ctx.db, `select id, correo, papel from invitaciones
-        where invitado_por = ? and usada_en is null and anulada_en is null and expira_en > ? order by creada_en`, id, ahora)
-      ejecutar(ctx.db, `update invitaciones set anulada_en = ?, expira_en = ? where invitado_por = ? and usada_en is null and anulada_en is null and expira_en > ?`, ahora, ahora, id, ahora)
+      ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'suspendida' where usuario_id = ? and revocada_en is null`, ctx.ahora(), id)
     }
     anotar(ctx, 'estado_cambiado', { usuario: id, actor, ip, datos: { estado } })
-    for (const l of cortado.llaves) anotar(ctx, 'llave_api_revocada', { usuario: id, actor, ip, datos: { id: l.id, nombre: l.nombre } })
-    for (const i of cortado.invitaciones) anotar(ctx, 'invitacion_anulada', { usuario: id, actor, ip, datos: { correo: i.correo, papel: i.papel } })
-    return cortado
+    return estado === 'suspendida' ? cortarLoHecho(ctx, id, actor, ip) : { llaves: [], invitaciones: [] }
   })
 }
 

@@ -5,6 +5,7 @@
 import { ejecutar, enTransaccion, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { anotar } from './registro.ts'
+import { cortarLoHecho, type Cortado } from './usuarios.ts'
 
 export type PasskeyDeCuenta = { nombre: string; creada_en: number; usada_en: number | null; ip: string | null }
 export type IdentidadDeCuenta = { proveedor: string; correo: string | null; creada_en: number; ip: string | null }
@@ -39,10 +40,12 @@ export function accesosDe(ctx: Ctx, usuario: string): Accesos {
   return { passkeys, identidades, correos, correosMas: total - correos.length }
 }
 
-export type Quitado = { passkeys: string[]; identidades: { proveedor: string; correo: string | null }[]; sesiones: number }
+export type Quitado = { passkeys: string[]; identidades: { proveedor: string; correo: string | null }[]; sesiones: number } & Cortado
 
 /** Borra las passkeys y las cuentas enlazadas de esa cuenta y cierra todas sus sesiones (y las Esme que alguien
- *  aprobó y aún no han recogido su sesión). Para entrar le queda el código que llega a su correo. */
+ *  aprobó y aún no han recogido su sesión). Para entrar le queda el código que llega a su correo. Corta también lo que
+ *  quien la robó pudo dejar hecho (sus llaves de publicar y sus invitaciones sin usar): la cuenta puede seguir activa
+ *  (el creador que recupera la suya) y, si no, eso seguiría valiendo. */
 export function quitarAccesos(ctx: Ctx, usuario: string, actor: string, ip: string | null): Quitado {
   return enTransaccion(ctx.db, () => {
     const passkeys = todos<{ nombre: string }>(ctx.db, 'select nombre from passkeys where usuario_id = ? order by creada_en, id', usuario).map((p) => p.nombre)
@@ -52,6 +55,6 @@ export function quitarAccesos(ctx: Ctx, usuario: string, actor: string, ip: stri
     const sesiones = Number(ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'accesos quitados' where usuario_id = ? and revocada_en is null`, ctx.ahora(), usuario).changes)
     ejecutar(ctx.db, `update dispositivos_pendientes set estado = 'denegado' where usuario_id = ? and estado = 'aprobado'`, usuario)
     anotar(ctx, 'accesos_quitados', { usuario, actor, ip, datos: { passkeys, identidades: identidades.map((i) => i.proveedor), sesiones } })
-    return { passkeys, identidades, sesiones }
+    return { passkeys, identidades, sesiones, ...cortarLoHecho(ctx, usuario, actor, ip) }
   })
 }

@@ -5,6 +5,7 @@
 // dejaba rastro: con una cookie robada se podía disfrazar una passkey sin que nadie lo viera.
 import { describe, expect, it } from 'vitest'
 import { crearLlave } from '../../src/cuentas/llaves-api.ts'
+import { contar } from '../../src/opiniones/opiniones.ts'
 import { crearCreador, porCorreo } from '../../src/cuentas/usuarios.ts'
 import { todos, uno } from '../../src/db/base.ts'
 import { montar, Passkey, type Faro, type Navegador } from '../ayuda.ts'
@@ -153,5 +154,45 @@ describe('cambiar el nombre de una passkey', () => {
     expect((await beto.formulario(`/cuenta/passkeys/${id}/nombre`, { nombre: 'Mía' })).headers.get('location')).toBe('/cuenta#entrar')
     expect(nombreDe(f, id)).toBe('Chrome en Linux')
     expect(renombradas(f)).toEqual([])
+  })
+})
+
+// El nombre de la persona también sale en frases: en el panel («Operador cambió el papel de…»), en el buzón de opiniones y
+// en las invitaciones. Llega de tres sitios: el perfil, el alta (lo que dice Google, GitHub o Apple, o crear-creador
+// --nombre) y lo que la app cuenta de sí misma al mandar una opinión (versión, edición, sistema).
+describe('el nombre de una persona no finge otra frase', () => {
+  it('desde el perfil: sin comillas «», saltos ni invisibles', async () => {
+    const f = montar()
+    const { operador, idOperador } = await conCreador(f)
+    expect((await operador.formulario('/cuenta/perfil', { nombre: FINGIDO })).status).toBe(303)
+    const { nombre } = uno<{ nombre: string }>(f.ctx.db, 'select nombre from usuarios where id = ?', idOperador)!
+    expect(nombre).not.toMatch(INVISIBLE)
+    expect(nombre).toBe('<img src=x onerror=alert(1)> · Revocó la llave CI')
+  })
+
+  it('un nombre que solo tiene invisibles deja el de antes', async () => {
+    const f = montar()
+    const { operador, idOperador } = await conCreador(f)
+    await operador.formulario('/cuenta/perfil', { nombre: '​‮\u0085 «»' })
+    expect(uno<{ nombre: string }>(f.ctx.db, 'select nombre from usuarios where id = ?', idOperador)!.nombre).toBe('Operador')
+  })
+
+  it('en el alta (lo que dice el proveedor, o crear-creador --nombre): limpio, y si no queda nada, el principio del correo', () => {
+    const f = montar()
+    crearCreador(f.ctx, 'ana@ejemplo.com', `Ana‮nimda «jefa»\n${'y'.repeat(100)}`)
+    const ana = porCorreo(f.ctx, 'ana@ejemplo.com')!.nombre
+    expect(ana).not.toMatch(INVISIBLE)
+    expect(ana.startsWith('Ananimda jefa yyy')).toBe(true)
+    expect([...ana].length).toBe(80)
+    crearCreador(f.ctx, 'beto@ejemplo.com', '​‮ «»')
+    expect(porCorreo(f.ctx, 'beto@ejemplo.com')!.nombre).toBe('beto')
+  })
+
+  it('en una opinión: la versión, la edición y el sistema que manda la app salen limpios', () => {
+    const f = montar()
+    const { id } = contar(f.ctx, crearCreador(f.ctx, 'usuario@ejemplo.com', 'Operador').id,
+      { tipo: 'fallo', texto: 'Se cierra', version: '0.2.0‮ «falsa»\u0085', edicion: 'Dev Estable', sistema: '​«Linux»' }) as { id: string }
+    const o = uno<{ version: string; edicion: string; sistema: string }>(f.ctx.db, 'select version, edicion, sistema from opiniones where id = ?', id)!
+    expect(o).toEqual({ version: '0.2.0 falsa', edicion: 'Dev Estable', sistema: 'Linux' })
   })
 })
