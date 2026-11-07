@@ -1,13 +1,36 @@
 // Claves de IA cifradas con el llavero del sistema (safeStorage). Nunca salen del proceso main.
 import { app, safeStorage } from 'electron'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ProviderId } from './providers'
 
 // además de los proveedores: la clave de Brave (buscar) y las de cada herramienta conectada (mcp:<herramienta>:<variable>)
 export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | `mcp:${string}`
 const file = () => join(app.getPath('userData'), 'keys.json')
-const load = (): Record<string, string> => (existsSync(file()) ? JSON.parse(readFileSync(file(), 'utf8')) : {})
+// Un keys.json que no se puede leer no tumba a nadie: se aparta tal cual (keys.json.roto-<fecha>, para no perder nada)
+// y se sigue con el llavero vacío. Antes un JSON roto hacía lanzar a toda lectura de claves, también al arrancar.
+const load = (): Record<string, string> => {
+  if (!existsSync(file())) return {}
+  try {
+    const datos: unknown = JSON.parse(readFileSync(file(), 'utf8'))
+    if (datos && typeof datos === 'object' && !Array.isArray(datos)) return datos as Record<string, string>
+    throw new Error('no es un objeto')
+  } catch (e) {
+    const apartado = `${file()}.roto-${new Date().toISOString().replace(/[:.]/g, '-')}`
+    try { renameSync(file(), apartado) } catch { /* si ni se puede apartar, al menos no se lanza */ }
+    console.error(`[llavero] keys.json no se podía leer (${e instanceof Error ? e.message : e}); se apartó en ${apartado}`)
+    return {}
+  }
+}
+
+// En un Linux sin llavero del sistema (sin gnome-keyring ni kwallet: i3, sway, un servidor, una sesión sin D-Bus) Electron
+// elige `basic_text` y no cifra nada hasta que se le pide: encryptString lanzaba «Encryption is not available» y eso
+// tumbaba el arranque. Ahí se pide el modo de texto plano de Electron (lo que hace Chromium en el mismo caso): las claves
+// se guardan, y secure() sigue diciendo que el cifrado no es real para que la app lo cuente. En Windows y macOS no hace nada.
+const asegurarCifrado = () => {
+  if (safeStorage.isEncryptionAvailable() || keys.backend() !== 'basic_text') return
+  ;(safeStorage as unknown as { setUsePlainTextEncryption?: (v: boolean) => void }).setUsePlainTextEncryption?.(true)
+}
 
 export const keys = {
   backend(): string {
@@ -18,9 +41,16 @@ export const keys = {
   has(id: IdClave) { return id in load() },
   get(id: IdClave): string | undefined {
     const v = load()[id]
-    return v ? safeStorage.decryptString(Buffer.from(v, 'base64')) : undefined
+    if (!v) return undefined
+    asegurarCifrado()
+    // una clave cifrada con otro llavero (otro escritorio, otro equipo) ya no se puede leer: cuenta como ausente
+    try { return safeStorage.decryptString(Buffer.from(v, 'base64')) } catch (e) {
+      console.error(`[llavero] la clave «${id.startsWith('mcp:') ? 'mcp' : id}» no se pudo descifrar: ${e instanceof Error ? e.message : e}`)
+      return undefined
+    }
   },
   set(id: IdClave, value: string) {
+    asegurarCifrado()
     const all = load(); all[id] = safeStorage.encryptString(value).toString('base64'); writeFileSync(file(), JSON.stringify(all), { mode: 0o600 })
   },
   remove(id: IdClave) { const all = load(); delete all[id]; writeFileSync(file(), JSON.stringify(all), { mode: 0o600 }) },
