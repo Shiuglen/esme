@@ -6,7 +6,7 @@ import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose'
 import { ejecutar, enTransaccion, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { igualSeguro, secreto } from '../nucleo/azar.ts'
-import { crearCeremonia, gastarCeremoniaSi } from './passkeys.ts'
+import { crearCeremonia, gastarCeremoniaSi, VIDA_CEREMONIA_FUERA_MS } from './passkeys.ts'
 import { anotar } from './registro.ts'
 import { normalizarCorreo, obtenerOCrear, porCorreo, porId, type Usuario } from './usuarios.ts'
 
@@ -26,7 +26,7 @@ export function empezar(ctx: Ctx, p: ProveedorId, o: { siguiente: string | null;
   const c = conf(ctx, p)
   if (!c) throw new Error(`${NOMBRES[p]} no está configurado en este Faro.`)
   const state = secreto(), verificador = secreto(48), nonce = secreto()
-  const ceremonia = crearCeremonia(ctx, `oauth-${p}`, state, o.enlazarA ?? null, { verificador, nonce, siguiente: o.siguiente })
+  const ceremonia = crearCeremonia(ctx, `oauth-${p}`, state, o.enlazarA ?? null, { verificador, nonce, siguiente: o.siguiente }, VIDA_CEREMONIA_FUERA_MS)
   const q = new URLSearchParams({ client_id: c.id, redirect_uri: vuelta(ctx, p), response_type: 'code', state })
   if (p === 'apple') {
     // Apple solo da el nombre y el correo si la vuelta es un POST (form_post). No admite PKCE: lo que prueba que el
