@@ -3,12 +3,14 @@
 import { ejecutar, todos } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
 import { nuevoId } from '../nucleo/azar.ts'
+import { nombreLimpio } from '../nucleo/texto.ts'
 
 export const TIPOS = ['fallo', 'idea', 'otro'] as const
 export const MAXIMO_TEXTO = 8000
 export type Opinion = { id: string; usuario_id: string | null; tipo: (typeof TIPOS)[number]; texto: string; version: string | null; edicion: string | null; sistema: string | null; estado: 'nueva' | 'vista' | 'resuelta'; creada_en: number }
 
-const corto = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n) : '') || null
+/** Lo que la app cuenta de sí misma sale en el buzón entre otras palabras: en una línea y sin invisibles (como un nombre). */
+const corto = (v: unknown, n: number) => (typeof v === 'string' ? nombreLimpio(v, n) : '') || null
 
 export function contar(ctx: Ctx, usuario: string, d: Record<string, unknown>): { ok: true; id: string } | { ok: false; motivo: string } {
   if (!TIPOS.includes(d.tipo as Opinion['tipo'])) return { ok: false, motivo: 'Elige qué es: un fallo, una idea u otra cosa.' }

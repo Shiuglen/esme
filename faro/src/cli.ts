@@ -40,7 +40,9 @@ const AYUDA = t`El Faro de Esme
   faro suspender --correo <c>                   suspende una cuenta (también la de un creador): cierra sus sesiones y
                                                 revoca sus llaves de publicar y sus invitaciones sin usar
   faro quitar-accesos --correo <c>              borra las passkeys y las cuentas enlazadas (Google, Apple, GitHub) de
-                                                una cuenta y cierra sus sesiones: para entrar le queda el código del correo
+                                                una cuenta y cierra sus sesiones: para entrar le queda el código del correo.
+                                                Revoca también las llaves de publicar y las invitaciones sin usar que hizo
+                                                desde el panel (las de la línea de órdenes se quedan). No la suspende
   faro papel --correo <c> --papel <p>           cambia el papel de alguien (${PAPELES.filter((p) => p !== 'creador').join(', ')})
   faro llave-publicar --nombre <n>              una llave para publicar versiones (se enseña una vez)
   faro rotar-llave [--comprometida]             llave nueva para los tokens de la app (la vieja deja de valer en 10 minutos;
@@ -105,7 +107,8 @@ function contarAccesos(ctx: Ctx, u: Usuario, o: { orden: boolean }) {
   }
 }
 
-/** Lo que se quitó con quitar-accesos (o con crear-creador --quitar-accesos), en una frase. */
+/** Lo que se quitó con quitar-accesos (o con crear-creador --quitar-accesos): las passkeys y cuentas enlazadas, las
+ *  sesiones, y lo que esa cuenta dejó hecho (llaves de publicar, invitaciones sin usar). */
 function decirQuitado(correo: string, q: Quitado) {
   const partes = [
     ...(q.passkeys.length ? [`${cuantos(q.passkeys.length, 'passkey', 'passkeys')} (${q.passkeys.map((n) => `«${n}»`).join(', ')})`] : []),
@@ -115,6 +118,8 @@ function decirQuitado(correo: string, q: Quitado) {
     ? t`${correo}: ${q.passkeys.length + q.identidades.length === 1 ? 'se quitó' : 'se quitaron'} ${partes.join(' y ')}.`
     : t`${correo} no tenía passkeys ni cuentas enlazadas.`)
   decir(t`${q.sesiones ? `Se ${q.sesiones === 1 ? 'cerró 1 sesión' : `cerraron ${q.sesiones} sesiones`} (web y Esme conectadas).` : 'No tenía sesiones abiertas.'} ${recibeCodigos(correo) ? `Para entrar le queda el código que llega a ${correo}.` : `Ojo: ${SIN_CODIGOS}, así que ya no puede entrar nadie en esta cuenta.`}`)
+  if (q.llaves.length) decir(t`Llaves de publicar revocadas: ${q.llaves.map((l) => `«${l.nombre}» (${l.id})`).join(', ')}. Si alguna era tuya (la de tu CI), crea otra: faro llave-publicar --nombre <nombre>`)
+  if (q.invitaciones.length) decir(t`Invitaciones sin usar anuladas: ${q.invitaciones.map((i) => `${i.correo} (${i.papel})`).join(', ')}. Si alguna era tuya, invita otra vez desde el panel.`)
 }
 
 /** Lo que se escribió en --correo, en las dos formas en que se busca, y con lo invisible que la terminal enseña escrito
@@ -228,8 +233,8 @@ function main(argv: string[]) {
           decir(t`${antes.correo} está suspendida y tiene passkeys o cuentas enlazadas: si la reactivas, vuelven a dejar entrar a quien las añadió.`)
           contarAccesos(ctx, antes, { orden: false })
           decir(t`\nElige qué hacer con ellas:`)
-          decir(t`  faro crear-creador ${opcion('correo', antes.correo)} --quitar-accesos      las borra y sigue (para entrar queda el código del correo)`)
-          decir(t`  faro crear-creador ${opcion('correo', antes.correo)} --conservar-accesos   sigue y las deja (solo si todas son tuyas)`)
+          decir(t`  faro crear-creador ${opcion('correo', antes.correo)} --quitar-accesos      # las borra y sigue (para entrar queda el código del correo)`)
+          decir(t`  faro crear-creador ${opcion('correo', antes.correo)} --conservar-accesos   # sigue y las deja (solo si todas son tuyas)`)
           avisar(t`No se ha cambiado nada: elige una de las dos.`)
           process.exitCode = 1
           return ctx.db.close()
