@@ -12,17 +12,21 @@ import { nombreLimpio } from '../nucleo/texto.ts'
 import { anotar } from './registro.ts'
 import { porId, type Usuario } from './usuarios.ts'
 
+/** Lo que vive una ceremonia: la de una passkey, 5 minutos (lo que tarda una huella). Las que esperan a la persona fuera
+ *  del Faro (abrir el buzón nuevo y copiar el código; Google, Apple o GitHub, con su alta o su segundo factor) viven
+ *  10, como el código para entrar. Su cookie y lo que se le dice a la persona salen de aquí. */
 export const VIDA_CEREMONIA_MS = 5 * 60_000
+export const VIDA_CEREMONIA_FUERA_MS = 10 * 60_000
 export type Passkey = {
   id: string; usuario_id: string; clave_publica: Uint8Array; contador: number; transportes: string; tipo_dispositivo: string | null
   respaldada: number; aaguid: string | null; nombre: string; creada_en: number; usada_en: number | null
 }
 type Ceremonia = { id: string; tipo: string; reto: string; usuario_id: string | null; datos: string; expira_en: number }
 
-export function crearCeremonia(ctx: Ctx, tipo: string, reto: string, usuario: string | null, datos: Record<string, unknown> = {}): string {
+export function crearCeremonia(ctx: Ctx, tipo: string, reto: string, usuario: string | null, datos: Record<string, unknown> = {}, vidaMs = VIDA_CEREMONIA_MS): string {
   const id = nuevoId('c'), ahora = ctx.ahora()
   ejecutar(ctx.db, 'delete from ceremonias where expira_en < ?', ahora)
-  ejecutar(ctx.db, 'insert into ceremonias (id, tipo, reto, usuario_id, datos, expira_en) values (?, ?, ?, ?, ?, ?)', id, tipo, reto, usuario, JSON.stringify(datos), ahora + VIDA_CEREMONIA_MS)
+  ejecutar(ctx.db, 'insert into ceremonias (id, tipo, reto, usuario_id, datos, expira_en) values (?, ?, ?, ?, ?, ?)', id, tipo, reto, usuario, JSON.stringify(datos), ahora + vidaMs)
   return id
 }
 

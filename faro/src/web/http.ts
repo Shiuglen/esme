@@ -152,7 +152,9 @@ export function modoSeguro(ctx: Ctx): MiddlewareHandler<Entorno> {
     const yo = c.get('yo')
     if (!yo) return aEntrar(c)
     if (!enModoSeguro(ctx, yo.sesion)) {
-      const volver = c.req.method === 'GET' ? c.req.path : (c.req.header('referer') ? new URL(c.req.header('referer')!).pathname : '/cuenta')
+      // De vuelta adonde estaba, con su consulta: desde «/cuenta/correo?paso=codigo» se vuelve al código, no a pedir otro.
+      const desde = c.req.method === 'GET' ? new URL(c.req.url) : (c.req.header('referer') ? new URL(c.req.header('referer')!) : null)
+      const volver = desde ? desde.pathname + desde.search : '/cuenta'
       if (c.req.header('accept')?.includes('application/json')) return c.json({ error: 'reautenticar', ir: `/reautenticar?siguiente=${encodeURIComponent(volver)}` }, 401)
       return c.redirect(`/reautenticar?siguiente=${encodeURIComponent(volver)}`, 303)
     }

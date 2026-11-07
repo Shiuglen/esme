@@ -1,6 +1,6 @@
 // Tu cuenta: quién eres, cómo entras, dónde estás dentro, qué canales ves, qué ha pasado y tus datos. Una sola
 // página con secciones (y su índice), como las cuentas que la gente ya conoce: nada escondido tres menús más abajo.
-import type { Passkey } from '../../cuentas/passkeys.ts'
+import { VIDA_CEREMONIA_FUERA_MS, type Passkey } from '../../cuentas/passkeys.ts'
 import { NOMBRES, type IdentidadEnlazada, type ProveedorId } from '../../cuentas/proveedores.ts'
 import type { FilaRegistro } from '../../cuentas/registro.ts'
 import { familiaDeAgente, type Sesion } from '../../cuentas/sesiones.ts'
@@ -220,7 +220,7 @@ ${aviso(d.error, 'mal')}
   <button class="boton boton-primario boton-ancho" type="submit">Mandar el código</button>
 </form>
 <p class="letra-pequena"><a href="/cuenta">Volver a tu cuenta</a></p>` : html`
-${cabecera('', 'Escribe el código', 'Te lo hemos mandado al correo nuevo. Vale 10 minutos y un solo intento.')}
+${cabecera('', 'Escribe el código', `Te lo hemos mandado al correo nuevo. Vale ${Math.round(VIDA_CEREMONIA_FUERA_MS / 60_000)} minutos y un solo intento.`)}
 ${aviso(d.error, 'mal')}
 <form method="post" action="/cuenta/correo/confirmar" class="pila">
   <label class="campo"><span>Código</span><input class="codigo" type="text" name="codigo" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" autofocus placeholder="000000"></label>
