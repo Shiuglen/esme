@@ -1,6 +1,8 @@
 // El Lienzo se guarda en JSON Canvas 1.0 (jsoncanvas.org, MIT) en la versión estricta del kit (esme-platform,
 // core/paquetes/lienzo.ts → problemasDelLienzo): arriba solo `nodes` y `edges`; en cada pieza, las claves de su clase;
-// lo propio de Esme en claves planas `esme:<kebab>` (como mucho 8, con un valor simple); y todo dentro de los topes. Así
+// lo propio de Esme en claves planas `esme:<kebab>` de una lista cerrada (en una pieza, `esme:tipo`, `esme:z` y
+// `esme:profundidad`; en una conexión, `esme:tipo` y `esme:orden`; y, apuntando al Taller de quien lo hizo, `esme:tarea`
+// y `esme:entregada`), cada una con un valor simple; y todo dentro de los topes. Así
 // un lienzo que exporta la app vale tal cual como lienzo de partida de una plantilla, y Obsidian lo abre. Las claves del
 // estándar que la app no usa (los extremos de una flecha, el fondo de un grupo) se guardan y se vuelven a escribir; las
 // que inventa otro programa no caben en el formato estricto y no se escriben. Leer no rompe nunca: lo que no vale se
@@ -35,7 +37,9 @@ const otrosDe = (o: Obj, validas: string[]) => {
   return Object.keys(r).length ? { otros: r } : {}
 }
 
-export function aCanvas(l: Lienzo): Canvas {
+export function aCanvas(l: Lienzo, modo: 'completo' | 'plantilla' = 'completo'): Canvas {
+  // un lienzo de partida no lleva lo de ejecución (esme:tarea, esme:entregada): el kit solo acepta tipo, orden, z y profundidad
+  const dePartida = modo === 'plantilla'
   const nodes = l.piezas.map((p): NodoCanvas => {
     const { otros } = p as Pieza & ConOtros, tipo = TIPO_CANVAS[p.tipo]
     const [file, subpath] = (p.ruta ?? '').split(/(?=#)/)
@@ -46,7 +50,8 @@ export function aCanvas(l: Lienzo): Canvas {
       ...(tipo === 'link' ? { url: p.url ?? '' } : {}), ...(tipo === 'group' ? si('label', corta(p.titulo, TOPES.etiqueta)) : {}),
       ...(p.color && COLOR.test(p.color) ? { color: p.color } : {}), ...otros,
       'esme:tipo': p.tipo, ...si('esme:z', p.z === undefined ? undefined : acota(p.z, -TOPES.coordenada, TOPES.coordenada)),
-      ...si('esme:profundidad', p.profundidad === undefined ? undefined : acota(p.profundidad, 0, TOPES.profundidad)), ...si('esme:tarea', corta(p.tareaId, TOPES.etiqueta)) }
+      ...si('esme:profundidad', p.profundidad === undefined ? undefined : acota(p.profundidad, 0, TOPES.profundidad)),
+      ...(dePartida ? {} : si('esme:tarea', corta(p.tareaId, TOPES.etiqueta))) }
   })
   const edges = l.conexiones.map((c): AristaCanvas => {
     const { otros } = c as Conexion & ConOtros
@@ -54,7 +59,8 @@ export function aCanvas(l: Lienzo): Canvas {
       // un flujo enseña su orden como etiqueta en quien no conoce Esme
       ...si('label', corta(c.etiqueta ?? (c.tipo === 'flujo' ? c.orden : undefined), TOPES.etiqueta)),
       ...(c.color && COLOR.test(c.color) ? { color: c.color } : {}), ...otros,
-      ...(c.tipo === 'flujo' ? { 'esme:tipo': 'flujo', ...si('esme:orden', corta(c.orden, TOPES.etiqueta)) } : {}), ...si('esme:tarea', corta(c.tareaId, TOPES.etiqueta)), ...si('esme:entregada', corta(c.entregada, TOPES.etiqueta)) }
+      ...(c.tipo === 'flujo' ? { 'esme:tipo': 'flujo', ...si('esme:orden', corta(c.orden, TOPES.etiqueta)) } : {}),
+      ...(dePartida ? {} : { ...si('esme:tarea', corta(c.tareaId, TOPES.etiqueta)), ...si('esme:entregada', corta(c.entregada, TOPES.etiqueta)) }) }
   })
   return { nodes, edges }
 }
