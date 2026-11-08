@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 
@@ -180,6 +180,17 @@ describe('llegar al servidor desde el PC', () => {
     expect(e.status).toBe(0)
     expect(p.ordenes().at(-1)?.args.at(-1)).toBe('~/.local/share/esme-faro/bin/esme-faro estado ')
     expect(seEjecutoMal(p.dir)).toBe(false)
+  })
+
+  it('ordenes lanzado desde el repo se instala antes: las órdenes nunca apuntan a un script que no existe', async () => {
+    const p = await pc()
+    rmSync(join(p.base, 'pc', 'desde-tu-pc.sh'))
+    expect(p.correr(['ordenes']).codigo).toBe(0)
+    for (const f of ['desde-tu-pc.sh', 'traer-copias.sh']) {
+      expect(readFileSync(join(p.base, 'pc', f), 'utf8')).toBe(readFileSync(join(dirname(SCRIPT), f), 'utf8'))
+    }
+    const e = spawnSync('/bin/bash', [join(p.base, 'bin', 'esme-faro'), 'estado'], { env: p.env(), cwd: p.dir, encoding: 'utf8' })
+    expect(e.status).toBe(0)
   })
 
   it('--sin-preguntar va antes del servidor (después sería parte de la orden)', async () => {
