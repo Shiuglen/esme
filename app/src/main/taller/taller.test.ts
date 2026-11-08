@@ -1552,6 +1552,36 @@ describe('el consejo de modelos (misma pregunta a varios)', () => {
     expect(r.posturas[0]).toMatchObject({ motorNombre: 'A', estado: 'respondio' })
   })
 
+  // 8-nov: Gemini sin clave contestaba «no pudo» en cada consejo; un motor que se quedó sin salida hace poco ya no se pregunta.
+  it('no pregunta a un motor que se quedó sin salida hace poco (sin clave, sin cuota, sin sesión)', async () => {
+    const t0 = crear(sesiones(async (o) => {
+      if (o.comando === 'a') throw new Error('Gemini API key is missing or not configured.')
+      o.alEvento({ tipo: 'texto', texto: `soy ${o.comando}` }); return 'end_turn'
+    }).abrir, copiasFalsas().ops, { siguienteMotor: siguiente() })
+    const rota = t0.crear({ motor: m('a'), carpeta: null, texto: 'x' })
+    await esperar(rota.id, 'error')
+    const r = await t0.consejoPregunta('¿cuál es mejor?')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.posturas.map((p) => p.motor)).toEqual(['b', 'c', 'd'])
+  })
+
+  // 8-nov (decidido con operador): la síntesis la hace tu suscripción de Claude; antes pedía una clave de API aunque la tuvieras.
+  it('la síntesis la hace el motor de tu suscripción, como una tarea más del consejo', async () => {
+    const cc: MotorElegido = { id: 'claude-code', nombre: 'Claude Code', comando: 'claude', args: [] }
+    const t0 = crear(sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'COINCIDEN: Postgres\nSÍNTESIS: usa Postgres' }); return 'end_turn' }).abrir,
+      copiasFalsas().ops, { resolverMotor: async (id: string) => (id === 'claude-code' ? cc : null) })
+    const r = await t0.sintesisConsejo('resume esto')
+    expect(r).toEqual({ ok: true, texto: 'COINCIDEN: Postgres\nSÍNTESIS: usa Postgres', motorNombre: 'Claude Code' })
+    expect(t0.lista()[0]).toMatchObject({ motor: 'claude-code', etiquetas: ['consejo'] })
+  })
+
+  it('sin suscripción que se pueda usar, lo dice (y quien llama prueba otra vía)', async () => {
+    const t0 = crear(sesiones(async () => 'end_turn').abrir, copiasFalsas().ops, { resolverMotor: async () => null })
+    expect(await t0.sintesisConsejo('resume esto')).toMatchObject({ ok: false })
+    expect(t0.lista()).toHaveLength(0)
+  })
+
   it('sin ningún motor listo, lo dice y no lanza nada', async () => {
     const t0 = crear(sesiones(async () => 'end_turn').abrir, copiasFalsas().ops, { siguienteMotor: async () => null })
     const r = await t0.consejoPregunta('¿cuál es mejor?')

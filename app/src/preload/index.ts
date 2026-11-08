@@ -159,7 +159,7 @@ contextBridge.exposeInMainWorld('daimon', {
     vistaPrevia: (id: string) => ipcRenderer.invoke('taller:vistaPrevia', id),
     cerrarVista: (id: string) => ipcRenderer.invoke('taller:cerrarVista', id),
     opcionesMotor: (motor: string) => ipcRenderer.invoke('taller:opcionesMotor', motor),
-    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), consejoPregunta: (pregunta: string, carpeta: string | null, cuantos?: number) => ipcRenderer.invoke('taller:consejoPregunta', pregunta, carpeta, cuantos), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
+    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), sintesisConsejo: (prompt: string) => ipcRenderer.invoke('taller:sintesisConsejo', prompt), consejoPregunta: (pregunta: string, carpeta: string | null, cuantos?: number) => ipcRenderer.invoke('taller:consejoPregunta', pregunta, carpeta, cuantos), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
     puntos: (id: string) => ipcRenderer.invoke('taller:puntos', id),
     deshacerTurno: (id: string, sha: string) => ipcRenderer.invoke('taller:deshacerTurno', id, sha),
     deshacerUltimoTurno: (id: string) => ipcRenderer.invoke('taller:deshacerUltimoTurno', id),

@@ -61,7 +61,7 @@ _CUOTA_AGOTADA = _js(r"usage limit reached|free (usage|tier) limit|subscribe to|
 # necesitaSesion: hay que entrar en la cuenta: lo hace el creador
 _NECESITA_SESION = _js(r"auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|no authentication method selected|set an auth method|api key (is )?(missing|not (set|configured))|missing (an? )?api key|oauth token (has )?expired|token (has )?expired|re-?authenticate")
 # claveRechazada: el proveedor rechaza la clave (mal pegada, caducada o revocada): la cambia el creador
-_CLAVE_RECHAZADA = _js(r"no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked)|\b401\b|user not found")
+_CLAVE_RECHAZADA = _js(r"no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked|missing|not (set|configured|found))|missing api[ _-]?key|\b401\b|user not found")
 # denegadoPorTi: el turno acabó tras decirle que no a un permiso: no terminó, pero no es culpa del motor
 _DENEGADO_POR_TI = _js(r"^no terminó: le dijiste que no")
 

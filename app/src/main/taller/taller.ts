@@ -11,6 +11,7 @@ import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
+import { SUSCRIPCION } from './suscripcion'
 import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
@@ -609,12 +610,32 @@ export class Taller {
    *  cada uno en su TAREA REAL etiquetada «consejo» y agrupada por su arena. Devuelve lo que dijo cada uno (su postura),
    *  con su nombre; quien se calla o se cae lo dice. La síntesis y el «lado a lado» los pone la vista (consejo-modelos.ts).
    *  A diferencia del consejo de aplicar, aquí no hay diff ni veredicto: es pensar con varias cabezas y que las veas. */
+  /** La síntesis del consejo, con tu suscripción (decidido el 8-nov): el motor de tu plan lee las posturas y escribe el
+   *  parte, como una tarea más del consejo. Si no hay suscripción que se pueda usar ahora, lo dice y quien llama prueba
+   *  otra vía (un modelo de tus claves). */
+  async sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | Fallo> {
+    const fuera = new Set(this.sinSalidaRecientes())
+    let motor: MotorElegido | null = null
+    for (const id of SUSCRIPCION) if (!fuera.has(id)) { motor = await this.resolverMotor?.(id).catch(() => null) ?? null; if (motor) break }
+    if (!motor) return { ok: false, error: 'No hay una suscripción que pueda hacer la síntesis ahora.' }
+    const id = this.crear({ motor, carpeta: null, texto: prompt, etiquetas: ['consejo'], titulo: 'Consejo · síntesis' }).id
+    if ((await conPlazo(this.esperarFin(id), this.plazoConsejo)) === 'plazo') {
+      await this.parar(id).catch(() => undefined)
+      return { ok: false, error: `${motor.nombre} no terminó la síntesis a tiempo.` }
+    }
+    const rr = this.registros.get(id)
+    const texto = (rr?.textoUltimo ?? '').trim()
+    if (rr?.tarea.estado === 'lista' && texto) return { ok: true, texto, motorNombre: motor.nombre }
+    return { ok: false, error: rr?.tarea.error ?? `${motor.nombre} no escribió la síntesis.` }
+  }
+
   async consejoPregunta(pregunta: string, o: { carpeta?: string | null; cuantos?: number } = {}): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | Fallo> {
     const texto = pregunta.trim()
     if (texto.length < 3) return { ok: false, error: 'Dale una pregunta al consejo.' }
     const cuantos = Math.max(1, Math.min(o.cuantos ?? 3, 4))
     const elegidos: MotorElegido[] = []
-    const excluir: string[] = []
+    // a quien se quedó sin salida hace poco (sin clave, sin cuota, sin sesión) no se le pregunta: contestaría «no pudo»
+    const excluir: string[] = [...this.sinSalidaRecientes()]
     while (elegidos.length < cuantos) {
       const m = await this.siguienteMotor?.(excluir).catch(() => null)
       if (!m) break
