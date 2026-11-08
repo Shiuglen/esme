@@ -64,7 +64,9 @@ export class BrainProcess {
     return new Promise((resolve, reject) => {
       const { python, extraPython } = this.cerebro
       // instalada, sus paquetes van aparte (PYTHONPATH) y nunca se mezclan con los del usuario
-      const env = { ...process.env, DAIMON_PARENT_PID: String(process.pid), ...(this.extraEnv ?? {}),
+      // PYTHONUTF8: en Windows, Python 3.13 escribe en cp1252 por una tubería; aquí se lee en UTF-8 (los «» del
+      // estado llegaban rotos, y un carácter que no cabe en cp1252 tumbaba un print).
+      const env = { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', DAIMON_PARENT_PID: String(process.pid), ...(this.extraEnv ?? {}),
         ...(extraPython ? { PYTHONPATH: extraPython, PYTHONNOUSERSITE: '1' } : {}) }
       const arranque: SpawnOptions = { stdio: ['ignore', 'pipe', 'pipe'], env }
       const token = typeof this.cerebro.token === 'function' ? this.cerebro.token() : this.cerebro.token

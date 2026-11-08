@@ -26,6 +26,14 @@ describe('BrainProcess', () => {
     expect(opts.env.PATH).toBe(process.env.PATH)
   })
 
+  it('el cerebro habla UTF-8 por sus tuberías aunque el sistema no (Windows usa cp1252)', () => {
+    const c = fakeChild(); spawnMock.mockReturnValue(c)
+    new BrainProcess({ python: 'py', extraPython: null }, '/h', () => {}).start().catch(() => {})
+    const opts = spawnMock.mock.calls[0][2]
+    expect(opts.env.PYTHONUTF8).toBe('1')
+    expect(opts.env.PYTHONIOENCODING).toBe('utf-8')
+  })
+
   it('lanza el Python que le digan con el envoltorio limpio y la mente como argumento', () => {
     const c = fakeChild(); spawnMock.mockReturnValue(c)
     new BrainProcess({ python: '/r/cerebro/python/bin/python3', extraPython: null }, '/datos/mente', () => {}).start().catch(() => {})
