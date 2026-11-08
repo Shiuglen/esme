@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ItemLinea } from '../taller/linea'
-import { documentoDe } from './leer-documento'
+import { cuadroDeRespuesta, documentoDe } from './leer-documento'
 
 const h = (id: string, titulo: string, estado = 'completed'): ItemLinea => ({ tipo: 'herramienta', clave: id, id, titulo, estado })
 
@@ -41,5 +41,18 @@ describe('un asunto abierto se lee como un documento', () => {
   it('un texto vacío no deja un párrafo vacío, y una línea vacía es un documento vacío', () => {
     expect(documentoDe([{ tipo: 'texto', clave: 'a', texto: '   ' }])).toEqual([])
     expect(documentoDe([])).toEqual([])
+  })
+})
+
+describe('el cuadro de respuesta del documento', () => {
+  it('mientras espera tu permiso no deja enviar (antes el texto se perdía con un error) y dice qué hacer', () => {
+    const c = cuadroDeRespuesta('esperando', 'Qwen Code')
+    expect(c.bloqueado).toBe(true)
+    expect(c.pista).toMatch(/decide/)
+  })
+  it('trabajando corrige sin parar; quieta responde o encarga', () => {
+    expect(cuadroDeRespuesta('trabajando', 'Esme')).toMatchObject({ bloqueado: false, corrige: true })
+    expect(cuadroDeRespuesta('preparando', 'Esme').corrige).toBe(true)
+    expect(cuadroDeRespuesta('lista', 'Esme')).toMatchObject({ bloqueado: false, corrige: false })
   })
 })

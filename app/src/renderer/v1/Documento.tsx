@@ -7,7 +7,8 @@ import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import type { ItemLinea } from '../taller/linea'
 import { asuntosDe, haceCuanto } from './asuntos'
-import { documentoDe } from './leer-documento'
+import { cuadroDeRespuesta, documentoDe } from './leer-documento'
+import { opcionesDePermiso } from '../taller/permiso'
 
 const NOMBRE = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado', quieto: 'Quieto' } as const
 
@@ -23,8 +24,9 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const anadir = () => { const x = nueva.trim(); if (!x) return; onEtiquetar(t.id, [...etiquetas, x]); setNueva('') }
   const bloques = useMemo(() => documentoDe(linea ?? []), [linea])
   const asunto = asuntosDe([t], ahora)[0]
-  const trabaja = t.estado === 'trabajando' || t.estado === 'preparando'
-  const enviar = () => { const x = texto.trim(); if (!x) return; (trabaja ? onCorregir : onSeguir)(t.id, x); setTexto('') }
+  const cuadro = cuadroDeRespuesta(t.estado, t.motorNombre)
+  const trabaja = cuadro.corrige
+  const enviar = () => { const x = texto.trim(); if (!x || cuadro.bloqueado) return; (trabaja ? onCorregir : onSeguir)(t.id, x); setTexto('') }
 
   return (
     <article className="mx-auto grid max-w-[720px] content-start gap-6 px-8 py-8 max-md:px-4">
@@ -53,9 +55,9 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           </span>
           <p className="m-0 text-[15px] text-texto">{t.estado === 'esperando' ? t.permiso?.titulo : t.estado === 'error' ? t.error : asunto?.motivo}</p>
           <div className="flex flex-wrap gap-2">
-            {t.estado === 'esperando' && t.permiso?.opciones.map((o, i) => (
-              <button key={o.id} type="button" onClick={() => onResponder(t.id, o.id)}
-                className={cn('rounded-full px-4 py-1.5 text-[13px]', i === 0 ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>{o.nombre}</button>
+            {t.estado === 'esperando' && t.permiso && opcionesDePermiso(t.permiso.opciones).map((o) => (
+              <button key={o.id} type="button" onClick={() => onResponder(t.id, o.id)} title={o.pista}
+                className={cn('rounded-full px-4 py-1.5 text-[13px]', o.principal ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>{o.etiqueta}</button>
             ))}
             {t.estado !== 'esperando' && (
               <button type="button" onClick={() => onTaller(t.id)} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">
@@ -92,11 +94,10 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
       )}
 
       <div className="flex items-center gap-3 rounded-4 border border-linea bg-s1 px-4 py-3 focus-within:border-acento">
-        <input value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') enviar() }}
-          aria-label={trabaja ? `Corrige a ${t.motorNombre} mientras trabaja` : `Responde o encárgale algo más a ${t.motorNombre}`}
-          placeholder={trabaja ? `Corrige a ${t.motorNombre} sin parar su trabajo…` : `Responde, o encárgale algo más a ${t.motorNombre}…`}
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') enviar() }} disabled={cuadro.bloqueado}
+          aria-label={cuadro.etiqueta} placeholder={cuadro.pista}
           className="min-w-0 flex-1 bg-transparent text-[14.5px] text-texto outline-none placeholder:text-texto-3" />
-        <button type="button" onClick={enviar} disabled={!texto.trim()} aria-label="Enviar" className="grid size-8 place-items-center rounded-full bg-acento text-sobre-acento disabled:opacity-35"><ArrowUp className="size-4" /></button>
+        <button type="button" onClick={enviar} disabled={!texto.trim() || cuadro.bloqueado} aria-label="Enviar" className="grid size-8 place-items-center rounded-full bg-acento text-sobre-acento disabled:opacity-35"><ArrowUp className="size-4" /></button>
       </div>
     </article>
   )

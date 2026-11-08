@@ -1,6 +1,6 @@
 // En Oficio, Ctrl+, y la paleta («Ir a › Ajustes») no hacían nada: hablaban en los lugares de la interfaz clásica.
 import { describe, expect, it } from 'vitest'
-import { destinoEnOficio, lugaresEnOficio } from './ir-oficio'
+import { destinoEnOficio, lugaresEnOficio, seccionAlAbrir } from './ir-oficio'
 
 const conMemoria = [{ id: 'hoy' }, { id: 'mente', vista: 'esme.memoria' }, { id: 'escritos', vista: 'esme.tareas' }]
 
@@ -24,5 +24,13 @@ describe('ir a un lugar clásico estando en Oficio', () => {
   it('lo que Oficio no tiene no se ofrece en la paleta', () => {
     expect(lugaresEnOficio(conMemoria)).toEqual(['taller', 'memoria', 'tienda', 'ajustes'])
     expect(lugaresEnOficio([])).toEqual(['taller', 'tienda', 'ajustes'])
+  })
+})
+
+describe('abrir una tarea desde fuera de Oficio', () => {
+  it('va al Taller si se pide revisar, aplicar o relevar; si no, a su documento', () => {
+    expect(seccionAlAbrir({ taller: true })).toBe('__tarea')
+    expect(seccionAlAbrir({})).toBe('__doc')
+    expect(seccionAlAbrir({ taller: false })).toBe('__doc')
   })
 })

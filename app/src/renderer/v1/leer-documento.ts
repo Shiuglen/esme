@@ -36,3 +36,14 @@ export function documentoDe(linea: ItemLinea[]): Bloque[] {
   }
   return out.flatMap((b): Bloque[] => (b.tipo === 'escrito' ? (b.texto.trim() ? [{ ...b, texto: b.texto.trim() }] : []) : [b]))
 }
+
+// El cuadro de respuesta del documento. Mientras el motor espera tu permiso no lee mensajes: lo que escribías ahí se
+// perdía con un error («sigue trabajando»). Ahora el cuadro se queda quieto, con tu texto, y dice que primero decidas.
+export type Cuadro = { bloqueado: boolean; corrige: boolean; etiqueta: string; pista: string }
+export function cuadroDeRespuesta(estado: string, motor: string): Cuadro {
+  if (estado === 'esperando') return { bloqueado: true, corrige: false, etiqueta: 'Primero decide el permiso de arriba', pista: 'Primero decide arriba: permitir o rechazar' }
+  const corrige = estado === 'trabajando' || estado === 'preparando'
+  return corrige
+    ? { bloqueado: false, corrige, etiqueta: `Corrige a ${motor} mientras trabaja`, pista: `Corrige a ${motor} sin parar su trabajo…` }
+    : { bloqueado: false, corrige, etiqueta: `Responde o encárgale algo más a ${motor}`, pista: `Responde, o encárgale algo más a ${motor}…` }
+}

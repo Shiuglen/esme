@@ -24,3 +24,9 @@ export function lugaresEnOficio(secciones: readonly Pick<Seccion, 'id' | 'vista'
   const todos: SeccionId[] = ['inicio', 'conversacion', 'taller', 'memoria', 'uso', 'tienda', 'proyectos', 'ajustes']
   return todos.filter((id) => destinoEnOficio(id, secciones) !== null)
 }
+
+/** Una tarea abierta desde fuera de Oficio (un aviso, la paleta, «Revisar y aplicar»): se enseña su documento, o el
+ *  Taller si lo que se pide es revisar, aplicar o relevar. Antes las dos acababan en el documento: «Revisar y aplicar» y
+ *  «Ver quién puede seguir» rebotaban al mismo sitio y desde Oficio no se podía aplicar ni relevar. */
+export type Apertura = { id: string; n: number; taller?: boolean }
+export const seccionAlAbrir = (a: Pick<Apertura, 'taller'>): '__tarea' | '__doc' => (a.taller ? '__tarea' : '__doc')
