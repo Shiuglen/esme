@@ -66,12 +66,15 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
     <div role="dialog" aria-modal="true" aria-label="Te damos la bienvenida a Esme"
       className={cn('az-raiz fixed inset-0 z-40 grid place-items-center overflow-auto p-6 max-md:p-4', fase === 'montaje' ? 'az-abre' : 'bg-fondo')}>
       <style>{CSS}</style>
-      {fase !== 'fin' && (
-        <button type="button" onClick={saltar} aria-label="Saltar la bienvenida"
-          className="fixed top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-linea bg-s1/80 px-3 py-1.5 text-[12.5px] text-texto-2 backdrop-blur hover:text-texto">
-          Saltar<X className="size-3.5" />
-        </button>
-      )}
+      {/* La ventana no tiene marco: esta franja es su barra (se arrastra desde ella) y deja sitio a sus botones */}
+      <div className="barra-ventana fixed inset-x-0 top-0 z-10 flex h-12 items-center justify-end">
+        {fase !== 'fin' && (
+          <button type="button" onClick={saltar} aria-label="Saltar la bienvenida"
+            className="inline-flex items-center gap-1.5 rounded-full border border-linea bg-s1/80 px-3 py-1.5 text-[12.5px] text-texto-2 backdrop-blur hover:text-texto">
+            Saltar<X className="size-3.5" />
+          </button>
+        )}
+      </div>
 
       <div className="az-caja grid w-full max-w-[760px] content-start gap-7">
         <div className="flex items-center gap-4">
