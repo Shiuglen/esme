@@ -15,6 +15,7 @@ import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
 import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
+import { esDelConsejo, veredictosEfectivos } from './veredictos'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
 import { trazaDe, type Traza } from './traza'
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
@@ -65,7 +66,10 @@ export type OperacionesCopia = { crear: typeof crearCopia; cambios: typeof cambi
   parche: typeof parcheCopia; aplicar: typeof aplicarParche; commit: typeof commitCopia; exportar: typeof exportarCopia
   puntos: typeof puntosCopia; volver: typeof volverAlPunto }
 export type Aplicada = { cuando: number; modo: 'carpeta' | 'rama' | 'exportada'; ficheros: number; destino?: string; commit?: string }
-export type Veredicto = { ts: number; motor: string; modelo: string | null; exito: boolean; tarea?: string }
+/** Lo que el creador decidió de una tarea: aplicar o exportar es un sí, descartar un no y deshacer lo retira
+ *  (`retirado`). Lleva lo justo de la tarea para contarla aunque luego se borre: el motor, el modelo y la arena
+ *  (`null` = fue sola; sin la clave, es un veredicto de antes y no se sabe). */
+export type Veredicto = { ts: number; motor: string; modelo: string | null; exito: boolean; tarea?: string; arena?: string | null; retirado?: true }
 // El delta de uso real de un turno, para el Uso de la app: cada tarea levanta su historia.
 export type Anoto = { motorId: string; motorNombre: string; modelo: string | null; origen: 'taller' | 'arena'; tareaId: string; titulo: string
   delta: { entrada: number; salida: number; pensamiento: number }; coste?: { cantidad: number; moneda: string } }
@@ -535,7 +539,8 @@ export class Taller {
       throw e
     }
     if (r.temporizador) clearTimeout(r.temporizador)
-    if (!r.tarea.aplicada && r.tarea.turnos > 0) this.veredicto(r, false)
+    // El consejo revisa el trabajo de otra tarea: descartar a un revisor no es un «no» al motor.
+    if (!r.tarea.aplicada && r.tarea.turnos > 0 && !esDelConsejo(r.tarea.arena)) this.veredicto(r, false)
     await rm(this.archivoEventos(id), { force: true })
     await rm(this.archivoParche(id), { force: true })
     await rm(this.archivoTestigo(id), { force: true })
@@ -663,6 +668,8 @@ export class Taller {
     await rm(this.archivoParche(id), { force: true })
     r.tarea.aplicada = undefined
     this.cambio(r, true)
+    // Deshacer retira el «sí»: si la tarea sigue sin llevarse, no tiene veredicto (y si luego la descartas, es un «no»).
+    this.veredicto(r, false, true)
     return { ok: true }
   }
 
@@ -765,7 +772,9 @@ export class Taller {
   async veredictos(): Promise<Veredicto[]> {
     let texto = ''
     try { texto = await readFile(join(this.dir, 'veredictos.jsonl'), 'utf8') } catch { return [] }
-    return texto.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as Veredicto] } catch { return [] } })
+    const todos = texto.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as Veredicto] } catch { return [] } })
+    // Los efectivos (uno por tarea, sin lo retirado ni el consejo): es lo que leen el router y la mente.
+    return veredictosEfectivos(todos).filter((v) => !(v.tarea && esDelConsejo(this.registros.get(v.tarea)?.tarea.arena)))
   }
 
   /** Los oficios del equipo: los del creador si ha puesto los suyos, si no los de casa. */
@@ -837,9 +846,11 @@ export class Taller {
     return null
   }
 
-  private veredicto(r: Registro, exito: boolean): void {
-    // `tarea` es el id de la tarea: sin él, la curva del Taller sólo sabe el motor, no quién deliveró.
-    const v: Veredicto = { ts: this.ahora(), motor: r.tarea.motor, modelo: r.tarea.modelo, exito, tarea: r.tarea.id }
+  private veredicto(r: Registro, exito: boolean, retirado = false): void {
+    // `tarea` es el id de la tarea: sin él, la curva del Taller sólo sabe el motor, no quién entregó. La arena
+    // viaja también, porque descartar borra la tarea y sin ella la curva no sabría si fue sola o en arena.
+    const v: Veredicto = { ts: this.ahora(), motor: r.tarea.motor, modelo: r.tarea.modelo, exito, tarea: r.tarea.id,
+      arena: r.tarea.arena ?? null, ...(retirado ? { retirado: true as const } : {}) }
     try { mkdirSync(this.dir, { recursive: true }); appendFileSync(join(this.dir, 'veredictos.jsonl'), JSON.stringify(v) + '\n') } catch { /* no debe romper la operación */ }
     // Y la mente se lo apunta: lo que tú te quedas o descartas es la lección del equipo.
     void this.aprenderEquipo()

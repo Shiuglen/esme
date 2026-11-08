@@ -127,22 +127,43 @@ def carga(taller: Path) -> dict:
     return {"tareas": tareas, "veredictos": veredictos, "fallos": fallos}
 
 
-def _tarea_del_veredicto(v: dict, tareas: list[dict]) -> dict | None:
-    """Qué tarea entregó este veredicto: la que dice, o la que estaba abierta cuando llegó."""
-    if v.get("tarea"):
-        for t in tareas:
-            if t.get("id") == v["tarea"]:
-                return t
-    ts = v.get("ts")
-    if not isinstance(ts, (int, float)) or isinstance(ts, bool):
-        return None
+def _del_consejo(arena) -> bool:
+    """El consejo revisa el trabajo de otra tarea: su veredicto no dice nada del motor. Como `esDelConsejo`."""
+    return isinstance(arena, str) and (arena.startswith("consejo:") or arena.startswith("consejo-p:"))
+
+
+def _por_id(tareas: list[dict]) -> dict:
+    por_id: dict = {}
     for t in tareas:
-        ini = t.get("inicio") or 0
-        fin = t.get("fin")
-        fin = math.inf if fin is None else fin
-        if ini <= ts <= fin:
-            return t
-    return None
+        por_id.setdefault(t.get("id"), t)
+    return por_id
+
+
+def _tarea_del_veredicto(v: dict, por_id: dict) -> dict | None:
+    """La tarea que dice el veredicto, si sigue ahí. No se adivina por la hora: el veredicto llega al aplicar o
+    descartar, siempre después de que la tarea acabe, y una ventana de tiempo sólo encontraba tareas ajenas."""
+    return por_id.get(v["tarea"]) if v.get("tarea") else None
+
+
+def veredictos_efectivos(tareas: list[dict], veredictos: list[dict]) -> list[dict]:
+    """Los que cuentan, como `veredictosEfectivos` de la app: uno por tarea (el último), sin lo retirado al
+    deshacer y sin el consejo (también el de antes, que aún no llevaba su arena)."""
+    ultimo: dict = {}
+    for i, v in enumerate(veredictos):
+        if v.get("tarea"):
+            ultimo[v["tarea"]] = i
+    por_id = _por_id(tareas)
+    salida = []
+    for i, v in enumerate(veredictos):
+        if v.get("retirado") or _del_consejo(v.get("arena")):
+            continue
+        if v.get("tarea") and ultimo.get(v["tarea"]) != i:
+            continue
+        t = _tarea_del_veredicto(v, por_id)
+        if t and _del_consejo(t.get("arena")):
+            continue
+        salida.append(v)
+    return salida
 
 
 def _caja(nombre: str) -> dict:
@@ -154,6 +175,8 @@ def _caja(nombre: str) -> dict:
 def _por_campo(tareas: list[dict], veredictos: list[dict], campo: str) -> list[dict]:
     """Las tareas agrupadas por un campo (el motor o el modelo) con lo que rindieron."""
     grupos: dict[str, dict] = {}
+    veredictos = veredictos_efectivos(tareas, veredictos)
+    por_id = _por_id(tareas)
 
     def caja(nombre: str) -> dict:
         return grupos.setdefault(nombre, _caja(nombre))
@@ -178,14 +201,12 @@ def _por_campo(tareas: list[dict], veredictos: list[dict], campo: str) -> list[d
         b["ficheros"] += int((t.get("cambios") or {}).get("ficheros") or 0)
 
     con_veredicto: set = set()
+    # Si la tarea ya no está (descartar la borra), el veredicto sigue siendo del motor (o modelo) que lo apuntó.
     for v in veredictos:
-        t = _tarea_del_veredicto(v, tareas)
-        if not t:
-            continue
-        b = grupos.get(t.get(campo) or "desconocido")
-        if not b:
-            continue
-        con_veredicto.add(t.get("id"))
+        t = _tarea_del_veredicto(v, por_id)
+        b = caja((t.get(campo) if t else v.get(campo)) or "desconocido")
+        if t:
+            con_veredicto.add(t.get("id"))
         b["veredictos"] += 1
         if v.get("exito"):
             b["aciertos"] += 1
@@ -210,8 +231,9 @@ def _por_campo(tareas: list[dict], veredictos: list[dict], campo: str) -> list[d
 def curva_de(datos: dict) -> dict:
     """La curva, calculada de lo que ya está en disco. La misma forma que la app."""
     tareas = datos.get("tareas") or []
-    veredictos = datos.get("veredictos") or []
+    veredictos = veredictos_efectivos(tareas, datos.get("veredictos") or [])
     fallos = datos.get("fallos") or []
+    por_id = _por_id(tareas)
 
     # 1. La curva: aciertos por día. La etiqueta es del creador (aplicar = sí, descartar = no).
     por_dia: dict[str, dict] = {}
@@ -236,7 +258,7 @@ def curva_de(datos: dict) -> dict:
         coste = 0.0
         tareas_aplicadas = 0
         for v in aplicadas:
-            t = _tarea_del_veredicto(v, tareas)
+            t = _tarea_del_veredicto(v, por_id)
             if not t:
                 continue
             tareas_aplicadas += 1
@@ -270,10 +292,11 @@ def curva_de(datos: dict) -> dict:
         tokens[0] += int(uso.get("entrada") or 0) + int(uso.get("salida") or 0)
         tokens[1] += 1
     for v in veredictos:
-        t = _tarea_del_veredicto(v, tareas)
-        if not t:
+        t = _tarea_del_veredicto(v, por_id)
+        # Sin la tarea, lo dice el veredicto; uno de antes, sin la clave `arena`, no se sabe y no se cuenta.
+        if not t and "arena" not in v:
             continue
-        nombre = "arena" if t.get("arena") else "solas"
+        nombre = "arena" if (t.get("arena") if t else v.get("arena")) else "solas"
         g = grupos.setdefault(nombre, {"grupo": nombre, "tareas": 0, "veredictos": 0, "aciertos": 0,
                                        "aciertosPorVeredicto": 0, "tokensPorTarea": 0})
         g["veredictos"] += 1
