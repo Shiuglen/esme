@@ -55,6 +55,7 @@ export function vistaFuera(causa: Causa | undefined): VistaFuera {
   switch (causa) {
     case 'caducado': return { titulo: 'Se acabó el tiempo', texto: 'Pasaron diez minutos sin confirmarlo en el navegador. Vuelve a intentarlo: es un momento.', boton: 'Volver a intentarlo', tono: 'atencion' }
     case 'denegado': return { titulo: 'No se conectó', texto: 'En el navegador dijiste que no a este equipo. Si fue sin querer, vuelve a intentarlo.', boton: 'Volver a intentarlo', tono: 'atencion' }
+    case 'anulada': return { titulo: 'No llegó a conectarse', texto: 'Lo aprobaste, pero saliste de tu cuenta en el navegador antes de que Esme entrara. Vuelve a intentarlo y no salgas hasta que Esme diga que ha entrado.', boton: 'Volver a intentarlo', tono: 'atencion' }
     case 'revocada': return { titulo: 'Tu sesión se cerró', texto: 'Se cerró desde otro sitio (por ejemplo, con «Cerrar en todos» en la web) o caducó. Lo tuyo sigue aquí, entero; vuelve a entrar para recibir las versiones.', boton: 'Volver a entrar', tono: 'atencion' }
     case 'otro-faro': return { titulo: 'Tu sesión es de otro Faro', texto: 'Cambiaste la dirección del Faro y tu sesión era del anterior. Entra en este con tu cuenta.', boton: 'Entrar en este Faro', tono: 'atencion' }
     case 'no-revocada': return { titulo: 'Has salido', texto: 'En este equipo ya no hay sesión, pero el Faro no respondió. Si quieres asegurarte, ciérrala desde la web.', boton: 'Entrar otra vez', tono: 'atencion', sesiones: true }

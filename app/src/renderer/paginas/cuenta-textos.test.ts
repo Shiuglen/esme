@@ -84,6 +84,12 @@ describe('fuera de la cuenta, según por qué', () => {
     expect(vistaFuera('no-revocada')).toMatchObject({ titulo: 'Has salido', sesiones: true })
     expect(vistaFuera('rechazado').tono).toBe('peligro')
   })
+  it('saliste de tu cuenta en el navegador antes de que Esme entrara: no es un «no», se vuelve a intentar sin salir', () => {
+    const v = vistaFuera('anulada')
+    expect(v).toMatchObject({ titulo: 'No llegó a conectarse', boton: 'Volver a intentarlo', tono: 'atencion' })
+    expect(v.texto).toMatch(/no salgas/)
+    expect(v.texto).not.toMatch(/dijiste que no/i)
+  })
 })
 
 describe('entrar con un clic', () => {

@@ -89,6 +89,20 @@ describe('entrar desde la app (RFC 8628)', () => {
       expect(m.guardado.v).toBeUndefined()
     }
   })
+  it('si al aprobarlo cerraste la sesión del navegador, no te dice que dijiste que no: cuenta lo que pasó con la frase del Faro', async () => {
+    const frase = 'La sesión del navegador que lo aprobó se cerró antes de que Esme entrara: vuelve a conectarla.'
+    const m = montar({ rutas: { '/v1/dispositivo/codigo': () => json(200, CODIGO), '/v1/dispositivo/token': () => json(400, { error: 'access_denied', motivo: 'sesion-cerrada', mensaje: frase }) } })
+    await m.cuenta.entrar(); await m.cuenta.enCurso()
+    const v = m.cuenta.vista()
+    expect(v).toMatchObject({ estado: 'fuera', aviso: frase, causa: 'anulada' })
+    expect(JSON.stringify(v)).not.toMatch(/dijiste que no/i)
+    expect(m.guardado.v).toBeUndefined()
+  })
+  it('anulada sin frase del Faro: lo cuenta igual con la suya', async () => {
+    const m = montar({ rutas: { '/v1/dispositivo/codigo': () => json(200, CODIGO), '/v1/dispositivo/token': () => json(400, { error: 'access_denied', motivo: 'sesion-cerrada' }) } })
+    await m.cuenta.entrar(); await m.cuenta.enCurso()
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: expect.stringMatching(/saliste de tu cuenta/i), causa: 'anulada' })
+  })
   it('deja de sondear cuando pasa el tiempo del código, aunque el Faro no lo diga', async () => {
     const m = montar({ rutas: { '/v1/dispositivo/codigo': () => json(200, { ...CODIGO, expires_in: 12 }), '/v1/dispositivo/token': () => json(400, { error: 'authorization_pending' }) } })
     await m.cuenta.entrar(); await m.cuenta.enCurso()

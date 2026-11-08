@@ -59,10 +59,11 @@ export function guardadoDeSesion(llavero: Guardado, seguro: boolean): SesionAlAr
 }
 
 /** Por qué se está como se está, para que la ventana lo cuente con su forma (la frase va en `aviso`):
- *  caducado (el código pasó de tiempo) · denegado (dijiste que no en el navegador) · revocada (la sesión se cerró desde
+ *  caducado (el código pasó de tiempo) · denegado (dijiste que no en el navegador) · anulada (lo aprobaste, pero saliste
+ *  de tu cuenta en el navegador antes de que Esme entrara: el Faro lo anula) · revocada (la sesión se cerró desde
  *  otro sitio o caducó) · otro-faro (tu sesión es de otro servidor) · no-revocada (saliste, pero el Faro no se enteró) ·
  *  sin-red (no se llega al Faro; lo tuyo sigue) · rechazado (el Faro dijo que no por otra razón). */
-export type Causa = 'caducado' | 'denegado' | 'revocada' | 'otro-faro' | 'no-revocada' | 'sin-red' | 'rechazado'
+export type Causa = 'caducado' | 'denegado' | 'anulada' | 'revocada' | 'otro-faro' | 'no-revocada' | 'sin-red' | 'rechazado'
 
 /** Lo que ve la ventana: nunca un token. `sinLlavero`: este sistema no tiene llavero de verdad, así que la sesión vive
  *  solo en memoria y dura hasta que cierres Esme (la ventana lo cuenta en una frase). */
@@ -96,6 +97,7 @@ const SIN_FARO = 'Aún no hay Faro: escribe su dirección para poder entrar.'
 const SIN_RED = 'Ahora no se llega al Faro: lo tuyo sigue funcionando y la cuenta se pone al día cuando vuelva.'
 const NO_ENTIENDE = 'El Faro respondió algo que esta versión de Esme no entiende.'
 const CADUCO = 'El código caducó antes de que lo confirmaras: pide otro.'
+const ANULADA = 'Saliste de tu cuenta en el navegador antes de que Esme terminara de entrar: vuelve a conectarla.'
 const SESION_PERDIDA = 'Tu sesión se cerró (desde otro sitio, o caducó). Vuelve a entrar.'
 const CADUCO_NAVEGADOR = 'Pasaron diez minutos sin que lo confirmaras en el navegador: vuelve a pulsar «Entrar».'
 const NO_ESCUCHA = 'Este equipo no puede recibir la vuelta del navegador: entra con un código.'
@@ -259,6 +261,9 @@ export function crearCuenta(d: {
       if (error === 'authorization_pending') continue
       if (error === 'slow_down' || r.status === 429) { intervalo += 5; continue }   // RFC 8628 §3.5: cinco segundos más, para siempre
       if (r.status >= 500) continue
+      // El Faro dice access_denied también cuando la sesión del navegador que lo aprobó se cerró antes del canje; entonces
+      // trae motivo «sesion-cerrada» y su frase. No es un «no» tuyo, y decírtelo así te haría dudar de lo que pulsaste.
+      if (error === 'access_denied' && texto(c?.motivo) === 'sesion-cerrada') return terminar(miGen, fraseDe(c, ANULADA), 'anulada')
       if (error === 'access_denied') return terminar(miGen, 'Dijiste que no desde el navegador: este equipo no ha entrado.', 'denegado')
       if (error === 'expired_token') return terminar(miGen, CADUCO, 'caducado')
       return terminar(miGen, fraseDe(c, `El Faro no dejó entrar a este equipo (${error || r.status}).`), 'rechazado')
