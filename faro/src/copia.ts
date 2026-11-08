@@ -1,20 +1,25 @@
 // La copia de seguridad del Faro, con el servidor en marcha: la base con la copia en línea de SQLite (una foto
-// coherente aunque alguien esté entrando en ese momento), el secreto, las llaves de versiones y los instaladores.
+// coherente aunque alguien esté entrando en ese momento), el secreto, las llaves de versiones (de donde las lee el
+// Faro: FARO_LLAVES_VERSIONES) y los instaladores.
 // Se comprueba al terminar (integrity_check y que se abre); una copia que no se ha probado no es una copia.
+// Cada fichero llega al disco antes de que la copia diga que está hecha, y copia.json, lo último, es la marca de copia
+// entera: una carpeta sin él no es una copia. Si la copia falla, no deja nada (ni la carpeta, si la creó ella).
 // Contiene el secreto del servidor: se guarda como se guardaría la propia carpeta de datos. La llave privada de los
 // tokens no viaja: quien se lleve una copia no puede fabricar tokens, y un Faro restaurado crea otra al arrancar (los
 // tokens viven 10 minutos, así que nadie lo nota: la app renueva el suyo con su refresco).
 // Sitio que necesita: en la carpeta de datos, lo que ocupa la base (ahí se prepara sin la privada); en el destino, la
 // base y los instaladores. Si no lo hay, lo dice antes de empezar, con cuánto hace falta y dónde.
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
+import { leerPems } from './config.ts'
 import type { Ctx } from './contexto.ts'
 import type { Base } from './db/base.ts'
+import { aDisco, escribirADisco } from './nucleo/disco.ts'
 import { tamano } from './web/vistas/plantilla.ts'
 
-export type Copia = { carpeta: string; usuarios: number; versiones: number; ficheros: number; esquema: number; sha256: string }
+export type Copia = { carpeta: string; usuarios: number; versiones: number; ficheros: number; llavesVersiones: number; esquema: number; sha256: string }
 
 /** La base a medias en la carpeta de destino: no se llama faro.db hasta que está entera y sin la privada. */
 const PARCIAL = '.faro.db.parcial'
@@ -35,9 +40,23 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
   const origen = join(ctx.config.datos, 'ficheros')
   const conFicheros = o.conFicheros !== false && existsSync(origen)
   comprobarSitio(ctx.config.datos, destino, ocupaBase(ctx.db), conFicheros ? ocupanFicheros(origen) : 0)
+  // Si falla, se quita lo que puso (y la carpeta, si la creó): una carpeta a medias, o vacía, con nombre de copia la
+  // contaría como copia quien cuente carpetas, como la retención de cada noche. Solo lo suyo: lo que ya estaba no se toca.
+  const nueva = !existsSync(destino)
+  const puesto: string[] = []
   mkdirSync(destino, { recursive: true, mode: 0o700 })
-  chmodSync(destino, 0o700)
+  try {
+    chmodSync(destino, 0o700)
+    return await copiar(ctx, destino, conFicheros ? origen : null, puesto)
+  } catch (e) {
+    for (const p of puesto.reverse()) rmSync(p, { recursive: true, force: true })
+    if (nueva) try { rmdirSync(destino) } catch { /* algo más entró ahí: eso no es de la copia */ }
+    throw e
+  }
+}
 
+/** La copia en sí. Cada cosa que pone en el destino la apunta en `puesto`, para quitarla si falla. */
+async function copiar(ctx: Ctx, destino: string, origen: string | null, puesto: string[]): Promise<Copia> {
   const base = join(destino, 'faro.db')
   const temporal = join(ctx.config.datos, `.copia-${process.pid}-${randomBytes(6).toString('hex')}.db`)
   const llegando = join(destino, PARCIAL)
@@ -57,8 +76,10 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
       sola.prepare(`update llaves_jwt set privada = '', retirada_en = coalesce(retirada_en, ?)`).run(ctx.ahora())
       // Y de aquí, compactada, derecha al destino (VACUUM INTO): lo grueso se escribe allí y no en la carpeta de datos,
       // y como solo lleva lo vivo del temporal ya limpio, la privada no llega ni en páginas libres, tampoco a medias.
-      // Nace 0600: SQLite no cambia el modo de un fichero que ya existe, y su diario copia el de la base.
+      // Nace 0600: SQLite no cambia el modo de un fichero que ya existe, y su diario copia el de la base. Se apunta
+      // después de crearlo: si ya estaba, es de otra copia que escribe ahí, y no se toca.
       writeFileSync(llegando, '', { mode: 0o600, flag: 'wx' })
+      puesto.push(llegando, `${llegando}-journal`)
       sola.prepare('vacuum into ?').run(llegando)
     } finally {
       sola.close()
@@ -66,54 +87,69 @@ export async function hacerCopia(ctx: Ctx, destino: string, o: { conFicheros?: b
     // VACUUM INTO no llama a fsync: sin esto, un corte de luz justo después puede dejar una faro.db a medias que parece
     // buena (el nombre ya cambió y los bytes aún no estaban en el disco).
     aDisco(llegando)
+    puesto.push(base)
     renameSync(llegando, base)
-  } catch (e) {
-    for (const f of ['', '-journal']) rmSync(`${llegando}${f}`, { force: true })
-    throw e
   } finally {
     for (const f of ['', '-journal', '-wal', '-shm']) rmSync(`${temporal}${f}`, { force: true })
   }
-  writeFileSync(join(destino, 'secreto'), `${ctx.secreto}\n`, { mode: 0o600 })
-  const pem = join(ctx.config.datos, 'llaves-versiones.pem')
-  if (existsSync(pem)) cpSync(pem, join(destino, 'llaves-versiones.pem'))
+  const secreto = join(destino, 'secreto')
+  puesto.push(secreto)
+  escribirADisco(secreto, `${ctx.secreto}\n`)
+  // Las llaves de versiones, de donde las lee el Faro: si FARO_LLAVES_VERSIONES las pone en otro sitio, unas que
+  // queden en la carpeta de datos ya no son las suyas (quizá una que se quitó) y no viajan. En la copia, con el nombre
+  // de siempre: restaurar es dejarlas en la carpeta de datos, donde las busca un Faro sin FARO_LLAVES_VERSIONES.
+  let llavesVersiones = 0
+  if (existsSync(ctx.config.rutaLlavesVersiones)) {
+    const pem = readFileSync(ctx.config.rutaLlavesVersiones, 'utf8')
+    llavesVersiones = leerPems(pem).length
+    const copiaPem = join(destino, 'llaves-versiones.pem')
+    puesto.push(copiaPem)
+    escribirADisco(copiaPem, pem)
+  }
 
   let ficheros = 0
-  if (conFicheros) {
+  if (origen) {
     // Los instaladores se guardan por su sha512 y no cambian nunca: copiarlos es copiar, sin fotos ni bloqueos.
-    cpSync(origen, join(destino, 'ficheros'), { recursive: true })
-    chmodSync(join(destino, 'ficheros'), 0o700)
-    ficheros = readdirSync(origen).length
+    const copiaFicheros = join(destino, 'ficheros')
+    puesto.push(copiaFicheros)
+    mkdirSync(copiaFicheros, { mode: 0o700 })
+    chmodSync(copiaFicheros, 0o700)
+    for (const e of readdirSync(origen, { withFileTypes: true })) {
+      if (!e.isFile()) continue
+      copyFileSync(join(origen, e.name), join(copiaFicheros, e.name))
+      aDisco(join(copiaFicheros, e.name))
+      ficheros++
+    }
+    aDisco(copiaFicheros, { carpeta: true })
   }
 
   // La prueba: la copia se abre sola, está entera y dice lo mismo que la base de la que salió.
   const copia = new DatabaseSync(base, { readOnly: true })
+  let resumen: Copia
   try {
     const integridad = copia.prepare('pragma integrity_check').get() as { integrity_check: string }
     if (integridad.integrity_check !== 'ok') throw new Error(`La copia no está entera: ${integridad.integrity_check}`)
     const cuenta = (t: string) => (copia.prepare(`select count(*) as n from ${t}`).get() as { n: number }).n
-    const resumen = {
+    resumen = {
       carpeta: destino,
       usuarios: cuenta('usuarios'),
       versiones: cuenta('versiones'),
       ficheros,
+      llavesVersiones,
       esquema: (copia.prepare('select version from esquema').get() as { version: number }).version,
       sha256: createHash('sha256').update(readFileSync(base)).digest('hex'),
     }
-    writeFileSync(join(destino, 'copia.json'), `${JSON.stringify({ ...resumen, hecha: new Date(ctx.ahora()).toISOString(), faro: ctx.config.url }, null, 2)}\n`, { mode: 0o600 })
-    // Y la carpeta, para que los nombres nuevos (faro.db, secreto, copia.json) también estén en el disco.
-    aDisco(destino, { carpeta: true })
-    return resumen
   } finally {
     copia.close()
   }
-}
-
-/** Lleva al disco lo escrito en un fichero, o los nombres de una carpeta. Si el disco falla con el fichero, la copia
- *  falla. Una carpeta no se puede abrir así en todos los sistemas: ahí no hace nada. */
-function aDisco(ruta: string, o: { carpeta?: boolean } = {}) {
-  let fd: number
-  try { fd = openSync(ruta, 'r') } catch (e) { if (o.carpeta) return; throw e }
-  try { fsyncSync(fd) } catch (e) { if (!o.carpeta) throw e } finally { closeSync(fd) }
+  // copia.json es la marca de copia entera: llega cuando lo demás, nombres incluidos, ya está en el disco. Y luego su
+  // nombre.
+  aDisco(destino, { carpeta: true })
+  const marca = join(destino, 'copia.json')
+  puesto.push(marca)
+  escribirADisco(marca, `${JSON.stringify({ ...resumen, hecha: new Date(ctx.ahora()).toISOString(), faro: ctx.config.url }, null, 2)}\n`)
+  aDisco(destino, { carpeta: true })
+  return resumen
 }
 
 /** La carpeta de destino tiene que estar vacía: la copia no pisa nada. Lo único que recoge es lo que deja ahí una copia

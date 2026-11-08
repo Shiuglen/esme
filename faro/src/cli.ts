@@ -167,7 +167,9 @@ function contarCuentasTocadas(ctx: Ctx, usuario: string) {
 function contexto(): { config: Config; ctx: Ctx } {
   let config: Config
   try { config = leerConfig(process.env) } catch (e) { return fallar(t`La configuración no vale: ${mensaje(e)}`) }
-  return { config, ctx: crearContexto(config) }
+  // Lo que impide abrir la carpeta de datos (un secreto que no vale, una base que no se abre) se dice sin más: es para
+  // quien restaura o configura, no un fallo del programa.
+  try { return { config, ctx: crearContexto(config) } } catch (e) { return fallar(t`El Faro no puede abrir su carpeta de datos (${config.datos}): ${mensaje(e)}`) }
 }
 
 function iniciar() {
@@ -326,9 +328,13 @@ function main(argv: string[]) {
     }
     case 'copia': {
       if (!o.a) return fallar(t`Falta --a <carpeta> (una carpeta nueva o vacía, mejor en otro disco).`)
-      const { ctx } = contexto()
+      const { config, ctx } = contexto()
       return hacerCopia(ctx, o.a, { conFicheros: !o['sin-ficheros'] })
-        .then((r) => decir(t`Copia hecha y comprobada en ${r.carpeta}: ${cuantos(r.usuarios, 'cuenta', 'cuentas')}, ${cuantos(r.versiones, 'versión', 'versiones')} y ${cuantos(r.ficheros, 'instalador', 'instaladores')} (base sha256 ${r.sha256.slice(0, 16)}…).`))
+        .then((r) => {
+          decir(t`Copia hecha y comprobada en ${r.carpeta}: ${cuantos(r.usuarios, 'cuenta', 'cuentas')}, ${cuantos(r.versiones, 'versión', 'versiones')}, ${cuantos(r.ficheros, 'instalador', 'instaladores')} y ${cuantos(r.llavesVersiones, 'llave de versiones', 'llaves de versiones')} (base sha256 ${r.sha256.slice(0, 16)}…).`)
+          // Un Faro sin llaves de versiones vale, pero uno restaurado de esta copia no podrá publicar: que se sepa hoy.
+          if (!r.llavesVersiones) avisar(t`Ojo: la copia no lleva llaves de versiones (no hay ninguna en ${config.rutaLlavesVersiones}): un Faro restaurado con ella no podrá publicar versiones hasta que se las pongas.`)
+        })
         .catch((e: unknown) => fallar(t`La copia no se hizo: ${mensaje(e)}`))
         .finally(() => ctx.db.close())
     }
