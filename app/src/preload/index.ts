@@ -177,6 +177,10 @@ contextBridge.exposeInMainWorld('daimon', {
     onAgenda: (fn: (l: unknown) => void) => on('taller:agenda', (l) => fn(l)),
   },
   agents: { list: () => ipcRenderer.invoke('agents:list') },
+  prueba: {
+    estado: () => ipcRenderer.invoke('prueba:estado'), activar: () => ipcRenderer.invoke('prueba:activar'),
+    desactivar: () => ipcRenderer.invoke('prueba:desactivar'), mostrar: () => ipcRenderer.invoke('prueba:mostrar'),
+  },
   pty: {
     spawn: (p: unknown) => ipcRenderer.invoke('pty:spawn', p),
     write: (id: string, d: string) => ipcRenderer.send('pty:write', id, d),

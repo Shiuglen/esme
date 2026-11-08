@@ -9,20 +9,24 @@ import { cn } from '../lib/cn'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import type { ResultadoEncargo } from '../lib/bridge'
 import { palabra, type CaracterOficio } from './caracter-oficio'
-import { eleccionArranque, siguiente, type Fase } from './arranque-logica'
+import { eleccionArranque, faltaCarpeta, siguiente, TAREA_SIN_FICHEROS, type Fase } from './arranque-logica'
 import { leerPropuesta } from './plantilla-propuesta'
 import { guardarBienvenida, guardarPlantilla } from './interfaz'
 import { Personaje } from './Personaje'
 import type { PlantillaCasa } from './plantillas-casa'
 import { DONDE_CLAVES } from '../../main/donde-claves'
+import { CasillaRegistro } from './RegistroPrueba'
 
 /** Dónde trabajarán las tareas: la carpeta de la persona (en una copia aislada) o, con null, una carpeta nueva y vacía. */
 export type CarpetaDeTrabajo = { ruta: string | null; elegir(): void; nueva(): void }
 
-export function Arranque({ plantillas, plantilla, caracter, motores, escritorio = true, carpeta, onEncargar, onTienda, onMotores, onTerminar, onProponer, onPlantillaLocal, faseInicial = 'hola' }: {
+export function Arranque({ plantillas, plantilla, caracter, motores, escritorio = true, carpeta, onEncargar, onVer, onTienda, onMotores, onTerminar, onProponer, onPlantillaLocal, faseInicial = 'hola' }: {
   plantillas: PlantillaCasa[]; plantilla: PlantillaCasa; caracter: CaracterOficio; motores: number | null; escritorio?: boolean; carpeta?: CarpetaDeTrabajo
   /** Encarga de verdad: «Encargada» solo se dice si el Taller la aceptó. */
-  onEncargar(texto: string): Promise<ResultadoEncargo>; onTienda(): void; onMotores(): void; onTerminar(): void; faseInicial?: Fase
+  onEncargar(texto: string): Promise<ResultadoEncargo>
+  /** Abre la tarea recién encargada: el primer resultado se ve llegar ahí mismo, sin ir a buscarlo a Hoy. */
+  onVer?(id: string): void
+  onTienda(): void; onMotores(): void; onTerminar(): void; faseInicial?: Fase
   onProponer?(descripcion: string): Promise<string>
   onPlantillaLocal?(local: PlantillaCasa): void
 }) {
@@ -34,6 +38,9 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
   const encargar = async () => {
     setEnvio('enviando')
     const r = await onEncargar(texto.trim()).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }))
+    // Encargada: la bienvenida acaba y se abre la tarea, que es donde llega su respuesta (antes decía «La verás en Hoy»
+    // y había que salir, buscarla y abrirla; el 8-nov eran dos clics más, con «Terminó sin cambios» por toda pista).
+    if (r.ok && onVer) { guardarBienvenida(); onVer(r.id); return }
     setEnvio(r.ok ? 'hecha' : { error: r.error })
   }
   const [proponiendo, setProponiendo] = useState(false)
@@ -60,18 +67,23 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
     } catch { setAvisoProp('No pude proponer una plantilla ahora mismo; elige una de arriba.') }
     finally { setProponiendo(false) }
   }
+  const puedeEncargar = motores !== null && motores > 0 && !encargada
+  const sinCarpeta = !!carpeta && faltaCarpeta(texto, carpeta.ruta)
   const gesto = fase === 'montaje' || encargada ? 'celebra' : fase === 'oficio' || fase === 'tarea' ? 'asoma' : 'respira'
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Te damos la bienvenida a Esme"
       className={cn('az-raiz fixed inset-0 z-40 grid place-items-center overflow-auto p-6 max-md:p-4', fase === 'montaje' ? 'az-abre' : 'bg-fondo')}>
       <style>{CSS}</style>
-      {fase !== 'fin' && (
-        <button type="button" onClick={saltar} aria-label="Saltar la bienvenida"
-          className="fixed top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-linea bg-s1/80 px-3 py-1.5 text-[12.5px] text-texto-2 backdrop-blur hover:text-texto">
-          Saltar<X className="size-3.5" />
-        </button>
-      )}
+      {/* La ventana no tiene marco: esta franja es su barra (se arrastra desde ella) y deja sitio a sus botones */}
+      <div className="barra-ventana fixed inset-x-0 top-0 z-10 flex h-12 items-center justify-end">
+        {fase !== 'fin' && (
+          <button type="button" onClick={saltar} aria-label="Saltar la bienvenida"
+            className="inline-flex items-center gap-1.5 rounded-full border border-linea bg-s1/80 px-3 py-1.5 text-[12.5px] text-texto-2 backdrop-blur hover:text-texto">
+            Saltar<X className="size-3.5" />
+          </button>
+        )}
+      </div>
 
       <div className="az-caja grid w-full max-w-[760px] content-start gap-7">
         <div className="flex items-center gap-4">
@@ -124,6 +136,7 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
                 <ul className="m-0 grid list-none gap-1 p-0">{caracter.equipo.map((m) => <li key={m.id} className="text-[13.5px] text-texto-2"><span className="text-texto">{m.nombre}</span> · {m.rol}</li>)}</ul>
               </div>
             </div>
+            <CasillaRegistro />
             <button type="button" onClick={() => avanzar(siguiente('montaje'))} className="inline-flex items-center gap-2 justify-self-start rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento">
               Y ahora, tu primera tarea<ArrowRight className="size-4" />
             </button>
@@ -155,10 +168,20 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
             ) : typeof envio === 'object' ? (
               <p role="alert" className="m-0 text-[14px] text-peligro">No se pudo encargar: {envio.error}</p>
             ) : null}
-            <div className="flex gap-2">
-              {motores !== null && motores > 0 && !encargada && (
+            {puedeEncargar && sinCarpeta && carpeta && envio !== 'enviando' && (
+              <div role="note" className="grid gap-2.5 rounded-4 border border-acento/40 bg-acento/5 p-4">
+                <p className="m-0 max-w-[62ch] text-[14px] leading-relaxed text-texto">Esta tarea lee tus ficheros y, sin carpeta, trabajaría en una vacía. Elige su carpeta: Esme trabaja en una copia y no cambia nada hasta que apliques.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={carpeta.elegir} className="inline-flex items-center gap-2 rounded-full bg-acento px-4 py-1.5 text-[13.5px] font-medium text-sobre-acento"><FolderOpen className="size-4" />Elegir carpeta…</button>
+                  <button type="button" onClick={() => setTexto(TAREA_SIN_FICHEROS)} className="rounded-full border border-linea px-4 py-1.5 text-[13.5px] text-texto hover:bg-s2">Mejor, una tarea sin ficheros</button>
+                </div>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {puedeEncargar && (
                 <button type="button" disabled={texto.trim().length < 10 || envio === 'enviando'} onClick={() => void encargar()}
-                  className="rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento disabled:opacity-40">{envio === 'enviando' ? 'Encargando…' : typeof envio === 'object' ? 'Volver a intentarlo' : 'Encargar'}</button>
+                  className={cn('rounded-full px-5 py-2.5 text-[14px] disabled:opacity-40', sinCarpeta ? 'border border-linea text-texto hover:bg-s2' : 'bg-acento font-medium text-sobre-acento')}>
+                  {envio === 'enviando' ? 'Encargando…' : typeof envio === 'object' ? 'Volver a intentarlo' : sinCarpeta ? 'Encargar sin carpeta' : 'Encargar'}</button>
               )}
               <button type="button" onClick={saltar} className={cn('inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[14px]', encargada ? 'bg-acento font-medium text-sobre-acento' : 'text-texto-2 hover:text-texto')}>
                 {encargada ? 'Entrar' : 'Entrar sin tarea'}<ArrowRight className="size-4" />

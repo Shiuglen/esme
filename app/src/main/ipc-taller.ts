@@ -34,6 +34,7 @@ import { servirCopia, type Servidor } from './taller/vista-previa'
 import { accesoValido } from './taller/acceso'
 import { carpetaValida } from './taller/carpeta'
 import { DONDE_CLAVES, SIN_MOTOR_TALLER } from './donde-claves'
+import { registroDeLaPrueba } from './ipc-prueba'
 import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
 
 export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
@@ -349,6 +350,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     alAnotar: (a) => anotarConsumo({ ts: Date.now(), proveedor: a.motorId, modelo: a.modelo ?? a.motorNombre, entrada: a.delta.entrada,
       salida: a.delta.salida + a.delta.pensamiento, origen: a.origen, tarea: a.tareaId, titulo: a.titulo,
       ...(a.coste ? { costeDirecto: { cantidad: a.coste.cantidad, moneda: a.coste.moneda } } : {}) }),
+    // La prueba de la v1: lanzar, aplicar, deshacer, relevo y fallos, en el registro local si el probador lo encendió
+    alHecho: (h) => registroDeLaPrueba().anotar(h),
   })
   taller = t
   listo = t.cargar().then(() => true, (e) => { console.error('[taller] no cargó:', mensaje(e)); return false })

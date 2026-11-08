@@ -1,0 +1,13 @@
+{"v":1,"t":"2026-11-09T08:00:00.000Z","dia":"2026-11-09","tipo":"activar"}
+{"v":1,"t":"2026-11-09T08:00:01.000Z","dia":"2026-11-09","tipo":"abrir"}
+{"v":1,"t":"2026-11-09T08:01:00.000Z","dia":"2026-11-09","tipo":"lanzar","tarea":"car00001","motor":"opencode"}
+{"v":1,"t":"2026-11-09T08:05:00.000Z","dia":"2026-11-09","tipo":"fallo","tarea":"car00001","motor":"opencode","clase":"cuota"}
+{"v":1,"t":"2026-11-09T08:05:01.000Z","dia":"2026-11-09","tipo":"relevo","tarea":"car00002","de":"car00001","motor":"claude","como":"automático"}
+{"v":1,"t":"2026-11-09T08:20:00.000Z","dia":"2026-11-09","tipo":"aplicar","tarea":"car00002","motor":"claude","ficheros":4}
+{"v":1,"t":"2026-11-10T09:00:00.000Z","dia":"2026-11-10","tipo":"abrir"}
+{"v":1,"t":"2026-11-10T09:01:00.000Z","dia":"2026-11-10","tipo":"lanzar","tarea":"car00003","motor":"claude"}
+{"v":1,"t":"2026-11-10T09:15:00.000Z","dia":"2026-11-10","tipo":"aplicar","tarea":"car00003","motor":"claude","ficheros":1}
+{"v":1,"t":"2026-11-12T09:00:00.000Z","dia":"2026-11-12","tipo":"fallo","clase":"app"}
+{"v":1,"t":"2026-11-17T09:00:00.000Z","dia":"2026-11-17","tipo":"abrir"}
+{"v":1,"t":"2026-11-17T09:01:00.000Z","dia":"2026-11-17","tipo":"lanzar","tarea":"car00004","motor":"claude"}
+{"v":1,"t":"2026-11-17T09:10:00.000Z","dia":"2026-11-17","tipo":"aplicar","tarea":"car00004","motor":"claude","ficheros":1}
