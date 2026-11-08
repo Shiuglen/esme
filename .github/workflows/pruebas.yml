@@ -1,11 +1,12 @@
 name: pruebas
 
 # La puerta de la base: nada entra en prueba0-fase1 sin pasar por aquí.
-# Dos trabajos en paralelo, en una máquina limpia (sin las claves ni los modelos de nadie):
+# Tres trabajos en paralelo, en una máquina limpia (sin las claves ni los modelos de nadie):
 #   · app: los tipos (tsc) y las pruebas (vitest) de la app de escritorio.
+#   · arranque: empaqueta la app como la instala la gente y la arranca de verdad (la prueba de humo).
 #   · cerebro: las pruebas (pytest) de la mente en Python, con la Lente de verdad.
 # Para que bloquee de verdad hay que marcarla como obligatoria en GitHub:
-#   Settings › Branches › prueba0-fase1 › «Require status checks to pass» › app y cerebro.
+#   Settings › Branches › prueba0-fase1 › «Require status checks to pass» › app, arranque y cerebro.
 
 on:
   pull_request:
@@ -41,6 +42,45 @@ jobs:
         run: npx tsc --noEmit -p tsconfig.json
       - name: pruebas
         run: npx vitest run
+
+  # La prueba de humo (scripts/humo.mjs). El 7-nov-2026 la app instalada no abría por tres fallos que ninguna prueba veía
+  # (un módulo que el paquete dejaba fuera, el llavero de Linux y un diálogo de error que la congelaba): las pruebas
+  # unitarias corren con node_modules entero y sin Electron de verdad. Esto arranca el paquete, con un HOME vacío.
+  arranque:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: instalar (exactamente lo del package-lock)
+        run: npm ci
+      - name: construir
+        run: npx electron-vite build
+      # Sin el cerebro (Python): la app tiene que abrir sin él. Las versiones con cerebro las hace versiones.yml.
+      - name: empaquetar como se instala
+        run: |
+          mkdir -p build/cerebro-linux-x64
+          npx electron-builder --linux dir --publish never
+      - name: la pantalla virtual
+        run: command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb)
+      - name: arrancarla de verdad
+        env:
+          HUMO_CAPTURA: ${{ runner.temp }}/humo.png
+        run: xvfb-run -a node scripts/humo.mjs dist/linux-unpacked/esme 10
+      - name: la captura de la pantalla, si no arrancó
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arranque-captura
+          path: ${{ runner.temp }}/humo.png
+          if-no-files-found: ignore
 
   cerebro:
     runs-on: ubuntu-latest

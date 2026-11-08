@@ -1,7 +1,7 @@
 // Proceso principal: lanza el cerebro, abre la ventana y conecta chat, claves y terminales con la interfaz.
+import './red-instalada'   // la primera: lo que falle a partir de aquí se cuenta en vez de congelar la app
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, shell, Tray, utilityProcess, type UtilityProcess } from 'electron'
 import { homedir } from 'node:os'
-import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { agentCommand, listAgents } from './agents'
 import { BrainProcess, type BrainInfo } from './brain-process'
@@ -14,6 +14,7 @@ import { alLanzar, aprenderEquipo, cerrar as cerrarTaller, pendienteTaller, regi
 import { alCerrarVentana, guardarPreferencia, leerPreferencia, resumenBandeja, type PreferenciaCierre } from './segundo-plano'
 import { registerProveedores } from './ipc-proveedores'
 import { keys } from './keys'
+import { crearTokenMente } from './token-mente'
 import { registerLicencia } from './licencia/ipc'
 import { registerEquipo } from './equipo/ipc'
 import { registerProyectos } from './ipc-proyectos'
@@ -47,7 +48,7 @@ const ICONO = join(__dirname, '../../resources/esme.png')
 
 // tu mente siempre en el mismo sitio (127.0.0.1:47321) y con su token fijo en el llavero: así tus otras IAs la encuentran
 const MENTE_PUERTO = 47321
-const tokenMente = () => { let t = keys.get('mente'); if (!t) { t = randomBytes(32).toString('hex'); keys.set('mente', t) } return t }
+const tokenMente = crearTokenMente(keys)
 const extraCerebro: Record<string, string> = {}
 const brain = new BrainProcess({ python: RUTAS.python, extraPython: RUTAS.extraPython, puerto: MENTE_PUERTO, token: tokenMente }, RUTAS.mente, (info: BrainInfo | null) => {
   win?.webContents.send('brain:changed', { url: brain.info?.url ?? null, estado: brain.estado })
