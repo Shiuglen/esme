@@ -4,6 +4,7 @@
 // oficio ya sabe. Los colores son los de la piel puesta: el oficio cambia la estructura, la piel cambia el aspecto.
 import { ArrowUp, ChevronDown, FolderOpen, FolderPlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { seccionAlAbrir } from './ir-oficio'
 import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
@@ -87,7 +88,15 @@ export function OficioApp(p: PropsOficio) {
   const [bienvenida, setBienvenida] = useState<'sola' | 'pedida' | null>(() => p.bienvenida !== undefined ? 'pedida' : debeVerBienvenida(leerBienvenida(), p.tareas.length) ? 'sola' : null)
   const tocada = useRef(false)
   useEffect(() => { if (bienvenida === 'sola' && p.tareas.length > 0 && !tocada.current) setBienvenida(null) }, [bienvenida, p.tareas.length])
-  useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion('__doc') } }, [p.abierta])
+  // «Revisar y aplicar» enfoca la tarea igual que abrirla: lo que distingue ir al Taller de ir a su documento es esto
+  const paraElTaller = useRef<string | null>(null)
+  useEffect(() => {
+    if (!p.abierta) return
+    const ir = seccionAlAbrir(p.abierta.id, paraElTaller.current)
+    paraElTaller.current = null
+    if (ir === '__doc') setDoc(p.abierta.id)
+    setSeccion(ir)
+  }, [p.abierta])
   useEffect(() => { const f = () => { const ir = tomarIr(); if (ir && (ir !== '__plantilla' || p.onCapaPlantilla)) setSeccion(ir) }; addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [p.onCapaPlantilla])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = cuentaDe(asuntos)
@@ -177,7 +186,7 @@ export function OficioApp(p: PropsOficio) {
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
                 arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
-              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
+              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
             : actual?.vista === 'esme.tareas' ? <Lista asuntos={p.tareas} filtro={actual.filtro} titulo={actual.nombre} ahora={ahora} onAbrir={abrir} />
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
@@ -190,6 +199,7 @@ export function OficioApp(p: PropsOficio) {
           {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onPlantillaLocal: p.onPlantillaLocal } : {})}
           {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
           onEncargar={(x) => { tocada.current = true; return p.onEncargar(x) }}
+          onVer={(id) => { setBienvenida(null); p.onAbrir(id); setSeccion('__tarea') }}
           onTienda={() => { setBienvenida(null); setSeccion('__tienda') }}
           onMotores={() => { setBienvenida(null); setSeccion('__ajustes') }}
           onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
@@ -255,7 +265,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
     void p.onEncargar(r.texto, etiquetasDe(orden.comando)); setOrden(null); setValores({}); setErrores({})
   }
   return (
-    <header className="relative flex items-center gap-3 border-b border-linea px-4">
+    <header className="barra-ventana relative flex min-h-12 items-center gap-3 border-b border-linea px-4">
       <div className="relative">
         <button type="button" onClick={() => setMenu((m) => (m === 'oficio' ? null : 'oficio'))} aria-expanded={menu === 'oficio'}
           className="flex items-center gap-2 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto hover:border-linea-fuerte">
