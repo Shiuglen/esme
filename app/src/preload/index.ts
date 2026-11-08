@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('daimon', {
     status: () => ipcRenderer.invoke('keys:status'),
     set: (id: string, v: string) => ipcRenderer.invoke('keys:set', id, v),
     remove: (id: string) => ipcRenderer.invoke('keys:remove', id),
+    probar: (id: string) => ipcRenderer.invoke('keys:probar', id),
   },
   chat: {
     juicio: (util: boolean) => ipcRenderer.invoke('chat:juicio', util),

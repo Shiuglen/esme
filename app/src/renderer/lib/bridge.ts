@@ -83,7 +83,10 @@ export type Necesidad = { titulo: string; fallo: string; veces: number; motores:
 export type { EncargoFuera, Tablero }
 /** `aviso`: lo que el cerebro cuenta mientras despierta («Bajando la Lente: 120 MB de unos 316»). `motivo`: por qué no está viva, si se sabe. */
 export type BrainInfo = { url: string | null; estado: EstadoMente; aviso?: string | null; motivo?: string | null }
-export type ProviderView = { id: string; label: string; local: boolean; needsKey: boolean; hasKey: boolean; retainsData: boolean | 'depends'; defaultModel?: string }
+/** Qué se sabe de la clave guardada de un proveedor (nunca la clave). null: no hay ninguna. */
+export type EstadoClaveVista = 'comprobada' | 'sin-comprobar' | 'rechazada' | 'ilegible' | null
+export type ProviderView = { id: string; label: string; local: boolean; needsKey: boolean; hasKey: boolean; retainsData: boolean | 'depends'; defaultModel?: string; claveEn?: string; clave?: EstadoClaveVista; claveCuando?: string }
+export type ResultadoClave = { ok: true; estado: 'valida' | 'sin-comprobar' | 'rechazada'; detalle: string } | { ok: false; error: string }
 export type AgentView = { id: string; label: string; installed: boolean; memory: boolean; note?: string }
 export type ChatMsg = { role: 'user' | 'assistant'; content: string }
 export type ChatUso = { entrada: number; salida: number; costeUSD: number }
@@ -179,7 +182,10 @@ type ElectronApi = {
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }
-  keys: { status(): Promise<{ secure: boolean; backend: string }>; set(id: string, v: string): Promise<unknown>; remove(id: string): Promise<unknown> }
+  keys: {
+    status(): Promise<{ secure: boolean; backend: string }>; set(id: string, v: string): Promise<ResultadoClave>
+    remove(id: string): Promise<{ ok: boolean; error?: string }>; probar(id: string): Promise<ResultadoClave>
+  }
   chat: {
     start(req: unknown): Promise<unknown>; stop(id: string): Promise<unknown>
     onPaso(id: string, fn: (p: Paso) => void): () => void; onPermiso(id: string, fn: (p: PermisoPedido) => void): () => void; responder(chat: string, llamada: string, r: string): Promise<unknown>
@@ -399,8 +405,9 @@ export const bridge = {
   },
   keys: {
     status: async () => (isElectron() ? window.daimon!.keys.status() : { secure: false, backend: 'solo app de escritorio' }),
-    set: async (id: string, v: string) => { if (isElectron()) await window.daimon!.keys.set(id, v) },
-    remove: async (id: string) => { if (isElectron()) await window.daimon!.keys.remove(id) },
+    set: async (id: string, v: string): Promise<ResultadoClave> => (isElectron() ? window.daimon!.keys.set(id, v) : SOLO_ESCRITORIO),
+    remove: async (id: string): Promise<{ ok: boolean; error?: string }> => (isElectron() ? window.daimon!.keys.remove(id) : SOLO_ESCRITORIO),
+    probar: async (id: string): Promise<ResultadoClave> => (isElectron() ? window.daimon!.keys.probar(id) : SOLO_ESCRITORIO),
   },
 
   /** Tu veredicto sobre la última respuesta: Esme lo guarda y cambia de motor la próxima vez. */

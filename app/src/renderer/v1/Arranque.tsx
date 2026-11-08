@@ -14,6 +14,7 @@ import { leerPropuesta } from './plantilla-propuesta'
 import { guardarBienvenida, guardarPlantilla } from './interfaz'
 import { Personaje } from './Personaje'
 import type { PlantillaCasa } from './plantillas-casa'
+import { DONDE_CLAVES } from '../../main/donde-claves'
 
 /** Dónde trabajarán las tareas: la carpeta de la persona (en una copia aislada) o, con null, una carpeta nueva y vacía. */
 export type CarpetaDeTrabajo = { ruta: string | null; elegir(): void; nueva(): void }
@@ -137,7 +138,7 @@ export function Arranque({ plantillas, plantilla, caracter, motores, carpeta, on
               className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
             {motores === 0 ? (
               <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún agente. Instala uno gratis en la Tienda (o pon una clave en Ajustes y trabaja Esme misma).</p>
+                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún agente. Instala uno gratis en la Tienda, o pega una clave en {DONDE_CLAVES} y trabaja Esme misma.</p>
                 <div className="flex gap-2"><button type="button" onClick={onTienda} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Ir a la Tienda</button>
                   <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
               </div>

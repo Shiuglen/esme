@@ -32,6 +32,7 @@ import { mcpParaTaller } from './herramientas/ipc'
 import { servirCopia, type Servidor } from './taller/vista-previa'
 import { accesoValido } from './taller/acceso'
 import { carpetaValida } from './taller/carpeta'
+import { DONDE_CLAVES } from './donde-claves'
 import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
 
 export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
@@ -92,7 +93,7 @@ const depsPropio: DepsPropio = {
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
-const SIN_PROVEEDOR = 'Esme aún no tiene con qué trabajar: conecta un proveedor en Ajustes (OpenRouter tiene modelos gratis).'
+const SIN_PROVEEDOR = `Esme aún no tiene con qué trabajar: pega una clave en ${DONDE_CLAVES} (con una de OpenRouter hay modelos gratis).`
 
 // «Crear una plantilla hablando»: un turno real de Esme (su modelo elegido, sin herramientas). Devuelve el texto del
 // modelo; quien lo lee y valida es el renderer (plantilla-propuesta.ts), que nunca aplica algo a medias.
@@ -224,7 +225,7 @@ async function motoresTaller(): Promise<MotorTaller[]> {
     })
   const modelos = await modelosDeEsme()
   const esme: MotorTaller = { id: ESME.id, nombre: ESME.nombre, instalado: modelos.length > 0, cumplimiento: 'permitido', via: 'propio',
-    login: 'Esme trabaja con tus proveedores (Ajustes › Proveedores): tus claves y lo gratis de OpenRouter.',
+    login: `Esme trabaja con las claves de tus proveedores (${DONDE_CLAVES}); con una de OpenRouter hay modelos gratis.`,
     nota: modelos.length ? `Lista: trabaja ella misma con ${modelos.length} modelos de tus proveedores; si uno se agota, sigue con otro.` : SIN_PROVEEDOR }
   return [esme, ...locales, ...delRegistro]
 }

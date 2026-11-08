@@ -19,12 +19,12 @@ import { ClienteCerebro } from '../../main/mente/cliente'
 import { conexionGuardada, guardarConexion, olvidarConexion } from '../lib/mente-web'
 
 type Pestana = 'motores' | 'presupuesto' | 'apariencia' | 'plan' | 'sistema' | 'espejo'
-type Vista = 'conectados' | 'suscripcion' | 'catalogo' | 'local'
+type Vista = 'conectados' | 'claves' | 'suscripcion' | 'catalogo' | 'local'
 
 function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor: T; opciones: { id: T; texto: string }[]; onCambio(v: T): void; id: string }) {
   const muelle = useMuelle({ stiffness: 520, damping: 40 })
   return (
-    <div role="tablist" className="inline-flex gap-0.5 justify-self-start vidrio rounded-3 border p-1">
+    <div role="tablist" className="inline-flex max-w-full flex-wrap gap-0.5 justify-self-start vidrio rounded-3 border p-1">
       {opciones.map((o) => (
         <button key={o.id} type="button" role="tab" aria-selected={valor === o.id} onClick={() => onCambio(o.id)}
           className={cn('relative h-8 rounded-2 px-3.5 text-[13px] font-medium transition-colors', valor === o.id ? 'text-texto' : 'text-texto-2 hover:text-texto')}>
@@ -56,17 +56,97 @@ function Fila({ icono, titulo, sub, derecha, children }: { icono: React.ReactNod
 }
 
 const Caja = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn('overflow-hidden rounded-3 vidrio halo border', className)}>{children}</div>
-const Pastilla = ({ children, className }: { children: React.ReactNode; className?: string }) => <span className={cn('inline-flex h-6 items-center gap-1 rounded-full border border-linea px-2.5 text-xs font-medium text-texto-2', className)}>{children}</span>
+const Pastilla = ({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) => <span title={title} className={cn('inline-flex h-6 items-center gap-1 rounded-full border border-linea px-2.5 text-xs font-medium text-texto-2', className)}>{children}</span>
+
+// Los primeros, los que más usa quien prueba Esme; luego el resto en el orden del registro.
+const PRIMERO = ['openrouter', 'anthropic', 'openai', 'google']
+const rango = (id: string) => { const i = PRIMERO.indexOf(id); return i === -1 ? PRIMERO.length : i }
+const ordenClaves = (api: ProviderView[]) => [...api].sort((a, b) => rango(a.id) - rango(b.id))
+
+// Lo que conviene saber antes de pegar la clave de algunos.
+const NOTA_CLAVE: Record<string, string> = {
+  anthropic: 'Es la clave de la API de Anthropic, que se paga aparte. Tu suscripción de Claude (Pro o Max) no da clave: con ella se usa Claude Code, desde «Tu suscripción».',
+  openrouter: 'Con una cuenta gratis ya hay modelos gratis, con un límite diario.',
+  google: 'Google AI Studio da una clave gratis, con límite.',
+}
+
+const DATOS = (p: ProviderView) => p.retainsData === true ? 'puede entrenar con lo que le mandas' : p.retainsData === 'depends' ? 'según el modelo, puede entrenar con lo que le mandas' : 'no entrena con lo que le mandas'
+
+const fecha = (iso?: string) => { if (!iso) return undefined; const d = new Date(iso); return Number.isNaN(d.getTime()) ? undefined : d.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' }) }
+
+/** Lo que se sabe de la clave guardada: comprobada con el proveedor, guardada sin comprobar, rechazada o ilegible. */
+function PastillaClave({ p }: { p: ProviderView }) {
+  const cuando = fecha(p.claveCuando)
+  switch (p.clave) {
+    case 'comprobada': return <Pastilla className="text-texto" title={cuando ? `Comprobada con ${p.label} el ${cuando}` : undefined}><Check className="size-3.5" />comprobada</Pastilla>
+    case 'sin-comprobar': return <Pastilla className="border-atencion/40 text-atencion" title="Guardada, pero el proveedor no pudo confirmar que vale"><ShieldQuestion className="size-3.5" strokeWidth={1.5} />sin comprobar</Pastilla>
+    case 'rechazada': return <Pastilla className="border-peligro/40 text-peligro" title={cuando ? `${p.label} la rechazó el ${cuando}` : undefined}><ShieldAlert className="size-3.5" strokeWidth={1.5} />rechazada</Pastilla>
+    case 'ilegible': return <Pastilla className="border-peligro/40 text-peligro" title="Se cifró con otro llavero (otro equipo o escritorio)"><ShieldAlert className="size-3.5" strokeWidth={1.5} />no se puede leer</Pastilla>
+    default: return null
+  }
+}
 
 function Clave({ p, onCambio }: { p: ProviderView; onCambio(): void }) {
   const [borrador, setBorrador] = useState('')
+  const [enviando, setEnviando] = useState<'guardar' | 'probar' | null>(null)
+  const [aviso, setAviso] = useState<{ mal: boolean; texto: string } | null>(null)
+  const idAviso = `aviso-clave-${p.id}`
+  const guardar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!borrador.trim() || enviando) return
+    setEnviando('guardar'); setAviso(null)
+    const r = await bridge.keys.set(p.id, borrador)
+    setEnviando(null)
+    if (!r.ok) { setAviso({ mal: true, texto: r.error }); return }
+    setBorrador('')
+    toast.success(r.estado === 'valida' ? `Clave de ${p.label} comprobada y guardada` : `Clave de ${p.label} guardada sin comprobar`, { description: r.detalle })
+    onCambio()
+  }
+  const probar = async () => {
+    if (enviando) return
+    setEnviando('probar'); setAviso(null)
+    const r = await bridge.keys.probar(p.id)
+    setEnviando(null)
+    setAviso(r.ok ? { mal: r.estado === 'rechazada', texto: r.detalle } : { mal: true, texto: r.error })
+    onCambio()
+  }
+  const quitar = async () => {
+    const r = await bridge.keys.remove(p.id)
+    if (!r.ok) { setAviso({ mal: true, texto: r.error ?? 'No se pudo quitar.' }); return }
+    setAviso(null); toast(`Clave de ${p.label} quitada`); onCambio()
+  }
   return (
-    <form className="flex gap-2 pl-11" onSubmit={async (e) => { e.preventDefault(); if (!borrador) return; await bridge.keys.set(p.id, borrador); setBorrador(''); toast.success(`Clave de ${p.label} guardada en el llavero`); onCambio() }}>
-      <input type="password" autoComplete="off" value={borrador} onChange={(e) => setBorrador(e.target.value)} placeholder={p.hasKey ? '•••••••• guardada · pega otra para cambiarla' : 'Pega tu clave'}
-        aria-label={`Clave de ${p.label}`} className="h-8 min-w-0 flex-1 rounded-2 border border-linea bg-fondo px-3 text-[13px] outline-none placeholder:text-texto-3 focus-visible:border-linea-fuerte" />
-      <button type="submit" disabled={!borrador} className="h-8 rounded-2 bg-acento px-3 text-[13px] font-medium text-sobre-acento disabled:opacity-40">Guardar</button>
-      {p.hasKey && <button type="button" onClick={async () => { await bridge.keys.remove(p.id); toast(`Clave de ${p.label} quitada`); onCambio() }} className="h-8 rounded-2 px-3 text-[13px] text-texto-2 hover:bg-s2">Quitar</button>}
-    </form>
+    <div className="grid gap-1.5 pl-11">
+      <form className="flex flex-wrap gap-2" onSubmit={guardar}>
+        <input type="password" autoComplete="off" spellCheck={false} value={borrador} onChange={(e) => { setBorrador(e.target.value); if (aviso?.mal) setAviso(null) }}
+          placeholder={p.clave ? '•••••••• guardada · pega otra para cambiarla' : 'Pega tu clave'} aria-label={`Clave de ${p.label}`}
+          aria-invalid={aviso?.mal || undefined} aria-describedby={aviso ? idAviso : undefined}
+          className="h-8 min-w-[160px] flex-1 rounded-2 border border-linea bg-fondo px-3 text-[13px] outline-none placeholder:text-texto-3 focus-visible:border-linea-fuerte aria-[invalid=true]:border-peligro/60" />
+        <button type="submit" disabled={!borrador.trim() || !!enviando} className="h-8 rounded-2 bg-acento px-3 text-[13px] font-medium text-sobre-acento disabled:opacity-40">{enviando === 'guardar' ? 'Comprobando…' : 'Guardar'}</button>
+        {p.clave && p.clave !== 'ilegible' && <button type="button" onClick={() => void probar()} disabled={!!enviando} className="h-8 rounded-2 border border-linea px-3 text-[13px] text-texto-2 hover:bg-s2 disabled:opacity-40">{enviando === 'probar' ? 'Probando…' : 'Probar'}</button>}
+        {p.clave && <button type="button" onClick={() => void quitar()} disabled={!!enviando} className="h-8 rounded-2 px-3 text-[13px] text-texto-2 hover:bg-s2 disabled:opacity-40">Quitar</button>}
+      </form>
+      {aviso && <p id={idAviso} role={aviso.mal ? 'alert' : 'status'} className={cn('m-0 text-xs', aviso.mal ? 'text-peligro' : 'text-texto-2')}>{aviso.texto}</p>}
+    </div>
+  )
+}
+
+/** Tus claves: una fila por proveedor de API, con dónde sacarla, su estado y el campo para pegarla. */
+function TusClaves({ api, onCambio }: { api: ProviderView[]; onCambio(): void }) {
+  return (
+    <div className="grid gap-3">
+      <p className="m-0 max-w-[68ch] text-sm text-texto-2">Pega la clave de la API de cada proveedor. Esme la limpia, le pregunta al proveedor si la acepta y la guarda cifrada en el llavero de tu sistema: nunca vuelve a esta ventana.</p>
+      <Caja>{ordenClaves(api).map((p) => (
+        <Fila key={p.id} icono={<KeyRound className="size-4" strokeWidth={1.5} />} titulo={p.label} sub={DATOS(p)} derecha={<PastillaClave p={p} />}>
+          {(NOTA_CLAVE[p.id] || p.claveEn) && (
+            <div className="grid gap-1 pl-11 text-xs">
+              {NOTA_CLAVE[p.id] && <p className="m-0 text-texto-3">{NOTA_CLAVE[p.id]}</p>}
+              {p.claveEn && <a href={p.claveEn} target="_blank" rel="noreferrer" className="justify-self-start text-acento underline underline-offset-4">Conseguir una clave</a>}
+            </div>
+          )}
+          {bridge.mode() === 'electron' ? <Clave p={p} onCambio={onCambio} /> : <p className="m-0 pl-11 text-xs text-texto-3">Las claves se guardan en la app de escritorio.</p>}
+        </Fila>))}</Caja>
+    </div>
   )
 }
 
@@ -153,22 +233,28 @@ function Motores() {
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmentos<Vista> id="vista" valor={vista} onCambio={setVista} opciones={[{ id: 'conectados', texto: `Conectados${conectados.length ? ` · ${conectados.length}` : ''}` }, { id: 'suscripcion', texto: 'Tu suscripción' }, { id: 'catalogo', texto: 'Catálogo' }, { id: 'local', texto: 'En tu ordenador' }]} />
+        <Segmentos<Vista> id="vista" valor={vista} onCambio={setVista} opciones={[{ id: 'conectados', texto: `Conectados${conectados.length ? ` · ${conectados.length}` : ''}` }, { id: 'claves', texto: 'Tus claves' }, { id: 'suscripcion', texto: 'Tu suscripción' }, { id: 'catalogo', texto: 'Catálogo' }, { id: 'local', texto: 'En tu ordenador' }]} />
         {llavero && !llavero.secure && <span className="text-xs text-peligro">Tu sistema no tiene llavero activo ({llavero.backend}): activa gnome-keyring o kwallet antes de guardar claves.</span>}
       </div>
 
       {vista === 'conectados' && (
         <Caja>
           {conectados.length === 0 ? (
-            <div className="grid gap-2 p-6"><p className="m-0 font-medium">Aún no has conectado ningún motor.</p>
-              <p className="m-0 text-sm text-texto-3">Empieza gratis con un modelo local o con OpenCode Zen, o usa tu suscripción de Copilot, Cursor u OpenCode desde «Tu suscripción».</p></div>
+            <div className="grid gap-3 p-6"><p className="m-0 font-medium">Aún no has conectado ningún motor.</p>
+              <p className="m-0 max-w-[62ch] text-sm text-texto-3">Pega la clave de un proveedor (con una de OpenRouter, que es gratis, ya hay modelos gratis) o, si ya usas un agente como Claude Code, míralo en «Tu suscripción».</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setVista('claves')} className="h-8 rounded-2 bg-acento px-3 text-[13px] font-medium text-sobre-acento">Pegar una clave</button>
+                <button type="button" onClick={() => setVista('suscripcion')} className="h-8 rounded-2 border border-linea px-3 text-[13px] text-texto-2 hover:bg-s2">Tu suscripción</button>
+              </div></div>
           ) : conectados.map((c) => 'label' in c
-            ? <Fila key={c.id} icono={<Bicho de={c.id} tamaño={17} />} titulo={c.label} sub="por API · clave en tu llavero" derecha={<Pastilla><Check className="size-3.5" />listo</Pastilla>} />
+            ? <Fila key={c.id} icono={<Bicho de={c.id} tamaño={17} />} titulo={c.label} sub="por API · clave en tu llavero" derecha={<PastillaClave p={c} />} />
             : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={c.nombre} sub={<span title={c.ruta ?? undefined}>tu agente · en este equipo</span>} derecha={<Pastilla>instalado</Pastilla>}>
                 <div className="pl-11"><EntrarAgente motor={c.id} nombre={c.nombre} /><VersionDeAgente id={c.id} nombre={c.nombre} v={versiones[c.id]} onCambio={recargarVersiones} /></div>
               </Fila>)}
         </Caja>
       )}
+
+      {vista === 'claves' && <TusClaves api={api} onCambio={refrescar} />}
 
       {vista === 'suscripcion' && (
         <div className="grid gap-3">
@@ -219,19 +305,11 @@ function Motores() {
                       </div>))}
                     {(modelos[c.id]?.length ?? 0) > 12 && <span className="px-2 text-xs text-texto-3">y {modelos[c.id]!.length - 12} más</span>}
                     {api.some((p) => p.id === c.id || (c.id === 'opencode' && p.id === 'opencode-zen'))
-                      ? <span className="px-2 pt-1 text-xs text-texto-2">Conéctalo en «Conectados» pegando tu clave en su fila.</span>
+                      ? <button type="button" onClick={() => setVista('claves')} className="justify-self-start px-2 pt-1 text-xs text-acento underline underline-offset-4">Pega tu clave en «Tus claves»</button>
                       : <span className="px-2 pt-1 text-xs text-texto-3">Pronto: conexión directa con tu clave ({c.env.join(', ') || 'sin variable'}).</span>}
                   </div>)}
               </div>))}
           </Caja>
-          <div className="grid gap-2">
-            <h3 className="m-0 text-sm font-semibold">Tus claves</h3>
-            <Caja>{api.map((p) => (
-              <Fila key={p.id} icono={<KeyRound className="size-4" strokeWidth={1.5} />} titulo={p.label} sub={p.retainsData ? 'ojo: puede usar tus datos para entrenar' : 'no retiene tus datos'}
-                derecha={p.hasKey ? <Pastilla><Check className="size-3.5" />guardada</Pastilla> : undefined}>
-                {bridge.mode() === 'electron' && <Clave p={p} onCambio={refrescar} />}
-              </Fila>))}</Caja>
-          </div>
         </div>
       )}
 

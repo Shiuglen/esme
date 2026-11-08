@@ -16,6 +16,7 @@ import { haceCuanto } from '../paginas/diario'
 import { sinMarkdown } from '../lib/texto-plano'
 import { PuntoVista } from '../marca/PuntoVista'
 import { leerCarpeta, nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
+import { SIN_MOTOR } from '../../main/donde-claves'
 
 type Modo = 'preguntar' | 'encargar' | 'mente'
 const MODOS: { id: Modo; nombre: string; tecla: string; icono: typeof MessageCircle }[] = [
@@ -66,7 +67,7 @@ export function Lanzador() {
         if (ms.length) { proveedor = p.id; modelo = modeloInicial(ms, p.defaultModel, leer(`esme:modelo:${p.id}`)); break }
       }
     }
-    if (!proveedor) { setRespuesta({ pregunta: q, texto: '', pasos: [], fin: true, error: 'Ningún motor responde ahora. Conecta uno en Ajustes.' }); return }
+    if (!proveedor) { setRespuesta({ pregunta: q, texto: '', pasos: [], fin: true, error: `Ningún motor responde ahora: ${SIN_MOTOR}.` }); return }
     setRespuesta({ pregunta: q, texto: '', pasos: [], fin: false }); setTexto('')
     const s = bridge.chat(proveedor, modelo, [{ role: 'user', content: q }], null)
     flujo.current = s
