@@ -255,7 +255,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
     void p.onEncargar(r.texto, etiquetasDe(orden.comando)); setOrden(null); setValores({}); setErrores({})
   }
   return (
-    <header className="relative flex items-center gap-3 border-b border-linea px-4">
+    <header className="barra-ventana relative flex min-h-12 items-center gap-3 border-b border-linea px-4">
       <div className="relative">
         <button type="button" onClick={() => setMenu((m) => (m === 'oficio' ? null : 'oficio'))} aria-expanded={menu === 'oficio'}
           className="flex items-center gap-2 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto hover:border-linea-fuerte">
