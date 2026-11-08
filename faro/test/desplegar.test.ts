@@ -290,8 +290,8 @@ describe.skipIf(!process.env.FARO_CADDY)('con un Caddy de verdad (FARO_CADDY)', 
 /** La puerta de Caddy que escribe desplegar.sh (sin Docker), con su printf de verdad. */
 function puertaSinDocker(dominio = 'faro.ejemplo.com', puerto = '8787') {
   const script = readFileSync(join(DESPLEGAR, 'desplegar.sh'), 'utf8')
-  const m = script.match(/(printf '[^']*' "\$DOMINIO" "\$PUERTO")[^\n]*\n\s*\| sudo tee \/etc\/caddy\/esme-faro\.caddy/)
-  expect(m, 'desplegar.sh ya no escribe /etc/caddy/esme-faro.caddy como antes').not.toBeNull()
+  const m = script.match(/(printf '[^']*' "\$DOMINIO" "\$PUERTO")[^\n]*\n\s*\| sudo tee \/etc\/caddy\/\.esme-faro\.caddy\.nueva/)
+  expect(m, 'desplegar.sh ya no escribe la puerta nueva (/etc/caddy/.esme-faro.caddy.nueva) como antes').not.toBeNull()
   const r = spawnSync('/bin/bash', ['-c', m![1]], { env: { DOMINIO: dominio, PUERTO: puerto }, encoding: 'utf8' })
   expect(r.status, r.stderr).toBe(0)
   return r.stdout

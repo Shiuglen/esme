@@ -49,6 +49,30 @@ PERMITIDO="$(python3 -c 'import sys,urllib.parse as u;print(u.urlparse(sys.argv[
 echo "· instalando en el servidor"
 "${SSH[@]}" "$DESTINO" "CFG64='$CFG64' ESCUCHA='$ESCUCHA' PERMITIDO='$PERMITIDO' bash -s" <<'REMOTO'
 set -euo pipefail
+# Caddy: la puerta va en un fichero propio, importado una vez desde el Caddyfile. Se comprueba antes de tocar nada, con
+# un Caddyfile de prueba en la misma carpeta (los import relativos se leen igual) que importa la puerta nueva: si Caddy
+# no la aceptaría, no se toca ni la mente ni Caddy. Los temporales se borran al salir, salga bien o mal.
+PUERTA=/etc/caddy/esme-equipo.caddy
+CADDY=""
+if command -v caddy >/dev/null && sudo test -f /etc/caddy/Caddyfile; then CADDY=1; fi
+trap 'sudo rm -f /etc/caddy/.esme-equipo.* 2>/dev/null || true' EXIT
+# El Caddyfile de ahora importando $1 en lugar de la puerta: una sola vez, y al final si aún no la importaba.
+caddyfile_con() {
+  sudo awk -v puerta="$PUERTA" -v otra="$1" '
+    { l = $0; gsub(/^[ \t]+|[ \t]+$/, "", l); n = split(l, w, /[ \t]+/)
+      if (n == 2 && w[1] == "import" && w[2] == puerta) { if (!hay) print "import " otra; hay = 1; next }
+      print }
+    END { if (!hay) print "import " otra }' /etc/caddy/Caddyfile
+}
+if [ -n "$CADDY" ]; then
+  printf '%s {\n\treverse_proxy 127.0.0.1:8791\n}\n' "$ESCUCHA" | sudo tee /etc/caddy/.esme-equipo.caddy.nueva >/dev/null
+  caddyfile_con /etc/caddy/.esme-equipo.caddy.nueva | sudo tee /etc/caddy/.esme-equipo.Caddyfile.prueba >/dev/null
+  if ! VALIDA="$(sudo caddy validate --config /etc/caddy/.esme-equipo.Caddyfile.prueba --adapter caddyfile 2>&1)"; then
+    echo "Caddy no aceptaría la puerta de $ESCUCHA. La mente y Caddy siguen como estaban: no se ha tocado nada." >&2
+    printf '%s\n' "$VALIDA" | grep -v '^{' | tail -n 3 >&2 || true
+    exit 1
+  fi
+fi
 id esme >/dev/null 2>&1 || sudo useradd --system --home /srv/esme-equipo --shell /usr/sbin/nologin esme
 sudo mkdir -p /opt/esme-equipo /srv/esme-equipo
 sudo rm -rf /opt/esme-equipo/src && sudo mkdir -p /opt/esme-equipo/src
@@ -84,16 +108,20 @@ WantedBy=multi-user.target
 UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now esme-equipo && sudo systemctl restart esme-equipo
 
-# Caddy: un fichero propio, importado una vez. Si el Caddyfile resultante no valida, se deja como estaba.
-if command -v caddy >/dev/null; then
-  printf '%s {\n\treverse_proxy 127.0.0.1:8791\n}\n' "$ESCUCHA" | sudo tee /etc/caddy/esme-equipo.caddy >/dev/null
-  sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.antes-de-esme-equipo
-  grep -q 'import /etc/caddy/esme-equipo.caddy' /etc/caddy/Caddyfile || echo 'import /etc/caddy/esme-equipo.caddy' | sudo tee -a /etc/caddy/Caddyfile >/dev/null
-  if sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
-    sudo systemctl reload caddy
-  else
-    sudo cp /etc/caddy/Caddyfile.antes-de-esme-equipo /etc/caddy/Caddyfile
-    echo "Caddy no aceptó la puerta: el Caddyfile queda como estaba" >&2; exit 1
+# La puerta, ya comprobada. Si al ponerla Caddy no la toma, vuelven el Caddyfile y la puerta de antes (o ninguna, si
+# no había): una puerta rota que se queda importada tumba a Caddy entero, con todos sus sitios, en su siguiente
+# arranque. Caddyfile.antes-de-esme-equipo es el de antes del primer despliegue: se hace una vez y no se pisa.
+if [ -n "$CADDY" ]; then
+  sudo test -f /etc/caddy/Caddyfile.antes-de-esme-equipo || sudo cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.antes-de-esme-equipo
+  sudo cp -p /etc/caddy/Caddyfile /etc/caddy/.esme-equipo.Caddyfile.antes
+  if sudo test -f "$PUERTA"; then sudo cp -p "$PUERTA" /etc/caddy/.esme-equipo.caddy.antes; fi
+  caddyfile_con "$PUERTA" | sudo tee /etc/caddy/.esme-equipo.Caddyfile.prueba >/dev/null
+  sudo mv -f /etc/caddy/.esme-equipo.caddy.nueva "$PUERTA"
+  sudo cp /etc/caddy/.esme-equipo.Caddyfile.prueba /etc/caddy/Caddyfile
+  if ! { sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 && sudo systemctl reload caddy; }; then
+    sudo cp /etc/caddy/.esme-equipo.Caddyfile.antes /etc/caddy/Caddyfile
+    if sudo test -f /etc/caddy/.esme-equipo.caddy.antes; then sudo mv -f /etc/caddy/.esme-equipo.caddy.antes "$PUERTA"; else sudo rm -f "$PUERTA"; fi
+    echo "Caddy no aceptó la puerta: el Caddyfile y la puerta quedan como estaban" >&2; exit 1
   fi
 fi
 for i in $(seq 1 60); do curl -fs "http://127.0.0.1:8791/.well-known/agent.json" >/dev/null && break; sleep 2; done
