@@ -91,7 +91,8 @@ describe('Claude Code tal cual', () => {
     expect(eventos.filter((e) => e.tipo === 'herramienta').map((e) => (e as { estado?: string }).estado)).toEqual(['in_progress', 'completed'])
     expect(eventos).toContainEqual({ tipo: 'texto', texto: 'Hecho.' })
     expect(eventos).toContainEqual({ tipo: 'uso', entrada: 10, salida: 3, cacheLectura: 5 })
-    expect(f.lanzados[0]).toEqual([...ARGS_CLAUDE_CLI, '--permission-mode', 'default'])
+    // Sin --permission-prompt-tool stdio, Claude Code (2.1.319) deniega por su cuenta y nunca manda can_use_tool: la tarea acaba sin cambiar nada.
+    expect(f.lanzados[0]).toEqual([...ARGS_CLAUDE_CLI, '--permission-mode', 'default', '--permission-prompt-tool', 'stdio'])
     s.cerrar()
   })
 
@@ -117,7 +118,7 @@ describe('Claude Code tal cual', () => {
     await s.configurar('model', 'opus')
     await s.preguntar('dos')
     expect(f.lanzados).toHaveLength(2)
-    expect(f.lanzados[1]).toEqual(expect.arrayContaining(['--model', 'opus', '--resume', 'ses-1']))
+    expect(f.lanzados[1]).toEqual(expect.arrayContaining(['--model', 'opus', '--resume', 'ses-1', '--permission-prompt-tool', 'stdio']))
     s.cerrar()
   })
 

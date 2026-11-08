@@ -156,7 +156,10 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
 
   const abrir = () => {
     const modelo = config.model && config.model !== 'default' ? config.model : null
+    // Sin --permission-prompt-tool stdio, Claude Code deniega solo lo que pide permiso y nunca manda can_use_tool:
+    // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
     const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
+      '--permission-prompt-tool', 'stdio',
       ...(modelo ? ['--model', modelo] : []), ...(sesionId ? ['--resume', sesionId] : []),
       ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
     const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
