@@ -125,9 +125,12 @@ export function App() {
     const r = await bridge.taller.consejoPregunta(pregunta, null, 3)
     return r.ok ? { ok: true as const, posturas: r.posturas } : { ok: false as const, error: r.error }
   }, [])
+  // La síntesis del consejo: primero tu suscripción (Claude Code, decidido el 8-nov); si no se puede, un modelo de tus claves
   const sintesisConsejo = useCallback(async (prompt: string): Promise<string> => {
+    const s = await bridge.taller.sintesisConsejo(prompt)
+    if (s.ok) return s.texto
     const r = await bridge.plantilla.proponer(prompt)
-    if (!r.ok) throw new Error(r.error)
+    if (!r.ok) throw new Error(`${s.error} ${r.error}`)
     return r.texto
   }, [])
   const consejoALienzo = useCallback(async (intenciones: Intencion[]) => {

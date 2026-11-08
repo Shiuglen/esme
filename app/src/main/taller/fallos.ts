@@ -32,7 +32,7 @@ export function necesitaSesion(motivo: string): boolean {
  *  propio y una clave de OpenRouter mala, la tarea moría como «fallo de calidad» del modelo y nadie decía «revisa tu
  *  clave». La arregla el creador; mientras, otro de sus motores puede seguir. «User not found» es el 401 de OpenRouter. */
 export function claveRechazada(motivo: string): boolean {
-  return /no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked)|\b401\b|user not found/i.test(motivo)
+  return /no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked|missing|not (set|configured|found))|missing api[ _-]?key|\b401\b|user not found/i.test(motivo)
 }
 
 /** La cuenta del motor se quedó sin uso (lo gratis, los créditos o el saldo). No es el tropiezo de un modelo: es la

@@ -480,6 +480,9 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   // El consejo antes de aplicar: otros motores revisan el diff en paralelo; un bloqueo manda (taller.ts → consejo).
   ipcMain.handle('taller:consejo', (_e, id: unknown) => (idValido(id) ? t.consejo(id) : entrada))
   // El consejo de modelos (misma pregunta a varios motores): cada respuesta es una tarea real etiquetada «consejo».
+  // La síntesis del consejo con tu suscripción (8-nov): el prompt lo arma la vista con las posturas como dato.
+  ipcMain.handle('taller:sintesisConsejo', (_e, prompt: unknown) =>
+    (typeof prompt === 'string' && prompt.trim().length >= 3 && textoValido(prompt) ? t.sintesisConsejo(prompt) : entrada))
   ipcMain.handle('taller:consejoPregunta', (_e, pregunta: unknown, carpeta: unknown, cuantos: unknown) =>
     (typeof pregunta === 'string' ? t.consejoPregunta(pregunta, { carpeta: typeof carpeta === 'string' ? carpeta : null, cuantos: typeof cuantos === 'number' ? cuantos : undefined }) : entrada))
   // La traza: en qué se fue el tiempo de una tarea (taller.ts → traza). Solo el resumen cruza a la vista.
