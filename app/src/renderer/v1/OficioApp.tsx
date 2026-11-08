@@ -3,7 +3,7 @@
 // la plantilla; en el centro, la sección (Hoy siempre primero); a la derecha, tu equipo con sus aparatos y lo que el
 // oficio ya sabe. Los colores son los de la piel puesta: el oficio cambia la estructura, la piel cambia el aspecto.
 import { ArrowUp, ChevronDown, FolderOpen, FolderPlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
@@ -92,12 +92,19 @@ export function OficioApp(p: PropsOficio) {
   useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion(seccionAlAbrir(p.abierta)) } }, [p.abierta])
   useEffect(() => { const f = () => { const ir = tomarIr(); if (ir && (ir !== '__plantilla' || p.onCapaPlantilla)) setSeccion(ir) }; addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [p.onCapaPlantilla])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
-  const cuenta = cuentaDe(asuntos)
+  const cuenta = useMemo(() => cuentaDe(asuntos), [asuntos])
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
   const secciones = oficioEf.secciones
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
-  const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
-  const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
+  const NOMBRE = useMemo<Record<EstadoAsunto, string>>(() => ({ 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }), [car])
+  // Mientras un motor escribe, la línea de su tarea cambia en cada lote y App vuelve a pintar Oficio entero. Hoy, el
+  // equipo y la muesca no dependen de esa línea: van memoizados y reciben manejadores estables (leen las props al día
+  // por una referencia), así que solo se repinta lo que de verdad cambió.
+  const ultimo = useRef(p); ultimo.current = p
+  const abrir = useCallback((id: string) => { setDoc(id); setSeccion('__doc') }, [])
+  const responder = useCallback((id: string, o: string) => ultimo.current.onResponder(id, o), [])
+  const encargar = useCallback((t: string, e?: string[]) => ultimo.current.onEncargar(t, e), [])
+  const abrirPlantilla = useCallback(() => setSeccion('__plantilla'), [])
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
   // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
   const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string } | null>(null)
@@ -113,6 +120,8 @@ export function OficioApp(p: PropsOficio) {
       catch { setConsejo((c) => (c ? { ...c, cargando: false } : c)) }
     }
   }
+  const lanzarAhora = useRef(lanzarConsejo); lanzarAhora.current = lanzarConsejo
+  const lanzarConsejoEstable = useCallback((pregunta: string) => { void lanzarAhora.current(pregunta) }, [])
   const consejoALienzo = async () => {
     if (!p.onConsejoLienzo || !consejo) return
     let n = 0; const sello = Date.now().toString(36); const nuevoId = () => `cj${sello}${n++}`
@@ -126,7 +135,9 @@ export function OficioApp(p: PropsOficio) {
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
-      <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejo : undefined} />
+      <Muesca plantilla={p.plantilla} plantillas={p.plantillas} capaPlantilla={p.capaPlantilla} caracter={p.caracter} tareas={p.tareas} vivo={p.vivo} carpeta={p.carpeta} onEncargar={encargar}
+        cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined}
+        onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined} />
       <div className="grid min-h-0 grid-cols-[220px_minmax(0,1fr)_300px] max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-4 max-md:hidden">
           {secciones.map((s) => (
@@ -176,7 +187,7 @@ export function OficioApp(p: PropsOficio) {
             : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
-            ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
+            ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={responder} onAbrir={abrir}
                 arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={p.onTaller} />
@@ -200,7 +211,9 @@ export function OficioApp(p: PropsOficio) {
   )
 }
 
-function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }) {
+type PropsMuesca = Pick<PropsOficio, 'plantilla' | 'plantillas' | 'capaPlantilla' | 'caracter' | 'tareas' | 'vivo' | 'carpeta' | 'onEncargar'> & {
+  cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }
+const Muesca = memo(function Muesca(p: PropsMuesca) {
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | 'carpeta' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
@@ -340,7 +353,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
       {p.carpeta && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
     </header>
   )
-}
+})
 
 // Dónde trabajan las tareas que encargas desde aquí, siempre a la vista: tu carpeta (en una copia) o una carpeta nueva.
 function PastillaCarpeta({ carpeta, abierta, onAbrir }: { carpeta: CarpetaDeTrabajo; abierta: boolean; onAbrir(a: boolean): void }) {
@@ -376,7 +389,7 @@ function PastillaCarpeta({ carpeta, abierta, onAbrir }: { carpeta: CarpetaDeTrab
   )
 }
 
-function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba, nombre, titulo }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void; arriba?: React.ReactNode; nombre: Record<EstadoAsunto, string>; titulo: string }) {
+const Hoy = memo(function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba, nombre, titulo }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void; arriba?: React.ReactNode; nombre: Record<EstadoAsunto, string>; titulo: string }) {
   const necesita = asuntos.filter((a) => a.estado === 'te-necesita')
   const grupos = (['en-marcha', 'terminado', 'quieto'] as const).map((e) => [e, asuntos.filter((a) => a.estado === e)] as const).filter(([, l]) => l.length)
   return (
@@ -425,7 +438,7 @@ function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba, nombre, tit
       ))}
     </div>
   )
-}
+})
 
 /** Una sección de tareas de la plantilla: las del Taller cuyo título o encargo nombra su filtro (o todas, sin filtro). */
 function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTaller[]; filtro?: string; titulo: string; ahora: number; onAbrir(id: string): void }) {
@@ -448,7 +461,7 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
 }
 
 /** Tu equipo: los motores con trabajo (en su estado más urgente) y los libres, cada uno con su aparato; y lo que sabe el oficio. */
-function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; cargados: boolean; escritorio: boolean; car: CaracterOficio }) {
+const Equipo = memo(function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; cargados: boolean; escritorio: boolean; car: CaracterOficio }) {
   const conTrabajo = Object.values(tareas.reduce<Record<string, { id: string; nombre: string; estado: string; titulo: string }>>((acc, t) => {
     const a = acc[t.motor]
     if (!a || URGENCIA.indexOf(t.estado as never) < URGENCIA.indexOf(a.estado as never)) acc[t.motor] = { id: t.motor, nombre: t.motorNombre, estado: t.estado, titulo: t.titulo }
@@ -491,7 +504,7 @@ function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { pla
       </>}
     </aside>
   )
-}
+})
 
 /** Las etiquetas de una tarea, como marcas pequeñas; sin etiquetas, nada. */
 export function Etiquetas({ lista }: { lista?: string[] }) {
