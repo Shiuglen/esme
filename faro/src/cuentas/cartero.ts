@@ -17,8 +17,13 @@ export function carteroConsola(escribir: (s: string) => void = (s) => console.lo
   }
 }
 
+/** Lo que se espera a un servidor de correo que no contesta (nodemailer espera, de serie, 2 minutos a conectar y 10 a
+ *  que el socket diga algo): quien pide su código no puede quedarse colgado tanto. La dirección puede cambiarlos
+ *  (?connectionTimeout=…). */
+const ESPERAS_SMTP = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }
+
 export function carteroSmtp(url: string, remitente: string): Cartero {
-  const t = nodemailer.createTransport(url)
+  const t = nodemailer.createTransport({ url, ...ESPERAS_SMTP })
   return { async enviar(c) { await t.sendMail({ from: remitente, to: c.para, subject: c.asunto, text: c.texto, html: c.html }) } }
 }
 

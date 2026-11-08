@@ -56,6 +56,20 @@ describe('conectar Esme (RFC 8628)', () => {
     expect(await yo.json()).toMatchObject({ correo: 'ana@ejemplo.com' })
   })
 
+  it('recoger los tokens no espera al correo de aviso: un correo lento dejaría a la app sin ellos', async () => {
+    const f = montar()
+    const n = f.navegador()
+    await n.entrarConCodigo(f, 'ana@ejemplo.com')
+    const intentos: string[] = []
+    f.ctx.cartero = { enviar: (c) => { intentos.push(c.asunto); return new Promise<void>(() => {}) } }
+    const t = await Promise.race([
+      conectar(f, n),
+      new Promise<never>((_, mal) => setTimeout(() => mal(new Error('recoger los tokens se quedó esperando al correo')), 2_000)),
+    ])
+    expect(t.refresh_token).toMatch(/^[\w-]{43}$/)
+    expect(intentos).toEqual([expect.stringMatching(/nuevo inicio de sesión/i)])
+  })
+
   it('aprobar pide el modo seguro; rechazar no, y la app recibe access_denied', async () => {
     const f = montar()
     const n = f.navegador()
