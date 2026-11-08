@@ -10,6 +10,22 @@ const DIA = 86_400_000
 const GRUPO: EstadoAsunto[] = ['te-necesita', 'en-marcha', 'terminado', 'quieto']
 const ficheros = (n: number) => `${n} ${n === 1 ? 'fichero' : 'ficheros'}`
 
+const MAX_PRINCIPIO = 120
+
+/** El principio de lo que contestó, en una línea que se lee: sin bloques de código ni la sintaxis de Markdown, y cortado
+ *  en una palabra. Null si no dijo nada que leer. */
+export function principioDe(texto: string | undefined): string | null {
+  const lineas = (texto ?? '').replace(/```[\s\S]*?(?:```|$)/g, '\n').split('\n')
+    .map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+  if (!lineas.length) return null
+  const una = lineas.reduce((a, l) => `${a}${/[.:;!?,…]$/.test(a) ? ' ' : ' · '}${l}`)
+  if (una.length <= MAX_PRINCIPIO) return una
+  const corte = una.slice(0, MAX_PRINCIPIO)
+  const espacio = corte.lastIndexOf(' ')
+  return `${(espacio > MAX_PRINCIPIO / 2 ? corte.slice(0, espacio) : corte).replace(/[\s·.,;:]+$/, '')}…`
+}
+
 /** Dónde cae una tarea (o nada, si ya no es de hoy) y cuánto pesa dentro de su grupo (0 primero). */
 function clasificar(t: TareaTaller, ahora: number): { estado: EstadoAsunto; peso: number; ts: number; motivo: string } | null {
   const fin = Math.max(t.fin ?? 0, t.aplicada?.cuando ?? 0) || t.inicio
@@ -18,7 +34,7 @@ function clasificar(t: TareaTaller, ahora: number): { estado: EstadoAsunto; peso
   if (t.estado === 'lista' && t.cambios?.ficheros && !t.aplicada)
     return { estado: 'te-necesita', peso: 2, ts: fin, motivo: `${t.cambios.ficheros === 1 ? '1 fichero listo' : `${t.cambios.ficheros} ficheros listos`} para revisar (+${t.cambios.mas} −${t.cambios.menos})` }
   if (t.estado === 'trabajando' || t.estado === 'preparando') return { estado: 'en-marcha', peso: 0, ts: t.inicio, motivo: t.estado === 'preparando' ? 'Preparando su copia' : 'Trabajando' }
-  if (t.estado === 'lista') return ahora - fin > DIA ? null : { estado: 'terminado', peso: 0, ts: fin, motivo: t.aplicada ? `Aplicado: ${ficheros(t.aplicada.ficheros)}` : 'Terminó sin cambios' }
+  if (t.estado === 'lista') return ahora - fin > DIA ? null : { estado: 'terminado', peso: 0, ts: fin, motivo: t.aplicada ? `Aplicado: ${ficheros(t.aplicada.ficheros)}` : principioDe(t.respuesta) ?? 'Terminó sin cambios' }
   if (t.estado === 'parada') return ahora - fin > 7 * DIA ? null : { estado: 'quieto', peso: 0, ts: fin, motivo: 'Parada' }
   return null
 }

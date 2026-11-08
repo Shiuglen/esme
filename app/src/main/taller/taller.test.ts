@@ -45,6 +45,7 @@ const crear = (abrirSesion: AbrirSesion, ops = copiasFalsas().ops, extra: object
 }
 const estados = () => emisiones.filter((e) => e.canal === 'cambio').map((e) => (e.dato as Tarea).estado)
 const esperar = (id: string, estado: string) => vi.waitFor(() => expect(t!.lista().find((x) => x.id === id)?.estado).toBe(estado), { timeout: 3000 })
+const turnos = (id: string, n: number) => vi.waitFor(() => expect(t!.lista().find((x) => x.id === id)).toMatchObject({ turnos: n, estado: 'lista' }), { timeout: 3000 })
 
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'esme-taller-')); emisiones = []; reloj = 1000 })
 afterEach(async () => { t?.cerrarTodo(); t = null; await rm(dir, { recursive: true, force: true }) })
@@ -73,6 +74,27 @@ describe('Taller', () => {
     expect(emisiones.filter((e) => e.canal === 'evento').map((e) => e.dato.evento.tipo)).toEqual(['usuario', 'texto', 'fin'])
     expect(emisiones.filter((e) => e.canal === 'evento').map((e) => e.dato.n)).toEqual([0, 1, 2])
     expect(emisiones.filter((e) => e.canal === 'evento').every((e) => e.dato.id === tarea.id)).toBe(true)
+  })
+
+  it('guarda lo que el motor dijo al acabar (lo último, tras su última herramienta), sin pasar de 600 caracteres', async () => {
+    const { ops } = copiasFalsas()
+    let turno = 0
+    const s = sesiones(async (o) => {
+      turno++
+      if (turno === 1) {
+        o.alEvento({ tipo: 'texto', texto: 'Miro la carpeta…' })
+        o.alEvento({ tipo: 'herramienta', id: 'h1', titulo: 'ls', estado: 'completed' } as never)
+        o.alEvento({ tipo: 'texto', texto: '  Tu carpeta tiene ' }); o.alEvento({ tipo: 'texto', texto: 'tres planos.  ' })
+      } else if (turno === 2) o.alEvento({ tipo: 'texto', texto: 'x'.repeat(900) })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, ops).crear({ motor, carpeta: '/proyecto', texto: '¿Qué hay en mi carpeta?' })
+    await esperar(tarea.id, 'lista')
+    expect(t!.lista()[0].respuesta).toBe('Tu carpeta tiene tres planos.')
+    await t!.seguir(tarea.id, 'más largo'); await turnos(tarea.id, 2)
+    expect(t!.lista()[0].respuesta).toHaveLength(600)
+    await t!.seguir(tarea.id, 'calla'); await turnos(tarea.id, 3)
+    expect(t!.lista()[0].respuesta).toBeUndefined()   // el último turno no dijo nada: no se enseña lo de antes como si fuera nuevo
   })
 
   it('una negativa del motor no es un éxito: la tarea acaba en error, la lección queda y la sesión se cierra', async () => {
