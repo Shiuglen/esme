@@ -4,6 +4,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, shell, Tr
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { agentCommand, listAgents } from './agents'
+import { whichDelEquipo } from './motores/detectar-equipo'
 import { BrainProcess, type BrainInfo } from './brain-process'
 import { configMcp } from './mente/cliente'
 import { registerChat } from './chat'
@@ -211,9 +212,9 @@ function registerIpc() {
     anotarEstado(ficheroEstadoClaves(), id, r.estado)
     return { ok: true, ...r }
   })
-  ipcMain.handle('agents:list', () => listAgents())
-  ipcMain.handle('pty:spawn', (_e, p: { id: string; agent: string; cwd?: string; cols: number; rows: number }) => {
-    const { cmd, args, env } = agentCommand(p.agent, brain.info)
+  ipcMain.handle('agents:list', async () => listAgents(await whichDelEquipo(app.getPath('userData'))))
+  ipcMain.handle('pty:spawn', async (_e, p: { id: string; agent: string; cwd?: string; cols: number; rows: number }) => {
+    const { cmd, args, env } = await agentCommand(p.agent, brain.info, await whichDelEquipo(app.getPath('userData')))
     ptyHost?.postMessage({ type: 'spawn', id: p.id, cmd, args, env, cwd: p.cwd ?? RUTAS.cwdTerminal, cols: p.cols, rows: p.rows })
     return { ok: true }
   })

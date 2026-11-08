@@ -23,6 +23,7 @@ import { autoRespuesta, type Acceso } from './acceso'
 import { declaradas, enjaular } from '../motores/jaula'
 import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
 import { mensajeTurno, turnosDe } from './turnos'
+import { SIN_OTRO_MOTOR } from '../donde-claves'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
 /** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
@@ -375,7 +376,7 @@ export class Taller {
       const sig = await this.siguienteMotor(excluir).catch(() => null)
       if (this.cerrado || r.descartada) return
       if (!sig) {
-        this.registrar(r, { tipo: 'fallo', mensaje: 'No queda otro motor tuyo con cuenta y cuota para seguir: entra en uno (Tienda › Agentes) o pon una clave.' })
+        this.registrar(r, { tipo: 'fallo', mensaje: `No queda otro motor que pueda seguir solo: ${SIN_OTRO_MOTOR}.` })
         this.cambio(r, true)
         return
       }
@@ -531,7 +532,7 @@ export class Taller {
       if (!m) break
       elegidos.push(m); excluir.push(m.id)
     }
-    if (!elegidos.length) return { ok: false, error: 'No hay otro motor listo para revisar: entra en otro de tus motores (Tienda › Agentes) y vuelve a pedir el consejo.' }
+    if (!elegidos.length) return { ok: false, error: `No hay otro motor que pueda revisar: ${SIN_OTRO_MOTOR}. Luego vuelve a pedir el consejo.` }
     const version = t.turnos
     t.consejo = { estado: 'revisando', revisiones: [], frase: `Revisan ${elegidos.map((m) => m.nombre).join(', ')}…`, cuando: this.ahora() }
     this.cambio(r, true)
@@ -575,7 +576,7 @@ export class Taller {
       if (!m) break
       elegidos.push(m); excluir.push(m.id)
     }
-    if (!elegidos.length) return { ok: false, error: 'No hay ningún motor listo para el consejo: entra en uno de tus motores (Tienda › Agentes).' }
+    if (!elegidos.length) return { ok: false, error: `No hay ningún motor que pueda dar consejo: ${SIN_OTRO_MOTOR}.` }
     const grupo = `consejo-p:${nuevoId()}`
     const miembros = elegidos.map((m) => ({ m, id: this.crear({ motor: m, carpeta: o.carpeta ?? null, texto, arena: grupo, etiquetas: ['consejo'], titulo: `Consejo · ${texto.slice(0, 80)}` }).id }))
     const tarde = new Set<string>()

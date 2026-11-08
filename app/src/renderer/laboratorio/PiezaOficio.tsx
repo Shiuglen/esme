@@ -12,6 +12,7 @@ import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
 import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
+import { SIN_MOTOR_TALLER } from '../../main/donde-claves'
 
 const AHORA = Date.now(), MIN = 60_000
 const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTaller => ({
@@ -68,12 +69,12 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const carpetaLab = { ruta: carpeta, elegir: () => setCarpeta('/home/ana/proyectos/estudio-web'), nueva: () => setCarpeta(null) }
   const encargarLab = async (texto: string): Promise<ResultadoEncargo> => {
     await new Promise((r) => setTimeout(r, 400))
-    return q.get('encargo') === 'falla' ? { ok: false, error: 'No hay ningún agente instalado en el Taller.' } : { ok: true, id: 'lab', titulo: texto.slice(0, 60), agente: 'Qwen Code' }
+    return q.get('encargo') === 'falla' ? { ok: false, error: SIN_MOTOR_TALLER } : { ok: true, id: 'lab', titulo: texto.slice(0, 60), agente: 'Qwen Code' }
   }
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
         capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"

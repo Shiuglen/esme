@@ -872,7 +872,7 @@
       "tipo": "agente",
       "nombre": "OpenCode",
       "autor": "SST",
-      "descripcion": "El agente de terminal que lee el repo, edita ficheros y corre pruebas. El más versatile para construir.",
+      "descripcion": "El agente de terminal que lee el repo, edita ficheros y corre pruebas. El más versátil para construir.",
       "etiquetas": [
         "código",
         "terminal",
@@ -970,23 +970,6 @@
           "git"
         ],
         "ejemplo": "«Escribe los tests que le faltan a este módulo»"
-      }
-    },
-    {
-      "id": "esme-cerebro",
-      "tipo": "agente",
-      "nombre": "El Cerebro",
-      "autor": "Esme",
-      "descripcion": "No es un agente de código: es la memoria. Conoce lo que happened y sabe lo que tú no dijiste.",
-      "etiquetas": [
-        "memoria",
-        "contexto"
-      ],
-      "version": 1,
-      "contenido": {
-        "comando": "esme cerebro \"{tarea}\"",
-        "herramientas": [],
-        "ejemplo": "«¿Qué decidimos la semana pasada sobre la Tienda?»"
       }
     }
   ]
