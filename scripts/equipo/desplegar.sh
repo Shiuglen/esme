@@ -85,6 +85,11 @@ sudo uv pip install --quiet --python /opt/esme-equipo/venv/bin/python /opt/esme-
 sudo chown -R esme:esme /srv/esme-equipo && sudo chmod 700 /srv/esme-equipo
 sudo -u esme HOME=/srv/esme-equipo /opt/esme-equipo/venv/bin/daimon modelos
 
+# La unidad de antes, por si Caddy no toma la puerta: la mente vuelve con ella al host de la puerta que vuelve. Va con
+# los demás temporales de la puerta (se borra al salir).
+if [ -n "$CADDY" ] && sudo test -f /etc/systemd/system/esme-equipo.service; then
+  sudo cp -p /etc/systemd/system/esme-equipo.service /etc/caddy/.esme-equipo.service.antes
+fi
 sudo tee /etc/systemd/system/esme-equipo.service >/dev/null <<UNIT
 [Unit]
 Description=Esme: la mente de equipo
@@ -121,7 +126,13 @@ if [ -n "$CADDY" ]; then
   if ! { sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 && sudo systemctl reload caddy; }; then
     sudo cp /etc/caddy/.esme-equipo.Caddyfile.antes /etc/caddy/Caddyfile
     if sudo test -f /etc/caddy/.esme-equipo.caddy.antes; then sudo mv -f /etc/caddy/.esme-equipo.caddy.antes "$PUERTA"; else sudo rm -f "$PUERTA"; fi
-    echo "Caddy no aceptó la puerta: el Caddyfile y la puerta quedan como estaban" >&2; exit 1
+    # La mente ya se reinició aceptando solo el host nuevo, al que no lleva ninguna puerta: vuelve también a la unidad
+    # de antes, o daría 403 «host no permitido» a todos los que entran por la puerta que ha vuelto.
+    if sudo test -f /etc/caddy/.esme-equipo.service.antes; then
+      sudo cp /etc/caddy/.esme-equipo.service.antes /etc/systemd/system/esme-equipo.service
+      { sudo systemctl daemon-reload && sudo systemctl restart esme-equipo; } || echo "Ojo: la mente no arrancó con la unidad de antes. Mira «sudo journalctl -u esme-equipo»." >&2
+    fi
+    echo "Caddy no aceptó la puerta: el Caddyfile, la puerta y el host que acepta la mente quedan como estaban" >&2; exit 1
   fi
 fi
 for i in $(seq 1 60); do curl -fs "http://127.0.0.1:8791/.well-known/agent.json" >/dev/null && break; sleep 2; done

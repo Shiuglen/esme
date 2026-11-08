@@ -296,9 +296,13 @@ describe('volver a desplegar la mente de equipo: su puerta de Caddy', () => {
   const RUTAS = ['/tmp/esme-equipo-subida', '/opt/esme-equipo', '/srv/esme-equipo', '/etc/systemd/system', '/etc/caddy']
   const ORDENES: Record<string, string> = {
     ...COMUNES, uv: 'exit 0', chown: 'exit 0', curl: 'exit 0',
-    systemctl: 'echo "$*" >> "$T/systemctl.log"; [ "$1" = is-active ] && echo active; exit 0',
+    // Cada vez que la mente arranca, qué host acepta (lo que la unidad le dice con --host-permitido).
+    systemctl: `echo "$*" >> "$T/systemctl.log"; [ "$1" = is-active ] && echo active
+[ "$1 $2" = "restart esme-equipo" ] && sed -n 's/.*--host-permitido //p' "$T/etc/systemd/system/esme-equipo.service" >> "$T/mente.log"
+exit 0`,
   }
   const OTRA_WEB = 'otra.ejemplo.com {\n\trespond "otra"\n}\n'
+  const hostsDeLaMente = (raiz: string) => (leer(join(raiz, 'mente.log')) ?? '').trim().split('\n')
 
   function desplegarEquipo(raiz: string, escucha: string, extra: Record<string, string> = {}) {
     const subida = join(raiz, 'tmp/esme-equipo-subida')
@@ -331,15 +335,21 @@ describe('volver a desplegar la mente de equipo: su puerta de Caddy', () => {
     expect((leer(join(raiz, 'systemctl.log')) ?? '').match(/restart esme-equipo/g)!.length).toBe(reiniciosAntes)
   })
 
-  it('si Caddy no la toma al ponerla, vuelven el Caddyfile y la puerta de antes', () => {
+  it('si Caddy no la toma al ponerla, vuelven el Caddyfile, la puerta y el host que acepta la mente', () => {
     const raiz = servidor(ORDENES, { caddyfile: OTRA_WEB })
     expect(desplegarEquipo(raiz, 'equipo.ejemplo.com').codigo).toBe(0)
     const caddyfile = leer(join(raiz, 'etc/caddy/Caddyfile'))
     const puerta = leer(join(raiz, 'etc/caddy/esme-equipo.caddy'))
+    const unidad = leer(join(raiz, 'etc/systemd/system/esme-equipo.service'))
     const r = desplegarEquipo(raiz, 'equipo2.ejemplo.com', { CADDY_FALLA: join(raiz, 'etc/caddy/Caddyfile') })
     expect(r.codigo, r.salida).toBe(1)
     expect(r.salida).toMatch(/Caddy no aceptó la puerta/)
     expect(leer(join(raiz, 'etc/caddy/Caddyfile'))).toBe(caddyfile)
     expect(leer(join(raiz, 'etc/caddy/esme-equipo.caddy'))).toBe(puerta)
+    // La mente se reinició con el host nuevo antes de tocar Caddy: vuelve a arrancar con el de antes, el de la puerta
+    // que ha vuelto (si no, 403 «host no permitido» para todos).
+    expect(leer(join(raiz, 'etc/systemd/system/esme-equipo.service'))).toBe(unidad)
+    expect(hostsDeLaMente(raiz)).toEqual(['equipo.ejemplo.com', 'equipo2.ejemplo.com', 'equipo.ejemplo.com'])
+    expect(readdirSync(join(raiz, 'etc/caddy')).sort()).toEqual(['Caddyfile', 'Caddyfile.antes-de-esme-equipo', 'esme-equipo.caddy'])
   })
 })
