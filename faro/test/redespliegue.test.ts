@@ -9,6 +9,7 @@
 // temporal y sudo, systemctl, systemd-run, npm y caddy de mentira. El Faro arranca de verdad y su salud se mira con curl.
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -130,6 +131,12 @@ describe('volver a desplegar el Faro', () => {
   const ORDENES: Record<string, string> = {
     ...COMUNES,
     npm: `ln -s ${join(FARO, 'node_modules')} node_modules`,
+    // curl: lo que baja de nodejs.org es el paquete de NODE_FALSO (sin él, la descarga falla); lo demás, el de verdad.
+    curl: `case "$*" in *nodejs.org*)
+  [ -n "\${NODE_FALSO:-}" ] || { echo "curl: (22) fingido" >&2; exit 22; }
+  while [ $# -gt 0 ]; do [ "$1" = -o ] && exec cp "$NODE_FALSO" "$2"; shift; done; exit 22 ;;
+esac
+exec /usr/bin/curl "$@"`,
     // systemctl: restart esme-faro arranca la unidad escrita como systemd (Environment, y EnvironmentFile encima), en su
     // propio grupo de procesos, después de parar la de antes.
     systemctl: `echo "$*" >> "$T/systemctl.log"
@@ -165,6 +172,19 @@ exec env -i PATH=/usr/bin:/bin bash -c 'for v in $1; do export "$v"; done; set -
     writeFileSync(join(raiz, 'opt/esme-faro/node/bin/node'), `#!/bin/bash\n[ "$1" = --version ] && { echo v24.22.2; exit 0; }\nexec ${process.execPath} "$@"\n`, { mode: 0o755 })
     return raiz
   }
+
+  /** Un Node «de mañana» como lo da nodejs.org (un .tar.xz con su carpeta), que dice ser la v26.0.0 y corre con el de
+   *  las pruebas. Devuelve lo que hay que pasar al despliegue para que lo baje y lo dé por bueno. */
+  function nodeNuevo(raiz: string) {
+    const dir = join(raiz, 'node-v26.0.0-linux-x64')
+    mkdirSync(join(dir, 'bin'), { recursive: true })
+    writeFileSync(join(dir, 'bin/node'), `#!/bin/bash\n[ "$1" = --version ] && { echo v26.0.0; exit 0; }\nexec ${process.execPath} "$@"\n`, { mode: 0o755 })
+    const tar = join(raiz, 'node-falso.tar.xz')
+    expect(spawnSync('tar', ['-C', raiz, '-cJf', tar, 'node-v26.0.0-linux-x64']).status).toBe(0)
+    const sha = createHash('sha256').update(readFileSync(tar)).digest('hex')
+    return { NODE_VERSION: '26.0.0', NODE_SHA_X64: sha, NODE_SHA_ARM64: sha, NODE_FALSO: tar }
+  }
+  const versionDeNode = (raiz: string) => spawnSync(join(raiz, 'opt/esme-faro/node/bin/node'), ['--version'], { encoding: 'utf8' }).stdout.trim()
 
   /** Un despliegue: lo que sube el script (el paquete y, si se pasa, faro.env) y el trozo REMOTO. */
   function desplegar(raiz: string, puerto: number, o: { env?: string; extra?: Record<string, string>; paquete?: string } = {}) {
@@ -219,6 +239,67 @@ exec env -i PATH=/usr/bin:/bin bash -c 'for v in $1; do export "$v"; done; set -
     }, 90_000)
   })
 
+  describe('si la descarga de Node falla', () => {
+    it('lo subido (faro.env lleva secretos) no se queda en el servidor', async () => {
+      const raiz = servidorFaro(), puerto = await puertoLibre()
+      const r = desplegar(raiz, puerto, { env: BUENO, extra: { NODE_VERSION: '26.0.0' } })
+      expect(r.codigo, r.salida).not.toBe(0)
+      expect(r.salida).toMatch(/curl: \(22\)/)
+      expect(existsSync(join(raiz, 'tmp/esme-faro-subida'))).toBe(false)
+    }, 90_000)
+  })
+
+  describe('con un Node nuevo', () => {
+    it('si la configuración no vale, el Node de antes sigue en su sitio: no se ha tocado nada', async () => {
+      const raiz = servidorFaro(), puerto = await puertoLibre()
+      expect(desplegar(raiz, puerto, { env: BUENO }).codigo).toBe(0)
+      const r = desplegar(raiz, puerto, { env: env('faro.ejemplo.com', 'FARO_RP_ID=otro-dominio.com'), extra: nodeNuevo(raiz) })
+      expect(r.codigo, r.salida).toBe(1)
+      expect(r.salida).toMatch(/no se ha tocado nada/)
+      expect(versionDeNode(raiz)).toBe('v24.22.2')
+      expect(readdirSync(join(raiz, 'opt/esme-faro')).sort()).toEqual(['app', 'node'])
+      expect(await responde(puerto)).toBe(true)
+    }, 90_000)
+
+    it('la configuración la comprueba el Node nuevo, no el de antes', async () => {
+      const raiz = servidorFaro(), puerto = await puertoLibre()
+      expect(desplegar(raiz, puerto, { env: BUENO }).codigo).toBe(0)
+      const nuevo = nodeNuevo(raiz)
+      // Un Node de mañana que no arranca este Faro: la comprobación lo tiene que ver antes de cambiar nada.
+      writeFileSync(join(raiz, 'node-v26.0.0-linux-x64/bin/node'), '#!/bin/bash\n[ "$1" = --version ] && { echo v26.0.0; exit 0; }\necho "node:sqlite ya no existe" >&2; exit 1\n', { mode: 0o755 })
+      expect(spawnSync('tar', ['-C', raiz, '-cJf', nuevo.NODE_FALSO, 'node-v26.0.0-linux-x64']).status).toBe(0)
+      const sha = createHash('sha256').update(readFileSync(nuevo.NODE_FALSO)).digest('hex')
+      const r = desplegar(raiz, puerto, { env: BUENO, extra: { ...nuevo, NODE_SHA_X64: sha, NODE_SHA_ARM64: sha } })
+      expect(r.codigo, r.salida).toBe(1)
+      expect(r.salida).toMatch(/node:sqlite ya no existe/)
+      expect(r.salida).toMatch(/no se ha tocado nada/)
+      expect(versionDeNode(raiz)).toBe('v24.22.2')
+      expect(reinicios(raiz)).toBe(1)
+      expect(await responde(puerto)).toBe(true)
+    }, 90_000)
+
+    it('si el Faro nuevo no responde, vuelve también el Node de antes', async () => {
+      const raiz = servidorFaro(), puerto = await puertoLibre()
+      expect(desplegar(raiz, puerto, { env: BUENO }).codigo).toBe(0)
+      const r = desplegar(raiz, puerto, { env: env('faro.ejemplo.com', 'FARO_HOST=192.0.2.1'), extra: nodeNuevo(raiz) })
+      expect(r.codigo, r.salida).toBe(1)
+      expect(r.salida).toMatch(/el Faro de antes vuelve a responder/)
+      expect(versionDeNode(raiz)).toBe('v24.22.2')
+      expect(readdirSync(join(raiz, 'opt/esme-faro')).sort()).toEqual(['app', 'node'])
+      expect(await responde(puerto)).toBe(true)
+    }, 90_000)
+
+    it('si todo va bien, se queda el Node nuevo', async () => {
+      const raiz = servidorFaro(), puerto = await puertoLibre()
+      expect(desplegar(raiz, puerto, { env: BUENO }).codigo).toBe(0)
+      const r = desplegar(raiz, puerto, { extra: nodeNuevo(raiz) })
+      expect(r.codigo, r.salida).toBe(0)
+      expect(versionDeNode(raiz)).toBe('v26.0.0')
+      expect(existsSync(join(raiz, 'opt/esme-faro/node.nuevo'))).toBe(false)
+      expect(await responde(puerto)).toBe(true)
+    }, 90_000)
+  })
+
   describe('si el Faro nuevo no responde', () => {
     it('vuelven el código y la configuración de antes, y dice que el de antes responde', async () => {
       const raiz = servidorFaro(), puerto = await puertoLibre()
@@ -230,6 +311,16 @@ exec env -i PATH=/usr/bin:/bin bash -c 'for v in $1; do export "$v"; done; set -
       expect(r.salida).toMatch(/el Faro de antes vuelve a responder/)
       expect(await responde(puerto)).toBe(true)
       expect(leer(join(raiz, 'etc/esme-faro/faro.env'))).toBe(BUENO)
+    }, 90_000)
+
+    it('con el puerto cambiado, mira el Faro de antes en su puerto, no en el nuevo', async () => {
+      const raiz = servidorFaro(), antes = await puertoLibre(), nuevo = await puertoLibre()
+      expect(desplegar(raiz, antes, { env: BUENO }).codigo).toBe(0)
+      const r = desplegar(raiz, nuevo, { env: env('faro.ejemplo.com', 'FARO_HOST=192.0.2.1') })
+      expect(r.codigo, r.salida).toBe(1)
+      expect(r.salida).toMatch(/el Faro de antes vuelve a responder/)
+      expect(r.salida).not.toMatch(/tampoco responde/)
+      expect(await responde(antes)).toBe(true)
     }, 90_000)
   })
 
