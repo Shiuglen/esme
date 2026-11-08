@@ -153,7 +153,10 @@ try {
     await esperar(textoVisible(RESPUESTA), 10_000, 'la respuesta en la tarea')
   }
   const visto = (await evaluar(`document.body.innerText`)).match(RESPUESTA)?.[1]
-  veredicto = { sola, util: visto === 'UTIL' }
+  // El registro de la prueba se pregunta aquí, en la tarea, y no en la bienvenida: si no sale, ningún probador lo
+  // encendería y la puerta de la v1 no se podría leer.
+  const preguntaRegistro = await evaluar(textoVisible(/¿Nos ayudas a medir la prueba\?/))
+  veredicto = { sola, util: visto === 'UTIL', preguntaRegistro }
 } catch (e) {
   fallo = e instanceof Error ? e.message : String(e)
 } finally {
@@ -177,6 +180,7 @@ const problemas = []
 if (fallo) problemas.push(`el recorrido se cortó: ${fallo}`)
 if (veredicto && !veredicto.util) problemas.push('el primer resultado no sirve: la tarea trabajó en una carpeta vacía')
 if (veredicto && !veredicto.sola) problemas.push('el primer resultado no se ve solo: hay que ir a buscarlo a Hoy')
+if (veredicto && !veredicto.preguntaRegistro) problemas.push('la primera tarea no pregunta por el registro de la prueba: nadie lo encendería')
 if (!fallo && queda < MINIMO_MODELO_S) problemas.push(`la app y la persona se comen ${(maquina + persona).toFixed(0)} s: al modelo le quedan menos de ${MINIMO_MODELO_S}`)
 if (problemas.length) {
   console.log(`\nNO cumple:\n${problemas.map((p) => `  · ${p}`).join('\n')}`)
