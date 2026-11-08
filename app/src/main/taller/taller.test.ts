@@ -901,9 +901,9 @@ describe('Taller: hallazgos de la revisión', () => {
   describe('llevar los cambios a casa', () => {
     let ctx: ReturnType<typeof copiasFalsas> & { s: ReturnType<typeof sesiones> }
     beforeEach(() => { ctx = { ...copiasFalsas(), s: sesiones(async (_o, texto) => { if (texto.endsWith('fallo')) throw new Error('x'); return 'end_turn' }) } })
-    const lista = async (carpeta: string | null = '/proyecto', texto = 'Mi tarea') => {
+    const lista = async (carpeta: string | null = '/proyecto', texto = 'Mi tarea', arena?: string) => {
       if (!t) crear(ctx.s.abrir, ctx.ops)
-      const tarea = t!.crear({ motor, carpeta, texto })
+      const tarea = t!.crear({ motor, carpeta, texto, ...(arena ? { arena } : {}) })
       await esperar(tarea.id, texto === 'fallo' ? 'error' : 'lista')
       return { ops: ctx.ops, tarea }
     }
@@ -915,7 +915,7 @@ describe('Taller: hallazgos de la revisión', () => {
       expect(await readFile(join(dir, `${tarea.id}.aplicado.patch`), 'utf8')).toBe('PARCHE')
       expect(t!.lista()[0].aplicada).toEqual({ cuando: reloj, modo: 'carpeta', ficheros: 1 })
       expect(emisiones.filter((e) => e.canal === 'cambio').at(-1)!.dato.aplicada?.modo).toBe('carpeta')
-      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: true, tarea: tarea.id }])
+      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: true, tarea: tarea.id, arena: null }])
       expect(await t!.aplicar(tarea.id)).toEqual({ ok: false, error: 'Ya está aplicada.' })
     })
 
@@ -981,7 +981,7 @@ describe('Taller: hallazgos de la revisión', () => {
       expect(ops.aplicar).toHaveBeenLastCalledWith('/r', 'PARCHE', { inverso: true })
       await expect(stat(join(dir, `${tarea.id}.aplicado.patch`))).rejects.toThrow()
       expect(t!.lista()[0].aplicada).toBeUndefined()
-      expect(await t!.veredictos()).toHaveLength(1)   // el veredicto no se borra
+      expect(await t!.veredictos()).toEqual([])   // deshacer retira el «sí»: la tarea vuelve a no tener veredicto
 
       await t!.aplicar(tarea.id)
       ;(ops.aplicar as any).mockResolvedValueOnce({ ok: false, ficheros: ['a.txt'], mensaje: 'x' })
@@ -990,10 +990,46 @@ describe('Taller: hallazgos de la revisión', () => {
       expect(t!.lista()[0].aplicada?.modo).toBe('carpeta')
     })
 
+    it('deshacer y luego descartar deja un solo «no»; volver a aplicar, un solo «sí»', async () => {
+      const a = await lista()
+      await t!.aplicar(a.tarea.id)
+      await t!.deshacer(a.tarea.id)
+      await t!.descartar(a.tarea.id)
+      expect((await t!.veredictos()).map((v) => [v.tarea, v.exito])).toEqual([[a.tarea.id, false]])
+      const b = await lista()
+      await t!.aplicar(b.tarea.id)
+      await t!.deshacer(b.tarea.id)
+      await t!.aplicar(b.tarea.id)
+      expect((await t!.veredictos()).map((v) => [v.tarea, v.exito])).toEqual([[a.tarea.id, false], [b.tarea.id, true]])
+      // En el fichero queda todo (la historia); lo que se cuenta es el último de cada tarea.
+      const crudo = (await readFile(join(dir, 'veredictos.jsonl'), 'utf8')).trim().split('\n')
+      expect(crudo).toHaveLength(6)
+      expect(crudo.filter((l) => JSON.parse(l).retirado)).toHaveLength(2)
+    })
+
+    it('descartar guarda la arena en el veredicto, y descartar a un revisor del consejo no es un «no»', async () => {
+      const casa = await lista('/proyecto', 'Mi tarea', 'casa')
+      await t!.descartar(casa.tarea.id)
+      expect(await t!.veredictos()).toEqual([expect.objectContaining({ tarea: casa.tarea.id, exito: false, arena: 'casa' })])
+      const revisor = await lista(null, 'Mi tarea', 'consejo-p:abc')
+      await t!.descartar(revisor.tarea.id)
+      const otro = await lista(null, 'Mi tarea', 'consejo:xyz')
+      await t!.descartar(otro.tarea.id)
+      expect(await t!.veredictos()).toHaveLength(1)
+      // Ni siquiera se apunta: el router y la mente de antes leían el fichero tal cual.
+      expect((await readFile(join(dir, 'veredictos.jsonl'), 'utf8')).trim().split('\n')).toHaveLength(1)
+    })
+
+    it('un veredicto de antes de un revisor que sigue ahí (sin arena en el fichero) no cuenta', async () => {
+      const revisor = await lista(null, 'Mi tarea', 'consejo:xyz')
+      await writeFile(join(dir, 'veredictos.jsonl'), JSON.stringify({ ts: 1, motor: 'falso', modelo: null, exito: false, tarea: revisor.tarea.id }) + '\n')
+      expect(await t!.veredictos()).toEqual([])
+    })
+
     it('descartar sin aplicar anota un veredicto negativo', async () => {
       const a = await lista()
       await t!.descartar(a.tarea.id)
-      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: false, tarea: a.tarea.id }])
+      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: false, tarea: a.tarea.id, arena: null }])
       const b = await lista()
       await t!.aplicar(b.tarea.id)
       await t!.descartar(b.tarea.id)
