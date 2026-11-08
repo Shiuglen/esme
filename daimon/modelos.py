@@ -10,7 +10,9 @@ al instalar, no va dentro del paquete.
 """
 from __future__ import annotations
 
+import contextlib
 import os
+import threading
 from pathlib import Path
 
 # El repositorio de Hugging Face con el ONNX cuantizado (int8) de la Lente.
@@ -46,12 +48,48 @@ def tamano_instalado(nombre: str = DEFAULT) -> int:
     return sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
 
 
-def bajar_modelo(nombre: str = DEFAULT, destino: Path | None = None, progreso=None) -> Path:
+TAMANO_APROX_MB = 316
+
+
+def _mb_bajados(carpeta: Path) -> int:
+    """Lo que ya hay en la carpeta de la descarga, también lo que está a medias (`.incomplete`)."""
+    try:
+        return sum(f.stat().st_size for f in carpeta.rglob("*") if f.is_file()) // (1024 * 1024)
+    except OSError:          # un fichero que se mueve mientras se cuenta: la próxima vuelta lo verá
+        return 0
+
+
+@contextlib.contextmanager
+def _contando(carpeta: Path, progreso, cada: float):
+    """Mientras dura el bloque, un hilo cuenta cada `cada` segundos lo que lleva bajado. Siempre se para al salir."""
+    parar = threading.Event()
+
+    def contar() -> None:
+        ultimo = -1
+        while not parar.wait(cada):
+            mb = _mb_bajados(carpeta)
+            if mb != ultimo:
+                progreso(f"Bajando la Lente: {mb} MB de unos {TAMANO_APROX_MB}")
+                ultimo = mb
+
+    hilo = threading.Thread(target=contar, name="lente-progreso", daemon=True)
+    hilo.start()
+    try:
+        yield
+    finally:
+        parar.set()
+        hilo.join(timeout=cada + 1)
+
+
+def bajar_modelo(nombre: str = DEFAULT, destino: Path | None = None, progreso=None, cada: float = 5.0) -> Path:
     """Baja el modelo (si no está) y devuelve su carpeta. Idempotente.
 
     Se usa `huggingface_hub` porque ya es una dependencia: sabe reanudar, verificar la
     suma y no repetir lo descargado. Si no hay red, lo dice claro y deja la carpeta como
     estaba (nunca a medias: se baja a una carpeta temporal y se mueve al final).
+
+    Con `progreso`, cada `cada` segundos cuenta lo que lleva bajado («120 MB de unos 316»): una
+    descarga lenta no puede parecer un cerebro colgado.
     """
     d = destino or ruta_modelo(nombre)
     if esta_instalado(nombre) and destino is None:
@@ -67,7 +105,11 @@ def bajar_modelo(nombre: str = DEFAULT, destino: Path | None = None, progreso=No
     temporal = d.with_name(d.name + ".bajando")
     if progreso:
         progreso(f"Bajando la lente «{nombre}» (una vez, unos 316 MB)…")
-    snapshot_download(repo_id=repo, local_dir=str(temporal), allow_patterns=FICHEROS)
+    if progreso:
+        with _contando(temporal, progreso, cada):
+            snapshot_download(repo_id=repo, local_dir=str(temporal), allow_patterns=FICHEROS)
+    else:
+        snapshot_download(repo_id=repo, local_dir=str(temporal), allow_patterns=FICHEROS)
     # Se mueve entero o no se mueve: una lente a medias rompe la mente en silencio.
     if d.exists():
         for f in d.rglob("*"):
