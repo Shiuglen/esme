@@ -1,0 +1,18 @@
+// Las palabras del registro local de la prueba (main/registro-prueba.ts): lo que se apunta y lo que no, dicho igual en la
+// bienvenida y en Ajustes › Sistema.
+import type { EstadoRegistro } from '../lib/bridge'
+
+export const QUE_APUNTA = 'Cuándo abres Esme y cuándo lanzas, aplicas o deshaces una tarea, cuándo salta el relevo y cuándo algo falla.'
+export const QUE_NO_APUNTA = 'Nunca lo que escribes, tus ficheros, sus rutas ni el texto de un error.'
+export const ADONDE_VA = 'No sale de este ordenador: si quieres, abres la carpeta y se lo mandas a operador.'
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
+
+/** Una línea con el estado: encendido desde cuándo y cuántos hechos lleva, o apagado. */
+export function frasePrueba(e: EstadoRegistro): string {
+  const hechos = e.hechos === 1 ? '1 hecho apuntado' : `${e.hechos} hechos apuntados`
+  if (!e.activo) return e.hechos ? `Apagado. Lo apuntado se queda en tu ordenador (${hechos}).` : 'Apagado: no se apunta nada.'
+  const d = e.desde ? new Date(e.desde) : null
+  const desde = d && !Number.isNaN(d.getTime()) ? ` desde el ${d.getDate()} de ${MESES[d.getMonth()]}` : ''
+  return `Encendido${desde}: ${hechos}.`
+}
