@@ -339,6 +339,17 @@ describe('copias', () => {
     expect((await stat(repo)).isDirectory()).toBe(true)
   })
 
+  it('quitar una copia guardada en su rama borra el worktree pero conserva la rama con lo guardado (B-16)', async () => {
+    const c = await crearCopia({ carpeta: repo, id: 'guarda1', dirCopias })
+    await writeFile(join(c.ruta, 'nuevo.txt'), 'guardado\n')
+    const commit = await commitCopia(c, 'Esme: lo guardado')
+    await quitarCopia(c, { dirCopias, conservarRama: true })
+    await expect(stat(c.ruta)).rejects.toThrow()
+    expect((await g(repo, 'rev-parse', 'esme/guarda1')).trim()).toBe(commit)
+    expect(await g(repo, 'show', 'esme/guarda1:nuevo.txt')).toBe('guardado\n')
+    expect((await g(repo, 'worktree', 'list')).trim().split('\n')).toHaveLength(1)
+  })
+
   describe('llevar los cambios a casa', () => {
     const preparar = async () => {
       await writeFile(join(repo, 'borrar.txt'), 'adiós\n')

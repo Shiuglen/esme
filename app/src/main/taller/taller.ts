@@ -2,7 +2,7 @@
 import { normalizarEtiquetas } from './etiquetas'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { createHash, randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { abrirSesionACP, type EventoMotor, type OpcionConfig } from '../motores/sesion-acp'
@@ -13,6 +13,7 @@ import type { Curva } from './curva'
 import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
+import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
 import { trazaDe, type Traza } from './traza'
@@ -54,6 +55,7 @@ export type Tarea = {
   credenciales?: { vistas: string[]; ocultas: string[] }   // la jaula: qué credenciales ve el agente y cuáles no
   consejo?: ConsejoTarea   // el consejo antes de aplicar: varios motores revisaron el diff; un bloqueo detiene aplicar()
   etiquetas?: string[]     // las etiquetas propias (etiquetas.ts): sin el campo, una tarea de antes; las secciones del oficio filtran por ellas
+  esquema?: number   // la versión del esquema con que se guardó (esquema-tareas.ts): sin el campo, una tarea de antes del 8-nov-2026
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -216,11 +218,11 @@ export class Taller {
   }
 
   async cargar(): Promise<void> {
-    let guardadas: Tarea[] = []
-    try { guardadas = JSON.parse(await readFile(join(this.dir, 'tareas.json'), 'utf8')) } catch { /* sin datos o ilegible: se empieza vacío */ }
-    if (!Array.isArray(guardadas)) return
-    for (const t of guardadas) {
+    for (const t of (await this.tareasGuardadas()) as Tarea[]) {
       if (!t || typeof t.id !== 'string') continue
+      // de un esquema anterior: lo que le falte se rellena abajo (los ??=) y queda en el de hoy. Uno más nuevo (de otra
+      // versión de la app) se deja como está: no se sabe qué cambió.
+      if (esquemaDe(t) < ESQUEMA_TAREAS) t.esquema = ESQUEMA_TAREAS
       if (ACTIVAS.includes(t.estado)) { t.estado = 'parada'; t.fin = t.fin ?? this.ahora() }
       if (t.consejo?.estado === 'revisando') t.consejo = undefined   // el consejo se cortó al cerrar
       t.permiso = null; t.opciones ??= []; t.modelo ??= null
@@ -229,8 +231,26 @@ export class Taller {
       const r = this.registroNuevo(t, true)
       // tras reiniciar, la sesión que se reabra debe pedir el modelo y el modo que la tarea usaba, no los de la config del motor
       r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales').map((o) => [o.id, o.actual]))
+      // el testigo de un relevo que no llegó a aplicarse antes de cerrar la app: sigue esperando en disco (B-14)
+      try { r.parcheInicial = readFileSync(this.archivoTestigo(t.id), 'utf8') } catch { /* no heredó trabajo, o ya lo aplicó */ }
       this.registros.set(t.id, r)
     }
+  }
+
+  /** Lo que hay en tareas.json. Si no se puede leer (roto, o con una forma que no es la nuestra) no se pisa: se aparta con
+   *  su fecha y se sigue con la copia del guardado anterior (B-60). Sin tareas.json, la primera vez: ninguna. */
+  private async tareasGuardadas(): Promise<unknown[]> {
+    const destino = join(this.dir, 'tareas.json')
+    let texto: string
+    try { texto = await readFile(destino, 'utf8') } catch { return [] }
+    const leidas = leerTareas(texto)
+    if (leidas) return leidas
+    const roto = join(this.dir, `tareas.roto-${this.ahora()}.json`)
+    try { renameSync(destino, roto) } catch { /* si no se puede apartar, al menos no se lee */ }
+    let previas: unknown[] | null = null
+    try { previas = leerTareas(await readFile(join(this.dir, 'tareas.anterior.json'), 'utf8')) } catch { /* no hay copia */ }
+    console.error(`[taller] tareas.json no se pudo leer: se apartó como ${roto}${previas ? ' y se recuperaron las tareas del guardado anterior' : ''}.`)
+    return previas ?? []
   }
 
   crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[] }): Tarea {
@@ -243,13 +263,18 @@ export class Taller {
       ...(p.rol ? { rol: p.rol.nombre } : {}),
       estado: 'preparando', copia: null, inicio: this.ahora(), turnos: 0, herramientas: 0, cambios: null,
       uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: new Array(CUBOS).fill(0), actividadMs: 0, opciones: [], modelo: null,
-      acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}), ...(p.relevoDe ? { relevoDe: p.relevoDe } : {}) }
+      acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}), ...(p.relevoDe ? { relevoDe: p.relevoDe } : {}),
+      esquema: ESQUEMA_TAREAS }
     const etiquetas = normalizarEtiquetas(p.etiquetas)
     if (etiquetas.length) tarea.etiquetas = etiquetas
     tarea.actividadMs = finCubo(tarea.inicio)
     const r = this.registroNuevo(tarea, false)
     r.motor = p.motor; r.config = { ...p.config }
-    if (p.parche?.trim()) r.parcheInicial = p.parche
+    if (p.parche?.trim()) {
+      r.parcheInicial = p.parche
+      // el testigo vive en disco hasta que se aplica: si la app se cierra antes, no se pierde (B-14)
+      try { mkdirSync(this.dir, { recursive: true }); writeFileSync(this.archivoTestigo(id), p.parche) } catch { /* queda en memoria */ }
+    }
     this.registros.set(id, r)
     this.cambio(r, true)
     void this.ejecutar(r, encargo)
@@ -417,9 +442,13 @@ export class Taller {
       ? `Relevo automático: ${r.tarea.motorNombre} ${porque}. Sigue el trabajo donde lo dejó: no empieces de cero.`
       : `Relevo: ${r.tarea.motorNombre} ${porque} y el creador te pasa su trabajo. Sigue el trabajo donde lo dejó: no empieces de cero.`
     const texto = `${cabeza}\n\n${encargoRelevo({ orden: cadena.length + 1, rol: '', motor: sig.id, encargo: baseDe(r.tarea.texto) }, evidencia)}`
-    const nueva = this.crear({ motor: sig, carpeta: r.tarea.carpeta, texto, acceso: r.tarea.acceso, relevoDe: r.tarea.id,
-      titulo: `${(cadena[cadena.length - 1] ?? r.tarea).titulo} · relevo a ${sig.nombre}`, ...(config ? { config } : {}),
-      ...(parche.trim() ? { parche } : {}), ...(r.tarea.origen ? { origen: r.tarea.origen } : {}) })
+    // sigue siendo el mismo trabajo: con sus etiquetas (las secciones del oficio), su objetivo, su arena y su oficio (B-60)
+    const o = r.tarea
+    const rol = o.rol ? this.roles().find((x) => x.nombre === o.rol) : undefined
+    const nueva = this.crear({ motor: sig, carpeta: o.carpeta, texto, acceso: o.acceso, relevoDe: o.id,
+      titulo: `${(cadena[cadena.length - 1] ?? o).titulo} · relevo a ${sig.nombre}`, ...(config ? { config } : {}),
+      ...(parche.trim() ? { parche } : {}), ...(o.origen ? { origen: o.origen } : {}), ...(o.etiquetas?.length ? { etiquetas: o.etiquetas } : {}),
+      ...(o.objetivo ? { objetivo: o.objetivo } : {}), ...(o.arena ? { arena: o.arena } : {}), ...(rol ? { rol } : {}) })
     r.tarea.relevoA = nueva.id
     this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · relevo ${como} a ${sig.nombre}` })
     this.cambio(r, true)
@@ -497,7 +526,8 @@ export class Taller {
     r.descartada = true   // antes de cerrar: que el cierre de la sesión no se lea como un fallo
     r.sesion?.cerrar(); r.sesion = undefined
     try {
-      if (r.tarea.copia) await this.copias.quitar(r.tarea.copia, { dirCopias: this.dirCopias })
+      // lo guardado en su rama es tuyo: descartar borra la copia, pero la rama se queda (B-16)
+      if (r.tarea.copia) await this.copias.quitar(r.tarea.copia, { dirCopias: this.dirCopias, ...(r.tarea.aplicada?.modo === 'rama' ? { conservarRama: true } : {}) })
     } catch (e) {
       r.descartada = false
       if (ACTIVAS.includes(r.tarea.estado)) { r.tarea.estado = 'parada'; r.tarea.fin ??= this.ahora() }
@@ -508,6 +538,7 @@ export class Taller {
     if (!r.tarea.aplicada && r.tarea.turnos > 0) this.veredicto(r, false)
     await rm(this.archivoEventos(id), { force: true })
     await rm(this.archivoParche(id), { force: true })
+    await rm(this.archivoTestigo(id), { force: true })
     this.registros.delete(id)
     this.emitir('quitada', id)
     this.guardarPronto()
@@ -833,6 +864,7 @@ export class Taller {
   }
 
   private archivoParche = (id: string) => join(this.dir, `${id}.aplicado.patch`)
+  private archivoTestigo = (id: string) => join(this.dir, `${id}.testigo.patch`)
 
   private archivoEventos = (id: string) => join(this.dir, `${id}.jsonl`)
 
@@ -909,6 +941,10 @@ export class Taller {
           void this.aprenderEquipo()
           return
         }
+        // aplicado: es parte de la copia. Antes se volvía a aplicar en cada turno, y el segundo turno moría con «el testigo
+        // no pasó» porque ya estaba puesto.
+        r.parcheInicial = undefined
+        await rm(this.archivoTestigo(t.id), { force: true })
         t.cambios = await this.copias.cambios(t.copia).catch(() => null)
       }
       // Una sesión nueva en una tarea que ya trabajó (tras reiniciar la app, o tras un error o una negativa, que cierran la
@@ -1175,6 +1211,8 @@ export class Taller {
       mkdirSync(this.dir, { recursive: true })
       const destino = join(this.dir, 'tareas.json')
       writeFileSync(destino + '.tmp', JSON.stringify([...this.registros.values()].map((r) => r.tarea)))
+      // el guardado anterior se queda al lado: si tareas.json acabara ilegible, de ahí se recuperan las tareas (B-60)
+      try { copyFileSync(destino, join(this.dir, 'tareas.anterior.json')) } catch { /* la primera vez no hay */ }
       renameSync(destino + '.tmp', destino)
     } catch (e) { console.error('[taller] no se guardó tareas.json:', e instanceof Error ? e.message : e) }
   }
