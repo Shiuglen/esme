@@ -255,4 +255,31 @@ export const MIGRACIONES: string[] = [
   update registro set de_creador = 1 where usuario_id in (select id from usuarios where papel = 'creador');
   alter table invitaciones add column anulada_en integer;
   `,
+  // 8: entrar desde la app con un clic (código de autorización con PKCE y vuelta a 127.0.0.1; cuentas/autorizacion.ts).
+  // `pedido_hash`: la referencia opaca que abre el navegador (PAR). `codigo_hash`: el código de un solo uso, tras aprobar.
+  // `estado_app`: el estado que manda la app y vuelve tal cual. `aprobada_por`: la sesión web que lo aprobó (sin ella, no
+  // hay canje). `sesion_id`: la sesión que dio el canje (se cierra si alguien usa el código otra vez).
+  `
+  create table autorizaciones (
+    pedido_hash text primary key,
+    codigo_hash text unique,
+    cliente text not null,
+    vuelta text not null,
+    reto text not null,
+    estado_app text not null,
+    nombre text,
+    sistema text,
+    edicion text,
+    version text,
+    instalacion text,
+    ip text,
+    estado text not null default 'pedida' check (estado in ('pedida','aprobada','denegada','canjeada')),
+    usuario_id text references usuarios(id) on delete cascade,
+    aprobada_por text,
+    sesion_id text,
+    creada_en integer not null,
+    expira_en integer not null
+  );
+  create index autorizaciones_usuario on autorizaciones(usuario_id);
+  `,
 ]

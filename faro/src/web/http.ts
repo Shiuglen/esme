@@ -89,7 +89,10 @@ export function cabeceras(ctx: Ctx): MiddlewareHandler<Entorno> {
     c.set('ip', ipDe(c, ctx))
     await next()
     const h = c.res.headers
-    h.set('content-security-policy', "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com https://github.com https://appleid.apple.com; object-src 'none'")
+    // El formulario de /autorizar acaba en la vuelta de la app (http://127.0.0.1:<puerto>/esme/vuelta), y los navegadores
+    // aplican form-action también a las redirecciones de un formulario: solo esa página puede volver ahí.
+    const aEsme = c.req.path === '/autorizar' ? ' http://127.0.0.1:*' : ''
+    h.set('content-security-policy', `default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com https://github.com https://appleid.apple.com${aEsme}; object-src 'none'`)
     h.set('x-content-type-options', 'nosniff')
     // same-origin y no no-referrer: con no-referrer, el navegador manda «Origin: null» en los formularios del propio
     // Faro (lo pide la spec de Fetch) y mismoOrigen no puede saber de dónde vienen. A otros sitios no les llega nada.

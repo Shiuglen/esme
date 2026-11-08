@@ -54,6 +54,7 @@ export function quitarAccesos(ctx: Ctx, usuario: string, actor: string, ip: stri
     ejecutar(ctx.db, 'delete from identidades where usuario_id = ?', usuario)
     const sesiones = Number(ejecutar(ctx.db, `update sesiones set revocada_en = ?, motivo = 'accesos quitados' where usuario_id = ? and revocada_en is null`, ctx.ahora(), usuario).changes)
     ejecutar(ctx.db, `update dispositivos_pendientes set estado = 'denegado' where usuario_id = ? and estado = 'aprobado'`, usuario)
+    ejecutar(ctx.db, `update autorizaciones set estado = 'denegada' where usuario_id = ? and estado = 'aprobada'`, usuario)
     anotar(ctx, 'accesos_quitados', { usuario, actor, ip, datos: { passkeys, identidades: identidades.map((i) => i.proveedor), sesiones } })
     return { passkeys, identidades, sesiones, ...cortarLoHecho(ctx, usuario, actor, ip) }
   })

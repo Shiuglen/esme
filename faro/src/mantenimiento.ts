@@ -11,6 +11,7 @@ export const CONSERVAR = {
   ceremonias: 0,
   codigos: DIA,
   dispositivos: DIA,
+  autorizaciones: DIA,
   sesiones: 30 * DIA,
   invitaciones: 30 * DIA,
   llavesJwt: 2 * DIA,
@@ -25,6 +26,7 @@ export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR | 'copias', num
     ceremonias: borrar('delete from ceremonias where expira_en < ?', ahora - CONSERVAR.ceremonias),
     codigos: borrar('delete from entradas_correo where expira_en < ?', ahora - CONSERVAR.codigos),
     dispositivos: borrar('delete from dispositivos_pendientes where expira_en < ?', ahora - CONSERVAR.dispositivos),
+    autorizaciones: borrar('delete from autorizaciones where expira_en < ?', ahora - CONSERVAR.autorizaciones),
     sesiones: borrar('delete from sesiones where coalesce(revocada_en, expira_en) < ?', ahora - CONSERVAR.sesiones),
     invitaciones: borrar('delete from invitaciones where usada_en is null and expira_en < ?', ahora - CONSERVAR.invitaciones),
     // Una llave retirada deja de valer a los 10 minutos y medio (lo que vive un token) y ya no lleva su privada; se

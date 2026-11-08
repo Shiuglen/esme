@@ -53,11 +53,15 @@ export function problemaDeDatos(d: { edicion?: string | null; sistema?: string |
   return null
 }
 
+/** Lo que el equipo dice de sí mismo, limpio y recortado (lo usan el código de dispositivo y la entrada con un clic). */
+export const datosDelEquipo = (d: Record<string, unknown>) =>
+  ({ nombre: texto(d.nombre, 80), sistema: texto(d.sistema, 20), edicion: texto(d.edicion, 20), version: texto(d.version, 40), instalacion: texto(d.instalacion, 64) })
+
 export type CodigoPedido = { device_code: string; user_code: string; verification_uri: string; verification_uri_complete: string; expires_in: number; interval: number }
 
 export function pedirCodigo(ctx: Ctx, d: { cliente?: unknown } & Record<string, unknown>, ip: string | null): CodigoPedido | { problema: string } {
   if (!CLIENTES.includes(d.cliente as (typeof CLIENTES)[number])) return { problema: 'Cliente desconocido.' }
-  const datos = { nombre: texto(d.nombre, 80), sistema: texto(d.sistema, 20), edicion: texto(d.edicion, 20), version: texto(d.version, 40), instalacion: texto(d.instalacion, 64) }
+  const datos = datosDelEquipo(d)
   const problema = problemaDeDatos(datos)
   if (problema) return { problema }
   const ahora = ctx.ahora()
