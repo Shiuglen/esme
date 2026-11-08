@@ -68,8 +68,14 @@ done < <(find "$COPIAS/diarias" -mindepth 1 -maxdepth 1 -type d -name '20*' -pri
 declare -A ultima_de_semana=()
 for d in "${todas[@]}"; do ultima_de_semana["$(date -d "${d:0:10}" +%G-%V)"]="$d"; done
 mapfile -t quedan < <({ printf '%s\n' "${todas[@]}" | tail -n "$DIARIAS"; printf '%s\n' "${ultima_de_semana[@]}" | sort | tail -n "$SEMANAS"; } | sort -u)
+# Sin tuberías aquí: con pipefail, un `printf … | grep -q` sale con 141 si grep acaba antes de que printf termine de
+# escribir, y la copia se daba por «no se queda» y se borraba aunque fuera de las buenas.
+declare -A se_queda=()
+for d in "${quedan[@]}"; do
+  if [ -n "$d" ]; then se_queda["$d"]=1; fi
+done
 for d in "${todas[@]}"; do
-  if ! printf '%s\n' "${quedan[@]}" | grep -qxF -- "$d"; then rm -rf -- "${COPIAS:?}/diarias/$d"; fi
+  if [ -z "${se_queda[$d]:-}" ]; then rm -rf -- "${COPIAS:?}/diarias/$d"; fi
 done
 
 if [ "$fallidos" -gt 0 ]; then echo "$fallidos instalador(es) sin copia esta noche." >&2; exit 1; fi
