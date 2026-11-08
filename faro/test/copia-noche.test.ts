@@ -147,7 +147,7 @@ describe('qué copias se quedan', () => {
       expect(quedan).not.toContain('2026-10-11-033000')
       // Las 14 últimas buenas, y la última buena de cada semana de antes.
       expect(quedan).toEqual(['2026-10-04-033000', '2026-10-10-033000', '2026-10-18-033000', ...noches('2026-10-25', '2026-11-07')])
-    })
+    }, 30_000)   // 41 noches de copias con el script de verdad: con la suite entera en marcha pasa de 5 s
   }
 
   it('la que falló se queda un día, para ver qué pasó, sin contar; pasado un día, se borra', () => {
