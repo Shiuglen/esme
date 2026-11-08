@@ -50,11 +50,17 @@ const ICONO = join(__dirname, '../../resources/esme.png')
 const MENTE_PUERTO = 47321
 const tokenMente = crearTokenMente(keys)
 const extraCerebro: Record<string, string> = {}
+let menteViva = false
 const brain = new BrainProcess({ python: RUTAS.python, extraPython: RUTAS.extraPython, puerto: MENTE_PUERTO, token: tokenMente }, RUTAS.mente, (info: BrainInfo | null) => {
-  win?.webContents.send('brain:changed', { url: brain.info?.url ?? null, estado: brain.estado })
-  // La mente despierta: es cuando puede aprender del equipo (qué motor acierta contigo y qué se rompe).
-  if (info) void aprenderEquipo().catch(() => {})
+  win?.webContents.send('brain:changed', estadoDelCerebro())
+  // La mente despierta: es cuando puede aprender del equipo (qué motor acierta contigo y qué se rompe). Solo al despertar:
+  // el cerebro también avisa de cambios menores (lo que cuenta mientras arranca).
+  if (info && !menteViva) void aprenderEquipo().catch(() => {})
+  menteViva = info !== null
 }, extraCerebro)
+// Lo que la ventana sabe del cerebro: sin el token. `aviso` es lo que cuenta mientras despierta (la descarga de la Lente);
+// `motivo`, por qué no está viva cuando se sabe.
+const estadoDelCerebro = () => ({ url: brain.info?.url ?? null, estado: brain.estado, aviso: brain.aviso, motivo: brain.motivo })
 
 const MAC = process.platform === 'darwin'
 // Una sola Esme: si ya está abierta (por ejemplo, al pulsar otra vez el icono del escritorio), la abierta se trae al frente
@@ -155,7 +161,7 @@ function registerIpc() {
     catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
   })
   // el renderer recibe en qué está la mente, no su llave: la llave se queda en este proceso
-  ipcMain.handle('brain:info', () => ({ url: brain.info?.url ?? null, estado: brain.estado }))
+  ipcMain.handle('brain:info', () => estadoDelCerebro())
   ipcMain.handle('ajustes:alCerrar', () => leerPreferencia(ficheroAjustes()))
   ipcMain.handle('ajustes:ponerAlCerrar', (_e, v: unknown) => {
     if (v !== 'auto' && v !== 'siempre' && v !== 'nunca') return { ok: false, error: 'Valor no válido.' }

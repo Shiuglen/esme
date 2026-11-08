@@ -26,6 +26,14 @@ describe('BrainProcess', () => {
     expect(opts.env.PATH).toBe(process.env.PATH)
   })
 
+  it('el cerebro habla UTF-8 por sus tuberías aunque el sistema no (Windows usa cp1252)', () => {
+    const c = fakeChild(); spawnMock.mockReturnValue(c)
+    new BrainProcess({ python: 'py', extraPython: null }, '/h', () => {}).start().catch(() => {})
+    const opts = spawnMock.mock.calls[0][2]
+    expect(opts.env.PYTHONUTF8).toBe('1')
+    expect(opts.env.PYTHONIOENCODING).toBe('utf-8')
+  })
+
   it('lanza el Python que le digan con el envoltorio limpio y la mente como argumento', () => {
     const c = fakeChild(); spawnMock.mockReturnValue(c)
     new BrainProcess({ python: '/r/cerebro/python/bin/python3', extraPython: null }, '/datos/mente', () => {}).start().catch(() => {})
@@ -125,6 +133,149 @@ describe('BrainProcess', () => {
       a.emit('exit', 1)
       vi.advanceTimersByTime(2500)
       expect(spawnMock).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // 7-nov-2026: la primera vez, `daimon serve` contaba la descarga de la Lente por la salida estándar antes de su anuncio.
+  // La app tomaba la primera línea por el anuncio, fallaba al leerla y ya no escuchaba más: todo probador nuevo se
+  // quedaba sin mente. Y si el cerebro moría al arrancar, se relanzaba cada 2 s para siempre (y cada vez volvía a
+  // intentar bajar 316 MB), con un start() que no terminaba nunca.
+  describe('el primer arranque y los arranques que fallan', () => {
+    const anuncio = JSON.stringify({ port: 47321, token: 'tok' })
+    const nuevo = (onChange: (i: unknown) => void = () => {}) => new BrainProcess({ python: 'py', extraPython: null }, '/h', onChange)
+
+    it('lee el anuncio aunque antes lleguen otras líneas por la salida estándar', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      const b = nuevo()
+      const arranque = b.start()
+      c.stdout.write('La Lente «embeddinggemma-300m» no está todavía…\n')
+      c.stdout.write(`${anuncio}\n`)
+      await expect(arranque).resolves.toEqual({ url: 'http://127.0.0.1:47321', token: 'tok' })
+      expect(b.estado).toBe('viva')
+    })
+
+    it('un JSON que no es un anuncio (sin puerto o sin token) no cuenta como anuncio', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      const b = nuevo()
+      const arranque = b.start()
+      c.stdout.write('{"hola": 1}\n{"port": "x", "token": "t"}\n{"port": 0, "token": "t"}\n')
+      c.stdout.write(`${anuncio}\n`)
+      await expect(arranque).resolves.toMatchObject({ url: 'http://127.0.0.1:47321' })
+    })
+
+    it('lo que el cerebro cuenta de sí mismo ([estado] por la salida de errores) llega como aviso', async () => {
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      const cambios: unknown[] = []
+      const b = nuevo((i) => cambios.push(i))
+      b.start().catch(() => {})
+      c.stderr.write('[estado] Bajando la Lente: 120 MB de unos 316\n')
+      await new Promise((r) => setImmediate(r))
+      expect(b.aviso).toBe('Bajando la Lente: 120 MB de unos 316')
+      expect(cambios.length).toBeGreaterThan(0)
+      c.stdout.write(`${anuncio}\n`)
+      await new Promise((r) => setImmediate(r))
+      expect(b.aviso).toBeNull()   // ya despertó: el aviso de la descarga no vale
+    })
+
+    it('si se cierra antes de anunciar, start() rechaza con el motivo (no se queda colgada)', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      const b = nuevo()
+      const arranque = b.start()
+      c.emit('exit', 1, null)
+      await expect(arranque).rejects.toThrow(/se cerró al arrancar \(código 1\)/)
+      expect(b.motivo).toMatch(/se cerró al arrancar/)
+      b.stop()
+    })
+
+    it('sin poder bajar la Lente (código 4), el motivo es lo que contó el cerebro', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      const b = nuevo()
+      const arranque = b.start()
+      c.stderr.write('[estado] No pude bajar la Lente «embeddinggemma-300m»: 403 Forbidden.\n')
+      await new Promise((r) => setImmediate(r))
+      c.emit('exit', 4, null)
+      await expect(arranque).rejects.toThrow(/403 Forbidden/)
+      expect(b.motivo).toMatch(/No pude bajar la Lente/)
+      b.stop()
+    })
+
+    it('si muere al arrancar, la espera crece (2, 4, 8 s…) en vez de reintentar cada 2 s para siempre', () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const hijos = Array.from({ length: 4 }, fakeChild)
+      hijos.forEach((h) => spawnMock.mockReturnValueOnce(h))
+      nuevo().start().catch(() => {})
+      hijos[0].emit('exit', 1, null)
+      vi.advanceTimersByTime(1999); expect(spawnMock).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(1); expect(spawnMock).toHaveBeenCalledTimes(2)
+      hijos[1].emit('exit', 1, null)
+      vi.advanceTimersByTime(3999); expect(spawnMock).toHaveBeenCalledTimes(2)
+      vi.advanceTimersByTime(1); expect(spawnMock).toHaveBeenCalledTimes(3)
+      hijos[2].emit('exit', 1, null)
+      vi.advanceTimersByTime(7999); expect(spawnMock).toHaveBeenCalledTimes(3)
+      vi.advanceTimersByTime(1); expect(spawnMock).toHaveBeenCalledTimes(4)
+    })
+
+    it('la espera no pasa de 5 minutos', () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const hijos = Array.from({ length: 12 }, fakeChild)
+      hijos.forEach((h) => spawnMock.mockReturnValueOnce(h))
+      nuevo().start().catch(() => {})
+      for (let i = 0; i < 10; i++) { hijos[i].emit('exit', 1, null); vi.advanceTimersByTime(5 * 60_000) }
+      expect(spawnMock).toHaveBeenCalledTimes(11)
+      hijos[10].emit('exit', 1, null)
+      vi.advanceTimersByTime(5 * 60_000 - 1); expect(spawnMock).toHaveBeenCalledTimes(11)
+      vi.advanceTimersByTime(1); expect(spawnMock).toHaveBeenCalledTimes(12)
+    })
+
+    it('tras una vida larga, la espera vuelve a empezar por 2 s', async () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const hijos = Array.from({ length: 4 }, fakeChild)
+      hijos.forEach((h) => spawnMock.mockReturnValueOnce(h))
+      nuevo().start().catch(() => {})
+      hijos[0].emit('exit', 1, null); vi.advanceTimersByTime(2000)
+      hijos[1].emit('exit', 1, null); vi.advanceTimersByTime(4000)
+      hijos[2].stdout.write(`${anuncio}\n`)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)        // vivió diez minutos
+      hijos[2].emit('exit', 1, null)
+      vi.advanceTimersByTime(1999); expect(spawnMock).toHaveBeenCalledTimes(3)
+      vi.advanceTimersByTime(1); expect(spawnMock).toHaveBeenCalledTimes(4)
+    })
+
+    it('stop() cancela el reintento que estuviera esperando', () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      const b = nuevo()
+      b.start().catch(() => {})
+      c.emit('exit', 1, null)
+      b.stop()
+      vi.advanceTimersByTime(10 * 60_000)
+      expect(spawnMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('120 s de silencio antes de anunciar rechazan start(); las señales de vida (la descarga) lo alargan', async () => {
+      vi.useFakeTimers()
+      vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      let rechazo: Error | null = null
+      nuevo().start().catch((e) => { rechazo = e })
+      for (let i = 0; i < 4; i++) {         // cuatro minutos bajando, con señales cada minuto
+        vi.advanceTimersByTime(60_000)
+        c.stderr.write('[estado] Bajando la Lente: 100 MB de unos 316\n')
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      expect(rechazo).toBeNull()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(String(rechazo)).toMatch(/120 s sin decir nada/)
     })
   })
 })

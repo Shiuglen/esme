@@ -248,3 +248,115 @@ def test_rea_shell_acepta_el_separador_y_el_fin_de_tiempo(monkeypatch):
     cli.rea_shell_cmd(["--timeout=30", "--", "analyze", "algo.asar"])
     assert llamado["timeout"] == 30
     assert llamado["command"][-2:] == ["analyze", "algo.asar"]
+
+
+# ---- El primer arranque de alguien nuevo: la Lente no está (7-nov-2026) ----
+# `daimon serve` escribía «La Lente … se baja ahora» por la salida estándar, antes de la línea JSON {port, token}.
+# La app lee la salida estándar como su canal de anuncio: tomaba el aviso por el anuncio, fallaba al leerlo y ya
+# no volvía a escuchar. Todo probador nuevo se quedaba sin mente en su primera sesión. Y `serve-mcp` habla MCP
+# por la salida estándar: el mismo aviso le rompía el protocolo a Claude Code.
+
+def test_lente_que_necesita_sale_de_la_configuracion(tmp_path):
+    from daimon.cli import lente_que_necesita
+    def con(cfg):
+        h = tmp_path / str(len(list(tmp_path.iterdir()))); h.mkdir()
+        if cfg is not None:
+            (h / "config.json").write_text(cfg)
+        return lente_que_necesita(h)
+    assert con(None) == "embeddinggemma-300m"                           # la de por defecto
+    assert con('{}') == "embeddinggemma-300m"
+    assert con('{"encoder": "onnx:embeddinggemma-300m"}') == "embeddinggemma-300m"
+    assert con('{"encoder": "ollama:embeddinggemma"}') == "embeddinggemma-300m"   # la propia, sin Ollama
+    assert con('{"encoder": "hash:32"}') is None                        # no usa ninguna: no se baja nada
+    assert con('{"encoder": "minishlab/potion-multilingual-128M"}') is None
+    assert con('{"encoder": "ollama:nomic-embed-text"}') is None        # esa la sirve Ollama, no una Lente propia
+
+
+def test_sin_lente_que_bajar_no_se_baja_nada(monkeypatch, tmp_path):
+    import daimon.cli as cli
+    (tmp_path / "config.json").write_text('{"encoder": "hash:32"}')
+    monkeypatch.setattr("daimon.modelos.esta_instalado", lambda nombre: False)
+    monkeypatch.setattr("daimon.modelos.bajar_modelo", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no debía bajar")))
+    cli.asegura_lente(tmp_path)
+
+
+def test_el_aviso_de_la_lente_va_por_la_salida_de_errores(monkeypatch, tmp_path, capsys):
+    """La salida estándar es el canal del anuncio (serve) y del protocolo (serve-mcp): nada más puede ir por ahí."""
+    import daimon.cli as cli
+    monkeypatch.setattr("daimon.modelos.esta_instalado", lambda nombre: False)
+    def bajar(nombre, destino=None, progreso=None):
+        progreso("Bajando la lente…")
+    monkeypatch.setattr("daimon.modelos.bajar_modelo", bajar)
+    cli.asegura_lente(tmp_path)
+    salida = capsys.readouterr()
+    assert salida.out == ""
+    assert "[estado] La Lente «embeddinggemma-300m» no está todavía" in salida.err
+    assert "[estado] Bajando la lente…" in salida.err
+
+
+def test_si_no_se_puede_bajar_la_lente_lo_dice_y_sale_con_su_codigo(monkeypatch, tmp_path, capsys):
+    import daimon.cli as cli
+    monkeypatch.setattr("daimon.modelos.esta_instalado", lambda nombre: False)
+    def bajar(nombre, destino=None, progreso=None):
+        raise OSError("403 Forbidden")
+    monkeypatch.setattr("daimon.modelos.bajar_modelo", bajar)
+    with pytest.raises(SystemExit) as e:
+        cli.asegura_lente(tmp_path)
+    assert e.value.code == cli.SIN_LENTE
+    err = capsys.readouterr().err
+    assert "[estado] No pude bajar la Lente «embeddinggemma-300m»" in err
+    assert "403 Forbidden" in err
+
+
+def test_serve_sin_lente_anuncia_en_la_primera_linea(tmp_path):
+    """El caso real, de punta a punta: una mente que no necesita la Lente, en un equipo que no la tiene."""
+    import json, subprocess, sys, os
+    home = _home_tmp(tmp_path)
+    env = dict(os.environ, ESME_MODELOS=str(tmp_path / "sin-modelos"))
+    p = subprocess.Popen([sys.executable, "-m", "daimon.cli", "serve", "--home", str(home), "--port", "0"],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    try:
+        info = json.loads(p.stdout.readline())
+        assert set(info) == {"port", "token"}
+    finally:
+        p.terminate(); p.wait(10)
+
+
+def test_por_tuberia_la_salida_va_en_utf8_aunque_el_sistema_use_cp1252(monkeypatch):
+    # En Windows, Python 3.13 escribe en cp1252 por una tubería: «✔» tumbaba un print y la app leía «» rotos.
+    import io
+    import sys
+    import daimon.cli as cli
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", err)
+    cli.salida_que_no_revienta()
+    print("fin ✔ → 中文")
+    cli.estado("La Lente «x» baja")
+    out.flush(); err.flush()
+    assert out.buffer.getvalue() == "fin ✔ → 中文\n".encode("utf-8")
+    assert err.buffer.getvalue() == "[estado] La Lente «x» baja\n".encode("utf-8")
+
+
+def test_una_consola_de_verdad_no_se_toca(monkeypatch):
+    import io
+    import sys
+    import daimon.cli as cli
+
+    class Consola(io.TextIOWrapper):
+        def isatty(self):
+            return True
+    con = Consola(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", con)
+    cli.salida_que_no_revienta()
+    assert con.encoding == "cp1252"
+
+
+def test_main_prepara_la_salida_antes_de_nada(monkeypatch):
+    import daimon.cli as cli
+    llamadas = []
+    monkeypatch.setattr(cli, "salida_que_no_revienta", lambda: llamadas.append(1))
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert llamadas == [1]
