@@ -235,7 +235,9 @@ function dentroDe(dir: string, ruta: string): boolean {
   return r !== '' && !r.startsWith('..') && !isAbsolute(r)
 }
 
-export async function quitarCopia(c: Copia, o: { dirCopias: string; git?: Git }): Promise<void> {
+/** Quita la copia de una tarea: su carpeta y, si vive en un repositorio, su rama. `conservarRama`: la tarea se guardó en su
+ *  rama («Guardar en su rama» promete que la fusionas tú cuando quieras), así que se borra la copia pero la rama se queda. */
+export async function quitarCopia(c: Copia, o: { dirCopias: string; git?: Git; conservarRama?: boolean }): Promise<void> {
   const git = o.git ?? gitReal
   if (!dentroDe(o.dirCopias, c.ruta)) throw new Error('Ruta fuera del Taller: no se borra.')
   if (!c.repo) { await rm(c.ruta, { recursive: true, force: true }); return }
@@ -244,7 +246,7 @@ export async function quitarCopia(c: Copia, o: { dirCopias: string; git?: Git })
     await rm(c.ruta, { recursive: true, force: true })
     await git(['worktree', 'prune'], { cwd: c.repo })
   }
-  if (c.rama) await git(['branch', '-D', c.rama], { cwd: c.repo }).catch(() => undefined)
+  if (c.rama && !o.conservarRama) await git(['branch', '-D', c.rama], { cwd: c.repo }).catch(() => undefined)
   await git(['update-ref', '-d', refBase(c.id)], { cwd: c.repo }).catch(() => undefined)
 }
 

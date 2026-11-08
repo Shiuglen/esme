@@ -1,5 +1,6 @@
 // El detalle de una tarea: qué se pidió, qué hace el motor en vivo (plan, herramientas, texto), los permisos que pide,
-// los cambios en su copia y cómo seguir. Descartar es en dos pasos: borra la copia y su rama, y eso no se deshace.
+// los cambios en su copia y cómo seguir. Descartar es en dos pasos: borra la copia y su rama (salvo que la guardaras en
+// ella: entonces la rama se queda), y eso no se deshace.
 import { AvisoRelevo } from './AvisoRelevo'
 import { TintaVista, tintaDeTarea } from '../marca/PuntoVista'
 import AILoadingState from '../ui/ai-loading'
@@ -218,7 +219,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
               {confirmar ? (
                 <motion.button key="si" type="button" onClick={onDescartar} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }}
                   className="inline-flex h-8 items-center gap-1.5 rounded-full bg-peligro-velo px-3 text-xs font-medium text-peligro">
-                  <Trash2 className="size-3.5" strokeWidth={1.75} />Borrar la copia y su rama
+                  <Trash2 className="size-3.5" strokeWidth={1.75} />{t.aplicada?.modo === 'rama' ? 'Borrar la copia (su rama se queda)' : 'Borrar la copia y su rama'}
                 </motion.button>
               ) : (
                 <motion.span key="no" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

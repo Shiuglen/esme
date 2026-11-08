@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1547,5 +1547,125 @@ describe('el consejo de modelos (misma pregunta a varios)', () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.posturas).toHaveLength(4)
+  })
+})
+
+describe('Taller: no perder datos (B-14, B-16, B-23, B-60)', () => {
+  const vieja = (id: string, extra: object = {}) => ({ id, titulo: id, texto: id, motor: 'falso', motorNombre: 'Falso', carpeta: null, estado: 'lista',
+    copia: null, inicio: 1, turnos: 1, herramientas: 0, cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: [], ...extra })
+  const leerJson = async (f: string) => JSON.parse(await readFile(join(dir, f), 'utf8'))
+
+  it('tareas.json sigue siendo una lista y cada tarea lleva su esquema: la versión anterior de la app lo lee igual', async () => {
+    const tarea = crear(sesiones(async () => 'end_turn').abrir).crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    t!.cerrarTodo()
+    const guardado = await leerJson('tareas.json')
+    expect(Array.isArray(guardado)).toBe(true)
+    expect(guardado[0]).toMatchObject({ id: tarea.id, esquema: 1 })
+  })
+
+  it('una tarea de antes (sin esquema) carga y se guarda en el de hoy; una de un esquema más nuevo no se toca', async () => {
+    await writeFile(join(dir, 'tareas.json'), JSON.stringify([vieja('viejaaaa'), vieja('nuevaaaa', { esquema: 7, opciones: [], modelo: 'm', actividadMs: 5 })]))
+    crear(sesiones(async () => 'end_turn').abrir); await t!.cargar()
+    expect(t!.lista().find((x) => x.id === 'viejaaaa')).toMatchObject({ esquema: 1, opciones: [], modelo: null, permiso: null })
+    t!.cerrarTodo()
+    const guardado = await leerJson('tareas.json')
+    expect(guardado.map((x: Tarea) => [x.id, x.esquema])).toEqual([['viejaaaa', 1], ['nuevaaaa', 7]])
+  })
+
+  it('un tareas.json ilegible no se pisa: se aparta con su fecha y se recuperan las tareas del guardado anterior', async () => {
+    await writeFile(join(dir, 'tareas.json'), '[{"id": "a medias')
+    await writeFile(join(dir, 'tareas.anterior.json'), JSON.stringify([vieja('salvadaa')]))
+    crear(sesiones(async () => 'end_turn').abrir); await t!.cargar()
+    expect(t!.lista().map((x) => x.id)).toEqual(['salvadaa'])
+    expect(await readFile(join(dir, `tareas.roto-${reloj}.json`), 'utf8')).toBe('[{"id": "a medias')
+    t!.cerrarTodo()
+    expect((await leerJson('tareas.json')).map((x: Tarea) => x.id)).toEqual(['salvadaa'])
+  })
+
+  it('sin guardado anterior empieza vacío, y lo que no se pudo leer queda apartado intacto aunque se guarde después', async () => {
+    const original = JSON.stringify({ tareas: [vieja('otraform')] })   // un objeto: otra forma, no la nuestra
+    await writeFile(join(dir, 'tareas.json'), original)
+    const s = sesiones(async () => 'end_turn')
+    crear(s.abrir); await t!.cargar()
+    expect(t!.lista()).toEqual([])
+    const nueva = t!.crear({ motor, carpeta: null, texto: 'nueva' })
+    await esperar(nueva.id, 'lista')
+    t!.cerrarTodo()
+    expect(await readFile(join(dir, `tareas.roto-${reloj}.json`), 'utf8')).toBe(original)
+    expect((await leerJson('tareas.json')).map((x: Tarea) => x.id)).toEqual([nueva.id])
+  })
+
+  it('cada guardado deja el anterior al lado', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const a = crear(s.abrir).crear({ motor, carpeta: null, texto: 'a' })
+    await esperar(a.id, 'lista')
+    t!.cerrarTodo()
+    crear(s.abrir); await t!.cargar()
+    const b = t!.crear({ motor, carpeta: null, texto: 'b' })
+    await esperar(b.id, 'lista')
+    t!.cerrarTodo()
+    expect((await leerJson('tareas.anterior.json')).map((x: Tarea) => x.id)).toEqual([a.id])
+    expect((await leerJson('tareas.json')).map((x: Tarea) => x.id).sort()).toEqual([a.id, b.id].sort())
+  })
+
+  it('descartar una tarea guardada en su rama borra la copia, pero la rama (lo guardado) se queda', async () => {
+    const { ops, quitar } = copiasFalsas()
+    const s = sesiones(async () => 'end_turn')
+    const guardada = crear(s.abrir, ops).crear({ motor, carpeta: '/proyecto', texto: 'guardada' })
+    const suelta = t!.crear({ motor, carpeta: '/proyecto', texto: 'suelta' })
+    await esperar(guardada.id, 'lista'); await esperar(suelta.id, 'lista')
+    expect(await t!.guardarEnRama(guardada.id)).toMatchObject({ ok: true })
+    await t!.descartar(guardada.id)
+    await t!.descartar(suelta.id)
+    expect(quitar).toHaveBeenCalledWith(expect.objectContaining({ id: guardada.id }), { dirCopias: join(dir, 'copias'), conservarRama: true })
+    expect(quitar).toHaveBeenCalledWith(expect.objectContaining({ id: suelta.id }), { dirCopias: join(dir, 'copias') })
+  })
+
+  it('el testigo de un relevo sobrevive a cerrar la app antes de aplicarse, y se aplica al seguir', async () => {
+    const colgada = copiasFalsas().ops
+    colgada.crear = vi.fn(() => new Promise<never>(() => {})) as any   // la copia no llega a crearse: la app se cierra antes
+    const tarea = crear(sesiones(async () => 'end_turn').abrir, colgada).crear({ motor, carpeta: '/p', texto: 'sigue el relevo', parche: 'TESTIGO' })
+    await vi.waitFor(() => expect(colgada.crear).toHaveBeenCalled())
+    t!.cerrarTodo()
+    const { ops } = copiasFalsas()
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: sesiones(async () => 'end_turn').abrir, copias: ops, resolverMotor: async () => motor })
+    await t.cargar()
+    await t.seguir(tarea.id, 'sigue')
+    await esperar(tarea.id, 'lista')
+    expect(ops.aplicar).toHaveBeenCalledWith(join(dir, 'copias', tarea.id), 'TESTIGO')
+    await expect(stat(join(dir, `${tarea.id}.testigo.patch`))).rejects.toThrow()   // aplicado: ya es parte de la copia
+  })
+
+  it('descartar un relevo que no llegó a aplicar su testigo se lo lleva también de disco', async () => {
+    const colgada = copiasFalsas().ops
+    colgada.crear = vi.fn(() => new Promise<never>(() => {})) as any
+    const tarea = crear(sesiones(async () => 'end_turn').abrir, colgada).crear({ motor, carpeta: '/p', texto: 'relevo', parche: 'TESTIGO' })
+    await stat(join(dir, `${tarea.id}.testigo.patch`))
+    await t!.descartar(tarea.id)
+    await expect(stat(join(dir, `${tarea.id}.testigo.patch`))).rejects.toThrow()
+  })
+
+  it('el testigo se aplica una sola vez: seguir trabajando en el relevo no lo vuelve a poner', async () => {
+    const { ops } = copiasFalsas()
+    const tarea = crear(sesiones(async () => 'end_turn').abrir, ops).crear({ motor, carpeta: '/p', texto: 'relevo', parche: 'TESTIGO' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'y ahora los tests')
+    await esperar(tarea.id, 'lista')
+    expect((ops.aplicar as any).mock.calls.filter((c: unknown[]) => c[1] === 'TESTIGO')).toHaveLength(1)
+    expect(t!.lista()[0].error).toBeUndefined()
+  })
+
+  it('el relevo sigue siendo el mismo trabajo: hereda sus etiquetas, su objetivo, su arena y su oficio', async () => {
+    const oc: MotorElegido = { id: 'opencode', nombre: 'OpenCode', comando: 'oc', args: [] }
+    const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
+    const s = sesiones(async (o) => { if (o.comando === 'oc') throw new Error('Free usage limit reached'); return 'end_turn' })
+    const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => qw })
+    const rol = taller.roles().find((x) => x.nombre === 'Revisor')!
+    const t0 = taller.crear({ motor: oc, carpeta: '/p', texto: 'Revisa el informe', etiquetas: ['escrito'], objetivo: 'obj-1', arena: 'arena7', rol })
+    await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+    const nueva = taller.lista().find((x) => x.id !== t0.id)!
+    expect(nueva).toMatchObject({ relevoDe: t0.id, etiquetas: ['escrito'], objetivo: 'obj-1', arena: 'arena7', rol: 'Revisor' })
+    expect(nueva.texto.startsWith(rol.instruccion)).toBe(true)
   })
 })
