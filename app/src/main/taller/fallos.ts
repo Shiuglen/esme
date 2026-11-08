@@ -80,7 +80,9 @@ export function denegadoPorTi(motivo: string): boolean {
 /** Lo que dice una tarea que no terminó porque le negaste permisos: a qué, y que puedes contestarle para que siga. */
 export function noTermino(denegados: readonly string[]): string {
   const mas = denegados.length > 1 ? ` y a ${denegados.length - 1} más` : ''
-  return `No terminó: le dijiste que no a «${denegados[0]}»${mas}. Contéstale para que siga, o revisa lo que hizo.`
+  // el permiso puede llevar al lado lo que el modelo dice que hace: aquí basta la orden
+  const orden = denegados[0].split(' · el modelo dice')[0]
+  return `No terminó: le dijiste que no a «${orden}»${mas}. Contéstale para que siga, o revisa lo que hizo.`
 }
 
 /** ¿Dice este error algo de la CALIDAD del motor o del modelo? Lo temporal (la red, la saturación), la sesión que se cae,
