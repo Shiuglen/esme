@@ -41,8 +41,22 @@ export class BrainProcess {
       // si muere enseguida con el puerto fijo, casi siempre es que está ocupado: el siguiente intento usa uno libre
       child.once('exit', (code) => { if (code && this.cerebro.puerto && !this.puertoLibre && Date.now() - nacio < 10_000) { this.puertoLibre = true; console.error(`[cerebro] el puerto ${this.cerebro.puerto} no está libre: uso otro`) } })
       this.child = child
-      const rl = createInterface({ input: child.stdout! })
       const timer = setTimeout(() => reject(new Error('el cerebro no respondió en 120 s')), 120_000)
+      // Sin oyente, el 'error' de un spawn fallido (el Python no está, o no se puede ejecutar) era una excepción sin
+      // atender: Electron la convertía en un diálogo modal y la app entera se quedaba congelada detrás. Si el proceso
+      // ni siquiera nació (sin pid), no se reintenta: un Python que no existe no va a aparecer a los 2 s.
+      let noNacio = false
+      child.on('error', (e: NodeJS.ErrnoException) => {
+        if (child.pid !== undefined) { console.error('[cerebro]', e.message); return }
+        noNacio = true
+        clearTimeout(timer)
+        if (this.child === child) this.child = null
+        this.info = null
+        const motivo = `no se pudo lanzar el cerebro (${e.code ?? e.message}): ${python}`
+        console.error(`[cerebro] ${motivo}`)
+        reject(new Error(motivo))
+      })
+      const rl = createInterface({ input: child.stdout! })
       rl.once('line', (line) => {
         clearTimeout(timer)
         try {
@@ -57,7 +71,7 @@ export class BrainProcess {
         this.info = null
         this.onChange(null)
         if (code === 3) console.error('[cerebro] otra instancia usa esta mente')   // no reintentar en bucle
-        else if (!this.stopping) setTimeout(() => this.start().catch(() => {}), 2000)   // reintento
+        else if (!this.stopping && !noNacio) setTimeout(() => this.start().catch(() => {}), 2000)   // reintento
         if (code !== 0) clearTimeout(timer)
       })
     })

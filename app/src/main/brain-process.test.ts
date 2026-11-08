@@ -85,4 +85,46 @@ describe('BrainProcess', () => {
     vi.advanceTimersByTime(5000)
     expect(c.kill).toHaveBeenCalledWith('SIGKILL')
   })
+
+  // 7-nov-2026: sin el Python del cerebro (una instalación rota, un antivirus que lo borró), spawn emitía 'error' sin nadie
+  // que lo oyera. Electron lo convertía en el diálogo modal «A JavaScript error occurred in the main process» y la app
+  // entera se quedaba congelada detrás. Lo encontró la prueba de humo, no una persona.
+  describe('si el Python del cerebro no se puede lanzar', () => {
+    const sinPython = () => Object.assign(new Error('spawn /r/cerebro/python/bin/python3 ENOENT'), { code: 'ENOENT' })
+
+    it('el error de spawn se atiende: start() rechaza con un motivo claro y no hay excepción sin atender', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const c = fakeChild(); spawnMock.mockReturnValue(c)   // pid undefined: nunca llegó a nacer
+      const b = new BrainProcess({ python: '/r/cerebro/python/bin/python3', extraPython: null }, '/h', () => {})
+      const arranque = b.start()
+      // un EventEmitter sin oyente de 'error' lanza: si nadie lo atiende, esto revienta aquí
+      expect(() => c.emit('error', sinPython())).not.toThrow()
+      await expect(arranque).rejects.toThrow(/no se pudo lanzar el cerebro.*ENOENT/)
+      expect(b.estado).toBe('apagado')
+      expect(b.info).toBeNull()
+    })
+
+    it('no reintenta en bucle: un Python que no existe no va a aparecer a los 2 s', () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      new BrainProcess({ python: 'py', extraPython: null }, '/h', () => {}).start().catch(() => {})
+      c.emit('error', sinPython())
+      c.emit('exit', -2)   // Node puede emitir 'exit' después del 'error' de spawn
+      vi.advanceTimersByTime(60_000)
+      expect(spawnMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('un error de un proceso que sí nació (p. ej. al matarlo) no cuenta como «no arrancó»: si muere, se relanza', () => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const a = fakeChild(), b = fakeChild(); a.pid = 4242
+      spawnMock.mockReturnValueOnce(a).mockReturnValueOnce(b)
+      new BrainProcess({ python: 'py', extraPython: null }, '/h', () => {}).start().catch(() => {})
+      a.emit('error', Object.assign(new Error('kill EPERM'), { code: 'EPERM' }))
+      a.emit('exit', 1)
+      vi.advanceTimersByTime(2500)
+      expect(spawnMock).toHaveBeenCalledTimes(2)
+    })
+  })
 })
