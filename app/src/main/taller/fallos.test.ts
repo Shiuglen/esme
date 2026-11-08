@@ -174,6 +174,9 @@ describe('lo que no terminó porque le dijiste que no', () => {
     expect(noTermino(['Bash: rm -rf build'])).toBe('No terminó: le dijiste que no a «Bash: rm -rf build». Contéstale para que siga, o revisa lo que hizo.')
     expect(noTermino(['Bash: rm -rf build', 'Edit a.ts', 'Edit b.ts'])).toBe('No terminó: le dijiste que no a «Bash: rm -rf build» y a 2 más. Contéstale para que siga, o revisa lo que hizo.')
   })
+  it('cita la orden, no la descripción que el modelo le pone al lado', () => {
+    expect(noTermino(['Bash: python3 test_suma.py · el modelo dice: «Run the test»'])).toBe('No terminó: le dijiste que no a «Bash: python3 test_suma.py». Contéstale para que siga, o revisa lo que hizo.')
+  })
   it('se reconoce y no cuenta como fallo del motor', () => {
     const m = noTermino(['Bash: npm test'])
     expect(denegadoPorTi(m)).toBe(true)
