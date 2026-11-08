@@ -99,6 +99,7 @@ export type ResumenUso = ReturnType<RegistroUso['resumen']>
 export type { EstadoEquipo, EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
 export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller, ConsejoTarea, PosturaConsejo, TrazaTarea }
 export type ResultadoTaller = { ok: true } | { ok: false; error: string; ficheros?: string[] }
+export type ResultadoEncargo = { ok: true; id: string; titulo: string; agente: string } | { ok: false; error: string }
 /** Lo que devuelve el espejo: el informe (el texto) y sus cuentas. */
 export type Espejo = {
   ok?: boolean
@@ -258,6 +259,8 @@ type ElectronApi = {
     roles(): Promise<Rol[]>
     parar(id: string): Promise<ResultadoTaller>; descartar(id: string): Promise<ResultadoTaller>
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
+    /** Un encargo de una frase desde Oficio, en la carpeta de trabajo (null: una carpeta nueva). */
+    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo>
     onCambio(fn: (t: TareaTaller) => void): () => void; onEvento(fn: (e: { id: string; n: number; evento: EventoTaller }) => void): () => void; onQuitada(fn: (id: string) => void): () => void
     agenda(): Promise<ProgramadoVisto[]>; programar(p: NuevoProgramado): Promise<ResultadoTaller>
     pausarProgramado(id: string, activo: boolean): Promise<ResultadoTaller>; quitarProgramado(id: string): Promise<ResultadoTaller>
@@ -575,6 +578,7 @@ export const bridge = {
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
     diff: async (id: string): Promise<{ texto: string; truncado: boolean }> => (isElectron() ? window.daimon!.taller.diff(id) : { texto: '', truncado: false }),
     carpeta: async (): Promise<string | null> => (isElectron() ? window.daimon!.taller.carpeta() : null),
+    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta) : SOLO_ESCRITORIO),
     abrir: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.abrir(id) : SOLO_ESCRITORIO),
     onCambio: (fn: (t: TareaTaller) => void): (() => void) => (isElectron() ? window.daimon!.taller.onCambio(fn) : () => {}),
     onEvento: (fn: (e: { id: string; n: number; evento: EventoTaller }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onEvento(fn) : () => {}),

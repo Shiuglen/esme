@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Toaster, toast } from 'sonner'
 import { AnimatedToastStack, type AnimatedToast } from './ui/motion/animated-toast-stack'
 import { BrainClient, type Atlas as AtlasData, type MindEvent } from './lib/brain'
-import { bridge, type BrainInfo, type EstadoMente } from './lib/bridge'
+import { bridge, type BrainInfo, type EstadoMente, type ResultadoEncargo } from './lib/bridge'
+import { nombreDeCarpeta, useCarpetaDeTrabajo } from './lib/carpeta-de-trabajo'
 import { cn } from './lib/cn'
 import { FirmaMente } from './marca/SelloVista'
 import { firmaDe } from './marca/sello'
@@ -328,12 +329,17 @@ export function App() {
   // una cita enfoca su recuerdo en tu mente sin salir de donde estás (la mente está siempre de fondo)
   const enfocarRecuerdo = (id: string) => { setEnfocado(id); redRef.current?.enfocar(id) }
   // encargar desde la paleta: el mismo camino que el lanzador (el agente que mejor ha trabajado, en una copia aislada)
-  const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => {
-    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string, e?: string[]): Promise<{ ok: boolean; error?: string; id?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t, etiquetas)
-    if (r?.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { action: { label: 'Ver', onClick: () => ir('taller') } })
-    else toast.error(r?.error ?? 'No se pudo encargar.')
-    return r?.ok ? r.id ?? null : null
+  // La carpeta de trabajo (una para toda la app): lo que se encarga desde Oficio, la paleta o el Lienzo trabaja en una
+  // copia aislada de ella; sin ella, en una carpeta nueva y vacía.
+  const [carpetaTrabajo, setCarpetaTrabajo] = useCarpetaDeTrabajo()
+  const carpetaOficio = { ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }
+  const encargar = async (t: string, etiquetas?: string[]): Promise<ResultadoEncargo> => {
+    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo)
+    if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', action: { label: 'Ver', onClick: () => ir('taller') } })
+    else toast.error(r.error || 'No se pudo encargar.')
+    return r
   }
+  const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => { const r = await encargar(t, etiquetas); return r.ok ? r.id : null }
 
   useHalos()
   useEffect(() => encenderLuz(), [])
@@ -410,7 +416,7 @@ export function App() {
           capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
           yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
-          onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
+          onEncargar={encargar} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}

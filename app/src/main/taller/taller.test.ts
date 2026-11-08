@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Taller, textoCorreccion, type AbrirSesion, type Anoto, type MotorElegido, type OperacionesCopia, type SesionMotor, type Tarea } from './taller'
+import { NOTA_COPIA, Taller, textoCorreccion, type AbrirSesion, type Anoto, type MotorElegido, type OperacionesCopia, type SesionMotor, type Tarea } from './taller'
 import { actaValida, leeActas, parDeFirma } from './acta'
 import type { EventoMotor } from '../motores/sesion-acp'
 import type { Cambios } from './copias'
@@ -541,8 +541,56 @@ describe('Taller', () => {
     const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
     const tarea = crear(s.abrir, copiasFalsas().ops).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el examen' })
     await esperar(tarea.id, 'lista')
-    expect(vistos[0]).toBe('Arregla el examen')
+    expect(vistos[0]).toBe(NOTA_COPIA + 'Arregla el examen')   // solo la nota de la copia: nada de la mente
     expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'herencia')).toBe(false)
+  })
+
+  describe('la copia de tu carpeta', () => {
+    const copiasCon = (copia: object) => {
+      const c = copiasFalsas()
+      c.ops.crear = vi.fn(async (o: { id: string; dirCopias: string; carpeta: string | null }) => ({ id: o.id, ruta: join(o.dirCopias, o.id), rama: null, base: 'b', repo: null, ...(o.carpeta === null ? {} : copia) })) as any
+      return c
+    }
+
+    it('el motor sabe que su copia no trae dependencias ni .env; en una carpeta nueva no hace falta decírselo', async () => {
+      const vistos: string[] = []
+      const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
+      const tuya = crear(s.abrir, copiasCon({ destino: '/mis/notas' }).ops).crear({ motor, carpeta: '/mis/notas', texto: 'Ordena esto' })
+      await esperar(tuya.id, 'lista')
+      expect(vistos[0]).toBe(NOTA_COPIA + 'Ordena esto')
+      const nueva = t!.crear({ motor, carpeta: null, texto: 'Empieza algo' })
+      await esperar(nueva.id, 'lista')
+      expect(vistos[1]).toBe('Empieza algo')
+      expect(NOTA_COPIA).toMatch(/node_modules/); expect(NOTA_COPIA).toMatch(/\.env/)
+    })
+
+    it('en una subcarpeta del repo, el motor arranca en la subcarpeta', async () => {
+      const s = sesiones(async () => 'end_turn')
+      const tarea = crear(s.abrir, copiasCon({ repo: '/r', rama: 'esme/x', sub: 'app/web' }).ops).crear({ motor, carpeta: '/r/app/web', texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      expect(s.abrir.mock.calls[0][0].cwd).toBe(join(dir, 'copias', tarea.id, 'app', 'web'))
+    })
+
+    it('lo que no entró en la copia se cuenta en la línea de tiempo', async () => {
+      const s = sesiones(async () => 'end_turn')
+      const tarea = crear(s.abrir, copiasCon({ repo: '/r', rama: 'esme/x', aviso: 'Los ficheros nuevos que tienes sin seguir en git (3 ficheros) no entraron.' }).ops)
+        .crear({ motor, carpeta: '/r', texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      expect((await t!.eventos(tarea.id))).toContainEqual(expect.objectContaining({ tipo: 'copia', texto: 'Los ficheros nuevos que tienes sin seguir en git (3 ficheros) no entraron.' }))
+    })
+
+    it('una carpeta sin git: aplicar y deshacer van a ella, y no hay rama donde guardar', async () => {
+      const c = copiasCon({ destino: '/mis/notas' })
+      const s = sesiones(async () => 'end_turn')
+      const tarea = crear(s.abrir, c.ops).crear({ motor, carpeta: '/mis/notas', texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      expect((await t!.guardarEnRama(tarea.id)).ok).toBe(false)
+      expect(await t!.exportar(tarea.id, '/otra')).toEqual({ ok: false, error: 'Solo se exporta una tarea hecha en una carpeta nueva.' })
+      expect(await t!.aplicar(tarea.id)).toEqual({ ok: true, ficheros: 1 })
+      expect(c.ops.aplicar).toHaveBeenLastCalledWith('/mis/notas', 'PARCHE')
+      expect(await t!.deshacer(tarea.id)).toEqual({ ok: true })
+      expect(c.ops.aplicar).toHaveBeenLastCalledWith('/mis/notas', 'PARCHE', { inverso: true })
+    })
   })
 
   it('cuando una tarea se rompe, la mente se lo apunta (no sólo cuando hay veredicto)', async () => {
@@ -825,7 +873,7 @@ describe('Taller: hallazgos de la revisión', () => {
 
   describe('llevar los cambios a casa', () => {
     let ctx: ReturnType<typeof copiasFalsas> & { s: ReturnType<typeof sesiones> }
-    beforeEach(() => { ctx = { ...copiasFalsas(), s: sesiones(async (_o, texto) => { if (texto === 'fallo') throw new Error('x'); return 'end_turn' }) } })
+    beforeEach(() => { ctx = { ...copiasFalsas(), s: sesiones(async (_o, texto) => { if (texto.endsWith('fallo')) throw new Error('x'); return 'end_turn' }) } })
     const lista = async (carpeta: string | null = '/proyecto', texto = 'Mi tarea') => {
       if (!t) crear(ctx.s.abrir, ctx.ops)
       const tarea = t!.crear({ motor, carpeta, texto })

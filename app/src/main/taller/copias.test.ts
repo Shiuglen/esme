@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, exportarCopia, gitReal, parcheCopia, puntosCopia, quitarCopia, raizRepo, volverAlPunto } from './copias'
+import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, gitReal, parcheCopia, puntosCopia, quitarCopia, raizRepo, volverAlPunto } from './copias'
 
 let raiz = ''
 let repo = ''
@@ -47,16 +47,18 @@ describe('copias', () => {
     expect(puntos.map((p) => p.turno)).toEqual([1, null])
   })
 
-  it('crea un worktree en una rama esme/<id> desde HEAD sin tocar la carpeta original', async () => {
+  it('crea un worktree en una rama esme/<id> con tu carpeta tal como está, sin tocarla', async () => {
     await writeFile(join(repo, 'sucio.txt'), 'sin commitear')
     const antes = await g(repo, 'status', '--porcelain')
+    const head = (await g(repo, 'rev-parse', 'HEAD')).trim()
     const c = await crearCopia({ carpeta: repo, id: 'abc123', dirCopias })
     expect((await stat(join(dirCopias, 'abc123'))).isDirectory()).toBe(true)
     expect(c.rama).toBe('esme/abc123')
     expect((await g(repo, 'branch', '--list', 'esme/abc123')).trim()).not.toBe('')
-    expect(c.base).toBe((await g(repo, 'rev-parse', 'HEAD')).trim())
+    expect((await g(repo, 'rev-parse', `${c.base}^`)).trim()).toBe(head)   // la foto cuelga de tu HEAD
+    expect((await g(repo, 'rev-parse', 'HEAD')).trim()).toBe(head)
     expect(await g(repo, 'status', '--porcelain')).toBe(antes)
-    await expect(stat(join(c.ruta, 'sucio.txt'))).rejects.toThrow()
+    expect(await readFile(join(c.ruta, 'sucio.txt'), 'utf8')).toBe('sin commitear')
   })
 
   it('cuenta cambios sin commitear y ficheros nuevos sin tocar el índice de la copia', async () => {
@@ -112,16 +114,165 @@ describe('copias', () => {
     expect((await cambiosCopia(c)).ficheros).toBe(0)
   })
 
-  it('rechaza una carpeta que no es repo con un mensaje claro', async () => {
-    const plana = join(raiz, 'plana')
-    await mkdir(plana)
-    expect(await raizRepo(plana)).toBeNull()
-    await expect(crearCopia({ carpeta: plana, id: 'abc123', dirCopias })).rejects.toThrow(`«${plana}» no es un repositorio git. Elige uno o empieza en una carpeta nueva.`)
+  describe('cualquier carpeta, no solo un repositorio con commits', () => {
+    const existe = (r: string) => stat(r).then(() => true, () => false)
+    const plana = () => join(raiz, 'plana')
+    const prepararPlana = async () => {
+      const p = plana()
+      await mkdir(join(p, 'sub'), { recursive: true }); await mkdir(join(p, 'node_modules', 'x'), { recursive: true })
+      await writeFile(join(p, 'a.txt'), 'uno\ndos\ntres\n')
+      await writeFile(join(p, 'sub', 'b.txt'), 'be\n')
+      await writeFile(join(p, 'img.bin'), Buffer.from([0, 1, 2, 0, 255]))
+      await writeFile(join(p, 'node_modules', 'x', 'index.js'), 'module.exports = 1\n')
+      await writeFile(join(p, '.env'), 'CLAVE=secreta\n')
+      await writeFile(join(p, '.env.example'), 'CLAVE=\n')
+      return p
+    }
+
+    it('una carpeta sin git se copia sin dependencias ni .env, y tu carpeta no se toca', async () => {
+      const p = await prepararPlana()
+      expect(await raizRepo(p)).toBeNull()
+      const c = await crearCopia({ carpeta: p, id: 'plana1', dirCopias })
+      expect(c.repo).toBeNull(); expect(c.rama).toBeNull(); expect(c.destino).toBe(p)
+      expect(adondeSeLleva(c)).toBe(p); expect(dondeTrabaja(c)).toBe(c.ruta)
+      expect(await readFile(join(c.ruta, 'a.txt'), 'utf8')).toBe('uno\ndos\ntres\n')
+      expect(await readFile(join(c.ruta, 'sub', 'b.txt'), 'utf8')).toBe('be\n')
+      expect([...await readFile(join(c.ruta, 'img.bin'))]).toEqual([0, 1, 2, 0, 255])
+      expect(await existe(join(c.ruta, '.env.example'))).toBe(true)
+      expect(await existe(join(c.ruta, '.env'))).toBe(false)
+      expect(await existe(join(c.ruta, 'node_modules'))).toBe(false)
+      expect((await cambiosCopia(c)).ficheros).toBe(0)
+      expect(await existe(join(p, '.git'))).toBe(false)   // nada de git en la carpeta de la persona
+    })
+
+    it('lo hecho en la copia de una carpeta sin git se lleva de vuelta a ella, y se deshace', async () => {
+      const p = await prepararPlana()
+      const c = await crearCopia({ carpeta: p, id: 'plana1', dirCopias })
+      await writeFile(join(c.ruta, 'a.txt'), 'uno\nDOS\ntres\n')
+      await writeFile(join(c.ruta, 'nuevo.txt'), 'hola\n')
+      await writeFile(join(c.ruta, 'img.bin'), Buffer.from([9, 9, 0, 9]))
+      await rm(join(c.ruta, 'sub', 'b.txt'))
+      const parche = await parcheCopia(c)
+      expect(await aplicarParche(adondeSeLleva(c)!, parche)).toEqual({ ok: true })
+      expect(await readFile(join(p, 'a.txt'), 'utf8')).toBe('uno\nDOS\ntres\n')
+      expect(await readFile(join(p, 'nuevo.txt'), 'utf8')).toBe('hola\n')
+      expect([...await readFile(join(p, 'img.bin'))]).toEqual([9, 9, 0, 9])
+      expect(await existe(join(p, 'sub', 'b.txt'))).toBe(false)
+      expect(await readFile(join(p, '.env'), 'utf8')).toBe('CLAVE=secreta\n')   // lo que no viajó sigue igual
+      expect(await existe(join(p, 'node_modules', 'x', 'index.js'))).toBe(true)
+      expect(await aplicarParche(p, parche, { inverso: true })).toEqual({ ok: true })
+      expect(await readFile(join(p, 'a.txt'), 'utf8')).toBe('uno\ndos\ntres\n')
+      expect(await readFile(join(p, 'sub', 'b.txt'), 'utf8')).toBe('be\n')
+      expect(await existe(join(p, 'nuevo.txt'))).toBe(false)
+    })
+
+    it('la copia de una carpeta sin git que ya existe se sigue: su trabajo no se pierde al reiniciar', async () => {
+      const p = await prepararPlana()
+      const c = await crearCopia({ carpeta: p, id: 'plana1', dirCopias })
+      await writeFile(join(c.ruta, 'a.txt'), 'cambiado\n')
+      const d = await crearCopia({ carpeta: p, id: 'plana1', dirCopias })
+      expect(d.ruta).toBe(c.ruta); expect(d.base).toBe(c.base); expect(d.destino).toBe(p)
+      expect((await cambiosCopia(d)).ficheros).toBe(1)
+    })
+
+    it('una carpeta demasiado grande para copiarla entera se rechaza diciendo cuánto pesa', async () => {
+      const p = await prepararPlana()
+      await expect(crearCopia({ carpeta: p, id: 'plana1', dirCopias, topes: { ficheros: 2, bytes: 1e9 } }))
+        .rejects.toThrow(/tiene 4 ficheros .* demasiado para copiarla entera/)
+      await expect(crearCopia({ carpeta: p, id: 'plana1', dirCopias, topes: { ficheros: 100, bytes: 10 } }))
+        .rejects.toThrow(/demasiado para copiarla entera/)
+    })
+
+    it('una carpeta que no existe se dice con su nombre', async () => {
+      const no = join(raiz, 'no-existe')
+      await expect(crearCopia({ carpeta: no, id: 'x1', dirCopias })).rejects.toThrow(`No encuentro la carpeta «${no}».`)
+    })
+
+    it('un repo sin commits se copia igual y respeta su .gitignore', async () => {
+      const vacio = join(raiz, 'vacio'); await g(raiz, 'init', '-q', vacio)
+      await writeFile(join(vacio, '.gitignore'), 'secreto.txt\n')
+      await writeFile(join(vacio, 'secreto.txt'), 'no viaja\n')
+      await writeFile(join(vacio, 'main.py'), 'print(1)\n')
+      const c = await crearCopia({ carpeta: vacio, id: 'vacio1', dirCopias })
+      expect(c.repo).toBeNull(); expect(c.destino).toBe(vacio)
+      expect(await readFile(join(c.ruta, 'main.py'), 'utf8')).toBe('print(1)\n')
+      expect(await existe(join(c.ruta, 'secreto.txt'))).toBe(false)
+      await writeFile(join(c.ruta, 'main.py'), 'print(2)\n')
+      expect(await aplicarParche(adondeSeLleva(c)!, await parcheCopia(c))).toEqual({ ok: true })
+      expect(await readFile(join(vacio, 'main.py'), 'utf8')).toBe('print(2)\n')
+      expect((await g(vacio, 'status', '--porcelain')).includes('main.py')).toBe(true)   // su repo sigue sin commits, sin índice tocado
+      await expect(g(vacio, 'rev-parse', 'HEAD')).rejects.toThrow()
+    })
   })
 
-  it('rechaza un repo sin commits', async () => {
-    const vacio = join(raiz, 'vacio'); await g(raiz, 'init', '-q', vacio)
-    await expect(crearCopia({ carpeta: vacio, id: 'abc123', dirCopias })).rejects.toThrow('El repositorio aún no tiene commits.')
+  describe('lo que tenías sin commitear', () => {
+    it('entra en la copia, no cuenta como trabajo de la tarea y aplicar no choca con ello', async () => {
+      await writeFile(join(repo, 'a.txt'), 'uno\nDOS\ntres\n')          // a medias, sin commit
+      await writeFile(join(repo, 'notas.txt'), 'mis notas\n')            // nuevo, sin seguir
+      const headAntes = (await g(repo, 'rev-parse', 'HEAD')).trim()
+      const c = await crearCopia({ carpeta: repo, id: 'medias1', dirCopias })
+      expect(await readFile(join(c.ruta, 'a.txt'), 'utf8')).toBe('uno\nDOS\ntres\n')
+      expect(await readFile(join(c.ruta, 'notas.txt'), 'utf8')).toBe('mis notas\n')
+      expect((await cambiosCopia(c)).ficheros).toBe(0)
+      await writeFile(join(c.ruta, 'a.txt'), 'uno\nDOS\nTRES\n')
+      expect(await aplicarParche(repo, await parcheCopia(c))).toEqual({ ok: true })
+      expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('uno\nDOS\nTRES\n')
+      expect(await readFile(join(repo, 'notas.txt'), 'utf8')).toBe('mis notas\n')
+      expect((await g(repo, 'rev-parse', 'HEAD')).trim()).toBe(headAntes)            // tu rama no se movió
+      expect((await g(repo, 'diff', '--cached', '--name-only')).trim()).toBe('')     // ni tu índice
+    })
+
+    it('sin nada a medias, la base es tu HEAD: no se crea ningún commit de más', async () => {
+      const c = await crearCopia({ carpeta: repo, id: 'limpio1', dirCopias })
+      expect(c.base).toBe((await g(repo, 'rev-parse', 'HEAD')).trim())
+    })
+
+    it('la base se recuerda: al reiniciar, tu trabajo a medias sigue sin contar como de la tarea', async () => {
+      await writeFile(join(repo, 'a.txt'), 'uno\nDOS\ntres\n')
+      const c = await crearCopia({ carpeta: repo, id: 'medias1', dirCopias })
+      await writeFile(join(c.ruta, 'z.txt'), 'de la tarea\n')
+      const d = await crearCopia({ carpeta: repo, id: 'medias1', dirCopias })
+      expect(d.base).toBe(c.base)
+      expect((await cambiosCopia(d)).lista.map((f) => f.ruta)).toEqual(['z.txt'])
+    })
+
+    it('las dependencias y los .env sin ignorar no se cuelan en la copia', async () => {
+      await mkdir(join(repo, 'node_modules', 'x'), { recursive: true })
+      await writeFile(join(repo, 'node_modules', 'x', 'i.js'), '1\n')
+      await writeFile(join(repo, '.env'), 'CLAVE=secreta\n')
+      const c = await crearCopia({ carpeta: repo, id: 'deps1', dirCopias })
+      expect(await stat(join(c.ruta, 'node_modules')).then(() => true, () => false)).toBe(false)
+      expect(await stat(join(c.ruta, '.env')).then(() => true, () => false)).toBe(false)
+      expect(c.base).toBe((await g(repo, 'rev-parse', 'HEAD')).trim())
+    })
+
+    it('si lo nuevo sin seguir pesa demasiado, solo entran tus cambios en ficheros seguidos', async () => {
+      await writeFile(join(repo, 'a.txt'), 'uno\nDOS\ntres\n')
+      await writeFile(join(repo, 'enorme.dat'), 'x'.repeat(5000))
+      const c = await crearCopia({ carpeta: repo, id: 'grande1', dirCopias, topes: { ficheros: 100, bytes: 1000 } })
+      expect(await readFile(join(c.ruta, 'a.txt'), 'utf8')).toBe('uno\nDOS\ntres\n')
+      expect(await stat(join(c.ruta, 'enorme.dat')).then(() => true, () => false)).toBe(false)
+      expect(c.aviso).toMatch(/enorme|no entraron/)
+    })
+
+    it('quitar la copia borra también la marca de su base', async () => {
+      await writeFile(join(repo, 'a.txt'), 'uno\nDOS\ntres\n')
+      const c = await crearCopia({ carpeta: repo, id: 'medias1', dirCopias })
+      expect((await g(repo, 'for-each-ref', 'refs/esme/')).trim()).not.toBe('')
+      await quitarCopia(c, { dirCopias })
+      expect((await g(repo, 'for-each-ref', 'refs/esme/')).trim()).toBe('')
+    })
+  })
+
+  it('en una subcarpeta del repo, la copia es del repo entero pero se trabaja en la subcarpeta', async () => {
+    await mkdir(join(repo, 'app', 'src'), { recursive: true })
+    await writeFile(join(repo, 'app', 'src', 'x.ts'), 'export {}\n')
+    await g(repo, 'add', '-A'); await g(repo, 'commit', '-q', '-m', 'app')
+    const c = await crearCopia({ carpeta: join(repo, 'app'), id: 'sub1', dirCopias })
+    expect(c.repo).toBe(await raizRepo(repo)); expect(c.sub).toBe('app')
+    expect(dondeTrabaja(c)).toBe(join(c.ruta, 'app'))
+    expect(await readFile(join(dondeTrabaja(c), 'src', 'x.ts'), 'utf8')).toBe('export {}\n')
+    expect(adondeSeLleva(c)).toBe(c.repo)
   })
 
   it('dos copias del mismo repo usan ramas y carpetas distintas', async () => {

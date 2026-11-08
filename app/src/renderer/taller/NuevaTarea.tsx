@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { useEffect, useMemo, useState } from 'react'
 import { bridge, type Curva, type MotorTaller, type OpcionMotor, type AccesoTarea, type Repeticion, type EncargoFuera, type Plantilla, type NuevaPlantilla, type ResultadoParlamento } from '../lib/bridge'
+import { nombreDeCarpeta, useCarpetaDeTrabajo } from '@/lib/carpeta-de-trabajo'
 import type { Rol } from '../../main/taller/roles'
 import { cn } from '../lib/cn'
 import { candidatosDe, elegibles, elegir, elegirVarios, historial, type Eleccion, type Veredicto } from './eleccion'
@@ -66,7 +67,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   const [veredictos, setVeredictos] = useState<Veredicto[]>([])
   const [curva, setCurva] = useState<Curva | null>(null)   // el uso por motor: los mismos datos que usa el relevo
   const usos = useMemo(() => usoPorMotor(motores.filter((m) => m.instalado), curva?.porMotor ?? [], noListos), [motores, curva, noListos])
-  const [carpeta, setCarpeta] = useState<string | null>(() => leer<string | null>('carpeta', null))
+  const [carpeta, setCarpeta] = useCarpetaDeTrabajo()
   const [texto, setTexto] = useState('')
   const [opciones, setOpciones] = useState<OpcionMotor[] | null>(null)
   const [config, setConfig] = useState<Record<string, string>>({})
@@ -117,7 +118,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     const n = { ...config, [id]: v }; setConfig(n)
     if (actual) guardar(`config:${actual.id}`, { ...leer<Record<string, string>>(`config:${actual.id}`, {}), [id]: v })
   }
-  const elegirCarpeta = async () => { const c = await bridge.taller.carpeta(); if (c) { setCarpeta(c); guardar('carpeta', c) } }
+  const elegirCarpeta = async () => { const c = await bridge.taller.carpeta(); if (c) setCarpeta(c) }
   // el objetivo del rumbo al que sirve este encargo (si hay rumbo; si no, se trabaja sin él)
   const [objetivos, setObjetivos] = useState<{ id: string; texto: string }[]>([])
   useEffect(() => { void bridge.mente.rumbo().then((r) => setObjetivos(r.objetivos.filter((o) => o.estado === 'activo').map((o) => ({ id: o.id, texto: o.texto })))).catch(() => setObjetivos([])) }, [])
@@ -176,7 +177,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     } else if (peticiones.length && await onCrear(peticiones)) { setTexto(''); setArena(false) }
     setEnviando(false)
   }
-  const nombreCarpeta = carpeta?.split(/[\\/]/).filter(Boolean).pop()
+  const nombreCarpeta = carpeta ? nombreDeCarpeta(carpeta) : null
   /** La aprobación de un encargo de fuera: tarea con la puerta apretada (ediciones, sin credenciales).
    *  La decisión a la cola llega DESPUÉS de crear: si la tarea no arranca, el encargo sigue esperando. */
   const aprobarFuera = async (e: EncargoFuera) => {
@@ -273,7 +274,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
                 <span className="max-w-[160px] truncate">{nombreCarpeta ?? 'Carpeta nueva'}</span>
               </button>
               {carpeta && (
-                <button type="button" onClick={() => { setCarpeta(null); guardar('carpeta', null) }} aria-label="Empezar en una carpeta nueva"
+                <button type="button" onClick={() => setCarpeta(null)} aria-label="Empezar en una carpeta nueva"
                   className="grid h-full w-7 place-items-center rounded-r-2 border-l border-linea text-texto-3 hover:text-texto"><X className="size-3" /></button>
               )}
             </span>

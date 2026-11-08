@@ -263,7 +263,7 @@ export function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: 
         <>
           <span className="inline-flex items-center gap-2 text-[13px] text-texto-2">
             <Sello lado={26} giro={giroSello(t.id)} estampar={Date.now() - a.cuando < 5000} titulo="Tu sello: lo aprobaste tú" />
-            {a.modo === 'carpeta' ? <>Aplicada a <span className="text-texto">{carpeta}</span> como cambios sin commitear</>
+            {a.modo === 'carpeta' ? <>Aplicada a <span className="text-texto">{carpeta}</span>{t.copia?.repo ? ' como cambios sin commitear' : ''}</>
               : a.modo === 'rama' ? <>Guardada en <span className="font-mono text-texto">{t.copia?.rama}</span>{a.commit && <span className="font-mono text-texto-3"> @{a.commit.slice(0, 7)}</span>}</>
               : <>Guardada en <span className="font-mono text-texto">{a.destino}</span></>}
           </span>
@@ -272,7 +272,7 @@ export function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: 
             {a.modo === 'exportada' && <Boton icono={FolderInput} onClick={acciones.onAbrir}>Abrir</Boton>}
           </span>
         </>
-      ) : t.copia?.repo ? (
+      ) : t.copia?.repo || t.copia?.destino ? (
         <>
           <span className="min-w-0 flex-1 truncate text-xs text-texto-3">{enMarcha ? 'Espera a que termine para decidir.' : `Tu carpeta ${carpeta} no ha cambiado todavía.`}</span>
           {acciones.onConsejo && (
@@ -281,7 +281,7 @@ export function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: 
               {t.consejo && !revisando ? 'Volver a pedir consejo' : 'Pedir consejo'}
             </Boton>
           )}
-          <Boton icono={GitBranch} onClick={() => void hacer(acciones.onGuardarRama)} deshabilitado={enMarcha || ocupado} titulo={`Hace un commit en ${t.copia.rama}: lo fusionas tú cuando quieras`}>Guardar en su rama</Boton>
+          {t.copia.repo && <Boton icono={GitBranch} onClick={() => void hacer(acciones.onGuardarRama)} deshabilitado={enMarcha || ocupado} titulo={`Hace un commit en ${t.copia.rama}: lo fusionas tú cuando quieras`}>Guardar en su rama</Boton>}
           <AnimatePresence mode="popLayout" initial={false}>
             {confirmar ? (
               <motion.button key="si" type="button" layout initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: ocupado ? 0.5 : 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }}
@@ -293,7 +293,7 @@ export function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: 
             ) : (
               <motion.button key="aplicar" type="button" layout initial={{ opacity: 0 }} animate={{ opacity: enMarcha || ocupado || revisando ? 0.35 : 1 }} exit={{ opacity: 0 }}
                 onClick={() => setConfirmar(true)} disabled={enMarcha || ocupado || revisando}
-                title={bloqueado ? 'El consejo lo bloqueó: lee sus motivos arriba. Puedes llevarlo igual; se puede deshacer.' : 'Lleva los cambios a tu carpeta como cambios sin commitear. Si algo choca, no se toca nada. Se puede deshacer.'}
+                title={bloqueado ? 'El consejo lo bloqueó: lee sus motivos arriba. Puedes llevarlo igual; se puede deshacer.' : (t.copia.repo ? 'Lleva los cambios a tu carpeta como cambios sin commitear.' : 'Lleva los cambios a tu carpeta.') + ' Si algo choca, no se toca nada. Se puede deshacer.'}
                 className={cn('inline-flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition-opacity disabled:opacity-35', bloqueado ? 'border border-peligro/60 text-peligro' : 'bg-acento text-sobre-acento')}>
                 <FolderInput className="size-4" strokeWidth={1.75} />{bloqueado ? 'Aplicar de todos modos' : 'Aplicar a mi carpeta'}
               </motion.button>
