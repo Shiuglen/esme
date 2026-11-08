@@ -13,7 +13,7 @@ const ICONO: Record<ProveedorId, H> = {
 
 const PASSKEY = raw('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 20c.6-3.6 3.3-6 6.5-6 1.4 0 2.6.4 3.7 1.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="17.5" cy="13.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M17.5 16.1V22m0-2.4h1.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>')
 
-export type DatosEntrar = { siguiente: string | null; proveedores: ProveedorId[]; error?: string | null; info?: string | null; correo?: string }
+export type DatosEntrar = { siguiente: string | null; proveedores: ProveedorId[]; error?: string | null; info?: string | null; correo?: string; passkeys?: boolean }
 
 export function entrar(d: DatosEntrar): H {
   const tras = d.siguiente ? `?siguiente=${encodeURIComponent(d.siguiente)}` : ''
@@ -33,10 +33,10 @@ ${aviso(d.error, 'mal')}${aviso(d.info, 'info')}
     <button class="boton ${d.proveedores.length ? '' : 'boton-primario '}boton-ancho" type="submit">Mandarme un código</button>
   </form>
   <div class="separador"><span>o si ya tienes una</span></div>
-  <button class="boton boton-suave boton-ancho" type="button" data-passkey="entrar" data-siguiente="${d.siguiente ?? ''}">${PASSKEY}<span>Entrar con una passkey</span></button>
+  ${d.passkeys === false ? '' : html`<button class="boton boton-suave boton-ancho" type="button" data-passkey="entrar" data-siguiente="${d.siguiente ?? ''}">${PASSKEY}<span>Entrar con una passkey</span></button>`}
   <p class="error-js" data-error hidden></p>
 </div>
-<p class="letra-pequena">Sin contraseñas: entras con tu cuenta de ${d.proveedores.length ? `${listaNombres(d.proveedores)}, ` : ''}un código que te llega al correo o una passkey de tu equipo. No mandamos nada más que lo que pidas.</p>`,
+<p class="letra-pequena">Sin contraseñas: entras con tu cuenta de ${d.proveedores.length ? `${listaNombres(d.proveedores)}, ` : ''}un código que te llega al correo${d.passkeys === false ? '' : ' o una passkey de tu equipo'}. No mandamos nada más que lo que pidas.</p>`,
   })
 }
 
@@ -100,7 +100,7 @@ ${aviso(d.error, 'mal')}
   })
 }
 
-export function invitacion(d: { quien: string; papel: string; nota: string; correo: string; token: string; usuario?: Usuario | null }): H {
+export function invitacion(d: { quien: string; papel: string; nota: string; correo: string; token: string; usuario?: Usuario | null; passkeys?: boolean }): H {
   const otra = d.usuario && d.usuario.correo !== d.correo
   return pagina({
     titulo: 'Tu invitación', usuario: d.usuario,
@@ -111,6 +111,6 @@ ${otra ? aviso(html`Ahora estás dentro como ${d.usuario!.correo}. Al aceptar, s
 <form method="post" action="/invitacion/${d.token}" class="pila">
   <button class="boton boton-primario boton-ancho" type="submit">Aceptar y entrar</button>
 </form>
-<p class="letra-pequena">La invitación vale para una sola vez. Después podrás añadir una passkey para entrar sin códigos.</p>`,
+<p class="letra-pequena">La invitación vale para una sola vez.${d.passkeys === false ? ' Después entras con un código que te llega al correo.' : ' Después podrás añadir una passkey para entrar sin códigos.'}</p>`,
   })
 }

@@ -95,7 +95,7 @@ export const cartas = {
   dispositivoNuevo: (para: string, donde: string, cuando: string, ip: string | null, cuenta: string) => carta(para, 'Nuevo inicio de sesión en tu cuenta de Esme', {
     titulo: 'Alguien ha entrado en tu cuenta', frases: [`Desde ${donde}, el ${cuando}${ip ? ` (IP ${ip})` : ''}.`, 'Si fuiste tú, no tienes que hacer nada.'],
     boton: { texto: 'Revisar mis dispositivos', url: cuenta },
-    pie: 'Si no fuiste tú, cierra esa sesión desde tu cuenta y añade una passkey.',
+    pie: 'Si no fuiste tú, cierra esa sesión desde tu cuenta.',
   }),
   passkeyNueva: (para: string, nombre: string, cuenta: string) => carta(para, 'Se ha añadido una passkey a tu cuenta de Esme', {
     titulo: 'Nueva passkey en tu cuenta', frases: [`«${nombre}» ya puede entrar en tu cuenta.`],

@@ -25,7 +25,7 @@ export function rutasEntrar(ctx: Ctx) {
     const siguiente = siguienteSeguro(c.req.query('siguiente'))
     if (c.get('yo')) return c.redirect(siguiente ?? '/cuenta', 303)
     const a = avisoDe(c)
-    return c.html(v.entrar({ siguiente, proveedores: proveedores(), error: a?.tipo === 'mal' ? a.texto : null, info: a?.tipo !== 'mal' ? a?.texto : null }))
+    return c.html(v.entrar({ siguiente, proveedores: proveedores(), passkeys: ctx.config.passkeys, error: a?.tipo === 'mal' ? a.texto : null, info: a?.tipo !== 'mal' ? a?.texto : null }))
   })
 
   // ——— Código por correo ———
@@ -34,7 +34,7 @@ export function rutasEntrar(ctx: Ctx) {
     const siguiente = siguienteSeguro(f.siguiente)
     const correo = normalizarCorreo(f.correo)
     const volver = (error: string, status: 400 | 429 | 503 = 400) =>
-      c.html(v.entrar({ siguiente, proveedores: proveedores(), error, correo: String(f.correo ?? '').slice(0, 254) }), status)
+      c.html(v.entrar({ siguiente, proveedores: proveedores(), passkeys: ctx.config.passkeys, error, correo: String(f.correo ?? '').slice(0, 254) }), status)
     if (!correo) return volver('Ese correo no parece válido. Revísalo.')
     if (!permitir(c, ctx, porIp(c, 'correo'), LIMITES.correoPorIp) || !permitir(c, ctx, `correo:${correo}`, LIMITES.correoPorDireccion)) {
       return volver('Has pedido muchos códigos seguidos. Espera un rato y vuelve a intentarlo.', 429)
@@ -132,7 +132,7 @@ export function rutasEntrar(ctx: Ctx) {
     if (!p) return c.redirect('/entrar', 303)
     const siguiente = siguienteSeguro(c.req.query('siguiente'))
     if (!permitir(c, ctx, porIp(c, 'oauth'), LIMITES.oauthPorIp)) {
-      return c.html(v.entrar({ siguiente, proveedores: proveedores(), error: 'Demasiados intentos desde aquí. Espera unos minutos y vuelve a intentarlo.' }), 429)
+      return c.html(v.entrar({ siguiente, proveedores: proveedores(), passkeys: ctx.config.passkeys, error: 'Demasiados intentos desde aquí. Espera unos minutos y vuelve a intentarlo.' }), 429)
     }
     const { url, ceremonia } = empezar(ctx, p, { siguiente })
     ponerCookie(c, ctx, 'ceremonia', ceremonia, VIDA_CEREMONIA_FUERA_MS / 1000)
@@ -163,7 +163,7 @@ export function rutasEntrar(ctx: Ctx) {
     })
     // Una vuelta sin el state de la ceremonia no es de ella: la cookie se queda para la vuelta de verdad.
     if (vuelta.ok || !vuelta.ajena) quitarCookie(c, ctx, 'ceremonia')
-    const fallo = (motivo: string, status: 400 | 403 | 409 = 400) => c.html(v.entrar({ siguiente: null, proveedores: proveedores(), error: motivo }), status)
+    const fallo = (motivo: string, status: 400 | 403 | 409 = 400) => c.html(v.entrar({ siguiente: null, proveedores: proveedores(), passkeys: ctx.config.passkeys, error: motivo }), status)
     if (!vuelta.ok) return fallo(vuelta.motivo)
     if (vuelta.enlazarA) {
       const yo = c.get('yo')
@@ -258,13 +258,13 @@ export function rutasEntrar(ctx: Ctx) {
     const i = verInvitacion(ctx, t)
     if (!i) return c.html(v.mensaje({ titulo: 'Esa invitación ya no vale', antes: 'Invitación', texto: 'Ya se usó o caducó (duran 7 días). Pide a quien te invitó que te mande otra.', tipo: 'mal', usuario: c.get('yo')?.usuario }), 410)
     const quien = (i.invitado_por && porId(ctx, i.invitado_por)?.nombre) || 'El equipo de Esme'
-    return c.html(v.invitacion({ quien, papel: NOMBRE_PAPEL[i.papel], nota: i.nota, correo: i.correo, token: t, usuario: c.get('yo')?.usuario }))
+    return c.html(v.invitacion({ quien, papel: NOMBRE_PAPEL[i.papel], nota: i.nota, correo: i.correo, token: t, usuario: c.get('yo')?.usuario, passkeys: ctx.config.passkeys }))
   })
 
   r.post('/invitacion/:t', async (c) => {
     const r1 = aceptar(ctx, c.req.param('t'), c.get('ip'))
     if (!r1.ok) return c.html(v.mensaje({ titulo: 'Esa invitación ya no vale', antes: 'Invitación', texto: r1.motivo, tipo: 'mal' }), 410)
-    const e = await entrarComo(c, ctx, r1.usuario, 'invitacion', '/cuenta?aviso=bienvenida')
+    const e = await entrarComo(c, ctx, r1.usuario, 'invitacion', ctx.config.passkeys ? '/cuenta?aviso=bienvenida' : '/cuenta?aviso=dentro')
     return e.ok ? c.redirect(e.ir, 303) : c.html(v.mensaje({ titulo: 'No puedes entrar', antes: 'Invitación', texto: e.motivo, tipo: 'mal' }), 403)
   })
 

@@ -34,6 +34,29 @@ describe('el dominio de las passkeys (rpId)', () => {
   })
 })
 
+describe('las passkeys en una dirección provisional (FARO_PASSKEYS)', () => {
+  it('en un *.ts.net, DuckDNS o parecido se paran: una passkey atada ahí se rehace al pasar al dominio propio', () => {
+    for (const url of ['https://faro.ejemplo.ts.net', 'https://esme-faro.duckdns.org', 'https://a-b.trycloudflare.com', 'https://ESME.TS.NET.']) {
+      const c = leerConfig({ ...base, FARO_URL: url })
+      expect(c.passkeys, url).toBe(false)
+      expect(avisosDe(c).join('\n')).toMatch(/Passkeys paradas/)
+    }
+  })
+
+  it('con el dominio propio (o en localhost) se encienden solas', () => {
+    expect(leerConfig({ ...base, FARO_URL: 'https://faro.esme.app' }).passkeys).toBe(true)
+    expect(leerConfig({ ...base, FARO_URL: 'https://fakets.net' }).passkeys).toBe(true)
+    expect(leerConfig({ ...base, FARO_URL: 'http://localhost:8787' }).passkeys).toBe(true)
+    expect(avisosDe(leerConfig({ ...base, FARO_URL: 'https://faro.esme.app' })).join('\n')).not.toMatch(/Passkeys paradas/)
+  })
+
+  it('FARO_PASSKEYS manda sobre la dirección, en los dos sentidos', () => {
+    expect(leerConfig({ ...base, FARO_URL: 'https://faro.ejemplo.ts.net', FARO_PASSKEYS: 'si' }).passkeys).toBe(true)
+    expect(leerConfig({ ...base, FARO_URL: 'https://faro.esme.app', FARO_PASSKEYS: 'no' }).passkeys).toBe(false)
+    expect(leerConfig({ ...base, FARO_URL: 'https://faro.esme.app', FARO_PASSKEYS: ' ' }).passkeys).toBe(true)
+  })
+})
+
 describe('el correo (FARO_CORREO)', () => {
   const datos = { FARO_DATOS: '/tmp/faro-config-prueba' }
   const smtp = { FARO_CORREO: 'smtp', FARO_SMTP_URL: 'smtps://u:p@smtp.ejemplo.com:465', FARO_REMITENTE: 'Esme <hola@esme.app>' }

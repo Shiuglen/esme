@@ -2,9 +2,9 @@
 import type { Usuario } from '../../cuentas/usuarios.ts'
 import { cabecera, html, pagina, type H } from './plantilla.ts'
 
-export function inicio(d: { usuario: Usuario | null; establePublico: boolean; google?: boolean; apple?: boolean; github?: boolean }): H {
+export function inicio(d: { usuario: Usuario | null; establePublico: boolean; google?: boolean; apple?: boolean; github?: boolean; passkeys?: boolean }): H {
   const u = d.usuario
-  const formas = ['Passkey', 'un código por correo', ...(d.google ? ['Google'] : []), ...(d.apple ? ['Apple'] : []), ...(d.github ? ['GitHub'] : [])]
+  const formas = [...(d.passkeys === false ? [] : ['Passkey']), 'un código por correo', ...(d.google ? ['Google'] : []), ...(d.apple ? ['Apple'] : []), ...(d.github ? ['GitHub'] : [])]
   const entrarCon = formas.length > 1 ? `${formas.slice(0, -1).join(', ')} o ${formas[formas.length - 1]}` : formas[0]
   return pagina({
     titulo: u ? 'Inicio' : 'Tu cuenta de Esme', usuario: u,
