@@ -7,6 +7,7 @@ import { NOTA_COPIA, Taller, textoCorreccion, type AbrirSesion, type Anoto, type
 import { actaValida, leeActas, parDeFirma } from './acta'
 import type { EventoMotor } from '../motores/sesion-acp'
 import type { Cambios } from './copias'
+import { cuentaComoFallo, noTermino } from './fallos'
 
 const FALSO = fileURLToPath(new URL('../motores/fixtures/agente-falso.mjs', import.meta.url))
 const motor: MotorElegido = { id: 'falso', nombre: 'Falso', comando: 'falso', args: ['acp'] }
@@ -239,11 +240,34 @@ describe('Taller', () => {
       reloj += 120_000; t!.responder(tarea.id, 'si')
       await vi.waitFor(() => expect(t!.lista()[0].permiso?.titulo).toBe('rm -rf build'), { timeout: 3000 })
       reloj += 5_000; t!.responder(tarea.id, 'no')
-      await esperar(tarea.id, 'lista')
+      await esperar(tarea.id, 'error')   // le dijiste que no a algo: no terminó (lo vigila la prueba de abajo)
       expect((await t!.eventos(tarea.id)).filter((e) => e.tipo === 'permiso')).toEqual([
         expect.objectContaining({ titulo: 'npm test', clase: 'execute', concedido: true, ms: 120_000 }),
         expect.objectContaining({ titulo: 'rm -rf build', clase: 'execute', concedido: false, ms: 5_000 }),
       ])
+    })
+
+    // 8-nov: con Claude Code, las ediciones y órdenes se denegaban y la tarea salía «lista» sin haber hecho nada.
+    it('si le dices que no a un permiso y el motor acaba el turno, la tarea no sale «lista»: no terminó, y puedes contestarle', async () => {
+      const op = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }]
+      let turno = 0
+      const s = sesiones(async (o) => {
+        turno++
+        if (turno === 1) await o.alPedirPermiso({ titulo: 'Bash: python3 test_suma.py', clase: 'execute', opciones: op })
+        return 'end_turn'
+      })
+      const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el test' })
+      await esperar(tarea.id, 'esperando')
+      t!.responder(tarea.id, 'no')
+      await esperar(tarea.id, 'error')
+      const tt = t!.lista()[0]
+      expect(tt.error).toBe(noTermino(['Bash: python3 test_suma.py']))
+      expect(cuentaComoFallo(tt.error!)).toBe(false)
+      // la conversación sigue viva: contestarle continúa en la misma sesión y, sin negativas, acaba «lista»
+      await t!.seguir(tarea.id, 'vale, hazlo')
+      await esperar(tarea.id, 'lista')
+      expect(s.abrir).toHaveBeenCalledTimes(1)
+      expect(s.cerrar).not.toHaveBeenCalled()
     })
 
     it('la traza de la tarea sale del Taller ya resumida: tus esperas, sus herramientas y lo que gastó', async () => {

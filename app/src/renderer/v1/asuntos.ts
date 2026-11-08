@@ -1,6 +1,7 @@
 // «Hoy» en Oficio (spec 2026-10-31-esme-v1-colaboradores, §2): las tareas reales del Taller convertidas en asuntos y
 // ordenadas por lo que piden de ti. Te necesita: un permiso que espera, un error que nadie ha seguido o un resultado
 // sin aplicar. En marcha, terminado (en las últimas 24 h) y quieto (lo parado de la última semana). Puro.
+import { denegadoPorTi } from '../../main/taller/fallos'
 import type { TareaTaller } from '../lib/bridge'
 
 export type EstadoAsunto = 'te-necesita' | 'en-marcha' | 'terminado' | 'quieto'
@@ -14,7 +15,7 @@ const ficheros = (n: number) => `${n} ${n === 1 ? 'fichero' : 'ficheros'}`
 function clasificar(t: TareaTaller, ahora: number): { estado: EstadoAsunto; peso: number; ts: number; motivo: string } | null {
   const fin = Math.max(t.fin ?? 0, t.aplicada?.cuando ?? 0) || t.inicio
   if (t.estado === 'esperando') return { estado: 'te-necesita', peso: 0, ts: t.inicio, motivo: t.permiso ? `Pide permiso: ${t.permiso.titulo}` : 'Espera tu respuesta' }
-  if (t.estado === 'error') return t.relevoA ? null : { estado: 'te-necesita', peso: 1, ts: t.inicio, motivo: `No pudo: ${t.error ?? 'sin motivo'}` }
+  if (t.estado === 'error') return t.relevoA ? null : { estado: 'te-necesita', peso: 1, ts: t.inicio, motivo: t.error && denegadoPorTi(t.error) ? t.error : `No pudo: ${t.error ?? 'sin motivo'}` }
   if (t.estado === 'lista' && t.cambios?.ficheros && !t.aplicada)
     return { estado: 'te-necesita', peso: 2, ts: fin, motivo: `${t.cambios.ficheros === 1 ? '1 fichero listo' : `${t.cambios.ficheros} ficheros listos`} para revisar (+${t.cambios.mas} −${t.cambios.menos})` }
   if (t.estado === 'trabajando' || t.estado === 'preparando') return { estado: 'en-marcha', peso: 0, ts: t.inicio, motivo: t.estado === 'preparando' ? 'Preparando su copia' : 'Trabajando' }

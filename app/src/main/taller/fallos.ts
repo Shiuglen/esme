@@ -72,10 +72,21 @@ export function sinSalidaEnTexto(texto: string | undefined): string | null {
   return motorSinSalida(t) ? t : null
 }
 
+/** El turno acabó después de que le dijeras que no a algo: la tarea no terminó (no es «lista») y no es culpa del motor. */
+export function denegadoPorTi(motivo: string): boolean {
+  return /^no terminó: le dijiste que no/i.test(motivo)
+}
+
+/** Lo que dice una tarea que no terminó porque le negaste permisos: a qué, y que puedes contestarle para que siga. */
+export function noTermino(denegados: readonly string[]): string {
+  const mas = denegados.length > 1 ? ` y a ${denegados.length - 1} más` : ''
+  return `No terminó: le dijiste que no a «${denegados[0]}»${mas}. Contéstale para que siga, o revisa lo que hizo.`
+}
+
 /** ¿Dice este error algo de la CALIDAD del motor o del modelo? Lo temporal (la red, la saturación), la sesión que se cae,
  *  el límite de ritmo y lo que pide al creador (entrar, la cuota) tienen cada uno su arreglo —reintentar, reabrir, otro
  *  modelo, entrar, esperar o relevar—; contarlos como fallo castigaría para siempre a un buen motor por un mal rato. Lo
- *  demás —se negó, se cayó sin decidir («Internal error»), murió— sí cuenta. Lo usan el relevo, Automático y la vista. */
+ *  demás —se negó, se cayó sin decidir («Internal error»), murió— sí cuenta. Lo que no terminó porque le dijiste que no, no. Lo usan el relevo, Automático y la vista. */
 export function cuentaComoFallo(motivo: string): boolean {
-  return !(esTemporal(motivo) || sesionMuerta(motivo) || limiteDeRitmo(motivo) || motorSinSalida(motivo))
+  return !(esTemporal(motivo) || sesionMuerta(motivo) || limiteDeRitmo(motivo) || motorSinSalida(motivo) || denegadoPorTi(motivo))
 }

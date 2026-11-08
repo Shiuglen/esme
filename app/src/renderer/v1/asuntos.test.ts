@@ -65,3 +65,11 @@ describe('hace cuánto: lo que se lee junto a cada asunto', () => {
     expect(haceCuanto(AHORA - 4 * 24 * H, AHORA)).toBe('hace 4 días')
   })
 })
+
+describe('lo que no terminó porque le dijiste que no', () => {
+  it('te necesita, y se dice tal cual (sin «No pudo: No terminó»)', () => {
+    const error = 'No terminó: le dijiste que no a «Bash: npm test». Contéstale para que siga, o revisa lo que hizo.'
+    const [a] = asuntosDe([t({ id: 'd', estado: 'error', error })], AHORA)
+    expect(a).toMatchObject({ estado: 'te-necesita', motivo: error })
+  })
+})

@@ -210,3 +210,31 @@ describe('una sola verdad sobre los errores (main/taller/fallos.ts)', () => {
     expect(f.map((x) => x.tarea)).toEqual(['e'])
   })
 })
+
+// 8-nov (decidido con operador): la suscripción de Claude ya está pagada; su coste de más es cero. Con Claude Code dentro,
+// Automático eligió un modelo gratis de OpenCode y la primera impresión la dio un modelo al azar.
+describe('la suscripción va por delante de lo gratis', () => {
+  const conClaude = [{ id: 'claude-code', nombre: 'Claude Code', instalado: true }, { id: 'opencode', nombre: 'OpenCode', instalado: true }]
+  const opciones = {
+    'claude-code': [{ id: 'model', nombre: 'Modelo', actual: 'default', valores: [{ id: 'default', nombre: 'El de tu plan' }, { id: 'haiku', nombre: 'Haiku' }] }],
+    opencode: [opcionModelo(['opencode/a-free', 'opencode/b-free'])],
+  }
+
+  it('los modelos de Claude Code cuentan como suscripción y Esme puede elegirlos sola', () => {
+    const cs = candidatosDe(conClaude, opciones, [])
+    expect(cs.filter((x) => x.suscripcion).map((x) => x.modelo)).toEqual(['default', 'haiku'])
+    expect(elegibles(cs, []).map((x) => x.modelo)).toContain('default')
+  })
+
+  it('sin historial, Automático elige «el de tu plan» y no un modelo gratis, tire lo que tire el azar', () => {
+    const cs = elegibles(candidatosDe(conClaude, opciones, []), [])
+    for (let semilla = 1; semilla <= 40; semilla++) expect(elegir(cs, [], { azar: semillado(semilla) })).toMatchObject({ motor: 'claude-code', modelo: 'default' })
+  })
+
+  it('si la suscripción falla más de lo que acierta, deja de ir primero: lo aprendido manda', () => {
+    const cs = elegibles(candidatosDe(conClaude, opciones, []), [])
+    const malos = [...Array(5)].map(() => ({ motor: 'claude-code', modelo: 'default', exito: false, error: 'Internal error' }))
+    const veces = [...Array(40)].filter((_, i) => elegir(cs, malos, { azar: semillado(i + 1) })?.modelo === 'default').length
+    expect(veces).toBeLessThan(20)
+  })
+})
