@@ -332,7 +332,9 @@
   -webkit-app-region: drag; app-region: drag;
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 14px);
 }
-.barra-ventana :is(button, a, input, kbd, [title], [role="button"]) { -webkit-app-region: no-drag; app-region: no-drag }
+.barra-ventana :is(button, a, input, select, textarea, label, kbd, [title], [role="button"], [role="menu"], [role="listbox"], [role="dialog"]) {
+  -webkit-app-region: no-drag; app-region: no-drag;
+}
 [data-plataforma="darwin"] .barra-ventana { padding-left: 86px }
 
 /* «Señal», el símbolo de Esme: líneas en blanco y negro; su impulso es aurora (lo pinta el componente). */
