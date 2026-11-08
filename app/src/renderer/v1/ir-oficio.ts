@@ -31,3 +31,6 @@ export function lugaresEnOficio(secciones: readonly Pick<Seccion, 'id' | 'vista'
 export function seccionAlAbrir(id: string, paraElTaller: string | null): '__doc' | '__tarea' {
   return paraElTaller === id ? '__tarea' : '__doc'
 }
+
+/** Si se ve la columna del equipo. En el Taller no: ya enseña sus motores arriba y necesita el ancho. */
+export const conEquipo = (seccion: string): boolean => seccion !== '__tarea'
