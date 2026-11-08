@@ -1,12 +1,20 @@
 // Tu cuenta de Esme en la app (spec 2026-10-31-esme-dev-y-faro §4.2 y Anexo A). Se entra por el navegador, donde las
-// passkeys y Google funcionan de verdad, con el flujo de dispositivo (RFC 8628): la app pide un código, tú lo escribes en
-// el navegador y pulsas «Seguir» y «Sí, conectar», y la app, que estaba sondeando, recibe dos tokens:
+// passkeys y Google funcionan de verdad, de una de dos maneras:
+// - con un clic (entrarConNavegador), como Claude Code: la app escucha en 127.0.0.1 (vuelta.ts), pide por detrás con su
+//   reto PKCE (RFC 7636, PAR de RFC 9126) y abre el navegador en una dirección corta; tú pulsas «Entrar en Esme» y el
+//   navegador vuelve a este equipo con un código que sin el secreto de la app no sirve. Nada que escribir;
+// - con un código (entrar), el flujo de dispositivo (RFC 8628): para cuando el navegador está en otro equipo o este no
+//   puede escuchar. La app pide un código, tú lo escribes en el navegador y pulsas «Seguir» y «Sí, conectar», y la app,
+//   que estaba sondeando, recibe lo mismo.
+// Las dos dan dos tokens:
 // - el de acceso (10 minutos): vive SOLO en memoria, en este proceso; la ventana no lo ve nunca;
 // - el de refresco: cifrado en el llavero del sistema, si lo hay de verdad; si no (Linux sin llavero), solo en memoria y
 //   dura hasta que cierres Esme (guardadoDeSesion). Rota en cada uso y, si alguien usa uno ya cambiado, el Faro revoca la
 //   sesión entera (RFC 9700). Por eso solo hay UN refresco en vuelo a la vez: dos que piden token a la vez comparten la promesa.
 // Nada de aquí habla con Electron: el fetch, el llavero, el reloj y la espera se pasan, para probarlo sin red.
+import { createHash, randomBytes } from 'node:crypto'
 import type { Edicion } from '../edicion'
+import type { Vuelta } from './vuelta'
 
 export type Papel = 'usuario' | 'probador' | 'equipo' | 'creador'
 export type PlanCuenta = 'gratis' | 'colaborador' | 'pro' | 'equipo'
@@ -61,17 +69,25 @@ export type Causa = 'caducado' | 'denegado' | 'revocada' | 'otro-faro' | 'no-rev
 export type VistaCuenta =
   | { estado: 'sin-faro'; aviso?: string }
   | { estado: 'fuera'; faro: string; aviso?: string; causa?: Causa; sinLlavero?: true }
-  | { estado: 'esperando'; faro: string; codigo: string; url: string; caduca: number; sinLlavero?: true }
+  | { estado: 'esperando'; via?: 'codigo'; faro: string; codigo: string; url: string; caduca: number; sinLlavero?: true }
+  /** Esperando a que vuelvas del navegador con un clic: `url` es la que se abrió, para abrirla otra vez o copiarla. */
+  | { estado: 'esperando'; via: 'navegador'; faro: string; url: string; caduca: number; sinLlavero?: true }
   | { estado: 'dentro'; faro: string; yo: Yo; aviso?: string; causa?: Causa; sinLlavero?: true }
 
 export type CodigoDispositivo =
   | { ok: true; user_code: string; verification_uri: string; verification_uri_complete: string; expires_in: number }
   | { ok: false; motivo: string }
 
+/** Lo que devuelve entrar con un clic: la dirección que hay que abrir, o por qué no (y, con `usarCodigo`, que lo que
+ *  falla es este camino: el del código sí puede funcionar). */
+export type EntradaNavegador = { ok: true; url: string } | { ok: false; motivo: string; usarCodigo?: true }
+
 type Tokens = { access_token: string; token_type?: string; expires_in: number; refresh_token: string; usuario: unknown }
 type Sesion = { faro: string; refresco: string; yo: Yo }
 
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+const CLIENTE = 'esme-escritorio'
+const PREFIJO_REFERENCIA = 'urn:ietf:params:oauth:request_uri:'
 /** Se refresca cuando al token de acceso le queda menos de esto: así nunca sale una petición con un token a punto de morir. */
 export const MARGEN_MS = 60_000
 const RELOJ_MS = 15_000
@@ -81,6 +97,9 @@ const SIN_RED = 'Ahora no se llega al Faro: lo tuyo sigue funcionando y la cuent
 const NO_ENTIENDE = 'El Faro respondió algo que esta versión de Esme no entiende.'
 const CADUCO = 'El código caducó antes de que lo confirmaras: pide otro.'
 const SESION_PERDIDA = 'Tu sesión se cerró (desde otro sitio, o caducó). Vuelve a entrar.'
+const CADUCO_NAVEGADOR = 'Pasaron diez minutos sin que lo confirmaras en el navegador: vuelve a pulsar «Entrar».'
+const NO_ESCUCHA = 'Este equipo no puede recibir la vuelta del navegador: entra con un código.'
+const FARO_SIN_CLIC = 'Este Faro aún no sabe entrar con un clic: entra con un código.'
 const NO_REVOCADA = 'Has salido en este equipo, pero el Faro no respondió: si hace falta, cierra esta sesión desde la web (Dispositivos).'
 
 const texto = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -103,6 +122,12 @@ const tokensValidos = (x: unknown): x is Tokens => {
   return !!texto(t.access_token) && !!texto(t.refresh_token) && typeof t.expires_in === 'number' && t.expires_in > 0 && !!yoDe(t.usuario)
 }
 const leerJson = async (r: Response): Promise<Record<string, unknown> | null> => { try { return (await r.json()) as Record<string, unknown> } catch { return null } }
+/** Un Faro se nombra igual aunque se escriba distinto (mayúsculas en el nombre, barra final): para comparar el `iss`. */
+const mismoFaro = (a: unknown, b: string) => {
+  try { const n = (x: string) => { const u = new URL(x); return `${u.origin}${u.pathname.replace(/\/+$/, '')}` }; return n(texto(a)) === n(b) } catch { return false }
+}
+/** Un secreto de 256 bits en base64url: 43 caracteres, lo que piden el verificador PKCE y el estado. */
+const azar = () => randomBytes(32).toString('base64url')
 /** La frase del Faro para personas, si la trae; si no, la nuestra. */
 const fraseDe = (c: Record<string, unknown> | null, porDefecto: string) => texto(c?.mensaje) || porDefecto
 
@@ -119,11 +144,13 @@ export function crearCuenta(d: {
   /** Un refresco se acaba de cambiar por el siguiente: el de antes ya no vale (guardadoDeSesion lo usa para soltar la
    *  copia que estuvo en el disco). Entrar de nuevo no es rotar: no avisa. */
   alRotar?: (anterior: string) => void
+  /** Escucha la vuelta del navegador en 127.0.0.1 (vuelta.ts). Sin ella, solo se entra con un código. */
+  abrirVuelta?: (estado: string) => Promise<Vuelta>
 }) {
   const ahora = d.ahora ?? Date.now
   const esperar = d.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   let acceso: { token: string; caduca: number; refresco: string } | null = null
-  let espera: { codigo: string; url: string; caduca: number } | null = null
+  let espera: { via: 'codigo'; codigo: string; url: string; caduca: number } | { via: 'navegador'; url: string; caduca: number; vuelta: Vuelta } | null = null
   let gen = 0
   let sondeo: Promise<void> | null = null
   let enVuelo: Promise<string | null> | null = null
@@ -149,6 +176,7 @@ export function crearCuenta(d: {
   function vista(): VistaCuenta {
     const faro = d.faro()
     if (!faro) return { estado: 'sin-faro' }
+    if (espera?.via === 'navegador') return { estado: 'esperando', via: 'navegador', faro, url: espera.url, caduca: espera.caduca, ...llavero }
     if (espera) return { estado: 'esperando', faro, codigo: espera.codigo, url: espera.url, caduca: espera.caduca, ...llavero }
     const s = sesion()
     if (s && s.faro === faro) return { estado: 'dentro', faro, yo: s.yo, ...conAviso(), ...llavero }
@@ -198,9 +226,15 @@ export function crearCuenta(d: {
     return enVuelo
   }
 
+  /** Deja de esperar, sea lo que sea lo que se esperaba: si era la vuelta del navegador, deja de escuchar. */
+  function soltarEspera() {
+    if (espera?.via === 'navegador') espera.vuelta.cerrar()
+    espera = null
+  }
+
   function terminar(miGen: number, motivo: string, causa?: Causa) {
     if (miGen !== gen) return
-    espera = null
+    soltarEspera()
     aviso = avisoDe(motivo, causa)
     cambio()
   }
@@ -229,6 +263,39 @@ export function crearCuenta(d: {
       if (error === 'expired_token') return terminar(miGen, CADUCO, 'caducado')
       return terminar(miGen, fraseDe(c, `El Faro no dejó entrar a este equipo (${error || r.status}).`), 'rechazado')
     }
+  }
+
+  /** Espera a que el navegador vuelva y canjea el código. Al navegador, que sigue esperando, se le manda a la página del
+   *  Faro que dice cómo acabó. */
+  async function esperarVuelta(miGen: number, faro: string, v: Vuelta, verificador: string) {
+    const r = await v.resultado
+    if (miGen !== gen) { v.cerrar(); return }
+    if ('cerrada' in r) return
+    if ('caducada' in r) return terminar(miGen, CADUCO_NAVEGADOR, 'caducado')
+    if ('error' in r) {
+      const no = r.error === 'access_denied'
+      v.responder(`${faro}/conectado?${no ? 'no' : 'fallo'}=1`)
+      return no ? terminar(miGen, 'Dijiste que no desde el navegador: este equipo no ha entrado.', 'denegado')
+        : terminar(miGen, `El Faro no dejó entrar a este equipo (${r.error.slice(0, 60)}).`, 'rechazado')
+    }
+    // RFC 9207: la respuesta dice quién la emite. Si no es este Faro, alguien mezcla servidores: no se canjea.
+    if (!mismoFaro(r.iss, faro)) {
+      v.responder(`${faro}/conectado?fallo=1`)
+      return terminar(miGen, 'La respuesta del navegador no venía de tu Faro: por seguridad no se ha usado. Vuelve a pulsar «Entrar».', 'rechazado')
+    }
+    let t: Response
+    try { t = await post(`${faro}/v1/token`, { grant_type: 'authorization_code', client_id: CLIENTE, code: r.code, redirect_uri: v.url, code_verifier: verificador }) }
+    catch { v.responder(`${faro}/conectado?fallo=1`); return terminar(miGen, SIN_RED, 'sin-red') }
+    const c = await leerJson(t)
+    if (miGen !== gen) { v.cerrar(); return }
+    if (t.ok && tokensValidos(c)) {
+      espera = null
+      recibir(faro, c)
+      v.responder(`${faro}/conectado`)
+      return
+    }
+    v.responder(`${faro}/conectado?fallo=1`)
+    return terminar(miGen, t.ok ? NO_ENTIENDE : fraseDe(c, `El Faro no dejó entrar a este equipo (${texto(c?.error) || t.status}).`), 'rechazado')
   }
 
   /** El navegador solo se abre en el propio Faro: un código que manda a otro sitio no se sigue. */
@@ -263,9 +330,9 @@ export function crearCuenta(d: {
     async entrar(): Promise<CodigoDispositivo> {
       const faro = d.faro()
       if (!faro) return { ok: false, motivo: SIN_FARO }
-      gen++; espera = null
+      gen++; soltarEspera()
       let r: Response
-      try { r = await post(`${faro}/v1/dispositivo/codigo`, { cliente: 'esme-escritorio', ...d.dispositivo() }) }
+      try { r = await post(`${faro}/v1/dispositivo/codigo`, { cliente: CLIENTE, ...d.dispositivo() }) }
       catch { return { ok: false, motivo: 'No se llega al Faro. Comprueba tu conexión (o la dirección del Faro) y vuelve a probar.' } }
       const c = await leerJson(r)
       if (!r.ok) return { ok: false, motivo: fraseDe(c, `El Faro respondió ${r.status}: inténtalo en un momento.`) }
@@ -274,7 +341,7 @@ export function crearCuenta(d: {
       if (!deviceCode || !userCode || !(expira > 0) || !delFaro(uri, faro) || !delFaro(completa, faro)) return { ok: false, motivo: NO_ENTIENDE }
       const miGen = ++gen
       const caduca = ahora() + expira * 1000
-      espera = { codigo: userCode, url: completa, caduca }
+      espera = { via: 'codigo', codigo: userCode, url: completa, caduca }
       aviso = undefined
       sondeo = sondear(miGen, faro, deviceCode, Math.max(1, Number(c?.interval) || 5), caduca)
         .catch((e) => terminar(miGen, `Algo falló al esperar tu confirmación: ${e instanceof Error ? e.message : String(e)}`))
@@ -282,10 +349,48 @@ export function crearCuenta(d: {
       return { ok: true, user_code: userCode, verification_uri: uri, verification_uri_complete: completa, expires_in: expira }
     },
 
+    /** Entra con un clic: escucha la vuelta en 127.0.0.1, pide por detrás y devuelve la dirección que hay que abrir en el
+     *  navegador. El resultado llega por alCambiar. Si este camino no puede ser, lo dice con `usarCodigo`. */
+    async entrarConNavegador(): Promise<EntradaNavegador> {
+      const faro = d.faro()
+      if (!faro) return { ok: false, motivo: SIN_FARO }
+      gen++; soltarEspera()
+      const miGen = gen
+      if (!d.abrirVuelta) return { ok: false, motivo: NO_ESCUCHA, usarCodigo: true }
+      const estado = azar(), verificador = azar()
+      let v: Vuelta
+      try { v = await d.abrirVuelta(estado) } catch { return { ok: false, motivo: NO_ESCUCHA, usarCodigo: true } }
+      if (miGen !== gen) { v.cerrar(); return { ok: false, motivo: 'Se canceló.' } }
+      const reto = createHash('sha256').update(verificador, 'ascii').digest('base64url')
+      let r: Response
+      try {
+        r = await post(`${faro}/v1/autorizar`, { client_id: CLIENTE, redirect_uri: v.url, code_challenge: reto, code_challenge_method: 'S256', state: estado, ...d.dispositivo() })
+      } catch { v.cerrar(); return { ok: false, motivo: 'No se llega al Faro. Comprueba tu conexión (o la dirección del Faro) y vuelve a probar.' } }
+      const c = await leerJson(r)
+      if (miGen !== gen) { v.cerrar(); return { ok: false, motivo: 'Se canceló.' } }
+      if (r.status === 404) { v.cerrar(); return { ok: false, motivo: FARO_SIN_CLIC, usarCodigo: true } }
+      if (!r.ok) { v.cerrar(); return { ok: false, motivo: fraseDe(c, `El Faro respondió ${r.status}: inténtalo en un momento.`) } }
+      // La referencia tiene su forma fija: así la dirección que se abre es siempre la del Faro y nada más.
+      const referencia = texto(c?.request_uri), expira = Number(c?.expires_in)
+      const id = referencia.startsWith(PREFIJO_REFERENCIA) ? referencia.slice(PREFIJO_REFERENCIA.length) : ''
+      if (!/^[\w-]{43}$/.test(id) || !(expira > 0)) {
+        v.cerrar()
+        return { ok: false, motivo: NO_ENTIENDE }
+      }
+      const url = `${faro}/autorizar?client_id=${CLIENTE}&request_uri=${encodeURIComponent(referencia)}`
+      v.plazo(expira * 1000)
+      espera = { via: 'navegador', url, caduca: ahora() + expira * 1000, vuelta: v }
+      aviso = undefined
+      sondeo = esperarVuelta(miGen, faro, v, verificador)
+        .catch((e) => { v.responder(`${faro}/conectado?fallo=1`); terminar(miGen, `Algo falló al esperar tu confirmación: ${e instanceof Error ? e.message : String(e)}`) })
+      cambio()
+      return { ok: true, url }
+    },
+
     /** Deja de esperar la confirmación del navegador. */
     cancelar(): VistaCuenta {
       gen++
-      if (espera) { espera = null; aviso = undefined; cambio() }
+      if (espera) { soltarEspera(); aviso = undefined; cambio() }
       return vista()
     },
 
@@ -294,7 +399,7 @@ export function crearCuenta(d: {
 
     /** Revoca la sesión en el Faro que la dio y la borra de aquí. Si el Faro no responde, sale igual y lo dice. */
     async salir(): Promise<VistaCuenta> {
-      gen++; espera = null
+      gen++; soltarEspera()
       const s = sesion()
       let motivo: { texto: string; causa: Causa } | undefined
       const noRevocada = avisoDe(NO_REVOCADA, 'no-revocada') as { texto: string; causa: Causa }

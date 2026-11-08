@@ -8,17 +8,20 @@ import { Paisaje } from '../shell/Paisaje'
 const AHORA = Date.now()
 const FARO = 'https://faro.ejemplo.com'
 const CONECTAR = `${FARO}/conectar?codigo=BCDF-GHJK`
+const AUTORIZAR = `${FARO}/autorizar?client_id=esme-escritorio&request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3A0123456789abcdefghijklmnopqrstuvwxyzABCDEFG`
 const ANA = { id: 'u_1', correo: 'ana@ejemplo.com', nombre: 'Ana Ruiz', avatar: null, papel: 'probador', plan: 'gratis', canales: [], sesion: 's_1' } as const
 const CUENTAS: { titulo: string; v: VistaCuenta; abierto?: boolean }[] = [
   { titulo: 'Sin Faro', v: { estado: 'sin-faro' } },
   { titulo: 'Fuera', v: { estado: 'fuera', faro: FARO } },
   { titulo: 'Fuera, sin llavero en el sistema', v: { estado: 'fuera', faro: FARO, sinLlavero: true } },
-  { titulo: 'Esperando: el navegador se abrió', v: { estado: 'esperando', faro: FARO, codigo: 'BCDF-GHJK', url: CONECTAR, caduca: AHORA + 9.5 * 60_000 } },
-  { titulo: 'Esperando: no se pudo abrir', v: { estado: 'esperando', faro: FARO, codigo: 'BCDF-GHJK', url: CONECTAR, caduca: AHORA + 50_000 }, abierto: false },
+  { titulo: 'Con un clic: el navegador se abrió', v: { estado: 'esperando', via: 'navegador', faro: FARO, url: AUTORIZAR, caduca: AHORA + 9.5 * 60_000 } },
+  { titulo: 'Con un clic: no se pudo abrir', v: { estado: 'esperando', via: 'navegador', faro: FARO, url: AUTORIZAR, caduca: AHORA + 9.5 * 60_000 }, abierto: false },
+  { titulo: 'Con un código: el navegador se abrió', v: { estado: 'esperando', faro: FARO, codigo: 'BCDF-GHJK', url: CONECTAR, caduca: AHORA + 9.5 * 60_000 } },
+  { titulo: 'Con un código: no se pudo abrir', v: { estado: 'esperando', faro: FARO, codigo: 'BCDF-GHJK', url: CONECTAR, caduca: AHORA + 50_000 }, abierto: false },
   { titulo: 'Dentro', v: { estado: 'dentro', faro: FARO, yo: { ...ANA, canales: [] } } },
   { titulo: 'Dentro, sin llavero en el sistema', v: { estado: 'dentro', faro: FARO, yo: { ...ANA, canales: [] }, sinLlavero: true } },
   { titulo: 'Dentro, sin llegar al Faro', v: { estado: 'dentro', faro: FARO, yo: { ...ANA, papel: 'equipo', plan: 'colaborador', canales: [] }, causa: 'sin-red', aviso: 'Ahora no se llega al Faro: lo tuyo sigue funcionando y la cuenta se pone al día cuando vuelva.' } },
-  { titulo: 'El código caducó', v: { estado: 'fuera', faro: FARO, causa: 'caducado', aviso: 'El código caducó antes de que lo confirmaras: pide otro.' } },
+  { titulo: 'Se acabó el tiempo', v: { estado: 'fuera', faro: FARO, causa: 'caducado', aviso: 'Pasaron diez minutos sin que lo confirmaras en el navegador: vuelve a pulsar «Entrar».' } },
   { titulo: 'Dijiste que no', v: { estado: 'fuera', faro: FARO, causa: 'denegado', aviso: 'Dijiste que no desde el navegador: este equipo no ha entrado.' } },
   { titulo: 'Sesión cerrada desde otro sitio', v: { estado: 'fuera', faro: FARO, causa: 'revocada', aviso: 'Tu sesión se cerró (desde otro sitio, o caducó). Vuelve a entrar.' } },
   { titulo: 'Sesión de otro Faro', v: { estado: 'fuera', faro: FARO, causa: 'otro-faro', aviso: 'Tu sesión es de otro Faro (https://faro.antiguo.com): vuelve a entrar en este.' } },
@@ -81,7 +84,7 @@ export function PiezaCuenta({ tema }: { tema: 'noche' | 'dia' }) {
           {CUENTAS.map((c) => (
             <figure key={c.titulo} className="m-0 grid content-start gap-2">
               <figcaption className="text-xs text-texto-3">{c.titulo}</figcaption>
-              <section className="hoja grid gap-3 rounded-4 border border-linea p-6 max-sm:p-5"><TarjetaCuenta cuenta={c.v} abierto={c.abierto ?? true} onEntrar={nada} /></section>
+              <section className="hoja grid gap-3 rounded-4 border border-linea p-6 max-sm:p-5"><TarjetaCuenta cuenta={c.v} abierto={c.abierto ?? true} onEntrar={nada} onCodigo={nada} /></section>
             </figure>
           ))}
         </div>

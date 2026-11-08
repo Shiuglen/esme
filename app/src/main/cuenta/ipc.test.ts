@@ -2,6 +2,7 @@
 // (Linux con basic_text, que «cifra» con una clave fija de Chromium y deja keys.json casi en claro), no toca el disco.
 // Aquí no hay Electron ni Faro: hay un llavero falso (lo que llegaría a keys.json) y un fetch que hace de Faro.
 import { mkdtempSync, rmSync } from 'node:fs'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,14 +46,28 @@ const json = (status: number, cuerpo: unknown) => new Response(JSON.stringify(cu
 
 let pedidos: string[] = []
 let origenes: string[] = []
+let cuerpos: Record<string, Record<string, unknown>> = {}
 function faro(rutas: Record<string, () => Response>) {
-  pedidos = []; origenes = []
-  vi.stubGlobal('fetch', (async (url: string) => {
+  pedidos = []; origenes = []; cuerpos = {}
+  vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => {
     const u = new URL(url)
     pedidos.push(u.pathname); origenes.push(u.origin)
+    if (init?.body) cuerpos[u.pathname] = JSON.parse(String(init.body)) as Record<string, unknown>
     return rutas[u.pathname]?.() ?? json(404, { error: 'no_encontrado' })
   }) as unknown as typeof fetch)
 }
+/** El navegador que vuelve a este equipo: un GET de verdad a la vuelta en 127.0.0.1. */
+function volver(url: string): Promise<{ status: number; location: string | null }> {
+  return new Promise((ok, mal) => {
+    const u = new URL(url)
+    const r = request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET' }, (res) => {
+      res.resume(); res.on('end', () => ok({ status: res.statusCode ?? 0, location: res.headers.location ?? null }))
+    })
+    r.on('error', mal); r.end()
+  })
+}
+const REFERENCIA = 'urn:ietf:params:oauth:request_uri:0123456789abcdefghijklmnopqrstuvwxyzABCDEFG'
+const AUTORIZAR = `${FARO}/autorizar?client_id=esme-escritorio&request_uri=${encodeURIComponent(REFERENCIA)}`
 const llamar = <T,>(canal: string, ...a: unknown[]) => h.manejadores.get(canal)!({}, ...a) as Promise<T>
 /** Entra por el flujo de dispositivo: pide el código y deja pasar el segundo de espera del sondeo. */
 async function entrar() {
@@ -151,6 +166,51 @@ describe('la sesión de la cuenta, con llavero', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(pedidos).toEqual([])
     expect(h.disco.has('cuenta')).toBe(true)
+  })
+})
+
+describe('entrar con un clic: el navegador vuelve a este equipo', () => {
+  it('abre la ficha del Faro, escucha la vuelta en 127.0.0.1 y, cuando el navegador vuelve con el código, entra', async () => {
+    h.seguro = true
+    faro({ '/v1/autorizar': () => json(201, { request_uri: REFERENCIA, expires_in: 600 }), '/v1/token': () => json(200, tokens(1)) })
+    registerCuenta({ edicion: 'esme' })
+    const r = await llamar('cuenta:entrar')
+    expect(r).toEqual({ ok: true, via: 'navegador', url: AUTORIZAR, abierto: true })
+    expect(h.abiertas).toEqual([AUTORIZAR])
+    expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'esperando', via: 'navegador', url: AUTORIZAR })
+    const par = cuerpos['/v1/autorizar']!
+    expect(String(par.redirect_uri)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/esme\/vuelta$/)
+    const navegador = await volver(`${String(par.redirect_uri)}?code=el-codigo&state=${String(par.state)}&iss=${encodeURIComponent(FARO)}`)
+    expect(navegador).toEqual({ status: 303, location: `${FARO}/conectado` })
+    await cuentaActiva()!.enCurso()
+    expect(cuerpos['/v1/token']).toMatchObject({ grant_type: 'authorization_code', code: 'el-codigo', redirect_uri: par.redirect_uri })
+    expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'dentro' })
+    expect(JSON.parse(h.disco.get('cuenta')!).refresco).toBe('refresco-1')
+    await expect(volver(String(par.redirect_uri))).rejects.toThrow()   // ya no escucha
+  })
+  it('con Google, el navegador pasa por Google y vuelve a la ficha', async () => {
+    h.seguro = true
+    faro({ '/v1/autorizar': () => json(201, { request_uri: REFERENCIA, expires_in: 600 }) })
+    registerCuenta({ edicion: 'esme' })
+    expect(await llamar('cuenta:entrar', 'google')).toMatchObject({ ok: true, via: 'navegador', url: AUTORIZAR })
+    expect(h.abiertas).toEqual([`${FARO}/entrar/google?siguiente=${encodeURIComponent(AUTORIZAR.slice(FARO.length))}`])
+    await llamar('cuenta:cancelar')
+  })
+  it('si se pide el código (el navegador está en otro equipo), va derecho al código', async () => {
+    h.seguro = true
+    faro({ '/v1/autorizar': () => json(201, { request_uri: REFERENCIA, expires_in: 600 }), '/v1/dispositivo/codigo': () => json(200, CODIGO) })
+    registerCuenta({ edicion: 'esme' })
+    expect(await llamar('cuenta:entrar', undefined, 'codigo')).toMatchObject({ ok: true, via: 'codigo', user_code: 'BCDF-GHJK' })
+    expect(pedidos).not.toContain('/v1/autorizar')
+    await llamar('cuenta:cancelar')
+  })
+  it('con un Faro que aún no sabe entrar con un clic, entra con el código sin que se note', async () => {
+    h.seguro = true
+    faro({ '/v1/dispositivo/codigo': () => json(200, CODIGO) })
+    registerCuenta({ edicion: 'esme' })
+    expect(await llamar('cuenta:entrar')).toMatchObject({ ok: true, via: 'codigo', user_code: 'BCDF-GHJK', abierto: true })
+    expect(h.abiertas).toEqual([CODIGO.verification_uri_complete])
+    await llamar('cuenta:cancelar')
   })
 })
 

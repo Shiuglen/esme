@@ -1,6 +1,6 @@
 // La cuenta al abrir Esme (spec 2026-10-31-esme-dev-y-faro): la primera vez, antes de la ventana, el mundo y una carta
 // con tu cuenta. Entras con Google, Apple o GitHub (el navegador va derecho a esa entrada de tu Faro), o con tu correo o
-// una passkey; si es la primera vez, la cuenta se crea al entrar. Se puede saltar, salvo que tu Faro la pida siempre. Las
+// una passkey, y vuelves sola a Esme con un clic; si es la primera vez, la cuenta se crea al entrar. Se puede saltar, salvo que tu Faro la pida siempre. Las
 // reglas de cuándo sale viven en lib/cuenta-al-abrir.ts; aquí, el estado y la carta. TarjetaPuerta no pide nada: así se
 // ve en el laboratorio (?pieza=puerta) con datos de ejemplo.
 import { AnimatePresence, motion } from 'motion/react'
@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../lib/cn'
 import { entradasDe, guardarPuertaVista, leerPuertaVista, modoPuerta } from '../lib/cuenta-al-abrir'
-import { faro, type EntradaFaro, type InfoFaro, type VistaCuenta } from '../lib/faro'
+import { faro, type EntradaFaro, type InfoFaro, type ModoEntrada, type VistaCuenta } from '../lib/faro'
 import { Esperando } from '../paginas/TuCuenta'
 import { MarcaEdicion } from './MarcaEdicion'
 import { Paisaje } from './Paisaje'
@@ -43,30 +43,26 @@ const LLAVE = (
   </svg>
 )
 
-/** Cada marca con sus colores, según el tema de la app (data-theme, no el del sistema): Google, blanco con su borde gris de
- *  día y su gris oscuro de noche; Apple, negro de día y blanco de noche; GitHub, neutro. */
-const BOTON_MARCA: Record<'noche' | 'dia', Record<Marca, string>> = {
-  dia: {
-    google: 'border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f2f2f2]',
-    apple: 'border-black bg-black text-white hover:bg-[#1d1d1f]',
-    github: 'border-linea-fuerte bg-s1 text-texto hover:bg-s2',
-  },
-  noche: {
-    google: 'border-[#8e918f] bg-[#131314] text-[#e3e3e3] hover:bg-[#1f1f20]',
-    apple: 'border-white bg-white text-black hover:bg-[#ececee]',
-    github: 'border-linea-fuerte bg-s1 text-texto hover:bg-s2',
-  },
+/** Los botones de las marcas, todos iguales: lo que cambia es la marca, no el botón (tres botones de tres colores
+ *  compiten entre sí y el de Apple, blanco sobre la noche, se lleva la mirada). Son los neutros que Google publica (blanco
+ *  con su borde gris de día; su gris casi negro de noche), que caben también en lo que Apple pide a un botón propio: fondo
+ *  blanco con borde, o negro, y su logo del color del texto. Según el tema de la app (data-theme), no el del sistema. */
+const BOTON_MARCA: Record<'noche' | 'dia', string> = {
+  dia: 'border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f2f2f2]',
+  noche: 'border-[#8e918f] bg-[#131314] text-[#e3e3e3] hover:bg-[#1f1f20]',
 }
 const ancho = 'relative flex h-11 w-full items-center justify-center gap-2.5 rounded-3 border px-4 text-[15px] font-medium transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento'
 
 const queOtra = (correo: boolean, passkey: boolean) => (correo && passkey ? 'Con tu correo o una passkey' : passkey ? 'Con una passkey' : 'Con tu correo')
 
 /** La carta, en el estado que toque. */
-export function TarjetaPuerta({ modo, tema, info, cuenta, abierto, error, ocupado, saludo, titulo, onEntrar, onCerrar }: {
+export function TarjetaPuerta({ modo, tema, info, cuenta, abierto, error, ocupado, saludo, titulo, onEntrar, onCodigo, onCerrar }: {
   modo: 'propone' | 'obliga'; tema: 'noche' | 'dia'; info: InfoFaro | null; cuenta: VistaCuenta; abierto: boolean; error: string | null; ocupado: EntradaFaro | null
   /** Con nombre: ya entró; se le saluda antes de cerrar. */
   saludo: string | null; titulo: string
   onEntrar(con: EntradaFaro): void; onCerrar(): void
+  /** Entrar con un código en vez de con un clic (el navegador está en otro equipo). */
+  onCodigo?(): void
 }) {
   const e = entradasDe(info ?? { obligatoria: false, entradas: ['correo'] })
   const otra: EntradaFaro = e.correo ? 'correo' : 'passkey'
@@ -85,20 +81,23 @@ export function TarjetaPuerta({ modo, tema, info, cuenta, abierto, error, ocupad
         </div>
       ) : cuenta.estado === 'esperando' ? (
         <div className="grid gap-3">
-          <h1 id={titulo} className="m-0 font-display text-[26px] leading-tight font-medium italic text-texto">Confírmalo en tu navegador</h1>
-          <Esperando v={cuenta} abierto={abierto} rotulo={false} />
+          <h1 id={titulo} className="m-0 font-display text-[26px] leading-tight font-medium italic text-texto">{cuenta.via === 'navegador' ? 'Termina en tu navegador' : 'Confírmalo en tu navegador'}</h1>
+          <Esperando v={cuenta} abierto={abierto} rotulo={false} onCodigo={onCodigo} />
         </div>
       ) : (
         <div className="grid gap-5">
           <div className="grid gap-2">
             <h1 id={titulo} className="m-0 font-display text-[28px] leading-tight font-medium italic text-texto">Entra o crea tu cuenta</h1>
             <p className="m-0 max-w-[44ch] text-[15px] leading-relaxed text-texto-2">
-              Usa lo que ya tienes: la primera vez, la cuenta se crea al entrar. Con ella, Esme se actualiza sola y puedes contarnos lo que falla. Tu mente y tu trabajo no salen de este equipo.
+              Usa lo que ya tienes: la primera vez, la cuenta se crea al entrar. Con ella, Esme se actualiza sola y puedes contarnos lo que falla.
+            </p>
+            <p className="m-0 max-w-[44ch] text-[13.5px] leading-relaxed text-texto">
+              La cuenta solo sabe quién eres y qué equipos conectas. Tu mente y tu trabajo se quedan aquí.
             </p>
           </div>
           <div className="grid gap-2.5">
             {e.marcas.map((p) => (
-              <button key={p} type="button" disabled={ocupado !== null} onClick={() => onEntrar(p)} className={cn(ancho, BOTON_MARCA[tema][p])}>
+              <button key={p} type="button" disabled={ocupado !== null} onClick={() => onEntrar(p)} className={cn(ancho, BOTON_MARCA[tema])}>
                 {ICONO[p]}<span>{ocupado === p ? 'Abriendo tu navegador…' : `Continuar con ${NOMBRE[p]}`}</span>
               </button>
             ))}
@@ -112,7 +111,7 @@ export function TarjetaPuerta({ modo, tema, info, cuenta, abierto, error, ocupad
               </>
             )}
             {error && <p role="alert" className="m-0 text-sm text-peligro">{error}</p>}
-            <p className="m-0 text-xs leading-relaxed text-texto-3">Se abre tu navegador: entras allí y Esme te reconoce aquí.</p>
+            <p className="m-0 text-xs leading-relaxed text-texto-3">Se abre tu navegador: entras allí y vuelves aquí sin escribir nada.</p>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-linea pt-4">
             {modo === 'obliga' ? (
@@ -192,9 +191,9 @@ export function PuertaCuenta({ mundo, tema }: { mundo: boolean; tema: 'noche' | 
     return () => removeEventListener('keydown', tecla)
   }, [enPantalla, modo, saludo, cuenta?.estado])
 
-  const entrar = async (con: EntradaFaro) => {
-    setOcupado(con); setError(null)
-    const r = await faro.cuenta.entrar(con)
+  const entrar = async (con: EntradaFaro | undefined, modo?: ModoEntrada) => {
+    setOcupado(con ?? null); setError(null)
+    const r = await faro.cuenta.entrar(con, modo)
     setOcupado(null)
     if (!r.ok) { setError(r.motivo); return }
     setAbierto(r.abierto)
@@ -208,7 +207,7 @@ export function PuertaCuenta({ mundo, tema }: { mundo: boolean; tema: 'noche' | 
           <MarcoPuerta mundo={mundo} tema={tema} titulo={titulo}>
             <div ref={primero} className="contents">
               <TarjetaPuerta modo={modo === 'obliga' ? 'obliga' : 'propone'} tema={tema} info={info} cuenta={cuenta} abierto={abierto} error={error} ocupado={ocupado}
-                saludo={saludo} titulo={titulo} onEntrar={(con) => void entrar(con)} onCerrar={cerrar} />
+                saludo={saludo} titulo={titulo} onEntrar={(con) => void entrar(con)} onCodigo={() => void entrar(undefined, 'codigo')} onCerrar={cerrar} />
             </div>
           </MarcoPuerta>
         </motion.div>
