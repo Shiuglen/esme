@@ -14,3 +14,13 @@ export function eleccionArranque(plantillas: PlantillaCasa[], eleccion: { id?: s
   const libre = (eleccion.libre ?? '').trim(), esme = de(GENERAL)
   return { plantillaId: esme.id, primeraTarea: libre.length >= 12 ? libre : esme.success.task }
 }
+
+/** La plantilla que la bienvenida recomienda: la de Esme, que vale para cualquier trabajo y se cambia luego. */
+export const RECOMENDADA = GENERAL
+/** Las que solo valen con un permiso firmado: van al final, para que nadie empiece por ahí sin querer. */
+const CON_PERMISO = new Set(['esme.casa.auditoria'])
+/** El orden de la bienvenida: la recomendada primero, las que piden permiso al final, y las demás como vienen. */
+export function ordenArranque(plantillas: PlantillaCasa[]): PlantillaCasa[] {
+  const peso = (p: PlantillaCasa) => (p.id === RECOMENDADA ? 0 : CON_PERMISO.has(p.id) ? 2 : 1)
+  return [...plantillas].sort((a, b) => peso(a) - peso(b))
+}
