@@ -9,6 +9,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Cumplimiento } from './motores/acp-motores'
 import { detectarDelEquipo, faltanProgramas, whichDelEquipo } from './motores/detectar-equipo'
+import { ejecutarDeVerdad, entrarClaude, estadoClaude, instalarClaude } from './motores/claude-cuenta'
 import { cargarRegistro } from './motores/catalogo-registry'
 import { credencialesDe } from './motores/credenciales'
 import { instaladosNpm, lanzarRegistro, paqueteDe, type GlobalesNpm } from './motores/registro-lanzar'
@@ -428,6 +429,23 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('plantilla:usuario:guardar', (_e, id: unknown, pl: unknown) => { try { plantillasUsuario().guardar(id as string, pl); return { ok: true as const } } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) } } })
   ipcMain.handle('plantilla:usuario:quitar', (_e, id: unknown) => { try { plantillasUsuario().quitar(id as string); return { ok: true as const } } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) } } })
   ipcMain.handle('taller:instalarMotor', (_e, id: unknown) => instalarMotor(id))
+  // Claude Code con un botón (motores/claude-cuenta.ts): instalar el oficial y entrar con tu suscripción.
+  const buscarClaude = async (bin: string) => (await whichDelEquipo(app.getPath('userData')))(bin)
+  let claudeOcupado = false
+  const unaVez = async <T>(f: () => Promise<T>): Promise<T | { ok: false; error: string }> => {
+    if (claudeOcupado) return { ok: false, error: 'Ya estoy en ello.' }
+    claudeOcupado = true
+    try { return await f() } finally { claudeOcupado = false }
+  }
+  ipcMain.handle('claude:estado', () => estadoClaude({ buscar: buscarClaude, ejecutar: ejecutarDeVerdad }))
+  ipcMain.handle('claude:instalar', () => unaVez(() => instalarClaude({ plataforma: process.platform, ejecutar: ejecutarDeVerdad, buscar: buscarClaude,
+    alProgreso: (trozo) => emitir('claude:progreso', { fase: 'instalando', trozo }) })))
+  ipcMain.handle('claude:entrar', () => unaVez(async () => {
+    const e = await estadoClaude({ buscar: buscarClaude, ejecutar: ejecutarDeVerdad })
+    if (!e.instalado) return { ok: false as const, error: 'Claude Code no está instalado.' }
+    if (e.dentro) return { ok: true as const }
+    return entrarClaude(e.ruta, { ejecutar: ejecutarDeVerdad, alEnlace: (enlace) => emitir('claude:progreso', { fase: 'entrando', enlace }) })
+  }))
   ipcMain.handle('taller:lista', () => t.lista())
   ipcMain.handle('taller:eventos', async (_e, id: unknown) => (idValido(id) ? t.eventos(id).catch(() => []) : []))
   ipcMain.handle('taller:crear', async (_e, p: { motor?: unknown; carpeta?: unknown; texto?: unknown; config?: unknown; arena?: unknown; acceso?: unknown; rol?: unknown; objetivo?: unknown; origen?: unknown; etiquetas?: unknown } | null) => {
