@@ -168,7 +168,9 @@ for _ in $(seq 50); do curl -fsS "http://127.0.0.1:$PUERTO/v1/faro" >/dev/null 2
 curl -fsS "http://127.0.0.1:$PUERTO/v1/faro" >/dev/null || falla "el Faro no responde: journalctl --user -u esme-faro -n 50"
 
 # Funnel: la dirección .ts.net abierta a internet, con su certificado. La primera vez, Tailscale pide permitirlo.
-if ! TS funnel status 2>/dev/null | grep -q "127.0.0.1:$PUERTO"; then
+# (La salida va a una variable y no a un `| grep -q`: con pipefail, si grep acaba antes, la tubería sale con 141.)
+funnel="$(TS funnel status 2>/dev/null || true)"
+if [[ "$funnel" != *"127.0.0.1:$PUERTO"* ]]; then
   dice "abriendo $URL a internet con Funnel. Si sale un enlace, ábrelo y permite Funnel en tu red (es gratis)."
   TS funnel --bg "$PUERTO" || falla "Funnel no quedó abierto. Lánzalo otra vez cuando lo hayas permitido."
 fi
