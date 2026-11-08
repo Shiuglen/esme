@@ -26,6 +26,8 @@ import { CARACTER_ESME, palabra, type CaracterOficio } from './caracter-oficio'
 import { fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
+import { opcionesDePermiso } from '../taller/permiso'
+import { seccionAlAbrir, type Apertura } from './ir-oficio'
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
 
 const URGENCIA = ['esperando', 'error', 'trabajando', 'preparando', 'lista', 'parada'] as const
@@ -63,7 +65,7 @@ export type PropsOficio = {
   /** Dibuja una vista de casa que no es «hoy» (tareas, memoria, terminal) o la tarea abierta. */
   vista(v: { vista: string; filtro?: string }): React.ReactNode
   /** Si hay una tarea abierta desde fuera (un aviso, la paleta), el oficio la enseña. */
-  abierta: { id: string; n: number } | null
+  abierta: Apertura | null
   /** Solo para el laboratorio: enseña la bienvenida en ese paso, haya tareas o no. */
   bienvenida?: number
   /** Solo para el laboratorio: lanza el consejo con esta pregunta al montar. */
@@ -87,7 +89,7 @@ export function OficioApp(p: PropsOficio) {
   const [bienvenida, setBienvenida] = useState<'sola' | 'pedida' | null>(() => p.bienvenida !== undefined ? 'pedida' : debeVerBienvenida(leerBienvenida(), p.tareas.length) ? 'sola' : null)
   const tocada = useRef(false)
   useEffect(() => { if (bienvenida === 'sola' && p.tareas.length > 0 && !tocada.current) setBienvenida(null) }, [bienvenida, p.tareas.length])
-  useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion('__doc') } }, [p.abierta])
+  useEffect(() => { if (p.abierta) { setDoc(p.abierta.id); setSeccion(seccionAlAbrir(p.abierta)) } }, [p.abierta])
   useEffect(() => { const f = () => { const ir = tomarIr(); if (ir && (ir !== '__plantilla' || p.onCapaPlantilla)) setSeccion(ir) }; addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [p.onCapaPlantilla])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = cuentaDe(asuntos)
@@ -177,7 +179,7 @@ export function OficioApp(p: PropsOficio) {
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
                 arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
-              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={(id) => { p.onAbrir(id); setSeccion('__tarea') }} />
+              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onTaller={p.onTaller} />
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
             : actual?.vista === 'esme.tareas' ? <Lista asuntos={p.tareas} filtro={actual.filtro} titulo={actual.nombre} ahora={ahora} onAbrir={abrir} />
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
@@ -396,9 +398,9 @@ function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba, nombre, tit
                 <p className="m-0 text-[14.5px] leading-relaxed text-texto-2">{a.motivo}</p>
                 <Etiquetas lista={t?.etiquetas} />
                 <div className="flex flex-wrap gap-2">
-                  {t?.estado === 'esperando' && t.permiso?.opciones.map((o, i) => (
-                    <button key={o.id} type="button" onClick={() => onResponder(a.id, o.id)}
-                      className={cn('rounded-full px-4 py-1.5 text-[13px]', i === 0 ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>{o.nombre}</button>
+                  {t?.estado === 'esperando' && t.permiso && opcionesDePermiso(t.permiso.opciones).map((o) => (
+                    <button key={o.id} type="button" onClick={() => onResponder(a.id, o.id)} title={o.pista}
+                      className={cn('rounded-full px-4 py-1.5 text-[13px]', o.principal ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>{o.etiqueta}</button>
                   ))}
                   <button type="button" onClick={() => onAbrir(a.id)} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">
                     {t?.estado === 'lista' ? 'Revisar los cambios' : t?.estado === 'error' ? 'Ver qué pasó' : 'Abrir'}

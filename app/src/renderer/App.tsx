@@ -45,7 +45,7 @@ import { asuntosDe } from './v1/asuntos'
 import { EVENTO_INTERFAZ, guardarActiva, guardarCapa, leerCapa, leerInterfaz, leerPlantillaCruda, leerSnap, pedirIr, plantillaEnsayo, ensayarPlantilla } from './v1/interfaz'
 import { conCapa, leerCaracter, pielDelOficio } from './v1/caracter-oficio'
 import { componer, type CapaPlantilla } from './v1/taller-plantilla'
-import { destinoEnOficio, lugaresEnOficio } from './v1/ir-oficio'
+import { destinoEnOficio, lugaresEnOficio, type Apertura } from './v1/ir-oficio'
 import { promptPropuesta } from './v1/plantilla-propuesta'
 import { leerPlantillaGuardada, PLANTILLAS_CASA, resolverPlantilla } from './v1/plantillas-casa'
 import { leerOficio } from './v1/oficio'
@@ -162,7 +162,8 @@ export function App() {
   const [preguntas, setPreguntas] = useState(0)
   const [pensando, setPensando] = useState(false)
   const tl = useTaller()
-  const [focoTaller, setFocoTaller] = useState<{ id: string; n: number } | null>(null)
+  // taller: abrir la tarea en el Taller (revisar y aplicar, relevar) y no en su documento de Oficio
+  const [focoTaller, setFocoTaller] = useState<Apertura | null>(null)
   // Proyectos: lo que te necesita de ellos va a «Hoy» de Oficio, y desde ahí se abre el proyecto
   const avisosProyectos = useAvisosProyectos(apiProyectos)
   // un hilo que te espera es una tarea con su permiso, y ese permiso ya sale en Hoy: no se repite en «De tus proyectos»
@@ -338,7 +339,8 @@ export function App() {
   const carpetaOficio = { ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }
   const encargar = async (t: string, etiquetas?: string[]): Promise<ResultadoEncargo> => {
     const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo)
-    if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', action: { label: 'Ver', onClick: () => ir('taller') } })
+    if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', // en Oficio, «Ver» abre el documento de la tarea recién encargada (ir('taller') solo mueve la interfaz clásica: no hacía nada)
+      action: { label: 'Ver', onClick: () => { if (interfaz === 'oficio') { const id = r.id; setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 })) } else ir('taller') } } })
     else toast.error(r.error || 'No se pudo encargar.')
     return r
   }
@@ -429,9 +431,9 @@ export function App() {
           yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} motoresCargados={tl.motoresCargados} escritorio={bridge.mode() !== 'web'} vivo={estadoEsme !== 'reposo'}
           onEncargar={encargar} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
-          onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
+          onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1, taller: true }))}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
-            onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
+            onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1, taller: true }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria', irEnOficio) : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)
             : vista === 'esme.lienzo' ? <LienzoDeOficio plantilla={plantilla.id} tareas={tl.tareas} onLanzar={encargarDesdePaleta} onAbrirTarea={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} />
             : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller', irEnOficio)} />

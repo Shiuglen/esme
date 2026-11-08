@@ -14,6 +14,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Markdown } from '../chat/Markdown'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
+import { opcionesDePermiso } from './permiso'
 import { useMuelle, usePiezas } from '../tinta/movimiento'
 import { Aparato } from './Aparato'
 import { Revision, type AccionesRevision } from './Revision'
@@ -121,7 +122,6 @@ function ParlamentoPuerta({ oficios, candidatos, onArmar }: { oficios: Rol[]; ca
 const ICONO_CLASE: Record<string, LucideIcon> = {
   read: Eye, edit: PencilLine, delete: Trash2, move: MoveRight, search: Search, execute: SquareTerminal, think: Brain, fetch: Globe,
 }
-const PERMISO: Record<string, string> = { allow_once: 'Permitir', allow_always: 'Permitir siempre', reject_once: 'Rechazar', reject_always: 'Rechazar siempre' }
 
 
 export type Pestana = 'vivo' | 'revision' | 'previa' | 'traza' | 'arena'
@@ -289,11 +289,11 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
           <p className="text-xs text-atencion">{t.motorNombre} te pide permiso</p>
           <p className="mt-0.5 text-[14px] text-texto">{t.permiso.titulo || 'Una acción sin descripción'}</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            {[...t.permiso.opciones].sort((a, b) => orden(a.tipo) - orden(b.tipo)).map((o, i) => (
+            {opcionesDePermiso(t.permiso.opciones).map((o, i) => (
               <button key={o.id} type="button" onClick={() => onResponder(o.id)} autoFocus={i === 0}
                 className={cn('h-8 rounded-full px-3.5 text-[13px] font-medium transition-colors',
-                  o.tipo === 'allow_once' ? 'bg-acento text-sobre-acento hover:opacity-90' : 'border border-linea-fuerte/60 text-texto-2 hover:bg-s2')}>
-                {PERMISO[o.tipo] ?? o.nombre}
+                  o.principal ? 'bg-acento text-sobre-acento hover:opacity-90' : 'border border-linea-fuerte/60 text-texto-2 hover:bg-s2')}>
+                {o.etiqueta}
               </button>
             ))}
           </div>
@@ -303,7 +303,6 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
     </div>
   )
 }
-const orden = (tipo: string) => ['allow_once', 'allow_always', 'reject_once', 'reject_always'].indexOf(tipo) + 1 || 9
 
 function Accion({ icono: Icono, texto, onClick }: { icono: LucideIcon; texto: string; onClick(): void }) {
   return (
