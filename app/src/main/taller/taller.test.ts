@@ -1171,12 +1171,45 @@ describe('Taller: límites de peticiones', () => {
   })
   it('si la sesión del motor se cierra, se abre otra y se sigue', async () => {
     let intentos = 0
-    const s = sesiones(async () => { if (++intentos === 1) throw new Error('La sesión del motor está cerrada.'); return 'end_turn' })
+    const recibidos: string[] = []
+    const s = sesiones(async (_o, texto) => { recibidos.push(texto); if (++intentos === 1) throw new Error('La sesión del motor está cerrada.'); return 'end_turn' })
     const tarea = crear(s.abrir, undefined, { esperasReintento: [5] }).crear({ motor, carpeta: null, texto: 'x' })
     await esperar(tarea.id, 'lista')
     expect(s.abrir).toHaveBeenCalledTimes(2)
+    // el primer mensaje ya lleva el encargo: la sesión nueva lo recibe igual, sin un resumen encima que lo repita
+    expect(recibidos[1]).toBe(recibidos[0])
     const ev = await t!.eventos(tarea.id)
     expect(ev.find((e) => e.tipo === 'reintento')).toMatchObject({ motivo: expect.stringMatching(/sesión nueva/) })
+  })
+  it('si la sesión se cae en el segundo turno, la nueva recibe el encargo y lo hablado (B-61)', async () => {
+    const recibidos: { n: number; texto: string }[] = []
+    const s = sesiones(async (o, texto, n) => {
+      recibidos.push({ n, texto })
+      if (n === 0) { o.alEvento({ tipo: 'texto', texto: 'Hecho el primer paso.' }); return 'end_turn' }
+      if (n === 1) throw new Error('La sesión del motor está cerrada.')
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, undefined, { esperasReintento: [5] }).crear({ motor, carpeta: null, texto: 'Monta el informe' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'añade la tabla')
+    await vi.waitFor(() => expect(recibidos).toHaveLength(3), { timeout: 3000 })
+    expect(recibidos[1].texto).toBe('añade la tabla')   // la sesión aún vivía: no hace falta contexto
+    expect(recibidos[2].texto).toContain('Monta el informe')
+    expect(recibidos[2].texto).toContain('Hecho el primer paso.')
+    expect(recibidos[2].texto).toMatch(/a mitad/)
+    expect(recibidos[2].texto.trimEnd().endsWith('añade la tabla')).toBe(true)
+    expect(recibidos[2].texto.split('añade la tabla')).toHaveLength(2)   // el pedido de ahora va una vez, detrás del resumen
+  })
+  it('seguir tras un error (la sesión se cerró) también lleva el contexto', async () => {
+    const recibidos: string[] = []
+    let fallar = true
+    const s = sesiones(async (o, texto) => { recibidos.push(texto); if (fallar) { fallar = false; o.alEvento({ tipo: 'texto', texto: 'Empecé por el índice.' }); throw new Error('cayó') } return 'end_turn' })
+    const tarea = crear(s.abrir, undefined, { resolverMotor: async () => motor }).crear({ motor, carpeta: null, texto: 'Ordena la biblioteca' })
+    await esperar(tarea.id, 'error')
+    await t!.seguir(tarea.id, 'sigue')
+    await esperar(tarea.id, 'lista')
+    expect(recibidos[1]).toContain('Ordena la biblioteca')
+    expect(recibidos[1]).toContain('Empecé por el índice.')
   })
 })
 
@@ -1196,6 +1229,24 @@ describe('Taller: seguir tras reiniciar', () => {
     await t.seguir(tarea.id, 'otra cosa')
     await esperar(tarea.id, 'lista')
     expect(s2.abrir.mock.calls[0][0].config).toEqual({ model: 'opencode/ling-3.1-flash-free', mode: 'build' })
+  })
+
+  it('el motor de la sesión reabierta recibe el encargo y lo que pasó, no solo el texto nuevo (B-06, B-07)', async () => {
+    const s = sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'Listo: el reloj ya no se adelanta.' }); return 'end_turn' })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj de la portada' })
+    await esperar(tarea.id, 'lista')
+    t!.cerrarTodo()
+    const recibidos: string[] = []
+    const s2 = sesiones(async (_o, texto) => { recibidos.push(texto); return 'end_turn' })
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: s2.abrir, copias: copiasFalsas().ops, resolverMotor: async () => motor })
+    await t.cargar()
+    await t.seguir(tarea.id, 'ahora en verde')
+    await esperar(tarea.id, 'lista')
+    expect(recibidos[0]).toContain('Arregla el reloj de la portada')
+    expect(recibidos[0]).toContain('Listo: el reloj ya no se adelanta.')
+    expect(recibidos[0].trimEnd().endsWith('ahora en verde')).toBe(true)
+    // y lo que ve la persona en la línea de tiempo es lo que escribió, no el contexto
+    expect((await t.eventos(tarea.id)).filter((e) => e.tipo === 'usuario').at(-1)).toMatchObject({ texto: 'ahora en verde' })
   })
 })
 

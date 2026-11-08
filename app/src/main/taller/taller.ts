@@ -12,6 +12,7 @@ import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
 import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
+import { contextoDeReanudacion } from './reanudar'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
 import { trazaDe, type Traza } from './traza'
@@ -94,6 +95,7 @@ type Registro = {
   usoEscrito?: { entrada: number; salida: number; pensamiento: number; contexto: number; coste?: number }   // lo que ya llegó al Uso: los turnos anotan su delta
   usoMotor?: Estado   // lo último que reportó el motor y en qué idioma habla: el delta sale de ahí
   textoUltimo?: string   // el último mensaje del motor del turno (los trozos del ACP se juntan): aquí mira la negativa
+  conContexto?: boolean   // el mensaje de este turno ya lleva el encargo (primer turno o reanudación): al reabrir no hace falta
   parcheInicial?: string   // el trabajo heredado (el testigo del parlamento): se aplica en la copia ANTES de encender al motor
   correccion?: string   // steering en caliente: lo que el creador corrigió mientras el motor trabajaba (varias se suman)
   enTurno?: boolean   // el motor ya tiene el mensaje (preguntar en vuelo): una corrección corta su turno; si no, viaja en él
@@ -909,19 +911,24 @@ export class Taller {
         }
         t.cambios = await this.copias.cambios(t.copia).catch(() => null)
       }
-      if (!r.sesion) {
-        const motor = r.motor!
-        r.sesion = await this.abrirSesionDe(r)
-      }
+      // Una sesión nueva en una tarea que ya trabajó (tras reiniciar la app, o tras un error o una negativa, que cierran la
+      // sesión) no tiene la conversación: el motor recibía solo «ahora en verde». Lleva el encargo y lo hablado (B-06).
+      const sesionNueva = !r.sesion
+      if (!r.sesion) r.sesion = await this.abrirSesionDe(r)
       if (r.descartada || this.cerrado || parada()) return
+      // «ya habló» por sus eventos, no por sus turnos: un primer turno que se cayó no suma turno, y seguir tras él mandaba
+      // «sigue» como si fuera el encargo
+      const historia = sesionNueva ? await this.eventos(t.id) : null
+      const yaHablo = historia ? historia.some((e) => e.tipo === 'usuario') : t.turnos > 0
+      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia! }) : ''
       t.estado = 'trabajando'; this.cambio(r, true)
       this.arrancarVigilante()
       r.inicioTurno = this.ahora()
       this.registrar(r, { tipo: 'usuario', texto })
       // La herencia: el primer turno de la tarea empieza con lo que la mente ya sabe del encargo.
-      // Solo el primero: en los turnos siguientes el motor ya lo tiene en su conversación.
+      // Solo el primero: en los turnos siguientes el motor ya lo tiene en su conversación (o la reanudación se lo da).
       let mensaje = texto
-      if (t.turnos === 0) {
+      if (!yaHablo) {
         const h = await heredar(this.mente(), texto)
         if (h) {
           this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length })
@@ -932,7 +939,13 @@ export class Taller {
         if (e) mensaje = bloqueEquipo(e) + mensaje
         // La copia de una carpeta de la persona no trae sus dependencias ni sus secretos: el motor tiene que saberlo.
         if (adondeSeLleva(t.copia)) mensaje = NOTA_COPIA + mensaje
+      } else if (reanudacion) {
+        // la memoria del encargo también se perdió con la conversación: se vuelve a heredar, como en el primer turno
+        const h = await heredar(this.mente(), t.texto)
+        if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length })
+        mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? NOTA_COPIA : '') + reanudacion + texto
       }
+      r.conContexto = !yaHablo || !!reanudacion
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
@@ -1030,9 +1043,16 @@ export class Taller {
         while (Date.now() < fin && !r.cancelado && !r.descartada && !this.cerrado) await new Promise((ok) => setTimeout(ok, Math.min(250, fin - Date.now())))
         if (r.cancelado) return 'cancelled'
         if (muerta) {
-          // la sesión está cerrada: se abre otra y se sigue por donde iba
+          // la sesión está cerrada: se abre otra y se sigue por donde iba. La nueva no tiene la conversación: si este
+          // mensaje no lleva ya el encargo, se le pone delante lo hablado hasta este turno (B-61).
           r.sesion?.cerrar(); r.sesion = undefined
           r.sesion = await this.abrirSesionDe(r)
+          if (!r.conContexto) {
+            const eventos = await this.eventos(r.tarea.id)
+            const corte = eventos.findLastIndex((e) => e.tipo === 'usuario')
+            texto = contextoDeReanudacion({ encargo: r.tarea.texto, eventos: corte >= 0 ? eventos.slice(0, corte) : eventos, aMedias: true }) + texto
+            r.conContexto = true
+          }
         }
       }
     }
