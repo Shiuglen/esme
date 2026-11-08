@@ -46,9 +46,13 @@ export function rutasAutorizar(ctx: Ctx) {
     return c.redirect(d.vuelta, 303)
   })
 
-  r.get('/conectado', (c) => c.html(c.req.query('fallo')
-    ? mensaje({ titulo: 'No se pudo terminar', antes: '', texto: 'Esme no pudo recoger tu sesión. Vuelve a Esme y pulsa «Entrar» otra vez.', tipo: 'mal', usuario: c.get('yo')?.usuario })
-    : mensaje({ titulo: 'Esme ya tiene tu cuenta', antes: '', texto: 'Vuelve a Esme: ya has entrado. Puedes cerrar esta pestaña.', tipo: 'bien', usuario: c.get('yo')?.usuario, destello: true })))
+  // Lo que dice la app al mandar aquí el navegador: ?fallo (no pudo canjear), ?no (dijiste «Ahora no»), o nada (entró).
+  r.get('/conectado', (c) => {
+    const usuario = c.get('yo')?.usuario
+    if (c.req.query('fallo')) return c.html(mensaje({ titulo: 'No se pudo terminar', antes: '', texto: 'Esme no pudo recoger tu sesión. Vuelve a Esme y pulsa «Entrar» otra vez.', tipo: 'mal', usuario }))
+    if (c.req.query('no')) return c.html(mensaje({ titulo: 'No has entrado', antes: '', texto: 'Esme sigue sin tu cuenta en ese equipo. Si fue sin querer, vuelve a Esme y pulsa «Entrar». Puedes cerrar esta pestaña.', tipo: 'info', usuario }))
+    return c.html(mensaje({ titulo: 'Esme ya tiene tu cuenta', antes: '', texto: 'Vuelve a Esme: ya has entrado. Puedes cerrar esta pestaña.', tipo: 'bien', usuario, destello: true }))
+  })
 
   return r
 }

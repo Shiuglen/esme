@@ -268,6 +268,9 @@ describe('en el navegador', () => {
     const f = montar()
     expect(await texto(await f.navegador().get('/conectado'))).toMatch(/vuelve a Esme/i)
     expect(await texto(await f.navegador().get('/conectado?fallo=1'))).toMatch(/no se pudo/i)
+    const no = await texto(await f.navegador().get('/conectado?no=1'))
+    expect(no).toMatch(/no has entrado/i)
+    expect(no).not.toMatch(/ya has entrado|ya tiene tu cuenta/i)
   })
 
   it('pedir por detrás tiene su límite por IP', async () => {
