@@ -1,22 +1,23 @@
 // La Tienda, paso 3: los agentes. Lo que la gente publica para que tu equipo trabaje con ellos.
 //
-// Vienen del catálogo firmado (o de la colección de casa si no hay red), así que no son comandos sueltos: cada uno
-// viene con la firma de Esme, con su versión y con lo que trae. La ficha dice lo que hace, con qué herramientas
-// cuenta y qué necesita antes de poder usarlo. Nada se ejecuta sin que lo pidas.
-import { CuentasIA } from './CuentasIA'
+// Vienen del catálogo firmado (o de la colección de casa si no hay red), con su versión y con lo que trae. La ficha dice
+// lo que hace, qué programas necesita (y cuáles te faltan de verdad, mirando tu equipo) y si ya está en tu equipo.
+// Nada se ejecuta sin que lo pidas: el Taller lanza los agentes por ACP, no con un comando suelto.
 import { useEffect, useMemo, useState } from 'react'
 import { Bot, Check, CircleAlert, Download, LoaderCircle, Search, Sparkles, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { bridge } from '../lib/bridge'
+import { bridge, EVENTO_MOTORES } from '../lib/bridge'
 import { cn } from '../lib/cn'
-import { AGENTES_TIENDA, type AgenteTienda } from '../tinta/agentes-tienda'
+import { AGENTES_TIENDA, motorDeTuEquipo, RETIRADOS } from '../tinta/agentes-tienda'
 import { pide, TIPO_AGENTE, type PeticionDeAgente } from '../lib/peticiones'
 
-type Agente = { id: string; nombre: string; autor: string; descripcion: string; etiquetas: string[]; version: number; comando: string; herramientas: string[]; ejemplo?: string; deCasa: boolean }
+type Agente = { id: string; nombre: string; autor: string; descripcion: string; etiquetas: string[]; version: number; herramientas: string[]; ejemplo?: string }
 
-const DE_CASA: Agente[] = AGENTES_TIENDA.map((a) => ({ ...a, herramientas: a.herramientas ?? [], deCasa: true }))
+const DE_CASA: Agente[] = AGENTES_TIENDA.map(({ comando: _comando, ...a }) => ({ ...a, herramientas: a.herramientas ?? [] }))
 
-export function TiendaAgentes() {
+/** onTaller: lleva al Taller (en la interfaz clásica, su hoja; en Oficio, su sección). Sin él, el agente queda pedido
+ *  y lo recoge el Taller en cuanto lo abras. */
+export function TiendaAgentes({ onTaller }: { onTaller?: () => void } = {}) {
   const [texto, setTexto] = useState('')
   const [agentes, setAgentes] = useState<Agente[]>(DE_CASA)
   const [cargando, setCargando] = useState(true)
@@ -27,7 +28,8 @@ export function TiendaAgentes() {
       setCargando(false)
       setOrigen(r.origen === 'red' ? 'catálogo al día' : r.origen === 'copia' ? 'catálogo guardado' : 'colección de casa')
       const remotos = r.productos.flatMap((p): Agente[] => {
-        if (p.tipo !== 'agente') return []
+        // lo retirado no vuelve aunque lo traiga un catálogo firmado de antes (hasta que se publique uno nuevo)
+        if (p.tipo !== 'agente' || RETIRADOS.has(p.id)) return []
         const c = p.contenido as { comando?: unknown; herramientas?: unknown; ejemplo?: unknown }
         if (typeof c.comando !== 'string' || !c.comando.trim()) return []
         return [{
@@ -37,10 +39,8 @@ export function TiendaAgentes() {
           descripcion: p.descripcion,
           etiquetas: p.etiquetas,
           version: p.version,
-          comando: c.comando,
           herramientas: Array.isArray(c.herramientas) ? c.herramientas.filter((h): h is string => typeof h === 'string') : [],
           ejemplo: typeof c.ejemplo === 'string' ? c.ejemplo : undefined,
-          deCasa: false,
         }]
       })
       // lo que llega de la red sustituye a lo de casa con el mismo id (viene firmado)
@@ -61,11 +61,9 @@ export function TiendaAgentes() {
         <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">La Tienda</p>
         <h2 className="m-0 font-display text-[30px] leading-none font-light tracking-[-0.03em] text-texto">Agentes</h2>
         <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">
-          Los agentes que puedes usar en el Taller. Cada uno viene firmado con su versión y con lo que necesita.
+          Los agentes que puedes usar en el Taller, con su versión y con lo que necesita.
         </p>
       </header>
-
-      <CuentasIA />
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex h-10 w-[320px] max-w-full items-center gap-2 rounded-full border border-linea px-3.5 focus-within:border-foco">
@@ -89,7 +87,7 @@ export function TiendaAgentes() {
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
-          {filtrados.map((a) => <FichaAgente key={a.id} a={a} />)}
+          {filtrados.map((a) => <FichaAgente key={a.id} a={a} {...(onTaller ? { onTaller } : {})} />)}
           {!filtrados.length && (
             <div className="col-span-full grid justify-items-center gap-3 py-14 text-center">
               <p className="m-0 max-w-[42ch] text-[14px] leading-6 text-texto-2">Nadie con ese nombre. Prueba otra palabra.</p>
@@ -101,41 +99,50 @@ export function TiendaAgentes() {
   )
 }
 
-/** La ficha de un agente: qué hace, cómo se lanza, qué necesita y si está en tu equipo. */
-function FichaAgente({ a }: { a: Agente }) {
+/** La ficha de un agente: qué hace, qué necesita y si está en tu equipo (mirado de verdad, no supuesto). */
+function FichaAgente({ a, onTaller }: { a: Agente; onTaller?: () => void }) {
+  // los programas que pide y no están en tu equipo; null = no se sabe (en el navegador no se puede mirar)
   const [falta, setFalta] = useState<string[] | null>(null)
-  // ¿está en este equipo? y ¿se está instalando ahora?
-  const [instalado, setInstalado] = useState<boolean | null>(null)
+  // el motor de tu equipo que es este agente: undefined = mirando; null = tu equipo no lo conoce
+  const [motor, setMotor] = useState<{ id: string; instalado: boolean } | null | undefined>(undefined)
   const [instalando, setInstalando] = useState<string | null>(null)
+  const clave = a.herramientas.join(' ')
 
   useEffect(() => {
-    // qué herramientas de las que pide no están en el PATH: si falta alguna, la Tienda lo dice ANTES
     if (!a.herramientas.length) { setFalta([]); return }
     let vivo = true
-    void bridge.herramientas.conectadas().then(() => { if (vivo) setFalta([]) }).catch(() => { if (vivo) setFalta(a.herramientas) })
+    void bridge.taller.faltan(a.herramientas).then((f) => { if (vivo) setFalta(f) }).catch(() => { if (vivo) setFalta(null) })
     return () => { vivo = false }
-  }, [a.herramientas])
+  }, [clave])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  const mirar = () => bridge.taller.motores().then((ms) => motorDeTuEquipo(a.id, ms))
+  // Se mira al abrir la ficha y otra vez cuando el equipo puede haber cambiado: al volver a la ventana (instalaste algo
+  // por tu cuenta, como pide «instálalo y vuelve») o cuando la app instala o conecta un motor.
   useEffect(() => {
-    // ¿ya está en el equipo? (el Cerebro es de casa: siempre está)
-    if (a.deCasa) { setInstalado(true); return }
     let vivo = true
-    void bridge.taller.motores().then((ms) => { if (vivo) setInstalado(ms.some((m) => m.id === a.id && m.instalado)) })
-      .catch(() => { if (vivo) setInstalado(false) })
-    return () => { vivo = false }
-  }, [a.id, a.deCasa])
+    let ultima = 0
+    const otraVez = () => {
+      const n = ++ultima
+      void mirar().then((m) => { if (vivo && n === ultima) setMotor(m) }).catch(() => { if (vivo && n === ultima) setMotor(null) })
+      if (a.herramientas.length) void bridge.taller.faltan(a.herramientas).then((f) => { if (vivo) setFalta(f) }).catch(() => {})
+    }
+    void mirar().then((m) => { if (vivo) setMotor(m) }).catch(() => { if (vivo) setMotor(null) })
+    addEventListener(EVENTO_MOTORES, otraVez); addEventListener('focus', otraVez)
+    return () => { vivo = false; removeEventListener(EVENTO_MOTORES, otraVez); removeEventListener('focus', otraVez) }
+  }, [a.id, clave])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // la instalación corre de verdad (npm install -g), con el detalle en vivo
+  // la instalación corre de verdad (npm install -g), con el detalle en vivo; al acabar se vuelve a mirar el equipo.
+  // Solo cuenta el aviso de ESTE agente: el «listo» de otra ficha no apaga esta.
   useEffect(() => {
     if (!instalando) return
-    return bridge.taller.onInstalacion((p) => { if (p.listo) { setInstalando(null); setInstalado(true) } })
-  }, [instalando])
+    return bridge.taller.onInstalacion((p) => { if (p.listo && p.id === instalando) { setInstalando(null); void mirar().then(setMotor) } })
+  }, [instalando])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const instalar = () => {
     setInstalando(a.id)
     void bridge.taller.instalarMotor(a.id).then((r) => {
       setInstalando(null)
-      if (r.ok) { setInstalado(true); toast.success(`${r.nombre} instalado de verdad`) }
+      if (r.ok) { void mirar().then(setMotor); toast.success(`${r.nombre} instalado de verdad`) }
       else toast.error(r.error)
     }).catch((e) => { setInstalando(null); toast.error(String(e?.message ?? e)) })
   }
@@ -148,7 +155,7 @@ function FichaAgente({ a }: { a: Agente }) {
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="m-0 truncate font-display text-[19px] leading-tight text-texto italic">{a.nombre}</h3>
-          <p className="m-0 truncate text-[12px] text-texto-3">{a.autor} · v{a.version}{a.deCasa ? ' · de casa' : ' · de la tienda'}</p>
+          <p className="m-0 truncate text-[12px] text-texto-3">{a.autor} · v{a.version}</p>
         </div>
       </header>
 
@@ -161,16 +168,12 @@ function FichaAgente({ a }: { a: Agente }) {
         </p>
       )}
 
-      <code className="overflow-x-auto rounded-3 border border-linea bg-s1/60 px-2.5 py-1.5 font-mono text-[11.5px] whitespace-nowrap text-texto-2">
-        {a.comando}
-      </code>
-
       {a.herramientas.length > 0 && (
         <p className="m-0 flex flex-wrap items-center gap-1.5 text-[11.5px] text-texto-3">
           <span>necesita:</span>
           {a.herramientas.map((h) => (
             <span key={h} className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5', 'border-linea bg-s2/60')}>
-              {falta?.includes(h) ? <CircleAlert className="size-2.5 text-atencion" /> : <Check className="size-2.5 text-exito" />}
+              {falta === null ? null : falta.includes(h) ? <CircleAlert className="size-2.5 text-atencion" /> : <Check className="size-2.5 text-exito" />}
               {h}
             </span>
           ))}
@@ -183,17 +186,27 @@ function FichaAgente({ a }: { a: Agente }) {
             className="inline-flex h-9 items-center justify-center gap-2 rounded-full border border-linea px-4 text-[13px] text-texto-3">
             <LoaderCircle className="size-3.5 animate-spin" /> instalando de verdad…
           </button>
-        ) : instalado === false ? (
+        ) : motor === undefined ? (
+          <button type="button" disabled
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-full border border-linea px-4 text-[13px] text-texto-3">
+            <LoaderCircle className="size-3.5 animate-spin" /> mirando tu equipo…
+          </button>
+        ) : motor === null ? (
+          <p className="m-0 text-center text-[12px] leading-5 text-texto-3">{bridge.mode() === 'web' ? 'Los agentes se instalan y se usan desde la app de escritorio.' : 'Esme todavía no sabe instalar este agente: instálalo por tu cuenta y aparecerá aquí.'}</p>
+        ) : !motor.instalado ? (
           <button type="button" onClick={instalar}
             className="inline-flex h-9 items-center justify-center gap-2 rounded-full border border-linea-fuerte bg-s2 px-4 text-[13px] text-texto transition-colors hover:bg-s3">
             <Download className="size-3.5" strokeWidth={1.75} /> Instalar en este equipo
           </button>
         ) : (
           <button type="button" onClick={() => {
-            // el Taller está en otra pantalla: se lo pide por el bus. Si no hay nadie escuchando, se avisa.
-            const peticion: PeticionDeAgente = { motor: a.id, nombre: a.nombre, que: a.ejemplo ?? '' }
-            if (pide(TIPO_AGENTE, peticion)) toast(`«${a.nombre}» te espera en el Taller.`)
-            else toast('Abre el Taller y vuelve aquí: el agente se queda elegido.', { description: 'Nadie está escuchando todavía.' })
+            // el Taller está en otra pantalla: se lo pide por el bus. Si no está abierto, la petición se guarda y la
+            // recoge al abrirse (peticiones.ts); por eso se lleva al Taller justo después.
+            const peticion: PeticionDeAgente = { motor: motor.id, nombre: a.nombre, que: a.ejemplo ?? '' }
+            const servida = pide(TIPO_AGENTE, peticion)
+            if (onTaller) onTaller()
+            else if (servida) toast(`«${a.nombre}» te espera en el Taller.`)
+            else toast(`Abre el Taller: «${a.nombre}» te espera elegido.`)
           }}
             className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento transition-[filter] hover:brightness-110">
             Usar en el Taller

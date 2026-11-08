@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventoGuardado, Tarea } from '../taller/taller'
 import { puertoDelTaller, ultimoTextoDe, type TallerDeProyectos } from './puerto'
+import { SIN_MOTOR_TALLER } from '../donde-claves'
 
 const QWEN = { id: 'qwen', nombre: 'Qwen Code', comando: 'qwen', args: [] }
 const copia = { ruta: '/tmp/c1', base: 'abc', rama: 'esme/t1', repo: '/r' }
@@ -39,7 +40,7 @@ describe('el puerto sobre el Taller de verdad', () => {
     expect(pedidos).toEqual(['gemini'])
     expect(await p.lanzar({ motor: 'roto', carpeta: null, texto: 'x', titulo: 'x' })).toEqual({ error: 'Roto no está instalado.' })
     const sinNadie = puertoDelTaller({ taller: () => f.t, elegirMotor: async () => QWEN, preferido: async () => null, parche: async () => '' })
-    expect(await sinNadie.lanzar({ carpeta: null, texto: 'x', titulo: 'x' })).toEqual({ error: 'No hay ningún agente instalado en el Taller.' })
+    expect(await sinNadie.lanzar({ carpeta: null, texto: 'x', titulo: 'x' })).toEqual({ error: SIN_MOTOR_TALLER })
     const sinTaller = puertoDelTaller({ taller: () => null, elegirMotor: async () => QWEN, preferido: async () => 'qwen', parche: async () => '' })
     expect(await sinTaller.lanzar({ carpeta: null, texto: 'x', titulo: 'x' })).toEqual({ error: 'El Taller aún no está listo.' })
     expect(sinTaller.tarea('t1')).toBeUndefined()

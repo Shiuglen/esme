@@ -19,6 +19,8 @@ describe('resumenConsejo: dice la verdad sobre cuántos hablaron', () => {
   })
   it('sin ninguna postura lo dice distinto (no hay con quién)', () => {
     expect(resumenConsejo([]).aviso).toMatch(/no hay modelos/i)
+    // sin motores no se manda a «entrar en tus motores» a secas: se dice dónde pegar una clave (con ella trabaja Esme)
+    expect(resumenConsejo([]).aviso).toMatch(/clave/i)
   })
   it('con una sola voz avisa de que no es un consejo y la nombra', () => {
     const r = resumenConsejo([p('a', 'respondio', 'sí'), p('b', 'fallo', 'x')])

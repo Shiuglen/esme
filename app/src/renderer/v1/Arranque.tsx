@@ -2,8 +2,8 @@
 // bienvenida de tres pasos (6973741) con la gota (Personaje) y las plantillas transformadoras. La gota pregunta a qué te
 // dedicas; al elegir, la app de detrás se transforma en vivo (letra, vocabulario, equipo, secciones) y la gota lo narra;
 // termina con una primera tarea real (success.task). Movimiento espectacular SOLO aquí; con «menos movimiento», estático y
-// claro. Se salta cuando quieras y se repite desde Ajustes. Nada inventado: tu texto es tuyo, y la tarea sale de la plantilla.
-import { ArrowRight, Check, FolderOpen, X } from 'lucide-react'
+// claro. Se salta cuando quieras y se repite desde el rail («Ver la bienvenida»). Nada inventado: tu texto es tuyo, y la tarea sale de la plantilla.
+import { ArrowRight, Check, FolderOpen, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/cn'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
@@ -19,10 +19,10 @@ import { DONDE_CLAVES } from '../../main/donde-claves'
 /** Dónde trabajarán las tareas: la carpeta de la persona (en una copia aislada) o, con null, una carpeta nueva y vacía. */
 export type CarpetaDeTrabajo = { ruta: string | null; elegir(): void; nueva(): void }
 
-export function Arranque({ plantillas, plantilla, caracter, motores, carpeta, onEncargar, onTienda, onTerminar, onProponer, onPlantillaLocal, faseInicial = 'hola' }: {
-  plantillas: PlantillaCasa[]; plantilla: PlantillaCasa; caracter: CaracterOficio; motores: number; carpeta?: CarpetaDeTrabajo
+export function Arranque({ plantillas, plantilla, caracter, motores, escritorio = true, carpeta, onEncargar, onTienda, onMotores, onTerminar, onProponer, onPlantillaLocal, faseInicial = 'hola' }: {
+  plantillas: PlantillaCasa[]; plantilla: PlantillaCasa; caracter: CaracterOficio; motores: number | null; escritorio?: boolean; carpeta?: CarpetaDeTrabajo
   /** Encarga de verdad: «Encargada» solo se dice si el Taller la aceptó. */
-  onEncargar(texto: string): Promise<ResultadoEncargo>; onTienda(): void; onTerminar(): void; faseInicial?: Fase
+  onEncargar(texto: string): Promise<ResultadoEncargo>; onTienda(): void; onMotores(): void; onTerminar(): void; faseInicial?: Fase
   onProponer?(descripcion: string): Promise<string>
   onPlantillaLocal?(local: PlantillaCasa): void
 }) {
@@ -79,7 +79,7 @@ export function Arranque({ plantillas, plantilla, caracter, motores, carpeta, on
           <p aria-live="polite" className="az-dice font-display text-[clamp(22px,3.4vw,34px)] leading-[1.15] text-texto">
             {fase === 'hola' && 'Soy Esme. Déjame montar tu sitio.'}
             {fase === 'oficio' && '¿A qué te dedicas?'}
-            {fase === 'montaje' && `Listo: tu ${(plantilla.name).toLowerCase()}.`}
+            {fase === 'montaje' && `Tu sitio está listo: ${plantilla.name}.`}
             {fase === 'tarea' && 'Y para estrenarlo, una primera tarea.'}
           </p>
         </div>
@@ -113,7 +113,7 @@ export function Arranque({ plantillas, plantilla, caracter, motores, carpeta, on
 
         {fase === 'montaje' && (
           <section aria-label="Tu puesto, montado" className="az-sube grid gap-5">
-            <p className="m-0 max-w-[60ch] text-[16px] leading-relaxed text-texto-2">{plantilla.description} He vestido tu sitio con tu letra y tu vocabulario, y tienes a tu equipo listo.</p>
+            <p className="m-0 max-w-[60ch] text-[16px] leading-relaxed text-texto-2">{plantilla.description} He vestido tu sitio con tu letra y tu vocabulario.</p>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
               <div className="grid content-start gap-2 rounded-4 border border-linea bg-s1 p-4">
                 <span className="text-[12px] font-medium tracking-[0.1em] text-texto-3 uppercase">Tus secciones</span>
@@ -136,10 +136,18 @@ export function Arranque({ plantillas, plantilla, caracter, motores, carpeta, on
             {carpeta && <LineaCarpeta carpeta={carpeta} bloqueada={encargada || envio === 'enviando'} />}
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} aria-label="La primera tarea"
               className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
-            {motores === 0 ? (
+            {motores === null ? (
+              <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto-2"><LoaderCircle className="size-4 animate-spin" />Mirando qué motores tienes…</p>
+            ) : motores === 0 && !escritorio ? (
               <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún agente. Instala uno gratis en la Tienda, o pega una clave en {DONDE_CLAVES} y trabaja Esme misma.</p>
-                <div className="flex gap-2"><button type="button" onClick={onTienda} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Ir a la Tienda</button>
+                <p className="m-0 text-[14px] text-texto">Desde el navegador todavía no se puede encargar: los motores y tus claves viven en la app de escritorio.</p>
+                <div className="flex flex-wrap gap-2"><button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
+              </div>
+            ) : motores === 0 ? (
+              <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
+                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún motor que pueda trabajar. Pega la clave de un proveedor en {DONDE_CLAVES} y trabaja Esme misma, o instala un agente desde la Tienda (cada agente pide entrar en su cuenta).</p>
+                <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Pegar una clave</button>
+                  <button type="button" onClick={onTienda} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Ir a la Tienda</button>
                   <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
               </div>
             ) : encargada ? (
@@ -148,7 +156,7 @@ export function Arranque({ plantillas, plantilla, caracter, motores, carpeta, on
               <p role="alert" className="m-0 text-[14px] text-peligro">No se pudo encargar: {envio.error}</p>
             ) : null}
             <div className="flex gap-2">
-              {motores > 0 && !encargada && (
+              {motores !== null && motores > 0 && !encargada && (
                 <button type="button" disabled={texto.trim().length < 10 || envio === 'enviando'} onClick={() => void encargar()}
                   className="rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento disabled:opacity-40">{envio === 'enviando' ? 'Encargando…' : typeof envio === 'object' ? 'Volver a intentarlo' : 'Encargar'}</button>
               )}

@@ -4,6 +4,7 @@
 import type { Copia } from '../taller/copias'
 import type { EventoGuardado, MotorElegido, Taller } from '../taller/taller'
 import type { PuertoTaller } from './director'
+import { SIN_MOTOR_TALLER } from '../donde-claves'
 
 export type TallerDeProyectos = Pick<Taller, 'crear' | 'lista' | 'eventos' | 'parar' | 'aplicar' | 'corregir'>
 
@@ -34,7 +35,7 @@ export function puertoDelTaller(o: {
     async lanzar(p) {
       try {
         const id = p.motor ?? await o.preferido()
-        if (!id) return { error: 'No hay ningún agente instalado en el Taller.' }
+        if (!id) return { error: SIN_MOTOR_TALLER }
         const motor = await o.elegirMotor(id)
         if ('error' in motor) return { error: motor.error }
         const nueva = t().crear({ motor, carpeta: p.carpeta, texto: p.texto, titulo: p.titulo, origen: 'proyecto', ...(p.parche ? { parche: p.parche } : {}) })
