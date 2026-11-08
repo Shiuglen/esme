@@ -101,6 +101,15 @@ proxy_command() {
 }
 
 # Las órdenes del Faro del servidor, desde aquí (las de antes iban por la VPN).
+# Las órdenes de $BASE/bin llaman a la copia de $PC: se instala (o se pone al día) antes de escribirlas, también con
+# «ordenes» lanzado desde el repo, para que nunca apunten a un script que no existe.
+instalar_scripts() {
+  local aqui; aqui="$(cd "$(dirname "$0")" && pwd)"
+  [ -f "$aqui/traer-copias.sh" ] || falla "no encuentro traer-copias.sh al lado de este script ($aqui)."
+  install -d -m 700 "$BASE" "$PC"
+  if [ "$aqui" != "$PC" ]; then install -m 700 "$aqui/desde-tu-pc.sh" "$aqui/traer-copias.sh" "$PC/"; fi
+}
+
 escribir_ordenes() {
 install -d -m 700 "$BASE/bin"
 local yo; yo="$(printf '%q' "$PC/desde-tu-pc.sh")"
@@ -243,7 +252,7 @@ case "$orden" in
     exit 0
     ;;
   ordenes)
-    leer_conf; validar_conf; escribir_ordenes
+    leer_conf; validar_conf; instalar_scripts; escribir_ordenes
     dice "órdenes del Faro del servidor en $BASE/bin: esme-faro, codigos.sh y poner-correo."
     exit 0
     ;;
@@ -291,9 +300,7 @@ tiene_nc || falla "el tailscale de este PC ($TSBIN) no tiene la orden «nc», qu
 
 install -d -m 700 "$BASE" "$PC" "$PC/tailscale" "$ESTADO_TS" "$COPIAS" "$BASE/bin"
 install -d -m 755 "$UNIDADES"
-AQUI="$(cd "$(dirname "$0")" && pwd)"
-[ -f "$AQUI/traer-copias.sh" ] || falla "no encuentro traer-copias.sh al lado de este script ($AQUI)."
-if [ "$AQUI" != "$PC" ]; then install -m 700 "$AQUI/desde-tu-pc.sh" "$AQUI/traer-copias.sh" "$PC/"; fi
+instalar_scripts
 umask 077
 cat > "$CONF.nuevo" <<EOF
 # El servidor del Faro, visto desde este PC (desde-tu-pc.sh). Se lee sin ejecutarlo: CLAVE=valor.
