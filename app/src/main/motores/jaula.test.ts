@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { credencialesEn, declaradas, enjaular, explicar, pareceCredencial } from './jaula'
+import { credencialesEn, declaradas, enjaular, explicar, notaDeJaulaSobra, pareceCredencial } from './jaula'
 
 describe('la jaula', () => {
   it('reconoce los nombres que tienen forma de credencial', () => {
@@ -77,5 +77,19 @@ describe('la jaula', () => {
     expect(declaradas(' ANTHROPIC_API_KEY  GH_TOKEN ')).toEqual(['ANTHROPIC_API_KEY', 'GH_TOKEN'])
     expect(declaradas(undefined)).toEqual([])
     expect(declaradas('')).toEqual([])
+  })
+})
+
+// 8-nov: «Gemini API key is missing» llevaba detrás «La jaula escondió ANTHROPIC_BASE_URL, CLAUDE_CODE_MESSAGING_TOKEN»,
+// que no tienen nada que ver: la nota mandaba a declarar llaves de otro proveedor.
+describe('la nota de la jaula solo sobra si el error pide la llave de OTRO proveedor', () => {
+  it('sobra: falta la llave de Gemini y lo escondido es de Anthropic y Claude', () => {
+    expect(notaDeJaulaSobra('Gemini API key is missing or not configured.', ['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_MESSAGING_TOKEN'])).toBe(true)
+  })
+  it('no sobra si lo escondido es de ese proveedor', () => {
+    expect(notaDeJaulaSobra('Gemini API key is missing or not configured.', ['GEMINI_API_KEY'])).toBe(false)
+  })
+  it('no sobra si el error no nombra ningún proveedor ni ninguna llave: puede ser por lo escondido', () => {
+    expect(notaDeJaulaSobra('No se pudo lanzar el motor «falso»: ENOENT', ['AWS_SECRET_ACCESS_KEY'])).toBe(false)
   })
 })

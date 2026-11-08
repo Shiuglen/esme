@@ -23,7 +23,7 @@ import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
 import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
-import { declaradas, enjaular } from '../motores/jaula'
+import { declaradas, enjaular, notaDeJaulaSobra } from '../motores/jaula'
 import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
 import { mensajeTurno, turnosDe } from './turnos'
 import { SIN_OTRO_MOTOR } from '../donde-claves'
@@ -684,7 +684,7 @@ export class Taller {
    *  Los nombres se acotan: con treinta llaves escondidas el mensaje deja de explicar nada. */
   private conLaJaula(error: string, t: Tarea): string {
     const ocultas = t.credenciales?.ocultas ?? []
-    if (!ocultas.length) return error
+    if (!ocultas.length || notaDeJaulaSobra(error, ocultas)) return error
     const n = ocultas.length
     const algunas = ocultas.slice(0, 3).join(', ') + (n > 3 ? ` y ${n - 3} más` : '')
     return `${error} — La jaula escondió ${n === 1 ? 'una credencial' : `${n} credenciales`} (${algunas}). Si esta tarea la necesita, declárala en la opción «credenciales».`

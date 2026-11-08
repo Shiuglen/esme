@@ -107,7 +107,7 @@ export function OficioApp(p: PropsOficio) {
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
   // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
-  const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string } | null>(null)
+  const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string; errorSintesis?: string } | null>(null)
   const lanzarConsejo = async (pregunta: string) => {
     if (!p.onConsejo) return
     setConsejo({ pregunta, posturas: [], sintesis: null, cargando: true }); setSeccion('__consejo')
@@ -116,8 +116,11 @@ export function OficioApp(p: PropsOficio) {
     const dos = resumenConsejo(r.posturas).listas.length >= 2
     setConsejo({ pregunta, posturas: r.posturas, sintesis: null, cargando: dos && !!p.onSintesis })
     if (dos && p.onSintesis) {
-      try { const txt = await p.onSintesis(promptSintesis(pregunta, r.posturas)); setConsejo((c) => (c ? { ...c, sintesis: leerSintesis(txt), cargando: false } : c)) }
-      catch { setConsejo((c) => (c ? { ...c, cargando: false } : c)) }
+      // si no hay síntesis, se dice por qué (antes la sección desaparecía sin más)
+      try {
+        const txt = await p.onSintesis(promptSintesis(pregunta, r.posturas)); const sintesis = leerSintesis(txt)
+        setConsejo((c) => (c ? { ...c, sintesis, cargando: false, ...(sintesis ? {} : { errorSintesis: 'el modelo no devolvió una síntesis que se pueda leer.' }) } : c))
+      } catch (e) { setConsejo((c) => (c ? { ...c, cargando: false, errorSintesis: e instanceof Error ? e.message : String(e) } : c)) }
     }
   }
   const consejoALienzo = async () => {
@@ -180,7 +183,7 @@ export function OficioApp(p: PropsOficio) {
           {seccion === '__plantilla' && p.onCapaPlantilla ? <TallerPlantilla base={p.plantilla} capa={p.capaPlantilla ?? {}} onCapa={p.onCapaPlantilla} yo={p.yo ?? 'yo'}
               {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onHacerlaMia: p.onPlantillaLocal } : {})} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
-            : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error}
+            : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error} errorSintesis={consejo.errorSintesis}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
