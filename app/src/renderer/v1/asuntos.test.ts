@@ -48,6 +48,25 @@ describe('Hoy: las tareas reales del Taller, ordenadas por lo que piden de ti', 
     ], AHORA)
     expect(r.map((a) => a.id)).toEqual(['p', 'e2', 'e1', 'l'])
   })
+  it('lo terminado que contestó enseña el principio de su respuesta, no «Terminó sin cambios»', () => {
+    const r = asuntosDe([
+      t({ id: 'resp', estado: 'lista', fin: AHORA - 1000, respuesta: '## Tu carpeta\n\nTiene **3 planos** y un `presupuesto.xlsx`:\n- plano-1.pdf\n- plano-2.pdf' }),
+      t({ id: 'muda', estado: 'lista', fin: AHORA - 2000 }),
+      t({ id: 'blanca', estado: 'lista', fin: AHORA - 3000, respuesta: '  \n```\n```\n' }),
+    ], AHORA)
+    expect(r.map((a) => a.motivo)).toEqual(['Tu carpeta · Tiene 3 planos y un presupuesto.xlsx: plano-1.pdf · plano-2.pdf', 'Terminó sin cambios', 'Terminó sin cambios'])
+  })
+  it('la respuesta, en una línea que se lee: sin bloques de código ni enlaces crudos, y cortada en una palabra', async () => {
+    const { principioDe } = await import('./asuntos')
+    expect(principioDe('Hecho. Mira [el plan](https://x.es/plan.md).\n```ts\nconst a = 1\n```\nY nada más.')).toBe('Hecho. Mira el plan. Y nada más.')
+    expect(principioDe('1. Primero esto\n2) Luego aquello\n> cita')).toBe('Primero esto · Luego aquello · cita')
+    const largo = principioDe('palabras '.repeat(40))!
+    expect(largo.length).toBeLessThanOrEqual(121)
+    expect(largo).toMatch(/ palabras…$/)
+    expect(principioDe('Creé __mi_plan_semanal.md__ con _cinco_ pasos')).toBe('Creé mi_plan_semanal.md con cinco pasos')
+    expect(principioDe(undefined)).toBeNull()
+    expect(principioDe('   ')).toBeNull()
+  })
   it('la cuenta de la muesca: cuántos te necesitan y cuántos están en marcha', () => {
     const r = asuntosDe([t({ id: 'p', estado: 'esperando', permiso: { titulo: 'x', opciones: [] } }), t({ id: 'w', estado: 'trabajando' }), t({ id: 'w2', estado: 'trabajando' })], AHORA)
     expect(cuentaDe(r)).toEqual({ teNecesita: 1, enMarcha: 2 })
