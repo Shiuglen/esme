@@ -195,7 +195,6 @@ def serve(home_path: Path, port: int = 0, token: str | None = None, equipo: bool
     Con `equipo`, es una mente compartida: entran también los miembros (daimon/miembros.py). Sigue
     escuchando sólo en 127.0.0.1: lo que la publica (con HTTPS) es el proxy de delante, y `hosts`
     son los nombres por los que se la llama."""
-    import fcntl
     import os
     import secrets
     import socket
@@ -205,14 +204,13 @@ def serve(home_path: Path, port: int = 0, token: str | None = None, equipo: bool
 
     import uvicorn
 
+    from .cerrojo import toma, vive
     from .home import Home
     from .server import create_app
     home_path = Path(home_path)
     home_path.mkdir(parents=True, exist_ok=True)
     lock = open(home_path / ".cerebro.lock", "a")          # se libera al salir el proceso
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    if not toma(lock.fileno()):
         print("daimon: ya hay un cerebro usando esta mente", file=sys.stderr)
         raise SystemExit(3)
     token = token or (token_de_dueno(home_path) if equipo else secrets.token_urlsafe(24))
@@ -231,12 +229,8 @@ def serve(home_path: Path, port: int = 0, token: str | None = None, equipo: bool
         def vigila() -> None:                 # si muere quien nos lanzó, apagado ordenado
             while not server.should_exit:
                 time.sleep(1)
-                try:
-                    os.kill(ppid, 0)
-                except ProcessLookupError:
+                if not vive(ppid):
                     server.should_exit = True
-                except PermissionError:
-                    pass
         threading.Thread(target=vigila, daemon=True).start()
     server.run(sockets=[sock])
 
