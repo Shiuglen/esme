@@ -81,7 +81,8 @@ export type BorradorSkill = { nombre: string; descripcion: string; cuerpo: strin
 export type Necesidad = { titulo: string; fallo: string; veces: number; motores: string[]; herramienta: string; encargos: string[] }
 /** Un encargo que llegó de fuera (o, en un equipo, del tablero): el mismo tipo que da la puerta. */
 export type { EncargoFuera, Tablero }
-export type BrainInfo = { url: string | null; estado: EstadoMente }
+/** `aviso`: lo que el cerebro cuenta mientras despierta («Bajando la Lente: 120 MB de unos 316»). `motivo`: por qué no está viva, si se sabe. */
+export type BrainInfo = { url: string | null; estado: EstadoMente; aviso?: string | null; motivo?: string | null }
 export type ProviderView = { id: string; label: string; local: boolean; needsKey: boolean; hasKey: boolean; retainsData: boolean | 'depends'; defaultModel?: string }
 export type AgentView = { id: string; label: string; installed: boolean; memory: boolean; note?: string }
 export type ChatMsg = { role: 'user' | 'assistant'; content: string }

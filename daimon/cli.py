@@ -54,19 +54,70 @@ def remember_cmd(home_path: Path, text: str, kind: str = "note") -> str:
     return remember_tool(Home(home_path), text, kind)
 
 
+# El código con el que `serve` sale cuando la mente necesita una Lente que no está y no se puede bajar (sin red,
+# un proxy que la corta). La app lo distingue de un fallo cualquiera: no es el cerebro el que está roto.
+SIN_LENTE = 4
+
+
+def estado(texto: str) -> None:
+    """Cuenta en qué está el cerebro, por la salida de ERRORES y con la marca `[estado]`.
+
+    La salida estándar no es de las personas: en `serve` es el canal del anuncio {port, token} que lee la
+    app, y en `serve-mcp` es el protocolo MCP. Un aviso por ahí rompía los dos (7-nov-2026). La app recoge
+    estas líneas para decir qué pasa mientras la mente despierta («Bajando la Lente: 120 MB de unos 316»).
+    """
+    print(f"[estado] {texto}", file=sys.stderr, flush=True)
+
+
+def lente_que_necesita(home_path: Path) -> str | None:
+    """Qué Lente propia necesita esta mente para arrancar, o None si su codificador no usa ninguna.
+
+    Sigue la misma regla que `home.encoder_from_config`: sin `encoder`, la de por defecto; `onnx:<nombre>`,
+    esa; `ollama:embeddinggemma`, la propia (así la mente no depende de Ollama). Un codificador de hash,
+    de model2vec u otro modelo servido por Ollama no necesita bajar nada.
+    """
+    from .home import CONFIG, PROPIOS
+    from .modelos import DEFAULT
+
+    cfg_file = Path(home_path) / CONFIG
+    try:
+        cfg = json.loads(cfg_file.read_text()) if cfg_file.exists() else {}
+    except (OSError, ValueError):
+        cfg = {}           # la mente lo leerá igual al arrancar y dirá qué le pasa; aquí, la de por defecto
+    nombre = str(cfg.get("encoder", f"onnx:{DEFAULT}"))
+    if nombre.startswith("onnx:"):
+        return nombre.split(":", 1)[1]
+    if nombre.startswith("ollama:"):
+        return PROPIOS.get(nombre.split(":", 1)[1].split(":")[0])
+    return None
+
+
 def asegura_lente(home_path: Path) -> None:
-    """Si la mente no tiene Lente, la baja (316 MB, una vez) antes de arrancar.
+    """Si la mente necesita una Lente que no está, la baja (316 MB, una vez) antes de arrancar.
 
     Sin esto, «pip install daimon-esme» y «daimon serve-mcp» se caían: la lente no venía con el
-    paquete (su licencia no lo permite) y nadie la bajaba. Ahora el servidor se la baja solo y lo
-    dice, para que el primer arranque de alguien que no es el creador salga bien a la primera.
+    paquete (su licencia no lo permite) y nadie la bajaba. Solo se baja la que la configuración de
+    la mente pide, y todo lo que se cuenta va por la salida de errores (ver `estado`). Si no se
+    puede bajar, sale con `SIN_LENTE`: sin su Lente, la mente no puede codificar nada.
     """
-    from .modelos import DEFAULT, esta_instalado, bajar_modelo
+    from .modelos import bajar_modelo, esta_instalado
 
-    if esta_instalado(DEFAULT):
+    nombre = lente_que_necesita(home_path)
+    if nombre is None or esta_instalado(nombre):
         return
-    print(f"La Lente «{DEFAULT}» no está todavía: se baja ahora (unos 316 MB, una vez)…", flush=True)
-    bajar_modelo(DEFAULT, progreso=lambda m: print("·", m, flush=True))
+    try:      # el progreso lo contamos nosotros: las barras de huggingface_hub ensucian la salida de errores
+        from huggingface_hub.utils import disable_progress_bars
+        disable_progress_bars()
+    except Exception:
+        pass
+    estado(f"La Lente «{nombre}» no está todavía en este equipo.")
+    try:
+        bajar_modelo(nombre, progreso=estado)
+    except Exception as e:
+        motivo = " ".join(str(e).split())[:240] or type(e).__name__
+        estado(f"No pude bajar la Lente «{nombre}»: {motivo}. Sin ella tu mente no puede arrancar; "
+               "lo vuelvo a intentar más tarde.")
+        raise SystemExit(SIN_LENTE) from None
 
 
 def init_cmd(home_path: Path, sin_modelo: bool = False) -> None:
