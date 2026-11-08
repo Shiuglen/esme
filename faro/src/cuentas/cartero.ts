@@ -23,8 +23,44 @@ export function carteroConsola(escribir: (s: string) => void = (s) => console.lo
 const ESPERAS_SMTP = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 }
 
 export function carteroSmtp(url: string, remitente: string): Cartero {
-  const t = nodemailer.createTransport({ url, ...ESPERAS_SMTP })
-  return { async enviar(c) { await t.sendMail({ from: remitente, to: c.para, subject: c.asunto, text: c.texto, html: c.html }) } }
+  // nodemailer lee la URL aquí mismo, y por dos caminos la puede enseñar entera, con la contraseña. Si el lector de
+  // URLs no la entiende, prueba con el antiguo de Node, que avisa por stderr con la URL dentro: por eso no le llega
+  // ninguna que no se lea. Y si no le gusta algo (un servidor como «h%40x»), lanza un TypeError con la URL en sus
+  // propiedades, que Node imprime: se cambia por un error sin nada de ella, y sin `cause`, que también se imprimiría.
+  // leerConfig ya rechaza casi todas; esto cubre lo que nodemailer rechace y ella no.
+  let t: ReturnType<typeof nodemailer.createTransport> | null = null
+  try {
+    if (URL.canParse(url)) t = nodemailer.createTransport({ url, ...ESPERAS_SMTP })
+  } catch { /* abajo */ }
+  if (!t) {
+    throw new Error('nodemailer no puede leer FARO_SMTP_URL. El usuario y la contraseña van cifrados para una URL '
+      + '(%40 en lugar de @, %23 en lugar de #…); desplegar/poner-correo.sh la escribe así sola.')
+  }
+  const transporte = t
+  return { async enviar(c) { await transporte.sendMail({ from: remitente, to: c.para, subject: c.asunto, text: c.texto, html: c.html }) } }
+}
+
+/** El servidor de una FARO_SMTP_URL (host y puerto), sin el usuario ni la contraseña que lleva. */
+export function servidorDe(url: string): string {
+  try { return new URL(url).host || 'el servidor de correo' } catch { return 'el servidor de correo' }
+}
+
+/** Un texto (un error del correo) sin nada de la FARO_SMTP_URL que no deba salir: la dirección entera y la contraseña,
+ *  tal cual y descifrada. nodemailer no las pone en el mensaje de sus errores, pero un error de otra capa podría.
+ *  La contraseña se busca de dos maneras, porque con un carácter sin cifrar la URL no dice dónde está: la que ve el
+ *  lector de URLs y lo que hay entre el primer «:» de las credenciales y la última «@». Lo de menos de 3 caracteres
+ *  no se quita: borraría letras sueltas de todo el mensaje y no lo haría más seguro. */
+export function sinSecretos(texto: string, url: string): string {
+  let vista: string | undefined
+  try { vista = new URL(url).password } catch { /* se busca abajo, en el texto de la URL */ }
+  const credenciales = /^[a-z][a-z0-9+.-]*:\/\/(.*)@/is.exec(url)?.[1]
+  const dosPuntos = credenciales?.indexOf(':') ?? -1
+  const escrita = credenciales && dosPuntos >= 0 ? credenciales.slice(dosPuntos + 1) : undefined
+  const descifrada = (x: string) => { try { return decodeURIComponent(x) } catch { return x } }
+  // La URL entera va primero: quitar antes la contraseña la dejaría partida y el resto no se encontraría.
+  const fuera = [url, vista, escrita, vista && descifrada(vista), escrita && descifrada(escrita)]
+    .filter((x): x is string => !!x && x.length >= 3)
+  return fuera.reduce((r, x) => r.split(x).join('…'), texto)
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
@@ -45,6 +81,11 @@ ${p.pie ? `<p style="font:13px/1.55 system-ui,sans-serif;color:#7a756b;margin:28
 }
 
 export const cartas = {
+  prueba: (para: string, faro: string) => carta(para, 'El correo de tu Faro funciona', {
+    titulo: 'El correo de tu Faro ya funciona',
+    frases: [`Este correo lo ha mandado el Faro de ${faro}. Desde ahora, los códigos para entrar en Esme llegan así.`],
+    pie: 'No tienes que hacer nada.',
+  }),
   codigo: (para: string, codigo: string, enlace: string) => carta(para, `Tu código de Esme: ${codigo}`, {
     titulo: 'Tu código para entrar en Esme', destacado: codigo,
     frases: ['Escríbelo donde te lo pidieron, o entra directamente con el botón. Vale 10 minutos y una sola vez.'],

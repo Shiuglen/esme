@@ -13,6 +13,7 @@ import { ACTOR_LINEA, anotar, cuentasTocadasPor } from './cuentas/registro.ts'
 import { asegurarLlave, rotarLlave } from './cuentas/tokens.ts'
 import { cambiarEstado, cambiarPapel, comoSeGuarda, crearCreador, creadores, normalizarCorreo, PAPELES, porCorreo, type Cortado, type Papel, type Usuario } from './cuentas/usuarios.ts'
 import { uno } from './db/base.ts'
+import { carteroSmtp, cartas, servidorDe, sinSecretos } from './cuentas/cartero.ts'
 import { hacerCopia } from './copia.ts'
 import { limpiar } from './mantenimiento.ts'
 import { desescapar, opcion, t, type Linea } from './terminal.ts'
@@ -51,6 +52,8 @@ const AYUDA = t`El Faro de Esme
   faro copia --a <carpeta> [--sin-ficheros]     copia de seguridad en marcha (base sin la llave privada de los tokens,
                                                 secreto, llaves de versiones, instaladores)
   faro comprobar                                dice cómo está configurado, sin enseñar secretos
+  faro probar-correo --correo <c>               manda un correo de prueba con el SMTP de la configuración (sin abrir
+                                                la base) y dice si salió; si no, por qué, sin enseñar la contraseña
   faro comprobar --solo-config                  dice solo si la configuración vale, sin abrir la base (lo usa
                                                 desplegar.sh con el código nuevo antes de ponerlo)
 
@@ -353,6 +356,21 @@ function main(argv: string[]) {
         avisos: avisosDe(config),
       }))
       return
+    }
+    case 'probar-correo': {
+      if (!o.correo) return fallar(t`Falta --correo (a quién se manda el correo de prueba).`)
+      let config: Config
+      try { config = leerConfig(process.env) } catch (e) { return fallar(t`La configuración no vale: ${mensaje(e)}`) }
+      if (config.correo.modo !== 'smtp') return fallar(t`El correo va a la consola (FARO_CORREO=consola): no sale nada que probar. Para mandarlo de verdad, FARO_CORREO=smtp con FARO_SMTP_URL y FARO_REMITENTE.`)
+      const destino = normalizarCorreo(o.correo) ?? fallar(t`Ese correo no es válido: ${o.correo}`)
+      const { url, remitente } = config.correo
+      const servidor = servidorDe(url)
+      // El cartero se crea dentro de la promesa: si algo lanza al prepararlo, también pasa por sinSecretos y no sale
+      // como una excepción sin recoger, que Node imprime con todas sus propiedades (la URL entera, entre ellas).
+      return Promise.resolve()
+        .then(() => carteroSmtp(url, remitente).enviar(cartas.prueba(destino, config.url)))
+        .then(() => decir(t`Correo de prueba mandado a ${destino} desde ${remitente}, por ${servidor}. Míralo en su bandeja (y en el spam).`))
+        .catch((e: unknown) => fallar(t`El correo no salió (${servidor}): ${sinSecretos(mensaje(e), url)}`))
     }
     case undefined: case 'ayuda': case '--help': case '-h':
       return decir(AYUDA)

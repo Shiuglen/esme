@@ -73,7 +73,7 @@ NODE="$BASE/node/bin/node"
 # El Faro: se prepara al lado y se cambia de golpe (si npm falla, sigue el de antes).
 dice "preparando el Faro"
 rm -rf "$BASE/app.nuevo" && mkdir "$BASE/app.nuevo"
-tar -C "$FARO" -cf - package.json package-lock.json src desplegar/copia-noche.sh | tar -C "$BASE/app.nuevo" -xf -
+tar -C "$FARO" -cf - package.json package-lock.json src desplegar/copia-noche.sh desplegar/poner-correo.sh | tar -C "$BASE/app.nuevo" -xf -
 (cd "$BASE/app.nuevo" && PATH="$BASE/node/bin:$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund --update-notifier=false --loglevel=error)
 rm -rf "$BASE/app.viejo"; [ -d "$BASE/app" ] && mv "$BASE/app" "$BASE/app.viejo"; mv "$BASE/app.nuevo" "$BASE/app"; rm -rf "$BASE/app.viejo"
 
@@ -159,9 +159,16 @@ EOF
 cat > "$BASE/bin/esme-faro" <<EOF
 #!/usr/bin/env bash
 # La línea de órdenes del Faro de este PC, con su configuración (esme-faro ayuda). faro.env se lee como lo lee systemd,
-# línea a línea y sin ejecutar nada (un «Esme <hola@…>» en bash sería una redirección).
+# línea a línea y sin ejecutar nada (un «Esme <hola@…>» en bash sería una redirección). Con FARO_ENV se lee ese otro
+# fichero en su lugar: poner-correo.sh prueba así el correo nuevo antes de tocar faro.env.
 set -euo pipefail
-mapfile -t VARS < <(grep -E '^[A-Z][A-Z0-9_]*=' "$CONF/faro.env" | sed -E "s/^([A-Z0-9_]+)=[\"'](.*)[\"']\$/\\1=\\2/")
+ENV_FARO="\${FARO_ENV:-$CONF/faro.env}"
+# La lectura va por una sustitución de procesos, cuyo fallo no para el script: sin esto, un fichero que no se puede
+# leer daría una configuración vacía, y la orden correría con la de serie sin decir nada.
+[ -r "\$ENV_FARO" ] || { printf 'esme-faro: no puedo leer la configuración en %s.\n' "\$ENV_FARO" >&2; exit 1; }
+mapfile -t VARS < <(grep -E '^[A-Z][A-Z0-9_]*=' "\$ENV_FARO" | sed -E "s/^([A-Z0-9_]+)=[\"'](.*)[\"']\$/\\1=\\2/")
+# Cada VAR es «NOMBRE=valor», y export lo pone tal cual (shellcheck cree que se quería exportar la variable VAR).
+# shellcheck disable=SC2163
 for VAR in "\${VARS[@]}"; do export "\$VAR"; done
 export FARO_DATOS="$BASE/datos" FARO_PUERTO="$PUERTO" FARO_PROXY_CONFIABLE=1
 exec "$NODE" --disable-warning=ExperimentalWarning "$BASE/app/src/cli.ts" "\$@"

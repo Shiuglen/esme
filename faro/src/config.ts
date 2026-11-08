@@ -101,7 +101,24 @@ function leerCorreo(env: Record<string, string | undefined>, segura: boolean): C
     throw new Error('Con FARO_URL en https hay que decir cómo sale el correo. Pon FARO_CORREO=smtp, con FARO_SMTP_URL y FARO_REMITENTE. '
       + 'Sin eso, los códigos y los enlaces para entrar saldrían en el registro del servidor y no llegarían a nadie. Para un Faro de prueba, FARO_CORREO=consola.')
   }
-  return modo === 'smtp' ? { modo: 'smtp', url: req(env, 'FARO_SMTP_URL'), remitente: req(env, 'FARO_REMITENTE') } : { modo: 'consola' }
+  return modo === 'smtp' ? { modo: 'smtp', url: urlSmtp(req(env, 'FARO_SMTP_URL')), remitente: req(env, 'FARO_REMITENTE') } : { modo: 'consola' }
+}
+
+/** FARO_SMTP_URL tiene que leerse como dirección antes de dársela a nodemailer. Una contraseña con «#», «/» o «?» sin
+ *  cifrar parte la URL, y nodemailer lanza entonces un TypeError que lleva la URL entera dentro: al arrancar acabaría
+ *  en el registro del servidor, y en `faro probar-correo`, en la terminal. Por eso el motivo no repite nada de la URL.
+ *  Lo que se mira: que se lea, que sea smtp:// o smtps://, que tenga servidor y que la única «@» fuera de su sitio no
+ *  esté detrás (en la ruta, en la consulta o en un «#»): ahí solo llega cuando la contraseña lleva algo sin cifrar. */
+function urlSmtp(url: string): string {
+  const mal = (por: string) => new Error(`FARO_SMTP_URL no vale: ${por}. El usuario y la contraseña van cifrados para una URL: `
+    + '%40 en lugar de @, %23 en lugar de #, %2F en lugar de /, %3F en lugar de ?, %3A en lugar de : y %25 en lugar de %. '
+    + 'desplegar/poner-correo.sh la escribe así sola: te pide la contraseña y la cifra por ti.')
+  let u: URL
+  try { u = new URL(url) } catch { throw mal('no se lee como dirección (smtps://usuario:contraseña@servidor:465)') }
+  if (u.protocol !== 'smtp:' && u.protocol !== 'smtps:') throw mal('tiene que empezar por smtps:// (TLS de entrada) o por smtp://')
+  if (!u.hostname) throw mal('le falta el servidor de correo')
+  if (u.hash || `${u.pathname}${u.search}`.includes('@')) throw mal('la contraseña o el usuario llevan algo sin cifrar que parte la dirección')
+  return url
 }
 
 /** Lo que conviene saber al arrancar: la configuración vale, pero algo no es como en un Faro de verdad. */

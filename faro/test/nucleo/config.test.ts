@@ -66,6 +66,45 @@ describe('el correo (FARO_CORREO)', () => {
     expect(aviso).toMatch(/FARO_CORREO=smtp/)
   })
 
+  // Una contraseña con «#», «/» o «?» sin cifrar parte la URL. nodemailer lanza entonces un TypeError con la URL
+  // entera dentro (contraseña incluida), y Node lo imprime en la terminal o en el registro. Por eso la configuración no
+  // vale, y el motivo no repite nada de la URL.
+  it('una FARO_SMTP_URL que no se lee no vale, y el motivo no lleva nada de ella', () => {
+    const malas = [
+      'smtps://yo%40gmail.com:Secreta#123@smtp.gmail.com:465',  // no se lee
+      'smtps://yo%40gmail.com:Sec/reta123@smtp.gmail.com:465',
+      'smtps://yo%40gmail.com:Sec?reta123@smtp.gmail.com:465',
+      'smtps://yo%40gmail.com:123#abc@smtp.gmail.com:465',      // se lee, pero el servidor sería «yo%40gmail.com»
+      'smtps://yo%40gmail.com:12/xyz@smtp.gmail.com:465',
+      'smtps://yo%40gmail.com:12?xyz@smtp.gmail.com:465',
+      'https://yo%40gmail.com:Secreta123@smtp.gmail.com:465',    // otro protocolo
+      'smtps://',                                                // sin servidor
+      'smtps://yo%40gmail.com:Secreta123@smtp.gmail.com:465#x',  // nada va detrás de un «#»
+    ]
+    for (const mala of malas) {
+      let motivo = ''
+      try { leerConfig({ ...datos, ...smtp, FARO_URL: 'https://faro.esme.app', FARO_SMTP_URL: mala }) } catch (e) { motivo = (e as Error).message }
+      expect(motivo, mala).toMatch(/FARO_SMTP_URL/)
+      expect(motivo, mala).toMatch(/cifrad/)
+      expect(motivo, mala).toMatch(/%40/)
+      expect(motivo, mala).toMatch(/poner-correo\.sh/)
+      for (const trozo of ['Secreta', 'Sec/reta', 'Sec?reta', '123#abc', '12/xyz', '12?xyz', 'yo%40gmail', 'smtp.gmail.com']) {
+        expect(motivo, mala).not.toContain(trozo)
+      }
+    }
+  })
+
+  it('las FARO_SMTP_URL bien escritas valen tal cual: TLS de entrada, STARTTLS y un relé sin contraseña', () => {
+    for (const buena of [
+      'smtps://yo%40gmail.com:p%23ss%2Fw%3Fo%40rd@smtp.gmail.com:465',
+      'smtp://yo%40ejemplo.org:abc@smtp.ejemplo.org:587?requireTLS=true',
+      'smtp://localhost:25',
+    ]) {
+      const c = leerConfig({ ...datos, ...smtp, FARO_URL: 'https://faro.esme.app', FARO_SMTP_URL: buena })
+      expect(c.correo, buena).toEqual({ modo: 'smtp', url: buena, remitente: smtp.FARO_REMITENTE })
+    }
+  })
+
   it('en localhost, sin FARO_CORREO, la consola sigue siendo lo normal para probar', () => {
     const c = leerConfig({ ...datos, FARO_URL: 'http://localhost:8787' })
     expect(c.correo.modo).toBe('consola')
