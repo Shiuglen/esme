@@ -38,6 +38,9 @@ export const plantillaEnsayo = (): string | null => ensayo
 export const debeVerBienvenida = (vista: boolean, tareas: number) => !vista && tareas === 0
 export const leerBienvenida = (): boolean => leer('esme:bienvenida-v1') === 'vista'
 export const guardarBienvenida = () => guardar('esme:bienvenida-v1', 'vista')
+// Si la persona ya contestó a la pregunta del registro de la prueba (sí o «ahora no»): no se le vuelve a preguntar.
+export const leerRegistroRespondido = (): boolean => leer('esme:registro-prueba') === 'respondido'
+export const guardarRegistroRespondido = () => guardar('esme:registro-prueba', 'respondido')
 
 /** La capa del usuario sobre una plantilla (spec v1 §3b): lo que cambió, quitó o añadió del carácter de la plantilla. */
 export const leerCapa = (plantilla: string): CapaPlantilla => { const v = leer(`esme:capa:${plantilla}`); return v && typeof v === 'object' && !Array.isArray(v) ? (v as CapaPlantilla) : {} }
