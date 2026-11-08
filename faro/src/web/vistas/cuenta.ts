@@ -8,11 +8,15 @@ import { canalesDe, type Usuario } from '../../cuentas/usuarios.ts'
 import { ipAproximada } from '../http.ts'
 import { aviso, cabecera, fecha, hace, html, NOMBRE_CANAL, NOMBRE_METODO, NOMBRE_PRODUCTO, NOMBRE_SISTEMA, pagina, type H } from './plantilla.ts'
 
+/** Por qué no se añaden passkeys mientras el Faro vive en una dirección provisional (un *.ts.net, DuckDNS…). */
+export const PASSKEYS_PARADAS = 'Por ahora se entra con un código por correo. Las passkeys se encienden cuando el Faro tenga su dominio propio: así no tendrás que rehacerlas.'
+
 export type DatosCuenta = {
   usuario: Usuario
   sesionActual: string
   enModoSeguro: boolean
   passkeys: Passkey[]
+  passkeysActivas?: boolean   // false: el Faro vive en una dirección provisional y no se añaden passkeys
   identidades: IdentidadEnlazada[]
   proveedores: ProveedorId[]
   sesiones: Sesion[]
@@ -79,9 +83,11 @@ ${d.passkeys.length ? html`<ul class="lista">${d.passkeys.map((p) => html`<li cl
     <p class="letra-pequena">Añadida ${hace(p.creada_en, d.ahora)} · ${p.usada_en ? `usada ${hace(p.usada_en, d.ahora)}` : 'aún sin usar'}${p.respaldada ? ' · sincronizada en tus dispositivos' : ''}</p>
   </div>
   <form method="post" action="/cuenta/passkeys/${p.id}/borrar" data-confirmar="¿Borrar la passkey «${p.nombre}»? No podrás entrar con ella."><button class="boton boton-peligro boton-pequeno" type="submit">Borrar</button></form>
-</li>`)}</ul>` : html`<p class="vacio">Aún no tienes ninguna. Añade una y la próxima vez entras con tu huella, tu cara o el PIN de tu equipo.</p>`}
-<div class="fila-botones"><button class="boton boton-primario" type="button" data-passkey="anadir">Añadir una passkey</button></div>
-<p class="error-js" data-error hidden></p>
+</li>`)}</ul>` : d.passkeysActivas === false ? '' : html`<p class="vacio">Aún no tienes ninguna. Añade una y la próxima vez entras con tu huella, tu cara o el PIN de tu equipo.</p>`}
+${d.passkeysActivas === false
+  ? html`<p class="vacio">${PASSKEYS_PARADAS}</p>`
+  : html`<div class="fila-botones"><button class="boton boton-primario" type="button" data-passkey="anadir">Añadir una passkey</button></div>
+<p class="error-js" data-error hidden></p>`}
 <h3>Cuentas enlazadas</h3>
 ${d.identidades.length ? html`<p class="letra-pequena">Con cada una se entra sin código. Si no reconoces alguna, quítala.</p>` : ''}
 <ul class="lista">
@@ -104,7 +110,7 @@ function sesiones(d: DatosCuenta): H {
   const otras = d.sesiones.filter((s) => s.id !== d.sesionActual).length
   return html`<section id="sesiones" class="tarjeta">
 <h2>Dónde estás dentro</h2>
-<p class="entradilla-seccion">Cada navegador y cada Esme conectada. Si no reconoces una, ciérrala y añade una passkey.</p>
+<p class="entradilla-seccion">Cada navegador y cada Esme conectada. Si no reconoces una, ciérrala.</p>
 <ul class="lista">${d.sesiones.map((s) => html`<li class="fila">
   <span class="icono-sesion icono-${s.tipo}" aria-hidden="true"></span>
   <div class="fila-texto">

@@ -73,6 +73,7 @@ export const AVISOS: Record<string, { texto: string; tipo: 'bien' | 'mal' | 'inf
   guardado: { texto: 'Guardado.', tipo: 'bien' },
   'nombre-vacio': { texto: 'Ese nombre se queda en blanco: solo tenía espacios, comillas «» o caracteres que no se ven. Escribe uno con letras o números; no se ha cambiado nada.', tipo: 'mal' },
   bienvenida: { texto: 'Ya estás dentro. Añade una passkey para entrar sin códigos la próxima vez.', tipo: 'bien' },
+  dentro: { texto: 'Ya estás dentro. La próxima vez entras con un código que te llega al correo.', tipo: 'bien' },
   passkey: { texto: 'Passkey añadida: ya puedes entrar con ella.', tipo: 'bien' },
   'passkey-borrada': { texto: 'Passkey borrada.', tipo: 'info' },
   enlazada: { texto: 'Cuenta enlazada: ya puedes entrar con ella.', tipo: 'bien' },

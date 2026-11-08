@@ -10,6 +10,7 @@ export type Config = {
   url: string                 // origen público, sin barra final: https://faro.ejemplo.com
   origen: string
   rpId: string                // dominio para las passkeys
+  passkeys: boolean           // se pueden añadir passkeys: no mientras FARO_URL es una dirección provisional
   segura: boolean             // https (cookies Secure y __Host-, HSTS)
   nombre: string
   datos: string               // carpeta de datos (base, ficheros, llaves)
@@ -52,10 +53,14 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
   }
   const llavesVersiones = existsSync(rutaLlavesVersiones) ? leerPems(readFileSync(rutaLlavesVersiones, 'utf8')) : []
   const rpId = dominioDePasskeys(u.hostname, env.FARO_RP_ID)
+  // En una dirección provisional (un *.ts.net, DuckDNS…) una passkey se rehace al pasar al dominio propio: mientras,
+  // se entra con código por correo. FARO_PASSKEYS=si o =no manda sobre eso.
+  const pk = env.FARO_PASSKEYS?.trim().toLowerCase()
+  const passkeys = pk ? SI(pk) : !esDireccionProvisional(u.hostname)
   const puerto = Number(env.FARO_PUERTO ?? 8787)
   if (!Number.isInteger(puerto) || puerto < 1 || puerto > 65535) throw new Error('FARO_PUERTO no válido.')
   return {
-    url, origen: u.origin, rpId, segura: u.protocol === 'https:', nombre: env.FARO_NOMBRE ?? 'Esme',
+    url, origen: u.origin, rpId, passkeys, segura: u.protocol === 'https:', nombre: env.FARO_NOMBRE ?? 'Esme',
     datos, puerto, correo, google: prov('GOOGLE'), apple: leerApple(env), github: prov('GITHUB'), llavesVersiones, rutaLlavesVersiones,
     establePublico: SI(env.FARO_ESTABLE_PUBLICO), cuentaObligatoria: SI(env.FARO_CUENTA_OBLIGATORIA), proxyConfiable: SI(env.FARO_PROXY_CONFIABLE),
   }
@@ -129,6 +134,7 @@ export function avisosDe(c: Config): string[] {
       ? 'OJO: el correo va a la consola (FARO_CORREO=consola) y FARO_URL es https. Los códigos y los enlaces para entrar salen aquí, en el registro del servidor, y quien lo lea puede entrar como cualquiera, también como el creador. Vale para un Faro de prueba; para uno de verdad, FARO_CORREO=smtp.'
       : 'El correo va a la consola: los códigos y los enlaces para entrar salen aquí, no llegan a nadie.')
   }
+  if (!c.passkeys) avisos.push(`Passkeys paradas: ${c.url} es una dirección provisional y una passkey atada a ella se rehace al pasar al dominio propio. Se entra con código por correo; con el dominio se encienden solas (o FARO_PASSKEYS=si).`)
   if (!c.llavesVersiones.length) avisos.push('Sin llaves de versiones: no se podrá publicar ninguna versión (FARO_LLAVES_VERSIONES).')
   return avisos
 }
@@ -136,6 +142,12 @@ export function avisosDe(c: Config): string[] {
 // Los sufijos públicos que el Faro puede usar mientras no hay dominio propio: ahí una passkey no puede atarse más
 // arriba del nombre entero (el navegador lo rechaza), así que FARO_RP_ID no vale con ellos.
 const SUFIJOS_PUBLICOS = new Set(['ts.net', 'duckdns.org', 'trycloudflare.com', 'sslip.io', 'nip.io'])
+
+/** Una dirección prestada mientras no hay dominio propio: el nombre cuelga de uno de esos sufijos públicos. */
+export function esDireccionProvisional(nombre: string): boolean {
+  const n = nombre.toLowerCase().replace(/\.$/, '')
+  return [...SUFIJOS_PUBLICOS].some((s) => n === s || n.endsWith(`.${s}`))
+}
 
 /** A qué dominio quedan atadas las passkeys: el nombre de FARO_URL, o FARO_RP_ID si es un dominio que lo contiene
  * (FARO_URL=https://faro.esme.app con FARO_RP_ID=esme.app). Así el Faro puede cambiar de subdominio sin que nadie

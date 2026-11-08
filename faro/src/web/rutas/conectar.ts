@@ -63,7 +63,7 @@ export function rutasConectar(ctx: Ctx) {
     }
     return c.html(aprobar
       ? mensaje({ titulo: 'Esme conectada', antes: '', texto: 'Listo. Vuelve a Esme: en unos segundos verá tu cuenta. Ya puedes cerrar esta página. No salgas de tu cuenta hasta que Esme te diga que ha entrado: salir la desconecta.', tipo: 'bien', usuario: yo.usuario, destello: true })
-      : mensaje({ titulo: 'Rechazado', antes: '', texto: 'Ese dispositivo no entrará en tu cuenta. Si no lo pediste tú, añade una passkey y revisa dónde estás dentro.', tipo: 'info', usuario: yo.usuario, boton: { texto: 'Revisar mi cuenta', url: '/cuenta#sesiones' } }))
+      : mensaje({ titulo: 'Rechazado', antes: '', texto: 'Ese dispositivo no entrará en tu cuenta. Si no lo pediste tú, revisa dónde estás dentro.', tipo: 'info', usuario: yo.usuario, boton: { texto: 'Revisar mi cuenta', url: '/cuenta#sesiones' } }))
   })
 
   return r

@@ -167,6 +167,24 @@ describe('formularios de otros sitios', () => {
 })
 
 describe('passkeys', () => {
+  it('en una dirección provisional no se añaden passkeys ni se invita a hacerlo; se entra con código', async () => {
+    const f = montar({ config: { passkeys: false } })
+    const puerta = await (await f.navegador().get('/entrar')).text()
+    expect(puerta).not.toContain('Entrar con una passkey')
+    expect(puerta).not.toMatch(/o una passkey/)
+    expect(await (await f.navegador().get('/')).text()).not.toMatch(/Passkey/)
+    const n = f.navegador()
+    await n.entrarConCodigo(f, 'ana@ejemplo.com')
+    const cuenta = await (await n.get('/cuenta')).text()
+    expect(cuenta).not.toContain('Añadir una passkey')
+    expect(cuenta).toContain('se encienden cuando el Faro tenga su dominio propio')
+    for (const ruta of ['/cuenta/passkeys/opciones', '/cuenta/passkeys']) {
+      const r = await n.json(ruta, {})
+      expect(r.status, ruta).toBe(409)
+      expect(await r.json()).toMatchObject({ error: 'passkeys-paradas' })
+    }
+  })
+
   async function conPasskey() {
     const f = montar()
     const n = f.navegador()

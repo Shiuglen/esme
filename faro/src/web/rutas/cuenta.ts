@@ -25,7 +25,7 @@ export function rutasCuenta(ctx: Ctx) {
     const yo = c.get('yo')!
     return c.html(v.cuenta({
       usuario: yo.usuario, sesionActual: yo.sesion.id, enModoSeguro: enModoSeguro(ctx, yo.sesion),
-      passkeys: passkeysDe(ctx, yo.usuario.id), identidades: identidadesDe(ctx, yo.usuario.id), proveedores: activos(ctx),
+      passkeys: passkeysDe(ctx, yo.usuario.id), passkeysActivas: ctx.config.passkeys, identidades: identidadesDe(ctx, yo.usuario.id), proveedores: activos(ctx),
       sesiones: sesionesDe(ctx, yo.usuario.id), actividad: actividadDe(ctx, yo.usuario.id, 25), ahora: ctx.ahora(), aviso: avisoDe(c),
     }))
   })
@@ -37,13 +37,16 @@ export function rutasCuenta(ctx: Ctx) {
   })
 
   // ——— Passkeys ———
+  // En una dirección provisional no se añaden: una passkey atada a ella se rehace al pasar al dominio propio.
   r.post('/cuenta/passkeys/opciones', seguro, async (c) => {
+    if (!ctx.config.passkeys) return c.json({ error: 'passkeys-paradas', mensaje: v.PASSKEYS_PARADAS }, 409)
     // Cada llamada crea una ceremonia, y el alta es abierta: sin límite, cualquiera con una cuenta llenaba la tabla.
     if (!permitir(c, ctx, porIp(c, 'passkey-alta'), LIMITES.passkeyAltaPorIp)) return c.json({ error: 'demasiadas', mensaje: 'Demasiados intentos. Espera unos minutos.' }, 429)
     return c.json(await opcionesRegistro(ctx, c.get('yo')!.usuario))
   })
 
   r.post('/cuenta/passkeys', seguro, async (c) => {
+    if (!ctx.config.passkeys) return c.json({ error: 'passkeys-paradas', mensaje: v.PASSKEYS_PARADAS }, 409)
     const yo = c.get('yo')!
     const b = await json(c)
     if (!b) return c.json({ error: 'peticion', mensaje: 'Petición mal formada.' }, 400)
