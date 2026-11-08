@@ -27,6 +27,7 @@ import { declaradas, enjaular } from '../motores/jaula'
 import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
 import { mensajeTurno, turnosDe } from './turnos'
 import { SIN_OTRO_MOTOR } from '../donde-claves'
+import { claseDeFallo, type HechoTaller } from '../registro-prueba'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
 /** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
@@ -146,6 +147,7 @@ export class Taller {
   private readonly resolverMotor?: (id: string) => Promise<MotorElegido | null>
   private readonly siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>
   private readonly alAnotar?: (a: Anoto) => void
+  private readonly alHecho?: (h: HechoTaller) => void
   private readonly ahora: () => number
   private readonly esperas: number[]
   private readonly intervaloVigila: number
@@ -161,6 +163,8 @@ export class Taller {
     mente?: () => Mente | null
     resolverMotor?: (id: string) => Promise<MotorElegido | null>; siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>; alAnotar?: (a: Anoto) => void; ahora?: () => number; esperasReintento?: number[]
     vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number
+    /** Lo que le importa a la prueba de la v1 (registro-prueba.ts): lanzar, aplicar, deshacer, relevo y fallos, sin texto. */
+    alHecho?: (h: HechoTaller) => void
     /** El entorno del que la jaula parte (por defecto, el del proceso). Las pruebas lo fijan para no depender de la máquina. */
     entorno?: () => Record<string, string | undefined> }) {
     this.dir = o.dir
@@ -174,6 +178,7 @@ export class Taller {
     this.resolverMotor = o.resolverMotor
     this.siguienteMotor = o.siguienteMotor
     this.alAnotar = o.alAnotar
+    this.alHecho = o.alHecho
     this.ahora = o.ahora ?? Date.now
     this.esperas = o.esperasReintento ?? [8000, 20_000, 45_000]
     this.intervaloVigila = o.vigilarMs ?? MS_VIGILIA
@@ -277,6 +282,7 @@ export class Taller {
       try { mkdirSync(this.dir, { recursive: true }); writeFileSync(this.archivoTestigo(id), p.parche) } catch { /* queda en memoria */ }
     }
     this.registros.set(id, r)
+    if (!p.relevoDe) this.hecho({ tipo: 'lanzar', tarea: id, motor: p.motor.id })
     this.cambio(r, true)
     void this.ejecutar(r, encargo)
     return instantanea(tarea)
@@ -451,6 +457,7 @@ export class Taller {
       ...(parche.trim() ? { parche } : {}), ...(o.origen ? { origen: o.origen } : {}), ...(o.etiquetas?.length ? { etiquetas: o.etiquetas } : {}),
       ...(o.objetivo ? { objetivo: o.objetivo } : {}), ...(o.arena ? { arena: o.arena } : {}), ...(rol ? { rol } : {}) })
     r.tarea.relevoA = nueva.id
+    this.hecho({ tipo: 'relevo', tarea: nueva.id, de: o.id, motor: sig.id, como })
     this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · relevo ${como} a ${sig.nombre}` })
     this.cambio(r, true)
     return nueva
@@ -650,6 +657,7 @@ export class Taller {
     r.tarea.aplicada = { cuando: this.ahora(), modo: 'carpeta', ficheros }
     this.cambio(r, true)
     this.veredicto(r, true)
+    this.hecho({ tipo: 'aplicar', tarea: id, motor: r.tarea.motor, ficheros })
     return { ok: true, ficheros }
   }
 
@@ -661,6 +669,7 @@ export class Taller {
     try { parche = await readFile(this.archivoParche(id), 'utf8') } catch { return { ok: false, error: 'No se encuentra el parche aplicado: no se puede deshacer.' } }
     const res = await this.copias.aplicar(destino, parche, { inverso: true })
     if (!res.ok) return { ok: false, error: 'Tu carpeta ha cambiado en esos ficheros: no se deshizo nada.', ficheros: res.ficheros }
+    this.hecho({ tipo: 'deshacer', tarea: id, motor: r.tarea.motor })
     await rm(this.archivoParche(id), { force: true })
     r.tarea.aplicada = undefined
     this.cambio(r, true)
@@ -1153,8 +1162,14 @@ export class Taller {
   }
 
   // Guarda el evento en memoria y en el .jsonl, y lo emite.
+  /** Le cuenta un hecho a la prueba. Nunca rompe la tarea: el registro es un extra. */
+  private hecho(h: HechoTaller): void {
+    try { this.alHecho?.(h) } catch { /* el registro no manda */ }
+  }
+
   private registrar(r: Registro, e: EventoMotor): void {
     if (r.descartada || this.cerrado) return
+    if (e.tipo === 'fallo') this.hecho({ tipo: 'fallo', tarea: r.tarea.id, motor: r.tarea.motor, clase: claseDeFallo(e.mensaje) })
     // La hora: sin ella no se sabe en qué se fue el tiempo. Los trozos de texto y pensamiento, solo con un latido.
     const ahora = this.ahora()
     const trozo = e.tipo === 'texto' || e.tipo === 'pensamiento'
