@@ -14,9 +14,9 @@
 #   /usr/local/bin/esme-faro     la línea de órdenes:  sudo -u esme-faro esme-faro crear-creador --correo tú@…
 #   Caddy: <dominio> → 127.0.0.1:<puerto>, en un fichero propio importado una vez
 #
-# Antes de tocar nada, el código nuevo comprueba la configuración y Caddy la puerta nueva: si algo no vale, el Faro
-# que está en marcha sigue como estaba. Si el Faro nuevo no responde, o Caddy no toma la puerta al ponerla, vuelven
-# el código, la configuración, el servicio y la puerta de antes.
+# Antes de tocar nada, el código nuevo (con el Node nuevo, si cambia) comprueba la configuración y Caddy la puerta
+# nueva: si algo no vale, el Faro que está en marcha sigue como estaba. Si el Faro nuevo no responde, o Caddy no toma
+# la puerta al ponerla, vuelven el Node, el código, la configuración, el servicio y la puerta de antes.
 #
 # Es idempotente: lanzarlo otra vez actualiza el código; los datos no se tocan.
 set -euo pipefail
@@ -62,43 +62,47 @@ echo "· instalando en el servidor"
 "${SSH[@]}" "$DESTINO" "NODE_VERSION='$NODE_VERSION' NODE_SHA_X64='$NODE_SHA_X64' NODE_SHA_ARM64='$NODE_SHA_ARM64' PUERTO='$PUERTO' bash -s" <<'REMOTO'
 set -euo pipefail
 SUBIDA=/tmp/esme-faro-subida
-id esme-faro >/dev/null 2>&1 || sudo useradd --system --home /srv/esme-faro --shell /usr/sbin/nologin esme-faro
-sudo install -d -m 755 /opt/esme-faro
-sudo install -d -m 700 -o esme-faro -g esme-faro /srv/esme-faro
-sudo install -d -m 750 -o root -g esme-faro /etc/esme-faro
-sudo install -d -m 700 -o esme-faro -g esme-faro /var/backups/esme-faro
-
-# Node: el de nodejs.org, comprobado contra la huella que viaja en este script (no contra una que baja con él).
-case "$(uname -m)" in
-  x86_64) ARQ=x64; SHA="$NODE_SHA_X64" ;;
-  aarch64) ARQ=arm64; SHA="$NODE_SHA_ARM64" ;;
-  *) echo "arquitectura no soportada: $(uname -m)" >&2; exit 1 ;;
-esac
-if [ "$(/opt/esme-faro/node/bin/node --version 2>/dev/null)" != "v$NODE_VERSION" ]; then
-  TAR="node-v$NODE_VERSION-linux-$ARQ.tar.xz"
-  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/$TAR" -o "$SUBIDA/$TAR"
-  echo "$SHA  $SUBIDA/$TAR" | sha256sum -c --quiet -
-  sudo rm -rf /opt/esme-faro/node.nuevo && sudo mkdir /opt/esme-faro/node.nuevo
-  sudo tar -C /opt/esme-faro/node.nuevo --strip-components=1 -xJf "$SUBIDA/$TAR"
-  sudo rm -rf /opt/esme-faro/node && sudo mv /opt/esme-faro/node.nuevo /opt/esme-faro/node
-fi
-NODE=/opt/esme-faro/node/bin/node
-
-# Lo que se prepara al lado se borra al salir, salga bien o mal: el código nuevo que no llegó a ponerse, los
-# temporales de Caddy, la configuración de antes (lleva secretos) y lo subido.
+# Lo que se prepara al lado se borra al salir, salga bien o mal, desde el primer paso que puede fallar: lo subido (la
+# configuración lleva secretos), el Node y el código nuevos que no llegaron a ponerse, los temporales de Caddy y la
+# configuración de antes (lleva secretos).
 ANTES=""
 limpiar() {
-  sudo rm -rf /opt/esme-faro/app.nuevo || true
+  sudo rm -rf /opt/esme-faro/node.nuevo /opt/esme-faro/app.nuevo || true
   sudo rm -f /etc/caddy/.esme-faro.* 2>/dev/null || true
   [ -z "$ANTES" ] || sudo rm -rf "$ANTES" || true
   rm -rf "$SUBIDA" || true
 }
 trap limpiar EXIT
 
+id esme-faro >/dev/null 2>&1 || sudo useradd --system --home /srv/esme-faro --shell /usr/sbin/nologin esme-faro
+sudo install -d -m 755 /opt/esme-faro
+sudo install -d -m 700 -o esme-faro -g esme-faro /srv/esme-faro
+sudo install -d -m 750 -o root -g esme-faro /etc/esme-faro
+sudo install -d -m 700 -o esme-faro -g esme-faro /var/backups/esme-faro
+
+# Node: el de nodejs.org, comprobado contra la huella que viaja en este script (no contra una que baja con él). Si
+# cambia de versión, el nuevo se prepara al lado (node.nuevo) y las comprobaciones corren con él; se pone junto con el
+# código, cuando han pasado, y si luego hay que volver atrás vuelve también el de antes.
+case "$(uname -m)" in
+  x86_64) ARQ=x64; SHA="$NODE_SHA_X64" ;;
+  aarch64) ARQ=arm64; SHA="$NODE_SHA_ARM64" ;;
+  *) echo "arquitectura no soportada: $(uname -m)" >&2; exit 1 ;;
+esac
+NODE=/opt/esme-faro/node/bin/node   # el que usan el servicio y la línea de órdenes
+NODE_BIN=/opt/esme-faro/node/bin    # el de las comprobaciones: el nuevo, si lo hay
+if [ "$("$NODE" --version 2>/dev/null)" != "v$NODE_VERSION" ]; then
+  TAR="node-v$NODE_VERSION-linux-$ARQ.tar.xz"
+  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/$TAR" -o "$SUBIDA/$TAR"
+  echo "$SHA  $SUBIDA/$TAR" | sha256sum -c --quiet -
+  sudo rm -rf /opt/esme-faro/node.nuevo && sudo mkdir /opt/esme-faro/node.nuevo
+  sudo tar -C /opt/esme-faro/node.nuevo --strip-components=1 -xJf "$SUBIDA/$TAR"
+  NODE_BIN=/opt/esme-faro/node.nuevo/bin
+fi
+
 # El código nuevo se prepara al lado: si npm falla, o si no acepta la configuración, sigue el de antes.
 sudo rm -rf /opt/esme-faro/app.nuevo && sudo mkdir /opt/esme-faro/app.nuevo
 sudo tar -C /opt/esme-faro/app.nuevo -xzf "$SUBIDA/faro.tar.gz"
-(cd /opt/esme-faro/app.nuevo && sudo env PATH="/opt/esme-faro/node/bin:$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund --update-notifier=false --loglevel=error)
+(cd /opt/esme-faro/app.nuevo && sudo env PATH="$NODE_BIN:$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund --update-notifier=false --loglevel=error)
 sudo chown -R root:root /opt/esme-faro/app.nuevo && sudo chmod -R go-w /opt/esme-faro/app.nuevo
 
 # La configuración que va a valer: la subida, o la que ya hay. /etc/esme-faro es 0750 root:esme-faro, así que se mira
@@ -115,7 +119,7 @@ DOMINIO="$(sudo sed -n 's/^FARO_URL=["'"'"']\{0,1\}https:\/\/\([a-z0-9.-]*\).*/\
 ENTORNO="FARO_DATOS=/srv/esme-faro FARO_PUERTO=$PUERTO FARO_HOST=127.0.0.1 FARO_PROXY_CONFIABLE=1 NODE_ENV=production"
 if ! COMPROBADA="$(sudo systemd-run --quiet --collect --pipe --wait -p User=esme-faro -p Group=esme-faro \
     -p "EnvironmentFile=$ENV_NUEVO" -p "Environment=$ENTORNO" \
-    "$NODE" --disable-warning=ExperimentalWarning /opt/esme-faro/app.nuevo/src/cli.ts comprobar --solo-config 2>&1)"; then
+    "$NODE_BIN/node" --disable-warning=ExperimentalWarning /opt/esme-faro/app.nuevo/src/cli.ts comprobar --solo-config 2>&1)"; then
   printf '%s\n' "$COMPROBADA" >&2
   echo "El Faro sigue como estaba: no se ha tocado nada." >&2
   exit 1
@@ -149,14 +153,18 @@ if [ -n "$CADDY" ]; then
   fi
 fi
 
-# Ahora sí: lo de antes se guarda (el código en app.antes; la configuración, el servicio y la línea de órdenes en una
-# carpeta solo de root que se borra al acabar), y se pone lo nuevo.
+# Ahora sí: lo de antes se guarda (el código en app.antes y, si cambia, el Node en node.antes; la configuración, el
+# servicio y la línea de órdenes en una carpeta solo de root que se borra al acabar), y se pone lo nuevo.
 ANTES="$(sudo mktemp -d /etc/esme-faro/.antes.XXXXXX)"
 for f in /etc/esme-faro/faro.env /etc/systemd/system/esme-faro.service /usr/local/bin/esme-faro; do
   if sudo test -f "$f"; then sudo cp -p "$f" "$ANTES/${f##*/}"; fi
 done
-sudo rm -rf /opt/esme-faro/app.antes && { [ ! -d /opt/esme-faro/app ] || sudo mv /opt/esme-faro/app /opt/esme-faro/app.antes; }
+sudo rm -rf /opt/esme-faro/app.antes /opt/esme-faro/node.antes && { [ ! -d /opt/esme-faro/app ] || sudo mv /opt/esme-faro/app /opt/esme-faro/app.antes; }
 sudo mv /opt/esme-faro/app.nuevo /opt/esme-faro/app
+if [ -d /opt/esme-faro/node.nuevo ]; then
+  { [ ! -d /opt/esme-faro/node ] || sudo mv /opt/esme-faro/node /opt/esme-faro/node.antes; }
+  sudo mv /opt/esme-faro/node.nuevo /opt/esme-faro/node
+fi
 if [ "$ENV_NUEVO" != /etc/esme-faro/faro.env ]; then sudo install -m 640 -o root -g esme-faro "$ENV_NUEVO" /etc/esme-faro/faro.env; fi
 sudo chown -R root:root /opt/esme-faro && sudo chmod -R go-w /opt/esme-faro
 
@@ -253,20 +261,27 @@ UNIT
 sudo systemctl daemon-reload
 sudo systemctl enable --now esme-faro-copia.timer >/dev/null
 
-responde() { curl -fs "http://127.0.0.1:$PUERTO/salud" >/dev/null; }
-esperar() { for i in $(seq 1 30); do responde && return 0; sleep 1; done; responde; }
-# Vuelven el código, la configuración, el servicio y la línea de órdenes de antes, y se dice si el Faro de antes responde.
+# ¿Responde el Faro en ese puerto (el de este despliegue, si no se dice otro)?
+responde() { curl -fs "http://127.0.0.1:${1:-$PUERTO}/salud" >/dev/null; }
+esperar() { for i in $(seq 1 30); do responde "$@" && return 0; sleep 1; done; responde "$@"; }
+# Vuelven el Node, el código, la configuración, el servicio y la línea de órdenes de antes, y se dice si el Faro de
+# antes responde.
 volver_atras() {
   if ! sudo test -d /opt/esme-faro/app.antes; then
     echo "No había un Faro de antes al que volver: se queda el nuevo." >&2
     return 0
   fi
   sudo rm -rf /opt/esme-faro/app && sudo mv /opt/esme-faro/app.antes /opt/esme-faro/app
+  # La unidad de antes apunta a la misma ruta de Node: sin esto, el Faro de antes arrancaría con el Node nuevo.
+  if [ -d /opt/esme-faro/node.antes ]; then sudo rm -rf /opt/esme-faro/node && sudo mv /opt/esme-faro/node.antes /opt/esme-faro/node; fi
   if sudo test -f "$ANTES/faro.env"; then sudo cp -p "$ANTES/faro.env" /etc/esme-faro/faro.env; fi
   if sudo test -f "$ANTES/esme-faro.service"; then sudo cp -p "$ANTES/esme-faro.service" /etc/systemd/system/esme-faro.service; fi
   if sudo test -f "$ANTES/esme-faro"; then sudo cp -p "$ANTES/esme-faro" /usr/local/bin/esme-faro; fi
+  # El Faro de antes escucha en el puerto de su unidad: con --puerto, el de este despliegue es otro.
+  local puerto=""
+  if sudo test -f "$ANTES/esme-faro.service"; then puerto="$(sudo sed -n 's/^Environment=.*FARO_PUERTO=\([0-9][0-9]*\).*/\1/p' "$ANTES/esme-faro.service" | tail -1)"; fi
   sudo systemctl daemon-reload && sudo systemctl restart esme-faro
-  if esperar; then echo "Hecho: el Faro de antes vuelve a responder." >&2
+  if esperar "${puerto:-$PUERTO}"; then echo "Hecho: el Faro de antes vuelve a responder." >&2
   else echo "Ojo: el Faro de antes tampoco responde. Mira «sudo journalctl -u esme-faro»." >&2; fi
 }
 
