@@ -10,7 +10,7 @@ import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
-import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, SIN_SALIDA_MS } from './fallos'
+import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
@@ -949,7 +949,16 @@ export class Taller {
       await this.punto(r, t.turnos)
       // La negativa, con palabras o por el motivo del ACP: no es un éxito (el motor pudo y no quiso) ni «lista».
       const negado = motivo === 'refusal' || (motivo === 'end_turn' && esNegativaTexto(r.textoUltimo))
-      if (negado) {
+      // El límite dicho con palabras («You've hit your limit · resets 5pm») tampoco es «lista»: es el error que el
+      // adaptador no lanzó, y el relevo sigue con otro motor igual que si lo hubiera lanzado (B-13).
+      const sinSalida = !negado && motivo === 'end_turn' ? sinSalidaEnTexto(r.textoUltimo) : null
+      if (sinSalida) {
+        t.estado = 'error'; t.error = sinSalida
+        if (!r.cancelado) void this.relevoAutomatico(r, sinSalida)
+        this.registrar(r, { tipo: 'fallo', mensaje: t.error })
+        r.sesion?.cerrar(); r.sesion = undefined
+        void this.aprenderEquipo()
+      } else if (negado) {
         t.estado = 'error'
         t.error = motivo === 'refusal' ? `${t.motorNombre} se negó a hacer el encargo` : `${t.motorNombre} se negó a hacerlo`
         this.registrar(r, { tipo: 'fallo', mensaje: t.error })
