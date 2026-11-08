@@ -11,7 +11,11 @@
 // - CLAVES_VERSIONES: la llave de versiones (spec 2026-10-31-esme-dev-y-faro §5), propia: ni la de licencias ni la de la
 //   Tienda. La app solo instala una versión que firmó una de estas. La rellena `node scripts/esme-versiones.mjs llaves`
 //   (que enseña la pública); varias a la vez para poder rotar. Vacía = actualizaciones apagadas (estado «sin-llave»).
-export const CLAVES_VERSIONES: string[] = []
+export const CLAVES_VERSIONES: string[] = [
+`-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAbLw5okcofofNDdRfWfFUpfjazYmZjNcQ8aL3cqdGo5k=
+-----END PUBLIC KEY-----`,
+]
 
 export const CLAVE_LICENCIA = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA3k4rgijL+T8EtKrRHyAwQ4VZL5zvoVsXSIyXhqFd280=
