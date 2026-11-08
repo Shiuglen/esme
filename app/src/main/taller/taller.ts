@@ -11,7 +11,7 @@ import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
-import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
+import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
 import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
@@ -99,6 +99,7 @@ type Registro = {
   usoEscrito?: { entrada: number; salida: number; pensamiento: number; contexto: number; coste?: number }   // lo que ya llegó al Uso: los turnos anotan su delta
   usoMotor?: Estado   // lo último que reportó el motor y en qué idioma habla: el delta sale de ahí
   textoUltimo?: string   // el último mensaje del motor del turno (los trozos del ACP se juntan): aquí mira la negativa
+  denegados?: string[]   // los permisos a los que dijiste que no en este turno: si los hay, el turno no terminó
   conContexto?: boolean   // el mensaje de este turno ya lleva el encargo (primer turno o reanudación): al reabrir no hace falta
   parcheInicial?: string   // el trabajo heredado (el testigo del parlamento): se aplica en la copia ANTES de encender al motor
   correccion?: string   // steering en caliente: lo que el creador corrigió mientras el motor trabajaba (varias se suman)
@@ -506,8 +507,10 @@ export class Taller {
     r.resolverPermiso = undefined
     // Tu respuesta y lo que te esperó, a la traza. 'cancelar' no la diste tú (parar, o llegó otro permiso): no se anota.
     const p = r.tarea.permiso
+    const concedido = !!p?.opciones.find((o) => o.id === opcion)?.tipo.startsWith('allow')
     if (p && opcion !== 'cancelar') this.registrar(r, { tipo: 'permiso', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}),
-      concedido: !!p.opciones.find((o) => o.id === opcion)?.tipo.startsWith('allow'), ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
+      concedido, ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
+    if (p && opcion !== 'cancelar' && !concedido) (r.denegados ??= []).push(p.titulo)
     r.tarea.permiso = null
     if (r.tarea.estado === 'esperando') r.tarea.estado = 'trabajando'
     this.cambio(r, true)
@@ -995,7 +998,7 @@ export class Taller {
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
-      r.textoUltimo = ''
+      r.textoUltimo = ''; r.denegados = []
       r.enTurno = true
       const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
       if (r.descartada || this.cerrado) return
@@ -1023,6 +1026,11 @@ export class Taller {
         this.registrar(r, { tipo: 'fallo', mensaje: t.error })
         r.sesion?.cerrar(); r.sesion = undefined
         void this.aprenderEquipo()   // lo que se niega también es una lección para el equipo
+      } else if (motivo === 'end_turn' && r.denegados?.length) {
+        // Le dijiste que no a algo y el motor acabó el turno: no terminó lo que se le pidió, y «lista» mentiría. Tampoco
+        // es un fallo del motor (fallos.ts no lo cuenta) y la sesión sigue viva: contestarle continúa la misma conversación.
+        t.estado = 'error'; t.error = noTermino(r.denegados)
+        this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       } else {
         // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
         t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'

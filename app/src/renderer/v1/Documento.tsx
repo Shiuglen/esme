@@ -1,5 +1,6 @@
 // Un asunto abierto en Oficio: el documento de la tarea (v1/documento.ts), con lo que espera tu decisión arriba, los
 // ficheros que tocó y un cuadro para responder o encargarle algo más. Para revisar un diff línea a línea, el Taller.
+import { denegadoPorTi } from '../../main/taller/fallos'
 import { ArrowUp, ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Markdown } from '../chat/Markdown'
@@ -59,7 +60,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
             ))}
             {t.estado !== 'esperando' && (
               <button type="button" onClick={() => onTaller(t.id)} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">
-                {t.estado === 'lista' ? 'Revisar y aplicar' : 'Ver quién puede seguir'}
+                {t.estado === 'lista' ? 'Revisar y aplicar' : t.error && denegadoPorTi(t.error) ? 'Revisar lo que hizo' : 'Ver quién puede seguir'}
               </button>
             )}
           </div>
