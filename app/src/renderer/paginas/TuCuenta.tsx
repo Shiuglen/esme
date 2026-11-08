@@ -165,7 +165,8 @@ export function Esperando({ v, abierto, rotulo = true, onCodigo }: {
   }
   if (v.via === 'navegador') {
     // Con un clic no hay nada que copiar ni que escribir: qué pulsar allí y en qué Faro (su nombre a la vista, para
-    // comprobar que el navegador está en el tuyo), cuánto queda, y el resto en una fila callada.
+    // comprobar que el navegador está en el tuyo), cuánto queda, y el resto en una fila callada. Copiar la dirección
+    // solo hace falta si el navegador no se abrió: con él abierto, «Abrir otra vez» y «Usar un código» ya lo cubren.
     const host = (() => { try { return new URL(v.url).host } catch { return hostDe(v.url) } })()
     const quieto = 'inline-flex items-center gap-1.5 text-[13px] text-texto-3 underline decoration-linea underline-offset-4 transition-colors hover:text-texto'
     return (
@@ -181,7 +182,6 @@ export function Esperando({ v, abierto, rotulo = true, onCodigo }: {
         <Baliza texto={`Esperando a que pulses «Entrar en Esme» · ${quedan(v.caduca, ahora)}`} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {abierto && <button type="button" onClick={() => abrir('conectar')} className={quieto}>Abrir otra vez</button>}
-          {abierto && <button type="button" onClick={() => copiar(v.url, 'dirección')} className={quieto}>Copiar la dirección</button>}
           {onCodigo && <button type="button" onClick={onCodigo} title="Si el navegador está en otro equipo, o este no deja volver a Esme" className={quieto}>Usar un código</button>}
           <button type="button" onClick={() => { void faro.cuenta.cancelar() }} className={quieto}>Cancelar</button>
         </div>
