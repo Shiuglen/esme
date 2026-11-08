@@ -42,7 +42,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           </span>
         ))}
         <input value={nueva} onChange={(e) => setNueva(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') anadir() }} aria-label="Añadir una etiqueta"
-          placeholder={etiquetas.length ? '+ etiqueta' : '+ añade una etiqueta'} className="w-32 bg-transparent font-mono text-[12px] text-texto-2 outline-none placeholder:text-texto-3" />
+          placeholder={etiquetas.length ? '+ etiqueta' : '+ añade una etiqueta'} className="w-44 bg-transparent font-mono text-[12px] text-texto-2 outline-none placeholder:text-texto-3" />
       </div>
 
       {/* lo que espera tu decisión, arriba y con sus botones de verdad */}
