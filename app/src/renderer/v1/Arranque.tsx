@@ -13,6 +13,7 @@ import { eleccionArranque, siguiente, type Fase } from './arranque-logica'
 import { leerPropuesta } from './plantilla-propuesta'
 import { guardarBienvenida, guardarPlantilla } from './interfaz'
 import { Personaje } from './Personaje'
+import { UsarClaude } from './UsarClaude'
 import type { PlantillaCasa } from './plantillas-casa'
 import { DONDE_CLAVES } from '../../main/donde-claves'
 
@@ -136,6 +137,7 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
             {carpeta && <LineaCarpeta carpeta={carpeta} bloqueada={encargada || envio === 'enviando'} />}
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} aria-label="La primera tarea"
               className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
+            {escritorio && motores !== null && motores > 0 && !encargada && <UsarClaude soloSiFaltaEntrar />}
             {motores === null ? (
               <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto-2"><LoaderCircle className="size-4 animate-spin" />Mirando qué motores tienes…</p>
             ) : motores === 0 && !escritorio ? (
@@ -145,8 +147,10 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
               </div>
             ) : motores === 0 ? (
               <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún motor que pueda trabajar. Pega la clave de un proveedor en {DONDE_CLAVES} y trabaja Esme misma, o instala un agente desde la Tienda (cada agente pide entrar en su cuenta).</p>
-                <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Pegar una clave</button>
+                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún motor que pueda trabajar. Si pagas Claude, úsalo aquí:</p>
+                <UsarClaude />
+                <p className="m-0 text-[13.5px] text-texto-2">O pega la clave de un proveedor en {DONDE_CLAVES} y trabaja Esme misma, o instala un agente desde la Tienda (cada agente pide entrar en su cuenta).</p>
+                <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Pegar una clave</button>
                   <button type="button" onClick={onTienda} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Ir a la Tienda</button>
                   <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
               </div>
