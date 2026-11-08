@@ -336,7 +336,8 @@ export function App() {
   // La carpeta de trabajo (una para toda la app): lo que se encarga desde Oficio, la paleta o el Lienzo trabaja en una
   // copia aislada de ella; sin ella, en una carpeta nueva y vacía.
   const [carpetaTrabajo, setCarpetaTrabajo] = useCarpetaDeTrabajo()
-  const carpetaOficio = { ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }
+  // memoizada: Oficio memoiza su muesca y una carpeta nueva en cada pintado la repintaría con cada lote del streaming
+  const carpetaOficio = useMemo(() => ({ ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }), [carpetaTrabajo, setCarpetaTrabajo])
   const encargar = async (t: string, etiquetas?: string[]): Promise<ResultadoEncargo> => {
     const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo)
     if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', // en Oficio, «Ver» abre el documento de la tarea recién encargada (ir('taller') solo mueve la interfaz clásica: no hacía nada)
