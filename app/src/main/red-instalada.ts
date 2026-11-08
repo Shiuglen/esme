@@ -3,5 +3,8 @@
 import { app } from 'electron'
 import { join } from 'node:path'
 import { anotarEn, instalarRedDeErrores } from './red-de-errores'
+import { registroDeLaPrueba } from './ipc-prueba'
 
-instalarRedDeErrores(process, anotarEn(join(app.getPath('userData'), 'registro')))
+// y al registro de la prueba, si el probador lo encendió: que la app falló, sin el mensaje (registro-prueba.ts)
+const anotar = anotarEn(join(app.getPath('userData'), 'registro'))
+instalarRedDeErrores(process, (texto) => { anotar(texto); registroDeLaPrueba().anotar({ tipo: 'fallo', clase: 'app' }) })
