@@ -282,4 +282,9 @@ export const MIGRACIONES: string[] = [
   );
   create index autorizaciones_usuario on autorizaciones(usuario_id);
   `,
+  // 9: por qué no entró una Esme que se aprobó. 'sesion-cerrada': la sesión web que la aprobó se cerró antes de que la
+  // Esme recogiera la suya. Sigue siendo un «no» para la app, pero no un «dijiste que no»: así lo puede contar.
+  `
+  alter table dispositivos_pendientes add column motivo text;
+  `,
 ]

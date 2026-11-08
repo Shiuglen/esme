@@ -197,7 +197,9 @@ dispositivo siguen RFC 8628/6749: `{"error": "authorization_pending" | "slow_dow
  "verification_uri_complete": "https://faro/conectar?codigo=BCDF-GHJK", "expires_in": 600, "interval": 5}
 ```
 **Sondear** — `POST /v1/dispositivo/token` `{"grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-"device_code": "…"}` → 200 `Tokens` o 400 con el error de RFC 8628.
+"device_code": "…"}` → 200 `Tokens` o 400 con el error de RFC 8628. Si se aprobó pero la sesión del navegador que
+lo aprobó se cerró antes de que Esme entrara, el `access_denied` lleva además `"motivo": "sesion-cerrada"` (no fue un
+«no»: hay que volver a conectarla).
 
 **Refrescar** — `POST /v1/token` `{"grant_type": "refresh_token", "refresh_token": "…"}` → 200 `Tokens` (el refresco
 viejo deja de valer) o 400 `invalid_grant`.
