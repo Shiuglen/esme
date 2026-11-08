@@ -1,4 +1,5 @@
 // Proceso principal: lanza el cerebro, abre la ventana y conecta chat, claves y terminales con la interfaz.
+import './red-instalada'   // la primera: lo que falle a partir de aquí se cuenta en vez de congelar la app
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, shell, Tray, utilityProcess, type UtilityProcess } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
