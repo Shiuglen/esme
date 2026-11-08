@@ -51,6 +51,8 @@ const AYUDA = t`El Faro de Esme
   faro copia --a <carpeta> [--sin-ficheros]     copia de seguridad en marcha (base sin la llave privada de los tokens,
                                                 secreto, llaves de versiones, instaladores)
   faro comprobar                                dice cómo está configurado, sin enseñar secretos
+  faro comprobar --solo-config                  dice solo si la configuración vale, sin abrir la base (lo usa
+                                                desplegar.sh con el código nuevo antes de ponerlo)
 
   Lo invisible o de control que traiga un correo o un nombre sale escrito, como \\u{202e}. Un correo escrito así
   también vale en --correo: es como se encuentra una cuenta de antes cuyo correo hoy no se aceptaría.
@@ -207,7 +209,7 @@ function iniciar() {
   process.on('SIGINT', () => cerrar('SIGINT'))
 }
 
-const leerOpciones = (args: string[]) => parseArgs({ args, options: { correo: { type: 'string' }, nombre: { type: 'string' }, papel: { type: 'string' }, a: { type: 'string' }, 'sin-ficheros': { type: 'boolean' }, comprometida: { type: 'boolean' }, 'quitar-accesos': { type: 'boolean' }, 'conservar-accesos': { type: 'boolean' } }, strict: true }).values
+const leerOpciones = (args: string[]) => parseArgs({ args, options: { correo: { type: 'string' }, nombre: { type: 'string' }, papel: { type: 'string' }, a: { type: 'string' }, 'sin-ficheros': { type: 'boolean' }, comprometida: { type: 'boolean' }, 'quitar-accesos': { type: 'boolean' }, 'conservar-accesos': { type: 'boolean' }, 'solo-config': { type: 'boolean' } }, strict: true }).values
 
 function main(argv: string[]) {
   const [orden, ...resto] = argv
@@ -333,6 +335,10 @@ function main(argv: string[]) {
         .finally(() => ctx.db.close())
     }
     case 'comprobar': {
+      if (o['solo-config']) {
+        try { leerConfig(process.env) } catch (e) { return fallar(t`La configuración no vale: ${mensaje(e)}`) }
+        return decir(t`La configuración vale.`)
+      }
       const { config } = contexto()
       decir(...lineasDe({
         url: config.url, rpId: config.rpId, segura: config.segura, datos: config.datos, puerto: config.puerto,
