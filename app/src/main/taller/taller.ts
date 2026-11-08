@@ -1,4 +1,5 @@
 // Runtime del Taller: tareas con motores ACP, cada una en su copia aislada, con permisos, uso, cambios y persistencia.
+import { tituloDe } from './titulo'
 import { normalizarEtiquetas } from './etiquetas'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { createHash, randomBytes } from 'node:crypto'
@@ -256,7 +257,7 @@ export class Taller {
   crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[] }): Tarea {
     let id = nuevoId()
     while (this.registros.has(id)) id = nuevoId()
-    const titulo = (p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 120)
+    const titulo = tituloDe(p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '')
     // El oficio va delante del encargo: el motor sabe de entrada para qué está trabajando.
     const encargo = textoConRol(p.texto, p.rol)
     const tarea: Tarea = { id, titulo, texto: encargo, motor: p.motor.id, motorNombre: p.motor.nombre, carpeta: p.carpeta, ...(p.arena ? { arena: p.arena } : {}),

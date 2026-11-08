@@ -1,6 +1,6 @@
 // En Oficio, Ctrl+, y la paleta («Ir a › Ajustes») no hacían nada: hablaban en los lugares de la interfaz clásica.
 import { describe, expect, it } from 'vitest'
-import { destinoEnOficio, lugaresEnOficio } from './ir-oficio'
+import { destinoEnOficio, lugaresEnOficio, seccionAlAbrir } from './ir-oficio'
 
 const conMemoria = [{ id: 'hoy' }, { id: 'mente', vista: 'esme.memoria' }, { id: 'escritos', vista: 'esme.tareas' }]
 
@@ -24,5 +24,19 @@ describe('ir a un lugar clásico estando en Oficio', () => {
   it('lo que Oficio no tiene no se ofrece en la paleta', () => {
     expect(lugaresEnOficio(conMemoria)).toEqual(['taller', 'memoria', 'tienda', 'ajustes'])
     expect(lugaresEnOficio([])).toEqual(['taller', 'tienda', 'ajustes'])
+  })
+})
+
+// «Revisar y aplicar» no hacía nada (8-nov): pedía a la app enfocar la tarea, que es lo mismo que «abrirla», y el
+// documento se volvía a abrir encima del Taller.
+describe('abrir una tarea desde Oficio', () => {
+  it('abrirla lleva a su documento', () => {
+    expect(seccionAlAbrir('t1', null)).toBe('__doc')
+  })
+  it('«Revisar y aplicar» lleva al Taller, no de vuelta al documento', () => {
+    expect(seccionAlAbrir('t1', 't1')).toBe('__tarea')
+  })
+  it('si luego se abre otra tarea, vuelve a ser su documento', () => {
+    expect(seccionAlAbrir('t2', 't1')).toBe('__doc')
   })
 })
