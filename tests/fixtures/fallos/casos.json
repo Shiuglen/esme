@@ -20,5 +20,14 @@
   {"motivo": "No authentication method selected.", "cuenta": false},
   {"motivo": "Gemini API key is missing or not configured.", "cuenta": false},
   {"motivo": "请求过多429", "cuenta": false, "nota": "\\b de JavaScript solo mira ASCII: el 429 pegado a otra escritura sigue siendo el límite de ritmo"},
-  {"motivo": "LA SESIÓN DEL MOTOR ESTÁ CERRADA.", "cuenta": false, "nota": "mayúsculas con tilde: /i de JavaScript las iguala"}
+  {"motivo": "LA SESIÓN DEL MOTOR ESTÁ CERRADA.", "cuenta": false, "nota": "mayúsculas con tilde: /i de JavaScript las iguala"},
+  {"motivo": "You've hit your usage limit. Upgrade to Pro (https://openai.com/chatgpt/pricing) or try again at 5:22 PM.", "cuenta": false},
+  {"motivo": "5-hour limit reached ∙ resets 5pm", "cuenta": false},
+  {"motivo": "Quota exceeded. Check your plan and billing details.", "cuenta": false},
+  {"motivo": "This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1233.", "cuenta": false},
+  {"motivo": "OAuth token has expired. Please obtain a new token or refresh your existing token.", "cuenta": false},
+  {"motivo": "No auth credentials found", "cuenta": false},
+  {"motivo": "Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.", "cuenta": false},
+  {"motivo": "API key not valid. Please pass a valid API key.", "cuenta": false},
+  {"motivo": "Invalid API key · Please run /login", "cuenta": false}
 ]

@@ -1,4 +1,4 @@
-import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
+import { claveRechazada, cuotaAgotada, necesitaSesion } from '../taller/fallos'
 import { gratisDeOtroProveedor } from '../taller/gratis'
 import { enjaular } from './jaula'
 // Cliente ACP sobre stdio (ClientSideConnection del SDK): abre un motor, traduce sus eventos y reenvía permisos.
@@ -106,7 +106,7 @@ export async function probarCuenta(o: Pick<Opciones, 'comando' | 'args' | 'cwd' 
   } catch (e) {
     const motivo = mensajeDe(e)
     if (cuotaAgotada(motivo)) return { estado: 'sin-cuota', motivo }
-    if (necesitaSesion(motivo)) return { estado: 'entrar', motivo, metodos }
+    if (necesitaSesion(motivo) || claveRechazada(motivo)) return { estado: 'entrar', motivo, metodos }
     return { estado: 'no-arranca', motivo }
   } finally {
     clearTimeout(reloj)
