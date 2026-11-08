@@ -7,13 +7,10 @@ import { explicarError } from './vista'
 import type { MotorTaller, OpcionMotor } from '../lib/bridge'
 import { claveRechazada, cuentaComoFallo, motorSinSalida, SIN_SALIDA_MS } from '../../main/taller/fallos'
 import { GRATIS } from '../../main/taller/gratis'
+import { SUSCRIPCION } from '../../main/taller/suscripcion'
 
 export type Candidato = { motor: string; motorNombre: string; modelo: string; modeloNombre: string; gratis: boolean; suscripcion?: boolean }
 
-/** Los motores que trabajan con la suscripción de la persona (Pro o Max de Claude, con su sesión): ya está pagada y su
- *  coste de más es cero, así que Automático los pone por delante de lo gratis (decidido el 8-nov). Si se agota su cuota,
- *  el relevo sigue con otro; si fallan más de lo que aciertan, lo aprendido manda. */
-export const SUSCRIPCION = new Set(['claude-code'])
 /** El modelo de la suscripción que va primero: el que trae el plan de la persona. */
 const DEL_PLAN = 'default'
 export type Veredicto = { motor: string; modelo: string | null; exito: boolean; error?: string; tarea?: string }
