@@ -3,9 +3,11 @@
 // dedicas; al elegir, la app de detrás se transforma en vivo (letra, vocabulario, equipo, secciones) y la gota lo narra;
 // termina con una primera tarea real (success.task). Movimiento espectacular SOLO aquí; con «menos movimiento», estático y
 // claro. Se salta cuando quieras y se repite desde Ajustes. Nada inventado: tu texto es tuyo, y la tarea sale de la plantilla.
-import { ArrowRight, Check, X } from 'lucide-react'
+import { ArrowRight, Check, FolderOpen, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/cn'
+import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
+import type { ResultadoEncargo } from '../lib/bridge'
 import { palabra, type CaracterOficio } from './caracter-oficio'
 import { eleccionArranque, siguiente, type Fase } from './arranque-logica'
 import { leerPropuesta } from './plantilla-propuesta'
@@ -13,16 +15,26 @@ import { guardarBienvenida, guardarPlantilla } from './interfaz'
 import { Personaje } from './Personaje'
 import type { PlantillaCasa } from './plantillas-casa'
 
-export function Arranque({ plantillas, plantilla, caracter, motores, onEncargar, onTienda, onTerminar, onProponer, onPlantillaLocal, faseInicial = 'hola' }: {
-  plantillas: PlantillaCasa[]; plantilla: PlantillaCasa; caracter: CaracterOficio; motores: number
-  onEncargar(texto: string): void; onTienda(): void; onTerminar(): void; faseInicial?: Fase
+/** Dónde trabajarán las tareas: la carpeta de la persona (en una copia aislada) o, con null, una carpeta nueva y vacía. */
+export type CarpetaDeTrabajo = { ruta: string | null; elegir(): void; nueva(): void }
+
+export function Arranque({ plantillas, plantilla, caracter, motores, carpeta, onEncargar, onTienda, onTerminar, onProponer, onPlantillaLocal, faseInicial = 'hola' }: {
+  plantillas: PlantillaCasa[]; plantilla: PlantillaCasa; caracter: CaracterOficio; motores: number; carpeta?: CarpetaDeTrabajo
+  /** Encarga de verdad: «Encargada» solo se dice si el Taller la aceptó. */
+  onEncargar(texto: string): Promise<ResultadoEncargo>; onTienda(): void; onTerminar(): void; faseInicial?: Fase
   onProponer?(descripcion: string): Promise<string>
   onPlantillaLocal?(local: PlantillaCasa): void
 }) {
   const [fase, setFase] = useState<Fase>(faseInicial)
   const [libre, setLibre] = useState('')
   const [texto, setTexto] = useState(plantilla.success.task)
-  const [encargada, setEncargada] = useState(false)
+  const [envio, setEnvio] = useState<'listo' | 'enviando' | 'hecha' | { error: string }>('listo')
+  const encargada = envio === 'hecha'
+  const encargar = async () => {
+    setEnvio('enviando')
+    const r = await onEncargar(texto.trim()).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }))
+    setEnvio(r.ok ? 'hecha' : { error: r.error })
+  }
   const [proponiendo, setProponiendo] = useState(false)
   const [avisoProp, setAvisoProp] = useState<string | null>(null)
   const avanzar = (f: Fase) => { if (f === 'fin') { guardarBienvenida(); onTerminar() } else setFase(f) }
@@ -119,7 +131,8 @@ export function Arranque({ plantillas, plantilla, caracter, motores, onEncargar,
 
         {fase === 'tarea' && (
           <section aria-label="Tu primera tarea" className="az-sube grid gap-4">
-            <p className="m-0 max-w-[60ch] text-[15.5px] leading-relaxed text-texto-2">Pequeña y útil, para ver trabajar a tu equipo. La hace un agente en una copia aparte: nada cambia en tus ficheros hasta que lo apliques.</p>
+            <p className="m-0 max-w-[60ch] text-[15.5px] leading-relaxed text-texto-2">Pequeña y útil, para ver trabajar a tu equipo.</p>
+            {carpeta && <LineaCarpeta carpeta={carpeta} bloqueada={encargada || envio === 'enviando'} />}
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} aria-label="La primera tarea"
               className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
             {motores === 0 ? (
@@ -129,12 +142,14 @@ export function Arranque({ plantillas, plantilla, caracter, motores, onEncargar,
                   <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
               </div>
             ) : encargada ? (
-              <p className="m-0 flex items-center gap-2 text-[14.5px] text-texto"><Check className="size-4 text-exito" />Encargada. La verás en {palabra(caracter, 'hoy')}.</p>
+              <p role="status" className="m-0 flex items-center gap-2 text-[14.5px] text-texto"><Check className="size-4 text-exito" />Encargada. La verás en {palabra(caracter, 'hoy')}.</p>
+            ) : typeof envio === 'object' ? (
+              <p role="alert" className="m-0 text-[14px] text-peligro">No se pudo encargar: {envio.error}</p>
             ) : null}
             <div className="flex gap-2">
               {motores > 0 && !encargada && (
-                <button type="button" disabled={texto.trim().length < 10} onClick={() => { onEncargar(texto.trim()); setEncargada(true) }}
-                  className="rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento disabled:opacity-40">Encargar y entrar</button>
+                <button type="button" disabled={texto.trim().length < 10 || envio === 'enviando'} onClick={() => void encargar()}
+                  className="rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento disabled:opacity-40">{envio === 'enviando' ? 'Encargando…' : typeof envio === 'object' ? 'Volver a intentarlo' : 'Encargar'}</button>
               )}
               <button type="button" onClick={saltar} className={cn('inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[14px]', encargada ? 'bg-acento font-medium text-sobre-acento' : 'text-texto-2 hover:text-texto')}>
                 {encargada ? 'Entrar' : 'Entrar sin tarea'}<ArrowRight className="size-4" />
@@ -165,3 +180,23 @@ const CSS = `
   .az-abre { backdrop-filter: none }
 }
 `
+
+// Dónde va a trabajar la primera tarea, dicho tal cual: con tus ficheros (en una copia) o en una carpeta vacía.
+function LineaCarpeta({ carpeta, bloqueada }: { carpeta: CarpetaDeTrabajo; bloqueada: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-3 border border-linea bg-s1/60 px-3.5 py-2.5 text-[14px] text-texto-2">
+      <FolderOpen className="size-4 shrink-0 text-texto-3" strokeWidth={1.5} />
+      {carpeta.ruta ? (
+        <span className="min-w-0 flex-1" title={carpeta.ruta}>Trabaja en una copia de <b className="font-medium text-texto">«{nombreDeCarpeta(carpeta.ruta)}»</b>: nada cambia en ella hasta que apliques los cambios.</span>
+      ) : (
+        <span className="min-w-0 flex-1">Trabaja en una carpeta nueva y vacía. Si quieres que use tus ficheros, elige su carpeta.</span>
+      )}
+      {!bloqueada && (
+        <span className="flex gap-1">
+          <button type="button" onClick={carpeta.elegir} className="rounded-full px-3 py-1 text-[13px] text-acento hover:bg-s2">{carpeta.ruta ? 'Cambiar' : 'Elegir carpeta…'}</button>
+          {carpeta.ruta && <button type="button" onClick={carpeta.nueva} className="rounded-full px-3 py-1 text-[13px] text-texto-2 hover:bg-s2 hover:text-texto">Carpeta nueva</button>}
+        </span>
+      )}
+    </div>
+  )
+}

@@ -2,16 +2,17 @@
 // la muesca (el oficio, Esme con su barra de órdenes y la cuenta de lo que te necesita); a la izquierda, las secciones de
 // la plantilla; en el centro, la sección (Hoy siempre primero); a la derecha, tu equipo con sus aparatos y lo que el
 // oficio ya sabe. Los colores son los de la piel puesta: el oficio cambia la estructura, la piel cambia el aspecto.
-import { ArrowUp, ChevronDown } from 'lucide-react'
+import { ArrowUp, ChevronDown, FolderOpen, FolderPlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MotorTaller, TareaTaller } from '../lib/bridge'
+import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, tomarIr } from './interfaz'
-import { Arranque } from './Arranque'
+import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
 import { FASES } from './arranque-logica'
@@ -50,7 +51,10 @@ export type PropsOficio = {
   onConsejoLienzo?(intenciones: Intencion[]): Promise<void>
   yo?: string
   tareas: TareaTaller[]; motores: MotorTaller[]; vivo: boolean
-  onEncargar(texto: string, etiquetas?: string[]): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  /** Encarga de verdad, en la carpeta de trabajo; devuelve si el Taller la aceptó (y por qué no). */
+  onEncargar(texto: string, etiquetas?: string[]): Promise<ResultadoEncargo>; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  /** Dónde trabajan las tareas que se encargan aquí (la carpeta de la persona, en una copia; o una carpeta nueva). */
+  carpeta?: CarpetaDeTrabajo
   onEtiquetar(id: string, etiquetas: string[]): void
   /** Dibuja una vista de casa que no es «hoy» (tareas, memoria, terminal) o la tarea abierta. */
   vista(v: { vista: string; filtro?: string }): React.ReactNode
@@ -167,10 +171,10 @@ export function OficioApp(p: PropsOficio) {
         <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} car={car} />
       </div>
       {bienvenida && (
-        <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motores.filter((m) => m.instalado).length}
+        <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motores.filter((m) => m.instalado).length} {...(p.carpeta ? { carpeta: p.carpeta } : {})}
           {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onPlantillaLocal: p.onPlantillaLocal } : {})}
           {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
-          onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }}
+          onEncargar={(x) => { tocada.current = true; return p.onEncargar(x) }}
           onTienda={() => { setBienvenida(null); setSeccion('__tienda') }}
           onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
       )}
@@ -180,7 +184,7 @@ export function OficioApp(p: PropsOficio) {
 
 function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }) {
   const [texto, setTexto] = useState('')
-  const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
+  const [menu, setMenu] = useState<'oficio' | 'ordenes' | 'carpeta' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
   const [orden, setOrden] = useState<{ comando: ComandoPlantilla; tarea: TareaPlantilla } | null>(null)
   const [valores, setValores] = useState<Record<string, string>>({})
@@ -218,19 +222,21 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
     const c = t.match(/^\/consejo\s+(.+)/is)
     if (c && p.lanzarConsejo) { p.lanzarConsejo(c[1].trim()); setTexto(''); setMenu(null); return }
     if (!t || t.startsWith('/')) return
-    p.onEncargar(t, conSeccion()); setTexto(''); setMenu(null)
+    setTexto(''); setMenu(null)
+    // si el Taller no la acepta, lo escrito vuelve a la barra (el porqué lo dice el aviso)
+    void p.onEncargar(t, conSeccion()).then((r) => { if (!r.ok) setTexto((x) => x || t) })
   }
   const etiquetasDe = (comando: ComandoPlantilla) => conSeccion(p.plantilla.contributes.tasks.find((t) => t.id === comando.task)?.tags)
   const elegir = (o: { comando: ComandoPlantilla; tarea: TareaPlantilla }) => {
     setMenu(null)
-    if (!o.tarea.inputs?.length) { p.onEncargar(o.tarea.prompt, etiquetasDe(o.comando)); return }
+    if (!o.tarea.inputs?.length) { void p.onEncargar(o.tarea.prompt, etiquetasDe(o.comando)); return }
     setTexto(''); setOrden(o); setErrores({}); setValores(valoresDePartida(o.tarea))
   }
   const encargarOrden = () => {
     if (!orden) return
     const r = componerOrden(orden.tarea, valores)
     if (!r.ok) { setErrores(r.errores); return }
-    p.onEncargar(r.texto, etiquetasDe(orden.comando)); setOrden(null); setValores({}); setErrores({})
+    void p.onEncargar(r.texto, etiquetasDe(orden.comando)); setOrden(null); setValores({}); setErrores({})
   }
   return (
     <header className="relative flex items-center gap-3 border-b border-linea px-4">
@@ -312,7 +318,43 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
           </form>
         )}
       </div>
+
+      {p.carpeta && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
     </header>
+  )
+}
+
+// Dónde trabajan las tareas que encargas desde aquí, siempre a la vista: tu carpeta (en una copia) o una carpeta nueva.
+function PastillaCarpeta({ carpeta, abierta, onAbrir }: { carpeta: CarpetaDeTrabajo; abierta: boolean; onAbrir(a: boolean): void }) {
+  const nombre = carpeta.ruta ? nombreDeCarpeta(carpeta.ruta) : 'Carpeta nueva'
+  const Icono = carpeta.ruta ? FolderOpen : FolderPlus
+  return (
+    <div className="relative ml-auto shrink-0">
+      <button type="button" onClick={() => onAbrir(!abierta)} aria-expanded={abierta} aria-haspopup="menu"
+        aria-label={carpeta.ruta ? `Las tareas trabajan en una copia de «${nombre}»` : 'Las tareas empiezan en una carpeta nueva'} title={carpeta.ruta ?? 'Cada tarea empieza en una carpeta nueva y vacía'}
+        className="flex items-center gap-2 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto hover:border-linea-fuerte">
+        <Icono className="size-3.5 text-texto-3" strokeWidth={1.75} /><span className="max-w-[9rem] truncate max-lg:hidden">{nombre}</span><ChevronDown className="size-3.5 text-texto-3 max-lg:hidden" />
+      </button>
+      {abierta && (
+        <div role="menu" onKeyDown={(e) => { if (e.key === 'Escape') onAbrir(false) }}
+          className="absolute top-full right-0 z-30 mt-2 grid w-80 max-w-[calc(100vw-2rem)] gap-1 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
+          <p className="m-0 px-3 pt-2 pb-1 text-[13px] leading-snug text-texto-2">
+            {carpeta.ruta
+              ? <>Lo que encargas trabaja en una copia de esta carpeta. Nada cambia en ella hasta que apliques los cambios.</>
+              : <>Cada tarea empieza en una carpeta nueva y vacía. Elige una carpeta para que trabaje con tus ficheros.</>}
+          </p>
+          {carpeta.ruta && <p className="m-0 px-3 pb-1 font-mono text-[11.5px] break-all text-texto-3">{carpeta.ruta}</p>}
+          <button type="button" role="menuitem" onClick={() => { onAbrir(false); carpeta.elegir() }} className="rounded-2 px-3 py-2 text-left text-[13.5px] text-texto hover:bg-s2">
+            {carpeta.ruta ? 'Elegir otra carpeta…' : 'Elegir carpeta…'}
+          </button>
+          {carpeta.ruta && (
+            <button type="button" role="menuitem" onClick={() => { onAbrir(false); carpeta.nueva() }} className="rounded-2 px-3 py-2 text-left text-[13.5px] text-texto-2 hover:bg-s2 hover:text-texto">
+              Empezar cada tarea en una carpeta nueva
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

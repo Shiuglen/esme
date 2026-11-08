@@ -4,7 +4,7 @@ import { mcpDeEsme } from './mente/cliente'
 import { equipoActivo } from './equipo/activo'
 import { vigiaTablero } from './equipo/equipo'
 import { spawn } from 'node:child_process'
-import { access, constants, mkdtemp, rm } from 'node:fs/promises'
+import { access, constants, mkdtemp, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { detectarMotores, type Cumplimiento } from './motores/acp-motores'
@@ -31,6 +31,7 @@ import { borraPlantilla, guardaPlantilla, leePlantillas, type NuevaPlantilla } f
 import { mcpParaTaller } from './herramientas/ipc'
 import { servirCopia, type Servidor } from './taller/vista-previa'
 import { accesoValido } from './taller/acceso'
+import { carpetaValida } from './taller/carpeta'
 import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
 
 export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
@@ -65,13 +66,16 @@ async function agentePreferido(): Promise<string | null> {
 }
 export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) => b.inicio - a.inicio).slice(0, 15)
   .map((x) => ({ titulo: x.titulo, estado: x.estado, agente: x.motorNombre }))
-export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[]) {
+/** Un encargo de una frase (la conversación, el lanzador, Oficio). `carpeta`: la de la persona, donde trabajará la tarea
+ *  en una copia aislada; null, en una carpeta nueva y vacía. */
+export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[], carpeta: string | null = null) {
   if (!taller) throw new Error('El Taller aún no está listo.')
+  if (carpeta !== null && !(await stat(carpeta).then((s) => s.isDirectory(), () => false))) throw new Error(`No encuentro la carpeta «${carpeta}». Elige otra.`)
   const id = agente ?? await agentePreferido()
   if (!id) throw new Error('No hay ningún agente instalado en el Taller.')
   const motor = await elegirMotor(id)
   if ('error' in motor) throw new Error(motor.error)
-  const t = taller.crear({ motor, carpeta: null, texto: encargo, ...(etiquetas?.length ? { etiquetas } : {}) })
+  const t = taller.crear({ motor, carpeta, texto: encargo, ...(etiquetas?.length ? { etiquetas } : {}) })
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
 }
 /** Tus agentes de este equipo, para hablar con ellos en la conversación (src/main/router/cerebro.ts). */
@@ -507,6 +511,14 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:diff', async (_e, id: unknown) => {
     if (!idValido(id)) return { texto: '', truncado: false }
     try { return await t.diff(id) } catch { return { texto: '', truncado: false } }
+  })
+  // Encargar desde Oficio (la muesca, el primer arranque, la paleta, el Lienzo), en la carpeta de trabajo de la persona.
+  ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown) => {
+    if (typeof texto !== 'string' || texto.trim().length < 3) return { ok: false, error: 'Escribe qué tiene que hacer tu equipo.' }
+    if (!textoValido(texto)) return { ok: false, error: 'El encargo es demasiado largo.' }
+    if ((etiquetas !== undefined && etiquetas !== null && !etiquetasValidas(etiquetas)) || !carpetaValida(carpeta ?? null)) return entrada
+    try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null)) } }
+    catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:carpeta', async () => {
     const r = await dialog.showOpenDialog({ properties: ['openDirectory'] })
