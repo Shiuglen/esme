@@ -14,6 +14,7 @@ import { credencialesDe } from './motores/credenciales'
 import { instaladosNpm, lanzarRegistro, paqueteDe, type GlobalesNpm } from './motores/registro-lanzar'
 import { guardarEntrada, leerEntradas } from './motores/entrada'
 import { actualizar, versionDe } from './motores/actualizar'
+import { abrirSesionMotor, probarCuentaMotor } from './motores/claude-cli'
 import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig, probarCuenta, type EstadoCuenta } from './motores/sesion-acp'
 import { anotarConsumo, catalogoProveedores } from './ipc-proveedores'
 import { makeModel, PROVIDERS, type ProviderId } from './providers'
@@ -109,7 +110,8 @@ const plantillasUsuario = () => new AlmacenPlantillas(join(app.getPath('userData
 /** Con quién seguir si el cerebro de la conversación se agota: primero el agente que mejor ha trabajado, luego los demás instalados. */
 export async function agentesDeRespaldo(): Promise<MotorElegido[]> {
   const mejor = await agentePreferido()
-  const ids = [...new Set([mejor, ...(await detectar()).filter((m) => m.instalado).map((m) => m.id)].filter((x): x is string => !!x))]
+  // como el relevo del Taller: nunca un motor que pide aprobación (el adaptador de Claude)
+  const ids = [...new Set([mejor, ...(await detectar()).filter((m) => m.instalado && m.cumplimiento !== 'requiere-aprobacion').map((m) => m.id)].filter((x): x is string => !!x))]
   const motores = await Promise.all(ids.map((id) => elegirMotor(id)))
   return motores.filter((m): m is MotorElegido => !('error' in m) && m.comando !== MOTOR_PROPIO)
 }
@@ -169,7 +171,7 @@ async function sondear(motor: MotorElegido): Promise<OpcionConfig[]> {
       let calma: NodeJS.Timeout | undefined
       const tope = setTimeout(fin, 3000)
       const listo = () => { clearTimeout(tope); if (calma) clearTimeout(calma); fin() }
-      abrirSesionACP({ comando: motor.comando, args: motor.args, cwd, env: motor.env, alPedirPermiso: async () => 'cancelar',
+      abrirSesionMotor({ comando: motor.comando, args: motor.args, cwd, env: motor.env, alPedirPermiso: async () => 'cancelar',
         alEvento: (e) => { if (e.tipo === 'opciones') { opciones = e.opciones; if (calma) clearTimeout(calma); calma = setTimeout(listo, 600) } } })
         .then((x) => { sesion = x }, listo)
     })
@@ -319,7 +321,7 @@ const vigia = vigiaTablero(equipoActivo)
 export function registerTaller(o: { brainInfo: () => { url: string; token: string } | null }) {  const t = new Taller({
     dir: join(app.getPath('userData'), 'taller'),
     // Esme trabaja dentro de la app; los demás motores, por ACP
-    abrirSesion: (x) => (x.comando === MOTOR_PROPIO ? abrirSesionPropia(x, depsPropio) : abrirSesionACP(x)),
+    abrirSesion: (x) => (x.comando === MOTOR_PROPIO ? abrirSesionPropia(x, depsPropio) : abrirSesionMotor(x)),
     emitir: (canal, dato) => {
       if (canal === 'cambio') void vigia(dato as Parameters<typeof vigia>[0])
       for (const f of oyentes) try { f(canal, dato) } catch (e) { console.error('[taller] un oyente falló:', mensaje(e)) }
@@ -395,7 +397,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     if ('error' in m) return { ok: false, error: m.error }
     const cwd = await mkdtemp(join(tmpdir(), 'esme-cuenta-'))
     try {
-      const cuenta = await probarCuenta({ comando: m.comando, args: m.args, cwd, env: m.env, ...(m.entrarCon ? { entrarCon: m.entrarCon } : {}) })
+      const cuenta = await probarCuentaMotor({ comando: m.comando, args: m.args, cwd, env: m.env, ...(m.entrarCon ? { entrarCon: m.entrarCon } : {}) })
       cuentasProbadas.set(m.id, { estado: cuenta.estado, cuando: Date.now() })
       return { ok: true, cuenta }
     } catch (e) { return { ok: false, error: mensaje(e) } }
