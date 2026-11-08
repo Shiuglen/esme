@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Hono, type Context } from 'hono'
 import type { Ctx } from '../../contexto.ts'
 import { activos } from '../../cuentas/proveedores.ts'
+import { canjearCodigo, pedirAutorizacion } from '../../cuentas/autorizacion.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { pedirCodigo, sondear } from '../../cuentas/dispositivo.ts'
 import { comprobarLlave, type LlaveApi } from '../../cuentas/llaves-api.ts'
@@ -59,8 +60,10 @@ export function rutasApi(ctx: Ctx) {
   r.get('/.well-known/jwks.json', async (c) => c.json(await jwks(ctx), 200, { 'cache-control': 'public, max-age=300' }))
   r.get('/.well-known/oauth-authorization-server', (c) => c.json({
     issuer: ctx.config.url, token_endpoint: `${ctx.config.url}/v1/token`, device_authorization_endpoint: `${ctx.config.url}/v1/dispositivo/codigo`,
-    jwks_uri: `${ctx.config.url}/.well-known/jwks.json`, grant_types_supported: [GRANT_DISPOSITIVO, 'refresh_token'],
-    token_endpoint_auth_methods_supported: ['none'], response_types_supported: [], service_documentation: `${ctx.config.url}/`,
+    authorization_endpoint: `${ctx.config.url}/autorizar`, pushed_authorization_request_endpoint: `${ctx.config.url}/v1/autorizar`,
+    require_pushed_authorization_requests: true, code_challenge_methods_supported: ['S256'], authorization_response_iss_parameter_supported: true,
+    jwks_uri: `${ctx.config.url}/.well-known/jwks.json`, grant_types_supported: ['authorization_code', GRANT_DISPOSITIVO, 'refresh_token'],
+    token_endpoint_auth_methods_supported: ['none'], response_types_supported: ['code'], service_documentation: `${ctx.config.url}/`,
   }, 200, { 'cache-control': 'public, max-age=3600' }))
   r.get('/salud', (c) => c.json({ ok: true }))
   // Si Apple pide verificar el dominio para «Entrar con Apple», su fichero se deja en la carpeta de datos y sale aquí.
@@ -74,7 +77,14 @@ export function rutasApi(ctx: Ctx) {
     nombre: ctx.config.nombre, cuentaObligatoria: ctx.config.cuentaObligatoria, entradas: [...activos(ctx), 'correo', 'passkey'],
   }, 200, { 'cache-control': 'public, max-age=300' }))
 
-  // ——— Entrar desde la app (RFC 8628) ———
+  // ——— Entrar desde la app con un clic (PKCE + vuelta a 127.0.0.1; la petición, por detrás: RFC 9126) ———
+  r.post('/v1/autorizar', async (c) => {
+    if (!permitir(c, ctx, porIp(c, 'autorizar'), LIMITES.dispositivoPorIp)) return errorOAuth(c, 'slow_down', 'Demasiadas peticiones desde aquí. Espera unos minutos.', 429)
+    const r1 = pedirAutorizacion(ctx, await cuerpo(c), c.get('ip'))
+    return 'problema' in r1 ? errorOAuth(c, 'invalid_request', r1.problema) : c.json(r1, 201)
+  })
+
+  // ——— Entrar desde la app con un código (RFC 8628) ———
   r.post('/v1/dispositivo/codigo', async (c) => {
     if (!permitir(c, ctx, porIp(c, 'dispositivo'), LIMITES.dispositivoPorIp)) return errorOAuth(c, 'slow_down', 'Demasiadas peticiones desde aquí. Espera unos minutos.', 429)
     const r1 = pedirCodigo(ctx, await cuerpo(c), c.get('ip'))
@@ -101,8 +111,15 @@ export function rutasApi(ctx: Ctx) {
 
   r.post('/v1/token', async (c) => {
     const b = await cuerpo(c)
-    if (b.grant_type !== 'refresh_token') return errorOAuth(c, 'unsupported_grant_type', 'Solo refresh_token.')
+    if (b.grant_type !== 'refresh_token' && b.grant_type !== 'authorization_code') return errorOAuth(c, 'unsupported_grant_type', 'Solo authorization_code y refresh_token.')
     if (!permitir(c, ctx, porIp(c, 'refresco'), LIMITES.refrescoPorIp)) return errorOAuth(c, 'slow_down', 'Demasiadas peticiones desde aquí.', 429)
+    if (b.grant_type === 'authorization_code') {
+      const k = canjearCodigo(ctx, b, c.get('ip'))
+      if (!k.ok) return errorOAuth(c, k.error, k.mensaje)
+      // Como con el código de dispositivo: una Esme conectada es una sesión de un año, y la persona lo sabe por correo.
+      await avisar(ctx, () => cartas.dispositivoNuevo(k.usuario.correo, nombreSesion(k.sesion), fechaTexto(k.sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
+      return c.json(await tokens(k.usuario, k.sesion, k.refresco))
+    }
     const r1 = refrescar(ctx, String(b.refresh_token ?? ''), c.get('ip'))
     if (!r1.ok) {
       const mensaje = { desconocido: 'Ese refresco no vale: vuelve a conectar Esme.', reutilizado: 'Ese refresco ya se había usado: por seguridad, la sesión se ha cerrado. Vuelve a conectar Esme.', cerrada: 'La sesión está cerrada: vuelve a conectar Esme.', suspendida: 'Tu cuenta está suspendida.' }[r1.motivo]

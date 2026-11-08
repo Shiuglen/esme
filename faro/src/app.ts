@@ -17,6 +17,7 @@ import { almacenDisco, type Almacen } from './versiones/almacen.ts'
 import { cabeceras, quienEres, soloMismoOrigen, type Entorno } from './web/http.ts'
 import { anotarModoSeguro } from './web/modo-seguro.ts'
 import { rutasApi } from './web/rutas/api.ts'
+import { rutasAutorizar } from './web/rutas/autorizar.ts'
 import { rutasConectar } from './web/rutas/conectar.ts'
 import { rutasCuenta } from './web/rutas/cuenta.ts'
 import { rutasDescargas } from './web/rutas/descargas.ts'
@@ -90,6 +91,7 @@ export function crearApp(ctx: Ctx) {
   app.route('/', rutasEntrar(ctx))
   app.route('/', rutasCuenta(ctx))
   app.route('/', rutasConectar(ctx))
+  app.route('/', rutasAutorizar(ctx))
   app.route('/', rutasDescargas(ctx))
   app.route('/', rutasPanel(ctx))
   app.notFound((c) => c.req.path.startsWith('/v1/') ? c.json({ error: 'no_existe', mensaje: 'Esa ruta no existe.' }, 404)

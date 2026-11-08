@@ -5,6 +5,8 @@
 // desde /entrar. Todas las pruebas de app.request estaban en verde.
 //
 // Se lanza a propósito, porque necesita Playwright y su Chromium: FARO_NAVEGADOR=1 npm test.
+import { createHash, randomBytes } from 'node:crypto'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer, type AddressInfo } from 'node:net'
 import { createRequire } from 'node:module'
 import { serve, type ServerType } from '@hono/node-server'
@@ -92,6 +94,50 @@ describe.skipIf(!process.env.FARO_NAVEGADOR)('con un navegador de verdad (FARO_N
     expect(rechazos, 'formularios rechazados por el Faro').toEqual([])
     expect(errores.filter((e) => /Content Security Policy|Refused/i.test(e)), 'la CSP bloqueó algo').toEqual([])
     await contexto.close()
+  }, 60_000)
+
+  it('entrar con un clic desde la app (PKCE): el formulario vuelve a 127.0.0.1 y la app canjea el código', async () => {
+    // La vuelta de la app: un servidor de verdad en 127.0.0.1 que recoge el código y manda el navegador a /conectado.
+    const vino: URL[] = []
+    const vuelta = createHttpServer((pet, res) => {
+      vino.push(new URL(pet.url ?? '/', 'http://127.0.0.1'))
+      res.writeHead(303, { location: `${base}/conectado` }).end()
+    })
+    await new Promise<void>((ok) => vuelta.listen(0, '127.0.0.1', ok))
+    const redirect_uri = `http://127.0.0.1:${(vuelta.address() as AddressInfo).port}/esme/vuelta`
+    try {
+      const verificador = randomBytes(32).toString('base64url')
+      const reto = createHash('sha256').update(verificador).digest('base64url')
+      const estado = randomBytes(32).toString('base64url')
+      const par = await fetch(`${base}/v1/autorizar`, { method: 'POST', body: new URLSearchParams({ client_id: 'esme-escritorio', redirect_uri, code_challenge: reto, code_challenge_method: 'S256', state: estado, nombre: 'portátil', sistema: 'linux-x64', edicion: 'esme', version: '0.2.0', instalacion: 'inst_navegador_02' }) })
+      expect(par.status, await par.clone().text()).toBe(201)
+      const { request_uri } = await par.json() as { request_uri: string }
+
+      const contexto = await navegador.newContext()
+      const pagina = await contexto.newPage()
+      const errores: string[] = []
+      pagina.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()) })
+      // Sin sesión: la app abre la ficha, el Faro pide entrar y vuelve a ella.
+      await pagina.goto(`${base}/autorizar?client_id=esme-escritorio&request_uri=${encodeURIComponent(request_uri)}`)
+      await pagina.fill('input[name=correo]', 'bea@ejemplo.com')
+      await Promise.all([pagina.waitForURL(/\/entrar\/codigo/), pagina.click('form[action="/entrar/correo"] button[type=submit]')])
+      await pagina.fill('input[name=codigo]', f.codigoPara('bea@ejemplo.com'))
+      await Promise.all([pagina.waitForURL(/\/autorizar/), pagina.click('form[action="/entrar/codigo"] button[type=submit]')])
+      // Un clic: el navegador va a la vuelta de la app (la CSP lo deja solo aquí) y de ahí a /conectado.
+      await Promise.all([pagina.waitForURL(/\/conectado/), pagina.click('button[name=decision][value=aprobar]')])
+      expect(vino).toHaveLength(1)
+      expect(vino[0].pathname).toBe('/esme/vuelta')
+      expect(vino[0].searchParams.get('state')).toBe(estado)
+      expect(vino[0].searchParams.get('iss')).toBe(base)
+      const tokens = await fetch(`${base}/v1/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'esme-escritorio', redirect_uri, code: vino[0].searchParams.get('code')!, code_verifier: verificador }) })
+      expect(tokens.status, await tokens.clone().text()).toBe(200)
+      expect(((await tokens.json()) as { usuario: { correo: string } }).usuario.correo).toBe('bea@ejemplo.com')
+      expect(await pagina.locator('main').innerText()).toMatch(/vuelve a Esme/i)
+      expect(errores.filter((e) => /Content Security Policy|Refused/i.test(e)), 'la CSP bloqueó algo').toEqual([])
+      await contexto.close()
+    } finally {
+      await new Promise((ok) => vuelta.close(ok))
+    }
   }, 60_000)
 
   it('un formulario de otro sitio sigue sin llegar, también desde un navegador de verdad', async () => {
