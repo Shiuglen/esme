@@ -28,7 +28,7 @@ export const AGENTES_TIENDA: AgenteTienda[] = [
     id: 'opencode',
     nombre: 'OpenCode',
     autor: 'SST',
-    descripcion: 'El agente de terminal que lee el repo, edita ficheros y corre pruebas. El más versatile para construir.',
+    descripcion: 'El agente de terminal que lee el repo, edita ficheros y corre pruebas. El más versátil para construir.',
     etiquetas: ['código', 'terminal', 'general'],
     version: 1,
     comando: 'opencode -p "{tarea}"',
@@ -79,15 +79,24 @@ export const AGENTES_TIENDA: AgenteTienda[] = [
     herramientas: ['node', 'git'],
     ejemplo: '«Escribe los tests que le faltan a este módulo»',
   },
-  {
-    id: 'esme-cerebro',
-    nombre: 'El Cerebro',
-    autor: 'Esme',
-    descripcion: 'No es un agente de código: es la memoria. Conoce lo que happened y sabe lo que tú no dijiste.',
-    etiquetas: ['memoria', 'contexto'],
-    version: 1,
-    comando: 'esme cerebro "{tarea}"',
-    herramientas: [],
-    ejemplo: '«¿Qué decidimos la semana pasada sobre la Tienda?»',
-  },
 ]
+
+// El registro de ACP y la detección local nombran distinto a tres agentes: el Taller encuentra «claude» por el programa
+// claude-agent-acp, y el registro lo llama «claude-acp». Lo mismo Codex y Qwen. Sin este cruce, la Tienda ofrecería
+// instalar lo que ya tienes.
+const EQUIVALENTE_LOCAL: Record<string, string> = { 'claude-acp': 'claude', 'codex-acp': 'codex', 'qwen-code': 'qwen' }
+
+/** Qué motor de tu equipo es este agente de la Tienda: el del registro si está instalado; si no, el equivalente que ya
+ *  tienes; si no, el del registro sin instalar, pero solo si Esme sabe instalarlo (trae su instalación npm). null si tu
+ *  equipo no lo conoce o no sabe instalarlo: ofrecer «Instalar» para algo que siempre falla es prometer en falso. */
+export function motorDeTuEquipo(idTienda: string, motores: readonly { id: string; instalado: boolean; instalacion?: string | null }[]): { id: string; instalado: boolean } | null {
+  const mismo = motores.find((x) => x.id === idTienda)
+  if (mismo?.instalado) return { id: mismo.id, instalado: true }
+  const local = EQUIVALENTE_LOCAL[idTienda]
+  const equivalente = local ? motores.find((x) => x.id === local && x.instalado) : undefined
+  if (equivalente) return { id: equivalente.id, instalado: true }
+  return mismo?.instalacion ? { id: mismo.id, instalado: false } : null
+}
+
+/** Lo que salió del catálogo y no debe volver aunque lo traiga un catálogo firmado publicado antes de quitarlo. */
+export const RETIRADOS: ReadonlySet<string> = new Set(['esme-cerebro'])

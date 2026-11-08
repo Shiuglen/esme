@@ -239,6 +239,7 @@ type ElectronApi = {
   proyectos: ApiProyectos
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
+    faltan(nombres: string[]): Promise<string[] | null>
     plantillas(): Promise<Plantilla[]>
     probarCuenta(id: string): Promise<{ ok: true; cuenta: EstadoCuenta } | { ok: false; error: string }>
     guardarPlantilla(p: NuevaPlantilla): Promise<{ ok: true; id: string } | { ok: false; error: string }>
@@ -284,6 +285,9 @@ declare global { interface Window { daimon?: ElectronApi } }
 export const isElectron = () => typeof window !== 'undefined' && !!window.daimon
 import { clienteMente, conexionGuardada, datoWeb, eventosWeb, pararEventosWeb } from './mente-web'
 const SOLO_ESCRITORIO = { ok: false as const, error: 'Solo en la app de escritorio' }
+/** Algo cambió en los motores de este equipo (una clave, una instalación): quien los enseñe, que los vuelva a pedir. */
+export const EVENTO_MOTORES = 'esme:motores'
+const avisarMotores = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_MOTORES)) }
 /** La mente, desde la ventana: o trae el dato o trae el motivo. */
 const solo = <T>(): Promise<ResultadoMente<T>> => Promise.resolve({ ok: false, error: 'Solo en la app de escritorio' })
 const dato = async <T>(r: Promise<ResultadoMente<T>>): Promise<T> => { const x = await r; if (!x.ok) throw new Error(x.error); return x.dato }
@@ -405,8 +409,19 @@ export const bridge = {
   },
   keys: {
     status: async () => (isElectron() ? window.daimon!.keys.status() : { secure: false, backend: 'solo app de escritorio' }),
-    set: async (id: string, v: string): Promise<ResultadoClave> => (isElectron() ? window.daimon!.keys.set(id, v) : SOLO_ESCRITORIO),
-    remove: async (id: string): Promise<{ ok: boolean; error?: string }> => (isElectron() ? window.daimon!.keys.remove(id) : SOLO_ESCRITORIO),
+    // una clave puesta o quitada cambia qué motores pueden trabajar (Esme misma trabaja con tus claves): se avisa
+    set: async (id: string, v: string): Promise<ResultadoClave> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.keys.set(id, v)
+      if (r.ok) avisarMotores()
+      return r
+    },
+    remove: async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.keys.remove(id)
+      if (r.ok) avisarMotores()
+      return r
+    },
     probar: async (id: string): Promise<ResultadoClave> => (isElectron() ? window.daimon!.keys.probar(id) : SOLO_ESCRITORIO),
   },
 
@@ -541,6 +556,8 @@ export const bridge = {
 
   taller: {
     motores: async (): Promise<MotorTaller[]> => (isElectron() ? window.daimon!.taller.motores() : []),
+    // los programas que pide un agente y no están en este equipo (null: no se sabe, p. ej. en la web)
+    faltan: async (nombres: string[]): Promise<string[] | null> => (isElectron() ? window.daimon!.taller.faltan(nombres) : null),
     plantillas: async (): Promise<Plantilla[]> => (isElectron() ? window.daimon!.taller.plantillas() : []),
     probarCuenta: async (id: string) => (isElectron() ? window.daimon!.taller.probarCuenta(id) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
     guardarPlantilla: async (p: NuevaPlantilla) => (isElectron() ? window.daimon!.taller.guardarPlantilla(p) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
@@ -551,7 +568,12 @@ export const bridge = {
     // entrar en un agente que pide sesión (Cline con tu ChatGPT, OpenCode, Qwen…); Esme recuerda el método elegido
     metodosEntrada: async (id: string) => (isElectron() ? window.daimon!.taller.metodosEntrada(id) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
     entrar: async (id: string, metodo: string | null) => (isElectron() ? window.daimon!.taller.entrar(id, metodo) : { ok: false, error: 'Solo en la app de escritorio.' }),
-    instalarMotor: async (id: string): Promise<InstalarMotor> => (isElectron() ? window.daimon!.taller.instalarMotor(id) : SOLO_ESCRITORIO),
+    instalarMotor: async (id: string): Promise<InstalarMotor> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.taller.instalarMotor(id)
+      if (r.ok) avisarMotores()
+      return r
+    },
     onInstalacion: (fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onInstalacion(fn) : () => {}),
     lista: async (): Promise<TareaTaller[]> => (isElectron() ? window.daimon!.taller.lista() : []),
     eventos: async (id: string): Promise<EventoTaller[]> => (isElectron() ? window.daimon!.taller.eventos(id) : []),

@@ -6,13 +6,14 @@ import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { fmtTokens, fmtUSD } from '../chat/formatos'
-import { bridge, type AgenteMente, type AlCerrar, type EstadoUso, type ModeloCatalogo, type MotorDetectado, type MotorTaller, type OrigenCatalogo, type ProveedorResumen, type ProviderView } from '../lib/bridge'
+import { bridge, EVENTO_MOTORES, type AgenteMente, type AlCerrar, type EstadoUso, type ModeloCatalogo, type MotorDetectado, type MotorTaller, type OrigenCatalogo, type ProveedorResumen, type ProviderView } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { Espejo } from './Espejo'
 import { Apariencia, type Pieles } from './Apariencia'
 import { TuPlan } from './TuPlan'
 import { useMuelle } from '../tinta/movimiento'
 import { EntrarAgente } from './EntrarAgente'
+import { CuentasIA } from './CuentasIA'
 import { TintaVista } from '../marca/PuntoVista'
 import { useVersiones, VersionDeAgente } from './VersionAgente'
 import { ClienteCerebro } from '../../main/mente/cliente'
@@ -211,6 +212,8 @@ function Motores() {
   const [vista, setVista] = useState<Vista>('conectados')
   const [proveedores, setProveedores] = useState<ProviderView[]>([])
   const [motores, setMotores] = useState<MotorDetectado[]>([])
+  // los del registro ACP que instaló Esme: también son tuyos (el Taller y «Tus cuentas» los cuentan; aquí también)
+  const [delRegistro, setDelRegistro] = useState<MotorTaller[]>([])
   const [catalogo, setCatalogo] = useState<ProveedorResumen[]>([])
   const [origen, setOrigen] = useState<OrigenCatalogo | null>(null)
   const [busca, setBusca] = useState('')
@@ -222,11 +225,14 @@ function Motores() {
   useEffect(() => {
     refrescar(); void bridge.motores.detectar().then(setMotores); void bridge.catalogo.proveedores().then(setCatalogo)
     void bridge.catalogo.origen().then(setOrigen); void bridge.keys.status().then(setLlavero)
+    const registro = () => void bridge.taller.motores().then((ms) => setDelRegistro(ms.filter((m) => m.via === 'registro' && m.instalado))).catch(() => {})
+    registro(); addEventListener(EVENTO_MOTORES, registro)
+    return () => removeEventListener(EVENTO_MOTORES, registro)
   }, [])
   const abrir = (id: string) => { setAbierto((a) => (a === id ? null : id)); if (!modelos[id]) void bridge.catalogo.modelos(id).then((m) => setModelos((x) => ({ ...x, [id]: [...m].sort((a, b) => Number(b.gratis) - Number(a.gratis) || b.contexto - a.contexto) }))) }
 
   const api = proveedores.filter((p) => !p.local), locales = proveedores.filter((p) => p.local)
-  const conectados = [...proveedores.filter((p) => p.hasKey && !p.local), ...motores.filter((m) => m.instalado)]
+  const conectados = [...proveedores.filter((p) => p.hasKey && !p.local), ...motores.filter((m) => m.instalado), ...delRegistro.map((m) => ({ ...m, deEsme: true as const }))]
   const filtrado = useMemo(() => { const q = busca.trim().toLowerCase(); return q ? catalogo.filter((c) => `${c.nombre} ${c.id}`.toLowerCase().includes(q)) : catalogo }, [busca, catalogo])
   const totalModelos = catalogo.reduce((s, c) => s + c.modelos, 0), totalGratis = catalogo.reduce((s, c) => s + c.gratis, 0)
 
@@ -248,11 +254,15 @@ function Motores() {
               </div></div>
           ) : conectados.map((c) => 'label' in c
             ? <Fila key={c.id} icono={<Bicho de={c.id} tamaño={17} />} titulo={c.label} sub="por API · clave en tu llavero" derecha={<PastillaClave p={c} />} />
+            : 'deEsme' in c
+            ? <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={c.nombre} sub="tu agente · instalado por Esme" derecha={<Pastilla>instalado</Pastilla>} />
             : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={c.nombre} sub={<span title={c.ruta ?? undefined}>tu agente · en este equipo</span>} derecha={<Pastilla>instalado</Pastilla>}>
                 <div className="pl-11"><EntrarAgente motor={c.id} nombre={c.nombre} /><VersionDeAgente id={c.id} nombre={c.nombre} v={versiones[c.id]} onCambio={recargarVersiones} /></div>
               </Fila>)}
         </Caja>
       )}
+      {/* instalado no es lo mismo que listo: aquí se comprueba si cada motor puede trabajar ahora (cuenta y cuota) */}
+      {vista === 'conectados' && <CuentasIA />}
 
       {vista === 'claves' && <TusClaves api={api} onCambio={refrescar} />}
 
@@ -266,7 +276,7 @@ function Motores() {
                 sub={m.instalado ? <span title={m.ruta ?? undefined}>instalado en este equipo</span> : `sin instalar · ${m.login}`}
                 derecha={<>
                   <Pastilla className={s.cls}><s.Icono className="size-3.5" strokeWidth={1.5} />{s.texto}</Pastilla>
-                  <Pastilla className={m.instalado ? 'text-texto' : 'text-texto-3'}>{m.instalado ? 'listo' : 'instálalo'}</Pastilla>
+                  <Pastilla className={m.instalado ? 'text-texto' : 'text-texto-3'}>{m.instalado ? 'instalado' : 'instálalo'}</Pastilla>
                 </>}>
                 {(/sin verificar/i.test(m.nota) || m.cumplimiento !== 'permitido') && <p className="m-0 pl-11 text-xs text-texto-3">{m.nota} · verificado el {m.verificado}</p>}
               </Fila>) })}

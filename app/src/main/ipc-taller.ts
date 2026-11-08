@@ -7,13 +7,12 @@ import { spawn } from 'node:child_process'
 import { access, constants, mkdtemp, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { detectarMotores, type Cumplimiento } from './motores/acp-motores'
+import { type Cumplimiento } from './motores/acp-motores'
+import { detectarDelEquipo, faltanProgramas, whichDelEquipo } from './motores/detectar-equipo'
 import { cargarRegistro } from './motores/catalogo-registry'
 import { credencialesDe } from './motores/credenciales'
 import { instaladosNpm, lanzarRegistro, paqueteDe, type GlobalesNpm } from './motores/registro-lanzar'
-import { crearWhich, extsPlataforma } from './motores/which'
 import { guardarEntrada, leerEntradas } from './motores/entrada'
-import { prepararPath } from './motores/path-login'
 import { actualizar, versionDe } from './motores/actualizar'
 import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig, probarCuenta, type EstadoCuenta } from './motores/sesion-acp'
 import { anotarConsumo, catalogoProveedores } from './ipc-proveedores'
@@ -21,18 +20,20 @@ import { makeModel, PROVIDERS, type ProviderId } from './providers'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
+import { probarEsme } from './motor-propio/probar'
+import { preferidoDe } from './taller/preferido'
 import { AlmacenPlantillas } from './plantillas-usuario'
 import { conectarMente } from './motor-propio/mente'
 import { keys } from './keys'
 import { Taller, type MotorElegido } from './taller/taller'
 import { ordenarMotoresPorHistorial } from './taller/eleccion'
-import { argsInstalar, pathConPrefijo, prefijoMotores } from './motores/prefijo'
+import { argsInstalar, prefijoMotores } from './motores/prefijo'
 import { borraPlantilla, guardaPlantilla, leePlantillas, type NuevaPlantilla } from './taller/plantillas'
 import { mcpParaTaller } from './herramientas/ipc'
 import { servirCopia, type Servidor } from './taller/vista-previa'
 import { accesoValido } from './taller/acceso'
 import { carpetaValida } from './taller/carpeta'
-import { DONDE_CLAVES } from './donde-claves'
+import { DONDE_CLAVES, SIN_MOTOR_TALLER } from './donde-claves'
 import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
 
 export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
@@ -58,12 +59,9 @@ export const alLanzar = (fn: (p: Programado) => void) => { alLanzarProgramado = 
 
 // Para las manos de la conversación (main/herramientas/propias.ts): ver al equipo, encargarle y programar.
 let programarInterno: ((p: unknown) => { ok: true } | { ok: false; error: string }) | null = null
-// el agente que mejor ha trabajado: el que más tareas dejó listas; si no hay historia, el primero instalado
+// el agente que mejor ha trabajado y sigue instalado (taller/preferido.ts)
 async function agentePreferido(): Promise<string | null> {
-  const cuenta = new Map<string, number>()
-  for (const x of taller?.lista() ?? []) if (x.estado === 'lista') cuenta.set(x.motor, (cuenta.get(x.motor) ?? 0) + 1)
-  const mejor = [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0]
-  return mejor ?? (await motoresTaller()).find((m) => m.instalado)?.id ?? null
+  return preferidoDe(taller?.lista() ?? [], await motoresTaller())
 }
 export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) => b.inicio - a.inicio).slice(0, 15)
   .map((x) => ({ titulo: x.titulo, estado: x.estado, agente: x.motorNombre }))
@@ -73,7 +71,7 @@ export async function encargarDesdeChat(encargo: string, agente?: string, etique
   if (!taller) throw new Error('El Taller aún no está listo.')
   if (carpeta !== null && !(await stat(carpeta).then((s) => s.isDirectory(), () => false))) throw new Error(`No encuentro la carpeta «${carpeta}». Elige otra.`)
   const id = agente ?? await agentePreferido()
-  if (!id) throw new Error('No hay ningún agente instalado en el Taller.')
+  if (!id) throw new Error(SIN_MOTOR_TALLER)
   const motor = await elegirMotor(id)
   if ('error' in motor) throw new Error(motor.error)
   const t = taller.crear({ motor, carpeta, texto: encargo, ...(etiquetas?.length ? { etiquetas } : {}) })
@@ -121,7 +119,7 @@ export const estadoDeTarea = (id: string) => taller?.lista().find((x) => x.id ==
 export async function programarDesdeChat(p: { texto: string; cuando: unknown; agente?: string }) {
   if (!programarInterno) return { ok: false as const, error: 'La agenda aún no está lista.' }
   const motor = p.agente ?? await agentePreferido()
-  if (!motor) return { ok: false as const, error: 'No hay ningún agente instalado en el Taller.' }
+  if (!motor) return { ok: false as const, error: SIN_MOTOR_TALLER }
   return programarInterno({ motor, carpeta: null, texto: p.texto, cuando: p.cuando })
 }
 const vistas = new Map<string, Servidor>()
@@ -190,21 +188,21 @@ const rolValido = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-
 const idValido = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
 const textoValido = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_TEXTO
 
-async function detectar() {
-  await prepararPath()   // abierta desde el menú, Esme aún no conoce el PATH de tu terminal (mise, nvm, ~/.local/bin…)
-  const existe = (r: string) => access(r, constants.X_OK).then(() => true, () => false)
-  // los motores que instala Esme viven en su carpeta (prefijo.ts): se buscan ahí primero, luego en el PATH de tu terminal
-  return detectarMotores(crearWhich(pathConPrefijo(process.env.PATH, prefijoMotores(app.getPath('userData'))), existe, { exts: extsPlataforma(process.platform, process.env.PATHEXT) }))
-}
+// abierta desde el menú, Esme aún no conoce el PATH de tu terminal (mise, nvm, ~/.local/bin…), y los motores que
+// instala Esme viven en su carpeta (prefijo.ts): detectar-equipo.ts junta las dos cosas, igual para Ajustes y la Tienda
+const detectar = () => detectarDelEquipo(app.getPath('userData'))
 
 async function motoresTaller(): Promise<MotorTaller[]> {
   // Locales: los 12 verificados con `which`. Registro: el catálogo vivo de ACP (42+); si su paquete npm ya
   // vive globalmente en el equipo, se marca instalado de verdad aun cuando su arranque aún no esté cableado.
+  // Un local con el mismo id que uno del registro (OpenCode, Gemini) se instala como dice el registro; si el registro no
+  // trae instalación npm, Esme no sabe instalarlo y la Tienda no lo ofrece (instalarMotor fallaría siempre).
+  const registro = await cargarRegistro(app.getPath('userData')).catch(() => [])
   const locales = (await detectar())
-    .map((m) => ({ id: m.id, nombre: m.nombre, instalado: m.instalado, cumplimiento: m.cumplimiento, login: m.login, nota: m.nota, via: 'local' as const }))
+    .map((m) => ({ id: m.id, nombre: m.nombre, instalado: m.instalado, cumplimiento: m.cumplimiento, login: m.login, nota: m.nota, via: 'local' as const,
+      instalacion: registro.find((r) => r.id === m.id)?.instalacion ?? null }))
     .sort((a, b) => Number(b.instalado) - Number(a.instalado))
   const idsLocales = new Set(locales.map((m) => m.id))
-  const registro = await cargarRegistro(app.getPath('userData')).catch(() => [])
   const globales = await globalesConMemo().catch(() => new Map())
   const delRegistro = registro
     .filter((m) => !idsLocales.has(m.id))
@@ -361,6 +359,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   const entrada = { ok: false, error: 'Datos no válidos.' }
 
   ipcMain.handle('taller:motores', () => motoresTaller())
+  // los programas que pide un agente de la Tienda (node, git…) y que no están en este equipo: la Tienda lo dice antes
+  ipcMain.handle('taller:faltan', async (_e, nombres: unknown) => faltanProgramas(nombres, await whichDelEquipo(app.getPath('userData'))))
   ipcMain.handle('taller:plantillas', () => leePlantillas(join(app.getPath('userData'), 'taller')))
   ipcMain.handle('taller:guardarPlantilla', (_e, p: unknown) => (p && typeof p === 'object' ? guardaPlantilla(join(app.getPath('userData'), 'taller'), p as NuevaPlantilla) : { ok: false as const, error: 'Datos no válidos.' }))
   ipcMain.handle('taller:borrarPlantilla', (_e, id: unknown) => (typeof id === 'string' ? borraPlantilla(join(app.getPath('userData'), 'taller'), id) : { ok: false as const, error: 'Datos no válidos.' }))
@@ -386,8 +386,10 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   // La prueba de cuenta (sesion-acp.ts → probarCuenta): ¿este motor puede trabajar ahora mismo? Gasta una palabra.
   ipcMain.handle('agentes:probar', async (_e, id: unknown): Promise<{ ok: true; cuenta: EstadoCuenta } | { ok: false; error: string }> => {
     if (id === ESME.id) {
-      const m = await modelosDeEsme()
-      return { ok: true, cuenta: m.length ? { estado: 'lista', ms: 0, modelo: m[0].nombre } : { estado: 'entrar', motivo: SIN_PROVEEDOR, metodos: [] } }
+      // como los demás: una pregunta de una palabra (antes se daba por lista sin preguntar)
+      const cuenta = await probarEsme(await modelosDeEsme(), (m, abortSignal) => generateText({ model: depsPropio.hacerModelo(m), prompt: 'Responde solo con la palabra: ok', maxOutputTokens: 16, abortSignal, maxRetries: 0 }), SIN_PROVEEDOR)
+      cuentasProbadas.set(ESME.id, { estado: cuenta.estado, cuando: Date.now() })
+      return { ok: true, cuenta }
     }
     const m = await elegirMotor(id)
     if ('error' in m) return { ok: false, error: m.error }

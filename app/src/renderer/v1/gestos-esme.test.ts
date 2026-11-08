@@ -29,6 +29,9 @@ describe('lo que dice: humor seco, con los hechos, sin fingir afecto', () => {
     expect(fraseDe('asoma', { teNecesita: 2, enMarcha: 0 }, 1)).toMatch(/\b2\b/)
     expect(fraseDe('celebra', { teNecesita: 0, enMarcha: 0, terminada: 'Burofax a Martín' }, 0)).toContain('«Burofax a Martín»')
   })
+  it('pensando sin tareas en marcha (la conversación): no cuenta «0 cosas» en el Taller', () => {
+    for (const semilla of [0, 1, 2, 3]) expect(fraseDe('respira', { teNecesita: 0, enMarcha: 0 }, semilla)).not.toMatch(/\b0\b/)
+  })
   it('varía con la semilla, pero la misma semilla da la misma frase (nada cambia solo en reposo)', () => {
     const c = { teNecesita: 0, enMarcha: 2 }
     expect(fraseDe('respira', c, 7)).toBe(fraseDe('respira', c, 7))

@@ -41,4 +41,10 @@ const FRASES: Record<Gesto, ((c: Cuentas) => string)[]> = {
   ],
 }
 /** La frase del momento. La semilla la elige (la hora, el número de tareas): lo mismo da siempre lo mismo. */
-export const fraseDe = (g: Gesto, c: Cuentas, semilla: number) => { const l = FRASES[g]; return l[Math.abs(Math.trunc(semilla)) % l.length](c) }
+// respira también mientras piensa en la conversación, sin nada en el Taller: entonces no hay cosas que contar
+const PENSANDO = ['Dándole vueltas a lo tuyo.', 'Pensando. Tú sigue con lo tuyo.']
+export const fraseDe = (g: Gesto, c: Cuentas, semilla: number) => {
+  const i = Math.abs(Math.trunc(semilla))
+  if (g === 'respira' && c.enMarcha === 0) return PENSANDO[i % PENSANDO.length]
+  const l = FRASES[g]; return l[i % l.length](c)
+}

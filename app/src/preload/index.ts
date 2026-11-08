@@ -142,6 +142,7 @@ contextBridge.exposeInMainWorld('daimon', {
   },
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
+    faltan: (nombres: string[]) => ipcRenderer.invoke('taller:faltan', nombres),
     plantillas: () => ipcRenderer.invoke('taller:plantillas'),
     probarCuenta: (id: string) => ipcRenderer.invoke('agentes:probar', id),
     guardarPlantilla: (p: unknown) => ipcRenderer.invoke('taller:guardarPlantilla', p), borrarPlantilla: (id: string) => ipcRenderer.invoke('taller:borrarPlantilla', id),
