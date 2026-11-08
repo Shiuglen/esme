@@ -27,6 +27,7 @@ import { mcpParaTaller } from './herramientas/ipc'
 import { agotado, esAgente, motorDe } from './router/cerebro'
 import { skillsParaEsme, usarSkill } from './skills/esme'
 import type { MotorElegido } from './taller/taller'
+import { SIN_MOTOR } from './donde-claves'
 
 const running = new Map<string, AbortController>()
 const esperando = new Map<string, (r: Respuesta) => void>()   // `${chat}:${llamada}` → quien espera el permiso
@@ -137,7 +138,7 @@ async function pump(to: WebContents, req: ChatRequest, ac: AbortController, d: D
     // «que Esme elija»: si no le fijaste motor, decide ella según la tarea y te explica por qué
     if (proveedor === 'auto') {
       const d = await decidirMotor({ mensajes: req.messages, herramientas: conManos })
-      if (!d) { to.send(`chat:error:${req.id}`, 'No hay ningún motor con el que responder. Conecta uno en Ajustes.'); return }
+      if (!d) { to.send(`chat:error:${req.id}`, `No hay ningún motor con el que responder: ${SIN_MOTOR}.`); return }
       proveedor = d.proveedor as ProviderId
       modelo = d.modelo
       to.send(`chat:paso:${req.id}`, { fase: 'resultado', id: 'motor', nombre: 'elegir_motor', resumen: d.motivo, args: { modelo: d.modelo } })

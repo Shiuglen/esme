@@ -11,6 +11,7 @@ import { NADA, sistemaCoordinadora, situacion } from './coordinadora-contexto'
 import type { Despertar, Director } from './director'
 import type { Autor, EstadoProyecto, EventoProyecto } from './modelo'
 import { planificar } from './plan'
+import { DONDE_CLAVES } from '../donde-claves'
 
 const COORD: Autor = { tipo: 'coordinadora' }
 const ESME: Autor = { tipo: 'esme' }
@@ -74,7 +75,7 @@ export class Coordinadora {
     this.d.alPensar?.(proyecto, true)
     try {
       const candidatos = await this.modelosPara(e)
-      if (!candidatos.length) return this.avisar(proyecto, 'La coordinadora no tiene con qué pensar: conecta un proveedor en Ajustes (OpenRouter tiene modelos gratis). Los hilos siguen solos.')
+      if (!candidatos.length) return this.avisar(proyecto, `La coordinadora no tiene con qué pensar: pega una clave en ${DONDE_CLAVES} (con una de OpenRouter hay modelos gratis). Los hilos siguen solos.`)
       const errores: string[] = []
       for (const id of candidatos) {
         try {

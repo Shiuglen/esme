@@ -14,6 +14,7 @@ import { alLanzar, aprenderEquipo, cerrar as cerrarTaller, pendienteTaller, regi
 import { alCerrarVentana, guardarPreferencia, leerPreferencia, resumenBandeja, type PreferenciaCierre } from './segundo-plano'
 import { registerProveedores } from './ipc-proveedores'
 import { keys } from './keys'
+import { anotarEstado, guardarClave, idDeProveedorConClave, leerEstados, probarClave } from './claves-proveedor'
 import { crearTokenMente } from './token-mente'
 import { registerLicencia } from './licencia/ipc'
 import { registerEquipo } from './equipo/ipc'
@@ -44,6 +45,8 @@ let lanzador: ReturnType<typeof registrarLanzador> | null = null
 let saliendo = false
 let avisadoSegundoPlano = false
 const ficheroAjustes = () => join(app.getPath('userData'), 'ajustes.json')
+// si cada clave se comprobó con su proveedor y cuándo (nunca la clave: esa vive cifrada en keys.json)
+const ficheroEstadoClaves = () => join(app.getPath('userData'), 'claves-estado.json')
 const ICONO = join(__dirname, '../../resources/esme.png')
 
 // tu mente siempre en el mismo sitio (127.0.0.1:47321) y con su token fijo en el llavero: así tus otras IAs la encuentran
@@ -176,16 +179,38 @@ function registerIpc() {
     }
   })
   // las IAs con clave y, detrás, tus agentes instalados (hablan por tu suscripción o tu sesión)
-  ipcMain.handle('providers:list', async () => [...PROVIDERS.map((p) => ({ ...p, hasKey: !p.needsKey || keys.has(p.id) })),
-    ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))])
+  // hasKey solo si la clave se puede leer: una cifrada con otro llavero (otro escritorio, otro equipo) no sirve para nada
+  ipcMain.handle('providers:list', async () => {
+    const estados = leerEstados(ficheroEstadoClaves())
+    return [...PROVIDERS.map((p) => {
+      const guardada = p.needsKey && keys.has(p.id)
+      const legible = guardada && !!keys.get(p.id)
+      const estado = estados[p.id]
+      const clave = !guardada ? null : !legible ? 'ilegible' : estado?.estado === 'valida' ? 'comprobada' : estado?.estado === 'rechazada' ? 'rechazada' : 'sin-comprobar'
+      return { ...p, hasKey: !p.needsKey || legible, clave, claveCuando: legible ? estado?.cuando : undefined }
+    }), ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))]
+  })
   ipcMain.handle('models:list', async (_e, id: ProviderId | `acp:${string}`) => {
     if (esAgente(id)) return { ok: true, models: ['el de tu sesión'] }
     try { return { ok: true, models: await listModels(id, (k) => keys.get(k)) } }
     catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) } }
   })
   ipcMain.handle('keys:status', () => ({ secure: keys.secure(), backend: keys.backend() }))
-  ipcMain.handle('keys:set', (_e, id: ProviderId, value: string) => { keys.set(id, value); return { ok: true } })
-  ipcMain.handle('keys:remove', (_e, id: ProviderId) => { keys.remove(id); return { ok: true } })
+  // solo las claves de los proveedores: la ventana no puede tocar el token de la mente, el del equipo ni los de las herramientas
+  ipcMain.handle('keys:set', (_e, id: unknown, value: unknown) =>
+    guardarClave(id, value, { guardar: (i, c) => keys.set(i, c), anotar: (i, e) => anotarEstado(ficheroEstadoClaves(), i, e) }))
+  ipcMain.handle('keys:remove', (_e, id: unknown) => {
+    if (!idDeProveedorConClave(id)) return { ok: false, error: 'Ese proveedor no lleva clave.' }
+    keys.remove(id); anotarEstado(ficheroEstadoClaves(), id, null); return { ok: true }
+  })
+  ipcMain.handle('keys:probar', async (_e, id: unknown) => {
+    if (!idDeProveedorConClave(id)) return { ok: false, error: 'Ese proveedor no lleva clave.' }
+    const clave = keys.get(id)
+    if (!clave) return { ok: false, error: 'La clave guardada no se puede leer (se cifró en otro equipo o escritorio): pégala otra vez.' }
+    const r = await probarClave(id, clave)
+    anotarEstado(ficheroEstadoClaves(), id, r.estado)
+    return { ok: true, ...r }
+  })
   ipcMain.handle('agents:list', () => listAgents())
   ipcMain.handle('pty:spawn', (_e, p: { id: string; agent: string; cwd?: string; cols: number; rows: number }) => {
     const { cmd, args, env } = agentCommand(p.agent, brain.info)
