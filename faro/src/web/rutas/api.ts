@@ -101,6 +101,8 @@ export function rutasApi(ctx: Ctx) {
       case 'despacio': return errorOAuth(c, 'slow_down', 'Más despacio: espera el intervalo.')
       case 'caducado': return errorOAuth(c, 'expired_token', 'El código caducó. Pide otro.')
       case 'denegado': return errorOAuth(c, 'access_denied', 'Se rechazó en el navegador.')
+      // Sigue siendo access_denied (RFC 8628 §3.5), con su motivo: la persona aprobó, pero cerró la sesión antes.
+      case 'anulado': return c.json({ error: 'access_denied', motivo: 'sesion-cerrada', mensaje: 'La sesión del navegador que lo aprobó se cerró antes de que Esme entrara: vuelve a conectarla.' }, 400)
       case 'invalido': return errorOAuth(c, 'invalid_grant', 'Ese código no vale.')
     }
     // Siempre: lo que el dispositivo dice de sí mismo (sistema, edición, instalación) lo elige quien pide el código, así

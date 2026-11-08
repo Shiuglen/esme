@@ -25,6 +25,8 @@ export type Pendiente = {
   usuario_id: string | null; intervalo: number; ultimo_sondeo: number | null; creado_en: number; expira_en: number
   /** La sesión web que escribió el código: la única que puede aprobarlo. */
   escrito_por: string | null
+  /** Por qué se anuló lo aprobado ('sesion-cerrada'), o null si se rechazó en el navegador. */
+  motivo: string | null
 }
 
 const huellaUsuario = (ctx: Ctx, normalizado: string) => hmac(ctx.secreto, `dispositivo:${normalizado}`)
@@ -113,7 +115,7 @@ export function decidir(ctx: Ctx, codigo: string, u: Usuario, aprobar: boolean, 
 }
 
 export type Sondeo =
-  | { estado: 'pendiente' | 'despacio' | 'caducado' | 'denegado' | 'invalido' }
+  | { estado: 'pendiente' | 'despacio' | 'caducado' | 'denegado' | 'anulado' | 'invalido' }
   | { estado: 'aprobado'; usuario: Usuario; sesion: Sesion; refresco: string }
 
 /** Un sondeo de la app. Si llega antes de su intervalo, `slow_down` y el intervalo crece 5 s (RFC 8628 §3.5). */
@@ -124,7 +126,10 @@ export function sondear(ctx: Ctx, deviceCode: string, ip: string | null): Sondeo
     if (!p || p.estado === 'canjeado') return { estado: 'invalido' as const }
     const ahora = ctx.ahora()
     if (ahora >= p.expira_en) return { estado: 'caducado' as const }
-    if (p.estado === 'denegado') { ejecutar(ctx.db, 'delete from dispositivos_pendientes where codigo_hash = ?', p.codigo_hash); return { estado: 'denegado' as const } }
+    if (p.estado === 'denegado') {
+      ejecutar(ctx.db, 'delete from dispositivos_pendientes where codigo_hash = ?', p.codigo_hash)
+      return { estado: p.motivo === 'sesion-cerrada' ? 'anulado' as const : 'denegado' as const }
+    }
     if (p.ultimo_sondeo && ahora - p.ultimo_sondeo < p.intervalo * 1000) {
       ejecutar(ctx.db, 'update dispositivos_pendientes set intervalo = intervalo + 5, ultimo_sondeo = ? where codigo_hash = ?', ahora, p.codigo_hash)
       return { estado: 'despacio' as const }
@@ -133,10 +138,11 @@ export function sondear(ctx: Ctx, deviceCode: string, ip: string | null): Sondeo
     if (p.estado === 'pendiente') return { estado: 'pendiente' as const }
     // Lo aprobado vale lo que la sesión web que lo aprobó: si se cerró (salir, cerrarla desde otra, «cerrar en todos»,
     // suspender la cuenta) o la cuenta no está activa, se anula aquí mismo, y no revive si la cuenta vuelve a estarlo.
+    // Se apunta por qué: la persona dijo que sí, y la app no le puede contar que dijo que no.
     const quien = p.escrito_por ? leerSesionPorId(ctx, p.escrito_por) : null
     if (!quien || quien.usuario.id !== p.usuario_id) {
-      ejecutar(ctx.db, `update dispositivos_pendientes set estado = 'denegado' where codigo_hash = ?`, p.codigo_hash)
-      return { estado: 'denegado' as const }
+      ejecutar(ctx.db, `update dispositivos_pendientes set estado = 'denegado', motivo = 'sesion-cerrada' where codigo_hash = ?`, p.codigo_hash)
+      return { estado: 'anulado' as const }
     }
     const u = quien.usuario
     ejecutar(ctx.db, `update dispositivos_pendientes set estado = 'canjeado' where codigo_hash = ?`, p.codigo_hash)

@@ -129,3 +129,39 @@ describe('cerrar la sesión que aprobó una Esme anula lo que aprobó', () => {
     expect(await sondear(f, codigo)).toMatchObject({ error: 'access_denied' })
   })
 })
+
+describe('cuando lo anula cerrar la sesión, la Esme no oye «dijiste que no»', () => {
+  const ANULADA = { error: 'access_denied', motivo: 'sesion-cerrada', mensaje: 'La sesión del navegador que lo aprobó se cerró antes de que Esme entrara: vuelve a conectarla.' }
+
+  it('quien aprueba su propia Esme y sale antes del siguiente sondeo: la respuesta dice que fue la sesión, también a la segunda', async () => {
+    const f = montar()
+    const ana = f.navegador('192.0.2.10')
+    await ana.entrarConCodigo(f, 'ana@ejemplo.com')
+    const codigo = await aprobada(f, ana)
+    expect((await ana.formulario('/salir', {})).status).toBe(303)
+    expect(await sondear(f, codigo)).toEqual(ANULADA)
+    expect(await sondear(f, codigo)).toEqual(ANULADA)
+    expect(f.ctx.db.prepare(`select count(*) as n from sesiones where tipo = 'dispositivo'`).get()).toEqual({ n: 0 })
+  })
+
+  it('un «no» en el navegador sigue siendo un «no», sin motivo', async () => {
+    const f = montar()
+    const ana = f.navegador('192.0.2.10')
+    await ana.entrarConCodigo(f, 'ana@ejemplo.com')
+    const p = await pedirCodigo(f)
+    expect((await ana.formulario('/conectar', { codigo: p.user_code })).status).toBe(200)
+    expect((await ana.formulario('/conectar', { codigo: p.user_code, decision: 'denegar' })).status).toBe(200)
+    expect(await sondear(f, p.device_code)).toEqual({ error: 'access_denied', mensaje: 'Se rechazó en el navegador.' })
+  })
+
+  it('la página de «Esme conectada» avisa de que salir antes de que entre la desconecta', async () => {
+    const f = montar()
+    const ana = f.navegador('192.0.2.10')
+    await ana.entrarConCodigo(f, 'ana@ejemplo.com')
+    const p = await pedirCodigo(f)
+    expect((await ana.formulario('/conectar', { codigo: p.user_code })).status).toBe(200)
+    const html = (await (await ana.formulario('/conectar', { codigo: p.user_code, decision: 'aprobar' })).text()).replace(/\s+/g, ' ')
+    expect(html).toContain('Esme conectada')
+    expect(html).toContain('No salgas de tu cuenta hasta que Esme te diga que ha entrado: salir la desconecta.')
+  })
+})
