@@ -1,0 +1,264 @@
+// Claude Code tal cual: el binario oficial `claude`, sin modificar, con la sesión de quien lo usa en su propio equipo.
+// Es el camino que la política de Anthropic permite para usar una suscripción (Pro o Max) desde otra app: nada de
+// Agent SDK ni de adaptadores que pidan la cuenta por su cuenta. Esme lo lanza en la copia de la tarea con su protocolo
+// de stdio (`-p` con stream-json de entrada y de salida), traduce lo que cuenta a eventos del Taller y contesta sus
+// permisos con el mismo diálogo que el resto de motores.
+import { spawn as spawnReal } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { chmodSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { SesionMotor } from '../taller/taller'
+import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
+import { ARGS_CLAUDE_CLI } from './acp-motores'
+import { abrirSesionACP, type EstadoCuenta, entornoDelAgente, type EventoMotor, type OpcionConfig, probarCuenta } from './sesion-acp'
+
+export { ARGS_CLAUDE_CLI }
+
+/** ¿Este motor es el Claude Code oficial por su protocolo de stdio (y no un agente ACP)? */
+export const esClaudeCli = (comando: string, args: string[]): boolean =>
+  /^claude(\.exe|\.cmd)?$/i.test(comando.split(/[\\/]/).pop() ?? '') && args.includes('--input-format') && args.includes('stream-json')
+
+const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
+  { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
+
+const CLASES: Record<string, string> = { Read: 'read', Write: 'edit', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Bash: 'execute',
+  BashOutput: 'execute', KillShell: 'execute', Grep: 'search', Glob: 'search', LS: 'search', WebFetch: 'fetch', WebSearch: 'fetch', TodoWrite: 'think' }
+const claseDe = (herramienta: string): string => CLASES[herramienta] ?? 'other'
+
+type Bloque = { type?: string; text?: string; thinking?: string; id?: string; name?: string; input?: Record<string, unknown>
+  tool_use_id?: string; content?: unknown; is_error?: boolean }
+type Linea = { type?: string; subtype?: string; session_id?: string; message?: { content?: Bloque[] | string }
+  is_error?: boolean; result?: string; usage?: Record<string, number | undefined>; request_id?: string
+  request?: { subtype?: string; tool_name?: string; input?: Record<string, unknown>; tool_use_id?: string }
+  response?: { subtype?: string; request_id?: string } }
+
+const rutasDe = (input?: Record<string, unknown>): string[] =>
+  ['file_path', 'notebook_path', 'path'].map((k) => input?.[k]).filter((v): v is string => typeof v === 'string')
+
+// Lo que la herramienta hace de verdad: la orden, el fichero, la búsqueda o la dirección. null si no sabemos leerlo.
+const accionDe = (nombre: string, input?: Record<string, unknown>): string | null => {
+  if (typeof input?.command === 'string') return `${nombre}: ${input.command}`
+  const ruta = rutasDe(input)[0]
+  if (ruta) return `${nombre} ${ruta}`
+  if (typeof input?.pattern === 'string') return `${nombre} «${input.pattern}»`
+  if (typeof input?.url === 'string') return `${nombre} ${input.url}`
+  return null
+}
+// Lo que el modelo dice que hace. Lo escribe el modelo: puede no casar con la orden, así que nunca la sustituye.
+const descripcionDe = (input?: Record<string, unknown>): string | null =>
+  typeof input?.description === 'string' && input.description.trim() ? input.description.trim() : null
+
+const tituloDe = (nombre: string, input?: Record<string, unknown>): string =>
+  (accionDe(nombre, input) ?? descripcionDe(input) ?? nombre).slice(0, 200)
+
+const MAX_ENTRADA_PERMISO = 2000
+/** El título del permiso: la orden o el fichero real, entero (lo peligroso suele ir al final), y lo que dice el modelo solo de apoyo. */
+export const tituloPermisoDe = (nombre: string, input?: Record<string, unknown>): string => {
+  let accion = accionDe(nombre, input)
+  if (!accion) {
+    const { description: _, ...resto } = input ?? {}
+    const json = Object.keys(resto).length ? JSON.stringify(resto) : ''
+    accion = !json ? nombre : json.length <= MAX_ENTRADA_PERMISO ? `${nombre} ${json}`
+      : `${nombre} ${json.slice(0, MAX_ENTRADA_PERMISO)}… (y ${json.length - MAX_ENTRADA_PERMISO} caracteres más)`
+  }
+  const dice = descripcionDe(input)
+  return dice ? `${accion} · el modelo dice: «${dice.slice(0, 200)}»` : accion
+}
+
+const textoDe = (c: unknown): string => (typeof c === 'string' ? c
+  : Array.isArray(c) ? c.map((x) => (typeof (x as Bloque)?.text === 'string' ? (x as Bloque).text : '')).join('') : '')
+
+/** Traduce una línea de stream-json a eventos del Taller. Puro: el estado que hace falta (qué herramienta es cuál) va
+ *  en `nombres`, que la sesión guarda. Lo que no se entiende se ignora: el binario puede contar más cosas en el futuro. */
+export function traducirLinea(l: Linea, nombres: Map<string, string>): EventoMotor[] {
+  const bloques = Array.isArray(l.message?.content) ? l.message!.content as Bloque[] : []
+  if (l.type === 'assistant') {
+    const eventos: EventoMotor[] = []
+    for (const b of bloques) {
+      if (b.type === 'text' && b.text) eventos.push({ tipo: 'texto', texto: b.text })
+      else if (b.type === 'thinking' && b.thinking) eventos.push({ tipo: 'pensamiento', texto: b.thinking })
+      else if (b.type === 'tool_use' && b.id && b.name) {
+        nombres.set(b.id, b.name)
+        const rutas = rutasDe(b.input)
+        eventos.push({ tipo: 'herramienta', id: b.id, nombre: b.name, titulo: tituloDe(b.name, b.input), estado: 'in_progress', clase: claseDe(b.name), ...(rutas.length ? { rutas } : {}) })
+      }
+    }
+    return eventos
+  }
+  if (l.type === 'user') {
+    return bloques.filter((b) => b.type === 'tool_result' && b.tool_use_id).map((b) => {
+      const nombre = nombres.get(b.tool_use_id!) ?? 'herramienta'
+      const detalle = textoDe(b.content).slice(0, 2000)
+      return { tipo: 'herramienta', id: b.tool_use_id!, nombre, clase: claseDe(nombre), estado: b.is_error ? 'failed' : 'completed', ...(detalle ? { detalle } : {}) }
+    })
+  }
+  if (l.type === 'result' && l.usage) {
+    const u = l.usage
+    return [{ tipo: 'uso', entrada: u.input_tokens ?? 0, salida: u.output_tokens ?? 0,
+      ...(u.cache_read_input_tokens != null ? { cacheLectura: u.cache_read_input_tokens } : {}),
+      ...(u.cache_creation_input_tokens != null ? { cacheEscritura: u.cache_creation_input_tokens } : {}) }]
+  }
+  return []
+}
+
+/** El motivo con el que acaba un turno, como el `stopReason` de ACP; o el error que lo tumbó, con las palabras del
+ *  binario («Please run /login», «usage limit»…) para que el Taller sepa si hay que entrar, relevar o reintentar. */
+export function finDeTurno(l: Linea, cancelado: boolean): { motivo: string } | { error: string } {
+  if (cancelado) return { motivo: 'cancelled' }
+  if (l.subtype === 'error_max_turns') return { motivo: 'max_turn_requests' }
+  if (l.is_error || (l.subtype && l.subtype !== 'success')) return { error: (l.result || l.subtype || 'Claude Code acabó con un error.').trim() }
+  return { motivo: 'end_turn' }
+}
+
+type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]
+  config?: Record<string, string>; mcp?: { nombre: string; url: string; token: string }
+  alEvento(e: EventoMotor): void
+  alPedirPermiso(p: { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }): Promise<string | 'cancelar'>
+  lanzar?: typeof spawnReal }
+
+const OPCIONES_PERMISO = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Sí, en toda esta tarea', tipo: 'allow_always' },
+  { id: 'no', nombre: 'No', tipo: 'reject_once' }]
+
+/** Abre Claude Code en la copia. Un solo proceso para toda la tarea; si muere o hay que cambiar de modelo, el siguiente
+ *  turno lo vuelve a abrir con `--resume` y la conversación sigue donde iba. */
+export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
+  const lanzar = o.lanzar ?? spawnReal
+  const config: Record<string, string> = { ...(o.config ?? {}) }
+  const nombres = new Map<string, string>()
+  const siempre = new Set<string>()
+  let sesionId: string | null = null
+  let hijo: ReturnType<typeof spawnReal> | null = null
+  let resto = ''
+  let turno: { resolver(m: string): void; rechazar(e: Error): void; cancelado: boolean } | null = null
+  let cerrada = false
+  let modeloDelHijo = 'default'
+
+  // La mente de Esme como servidor MCP, en un fichero propio fuera de la copia (no entra en el diff) y solo legible por ti.
+  let rutaMcp: string | null = null
+  if (o.mcp) {
+    rutaMcp = join(tmpdir(), `esme-mcp-${randomUUID()}.json`)
+    writeFileSync(rutaMcp, JSON.stringify({ mcpServers: { [o.mcp.nombre]: { type: 'http', url: o.mcp.url, headers: { Authorization: `Bearer ${o.mcp.token}` } } } }), { mode: 0o600 })
+    chmodSync(rutaMcp, 0o600)
+  }
+
+  const escribir = (obj: unknown) => { hijo?.stdin?.write(`${JSON.stringify(obj)}\n`) }
+
+  const responderPermiso = async (l: Linea) => {
+    const r = l.request!
+    const herramienta = r.tool_name ?? 'herramienta'
+    let permitido = siempre.has(herramienta)
+    if (!permitido) {
+      const elegido = await o.alPedirPermiso({ titulo: tituloPermisoDe(herramienta, r.input), opciones: OPCIONES_PERMISO, clase: claseDe(herramienta) }).catch(() => 'cancelar')
+      if (elegido === 'siempre') siempre.add(herramienta)
+      permitido = elegido === 'si' || elegido === 'siempre'
+    }
+    escribir({ type: 'control_response', response: { subtype: 'success', request_id: l.request_id,
+      response: permitido ? { behavior: 'allow', updatedInput: r.input ?? {} } : { behavior: 'deny', message: 'La persona no lo permitió.' } } })
+  }
+
+  const alLinea = (texto: string) => {
+    let l: Linea
+    try { l = JSON.parse(texto) as Linea } catch { return }
+    if (l.session_id) sesionId = l.session_id
+    if (l.type === 'control_request' && l.request?.subtype === 'can_use_tool') { void responderPermiso(l); return }
+    if (l.type === 'control_request') {   // otra petición que Esme no atiende: se contesta para que el binario no espere
+      escribir({ type: 'control_response', response: { subtype: 'error', request_id: l.request_id, error: 'Esme no atiende esta petición.' } })
+      return
+    }
+    for (const e of traducirLinea(l, nombres)) o.alEvento(e)
+    if (l.type === 'result' && turno) {
+      const t = turno; turno = null
+      const fin = finDeTurno(l, t.cancelado)
+      if ('error' in fin) t.rechazar(new Error(fin.error)); else t.resolver(fin.motivo)
+    }
+  }
+
+  const abrir = () => {
+    const modelo = config.model && config.model !== 'default' ? config.model : null
+    // Sin --permission-prompt-tool stdio, Claude Code deniega solo lo que pide permiso y nunca manda can_use_tool:
+    // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
+    const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
+      '--permission-prompt-tool', 'stdio',
+      ...(modelo ? ['--model', modelo] : []), ...(sesionId ? ['--resume', sesionId] : []),
+      ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
+    const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
+    hijo = h; resto = ''; modeloDelHijo = config.model ?? 'default'
+    let errores = ''
+    h.stdin?.on('error', () => {})
+    h.stderr?.on('data', (d: Buffer) => { errores = (errores + d.toString('utf8')).slice(-2000) })
+    h.stdout?.on('data', (d: Buffer) => {
+      resto += d.toString('utf8')
+      let i: number
+      while ((i = resto.indexOf('\n')) >= 0) { const linea = resto.slice(0, i).trim(); resto = resto.slice(i + 1); if (linea) alLinea(linea) }
+    })
+    const alMorir = (e?: Error) => {
+      if (hijo === h) hijo = null
+      if (turno) { const t = turno; turno = null
+        if (t.cancelado) t.resolver('cancelled')
+        else t.rechazar(e ?? new Error(errores.trim() || 'Claude Code se cerró sin terminar el turno.')) }
+    }
+    h.on('error', (e) => alMorir(e))
+    h.on('close', () => alMorir())
+  }
+
+  const cerrar = () => {
+    cerrada = true
+    try { hijo?.stdin?.end() } catch { /* ya cerrado */ }
+    try { hijo?.kill() } catch { /* ya muerto */ }
+    hijo = null
+    if (rutaMcp) { try { rmSync(rutaMcp, { force: true }) } catch { /* nada que borrar */ } rutaMcp = null }
+  }
+
+  o.alEvento({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: config.model ?? 'default' }] })
+
+  return {
+    configurar: async (id, valor) => {
+      config[id] = valor
+      if (id === 'model') o.alEvento({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: valor }] })
+    },
+    preguntar: (texto) => new Promise<string>((resolver, rechazar) => {
+      if (cerrada) { rechazar(new Error('La sesión de Claude Code está cerrada.')); return }
+      if (turno) { rechazar(new Error('Claude Code ya está con un turno.')); return }
+      // el modelo se elige al abrir: si cambió, se reabre la misma conversación con el nuevo
+      if (hijo && (config.model ?? 'default') !== modeloDelHijo) { const viejo = hijo; hijo = null; try { viejo.kill() } catch { /* ya muerto */ } }
+      if (!hijo) abrir()
+      turno = { resolver, rechazar, cancelado: false }
+      escribir({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: texto }] } })
+    }),
+    cancelar: async () => {
+      if (!turno || !hijo) return
+      turno.cancelado = true
+      escribir({ type: 'control_request', request_id: randomUUID(), request: { subtype: 'interrupt' } })
+      // si en tres segundos no cierra el turno, se corta el proceso; el siguiente turno lo reabre con --resume
+      const h = hijo
+      setTimeout(() => { if (turno?.cancelado && hijo === h) { try { h.kill('SIGINT') } catch { /* ya muerto */ } } }, 3000).unref?.()
+    },
+    cerrar,
+  }
+}
+
+type AbrirOpciones = Parameters<typeof abrirSesionACP>[0]
+
+/** Abre la sesión de cualquier motor: Claude Code por su stdio, el resto por ACP. */
+export const abrirSesionMotor = (o: AbrirOpciones): Promise<SesionMotor> =>
+  (esClaudeCli(o.comando, o.args) ? abrirSesionClaudeCli(o) : abrirSesionACP(o))
+
+/** La prueba de cuenta de Claude Code: una pregunta de una palabra en una carpeta vacía, como la de ACP. */
+export async function probarCuentaMotor(o: Parameters<typeof probarCuenta>[0], plazoMs = 60_000): Promise<EstadoCuenta> {
+  if (!esClaudeCli(o.comando, o.args)) return probarCuenta(o, plazoMs)
+  const inicio = Date.now()
+  let s: SesionMotor | null = null
+  let reloj: NodeJS.Timeout | undefined
+  try {
+    s = await abrirSesionClaudeCli({ ...o, alEvento: () => {}, alPedirPermiso: async () => 'cancelar' })
+    const tarde = new Promise<never>((_, rej) => { reloj = setTimeout(() => rej(new Error(`Claude Code no respondió en ${Math.round(plazoMs / 1000)} s.`)), plazoMs) })
+    await Promise.race([s.preguntar('Responde solo con la palabra: ok'), tarde])
+    return { estado: 'lista', ms: Date.now() - inicio }
+  } catch (e) {
+    const motivo = e instanceof Error ? e.message : String(e)
+    if (cuotaAgotada(motivo)) return { estado: 'sin-cuota', motivo }
+    if (necesitaSesion(motivo)) return { estado: 'entrar', motivo, metodos: [] }
+    return { estado: 'no-arranca', motivo }
+  } finally { clearTimeout(reloj); s?.cerrar() }
+}

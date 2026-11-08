@@ -248,6 +248,8 @@ type ElectronApi = {
     metodosEntrada(id: string): Promise<{ ok: true; metodos: MetodoEntrada[]; actual: string | null } | { ok: false; error: string }>
     entrar(id: string, metodo: string | null): Promise<{ ok: boolean; error?: string; terminal?: boolean }>
     instalarMotor(id: string): Promise<InstalarMotor>; onInstalacion(fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): () => void
+    claudeEstado(): Promise<EstadoClaude>; claudeInstalar(): Promise<ResultadoTaller>; claudeEntrar(): Promise<ResultadoTaller>
+    onClaude(fn: (p: ProgresoClaude) => void): () => void
     crear(p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>
     etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
     relevarA(id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>; responder(id: string, opcion: string): Promise<ResultadoTaller>
@@ -291,6 +293,8 @@ export type EstadoRegistro = { activo: boolean; desde?: string; fichero: string;
 const SIN_REGISTRO: EstadoRegistro = { activo: false, fichero: '', hechos: 0 }
 /** Algo cambió en los motores de este equipo (una clave, una instalación): quien los enseñe, que los vuelva a pedir. */
 export const EVENTO_MOTORES = 'esme:motores'
+export type EstadoClaude = { instalado: false } | { instalado: true; ruta: string; dentro: boolean | null }
+export type ProgresoClaude = { fase: 'instalando'; trozo: string } | { fase: 'entrando'; enlace: string }
 const avisarMotores = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_MOTORES)) }
 /** La mente, desde la ventana: o trae el dato o trae el motivo. */
 const solo = <T>(): Promise<ResultadoMente<T>> => Promise.resolve({ ok: false, error: 'Solo en la app de escritorio' })
@@ -585,6 +589,21 @@ export const bridge = {
       return r
     },
     onInstalacion: (fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onInstalacion(fn) : () => {}),
+    // Claude Code con un botón: el oficial, con tu suscripción (main/motores/claude-cuenta.ts)
+    claudeEstado: async (): Promise<EstadoClaude> => (isElectron() ? window.daimon!.taller.claudeEstado() : { instalado: false }),
+    claudeInstalar: async (): Promise<ResultadoTaller> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.taller.claudeInstalar()
+      if (r.ok) avisarMotores()
+      return r
+    },
+    claudeEntrar: async (): Promise<ResultadoTaller> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.taller.claudeEntrar()
+      if (r.ok) avisarMotores()
+      return r
+    },
+    onClaude: (fn: (p: ProgresoClaude) => void): (() => void) => (isElectron() ? window.daimon!.taller.onClaude(fn) : () => {}),
     lista: async (): Promise<TareaTaller[]> => (isElectron() ? window.daimon!.taller.lista() : []),
     eventos: async (id: string): Promise<EventoTaller[]> => (isElectron() ? window.daimon!.taller.eventos(id) : []),
     crear: async (p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; objetivo?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
