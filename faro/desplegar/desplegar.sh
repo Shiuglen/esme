@@ -12,7 +12,11 @@
 #   esme-faro-copia.timer        una copia comprobada cada noche en /var/backups/esme-faro: 14 diarias y 8 semanales,
 #                                y los instaladores una sola vez (desplegar/copia-noche.sh)
 #   /usr/local/bin/esme-faro     la línea de órdenes:  sudo -u esme-faro esme-faro crear-creador --correo tú@…
-#   Caddy: <dominio> → 127.0.0.1:<puerto>, en un fichero propio importado una vez (si no valida, no se toca nada)
+#   Caddy: <dominio> → 127.0.0.1:<puerto>, en un fichero propio importado una vez
+#
+# Antes de tocar nada, el código nuevo comprueba la configuración y Caddy la puerta nueva: si algo no vale, el Faro
+# que está en marcha sigue como estaba. Si el Faro nuevo no responde, o Caddy no toma la puerta al ponerla, vuelven
+# el código, la configuración, el servicio y la puerta de antes.
 #
 # Es idempotente: lanzarlo otra vez actualiza el código; los datos no se tocan.
 set -euo pipefail
@@ -80,19 +84,81 @@ if [ "$(/opt/esme-faro/node/bin/node --version 2>/dev/null)" != "v$NODE_VERSION"
 fi
 NODE=/opt/esme-faro/node/bin/node
 
-# El código nuevo se prepara al lado y se cambia de golpe: si npm falla, sigue el de antes.
+# Lo que se prepara al lado se borra al salir, salga bien o mal: el código nuevo que no llegó a ponerse, los
+# temporales de Caddy, la configuración de antes (lleva secretos) y lo subido.
+ANTES=""
+limpiar() {
+  sudo rm -rf /opt/esme-faro/app.nuevo || true
+  sudo rm -f /etc/caddy/.esme-faro.* 2>/dev/null || true
+  [ -z "$ANTES" ] || sudo rm -rf "$ANTES" || true
+  rm -rf "$SUBIDA" || true
+}
+trap limpiar EXIT
+
+# El código nuevo se prepara al lado: si npm falla, o si no acepta la configuración, sigue el de antes.
 sudo rm -rf /opt/esme-faro/app.nuevo && sudo mkdir /opt/esme-faro/app.nuevo
 sudo tar -C /opt/esme-faro/app.nuevo -xzf "$SUBIDA/faro.tar.gz"
 (cd /opt/esme-faro/app.nuevo && sudo env PATH="/opt/esme-faro/node/bin:$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund --update-notifier=false --loglevel=error)
+sudo chown -R root:root /opt/esme-faro/app.nuevo && sudo chmod -R go-w /opt/esme-faro/app.nuevo
+
+# La configuración que va a valer: la subida, o la que ya hay. /etc/esme-faro es 0750 root:esme-faro, así que se mira
+# con sudo (sin él, quien despliega no ve el fichero y una segunda vez sin --env diría que falta).
+ENV_NUEVO=/etc/esme-faro/faro.env
+[ -f "$SUBIDA/faro.env" ] && ENV_NUEVO="$SUBIDA/faro.env"
+sudo test -f "$ENV_NUEVO" || { echo "falta la configuración: vuelve a lanzar con --env faro.env" >&2; exit 1; }
+DOMINIO="$(sudo sed -n 's/^FARO_URL=["'"'"']\{0,1\}https:\/\/\([a-z0-9.-]*\).*/\1/p' "$ENV_NUEVO" | tail -1)"
+[ -n "$DOMINIO" ] || { echo "FARO_URL tiene que ser https://dominio (en $ENV_NUEVO)" >&2; exit 1; }
+
+# Antes de tocar nada, el código nuevo lee esa configuración como la leerá el servicio: con systemd (EnvironmentFile,
+# con sus comillas) y el mismo Environment. Si no la acepta, el Faro que está en marcha sigue como estaba. Con
+# --solo-config no abre la base: el código nuevo no puede cambiarla mientras el de antes sigue sirviendo.
+ENTORNO="FARO_DATOS=/srv/esme-faro FARO_PUERTO=$PUERTO FARO_HOST=127.0.0.1 FARO_PROXY_CONFIABLE=1 NODE_ENV=production"
+if ! COMPROBADA="$(sudo systemd-run --quiet --collect --pipe --wait -p User=esme-faro -p Group=esme-faro \
+    -p "EnvironmentFile=$ENV_NUEVO" -p "Environment=$ENTORNO" \
+    "$NODE" --disable-warning=ExperimentalWarning /opt/esme-faro/app.nuevo/src/cli.ts comprobar --solo-config 2>&1)"; then
+  printf '%s\n' "$COMPROBADA" >&2
+  echo "El Faro sigue como estaba: no se ha tocado nada." >&2
+  exit 1
+fi
+
+# Caddy: la puerta va en un fichero propio, importado una vez desde el Caddyfile. También se comprueba antes de tocar
+# nada, con un Caddyfile de prueba en la misma carpeta (los import relativos se leen igual) que importa la puerta nueva.
+# Sin `log`: la puerta no escribe registro de acceso, porque algunas direcciones llevan tokens (el enlace para entrar,
+# las invitaciones, el código de conectar una Esme). Si un día lo lleva, con el mismo filtro que el Caddyfile de
+# Docker. Y con handle_errors: si el Faro no responde (al reiniciarlo, por ejemplo), Caddy contesta él y el fallo no
+# llega a su registro general, que lo apuntaría con la dirección entera.
+PUERTA=/etc/caddy/esme-faro.caddy
+CADDY=""
+if command -v caddy >/dev/null && sudo test -f /etc/caddy/Caddyfile; then CADDY=1; fi
+# El Caddyfile de ahora importando $1 en lugar de la puerta: una sola vez, y al final si aún no la importaba.
+caddyfile_con() {
+  sudo awk -v puerta="$PUERTA" -v otra="$1" '
+    { l = $0; gsub(/^[ \t]+|[ \t]+$/, "", l); n = split(l, w, /[ \t]+/)
+      if (n == 2 && w[1] == "import" && w[2] == puerta) { if (!hay) print "import " otra; hay = 1; next }
+      print }
+    END { if (!hay) print "import " otra }' /etc/caddy/Caddyfile
+}
+if [ -n "$CADDY" ]; then
+  printf '%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t\ttransport http {\n\t\t\tread_timeout 30m\n\t\t\twrite_timeout 30m\n\t\t}\n\t}\n\thandle_errors {\n\t\trespond "El Faro no responde ahora mismo. Vuelve a intentarlo en un momento." {err.status_code}\n\t}\n}\n' "$DOMINIO" "$PUERTO" \
+    | sudo tee /etc/caddy/.esme-faro.caddy.nueva >/dev/null
+  caddyfile_con /etc/caddy/.esme-faro.caddy.nueva | sudo tee /etc/caddy/.esme-faro.Caddyfile.prueba >/dev/null
+  if ! VALIDA="$(sudo caddy validate --config /etc/caddy/.esme-faro.Caddyfile.prueba --adapter caddyfile 2>&1)"; then
+    echo "Caddy no aceptaría la puerta de $DOMINIO. El Faro y Caddy siguen como estaban: no se ha tocado nada." >&2
+    printf '%s\n' "$VALIDA" | grep -v '^{' | tail -n 3 >&2 || true
+    exit 1
+  fi
+fi
+
+# Ahora sí: lo de antes se guarda (el código en app.antes; la configuración, el servicio y la línea de órdenes en una
+# carpeta solo de root que se borra al acabar), y se pone lo nuevo.
+ANTES="$(sudo mktemp -d /etc/esme-faro/.antes.XXXXXX)"
+for f in /etc/esme-faro/faro.env /etc/systemd/system/esme-faro.service /usr/local/bin/esme-faro; do
+  if sudo test -f "$f"; then sudo cp -p "$f" "$ANTES/${f##*/}"; fi
+done
 sudo rm -rf /opt/esme-faro/app.antes && { [ ! -d /opt/esme-faro/app ] || sudo mv /opt/esme-faro/app /opt/esme-faro/app.antes; }
 sudo mv /opt/esme-faro/app.nuevo /opt/esme-faro/app
+if [ "$ENV_NUEVO" != /etc/esme-faro/faro.env ]; then sudo install -m 640 -o root -g esme-faro "$ENV_NUEVO" /etc/esme-faro/faro.env; fi
 sudo chown -R root:root /opt/esme-faro && sudo chmod -R go-w /opt/esme-faro
-
-if [ -f "$SUBIDA/faro.env" ]; then sudo install -m 640 -o root -g esme-faro "$SUBIDA/faro.env" /etc/esme-faro/faro.env; fi
-[ -f /etc/esme-faro/faro.env ] || { echo "falta la configuración: vuelve a lanzar con --env faro.env" >&2; exit 1; }
-DOMINIO="$(sudo sed -n 's/^FARO_URL=["'"'"']\{0,1\}https:\/\/\([a-z0-9.-]*\).*/\1/p' /etc/esme-faro/faro.env | tail -1)"
-[ -n "$DOMINIO" ] || { echo "FARO_URL en /etc/esme-faro/faro.env tiene que ser https://dominio" >&2; exit 1; }
-rm -rf "$SUBIDA"
 
 # La línea de órdenes, con la misma configuración que el servicio (cada línea NOMBRE=valor, tal cual: sin shell).
 # faro.env lleva secretos (la contraseña del SMTP, los de Google y GitHub): van por el entorno, que solo ve este
@@ -186,30 +252,49 @@ UNIT
 
 sudo systemctl daemon-reload
 sudo systemctl enable --now esme-faro-copia.timer >/dev/null
+
+responde() { curl -fs "http://127.0.0.1:$PUERTO/salud" >/dev/null; }
+esperar() { for i in $(seq 1 30); do responde && return 0; sleep 1; done; responde; }
+# Vuelven el código, la configuración, el servicio y la línea de órdenes de antes, y se dice si el Faro de antes responde.
+volver_atras() {
+  if ! sudo test -d /opt/esme-faro/app.antes; then
+    echo "No había un Faro de antes al que volver: se queda el nuevo." >&2
+    return 0
+  fi
+  sudo rm -rf /opt/esme-faro/app && sudo mv /opt/esme-faro/app.antes /opt/esme-faro/app
+  if sudo test -f "$ANTES/faro.env"; then sudo cp -p "$ANTES/faro.env" /etc/esme-faro/faro.env; fi
+  if sudo test -f "$ANTES/esme-faro.service"; then sudo cp -p "$ANTES/esme-faro.service" /etc/systemd/system/esme-faro.service; fi
+  if sudo test -f "$ANTES/esme-faro"; then sudo cp -p "$ANTES/esme-faro" /usr/local/bin/esme-faro; fi
+  sudo systemctl daemon-reload && sudo systemctl restart esme-faro
+  if esperar; then echo "Hecho: el Faro de antes vuelve a responder." >&2
+  else echo "Ojo: el Faro de antes tampoco responde. Mira «sudo journalctl -u esme-faro»." >&2; fi
+}
+
 sudo systemctl enable esme-faro >/dev/null && sudo systemctl restart esme-faro
-for i in $(seq 1 30); do curl -fs "http://127.0.0.1:$PUERTO/salud" >/dev/null && break; sleep 1; done
-if ! curl -fs "http://127.0.0.1:$PUERTO/salud" >/dev/null; then
-  echo "el Faro no responde; vuelvo al código de antes" >&2
+if ! esperar; then
+  echo "El Faro nuevo no responde; vuelvo al código y a la configuración de antes." >&2
   sudo journalctl -u esme-faro -n 20 --no-pager >&2 || true
-  if [ -d /opt/esme-faro/app.antes ]; then sudo rm -rf /opt/esme-faro/app && sudo mv /opt/esme-faro/app.antes /opt/esme-faro/app && sudo systemctl restart esme-faro; fi
+  volver_atras
   exit 1
 fi
 
-# Caddy: un fichero propio, importado una vez. Si el Caddyfile resultante no valida, se deja como estaba.
-# Sin `log`: la puerta no escribe registro de acceso, porque algunas direcciones llevan tokens (el enlace para entrar,
-# las invitaciones, el código de conectar una Esme). Si un día lo lleva, con el mismo filtro que el Caddyfile de
-# Docker. Y con handle_errors: si el Faro no responde (al reiniciarlo, por ejemplo), Caddy contesta él y el fallo no
-# llega a su registro general, que lo apuntaría con la dirección entera.
-if command -v caddy >/dev/null; then
-  printf '%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t\ttransport http {\n\t\t\tread_timeout 30m\n\t\t\twrite_timeout 30m\n\t\t}\n\t}\n\thandle_errors {\n\t\trespond "El Faro no responde ahora mismo. Vuelve a intentarlo en un momento." {err.status_code}\n\t}\n}\n' "$DOMINIO" "$PUERTO" \
-    | sudo tee /etc/caddy/esme-faro.caddy >/dev/null
-  sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.antes-de-esme-faro
-  grep -q 'import /etc/caddy/esme-faro.caddy' /etc/caddy/Caddyfile || echo 'import /etc/caddy/esme-faro.caddy' | sudo tee -a /etc/caddy/Caddyfile >/dev/null
-  if sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
-    sudo systemctl reload caddy
-  else
-    sudo cp /etc/caddy/Caddyfile.antes-de-esme-faro /etc/caddy/Caddyfile
-    echo "Caddy no aceptó la puerta: el Caddyfile queda como estaba" >&2; exit 1
+# La puerta de Caddy, ya comprobada. Si al ponerla Caddy no la toma, vuelven el Caddyfile y la puerta de antes (o
+# ninguna, si no había): una puerta rota que se queda importada tumba a Caddy entero, con todos sus sitios, en su
+# siguiente arranque. Y vuelve también el Faro de antes, que ya contaba con la dirección nueva.
+# Caddyfile.antes-de-esme-faro es el Caddyfile de antes del primer despliegue: se hace una vez y no se pisa.
+if [ -n "$CADDY" ]; then
+  sudo test -f /etc/caddy/Caddyfile.antes-de-esme-faro || sudo cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.antes-de-esme-faro
+  sudo cp -p /etc/caddy/Caddyfile /etc/caddy/.esme-faro.Caddyfile.antes
+  if sudo test -f "$PUERTA"; then sudo cp -p "$PUERTA" /etc/caddy/.esme-faro.caddy.antes; fi
+  caddyfile_con "$PUERTA" | sudo tee /etc/caddy/.esme-faro.Caddyfile.prueba >/dev/null
+  sudo mv -f /etc/caddy/.esme-faro.caddy.nueva "$PUERTA"
+  sudo cp /etc/caddy/.esme-faro.Caddyfile.prueba /etc/caddy/Caddyfile
+  if ! { sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 && sudo systemctl reload caddy; }; then
+    sudo cp /etc/caddy/.esme-faro.Caddyfile.antes /etc/caddy/Caddyfile
+    if sudo test -f /etc/caddy/.esme-faro.caddy.antes; then sudo mv -f /etc/caddy/.esme-faro.caddy.antes "$PUERTA"; else sudo rm -f "$PUERTA"; fi
+    echo "Caddy no aceptó la puerta: el Caddyfile y la puerta quedan como estaban. Vuelvo también al Faro de antes." >&2
+    volver_atras
+    exit 1
   fi
 else
   echo "Aviso: no hay Caddy. El Faro escucha en 127.0.0.1:$PUERTO; ponle delante un proxy con https." >&2
