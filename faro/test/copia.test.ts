@@ -556,3 +556,60 @@ describe('las llaves de versiones de la copia son las que usa el Faro', () => {
     expect(sin.salida).toContain(`no lleva llaves de versiones (no hay ninguna en ${join(datos, 'llaves-versiones.pem')})`)
   })
 })
+
+describe('dos copias a la misma carpeta a la vez', () => {
+  /** Lo que tiene que quedar: una copia entera, con su marca, de la copia que dice que la hizo. */
+  async function aLaVez(destino: string) {
+    const f = montar()
+    await f.navegador().entrarConCodigo(f, 'ana@ejemplo.com')
+    const sha512 = createHash('sha512').update('instalador').digest('base64')
+    expect(await f.ctx.almacen.guardar(new Blob(['instalador']).stream(), { sha512, tamano: 10 })).toEqual({ ok: true })
+    writeFileSync(join(f.datos, 'llaves-versiones.pem'), PEM)
+    const r = await Promise.allSettled([hacerCopia(f.ctx, destino), hacerCopia(f.ctx, destino)])
+    const hechas = r.filter((x) => x.status === 'fulfilled')
+    const fallidas = r.filter((x): x is PromiseRejectedResult => x.status === 'rejected')
+    expect(hechas).toHaveLength(1)
+    expect(fallidas).toHaveLength(1)
+    expect((fallidas[0].reason as Error).message).toMatch(/otra copia/)
+    // La que falla no quita nada de la otra: la carpeta tiene la copia entera, y su marca dice lo que hay.
+    expect(readdirSync(destino).sort()).toEqual(['copia.json', 'faro.db', 'ficheros', 'llaves-versiones.pem', 'secreto'])
+    expect(readdirSync(join(destino, 'ficheros'))).toHaveLength(1)
+    expect(readFileSync(join(destino, 'secreto'), 'utf8').trim()).toBe(f.ctx.secreto)
+    expect(readFileSync(join(destino, 'llaves-versiones.pem'), 'utf8')).toBe(PEM)
+    const marca = JSON.parse(readFileSync(join(destino, 'copia.json'), 'utf8'))
+    expect(marca.sha256).toBe(createHash('sha256').update(readFileSync(join(destino, 'faro.db'))).digest('hex'))
+    expect(marca.sha256).toBe((hechas[0] as PromiseFulfilledResult<{ sha256: string }>).value.sha256)
+  }
+
+  it('con la carpeta ya creada (vacía): una la hace y la otra se para sin tocar lo suyo', async () => {
+    const destino = join(carpeta(), 'copia')
+    mkdirSync(destino)
+    await aLaVez(destino)
+  })
+
+  it('sin la carpeta: igual', async () => {
+    await aLaVez(join(carpeta(), 'copia'))
+  })
+
+  it('una copia que falla tarde no quita la base a medias que otra empezó a escribir con el mismo nombre', async () => {
+    const f = montar()
+    const destino = join(carpeta(), 'copia')
+    const preparar = DatabaseSync.prototype.prepare
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, s: string) {
+      const st = preparar.call(this, s)
+      if (/^pragma integrity_check/.test(s)) {
+        // La base de esta ya se llama faro.db, así que otra copia puede empezar ahora su .faro.db.parcial.
+        writeFileSync(join(destino, '.faro.db.parcial'), 'de la otra')
+        Object.defineProperty(st, 'get', { value: () => ({ integrity_check: 'rota' }) })
+      }
+      return st
+    })
+    try {
+      await expect(hacerCopia(f.ctx, destino, { conFicheros: false })).rejects.toThrow(/no está entera/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(readdirSync(destino)).toEqual(['.faro.db.parcial'])
+    expect(readFileSync(join(destino, '.faro.db.parcial'), 'utf8')).toBe('de la otra')
+  })
+})

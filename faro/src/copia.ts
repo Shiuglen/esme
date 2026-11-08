@@ -11,7 +11,7 @@
 // base y los instaladores. Si no lo hay, lo dice antes de empezar, con cuánto hace falta y dónde.
 import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { leerPems } from './config.ts'
 import type { Ctx } from './contexto.ts'
@@ -60,6 +60,15 @@ async function copiar(ctx: Ctx, destino: string, origen: string | null, puesto: 
   const base = join(destino, 'faro.db')
   const temporal = join(ctx.config.datos, `.copia-${process.pid}-${randomBytes(6).toString('hex')}.db`)
   const llegando = join(destino, PARCIAL)
+  /** Cada nombre del destino se crea solo si no existe, y solo entonces se apunta: si ya existe, es de otra copia que
+   *  escribe en la misma carpeta a la vez, y esta para sin pisarlo ni quitarlo. Los ficheros nacen 0600. */
+  const reservar = (ruta: string, crear = () => writeFileSync(ruta, '', { mode: 0o600, flag: 'wx' })) => {
+    try { crear() } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      throw new Error(`En ${destino} ha entrado otra copia a la vez que esta (ya existe «${basename(ruta)}»): esta para y no toca lo de la otra. Para otra copia, elige otra carpeta.`)
+    }
+    puesto.push(ruta)
+  }
   try {
     // El temporal lleva la privada: nace 0600 antes de que entre nada, sea cual sea la umask y aunque la carpeta de
     // datos no sea 0700. SQLite no cambia el modo de un fichero que ya existe, y sus diarios copian el de la base.
@@ -76,10 +85,9 @@ async function copiar(ctx: Ctx, destino: string, origen: string | null, puesto: 
       sola.prepare(`update llaves_jwt set privada = '', retirada_en = coalesce(retirada_en, ?)`).run(ctx.ahora())
       // Y de aquí, compactada, derecha al destino (VACUUM INTO): lo grueso se escribe allí y no en la carpeta de datos,
       // y como solo lleva lo vivo del temporal ya limpio, la privada no llega ni en páginas libres, tampoco a medias.
-      // Nace 0600: SQLite no cambia el modo de un fichero que ya existe, y su diario copia el de la base. Se apunta
-      // después de crearlo: si ya estaba, es de otra copia que escribe ahí, y no se toca.
-      writeFileSync(llegando, '', { mode: 0o600, flag: 'wx' })
-      puesto.push(llegando, `${llegando}-journal`)
+      // Nace 0600: SQLite no cambia el modo de un fichero que ya existe, y su diario copia el de la base.
+      reservar(llegando)
+      puesto.push(`${llegando}-journal`)
       sola.prepare('vacuum into ?').run(llegando)
     } finally {
       sola.close()
@@ -87,13 +95,16 @@ async function copiar(ctx: Ctx, destino: string, origen: string | null, puesto: 
     // VACUUM INTO no llama a fsync: sin esto, un corte de luz justo después puede dejar una faro.db a medias que parece
     // buena (el nombre ya cambió y los bytes aún no estaban en el disco).
     aDisco(llegando)
-    puesto.push(base)
+    // El nombre faro.db se aparta antes (rename pisaría el de otra copia) y la base entra sobre el suyo, de golpe.
+    reservar(base)
     renameSync(llegando, base)
+    // Y el nombre a medias ya no es de esta: otra copia puede estar usándolo ya.
+    puesto.splice(puesto.indexOf(llegando), 2)
   } finally {
     for (const f of ['', '-journal', '-wal', '-shm']) rmSync(`${temporal}${f}`, { force: true })
   }
   const secreto = join(destino, 'secreto')
-  puesto.push(secreto)
+  reservar(secreto)
   escribirADisco(secreto, `${ctx.secreto}\n`)
   // Las llaves de versiones, de donde las lee el Faro: si FARO_LLAVES_VERSIONES las pone en otro sitio, unas que
   // queden en la carpeta de datos ya no son las suyas (quizá una que se quitó) y no viajan. En la copia, con el nombre
@@ -103,7 +114,7 @@ async function copiar(ctx: Ctx, destino: string, origen: string | null, puesto: 
     const pem = readFileSync(ctx.config.rutaLlavesVersiones, 'utf8')
     llavesVersiones = leerPems(pem).length
     const copiaPem = join(destino, 'llaves-versiones.pem')
-    puesto.push(copiaPem)
+    reservar(copiaPem)
     escribirADisco(copiaPem, pem)
   }
 
@@ -111,8 +122,7 @@ async function copiar(ctx: Ctx, destino: string, origen: string | null, puesto: 
   if (origen) {
     // Los instaladores se guardan por su sha512 y no cambian nunca: copiarlos es copiar, sin fotos ni bloqueos.
     const copiaFicheros = join(destino, 'ficheros')
-    puesto.push(copiaFicheros)
-    mkdirSync(copiaFicheros, { mode: 0o700 })
+    reservar(copiaFicheros, () => mkdirSync(copiaFicheros, { mode: 0o700 }))
     chmodSync(copiaFicheros, 0o700)
     for (const e of readdirSync(origen, { withFileTypes: true })) {
       if (!e.isFile()) continue
@@ -146,7 +156,7 @@ async function copiar(ctx: Ctx, destino: string, origen: string | null, puesto: 
   // nombre.
   aDisco(destino, { carpeta: true })
   const marca = join(destino, 'copia.json')
-  puesto.push(marca)
+  reservar(marca)
   escribirADisco(marca, `${JSON.stringify({ ...resumen, hecha: new Date(ctx.ahora()).toISOString(), faro: ctx.config.url }, null, 2)}\n`)
   aDisco(destino, { carpeta: true })
   return resumen
