@@ -59,6 +59,24 @@ def remember_cmd(home_path: Path, text: str, kind: str = "note") -> str:
 SIN_LENTE = 4
 
 
+def salida_que_no_revienta() -> None:
+    """Por una tubería, la salida va en UTF-8, como hará Python 3.15 de serie (PEP 686).
+
+    En Windows, Python 3.13 escribe en cp1252 cuando la salida es una tubería (la app, un agente, un script):
+    un carácter que no cabe (✔, →, un nombre en chino) tumba el print, y lo que sí cabe («», ó) llega con
+    bytes que quien lee en UTF-8 ve rotos. Una consola de verdad no se toca: ahí Python ya escribe Unicode.
+    """
+    for s in (sys.stdout, sys.stderr):
+        if s is None or not hasattr(s, "reconfigure"):
+            continue
+        try:
+            if s.isatty() or (s.encoding or "").lower().replace("-", "").replace("_", "") == "utf8":
+                continue
+            s.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (OSError, ValueError):
+            continue
+
+
 def estado(texto: str) -> None:
     """Cuenta en qué está el cerebro, por la salida de ERRORES y con la marca `[estado]`.
 
@@ -286,6 +304,7 @@ def equipo_cmd(a) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
+    salida_que_no_revienta()
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "rea-shell":
         raise SystemExit(rea_shell_cmd(args[1:]))

@@ -320,3 +320,43 @@ def test_serve_sin_lente_anuncia_en_la_primera_linea(tmp_path):
         assert set(info) == {"port", "token"}
     finally:
         p.terminate(); p.wait(10)
+
+
+def test_por_tuberia_la_salida_va_en_utf8_aunque_el_sistema_use_cp1252(monkeypatch):
+    # En Windows, Python 3.13 escribe en cp1252 por una tubería: «✔» tumbaba un print y la app leía «» rotos.
+    import io
+    import sys
+    import daimon.cli as cli
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", err)
+    cli.salida_que_no_revienta()
+    print("fin ✔ → 中文")
+    cli.estado("La Lente «x» baja")
+    out.flush(); err.flush()
+    assert out.buffer.getvalue() == "fin ✔ → 中文\n".encode("utf-8")
+    assert err.buffer.getvalue() == "[estado] La Lente «x» baja\n".encode("utf-8")
+
+
+def test_una_consola_de_verdad_no_se_toca(monkeypatch):
+    import io
+    import sys
+    import daimon.cli as cli
+
+    class Consola(io.TextIOWrapper):
+        def isatty(self):
+            return True
+    con = Consola(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", con)
+    cli.salida_que_no_revienta()
+    assert con.encoding == "cp1252"
+
+
+def test_main_prepara_la_salida_antes_de_nada(monkeypatch):
+    import daimon.cli as cli
+    llamadas = []
+    monkeypatch.setattr(cli, "salida_que_no_revienta", lambda: llamadas.append(1))
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert llamadas == [1]

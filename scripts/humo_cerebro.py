@@ -10,7 +10,8 @@ Qué comprueba, con una mente nueva en una carpeta temporal y sin la Lente en el
   2. la primera línea de su salida estándar es el anuncio {port, token} (nada se cuela antes);
   3. /health responde con ese token, y sin él no;
   4. un segundo cerebro sobre la misma mente sale con el código 3 (el cerrojo funciona);
-  5. si muere quien lo lanzó (DAIMON_PARENT_PID), el cerebro se apaga solo.
+  5. si muere quien lo lanzó (DAIMON_PARENT_PID), el cerebro se apaga solo;
+  6. todo eso con la mente en una carpeta con acentos y caracteres fuera de cp1252, y el texto en UTF-8.
 """
 from __future__ import annotations
 
@@ -58,17 +59,23 @@ def health(port: int, token: str | None) -> int:
 
 
 def lanzar(home: Path, padre: int | None = None) -> subprocess.Popen:
-    env = dict(os.environ, PYTHONPATH=str(RAIZ), ESME_MODELOS=str(home.parent / "sin-modelos"))
+    # el mismo entorno de texto que le da la app (brain-process.ts)
+    env = dict(os.environ, PYTHONPATH=str(RAIZ), ESME_MODELOS=str(home.parent / "sin-modelos"),
+               PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     if padre:
         env["DAIMON_PARENT_PID"] = str(padre)
     return subprocess.Popen([sys.executable, "-c", envoltorio(), str(home)], cwd=str(home.parent),
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                            errors="replace", env=env)
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # la consola de la CI de Windows es cp1252
     fallos: list[str] = []
     with tempfile.TemporaryDirectory(prefix="esme-humo-cerebro-") as tmp:
-        home = Path(tmp) / "mente"
+        # una carpeta con acentos y fuera de cp1252, como la de muchas personas (C:\Users\José…)
+        home = Path(tmp) / "mente de José ✔"
         home.mkdir()
         (home / "config.json").write_text('{"encoder": "hash:32"}', encoding="utf-8")
         p = lanzar(home)
