@@ -612,4 +612,30 @@ describe('dos copias a la misma carpeta a la vez', () => {
     expect(readdirSync(destino)).toEqual(['.faro.db.parcial'])
     expect(readFileSync(join(destino, '.faro.db.parcial'), 'utf8')).toBe('de la otra')
   })
+
+  // Dos «faro copia» de verdad son dos procesos y se cruzan en cualquier paso: cada nombre, por su cuenta.
+  it.each(['faro.db', 'secreto', 'llaves-versiones.pem', 'ficheros', 'copia.json'])('si otra copia ya puso «%s» mientras esta trabajaba, esta para y no lo toca', async (nombre) => {
+    const f = montar()
+    const sha512 = createHash('sha512').update('instalador').digest('base64')
+    expect(await f.ctx.almacen.guardar(new Blob(['instalador']).stream(), { sha512, tamano: 10 })).toEqual({ ok: true })
+    writeFileSync(join(f.datos, 'llaves-versiones.pem'), PEM)
+    const destino = join(carpeta(), 'copia')
+    const preparar = DatabaseSync.prototype.prepare
+    const espia = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, s: string) {
+      // Mientras esta compacta su base, la otra pone ese nombre.
+      if (/^vacuum into/.test(s)) {
+        if (nombre === 'ficheros') { mkdirSync(join(destino, nombre)); writeFileSync(join(destino, nombre, 'de-la-otra'), 'de la otra') }
+        else writeFileSync(join(destino, nombre), 'de la otra')
+      }
+      return preparar.call(this, s)
+    })
+    try {
+      await expect(hacerCopia(f.ctx, destino)).rejects.toThrow(/otra copia/)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(readdirSync(destino)).toEqual([nombre])
+    const lo = nombre === 'ficheros' ? join(destino, nombre, 'de-la-otra') : join(destino, nombre)
+    expect(readFileSync(lo, 'utf8')).toBe('de la otra')
+  })
 })
