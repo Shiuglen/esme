@@ -37,8 +37,10 @@ const sesiones = (guion: Guion) => {
   return { abrir, cancelar, cerrar, configurar }
 }
 const crear = (abrirSesion: AbrirSesion, ops = copiasFalsas().ops, extra: object = {}) => {
+  // El entorno se fija: la jaula esconde las credenciales del proceso, y las de la máquina que corre las
+  // pruebas (la CI, el portátil de cada uno) no pueden cambiar lo que dicen los errores.
   t = new Taller({ dir, emitir: (canal, dato) => { emisiones.push({ canal, dato }) }, abrirSesion, copias: ops, ahora: () => reloj,
-    mcp: () => ({ nombre: 'esme', url: 'http://x/mcp', token: 'tok' }), ...extra })
+    mcp: () => ({ nombre: 'esme', url: 'http://x/mcp', token: 'tok' }), entorno: () => ({ PATH: '/usr/bin', HOME: '/home/prueba' }), ...extra })
   return t
 }
 const estados = () => emisiones.filter((e) => e.canal === 'cambio').map((e) => (e.dato as Tarea).estado)
@@ -638,6 +640,24 @@ describe('Taller', () => {
     expect(t!.lista()[0]).toMatchObject({ error: 'No se pudo lanzar el motor «falso»: ENOENT' })
     expect(t!.lista()[0].fin).toBeDefined()
     expect((await t!.eventos(tarea.id)).at(-1)).toMatchObject({ tipo: 'fallo', mensaje: 'No se pudo lanzar el motor «falso»: ENOENT' })
+  })
+
+  it('si la jaula escondió credenciales, el error lo dice (y las cuenta, sin soltarlas todas)', async () => {
+    const entorno = () => ({ PATH: '/usr/bin', AWS_SECRET_ACCESS_KEY: 's', GITHUB_TOKEN: 'g', NPM_TOKEN: 'n', OPENAI_API_KEY: 'o' })
+    const tarea = crear(async () => { throw new Error('No se pudo lanzar el motor «falso»: ENOENT') }, copiasFalsas().ops, { entorno })
+      .crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'error')
+    expect(t!.lista()[0].error).toBe('No se pudo lanzar el motor «falso»: ENOENT — La jaula escondió 4 credenciales (AWS_SECRET_ACCESS_KEY, GITHUB_TOKEN, NPM_TOKEN y 1 más). Si esta tarea la necesita, declárala en la opción «credenciales».')
+    expect(t!.lista()[0].credenciales).toEqual({ vistas: [], ocultas: ['AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'NPM_TOKEN', 'OPENAI_API_KEY'] })
+  })
+
+  it('una credencial que la tarea declara no se esconde ni sale en el error', async () => {
+    const entorno = () => ({ PATH: '/usr/bin', GITHUB_TOKEN: 'g' })
+    const tarea = crear(async () => { throw new Error('se rompió') }, copiasFalsas().ops, { entorno })
+      .crear({ motor, carpeta: null, texto: 'x', config: { credenciales: 'GITHUB_TOKEN' } })
+    await esperar(tarea.id, 'error')
+    expect(t!.lista()[0].error).toBe('se rompió')
+    expect(t!.lista()[0].credenciales).toEqual({ vistas: ['GITHUB_TOKEN'], ocultas: [] })
   })
 
   it('si el motor muere a mitad, la tarea pasa a error y nunca se queda trabajando', async () => {
