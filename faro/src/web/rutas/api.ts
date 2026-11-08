@@ -107,7 +107,9 @@ export function rutasApi(ctx: Ctx) {
     }
     // Siempre: lo que el dispositivo dice de sí mismo (sistema, edición, instalación) lo elige quien pide el código, así
     // que no sirve para decidir si es «nuevo». Una Esme conectada es una sesión de un año: la persona lo sabe.
-    await avisar(ctx, () => cartas.dispositivoNuevo(s.usuario.correo, nombreSesion(s.sesion), fechaTexto(s.sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
+    // Sin esperarlo: el código ya está gastado, y un correo lento (la app deja de esperar a los 15 s) la dejaría sin
+    // tokens y con una sesión de un año que no tiene nadie.
+    void avisar(ctx, () => cartas.dispositivoNuevo(s.usuario.correo, nombreSesion(s.sesion), fechaTexto(s.sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
     return c.json(await tokens(s.usuario, s.sesion, s.refresco))
   })
 
@@ -118,8 +120,9 @@ export function rutasApi(ctx: Ctx) {
     if (b.grant_type === 'authorization_code') {
       const k = canjearCodigo(ctx, b, c.get('ip'))
       if (!k.ok) return errorOAuth(c, k.error, k.mensaje)
-      // Como con el código de dispositivo: una Esme conectada es una sesión de un año, y la persona lo sabe por correo.
-      await avisar(ctx, () => cartas.dispositivoNuevo(k.usuario.correo, nombreSesion(k.sesion), fechaTexto(k.sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
+      // Como con el código de dispositivo: una Esme conectada es una sesión de un año, y la persona lo sabe por correo,
+      // sin esperarlo (el código ya está gastado).
+      void avisar(ctx, () => cartas.dispositivoNuevo(k.usuario.correo, nombreSesion(k.sesion), fechaTexto(k.sesion.creada_en), ipAproximada(c.get('ip')), `${ctx.config.url}/cuenta#sesiones`))
       return c.json(await tokens(k.usuario, k.sesion, k.refresco))
     }
     const r1 = refrescar(ctx, String(b.refresh_token ?? ''), c.get('ip'))

@@ -104,6 +104,22 @@ describe('el camino: un clic en el navegador y la app tiene su sesión', () => {
     expect((await aprobar(n, p.pagina)).status).toBe(303)   // acaba de entrar: está en modo seguro
   })
 
+  it('el canje no espera al correo de aviso: con el código ya gastado, un correo lento dejaría a la app sin sus tokens', async () => {
+    const { f, n } = await dentro()
+    const p = await pedir(f)
+    const code = (await aprobar(n, p.pagina)).vuelta!.searchParams.get('code')!
+    // Un servidor de correo que no contesta (la app deja de esperar a los 15 s y el código ya no vale otra vez).
+    const intentos: string[] = []
+    f.ctx.cartero = { enviar: (c) => { intentos.push(c.asunto); return new Promise<void>(() => {}) } }
+    const t = await Promise.race([
+      canjear(f, { code, code_verifier: p.verificador }),
+      new Promise<never>((_, mal) => setTimeout(() => mal(new Error('el canje se quedó esperando al correo')), 2_000)),
+    ])
+    expect(t.status).toBe(200)
+    expect(String(t.cuerpo.refresh_token)).toMatch(/^[\w-]{43}$/)
+    expect(intentos).toEqual([expect.stringMatching(/nuevo inicio de sesión/i)])   // el aviso sale igual
+  })
+
   it('el Faro dice cómo se entra así (RFC 8414)', async () => {
     const f = montar()
     const m = await (await f.pedir('/.well-known/oauth-authorization-server')).json() as Record<string, unknown>
