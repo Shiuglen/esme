@@ -2,9 +2,9 @@
 // invitaciones. Las respuestas no dicen si un correo tiene cuenta: el alta es abierta y el código llega igual.
 import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
-import { comprobarCodigo, consumirEnlace, emitirEntrada, INTENTOS_MAXIMOS, intento, siguienteSeguro, verEnlace } from '../../cuentas/entrada-correo.ts'
+import { comprobarCodigo, consumirEnlace, emitirEntrada, INTENTOS_MAXIMOS, intento, siguienteSeguro, verEnlace, VIDA_ENTRADA_MS } from '../../cuentas/entrada-correo.ts'
 import { aceptar, NOMBRE_PAPEL, verInvitacion } from '../../cuentas/invitaciones.ts'
-import { entrar as entrarConPasskey, opcionesEntrada, passkeysDe } from '../../cuentas/passkeys.ts'
+import { entrar as entrarConPasskey, opcionesEntrada, passkeysDe, VIDA_CEREMONIA_FUERA_MS } from '../../cuentas/passkeys.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { activos, empezar, NOMBRES, resolver, terminar, type Perfil, type ProveedorId } from '../../cuentas/proveedores.ts'
 import { anotar, anotarEntradaFallida } from '../../cuentas/registro.ts'
@@ -15,7 +15,6 @@ import { conSesion, leerCookie, ponerCookie, quitarCookie, type Entorno } from '
 import * as v from '../vistas/entrar.ts'
 import { avisar, AVISOS, avisoDe, entrarComo, formulario, json, permitir, porIp } from './comun.ts'
 
-const DIEZ_MINUTOS_S = 600
 const CODIGO_PARADO = 'Hubo demasiados códigos fallados con este correo y la entrada con código está parada un día. Usa el enlace del correo o una passkey.'
 
 export function rutasEntrar(ctx: Ctx) {
@@ -45,7 +44,7 @@ export function rutasEntrar(ctx: Ctx) {
       console.error(`[faro] no se pudo mandar el código: ${e instanceof Error ? e.message : String(e)}`)
       return volver('No hemos podido mandar el correo ahora mismo. Inténtalo en un rato.', 503)
     }
-    ponerCookie(c, ctx, 'intento', id, DIEZ_MINUTOS_S)
+    ponerCookie(c, ctx, 'intento', id, VIDA_ENTRADA_MS / 1000)
     return c.redirect('/entrar/codigo', 303)
   })
 
@@ -136,7 +135,7 @@ export function rutasEntrar(ctx: Ctx) {
       return c.html(v.entrar({ siguiente, proveedores: proveedores(), error: 'Demasiados intentos desde aquí. Espera unos minutos y vuelve a intentarlo.' }), 429)
     }
     const { url, ceremonia } = empezar(ctx, p, { siguiente })
-    ponerCookie(c, ctx, 'ceremonia', ceremonia, DIEZ_MINUTOS_S)
+    ponerCookie(c, ctx, 'ceremonia', ceremonia, VIDA_CEREMONIA_FUERA_MS / 1000)
     return c.redirect(url, 302)
   })
 
@@ -219,7 +218,7 @@ export function rutasEntrar(ctx: Ctx) {
     if (!permitir(c, ctx, porIp(c, 'correo'), LIMITES.correoPorIp) || !permitir(c, ctx, `correo:${yo.usuario.correo}`, LIMITES.correoPorDireccion)) {
       return fallo('Has pedido muchos códigos seguidos. Espera un rato.', 429)
     }
-    try { ponerCookie(c, ctx, 'intento', await emitirEntrada(ctx, yo.usuario.correo, { ip: c.get('ip'), siguiente }), DIEZ_MINUTOS_S) } catch {
+    try { ponerCookie(c, ctx, 'intento', await emitirEntrada(ctx, yo.usuario.correo, { ip: c.get('ip'), siguiente }), VIDA_ENTRADA_MS / 1000) } catch {
       return fallo('No hemos podido mandar el correo ahora mismo. Inténtalo en un rato.', 503)
     }
     return c.redirect('/reautenticar/codigo', 303)
