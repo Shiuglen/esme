@@ -12,8 +12,8 @@ import { codigoDispositivo, hmac, normalizarCodigoDispositivo, secreto, sha256 }
 import { PRODUCTOS, SISTEMAS } from '../nucleo/manifiesto.ts'
 import { leerSemver } from '../nucleo/semver.ts'
 import { anotar } from './registro.ts'
-import { crearSesionDispositivo, type DatosDispositivo, type Sesion } from './sesiones.ts'
-import { porId, type Usuario } from './usuarios.ts'
+import { crearSesionDispositivo, leerSesionPorId, type DatosDispositivo, type Sesion } from './sesiones.ts'
+import type { Usuario } from './usuarios.ts'
 
 export const CLIENTES = ['esme-escritorio'] as const
 export const VIDA_CODIGO_S = 600
@@ -127,8 +127,14 @@ export function sondear(ctx: Ctx, deviceCode: string, ip: string | null): Sondeo
     }
     ejecutar(ctx.db, 'update dispositivos_pendientes set ultimo_sondeo = ? where codigo_hash = ?', ahora, p.codigo_hash)
     if (p.estado === 'pendiente') return { estado: 'pendiente' as const }
-    const u = p.usuario_id ? porId(ctx, p.usuario_id) : undefined
-    if (!u || u.estado !== 'activa') return { estado: 'denegado' as const }
+    // Lo aprobado vale lo que la sesión web que lo aprobó: si se cerró (salir, cerrarla desde otra, «cerrar en todos»,
+    // suspender la cuenta) o la cuenta no está activa, se anula aquí mismo, y no revive si la cuenta vuelve a estarlo.
+    const quien = p.escrito_por ? leerSesionPorId(ctx, p.escrito_por) : null
+    if (!quien || quien.usuario.id !== p.usuario_id) {
+      ejecutar(ctx.db, `update dispositivos_pendientes set estado = 'denegado' where codigo_hash = ?`, p.codigo_hash)
+      return { estado: 'denegado' as const }
+    }
+    const u = quien.usuario
     ejecutar(ctx.db, `update dispositivos_pendientes set estado = 'canjeado' where codigo_hash = ?`, p.codigo_hash)
     const datos: DatosDispositivo = { nombre: p.nombre, sistema: p.sistema, edicion: p.edicion, version: p.version, instalacion: p.instalacion }
     const { sesion, refresco } = crearSesionDispositivo(ctx, u, { ...datos, ip })

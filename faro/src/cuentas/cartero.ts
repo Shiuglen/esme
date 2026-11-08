@@ -71,8 +71,8 @@ export const cartas = {
     titulo: `${quien} te invita a Esme`, frases: [`Entrarás como ${papel}.`, ...(nota ? [`«${nota}»`] : []), 'La invitación vale 7 días.'],
     boton: { texto: 'Aceptar la invitación', url: enlace },
   }),
-  cambioCorreo: (para: string, codigo: string) => carta(para, `Confirma tu nuevo correo de Esme: ${codigo}`, {
-    titulo: 'Confirma tu nuevo correo', destacado: codigo, frases: ['Escribe este código en tu cuenta de Esme para cambiar tu correo a esta dirección. Vale 10 minutos.'],
+  cambioCorreo: (para: string, codigo: string, vidaMs: number) => carta(para, `Confirma tu nuevo correo de Esme: ${codigo}`, {
+    titulo: 'Confirma tu nuevo correo', destacado: codigo, frases: [`Escribe este código en tu cuenta de Esme para cambiar tu correo a esta dirección. Vale ${Math.round(vidaMs / 60_000)} minutos.`],
     pie: 'Si no lo pediste tú, ignóralo.',
   }),
   correoCambiado: (para: string, nuevo: string, cuenta: string) => carta(para, 'El correo de tu cuenta de Esme ha cambiado', {

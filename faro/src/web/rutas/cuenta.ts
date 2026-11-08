@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
 import { cartas } from '../../cuentas/cartero.ts'
 import { opinionesDe } from '../../opiniones/opiniones.ts'
-import { borrar, crearCeremonia, gastarCeremonia, opcionesRegistro, passkeysDe, registrar, renombrar } from '../../cuentas/passkeys.ts'
+import { borrar, crearCeremonia, gastarCeremonia, opcionesRegistro, passkeysDe, registrar, renombrar, VIDA_CEREMONIA_FUERA_MS } from '../../cuentas/passkeys.ts'
 import { activos, desenlazar, empezar, identidadesDe, type ProveedorId } from '../../cuentas/proveedores.ts'
 import { actividadDe, anotar } from '../../cuentas/registro.ts'
 import { cerrarSesion, cerrarTodas, enModoSeguro, familiaDeAgente, sesionesDe } from '../../cuentas/sesiones.ts'
@@ -73,7 +73,7 @@ export function rutasCuenta(ctx: Ctx) {
     if (!activos(ctx).includes(p)) return c.redirect('/cuenta#entrar', 303)
     if (!permitir(c, ctx, porIp(c, 'oauth'), LIMITES.oauthPorIp)) return c.redirect('/cuenta?aviso=demasiados#entrar', 303)
     const { url, ceremonia } = empezar(ctx, p, { siguiente: '/cuenta', enlazarA: c.get('yo')!.usuario.id })
-    ponerCookie(c, ctx, 'ceremonia', ceremonia, 600)
+    ponerCookie(c, ctx, 'ceremonia', ceremonia, VIDA_CEREMONIA_FUERA_MS / 1000)
     return c.redirect(url, 303)
   })
 
@@ -113,9 +113,9 @@ export function rutasCuenta(ctx: Ctx) {
     if (nuevo === yo.usuario.correo) return fallo('Ese ya es tu correo.')
     if (!permitir(c, ctx, porIp(c, 'correo'), LIMITES.correoPorIp) || !permitir(c, ctx, `correo:${nuevo}`, LIMITES.correoPorDireccion)) return fallo('Has pedido muchos códigos seguidos. Espera un rato.', 429)
     const codigo = codigoCorreo()
-    const ceremonia = crearCeremonia(ctx, 'cambio-correo', hmac(ctx.secreto, `cambio:${codigo}`), yo.usuario.id, { correo: nuevo })
-    try { await ctx.cartero.enviar(cartas.cambioCorreo(nuevo, codigo)) } catch { return fallo('No hemos podido mandar el correo ahora mismo.', 503) }
-    ponerCookie(c, ctx, 'cambio', ceremonia, 600)
+    const ceremonia = crearCeremonia(ctx, 'cambio-correo', hmac(ctx.secreto, `cambio:${codigo}`), yo.usuario.id, { correo: nuevo }, VIDA_CEREMONIA_FUERA_MS)
+    try { await ctx.cartero.enviar(cartas.cambioCorreo(nuevo, codigo, VIDA_CEREMONIA_FUERA_MS)) } catch { return fallo('No hemos podido mandar el correo ahora mismo.', 503) }
+    ponerCookie(c, ctx, 'cambio', ceremonia, VIDA_CEREMONIA_FUERA_MS / 1000)
     return c.redirect('/cuenta/correo?paso=codigo', 303)
   })
 
