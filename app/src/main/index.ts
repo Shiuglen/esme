@@ -11,6 +11,7 @@ import { registerChat } from './chat'
 import { registerMente } from './mente/ipc'
 import { navegador } from './navegador/ventana'
 import { servirNavegador } from './navegador/servidor'
+import { registerPrueba, registroDeLaPrueba } from './ipc-prueba'
 import { alLanzar, aprenderEquipo, cerrar as cerrarTaller, pendienteTaller, registerTaller, agentesParaConversar } from './ipc-taller'
 import { alCerrarVentana, guardarPreferencia, leerPreferencia, resumenBandeja, type PreferenciaCierre } from './segundo-plano'
 import { registerProveedores } from './ipc-proveedores'
@@ -228,6 +229,7 @@ function registerIpc() {
   registerTaller({ brainInfo: () => brain.info })
   registerProyectos()
   registerLienzos()
+  registerPrueba()
   // lo que la agenda lanza sola se avisa fuera de la ventana si no la estás mirando
   alLanzar((p) => { if (!win?.isFocused()) avisar('Tu equipo empezó un encargo programado', p.texto.replace(/\s+/g, ' ').slice(0, 140)) })
 }
@@ -237,6 +239,7 @@ void prepararPath()
 app.whenReady().then(async () => {
   if (!UNICA) return
   registerIpc()
+  registroDeLaPrueba().anotar({ tipo: 'abrir' })   // la prueba de la v1: cuándo abre Esme (si el probador lo encendió)
   startPtyHost()
   createWindow()
   // el lanzador: Esme desde cualquier app con Ctrl+Mayús+Espacio
