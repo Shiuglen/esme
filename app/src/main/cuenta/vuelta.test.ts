@@ -30,6 +30,17 @@ function pedir(url: string, host?: string): Promise<{ status: number; location: 
   })
 }
 
+/** Un GET con la ruta tal cual va en la línea de la petición (sin pasar por URL, que la arreglaría). */
+function pedirRuta(v: Vuelta, ruta: string): Promise<number> {
+  return new Promise((ok, mal) => {
+    const port = new URL(v.url).port
+    const r = request({ host: '127.0.0.1', port, path: ruta, method: 'GET', timeout: 3_000 }, (res) => { res.resume(); res.on('end', () => ok(res.statusCode ?? 0)) })
+    r.on('timeout', () => r.destroy(new Error(`sin respuesta para ${ruta}`)))
+    r.on('error', mal)
+    r.end()
+  })
+}
+
 describe('la vuelta en 127.0.0.1', () => {
   it('escucha en 127.0.0.1, en un puerto alto, con la ruta fija', async () => {
     const v = await abrir()
@@ -75,6 +86,18 @@ describe('la vuelta en 127.0.0.1', () => {
     expect(await v.resultado).toEqual({ code: 'c', iss: 'x' })
     v.responder('https://faro.esme.app/conectado')
     await buena
+  })
+
+  it('una ruta rara (//, ///, //otro-host/esme/vuelta) no tumba el servidor ni cuenta como la vuelta', async () => {
+    const v = await abrir()
+    const port = new URL(v.url).port
+    for (const ruta of ['//', '///', `//127.0.0.1:${port}/esme/vuelta?code=c&state=${ESTADO}`, `//x/esme/vuelta?code=c&state=${ESTADO}`, '*']) {
+      expect(await pedirRuta(v, ruta), ruta).toBe(404)
+    }
+    const buena = pedir(`${v.url}?code=c&state=${ESTADO}&iss=x`)
+    expect(await v.resultado).toEqual({ code: 'c', iss: 'x' })
+    v.responder('https://faro.esme.app/conectado')
+    expect((await buena).status).toBe(303)
   })
 
   it('mientras el navegador de la primera espera, una segunda respuesta (aun con el estado bueno) no la pisa', async () => {

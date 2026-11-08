@@ -37,8 +37,13 @@ export function abrirVuelta(estado: string, o: { tope?: number } = {}): Promise<
 
     const servidor = createServer((pet, res) => {
       const puerto = (servidor.address() as AddressInfo | null)?.port
-      const u = new URL(pet.url ?? '/', 'http://127.0.0.1')
-      if (pet.method !== 'GET' || u.pathname !== RUTA_VUELTA) return void res.writeHead(404).end()
+      // La ruta tal cual llega, sin `new URL`: con «//» o «///» lanza (Invalid URL), y aquí eso es una excepción sin
+      // recoger en el proceso principal; con «//otro/esme/vuelta» la tomaría por la vuelta. Solo vale la ruta exacta.
+      const crudo = pet.url ?? '/'
+      const q = crudo.indexOf('?')
+      const ruta = q < 0 ? crudo : crudo.slice(0, q)
+      const u = { searchParams: new URLSearchParams(q < 0 ? '' : crudo.slice(q + 1)) }
+      if (pet.method !== 'GET' || ruta !== RUTA_VUELTA) return void res.writeHead(404).end()
       if (pet.headers.host !== `127.0.0.1:${puerto}`) return void res.writeHead(400).end()
       if (resuelta) return void res.writeHead(410).end()
       if (u.searchParams.get('state') !== estado) return void res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('Esta respuesta no es de la petición que hizo Esme.')
