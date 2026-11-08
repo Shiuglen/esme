@@ -237,5 +237,8 @@ describe('la sombra aguanta cualquier secuencia de guardados', () => {
       expect(existsSync(`${registro(d, h.id)}.roto`), `semilla ${s}: apartó un registro sano`).toBe(false)
       rmSync(d, { recursive: true, force: true })
     }
-  })
+    // Son 3.000 guardados de verdad en disco, cada uno verificado entero: 2,2 s a solas, pero
+    // 5,5 s con la suite en paralelo y la máquina ocupada (2-nov). Los 5 s por defecto de vitest
+    // la tumbaban por reloj, no por un fallo; el plazo es suyo y las 300 semillas siguen todas.
+  }, 30_000)
 })

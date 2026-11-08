@@ -1,6 +1,7 @@
 // Cálculos de la vista del Taller: duraciones, orden de la planta, la micrográfica en el tiempo y el silencio de un motor.
 import type { TareaTaller } from '../lib/bridge'
-import { cuotaAgotada, limiteDeRitmo, necesitaSesion } from '../../main/taller/fallos'
+import { claveRechazada, cuotaAgotada, limiteDeRitmo, necesitaSesion } from '../../main/taller/fallos'
+import { DONDE_CLAVES } from '../../main/donde-claves'
 
 const MS_CUBO = 1500
 export const ACTIVAS: TareaTaller['estado'][] = ['preparando', 'trabajando', 'esperando']
@@ -67,6 +68,9 @@ export function explicarError(error: string, motor: string, login: string): Expl
     return { tipo: 'negativa', titulo: `${motor} se negó`, consejo: 'No es un fallo técnico: el motor pudo y no quiso, por sus reglas o su criterio. Reintentar con él no cambia nada. Abajo están los que sí pueden: elige uno y la tarea renace con el mismo encargo.' }
   if (/dejó de responder|sin señales/i.test(error))
     return { tipo: 'motor', titulo: 'El motor se quedó mudo', consejo: 'Dejó de dar señales durante mucho rato y se le dio por muerto. Lo que había hecho quedó a salvo en su copia: reencarna la tarea con otro motor (⟳ arriba).' }
+  // antes que «inicia sesión»: una clave mala no se arregla entrando, se arregla cambiándola (B-62)
+  if (claveRechazada(error))
+    return { tipo: 'sesion', titulo: `${motor}: su clave no vale`, consejo: `El proveedor rechazó la clave: mal pegada, caducada o revocada. Las tuyas se cambian en ${DONDE_CLAVES}, y allí se comprueban al guardarlas.${login ? ` Si ${motor} entra con su propia cuenta: ${login}` : ''}` }
   if (necesitaSesion(error))
     return { tipo: 'sesion', titulo: `${motor} necesita que inicies sesión`, consejo: login || `Inicia sesión en ${motor} desde una terminal.` }
   // Antes que el «internal error» de abajo: OpenCode avisa de la cuenta agotada con «Internal error: Free usage limit reached».

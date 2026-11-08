@@ -82,8 +82,12 @@ export type BorradorSkill = { nombre: string; descripcion: string; cuerpo: strin
 export type Necesidad = { titulo: string; fallo: string; veces: number; motores: string[]; herramienta: string; encargos: string[] }
 /** Un encargo que llegó de fuera (o, en un equipo, del tablero): el mismo tipo que da la puerta. */
 export type { EncargoFuera, Tablero }
-export type BrainInfo = { url: string | null; estado: EstadoMente }
-export type ProviderView = { id: string; label: string; local: boolean; needsKey: boolean; hasKey: boolean; retainsData: boolean | 'depends'; defaultModel?: string }
+/** `aviso`: lo que el cerebro cuenta mientras despierta («Bajando la Lente: 120 MB de unos 316»). `motivo`: por qué no está viva, si se sabe. */
+export type BrainInfo = { url: string | null; estado: EstadoMente; aviso?: string | null; motivo?: string | null }
+/** Qué se sabe de la clave guardada de un proveedor (nunca la clave). null: no hay ninguna. */
+export type EstadoClaveVista = 'comprobada' | 'sin-comprobar' | 'rechazada' | 'ilegible' | null
+export type ProviderView = { id: string; label: string; local: boolean; needsKey: boolean; hasKey: boolean; retainsData: boolean | 'depends'; defaultModel?: string; claveEn?: string; clave?: EstadoClaveVista; claveCuando?: string }
+export type ResultadoClave = { ok: true; estado: 'valida' | 'sin-comprobar' | 'rechazada'; detalle: string } | { ok: false; error: string }
 export type AgentView = { id: string; label: string; installed: boolean; memory: boolean; note?: string }
 export type ChatMsg = { role: 'user' | 'assistant'; content: string }
 export type ChatUso = { entrada: number; salida: number; costeUSD: number }
@@ -99,6 +103,7 @@ export type ResumenUso = ReturnType<RegistroUso['resumen']>
 export type { EstadoEquipo, EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
 export type { VeredictoTaller, EventoTaller, OpcionMotor, MotorTaller, TareaTaller, ConsejoTarea, PosturaConsejo, TrazaTarea }
 export type ResultadoTaller = { ok: true } | { ok: false; error: string; ficheros?: string[] }
+export type ResultadoEncargo = { ok: true; id: string; titulo: string; agente: string } | { ok: false; error: string }
 /** Lo que devuelve el espejo: el informe (el texto) y sus cuentas. */
 export type Espejo = {
   ok?: boolean
@@ -178,7 +183,10 @@ type ElectronApi = ApiFaro & {
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }
-  keys: { status(): Promise<{ secure: boolean; backend: string }>; set(id: string, v: string): Promise<unknown>; remove(id: string): Promise<unknown> }
+  keys: {
+    status(): Promise<{ secure: boolean; backend: string }>; set(id: string, v: string): Promise<ResultadoClave>
+    remove(id: string): Promise<{ ok: boolean; error?: string }>; probar(id: string): Promise<ResultadoClave>
+  }
   chat: {
     start(req: unknown): Promise<unknown>; stop(id: string): Promise<unknown>
     onPaso(id: string, fn: (p: Paso) => void): () => void; onPermiso(id: string, fn: (p: PermisoPedido) => void): () => void; responder(chat: string, llamada: string, r: string): Promise<unknown>
@@ -232,6 +240,7 @@ type ElectronApi = ApiFaro & {
   proyectos: ApiProyectos
   taller: {
     motores(): Promise<MotorTaller[]>; lista(): Promise<TareaTaller[]>; eventos(id: string): Promise<EventoTaller[]>
+    faltan(nombres: string[]): Promise<string[] | null>
     plantillas(): Promise<Plantilla[]>
     probarCuenta(id: string): Promise<{ ok: true; cuenta: EstadoCuenta } | { ok: false; error: string }>
     guardarPlantilla(p: NuevaPlantilla): Promise<{ ok: true; id: string } | { ok: false; error: string }>
@@ -258,6 +267,8 @@ type ElectronApi = ApiFaro & {
     roles(): Promise<Rol[]>
     parar(id: string): Promise<ResultadoTaller>; descartar(id: string): Promise<ResultadoTaller>
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
+    /** Un encargo de una frase desde Oficio, en la carpeta de trabajo (null: una carpeta nueva). */
+    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo>
     onCambio(fn: (t: TareaTaller) => void): () => void; onEvento(fn: (e: { id: string; n: number; evento: EventoTaller }) => void): () => void; onQuitada(fn: (id: string) => void): () => void
     agenda(): Promise<ProgramadoVisto[]>; programar(p: NuevoProgramado): Promise<ResultadoTaller>
     pausarProgramado(id: string, activo: boolean): Promise<ResultadoTaller>; quitarProgramado(id: string): Promise<ResultadoTaller>
@@ -275,6 +286,9 @@ declare global { interface Window { daimon?: ElectronApi } }
 export const isElectron = () => typeof window !== 'undefined' && !!window.daimon
 import { clienteMente, conexionGuardada, datoWeb, eventosWeb, pararEventosWeb } from './mente-web'
 const SOLO_ESCRITORIO = { ok: false as const, error: 'Solo en la app de escritorio' }
+/** Algo cambió en los motores de este equipo (una clave, una instalación): quien los enseñe, que los vuelva a pedir. */
+export const EVENTO_MOTORES = 'esme:motores'
+const avisarMotores = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_MOTORES)) }
 /** La mente, desde la ventana: o trae el dato o trae el motivo. */
 const solo = <T>(): Promise<ResultadoMente<T>> => Promise.resolve({ ok: false, error: 'Solo en la app de escritorio' })
 const dato = async <T>(r: Promise<ResultadoMente<T>>): Promise<T> => { const x = await r; if (!x.ok) throw new Error(x.error); return x.dato }
@@ -396,8 +410,20 @@ export const bridge = {
   },
   keys: {
     status: async () => (isElectron() ? window.daimon!.keys.status() : { secure: false, backend: 'solo app de escritorio' }),
-    set: async (id: string, v: string) => { if (isElectron()) await window.daimon!.keys.set(id, v) },
-    remove: async (id: string) => { if (isElectron()) await window.daimon!.keys.remove(id) },
+    // una clave puesta o quitada cambia qué motores pueden trabajar (Esme misma trabaja con tus claves): se avisa
+    set: async (id: string, v: string): Promise<ResultadoClave> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.keys.set(id, v)
+      if (r.ok) avisarMotores()
+      return r
+    },
+    remove: async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.keys.remove(id)
+      if (r.ok) avisarMotores()
+      return r
+    },
+    probar: async (id: string): Promise<ResultadoClave> => (isElectron() ? window.daimon!.keys.probar(id) : SOLO_ESCRITORIO),
   },
 
   /** Tu veredicto sobre la última respuesta: Esme lo guarda y cambia de motor la próxima vez. */
@@ -531,6 +557,8 @@ export const bridge = {
 
   taller: {
     motores: async (): Promise<MotorTaller[]> => (isElectron() ? window.daimon!.taller.motores() : []),
+    // los programas que pide un agente y no están en este equipo (null: no se sabe, p. ej. en la web)
+    faltan: async (nombres: string[]): Promise<string[] | null> => (isElectron() ? window.daimon!.taller.faltan(nombres) : null),
     plantillas: async (): Promise<Plantilla[]> => (isElectron() ? window.daimon!.taller.plantillas() : []),
     probarCuenta: async (id: string) => (isElectron() ? window.daimon!.taller.probarCuenta(id) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
     guardarPlantilla: async (p: NuevaPlantilla) => (isElectron() ? window.daimon!.taller.guardarPlantilla(p) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
@@ -541,7 +569,12 @@ export const bridge = {
     // entrar en un agente que pide sesión (Cline con tu ChatGPT, OpenCode, Qwen…); Esme recuerda el método elegido
     metodosEntrada: async (id: string) => (isElectron() ? window.daimon!.taller.metodosEntrada(id) : { ok: false as const, error: 'Solo en la app de escritorio.' }),
     entrar: async (id: string, metodo: string | null) => (isElectron() ? window.daimon!.taller.entrar(id, metodo) : { ok: false, error: 'Solo en la app de escritorio.' }),
-    instalarMotor: async (id: string): Promise<InstalarMotor> => (isElectron() ? window.daimon!.taller.instalarMotor(id) : SOLO_ESCRITORIO),
+    instalarMotor: async (id: string): Promise<InstalarMotor> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.taller.instalarMotor(id)
+      if (r.ok) avisarMotores()
+      return r
+    },
     onInstalacion: (fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onInstalacion(fn) : () => {}),
     lista: async (): Promise<TareaTaller[]> => (isElectron() ? window.daimon!.taller.lista() : []),
     eventos: async (id: string): Promise<EventoTaller[]> => (isElectron() ? window.daimon!.taller.eventos(id) : []),
@@ -575,6 +608,7 @@ export const bridge = {
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
     diff: async (id: string): Promise<{ texto: string; truncado: boolean }> => (isElectron() ? window.daimon!.taller.diff(id) : { texto: '', truncado: false }),
     carpeta: async (): Promise<string | null> => (isElectron() ? window.daimon!.taller.carpeta() : null),
+    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta) : SOLO_ESCRITORIO),
     abrir: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.abrir(id) : SOLO_ESCRITORIO),
     onCambio: (fn: (t: TareaTaller) => void): (() => void) => (isElectron() ? window.daimon!.taller.onCambio(fn) : () => {}),
     onEvento: (fn: (e: { id: string; n: number; evento: EventoTaller }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onEvento(fn) : () => {}),

@@ -2,16 +2,17 @@
 // la muesca (el oficio, Esme con su barra de órdenes y la cuenta de lo que te necesita); a la izquierda, las secciones de
 // la plantilla; en el centro, la sección (Hoy siempre primero); a la derecha, tu equipo con sus aparatos y lo que el
 // oficio ya sabe. Los colores son los de la piel puesta: el oficio cambia la estructura, la piel cambia el aspecto.
-import { ArrowUp, ChevronDown } from 'lucide-react'
+import { ArrowUp, ChevronDown, FolderOpen, FolderPlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MotorTaller, TareaTaller } from '../lib/bridge'
+import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, tomarIr } from './interfaz'
-import { Arranque } from './Arranque'
+import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
 import { FASES } from './arranque-logica'
@@ -50,7 +51,14 @@ export type PropsOficio = {
   onConsejoLienzo?(intenciones: Intencion[]): Promise<void>
   yo?: string
   tareas: TareaTaller[]; motores: MotorTaller[]; vivo: boolean
-  onEncargar(texto: string, etiquetas?: string[]): void; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  /** Ya se ha mirado qué motores hay: sin esto, «no tienes ninguno» saldría un instante al abrir aunque los tengas. */
+  motoresCargados?: boolean
+  /** En la app de escritorio (lo normal). En el navegador no hay motores ni claves: los avisos no mandan a pegar una clave. */
+  escritorio?: boolean
+  /** Encarga de verdad, en la carpeta de trabajo; devuelve si el Taller la aceptó (y por qué no). */
+  onEncargar(texto: string, etiquetas?: string[]): Promise<ResultadoEncargo>; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  /** Dónde trabajan las tareas que se encargan aquí (la carpeta de la persona, en una copia; o una carpeta nueva). */
+  carpeta?: CarpetaDeTrabajo
   onEtiquetar(id: string, etiquetas: string[]): void
   /** Dibuja una vista de casa que no es «hoy» (tareas, memoria, terminal) o la tarea abierta. */
   vista(v: { vista: string; filtro?: string }): React.ReactNode
@@ -90,12 +98,12 @@ export function OficioApp(p: PropsOficio) {
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
   // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
-  const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean } | null>(null)
+  const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string } | null>(null)
   const lanzarConsejo = async (pregunta: string) => {
     if (!p.onConsejo) return
     setConsejo({ pregunta, posturas: [], sintesis: null, cargando: true }); setSeccion('__consejo')
     const r = await p.onConsejo(pregunta)
-    if (!r.ok) { setConsejo({ pregunta, posturas: [], sintesis: null, cargando: false }); return }
+    if (!r.ok) { setConsejo({ pregunta, posturas: [], sintesis: null, cargando: false, error: r.error }); return }
     const dos = resumenConsejo(r.posturas).listas.length >= 2
     setConsejo({ pregunta, posturas: r.posturas, sintesis: null, cargando: dos && !!p.onSintesis })
     if (dos && p.onSintesis) {
@@ -149,10 +157,21 @@ export function OficioApp(p: PropsOficio) {
                 className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
             ))}
           </nav>
+          {p.motoresCargados && !p.motores.some((m) => m.instalado) && seccion !== '__ajustes' && (
+            // en todos los anchos (el panel del equipo se esconde en pantallas estrechas): sin motor, nada de lo que encargues arranca
+            <div role="status" className="m-4 mb-0 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3 border border-atencion/40 bg-atencion/10 px-4 py-3 text-[13.5px] text-texto">
+              {p.escritorio === false
+                ? <span className="min-w-0 flex-1">Desde el navegador todavía no se puede encargar nada: los motores y tus claves viven en la app de escritorio.</span>
+                : <>
+                  <span className="min-w-0 flex-1">Aún no tienes ningún motor que pueda trabajar: lo que encargues no arrancará. Pega la clave de un proveedor en Ajustes, o instala un agente desde la Tienda.</span>
+                  <button type="button" onClick={() => setSeccion('__ajustes')} className="shrink-0 rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Ir a Ajustes</button>
+                </>}
+            </div>
+          )}
           {seccion === '__plantilla' && p.onCapaPlantilla ? <TallerPlantilla base={p.plantilla} capa={p.capaPlantilla ?? {}} onCapa={p.onCapaPlantilla} yo={p.yo ?? 'yo'}
               {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onHacerlaMia: p.onPlantillaLocal } : {})} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
-            : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando}
+            : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
@@ -164,14 +183,15 @@ export function OficioApp(p: PropsOficio) {
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
         </main>
 
-        <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} car={car} />
+        <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} cargados={!!p.motoresCargados} escritorio={p.escritorio !== false} car={car} />
       </div>
       {bienvenida && (
-        <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motores.filter((m) => m.instalado).length}
+        <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motoresCargados ? p.motores.filter((m) => m.instalado).length : null} escritorio={p.escritorio !== false} {...(p.carpeta ? { carpeta: p.carpeta } : {})}
           {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onPlantillaLocal: p.onPlantillaLocal } : {})}
           {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
-          onEncargar={(x) => { tocada.current = true; p.onEncargar(x) }}
+          onEncargar={(x) => { tocada.current = true; return p.onEncargar(x) }}
           onTienda={() => { setBienvenida(null); setSeccion('__tienda') }}
+          onMotores={() => { setBienvenida(null); setSeccion('__ajustes') }}
           onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
       )}
     </div>
@@ -180,7 +200,7 @@ export function OficioApp(p: PropsOficio) {
 
 function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }) {
   const [texto, setTexto] = useState('')
-  const [menu, setMenu] = useState<'oficio' | 'ordenes' | null>(null)
+  const [menu, setMenu] = useState<'oficio' | 'ordenes' | 'carpeta' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
   const [orden, setOrden] = useState<{ comando: ComandoPlantilla; tarea: TareaPlantilla } | null>(null)
   const [valores, setValores] = useState<Record<string, string>>({})
@@ -218,19 +238,21 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
     const c = t.match(/^\/consejo\s+(.+)/is)
     if (c && p.lanzarConsejo) { p.lanzarConsejo(c[1].trim()); setTexto(''); setMenu(null); return }
     if (!t || t.startsWith('/')) return
-    p.onEncargar(t, conSeccion()); setTexto(''); setMenu(null)
+    setTexto(''); setMenu(null)
+    // si el Taller no la acepta, lo escrito vuelve a la barra (el porqué lo dice el aviso)
+    void p.onEncargar(t, conSeccion()).then((r) => { if (!r.ok) setTexto((x) => x || t) })
   }
   const etiquetasDe = (comando: ComandoPlantilla) => conSeccion(p.plantilla.contributes.tasks.find((t) => t.id === comando.task)?.tags)
   const elegir = (o: { comando: ComandoPlantilla; tarea: TareaPlantilla }) => {
     setMenu(null)
-    if (!o.tarea.inputs?.length) { p.onEncargar(o.tarea.prompt, etiquetasDe(o.comando)); return }
+    if (!o.tarea.inputs?.length) { void p.onEncargar(o.tarea.prompt, etiquetasDe(o.comando)); return }
     setTexto(''); setOrden(o); setErrores({}); setValores(valoresDePartida(o.tarea))
   }
   const encargarOrden = () => {
     if (!orden) return
     const r = componerOrden(orden.tarea, valores)
     if (!r.ok) { setErrores(r.errores); return }
-    p.onEncargar(r.texto, etiquetasDe(orden.comando)); setOrden(null); setValores({}); setErrores({})
+    void p.onEncargar(r.texto, etiquetasDe(orden.comando)); setOrden(null); setValores({}); setErrores({})
   }
   return (
     <header className="relative flex items-center gap-3 border-b border-linea px-4">
@@ -312,7 +334,43 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
           </form>
         )}
       </div>
+
+      {p.carpeta && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
     </header>
+  )
+}
+
+// Dónde trabajan las tareas que encargas desde aquí, siempre a la vista: tu carpeta (en una copia) o una carpeta nueva.
+function PastillaCarpeta({ carpeta, abierta, onAbrir }: { carpeta: CarpetaDeTrabajo; abierta: boolean; onAbrir(a: boolean): void }) {
+  const nombre = carpeta.ruta ? nombreDeCarpeta(carpeta.ruta) : 'Carpeta nueva'
+  const Icono = carpeta.ruta ? FolderOpen : FolderPlus
+  return (
+    <div className="relative ml-auto shrink-0">
+      <button type="button" onClick={() => onAbrir(!abierta)} aria-expanded={abierta} aria-haspopup="menu"
+        aria-label={carpeta.ruta ? `Las tareas trabajan en una copia de «${nombre}»` : 'Las tareas empiezan en una carpeta nueva'} title={carpeta.ruta ?? 'Cada tarea empieza en una carpeta nueva y vacía'}
+        className="flex items-center gap-2 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto hover:border-linea-fuerte">
+        <Icono className="size-3.5 text-texto-3" strokeWidth={1.75} /><span className="max-w-[9rem] truncate max-lg:hidden">{nombre}</span><ChevronDown className="size-3.5 text-texto-3 max-lg:hidden" />
+      </button>
+      {abierta && (
+        <div role="menu" onKeyDown={(e) => { if (e.key === 'Escape') onAbrir(false) }}
+          className="absolute top-full right-0 z-30 mt-2 grid w-80 max-w-[calc(100vw-2rem)] gap-1 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
+          <p className="m-0 px-3 pt-2 pb-1 text-[13px] leading-snug text-texto-2">
+            {carpeta.ruta
+              ? <>Lo que encargas trabaja en una copia de esta carpeta. Nada cambia en ella hasta que apliques los cambios.</>
+              : <>Cada tarea empieza en una carpeta nueva y vacía. Elige una carpeta para que trabaje con tus ficheros.</>}
+          </p>
+          {carpeta.ruta && <p className="m-0 px-3 pb-1 font-mono text-[11.5px] break-all text-texto-3">{carpeta.ruta}</p>}
+          <button type="button" role="menuitem" onClick={() => { onAbrir(false); carpeta.elegir() }} className="rounded-2 px-3 py-2 text-left text-[13.5px] text-texto hover:bg-s2">
+            {carpeta.ruta ? 'Elegir otra carpeta…' : 'Elegir carpeta…'}
+          </button>
+          {carpeta.ruta && (
+            <button type="button" role="menuitem" onClick={() => { onAbrir(false); carpeta.nueva() }} className="rounded-2 px-3 py-2 text-left text-[13.5px] text-texto-2 hover:bg-s2 hover:text-texto">
+              Empezar cada tarea en una carpeta nueva
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -388,7 +446,7 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
 }
 
 /** Tu equipo: los motores con trabajo (en su estado más urgente) y los libres, cada uno con su aparato; y lo que sabe el oficio. */
-function Equipo({ plantilla, tareas, motores, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; car: CaracterOficio }) {
+function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; cargados: boolean; escritorio: boolean; car: CaracterOficio }) {
   const conTrabajo = Object.values(tareas.reduce<Record<string, { id: string; nombre: string; estado: string; titulo: string }>>((acc, t) => {
     const a = acc[t.motor]
     if (!a || URGENCIA.indexOf(t.estado as never) < URGENCIA.indexOf(a.estado as never)) acc[t.motor] = { id: t.motor, nombre: t.motorNombre, estado: t.estado, titulo: t.titulo }
@@ -399,9 +457,9 @@ function Equipo({ plantilla, tareas, motores, car }: { plantilla: PlantillaCasa;
   return (
     <aside aria-label={palabra(car, 'equipo')} className="grid min-h-0 content-start gap-5 overflow-auto border-l border-linea p-5 max-lg:hidden">
       <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{palabra(car, 'equipo')}</h2>
+      {/* los papeles de la plantilla son eso, papeles que toman tus motores: no se dibujan como máquinas paradas */}
       {car.equipo.map((m) => (
-        <div key={m.id} className="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3" title={m.caracter}>
-          <Aparato estado="parada" ancho={46} etiqueta={`${m.nombre}: ${m.rol}`} />
+        <div key={m.id} className="grid gap-0.5 border-l-2 border-linea pl-3" title={m.caracter}>
           <div className="grid min-w-0 gap-0.5">
             <span className="text-[14px] text-texto">{m.nombre}</span>
             <span className="truncate text-[12.5px] text-texto-3">{m.rol}</span>
@@ -409,7 +467,7 @@ function Equipo({ plantilla, tareas, motores, car }: { plantilla: PlantillaCasa;
         </div>
       ))}
       {(conTrabajo.length > 0 || libres.length > 0) && <h2 className="m-0 mt-1 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Motores</h2>}
-      {!conTrabajo.length && !libres.length && !car.equipo.length && <p className="m-0 text-[13px] text-texto-3">Aún no hay motores instalados. Tienda › Agentes.</p>}
+      {cargados && !conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">{escritorio ? 'Aún no hay motores listos: pega una clave en Ajustes o instala un agente en la Tienda.' : 'Los motores trabajan desde la app de escritorio.'}</p>}
       {conTrabajo.map((g) => (
         <div key={g.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3">
           <Aparato estado={g.estado} ancho={56} etiqueta={`${g.nombre}: ${frase(g.estado)}`} />

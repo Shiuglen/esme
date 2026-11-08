@@ -57,15 +57,17 @@ _SESION_MUERTA = _js(r"sesión del motor está cerrada|sesion del motor esta cer
 # limiteDeRitmo: demasiadas peticiones seguidas: se espera
 _LIMITE_DE_RITMO = _js(r"rate limit|too many requests|\b429\b|quota exceeded")
 # cuotaAgotada: se acabó lo gratis o el saldo: releva otro motor
-_CUOTA_AGOTADA = _js(r"usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|exhausted your (daily )?quota|credit balance")
+_CUOTA_AGOTADA = _js(r"usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|exhausted your (daily )?quota|credit balance|hit your ([a-z0-9-]+ )?limit|[0-9]+-hour limit|plan and billing|billing details|requires more credits|can only afford|free-models-per-day")
 # necesitaSesion: hay que entrar en la cuenta: lo hace el creador
-_NECESITA_SESION = _js(r"auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|no authentication method selected|set an auth method|api key (is )?(missing|not (set|configured))|missing (an? )?api key")
+_NECESITA_SESION = _js(r"auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|no authentication method selected|set an auth method|api key (is )?(missing|not (set|configured))|missing (an? )?api key|oauth token (has )?expired|token (has )?expired|re-?authenticate")
+# claveRechazada: el proveedor rechaza la clave (mal pegada, caducada o revocada): la cambia el creador
+_CLAVE_RECHAZADA = _js(r"no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked)|\b401\b|user not found")
 
 
 def cuenta_como_fallo(motivo: str) -> bool:
     """¿Dice este error algo de la CALIDAD del motor? Como `cuentaComoFallo`: lo temporal, la sesión caída, el ritmo, la
     cuota y entrar en la cuenta tienen cada uno su arreglo; lo demás (se negó, «Internal error», murió) sí cuenta."""
-    return not any(p.search(motivo) for p in (_TEMPORAL, _SESION_MUERTA, _LIMITE_DE_RITMO, _CUOTA_AGOTADA, _NECESITA_SESION))
+    return not any(p.search(motivo) for p in (_TEMPORAL, _SESION_MUERTA, _LIMITE_DE_RITMO, _CUOTA_AGOTADA, _NECESITA_SESION, _CLAVE_RECHAZADA))
 
 
 def redondea(n: float, d: int = 3) -> float:

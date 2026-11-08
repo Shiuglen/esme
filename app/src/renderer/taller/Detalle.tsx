@@ -1,5 +1,6 @@
 // El detalle de una tarea: qué se pidió, qué hace el motor en vivo (plan, herramientas, texto), los permisos que pide,
-// los cambios en su copia y cómo seguir. Descartar es en dos pasos: borra la copia y su rama, y eso no se deshace.
+// los cambios en su copia y cómo seguir. Descartar es en dos pasos: borra la copia y su rama (salvo que la guardaras en
+// ella: entonces la rama se queda), y eso no se deshace.
 import { AvisoRelevo } from './AvisoRelevo'
 import { TintaVista, tintaDeTarea } from '../marca/PuntoVista'
 import AILoadingState from '../ui/ai-loading'
@@ -218,7 +219,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
               {confirmar ? (
                 <motion.button key="si" type="button" onClick={onDescartar} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }}
                   className="inline-flex h-8 items-center gap-1.5 rounded-full bg-peligro-velo px-3 text-xs font-medium text-peligro">
-                  <Trash2 className="size-3.5" strokeWidth={1.75} />Borrar la copia y su rama
+                  <Trash2 className="size-3.5" strokeWidth={1.75} />{t.aplicada?.modo === 'rama' ? 'Borrar la copia (su rama se queda)' : 'Borrar la copia y su rama'}
                 </motion.button>
               ) : (
                 <motion.span key="no" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -393,6 +394,10 @@ export const Item = memo(function Item({ i }: { i: ItemLinea }) {
     case 'herencia': return (
       <p className="flex items-center gap-2 text-[12px] text-texto-3" title="Lo que tu mente ya sabía del encargo: el motor arranca con esto, sin que tengas que pegarle nada">
         <Brain className="size-3.5 shrink-0" strokeWidth={1.5} />Le heredé tu memoria: {i.recuerdos} {i.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} ({i.tokens} tokens)
+      </p>)
+    case 'copia': return (
+      <p className="flex items-baseline gap-2 text-[12px] text-atencion">
+        <FolderOpen className="size-3.5 shrink-0 translate-y-0.5" strokeWidth={1.5} /><span className="min-w-0">{i.texto}</span>
       </p>)
   }
 })

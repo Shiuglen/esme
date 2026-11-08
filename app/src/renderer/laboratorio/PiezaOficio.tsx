@@ -1,7 +1,7 @@
 // La pieza de la interfaz v1 en marcha (?pieza=oficio&plantilla=esme.casa.despacho): el mismo OficioApp de la app, con
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
 import { useEffect, useState } from 'react'
-import type { MotorTaller, TareaTaller } from '../lib/bridge'
+import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { pielDelOficio } from '../v1/caracter-oficio'
@@ -12,6 +12,7 @@ import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
 import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
+import { SIN_MOTOR_TALLER } from '../../main/donde-claves'
 
 const AHORA = Date.now(), MIN = 60_000
 const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTaller => ({
@@ -63,11 +64,18 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const car = componer(plantilla, capa).caracter
   useEffect(() => { vestirApp(pielDelOficio(PIEL_BASE, car), tema) }, [tema, car])
   // la Tienda real dentro de Oficio (deja de ser un marcador): un `pieles` simulado que re-viste al probar un diseño
+  // la carpeta de trabajo (&carpeta=/ruta, o vacía) y un encargo que acepta el Taller (o falla con &encargo=falla)
+  const [carpeta, setCarpeta] = useState<string | null>(q.get('carpeta') || null)
+  const carpetaLab = { ruta: carpeta, elegir: () => setCarpeta('/home/ana/proyectos/estudio-web'), nueva: () => setCarpeta(null) }
+  const encargarLab = async (texto: string): Promise<ResultadoEncargo> => {
+    await new Promise((r) => setTimeout(r, 400))
+    return q.get('encargo') === 'falla' ? { ok: false, error: SIN_MOTOR_TALLER } : { ok: true, id: 'lab', titulo: texto.slice(0, 60), agente: 'Qwen Code' }
+  }
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} vivo
-        onEncargar={() => {}} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+        onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
         capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
         onProponer={async () => { await new Promise((r) => setTimeout(r, 300)); return '```json\n' + PROPUESTA_SIMULADA + '\n```' }}

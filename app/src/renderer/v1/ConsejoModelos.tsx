@@ -7,8 +7,11 @@ import { type Postura, resumenConsejo, type Sintesis } from './consejo-modelos'
 const PUNTO: Record<Postura['estado'], string> = { respondio: 'var(--exito)', fallo: 'var(--atencion)', tarde: 'var(--acento)' }
 const DICE: Record<Postura['estado'], string> = { respondio: 'respondió', fallo: 'no pudo', tarde: 'tardó' }
 
-export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sintesis?: Sintesis | null; cargando?: boolean; onLienzo?: () => void; onCerrar?: () => void }) {
-  const { listas, soloUna, aviso } = resumenConsejo(p.posturas)
+export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sintesis?: Sintesis | null; cargando?: boolean; error?: string; onLienzo?: () => void; onCerrar?: () => void }) {
+  const resumen = resumenConsejo(p.posturas)
+  const { listas, soloUna } = resumen
+  // si el consejo no pudo ni lanzarse, se dice por qué (el error del Taller); mientras pregunta, no se avisa de que no hay nadie
+  const aviso = p.error ?? (p.cargando && !p.posturas.length ? null : resumen.aviso)
   return (
     <div className="flex h-full flex-col gap-5 overflow-y-auto p-6" aria-label="Consejo de modelos">
       <header className="flex items-start gap-3">

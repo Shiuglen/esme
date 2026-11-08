@@ -15,6 +15,8 @@ import { cn } from '../lib/cn'
 import { haceCuanto } from '../paginas/diario'
 import { sinMarkdown } from '../lib/texto-plano'
 import { PuntoVista } from '../marca/PuntoVista'
+import { leerCarpeta, nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
+import { SIN_MOTOR } from '../../main/donde-claves'
 
 type Modo = 'preguntar' | 'encargar' | 'mente'
 const MODOS: { id: Modo; nombre: string; tecla: string; icono: typeof MessageCircle }[] = [
@@ -23,7 +25,7 @@ const MODOS: { id: Modo; nombre: string; tecla: string; icono: typeof MessageCir
   { id: 'mente', nombre: 'Buscar en tu mente', tecla: 'Tab', icono: Brain },
 ]
 const leer = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
-const lz = () => (window as unknown as { daimon?: { lanzador?: { ocultar(): void; abrirEsme(x: unknown): void; encargar(t: string): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }>; onAbierto(f: () => void): () => void } } }).daimon?.lanzador
+const lz = () => (window as unknown as { daimon?: { lanzador?: { ocultar(): void; abrirEsme(x: unknown): void; encargar(t: string, etiquetas?: string[], carpeta?: string | null): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }>; onAbierto(f: () => void): () => void } } }).daimon?.lanzador
 
 export function Lanzador() {
   const [texto, setTexto] = useState('')
@@ -65,7 +67,7 @@ export function Lanzador() {
         if (ms.length) { proveedor = p.id; modelo = modeloInicial(ms, p.defaultModel, leer(`esme:modelo:${p.id}`)); break }
       }
     }
-    if (!proveedor) { setRespuesta({ pregunta: q, texto: '', pasos: [], fin: true, error: 'Ningún motor responde ahora. Conecta uno en Ajustes.' }); return }
+    if (!proveedor) { setRespuesta({ pregunta: q, texto: '', pasos: [], fin: true, error: `Ningún motor responde ahora: ${SIN_MOTOR}.` }); return }
     setRespuesta({ pregunta: q, texto: '', pasos: [], fin: false }); setTexto('')
     const s = bridge.chat(proveedor, modelo, [{ role: 'user', content: q }], null)
     flujo.current = s
@@ -77,8 +79,10 @@ export function Lanzador() {
   }
   const encargar = async (t: string) => {
     setAviso('Encargando…')
-    const r = await lz()?.encargar(t)
-    setAviso(r?.ok ? `${r.agente} ya trabaja en «${r.titulo}». Lo ves en el Taller.` : r?.error ?? 'No se pudo encargar.')
+    // la misma carpeta de trabajo que la app (el lanzador comparte su almacenamiento): una copia de ella, o una carpeta nueva
+    const carpeta = leerCarpeta()
+    const r = await lz()?.encargar(t, undefined, carpeta)
+    setAviso(r?.ok ? `${r.agente} ya trabaja en «${r.titulo}»${carpeta ? `, en una copia de «${nombreDeCarpeta(carpeta)}»` : ''}. Lo ves en el Taller.` : r?.error ?? 'No se pudo encargar.')
     if (r?.ok) setTexto('')
   }
   const enviar = (m: Modo = modo) => {

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Taller, textoCorreccion, type AbrirSesion, type Anoto, type MotorElegido, type OperacionesCopia, type SesionMotor, type Tarea } from './taller'
+import { NOTA_COPIA, Taller, textoCorreccion, type AbrirSesion, type Anoto, type MotorElegido, type OperacionesCopia, type SesionMotor, type Tarea } from './taller'
 import { actaValida, leeActas, parDeFirma } from './acta'
 import type { EventoMotor } from '../motores/sesion-acp'
 import type { Cambios } from './copias'
@@ -37,8 +37,10 @@ const sesiones = (guion: Guion) => {
   return { abrir, cancelar, cerrar, configurar }
 }
 const crear = (abrirSesion: AbrirSesion, ops = copiasFalsas().ops, extra: object = {}) => {
+  // El entorno se fija: la jaula esconde las credenciales del proceso, y las de la máquina que corre las
+  // pruebas (la CI, el portátil de cada uno) no pueden cambiar lo que dicen los errores.
   t = new Taller({ dir, emitir: (canal, dato) => { emisiones.push({ canal, dato }) }, abrirSesion, copias: ops, ahora: () => reloj,
-    mcp: () => ({ nombre: 'esme', url: 'http://x/mcp', token: 'tok' }), ...extra })
+    mcp: () => ({ nombre: 'esme', url: 'http://x/mcp', token: 'tok' }), entorno: () => ({ PATH: '/usr/bin', HOME: '/home/prueba' }), ...extra })
   return t
 }
 const estados = () => emisiones.filter((e) => e.canal === 'cambio').map((e) => (e.dato as Tarea).estado)
@@ -97,6 +99,14 @@ describe('Taller', () => {
     expect(s.cerrar).toHaveBeenCalled()
   })
 
+  it('una pregunta de aclaración no es una negativa: la tarea queda esperando tu respuesta con su sesión viva (B-08)', async () => {
+    const s = sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'No puedo hacerlo sin que me digas qué fichero quieres cambiar. ¿Cuál es?' }); return 'end_turn' })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: '/proyecto', texto: 'Cambia el fichero' })
+    await esperar(tarea.id, 'lista')
+    expect(t!.lista()[0].error).toBeUndefined()
+    expect(s.cerrar).not.toHaveBeenCalled()   // el contexto sigue: tu respuesta llega a la misma sesión
+  })
+
   describe('el relevo automático: si un motor se queda sin cuota o sin cuenta, sigue otro de los tuyos', () => {
     const oc: MotorElegido = { id: 'opencode', nombre: 'OpenCode', comando: 'oc', args: [] }
     const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
@@ -153,6 +163,25 @@ describe('Taller', () => {
       await esperar(t.id, 'error')
       await vi.waitFor(async () => expect((await taller.eventos(t.id)).some((e) => e.tipo === 'fallo' && /No queda otro motor/.test(String((e as { mensaje?: string }).mensaje)))).toBe(true), { timeout: 3000 })
       expect(taller.lista()).toHaveLength(1)
+    })
+
+    it('el límite dicho con palabras (end_turn) también es sin salida: error con su mensaje y relevo (B-13)', async () => {
+      const LIMITE = "You've hit your limit · resets 5pm"
+      const s = sesiones(async (o) => { if (o.comando === 'oc') { o.alEvento({ tipo: 'texto', texto: LIMITE }); return 'end_turn' } o.alEvento({ tipo: 'texto', texto: 'seguí' }); return 'end_turn' })
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => qw })
+      const t0 = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+      await vi.waitFor(() => expect(taller.lista().find((x) => x.id === t0.id)).toMatchObject({ estado: 'error', error: LIMITE }), { timeout: 3000 })
+      expect(taller.lista().find((x) => x.id !== t0.id)).toMatchObject({ motor: 'qwen', relevoDe: t0.id })
+    })
+
+    it('la clave rechazada también salta a otro motor (B-62)', async () => {
+      const s = sesiones(async (o) => { if (o.comando === 'oc') throw new Error('No auth credentials found'); return 'end_turn' })
+      const siguiente = vi.fn(async () => qw)
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: siguiente })
+      taller.crear({ motor: oc, carpeta: '/p', texto: 'x' })
+      await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+      expect(siguiente).toHaveBeenCalled()
     })
 
     it('un error cualquiera no salta de motor (eso es la reencarnación, a mano)', async () => {
@@ -539,8 +568,56 @@ describe('Taller', () => {
     const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
     const tarea = crear(s.abrir, copiasFalsas().ops).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el examen' })
     await esperar(tarea.id, 'lista')
-    expect(vistos[0]).toBe('Arregla el examen')
+    expect(vistos[0]).toBe(NOTA_COPIA + 'Arregla el examen')   // solo la nota de la copia: nada de la mente
     expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'herencia')).toBe(false)
+  })
+
+  describe('la copia de tu carpeta', () => {
+    const copiasCon = (copia: object) => {
+      const c = copiasFalsas()
+      c.ops.crear = vi.fn(async (o: { id: string; dirCopias: string; carpeta: string | null }) => ({ id: o.id, ruta: join(o.dirCopias, o.id), rama: null, base: 'b', repo: null, ...(o.carpeta === null ? {} : copia) })) as any
+      return c
+    }
+
+    it('el motor sabe que su copia no trae dependencias ni .env; en una carpeta nueva no hace falta decírselo', async () => {
+      const vistos: string[] = []
+      const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
+      const tuya = crear(s.abrir, copiasCon({ destino: '/mis/notas' }).ops).crear({ motor, carpeta: '/mis/notas', texto: 'Ordena esto' })
+      await esperar(tuya.id, 'lista')
+      expect(vistos[0]).toBe(NOTA_COPIA + 'Ordena esto')
+      const nueva = t!.crear({ motor, carpeta: null, texto: 'Empieza algo' })
+      await esperar(nueva.id, 'lista')
+      expect(vistos[1]).toBe('Empieza algo')
+      expect(NOTA_COPIA).toMatch(/node_modules/); expect(NOTA_COPIA).toMatch(/\.env/)
+    })
+
+    it('en una subcarpeta del repo, el motor arranca en la subcarpeta', async () => {
+      const s = sesiones(async () => 'end_turn')
+      const tarea = crear(s.abrir, copiasCon({ repo: '/r', rama: 'esme/x', sub: 'app/web' }).ops).crear({ motor, carpeta: '/r/app/web', texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      expect(s.abrir.mock.calls[0][0].cwd).toBe(join(dir, 'copias', tarea.id, 'app', 'web'))
+    })
+
+    it('lo que no entró en la copia se cuenta en la línea de tiempo', async () => {
+      const s = sesiones(async () => 'end_turn')
+      const tarea = crear(s.abrir, copiasCon({ repo: '/r', rama: 'esme/x', aviso: 'Los ficheros nuevos que tienes sin seguir en git (3 ficheros) no entraron.' }).ops)
+        .crear({ motor, carpeta: '/r', texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      expect((await t!.eventos(tarea.id))).toContainEqual(expect.objectContaining({ tipo: 'copia', texto: 'Los ficheros nuevos que tienes sin seguir en git (3 ficheros) no entraron.' }))
+    })
+
+    it('una carpeta sin git: aplicar y deshacer van a ella, y no hay rama donde guardar', async () => {
+      const c = copiasCon({ destino: '/mis/notas' })
+      const s = sesiones(async () => 'end_turn')
+      const tarea = crear(s.abrir, c.ops).crear({ motor, carpeta: '/mis/notas', texto: 'x' })
+      await esperar(tarea.id, 'lista')
+      expect((await t!.guardarEnRama(tarea.id)).ok).toBe(false)
+      expect(await t!.exportar(tarea.id, '/otra')).toEqual({ ok: false, error: 'Solo se exporta una tarea hecha en una carpeta nueva.' })
+      expect(await t!.aplicar(tarea.id)).toEqual({ ok: true, ficheros: 1 })
+      expect(c.ops.aplicar).toHaveBeenLastCalledWith('/mis/notas', 'PARCHE')
+      expect(await t!.deshacer(tarea.id)).toEqual({ ok: true })
+      expect(c.ops.aplicar).toHaveBeenLastCalledWith('/mis/notas', 'PARCHE', { inverso: true })
+    })
   })
 
   it('cuando una tarea se rompe, la mente se lo apunta (no sólo cuando hay veredicto)', async () => {
@@ -638,6 +715,24 @@ describe('Taller', () => {
     expect(t!.lista()[0]).toMatchObject({ error: 'No se pudo lanzar el motor «falso»: ENOENT' })
     expect(t!.lista()[0].fin).toBeDefined()
     expect((await t!.eventos(tarea.id)).at(-1)).toMatchObject({ tipo: 'fallo', mensaje: 'No se pudo lanzar el motor «falso»: ENOENT' })
+  })
+
+  it('si la jaula escondió credenciales, el error lo dice (y las cuenta, sin soltarlas todas)', async () => {
+    const entorno = () => ({ PATH: '/usr/bin', AWS_SECRET_ACCESS_KEY: 's', GITHUB_TOKEN: 'g', NPM_TOKEN: 'n', OPENAI_API_KEY: 'o' })
+    const tarea = crear(async () => { throw new Error('No se pudo lanzar el motor «falso»: ENOENT') }, copiasFalsas().ops, { entorno })
+      .crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'error')
+    expect(t!.lista()[0].error).toBe('No se pudo lanzar el motor «falso»: ENOENT — La jaula escondió 4 credenciales (AWS_SECRET_ACCESS_KEY, GITHUB_TOKEN, NPM_TOKEN y 1 más). Si esta tarea la necesita, declárala en la opción «credenciales».')
+    expect(t!.lista()[0].credenciales).toEqual({ vistas: [], ocultas: ['AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'NPM_TOKEN', 'OPENAI_API_KEY'] })
+  })
+
+  it('una credencial que la tarea declara no se esconde ni sale en el error', async () => {
+    const entorno = () => ({ PATH: '/usr/bin', GITHUB_TOKEN: 'g' })
+    const tarea = crear(async () => { throw new Error('se rompió') }, copiasFalsas().ops, { entorno })
+      .crear({ motor, carpeta: null, texto: 'x', config: { credenciales: 'GITHUB_TOKEN' } })
+    await esperar(tarea.id, 'error')
+    expect(t!.lista()[0].error).toBe('se rompió')
+    expect(t!.lista()[0].credenciales).toEqual({ vistas: ['GITHUB_TOKEN'], ocultas: [] })
   })
 
   it('si el motor muere a mitad, la tarea pasa a error y nunca se queda trabajando', async () => {
@@ -805,7 +900,7 @@ describe('Taller: hallazgos de la revisión', () => {
 
   describe('llevar los cambios a casa', () => {
     let ctx: ReturnType<typeof copiasFalsas> & { s: ReturnType<typeof sesiones> }
-    beforeEach(() => { ctx = { ...copiasFalsas(), s: sesiones(async (_o, texto) => { if (texto === 'fallo') throw new Error('x'); return 'end_turn' }) } })
+    beforeEach(() => { ctx = { ...copiasFalsas(), s: sesiones(async (_o, texto) => { if (texto.endsWith('fallo')) throw new Error('x'); return 'end_turn' }) } })
     const lista = async (carpeta: string | null = '/proyecto', texto = 'Mi tarea') => {
       if (!t) crear(ctx.s.abrir, ctx.ops)
       const tarea = t!.crear({ motor, carpeta, texto })
@@ -1076,12 +1171,45 @@ describe('Taller: límites de peticiones', () => {
   })
   it('si la sesión del motor se cierra, se abre otra y se sigue', async () => {
     let intentos = 0
-    const s = sesiones(async () => { if (++intentos === 1) throw new Error('La sesión del motor está cerrada.'); return 'end_turn' })
+    const recibidos: string[] = []
+    const s = sesiones(async (_o, texto) => { recibidos.push(texto); if (++intentos === 1) throw new Error('La sesión del motor está cerrada.'); return 'end_turn' })
     const tarea = crear(s.abrir, undefined, { esperasReintento: [5] }).crear({ motor, carpeta: null, texto: 'x' })
     await esperar(tarea.id, 'lista')
     expect(s.abrir).toHaveBeenCalledTimes(2)
+    // el primer mensaje ya lleva el encargo: la sesión nueva lo recibe igual, sin un resumen encima que lo repita
+    expect(recibidos[1]).toBe(recibidos[0])
     const ev = await t!.eventos(tarea.id)
     expect(ev.find((e) => e.tipo === 'reintento')).toMatchObject({ motivo: expect.stringMatching(/sesión nueva/) })
+  })
+  it('si la sesión se cae en el segundo turno, la nueva recibe el encargo y lo hablado (B-61)', async () => {
+    const recibidos: { n: number; texto: string }[] = []
+    const s = sesiones(async (o, texto, n) => {
+      recibidos.push({ n, texto })
+      if (n === 0) { o.alEvento({ tipo: 'texto', texto: 'Hecho el primer paso.' }); return 'end_turn' }
+      if (n === 1) throw new Error('La sesión del motor está cerrada.')
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, undefined, { esperasReintento: [5] }).crear({ motor, carpeta: null, texto: 'Monta el informe' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'añade la tabla')
+    await vi.waitFor(() => expect(recibidos).toHaveLength(3), { timeout: 3000 })
+    expect(recibidos[1].texto).toBe('añade la tabla')   // la sesión aún vivía: no hace falta contexto
+    expect(recibidos[2].texto).toContain('Monta el informe')
+    expect(recibidos[2].texto).toContain('Hecho el primer paso.')
+    expect(recibidos[2].texto).toMatch(/a mitad/)
+    expect(recibidos[2].texto.trimEnd().endsWith('añade la tabla')).toBe(true)
+    expect(recibidos[2].texto.split('añade la tabla')).toHaveLength(2)   // el pedido de ahora va una vez, detrás del resumen
+  })
+  it('seguir tras un error (la sesión se cerró) también lleva el contexto', async () => {
+    const recibidos: string[] = []
+    let fallar = true
+    const s = sesiones(async (o, texto) => { recibidos.push(texto); if (fallar) { fallar = false; o.alEvento({ tipo: 'texto', texto: 'Empecé por el índice.' }); throw new Error('cayó') } return 'end_turn' })
+    const tarea = crear(s.abrir, undefined, { resolverMotor: async () => motor }).crear({ motor, carpeta: null, texto: 'Ordena la biblioteca' })
+    await esperar(tarea.id, 'error')
+    await t!.seguir(tarea.id, 'sigue')
+    await esperar(tarea.id, 'lista')
+    expect(recibidos[1]).toContain('Ordena la biblioteca')
+    expect(recibidos[1]).toContain('Empecé por el índice.')
   })
 })
 
@@ -1101,6 +1229,24 @@ describe('Taller: seguir tras reiniciar', () => {
     await t.seguir(tarea.id, 'otra cosa')
     await esperar(tarea.id, 'lista')
     expect(s2.abrir.mock.calls[0][0].config).toEqual({ model: 'opencode/ling-3.1-flash-free', mode: 'build' })
+  })
+
+  it('el motor de la sesión reabierta recibe el encargo y lo que pasó, no solo el texto nuevo (B-06, B-07)', async () => {
+    const s = sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'Listo: el reloj ya no se adelanta.' }); return 'end_turn' })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj de la portada' })
+    await esperar(tarea.id, 'lista')
+    t!.cerrarTodo()
+    const recibidos: string[] = []
+    const s2 = sesiones(async (_o, texto) => { recibidos.push(texto); return 'end_turn' })
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: s2.abrir, copias: copiasFalsas().ops, resolverMotor: async () => motor })
+    await t.cargar()
+    await t.seguir(tarea.id, 'ahora en verde')
+    await esperar(tarea.id, 'lista')
+    expect(recibidos[0]).toContain('Arregla el reloj de la portada')
+    expect(recibidos[0]).toContain('Listo: el reloj ya no se adelanta.')
+    expect(recibidos[0].trimEnd().endsWith('ahora en verde')).toBe(true)
+    // y lo que ve la persona en la línea de tiempo es lo que escribió, no el contexto
+    expect((await t.eventos(tarea.id)).filter((e) => e.tipo === 'usuario').at(-1)).toMatchObject({ texto: 'ahora en verde' })
   })
 })
 
@@ -1401,5 +1547,125 @@ describe('el consejo de modelos (misma pregunta a varios)', () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.posturas).toHaveLength(4)
+  })
+})
+
+describe('Taller: no perder datos (B-14, B-16, B-23, B-60)', () => {
+  const vieja = (id: string, extra: object = {}) => ({ id, titulo: id, texto: id, motor: 'falso', motorNombre: 'Falso', carpeta: null, estado: 'lista',
+    copia: null, inicio: 1, turnos: 1, herramientas: 0, cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: [], ...extra })
+  const leerJson = async (f: string) => JSON.parse(await readFile(join(dir, f), 'utf8'))
+
+  it('tareas.json sigue siendo una lista y cada tarea lleva su esquema: la versión anterior de la app lo lee igual', async () => {
+    const tarea = crear(sesiones(async () => 'end_turn').abrir).crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    t!.cerrarTodo()
+    const guardado = await leerJson('tareas.json')
+    expect(Array.isArray(guardado)).toBe(true)
+    expect(guardado[0]).toMatchObject({ id: tarea.id, esquema: 1 })
+  })
+
+  it('una tarea de antes (sin esquema) carga y se guarda en el de hoy; una de un esquema más nuevo no se toca', async () => {
+    await writeFile(join(dir, 'tareas.json'), JSON.stringify([vieja('viejaaaa'), vieja('nuevaaaa', { esquema: 7, opciones: [], modelo: 'm', actividadMs: 5 })]))
+    crear(sesiones(async () => 'end_turn').abrir); await t!.cargar()
+    expect(t!.lista().find((x) => x.id === 'viejaaaa')).toMatchObject({ esquema: 1, opciones: [], modelo: null, permiso: null })
+    t!.cerrarTodo()
+    const guardado = await leerJson('tareas.json')
+    expect(guardado.map((x: Tarea) => [x.id, x.esquema])).toEqual([['viejaaaa', 1], ['nuevaaaa', 7]])
+  })
+
+  it('un tareas.json ilegible no se pisa: se aparta con su fecha y se recuperan las tareas del guardado anterior', async () => {
+    await writeFile(join(dir, 'tareas.json'), '[{"id": "a medias')
+    await writeFile(join(dir, 'tareas.anterior.json'), JSON.stringify([vieja('salvadaa')]))
+    crear(sesiones(async () => 'end_turn').abrir); await t!.cargar()
+    expect(t!.lista().map((x) => x.id)).toEqual(['salvadaa'])
+    expect(await readFile(join(dir, `tareas.roto-${reloj}.json`), 'utf8')).toBe('[{"id": "a medias')
+    t!.cerrarTodo()
+    expect((await leerJson('tareas.json')).map((x: Tarea) => x.id)).toEqual(['salvadaa'])
+  })
+
+  it('sin guardado anterior empieza vacío, y lo que no se pudo leer queda apartado intacto aunque se guarde después', async () => {
+    const original = JSON.stringify({ tareas: [vieja('otraform')] })   // un objeto: otra forma, no la nuestra
+    await writeFile(join(dir, 'tareas.json'), original)
+    const s = sesiones(async () => 'end_turn')
+    crear(s.abrir); await t!.cargar()
+    expect(t!.lista()).toEqual([])
+    const nueva = t!.crear({ motor, carpeta: null, texto: 'nueva' })
+    await esperar(nueva.id, 'lista')
+    t!.cerrarTodo()
+    expect(await readFile(join(dir, `tareas.roto-${reloj}.json`), 'utf8')).toBe(original)
+    expect((await leerJson('tareas.json')).map((x: Tarea) => x.id)).toEqual([nueva.id])
+  })
+
+  it('cada guardado deja el anterior al lado', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const a = crear(s.abrir).crear({ motor, carpeta: null, texto: 'a' })
+    await esperar(a.id, 'lista')
+    t!.cerrarTodo()
+    crear(s.abrir); await t!.cargar()
+    const b = t!.crear({ motor, carpeta: null, texto: 'b' })
+    await esperar(b.id, 'lista')
+    t!.cerrarTodo()
+    expect((await leerJson('tareas.anterior.json')).map((x: Tarea) => x.id)).toEqual([a.id])
+    expect((await leerJson('tareas.json')).map((x: Tarea) => x.id).sort()).toEqual([a.id, b.id].sort())
+  })
+
+  it('descartar una tarea guardada en su rama borra la copia, pero la rama (lo guardado) se queda', async () => {
+    const { ops, quitar } = copiasFalsas()
+    const s = sesiones(async () => 'end_turn')
+    const guardada = crear(s.abrir, ops).crear({ motor, carpeta: '/proyecto', texto: 'guardada' })
+    const suelta = t!.crear({ motor, carpeta: '/proyecto', texto: 'suelta' })
+    await esperar(guardada.id, 'lista'); await esperar(suelta.id, 'lista')
+    expect(await t!.guardarEnRama(guardada.id)).toMatchObject({ ok: true })
+    await t!.descartar(guardada.id)
+    await t!.descartar(suelta.id)
+    expect(quitar).toHaveBeenCalledWith(expect.objectContaining({ id: guardada.id }), { dirCopias: join(dir, 'copias'), conservarRama: true })
+    expect(quitar).toHaveBeenCalledWith(expect.objectContaining({ id: suelta.id }), { dirCopias: join(dir, 'copias') })
+  })
+
+  it('el testigo de un relevo sobrevive a cerrar la app antes de aplicarse, y se aplica al seguir', async () => {
+    const colgada = copiasFalsas().ops
+    colgada.crear = vi.fn(() => new Promise<never>(() => {})) as any   // la copia no llega a crearse: la app se cierra antes
+    const tarea = crear(sesiones(async () => 'end_turn').abrir, colgada).crear({ motor, carpeta: '/p', texto: 'sigue el relevo', parche: 'TESTIGO' })
+    await vi.waitFor(() => expect(colgada.crear).toHaveBeenCalled())
+    t!.cerrarTodo()
+    const { ops } = copiasFalsas()
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: sesiones(async () => 'end_turn').abrir, copias: ops, resolverMotor: async () => motor })
+    await t.cargar()
+    await t.seguir(tarea.id, 'sigue')
+    await esperar(tarea.id, 'lista')
+    expect(ops.aplicar).toHaveBeenCalledWith(join(dir, 'copias', tarea.id), 'TESTIGO')
+    await expect(stat(join(dir, `${tarea.id}.testigo.patch`))).rejects.toThrow()   // aplicado: ya es parte de la copia
+  })
+
+  it('descartar un relevo que no llegó a aplicar su testigo se lo lleva también de disco', async () => {
+    const colgada = copiasFalsas().ops
+    colgada.crear = vi.fn(() => new Promise<never>(() => {})) as any
+    const tarea = crear(sesiones(async () => 'end_turn').abrir, colgada).crear({ motor, carpeta: '/p', texto: 'relevo', parche: 'TESTIGO' })
+    await stat(join(dir, `${tarea.id}.testigo.patch`))
+    await t!.descartar(tarea.id)
+    await expect(stat(join(dir, `${tarea.id}.testigo.patch`))).rejects.toThrow()
+  })
+
+  it('el testigo se aplica una sola vez: seguir trabajando en el relevo no lo vuelve a poner', async () => {
+    const { ops } = copiasFalsas()
+    const tarea = crear(sesiones(async () => 'end_turn').abrir, ops).crear({ motor, carpeta: '/p', texto: 'relevo', parche: 'TESTIGO' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'y ahora los tests')
+    await esperar(tarea.id, 'lista')
+    expect((ops.aplicar as any).mock.calls.filter((c: unknown[]) => c[1] === 'TESTIGO')).toHaveLength(1)
+    expect(t!.lista()[0].error).toBeUndefined()
+  })
+
+  it('el relevo sigue siendo el mismo trabajo: hereda sus etiquetas, su objetivo, su arena y su oficio', async () => {
+    const oc: MotorElegido = { id: 'opencode', nombre: 'OpenCode', comando: 'oc', args: [] }
+    const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
+    const s = sesiones(async (o) => { if (o.comando === 'oc') throw new Error('Free usage limit reached'); return 'end_turn' })
+    const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => qw })
+    const rol = taller.roles().find((x) => x.nombre === 'Revisor')!
+    const t0 = taller.crear({ motor: oc, carpeta: '/p', texto: 'Revisa el informe', etiquetas: ['escrito'], objetivo: 'obj-1', arena: 'arena7', rol })
+    await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+    const nueva = taller.lista().find((x) => x.id !== t0.id)!
+    expect(nueva).toMatchObject({ relevoDe: t0.id, etiquetas: ['escrito'], objetivo: 'obj-1', arena: 'arena7', rol: 'Revisor' })
+    expect(nueva.texto.startsWith(rol.instruccion)).toBe(true)
   })
 })

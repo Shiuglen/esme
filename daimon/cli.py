@@ -54,19 +54,88 @@ def remember_cmd(home_path: Path, text: str, kind: str = "note") -> str:
     return remember_tool(Home(home_path), text, kind)
 
 
+# El código con el que `serve` sale cuando la mente necesita una Lente que no está y no se puede bajar (sin red,
+# un proxy que la corta). La app lo distingue de un fallo cualquiera: no es el cerebro el que está roto.
+SIN_LENTE = 4
+
+
+def salida_que_no_revienta() -> None:
+    """Por una tubería, la salida va en UTF-8, como hará Python 3.15 de serie (PEP 686).
+
+    En Windows, Python 3.13 escribe en cp1252 cuando la salida es una tubería (la app, un agente, un script):
+    un carácter que no cabe (✔, →, un nombre en chino) tumba el print, y lo que sí cabe («», ó) llega con
+    bytes que quien lee en UTF-8 ve rotos. Una consola de verdad no se toca: ahí Python ya escribe Unicode.
+    """
+    for s in (sys.stdout, sys.stderr):
+        if s is None or not hasattr(s, "reconfigure"):
+            continue
+        try:
+            if s.isatty() or (s.encoding or "").lower().replace("-", "").replace("_", "") == "utf8":
+                continue
+            s.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (OSError, ValueError):
+            continue
+
+
+def estado(texto: str) -> None:
+    """Cuenta en qué está el cerebro, por la salida de ERRORES y con la marca `[estado]`.
+
+    La salida estándar no es de las personas: en `serve` es el canal del anuncio {port, token} que lee la
+    app, y en `serve-mcp` es el protocolo MCP. Un aviso por ahí rompía los dos (7-nov-2026). La app recoge
+    estas líneas para decir qué pasa mientras la mente despierta («Bajando la Lente: 120 MB de unos 316»).
+    """
+    print(f"[estado] {texto}", file=sys.stderr, flush=True)
+
+
+def lente_que_necesita(home_path: Path) -> str | None:
+    """Qué Lente propia necesita esta mente para arrancar, o None si su codificador no usa ninguna.
+
+    Sigue la misma regla que `home.encoder_from_config`: sin `encoder`, la de por defecto; `onnx:<nombre>`,
+    esa; `ollama:embeddinggemma`, la propia (así la mente no depende de Ollama). Un codificador de hash,
+    de model2vec u otro modelo servido por Ollama no necesita bajar nada.
+    """
+    from .home import CONFIG, PROPIOS
+    from .modelos import DEFAULT
+
+    cfg_file = Path(home_path) / CONFIG
+    try:
+        cfg = json.loads(cfg_file.read_text()) if cfg_file.exists() else {}
+    except (OSError, ValueError):
+        cfg = {}           # la mente lo leerá igual al arrancar y dirá qué le pasa; aquí, la de por defecto
+    nombre = str(cfg.get("encoder", f"onnx:{DEFAULT}"))
+    if nombre.startswith("onnx:"):
+        return nombre.split(":", 1)[1]
+    if nombre.startswith("ollama:"):
+        return PROPIOS.get(nombre.split(":", 1)[1].split(":")[0])
+    return None
+
+
 def asegura_lente(home_path: Path) -> None:
-    """Si la mente no tiene Lente, la baja (316 MB, una vez) antes de arrancar.
+    """Si la mente necesita una Lente que no está, la baja (316 MB, una vez) antes de arrancar.
 
     Sin esto, «pip install daimon-esme» y «daimon serve-mcp» se caían: la lente no venía con el
-    paquete (su licencia no lo permite) y nadie la bajaba. Ahora el servidor se la baja solo y lo
-    dice, para que el primer arranque de alguien que no es el creador salga bien a la primera.
+    paquete (su licencia no lo permite) y nadie la bajaba. Solo se baja la que la configuración de
+    la mente pide, y todo lo que se cuenta va por la salida de errores (ver `estado`). Si no se
+    puede bajar, sale con `SIN_LENTE`: sin su Lente, la mente no puede codificar nada.
     """
-    from .modelos import DEFAULT, esta_instalado, bajar_modelo
+    from .modelos import bajar_modelo, esta_instalado
 
-    if esta_instalado(DEFAULT):
+    nombre = lente_que_necesita(home_path)
+    if nombre is None or esta_instalado(nombre):
         return
-    print(f"La Lente «{DEFAULT}» no está todavía: se baja ahora (unos 316 MB, una vez)…", flush=True)
-    bajar_modelo(DEFAULT, progreso=lambda m: print("·", m, flush=True))
+    try:      # el progreso lo contamos nosotros: las barras de huggingface_hub ensucian la salida de errores
+        from huggingface_hub.utils import disable_progress_bars
+        disable_progress_bars()
+    except Exception:
+        pass
+    estado(f"La Lente «{nombre}» no está todavía en este equipo.")
+    try:
+        bajar_modelo(nombre, progreso=estado)
+    except Exception as e:
+        motivo = " ".join(str(e).split())[:240] or type(e).__name__
+        estado(f"No pude bajar la Lente «{nombre}»: {motivo}. Sin ella tu mente no puede arrancar; "
+               "lo vuelvo a intentar más tarde.")
+        raise SystemExit(SIN_LENTE) from None
 
 
 def init_cmd(home_path: Path, sin_modelo: bool = False) -> None:
@@ -144,7 +213,6 @@ def serve(home_path: Path, port: int = 0, token: str | None = None, equipo: bool
     Con `equipo`, es una mente compartida: entran también los miembros (daimon/miembros.py). Sigue
     escuchando sólo en 127.0.0.1: lo que la publica (con HTTPS) es el proxy de delante, y `hosts`
     son los nombres por los que se la llama."""
-    import fcntl
     import os
     import secrets
     import socket
@@ -154,14 +222,13 @@ def serve(home_path: Path, port: int = 0, token: str | None = None, equipo: bool
 
     import uvicorn
 
+    from .cerrojo import toma, vive
     from .home import Home
     from .server import create_app
     home_path = Path(home_path)
     home_path.mkdir(parents=True, exist_ok=True)
     lock = open(home_path / ".cerebro.lock", "a")          # se libera al salir el proceso
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    if not toma(lock.fileno()):
         print("daimon: ya hay un cerebro usando esta mente", file=sys.stderr)
         raise SystemExit(3)
     token = token or (token_de_dueno(home_path) if equipo else secrets.token_urlsafe(24))
@@ -180,12 +247,8 @@ def serve(home_path: Path, port: int = 0, token: str | None = None, equipo: bool
         def vigila() -> None:                 # si muere quien nos lanzó, apagado ordenado
             while not server.should_exit:
                 time.sleep(1)
-                try:
-                    os.kill(ppid, 0)
-                except ProcessLookupError:
+                if not vive(ppid):
                     server.should_exit = True
-                except PermissionError:
-                    pass
         threading.Thread(target=vigila, daemon=True).start()
     server.run(sockets=[sock])
 
@@ -241,6 +304,7 @@ def equipo_cmd(a) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
+    salida_que_no_revienta()
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "rea-shell":
         raise SystemExit(rea_shell_cmd(args[1:]))

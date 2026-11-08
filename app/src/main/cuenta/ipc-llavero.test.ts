@@ -2,7 +2,7 @@
 // «cifra» con una clave fija (prefijo v10: cualquiera lo deshace) y con el llavero de verdad usa su clave (v11), que en un
 // arranque sin llavero no se puede descifrar. Así se ven los dos fallos que no se pueden ver con el llavero simulado:
 // un keys.json roto y una sesión del llavero de verdad en un arranque en el que el llavero aún no está.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -69,7 +69,10 @@ describe('la cuenta con el keys.json de verdad', () => {
       faro({})
       expect(() => registerCuenta({ edicion: 'esme' })).not.toThrow()
       expect(await llamar('cuenta:estado')).toMatchObject({ estado: 'fuera' })
-      expect(enDisco()).toBe('{"cuenta": "djEwYWJj')
+      // el llavero de la base v1 aparta el fichero roto (keys.json.roto-<fecha>) en vez de borrarlo: nada se pierde
+      const apartados = readdirSync(h.datos).filter((n) => n.startsWith('keys.json.roto-'))
+      expect(apartados.length).toBeGreaterThan(0)
+      for (const n of apartados) expect(readFileSync(join(h.datos, n), 'utf8')).toBe('{"cuenta": "djEwYWJj')
     }
   })
   it('una sesión del llavero de verdad sobrevive a un arranque sin él (Secret Service aún no listo) y vuelve con él', async () => {
