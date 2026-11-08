@@ -16,7 +16,9 @@
 #                                        se mude a un servidor, ese servidor se llama igual y las passkeys siguen valiendo.
 #   ~/.config/esme-faro/faro.env         la configuración (0600). La primera vez, con el correo a la consola.
 #   ~/.local/share/esme-faro/bin/esme-faro   la línea de órdenes:  esme-faro crear-creador --correo tú@…
-#   servicios de systemd de tu usuario: esme-faro.service y esme-faro-tailscale.service
+#   ~/.local/share/esme-faro/copias      la copia de cada noche, comprobada (desplegar/copia-noche.sh: 14 diarias, 8
+#                                        semanales y los instaladores una sola vez)
+#   servicios de systemd de tu usuario: esme-faro.service, esme-faro-tailscale.service y esme-faro-copia.timer
 #
 # Dos pasos los das tú, en el navegador, la primera vez (el script se para y te da el enlace): entrar en tu cuenta de
 # Tailscale y permitir Funnel en tu red. Ninguno cuesta dinero.
@@ -43,7 +45,7 @@ case "${1:-instalar}" in
     systemctl --user --no-pager status esme-faro.service esme-faro-tailscale.service 2>/dev/null | grep -E '●|Active:' || true
     [ -S "$SOCK" ] && { d="$(direccion)"; [ -n "$d" ] && echo "Dirección: https://$d"; } ; exit 0 ;;
   parar)
-    systemctl --user disable --now esme-faro.service esme-faro-tailscale.service 2>/dev/null || true
+    systemctl --user disable --now esme-faro.service esme-faro-tailscale.service esme-faro-copia.timer 2>/dev/null || true
     dice "parado. Los datos siguen en $BASE/datos y la configuración en $CONF."; exit 0 ;;
   instalar) ;;
   *) echo "uso: en-tu-pc.sh [instalar|estado|parar]" >&2; exit 2 ;;
@@ -106,6 +108,10 @@ EOF
 systemctl --user daemon-reload
 systemctl --user enable --now esme-faro-tailscale.service
 for _ in $(seq 50); do [ -S "$SOCK" ] && break; sleep 0.2; done
+# Recién arrancado, tailscaled tarda unos segundos en saber si ya tiene sesión (también con un estado traído de otra
+# máquina, al mudar el Faro): mientras tanto `status` falla y parecería que hay que entrar otra vez.
+estado_ts() { TS status --json 2>/dev/null | "$NODE" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).BackendState||"")}catch{}})' || true; }
+for _ in $(seq 40); do case "$(estado_ts)" in ""|NoState|Starting) sleep 0.25 ;; *) break ;; esac; done
 [ -S "$SOCK" ] || falla "el Tailscale propio no arrancó: journalctl --user -u esme-faro-tailscale"
 
 if ! TS status >/dev/null 2>&1; then
@@ -166,6 +172,34 @@ systemctl --user enable esme-faro.service >/dev/null
 systemctl --user restart esme-faro.service
 for _ in $(seq 50); do curl -fsS "http://127.0.0.1:$PUERTO/v1/faro" >/dev/null 2>&1 && break; sleep 0.2; done
 curl -fsS "http://127.0.0.1:$PUERTO/v1/faro" >/dev/null || falla "el Faro no responde: journalctl --user -u esme-faro -n 50"
+
+# La copia de cada noche, con el Faro en marcha y comprobada: la misma de desplegar.sh (desplegar/copia-noche.sh), en la
+# carpeta del Faro. Guarda de errores y de borrados, no de perder el disco: para eso, llévate copias/ a otra máquina.
+install -d -m 700 "$BASE/copias"
+cat > "$UNIDADES/esme-faro-copia.service" <<EOF
+[Unit]
+Description=Copia de seguridad del Faro de Esme
+After=esme-faro.service
+[Service]
+Type=oneshot
+Environment=ESME_COPIAS=$BASE/copias FARO_DATOS=$BASE/datos ESME_FARO=$BASE/bin/esme-faro
+ExecStart=/bin/bash $BASE/app/desplegar/copia-noche.sh
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+EOF
+cat > "$UNIDADES/esme-faro-copia.timer" <<EOF
+[Unit]
+Description=Copia de seguridad del Faro de Esme, cada noche
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=20m
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now esme-faro-copia.timer >/dev/null
 
 # Funnel: la dirección .ts.net abierta a internet, con su certificado. La primera vez, Tailscale pide permitirlo.
 # (La salida va a una variable y no a un `| grep -q`: con pipefail, si grep acaba antes, la tubería sale con 141.)
