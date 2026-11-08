@@ -12,7 +12,14 @@ export type { Canal, Causa, EntradaFaro, EstadoActualizar, Faro, InfoFaro, Resul
 /** Las páginas del Faro que la app puede abrir en tu navegador. */
 export type PaginaAbrir = 'conectar' | 'cuenta' | 'sesiones' | 'descargas'
 export type InfoEdicion = { edicion: Edicion; nombre: string; version: string; empaquetada: boolean }
-export type Entrada = { ok: true; user_code: string; verification_uri_complete: string; abierto: boolean } | { ok: false; motivo: string }
+/** Cómo empezó la entrada: con un clic (el navegador vuelve solo a este equipo) o con un código que se comprueba en el
+ *  navegador. `abierto`: si el navegador llegó a abrirse (si no, la ventana enseña la dirección). */
+export type Entrada =
+  | { ok: true; via: 'navegador'; url: string; abierto: boolean }
+  | { ok: true; via: 'codigo'; user_code: string; verification_uri_complete: string; abierto: boolean }
+  | { ok: false; motivo: string }
+/** `codigo`: entrar con un código aunque se pueda con un clic (el navegador está en otro equipo). */
+export type ModoEntrada = 'codigo'
 export type CambioFaro = { ok: true; faro: Faro; cuenta: VistaCuenta } | { ok: false; motivo: string }
 export type CambioCanal = { ok: true; estado: EstadoActualizar } | { ok: false; motivo: string }
 export type Instalacion = { ok: true } | { ok: false; error: string }
@@ -20,7 +27,7 @@ export type Instalacion = { ok: true } | { ok: false; error: string }
 /** Lo que el preload expone (lo ve `window.daimon`). */
 export type ApiFaro = {
   cuenta: {
-    estado(): Promise<VistaCuenta>; entrar(con?: EntradaFaro): Promise<Entrada>; cancelar(): Promise<VistaCuenta>; salir(): Promise<VistaCuenta>
+    estado(): Promise<VistaCuenta>; entrar(con?: EntradaFaro, modo?: ModoEntrada): Promise<Entrada>; cancelar(): Promise<VistaCuenta>; salir(): Promise<VistaCuenta>
     infoFaro(): Promise<InfoFaro | null>
     faro(): Promise<Faro>; ponerFaro(url: string): Promise<CambioFaro>; onCambio(fn: (v: VistaCuenta) => void): () => void
     abrir(pagina: PaginaAbrir): Promise<{ ok: true } | { ok: false; motivo: string }>
@@ -42,8 +49,9 @@ const EDICION_WEB: InfoEdicion = { edicion: 'esme', nombre: 'Esme', version: '',
 export const faro = {
   cuenta: {
     estado: async (): Promise<VistaCuenta> => (isElectron() ? window.daimon!.cuenta.estado() : { estado: 'sin-faro', aviso: SOLO }),
-    /** Con `con` (google, apple o github), el navegador va derecho a esa entrada del Faro. */
-    entrar: async (con?: EntradaFaro): Promise<Entrada> => (isElectron() ? window.daimon!.cuenta.entrar(con) : { ok: false, motivo: SOLO }),
+    /** Con un clic si se puede; con `modo: 'codigo'`, con un código. Con `con` (google, apple o github), el navegador va
+     *  derecho a esa entrada del Faro. */
+    entrar: async (con?: EntradaFaro, modo?: ModoEntrada): Promise<Entrada> => (isElectron() ? window.daimon!.cuenta.entrar(con, modo) : { ok: false, motivo: SOLO }),
     /** Cómo se entra en tu Faro y si pide la cuenta siempre; null si no se sabe (sin Faro, sin red, en la web). */
     infoFaro: async (): Promise<InfoFaro | null> => (isElectron() ? window.daimon!.cuenta.infoFaro().catch(() => null) : null),
     cancelar: async (): Promise<VistaCuenta> => (isElectron() ? window.daimon!.cuenta.cancelar() : { estado: 'sin-faro' }),

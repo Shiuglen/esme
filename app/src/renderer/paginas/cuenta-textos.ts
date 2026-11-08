@@ -53,7 +53,7 @@ export type VistaFuera = { titulo: string; texto: string; boton: string; tono: '
 /** Fuera de la cuenta, contado según por qué (la frase exacta del motivo va aparte, en el aviso). */
 export function vistaFuera(causa: Causa | undefined): VistaFuera {
   switch (causa) {
-    case 'caducado': return { titulo: 'El código caducó', texto: 'Pasaron diez minutos sin confirmarlo en el navegador. Pide otro: es un momento.', boton: 'Pedir otro código', tono: 'atencion' }
+    case 'caducado': return { titulo: 'Se acabó el tiempo', texto: 'Pasaron diez minutos sin confirmarlo en el navegador. Vuelve a intentarlo: es un momento.', boton: 'Volver a intentarlo', tono: 'atencion' }
     case 'denegado': return { titulo: 'No se conectó', texto: 'En el navegador dijiste que no a este equipo. Si fue sin querer, vuelve a intentarlo.', boton: 'Volver a intentarlo', tono: 'atencion' }
     case 'revocada': return { titulo: 'Tu sesión se cerró', texto: 'Se cerró desde otro sitio (por ejemplo, con «Cerrar en todos» en la web) o caducó. Lo tuyo sigue aquí, entero; vuelve a entrar para recibir las versiones.', boton: 'Volver a entrar', tono: 'atencion' }
     case 'otro-faro': return { titulo: 'Tu sesión es de otro Faro', texto: 'Cambiaste la dirección del Faro y tu sesión era del anterior. Entra en este con tu cuenta.', boton: 'Entrar en este Faro', tono: 'atencion' }
@@ -71,6 +71,12 @@ export const codigoParaLeer = (codigo: string) => codigo.split('-').map((p) => p
 export const comoConectar = (abierto: boolean) => abierto
   ? 'Se abrió tu navegador en el Faro: escribe allí este código (o cópialo y pégalo), pulsa «Seguir» y luego «Sí, conectar».'
   : 'No se pudo abrir el navegador: abre la página del Faro, escribe allí este código, pulsa «Seguir» y luego «Sí, conectar».'
+
+/** Qué hacer en el Faro para entrar con un clic, con el botón como se llama allí: «Entrar en Esme». Nombra el Faro
+ *  (`host`) para que puedas comprobar que el navegador está en el tuyo y no en otro sitio. */
+export const comoTerminar = (abierto: boolean, host: string) => abierto
+  ? `Se abrió tu navegador en ${host}. Entra con tu cuenta si te lo pide y pulsa «Entrar en Esme»: Esme lo sabrá al momento, sin escribir nada.`
+  : `No se pudo abrir el navegador: abre tú la página de ${host}, entra con tu cuenta y pulsa «Entrar en Esme».`
 
 /** Cuánto le queda a un código: en minutos redondeados, y nunca «caduca en 0». */
 export function quedan(caduca: number, ahora: number): string {

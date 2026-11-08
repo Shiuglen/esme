@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { crearCuenta, guardadoDeSesion, type Guardado, type Yo } from './cuenta'
+import type { ResultadoVuelta, Vuelta } from './vuelta'
 
 const FARO = 'https://faro.esme.app'
 const ANA: Yo = { id: 'u_1', correo: 'ana@x.com', nombre: 'Ana', avatar: null, papel: 'probador', plan: 'gratis',
@@ -28,7 +30,7 @@ const memoria = (inicial?: unknown): Guardado & { v?: string } => {
   const g: Guardado & { v?: string } = { v: inicial ? JSON.stringify(inicial) : undefined, leer: () => g.v, guardar: (v) => { g.v = v }, borrar: () => { g.v = undefined } }
   return g
 }
-function montar(o: { rutas: Record<string, (p: Pedido) => Response | Promise<Response>>; guardado?: Guardado & { v?: string }; faro?: string | null; soloMemoria?: boolean; alRotar?: (anterior: string) => void }) {
+function montar(o: { rutas: Record<string, (p: Pedido) => Response | Promise<Response>>; guardado?: Guardado & { v?: string }; faro?: string | null; soloMemoria?: boolean; alRotar?: (anterior: string) => void; abrirVuelta?: (estado: string) => Promise<Vuelta> }) {
   const reloj = { t: 1_000_000 }
   const esperas: number[] = []
   const cambios: string[] = []
@@ -38,6 +40,7 @@ function montar(o: { rutas: Record<string, (p: Pedido) => Response | Promise<Res
     faro: () => (o.faro === undefined ? FARO : o.faro), http: f.http, guardado, dispositivo: () => DISPOSITIVO,
     ahora: () => reloj.t, esperar: async (ms) => { esperas.push(ms); reloj.t += ms }, alCambiar: (v) => cambios.push(v.estado),
     ...(o.soloMemoria === undefined ? {} : { soloMemoria: o.soloMemoria }), ...(o.alRotar ? { alRotar: o.alRotar } : {}),
+    ...(o.abrirVuelta ? { abrirVuelta: o.abrirVuelta } : {}),
   })
   return { cuenta, reloj, esperas, cambios, guardado, pedidos: f.pedidos }
 }
@@ -388,5 +391,159 @@ describe('la sesión que estuvo en el disco sin llavero: nunca se borra de ahí 
   it('quien escucha alRotar no puede romper la cuenta', async () => {
     const m = montar({ guardado: memoria(sesion), alRotar: () => { throw new Error('el disco falló') }, rutas: { '/v1/token': () => json(200, tokens(1)) } })
     expect(await m.cuenta.token()).toBe('acceso-1')
+  })
+})
+
+// ——— Entrar con un clic (PKCE y vuelta a 127.0.0.1) ———
+
+const VUELTA = 'http://127.0.0.1:53682/esme/vuelta'
+const REFERENCIA = 'urn:ietf:params:oauth:request_uri:0123456789abcdefghijklmnopqrstuvwxyzABCDEFG'
+/** Una vuelta de mentira: la prueba decide qué trae el navegador; se apunta adónde lo manda la app y si cerró. */
+function vueltaFalsa() {
+  let terminar!: (r: ResultadoVuelta) => void
+  const v = {
+    url: VUELTA, estado: '', plazoMs: 0, destinos: [] as string[], cerrada: false,
+    resultado: new Promise<ResultadoVuelta>((r) => { terminar = r }),
+    responder(d: string) { v.destinos.push(d) },
+    cerrar() { v.cerrada = true; terminar({ cerrada: true }) },
+    plazo(ms: number) { v.plazoMs = ms },
+    llega(r: ResultadoVuelta) { terminar(r) },
+  }
+  return { v, abrir: async (estado: string) => { v.estado = estado; return v as unknown as Vuelta } }
+}
+const pedido = { request_uri: REFERENCIA, expires_in: 600 }
+const s256 = (x: string) => createHash('sha256').update(x).digest('base64url')
+
+describe('entrar con un clic: el navegador vuelve a este equipo', () => {
+  it('pide por detrás con su reto PKCE y su estado, y devuelve la dirección corta que abre el navegador', async () => {
+    const f = vueltaFalsa()
+    const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido) }, abrirVuelta: f.abrir })
+    const r = await m.cuenta.entrarConNavegador()
+    expect(r).toEqual({ ok: true, url: `${FARO}/autorizar?client_id=esme-escritorio&request_uri=${encodeURIComponent(REFERENCIA)}` })
+    const par = m.pedidos.find((p) => p.ruta === '/v1/autorizar')!
+    expect(par.cuerpo).toMatchObject({ client_id: 'esme-escritorio', redirect_uri: VUELTA, code_challenge_method: 'S256', state: f.v.estado, ...DISPOSITIVO })
+    expect(String(par.cuerpo!.code_challenge)).toMatch(/^[\w-]{43}$/)
+    expect(f.v.estado).toMatch(/^[\w-]{43}$/)
+    expect(f.v.plazoMs).toBe(600_000)
+    expect(m.cuenta.vista()).toEqual({ estado: 'esperando', via: 'navegador', faro: FARO, url: r.ok ? r.url : '', caduca: m.reloj.t + 600_000 })
+    m.cuenta.cancelar()
+    await m.cuenta.enCurso()
+  })
+
+  it('con el código y el iss de su Faro, lo canjea con el verificador que casa con el reto y entra', async () => {
+    const f = vueltaFalsa()
+    const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido), '/v1/token': () => json(200, tokens(1)) }, abrirVuelta: f.abrir })
+    await m.cuenta.entrarConNavegador()
+    f.v.llega({ code: 'el-codigo', iss: FARO })
+    await m.cuenta.enCurso()
+    const reto = String(m.pedidos.find((p) => p.ruta === '/v1/autorizar')!.cuerpo!.code_challenge)
+    const canje = m.pedidos.find((p) => p.ruta === '/v1/token')!
+    expect(canje.cuerpo).toMatchObject({ grant_type: 'authorization_code', client_id: 'esme-escritorio', code: 'el-codigo', redirect_uri: VUELTA })
+    expect(s256(String(canje.cuerpo!.code_verifier))).toBe(reto)
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'dentro', yo: ANA })
+    expect(JSON.parse(m.guardado.v!)).toEqual({ faro: FARO, refresco: 'refresco-1', yo: ANA })
+    expect(f.v.destinos).toEqual([`${FARO}/conectado`])
+  })
+
+  it('una respuesta sin iss o con el de otro Faro no se canjea (RFC 9207)', async () => {
+    for (const iss of [null, 'https://otro.example']) {
+      const f = vueltaFalsa()
+      const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido), '/v1/token': () => json(200, tokens(1)) }, abrirVuelta: f.abrir })
+      await m.cuenta.entrarConNavegador()
+      f.v.llega({ code: 'c', iss })
+      await m.cuenta.enCurso()
+      expect(m.pedidos.some((p) => p.ruta === '/v1/token')).toBe(false)
+      expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', causa: 'rechazado' })
+      expect(f.v.destinos).toEqual([`${FARO}/conectado?fallo=1`])
+    }
+  })
+
+  it('«Ahora no» en el navegador: fuera, con su causa, y el navegador a la página que lo dice', async () => {
+    const f = vueltaFalsa()
+    const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido) }, abrirVuelta: f.abrir })
+    await m.cuenta.entrarConNavegador()
+    f.v.llega({ error: 'access_denied' })
+    await m.cuenta.enCurso()
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', causa: 'denegado' })
+    expect(f.v.destinos).toEqual([`${FARO}/conectado?no=1`])
+  })
+
+  it('otro error del navegador (no «Ahora no»): no se dice que dijiste que no, y el navegador va a «no se pudo»', async () => {
+    const f = vueltaFalsa()
+    const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido) }, abrirVuelta: f.abrir })
+    await m.cuenta.entrarConNavegador()
+    f.v.llega({ error: 'server_error' })
+    await m.cuenta.enCurso()
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', causa: 'rechazado' })
+    expect(f.v.destinos).toEqual([`${FARO}/conectado?fallo=1`])
+  })
+
+  it('si cancelas mientras se canjea el código, lo que llega después no entra', async () => {
+    const f = vueltaFalsa()
+    let soltar!: () => void
+    const canje = new Promise<void>((r) => { soltar = r })
+    const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido), '/v1/token': async () => { await canje; return json(200, tokens(1)) } }, abrirVuelta: f.abrir })
+    await m.cuenta.entrarConNavegador()
+    f.v.llega({ code: 'c', iss: FARO })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(m.pedidos.some((p) => p.ruta === '/v1/token')).toBe(true)
+    m.cuenta.cancelar()
+    soltar()
+    await m.cuenta.enCurso()
+    expect(m.cuenta.vista().estado).toBe('fuera')
+    expect(m.guardado.v).toBeUndefined()
+  })
+
+  it('si el canje falla, lo dice con la frase del Faro y el navegador va a «no se pudo»', async () => {
+    const f = vueltaFalsa()
+    const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido), '/v1/token': () => json(400, { error: 'invalid_grant', mensaje: 'El código caducó (dura un minuto).' }) }, abrirVuelta: f.abrir })
+    await m.cuenta.entrarConNavegador()
+    f.v.llega({ code: 'c', iss: FARO })
+    await m.cuenta.enCurso()
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', aviso: 'El código caducó (dura un minuto).', causa: 'rechazado' })
+    expect(m.guardado.v).toBeUndefined()
+    expect(f.v.destinos).toEqual([`${FARO}/conectado?fallo=1`])
+  })
+
+  it('pasado el plazo, caduca sin entrar', async () => {
+    const f = vueltaFalsa()
+    const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido) }, abrirVuelta: f.abrir })
+    await m.cuenta.entrarConNavegador()
+    f.v.llega({ caducada: true })
+    await m.cuenta.enCurso()
+    expect(m.cuenta.vista()).toMatchObject({ estado: 'fuera', causa: 'caducado' })
+  })
+
+  it('cancelar, salir o pedir un código cierran la vuelta', async () => {
+    for (const hacer of ['cancelar', 'salir', 'entrar'] as const) {
+      const f = vueltaFalsa()
+      const m = montar({ rutas: { '/v1/autorizar': () => json(201, pedido), '/v1/dispositivo/codigo': () => json(200, CODIGO), '/v1/dispositivo/token': () => json(400, { error: 'authorization_pending' }) }, abrirVuelta: f.abrir })
+      await m.cuenta.entrarConNavegador()
+      if (hacer === 'cancelar') m.cuenta.cancelar(); else if (hacer === 'salir') await m.cuenta.salir(); else await m.cuenta.entrar()
+      expect(f.v.cerrada).toBe(true)
+      m.cuenta.cancelar()
+      await m.cuenta.enCurso()
+    }
+  })
+
+  it('si este equipo no puede escuchar la vuelta, o el Faro aún no sabe entrar así, lo dice para usar el código', async () => {
+    const sinPuerto = montar({ rutas: {}, abrirVuelta: async () => { throw new Error('EACCES') } })
+    expect(await sinPuerto.cuenta.entrarConNavegador()).toMatchObject({ ok: false, usarCodigo: true })
+    const f = vueltaFalsa()
+    const viejo = montar({ rutas: {}, abrirVuelta: f.abrir })   // sin /v1/autorizar: 404
+    expect(await viejo.cuenta.entrarConNavegador()).toMatchObject({ ok: false, usarCodigo: true })
+    expect(f.v.cerrada).toBe(true)
+    const sinVuelta = montar({ rutas: {} })
+    expect(await sinVuelta.cuenta.entrarConNavegador()).toMatchObject({ ok: false, usarCodigo: true })
+  })
+
+  it('una respuesta del Faro que no se entiende, o que manda a otro sitio, no abre nada', async () => {
+    for (const malo of [{ request_uri: 'https://malo.example/x', expires_in: 600 }, { request_uri: REFERENCIA }, {}]) {
+      const f = vueltaFalsa()
+      const m = montar({ rutas: { '/v1/autorizar': () => json(201, malo) }, abrirVuelta: f.abrir })
+      expect(await m.cuenta.entrarConNavegador()).toMatchObject({ ok: false })
+      expect(f.v.cerrada).toBe(true)
+      expect(m.cuenta.vista().estado).toBe('fuera')
+    }
   })
 })

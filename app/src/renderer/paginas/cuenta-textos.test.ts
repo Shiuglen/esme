@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EstadoActualizar } from '../lib/faro'
-import { codigoParaLeer, comoConectar, hace, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera } from './cuenta-textos'
+import { codigoParaLeer, comoConectar, comoTerminar, hace, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera } from './cuenta-textos'
 
 const AHORA = Date.UTC(2026, 9, 31, 12)
 const base = { actual: '0.2.0', canal: 'estable', canales: ['estable'], comprobado: null, instalable: true, web: null } as const
@@ -68,8 +68,10 @@ describe('fuera de la cuenta, según por qué', () => {
   it('sin causa, la invitación de siempre', () => {
     expect(vistaFuera(undefined)).toMatchObject({ titulo: 'Entra con tu cuenta', boton: 'Entrar con el navegador', tono: 'normal' })
   })
-  it('el código caducó: se pide otro', () => {
-    expect(vistaFuera('caducado')).toMatchObject({ titulo: 'El código caducó', boton: 'Pedir otro código', tono: 'atencion' })
+  it('se acabó el tiempo (con un clic o con un código): se vuelve a intentar, sin hablar de un código que quizá no hubo', () => {
+    const v = vistaFuera('caducado')
+    expect(v).toMatchObject({ titulo: 'Se acabó el tiempo', boton: 'Volver a intentarlo', tono: 'atencion' })
+    expect(`${v.titulo} ${v.texto} ${v.boton}`).not.toMatch(/código/)
   })
   it('la sesión se cerró desde otro sitio: volver a entrar, y lo tuyo sigue aquí', () => {
     const v = vistaFuera('revocada')
@@ -81,6 +83,19 @@ describe('fuera de la cuenta, según por qué', () => {
     expect(vistaFuera('otro-faro').boton).toBe('Entrar en este Faro')
     expect(vistaFuera('no-revocada')).toMatchObject({ titulo: 'Has salido', sesiones: true })
     expect(vistaFuera('rechazado').tono).toBe('peligro')
+  })
+})
+
+describe('entrar con un clic', () => {
+  it('dice qué pulsar en el Faro, con el botón como se llama allí, y que no hay nada que escribir', () => {
+    const abierto = comoTerminar(true, 'faro.esme.app')
+    expect(abierto).toContain('«Entrar en Esme»')
+    expect(abierto).toContain('faro.esme.app')   // para comprobar que el navegador está en tu Faro
+    expect(abierto).toMatch(/sin escribir nada/)
+    expect(abierto).not.toMatch(/código/)
+    expect(comoTerminar(false, 'faro.esme.app')).toMatch(/No se pudo abrir el navegador/)
+    expect(comoTerminar(false, 'faro.esme.app')).toContain('«Entrar en Esme»')
+    expect(comoTerminar(false, 'faro.esme.app')).toContain('faro.esme.app')
   })
 })
 

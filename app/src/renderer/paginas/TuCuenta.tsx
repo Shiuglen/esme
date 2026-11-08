@@ -9,9 +9,9 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { toast } from 'sonner'
 import { cn } from '../lib/cn'
-import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type PaginaAbrir, type TipoOpinion, type VistaCuenta } from '../lib/faro'
+import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type ModoEntrada, type PaginaAbrir, type TipoOpinion, type VistaCuenta } from '../lib/faro'
 import { MarcaEdicion } from '../shell/MarcaEdicion'
-import { codigoParaLeer, comoConectar, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
+import { codigoParaLeer, comoConectar, comoTerminar, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
 
 const PAPEL = { usuario: 'Usuario', probador: 'Probador', equipo: 'Equipo de Esme', creador: 'Creador' } as const
 const PLAN = { gratis: 'Gratis', colaborador: 'Colaborador', pro: 'Pro', equipo: 'Equipo' } as const
@@ -46,8 +46,8 @@ export function TuCuenta() {
     return faro.cuenta.onCambio((v) => { setCuenta(v); void faro.cuenta.faro().then(setDirFaro) })
   }, [])
 
-  const entrar = async () => {
-    const r = await faro.cuenta.entrar()
+  const entrar = async (modo?: ModoEntrada) => {
+    const r = await faro.cuenta.entrar(undefined, modo)
     if (!r.ok) { toast.error(r.motivo); return }
     setAbierto(r.abierto)
     setCuenta(await faro.cuenta.estado())
@@ -56,7 +56,7 @@ export function TuCuenta() {
   return (
     <div className="grid gap-6">
       <section className="hoja grid gap-3 rounded-4 border border-linea p-6 max-sm:p-5" aria-label="Tu cuenta">
-        <TarjetaCuenta cuenta={cuenta} abierto={abierto} onEntrar={() => void entrar()} />
+        <TarjetaCuenta cuenta={cuenta} abierto={abierto} onEntrar={() => void entrar()} onCodigo={() => void entrar('codigo')} />
         <DireccionFaro f={dirFaro} abiertaAlEmpezar={cuenta?.estado === 'sin-faro'} onCambio={(f, v) => { setDirFaro(f); setCuenta(v) }} />
       </section>
 
@@ -74,10 +74,10 @@ function SinLlavero({ v }: { v: { sinLlavero?: true } }) {
 }
 
 /** Lo de dentro de la tarjeta de la cuenta, según su estado (sin la dirección del Faro). */
-export function TarjetaCuenta({ cuenta, abierto, onEntrar }: { cuenta: VistaCuenta | null; abierto: boolean; onEntrar(): void }) {
+export function TarjetaCuenta({ cuenta, abierto, onEntrar, onCodigo }: { cuenta: VistaCuenta | null; abierto: boolean; onEntrar(): void; onCodigo?(): void }) {
   if (!cuenta) return <p className="m-0 text-[15px] text-texto-3">…</p>
   if (cuenta.estado === 'dentro') return <Dentro v={cuenta} />
-  if (cuenta.estado === 'esperando') return <Esperando v={cuenta} abierto={abierto} />
+  if (cuenta.estado === 'esperando') return <Esperando v={cuenta} abierto={abierto} onCodigo={onCodigo} />
   if (cuenta.estado === 'sin-faro') {
     return (
       <>
@@ -143,11 +143,51 @@ function Dentro({ v }: { v: Extract<VistaCuenta, { estado: 'dentro' }> }) {
   )
 }
 
-export function Esperando({ v, abierto, rotulo = true }: { v: Extract<VistaCuenta, { estado: 'esperando' }>; abierto: boolean; /** Sin rótulo cuando quien lo enseña ya lo titula. */ rotulo?: boolean }) {
+/** La espera, con final (caduca en diez minutos): un punto que late mientras te espera a ti, en el navegador. */
+function Baliza({ texto }: { texto: string }) {
+  return (
+    <p className="m-0 flex items-center gap-2 text-xs text-texto-3">
+      <span className="size-1.5 shrink-0 rounded-full bg-atencion animate-[baliza_1.3s_ease-in-out_infinite]" aria-hidden />
+      {texto}
+    </p>
+  )
+}
+
+export function Esperando({ v, abierto, rotulo = true, onCodigo }: {
+  v: Extract<VistaCuenta, { estado: 'esperando' }>; abierto: boolean
+  /** Sin rótulo cuando quien lo enseña ya lo titula. */ rotulo?: boolean
+  /** Pasar a entrar con un código: el navegador está en otro equipo, o este no deja volver. */ onCodigo?(): void
+}) {
   const ahora = useAhora(30_000)
   const [copiado, setCopiado] = useState(false)
   const copiar = (texto: string, que: string) => {
     void navigator.clipboard.writeText(texto).then(() => { if (que === 'código') { setCopiado(true); setTimeout(() => setCopiado(false), 1600) } else toast(`${que[0].toUpperCase()}${que.slice(1)} copiada`) }, () => toast.error('No se pudo copiar'))
+  }
+  if (v.via === 'navegador') {
+    // Con un clic no hay nada que copiar ni que escribir: qué pulsar allí y en qué Faro (su nombre a la vista, para
+    // comprobar que el navegador está en el tuyo), cuánto queda, y el resto en una fila callada.
+    const host = (() => { try { return new URL(v.url).host } catch { return hostDe(v.url) } })()
+    const quieto = 'inline-flex items-center gap-1.5 text-[13px] text-texto-3 underline decoration-linea underline-offset-4 transition-colors hover:text-texto'
+    return (
+      <>
+        {rotulo && <p className="m-0 text-xs text-texto-3">Conectar este equipo</p>}
+        <p className="m-0 max-w-[60ch] text-[15px] text-texto-2">{comoTerminar(abierto, host)}</p>
+        {!abierto && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <button type="button" onClick={() => abrir('conectar')} className={cn(boton, 'inline-flex items-center gap-1.5')}><ArrowUpRight className="size-4" strokeWidth={1.75} />Abrir la página del Faro</button>
+            <button type="button" onClick={() => copiar(v.url, 'dirección')} className={quieto}><Copy className="size-3.5" strokeWidth={1.5} />Copiar la dirección</button>
+          </div>
+        )}
+        <Baliza texto={`Esperando a que pulses «Entrar en Esme» · ${quedan(v.caduca, ahora)}`} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {abierto && <button type="button" onClick={() => abrir('conectar')} className={quieto}>Abrir otra vez</button>}
+          {abierto && <button type="button" onClick={() => copiar(v.url, 'dirección')} className={quieto}>Copiar la dirección</button>}
+          {onCodigo && <button type="button" onClick={onCodigo} title="Si el navegador está en otro equipo, o este no deja volver a Esme" className={quieto}>Usar un código</button>}
+          <button type="button" onClick={() => { void faro.cuenta.cancelar() }} className={quieto}>Cancelar</button>
+        </div>
+        <SinLlavero v={v} />
+      </>
+    )
   }
   return (
     <>
@@ -167,11 +207,7 @@ export function Esperando({ v, abierto, rotulo = true }: { v: Extract<VistaCuent
         <span className="font-mono text-xs text-texto-3 break-all">{hostDe(v.url)}</span>
         <button type="button" onClick={() => copiar(v.url, 'dirección')} className="inline-flex items-center gap-1 text-xs text-texto-3 hover:text-texto"><Copy className="size-3" strokeWidth={1.5} />Copiar la dirección</button>
       </div>
-      <p className="m-0 flex items-center gap-2 text-xs text-texto-3">
-        {/* espera de verdad (a ti, en el navegador) y con final: caduca en diez minutos */}
-        <span className="size-1.5 shrink-0 rounded-full bg-atencion animate-[baliza_1.3s_ease-in-out_infinite]" aria-hidden />
-        Esperando a que lo confirmes · {quedan(v.caduca, ahora)}
-      </p>
+      <Baliza texto={`Esperando a que lo confirmes · ${quedan(v.caduca, ahora)}`} />
       <button type="button" onClick={() => { void faro.cuenta.cancelar() }} className={enlace}>Cancelar</button>
       <SinLlavero v={v} />
     </>
