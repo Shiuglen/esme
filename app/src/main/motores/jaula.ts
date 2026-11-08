@@ -89,7 +89,7 @@ const PROVEEDORES = ['GEMINI', 'GOOGLE', 'OPENAI', 'ANTHROPIC', 'CLAUDE', 'OPENR
  *  (8-nov: «Gemini API key is missing» llevaba detrás las variables de Claude, y mandaba a declarar llaves ajenas). Si el
  *  error no nombra proveedor, la nota se queda: un fallo por una llave que no vio no puede ser una adivinanza. */
 export function notaDeJaulaSobra(error: string, ocultas: readonly string[]): boolean {
-  if (!/api[ _-]?key|clave|credential|token/i.test(error)) return false
+  if (!/api[ _-]?key|clave|credential|token|authenticat|auth method|log ?in|sign ?in/i.test(error)) return false
   const nombrados = PROVEEDORES.filter((p) => new RegExp(`\\b${p}\\b`, 'i').test(error))
   if (!nombrados.length) return false
   return !ocultas.some((o) => nombrados.some((p) => o.toUpperCase().includes(p)))
