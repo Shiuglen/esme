@@ -36,14 +36,34 @@ type Linea = { type?: string; subtype?: string; session_id?: string; message?: {
 const rutasDe = (input?: Record<string, unknown>): string[] =>
   ['file_path', 'notebook_path', 'path'].map((k) => input?.[k]).filter((v): v is string => typeof v === 'string')
 
-const tituloDe = (nombre: string, input?: Record<string, unknown>): string => {
-  if (typeof input?.description === 'string' && input.description) return input.description
-  if (typeof input?.command === 'string') return `${nombre}: ${input.command}`.slice(0, 200)
+// Lo que la herramienta hace de verdad: la orden, el fichero, la búsqueda o la dirección. null si no sabemos leerlo.
+const accionDe = (nombre: string, input?: Record<string, unknown>): string | null => {
+  if (typeof input?.command === 'string') return `${nombre}: ${input.command}`
   const ruta = rutasDe(input)[0]
   if (ruta) return `${nombre} ${ruta}`
   if (typeof input?.pattern === 'string') return `${nombre} «${input.pattern}»`
   if (typeof input?.url === 'string') return `${nombre} ${input.url}`
-  return nombre
+  return null
+}
+// Lo que el modelo dice que hace. Lo escribe el modelo: puede no casar con la orden, así que nunca la sustituye.
+const descripcionDe = (input?: Record<string, unknown>): string | null =>
+  typeof input?.description === 'string' && input.description.trim() ? input.description.trim() : null
+
+const tituloDe = (nombre: string, input?: Record<string, unknown>): string =>
+  (accionDe(nombre, input) ?? descripcionDe(input) ?? nombre).slice(0, 200)
+
+const MAX_ENTRADA_PERMISO = 2000
+/** El título del permiso: la orden o el fichero real, entero (lo peligroso suele ir al final), y lo que dice el modelo solo de apoyo. */
+export const tituloPermisoDe = (nombre: string, input?: Record<string, unknown>): string => {
+  let accion = accionDe(nombre, input)
+  if (!accion) {
+    const { description: _, ...resto } = input ?? {}
+    const json = Object.keys(resto).length ? JSON.stringify(resto) : ''
+    accion = !json ? nombre : json.length <= MAX_ENTRADA_PERMISO ? `${nombre} ${json}`
+      : `${nombre} ${json.slice(0, MAX_ENTRADA_PERMISO)}… (y ${json.length - MAX_ENTRADA_PERMISO} caracteres más)`
+  }
+  const dice = descripcionDe(input)
+  return dice ? `${accion} · el modelo dice: «${dice.slice(0, 200)}»` : accion
 }
 
 const textoDe = (c: unknown): string => (typeof c === 'string' ? c
@@ -129,7 +149,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     const herramienta = r.tool_name ?? 'herramienta'
     let permitido = siempre.has(herramienta)
     if (!permitido) {
-      const elegido = await o.alPedirPermiso({ titulo: tituloDe(herramienta, r.input), opciones: OPCIONES_PERMISO, clase: claseDe(herramienta) }).catch(() => 'cancelar')
+      const elegido = await o.alPedirPermiso({ titulo: tituloPermisoDe(herramienta, r.input), opciones: OPCIONES_PERMISO, clase: claseDe(herramienta) }).catch(() => 'cancelar')
       if (elegido === 'siempre') siempre.add(herramienta)
       permitido = elegido === 'si' || elegido === 'siempre'
     }
