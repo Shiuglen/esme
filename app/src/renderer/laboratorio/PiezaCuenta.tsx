@@ -23,6 +23,7 @@ const CUENTAS: { titulo: string; v: VistaCuenta; abierto?: boolean }[] = [
   { titulo: 'Dentro, sin llegar al Faro', v: { estado: 'dentro', faro: FARO, yo: { ...ANA, papel: 'equipo', plan: 'colaborador', canales: [] }, causa: 'sin-red', aviso: 'Ahora no se llega al Faro: lo tuyo sigue funcionando y la cuenta se pone al día cuando vuelva.' } },
   { titulo: 'Se acabó el tiempo', v: { estado: 'fuera', faro: FARO, causa: 'caducado', aviso: 'Pasaron diez minutos sin que lo confirmaras en el navegador: vuelve a pulsar «Entrar».' } },
   { titulo: 'Dijiste que no', v: { estado: 'fuera', faro: FARO, causa: 'denegado', aviso: 'Dijiste que no desde el navegador: este equipo no ha entrado.' } },
+  { titulo: 'Saliste antes de que entrara', v: { estado: 'fuera', faro: FARO, causa: 'anulada', aviso: 'La sesión del navegador que lo aprobó se cerró antes de que Esme entrara: vuelve a conectarla.' } },
   { titulo: 'Sesión cerrada desde otro sitio', v: { estado: 'fuera', faro: FARO, causa: 'revocada', aviso: 'Tu sesión se cerró (desde otro sitio, o caducó). Vuelve a entrar.' } },
   { titulo: 'Sesión de otro Faro', v: { estado: 'fuera', faro: FARO, causa: 'otro-faro', aviso: 'Tu sesión es de otro Faro (https://faro.antiguo.com): vuelve a entrar en este.' } },
   { titulo: 'Saliste, pero el Faro no se enteró', v: { estado: 'fuera', faro: FARO, causa: 'no-revocada', aviso: 'Has salido en este equipo, pero el Faro no respondió.' } },
