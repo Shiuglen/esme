@@ -5,6 +5,7 @@ import { Bicho } from '../marca/SerVista'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { RegistroPrueba } from '../v1/RegistroPrueba'
 import { fmtTokens, fmtUSD } from '../chat/formatos'
 import { bridge, EVENTO_MOTORES, type AgenteMente, type AlCerrar, type EstadoUso, type ModeloCatalogo, type MotorDetectado, type MotorTaller, type OrigenCatalogo, type ProveedorResumen, type ProviderView } from '../lib/bridge'
 import { cn } from '../lib/cn'
@@ -374,6 +375,7 @@ function Sistema() {
   }
   return (
     <div className="grid gap-5">
+    <RegistroPrueba />
     <Lanzador />
     <MenteCompartida />
     <section className="vidrio grid gap-3 rounded-4 border p-5">

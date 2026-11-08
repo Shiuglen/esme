@@ -274,6 +274,7 @@ type ElectronApi = {
     onAgenda(fn: (l: ProgramadoVisto[]) => void): () => void
   }
   agents: { list(): Promise<AgentView[]> }
+  prueba: { estado(): Promise<EstadoRegistro>; activar(): Promise<EstadoRegistro>; desactivar(): Promise<EstadoRegistro>; mostrar(): Promise<ResultadoTaller> }
   pty: {
     spawn(p: unknown): Promise<unknown>; write(id: string, d: string): void; resize(id: string, c: number, r: number): void; kill(id: string): void
     onData(id: string, fn: (d: string) => void): () => void; onExit(id: string, fn: (c: number) => void): () => void
@@ -285,6 +286,9 @@ declare global { interface Window { daimon?: ElectronApi } }
 export const isElectron = () => typeof window !== 'undefined' && !!window.daimon
 import { clienteMente, conexionGuardada, datoWeb, eventosWeb, pararEventosWeb } from './mente-web'
 const SOLO_ESCRITORIO = { ok: false as const, error: 'Solo en la app de escritorio' }
+/** El registro local de la prueba de la v1 (main/registro-prueba.ts): en la web no hay, y se dice apagado. */
+export type EstadoRegistro = { activo: boolean; desde?: string; fichero: string; hechos: number }
+const SIN_REGISTRO: EstadoRegistro = { activo: false, fichero: '', hechos: 0 }
 /** Algo cambió en los motores de este equipo (una clave, una instalación): quien los enseñe, que los vuelva a pedir. */
 export const EVENTO_MOTORES = 'esme:motores'
 const avisarMotores = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_MOTORES)) }
@@ -547,6 +551,12 @@ export const bridge = {
     tablero: async (): Promise<ResultadoEquipo<Tablero>> => (isElectron() ? window.daimon!.equipo.tablero() : SOLO_ESCRITORIO_EQUIPO),
     recoger: async (id: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.recoger(id) : SOLO_ESCRITORIO_EQUIPO),
     encargar: async (texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.encargar(texto, titulo) : SOLO_ESCRITORIO_EQUIPO),
+  },
+  prueba: {
+    estado: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.estado() : SIN_REGISTRO),
+    activar: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.activar() : SIN_REGISTRO),
+    desactivar: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.desactivar() : SIN_REGISTRO),
+    mostrar: async (): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.prueba.mostrar() : SOLO_ESCRITORIO),
   },
   licencia: {
     estado: async (): Promise<EstadoPlan> => (isElectron() ? window.daimon!.licencia.estado() : { plan: 'gratis', nombre: 'Gratis' }),
