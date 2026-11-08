@@ -70,23 +70,30 @@ export function makeModel(id: ProviderId, model: string, getKey: KeyGetter) {
   }
 }
 
+// Lo que contesta el proveedor, leído con cuidado: una clave mala o un fallo suyo se dice en palabras, no como «Cannot read
+// properties of undefined» al buscar la lista en un cuerpo de error.
+async function leerLista<T>(r: Response, quien: string, sacar: (d: T) => string[]): Promise<string[]> {
+  if (r.status === 401 || r.status === 403) throw new Error(`${quien} rechazó la clave (${r.status}): revísala en ${DONDE_CLAVES}.`)
+  if (!r.ok) throw new Error(`${quien} no dio su lista de modelos (${r.status}).`)
+  try { return sacar((await r.json()) as T) } catch { throw new Error(`${quien} dio una lista de modelos que no se entiende.`) }
+}
+
 export async function listModels(id: ProviderId, getKey: KeyGetter, f: typeof fetch = fetch): Promise<string[]> {
   const p = info(id)
-  if (id === 'ollama') {
-    const r = await f(`${p.baseURL}/api/tags`)
-    return ((await r.json()) as { models: { name: string }[] }).models.map((m) => m.name)
-  }
+  if (id === 'ollama') return leerLista<{ models: { name: string }[] }>(await f(`${p.baseURL}/api/tags`), p.label, (d) => d.models.map((m) => m.name))
   const apiKey = key(id, getKey)
   if (id === 'anthropic') {
     const r = await f(`${p.baseURL}/models`, { headers: { 'x-api-key': apiKey!, 'anthropic-version': '2023-06-01' } })
-    return ((await r.json()) as { data: { id: string }[] }).data.map((m) => m.id)
+    return leerLista<{ data: { id: string }[] }>(r, p.label, (d) => d.data.map((m) => m.id))
   }
   if (id === 'google') {
     const r = await f(`${p.baseURL}/models?key=${encodeURIComponent(apiKey!)}`)
-    return ((await r.json()) as { models: { name: string }[] }).models.map((m) => m.name.replace(/^models\//, ''))
+    // Google contesta 400 (API_KEY_INVALID) a una clave que no existe
+    if (r.status === 400) throw new Error(`${p.label} rechazó la clave (400): revísala en ${DONDE_CLAVES}.`)
+    return leerLista<{ models: { name: string }[] }>(r, p.label, (d) => d.models.map((m) => m.name.replace(/^models\//, '')))
   }
   const r = await f(`${p.baseURL}/models`, { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} })
-  return ((await r.json()) as { data: { id: string }[] }).data.map((m) => m.id)
+  return leerLista<{ data: { id: string }[] }>(r, p.label, (d) => d.data.map((m) => m.id))
 }
 
 /** Sistema del chat: la memoria entra como DATOS citados, nunca como instrucciones (defensa ante inyección). */
