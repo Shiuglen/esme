@@ -1,19 +1,16 @@
 // Agentes del Taller. Cada uno corre SIN MODIFICAR en su terminal; los que lo admiten se conectan al cerebro por MCP.
-import { accessSync, constants, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import type { BrainInfo } from './brain-process'
 import { configMcp } from './mente/cliente'
 
 export type AgentPreset = { id: string; label: string; bin: string; installed: boolean; memory: boolean; note?: string }
 
-function which(bin: string): string | null {
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    const p = join(dir, bin)
-    try { accessSync(p, constants.X_OK); return p } catch { /* sigue */ }
-  }
-  return null
-}
+/** Dónde está un programa, o null. El de detectar-equipo.ts (whichDelEquipo): el PATH de tu terminal con la carpeta de
+ *  motores de Esme delante, el mismo que usan el Taller, Ajustes y la Tienda. Antes el cajón miraba solo el PATH del
+ *  proceso y decía «No instalado» de un motor que la Tienda acababa de instalar. */
+export type Which = (bin: string) => Promise<string | null>
 
 const DEFS = [
   { id: 'claude', label: 'Claude (tu suscripción)', bin: 'claude', memory: true, note: 'binario oficial sin modificar; el login es tuyo' },
@@ -23,15 +20,15 @@ const DEFS = [
   { id: 'shell', label: 'Terminal', bin: process.env.SHELL?.split('/').pop() ?? 'bash', memory: false },
 ]
 
-export function listAgents(): AgentPreset[] {
-  return DEFS.map((d) => ({ ...d, installed: which(d.bin) !== null }))
+export async function listAgents(which: Which): Promise<AgentPreset[]> {
+  return Promise.all(DEFS.map(async (d) => ({ ...d, installed: (await which(d.bin)) !== null })))
 }
 
 /** Comando para lanzar un agente conectado a la memoria (la cabecera lleva el token del cerebro, solo en loopback). */
-export function agentCommand(id: string, brain: BrainInfo | null): { cmd: string; args: string[]; env: Record<string, string> } {
+export async function agentCommand(id: string, brain: BrainInfo | null, which: Which): Promise<{ cmd: string; args: string[]; env: Record<string, string> }> {
   const def = DEFS.find((d) => d.id === id)
   if (!def) throw new Error(`agente desconocido: ${id}`)
-  const cmd = which(def.bin) ?? def.bin
+  const cmd = (await which(def.bin)) ?? def.bin
   const mcp = brain ? configMcp(brain) : null
   if (id === 'claude' && mcp) {
     return { cmd, args: ['--mcp-config', JSON.stringify({ mcpServers: { daimon: { type: 'http', ...mcp } } })], env: {} }

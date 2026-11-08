@@ -3,7 +3,7 @@
 // Se aplican en lote, una vez por fotograma, para que una ráfaga de texto no repinte la página cien veces.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { bridge, type EventoTaller, type MotorTaller, type ResultadoTaller, type TareaTaller, type AccesoTarea } from '../lib/bridge'
+import { bridge, EVENTO_MOTORES, type EventoTaller, type MotorTaller, type ResultadoTaller, type TareaTaller, type AccesoTarea } from '../lib/bridge'
 import { aplicar, aplicarLote, plegar, type ItemLinea } from './linea'
 import { Cola, type Entrada } from './cola'
 import { activa } from './vista'
@@ -12,6 +12,8 @@ type Llegado = { n: number; e: EventoTaller }
 
 export function useTaller() {
   const [motores, setMotores] = useState<MotorTaller[]>([])
+  // hasta que llega la primera lista, «no hay motores» no es verdad todavía: nadie debe decirlo
+  const [motoresCargados, setMotoresCargados] = useState(false)
   const [tareas, setTareas] = useState<TareaTaller[]>([])
   const [lineas, setLineas] = useState<Record<string, ItemLinea[]>>({})
   const aplicados = useRef(new Map<string, number>())          // el siguiente n que espera cada tarea
@@ -81,7 +83,6 @@ export function useTaller() {
   }, [cargar, encolar])
 
   useEffect(() => {
-    void bridge.taller.motores().then(setMotores)
     void bridge.taller.lista().then((ts) => {
       setTareas((v) => { const ya = new Map(v.map((t) => [t.id, t])); return [...ts.map((t) => ya.get(t.id) ?? t), ...v.filter((t) => !ts.some((x) => x.id === t.id))] })
       for (const t of ts) if (activa(t)) void cargar(t.id)
@@ -111,8 +112,27 @@ export function useTaller() {
   }, [])
 
   const hecho = (r: ResultadoTaller, ok?: string) => { if (!r.ok) toast.error(r.error); else if (ok) toast(ok); return r.ok }
+  // Los motores cambian sin que el Taller se entere: pegas una clave (Esme misma ya puede trabajar), instalas un agente
+  // desde la Tienda o desde tu terminal. Se vuelven a pedir cuando la app lo avisa y al volver a la ventana (como mucho
+  // una vez cada 30 s: la lista mira el PATH, el registro y los paquetes de npm).
+  useEffect(() => {
+    let ultima = 0
+    let vivo = true
+    const pedir = () => {
+      ultima = Date.now()
+      void bridge.taller.motores()
+        .then((ms) => { if (vivo) { setMotores(ms); setMotoresCargados(true) } })
+        .catch(() => { if (vivo) setMotoresCargados(true) })
+    }
+    const alVolver = () => { if (Date.now() - ultima > 30_000) pedir() }
+    pedir()
+    window.addEventListener(EVENTO_MOTORES, pedir)
+    window.addEventListener('focus', alVolver)
+    return () => { vivo = false; window.removeEventListener(EVENTO_MOTORES, pedir); window.removeEventListener('focus', alVolver) }
+  }, [])
+
   return {
-    motores, tareas, lineas, inicioTurno: inicioTurno.current, cargar,
+    motores, motoresCargados, tareas, lineas, inicioTurno: inicioTurno.current, cargar,
     crear: async (p: { motor: string; carpeta: string | null; texto: string; config: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string }) => {
       const r = await bridge.taller.crear(p)
       if (!r.ok) { toast.error(r.error); return null }

@@ -16,16 +16,8 @@ describe('los agentes de la Tienda son motores que existen', () => {
   const idsDelRegistro = [...espejo.matchAll(/"id": "([^"]+)"/g)].map((m) => m[1])
 
   it('cada agente de la Tienda está en el registro de ACP (con su id exacto)', () => {
-    // el Cerebro no es un motor externo: es la memoria de Esme, que no viene del registro de ACP
-    const externos = AGENTES_TIENDA.filter((a) => a.id !== 'esme-cerebro')
-    const huerfanos = externos.filter((a) => !idsDelRegistro.includes(a.id)).map((a) => a.id)
+    const huerfanos = AGENTES_TIENDA.filter((a) => !idsDelRegistro.includes(a.id)).map((a) => a.id)
     expect(huerfanos, `agentes que el Taller no podría lanzar: ${huerfanos.join(', ')}`).toEqual([])
-  })
-
-  it('el Cerebro es de Esme: no viene del registro (es la memoria, no un motor externo)', () => {
-    const cerebro = AGENTES_TIENDA.find((a) => a.id === 'esme-cerebro')
-    expect(cerebro).toBeTruthy()
-    expect(idsDelRegistro).not.toContain('esme-cerebro')
   })
 
   it('ningún agente repite id (la Tienda no puede enseñar dos veces lo mismo)', () => {
