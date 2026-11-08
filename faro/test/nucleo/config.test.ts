@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { avisosDe, leerConfig } from '../../src/config.ts'
 
 const base = { FARO_DATOS: '/tmp/faro-config-prueba', FARO_CORREO: 'consola' }
@@ -66,5 +70,29 @@ describe('el correo (FARO_CORREO)', () => {
     const c = leerConfig({ ...datos, FARO_URL: 'http://localhost:8787' })
     expect(c.correo.modo).toBe('consola')
     expect(avisosDe(c).some((a) => /consola/.test(a))).toBe(true)
+  })
+})
+
+describe('las llaves de versiones (FARO_LLAVES_VERSIONES)', () => {
+  const carpetas: string[] = []
+  afterEach(() => { for (const d of carpetas.splice(0)) rmSync(d, { recursive: true, force: true }) })
+  const datos = () => { const d = mkdtempSync(join(tmpdir(), 'faro-llaves-')); carpetas.push(d); return d }
+  const pem = () => generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }).toString()
+
+  it('vacía (FARO_LLAVES_VERSIONES= en faro.env) es lo mismo que no ponerla: las de <datos>, y arranca', () => {
+    const d = datos()
+    writeFileSync(join(d, 'llaves-versiones.pem'), pem())
+    for (const vacia of ['', '   ']) {
+      const c = leerConfig({ FARO_URL: 'http://localhost:8787', FARO_DATOS: d, FARO_LLAVES_VERSIONES: vacia })
+      expect(c.rutaLlavesVersiones, JSON.stringify(vacia)).toBe(join(d, 'llaves-versiones.pem'))
+      expect(c.llavesVersiones, JSON.stringify(vacia)).toHaveLength(1)
+    }
+  })
+
+  it('si apunta a una carpeta, lo dice claro en vez de un EISDIR', () => {
+    const d = datos()
+    mkdirSync(join(d, 'llaves'))
+    expect(() => leerConfig({ FARO_URL: 'http://localhost:8787', FARO_DATOS: d, FARO_LLAVES_VERSIONES: join(d, 'llaves') }))
+      .toThrow(/FARO_LLAVES_VERSIONES.*carpeta/)
   })
 })
