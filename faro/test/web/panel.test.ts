@@ -7,7 +7,7 @@ import { cambiarEstado, cambiarPapel, crearCreador, porCorreo } from '../../src/
 import { DatabaseSync } from 'node:sqlite'
 import { ejecutar, migrar, todos } from '../../src/db/base.ts'
 import { MIGRACIONES } from '../../src/db/esquema.ts'
-import { montar, Passkey, type Faro } from '../ayuda.ts'
+import { montar, Passkey, URL_FARO, type Faro } from '../ayuda.ts'
 
 /** Las filas de la tabla del registro, como texto: [cuándo, quién lo hizo, a quién, qué, IP]. */
 const filas = (html: string) => [...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)]
@@ -277,5 +277,44 @@ describe('cada evento se cuenta con palabras', () => {
       expect(t, evento).not.toBe(evento.replace(/_/g, ' '))
       expect(t, evento).not.toMatch(/_|undefined/)
     }
+  })
+})
+
+describe('volver de confirmar quién eres', () => {
+  it('no trae el aviso de la acción anterior: la segunda llave no se revocó y no se dice que sí', async () => {
+    const f = montar()
+    const { operador } = await conCreador(f)
+    const a = crearLlave(f.ctx, 'A', null, null), b = crearLlave(f.ctx, 'B', null, null)
+    f.avanzar(9 * 60_000) // aún en modo seguro: la primera se revoca
+    expect((await operador.formulario(`/panel/llaves/${a.id}/revocar`, {})).headers.get('location')).toBe('/panel/llaves?aviso=revocada')
+    f.avanzar(2 * 60_000) // el modo seguro se acabó: la segunda se corta antes de hacerse
+    // El navegador manda de Referer la página a la que llegó tras la primera (la política es same-origin).
+    const r = await operador.pedir(`/panel/llaves/${b.id}/revocar`, {
+      method: 'POST', body: new URLSearchParams({}),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', referer: `${URL_FARO}/panel/llaves?aviso=revocada` },
+    })
+    const siguiente = new URL(r.headers.get('location')!, URL_FARO).searchParams.get('siguiente')!
+    expect(siguiente).toBe('/panel/llaves')
+    expect((await operador.formulario('/reautenticar/correo', { siguiente })).status).toBe(303)
+    const vuelta = await operador.formulario('/reautenticar/codigo', { codigo: f.codigoPara('usuario@ejemplo.com') })
+    expect(vuelta.headers.get('location')).toBe('/panel/llaves')
+    expect(await (await operador.get(vuelta.headers.get('location')!)).text()).not.toContain('Llave revocada.')
+    expect(todos<{ revocada_en: number | null }>(f.ctx.db, 'select revocada_en from llaves_api where id = ?', b.id)[0].revocada_en).toBeNull()
+  })
+
+  it('el resto de la consulta sí se queda, y una página que solo traía el aviso vuelve sin «?»', async () => {
+    const f = montar()
+    const { operador } = await conCreador(f)
+    f.avanzar(11 * 60_000)
+    const siguienteDe = async (referer: string) => {
+      const r = await operador.pedir('/panel/llaves', {
+        method: 'POST', body: new URLSearchParams({ nombre: 'C' }),
+        headers: { 'content-type': 'application/x-www-form-urlencoded', referer: `${URL_FARO}${referer}` },
+      })
+      return new URL(r.headers.get('location')!, URL_FARO).searchParams.get('siguiente')
+    }
+    expect(await siguienteDe('/cuenta/correo?paso=codigo')).toBe('/cuenta/correo?paso=codigo')
+    expect(await siguienteDe('/panel/registro?aviso=x&ver=todo')).toBe('/panel/registro?ver=todo')
+    expect(await siguienteDe('/cuenta?aviso=passkey-borrada')).toBe('/cuenta')
   })
 })
