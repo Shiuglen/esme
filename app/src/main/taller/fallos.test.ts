@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorDelProveedor, esTemporal, necesitaSesion, sesionMuerta, cuotaAgotada, motorSinSalida, limiteDeRitmo, cuentaComoFallo, SIN_SALIDA_MS } from './fallos'
+import { errorDelProveedor, esTemporal, necesitaSesion, sesionMuerta, cuotaAgotada, motorSinSalida, limiteDeRitmo, cuentaComoFallo, claveRechazada, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 
 describe('qué fallos se van solos', () => {
   it('la red y el proveedor caídos son temporales', () => {
@@ -118,6 +118,52 @@ describe('qué errores dicen algo de la CALIDAD de un motor', () => {
       'Internal error: Rate limit exceeded.', 'Internal error: Free usage limit reached. Subscribe to OpenCode Go',
       'The Claude account has no available quota.', 'Please run /login', 'No authentication method selected.',
       'Internal error: 503 Service Unavailable']) expect(cuentaComoFallo(m), m).toBe(false)
+  })
+})
+
+describe('los mensajes reales que se escapaban (revisión del 7-nov)', () => {
+  it('Codex y Claude Code: «hit your usage limit», «hit your limit», «5-hour limit reached» son la cuenta agotada (B-09, B-11)', () => {
+    for (const m of ["You've hit your usage limit. Upgrade to Pro (https://openai.com/chatgpt/pricing) or try again at 5:22 PM.",
+      "You've hit your limit · resets 5pm", '5-hour limit reached ∙ resets 5pm', "You've hit your 5-hour limit · resets 10am (UTC)",
+      'Claude AI usage limit reached|1762600000']) {
+      expect(cuotaAgotada(m), m).toBe(true); expect(motorSinSalida(m), m).toBe(true); expect(cuentaComoFallo(m), m).toBe(false)
+    }
+  })
+  it('la cuota de facturación de OpenAI es la cuenta agotada, no un límite de ritmo que se espera (B-10)', () => {
+    const m = 'Quota exceeded. Check your plan and billing details.'
+    expect(cuotaAgotada(m)).toBe(true); expect(motorSinSalida(m)).toBe(true)
+    expect(cuotaAgotada('Quota exceeded')).toBe(false)   // a secas sigue siendo el 429 por minuto de Gemini
+  })
+  it('los créditos de OpenRouter: «requires more credits… can only afford» y el tope diario de lo gratis (B-11)', () => {
+    expect(cuotaAgotada('This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1233.')).toBe(true)
+    expect(cuotaAgotada('Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day')).toBe(true)
+  })
+  it('el token de OAuth caducado pide entrar otra vez (B-11)', () => {
+    for (const m of ['OAuth token has expired. Please obtain a new token or refresh your existing token.', 'Your token has expired, please re-authenticate'])
+      expect(necesitaSesion(m), m).toBe(true)
+  })
+  it('una clave rechazada se reconoce: la arregla el creador y otro motor puede seguir (B-62)', () => {
+    for (const m of ['No auth credentials found', 'Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.', 'API key not valid. Please pass a valid API key.',
+      'Invalid API Key', 'invalid x-api-key', 'Invalid API key · Please run /login', '401 Unauthorized', 'User not found.']) {
+      expect(claveRechazada(m), m).toBe(true); expect(motorSinSalida(m), m).toBe(true); expect(cuentaComoFallo(m), m).toBe(false)
+    }
+    expect(claveRechazada('Internal error')).toBe(false)
+    expect(claveRechazada('se rompió el motor')).toBe(false)
+  })
+})
+
+describe('el límite contado con palabras al final del turno (B-13)', () => {
+  it('un mensaje final corto que es un límite de cuenta o de sesión se toma como el error', () => {
+    expect(sinSalidaEnTexto("You've hit your usage limit. Upgrade to Pro or try again at 5:22 PM.")).toBe("You've hit your usage limit. Upgrade to Pro or try again at 5:22 PM.")
+    expect(sinSalidaEnTexto('  5-hour limit reached ∙ resets 5pm  ')).toBe('5-hour limit reached ∙ resets 5pm')
+    expect(sinSalidaEnTexto('Invalid API key · Please run /login')).toBe('Invalid API key · Please run /login')
+  })
+  it('un motor que HABLA de límites en su trabajo no se acusa: cita, se alarga o no es un límite', () => {
+    expect(sinSalidaEnTexto(undefined)).toBeNull()
+    expect(sinSalidaEnTexto('Hecho: ahora el cliente reintenta cuando el API dice `usage limit reached`.')).toBeNull()
+    expect(sinSalidaEnTexto('Añadí el mensaje «Free usage limit reached» a la lista de errores conocidos.')).toBeNull()
+    expect(sinSalidaEnTexto(`He terminado. ${'Revisé cada fichero y dejé las pruebas en verde. '.repeat(6)}Ojo: el proveedor avisa de usage limit reached.`)).toBeNull()
+    expect(sinSalidaEnTexto('He terminado: arreglé el bug y pasaron las 12 pruebas.')).toBeNull()
   })
 })
 
