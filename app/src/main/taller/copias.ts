@@ -5,7 +5,15 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { numeroTurno } from './turnos'
 
-export type Copia = { id: string; ruta: string; rama: string | null; base: string; repo: string | null }   // repo null: carpeta nueva de Esme
+/** La copia aislada de una tarea.
+ *  - `repo`: la raíz del repositorio de la persona, si su carpeta es un repo con commits (la copia es un worktree).
+ *  - `destino`: la carpeta de la persona cuando no es un repo con commits (la copia es una copia de verdad, con su
+ *    propio git dentro). Con `repo` y `destino` a null, la tarea empezó en una carpeta nueva de Esme.
+ *  - `sub`: la subcarpeta del repo que eligió la persona; el motor trabaja ahí, no en la raíz.
+ *  - `aviso`: lo que no entró en la copia y la persona debe saber. */
+export type Copia = { id: string; ruta: string; rama: string | null; base: string; repo: string | null; destino?: string | null; sub?: string; aviso?: string | null }
+/** Topes de lo que se copia: de una carpeta sin git, todo; de un repo, solo lo nuevo sin seguir. */
+export type Topes = { ficheros: number; bytes: number }
 /** Un punto de la copia: el commit que dejó un turno. `turno` es su número, o null si el commit no es un turno. */
 export type Punto = { sha: string; mensaje: string; turno: number | null }
 export type FicheroCambiado = { ruta: string; mas: number; menos: number; binario: boolean }
@@ -41,7 +49,79 @@ export async function worktreesDe(repo: string, git: Git = gitReal): Promise<{ r
 
 const existe = (ruta: string) => stat(ruta).then(() => true, () => false)
 
-export async function crearCopia(o: { carpeta: string | null; id: string; dirCopias: string; git?: Git }): Promise<Copia> {
+/** Donde trabaja el motor: la subcarpeta que eligió la persona dentro de la copia, o la copia entera. */
+export const dondeTrabaja = (c: Copia): string => (c.sub ? join(c.ruta, c.sub) : c.ruta)
+/** Adónde se llevan los cambios: el repo de la persona, su carpeta sin git, o ninguna (carpeta nueva de Esme). */
+export const adondeSeLleva = (c: Copia): string | null => c.repo ?? c.destino ?? null
+
+// Lo que nunca viaja a una copia aunque no esté ignorado: dependencias que se reinstalan (pesan cientos de MB y
+// no son de la persona) y ficheros de secretos (el agente no debe verlos; la jaula ya le esconde las variables).
+const PESADAS = ['node_modules', '.venv', 'venv', '__pycache__', '.next', '.nuxt', '.turbo', '.parcel-cache']
+const FUERA_PATHSPEC = [...PESADAS.map((d) => `:(exclude,glob)**/${d}/**`), ':(exclude,glob)**/.env', ':(exclude,glob)**/.env.*']
+const FUERA_EXCLUDE = [...PESADAS.map((d) => `${d}/`), '.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', ''].join('\n')
+const TOPES_CARPETA: Topes = { ficheros: 20_000, bytes: 500 * 1024 * 1024 }
+const TOPES_SUELTOS: Topes = { ficheros: 20_000, bytes: 200 * 1024 * 1024 }
+const IDENTIDAD_ENV = { GIT_AUTHOR_NAME: 'Esme', GIT_AUTHOR_EMAIL: 'esme@localhost', GIT_COMMITTER_NAME: 'Esme', GIT_COMMITTER_EMAIL: 'esme@localhost' }
+const refBase = (id: string) => `refs/esme/base/${id}`
+const mb = (b: number) => Math.max(1, Math.round(b / (1024 * 1024)))
+
+/** Suma lo que ocupan unos ficheros (relativos a `dir`), parando en cuanto pasa del tope. */
+async function cuantoPesan(dir: string, ficheros: string[], tope: number): Promise<number> {
+  let bytes = 0
+  for (const f of ficheros) {
+    bytes += (await stat(join(dir, f)).catch(() => null))?.size ?? 0
+    if (bytes > tope) break
+  }
+  return bytes
+}
+
+/** La foto de la carpeta de la persona tal como está: HEAD más lo que tenga a medias (cambios sin commit y lo
+ *  nuevo sin seguir que no ignore git), en un commit propio que NO toca su rama, su índice ni sus ficheros.
+ *  Así el motor ve lo mismo que ella, y al llevar los cambios a casa el parche casa con su carpeta. Si no hay
+ *  nada a medias, la base es su HEAD y no se crea nada. */
+async function fotoDeLaCarpeta(repo: string, head: string, git: Git, topes: Topes): Promise<{ base: string; aviso: string | null }> {
+  const dir = await mkdtemp(join(tmpdir(), 'esme-foto-'))
+  const env = { GIT_INDEX_FILE: join(dir, 'indice') }
+  try {
+    await git(['read-tree', head], { cwd: repo, env })
+    const sueltos = (await git(['ls-files', '-o', '--exclude-standard', '-z', '--', '.', ...FUERA_PATHSPEC], { cwd: repo })).split('\0').filter(Boolean)
+    const bytes = sueltos.length > topes.ficheros ? Infinity : await cuantoPesan(repo, sueltos, topes.bytes)
+    const caben = sueltos.length <= topes.ficheros && bytes <= topes.bytes
+    await git(['add', caben ? '-A' : '-u', '--', '.', ...FUERA_PATHSPEC], { cwd: repo, env })
+    const cuanto = sueltos.length > topes.ficheros ? `${sueltos.length} ficheros` : `${sueltos.length} ficheros, más de ${mb(topes.bytes)} MB`
+    const aviso = caben ? null
+      : `Los ficheros nuevos que tienes sin seguir en git (${cuanto}) no entraron en la copia de la tarea: solo tus cambios en ficheros que git ya sigue.`
+    const arbol = (await git(['write-tree'], { cwd: repo, env })).trim()
+    if (arbol === (await git(['rev-parse', `${head}^{tree}`], { cwd: repo })).trim()) return { base: head, aviso }
+    const base = (await git(['commit-tree', arbol, '-p', head, '-m', 'Esme: tu carpeta al empezar la tarea (lo que tenías sin commit)'], { cwd: repo, env: IDENTIDAD_ENV })).trim()
+    return { base, aviso }
+  } finally { await rm(dir, { recursive: true, force: true }) }
+}
+
+/** La copia de una carpeta que no es un repo con commits: sus ficheros (sin dependencias ni secretos, y respetando
+ *  su .gitignore si lo tiene) en una carpeta del Taller con su propio git. La carpeta de la persona no se toca:
+ *  git trabaja sobre ella desde fuera (--work-tree), y nunca se escribe nada dentro. */
+async function copiarCarpeta(carpeta: string, ruta: string, git: Git, topes: Topes): Promise<string> {
+  await mkdir(ruta, { recursive: true })
+  await git(['init', '-q'], { cwd: ruta })
+  // byte a byte: sin conversiones de fin de línea, el parche casa luego con los ficheros de la persona
+  await git(['config', 'core.autocrlf', 'false'], { cwd: ruta })
+  await mkdir(join(ruta, '.git', 'info'), { recursive: true })
+  await writeFile(join(ruta, '.git', 'info', 'exclude'), FUERA_EXCLUDE)
+  const desdeFuera = (args: string[]) => git(['--git-dir', join(ruta, '.git'), '--work-tree', carpeta, '-c', 'core.autocrlf=false', ...args], { cwd: carpeta })
+  const lista = (await desdeFuera(['ls-files', '-o', '--exclude-standard', '-z'])).split('\0').filter(Boolean)
+  const bytes = lista.length > topes.ficheros ? 0 : await cuantoPesan(carpeta, lista, topes.bytes)
+  if (lista.length > topes.ficheros || bytes > topes.bytes) {
+    const cuanto = lista.length > topes.ficheros ? `${lista.length} ficheros` : `${lista.length} ficheros (más de ${mb(topes.bytes)} MB)`
+    throw new Error(`«${carpeta}» tiene ${cuanto} sin contar dependencias: es demasiado para copiarla entera a la tarea. Elige una subcarpeta más pequeña, o haz de ella un repositorio git y Esme trabajará sin copiarla entera.`)
+  }
+  await desdeFuera(['add', '-A'])
+  await git([...IDENTIDAD, 'commit', '-q', '--allow-empty', '--no-verify', '-m', 'Esme: tu carpeta al empezar la tarea'], { cwd: ruta })
+  await git(['reset', '-q', '--hard'], { cwd: ruta })
+  return (await git(['rev-parse', 'HEAD'], { cwd: ruta })).trim()
+}
+
+export async function crearCopia(o: { carpeta: string | null; id: string; dirCopias: string; git?: Git; topes?: Partial<Topes> }): Promise<Copia> {
   const git = o.git ?? gitReal
   const ruta = join(o.dirCopias, o.id)
   await mkdir(o.dirCopias, { recursive: true })
@@ -60,33 +140,61 @@ export async function crearCopia(o: { carpeta: string | null; id: string; dirCop
     const base = (await git(['rev-parse', 'HEAD'], { cwd: ruta })).trim()
     return { id: o.id, ruta, rama: null, base, repo: null }
   }
-  const repo = await raizRepo(o.carpeta, git)
-  if (!repo) throw new Error(`«${o.carpeta}» no es un repositorio git. Elige uno o empieza en una carpeta nueva.`)
-  let base: string
-  try { base = (await git(['rev-parse', 'HEAD'], { cwd: repo })).trim() } catch { throw new Error('El repositorio aún no tiene commits.') }
+  const carpeta = o.carpeta
+  if (!(await stat(carpeta).then((x) => x.isDirectory(), () => false))) throw new Error(`No encuentro la carpeta «${carpeta}».`)
+  const repo = await raizRepo(carpeta, git)
+  let head: string | null = null
+  if (repo) { try { head = (await git(['rev-parse', '--verify', '-q', 'HEAD'], { cwd: repo })).trim() || null } catch { /* repo sin commits */ } }
+  if (!repo || !head) {
+    // Una carpeta sin git, o un repo sin ningún commit: se copia. Si la copia de esta tarea ya está, se sigue.
+    const topes = { ...TOPES_CARPETA, ...o.topes }
+    if (await existe(ruta)) {
+      let base: string | null = null
+      try { base = (await git(['rev-list', '--max-parents=0', 'HEAD'], { cwd: ruta })).trim().split('\n').pop() || null } catch { /* residuo */ }
+      if (base) return { id: o.id, ruta, rama: null, base, repo: null, destino: carpeta }
+      await rm(ruta, { recursive: true, force: true })
+    }
+    try { return { id: o.id, ruta, rama: null, base: await copiarCarpeta(carpeta, ruta, git, topes), repo: null, destino: carpeta } }
+    catch (e) { await rm(ruta, { recursive: true, force: true }); throw e }
+  }
+  let sub = ''
+  try { sub = (await git(['rev-parse', '--show-prefix'], { cwd: carpeta })).trim().replace(/\/+$/, '') } catch { /* la raíz */ }
   const rama = `esme/${o.id}`
-  // La copia de esta tarea ya vive en este repo (la app se reinició y su registro la perdió): se adopte, con
-  // su historia incluida. La verdadera base de la tarea es donde su rama se apartó de la casa.
+  const conSub = async (c: Copia): Promise<Copia> => {
+    if (sub) { c.sub = sub; await mkdir(join(c.ruta, sub), { recursive: true }) }   // una subcarpeta sin nada seguido no viene en la copia
+    return c
+  }
+  // La copia de esta tarea ya vive en este repo (la app se reinició y su registro la perdió): se adopta, con
+  // su historia incluida. Su base es la que se apuntó al crearla (la foto de la carpeta de entonces).
   const wts = await worktreesDe(repo, git)
   let propia = wts.find((w) => w.rama === rama)
   if (propia && !(await existe(propia.ruta))) { await git(['worktree', 'prune'], { cwd: repo }); propia = undefined }
-  if (propia) return { id: o.id, ruta: propia.ruta, rama, base: await baseDeArranque(repo, rama, git, base), repo }
+  if (propia) return conSub({ id: o.id, ruta: propia.ruta, rama, base: await baseApuntada(repo, o.id, rama, git, head), repo })
   // Residuo sin git en el camino del Taller (un intento que se quedó a medias): era suyo, se limpia.
   if (await existe(ruta) && !(await stat(join(ruta, '.git')).then(() => true, () => false))) await rm(ruta, { recursive: true, force: true })
-  try {
-    await git(['-C', repo, 'worktree', 'add', '-b', rama, ruta, base], { cwd: repo })
-  } catch (e) {
-    // La rama quedó huérfana: el worktree se fue (y la carpeta se limpió) sin quitar la rama. Se vuelve a criar
-    // sobre ella — el trabajo que el motor ya commiteó entra con la copia, no se pierde.
-    const huérfana = ((await git(['branch', '--list', rama], { cwd: repo })).trim() || '').length > 0
-    if (!huérfana) throw e
-    const baseAntes = await baseDeArranque(repo, rama, git, base)
-    // el registro del worktree que se fue caducó con él: se depura antes de criar sobre la rama
-    await git(['worktree', 'prune'], { cwd: repo }).catch(() => undefined)
+  // Rama huérfana: el worktree se fue (y la carpeta se limpió) sin quitar la rama. Se vuelve a criar sobre ella —
+  // el trabajo que el motor ya commiteó entra con la copia, no se pierde.
+  if ((await git(['branch', '--list', rama], { cwd: repo })).trim()) {
+    const baseAntes = await baseApuntada(repo, o.id, rama, git, head)
+    await git(['worktree', 'prune'], { cwd: repo }).catch(() => undefined)   // el registro del worktree que se fue caducó con él
     await git(['-C', repo, 'worktree', 'add', ruta, rama], { cwd: repo })
-    return { id: o.id, ruta, rama, base: baseAntes, repo }
+    return conSub({ id: o.id, ruta, rama, base: baseAntes, repo })
   }
-  return { id: o.id, ruta, rama, base, repo }
+  const { base, aviso } = await fotoDeLaCarpeta(repo, head, git, { ...TOPES_SUELTOS, ...o.topes })
+  await git(['update-ref', refBase(o.id), base], { cwd: repo })
+  await git(['-C', repo, 'worktree', 'add', '-b', rama, ruta, base], { cwd: repo })
+  return conSub({ id: o.id, ruta, rama, base, repo, ...(aviso ? { aviso } : {}) })
+}
+
+/** La base de una copia que se adopta: la que se apuntó al crearla (`refs/esme/base/<id>`). Si su rama ya está
+ *  entera en la casa (se llevó con un merge), el punto común: así la copia arranca limpia y no se aplica dos
+ *  veces. Las copias de antes de apuntar la base usan también el punto común. */
+async function baseApuntada(repo: string, id: string, rama: string, git: Git, head: string): Promise<string> {
+  const dentro = await git(['merge-base', '--is-ancestor', rama, 'HEAD'], { cwd: repo }).then(() => true, () => false)
+  if (!dentro) {
+    try { const b = (await git(['rev-parse', '--verify', '-q', `${refBase(id)}^{commit}`], { cwd: repo })).trim(); if (b) return b } catch { /* sin apuntar */ }
+  }
+  return baseDeArranque(repo, rama, git, head)
 }
 
 /** Donde la rama de la tarea se apartó de la casa: en una copia nueva es el HEAD del repo; en una que se
@@ -137,6 +245,7 @@ export async function quitarCopia(c: Copia, o: { dirCopias: string; git?: Git })
     await git(['worktree', 'prune'], { cwd: c.repo })
   }
   if (c.rama) await git(['branch', '-D', c.rama], { cwd: c.repo }).catch(() => undefined)
+  await git(['update-ref', '-d', refBase(c.id)], { cwd: c.repo }).catch(() => undefined)
 }
 
 // Diff binario completo frente a base (con índice temporal), sin truncar: es lo que se aplica de verdad.

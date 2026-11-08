@@ -15,6 +15,7 @@ export type ItemLinea =
   | { tipo: 'reintento'; clave: string; ms: number; motivo: string }
   | { tipo: 'aprobado'; clave: string; titulo: string }
   | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number }
+  | { tipo: 'copia'; clave: string; texto: string }
 
 /** El índice de las herramientas por su id: sin él, cada evento recorre la línea entera. */
 type Indice = Map<string, number>
@@ -70,6 +71,7 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
     case 'reintento': c.push({ tipo: 'reintento', clave: `reintento-${c.length}`, ms: e.ms, motivo: e.motivo }); return
     case 'aprobado': c.push({ tipo: 'aprobado', clave: `aprobado-${c.length}`, titulo: e.titulo }); return
     case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos }); return
+    case 'copia': c.push({ tipo: 'copia', clave: `copia-${c.length}`, texto: e.texto }); return
     default: return
   }
 }
@@ -123,6 +125,7 @@ export function actividadActual(l: ItemLinea[]): string | null {
   }
   if (u.tipo === 'aprobado') return `Aprobado dentro de la copia: ${u.titulo}`
   if (u.tipo === 'herencia') return `Le heredé tu memoria: ${u.recuerdos} recuerdos`
+  if (u.tipo === 'copia') return 'Preparando la copia de tu carpeta'
   if (u.tipo === 'texto') return u.texto.trim().split('\n').filter(Boolean).pop() ?? null
   if (u.tipo === 'plan') return u.pasos.find((p) => p.estado === 'in_progress')?.texto ?? 'Planeando'
   const enCurso = l.findLast((x) => x.tipo === 'herramienta' && (x.estado === 'in_progress' || x.estado === 'pending'))
