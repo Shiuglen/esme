@@ -21,7 +21,7 @@ import { deltaDeUso, type Estado } from './uso'
 import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
 import { declaradas, enjaular } from '../motores/jaula'
-import { aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
+import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
 import { mensajeTurno, turnosDe } from './turnos'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
@@ -78,6 +78,10 @@ const MAX_RELEVOS_AUTO = 3
 const MS_CAMBIO = 250
 const MS_GUARDADO = 500
 const ACTIVAS: EstadoTarea[] = ['preparando', 'trabajando', 'esperando']
+/** Lo que el motor tiene que saber de su copia cuando viene de una carpeta de la persona (B-04 de la revisión). */
+export const NOTA_COPIA = 'Trabajas en una copia aislada de la carpeta de la persona: lo que cambies aquí no toca la suya hasta que ella lo aplique. '
+  + 'En la copia no están sus dependencias ni lo que ignora git (node_modules, entornos virtuales, compilados), ni sus ficheros .env: '
+  + 'si necesitas ejecutar o probar algo, instala las dependencias aquí primero. Si te falta una credencial, pídesela; no la busques fuera de la copia.\n\n'
 
 // Estado interno de una tarea; solo `tarea` sale hacia fuera.
 type Registro = {
@@ -513,7 +517,7 @@ export class Taller {
   async consejo(id: string, o: { cuantos?: number } = {}): Promise<{ ok: true; consejo: ConsejoTarea } | Fallo> {
     const r = this.registro(id)
     const t = r.tarea
-    const previo = this.puedeLlevar(r, true)
+    const previo = this.puedeLlevar(r, 'carpeta')
     if (previo) return previo
     if (t.consejo?.estado === 'revisando') return { ok: false, error: 'El consejo ya está revisando estos cambios.' }
     let diff: string
@@ -594,7 +598,7 @@ export class Taller {
 
   async aplicar(id: string, o: { forzar?: boolean } = {}): Promise<{ ok: true; ficheros: number } | Fallo> {
     const r = this.registro(id)
-    const previo = this.puedeLlevar(r, true)
+    const previo = this.puedeLlevar(r, 'carpeta')
     if (previo) return previo
     // El consejo: un bloqueo manda… salvo que el creador decida llevarlo de todos modos (él es soberano).
     if (r.tarea.consejo?.estado === 'revisando') return { ok: false, error: 'El consejo aún está revisando estos cambios.' }
@@ -604,7 +608,7 @@ export class Taller {
     try { parche = await this.copias.parche(copia) } catch (e) { return { ok: false, error: mensajeDe(e) } }
     if (!parche.trim()) return { ok: false, error: 'No hay cambios que aplicar.' }
     if (r.tarea.aplicada?.modo === 'carpeta') return { ok: false, error: 'Ya está aplicada.' }
-    const res = await this.copias.aplicar(copia.repo!, parche)
+    const res = await this.copias.aplicar(adondeSeLleva(copia)!, parche)
     if (!res.ok) return { ok: false, error: 'Tu carpeta ha cambiado en esos ficheros: no se aplicó nada.', ficheros: res.ficheros }
     const ficheros = r.tarea.cambios?.ficheros ?? (parche.match(/^diff --git /gm)?.length ?? 0)
     this.escribirParche(id, parche)
@@ -616,10 +620,11 @@ export class Taller {
 
   async deshacer(id: string): Promise<{ ok: true } | Fallo> {
     const r = this.registro(id)
-    if (r.tarea.aplicada?.modo !== 'carpeta' || !r.tarea.copia?.repo) return { ok: false, error: 'No hay nada que deshacer.' }
+    const destino = r.tarea.copia ? adondeSeLleva(r.tarea.copia) : null
+    if (r.tarea.aplicada?.modo !== 'carpeta' || !destino) return { ok: false, error: 'No hay nada que deshacer.' }
     let parche: string
     try { parche = await readFile(this.archivoParche(id), 'utf8') } catch { return { ok: false, error: 'No se encuentra el parche aplicado: no se puede deshacer.' } }
-    const res = await this.copias.aplicar(r.tarea.copia.repo, parche, { inverso: true })
+    const res = await this.copias.aplicar(destino, parche, { inverso: true })
     if (!res.ok) return { ok: false, error: 'Tu carpeta ha cambiado en esos ficheros: no se deshizo nada.', ficheros: res.ficheros }
     await rm(this.archivoParche(id), { force: true })
     r.tarea.aplicada = undefined
@@ -698,7 +703,7 @@ export class Taller {
 
   async guardarEnRama(id: string, mensaje?: string): Promise<{ ok: true; commit: string } | Fallo> {
     const r = this.registro(id)
-    const previo = this.puedeLlevar(r, true)
+    const previo = this.puedeLlevar(r, 'rama')
     if (previo) return previo
     try {
       const commit = await this.copias.commit(r.tarea.copia!, mensaje?.trim() || `Esme: ${r.tarea.titulo}`)
@@ -712,7 +717,7 @@ export class Taller {
 
   async exportar(id: string, destino: string): Promise<{ ok: true } | Fallo> {
     const r = this.registro(id)
-    const previo = this.puedeLlevar(r, false)
+    const previo = this.puedeLlevar(r, 'exportar')
     if (previo) return previo
     try {
       await this.copias.exportar(r.tarea.copia!, destino)
@@ -786,11 +791,13 @@ export class Taller {
     return r
   }
 
-  // Comprobaciones comunes de aplicar, guardar en rama y exportar, en el orden del plan.
-  private puedeLlevar(r: Registro, conRepo: boolean): Fallo | null {
+  // Comprobaciones comunes de aplicar (a tu carpeta), guardar en su rama y exportar, en el orden del plan.
+  private puedeLlevar(r: Registro, modo: 'carpeta' | 'rama' | 'exportar'): Fallo | null {
     const c = r.tarea.copia
-    if (conRepo && (!c || c.repo === null)) return { ok: false, error: 'Esta tarea está en una carpeta nueva: guárdala donde quieras.' }
-    if (!conRepo && c && c.repo !== null) return { ok: false, error: 'Solo se exporta una tarea hecha en una carpeta nueva.' }
+    const nueva = !!c && !adondeSeLleva(c)
+    if (modo !== 'exportar' && (!c || nueva)) return { ok: false, error: 'Esta tarea está en una carpeta nueva: guárdala donde quieras.' }
+    if (modo === 'rama' && c && c.repo === null) return { ok: false, error: 'Tu carpeta no es un repositorio git: no hay rama donde guardarlo. Aplica los cambios a tu carpeta.' }
+    if (modo === 'exportar' && c && !nueva) return { ok: false, error: 'Solo se exporta una tarea hecha en una carpeta nueva.' }
     if (ACTIVAS.includes(r.tarea.estado)) return { ok: false, error: 'Espera a que termine.' }
     if (!c) return { ok: false, error: 'La tarea no tiene copia.' }
     return null
@@ -884,7 +891,10 @@ export class Taller {
       return true
     }
     try {
-      if (!t.copia) t.copia = await this.copias.crear({ carpeta: t.carpeta, id: t.id, dirCopias: this.dirCopias })
+      if (!t.copia) {
+        t.copia = await this.copias.crear({ carpeta: t.carpeta, id: t.id, dirCopias: this.dirCopias })
+        if (t.copia.aviso) this.registrar(r, { tipo: 'copia', texto: t.copia.aviso })
+      }
       if (parada()) return
       // El testigo de verdad (fase 6): si el encargo hereda el trabajo de un relevo anterior,
       // se aplica en su copia ANTES de encender al motor — el comité pasa la labor REAL, no el relato.
@@ -919,6 +929,8 @@ export class Taller {
         // Y lo que la mente aprendió del equipo: qué motor acierta contigo y qué se rompe siempre.
         const e = await heredarEquipo(this.mente())
         if (e) mensaje = bloqueEquipo(e) + mensaje
+        // La copia de una carpeta de la persona no trae sus dependencias ni sus secretos: el motor tiene que saberlo.
+        if (adondeSeLleva(t.copia)) mensaje = NOTA_COPIA + mensaje
       }
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
@@ -1023,7 +1035,7 @@ export class Taller {
     const permitidas = declaradas(r.config?.credenciales)
     const jaula = enjaular({ ...this.entorno(), ...motor.env }, [...Object.keys(motor.env ?? {}), ...permitidas])
     t.credenciales = { vistas: jaula.vistas, ocultas: jaula.ocultas }
-    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: t.copia!.ruta, env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: { ...r.config },
+    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: { ...r.config },
       alEvento: (e) => this.alEvento(r, e), alPedirPermiso: (p) => this.alPedirPermiso(r, p) })
   }
 
