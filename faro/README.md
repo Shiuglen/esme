@@ -24,6 +24,7 @@ npm run faro -- crear-creador --correo tu@correo   # la primera vez
 npm start                                          # http://localhost:8787 (los códigos del correo salen aquí)
 npm test && npm run typecheck                      # todas (las de Caddy, con FARO_CADDY=<ruta>)
 npx playwright install chromium && FARO_NAVEGADOR=1 npm test   # y la del navegador de verdad
+sudo FARO_APAGON=1 npx vitest run test/apagon.test.ts  # un corte de luz de verdad en un ext4 (losetup, python3)
 ```
 
 ## Desplegarlo
@@ -150,7 +151,8 @@ faro copia --a /ruta/nueva                 # con el Faro en marcha; se comprueba
 faro copia --a /ruta/nueva --sin-ficheros  # sin instaladores (no cambian nunca: se copian aparte)
 ```
 
-La copia contiene la base (un solo fichero), el `secreto`, las llaves públicas de versiones y los instaladores. Con el
+La copia contiene la base (un solo fichero), el `secreto`, las llaves públicas de versiones (de donde las lee el Faro:
+`FARO_LLAVES_VERSIONES`, y dice cuántas lleva; si no lleva ninguna, avisa) y los instaladores. Con el
 despliegue sin Docker se hace cada noche en `/var/backups/esme-faro` (`desplegar/copia-noche.sh`): en `diarias/`, todo
 menos los instaladores, de las que se guardan las 14 últimas y la última de cada semana hasta 8 semanas; en
 `ficheros/`, cada instalador una sola vez. Con Docker no hay copia programada: lánzala tú o con un temporizador.
@@ -158,16 +160,21 @@ Las copias no salen de la máquina ni van cifradas: eso falta.
 
 Necesita sitio en dos sitios: en la carpeta de datos, lo que ocupa la base (ahí se prepara sin la llave privada de los
 tokens), y en el destino, la base y los instaladores. En otro disco es mejor: en el mismo, la base ocupa el doble
-mientras se prepara. Si no hay sitio, lo dice antes de empezar, con cuánto hace falta y dónde. Si una copia se corta de
-golpe, en el destino solo queda la base a medias (`.faro.db.parcial`, sin la llave privada), y la siguiente copia en
-esa carpeta la recoge.
+mientras se prepara. Si no hay sitio, lo dice antes de empezar, con cuánto hace falta y dónde.
+
+Cada fichero de la copia llega al disco antes de que la copia diga que está hecha, y `copia.json` se escribe lo último:
+una copia está entera si lo tiene, y una carpeta sin él no es una copia. Si la copia falla, no deja nada en el destino
+(ni la carpeta, si la creó ella). Si se corta de golpe (un SIGKILL, un apagón), lo que quede no tiene `copia.json`; si
+es solo la base a medias (`.faro.db.parcial`, sin la llave privada), la siguiente copia en esa carpeta la recoge.
 
 La copia lleva el secreto del servidor: guárdala como guardarías la carpeta de datos. La llave privada de los tokens no
 viaja en ella: quien se lleve una copia no puede fabricar tokens. Un Faro restaurado crea otra al arrancar; los tokens
 viven 10 minutos y la app renueva el suyo con su refresco, así que nadie lo nota.
 
-Para restaurar, para el Faro y copia `faro.db`, `secreto`, `llaves-versiones.pem` (si está) y `ficheros/` a la carpeta
-de datos (0600 y 0700). Luego arráncalo.
+Para restaurar, para el Faro y copia `faro.db`, `secreto` y `ficheros/` a la carpeta de datos (0600 y 0700), y
+`llaves-versiones.pem` (si está) a donde el Faro restaurado lee las llaves: la carpeta de datos, o el fichero de
+`FARO_LLAVES_VERSIONES` si su `faro.env` lo pone en otro sitio (si no, no las encuentra). Luego arráncalo. Con un
+`secreto` vacío o corto (una copia que no llegó entera al disco) el Faro no arranca y lo dice: usa el de otra copia.
 
 ## Mantenimiento
 
