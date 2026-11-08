@@ -21,9 +21,19 @@ const RX = new RegExp([
 ].map((s) => `(${s})`).join('|'), 'i')
 
 /** ¿Es una negativa a la tarea lo último que dijo el motor? `texto`: el último mensaje del turno. */
+// Lo que viene detrás de la frase y la vuelve otra cosa (revisión del 7-nov, B-08): una condición («no puedo hacerlo SIN que
+// me digas…», «I can't do that UNTIL you confirm…») pide algo; «no puedo ayudar MÁS» es que terminó.
+const CONDICION = /^[\s,:;-]*(?:\S+\s+){0,3}?(sin\b|hasta que|a menos que|salvo que|mientras no|si no\b|todav[ií]a|until|unless|without|before|first|yet\b)/i
+const TERMINO = /^\s*(?:(?:te|le|les|os)\s+)?(m[aá]s\b|further|anymore|any further|any more)/i
+
+/** ¿Es una negativa a la tarea lo último que dijo el motor? `texto`: el último mensaje del turno. Lo que pregunta no se
+ *  niega: espera tu respuesta (antes, «¿Cuál es?» mataba la tarea, cerraba la sesión y contaba como fallo del modelo). */
 export function esNegativaTexto(texto: string | undefined): boolean {
   if (!texto) return false
   const t = texto.trim()
-  if (!t || t.length > LARGO_NEGATIVA) return false
-  return RX.test(t)
+  if (!t || t.length > LARGO_NEGATIVA || /[?¿]/.test(t)) return false
+  const m = RX.exec(t)
+  if (!m) return false
+  const despues = t.slice(m.index + m[0].length)
+  return !CONDICION.test(despues) && !TERMINO.test(despues)
 }

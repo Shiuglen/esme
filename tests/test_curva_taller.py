@@ -106,7 +106,8 @@ def test_las_regex_son_las_de_la_app_tal_cual():
     """Los casos sólo prueban sus mensajes: si una regex cambia en fallos.ts y no aquí, esto cae aunque ningún caso la toque."""
     ts = (RAIZ / "app" / "src" / "main" / "taller" / "fallos.ts").read_text(encoding="utf-8")
     for var, fn in [("_TEMPORAL", "esTemporal"), ("_SESION_MUERTA", "sesionMuerta"), ("_LIMITE_DE_RITMO", "limiteDeRitmo"),
-                    ("_CUOTA_AGOTADA", "cuotaAgotada"), ("_NECESITA_SESION", "necesitaSesion")]:
+                    ("_CUOTA_AGOTADA", "cuotaAgotada"), ("_NECESITA_SESION", "necesitaSesion"),
+                    ("_CLAVE_RECHAZADA", "claveRechazada")]:
         m = re.search(r"export function " + fn + r"\(motivo: string\): boolean \{\n(?:\s*//.*\n)*\s*return /(.*)/i\.test\(motivo\)", ts)
         assert m, f"{fn} ya no está en fallos.ts con la forma de siempre"
         assert getattr(curva, var).pattern == m.group(1).replace(r"\b", r"(?a:\b)"), fn

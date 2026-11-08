@@ -24,7 +24,15 @@ export function sesionMuerta(motivo: string): boolean {
 /** Fallos que necesitan al creador (entrar en su cuenta): reintentarlos no arregla nada. */
 export function necesitaSesion(motivo: string): boolean {
   // y la clave que falta («Gemini API key is missing or not configured»): también la pone el creador
-  return /auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|no authentication method selected|set an auth method|api key (is )?(missing|not (set|configured))|missing (an? )?api key/i.test(motivo)
+  // y la sesión de OAuth que caducó («OAuth token has expired»): hay que volver a entrar (revisión del 7-nov, B-11)
+  return /auth(entication|enticate)? required|authmethods|not authenticated|unauthori[sz]ed|sign in|log ?in required|run \/login|no authentication method selected|set an auth method|api key (is )?(missing|not (set|configured))|missing (an? )?api key|oauth token (has )?expired|token (has )?expired|re-?authenticate/i.test(motivo)
+}
+
+/** La clave de API que el proveedor rechaza: mal pegada, caducada o revocada (revisión del 7-nov, B-62). Con el motor
+ *  propio y una clave de OpenRouter mala, la tarea moría como «fallo de calidad» del modelo y nadie decía «revisa tu
+ *  clave». La arregla el creador; mientras, otro de sus motores puede seguir. «User not found» es el 401 de OpenRouter. */
+export function claveRechazada(motivo: string): boolean {
+  return /no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked)|\b401\b|user not found/i.test(motivo)
 }
 
 /** La cuenta del motor se quedó sin uso (lo gratis, los créditos o el saldo). No es el tropiezo de un modelo: es la
@@ -32,7 +40,11 @@ export function necesitaSesion(motivo: string): boolean {
  *  (19-oct, tres tareas muertas): OpenCode Zen dice «Free usage limit reached. Subscribe to OpenCode Go to keep going»,
  *  que no casaba con ningún patrón de límite y mataba la tarea. Un límite de ritmo (429) sí se arregla con otro modelo. */
 export function cuotaAgotada(motivo: string): boolean {
-  return /usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|exhausted your (daily )?quota|credit balance/i.test(motivo)
+  // Los de la revisión del 7-nov (B-09..B-11): Codex («You've hit your usage limit»), Claude Code («You've hit your limit ·
+  // resets 5pm», «5-hour limit reached»), la cuota de facturación de OpenAI («Quota exceeded. Check your plan and billing
+  // details», que sin esto se esperaba como un 429) y los créditos de OpenRouter («requires more credits… can only afford»,
+  // y el tope diario de sus modelos gratis, que es de la cuenta entera aunque diga «rate limit»).
+  return /usage limit reached|free (usage|tier) limit|subscribe to|insufficient.{0,20}(credit|balance|fund|quota)|\b402\b|payment required|out of credits|exceeded your (current )?quota|no available quota|exhausted your (daily )?quota|credit balance|hit your ([a-z0-9-]+ )?limit|[0-9]+-hour limit|plan and billing|billing details|requires more credits|can only afford|free-models-per-day/i.test(motivo)
 }
 
 /** Las horas que un motor sin salida (cuota agotada o sin sesión) queda fuera del relevo: lo gratis suele volver al día,
@@ -47,7 +59,17 @@ export function limiteDeRitmo(motivo: string): boolean {
 
 /** Sin salida con este motor: su cuenta se agotó o necesita que entres. Otro de tus motores sí puede seguir. */
 export function motorSinSalida(motivo: string): boolean {
-  return cuotaAgotada(motivo) || necesitaSesion(motivo)
+  return cuotaAgotada(motivo) || necesitaSesion(motivo) || claveRechazada(motivo)
+}
+
+/** El límite contado con palabras (revisión del 7-nov, B-13): algunos adaptadores no lanzan el error, lo dicen como el
+ *  último mensaje y acaban «end_turn», y la tarea quedaba «lista» con el aviso de cuota y sin relevo. Conservador, como la
+ *  negativa: solo si el ÚLTIMO mensaje del turno es corto, no cita nada (un motor que trabaja en el manejo de un límite lo
+ *  cita entre comillas o en código) y es un límite de cuenta o de sesión. Devuelve el mensaje, para tratarlo como el error. */
+export function sinSalidaEnTexto(texto: string | undefined): string | null {
+  const t = texto?.trim()
+  if (!t || t.length > 240 || /[`"«»“”]/.test(t)) return null
+  return motorSinSalida(t) ? t : null
 }
 
 /** ¿Dice este error algo de la CALIDAD del motor o del modelo? Lo temporal (la red, la saturación), la sesión que se cae,

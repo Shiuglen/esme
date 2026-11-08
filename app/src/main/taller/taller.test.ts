@@ -99,6 +99,14 @@ describe('Taller', () => {
     expect(s.cerrar).toHaveBeenCalled()
   })
 
+  it('una pregunta de aclaración no es una negativa: la tarea queda esperando tu respuesta con su sesión viva (B-08)', async () => {
+    const s = sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'No puedo hacerlo sin que me digas qué fichero quieres cambiar. ¿Cuál es?' }); return 'end_turn' })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: '/proyecto', texto: 'Cambia el fichero' })
+    await esperar(tarea.id, 'lista')
+    expect(t!.lista()[0].error).toBeUndefined()
+    expect(s.cerrar).not.toHaveBeenCalled()   // el contexto sigue: tu respuesta llega a la misma sesión
+  })
+
   describe('el relevo automático: si un motor se queda sin cuota o sin cuenta, sigue otro de los tuyos', () => {
     const oc: MotorElegido = { id: 'opencode', nombre: 'OpenCode', comando: 'oc', args: [] }
     const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
@@ -155,6 +163,25 @@ describe('Taller', () => {
       await esperar(t.id, 'error')
       await vi.waitFor(async () => expect((await taller.eventos(t.id)).some((e) => e.tipo === 'fallo' && /No queda otro motor/.test(String((e as { mensaje?: string }).mensaje)))).toBe(true), { timeout: 3000 })
       expect(taller.lista()).toHaveLength(1)
+    })
+
+    it('el límite dicho con palabras (end_turn) también es sin salida: error con su mensaje y relevo (B-13)', async () => {
+      const LIMITE = "You've hit your limit · resets 5pm"
+      const s = sesiones(async (o) => { if (o.comando === 'oc') { o.alEvento({ tipo: 'texto', texto: LIMITE }); return 'end_turn' } o.alEvento({ tipo: 'texto', texto: 'seguí' }); return 'end_turn' })
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => qw })
+      const t0 = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+      await vi.waitFor(() => expect(taller.lista().find((x) => x.id === t0.id)).toMatchObject({ estado: 'error', error: LIMITE }), { timeout: 3000 })
+      expect(taller.lista().find((x) => x.id !== t0.id)).toMatchObject({ motor: 'qwen', relevoDe: t0.id })
+    })
+
+    it('la clave rechazada también salta a otro motor (B-62)', async () => {
+      const s = sesiones(async (o) => { if (o.comando === 'oc') throw new Error('No auth credentials found'); return 'end_turn' })
+      const siguiente = vi.fn(async () => qw)
+      const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: siguiente })
+      taller.crear({ motor: oc, carpeta: '/p', texto: 'x' })
+      await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
+      expect(siguiente).toHaveBeenCalled()
     })
 
     it('un error cualquiera no salta de motor (eso es la reencarnación, a mano)', async () => {
