@@ -81,3 +81,16 @@ export function explicar(vistas: string[], ocultas: string[]): string {
 export function declaradas(texto: string | undefined): string[] {
   return (texto ?? '').split(/[,\s]+/).map((s) => s.trim()).filter(Boolean)
 }
+
+// Los proveedores que un error puede nombrar al pedir su llave.
+const PROVEEDORES = ['GEMINI', 'GOOGLE', 'OPENAI', 'ANTHROPIC', 'CLAUDE', 'OPENROUTER', 'MISTRAL', 'GROQ', 'DEEPSEEK', 'QWEN', 'DASHSCOPE', 'XAI', 'COHERE', 'TOGETHER', 'FIREWORKS', 'CEREBRAS']
+
+/** Si la nota «la jaula escondió…» sobra: el error pide la llave de un proveedor concreto y nada de lo escondido es de él
+ *  (8-nov: «Gemini API key is missing» llevaba detrás las variables de Claude, y mandaba a declarar llaves ajenas). Si el
+ *  error no nombra proveedor, la nota se queda: un fallo por una llave que no vio no puede ser una adivinanza. */
+export function notaDeJaulaSobra(error: string, ocultas: readonly string[]): boolean {
+  if (!/api[ _-]?key|clave|credential|token/i.test(error)) return false
+  const nombrados = PROVEEDORES.filter((p) => new RegExp(`\\b${p}\\b`, 'i').test(error))
+  if (!nombrados.length) return false
+  return !ocultas.some((o) => nombrados.some((p) => o.toUpperCase().includes(p)))
+}

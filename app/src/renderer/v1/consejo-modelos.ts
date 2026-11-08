@@ -21,7 +21,7 @@ export function resumenConsejo(posturas: Postura[]): { listas: Postura[]; soloUn
   let aviso: string | null = null
   if (listas.length === 0) aviso = total ? `Ningún modelo pudo responder (lo intentaron ${total}).` : `No hay modelos con los que formar un consejo: ${SIN_OTRO_MOTOR}.`
   else if (listas.length === 1) aviso = `Solo respondió ${listas[0].motorNombre}: con una sola voz no hay consejo, es su sola opinión.`
-  else if (listas.length < total) aviso = `Respondieron ${listas.length} de ${total}; ${total - listas.length} no pudieron.`
+  else if (listas.length < total) { const faltan = total - listas.length; aviso = `Respondieron ${listas.length} de ${total}; ${faltan} no ${faltan === 1 ? 'pudo' : 'pudieron'}.` }
   return { listas, soloUna, aviso }
 }
 
