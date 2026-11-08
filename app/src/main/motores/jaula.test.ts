@@ -86,6 +86,9 @@ describe('la nota de la jaula solo sobra si el error pide la llave de OTRO prove
   it('sobra: falta la llave de Gemini y lo escondido es de Anthropic y Claude', () => {
     expect(notaDeJaulaSobra('Gemini API key is missing or not configured.', ['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_MESSAGING_TOKEN'])).toBe(true)
   })
+  it('sobra también cuando pide entrar en la cuenta de otro (Qwen) y lo escondido es de Claude', () => {
+    expect(notaDeJaulaSobra('Authentication required: Use Qwen Code CLI to authenticate first.', ['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_MESSAGING_TOKEN'])).toBe(true)
+  })
   it('no sobra si lo escondido es de ese proveedor', () => {
     expect(notaDeJaulaSobra('Gemini API key is missing or not configured.', ['GEMINI_API_KEY'])).toBe(false)
   })
