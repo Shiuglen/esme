@@ -8,6 +8,7 @@ import { cn } from '../lib/cn'
 import type { ItemLinea } from '../taller/linea'
 import { asuntosDe, haceCuanto } from './asuntos'
 import { documentoDe } from './leer-documento'
+import { PreguntaRegistro } from './RegistroPrueba'
 
 const NOMBRE = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado', quieto: 'Quieto' } as const
 
@@ -98,6 +99,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           className="min-w-0 flex-1 bg-transparent text-[14.5px] text-texto outline-none placeholder:text-texto-3" />
         <button type="button" onClick={enviar} disabled={!texto.trim()} aria-label="Enviar" className="grid size-8 place-items-center rounded-full bg-acento text-sobre-acento disabled:opacity-35"><ArrowUp className="size-4" /></button>
       </div>
+      <PreguntaRegistro />
     </article>
   )
 }
