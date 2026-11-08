@@ -102,8 +102,9 @@ export function conCapa(original: CaracterOficio, capa: CapaCaracter): CaracterO
   return c
 }
 
-// la letra del oficio en las letras que la app ya carga: lo editorial lee en serif; lo técnico, en una grotesca con datos en mono
-const LETRA_PIEL: Record<LetraOficio, Piel['letra']['titulos'][]> = { editorial: ['fraunces', 'newsreader'], tecnica: ['grotesk', 'mono'], mixta: ['newsreader', 'instrument'] }
+// la letra del oficio en las letras que la app ya carga: lo editorial lee en serif; lo técnico, títulos en grotesca y la prosa
+// en Geist (proporcional: en mono, un párrafo largo cansaba); los datos siguen en mono, que los marca cada pieza con font-mono
+const LETRA_PIEL: Record<LetraOficio, Piel['letra']['titulos'][]> = { editorial: ['fraunces', 'newsreader'], tecnica: ['grotesk', 'geist'], mixta: ['newsreader', 'instrument'] }
 /** La piel vestida por el oficio: letra, densidad y movimiento son del oficio; el color, de la piel. «Nada» de movimiento no se devuelve. */
 export function pielDelOficio(p: Piel, c: CaracterOficio): Piel {
   const [titulos, texto] = LETRA_PIEL[c.letra]
