@@ -1,6 +1,6 @@
 // La configuración del Faro sale del entorno (spec §8). Se comprueba al arrancar: mejor no arrancar que arrancar mal.
 import { createPrivateKey, type KeyObject } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 export type Proveedor = { id: string; secreto: string }
@@ -45,7 +45,11 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
     return id && secreto ? { id, secreto } : null
   }
   const datos = resolve(env.FARO_DATOS ?? 'datos')
-  const rutaLlavesVersiones = resolve(env.FARO_LLAVES_VERSIONES ?? join(datos, 'llaves-versiones.pem'))
+  // Vacía (FARO_LLAVES_VERSIONES= en faro.env) es lo mismo que no ponerla: resolve('') sería la carpeta de trabajo.
+  const rutaLlavesVersiones = resolve(env.FARO_LLAVES_VERSIONES?.trim() || join(datos, 'llaves-versiones.pem'))
+  if (existsSync(rutaLlavesVersiones) && statSync(rutaLlavesVersiones).isDirectory()) {
+    throw new Error(`FARO_LLAVES_VERSIONES apunta a una carpeta (${rutaLlavesVersiones}): tiene que ser el fichero .pem con las llaves públicas.`)
+  }
   const llavesVersiones = existsSync(rutaLlavesVersiones) ? leerPems(readFileSync(rutaLlavesVersiones, 'utf8')) : []
   const rpId = dominioDePasskeys(u.hostname, env.FARO_RP_ID)
   const puerto = Number(env.FARO_PUERTO ?? 8787)
