@@ -1,12 +1,13 @@
 name: pruebas
 
 # La puerta de la base: nada entra en prueba0-fase1 sin pasar por aquí.
-# Tres trabajos en paralelo, en una máquina limpia (sin las claves ni los modelos de nadie):
+# Cuatro trabajos en paralelo, en una máquina limpia (sin las claves ni los modelos de nadie):
 #   · app: los tipos (tsc) y las pruebas (vitest) de la app de escritorio.
 #   · arranque: empaqueta la app como la instala la gente y la arranca de verdad (la prueba de humo).
 #   · cerebro: las pruebas (pytest) de la mente en Python, con la Lente de verdad.
+#   · cerebro-windows: el cerebro instalado y arrancado en Windows, como lo arranca la app.
 # Para que bloquee de verdad hay que marcarla como obligatoria en GitHub:
-#   Settings › Branches › prueba0-fase1 › «Require status checks to pass» › app, arranque y cerebro.
+#   Settings › Branches › prueba0-fase1 › «Require status checks to pass» › app, arranque, cerebro y cerebro-windows.
 
 on:
   pull_request:
@@ -108,3 +109,24 @@ jobs:
         run: python -c "from daimon.modelos import bajar_modelo, esta_instalado; esta_instalado() or bajar_modelo(progreso=print)"
       - name: pruebas
         run: python -m pytest -q
+
+  # El cerebro en Windows. Hasta el 8-nov-2026 no arrancaba nunca allí (importaba `fcntl`, que solo existe en Unix), y
+  # nadie lo veía porque todas las pruebas corrían en Linux. Esto lo instala en un Windows de verdad y lo arranca como la app.
+  cerebro-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: instalar el cerebro
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest
+      - name: el cerrojo de la mente y la vigilancia del padre
+        run: python -m pytest -q tests/test_cerrojo.py
+      - name: el cerebro arranca como lo arranca la app
+        run: python scripts/humo_cerebro.py
