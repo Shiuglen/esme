@@ -1,5 +1,6 @@
 // Qué motor usa la conversación y cómo se explican sus fallos (sin «fetch failed» a pelo).
 import type { ProviderView } from '../lib/bridge'
+import { DONDE_CLAVES } from '../../main/donde-claves'
 
 /** El orden en que se prueban los motores: el último que usaste, los locales (privados y gratis) y los de API con clave. */
 export function ordenMotores(ps: ProviderView[], ultimo: string | null): ProviderView[] {
@@ -10,7 +11,7 @@ export function ordenMotores(ps: ProviderView[], ultimo: string | null): Provide
 
 export function explicarFallo(mensaje: string, motor: string): string {
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|network|Failed to fetch/i.test(mensaje)) return `${motor} no responde. Elige otro motor arriba o arráncalo.`
-  if (/\b401\b|unauthori[sz]ed|invalid api key|incorrect api key/i.test(mensaje)) return `${motor} rechaza la clave. Revísala en Ajustes.`
+  if (/\b401\b|unauthori[sz]ed|invalid api key|incorrect api key/i.test(mensaje)) return `${motor} rechaza la clave. Revísala en ${DONDE_CLAVES}.`
   if (/insufficient credits|never purchased credits|\b402\b|payment required/i.test(mensaje)) return `Ese modelo de ${motor} es de pago y tu cuenta no tiene saldo. Elige uno gratis (los que acaban en «:free») arriba, o añade saldo en ${motor}.`
   if (/free-models-per-day/i.test(mensaje)) return `Se acabaron por hoy las peticiones gratis de ${motor}: vuelven mañana. Con 10 $ de saldo en OpenRouter pasan a ser 1000 al día, o elige otro motor arriba.`
   if (/\b429\b|rate limit/i.test(mensaje)) return `${motor} pide esperar un poco (límite de uso). Prueba en un momento o elige otro motor.`

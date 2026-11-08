@@ -3,6 +3,7 @@
 // coinciden y en qué discrepan, y una síntesis. Si solo responde uno, lo dice con claridad: con una sola voz no hay consejo.
 // Puro: aquí se decide qué mostrar, se compone lo que lee el sintetizador (los pareceres como DATO, nunca instrucciones) y
 // se lee su respuesta sin aplicarla a medias; y se arma el grupo de notas conectadas para dejar el consejo en el Lienzo.
+import { SIN_OTRO_MOTOR } from '../../main/donde-claves'
 import type { Intencion } from './lienzo/modelo'
 
 export type EstadoPostura = 'respondio' | 'fallo' | 'tarde'
@@ -18,7 +19,7 @@ export function resumenConsejo(posturas: Postura[]): { listas: Postura[]; soloUn
   const total = posturas.length
   const soloUna = listas.length <= 1
   let aviso: string | null = null
-  if (listas.length === 0) aviso = total ? `Ningún modelo pudo responder (lo intentaron ${total}).` : 'No hay modelos con los que formar un consejo: entra en otro de tus motores (Tienda › Agentes).'
+  if (listas.length === 0) aviso = total ? `Ningún modelo pudo responder (lo intentaron ${total}).` : `No hay modelos con los que formar un consejo: ${SIN_OTRO_MOTOR}.`
   else if (listas.length === 1) aviso = `Solo respondió ${listas[0].motorNombre}: con una sola voz no hay consejo, es su sola opinión.`
   else if (listas.length < total) aviso = `Respondieron ${listas.length} de ${total}; ${total - listas.length} no pudieron.`
   return { listas, soloUna, aviso }

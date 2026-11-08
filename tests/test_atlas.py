@@ -93,7 +93,7 @@ def test_si_la_memoria_cambia_se_sirve_el_atlas_viejo_y_se_recalcula_despues(tmp
         return real(home)
 
     atlas_mod._calcula = lento
-    atlas_mod._ultimo_intento = 0.0        # que el tope de frecuencia no lo pare
+    atlas_mod._ultimo_intento = None       # nunca se ha intentado: el tope de frecuencia no lo para
     atlas_mod._recalculando = False
     try:
         servido = atlas_for(h)          # tiene que volver ya, sin esperar al recálculo
@@ -102,6 +102,58 @@ def test_si_la_memoria_cambia_se_sirve_el_atlas_viejo_y_se_recalcula_despues(tmp
     finally:
         atlas_mod._calcula = real
         seguir.set()
+
+
+def _reloj_y_calculo(monkeypatch, ahora: float):
+    """El hilo del recálculo con un reloj que se mueve a mano y un cálculo que sólo cuenta."""
+    import threading
+    import types
+
+    import daimon.atlas as atlas_mod
+
+    reloj = [ahora]
+    llamadas: list[threading.Event] = []
+
+    def calcula(home):
+        llamadas[-1].set()
+        return {"points": [], "clusters": []}
+
+    monkeypatch.setattr(atlas_mod, "time", types.SimpleNamespace(monotonic=lambda: reloj[0]))
+    monkeypatch.setattr(atlas_mod, "_calcula", calcula)
+    monkeypatch.setattr(atlas_mod, "_guarda", lambda home, atlas: None)
+    monkeypatch.setattr(atlas_mod, "_ultimo_intento", None)
+    monkeypatch.setattr(atlas_mod, "_recalculando", False)
+
+    def intenta() -> bool:
+        """Pide un recálculo; dice si llegó a calcular (y espera a que el hilo termine)."""
+        llamadas.append(threading.Event())
+        atlas_mod._recalcula_en_hilo(object())
+        hizo = llamadas[-1].wait(2)
+        for _ in range(200):           # el hilo suelta el cerrojo justo después de calcular
+            if not atlas_mod._recalculando:
+                break
+            threading.Event().wait(0.01)
+        return hizo
+
+    return reloj, intenta
+
+
+def test_con_la_maquina_recien_arrancada_el_primer_recalculo_no_se_frena(monkeypatch):
+    """El reloj monotónico cuenta desde que arrancó la máquina: a los 10 s de encenderla (una CI, un
+    portátil recién despierto de cero) «nunca lo intenté» no puede parecer «lo intenté hace 10 s»."""
+    _, intenta = _reloj_y_calculo(monkeypatch, ahora=10.0)
+    assert intenta()
+
+
+def test_el_tope_de_frecuencia_sigue_frenando_los_recalculos_seguidos(monkeypatch):
+    import daimon.atlas as atlas_mod
+
+    reloj, intenta = _reloj_y_calculo(monkeypatch, ahora=10.0)
+    assert intenta()                                  # el primero, sí
+    reloj[0] += 1.0
+    assert not intenta()                              # un segundo después, no
+    reloj[0] += atlas_mod.ESPERA_ATLAS
+    assert intenta()                                  # pasado el tope, otra vez sí
 
 
 def test_cada_punto_lleva_su_fecha_y_su_confianza():

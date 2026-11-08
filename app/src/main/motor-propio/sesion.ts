@@ -13,6 +13,7 @@ import { herramientasDeCodigo } from './herramientas'
 import type { Mente } from './mente'
 import { repararLlamada } from './reparacion'
 import { nuevoUso, Traductor } from './traductor'
+import { DONDE_CLAVES } from '../donde-claves'
 
 /** El «comando» con el que el Taller abre a Esme: no es un programa, es ella. */
 export const MOTOR_PROPIO = 'esme:propio'
@@ -79,7 +80,7 @@ const resumenParcial = (tr: Traductor) =>
 
 export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPropio): Promise<SesionMotor> {
   const valores = await d.modelos()
-  if (!valores.length) throw new Error('Esme no tiene ningún modelo con el que trabajar: conecta un proveedor en Ajustes (OpenRouter tiene modelos gratis).')
+  if (!valores.length) throw new Error(`Esme no tiene ningún modelo con el que trabajar: pega una clave en ${DONDE_CLAVES} (con una de OpenRouter hay modelos gratis).`)
   let actual = o.config?.model && valores.some((v) => v.id === o.config!.model) ? o.config.model : valores[0].id
   const anunciar = () => o.alEvento({ tipo: 'opciones', opciones: [{ id: 'model', nombre: 'Modelo', actual, valores }] })
   anunciar()

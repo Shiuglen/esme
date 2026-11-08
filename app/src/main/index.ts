@@ -1,9 +1,10 @@
 // Proceso principal: lanza el cerebro, abre la ventana y conecta chat, claves y terminales con la interfaz.
+import './red-instalada'   // la primera: lo que falle a partir de aquí se cuenta en vez de congelar la app
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, shell, Tray, utilityProcess, type UtilityProcess } from 'electron'
 import { homedir } from 'node:os'
-import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { agentCommand, listAgents } from './agents'
+import { whichDelEquipo } from './motores/detectar-equipo'
 import { BrainProcess, type BrainInfo } from './brain-process'
 import { configMcp } from './mente/cliente'
 import { registerChat } from './chat'
@@ -14,6 +15,8 @@ import { alLanzar, aprenderEquipo, cerrar as cerrarTaller, pendienteTaller, regi
 import { alCerrarVentana, guardarPreferencia, leerPreferencia, resumenBandeja, type PreferenciaCierre } from './segundo-plano'
 import { registerProveedores } from './ipc-proveedores'
 import { keys } from './keys'
+import { anotarEstado, guardarClave, idDeProveedorConClave, leerEstados, probarClave } from './claves-proveedor'
+import { crearTokenMente } from './token-mente'
 import { registerLicencia } from './licencia/ipc'
 import { registerEquipo } from './equipo/ipc'
 import { registerProyectos } from './ipc-proyectos'
@@ -51,18 +54,26 @@ let lanzador: ReturnType<typeof registrarLanzador> | null = null
 let saliendo = false
 let avisadoSegundoPlano = false
 const ficheroAjustes = () => join(app.getPath('userData'), 'ajustes.json')
+// si cada clave se comprobó con su proveedor y cuándo (nunca la clave: esa vive cifrada en keys.json)
+const ficheroEstadoClaves = () => join(app.getPath('userData'), 'claves-estado.json')
 const ICONO = join(__dirname, '../../resources', EDICION.icono)
 
 // tu mente siempre en el mismo sitio (127.0.0.1:47321; la de Esme Dev en el 47322) y con su token fijo en el llavero:
 // así tus otras IAs la encuentran
 const MENTE_PUERTO = EDICION.puertoMente
-const tokenMente = () => { let t = keys.get('mente'); if (!t) { t = randomBytes(32).toString('hex'); keys.set('mente', t) } return t }
+const tokenMente = crearTokenMente(keys)
 const extraCerebro: Record<string, string> = {}
+let menteViva = false
 const brain = new BrainProcess({ python: RUTAS.python, extraPython: RUTAS.extraPython, puerto: MENTE_PUERTO, token: tokenMente }, RUTAS.mente, (info: BrainInfo | null) => {
-  win?.webContents.send('brain:changed', { url: brain.info?.url ?? null, estado: brain.estado })
-  // La mente despierta: es cuando puede aprender del equipo (qué motor acierta contigo y qué se rompe).
-  if (info) void aprenderEquipo().catch(() => {})
+  win?.webContents.send('brain:changed', estadoDelCerebro())
+  // La mente despierta: es cuando puede aprender del equipo (qué motor acierta contigo y qué se rompe). Solo al despertar:
+  // el cerebro también avisa de cambios menores (lo que cuenta mientras arranca).
+  if (info && !menteViva) void aprenderEquipo().catch(() => {})
+  menteViva = info !== null
 }, extraCerebro)
+// Lo que la ventana sabe del cerebro: sin el token. `aviso` es lo que cuenta mientras despierta (la descarga de la Lente);
+// `motivo`, por qué no está viva cuando se sabe.
+const estadoDelCerebro = () => ({ url: brain.info?.url ?? null, estado: brain.estado, aviso: brain.aviso, motivo: brain.motivo })
 
 const MAC = process.platform === 'darwin'
 // Una sola Esme: si ya está abierta (por ejemplo, al pulsar otra vez el icono del escritorio), la abierta se trae al frente
@@ -169,7 +180,7 @@ function registerIpc() {
     catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
   })
   // el renderer recibe en qué está la mente, no su llave: la llave se queda en este proceso
-  ipcMain.handle('brain:info', () => ({ url: brain.info?.url ?? null, estado: brain.estado }))
+  ipcMain.handle('brain:info', () => estadoDelCerebro())
   ipcMain.handle('ajustes:alCerrar', () => leerPreferencia(ficheroAjustes()))
   ipcMain.handle('ajustes:ponerAlCerrar', (_e, v: unknown) => {
     if (v !== 'auto' && v !== 'siempre' && v !== 'nunca') return { ok: false, error: 'Valor no válido.' }
@@ -184,19 +195,41 @@ function registerIpc() {
     }
   })
   // las IAs con clave y, detrás, tus agentes instalados (hablan por tu suscripción o tu sesión)
-  ipcMain.handle('providers:list', async () => [...PROVIDERS.map((p) => ({ ...p, hasKey: !p.needsKey || keys.has(p.id) })),
-    ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))])
+  // hasKey solo si la clave se puede leer: una cifrada con otro llavero (otro escritorio, otro equipo) no sirve para nada
+  ipcMain.handle('providers:list', async () => {
+    const estados = leerEstados(ficheroEstadoClaves())
+    return [...PROVIDERS.map((p) => {
+      const guardada = p.needsKey && keys.has(p.id)
+      const legible = guardada && !!keys.get(p.id)
+      const estado = estados[p.id]
+      const clave = !guardada ? null : !legible ? 'ilegible' : estado?.estado === 'valida' ? 'comprobada' : estado?.estado === 'rechazada' ? 'rechazada' : 'sin-comprobar'
+      return { ...p, hasKey: !p.needsKey || legible, clave, claveCuando: legible ? estado?.cuando : undefined }
+    }), ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))]
+  })
   ipcMain.handle('models:list', async (_e, id: ProviderId | `acp:${string}`) => {
     if (esAgente(id)) return { ok: true, models: ['el de tu sesión'] }
     try { return { ok: true, models: await listModels(id, (k) => keys.get(k)) } }
     catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) } }
   })
   ipcMain.handle('keys:status', () => ({ secure: keys.secure(), backend: keys.backend() }))
-  ipcMain.handle('keys:set', (_e, id: ProviderId, value: string) => { keys.set(id, value); return { ok: true } })
-  ipcMain.handle('keys:remove', (_e, id: ProviderId) => { keys.remove(id); return { ok: true } })
-  ipcMain.handle('agents:list', () => listAgents())
-  ipcMain.handle('pty:spawn', (_e, p: { id: string; agent: string; cwd?: string; cols: number; rows: number }) => {
-    const { cmd, args, env } = agentCommand(p.agent, brain.info)
+  // solo las claves de los proveedores: la ventana no puede tocar el token de la mente, el del equipo ni los de las herramientas
+  ipcMain.handle('keys:set', (_e, id: unknown, value: unknown) =>
+    guardarClave(id, value, { guardar: (i, c) => keys.set(i, c), anotar: (i, e) => anotarEstado(ficheroEstadoClaves(), i, e) }))
+  ipcMain.handle('keys:remove', (_e, id: unknown) => {
+    if (!idDeProveedorConClave(id)) return { ok: false, error: 'Ese proveedor no lleva clave.' }
+    keys.remove(id); anotarEstado(ficheroEstadoClaves(), id, null); return { ok: true }
+  })
+  ipcMain.handle('keys:probar', async (_e, id: unknown) => {
+    if (!idDeProveedorConClave(id)) return { ok: false, error: 'Ese proveedor no lleva clave.' }
+    const clave = keys.get(id)
+    if (!clave) return { ok: false, error: 'La clave guardada no se puede leer (se cifró en otro equipo o escritorio): pégala otra vez.' }
+    const r = await probarClave(id, clave)
+    anotarEstado(ficheroEstadoClaves(), id, r.estado)
+    return { ok: true, ...r }
+  })
+  ipcMain.handle('agents:list', async () => listAgents(await whichDelEquipo(app.getPath('userData'))))
+  ipcMain.handle('pty:spawn', async (_e, p: { id: string; agent: string; cwd?: string; cols: number; rows: number }) => {
+    const { cmd, args, env } = await agentCommand(p.agent, brain.info, await whichDelEquipo(app.getPath('userData')))
     ptyHost?.postMessage({ type: 'spawn', id: p.id, cmd, args, env, cwd: p.cwd ?? RUTAS.cwdTerminal, cols: p.cols, rows: p.rows })
     return { ok: true }
   })
@@ -222,7 +255,7 @@ app.whenReady().then(async () => {
   startPtyHost()
   createWindow()
   // el lanzador: Esme desde cualquier app con Ctrl+Mayús+Espacio
-  lanzador = registrarLanzador({ preload: join(__dirname, '../preload/index.mjs'), encargar: (t, e) => encargarDesdeChat(t, undefined, e),
+  lanzador = registrarLanzador({ preload: join(__dirname, '../preload/index.mjs'), encargar: (t, e, c) => encargarDesdeChat(t, undefined, e, c ?? null),
     abrirEsme: (x) => { mostrar(); win?.webContents.send('lanzador:ir', x) } })
   // La puerta del navegador: el cerebro la usa para sus herramientas MCP (navegar, clic, escribir).
   // Mismo token que la mente: quien puede leer tu memoria puede abrir tu navegador.

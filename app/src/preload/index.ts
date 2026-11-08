@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('daimon', {
   brain: { info: () => ipcRenderer.invoke('brain:info'), onChange: (fn: (i: unknown) => void) => on('brain:changed', fn) },
   lanzador: {
     ocultar: () => ipcRenderer.send('lanzador:ocultar'), abrirEsme: (x: unknown) => ipcRenderer.send('lanzador:abrirEsme', x),
-    encargar: (t: string, etiquetas?: string[]) => ipcRenderer.invoke('lanzador:encargar', t, etiquetas), onAbierto: (fn: () => void) => on('lanzador:abierto', () => fn()),
+    encargar: (t: string, etiquetas?: string[], carpeta?: string | null) => ipcRenderer.invoke('lanzador:encargar', t, etiquetas, carpeta ?? null), onAbierto: (fn: () => void) => on('lanzador:abierto', () => fn()),
     onIr: (fn: (x: unknown) => void) => on('lanzador:ir', (x) => fn(x)),
     alternar: () => ipcRenderer.send('lanzador:alternar'), estado: () => ipcRenderer.invoke('lanzador:estado'),
   },
@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld('daimon', {
     status: () => ipcRenderer.invoke('keys:status'),
     set: (id: string, v: string) => ipcRenderer.invoke('keys:set', id, v),
     remove: (id: string) => ipcRenderer.invoke('keys:remove', id),
+    probar: (id: string) => ipcRenderer.invoke('keys:probar', id),
   },
   chat: {
     juicio: (util: boolean) => ipcRenderer.invoke('chat:juicio', util),
@@ -161,6 +162,7 @@ contextBridge.exposeInMainWorld('daimon', {
   },
   taller: {
     motores: () => ipcRenderer.invoke('taller:motores'), lista: () => ipcRenderer.invoke('taller:lista'),
+    faltan: (nombres: string[]) => ipcRenderer.invoke('taller:faltan', nombres),
     plantillas: () => ipcRenderer.invoke('taller:plantillas'),
     probarCuenta: (id: string) => ipcRenderer.invoke('agentes:probar', id),
     guardarPlantilla: (p: unknown) => ipcRenderer.invoke('taller:guardarPlantilla', p), borrarPlantilla: (id: string) => ipcRenderer.invoke('taller:borrarPlantilla', id),
@@ -185,7 +187,7 @@ contextBridge.exposeInMainWorld('daimon', {
     exportar: (id: string) => ipcRenderer.invoke('taller:exportar', id), veredictos: () => ipcRenderer.invoke('taller:veredictos'),
     curva: () => ipcRenderer.invoke('taller:curva'), roles: () => ipcRenderer.invoke('taller:roles'),
     parar: (id: string) => ipcRenderer.invoke('taller:parar', id), descartar: (id: string) => ipcRenderer.invoke('taller:descartar', id),
-    diff: (id: string) => ipcRenderer.invoke('taller:diff', id), carpeta: () => ipcRenderer.invoke('taller:carpeta'), abrir: (id: string) => ipcRenderer.invoke('taller:abrir', id),
+    diff: (id: string) => ipcRenderer.invoke('taller:diff', id), carpeta: () => ipcRenderer.invoke('taller:carpeta'), encargar: (t: string, etiquetas: string[] | undefined, carpeta: string | null) => ipcRenderer.invoke('taller:encargar', t, etiquetas, carpeta), abrir: (id: string) => ipcRenderer.invoke('taller:abrir', id),
     onCambio: (fn: (t: unknown) => void) => on('taller:cambio', (t) => fn(t)),
     onEvento: (fn: (e: unknown) => void) => on('taller:evento', (e) => fn(e)),
     onQuitada: (fn: (id: string) => void) => on('taller:quitada', (id) => fn(id as string)),

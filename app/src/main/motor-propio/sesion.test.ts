@@ -99,7 +99,7 @@ describe('Esme, motor propio: la sesión', () => {
   })
 
   it('sin ningún modelo con el que trabajar, lo dice al abrir y dice cómo arreglarlo', async () => {
-    await expect(abrir(falso([]).correr, { modelos: async () => [] })).rejects.toThrow(/proveedor/)
+    await expect(abrir(falso([]).correr, { modelos: async () => [] })).rejects.toThrow(/pega una clave en Ajustes › Motores › Tus claves/)
   })
 
   it('con tu mente en marcha, Esme puede recordar a mitad de la tarea (solo leer: no escribe en tu memoria) y la cierra al acabar', async () => {

@@ -1,4 +1,4 @@
-import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
+import { claveRechazada, cuotaAgotada, necesitaSesion } from '../taller/fallos'
 import { gratisDeOtroProveedor } from '../taller/gratis'
 import { enjaular } from './jaula'
 // Cliente ACP sobre stdio (ClientSideConnection del SDK): abre un motor, traduce sus eventos y reenvía permisos.
@@ -19,6 +19,7 @@ export type EventoMotor =
   | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number }
   | { tipo: 'herencia'; tokens: number; recuerdos: number }   // lo que la mente le pasó al motor antes de su primera pregunta
   | { tipo: 'permiso'; titulo: string; clase?: string; concedido: boolean; ms: number }   // tu respuesta a un permiso y cuánto te esperó (solo el Taller)
+  | { tipo: 'copia'; texto: string }   // lo que la persona debe saber de la copia de su carpeta (solo el Taller)
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>
   config?: Record<string, string>   // id de opción → valor deseado; se aplica antes de cada pregunta
@@ -105,7 +106,7 @@ export async function probarCuenta(o: Pick<Opciones, 'comando' | 'args' | 'cwd' 
   } catch (e) {
     const motivo = mensajeDe(e)
     if (cuotaAgotada(motivo)) return { estado: 'sin-cuota', motivo }
-    if (necesitaSesion(motivo)) return { estado: 'entrar', motivo, metodos }
+    if (necesitaSesion(motivo) || claveRechazada(motivo)) return { estado: 'entrar', motivo, metodos }
     return { estado: 'no-arranca', motivo }
   } finally {
     clearTimeout(reloj)

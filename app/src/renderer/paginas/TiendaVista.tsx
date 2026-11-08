@@ -25,7 +25,7 @@ import { PuntoVista } from '../marca/PuntoVista'
 const PUNTO: Record<Familia, string> = { rojo: '#ef4444', naranja: '#f97316', amarillo: '#eab308', verde: '#22c55e', cian: '#06b6d4', azul: '#3b82f6', violeta: '#8b5cf6', rosa: '#ec4899', gris: '#9ca3af' }
 const leerColeccion = (): string[] => { try { return JSON.parse(localStorage.getItem('esme:coleccion') ?? '[]') } catch { return [] } }
 
-export function Tienda({ tema, pieles }: { tema: Tema; pieles: Pieles }) {
+export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles; onTaller?: () => void }) {
   const [remotos, setRemotos] = useState<ItemTienda[]>([])
   const [origen, setOrigen] = useState<string>('')
   const [cargando, setCargando] = useState(true)
@@ -84,7 +84,7 @@ export function Tienda({ tema, pieles }: { tema: Tema; pieles: Pieles }) {
         {seccion === 'plantillas'
           ? <TiendaPlantillas />
           : seccion === 'agentes'
-          ? <div id="panel-agentes" role="tabpanel" aria-labelledby="tab-agentes"><TiendaAgentes /></div>
+          ? <div id="panel-agentes" role="tabpanel" aria-labelledby="tab-agentes"><TiendaAgentes {...(onTaller ? { onTaller } : {})} /></div>
           : seccion === 'skills'
           ? <div id="panel-skills" role="tabpanel" aria-labelledby="tab-skills"><TiendaSkills /></div>
           : seccion === 'modulos'

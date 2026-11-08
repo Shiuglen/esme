@@ -199,7 +199,10 @@ def _calcula(home) -> dict:
 # hay y se recalcula por detrás, sin pisar a quien lo pidió, y **con un tope**: un mapa de la mente
 # no necesita estar al segundo.
 _recalculando = False
-_ultimo_intento = 0.0
+# None = nunca se ha intentado. No vale 0.0: el reloj monotónico cuenta desde que arrancó la
+# máquina, y en una recién encendida (una CI, un equipo que se acaba de arrancar) «hace 0,0 s»
+# está a menos de ESPERA_ATLAS de ahora, así que el primer recálculo quedaba frenado.
+_ultimo_intento: float | None = None
 ESPERA_ATLAS = 300.0     # segundos entre recálculos
 
 
@@ -208,7 +211,7 @@ def _recalcula_en_hilo(home) -> None:
     global _recalculando, _ultimo_intento
     ahora = time.monotonic()
     with _cerrojo:
-        if _recalculando or (ahora - _ultimo_intento) < ESPERA_ATLAS:
+        if _recalculando or (_ultimo_intento is not None and ahora - _ultimo_intento < ESPERA_ATLAS):
             return
         _recalculando = True
         _ultimo_intento = ahora

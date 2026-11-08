@@ -11,7 +11,7 @@ describe('qué motor usa la conversación', () => {
   it('un fallo de red se explica con palabras y con qué hacer', () => {
     expect(explicarFallo('fetch failed', 'Ollama (local)')).toBe('Ollama (local) no responde. Elige otro motor arriba o arráncalo.')
     expect(explicarFallo('connect ECONNREFUSED 127.0.0.1:11434', 'Ollama (local)')).toBe('Ollama (local) no responde. Elige otro motor arriba o arráncalo.')
-    expect(explicarFallo('401 Unauthorized', 'OpenRouter')).toBe('OpenRouter rechaza la clave. Revísala en Ajustes.')
+    expect(explicarFallo('401 Unauthorized', 'OpenRouter')).toBe('OpenRouter rechaza la clave. Revísala en Ajustes › Motores › Tus claves.')
     expect(explicarFallo('algo raro', 'X')).toBe('algo raro')
   })
 })

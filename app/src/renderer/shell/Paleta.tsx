@@ -20,8 +20,10 @@ const guardar = (v: string[]) => { try { localStorage.setItem('esme:recientes', 
 
 type TareaPaleta = { id: string; titulo: string; texto: string; inicio: number; estado: string; motorNombre: string }
 
-export function Paleta({ abierta, onCerrar, onIr, onPreguntar, onTema, brain = null, tareas = [], onTarea, onRecuerdo, onVestir, onEncargar }: {
+export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, brain = null, tareas = [], onTarea, onRecuerdo, onVestir, onEncargar }: {
   abierta: boolean; onCerrar(): void; onIr(id: SeccionId): void; onPreguntar(q: string): void; onTema(): void
+  /** Los lugares a los que se puede ir desde aquí (en Oficio, menos que en la clásica). Sin él, todos. */
+  lugares?: readonly SeccionId[]
   brain?: BrainClient | null; tareas?: TareaPaleta[]; onTarea?(id: string): void; onRecuerdo?(id: string): void; onVestir?(p: Piel): void; onEncargar?(t: string): void
 }) {
   const [texto, setTexto] = useState('')
@@ -101,7 +103,7 @@ export function Paleta({ abierta, onCerrar, onIr, onPreguntar, onTema, brain = n
       }
     }
 
-    for (const s of [...SECCIONES, AJUSTES]) {
+    for (const s of [...SECCIONES, AJUSTES].filter((x) => !lugares || lugares.includes(x.id))) {
       out.push({
         id: `ir-${s.id}`, group: 'Ir a', label: s.nombre, icon: s.Icono,
         hint: s.atajo, keywords: ['ir', 'abrir', ...s.nombre.split(' ')],
@@ -121,7 +123,7 @@ export function Paleta({ abierta, onCerrar, onIr, onPreguntar, onTema, brain = n
     }
 
     return out
-  }, [q, recientes, recuerdos, susTareas, pieles, onIr, onTema, onVestir, onEncargar, onTarea, onRecuerdo, onCerrar, onPreguntar])
+  }, [q, recientes, recuerdos, susTareas, pieles, onIr, lugares, onTema, onVestir, onEncargar, onTarea, onRecuerdo, onCerrar, onPreguntar])
 
   return (
     <CommandPalette

@@ -1,6 +1,5 @@
 // Capa de proveedores en main: catálogo models.dev, registro de uso y presupuesto, y detección de motores ACP.
 import { app, BrowserWindow, ipcMain } from 'electron'
-import { access, constants } from 'node:fs/promises'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
@@ -8,8 +7,7 @@ import { cargarCatalogo, type ProveedorCatalogo } from './catalogo/modelsdev'
 import { RegistroUso, costeDe, type Consumo, type Presupuesto } from './uso/registro'
 import { buscarPrecio, calcularEstado, hayAlerta, normalizarPresupuesto, resumirProveedores, PRESUPUESTO_DEFECTO, type Evaluacion } from './uso/estado'
 import { usoExterno } from './uso/externo'
-import { detectarMotores } from './motores/acp-motores'
-import { crearWhich, extsPlataforma } from './motores/which'
+import { detectarDelEquipo } from './motores/detectar-equipo'
 
 type Catalogo = Awaited<ReturnType<typeof cargarCatalogo>>
 let catalogo: Promise<Catalogo> | null = null
@@ -71,8 +69,7 @@ export function registerProveedores() {
     await catalogo!.catch(() => undefined)
     return usoExterno({ claudeCode: join(homedir(), '.claude', 'projects'), codex: join(homedir(), '.codex', 'sessions') }, Date.now(), (m) => buscarPrecio(proveedores, '', m))
   })
-  ipcMain.handle('motores:detectar', () => {
-    const existe = (r: string) => access(r, constants.X_OK).then(() => true, () => false)
-    return detectarMotores(crearWhich(process.env.PATH, existe, { exts: extsPlataforma(process.platform, process.env.PATHEXT) }))
-  })
+  // el mismo «which» que el Taller (PATH de tu terminal y la carpeta de motores de Esme): si no, Ajustes decía
+  // «instálalo» de un motor que el Taller sí encontraba
+  ipcMain.handle('motores:detectar', () => detectarDelEquipo(app.getPath('userData')))
 }

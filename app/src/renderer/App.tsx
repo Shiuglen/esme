@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Toaster, toast } from 'sonner'
 import { AnimatedToastStack, type AnimatedToast } from './ui/motion/animated-toast-stack'
 import { BrainClient, type Atlas as AtlasData, type MindEvent } from './lib/brain'
-import { bridge, type BrainInfo, type EstadoMente } from './lib/bridge'
+import { bridge, type BrainInfo, type EstadoMente, type ResultadoEncargo } from './lib/bridge'
+import { nombreDeCarpeta, useCarpetaDeTrabajo } from './lib/carpeta-de-trabajo'
 import { cn } from './lib/cn'
 import { FirmaMente } from './marca/SelloVista'
 import { firmaDe } from './marca/sello'
@@ -42,9 +43,10 @@ import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
 import { useAvisosProyectos } from './proyectos/usar-proyecto'
 import { asuntosDe } from './v1/asuntos'
-import { EVENTO_INTERFAZ, guardarActiva, guardarCapa, leerCapa, leerInterfaz, leerPlantillaCruda, leerSnap, plantillaEnsayo, ensayarPlantilla } from './v1/interfaz'
+import { EVENTO_INTERFAZ, guardarActiva, guardarCapa, leerCapa, leerInterfaz, leerPlantillaCruda, leerSnap, pedirIr, plantillaEnsayo, ensayarPlantilla } from './v1/interfaz'
 import { conCapa, leerCaracter, pielDelOficio } from './v1/caracter-oficio'
-import type { CapaPlantilla } from './v1/taller-plantilla'
+import { componer, type CapaPlantilla } from './v1/taller-plantilla'
+import { destinoEnOficio, lugaresEnOficio } from './v1/ir-oficio'
 import { promptPropuesta } from './v1/plantilla-propuesta'
 import { leerPlantillaGuardada, PLANTILLAS_CASA, resolverPlantilla } from './v1/plantillas-casa'
 import { leerOficio } from './v1/oficio'
@@ -185,6 +187,8 @@ export function App() {
     setOrigenes((v) => ({ ...v, [id]: o }))
     setSeccion(id); setVisitadas((v) => (v.has(id) ? v : new Set(v).add(id)))
   }, [])
+  // a dónde llevan los atajos (Ctrl+,  Ctrl+1…7): en la clásica, la leyenda; en Oficio, su sección (se fija más abajo)
+  const irAtajo = useRef<(id: SeccionId) => void>(ir)
   const [ancho, setAncho] = useState(() => innerWidth)
   useEffect(() => { const r = () => setAncho(innerWidth); addEventListener('resize', r); return () => removeEventListener('resize', r) }, [])
   // Motores locales que no responden (como Ollama): se dicen en la leyenda, no se presentan como listos
@@ -255,8 +259,8 @@ export function App() {
       // la salida de emergencia: Ctrl+Mayús+0 vuelve a la piel de casa, por mal que haya quedado la actual (se puede deshacer)
       if (e.shiftKey && e.code === 'Digit0') { e.preventDefault(); setHistorial((h) => vestir(h, PIEL_BASE)); return }
       if (t === 'k') { e.preventDefault(); setPaleta(true) }
-      else if (t === ',') { e.preventDefault(); ir('ajustes') }
-      else if (/^[1-7]$/.test(t)) { e.preventDefault(); ir(SECCIONES[Number(t) - 1].id) }
+      else if (t === ',') { e.preventDefault(); irAtajo.current('ajustes') }
+      else if (/^[1-7]$/.test(t)) { e.preventDefault(); irAtajo.current(SECCIONES[Number(t) - 1].id) }
     }
     // Esc pliega la hoja abierta y vuelve a tu mente (salvo si escribes, o en una terminal o un diálogo)
     const esc = (e: KeyboardEvent) => {
@@ -331,12 +335,17 @@ export function App() {
   // una cita enfoca su recuerdo en tu mente sin salir de donde estás (la mente está siempre de fondo)
   const enfocarRecuerdo = (id: string) => { setEnfocado(id); redRef.current?.enfocar(id) }
   // encargar desde la paleta: el mismo camino que el lanzador (el agente que mejor ha trabajado, en una copia aislada)
-  const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => {
-    const r = await (window as unknown as { daimon?: { lanzador?: { encargar(t: string, e?: string[]): Promise<{ ok: boolean; error?: string; id?: string; titulo?: string; agente?: string }> } } }).daimon?.lanzador?.encargar(t, etiquetas)
-    if (r?.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { action: { label: 'Ver', onClick: () => ir('taller') } })
-    else toast.error(r?.error ?? 'No se pudo encargar.')
-    return r?.ok ? r.id ?? null : null
+  // La carpeta de trabajo (una para toda la app): lo que se encarga desde Oficio, la paleta o el Lienzo trabaja en una
+  // copia aislada de ella; sin ella, en una carpeta nueva y vacía.
+  const [carpetaTrabajo, setCarpetaTrabajo] = useCarpetaDeTrabajo()
+  const carpetaOficio = { ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }
+  const encargar = async (t: string, etiquetas?: string[]): Promise<ResultadoEncargo> => {
+    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo)
+    if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', action: { label: 'Ver', onClick: () => ir('taller') } })
+    else toast.error(r.error || 'No se pudo encargar.')
+    return r
   }
+  const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => { const r = await encargar(t, etiquetas); return r.ok ? r.id : null }
 
   useHalos()
   useEffect(() => encenderLuz(), [])
@@ -354,19 +363,27 @@ export function App() {
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __estadoEsme?: typeof setForzado }).__estadoEsme = setForzado }, [])
   const estadoEsme = forzado ?? (pensando || tallerOcupado ? 'pensando' : recordando ? 'recordando' : 'reposo')
 
-  const pagina = (id: SeccionId) => {
+  // En Oficio, un lugar clásico se traduce a su sección (v1/ir-oficio.ts); lo que Oficio no tiene, ni se ofrece ni se hace
+  const seccionesOficio = componer(plantillaOficio, capaPlantilla).oficio.secciones
+  const irEnOficio = (id: SeccionId) => { const d = destinoEnOficio(id, seccionesOficio); if (d) pedirIr(d) }
+  const claveLugares = lugaresEnOficio(seccionesOficio).join(' ')
+  const lugaresOficio = useMemo(() => claveLugares.split(' ') as SeccionId[], [claveLugares])
+  irAtajo.current = interfaz === 'oficio' ? irEnOficio : ir
+  // irA: a dónde lleva un «ve a Ajustes» de dentro de la página. En la interfaz clásica, la leyenda; en Oficio, su sección
+  // (la leyenda clásica no se ve allí, y el botón no hacía nada)
+  const pagina = (id: SeccionId, irA: (id: SeccionId, origen?: Origen) => void = ir) => {
     switch (id) {
       case 'inicio': return null
       case 'conversacion': return (
         <div className="flex h-full flex-col px-5 pt-4 pb-4">
-          <ChatPanel brain={memoria ? brain : null} onAjustes={() => ir('ajustes')} onCite={enfocarRecuerdo} onRecalled={(t) => setMemoriaUsada((s) => s + t)} seed={semilla} onBusy={setPensando} onHablar={hablar} onVivo={(texto, fin, sinPermiso) => setVivo((v) => (v ? { ...v, texto, fin, sinPermiso } : v))} panorama={panorama} />
+          <ChatPanel brain={memoria ? brain : null} onAjustes={() => irA('ajustes')} onCite={enfocarRecuerdo} onRecalled={(t) => setMemoriaUsada((s) => s + t)} seed={semilla} onBusy={setPensando} onHablar={hablar} onVivo={(texto, fin, sinPermiso) => setVivo((v) => (v ? { ...v, texto, fin, sinPermiso } : v))} panorama={panorama} />
         </div>)
-      case 'taller': return <Taller tema={tema} tl={tl} foco={focoTaller} onIr={ir} />
+      case 'taller': return <Taller tema={tema} tl={tl} foco={focoTaller} onIr={irA} />
       case 'memoria': return (
         <div className="flex h-full min-h-0 flex-col"><MemoryPanel brain={brain} focusId={enfocado} onFocus={(i) => redRef.current?.enfocar(i)} onChanged={refrescar} /></div>)
       case 'ajustes': return <Ajustes tema={tema} onTema={setTema} pieles={pieles} />
-      case 'uso': return <Uso onIr={ir} />
-      case 'tienda': return <Tienda tema={tema} pieles={pieles} />
+      case 'uso': return <Uso onIr={irA} />
+      case 'tienda': return <Tienda tema={tema} pieles={pieles} onTaller={() => irA('taller')} />
       case 'proyectos': return proyectosDe(verTarea)
     }
   }
@@ -412,20 +429,20 @@ export function App() {
         <OficioApp plantilla={plantilla} plantillas={todasLasPlantillas} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)}
           capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
-          yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} vivo={estadoEsme !== 'reposo'}
-          onEncargar={(t, e) => void encargarDesdePaleta(t, e)} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
+          yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} motoresCargados={tl.motoresCargados} escritorio={bridge.mode() !== 'web'} vivo={estadoEsme !== 'reposo'}
+          onEncargar={encargar} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
             onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
-          vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria') : vista === 'esme.tienda' ? pagina('tienda') : vista === 'esme.ajustes' ? pagina('ajustes')
+          vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria', irEnOficio) : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)
             : vista === 'esme.lienzo' ? <LienzoDeOficio plantilla={plantilla.id} tareas={tl.tareas} onLanzar={encargarDesdePaleta} onAbrirTarea={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} />
-            : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller')} />
+            : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller', irEnOficio)} />
       </div>
-      <Paleta abierta={paleta} onCerrar={() => setPaleta(false)} onIr={ir} onPreguntar={preguntar}
+      <Paleta abierta={paleta} onCerrar={() => setPaleta(false)} onIr={irEnOficio} lugares={lugaresOficio} onPreguntar={preguntar}
         onTema={() => setTema((t) => (t === 'noche' ? 'dia' : 'noche'))}
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
-        onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
+        onRecuerdo={(id) => { irEnOficio('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
       <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       </AlPulsar>

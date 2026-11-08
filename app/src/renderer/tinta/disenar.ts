@@ -5,6 +5,7 @@
 import { bridge, type ChatMsg } from '../lib/bridge'
 import { explicarFallo, GRATIS_QUE_OBEDECEN, ordenMotores } from '../panels/motor'
 import { LETRAS, revisarContraste, validarPiel, variablesDePiel, type Piel } from './piel'
+import { DONDE_CLAVES } from '../../main/donde-claves'
 
 export function mensajesDisenador(peticion: string, actual: Piel): ChatMsg[] {
   const letras = Object.keys(LETRAS).join(', ')
@@ -86,7 +87,7 @@ const preguntar = (id: string, modelo: string, mensajes: ChatMsg[]) => new Promi
 export type Diseno = { ok: true; piel: Piel; motor: string } | { ok: false; error: string }
 export async function disenarPiel(peticion: string, actual: Piel, alAvanzar?: (fase: string) => void): Promise<Diseno> {
   const m = await motor()
-  if (!m) return { ok: false, error: 'Ningún motor responde ahora con un modelo gratis o elegido por ti. Conecta uno en Ajustes › Motores o elige un modelo en la conversación.' }
+  if (!m) return { ok: false, error: `Ningún motor responde ahora con un modelo gratis o elegido por ti: pega una clave en ${DONDE_CLAVES} o elige un modelo en la conversación.` }
   let ultimoError = ''
   for (const modelo of m.modelos) {   // si un modelo calla o no obedece, el siguiente
     const corto = modelo.split('/').pop()?.replace(/:free$/, '') ?? modelo
