@@ -26,13 +26,13 @@ tocar el código: quien tiene una máquina grande sube los topes, quien tiene un
 from __future__ import annotations
 
 import contextlib
-import errno
-import fcntl
 import os
 import signal
 import threading
 import time
 from pathlib import Path
+
+from . import cerrojo
 
 PAGINA = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
 
@@ -334,16 +334,10 @@ def candado(espera: float = 0.0):
             ruta = ruta_candado()
             ruta.parent.mkdir(parents=True, exist_ok=True)
             fd = os.open(ruta, os.O_RDWR | os.O_CREAT, 0o600)
-            while True:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except OSError as exc:
-                    if exc.errno not in (errno.EACCES, errno.EAGAIN):
-                        raise
-                    if time.monotonic() >= fin:
-                        raise Ocupado("ya hay un análisis en marcha") from None
-                    time.sleep(0.2)
+            while not cerrojo.toma(fd):
+                if time.monotonic() >= fin:
+                    raise Ocupado("ya hay un análisis en marcha") from None
+                time.sleep(0.2)
             os.ftruncate(fd, 0)
             os.write(fd, f"{os.getpid()}\n".encode())
             _ESTADO.candado = 1
@@ -353,9 +347,6 @@ def candado(espera: float = 0.0):
                 _ESTADO.candado = 0
         finally:
             if fd is not None:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_UN)
-                except OSError:
-                    pass
+                cerrojo.suelta(fd)
                 os.close(fd)
             _CANDADO_HILO.release()
