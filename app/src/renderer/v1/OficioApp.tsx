@@ -16,7 +16,7 @@ import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, 
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
-import { useLaboratorio } from './funciones-lab'
+import { conTerminal, useLaboratorio } from './funciones-lab'
 import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
@@ -106,7 +106,7 @@ export function OficioApp(p: PropsOficio) {
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = cuentaDe(asuntos)
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
-  const secciones = oficioEf.secciones
+  const secciones = useMemo(() => conTerminal(oficioEf.secciones, lab, { id: 'terminal', nombre: vocablo('terminal'), vista: 'esme.terminal' }), [oficioEf.secciones, lab])
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
   const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }

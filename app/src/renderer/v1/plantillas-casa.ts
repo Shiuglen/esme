@@ -85,7 +85,7 @@ const base = { schema_version: 2 as const, version: '1.0.0', kind: 'template' as
  * esperan en `plantillas-aparcadas.ts` (fuera de la app; ver docs/APARCADO.md).
  */
 export const PLANTILLAS_CASA: PlantillaCasa[] = [
-  { ...base, id: 'esme.casa.esme', name: 'Esme', description: 'Para cualquier trabajo: tus tareas, tu memoria y tu terminal.',
+  { ...base, id: 'esme.casa.esme', name: 'Esme', description: 'Para cualquier trabajo: tus tareas, tus proyectos y tu memoria.',
     contributes: {
       tasks: [{ id: 'resumen', title: 'Qué me perdí hoy', prompt: 'Cuéntame en cinco frases qué ha pasado hoy en mi equipo y qué me espera.' }],
       commands: [{ id: 'resumen', title: 'Qué me perdí hoy', task: 'resumen' }] },
@@ -93,7 +93,7 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
     // La muestra no necesita carpeta; si eliges una, la bienvenida la cambia por la que lee tus ficheros (arranque-logica).
     success: { task: TAREA_SIN_FICHEROS },
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'proyectos', nombre: 'Proyectos', vista: 'esme.proyectos' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
-      { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }], ordenes: ['resumen'] },
+      { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }], ordenes: ['resumen'] },
     caracter: { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null }, vocabulario: {},
       equipo: [{ id: 'esme', nombre: 'Esme', rol: 'hace lo que pidas', caracter: 'directa, recuerda lo tuyo, actúa con permiso' }] },
     recuerdos: [] },
