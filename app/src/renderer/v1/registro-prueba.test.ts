@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { frasePrueba } from './registro-prueba'
+import { frasePrueba, preguntarRegistro } from './registro-prueba'
 
 describe('la frase del registro de la prueba', () => {
   it('encendido: desde cuándo y cuántos hechos, con su plural', () => {
@@ -13,5 +13,25 @@ describe('la frase del registro de la prueba', () => {
   })
   it('una fecha rota no rompe la frase', () => {
     expect(frasePrueba({ activo: true, desde: 'nunca', fichero: '/x', hechos: 0 })).toBe('Encendido: 0 hechos apuntados.')
+  })
+})
+
+describe('cuándo se pregunta por el registro (en la tarea, mientras llega el primer resultado)', () => {
+  const apagado = { activo: false, fichero: '', hechos: 0 }
+  it('se pregunta a quien nunca lo ha encendido ni ha contestado', () => {
+    expect(preguntarRegistro(apagado, false)).toBe(true)
+  })
+  it('no se pregunta mientras no se sabe el estado (en la web no lo hay)', () => {
+    expect(preguntarRegistro(null, false)).toBe(false)
+  })
+  it('no se pregunta si ya está encendido', () => {
+    expect(preguntarRegistro({ ...apagado, activo: true }, false)).toBe(false)
+  })
+  it('no se vuelve a preguntar a quien ya contestó, sí o «ahora no»', () => {
+    expect(preguntarRegistro(apagado, true)).toBe(false)
+  })
+  it('no se pregunta a quien lo tuvo encendido y lo apagó: ya decidió (en Ajustes)', () => {
+    expect(preguntarRegistro({ ...apagado, hechos: 4 }, false)).toBe(false)
+    expect(preguntarRegistro({ ...apagado, hechos: 1 }, false)).toBe(false)
   })
 })

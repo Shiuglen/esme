@@ -13,9 +13,9 @@ import { eleccionArranque, faltaCarpeta, ordenArranque, RECOMENDADA, siguiente, 
 import { leerPropuesta } from './plantilla-propuesta'
 import { guardarBienvenida, guardarPlantilla } from './interfaz'
 import { Personaje } from './Personaje'
+import { UsarClaude } from './UsarClaude'
 import type { PlantillaCasa } from './plantillas-casa'
 import { DONDE_CLAVES } from '../../main/donde-claves'
-import { CasillaRegistro } from './RegistroPrueba'
 
 /** Dónde trabajarán las tareas: la carpeta de la persona (en una copia aislada) o, con null, una carpeta nueva y vacía. */
 export type CarpetaDeTrabajo = { ruta: string | null; elegir(): void; nueva(): void }
@@ -103,8 +103,8 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
                 <button key={p.id} type="button" onClick={() => elegir({ id: p.id })} style={{ animationDelay: `${i * 70}ms` }}
                   className={cn('az-carta grid content-start gap-2.5 rounded-4 border p-5 text-left transition-colors hover:border-acento hover:bg-s1',
                     p.id === RECOMENDADA ? 'border-acento/60 bg-s1/60' : 'border-linea')}>
-                  {p.id === RECOMENDADA && <span className="text-[11.5px] font-medium tracking-wide text-acento uppercase">Recomendada · la cambias cuando quieras</span>}
                   <span className="font-display text-[20px] text-texto">{p.name}</span>
+                  {p.id === RECOMENDADA && <span className="text-[11.5px] font-medium tracking-wide text-acento uppercase">Recomendada · la cambias cuando quieras</span>}
                   <span className="text-[13.5px] leading-snug text-texto-2">{p.description}</span>
                   <span className="flex flex-wrap gap-1 pt-1">
                     {p.oficio.secciones.map((s) => <span key={s.id} className="rounded-full border border-linea px-2 py-0.5 text-[11.5px] text-texto-3">{s.nombre}</span>)}
@@ -138,7 +138,6 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
                 <ul className="m-0 grid list-none gap-1 p-0">{caracter.equipo.map((m) => <li key={m.id} className="text-[13.5px] text-texto-2"><span className="text-texto">{m.nombre}</span> · {m.rol}</li>)}</ul>
               </div>
             </div>
-            <CasillaRegistro />
             <button type="button" onClick={() => avanzar(siguiente('montaje'))} className="inline-flex items-center gap-2 justify-self-start rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento">
               Y ahora, tu primera tarea<ArrowRight className="size-4" />
             </button>
@@ -151,6 +150,7 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
             {carpeta && <LineaCarpeta carpeta={carpeta} bloqueada={encargada || envio === 'enviando'} />}
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} aria-label="La primera tarea"
               className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
+            {escritorio && motores !== null && motores > 0 && !encargada && <UsarClaude soloSiFaltaEntrar />}
             {motores === null ? (
               <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto-2"><LoaderCircle className="size-4 animate-spin" />Mirando qué motores tienes…</p>
             ) : motores === 0 && !escritorio ? (
@@ -160,8 +160,10 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
               </div>
             ) : motores === 0 ? (
               <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún motor que pueda trabajar. Pega la clave de un proveedor en {DONDE_CLAVES} y trabaja Esme misma, o instala un agente desde la Tienda (cada agente pide entrar en su cuenta).</p>
-                <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Pegar una clave</button>
+                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún motor que pueda trabajar. Si pagas Claude, úsalo aquí:</p>
+                <UsarClaude />
+                <p className="m-0 text-[13.5px] text-texto-2">O pega la clave de un proveedor en {DONDE_CLAVES} y trabaja Esme misma, o instala un agente desde la Tienda (cada agente pide entrar en su cuenta).</p>
+                <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Pegar una clave</button>
                   <button type="button" onClick={onTienda} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Ir a la Tienda</button>
                   <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
               </div>

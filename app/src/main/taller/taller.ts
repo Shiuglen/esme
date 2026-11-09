@@ -59,6 +59,7 @@ export type Tarea = {
   consejo?: ConsejoTarea   // el consejo antes de aplicar: varios motores revisaron el diff; un bloqueo detiene aplicar()
   etiquetas?: string[]     // las etiquetas propias (etiquetas.ts): sin el campo, una tarea de antes; las secciones del oficio filtran por ellas
   esquema?: number   // la versión del esquema con que se guardó (esquema-tareas.ts): sin el campo, una tarea de antes del 8-nov-2026
+  respuesta?: string   // lo que el motor dijo al acabar su último turno (600 como mucho): Hoy enseña su principio
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -82,6 +83,8 @@ const LATIDO_MS = 1000
 const MAX_EVENTOS = 4000
 // Relevos automáticos seguidos como mucho: si tres motores más tampoco pueden, la tarea se queda en error con su motivo.
 const MAX_RELEVOS_AUTO = 3
+// Lo que se guarda de la respuesta: basta para su principio en Hoy y no engorda tareas.json.
+const MAX_RESPUESTA = 600
 const MS_CAMBIO = 250
 const MS_GUARDADO = 500
 const ACTIVAS: EstadoTarea[] = ['preparando', 'trabajando', 'esperando']
@@ -1055,6 +1058,8 @@ export class Taller {
       } else {
         // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
         t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'
+        // Lo que contestó: lo último que dijo tras su última herramienta. Un turno mudo no enseña lo de antes como si fuera nuevo.
+        if (t.estado === 'lista') t.respuesta = (r.textoUltimo ?? '').trim().slice(0, MAX_RESPUESTA) || undefined
       }
       this.anotarTurno(r)
     } catch (e) {

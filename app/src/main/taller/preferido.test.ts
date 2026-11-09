@@ -21,6 +21,12 @@ describe('a qué agente va un encargo sin elegir', () => {
   it('solo cuentan las tareas que acabaron listas', () => {
     expect(preferidoDe([t('qwen', 'error'), t('qwen', 'error'), t('gemini')], [m('qwen'), m('gemini')])).toBe('gemini')
   })
+  it('nunca uno que pide aprobación (el adaptador de Claude): ni por historia ni como primero instalado', () => {
+    const adaptador = { id: 'claude', instalado: true, cumplimiento: 'requiere-aprobacion' }
+    expect(preferidoDe([t('claude'), t('claude'), t('qwen')], [adaptador, m('qwen')])).toBe('qwen')
+    expect(preferidoDe([], [adaptador, m('claude-code')])).toBe('claude-code')
+    expect(preferidoDe([t('claude')], [adaptador])).toBe(null)
+  })
 })
 
 // 8-nov (decidido con operador): con Claude Code dentro, la barra de Oficio mandó la tarea a OpenCode con un modelo gratis.
