@@ -48,14 +48,15 @@ describe('la lista del lateral', () => {
     const l = conversacionesDe([
       t('permiso', { estado: 'esperando', inicio: AHORA - 1 }),
       t('fallo', { estado: 'error', inicio: AHORA - 2 }),
-      t('revisar', { estado: 'lista', cambios: { ficheros: 2, mas: 3, menos: 1, lista: [] }, inicio: AHORA - 3 } as Partial<TareaTaller>),
+      t('revisar', { estado: 'lista', copia: { id: 'c', ruta: '/c', rama: null, base: 'b', repo: null, destino: '/home/ana/despacho' }, cambios: { ficheros: 2, mas: 3, menos: 1, lista: [] }, inicio: AHORA - 3 } as Partial<TareaTaller>),
+      t('nueva', { estado: 'lista', copia: { id: 'n', ruta: '/n', rama: null, base: 'b', repo: null, destino: null }, cambios: { ficheros: 2, mas: 3, menos: 1, lista: [] }, inicio: AHORA - 3 } as Partial<TareaTaller>),
       t('aplicada', { estado: 'lista', cambios: { ficheros: 2, mas: 3, menos: 1, lista: [] }, aplicada: { cuando: AHORA - 4, modo: 'carpeta', ficheros: 2 }, inicio: AHORA - 5 } as Partial<TareaTaller>),
       t('trabaja', { estado: 'trabajando', inicio: AHORA - 6 }),
       t('prepara', { estado: 'preparando', inicio: AHORA - 7 }),
       t('quieta', { estado: 'parada', inicio: AHORA - 8 }),
     ], AHORA)
     expect(Object.fromEntries(l[0].conversaciones.map((c) => [c.id, c.estado]))).toEqual({
-      permiso: 'te-necesita', fallo: 'te-necesita', revisar: 'te-necesita', aplicada: null, trabaja: 'trabajando', prepara: 'trabajando', quieta: null,
+      permiso: 'te-necesita', fallo: 'te-necesita', revisar: 'te-necesita', nueva: null, aplicada: null, trabaja: 'trabajando', prepara: 'trabajando', quieta: null,
     })
   })
   it('un fallo que otro proveedor ya siguió no te necesita', () => {
