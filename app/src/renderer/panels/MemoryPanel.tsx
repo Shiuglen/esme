@@ -4,7 +4,8 @@
 import { Brain, Check, Eye, Search, Share2, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BrainClient, Certificate, Memory } from '../lib/brain'
-import { bridge } from '../lib/bridge'
+import { bridge, type EstadoMente } from '../lib/bridge'
+import { MENTE } from '../lib/estado-mente'
 import { cn } from '../lib/cn'
 import { haceCuanto } from '../paginas/diario'
 import { sinMarkdown } from '../lib/texto-plano'
@@ -13,7 +14,7 @@ import { explicarFallo } from './motor'
 
 const origen = (s: string) => s.split('/').pop() || s
 
-export function MemoryPanel(props: { brain: BrainClient | null; focusId: string | null; onFocus(id: string): void; onChanged(): void }) {
+export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoMente; focusId: string | null; onFocus(id: string): void; onChanged(): void }) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<Memory[]>([])
   const [sel, setSel] = useState<Memory | null>(null)
@@ -54,9 +55,8 @@ export function MemoryPanel(props: { brain: BrainClient | null; focusId: string 
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {!props.brain && (
-        <Pared titulo="Tu mente está apagada" texto="No encuentro el motor en Python que guarda tus recuerdos. Enciéndelo y todo lo que tienes volverá a estar aquí."
-          icono={<Brain className="size-4" />} className="m-3" />
+      {!props.brain && props.estado !== 'conectando' && (
+        <Pared titulo={MENTE.apagado.titulo} texto={MENTE.apagado.texto} icono={<Brain className="size-4" />} className="m-3" />
       )}
       <label className="m-3 flex h-10 items-center gap-2 rounded-full border border-linea bg-s1/60 px-3.5 focus-within:border-foco">
         <Search className="size-4 shrink-0 text-texto-3" strokeWidth={1.75} />
@@ -97,7 +97,8 @@ export function MemoryPanel(props: { brain: BrainClient | null; focusId: string 
               </button>
             </li>
           ))}
-          {!hits.length && <li className="px-1 py-6 text-[13px] text-texto-3">{buscando ? 'Nada con ese significado. Prueba con otras palabras.' : props.brain ? 'Tu mente aún no guarda nada: absorbe una carpeta abajo.' : 'Tu mente está despertando…'}</li>}
+          {/* una sola verdad: si la mente no responde ya lo dice la pared de arriba; aquí no se contradice con «despertando» */}
+          {!hits.length && (buscando || props.brain || props.estado === 'conectando') && <li className="px-1 py-6 text-[13px] text-texto-3">{buscando ? 'Nada con ese significado. Prueba con otras palabras.' : props.brain ? 'Tu mente aún no guarda nada: absorbe una carpeta abajo.' : MENTE.conectando.titulo}</li>}
         </ol>
       </div>
 

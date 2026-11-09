@@ -16,6 +16,7 @@ import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, 
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
+import { useLaboratorio } from './funciones-lab'
 import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
@@ -79,6 +80,7 @@ export type PropsOficio = {
 
 export function OficioApp(p: PropsOficio) {
   const car = p.caracter ?? CARACTER_ESME
+  const lab = useLaboratorio()
   const [seccion, setSeccion] = useState('hoy')
   const [ahora, setAhora] = useState(() => Date.now())
   useEffect(() => { const k = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(k) }, [])
@@ -157,7 +159,7 @@ export function OficioApp(p: PropsOficio) {
             <span className="text-texto-2">{p.plantilla.name}</span>
             <span>{p.plantilla.description}</span>
             <button type="button" onClick={() => setBienvenida('pedida')} className="mt-1 justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Ver la bienvenida</button>
-            <button type="button" onClick={() => guardarInterfaz('clasica')} className="justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>
+            {lab && <button type="button" onClick={() => guardarInterfaz('clasica')} className="justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>}
           </div>
         </nav>
 
