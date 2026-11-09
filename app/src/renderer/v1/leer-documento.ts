@@ -1,8 +1,9 @@
 // (no se llama documento.ts para no chocar con Documento.tsx en Windows y macOS)
 // Un asunto abierto en Oficio se lee como un documento (lo que se queda de «Bandeja», spec 2026-10-31-esme-v1-colaboradores):
 // tu pedido como cita, lo que escribe el agente en párrafos, sus herramientas seguidas plegadas en una línea y lo que pasa
-// por el camino (tu memoria, lo que aprobaste, los fallos y el final) en una nota, y lo que aprendió, con su Deshacer. El pensamiento interno no se enseña. Puro.
+// por el camino (lo que aprobaste, los fallos y el final) en una nota, de qué se acuerda («Me acuerdo: …») y lo que aprendió, con su Deshacer. El pensamiento interno no se enseña. Puro.
 import type { ItemLinea } from '../taller/linea'
+import type { Primero } from '../taller/me-acuerdo'
 
 export type Bloque =
   | { tipo: 'pedido'; clave: string; texto: string }
@@ -11,6 +12,7 @@ export type Bloque =
   | { tipo: 'nota'; clave: string; texto: string }
   | { tipo: 'fallo'; clave: string; texto: string }
   | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
+  | { tipo: 'recuerdo'; clave: string; recuerdos: number; primero?: Primero }   // «Me acuerdo: …», antes de contestar
 
 const reloj = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 const FALLIDA = /fail|error/i
@@ -28,7 +30,7 @@ export function documentoDe(linea: ItemLinea[]): Bloque[] {
       if (u?.tipo === 'acciones') { u.titulos.push(x.titulo); u.fallidas += mala }
       else out.push({ tipo: 'acciones', clave: x.clave, titulos: [x.titulo], fallidas: mala })
     } else if (x.tipo === 'usuario') out.push({ tipo: 'pedido', clave: x.clave, texto: x.texto })
-    else if (x.tipo === 'herencia') out.push({ tipo: 'nota', clave: x.clave, texto: `Empezó con ${x.recuerdos} ${x.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} de tu mente.` })
+    else if (x.tipo === 'herencia') out.push({ tipo: 'recuerdo', clave: x.clave, recuerdos: x.recuerdos, ...(x.primero ? { primero: x.primero } : {}) })
     else if (x.tipo === 'copia') out.push({ tipo: 'nota', clave: x.clave, texto: x.texto })
     else if (x.tipo === 'aprobado') out.push({ tipo: 'nota', clave: x.clave, texto: `Aprobaste: ${x.titulo}` })
     else if (x.tipo === 'fallo') out.push({ tipo: 'fallo', clave: x.clave, texto: x.mensaje })

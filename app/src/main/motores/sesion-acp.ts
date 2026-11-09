@@ -17,7 +17,8 @@ export type EventoMotor =
   | { tipo: 'opciones'; opciones: OpcionConfig[] }
   | { tipo: 'usuario'; texto: string } | { tipo: 'fin'; motivo: string; ms: number; tokens?: { entrada: number; salida: number; pensamiento: number } } | { tipo: 'fallo'; mensaje: string } | { tipo: 'reintento'; ms: number; motivo: string } | { tipo: 'aprobado'; titulo: string; clase?: string }   // solo los emite el runtime del Taller, nunca la sesión ACP
   | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number }
-  | { tipo: 'herencia'; tokens: number; recuerdos: number }   // lo que la mente le pasó al motor antes de su primera pregunta
+  // lo que la mente le pasó al motor antes de su primera pregunta; `primero`, el recuerdo más cercano («Me acuerdo: …»)
+  | { tipo: 'herencia'; tokens: number; recuerdos: number; primero?: { texto: string; cuando: string; fuente: string } }
   | { tipo: 'aprendido'; id: string; texto: string; nuevo: boolean }   // «Aprendí: …»: lo que entró en tu mente al acabar (solo el Taller)
   | { tipo: 'olvidado'; id: string }   // el Deshacer de lo aprendido (solo el Taller)
   | { tipo: 'permiso'; titulo: string; clase?: string; concedido: boolean; ms: number }   // tu respuesta a un permiso y cuánto te esperó (solo el Taller)

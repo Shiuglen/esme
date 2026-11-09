@@ -594,7 +594,10 @@ describe('Taller', () => {
   it('el primer turno hereda lo que la mente sabe del encargo; los siguientes ya lo tienen', async () => {
     const vistos: string[] = []
     const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
-    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ context: 'el proyecto usa vitest', tokens: 812, ids: ['a', 'b'] }) }) as Response)
+    // la mente: lo que sabe del encargo y, por su id, el recuerdo más cercano (para «Me acuerdo: …»)
+    const f = vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).endsWith('/recall')
+      ? { context: 'el proyecto usa vitest', tokens: 812, ids: ['a', 'b'] }
+      : { id: 'a', text: 'El proyecto usa vitest, no jest.', source: 'mcp', ts: '2026-11-03T10:00:00' }) }) as Response)
     vi.stubGlobal('fetch', f)
     try {
       const tarea = crear(s.abrir, copiasFalsas().ops, { mente: () => ({ url: 'http://mente', token: 'tok' }) })
@@ -603,7 +606,8 @@ describe('Taller', () => {
       expect(vistos[0]).toContain('el proyecto usa vitest')
       expect(vistos[0]).toContain('Arregla el examen')
       const ev = await t!.eventos(tarea.id)
-      expect(ev.find((e) => e.tipo === 'herencia')).toMatchObject({ tipo: 'herencia', tokens: 812, recuerdos: 2 })
+      expect(ev.find((e) => e.tipo === 'herencia')).toMatchObject({ tipo: 'herencia', tokens: 812, recuerdos: 2,
+        primero: { texto: 'El proyecto usa vitest, no jest.', cuando: '2026-11-03T10:00:00', fuente: 'mcp' } })
       await t!.seguir(tarea.id, 'otra cosa')
       await esperar(tarea.id, 'lista')
       expect(vistos[1]).toBe('otra cosa')   // el segundo turno no repite la herencia

@@ -23,20 +23,22 @@ describe('un asunto abierto se lee como un documento', () => {
     const d = documentoDe([{ tipo: 'texto', clave: 'a', texto: 'Uno ' }, { tipo: 'pensamiento', clave: 'p', texto: '…' }, { tipo: 'texto', clave: 'b', texto: 'dos.' }])
     expect(d).toEqual([{ tipo: 'escrito', clave: 'a', texto: 'Uno dos.' }])
   })
-  it('lo que pasa por el camino se cuenta en una línea: la herencia de tu mente, lo que aprobaste, los fallos y el final', () => {
+  it('lo que pasa por el camino se cuenta en una línea: de qué se acuerda, lo que aprobaste, los fallos y el final', () => {
     const d = documentoDe([
       { tipo: 'herencia', clave: 'm', tokens: 300, recuerdos: 2 }, { tipo: 'aprobado', clave: 'ap', titulo: 'Guardar el borrador' },
       { tipo: 'fallo', clave: 'f', mensaje: 'Free usage limit reached' }, { tipo: 'fin', clave: 'fin', motivo: 'end_turn', ms: 94_000 },
     ])
     expect(d).toEqual([
-      { tipo: 'nota', clave: 'm', texto: 'Empezó con 2 recuerdos de tu mente.' },
+      { tipo: 'recuerdo', clave: 'm', recuerdos: 2 },
       { tipo: 'nota', clave: 'ap', texto: 'Aprobaste: Guardar el borrador' },
       { tipo: 'fallo', clave: 'f', texto: 'Free usage limit reached' },
       { tipo: 'nota', clave: 'fin', texto: 'Terminó en 1:34.' },
     ])
   })
-  it('un solo recuerdo se dice en singular', () => {
-    expect(documentoDe([{ tipo: 'herencia', clave: 'm', tokens: 10, recuerdos: 1 }])).toEqual([{ tipo: 'nota', clave: 'm', texto: 'Empezó con 1 recuerdo de tu mente.' }])
+  // «Me acuerdo: …» (P0-1): el recuerdo concreto llega con la herencia y se dice antes de la respuesta (taller/me-acuerdo.ts)
+  it('de qué se acuerda va con el recuerdo concreto, si lo trae', () => {
+    const primero = { texto: 'La web usa Next 15.', cuando: '2026-11-03T10:00:00', fuente: 'mcp' }
+    expect(documentoDe([{ tipo: 'herencia', clave: 'm', tokens: 10, recuerdos: 3, primero }])).toEqual([{ tipo: 'recuerdo', clave: 'm', recuerdos: 3, primero }])
   })
   it('un texto vacío no deja un párrafo vacío, y una línea vacía es un documento vacío', () => {
     expect(documentoDe([{ tipo: 'texto', clave: 'a', texto: '   ' }])).toEqual([])
