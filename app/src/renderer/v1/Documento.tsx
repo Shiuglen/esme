@@ -10,6 +10,7 @@ import type { ItemLinea } from '../taller/linea'
 import { asuntosDe, haceCuanto } from './asuntos'
 import { documentoDe } from './leer-documento'
 import { PreguntaRegistro } from './RegistroPrueba'
+import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
 const NOMBRE = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado', quieto: 'Quieto' } as const
 
@@ -33,7 +34,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
       <button type="button" onClick={onVolver} className="inline-flex items-center gap-1.5 justify-self-start text-[13px] text-texto-3 hover:text-texto">
         <ArrowLeft className="size-3.5" />Hoy
       </button>
-      <p className="m-0 text-[12.5px] text-texto-3">{asunto ? NOMBRE[asunto.estado] : 'Archivado'} · {t.motorNombre} · {haceCuanto(t.fin ?? t.inicio, ahora)}</p>
+      <p className="m-0 text-[12.5px] text-texto-3">{asunto ? NOMBRE[asunto.estado] : 'Archivado'} · {etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))} · {haceCuanto(t.fin ?? t.inicio, ahora)}</p>
       <h1 className="m-0 font-display text-[34px] leading-[1.12] font-normal tracking-[-0.015em] text-texto">{t.titulo}</h1>
       {/* sus etiquetas: las pone la plantilla, la orden o tú; las secciones del oficio filtran por ellas */}
       <div className="flex flex-wrap items-center gap-1.5" aria-label="Etiquetas">
@@ -95,8 +96,8 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
 
       <div className="flex items-center gap-3 rounded-4 border border-linea bg-s1 px-4 py-3 focus-within:border-acento">
         <input value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') enviar() }}
-          aria-label={trabaja ? `Corrige a ${t.motorNombre} mientras trabaja` : `Responde o encárgale algo más a ${t.motorNombre}`}
-          placeholder={trabaja ? `Corrige a ${t.motorNombre} sin parar su trabajo…` : `Responde, o encárgale algo más a ${t.motorNombre}…`}
+          aria-label={trabaja ? 'Corrige a Esme mientras trabaja' : 'Responde o encárgale algo más a Esme'}
+          placeholder={trabaja ? 'Corrige a Esme sin parar su trabajo…' : 'Responde, o encárgale algo más a Esme…'}
           className="min-w-0 flex-1 bg-transparent text-[14.5px] text-texto outline-none placeholder:text-texto-3" />
         <button type="button" onClick={enviar} disabled={!texto.trim()} aria-label="Enviar" className="grid size-8 place-items-center rounded-full bg-acento text-sobre-acento disabled:opacity-35"><ArrowUp className="size-4" /></button>
       </div>

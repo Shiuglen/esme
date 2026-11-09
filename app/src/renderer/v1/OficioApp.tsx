@@ -20,6 +20,7 @@ import { useLaboratorio } from './funciones-lab'
 import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
+import { elegibles, etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 import { Personaje } from './Personaje'
 import { ConsejoModelos } from './ConsejoModelos'
 import { intencionesLienzo, leerSintesis, type Postura, promptSintesis, resumenConsejo, type Sintesis } from './consejo-modelos'
@@ -175,9 +176,9 @@ export function OficioApp(p: PropsOficio) {
             // en todos los anchos (el panel del equipo se esconde en pantallas estrechas): sin motor, nada de lo que encargues arranca
             <div role="status" className="m-4 mb-0 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3 border border-atencion/40 bg-atencion/10 px-4 py-3 text-[13.5px] text-texto">
               {p.escritorio === false
-                ? <span className="min-w-0 flex-1">Desde el navegador todavía no se puede encargar nada: los motores y tus claves viven en la app de escritorio.</span>
+                ? <span className="min-w-0 flex-1">Desde el navegador todavía no se puede encargar nada: tu suscripción y tus claves viven en la app de escritorio.</span>
                 : <>
-                  <span className="min-w-0 flex-1">Aún no tienes ningún motor que pueda trabajar: lo que encargues no arrancará. Pega la clave de un proveedor en Ajustes, o instala un agente desde la Tienda.</span>
+                  <span className="min-w-0 flex-1">Esme aún no tiene con qué trabajar: lo que encargues no arrancará. Conecta tu suscripción de Claude o pega la clave de un proveedor en Ajustes.</span>
                   <button type="button" onClick={() => setSeccion('__ajustes')} className="shrink-0 rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Ir a Ajustes</button>
                 </>}
             </div>
@@ -451,7 +452,7 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
         {lista.map((t) => (
           <button key={t.id} type="button" onClick={() => onAbrir(t.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
             <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-[15px]">{t.titulo}</span><Etiquetas lista={t.etiquetas} /></span>
-            <span className="text-[12px] whitespace-nowrap text-texto-3">{t.motorNombre} · {haceCuanto(t.fin ?? t.inicio, ahora)}</span>
+            <span className="text-[12px] whitespace-nowrap text-texto-3">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))} · {haceCuanto(t.fin ?? t.inicio, ahora)}</span>
           </button>
         ))}
       </div>
@@ -459,14 +460,17 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
   )
 }
 
-/** Tu equipo: los motores con trabajo (en su estado más urgente) y los libres, cada uno con su aparato; y lo que sabe el oficio. */
+/** Tu equipo: con qué trabaja Esme (tu suscripción, tu cuenta o tus claves), lo ocupado en su estado más urgente y lo libre,
+ *  cada uno con su aparato; y lo que sabe el oficio. Nunca el nombre de un CLI: Esme es el harness (operador, 9-nov). */
 function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; cargados: boolean; escritorio: boolean; car: CaracterOficio }) {
   const conTrabajo = Object.values(tareas.reduce<Record<string, { id: string; nombre: string; estado: string; titulo: string }>>((acc, t) => {
-    const a = acc[t.motor]
-    if (!a || URGENCIA.indexOf(t.estado as never) < URGENCIA.indexOf(a.estado as never)) acc[t.motor] = { id: t.motor, nombre: t.motorNombre, estado: t.estado, titulo: t.titulo }
+    const p = proveedorDe(t.motor, t.modelo, t.motorNombre), a = acc[p.id]
+    if (!a || URGENCIA.indexOf(t.estado as never) < URGENCIA.indexOf(a.estado as never)) acc[p.id] = { id: p.id, nombre: p.nombre, estado: t.estado, titulo: t.titulo }
     return acc
   }, {})).sort((a, b) => URGENCIA.indexOf(a.estado as never) - URGENCIA.indexOf(b.estado as never)).slice(0, 5)
-  const libres = motores.filter((m) => m.instalado && !conTrabajo.some((c) => c.id === m.id)).slice(0, Math.max(0, 5 - conTrabajo.length))
+  // lo libre, por proveedor: si Esme trabaja con una clave de OpenRouter, «Tus claves» ya está ocupado
+  const ocupadas = new Set(tareas.filter((t) => conTrabajo.some((c) => c.id === proveedorDe(t.motor, t.modelo, t.motorNombre).id)).map((t) => t.motor))
+  const libres = elegibles(motores, { conAgentes: true }).filter((e) => !conTrabajo.some((c) => c.id === e.id) && !ocupadas.has(e.motor)).map((e) => ({ id: e.id, nombre: e.nombre })).slice(0, Math.max(0, 5 - conTrabajo.length))
   const frase = (e: string) => ({ esperando: 'te espera', error: 'no pudo', trabajando: 'trabajando', preparando: 'preparando', lista: 'terminó', parada: 'parado' } as Record<string, string>)[e] ?? e
   return (
     <aside aria-label={palabra(car, 'equipo')} className="grid min-h-0 content-start gap-5 overflow-auto border-l border-linea p-5 max-lg:hidden">
@@ -480,8 +484,8 @@ function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { pla
           </div>
         </div>
       ))}
-      {(conTrabajo.length > 0 || libres.length > 0) && <h2 className="m-0 mt-1 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Motores</h2>}
-      {cargados && !conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">{escritorio ? 'Aún no hay motores listos: pega una clave en Ajustes o instala un agente en la Tienda.' : 'Los motores trabajan desde la app de escritorio.'}</p>}
+      {(conTrabajo.length > 0 || libres.length > 0) && <h2 className="m-0 mt-1 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Con qué trabaja</h2>}
+      {cargados && !conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">{escritorio ? 'Aún no hay con qué trabajar: conecta tu suscripción de Claude o pega una clave en Ajustes.' : 'Los motores trabajan desde la app de escritorio.'}</p>}
       {conTrabajo.map((g) => (
         <div key={g.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3">
           <Aparato estado={g.estado} ancho={56} etiqueta={`${g.nombre}: ${frase(g.estado)}`} />
