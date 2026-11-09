@@ -13,6 +13,7 @@ import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
+import type { AccionesCierre } from './FinDeConversacion'
 import { asuntosDe, cuentaDe, haceCuanto, type EstadoAsunto } from './asuntos'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
@@ -81,6 +82,8 @@ export type PropsOficio = {
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
   lineas: Record<string, ItemLinea[]>; cargar(id: string): void
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
+  /** Aplicar y deshacer, abrir la carpeta o guardarla como proyecto, desde la conversación. Sin ellas, se decide en el Taller. */
+  acciones?: AccionesCierre
   /** Lo que te necesita de fuera de las tareas (tus proyectos), arriba en Hoy. Recibe cómo ir a la sección de una vista
    *  (null si este oficio no la tiene). Sin él, Hoy es solo de las tareas. */
   avisos?: (irA: (vista: string) => (() => void) | null) => React.ReactNode
@@ -225,7 +228,7 @@ export function OficioApp(p: PropsOficio) {
                 onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
-              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />
+              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />
             // recién empezada desde la caja, la tarea tarda un instante en llegar de la lista del Taller
             : seccion === '__doc' && doc ? <p className="m-0 px-8 py-8 text-[14px] text-texto-3">Abriendo la conversación…</p>
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
