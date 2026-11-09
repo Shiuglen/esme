@@ -12,7 +12,7 @@ import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
-import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, tomarIr } from './interfaz'
+import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, primerUso, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
@@ -27,7 +27,7 @@ import { intencionesLienzo, leerSintesis, type Postura, promptSintesis, resumenC
 import type { Intencion } from './lienzo/modelo'
 import { CARACTER_ESME, palabra, type CaracterOficio } from './caracter-oficio'
 import { vocablo } from '../lib/vocabulario'
-import { fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
+import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
@@ -236,7 +236,8 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
     return () => clearTimeout(k)
   }, [p.tareas])
   const gesto = gestoDe({ vivo: p.vivo, teNecesita: p.cuenta.teNecesita, celebrando: celebrada !== null })
-  const frase = fraseDe(gesto, { ...p.cuenta, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length)
+  const [confianza] = useState(() => conoceAEsme(primerUso(), Date.now()))   // el humor, a la semana de conocerla
+  const frase = fraseDe(gesto, { ...p.cuenta, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length, confianza)
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)

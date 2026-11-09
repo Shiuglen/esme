@@ -5,18 +5,23 @@
 // tocar la original. Y el oficio viste la piel: la misma Esme, otra app. Puro.
 import type { Piel } from '../tinta/piel'
 import { FORMAS_PERSONAJE, type PersonajeForma } from './Personaje'
+import { idiomaActual, vocablo, type Clave, type Idioma } from '../lib/vocabulario'
 
 export type LetraOficio = 'editorial' | 'tecnica' | 'mixta'
 export type DensidadOficio = 'compacta' | 'comoda' | 'amplia'
 export type MovimientoOficio = 'sobrio' | 'vivo'
 export type Miembro = { id: string; nombre: string; rol: string; caracter: string }
 /** Las palabras que la app sabe cambiar, con la de Esme. */
-export const PALABRAS = {
-  // los de casa salen del glosario (lib/vocabulario.ts, 9-nov): una palabra por concepto en toda la app
-  hoy: 'Inicio', tarea: 'tarea', tareas: 'tareas', asunto: 'tarea', asuntos: 'tareas', equipo: 'Tus agentes',
-  'te-necesita': 'Te necesita', 'en-marcha': 'Trabajando', terminado: 'Terminadas hoy', quieto: 'Paradas', encargar: 'Empezar', memoria: 'Lo que sabe',
-} as const
-export type Palabra = keyof typeof PALABRAS
+// los de casa salen del glosario (lib/vocabulario.ts, 9-nov): una palabra por concepto en toda la app, y en los dos idiomas
+const CLAVE_DE = {
+  hoy: 'inicio', tarea: 'tarea', tareas: 'tareasMinuscula', asunto: 'tarea', asuntos: 'tareasMinuscula', equipo: 'tusAgentes',
+  'te-necesita': 'teNecesita', 'en-marcha': 'trabajando', terminado: 'terminadasHoy', quieto: 'parada', encargar: 'empezar', memoria: 'loQueSabe',
+} as const satisfies Record<string, Clave>
+export type Palabra = keyof typeof CLAVE_DE
+/** La palabra de casa (la de Esme, sin la plantilla), en el idioma elegido. */
+export const palabraDeCasa = (p: Palabra, idioma: Idioma = idiomaActual()): string => vocablo(CLAVE_DE[p], idioma)
+/** Las palabras que una plantilla puede cambiar, con la de casa en español (para validar y para el taller de la plantilla). */
+export const PALABRAS = Object.fromEntries(Object.keys(CLAVE_DE).map((k) => [k, palabraDeCasa(k as Palabra, 'es')])) as Readonly<Record<Palabra, string>>
 export type CaracterOficio = {
   letra: LetraOficio; densidad: DensidadOficio; movimiento: MovimientoOficio
   sonido: { paleta: string | null }
@@ -72,7 +77,7 @@ export function leerCaracter(x: unknown): { caracter: CaracterOficio; errores: s
 }
 
 /** Cómo se dice una palabra en este oficio (la de la plantilla, o si no la cambia, la de Esme). */
-export const palabra = (c: CaracterOficio, p: Palabra): string => c.vocabulario[p] ?? PALABRAS[p]
+export const palabra = (c: CaracterOficio, p: Palabra): string => c.vocabulario[p] ?? palabraDeCasa(p)
 
 /** La capa del usuario: lo que dice, manda; null quita (una palabra vuelve a la de Esme, un miembro sale); lo que no vale se ignora. */
 export type CapaCaracter = {

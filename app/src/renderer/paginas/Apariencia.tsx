@@ -11,6 +11,7 @@ import { PIEZAS, type Hueco, type Piezas } from '../tinta/piezas'
 import { Aparato } from '../taller/Aparato'
 import { guardarInterfaz, leerInterfaz, pedirIr, type Interfaz } from '../v1/interfaz'
 import { useLaboratorio, verSelectorInterfaz } from '../v1/funciones-lab'
+import { guardarIdioma, useIdioma, type Idioma } from '../lib/vocabulario'
 import { TintaVista } from '../marca/PuntoVista'
 import { AlPulsar, BordeTrabajo, Saludo } from '../tinta/PiezasVivas'
 import { probarSonido } from '../tinta/sonido'
@@ -258,6 +259,7 @@ function Pidesela({ pieles }: { pieles: Pieles }) {
 export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tema): void; pieles: Pieles }) {
   const p = pieles.actual
   const lab = useLaboratorio()
+  const idioma = useIdioma()
   useEffect(() => { for (const id of Object.keys(LETRAS) as LetraId[]) void cargarLetra(id) }, [])   // para ver cada letra en su muestra
   const cambia = (cambio: Partial<Piel>, ensayo = false) => {
     const nueva: Piel = { ...p, ...cambio, nombre: PIELES_CASA.some((c) => c.nombre === p.nombre) ? `${p.nombre} a tu manera` : p.nombre }
@@ -294,6 +296,8 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
             <button type="button" onClick={() => { guardarInterfaz('oficio'); pedirIr('__plantilla') }} className="justify-self-start text-sm text-acento underline underline-offset-4">Personalizar este espacio…</button>
           )}
           <Segmentado<Tema> etiqueta="Día o noche" valor={tema} onCambio={onTema} opciones={[['noche', 'Noche'], ['dia', 'Día']]} />
+          {/* el inglés cubre por ahora el glosario (la barra, las pestañas, los estados y los botones): se prueba en el laboratorio antes de ofrecerlo */}
+          {lab && <Segmentado<Idioma> etiqueta="Idioma: por ahora solo la barra, las pestañas, los estados y los botones" valor={idioma} onCambio={guardarIdioma} opciones={[['es', 'Español'], ['en', 'English']]} />}
           <button type="button" onClick={pieles.deshacer} disabled={!pieles.puedeDeshacer} title="Deshacer el último cambio de diseño"
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea px-3 text-[12.5px] text-texto-2 hover:text-texto disabled:opacity-35"><Undo2 className="size-3.5" />Deshacer</button>
           <button type="button" onClick={pieles.rehacer} disabled={!pieles.puedeRehacer} title="Rehacer"
