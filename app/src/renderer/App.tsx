@@ -339,8 +339,11 @@ export function App() {
   // copia aislada de ella; sin ella, en una carpeta nueva y vacía.
   const [carpetaTrabajo, setCarpetaTrabajo] = useCarpetaDeTrabajo()
   const carpetaOficio = { ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }
-  const encargar = async (t: string, etiquetas?: string[]): Promise<ResultadoEncargo> => {
-    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo)
+  // `motor`: el proveedor elegido junto a la caja de Inicio. `callado`: la conversación se abre ahí mismo, así que el aviso
+  // de «ya trabaja» sobra (los fallos sí se dicen, también en la propia caja).
+  const encargar = async (t: string, etiquetas?: string[], motor?: string, callado = false): Promise<ResultadoEncargo> => {
+    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo, motor)
+    if (callado) return r
     if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', action: { label: 'Ver', onClick: () => ir('taller') } })
     else toast.error(r.error || 'No se pudo encargar.')
     return r
@@ -430,7 +433,7 @@ export function App() {
           capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
           yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} motoresCargados={tl.motoresCargados} escritorio={bridge.mode() !== 'web'} vivo={estadoEsme !== 'reposo'}
-          onEncargar={encargar} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onResponder={tl.responder} abierta={focoTaller}
+          onEncargar={encargar} onEmpezar={(t, motor) => encargar(t, undefined, motor, true)} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
