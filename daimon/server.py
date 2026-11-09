@@ -419,7 +419,7 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         except ErrPuerta as e:
             return JSONResponse({"error": str(e)}, 400)
         texto = f"{x['por']} terminó el encargo del equipo «{x['titulo']}»: {x['resumen']}"
-        await locked(remember_tool)(home, texto, "taller", f"equipo:{m['id']}" if equipo else "taller")
+        await locked(remember_event)(home, texto, "taller", f"equipo:{m['id']}" if equipo else "taller")
         bus.publish({"type": "taller:encargo-hecho", "id": x["id"], "quien": x["por"]})
         return JSONResponse(x)
 
