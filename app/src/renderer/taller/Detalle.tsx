@@ -32,6 +32,7 @@ import { BarrasActividad } from './Micrografica'
 import { VENTANA, ventanaDe, visiblesDe } from './ventana'
 import type { ResultadoParlamento, Rol } from '../lib/bridge'
 import type { Relevo } from '../../main/taller/parlamento'
+import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
 /** La puerta del parlamento: tres oficios se pasan el testigo, tú eliges qué motor lleva cada uno
  *  (pre-llenado con los que sí pueden). Los relevos entran a la fila como tareas reales y el
@@ -231,7 +232,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-texto-3">
           <PastillaEstado estado={t.estado} />
-          <span className="text-[12.5px] text-texto-2">{t.motorNombre}</span>
+          <span className="text-[12.5px] text-texto-2">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}</span>
           {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode').map((o) => (
             <SelectorOpcion key={o.id} o={o} onCambiar={(v) => onConfigurar(o.id, v)} className={o.id === 'model' ? 'max-w-[210px]' : 'max-w-[150px]'} />
           ))}
