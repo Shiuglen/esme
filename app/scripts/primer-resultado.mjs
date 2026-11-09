@@ -6,8 +6,8 @@
 //   xvfb-run -a node scripts/primer-resultado.mjs <app> [carpeta|sin-carpeta]
 //
 //   <app>: el ejecutable empaquetado (dist/linux-unpacked/esme) o el main/index.js de un `electron-vite build --outDir`.
-//   carpeta (por defecto): la persona tiene una carpeta de trabajo y la elige cuando Esme se la pide.
-//   sin-carpeta: no tiene ninguna a mano y acepta la tarea que no necesita ficheros.
+//   carpeta (por defecto): la persona tiene una carpeta de trabajo y la elige; la tarea de muestra pasa a leerla.
+//   sin-carpeta: no tiene ninguna a mano y encarga la tarea de muestra tal cual (no necesita ficheros).
 //
 // El motor es de mentira (scripts/primer-resultado-agente.mjs, como `opencode` en el PATH): contesta al momento, así lo
 // medido es la app y el recorrido, no el modelo. Con FALSO_MS se le puede dar la lentitud de uno de verdad.
@@ -88,7 +88,8 @@ const hasta = async (expr, ms, que) => {
   throw new Error(`no llegó: ${que}`)
 }
 const textoVisible = (re) => `${re}.test(document.body.innerText)`
-const palabrasDelDialogo = () => evaluar(`(document.querySelector('[role=dialog]')?.innerText ?? document.body.innerText).split(/\\s+/).filter(Boolean).length`)
+// Lo que la persona lee: el texto del diálogo y la tarea escrita en su caja (el valor de un textarea no sale en innerText).
+const palabrasDelDialogo = () => evaluar(`[(document.querySelector('[role=dialog]')?.innerText ?? document.body.innerText), ...[...document.querySelectorAll('textarea')].map((t) => t.value)].join(' ').split(/\\s+/).filter(Boolean).length`)
 // Pulsa el botón cuyo texto encaja (como lo haría la persona), y apunta lo que le cuesta: leer lo nuevo y decidir.
 const pulsar = async (re, que, { leer = 0, extra = 0 } = {}) => {
   const ok = await evaluar(`(() => { const re = ${re}; const b = [...document.querySelectorAll('button')].find((b) => !b.disabled && re.test(b.innerText.trim())); if (!b) return false; b.click(); return true })()`)
@@ -119,18 +120,19 @@ try {
   await esperar(`[...document.querySelectorAll('button')].some((b) => /^Encargar/.test(b.innerText.trim()))`, 30_000, 'el botón de encargar (los motores)')
 
   const leerTarea = await palabrasDelDialogo()
-  const pideCarpeta = await evaluar(`!!document.querySelector('[role=note]')`)
-  if (pideCarpeta && escenario === 'carpeta') {
+  // 9-nov (P0-3 del replanteo): la tarea de muestra no necesita carpeta. Si vuelve a pedirla antes de encargar (un aviso,
+  // otra tarea que elegir), la medida cae: eran dos avisos, dos «Elegir carpeta…» y cinco salidas.
+  if (await evaluar(`!!document.querySelector('[role=note]')`)) throw new Error('la tarea de muestra pide carpeta antes de encargarla')
+  if (escenario === 'carpeta') {
     // El diálogo de carpetas es del sistema: aquí se elige como lo hace la app al volver de él.
     await pulsar(/^Elegir carpeta/, 'elegir la carpeta de trabajo', { leer: leerTarea, extra: KLM.elegirCarpeta })
     await evaluar(`localStorage.setItem('esme:taller:carpeta', ${JSON.stringify(JSON.stringify(obra))}); window.dispatchEvent(new CustomEvent('esme:carpeta-de-trabajo', { detail: ${JSON.stringify(obra)} })); true`)
     await esperar(textoVisible(/obra-calle-mayor/), 5_000, 'la carpeta elegida')
-    await pulsar(/^Encargar$/, 'encargar')
-  } else if (pideCarpeta) {
-    await pulsar(/^Mejor, una tarea sin ficheros/, 'cambiar a una tarea sin ficheros', { leer: leerTarea })
-    await pulsar(/^Encargar$/, 'encargar', { leer: 25 })
+    // Con carpeta, la muestra sin tocar pasa sola a leer tus ficheros: la persona la vuelve a leer (18 palabras) y encarga.
+    await esperar(`/ficheros de esta carpeta/.test(document.querySelector('textarea')?.value ?? '')`, 3_000, 'la tarea que lee la carpeta')
+    await pulsar(/^Encargar$/, 'encargar', { leer: 18 })
   } else {
-    await pulsar(/^Encargar/, 'encargar', { leer: leerTarea })
+    await pulsar(/^Encargar$/, 'encargar', { leer: leerTarea })
   }
 
   // Lo que se mide: si la respuesta se ve sin hacer nada más. Si no, la persona tiene que ir a buscarla.
