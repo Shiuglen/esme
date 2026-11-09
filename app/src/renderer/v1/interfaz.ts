@@ -49,3 +49,8 @@ export const guardarCapa = (plantilla: string, capa: CapaPlantilla) => guardar(`
 /** Pedir abrir una vista de Oficio desde fuera (Ajustes › Apariencia). OficioApp la toma y la limpia. */
 export const pedirIr = (seccion: string) => { try { localStorage.setItem('esme:ir', seccion) } catch { /* sin almacén */ } try { dispatchEvent(new Event(EVENTO_INTERFAZ)) } catch { /* fuera de una ventana */ } }
 export const tomarIr = (): string | null => { try { const v = localStorage.getItem('esme:ir'); if (v) localStorage.removeItem('esme:ir'); return v } catch { return null } }
+
+// «Funciones de laboratorio» (9-nov): lo que aún no sirve a quien llega se aparca detrás de este interruptor, apagado
+// por defecto. Nada se borra: quien lo enciende en Ajustes › Sistema lo vuelve a ver todo. Qué se aparca: funciones-lab.ts.
+export const leerLaboratorio = (): boolean => leer('esme:laboratorio') === 'si'
+export const guardarLaboratorio = (encendido: boolean) => guardar('esme:laboratorio', encendido ? 'si' : 'no')

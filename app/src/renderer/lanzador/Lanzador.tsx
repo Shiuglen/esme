@@ -12,6 +12,7 @@ import { explicarFallo, modeloInicial, ordenMotores } from '../panels/motor'
 import type { PermisoPedido } from '../lib/bridge'
 import { BrainClient, type Memory } from '../lib/brain'
 import { cn } from '../lib/cn'
+import { MENTE } from '../lib/estado-mente'
 import { haceCuanto } from '../paginas/diario'
 import { sinMarkdown } from '../lib/texto-plano'
 import { PuntoVista } from '../marca/PuntoVista'
@@ -130,9 +131,9 @@ export function Lanzador() {
                 {!recuerdos.length && (
                   <li className="grid gap-2 py-3">
                     <p className="m-0 text-[13px] text-texto-3">
-                      {!cerebro.current ? 'Tu mente está apagada: no puedo buscar en lo que aún no recuerda.' : texto.trim() ? 'Nada con ese significado.' : 'Escribe y Esme busca por significado, no por palabras.'}
+                      {!cerebro.current ? `${MENTE.apagado.titulo}: ahora no puedo buscar en tus recuerdos.` : texto.trim() ? 'Nada con ese significado.' : 'Escribe y Esme busca por significado, no por palabras.'}
                     </p>
-                    {!cerebro.current && <p className="m-0 text-[12px] text-texto-3">Enciéndela en Esme y vuelve a buscar.</p>}
+                    {!cerebro.current && <p className="m-0 text-[12px] text-texto-3">{MENTE.apagado.texto}</p>}
                   </li>
                 )}
               </motion.ol>
