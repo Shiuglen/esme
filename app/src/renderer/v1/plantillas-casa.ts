@@ -6,6 +6,7 @@
 import type { Oficio } from './oficio'
 import type { ComandoPlantilla, TareaPlantilla } from './orden'
 import type { CaracterOficio } from './caracter-oficio'
+import { TAREA_SIN_FICHEROS } from './arranque-logica'
 
 /** Un recuerdo de partida (forma del kit, `core/paquetes/recuerdos.ts`): id, texto de una línea y, si quieres, su tipo. */
 export type RecuerdoPlantilla = { id: string; texto: string; tipo?: 'nota' | 'decision' | 'preferencia' }
@@ -89,7 +90,8 @@ export const PLANTILLAS_CASA: PlantillaCasa[] = [
       tasks: [{ id: 'resumen', title: 'Qué me perdí hoy', prompt: 'Cuéntame en cinco frases qué ha pasado hoy en mi equipo y qué me espera.' }],
       commands: [{ id: 'resumen', title: 'Qué me perdí hoy', task: 'resumen' }] },
     settings: { rumbo: 'Ayudarme en lo que pida, con lo que ya sabes de mí.' },
-    success: { task: 'Mira los ficheros de mi carpeta de trabajo y dime en cinco frases de qué va el proyecto y qué harías primero.' },
+    // La muestra no necesita carpeta; si eliges una, la bienvenida la cambia por la que lee tus ficheros (arranque-logica).
+    success: { task: TAREA_SIN_FICHEROS },
     oficio: { secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'proyectos', nombre: 'Proyectos', vista: 'esme.proyectos' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
       { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }], ordenes: ['resumen'] },
     caracter: { letra: 'mixta', densidad: 'comoda', movimiento: 'vivo', sonido: { paleta: null }, vocabulario: {},
