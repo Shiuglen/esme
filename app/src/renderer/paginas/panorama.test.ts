@@ -23,7 +23,7 @@ describe('el panorama de tu mente para Esme', () => {
   })
   it('el Taller: lo que trabaja, lo que espera y lo listo para revisar', () => {
     const p = panoramaDe(null, [tarea({}), tarea({ id: 'b', estado: 'esperando' }), tarea({ id: 'c', estado: 'lista', titulo: 'modo oscuro' })], AHORA)
-    expect(p).toMatch(/Taller: 1 trabajando \(Qwen Code: «tests»\), 1 esperando tu permiso, 1 listas para revisar/)
+    expect(p).toMatch(/Tareas: 1 trabajando \(Qwen Code: «tests»\), 1 esperando tu permiso, 1 listas para revisar/)
   })
   it('sin cerebro ni tareas, no inventa nada', () => {
     expect(panoramaDe(null, [], AHORA)).toBe('')

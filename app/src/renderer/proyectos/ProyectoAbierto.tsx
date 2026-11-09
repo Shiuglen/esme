@@ -188,7 +188,7 @@ function AsuntoFila({ a, e, ahora, onElegir, onTaller, onTraer, onReintentar, on
           {botones.map((b, i) => (
             <button key={b.que} type="button" onClick={() => b.que === 'taller' ? onTaller(b.tarea) : b.que === 'traer' ? onTraer(b.hilo) : b.que === 'reintentar' ? onReintentar(b.hilo) : onCerrar()}
               className={cn('rounded-full px-3.5 py-1 text-[13px]', i === 0 ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>
-              {b.que === 'taller' ? 'Abrir en el Taller' : b.que === 'traer' ? 'Traer a casa' : b.que === 'reintentar' ? 'Reintentar' : 'Darlo por hecho'}
+              {b.que === 'taller' ? 'Abrir en Tareas' : b.que === 'traer' ? 'Traer a casa' : b.que === 'reintentar' ? 'Reintentar' : 'Darlo por hecho'}
             </button>
           ))}
         </div>
@@ -228,7 +228,7 @@ function HiloNuevo({ e, onCrear, onCancelar }: {
     <div className="grid gap-3 rounded-4 border border-linea bg-s1 p-4">
       <input value={titulo} onChange={(x) => setTitulo(x.target.value)} aria-label="Título del hilo" placeholder="Qué consigue, empezando por el verbo: «Arreglar el login en Safari»"
         className="rounded-3 border border-linea bg-fondo px-3 py-2 text-[14px] text-texto outline-none placeholder:text-texto-3 focus:border-acento" />
-      <textarea value={encargo} onChange={(x) => setEncargo(x.target.value)} rows={4} aria-label="El encargo" placeholder="El encargo entero: qué tiene que hacer, cómo sabrá que acabó y qué no debe tocar."
+      <textarea value={encargo} onChange={(x) => setEncargo(x.target.value)} rows={4} aria-label="La tarea" placeholder="La tarea entera: qué tiene que hacer, cómo sabrá que acabó y qué no debe tocar."
         className="rounded-3 border border-linea bg-fondo px-3 py-2 text-[14px] leading-relaxed text-texto outline-none placeholder:text-texto-3 focus:border-acento" />
       {e.orden.length > 0 && (
         <div className="grid gap-1.5">

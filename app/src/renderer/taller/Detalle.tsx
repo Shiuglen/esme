@@ -87,7 +87,7 @@ function ParlamentoPuerta({ oficios, candidatos, onArmar }: { oficios: Rol[]; ca
             </p>
           </div>
         )}
-        {!a && cierre.acta && <p className="mt-1 text-texto-3">El resumen quedó guardado (actas-parlamento.jsonl), pero sin la firma a la vista.</p>}
+        {!a && cierre.acta && <p className="mt-1 text-texto-3">El resumen quedó guardado, pero sin la firma a la vista.</p>}
         <div className="mt-2">
           <button type="button" disabled={armando} onClick={() => void armar()} title="Los mismos pasos vuelven a por la tarea con más información (lo anterior queda firmado)"
             className="inline-flex h-7 items-center gap-1.5 rounded-full border border-linea px-3 text-[12px] text-texto-2 hover:bg-s2 hover:text-texto disabled:opacity-50">

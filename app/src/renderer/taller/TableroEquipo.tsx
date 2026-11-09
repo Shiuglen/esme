@@ -27,8 +27,8 @@ export function TableroEquipo({ tablero, recargar, arrancar }: {
     // primero se reserva (si otro se adelantó, el equipo lo dice), luego se arranca
     const r = await bridge.equipo.recoger(e.id)
     if (!r.ok) { toast.error(r.error); recargar(); return }
-    if (await arrancar(e)) toast('Encargo recogido', { description: 'Está en marcha en tu Taller; al terminar, el equipo sabrá cómo acabó.' })
-    else toast.error('Lo recogiste, pero la tarea no arrancó: elige un motor y vuelve a intentarlo desde aquí.')
+    if (await arrancar(e)) toast('Tarea recogida', { description: 'Está en marcha en tus Tareas; al terminar, el equipo sabrá cómo acabó.' })
+    else toast.error('Lo recogiste, pero la tarea no arrancó: elige una IA y vuelve a intentarlo desde aquí.')
     recargar()
   }
   if (!tablero.pendientes.length && !tablero.en_marcha.length && !tablero.hechos.length) return null
@@ -36,7 +36,7 @@ export function TableroEquipo({ tablero, recargar, arrancar }: {
     <section aria-label="Tablero del equipo" className="mt-5 grid gap-3">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-[13px] font-medium text-texto">Tablero del equipo</span>
-        <span className="text-[12px] text-texto-3">Lo recoges tú y lo haces con tus motores; nadie más lo coge.</span>
+        <span className="text-[12px] text-texto-3">Lo recoges tú y lo haces con tus IAs; nadie más lo coge.</span>
       </div>
       {tablero.pendientes.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">

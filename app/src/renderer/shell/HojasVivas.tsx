@@ -44,7 +44,7 @@ export function HojasVivas({ tareas, onVer }: { tareas: TareaTaller[]; onVer: (i
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="m-0 text-[13px] leading-[17px] font-medium text-texto">
-                    {h.motivo === 'error' ? 'Se cayó el motor' : 'La tarea está lista'}
+                    {h.motivo === 'error' ? 'Se cayó la IA' : 'La tarea está lista'}
                   </p>
                   <p className="m-0 truncate text-[12px] text-texto-3">{encargoDe(h.tarea)}</p>
                 </div>

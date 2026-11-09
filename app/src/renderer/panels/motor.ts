@@ -10,11 +10,11 @@ export function ordenMotores(ps: ProviderView[], ultimo: string | null): Provide
 }
 
 export function explicarFallo(mensaje: string, motor: string): string {
-  if (/fetch failed|ECONNREFUSED|ENOTFOUND|network|Failed to fetch/i.test(mensaje)) return `${motor} no responde. Elige otro motor arriba o arráncalo.`
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|network|Failed to fetch/i.test(mensaje)) return `${motor} no responde. Elige otra IA arriba o vuelve a probar en un momento.`
   if (/\b401\b|unauthori[sz]ed|invalid api key|incorrect api key/i.test(mensaje)) return `${motor} rechaza la clave. Revísala en ${DONDE_CLAVES}.`
   if (/insufficient credits|never purchased credits|\b402\b|payment required/i.test(mensaje)) return `Ese modelo de ${motor} es de pago y tu cuenta no tiene saldo. Elige uno gratis (los que acaban en «:free») arriba, o añade saldo en ${motor}.`
-  if (/free-models-per-day/i.test(mensaje)) return `Se acabaron por hoy las peticiones gratis de ${motor}: vuelven mañana. Con 10 $ de saldo en OpenRouter pasan a ser 1000 al día, o elige otro motor arriba.`
-  if (/\b429\b|rate limit/i.test(mensaje)) return `${motor} pide esperar un poco (límite de uso). Prueba en un momento o elige otro motor.`
+  if (/free-models-per-day/i.test(mensaje)) return `Se acabaron por hoy las peticiones gratis de ${motor}: vuelven mañana. Con 10 $ de saldo en OpenRouter pasan a ser 1000 al día, o elige otra IA arriba.`
+  if (/\b429\b|rate limit/i.test(mensaje)) return `${motor} pide esperar un poco (límite de uso). Prueba en un momento o elige otra IA.`
   return mensaje
 }
 

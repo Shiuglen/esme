@@ -29,14 +29,14 @@ describe('un asunto abierto se lee como un documento', () => {
       { tipo: 'fallo', clave: 'f', mensaje: 'Free usage limit reached' }, { tipo: 'fin', clave: 'fin', motivo: 'end_turn', ms: 94_000 },
     ])
     expect(d).toEqual([
-      { tipo: 'nota', clave: 'm', texto: 'Empezó con 2 recuerdos de tu mente.' },
+      { tipo: 'nota', clave: 'm', texto: 'Empezó con 2 recuerdos de tu memoria.' },
       { tipo: 'nota', clave: 'ap', texto: 'Aprobaste: Guardar el borrador' },
       { tipo: 'fallo', clave: 'f', texto: 'Free usage limit reached' },
       { tipo: 'nota', clave: 'fin', texto: 'Terminó en 1:34.' },
     ])
   })
   it('un solo recuerdo se dice en singular', () => {
-    expect(documentoDe([{ tipo: 'herencia', clave: 'm', tokens: 10, recuerdos: 1 }])).toEqual([{ tipo: 'nota', clave: 'm', texto: 'Empezó con 1 recuerdo de tu mente.' }])
+    expect(documentoDe([{ tipo: 'herencia', clave: 'm', tokens: 10, recuerdos: 1 }])).toEqual([{ tipo: 'nota', clave: 'm', texto: 'Empezó con 1 recuerdo de tu memoria.' }])
   })
   it('un texto vacío no deja un párrafo vacío, y una línea vacía es un documento vacío', () => {
     expect(documentoDe([{ tipo: 'texto', clave: 'a', texto: '   ' }])).toEqual([])

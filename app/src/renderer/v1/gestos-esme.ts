@@ -27,7 +27,7 @@ const FRASES: Record<Gesto, ((c: Cuentas) => string)[]> = {
     (c) => `Trabajo en ${n(c.enMarcha, 'cosa', 'cosas')}. Tú sigue con lo tuyo.`,
     (c) => `${n(c.enMarcha, 'cosa', 'cosas')} en marcha. Puedes pedir otra.`,
     (c) => `Con ${n(c.enMarcha, 'cosa', 'cosas')} entre manos. Cabe una más.`,
-    (c) => `${c.enMarcha === 1 ? 'Una tarea' : `${c.enMarcha} tareas`} en el Taller. Sin prisa, sin pausa.`,
+    (c) => `${c.enMarcha === 1 ? 'Una tarea' : `${c.enMarcha} tareas`} en marcha. Sin prisa, sin pausa.`,
   ],
   asoma: [
     (c) => `Psst: ${c.teNecesita} ${c.teNecesita === 1 ? 'cosa espera' : 'cosas esperan'} tu sí.`,

@@ -11,7 +11,7 @@ export function panoramaDe(atlas: Atlas | null, tareas: TareaTaller[], ahora = D
   if (atlas?.clusters.length) {
     const temas = [...atlas.clusters].sort((a, b) => b.size - a.size).slice(0, 10)
       .map((c) => `${c.label} (${c.size}${c.terms?.length ? `; ${c.terms.slice(0, 3).join(', ')}` : ''})`)
-    lineas.push(`Temas de su mente, del más grande al más pequeño: ${temas.join(', ')}.`)
+    lineas.push(`Temas de su memoria, del más grande al más pequeño: ${temas.join(', ')}.`)
     const hoy = new Date(ahora); hoy.setHours(0, 0, 0, 0)
     const porTema = new Map<number, number>(); let n = 0
     for (const p of atlas.points) { const ms = p.ts ? Date.parse(p.ts) : NaN; if (ms >= hoy.getTime() && ms <= ahora) { n++; porTema.set(p.cluster, (porTema.get(p.cluster) ?? 0) + 1) } }
@@ -29,7 +29,7 @@ export function panoramaDe(atlas: Atlas | null, tareas: TareaTaller[], ahora = D
       trab.length ? `${trab.length} trabajando (${trab.slice(0, 3).map((t) => `${nombreIA(t)}: «${recorta(t.titulo, 40)}»`).join('; ')})` : '',
       esp ? `${esp} esperando tu permiso` : '', listas ? `${listas} listas para revisar` : '',
     ].filter(Boolean)
-    if (partes.length) lineas.push(`Taller: ${partes.join(', ')}.`)
+    if (partes.length) lineas.push(`Tareas: ${partes.join(', ')}.`)
   }
   return lineas.join('\n')
 }

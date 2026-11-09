@@ -28,7 +28,7 @@ describe('la plantilla lo transforma todo: letra, densidad, movimiento, sonido, 
     expect(palabra(c, 'tarea')).toBe('expediente')
     expect(palabra(c, 'tareas')).toBe('expedientes')
     expect(palabra(c, 'hoy')).toBe('Juzgado de guardia')
-    expect(palabra(c, 'equipo')).toBe('Tu equipo')
+    expect(palabra(c, 'equipo')).toBe('Tus agentes')
     expect(palabra(CARACTER_ESME, 'tarea')).toBe('tarea')
   })
 })

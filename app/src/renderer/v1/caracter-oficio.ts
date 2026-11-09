@@ -12,8 +12,9 @@ export type MovimientoOficio = 'sobrio' | 'vivo'
 export type Miembro = { id: string; nombre: string; rol: string; caracter: string }
 /** Las palabras que la app sabe cambiar, con la de Esme. */
 export const PALABRAS = {
-  hoy: 'Hoy', tarea: 'tarea', tareas: 'tareas', asunto: 'asunto', asuntos: 'asuntos', equipo: 'Tu equipo',
-  'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado hoy', quieto: 'Quieto', encargar: 'Encargar', memoria: 'Lo que sabe',
+  // los de casa salen del glosario (lib/vocabulario.ts, 9-nov): una palabra por concepto en toda la app
+  hoy: 'Inicio', tarea: 'tarea', tareas: 'tareas', asunto: 'tarea', asuntos: 'tareas', equipo: 'Tus agentes',
+  'te-necesita': 'Te necesita', 'en-marcha': 'Trabajando', terminado: 'Terminadas hoy', quieto: 'Paradas', encargar: 'Empezar', memoria: 'Lo que sabe',
 } as const
 export type Palabra = keyof typeof PALABRAS
 export type CaracterOficio = {

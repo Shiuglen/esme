@@ -77,7 +77,7 @@ export function clienteMente(): ClienteCerebro | null {
 /** La misma forma de respuesta que la app: o el dato, o el motivo. */
 export async function datoWeb<T>(f: (c: ClienteCerebro) => Promise<T>): Promise<{ ok: true; dato: T } | { ok: false; error: string }> {
   const c = clienteMente()
-  if (!c) return { ok: false, error: 'No hay conexión con la mente.' }
+  if (!c) return { ok: false, error: 'No hay conexión con la memoria.' }
   try { return { ok: true, dato: await f(c) } }
   catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
 }

@@ -118,7 +118,7 @@ export function leerReintento(ms: number, motivo: string): { tipo: 'espera' | 'c
   const causa = corte < 0 ? motivo : motivo.slice(0, corte), accion = corte < 0 ? '' : motivo.slice(corte + 3).replace(/#gratis\b/g, '')
   if (ms > 0) {
     const s = Math.round(ms / 1000)
-    const titulo = accion === 'abro sesión nueva' ? `Se cerró la sesión del motor: abro otra en ${s} s`
+    const titulo = accion === 'abro sesión nueva' ? `Se cerró la sesión de la IA: abro otra en ${s} s`
       : LIMITE.test(causa) ? `El proveedor limita las peticiones: lo reintento en ${s} s` : `El proveedor falló: lo reintento en ${s} s`
     return { tipo: 'espera', titulo, detalle: causa }
   }

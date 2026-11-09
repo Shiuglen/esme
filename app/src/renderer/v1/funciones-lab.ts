@@ -30,7 +30,7 @@ const AJUSTES: readonly { id: PestanaAjustes; texto: string; lab?: true }[] = [
   { id: 'apariencia', texto: 'Apariencia' },
   { id: 'plan', texto: 'Tu plan' },
   { id: 'sistema', texto: 'Sistema' },
-  { id: 'espejo', texto: 'Espejo', lab: true },
+  { id: 'espejo', texto: 'Analizar un programa', lab: true },
 ]
 export const pestanasAjustes = (lab: boolean) => AJUSTES.filter((p) => lab || !p.lab)
 export const pestanaAjustesVisible = (elegida: PestanaAjustes, lab: boolean): PestanaAjustes =>
