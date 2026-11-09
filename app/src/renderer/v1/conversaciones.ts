@@ -6,6 +6,7 @@
 // que se elige junto a la caja (proveedores y suscripciones, nunca programas: main/motores/proveedor-persona.ts).
 import type { TareaTaller } from '../lib/bridge'
 import { elegibles, etiqueta } from '../../main/motores/proveedor-persona'
+import { porAplicar } from './asuntos'
 
 /** Lo que empezaste tú. Las piezas internas de una arena, un parlamento o el consejo no son conversaciones. */
 export const esConversacion = (t: Pick<TareaTaller, 'arena' | 'rol' | 'etiquetas'>): boolean =>
@@ -22,7 +23,7 @@ const ultimaVez = (t: TareaTaller): number => Math.max(t.inicio, t.fin ?? 0, t.a
 function estadoDe(t: TareaTaller): EstadoConversacion {
   if (t.estado === 'esperando') return 'te-necesita'
   if (t.estado === 'error') return 'te-necesita'   // un fallo que otro proveedor ya siguió no sale: la fila es la del relevo
-  if (t.estado === 'lista' && t.cambios?.ficheros && !t.aplicada) return 'te-necesita'
+  if (porAplicar(t)) return 'te-necesita'   // sin carpeta, lo escrito ya está en la suya: no espera nada
   if (t.estado === 'trabajando' || t.estado === 'preparando') return 'trabajando'
   return null
 }

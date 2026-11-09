@@ -24,7 +24,11 @@ const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTalle
 const TAREAS: TareaTaller[] = [
   t({ id: 'a', titulo: 'Contestación al expediente 214/26', estado: 'esperando', motor: 'esme', motorNombre: 'Esme', inicio: AHORA - 4 * MIN,
     etiquetas: ['escrito', 'expediente-214-26'], permiso: { titulo: 'Guardar el borrador en escritos/214-26-contestacion.docx', opciones: [{ id: 'si', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Siempre', tipo: 'allow_always' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }] } }),
-  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, cambios: { ficheros: 1, mas: 48, menos: 0, lista: [] }, etiquetas: ['escrito', 'martin'] }),
+  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, carpeta: '/home/ana/despacho', copia: { id: 'cb', ruta: '/copias/cb', rama: null, base: 'x', repo: null, destino: '/home/ana/despacho' },
+    cambios: { ficheros: 1, mas: 48, menos: 0, lista: [{ ruta: 'escritos/burofax-martin.docx', mas: 48, menos: 0, binario: false }] }, etiquetas: ['escrito', 'martin'] }),
+  // sin carpeta: lo que escribió está en su carpeta nueva (?pieza=oficio&abrir=n)
+  t({ id: 'n', titulo: 'Plan de la mudanza del despacho', estado: 'lista', fin: AHORA - 30 * MIN, copia: { id: 'cn', ruta: '/copias/cn', rama: null, base: 'x', repo: null, destino: null },
+    cambios: { ficheros: 2, mas: 64, menos: 0, lista: [{ ruta: 'plan-mudanza.md', mas: 52, menos: 0, binario: false }, { ruta: 'cajas.csv', mas: 12, menos: 0, binario: false }] } }),
   t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN }),
   t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
   t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
@@ -47,6 +51,10 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'texto', clave: 't1', texto: 'Listo: el burofax está en escritos/burofax-martin.docx, con la póliza, la fecha del siniestro y el plazo de 40 días para contestar.' },
   { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 52_000 },
   { tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'los burofax del despacho van firmados por Laura Pérez, no por el titular.', nuevo: true, deshecho: false },
+], n: [   // sin carpeta: lo escrito queda en su carpeta nueva (?pieza=oficio&abrir=n)
+  { tipo: 'usuario', clave: 'u', texto: 'Haz un plan para mudar el despacho en dos semanas, con una lista de cajas por sala.' },
+  { tipo: 'texto', clave: 't1', texto: 'Hecho: el plan va en **plan-mudanza.md**, por días, y la lista de cajas por sala en **cajas.csv**. La semana 1 es archivo y biblioteca; la 2, despachos y servidores.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 41_000 },
 ] }
 
 const PROPUESTA_SIMULADA = JSON.stringify({
@@ -79,10 +87,20 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
     await new Promise((r) => setTimeout(r, 400))
     return q.get('encargo') === 'falla' ? { ok: false, error: SIN_MOTOR_TALLER } : { ok: true, id: 'lab', titulo: texto.slice(0, 60), agente: 'Qwen Code' }
   }
+  // aplicar y deshacer de mentira, para ver el final de la conversación cambiar (?pieza=oficio&abrir=b)
+  const [tareas, setTareas] = useState(TAREAS)
+  const marcar = (id: string, aplicada: TareaTaller['aplicada']) => setTareas((v) => v.map((x) => x.id === id ? { ...x, aplicada } : x))
+  const espera = () => new Promise((r) => setTimeout(r, 350))
+  const accionesLab = {
+    aplicar: async (id: string) => { await espera(); marcar(id, { cuando: Date.now(), modo: 'carpeta', ficheros: tareas.find((x) => x.id === id)?.cambios?.ficheros ?? 0 }); return true },
+    deshacer: async (id: string) => { await espera(); marcar(id, undefined); return true },
+    exportar: async (id: string) => { await espera(); marcar(id, { cuando: Date.now(), modo: 'exportada', ficheros: 2, destino: '/home/ana/Documentos/plan-de-la-mudanza' }); return true },
+    abrir: () => {},
+  }
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}} onOlvidarAprendido={async () => {}}
         capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
