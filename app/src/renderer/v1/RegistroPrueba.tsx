@@ -1,11 +1,12 @@
 // El interruptor del registro local de la prueba de la v1 (main/registro-prueba.ts). Apagado hasta que el probador lo
-// enciende: en la bienvenida (CasillaRegistro) o en Ajustes › Sistema (RegistroPrueba). No enseña cuántos días lleva
-// ni si pasa la puerta: verlo cambiaría lo que se mide. Eso lo lee operador con scripts/puerta_v1.py.
+// enciende: en su primera tarea, mientras llega el resultado (PreguntaRegistro), o en Ajustes › Sistema (RegistroPrueba).
+// No enseña cuántos días lleva ni si pasa la puerta: verlo cambiaría lo que se mide. Eso lo lee operador con scripts/puerta_v1.py.
 import { FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { bridge, type EstadoRegistro } from '../lib/bridge'
-import { ADONDE_VA, QUE_APUNTA, QUE_NO_APUNTA, frasePrueba } from './registro-prueba'
+import { ADONDE_VA, QUE_APUNTA, QUE_NO_APUNTA, frasePrueba, preguntarRegistro } from './registro-prueba'
+import { guardarRegistroRespondido, leerRegistroRespondido } from './interfaz'
 
 function useRegistro() {
   const [e, setE] = useState<EstadoRegistro | null>(null)
@@ -14,18 +15,24 @@ function useRegistro() {
   return { e, poner }
 }
 
-/** La casilla de la bienvenida: una línea y su porqué. Solo en la app de escritorio (en la web no hay registro). */
-export function CasillaRegistro() {
+/**
+ * La pregunta, en la tarea: se ve mientras el motor trabaja (ese rato se espera de todos modos) y una sola vez. Al
+ * encenderlo o al decir «Ahora no» queda contestada; lo demás está en Ajustes › Sistema. Solo en la app de escritorio.
+ */
+export function PreguntaRegistro() {
   const { e, poner } = useRegistro()
-  if (!e || bridge.mode() !== 'electron') return null
+  const [respondida, setRespondida] = useState(leerRegistroRespondido)
+  if (bridge.mode() !== 'electron' || !preguntarRegistro(e, respondida)) return null
+  const contestar = async (si: boolean) => { guardarRegistroRespondido(); setRespondida(true); if (si) await poner(true) }
   return (
-    <label className="flex max-w-[60ch] cursor-pointer items-start gap-3 rounded-4 border border-linea p-4 text-left">
-      <input type="checkbox" checked={e.activo} onChange={(x) => void poner(x.target.checked)} className="mt-1 size-4 shrink-0 accent-acento" />
-      <span className="grid gap-1">
-        <span className="text-[14px] text-texto">Ayudar a medir la prueba: apuntar en este ordenador lo que hago con Esme</span>
-        <span className="text-[12.5px] leading-snug text-texto-3">{QUE_APUNTA} {QUE_NO_APUNTA} {ADONDE_VA}</span>
-      </span>
-    </label>
+    <section aria-label="Ayudar a medir la prueba" className="grid gap-3 rounded-4 border border-linea p-4">
+      <p className="m-0 text-[14px] text-texto">¿Nos ayudas a medir la prueba? Esme apuntaría en este ordenador lo que haces con ella.</p>
+      <p className="m-0 max-w-[62ch] text-[12.5px] leading-snug text-texto-3">{QUE_APUNTA} {QUE_NO_APUNTA} {ADONDE_VA}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => void contestar(true)} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Sí, apuntarlo</button>
+        <button type="button" onClick={() => void contestar(false)} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto hover:bg-s2">Ahora no</button>
+      </div>
+    </section>
   )
 }
 
