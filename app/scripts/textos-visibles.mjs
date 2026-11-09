@@ -21,7 +21,7 @@ export const PALABRAS_VIEJAS = [
   { re: /\btienda\b/iu, usa: 'Extensiones' },
   { re: /(?<!\p{L})mente(?!\p{L})/iu, usa: 'memoria' },
   { re: /\bcerebro\b/iu, usa: 'memoria' },
-  { re: /\bpiel(es)?\b/iu, usa: 'diseño' },
+  { re: /\b[Pp]iel(es)?\b/u, usa: 'diseño' },   // en mayúsculas es el prefijo de los códigos viejos (ESME-PIEL-), que se siguen leyendo
   { re: /\basuntos?\b/iu, usa: 'tarea' },
   { re: /\bencargos?\b|\bencargar\b/iu, usa: 'tarea / Empezar' },
   { re: /\boficios?\b/iu, usa: 'espacio' },

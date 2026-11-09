@@ -52,7 +52,7 @@ export function exportarPlantilla(base: PlantillaCasa, capa: CapaPlantilla, vali
     if (!tarea) problemas.push(`la orden «${id}» no es un comando de esta plantilla`)
     else problemas.push(...problemasDeOrden(tarea).map((p) => `la orden «${id}»: ${p}`))
   }
-  if (e.lienzo) problemas.push(...validaLienzo(e.lienzo).map((p) => `el lienzo de partida: ${p}`))
+  if (e.lienzo) problemas.push(...validaLienzo(e.lienzo).map((p) => `la pizarra de partida: ${p}`))
   if (problemas.length) return { ok: false, problemas }
   // el manifiesto para publicar es forma del kit: la forma de Esme en la muesca (`personaje`) es una extensión de la app
   // que el kit aún no tiene (falta su clave de carácter), así que no viaja en el paquete hasta que el kit la soporte.

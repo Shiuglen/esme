@@ -43,14 +43,14 @@ export function Portada({ sitio = { izquierda: 240, abajo: 24, cabecera: 28 }, v
   }, [conectado, estadoMente, atlas, recuerdos])
   // cuentavitas: cada vitral es una puerta que le pregunta directamente a tu mente
   const vitrales: Array<{ texto: string; pregunta: string | null }> = conectado ? [
-    { texto: `${contados.temas} temas vivos`, pregunta: 'Muéstrame los temas de mi mente con sus recuerdos principales' },
+    { texto: `${contados.temas} temas vivos`, pregunta: 'Muéstrame los temas de mi memoria con sus recuerdos principales' },
     { texto: `${contados.grafito} en grafito`, pregunta: contados.grafito > 0 ? 'Muéstrame los recuerdos en grafito que aún no confirmo, de los más recientes primero' : null },
-    { texto: `${(recuerdos ?? contados.pts).toLocaleString('es')} recuerdos`, pregunta: '¿Qué sabe mi mente de lo más reciente?' },
+    { texto: `${(recuerdos ?? contados.pts).toLocaleString('es')} recuerdos`, pregunta: '¿Qué sabe mi memoria de lo más reciente?' },
   ] : []
   // «¿Qué me perdí hoy?» no gasta IA: lo cuenta el diario al instante (y desde ahí se le puede pedir más a Esme)
   const [alDia, setAlDia] = useState(false)
   const diario = useMemo(() => { const ahora = Date.now(); return alDia ? diarioDe({ tareas, atlas, desde: ahora - 864e5, ahora }) : [] }, [alDia, tareas, atlas])
-  const rituales = ['¿Qué me perdí hoy?', '¿Qué es lo más importante en mi mente ahora?', 'Continúa la última tarea del taller']
+  const rituales = ['¿Qué me perdí hoy?', '¿Qué es lo más importante en mi memoria ahora?', 'Continúa la última tarea']
 
   return (
     <div aria-hidden={!visible} inert={!visible}

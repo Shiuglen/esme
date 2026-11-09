@@ -24,7 +24,7 @@ export class BrainError extends Error {}
 export class BrainClient {
   /** Todo lo que puede fallar se falla igual: con el mismo error, para que la ventana sepa qué enseñar. */
   private async via<T>(f: () => Promise<T>): Promise<T> {
-    try { return await f() } catch (e) { throw e instanceof BrainError ? e : new BrainError(e instanceof Error ? e.message : 'la mente no respondió') }
+    try { return await f() } catch (e) { throw e instanceof BrainError ? e : new BrainError(e instanceof Error ? e.message : 'la memoria no respondió') }
   }
 
   health() { return this.via(() => bridge.mente.salud()) }

@@ -28,7 +28,7 @@ export function documentoDe(linea: ItemLinea[]): Bloque[] {
       if (u?.tipo === 'acciones') { u.titulos.push(x.titulo); u.fallidas += mala }
       else out.push({ tipo: 'acciones', clave: x.clave, titulos: [x.titulo], fallidas: mala })
     } else if (x.tipo === 'usuario') out.push({ tipo: 'pedido', clave: x.clave, texto: x.texto })
-    else if (x.tipo === 'herencia') out.push({ tipo: 'nota', clave: x.clave, texto: `Empezó con ${x.recuerdos} ${x.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} de tu mente.` })
+    else if (x.tipo === 'herencia') out.push({ tipo: 'nota', clave: x.clave, texto: `Empezó con ${x.recuerdos} ${x.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} de tu memoria.` })
     else if (x.tipo === 'copia') out.push({ tipo: 'nota', clave: x.clave, texto: x.texto })
     else if (x.tipo === 'aprobado') out.push({ tipo: 'nota', clave: x.clave, texto: `Aprobaste: ${x.titulo}` })
     else if (x.tipo === 'fallo') out.push({ tipo: 'fallo', clave: x.clave, texto: x.mensaje })

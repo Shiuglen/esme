@@ -83,7 +83,7 @@ export function ChatPanel(props: { brain: BrainClient | null; onAjustes?(): void
         try { if ((await bridge.models(p.id)).length) { setProvider(p.id); return } } catch { /* no responde: el siguiente */ }
       }
       setProvider(ps[0]?.id ?? '')
-      setAviso({ texto: 'Ningún motor responde ahora. Sin motor no hay conversación: puedes hablar con uno de tus agentes o conectar un modelo.', accion: 'Conectar un motor', onAccion: () => props.onAjustes?.() })
+      setAviso({ texto: 'Ninguna IA responde ahora. Sin una IA no hay conversación: conecta tu suscripción, pega una clave o habla con uno de tus agentes.', accion: 'Conectar una IA', onAccion: () => props.onAjustes?.() })
     })
   }, [])
   useEffect(() => {
@@ -93,7 +93,7 @@ export function ChatPanel(props: { brain: BrainClient | null; onAjustes?(): void
     const nombre = providers.find((p) => p.id === provider)?.label ?? provider
     bridge.models(provider).then((m) => {
       setModels(m)
-      if (!m.length) { setAviso({ texto: `${nombre} no tiene modelos disponibles. Elige otro motor arriba.` }); return }
+      if (!m.length) { setAviso({ texto: `${nombre} no tiene modelos disponibles. Elige otra IA arriba.` }); return }
       const def = providers.find((p) => p.id === provider)?.defaultModel
       let recordado: string | null = null
       try { recordado = localStorage.getItem(`esme:modelo:${provider}`) } catch { /* sin almacenamiento */ }
@@ -128,7 +128,7 @@ export function ChatPanel(props: { brain: BrainClient | null; onAjustes?(): void
       try { guardado = localStorage.getItem(`esme:memoria-a:${provider}`) } catch { /* sin almacenamiento */ }
       if (guardado) permiso = guardado === 'si'
       else if (!porVoz) {
-        permiso = confirm(`${current?.label ?? provider} puede retener datos. ¿Le envías tu memoria cuando preguntes? (Se recuerda para este motor; lo cambias en la conversación.)`)
+        permiso = confirm(`${current?.label ?? provider} puede retener datos. ¿Le envías tu memoria cuando preguntes? (Se recuerda para esta IA; lo cambias en la conversación.)`)
         try { localStorage.setItem(`esme:memoria-a:${provider}`, permiso ? 'si' : 'no') } catch { /* sin almacenamiento */ }
       }
     }
@@ -360,7 +360,7 @@ function Cita({ id, n, brain, onCite }: { id: string; n: number; brain: BrainCli
         className="aurora-borde inline-flex h-6 items-center rounded-full bg-memoria-velo px-2.5 text-xs font-medium text-memoria transition-opacity hover:opacity-80">recuerdo {n}</button>
       {abierta && (
         <span role="tooltip" className="hoja absolute bottom-8 left-0 z-30 grid w-[320px] gap-1 rounded-3 border border-linea p-3 text-left shadow-xl backdrop-blur-xl">
-          <span className="text-[11px] text-texto-3">{m ? `${m.kind} · ${fecha}` : m === null ? 'No lo encuentro en tu mente' : 'Recordando…'}</span>
+          <span className="text-[11px] text-texto-3">{m ? `${m.kind} · ${fecha}` : m === null ? 'No lo encuentro en tu memoria' : 'Recordando…'}</span>
           {m && <span className="text-[13px] leading-snug text-texto">{recorta(m.text, 260)}</span>}
         </span>
       )}

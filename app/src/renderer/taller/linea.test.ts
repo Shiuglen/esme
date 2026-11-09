@@ -121,7 +121,7 @@ describe('reintentos', () => {
   })
   it('una espera dice qué espera: el límite, la sesión que se cerró o un fallo del proveedor', () => {
     expect(leerReintento(20000, 'Rate limit exceeded')).toEqual({ tipo: 'espera', titulo: 'El proveedor limita las peticiones: lo reintento en 20 s', detalle: 'Rate limit exceeded' })
-    expect(leerReintento(4000, 'session closed · abro sesión nueva')).toEqual({ tipo: 'espera', titulo: 'Se cerró la sesión del motor: abro otra en 4 s', detalle: 'session closed' })
+    expect(leerReintento(4000, 'session closed · abro sesión nueva')).toEqual({ tipo: 'espera', titulo: 'Se cerró la sesión de la IA: abro otra en 4 s', detalle: 'session closed' })
     expect(leerReintento(8000, 'Internal error')).toEqual({ tipo: 'espera', titulo: 'El proveedor falló: lo reintento en 8 s', detalle: 'Internal error' })
   })
   it('con 0 ms no es una espera: es un cambio de camino, y se lee lo que hizo (sin el #gratis) con su motivo debajo', () => {

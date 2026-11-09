@@ -30,7 +30,7 @@ export function Espejo() {
       const d = await bridge.mente.espejo(limpio, motivo.trim())
       setEstado({ fase: 'hecho', ruta: limpio, texto: d.texto ?? '', cuentas: cuentasDe(d) })
     } catch (e) {
-      setEstado({ fase: 'error', mensaje: e instanceof Error ? e.message : 'el espejo falló' })
+      setEstado({ fase: 'error', mensaje: e instanceof Error ? e.message : 'el análisis falló' })
     }
   }
 
@@ -53,7 +53,7 @@ export function Espejo() {
           <ScanSearch className="size-4" strokeWidth={1.5} />Entender un programa
         </h3>
         <p className="m-0 text-[13px] text-texto-2">
-          Le pasa el programa a REA y lo que vio queda en tu mente: los módulos, las funciones, la
+          Le pasa el programa a REA y lo que vio queda en tu memoria: los módulos, las funciones, la
           superficie (los canales IPC y las ventanas) o, si es un binario, sus segmentos, sus
           procedimientos y sus cadenas — y, lo más importante, <strong>lo que no se pudo ver</strong>.
           Luego puedes preguntarle por él a cualquier IA que trabaje contigo.
@@ -107,7 +107,7 @@ export function Espejo() {
 
       <p className="m-0 flex items-start gap-2 text-[12px] text-texto-2">
         <ShieldAlert className="mt-px size-3.5 shrink-0" strokeWidth={1.5} />
-        El espejo no limita: mira lo que le pases —una app, un binario, un paquete, un .asar— y
+        El análisis no limita: mira lo que le pases —una app, un binario, un paquete, un .asar— y
         guarda el motivo con el que se miró. Tarda (un minuto o más: REA lo lee entero) y come
         memoria: si la máquina está justa, espera en vez de llevarte por delante el escritorio.
       </p>
