@@ -27,8 +27,8 @@ export function Forja({ t }: { t: TareaTaller }) {
     setX({ ...x, instalada: true })
   }
   return (
-    <section aria-label="La Forja" className="mx-5 mt-3 grid gap-2 rounded-3 border border-acento/35 bg-[color-mix(in_oklab,var(--acento)_7%,transparent)] p-3.5">
-      <p className="m-0 flex items-center gap-2 text-[13px] font-medium text-texto"><Hammer className="size-4 text-acento" strokeWidth={1.75} />La Forja · herramienta «{x.slug}»</p>
+    <section aria-label="Crear una herramienta" className="mx-5 mt-3 grid gap-2 rounded-3 border border-acento/35 bg-[color-mix(in_oklab,var(--acento)_7%,transparent)] p-3.5">
+      <p className="m-0 flex items-center gap-2 text-[13px] font-medium text-texto"><Hammer className="size-4 text-acento" strokeWidth={1.75} />Crear una herramienta · «{x.slug}»</p>
       <p className="m-0 text-[12.5px] leading-5 text-texto-2">{x.necesidad}</p>
       {x.avisos.map((a) => <p key={a} className="m-0 flex items-center gap-1.5 text-[12px] text-atencion"><AlertTriangle className="size-3.5" strokeWidth={2} />{a} Revisa el código antes de instalarla.</p>)}
       {acciones && (
@@ -42,7 +42,7 @@ export function Forja({ t }: { t: TareaTaller }) {
           {probando ? 'Arrancándola…' : 'Ver qué hace (sin instalarla)'}
         </button>
       )}
-      {x.instalada ? <p className="m-0 flex items-center gap-1.5 text-[12.5px] text-exito"><Check className="size-3.5" strokeWidth={2.25} />Instalada: está en Tienda › Herramientas.</p>
+      {x.instalada ? <p className="m-0 flex items-center gap-1.5 text-[12.5px] text-exito"><Check className="size-3.5" strokeWidth={2.25} />Instalada: está en Extensiones › Conectores.</p>
         : <button type="button" disabled={t.estado !== 'lista' || !x.listo || instalando} onClick={() => void instalar()}
             className="h-8 w-fit rounded-full bg-acento px-4 text-[12.5px] font-medium text-sobre-acento disabled:opacity-40">
             {instalando ? 'Instalando y probando…' : t.estado !== 'lista' ? 'Se podrá instalar cuando el agente termine' : !x.listo ? 'El agente no dejó herramienta.py' : 'Instalar como herramienta'}

@@ -9,6 +9,7 @@ import { cn } from '../lib/cn'
 import { PastillaEstado } from './FilaMotor'
 import type { ItemLinea } from './linea'
 import { activa, duracion } from './vista'
+import { nombreIA } from '../lib/nombre-ia'
 
 const modelo = (t: TareaTaller) => t.modelo?.replace(/^[^/]+\//, '').replace(/\s*free$/i, '').trim() || t.motorNombre
 
@@ -38,7 +39,7 @@ export function Arena({ tareas, actual, lineas, ahora, onVer, onQuedarme, onCarg
                   <PastillaEstado estado={t.estado} />
                 </div>
                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-texto-3">
-                  {t.motorNombre}
+                  {nombreIA(t)}
                   {t.rol && <span className="rounded-full border border-linea-fuerte/60 px-1.5 py-px text-[11px]">{t.rol}</span>}
                 </p>
                 <div className="mt-2 flex items-baseline gap-3 tabular-nums">

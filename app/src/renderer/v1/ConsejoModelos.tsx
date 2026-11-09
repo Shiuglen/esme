@@ -4,6 +4,7 @@
 import { Markdown } from '../chat/Markdown'
 import { Personaje } from './Personaje'
 import { type Postura, resumenConsejo, type Sintesis } from './consejo-modelos'
+import { nombreIA } from '../lib/nombre-ia'
 
 const PUNTO: Record<Postura['estado'], string> = { respondio: 'var(--exito)', fallo: 'var(--atencion)', tarde: 'var(--acento)' }
 const DICE: Record<Postura['estado'], string> = { respondio: 'respondió', fallo: 'no pudo', tarde: 'tardó' }
@@ -14,11 +15,11 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
   // si el consejo no pudo ni lanzarse, se dice por qué (el error del Taller); mientras pregunta, no se avisa de que no hay nadie
   const aviso = p.error ?? (p.cargando && !p.posturas.length ? null : resumen.aviso)
   return (
-    <div className="flex h-full flex-col gap-5 overflow-y-auto p-6" aria-label="Consejo de modelos">
+    <div className="flex h-full flex-col gap-5 overflow-y-auto p-6" aria-label="Comparar IAs">
       <header className="flex items-start gap-3">
         <div className="mt-1 size-6 shrink-0"><Personaje gesto={p.cargando ? 'respira' : 'quieta'} /></div>
         <div className="min-w-0 flex-1">
-          <p className="m-0 text-[12px] uppercase tracking-wide text-texto-3">Consejo sobre</p>
+          <p className="m-0 text-[12px] uppercase tracking-wide text-texto-3">Comparar sobre</p>
           <h2 className="m-0 text-[18px] leading-snug text-texto">{p.pregunta}</h2>
         </div>
         {p.onCerrar && <button type="button" onClick={p.onCerrar} className="rounded-3 border border-linea px-2 py-1 text-[13px] text-texto-2 hover:text-texto">Cerrar</button>}
@@ -27,14 +28,14 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
       {aviso && <p className="m-0 rounded-3 border border-linea bg-superficie px-3 py-2 text-[13.5px] text-texto-2" role="note">{aviso}</p>}
 
       {p.cargando && !p.posturas.length
-        ? <p className="m-0 text-[14px] text-texto-2">Preguntando a tus motores…</p>
+        ? <p className="m-0 text-[14px] text-texto-2">Preguntando a tus IAs…</p>
         : (
           <section aria-label="Las posturas" className={`grid gap-3 ${p.posturas.length > 1 ? 'sm:grid-cols-2 xl:grid-cols-3' : ''}`}>
             {p.posturas.map((v) => (
-              <article key={v.motor} aria-label={v.motorNombre} className="flex flex-col gap-2 rounded-4 border border-linea bg-superficie p-3">
+              <article key={v.motor} aria-label={nombreIA(v)} className="flex flex-col gap-2 rounded-4 border border-linea bg-superficie p-3">
                 <div className="flex items-center gap-2">
                   <span className="size-2 shrink-0 rounded-full" style={{ background: PUNTO[v.estado] }} aria-hidden />
-                  <span className="truncate text-[14px] font-medium text-texto">{v.motorNombre}</span>
+                  <span className="truncate text-[14px] font-medium text-texto">{nombreIA(v)}</span>
                   <span className="ml-auto text-[11.5px] uppercase tracking-wide text-texto-3">{DICE[v.estado]}</span>
                 </div>
                 {v.estado === 'respondio'
@@ -68,7 +69,7 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
 
       {p.onLienzo && listas.length > 0 && (
         <div className="flex">
-          <button type="button" onClick={p.onLienzo} className="rounded-3 border border-linea px-3 py-2 text-[13.5px] text-texto hover:border-acento">Dejar el consejo en el Lienzo</button>
+          <button type="button" onClick={p.onLienzo} className="rounded-3 border border-linea px-3 py-2 text-[13.5px] text-texto hover:border-acento">Dejar la comparación en la pizarra</button>
         </div>
       )}
     </div>

@@ -11,6 +11,7 @@ import { giroSello } from '../marca/sello'
 import { barrasDe, ESTADOS, actividadAhora, activa, duracion, explicarError, silencioMs } from './vista'
 import { nombreDeModelo } from '../lib/modelos'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
+import { nombreIA } from '../lib/nombre-ia'
 
 const SILENCIO_AVISO = 25_000
 // la cara de cada tarea dice en qué está (agentfaces)
@@ -54,7 +55,7 @@ export function FilaMotor({ t, login = '', ahora, inicioTurno, haciendo, elegida
   // Métricas que hablan: las que no dicen nada salen de la fila; si nada habla, una sola línea de espera.
   const metricas = [
     // el radar del error, a la vista sin abrir nada: si hay 0, la reencarnación no tiene a dónde ir
-    ...(t.estado === 'error' && radar !== undefined ? [{ nombre: 'Motores listos', valor: radar > 0 ? String(radar) : 'Ninguno' }] : []),
+    ...(t.estado === 'error' && radar !== undefined ? [{ nombre: 'IAs listas', valor: radar > 0 ? String(radar) : 'Ninguno' }] : []),
     { nombre: 'Herramientas', valor: t.herramientas > 0 ? String(t.herramientas) : null },
     { nombre: tokens ? 'Tokens' : '', valor: tokens ? fmtTokens(tokens) : null },
     { nombre: t.uso.coste ? 'Coste' : '', valor: t.uso.coste ? coste(t.uso.coste)! : null },
@@ -73,7 +74,7 @@ export function FilaMotor({ t, login = '', ahora, inicioTurno, haciendo, elegida
   return (
     <div role="button" tabIndex={0} onClick={() => onElegir(t.id)} onPointerEnter={() => onResaltar(t.id)} onPointerLeave={() => onResaltar(null)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onElegir(t.id) } }}
-      aria-pressed={elegida} aria-label={`${t.motorNombre}: ${t.titulo}. ${ESTADOS[t.estado].texto}.`}
+      aria-pressed={elegida} aria-label={`${nombreIA(t)}: ${t.titulo}. ${ESTADOS[t.estado].texto}.`}
       className={cn('halo group/card relative w-full overflow-hidden rounded-3 border border-linea/70 bg-s1/40 px-4 text-left outline-none hover:border-linea-fuerte', plegada ? 'py-2' : 'pt-3 pb-2.5', ' transition-[transform,background-color] duration-300 ease-salida',
         elegida ? 'aurora-borde bg-s2/40' : resaltada && '-translate-y-px')}>
       <span aria-hidden className={cn('absolute inset-y-3 left-0 w-[2px] rounded-full',
@@ -81,21 +82,21 @@ export function FilaMotor({ t, login = '', ahora, inicioTurno, haciendo, elegida
         (t.estado === 'lista' || t.estado === 'parada' || t.estado === 'preparando') && 'bg-linea-fuerte/60')} />
       {/* Las acciones rápidas flotan sobre la esquina superior derecha al pasar el foco: no reservan sitio, no empujan la fila */}
       <div className="pointer-events-none absolute right-2.5 top-2 flex items-center gap-1.5 opacity-0 transition-opacity duration-200 group-hover/card:pointer-events-auto group-hover/card:opacity-100 group-focus-within/card:pointer-events-auto group-focus-within/card:opacity-100">
-        {t.estado === 'error' && <AccionRapida icono={RefreshCcw} texto="Reencarna" onClick={onReencarnar} />}
+        {t.estado === 'error' && <AccionRapida icono={RefreshCcw} texto="Reintentar" onClick={onReencarnar} />}
         {t.estado === 'lista' && <AccionRapida icono={Check} texto="Aplica" onClick={onAplicar} tono="vx" />}
         {enMarcha && <AccionRapida icono={Square} texto="Parar" onClick={onParar} />}
       </div>
       <div className="flex items-center gap-2">
         <TintaVista motor={t.motor} px={plegada ? 22 : 30} estado={tintaDeTarea(t.estado)} />
         <span className="shrink-0 whitespace-nowrap text-[13px] font-medium text-texto">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}</span>
-        {t.rol && <span title="Su oficio en la arena" className="shrink-0 whitespace-nowrap rounded-full border border-linea-fuerte/60 px-1.5 py-px text-[12px] text-texto-3">{t.rol}</span>}
-        {t.objetivo && objetivo && <span title="El objetivo de tu rumbo al que sirve" className="inline-flex h-5 max-w-[180px] shrink-0 items-center gap-1 rounded-full border border-acento/40 px-1.5 text-[12px] text-acento">
+        {t.rol && <span title="Su papel al comparar" className="shrink-0 whitespace-nowrap rounded-full border border-linea-fuerte/60 px-1.5 py-px text-[12px] text-texto-3">{t.rol}</span>}
+        {t.objetivo && objetivo && <span title="El objetivo al que sirve" className="inline-flex h-5 max-w-[180px] shrink-0 items-center gap-1 rounded-full border border-acento/40 px-1.5 text-[12px] text-acento">
           <Target className="size-3 shrink-0" strokeWidth={1.75} /><span className="truncate">{objetivo}</span>
         </span>}
         {t.modelo && <span className="min-w-0 truncate text-[12px] text-texto-3" title={t.modelo}>{modeloCorto(t.modelo)}</span>}
         <PastillaEstado estado={t.estado} />
         {t.aplicada && <Sello lado={16} giro={giroSello(t.id)} titulo="Aprobada por ti" />}
-        {t.arena && <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-linea px-1.5 text-[11px] text-texto-3" title="Compite en una arena"><Swords className="size-3" strokeWidth={1.75} />arena</span>}
+        {t.arena && <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-linea px-1.5 text-[11px] text-texto-3" title="Se compara con otras IAs"><Swords className="size-3" strokeWidth={1.75} />comparar</span>}
         <span className={cn('ml-auto font-display leading-none font-light tabular-nums', plegada ? 'text-[18px]' : 'text-[26px]', enMarcha ? 'text-texto' : 'text-texto-2')}>{grande}</span>
       </div>
       <div className="mt-1.5 flex items-center gap-3">

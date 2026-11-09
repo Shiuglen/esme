@@ -15,6 +15,7 @@ import { PanelConsejo } from './Consejo'
 import { aDondeVolver, fraseVuelta, turnos as turnosDe, type Turno } from './turnos'
 import { Sello } from '../marca/SelloVista'
 import { giroSello } from '../marca/sello'
+import { nombreIA } from '../lib/nombre-ia'
 
 const MAX_LINEAS = 400
 const ancla = (ruta: string) => `fichero-${ruta.replace(/[^a-zA-Z0-9]/g, '-')}`
@@ -56,7 +57,7 @@ export function Revision({ t, linea, acciones }: { t: TareaTaller; linea: ItemLi
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {resumen && (
           <section className="rounded-3 border border-linea bg-s1/60 px-4 py-3">
-            <h3 className="mb-1 text-xs text-texto-3">Lo que dice {t.motorNombre}</h3>
+            <h3 className="mb-1 text-xs text-texto-3">Lo que dice {nombreIA(t)}</h3>
             <div className="text-[13.5px] leading-[21px] text-texto"><Markdown texto={resumen} /></div>
           </section>
         )}

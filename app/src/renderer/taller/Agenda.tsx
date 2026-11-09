@@ -42,7 +42,7 @@ export function Agenda({ lista, nombreDe }: { lista: ProgramadoVisto[]; nombreDe
                 className="grid size-7 place-items-center rounded-full text-texto-3 hover:bg-s2 hover:text-texto">
                 {p.activo ? <Pause className="size-3.5" strokeWidth={1.75} /> : <Play className="size-3.5" strokeWidth={1.75} />}
               </button>
-              <button type="button" onClick={() => void bridge.taller.quitarProgramado(p.id).then(fallo)} aria-label="Quitar de la agenda"
+              <button type="button" onClick={() => void bridge.taller.quitarProgramado(p.id).then(fallo)} aria-label="Quitar de las programadas"
                 className="grid size-7 place-items-center rounded-full text-texto-3 hover:bg-s2 hover:text-peligro"><X className="size-3.5" /></button>
             </motion.li>
           ))}
