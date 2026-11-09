@@ -19,19 +19,21 @@ writeFileSync(entrada, `
 import { leePaquete } from ${JSON.stringify(join(kit, 'core/paquetes/manifiesto.ts'))}
 import { problemasDelLienzo } from ${JSON.stringify(join(kit, 'core/paquetes/lienzo.ts'))}
 import { PLANTILLAS_CASA, manifiestoDe } from ${JSON.stringify(join(app, 'src/renderer/v1/plantillas-casa.ts'))}
+import { PLANTILLAS_APARCADAS } from ${JSON.stringify(join(app, 'src/renderer/v1/plantillas-aparcadas.ts'))}
 import { aCanvas } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/json-canvas.ts'))}
 import { LIENZO_EJEMPLO } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/ejemplo.ts'))}
 import { LIENZO_VACIO } from ${JSON.stringify(join(app, 'src/renderer/v1/lienzo/modelo.ts'))}
 import { hacerlaMia, exportarPlantilla } from ${JSON.stringify(join(app, 'src/renderer/v1/taller-plantilla.ts'))}
 let mal = 0
-for (const p of PLANTILLAS_CASA) {
+// la de serie y las aparcadas (9-nov): las aparcadas son el punto de partida de las oficiales de la Tienda
+for (const p of [...PLANTILLAS_CASA, ...PLANTILLAS_APARCADAS]) {
   const r = leePaquete(manifiestoDe(p))
   console.log((r.ok ? 'VALE    ' : 'NO VALE ') + p.id + (r.ok ? '' : '\\n   ' + r.errores.join('\\n   ')) + (r.avisos?.length ? '\\n   avisos: ' + r.avisos.join(' | ') : ''))
   if (!r.ok) mal++
 }
 // «Publicar»: una plantilla hecha mía (con una capa) y exportada como paquete tiene que pasar el validador del kit
 {
-  const despacho = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.despacho')
+  const despacho = PLANTILLAS_APARCADAS.find((p) => p.id === 'esme.casa.despacho')
   const mia = hacerlaMia(despacho, { caracter: { densidad: 'compacta', personaje: 'luz' }, oficio: { ordenes: ['burofax'] } }, 'ana')
   const exp = exportarPlantilla(mia, {}, () => [])
   if (!exp.ok) { console.log('NO VALE paquete: exportar la hecha mía\\n   ' + exp.problemas.join('\\n   ')); mal++ }
