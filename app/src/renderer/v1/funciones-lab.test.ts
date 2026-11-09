@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { guardarLaboratorio, leerLaboratorio } from './interfaz'
-import { pestanaAjustesVisible, pestanasAjustes, seccionesTienda, seccionTiendaVisible, verSelectorInterfaz } from './funciones-lab'
+import { conTerminal, pestanaAjustesVisible, pestanasAjustes, seccionesTienda, seccionTiendaVisible, verSelectorInterfaz } from './funciones-lab'
 
 const almacen = new Map<string, string>()
 beforeEach(() => {
@@ -48,5 +48,13 @@ describe('Funciones de laboratorio: apagadas por defecto, nada se borra', () => 
     expect(verSelectorInterfaz(false, 'oficio')).toBe(false)
     expect(verSelectorInterfaz(false, 'clasica')).toBe(true)
     expect(verSelectorInterfaz(true, 'oficio')).toBe(true)
+  })
+  it('la terminal solo sale con el laboratorio, al final, y nunca dos veces', () => {
+    const t = { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }
+    const base = [{ id: 'hoy', nombre: 'Inicio' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' }]
+    expect(conTerminal(base, false, t).map((s) => s.id)).toEqual(['hoy', 'tareas'])
+    expect(conTerminal(base, true, t).map((s) => s.id)).toEqual(['hoy', 'tareas', 'terminal'])
+    const conLaSuya = [...base, { id: 'consola', nombre: 'Consola', vista: 'esme.terminal' }]
+    expect(conTerminal(conLaSuya, true, t).map((s) => s.id)).toEqual(['hoy', 'tareas', 'consola'])
   })
 })

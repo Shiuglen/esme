@@ -42,6 +42,11 @@ export const pestanasAjustes = (lab: boolean, idioma: Idioma = idiomaActual()) =
 export const pestanaAjustesVisible = (elegida: PestanaAjustes, lab: boolean): PestanaAjustes =>
   pestanasAjustes(lab).some((p) => p.id === elegida) ? elegida : 'motores'
 
+/** La terminal sale de la barra por defecto (9-nov: ningún chat de IA la enseña a quien llega); con el laboratorio vuelve al
+ *  final, salvo que el espacio ya traiga la suya (el de software, por ejemplo). */
+export const conTerminal = <S extends { id: string; vista?: string }>(secciones: readonly S[], lab: boolean, terminal: S): S[] =>
+  lab && !secciones.some((s) => s.vista === 'esme.terminal') ? [...secciones, terminal] : [...secciones]
+
 /** El selector de interfaz (Oficio / Clásica) solo se enseña con el laboratorio, o a quien ya está en la clásica: si no, se quedaría sin vuelta. */
 export const verSelectorInterfaz = (lab: boolean, interfaz: 'oficio' | 'clasica') => lab || interfaz === 'clasica'
 
