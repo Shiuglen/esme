@@ -11,7 +11,8 @@ import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
-import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
+import { SUSCRIPCION } from './suscripcion'
+import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
 import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
@@ -23,7 +24,7 @@ import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
 import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
-import { declaradas, enjaular } from '../motores/jaula'
+import { declaradas, enjaular, notaDeJaulaSobra } from '../motores/jaula'
 import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
 import { mensajeTurno, turnosDe } from './turnos'
 import { SIN_OTRO_MOTOR } from '../donde-claves'
@@ -102,6 +103,7 @@ type Registro = {
   usoEscrito?: { entrada: number; salida: number; pensamiento: number; contexto: number; coste?: number }   // lo que ya llegó al Uso: los turnos anotan su delta
   usoMotor?: Estado   // lo último que reportó el motor y en qué idioma habla: el delta sale de ahí
   textoUltimo?: string   // el último mensaje del motor del turno (los trozos del ACP se juntan): aquí mira la negativa
+  denegados?: string[]   // los permisos a los que dijiste que no en este turno: si los hay, el turno no terminó
   conContexto?: boolean   // el mensaje de este turno ya lleva el encargo (primer turno o reanudación): al reabrir no hace falta
   parcheInicial?: string   // el trabajo heredado (el testigo del parlamento): se aplica en la copia ANTES de encender al motor
   correccion?: string   // steering en caliente: lo que el creador corrigió mientras el motor trabajaba (varias se suman)
@@ -509,8 +511,10 @@ export class Taller {
     r.resolverPermiso = undefined
     // Tu respuesta y lo que te esperó, a la traza. 'cancelar' no la diste tú (parar, o llegó otro permiso): no se anota.
     const p = r.tarea.permiso
+    const concedido = !!p?.opciones.find((o) => o.id === opcion)?.tipo.startsWith('allow')
     if (p && opcion !== 'cancelar') this.registrar(r, { tipo: 'permiso', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}),
-      concedido: !!p.opciones.find((o) => o.id === opcion)?.tipo.startsWith('allow'), ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
+      concedido, ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
+    if (p && opcion !== 'cancelar' && !concedido) (r.denegados ??= []).push(p.titulo)
     r.tarea.permiso = null
     if (r.tarea.estado === 'esperando') r.tarea.estado = 'trabajando'
     this.cambio(r, true)
@@ -609,12 +613,32 @@ export class Taller {
    *  cada uno en su TAREA REAL etiquetada «consejo» y agrupada por su arena. Devuelve lo que dijo cada uno (su postura),
    *  con su nombre; quien se calla o se cae lo dice. La síntesis y el «lado a lado» los pone la vista (consejo-modelos.ts).
    *  A diferencia del consejo de aplicar, aquí no hay diff ni veredicto: es pensar con varias cabezas y que las veas. */
+  /** La síntesis del consejo, con tu suscripción (decidido el 8-nov): el motor de tu plan lee las posturas y escribe el
+   *  parte, como una tarea más del consejo. Si no hay suscripción que se pueda usar ahora, lo dice y quien llama prueba
+   *  otra vía (un modelo de tus claves). */
+  async sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | Fallo> {
+    const fuera = new Set(this.sinSalidaRecientes())
+    let motor: MotorElegido | null = null
+    for (const id of SUSCRIPCION) if (!fuera.has(id)) { motor = await this.resolverMotor?.(id).catch(() => null) ?? null; if (motor) break }
+    if (!motor) return { ok: false, error: 'No hay una suscripción que pueda hacer la síntesis ahora.' }
+    const id = this.crear({ motor, carpeta: null, texto: prompt, etiquetas: ['consejo'], titulo: 'Consejo · síntesis' }).id
+    if ((await conPlazo(this.esperarFin(id), this.plazoConsejo)) === 'plazo') {
+      await this.parar(id).catch(() => undefined)
+      return { ok: false, error: `${motor.nombre} no terminó la síntesis a tiempo.` }
+    }
+    const rr = this.registros.get(id)
+    const texto = (rr?.textoUltimo ?? '').trim()
+    if (rr?.tarea.estado === 'lista' && texto) return { ok: true, texto, motorNombre: motor.nombre }
+    return { ok: false, error: rr?.tarea.error ?? `${motor.nombre} no escribió la síntesis.` }
+  }
+
   async consejoPregunta(pregunta: string, o: { carpeta?: string | null; cuantos?: number } = {}): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | Fallo> {
     const texto = pregunta.trim()
     if (texto.length < 3) return { ok: false, error: 'Dale una pregunta al consejo.' }
     const cuantos = Math.max(1, Math.min(o.cuantos ?? 3, 4))
     const elegidos: MotorElegido[] = []
-    const excluir: string[] = []
+    // a quien se quedó sin salida hace poco (sin clave, sin cuota, sin sesión) no se le pregunta: contestaría «no pudo»
+    const excluir: string[] = [...this.sinSalidaRecientes()]
     while (elegidos.length < cuantos) {
       const m = await this.siguienteMotor?.(excluir).catch(() => null)
       if (!m) break
@@ -684,7 +708,7 @@ export class Taller {
    *  Los nombres se acotan: con treinta llaves escondidas el mensaje deja de explicar nada. */
   private conLaJaula(error: string, t: Tarea): string {
     const ocultas = t.credenciales?.ocultas ?? []
-    if (!ocultas.length) return error
+    if (!ocultas.length || notaDeJaulaSobra(error, ocultas)) return error
     const n = ocultas.length
     const algunas = ocultas.slice(0, 3).join(', ') + (n > 3 ? ` y ${n - 3} más` : '')
     return `${error} — La jaula escondió ${n === 1 ? 'una credencial' : `${n} credenciales`} (${algunas}). Si esta tarea la necesita, declárala en la opción «credenciales».`
@@ -998,7 +1022,7 @@ export class Taller {
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
-      r.textoUltimo = ''
+      r.textoUltimo = ''; r.denegados = []
       r.enTurno = true
       const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
       if (r.descartada || this.cerrado) return
@@ -1026,6 +1050,11 @@ export class Taller {
         this.registrar(r, { tipo: 'fallo', mensaje: t.error })
         r.sesion?.cerrar(); r.sesion = undefined
         void this.aprenderEquipo()   // lo que se niega también es una lección para el equipo
+      } else if (motivo === 'end_turn' && r.denegados?.length) {
+        // Le dijiste que no a algo y el motor acabó el turno: no terminó lo que se le pidió, y «lista» mentiría. Tampoco
+        // es un fallo del motor (fallos.ts no lo cuenta) y la sesión sigue viva: contestarle continúa la misma conversación.
+        t.estado = 'error'; t.error = noTermino(r.denegados)
+        this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       } else {
         // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
         t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'

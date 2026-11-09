@@ -59,7 +59,8 @@ describe('la capa del usuario: cambia, quita o añade cualquier parte sin tocar 
 describe('el oficio viste la piel: la misma Esme, otra app', () => {
   it('letra, densidad y movimiento pasan a la piel; el color sigue siendo el de la piel', () => {
     const tecnica = pielDelOficio(PIEL_BASE, { ...CARACTER_ESME, letra: 'tecnica', densidad: 'compacta', movimiento: 'sobrio' })
-    expect(tecnica.letra).toMatchObject({ titulos: 'grotesk', texto: 'mono' })
+    // la prosa se lee en letra proporcional (8-nov: en mono, un párrafo largo cansaba); la mono queda para los datos
+    expect(tecnica.letra).toMatchObject({ titulos: 'grotesk', texto: 'geist' })
     expect(tecnica.densidad).toBe('compacta')
     expect(tecnica).toMatchObject({ movimiento: 'sutil', caracter: 'preciso' })
     expect(tecnica.color).toBe(PIEL_BASE.color)

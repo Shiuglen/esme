@@ -28,3 +28,27 @@ describe('a qué agente va un encargo sin elegir', () => {
     expect(preferidoDe([t('claude')], [adaptador])).toBe(null)
   })
 })
+
+// 8-nov (decidido con operador): con Claude Code dentro, la barra de Oficio mandó la tarea a OpenCode con un modelo gratis.
+// La suscripción ya está pagada: va primero en todo lo que encarga sin elegir (Oficio, la bienvenida, el lanzador…).
+describe('la suscripción va primero', () => {
+  const ahora = 10 * 3600_000
+  it('sin historia, Claude Code (tu suscripción) antes que el primero instalado', () => {
+    expect(preferidoDe([], [m('opencode'), m('gemini'), m('claude-code')], ahora)).toBe('claude-code')
+  })
+  it('aunque otro motor tenga más tareas listas', () => {
+    expect(preferidoDe([t('opencode'), t('opencode'), t('claude-code')], [m('opencode'), m('claude-code')], ahora)).toBe('claude-code')
+  })
+  it('no si se quedó sin salida hace poco (cuota o sesión): el relevo ya pasó a otro', () => {
+    const sinCuota = { motor: 'claude-code', estado: 'error', error: 'Claude AI usage limit reached', inicio: ahora - 3600_000 }
+    expect(preferidoDe([sinCuota, t('opencode')], [m('opencode'), m('claude-code')], ahora)).toBe('opencode')
+    expect(preferidoDe([{ ...sinCuota, inicio: ahora - 7 * 3600_000 }, t('opencode')], [m('opencode'), m('claude-code')], ahora)).toBe('claude-code')
+  })
+  it('no si falla más de lo que acierta: lo aprendido manda', () => {
+    const roto = { motor: 'claude-code', estado: 'error', error: 'Internal error', inicio: 0 }
+    expect(preferidoDe([roto, roto, t('claude-code'), t('opencode'), t('opencode')], [m('opencode'), m('claude-code')], ahora)).toBe('opencode')
+  })
+  it('desinstalada, no cuenta', () => {
+    expect(preferidoDe([], [m('opencode'), m('claude-code', false)], ahora)).toBe('opencode')
+  })
+})

@@ -9,7 +9,7 @@ import { cn } from '../lib/cn'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import type { ResultadoEncargo } from '../lib/bridge'
 import { palabra, type CaracterOficio } from './caracter-oficio'
-import { eleccionArranque, faltaCarpeta, siguiente, TAREA_SIN_FICHEROS, type Fase } from './arranque-logica'
+import { eleccionArranque, faltaCarpeta, ordenArranque, RECOMENDADA, siguiente, TAREA_SIN_FICHEROS, type Fase } from './arranque-logica'
 import { leerPropuesta } from './plantilla-propuesta'
 import { guardarBienvenida, guardarPlantilla } from './interfaz'
 import { Personaje } from './Personaje'
@@ -99,10 +99,12 @@ export function Arranque({ plantillas, plantilla, caracter, motores, escritorio 
         {fase === 'oficio' && (
           <section aria-label="Elige a qué te dedicas" className="az-sube grid gap-4">
             <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3">
-              {plantillas.map((p, i) => (
+              {ordenArranque(plantillas).map((p, i) => (
                 <button key={p.id} type="button" onClick={() => elegir({ id: p.id })} style={{ animationDelay: `${i * 70}ms` }}
-                  className="az-carta grid content-start gap-2.5 rounded-4 border border-linea p-5 text-left transition-colors hover:border-acento hover:bg-s1">
+                  className={cn('az-carta grid content-start gap-2.5 rounded-4 border p-5 text-left transition-colors hover:border-acento hover:bg-s1',
+                    p.id === RECOMENDADA ? 'border-acento/60 bg-s1/60' : 'border-linea')}>
                   <span className="font-display text-[20px] text-texto">{p.name}</span>
+                  {p.id === RECOMENDADA && <span className="text-[11.5px] font-medium tracking-wide text-acento uppercase">Recomendada · la cambias cuando quieras</span>}
                   <span className="text-[13.5px] leading-snug text-texto-2">{p.description}</span>
                   <span className="flex flex-wrap gap-1 pt-1">
                     {p.oficio.secciones.map((s) => <span key={s.id} className="rounded-full border border-linea px-2 py-0.5 text-[11.5px] text-texto-3">{s.nombre}</span>)}

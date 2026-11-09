@@ -4,7 +4,7 @@
 // oficio ya sabe. Los colores son los de la piel puesta: el oficio cambia la estructura, la piel cambia el aspecto.
 import { ArrowUp, ChevronDown, FolderOpen, FolderPlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { seccionAlAbrir } from './ir-oficio'
+import { conEquipo, seccionAlAbrir } from './ir-oficio'
 import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
@@ -107,7 +107,7 @@ export function OficioApp(p: PropsOficio) {
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
   // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
-  const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string } | null>(null)
+  const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string; errorSintesis?: string } | null>(null)
   const lanzarConsejo = async (pregunta: string) => {
     if (!p.onConsejo) return
     setConsejo({ pregunta, posturas: [], sintesis: null, cargando: true }); setSeccion('__consejo')
@@ -116,8 +116,11 @@ export function OficioApp(p: PropsOficio) {
     const dos = resumenConsejo(r.posturas).listas.length >= 2
     setConsejo({ pregunta, posturas: r.posturas, sintesis: null, cargando: dos && !!p.onSintesis })
     if (dos && p.onSintesis) {
-      try { const txt = await p.onSintesis(promptSintesis(pregunta, r.posturas)); setConsejo((c) => (c ? { ...c, sintesis: leerSintesis(txt), cargando: false } : c)) }
-      catch { setConsejo((c) => (c ? { ...c, cargando: false } : c)) }
+      // si no hay síntesis, se dice por qué (antes la sección desaparecía sin más)
+      try {
+        const txt = await p.onSintesis(promptSintesis(pregunta, r.posturas)); const sintesis = leerSintesis(txt)
+        setConsejo((c) => (c ? { ...c, sintesis, cargando: false, ...(sintesis ? {} : { errorSintesis: 'el modelo no devolvió una síntesis que se pueda leer.' }) } : c))
+      } catch (e) { setConsejo((c) => (c ? { ...c, cargando: false, errorSintesis: e instanceof Error ? e.message : String(e) } : c)) }
     }
   }
   const consejoALienzo = async () => {
@@ -134,7 +137,7 @@ export function OficioApp(p: PropsOficio) {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
       <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejo : undefined} />
-      <div className="grid min-h-0 grid-cols-[220px_minmax(0,1fr)_300px] max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
+      <div className={cn('grid min-h-0 max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]', conEquipo(seccion) ? 'grid-cols-[220px_minmax(0,1fr)_300px]' : 'grid-cols-[220px_minmax(0,1fr)]')}>
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-4 max-md:hidden">
           {secciones.map((s) => (
             <button key={s.id} type="button" onClick={() => setSeccion(s.id)} aria-current={seccion === s.id ? 'page' : undefined}
@@ -180,7 +183,7 @@ export function OficioApp(p: PropsOficio) {
           {seccion === '__plantilla' && p.onCapaPlantilla ? <TallerPlantilla base={p.plantilla} capa={p.capaPlantilla ?? {}} onCapa={p.onCapaPlantilla} yo={p.yo ?? 'yo'}
               {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onHacerlaMia: p.onPlantillaLocal } : {})} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
-            : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error}
+            : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error} errorSintesis={consejo.errorSintesis}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
             ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
@@ -192,7 +195,7 @@ export function OficioApp(p: PropsOficio) {
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
         </main>
 
-        <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} cargados={!!p.motoresCargados} escritorio={p.escritorio !== false} car={car} />
+        {conEquipo(seccion) && <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} cargados={!!p.motoresCargados} escritorio={p.escritorio !== false} car={car} />}
       </div>
       {bienvenida && (
         <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motoresCargados ? p.motores.filter((m) => m.instalado).length : null} escritorio={p.escritorio !== false} {...(p.carpeta ? { carpeta: p.carpeta } : {})}
