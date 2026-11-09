@@ -29,5 +29,7 @@
   {"motivo": "No auth credentials found", "cuenta": false},
   {"motivo": "Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.", "cuenta": false},
   {"motivo": "API key not valid. Please pass a valid API key.", "cuenta": false},
-  {"motivo": "Invalid API key · Please run /login", "cuenta": false}
+  {"motivo": "Invalid API key · Please run /login", "cuenta": false},
+  {"motivo": "No terminó: le dijiste que no a «Bash: rm -rf build». Contéstale para que siga, o revisa lo que hizo.", "cuenta": false},
+  {"motivo": "Gemini API key is missing or not configured.", "cuenta": false}
 ]

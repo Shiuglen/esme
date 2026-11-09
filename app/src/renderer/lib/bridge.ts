@@ -258,6 +258,7 @@ type ElectronApi = {
     configurar(id: string, opcion: string, valor: string): Promise<ResultadoTaller>; opcionesMotor(motor: string): Promise<OpcionMotor[]>
     aplicar(id: string, forzar?: boolean): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; consejo(id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }>;
     consejoPregunta(pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }>;
+    sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }>;
     traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
     puntos(id: string): Promise<{ ok: true; puntos: { sha: string; mensaje: string; turno: number | null }[] } | { ok: false; error: string }>
     deshacerTurno(id: string, sha: string): Promise<ResultadoTaller>
@@ -621,6 +622,7 @@ export const bridge = {
     opcionesMotor: async (motor: string): Promise<OpcionMotor[]> => (isElectron() ? window.daimon!.taller.opcionesMotor(motor) : []),
     aplicar: async (id: string, forzar = false): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }> => (isElectron() ? window.daimon!.taller.aplicar(id, forzar) : SOLO_ESCRITORIO),
     consejo: async (id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejo(id) : SOLO_ESCRITORIO),
+    sintesisConsejo: async (prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.sintesisConsejo(prompt) : SOLO_ESCRITORIO),
     consejoPregunta: async (pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejoPregunta(pregunta, carpeta, cuantos) : SOLO_ESCRITORIO),
     traza: async (id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.traza(id) : SOLO_ESCRITORIO),
     deshacer: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacer(id) : SOLO_ESCRITORIO),
