@@ -1,14 +1,15 @@
 // El primer arranque (spec v1): de la nada a tu primera tarea encargada, sin rodeos. La gota saluda y va directa a la
-// tarea: pequeña, útil y editable, con su carpeta. Sin plantillas de serie (operador, 9-nov): ni «¿A qué te dedicas?» ni
-// cartas que elegir; Esme entra con su interfaz base y las plantillas llegarán por la Tienda. Movimiento SOLO aquí; con
-// «menos movimiento», estático y claro. Se salta cuando quieras y se repite desde el rail («Ver la bienvenida»).
+// tarea: pequeña, útil y editable, con tu carpeta si quieres (sin ella también sirve). Sin plantillas de serie (operador,
+// 9-nov): ni «¿A qué te dedicas?» ni cartas que elegir; Esme entra con su interfaz base y las plantillas llegarán por la
+// Tienda. Movimiento SOLO aquí; con «menos movimiento», estático y claro. Se salta cuando quieras («Saltar», arriba) y se
+// repite desde el rail («Ver la bienvenida»).
 import { ArrowRight, Check, FolderOpen, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cn } from '../lib/cn'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import type { ResultadoEncargo } from '../lib/bridge'
 import { palabra, type CaracterOficio } from './caracter-oficio'
-import { faltaCarpeta, TAREA_SIN_FICHEROS, type Fase } from './arranque-logica'
+import { faltaCarpeta, tareaSegunCarpeta, type Fase } from './arranque-logica'
 import { guardarBienvenida } from './interfaz'
 import { Personaje } from './Personaje'
 import { UsarClaude } from './UsarClaude'
@@ -27,7 +28,10 @@ export function Arranque({ plantilla, caracter, motores, escritorio = true, carp
   onTienda(): void; onMotores(): void; onTerminar(): void; faseInicial?: Fase
 }) {
   const [fase, setFase] = useState<Fase>(faseInicial)
-  const [texto, setTexto] = useState(plantilla.success.task)
+  const ruta = carpeta?.ruta ?? null
+  // La muestra sigue a la carpeta mientras no la toques: sin carpeta, una que crea algo; con carpeta, una que lee lo tuyo.
+  const [texto, setTexto] = useState(() => tareaSegunCarpeta(plantilla.success.task, ruta))
+  useEffect(() => { setTexto((t) => tareaSegunCarpeta(t, ruta)) }, [ruta])
   const [envio, setEnvio] = useState<'listo' | 'enviando' | 'hecha' | { error: string }>('listo')
   const encargada = envio === 'hecha'
   const encargar = async () => {
@@ -43,7 +47,7 @@ export function Arranque({ plantilla, caracter, motores, escritorio = true, carp
   useEffect(() => { if (fase !== 'hola') return; const k = setTimeout(() => setFase('tarea'), 2600); return () => clearTimeout(k) }, [fase])
 
   const puedeEncargar = motores !== null && motores > 0 && !encargada
-  const sinCarpeta = !!carpeta && faltaCarpeta(texto, carpeta.ruta)
+  const sinCarpeta = !!carpeta && faltaCarpeta(texto, ruta)
   const gesto = encargada ? 'celebra' : fase === 'tarea' ? 'asoma' : 'respira'
 
   return (
@@ -72,7 +76,7 @@ export function Arranque({ plantilla, caracter, motores, escritorio = true, carp
         {fase === 'tarea' && (
           <section aria-label="Tu primera tarea" className="az-sube grid gap-4">
             <p className="m-0 max-w-[60ch] text-[15.5px] leading-relaxed text-texto-2">Pequeña y útil, para que me veas trabajar. Cámbiala si quieres.</p>
-            {carpeta && <LineaCarpeta carpeta={carpeta} bloqueada={encargada || envio === 'enviando'} />}
+            {carpeta && <LineaCarpeta carpeta={carpeta} bloqueada={encargada || envio === 'enviando'} falta={puedeEncargar && sinCarpeta} />}
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} aria-label="La primera tarea"
               className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
             {escritorio && motores !== null && motores > 0 && !encargada && <UsarClaude soloSiFaltaEntrar />}
@@ -97,24 +101,18 @@ export function Arranque({ plantilla, caracter, motores, escritorio = true, carp
             ) : typeof envio === 'object' ? (
               <p role="alert" className="m-0 text-[14px] text-peligro">No se pudo encargar: {envio.error}</p>
             ) : null}
-            {puedeEncargar && sinCarpeta && carpeta && envio !== 'enviando' && (
-              <div role="note" className="grid gap-2.5 rounded-4 border border-acento/40 bg-acento/5 p-4">
-                <p className="m-0 max-w-[62ch] text-[14px] leading-relaxed text-texto">Esta tarea lee tus ficheros y, sin carpeta, trabajaría en una vacía. Elige su carpeta: Esme trabaja en una copia y no cambia nada hasta que apliques.</p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={carpeta.elegir} className="inline-flex items-center gap-2 rounded-full bg-acento px-4 py-1.5 text-[13.5px] font-medium text-sobre-acento"><FolderOpen className="size-4" />Elegir carpeta…</button>
-                  <button type="button" onClick={() => setTexto(TAREA_SIN_FICHEROS)} className="rounded-full border border-linea px-4 py-1.5 text-[13.5px] text-texto hover:bg-s2">Mejor, una tarea sin ficheros</button>
-                </div>
-              </div>
-            )}
             <div className="flex flex-wrap gap-2">
               {puedeEncargar && (
                 <button type="button" disabled={texto.trim().length < 10 || envio === 'enviando'} onClick={() => void encargar()}
                   className={cn('rounded-full px-5 py-2.5 text-[14px] disabled:opacity-40', sinCarpeta ? 'border border-linea text-texto hover:bg-s2' : 'bg-acento font-medium text-sobre-acento')}>
                   {envio === 'enviando' ? 'Encargando…' : typeof envio === 'object' ? 'Volver a intentarlo' : sinCarpeta ? 'Encargar sin carpeta' : 'Encargar'}</button>
               )}
-              <button type="button" onClick={saltar} className={cn('inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[14px]', encargada ? 'bg-acento font-medium text-sobre-acento' : 'text-texto-2 hover:text-texto')}>
-                {encargada ? 'Entrar' : 'Entrar sin tarea'}<ArrowRight className="size-4" />
-              </button>
+              {/* Sin tarea se sale por «Saltar», arriba: aquí no hace falta otra salida que diga lo mismo (P0-3). */}
+              {encargada && (
+                <button type="button" onClick={saltar} className="inline-flex items-center gap-2 rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento">
+                  Entrar<ArrowRight className="size-4" />
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -138,19 +136,24 @@ const CSS = `
 }
 `
 
-// Dónde va a trabajar la primera tarea, dicho tal cual: con tus ficheros (en una copia) o en una carpeta vacía.
-function LineaCarpeta({ carpeta, bloqueada }: { carpeta: CarpetaDeTrabajo; bloqueada: boolean }) {
+// Dónde va a trabajar la primera tarea, dicho tal cual: con tus ficheros (en una copia) o en una carpeta nueva. Si la
+// tarea pide tus ficheros y no hay carpeta (`falta`), esta misma línea lo dice y lleva el único «Elegir carpeta…».
+function LineaCarpeta({ carpeta, bloqueada, falta }: { carpeta: CarpetaDeTrabajo; bloqueada: boolean; falta: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-3 border border-linea bg-s1/60 px-3.5 py-2.5 text-[14px] text-texto-2">
-      <FolderOpen className="size-4 shrink-0 text-texto-3" strokeWidth={1.5} />
+    <div role={falta ? 'note' : undefined}
+      className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-3 border px-3.5 py-2.5 text-[14px]', falta ? 'border-acento/40 bg-acento/5 text-texto' : 'border-linea bg-s1/60 text-texto-2')}>
+      <FolderOpen className={cn('size-4 shrink-0', falta ? 'text-acento' : 'text-texto-3')} strokeWidth={1.5} />
       {carpeta.ruta ? (
         <span className="min-w-0 flex-1" title={carpeta.ruta}>Trabaja en una copia de <b className="font-medium text-texto">«{nombreDeCarpeta(carpeta.ruta)}»</b>: nada cambia en ella hasta que apliques los cambios.</span>
+      ) : falta ? (
+        <span className="min-w-0 flex-1">Esta tarea lee tus ficheros: elige su carpeta. Esme trabaja en una copia y no cambia nada hasta que apliques.</span>
       ) : (
-        <span className="min-w-0 flex-1">Trabaja en una carpeta nueva y vacía. Si quieres que use tus ficheros, elige su carpeta.</span>
+        <span className="min-w-0 flex-1">Trabaja en una carpeta nueva. Si quieres que lea tus ficheros, elige su carpeta.</span>
       )}
       {!bloqueada && (
         <span className="flex gap-1">
-          <button type="button" onClick={carpeta.elegir} className="rounded-full px-3 py-1 text-[13px] text-acento hover:bg-s2">{carpeta.ruta ? 'Cambiar' : 'Elegir carpeta…'}</button>
+          <button type="button" onClick={carpeta.elegir}
+            className={cn('rounded-full px-3 py-1 text-[13px]', falta ? 'bg-acento font-medium text-sobre-acento' : 'text-acento hover:bg-s2')}>{carpeta.ruta ? 'Cambiar' : 'Elegir carpeta…'}</button>
           {carpeta.ruta && <button type="button" onClick={carpeta.nueva} className="rounded-full px-3 py-1 text-[13px] text-texto-2 hover:bg-s2 hover:text-texto">Carpeta nueva</button>}
         </span>
       )}
