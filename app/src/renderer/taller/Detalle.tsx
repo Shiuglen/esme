@@ -15,6 +15,7 @@ import { Markdown } from '../chat/Markdown'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { FilaAprendido } from './FilaAprendido'
+import { FilaMeAcuerdo } from './FilaMeAcuerdo'
 import { useMuelle, usePiezas } from '../tinta/movimiento'
 import { Aparato } from './Aparato'
 import { Revision, type AccionesRevision } from './Revision'
@@ -395,10 +396,7 @@ export const Item = memo(function Item({ i, onOlvidar }: { i: ItemLinea; onOlvid
             {r.detalle && <span className="block truncate text-[12px] text-texto-3">{r.detalle}</span>}</span>
         </p>)
     }
-    case 'herencia': return (
-      <p className="flex items-center gap-2 text-[12px] text-texto-3" title="Lo que tu mente ya sabía del encargo: el motor arranca con esto, sin que tengas que pegarle nada">
-        <Brain className="size-3.5 shrink-0" strokeWidth={1.5} />Le heredé tu memoria: {i.recuerdos} {i.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} ({i.tokens} tokens)
-      </p>)
+    case 'herencia': return <FilaMeAcuerdo recuerdos={i.recuerdos} primero={i.primero} />
     case 'copia': return (
       <p className="flex items-baseline gap-2 text-[12px] text-atencion">
         <FolderOpen className="size-3.5 shrink-0 translate-y-0.5" strokeWidth={1.5} /><span className="min-w-0">{i.texto}</span>

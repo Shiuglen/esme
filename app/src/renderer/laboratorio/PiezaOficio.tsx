@@ -35,7 +35,7 @@ const MOTORES = [{ id: 'esme', nombre: 'Esme', instalado: true }, { id: 'qwen-co
 // la línea de la contestación, para ver el documento (?pieza=oficio&abrir=a)
 const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'usuario', clave: 'u', texto: 'Prepara la contestación a la demanda del expediente 214/26 con nuestra plantilla de 2025.' },
-  { tipo: 'herencia', clave: 'm', tokens: 420, recuerdos: 3 },
+  { tipo: 'herencia', clave: 'm', tokens: 420, recuerdos: 3, primero: { texto: 'Las contestaciones van con la plantilla de 2025 (plantillas/contestacion-2025.docx) y niegan hecho por hecho, con la prueba al lado.', cuando: new Date(AHORA - 6 * 24 * 60 * MIN).toISOString(), fuente: 'mcp' } },
   { tipo: 'texto', clave: 't1', texto: 'He leído la demanda y el expediente. La contraparte reclama **12.400 €** por daños; los hechos tercero y quinto no cuadran con las facturas que tenemos.' },
   { tipo: 'herramienta', clave: 'h1', id: 'h1', titulo: 'Leer expedientes/214-26/demanda.pdf', estado: 'completed' },
   { tipo: 'herramienta', clave: 'h2', id: 'h2', titulo: 'Leer plantillas/contestacion-2025.docx', estado: 'completed' },
@@ -43,6 +43,7 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'texto', clave: 't2', texto: 'El borrador está listo: niega los hechos tercero y quinto con las facturas como prueba, y cita dos sentencias de la Audiencia de Valencia. Antes de guardarlo en la carpeta de escritos, necesito tu permiso.' },
 ], b: [   // lista, con lo que aprendió (?pieza=oficio&abrir=b)
   { tipo: 'usuario', clave: 'u', texto: 'Redacta el burofax a la aseguradora de Martín reclamando los 3.200 € del siniestro.' },
+  { tipo: 'herencia', clave: 'm', tokens: 160, recuerdos: 2, primero: { texto: 'El siniestro de Martín fue el 2 de octubre; la póliza de hogar cubre daños por agua hasta 6.000 €.', cuando: new Date(AHORA - 24 * 60 * MIN).toISOString(), fuente: 'taller:k3j9x2ab:claude-code' } },
   { tipo: 'texto', clave: 't1', texto: 'Listo: el burofax está en escritos/burofax-martin.docx, con la póliza, la fecha del siniestro y el plazo de 40 días para contestar.' },
   { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 52_000 },
   { tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'los burofax del despacho van firmados por Laura Pérez, no por el titular.', nuevo: true, deshecho: false },

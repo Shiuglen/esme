@@ -12,6 +12,7 @@ import { cn } from '../lib/cn'
 import { pasosDe } from '../paginas/mando'
 import type { ItemLinea } from '../taller/linea'
 import { FilaAprendido } from '../taller/FilaAprendido'
+import { FilaMeAcuerdo } from '../taller/FilaMeAcuerdo'
 import { Conversation, ConversationContent, ConversationScrollButton } from '../ui/ai-elements/conversation'
 import { Message, MessageContent, MessageResponse } from '../ui/ai-elements/message'
 import { Task, TaskContent, TaskItem, TaskTrigger } from '../ui/ai-elements/task'
@@ -86,6 +87,8 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
             <p key={b.clave} className="m-0 rounded-2 bg-peligro-velo px-3 py-2 text-[13.5px] text-peligro">{b.texto}</p>
           ) : b.tipo === 'aprendido' ? (
             <FilaAprendido key={b.clave} texto={b.texto} nuevo={b.nuevo} deshecho={b.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(t.id, b.id) : undefined} />
+          ) : b.tipo === 'recuerdo' ? (
+            <FilaMeAcuerdo key={b.clave} recuerdos={b.recuerdos} primero={b.primero} ahora={ahora} />
           ) : <p key={b.clave} className="m-0 text-[13px] text-texto-3 italic">{b.texto}</p>)}
 
           {/* mientras trabaja, sus pasos en vivo (los mismos que en el Taller) */}
