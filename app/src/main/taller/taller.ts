@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { abrirSesionACP, type EventoMotor, type OpcionConfig } from '../motores/sesion-acp'
 import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
+import { aprendizajeDe, CIERRE_APRENDIZAJE, fuenteDeTarea, quitarAprendizaje } from './aprendizaje'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
 import { SUSCRIPCION } from './suscripcion'
@@ -299,6 +300,33 @@ export class Taller {
     r.tarea.etiquetas = normalizarEtiquetas(etiquetas)
     this.cambio(r, true)
     return instantanea(r.tarea)
+  }
+
+  /** El Deshacer de «Aprendí: …»: olvida lo que aprendió ESTA tarea (nunca otro recuerdo tuyo) y la tarea lo cuenta. */
+  async olvidarAprendido(id: string, memoria: string): Promise<void> {
+    const r = this.registro(id)
+    const eventos = await this.eventos(id)
+    const aprendido = eventos.findLast((e) => e.tipo === 'aprendido' && e.id === memoria) as Extract<EventoMotor, { tipo: 'aprendido' }> | undefined
+    if (!aprendido) throw new Error('Esa tarea no lo aprendió: no se olvida nada.')
+    if (!aprendido.nuevo) throw new Error('Tu mente ya lo sabía de antes de esta tarea: si quieres olvidarlo, hazlo desde Memoria.')
+    if (eventos.some((e) => e.tipo === 'olvidado' && e.id === memoria)) return
+    const mente = this.mente()
+    if (!mente) throw new Error('Tu mente no está encendida: ahora no se puede olvidar.')
+    await new ClienteCerebro(mente).olvidar(memoria)
+    this.registrar(r, { tipo: 'olvidado', id: memoria })
+  }
+
+  // «Aprendí: …» (V1.md, paso 5): lo que el motor dice que aprendió entra en tu mente con su procedencia (esta tarea y su
+  // motor), y la tarea lo cuenta. Va aparte del turno: la tarea ya está lista y una mente lenta no la retrasa. Si la mente
+  // no está o lo rechaza (su sistema inmune excluye lo privado), no se aprende nada y la tarea no lo nota.
+  private async aprender(r: Registro, texto: string): Promise<void> {
+    const leccion = aprendizajeDe(texto)
+    const mente = this.mente()
+    if (!leccion || !mente) return
+    try {
+      const { id, nuevo } = await new ClienteCerebro(mente).escribir(leccion, 'aprendido', fuenteDeTarea(r.tarea.id, r.tarea.motor))
+      if (typeof id === 'string' && id) this.registrar(r, { tipo: 'aprendido', id, texto: leccion, nuevo: nuevo === true })
+    } catch { /* sin mente no se aprende, pero la tarea ya terminó */ }
   }
 
   async seguir(id: string, texto: string): Promise<void> {
@@ -1019,6 +1047,8 @@ export class Taller {
         mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? NOTA_COPIA : '') + reanudacion + texto
       }
       r.conContexto = !yaHablo || !!reanudacion
+      // «Aprendí: …» (V1.md, paso 5): se le pide al empezar, y solo si hay mente donde guardarlo.
+      if (r.conContexto && this.mente() && aprendeDeLaTarea(t)) mensaje += CIERRE_APRENDIZAJE
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
@@ -1059,7 +1089,9 @@ export class Taller {
         // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
         t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'
         // Lo que contestó: lo último que dijo tras su última herramienta. Un turno mudo no enseña lo de antes como si fuera nuevo.
-        if (t.estado === 'lista') t.respuesta = (r.textoUltimo ?? '').trim().slice(0, MAX_RESPUESTA) || undefined
+        // Hoy enseña la respuesta sin la línea «Aprendí:»: lo aprendido sale aparte, con su Deshacer.
+        if (t.estado === 'lista') t.respuesta = quitarAprendizaje(r.textoUltimo ?? '').trim().slice(0, MAX_RESPUESTA) || undefined
+        if (t.estado === 'lista' && aprendeDeLaTarea(t)) void this.aprender(r, r.textoUltimo ?? '')
       }
       this.anotarTurno(r)
     } catch (e) {
@@ -1267,3 +1299,6 @@ export class Taller {
     } catch (e) { console.error('[taller] no se guardó tareas.json:', e instanceof Error ? e.message : e) }
   }
 }
+
+/** Qué tareas aprenden: las tuyas. El consejo, las arenas y los oficios de un flujo no: su respuesta se lee tal cual. */
+const aprendeDeLaTarea = (t: Tarea): boolean => !t.arena && !t.rol && !(t.etiquetas ?? []).includes('consejo')

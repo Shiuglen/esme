@@ -83,6 +83,37 @@ def test_memoria_dni_y_olvido(ctx):
     assert c.get(f"/memory/{rid}", headers=H).status_code == 404
 
 
+def test_lo_aprendido_en_una_tarea_dice_de_donde_viene(ctx):
+    """«Aprendí: …» (V1.md, paso 5): lo escribe un motor en una tarea, no tú. Su fuente lo dice y su confianza es de IA."""
+    c, _, _ = ctx
+    r = c.post("/remember", json={"text": "prefieres los planes en cinco pasos", "kind": "aprendido",
+                                  "fuente": "taller:k3j9x2ab:claude-code"}, headers=H).json()
+    assert r["nuevo"] is True
+    m = c.get(f"/memory/{r['id']}", headers=H).json()
+    assert m["source"] == "taller:k3j9x2ab:claude-code" and m["kind"] == "aprendido" and m["trust"] == 0.4
+
+
+def test_una_fuente_que_no_es_de_una_tarea_no_se_acepta(ctx):
+    """Nadie se hace pasar por otra cosa: lo que no tiene la forma de una tarea queda como siempre («mcp»)."""
+    c, _, _ = ctx
+    for i, fuente in enumerate(["user", "taller:", "taller:abc", "taller:K3J9X2AB:claude", "x/../taller:k3j9x2ab:a", 7]):
+        rid = c.post("/remember", json={"text": f"recuerdo con fuente rara {i}", "fuente": fuente}, headers=H).json()["id"]
+        m = c.get(f"/memory/{rid}", headers=H).json()
+        assert m["source"] == "mcp" and m["trust"] == 1.0, fuente
+
+
+def test_la_mente_dice_si_el_recuerdo_era_nuevo(ctx):
+    """Deshacer olvida el recuerdo: si ya lo sabía de antes, olvidarlo borraría algo tuyo. Por eso se dice si es nuevo."""
+    c, _, _ = ctx
+    primero = c.post("/remember", json={"text": "la rama buena es main"}, headers=H).json()
+    otra_vez = c.post("/remember", json={"text": "La  rama buena es MAIN", "fuente": "taller:k3j9x2ab:codex"}, headers=H).json()
+    assert primero["nuevo"] is True and otra_vez == {"id": primero["id"], "nuevo": False}
+    assert c.get(f"/memory/{primero['id']}", headers=H).json()["source"] == "mcp"   # no se reescribe quién lo dijo
+    c.post("/forget", json={"id": primero["id"]}, headers=H)
+    vuelta = c.post("/remember", json={"text": "la rama buena es main"}, headers=H).json()
+    assert vuelta["nuevo"] is False   # lo olvidado no vuelve a entrar
+
+
 def test_busqueda_y_atlas_vacio(ctx):
     c, _, _ = ctx
     assert c.get("/atlas", headers=H).json() == {"points": [], "clusters": []}

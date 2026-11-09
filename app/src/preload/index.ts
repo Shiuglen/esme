@@ -156,6 +156,7 @@ contextBridge.exposeInMainWorld('daimon', {
     onInstalacion: (fn: (p: unknown) => void) => on('taller:instalar-progreso', (p) => fn(p)),
     eventos: (id: string) => ipcRenderer.invoke('taller:eventos', id), crear: (p: unknown) => ipcRenderer.invoke('taller:crear', p),
     etiquetar: (id: string, etiquetas: string[]) => ipcRenderer.invoke('taller:etiquetar', id, etiquetas),
+    olvidarAprendido: (id: string, memoria: string) => ipcRenderer.invoke('taller:olvidarAprendido', id, memoria),
     seguir: (id: string, texto: string) => ipcRenderer.invoke('taller:seguir', id, texto), corregir: (id: string, texto: string) => ipcRenderer.invoke('taller:corregir', id, texto),
     relevarA: (id: string, motor: string, modelo?: string | null) => ipcRenderer.invoke('taller:relevarA', id, motor, modelo ?? null), responder: (id: string, opcion: string) => ipcRenderer.invoke('taller:responder', id, opcion),
     parlamentar: (p: unknown) => ipcRenderer.invoke('taller:parlamentar', p),

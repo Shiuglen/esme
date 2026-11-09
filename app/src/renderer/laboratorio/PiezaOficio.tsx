@@ -41,6 +41,11 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'herramienta', clave: 'h2', id: 'h2', titulo: 'Leer plantillas/contestacion-2025.docx', estado: 'completed' },
   { tipo: 'herramienta', clave: 'h3', id: 'h3', titulo: 'Buscar jurisprudencia sobre lucro cesante', estado: 'completed' },
   { tipo: 'texto', clave: 't2', texto: 'El borrador está listo: niega los hechos tercero y quinto con las facturas como prueba, y cita dos sentencias de la Audiencia de Valencia. Antes de guardarlo en la carpeta de escritos, necesito tu permiso.' },
+], b: [   // lista, con lo que aprendió (?pieza=oficio&abrir=b)
+  { tipo: 'usuario', clave: 'u', texto: 'Redacta el burofax a la aseguradora de Martín reclamando los 3.200 € del siniestro.' },
+  { tipo: 'texto', clave: 't1', texto: 'Listo: el burofax está en escritos/burofax-martin.docx, con la póliza, la fecha del siniestro y el plazo de 40 días para contestar.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 52_000 },
+  { tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'los burofax del despacho van firmados por Laura Pérez, no por el titular.', nuevo: true, deshecho: false },
 ] }
 
 const PROPUESTA_SIMULADA = JSON.stringify({
@@ -78,7 +83,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
     <div className="absolute inset-0">
       <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
-        onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
+        onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}} onOlvidarAprendido={async () => {}}
         capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
         onProponer={async () => { await new Promise((r) => setTimeout(r, 300)); return '```json\n' + PROPUESTA_SIMULADA + '\n```' }}
         onPlantillaLocal={(l) => console.log('plantilla local', l.id)}
