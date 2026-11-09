@@ -1,6 +1,7 @@
 // La línea de tiempo de una tarea: pliega la ráfaga de eventos del motor en lo que se pinta.
 // Une los trozos de texto, actualiza cada herramienta en su sitio y deja un plan por turno.
 import type { EventoMotor } from '../../main/motores/sesion-acp'
+import { aprendizajeDe, quitarAprendizaje } from '../../main/taller/aprendizaje'
 
 export type Evento = EventoMotor
 type Diff = { ruta: string; antes?: string; despues: string }
@@ -16,6 +17,7 @@ export type ItemLinea =
   | { tipo: 'aprobado'; clave: string; titulo: string }
   | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number }
   | { tipo: 'copia'; clave: string; texto: string }
+  | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
 
 /** El índice de las herramientas por su id: sin él, cada evento recorre la línea entera. */
 type Indice = Map<string, number>
@@ -72,6 +74,18 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
     case 'aprobado': c.push({ tipo: 'aprobado', clave: `aprobado-${c.length}`, titulo: e.titulo }); return
     case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos }); return
     case 'copia': c.push({ tipo: 'copia', clave: `copia-${c.length}`, texto: e.texto }); return
+    case 'aprendido': {
+      // Lo aprendido sale en su fila, con Deshacer: la línea «Aprendí:» deja de verse en lo que escribió el motor.
+      const i = c.findLastIndex((x) => x.tipo === 'texto' && aprendizajeDe(x.texto) === e.texto)
+      if (i >= 0) { const x = c[i] as Extract<ItemLinea, { tipo: 'texto' }>; c[i] = { ...x, texto: quitarAprendizaje(x.texto) } }
+      c.push({ tipo: 'aprendido', clave: `aprendido-${c.length}`, id: e.id, texto: e.texto, nuevo: e.nuevo, deshecho: false })
+      return
+    }
+    case 'olvidado': {
+      const i = c.findLastIndex((x) => x.tipo === 'aprendido' && x.id === e.id)
+      if (i >= 0) c[i] = { ...(c[i] as Extract<ItemLinea, { tipo: 'aprendido' }>), deshecho: true }
+      return
+    }
     default: return
   }
 }
@@ -117,7 +131,7 @@ export function leerReintento(ms: number, motivo: string): { tipo: 'espera' | 'c
 /** Lo que hace el motor ahora mismo, en una línea; null si el turno ya acabó o aún no hay nada. */
 export function actividadActual(l: ItemLinea[]): string | null {
   const u = l[l.length - 1]
-  if (!u || u.tipo === 'fin' || u.tipo === 'fallo' || u.tipo === 'usuario') return null
+  if (!u || u.tipo === 'fin' || u.tipo === 'fallo' || u.tipo === 'usuario' || u.tipo === 'aprendido') return null
   if (u.tipo === 'pensamiento') return 'Pensando…'
   if (u.tipo === 'reintento') {
     const r = leerReintento(u.ms, u.motivo)

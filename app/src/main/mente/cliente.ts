@@ -222,9 +222,10 @@ export class ClienteCerebro {
     return this.llamar<Recuerdos>(RUTAS.recordar, { method: 'POST', body: JSON.stringify({ query, ...o }) })
   }
 
-  /** Escribir un recuerdo. */
-  async escribir(texto: string, kind = 'note'): Promise<{ id: string }> {
-    return this.llamar<{ id: string }>(RUTAS.escribir, { method: 'POST', body: JSON.stringify({ text: texto, kind }) })
+  /** Escribir un recuerdo. `fuente`: solo la de una tarea del Taller («taller:<tarea>:<motor>», aprendizaje.ts); la mente
+   *  ignora cualquier otra. `nuevo` dice si no lo sabía ya (lo que ya sabía no se olvida con el Deshacer de esa tarea). */
+  async escribir(texto: string, kind = 'note', fuente?: string): Promise<{ id: string; nuevo?: boolean }> {
+    return this.llamar<{ id: string; nuevo?: boolean }>(RUTAS.escribir, { method: 'POST', body: JSON.stringify({ text: texto, kind, ...(fuente ? { fuente } : {}) }) })
   }
 
   /** Decir si lo que la mente devolvió sirvió: con eso aprende el rango. */

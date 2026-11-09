@@ -28,20 +28,28 @@ def recall_tool(home: Home, query: str, budget: int | None = None, motor: str | 
 
 
 def remember_tool(home: Home, text: str, kind: str = "note", source: str = "mcp") -> str:
+    return remember_event(home, text, kind, source)[0]
+
+
+def remember_event(home: Home, text: str, kind: str = "note", source: str = "mcp",
+                   trust: float | None = None) -> tuple[str, bool]:
+    """Guarda un recuerdo: (su id, si es nuevo). Un id que empieza por «rechazado:» es el motivo de no guardarlo.
+
+    «Nuevo» es falso si ya estaba (con otras mayúsculas o espacios) o si lo olvidaste: así quien lo pidió sabe si
+    olvidarlo después borraría algo que ya era tuyo («Aprendí: …» con Deshacer, V1.md paso 5)."""
     cleaned = clean(text)
     if cleaned is None:
-        return "rechazado: contenido excluido por el sistema inmune"
+        return "rechazado: contenido excluido por el sistema inmune", False
     if not cleaned.strip():
-        return "rechazado: texto vacío"
+        return "rechazado: texto vacío", False
     # Id por contenido normalizado: la misma frase con otros espacios o mayúsculas ya no crea un
     # recuerdo nuevo (antes sí, y la memoria se llenaba de gemelos).
     eid = hashlib.sha1(" ".join(cleaned.lower().split()).encode()).hexdigest()[:16]
     # El tipo ya no se fuerza a los cuatro conocidos: si el agente dice "decision" o "preferencia",
     # se guarda con ese tipo y no se pierde información.
     ev = Event(eid, cleaned, source, (kind or "note").strip().lower() or "note",
-               datetime.now(timezone.utc).isoformat(), TRUST["user"])
-    home.add([ev])
-    return eid
+               datetime.now(timezone.utc).isoformat(), TRUST["user"] if trust is None else trust)
+    return eid, home.add([ev]) > 0
 
 
 def feedback_tool(home: Home, ids: list[str], useful: bool, query: str,
