@@ -1032,7 +1032,7 @@ export class Taller {
       if (!yaHablo) {
         const h = await heredar(this.mente(), texto)
         if (h) {
-          this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length })
+          this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
           mensaje = bloqueHerencia(h) + texto
         }
         // Y lo que la mente aprendió del equipo: qué motor acierta contigo y qué se rompe siempre.
@@ -1043,7 +1043,7 @@ export class Taller {
       } else if (reanudacion) {
         // la memoria del encargo también se perdió con la conversación: se vuelve a heredar, como en el primer turno
         const h = await heredar(this.mente(), t.texto)
-        if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length })
+        if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
         mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? NOTA_COPIA : '') + reanudacion + texto
       }
       r.conContexto = !yaHablo || !!reanudacion
