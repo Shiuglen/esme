@@ -172,7 +172,7 @@ contextBridge.exposeInMainWorld('daimon', {
     exportar: (id: string) => ipcRenderer.invoke('taller:exportar', id), veredictos: () => ipcRenderer.invoke('taller:veredictos'),
     curva: () => ipcRenderer.invoke('taller:curva'), roles: () => ipcRenderer.invoke('taller:roles'),
     parar: (id: string) => ipcRenderer.invoke('taller:parar', id), descartar: (id: string) => ipcRenderer.invoke('taller:descartar', id),
-    diff: (id: string) => ipcRenderer.invoke('taller:diff', id), carpeta: () => ipcRenderer.invoke('taller:carpeta'), encargar: (t: string, etiquetas: string[] | undefined, carpeta: string | null) => ipcRenderer.invoke('taller:encargar', t, etiquetas, carpeta), abrir: (id: string) => ipcRenderer.invoke('taller:abrir', id),
+    diff: (id: string) => ipcRenderer.invoke('taller:diff', id), carpeta: () => ipcRenderer.invoke('taller:carpeta'), encargar: (t: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string) => ipcRenderer.invoke('taller:encargar', t, etiquetas, carpeta, motor), abrir: (id: string) => ipcRenderer.invoke('taller:abrir', id),
     onCambio: (fn: (t: unknown) => void) => on('taller:cambio', (t) => fn(t)),
     onEvento: (fn: (e: unknown) => void) => on('taller:evento', (e) => fn(e)),
     onQuitada: (fn: (id: string) => void) => on('taller:quitada', (id) => fn(id as string)),

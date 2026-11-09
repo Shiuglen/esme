@@ -190,6 +190,7 @@ const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const rolValido = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9_-]{1,32}$/.test(x)
 
 const idValido = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
+const MOTOR = /^[a-z0-9][a-z0-9._-]{0,39}$/
 /** El id de un recuerdo que guardó la mente (16 hex, daimon/gate.py → remember_event). */
 const MEMORIA = /^[0-9a-f]{16}$/
 const textoValido = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_TEXTO
@@ -546,11 +547,14 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     try { return await t.diff(id) } catch { return { texto: '', truncado: false } }
   })
   // Encargar desde Oficio (la muesca, el primer arranque, la paleta, el Lienzo), en la carpeta de trabajo de la persona.
-  ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown) => {
+  // `motor`: el proveedor elegido junto a la caja de la conversación (el motor que Esme lanza por él); sin él, decide el
+  // Taller (tu suscripción primero). Un motor que no existe o no está instalado vuelve con su motivo, no con otro motor.
+  ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown, motor: unknown) => {
     if (typeof texto !== 'string' || texto.trim().length < 3) return { ok: false, error: 'Escribe qué tiene que hacer tu equipo.' }
     if (!textoValido(texto)) return { ok: false, error: 'El encargo es demasiado largo.' }
     if ((etiquetas !== undefined && etiquetas !== null && !etiquetasValidas(etiquetas)) || !carpetaValida(carpeta ?? null)) return entrada
-    try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null)) } }
+    if (motor !== undefined && motor !== null && !(typeof motor === 'string' && MOTOR.test(motor))) return entrada
+    try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), typeof motor === 'string' ? motor : undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null)) } }
     catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:carpeta', async () => {

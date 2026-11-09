@@ -1,8 +1,10 @@
 // La interfaz de la v1, «Oficio» (spec 2026-10-31-esme-v1-colaboradores): la plantilla monta el puesto de trabajo. Arriba,
-// la muesca (el oficio, Esme con su barra de órdenes y la cuenta de lo que te necesita); a la izquierda, las secciones de
-// la plantilla; en el centro, la sección (Hoy siempre primero); a la derecha, tu equipo con sus aparatos y lo que el
-// oficio ya sabe. Los colores son los de la piel puesta: el oficio cambia la estructura, la piel cambia el aspecto.
-import { ArrowUp, ChevronDown, FolderOpen, FolderPlus } from 'lucide-react'
+// la muesca (el oficio, Esme con su barra de órdenes y la cuenta de lo que te necesita); a la izquierda, tus
+// conversaciones y debajo las secciones de la plantilla; en el centro, la sección. Esme abre conversando (P0-1, operador
+// 9-nov): Inicio es la caja en el centro (v1/Conversar.tsx) y cada conversación se abre ahí mismo (v1/Documento.tsx). A la
+// derecha, en las demás secciones, tu equipo con sus aparatos y lo que el oficio ya sabe. Los colores son los de la piel
+// puesta: el oficio cambia la estructura, la piel cambia el aspecto.
+import { ArrowUp, ChevronDown, FolderOpen, FolderPlus, SquarePen } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { conEquipo, seccionAlAbrir } from './ir-oficio'
 import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
@@ -11,9 +13,11 @@ import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
-import { asuntosDe, cuentaDe, haceCuanto, type Asunto, type EstadoAsunto } from './asuntos'
+import { asuntosDe, cuentaDe, haceCuanto, type EstadoAsunto } from './asuntos'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
+import { Conversar } from './Conversar'
+import { conversacionesDe } from './conversaciones'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
 import { FASES } from './arranque-logica'
@@ -59,6 +63,9 @@ export type PropsOficio = {
   escritorio?: boolean
   /** Encarga de verdad, en la carpeta de trabajo; devuelve si el Taller la aceptó (y por qué no). */
   onEncargar(texto: string, etiquetas?: string[]): Promise<ResultadoEncargo>; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
+  /** Empieza una conversación desde la caja de Inicio, con el proveedor elegido (sin motor, decide el Taller). Sin él, se
+   *  usa onEncargar (y el proveedor que elija el Taller). */
+  onEmpezar?(texto: string, motor?: string): Promise<ResultadoEncargo>
   /** Dónde trabajan las tareas que se encargan aquí (la carpeta de la persona, en una copia; o una carpeta nueva). */
   carpeta?: CarpetaDeTrabajo
   onEtiquetar(id: string, etiquetas: string[]): void
@@ -107,6 +114,8 @@ export function OficioApp(p: PropsOficio) {
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
   const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
+  const nuevaConversacion = () => { setDoc(null); setSeccion('hoy') }
+  const conversaciones = useMemo(() => conversacionesDe(p.tareas, ahora), [p.tareas, ahora])
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
   // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
   const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string; errorSintesis?: string } | null>(null)
@@ -138,26 +147,50 @@ export function OficioApp(p: PropsOficio) {
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
-      <Muesca {...p} cuenta={cuenta} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejo : undefined} />
+      <Muesca {...p} cuenta={cuenta} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejo : undefined} />
       <div className={cn('grid min-h-0 max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]', conEquipo(seccion) ? 'grid-cols-[220px_minmax(0,1fr)_300px]' : 'grid-cols-[220px_minmax(0,1fr)]')}>
-        <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-4 max-md:hidden">
-          {secciones.map((s) => (
+        <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-3 max-md:hidden">
+          {/* Inicio es la caja: empezar una conversación nueva es volver a ella */}
+          <button type="button" onClick={nuevaConversacion} aria-current={seccion === 'hoy' ? 'page' : undefined}
+            className={cn('flex items-center gap-2 rounded-2 px-3 py-2 text-left text-[13.5px] whitespace-nowrap transition-colors', seccion === 'hoy' ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
+            <SquarePen className="size-4 shrink-0" />Nueva conversación
+            {cuenta.teNecesita > 0 && <span className="ml-auto rounded-full bg-acento px-1.5 text-[11px] font-medium tabular-nums text-sobre-acento" aria-label={`${cuenta.teNecesita} te necesitan`}>{cuenta.teNecesita}</span>}
+          </button>
+          {/* tus conversaciones, por días; las que te necesitan o trabajan llevan su punto */}
+          <div aria-label="Conversaciones" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+            {conversaciones.map((g) => (
+              <div key={g.titulo} className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-0.5">
+                <h3 className="m-0 px-3 pb-0.5 text-[11.5px] font-normal text-texto-3">{g.titulo}</h3>
+                {g.conversaciones.map((c) => (
+                  <button key={c.id} type="button" onClick={() => abrir(c.id)} aria-current={seccion === '__doc' && doc === c.id ? 'page' : undefined} title={c.titulo}
+                    className={cn('flex items-center gap-2 rounded-2 px-3 py-1.5 text-left text-[13.5px] transition-colors', seccion === '__doc' && doc === c.id ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
+                    <span className="min-w-0 flex-1 truncate">{c.titulo}</span>
+                    {c.estado && <span role="img" aria-label={c.estado === 'te-necesita' ? NOMBRE['te-necesita'] : NOMBRE['en-marcha']}
+                      className={cn('size-1.5 shrink-0 rounded-full', c.estado === 'te-necesita' ? 'bg-acento' : 'bg-texto-3')} />}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 grid gap-0.5 border-t border-linea pt-2">
+          {secciones.filter((s) => s.id !== 'hoy').map((s) => (
             <button key={s.id} type="button" onClick={() => setSeccion(s.id)} aria-current={seccion === s.id ? 'page' : undefined}
-              className={cn('flex items-center justify-between rounded-2 px-3 py-2 text-left text-[14px] transition-colors',
+              className={cn('flex items-center justify-between rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors',
                 seccion === s.id ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
-              {s.id === 'hoy' && s.nombre === 'Hoy' ? palabra(car, 'hoy') : s.nombre}{s.id === 'hoy' && cuenta.teNecesita > 0 && <span className="rounded-full bg-acento px-1.5 text-[11px] font-medium tabular-nums text-sobre-acento">{cuenta.teNecesita}</span>}
+              {s.nombre}
             </button>
           ))}
+          </div>
           {/* lo de la casa, debajo de lo del oficio: la Tienda (plantillas, agentes, herramientas) y tus ajustes */}
-          <div className="mt-4 grid gap-1 border-t border-linea pt-3">
+          <div className="grid gap-0.5">
             {[...(p.onCapaPlantilla ? [['__plantilla', 'Taller de la plantilla'] as const] : []), ['__tienda', 'Tienda'] as const, ['__ajustes', 'Ajustes'] as const].map(([id, nombre]) => (
               <button key={id} type="button" onClick={() => setSeccion(id)} aria-current={seccion === id ? 'page' : undefined}
                 className={cn('rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3 hover:bg-s1 hover:text-texto')}>{nombre}</button>
             ))}
           </div>
-          <div className="mt-auto grid gap-1 rounded-3 border border-dashed border-linea p-3 text-[12px] text-texto-3">
+          {/* el oficio puesto, sin su descripción: el sitio del lateral es para las conversaciones */}
+          <div className="mt-2 grid gap-1 rounded-3 border border-dashed border-linea px-3 py-2 text-[12px] text-texto-3" title={p.plantilla.description}>
             <span className="text-texto-2">{p.plantilla.name}</span>
-            <span>{p.plantilla.description}</span>
             <button type="button" onClick={() => setBienvenida('pedida')} className="mt-1 justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Ver la bienvenida</button>
             <button type="button" onClick={() => guardarInterfaz('clasica')} className="justify-self-start text-texto-3 underline underline-offset-4 hover:text-texto">Interfaz clásica</button>
           </div>
@@ -188,10 +221,13 @@ export function OficioApp(p: PropsOficio) {
             : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error} errorSintesis={consejo.errorSintesis}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
-            ? <Hoy nombre={NOMBRE} titulo={palabra(car, 'hoy')} asuntos={asuntos} tareas={p.tareas} ahora={ahora} onResponder={p.onResponder} onAbrir={abrir}
-                arriba={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
+            ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')}
+                onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
+                avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />
+            // recién empezada desde la caja, la tarea tarda un instante en llegar de la lista del Taller
+            : seccion === '__doc' && doc ? <p className="m-0 px-8 py-8 text-[14px] text-texto-3">Abriendo la conversación…</p>
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
             : actual?.vista === 'esme.tareas' ? <Lista asuntos={p.tareas} filtro={actual.filtro} titulo={actual.nombre} ahora={ahora} onAbrir={abrir} />
             : p.vista({ vista: actual?.vista ?? 'esme.hoy', filtro: actual?.filtro })}
@@ -212,7 +248,7 @@ export function OficioApp(p: PropsOficio) {
   )
 }
 
-function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }) {
+function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }) {
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | 'carpeta' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
@@ -290,8 +326,9 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
         )}
       </div>
 
-      {/* Esme vive aquí: su punto, la barra de órdenes y lo que te necesita */}
-      <div className="absolute top-2 left-1/2 w-[min(580px,52vw)] -translate-x-1/2 max-md:static max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:translate-x-0">
+      {/* Esme vive aquí: su punto, la barra de órdenes y lo que te necesita. En Inicio no: allí la caja es la del centro, con
+          su proveedor y su carpeta, y dos cajas para lo mismo confunden */}
+      {p.conBarra && <div className="absolute top-2 left-1/2 w-[min(580px,52vw)] -translate-x-1/2 max-md:static max-md:w-auto max-md:min-w-0 max-md:flex-1 max-md:translate-x-0">
         <div className="flex h-10 items-center gap-3 rounded-full border border-linea bg-s1 px-4 shadow-flotante focus-within:border-acento">
           <span role="img" className="-ml-1.5 grid place-items-center" aria-label={GESTO_DICHO[gesto]}><Personaje gesto={gesto} forma={p.caracter?.personaje} /></span>
           <input ref={campo} value={texto} aria-label="Pide algo a Esme"
@@ -347,9 +384,9 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
             </div>
           </form>
         )}
-      </div>
+      </div>}
 
-      {p.carpeta && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
+      {p.carpeta && p.conBarra && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
     </header>
   )
 }
@@ -384,57 +421,6 @@ function PastillaCarpeta({ carpeta, abierta, onAbrir }: { carpeta: CarpetaDeTrab
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-function Hoy({ asuntos, tareas, ahora, onResponder, onAbrir, arriba, nombre, titulo }: { asuntos: Asunto[]; tareas: TareaTaller[]; ahora: number; onResponder(id: string, o: string): void; onAbrir(id: string): void; arriba?: React.ReactNode; nombre: Record<EstadoAsunto, string>; titulo: string }) {
-  const necesita = asuntos.filter((a) => a.estado === 'te-necesita')
-  const grupos = (['en-marcha', 'terminado', 'quieto'] as const).map((e) => [e, asuntos.filter((a) => a.estado === e)] as const).filter(([, l]) => l.length)
-  return (
-    <div className="mx-auto grid max-w-[860px] content-start gap-8 px-8 py-8 max-md:px-4">
-      <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">{titulo}</h1>
-      {arriba}
-      {!asuntos.length && !arriba && <p className="m-0 max-w-[52ch] text-[15px] leading-relaxed text-texto-2">Nada pendiente. Pide algo en la barra de arriba (o escribe <kbd className="rounded border border-linea px-1 text-[12px]">/</kbd> para las órdenes de tu oficio) y aquí verás lo que te necesita, lo que está en marcha y lo que terminó.</p>}
-      {necesita.length > 0 && (
-        <section aria-label={nombre['te-necesita']} className="grid gap-3">
-          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-acento uppercase">{nombre['te-necesita']} · {necesita.length}</h2>
-          {necesita.map((a) => {
-            const t = tareas.find((x) => x.id === a.id)
-            return (
-              <article key={a.id} className="grid gap-3 rounded-4 border border-linea bg-s1 p-5">
-                <div className="flex items-baseline justify-between gap-4">
-                  <h3 className="m-0 font-display text-[18px] font-normal">{a.titulo}</h3>
-                  <span className="shrink-0 text-[12px] text-texto-3">{a.quien} · {haceCuanto(a.ts, ahora)}</span>
-                </div>
-                <p className="m-0 text-[14.5px] leading-relaxed text-texto-2">{a.motivo}</p>
-                <Etiquetas lista={t?.etiquetas} />
-                <div className="flex flex-wrap gap-2">
-                  {t?.estado === 'esperando' && t.permiso?.opciones.map((o, i) => (
-                    <button key={o.id} type="button" onClick={() => onResponder(a.id, o.id)}
-                      className={cn('rounded-full px-4 py-1.5 text-[13px]', i === 0 ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>{o.nombre}</button>
-                  ))}
-                  <button type="button" onClick={() => onAbrir(a.id)} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">
-                    {t?.estado === 'lista' ? 'Revisar los cambios' : t?.estado === 'error' ? 'Ver qué pasó' : 'Abrir'}
-                  </button>
-                </div>
-              </article>
-            )
-          })}
-        </section>
-      )}
-      {grupos.map(([e, lista]) => (
-        <section key={e} aria-label={nombre[e]} className="grid gap-1">
-          <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{nombre[e]} · {lista.length}</h2>
-          {lista.map((a) => (
-            <button key={a.id} type="button" onClick={() => onAbrir(a.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
-              <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-[15px] text-texto">{a.titulo}<span className="ml-3 text-[13px] text-texto-3">{a.motivo}</span></span>
-                <Etiquetas lista={tareas.find((x) => x.id === a.id)?.etiquetas} /></span>
-              <span className="text-[12px] whitespace-nowrap text-texto-3">{a.quien} · {haceCuanto(a.ts, ahora)}</span>
-            </button>
-          ))}
-        </section>
-      ))}
     </div>
   )
 }
