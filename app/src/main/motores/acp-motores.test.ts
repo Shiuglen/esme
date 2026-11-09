@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { MOTORES_ACP, detectarMotores } from './acp-motores'
 
 describe('MOTORES_ACP', () => {
-  it('trae los once motores con campos completos', () => {
-    expect(MOTORES_ACP.map((m) => m.id).sort()).toEqual(['claude', 'cline', 'codex', 'copilot', 'cursor', 'gemini', 'goose', 'kimi', 'opencode', 'qwen', 'vibe'])
+  it('trae los doce motores con campos completos', () => {
+    expect(MOTORES_ACP.map((m) => m.id).sort()).toEqual(['claude', 'claude-code', 'cline', 'codex', 'copilot', 'cursor', 'gemini', 'goose', 'kimi', 'opencode', 'qwen', 'vibe'])
     for (const m of MOTORES_ACP) {
       expect(m.binarios.length).toBeGreaterThan(0)
       expect(m.verificado).toMatch(/^\d{4}-\d{2}-\d{2}$/)
