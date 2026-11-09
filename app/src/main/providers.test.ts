@@ -40,7 +40,7 @@ describe('proveedores', () => {
 
   it('una clave mala o un fallo del proveedor se dice en palabras, no como un error de programación', async () => {
     const con = (status: number, cuerpo: unknown = { error: { message: 'x' } }) => (async () => new Response(JSON.stringify(cuerpo), { status })) as unknown as typeof fetch
-    await expect(listModels('openai', () => 'sk-x', con(401))).rejects.toThrow('OpenAI rechazó la clave (401): revísala en Ajustes › Motores › Tus claves.')
+    await expect(listModels('openai', () => 'sk-x', con(401))).rejects.toThrow('OpenAI rechazó la clave (401): revísala en Ajustes › Proveedores › Tus claves.')
     await expect(listModels('anthropic', () => 'sk-ant-x', con(403))).rejects.toThrow(/Anthropic \(Claude\) rechazó la clave/)
     await expect(listModels('google', () => 'AIza-x', con(400))).rejects.toThrow(/rechazó la clave \(400\)/)
     await expect(listModels('groq', () => 'gsk_x', con(503))).rejects.toThrow('Groq no dio su lista de modelos (503).')

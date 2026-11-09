@@ -108,7 +108,7 @@ describe('probar la clave con el proveedor', () => {
     }
   })
   it('el sitio donde se pegan las claves existe con ese nombre', () => {
-    expect(DONDE_CLAVES).toBe('Ajustes › Motores › Tus claves')
+    expect(DONDE_CLAVES).toBe('Ajustes › Proveedores › Tus claves')
   })
 })
 
