@@ -165,6 +165,8 @@ export function App() {
   const [preguntas, setPreguntas] = useState(0)
   const [pensando, setPensando] = useState(false)
   const tl = useTaller()
+  // aplicar y deshacer sin salir de la conversación de Oficio: lo mismo que la revisión del Taller, con sus avisos
+  const accionesConversacion = { aplicar: (id: string) => tl.aplicar(id, () => void tl.deshacer(id)), deshacer: tl.deshacer, exportar: tl.exportar, abrir: tl.abrir }
   const [focoTaller, setFocoTaller] = useState<{ id: string; n: number } | null>(null)
   // Proyectos: lo que te necesita de ellos va a «Hoy» de Oficio, y desde ahí se abre el proyecto
   const avisosProyectos = useAvisosProyectos(apiProyectos)
@@ -436,6 +438,7 @@ export function App() {
           onEncargar={encargar} onEmpezar={(t, motor) => encargar(t, undefined, motor, true)} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
+          acciones={accionesConversacion}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
             onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria', irEnOficio) : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)

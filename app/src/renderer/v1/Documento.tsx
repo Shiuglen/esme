@@ -3,12 +3,10 @@
 // mensaje tuyo, lo que contesta como texto de lectura, sus pasos plegados, lo que aprendió con su Deshacer y, al final,
 // lo que espera tu decisión. Abajo, la caja para seguir o corregir sin parar su trabajo. Las piezas son de librería
 // (AI Elements, prompt-kit, Kokonut): el aspecto lo pone el hilo de diseño. Para revisar un diff línea a línea, el Taller.
-import { denegadoPorTi } from '../../main/taller/fallos'
 import { ArrowLeft, ArrowUp, FolderOpen } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
-import { cn } from '../lib/cn'
 import { pasosDe } from '../paginas/mando'
 import type { ItemLinea } from '../taller/linea'
 import { FilaAprendido } from '../taller/FilaAprendido'
@@ -20,6 +18,8 @@ import AILoadingState from '../ui/ai-loading'
 import { Button } from '../ui/button'
 import { PromptInput, PromptInputAction, PromptInputActions, PromptInputTextarea } from '../ui/prompt-kit/prompt-input'
 import { asuntosDe, haceCuanto } from './asuntos'
+import { cierreDe } from './cierre'
+import { FinDeConversacion, type AccionesCierre } from './FinDeConversacion'
 import { documentoDe } from './leer-documento'
 import { PreguntaRegistro } from './RegistroPrueba'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
@@ -28,12 +28,14 @@ const NOMBRE = { 'te-necesita': 'Te necesita', 'en-marcha': 'Trabajando', termin
 
 const pasos = (titulos: string[]) => titulos.length === 1 ? titulos[0] : `${titulos.length} pasos: ${titulos.slice(0, 2).join(', ')}${titulos.length > 2 ? '…' : ''}`
 
-export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar }: {
+export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, acciones }: {
   t: TareaTaller; linea: ItemLinea[] | undefined; ahora: number
   onVolver(): void; onResponder(id: string, opcion: string): void; onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void
   onTaller(id: string): void; cargar(id: string): void; onEtiquetar(id: string, etiquetas: string[]): void
   /** El Deshacer de «Aprendí: …»: olvida lo que aprendió esta tarea. */
   onOlvidar?(id: string, memoria: string): Promise<unknown> | void
+  /** Aplicar, deshacer, abrir la carpeta o guardarla como proyecto sin salir de la conversación. */
+  acciones?: AccionesCierre
 }) {
   useEffect(() => { if (!linea) cargar(t.id) }, [t.id, linea, cargar])
   const [texto, setTexto] = useState('')
@@ -44,7 +46,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const asunto = asuntosDe([t], ahora)[0]
   const trabaja = t.estado === 'trabajando' || t.estado === 'preparando'
   const enviar = () => { const x = texto.trim(); if (!x) return; (trabaja ? onCorregir : onSeguir)(t.id, x); setTexto('') }
-  const decide = t.permiso && t.estado === 'esperando' || t.estado === 'error' && !t.relevoA || t.estado === 'lista' && !!t.cambios?.ficheros && !t.aplicada
+  const cierre = cierreDe(t)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -102,25 +104,8 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
             </div>
           )}
 
-          {/* lo que espera tu decisión, al final de la conversación y con sus botones de verdad */}
-          {decide && (
-            <div className="grid gap-3 rounded-4 border border-linea bg-s1 p-5">
-              <span className={cn('text-[12px] font-medium tracking-[0.1em] uppercase', t.estado === 'error' ? 'text-peligro' : 'text-atencion')}>
-                {t.estado === 'error' ? 'No pudo terminar' : t.estado === 'lista' ? 'Para revisar' : 'Espera tu decisión'}
-              </span>
-              <p className="m-0 text-[15px] text-texto">{t.estado === 'esperando' ? t.permiso?.titulo : t.estado === 'error' ? t.error : asunto?.motivo}</p>
-              <div className="flex flex-wrap gap-2">
-                {t.estado === 'esperando' && t.permiso?.opciones.map((o, i) => (
-                  <Button key={o.id} type="button" size="sm" variant={i === 0 ? 'default' : 'outline'} className="rounded-full" onClick={() => onResponder(t.id, o.id)}>{o.nombre}</Button>
-                ))}
-                {t.estado !== 'esperando' && (
-                  <Button type="button" size="sm" className="rounded-full" onClick={() => onTaller(t.id)}>
-                    {t.estado === 'lista' ? 'Revisar y aplicar' : t.error && denegadoPorTi(t.error) ? 'Revisar lo que hizo' : 'Ver quién puede seguir'}
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
+          {/* lo que espera tu decisión (o lo ya decidido, con su Deshacer), al final y con sus botones de verdad */}
+          {cierre && <FinDeConversacion t={t} cierre={cierre} acciones={acciones} onResponder={onResponder} onTaller={onTaller} />}
           {linea && !bloques.length && !trabaja && <p className="m-0 text-[14px] text-texto-3">Todavía no ha escrito nada.</p>}
         </ConversationContent>
         <ConversationScrollButton />
