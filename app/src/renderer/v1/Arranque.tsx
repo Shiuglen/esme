@@ -77,19 +77,19 @@ export function Arranque({ plantilla, caracter, motores, escritorio = true, carp
               className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
             {escritorio && motores !== null && motores > 0 && !encargada && <UsarClaude soloSiFaltaEntrar />}
             {motores === null ? (
-              <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto-2"><LoaderCircle className="size-4 animate-spin" />Mirando qué motores tienes…</p>
+              <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto-2"><LoaderCircle className="size-4 animate-spin" />Mirando con qué puede trabajar Esme…</p>
             ) : motores === 0 && !escritorio ? (
               <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Desde el navegador todavía no se puede encargar: los motores y tus claves viven en la app de escritorio.</p>
+                <p className="m-0 text-[14px] text-texto">Desde el navegador todavía no se puede encargar: tu suscripción y tus claves viven en la app de escritorio.</p>
                 <div className="flex flex-wrap gap-2"><button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
               </div>
             ) : motores === 0 ? (
               <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Aún no tienes ningún motor que pueda trabajar. Si pagas Claude, úsalo aquí:</p>
+                <p className="m-0 text-[14px] text-texto">Esme aún no tiene con qué trabajar. Si pagas Claude, conecta tu suscripción:</p>
                 <UsarClaude />
-                <p className="m-0 text-[13.5px] text-texto-2">O pega la clave de un proveedor en {DONDE_CLAVES} y trabaja Esme misma, o instala un agente desde la Tienda (cada agente pide entrar en su cuenta).</p>
+                <p className="m-0 text-[13.5px] text-texto-2">O pega la clave de un proveedor (OpenRouter, OpenAI, Anthropic, Google…) en {DONDE_CLAVES}: con una de OpenRouter hay modelos gratis.</p>
                 <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Pegar una clave</button>
-                  <button type="button" onClick={onTienda} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Ir a la Tienda</button>
+                  <button type="button" onClick={onTienda} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Otras suscripciones</button>
                   <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
               </div>
             ) : encargada ? (

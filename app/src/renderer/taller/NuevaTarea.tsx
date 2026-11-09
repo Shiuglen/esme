@@ -24,6 +24,7 @@ import { fraseUso, usoPorMotor } from './uso-motores'
 import { TarjetaNecesidad, TarjetaRepeticion, TarjetaEncargoFuera, EditorSkill, useNecesidades, useRepeticiones, useEncargosFuera } from './Repeticion'
 import { TableroEquipo, useTableroEquipo } from './TableroEquipo'
 import { useMuelle } from '../tinta/movimiento'
+import { elegibles as proveedoresElegibles, etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
 const leer = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`esme:taller:${k}`); return v === null ? d : (JSON.parse(v) as T) } catch { return d } }
 const guardar = (k: string, v: unknown) => { try { localStorage.setItem(`esme:taller:${k}`, JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
@@ -84,8 +85,11 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   const pasosFlujo = flujo ? relevosDeFlujo({ pasos: flujo.pasos ?? [], oficios: flujo.oficios }, ['·'], roles.map((r) => r.id)) : []
   const flujoOk = flujoLanzable(pasosFlujo)
   const regla = arena || enFlujo ? null : cuandoDe(cuando, Date.now())
-  const auto = motor === AUTO
-  const actual = auto ? undefined : instalados.find((m) => m.id === motor) ?? instalados[0]
+  // Se elige un proveedor o una suscripción, nunca un CLI (operador, 9-nov): cada opción lleva el motor que Esme lanza por
+  // ella. Un motor recordado que ya no es una opción (un agente con su propia configuración) vuelve a «Automático».
+  const opcionesProveedor = proveedoresElegibles(instalados)
+  const auto = motor === AUTO || !opcionesProveedor.some((o) => o.motor === motor)
+  const actual = auto ? undefined : instalados.find((m) => m.id === motor)
 
   // En automático y en la arena, Esme mira los modelos de todos los motores y lo que has aplicado o descartado antes.
   useEffect(() => {
@@ -148,7 +152,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
       const relevos = relevosDeFlujo({ pasos: flujo.pasos ?? [], oficios: flujo.oficios }, [base.motor], roles.map((r) => r.id), base.config)
       const v = flujoLanzable(relevos)
       if (!v.ok) { toast.error(v.motivo); setEnviando(false); return }
-      const nombre = flujo.titulo, motorNombre = instalados.find((m) => m.id === base.motor)?.nombre ?? base.motor
+      const nombre = flujo.titulo, motorNombre = etiqueta(proveedorDe(base.motor, null, instalados.find((m) => m.id === base.motor)?.nombre))
       const conModelo = base.config.model ? ` (${base.config.model})` : ''
       // el parlamento entero puede tardar horas: se lanza y su veredicto llega como aviso al acabar
       void bridge.taller.parlamentar({ texto: q, carpeta, relevos, acceso }).then((fin) => avisarFlujo(nombre, fin))
@@ -166,7 +170,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
       // Lo que ves es lo que se usa: la misma petición que la puerta de fuera construiría, con el motor de la vista.
       const p = peticionPara(q, { objetivo })
       if (!p) { setEnviando(false); return }
-      if (auto) { const e = elegir(candidatos, pasado)!; toast(`Esme eligió ${e.motorNombre} con ${corto(e)}`, { description: e.motivo }) }
+      if (auto) { const e = elegir(candidatos, pasado)!; toast(`Esme eligió ${etiqueta(proveedorDe(e.motor, e.modeloNombre, e.motorNombre))}, con ${corto(e)}`, { description: e.motivo }) }
       peticiones = [p]
     }
     if (regla && peticiones[0]) {
@@ -214,13 +218,13 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     <div className="flex h-full min-h-0 flex-col overflow-y-auto px-6 pt-6 pb-5">
       <h2 className="font-display text-[22px] leading-7 tracking-[-0.015em] text-texto">Nueva tarea</h2>
       <p className="mt-1.5 max-w-[470px] text-[13.5px] leading-5 text-texto-3">
-        Esme monta una copia aislada de tu proyecto y un motor trabaja en ella. Tú revisas los cambios y decides qué se queda.
+        Esme monta una copia aislada de tu proyecto y trabaja en ella con tu suscripción o tus claves. Tú revisas los cambios y decides qué se queda.
       </p>
 
       {instalados.length === 0 ? (
         <div className="mt-6 rounded-3 border border-linea bg-s1/60 p-4 text-[13.5px] text-texto-2">
-          No hay ningún motor instalado en este equipo.
-          <button type="button" onClick={onIrMotores} className="ml-1 text-texto underline decoration-texto-3 underline-offset-2 hover:decoration-texto">Ver motores</button>
+          Esme aún no tiene con qué trabajar: conecta tu suscripción o pega la clave de un proveedor.
+          <button type="button" onClick={onIrMotores} className="ml-1 text-texto underline decoration-texto-3 underline-offset-2 hover:decoration-texto">Conectar</button>
         </div>
       ) : (
         <div className="vidrio aurora-foco mt-5 rounded-4 border">
@@ -231,8 +235,8 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
           <Huecos texto={texto} onTexto={setTexto} />
           {enFlujo && <PanelFlujo relevos={pasosFlujo} roles={roles} />}
           <div className="flex flex-wrap items-center gap-2 border-t border-linea px-3 py-2.5">
-            <div role="radiogroup" aria-label="Motor" className="relative flex max-w-full overflow-x-auto rounded-full border border-linea bg-s1/70 p-0.5 [scrollbar-width:none]">
-              {[{ id: AUTO, nombre: 'Automático' }, ...instalados].map((m) => {
+            <div role="radiogroup" aria-label="Con qué trabaja" className="relative flex max-w-full overflow-x-auto rounded-full border border-linea bg-s1/70 p-0.5 [scrollbar-width:none]">
+              {[{ id: AUTO, nombre: 'Automático' }, ...opcionesProveedor.map((e) => ({ id: e.motor, nombre: etiqueta(e) }))].map((m) => {
                 const on = m.id === AUTO ? auto : m.id === actual?.id, motivo = noListos.get(m.id)
                 const uso = usos.find((u) => u.id === m.id), pista = motivo ?? (uso && uso.tareas > 0 ? fraseUso(uso) : undefined)
                 return (
@@ -342,7 +346,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
                       <span>Compiten</span>
                       {rivales.map((r) => (
                         <span key={r.motor + r.modelo} title={r.motivo} className="inline-flex h-7 items-center gap-1 rounded-full border border-linea bg-s1/70 pr-1 pl-2.5 text-texto-2">
-                          {r.motorNombre} · {corto(r)}
+                          {etiqueta(proveedorDe(r.motor, r.modeloNombre, r.motorNombre))} · {corto(r)}
                           <button type="button" onClick={() => setRivales((v) => v.filter((x) => x !== r))} aria-label={`Quitar ${corto(r)}`}
                             className="grid size-5 place-items-center rounded-full text-texto-3 hover:bg-s3 hover:text-texto"><X className="size-3" /></button>
                         </span>

@@ -1,5 +1,5 @@
 // Una sola manera de saber qué programas hay en este equipo: el PATH de tu terminal (aunque Esme se abra desde el
-// menú, que hereda otro) con la carpeta de motores de Esme delante. La usan el Taller, Ajustes › Motores y la Tienda:
+// menú, que hereda otro) con la carpeta de motores de Esme delante. La usan el Taller, Ajustes › Proveedores y la Tienda:
 // antes Ajustes miraba solo el PATH del proceso y decía «instálalo» de un motor que el Taller sí encontraba.
 import { access, constants } from 'node:fs/promises'
 import { homedir } from 'node:os'

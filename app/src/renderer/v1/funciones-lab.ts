@@ -10,7 +10,7 @@ export type SeccionTienda = 'herramientas' | 'skills' | 'agentes' | 'plantillas'
 const TIENDA: readonly { id: SeccionTienda; nombre: string; lab?: true }[] = [
   { id: 'herramientas', nombre: 'Herramientas' },
   { id: 'skills', nombre: 'Skills' },
-  { id: 'agentes', nombre: 'Agentes' },
+  { id: 'agentes', nombre: 'Suscripciones' },  // «proveedores y suscripciones, nunca CLIs» (PR #33)
   { id: 'plantillas', nombre: 'Plantillas' },
   { id: 'disenos', nombre: 'Diseños', lab: true },
   { id: 'deseos', nombre: 'Deseos', lab: true },
@@ -25,7 +25,7 @@ export const seccionTiendaVisible = (elegida: SeccionTienda, lab: boolean): Secc
 
 export type PestanaAjustes = 'motores' | 'presupuesto' | 'apariencia' | 'plan' | 'sistema' | 'espejo'
 const AJUSTES: readonly { id: PestanaAjustes; texto: string; lab?: true }[] = [
-  { id: 'motores', texto: 'Motores' },
+  { id: 'motores', texto: 'Proveedores' },
   { id: 'presupuesto', texto: 'Presupuesto' },
   { id: 'apariencia', texto: 'Apariencia' },
   { id: 'plan', texto: 'Tu plan' },
