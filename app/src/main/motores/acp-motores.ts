@@ -2,6 +2,9 @@
 export type Cumplimiento = 'permitido' | 'tolerado' | 'requiere-aprobacion'
 export type MotorACP = { id: string; nombre: string; binarios: string[]; args: string[]; cumplimiento: Cumplimiento; nota: string; verificado: string; login: string }
 
+/** Claude Code oficial por su protocolo de stdio: un proceso que escucha turnos y cuenta todo en JSON por líneas. */
+export const ARGS_CLAUDE_CLI = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose']
+
 const F = '2026-10-12'
 // Probado el 24-oct con el binario instalado y el SDK de ACP del Taller (initialize + session/new en entorno limpio).
 const P = '2026-10-24'
@@ -26,6 +29,8 @@ export const MOTORES_ACP: MotorACP[] = [
     nota: '`cline --acp` confirmado con `cline --help` en este equipo.', login: 'Ejecuta `cline auth` con tu cuenta o proveedor.' },
   { id: 'codex', nombre: 'Codex (adaptador)', binarios: ['codex-acp'], args: [], cumplimiento: 'tolerado', verificado: F,
     nota: 'Adaptador `@agentclientprotocol/codex-acp` (el repo zed-industries/codex-acp está archivado; `npx @zed-industries/codex-acp` aún funciona). Nombre del binario sin verificar; no instalado aquí.', login: 'Inicia sesión con tu suscripción de ChatGPT en Codex (`codex login`).' },
+  { id: 'claude-code', nombre: 'Claude Code', binarios: ['claude'], args: ARGS_CLAUDE_CLI, cumplimiento: 'permitido', verificado: '2026-11-08',
+    nota: 'El binario oficial `claude`, sin modificar, con tu propia sesión en tu equipo: es lo que la política de Anthropic permite para usar tu suscripción desde otra app. Esme lo lanza en la copia de la tarea con `-p` y stream-json, y te pasa sus permisos. Flags comprobados con `claude --help` (2.1.319); falta la prueba con una cuenta de verdad.', login: 'Ejecuta `claude` una vez en una terminal y entra con tu cuenta de Claude (/login).' },
   { id: 'claude', nombre: 'Claude (adaptador)', binarios: ['claude-agent-acp'], args: [], cumplimiento: 'requiere-aprobacion', verificado: P,
     nota: 'Adaptador oficial `@agentclientprotocol/claude-agent-acp` (0.95.0, binario `claude-agent-acp`): responde por ACP y abre sesión con tus modelos, pero para trabajar necesita tu cuenta en el Claude Code oficial — la sesión de la app de escritorio de Claude no se comparte con otros procesos. Solo con el login del propio usuario y el binario oficial; para distribuirlo hay que pedir aprobación a Anthropic.', login: 'Inicia sesión con tu cuenta de Claude en el Claude Code oficial (`claude /login`).' },
 ]
