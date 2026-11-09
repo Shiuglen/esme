@@ -1,5 +1,5 @@
 // Tus cuentas de IA: qué motores pueden trabajar ahora mismo y, si no, qué hacer: usar lo que ya pagas con el login
-// oficial de cada uno. Vive en Ajustes › Motores › Conectados, donde se gestionan los motores. La prueba (sesion-acp.ts → probarCuenta) abre el motor, una sesión vacía y una
+// oficial de cada uno. Vive en Ajustes › Proveedores › Conectados. La prueba (sesion-acp.ts → probarCuenta) abre el motor, una sesión vacía y una
 // pregunta de una palabra; por eso se lanza a mano. Lo que diga, el relevo automático lo tiene en cuenta.
 import { CircleCheck, CircleDashed, CircleSlash, KeyRound, LoaderCircle, Plug } from 'lucide-react'
 import { useEffect, useState } from 'react'

@@ -81,7 +81,7 @@ describe('explicarError: la clave rechazada dice dónde se cambia (B-62)', () =>
   it('no manda a «iniciar sesión» a secas: dice que la clave no vale y dónde se cambian las tuyas', () => {
     const e = explicarError('No auth credentials found', 'Esme', '')
     expect(e).toMatchObject({ tipo: 'sesion', titulo: 'Esme: su clave no vale' })
-    expect(e?.consejo).toContain('Ajustes › Motores › Tus claves')
+    expect(e?.consejo).toContain('Ajustes › Proveedores › Tus claves')
     // si el motor usa su propia cuenta, también se dice cómo entrar
     expect(explicarError('Invalid API key · Please run /login', 'Claude Code', 'Ejecuta `claude` y escribe /login.')?.consejo).toContain('/login')
   })

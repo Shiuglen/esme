@@ -75,7 +75,7 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
           <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">Pieles para cambiarme por fuera, manos nuevas para hacer más cosas y skills para que yo y tus agentes trabajemos como expertos. Pruébalo todo antes de quedártelo; nada actúa sin tu permiso.</p>
         </header>
         <div role="tablist" aria-label="Qué buscas" className="flex w-fit gap-1 rounded-full border border-linea p-1 text-[14px]">
-          {([['disenos', 'Diseños'], ['plantillas', 'Plantillas'], ['agentes', 'Agentes'], ['deseos', 'Deseos'], ['herramientas', 'Herramientas'], ['skills', 'Skills'], ['modulos', 'Módulos']] as const).map(([id, nombre]) => (
+          {([['disenos', 'Diseños'], ['plantillas', 'Plantillas'], ['agentes', 'Suscripciones'], ['deseos', 'Deseos'], ['herramientas', 'Herramientas'], ['skills', 'Skills'], ['modulos', 'Módulos']] as const).map(([id, nombre]) => (
             <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={seccion === id} aria-controls={`panel-${id}`} onClick={() => setSeccion(id)}
               className={cn('rounded-full px-4 py-1.5 transition-colors', seccion === id ? 'bg-acento text-sobre-acento' : 'text-texto-2 hover:text-texto')}>{nombre}</button>
           ))}

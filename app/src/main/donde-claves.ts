@@ -1,6 +1,6 @@
 // El único sitio de la app donde se pegan las claves de los proveedores. Sin dependencias: lo leen el proceso principal y la
 // ventana, para que todos los mensajes que piden una clave manden al mismo sitio y con el mismo nombre.
-export const DONDE_CLAVES = 'Ajustes › Motores › Tus claves'
+export const DONDE_CLAVES = 'Ajustes › Proveedores › Tus claves'
 
 /** Lo que se dice cuando Esme no tiene con qué trabajar. Se ofrecen suscripciones y claves, nunca CLIs (operador, 9-nov). */
 export const SIN_MOTOR = `conecta tu suscripción de Claude o pega la clave de un proveedor en ${DONDE_CLAVES} (con una de OpenRouter hay modelos gratis)`

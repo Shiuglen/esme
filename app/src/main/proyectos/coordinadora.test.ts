@@ -216,7 +216,7 @@ describe('la coordinadora', () => {
     await deja()
     coord.despertar('p1', { tipo: 'decidido', decision: 'x' })
     await deja()
-    expect(charla()).toEqual([['esme', expect.stringContaining('pega una clave en Ajustes › Motores › Tus claves')]])
+    expect(charla()).toEqual([['esme', expect.stringContaining('pega una clave en Ajustes › Proveedores › Tus claves')]])
     monta({}, { modelos: async () => { throw new Error('el llavero no abre') } })
     coord.despertar('p1', { tipo: 'decidido', decision: 'x' })
     await deja()
