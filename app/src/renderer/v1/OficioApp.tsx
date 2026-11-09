@@ -198,8 +198,7 @@ export function OficioApp(p: PropsOficio) {
         {conEquipo(seccion) && <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} cargados={!!p.motoresCargados} escritorio={p.escritorio !== false} car={car} />}
       </div>
       {bienvenida && (
-        <Arranque plantillas={p.plantillas} plantilla={p.plantilla} caracter={car} motores={p.motoresCargados ? p.motores.filter((m) => m.instalado).length : null} escritorio={p.escritorio !== false} {...(p.carpeta ? { carpeta: p.carpeta } : {})}
-          {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onPlantillaLocal: p.onPlantillaLocal } : {})}
+        <Arranque plantilla={p.plantilla} caracter={car} motores={p.motoresCargados ? p.motores.filter((m) => m.instalado).length : null} escritorio={p.escritorio !== false} {...(p.carpeta ? { carpeta: p.carpeta } : {})}
           {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
           onEncargar={(x) => { tocada.current = true; return p.onEncargar(x) }}
           onVer={(id) => { setBienvenida(null); p.onAbrir(id); setSeccion('__tarea') }}

@@ -12,6 +12,7 @@ import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
 import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
+import { PLANTILLAS_APARCADAS } from '../v1/plantillas-aparcadas'
 import { SIN_MOTOR_TALLER } from '../../main/donde-claves'
 
 const AHORA = Date.now(), MIN = 60_000
@@ -58,7 +59,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
   const [plId, setPlId] = useState(q.get('plantilla') ?? 'esme.casa.esme')
   useEffect(() => { const f = () => setPlId(leerPlantilla()); addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [])
-  const plantilla = PLANTILLAS_CASA.find((p) => p.id === plId) ?? PLANTILLAS_CASA[0]
+  // las aparcadas (9-nov) siguen aquí para mirarlas con ?plantilla=…; la app solo trae la base
+  const plantilla = [...PLANTILLAS_CASA, ...PLANTILLAS_APARCADAS].find((p) => p.id === plId) ?? PLANTILLAS_CASA[0]
   // &capa: una capa de usuario de ejemplo (más compacta, otra palabra, un miembro menos) para ver que las capas funcionan
   const [capa, setCapa] = useState<CapaPlantilla>(q.get('capa') !== null ? { caracter: { densidad: 'compacta', vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } } : {})
   const car = componer(plantilla, capa).caracter
