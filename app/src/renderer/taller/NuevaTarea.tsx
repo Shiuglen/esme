@@ -401,7 +401,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
         <section aria-label="Herramientas que faltan" className="mt-5 grid gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[13px] font-medium text-texto">Lo que falta</span>
-            <span className="text-[12px] text-texto-3">Se rompió lo mismo más de una vez. Puedo fabricarlo.</span>
+            <span className="text-[12px] text-texto-3">Se rompió lo mismo más de una vez. Se puede crear la herramienta que falta.</span>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
             {necesidades.map((n) => <TarjetaNecesidad key={`${n.titulo}-${n.fallo}`} n={n} onFabricar={fabricar} />)}

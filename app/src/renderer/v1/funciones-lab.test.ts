@@ -24,9 +24,11 @@ describe('Funciones de laboratorio: apagadas por defecto, nada se borra', () => 
     almacen.set('esme:laboratorio', '{roto')
     expect(leerLaboratorio()).toBe(false)
   })
-  it('la Tienda abre en Herramientas y esconde Diseños, Deseos y Módulos; con el laboratorio vuelven las siete', () => {
-    expect(seccionesTienda(false).map((s) => s.id)).toEqual(['herramientas', 'skills', 'agentes', 'plantillas'])
-    expect(seccionesTienda(true).map((s) => s.id)).toEqual(['herramientas', 'skills', 'agentes', 'plantillas', 'disenos', 'deseos', 'modulos'])
+  it('Extensiones abre en Conectores y esconde los programas, los diseños, las peticiones y los módulos; con el laboratorio vuelven los siete', () => {
+    expect(seccionesTienda(false).map((s) => s.id)).toEqual(['herramientas', 'skills', 'plantillas'])
+    expect(seccionesTienda(true).map((s) => s.id)).toEqual(['herramientas', 'skills', 'plantillas', 'agentes', 'disenos', 'deseos', 'modulos'])
+    expect(seccionesTienda(false, 'es').map((s) => s.nombre)).toEqual(['Conectores', 'Skills', 'Espacios'])
+    expect(seccionesTienda(false, 'en').map((s) => s.nombre)).toEqual(['Connectors', 'Skills', 'Spaces'])
   })
   it('si apagas el laboratorio estando en Diseños, la Tienda vuelve a Herramientas en vez de quedarse en blanco', () => {
     expect(seccionTiendaVisible('disenos', false)).toBe('herramientas')
@@ -36,6 +38,8 @@ describe('Funciones de laboratorio: apagadas por defecto, nada se borra', () => 
   it('Ajustes esconde el Espejo sin laboratorio y vuelve a Motores si estabas en él', () => {
     expect(pestanasAjustes(false).map((p) => p.id)).not.toContain('espejo')
     expect(pestanasAjustes(true).map((p) => p.id)).toContain('espejo')
+    expect(pestanasAjustes(false, 'es').map((p) => p.texto)).toEqual(['Tus IAs', 'Gasto', 'Apariencia', 'Cuenta y equipo', 'Sistema'])
+    expect(pestanasAjustes(false, 'en').map((p) => p.texto)).toEqual(['Your AIs', 'Spending', 'Appearance', 'Account and team', 'System'])
     expect(pestanaAjustesVisible('espejo', false)).toBe('motores')
     expect(pestanaAjustesVisible('espejo', true)).toBe('espejo')
     expect(pestanaAjustesVisible('sistema', false)).toBe('sistema')

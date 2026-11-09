@@ -3,6 +3,9 @@
 // en los botones, la que la gente ya conoce de ChatGPT, Claude o Cursor; lo poético, solo para la marca. Los nombres de
 // dentro (Taller, Faro, Tálamo, Lente, Espejo, Forja, Oficio, las vistas `esme.*` del kit) siguen en el código: nadie los ve.
 // La prueba (vocabulario.test.ts) falla si un texto visible vuelve a decir una palabra vieja (scripts/textos-visibles.mjs).
+// Una sola voz: Esme habla en primera persona solo donde es ella quien habla (la muesca, la conversación, la voz, la
+// bienvenida y lo que cuenta en la línea de una tarea); el resto de la ventana habla de ella en tercera persona y a ti de tú.
+// Y el humor de la muesca espera a que la conozcas (una semana desde el primer uso: v1/gestos-esme.ts).
 import { useEffect, useState } from 'react'
 
 export type Idioma = 'es' | 'en'
@@ -73,6 +76,7 @@ export const GLOSARIO = {
   resumenDelDia: { es: 'Resumen del día', en: 'Daily summary' },
   memoriaCargando: { es: 'La memoria se está cargando…', en: 'Memory is loading…' },
   memoriaSinConexion: { es: 'Memoria sin conexión', en: 'Memory offline' },
+  loQueSabe: { es: 'Lo que sabe', en: 'What it knows' },
   tuOrdenador: { es: 'tu ordenador', en: 'your computer' },
 } as const satisfies Record<string, Entrada>
 
