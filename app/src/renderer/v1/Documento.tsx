@@ -10,14 +10,17 @@ import type { ItemLinea } from '../taller/linea'
 import { asuntosDe, haceCuanto } from './asuntos'
 import { documentoDe } from './leer-documento'
 import { PreguntaRegistro } from './RegistroPrueba'
+import { FilaAprendido } from '../taller/FilaAprendido'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
 const NOMBRE = { 'te-necesita': 'Te necesita', 'en-marcha': 'En marcha', terminado: 'Terminado', quieto: 'Quieto' } as const
 
-export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar }: {
+export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar }: {
   t: TareaTaller; linea: ItemLinea[] | undefined; ahora: number
   onVolver(): void; onResponder(id: string, opcion: string): void; onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void
   onTaller(id: string): void; cargar(id: string): void; onEtiquetar(id: string, etiquetas: string[]): void
+  /** El Deshacer de «Aprendí: …»: olvida lo que aprendió esta tarea. */
+  onOlvidar?(id: string, memoria: string): Promise<unknown> | void
 }) {
   useEffect(() => { if (!linea) cargar(t.id) }, [t.id, linea, cargar])
   const [texto, setTexto] = useState('')
@@ -83,6 +86,8 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           </p>
         ) : b.tipo === 'fallo' ? (
           <p key={b.clave} className="m-0 rounded-2 bg-peligro-velo px-3 py-2 text-[13.5px] text-peligro">{b.texto}</p>
+        ) : b.tipo === 'aprendido' ? (
+          <FilaAprendido key={b.clave} texto={b.texto} nuevo={b.nuevo} deshecho={b.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(t.id, b.id) : undefined} />
         ) : <p key={b.clave} className="m-0 text-[13px] text-texto-3 italic">{b.texto}</p>)}
       </div>
 

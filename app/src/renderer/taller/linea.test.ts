@@ -140,3 +140,29 @@ describe('lo que Esme aprobó sola por el modo de la tarea', () => {
     expect(plegar([{ tipo: 'aprobado', titulo: 'Editar a.ts', clase: 'edit' }])).toEqual([{ tipo: 'aprobado', clave: 'aprobado-0', titulo: 'Editar a.ts' }])
   })
 })
+
+// «Aprendí: …» con Deshacer (V1.md, paso 5 del bucle).
+describe('lo que aprendió la tarea', () => {
+  const conLeccion: Evento[] = [
+    { tipo: 'texto', texto: 'Hecho: dejé el plan.\n\n' }, { tipo: 'texto', texto: 'Aprendí: prefieres los planes en cinco pasos.' },
+    { tipo: 'fin', motivo: 'end_turn', ms: 1000 },
+    { tipo: 'aprendido', id: 'a1b2c3d4e5f60718', texto: 'prefieres los planes en cinco pasos.', nuevo: true },
+  ]
+  it('sale en su fila y la línea «Aprendí:» deja de verse en lo que escribió el motor', () => {
+    const l = plegar(conLeccion)
+    expect(l.filter((x) => x.tipo === 'texto').map((x) => (x as { texto: string }).texto)).toEqual(['Hecho: dejé el plan.'])
+    expect(l.at(-1)).toMatchObject({ tipo: 'aprendido', id: 'a1b2c3d4e5f60718', texto: 'prefieres los planes en cinco pasos.', nuevo: true, deshecho: false })
+    expect(actividadActual(l)).toBeNull()   // el turno ya acabó
+  })
+  it('Deshacer marca su fila, sin añadir otra; un olvido de otra cosa no cambia nada', () => {
+    const l = plegar(conLeccion)
+    const d = aplicar(l, { tipo: 'olvidado', id: 'a1b2c3d4e5f60718' })
+    expect(d).toHaveLength(l.length)
+    expect(d.at(-1)).toMatchObject({ tipo: 'aprendido', deshecho: true })
+    expect(aplicar(l, { tipo: 'olvidado', id: 'ffffffffffffffff' })).toEqual(l)
+  })
+  it('si el motor no escribió esa línea, su texto se queda como estaba', () => {
+    const l = plegar([{ tipo: 'texto', texto: 'Hecho.' }, { tipo: 'aprendido', id: 'a1b2c3d4e5f60718', texto: 'otra cosa distinta', nuevo: true }])
+    expect(l[0]).toMatchObject({ tipo: 'texto', texto: 'Hecho.' })
+  })
+})

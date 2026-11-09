@@ -8,6 +8,7 @@ import { actaValida, leeActas, parDeFirma } from './acta'
 import type { EventoMotor } from '../motores/sesion-acp'
 import type { Cambios } from './copias'
 import { cuentaComoFallo, noTermino } from './fallos'
+import { CIERRE_APRENDIZAJE } from './aprendizaje'
 
 const FALSO = fileURLToPath(new URL('../motores/fixtures/agente-falso.mjs', import.meta.url))
 const motor: MotorElegido = { id: 'falso', nombre: 'Falso', comando: 'falso', args: ['acp'] }
@@ -607,6 +608,71 @@ describe('Taller', () => {
       await esperar(tarea.id, 'lista')
       expect(vistos[1]).toBe('otra cosa')   // el segundo turno no repite la herencia
     } finally { vi.unstubAllGlobals() }
+  })
+
+  // «Aprendí: …» con Deshacer (V1.md, paso 5 del bucle).
+  describe('lo que aprende una tarea', () => {
+    const MEM = 'a1b2c3d4e5f60718'
+    // Una mente de mentira que contesta por ruta y apunta lo que le piden.
+    const menteFalsa = (o: { nuevo?: boolean; recordar?: object } = {}) => {
+      const pedidos: { ruta: string; cuerpo: any }[] = []
+      const f = vi.fn(async (url: string, init?: RequestInit) => {
+        const ruta = new URL(url).pathname
+        pedidos.push({ ruta, cuerpo: init?.body ? JSON.parse(String(init.body)) : null })
+        const json = ruta === '/remember' ? { id: MEM, nuevo: o.nuevo ?? true } : ruta === '/forget' ? { forgotten: [MEM] } : (o.recordar ?? { context: '', tokens: 0, ids: [] })
+        return { ok: true, status: 200, json: async () => json } as Response
+      })
+      vi.stubGlobal('fetch', f)
+      return pedidos
+    }
+    const MENTE = { mente: () => ({ url: 'http://mente', token: 'tok' }) }
+    const conLeccion = (vistos: string[] = []) => sesiones(async (o, texto) => {
+      vistos.push(texto)
+      o.alEvento({ tipo: 'texto', texto: 'Hecho: dejé el plan en plan.md.\n\nAprendí: prefieres los planes en cinco pasos.' })
+      return 'end_turn'
+    })
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    it('el primer turno pide la línea «Aprendí:»; lo aprendido entra en tu mente con su fuente y la tarea lo cuenta', async () => {
+      const pedidos = menteFalsa()
+      const vistos: string[] = []
+      const tarea = crear(conLeccion(vistos).abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Haz un plan' })
+      await esperar(tarea.id, 'lista')
+      expect(vistos[0].endsWith(CIERRE_APRENDIZAJE)).toBe(true)
+      await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).toMatchObject({ id: MEM, texto: 'prefieres los planes en cinco pasos.', nuevo: true }))
+      expect(pedidos.find((p) => p.ruta === '/remember')?.cuerpo).toEqual({ text: 'prefieres los planes en cinco pasos.', kind: 'aprendido', fuente: `taller:${tarea.id}:falso` })
+      expect(t!.lista().find((x) => x.id === tarea.id)?.respuesta).toBe('Hecho: dejé el plan en plan.md.')   // Hoy no repite la línea
+    })
+
+    it('si tu mente ya lo sabía, la tarea lo dice sin ofrecer olvidarlo', async () => {
+      menteFalsa({ nuevo: false })
+      const tarea = crear(conLeccion().abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Haz un plan' })
+      await esperar(tarea.id, 'lista')
+      await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).toMatchObject({ nuevo: false }))
+      await expect(t!.olvidarAprendido(tarea.id, MEM)).rejects.toThrow(/ya lo sabía/)
+    })
+
+    it('Deshacer olvida lo que aprendió esa tarea, y solo eso', async () => {
+      const pedidos = menteFalsa()
+      const tarea = crear(conLeccion().abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Haz un plan' })
+      await esperar(tarea.id, 'lista')
+      await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'aprendido')).toBe(true))
+      await expect(t!.olvidarAprendido(tarea.id, 'ffffffffffffffff')).rejects.toThrow(/no lo aprendió/)
+      expect(pedidos.some((p) => p.ruta === '/forget')).toBe(false)
+      await t!.olvidarAprendido(tarea.id, MEM)
+      expect(pedidos.filter((p) => p.ruta === '/forget').map((p) => p.cuerpo)).toEqual([{ id: MEM }])
+      expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'olvidado')).toMatchObject({ id: MEM })
+      await t!.olvidarAprendido(tarea.id, MEM)   // otra vez: ya está olvidado, no se pide de nuevo
+      expect(pedidos.filter((p) => p.ruta === '/forget')).toHaveLength(1)
+    })
+
+    it('el consejo y las arenas no aprenden: su respuesta se lee tal cual', async () => {
+      menteFalsa()
+      const vistos: string[] = []
+      const tarea = crear(conLeccion(vistos).abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: null, texto: 'Revisa esto', arena: 'consejo:abc123' })
+      await esperar(tarea.id, 'lista')
+      expect(vistos[0]).not.toContain('Aprendí')
+    })
   })
 
   it('sin mente (o con la mente caída) la tarea arranca igual', async () => {
