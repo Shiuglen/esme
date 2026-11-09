@@ -140,6 +140,8 @@ export function useTaller() {
       return r.tarea.id
     },
     etiquetar: async (id: string, etiquetas: string[]) => hecho(await bridge.taller.etiquetar(id, etiquetas)),
+    // El Deshacer de «Aprendí: …»: la línea de la tarea lo cuenta al llegar el evento «olvidado».
+    olvidarAprendido: async (id: string, memoria: string) => hecho(await bridge.taller.olvidarAprendido(id, memoria), 'Olvidado: ya no está en tu memoria.'),
     seguir: async (id: string, texto: string) => hecho(await bridge.taller.seguir(id, texto)),
     corregir: async (id: string, texto: string) => hecho(await bridge.taller.corregir(id, texto)),
     // El relevo a mano: lo hecho pasa al motor que elegiste; devuelve la tarea nueva para abrirla.

@@ -43,3 +43,10 @@ describe('un asunto abierto se lee como un documento', () => {
     expect(documentoDe([])).toEqual([])
   })
 })
+
+describe('lo que aprendió', () => {
+  it('sale como su propio bloque, con lo que hace falta para deshacerlo', () => {
+    expect(documentoDe([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }]))
+      .toEqual([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }])
+  })
+})

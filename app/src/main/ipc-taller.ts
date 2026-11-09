@@ -190,6 +190,8 @@ const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const rolValido = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9_-]{1,32}$/.test(x)
 
 const idValido = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
+/** El id de un recuerdo que guardó la mente (16 hex, daimon/gate.py → remember_event). */
+const MEMORIA = /^[0-9a-f]{16}$/
 const textoValido = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_TEXTO
 
 // abierta desde el menú, Esme aún no conoce el PATH de tu terminal (mise, nvm, ~/.local/bin…), y los motores que
@@ -462,6 +464,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:roles', () => t.roles())
   // Las etiquetas propias de una tarea: las cambias tú (desde su documento); las secciones del oficio filtran por ellas.
   ipcMain.handle('taller:etiquetar', (_e, id: unknown, etiquetas: unknown) => (idValido(id) && etiquetasValidas(etiquetas) ? accion(() => { t.etiquetar(id, etiquetas) }) : entrada))
+  // El Deshacer de «Aprendí: …»: la tarea olvida lo que aprendió ella (taller.ts → olvidarAprendido comprueba que fue ella).
+  ipcMain.handle('taller:olvidarAprendido', (_e, id: unknown, memoria: unknown) => (idValido(id) && typeof memoria === 'string' && MEMORIA.test(memoria) ? accion(() => t.olvidarAprendido(id, memoria)) : entrada))
   ipcMain.handle('taller:seguir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.seguir(id, texto)) : entrada))
   // Steering en caliente: corregir al motor mientras trabaja, sin perder lo hecho (taller.ts → corregir).
   ipcMain.handle('taller:corregir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.corregir(id, texto)) : entrada))

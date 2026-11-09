@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 import time
 from collections import deque
@@ -21,8 +22,9 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from . import rea as rea_mod
 from . import rumbo as rumbo_mod
 from .atlas import atlas_for
-from .gate import build_server, feedback_tool, remember_tool
+from .gate import build_server, feedback_tool, remember_event
 from .home import Home
+from .immune import TRUST
 from .ingest import collect
 from .miembros import ErrEquipo, quien
 
@@ -80,6 +82,8 @@ PUBLICAS = ("/.well-known/agent-card.json", "/.well-known/agent.json")
 
 # Lo que puede tocar cada papel en una mente de equipo. Todo lo demás (absorber ficheros del
 # servidor, REA, olvidar, la voz, el MCP entero) es sólo del dueño: el servidor es suyo.
+# La procedencia de lo que aprende una tarea del Taller: «taller:<tarea>:<motor>» (app/src/main/taller/aprendizaje.ts).
+_FUENTE_TALLER = re.compile(r"taller:[a-z0-9]{6,16}:[a-z0-9][a-z0-9._-]{0,39}")
 _LECTOR = {("GET", "/health"), ("GET", "/taller/tablero"), ("POST", "/recall"), ("GET", "/memories"), ("GET", "/memory/*"),
            ("GET", "/events"), ("GET", "/equipo/yo"), ("GET", "/equipo/miembros"), ("GET", "/taller/encargo")}
 _COLABORADOR = _LECTOR | {("POST", "/remember"), ("POST", "/feedback"), ("POST", "/taller/encargo"),
@@ -187,12 +191,17 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     async def remember(req: Request):
         b = await req.json()
         m = _miembro(req)
-        fuente = f"equipo:{m['id']}" if equipo else "mcp"
-        out = await locked(remember_tool)(home, b["text"], b.get("kind", "note"), fuente)
+        # Lo que aprende una tarea del Taller («Aprendí: …») dice la tarea y el motor que lo escribió, con la confianza de
+        # algo escrito por una IA. Cualquier otra fuente pedida se ignora: nadie se hace pasar por ti ni por otra cosa.
+        pedida = b.get("fuente")
+        de_tarea = not equipo and isinstance(pedida, str) and _FUENTE_TALLER.fullmatch(pedida) is not None
+        fuente = f"equipo:{m['id']}" if equipo else pedida if de_tarea else "mcp"
+        out, nuevo = await locked(remember_event)(home, b["text"], b.get("kind", "note"), fuente,
+                                                  TRUST["ai"] if de_tarea else None)
         if out.startswith("rechazado"):
             return JSONResponse({"error": out}, 400)
         bus.publish({"type": "remember", "id": out, **({"quien": m["nombre"]} if equipo else {})})
-        return JSONResponse({"id": out})
+        return JSONResponse({"id": out, "nuevo": nuevo})
 
     @mcp.custom_route("/feedback", methods=["POST"])
     async def feedback(req: Request):
@@ -410,7 +419,7 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         except ErrPuerta as e:
             return JSONResponse({"error": str(e)}, 400)
         texto = f"{x['por']} terminó el encargo del equipo «{x['titulo']}»: {x['resumen']}"
-        await locked(remember_tool)(home, texto, "taller", f"equipo:{m['id']}" if equipo else "taller")
+        await locked(remember_event)(home, texto, "taller", f"equipo:{m['id']}" if equipo else "taller")
         bus.publish({"type": "taller:encargo-hecho", "id": x["id"], "quien": x["por"]})
         return JSONResponse(x)
 
