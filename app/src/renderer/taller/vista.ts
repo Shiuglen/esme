@@ -47,7 +47,7 @@ export const textoCambios = (c: TareaTaller['cambios']) => (!c ? null : c.ficher
 
 const MOTIVOS: Record<string, string> = {
   end_turn: 'Terminó', cancelled: 'La paraste', max_tokens: 'Se quedó sin espacio para responder',
-  max_turn_requests: 'Llegó al límite de pasos', refusal: 'El motor se negó',
+  max_turn_requests: 'Llegó al límite de pasos', refusal: 'La IA se negó',
 }
 export const motivoFin = (m: string) => MOTIVOS[m] ?? `Terminó (${m})`
 
@@ -65,9 +65,9 @@ export type Explicacion = { tipo: 'negativa' | 'sesion' | 'cuota' | 'modelo' | '
  *  ritmo se reconocen con main/taller/fallos.ts: una sola verdad con el Taller (los mensajes reales, vuelta 13). */
 export function explicarError(error: string, motor: string, login: string): Explicacion | null {
   if (/se negó (a hacer|a hacerlo)|\brefusal\b/i.test(error))
-    return { tipo: 'negativa', titulo: `${motor} se negó`, consejo: 'No es un fallo técnico: el motor pudo y no quiso, por sus reglas o su criterio. Reintentar con él no cambia nada. Abajo están los que sí pueden: elige uno y la tarea renace con el mismo encargo.' }
+    return { tipo: 'negativa', titulo: `${motor} se negó`, consejo: 'No es un fallo técnico: la IA pudo y no quiso, por sus reglas o su criterio. Reintentar con ella no cambia nada. Abajo están las que sí pueden: elige una y la tarea vuelve a empezar con la misma petición.' }
   if (/dejó de responder|sin señales/i.test(error))
-    return { tipo: 'motor', titulo: 'El motor se quedó mudo', consejo: 'Dejó de dar señales durante mucho rato y se le dio por muerto. Lo que había hecho quedó a salvo en su copia: reencarna la tarea con otro motor (⟳ arriba).' }
+    return { tipo: 'motor', titulo: 'La IA dejó de responder', consejo: 'Pasó mucho rato sin dar señales y se dio por perdida. Lo que había hecho quedó a salvo en su copia: reintenta la tarea con otra IA (⟳ arriba).' }
   // antes que «inicia sesión»: una clave mala no se arregla entrando, se arregla cambiándola (B-62)
   if (claveRechazada(error))
     return { tipo: 'sesion', titulo: `${motor}: su clave no vale`, consejo: `El proveedor rechazó la clave: mal pegada, caducada o revocada. Las tuyas se cambian en ${DONDE_CLAVES}, y allí se comprueban al guardarlas.${login ? ` Si ${motor} entra con su propia cuenta: ${login}` : ''}` }
@@ -75,17 +75,17 @@ export function explicarError(error: string, motor: string, login: string): Expl
     return { tipo: 'sesion', titulo: `${motor} necesita que inicies sesión`, consejo: login || `Inicia sesión en ${motor} desde una terminal.` }
   // Antes que el «internal error» de abajo: OpenCode avisa de la cuenta agotada con «Internal error: Free usage limit reached».
   if (cuotaAgotada(error))
-    return { tipo: 'cuota', titulo: `${motor} se quedó sin cuota`, consejo: 'Se agotó lo gratis o el saldo de esa cuenta: no es un fallo del motor. Vuelve a él cuando se renueve, o entra con otra cuenta.' }
+    return { tipo: 'cuota', titulo: `${motor} se quedó sin cuota`, consejo: 'Se agotó lo gratis o el saldo de esa cuenta: no es un fallo de la IA. Vuelve a ella cuando se renueve, o entra con otra cuenta.' }
   if (limiteDeRitmo(error))
     return { tipo: 'limite', titulo: 'El proveedor ha limitado las peticiones', consejo: 'Los modelos gratis aceptan pocas peticiones a la vez. Espera un poco y pídeselo de nuevo, o usa otro modelo.' }
   if (/deprecated|unavailable|not (found|supported)|no (such|longer) model|model .* (retired|disabled)/i.test(error))
     return { tipo: 'modelo', titulo: 'Ese modelo no está disponible', consejo: 'Elige otro modelo en el selector y pídeselo de nuevo.' }
   if (/internal error|process exited|protocol error|unexpected/i.test(error))
-    return { tipo: 'motor', titulo: 'El motor se cayó sin decidir', consejo: 'Suele ser temporal: del proveedor o de la sesión. Vuelve a pedírselo, o reencarna la tarea con otro motor (⟳ arriba).' }
+    return { tipo: 'motor', titulo: 'La IA se cayó sin terminar', consejo: 'Suele ser temporal: del proveedor o de la sesión. Vuelve a pedírselo, o reintenta la tarea con otra IA (⟳ arriba).' }
   if (/econn(refused|reset)|epipe|socket hang ?up|x509|self.signed certificate/i.test(error))
-    return { tipo: 'motor', titulo: 'El motor no alcanzó su destino', consejo: 'Falla la red o el punto de llegada. Despiértalo más tarde o reencarna con otro motor (⟳).' }
+    return { tipo: 'motor', titulo: 'No se pudo llegar a la IA', consejo: 'Falla la red o el servicio del proveedor. Vuelve a probar más tarde o reintenta con otra IA (⟳).' }
   if (/timeout|timed\s?\-?out|timed out/i.test(error))
-    return { tipo: 'motor', titulo: 'Se quedó sin tiempo', consejo: 'El motor tardó demasiado. Divide la petición, pídeselo de nuevo o reencarna (⟳) con otro motor.' }
+    return { tipo: 'motor', titulo: 'Se quedó sin tiempo', consejo: 'La IA tardó demasiado. Divide la petición, pídeselo de nuevo o reintenta (⟳) con otra IA.' }
   return null
 }
 
@@ -93,7 +93,7 @@ export function explicarError(error: string, motor: string, login: string): Expl
  *  puede pasar a otro motor (el relevo a mano); si siguió, su aviso ya lo cuenta y no se repite. */
 export function notaDeError(x: Explicacion, t: { relevoA?: string }): string | null {
   if (x.tipo === 'sesion') return 'El inicio de sesión lo haces tú, en tu terminal: Esme no ve ni guarda tus claves. Después, pídele algo más aquí abajo.'
-  if (x.tipo === 'cuota') return t.relevoA ? null : 'Tu copia sigue intacta: pásale lo hecho a otro de tus motores, sin empezar de cero.'
+  if (x.tipo === 'cuota') return t.relevoA ? null : 'Tu copia sigue intacta: pásale lo hecho a otra de tus IAs, sin empezar de cero.'
   return 'Tu copia sigue intacta: puedes pedírselo otra vez con otro modelo.'
 }
 

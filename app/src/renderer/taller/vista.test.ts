@@ -110,7 +110,7 @@ describe('explicarError — los muertos hablan humano', () => {
     const x = explicarError('Internal error', 'Qwen Code', '')
     expect(x?.tipo).toBe('motor')
     expect(x?.titulo).toContain('se cayó')
-    expect(x?.consejo).toContain('reencarna')
+    expect(x?.consejo).toContain('reintenta la tarea con otra IA')
   })
   it('red rota y tiempos muertos: familia motor con consejo propio', () => {
     expect(explicarError('connect ECONNREFUSED 127.0.0.1:8019', '', '')?.tipo).toBe('motor')
@@ -121,14 +121,14 @@ describe('explicarError — los muertos hablan humano', () => {
   it('un motor que se quedó mudo se explica: se le dio por muerto y el trabajo quedó en la copia', () => {
     const e = explicarError('El motor dejó de responder (40 min sin señales).', 'OpenCode', '')
     expect(e?.tipo).toBe('motor')
-    expect(e?.titulo).toContain('mudo')
+    expect(e?.titulo).toContain('dejó de responder')
     expect(e?.consejo).toContain('copia')
   })
   it('la negativa no es un fallo técnico: conduce a los que sí pueden, no a reintentar', () => {
     const x = explicarError('OpenCode se negó a hacer el encargo', 'OpenCode', '')
     expect(x?.tipo).toBe('negativa')
     expect(x?.titulo).toBe('OpenCode se negó')
-    expect(x?.consejo).toContain('los que sí pueden')
+    expect(x?.consejo).toContain('las que sí pueden')
     expect(x?.consejo).not.toContain('reintentar')
   })
 })
@@ -196,12 +196,12 @@ describe('la tarjeta del error dice lo que de verdad puedes hacer', () => {
   const AGOTADO = 'Internal error: Free usage limit reached. Subscribe to OpenCode Go to keep going: https://opencode.ai/go'
   it('el consejo de la cuota no promete un relevo: puede no haber habido', () => {
     const x = explicarError(AGOTADO, 'OpenCode', '')!
-    expect(x.consejo).toContain('no es un fallo del motor')
+    expect(x.consejo).toContain('no es un fallo de la IA')
     expect(x.consejo).not.toMatch(/el relevo sigue/i)
   })
   it('sin cuota y sin relevo: lo hecho se puede pasar a otro motor; si el relevo ya siguió, su aviso lo cuenta', () => {
     const x = explicarError(AGOTADO, 'OpenCode', '')!
-    expect(notaDeError(x, {})).toBe('Tu copia sigue intacta: pásale lo hecho a otro de tus motores, sin empezar de cero.')
+    expect(notaDeError(x, {})).toBe('Tu copia sigue intacta: pásale lo hecho a otra de tus IAs, sin empezar de cero.')
     expect(notaDeError(x, { relevoA: 'otra' })).toBeNull()
   })
   it('la sesión la abres tú; lo demás, otra vez con otro modelo', () => {

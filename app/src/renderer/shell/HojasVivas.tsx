@@ -7,6 +7,7 @@ import type { TareaTaller } from '../lib/bridge'
 import { Bicho } from '../marca/SerVista'
 import { encargoDe, fraseServicio, nacidos, type Hoja } from '../taller/hoja'
 import { explicarError } from '../taller/vista'
+import { nombreIA } from '../lib/nombre-ia'
 import { useMuelle } from '../tinta/movimiento'
 
 type Vivo = Hoja & { tarea: TareaTaller }
@@ -31,7 +32,7 @@ export function HojasVivas({ tareas, onVer }: { tareas: TareaTaller[]; onVer: (i
     <div className="pointer-events-none fixed right-5 bottom-5 z-40 flex w-[340px] flex-col gap-2" aria-live="polite">
       <AnimatePresence initial={false}>
         {vivas.map((h) => {
-          const err = h.motivo === 'error' ? explicarError(h.tarea.error ?? '', h.tarea.motorNombre, h.tarea.motor) : null
+          const err = h.motivo === 'error' ? explicarError(h.tarea.error ?? '', nombreIA(h.tarea), h.tarea.motor) : null
           return (
             <motion.div key={h.id} initial={quieto ? { opacity: 0 } : { opacity: 0, y: 26, scale: 0.9 }}
               animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.95 }}

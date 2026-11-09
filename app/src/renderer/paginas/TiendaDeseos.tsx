@@ -38,7 +38,7 @@ export function TiendaDeseos({ pieles, onBuscar }: { pieles?: Pieles; onBuscar?(
     const r = await bridge.tienda.colores(d.destino)
     if (!r.ok) { setNota(r.error); setDerivando(null); return }
     const p = pielDeColores(r.colores, { nombre: `Veste ${d.dominio}` })
-    if (!p.ok) { setNota(p.errores[0] ?? 'con esos colores no hay una piel'); setDerivando(null); return }
+    if (!p.ok) { setNota(p.errores[0] ?? 'con esos colores no sale un diseño'); setDerivando(null); return }
     setVestida({ deseo: d, piel: p.piel, acento: p.acento, fondo: p.fondo })
     setDerivando(null)
   }
@@ -57,7 +57,7 @@ export function TiendaDeseos({ pieles, onBuscar }: { pieles?: Pieles; onBuscar?(
         <p className="m-0 text-[14px] text-texto">Aquí estará lo que guardaste.</p>
         <p className="m-0 max-w-[60ch] text-[13px] leading-5 text-texto-2">
           Cada cosa que guardes (un post de X, una web, un repo) es algo que querías. Esme lo cumple: busca la herramienta
-          en el registro oficial, o te hace una piel con los colores de la web que guardaste.
+          en el registro oficial, o te hace un diseño con los colores de la web que guardaste.
         </p>
       </div>
     )
@@ -69,7 +69,7 @@ export function TiendaDeseos({ pieles, onBuscar }: { pieles?: Pieles; onBuscar?(
         <h2 className="m-0 text-[15px] font-medium text-texto">Lo que guardaste</h2>
         <p className="m-0 max-w-[68ch] text-[13px] leading-5 text-texto-2">
           {deseos.length} {deseos.length === 1 ? 'cosa' : 'cosas'} que querías. Cada una se puede buscar en el registro o
-          convertirse en una piel.
+          convertirse en un diseño.
         </p>
         {nota && <p className="m-0 text-[12.5px] text-texto-3">{nota}</p>}
       </div>
@@ -114,7 +114,7 @@ export function TiendaDeseos({ pieles, onBuscar }: { pieles?: Pieles; onBuscar?(
           : { fondo: vestida.fondo, superficie: vestida.fondo, texto: vestida.fondo, acento: vestida.acento }
         return (
           <section className="vidrio grid gap-3 rounded-4 border p-5">
-            <h3 className="m-0 text-[15px] font-medium text-texto">La piel de {vestida.deseo.dominio}</h3>
+            <h3 className="m-0 text-[15px] font-medium text-texto">El diseño de {vestida.deseo.dominio}</h3>
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex overflow-hidden rounded-3 border border-linea">
                 <span className="size-12" style={{ background: tinte.fondo }} title="fondo de noche" />
@@ -123,8 +123,8 @@ export function TiendaDeseos({ pieles, onBuscar }: { pieles?: Pieles; onBuscar?(
                 <span className="size-12" style={{ background: tinte.texto }} title="texto" />
               </div>
               <p className="m-0 max-w-[46ch] text-[13px] leading-5 text-texto-2">
-                Esos son los colores que usa <span className="text-texto">{vestida.deseo.dominio}</span>. Con ellos te he hecho
-                una piel: pruébala puesta y, si te gusta, quédatela.
+                Esos son los colores que usa <span className="text-texto">{vestida.deseo.dominio}</span>. Con ellos, Esme te ha hecho
+                un diseño: pruébalo puesto y, si te gusta, quédatelo.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -134,7 +134,7 @@ export function TiendaDeseos({ pieles, onBuscar }: { pieles?: Pieles; onBuscar?(
                     className="inline-flex h-9 items-center rounded-full border border-linea px-4 text-[13px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">Probar en vivo</button>
                   <button type="button" onClick={() => { pieles.vestir(vestida.piel); toast.success(`Ahora vestes «${vestida.piel.nombre}»`) }}
                     className="inline-flex h-9 items-center rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento">Quedármela</button>
-                  <button type="button" onClick={() => { void bridge.pieles.guardar(vestida.piel, { nombre: vestida.piel.nombre, origen: { tipo: 'referencia', url: vestida.deseo.destino, dominio: vestida.deseo.dominio } }).then((r) => toast(r.ok ? 'Guardada en tus pieles (Apariencia → Tus pieles).' : r.error)) }}
+                  <button type="button" onClick={() => { void bridge.pieles.guardar(vestida.piel, { nombre: vestida.piel.nombre, origen: { tipo: 'referencia', url: vestida.deseo.destino, dominio: vestida.deseo.dominio } }).then((r) => toast(r.ok ? 'Guardado en tus diseños (Apariencia → Tus diseños).' : r.error)) }}
                     className="inline-flex h-9 items-center rounded-full border border-linea px-4 text-[13px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">Guardarla</button>
                 </>
               )}

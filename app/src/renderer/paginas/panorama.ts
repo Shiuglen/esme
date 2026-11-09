@@ -4,6 +4,7 @@
 import type { TareaTaller } from '../lib/bridge'
 import type { Atlas } from '../lib/brain'
 import { recorta } from './diario'
+import { nombreIA } from '../lib/nombre-ia'
 
 export function panoramaDe(atlas: Atlas | null, tareas: TareaTaller[], ahora = Date.now()): string {
   const lineas: string[] = []
@@ -25,7 +26,7 @@ export function panoramaDe(atlas: Atlas | null, tareas: TareaTaller[], ahora = D
     const esp = tareas.filter((t) => t.estado === 'esperando').length
     const listas = tareas.filter((t) => t.estado === 'lista' && !t.aplicada).length
     const partes = [
-      trab.length ? `${trab.length} trabajando (${trab.slice(0, 3).map((t) => `${t.motorNombre}: «${recorta(t.titulo, 40)}»`).join('; ')})` : '',
+      trab.length ? `${trab.length} trabajando (${trab.slice(0, 3).map((t) => `${nombreIA(t)}: «${recorta(t.titulo, 40)}»`).join('; ')})` : '',
       esp ? `${esp} esperando tu permiso` : '', listas ? `${listas} listas para revisar` : '',
     ].filter(Boolean)
     if (partes.length) lineas.push(`Taller: ${partes.join(', ')}.`)

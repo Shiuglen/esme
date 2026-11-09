@@ -83,7 +83,7 @@ export function TiendaModulos() {
         </p>
       </div>
       <p className="m-0 max-w-[70ch] text-[13px] leading-5 text-texto-2">
-        Un módulo es un programa que se instala dentro de Esme y que habla con la mente por una puerta: no ve la mente,
+        Un módulo es un programa que se instala dentro de Esme y que habla con tu memoria por una puerta: no la ve entera,
         pide lo que necesita y usa sólo lo que le concedas. Lo que se instala viene firmado; lo que se activa depende de ti.
       </p>
       {aviso && <p className="m-0 text-[12.5px] text-atencion">{aviso}</p>}

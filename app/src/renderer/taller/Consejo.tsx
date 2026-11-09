@@ -3,6 +3,7 @@
 import { CircleCheck, CircleHelp, CircleSlash, LoaderCircle, Scale } from 'lucide-react'
 import type { ConsejoTarea } from '../lib/bridge'
 import { cn } from '../lib/cn'
+import { nombreIA } from '../lib/nombre-ia'
 
 const VEREDICTO = {
   aprueba: { Icono: CircleCheck, cls: 'text-exito', texto: 'aprueba' },
@@ -34,7 +35,7 @@ export function PanelConsejo({ consejo }: { consejo: ConsejoTarea }) {
             return (
               <li key={r.motor} className="flex items-start gap-2 text-[12.5px] text-texto-2">
                 <v.Icono className={cn('mt-0.5 size-3.5 shrink-0', v.cls)} strokeWidth={1.75} aria-hidden />
-                <span><span className="text-texto">{r.motorNombre}</span> {v.texto}{r.motivo ? `: ${r.motivo}` : ''}</span>
+                <span><span className="text-texto">{nombreIA(r)}</span> {v.texto}{r.motivo ? `: ${r.motivo}` : ''}</span>
               </li>
             )
           })}
