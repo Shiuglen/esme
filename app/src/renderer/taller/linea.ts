@@ -1,5 +1,6 @@
 // La línea de tiempo de una tarea: pliega la ráfaga de eventos del motor en lo que se pinta.
 // Une los trozos de texto, actualiza cada herramienta en su sitio y deja un plan por turno.
+import { meAcuerdo, type Primero } from './me-acuerdo'
 import type { EventoMotor } from '../../main/motores/sesion-acp'
 import { aprendizajeDe, quitarAprendizaje } from '../../main/taller/aprendizaje'
 
@@ -15,7 +16,7 @@ export type ItemLinea =
   | { tipo: 'fallo'; clave: string; mensaje: string }
   | { tipo: 'reintento'; clave: string; ms: number; motivo: string }
   | { tipo: 'aprobado'; clave: string; titulo: string }
-  | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number }
+  | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number; primero?: Primero }   // «Me acuerdo: …»
   | { tipo: 'copia'; clave: string; texto: string }
   | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
 
@@ -72,7 +73,7 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
     case 'fallo': c.push({ tipo: 'fallo', clave: `fallo-${c.length}`, mensaje: e.mensaje }); return
     case 'reintento': c.push({ tipo: 'reintento', clave: `reintento-${c.length}`, ms: e.ms, motivo: e.motivo }); return
     case 'aprobado': c.push({ tipo: 'aprobado', clave: `aprobado-${c.length}`, titulo: e.titulo }); return
-    case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos }); return
+    case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos, ...(e.primero ? { primero: e.primero } : {}) }); return
     case 'copia': c.push({ tipo: 'copia', clave: `copia-${c.length}`, texto: e.texto }); return
     case 'aprendido': {
       // Lo aprendido sale en su fila, con Deshacer: la línea «Aprendí:» deja de verse en lo que escribió el motor.
@@ -138,7 +139,7 @@ export function actividadActual(l: ItemLinea[]): string | null {
     return r.tipo === 'cambio' ? r.titulo : LIMITE.test(u.motivo) ? 'Esperando al proveedor: límite de peticiones' : 'Esperando para reintentar'
   }
   if (u.tipo === 'aprobado') return `Aprobado dentro de la copia: ${u.titulo}`
-  if (u.tipo === 'herencia') return `Le heredé tu memoria: ${u.recuerdos} recuerdos`
+  if (u.tipo === 'herencia') { const m = meAcuerdo(u); return u.primero ? `Me acuerdo: ${m.texto}` : `Me acuerdo de ${m.texto}` }
   if (u.tipo === 'copia') return 'Preparando la copia de tu carpeta'
   if (u.tipo === 'texto') return u.texto.trim().split('\n').filter(Boolean).pop() ?? null
   if (u.tipo === 'plan') return u.pasos.find((p) => p.estado === 'in_progress')?.texto ?? 'Planeando'

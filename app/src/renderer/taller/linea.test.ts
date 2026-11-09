@@ -166,3 +166,16 @@ describe('lo que aprendió la tarea', () => {
     expect(l[0]).toMatchObject({ tipo: 'texto', texto: 'Hecho.' })
   })
 })
+
+// «Me acuerdo: …» (P0-1): la herencia trae el recuerdo más cercano y la línea lo guarda para decirlo antes de contestar
+describe('de qué se acuerda al empezar', () => {
+  const primero = { texto: 'La web usa Next 15.', cuando: '2026-11-03T10:00:00', fuente: 'mcp' }
+  it('la línea guarda el recuerdo concreto con la herencia, y sin él cuenta cuántos', () => {
+    expect(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3, primero }])).toEqual([{ tipo: 'herencia', clave: 'herencia-0', tokens: 90, recuerdos: 3, primero }])
+    expect(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3 }])).toEqual([{ tipo: 'herencia', clave: 'herencia-0', tokens: 90, recuerdos: 3 }])
+  })
+  it('mientras empieza, dice de qué se acuerda, no «le heredé»', () => {
+    expect(actividadActual(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3, primero }]))).toBe('Me acuerdo: La web usa Next 15.')
+    expect(actividadActual(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 1 }]))).toBe('Me acuerdo de 1 cosa tuya sobre esto')
+  })
+})
