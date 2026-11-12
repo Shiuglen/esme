@@ -355,6 +355,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     // Cada turno que termina alimenta el Uso de la app: la historia del gasto real por tarea.
     alAnotar: (a) => anotarConsumo({ ts: Date.now(), proveedor: a.motorId, modelo: a.modelo ?? a.motorNombre, entrada: a.delta.entrada,
       salida: a.delta.salida + a.delta.pensamiento, origen: a.origen, tarea: a.tareaId, titulo: a.titulo,
+      ...(a.delta.cacheLectura !== undefined ? { cacheLectura: a.delta.cacheLectura } : {}), ...(a.delta.cacheEscritura !== undefined ? { cacheEscritura: a.delta.cacheEscritura } : {}),
       ...(a.coste ? { costeDirecto: { cantidad: a.coste.cantidad, moneda: a.coste.moneda } } : {}) }),
     // La prueba de la v1: lanzar, aplicar, deshacer, relevo y fallos, en el registro local si el probador lo encendió
     alHecho: (h) => registroDeLaPrueba().anotar(h),

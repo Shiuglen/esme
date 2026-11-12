@@ -25,3 +25,20 @@ export function rejillaActividad(datos: Dia[], hoy: Date, semanas: number): Celd
     return { dia: k, tokens: x?.tokens ?? 0, costeUSD: x?.costeUSD ?? 0, nivel: nivel(x?.tokens ?? 0), futuro: k > hoyK }
   }))
 }
+
+export type ConPeso = { peso: number; releer: number; conCache: boolean }
+
+/** Qué parte del peso fue releer la conversación, dicho para una persona. Si el motor no contó su caché no se
+ *  inventa un 0 %: lo releído va entonces dentro de la entrada y no se puede separar. */
+export function parteReleer(x: ConPeso): { fraccion: number | null; texto: string } {
+  if (!x.conCache || !(x.peso > 0)) return { fraccion: null, texto: 'sin dato de relectura' }
+  const fraccion = Math.min(1, Math.max(0, x.releer / x.peso))
+  return { fraccion, texto: `${Math.round(fraccion * 100)} % releer` }
+}
+
+/** La parte de releer de varias filas a la vez: solo cuentan las que traen el dato; mezclar las que no lo traen
+ *  la bajaría sin motivo. */
+export function releerDeTodo(filas: ConPeso[]): { fraccion: number | null; texto: string } {
+  const con = filas.filter((f) => f.conCache)
+  return parteReleer({ peso: con.reduce((s, f) => s + f.peso, 0), releer: con.reduce((s, f) => s + f.releer, 0), conCache: con.length > 0 })
+}

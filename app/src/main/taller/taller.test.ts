@@ -1389,6 +1389,43 @@ describe('Taller: el grifo del Uso', () => {
     expect(anotaciones[1].coste).toBeUndefined()
   })
 
+  it('lo releído y lo escrito en la caché viajan con el turno, y solo si el motor los cuenta', async () => {
+    const anotaciones: Anoto[] = []
+    // un motor que informa acumulado: el segundo turno es la diferencia, también en la caché
+    const s = sesiones(async (o, _texto, n) => {
+      o.alEvento(n === 0 ? { tipo: 'uso', entrada: 200, salida: 30, cacheLectura: 90_000, cacheEscritura: 4_000 }
+        : { tipo: 'uso', entrada: 260, salida: 45, cacheLectura: 400_000, cacheEscritura: 4_000 })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'relee mucho' })
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones[0].delta).toEqual({ entrada: 200, salida: 30, pensamiento: 0, cacheLectura: 90_000, cacheEscritura: 4_000 })
+    await t!.seguir(tarea.id, 'otra ronda')
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones[1].delta).toEqual({ entrada: 60, salida: 15, pensamiento: 0, cacheLectura: 310_000, cacheEscritura: 0 })
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ cacheLectura: 400_000, cacheEscritura: 4_000 })
+    // el motor que no dice nada de su caché no anota un 0: en el Uso saldrá «sin dato»
+    const s2 = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 10, salida: 5 }); return 'end_turn' })
+    const callada = crear(s2.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'sin caché' })
+    await esperar(callada.id, 'lista')
+    expect('cacheLectura' in anotaciones[2].delta).toBe(false)
+  })
+
+  it('tras reiniciar la app, seguir una tarea anota solo el turno nuevo, no otra vez todo lo de antes', async () => {
+    const anotaciones: Anoto[] = []
+    const s = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 200, salida: 30, cacheLectura: 5_000 }); return 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'antes de cerrar' })
+    await esperar(tarea.id, 'lista')
+    t!.cerrarTodo()
+    const s2 = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 70, salida: 9, cacheLectura: 800 }); return 'end_turn' })
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: s2.abrir, copias: copiasFalsas().ops, resolverMotor: async () => motor, alAnotar: (a) => anotaciones.push(a) })
+    await t.cargar()
+    await t.seguir(tarea.id, 'otra ronda')
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones).toHaveLength(2)
+    expect(anotaciones[1].delta).toEqual({ entrada: 70, salida: 9, pensamiento: 0, cacheLectura: 800 })
+  })
+
   it('el motor que solo cuenta contexto anota los tokens leídos; la arena marca su origen; sin eventos no hay anotación', async () => {
     const anotaciones: Anoto[] = []
     const s = sesiones(async (o, _texto, n) => { if (n === 0) o.alEvento({ tipo: 'contexto', usado: 16_000, total: 200_000 }); return 'end_turn' })

@@ -23,6 +23,28 @@ export function costeDe(c: Consumo, m?: Precio): number {
   return Number.isFinite(usd) ? usd : 0
 }
 
+// El peso pone todo en la misma unidad, fichas de entrada nuevas, para ver adónde se va una tarea aunque no haya
+// factura (con una suscripción no se paga por ficha, pero el límite se gasta en esta proporción). Es la cuenta de
+// scripts/gasto_sesiones.py: leer de nuevas 1, escribir en la caché 1,25, releer de la caché 0,1 y la respuesta 5,
+// los multiplicadores que publica Anthropic. Aquí no se sabe si la caché escrita es de 5 minutos o de 1 hora (esa
+// pesa 2): se toma la de 5, así que el peso de lo escrito es un suelo. No es dinero: no compara un modelo caro con
+// uno barato; para eso está el coste.
+export const PESOS = { fresca: 1, escrita: 1.25, releida: 0.1, salida: 5 } as const
+
+/** Cuánto pesa un consumo y qué parte fue releer la conversación. Con el precio del modelo, los multiplicadores
+ *  salen de ese precio (cada proveedor cobra la caché y la salida a su manera); sin precio, o gratis, los de PESOS. */
+export function pesoDe(c: Consumo, m?: Precio): { total: number; releer: number } {
+  const k = m?.coste, e = n(k?.entrada)
+  const p = k && e > 0 && n(k.salida) > 0
+    ? { fresca: 1, escrita: n(k.cacheEscritura ?? e) / e, releida: n(k.cacheLectura ?? e) / e, salida: n(k.salida) / e }
+    : PESOS
+  const pos = (x: unknown) => Math.max(0, n(x))
+  const releer = pos(c.cacheLectura) * p.releida
+  return { total: pos(c.entrada) * p.fresca + pos(c.cacheEscritura) * p.escrita + releer + pos(c.salida) * p.salida, releer }
+}
+// El motor dijo algo de su caché: sin eso, lo releído no es 0, es que no se sabe (va dentro de la entrada).
+const cuentaCache = (c: Consumo) => c.cacheLectura !== undefined || c.cacheEscritura !== undefined
+
 const dia = (ts: number) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const tokensDe = (c: Consumo) => n(c.entrada) + n(c.salida) + n(c.cacheLectura) + n(c.cacheEscritura)
 
@@ -46,13 +68,19 @@ export class RegistroUso {
     return out
   }
   resumen(o: { desde: number; hasta: number; precio: (proveedor: string, modelo: string) => Precio | undefined }) {
-    let costeUSD = 0, tokens = 0, ahorradosMemoria = 0
+    let costeUSD = 0, tokens = 0, ahorradosMemoria = 0, peso = 0, releer = 0
     const pm = new Map<string, { proveedor: string; modelo: string; costeUSD: number; tokens: number; llamadas: number }>()
     const pd = new Map<string, { dia: string; costeUSD: number; tokens: number }>()
-    const pt = new Map<string, { tarea: string; titulo: string; motor: string; modelo: string; costeUSD: number; tokens: number; turnos: number; ultimo: number }>()
+    const pp = new Map<string, { proveedor: string; llamadas: number; tokens: number; costeUSD: number; peso: number; releer: number; conCache: boolean }>()
+    const pt = new Map<string, { tarea: string; titulo: string; motor: string; modelo: string; costeUSD: number; tokens: number; turnos: number; ultimo: number
+      peso: number; releer: number; conCache: boolean }>()
     for (const c of this.leer(o.desde, o.hasta)) {
-      const u = costeDe(c, o.precio(c.proveedor, c.modelo)), t = tokensDe(c)
-      costeUSD += u; tokens += t; ahorradosMemoria += n(c.ahorradosMemoria)
+      const pr = o.precio(c.proveedor, c.modelo), u = costeDe(c, pr), t = tokensDe(c), w = pesoDe(c, pr), cache = cuentaCache(c)
+      costeUSD += u; tokens += t; ahorradosMemoria += n(c.ahorradosMemoria); peso += w.total; releer += w.releer
+      // El mismo motor desde el chat (acp:…) y desde el Taller es un solo proveedor.
+      const kp = c.proveedor.replace(/^acp:/, '')
+      const p = pp.get(kp) ?? { proveedor: kp, llamadas: 0, tokens: 0, costeUSD: 0, peso: 0, releer: 0, conCache: false }
+      p.llamadas++; p.tokens += t; p.costeUSD += u; p.peso += w.total; p.releer += w.releer; p.conCache ||= cache; pp.set(kp, p)
       const km = `${c.proveedor}\u0000${c.modelo}`
       const m = pm.get(km) ?? { proveedor: c.proveedor, modelo: c.modelo, costeUSD: 0, tokens: 0, llamadas: 0 }
       m.costeUSD += u; m.tokens += t; m.llamadas++; pm.set(km, m)
@@ -61,12 +89,14 @@ export class RegistroUso {
       // Las historias del Taller: cada tarea es una fila; el chat no lleva tarea y no entra aquí.
       if (c.tarea) {
         const kt = `${c.origen}\u0000${c.tarea}`
-        const h = pt.get(kt) ?? { tarea: c.tarea, titulo: c.titulo ?? '', motor: c.proveedor, modelo: c.modelo, costeUSD: 0, tokens: 0, turnos: 0, ultimo: c.ts }
+        const h = pt.get(kt) ?? { tarea: c.tarea, titulo: c.titulo ?? '', motor: c.proveedor, modelo: c.modelo, costeUSD: 0, tokens: 0, turnos: 0, ultimo: c.ts, peso: 0, releer: 0, conCache: false }
         h.costeUSD += u; h.tokens += t; h.turnos++; h.ultimo = Math.max(h.ultimo, c.ts); h.titulo = c.titulo || h.titulo
+        h.peso += w.total; h.releer += w.releer; h.conCache ||= cache
         pt.set(kt, h)
       }
     }
-    return { costeUSD, tokens, ahorradosMemoria,
+    return { costeUSD, tokens, ahorradosMemoria, peso, releer,
+      porProveedor: [...pp.values()].sort((a, b) => b.peso - a.peso),
       porModelo: [...pm.values()].sort((a, b) => b.costeUSD - a.costeUSD),
       porDia: [...pd.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
       porTarea: [...pt.values()].sort((a, b) => b.ultimo - a.ultimo) }
