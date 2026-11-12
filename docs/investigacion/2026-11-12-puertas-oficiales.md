@@ -65,7 +65,7 @@ Nunca un proxy que convierte una suscripción en API. Es lo que los proveedores 
 - Z.ai: https://docs.z.ai/devpack/overview. El GLM Coding Plan vale dentro de los programas que Z.ai admite (Claude Code, Codex, OpenCode, Cline y otros), con ventana de 5 horas y semanal. Esme aún no lo configura sola.
 
 ### Lo que no se leyó
-- El saldo de una clave de OpenRouter: no se encontró su documentación a la primera y el panel no enseña saldos.
+- El saldo de una clave. De OpenRouter sí se leyó después (https://openrouter.ai/docs/api/reference/limits): `GET /api/v1/key` devuelve el tope de esa clave si lo tiene (`limit`, `limit_remaining`, que es `null` si no hay tope), lo gastado hoy (`usage_daily`), lo gastado en total (`usage`) y si la cuenta es gratis (`is_free_tier`). **No da el saldo de la cuenta**, que es lo que la gente quiere saber; eso va por otro punto de su API que no se ha leído. Por eso el panel no enseña saldos todavía: con lo leído solo saldría el tope de la clave, que casi nadie pone.
 - Cursor, Kimi y Mistral: sus fichas llevan la lectura del 12-oct.
 
 ## Lo que esto le pide a operador

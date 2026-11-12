@@ -5,6 +5,7 @@
 // a la red y no se guarda nada.
 import { useState } from 'react'
 import { Ajustes } from '../paginas/Ajustes'
+import { TusConexiones } from '../paginas/TusConexiones'
 import type { EstadoClaveVista, ProviderView } from '../lib/bridge'
 import { componer } from '../../main/conexiones/componer'
 
@@ -71,6 +72,8 @@ function instalar(conClaves: boolean) {
 
 export function PiezaClaves({ tema }: { tema: 'noche' | 'dia' }) {
   useState(() => instalar(!new URLSearchParams(location.search).has('vacio')))
+  // &compacto: el panel como sale en la bienvenida, en su ancho, sin los Ajustes alrededor
+  if (new URLSearchParams(location.search).has('compacto')) return <div className="h-full overflow-y-auto bg-fondo p-10"><div className="mx-auto grid max-w-[760px] gap-3 rounded-4 border border-dashed border-linea p-4"><TusConexiones compacto /></div></div>
   const pieles = vacio() as Parameters<typeof Ajustes>[0]['pieles']
   return <div className="h-full bg-fondo"><Ajustes tema={tema} onTema={() => {}} pieles={pieles} /></div>
 }
