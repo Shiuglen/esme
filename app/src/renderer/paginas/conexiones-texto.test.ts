@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FICHAS } from '../../main/conexiones/fichas'
-import { ESTADO, extraDicho, formasDichas, leidaDicha, renuevaDicho, ritmoDicho, ventanaDicha, viaDicha } from './conexiones-texto'
+import { dolares, ESTADO, extraDicho, nombreDe, formasDichas, leidaDicha, renuevaDicho, ritmoDicho, ventanaDicha, viaDicha } from './conexiones-texto'
 import { ICONO_DE_PROVEEDOR } from '../marca/iconos-de-proveedor'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +15,23 @@ describe('las frases del panel de conexiones', () => {
     expect(ventanaDicha(v(95)).tono).toBe('peligro')
     expect(ventanaDicha(v(40, true))).toEqual({ queda: 0, dicho: 'agotada', tono: 'peligro' })
     expect(ventanaDicha(v(null))).toEqual({ queda: null, dicho: 'sin dato', tono: 'normal' })
+  })
+  it('lo que se cuenta en peticiones se dice contado: «quedan 37 de 50»', () => {
+    expect(ventanaDicha({ clase: 'gratis', usado: 26, renueva: null, agotada: false, de: 50 })).toEqual({ queda: 74, dicho: 'quedan 37 de 50', tono: 'normal' })
+    expect(ventanaDicha({ clase: 'gratis', usado: 98, renueva: null, agotada: false, de: 50 })).toEqual({ queda: 2, dicho: 'queda 1 de 50', tono: 'peligro' })
+    // las peticiones se cuentan enteras, aunque el porcentaje no lo sea
+    expect(ventanaDicha({ clase: 'gratis', usado: 25.5, renueva: null, agotada: false, de: 50 }).dicho).toBe('quedan 37 de 50')
+    // el tope de una clave, en dólares
+    expect(ventanaDicha({ clase: 'mes', usado: 36, renueva: null, agotada: false, de: 20, unidad: 'usd' }).dicho).toBe('quedan 12,80\u00a0US$ de 20,00\u00a0US$')
+    expect(nombreDe({ clase: 'mes', usado: 36, renueva: null, agotada: false, de: 20, unidad: 'usd' })).toBe('Tope del mes')
+    expect(nombreDe({ clase: 'limite', usado: 36, renueva: null, agotada: false, de: 20, unidad: 'usd' })).toBe('Tope de tu clave')
+    expect(nombreDe({ clase: 'mes', usado: 36, renueva: null, agotada: false })).toBe('Mes')
+  })
+  it('el dinero, en dólares y a la española; lo que no llega a un céntimo no se redondea a cero', () => {
+    expect(dolares(0.42)).toBe('0,42\u00a0US$')
+    expect(dolares(1234.5)).toBe('1.234,50\u00a0US$')
+    expect(dolares(0)).toBe('0,00\u00a0US$')
+    expect(dolares(0.004)).toBe('menos de 0,01\u00a0US$')
   })
   it('la renovación lleva la hora y lo que falta; si ya pasó o no se sabe, no dice nada', () => {
     expect(renuevaDicho(AHORA + 5 * 3600_000, AHORA, 'Europe/Madrid')).toBe('se renueva a las 17:00 · en 5 h')

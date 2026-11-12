@@ -42,6 +42,10 @@ function instalar(conClaves: boolean) {
           ? { fuente: 'Claude Code', leido: ahora - 60_000, extra: 'gastando', ventanas: [{ clase: '5h', usado: 100, renueva: ahora + 1.6 * H, agotada: false }, { clase: 'semana', usado: 64, renueva: ahora + 4.2 * 24 * H, agotada: false }] }
           : { fuente: 'Claude Code', leido: ahora - 4 * 60_000, ventanas: [{ clase: '5h', usado: 62, renueva: ahora + 2.24 * H, agotada: false }, { clase: 'semana', usado: 38, renueva: ahora + 4.2 * 24 * H, agotada: false }] },
         chatgpt: { fuente: 'Codex', leido: ahora - 21 * 60_000, plan: 'plus', ventanas: [{ clase: '5h', usado: 100, renueva: ahora + 0.78 * H, agotada: true }, { clase: 'semana', usado: 71, renueva: ahora + 2.6 * 24 * H, agotada: false }] },
+        // tu clave de OpenRouter: con un tope de 20 $ al mes y lo gastado; ?gratis, quien aún no ha pagado nunca
+        'clave:openrouter': new URLSearchParams(location.search).has('gratis')
+          ? { fuente: 'OpenRouter', leido: ahora - 2 * 60_000, ventanas: [{ clase: 'gratis', usado: 26, renueva: ahora + 9.5 * H, agotada: false, de: 50 }], gasto: { dia: 0, semana: 0, mes: 0 } }
+          : { fuente: 'OpenRouter', leido: ahora - 2 * 60_000, ventanas: [{ clase: 'mes', usado: 36, renueva: ahora + 18.4 * 24 * H, agotada: false, de: 20, unidad: 'usd' }], gasto: { dia: 0.42, semana: 3.1, mes: 7.25 } },
       } : {},
       tropiezos: {}, buenas: conClaves ? { 'claude-code': ahora - 4 * 60_000 } : {}, ahora, sinSalidaMs: 6 * H,
     })

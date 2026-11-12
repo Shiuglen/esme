@@ -200,6 +200,7 @@ function registerIpc() {
     claves: () => estadoDeClaves().filter((p) => !p.local && p.needsKey).map((p) => ({ id: p.id, nombre: p.label.replace(/\s*\(.*\)$/, ''), guardada: p.clave !== null, estado: p.clave })),
     tareas: () => tallerParaProyectos.taller()?.lista() ?? [],
     sesionClaude: sesionDeClaude,
+    clave: (id) => keys.get(id),
   })
   ipcMain.handle('models:list', async (_e, id: ProviderId | `acp:${string}`) => {
     if (esAgente(id)) return { ok: true, models: ['el de tu sesión'] }
