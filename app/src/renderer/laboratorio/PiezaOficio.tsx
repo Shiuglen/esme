@@ -15,6 +15,7 @@ import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
 import { PLANTILLAS_APARCADAS } from '../v1/plantillas-aparcadas'
 import { SIN_MOTOR_TALLER } from '../../main/donde-claves'
 import { avisoDeRelevo, OPCION_RELEVO } from '../../main/taller/relevo-contexto'
+import { avisoDeCambio, OPCION_PROVEEDOR } from '../../main/taller/relevo-ventana'
 
 const AHORA = Date.now(), MIN = 60_000
 const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTaller => ({
@@ -32,6 +33,9 @@ const TAREAS: TareaTaller[] = [
     cambios: { ficheros: 2, mas: 64, menos: 0, lista: [{ ruta: 'plan-mudanza.md', mas: 52, menos: 0, binario: false }, { ruta: 'cajas.csv', mas: 12, menos: 0, binario: false }] } }),
   t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN }),
   t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, opciones: [{ ...OPCION_RELEVO, actual: 'auto' }], cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
+  // a Claude no le quedaba ventana para el turno y lo hizo otro proveedor, en la misma conversación (?pieza=oficio&abrir=p)
+  t({ id: 'p', titulo: 'Contrato de arrendamiento del local de Vidal', estado: 'lista', motor: 'codex', motorNombre: 'Codex', fin: AHORA - 12 * MIN, opciones: [{ ...OPCION_PROVEEDOR, actual: 'auto' }],
+    cambios: { ficheros: 1, mas: 96, menos: 4, lista: [{ ruta: 'contratos/vidal-arrendamiento.md', mas: 96, menos: 4, binario: false }] } }),
   t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
 ]
 const MOTORES = [{ id: 'esme', nombre: 'Esme', instalado: true }, { id: 'qwen-code', nombre: 'Qwen Code', instalado: true }, { id: 'gemini', nombre: 'Gemini CLI', instalado: true },
@@ -64,6 +68,15 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'relevo-contexto', clave: 'r', texto: avisoDeRelevo('fria', 182_340, 185) },
   { tipo: 'texto', clave: 't2', texto: 'Añadida: la petición de costas va como otrosí, con el artículo 394 de la LEC.' },
   { tipo: 'fin', clave: 'f2', motivo: 'end_turn', ms: 46_000 },
+], p: [   // el turno lo hizo otro proveedor antes del corte, con una nota (?pieza=oficio&abrir=p)
+  { tipo: 'usuario', clave: 'u', texto: 'Redacta el contrato de arrendamiento del local de Vidal con la plantilla del despacho.' },
+  { tipo: 'texto', clave: 't1', texto: 'Redactado: cinco años con prórroga anual, fianza de dos mensualidades y las obras a cargo del arrendatario.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 264_000 },
+  { tipo: 'usuario', clave: 'u2', texto: 'Añade la cláusula de actualización de la renta con el IPC.' },
+  { tipo: 'relevo-proveedor', clave: 'r', texto: avisoDeCambio({ de: 'Claude · tu suscripción', a: 'ChatGPT · tu suscripción', ahora: AHORA - 14 * MIN,
+    por: { clase: '5h', queda: 2.4, turno: 6, renueva: AHORA + 96 * MIN, agotada: false } }) },
+  { tipo: 'texto', clave: 't2', texto: 'Añadida como cláusula cuarta: la renta se actualiza cada año con el IPC general, con un tope del 3 %.' },
+  { tipo: 'fin', clave: 'f2', motivo: 'end_turn', ms: 52_000 },
 ] }
 
 const PROPUESTA_SIMULADA = JSON.stringify({

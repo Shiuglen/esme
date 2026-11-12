@@ -16,7 +16,10 @@ import { SUSCRIPCION } from './suscripcion'
 import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
-import { avisoDeRelevo, decidirRelevo, OPCION_RELEVO, type Motivo } from './relevo-contexto'
+import { avisoDeRelevo, decidirRelevo, OPCION_RELEVO, type Decision, type Motivo } from './relevo-contexto'
+import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
+import type { Lectura } from '../conexiones/ventanas'
+import { etiqueta, proveedorDe, type Proveedor } from '../motores/proveedor-persona'
 import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
@@ -116,10 +119,17 @@ type Registro = {
   // Para el relevo por contexto (relevo-contexto.ts), y solo mientras vive la sesión: lo que pesa ahora la conversación, cuánto
   // vive la caché donde el motor la escribe y cuándo dio su último informe.
   contexto?: number; cacheMin?: number; usoEn?: number
+  // Para el relevo antes del corte (relevo-ventana.ts): lo que llevaba el plan del proveedor al empezar el turno, lo que
+  // gastaron de él los últimos turnos de esta tarea y si el plan de su proveedor se deja leer (entonces se ofrece la opción).
+  planAntes?: Lectura; gastos?: Gasto[]; conPlan?: boolean
 }
 
-/** La configuración que viaja al motor: la opción «Relevo» es del Taller y el motor no la conoce. */
-const sinRelevo = (config: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(config).filter(([k]) => k !== OPCION_RELEVO.id))
+/** Las opciones que son del Taller: «Relevo» (la conversación) y «Proveedor» (quién trabaja). El motor no las conoce. */
+const DEL_TALLER: ReadonlySet<string> = new Set([OPCION_RELEVO.id, OPCION_PROVEEDOR.id])
+/** La configuración que viaja al motor: sin las opciones del Taller. */
+const sinRelevo = (config: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(config).filter(([k]) => !DEL_TALLER.has(k)))
+/** Los proveedores que se miran como mucho al buscar quién haga el turno. */
+const MAX_CANDIDATOS = 8
 
 const finCubo = (ms: number) => (Math.floor(ms / MS_CUBO) + 1) * MS_CUBO
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -162,6 +172,7 @@ export class Taller {
   private readonly mente: () => Mente | null
   private readonly resolverMotor?: (id: string) => Promise<MotorElegido | null>
   private readonly siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>
+  private readonly plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
   private readonly alAnotar?: (a: Anoto) => void
   private readonly alHecho?: (h: HechoTaller) => void
   private readonly ahora: () => number
@@ -181,6 +192,9 @@ export class Taller {
     vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number
     /** Lo que le importa a la prueba de la v1 (registro-prueba.ts): lanzar, aplicar, deshacer, relevo y fallos, sin texto. */
     alHecho?: (h: HechoTaller) => void
+    /** Lo último que el programa oficial de un proveedor dijo de tu plan (conexiones/registro.ts), por su id («claude»,
+     *  «chatgpt»). Con esto el Taller releva antes del corte (relevo-ventana.ts); sin esto, solo después. */
+    plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
     /** El entorno del que la jaula parte (por defecto, el del proceso). Las pruebas lo fijan para no depender de la máquina. */
     entorno?: () => Record<string, string | undefined> }) {
     this.dir = o.dir
@@ -193,6 +207,7 @@ export class Taller {
     this.mente = o.mente ?? (() => null)
     this.resolverMotor = o.resolverMotor
     this.siguienteMotor = o.siguienteMotor
+    this.plan = o.plan
     this.alAnotar = o.alAnotar
     this.alHecho = o.alHecho
     this.ahora = o.ahora ?? Date.now
@@ -256,7 +271,7 @@ export class Taller {
       // turno, lo de ese turno cortado no se anota: mejor de menos que el doble.
       r.usoEscrito = escritoDe(t.uso)
       // tras reiniciar, la sesión que se reabra debe pedir el modelo, el modo y la mochila que la tarea usaba, no los de la config del motor
-      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales' || o.id === 'mochila' || o.id === 'relevo').map((o) => [o.id, o.actual]))
+      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales' || o.id === 'mochila' || DEL_TALLER.has(o.id)).map((o) => [o.id, o.actual]))
       // el testigo de un relevo que no llegó a aplicarse antes de cerrar la app: sigue esperando en disco (B-14)
       try { r.parcheInicial = readFileSync(this.archivoTestigo(t.id), 'utf8') } catch { /* no heredó trabajo, o ya lo aplicó */ }
       this.registros.set(t.id, r)
@@ -448,7 +463,8 @@ export class Taller {
    *  hizo, como un relevo del parlamento. No se le pasa a un motor que ya se quedó sin salida en esta cadena ni en las
    *  últimas horas, y como mucho van MAX_RELEVOS_AUTO seguidos. Si no queda ninguno, la tarea se queda en error y lo dice. */
   private async relevoAutomatico(r: Registro, motivo: string): Promise<void> {
-    if (!this.siguienteMotor || this.cerrado || r.relevando) return
+    // «Solo este proveedor»: la persona pidió que esta tarea no cambie; se queda en error con su motivo y la releva ella si quiere
+    if (!this.siguienteMotor || this.cerrado || r.relevando || r.config.proveedor === 'fijo') return
     const cadena = this.cadenaDe(r.tarea)
     if (cadena.length > MAX_RELEVOS_AUTO) return
     r.relevando = true   // antes del primer await: un relevo a mano que llegue mientras tanto no crea otro
@@ -543,8 +559,9 @@ export class Taller {
   async configurar(id: string, opcion: string, valor: string): Promise<void> {
     const r = this.registro(id)
     r.config[opcion] = valor
-    // el relevo por contexto lo decide el Taller, no el motor: la opción no viaja a la sesión
+    // el relevo por contexto y el cambio de proveedor los decide el Taller, no el motor: la opción no viaja a la sesión
     if (opcion === OPCION_RELEVO.id) { this.ofrecerRelevo(r); this.cambio(r, true); return }
+    if (opcion === OPCION_PROVEEDOR.id) { this.ofrecerProveedor(r); this.cambio(r, true); return }
     await r.sesion?.configurar(opcion, valor)
   }
 
@@ -554,15 +571,103 @@ export class Taller {
     t.opciones = [...(t.opciones ?? []).filter((o) => o.id !== OPCION_RELEVO.id), { ...OPCION_RELEVO, actual: r.config.relevo === 'nunca' ? 'nunca' : 'auto' }]
   }
 
-  /** ¿Conviene que el turno que empieza siga en una conversación nueva? Solo con sesión viva y con las cifras del motor:
-   *  sin saber cuánto relee, no se decide. */
-  private relevoPorContexto(r: Registro): { por: Motivo; contexto: number; pausaMin: number } | null {
+  /** La opción «Proveedor» de la tarea, con lo que la persona eligió. */
+  private ofrecerProveedor(r: Registro): void {
     const t = r.tarea
-    if (!r.sesion || r.config.relevo === 'nunca' || !r.contexto || r.usoEn === undefined || t.uso.cacheLectura === undefined) return null
+    t.opciones = [...(t.opciones ?? []).filter((o) => o.id !== OPCION_PROVEEDOR.id), { ...OPCION_PROVEEDOR, actual: r.config.proveedor === 'fijo' ? 'fijo' : 'auto' }]
+  }
+
+  /** Lo que pesaría el turno que empieza siguiendo y relevando (relevo-contexto.ts). Solo con sesión viva y con las cifras
+   *  del motor: sin saber cuánto relee, no hay cuenta. */
+  private cuentaDelRelevo(r: Registro): (Decision & { contexto: number; pausaMin: number }) | null {
+    const t = r.tarea
+    if (!r.sesion || !r.contexto || r.usoEn === undefined || t.uso.cacheLectura === undefined) return null
     const pausaMin = Math.max(0, this.ahora() - r.usoEn) / 60_000
     const d = decidirRelevo({ contexto: r.contexto, pausaMin, base: t.uso.base, cacheMin: r.cacheMin,
       llamadasPorTurno: t.uso.llamadas && t.turnos ? t.uso.llamadas / t.turnos : undefined })
-    return d.relevar && d.por ? { por: d.por, contexto: r.contexto, pausaMin } : null
+    return { ...d, contexto: r.contexto, pausaMin }
+  }
+
+  /** ¿Conviene que el turno que empieza siga en una conversación nueva? */
+  private relevoPorContexto(r: Registro): { por: Motivo; contexto: number; pausaMin: number } | null {
+    if (r.config.relevo === 'nunca') return null
+    const d = this.cuentaDelRelevo(r)
+    return d?.relevar && d.por ? { por: d.por, contexto: d.contexto, pausaMin: d.pausaMin } : null
+  }
+
+  /** Lo último que el programa oficial de un proveedor dijo de tu plan. Nunca rompe la tarea: sin dato no se decide. */
+  private async leerPlan(proveedor: string): Promise<Lectura | undefined> {
+    if (!this.plan) return undefined
+    try { return (await this.plan(proveedor)) ?? undefined } catch { return undefined }
+  }
+
+  /** El relevo antes del corte (relevo-ventana.ts): ¿cabe el turno que empieza en lo que le queda al plan de su proveedor?
+   *  null: cabe, no hay dato, no hay a quién pasarlo o la tarea no se mueve (lo pidió la persona, o compite en una arena
+   *  con su motor asignado). `aligerar`: cabe si suelta la conversación, en el mismo proveedor. `cambiar`: lo hace otro. */
+  private async relevoPorVentana(r: Registro): Promise<{ accion: 'aligerar'; texto: string } | { accion: 'cambiar'; a: MotorElegido; de: string; como: string; texto: string } | null> {
+    const t = r.tarea
+    if (!this.plan || r.config.proveedor === 'fijo' || t.arena || t.rol || t.etiquetas?.includes('consejo')) return null
+    const de = proveedorDe(t.motor, t.modelo, t.motorNombre)
+    const lectura = await this.leerPlan(de.id)
+    if (lectura?.ventanas.length && this.siguienteMotor && !r.conPlan) { r.conPlan = true; this.ofrecerProveedor(r) }
+    const ahora = this.ahora()
+    const gasto = gastoEsperado(r.gastos ?? [])
+    const por = aprieto(lectura, gasto, ahora)
+    if (!por) return null
+    // Primero lo que menos pierde: la misma cuenta y el mismo modelo, con la conversación aligerada, si así cabe.
+    const cuenta = por.agotada || r.config.relevo === 'nunca' ? null : this.cuentaDelRelevo(r)
+    if (cuenta && cuenta.relevando < cuenta.seguir && !aprieto(lectura, gasto, ahora, cuenta.relevando / cuenta.seguir)) {
+      return { accion: 'aligerar', texto: avisoDeAligerar({ de: etiqueta(de), por, ahora }) }
+    }
+    const otro = await this.otroProveedor(r, de.id)
+    if (!otro) return null
+    return { accion: 'cambiar', a: otro.motor, de: etiqueta(de), como: etiqueta(otro.proveedor),
+      texto: avisoDeCambio({ de: etiqueta(de), a: etiqueta(otro.proveedor), por, ahora, primero: t.turnos === 0 }) }
+  }
+
+  /** Otro proveedor que pueda hacer el turno. Nunca otra cuenta del mismo (ni su clave), ni uno que se quedó sin salida
+   *  hace poco, ni uno a cuyo plan tampoco le queda sitio. El orden es el del relevo de siempre: el que más acierta contigo. */
+  private async otroProveedor(r: Registro, de: string): Promise<{ motor: MotorElegido; proveedor: Proveedor } | null> {
+    if (!this.siguienteMotor) return null
+    const excluir = new Set([r.tarea.motor, ...this.sinSalidaRecientes()])
+    for (let i = 0; i < MAX_CANDIDATOS; i++) {
+      const motor = await this.siguienteMotor([...excluir]).catch(() => null)
+      if (!motor || excluir.has(motor.id)) return null
+      const proveedor = proveedorDe(motor.id, null, motor.nombre)
+      if (!mismoProveedor(de, proveedor.id) && !aprieto(await this.leerPlan(proveedor.id), undefined, this.ahora())) return { motor, proveedor }
+      excluir.add(motor.id)
+    }
+    return null
+  }
+
+  /** El turno lo hace otro proveedor, en la misma tarea y la misma copia: se cierra la conversación y cambia quién trabaja.
+   *  Lo que era del anterior (su modelo, su modo, su mochila y sus cuentas de uso) no viaja; lo hecho sigue en la copia. */
+  private cambiarDeProveedor(r: Registro, a: MotorElegido): void {
+    const t = r.tarea
+    r.sesion?.cerrar(); r.sesion = undefined
+    r.contexto = undefined; r.cacheMin = undefined; r.usoEn = undefined; r.usoMotor = undefined
+    r.gastos = undefined; r.planAntes = undefined; r.conPlan = undefined
+    if (r.usoEscrito) r.usoEscrito = { ...r.usoEscrito, contexto: 0 }
+    r.motor = a; t.motor = a.id; t.motorNombre = a.nombre; t.modelo = null
+    // `proveedor` queda dicho: así la opción sobrevive a que el proveedor nuevo anuncie las suyas, y la fila conserva su interruptor
+    r.config = { ...Object.fromEntries(Object.entries(r.config).filter(([k]) => k === 'credenciales' || DEL_TALLER.has(k))), [OPCION_PROVEEDOR.id]: 'auto' }
+    t.opciones = (t.opciones ?? []).filter((o) => DEL_TALLER.has(o.id))
+    t.uso.base = undefined; t.uso.contextoUsado = undefined; t.uso.contextoTotal = undefined
+    this.ofrecerProveedor(r)   // quien no quiera más cambios lo dice en la misma fila del aviso
+    this.hecho({ tipo: 'relevo', tarea: t.id, de: t.id, motor: a.id, como: 'adelantado' })
+  }
+
+  /** Lo que el turno que acaba gastó del plan de su proveedor, en puntos de cada ventana: lo que llevaba ahora menos lo
+   *  que llevaba al empezar. Queda en la tarea para calcular el turno siguiente y en el evento `fin` como recibo. */
+  private async gastoDelTurno(r: Registro): Promise<Gasto | undefined> {
+    const antes = r.planAntes
+    r.planAntes = undefined
+    if (!this.plan || !antes) return undefined
+    const t = r.tarea
+    const gasto = gastoEntre(antes, await this.leerPlan(proveedorDe(t.motor, t.modelo, t.motorNombre).id))
+    if (!Object.keys(gasto).length) return undefined
+    r.gastos = [...(r.gastos ?? []), gasto].slice(-ULTIMOS)
+    return gasto
   }
 
   responder(id: string, opcion: string | 'cancelar'): void {
@@ -1031,6 +1136,8 @@ export class Taller {
       t.estado = 'parada'; t.fin = this.ahora(); this.cambio(r, true)
       return true
     }
+    // el cambio de proveedor que la tarea aún no contó: si el turno se cae antes de empezar, se cuenta igual
+    let sinContar: EventoMotor | null = null
     try {
       if (!t.copia) {
         t.copia = await this.copias.crear({ carpeta: t.carpeta, id: t.id, dirCopias: this.dirCopias })
@@ -1057,8 +1164,20 @@ export class Taller {
       // sesión) no tiene la conversación: el motor recibía solo «ahora en verde». Lleva el encargo y lo hablado (B-06).
       // El relevo por contexto: si la conversación ya pesa tanto que releerla cuesta más que empezar otra con una nota, este
       // turno abre una nueva. Nunca en una corrección en caliente: ahí el motor tiene trabajo a medias que la nota no recoge.
-      const relevo = correccion ? null : this.relevoPorContexto(r)
+      // El relevo antes del corte (relevo-ventana.ts): si al plan del proveedor no le queda sitio para este turno, lo hace
+      // otro proveedor en esta misma tarea y esta misma copia; o, si con eso cabe, se suelta la conversación sin cambiar de
+      // proveedor. Tampoco en una corrección en caliente.
+      const ventana = correccion ? null : await this.relevoPorVentana(r)
+      if (r.descartada || this.cerrado || parada()) return
+      const cambio = ventana?.accion === 'cambiar' ? ventana : null
+      if (cambio) { this.cambiarDeProveedor(r, cambio.a); sinContar = { tipo: 'relevo-proveedor', de: cambio.de, a: cambio.como, texto: cambio.texto } }
+      const porContexto = correccion || cambio ? null : this.relevoPorContexto(r)
+      const relevo: { por: Motivo | 'ventana'; contexto: number; texto: string } | null = porContexto
+        ? { por: porContexto.por, contexto: porContexto.contexto, texto: avisoDeRelevo(porContexto.por, porContexto.contexto, porContexto.pausaMin) }
+        : ventana?.accion === 'aligerar' ? { por: 'ventana', contexto: r.contexto ?? 0, texto: ventana.texto } : null
       if (relevo) { r.sesion?.cerrar(); r.sesion = undefined; r.contexto = undefined }
+      // lo que lleva el plan antes de empezar: al acabar el turno, la diferencia es lo que gastó
+      r.planAntes = this.plan ? await this.leerPlan(proveedorDe(t.motor, t.modelo, t.motorNombre).id) : undefined
       const sesionNueva = !r.sesion
       if (!r.sesion) r.sesion = await this.abrirSesionDe(r)
       if (r.descartada || this.cerrado || parada()) return
@@ -1066,12 +1185,13 @@ export class Taller {
       // «sigue» como si fuera el encargo
       const historia = sesionNueva ? await this.eventos(t.id) : null
       const yaHablo = historia ? historia.some((e) => e.tipo === 'usuario') : t.turnos > 0
-      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo }) : ''
+      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo, ...(cambio ? { de: cambio.de } : {}) }) : ''
       t.estado = 'trabajando'; this.cambio(r, true)
       this.arrancarVigilante()
       r.inicioTurno = this.ahora()
       this.registrar(r, { tipo: 'usuario', texto })
-      if (relevo) this.registrar(r, { tipo: 'relevo-contexto', por: relevo.por, contexto: relevo.contexto, texto: avisoDeRelevo(relevo.por, relevo.contexto, relevo.pausaMin) })
+      if (relevo) this.registrar(r, { tipo: 'relevo-contexto', por: relevo.por, contexto: relevo.contexto, texto: relevo.texto })
+      if (sinContar) { this.registrar(r, sinContar); sinContar = null }
       // La herencia: el primer turno de la tarea empieza con lo que la mente ya sabe del encargo.
       // Solo el primero: en los turnos siguientes el motor ya lo tiene en su conversación (o la reanudación se lo da).
       let mensaje = texto
@@ -1101,8 +1221,10 @@ export class Taller {
       r.textoUltimo = ''; r.denegados = []
       r.enTurno = true
       const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
+      const ms = this.ahora() - r.inicioTurno
+      const plan = await this.gastoDelTurno(r)
       if (r.descartada || this.cerrado) return
-      this.registrar(r, { tipo: 'fin', motivo, ms: this.ahora() - r.inicioTurno, tokens: this.tokensDelTurno(r) })
+      this.registrar(r, { tipo: 'fin', motivo, ms, tokens: this.tokensDelTurno(r), ...(plan ? { plan } : {}) })
       const cambios = await this.copias.cambios(t.copia).catch(() => null)
       t.cambios = cambios
       t.turnos++; t.fin = this.ahora()
@@ -1145,6 +1267,7 @@ export class Taller {
       const crudo = e instanceof Error ? e.message : String(e)
       t.estado = 'error'; t.error = this.conLaJaula(crudo, t); t.fin = this.ahora()
       if (motorSinSalida(crudo) && !r.cancelado) void this.relevoAutomatico(r, crudo)
+      if (sinContar) this.registrar(r, sinContar)
       this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       this.anotarTurno(r)
       // Lo que se rompe también es una lección: la mente se lo apunta para el siguiente encargo.
@@ -1248,6 +1371,7 @@ export class Taller {
     if (e.tipo === 'opciones') {
       t.opciones = e.opciones
       if (r.config.relevo !== undefined || t.uso.cacheLectura !== undefined) this.ofrecerRelevo(r)   // la opción es del Taller: el motor no la trae
+      if (r.config.proveedor !== undefined || r.conPlan) this.ofrecerProveedor(r)
       const m = e.opciones.find((x) => x.id === 'model')
       t.modelo = m ? (m.valores.find((v) => v.id === m.actual)?.nombre ?? m.actual) : null
       this.registrar(r, e); this.cambio(r, true)
