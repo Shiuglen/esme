@@ -1,9 +1,10 @@
 // El orden del panel de conexiones: una fila por conexión (tu suscripción de Claude, tu clave de OpenRouter…), en el
 // grupo que dice qué pasa con ella, y lo que falta por conectar repartido por cómo entra. Puro, para probarlo sin pantalla.
 import type { Conexion, EstadoConexion, Tarjeta } from '../../main/conexiones/componer'
+import { ritmoQueAprieta } from '../../main/conexiones/ritmo'
 import { laQueAprieta } from '../../main/conexiones/ventanas'
 import { aLaHora, enCuanto } from '../lib/plazo'
-import { nombreVentana, ventanaDicha, type Tono } from './conexiones-texto'
+import { nombreVentana, ritmoDicho, ventanaDicha, type Tono } from './conexiones-texto'
 
 export type Grupo = 'trabajan' | 'pausa' | 'falta'
 export type Fila = {
@@ -37,8 +38,28 @@ export function enGrupos(fs: readonly Fila[]): { id: Grupo; nombre: string; fila
   return GRUPOS.map((g) => ({ ...g, filas: fs.filter((f) => f.grupo === g.id) })).filter((g) => g.filas.length > 0)
 }
 
-/** Lo que enseña el anillo de una fila: lo que queda de la ventana que aprieta. Sin lectura no hay número: no se inventa. */
-export function anilloDe(c: Conexion): { queda: number | null; tono: Tono; dicho: string } {
+/** Quién sigue si esta conexión se queda sin plan: otra que pueda trabajar ahora y sea de otro proveedor (nunca otra
+ *  cuenta del mismo: su clave no releva a su suscripción). Con varias no se nombra una: el orden lo decide el historial
+ *  de cada una (taller/eleccion.ts), y aquí no se inventa. null: nadie. */
+export function sigueA(f: Fila, todas: readonly Fila[]): string | null {
+  const otras = [...new Set(todas.filter((x) => x.grupo === 'trabajan' && x.t.id !== f.t.id).map((x) => x.t.nombre))]
+  return otras.length === 0 ? null : otras.length === 1 ? otras[0] : 'otra de las tuyas'
+}
+
+/** Para la frase de arriba: la conexión que, a este ritmo, antes se queda sin plan, a qué hora y quién sigue entonces.
+ *  Solo mira las que trabajan: de la que ya está en pausa se dice otra cosa. null: todas llegan a renovarse. */
+export function avisoDeRitmo(todas: readonly Fila[], ahora: number, zona?: string): string | null {
+  const primera = todas.filter((f) => f.grupo === 'trabajan')
+    .flatMap((f) => { const r = ritmoQueAprieta(f.c.lectura, ahora); return r ? [{ f, r }] : [] })
+    .sort((a, b) => a.r.tope - b.r.tope)[0]
+  if (!primera) return null
+  const sigue = sigueA(primera.f, todas)
+  return `A este ritmo, ${primera.f.t.nombre} llega al tope ${aLaHora(primera.r.tope, ahora, zona)}${sigue ? `: entonces sigue ${sigue}.` : '. Conecta otra para que tu trabajo no pare.'}`
+}
+
+/** Lo que enseña el anillo de una fila: lo que queda de la ventana que aprieta. Sin lectura no hay número: no se inventa.
+ *  Si a este ritmo no llega a renovarse, avisa con el tono aunque todavía quede; el porqué lo dice la frase de la fila. */
+export function anilloDe(c: Conexion, ahora: number): { queda: number | null; tono: Tono; dicho: string } {
   if (c.estado === 'sin-cuota') return { queda: 0, tono: 'peligro', dicho: 'agotada' }
   if (c.estado === 'rechazada') return { queda: null, tono: 'peligro', dicho: 'clave rechazada' }
   if (c.estado === 'entrar') return { queda: null, tono: 'atencion', dicho: 'pide entrar' }
@@ -46,9 +67,11 @@ export function anilloDe(c: Conexion): { queda: number | null; tono: Tono; dicho
   if (c.via === 'clave') return { queda: null, tono: 'normal', dicho: 'se paga por uso' }
   const aprieta = laQueAprieta(c.lectura)
   const d = aprieta ? ventanaDicha(aprieta) : null
-  return d && d.queda !== null ? d : { queda: null, tono: 'normal', dicho: 'sin dato todavía' }
+  if (!d || d.queda === null) return { queda: null, tono: 'normal', dicho: 'sin dato todavía' }
+  return d.tono === 'normal' && ritmoQueAprieta(c.lectura, ahora) ? { ...d, tono: 'atencion' } : d
 }
 
+const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const cuando = (ts: number, ahora: number, zona?: string) => `${aLaHora(ts, ahora, zona)}, ${enCuanto(ts - ahora)}`
 
 /** Lo que una fila dice de sí misma en una línea: cuándo se renueva, cuándo vuelve o qué paso le falta. */
@@ -61,6 +84,8 @@ export function fraseDe(c: Conexion, ahora: number, zona: string | undefined, si
   if (c.estado === 'rechazada') return 'Su proveedor la rechazó o no se puede leer en este equipo.'
   if (c.estado === 'sin-comprobar') return c.via === 'clave' ? 'Guardada, sin comprobar todavía: lo sabrás en el primer uso.' : 'Su programa está en tu equipo, pero aún no lo he visto trabajar con tu sesión.'
   if (c.via === 'clave') return 'Su proveedor la aceptó. Se paga por uso y está guardada en el llavero de tu sistema.'
+  const corta = ritmoQueAprieta(c.lectura, ahora)
+  if (corta) return `${nombreVentana(corta.clase)}: ${minuscula(ritmoDicho(corta, ahora, zona).texto)} ${sigue ? `Entonces sigue ${sigue}.` : 'Conecta otra para que tu trabajo no pare.'}`
   const aprieta = laQueAprieta(c.lectura)
   if (aprieta?.renueva && aprieta.renueva > ahora) return `${nombreVentana(aprieta.clase)}: se renueva ${cuando(aprieta.renueva, ahora, zona)}.`
   return 'Puede trabajar. Lo que queda de tu plan lo sabré en tu próxima tarea: lo cuenta su propio programa.'
