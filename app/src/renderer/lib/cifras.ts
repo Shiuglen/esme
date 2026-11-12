@@ -8,3 +8,9 @@ export function diaLegible(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   return m ? `${Number(m[3])} de ${MESES[Number(m[2]) - 1]}` : iso
 }
+
+/** El mismo día en corto, para las marcas de un eje: «12 oct». */
+export function diaCorto(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? `${Number(m[3])} ${MESES[Number(m[2]) - 1].slice(0, 3)}` : iso
+}
