@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { bridge, type ProviderView } from '../lib/bridge'
 import { cn } from '../lib/cn'
+import { BotonEstado } from '../ui/boton-estado'
+import { Button } from '../ui/button'
 
 // Lo que conviene saber antes de pegar la clave de algunos.
 export const NOTA_CLAVE: Record<string, string> = {
@@ -48,9 +50,9 @@ export function Clave({ p, onCambio, sangria = true }: { p: ProviderView; onCamb
           placeholder={p.clave ? '•••••••• guardada · pega otra para cambiarla' : 'Pega tu clave'} aria-label={`Clave de ${p.label}`}
           aria-invalid={aviso?.mal || undefined} aria-describedby={aviso ? idAviso : undefined}
           className="h-8 min-w-[160px] flex-1 rounded-2 border border-linea bg-fondo px-3 text-[13px] outline-none placeholder:text-texto-3 focus-visible:border-linea-fuerte aria-[invalid=true]:border-peligro/60" />
-        <button type="submit" disabled={!borrador.trim() || !!enviando} className="h-8 rounded-2 bg-acento px-3 text-[13px] font-medium text-sobre-acento disabled:opacity-40">{enviando === 'guardar' ? 'Comprobando…' : 'Guardar'}</button>
-        {p.clave && p.clave !== 'ilegible' && <button type="button" onClick={() => void probar()} disabled={!!enviando} className="h-8 rounded-2 border border-linea px-3 text-[13px] text-texto-2 hover:bg-s2 disabled:opacity-40">{enviando === 'probar' ? 'Probando…' : 'Probar'}</button>}
-        {p.clave && <button type="button" onClick={() => void quitar()} disabled={!!enviando} className="h-8 rounded-2 px-3 text-[13px] text-texto-2 hover:bg-s2 disabled:opacity-40">Quitar</button>}
+        <BotonEstado type="submit" disabled={!borrador.trim() || !!enviando} estado={enviando === 'guardar' ? 'pendiente' : 'reposo'} textos={{ reposo: 'Guardar', pendiente: 'Comprobando' }} />
+        {p.clave && p.clave !== 'ilegible' && <BotonEstado type="button" variant="outline" className="border-linea text-texto-2" onClick={() => void probar()} disabled={!!enviando} estado={enviando === 'probar' ? 'pendiente' : 'reposo'} textos={{ reposo: 'Probar', pendiente: 'Probando' }} />}
+        {p.clave && <Button type="button" size="sm" variant="ghost" className="text-texto-2" onClick={() => void quitar()} disabled={!!enviando}>Quitar</Button>}
       </form>
       {aviso && <p id={idAviso} role={aviso.mal ? 'alert' : 'status'} className={cn('m-0 text-xs', aviso.mal ? 'text-peligro' : 'text-texto-2')}>{aviso.texto}</p>}
     </div>

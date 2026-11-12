@@ -1,0 +1,91 @@
+// El panel de conexiones, pintado sin pantalla: lo que tiene que haber en la página para quien mira y para quien escucha.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { componer, type Hechos } from '../../main/conexiones/componer'
+import { PanelConexiones } from './Conexiones'
+
+// el panel puro no habla con la app; el icono de marca se lee del paquete al compilar y aquí no hace falta
+vi.mock('../lib/bridge', () => ({ bridge: {}, EVENTO_MOTORES: 'motores' }))
+vi.mock('../marca/IconoProveedor', () => ({ IconoProveedor: ({ nombre }: { nombre: string }) => createElement('i', { 'data-icono': nombre }) }))
+
+const AHORA = Date.UTC(2026, 10, 12, 11, 0, 0)
+const H = 3_600_000
+const clave = (id: string, nombre: string, estado: Hechos['claves'][number]['estado'] = null) => ({ id, nombre, guardada: estado !== null, estado })
+const hechos = (cambios: Partial<Hechos> = {}): Hechos => ({
+  motores: [{ id: 'claude-code', instalado: true }, { id: 'codex', instalado: true }],
+  claves: [clave('anthropic', 'Anthropic (Claude)'), clave('openai', 'OpenAI', 'sin-comprobar'), clave('openrouter', 'OpenRouter', 'comprobada'), clave('groq', 'Groq', 'rechazada')],
+  sesion: { 'claude-code': true },
+  lecturas: {
+    claude: { fuente: 'Claude Code', leido: AHORA - 4 * 60_000, ventanas: [{ clase: '5h', usado: 62, renueva: AHORA + 2 * H, agotada: false }, { clase: 'semana', usado: 38, renueva: AHORA + 100 * H, agotada: false }] },
+    chatgpt: { fuente: 'Codex', leido: AHORA - 21 * 60_000, plan: 'plus', ventanas: [{ clase: '5h', usado: 100, renueva: AHORA + 47 * 60_000, agotada: true }] },
+  },
+  tropiezos: {}, buenas: { 'claude-code': AHORA - 4 * 60_000 }, ahora: AHORA, sinSalidaMs: 6 * H, ...cambios,
+})
+const pinta = (cambios: Partial<Hechos> = {}, props: { compacto?: boolean; conectar?: boolean } = {}) => renderToStaticMarkup(createElement(PanelConexiones, {
+  tarjetas: componer(hechos(cambios)), ahora: AHORA, zona: 'Europe/Madrid', compacto: props.compacto ?? false,
+  ...(props.conectar === false ? {} : { conectar: () => createElement('form', { 'data-formulario': true }) }),
+}))
+const veces = (html: string, trozo: string) => html.split(trozo).length - 1
+
+describe('el panel de conexiones', () => {
+  it('pinta una fila por conexión, en su grupo, y cada grupo dice cuántas tiene', () => {
+    const html = pinta()
+    expect(veces(html, 'role="listitem"')).toBe(5)
+    expect(html).toMatch(/Pueden trabajar ahora<span[^>]*>2<\/span>/)
+    expect(html).toMatch(/En pausa<span[^>]*>1<\/span>/)
+    expect(html).toMatch(/Les falta un paso<span[^>]*>2<\/span>/)
+    expect(html.indexOf('Pueden trabajar ahora')).toBeLessThan(html.indexOf('En pausa'))
+    expect(html.indexOf('En pausa')).toBeLessThan(html.indexOf('Les falta un paso'))
+  })
+  it('la frase de arriba cuenta conexiones, lo mismo que los grupos', () => {
+    expect(pinta()).toContain('2 de 5 pueden trabajar ahora. ChatGPT se quedó sin cuota: sigue Claude.')
+    expect(pinta({ motores: [], claves: [clave('openrouter', 'OpenRouter', 'comprobada')], lecturas: {}, sesion: {}, buenas: {} })).toContain('Tu conexión puede trabajar ahora. Con otra más, tu trabajo sigue cuando esta se agote.')
+    expect(pinta({ motores: [], claves: [], lecturas: {}, sesion: {}, buenas: {} })).toContain('Conecta lo que ya pagas.')
+  })
+  it('cada anillo se anuncia como una medida, con lo que queda dicho en palabras', () => {
+    const html = pinta()
+    const anillo = (de: string) => html.match(new RegExp(`<div[^>]*aria-label="${de}"[^>]*>`))?.[0] ?? ''
+    expect(anillo('Claude, tu suscripción')).toContain('role="meter"')
+    expect(anillo('Claude, tu suscripción')).toContain('aria-valuetext="queda 38 %"')
+    expect(anillo('ChatGPT, tu suscripción')).toContain('aria-valuetext="agotada"')
+    // sin lectura no hay medida que anunciar: se dice con palabras, no con un cero inventado
+    expect(html).toContain('aria-label="OpenRouter, tu clave: se paga por uso"')
+    expect(html).toContain('aria-label="Groq, tu clave: clave rechazada"')
+  })
+  it('toda fila se puede abrir con el teclado y dice de quién es el detalle', () => {
+    const html = pinta()
+    expect(html).toContain('aria-label="Ver el detalle de Claude, tu suscripción"')
+    expect(html).toContain('aria-label="Ver el detalle de ChatGPT, tu clave"')
+    expect(veces(html, 'aria-expanded="false"')).toBeGreaterThanOrEqual(5)
+  })
+  it('a la que le falta un paso se le ofrece ese paso, y solo si hay con qué darlo', () => {
+    expect(pinta()).toContain('>Cambiar la clave</button>')
+    expect(pinta()).toContain('>Probar la clave</button>')
+    expect(pinta({}, { conectar: false })).not.toContain('>Cambiar la clave</button>')
+    // la que trabaja o espera no lleva botón: no hay nada que hacer con ella
+    expect(veces(pinta(), 'data-slot="button"')).toBe(2)
+  })
+  it('lo que falta por conectar es una lista con buscador, repartida por cómo entra', () => {
+    const html = pinta()
+    expect(html).toContain('placeholder="Busca un proveedor"')
+    expect(html).toContain('Con lo que ya pagas')
+    expect(html).toContain('Conecta otra')
+    expect(html).toContain('Grok')
+    // lo ya conectado no se ofrece otra vez
+    expect(html).not.toMatch(/cmdk-item[^>]*data-value="OpenRouter"/)
+  })
+  it('en la bienvenida salen primero los que más gente paga, sin cabecera ni buscador, y el resto a un paso', () => {
+    const html = pinta({ motores: [], claves: [clave('openrouter', 'OpenRouter'), clave('groq', 'Groq')], lecturas: {}, sesion: {}, buenas: {} }, { compacto: true })
+    expect(html).not.toContain('Tus conexiones</h3>')
+    expect(html).not.toContain('placeholder="Busca un proveedor"')
+    expect(html.indexOf('Claude')).toBeLessThan(html.indexOf('ChatGPT'))
+    expect(html).toContain('OpenRouter')
+    expect(html).toMatch(/Ver los \d+ que faltan/)
+    expect(veces(html, 'role="listitem"')).toBe(0)
+  })
+  it('habla de proveedores y de lo que pagas, nunca de programas de terminal', () => {
+    const texto = pinta().replace(/<[^>]+>/g, ' ')
+    expect(texto).not.toMatch(/\bCLI\b|\bmotor(es)?\b|terminal/i)
+  })
+})
