@@ -1453,6 +1453,28 @@ describe('Taller: el grifo del Uso', () => {
     expect(t!.lista().find((x) => x.id === tardia.id)!.uso.base).toBeUndefined()
   })
 
+  it('un motor que informa en cada llamada (el propio): el turno suma sus llamadas, la base es la de la primera y reabrir no descuenta', async () => {
+    const anotaciones: Anoto[] = []
+    // acumulado de la sesión, un informe por llamada. Turno 1: dos llamadas. Turno 2: una, y se niega (la sesión se cierra).
+    // Turno 3, sesión nueva desde cero: su primera llamada lee MÁS que todo lo anterior junto; su «base» ya lleva conversación.
+    const turnos = [
+      [{ entrada: 4_000, salida: 10, base: 4_000 }, { entrada: 4_500, salida: 30, cacheLectura: 4_000, cacheEscritura: 0 }],
+      [{ entrada: 5_000, salida: 45, cacheLectura: 8_500, cacheEscritura: 0 }],
+      [{ entrada: 9_000, salida: 20, base: 9_000 }, { entrada: 9_300, salida: 50, cacheLectura: 9_000, cacheEscritura: 0 }],
+    ]
+    const s = sesiones(async (o, _texto, n) => { for (const u of turnos[n]) o.alEvento({ tipo: 'uso', pensamiento: 0, modo: 'acumulado', llamadas: 1, ...u }); return n === 1 ? 'refusal' : 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'uno' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'dos'); await vi.waitFor(() => expect(anotaciones).toHaveLength(2)); await esperar(tarea.id, 'error')
+    await t!.seguir(tarea.id, 'tres'); await vi.waitFor(() => expect(anotaciones).toHaveLength(3))
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(anotaciones.map((a) => a.delta.llamadas)).toEqual([2, 1, 2])
+    expect(anotaciones.map((a) => a.delta.base)).toEqual([4_000, undefined, undefined])
+    expect(anotaciones.map((a) => a.delta.entrada)).toEqual([4_500, 500, 9_300])   // adivinando, el tercero salía 4.300: la sesión nueva no «bajó»
+    expect(anotaciones.map((a) => a.delta.cacheLectura)).toEqual([4_000, 4_500, 9_000])
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ entrada: 14_300, llamadas: 5, base: 4_000 })
+  })
+
   it('un contador que baja al abrir sesión nueva ha vuelto a empezar: lo que sigue no se suma entero', async () => {
     const anotaciones: Anoto[] = []
     // acumulado: 1.000 y 1.400 (ahí se niega y la sesión se cierra); la sesión nueva empieza de cero: 200 y luego 500
@@ -1893,5 +1915,171 @@ describe('Taller: no perder datos (B-14, B-16, B-23, B-60)', () => {
     const nueva = taller.lista().find((x) => x.id !== t0.id)!
     expect(nueva).toMatchObject({ relevoDe: t0.id, etiquetas: ['escrito'], objetivo: 'obj-1', arena: 'arena7', rol: 'Revisor' })
     expect(nueva.texto.startsWith(rol.instruccion)).toBe(true)
+  })
+})
+
+// El relevo por contexto (relevo-contexto.ts): entre un turno y el siguiente, si releer la conversación cuesta más que
+// seguir en una nueva con una nota, el Taller abre la nueva. La regla tiene sus pruebas; aquí, que el Taller la obedece.
+describe('Taller: el relevo por contexto', () => {
+  // Un motor que dice cuánto relee: cada turno informa de una conversación de `contexto` fichas.
+  const conContexto = (contexto: number, extra: object = {}) => {
+    const recibidos: string[] = []
+    const s = sesiones(async (o, texto) => {
+      recibidos.push(texto)
+      o.alEvento({ tipo: 'texto', texto: 'Listo: el reloj ya no se adelanta.' })
+      o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: contexto * 9, cacheEscritura: 3000, modo: 'turno', llamadas: 10, base: 20_000, contexto, cacheMin: 5, ...extra })
+      return 'end_turn'
+    })
+    return { ...s, recibidos }
+  }
+
+  it('una conversación grande se releva: el turno siguiente abre una nueva, con la nota y lo que se pide', async () => {
+    const s = conContexto(200_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj de la portada' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(s.cerrar).toHaveBeenCalledTimes(1)   // la conversación vieja se cierra: no queda un proceso releyéndola
+    expect(s.recibidos[1]).toContain('[Sigues una tarea en una conversación nueva]')
+    expect(s.recibidos[1]).toContain('Arregla el reloj de la portada')
+    expect(s.recibidos[1]).toContain('Listo: el reloj ya no se adelanta.')
+    expect(s.recibidos[1].trimEnd().endsWith('ahora en verde')).toBe(true)
+    // la persona lo ve en la tarea, justo después de lo que pidió, con la cifra
+    const ev = await t!.eventos(tarea.id)
+    const i = ev.findIndex((e) => e.tipo === 'relevo-contexto')
+    expect(ev[i - 1]).toMatchObject({ tipo: 'usuario', texto: 'ahora en verde' })
+    expect(ev[i]).toMatchObject({ tipo: 'relevo-contexto', por: 'grande', contexto: 200_000 })
+    expect((ev[i] as { texto: string }).texto).toContain('200.000 fichas')
+  })
+
+  it('una conversación mediana sigue en la misma: el motor recibe solo lo que se le pide', async () => {
+    const s = conContexto(120_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.recibidos[1]).toBe('ahora en verde')
+    expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'relevo-contexto')).toBe(false)
+  })
+
+  it('retomarla cuando la caché ya caducó la releva mucho antes, y lo dice con el tiempo que pasó', async () => {
+    const s = conContexto(70_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    reloj += 4 * 60_000   // a los 4 minutos la caché de 5 sigue viva
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    reloj += 3 * 60 * 60_000   // tres horas después, no
+    await t!.seguir(tarea.id, 'y el pie en gris')
+    await turnos(tarea.id, 3)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    const aviso = (await t!.eventos(tarea.id)).find((e) => e.tipo === 'relevo-contexto')
+    expect(aviso).toMatchObject({ por: 'fria', contexto: 70_000 })
+    expect((aviso as { texto: string }).texto).toContain('llevabas 3 h')
+  })
+
+  it('un motor que escribe en la caché de una hora no está frío a los diez minutos', async () => {
+    const s = conContexto(70_000, { cacheMin: 60 })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    reloj += 10 * 60_000
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+  })
+
+  it('con «Sin relevo» la tarea sigue siempre en la misma conversación, y la opción no viaja al motor', async () => {
+    const s = conContexto(200_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    // en cuanto el motor dijo cuánto relee, la tarea ofrece la opción, en automático
+    expect(t!.lista()[0].opciones.find((o) => o.id === 'relevo')).toMatchObject({ actual: 'auto' })
+    await t!.configurar(tarea.id, 'relevo', 'nunca')
+    expect(t!.lista()[0].opciones.find((o) => o.id === 'relevo')).toMatchObject({ actual: 'nunca' })
+    expect(s.configurar).not.toHaveBeenCalled()
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.recibidos[1]).toBe('ahora en verde')
+    // y al volver a «automático», el turno siguiente sí releva; la sesión nueva no recibe la opción en su configuración
+    await t!.configurar(tarea.id, 'relevo', 'auto')
+    await t!.seguir(tarea.id, 'y el pie en gris')
+    await turnos(tarea.id, 3)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(s.abrir.mock.calls[1][0].config).not.toHaveProperty('relevo')
+  })
+
+  it('la elección de la persona sobrevive a que el motor vuelva a anunciar sus opciones', async () => {
+    const opciones = [{ id: 'model', nombre: 'Modelo', actual: 'a', valores: [{ id: 'a', nombre: 'A' }] }]
+    const s = sesiones(async (o) => {
+      o.alEvento({ tipo: 'uso', entrada: 1, salida: 1, cacheLectura: 100, modo: 'turno', contexto: 30_000 })
+      o.alEvento({ tipo: 'opciones', opciones })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    await t!.configurar(tarea.id, 'relevo', 'nunca')
+    await t!.seguir(tarea.id, 'otra')
+    await turnos(tarea.id, 2)
+    expect(t!.lista()[0].opciones.map((o) => [o.id, o.actual])).toEqual([['model', 'a'], ['relevo', 'nunca']])
+  })
+
+  it('sin las cifras del motor no se decide: quien no dice cuánto relee no se releva, pese lo que pese', async () => {
+    const s = sesiones(async (o) => {
+      o.alEvento({ tipo: 'contexto', usado: 900_000, total: 1_000_000 })
+      o.alEvento({ tipo: 'uso', entrada: 900_000, salida: 50, modo: 'turno' })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    expect(t!.lista()[0].opciones.some((o) => o.id === 'relevo')).toBe(false)   // no puede actuar: no se ofrece
+    reloj += 5 * 60 * 60_000
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+  })
+
+  it('una corrección en caliente nunca releva: el motor tiene trabajo a medias que la nota no recoge', async () => {
+    let soltar!: (motivo: string) => void
+    const textos: string[] = []
+    const abrir = vi.fn<AbrirSesion>(async (o) => ({
+      preguntar: (texto: string) => {
+        textos.push(texto)
+        o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: 4_000_000, modo: 'turno', llamadas: 10, base: 20_000, contexto: 400_000, cacheMin: 5 })
+        return textos.length === 1 ? new Promise<string>((r) => { soltar = r }) : Promise.resolve('end_turn')
+      },
+      cancelar: async () => { soltar('cancelled') }, cerrar: vi.fn(), configurar: vi.fn(async () => {}),
+    } satisfies SesionMotor))
+    const tarea = crear(abrir).crear({ motor, carpeta: null, texto: 'haz la web en azul' })
+    await vi.waitFor(() => expect(textos).toHaveLength(1))
+    await t!.corregir(tarea.id, 'mejor en verde')
+    await esperar(tarea.id, 'lista')
+    expect(abrir).toHaveBeenCalledTimes(1)
+    expect(textos[1]).toMatch(/mientras trabajabas/)
+    expect(textos[1]).not.toContain('conversación nueva')
+    // el turno que la persona pide después, ya con el motor parado, sí
+    await t!.seguir(tarea.id, 'y ahora el pie')
+    await turnos(tarea.id, 3)
+    expect(abrir).toHaveBeenCalledTimes(2)
+  })
+
+  it('tras relevar, la conversación nueva empieza a contar de cero: no se releva otra vez sin cifras nuevas', async () => {
+    let n = 0
+    const s = sesiones(async (o) => {
+      // el primer turno deja una conversación enorme; la nueva todavía no ha dicho cuánto pesa
+      if (n++ === 0) o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: 1000, modo: 'turno', llamadas: 10, base: 20_000, contexto: 300_000, cacheMin: 5 })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'dos')
+    await turnos(tarea.id, 2)
+    await t!.seguir(tarea.id, 'tres')
+    await turnos(tarea.id, 3)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect((await t!.eventos(tarea.id)).filter((e) => e.tipo === 'relevo-contexto')).toHaveLength(1)
   })
 })
