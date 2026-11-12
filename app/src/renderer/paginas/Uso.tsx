@@ -146,7 +146,7 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
               <div className="grid gap-2.5">
                 {resumen.porModelo.slice(0, 8).map((m) => { const parte = resumen.costeUSD > 0 ? m.costeUSD / resumen.costeUSD : m.tokens / Math.max(1, resumen.tokens); return (
                   <div key={`${m.proveedor}/${m.modelo}`} className="grid gap-1">
-                    <div className="flex items-center gap-2 text-[13px]"><span className="truncate" title={m.modelo}>{nombreDeModelo(m.modelo)}</span><span className="text-xs text-texto-3">{m.proveedor}</span>
+                    <div className="flex items-center gap-2 text-[13px]"><span className="truncate" title={m.modelo}>{nombreDeModelo(m.modelo)}</span><span className="text-xs text-texto-3">{m.de || m.proveedor}</span>
                       <span className="ml-auto shrink-0 text-xs text-texto-2 tabular-nums">{m.llamadas} · {fmtTokens(m.tokens)} · {fmtUSD(m.costeUSD)}</span></div>
                     <span className="h-1 overflow-hidden rounded-full bg-s3"><span className="block h-full rounded-full" style={{ width: `${Math.max(2, parte * 100)}%`, background: 'var(--aurora-lineal)' }} /></span>
                   </div>) })}
