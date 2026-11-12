@@ -108,8 +108,8 @@ export function parteReleer(x: ConPeso): { fraccion: number | null; texto: strin
 /** La parte de releer de todo el rango, sobre el peso entero: así la cifra grande y la barra dicen lo mismo.
  *  Si algún proveedor no cuenta su caché, lo suyo releído va dentro de «leer de nuevas»: la cifra es un mínimo, y
  *  `mudos` dice quiénes son. Si ninguno la cuenta, no hay cifra. */
-export function releerDelRango(uso: { peso: number; releer: number; porProveedor: { proveedor: string; conCache: boolean }[] }): { fraccion: number | null; mudos: string[] } {
-  const mudos = uso.porProveedor.filter((p) => !p.conCache).map((p) => p.proveedor)
+export function releerDelRango(uso: { peso: number; releer: number; porProveedor: { proveedor: string; corto?: string; conCache: boolean }[] }): { fraccion: number | null; mudos: string[] } {
+  const mudos = uso.porProveedor.filter((p) => !p.conCache).map((p) => p.corto || p.proveedor)
   const hayDato = uso.porProveedor.some((p) => p.conCache) && uso.peso > 0
   return { fraccion: hayDato ? Math.min(1, Math.max(0, uso.releer / uso.peso)) : null, mudos }
 }

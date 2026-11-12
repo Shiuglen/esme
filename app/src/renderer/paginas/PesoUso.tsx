@@ -20,8 +20,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 import { anatomia, lecturaDeMochila, lecturaDeTurnos, mochilaDe, mochilaDelRango, parteReleer, pesoDePartes, porPeso, releerDelRango, type ConMochila, type ConPeso, type Partes } from '../uso/vista'
 
 type Fila = ConPeso & Partes & { costeUSD: number }
-export type FilaProveedor = Fila & { proveedor: string; llamadas: number }
-export type FilaTarea = Fila & ConMochila & { tarea: string; titulo: string; motor: string; turnos: number; porTurno: Partes[] }
+export type FilaProveedor = Fila & { proveedor: string; nombre?: string; corto?: string; llamadas: number }
+export type FilaTarea = Fila & ConMochila & { tarea: string; titulo: string; motor: string; proveedor?: string; corto?: string; turnos: number; porTurno: Partes[] }
 export type PesoDeUso = Partes & { peso: number; porProveedor: FilaProveedor[]; porTarea: FilaTarea[] }
 
 const SUAVE = { duration: 0.7, ease: [0.16, 1, 0.3, 1] as const }
@@ -92,7 +92,7 @@ function TurnoATurno({ fila }: { fila: FilaTarea }) {
       <div className="grid min-w-[220px] flex-1 gap-1 pb-6">
         {lectura && <p className="m-0 text-[13px] leading-snug text-texto">{lectura}</p>}
         {mochila && <p className="m-0 max-w-[72ch] text-xs leading-snug text-texto-2">{mochila}</p>}
-        <p className="m-0 text-xs text-texto-3">El turno que más pesó, {fmtTokens(max)}.{!fila.conCache && ' Este motor no cuenta su caché: lo releído va dentro de «leer de nuevas».'}</p>
+        <p className="m-0 text-xs text-texto-3">El turno que más pesó, {fmtTokens(max)}.{!fila.conCache && ' Este proveedor no cuenta su caché: lo releído va dentro de «leer de nuevas».'}</p>
       </div>
     </div>
   )
@@ -172,7 +172,10 @@ export function AdondeSeFue({ uso }: { uso: PesoDeUso | null }) {
                   <span className="flex min-w-0 items-center gap-2 text-[13px] text-texto">
                     <ChevronDown aria-hidden className="size-3.5 shrink-0 text-texto-3 transition-transform group-data-[state=open]:rotate-180" />
                     <span className="truncate">{f.titulo || 'Tarea'}</span>
-                    <span className="shrink-0 rounded-full border px-1.5 text-[11px] text-texto-3">{f.motor}</span>
+                    {/* en estrecho manda el título: la etiqueta se queda en el nombre corto y lo entero va al pasar */}
+                    <span title={f.proveedor} className="shrink-0 rounded-full border px-1.5 text-[11px] text-texto-3">
+                      <span className="max-[900px]:hidden">{f.proveedor || f.motor}</span><span className="min-[901px]:hidden">{f.corto || f.proveedor || f.motor}</span>
+                    </span>
                   </span>
                   <span className={BARRA_FILA}><Barra partes={f} ancho={f.peso / maxTarea} alto={4} nombre={f.titulo || 'Tarea'} /></span>
                   <span className="shrink-0 text-right text-xs text-texto-2 tabular-nums">{cuantos(f.turnos, 'turno', 'turnos')} · {cifras(f)}</span>
@@ -185,8 +188,8 @@ export function AdondeSeFue({ uso }: { uso: PesoDeUso | null }) {
           <Tabs.Content value="proveedores" className={LISTA}>
             {proveedores.map((p) => (
               <div key={p.proveedor} className={cn(FILA, 'px-2 py-2.5')}>
-                <span className="truncate text-[13px] text-texto">{p.proveedor}</span>
-                <span className={BARRA_FILA}><Barra partes={p} ancho={p.peso / maxProveedor} alto={4} nombre={p.proveedor} /></span>
+                <span className="truncate text-[13px] text-texto">{p.nombre || p.proveedor}</span>
+                <span className={BARRA_FILA}><Barra partes={p} ancho={p.peso / maxProveedor} alto={4} nombre={p.nombre || p.proveedor} /></span>
                 <span className="shrink-0 text-right text-xs text-texto-2 tabular-nums">{cuantos(p.llamadas, 'llamada', 'llamadas')} · {cifras(p)}</span>
               </div>
             ))}
