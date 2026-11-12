@@ -42,6 +42,10 @@ describe('el ritmo de una ventana', () => {
     expect(ritmoDe(v('5h', 62, AHORA - 1), AHORA)).toBeNull()
     expect(ritmoDe(v('5h', 100, AHORA + 2 * H, true), AHORA)).toBeNull()
   })
+  it('una ventana ya gastada entera no se prevé, aunque su programa no la marque agotada (sigue con uso extra)', () => {
+    expect(ritmoDe(v('5h', 100, AHORA + 2 * H), AHORA)).toBeNull()
+    expect(ritmoDe(v('5h', 99, AHORA + 2 * H), AHORA)?.tope).toBeGreaterThan(AHORA)
+  })
   it('una ventana sin duración fija (el mes, un límite sin nombre) no se prevé', () => {
     expect(ritmoDe(v('mes', 62, AHORA + 200 * H), AHORA)).toBeNull()
     expect(ritmoDe(v('limite', 62, AHORA + 2 * H), AHORA)).toBeNull()

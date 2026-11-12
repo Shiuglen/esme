@@ -33,7 +33,8 @@ export function ritmoDe(v: Ventana, ahora: number): Ritmo | null {
   const de = VENTANAS[v.clase]
   if (!de) return null
   const { dura, minimo } = de
-  if (v.agotada || v.usado === null || v.renueva === null || v.renueva <= ahora) return null
+  // gastada entera ya no hay ritmo que prever: tocó el tope (con uso extra, su programa no la marca agotada)
+  if (v.agotada || v.usado === null || v.usado >= 100 || v.renueva === null || v.renueva <= ahora) return null
   const pasado = ahora - (v.renueva - dura)
   if (pasado < minimo || v.usado < GASTO_MINIMO) return null
   const alRenovar = (v.usado * dura) / pasado
