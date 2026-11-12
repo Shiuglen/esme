@@ -105,6 +105,8 @@ def test_los_subagentes_se_cuentan_aparte_y_no_se_relevan(tmp_path):
     assert r["relevo"][0]["relevos"] == 0
     assert r["peso"] == 12_500 + 8_000 + 1_000
     assert r["por_clase"]["releida"]["fichas"] == 90_000 and round(r["por_clase"]["releida"]["parte_del_peso"], 4) == round(9_000 / 21_500, 4)
+    # la base medida son 10.000 (la llamada más ligera de la principal): releerla una vez pesa 1.000 de 21.500; el subagente no cuenta aquí
+    assert r["base"] == 10_000 and round(r["parte_de_releer_la_base"], 4) == round(1_000 / 21_500, 4)
 
 
 def test_una_sesion_reanudada_no_se_cuenta_dos_veces(tmp_path):
@@ -117,12 +119,13 @@ def test_una_sesion_reanudada_no_se_cuenta_dos_veces(tmp_path):
     assert r["peso"] == 12_500 + 1_000 + 2_000
 
 
-def test_la_base_sale_de_las_sesiones_que_empiezan_de_cero():
+def test_la_base_es_el_suelo_de_las_sesiones():
     L = g.Llamada
     nuevas = [[L("", 0, 18_000, 0, 0, 0, False)], [L("", 0, 2_000, 0, 20_000, 0, False)], [L("", 0, 26_000, 0, 0, 0, False)]]
     reanudada = [[L("", 0, 1_000, 0, 500_000, 0, False)]]
-    assert g.base_de(nuevas + reanudada) == 22_000
-    assert g.base_de(reanudada) == 20_000   # sin ninguna que empiece de cero, un valor prudente
+    assert g.base_de(nuevas + reanudada) == 18_000   # el cuartil bajo de la llamada más ligera de cada sesión: la reanudada no lo sube
+    assert g.base_de([[L("", 0, 0, 0, 300_000, 0, False), L("", 0, 0, 0, 30_000, 0, False)]]) == 30_000   # tras compactar se ve su suelo
+    assert g.base_de([]) == 20_000
     # una reanudada que llega cargada se releva en su primera llamada: paga la nota y la base, y deja de releer el resto
     sim, relevos = g.simular_relevo(reanudada[0] + [L("", 0, 0, 0, 501_000, 0, False)], umbral=100_000, nota=2_000, pesos=g.PESOS, base=22_000)
     assert (sim, relevos) == ((2_000 * 5 + 24_000 * 1.25 + 1_250) + 25_000 * 0.1, 1)
