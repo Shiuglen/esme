@@ -7,7 +7,7 @@
 import { ArrowUpRight, Check, ChevronDown, CircleCheck, CircleDashed, CircleSlash, Clock, KeyRound, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { Conexion, Tarjeta } from '../../main/conexiones/componer'
-import { resumen } from '../../main/conexiones/componer'
+import { paraEmpezar, resumen } from '../../main/conexiones/componer'
 import type { Puerta } from '../../main/conexiones/fichas'
 import { bridge, EVENTO_MOTORES } from '../lib/bridge'
 import { cn } from '../lib/cn'
@@ -117,7 +117,7 @@ function TarjetaConectada({ t, ahora, zona, sigue, conectar, alTerminar }: { t: 
   )
 }
 
-function TarjetaPorConectar({ t, conectar, alTerminar }: { t: Tarjeta; conectar?: Conectar; alTerminar(): void }) {
+function TarjetaPorConectar({ t, conectar, alTerminar, sinDetalle = false }: { t: Tarjeta; conectar?: Conectar; alTerminar(): void; sinDetalle?: boolean }) {
   const [elegida, setElegida] = useState<Conexion | null>(null)
   const programa = t.puertas.find((p) => p.via === 'programa')
   const aviso = !t.conexiones.length ? t.puertas.find((p) => p.estado !== 'abierta')?.dice : null
@@ -136,37 +136,42 @@ function TarjetaPorConectar({ t, conectar, alTerminar }: { t: Tarjeta; conectar?
         : <div className="flex flex-wrap gap-1.5">{t.conexiones.map((c) => (
             <button key={c.via} type="button" disabled={!conectar} onClick={() => setElegida(c)}
               className="inline-flex h-7 items-center rounded-full border border-linea px-2.5 text-[12.5px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto disabled:opacity-60">Con {formaDicha(c.forma)}</button>))}</div>}
-      <LoQuePermite nombre={t.nombre} puertas={t.puertas} />
+      {!sinDetalle && <LoQuePermite nombre={t.nombre} puertas={t.puertas} />}
     </article>
   )
 }
 
-/** El panel, puro: lo pinta igual la app y el laboratorio. */
-export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = () => {} }: { tarjetas: readonly Tarjeta[]; ahora: number; zona?: string; conectar?: Conectar; alTerminar?(): void }) {
+/** El panel, puro: lo pinta igual la app y el laboratorio. `compacto` es el de la bienvenida: sin cabecera ni detalle,
+ *  lo que falta por conectar con lo más pagado primero, y lo ya conectado solo si lo hay. */
+export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = () => {}, compacto = false }: { tarjetas: readonly Tarjeta[]; ahora: number; zona?: string; conectar?: Conectar; alTerminar?(): void; compacto?: boolean }) {
+  const [todas, setTodas] = useState(false)
   const r = resumen(tarjetas)
   const mias = tarjetas.filter((t) => t.conectada), resto = tarjetas.filter((t) => !t.conectada)
+  const visibles = compacto && !todas ? paraEmpezar(tarjetas) : resto
   return (
-    <section aria-label="Tus conexiones" className="grid gap-5">
-      <div className="grid gap-1">
-        <h3 className="m-0 text-[17px] font-medium text-texto">Tus conexiones</h3>
-        <p className="m-0 max-w-[70ch] text-[13.5px] text-texto-2">
-          {r.conectadas === 0
-            ? 'Conecta lo que ya pagas. Tu suscripción entra por el programa oficial de su proveedor, con tu inicio de sesión: Esme nunca ve ni guarda tu sesión.'
-            : <>{r.listas === r.conectadas ? (r.listas === 1 ? 'Tu conexión puede trabajar ahora.' : `Tus ${r.listas} conexiones pueden trabajar ahora.`) : `${r.listas} de ${r.conectadas} pueden trabajar ahora.`}{r.agotadas.length ? ` ${r.agotadas.join(' y ')} se quedó sin cuota${r.sigue ? `: sigue ${r.sigue}` : ''}.` : r.conectadas > 1 ? ' Si una se agota, tu trabajo sigue con la siguiente.' : ' Con otra más, tu trabajo sigue cuando esta se agote.'}</>}
-        </p>
-      </div>
+    <section aria-label={compacto ? 'Conecta lo que ya pagas' : 'Tus conexiones'} className={cn('grid', compacto ? 'gap-3' : 'gap-5')}>
+      {!compacto && (
+        <div className="grid gap-1">
+          <h3 className="m-0 text-[17px] font-medium text-texto">Tus conexiones</h3>
+          <p className="m-0 max-w-[70ch] text-[13.5px] text-texto-2">
+            {r.conectadas === 0
+              ? 'Conecta lo que ya pagas. Tu suscripción entra por el programa oficial de su proveedor, con tu inicio de sesión: Esme nunca ve ni guarda tu sesión.'
+              : <>{r.listas === r.conectadas ? (r.listas === 1 ? 'Tu conexión puede trabajar ahora.' : `Tus ${r.listas} conexiones pueden trabajar ahora.`) : `${r.listas} de ${r.conectadas} pueden trabajar ahora.`}{r.agotadas.length ? ` ${r.agotadas.join(' y ')} se quedó sin cuota${r.sigue ? `: sigue ${r.sigue}` : ''}.` : r.conectadas > 1 ? ' Si una se agota, tu trabajo sigue con la siguiente.' : ' Con otra más, tu trabajo sigue cuando esta se agote.'}</>}
+          </p>
+        </div>)}
       {mias.length > 0 && <div className="-mb-3 columns-[320px] gap-3">{mias.map((t) => <TarjetaConectada key={t.id} t={t} ahora={ahora} zona={zona} sigue={r.sigue && r.sigue !== t.nombre ? r.sigue : null} conectar={conectar} alTerminar={alTerminar} />)}</div>}
       {resto.length > 0 && (
         <div className="grid gap-2.5">
-          <h4 className="m-0 text-[13px] font-medium text-texto-2">{mias.length ? 'Conecta más' : 'Elige por dónde empezar'}</h4>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-2.5">{resto.map((t) => <TarjetaPorConectar key={t.id} t={t} conectar={conectar} alTerminar={alTerminar} />)}</div>
+          {!compacto && <h4 className="m-0 text-[13px] font-medium text-texto-2">{mias.length ? 'Conecta más' : 'Elige por dónde empezar'}</h4>}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-2.5">{visibles.map((t) => <TarjetaPorConectar key={t.id} t={t} conectar={conectar} alTerminar={alTerminar} sinDetalle={compacto} />)}</div>
+          {visibles.length < resto.length && <button type="button" onClick={() => setTodas(true)} className="justify-self-start text-[13px] text-texto-2 underline underline-offset-4 hover:text-texto">Ver los {resto.length - visibles.length} que faltan</button>}
         </div>)}
     </section>
   )
 }
 
 /** El panel con los datos de verdad: se recarga cuando un programa dice algo de tu plan, cuando cambia lo instalado y al volver a la ventana. */
-export function Conexiones({ conectar, alCambiar }: { conectar?: Conectar; alCambiar?(): void }) {
+export function Conexiones({ conectar, alCambiar, compacto = false }: { conectar?: Conectar; alCambiar?(): void; compacto?: boolean }) {
   const [tarjetas, setTarjetas] = useState<Tarjeta[] | null>(null)
   const [ahora, setAhora] = useState(() => Date.now())
   const cargar = useCallback(() => { void bridge.conexiones.lista().then((t) => { setTarjetas(t); setAhora(Date.now()) }).catch(() => setTarjetas([])) }, [])
@@ -181,7 +186,7 @@ export function Conexiones({ conectar, alCambiar }: { conectar?: Conectar; alCam
     return () => { quitar(); document.removeEventListener('visibilitychange', alVolver); removeEventListener(EVENTO_MOTORES, cargar); clearInterval(reloj) }
   }, [cargar])
   const alTerminar = useCallback(() => { void bridge.conexiones.refrescar().then(cargar); alCambiar?.() }, [cargar, alCambiar])
-  if (tarjetas === null) return <p className="m-0 p-6 text-sm text-texto-3">Mirando tus conexiones…</p>
-  if (!tarjetas.length) return <p className="m-0 p-6 text-sm text-texto-3">Tus conexiones se ven en la app de escritorio.</p>
-  return <PanelConexiones tarjetas={tarjetas} ahora={ahora} conectar={conectar} alTerminar={alTerminar} />
+  if (tarjetas === null) return <p className={cn('m-0 text-sm text-texto-3', !compacto && 'p-6')}>Mirando tus conexiones…</p>
+  if (!tarjetas.length) return <p className={cn('m-0 text-sm text-texto-3', !compacto && 'p-6')}>Tus conexiones se ven en la app de escritorio.</p>
+  return <PanelConexiones tarjetas={tarjetas} ahora={ahora} conectar={conectar} alTerminar={alTerminar} compacto={compacto} />
 }
