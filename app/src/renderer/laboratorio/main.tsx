@@ -15,7 +15,7 @@ import { Bicho, SerCasa } from '../marca/SerVista'
 import { firmaDe, giroSello } from '../marca/sello'
 import { Escena } from '../taller/Escena'
 import { CurvaTaller } from '../paginas/CurvaTaller'
-import { PesoPorProveedor } from '../paginas/PesoUso'
+import { AdondeSeFue } from '../paginas/PesoUso'
 import { Oficios } from '../taller/Oficios'
 import { Bienvenida } from '../paginas/Bienvenida'
 import { Arena } from '../taller/Arena'
@@ -410,14 +410,28 @@ function PiezaConsejo() {
 }
 
 /** El uso por motor donde eliges motor: Automático (orden del relevo), un motor elegido, sin relevo posible y sin historia. */
-// El peso por proveedor en la página de Uso: con caché, sin dato y casi sin releer.
+// «Adónde se fue» en la página de Uso: una tarea larga que relee cada vez más, otra corta, un motor que no
+// cuenta su caché y un proveedor de pago. `?caso=sin` enseña el caso sin ningún dato de relectura.
 function PiezaPeso() {
-  const filas = [
-    { proveedor: 'claude-code', llamadas: 42, costeUSD: 0, peso: 2_840_000, releer: 1_945_000, conCache: true },
-    { proveedor: 'openrouter', llamadas: 12, costeUSD: 0.42, peso: 610_000, releer: 0, conCache: false },
-    { proveedor: 'anthropic', llamadas: 1, costeUSD: 1.9, peso: 240_000, releer: 31_000, conCache: true },
+  const sin = new URLSearchParams(location.search).get('caso') === 'sin'
+  const suma = (ts: { releer: number; nuevo: number; cache: number; respuesta: number }[]) => ts.reduce((s, t) => ({ releer: s.releer + t.releer, nuevo: s.nuevo + t.nuevo, cache: s.cache + t.cache, respuesta: s.respuesta + t.respuesta }), { releer: 0, nuevo: 0, cache: 0, respuesta: 0 })
+  const peso = (p: { releer: number; nuevo: number; cache: number; respuesta: number }) => p.releer + p.nuevo + p.cache + p.respuesta
+  // la bola de nieve: cada turno relee todo lo anterior
+  const larga = Array.from({ length: 14 }, (_, i) => ({ releer: sin ? 0 : 9_000 + i * i * 2_300 + (i % 3) * 4_000, nuevo: 6_000 + ((i * 7) % 5) * 2_500 + (sin ? i * i * 2_000 : 0), cache: sin ? 0 : 3_000 + (i % 4) * 1_800, respuesta: 5_000 + ((i * 3) % 4) * 2_200 }))
+  const corta = [{ releer: sin ? 0 : 4_000, nuevo: 22_000, cache: sin ? 0 : 9_000, respuesta: 12_000 }, { releer: sin ? 0 : 31_000, nuevo: 5_000, cache: sin ? 0 : 2_500, respuesta: 9_000 }, { releer: sin ? 0 : 38_000, nuevo: 3_000, cache: sin ? 0 : 1_200, respuesta: 6_500 }]
+  const muda = [{ releer: 0, nuevo: 61_000, cache: 0, respuesta: 14_000 }, { releer: 0, nuevo: 96_000, cache: 0, respuesta: 11_000 }]
+  const una = [{ releer: sin ? 0 : 52_000, nuevo: 8_000, cache: sin ? 0 : 6_000, respuesta: 21_000 }]
+  const tarea = (tarea: string, titulo: string, motor: string, porTurno: typeof larga, conCache: boolean, costeUSD = 0) => { const p = suma(porTurno); return { tarea, titulo, motor, turnos: porTurno.length, porTurno, ...p, peso: peso(p), conCache: conCache && !sin, costeUSD } }
+  const porTarea = [
+    tarea('t1', 'Migra el panel de facturas a la tabla nueva y arregla los filtros', 'claude-code', larga, true),
+    tarea('t2', 'Añade la exportación a CSV', 'claude-code', corta, true),
+    tarea('t3', 'Traduce los textos de ajustes', 'qwen-code', muda, false),
+    tarea('t4', 'Explica por qué falla el arranque en Windows', 'anthropic', una, true, 0.84),
   ]
-  return <div className="h-full overflow-y-auto p-10"><div className="mx-auto grid max-w-[760px] gap-6"><PesoPorProveedor filas={filas} /></div></div>
+  const prov = (proveedor: string, ts: typeof porTarea, llamadas: number) => { const p = suma(ts); return { proveedor, llamadas, ...p, peso: peso(p), conCache: ts.some((t) => t.conCache), costeUSD: ts.reduce((s, t) => s + t.costeUSD, 0) } }
+  const porProveedor = [prov('claude-code', [porTarea[0], porTarea[1]], 17), prov('qwen-code', [porTarea[2]], 2), prov('anthropic', [porTarea[3]], 1)]
+  const total = suma(porTarea)
+  return <div className="h-full overflow-y-auto p-10"><div className="mx-auto grid max-w-[1080px] gap-6"><AdondeSeFue uso={{ ...total, peso: peso(total), porProveedor, porTarea }} /></div></div>
 }
 
 function PiezaUso() {

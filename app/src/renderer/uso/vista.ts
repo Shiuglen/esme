@@ -26,6 +26,46 @@ export function rejillaActividad(datos: Dia[], hoy: Date, semanas: number): Celd
   }))
 }
 
+/** Las partes del peso, siempre en este orden y con este color: el color sigue a la parte, no a su tamaño.
+ *  Releer lleva el color de atención porque es lo que se puede recortar; el trabajo de verdad, tres pasos de la
+ *  rampa del acento, que cada piel define. Vecinos comprobados con el validador de paletas (daltonismo y visión
+ *  normal) en la piel por defecto, de día y de noche. */
+export const PARTES = [
+  { id: 'releer', nombre: 'Releer', que: 'volver a mandar la conversación en cada llamada', color: 'var(--atencion)' },
+  { id: 'nuevo', nombre: 'Leer de nuevas', que: 'tus ficheros, lo que devuelven las herramientas y lo que pides', color: 'var(--actividad-2)' },
+  { id: 'respuesta', nombre: 'Responder', que: 'lo que escribe el modelo', color: 'var(--actividad-4)' },
+  { id: 'cache', nombre: 'Guardar en caché', que: 'dejar la conversación lista para releerla barata', color: 'var(--actividad-3)' },
+] as const
+export type ParteId = (typeof PARTES)[number]['id']
+export type Partes = Record<ParteId, number>
+export type Trozo = (typeof PARTES)[number] & { valor: number; fraccion: number }
+
+const pos = (x: number) => (Number.isFinite(x) && x > 0 ? x : 0)
+export const pesoDePartes = (p: Partes) => PARTES.reduce((s, x) => s + pos(p[x.id]), 0)
+
+/** El reparto de un peso en sus cuatro partes, en el orden fijo. La fracción es sobre la suma; sin peso, todo 0. */
+export function anatomia(p: Partes): Trozo[] {
+  const total = pesoDePartes(p)
+  return PARTES.map((x) => ({ ...x, valor: pos(p[x.id]), fraccion: total > 0 ? pos(p[x.id]) / total : 0 }))
+}
+
+const veces = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: n < 10 ? 1 : 0 })
+
+/** Cómo cambió lo releído de una tarea entre el primer turno a la vista y el último, en una frase.
+ *  `turnos` es el total de la tarea: si solo viajan los últimos, la cuenta empieza donde toca. */
+export function lecturaDeTurnos(porTurno: Partes[], turnos: number, fmt: (n: number) => string): string | null {
+  if (porTurno.length < 2) return null
+  const a = pos(porTurno[0].releer), b = pos(porTurno[porTurno.length - 1].releer), n1 = Math.max(1, turnos - porTurno.length + 1)
+  if (a === 0 && b === 0) return null
+  if (a === 0) return `En el turno ${n1} no había nada que releer; en el ${turnos} ya fueron ${fmt(b)}.`
+  if (b >= a * 2) return `Releer pasó de ${fmt(a)} en el turno ${n1} a ${fmt(b)} en el ${turnos}: se multiplicó por ${veces(b / a)}.`
+  if (b > a) return `Releer pasó de ${fmt(a)} en el turno ${n1} a ${fmt(b)} en el ${turnos}: creció un ${Math.round((b / a - 1) * 100)} %.`
+  return `Releer no creció: ${fmt(a)} en el turno ${n1} y ${fmt(b)} en el ${turnos}.`
+}
+
+/** Las filas ordenadas de la que más pesa a la que menos (sin tocar la lista que llega). */
+export const porPeso = <T extends { peso: number }>(filas: T[]): T[] => [...filas].sort((a, b) => b.peso - a.peso)
+
 export type ConPeso = { peso: number; releer: number; conCache: boolean }
 
 /** Qué parte del peso fue releer la conversación, dicho para una persona. Si el motor no contó su caché no se
@@ -36,9 +76,11 @@ export function parteReleer(x: ConPeso): { fraccion: number | null; texto: strin
   return { fraccion, texto: `${Math.round(fraccion * 100)} % releer` }
 }
 
-/** La parte de releer de varias filas a la vez: solo cuentan las que traen el dato; mezclar las que no lo traen
- *  la bajaría sin motivo. */
-export function releerDeTodo(filas: ConPeso[]): { fraccion: number | null; texto: string } {
-  const con = filas.filter((f) => f.conCache)
-  return parteReleer({ peso: con.reduce((s, f) => s + f.peso, 0), releer: con.reduce((s, f) => s + f.releer, 0), conCache: con.length > 0 })
+/** La parte de releer de todo el rango, sobre el peso entero: así la cifra grande y la barra dicen lo mismo.
+ *  Si algún proveedor no cuenta su caché, lo suyo releído va dentro de «leer de nuevas»: la cifra es un mínimo, y
+ *  `mudos` dice quiénes son. Si ninguno la cuenta, no hay cifra. */
+export function releerDelRango(uso: { peso: number; releer: number; porProveedor: { proveedor: string; conCache: boolean }[] }): { fraccion: number | null; mudos: string[] } {
+  const mudos = uso.porProveedor.filter((p) => !p.conCache).map((p) => p.proveedor)
+  const hayDato = uso.porProveedor.some((p) => p.conCache) && uso.peso > 0
+  return { fraccion: hayDato ? Math.min(1, Math.max(0, uso.releer / uso.peso)) : null, mudos }
 }
