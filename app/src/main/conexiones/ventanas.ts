@@ -17,7 +17,11 @@ export type Ventana = {
   /** El proveedor cortó: no se puede seguir hasta que se renueve. */
   agotada: boolean
 }
-export type Lectura = { ventanas: Ventana[]; leido: number; fuente: string; plan?: string }
+/** El uso extra de un plan (Claude lo llama «extra usage»), que se paga aparte: gastándolo ahora, activado para cuando el
+ *  plan se acabe, o cerrado (al acabarse, para). */
+export type UsoExtra = 'gastando' | 'activado' | 'cerrado'
+export type Lectura = { ventanas: Ventana[]; leido: number; fuente: string; plan?: string; extra?: UsoExtra }
+const EXTRAS: readonly string[] = ['gastando', 'activado', 'cerrado']
 
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null)
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
@@ -74,7 +78,15 @@ export function deClaude(linea: unknown, ahora: number): Lectura | null {
   // una ventana de la que no se sabe nada sobra si hay otras que sí dicen algo
   const todas = [...porClase.values()]
   const conDato = todas.filter((v) => v.agotada || v.usado !== null || v.renueva !== null)
-  return { ventanas: conDato.length ? conDato : todas, leido: ahora, fuente: 'Claude Code' }
+  const extra = extraDeClaude(info)
+  return { ventanas: conDato.length ? conDato : todas, leido: ahora, fuente: 'Claude Code', ...(extra ? { extra } : {}) }
+}
+
+/** Lo que el aviso dice del uso extra (SDKRateLimitEvent: `isUsingOverage` y `overageStatus`). null: no lo dice. */
+function extraDeClaude(info: Record<string, unknown>): UsoExtra | null {
+  if (info.isUsingOverage === true) return 'gastando'
+  if (info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning') return 'activado'
+  return info.overageStatus === 'rejected' ? 'cerrado' : null
 }
 
 function claseDeMinutos(m: number | null): ClaseVentana {
@@ -103,14 +115,18 @@ export function deCodex(limites: unknown, leido: number): Lectura | null {
 /** Lo que una lectura guardada sigue diciendo ahora: una ventana cuya hora de renovación ya pasó se renovó, así que lo
  *  que llevaba gastado ya no vale. Mejor «no lo sé» que un número viejo. */
 export function alDia(l: Lectura, ahora: number): Lectura {
-  return { ...l, ventanas: l.ventanas.map((v) => (v.renueva !== null && v.renueva <= ahora ? { clase: v.clase, usado: null, renueva: null, agotada: false } : v)) }
+  const ventanas = l.ventanas.map((v) => (v.renueva !== null && v.renueva <= ahora ? { clase: v.clase, usado: null, renueva: null, agotada: false } : v))
+  // el uso extra solo se gasta con el plan acabado: si ya no hay ninguna ventana acabada, ya no se está gastando
+  const acabado = ventanas.some((v) => v.agotada || (v.usado ?? 0) >= 100)
+  return { ...l, ventanas, ...(l.extra === 'gastando' && !acabado ? { extra: 'activado' as const } : {}) }
 }
 
 /** Junta lo que ya se sabía con una lectura nueva: de cada clase de ventana queda la más reciente. */
 export function fundir(antes: Lectura | undefined, nueva: Lectura): Lectura {
   if (!antes || nueva.leido < antes.leido) return antes ? fundir(nueva, antes) : nueva
   const clases = new Set(nueva.ventanas.map((v) => v.clase))
-  return { ...nueva, ventanas: [...nueva.ventanas, ...antes.ventanas.filter((v) => !clases.has(v.clase))], ...(nueva.plan ?? antes.plan ? { plan: nueva.plan ?? antes.plan } : {}) }
+  const extra = nueva.extra ?? antes.extra
+  return { ...nueva, ventanas: [...nueva.ventanas, ...antes.ventanas.filter((v) => !clases.has(v.clase))], ...(nueva.plan ?? antes.plan ? { plan: nueva.plan ?? antes.plan } : {}), ...(extra ? { extra } : {}) }
 }
 
 /** La ventana que manda: la agotada, o la más gastada. Es la que decide si puedes seguir. */
@@ -132,5 +148,5 @@ export function lecturaValida(x: unknown): Lectura | null {
     const usado = num(v.usado)
     ventanas.push({ clase: v.clase as ClaseVentana, usado: usado === null ? null : tope(usado), renueva: num(v.renueva), agotada: v.agotada === true })
   }
-  return { ventanas, leido, fuente: o.fuente.slice(0, 60), ...(typeof o.plan === 'string' ? { plan: o.plan.slice(0, 40) } : {}) }
+  return { ventanas, leido, fuente: o.fuente.slice(0, 60), ...(typeof o.plan === 'string' ? { plan: o.plan.slice(0, 40) } : {}), ...(typeof o.extra === 'string' && EXTRAS.includes(o.extra) ? { extra: o.extra as UsoExtra } : {}) }
 }

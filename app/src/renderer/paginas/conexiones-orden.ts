@@ -4,7 +4,7 @@ import type { Conexion, EstadoConexion, Tarjeta } from '../../main/conexiones/co
 import { ritmoQueAprieta } from '../../main/conexiones/ritmo'
 import { laQueAprieta } from '../../main/conexiones/ventanas'
 import { aLaHora, enCuanto } from '../lib/plazo'
-import { nombreVentana, ritmoDicho, ventanaDicha, type Tono } from './conexiones-texto'
+import { extraDicho, nombreVentana, ritmoDicho, ventanaDicha, type Tono } from './conexiones-texto'
 
 export type Grupo = 'trabajan' | 'pausa' | 'falta'
 export type Fila = {
@@ -57,6 +57,19 @@ export function avisoDeRitmo(todas: readonly Fila[], ahora: number, zona?: strin
   return `A este ritmo, ${primera.f.t.nombre} llega al tope ${aLaHora(primera.r.tope, ahora, zona)}${sigue ? `: entonces sigue ${sigue}.` : '. Conecta otra para que tu trabajo no pare.'}`
 }
 
+/** Para la frase de arriba: la conexión que está gastando uso extra, que se paga aparte. Va antes que el ritmo: el ritmo
+ *  dice cuándo se acabaría el plan, y este ya se acabó y está costando dinero. null: ninguna. */
+export function avisoDeExtra(todas: readonly Fila[]): string | null {
+  const f = todas.find((x) => x.c.lectura?.extra === 'gastando')
+  return f ? `${f.t.nombre} está gastando uso extra, que se paga aparte de tu plan.` : null
+}
+
+/** Lo que el detalle de una fila cuenta del uso extra: solo lo que su frase no haya dicho ya. */
+export function extraDelDetalle(c: Conexion, frase: string): { texto: string; tono: Tono } | null {
+  const d = extraDicho(c.lectura?.extra)
+  return d && !frase.startsWith(d.texto) ? d : null
+}
+
 /** Lo que enseña el anillo de una fila: lo que queda de la ventana que aprieta. Sin lectura no hay número: no se inventa.
  *  Si a este ritmo no llega a renovarse, avisa con el tono aunque todavía quede; el porqué lo dice la frase de la fila. */
 export function anilloDe(c: Conexion, ahora: number): { queda: number | null; tono: Tono; dicho: string } {
@@ -84,6 +97,10 @@ export function fraseDe(c: Conexion, ahora: number, zona: string | undefined, si
   if (c.estado === 'rechazada') return 'Su proveedor la rechazó o no se puede leer en este equipo.'
   if (c.estado === 'sin-comprobar') return c.via === 'clave' ? 'Guardada, sin comprobar todavía: lo sabrás en el primer uso.' : 'Su programa está en tu equipo, pero aún no lo he visto trabajar con tu sesión.'
   if (c.via === 'clave') return 'Su proveedor la aceptó. Se paga por uso y está guardada en el llavero de tu sistema.'
+  if (c.lectura?.extra === 'gastando') {
+    const acabada = c.lectura.ventanas.filter((v) => (v.agotada || (v.usado ?? 0) >= 100) && v.renueva && v.renueva > ahora).sort((a, b) => b.renueva! - a.renueva!)[0]
+    return `${extraDicho('gastando')!.texto}${acabada ? ` Tu plan vuelve ${cuando(acabada.renueva!, ahora, zona)}.` : ''}`
+  }
   const corta = ritmoQueAprieta(c.lectura, ahora)
   if (corta) return `${nombreVentana(corta.clase)}: ${minuscula(ritmoDicho(corta, ahora, zona).texto)} ${sigue ? `Entonces sigue ${sigue}.` : 'Conecta otra para que tu trabajo no pare.'}`
   const aprieta = laQueAprieta(c.lectura)
