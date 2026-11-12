@@ -32,6 +32,20 @@ const asegurarCifrado = () => {
   ;(safeStorage as unknown as { setUsePlainTextEncryption?: (v: boolean) => void }).setUsePlainTextEncryption?.(true)
 }
 
+// Lo que se guardó en el modo de texto plano (Linux sin llavero: «v10», ofuscado con una clave conocida) se vuelve a guardar
+// cifrado con el llavero la primera vez que se lee con uno de verdad («v11»). Si no, una clave guardada en una sesión sin
+// llavero se quedaba así para siempre. Solo en Linux: en Windows y macOS «v10» es el cifrado de verdad.
+const LLAVEROS_LINUX = new Set(['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6'])
+function reforzar(id: IdClave, guardado: string, claro: string) {
+  if (!LLAVEROS_LINUX.has(keys.backend()) || !safeStorage.isEncryptionAvailable()) return
+  if (Buffer.from(guardado, 'base64').subarray(0, 3).toString('latin1') !== 'v10') return
+  try {
+    const nuevo = safeStorage.encryptString(claro)
+    if (nuevo.subarray(0, 3).toString('latin1') !== 'v11') return
+    const all = load(); all[id] = nuevo.toString('base64'); writeFileSync(file(), JSON.stringify(all), { mode: 0o600 })
+  } catch { /* reforzar nunca impide leer la clave */ }
+}
+
 export const keys = {
   backend(): string {
     try { return (safeStorage as unknown as { getSelectedStorageBackend?: () => string }).getSelectedStorageBackend?.() ?? 'desconocido' } catch { return 'desconocido' }
@@ -44,7 +58,11 @@ export const keys = {
     if (!v) return undefined
     asegurarCifrado()
     // una clave cifrada con otro llavero (otro escritorio, otro equipo) ya no se puede leer: cuenta como ausente
-    try { return safeStorage.decryptString(Buffer.from(v, 'base64')) } catch (e) {
+    try {
+      const claro = safeStorage.decryptString(Buffer.from(v, 'base64'))
+      reforzar(id, v, claro)
+      return claro
+    } catch (e) {
       console.error(`[llavero] la clave «${id.startsWith('mcp:') ? 'mcp' : id}» no se pudo descifrar: ${e instanceof Error ? e.message : e}`)
       return undefined
     }

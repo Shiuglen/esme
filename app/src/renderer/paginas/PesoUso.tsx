@@ -6,8 +6,8 @@
 //
 // Presentación pura: los datos salen del registro de uso (main/uso/registro.ts) y las cuentas de ../uso/vista.
 // Las formas siguen una regla por dato: una cifra grande para el titular, una barra partida fina sobre la lista
-// que da cada parte con su nombre y su cantidad, y columnas apiladas para el cambio turno a turno, con lo releído
-// pegado a la base para que su subida se lea sola.
+// que da cada parte con su nombre y su cantidad, y columnas apiladas para el cambio turno a turno (uso/Graficas),
+// con lo releído pegado a la base para que su subida se lea sola.
 import NumberFlow from '@number-flow/react'
 import { ChevronDown } from 'lucide-react'
 import { motion } from 'motion/react'
@@ -17,7 +17,8 @@ import { fmtTokens, fmtUSD } from '../chat/formatos'
 import { cn } from '../lib/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
-import { anatomia, lecturaDeMochila, lecturaDeTurnos, mochilaDe, mochilaDelRango, parteReleer, pesoDePartes, porPeso, releerDelRango, type ConMochila, type ConPeso, type Partes } from '../uso/vista'
+import { GraficaTurnos } from '../uso/Graficas'
+import { anatomia, lecturaDeMochila, lecturaDeTurnos, mochilaDe, mochilaDelRango, parteReleer, pesoDePartes, porPeso, releerDelRango, SIN_CACHE, type ConMochila, type ConPeso, type Partes } from '../uso/vista'
 
 type Fila = ConPeso & Partes & { costeUSD: number }
 export type FilaProveedor = Fila & { proveedor: string; nombre?: string; corto?: string; llamadas: number }
@@ -54,10 +55,9 @@ function Barra({ partes, ancho = 1, alto = 8, viva = false, nombre }: { partes: 
   )
 }
 
-/** Una tarea turno a turno: cada columna es un turno y lo releído va pegado a la base. */
+/** Una tarea turno a turno: la gráfica (uso/Graficas) y, al lado, lo que dice en una frase. */
 function TurnoATurno({ fila }: { fila: FilaTarea }) {
-  const turnos = fila.porTurno, desde = Math.max(1, fila.turnos - turnos.length + 1)
-  const max = Math.max(...turnos.map(pesoDePartes), 1), ALTO = 96
+  const turnos = fila.porTurno, max = Math.max(...turnos.map(pesoDePartes), 1)
   const lectura = lecturaDeTurnos(turnos, fila.turnos, fmtTokens), mochila = lecturaDeMochila(mochilaDe(fila), fmtTokens)
   if (turnos.length < 2) return (
     <div className="grid gap-1 pt-2 pb-1 pl-[22px]">
@@ -66,33 +66,14 @@ function TurnoATurno({ fila }: { fila: FilaTarea }) {
     </div>
   )
   return (
-    <div className="flex flex-wrap items-end gap-x-8 gap-y-3 pt-3 pb-2 pl-[22px]">
-      <div className="grid min-w-0 flex-none gap-1.5" style={{ width: `min(100%, ${turnos.length * 26 - 2}px)` }}>
-        <div className="flex items-end gap-[2px] border-b border-linea" style={{ height: ALTO }} role="group" aria-label={`El peso de «${fila.titulo || 'la tarea'}» turno a turno${lectura ? `. ${lectura}` : ''}`}>
-          {turnos.map((t, i) => {
-            const peso = pesoDePartes(t), alto = Math.max(2, (peso / max) * ALTO), trozos = anatomia(t).filter((x) => x.valor > 0)
-            const hueco = alto >= 18 ? 2 : alto >= 9 ? 1 : 0
-            return (
-              <Tooltip key={i}>
-                <TooltipTrigger asChild>
-                  <span tabIndex={0} className="group/c flex h-full max-w-[24px] min-w-[3px] flex-1 items-end outline-none">
-                    <motion.span className="flex w-full flex-col-reverse overflow-hidden rounded-t-[4px] group-hover/c:brightness-110 group-focus-visible/c:ring-2 group-focus-visible/c:ring-foco" style={{ gap: hueco }}
-                      initial={{ height: 0 }} animate={{ height: alto }} transition={{ ...SUAVE, delay: Math.min(0.4, i * 0.012) }}>
-                      {trozos.map((x) => <span key={x.id} className="min-h-0 w-full" style={{ flexGrow: x.fraccion, flexBasis: 0, background: x.color }} />)}
-                    </motion.span>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>Turno {desde + i} · peso {fmtTokens(peso)}{fila.conCache ? ` · ${pct(peso > 0 ? t.releer / peso : 0)} releer` : ''}</TooltipContent>
-              </Tooltip>
-            )
-          })}
-        </div>
-        <div className="flex justify-between text-[11px] text-texto-3 tabular-nums"><span>{desde}</span><span>turno a turno</span><span>{fila.turnos}</span></div>
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-3 pt-3 pb-2 pl-[22px]">
+      <div className="min-w-0 flex-none" style={{ width: `min(100%, ${Math.max(300, turnos.length * 30 + 64)}px)` }}>
+        <GraficaTurnos porTurno={turnos} turnos={fila.turnos} conCache={fila.conCache} titulo={fila.titulo || 'la tarea'} />
       </div>
-      <div className="grid min-w-[220px] flex-1 gap-1 pb-6">
+      <div className="grid min-w-[220px] flex-1 content-start gap-1 pt-6">
         {lectura && <p className="m-0 text-[13px] leading-snug text-texto">{lectura}</p>}
         {mochila && <p className="m-0 max-w-[72ch] text-xs leading-snug text-texto-2">{mochila}</p>}
-        <p className="m-0 text-xs text-texto-3">El turno que más pesó, {fmtTokens(max)}.{!fila.conCache && ' Este proveedor no cuenta su caché: lo releído va dentro de «leer de nuevas».'}</p>
+        <p className="m-0 text-xs text-texto-3">El turno que más pesó, {fmtTokens(max)}.{!fila.conCache && ` ${SIN_CACHE}`}</p>
       </div>
     </div>
   )

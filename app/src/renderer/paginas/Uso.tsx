@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fmtTokens, fmtUSD } from '../chat/formatos'
 import { bridge, type EstadoUso, type ResumenUso, type UsoExterno, type Curva } from '../lib/bridge'
 import { cn } from '../lib/cn'
+import { GraficaDias } from '../uso/Graficas'
 import { diasSeguidos, rejillaActividad, releerDelRango } from '../uso/vista'
 import { historiaDeUso } from './historia-uso'
 import { CurvaTaller } from './CurvaTaller'
@@ -65,7 +66,6 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
   const barras = useMemo(() => diasSeguidos(anual?.porDia ?? [], hoy, 30), [anual])
   const conGasto = barras.some((b) => b.costeUSD > 0)
   const valor = (b: { costeUSD: number; tokens: number }) => (conGasto ? b.costeUSD : b.tokens)
-  const maxBarra = Math.max(...barras.map(valor), 0.0001)
   const llamadas = resumen?.porModelo.reduce((s, m) => s + m.llamadas, 0) ?? 0
   // qué parte del peso fue volver a leer la conversación: la misma cifra que abre «Adónde se fue»
   const releido = releerDelRango(resumen ?? { peso: 0, releer: 0, porProveedor: [] })
@@ -133,12 +133,7 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
           <section className="grid content-start gap-3 rounded-3 vidrio halo border p-4">
             {(() => { const top = barras.reduce((a, b) => (valor(b) > valor(a) ? b : a), barras[0] ?? { dia: '', costeUSD: 0, tokens: 0 }); return (
               <div className="flex items-center justify-between gap-3"><h2 className="m-0 text-[15px] font-semibold">{conGasto ? `Tu día más caro: ${diaLegible(diaCaro.dia)}, ${fmtUSD(diaCaro.costeUSD)}` : valor(top) > 0 ? `Tu día de más trabajo: ${diaLegible(top.dia)}, ${fmtTokens(top.tokens)} tokens` : 'Sin actividad en 30 días'}</h2><span className="text-xs text-texto-3">{conGasto ? 'USD por día' : 'tokens por día'} · 30 días</span></div>) })()}
-            <div className="flex h-[140px] items-end gap-[3px]" role="img" aria-label={conGasto ? `Gasto de los últimos 30 días; máximo ${fmtUSD(maxBarra)} en un día` : `Tokens de los últimos 30 días; máximo ${fmtTokens(maxBarra)} en un día`}>
-              {barras.map((b) => (
-                <span key={b.dia} title={`${b.dia} · ${fmtTokens(b.tokens)} tokens · ${fmtUSD(b.costeUSD)}`} className={cn('flex-1 rounded-t-[3px] transition-colors', valor(b) > 0 ? 'bg-acento/70 hover:bg-acento' : 'bg-linea')}
-                  style={{ height: valor(b) > 0 ? `${Math.max(4, (valor(b) / maxBarra) * 100)}%` : '2px' }} />))}
-            </div>
-            <div className="flex justify-between text-[11px] text-texto-3"><span>{barras[0] ? diaLegible(barras[0].dia) : ''}</span><span>hoy</span></div>
+            <GraficaDias dias={barras} conGasto={conGasto} />
           </section>
           <section className="grid content-start gap-3 rounded-3 vidrio halo border p-4">
             <div className="flex items-center justify-between"><h2 className="m-0 text-[15px] font-semibold">Por modelo</h2><span className="text-xs text-texto-3">{rango === 'hoy' ? 'hoy' : `${rango} días`}</span></div>

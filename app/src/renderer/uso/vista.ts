@@ -27,12 +27,15 @@ export function rejillaActividad(datos: Dia[], hoy: Date, semanas: number): Celd
 }
 
 /** Las partes del peso, siempre en este orden y con este color: el color sigue a la parte, no a su tamaño.
- *  Releer lleva el color de atención porque es lo que se puede recortar; el trabajo de verdad, tres pasos de la
- *  rampa del acento, que cada piel define. Vecinos comprobados con el validador de paletas (daltonismo y visión
- *  normal) en la piel por defecto, de día y de noche. */
+ *  Releer lleva el color de atención porque es lo que se puede recortar. Leer de nuevas, la tercera luz de la piel
+ *  (otro tono, no otro paso del mismo verde: con tres verdes, el más apagado no llegaba a 3:1 contra la superficie
+ *  en ninguna piel). Responder y guardar, dos pasos de la rampa del acento.
+ *  Pasado por el validador de paletas en las seis pieles de la casa (daltonismo, visión normal y contraste): los
+ *  vecinos pasan en todas. Queda un aviso: de día, «guardar» está a 2,81:1; por eso cada parte va también con
+ *  su nombre, en la lectura de cada columna y en la tabla. */
 export const PARTES = [
   { id: 'releer', nombre: 'Releer', que: 'volver a mandar la conversación en cada llamada', color: 'var(--atencion)' },
-  { id: 'nuevo', nombre: 'Leer de nuevas', que: 'tus ficheros, lo que devuelven las herramientas y lo que pides', color: 'var(--actividad-2)' },
+  { id: 'nuevo', nombre: 'Leer de nuevas', que: 'tus ficheros, lo que devuelven las herramientas y lo que pides', color: 'var(--luz-3)' },
   { id: 'respuesta', nombre: 'Responder', que: 'lo que escribe el modelo', color: 'var(--actividad-4)' },
   { id: 'cache', nombre: 'Guardar en caché', que: 'dejar la conversación lista para releerla barata', color: 'var(--actividad-3)' },
 ] as const
@@ -61,6 +64,31 @@ export function lecturaDeTurnos(porTurno: Partes[], turnos: number, fmt: (n: num
   if (b >= a * 2) return `Releer pasó de ${fmt(a)} en el turno ${n1} a ${fmt(b)} en el ${turnos}: se multiplicó por ${veces(b / a)}.`
   if (b > a) return `Releer pasó de ${fmt(a)} en el turno ${n1} a ${fmt(b)} en el ${turnos}: creció un ${Math.round((b / a - 1) * 100)} %.`
   return `Releer no creció: ${fmt(a)} en el turno ${n1} y ${fmt(b)} en el ${turnos}.`
+}
+
+export type FilaTurno = Partes & { turno: number; peso: number }
+export const SIN_CACHE = 'Este proveedor no cuenta su caché: lo releído va dentro de «leer de nuevas».'
+
+/** Las filas de la gráfica turno a turno: cada turno con su número de verdad (si solo viajan los últimos, empieza
+ *  donde toca) y su peso. Lo que no es una cantidad vale 0, para que una columna no salga rota. */
+export function filasDeTurnos(porTurno: Partes[], turnos: number): FilaTurno[] {
+  const desde = Math.max(1, turnos - porTurno.length + 1)
+  return porTurno.map((t, i) => {
+    const fila = { turno: desde + i, peso: pesoDePartes(t) } as FilaTurno
+    for (const x of PARTES) fila[x.id] = pos(t[x.id])
+    return fila
+  })
+}
+
+/** Una cantidad para las marcas de un eje: redonda y corta. Los decimales van en la lectura de cada columna. */
+export const fmtEje = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 })} M` : n >= 1e3 ? `${Math.round(n / 1e3)} mil` : String(Math.round(pos(n))))
+
+/** Lo que dice un turno al pasar por él: cada parte con su cantidad y su porción, en el orden fijo. Un 0 de un
+ *  proveedor que cuenta su caché es un dato y sale; si no la cuenta, releer y guardar no son 0, son «sin dato»:
+ *  no salen, y la nota lo dice. */
+export function detalleDelTurno(t: Partes, conCache: boolean): { peso: number; lineas: Trozo[]; nota: string | null } {
+  const lineas = anatomia(t).filter((x) => conCache || (x.id !== 'releer' && x.id !== 'cache'))
+  return { peso: pesoDePartes(t), lineas, nota: conCache ? null : SIN_CACHE }
 }
 
 export type ConMochila = { base?: number; llamadas?: number; releidas?: number }

@@ -16,6 +16,7 @@ import { firmaDe, giroSello } from '../marca/sello'
 import { Escena } from '../taller/Escena'
 import { CurvaTaller } from '../paginas/CurvaTaller'
 import { AdondeSeFue } from '../paginas/PesoUso'
+import { GraficaDias } from '../uso/Graficas'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 import { Oficios } from '../taller/Oficios'
 import { Bienvenida } from '../paginas/Bienvenida'
@@ -436,7 +437,22 @@ function PiezaPeso() {
     return { proveedor: q.id, nombre: etiqueta(q), corto: q.nombre, llamadas, ...p, peso: peso(p), conCache: ts.some((t) => t.conCache), costeUSD: ts.reduce((s, t) => s + t.costeUSD, 0) } }
   const porProveedor = [prov([porTarea[0], porTarea[1]], 17), prov([porTarea[2]], 2), prov([porTarea[3]], 1)]
   const total = suma(porTarea)
-  return <div className="h-full overflow-y-auto p-10"><div className="mx-auto grid max-w-[1080px] gap-6"><AdondeSeFue uso={{ ...total, peso: peso(total), porProveedor, porTarea }} /></div></div>
+  // los últimos 30 días, con huecos: la gráfica de días de Uso, en tokens y en dólares
+  const dias = Array.from({ length: 30 }, (_, i) => { const quieto = i % 7 === 5 || i % 11 === 3, tokens = quieto ? 0 : 180_000 + ((i * 37) % 9) * 140_000 + (i === 22 ? 2_100_000 : 0)
+    return { dia: new Date(Date.UTC(2026, 9, 14 + i)).toISOString().slice(0, 10), tokens, costeUSD: tokens * 0.0000031 } })
+  return (
+    <div className="h-full overflow-y-auto p-10"><div className="mx-auto grid max-w-[1080px] gap-6">
+      <AdondeSeFue uso={{ ...total, peso: peso(total), porProveedor, porTarea }} />
+      <div className="grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1">
+        {[false, true].map((conGasto) => (
+          <section key={String(conGasto)} className="grid content-start gap-3 rounded-3 vidrio halo border p-4">
+            <div className="flex items-center justify-between gap-3"><h2 className="m-0 text-[15px] font-semibold">{conGasto ? 'Tu día más caro: 5 de noviembre, $8,74' : 'Tu día de más trabajo: 5 de noviembre, 2,8 M tokens'}</h2><span className="text-xs text-texto-3">{conGasto ? 'USD por día' : 'tokens por día'} · 30 días</span></div>
+            <GraficaDias dias={dias.map((d) => (conGasto ? d : { ...d, costeUSD: 0 }))} conGasto={conGasto} />
+          </section>
+        ))}
+      </div>
+    </div></div>
+  )
 }
 
 function PiezaUso() {
