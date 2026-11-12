@@ -26,12 +26,13 @@ const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default'
 /** Las herramientas nativas de Claude Code con las que trabaja una tarea del Taller: ejecutar (y leer o parar lo que
  *  corre de fondo), los ficheros, entender el código, la red y cargar las herramientas de la mente. Van también los
  *  nombres de otras versiones y de Windows: el binario ignora el que no conoce.
- *  Se enumera lo que entra, y no lo que sobra, porque lo que sobra no depende de Esme. El 12-nov, en el portátil de operador
- *  y con la misma versión del binario, la justa de entonces (todo menos subagentes y flujos) dio 19.765 fichas de
- *  madrugada y 36.383 a mediodía: lanzado desde otro sitio, Claude Code anunciaba además herramientas de claude.ai
- *  (publicar artefactos, sincronizar diseños, mandar a un proyecto). Enumerando son 15.445 en los dos casos.
+ *  Se enumera lo que entra, y no lo que sobra, porque lo que sobra no depende de Esme. Medido el 12-nov en el portátil
+ *  de operador, con la misma versión del binario: la justa de entonces (todo menos subagentes y flujos) pesaba 19.764 fichas
+ *  abierta desde el escritorio y 36.381 abierta desde dentro de otra sesión de Claude, que le deja sus variables de
+ *  entorno y con ellas el binario anuncia además herramientas de claude.ai (publicar artefactos, sincronizar diseños,
+ *  mandar a un proyecto). Enumerando son 15.203 y 15.445.
  *  `ToolSearch` se queda aunque nadie lo llame: con él, las demás viajan solo con su nombre; sin él, la mochila pesa
- *  2.161 fichas más. Las cifras, en docs/resultados/2026-11-12-herramientas-justas.md. */
+ *  2.158 fichas más. Las cifras, en docs/resultados/2026-11-12-herramientas-justas.md. */
 export const HERRAMIENTAS_DE_TRABAJO = ['Bash', 'PowerShell', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'Read', 'Edit', 'MultiEdit', 'Write',
   'NotebookEdit', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool']
 /** Buscar con herramienta propia. En Linux y macOS el binario busca desde `Bash` y no las ofrece: nombrarlas allí las
