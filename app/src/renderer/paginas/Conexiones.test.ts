@@ -39,9 +39,21 @@ describe('el panel de conexiones', () => {
     expect(html.indexOf('En pausa')).toBeLessThan(html.indexOf('Les falta un paso'))
   })
   it('la frase de arriba cuenta conexiones, lo mismo que los grupos', () => {
-    expect(pinta()).toContain('2 de 5 pueden trabajar ahora. ChatGPT se quedó sin cuota: sigue Claude.')
+    // le pueden seguir Claude y OpenRouter: no se nombra una, el orden lo decide su historial
+    expect(pinta()).toContain('2 de 5 pueden trabajar ahora. ChatGPT se quedó sin cuota: sigue otra de las tuyas.')
+    expect(pinta({ claves: [] })).toContain('1 de 2 pueden trabajar ahora. ChatGPT se quedó sin cuota: sigue Claude.')
     expect(pinta({ motores: [], claves: [clave('openrouter', 'OpenRouter', 'comprobada')], lecturas: {}, sesion: {}, buenas: {} })).toContain('Tu conexión puede trabajar ahora. Con otra más, tu trabajo sigue cuando esta se agote.')
     expect(pinta({ motores: [], claves: [], lecturas: {}, sesion: {}, buenas: {} })).toContain('Conecta lo que ya pagas.')
+  })
+  it('si a este ritmo una no llega a renovarse, lo dice arriba y en su fila, y el anillo avisa', () => {
+    // sin nada agotado: Claude lleva el 62 % con 3 h de 5 pasadas
+    const html = pinta({ lecturas: { claude: hechos().lecturas.claude } })
+    expect(html).toContain('A este ritmo, Claude llega al tope a las 13:50: entonces sigue OpenRouter.')
+    expect(html).toContain('Ventana de 5 h: a este ritmo llega al tope a las 13:50, 10 min antes de renovarse. Entonces sigue OpenRouter.')
+    // el anillo avisa con su tono, no solo la frase: el aro pasa al color de atención
+    expect(html).toMatch(/aria-label="Claude, tu suscripción"[^>]*>.*?stroke-atencion/s)
+    // con algo ya agotado manda eso: una sola noticia arriba
+    expect(pinta()).not.toContain('A este ritmo, Claude')
   })
   it('cada anillo se anuncia como una medida, con lo que queda dicho en palabras', () => {
     const html = pinta()
