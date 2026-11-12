@@ -62,15 +62,17 @@ describe('cuentaDeClaude: el turno, hable el result en el idioma que hable', () 
     expect(jugar('turno', c)[0].base).toBeUndefined()
   })
 
-  it('los subagentes no cuentan como llamadas de la tarea, vayan o no dentro del result', () => {
-    for (const dentro of [true, false]) {
+  it('los subagentes no cuentan como llamadas de la tarea, vayan o no dentro del result, en los dos idiomas', () => {
+    for (const idioma of ['turno', 'acumulado'] as const) for (const dentro of [true, false]) {
       const c = cuentaDeClaude(); c.abrir(false)
-      c.llamada('a', u(5, 7_000, 20_000), false); c.cierre(u(5, 7_000, 20_000))
+      const primera = u(5, 7_000, 20_000)
+      c.llamada('a', primera, false); c.cierre(primera)
       const propia = u(4, 20_000, 1_000), sub = u(9, 0, 50_000)
       c.llamada('b', propia, false); c.llamada('s', sub, true)
-      const r = c.cierre(dentro ? suma([propia, sub]) : propia)
+      const suyo = dentro ? suma([propia, sub]) : propia
+      const r = c.cierre(idioma === 'turno' ? suyo : suma([primera, suyo]))
       expect(r.llamadas).toBe(1)
-      expect(r.cacheLectura).toBe(20_000)   // entero: no se le resta el turno anterior
+      expect(r.cacheLectura).toBe(20_000)   // el turno entero, ni más ni menos
     }
   })
 
