@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { componer, type Hechos } from '../../main/conexiones/componer'
-import { anilloDe, avisoDeRitmo, fraseDe, GRUPOS, enGrupos, filas, pasoDe, porConectar, sigueA } from './conexiones-orden'
+import { anilloDe, avisoDeExtra, avisoDeRitmo, extraDelDetalle, fraseDe, GRUPOS, enGrupos, filas, pasoDe, porConectar, sigueA } from './conexiones-orden'
 
 const AHORA = Date.UTC(2026, 10, 12, 11, 0, 0)
 const H = 3_600_000
@@ -166,5 +166,32 @@ describe('lo que falta por conectar', () => {
   it('lo ya conectado no se ofrece otra vez', () => {
     const p = porConectar(tarjetas())
     expect([...p.conPlan, ...p.conClave, ...p.todaviaNo].some((t) => t.conectada)).toBe(false)
+  })
+})
+
+describe('el uso extra de pago', () => {
+  // Claude con su ventana de 5 horas acabada y gastando uso extra, que se paga aparte del plan
+  const gastando = (cambios: Partial<Hechos> = {}) => filas(tarjetas({ lecturas: { claude: { fuente: 'Claude Code', leido: AHORA - 60_000, extra: 'gastando', ventanas: [{ clase: '5h', usado: 100, renueva: AHORA + 2 * H, agotada: false }] } }, ...cambios }))
+  it('la fila lo dice antes que nada, con cuándo vuelve el plan', () => {
+    const f = de(gastando(), 'claude:programa')!
+    expect(fraseDe(f.c, AHORA, 'Europe/Madrid', 'OpenRouter')).toBe('Está gastando uso extra, que se paga aparte de tu plan. Tu plan vuelve a las 14:00, en 2 h.')
+  })
+  it('la frase de arriba también, y antes que el ritmo', () => {
+    expect(avisoDeExtra(gastando())).toBe('Claude está gastando uso extra, que se paga aparte de tu plan.')
+    expect(avisoDeExtra(filas(tarjetas()))).toBeNull()
+  })
+  it('activado pero sin gastarlo no cambia la fila', () => {
+    const fs = filas(tarjetas({ lecturas: { claude: { fuente: 'Claude Code', leido: AHORA - 60_000, extra: 'activado', ventanas: [{ clase: '5h', usado: 30, renueva: AHORA + 2 * H, agotada: false }] } } }))
+    expect(fraseDe(de(fs, 'claude:programa')!.c, AHORA, 'Europe/Madrid', null)).not.toMatch(/uso extra/)
+    expect(avisoDeExtra(fs)).toBeNull()
+  })
+  it('el detalle cuenta lo que la fila no dijo: activado sí, gastando no (ya lo dice la fila)', () => {
+    const c = de(gastando(), 'claude:programa')!.c
+    expect(extraDelDetalle(c, fraseDe(c, AHORA, 'Europe/Madrid', null))).toBeNull()
+    // si la fila habla de otra cosa (se cerró la sesión), el detalle sí lo cuenta
+    expect(extraDelDetalle(c, 'Tu sesión se cerró o caducó.')?.texto).toBe('Está gastando uso extra, que se paga aparte de tu plan.')
+    const activado = de(filas(tarjetas({ lecturas: { claude: { fuente: 'Claude Code', leido: AHORA - 60_000, extra: 'activado', ventanas: [] } } })), 'claude:programa')!.c
+    expect(extraDelDetalle(activado, fraseDe(activado, AHORA, 'Europe/Madrid', null))?.texto).toBe('Tiene el uso extra activado: si se acaba tu plan, sigue y se cobra aparte.')
+    expect(extraDelDetalle(de(filas(tarjetas()), 'claude:programa')!.c, '')).toBeNull()
   })
 })

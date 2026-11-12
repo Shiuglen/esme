@@ -55,6 +55,16 @@ describe('el panel de conexiones', () => {
     // con algo ya agotado manda eso: una sola noticia arriba
     expect(pinta()).not.toContain('A este ritmo, Claude')
   })
+  it('si Claude gasta uso extra, lo dice arriba antes que el ritmo, y en su fila con cuándo vuelve el plan', () => {
+    const html = pinta({ lecturas: { claude: { fuente: 'Claude Code', leido: AHORA - 60_000, extra: 'gastando', ventanas: [{ clase: '5h', usado: 100, renueva: AHORA + 2 * H, agotada: false }] } } })
+    expect(html).toContain('Claude está gastando uso extra, que se paga aparte de tu plan.')
+    expect(html).toContain('Está gastando uso extra, que se paga aparte de tu plan. Tu plan vuelve a las 14:00, en 2 h.')
+    expect(html).not.toContain('A este ritmo, Claude')
+  })
+  it('el dinero no se calla porque otra se haya agotado: arriba van las dos noticias', () => {
+    const html = pinta({ lecturas: { ...hechos().lecturas, claude: { fuente: 'Claude Code', leido: AHORA - 60_000, extra: 'gastando', ventanas: [{ clase: '5h', usado: 100, renueva: AHORA + 2 * H, agotada: false }] } } })
+    expect(html).toContain('ChatGPT se quedó sin cuota: sigue otra de las tuyas. Claude está gastando uso extra, que se paga aparte de tu plan.')
+  })
   it('cada anillo se anuncia como una medida, con lo que queda dicho en palabras', () => {
     const html = pinta()
     const anillo = (de: string) => html.match(new RegExp(`<div[^>]*aria-label="${de}"[^>]*>`))?.[0] ?? ''
