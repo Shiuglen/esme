@@ -1,0 +1,47 @@
+// El panel de conexiones en main: junta los hechos (qué hay instalado, tus claves, lo que cada programa dijo de tu plan
+// y lo que tus tareas demostraron) y se los da a componer.ts. Guarda cada lectura nueva y avisa a la ventana.
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { alVerLimite } from './conexiones/avisos'
+import { ultimaDeCodex } from './conexiones/codex-sesiones'
+import { componer, type Hechos, type Tarjeta } from './conexiones/componer'
+import { hechosDeTareas } from './conexiones/de-tareas'
+import { RegistroVentanas } from './conexiones/registro'
+import { fundir } from './conexiones/ventanas'
+import { SIN_SALIDA_MS } from './taller/fallos'
+
+type Fuentes = {
+  motores(): Promise<Hechos['motores']>
+  claves(): Hechos['claves']
+  tareas(): Parameters<typeof hechosDeTareas>[0]
+  /** Si el programa oficial de Claude tiene tu sesión: él mismo lo dice, sin gastar. null: no se sabe. */
+  sesionClaude(): Promise<boolean | null>
+}
+
+const SESION_MS = 60_000
+
+export function registerConexiones(f: Fuentes) {
+  const registro = new RegistroVentanas(join(app.getPath('userData'), 'conexiones.json'))
+  let sesion: { cuando: number; dentro: boolean | null } | null = null
+
+  alVerLimite((proveedor, lectura) => {
+    try { registro.anotar(proveedor, lectura) } catch (e) { console.error('[conexiones] no se guardó la lectura:', e) }
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('conexiones:cambio')
+  })
+
+  ipcMain.handle('conexiones:lista', async (): Promise<Tarjeta[]> => {
+    const ahora = Date.now()
+    const motores = await f.motores().catch(() => [])
+    if (!sesion || ahora - sesion.cuando > SESION_MS) {
+      const hayClaude = motores.some((m) => m.id === 'claude-code' && m.instalado)
+      sesion = { cuando: ahora, dentro: hayClaude ? await f.sesionClaude().catch(() => null) : null }
+    }
+    const lecturas = registro.leer()
+    const codex = await ultimaDeCodex(join(homedir(), '.codex', 'sessions'), ahora).catch(() => null)
+    if (codex) lecturas.chatgpt = fundir(lecturas.chatgpt, codex)
+    return componer({ motores, claves: f.claves(), sesion: { 'claude-code': sesion.dentro }, lecturas, ...hechosDeTareas(f.tareas()), ahora, sinSalidaMs: SIN_SALIDA_MS })
+  })
+  // entrar o salir de Claude cambia lo que dice su programa: la próxima lista vuelve a preguntárselo
+  ipcMain.handle('conexiones:refrescar', () => { sesion = null })
+}
