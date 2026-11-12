@@ -244,7 +244,6 @@ export function OficioApp(p: PropsOficio) {
           {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
           onEncargar={(x) => { tocada.current = true; return p.onEncargar(x) }}
           onVer={(id) => { setBienvenida(null); p.onAbrir(id); setSeccion('__tarea') }}
-          onTienda={() => { setBienvenida(null); setSeccion('__tienda') }}
           onMotores={() => { setBienvenida(null); setSeccion('__ajustes') }}
           onTerminar={() => { setBienvenida(null); setSeccion('hoy') }} />
       )}
