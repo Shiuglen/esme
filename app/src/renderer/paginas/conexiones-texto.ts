@@ -25,6 +25,9 @@ export function formasDichas(formas: readonly Forma[]): string {
 
 const VENTANA: Readonly<Record<ClaseVentana, string>> = { '5h': 'Ventana de 5 h', semana: 'Semana', dia: 'Hoy', mes: 'Mes', limite: 'Tu límite' }
 export const nombreVentana = (c: ClaseVentana): string => VENTANA[c]
+// en la fila, donde no cabe la frase: lo justo para saber de qué ventana es cada barra
+const VENTANA_CORTA: Readonly<Record<ClaseVentana, string>> = { '5h': '5 h', semana: 'Semana', dia: 'Hoy', mes: 'Mes', limite: 'Límite' }
+export const ventanaCorta = (c: ClaseVentana): string => VENTANA_CORTA[c]
 
 /** Cuándo se renueva: «se renueva a las 17:00 · en 2 h 14 min». null si no se sabe o ya pasó. */
 export function renuevaDicho(renueva: number | null | undefined, ahora: number, zona?: string): string | null {
