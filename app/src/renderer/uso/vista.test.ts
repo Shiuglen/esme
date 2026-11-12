@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anatomia, diasSeguidos, lecturaDeMochila, lecturaDeTurnos, mochilaDe, mochilaDelRango, PARTES, parteReleer, pesoDePartes, porPeso, rejillaActividad, releerDelRango } from './vista'
+import { anatomia, detalleDelTurno, diasSeguidos, filasDeTurnos, fmtEje, lecturaDeMochila, lecturaDeTurnos, mochilaDe, mochilaDelRango, PARTES, parteReleer, pesoDePartes, porPeso, rejillaActividad, releerDelRango } from './vista'
 
 const d = (s: string) => new Date(`${s}T12:00:00`)
 
@@ -94,6 +94,36 @@ describe('lecturaDeTurnos', () => {
   it('con un solo turno o sin dato de relectura no dice nada', () => {
     expect(lecturaDeTurnos([t(40)], 1, fmt)).toBeNull()
     expect(lecturaDeTurnos([t(0), t(0)], 2, fmt)).toBeNull()
+  })
+})
+
+describe('la gráfica turno a turno', () => {
+  const t = (releer: number, nuevo = 10, cache = 0, respuesta = 5) => ({ releer, nuevo, cache, respuesta })
+  it('cada fila lleva su número de turno de verdad y su peso', () => {
+    expect(filasDeTurnos([t(12), t(80)], 2)).toEqual([{ turno: 1, releer: 12, nuevo: 10, cache: 0, respuesta: 5, peso: 27 }, { turno: 2, releer: 80, nuevo: 10, cache: 0, respuesta: 5, peso: 95 }])
+  })
+  it('si solo viajan los últimos turnos, el número empieza donde toca', () => {
+    expect(filasDeTurnos([t(1), t(2), t(3)], 75).map((f) => f.turno)).toEqual([73, 74, 75])
+  })
+  it('lo que no es una cantidad no pinta una columna rota', () => {
+    expect(filasDeTurnos([{ releer: Number.NaN, nuevo: -4, cache: 3, respuesta: 5 }], 1)).toEqual([{ turno: 1, releer: 0, nuevo: 0, cache: 3, respuesta: 5, peso: 8 }])
+  })
+  it('el eje dice cantidades redondas, sin decimales de relleno', () => {
+    expect([0, 950, 150_000, 1_500_000, 2_000_000].map(fmtEje)).toEqual(['0', '950', '150 mil', '1,5 M', '2 M'])
+  })
+  it('al pasar por un turno salen las cuatro partes, en el orden fijo, con su porción', () => {
+    const d = detalleDelTurno(t(60, 20, 10, 10), true)
+    expect(d.peso).toBe(100)
+    expect(d.lineas.map((l) => [l.id, l.valor, l.fraccion])).toEqual([['releer', 60, 0.6], ['nuevo', 20, 0.2], ['respuesta', 10, 0.1], ['cache', 10, 0.1]])
+    expect(d.nota).toBeNull()
+  })
+  it('el primer turno de un proveedor con caché dice que releyó 0: es un dato', () => {
+    expect(detalleDelTurno(t(0, 30, 0, 10), true).lineas.map((l) => l.id)).toEqual(['releer', 'nuevo', 'respuesta', 'cache'])
+  })
+  it('si el proveedor no cuenta su caché, releer y guardar no salen como 0: se dice que no hay dato', () => {
+    const d = detalleDelTurno(t(0, 30, 0, 10), false)
+    expect(d.lineas.map((l) => [l.id, l.fraccion])).toEqual([['nuevo', 0.75], ['respuesta', 0.25]])
+    expect(d.nota).toBe('Este proveedor no cuenta su caché: lo releído va dentro de «leer de nuevas».')
   })
 })
 
