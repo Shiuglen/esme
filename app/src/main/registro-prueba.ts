@@ -27,7 +27,7 @@ const TOPE_BYTES = 5 * 1024 * 1024   // una semana de uso intenso son unos pocos
 
 export type ClaseFallo = 'cuota' | 'clave' | 'cuenta' | 'ritmo' | 'red' | 'proveedor' | 'app' | 'otro'
 export const CLASES_FALLO: readonly ClaseFallo[] = ['cuota', 'clave', 'cuenta', 'ritmo', 'red', 'proveedor', 'app', 'otro']
-export type ComoRelevo = 'automático' | 'a mano'
+export type ComoRelevo = 'automático' | 'a mano' | 'adelantado'
 
 /** Lo que pasa en el Taller y le importa a la prueba. */
 export type HechoTaller =
@@ -71,7 +71,7 @@ function campos(h: { tipo?: unknown } & Record<string, unknown>): Record<string,
       return esId(h.tarea) && esId(h.motor) && Number.isInteger(h.ficheros) && (h.ficheros as number) >= 0
         ? { tipo: h.tipo, tarea: h.tarea, motor: h.motor, ficheros: h.ficheros } : null
     case 'relevo':
-      return esId(h.tarea) && esId(h.de) && esId(h.motor) && (h.como === 'automático' || h.como === 'a mano')
+      return esId(h.tarea) && esId(h.de) && esId(h.motor) && (h.como === 'automático' || h.como === 'a mano' || h.como === 'adelantado')
         ? { tipo: h.tipo, tarea: h.tarea, de: h.de, motor: h.motor, como: h.como } : null
     case 'fallo': {
       if (!CLASES_FALLO.includes(h.clase as ClaseFallo)) return null

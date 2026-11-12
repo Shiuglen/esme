@@ -2083,3 +2083,330 @@ describe('Taller: el relevo por contexto', () => {
     expect((await t!.eventos(tarea.id)).filter((e) => e.tipo === 'relevo-contexto')).toHaveLength(1)
   })
 })
+
+// El relevo antes del corte (relevo-ventana.ts): entre un turno y el siguiente, si al plan del proveedor no le queda
+// sitio para el turno, lo hace otro proveedor en la misma tarea. La regla tiene sus pruebas; aquí, que el Taller la obedece.
+describe('Taller: el relevo antes del corte', () => {
+  const cc: MotorElegido = { id: 'claude-code', nombre: 'Claude Code', comando: 'cc', args: [] }
+  const adaptador: MotorElegido = { id: 'claude', nombre: 'Claude (adaptador)', comando: 'ad', args: [] }
+  const cx: MotorElegido = { id: 'codex', nombre: 'Codex', comando: 'cx', args: [] }
+  const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
+  const H = 3600_000
+  type Plan = { ventanas: { clase: '5h' | 'semana'; usado: number | null; renueva: number | null; agotada: boolean }[]; leido: number; fuente: string }
+  const lleva = (usado: number, agotada = false): Plan => ({ ventanas: [{ clase: '5h', usado, renueva: reloj + 2 * H, agotada }], leido: reloj, fuente: 'Claude Code' })
+
+  /** Un taller con planes que se dejan leer y motores que dicen quién trabaja. `gasta`: lo que cada turno de Claude sube su ventana. */
+  const MODELO = { tipo: 'opciones' as const, opciones: [{ id: 'model', nombre: 'Modelo', actual: 'opus', valores: [{ id: 'opus', nombre: 'Opus 5.5' }] }] }
+  const montar = (o: { planes: Record<string, Plan>; ranking?: MotorElegido[]; gasta?: number; contexto?: number; anuncia?: boolean | 'todos'; extra?: object }) => {
+    const planes = o.planes
+    const quien: string[] = []
+    const recibidos: string[] = []
+    const s = sesiones(async (x, texto) => {
+      quien.push(x.comando); recibidos.push(texto)
+      if (o.anuncia && x.comando === 'cc') x.alEvento(MODELO)
+      if (o.anuncia === 'todos' && x.comando !== 'cc') x.alEvento({ tipo: 'opciones', opciones: [{ id: 'model', nombre: 'Modelo', actual: 'gpt', valores: [{ id: 'gpt', nombre: 'GPT-5.5' }] }] })
+      x.alEvento({ tipo: 'texto', texto: 'Listo: el reloj ya no se adelanta.' })
+      if (o.contexto) x.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: o.contexto * 9, cacheEscritura: 3000, modo: 'turno', llamadas: 10, base: 20_000, contexto: o.contexto, cacheMin: 5 })
+      // el programa oficial dice lo que llevas mientras trabaja: la lectura nueva queda guardada antes de acabar el turno
+      if (x.comando === 'cc' && o.gasta && planes.claude) { reloj += 1000; planes.claude = lleva((planes.claude.ventanas[0].usado ?? 0) + o.gasta) }
+      return 'end_turn'
+    })
+    const hechos: object[] = []
+    const { ops } = copiasFalsas()
+    const pedidos: string[][] = []
+    const ranking = o.ranking ?? [cx]
+    const taller = crear(s.abrir, ops, { plan: (id: string) => planes[id], alHecho: (h: object) => { hechos.push(h) },
+      siguienteMotor: async (excluir: string[]) => { pedidos.push(excluir); return ranking.find((m) => !excluir.includes(m.id)) ?? null }, ...o.extra })
+    return { ...s, taller, planes, quien, recibidos, hechos, ops, pedidos }
+  }
+
+  it('con sitio de sobra, la tarea sigue donde estaba', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.abrir).toHaveBeenCalledTimes(1)
+    expect(m.recibidos[1]).toBe('ahora en verde')
+    expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'relevo-proveedor')).toBe(false)
+  })
+
+  it('si al plan no le queda sitio para el turno, lo hace otro proveedor: misma tarea, misma copia, con una nota', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: '/p', texto: 'Arregla el reloj de la portada' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(98)   // otra tarea, o tú desde fuera, gastó la ventana
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cx'])
+    expect(m.cerrar).toHaveBeenCalledTimes(1)   // la conversación con Claude se cierra: no queda su proceso vivo
+    // sigue siendo la misma tarea, con su copia: nada de tareas hermanas ni parches que pasar
+    expect(m.taller.lista()).toHaveLength(1)
+    expect(m.ops.crear).toHaveBeenCalledTimes(1)
+    expect(m.ops.parche).not.toHaveBeenCalled()
+    expect(m.taller.lista()[0]).toMatchObject({ id: tarea.id, motor: 'codex', motorNombre: 'Codex', modelo: null, turnos: 2 })
+    expect(m.taller.lista()[0].relevoA).toBeUndefined()
+    // el que llega no tiene la conversación: recibe el encargo, lo hecho y lo que se pide, y sabe que lo empezó otro
+    expect(m.recibidos[1]).toContain('[Sigues una tarea que empezó otro modelo]')
+    expect(m.recibidos[1]).toContain('Hasta aquí la llevó Claude · tu suscripción')
+    expect(m.recibidos[1]).toContain('Arregla el reloj de la portada')
+    expect(m.recibidos[1]).toContain('Respondió: Listo: el reloj ya no se adelanta.')
+    expect(m.recibidos[1].trimEnd().endsWith('ahora en verde')).toBe(true)
+    // la persona lo ve en la tarea, justo después de lo que pidió, con proveedores y no con programas
+    const ev = await t!.eventos(tarea.id)
+    const i = ev.findIndex((e) => e.tipo === 'relevo-proveedor')
+    expect(ev[i - 1]).toMatchObject({ tipo: 'usuario', texto: 'ahora en verde' })
+    expect(ev[i]).toMatchObject({ tipo: 'relevo-proveedor', de: 'Claude · tu suscripción', a: 'ChatGPT · tu suscripción' })
+    expect((ev[i] as { texto: string }).texto).toMatch(/^Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 % de su ventana de 5 horas \(se renueva a las \d{1,2}:\d{2}\) y este turno no cabía\./)
+    expect(m.hechos).toContainEqual({ tipo: 'relevo', tarea: tarea.id, de: tarea.id, motor: 'codex', como: 'adelantado' })
+  })
+
+  it('lo del proveedor anterior no viaja: ni su modelo ni su mochila, y la tarea guardada reabre con el nuevo', async () => {
+    const m = montar({ planes: { claude: lleva(50) }, anuncia: true })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', config: { model: 'opus', mochila: 'completa', credenciales: 'GH_TOKEN' } })
+    await esperar(tarea.id, 'lista')
+    expect(m.abrir.mock.calls[0][0].config).toEqual({ model: 'opus', mochila: 'completa', credenciales: 'GH_TOKEN' })
+    expect(m.taller.lista()[0]).toMatchObject({ modelo: 'Opus 5.5' })
+    m.planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.abrir.mock.calls[1][0].comando).toBe('cx')
+    expect(m.abrir.mock.calls[1][0].config).toEqual({ credenciales: 'GH_TOKEN' })
+    // el modelo que se enseña ya no es el de Claude, y de sus opciones solo queda la del Taller
+    expect(m.taller.lista()[0].modelo).toBeNull()
+    expect(m.taller.lista()[0].opciones.map((x) => x.id)).toEqual(['proveedor'])
+  })
+
+  it('tras el cambio, la opción «Proveedor» sigue en la tarea aunque el nuevo anuncie las suyas: la fila conserva su interruptor', async () => {
+    const m = montar({ planes: { claude: lleva(50) }, anuncia: 'todos' })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.taller.lista()[0]).toMatchObject({ motor: 'codex', modelo: 'GPT-5.5' })
+    expect(m.taller.lista()[0].opciones.map((x) => [x.id, x.actual])).toEqual([['model', 'gpt'], ['proveedor', 'auto']])
+    // y quien dice «no cambies más» se queda con el proveedor que tiene ahora, aunque al suyo tampoco le quede plan
+    await m.taller.configurar(tarea.id, 'proveedor', 'fijo')
+    m.planes.chatgpt = lleva(100, true)
+    await t!.seguir(tarea.id, 'y el pie')
+    await turnos(tarea.id, 3)
+    expect(m.quien).toEqual(['cc', 'cx', 'cx'])
+  })
+
+  it('si el proveedor nuevo no llega a abrir, la tarea cuenta igual a quién se pasó y por qué', async () => {
+    const planes: Record<string, Plan> = { claude: lleva(50) }
+    const abrir = vi.fn<AbrirSesion>(async (o) => {
+      if (o.comando === 'cx') throw new Error('spawn cx ENOENT')
+      return { preguntar: async () => { o.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' }, cancelar: async () => {}, cerrar: vi.fn(), configurar: vi.fn(async () => {}) } satisfies SesionMotor
+    })
+    const taller = crear(abrir, copiasFalsas().ops, { plan: (id: string) => planes[id], siguienteMotor: async (ex: string[]) => (ex.includes('codex') ? null : cx) })
+    const tarea = taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await esperar(tarea.id, 'error')
+    const tipos = (await t!.eventos(tarea.id)).map((e) => e.tipo)
+    expect(tipos.slice(-2)).toEqual(['relevo-proveedor', 'fallo'])
+    expect(taller.lista()[0]).toMatchObject({ motor: 'codex', estado: 'error' })
+  })
+
+  it('nunca a otra cuenta del mismo proveedor: si solo queda su adaptador, la tarea no se mueve', async () => {
+    // turnos de 8 con 9 de margen: a ESTA tarea no le cabe el turno, pero a un recién llegado (3 de supuesto) sí le
+    // cabría en el mismo plan. Sin la regla, el adaptador de la misma cuenta pasaría por «otro proveedor con sitio».
+    const m = montar({ planes: { claude: lleva(50) }, ranking: [adaptador], gasta: 8 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(91)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.taller.lista()[0].motor).toBe('claude-code')
+  })
+
+  it('se salta la otra cuenta del mismo proveedor y al que tampoco le queda plan, por el orden de siempre', async () => {
+    const m = montar({ planes: { claude: lleva(50), chatgpt: lleva(100, true) }, ranking: [adaptador, cx, qw] })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'qw'])
+    expect(m.pedidos).toEqual([['claude-code'], ['claude-code', 'claude'], ['claude-code', 'claude', 'codex']])
+  })
+
+  it('en el primer turno, si el plan ya está agotado, empieza otro proveedor y no hay nota que llevar', async () => {
+    const m = montar({ planes: { claude: lleva(100, true) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    expect(m.quien).toEqual(['cx'])
+    expect(m.recibidos[0]).toBe('Arregla el reloj')
+    const aviso = (await t!.eventos(tarea.id)).find((e) => e.tipo === 'relevo-proveedor') as { texto: string }
+    expect(aviso.texto).toMatch(/^Empieza ChatGPT · tu suscripción: Claude · tu suscripción llegó al tope de su ventana de 5 horas/)
+    expect(aviso.texto).not.toContain('nota')
+  })
+
+  it('cada turno deja lo que gastó del plan, y con esa medida se decide el siguiente', async () => {
+    // turnos de 8 puntos: con 9 de margen el siguiente no cabe (8 × 1,25), aunque el supuesto de 3 sí cabría
+    const m = montar({ planes: { claude: lleva(50) }, gasta: 8 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    const fin = (await t!.eventos(tarea.id)).find((e) => e.tipo === 'fin')
+    expect(fin).toMatchObject({ tipo: 'fin', plan: { '5h': 8 } })
+    m.planes.claude = lleva(91)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cx'])
+  })
+
+  it('sin medida, 9 puntos de margen bastan: el mismo plan no mueve una tarea que no ha medido sus turnos', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'fin')).not.toHaveProperty('plan')
+    m.planes.claude = lleva(91)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+  })
+
+  it('si aligerando la conversación el turno cabe, se queda en su proveedor: se pierde menos que cambiando', async () => {
+    // 120.000 fichas: el relevo por contexto no la tocaría (no llega a grande). Relevando, el turno pesa el 61 %.
+    const m = montar({ planes: { claude: lleva(50) }, gasta: 8, contexto: 120_000 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(93)   // quedan 7: no caben 8 × 1,25 = 10, pero sí 8 × 0,61 × 1,25 = 6,1
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.abrir).toHaveBeenCalledTimes(2)
+    expect(m.recibidos[1]).toContain('[Sigues una tarea en una conversación nueva]')
+    const ev = await t!.eventos(tarea.id)
+    expect(ev.find((e) => e.tipo === 'relevo-contexto')).toMatchObject({ por: 'ventana', contexto: 120_000 })
+    expect((ev.find((e) => e.tipo === 'relevo-contexto') as { texto: string }).texto).toContain('a Claude · tu suscripción le queda un 7 % de su ventana de 5 horas')
+    expect(ev.some((e) => e.tipo === 'relevo-proveedor')).toBe(false)
+    expect(m.pedidos).toEqual([])   // ni se buscó otro proveedor
+  })
+
+  it('si ni aligerando cabe, cambia de proveedor; y con «Sin relevo» no se aligera', async () => {
+    const m = montar({ planes: { claude: lleva(50) }, gasta: 8, contexto: 120_000 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(96)   // quedan 4: ni los 6,1 del turno aligerado
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cx'])
+
+    const n = montar({ planes: { claude: lleva(50) }, gasta: 8, contexto: 120_000 })
+    const otra = n.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', config: { relevo: 'nunca' } })
+    await esperar(otra.id, 'lista')
+    n.planes.claude = lleva(93)
+    await t!.seguir(otra.id, 'ahora en verde')
+    await turnos(otra.id, 2)
+    expect(n.quien).toEqual(['cc', 'cx'])
+  })
+
+  it('«Solo este proveedor»: la tarea no se mueve antes del corte ni después', async () => {
+    const AGOTADO = "You've hit your limit · resets 5pm"
+    const planes: Record<string, Plan> = { claude: lleva(50) }
+    let corta = false
+    const quien: string[] = []
+    const s = sesiones(async (x) => { quien.push(x.comando); if (corta) throw new Error(AGOTADO); x.alEvento(MODELO); x.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' })
+    const siguiente = vi.fn(async () => cx)
+    const taller = crear(s.abrir, copiasFalsas().ops, { plan: (id: string) => planes[id], siguienteMotor: siguiente })
+    const tarea = taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    // la opción está a la vista en cuanto el plan se deja leer, y sobrevive a que el motor reanuncie las suyas
+    expect(taller.lista()[0].opciones.find((o) => o.id === 'proveedor')).toMatchObject({ actual: 'auto', nombre: 'Proveedor' })
+    await taller.configurar(tarea.id, 'proveedor', 'fijo')
+    expect(taller.lista()[0].opciones.find((o) => o.id === 'proveedor')).toMatchObject({ actual: 'fijo' })
+    expect(s.configurar).not.toHaveBeenCalled()   // es del Taller: al motor no le llega
+    planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(quien).toEqual(['cc', 'cc'])
+    // y si el proveedor corta de verdad, la tarea se queda en error con su motivo: no salta sola a otro
+    corta = true
+    await t!.seguir(tarea.id, 'y el pie')
+    await esperar(tarea.id, 'error')
+    expect(siguiente).not.toHaveBeenCalled()
+    expect(taller.lista()).toHaveLength(1)
+    expect(taller.lista()[0].relevoA).toBeUndefined()
+  })
+
+  it('la opción «Proveedor» no viaja a la sesión del motor ni se pierde al recargar', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', config: { proveedor: 'fijo', model: 'opus' } })
+    await esperar(tarea.id, 'lista')
+    expect(m.abrir.mock.calls[0][0].config).toEqual({ model: 'opus' })
+  })
+
+  it('al volver a abrir Esme, «Solo este proveedor» sigue dicho, y la tarea que cambió reabre con el proveedor nuevo', async () => {
+    const reabrir = (plan: Plan) => {
+      const quien: string[] = []
+      const s = sesiones(async (x) => { quien.push(x.comando); return 'end_turn' })
+      const b = crear(s.abrir, copiasFalsas().ops, { plan: (id: string) => (id === 'claude' ? plan : undefined), siguienteMotor: async () => cx,
+        resolverMotor: async (id: string) => [cc, cx].find((x) => x.id === id) ?? null })
+      return { b, quien }
+    }
+    // fijada: tras recargar, ni con el plan a punto de acabarse se mueve
+    const m = montar({ planes: { claude: lleva(50) } })
+    const fijada = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(fijada.id, 'lista')
+    await m.taller.configurar(fijada.id, 'proveedor', 'fijo')
+    m.planes.claude = lleva(98)
+    // y otra que sí cambió de proveedor antes de cerrar
+    const movida = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el pie' })
+    await esperar(movida.id, 'lista')
+    expect(m.taller.lista().find((x) => x.id === movida.id)).toMatchObject({ motor: 'codex' })
+    m.taller.cerrarTodo()
+    const { b, quien } = reabrir(lleva(98))
+    await b.cargar()
+    expect(b.lista().find((x) => x.id === fijada.id)!.opciones.find((o) => o.id === 'proveedor')).toMatchObject({ actual: 'fijo' })
+    await b.seguir(fijada.id, 'ahora en verde')
+    await turnos(fijada.id, 2)
+    await b.seguir(movida.id, 'ahora en gris')
+    await turnos(movida.id, 2)
+    expect(quien).toEqual(['cc', 'cx'])
+  })
+
+  it('una tarea que compite en una arena no cambia de proveedor: su motor es el que se compara', async () => {
+    const m = montar({ planes: { claude: lleva(100, true) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', arena: 'a1' })
+    await esperar(tarea.id, 'lista')
+    expect(m.quien).toEqual(['cc'])
+    expect(m.pedidos).toEqual([])
+  })
+
+  it('sin lector de planes, o si el lector falla, todo sigue como antes', async () => {
+    const m = montar({ planes: {}, extra: { plan: () => { throw new Error('fichero roto') } } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.taller.lista()[0].opciones.some((o) => o.id === 'proveedor')).toBe(false)
+  })
+
+  it('una corrección en caliente nunca cambia de proveedor: el motor tiene trabajo a medias', async () => {
+    const planes: Record<string, Plan> = { claude: lleva(50) }
+    let soltar!: (motivo: string) => void
+    const quien: string[] = []
+    const abrir = vi.fn<AbrirSesion>(async (o) => ({
+      preguntar: () => { quien.push(o.comando); return quien.length === 1 ? new Promise<string>((r) => { soltar = r }) : Promise.resolve('end_turn') },
+      cancelar: async () => { soltar('cancelled') }, cerrar: vi.fn(), configurar: vi.fn(async () => {}),
+    } satisfies SesionMotor))
+    const taller = crear(abrir, copiasFalsas().ops, { plan: (id: string) => planes[id], siguienteMotor: async () => cx })
+    const tarea = taller.crear({ motor: cc, carpeta: null, texto: 'haz la web en azul' })
+    await vi.waitFor(() => expect(quien).toHaveLength(1))
+    planes.claude = lleva(100, true)
+    await t!.corregir(tarea.id, 'mejor en verde')
+    await esperar(tarea.id, 'lista')
+    expect(quien).toEqual(['cc', 'cc'])
+    // el turno que la persona pide después, ya con el motor parado, sí
+    await t!.seguir(tarea.id, 'y ahora el pie')
+    await turnos(tarea.id, 3)
+    expect(quien).toEqual(['cc', 'cc', 'cx'])
+  })
+})
