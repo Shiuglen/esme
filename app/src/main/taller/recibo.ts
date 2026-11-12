@@ -34,6 +34,8 @@ const CORREDORES = [
   /\b(npm|pnpm|yarn|bun)\s+(run\s+)?(test|check|lint|typecheck|type-check|build|verify)\b/,
   /\b(vitest|jest|pytest|mocha|phpunit|rspec|ctest|unittest|tox|nox|tsc|eslint|mypy|pyright|flake8|clippy|playwright\s+test|cypress\s+run|ruff\s+check)\b/,
   /\b(go|cargo|dotnet|swift|deno|mvn|gradle|gradlew|make|mix|flutter|dart|bazel|node)\s+(--)?(test|check|vet|build|verify|clippy|lint)\b/,
+  // `make` a secas corre su primer objetivo, que compila o prueba (Opus lo hizo así en el banco); `make install`, no
+  /(^|[\s/])make(\s+-[\w-]+(=\S+)?)*(?=\s*($|[|;&<>2]))/,
 ]
 
 /** Los tramos de una orden y lo que los une: `cd app && npm test | tail` son dos tramos, y el segundo va por una tubería. */
