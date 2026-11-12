@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FICHAS, fichaDeClave, puertaDeMotor } from './fichas'
-import { alDia, deClaude, deCodex, fundir, laQueAprieta, lecturaValida, type Lectura } from './ventanas'
+import { alDia, deClaude, deCodex, fundir, laQueAprieta, lecturaValida, vueltaDeCorte, type Lectura } from './ventanas'
 import { componer, paraEmpezar, resumen, type Hechos } from './componer'
 
 const H = 3600_000
@@ -217,6 +217,18 @@ describe('el panel', () => {
     expect(de(h, 'chatgpt').conexiones[0]).toMatchObject({ estado: 'sin-cuota', hasta: AHORA + 2 * H, con: 'codex' })
     expect(de({ ...h, ahora: AHORA + 3 * H }, 'chatgpt').conexiones[0].estado).toBe('lista')
   })
+  it('un corte por cuota dura hasta que vuelve la ventana que lo causó, si el programa lo dijo al cortar', () => {
+    const motores = [{ id: 'claude-code', instalado: true }], sesion = { 'claude-code': true }
+    const tropiezos = { 'claude-code': { cuando: AHORA - 3 * H, motivo: 'cuota' as const } }
+    const lecturas = { claude: { ventanas: [{ clase: '5h' as const, usado: 100, renueva: AHORA - H, agotada: true }], leido: AHORA - 3 * H - 30_000, fuente: 'Claude Code' } }
+    // su ventana volvió hace una hora: ya no sale sin cuota (antes, hasta cumplir las 6 h del supuesto)
+    expect(de(hechos({ motores, sesion, tropiezos, lecturas }), 'claude').conexiones[0].estado).toBe('lista')
+    // sin esa lectura, el supuesto de siempre
+    expect(de(hechos({ motores, sesion, tropiezos }), 'claude').conexiones[0]).toMatchObject({ estado: 'sin-cuota', hasta: AHORA + 3 * H })
+    // y una lectura posterior al corte, con sitio, manda: el programa ya trabajó después
+    const despues = { claude: { ventanas: [{ clase: '5h' as const, usado: 20, renueva: AHORA + 2 * H, agotada: false }], leido: AHORA - H, fuente: 'Claude Code' } }
+    expect(de(hechos({ motores, sesion, tropiezos, lecturas: despues }), 'claude').conexiones[0].estado).toBe('lista')
+  })
   it('un tropiezo de cuota reciente la deja sin cuota; uno viejo, o uno seguido de una tarea buena, no', () => {
     const motores = [{ id: 'gemini', instalado: true }]
     const tropiezo = (hace: number) => ({ gemini: { cuando: AHORA - hace, motivo: 'cuota' as const } })
@@ -270,5 +282,28 @@ describe('para empezar (la bienvenida)', () => {
     expect(ids).toContain('qwen')
     expect(ids).not.toContain('claude')
     expect(ids).toEqual(t.filter((x) => !x.conectada).map((x) => x.id))
+  })
+})
+
+describe('hasta cuándo dura un corte por cuota', () => {
+  const corte = AHORA - H
+  const leida = (ventanas: Lectura['ventanas'], leido = corte - 30_000): Lectura => ({ ventanas, leido, fuente: 'Claude Code' })
+  const cinco = (renueva: number | null, agotada = true) => ({ clase: '5h' as const, usado: agotada ? 100 : 80, renueva, agotada })
+  it('si el programa dijo al cortar qué ventana se agotó y cuándo vuelve, hasta entonces', () => {
+    expect(vueltaDeCorte(corte, leida([cinco(corte + 2 * H)]), 6 * H)).toBe(corte + 2 * H)
+    // el aviso puede quedar apuntado un poco después del corte
+    expect(vueltaDeCorte(corte, leida([cinco(corte + 2 * H)], corte + 2 * 60_000), 6 * H)).toBe(corte + 2 * H)
+    // la semana tarda más que el supuesto: no se vuelve a probar a las 6 h para cortarse otra vez
+    expect(vueltaDeCorte(corte, leida([cinco(corte + H), { clase: 'semana', usado: 100, renueva: corte + 50 * H, agotada: true }]), 6 * H)).toBe(corte + 50 * H)
+  })
+  it('sin lectura de ese momento, o sin hora de vuelta, el supuesto de siempre', () => {
+    expect(vueltaDeCorte(corte, undefined, 6 * H)).toBe(corte + 6 * H)
+    expect(vueltaDeCorte(corte, leida([cinco(corte + 2 * H)], corte - 3 * H), 6 * H)).toBe(corte + 6 * H)
+    expect(vueltaDeCorte(corte, leida([cinco(corte + 2 * H)], corte + 3 * H), 6 * H)).toBe(corte + 6 * H)
+    expect(vueltaDeCorte(corte, leida([cinco(null)]), 6 * H)).toBe(corte + 6 * H)
+    // si de una de las agotadas no se sabe cuándo vuelve, tampoco se sabe cuándo acaba el corte
+    expect(vueltaDeCorte(corte, leida([cinco(corte + H), { clase: 'semana', usado: 100, renueva: null, agotada: true }]), 6 * H)).toBe(corte + 6 * H)
+    // si al cortar no dijo que nada se agotara, la lectura no explica el corte
+    expect(vueltaDeCorte(corte, leida([cinco(corte + 2 * H, false)]), 6 * H)).toBe(corte + 6 * H)
   })
 })
