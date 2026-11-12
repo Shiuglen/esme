@@ -1453,6 +1453,28 @@ describe('Taller: el grifo del Uso', () => {
     expect(t!.lista().find((x) => x.id === tardia.id)!.uso.base).toBeUndefined()
   })
 
+  it('un motor que informa en cada llamada (el propio): el turno suma sus llamadas, la base es la de la primera y reabrir no descuenta', async () => {
+    const anotaciones: Anoto[] = []
+    // acumulado de la sesión, un informe por llamada. Turno 1: dos llamadas. Turno 2: una, y se niega (la sesión se cierra).
+    // Turno 3, sesión nueva desde cero: su primera llamada lee MÁS que todo lo anterior junto; su «base» ya lleva conversación.
+    const turnos = [
+      [{ entrada: 4_000, salida: 10, base: 4_000 }, { entrada: 4_500, salida: 30, cacheLectura: 4_000, cacheEscritura: 0 }],
+      [{ entrada: 5_000, salida: 45, cacheLectura: 8_500, cacheEscritura: 0 }],
+      [{ entrada: 9_000, salida: 20, base: 9_000 }, { entrada: 9_300, salida: 50, cacheLectura: 9_000, cacheEscritura: 0 }],
+    ]
+    const s = sesiones(async (o, _texto, n) => { for (const u of turnos[n]) o.alEvento({ tipo: 'uso', pensamiento: 0, modo: 'acumulado', llamadas: 1, ...u }); return n === 1 ? 'refusal' : 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'uno' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'dos'); await vi.waitFor(() => expect(anotaciones).toHaveLength(2)); await esperar(tarea.id, 'error')
+    await t!.seguir(tarea.id, 'tres'); await vi.waitFor(() => expect(anotaciones).toHaveLength(3))
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(anotaciones.map((a) => a.delta.llamadas)).toEqual([2, 1, 2])
+    expect(anotaciones.map((a) => a.delta.base)).toEqual([4_000, undefined, undefined])
+    expect(anotaciones.map((a) => a.delta.entrada)).toEqual([4_500, 500, 9_300])   // adivinando, el tercero salía 4.300: la sesión nueva no «bajó»
+    expect(anotaciones.map((a) => a.delta.cacheLectura)).toEqual([4_000, 4_500, 9_000])
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ entrada: 14_300, llamadas: 5, base: 4_000 })
+  })
+
   it('un contador que baja al abrir sesión nueva ha vuelto a empezar: lo que sigue no se suma entero', async () => {
     const anotaciones: Anoto[] = []
     // acumulado: 1.000 y 1.400 (ahí se niega y la sesión se cierra); la sesión nueva empieza de cero: 200 y luego 500
