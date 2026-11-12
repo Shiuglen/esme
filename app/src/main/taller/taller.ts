@@ -241,8 +241,8 @@ export class Taller {
       t.actividadMs ??= finCubo(t.fin ?? t.inicio)
       if (t.etiquetas !== undefined) t.etiquetas = normalizarEtiquetas(t.etiquetas)   // a mano o de otra versión: se cargan limpias
       const r = this.registroNuevo(t, true)
-      // tras reiniciar, la sesión que se reabra debe pedir el modelo y el modo que la tarea usaba, no los de la config del motor
-      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales').map((o) => [o.id, o.actual]))
+      // tras reiniciar, la sesión que se reabra debe pedir el modelo, el modo y la mochila que la tarea usaba, no los de la config del motor
+      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales' || o.id === 'mochila').map((o) => [o.id, o.actual]))
       // el testigo de un relevo que no llegó a aplicarse antes de cerrar la app: sigue esperando en disco (B-14)
       try { r.parcheInicial = readFileSync(this.archivoTestigo(t.id), 'utf8') } catch { /* no heredó trabajo, o ya lo aplicó */ }
       this.registros.set(t.id, r)
