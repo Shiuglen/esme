@@ -1391,6 +1391,84 @@ describe('Taller: el grifo del Uso', () => {
     expect(anotaciones[1].coste).toBeUndefined()
   })
 
+  it('lo releído y lo escrito en la caché viajan con el turno, y solo si el motor los cuenta', async () => {
+    const anotaciones: Anoto[] = []
+    // un motor que informa acumulado: el segundo turno es la diferencia, también en la caché
+    const s = sesiones(async (o, _texto, n) => {
+      o.alEvento(n === 0 ? { tipo: 'uso', entrada: 200, salida: 30, cacheLectura: 90_000, cacheEscritura: 4_000 }
+        : { tipo: 'uso', entrada: 260, salida: 45, cacheLectura: 400_000, cacheEscritura: 4_000 })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'relee mucho' })
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones[0].delta).toEqual({ entrada: 200, salida: 30, pensamiento: 0, cacheLectura: 90_000, cacheEscritura: 4_000 })
+    await t!.seguir(tarea.id, 'otra ronda')
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones[1].delta).toEqual({ entrada: 60, salida: 15, pensamiento: 0, cacheLectura: 310_000, cacheEscritura: 0 })
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ cacheLectura: 400_000, cacheEscritura: 4_000 })
+    // el motor que no dice nada de su caché no anota un 0: en el Uso saldrá «sin dato»
+    const s2 = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 10, salida: 5 }); return 'end_turn' })
+    const callada = crear(s2.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'sin caché' })
+    await esperar(callada.id, 'lista')
+    expect('cacheLectura' in anotaciones[2].delta).toBe(false)
+  })
+
+  it('tras reiniciar la app, seguir una tarea anota solo el turno nuevo, no otra vez todo lo de antes', async () => {
+    const anotaciones: Anoto[] = []
+    const s = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 200, salida: 30, cacheLectura: 5_000 }); return 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'antes de cerrar' })
+    await esperar(tarea.id, 'lista')
+    t!.cerrarTodo()
+    const s2 = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 70, salida: 9, cacheLectura: 800 }); return 'end_turn' })
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: s2.abrir, copias: copiasFalsas().ops, resolverMotor: async () => motor, alAnotar: (a) => anotaciones.push(a) })
+    await t.cargar()
+    await t.seguir(tarea.id, 'otra ronda')
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones).toHaveLength(2)
+    expect(anotaciones[1].delta).toEqual({ entrada: 70, salida: 9, pensamiento: 0, cacheLectura: 800 })
+  })
+
+  it('si el motor declara que informa por turno, cada turno se anota entero, con sus llamadas y la base de la tarea', async () => {
+    const anotaciones: Anoto[] = []
+    // la tarea que crece: el segundo turno relee más que el primero. Adivinando, se anotaba solo la diferencia.
+    const s = sesiones(async (o, _texto, n) => {
+      o.alEvento(n === 0 ? { tipo: 'uso', entrada: 10, salida: 5, cacheLectura: 20_000, modo: 'turno', llamadas: 2, base: 61_384 }
+        : { tipo: 'uso', entrada: 12, salida: 9, cacheLectura: 67_500, modo: 'turno', llamadas: 5, base: 99_999 })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'crece' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'otra ronda')
+    await vi.waitFor(() => expect(anotaciones).toHaveLength(2))
+    expect(anotaciones[0].delta).toEqual({ entrada: 10, salida: 5, pensamiento: 0, cacheLectura: 20_000, llamadas: 2, base: 61_384 })
+    // la base es de la primera llamada de la tarea: ni se pisa ni se repite
+    expect(anotaciones[1].delta).toEqual({ entrada: 12, salida: 9, pensamiento: 0, cacheLectura: 67_500, llamadas: 5 })
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ cacheLectura: 87_500, llamadas: 7, base: 61_384 })
+    // una base que llega cuando la tarea ya gastó no es su mochila: esa primera llamada ya llevaba conversación
+    const s2 = sesiones(async (o, _texto, n) => { o.alEvento({ tipo: 'uso', entrada: 10, salida: 5, modo: 'turno', llamadas: 1, ...(n === 1 ? { base: 80_000 } : {}) }); return 'end_turn' })
+    const tardia = crear(s2.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'ya gastó' })
+    await esperar(tardia.id, 'lista')
+    await t!.seguir(tardia.id, 'otra ronda')
+    await vi.waitFor(() => expect(anotaciones).toHaveLength(4))
+    expect(t!.lista().find((x) => x.id === tardia.id)!.uso.base).toBeUndefined()
+  })
+
+  it('un contador que baja al abrir sesión nueva ha vuelto a empezar: lo que sigue no se suma entero', async () => {
+    const anotaciones: Anoto[] = []
+    // acumulado: 1.000 y 1.400 (ahí se niega y la sesión se cierra); la sesión nueva empieza de cero: 200 y luego 500
+    const informes = [{ entrada: 1_000, salida: 100, cacheLectura: 50_000 }, { entrada: 1_400, salida: 140, cacheLectura: 90_000 },
+      { entrada: 200, salida: 20, cacheLectura: 3_000 }, { entrada: 500, salida: 50, cacheLectura: 10_000 }]
+    const s = sesiones(async (o, _texto, n) => { o.alEvento({ tipo: 'uso', ...informes[n] }); return n === 1 ? 'refusal' : 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'uno' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'dos'); await vi.waitFor(() => expect(anotaciones).toHaveLength(2)); await esperar(tarea.id, 'error')
+    await t!.seguir(tarea.id, 'tres'); await vi.waitFor(() => expect(anotaciones).toHaveLength(3)); await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'cuatro'); await vi.waitFor(() => expect(anotaciones).toHaveLength(4))
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(anotaciones.map((a) => a.delta.entrada)).toEqual([1_000, 400, 200, 300])
+    expect(anotaciones.map((a) => a.delta.cacheLectura)).toEqual([50_000, 40_000, 3_000, 7_000])   // antes, el último salía 10.000 entero
+  })
+
   it('el motor que solo cuenta contexto anota los tokens leídos; la arena marca su origen; sin eventos no hay anotación', async () => {
     const anotaciones: Anoto[] = []
     const s = sesiones(async (o, _texto, n) => { if (n === 0) o.alEvento({ tipo: 'contexto', usado: 16_000, total: 200_000 }); return 'end_turn' })

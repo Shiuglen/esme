@@ -59,6 +59,32 @@ describe('Claude Code tal cual', () => {
     expect(esClaudeCli('/x/claude', entrada!.args)).toBe(true)
   })
 
+  it('el uso de cada turno sale de sus llamadas, hable el result por turno o acumulado', async () => {
+    for (const acumulado of [false, true]) {
+      let n = 0
+      const f = falso((l, decir) => {
+        if (l.type !== 'user') return
+        const turno = n++
+        // una llamada que sale en dos líneas con el mismo id (texto y más texto) y otra llamada después
+        const a = { input_tokens: 4, cache_read_input_tokens: turno ? 30_000 : 0, cache_creation_input_tokens: turno ? 500 : 20_000, output_tokens: 20 }
+        const b = { input_tokens: 2, cache_read_input_tokens: turno ? 30_500 : 20_000, cache_creation_input_tokens: 900, output_tokens: 15 }
+        decir({ type: 'assistant', session_id: 's', message: { id: `m${turno}a`, usage: a, content: [{ type: 'text', text: 'voy' }] } })
+        decir({ type: 'assistant', session_id: 's', message: { id: `m${turno}a`, usage: a, content: [{ type: 'text', text: 'sigo' }] } })
+        decir({ type: 'assistant', session_id: 's', message: { id: `m${turno}b`, usage: b, content: [{ type: 'text', text: 'hecho' }] } })
+        const suyo = { input_tokens: 6, output_tokens: 35, cache_read_input_tokens: turno ? 60_500 : 20_000, cache_creation_input_tokens: turno ? 1_400 : 20_900 }
+        const total = { input_tokens: 12, output_tokens: 70, cache_read_input_tokens: 80_500, cache_creation_input_tokens: 22_300 }
+        decir({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 's', usage: acumulado && turno ? total : suyo })
+      })
+      const usos: EventoMotor[] = []
+      const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: (e) => { if (e.tipo === 'uso') usos.push(e) }, alPedirPermiso: async () => 'si' })
+      await s.preguntar('uno'); await s.preguntar('dos')
+      expect(usos).toEqual([
+        { tipo: 'uso', entrada: 6, salida: 35, cacheLectura: 20_000, cacheEscritura: 20_900, modo: 'turno', llamadas: 2, base: 20_004 },
+        { tipo: 'uso', entrada: 6, salida: 35, cacheLectura: 60_500, cacheEscritura: 1_400, modo: 'turno', llamadas: 2 }])
+      s.cerrar()
+    }
+  })
+
   it('traduce texto, pensamiento, herramientas y uso', () => {
     const nombres = new Map<string, string>()
     expect(traducirLinea({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'mmm' }, { type: 'text', text: 'hola' },
