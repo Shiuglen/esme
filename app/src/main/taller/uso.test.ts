@@ -105,6 +105,19 @@ describe('lo que ya no se adivina', () => {
     expect(sigue.delta).toMatchObject({ entrada: 300, salida: 30 })
   })
 
+  it('un motor que declara acumulado y abre sesión nueva ha vuelto a empezar, aunque su contador no baje', () => {
+    // el motor propio: su acumulado es de la sesión. Una sesión corta y, tras reabrir, una primera llamada que lee más.
+    const vieja = deltaDeUso({ entrada: 5_000, salida: 100, pensamiento: 0, cacheLectura: 0 }, undefined, 200_000, 'acumulado')
+    const primero = deltaDeUso({ entrada: 6_000, salida: 80, pensamiento: 0, cacheLectura: 2_000 }, { ...vieja.estado, reabierta: true }, 200_000, 'acumulado')
+    expect(primero.delta).toMatchObject({ entrada: 6_000, salida: 80, cacheLectura: 2_000 })
+    expect(primero.estado.reabierta).toBeUndefined()
+    // dentro de la misma sesión sigue contando la diferencia
+    const segundo = deltaDeUso({ entrada: 9_000, salida: 120, pensamiento: 0, cacheLectura: 7_000 }, primero.estado, 200_000, 'acumulado')
+    expect(segundo.delta).toMatchObject({ entrada: 3_000, salida: 40, cacheLectura: 5_000 })
+    // quien no lo declara puede seguir con el acumulado de antes (un ACP que retoma su sesión): ahí manda si baja
+    expect(deltaDeUso({ entrada: 6_000, salida: 80, pensamiento: 0 }, { ...vieja.estado, reabierta: true }, 200_000).delta).toMatchObject({ entrada: 1_000, salida: 0 })
+  })
+
   it('sin sesión nueva, un contador que baja sigue delatando al motor que informa por turno', () => {
     const a = deltaDeUso({ entrada: 1_000, salida: 100, pensamiento: 0 }, undefined, 200_000)
     const b = deltaDeUso({ entrada: 200, salida: 20, pensamiento: 0 }, a.estado, 200_000)
