@@ -1330,10 +1330,12 @@ describe('Taller: límites de peticiones', () => {
 })
 
 describe('Taller: seguir tras reiniciar', () => {
-  it('la sesión reabierta pide el modelo y el modo que la tarea usaba (no los de la config del motor)', async () => {
+  it('la sesión reabierta pide el modelo, el modo y la mochila que la tarea usaba (no los de la config del motor)', async () => {
     const opciones = [
       { id: 'model', nombre: 'Model', actual: 'opencode/ling-3.1-flash-free', valores: [{ id: 'opencode/ling-3.1-flash-free', nombre: 'Ling' }, { id: 'llamacpp/lento', nombre: 'Lento' }] },
       { id: 'mode', nombre: 'Mode', actual: 'build', valores: [{ id: 'build', nombre: 'Build' }, { id: 'plan', nombre: 'Plan' }] },
+      { id: 'mochila', nombre: 'Mochila', actual: 'completa', valores: [{ id: 'justa', nombre: 'Justa' }, { id: 'completa', nombre: 'Completa' }] },
+      { id: 'otra', nombre: 'Otra', actual: 'x', valores: [{ id: 'x', nombre: 'X' }] },
     ]
     const s = sesiones(async (o) => { o.alEvento({ tipo: 'opciones', opciones }); return 'end_turn' })
     const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
@@ -1344,7 +1346,7 @@ describe('Taller: seguir tras reiniciar', () => {
     await t.cargar()
     await t.seguir(tarea.id, 'otra cosa')
     await esperar(tarea.id, 'lista')
-    expect(s2.abrir.mock.calls[0][0].config).toEqual({ model: 'opencode/ling-3.1-flash-free', mode: 'build' })
+    expect(s2.abrir.mock.calls[0][0].config).toEqual({ model: 'opencode/ling-3.1-flash-free', mode: 'build', mochila: 'completa' })
   })
 
   it('el motor de la sesión reabierta recibe el encargo y lo que pasó, no solo el texto nuevo (B-06, B-07)', async () => {

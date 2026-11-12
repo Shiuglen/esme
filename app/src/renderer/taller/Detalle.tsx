@@ -237,7 +237,7 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-texto-3">
           <PastillaEstado estado={t.estado} />
           <span className="text-[12.5px] text-texto-2">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}</span>
-          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode').map((o) => (
+          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'mochila').map((o) => (
             <SelectorOpcion key={o.id} o={o} onCambiar={(v) => onConfigurar(o.id, v)} className={o.id === 'model' ? 'max-w-[210px]' : 'max-w-[150px]'} />
           ))}
           {t.copia && (
