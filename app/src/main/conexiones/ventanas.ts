@@ -16,16 +16,32 @@ export type Ventana = {
   renueva: number | null
   /** El proveedor cortó: no se puede seguir hasta que se renueve. */
   agotada: boolean
+  /** Cuánto cabe, cuando se cuenta en peticiones (las gratis de OpenRouter: «quedan 37 de 50») o, con `unidad: 'usd'`,
+   *  en dólares (el tope de una clave: «quedan 12,80 US$ de 20,00 US$»). */
+  de?: number
+  unidad?: 'usd'
 }
 /** El uso extra de un plan (Claude lo llama «extra usage»), que se paga aparte: gastándolo ahora, activado para cuando el
  *  plan se acabe, o cerrado (al acabarse, para). */
 export type UsoExtra = 'gastando' | 'activado' | 'cerrado'
-export type Lectura = { ventanas: Ventana[]; leido: number; fuente: string; plan?: string; extra?: UsoExtra }
+/** Lo gastado con una clave que se paga por uso, en dólares: hoy, esta semana y este mes (días UTC, como su proveedor). */
+export type GastoClave = { dia?: number; semana?: number; mes?: number }
+export type Lectura = { ventanas: Ventana[]; leido: number; fuente: string; plan?: string; extra?: UsoExtra; gasto?: GastoClave }
 const EXTRAS: readonly string[] = ['gastando', 'activado', 'cerrado']
 
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null)
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
 const tope = (x: number) => Math.min(100, Math.max(0, x))
+const diaUTC = (ms: number) => Math.floor(ms / 86_400_000)
+
+/** Lo gastado, solo si son cifras de verdad (ni negativas ni infinitas). null: no hay nada que contar. */
+export function gastoValido(x: unknown): GastoClave | null {
+  const o = obj(x)
+  if (!o) return null
+  const g: GastoClave = {}
+  for (const k of ['dia', 'semana', 'mes'] as const) { const n = num(o[k]); if (n !== null && n >= 0) g[k] = n }
+  return Object.keys(g).length ? g : null
+}
 
 /** Una hora que llega en segundos, en milisegundos o como fecha ISO: siempre en milisegundos. */
 function aMs(x: unknown): number | null {
@@ -118,7 +134,9 @@ export function alDia(l: Lectura, ahora: number): Lectura {
   const ventanas = l.ventanas.map((v) => (v.renueva !== null && v.renueva <= ahora ? { clase: v.clase, usado: null, renueva: null, agotada: false } : v))
   // el uso extra solo se gasta con el plan acabado: si ya no hay ninguna ventana acabada, ya no se está gastando
   const acabado = ventanas.some((v) => v.agotada || (v.usado ?? 0) >= 100)
-  return { ...l, ventanas, ...(l.extra === 'gastando' && !acabado ? { extra: 'activado' as const } : {}) }
+  // lo gastado se cuenta por días UTC: de otro día ya no dice nada de hoy
+  const gasto = l.gasto && diaUTC(l.leido) !== diaUTC(ahora) ? { gasto: undefined } : {}
+  return { ...l, ventanas, ...(l.extra === 'gastando' && !acabado ? { extra: 'activado' as const } : {}), ...gasto }
 }
 
 /** Junta lo que ya se sabía con una lectura nueva: de cada clase de ventana queda la más reciente. */
@@ -126,7 +144,8 @@ export function fundir(antes: Lectura | undefined, nueva: Lectura): Lectura {
   if (!antes || nueva.leido < antes.leido) return antes ? fundir(nueva, antes) : nueva
   const clases = new Set(nueva.ventanas.map((v) => v.clase))
   const extra = nueva.extra ?? antes.extra
-  return { ...nueva, ventanas: [...nueva.ventanas, ...antes.ventanas.filter((v) => !clases.has(v.clase))], ...(nueva.plan ?? antes.plan ? { plan: nueva.plan ?? antes.plan } : {}), ...(extra ? { extra } : {}) }
+  const gasto = nueva.gasto ?? antes.gasto
+  return { ...nueva, ventanas: [...nueva.ventanas, ...antes.ventanas.filter((v) => !clases.has(v.clase))], ...(nueva.plan ?? antes.plan ? { plan: nueva.plan ?? antes.plan } : {}), ...(extra ? { extra } : {}), ...(gasto ? { gasto } : {}) }
 }
 
 /** La ventana que manda: la agotada, o la más gastada. Es la que decide si puedes seguir. */
@@ -140,13 +159,15 @@ export function lecturaValida(x: unknown): Lectura | null {
   const o = obj(x)
   const leido = num(o?.leido)
   if (!o || leido === null || typeof o.fuente !== 'string' || !Array.isArray(o.ventanas)) return null
-  const clases: readonly string[] = ['5h', 'semana', 'dia', 'mes', 'limite']
+  const clases: readonly string[] = ['5h', 'semana', 'dia', 'mes', 'limite', 'gratis']
   const ventanas: Ventana[] = []
   for (const bruta of o.ventanas) {
     const v = obj(bruta)
     if (!v || typeof v.clase !== 'string' || !clases.includes(v.clase)) continue
     const usado = num(v.usado)
-    ventanas.push({ clase: v.clase as ClaseVentana, usado: usado === null ? null : tope(usado), renueva: num(v.renueva), agotada: v.agotada === true })
+    const de = num(v.de)
+    ventanas.push({ clase: v.clase as ClaseVentana, usado: usado === null ? null : tope(usado), renueva: num(v.renueva), agotada: v.agotada === true, ...(de !== null && de > 0 ? { de, ...(v.unidad === 'usd' ? { unidad: 'usd' as const } : {}) } : {}) })
   }
-  return { ventanas, leido, fuente: o.fuente.slice(0, 60), ...(typeof o.plan === 'string' ? { plan: o.plan.slice(0, 40) } : {}), ...(typeof o.extra === 'string' && EXTRAS.includes(o.extra) ? { extra: o.extra as UsoExtra } : {}) }
+  const gasto = gastoValido(o.gasto)
+  return { ventanas, leido, fuente: o.fuente.slice(0, 60), ...(typeof o.plan === 'string' ? { plan: o.plan.slice(0, 40) } : {}), ...(typeof o.extra === 'string' && EXTRAS.includes(o.extra) ? { extra: o.extra as UsoExtra } : {}), ...(gasto ? { gasto } : {}) }
 }

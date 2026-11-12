@@ -12,7 +12,8 @@ export type Forma = 'suscripcion' | 'cuenta' | 'clave'
 export type Via = 'programa' | 'clave' | 'inicio'
 /** abierta: Esme la usa hoy; pendiente: el proveedor la ofrece y Esme aún no la usa; cerrada: el proveedor no la permite. */
 export type EstadoPuerta = 'abierta' | 'pendiente' | 'cerrada'
-export type ClaseVentana = '5h' | 'semana' | 'dia' | 'mes' | 'limite'
+/** `gratis`: las peticiones a modelos gratis del día (OpenRouter, a quien nunca ha pagado). */
+export type ClaseVentana = '5h' | 'semana' | 'dia' | 'mes' | 'limite' | 'gratis'
 
 export type Puerta = {
   via: Via
