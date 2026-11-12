@@ -24,6 +24,8 @@ import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
 import { probarEsme } from './motor-propio/probar'
 import { preferidoDe } from './taller/preferido'
+import { ordenarPorPlan, type PlanDe } from './taller/reparto'
+import { proveedorDe } from './motores/proveedor-persona'
 import { AlmacenPlantillas } from './plantillas-usuario'
 import { conectarMente } from './motor-propio/mente'
 import { keys } from './keys'
@@ -63,9 +65,17 @@ export const alLanzar = (fn: (p: Programado) => void) => { alLanzarProgramado = 
 
 // Para las manos de la conversación (main/herramientas/propias.ts): ver al equipo, encargarle y programar.
 let programarInterno: ((p: unknown) => { ok: true } | { ok: false; error: string }) | null = null
-// el agente que mejor ha trabajado y sigue instalado (taller/preferido.ts)
+/** Lo que el programa de cada motor dijo de su plan (lo mismo que enseña «Tus conexiones»), para repartir el trabajo:
+ *  lo ya pagado con sitio, primero (taller/reparto.ts). Una lectura por proveedor, aunque llegue por dos motores. */
+async function planesDe(ids: readonly string[], ahora = Date.now()): Promise<PlanDe> {
+  const proveedores = [...new Set(ids.map((id) => proveedorDe(id).id))]
+  const leidas = new Map(await Promise.all(proveedores.map(async (p) => [p, await planDe(p, ahora).catch(() => undefined)] as const)))
+  return (id) => leidas.get(proveedorDe(id).id)
+}
+// tu plan ya pagado si tiene sitio; si no, el agente que mejor ha trabajado y sigue instalado (taller/preferido.ts)
 async function agentePreferido(): Promise<string | null> {
-  return preferidoDe(taller?.lista() ?? [], await motoresTaller())
+  const motores = await motoresTaller(), ahora = Date.now()
+  return preferidoDe(taller?.lista() ?? [], motores, ahora, await planesDe(motores.filter((m) => m.instalado).map((m) => m.id), ahora))
 }
 export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) => b.inicio - a.inicio).slice(0, 15)
   .map((x) => ({ titulo: x.titulo, estado: x.estado, agente: x.motorNombre }))
@@ -347,12 +357,14 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     resolverMotor: async (id) => { const m = await elegirMotor(id); return 'error' in m ? null : m },
     // El relevo automático (taller.ts): si un motor se queda sin cuota o sin cuenta, la tarea sigue con otro de los tuyos,
     // instalado y que no pida tu aprobación. No coge el primero de la lista: coge el que MÁS acierta según su
-    // historial real (eleccion.ts, el Tálamo de los motores); los nuevos arrancan en 0,5 y se prueban igual.
+    // historial real (eleccion.ts, el Tálamo de los motores); los nuevos arrancan en 0,5 y se prueban igual. Antes que
+    // eso, otro plan ya pagado con sitio (taller/reparto.ts): pasar a una clave o al uso extra es pagar.
     siguienteMotor: async (excluir) => {
-      const todos = await motoresTaller()
+      const todos = await motoresTaller(), ahora = Date.now()
       const porMotor = taller ? (await taller.curva()).porMotor : []
       const porId = new Map(todos.map((m) => [m.id, m]))
-      for (const id of ordenarMotoresPorHistorial(todos.map((m) => m.id), porMotor)) {
+      const plan = await planesDe(todos.filter((m) => m.instalado && !excluir.includes(m.id)).map((m) => m.id), ahora)
+      for (const id of ordenarPorPlan(ordenarMotoresPorHistorial(todos.map((m) => m.id), porMotor), plan, ahora)) {
         const m = porId.get(id)!
         if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion' || !cuentaUtil(m.id)) continue
         const e = await elegirMotor(m.id)
