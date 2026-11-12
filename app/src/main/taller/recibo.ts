@@ -60,21 +60,33 @@ const lanza = (tramo: string): boolean => !MIRA.test(primeraOrden(tramo)) && COR
 const conTuberia = (tramo: string): boolean => /(^|[^|>&])\|(?!\|)/.test(tramo)
 
 /** ¿Esa orden corre una comprobación (pruebas, tipos, lint o compilación)? Y si la corre, ¿su final dice cómo acabó?
- *  `fiable` es false cuando algo tapa el resultado: una tubería, un `;` o un `||` detrás. */
-export function comprobacionDe(comando?: string): { fiable: boolean } | null {
+ *  `fiable` es false cuando algo tapa el resultado: una tubería, un `;` o un `||` detrás. `eco`: lo que la tapa es un
+ *  `echo …$?` al final, que imprime justo el código con que acabó (`npm test; echo "EXIT=$?"`, lo que hacen los agentes
+ *  para ver el código sin que la orden falle): entonces la última línea de la salida lo dice. */
+export function comprobacionDe(comando?: string): { fiable: boolean; eco?: true } | null {
   const c = comando?.trim()
   if (!c) return null
   const ts = tramos(c)
   const i = ts.findLastIndex((t) => lanza(t.texto))
   if (i < 0) return null
   const pipefail = /set\s+-[a-z]*o\s+pipefail/.test(c)
-  const tapada = (conTuberia(ts[i].texto) && !pipefail) || ts.slice(i, -1).some((t) => t.sigue !== '&&')
-  return { fiable: !tapada }
+  const tuberia = conTuberia(ts[i].texto) && !pipefail
+  const tapada = tuberia || ts.slice(i, -1).some((t) => t.sigue !== '&&')
+  const eco = tapada && !tuberia && i === ts.length - 2 && (ts[i].sigue === ';' || ts[i].sigue === '\n') && /^echo\b[^|><]*\$\?/.test(ts[i + 1].texto)
+  return eco ? { fiable: false, eco: true } : { fiable: !tapada }
 }
 
-const FALLA = [/\b[1-9]\d*\s+(failed|failing|failures?|errors?|fallid[ao]s?|fallos?)\b/i, /\bFAIL(ED|URES)?\b/, /error TS\d+/, /npm ERR!/,
+/** El código que imprimió el `echo …$?` final: la última línea de la salida, si acaba en un número. */
+export function codigoDelEco(salida?: string): boolean | null {
+  const ultima = salida?.trimEnd().split('\n').pop() ?? ''
+  const m = /(?:^|[\s=:])(\d{1,3})$/.exec(ultima)
+  return m ? Number(m[1]) === 0 : null
+}
+
+// `ℹ fail 2` / `# fail 2`: el resumen de `node --test` (medido en el banco de la escalera: los agentes lo cortan con `| tail`)
+const FALLA = [/\b[1-9]\d*\s+(failed|failing|failures?|errors?|fallid[ao]s?|fallos?)\b/i, /\bFAIL(ED|URES)?\b/, /error TS\d+/, /npm ERR!/, /^[ℹ#]\s*fail\s+[1-9]/m,
   /Traceback \(most recent call last\)/, /AssertionError/, /\bexit(ed)?( with)?( code| status)?:? [1-9]/i, /\bpanicked at\b/]
-const PASA = [/\b[1-9]\d*\s+(passed|passing)\b/i, /test result: ok/, /\bAll tests passed\b/i, /\bFound 0 errors\b/, /\b0 errors?\b/, /^ok\s+\S+\s+[\d.]+s/m]
+const PASA = [/\b[1-9]\d*\s+(passed|passing)\b/i, /^[ℹ#]\s*pass\s+[1-9]/m, /^Ran [1-9]\d* tests? in [\d.]+s\s*\n+OK\b/m, /test result: ok/, /\bAll tests passed\b/i, /\bFound 0 errors\b/, /\b0 errors?\b/, /^ok\s+\S+\s+[\d.]+s/m]
 
 /** Lo que la salida cuenta, cuando el final de la orden no vale. null: no lo dice. */
 export function leerSalida(salida?: string): boolean | null {
@@ -109,7 +121,7 @@ export function pasoComprobacion(ev: Comprobacion, e: EventoMotor): Comprobacion
   if (c) {
     // la salida solo llega cuando el final trae otra cosa que la orden
     const salida = e.detalle && !orden.startsWith(e.detalle.trim()) ? e.detalle : undefined
-    const ok = e.estado === 'failed' ? false : c.fiable ? true : leerSalida(salida)
+    const ok = e.estado === 'failed' ? false : c.fiable ? true : (c.eco ? codigoDelEco(salida) : null) ?? leerSalida(salida)
     return { prueba: { comando: recorta(orden), ok }, editoDespues: false, ...enCurso }
   }
   const edito = e.estado === 'completed' && ((e.clase && EDITA.has(e.clase)) || !!e.diff?.length)
