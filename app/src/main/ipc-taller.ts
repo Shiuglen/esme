@@ -37,6 +37,7 @@ import { accesoValido } from './taller/acceso'
 import { carpetaValida } from './taller/carpeta'
 import { DONDE_CLAVES, SIN_MOTOR_TALLER } from './donde-claves'
 import { registroDeLaPrueba } from './ipc-prueba'
+import { planDe } from './ipc-conexiones'
 import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
 
 export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
@@ -359,6 +360,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
       }
       return null
     },
+    // El relevo antes del corte (taller/relevo-ventana.ts): lo que el programa oficial de cada proveedor dijo de tu plan.
+    plan: (proveedor) => planDe(proveedor),
     // Cada turno que termina alimenta el Uso de la app: la historia del gasto real por tarea.
     alAnotar: (a) => anotarConsumo({ ts: Date.now(), proveedor: a.motorId, modelo: a.modelo ?? a.motorNombre, entrada: a.delta.entrada,
       salida: a.delta.salida + a.delta.pensamiento, origen: a.origen, tarea: a.tareaId, titulo: a.titulo,
