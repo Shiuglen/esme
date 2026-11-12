@@ -47,6 +47,10 @@ describe('releerDelRango', () => {
     expect(releerDelRango({ peso: 3_100, releer: 1_100, porProveedor: [claude, qwen] })).toEqual({ fraccion: 1_100 / 3_100, mudos: ['qwen-code'] })
     expect(releerDelRango({ peso: 1_600, releer: 1_100, porProveedor: [claude] })).toEqual({ fraccion: 1_100 / 1_600, mudos: [] })
   })
+  it('a quien calla lo nombra como la persona lo conoce: el proveedor, no el id del motor', () => {
+    const conNombre = [claude, { proveedor: 'qwen', corto: 'Qwen', conCache: false }, { proveedor: 'agente:opencode', corto: 'OpenCode', conCache: false }]
+    expect(releerDelRango({ peso: 3_100, releer: 1_100, porProveedor: conNombre }).mudos).toEqual(['Qwen', 'OpenCode'])
+  })
   it('si ninguno la cuenta, o no hay peso, no hay cifra: no se inventa un 0 %', () => {
     expect(releerDelRango({ peso: 9, releer: 0, porProveedor: [qwen] })).toEqual({ fraccion: null, mudos: ['qwen-code'] })
     expect(releerDelRango({ peso: 0, releer: 0, porProveedor: [claude] }).fraccion).toBeNull()
