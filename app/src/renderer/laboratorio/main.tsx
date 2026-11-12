@@ -15,6 +15,7 @@ import { Bicho, SerCasa } from '../marca/SerVista'
 import { firmaDe, giroSello } from '../marca/sello'
 import { Escena } from '../taller/Escena'
 import { CurvaTaller } from '../paginas/CurvaTaller'
+import { PesoPorProveedor } from '../paginas/PesoUso'
 import { Oficios } from '../taller/Oficios'
 import { Bienvenida } from '../paginas/Bienvenida'
 import { Arena } from '../taller/Arena'
@@ -409,6 +410,16 @@ function PiezaConsejo() {
 }
 
 /** El uso por motor donde eliges motor: Automático (orden del relevo), un motor elegido, sin relevo posible y sin historia. */
+// El peso por proveedor en la página de Uso: con caché, sin dato y casi sin releer.
+function PiezaPeso() {
+  const filas = [
+    { proveedor: 'claude-code', llamadas: 42, costeUSD: 0, peso: 2_840_000, releer: 1_945_000, conCache: true },
+    { proveedor: 'openrouter', llamadas: 12, costeUSD: 0.42, peso: 610_000, releer: 0, conCache: false },
+    { proveedor: 'anthropic', llamadas: 1, costeUSD: 1.9, peso: 240_000, releer: 31_000, conCache: true },
+  ]
+  return <div className="h-full overflow-y-auto p-10"><div className="mx-auto grid max-w-[760px] gap-6"><PesoPorProveedor filas={filas} /></div></div>
+}
+
 function PiezaUso() {
   const ms = [{ id: 'qwen', nombre: 'Qwen Code', cumplimiento: 'permitido' }, { id: 'gemini', nombre: 'Gemini CLI', cumplimiento: 'permitido' },
     { id: 'opencode', nombre: 'OpenCode', cumplimiento: 'permitido' }, { id: 'claude', nombre: 'Claude', cumplimiento: 'requiere-aprobacion' }]
@@ -532,7 +543,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'reintentos' ? <PiezaReintentos /> : pieza === 'noctiluca' ? <PiezaNoctiluca atlas={atlas} /> : pieza === 'mundos' ? <PiezaMundos /> : pieza === 'aparatos' ? <PiezaAparatos tema={tema} /> : pieza === 'v1' ? <PiezaV1 /> : pieza === 'oficio' ? <PiezaOficio tema={tema} /> : pieza === 'lienzo' ? <PiezaLienzo tema={tema} /> : pieza === 'personaje' ? <PiezaPersonaje tema={tema} /> : pieza === 'personajes' ? <PiezaPersonajes tema={tema} /> : pieza === 'pieles-nuevas' ? <PiezaPielesNuevas tema={tema} /> : pieza === 'tienda-plantillas' ? <PiezaTiendaPlantillas tema={tema} /> : pieza === 'taller-plantilla' ? <PiezaTallerPlantilla tema={tema} /> : pieza === 'consejo-modelos' ? <PiezaConsejoModelos tema={tema} /> : pieza === 'claves' ? <PiezaClaves tema={tema} /> : pieza === 'proyectos' ? <PiezaProyectos tema={tema} /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'peso' ? <PiezaPeso /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'reintentos' ? <PiezaReintentos /> : pieza === 'noctiluca' ? <PiezaNoctiluca atlas={atlas} /> : pieza === 'mundos' ? <PiezaMundos /> : pieza === 'aparatos' ? <PiezaAparatos tema={tema} /> : pieza === 'v1' ? <PiezaV1 /> : pieza === 'oficio' ? <PiezaOficio tema={tema} /> : pieza === 'lienzo' ? <PiezaLienzo tema={tema} /> : pieza === 'personaje' ? <PiezaPersonaje tema={tema} /> : pieza === 'personajes' ? <PiezaPersonajes tema={tema} /> : pieza === 'pieles-nuevas' ? <PiezaPielesNuevas tema={tema} /> : pieza === 'tienda-plantillas' ? <PiezaTiendaPlantillas tema={tema} /> : pieza === 'taller-plantilla' ? <PiezaTallerPlantilla tema={tema} /> : pieza === 'consejo-modelos' ? <PiezaConsejoModelos tema={tema} /> : pieza === 'claves' ? <PiezaClaves tema={tema} /> : pieza === 'proyectos' ? <PiezaProyectos tema={tema} /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

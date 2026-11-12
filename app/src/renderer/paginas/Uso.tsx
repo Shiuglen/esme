@@ -6,9 +6,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { fmtTokens, fmtUSD } from '../chat/formatos'
 import { bridge, type EstadoUso, type ResumenUso, type UsoExterno, type Curva } from '../lib/bridge'
 import { cn } from '../lib/cn'
-import { diasSeguidos, rejillaActividad } from '../uso/vista'
+import { diasSeguidos, parteReleer, rejillaActividad, releerDeTodo } from '../uso/vista'
 import { historiaDeUso } from './historia-uso'
 import { CurvaTaller } from './CurvaTaller'
+import { PesoPorProveedor } from './PesoUso'
 import { Bicho } from '../marca/SerVista'
 import { useMuelle } from '../tinta/movimiento'
 import { diaLegible } from '../lib/cifras'
@@ -67,6 +68,8 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
   const valor = (b: { costeUSD: number; tokens: number }) => (conGasto ? b.costeUSD : b.tokens)
   const maxBarra = Math.max(...barras.map(valor), 0.0001)
   const llamadas = resumen?.porModelo.reduce((s, m) => s + m.llamadas, 0) ?? 0
+  // adónde se fue: qué parte del peso fue volver a leer la conversación (solo de quien cuenta su caché)
+  const releido = releerDeTodo(resumen?.porProveedor ?? [])
   const tope = estado?.presupuesto.diarioUSD
   const web = bridge.mode() === 'web'
   const activos = rejilla.flat().filter((c) => c.tokens > 0)
@@ -96,7 +99,7 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
 
         <motion.div {...entrada(1)} className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2">
           <Cifra etiqueta="Gasto" pie={rango === 'hoy' ? 'hoy' : `últimos ${rango} días`}>{fmtUSD(resumen?.costeUSD ?? 0)}</Cifra>
-          <Cifra etiqueta="Tokens" pie="entrada + salida">{fmtTokens(resumen?.tokens ?? 0)}</Cifra>
+          <Cifra etiqueta="Tokens" pie={releido.fraccion !== null ? `${Math.round(releido.fraccion * 100)} % del peso fue releer` : 'entrada, salida y caché'}>{fmtTokens(resumen?.tokens ?? 0)}</Cifra>
           <Cifra etiqueta="Llamadas" pie={`${resumen?.porModelo.length ?? 0} ${(resumen?.porModelo.length ?? 0) === 1 ? 'modelo' : 'modelos distintos'}`}><NumberFlow value={llamadas} locales="es-ES" /></Cifra>
           <Cifra etiqueta="Presupuesto de hoy" pie={tope ? <span className="flex items-center gap-2"><span className="h-1 flex-1 overflow-hidden rounded-full bg-s3"><span className={cn('block h-full rounded-full', estado!.evaluacion.estado === 'limite' ? 'bg-peligro' : estado!.evaluacion.estado === 'aviso' ? 'bg-atencion' : 'bg-acento')} style={{ width: `${Math.min(100, (estado!.hoyUSD / tope) * 100)}%` }} /></span>de {fmtUSD(tope)}</span>
             : <button type="button" onClick={() => onIr('ajustes')} className="inline-flex items-center gap-1 text-texto-2 hover:text-texto">pon un tope <ArrowRight className="size-3" /></button>}>
@@ -149,6 +152,8 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
           </section>
         </motion.div>
 
+        {!!resumen?.porProveedor.length && <motion.div {...entrada(4)}><PesoPorProveedor filas={resumen.porProveedor} /></motion.div>}
+
         {!!resumen?.porTarea.length && (
           <motion.section {...entrada(4)} className="grid gap-3 rounded-3 vidrio halo border p-4">
             <div className="flex items-center justify-between">
@@ -161,7 +166,7 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
                   <Bicho de={a.motor} tamaño={13} className="shrink-0 text-texto-3" />
                   <span className="truncate">{a.titulo || 'Tarea'}</span>
                   <span className="shrink-0 rounded-full border px-1.5 text-[11px] text-texto-3">{a.motor}</span>
-                  <span className="ml-auto shrink-0 text-xs text-texto-2 tabular-nums">{a.turnos} {a.turnos === 1 ? 'turno' : 'turnos'} · {fmtTokens(a.tokens)} · {fmtUSD(a.costeUSD)}</span>
+                  <span className="ml-auto shrink-0 text-xs text-texto-2 tabular-nums" title={`peso ${fmtTokens(a.peso)}`}>{a.turnos} {a.turnos === 1 ? 'turno' : 'turnos'} · {fmtTokens(a.tokens)} · {parteReleer(a).texto} · {fmtUSD(a.costeUSD)}</span>
                 </div>
               ))}
             </div>

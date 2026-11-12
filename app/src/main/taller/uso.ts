@@ -19,29 +19,43 @@
 // La regla final no depende del motor: **un turno no puede leer más tokens que la ventana del
 // modelo**. Si el salto la supera, no es de este turno: se descarta y se vuelve a basar en lo que
 // el motor dice.
-export type Reportado = { entrada: number; salida: number; pensamiento: number }
+//
+// **La caché** (lo releído y lo escrito) viaja en el mismo informe y habla el mismo idioma que la
+// entrada. Dos diferencias: solo existe si el motor la cuenta (callar no es un 0), y **no** lleva
+// el tope de la ventana, porque un turno son muchas llamadas y cada una relee la conversación
+// entera: 30 llamadas con 150.000 fichas releen 4,5 millones sin que nada vaya mal. Si el salto
+// de la entrada es imposible, su caché cae con él: es del mismo informe ajeno.
+export type Reportado = { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number }
 export type Modo = 'acumulado' | 'turno'
 export type Estado = { anterior?: Reportado; modo?: Modo }
 export type Delta = { delta: Reportado; estado: Estado; sospechoso: boolean }
 
 const max0 = (x: number) => Math.max(0, x)
 
+const CACHE = ['cacheLectura', 'cacheEscritura'] as const
+
 export function deltaDeUso(reportado: Reportado, estado: Estado | undefined, ventana: number): Delta {
   const rep: Reportado = { entrada: max0(reportado.entrada), salida: max0(reportado.salida), pensamiento: max0(reportado.pensamiento) }
+  for (const k of CACHE) { const v = reportado[k]; if (typeof v === 'number' && Number.isFinite(v)) rep[k] = max0(v) }
   const prev = estado?.anterior
   let modo = estado?.modo
+  // Un contador acumulado no baja nunca. Con la caché a favor, la entrada sin caché es de unas pocas
+  // fichas y sube o baja al azar: lo releído delata antes al motor que informa por turno.
+  const bajo = !!prev && (rep.entrada < prev.entrada || CACHE.some((k) => rep[k] !== undefined && prev[k] !== undefined && rep[k]! < prev[k]!))
   let entrada: number
   if (modo === 'turno') entrada = rep.entrada
   else if (!prev) entrada = rep.entrada
-  else if (rep.entrada < prev.entrada) { modo = 'turno'; entrada = rep.entrada }   // el contador bajó: va por turno
+  else if (bajo) { modo = 'turno'; entrada = rep.entrada }                         // el contador bajó: va por turno
   else { modo = modo ?? 'acumulado'; entrada = rep.entrada - prev.entrada }        // el contador sube: va acumulado
 
-  const salida = modo === 'turno' || !prev ? rep.salida : max0(rep.salida - prev.salida)
-  const pensamiento = modo === 'turno' || !prev ? rep.pensamiento : max0(rep.pensamiento - prev.pensamiento)
+  const entero = modo === 'turno' || !prev
+  const salida = entero ? rep.salida : max0(rep.salida - prev.salida)
+  const pensamiento = entero ? rep.pensamiento : max0(rep.pensamiento - prev.pensamiento)
 
   // Un turno no puede leer más tokens que la ventana del modelo: si lo hace, el salto es de otro
   // sitio (contador repartido, sesión reiniciada) y no se cuenta.
   const imposible = ventana > 0 && entrada > ventana
-  if (imposible) return { delta: { entrada: 0, salida, pensamiento }, estado: { anterior: rep, modo }, sospechoso: true }
-  return { delta: { entrada, salida, pensamiento }, estado: { anterior: rep, modo }, sospechoso: false }
+  const delta: Reportado = { entrada: imposible ? 0 : entrada, salida, pensamiento }
+  for (const k of CACHE) if (rep[k] !== undefined) delta[k] = imposible ? 0 : entero ? rep[k]! : max0(rep[k]! - (prev[k] ?? 0))
+  return { delta, estado: { anterior: rep, modo }, sospechoso: imposible }
 }

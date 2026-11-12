@@ -44,3 +44,33 @@ describe('el uso que cuenta el motor, sin creérselo a ciegas', () => {
     expect(d.sospechoso).toBe(false)
   })
 })
+
+describe('la caché que cuenta el motor: lo releído y lo escrito', () => {
+  it('va por turno o acumulada igual que la entrada, y solo si el motor la cuenta', () => {
+    const sin = deltaDeUso({ entrada: 1_000, salida: 50, pensamiento: 0 }, undefined, 200_000)
+    expect('cacheLectura' in sin.delta).toBe(false)   // no dijo nada: no se inventa un 0
+    const primero = deltaDeUso({ entrada: 1_000, salida: 50, pensamiento: 0, cacheLectura: 90_000, cacheEscritura: 4_000 }, undefined, 200_000)
+    expect(primero.delta).toMatchObject({ cacheLectura: 90_000, cacheEscritura: 4_000 })
+    const segundo = deltaDeUso({ entrada: 3_500, salida: 180, pensamiento: 0, cacheLectura: 400_000, cacheEscritura: 9_000 }, primero.estado, 200_000)
+    expect(segundo.delta).toMatchObject({ entrada: 2_500, cacheLectura: 310_000, cacheEscritura: 5_000 })
+  })
+  it('un turno relee más que la ventana sin ser un salto: son muchas llamadas, y cada una relee todo', () => {
+    const d = deltaDeUso({ entrada: 800, salida: 2_000, pensamiento: 0, cacheLectura: 4_500_000 }, undefined, 200_000)
+    expect(d.delta.cacheLectura).toBe(4_500_000)
+    expect(d.sospechoso).toBe(false)
+  })
+  it('si lo releído baja, el motor informa por turno aunque la entrada haya subido', () => {
+    const primero = deltaDeUso({ entrada: 12, salida: 300, pensamiento: 0, cacheLectura: 900_000 }, undefined, 200_000)
+    const segundo = deltaDeUso({ entrada: 30, salida: 500, pensamiento: 0, cacheLectura: 250_000 }, primero.estado, 200_000)
+    expect(segundo.estado.modo).toBe('turno')
+    expect(segundo.delta).toMatchObject({ entrada: 30, salida: 500, cacheLectura: 250_000 })
+  })
+  it('el salto imposible de la entrada se lleva también su caché: es del mismo informe ajeno', () => {
+    const antes = deltaDeUso({ entrada: 1_000, salida: 50, pensamiento: 0, cacheLectura: 10_000 }, undefined, 1_000_000)
+    const salto = deltaDeUso({ entrada: 7_445_991, salida: 60, pensamiento: 0, cacheLectura: 80_000_000 }, antes.estado, 1_000_000)
+    expect(salto.sospechoso).toBe(true)
+    expect(salto.delta.cacheLectura).toBe(0)
+    const siguiente = deltaDeUso({ entrada: 7_446_991, salida: 70, pensamiento: 0, cacheLectura: 80_200_000 }, salto.estado, 1_000_000)
+    expect(siguiente.delta).toMatchObject({ entrada: 1_000, cacheLectura: 200_000 })
+  })
+})
