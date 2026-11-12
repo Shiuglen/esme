@@ -92,6 +92,22 @@ describe('lo que queda de tu plan', () => {
     const l = deClaude({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: 'roto', seven_day: { utilization: 0.5, status: 'allowed' }, otra: { status: 'desconocido' } } } }, AHORA)!
     expect(l.ventanas).toEqual([{ clase: 'semana', usado: 50, renueva: null, agotada: false }])
   })
+  // El uso extra de Claude («extra usage») se paga aparte del plan. El aviso dice si lo está gastando y, si no, si está
+  // activado para cuando el plan se acabe. La cuenta de operador lo tiene cerrado (`rejected`, `org_level_disabled`).
+  it('el uso extra: gastándolo, activado para cuando se acabe el plan, o cerrado', () => {
+    const con = (cambios: Record<string, unknown>) => deClaude({ ...REAL, rate_limit_info: { ...REAL.rate_limit_info, ...cambios } }, AHORA)!.extra
+    expect(deClaude(REAL, AHORA)!.extra).toBe('cerrado')
+    expect(con({ overageStatus: 'allowed', isUsingOverage: true })).toBe('gastando')
+    expect(con({ overageStatus: 'allowed' })).toBe('activado')
+    expect(con({ overageStatus: 'allowed_warning' })).toBe('activado')
+    // sin esos campos no se sabe, y no se dice
+    expect('extra' in deClaude({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.2 } }, AHORA)!).toBe(false)
+  })
+  it('gastar uso extra solo dura mientras el plan está acabado: al renovarse la ventana, vuelve a estar solo activado', () => {
+    const l = { fuente: 'Claude Code', leido: AHORA, extra: 'gastando' as const, ventanas: [{ clase: '5h' as const, usado: 100, renueva: AHORA + 3600_000, agotada: false }] }
+    expect(alDia(l, AHORA + 60_000).extra).toBe('gastando')
+    expect(alDia(l, AHORA + 2 * 3600_000).extra).toBe('activado')
+  })
   it('lo gastado es una fracción: pasarse del tope es 100 %, y solo un número grande se toma como porcentaje ya hecho', () => {
     const con = (utilization: number) => deClaude({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', rateLimitType: 'five_hour', utilization } }, AHORA)!.ventanas[0].usado
     expect(con(0.39)).toBe(39)
@@ -126,6 +142,9 @@ describe('lo que queda de tu plan', () => {
       expect(junta.plan).toBe('pro')
     }
     expect(fundir(undefined, b)).toBe(b)
+    // el uso extra: manda el de la lectura más nueva; si esa no lo dice (Codex no lo cuenta), queda el que se sabía
+    expect(fundir({ ...a, extra: 'gastando' }, { ...b, extra: 'activado' }).extra).toBe('activado')
+    expect(fundir({ ...a, extra: 'gastando' }, b).extra).toBe('gastando')
   })
   it('la ventana que aprieta es la agotada y, si no, la más gastada', () => {
     const v = (clase: '5h' | 'semana', usado: number | null, agotada = false) => ({ clase, usado, renueva: null, agotada })
@@ -137,6 +156,8 @@ describe('lo que queda de tu plan', () => {
     expect(lecturaValida({ ventanas: [{ clase: '5h', usado: 250, renueva: 5, agotada: 'sí' }, { clase: 'otra', usado: 1 }], leido: 9, fuente: 'Codex' }))
       .toEqual({ ventanas: [{ clase: '5h', usado: 100, renueva: 5, agotada: false }], leido: 9, fuente: 'Codex' })
     expect(lecturaValida({ ventanas: [], fuente: 'x' })).toBeNull()
+    expect(lecturaValida({ ventanas: [], leido: 9, fuente: 'Claude Code', extra: 'gastando' })!.extra).toBe('gastando')
+    expect('extra' in lecturaValida({ ventanas: [], leido: 9, fuente: 'Claude Code', extra: 'todo' })!).toBe(false)
     expect(lecturaValida('x')).toBeNull()
   })
 })
