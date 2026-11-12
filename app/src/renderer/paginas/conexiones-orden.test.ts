@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { componer, type Hechos } from '../../main/conexiones/componer'
-import { anilloDe, fraseDe, GRUPOS, enGrupos, filas, pasoDe, porConectar } from './conexiones-orden'
+import { anilloDe, avisoDeRitmo, fraseDe, GRUPOS, enGrupos, filas, pasoDe, porConectar, sigueA } from './conexiones-orden'
 
 const AHORA = Date.UTC(2026, 10, 12, 11, 0, 0)
 const H = 3_600_000
@@ -53,27 +53,79 @@ describe('el orden del panel de conexiones', () => {
   })
 })
 
+/** Claude a un paso que llega de sobra a la renovación: van 3 h de 5 y lleva el 30 %. */
+const holgada = { claude: { fuente: 'Claude Code', leido: AHORA - 4 * 60_000, ventanas: [{ clase: '5h' as const, usado: 30, renueva: AHORA + 2 * H, agotada: false }] } }
+
 describe('el anillo de una conexión', () => {
   const fila = (id: string, cambios: Partial<Hechos> = {}) => de(filas(tarjetas(cambios)), id)!.c
   it('enseña lo que queda de la ventana que aprieta, con su tono', () => {
-    expect(anilloDe(fila('claude:programa'))).toEqual({ queda: 38, tono: 'normal', dicho: 'queda 38 %' })
+    expect(anilloDe(fila('claude:programa', { lecturas: holgada }), AHORA)).toEqual({ queda: 70, tono: 'normal', dicho: 'queda 70 %' })
     const justa = { claude: { fuente: 'Claude Code', leido: AHORA, ventanas: [{ clase: '5h' as const, usado: 20, renueva: AHORA + H, agotada: false }, { clase: 'semana' as const, usado: 93, renueva: AHORA + 9 * H, agotada: false }] } }
-    expect(anilloDe(fila('claude:programa', { lecturas: justa }))).toEqual({ queda: 7, tono: 'peligro', dicho: 'queda 7 %' })
+    expect(anilloDe(fila('claude:programa', { lecturas: justa }), AHORA)).toEqual({ queda: 7, tono: 'peligro', dicho: 'queda 7 %' })
+  })
+  it('si a este ritmo no llega a renovarse, avisa aunque todavía quede: lo dice la frase, el anillo solo cambia de tono', () => {
+    // van 3 h de 5 y lleva el 62 %: queda un 38 %, pero a este paso toca el tope antes de las 14:00
+    expect(anilloDe(fila('claude:programa'), AHORA)).toEqual({ queda: 38, tono: 'atencion', dicho: 'queda 38 %' })
+    // el ritmo nunca rebaja un tono peor
+    const apurada = { claude: { fuente: 'Claude Code', leido: AHORA, ventanas: [{ clase: '5h' as const, usado: 95, renueva: AHORA + 2 * H, agotada: false }] } }
+    expect(anilloDe(fila('claude:programa', { lecturas: apurada }), AHORA).tono).toBe('peligro')
   })
   it('sin cuota está vacío y en rojo; sin lectura o por uso no inventa un número', () => {
-    expect(anilloDe(fila('chatgpt:programa'))).toEqual({ queda: 0, tono: 'peligro', dicho: 'agotada' })
-    expect(anilloDe(fila('clave:openrouter:clave'))).toEqual({ queda: null, tono: 'normal', dicho: 'se paga por uso' })
-    expect(anilloDe(fila('claude:programa', { lecturas: {} }))).toEqual({ queda: null, tono: 'normal', dicho: 'sin dato todavía' })
-    expect(anilloDe(fila('clave:groq:clave'))).toEqual({ queda: null, tono: 'peligro', dicho: 'clave rechazada' })
+    expect(anilloDe(fila('chatgpt:programa'), AHORA)).toEqual({ queda: 0, tono: 'peligro', dicho: 'agotada' })
+    expect(anilloDe(fila('clave:openrouter:clave'), AHORA)).toEqual({ queda: null, tono: 'normal', dicho: 'se paga por uso' })
+    expect(anilloDe(fila('claude:programa', { lecturas: {} }), AHORA)).toEqual({ queda: null, tono: 'normal', dicho: 'sin dato todavía' })
+    expect(anilloDe(fila('clave:groq:clave'), AHORA)).toEqual({ queda: null, tono: 'peligro', dicho: 'clave rechazada' })
+  })
+})
+
+describe('quién sigue a una conexión', () => {
+  it('otra que pueda trabajar ahora y sea de otro proveedor; con varias no se nombra una, porque el orden lo decide su historial', () => {
+    const fs = filas(tarjetas())
+    // a ChatGPT le pueden seguir Claude y OpenRouter
+    expect(sigueA(de(fs, 'chatgpt:programa')!, fs)).toBe('otra de las tuyas')
+    // a Claude solo le queda OpenRouter: ChatGPT está en pausa y su clave, sin comprobar
+    expect(sigueA(de(fs, 'claude:programa')!, fs)).toBe('OpenRouter')
+  })
+  it('nunca otra cuenta del mismo proveedor: su clave no releva a su suscripción', () => {
+    const fs = filas(tarjetas({ claves: [clave('anthropic', 'Anthropic (Claude)', 'comprobada')] }))
+    expect(de(fs, 'claude:clave')?.grupo).toBe('trabajan')
+    expect(sigueA(de(fs, 'claude:programa')!, fs)).toBeNull()
+  })
+  it('si no hay otra que pueda trabajar, nadie', () => {
+    const fs = filas(tarjetas({ claves: [] }))
+    expect(sigueA(de(fs, 'claude:programa')!, fs)).toBeNull()
+  })
+})
+
+describe('el aviso de ritmo, para la frase de arriba', () => {
+  it('nombra la que antes se queda sin plan, a qué hora y quién sigue', () => {
+    expect(avisoDeRitmo(filas(tarjetas()), AHORA, 'Europe/Madrid')).toBe('A este ritmo, Claude llega al tope a las 13:50: entonces sigue OpenRouter.')
+    expect(avisoDeRitmo(filas(tarjetas({ claves: [] })), AHORA, 'Europe/Madrid')).toBe('A este ritmo, Claude llega al tope a las 13:50. Conecta otra para que tu trabajo no pare.')
+  })
+  it('si todas llegan a renovarse, no hay aviso', () => {
+    expect(avisoDeRitmo(filas(tarjetas({ lecturas: holgada })), AHORA, 'Europe/Madrid')).toBeNull()
+  })
+  it('una conexión en pausa no avisa de ritmo: ya está dicho que se agotó', () => {
+    // ChatGPT lleva el 71 % de la semana, pero está sin cuota por su ventana de 5 h
+    const solo = { chatgpt: hechos().lecturas.chatgpt }
+    expect(avisoDeRitmo(filas(tarjetas({ lecturas: solo })), AHORA, 'Europe/Madrid')).toBeNull()
   })
 })
 
 describe('la frase de una fila', () => {
   const fila = (id: string, cambios: Partial<Hechos> = {}) => de(filas(tarjetas(cambios)), id)!.c
   it('la que trabaja dice cuándo se renueva la ventana que aprieta', () => {
-    expect(fraseDe(fila('claude:programa'), AHORA, 'Europe/Madrid', null)).toBe('Ventana de 5 h: se renueva a las 14:00, en 2 h.')
+    expect(fraseDe(fila('claude:programa', { lecturas: holgada }), AHORA, 'Europe/Madrid', null)).toBe('Ventana de 5 h: se renueva a las 14:00, en 2 h.')
     expect(fraseDe(fila('clave:openrouter:clave'), AHORA, 'Europe/Madrid', null)).toBe('Su proveedor la aceptó. Se paga por uso y está guardada en el llavero de tu sistema.')
     expect(fraseDe(fila('claude:programa', { lecturas: {} }), AHORA, 'Europe/Madrid', null)).toBe('Puede trabajar. Lo que queda de tu plan lo sabré en tu próxima tarea: lo cuenta su propio programa.')
+  })
+  it('la que a este ritmo no llega dice cuándo toca el tope, cuánto antes de renovarse y quién sigue entonces', () => {
+    // queda un 38 % al paso de 62 en 3 h: 1 h 50 min. Se renueva a las 14:00
+    expect(fraseDe(fila('claude:programa'), AHORA, 'Europe/Madrid', 'OpenRouter')).toBe('Ventana de 5 h: a este ritmo llega al tope a las 13:50, 10 min antes de renovarse. Entonces sigue OpenRouter.')
+    expect(fraseDe(fila('claude:programa'), AHORA, 'Europe/Madrid', null)).toBe('Ventana de 5 h: a este ritmo llega al tope a las 13:50, 10 min antes de renovarse. Conecta otra para que tu trabajo no pare.')
+    // la semana, igual: van 2 días de 7 y lleva el 38 %
+    const semana = { claude: { fuente: 'Claude Code', leido: AHORA, ventanas: [{ clase: 'semana' as const, usado: 38, renueva: AHORA + 120 * H, agotada: false }] } }
+    expect(fraseDe(fila('claude:programa', { lecturas: semana }), AHORA, 'Europe/Madrid', 'OpenRouter')).toBe('Semana: a este ritmo llega al tope el domingo a las 18:18, 2 días antes de renovarse. Entonces sigue OpenRouter.')
   })
   it('la que está en pausa dice cuándo vuelve y con quién sigue tu trabajo', () => {
     expect(fraseDe(fila('chatgpt:programa'), AHORA, 'Europe/Madrid', 'Claude')).toBe('Vuelve a las 12:47, en 47 min. Mientras, tu trabajo sigue con Claude.')

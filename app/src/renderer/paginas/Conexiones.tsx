@@ -9,12 +9,13 @@
 // buscador su `Command` (cmdk), los botones su `Button`; el anillo y la barra son el `Meter` de Base UI, las cifras
 // ruedan con NumberFlow, el detalle es el `Collapsible` de Radix y las filas se deslizan a su grupo con Motion. Los iconos
 // de marca son de @lobehub/icons-static-svg y los de interfaz de lucide. En reposo no se mueve nada.
-import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleDashed, Clock, KeyRound, Plus, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleDashed, Clock, Hourglass, KeyRound, Plus, X } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Conexion, Tarjeta } from '../../main/conexiones/componer'
 import { paraEmpezar, resumen } from '../../main/conexiones/componer'
 import type { Puerta } from '../../main/conexiones/fichas'
+import { ritmoDe } from '../../main/conexiones/ritmo'
 import { bridge, EVENTO_MOTORES } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { SPRING_LAYOUT } from '../lib/ease'
@@ -27,8 +28,8 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Medidor, MedidorAnillo } from '../ui/meter'
 import { Skeleton } from '../ui/skeleton'
 import { haceCuanto } from '../v1/asuntos'
-import { anilloDe, enGrupos, filas, fraseDe, pasoDe, porConectar, type Fila } from './conexiones-orden'
-import { ESTADO, formaDicha, formasDichas, leidaDicha, nombreVentana, renuevaDicho, ventanaCorta, ventanaDicha, viaDicha } from './conexiones-texto'
+import { anilloDe, avisoDeRitmo, enGrupos, filas, fraseDe, pasoDe, porConectar, sigueA, type Fila } from './conexiones-orden'
+import { ESTADO, formaDicha, formasDichas, leidaDicha, nombreVentana, renuevaDicho, ritmoDicho, ventanaCorta, ventanaDicha, viaDicha } from './conexiones-texto'
 
 /** A qué se conecta: un programa oficial (el primero instalado, o el primero que se pueda instalar) o una clave. */
 export type Destino = { via: 'programa'; motores: readonly string[]; proveedor: string; nombre: string } | { via: 'clave'; clave: string; nombre: string }
@@ -52,8 +53,8 @@ function Losa({ t, px = 34, icono = 18 }: { t: Tarjeta; px?: number; icono?: num
 }
 
 /** El icono del proveedor dentro de su anillo. Lo que no trabaja lleva además su señal: un reloj, una llave, una equis. */
-function Avatar({ f }: { f: Fila }) {
-  const a = anilloDe(f.c), Senal = SENAL[f.c.estado]
+function Avatar({ f, ahora }: { f: Fila; ahora: number }) {
+  const a = anilloDe(f.c, ahora), Senal = SENAL[f.c.estado]
   return (
     <MedidorAnillo valor={a.queda} tono={a.tono} etiqueta={`${f.t.nombre}, ${formaDicha(f.c.forma)}`} dicho={a.dicho}>
       <Losa t={f.t} />
@@ -97,21 +98,21 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
   const sumar = conectar && !formulario ? t.conexiones.filter((x) => x.estado === 'sin-conectar') : []
   const verUso = c.via === 'programa' ? t.gestionar : undefined
   const quien = `${t.nombre}, ${formaDicha(c.forma)}`
-  const anillo = anilloDe(c)
+  const anillo = anilloDe(c, ahora)
   return (
     <motion.div layout="position" layoutId={f.id} transition={SPRING_LAYOUT} role="listitem" className="@container/fila">
       <Collapsible open={abierta} onOpenChange={(o) => { setAbierta(o); if (!o) setFormulario(null) }}>
         <Item size="sm" className={cn('relative flex-nowrap gap-3 rounded-2 px-2.5 py-2 hover:bg-s2/60', abierta && 'bg-s2/60')}>
           {/* toda la fila abre el detalle; lo que se pulsa de verdad (el paso que falta) queda por encima */}
           <CollapsibleTrigger aria-label={`${abierta ? 'Cerrar' : 'Ver'} el detalle de ${quien}`} className="absolute inset-0 rounded-[inherit]" />
-          <ItemMedia className="group-has-[[data-slot=item-description]]/item:translate-y-0 group-has-[[data-slot=item-description]]/item:self-center"><Avatar f={f} /></ItemMedia>
+          <ItemMedia className="group-has-[[data-slot=item-description]]/item:translate-y-0 group-has-[[data-slot=item-description]]/item:self-center"><Avatar f={f} ahora={ahora} /></ItemMedia>
           <ItemContent className="min-w-0 gap-0.5">
             <ItemTitle className="w-auto max-w-full gap-1.5 text-[14px] text-texto">
               <span className="truncate">{t.nombre}</span>
               <Badge variant="outline" className="border-linea font-normal text-texto-2">{formaDicha(c.forma)}</Badge>
               {c.lectura?.plan && <Badge variant="secondary" className="font-normal text-texto-2 capitalize">{c.lectura.plan}</Badge>}
             </ItemTitle>
-            <ItemDescription className="line-clamp-1 text-[12.5px] text-wrap text-texto-3">{fraseDe(c, ahora, zona, sigue)}</ItemDescription>
+            <ItemDescription className="line-clamp-2 text-[12.5px] text-pretty text-texto-3">{fraseDe(c, ahora, zona, sigue)}</ItemDescription>
           </ItemContent>
           {/* a lo estrecho no caben las barras: queda el anillo y, en palabras, lo que dice */}
           {!abierta && medidas.length > 0 && <span className={cn('shrink-0 text-[12.5px] tabular-nums @[700px]/fila:hidden', anillo.tono === 'normal' ? 'text-texto-2' : TINTA[anillo.tono])}>{anillo.dicho}</span>}
@@ -128,10 +129,12 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
           <div className="grid gap-3 pt-1.5 pr-3 pb-3 pl-[66px]">
             {medidas.length > 0 && (
               <div className="grid gap-x-6 gap-y-3 @[560px]/fila:grid-cols-2">
-                {medidas.map((v) => { const d = ventanaDicha(v); const r = renuevaDicho(v.renueva, ahora, zona)?.replace(' · ', ', '); return (
+                {medidas.map((v) => { const d = ventanaDicha(v); const r = renuevaDicho(v.renueva, ahora, zona)?.replace(' · ', ', '); const paso = ritmoDe(v, ahora); const ritmo = paso ? ritmoDicho(paso, ahora, zona) : null; return (
                   <div key={v.clase} className="grid gap-1">
                     <Medidor valor={d.queda ?? 0} etiqueta={nombreVentana(v.clase)} dicho={d.dicho} tono={d.tono} />
-                    {r && <span className="text-[12px] text-texto-3">{mayuscula(r)}</span>}
+                    {r && <span className="text-[12px] text-texto-3">{mayuscula(r)}.</span>}
+                    {/* el aviso lleva su icono además del color: el color nunca es la única señal */}
+                    {ritmo && <span className={cn('flex items-center gap-1.5 text-[12px]', ritmo.tono === 'atencion' ? 'text-texto-2' : 'text-texto-3')}>{ritmo.tono === 'atencion' && <Hourglass className="size-3 shrink-0 text-atencion" strokeWidth={2.25} aria-hidden />}{ritmo.texto}</span>}
                   </div>) })}
               </div>)}
             {soloHora && <p className="m-0 text-[12.5px] text-texto-2">{nombreVentana(soloHora.clase)}: {renuevaDicho(soloHora.renueva, ahora, zona)?.replace(' · ', ', ') ?? 'sin dato'}.</p>}
@@ -255,6 +258,9 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = 
   const todas = filas(tarjetas), grupos = enGrupos(todas)
   // la frase cuenta lo mismo que los grupos: conexiones, no proveedores
   const listas = todas.filter((f) => f.grupo === 'trabajan').length
+  const ritmo = avisoDeRitmo(todas, ahora, zona)
+  // quién sigue a la que se agotó: lo mismo que dice su fila
+  const pausada = todas.find((f) => f.grupo === 'pausa'), relevo = pausada ? sigueA(pausada, todas) : null
   return (
     <MotionConfig reducedMotion="user">
       <section aria-label={compacto ? 'Conecta lo que ya pagas' : 'Tus conexiones'} className={cn('grid', compacto ? 'gap-3' : 'gap-5')}>
@@ -264,7 +270,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = 
             <p className="m-0 max-w-[70ch] text-[13.5px] text-pretty text-texto-2">
               {todas.length === 0
                 ? 'Conecta lo que ya pagas. Tu suscripción entra por el programa oficial de su proveedor, con tu inicio de sesión: Esme nunca ve ni guarda tu sesión.'
-                : <>{listas === todas.length ? (listas === 1 ? 'Tu conexión puede trabajar ahora.' : `Tus ${listas} conexiones pueden trabajar ahora.`) : `${listas} de ${todas.length} pueden trabajar ahora.`}{r.agotadas.length ? ` ${r.agotadas.join(' y ')} se quedó sin cuota${r.sigue ? `: sigue ${r.sigue}` : ''}.` : todas.length > 1 ? ' Si una se agota, tu trabajo sigue con la siguiente.' : ' Con otra más, tu trabajo sigue cuando esta se agote.'}</>}
+                : <>{listas === todas.length ? (listas === 1 ? 'Tu conexión puede trabajar ahora.' : `Tus ${listas} conexiones pueden trabajar ahora.`) : `${listas} de ${todas.length} pueden trabajar ahora.`}{r.agotadas.length ? ` ${r.agotadas.join(' y ')} se quedó sin cuota${relevo ? `: sigue ${relevo}` : ''}.` : ritmo ? ` ${ritmo}` : todas.length > 1 ? ' Si una se agota, tu trabajo sigue con la siguiente.' : ' Con otra más, tu trabajo sigue cuando esta se agote.'}</>}
             </p>
           </div>)}
         {grupos.length > 0 && (
@@ -274,7 +280,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = 
                 <motion.section key={g.id} layout="position" transition={SPRING_LAYOUT} aria-labelledby={`${id}-${g.id}`} className="grid gap-1.5">
                   <h4 id={`${id}-${g.id}`} className="m-0 flex items-baseline gap-1.5 px-1 text-[12.5px] font-medium text-texto-2">{g.nombre}<span className="font-normal tabular-nums text-texto-3">{g.filas.length}</span></h4>
                   <ItemGroup className="gap-0.5 rounded-3 border border-linea bg-s1/50 p-1">
-                    {g.filas.map((f) => <FilaConexion key={f.id} f={f} ahora={ahora} zona={zona} sigue={r.sigue && r.sigue !== f.t.nombre ? r.sigue : null} conectar={conectar} alTerminar={alTerminar} />)}
+                    {g.filas.map((f) => <FilaConexion key={f.id} f={f} ahora={ahora} zona={zona} sigue={sigueA(f, todas)} conectar={conectar} alTerminar={alTerminar} />)}
                   </ItemGroup>
                 </motion.section>))}
             </div>
