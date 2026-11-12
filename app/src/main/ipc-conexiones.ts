@@ -8,7 +8,7 @@ import { ultimaDeCodex } from './conexiones/codex-sesiones'
 import { componer, type Hechos, type Tarjeta } from './conexiones/componer'
 import { hechosDeTareas } from './conexiones/de-tareas'
 import { RegistroVentanas } from './conexiones/registro'
-import { fundir } from './conexiones/ventanas'
+import { fundir, type Lectura } from './conexiones/ventanas'
 import { SIN_SALIDA_MS } from './taller/fallos'
 
 type Fuentes = {
@@ -20,9 +20,20 @@ type Fuentes = {
 }
 
 const SESION_MS = 60_000
+const ficheroDelPlan = () => join(app.getPath('userData'), 'conexiones.json')
+const sesionesDeCodex = () => join(homedir(), '.codex', 'sessions')
+
+/** Lo último que el programa oficial de un proveedor dijo de tu plan: lo guardado y, de ChatGPT, lo que Codex apunta en
+ *  sus sesiones. Con esto el Taller releva antes del corte (taller/relevo-ventana.ts). */
+export async function planDe(proveedor: string, ahora = Date.now()): Promise<Lectura | undefined> {
+  const guardada = new RegistroVentanas(ficheroDelPlan()).leer()[proveedor]
+  if (proveedor !== 'chatgpt') return guardada
+  const codex = await ultimaDeCodex(sesionesDeCodex(), ahora).catch(() => null)
+  return codex ? fundir(guardada, codex) : guardada
+}
 
 export function registerConexiones(f: Fuentes) {
-  const registro = new RegistroVentanas(join(app.getPath('userData'), 'conexiones.json'))
+  const registro = new RegistroVentanas(ficheroDelPlan())
   let sesion: { cuando: number; dentro: boolean | null } | null = null
 
   alVerLimite((proveedor, lectura) => {
@@ -38,7 +49,7 @@ export function registerConexiones(f: Fuentes) {
       sesion = { cuando: ahora, dentro: hayClaude ? await f.sesionClaude().catch(() => null) : null }
     }
     const lecturas = registro.leer()
-    const codex = await ultimaDeCodex(join(homedir(), '.codex', 'sessions'), ahora).catch(() => null)
+    const codex = await ultimaDeCodex(sesionesDeCodex(), ahora).catch(() => null)
     if (codex) lecturas.chatgpt = fundir(lecturas.chatgpt, codex)
     return componer({ motores, claves: f.claves(), sesion: { 'claude-code': sesion.dentro }, lecturas, ...hechosDeTareas(f.tareas()), ahora, sinSalidaMs: SIN_SALIDA_MS })
   })
