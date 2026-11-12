@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { SesionMotor } from '../taller/taller'
 import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
 import { ARGS_CLAUDE_CLI } from './acp-motores'
+import { cuentaDeClaude, type UsoClaude } from './claude-uso'
 import { abrirSesionACP, type EstadoCuenta, entornoDelAgente, type EventoMotor, type OpcionConfig, probarCuenta } from './sesion-acp'
 
 export { ARGS_CLAUDE_CLI }
@@ -28,7 +29,8 @@ const claseDe = (herramienta: string): string => CLASES[herramienta] ?? 'other'
 
 type Bloque = { type?: string; text?: string; thinking?: string; id?: string; name?: string; input?: Record<string, unknown>
   tool_use_id?: string; content?: unknown; is_error?: boolean }
-type Linea = { type?: string; subtype?: string; session_id?: string; message?: { content?: Bloque[] | string }
+type Linea = { type?: string; subtype?: string; session_id?: string; message?: { id?: string; usage?: UsoClaude; content?: Bloque[] | string }
+  parent_tool_use_id?: string | null
   is_error?: boolean; result?: string; usage?: Record<string, number | undefined>; request_id?: string
   request?: { subtype?: string; tool_name?: string; input?: Record<string, unknown>; tool_use_id?: string }
   response?: { subtype?: string; request_id?: string } }
@@ -126,6 +128,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   const lanzar = o.lanzar ?? spawnReal
   const config: Record<string, string> = { ...(o.config ?? {}) }
   const nombres = new Map<string, string>()
+  const cuenta = cuentaDeClaude()
   const siempre = new Set<string>()
   let sesionId: string | null = null
   let hijo: ReturnType<typeof spawnReal> | null = null
@@ -166,7 +169,9 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
       escribir({ type: 'control_response', response: { subtype: 'error', request_id: l.request_id, error: 'Esme no atiende esta petición.' } })
       return
     }
-    for (const e of traducirLinea(l, nombres)) o.alEvento(e)
+    // el uso de cada llamada va en su línea `assistant`; con él, el `result` sale en el idioma del turno (claude-uso.ts)
+    if (l.type === 'assistant') cuenta.llamada(l.message?.id, l.message?.usage, l.parent_tool_use_id != null)
+    for (const e of traducirLinea(l, nombres)) o.alEvento(e.tipo === 'uso' && l.usage ? { tipo: 'uso', ...cuenta.cierre(l.usage) } : e)
     if (l.type === 'result' && turno) {
       const t = turno; turno = null
       const fin = finDeTurno(l, t.cancelado)
@@ -183,6 +188,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
       ...(modelo ? ['--model', modelo] : []), ...(sesionId ? ['--resume', sesionId] : []),
       ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
     const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
+    cuenta.abrir(!!sesionId)
     hijo = h; resto = ''; modeloDelHijo = config.model ?? 'default'
     let errores = ''
     h.stdin?.on('error', () => {})

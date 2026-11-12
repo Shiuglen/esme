@@ -114,6 +114,17 @@ describe('resumen: el peso por tarea y por proveedor, y qué parte fue releer', 
       { proveedor: 'openrouter', llamadas: 1, tokens: 1_100, costeUSD: 0, peso: 1_500, releer: 0, nuevo: 1_000, cache: 0, respuesta: 500, conCache: false },
     ])
   })
+  it('cada tarea suma sus llamadas al modelo y lo releído en fichas, y guarda la base de su primera llamada', () => {
+    const r = new RegistroUso(arch())
+    r.anotar(tarea({ cacheLectura: 1_000, llamadas: 4, base: 61_384 }))
+    r.anotar(tarea({ ts: t0 + 1, cacheLectura: 9_000, llamadas: 6 }))
+    r.anotar(tarea({ ts: t0 + 2, tarea: 'bbb22222' }))   // un motor que no da ni llamadas ni base
+    const res = r.resumen({ desde: 0, hasta: t0 + 10, precio: () => undefined })
+    expect(res.porTarea.find((x) => x.tarea === 'aaa11111')).toMatchObject({ llamadas: 10, releidas: 10_000, base: 61_384 })
+    const sin = res.porTarea.find((x) => x.tarea === 'bbb22222')!
+    expect(sin).toMatchObject({ llamadas: 0, releidas: 0 }); expect(sin.base).toBeUndefined()
+  })
+
   it('de una tarea muy larga viajan a la ventana solo los últimos 60 turnos, pero cuenta todos', () => {
     const r = new RegistroUso(arch())
     for (let i = 0; i < 75; i++) r.anotar(tarea({ ts: t0 + i, cacheLectura: i }))
