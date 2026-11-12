@@ -25,9 +25,10 @@ import { SIN_SALIDA_MS } from './fallos'
 export type Gasto = Partial<Record<ClaseVentana, number>>
 
 /** Lo que se le supone a un turno cuando la tarea aún no midió ninguno. */
-export const TURNO: Record<ClaseVentana, number> = { '5h': 3, semana: 0.5, dia: 3, mes: 0.2, limite: 3 }
+// las peticiones gratis (50 al día en OpenRouter sin haber pagado): un turno de agente son varias, cada una un 2 %
+export const TURNO: Record<ClaseVentana, number> = { '5h': 3, semana: 0.5, dia: 3, mes: 0.2, limite: 3, gratis: 16 }
 /** Lo mínimo que se le supone aunque la medida diga menos: hay proveedores que redondean y un turno «de cero» no existe. */
-export const MINIMO: Record<ClaseVentana, number> = { '5h': 1, semana: 0.2, dia: 1, mes: 0.1, limite: 1 }
+export const MINIMO: Record<ClaseVentana, number> = { '5h': 1, semana: 0.2, dia: 1, mes: 0.1, limite: 1, gratis: 2 }
 /** El turno ha de caber con un cuarto de sobra: quedarse corto es un turno cortado a medias. */
 export const HOLGURA = 1.25
 /** Los turnos que se miran para saber lo que gasta uno. */
@@ -35,7 +36,7 @@ export const ULTIMOS = 3
 
 const DIA = 24 * 3600_000
 /** Lo que dura cada ventana: una lectura más vieja ya no habla de la ventana de ahora. */
-const DURA: Record<ClaseVentana, number> = { '5h': 5 * 3600_000, semana: 7 * DIA, dia: DIA, mes: 31 * DIA, limite: SIN_SALIDA_MS }
+const DURA: Record<ClaseVentana, number> = { '5h': 5 * 3600_000, semana: 7 * DIA, dia: DIA, mes: 31 * DIA, limite: SIN_SALIDA_MS, gratis: DIA }
 
 export type Aprieto = {
   clase: ClaseVentana
@@ -100,7 +101,7 @@ const casaDe = (id: string): string => (id.startsWith('clave:') ? fichaDeClave(i
 /** Nunca a otra cuenta del mismo proveedor: su programa oficial y su clave son la misma casa. */
 export const mismoProveedor = (a: string, b: string): boolean => casaDe(a) === casaDe(b)
 
-const NOMBRE: Record<ClaseVentana, string> = { '5h': 'su ventana de 5 horas', semana: 'su semana', dia: 'su día', mes: 'su mes', limite: 'su límite' }
+const NOMBRE: Record<ClaseVentana, string> = { '5h': 'su ventana de 5 horas', semana: 'su semana', dia: 'su día', mes: 'su mes', limite: 'su límite', gratis: 'sus peticiones gratis de hoy' }
 const numero = (x: number) => String(decima(x)).replace('.', ',')
 
 /** «a las 17:00» si es en menos de un día; si no, «el domingo a las 13:00». `zona`: solo para las pruebas. */

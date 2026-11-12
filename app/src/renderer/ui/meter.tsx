@@ -20,14 +20,15 @@ function useLlegada(): boolean {
 }
 
 /** La barra. `dicho` es lo que oye un lector de pantalla y lo que se lee cuando no queda nada («agotada») o no hay dato. */
-export function Medidor({ valor, etiqueta, dicho, tono = 'normal', className }: { valor: number; etiqueta: string; dicho: string; tono?: TonoMedidor; className?: string }) {
+/** `cifra`: lo que queda dicho en su unidad («quedan 37 de 50», «quedan 12,80 US$ de 20,00 US$») en vez del porcentaje. */
+export function Medidor({ valor, etiqueta, dicho, cifra, tono = 'normal', className }: { valor: number; etiqueta: string; dicho: string; cifra?: string; tono?: TonoMedidor; className?: string }) {
   const llegado = useLlegada()
   const queda = entre(valor)
   return (
     <Base.Root value={llegado ? queda : 0} aria-valuetext={dicho} className={cn('grid gap-1.5', className)}>
       <div className="flex h-[18px] items-center justify-between gap-3">
         <Base.Label className="text-[12px] whitespace-nowrap text-texto-3">{etiqueta}</Base.Label>
-        <span className="text-[12px] whitespace-nowrap tabular-nums text-texto-2">{queda > 0 ? <NumberFlow value={llegado ? queda : 0} prefix="queda " suffix=" %" locales="es-ES" /> : dicho}</span>
+        <span className="text-[12px] whitespace-nowrap tabular-nums text-texto-2">{queda > 0 ? cifra ?? <NumberFlow value={llegado ? queda : 0} prefix="queda " suffix=" %" locales="es-ES" /> : dicho}</span>
       </div>
       <Base.Track className={cn('h-1 overflow-hidden rounded-full', tono === 'peligro' && queda <= 0 ? 'bg-peligro/40' : 'bg-linea-fuerte')}>
         <Base.Indicator className={cn('h-full rounded-full transition-[width] duration-700 ease-out', RELLENO[tono])} />

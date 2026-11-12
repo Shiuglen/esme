@@ -160,6 +160,19 @@ describe('lo que queda de tu plan', () => {
     expect('extra' in lecturaValida({ ventanas: [], leido: 9, fuente: 'Claude Code', extra: 'todo' })!).toBe(false)
     expect(lecturaValida('x')).toBeNull()
   })
+  it('lo gastado con una clave y las peticiones gratis también se guardan, con su forma', () => {
+    const l = { ventanas: [{ clase: 'gratis', usado: 26, renueva: 5, agotada: false, de: 50 }], leido: 9, fuente: 'OpenRouter', gasto: { dia: 0.42, mes: 7.25 } }
+    expect(lecturaValida(l)).toEqual(l)
+    expect(lecturaValida({ ...l, gasto: { dia: -1, mes: 'mucho' } })!.gasto).toBeUndefined()
+    expect(lecturaValida({ ...l, ventanas: [{ clase: 'gratis', usado: 26, renueva: 5, agotada: false, de: -3 }] })!.ventanas[0].de).toBeUndefined()
+  })
+  it('lo gastado se cuenta por días UTC: el de ayer ya no dice nada de hoy; al fundir, queda el más nuevo', () => {
+    const l: Lectura = { ventanas: [], leido: Date.UTC(2026, 10, 12, 23, 0), fuente: 'OpenRouter', gasto: { dia: 0.42, mes: 7 } }
+    expect(alDia(l, Date.UTC(2026, 10, 12, 23, 59)).gasto).toEqual({ dia: 0.42, mes: 7 })
+    expect(alDia(l, Date.UTC(2026, 10, 13, 0, 1)).gasto).toBeUndefined()
+    expect(fundir(l, { ventanas: [], leido: l.leido + 1, fuente: 'OpenRouter', gasto: { dia: 0.5 } }).gasto).toEqual({ dia: 0.5 })
+    expect(fundir(l, { ventanas: [], leido: l.leido + 1, fuente: 'OpenRouter' }).gasto).toEqual({ dia: 0.42, mes: 7 })
+  })
 })
 
 describe('el panel', () => {
@@ -182,6 +195,21 @@ describe('el panel', () => {
     expect(de(hechos({ motores, sesion: { 'claude-code': true } }), 'claude').conexiones[0].estado).toBe('lista')
     expect(de(hechos({ motores, sesion: { 'claude-code': false } }), 'claude').conexiones[0].estado).toBe('entrar')
     expect(de(hechos({ motores, sesion: { 'claude-code': null } }), 'claude').conexiones[0].estado).toBe('sin-comprobar')
+  })
+  it('una clave que se paga por uso lleva lo que su proveedor dice de ella: leerla ya prueba que vale, y su tope agotado corta', () => {
+    const claves = [{ id: 'openrouter', nombre: 'OpenRouter', guardada: true, estado: 'sin-comprobar' as const }]
+    const tope = (agotada: boolean) => ({ 'clave:openrouter': { ventanas: [{ clase: 'dia' as const, usado: agotada ? 100 : 40, renueva: AHORA + 2 * H, agotada }], leido: AHORA - 60_000, fuente: 'OpenRouter', gasto: { dia: 0.42 } } })
+    expect(de(hechos({ claves }), 'clave:openrouter').conexiones[0].estado).toBe('sin-comprobar')
+    const lista = de(hechos({ claves, lecturas: tope(false) }), 'clave:openrouter').conexiones[0]
+    expect(lista).toMatchObject({ via: 'clave', estado: 'lista', lectura: { fuente: 'OpenRouter', gasto: { dia: 0.42 } } })
+    expect(de(hechos({ claves, lecturas: tope(true) }), 'clave:openrouter').conexiones[0]).toMatchObject({ estado: 'sin-cuota', hasta: AHORA + 2 * H })
+    // la clave rechazada sigue rechazada: una lectura vieja no la arregla
+    expect(de(hechos({ claves: [{ ...claves[0], estado: 'rechazada' }], lecturas: tope(false) }), 'clave:openrouter').conexiones[0].estado).toBe('rechazada')
+    // y una lectura de su programa no se cuela en la clave del mismo proveedor
+    const anthropic = [{ id: 'anthropic', nombre: 'Anthropic', guardada: true, estado: 'comprobada' as const }]
+    const plan = { claude: { ventanas: [{ clase: '5h' as const, usado: 100, renueva: AHORA + H, agotada: true }], leido: AHORA, fuente: 'Claude Code' } }
+    expect(de(hechos({ claves: anthropic, lecturas: plan }), 'claude').conexiones.find((c) => c.via === 'clave')).toMatchObject({ estado: 'lista' })
+    expect(de(hechos({ claves: anthropic, lecturas: plan }), 'claude').conexiones.find((c) => c.via === 'clave')!.lectura).toBeUndefined()
   })
   it('una ventana agotada deja la conexión sin cuota hasta su renovación, y al renovarse vuelve sola', () => {
     const lecturas = { chatgpt: { ventanas: [{ clase: '5h' as const, usado: 100, renueva: AHORA + 2 * H, agotada: true }], leido: AHORA - H, fuente: 'Codex' } }
