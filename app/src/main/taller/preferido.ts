@@ -1,5 +1,6 @@
 // El agente al que va un encargo cuando nadie elige (la conversación, Oficio, el lanzador, la agenda, los proyectos).
 import { cuentaComoFallo, motorSinSalida, SIN_SALIDA_MS } from './fallos'
+import { esPlanPagado, sitio, type PlanDe } from './reparto'
 import { SUSCRIPCION } from './suscripcion'
 
 /** Tu suscripción si se puede usar; si no, el que más tareas dejó listas DE LOS QUE SIGUEN INSTALADOS: uno que desinstalaste no puede trabajar, por buena que sea
@@ -19,13 +20,18 @@ function suscripcionUsable(id: string, tareas: readonly TareaVista[], ahora: num
   return fallos <= listas
 }
 
-export function preferidoDe(tareas: readonly TareaVista[], motores: readonly { id: string; instalado: boolean; cumplimiento?: string }[], ahora = Date.now()): string | null {
+/** `plan`: lo que el programa de cada motor dijo de su plan (taller/reparto.ts). Sin él, solo cuenta lo que pasó en tus tareas. */
+export function preferidoDe(tareas: readonly TareaVista[], motores: readonly { id: string; instalado: boolean; cumplimiento?: string }[], ahora = Date.now(), plan: PlanDe = () => undefined): string | null {
   const instalados = motores.filter((m) => m.instalado && m.cumplimiento !== 'requiere-aprobacion').map((m) => m.id)
-  // tu suscripción va primero (8-nov): ya está pagada
-  const suscripcion = instalados.find((id) => SUSCRIPCION.has(id) && suscripcionUsable(id, tareas, ahora))
-  if (suscripcion) return suscripcion
   const cuenta = new Map<string, number>()
   for (const x of tareas) if (x.estado === 'lista' && instalados.includes(x.motor)) cuenta.set(x.motor, (cuenta.get(x.motor) ?? 0) + 1)
-  const mejor = [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0]
-  return mejor ?? instalados[0] ?? null
+  const masListas = (ids: readonly string[]) => [...cuenta].filter(([id]) => ids.includes(id)).sort((a, b) => b[1] - a[1])[0]?.[0]
+  // lo ya pagado va primero (8-nov), si le cabe el trabajo (12-nov): tu suscripción de Claude y, después, tus otros planes
+  const planes = instalados.filter((id) => esPlanPagado(id, plan(id)) && suscripcionUsable(id, tareas, ahora))
+    .sort((a, b) => Number(SUSCRIPCION.has(b)) - Number(SUSCRIPCION.has(a)) || (cuenta.get(b) ?? 0) - (cuenta.get(a) ?? 0))
+  const pagado = planes.find((id) => sitio(plan(id), ahora) !== false)
+  if (pagado) return pagado
+  // sin plan con sitio, el que más acierta de los que no se sabe que estén sin sitio; si nadie tiene, tu plan de todos modos
+  const libres = instalados.filter((id) => sitio(plan(id), ahora) !== false)
+  return masListas(libres) ?? libres[0] ?? planes[0] ?? masListas(instalados) ?? instalados[0] ?? null
 }
