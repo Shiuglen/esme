@@ -14,6 +14,7 @@ import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
 import { PLANTILLAS_APARCADAS } from '../v1/plantillas-aparcadas'
 import { SIN_MOTOR_TALLER } from '../../main/donde-claves'
+import { avisoDeRelevo, OPCION_RELEVO } from '../../main/taller/relevo-contexto'
 
 const AHORA = Date.now(), MIN = 60_000
 const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTaller => ({
@@ -30,7 +31,7 @@ const TAREAS: TareaTaller[] = [
   t({ id: 'n', titulo: 'Plan de la mudanza del despacho', estado: 'lista', fin: AHORA - 30 * MIN, copia: { id: 'cn', ruta: '/copias/cn', rama: null, base: 'x', repo: null, destino: null },
     cambios: { ficheros: 2, mas: 64, menos: 0, lista: [{ ruta: 'plan-mudanza.md', mas: 52, menos: 0, binario: false }, { ruta: 'cajas.csv', mas: 12, menos: 0, binario: false }] } }),
   t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN }),
-  t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
+  t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, opciones: [{ ...OPCION_RELEVO, actual: 'auto' }], cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
   t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
 ]
 const MOTORES = [{ id: 'esme', nombre: 'Esme', instalado: true }, { id: 'qwen-code', nombre: 'Qwen Code', instalado: true }, { id: 'gemini', nombre: 'Gemini CLI', instalado: true },
@@ -55,6 +56,14 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'usuario', clave: 'u', texto: 'Haz un plan para mudar el despacho en dos semanas, con una lista de cajas por sala.' },
   { tipo: 'texto', clave: 't1', texto: 'Hecho: el plan va en **plan-mudanza.md**, por días, y la lista de cajas por sala en **cajas.csv**. La semana 1 es archivo y biblioteca; la 2, despachos y servidores.' },
   { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 41_000 },
+], d: [   // retomada tres horas después: siguió en una conversación nueva, con una nota (?pieza=oficio&abrir=d)
+  { tipo: 'usuario', clave: 'u', texto: 'Revisa el recurso de Ortega antes de presentarlo.' },
+  { tipo: 'texto', clave: 't1', texto: 'Revisado: corregí las dos citas del fundamento tercero y unifiqué las fechas.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 318_000 },
+  { tipo: 'usuario', clave: 'u2', texto: 'Añade al final la petición de costas.' },
+  { tipo: 'relevo-contexto', clave: 'r', texto: avisoDeRelevo('fria', 182_340, 185) },
+  { tipo: 'texto', clave: 't2', texto: 'Añadida: la petición de costas va como otrosí, con el artículo 394 de la LEC.' },
+  { tipo: 'fin', clave: 'f2', motivo: 'end_turn', ms: 46_000 },
 ] }
 
 const PROPUESTA_SIMULADA = JSON.stringify({
@@ -103,6 +112,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
       <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}} onOlvidarAprendido={async () => {}}
+        onConfigurar={async (id, opcion, valor) => { await espera(); setTareas((v) => v.map((x) => x.id === id ? { ...x, opciones: x.opciones.map((o) => o.id === opcion ? { ...o, actual: valor } : o) } : x)) }}
         capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
         onProponer={async () => { await new Promise((r) => setTimeout(r, 300)); return '```json\n' + PROPUESTA_SIMULADA + '\n```' }}
         onPlantillaLocal={(l) => console.log('plantilla local', l.id)}

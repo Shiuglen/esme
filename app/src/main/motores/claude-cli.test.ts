@@ -79,8 +79,8 @@ describe('Claude Code tal cual', () => {
       const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: (e) => { if (e.tipo === 'uso') usos.push(e) }, alPedirPermiso: async () => 'si' })
       await s.preguntar('uno'); await s.preguntar('dos')
       expect(usos).toEqual([
-        { tipo: 'uso', entrada: 6, salida: 35, cacheLectura: 20_000, cacheEscritura: 20_900, modo: 'turno', llamadas: 2, base: 20_004 },
-        { tipo: 'uso', entrada: 6, salida: 35, cacheLectura: 60_500, cacheEscritura: 1_400, modo: 'turno', llamadas: 2 }])
+        { tipo: 'uso', entrada: 6, salida: 35, cacheLectura: 20_000, cacheEscritura: 20_900, modo: 'turno', llamadas: 2, base: 20_004, contexto: 20_902, cacheMin: 5 },
+        { tipo: 'uso', entrada: 6, salida: 35, cacheLectura: 60_500, cacheEscritura: 1_400, modo: 'turno', llamadas: 2, contexto: 31_402, cacheMin: 5 }])
       s.cerrar()
     }
   })

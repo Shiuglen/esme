@@ -29,7 +29,8 @@
 // **Dos cosas que ya no se adivinan.** Si el motor declara su idioma (Claude Code saca el turno de sus
 // propias llamadas: motores/claude-uso.ts), se le cree. Y un contador que baja justo al abrir una sesión
 // nueva no ha cambiado de idioma: ha vuelto a empezar. Antes ese bajón dejaba la tarea «por turno» para
-// siempre, y cada acumulado posterior se sumaba entero.
+// siempre, y cada acumulado posterior se sumaba entero. El motor propio declara «acumulado»: el suyo es de la sesión,
+// así que al abrir otra vuelve a empezar aunque el contador no baje.
 export type Reportado = { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number }
 export type Modo = 'acumulado' | 'turno'
 export type Estado = { anterior?: Reportado; modo?: Modo; reabierta?: boolean }
@@ -48,8 +49,10 @@ export function deltaDeUso(reportado: Reportado, estado: Estado | undefined, ven
   // fichas y sube o baja al azar: lo releído delata antes al motor que informa por turno.
   const bajo = !!prev && (rep.entrada < prev.entrada || CACHE.some((k) => rep[k] !== undefined && prev[k] !== undefined && rep[k]! < prev[k]!))
   let entrada: number
-  // sesión nueva y el contador bajó: volvió a empezar. Este informe va entero y el idioma no cambia.
-  const reinicio = !!estado?.reabierta && bajo && modo !== 'turno'
+  // Sesión nueva y el contador bajó: volvió a empezar. Este informe va entero y el idioma no cambia. Si el motor
+  // declara que su acumulado es de la sesión, no hace falta que baje: una sesión nueva empieza de cero (y su primera
+  // llamada puede leer más que toda la sesión anterior).
+  const reinicio = !!estado?.reabierta && modo !== 'turno' && (bajo || declarado === 'acumulado')
   if (modo === 'turno') entrada = rep.entrada
   else if (!prev || reinicio) entrada = rep.entrada
   else if (bajo) { modo = 'turno'; entrada = rep.entrada }                         // el contador bajó: va por turno
