@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { necesitaSesion } from '../taller/fallos'
-import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, tituloPermisoDe, traducirLinea } from './claude-cli'
+import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, MOCHILA_JUSTA, tituloPermisoDe, traducirLinea } from './claude-cli'
 import { MOTORES_ACP } from './acp-motores'
 import type { EventoMotor } from './sesion-acp'
 
@@ -92,7 +92,7 @@ describe('Claude Code tal cual', () => {
     expect(eventos).toContainEqual({ tipo: 'texto', texto: 'Hecho.' })
     expect(eventos).toContainEqual({ tipo: 'uso', entrada: 10, salida: 3, cacheLectura: 5 })
     // Sin --permission-prompt-tool stdio, Claude Code (2.1.319) deniega por su cuenta y nunca manda can_use_tool: la tarea acaba sin cambiar nada.
-    expect(f.lanzados[0]).toEqual([...ARGS_CLAUDE_CLI, '--permission-mode', 'default', '--permission-prompt-tool', 'stdio'])
+    expect(f.lanzados[0]).toEqual([...ARGS_CLAUDE_CLI, '--permission-mode', 'default', '--permission-prompt-tool', 'stdio', ...MOCHILA_JUSTA])
     s.cerrar()
   })
 
@@ -146,6 +146,41 @@ describe('Claude Code tal cual', () => {
     await s.preguntar('dos')
     expect(f.lanzados).toHaveLength(2)
     expect(f.lanzados[1]).toEqual(expect.arrayContaining(['--model', 'opus', '--resume', 'ses-1', '--permission-prompt-tool', 'stdio']))
+    s.cerrar()
+  })
+
+  it('la mochila justa: Claude se abre con la mente de Esme y sin los conectores, las skills ni los subagentes de la cuenta', async () => {
+    // Medido el 12-nov en el portátil de operador (docs/resultados/2026-11-12-mochila.md): la primera llamada de una tarea
+    // pasa de 77.434 fichas a 17.863. Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
+    expect(MOCHILA_JUSTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Workflow'])
+    const f = falso(turnoConBash)
+    const eventos: EventoMotor[] = []
+    const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, mcp: { nombre: 'esme', url: 'http://127.0.0.1:1/mcp', token: 'secreto' },
+      alEvento: (e) => eventos.push(e), alPedirPermiso: async () => 'si' })
+    await s.preguntar('x')
+    const args = f.lanzados[0]
+    expect(args).toEqual(expect.arrayContaining(MOCHILA_JUSTA))
+    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Agent,Workflow')
+    expect(args.indexOf('--mcp-config')).toBeGreaterThan(args.indexOf('--strict-mcp-config'))   // la mente sí entra
+    const opciones = eventos.filter((e) => e.tipo === 'opciones').at(-1) as Extract<EventoMotor, { tipo: 'opciones' }>
+    expect(opciones.opciones.map((o) => [o.id, o.actual])).toEqual([['model', 'default'], ['mochila', 'justa']])
+    s.cerrar()
+  })
+
+  it('la mochila completa se abre con todo lo de la persona, y cambiarla reabre la misma conversación', async () => {
+    const f = falso(turnoConBash)
+    const eventos: EventoMotor[] = []
+    const s = await abrirSesionClaudeCli({ ...base, config: { mochila: 'completa' }, lanzar: f.lanzar, alEvento: (e) => eventos.push(e), alPedirPermiso: async () => 'si' })
+    await s.preguntar('uno')
+    expect(f.lanzados[0]).toEqual([...ARGS_CLAUDE_CLI, '--permission-mode', 'default', '--permission-prompt-tool', 'stdio'])
+    await s.preguntar('dos')
+    expect(f.lanzados).toHaveLength(1)          // sin cambios no se reabre
+    await s.configurar('mochila', 'justa')
+    await s.preguntar('tres')
+    expect(f.lanzados).toHaveLength(2)
+    expect(f.lanzados[1]).toEqual(expect.arrayContaining([...MOCHILA_JUSTA, '--resume', 'ses-1']))
+    const ultima = eventos.filter((e) => e.tipo === 'opciones').at(-1) as Extract<EventoMotor, { tipo: 'opciones' }>
+    expect(ultima.opciones.find((o) => o.id === 'mochila')?.actual).toBe('justa')
     s.cerrar()
   })
 
