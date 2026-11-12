@@ -2,7 +2,8 @@
 // trabaja. Esme no pregunta a nadie ni toca tu sesión: solo guarda estos números. Puro.
 //
 // - Claude Code escribe `rate_limit_event` en su salida (code.claude.com/docs/en/agent-sdk/typescript, SDKRateLimitEvent):
-//   estado, cuándo se renueva y, a veces, cuánto llevas.
+//   estado, cuándo se renueva y, a veces, cuánto llevas. Con una cuenta de verdad (2.1.319, 12-nov-2026) trae además
+//   `unifiedWindows`: la ventana de 5 h y la de la semana, cada una con su fracción gastada y su hora.
 // - Codex apunta `rate_limits` en cada `token_count` de sus sesiones (openai/codex, protocol.rs, RateLimitSnapshot):
 //   dos ventanas con su porcentaje, su duración y su hora de renovación.
 import type { ClaseVentana } from './fichas'
@@ -37,18 +38,43 @@ function claseDeTipo(tipo: unknown): ClaseVentana {
   return 'limite'
 }
 
-/** Una línea de la salida de Claude Code. null si no es un aviso de límite. */
+const ESTADOS_CLAUDE: readonly unknown[] = ['allowed', 'allowed_warning', 'rejected']
+
+/** Una ventana tal como la cuenta Claude Code: su estado, lo gastado y su hora. null si no tiene esa forma. */
+function ventanaDeClaude(tipo: unknown, v: Record<string, unknown> | null): Ventana | null {
+  if (!v || !ESTADOS_CLAUDE.includes(v.status)) return null
+  const agotada = v.status === 'rejected'
+  // `utilization` es una fracción (0,39 = 39 %): visto con una cuenta de verdad el 12-nov-2026. Algo por encima de 1 es
+  // haberse pasado del tope; solo un número grande (más de 2) se toma como un porcentaje que ya viniera hecho.
+  const u = num(v.utilization)
+  return { clase: claseDeTipo(tipo), usado: agotada ? 100 : u === null ? null : tope(u <= 2 ? u * 100 : u), renueva: aMs(v.resetsAt), agotada }
+}
+
+/** De dos lecturas de la misma clase de ventana, la que más aprieta; la hora, de la que la traiga. */
+function masApretada(a: Ventana, b: Ventana): Ventana {
+  const gana = Number(b.agotada) - Number(a.agotada) || (b.usado ?? -1) - (a.usado ?? -1)
+  const [x, y] = gana > 0 ? [b, a] : [a, b]
+  return { ...x, renueva: x.renueva ?? y.renueva }
+}
+
+/** Una línea de la salida de Claude Code. null si no es un aviso de límite.
+ *  El aviso nombra una ventana (la documentada: estado, hora y a veces lo gastado). Claude Code 2.1.319 trae además todas
+ *  juntas en `unifiedWindows`, cada una con lo suyo: así en cada turno se sabe la de 5 h y la de la semana. */
 export function deClaude(linea: unknown, ahora: number): Lectura | null {
   const l = obj(linea)
   const info = obj(l?.rate_limit_info)
   if (l?.type !== 'rate_limit_event' || !info) return null
-  const estado = info.status
-  if (estado !== 'allowed' && estado !== 'allowed_warning' && estado !== 'rejected') return null
-  const agotada = estado === 'rejected'
-  // `utilization` es una fracción (0,91 = 91 %). Si un día llegara ya en porcentaje, pasa de 1 y se deja como viene.
-  const u = num(info.utilization)
-  const usado = agotada ? 100 : u === null ? null : tope(u <= 1 ? u * 100 : u)
-  return { ventanas: [{ clase: claseDeTipo(info.rateLimitType), usado, renueva: aMs(info.resetsAt), agotada }], leido: ahora, fuente: 'Claude Code' }
+  const nombrada = ventanaDeClaude(info.rateLimitType, info)
+  if (!nombrada) return null
+  const porClase = new Map<ClaseVentana, Ventana>([[nombrada.clase, nombrada]])
+  for (const [tipo, bruta] of Object.entries(obj(info.unifiedWindows) ?? {})) {
+    const v = ventanaDeClaude(tipo, obj(bruta))
+    if (v) porClase.set(v.clase, porClase.has(v.clase) ? masApretada(porClase.get(v.clase)!, v) : v)
+  }
+  // una ventana de la que no se sabe nada sobra si hay otras que sí dicen algo
+  const todas = [...porClase.values()]
+  const conDato = todas.filter((v) => v.agotada || v.usado !== null || v.renueva !== null)
+  return { ventanas: conDato.length ? conDato : todas, leido: ahora, fuente: 'Claude Code' }
 }
 
 function claseDeMinutos(m: number | null): ClaseVentana {
