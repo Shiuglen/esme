@@ -9,7 +9,7 @@
 // buscador su `Command` (cmdk), los botones su `Button`; el anillo y la barra son el `Meter` de Base UI, las cifras
 // ruedan con NumberFlow, el detalle es el `Collapsible` de Radix y las filas se deslizan a su grupo con Motion. Los iconos
 // de marca son de @lobehub/icons-static-svg y los de interfaz de lucide. En reposo no se mueve nada.
-import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleDashed, Clock, Hourglass, KeyRound, Plus, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleDashed, Clock, Coins, Hourglass, KeyRound, Plus, X } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Conexion, Tarjeta } from '../../main/conexiones/componer'
@@ -28,7 +28,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Medidor, MedidorAnillo } from '../ui/meter'
 import { Skeleton } from '../ui/skeleton'
 import { haceCuanto } from '../v1/asuntos'
-import { anilloDe, avisoDeRitmo, enGrupos, filas, fraseDe, pasoDe, porConectar, sigueA, type Fila } from './conexiones-orden'
+import { anilloDe, avisoDeExtra, avisoDeRitmo, enGrupos, extraDelDetalle, filas, fraseDe, pasoDe, porConectar, sigueA, type Fila } from './conexiones-orden'
 import { ESTADO, formaDicha, formasDichas, leidaDicha, nombreVentana, renuevaDicho, ritmoDicho, ventanaCorta, ventanaDicha, viaDicha } from './conexiones-texto'
 
 /** A qué se conecta: un programa oficial (el primero instalado, o el primero que se pueda instalar) o una clave. */
@@ -94,6 +94,8 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
   const ventanas = c.lectura?.ventanas ?? []
   const medidas = ventanas.filter((v) => v.usado !== null || v.agotada)
   const soloHora = ventanas.find((v) => v.usado === null && !v.agotada && v.renueva)
+  const frase = fraseDe(c, ahora, zona, sigue)
+  const extra = extraDelDetalle(c, frase)
   const paso = conectar ? pasoDe(c) : null
   const sumar = conectar && !formulario ? t.conexiones.filter((x) => x.estado === 'sin-conectar') : []
   const verUso = c.via === 'programa' ? t.gestionar : undefined
@@ -112,7 +114,7 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
               <Badge variant="outline" className="border-linea font-normal text-texto-2">{formaDicha(c.forma)}</Badge>
               {c.lectura?.plan && <Badge variant="secondary" className="font-normal text-texto-2 capitalize">{c.lectura.plan}</Badge>}
             </ItemTitle>
-            <ItemDescription className="line-clamp-2 text-[12.5px] text-pretty text-texto-3">{fraseDe(c, ahora, zona, sigue)}</ItemDescription>
+            <ItemDescription className="line-clamp-2 text-[12.5px] text-pretty text-texto-3">{frase}</ItemDescription>
           </ItemContent>
           {/* a lo estrecho no caben las barras: queda el anillo y, en palabras, lo que dice */}
           {!abierta && medidas.length > 0 && <span className={cn('shrink-0 text-[12.5px] tabular-nums @[700px]/fila:hidden', anillo.tono === 'normal' ? 'text-texto-2' : TINTA[anillo.tono])}>{anillo.dicho}</span>}
@@ -137,6 +139,7 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
                     {ritmo && <span className={cn('flex items-center gap-1.5 text-[12px]', ritmo.tono === 'atencion' ? 'text-texto-2' : 'text-texto-3')}>{ritmo.tono === 'atencion' && <Hourglass className="size-3 shrink-0 text-atencion" strokeWidth={2.25} aria-hidden />}{ritmo.texto}</span>}
                   </div>) })}
               </div>)}
+            {extra && <p className={cn('m-0 flex items-center gap-1.5 text-[12.5px]', extra.tono === 'atencion' ? 'text-texto-2' : 'text-texto-3')}>{extra.tono === 'atencion' && <Coins className="size-3.5 shrink-0 text-atencion" strokeWidth={2.25} aria-hidden />}{extra.texto}</p>}
             {soloHora && <p className="m-0 text-[12.5px] text-texto-2">{nombreVentana(soloHora.clase)}: {renuevaDicho(soloHora.renueva, ahora, zona)?.replace(' · ', ', ') ?? 'sin dato'}.</p>}
             {formulario && conectar && <div className={CAJA}>{conectar(destinoDe(t, formulario), alTerminar)}</div>}
             {(c.lectura || verUso || sumar.length > 0) && (
@@ -258,7 +261,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = 
   const todas = filas(tarjetas), grupos = enGrupos(todas)
   // la frase cuenta lo mismo que los grupos: conexiones, no proveedores
   const listas = todas.filter((f) => f.grupo === 'trabajan').length
-  const ritmo = avisoDeRitmo(todas, ahora, zona)
+  const ritmo = avisoDeRitmo(todas, ahora, zona), extra = avisoDeExtra(todas)
   // quién sigue a la que se agotó: lo mismo que dice su fila
   const pausada = todas.find((f) => f.grupo === 'pausa'), relevo = pausada ? sigueA(pausada, todas) : null
   return (
@@ -270,7 +273,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = 
             <p className="m-0 max-w-[70ch] text-[13.5px] text-pretty text-texto-2">
               {todas.length === 0
                 ? 'Conecta lo que ya pagas. Tu suscripción entra por el programa oficial de su proveedor, con tu inicio de sesión: Esme nunca ve ni guarda tu sesión.'
-                : <>{listas === todas.length ? (listas === 1 ? 'Tu conexión puede trabajar ahora.' : `Tus ${listas} conexiones pueden trabajar ahora.`) : `${listas} de ${todas.length} pueden trabajar ahora.`}{r.agotadas.length ? ` ${r.agotadas.join(' y ')} se quedó sin cuota${relevo ? `: sigue ${relevo}` : ''}.` : ritmo ? ` ${ritmo}` : todas.length > 1 ? ' Si una se agota, tu trabajo sigue con la siguiente.' : ' Con otra más, tu trabajo sigue cuando esta se agote.'}</>}
+                : <>{listas === todas.length ? (listas === 1 ? 'Tu conexión puede trabajar ahora.' : `Tus ${listas} conexiones pueden trabajar ahora.`) : `${listas} de ${todas.length} pueden trabajar ahora.`}{r.agotadas.length ? ` ${r.agotadas.join(' y ')} se quedó sin cuota${relevo ? `: sigue ${relevo}` : ''}.${extra ? ` ${extra}` : ''}` : extra ? ` ${extra}` : ritmo ? ` ${ritmo}` : todas.length > 1 ? ' Si una se agota, tu trabajo sigue con la siguiente.' : ' Con otra más, tu trabajo sigue cuando esta se agote.'}</>}
             </p>
           </div>)}
         {grupos.length > 0 && (

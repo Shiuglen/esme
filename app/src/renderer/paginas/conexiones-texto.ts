@@ -2,7 +2,7 @@
 import type { ClaseVentana, Forma, Puerta } from '../../main/conexiones/fichas'
 import type { EstadoConexion } from '../../main/conexiones/componer'
 import type { Ritmo } from '../../main/conexiones/ritmo'
-import type { Ventana } from '../../main/conexiones/ventanas'
+import type { UsoExtra, Ventana } from '../../main/conexiones/ventanas'
 import { aLaHora, durante, enCuanto } from '../lib/plazo'
 
 export type Tono = 'normal' | 'atencion' | 'peligro'
@@ -46,6 +46,13 @@ export function ventanaDicha(v: Ventana): { queda: number | null; dicho: string;
 
 /** Por debajo de esto, llegar es llegar justo: la cuenta es lineal y no da para presumir de margen. */
 const SOBRA_JUSTA = 5
+
+/** El uso extra, en palabras. null: cerrado o no se sabe, y entonces no hay nada que contar. */
+export function extraDicho(extra: UsoExtra | undefined): { texto: string; tono: Tono } | null {
+  if (extra === 'gastando') return { texto: 'Está gastando uso extra, que se paga aparte de tu plan.', tono: 'atencion' }
+  if (extra === 'activado') return { texto: 'Tiene el uso extra activado: si se acaba tu plan, sigue y se cobra aparte.', tono: 'normal' }
+  return null
+}
 
 /** El ritmo de una ventana, en palabras: si a este paso llegas a la renovación (y con cuánto) o cuándo tocas el tope. */
 export function ritmoDicho(r: Ritmo, ahora: number, zona?: string): { texto: string; tono: Tono } {
