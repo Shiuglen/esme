@@ -84,6 +84,13 @@ describe('el panel de conexiones', () => {
     expect(html).toMatch(/Ver los \d+ que faltan/)
     expect(veces(html, 'role="listitem"')).toBe(0)
   })
+  it('a la lista de lo que falta se llega con el teclado: por el buscador, y sin él, por la lista misma', () => {
+    const raiz = (html: string) => html.match(/<div[^>]*cmdk-root=""[^>]*>/)?.[0] ?? ''
+    expect(raiz(pinta({ motores: [], claves: [], lecturas: {}, sesion: {}, buenas: {} }, { compacto: true }))).toContain('tabindex="0"')
+    expect(raiz(pinta())).toContain('tabindex="-1"')
+    // en reposo no hay nada marcado: lo marca quien entra, con el foco o con el puntero
+    expect(pinta()).not.toContain('data-selected="true"')
+  })
   it('habla de proveedores y de lo que pagas, nunca de programas de terminal', () => {
     const texto = pinta().replace(/<[^>]+>/g, ' ')
     expect(texto).not.toMatch(/\bCLI\b|\bmotor(es)?\b|terminal/i)

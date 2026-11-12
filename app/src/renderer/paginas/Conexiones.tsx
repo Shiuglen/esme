@@ -11,7 +11,7 @@
 // de marca son de @lobehub/icons-static-svg y los de interfaz de lucide. En reposo no se mueve nada.
 import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleDashed, Clock, KeyRound, Plus, X } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Conexion, Tarjeta } from '../../main/conexiones/componer'
 import { paraEmpezar, resumen } from '../../main/conexiones/componer'
 import type { Puerta } from '../../main/conexiones/fichas'
@@ -198,6 +198,10 @@ function ConectarTarjeta({ t, volver, conectar, alTerminar }: { t: Tarjeta; volv
 function Sumar({ tarjetas, compacto, conectar, alTerminar }: { tarjetas: readonly Tarjeta[]; compacto: boolean; conectar?: Conectar; alTerminar(): void }) {
   const [elegida, setElegida] = useState<string | null>(null)
   const [todas, setTodas] = useState(!compacto)
+  // Nada marcado hasta que alguien entra en la lista (con el foco o con el puntero). cmdk marca solo su primer elemento
+  // y lo trae a la vista: al pintarse el panel, eso movía la página sin que nadie lo pidiera.
+  const lista = useRef<HTMLDivElement>(null)
+  const [marcada, setMarcada] = useState('')
   const titulo = useId()
   const resto = tarjetas.filter((t) => !t.conectada)
   // la elegida deja de faltar en cuanto se conecta: entonces vuelve la lista sola
@@ -218,7 +222,11 @@ function Sumar({ tarjetas, compacto, conectar, alTerminar }: { tarjetas: readonl
           </motion.div>
         ) : (
           <motion.div key="lista" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
-            <Command label="Proveedores por conectar" className="h-auto rounded-3 border border-linea bg-s1/50 [&_[data-slot=command-input-wrapper]]:border-linea [&:not(:focus-within)_[data-slot=command-item][data-selected=true]]:bg-transparent">
+            <Command ref={lista} label="Proveedores por conectar" tabIndex={todas ? -1 : 0}
+              value={marcada} onValueChange={(v) => { if (lista.current?.matches(':focus-within, :hover')) setMarcada(v) }}
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMarcada('') }}
+              onPointerLeave={(e) => { if (!e.currentTarget.matches(':focus-within')) setMarcada('') }}
+              className="h-auto rounded-3 border border-linea bg-s1/50 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_[data-slot=command-input-wrapper]]:border-linea">
               {todas && <CommandInput placeholder="Busca un proveedor" aria-label="Busca un proveedor" />}
               <CommandList className={cn(!todas && 'max-h-none', todas && 'max-h-[296px]')}>
                 <CommandEmpty className="px-3 py-5 text-center text-[13px] text-texto-3">Ninguno con ese nombre. Si te da una clave de API, pégala en «Tus claves».</CommandEmpty>
