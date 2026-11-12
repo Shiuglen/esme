@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { necesitaSesion } from '../taller/fallos'
-import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, MOCHILA_JUSTA, tituloPermisoDe, traducirLinea } from './claude-cli'
+import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, FUERA_DE_LA_TAREA, MOCHILA_JUSTA, probarCuentaMotor, SIN_HERRAMIENTAS, tituloPermisoDe, traducirLinea } from './claude-cli'
 import { MOTORES_ACP } from './acp-motores'
 import type { EventoMotor } from './sesion-acp'
 
@@ -175,10 +175,10 @@ describe('Claude Code tal cual', () => {
     s.cerrar()
   })
 
-  it('la mochila justa: Claude se abre con la mente de Esme y sin los conectores, las skills ni los subagentes de la cuenta', async () => {
-    // Medido el 12-nov en el portátil de operador (docs/resultados/2026-11-12-mochila.md): la primera llamada de una tarea
-    // pasa de 61.384 fichas a 19.765. Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
-    expect(MOCHILA_JUSTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Workflow'])
+  it('la mochila justa: Claude se abre con la mente de Esme y sin los conectores, las skills ni lo que la tarea no puede usar', async () => {
+    // Medido en el portátil de operador: docs/resultados/2026-11-12-mochila.md y 2026-11-12-herramientas-justas.md.
+    // Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
+    expect(MOCHILA_JUSTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')])
     const f = falso(turnoConBash)
     const eventos: EventoMotor[] = []
     const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, mcp: { nombre: 'esme', url: 'http://127.0.0.1:1/mcp', token: 'secreto' },
@@ -186,10 +186,33 @@ describe('Claude Code tal cual', () => {
     await s.preguntar('x')
     const args = f.lanzados[0]
     expect(args).toEqual(expect.arrayContaining(MOCHILA_JUSTA))
-    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Agent,Workflow')
+    expect(args).not.toContain('--tools')   // una tarea quita lo que sobra; no enumera lo que puede usar
     expect(args.indexOf('--mcp-config')).toBeGreaterThan(args.indexOf('--strict-mcp-config'))   // la mente sí entra
     const opciones = eventos.filter((e) => e.tipo === 'opciones').at(-1) as Extract<EventoMotor, { tipo: 'opciones' }>
     expect(opciones.opciones.map((o) => [o.id, o.actual])).toEqual([['model', 'default'], ['mochila', 'justa']])
+    s.cerrar()
+  })
+
+  it('fuera de la tarea queda lo que el Taller no puede atender, y nada de lo que hace el trabajo', () => {
+    // subagentes y flujos; preguntas que Esme contestaría con un sí; trabajo para después; otro árbol; el modo plan; avisos fuera
+    expect(FUERA_DE_LA_TAREA).toEqual(['Agent', 'Workflow', 'AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'EnterPlanMode', 'ExitPlanMode',
+      'EnterWorktree', 'ExitWorktree', 'Monitor', 'PushNotification', 'ScheduleWakeup', 'SendMessage'])
+    // leer, escribir, ejecutar, buscar, la red, los cuadernos, parar lo que corre de fondo y cargar las herramientas de la mente
+    for (const hace of ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TaskStop', 'ToolSearch']) expect(FUERA_DE_LA_TAREA).not.toContain(hace)
+    expect(FUERA_DE_LA_TAREA.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true)   // nombres enteros: ni patrones ni conectores
+  })
+
+  it('la prueba de cuenta solo quiere una respuesta: se abre sin herramientas, diga lo que diga la mochila', async () => {
+    expect(SIN_HERRAMIENTAS).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--tools', ''])
+    const responde: Guion = (l, decir) => { if (l.type === 'user') decir({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 'ses-1', usage: { input_tokens: 1, output_tokens: 1 } }) }
+    const f = falso(responde)
+    await expect(probarCuentaMotor({ ...base, lanzar: f.lanzar })).resolves.toMatchObject({ estado: 'lista' })
+    expect(f.lanzados[0]).toEqual([...ARGS_CLAUDE_CLI, '--permission-mode', 'default', '--permission-prompt-tool', 'stdio', ...SIN_HERRAMIENTAS])
+    // y una tarea que pide la mochila completa no se queda sin herramientas por error
+    const g = falso(turnoConBash)
+    const s = await abrirSesionClaudeCli({ ...base, config: { mochila: 'completa' }, soloResponde: true, lanzar: g.lanzar, alEvento: () => {}, alPedirPermiso: async () => 'si' })
+    await s.preguntar('x')
+    expect(g.lanzados[0]).toEqual(expect.arrayContaining(SIN_HERRAMIENTAS))
     s.cerrar()
   })
 

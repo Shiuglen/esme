@@ -23,11 +23,29 @@ export const esClaudeCli = (comando: string, args: string[]): boolean =>
 const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
   { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
 
-/** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y deja fuera los conectores, las skills y
- *  los subagentes de la cuenta, que viajan enteros en cada llamada aunque la tarea no los use: en el portátil de operador, la
- *  primera llamada de una tarea baja de 61.384 fichas a 19.765 (docs/resultados/2026-11-12-mochila.md). Los ajustes, los
- *  ganchos y el CLAUDE.md de la persona se quedan. Con la completa, Claude Code se abre con todo lo suyo. */
-export const MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Workflow']
+/** Las herramientas de Claude Code que una tarea del Taller no puede usar bien, y que por eso no se cargan. Viajaban
+ *  enteras en cada llamada aunque nadie las llamara:
+ *  - `Agent` y `Workflow`: los subagentes y los flujos de la cuenta, lo que más pesa de todo.
+ *  - `AskUserQuestion`: Esme contesta cada permiso con un sí o un no, así que la pregunta salía «aprobada» y sin
+ *    respuesta. Sin ella, el modelo pregunta en su texto y la persona le contesta en el turno siguiente.
+ *  - `CronCreate`, `CronDelete`, `CronList`, `ScheduleWakeup` y `Monitor`: dejan trabajo para después, y lo que Claude
+ *    Code empieza por su cuenta cae fuera de los turnos que el Taller cuenta, enseña y deja aplicar.
+ *  - `EnterWorktree` y `ExitWorktree`: la tarea ya trabaja en una copia aislada; otro árbol se lleva los cambios adonde
+ *    el Taller no mira.
+ *  - `EnterPlanMode` y `ExitPlanMode`: paran la tarea a esperar un visto bueno que llega como un permiso más.
+ *  - `PushNotification` y `SendMessage`: avisan fuera de Esme.
+ *  Es una lista de lo que sobra y no de lo que se permite: si el binario renombra una herramienta, lo peor que pasa es
+ *  que vuelve a cargarla. Con una lista de permitidas, la tarea se quedaría sin ella y nadie lo vería. */
+export const FUERA_DE_LA_TAREA = ['Agent', 'Workflow', 'AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'EnterPlanMode', 'ExitPlanMode',
+  'EnterWorktree', 'ExitWorktree', 'Monitor', 'PushNotification', 'ScheduleWakeup', 'SendMessage']
+
+/** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y deja fuera los conectores y las skills
+ *  de la cuenta y las herramientas que la tarea no puede usar. Los ajustes, los ganchos y el CLAUDE.md de la persona se
+ *  quedan. Con la completa, Claude Code se abre con todo lo suyo. Las cifras, en docs/resultados/2026-11-12-mochila.md
+ *  y docs/resultados/2026-11-12-herramientas-justas.md. */
+export const MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')]
+/** Lo que solo quiere una respuesta (la prueba de cuenta) se abre sin ninguna herramienta: no las va a llamar. */
+export const SIN_HERRAMIENTAS = ['--strict-mcp-config', '--disable-slash-commands', '--tools', '']
 const MOCHILA: OpcionConfig = { id: 'mochila', nombre: 'Mochila', actual: 'justa', valores: [
   { id: 'justa', nombre: 'Mochila justa' }, { id: 'completa', nombre: 'Mochila completa' }] }
 const mochilaDe = (config: Record<string, string>): string => (config.mochila === 'completa' ? 'completa' : 'justa')
@@ -124,6 +142,7 @@ export function finDeTurno(l: Linea, cancelado: boolean): { motivo: string } | {
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]
   config?: Record<string, string>; mcp?: { nombre: string; url: string; token: string }
+  soloResponde?: boolean   // lo que se abre para una respuesta y nada más: va sin herramientas, elija la persona la mochila que elija
   alEvento(e: EventoMotor): void
   alPedirPermiso(p: { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }): Promise<string | 'cancelar'>
   lanzar?: typeof spawnReal }
@@ -194,7 +213,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     // Sin --permission-prompt-tool stdio, Claude Code deniega solo lo que pide permiso y nunca manda can_use_tool:
     // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
     const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
-      '--permission-prompt-tool', 'stdio', ...(mochilaDe(config) === 'justa' ? MOCHILA_JUSTA : []),
+      '--permission-prompt-tool', 'stdio', ...(o.soloResponde ? SIN_HERRAMIENTAS : mochilaDe(config) === 'justa' ? MOCHILA_JUSTA : []),
       ...(modelo ? ['--model', modelo] : []), ...(sesionId ? ['--resume', sesionId] : []),
       ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
     const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
@@ -268,7 +287,7 @@ export async function probarCuentaMotor(o: Parameters<typeof probarCuenta>[0], p
   let s: SesionMotor | null = null
   let reloj: NodeJS.Timeout | undefined
   try {
-    s = await abrirSesionClaudeCli({ ...o, alEvento: () => {}, alPedirPermiso: async () => 'cancelar' })
+    s = await abrirSesionClaudeCli({ ...o, soloResponde: true, alEvento: () => {}, alPedirPermiso: async () => 'cancelar' })
     const tarde = new Promise<never>((_, rej) => { reloj = setTimeout(() => rej(new Error(`Claude Code no respondió en ${Math.round(plazoMs / 1000)} s.`)), plazoMs) })
     await Promise.race([s.preguntar('Responde solo con la palabra: ok'), tarde])
     return { estado: 'lista', ms: Date.now() - inicio }
