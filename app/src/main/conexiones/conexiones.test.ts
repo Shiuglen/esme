@@ -64,6 +64,41 @@ describe('lo que queda de tu plan', () => {
     expect(deClaude({ type: 'rate_limit_event', rate_limit_info: { status: 'raro' } }, AHORA)).toBeNull()
     expect(deClaude('rate_limit_event', AHORA)).toBeNull()
   })
+  // La línea que dio Claude Code 2.1.319 con una cuenta de verdad el 12-nov-2026: además de la ventana que nombra, trae
+  // las dos juntas en `unifiedWindows`, cada una con su fracción gastada y su hora.
+  const REAL = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1794487200, rateLimitType: 'five_hour', overageStatus: 'rejected', overageDisabledReason: 'org_level_disabled', isUsingOverage: false,
+    unifiedWindows: { five_hour: { utilization: 0.39, resetsAt: 1794487200, status: 'allowed' }, seven_day: { utilization: 0.18, resetsAt: 1794682800, status: 'allowed' } } } }
+  it('Claude Code de verdad: las dos ventanas llegan en cada aviso, con lo gastado y su hora', () => {
+    expect(deClaude(REAL, AHORA)!.ventanas).toEqual([
+      { clase: '5h', usado: 39, renueva: 1794487200_000, agotada: false },
+      { clase: 'semana', usado: 18, renueva: 1794682800_000, agotada: false },
+    ])
+  })
+  it('si el aviso corta la ventana que nombra, esa sale agotada aunque su copia aún diga que se puede', () => {
+    const cortada = { ...REAL, rate_limit_info: { ...REAL.rate_limit_info, status: 'rejected', unifiedWindows: { ...REAL.rate_limit_info.unifiedWindows, five_hour: { utilization: 0.99, resetsAt: 1794487200, status: 'allowed_warning' } } } }
+    const v = deClaude(cortada, AHORA)!.ventanas
+    expect(v[0]).toEqual({ clase: '5h', usado: 100, renueva: 1794487200_000, agotada: true })
+    expect(v[1]).toMatchObject({ clase: 'semana', usado: 18, agotada: false })
+    // y si el aviso que corta no trae la hora, vale la de su copia: sin ella no se sabría cuándo vuelve
+    const sinHora = { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', unifiedWindows: { five_hour: { utilization: 1, resetsAt: 1794487200, status: 'allowed_warning' } } } }
+    expect(deClaude(sinHora, AHORA)!.ventanas).toEqual([{ clase: '5h', usado: 100, renueva: 1794487200_000, agotada: true }])
+  })
+  it('dos ventanas de la misma clase (la semana y la semana de un modelo): queda la que más aprieta', () => {
+    const l = deClaude({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day_opus',
+      unifiedWindows: { seven_day: { utilization: 0.2, resetsAt: 1794682800, status: 'allowed' }, seven_day_opus: { utilization: 0.85, resetsAt: 1794682800, status: 'allowed_warning' } } } }, AHORA)!
+    expect(l.ventanas).toEqual([{ clase: 'semana', usado: 85, renueva: 1794682800_000, agotada: false }])
+  })
+  it('una ventana rara dentro de las juntas no rompe la lectura de las demás', () => {
+    const l = deClaude({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: 'roto', seven_day: { utilization: 0.5, status: 'allowed' }, otra: { status: 'desconocido' } } } }, AHORA)!
+    expect(l.ventanas).toEqual([{ clase: 'semana', usado: 50, renueva: null, agotada: false }])
+  })
+  it('lo gastado es una fracción: pasarse del tope es 100 %, y solo un número grande se toma como porcentaje ya hecho', () => {
+    const con = (utilization: number) => deClaude({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', rateLimitType: 'five_hour', utilization } }, AHORA)!.ventanas[0].usado
+    expect(con(0.39)).toBe(39)
+    expect(con(1)).toBe(100)
+    expect(con(1.04)).toBe(100)
+    expect(con(91)).toBe(91)
+  })
   it('lee las dos ventanas de Codex por su duración', () => {
     const l = deCodex({ primary: { used_percent: 62.5, window_minutes: 300, resets_at: 1794502800 }, secondary: { used_percent: 100, window_minutes: 10080, resets_at: 1794900000 }, plan_type: 'plus' }, AHORA)!
     expect(l.ventanas).toEqual([

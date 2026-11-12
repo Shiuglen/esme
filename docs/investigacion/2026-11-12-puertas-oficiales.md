@@ -31,7 +31,7 @@ Nunca un proxy que convierte una suscripción en API. Es lo que los proveedores 
 - Fuente: https://code.claude.com/docs/en/legal-and-compliance
 - Anthropic no deja que una app de terceros ofrezca el inicio de sesión de Claude.ai ni que encamine peticiones con las credenciales de un plan. Sí deja que la persona entre en Claude Code, sin modificar. Los límites del plan suponen un uso individual corriente.
 - Lo que queda del plan: Claude Code lo cuenta en su salida (`rate_limit_event`, con estado, hora de renovación y a veces cuánto llevas). Fuente: https://code.claude.com/docs/en/agent-sdk/typescript. Esme lo lee al vuelo y no pregunta nada.
-- **Sin comprobar con una cuenta de verdad:** si `utilization` llega como fracción (0,91) o como porcentaje, y si el aviso trae siempre la clase de ventana. El lector acepta las dos formas.
+- **Comprobado con la cuenta de operador** (Claude Code 2.1.319, una pregunta mínima, 12-nov): el aviso llega en cada turno, nombra la ventana (`five_hour`) y trae además `unifiedWindows`, que no está en la documentación: la ventana de 5 horas y la de la semana, cada una con su fracción gastada (0,39 es un 39 %) y su hora de renovación. El lector lee las dos. También dice si se está gastando uso extra (`isUsingOverage`); Esme aún no lo enseña.
 
 ### ChatGPT
 - Fuentes: https://developers.openai.com/codex/auth, https://developers.openai.com/siwc/quickstart, https://developers.openai.com/siwc/token-sharing-open-source y los «Sign in with ChatGPT Terms» de openai.com, en vigor desde el 4-nov-2026.
