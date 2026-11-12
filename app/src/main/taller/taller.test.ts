@@ -7,6 +7,7 @@ import { NOTA_COPIA, Taller, textoCorreccion, type AbrirSesion, type Anoto, type
 import { actaValida, leeActas, parDeFirma } from './acta'
 import type { EventoMotor } from '../motores/sesion-acp'
 import type { Cambios } from './copias'
+import type { Lectura } from '../conexiones/ventanas'
 import { cuentaComoFallo, noTermino } from './fallos'
 import { CIERRE_APRENDIZAJE } from './aprendizaje'
 
@@ -1758,6 +1759,23 @@ describe('el consejo de modelos (misma pregunta a varios)', () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.posturas.map((p) => p.motor)).toEqual(['b', 'c', 'd'])
+  })
+
+  // 12-nov: un corte por cuota dura hasta que vuelve la ventana que lo causó, si su programa lo dijo al cortar; no 6 h.
+  it('a quien se cortó por cuota se le vuelve a preguntar en cuanto vuelve su ventana, si su programa lo dijo al cortar', async () => {
+    const lecturas: Record<string, Lectura> = {}
+    const t0 = crear(sesiones(async (o) => {
+      if (o.comando === 'a') throw new Error("You've hit your limit · resets 5pm")
+      o.alEvento({ tipo: 'texto', texto: `soy ${o.comando}` }); return 'end_turn'
+    }).abrir, copiasFalsas().ops, { siguienteMotor: siguiente(), plan: (p: string) => lecturas[p] })
+    const rota = t0.crear({ motor: m('a'), carpeta: null, texto: 'x' })
+    await esperar(rota.id, 'error')
+    lecturas['agente:a'] = { fuente: 'A', leido: reloj, ventanas: [{ clase: '5h', usado: 100, renueva: reloj + 3600_000, agotada: true }] }
+    const antes = await t0.consejoPregunta('¿cuál es mejor?')
+    expect(antes.ok && antes.posturas.map((p) => p.motor)).toEqual(['b', 'c', 'd'])
+    reloj += 2 * 3600_000   // su ventana ya volvió; las 6 h del supuesto, aún no
+    const despues = await t0.consejoPregunta('¿y ahora?')
+    expect(despues.ok && despues.posturas.map((p) => p.motor)).toEqual(['a', 'b', 'c'])
   })
 
   // 8-nov (decidido con operador): la síntesis la hace tu suscripción de Claude; antes pedía una clave de API aunque la tuvieras.
