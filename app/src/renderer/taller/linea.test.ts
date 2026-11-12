@@ -187,4 +187,10 @@ describe('el relevo por contexto en la línea', () => {
     expect(l[1]).toEqual({ tipo: 'relevo-contexto', clave: 'relevo-1', texto: aviso })
     expect(actividadActual(l)).toBe('Abriendo una conversación nueva con una nota')
   })
+  it('el cambio de proveedor antes del corte también sale en su fila, y mientras pasa el turno lo dice', () => {
+    const cambio = 'Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 % de su ventana de 5 horas y este turno no cabía.'
+    const l = plegar([{ tipo: 'usuario', texto: 'sigue' }, { tipo: 'relevo-proveedor', de: 'Claude · tu suscripción', a: 'ChatGPT · tu suscripción', texto: cambio }])
+    expect(l[1]).toEqual({ tipo: 'relevo-proveedor', clave: 'proveedor-1', texto: cambio })
+    expect(actividadActual(l)).toBe('Pasando el turno a otro proveedor con una nota')
+  })
 })

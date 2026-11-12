@@ -403,6 +403,7 @@ export const Item = memo(function Item({ i, onOlvidar }: { i: ItemLinea; onOlvid
         <FolderOpen className="size-3.5 shrink-0 translate-y-0.5" strokeWidth={1.5} /><span className="min-w-0">{i.texto}</span>
       </p>)
     case 'relevo-contexto': return <FilaRelevo texto={i.texto} apagado={false} />
+    case 'relevo-proveedor': return <FilaRelevo clase="proveedor" texto={i.texto} apagado={false} />
     case 'aprendido': return <FilaAprendido texto={i.texto} nuevo={i.nuevo} deshecho={i.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(i.id) : undefined} />
   }
 })
