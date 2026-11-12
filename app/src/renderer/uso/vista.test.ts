@@ -122,7 +122,7 @@ describe('la mochila de una tarea', () => {
 
   it('se dice en una frase, con el porcentaje solo si se sabe', () => {
     expect(lecturaDeMochila(mochilaDe({ base: 60_000, llamadas: 10, releidas: 900_000 }), fmt))
-      .toBe('Hizo 10 llamadas al modelo y cada una empezó con 60000 fichas ya puestas antes de trabajar: las instrucciones, las herramientas y los conectores del motor, más tu encargo. Volver a cargar esa mochila fue cerca del 60 % de lo releído.')
+      .toBe('Hizo 10 llamadas al modelo y cada una empezó con 60000 fichas ya puestas antes de trabajar: las instrucciones y las herramientas que lleva el motor, más tu encargo. Volver a cargar esa mochila fue cerca del 60 % de lo releído.')
     expect(lecturaDeMochila(mochilaDe({ base: 60_000, llamadas: 10, releidas: 100_000 }), fmt)).not.toContain('%')
     expect(lecturaDeMochila(mochilaDe({ base: 60_000, llamadas: 1 }), fmt)).toMatch(/^Su única llamada al modelo empezó con 60000 fichas/)
     expect(lecturaDeMochila(null, fmt)).toBeNull()
