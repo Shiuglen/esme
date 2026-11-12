@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import { FICHAS } from '../../main/conexiones/fichas'
+import { ESTADO, formasDichas, leidaDicha, renuevaDicho, ventanaDicha, viaDicha } from './conexiones-texto'
+import { ICONO_DE_PROVEEDOR } from '../marca/iconos-de-proveedor'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const AHORA = Date.UTC(2026, 10, 12, 11, 0, 0)
+const v = (usado: number | null, agotada = false) => ({ clase: '5h' as const, usado, renueva: null, agotada })
+
+describe('las frases del panel de conexiones', () => {
+  it('dice lo que queda, no lo gastado, y sube el tono cuando queda poco', () => {
+    expect(ventanaDicha(v(62))).toEqual({ queda: 38, dicho: 'queda 38 %', tono: 'normal' })
+    expect(ventanaDicha(v(80)).tono).toBe('atencion')
+    expect(ventanaDicha(v(95)).tono).toBe('peligro')
+    expect(ventanaDicha(v(40, true))).toEqual({ queda: 0, dicho: 'agotada', tono: 'peligro' })
+    expect(ventanaDicha(v(null))).toEqual({ queda: null, dicho: 'sin dato', tono: 'normal' })
+  })
+  it('la renovación lleva la hora y lo que falta; si ya pasó o no se sabe, no dice nada', () => {
+    expect(renuevaDicho(AHORA + 5 * 3600_000, AHORA, 'Europe/Madrid')).toBe('se renueva a las 17:00 · en 5 h')
+    expect(renuevaDicho(AHORA - 1, AHORA)).toBeNull()
+    expect(renuevaDicho(null, AHORA)).toBeNull()
+  })
+  it('junta las formas de pago sin repetirlas', () => {
+    expect(formasDichas(['suscripcion', 'clave', 'clave'])).toBe('tu suscripción y tu clave')
+    expect(formasDichas(['cuenta'])).toBe('tu cuenta')
+    expect(formasDichas([])).toBe('')
+  })
+  it('cada puerta se dice con su estado, y su fuente, con el día en que se leyó', () => {
+    const inicio = FICHAS.find((f) => f.id === 'claude')!.puertas.find((p) => p.via === 'inicio')!
+    expect(viaDicha(inicio)).toBe('Con su inicio de sesión dentro de Esme · no lo permite')
+    expect(leidaDicha('2026-11-12')).toBe('leída el 12 nov')
+  })
+  it('ningún texto del panel nombra piezas internas (los nombres propios de los programas, como «Gemini CLI», sí)', () => {
+    const textos = [...Object.values(ESTADO).map((e) => e.texto), ...FICHAS.flatMap((f) => f.puertas.map((p) => `${p.dice} ${p.planes ?? ''}`))].join(' ')
+    expect(textos).not.toMatch(/\b(motor|motores|taller|tienda|mente|piel|asunto|encargo|acp|oauth|token|harness|binario)\b/i)
+  })
+  it('cada proveedor con ficha tiene su icono de marca, y el fichero existe en la colección', () => {
+    const iconos = join(__dirname, '../../../node_modules/@lobehub/icons-static-svg/icons')
+    for (const f of FICHAS) expect(ICONO_DE_PROVEEDOR[f.id], f.id).toBeTruthy()
+    const pedidos = readFileSync(join(__dirname, '../marca/IconoProveedor.tsx'), 'utf8').match(/icons\/\{([^}]+)\}/)![1].split(',')
+    for (const nombre of new Set(Object.values(ICONO_DE_PROVEEDOR))) {
+      expect(existsSync(join(iconos, `${nombre}.svg`)), nombre).toBe(true)
+      // el icono que el mapa nombra tiene que estar en la lista que entra en el paquete
+      expect(pedidos, nombre).toContain(nombre)
+    }
+  })
+})

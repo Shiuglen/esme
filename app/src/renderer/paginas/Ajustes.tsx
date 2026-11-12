@@ -1,7 +1,7 @@
 // Ajustes: con qué trabaja Esme (tus proveedores: por suscripción, por clave, en tu ordenador y el catálogo entero), tu
 // presupuesto y la apariencia. Se habla de proveedores y suscripciones, nunca de CLIs: Esme es el harness (operador, 9-nov).
 // Las claves van al llavero del sistema y nunca vuelven a la interfaz; las suscripciones las abres tú en su CLI oficial.
-import { Check, ChevronRight, Cpu, KeyRound, Laptop, Package, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Wallet } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Cpu, KeyRound, Laptop, Package, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Wallet } from 'lucide-react'
 import { Bicho } from '../marca/SerVista'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
@@ -16,6 +16,10 @@ import { TuPlan } from './TuPlan'
 import { useMuelle } from '../tinta/movimiento'
 import { EntrarAgente } from './EntrarAgente'
 import { CuentasIA } from './CuentasIA'
+import { Conexiones, type Conectar } from './Conexiones'
+import { ConectarPrograma } from './ConectarPrograma'
+import { puertaDeMotor } from '../../main/conexiones/fichas'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { TintaVista } from '../marca/PuntoVista'
 import { useVersiones, VersionDeAgente } from './VersionAgente'
 import { dicho, etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
@@ -90,7 +94,7 @@ function PastillaClave({ p }: { p: ProviderView }) {
   }
 }
 
-function Clave({ p, onCambio }: { p: ProviderView; onCambio(): void }) {
+function Clave({ p, onCambio, sangria = true }: { p: ProviderView; onCambio(): void; sangria?: boolean }) {
   const [borrador, setBorrador] = useState('')
   const [enviando, setEnviando] = useState<'guardar' | 'probar' | null>(null)
   const [aviso, setAviso] = useState<{ mal: boolean; texto: string } | null>(null)
@@ -120,7 +124,7 @@ function Clave({ p, onCambio }: { p: ProviderView; onCambio(): void }) {
     setAviso(null); toast(`Clave de ${p.label} quitada`); onCambio()
   }
   return (
-    <div className="grid gap-1.5 pl-11">
+    <div className={cn('grid gap-1.5', sangria && 'pl-11')}>
       <form className="flex flex-wrap gap-2" onSubmit={guardar}>
         <input type="password" autoComplete="off" spellCheck={false} value={borrador} onChange={(e) => { setBorrador(e.target.value); if (aviso?.mal) setAviso(null) }}
           placeholder={p.clave ? '•••••••• guardada · pega otra para cambiarla' : 'Pega tu clave'} aria-label={`Clave de ${p.label}`}
@@ -239,34 +243,48 @@ function Motores() {
   const sinDuplicar = motores.filter((m, _, todos) => m.id !== 'claude' || !todos.some((x) => x.id === 'claude-code' && (x.instalado || !m.instalado)))
   // «Tu suscripción» enseña suscripciones y cuentas; un agente con su propia configuración solo sale si ya lo tienes
   const suscripciones = sinDuplicar.filter((m) => proveedorDe(m.id, null, m.nombre).forma !== 'agente')
-  const conectados = [...proveedores.filter((p) => p.hasKey && !p.local), ...sinDuplicar.filter((m) => m.instalado), ...delRegistro.map((m) => ({ ...m, deEsme: true as const }))]
+  // un instalado por Esme que ya es el programa de un proveedor (Codex, Grok Build) sale en su tarjeta, no dos veces
+  const programas = [...sinDuplicar.filter((m) => m.instalado), ...delRegistro.filter((m) => !puertaDeMotor(m.id) && !sinDuplicar.some((x) => x.id === m.id)).map((m) => ({ ...m, deEsme: true as const }))]
+  // conectar desde una tarjeta: la clave se pega ahí mismo; la suscripción entra por el programa oficial de su proveedor
+  const conectar: Conectar = (d, alTerminar) => {
+    if (d.via === 'programa') return <ConectarPrograma motores={d.motores} proveedor={d.proveedor} nombre={d.nombre} alTerminar={alTerminar} />
+    const p = api.find((x) => x.id === d.clave)
+    if (!p) return <p className="m-0 text-[13px] text-texto-3">Esta clave se pega en «Tus claves».</p>
+    return (
+      <div className="grid gap-2">
+        {NOTA_CLAVE[p.id] && <p className="m-0 text-[12.5px] text-texto-3">{NOTA_CLAVE[p.id]}</p>}
+        <Clave p={p} sangria={false} onCambio={() => { refrescar(); alTerminar() }} />
+        {p.claveEn && <a href={p.claveEn} target="_blank" rel="noreferrer" className="justify-self-start text-[12.5px] text-acento underline underline-offset-4">Conseguir una clave</a>}
+      </div>
+    )
+  }
   const filtrado = useMemo(() => { const q = busca.trim().toLowerCase(); return q ? catalogo.filter((c) => `${c.nombre} ${c.id}`.toLowerCase().includes(q)) : catalogo }, [busca, catalogo])
   const totalModelos = catalogo.reduce((s, c) => s + c.modelos, 0), totalGratis = catalogo.reduce((s, c) => s + c.gratis, 0)
 
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmentos<Vista> id="vista" valor={vista} onCambio={setVista} opciones={[{ id: 'conectados', texto: `Conectados${conectados.length ? ` · ${conectados.length}` : ''}` }, { id: 'claves', texto: 'Tus claves' }, { id: 'suscripcion', texto: 'Tu suscripción' }, { id: 'catalogo', texto: 'Catálogo' }, { id: 'local', texto: 'En tu ordenador' }]} />
+        <Segmentos<Vista> id="vista" valor={vista} onCambio={setVista} opciones={[{ id: 'conectados', texto: 'Tus conexiones' }, { id: 'claves', texto: 'Tus claves' }, { id: 'suscripcion', texto: 'Tu suscripción' }, { id: 'catalogo', texto: 'Catálogo' }, { id: 'local', texto: 'En tu ordenador' }]} />
         {llavero && !llavero.secure && <span className="text-xs text-peligro">Tu sistema no tiene llavero activo ({llavero.backend}): activa gnome-keyring o kwallet antes de guardar claves.</span>}
       </div>
 
-      {vista === 'conectados' && (
-        <Caja>
-          {conectados.length === 0 ? (
-            <div className="grid gap-3 p-6"><p className="m-0 font-medium">Aún no has conectado ningún proveedor.</p>
-              <p className="m-0 max-w-[62ch] text-sm text-texto-3">Conecta tu suscripción (si pagas Claude, por ejemplo) o pega la clave de un proveedor: con una de OpenRouter, que es gratis, ya hay modelos gratis.</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setVista('claves')} className="h-8 rounded-2 bg-acento px-3 text-[13px] font-medium text-sobre-acento">Pegar una clave</button>
-                <button type="button" onClick={() => setVista('suscripcion')} className="h-8 rounded-2 border border-linea px-3 text-[13px] text-texto-2 hover:bg-s2">Tu suscripción</button>
-              </div></div>
-          ) : conectados.map((c) => 'label' in c
-            ? <Fila key={c.id} icono={<Bicho de={c.id} tamaño={17} />} titulo={`${c.label} · tu clave`} sub="la usa Esme misma · guardada en tu llavero" derecha={<PastillaClave p={c} />} />
-            : 'deEsme' in c
-            ? <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub="agente con su propia configuración · instalado por Esme" derecha={<Pastilla>instalado</Pastilla>} />
-            : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub={<span title={c.ruta ?? undefined}>{proveedorDe(c.id, null, c.nombre).forma === 'agente' ? 'agente con su propia configuración · en este equipo' : `Esme usa el programa oficial (${c.nombre}) con ${dicho(proveedorDe(c.id))}`}</span>} derecha={<Pastilla>conectado</Pastilla>}>
-                <div className="pl-11"><EntrarAgente motor={c.id} nombre={c.nombre} /><VersionDeAgente id={c.id} nombre={c.nombre} v={versiones[c.id]} onCambio={recargarVersiones} /></div>
-              </Fila>)}
-        </Caja>
+      {vista === 'conectados' && <Conexiones conectar={conectar} alCambiar={refrescar} />}
+      {/* lo que el panel no cuenta: los agentes con su propia configuración y la versión de cada programa */}
+      {vista === 'conectados' && programas.length > 0 && (
+        <Collapsible>
+          <CollapsibleTrigger className="group inline-flex items-center gap-1 text-[13px] text-texto-2 hover:text-texto">
+            Los programas en tu equipo · {programas.length}<ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <Caja className="mt-3">
+              {programas.map((c) => 'deEsme' in c
+                ? <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub="agente con su propia configuración · instalado por Esme" derecha={<Pastilla>instalado</Pastilla>} />
+                : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub={<span title={c.ruta ?? undefined}>{proveedorDe(c.id, null, c.nombre).forma === 'agente' ? 'agente con su propia configuración · en este equipo' : `Esme usa el programa oficial (${c.nombre}) con ${dicho(proveedorDe(c.id))}`}</span>} derecha={<Pastilla>en tu equipo</Pastilla>}>
+                    <div className="pl-11"><EntrarAgente motor={c.id} nombre={c.nombre} /><VersionDeAgente id={c.id} nombre={c.nombre} v={versiones[c.id]} onCambio={recargarVersiones} /></div>
+                  </Fila>)}
+            </Caja>
+          </CollapsibleContent>
+        </Collapsible>
       )}
       {/* instalado no es lo mismo que listo: aquí se comprueba si cada motor puede trabajar ahora (cuenta y cuota) */}
       {vista === 'conectados' && <CuentasIA />}
