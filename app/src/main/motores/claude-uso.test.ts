@@ -85,6 +85,38 @@ describe('cuentaDeClaude: el turno, hable el result en el idioma que hable', () 
     const c = cuentaDeClaude(); c.abrir(false)
     c.llamada('a', { input_tokens: 100, output_tokens: 5 }, false)
     const r = c.cierre({ input_tokens: 100, output_tokens: 5 })
-    expect(r).toEqual({ entrada: 100, salida: 5, modo: 'turno', llamadas: 1, base: 100 })
+    expect(r).toEqual({ entrada: 100, salida: 5, modo: 'turno', llamadas: 1, base: 100, contexto: 100 })   // ni caché ni cuánto vive
+  })
+})
+
+describe('cuentaDeClaude: lo que el relevo por contexto necesita', () => {
+  const u = (leida: number, escrita: number, unaHora = 0): UsoClaude => ({ input_tokens: 5, output_tokens: 10, cache_read_input_tokens: leida,
+    cache_creation_input_tokens: escrita, ...(unaHora ? { cache_creation: { ephemeral_1h_input_tokens: unaHora } } : {}) })
+
+  it('el contexto es lo que leyó la ÚLTIMA llamada propia del turno: la conversación tal como está', () => {
+    const c = cuentaDeClaude(); c.abrir(false)
+    c.llamada('a', u(0, 20_000), false)
+    c.llamada('b', u(20_000, 3_000), false)
+    c.llamada('s', u(0, 900_000), true)   // un subagente lee lo suyo: no es la conversación de la tarea
+    const r = c.cierre(u(20_000, 23_000))
+    expect(r.contexto).toBe(5 + 20_000 + 3_000)
+    expect(r.cacheMin).toBe(5)
+  })
+
+  it('un turno sin llamadas propias conserva el contexto del anterior: la conversación no ha cambiado', () => {
+    const c = cuentaDeClaude(); c.abrir(false)
+    c.llamada('a', u(0, 50_000), false)
+    expect(c.cierre(u(0, 50_000)).contexto).toBe(50_005)
+    c.llamada('s', u(0, 10), true)
+    expect(c.cierre(u(0, 50_010)).contexto).toBe(50_005)
+  })
+
+  it('si escribe en la caché de una hora, lo dice: la tarea no está fría a los diez minutos', () => {
+    const c = cuentaDeClaude(); c.abrir(false)
+    c.llamada('a', u(0, 20_000, 20_000), false)
+    expect(c.cierre(u(0, 20_000)).cacheMin).toBe(60)
+    // y lo sigue diciendo aunque el turno siguiente no escriba nada a una hora
+    c.llamada('b', u(20_000, 0), false)
+    expect(c.cierre(u(20_000, 20_000)).cacheMin).toBe(60)
   })
 })

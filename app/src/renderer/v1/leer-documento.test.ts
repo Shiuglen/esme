@@ -51,4 +51,8 @@ describe('lo que aprendió', () => {
     expect(documentoDe([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }]))
       .toEqual([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }])
   })
+  it('si la tarea siguió en una conversación nueva, se dice en su fila, con su porqué (y allí va su interruptor)', () => {
+    expect(documentoDe([{ tipo: 'relevo-contexto', clave: 'r', texto: 'Conversación nueva con una nota: llevabas 3 h sin tocar esta tarea.' }]))
+      .toEqual([{ tipo: 'relevo', clave: 'r', texto: 'Conversación nueva con una nota: llevabas 3 h sin tocar esta tarea.' }])
+  })
 })

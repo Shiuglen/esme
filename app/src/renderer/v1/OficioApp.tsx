@@ -71,6 +71,7 @@ export type PropsOficio = {
   carpeta?: CarpetaDeTrabajo
   onEtiquetar(id: string, etiquetas: string[]): void
   onOlvidarAprendido?(id: string, memoria: string): Promise<unknown> | void
+  onConfigurar?(id: string, opcion: string, valor: string): Promise<unknown> | void
   /** Dibuja una vista de casa que no es «hoy» (tareas, memoria, terminal) o la tarea abierta. */
   vista(v: { vista: string; filtro?: string }): React.ReactNode
   /** Si hay una tarea abierta desde fuera (un aviso, la paleta), el oficio la enseña. */
@@ -228,7 +229,7 @@ export function OficioApp(p: PropsOficio) {
                 onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
-              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />
+              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onConfigurar={p.onConfigurar} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />
             // recién empezada desde la caja, la tarea tarda un instante en llegar de la lista del Taller
             : seccion === '__doc' && doc ? <p className="m-0 px-8 py-8 text-[14px] text-texto-3">Abriendo la conversación…</p>
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })

@@ -12,9 +12,13 @@
 //
 // De paso salen dos cifras que el `result` no da: cuántas llamadas hizo el turno y con cuánto empezó la
 // primera de la tarea (la mochila: instrucciones, herramientas y conectores, más el encargo).
-export type UsoClaude = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
+//
+// Y dos más para el relevo por contexto (taller/relevo-contexto.ts): lo que leyó la ÚLTIMA llamada (la conversación
+// entera, tal como está ahora) y cuánto vive la caché donde el binario la escribe (5 minutos, o una hora).
+export type UsoClaude = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number
+  cache_creation?: { ephemeral_1h_input_tokens?: number } }
 export type UsoDelTurno = { entrada: number; salida: number; cacheLectura?: number; cacheEscritura?: number
-  modo?: 'turno'; llamadas?: number; base?: number }
+  modo?: 'turno'; llamadas?: number; base?: number; contexto?: number; cacheMin?: number }
 
 const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
 /** Lo que una llamada (o un total) leyó: de nuevas, de la caché y lo que dejó escrito en ella. */
@@ -29,6 +33,9 @@ export function cuentaDeClaude() {
   let reanudado = false                    // ¿el proceso se abrió con --resume? Su primera llamada ya lleva conversación
   let estrena = true                       // ¿la tarea no ha hecho todavía ninguna llamada?
   let base: number | undefined
+  let ultima = 0                           // lo que leyó la última llamada propia: la conversación de ahora
+  let unaHora = false                      // ¿el binario escribe en la caché de una hora?
+  let conCache = false                     // ¿cuenta su caché? Si calla, no se le supone ninguna
   return {
     /** Un proceso nuevo: el primero de la tarea o uno reabierto con --resume. Sus contadores empiezan de cero. */
     abrir(conResume: boolean): void { vistas = new Set(); turno = cero(); proceso = cero(); anterior = undefined; reanudado = conResume },
@@ -40,6 +47,9 @@ export function cuentaDeClaude() {
       turno.todas += l; proceso.todas += l
       if (subagente) return
       turno.propias += l; proceso.propias += l; turno.llamadas++
+      ultima = l
+      if (u.cache_read_input_tokens != null || u.cache_creation_input_tokens != null) conCache = true
+      if (n(u.cache_creation?.ephemeral_1h_input_tokens) > 0) unaHora = true
       if (estrena) { estrena = false; if (!reanudado) base = l }
     },
     /** El `result` que cierra el turno, ya en el idioma del turno. */
@@ -55,7 +65,7 @@ export function cuentaDeClaude() {
       // ¿A cuál de las dos cuentas se parece lo que dice el `result`? Los subagentes pueden ir dentro o no: valen las dos.
       const total = leido(u), lejos = (x: number) => Math.abs(total - x)
       const acumulado = !!tenia && Math.min(lejos(proceso.todas), lejos(proceso.propias)) < Math.min(lejos(t.todas), lejos(t.propias))
-      const turnoDicho: UsoDelTurno = { ...fuera(acumulado), modo: 'turno', llamadas: t.llamadas }
+      const turnoDicho: UsoDelTurno = { ...fuera(acumulado), modo: 'turno', llamadas: t.llamadas, ...(ultima ? { contexto: ultima } : {}), ...(conCache ? { cacheMin: unaHora ? 60 : 5 } : {}) }
       if (base !== undefined) { turnoDicho.base = base; base = undefined }
       return turnoDicho
     },
