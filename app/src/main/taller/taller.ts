@@ -35,7 +35,7 @@ export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 
 /** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
 export type EventoGuardado = EventoMotor & { ts?: number }
 export type Permiso = { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }   // clase: read, edit, execute, fetch… (ACP)
-export type UsoTarea = { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
+export type UsoTarea = { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
 /** El consejo antes de aplicar (consejo.ts): quién revisó, qué dijo cada uno y la decisión. Caduca con el siguiente turno. */
 export type ConsejoTarea = { estado: EstadoConsejo; revisiones: Revision[]; frase: string; cuando: number }
 /** La postura de un motor en el consejo de modelos (misma pregunta a varios): lo que dijo, o que no pudo. */
@@ -73,7 +73,7 @@ export type Aplicada = { cuando: number; modo: 'carpeta' | 'rama' | 'exportada';
 export type Veredicto = { ts: number; motor: string; modelo: string | null; exito: boolean; tarea?: string }
 // El delta de uso real de un turno, para el Uso de la app: cada tarea levanta su historia.
 export type Anoto = { motorId: string; motorNombre: string; modelo: string | null; origen: 'taller' | 'arena'; tareaId: string; titulo: string
-  delta: { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number }; coste?: { cantidad: number; moneda: string } }
+  delta: { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number }; coste?: { cantidad: number; moneda: string } }
 type Fallo = { ok: false; error: string; ficheros?: string[] }
 type Mcp = { nombre: string; url: string; token: string }
 
@@ -101,7 +101,7 @@ type Registro = {
   eventos: EventoMotor[]; parcial: boolean   // parcial: la memoria no tiene todos los eventos, hay que leer el disco
   ids: Set<string>; cubo: number; inicioTurno: number; cancelado: boolean; descartada: boolean
   ultimoEmitido: number; temporizador?: NodeJS.Timeout
-  usoEscrito?: { entrada: number; salida: number; pensamiento: number; contexto: number; coste?: number; cacheLectura?: number; cacheEscritura?: number }   // lo que ya llegó al Uso: los turnos anotan su delta
+  usoEscrito?: { entrada: number; salida: number; pensamiento: number; contexto: number; coste?: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number }   // lo que ya llegó al Uso: los turnos anotan su delta
   usoMotor?: Estado   // lo último que reportó el motor y en qué idioma habla: el delta sale de ahí
   textoUltimo?: string   // el último mensaje del motor del turno (los trozos del ACP se juntan): aquí mira la negativa
   denegados?: string[]   // los permisos a los que dijiste que no en este turno: si los hay, el turno no terminó
@@ -133,7 +133,7 @@ export function textoCorreccion(c: string, enCaliente: boolean): string {
 
 // La referencia de lo ya anotado en el Uso: el acumulado de la tarea en ese momento.
 const escritoDe = (u: UsoTarea): NonNullable<Registro['usoEscrito']> => ({ entrada: u.entrada, salida: u.salida, pensamiento: u.pensamiento ?? 0, contexto: u.contextoUsado ?? 0,
-  coste: u.coste?.cantidad, cacheLectura: u.cacheLectura, cacheEscritura: u.cacheEscritura })
+  coste: u.coste?.cantidad, cacheLectura: u.cacheLectura, cacheEscritura: u.cacheEscritura, llamadas: u.llamadas, base: u.base })
 const instantanea = (t: Tarea): Tarea => ({ ...t, uso: { ...t.uso }, actividad: [...t.actividad] })
 
 // El vigilante: cada cuánto se mira si algún motor se ha muerto en silencio, y cuánto se le
@@ -961,7 +961,10 @@ export class Taller {
     const coste = t.uso.coste && t.uso.coste.cantidad > 0 && t.uso.coste.cantidad !== e.coste ? t.uso.coste : undefined
     // La caché del turno, con la misma referencia: lo acumulado menos lo ya anotado. Si el motor no la cuenta, no viaja.
     const cache = { ...(t.uso.cacheLectura !== undefined ? { cacheLectura: Math.max(0, t.uso.cacheLectura - (e.cacheLectura ?? 0)) } : {}),
-      ...(t.uso.cacheEscritura !== undefined ? { cacheEscritura: Math.max(0, t.uso.cacheEscritura - (e.cacheEscritura ?? 0)) } : {}) }
+      ...(t.uso.cacheEscritura !== undefined ? { cacheEscritura: Math.max(0, t.uso.cacheEscritura - (e.cacheEscritura ?? 0)) } : {}),
+      // las llamadas al modelo de este turno, y la base de la tarea la primera vez que se sabe
+      ...((t.uso.llamadas ?? 0) > (e.llamadas ?? 0) ? { llamadas: t.uso.llamadas! - (e.llamadas ?? 0) } : {}),
+      ...(t.uso.base !== undefined && e.base === undefined ? { base: t.uso.base } : {}) }
     this.alAnotar({ motorId: r.motor.id, motorNombre: r.motor.nombre, modelo: t.modelo, origen: t.arena ? 'arena' : 'taller',
       tareaId: t.id, titulo: t.titulo, delta: { entrada, salida: delta.salida, pensamiento: delta.pensamiento, ...cache }, ...(coste ? { coste } : {}) })
   }
@@ -1183,6 +1186,8 @@ export class Taller {
   /** Abre la sesión del motor de una tarea (la primera vez y cuando la anterior se muere). */
   private async abrirSesionDe(r: Registro): Promise<SesionMotor> {
     const t = r.tarea
+    // una sesión nueva puede traer su contador de cero: si baja, ha vuelto a empezar, no ha cambiado de idioma (uso.ts)
+    if (r.usoMotor) r.usoMotor = { ...r.usoMotor, reabierta: true }
     const motor = r.motor!
     const permitidas = declaradas(r.config?.credenciales)
     const jaula = enjaular({ ...this.entorno(), ...motor.env }, [...Object.keys(motor.env ?? {}), ...permitidas])
@@ -1221,13 +1226,15 @@ export class Taller {
     else if (e.tipo === 'pensamiento' || e.tipo === 'herramienta' || e.tipo === 'plan') r.textoUltimo = ''
     if (e.tipo === 'herramienta') { r.ids.add(e.id); t.herramientas = Math.max(t.herramientas, r.ids.size) }
     else if (e.tipo === 'uso') {
-      // El motor manda el acumulado de su sesión, no el turno: lo que pasó es la diferencia con lo
-      // que Ya Reportedó. Y si esa diferencia es más grande que la ventana del modelo, el contador
+      // El motor manda el acumulado de su sesión o solo el turno; si no dice cuál, se adivina (uso.ts). Del
+      // acumulado cuenta la diferencia con lo ya informado. Y si esa diferencia es más grande que la ventana del modelo, el contador
       // venía de otro sitio (el motor reparte su acumulado, o la app se reinició): ese salto no es
       // de este turno y no se cuenta. (Medido: el 84,6 % de los tokens que la app anotaba venía de
       // saltos imposibles. Ver app/src/main/taller/uso.ts y scripts/banco_memoria.py.)
       const d = deltaDeUso({ entrada: e.entrada, salida: e.salida, pensamiento: e.pensamiento ?? 0,
-        ...(e.cacheLectura != null ? { cacheLectura: e.cacheLectura } : {}), ...(e.cacheEscritura != null ? { cacheEscritura: e.cacheEscritura } : {}) }, r.usoMotor, t.uso.contextoTotal ?? 0)
+        ...(e.cacheLectura != null ? { cacheLectura: e.cacheLectura } : {}), ...(e.cacheEscritura != null ? { cacheEscritura: e.cacheEscritura } : {}) }, r.usoMotor, t.uso.contextoTotal ?? 0, e.modo)
+      // la base solo vale si es lo primero que la tarea gasta: después, la primera llamada ya lleva conversación
+      const estrena = t.uso.entrada + t.uso.salida + (t.uso.cacheLectura ?? 0) + (t.uso.cacheEscritura ?? 0) === 0
       r.usoMotor = d.estado
       t.uso.entrada += d.delta.entrada
       t.uso.salida += d.delta.salida
@@ -1235,6 +1242,8 @@ export class Taller {
       // lo releído y lo escrito en la caché, solo si el motor lo cuenta: es lo que dice adónde se fue la tarea
       if (d.delta.cacheLectura !== undefined) t.uso.cacheLectura = (t.uso.cacheLectura ?? 0) + d.delta.cacheLectura
       if (d.delta.cacheEscritura !== undefined) t.uso.cacheEscritura = (t.uso.cacheEscritura ?? 0) + d.delta.cacheEscritura
+      if (e.llamadas) t.uso.llamadas = (t.uso.llamadas ?? 0) + e.llamadas
+      if (e.base && estrena && t.uso.base === undefined) t.uso.base = e.base
     }
     else if (e.tipo === 'contexto') { t.uso.contextoUsado = e.usado; t.uso.contextoTotal = e.total; t.uso.coste = e.coste ?? t.uso.coste }
     this.registrar(r, e)

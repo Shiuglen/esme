@@ -421,10 +421,12 @@ function PiezaPeso() {
   const corta = [{ releer: sin ? 0 : 4_000, nuevo: 22_000, cache: sin ? 0 : 9_000, respuesta: 12_000 }, { releer: sin ? 0 : 31_000, nuevo: 5_000, cache: sin ? 0 : 2_500, respuesta: 9_000 }, { releer: sin ? 0 : 38_000, nuevo: 3_000, cache: sin ? 0 : 1_200, respuesta: 6_500 }]
   const muda = [{ releer: 0, nuevo: 61_000, cache: 0, respuesta: 14_000 }, { releer: 0, nuevo: 96_000, cache: 0, respuesta: 11_000 }]
   const una = [{ releer: sin ? 0 : 52_000, nuevo: 8_000, cache: sin ? 0 : 6_000, respuesta: 21_000 }]
-  const tarea = (tarea: string, titulo: string, motor: string, porTurno: typeof larga, conCache: boolean, costeUSD = 0) => { const p = suma(porTurno); return { tarea, titulo, motor, turnos: porTurno.length, porTurno, ...p, peso: peso(p), conCache: conCache && !sin, costeUSD } }
+  // la mochila: las llamadas al modelo y lo que leyó la primera antes de trabajar; lo releído, en fichas, es diez veces su peso
+  const tarea = (tarea: string, titulo: string, motor: string, porTurno: typeof larga, conCache: boolean, costeUSD = 0, llamadas = 0) => { const p = suma(porTurno)
+    return { tarea, titulo, motor, turnos: porTurno.length, porTurno, ...p, peso: peso(p), conCache: conCache && !sin, costeUSD, ...(llamadas && !sin ? { llamadas, base: 61_384, releidas: p.releer * 10 } : {}) } }
   const porTarea = [
-    tarea('t1', 'Migra el panel de facturas a la tabla nueva y arregla los filtros', 'claude-code', larga, true),
-    tarea('t2', 'Añade la exportación a CSV', 'claude-code', corta, true),
+    tarea('t1', 'Migra el panel de facturas a la tabla nueva y arregla los filtros', 'claude-code', larga, true, 0, 212),
+    tarea('t2', 'Añade la exportación a CSV', 'claude-code', corta, true, 0, 9),
     tarea('t3', 'Traduce los textos de ajustes', 'qwen-code', muda, false),
     tarea('t4', 'Explica por qué falla el arranque en Windows', 'anthropic', una, true, 0.84),
   ]

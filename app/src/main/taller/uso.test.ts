@@ -74,3 +74,40 @@ describe('la caché que cuenta el motor: lo releído y lo escrito', () => {
     expect(siguiente.delta).toMatchObject({ entrada: 1_000, cacheLectura: 200_000 })
   })
 })
+
+describe('lo que ya no se adivina', () => {
+  it('si el motor declara que informa por turno, cada informe va entero aunque el contador suba', () => {
+    // la tarea que crece: cada turno relee más que el anterior. Adivinando, el segundo se quedaba en la diferencia.
+    const a = deltaDeUso({ entrada: 10, salida: 5, pensamiento: 0, cacheLectura: 20_000 }, undefined, 200_000, 'turno')
+    const b = deltaDeUso({ entrada: 12, salida: 9, pensamiento: 0, cacheLectura: 67_500 }, a.estado, 200_000, 'turno')
+    expect(b.delta).toMatchObject({ entrada: 12, salida: 9, cacheLectura: 67_500 })
+    const adivinando = deltaDeUso({ entrada: 12, salida: 9, pensamiento: 0, cacheLectura: 67_500 }, deltaDeUso({ entrada: 10, salida: 5, pensamiento: 0, cacheLectura: 20_000 }, undefined, 200_000).estado, 200_000)
+    expect(adivinando.delta.cacheLectura).toBe(47_500)   // lo que se anotaba antes: de menos
+  })
+
+  it('un contador que baja al abrir una sesión nueva ha vuelto a empezar: no cambia de idioma', () => {
+    const vieja = deltaDeUso({ entrada: 1_000, salida: 100, pensamiento: 0, cacheLectura: 50_000 },
+      deltaDeUso({ entrada: 400, salida: 40, pensamiento: 0, cacheLectura: 9_000 }, undefined, 200_000).estado, 200_000)
+    expect(vieja.estado.modo).toBe('acumulado')
+    // se abre otra sesión del motor: su acumulado empieza de cero
+    const primero = deltaDeUso({ entrada: 200, salida: 20, pensamiento: 0, cacheLectura: 3_000 }, { ...vieja.estado, reabierta: true }, 200_000)
+    expect(primero.delta).toMatchObject({ entrada: 200, salida: 20, cacheLectura: 3_000 })
+    expect(primero.estado).toMatchObject({ modo: 'acumulado' })
+    expect(primero.estado.reabierta).toBeUndefined()
+    // y el siguiente informe de esa sesión es acumulado: solo cuenta la diferencia (antes se sumaba entero)
+    const segundo = deltaDeUso({ entrada: 500, salida: 50, pensamiento: 0, cacheLectura: 10_000 }, primero.estado, 200_000)
+    expect(segundo.delta).toMatchObject({ entrada: 300, salida: 30, cacheLectura: 7_000 })
+  })
+
+  it('si la sesión nueva sigue con el acumulado de la anterior, cuenta la diferencia como siempre', () => {
+    const vieja = deltaDeUso({ entrada: 1_000, salida: 100, pensamiento: 0 }, undefined, 200_000)
+    const sigue = deltaDeUso({ entrada: 1_300, salida: 130, pensamiento: 0 }, { ...vieja.estado, reabierta: true }, 200_000)
+    expect(sigue.delta).toMatchObject({ entrada: 300, salida: 30 })
+  })
+
+  it('sin sesión nueva, un contador que baja sigue delatando al motor que informa por turno', () => {
+    const a = deltaDeUso({ entrada: 1_000, salida: 100, pensamiento: 0 }, undefined, 200_000)
+    const b = deltaDeUso({ entrada: 200, salida: 20, pensamiento: 0 }, a.estado, 200_000)
+    expect(b.estado.modo).toBe('turno')
+  })
+})

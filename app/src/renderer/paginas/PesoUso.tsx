@@ -17,11 +17,11 @@ import { fmtTokens, fmtUSD } from '../chat/formatos'
 import { cn } from '../lib/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
-import { anatomia, lecturaDeTurnos, parteReleer, pesoDePartes, porPeso, releerDelRango, type ConPeso, type Partes } from '../uso/vista'
+import { anatomia, lecturaDeMochila, lecturaDeTurnos, mochilaDe, mochilaDelRango, parteReleer, pesoDePartes, porPeso, releerDelRango, type ConMochila, type ConPeso, type Partes } from '../uso/vista'
 
 type Fila = ConPeso & Partes & { costeUSD: number }
 export type FilaProveedor = Fila & { proveedor: string; llamadas: number }
-export type FilaTarea = Fila & { tarea: string; titulo: string; motor: string; turnos: number; porTurno: Partes[] }
+export type FilaTarea = Fila & ConMochila & { tarea: string; titulo: string; motor: string; turnos: number; porTurno: Partes[] }
 export type PesoDeUso = Partes & { peso: number; porProveedor: FilaProveedor[]; porTarea: FilaTarea[] }
 
 const SUAVE = { duration: 0.7, ease: [0.16, 1, 0.3, 1] as const }
@@ -58,8 +58,13 @@ function Barra({ partes, ancho = 1, alto = 8, viva = false, nombre }: { partes: 
 function TurnoATurno({ fila }: { fila: FilaTarea }) {
   const turnos = fila.porTurno, desde = Math.max(1, fila.turnos - turnos.length + 1)
   const max = Math.max(...turnos.map(pesoDePartes), 1), ALTO = 96
-  const lectura = lecturaDeTurnos(turnos, fila.turnos, fmtTokens)
-  if (turnos.length < 2) return <p className="m-0 pt-2 pb-1 pl-[22px] text-xs text-texto-3">Un solo turno: lo que releyó fue entre sus propias llamadas. La subida se ve a partir del segundo.</p>
+  const lectura = lecturaDeTurnos(turnos, fila.turnos, fmtTokens), mochila = lecturaDeMochila(mochilaDe(fila), fmtTokens)
+  if (turnos.length < 2) return (
+    <div className="grid gap-1 pt-2 pb-1 pl-[22px]">
+      <p className="m-0 text-xs text-texto-3">Un solo turno: lo que releyó fue entre sus propias llamadas. La subida se ve a partir del segundo.</p>
+      {mochila && <p className="m-0 max-w-[72ch] text-xs leading-snug text-texto-2">{mochila}</p>}
+    </div>
+  )
   return (
     <div className="flex flex-wrap items-end gap-x-8 gap-y-3 pt-3 pb-2 pl-[22px]">
       <div className="grid min-w-0 flex-none gap-1.5" style={{ width: `min(100%, ${turnos.length * 26 - 2}px)` }}>
@@ -86,6 +91,7 @@ function TurnoATurno({ fila }: { fila: FilaTarea }) {
       </div>
       <div className="grid min-w-[220px] flex-1 gap-1 pb-6">
         {lectura && <p className="m-0 text-[13px] leading-snug text-texto">{lectura}</p>}
+        {mochila && <p className="m-0 max-w-[72ch] text-xs leading-snug text-texto-2">{mochila}</p>}
         <p className="m-0 text-xs text-texto-3">El turno que más pesó, {fmtTokens(max)}.{!fila.conCache && ' Este motor no cuenta su caché: lo releído va dentro de «leer de nuevas».'}</p>
       </div>
     </div>
@@ -104,7 +110,7 @@ export function AdondeSeFue({ uso }: { uso: PesoDeUso | null }) {
   const releido = releerDelRango(uso), trozos = anatomia(uso)
   const tareas = porPeso(uso.porTarea).slice(0, 8), proveedores = porPeso(uso.porProveedor).slice(0, 8)
   const maxTarea = Math.max(...tareas.map((t) => t.peso), 1), maxProveedor = Math.max(...proveedores.map((p) => p.peso), 1)
-  const pesada = tareas[0]
+  const pesada = tareas[0], mochila = mochilaDelRango(uso.porTarea)
   return (
     <TooltipProvider delayDuration={80}>
       <section className="grid gap-5 rounded-3 vidrio halo border p-5" aria-labelledby="adonde-se-fue">
@@ -134,6 +140,7 @@ export function AdondeSeFue({ uso }: { uso: PesoDeUso | null }) {
                 <span className="shrink-0">La tarea que más pesó:</span><span className="truncate">«{pesada.titulo || 'Tarea'}»</span><span className="shrink-0">· {fmtTokens(pesada.peso)} en {cuantos(pesada.turnos, 'turno', 'turnos')}</span>
               </p>
             )}
+            {mochila !== null && <p className="m-0 text-[13px] text-texto-3">La mochila: tu última tarea empezó con {fmtTokens(mochila)} fichas ya puestas. Cada llamada las recarga.</p>}
           </div>
         </div>
 

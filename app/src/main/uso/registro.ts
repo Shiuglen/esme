@@ -5,7 +5,8 @@ import type { ModeloCatalogo } from '../catalogo/modelsdev'
 
 export type Consumo = { ts: number; proveedor: string; modelo: string; entrada: number; salida: number; cacheLectura?: number; cacheEscritura?: number
   ahorradosMemoria?: number; nivel?: 'alto' | 'medio' | 'bajo'; origen: 'chat' | 'taller' | 'router' | 'arena'; tarea?: string; titulo?: string
-  costeDirecto?: { cantidad: number; moneda: string } }   // el motor reportó su propio coste (usage del ACP): se respeta tal cual, no se recalcula
+  costeDirecto?: { cantidad: number; moneda: string }     // el motor reportó su propio coste (usage del ACP): se respeta tal cual, no se recalcula
+  llamadas?: number; base?: number }   // las llamadas al modelo de este turno, y lo que leyó la primera de la tarea antes de trabajar (la mochila)
 type Precio = Pick<ModeloCatalogo, 'coste'>
 
 const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
@@ -82,7 +83,7 @@ export class RegistroUso {
     const pd = new Map<string, { dia: string; costeUSD: number; tokens: number }>()
     const pp = new Map<string, Partes & { proveedor: string; llamadas: number; tokens: number; costeUSD: number; peso: number; conCache: boolean }>()
     const pt = new Map<string, Partes & { tarea: string; titulo: string; motor: string; modelo: string; costeUSD: number; tokens: number; turnos: number; ultimo: number
-      peso: number; conCache: boolean; porTurno: Partes[] }>()
+      peso: number; conCache: boolean; porTurno: Partes[]; llamadas: number; releidas: number; base?: number }>()
     for (const c of this.leer(o.desde, o.hasta)) {
       const pr = o.precio(c.proveedor, c.modelo), u = costeDe(c, pr), t = tokensDe(c), w = pesoDe(c, pr), cache = cuentaCache(c)
       costeUSD += u; tokens += t; ahorradosMemoria += n(c.ahorradosMemoria); peso += w.total; sumar(partes, w)
@@ -98,9 +99,11 @@ export class RegistroUso {
       // Las historias del Taller: cada tarea es una fila; el chat no lleva tarea y no entra aquí.
       if (c.tarea) {
         const kt = `${c.origen}\u0000${c.tarea}`
-        const h = pt.get(kt) ?? { tarea: c.tarea, titulo: c.titulo ?? '', motor: c.proveedor, modelo: c.modelo, costeUSD: 0, tokens: 0, turnos: 0, ultimo: c.ts, peso: 0, ...sinPeso(), conCache: false, porTurno: [] }
+        const h = pt.get(kt) ?? { tarea: c.tarea, titulo: c.titulo ?? '', motor: c.proveedor, modelo: c.modelo, costeUSD: 0, tokens: 0, turnos: 0, ultimo: c.ts, peso: 0, ...sinPeso(), conCache: false, porTurno: [], llamadas: 0, releidas: 0 }
         h.costeUSD += u; h.tokens += t; h.turnos++; h.ultimo = Math.max(h.ultimo, c.ts); h.titulo = c.titulo || h.titulo
         h.peso += w.total; sumar(h, w); h.conCache ||= cache
+        // las llamadas al modelo y lo releído, en fichas, y la base de la tarea: con eso la vista pesa la mochila
+        h.llamadas += n(c.llamadas); h.releidas += n(c.cacheLectura); h.base ??= c.base || undefined
         // cada consumo de una tarea es un turno: así se ve crecer lo releído
         h.porTurno.push({ releer: w.releer, nuevo: w.nuevo, cache: w.cache, respuesta: w.respuesta }); if (h.porTurno.length > TURNOS_A_LA_VISTA) h.porTurno.shift()
         pt.set(kt, h)

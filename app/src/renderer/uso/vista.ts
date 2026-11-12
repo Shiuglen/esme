@@ -63,6 +63,35 @@ export function lecturaDeTurnos(porTurno: Partes[], turnos: number, fmt: (n: num
   return `Releer no creció: ${fmt(a)} en el turno ${n1} y ${fmt(b)} en el ${turnos}.`
 }
 
+export type ConMochila = { base?: number; llamadas?: number; releidas?: number }
+export type Mochila = { base: number; llamadas: number; fraccion: number | null }
+
+/** La mochila de una tarea: lo que su primera llamada leyó antes de trabajar (las instrucciones, las herramientas y
+ *  los conectores del motor, más el encargo) y qué parte de lo releído fue volver a cargarla en las demás llamadas.
+ *  Es una cuenta gruesa: supone que cada llamada después de la primera la releyó entera. Si eso da más de lo que la
+ *  tarea releyó de verdad (la caché caducó, o el motor compactó), no se da porcentaje. */
+export function mochilaDe(t: ConMochila): Mochila | null {
+  const base = pos(t.base ?? 0), llamadas = Math.floor(pos(t.llamadas ?? 0)), releidas = pos(t.releidas ?? 0)
+  if (base === 0 || llamadas === 0) return null
+  const suya = base * (llamadas - 1)
+  return { base, llamadas, fraccion: suya > 0 && suya <= releidas ? suya / releidas : null }
+}
+
+/** La mochila de una tarea, en una frase. */
+export function lecturaDeMochila(m: Mochila | null, fmt: (n: number) => string): string | null {
+  if (!m) return null
+  const que = `${fmt(m.base)} fichas ya puestas antes de trabajar: las instrucciones, las herramientas y los conectores del motor, más tu encargo`
+  if (m.llamadas === 1) return `Su única llamada al modelo empezó con ${que}.`
+  const parte = m.fraccion === null ? '' : ` Volver a cargar esa mochila fue cerca del ${Math.round(m.fraccion * 100)} % de lo releído.`
+  return `Hizo ${m.llamadas.toLocaleString('es-ES')} llamadas al modelo y cada una empezó con ${que}.${parte}`
+}
+
+/** La mochila más reciente del rango: las filas llegan de la última tarea a la primera. */
+export const mochilaDelRango = (porTarea: ConMochila[]): number | null => {
+  for (const t of porTarea) { const b = pos(t.base ?? 0); if (b > 0) return b }
+  return null
+}
+
 /** Las filas ordenadas de la que más pesa a la que menos (sin tocar la lista que llega). */
 export const porPeso = <T extends { peso: number }>(filas: T[]): T[] => [...filas].sort((a, b) => b.peso - a.peso)
 

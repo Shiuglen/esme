@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anatomia, diasSeguidos, lecturaDeTurnos, PARTES, parteReleer, pesoDePartes, porPeso, rejillaActividad, releerDelRango } from './vista'
+import { anatomia, diasSeguidos, lecturaDeMochila, lecturaDeTurnos, mochilaDe, mochilaDelRango, PARTES, parteReleer, pesoDePartes, porPeso, rejillaActividad, releerDelRango } from './vista'
 
 const d = (s: string) => new Date(`${s}T12:00:00`)
 
@@ -98,5 +98,38 @@ describe('porPeso', () => {
     const filas = [{ peso: 1 }, { peso: 9 }, { peso: 4 }]
     expect(porPeso(filas).map((f) => f.peso)).toEqual([9, 4, 1])
     expect(filas.map((f) => f.peso)).toEqual([1, 9, 4])
+  })
+})
+
+describe('la mochila de una tarea', () => {
+  const fmt = (n: number) => String(n)
+
+  it('pesa lo que cada llamada después de la primera volvió a cargar, sobre lo releído', () => {
+    // 10 llamadas con una base de 60.000: nueve la releyeron, 540.000 de las 900.000 fichas releídas
+    expect(mochilaDe({ base: 60_000, llamadas: 10, releidas: 900_000 })).toEqual({ base: 60_000, llamadas: 10, fraccion: 0.6 })
+  })
+
+  it('sin base o sin llamadas no hay mochila que contar: el motor no las da', () => {
+    expect(mochilaDe({ llamadas: 10, releidas: 900_000 })).toBeNull()
+    expect(mochilaDe({ base: 60_000, releidas: 900_000 })).toBeNull()
+    expect(mochilaDe({})).toBeNull()
+  })
+
+  it('si la cuenta gruesa da más de lo que la tarea releyó, no inventa un porcentaje', () => {
+    expect(mochilaDe({ base: 60_000, llamadas: 10, releidas: 100_000 })?.fraccion).toBeNull()
+    expect(mochilaDe({ base: 60_000, llamadas: 1, releidas: 0 })?.fraccion).toBeNull()   // una sola llamada no relee nada
+  })
+
+  it('se dice en una frase, con el porcentaje solo si se sabe', () => {
+    expect(lecturaDeMochila(mochilaDe({ base: 60_000, llamadas: 10, releidas: 900_000 }), fmt))
+      .toBe('Hizo 10 llamadas al modelo y cada una empezó con 60000 fichas ya puestas antes de trabajar: las instrucciones, las herramientas y los conectores del motor, más tu encargo. Volver a cargar esa mochila fue cerca del 60 % de lo releído.')
+    expect(lecturaDeMochila(mochilaDe({ base: 60_000, llamadas: 10, releidas: 100_000 }), fmt)).not.toContain('%')
+    expect(lecturaDeMochila(mochilaDe({ base: 60_000, llamadas: 1 }), fmt)).toMatch(/^Su única llamada al modelo empezó con 60000 fichas/)
+    expect(lecturaDeMochila(null, fmt)).toBeNull()
+  })
+
+  it('la del rango es la de la tarea más reciente que la tenga', () => {
+    expect(mochilaDelRango([{}, { base: 19_765 }, { base: 61_384 }])).toBe(19_765)
+    expect(mochilaDelRango([{}, { llamadas: 3 }])).toBeNull()
   })
 })
