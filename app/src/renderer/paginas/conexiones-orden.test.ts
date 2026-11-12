@@ -195,3 +195,21 @@ describe('el uso extra de pago', () => {
     expect(extraDelDetalle(de(filas(tarjetas()), 'claude:programa')!.c, '')).toBeNull()
   })
 })
+
+describe('tu clave de OpenRouter', () => {
+  const con = (lectura: Hechos['lecturas'][string]) => de(filas(tarjetas({ lecturas: { ...hechos().lecturas, 'clave:openrouter': lectura } })), 'clave:openrouter:clave')!
+  it('se paga por uso: la fila dice lo gastado hoy y este mes', () => {
+    const f = con({ fuente: 'OpenRouter', leido: AHORA - 60_000, ventanas: [], gasto: { dia: 0.42, semana: 3.1, mes: 7.25 } })
+    expect(fraseDe(f.c, AHORA, 'Europe/Madrid', null)).toBe('Se paga por uso: hoy llevas 0,42\u00a0US$ y este mes 7,25\u00a0US$.')
+    // sin lo del mes, solo hoy
+    expect(fraseDe(con({ fuente: 'OpenRouter', leido: AHORA, ventanas: [], gasto: { dia: 0.42 } }).c, AHORA, 'Europe/Madrid', null)).toBe('Se paga por uso: hoy llevas 0,42\u00a0US$.')
+  })
+  it('a quien no ha pagado, lo que manda son las peticiones gratis que le quedan hoy', () => {
+    const f = con({ fuente: 'OpenRouter', leido: AHORA, ventanas: [{ clase: 'gratis', usado: 26, renueva: AHORA + 13 * H, agotada: false, de: 50 }], gasto: { dia: 0 } })
+    expect(fraseDe(f.c, AHORA, 'Europe/Madrid', null)).toBe('Modelos gratis: te quedan 37 de 50 peticiones hoy.')
+    expect(anilloDe(f.c, AHORA)).toMatchObject({ queda: 74 })
+  })
+  it('sin lectura, la frase de siempre', () => {
+    expect(fraseDe(de(filas(tarjetas()), 'clave:openrouter:clave')!.c, AHORA, 'Europe/Madrid', null)).toBe('Su proveedor la aceptó. Se paga por uso y está guardada en el llavero de tu sistema.')
+  })
+})

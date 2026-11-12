@@ -56,9 +56,18 @@ function conexionDePrograma(ficha: Ficha, puerta: Puerta, h: Hechos): Conexion {
   return { ...con, estado: 'sin-comprobar' }
 }
 
-function conexionDeClave(c: Hechos['claves'][number]): Conexion {
-  const estado: EstadoConexion = !c.guardada ? 'sin-conectar' : c.estado === 'comprobada' ? 'lista' : c.estado === 'rechazada' || c.estado === 'ilegible' ? 'rechazada' : 'sin-comprobar'
-  return { via: 'clave', forma: 'clave', estado, con: c.id }
+/** Una clave. Lo que su proveedor dice de ella (hoy, OpenRouter) va en `lecturas['clave:<id>']`, nunca en la ficha: el plan
+ *  de su programa oficial es otra cosa. Leerla ya prueba que vale; si su tope está agotado, corta hasta que se renueve. */
+function conexionDeClave(c: Hechos['claves'][number], h: Hechos): Conexion {
+  const base = { via: 'clave' as const, forma: 'clave' as const, con: c.id }
+  if (!c.guardada) return { ...base, estado: 'sin-conectar' }
+  if (c.estado === 'rechazada' || c.estado === 'ilegible') return { ...base, estado: 'rechazada' }
+  const guardada = h.lecturas[`clave:${c.id}`]
+  const lectura = guardada ? alDia(guardada, h.ahora) : undefined
+  const con = { ...base, ...(lectura ? { lectura } : {}) }
+  const aprieta = laQueAprieta(lectura)
+  if (aprieta?.agotada) return { ...con, estado: 'sin-cuota', ...(aprieta.renueva ? { hasta: aprieta.renueva } : {}) }
+  return { ...con, estado: c.estado === 'comprobada' || lectura ? 'lista' : 'sin-comprobar' }
 }
 
 const mejor = (cs: readonly Conexion[]) => Math.min(...cs.map((c) => ORDEN[c.estado]))
@@ -71,14 +80,14 @@ export function componer(h: Hechos, fichas: readonly Ficha[] = FICHAS): Tarjeta[
       if (p.estado !== 'abierta') continue
       if (p.via === 'programa') conexiones.push(conexionDePrograma(f, p, h))
       const c = p.via === 'clave' ? h.claves.find((x) => x.id === p.clave) : undefined
-      if (c) conexiones.push(conexionDeClave(c))
+      if (c) conexiones.push(conexionDeClave(c, h))
     }
     conexiones.sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado])
     return { id: f.id, nombre: f.nombre, conexiones, puertas: f.puertas, ...(f.gestionar ? { gestionar: f.gestionar } : {}), conectada: conexiones.some((c) => c.estado !== 'sin-conectar') }
   })
   for (const c of h.claves) {
     if (fichaDeClave(c.id, fichas)) continue
-    const con = conexionDeClave(c)
+    const con = conexionDeClave(c, h)
     tarjetas.push({ id: `clave:${c.id}`, nombre: c.nombre, conexiones: [con], puertas: [], conectada: con.estado !== 'sin-conectar' })
   }
   // estable: entre iguales se respeta el orden de las fichas (las que más paga la gente, primero)

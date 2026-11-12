@@ -29,7 +29,7 @@ import { Medidor, MedidorAnillo } from '../ui/meter'
 import { Skeleton } from '../ui/skeleton'
 import { haceCuanto } from '../v1/asuntos'
 import { anilloDe, avisoDeExtra, avisoDeRitmo, enGrupos, extraDelDetalle, filas, fraseDe, pasoDe, porConectar, sigueA, type Fila } from './conexiones-orden'
-import { ESTADO, formaDicha, formasDichas, leidaDicha, nombreVentana, renuevaDicho, ritmoDicho, ventanaCorta, ventanaDicha, viaDicha } from './conexiones-texto'
+import { ESTADO, formaDicha, formasDichas, leidaDicha, nombreDe, nombreVentana, renuevaDicho, restante, ritmoDicho, ventanaCorta, ventanaDicha, viaDicha } from './conexiones-texto'
 
 /** A qué se conecta: un programa oficial (el primero instalado, o el primero que se pueda instalar) o una clave. */
 export type Destino = { via: 'programa'; motores: readonly string[]; proveedor: string; nombre: string } | { via: 'clave'; clave: string; nombre: string }
@@ -133,7 +133,7 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
               <div className="grid gap-x-6 gap-y-3 @[560px]/fila:grid-cols-2">
                 {medidas.map((v) => { const d = ventanaDicha(v); const r = renuevaDicho(v.renueva, ahora, zona)?.replace(' · ', ', '); const paso = ritmoDe(v, ahora); const ritmo = paso ? ritmoDicho(paso, ahora, zona) : null; return (
                   <div key={v.clase} className="grid gap-1">
-                    <Medidor valor={d.queda ?? 0} etiqueta={nombreVentana(v.clase)} dicho={d.dicho} tono={d.tono} />
+                    <Medidor valor={d.queda ?? 0} etiqueta={nombreDe(v)} dicho={d.dicho} cifra={restante(v) !== null ? d.dicho : undefined} tono={d.tono} />
                     {r && <span className="text-[12px] text-texto-3">{mayuscula(r)}.</span>}
                     {/* el aviso lleva su icono además del color: el color nunca es la única señal */}
                     {ritmo && <span className={cn('flex items-center gap-1.5 text-[12px]', ritmo.tono === 'atencion' ? 'text-texto-2' : 'text-texto-3')}>{ritmo.tono === 'atencion' && <Hourglass className="size-3 shrink-0 text-atencion" strokeWidth={2.25} aria-hidden />}{ritmo.texto}</span>}

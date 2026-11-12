@@ -4,7 +4,7 @@ import type { Conexion, EstadoConexion, Tarjeta } from '../../main/conexiones/co
 import { ritmoQueAprieta } from '../../main/conexiones/ritmo'
 import { laQueAprieta } from '../../main/conexiones/ventanas'
 import { aLaHora, enCuanto } from '../lib/plazo'
-import { extraDicho, nombreVentana, ritmoDicho, ventanaDicha, type Tono } from './conexiones-texto'
+import { claveDicha, extraDicho, nombreVentana, ritmoDicho, ventanaDicha, type Tono } from './conexiones-texto'
 
 export type Grupo = 'trabajan' | 'pausa' | 'falta'
 export type Fila = {
@@ -77,7 +77,8 @@ export function anilloDe(c: Conexion, ahora: number): { queda: number | null; to
   if (c.estado === 'rechazada') return { queda: null, tono: 'peligro', dicho: 'clave rechazada' }
   if (c.estado === 'entrar') return { queda: null, tono: 'atencion', dicho: 'pide entrar' }
   if (c.estado === 'sin-comprobar') return { queda: null, tono: 'normal', dicho: 'sin comprobar' }
-  if (c.via === 'clave') return { queda: null, tono: 'normal', dicho: 'se paga por uso' }
+  // una clave se paga por uso: sin tope ni peticiones gratis, no hay nada que se acabe
+  if (c.via === 'clave' && !c.lectura?.ventanas.length) return { queda: null, tono: 'normal', dicho: 'se paga por uso' }
   const aprieta = laQueAprieta(c.lectura)
   const d = aprieta ? ventanaDicha(aprieta) : null
   if (!d || d.queda === null) return { queda: null, tono: 'normal', dicho: 'sin dato todavía' }
@@ -96,7 +97,7 @@ export function fraseDe(c: Conexion, ahora: number, zona: string | undefined, si
   if (c.estado === 'entrar') return 'Tu sesión se cerró o caducó. Entra otra vez con tu cuenta; Esme no la ve ni la guarda.'
   if (c.estado === 'rechazada') return 'Su proveedor la rechazó o no se puede leer en este equipo.'
   if (c.estado === 'sin-comprobar') return c.via === 'clave' ? 'Guardada, sin comprobar todavía: lo sabrás en el primer uso.' : 'Su programa está en tu equipo, pero aún no lo he visto trabajar con tu sesión.'
-  if (c.via === 'clave') return 'Su proveedor la aceptó. Se paga por uso y está guardada en el llavero de tu sistema.'
+  if (c.via === 'clave') return claveDicha(c.lectura) ?? 'Su proveedor la aceptó. Se paga por uso y está guardada en el llavero de tu sistema.'
   if (c.lectura?.extra === 'gastando') {
     const acabada = c.lectura.ventanas.filter((v) => (v.agotada || (v.usado ?? 0) >= 100) && v.renueva && v.renueva > ahora).sort((a, b) => b.renueva! - a.renueva!)[0]
     return `${extraDicho('gastando')!.texto}${acabada ? ` Tu plan vuelve ${cuando(acabada.renueva!, ahora, zona)}.` : ''}`
