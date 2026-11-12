@@ -17,6 +17,10 @@ import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, noTermino,
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
 import { avisoDeRelevo, decidirRelevo, OPCION_RELEVO, type Decision, type Motivo } from './relevo-contexto'
+import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, avisoSinSubir, CIERRE_COMPROBAR, empezar, OPCION_ESCALERA, pedidoDeSubida, peldanosDe, trasElRecibo,
+  type Historial, type Inicio, type Subida } from './escalera'
+import { hayComprobacion } from './comprobable'
+import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
 import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
 import type { Lectura } from '../conexiones/ventanas'
 import { etiqueta, proveedorDe, type Proveedor } from '../motores/proveedor-persona'
@@ -65,6 +69,8 @@ export type Tarea = {
   etiquetas?: string[]     // las etiquetas propias (etiquetas.ts): sin el campo, una tarea de antes; las secciones del oficio filtran por ellas
   esquema?: number   // la versión del esquema con que se guardó (esquema-tareas.ts): sin el campo, una tarea de antes del 8-nov-2026
   respuesta?: string   // lo que el motor dijo al acabar su último turno (600 como mucho): Hoy enseña su principio
+  comprobacion?: Comprobacion   // lo que la consola lleva demostrado: la última comprobación que corrió y si se tocó algo después
+  recibo?: Recibo   // el recibo de su último turno (recibo.ts): verificado, falla o sin pruebas, por lo que se vio y no por lo que dijo
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -98,6 +104,12 @@ export const NOTA_COPIA = 'Trabajas en una copia aislada de la carpeta de la per
   + 'En la copia no están sus dependencias ni lo que ignora git (node_modules, entornos virtuales, compilados), ni sus ficheros .env: '
   + 'si necesitas ejecutar o probar algo, instala las dependencias aquí primero. Si te falta una credencial, pídesela; no la busques fuera de la copia.\n\n'
 
+/** «Elección de modelo» de una tarea: la que eligió la persona o, si no eligió, fija cuando escogió un modelo (también en
+ *  las tareas de antes de la escalera) y automática si trabaja el modelo de su plan. */
+const escaleraDe = (config: Record<string, string>): 'auto' | 'fija' =>
+  (config.escalera === 'auto' || config.escalera === 'fija' ? config.escalera : config.model && config.model !== 'default' ? 'fija' : 'auto')
+// Quién manda el mensaje del turno: tú (el encargo o seguir), tú en caliente (una corrección) o la escalera (una subida).
+type ModoTurno = 'persona' | 'correccion' | 'subida'
 // Estado interno de una tarea; solo `tarea` sale hacia fuera.
 type Registro = {
   tarea: Tarea; motor?: MotorElegido; config: Record<string, string>; sesion?: SesionMotor; resolverPermiso?: (r: string | 'cancelar') => void
@@ -122,10 +134,14 @@ type Registro = {
   // Para el relevo antes del corte (relevo-ventana.ts): lo que llevaba el plan del proveedor al empezar el turno, lo que
   // gastaron de él los últimos turnos de esta tarea y si el plan de su proveedor se deja leer (entonces se ofrece la opción).
   planAntes?: Lectura; gastos?: Gasto[]; conPlan?: boolean
+  // La escalera de modelos (escalera.ts): si la carpeta trae con qué comprobar (se mira una vez), y la subida que espera su
+  // turno cuando la comprobación falló con el peldaño de abajo.
+  comprobable?: boolean; subida?: Extract<Subida, { accion: 'subir' }>
 }
 
-/** Las opciones que son del Taller: «Relevo» (la conversación) y «Proveedor» (quién trabaja). El motor no las conoce. */
-const DEL_TALLER: ReadonlySet<string> = new Set([OPCION_RELEVO.id, OPCION_PROVEEDOR.id])
+/** Las opciones que son del Taller: «Relevo» (la conversación), «Proveedor» (quién trabaja) y «Elección de modelo» (la
+ *  escalera). El motor no las conoce. */
+const DEL_TALLER: ReadonlySet<string> = new Set([OPCION_RELEVO.id, OPCION_PROVEEDOR.id, OPCION_ESCALERA.id])
 /** La configuración que viaja al motor: sin las opciones del Taller. */
 const sinRelevo = (config: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(config).filter(([k]) => !DEL_TALLER.has(k)))
 /** Los proveedores que se miran como mucho al buscar quién haga el turno. */
@@ -184,6 +200,8 @@ export class Taller {
   private vigilante?: NodeJS.Timeout
   private cerrado = false
   private readonly entorno: () => Record<string, string | undefined>
+  private readonly comprobable: (dir: string) => Promise<boolean>
+  private historial?: Historial   // lo que cada peldaño lleva demostrado (escalera.json): se lee la primera vez que hace falta
 
   constructor(o: { dir: string; emitir(canal: 'cambio' | 'evento' | 'quitada', dato: unknown): void
     abrirSesion?: AbrirSesion; copias?: OperacionesCopia; mcp?: () => Mcp | null; masMcp?: () => McpServer[]
@@ -196,7 +214,9 @@ export class Taller {
      *  «chatgpt»). Con esto el Taller releva antes del corte (relevo-ventana.ts); sin esto, solo después. */
     plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
     /** El entorno del que la jaula parte (por defecto, el del proceso). Las pruebas lo fijan para no depender de la máquina. */
-    entorno?: () => Record<string, string | undefined> }) {
+    entorno?: () => Record<string, string | undefined>
+    /** ¿La carpeta trae con qué comprobar un cambio? (comprobable.ts). Las pruebas lo fijan. */
+    comprobable?: (dir: string) => Promise<boolean> }) {
     this.dir = o.dir
     this.dirCopias = join(o.dir, 'copias')
     this.emitir = o.emitir
@@ -216,6 +236,7 @@ export class Taller {
     this.silencioMaximo = o.silencioMs ?? MS_SILENCIO
     this.plazoConsejo = o.plazoConsejoMs ?? 6 * 60_000   // cuánto espera el consejo a cada revisor
     this.entorno = o.entorno ?? (() => process.env)
+    this.comprobable = o.comprobable ?? hayComprobacion
   }
 
   /** El vigilante: una tarea cuyo motor no da señales desde hace media hora tiene el motor muerto.
@@ -562,7 +583,106 @@ export class Taller {
     // el relevo por contexto y el cambio de proveedor los decide el Taller, no el motor: la opción no viaja a la sesión
     if (opcion === OPCION_RELEVO.id) { this.ofrecerRelevo(r); this.cambio(r, true); return }
     if (opcion === OPCION_PROVEEDOR.id) { this.ofrecerProveedor(r); this.cambio(r, true); return }
+    if (opcion === OPCION_ESCALERA.id) { this.ofrecerEscalera(r); this.cambio(r, true); return }
+    // Lo que eliges tú, manda: un modelo elegido a mano fija la tarea en él, y la escalera ya no lo mueve.
+    if (opcion === 'model' && r.tarea.opciones?.some((o) => o.id === OPCION_ESCALERA.id)) { r.config.escalera = 'fija'; r.subida = undefined; this.ofrecerEscalera(r) }
     await r.sesion?.configurar(opcion, valor)
+  }
+
+  /** La opción «Elección de modelo», solo donde hay escalera: el motor anuncia modelos que se saben ordenar. Una arena
+   *  compara motores con el modelo que se les dio: ahí no se mueve nada. */
+  private ofrecerEscalera(r: Registro): void {
+    const t = r.tarea
+    const otras = (t.opciones ?? []).filter((o) => o.id !== OPCION_ESCALERA.id)
+    const hay = !t.arena && peldanosDe(otras.find((o) => o.id === 'model')).length > 0
+    t.opciones = hay ? [...otras, { ...OPCION_ESCALERA, actual: escaleraDe(r.config) }] : otras
+  }
+
+  private rutaHistorial(): string { return join(this.dir, 'escalera.json') }
+  private leerHistorial(): Historial {
+    if (!this.historial) {
+      try { this.historial = JSON.parse(readFileSync(this.rutaHistorial(), 'utf8')) as Historial } catch { this.historial = {} }
+    }
+    return this.historial
+  }
+  private guardarHistorial(h: Historial): void {
+    this.historial = h
+    try { writeFileSync(this.rutaHistorial(), JSON.stringify(h)) } catch { /* sin disco, la escalera sigue: solo olvida */ }
+  }
+
+  /** Por qué peldaño empieza la tarea (escalera.ts). null: trabaja el modelo de tu plan, o el que elegiste. Solo en el
+   *  primer turno, en «automático», sin modelo elegido a mano y donde hay con qué comprobar. */
+  private async empezarEscalera(r: Registro): Promise<{ inicio: Inicio; texto: string } | null> {
+    const t = r.tarea
+    if (t.arena || t.rol || escaleraDe(r.config) === 'fija' || (r.config.model && r.config.model !== 'default')) return null
+    const peldanos = peldanosDe(t.opciones?.find((o) => o.id === 'model'))
+    if (peldanos.length < 2 || !t.copia) return null
+    r.comprobable ??= await this.comprobable(dondeTrabaja(t.copia)).catch(() => false)
+    const proveedor = proveedorDe(t.motor, t.modelo, t.motorNombre).id
+    const historial = this.leerHistorial()
+    const inicio = empezar({ texto: t.texto, comprobable: r.comprobable, peldanos, proveedor, historial })
+    this.guardarHistorial(anotarInicio(historial, proveedor, peldanos, inicio))
+    if (!inicio || !r.sesion) return null
+    await r.sesion.configurar('model', inicio.peldano.id)
+    r.config.model = inicio.peldano.id; r.config.escalera = 'auto'
+    this.ofrecerEscalera(r)
+    return { inicio, texto: avisoDeInicio(inicio, historial, proveedor) }
+  }
+
+  /** El recibo del turno que acaba, y lo que la escalera hace con él: anotar cómo le fue al peldaño y, si la comprobación
+   *  falló, dejar preparada la subida al siguiente. */
+  private cerrarRecibo(r: Registro, antes: Comprobacion['prueba'], cambios: Cambios | null): void {
+    const t = r.tarea
+    const { enCurso: _, ...ev } = t.comprobacion ?? SIN_COMPROBAR
+    t.comprobacion = ev
+    t.recibo = reciboDe(ev, cambios)
+    const nuevo = !!ev.prueba && ev.prueba !== antes
+    const recibo = t.recibo
+    // a la vista solo lo que dice algo: pasó, falló, o cambió código donde había con qué comprobarlo y nadie lo hizo
+    if (recibo.estado === 'verificado' || recibo.estado === 'falla' || (recibo.estado === 'sin-pruebas' && r.comprobable))
+      this.registrar(r, { tipo: 'recibo', estado: recibo.estado, frase: recibo.frase, ...(recibo.prueba ? { prueba: recibo.prueba } : {}) })
+    r.subida = undefined
+    if (escaleraDe(r.config) === 'fija') return
+    const peldanos = peldanosDe(t.opciones?.find((o) => o.id === 'model'))
+    const actual = r.config.model
+    if (nuevo && peldanos.some((p) => p.id === actual)) {
+      const proveedor = proveedorDe(t.motor, t.modelo, t.motorNombre).id
+      this.guardarHistorial(anotarRecibo(this.leerHistorial(), proveedor, actual!, recibo.estado))
+    }
+    const s = trasElRecibo({ recibo, nuevo, actual, peldanos })
+    if (s?.accion === 'tope') this.registrar(r, { tipo: 'escalera', accion: 'tope', modelo: s.de.nombre, texto: avisoDeTope(s, recibo.prueba) })
+    else if (s) r.subida = s
+  }
+
+  /** El turno de la subida: el mismo encargo, la misma conversación y la misma copia, con el peldaño siguiente. */
+  private async tomarSubida(r: Registro): Promise<string | undefined> {
+    const s = r.subida
+    r.subida = undefined
+    if (!s) return undefined
+    const t = r.tarea
+    if (r.descartada || this.cerrado || t.estado !== 'trabajando') return undefined
+    // pararla entre un peldaño y el siguiente es pararla: no sube
+    if (r.cancelado) { t.estado = 'parada'; t.fin = this.ahora(); this.cambio(r, true); return undefined }
+    try {
+      await r.sesion?.configurar('model', s.a.id)
+    } catch {
+      this.registrar(r, { tipo: 'escalera', accion: 'sin-subir', modelo: s.de.nombre, texto: avisoSinSubir(s.a, s.de) })
+      this.terminarSinSubir(r)
+      return undefined
+    }
+    r.config.model = s.a.id
+    const prueba = t.recibo?.prueba
+    this.registrar(r, { tipo: 'escalera', accion: 'subir', modelo: s.a.nombre, texto: avisoDeSubida(s, prueba) })
+    return pedidoDeSubida(prueba)
+  }
+
+  /** La subida no pudo ser: la tarea acaba como acabó el turno, con su recibo. */
+  private terminarSinSubir(r: Registro): void {
+    const t = r.tarea
+    if (t.estado !== 'trabajando') return
+    t.estado = 'lista'
+    t.respuesta = quitarAprendizaje(r.textoUltimo ?? '').trim().slice(0, MAX_RESPUESTA) || undefined
+    this.cambio(r, true)
   }
 
   /** La opción «Relevo» de la tarea, con lo que la persona eligió. Solo se ofrece cuando puede actuar. */
@@ -689,7 +809,7 @@ export class Taller {
 
   async parar(id: string): Promise<void> {
     const r = this.registro(id)
-    r.correccion = undefined   // parar es parar: una corrección pendiente tampoco sigue
+    r.correccion = undefined   // parar es parar: una corrección pendiente tampoco sigue (ni la subida: ver tomarSubida)
     await this.cortar(r)
   }
 
@@ -1104,11 +1224,14 @@ export class Taller {
    *  (steering en caliente): el motor conserva su contexto y la copia sus cambios. */
   private async ejecutar(r: Registro, texto: string): Promise<void> {
     let siguiente: string | undefined = texto
-    let correccion = false
+    let modo: ModoTurno = 'persona'
     while (siguiente !== undefined) {
-      await this.ejecutarTurno(r, siguiente, correccion)
-      siguiente = this.tomarCorreccion(r)
-      correccion = true
+      await this.ejecutarTurno(r, siguiente, modo)
+      // lo que tú corriges va antes que la escalera: tu turno tiene su propio recibo, y de ahí sale si hay que subir
+      const c = this.tomarCorreccion(r)
+      if (c !== undefined) { siguiente = c; modo = 'correccion'; continue }
+      siguiente = await this.tomarSubida(r)
+      modo = 'subida'
     }
   }
 
@@ -1117,6 +1240,7 @@ export class Taller {
     const c = r.correccion
     if (c === undefined) return undefined
     r.correccion = undefined
+    r.subida = undefined   // tu corrección tiene su propio recibo: de ahí saldrá si hay que subir
     const t = r.tarea
     if (r.descartada || this.cerrado) return undefined
     if (t.estado === 'error') {
@@ -1129,8 +1253,10 @@ export class Taller {
     return textoCorreccion(c, true)
   }
 
-  private async ejecutarTurno(r: Registro, texto: string, correccion = false): Promise<void> {
+  private async ejecutarTurno(r: Registro, texto: string, modo: ModoTurno = 'persona'): Promise<void> {
     const t = r.tarea
+    // una corrección en caliente y una subida de la escalera siguen el trabajo a medias: ni relevo ni conversación nueva
+    const correccion = modo !== 'persona'
     const parada = () => {
       if (!r.cancelado || r.descartada || this.cerrado) return false
       t.estado = 'parada'; t.fin = this.ahora(); this.cambio(r, true)
@@ -1185,11 +1311,16 @@ export class Taller {
       // «sigue» como si fuera el encargo
       const historia = sesionNueva ? await this.eventos(t.id) : null
       const yaHablo = historia ? historia.some((e) => e.tipo === 'usuario') : t.turnos > 0
+      // la escalera decide por qué modelo empieza la tarea: en su primer turno, ya con los modelos que anuncia el motor
+      const escalera = !yaHablo && modo === 'persona' ? await this.empezarEscalera(r) : null
+      if (r.descartada || this.cerrado || parada()) return
       const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo, ...(cambio ? { de: cambio.de } : {}) }) : ''
       t.estado = 'trabajando'; this.cambio(r, true)
       this.arrancarVigilante()
       r.inicioTurno = this.ahora()
-      this.registrar(r, { tipo: 'usuario', texto })
+      // la subida ya contó por qué sigue otro modelo: lo que recibe el motor es de Esme, no tuyo
+      if (modo !== 'subida') this.registrar(r, { tipo: 'usuario', texto })
+      if (escalera) this.registrar(r, { tipo: 'escalera', accion: 'empezar', modelo: escalera.inicio.peldano.nombre, texto: escalera.texto })
       if (relevo) this.registrar(r, { tipo: 'relevo-contexto', por: relevo.por, contexto: relevo.contexto, texto: relevo.texto })
       if (sinContar) { this.registrar(r, sinContar); sinContar = null }
       // La herencia: el primer turno de la tarea empieza con lo que la mente ya sabe del encargo.
@@ -1215,10 +1346,13 @@ export class Taller {
       r.conContexto = !yaHablo || !!reanudacion
       // «Aprendí: …» (V1.md, paso 5): se le pide al empezar, y solo si hay mente donde guardarlo.
       if (r.conContexto && this.mente() && aprendeDeLaTarea(t)) mensaje += CIERRE_APRENDIZAJE
+      // empezando por debajo del modelo de tu plan, la tarea tiene que dejar recibo: sin él no hay de qué subir
+      if (escalera) mensaje += CIERRE_COMPROBAR
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
       r.textoUltimo = ''; r.denegados = []
+      const pruebaAntes = t.comprobacion?.prueba
       r.enTurno = true
       const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
       const ms = this.ahora() - r.inicioTurno
@@ -1256,6 +1390,13 @@ export class Taller {
       } else {
         // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
         t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'
+        // el recibo de lo que acaba: con la comprobación fallada en un peldaño de la escalera, sigue el de arriba (y la
+        // tarea no se da por lista); si tú corregiste mientras tanto, va antes tu corrección
+        if (t.estado === 'lista') {
+          this.cerrarRecibo(r, pruebaAntes, cambios)
+          if (r.subida && r.correccion === undefined && !r.cancelado) t.estado = 'trabajando'
+          else r.subida = undefined
+        }
         // Lo que contestó: lo último que dijo tras su última herramienta. Un turno mudo no enseña lo de antes como si fuera nuevo.
         // Hoy enseña la respuesta sin la línea «Aprendí:»: lo aprendido sale aparte, con su Deshacer.
         if (t.estado === 'lista') t.respuesta = quitarAprendizaje(r.textoUltimo ?? '').trim().slice(0, MAX_RESPUESTA) || undefined
@@ -1372,6 +1513,7 @@ export class Taller {
       t.opciones = e.opciones
       if (r.config.relevo !== undefined || t.uso.cacheLectura !== undefined) this.ofrecerRelevo(r)   // la opción es del Taller: el motor no la trae
       if (r.config.proveedor !== undefined || r.conPlan) this.ofrecerProveedor(r)
+      this.ofrecerEscalera(r)
       const m = e.opciones.find((x) => x.id === 'model')
       t.modelo = m ? (m.valores.find((v) => v.id === m.actual)?.nombre ?? m.actual) : null
       this.registrar(r, e); this.cambio(r, true)
@@ -1382,7 +1524,11 @@ export class Taller {
     if (e.tipo === 'texto') r.textoUltimo = (r.textoUltimo ?? '') + e.texto
     // lo que interrumpe el mensaje (pensar, herramienta, plan) corta: lo que manda es lo ÚLTIMO que dijo
     else if (e.tipo === 'pensamiento' || e.tipo === 'herramienta' || e.tipo === 'plan') r.textoUltimo = ''
-    if (e.tipo === 'herramienta') { r.ids.add(e.id); t.herramientas = Math.max(t.herramientas, r.ids.size) }
+    if (e.tipo === 'herramienta') {
+      r.ids.add(e.id); t.herramientas = Math.max(t.herramientas, r.ids.size)
+      // lo que la consola va demostrando: de aquí sale el recibo del turno
+      t.comprobacion = pasoComprobacion(t.comprobacion ?? SIN_COMPROBAR, e)
+    }
     else if (e.tipo === 'uso') {
       // El motor manda el acumulado de su sesión o solo el turno; si no dice cuál, se adivina (uso.ts). Del
       // acumulado cuenta la diferencia con lo ya informado. Y si esa diferencia es más grande que la ventana del modelo, el contador

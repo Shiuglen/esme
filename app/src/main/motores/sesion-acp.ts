@@ -34,6 +34,10 @@ export type EventoMotor =
   | { tipo: 'relevo-contexto'; por: 'fria' | 'grande' | 'ventana'; contexto: number; texto: string }
   // el turno lo hace otro proveedor, en la misma tarea: al plan del anterior no le quedaba sitio (taller/relevo-ventana.ts; solo el Taller)
   | { tipo: 'relevo-proveedor'; de: string; a: string; texto: string }
+  // lo que la consola demuestra al acabar el turno (taller/recibo.ts; solo el Taller): si su última comprobación pasó o falló
+  | { tipo: 'recibo'; estado: 'verificado' | 'falla' | 'sin-pruebas' | 'texto' | 'sin-cambios'; frase: string; prueba?: string }
+  // la escalera de modelos (taller/escalera.ts; solo el Taller): por qué modelo empezó la tarea, o a cuál subió y por qué
+  | { tipo: 'escalera'; accion: 'empezar' | 'subir' | 'tope' | 'sin-subir'; modelo: string; texto: string }
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>
   config?: Record<string, string>   // id de opción → valor deseado; se aplica antes de cada pregunta
