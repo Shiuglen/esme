@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { mkdtempSync, appendFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { costeDe, pesoDe, PESOS, RegistroUso, evaluarPresupuesto, preverCuota, type Consumo } from './registro'
+import { costeDe, nombresDe, personaDe, pesoDe, PESOS, RegistroUso, evaluarPresupuesto, preverCuota, type Consumo } from './registro'
 
 const precio = { coste: { entrada: 3, salida: 15, cacheLectura: 0.3, cacheEscritura: 3.75 } }
 const base: Consumo = { ts: 0, proveedor: 'anthropic', modelo: 'sonnet', entrada: 1_000_000, salida: 100_000, origen: 'chat' }
@@ -103,15 +103,15 @@ describe('resumen: el peso por tarea y por proveedor, y qué parte fue releer', 
     r.anotar(tarea({ ts: t0 + 1, entrada: 0, salida: 0, cacheLectura: 9_000 }))         // 900, todo releer
     r.anotar({ ts: t0 + 2, proveedor: 'acp:claude-code', modelo: 'Claude Code', entrada: 100, salida: 0, cacheLectura: 1_000, origen: 'chat' })   // 200, 100 releer
     r.anotar({ ts: t0 + 3, proveedor: 'openrouter', modelo: 'x', entrada: 1_000, salida: 100, origen: 'chat' })                               // 1500, sin dato de caché
-    const res = r.resumen({ desde: 0, hasta: t0 + 10, precio: () => undefined })
-    expect(res.porTarea[0]).toMatchObject({ tarea: 'aaa11111', peso: 1_400, releer: 1_000, conCache: true })
+    const res = r.resumen({ desde: 0, hasta: t0 + 10, precio: () => undefined, nombres: { api: (id) => (id === 'openrouter' ? 'OpenRouter' : undefined) } })
+    expect(res.porTarea[0]).toMatchObject({ tarea: 'aaa11111', proveedor: 'Claude · tu suscripción', peso: 1_400, releer: 1_000, conCache: true })
     expect(res).toMatchObject({ peso: 3_100, releer: 1_100, nuevo: 1_200, cache: 250, respuesta: 550 })   // las cuatro partes suman el peso
     // turno a turno: lo releído de la tarea crece, y se ve
     expect(res.porTarea[0].porTurno).toEqual([{ releer: 100, nuevo: 100, cache: 250, respuesta: 50 }, { releer: 900, nuevo: 0, cache: 0, respuesta: 0 }])
     // el chat con el mismo motor cuenta en el mismo proveedor; ordenados por peso
     expect(res.porProveedor).toEqual([
-      { proveedor: 'claude-code', llamadas: 3, tokens: 11_410, costeUSD: 0, peso: 1_600, releer: 1_100, nuevo: 200, cache: 250, respuesta: 50, conCache: true },
-      { proveedor: 'openrouter', llamadas: 1, tokens: 1_100, costeUSD: 0, peso: 1_500, releer: 0, nuevo: 1_000, cache: 0, respuesta: 500, conCache: false },
+      { proveedor: 'claude', nombre: 'Claude · tu suscripción', corto: 'Claude', llamadas: 3, tokens: 11_410, costeUSD: 0, peso: 1_600, releer: 1_100, nuevo: 200, cache: 250, respuesta: 50, conCache: true },
+      { proveedor: 'clave:openrouter', nombre: 'OpenRouter · tu clave', corto: 'OpenRouter', llamadas: 1, tokens: 1_100, costeUSD: 0, peso: 1_500, releer: 0, nuevo: 1_000, cache: 0, respuesta: 500, conCache: false },
     ])
   })
   it('cada tarea suma sus llamadas al modelo y lo releído en fichas, y guarda la base de su primera llamada', () => {
@@ -123,6 +123,59 @@ describe('resumen: el peso por tarea y por proveedor, y qué parte fue releer', 
     expect(res.porTarea.find((x) => x.tarea === 'aaa11111')).toMatchObject({ llamadas: 10, releidas: 10_000, base: 61_384 })
     const sin = res.porTarea.find((x) => x.tarea === 'bbb22222')!
     expect(sin).toMatchObject({ llamadas: 0, releidas: 0 }); expect(sin.base).toBeUndefined()
+  })
+
+  it('cada consumo es de un proveedor como lo ve la persona, nunca del CLI que Esme lanzó', () => {
+    const nombres = { api: (id: string) => ({ openrouter: 'OpenRouter' })[id], motor: (id: string) => ({ opencode: 'OpenCode' })[id] }
+    // Claude llega por el binario oficial, por el adaptador y por el chat con el agente: es un solo proveedor
+    const claude = { id: 'claude', nombre: 'Claude', forma: 'suscripcion' }
+    expect(personaDe({ proveedor: 'claude-code', modelo: 'claude-opus-5-5', origen: 'taller' })).toEqual(claude)
+    expect(personaDe({ proveedor: 'claude', modelo: 'default', origen: 'arena' })).toEqual(claude)
+    expect(personaDe({ proveedor: 'acp:claude-code', modelo: 'Claude Code', origen: 'chat' })).toEqual(claude)
+    // el motor propio dice de quién es la clave en su modelo; el chat con esa clave es el mismo proveedor
+    const openrouter = { id: 'clave:openrouter', nombre: 'OpenRouter', forma: 'clave' }
+    expect(personaDe({ proveedor: 'esme', modelo: 'Qwen3 Coder (gratis) · OpenRouter', origen: 'taller' }, nombres)).toEqual(openrouter)
+    expect(personaDe({ proveedor: 'openrouter', modelo: 'qwen/qwen3-coder:free', origen: 'chat' }, nombres)).toEqual(openrouter)
+    expect(personaDe({ proveedor: 'esme', modelo: 'sin proveedor en el nombre', origen: 'taller' }, nombres)).toMatchObject({ id: 'claves', nombre: 'Tus claves' })
+    // un agente con su propia configuración sale con su nombre, no con su id; en el chat, el nombre va donde el modelo
+    expect(personaDe({ proveedor: 'opencode', modelo: 'big-pickle', origen: 'taller' }, nombres)).toEqual({ id: 'agente:opencode', nombre: 'OpenCode', forma: 'agente' })
+    expect(personaDe({ proveedor: 'acp:goose', modelo: 'Goose', origen: 'chat' })).toEqual({ id: 'agente:goose', nombre: 'Goose', forma: 'agente' })
+    // en el Taller ese hueco lleva el modelo de verdad: no sirve de nombre
+    expect(personaDe({ proveedor: 'mi-agente', modelo: 'big-pickle', origen: 'taller' }).nombre).toBe('mi-agente')
+    // sin nombre que dar, el id antes que inventar
+    expect(personaDe({ proveedor: 'groq', modelo: 'x', origen: 'router' })).toEqual({ id: 'clave:groq', nombre: 'groq', forma: 'clave' })
+  })
+
+  it('los nombres salen del catálogo, que es como el motor propio firma sus modelos; un modelo local no tiene clave', () => {
+    const nombres = nombresDe({ catalogo: [{ id: 'anthropic', nombre: 'Anthropic' }, { id: 'togetherai', nombre: 'Together AI' }],
+      claves: [{ id: 'anthropic', label: 'Anthropic (Claude)' }, { id: 'groq', label: 'Groq' }, { id: 'llamacpp', label: 'llama.cpp (local)', needsKey: false }],
+      motores: [{ id: 'opencode', nombre: 'OpenCode' }] })
+    // el chat con tu clave de Anthropic y el Taller con el motor propio sobre esa clave: un solo proveedor
+    const anthropic = { id: 'clave:anthropic', nombre: 'Anthropic', forma: 'clave' }
+    expect(personaDe({ proveedor: 'anthropic', modelo: 'claude-sonnet-5-5', origen: 'chat' }, nombres)).toEqual(anthropic)
+    expect(personaDe({ proveedor: 'esme', modelo: 'Claude Sonnet 5.5 · Anthropic', origen: 'taller' }, nombres)).toEqual(anthropic)
+    // se juntan por el nombre, que es lo único que el motor propio deja escrito, aunque el id de la API sea otro
+    expect(personaDe({ proveedor: 'togetherai', modelo: 'x', origen: 'chat' }, nombres).id)
+      .toBe(personaDe({ proveedor: 'esme', modelo: 'Llama 4 · Together AI', origen: 'taller' }, nombres).id)
+    // lo que el catálogo no trae, con el nombre de casa
+    expect(personaDe({ proveedor: 'groq', modelo: 'x', origen: 'chat' }, nombres).nombre).toBe('Groq')
+    // un modelo local no dice «tu clave»: no la hay
+    const local = personaDe({ proveedor: 'llamacpp', modelo: 'ling', origen: 'chat' }, nombres)
+    expect(local).toEqual({ id: 'agente:llamacpp', nombre: 'llama.cpp (local)', forma: 'agente' })
+    expect(nombres.motor!('opencode')).toBe('OpenCode')
+    expect(nombres.motor!('nadie')).toBeUndefined()
+  })
+
+  it('por proveedor suma lo que llegó por motores distintos del mismo proveedor', () => {
+    const r = new RegistroUso(arch())
+    r.anotar(tarea({}))                                                          // Claude por el binario oficial
+    r.anotar(tarea({ ts: t0 + 1, proveedor: 'claude', tarea: 'bbb22222' }))        // y por el adaptador
+    r.anotar(tarea({ ts: t0 + 2, proveedor: 'esme', modelo: 'Qwen3 Coder (gratis) · OpenRouter', tarea: 'ccc33333' }))
+    r.anotar({ ts: t0 + 3, proveedor: 'openrouter', modelo: 'x', entrada: 100, salida: 10, origen: 'chat' })
+    const res = r.resumen({ desde: 0, hasta: t0 + 10, precio: () => undefined, nombres: { api: () => 'OpenRouter' } })
+    expect(res.porProveedor.map((p) => [p.nombre, p.llamadas])).toEqual([['Claude · tu suscripción', 2], ['OpenRouter · tu clave', 2]])
+    expect(res.porTarea.find((x) => x.tarea === 'ccc33333')).toMatchObject({ proveedor: 'OpenRouter · tu clave', corto: 'OpenRouter', motor: 'esme' })
+    expect(res.porModelo.map((m) => m.de).sort()).toEqual(['Claude', 'Claude', 'OpenRouter', 'OpenRouter'])
   })
 
   it('de una tarea muy larga viajan a la ventana solo los últimos 60 turnos, pero cuenta todos', () => {
