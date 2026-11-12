@@ -5,8 +5,8 @@ Dos medidas, las dos con cifras y nombres de herramientas, nunca con el texto de
 
   usos   Lee las transcripciones (~/.claude/projects) y cuenta qué herramientas, skills, subagentes y
          conectores se llamaron, y en cuántas sesiones.
-  peso   Abre Claude Code en una carpeta vacía con una pregunta mínima, una vez por mochila, y apunta
-         las fichas de la primera llamada. Gasta de tu plan una llamada corta por mochila (cuatro).
+  peso   Abre Claude Code en una carpeta vacía, con las mismas órdenes que el Taller y una pregunta mínima,
+         una vez por mochila, y apunta las fichas de la primera llamada. Gasta de tu plan cuatro llamadas cortas.
 
     python3 scripts/mochila_sesiones.py usos
     python3 scripts/mochila_sesiones.py peso
@@ -26,6 +26,9 @@ PREGUNTA = "Responde solo con la palabra: ok"
 # Lo mismo que quita la app al lanzar un motor: con esto dentro, la medida saldría con la cuenta de otra sesión.
 FUERA_DEL_ENTORNO = ("ANTHROPIC_BASE_URL", "CLAUDE_CODE_MESSAGING_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE")
 # Las mismas banderas que `MOCHILA_JUSTA` en app/src/main/motores/claude-cli.ts (una prueba vigila que no se separen).
+# Como abre Claude Code el Taller: `ARGS_CLAUDE_CLI` (acp-motores.ts) más el permiso por stdio (claude-cli.ts).
+ARGS_DE_ESME = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                "--permission-mode", "default", "--permission-prompt-tool", "stdio"]
 JUSTA = ["--strict-mcp-config", "--disable-slash-commands", "--disallowedTools", "Agent,Workflow"]
 MOCHILAS = [
     ("entera, como la abre Claude Code", []),
@@ -83,10 +86,21 @@ def contar_usos(ficheros) -> dict:
 
 
 def lanzar_claude(claude: str):
+    """Abre Claude Code como el Taller, le hace la pregunta y devuelve la línea `result` del turno."""
     def lanzar(extra: list[str], cwd: str) -> str:
         env = {k: v for k, v in os.environ.items() if k not in FUERA_DEL_ENTORNO}
-        orden = [claude, "-p", PREGUNTA, "--output-format", "json", "--no-session-persistence", *extra]
-        return subprocess.run(orden, cwd=cwd, env=env, capture_output=True, text=True, timeout=180).stdout
+        pregunta = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": PREGUNTA}]}}
+        p = subprocess.Popen([claude, *ARGS_DE_ESME, *extra, "--no-session-persistence"], cwd=cwd, env=env, text=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            p.stdin.write(json.dumps(pregunta) + "\n")
+            p.stdin.flush()
+            for linea in p.stdout:
+                if linea.startswith("{") and json.loads(linea).get("type") == "result":
+                    return linea
+            return ""
+        finally:
+            p.kill()
     return lanzar
 
 
