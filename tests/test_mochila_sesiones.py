@@ -66,3 +66,7 @@ def test_la_mochila_justa_es_la_misma_que_abre_la_app():
     literal = re.search(r"MOCHILA_JUSTA = \[([^\]]*)\]", fuente)
     assert literal, "falta MOCHILA_JUSTA en claude-cli.ts"
     assert re.findall(r"'([^']*)'", literal.group(1)) == mochila.JUSTA
+    # y la medida abre Claude Code con las mismas órdenes que el Taller
+    base = re.search(r"ARGS_CLAUDE_CLI = \[([^\]]*)\]", (RAIZ / "app" / "src" / "main" / "motores" / "acp-motores.ts").read_text(encoding="utf-8"))
+    assert re.findall(r"'([^']*)'", base.group(1)) == mochila.ARGS_DE_ESME[:6]
+    assert "'--permission-prompt-tool', 'stdio'" in fuente and mochila.ARGS_DE_ESME[6:] == ["--permission-mode", "default", "--permission-prompt-tool", "stdio"]
