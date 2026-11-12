@@ -1,8 +1,9 @@
 // Las frases del panel de conexiones: cómo se dice cada estado y cada ventana. Puro, para poder probarlo sin pantalla.
 import type { ClaseVentana, Forma, Puerta } from '../../main/conexiones/fichas'
 import type { EstadoConexion } from '../../main/conexiones/componer'
+import type { Ritmo } from '../../main/conexiones/ritmo'
 import type { Ventana } from '../../main/conexiones/ventanas'
-import { aLaHora, enCuanto } from '../lib/plazo'
+import { aLaHora, durante, enCuanto } from '../lib/plazo'
 
 export type Tono = 'normal' | 'atencion' | 'peligro'
 
@@ -41,6 +42,16 @@ export function ventanaDicha(v: Ventana): { queda: number | null; dicho: string;
   if (v.usado === null) return { queda: null, dicho: 'sin dato', tono: 'normal' }
   const queda = Math.max(0, Math.round(100 - v.usado))
   return { queda, dicho: `queda ${queda} %`, tono: queda <= 10 ? 'peligro' : queda <= 25 ? 'atencion' : 'normal' }
+}
+
+/** Por debajo de esto, llegar es llegar justo: la cuenta es lineal y no da para presumir de margen. */
+const SOBRA_JUSTA = 5
+
+/** El ritmo de una ventana, en palabras: si a este paso llegas a la renovación (y con cuánto) o cuándo tocas el tope. */
+export function ritmoDicho(r: Ritmo, ahora: number, zona?: string): { texto: string; tono: Tono } {
+  if (r.tope !== null) return { texto: `A este ritmo llega al tope ${aLaHora(r.tope, ahora, zona)}, ${durante(r.renueva - r.tope)} antes de renovarse.`, tono: 'atencion' }
+  const sobra = Math.round(100 - r.alRenovar)
+  return { texto: sobra < SOBRA_JUSTA ? 'A este ritmo llegas justo a la renovación.' : `A este ritmo llegas a la renovación con un ${sobra} % de sobra.`, tono: 'normal' }
 }
 
 const VIA: Readonly<Record<Puerta['via'], string>> = { programa: 'Con su programa oficial', clave: 'Con tu clave', inicio: 'Con su inicio de sesión dentro de Esme' }

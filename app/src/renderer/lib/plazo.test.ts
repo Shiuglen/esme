@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aLaHora, enCuanto } from './plazo'
+import { aLaHora, durante, enCuanto } from './plazo'
 
 const MIN = 60_000, H = 60 * MIN, DIA = 24 * H
 // jueves 12-nov-2026, 12:00 en Madrid (UTC+1)
@@ -23,5 +23,12 @@ describe('cuánto falta y a qué hora', () => {
     expect(aLaHora(AHORA + 21 * H, AHORA, Z)).toBe('mañana a las 9:00')
     expect(aLaHora(AHORA + 4 * DIA - 3 * H, AHORA, Z)).toBe('el lunes a las 9:00')
     expect(aLaHora(AHORA + 21 * DIA, AHORA, Z)).toBe('el 3 dic')
+  })
+
+  it('y lo que dura, sin el «en»: para decir cuánto antes o cuánto después', () => {
+    expect(durante(20_000)).toBe('menos de un minuto')
+    expect(durante(10 * MIN)).toBe('10 min')
+    expect(durante(2 * H + 5 * MIN)).toBe('2 h 5 min')
+    expect(durante(2 * DIA)).toBe('2 días')
   })
 })
