@@ -22,11 +22,13 @@ Cómo se cuenta:
   publica Anthropic; con otro proveedor se cambian con `--pesos`. Con una suscripción no hay factura por ficha, pero
   el límite se gasta en la misma proporción.
 - **Los subagentes** (`isSidechain`) se cuentan aparte y no se relevan.
+- **Al reanudar**, Claude Code copia la conversación anterior al fichero nuevo: cada respuesta cuenta una sola vez.
 
 Qué supone la simulación, y por qué es un techo y no una promesa:
 
 - El relevo ocurre cuando lo que la llamada **relee** pasa del umbral. Cuesta escribir la nota (`--nota` fichas de
-  salida) y volver a cachear la base (lo que pesó la primera llamada: instrucciones y herramientas) más la nota.
+  salida) y volver a cachear la base (lo que carga una sesión recién abierta: instrucciones y herramientas; se mide
+  con las sesiones que empiezan de cero, o se fija con `--base`) más la nota.
 - Desde ahí cada llamada relee lo mismo que releyó de verdad menos lo recortado. Lo que cada llamada trae de nuevo
   (ficheros leídos, respuestas de herramientas) se paga igual: el relevo no ahorra trabajo, ahorra relectura.
 - Da por hecho que la sesión nueva trabaja igual de bien con la nota. Eso **no** lo mide este script: se mide con
@@ -64,6 +66,7 @@ class Llamada:
     releida: int
     salida: int
     lateral: bool
+    id: str = ""
 
     @property
     def contexto(self) -> int:
@@ -109,17 +112,41 @@ def leer_sesion(ruta: Path) -> Sesion:
             una_hora = min(escrita, _n(partes.get("ephemeral_1h_input_tokens")))
             c = Llamada(ts=str(x.get("timestamp") or ""), fresca=_n(u.get("input_tokens")), escrita_5m=escrita - una_hora,
                         escrita_1h=una_hora, releida=_n(u.get("cache_read_input_tokens")), salida=_n(u.get("output_tokens")),
-                        lateral=bool(x.get("isSidechain")))
-            por_id[str(m.get("id") or f"sin-id-{i}")] = c   # la última escritura de una respuesta manda; el orden es el de la primera
+                        lateral=bool(x.get("isSidechain")), id=str(m.get("id") or ""))
+            por_id[c.id or f"sin-id-{i}"] = c   # la última escritura de una respuesta manda; el orden es el de la primera
     s.llamadas = list(por_id.values())
     return s
 
 
-def simular_relevo(llamadas: list[Llamada], umbral: int, nota: int, pesos: Pesos) -> tuple[float, int]:
+def sin_repetidas(sesiones: list[Sesion]) -> int:
+    """Al reanudar una sesión, Claude Code copia la conversación anterior al fichero nuevo. Cada respuesta se cuenta
+    una vez, en la sesión donde salió primero; devuelve cuántas copias quitó."""
+    vistas: set[str] = set()
+    repetidas = 0
+    for s in sorted(sesiones, key=lambda s: s.llamadas[0].ts if s.llamadas else ""):
+        unicas = []
+        for c in s.llamadas:
+            if c.id and c.id in vistas:
+                repetidas += 1
+                continue
+            vistas.add(c.id)
+            unicas.append(c)
+        s.llamadas = unicas
+    return repetidas
+
+
+def base_de(principales: list[list[Llamada]], tope: int = 60_000, por_defecto: int = 20_000) -> int:
+    """Lo que carga una sesión recién abierta en esta máquina (instrucciones y herramientas): la mediana de la primera
+    llamada de las sesiones que empiezan de cero. Las reanudadas empiezan cargadas y no cuentan."""
+    primeras = [p[0].contexto for p in principales if p and p[0].contexto < tope]
+    return int(median(primeras)) if primeras else por_defecto
+
+
+def simular_relevo(llamadas: list[Llamada], umbral: int, nota: int, pesos: Pesos, base: int) -> tuple[float, int]:
     """El peso que habría tenido la cadena principal relevándola al pasar de `umbral` fichas releídas, y cuántos relevos."""
     if not llamadas:
         return 0.0, 0
-    suelo = llamadas[0].contexto + nota   # lo mínimo que carga una sesión nueva: la base y la nota
+    suelo = base + nota   # lo mínimo que carga una sesión nueva: la base y la nota
     if umbral <= suelo:
         return sum(peso(c, pesos) for c in llamadas), 0
     total, relevos, recorte = 0.0, 0, 0
@@ -136,7 +163,8 @@ def simular_relevo(llamadas: list[Llamada], umbral: int, nota: int, pesos: Pesos
     return total, relevos
 
 
-def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos) -> dict:
+def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos, base: int | None = None) -> dict:
+    repetidas = sin_repetidas(sesiones)
     todas = [c for s in sesiones for c in s.llamadas]
     total = sum(peso(c, pesos) for c in todas)
     por_clase = {}
@@ -147,9 +175,10 @@ def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos
     laterales = [c for c in todas if c.lateral]
     principales = [[c for c in s.llamadas if not c.lateral] for s in sesiones]
     peso_lateral = sum(peso(c, pesos) for c in laterales)
+    base = base or base_de(principales)
     relevo = []
     for u in umbrales:
-        sims = [simular_relevo(p, u, nota, pesos) for p in principales]
+        sims = [simular_relevo(p, u, nota, pesos, base) for p in principales]
         con = sum(x for x, _ in sims) + peso_lateral
         relevo.append({"umbral": u, "peso": con, "ahorro": 1 - con / total if total else 0.0, "relevos": sum(n for _, n in sims)})
     contextos = sorted(c.contexto for p in principales for c in p)
@@ -157,15 +186,20 @@ def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos
                           "peso": sum(peso(c, pesos) for c in s.llamadas),
                           "parte_releida": sum(c.releida for c in s.llamadas) * pesos.releida / max(1e-9, sum(peso(c, pesos) for c in s.llamadas))}
                          for s in sesiones if s.llamadas), key=lambda x: -x["peso"])
-    return {"sesiones": len([s for s in sesiones if s.llamadas]), "llamadas": len(todas), "rotas": sum(s.rotas for s in sesiones),
+    return {"sesiones": len([s for s in sesiones if s.llamadas]), "llamadas": len(todas), "rotas": sum(s.rotas for s in sesiones), "repetidas": repetidas,
             "peso": total, "por_clase": por_clase, "laterales": {"llamadas": len(laterales), "peso": peso_lateral},
             "contexto": {"mediana": median(contextos) if contextos else 0, "p90": contextos[int(len(contextos) * 0.9)] if contextos else 0,
-                         "max": contextos[-1] if contextos else 0},
-            "nota": nota, "relevo": relevo, "por_sesion": por_sesion}
+                         "max": contextos[-1] if contextos else 0,
+                         "sobre_200k": sum(1 for x in contextos if x > 200_000) / len(contextos) if contextos else 0.0},
+            "nota": nota, "base": base, "relevo": relevo, "por_sesion": por_sesion}
+
+
+def _miles(x: float) -> str:
+    return f"{x:,.0f}".replace(",", "\u202f")
 
 
 def _m(x: float) -> str:
-    return f"{x / 1e6:,.1f} M".replace(",", " ").replace(".", ",")
+    return f"{x / 1e6:,.1f} M".replace(",", "\u202f").replace(".", ",")
 
 
 def _pct(x: float) -> str:
@@ -177,21 +211,23 @@ NOMBRES = {"fresca": "leer de nuevas", "escrita_5m": "escribir en caché (5 min)
 
 
 def pintar(r: dict, cuantas: int) -> str:
-    L = [f"{r['sesiones']} sesiones, {r['llamadas']} llamadas, peso total {_m(r['peso'])} de fichas de entrada equivalentes."
+    L = [f"{r['sesiones']} sesiones, {_miles(r['llamadas'])} llamadas, peso total {_m(r['peso'])} de fichas de entrada equivalentes."
+         + (f" Copias de sesiones reanudadas quitadas: {_miles(r['repetidas'])}." if r["repetidas"] else "")
          + (f" Líneas rotas saltadas: {r['rotas']}." if r["rotas"] else ""), "", "Adónde se va:"]
     for k in CLASES:
         c = r["por_clase"][k]
         if c["fichas"]:
             L.append(f"  {NOMBRES[k]:<28} {_m(c['fichas']):>12} fichas   {_pct(c['parte_del_peso']):>7} del peso")
-    L.append(f"  de eso, subagentes: {r['laterales']['llamadas']} llamadas, {_pct(r['laterales']['peso'] / r['peso'] if r['peso'] else 0)} del peso")
+    L.append(f"  de eso, subagentes: {_miles(r['laterales']['llamadas'])} llamadas, {_pct(r['laterales']['peso'] / r['peso'] if r['peso'] else 0)} del peso")
     c = r["contexto"]
-    L += ["", f"Lo que carga cada llamada: mediana {c['mediana']:,.0f}, p90 {c['p90']:,.0f}, máximo {c['max']:,.0f} fichas.".replace(",", " "), "",
-          f"Si la sesión se relevara con una nota de {r['nota']} fichas (techo: no mide si la nota basta):"]
+    L += ["", f"Lo que carga cada llamada: mediana {_miles(c['mediana'])}, p90 {_miles(c['p90'])}, máximo {_miles(c['max'])} fichas; "
+          f"el {_pct(c['sobre_200k'])} de las llamadas carga más de 200\u202f000.", "",
+          f"Si la sesión se relevara con una nota de {_miles(r['nota'])} fichas sobre una base de {_miles(r['base'])} (techo: no mide si la nota basta):"]
     for x in r["relevo"]:
-        L.append(f"  al pasar de {x['umbral']:>7,} releídas: {_pct(x['ahorro']):>7} menos de peso, {x['relevos']} relevos".replace(",", " "))
+        L.append(f"  al pasar de {_miles(x['umbral']):>7} releídas: {_pct(x['ahorro']):>7} menos de peso, {_miles(x['relevos'])} relevos")
     L += ["", f"Las {min(cuantas, len(r['por_sesion']))} sesiones que más pesan (sin nombres):"]
-    for s in r["por_sesion"][:cuantas]:
-        L.append(f"  {s['dia'] or '          '}  {s['llamadas']:>5} llamadas  contexto máx {s['contexto_max']:>9,}  peso {_m(s['peso']):>10}  relectura {_pct(s['parte_releida']):>7}".replace(",", " "))
+    for q in r["por_sesion"][:cuantas]:
+        L.append(f"  {q['dia'] or '          '}  {_miles(q['llamadas']):>6} llamadas  contexto máx {_miles(q['contexto_max']):>9}  peso {_m(q['peso']):>10}  relectura {_pct(q['parte_releida']):>7}")
     return "\n".join(L)
 
 
@@ -200,6 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("rutas", nargs="+", type=Path, help="transcripciones .jsonl o carpetas que las contienen")
     ap.add_argument("--umbral", type=int, action="append", help="fichas releídas a partir de las que se releva (se puede repetir)")
     ap.add_argument("--nota", type=int, default=2000, help="fichas de la nota de relevo (por defecto 2000)")
+    ap.add_argument("--base", type=int, default=0, help="fichas que carga una sesión recién abierta (por defecto, la mediana medida)")
     ap.add_argument("--pesos", type=str, default="", help="fresca,escrita_5m,escrita_1h,releida,salida (por defecto 1,1.25,2,0.1,5)")
     ap.add_argument("--sesiones", type=int, default=8, help="cuántas sesiones enseñar")
     ap.add_argument("--json", action="store_true")
@@ -208,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     ficheros: list[Path] = []
     for r in a.rutas:
         ficheros += sorted(r.rglob("*.jsonl")) if r.is_dir() else [r]
-    res = resumen([leer_sesion(f) for f in ficheros], a.umbral or [50_000, 100_000, 150_000], a.nota, pesos)
+    res = resumen([leer_sesion(f) for f in ficheros], a.umbral or [50_000, 100_000, 150_000], a.nota, pesos, a.base or None)
     print(json.dumps(res, ensure_ascii=False, indent=1) if a.json else pintar(res, a.sesiones))
     return 0
 
