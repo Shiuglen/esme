@@ -9,8 +9,10 @@ type Uso = { inputTokens?: number; outputTokens?: number; reasoningTokens?: numb
   inputTokenDetails?: { noCacheTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }
   outputTokenDetails?: { reasoningTokens?: number } }
 
-export type UsoSesion = { entrada: number; salida: number; pensamiento: number; cacheLectura: number; cacheEscritura: number }
-export const nuevoUso = (): UsoSesion => ({ entrada: 0, salida: 0, pensamiento: 0, cacheLectura: 0, cacheEscritura: 0 })
+/** Lo gastado en la sesión. `llamadas` son las del propio motor al modelo (las consultas a otros no cuentan); `conCache`,
+ *  si el proveedor ha contado algo de su caché alguna vez. */
+export type UsoSesion = { entrada: number; salida: number; pensamiento: number; cacheLectura: number; cacheEscritura: number; llamadas: number; conCache: boolean }
+export const nuevoUso = (): UsoSesion => ({ entrada: 0, salida: 0, pensamiento: 0, cacheLectura: 0, cacheEscritura: 0, llamadas: 0, conCache: false })
 const recorte = (s: string) => (s.length > MAX_DETALLE ? `${s.slice(0, MAX_DETALLE)}…` : s)
 const mensajeDe = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message
   : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : JSON.stringify(e))
@@ -43,17 +45,27 @@ export class Traductor {
         return
       case 'tool-error': this.alEvento({ tipo: 'herramienta', id: String(x.toolCallId), estado: 'failed', detalle: recorte(mensajeDe(x.error)) }); return
       case 'finish-step': {
-        // acumulado en la sesión: el Taller saca el delta de cada turno (uso.ts); la caché, aparte, como en el chat
+        // Cada paso es una llamada al modelo. El uso va acumulado en la sesión y lo dice (`modo`): el Taller saca el
+        // delta de cada turno sin adivinar (uso.ts). La caché, aparte, como en el chat.
         this.pasos++
         this.ultimoFin = typeof x.finishReason === 'string' ? x.finishReason : undefined
-        const u = (x.usage ?? {}) as Uso
+        const u = (x.usage ?? {}) as Uso, s = this.uso
         const lectura = u.inputTokenDetails?.cacheReadTokens ?? 0, escritura = u.inputTokenDetails?.cacheWriteTokens ?? 0
-        this.uso.entrada += u.inputTokenDetails?.noCacheTokens ?? Math.max(0, (u.inputTokens ?? 0) - lectura - escritura)
-        this.uso.salida += u.outputTokens ?? 0
-        this.uso.pensamiento += u.outputTokenDetails?.reasoningTokens ?? u.reasoningTokens ?? 0
-        this.uso.cacheLectura += lectura
-        this.uso.cacheEscritura += escritura
-        this.alEvento({ tipo: 'uso', ...this.uso })
+        const nueva = u.inputTokenDetails?.noCacheTokens ?? Math.max(0, (u.inputTokens ?? 0) - lectura - escritura)
+        // la mochila: lo que leyó la primera llamada de la sesión antes de trabajar (instrucciones, herramientas y el encargo)
+        const base = s.llamadas === 0 ? nueva + lectura + escritura : 0
+        s.llamadas++
+        s.entrada += nueva
+        s.salida += u.outputTokens ?? 0
+        s.pensamiento += u.outputTokenDetails?.reasoningTokens ?? u.reasoningTokens ?? 0
+        s.cacheLectura += lectura
+        s.cacheEscritura += escritura
+        // El proveedor que no cuenta su caché llega aquí como un 0 (lo pone el SDK por él). Callar no es un 0: la caché
+        // solo viaja desde que cuenta algo; si no, la vista diría «0 % releer» de quien lo releyó todo a precio entero.
+        s.conCache ||= lectura + escritura > 0
+        this.alEvento({ tipo: 'uso', entrada: s.entrada, salida: s.salida, pensamiento: s.pensamiento,
+          ...(s.conCache ? { cacheLectura: s.cacheLectura, cacheEscritura: s.cacheEscritura } : {}),
+          modo: 'acumulado', llamadas: 1, ...(base > 0 ? { base } : {}) })
         return
       }
       case 'error': this.error = mensajeDe(x.error); return

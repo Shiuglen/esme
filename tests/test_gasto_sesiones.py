@@ -140,3 +140,99 @@ def test_la_salida_no_ensena_nombres_ni_texto(tmp_path, capsys):
     assert g.main([str(tmp_path), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     assert datos["sesiones"] == 1 and datos["llamadas"] == 2 and "mi-proyecto-secreto" not in json.dumps(datos)
+
+
+# --- El relevo entre turnos: la regla de Esme (app/src/main/taller/relevo-contexto.ts), con sus mismas cifras ---
+
+def _pedido(ts, lateral=False, meta=False):
+    return json.dumps({"type": "user", "timestamp": ts, "isSidechain": lateral, "isMeta": meta, "message": {"role": "user", "content": "SECRETO"}})
+
+
+def _resultado(ts):
+    return json.dumps({"type": "user", "timestamp": ts, "message": {"role": "user", "content": [{"type": "tool_result", "content": "SECRETO"}]}})
+
+
+def test_un_turno_empieza_cuando_la_persona_pide_algo_no_cuando_responde_una_herramienta(tmp_path):
+    s = _sesion(tmp_path, [
+        _pedido("2026-11-10T10:00:00Z"),
+        _linea("a", escrita=100), _resultado("2026-11-10T10:00:01Z"), _linea("b", releida=100),
+        _pedido("2026-11-10T10:05:00Z", meta=True),      # un aviso de la app no es un pedido
+        _pedido("2026-11-10T10:05:00Z", lateral=True),   # ni lo que se le dice a un subagente
+        _linea("c", releida=100),
+        _pedido("2026-11-10T10:10:00Z"),
+        _linea("d", releida=100), _linea("b", releida=100, salida=9),   # la misma respuesta, reescrita: sigue en su turno
+    ])
+    assert [(c.id, c.turno) for c in s.llamadas] == [("a", 1), ("b", 1), ("c", 1), ("d", 2)]
+
+
+def test_la_regla_decide_lo_mismo_que_la_de_la_app():
+    # los mismos casos que relevo-contexto.test.ts, con la mochila justa (base 20.000) y diez llamadas por turno
+    assert g.decidir_relevo(200_000, 2, 20_000, 10) == "grande"
+    assert g.decidir_relevo(149_999, 2, 20_000, 10) is None
+    assert g.decidir_relevo(150_000, 2, 20_000, 10) == "grande"
+    assert g.decidir_relevo(70_000, 6, 20_000, 10) == "fria"
+    assert g.decidir_relevo(70_000, 4, 20_000, 10) is None
+    assert g.decidir_relevo(67_499, 600, 20_000, 10) is None
+    assert g.decidir_relevo(67_500, 600, 20_000, 10) == "fria"
+    assert g.decidir_relevo(100_000, 10, 20_000, 10, cache_min=60) is None
+    assert g.decidir_relevo(100_000, 61, 20_000, 10, cache_min=60) == "fria"
+    assert g.decidir_relevo(150_000, 1, 61_384, 10) is None        # con la mochila pesada no sale a cuenta
+    assert g.decidir_relevo(300_000, 1, 61_384, 10) == "grande"
+    assert g.decidir_relevo(200_000, 1, 20_000, 2) is None         # con dos llamadas por turno, releer pesa poco
+    assert g.decidir_relevo(200_000, 1, 20_000, None) == "grande"  # sin media, diez
+
+
+def _dos_turnos(pausa_min):
+    fin = f"2026-11-10T10:{pausa_min:02d}:00Z"
+    return [
+        g.Llamada(ts="2026-11-10T10:00:00Z", fresca=0, escrita_5m=60_000, escrita_1h=0, releida=0, salida=100, lateral=False, id="a", turno=1),
+        g.Llamada(ts="2026-11-10T10:00:00Z", fresca=0, escrita_5m=10_000, escrita_1h=0, releida=60_000, salida=100, lateral=False, id="b", turno=1),
+        # al volver, la caché había caducado: la conversación entera (70.000) y el pedido (1.000) se escriben otra vez
+        g.Llamada(ts=fin, fresca=0, escrita_5m=71_000, escrita_1h=0, releida=0, salida=100, lateral=False, id="c", turno=2),
+        g.Llamada(ts=fin, fresca=0, escrita_5m=2_000, escrita_1h=0, releida=71_000, salida=100, lateral=False, id="d", turno=2),
+    ]
+
+
+def test_retomar_en_frio_se_releva_y_la_cuenta_sale_a_mano():
+    ll = _dos_turnos(10)
+    assert sum(g.peso(c, g.PESOS) for c in ll) == 193_850          # 75.500 + 19.000 + 89.250 + 10.100
+    con, relevos = g.simular_entre_turnos(ll, base=20_000)
+    # suelo 22.500; se sueltan 47.500 y se vuelve a leer el 15 % (7.125). La llamada de retomar: (22.500 + 1.000 + 7.125) × 1,25 + 500 = 38.781,25
+    # La siguiente relee 71.000 − (70.000 − 22.500 − 7.125) = 30.625: 3.062,5 + 2.500 + 500 = 6.062,5
+    assert con == 94_500 + 38_781.25 + 6_062.5
+    assert relevos == {"fria": 1, "grande": 0}
+    assert g.retomar_en_frio(ll) == (1, 1, 89_250)
+
+
+def test_si_se_vuelve_con_la_cache_viva_y_la_conversacion_no_es_grande_no_se_toca():
+    ll = _dos_turnos(4)
+    con, relevos = g.simular_entre_turnos(ll, base=20_000)
+    assert con == sum(g.peso(c, g.PESOS) for c in ll)
+    assert relevos == {"fria": 0, "grande": 0}
+
+
+def test_nunca_se_releva_a_mitad_de_un_turno():
+    ll = _dos_turnos(10)
+    for c in ll:
+        c.turno = 1   # todo es un solo turno, por largo y frío que sea
+    con, relevos = g.simular_entre_turnos(ll, base=20_000)
+    assert con == 193_850 and relevos == {"fria": 0, "grande": 0}
+    assert g.retomar_en_frio(ll) == (0, 0, 0.0)
+
+
+def test_el_resumen_trae_la_regla_y_no_ensena_el_texto(tmp_path, capsys):
+    f = tmp_path / "mi-proyecto-secreto.jsonl"
+    f.write_text("\n".join([
+        _pedido("2026-11-10T10:00:00Z"), _linea("a", escrita=60_000, salida=100, ts="2026-11-10T10:00:00Z"),
+        _linea("b", releida=60_000, escrita=10_000, salida=100, ts="2026-11-10T10:00:00Z"),
+        _pedido("2026-11-10T10:10:00Z"), _linea("c", escrita=71_000, salida=100, ts="2026-11-10T10:10:00Z"),
+        _linea("d", releida=71_000, escrita=2_000, salida=100, ts="2026-11-10T10:10:00Z"),
+    ]) + "\n", encoding="utf-8")
+    assert g.main([str(tmp_path), "--base", "20000"]) == 0
+    out = capsys.readouterr().out
+    assert "Con la regla de Esme" in out and "1 relevos al retomar en frío" in out
+    assert "SECRETO" not in out and "mi-proyecto" not in out
+    r = g.resumen([g.leer_sesion(f)], [150_000], 2000, g.PESOS, 20_000)
+    assert r["entre_turnos"]["relevos"] == {"fria": 1, "grande": 0}
+    assert abs(r["entre_turnos"]["ahorro"] - (1 - 139_343.75 / 193_850)) < 1e-9
+    assert abs(r["entre_turnos"]["parte_de_retomar_en_frio"] - 89_250 / 193_850) < 1e-9

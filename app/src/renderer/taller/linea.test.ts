@@ -179,3 +179,12 @@ describe('de qué se acuerda al empezar', () => {
     expect(actividadActual(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 1 }]))).toBe('Me acuerdo de 1 cosa tuya sobre esto')
   })
 })
+
+describe('el relevo por contexto en la línea', () => {
+  const aviso = 'Conversación nueva con una nota: la anterior ya pesaba 182.340 fichas y cada llamada las releía enteras.'
+  it('sale en su fila, con lo que el Taller dijo, y mientras abre lo dice', () => {
+    const l = plegar([{ tipo: 'usuario', texto: 'sigue' }, { tipo: 'relevo-contexto', por: 'grande', contexto: 182_340, texto: aviso }])
+    expect(l[1]).toEqual({ tipo: 'relevo-contexto', clave: 'relevo-1', texto: aviso })
+    expect(actividadActual(l)).toBe('Abriendo una conversación nueva con una nota')
+  })
+})
