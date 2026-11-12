@@ -67,7 +67,7 @@ def _cuatro():
 
 def test_un_relevo_justo_antes_de_acabar_sale_mas_caro():
     real = sum(g.peso(c, g.PESOS) for c in _cuatro())
-    sim, relevos = g.simular_relevo(_cuatro(), umbral=50_000, nota=1_000, pesos=g.PESOS)
+    sim, relevos = g.simular_relevo(_cuatro(), umbral=50_000, nota=1_000, pesos=g.PESOS, base=10_000)
     assert real == 13_000 + 64_000 + 7_750 + 7_850
     # el relevo cuesta escribir la nota (1.000 × 5) y volver a cachear base + nota (11.000 × 1,25); luego cada llamada relee 49.000 menos
     assert (sim, relevos) == (13_000 + 64_000 + (18_750 + 1_250 + 500) + (1_200 + 1_250 + 500), 1)
@@ -77,7 +77,7 @@ def test_un_relevo_justo_antes_de_acabar_sale_mas_caro():
 def test_el_relevo_compensa_cuando_la_sesion_sigue():
     larga = _cuatro() + [g.Llamada("", 0, 1_000, 0, 62_000 + 1_000 * i, 100, False) for i in range(20)]
     real = sum(g.peso(c, g.PESOS) for c in larga)
-    sim, relevos = g.simular_relevo(larga, umbral=50_000, nota=1_000, pesos=g.PESOS)
+    sim, relevos = g.simular_relevo(larga, umbral=50_000, nota=1_000, pesos=g.PESOS, base=10_000)
     assert relevos == 1 and sim < real
     # cada una de las 20 llamadas de más relee 49.000 fichas menos, a 0,1
     assert round(real - sim) == round(20 * 4_900 - (100_450 - 92_600))
@@ -87,7 +87,7 @@ def test_si_la_sesion_ya_se_compacto_no_se_recorta_lo_que_no_existe():
     L = g.Llamada
     s = [L("", 0, 10_000, 0, 0, 0, False), L("", 0, 0, 0, 90_000, 0, False), L("", 0, 0, 0, 95_000, 0, False),
          L("", 0, 0, 0, 12_000, 0, False), L("", 0, 0, 0, 13_000, 0, False)]   # la app compactó de verdad: de 95.000 a 12.000
-    sim, relevos = g.simular_relevo(s, umbral=50_000, nota=1_000, pesos=g.PESOS)
+    sim, relevos = g.simular_relevo(s, umbral=50_000, nota=1_000, pesos=g.PESOS, base=10_000)
     assert relevos == 1
     # tras compactar, lo simulado relee el suelo (11.000) y lo que crece desde ahí, nunca menos de cero ni más que lo real
     assert sim == 12_500 + (5_000 + 13_750) + 1_600 + 1_100 + 1_200
@@ -95,7 +95,7 @@ def test_si_la_sesion_ya_se_compacto_no_se_recorta_lo_que_no_existe():
 
 def test_sin_sitio_para_la_nota_no_hay_relevo():
     real = sum(g.peso(c, g.PESOS) for c in _cuatro())
-    assert g.simular_relevo(_cuatro(), umbral=10_500, nota=1_000, pesos=g.PESOS) == (real, 0)
+    assert g.simular_relevo(_cuatro(), umbral=10_500, nota=1_000, pesos=g.PESOS, base=10_000) == (real, 0)
 
 
 def test_los_subagentes_se_cuentan_aparte_y_no_se_relevan(tmp_path):
@@ -107,11 +107,33 @@ def test_los_subagentes_se_cuentan_aparte_y_no_se_relevan(tmp_path):
     assert r["por_clase"]["releida"]["fichas"] == 90_000 and round(r["por_clase"]["releida"]["parte_del_peso"], 4) == round(9_000 / 21_500, 4)
 
 
+def test_una_sesion_reanudada_no_se_cuenta_dos_veces(tmp_path):
+    primera = _sesion(tmp_path, [_linea("m1", escrita=10_000, ts="2026-11-01T10:00:00Z"), _linea("m2", releida=10_000, ts="2026-11-01T10:01:00Z")], "a.jsonl")
+    # al reanudar, el fichero nuevo trae copiadas m1 y m2 y sigue con m3
+    segunda = _sesion(tmp_path, [_linea("m1", escrita=10_000, ts="2026-11-01T10:00:00Z"), _linea("m2", releida=10_000, ts="2026-11-01T10:01:00Z"),
+                                 _linea("m3", releida=20_000, ts="2026-11-02T09:00:00Z")], "b.jsonl")
+    r = g.resumen([primera, segunda], umbrales=[50_000], nota=1_000, pesos=g.PESOS)
+    assert (r["llamadas"], r["repetidas"]) == (3, 2)
+    assert r["peso"] == 12_500 + 1_000 + 2_000
+
+
+def test_la_base_sale_de_las_sesiones_que_empiezan_de_cero():
+    L = g.Llamada
+    nuevas = [[L("", 0, 18_000, 0, 0, 0, False)], [L("", 0, 2_000, 0, 20_000, 0, False)], [L("", 0, 26_000, 0, 0, 0, False)]]
+    reanudada = [[L("", 0, 1_000, 0, 500_000, 0, False)]]
+    assert g.base_de(nuevas + reanudada) == 22_000
+    assert g.base_de(reanudada) == 20_000   # sin ninguna que empiece de cero, un valor prudente
+    # una reanudada que llega cargada se releva en su primera llamada: paga la nota y la base, y deja de releer el resto
+    sim, relevos = g.simular_relevo(reanudada[0] + [L("", 0, 0, 0, 501_000, 0, False)], umbral=100_000, nota=2_000, pesos=g.PESOS, base=22_000)
+    assert (sim, relevos) == ((2_000 * 5 + 24_000 * 1.25 + 1_250) + 25_000 * 0.1, 1)
+
+
 def test_la_salida_no_ensena_nombres_ni_texto(tmp_path, capsys):
     _sesion(tmp_path, [_linea("m1", escrita=10_000, salida=5), _linea("m2", releida=10_000, salida=5)])
     assert g.main([str(tmp_path)]) == 0
     visto = capsys.readouterr().out
     assert "mi-proyecto-secreto" not in visto and "SECRETO" not in visto and "relectura" in visto
+    assert "7,4 % del peso" in visto and "92,3 % del peso" in visto   # 1.000 de relectura y 12.500 de caché sobre 13.550; los decimales, con coma
     assert g.main([str(tmp_path), "--json"]) == 0
     datos = json.loads(capsys.readouterr().out)
     assert datos["sesiones"] == 1 and datos["llamadas"] == 2 and "mi-proyecto-secreto" not in json.dumps(datos)
