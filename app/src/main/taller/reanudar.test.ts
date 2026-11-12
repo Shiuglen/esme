@@ -108,6 +108,16 @@ describe('contextoDeReanudacion: el relevo por contexto y los ficheros', () => {
     expect(c).toContain('Los ficheros que leíste o tocaste, los últimos primero: src/reloj.ts')
     expect(c.endsWith('[Lo que te piden ahora:]\n\n')).toBe(true)
   })
+  it('si hasta aquí la llevó otro proveedor, la nota lo dice y habla de él en tercera persona: quien lee no lo hizo', () => {
+    const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos: [...eventos, { tipo: 'usuario', texto: 'Ahora en verde' }, { tipo: 'texto', texto: 'Hecho.' }], relevo: false, raiz: '/copias/t1', de: 'Claude · tu suscripción' })
+    expect(c).toContain('[Sigues una tarea que empezó otro modelo]')
+    expect(c).toContain('Hasta aquí la llevó Claude · tu suscripción: a su plan no le quedaba sitio para este turno y Esme te la pasa.')
+    expect(c).toContain('Lo que ya cambió sigue en esta carpeta')
+    expect(c).toContain('Los ficheros que leyó o tocó, los últimos primero: src/reloj.ts')
+    expect(c).toContain('— Turno 2. Le pidieron: Ahora en verde\n  Respondió: Hecho.')
+    expect(c).not.toMatch(/Respondiste|Te pidieron|cambiaste|leíste|ya pesaba mucho/)
+    expect(c.endsWith('[Lo que te piden ahora:]\n\n')).toBe(true)
+  })
   it('al retomar tras una caída sigue diciendo que se cerró, y también lleva los ficheros', () => {
     const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos, raiz: '/copias/t1' })
     expect(c).toContain('[Retomas una tarea que ya estaba en marcha]')
