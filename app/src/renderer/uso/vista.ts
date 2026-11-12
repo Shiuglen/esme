@@ -66,8 +66,8 @@ export function lecturaDeTurnos(porTurno: Partes[], turnos: number, fmt: (n: num
 export type ConMochila = { base?: number; llamadas?: number; releidas?: number }
 export type Mochila = { base: number; llamadas: number; fraccion: number | null }
 
-/** La mochila de una tarea: lo que su primera llamada leyó antes de trabajar (las instrucciones, las herramientas y
- *  los conectores del motor, más el encargo) y qué parte de lo releído fue volver a cargarla en las demás llamadas.
+/** La mochila de una tarea: lo que su primera llamada leyó antes de trabajar (las instrucciones y las herramientas
+ *  que lleva el motor, con sus conectores si los tiene, más el encargo) y qué parte de lo releído fue volver a cargarla en las demás llamadas.
  *  Es una cuenta gruesa: supone que cada llamada después de la primera la releyó entera. Si eso da más de lo que la
  *  tarea releyó de verdad (la caché caducó, o el motor compactó), no se da porcentaje. */
 export function mochilaDe(t: ConMochila): Mochila | null {
@@ -80,7 +80,7 @@ export function mochilaDe(t: ConMochila): Mochila | null {
 /** La mochila de una tarea, en una frase. */
 export function lecturaDeMochila(m: Mochila | null, fmt: (n: number) => string): string | null {
   if (!m) return null
-  const que = `${fmt(m.base)} fichas ya puestas antes de trabajar: las instrucciones, las herramientas y los conectores del motor, más tu encargo`
+  const que = `${fmt(m.base)} fichas ya puestas antes de trabajar: las instrucciones y las herramientas que lleva el motor, más tu encargo`
   if (m.llamadas === 1) return `Su única llamada al modelo empezó con ${que}.`
   const parte = m.fraccion === null ? '' : ` Volver a cargar esa mochila fue cerca del ${Math.round(m.fraccion * 100)} % de lo releído.`
   return `Hizo ${m.llamadas.toLocaleString('es-ES')} llamadas al modelo y cada una empezó con ${que}.${parte}`
