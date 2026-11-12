@@ -13,6 +13,9 @@ export type Bloque =
   // siguió en una conversación nueva con una nota, o con otro proveedor (`de`): lleva su interruptor
   | { tipo: 'relevo'; clave: string; texto: string; de?: 'proveedor' }
   | { tipo: 'fallo'; clave: string; texto: string }
+  | { tipo: 'recibo'; clave: string; estado: 'verificado' | 'falla' | 'sin-pruebas'; texto: string }   // lo que la consola demostró al acabar
+  // la escalera de modelos: por qué modelo empezó o a cuál subió; lleva su interruptor (quedarse con el modelo)
+  | { tipo: 'escalera'; clave: string; texto: string; accion: 'empezar' | 'subir' | 'tope' | 'sin-subir' }
   | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
   | { tipo: 'recuerdo'; clave: string; recuerdos: number; primero?: Primero }   // «Me acuerdo: …», antes de contestar
 
@@ -36,6 +39,8 @@ export function documentoDe(linea: ItemLinea[]): Bloque[] {
     else if (x.tipo === 'copia') out.push({ tipo: 'nota', clave: x.clave, texto: x.texto })
     else if (x.tipo === 'relevo-contexto') out.push({ tipo: 'relevo', clave: x.clave, texto: x.texto })
     else if (x.tipo === 'relevo-proveedor') out.push({ tipo: 'relevo', clave: x.clave, texto: x.texto, de: 'proveedor' })
+    else if (x.tipo === 'recibo' && (x.estado === 'verificado' || x.estado === 'falla' || x.estado === 'sin-pruebas')) out.push({ tipo: 'recibo', clave: x.clave, estado: x.estado, texto: x.texto })
+    else if (x.tipo === 'escalera') out.push({ tipo: 'escalera', clave: x.clave, texto: x.texto, accion: x.accion })
     else if (x.tipo === 'aprobado') out.push({ tipo: 'nota', clave: x.clave, texto: `Aprobaste: ${x.titulo}` })
     else if (x.tipo === 'fallo') out.push({ tipo: 'fallo', clave: x.clave, texto: x.mensaje })
     else if (x.tipo === 'fin') out.push({ tipo: 'nota', clave: x.clave, texto: `Terminó en ${reloj(x.ms)}.` })
