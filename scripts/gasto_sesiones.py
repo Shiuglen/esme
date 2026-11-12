@@ -27,8 +27,8 @@ Cómo se cuenta:
 Qué supone la simulación, y por qué es un techo y no una promesa:
 
 - El relevo ocurre cuando lo que la llamada **relee** pasa del umbral. Cuesta escribir la nota (`--nota` fichas de
-  salida) y volver a cachear la base (lo que carga una sesión recién abierta: instrucciones y herramientas; se mide
-  con las sesiones que empiezan de cero, o se fija con `--base`) más la nota.
+  salida) y volver a cachear la base (lo que carga una sesión recién abierta: instrucciones, herramientas y plugins; se mide
+  con la llamada más ligera de cada sesión, o se fija con `--base`) más la nota.
 - Desde ahí cada llamada relee lo mismo que releyó de verdad menos lo recortado. Lo que cada llamada trae de nuevo
   (ficheros leídos, respuestas de herramientas) se paga igual: el relevo no ahorra trabajo, ahorra relectura.
 - Da por hecho que la sesión nueva trabaja igual de bien con la nota. Eso **no** lo mide este script: se mide con
@@ -135,11 +135,12 @@ def sin_repetidas(sesiones: list[Sesion]) -> int:
     return repetidas
 
 
-def base_de(principales: list[list[Llamada]], tope: int = 60_000, por_defecto: int = 20_000) -> int:
-    """Lo que carga una sesión recién abierta en esta máquina (instrucciones y herramientas): la mediana de la primera
-    llamada de las sesiones que empiezan de cero. Las reanudadas empiezan cargadas y no cuentan."""
-    primeras = [p[0].contexto for p in principales if p and p[0].contexto < tope]
-    return int(median(primeras)) if primeras else por_defecto
+def base_de(principales: list[list[Llamada]], por_defecto: int = 20_000) -> int:
+    """Lo que carga una sesión recién abierta en esta máquina: instrucciones, herramientas, plugins y ficheros de
+    proyecto. Es el suelo de cada sesión (su llamada más ligera, al abrir o tras compactar); se toma el cuartil bajo
+    porque las reanudadas llegan cargadas y nunca bajan a su base."""
+    suelos = sorted(min(c.contexto for c in p) for p in principales if p)
+    return suelos[int((len(suelos) - 1) * 0.25)] if suelos else por_defecto
 
 
 def simular_relevo(llamadas: list[Llamada], umbral: int, nota: int, pesos: Pesos, base: int) -> tuple[float, int]:
@@ -176,6 +177,8 @@ def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos
     principales = [[c for c in s.llamadas if not c.lateral] for s in sesiones]
     peso_lateral = sum(peso(c, pesos) for c in laterales)
     base = base or base_de(principales)
+    # releer la base en cada llamada: lo que se paga por tener instrucciones, herramientas y plugins cargados, se usen o no
+    peso_base = sum(min(c.releida, base) for p in principales for c in p) * pesos.releida
     relevo = []
     for u in umbrales:
         sims = [simular_relevo(p, u, nota, pesos, base) for p in principales]
@@ -191,7 +194,7 @@ def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos
             "contexto": {"mediana": median(contextos) if contextos else 0, "p90": contextos[int(len(contextos) * 0.9)] if contextos else 0,
                          "max": contextos[-1] if contextos else 0,
                          "sobre_200k": sum(1 for x in contextos if x > 200_000) / len(contextos) if contextos else 0.0},
-            "nota": nota, "base": base, "relevo": relevo, "por_sesion": por_sesion}
+            "nota": nota, "base": base, "parte_de_releer_la_base": peso_base / total if total else 0.0, "relevo": relevo, "por_sesion": por_sesion}
 
 
 def _miles(x: float) -> str:
@@ -221,7 +224,9 @@ def pintar(r: dict, cuantas: int) -> str:
     L.append(f"  de eso, subagentes: {_miles(r['laterales']['llamadas'])} llamadas, {_pct(r['laterales']['peso'] / r['peso'] if r['peso'] else 0)} del peso")
     c = r["contexto"]
     L += ["", f"Lo que carga cada llamada: mediana {_miles(c['mediana'])}, p90 {_miles(c['p90'])}, máximo {_miles(c['max'])} fichas; "
-          f"el {_pct(c['sobre_200k'])} de las llamadas carga más de 200\u202f000.", "",
+          f"el {_pct(c['sobre_200k'])} de las llamadas carga más de 200\u202f000.",
+          f"Una sesión recién abierta ya carga {_miles(r['base'])} (instrucciones, herramientas, plugins): releer eso en cada llamada "
+          f"es el {_pct(r['parte_de_releer_la_base'])} del peso.", "",
           f"Si la sesión se relevara con una nota de {_miles(r['nota'])} fichas sobre una base de {_miles(r['base'])} (techo: no mide si la nota basta):"]
     for x in r["relevo"]:
         L.append(f"  al pasar de {_miles(x['umbral']):>7} releídas: {_pct(x['ahorro']):>7} menos de peso, {_miles(x['relevos'])} relevos")
