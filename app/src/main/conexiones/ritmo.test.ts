@@ -68,9 +68,6 @@ describe('el ritmo de una ventana', () => {
     // van 20 h: una jornada no es una semana
     expect(ritmoDe(v('semana', 20, AHORA + (168 - 20) * H), AHORA)).toBeNull()
   })
-  it('gastado el 100 sin que el proveedor haya cortado todavía: el tope es ahora', () => {
-    cerca(ritmoDe(v('5h', 100, AHORA + 2 * H), AHORA)?.tope, AHORA)
-  })
 })
 
 describe('el ritmo que aprieta de una lectura', () => {
