@@ -202,7 +202,7 @@ describe('Claude Code tal cual', () => {
       'NotebookEdit', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
     expect(BUSCAR_CON_NOMBRE).toEqual(['Glob', 'Grep'])
     expect(llevaLoBasico(HERRAMIENTAS_DE_TRABAJO)).toBe(true)
-    expect(HERRAMIENTAS_DE_TRABAJO).toContain('ToolSearch')   // con él, las demás viajan solo con su nombre: quitarlo pesa 2.161 fichas más
+    expect(HERRAMIENTAS_DE_TRABAJO).toContain('ToolSearch')   // con él, las demás viajan solo con su nombre: quitarlo pesa 2.158 fichas más
     // ni lo que el Taller no puede atender, ni lo que publica o manda cosas a claude.ai
     for (const fuera of [...FUERA_DE_LA_TAREA, ...BUSCAR_CON_NOMBRE, 'Artifact', 'DesignSync', 'SendToProject', 'RemoteTrigger', 'ReportFindings', 'ListAgents']) expect(HERRAMIENTAS_DE_TRABAJO).not.toContain(fuera)
     expect(HERRAMIENTAS_DE_TRABAJO.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true)   // nombres enteros: ni patrones ni conectores

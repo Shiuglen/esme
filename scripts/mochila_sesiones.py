@@ -40,7 +40,7 @@ HEREDADO = False      # `--heredado`: medir con las variables de la sesión de C
 def entorno_limpio(entorno: dict) -> dict:
     """El entorno con el que una persona abre Esme desde su escritorio. Si la medida se lanza desde dentro de otra sesión
     de Claude, hereda sus variables `CLAUDE…`, y con ellas el binario anuncia otras herramientas: el 12-nov, la misma
-    mochila dio 36.383 fichas así y 19.765 sin ellas. `CLAUDE_CONFIG_DIR` se queda: dice dónde está la cuenta."""
+    mochila dio 36.381 fichas así y 19.764 sin ellas. `CLAUDE_CONFIG_DIR` se queda: dice dónde está la cuenta."""
     return {k: v for k, v in entorno.items() if k not in FUERA_DEL_ENTORNO and (not k.startswith("CLAUDE") or k == "CLAUDE_CONFIG_DIR")}
 # Las mismas banderas que `MOCHILA_JUSTA` en app/src/main/motores/claude-cli.ts (una prueba vigila que no se separen).
 # Como abre Claude Code el Taller: `ARGS_CLAUDE_CLI` (acp-motores.ts) más el permiso por stdio (claude-cli.ts).
