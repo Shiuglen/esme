@@ -12,6 +12,9 @@ export function enCuanto(ms: number): string {
   return dias === 1 ? 'en 1 día' : `en ${dias} días`
 }
 
+/** Lo que dura algo, sin el «en»: «10 min antes de renovarse». */
+export const durante = (ms: number): string => enCuanto(ms).slice(3)
+
 /** La hora a la que pasa, relativa a hoy. */
 export function aLaHora(ts: number, ahora: number, zona?: string): string {
   const con = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-ES', { ...o, ...(zona ? { timeZone: zona } : {}) })

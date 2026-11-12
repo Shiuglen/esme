@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FICHAS } from '../../main/conexiones/fichas'
-import { ESTADO, formasDichas, leidaDicha, renuevaDicho, ventanaDicha, viaDicha } from './conexiones-texto'
+import { ESTADO, extraDicho, formasDichas, leidaDicha, renuevaDicho, ritmoDicho, ventanaDicha, viaDicha } from './conexiones-texto'
 import { ICONO_DE_PROVEEDOR } from '../marca/iconos-de-proveedor'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -46,3 +46,25 @@ describe('las frases del panel de conexiones', () => {
     }
   })
 })
+
+describe('el ritmo de una ventana, en palabras', () => {
+  const H = 3_600_000
+  const r = (alRenovar: number, tope: number | null) => ({ clase: '5h' as const, alRenovar, tope, renueva: AHORA + 2 * H })
+  it('si no llega, dice cuándo toca el tope y cuánto antes de renovarse, y avisa', () => {
+    expect(ritmoDicho(r(103, AHORA + 110 * 60_000), AHORA, 'Europe/Madrid')).toEqual({ texto: 'A este ritmo llega al tope a las 13:50, 10 min antes de renovarse.', tono: 'atencion' })
+  })
+  it('si llega, dice con cuánto de sobra; y si es por poco, que llega justo', () => {
+    expect(ritmoDicho(r(50, null), AHORA, 'Europe/Madrid')).toEqual({ texto: 'A este ritmo llegas a la renovación con un 50 % de sobra.', tono: 'normal' })
+    expect(ritmoDicho(r(97, null), AHORA, 'Europe/Madrid')).toEqual({ texto: 'A este ritmo llegas justo a la renovación.', tono: 'normal' })
+  })
+})
+
+describe('el uso extra, en palabras', () => {
+  it('gastándolo avisa; activado lo cuenta; cerrado o sin saberlo no dice nada', () => {
+    expect(extraDicho('gastando')).toEqual({ texto: 'Está gastando uso extra, que se paga aparte de tu plan.', tono: 'atencion' })
+    expect(extraDicho('activado')).toEqual({ texto: 'Tiene el uso extra activado: si se acaba tu plan, sigue y se cobra aparte.', tono: 'normal' })
+    expect(extraDicho('cerrado')).toBeNull()
+    expect(extraDicho(undefined)).toBeNull()
+  })
+})
+
