@@ -117,6 +117,27 @@ describe('la salida cortada: el final de la orden no dice cómo acabaron las pru
     expect(sigue([ej('npm test', 'failed', '5 passed')]).prueba!.ok).toBe(false)
   })
 
+  it('lo que hacen los agentes para ver el código sin que la orden falle: `; echo "EXIT=$?"` al final lo dice', () => {
+    expect(comprobacionDe('npm test 2>&1; echo "EXIT=$?"')).toEqual({ fiable: false, eco: true })
+    expect(comprobacionDe('npm test | tail -5; echo $?')).toEqual({ fiable: false })   // el $? es el de tail
+    expect(comprobacionDe('npm test; echo "EXIT=$?"; git status')).toEqual({ fiable: false })   // la última línea ya no es el eco
+    expect(comprobacionDe('npm test; echo listo')).toEqual({ fiable: false })
+    // medido en el banco de la escalera: Haiku lo corrió así y la salida acababa en «EXIT=0»
+    const pasa = sigue([edita(), ej('npm test 2>&1; echo "EXIT=$?"', 'completed', 'ℹ pass 6\nℹ fail 0\nEXIT=0')])
+    expect(reciboDe(pasa, n(1)).estado).toBe('verificado')
+    const falla = sigue([edita(), ej('npm test 2>&1; echo "EXIT=$?"', 'completed', 'algo raro\nEXIT=1')])
+    expect(reciboDe(falla, n(1)).estado).toBe('falla')
+    // sin número al final, se lee la salida como siempre
+    expect(sigue([ej('npm test; echo "EXIT=$?"', 'completed', 'Done')]).prueba!.ok).toBeNull()
+  })
+
+  it('el resumen de node --test y de unittest se lee aunque la salida esté cortada', () => {
+    expect(leerSalida('ℹ tests 6\nℹ suites 0\nℹ pass 6\nℹ fail 0\nℹ cancelled 0')).toBe(true)
+    expect(leerSalida('ℹ tests 6\nℹ pass 4\nℹ fail 2')).toBe(false)
+    expect(leerSalida('# tests 3\n# pass 2\n# fail 1')).toBe(false)
+    expect(leerSalida('.........\n----------------------------------------------------------------------\nRan 9 tests in 0.002s\n\nOK')).toBe(true)
+  })
+
   it('leerSalida: fallos, aciertos y silencio', () => {
     expect(leerSalida('=== 2 failed, 8 passed in 1.2s ===')).toBe(false)
     expect(leerSalida('src/a.ts(3,1): error TS2304: Cannot find name')).toBe(false)
