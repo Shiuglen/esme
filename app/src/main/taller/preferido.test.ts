@@ -84,6 +84,15 @@ describe('la suscripción con sitio va primero', () => {
     const tareas = [t('gemini'), t('gemini'), t('codex')]
     expect(preferidoDe(tareas, [...motores, m('gemini')], ahora, planes({ 'claude-code': lectura(100, { agotada: true }), codex: chatgpt, gemini }))).toBe('gemini')
   })
+  it('tras cortarse por cuota, vuelve cuando su ventana se renueva, no a las 6 h', () => {
+    const corte = { motor: 'claude-code', estado: 'error', error: "You've hit your limit · resets 5pm", inicio: ahora - 3 * H, fin: ahora - 2 * H }
+    const alCortar: Lectura = { fuente: 'Claude Code', leido: ahora - 2 * H - 30_000, ventanas: [{ clase: '5h', usado: 100, renueva: ahora - 60_000, agotada: true }] }
+    expect(preferidoDe([corte, t('opencode')], [m('opencode'), m('claude-code')], ahora, planes({ 'claude-code': alCortar }))).toBe('claude-code')
+    expect(preferidoDe([corte, t('opencode')], [m('opencode'), m('claude-code')], ahora)).toBe('opencode')
+    // sin sesión es otra cosa: la ventana no dice nada de si has vuelto a entrar
+    const fuera = { ...corte, error: 'Not logged in · Please run /login' }
+    expect(preferidoDe([fuera, t('opencode')], [m('opencode'), m('claude-code')], ahora, planes({ 'claude-code': alCortar }))).toBe('opencode')
+  })
   it('si nadie tiene sitio, tu suscripción de todos modos: mejor que no encargar', () => {
     expect(preferidoDe([], [m('codex'), m('claude-code')], ahora, planes({ 'claude-code': lectura(100, { extra: 'gastando' }), codex: lectura(100, { agotada: true, fuente: 'Codex', plan: 'plus' }) }))).toBe('claude-code')
   })
