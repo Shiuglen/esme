@@ -2418,8 +2418,9 @@ describe('Taller: la escalera de modelos', () => {
   const MODELOS = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
     { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
   type Resultado = 'pasa' | 'falla' | 'sin-probar'
-  const conModelos = (resultado: (modelo: string) => Resultado) => {
+  const conModelos = (resultado: (modelo: string) => Resultado, contexto?: number) => {
     const recibidos: { texto: string; modelo: string }[] = []
+    const cerrar = vi.fn()
     let modelo = 'default'
     let avisar: ((e: EventoMotor) => void) | null = null
     let n = 0
@@ -2432,10 +2433,12 @@ describe('Taller: la escalera de modelos', () => {
       avisar = o.alEvento
       modelo = o.config?.model ?? 'default'
       o.alEvento({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: modelo }] })
-      return { cancelar: vi.fn(async () => {}), cerrar: vi.fn(), configurar,
+      return { cancelar: vi.fn(async () => {}), cerrar, configurar,
         preguntar: async (texto) => {
           recibidos.push({ texto, modelo })
           const i = n++
+          // lo que relee la conversación al acabar el turno, con la caché de una hora (como Claude Code con tu suscripción)
+          if (contexto) o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: contexto * 9, cacheEscritura: 3000, modo: 'turno', llamadas: 10, base: 20_000, contexto, cacheMin: 60 })
           o.alEvento({ tipo: 'herramienta', id: `ed${i}`, clase: 'edit', rutas: ['src/a.ts'], estado: 'completed' })
           const r = resultado(modelo)
           if (r !== 'sin-probar') {
@@ -2446,7 +2449,7 @@ describe('Taller: la escalera de modelos', () => {
           return 'end_turn'
         } } satisfies SesionMotor
     })
-    return { abrir, configurar, recibidos }
+    return { abrir, configurar, cerrar, recibidos }
   }
   const codigo = () => {
     const { ops } = copiasFalsas()
@@ -2454,7 +2457,7 @@ describe('Taller: la escalera de modelos', () => {
     return ops
   }
   const conPruebas = { comprobable: async () => true }
-  const tipos = async (id: string) => (await t!.eventos(id)).map((e) => e.tipo).filter((x) => x !== 'texto' && x !== 'herramienta' && x !== 'opciones')
+  const tipos = async (id: string) => (await t!.eventos(id)).map((e) => e.tipo).filter((x) => x !== 'texto' && x !== 'herramienta' && x !== 'opciones' && x !== 'uso')
 
   it('donde hay con qué comprobar, empieza por el ligero, se lo dice a la persona y le pide al motor que deje recibo', async () => {
     const s = conModelos(() => 'pasa')
@@ -2489,6 +2492,46 @@ describe('Taller: la escalera de modelos', () => {
     expect(estados().filter((x) => x === 'lista')).toHaveLength(1)   // entre un peldaño y otro no hay «lista»
     expect(t!.lista()[0]).toMatchObject({ estado: 'lista', respuesta: 'Hecho con sonnet.', recibo: { estado: 'verificado' } })
     expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))).toMatchObject({ 'agente:falso|haiku': { pasa: 0, falla: 1 }, 'agente:falso|sonnet': { pasa: 1, falla: 0 } })
+  })
+
+  // Medido el 12-nov en el PC de operador: retomar con Sonnet la conversación de Haiku escribió en caché sus 101.021 fichas
+  // enteras (0,43 $ por contestar una línea). La caché es de cada modelo: subir es siempre empezar en frío.
+  it('si la conversación ya pesa, el de arriba sigue en una nueva con una nota: la caché del de abajo no le sirve', async () => {
+    const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'), 120_000)
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login que no guarda la sesión' })
+    await turnos(tarea.id, 2)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(s.cerrar).toHaveBeenCalledTimes(1)   // la de Haiku se cierra: nadie la relee
+    const nota = s.recibidos[1].texto
+    expect(nota).toContain('Hasta aquí la llevó Haiku, un modelo más ligero, y su comprobación falló')
+    expect(nota).toContain('Arregla el login que no guarda la sesión')
+    expect(nota).toContain('Hecho con haiku.')
+    expect(nota).toContain('La última comprobación falló («npm test»)')
+    expect(await tipos(tarea.id)).toEqual(['usuario', 'escalera', 'fin', 'recibo', 'escalera', 'fin', 'recibo'])
+    const subida = (await t!.eventos(tarea.id)).filter((e) => e.tipo === 'escalera')[1] as { texto: string }
+    expect(subida).toMatchObject({ accion: 'subir', modelo: 'Sonnet' })
+    expect(subida.texto).toContain('sigo con Sonnet en una conversación nueva con una nota')
+    expect(subida.texto).toContain('120.000 fichas')
+    expect(t!.lista()[0]).toMatchObject({ estado: 'lista', recibo: { estado: 'verificado' } })
+  })
+
+  it('una conversación pequeña sube en la misma: lo que sabe vale más que lo poco que cuesta reescribirla', async () => {
+    const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'), 30_000)
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+    await turnos(tarea.id, 2)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.recibidos[1].texto).not.toContain('Hasta aquí la llevó')
+  })
+
+  it('con «Sin relevo» sube siempre en la misma conversación, pese lo que pese', async () => {
+    const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'), 120_000)
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login', config: { relevo: 'nunca' } })
+    await turnos(tarea.id, 2)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.cerrar).not.toHaveBeenCalled()
   })
 
   it('arriba del todo no insiste: lo dice, y la tarea queda con su recibo', async () => {

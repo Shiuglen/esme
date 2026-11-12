@@ -42,6 +42,15 @@ describe('decidirRelevo', () => {
     expect(d).toEqual({ relevar: true, por: 'fria', seguir: 290_000, relevando: 93_731 })
   })
 
+  it('con otro modelo la caché está fría aunque no haya pausa: es de cada modelo', () => {
+    // medido el 12-nov: retomar con Sonnet la conversación de Haiku, sin pausa, escribió en caché sus 101.021 fichas enteras
+    const d = decidirRelevo({ ...justa, contexto: 100_000, pausaMin: 0, cacheMin: 60, fria: true })
+    expect(d).toEqual({ relevar: true, por: 'fria', seguir: 290_000, relevando: 93_731 })
+    expect(decidirRelevo({ ...justa, contexto: 40_000, pausaMin: 0, cacheMin: 60, fria: true }).relevar).toBe(false)
+    // y decir que no está fría manda sobre la pausa
+    expect(decidirRelevo({ ...justa, contexto: 100_000, pausaMin: 61, cacheMin: 60, fria: false }).relevar).toBe(false)
+  })
+
   it('con una mochila pesada, relevar una conversación de 150.000 no ahorra: no se releva', () => {
     const d = decidirRelevo({ base: 61_384, llamadasPorTurno: 10, contexto: 150_000, pausaMin: 1 })
     // suelo 63.884. seguir: 150.000. relevando: 79.855 + 57.495,6 + 0,15 × 86.116 × 1,7 = 159.310

@@ -118,6 +118,14 @@ describe('contextoDeReanudacion: el relevo por contexto y los ficheros', () => {
     expect(c).not.toMatch(/Respondiste|Te pidieron|cambiaste|leíste|ya pesaba mucho/)
     expect(c.endsWith('[Lo que te piden ahora:]\n\n')).toBe(true)
   })
+  it('si la llevó un modelo más ligero y su comprobación falló, la nota lo dice así, no como un plan sin sitio', () => {
+    const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos, raiz: '/copias/t1', de: 'Haiku', subida: true })
+    expect(c).toContain('[Sigues una tarea que empezó otro modelo]')
+    expect(c).toContain('Hasta aquí la llevó Haiku, un modelo más ligero, y su comprobación falló: Esme te la pasa en una conversación nueva.')
+    expect(c).not.toContain('a su plan no le quedaba sitio')
+    expect(c).toContain('Lo que ya cambió sigue en esta carpeta')
+    expect(c).toContain('Los ficheros que leyó o tocó')
+  })
   it('al retomar tras una caída sigue diciendo que se cerró, y también lleva los ficheros', () => {
     const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos, raiz: '/copias/t1' })
     expect(c).toContain('[Retomas una tarea que ya estaba en marcha]')

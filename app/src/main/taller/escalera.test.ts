@@ -144,6 +144,9 @@ describe('lo que lee la persona', () => {
     const h = cuenta(1, 4)
     expect(avisoDeInicio(empezar({ ...base, historial: h })!, h, 'claude')).toBe('Empiezo con Sonnet: con Haiku la comprobación falló 4 de las últimas 5 veces. Si la comprobación falla, sigo con Opus.')
     expect(avisoDeSubida({ accion: 'subir', de: HAIKU, a: SONNET }, 'npm test')).toBe('La comprobación falló con Haiku («npm test»): sigo con Sonnet.')
+    // en una conversación nueva: la caché es de cada modelo, y se dice con la cifra
+    expect(avisoDeSubida({ accion: 'subir', de: HAIKU, a: SONNET }, 'npm test', 101_021)).toBe('La comprobación falló con Haiku («npm test»): sigo con Sonnet '
+      + 'en una conversación nueva con una nota. La caché es de cada modelo: seguir en la de Haiku era volver a pagar sus 101.021 fichas enteras. Lo que cambió sigue en la copia.')
     expect(avisoDeTope({ accion: 'tope', de: OPUS }, 'npm test')).toBe('La comprobación sigue fallando con Opus («npm test»), el modelo más capaz de esta escalera. Aquí hace falta que lo mires tú.')
   })
 })
