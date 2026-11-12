@@ -16,8 +16,9 @@ export type EventoMotor =
   | { tipo: 'contexto'; usado: number; total: number; coste?: { cantidad: number; moneda: string } }
   | { tipo: 'opciones'; opciones: OpcionConfig[] }
   | { tipo: 'usuario'; texto: string } | { tipo: 'fin'; motivo: string; ms: number; tokens?: { entrada: number; salida: number; pensamiento: number } } | { tipo: 'fallo'; mensaje: string } | { tipo: 'reintento'; ms: number; motivo: string } | { tipo: 'aprobado'; titulo: string; clase?: string }   // solo los emite el runtime del Taller, nunca la sesión ACP
-  // modo: el idioma del informe, si el motor lo sabe (si no, lo adivina taller/uso.ts). llamadas: las que hizo al modelo
-  // en este informe. base: lo que leyó la primera llamada de la tarea, antes de trabajar (la mochila).
+  // modo: el idioma del informe, si el motor lo sabe (si no, lo adivina taller/uso.ts); «acumulado» es de la sesión del
+  // motor: una sesión nueva empieza de cero. llamadas: las que hizo al modelo en este informe. base: lo que leyó la
+  // primera llamada de la tarea, antes de trabajar (la mochila).
   | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number
       modo?: 'acumulado' | 'turno'; llamadas?: number; base?: number }
   // lo que la mente le pasó al motor antes de su primera pregunta; `primero`, el recuerdo más cercano («Me acuerdo: …»)
