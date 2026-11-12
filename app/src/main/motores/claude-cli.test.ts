@@ -6,6 +6,8 @@ import { necesitaSesion } from '../taller/fallos'
 import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, MOCHILA_JUSTA, tituloPermisoDe, traducirLinea } from './claude-cli'
 import { MOTORES_ACP } from './acp-motores'
 import type { EventoMotor } from './sesion-acp'
+import { alVerLimite } from '../conexiones/avisos'
+import type { Lectura } from '../conexiones/ventanas'
 
 // Un Claude Code de mentira que habla el mismo stdio: lee turnos y respuestas de permiso por stdin y cuenta por stdout.
 type Guion = (linea: Record<string, any>, decir: (o: unknown) => void) => void
@@ -210,6 +212,24 @@ describe('Claude Code tal cual', () => {
     s.cerrar()
   })
 
+  it('lo que Claude Code dice de tu plan se avisa aparte y no ensucia la conversación', async () => {
+    const vistos: { proveedor: string; lectura: Lectura }[] = []
+    const quitar = alVerLimite((proveedor, lectura) => vistos.push({ proveedor, lectura }))
+    const f = falso((l, decir) => {
+      if (l.type !== 'user') return
+      decir({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', resetsAt: 1794500000, rateLimitType: 'five_hour', utilization: 0.91 }, session_id: 'ses-1' })
+      decir({ type: 'assistant', message: { content: [{ type: 'text', text: 'Hecho.' }] } })
+      decir({ type: 'result', subtype: 'success', is_error: false, result: 'Hecho.', session_id: 'ses-1', usage: { input_tokens: 1, output_tokens: 1 } })
+    })
+    const eventos: EventoMotor[] = []
+    const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: (e) => eventos.push(e), alPedirPermiso: async () => 'si' })
+    await expect(s.preguntar('x')).resolves.toBe('end_turn')
+    quitar(); s.cerrar()
+    expect(vistos).toHaveLength(1)
+    expect(vistos[0].proveedor).toBe('claude')
+    expect(vistos[0].lectura.ventanas).toEqual([{ clase: '5h', usado: 91, renueva: 1794500000_000, agotada: false }])
+    expect(eventos.filter((e) => e.tipo === 'texto')).toEqual([{ tipo: 'texto', texto: 'Hecho.' }])
+  })
   it('un error del binario tumba el turno con su mensaje', async () => {
     const f = falso((l, decir) => { if (l.type === 'user') decir({ type: 'result', subtype: 'success', is_error: true, result: 'Claude usage limit reached' }) })
     const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: () => {}, alPedirPermiso: async () => 'si' })

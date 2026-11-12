@@ -81,6 +81,13 @@ export async function encargarDesdeChat(encargo: string, agente?: string, etique
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
 }
 /** Tus agentes de este equipo, para hablar con ellos en la conversación (src/main/router/cerebro.ts). */
+/** Para el panel de conexiones: todos los programas que Esme puede lanzar (los del equipo y los del catálogo), y si están. */
+export const motoresParaConexiones = async () => (await motoresTaller()).map((m) => ({ id: m.id, instalado: m.instalado }))
+/** Si el programa oficial de Claude tiene tu sesión (lo dice él, sin gastar). null: no está o no se sabe. */
+export async function sesionDeClaude(): Promise<boolean | null> {
+  const e = await estadoClaude({ buscar: async (bin) => (await whichDelEquipo(app.getPath('userData')))(bin), ejecutar: ejecutarDeVerdad })
+  return e.instalado ? e.dentro : null
+}
 export const agentesParaConversar = async () => (await detectar()).map((m) => ({ id: m.id, nombre: m.nombre, instalado: m.instalado }))
 // la conversación ya es Esme: ella no es un agente con el que conversar por ACP
 export const motorParaConversar = async (id: string) => (id === 'esme' ? { error: 'Esme ya es quien conversa contigo: elige un modelo, no un agente.' } : elegirMotor(id))
