@@ -136,8 +136,13 @@ export function avisoDeInicio(i: Inicio, h: Historial | undefined, proveedor: st
   }
   return `Empiezo con ${i.peldano.nombre}: aquí hay con qué comprobar el resultado.${sube}`
 }
-export const avisoDeSubida = (s: Extract<Subida, { accion: 'subir' }>, prueba?: string): string =>
-  `La comprobación falló con ${s.de.nombre}${cita(prueba)}: sigo con ${s.a.nombre}.`
+const miles = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+/** `enFrio`: lo que pesaba la conversación que se deja, si el peldaño de arriba sigue en una nueva (relevo-contexto.ts). */
+export const avisoDeSubida = (s: Extract<Subida, { accion: 'subir' }>, prueba?: string, enFrio?: number): string =>
+  enFrio
+    ? `La comprobación falló con ${s.de.nombre}${cita(prueba)}: sigo con ${s.a.nombre} en una conversación nueva con una nota. `
+      + `La caché es de cada modelo: seguir en la de ${s.de.nombre} era volver a pagar sus ${miles(enFrio)} fichas enteras. Lo que cambió sigue en la copia.`
+    : `La comprobación falló con ${s.de.nombre}${cita(prueba)}: sigo con ${s.a.nombre}.`
 export const avisoDeTope = (s: Extract<Subida, { accion: 'tope' }>, prueba?: string): string =>
   `La comprobación sigue fallando con ${s.de.nombre}${cita(prueba)}, el modelo más capaz de esta escalera. Aquí hace falta que lo mires tú.`
 export const avisoSinSubir = (a: Peldano, de: Peldano): string =>

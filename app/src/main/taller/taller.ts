@@ -135,8 +135,9 @@ type Registro = {
   // gastaron de él los últimos turnos de esta tarea y si el plan de su proveedor se deja leer (entonces se ofrece la opción).
   planAntes?: Lectura; gastos?: Gasto[]; conPlan?: boolean
   // La escalera de modelos (escalera.ts): si la carpeta trae con qué comprobar (se mira una vez), y la subida que espera su
-  // turno cuando la comprobación falló con el peldaño de abajo.
-  comprobable?: boolean; subida?: Extract<Subida, { accion: 'subir' }>
+  // turno cuando la comprobación falló con el peldaño de abajo. `subidaEnFrio`: esa subida sigue en una conversación nueva,
+  // porque la caché es de cada modelo y reescribir la de abajo entera costaba más que una nota (relevo-contexto.ts).
+  comprobable?: boolean; subida?: Extract<Subida, { accion: 'subir' }>; subidaEnFrio?: { de: string; contexto: number }
 }
 
 /** Las opciones que son del Taller: «Relevo» (la conversación), «Proveedor» (quién trabaja) y «Elección de modelo» (la
@@ -663,16 +664,22 @@ export class Taller {
     if (r.descartada || this.cerrado || t.estado !== 'trabajando') return undefined
     // pararla entre un peldaño y el siguiente es pararla: no sube
     if (r.cancelado) { t.estado = 'parada'; t.fin = this.ahora(); this.cambio(r, true); return undefined }
-    try {
-      await r.sesion?.configurar('model', s.a.id)
-    } catch {
-      this.registrar(r, { tipo: 'escalera', accion: 'sin-subir', modelo: s.de.nombre, texto: avisoSinSubir(s.a, s.de) })
-      this.terminarSinSubir(r)
-      return undefined
-    }
+    // La caché es de cada modelo: seguir en esta conversación con el de arriba es volver a escribirla entera. Si una nueva
+    // con una nota sale a cuenta (la misma regla que entre turnos, con la caché fría), el de arriba empieza ahí.
+    const cuenta = r.config.relevo === 'nunca' ? null : this.cuentaDelRelevo(r, true)
+    const enFrio = cuenta?.relevar ? cuenta.contexto : undefined
+    if (enFrio === undefined) {
+      try {
+        await r.sesion?.configurar('model', s.a.id)
+      } catch {
+        this.registrar(r, { tipo: 'escalera', accion: 'sin-subir', modelo: s.de.nombre, texto: avisoSinSubir(s.a, s.de) })
+        this.terminarSinSubir(r)
+        return undefined
+      }
+    } else r.subidaEnFrio = { de: s.de.nombre, contexto: enFrio }
     r.config.model = s.a.id
     const prueba = t.recibo?.prueba
-    this.registrar(r, { tipo: 'escalera', accion: 'subir', modelo: s.a.nombre, texto: avisoDeSubida(s, prueba) })
+    this.registrar(r, { tipo: 'escalera', accion: 'subir', modelo: s.a.nombre, texto: avisoDeSubida(s, prueba, enFrio) })
     return pedidoDeSubida(prueba)
   }
 
@@ -699,11 +706,11 @@ export class Taller {
 
   /** Lo que pesaría el turno que empieza siguiendo y relevando (relevo-contexto.ts). Solo con sesión viva y con las cifras
    *  del motor: sin saber cuánto relee, no hay cuenta. */
-  private cuentaDelRelevo(r: Registro): (Decision & { contexto: number; pausaMin: number }) | null {
+  private cuentaDelRelevo(r: Registro, fria?: boolean): (Decision & { contexto: number; pausaMin: number }) | null {
     const t = r.tarea
     if (!r.sesion || !r.contexto || r.usoEn === undefined || t.uso.cacheLectura === undefined) return null
     const pausaMin = Math.max(0, this.ahora() - r.usoEn) / 60_000
-    const d = decidirRelevo({ contexto: r.contexto, pausaMin, base: t.uso.base, cacheMin: r.cacheMin,
+    const d = decidirRelevo({ contexto: r.contexto, pausaMin, base: t.uso.base, cacheMin: r.cacheMin, ...(fria ? { fria } : {}),
       llamadasPorTurno: t.uso.llamadas && t.turnos ? t.uso.llamadas / t.turnos : undefined })
     return { ...d, contexto: r.contexto, pausaMin }
   }
@@ -1297,11 +1304,13 @@ export class Taller {
       if (r.descartada || this.cerrado || parada()) return
       const cambio = ventana?.accion === 'cambiar' ? ventana : null
       if (cambio) { this.cambiarDeProveedor(r, cambio.a); sinContar = { tipo: 'relevo-proveedor', de: cambio.de, a: cambio.como, texto: cambio.texto } }
+      const enFrio = r.subidaEnFrio   // solo lo pone tomarSubida, justo antes de este turno
+      r.subidaEnFrio = undefined
       const porContexto = correccion || cambio ? null : this.relevoPorContexto(r)
       const relevo: { por: Motivo | 'ventana'; contexto: number; texto: string } | null = porContexto
         ? { por: porContexto.por, contexto: porContexto.contexto, texto: avisoDeRelevo(porContexto.por, porContexto.contexto, porContexto.pausaMin) }
         : ventana?.accion === 'aligerar' ? { por: 'ventana', contexto: r.contexto ?? 0, texto: ventana.texto } : null
-      if (relevo) { r.sesion?.cerrar(); r.sesion = undefined; r.contexto = undefined }
+      if (relevo || enFrio) { r.sesion?.cerrar(); r.sesion = undefined; r.contexto = undefined }
       // lo que lleva el plan antes de empezar: al acabar el turno, la diferencia es lo que gastó
       r.planAntes = this.plan ? await this.leerPlan(proveedorDe(t.motor, t.modelo, t.motorNombre).id) : undefined
       const sesionNueva = !r.sesion
@@ -1314,7 +1323,7 @@ export class Taller {
       // la escalera decide por qué modelo empieza la tarea: en su primer turno, ya con los modelos que anuncia el motor
       const escalera = !yaHablo && modo === 'persona' ? await this.empezarEscalera(r) : null
       if (r.descartada || this.cerrado || parada()) return
-      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo, ...(cambio ? { de: cambio.de } : {}) }) : ''
+      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo, ...(cambio ? { de: cambio.de } : enFrio ? { de: enFrio.de, subida: true } : {}) }) : ''
       t.estado = 'trabajando'; this.cambio(r, true)
       this.arrancarVigilante()
       r.inicioTurno = this.ahora()
