@@ -24,7 +24,7 @@ const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default'
 
 /** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y deja fuera los conectores, las skills y
  *  los subagentes de la cuenta, que viajan enteros en cada llamada aunque la tarea no los use: en el portátil de operador, la
- *  primera llamada de una tarea baja de 77.434 fichas a 17.863 (docs/resultados/2026-11-12-mochila.md). Los ajustes, los
+ *  primera llamada de una tarea baja de 61.384 fichas a 19.765 (docs/resultados/2026-11-12-mochila.md). Los ajustes, los
  *  ganchos y el CLAUDE.md de la persona se quedan. Con la completa, Claude Code se abre con todo lo suyo. */
 export const MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Workflow']
 const MOCHILA: OpcionConfig = { id: 'mochila', nombre: 'Mochila', actual: 'justa', valores: [

@@ -151,7 +151,7 @@ describe('Claude Code tal cual', () => {
 
   it('la mochila justa: Claude se abre con la mente de Esme y sin los conectores, las skills ni los subagentes de la cuenta', async () => {
     // Medido el 12-nov en el portátil de operador (docs/resultados/2026-11-12-mochila.md): la primera llamada de una tarea
-    // pasa de 77.434 fichas a 17.863. Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
+    // pasa de 61.384 fichas a 19.765. Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
     expect(MOCHILA_JUSTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Workflow'])
     const f = falso(turnoConBash)
     const eventos: EventoMotor[] = []
