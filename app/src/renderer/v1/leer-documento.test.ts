@@ -55,4 +55,8 @@ describe('lo que aprendió', () => {
     expect(documentoDe([{ tipo: 'relevo-contexto', clave: 'r', texto: 'Conversación nueva con una nota: llevabas 3 h sin tocar esta tarea.' }]))
       .toEqual([{ tipo: 'relevo', clave: 'r', texto: 'Conversación nueva con una nota: llevabas 3 h sin tocar esta tarea.' }])
   })
+  it('si el turno lo hizo otro proveedor, sale en la misma fila pero con el interruptor del proveedor', () => {
+    expect(documentoDe([{ tipo: 'relevo-proveedor', clave: 'p', texto: 'Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 %.' }]))
+      .toEqual([{ tipo: 'relevo', clave: 'p', texto: 'Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 %.', de: 'proveedor' }])
+  })
 })

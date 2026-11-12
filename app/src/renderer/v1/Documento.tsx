@@ -50,6 +50,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const enviar = () => { const x = texto.trim(); if (!x) return; (trabaja ? onCorregir : onSeguir)(t.id, x); setTexto('') }
   const cierre = cierreDe(t)
   const relevo = t.opciones?.find((o) => o.id === 'relevo')   // solo si el relevo puede actuar en esta tarea
+  const proveedor = t.opciones?.find((o) => o.id === 'proveedor')   // y si la tarea puede cambiar de proveedor
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -92,6 +93,8 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
             <p key={b.clave} className="m-0 rounded-2 bg-peligro-velo px-3 py-2 text-[13.5px] text-peligro">{b.texto}</p>
           ) : b.tipo === 'aprendido' ? (
             <FilaAprendido key={b.clave} texto={b.texto} nuevo={b.nuevo} deshecho={b.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(t.id, b.id) : undefined} />
+          ) : b.tipo === 'relevo' && b.de === 'proveedor' ? (
+            <FilaRelevo key={b.clave} clase="proveedor" texto={b.texto} apagado={proveedor?.actual === 'fijo'} onCambiar={onConfigurar && proveedor ? (v) => onConfigurar(t.id, 'proveedor', v) : undefined} />
           ) : b.tipo === 'relevo' ? (
             <FilaRelevo key={b.clave} texto={b.texto} apagado={relevo?.actual === 'nunca'} onCambiar={onConfigurar && relevo ? (v) => onConfigurar(t.id, 'relevo', v) : undefined} />
           ) : b.tipo === 'recuerdo' ? (
