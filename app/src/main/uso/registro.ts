@@ -2,6 +2,7 @@
 import { appendFileSync, readFileSync, existsSync, openSync, readSync, closeSync, statSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { ModeloCatalogo } from '../catalogo/modelsdev'
+import { etiqueta, proveedorDe, type Proveedor } from '../motores/proveedor-persona'
 
 export type Consumo = { ts: number; proveedor: string; modelo: string; entrada: number; salida: number; cacheLectura?: number; cacheEscritura?: number
   ahorradosMemoria?: number; nivel?: 'alto' | 'medio' | 'bajo'; origen: 'chat' | 'taller' | 'router' | 'arena'; tarea?: string; titulo?: string
@@ -51,6 +52,37 @@ export function pesoDe(c: Consumo, m?: Precio): Partes & { total: number } {
 }
 // Cuántos turnos de cada tarea viajan a la ventana para pintarla turno a turno: los últimos.
 const TURNOS_A_LA_VISTA = 60
+
+/** Los nombres que el registro no guarda: el de un motor (un agente con su configuración), el del proveedor de una
+ *  clave, y si ese proveedor es de los que no piden clave (un modelo local). */
+export type Nombres = { motor?: (id: string) => string | undefined; api?: (id: string) => string | undefined; sinClave?: (id: string) => boolean }
+
+/** De dónde salen esos nombres. La clave se llama como en el catálogo, que es como el motor propio firma sus modelos
+ *  («… · OpenRouter»): así el chat y el Taller con la misma clave son un solo proveedor. Sin catálogo, el nombre de casa. */
+export function nombresDe(o: { catalogo: readonly { id: string; nombre: string }[]; claves: readonly { id: string; label: string; needsKey?: boolean }[]
+  motores: readonly { id: string; nombre: string }[] }): Nombres {
+  return {
+    motor: (id) => o.motores.find((m) => m.id === id)?.nombre,
+    api: (id) => o.catalogo.find((p) => p.id === id)?.nombre ?? o.claves.find((p) => p.id === id)?.label,
+    sinClave: (id) => o.claves.find((p) => p.id === id)?.needsKey === false,
+  }
+}
+
+/** A quién se le paga cada consumo, como lo ve la persona: «Claude · tu suscripción», nunca el CLI (operador, 9-nov).
+ *  El Taller anota el motor que lanzó; el chat con un agente, `acp:` y su motor; el chat con tu clave, el proveedor
+ *  de la API. El motor propio dice de quién es la clave en el nombre de su modelo. */
+export function personaDe(c: Pick<Consumo, 'proveedor' | 'modelo' | 'origen'>, nombres: Nombres = {}): Proveedor {
+  const acp = c.proveedor.startsWith('acp:')
+  if (acp || c.origen === 'taller' || c.origen === 'arena') {
+    const motor = acp ? c.proveedor.slice(4) : c.proveedor
+    // el chat con un agente guarda el nombre del motor donde iría el modelo
+    return proveedorDe(motor, acp ? null : c.modelo, nombres.motor?.(motor) ?? (acp ? c.modelo : undefined))
+  }
+  const nombre = nombres.api?.(c.proveedor) ?? c.proveedor
+  // un modelo local no tiene clave que nombrar: sale con su nombre, como un agente
+  if (nombres.sinClave?.(c.proveedor)) return { id: `agente:${c.proveedor}`, nombre, forma: 'agente' }
+  return { id: `clave:${nombre.toLowerCase()}`, nombre, forma: 'clave' }
+}
 // El motor dijo algo de su caché: sin eso, lo releído no es 0, es que no se sabe (va dentro de la entrada).
 const cuentaCache = (c: Consumo) => c.cacheLectura !== undefined || c.cacheEscritura !== undefined
 
@@ -76,30 +108,30 @@ export class RegistroUso {
     }
     return out
   }
-  resumen(o: { desde: number; hasta: number; precio: (proveedor: string, modelo: string) => Precio | undefined }) {
+  resumen(o: { desde: number; hasta: number; precio: (proveedor: string, modelo: string) => Precio | undefined; nombres?: Nombres }) {
     let costeUSD = 0, tokens = 0, ahorradosMemoria = 0, peso = 0
     const partes = sinPeso()
-    const pm = new Map<string, { proveedor: string; modelo: string; costeUSD: number; tokens: number; llamadas: number }>()
+    const pm = new Map<string, { proveedor: string; de: string; modelo: string; costeUSD: number; tokens: number; llamadas: number }>()
     const pd = new Map<string, { dia: string; costeUSD: number; tokens: number }>()
-    const pp = new Map<string, Partes & { proveedor: string; llamadas: number; tokens: number; costeUSD: number; peso: number; conCache: boolean }>()
-    const pt = new Map<string, Partes & { tarea: string; titulo: string; motor: string; modelo: string; costeUSD: number; tokens: number; turnos: number; ultimo: number
+    const pp = new Map<string, Partes & { proveedor: string; nombre: string; corto: string; llamadas: number; tokens: number; costeUSD: number; peso: number; conCache: boolean }>()
+    const pt = new Map<string, Partes & { tarea: string; titulo: string; motor: string; proveedor: string; corto: string; modelo: string; costeUSD: number; tokens: number; turnos: number; ultimo: number
       peso: number; conCache: boolean; porTurno: Partes[]; llamadas: number; releidas: number; base?: number }>()
     for (const c of this.leer(o.desde, o.hasta)) {
       const pr = o.precio(c.proveedor, c.modelo), u = costeDe(c, pr), t = tokensDe(c), w = pesoDe(c, pr), cache = cuentaCache(c)
       costeUSD += u; tokens += t; ahorradosMemoria += n(c.ahorradosMemoria); peso += w.total; sumar(partes, w)
-      // El mismo motor desde el chat (acp:…) y desde el Taller es un solo proveedor.
-      const kp = c.proveedor.replace(/^acp:/, '')
-      const p = pp.get(kp) ?? { proveedor: kp, llamadas: 0, tokens: 0, costeUSD: 0, peso: 0, ...sinPeso(), conCache: false }
+      // Por proveedor como lo ve la persona: el mismo desde el chat y desde el Taller, y por el motor que sea, es uno solo.
+      const quien = personaDe(c, o.nombres), kp = quien.id
+      const p = pp.get(kp) ?? { proveedor: kp, nombre: etiqueta(quien), corto: quien.nombre, llamadas: 0, tokens: 0, costeUSD: 0, peso: 0, ...sinPeso(), conCache: false }
       p.llamadas++; p.tokens += t; p.costeUSD += u; p.peso += w.total; sumar(p, w); p.conCache ||= cache; pp.set(kp, p)
       const km = `${c.proveedor}\u0000${c.modelo}`
-      const m = pm.get(km) ?? { proveedor: c.proveedor, modelo: c.modelo, costeUSD: 0, tokens: 0, llamadas: 0 }
+      const m = pm.get(km) ?? { proveedor: c.proveedor, de: quien.nombre, modelo: c.modelo, costeUSD: 0, tokens: 0, llamadas: 0 }
       m.costeUSD += u; m.tokens += t; m.llamadas++; pm.set(km, m)
       const kd = dia(c.ts), d = pd.get(kd) ?? { dia: kd, costeUSD: 0, tokens: 0 }
       d.costeUSD += u; d.tokens += t; pd.set(kd, d)
       // Las historias del Taller: cada tarea es una fila; el chat no lleva tarea y no entra aquí.
       if (c.tarea) {
         const kt = `${c.origen}\u0000${c.tarea}`
-        const h = pt.get(kt) ?? { tarea: c.tarea, titulo: c.titulo ?? '', motor: c.proveedor, modelo: c.modelo, costeUSD: 0, tokens: 0, turnos: 0, ultimo: c.ts, peso: 0, ...sinPeso(), conCache: false, porTurno: [], llamadas: 0, releidas: 0 }
+        const h = pt.get(kt) ?? { tarea: c.tarea, titulo: c.titulo ?? '', motor: c.proveedor, proveedor: etiqueta(quien), corto: quien.nombre, modelo: c.modelo, costeUSD: 0, tokens: 0, turnos: 0, ultimo: c.ts, peso: 0, ...sinPeso(), conCache: false, porTurno: [], llamadas: 0, releidas: 0 }
         h.costeUSD += u; h.tokens += t; h.turnos++; h.ultimo = Math.max(h.ultimo, c.ts); h.titulo = c.titulo || h.titulo
         h.peso += w.total; sumar(h, w); h.conCache ||= cache
         // las llamadas al modelo y lo releído, en fichas, y la base de la tarea: con eso la vista pesa la mochila
