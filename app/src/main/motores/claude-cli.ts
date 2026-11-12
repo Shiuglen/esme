@@ -22,6 +22,15 @@ export const esClaudeCli = (comando: string, args: string[]): boolean =>
 const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
   { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
 
+/** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y deja fuera los conectores, las skills y
+ *  los subagentes de la cuenta, que viajan enteros en cada llamada aunque la tarea no los use: en el portátil de operador, la
+ *  primera llamada de una tarea baja de 77.434 fichas a 17.863 (docs/resultados/2026-11-12-mochila.md). Los ajustes, los
+ *  ganchos y el CLAUDE.md de la persona se quedan. Con la completa, Claude Code se abre con todo lo suyo. */
+export const MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Workflow']
+const MOCHILA: OpcionConfig = { id: 'mochila', nombre: 'Mochila', actual: 'justa', valores: [
+  { id: 'justa', nombre: 'Mochila justa' }, { id: 'completa', nombre: 'Mochila completa' }] }
+const mochilaDe = (config: Record<string, string>): string => (config.mochila === 'completa' ? 'completa' : 'justa')
+
 const CLASES: Record<string, string> = { Read: 'read', Write: 'edit', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Bash: 'execute',
   BashOutput: 'execute', KillShell: 'execute', Grep: 'search', Glob: 'search', LS: 'search', WebFetch: 'fetch', WebSearch: 'fetch', TodoWrite: 'think' }
 const claseDe = (herramienta: string): string => CLASES[herramienta] ?? 'other'
@@ -133,6 +142,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   let turno: { resolver(m: string): void; rechazar(e: Error): void; cancelado: boolean } | null = null
   let cerrada = false
   let modeloDelHijo = 'default'
+  let mochilaDelHijo = 'justa'
 
   // La mente de Esme como servidor MCP, en un fichero propio fuera de la copia (no entra en el diff) y solo legible por ti.
   let rutaMcp: string | null = null
@@ -179,11 +189,11 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     // Sin --permission-prompt-tool stdio, Claude Code deniega solo lo que pide permiso y nunca manda can_use_tool:
     // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
     const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
-      '--permission-prompt-tool', 'stdio',
+      '--permission-prompt-tool', 'stdio', ...(mochilaDe(config) === 'justa' ? MOCHILA_JUSTA : []),
       ...(modelo ? ['--model', modelo] : []), ...(sesionId ? ['--resume', sesionId] : []),
       ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
     const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
-    hijo = h; resto = ''; modeloDelHijo = config.model ?? 'default'
+    hijo = h; resto = ''; modeloDelHijo = config.model ?? 'default'; mochilaDelHijo = mochilaDe(config)
     let errores = ''
     h.stdin?.on('error', () => {})
     h.stderr?.on('data', (d: Buffer) => { errores = (errores + d.toString('utf8')).slice(-2000) })
@@ -210,18 +220,19 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     if (rutaMcp) { try { rmSync(rutaMcp, { force: true }) } catch { /* nada que borrar */ } rutaMcp = null }
   }
 
-  o.alEvento({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: config.model ?? 'default' }] })
+  const anunciar = () => o.alEvento({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: config.model ?? 'default' }, { ...MOCHILA, actual: mochilaDe(config) }] })
+  anunciar()
 
   return {
     configurar: async (id, valor) => {
       config[id] = valor
-      if (id === 'model') o.alEvento({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: valor }] })
+      if (id === 'model' || id === 'mochila') anunciar()
     },
     preguntar: (texto) => new Promise<string>((resolver, rechazar) => {
       if (cerrada) { rechazar(new Error('La sesión de Claude Code está cerrada.')); return }
       if (turno) { rechazar(new Error('Claude Code ya está con un turno.')); return }
-      // el modelo se elige al abrir: si cambió, se reabre la misma conversación con el nuevo
-      if (hijo && (config.model ?? 'default') !== modeloDelHijo) { const viejo = hijo; hijo = null; try { viejo.kill() } catch { /* ya muerto */ } }
+      // el modelo y la mochila se eligen al abrir: si cambiaron, se reabre la misma conversación con los nuevos
+      if (hijo && ((config.model ?? 'default') !== modeloDelHijo || mochilaDe(config) !== mochilaDelHijo)) { const viejo = hijo; hijo = null; try { viejo.kill() } catch { /* ya muerto */ } }
       if (!hijo) abrir()
       turno = { resolver, rechazar, cancelado: false }
       escribir({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: texto }] } })
