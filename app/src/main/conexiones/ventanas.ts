@@ -148,6 +148,18 @@ export function fundir(antes: Lectura | undefined, nueva: Lectura): Lectura {
   return { ...nueva, ventanas: [...nueva.ventanas, ...antes.ventanas.filter((v) => !clases.has(v.clase))], ...(nueva.plan ?? antes.plan ? { plan: nueva.plan ?? antes.plan } : {}), ...(extra ? { extra } : {}), ...(gasto ? { gasto } : {}) }
 }
 
+/** Lo que separa del corte, como mucho, el aviso que el programa da al cortar (llega justo antes, o se apunta justo después). */
+const AL_CORTAR_MS = 5 * 60_000
+
+/** Hasta cuándo dura un corte por cuota que pasó en `cuando`. Si el programa dijo al cortar qué ventana se agotó y cuándo
+ *  vuelve, hasta entonces: la de 5 horas suele volver antes que el supuesto, y la semana mucho después (probar a las 6 h
+ *  era cortarse otra vez). Si no lo dijo, el supuesto de siempre (`sinSalidaMs`). `lectura`: la guardada, sin poner al día. */
+export function vueltaDeCorte(cuando: number, lectura: Lectura | undefined, sinSalidaMs: number): number {
+  const agotadas = lectura && Math.abs(lectura.leido - cuando) <= AL_CORTAR_MS ? lectura.ventanas.filter((v) => v.agotada) : []
+  if (agotadas.length && agotadas.every((v) => v.renueva !== null)) return Math.max(...agotadas.map((v) => v.renueva!))
+  return cuando + sinSalidaMs
+}
+
 /** La ventana que manda: la agotada, o la más gastada. Es la que decide si puedes seguir. */
 export function laQueAprieta(l: Lectura | undefined): Ventana | null {
   const orden = [...(l?.ventanas ?? [])].sort((a, b) => Number(b.agotada) - Number(a.agotada) || (b.usado ?? -1) - (a.usado ?? -1))
