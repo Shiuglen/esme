@@ -15,6 +15,7 @@ import { Markdown } from '../chat/Markdown'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { FilaAprendido } from './FilaAprendido'
+import { FilaRelevo } from './FilaRelevo'
 import { FilaMeAcuerdo } from './FilaMeAcuerdo'
 import { useMuelle, usePiezas } from '../tinta/movimiento'
 import { Aparato } from './Aparato'
@@ -237,7 +238,7 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-texto-3">
           <PastillaEstado estado={t.estado} />
           <span className="text-[12.5px] text-texto-2">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}</span>
-          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'mochila').map((o) => (
+          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'mochila' || o.id === 'relevo').map((o) => (
             <SelectorOpcion key={o.id} o={o} onCambiar={(v) => onConfigurar(o.id, v)} className={o.id === 'model' ? 'max-w-[210px]' : 'max-w-[150px]'} />
           ))}
           {t.copia && (
@@ -401,6 +402,7 @@ export const Item = memo(function Item({ i, onOlvidar }: { i: ItemLinea; onOlvid
       <p className="flex items-baseline gap-2 text-[12px] text-atencion">
         <FolderOpen className="size-3.5 shrink-0 translate-y-0.5" strokeWidth={1.5} /><span className="min-w-0">{i.texto}</span>
       </p>)
+    case 'relevo-contexto': return <FilaRelevo texto={i.texto} apagado={false} />
     case 'aprendido': return <FilaAprendido texto={i.texto} nuevo={i.nuevo} deshecho={i.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(i.id) : undefined} />
   }
 })

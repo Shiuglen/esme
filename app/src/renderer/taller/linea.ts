@@ -18,6 +18,7 @@ export type ItemLinea =
   | { tipo: 'aprobado'; clave: string; titulo: string }
   | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number; primero?: Primero }   // «Me acuerdo: …»
   | { tipo: 'copia'; clave: string; texto: string }
+  | { tipo: 'relevo-contexto'; clave: string; texto: string }   // la tarea sigue en una conversación nueva, con una nota
   | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
 
 /** El índice de las herramientas por su id: sin él, cada evento recorre la línea entera. */
@@ -75,6 +76,7 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
     case 'aprobado': c.push({ tipo: 'aprobado', clave: `aprobado-${c.length}`, titulo: e.titulo }); return
     case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos, ...(e.primero ? { primero: e.primero } : {}) }); return
     case 'copia': c.push({ tipo: 'copia', clave: `copia-${c.length}`, texto: e.texto }); return
+    case 'relevo-contexto': c.push({ tipo: 'relevo-contexto', clave: `relevo-${c.length}`, texto: e.texto }); return
     case 'aprendido': {
       // Lo aprendido sale en su fila, con Deshacer: la línea «Aprendí:» deja de verse en lo que escribió el motor.
       const i = c.findLastIndex((x) => x.tipo === 'texto' && aprendizajeDe(x.texto) === e.texto)
@@ -141,6 +143,7 @@ export function actividadActual(l: ItemLinea[]): string | null {
   if (u.tipo === 'aprobado') return `Aprobado dentro de la copia: ${u.titulo}`
   if (u.tipo === 'herencia') { const m = meAcuerdo(u); return u.primero ? `Me acuerdo: ${m.texto}` : `Me acuerdo de ${m.texto}` }
   if (u.tipo === 'copia') return 'Preparando la copia de tu carpeta'
+  if (u.tipo === 'relevo-contexto') return 'Abriendo una conversación nueva con una nota'
   if (u.tipo === 'texto') return u.texto.trim().split('\n').filter(Boolean).pop() ?? null
   if (u.tipo === 'plan') return u.pasos.find((p) => p.estado === 'in_progress')?.texto ?? 'Planeando'
   const enCurso = l.findLast((x) => x.tipo === 'herramienta' && (x.estado === 'in_progress' || x.estado === 'pending'))
