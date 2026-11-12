@@ -3,12 +3,12 @@ import { existsSync, statSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { necesitaSesion } from '../taller/fallos'
-import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, FUERA_DE_LA_TAREA, MOCHILA_JUSTA, probarCuentaMotor, SIN_HERRAMIENTAS, tituloPermisoDe, traducirLinea } from './claude-cli'
+import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, FUERA_DE_LA_TAREA, HERRAMIENTAS_DE_TRABAJO, llevaLoBasico, MOCHILA_JUSTA, MOCHILA_SIN_LISTA, probarCuentaMotor, SIN_HERRAMIENTAS, tituloPermisoDe, traducirLinea } from './claude-cli'
 import { MOTORES_ACP } from './acp-motores'
 import type { EventoMotor } from './sesion-acp'
 
 // Un Claude Code de mentira que habla el mismo stdio: lee turnos y respuestas de permiso por stdin y cuenta por stdout.
-type Guion = (linea: Record<string, any>, decir: (o: unknown) => void) => void
+type Guion = (linea: Record<string, any>, decir: (o: unknown) => void, args: string[]) => void
 function falso(guion: Guion) {
   const lanzados: string[][] = []
   const recibido: Record<string, any>[] = []
@@ -23,7 +23,7 @@ function falso(guion: Guion) {
     hijo.stdin.on('data', (d: Buffer) => {
       resto += d.toString()
       let i: number
-      while ((i = resto.indexOf('\n')) >= 0) { const l = JSON.parse(resto.slice(0, i)); resto = resto.slice(i + 1); recibido.push(l); guion(l, decir) }
+      while ((i = resto.indexOf('\n')) >= 0) { const l = JSON.parse(resto.slice(0, i)); resto = resto.slice(i + 1); recibido.push(l); guion(l, decir, args) }
     })
     return hijo
   }) as never
@@ -175,10 +175,10 @@ describe('Claude Code tal cual', () => {
     s.cerrar()
   })
 
-  it('la mochila justa: Claude se abre con la mente de Esme y sin los conectores, las skills ni lo que la tarea no puede usar', async () => {
+  it('la mochila justa: Claude se abre con la mente de Esme y las herramientas de trabajo, y nada más de la cuenta ni del binario', async () => {
     // Medido en el portátil de operador: docs/resultados/2026-11-12-mochila.md y 2026-11-12-herramientas-justas.md.
     // Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
-    expect(MOCHILA_JUSTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')])
+    expect(MOCHILA_JUSTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--tools', HERRAMIENTAS_DE_TRABAJO.join(',')])
     const f = falso(turnoConBash)
     const eventos: EventoMotor[] = []
     const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, mcp: { nombre: 'esme', url: 'http://127.0.0.1:1/mcp', token: 'secreto' },
@@ -186,20 +186,77 @@ describe('Claude Code tal cual', () => {
     await s.preguntar('x')
     const args = f.lanzados[0]
     expect(args).toEqual(expect.arrayContaining(MOCHILA_JUSTA))
-    expect(args).not.toContain('--tools')   // una tarea quita lo que sobra; no enumera lo que puede usar
+    expect(args).not.toContain('--disallowedTools')   // se enumera lo que entra: lo que sobra cambia sin avisar
     expect(args.indexOf('--mcp-config')).toBeGreaterThan(args.indexOf('--strict-mcp-config'))   // la mente sí entra
     const opciones = eventos.filter((e) => e.tipo === 'opciones').at(-1) as Extract<EventoMotor, { tipo: 'opciones' }>
     expect(opciones.opciones.map((o) => [o.id, o.actual])).toEqual([['model', 'default'], ['mochila', 'justa']])
     s.cerrar()
   })
 
-  it('fuera de la tarea queda lo que el Taller no puede atender, y nada de lo que hace el trabajo', () => {
-    // subagentes y flujos; preguntas que Esme contestaría con un sí; trabajo para después; otro árbol; el modo plan; avisos fuera
+  it('las herramientas de trabajo: ejecutar, ficheros, buscar, la red y cargar las de la mente; nada que actúe fuera del turno o de la copia', () => {
+    expect(HERRAMIENTAS_DE_TRABAJO).toEqual(['Bash', 'PowerShell', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'Read', 'Edit', 'MultiEdit', 'Write',
+      'NotebookEdit', 'Glob', 'Grep', 'LS', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
+    expect(llevaLoBasico(HERRAMIENTAS_DE_TRABAJO)).toBe(true)
+    // ni lo que el Taller no puede atender, ni lo que publica o manda cosas a claude.ai
+    for (const fuera of [...FUERA_DE_LA_TAREA, 'Artifact', 'DesignSync', 'SendToProject', 'RemoteTrigger', 'ReportFindings', 'ListAgents']) expect(HERRAMIENTAS_DE_TRABAJO).not.toContain(fuera)
+    expect(HERRAMIENTAS_DE_TRABAJO.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true)   // nombres enteros: ni patrones ni conectores
+    // el plan B: subagentes y flujos; preguntas que Esme contestaría con un sí; trabajo para después; otro árbol; el modo plan; avisos fuera
     expect(FUERA_DE_LA_TAREA).toEqual(['Agent', 'Workflow', 'AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'EnterPlanMode', 'ExitPlanMode',
       'EnterWorktree', 'ExitWorktree', 'Monitor', 'PushNotification', 'ScheduleWakeup', 'SendMessage'])
-    // leer, escribir, ejecutar, buscar, la red, los cuadernos, parar lo que corre de fondo y cargar las herramientas de la mente
-    for (const hace of ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'NotebookEdit', 'TaskStop', 'ToolSearch']) expect(FUERA_DE_LA_TAREA).not.toContain(hace)
-    expect(FUERA_DE_LA_TAREA.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true)   // nombres enteros: ni patrones ni conectores
+    expect(MOCHILA_SIN_LISTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')])
+  })
+
+  it('lo básico es poder ejecutar, leer, editar y escribir', () => {
+    expect(llevaLoBasico(['Bash', 'Read', 'Edit', 'Write', 'mcp__esme__recall'])).toBe(true)
+    expect(llevaLoBasico(['PowerShell', 'Read', 'Edit', 'Write'])).toBe(true)   // en Windows se ejecuta con PowerShell
+    for (const falta of ['Bash', 'Read', 'Edit', 'Write']) expect(llevaLoBasico(['Bash', 'Read', 'Edit', 'Write'].filter((n) => n !== falta))).toBe(false)
+    expect(llevaLoBasico([])).toBe(false)
+  })
+
+  it('si el binario no reconoce lo básico por su nombre, se reabre sin enumerar y la pregunta no se pierde', async () => {
+    // una versión que renombra Bash: con la lista se queda sin poder ejecutar; sin ella, trae la herramienta con su nombre nuevo
+    const renombrada: Guion = (l, decir, args) => {
+      if (l.type !== 'user') return
+      const conLista = args.includes('--tools')
+      decir({ type: 'system', subtype: 'init', session_id: conLista ? 'ses-a-medias' : 'ses-2', tools: conLista ? ['Read', 'Edit', 'Write', 'WebFetch'] : ['Shell', 'Read', 'Edit', 'Write', 'Artifact'] })
+      decir({ type: 'result', subtype: 'success', is_error: false, result: conLista ? 'no puedo ejecutar' : 'hecho', session_id: conLista ? 'ses-a-medias' : 'ses-2', usage: { input_tokens: 1, output_tokens: 1 } })
+    }
+    const f = falso(renombrada)
+    const eventos: EventoMotor[] = []
+    const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: (e) => eventos.push(e), alPedirPermiso: async () => 'si' })
+    await expect(s.preguntar('arregla la prueba')).resolves.toBe('end_turn')
+    expect(f.lanzados).toHaveLength(2)
+    expect(f.lanzados[0]).toEqual(expect.arrayContaining(MOCHILA_JUSTA))
+    expect(f.lanzados[1]).toEqual([...ARGS_CLAUDE_CLI, '--permission-mode', 'default', '--permission-prompt-tool', 'stdio', ...MOCHILA_SIN_LISTA])   // sin --resume: la primera no llegó a ser conversación
+    expect(f.recibido.filter((l) => l.type === 'user').map((l) => l.message.content[0].text)).toEqual(['arregla la prueba', 'arregla la prueba'])
+    expect(eventos.filter((e) => e.tipo === 'uso')).toHaveLength(1)   // lo que dijera el proceso relevado no cuenta
+    // y la sesión ya no vuelve a enumerar: al cambiar de modelo sigue sin lista, en la conversación buena
+    await s.configurar('model', 'opus')
+    await s.preguntar('sigue')
+    expect(f.lanzados[2]).toEqual(expect.arrayContaining([...MOCHILA_SIN_LISTA, '--resume', 'ses-2']))
+    expect(f.lanzados[2]).not.toContain('--tools')
+    s.cerrar()
+  })
+
+  it('si anuncia lo básico, o no anuncia nada, la lista se queda y no se reabre', async () => {
+    const anuncia = (tools?: string[]): Guion => (l, decir) => {
+      if (l.type !== 'user') return
+      decir({ type: 'system', subtype: 'init', session_id: 'ses-1', ...(tools ? { tools } : {}) })
+      decir({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 'ses-1', usage: { input_tokens: 1, output_tokens: 1 } })
+    }
+    for (const tools of [['Bash', 'Read', 'Edit', 'Write', 'ToolSearch'], undefined]) {
+      const f = falso(anuncia(tools))
+      const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: () => {}, alPedirPermiso: async () => 'si' })
+      await s.preguntar('x')
+      expect(f.lanzados).toHaveLength(1)
+      s.cerrar()
+    }
+    // con la mochila completa no hay lista que comprobar: lo que anuncie es cosa de la persona
+    const g = falso(anuncia(['Read']))
+    const s = await abrirSesionClaudeCli({ ...base, config: { mochila: 'completa' }, lanzar: g.lanzar, alEvento: () => {}, alPedirPermiso: async () => 'si' })
+    await s.preguntar('x')
+    expect(g.lanzados).toHaveLength(1)
+    s.cerrar()
   })
 
   it('la prueba de cuenta solo quiere una respuesta: se abre sin herramientas, diga lo que diga la mochila', async () => {
@@ -230,6 +287,20 @@ describe('Claude Code tal cual', () => {
     expect(f.lanzados[1]).toEqual(expect.arrayContaining([...MOCHILA_JUSTA, '--resume', 'ses-1']))
     const ultima = eventos.filter((e) => e.tipo === 'opciones').at(-1) as Extract<EventoMotor, { tipo: 'opciones' }>
     expect(ultima.opciones.find((o) => o.id === 'mochila')?.actual).toBe('justa')
+    s.cerrar()
+  })
+
+  it('el proceso que se releva al cambiar de modelo o de mochila no tumba el turno del que lo sustituye', async () => {
+    // el modelo de verdad tarda segundos en contestar y el proceso viejo se cierra en milisegundos: su cierre llega con el turno nuevo en marcha
+    const lento: Guion = (l, decir) => { if (l.type === 'user') setTimeout(() => decir({ type: 'result', subtype: 'success', is_error: false, result: 'ok', session_id: 'ses-1', usage: { input_tokens: 1, output_tokens: 1 } }), 30) }
+    const f = falso(lento)
+    const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: () => {}, alPedirPermiso: async () => 'si' })
+    await s.preguntar('uno')
+    await s.configurar('mochila', 'completa')
+    await expect(s.preguntar('dos')).resolves.toBe('end_turn')
+    await s.configurar('model', 'opus')
+    await expect(s.preguntar('tres')).resolves.toBe('end_turn')
+    expect(f.lanzados).toHaveLength(3)
     s.cerrar()
   })
 

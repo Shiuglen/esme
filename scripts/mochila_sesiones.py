@@ -6,10 +6,11 @@ Dos medidas, las dos con cifras y nombres de herramientas, nunca con el texto de
   usos   Lee las transcripciones (~/.claude/projects) y cuenta qué herramientas, skills, subagentes y
          conectores se llamaron, y en cuántas sesiones.
   peso   Abre Claude Code en una carpeta vacía, con las mismas órdenes que el Taller y una pregunta mínima,
-         una vez por mochila, y apunta las fichas de la primera llamada. Gasta de tu plan seis llamadas cortas.
+         una vez por mochila, y apunta las fichas de la primera llamada. Gasta de tu plan siete llamadas cortas.
+         Con `--con Bash,Read,…` pesa además la lista de herramientas que le des.
   herramientas
-         Lo mismo, una vez por herramienta nativa: cuánto añade cada una a la primera llamada, y cuánto
-         escriben los ganchos de inicio (solo el tamaño). Gasta una llamada corta por herramienta, unas 35.
+         Abre la justa entera y una vez sin cada herramienta nativa: la diferencia es lo que añade cada una.
+         Dice también cuánto escriben los ganchos de inicio (solo el tamaño). Una llamada corta por herramienta.
 
     python3 scripts/mochila_sesiones.py usos
     python3 scripts/mochila_sesiones.py peso
@@ -35,20 +36,28 @@ FUERA_DEL_ENTORNO = ("ANTHROPIC_BASE_URL", "CLAUDE_CODE_MESSAGING_TOKEN", "ANTHR
 # Como abre Claude Code el Taller: `ARGS_CLAUDE_CLI` (acp-motores.ts) más el permiso por stdio (claude-cli.ts).
 ARGS_DE_ESME = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                 "--permission-mode", "default", "--permission-prompt-tool", "stdio"]
-# Lo que una tarea del Taller no puede usar bien: `FUERA_DE_LA_TAREA` en claude-cli.ts (la misma prueba lo vigila).
+# Las herramientas con las que trabaja una tarea y lo que el Taller no atiende: `HERRAMIENTAS_DE_TRABAJO` y
+# `FUERA_DE_LA_TAREA` en claude-cli.ts (la misma prueba vigila que no se separen).
+HERRAMIENTAS_DE_TRABAJO = ["Bash", "PowerShell", "TaskOutput", "TaskStop", "BashOutput", "KillShell", "Read", "Edit", "MultiEdit", "Write",
+                           "NotebookEdit", "Glob", "Grep", "LS", "LSP", "WebFetch", "WebSearch", "ToolSearch", "ListMcpResourcesTool",
+                           "ReadMcpResourceTool"]
 FUERA_DE_LA_TAREA = ["Agent", "Workflow", "AskUserQuestion", "CronCreate", "CronDelete", "CronList", "EnterPlanMode", "ExitPlanMode",
                      "EnterWorktree", "ExitWorktree", "Monitor", "PushNotification", "ScheduleWakeup", "SendMessage"]
-JUSTA = ["--strict-mcp-config", "--disable-slash-commands", "--disallowedTools", ",".join(FUERA_DE_LA_TAREA)]
+SIN_CUENTA = ["--strict-mcp-config", "--disable-slash-commands"]      # sin los conectores ni las skills de la cuenta
+JUSTA = [*SIN_CUENTA, "--tools", ",".join(HERRAMIENTAS_DE_TRABAJO)]
+# El plan B de la app (`MOCHILA_SIN_LISTA`): no enumera, solo quita lo que el Taller no atiende.
+SIN_LISTA = [*SIN_CUENTA, "--disallowedTools", ",".join(FUERA_DE_LA_TAREA)]
 # La justa hasta el 12-nov: solo dejaba fuera los subagentes y los flujos. Es el «antes» de la medida.
-JUSTA_DE_ANTES = [*JUSTA[:3], "Agent,Workflow"]
+JUSTA_DE_ANTES = [*SIN_CUENTA, "--disallowedTools", "Agent,Workflow"]
 # Una pregunta que solo quiere la respuesta (la prueba de cuenta): `SIN_HERRAMIENTAS` en claude-cli.ts.
-SIN_HERRAMIENTAS = [*JUSTA[:2], "--tools", ""]
+SIN_HERRAMIENTAS = [*SIN_CUENTA, "--tools", ""]
 MOCHILAS = [
     ("entera, como la abre Claude Code", []),
-    ("sin tus conectores", JUSTA[:1]),
-    ("sin conectores ni skills", JUSTA[:2]),
+    ("sin tus conectores", SIN_CUENTA[:1]),
+    ("sin conectores ni skills", SIN_CUENTA),
     ("justa de antes (sin subagentes)", JUSTA_DE_ANTES),
-    ("justa, la que usa Esme en una tarea", JUSTA),
+    ("sin lo que el Taller no atiende", SIN_LISTA),
+    ("justa: las herramientas de trabajo", JUSTA),
     ("una pregunta, sin herramientas", SIN_HERRAMIENTAS),
 ]
 CLASES = ("nativa", "conector", "subagente", "skill")
@@ -160,27 +169,25 @@ def abrir_claude(claude: str):
 
 
 def pesar_herramientas(abrir, cwd: str, hilos: int = 4) -> dict:
-    """Cuánto añade cada herramienta nativa a la primera llamada. Se abre una vez con cada una sola (`--tools X`) y una
-    vez con dos: de ahí sale lo que pesa la sesión sin ninguna nativa, y lo que añade cada una es la diferencia.
-    `--tools ""` no sirve de suelo, porque también se lleva las de los conectores."""
-    antes = abrir(list(JUSTA_DE_ANTES), cwd)
-    nativas = sorted(t for t in antes["herramientas"] if not t.startswith("mcp__"))
-    juegos = [[n] for n in nativas] + ([nativas[:2]] if len(nativas) > 1 else []) + [[]]
+    """Cuánto añade cada herramienta nativa de la justa a la primera llamada: la justa con todas las que anuncia,
+    menos la justa sin esa. Abrirlas de una en una engaña: sola, una herramienta puede cargarse entera, y junto a las
+    demás, solo con su nombre (el 12-nov, las de la justa de antes sumaban 53.829 fichas por separado y 24.346 juntas)."""
+    justa = abrir(list(JUSTA), cwd)
+    nativas = sorted(t for t in justa["herramientas"] if not t.startswith("mcp__"))
+    juegos = [nativas] + [[x for x in nativas if x != n] for n in nativas] + [[]]
     with ThreadPoolExecutor(max_workers=max(1, hilos)) as pozo:
-        medidas = list(pozo.map(lambda j: abrir([*JUSTA_DE_ANTES, "--tools", ",".join(j)], cwd)["contexto"], juegos))
-    sola = dict(zip(nativas, medidas))
-    par, nada = (medidas[len(nativas)] if len(nativas) > 1 else None), medidas[-1]
-    a, b = (nativas + [None, None])[:2]
-    sin_nativas = sola[a] + sola[b] - par if par and sola.get(a) and sola.get(b) else None
-    pesos = {n: (c - sin_nativas if c and sin_nativas else None) for n, c in sola.items()}
-    return {"version": antes["version"], "antes": antes["contexto"], "anunciadas": len(antes["herramientas"]), "ganchos": antes["ganchos"],
-            "sin_nativas": sin_nativas, "nada": nada, "pesos": pesos}
+        medidas = list(pozo.map(lambda j: abrir([*SIN_CUENTA, "--tools", ",".join(j)], cwd)["contexto"], juegos))
+    todas, nada = medidas[0], medidas[-1]       # `todas` repite la justa nombrando solo lo anunciado: lo que se muevan es el ruido
+    pesos = {n: (todas - sin if todas and sin else None) for n, sin in zip(nativas, medidas[1:-1])}
+    return {"version": justa["version"], "justa": justa["contexto"], "anunciadas": len(justa["herramientas"]), "ganchos": justa["ganchos"],
+            "todas": todas, "nada": nada, "pesos": pesos}
 
 
-def pesar(lanzar, cwd: str) -> list[dict]:
-    """Las fichas de la primera llamada con cada mochila. Una que falla se apunta sin cifra y la medida sigue."""
+def pesar(lanzar, cwd: str, con: str | None = None) -> list[dict]:
+    """Las fichas de la primera llamada con cada mochila. Una que falla se apunta sin cifra y la medida sigue.
+    `con` añade una fila: la justa con la lista de herramientas que se le dé."""
     filas = []
-    for nombre, extra in MOCHILAS:
+    for nombre, extra in [*MOCHILAS, *([("a medida: " + con, [*SIN_CUENTA, "--tools", con])] if con is not None else [])]:
         try:
             uso = json.loads(lanzar(list(extra), cwd)).get("usage") or {}
             contexto = _contexto(uso)
@@ -199,12 +206,12 @@ def pintar_peso(filas: list[dict]) -> str:
     lineas = ["Fichas de la primera llamada, en una carpeta vacía:"]
     for f in filas:
         if f["contexto"] is None:
-            lineas.append(f"  {f['mochila']:<36} sin medida")
+            lineas.append(f"  {f['mochila']:<38} sin medida")
             continue
         cambio = ""
         if entera and f["contexto"] != entera:
             cambio = f"  {(f['contexto'] - entera) / entera * 100:+.1f} %".replace(".", ",").replace("-", "−")
-        lineas.append(f"  {f['mochila']:<36} {_miles(f['contexto']):>9}{cambio}")
+        lineas.append(f"  {f['mochila']:<38} {_miles(f['contexto']):>9}{cambio}")
     return "\n".join(lineas)
 
 
@@ -212,12 +219,12 @@ def pintar_herramientas(r: dict) -> str:
     num = lambda n: _miles(n) if n is not None else "sin medida"
     pesos = sorted(r["pesos"].items(), key=lambda kv: (-(kv[1] if kv[1] is not None else -10**9), kv[0]))
     medidos = [p for _, p in pesos if p is not None]
-    lineas = [f"Claude Code {r['version'] or '?'}: la justa de antes anuncia {r['anunciadas']} herramientas ({len(pesos)} nativas) "
-              f"y su primera llamada lleva {num(r['antes'])} fichas.",
-              f"  {'sin herramientas nativas':<34} {num(r['sin_nativas']):>9}",
-              f"  {'sin ninguna, tampoco de conectores':<34} {num(r['nada']):>9}",
+    ruido = f" (repetida: {num(r['todas'])})" if r["todas"] and r["todas"] != r["justa"] else ""
+    lineas = [f"Claude Code {r['version'] or '?'}: la justa anuncia {r['anunciadas']} herramientas ({len(pesos)} nativas) "
+              f"y su primera llamada lleva {num(r['justa'])} fichas{ruido}.",
+              f"  {'sin ninguna herramienta':<34} {num(r['nada']):>9}",
               f"  {'lo que escriben los ganchos':<34} {_miles(r['ganchos']):>9} caracteres, unas {_miles(r['ganchos'] // 4)} fichas",
-              "Lo que añade cada herramienta nativa:"]
+              "Lo que añade cada herramienta nativa (la justa, menos la justa sin ella):"]
     lineas += [f"  {n:<34} {num(p):>9}" for n, p in pesos]
     lineas.append(f"  {'todas, sumadas':<34} {_miles(sum(medidos)):>9}")
     return "\n".join(lineas)
@@ -250,7 +257,8 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("rutas", nargs="*", help="carpetas o ficheros .jsonl (por defecto, ~/.claude/projects)")
     u.add_argument("--cuantas", type=int, default=12, help="cuántas enseñar de cada clase")
     p = sub.add_parser("peso", help="cuántas fichas lleva la primera llamada con cada mochila")
-    h = sub.add_parser("herramientas", help="cuánto añade cada herramienta nativa a la primera llamada")
+    p.add_argument("--con", metavar="LISTA", help="pesa además la justa con estas herramientas (Bash,Read,…)")
+    h = sub.add_parser("herramientas", help="cuánto añade cada herramienta nativa de la justa a la primera llamada")
     h.add_argument("--hilos", type=int, default=4, help="cuántas llamadas a la vez")
     for s in (p, h):
         s.add_argument("--claude", default="claude", help="el binario de Claude Code")
@@ -265,9 +273,9 @@ def main(argv: list[str] | None = None) -> int:
         with tempfile.TemporaryDirectory(prefix="esme-mochila-") as vacia:
             r = pesar_herramientas(abrir_claude(a.claude), vacia, a.hilos)
         print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else pintar_herramientas(r))
-        return 0 if r["sin_nativas"] and None not in r["pesos"].values() else 1
+        return 0 if r["todas"] and None not in r["pesos"].values() else 1
     with tempfile.TemporaryDirectory(prefix="esme-mochila-") as vacia:
-        filas = pesar(lanzar_claude(a.claude), vacia)
+        filas = pesar(lanzar_claude(a.claude), vacia, a.con)
     print(json.dumps(filas, ensure_ascii=False, indent=1) if a.json else pintar_peso(filas))
     return 0 if all(f["contexto"] for f in filas) else 1
 

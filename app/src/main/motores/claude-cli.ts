@@ -23,29 +23,41 @@ export const esClaudeCli = (comando: string, args: string[]): boolean =>
 const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
   { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
 
-/** Las herramientas de Claude Code que una tarea del Taller no puede usar bien, y que por eso no se cargan. Viajaban
- *  enteras en cada llamada aunque nadie las llamara:
- *  - `Agent` y `Workflow`: los subagentes y los flujos de la cuenta, lo que más pesa de todo.
- *  - `AskUserQuestion`: Esme contesta cada permiso con un sí o un no, así que la pregunta salía «aprobada» y sin
+/** Las herramientas nativas de Claude Code con las que trabaja una tarea del Taller: ejecutar (y leer o parar lo que
+ *  corre de fondo), los ficheros, buscar y entender el código, la red y cargar las herramientas de la mente. Van también
+ *  los nombres de otras versiones y de Windows: el binario ignora el que no conoce.
+ *  Se enumera lo que entra, y no lo que sobra, porque lo que sobra cambia sin avisar. El 12-nov, en el portátil de operador y
+ *  con la misma versión del binario, la misma medida dio 19.765 fichas de madrugada y 36.383 a mediodía: Claude Code
+ *  había empezado a anunciar herramientas de claude.ai (publicar artefactos, sincronizar diseños, mandar a un proyecto).
+ *  Las cifras, en docs/resultados/2026-11-12-herramientas-justas.md. */
+export const HERRAMIENTAS_DE_TRABAJO = ['Bash', 'PowerShell', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'Read', 'Edit', 'MultiEdit', 'Write',
+  'NotebookEdit', 'Glob', 'Grep', 'LS', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool']
+
+/** Lo que una tarea del Taller no puede atender aunque el binario lo traiga. Es el plan B de la lista de arriba:
+ *  - `Agent` y `Workflow`: los subagentes y los flujos de la cuenta.
+ *  - `AskUserQuestion`: Esme contesta cada permiso con un sí o un no, así que la pregunta saldría «aprobada» y sin
  *    respuesta. Sin ella, el modelo pregunta en su texto y la persona le contesta en el turno siguiente.
  *  - `CronCreate`, `CronDelete`, `CronList`, `ScheduleWakeup` y `Monitor`: dejan trabajo para después, y lo que Claude
  *    Code empieza por su cuenta cae fuera de los turnos que el Taller cuenta, enseña y deja aplicar.
  *  - `EnterWorktree` y `ExitWorktree`: la tarea ya trabaja en una copia aislada; otro árbol se lleva los cambios adonde
  *    el Taller no mira.
  *  - `EnterPlanMode` y `ExitPlanMode`: paran la tarea a esperar un visto bueno que llega como un permiso más.
- *  - `PushNotification` y `SendMessage`: avisan fuera de Esme.
- *  Es una lista de lo que sobra y no de lo que se permite: si el binario renombra una herramienta, lo peor que pasa es
- *  que vuelve a cargarla. Con una lista de permitidas, la tarea se quedaría sin ella y nadie lo vería. */
+ *  - `PushNotification` y `SendMessage`: avisan fuera de Esme. */
 export const FUERA_DE_LA_TAREA = ['Agent', 'Workflow', 'AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'EnterPlanMode', 'ExitPlanMode',
   'EnterWorktree', 'ExitWorktree', 'Monitor', 'PushNotification', 'ScheduleWakeup', 'SendMessage']
 
-/** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y deja fuera los conectores y las skills
- *  de la cuenta y las herramientas que la tarea no puede usar. Los ajustes, los ganchos y el CLAUDE.md de la persona se
- *  quedan. Con la completa, Claude Code se abre con todo lo suyo. Las cifras, en docs/resultados/2026-11-12-mochila.md
- *  y docs/resultados/2026-11-12-herramientas-justas.md. */
-export const MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')]
+/** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y las herramientas de trabajo, y deja
+ *  fuera los conectores y las skills de la cuenta y todo lo demás que traiga el binario. Los ajustes, los ganchos y el
+ *  CLAUDE.md de la persona se quedan. Con la completa, Claude Code se abre con todo lo suyo. */
+export const MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--tools', HERRAMIENTAS_DE_TRABAJO.join(',')]
+/** La justa sin enumerar: solo quita lo que el Taller no puede atender. Es la que se usa si el binario no reconoce por
+ *  su nombre las herramientas de trabajo (un cambio de nombre en una versión nueva): más pesada, pero la tarea trabaja. */
+export const MOCHILA_SIN_LISTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')]
 /** Lo que solo quiere una respuesta (la prueba de cuenta) se abre sin ninguna herramienta: no las va a llamar. */
 export const SIN_HERRAMIENTAS = ['--strict-mcp-config', '--disable-slash-commands', '--tools', '']
+/** ¿Anuncia el binario con qué ejecutar, leer, editar y escribir? Sin eso no hay tarea. */
+export const llevaLoBasico = (anunciadas: string[]): boolean =>
+  [['Bash', 'PowerShell'], ['Read'], ['Edit'], ['Write']].every((una) => una.some((n) => anunciadas.includes(n)))
 const MOCHILA: OpcionConfig = { id: 'mochila', nombre: 'Mochila', actual: 'justa', valores: [
   { id: 'justa', nombre: 'Mochila justa' }, { id: 'completa', nombre: 'Mochila completa' }] }
 const mochilaDe = (config: Record<string, string>): string => (config.mochila === 'completa' ? 'completa' : 'justa')
@@ -56,7 +68,7 @@ const claseDe = (herramienta: string): string => CLASES[herramienta] ?? 'other'
 
 type Bloque = { type?: string; text?: string; thinking?: string; id?: string; name?: string; input?: Record<string, unknown>
   tool_use_id?: string; content?: unknown; is_error?: boolean }
-type Linea = { type?: string; subtype?: string; session_id?: string; message?: { id?: string; usage?: UsoClaude; content?: Bloque[] | string }
+type Linea = { type?: string; subtype?: string; session_id?: string; tools?: unknown; message?: { id?: string; usage?: UsoClaude; content?: Bloque[] | string }
   parent_tool_use_id?: string | null
   is_error?: boolean; result?: string; usage?: Record<string, number | undefined>; request_id?: string
   request?: { subtype?: string; tool_name?: string; input?: Record<string, unknown>; tool_use_id?: string }
@@ -165,6 +177,11 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   let cerrada = false
   let modeloDelHijo = 'default'
   let mochilaDelHijo = 'justa'
+  let conLista = true                    // la justa enumera las herramientas mientras el binario las reconozca
+  let enumerado = false                  // ¿el proceso en marcha se abrió enumerándolas?
+  let sesionAlAbrir: string | null = null
+  let enCurso: string | null = null      // lo que se le preguntó en el turno en marcha, por si hay que repetirlo
+  const relevados = new WeakSet<object>()   // procesos que Esme cerró para abrir otro: su cierre no es el fin de ningún turno
 
   // La mente de Esme como servidor MCP, en un fichero propio fuera de la copia (no entra en el diff) y solo legible por ti.
   let rutaMcp: string | null = null
@@ -175,6 +192,8 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   }
 
   const escribir = (obj: unknown) => { hijo?.stdin?.write(`${JSON.stringify(obj)}\n`) }
+  const decir = (texto: string) => escribir({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: texto }] } })
+  const relevar = () => { const viejo = hijo; hijo = null; if (viejo) { relevados.add(viejo); try { viejo.kill() } catch { /* ya muerto */ } } }
 
   const responderPermiso = async (l: Linea) => {
     const r = l.request!
@@ -192,6 +211,14 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   const alLinea = (texto: string) => {
     let l: Linea
     try { l = JSON.parse(texto) as Linea } catch { return }
+    // El binario anuncia sus herramientas al abrir. Si pidiéndolas por su nombre falta lo básico, es que alguna ha
+    // cambiado de nombre: se reabre sin enumerar, se repite la pregunta y esta sesión ya no vuelve a enumerar.
+    if (l.type === 'system' && l.subtype === 'init' && enumerado && Array.isArray(l.tools) && !llevaLoBasico(l.tools as string[])) {
+      conLista = false; sesionId = sesionAlAbrir
+      relevar(); abrir()
+      if (turno && enCurso !== null) decir(enCurso)
+      return
+    }
     if (l.session_id) sesionId = l.session_id
     if (l.type === 'control_request' && l.request?.subtype === 'can_use_tool') { void responderPermiso(l); return }
     if (l.type === 'control_request') {   // otra petición que Esme no atiende: se contesta para que el binario no espere
@@ -213,21 +240,24 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     // Sin --permission-prompt-tool stdio, Claude Code deniega solo lo que pide permiso y nunca manda can_use_tool:
     // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
     const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
-      '--permission-prompt-tool', 'stdio', ...(o.soloResponde ? SIN_HERRAMIENTAS : mochilaDe(config) === 'justa' ? MOCHILA_JUSTA : []),
+      '--permission-prompt-tool', 'stdio', ...(o.soloResponde ? SIN_HERRAMIENTAS : mochilaDe(config) !== 'justa' ? [] : conLista ? MOCHILA_JUSTA : MOCHILA_SIN_LISTA),
       ...(modelo ? ['--model', modelo] : []), ...(sesionId ? ['--resume', sesionId] : []),
       ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
     const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
     cuenta.abrir(!!sesionId)
     hijo = h; resto = ''; modeloDelHijo = config.model ?? 'default'; mochilaDelHijo = mochilaDe(config)
+    enumerado = !o.soloResponde && mochilaDelHijo === 'justa' && conLista; sesionAlAbrir = sesionId
     let errores = ''
     h.stdin?.on('error', () => {})
     h.stderr?.on('data', (d: Buffer) => { errores = (errores + d.toString('utf8')).slice(-2000) })
     h.stdout?.on('data', (d: Buffer) => {
+      if (relevados.has(h)) return   // lo que aún diga un proceso relevado no es de la conversación en marcha
       resto += d.toString('utf8')
       let i: number
       while ((i = resto.indexOf('\n')) >= 0) { const linea = resto.slice(0, i).trim(); resto = resto.slice(i + 1); if (linea) alLinea(linea) }
     })
     const alMorir = (e?: Error) => {
+      if (relevados.has(h)) return   // lo cerró Esme para abrir otro: el turno en marcha es del que lo sustituye
       if (hijo === h) hijo = null
       if (turno) { const t = turno; turno = null
         if (t.cancelado) t.resolver('cancelled')
@@ -257,10 +287,10 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
       if (cerrada) { rechazar(new Error('La sesión de Claude Code está cerrada.')); return }
       if (turno) { rechazar(new Error('Claude Code ya está con un turno.')); return }
       // el modelo y la mochila se eligen al abrir: si cambiaron, se reabre la misma conversación con los nuevos
-      if (hijo && ((config.model ?? 'default') !== modeloDelHijo || mochilaDe(config) !== mochilaDelHijo)) { const viejo = hijo; hijo = null; try { viejo.kill() } catch { /* ya muerto */ } }
+      if (hijo && ((config.model ?? 'default') !== modeloDelHijo || mochilaDe(config) !== mochilaDelHijo)) relevar()
       if (!hijo) abrir()
-      turno = { resolver, rechazar, cancelado: false }
-      escribir({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: texto }] } })
+      turno = { resolver, rechazar, cancelado: false }; enCurso = texto
+      decir(texto)
     }),
     cancelar: async () => {
       if (!turno || !hijo) return
