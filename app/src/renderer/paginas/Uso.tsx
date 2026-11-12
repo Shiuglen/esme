@@ -6,11 +6,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { fmtTokens, fmtUSD } from '../chat/formatos'
 import { bridge, type EstadoUso, type ResumenUso, type UsoExterno, type Curva } from '../lib/bridge'
 import { cn } from '../lib/cn'
-import { diasSeguidos, parteReleer, rejillaActividad, releerDeTodo } from '../uso/vista'
+import { diasSeguidos, rejillaActividad, releerDelRango } from '../uso/vista'
 import { historiaDeUso } from './historia-uso'
 import { CurvaTaller } from './CurvaTaller'
-import { PesoPorProveedor } from './PesoUso'
-import { Bicho } from '../marca/SerVista'
+import { AdondeSeFue } from './PesoUso'
 import { useMuelle } from '../tinta/movimiento'
 import { diaLegible } from '../lib/cifras'
 import { nombreDeModelo } from '../lib/modelos'
@@ -68,8 +67,8 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
   const valor = (b: { costeUSD: number; tokens: number }) => (conGasto ? b.costeUSD : b.tokens)
   const maxBarra = Math.max(...barras.map(valor), 0.0001)
   const llamadas = resumen?.porModelo.reduce((s, m) => s + m.llamadas, 0) ?? 0
-  // adónde se fue: qué parte del peso fue volver a leer la conversación (solo de quien cuenta su caché)
-  const releido = releerDeTodo(resumen?.porProveedor ?? [])
+  // qué parte del peso fue volver a leer la conversación: la misma cifra que abre «Adónde se fue»
+  const releido = releerDelRango(resumen ?? { peso: 0, releer: 0, porProveedor: [] })
   const tope = estado?.presupuesto.diarioUSD
   const web = bridge.mode() === 'web'
   const activos = rejilla.flat().filter((c) => c.tokens > 0)
@@ -106,6 +105,9 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
             {fmtUSD(estado?.hoyUSD ?? 0)}
           </Cifra>
         </motion.div>
+
+        {/* Adónde se fue: el reparto del peso, cada tarea turno a turno y cada proveedor. */}
+        <motion.div {...entrada(2)}><AdondeSeFue uso={resumen} /></motion.div>
 
         <motion.section {...entrada(2)} className="grid gap-3 rounded-3 vidrio halo border p-4">
           <div className="flex items-center justify-between gap-3"><h2 className="m-0 text-[15px] font-semibold">{activos.length ? `${activos.length} ${activos.length === 1 ? 'día' : 'días'} con actividad en ${semanas} semanas` : 'Aún sin actividad'}</h2><span className="text-xs text-texto-3">{pico ? `pico: ${fmtTokens(pico.tokens)} tokens el ${diaLegible(pico.dia)}` : 'tokens por día'}{externo?.disponible.claudeCode ? ' · incluye Claude Code' : ''}</span></div>
@@ -151,27 +153,6 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
               </div>)}
           </section>
         </motion.div>
-
-        {!!resumen?.porProveedor.length && <motion.div {...entrada(4)}><PesoPorProveedor filas={resumen.porProveedor} /></motion.div>}
-
-        {!!resumen?.porTarea.length && (
-          <motion.section {...entrada(4)} className="grid gap-3 rounded-3 vidrio halo border p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="m-0 text-[15px] font-semibold">El Taller</h2>
-              <span className="text-xs text-texto-3">cada tarea, su historia</span>
-            </div>
-            <div className="grid gap-2.5">
-              {resumen.porTarea.slice(0, 6).map((a) => (
-                <div key={a.tarea} className="flex items-center gap-2 text-[13px]">
-                  <Bicho de={a.motor} tamaño={13} className="shrink-0 text-texto-3" />
-                  <span className="truncate">{a.titulo || 'Tarea'}</span>
-                  <span className="shrink-0 rounded-full border px-1.5 text-[11px] text-texto-3">{a.motor}</span>
-                  <span className="ml-auto shrink-0 text-xs text-texto-2 tabular-nums" title={`peso ${fmtTokens(a.peso)}`}>{a.turnos} {a.turnos === 1 ? 'turno' : 'turnos'} · {fmtTokens(a.tokens)} · {parteReleer(a).texto} · {fmtUSD(a.costeUSD)}</span>
-                </div>
-              ))}
-            </div>
-          </motion.section>
-        )}
 
         {externo && (externo.disponible.claudeCode || externo.disponible.codex) && (
           <motion.section {...entrada(4)} className="grid gap-3">

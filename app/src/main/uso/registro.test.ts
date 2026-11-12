@@ -77,7 +77,7 @@ describe('pesoDe: todo en fichas de entrada nuevas', () => {
   const c: Consumo = { ...base, entrada: 100, salida: 10, cacheLectura: 1_000, cacheEscritura: 200 }
   it('sin precio usa los multiplicadores de Anthropic, los del script', () => {
     expect(PESOS).toEqual({ fresca: 1, escrita: 1.25, releida: 0.1, salida: 5 })
-    expect(pesoDe(c)).toEqual({ total: 500, releer: 100 })
+    expect(pesoDe(c)).toEqual({ total: 500, releer: 100, nuevo: 100, cache: 250, respuesta: 50 })
   })
   it('con el precio de Anthropic da lo mismo: los multiplicadores salen de ahí', () => {
     const p = pesoDe(c, precio)
@@ -86,11 +86,11 @@ describe('pesoDe: todo en fichas de entrada nuevas', () => {
   it('con otro proveedor pesan sus precios, no los de Anthropic', () => {
     // salida a 8 veces la entrada y releer a la mitad: 100 + 200·1 + 1000·0,5 + 10·8 = 880
     const p = pesoDe(c, { coste: { entrada: 1.25, salida: 10, cacheLectura: 0.625 } })
-    expect(p.total).toBeCloseTo(880); expect(p.releer).toBeCloseTo(500)
+    expect(p.total).toBeCloseTo(880); expect(p.releer).toBeCloseTo(500); expect(p.respuesta).toBeCloseTo(80); expect(p.cache).toBeCloseTo(200)
   })
   it('un modelo gratis (precio 0) o cifras raras: los multiplicadores por defecto, nunca NaN', () => {
-    expect(pesoDe(c, { coste: { entrada: 0, salida: 0 } })).toEqual({ total: 500, releer: 100 })
-    expect(pesoDe({ ...base, entrada: NaN, salida: undefined as never, cacheLectura: -5 })).toEqual({ total: 0, releer: 0 })
+    expect(pesoDe(c, { coste: { entrada: 0, salida: 0 } })).toMatchObject({ total: 500, releer: 100 })
+    expect(pesoDe({ ...base, entrada: NaN, salida: undefined as never, cacheLectura: -5 })).toEqual({ total: 0, releer: 0, nuevo: 0, cache: 0, respuesta: 0 })
   })
 })
 
@@ -105,12 +105,21 @@ describe('resumen: el peso por tarea y por proveedor, y qué parte fue releer', 
     r.anotar({ ts: t0 + 3, proveedor: 'openrouter', modelo: 'x', entrada: 1_000, salida: 100, origen: 'chat' })                               // 1500, sin dato de caché
     const res = r.resumen({ desde: 0, hasta: t0 + 10, precio: () => undefined })
     expect(res.porTarea[0]).toMatchObject({ tarea: 'aaa11111', peso: 1_400, releer: 1_000, conCache: true })
-    expect(res.peso).toBe(3_100); expect(res.releer).toBe(1_100)
+    expect(res).toMatchObject({ peso: 3_100, releer: 1_100, nuevo: 1_200, cache: 250, respuesta: 550 })   // las cuatro partes suman el peso
+    // turno a turno: lo releído de la tarea crece, y se ve
+    expect(res.porTarea[0].porTurno).toEqual([{ releer: 100, nuevo: 100, cache: 250, respuesta: 50 }, { releer: 900, nuevo: 0, cache: 0, respuesta: 0 }])
     // el chat con el mismo motor cuenta en el mismo proveedor; ordenados por peso
     expect(res.porProveedor).toEqual([
-      { proveedor: 'claude-code', llamadas: 3, tokens: 11_410, costeUSD: 0, peso: 1_600, releer: 1_100, conCache: true },
-      { proveedor: 'openrouter', llamadas: 1, tokens: 1_100, costeUSD: 0, peso: 1_500, releer: 0, conCache: false },
+      { proveedor: 'claude-code', llamadas: 3, tokens: 11_410, costeUSD: 0, peso: 1_600, releer: 1_100, nuevo: 200, cache: 250, respuesta: 50, conCache: true },
+      { proveedor: 'openrouter', llamadas: 1, tokens: 1_100, costeUSD: 0, peso: 1_500, releer: 0, nuevo: 1_000, cache: 0, respuesta: 500, conCache: false },
     ])
+  })
+  it('de una tarea muy larga viajan a la ventana solo los últimos 60 turnos, pero cuenta todos', () => {
+    const r = new RegistroUso(arch())
+    for (let i = 0; i < 75; i++) r.anotar(tarea({ ts: t0 + i, cacheLectura: i }))
+    const h = r.resumen({ desde: 0, hasta: t0 + 100, precio: () => undefined }).porTarea[0]
+    expect(h.turnos).toBe(75); expect(h.porTurno).toHaveLength(60)
+    expect(h.porTurno[0].releer).toBeCloseTo(1.5); expect(h.porTurno[59].releer).toBeCloseTo(7.4)   // del turno 16 al 75
   })
   it('una tarea cuyo motor no cuenta la caché queda «sin dato», no en 0 % de relectura', () => {
     const r = new RegistroUso(arch())

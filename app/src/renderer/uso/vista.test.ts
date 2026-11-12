@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diasSeguidos, parteReleer, rejillaActividad, releerDeTodo } from './vista'
+import { anatomia, diasSeguidos, lecturaDeTurnos, PARTES, parteReleer, pesoDePartes, porPeso, rejillaActividad, releerDelRango } from './vista'
 
 const d = (s: string) => new Date(`${s}T12:00:00`)
 
@@ -41,10 +41,62 @@ describe('parteReleer', () => {
   it('nunca se sale de 0 a 100 %', () => expect(parteReleer({ peso: 10, releer: 25, conCache: true }).fraccion).toBe(1))
 })
 
-describe('releerDeTodo', () => {
-  it('solo cuentan los proveedores que traen el dato', () => {
-    const filas = [{ peso: 1_600, releer: 1_100, conCache: true }, { peso: 1_500, releer: 0, conCache: false }]
-    expect(releerDeTodo(filas)).toEqual({ fraccion: 1_100 / 1_600, texto: '69 % releer' })   // con los dos sería un 35 % falso
+describe('releerDelRango', () => {
+  const claude = { proveedor: 'claude-code', conCache: true }, qwen = { proveedor: 'qwen-code', conCache: false }
+  it('es sobre el peso entero, como la barra, y dice quién no cuenta su caché', () => {
+    expect(releerDelRango({ peso: 3_100, releer: 1_100, porProveedor: [claude, qwen] })).toEqual({ fraccion: 1_100 / 3_100, mudos: ['qwen-code'] })
+    expect(releerDelRango({ peso: 1_600, releer: 1_100, porProveedor: [claude] })).toEqual({ fraccion: 1_100 / 1_600, mudos: [] })
   })
-  it('si ninguno lo trae, sin dato', () => expect(releerDeTodo([{ peso: 9, releer: 0, conCache: false }]).fraccion).toBeNull())
+  it('si ninguno la cuenta, o no hay peso, no hay cifra: no se inventa un 0 %', () => {
+    expect(releerDelRango({ peso: 9, releer: 0, porProveedor: [qwen] })).toEqual({ fraccion: null, mudos: ['qwen-code'] })
+    expect(releerDelRango({ peso: 0, releer: 0, porProveedor: [claude] }).fraccion).toBeNull()
+  })
+})
+
+describe('anatomia', () => {
+  const p = { releer: 680, nuevo: 140, cache: 70, respuesta: 110 }
+  it('reparte el peso en sus cuatro partes, siempre en el mismo orden', () => {
+    const a = anatomia(p)
+    expect(a.map((x) => x.id)).toEqual(['releer', 'nuevo', 'respuesta', 'cache'])
+    expect(a.map((x) => x.fraccion)).toEqual([0.68, 0.14, 0.11, 0.07])
+    expect(a.reduce((s, x) => s + x.fraccion, 0)).toBeCloseTo(1)
+    expect(pesoDePartes(p)).toBe(1_000)
+  })
+  it('el color es de la parte, no de su tamaño: una parte a cero no mueve las demás', () => {
+    const a = anatomia({ ...p, releer: 0 })
+    expect(a.map((x) => x.color)).toEqual(PARTES.map((x) => x.color))
+    expect(a[0]).toMatchObject({ id: 'releer', valor: 0, fraccion: 0 })
+  })
+  it('sin peso o con cifras raras: todo 0, nunca NaN', () => {
+    expect(anatomia({ releer: 0, nuevo: 0, cache: 0, respuesta: 0 }).every((x) => x.fraccion === 0)).toBe(true)
+    expect(anatomia({ releer: NaN, nuevo: -5, cache: 10, respuesta: 0 }).map((x) => x.fraccion)).toEqual([0, 0, 0, 1])
+  })
+})
+
+describe('lecturaDeTurnos', () => {
+  const t = (releer: number) => ({ releer, nuevo: 10, cache: 0, respuesta: 5 })
+  const fmt = (n: number) => String(n)
+  it('dice cuánto se multiplicó lo releído del primer turno al último', () => {
+    expect(lecturaDeTurnos([t(12), t(80), t(312)], 3, fmt)).toBe('Releer pasó de 12 en el turno 1 a 312 en el 3: se multiplicó por 26.')
+    expect(lecturaDeTurnos([t(100), t(250)], 2, fmt)).toBe('Releer pasó de 100 en el turno 1 a 250 en el 2: se multiplicó por 2,5.')
+  })
+  it('si creció poco lo dice en porcentaje, y si no creció no lo adorna', () => {
+    expect(lecturaDeTurnos([t(100), t(140)], 2, fmt)).toBe('Releer pasó de 100 en el turno 1 a 140 en el 2: creció un 40 %.')
+    expect(lecturaDeTurnos([t(100), t(90)], 2, fmt)).toBe('Releer no creció: 100 en el turno 1 y 90 en el 2.')
+  })
+  it('si solo viajan los últimos turnos, la cuenta empieza donde toca', () => {
+    expect(lecturaDeTurnos([t(0), t(50)], 75, fmt)).toBe('En el turno 74 no había nada que releer; en el 75 ya fueron 50.')
+  })
+  it('con un solo turno o sin dato de relectura no dice nada', () => {
+    expect(lecturaDeTurnos([t(40)], 1, fmt)).toBeNull()
+    expect(lecturaDeTurnos([t(0), t(0)], 2, fmt)).toBeNull()
+  })
+})
+
+describe('porPeso', () => {
+  it('ordena de la que más pesa a la que menos sin tocar la lista', () => {
+    const filas = [{ peso: 1 }, { peso: 9 }, { peso: 4 }]
+    expect(porPeso(filas).map((f) => f.peso)).toEqual([9, 4, 1])
+    expect(filas.map((f) => f.peso)).toEqual([1, 9, 4])
+  })
 })
