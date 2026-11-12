@@ -1,0 +1,110 @@
+// Lo que queda de tu plan y cuándo se renueva, leído de lo que el programa oficial de cada proveedor ya cuenta mientras
+// trabaja. Esme no pregunta a nadie ni toca tu sesión: solo guarda estos números. Puro.
+//
+// - Claude Code escribe `rate_limit_event` en su salida (code.claude.com/docs/en/agent-sdk/typescript, SDKRateLimitEvent):
+//   estado, cuándo se renueva y, a veces, cuánto llevas.
+// - Codex apunta `rate_limits` en cada `token_count` de sus sesiones (openai/codex, protocol.rs, RateLimitSnapshot):
+//   dos ventanas con su porcentaje, su duración y su hora de renovación.
+import type { ClaseVentana } from './fichas'
+
+export type Ventana = {
+  clase: ClaseVentana
+  /** Porcentaje gastado, de 0 a 100. null: el programa no lo dijo. */
+  usado: number | null
+  /** Cuándo se renueva (ms). null: no lo dijo. */
+  renueva: number | null
+  /** El proveedor cortó: no se puede seguir hasta que se renueve. */
+  agotada: boolean
+}
+export type Lectura = { ventanas: Ventana[]; leido: number; fuente: string; plan?: string }
+
+const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null)
+const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+const tope = (x: number) => Math.min(100, Math.max(0, x))
+
+/** Una hora que llega en segundos, en milisegundos o como fecha ISO: siempre en milisegundos. */
+function aMs(x: unknown): number | null {
+  if (typeof x === 'string') { const t = Date.parse(x); return Number.isFinite(t) ? t : null }
+  const n = num(x)
+  if (n === null || n <= 0) return null
+  return n < 1e12 ? n * 1000 : n
+}
+
+function claseDeTipo(tipo: unknown): ClaseVentana {
+  if (typeof tipo !== 'string') return 'limite'
+  if (/five_hour|5h/i.test(tipo)) return '5h'
+  if (/seven_day|week/i.test(tipo)) return 'semana'
+  return 'limite'
+}
+
+/** Una línea de la salida de Claude Code. null si no es un aviso de límite. */
+export function deClaude(linea: unknown, ahora: number): Lectura | null {
+  const l = obj(linea)
+  const info = obj(l?.rate_limit_info)
+  if (l?.type !== 'rate_limit_event' || !info) return null
+  const estado = info.status
+  if (estado !== 'allowed' && estado !== 'allowed_warning' && estado !== 'rejected') return null
+  const agotada = estado === 'rejected'
+  // `utilization` es una fracción (0,91 = 91 %). Si un día llegara ya en porcentaje, pasa de 1 y se deja como viene.
+  const u = num(info.utilization)
+  const usado = agotada ? 100 : u === null ? null : tope(u <= 1 ? u * 100 : u)
+  return { ventanas: [{ clase: claseDeTipo(info.rateLimitType), usado, renueva: aMs(info.resetsAt), agotada }], leido: ahora, fuente: 'Claude Code' }
+}
+
+function claseDeMinutos(m: number | null): ClaseVentana {
+  if (m === 300) return '5h'
+  if (m === 10080) return 'semana'
+  if (m === 1440) return 'dia'
+  if (m !== null && m >= 40320 && m <= 44640) return 'mes'
+  return 'limite'
+}
+
+/** El `rate_limits` de un `token_count` de Codex, con la hora de esa línea. null si no trae ninguna ventana. */
+export function deCodex(limites: unknown, leido: number): Lectura | null {
+  const r = obj(limites)
+  if (!r) return null
+  const ventanas: Ventana[] = []
+  for (const v of [obj(r.primary), obj(r.secondary)]) {
+    const usado = num(v?.used_percent)
+    if (!v || usado === null) continue
+    ventanas.push({ clase: claseDeMinutos(num(v.window_minutes)), usado: tope(usado), renueva: aMs(v.resets_at), agotada: usado >= 100 })
+  }
+  if (!ventanas.length) return null
+  const plan = typeof r.plan_type === 'string' ? r.plan_type : undefined
+  return { ventanas, leido, fuente: 'Codex', ...(plan ? { plan } : {}) }
+}
+
+/** Lo que una lectura guardada sigue diciendo ahora: una ventana cuya hora de renovación ya pasó se renovó, así que lo
+ *  que llevaba gastado ya no vale. Mejor «no lo sé» que un número viejo. */
+export function alDia(l: Lectura, ahora: number): Lectura {
+  return { ...l, ventanas: l.ventanas.map((v) => (v.renueva !== null && v.renueva <= ahora ? { clase: v.clase, usado: null, renueva: null, agotada: false } : v)) }
+}
+
+/** Junta lo que ya se sabía con una lectura nueva: de cada clase de ventana queda la más reciente. */
+export function fundir(antes: Lectura | undefined, nueva: Lectura): Lectura {
+  if (!antes || nueva.leido < antes.leido) return antes ? fundir(nueva, antes) : nueva
+  const clases = new Set(nueva.ventanas.map((v) => v.clase))
+  return { ...nueva, ventanas: [...nueva.ventanas, ...antes.ventanas.filter((v) => !clases.has(v.clase))], ...(nueva.plan ?? antes.plan ? { plan: nueva.plan ?? antes.plan } : {}) }
+}
+
+/** La ventana que manda: la agotada, o la más gastada. Es la que decide si puedes seguir. */
+export function laQueAprieta(l: Lectura | undefined): Ventana | null {
+  const orden = [...(l?.ventanas ?? [])].sort((a, b) => Number(b.agotada) - Number(a.agotada) || (b.usado ?? -1) - (a.usado ?? -1))
+  return orden[0] ?? null
+}
+
+/** Una lectura leída de disco: solo lo que tiene forma de lectura. */
+export function lecturaValida(x: unknown): Lectura | null {
+  const o = obj(x)
+  const leido = num(o?.leido)
+  if (!o || leido === null || typeof o.fuente !== 'string' || !Array.isArray(o.ventanas)) return null
+  const clases: readonly string[] = ['5h', 'semana', 'dia', 'mes', 'limite']
+  const ventanas: Ventana[] = []
+  for (const bruta of o.ventanas) {
+    const v = obj(bruta)
+    if (!v || typeof v.clase !== 'string' || !clases.includes(v.clase)) continue
+    const usado = num(v.usado)
+    ventanas.push({ clase: v.clase as ClaseVentana, usado: usado === null ? null : tope(usado), renueva: num(v.renueva), agotada: v.agotada === true })
+  }
+  return { ventanas, leido, fuente: o.fuente.slice(0, 60), ...(typeof o.plan === 'string' ? { plan: o.plan.slice(0, 40) } : {}) }
+}

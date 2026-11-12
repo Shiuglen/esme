@@ -3,6 +3,8 @@
 // Agent SDK ni de adaptadores que pidan la cuenta por su cuenta. Esme lo lanza en la copia de la tarea con su protocolo
 // de stdio (`-p` con stream-json de entrada y de salida), traduce lo que cuenta a eventos del Taller y contesta sus
 // permisos con el mismo diálogo que el resto de motores.
+import { avisarLimite } from '../conexiones/avisos'
+import { deClaude } from '../conexiones/ventanas'
 import { spawn as spawnReal } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, rmSync, writeFileSync } from 'node:fs'
@@ -176,6 +178,9 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
       escribir({ type: 'control_response', response: { subtype: 'error', request_id: l.request_id, error: 'Esme no atiende esta petición.' } })
       return
     }
+    // lo que el programa dice de tu plan (cuánto llevas, cuándo se renueva) se guarda para el panel de conexiones
+    const limite = deClaude(l, Date.now())
+    if (limite) { avisarLimite('claude', limite); return }
     for (const e of traducirLinea(l, nombres)) o.alEvento(e)
     if (l.type === 'result' && turno) {
       const t = turno; turno = null

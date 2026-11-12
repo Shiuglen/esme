@@ -1,9 +1,12 @@
-// La pieza de las claves (?pieza=claves): los Ajustes de verdad con un puente de mentira, para ver «Tus claves» y el
-// «Conectados» vacío sin la app de escritorio. `&vacio` empieza sin ninguna clave. Una clave que contenga «mal» la rechaza
-// el proveedor; una «sk-or-…» pegada en otra fila es de otro proveedor. Nada sale a la red y no se guarda nada.
+// La pieza de las claves y las conexiones (?pieza=claves): los Ajustes de verdad con un puente de mentira, para ver
+// «Tus conexiones» y «Tus claves» sin la app de escritorio. Las tarjetas las calcula el `componer` de verdad con hechos de
+// mentira: Claude con sus dos ventanas, ChatGPT sin cuota, Gemini sin comprobar y varias claves. `&vacio` empieza sin nada.
+// Una clave que contenga «mal» la rechaza el proveedor; una «sk-or-…» pegada en otra fila es de otro proveedor. Nada sale
+// a la red y no se guarda nada.
 import { useState } from 'react'
 import { Ajustes } from '../paginas/Ajustes'
 import type { EstadoClaveVista, ProviderView } from '../lib/bridge'
+import { componer } from '../../main/conexiones/componer'
 
 type Fila = Omit<ProviderView, 'hasKey'>
 const BASE: Fila[] = [
@@ -25,7 +28,22 @@ function instalar(conClaves: boolean) {
   const nombre = (id: string) => BASE.find((p) => p.id === id)?.label ?? id
   const lista = () => BASE.map((p) => ({ ...p, clave: estado[p.id] ?? null, claveCuando: estado[p.id] ? ahora : undefined, hasKey: !p.needsKey || (!!estado[p.id] && estado[p.id] !== 'ilegible') }))
   const espera = () => new Promise((r) => setTimeout(r, 450))
+  const H = 3_600_000
+  const conexiones = () => {
+    const ahora = Date.now()
+    return componer({
+      motores: conClaves ? [{ id: 'claude-code', instalado: true }, { id: 'codex', instalado: true }, { id: 'gemini', instalado: true }] : [],
+      claves: BASE.filter((p) => p.needsKey).map((p) => ({ id: p.id, nombre: p.label, guardada: !!estado[p.id], estado: estado[p.id] ?? null })),
+      sesion: { 'claude-code': conClaves ? true : null },
+      lecturas: conClaves ? {
+        claude: { fuente: 'Claude Code', leido: ahora - 4 * 60_000, ventanas: [{ clase: '5h', usado: 62, renueva: ahora + 2.24 * H, agotada: false }, { clase: 'semana', usado: 38, renueva: ahora + 4.2 * 24 * H, agotada: false }] },
+        chatgpt: { fuente: 'Codex', leido: ahora - 21 * 60_000, plan: 'plus', ventanas: [{ clase: '5h', usado: 100, renueva: ahora + 0.78 * H, agotada: true }, { clase: 'semana', usado: 71, renueva: ahora + 2.6 * 24 * H, agotada: false }] },
+      } : {},
+      tropiezos: {}, buenas: conClaves ? { 'claude-code': ahora - 4 * 60_000 } : {}, ahora, sinSalidaMs: 6 * H,
+    })
+  }
   const falso = new Proxy({
+    conexiones: { lista: async () => conexiones(), refrescar: async () => {}, onCambio: () => () => {} },
     providers: { list: async () => lista(), models: async () => ({ ok: true, models: [] }) },
     keys: {
       status: async () => ({ secure: true, backend: 'gnome_libsecret' }),
