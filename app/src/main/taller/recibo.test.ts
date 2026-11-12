@@ -54,15 +54,22 @@ describe('el recibo de una tarea: lo que la consola demuestra, no lo que el agen
 
 describe('leer no es probar: cuenta la orden que lanza un corredor, no la que lo nombra', () => {
   it.each(['cat src/login.test.ts', 'grep -rn "vitest" .', 'ls tests/', 'git commit -m "arregla las pruebas: npm test pasa"', 'echo "npm test"',
-    'rm -rf test-results', 'mkdir -p spec', 'sed -n 1,40p jest.config.js', 'npm install', 'node servidor.js'])('«%s» no es una comprobación', (orden) => {
+    'rm -rf test-results', 'mkdir -p spec', 'sed -n 1,40p jest.config.js', 'npm install', 'node servidor.js', 'make install', 'cmake ..'])('«%s» no es una comprobación', (orden) => {
     expect(comprobacionDe(orden)).toBeNull()
     expect(reciboDe(sigue([edita(), ej(orden)]), n(1)).estado).toBe('sin-pruebas')
   })
 
   it.each(['npm test', 'npm run test:unit', 'pnpm typecheck', 'yarn lint', 'bun run build', 'npx vitest run src/a.test.ts', './node_modules/.bin/vitest run',
     'env -u CLAUDECODE ./node_modules/.bin/vitest run', 'python3 -m pytest -q', 'uv run pytest', 'uvx -q pytest', 'cargo test', 'go test ./...', 'go vet ./...',
-    'make check', 'node --test', 'npx tsc --noEmit', 'dotnet test', './gradlew test', 'CI=1 npm test', 'cd app && npm test', 'npm install && npm test'])('«%s» sí lo es, y su final vale', (orden) => {
+    'make check', 'make', 'make -j4 2>&1', 'node --test', 'npx tsc --noEmit', 'dotnet test', './gradlew test', 'CI=1 npm test', 'cd app && npm test', 'npm install && npm test'])('«%s» sí lo es, y su final vale', (orden) => {
     expect(comprobacionDe(orden)).toEqual({ fiable: true })
+  })
+
+  it('`make` a secas tras una tubería es una comprobación, pero su final no vale: se lee la salida', () => {
+    // Opus en el banco: `make 2>&1 | tail -5`; la tubería tapa el código de salida de make
+    expect(comprobacionDe('make 2>&1 | tail -5')).toEqual({ fiable: false })
+    const ev = sigue([edita(), ej('make 2>&1 | tail -5', 'completed', 'Ran 7 tests in 0.002s\n\nOK')])
+    expect(ev.prueba).toEqual({ comando: 'make 2>&1 | tail -5', ok: true })
   })
 
   it('el final de una orden que no comprueba no se lee como si fuera una orden', () => {
