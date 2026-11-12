@@ -3,9 +3,21 @@
 // Reúne piezas que ya existían: «Usar mi cuenta de Claude» (v1/UsarClaude) y «Entrar…» (EntrarAgente).
 import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { bridge, type MotorTaller } from '../lib/bridge'
+import { bridge, type EstadoClaude, type MotorTaller } from '../lib/bridge'
 import { UsarClaude } from '../v1/UsarClaude'
 import { EntrarAgente } from './EntrarAgente'
+
+/** Claude: «Usar mi cuenta de Claude» trae su programa y abre su entrada. Si ya está con tu sesión, no hay nada que hacer. */
+function ConectarClaude() {
+  const [estado, setEstado] = useState<EstadoClaude | null>(null)
+  useEffect(() => { let vivo = true; void bridge.taller.claudeEstado().then((e) => { if (vivo) setEstado(e) }).catch(() => {}); return () => { vivo = false } }, [])
+  return (
+    <div className="grid gap-2">
+      <UsarClaude />
+      {estado?.instalado && estado.dentro !== false && <p className="m-0 text-[12.5px] text-texto-3">Su programa ya está en tu equipo{estado.dentro ? ' y con tu sesión' : ''}. Tu próxima tarea lo confirma y trae lo que queda de tu plan.</p>}
+    </div>
+  )
+}
 
 export function ConectarPrograma({ motores, proveedor, nombre, alTerminar }: { motores: readonly string[]; proveedor: string; nombre: string; alTerminar(): void }) {
   const [equipo, setEquipo] = useState<MotorTaller[] | null>(null)
@@ -13,14 +25,7 @@ export function ConectarPrograma({ motores, proveedor, nombre, alTerminar }: { m
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { let vivo = true; void bridge.taller.motores().then((m) => { if (vivo) setEquipo(m) }).catch(() => { if (vivo) setEquipo([]) }); return () => { vivo = false } }, [])
 
-  if (proveedor === 'claude') {
-    return (
-      <div className="grid gap-2">
-        <UsarClaude />
-        <p className="m-0 text-[12.5px] text-texto-3">Si ya entraste, no hay nada más que hacer: tu próxima tarea lo confirma y trae lo que queda de tu plan.</p>
-      </div>
-    )
-  }
+  if (proveedor === 'claude') return <ConectarClaude />
   if (equipo === null) return <p className="m-0 text-[13px] text-texto-3">Mirando tu equipo…</p>
 
   const mios = motores.map((id) => equipo.find((m) => m.id === id)).filter((m): m is MotorTaller => !!m)

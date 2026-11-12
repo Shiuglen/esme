@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FICHAS, fichaDeClave, puertaDeMotor } from './fichas'
 import { alDia, deClaude, deCodex, fundir, laQueAprieta, lecturaValida, type Lectura } from './ventanas'
-import { componer, resumen, type Hechos } from './componer'
+import { componer, paraEmpezar, resumen, type Hechos } from './componer'
 
 const H = 3600_000
 const AHORA = Date.UTC(2026, 10, 12, 12, 0, 0)
@@ -201,5 +201,25 @@ describe('el panel', () => {
     const h = hechos({ motores: [{ id: 'claude-code', instalado: true }, { id: 'codex', instalado: true }], lecturas, sesion: { 'claude-code': true }, buenas: { codex: AHORA - H } })
     expect(resumen(componer(h))).toEqual({ listas: 1, conectadas: 2, agotadas: ['Claude'], sigue: 'ChatGPT' })
     expect(resumen(componer(hechos()))).toEqual({ listas: 0, conectadas: 0, agotadas: [], sigue: null })
+  })
+})
+
+describe('para empezar (la bienvenida)', () => {
+  const hechos = (h: Partial<Hechos> = {}): Hechos => ({ motores: [], claves: [], sesion: {}, lecturas: {}, tropiezos: {}, buenas: {}, ahora: AHORA, sinSalidaMs: 6 * H, ...h })
+  const clave = (id: string, guardada = false) => ({ id, nombre: id, guardada, estado: guardada ? 'comprobada' as const : null })
+  it('enseña primero lo que más gente paga y la clave que da modelos gratis, no los diecitantos proveedores', () => {
+    const t = componer(hechos({ claves: [clave('openrouter'), clave('deepseek'), clave('groq')] }))
+    expect(paraEmpezar(t).map((x) => x.id)).toEqual(['claude', 'chatgpt', 'gemini', 'grok', 'copilot', 'clave:openrouter'])
+  })
+  it('lo ya conectado no se ofrece otra vez', () => {
+    const t = componer(hechos({ motores: [{ id: 'claude-code', instalado: true }], claves: [clave('openrouter', true)] }))
+    expect(paraEmpezar(t).map((x) => x.id)).toEqual(['chatgpt', 'gemini', 'grok', 'copilot'])
+  })
+  it('si de esas no queda ninguna, sale todo lo que falta', () => {
+    const t = componer(hechos({ motores: ['claude-code', 'codex', 'gemini', 'grok-build', 'copilot'].map((id) => ({ id, instalado: true })) }))
+    const ids = paraEmpezar(t).map((x) => x.id)
+    expect(ids).toContain('qwen')
+    expect(ids).not.toContain('claude')
+    expect(ids).toEqual(t.filter((x) => !x.conectada).map((x) => x.id))
   })
 })

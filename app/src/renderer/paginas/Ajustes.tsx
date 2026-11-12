@@ -16,8 +16,8 @@ import { TuPlan } from './TuPlan'
 import { useMuelle } from '../tinta/movimiento'
 import { EntrarAgente } from './EntrarAgente'
 import { CuentasIA } from './CuentasIA'
-import { Conexiones, type Conectar } from './Conexiones'
-import { ConectarPrograma } from './ConectarPrograma'
+import { TusConexiones } from './TusConexiones'
+import { Clave, NOTA_CLAVE } from './ClaveProveedor'
 import { puertaDeMotor } from '../../main/conexiones/fichas'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { TintaVista } from '../marca/PuntoVista'
@@ -71,13 +71,6 @@ const PRIMERO = ['openrouter', 'anthropic', 'openai', 'google']
 const rango = (id: string) => { const i = PRIMERO.indexOf(id); return i === -1 ? PRIMERO.length : i }
 const ordenClaves = (api: ProviderView[]) => [...api].sort((a, b) => rango(a.id) - rango(b.id))
 
-// Lo que conviene saber antes de pegar la clave de algunos.
-const NOTA_CLAVE: Record<string, string> = {
-  anthropic: 'Es la clave de la API de Anthropic, que se paga aparte. Tu suscripción de Claude (Pro o Max) no da clave: con ella se usa Claude Code, desde «Tu suscripción».',
-  openrouter: 'Con una cuenta gratis ya hay modelos gratis, con un límite diario.',
-  google: 'Google AI Studio da una clave gratis, con límite.',
-}
-
 const DATOS = (p: ProviderView) => p.retainsData === true ? 'puede entrenar con lo que le mandas' : p.retainsData === 'depends' ? 'según el modelo, puede entrenar con lo que le mandas' : 'no entrena con lo que le mandas'
 
 const fecha = (iso?: string) => { if (!iso) return undefined; const d = new Date(iso); return Number.isNaN(d.getTime()) ? undefined : d.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' }) }
@@ -92,51 +85,6 @@ function PastillaClave({ p }: { p: ProviderView }) {
     case 'ilegible': return <Pastilla className="border-peligro/40 text-peligro" title="Se cifró con otro llavero (otro equipo o escritorio)"><ShieldAlert className="size-3.5" strokeWidth={1.5} />no se puede leer</Pastilla>
     default: return null
   }
-}
-
-function Clave({ p, onCambio, sangria = true }: { p: ProviderView; onCambio(): void; sangria?: boolean }) {
-  const [borrador, setBorrador] = useState('')
-  const [enviando, setEnviando] = useState<'guardar' | 'probar' | null>(null)
-  const [aviso, setAviso] = useState<{ mal: boolean; texto: string } | null>(null)
-  const idAviso = `aviso-clave-${p.id}`
-  const guardar = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!borrador.trim() || enviando) return
-    setEnviando('guardar'); setAviso(null)
-    const r = await bridge.keys.set(p.id, borrador)
-    setEnviando(null)
-    if (!r.ok) { setAviso({ mal: true, texto: r.error }); return }
-    setBorrador('')
-    toast.success(r.estado === 'valida' ? `Clave de ${p.label} comprobada y guardada` : `Clave de ${p.label} guardada sin comprobar`, { description: r.detalle })
-    onCambio()
-  }
-  const probar = async () => {
-    if (enviando) return
-    setEnviando('probar'); setAviso(null)
-    const r = await bridge.keys.probar(p.id)
-    setEnviando(null)
-    setAviso(r.ok ? { mal: r.estado === 'rechazada', texto: r.detalle } : { mal: true, texto: r.error })
-    onCambio()
-  }
-  const quitar = async () => {
-    const r = await bridge.keys.remove(p.id)
-    if (!r.ok) { setAviso({ mal: true, texto: r.error ?? 'No se pudo quitar.' }); return }
-    setAviso(null); toast(`Clave de ${p.label} quitada`); onCambio()
-  }
-  return (
-    <div className={cn('grid gap-1.5', sangria && 'pl-11')}>
-      <form className="flex flex-wrap gap-2" onSubmit={guardar}>
-        <input type="password" autoComplete="off" spellCheck={false} value={borrador} onChange={(e) => { setBorrador(e.target.value); if (aviso?.mal) setAviso(null) }}
-          placeholder={p.clave ? '•••••••• guardada · pega otra para cambiarla' : 'Pega tu clave'} aria-label={`Clave de ${p.label}`}
-          aria-invalid={aviso?.mal || undefined} aria-describedby={aviso ? idAviso : undefined}
-          className="h-8 min-w-[160px] flex-1 rounded-2 border border-linea bg-fondo px-3 text-[13px] outline-none placeholder:text-texto-3 focus-visible:border-linea-fuerte aria-[invalid=true]:border-peligro/60" />
-        <button type="submit" disabled={!borrador.trim() || !!enviando} className="h-8 rounded-2 bg-acento px-3 text-[13px] font-medium text-sobre-acento disabled:opacity-40">{enviando === 'guardar' ? 'Comprobando…' : 'Guardar'}</button>
-        {p.clave && p.clave !== 'ilegible' && <button type="button" onClick={() => void probar()} disabled={!!enviando} className="h-8 rounded-2 border border-linea px-3 text-[13px] text-texto-2 hover:bg-s2 disabled:opacity-40">{enviando === 'probar' ? 'Probando…' : 'Probar'}</button>}
-        {p.clave && <button type="button" onClick={() => void quitar()} disabled={!!enviando} className="h-8 rounded-2 px-3 text-[13px] text-texto-2 hover:bg-s2 disabled:opacity-40">Quitar</button>}
-      </form>
-      {aviso && <p id={idAviso} role={aviso.mal ? 'alert' : 'status'} className={cn('m-0 text-xs', aviso.mal ? 'text-peligro' : 'text-texto-2')}>{aviso.texto}</p>}
-    </div>
-  )
 }
 
 /** Tus claves: una fila por proveedor de API, con dónde sacarla, su estado y el campo para pegarla. */
@@ -245,19 +193,6 @@ function Motores() {
   const suscripciones = sinDuplicar.filter((m) => proveedorDe(m.id, null, m.nombre).forma !== 'agente')
   // un instalado por Esme que ya es el programa de un proveedor (Codex, Grok Build) sale en su tarjeta, no dos veces
   const programas = [...sinDuplicar.filter((m) => m.instalado), ...delRegistro.filter((m) => !puertaDeMotor(m.id) && !sinDuplicar.some((x) => x.id === m.id)).map((m) => ({ ...m, deEsme: true as const }))]
-  // conectar desde una tarjeta: la clave se pega ahí mismo; la suscripción entra por el programa oficial de su proveedor
-  const conectar: Conectar = (d, alTerminar) => {
-    if (d.via === 'programa') return <ConectarPrograma motores={d.motores} proveedor={d.proveedor} nombre={d.nombre} alTerminar={alTerminar} />
-    const p = api.find((x) => x.id === d.clave)
-    if (!p) return <p className="m-0 text-[13px] text-texto-3">Esta clave se pega en «Tus claves».</p>
-    return (
-      <div className="grid gap-2">
-        {NOTA_CLAVE[p.id] && <p className="m-0 text-[12.5px] text-texto-3">{NOTA_CLAVE[p.id]}</p>}
-        <Clave p={p} sangria={false} onCambio={() => { refrescar(); alTerminar() }} />
-        {p.claveEn && <a href={p.claveEn} target="_blank" rel="noreferrer" className="justify-self-start text-[12.5px] text-acento underline underline-offset-4">Conseguir una clave</a>}
-      </div>
-    )
-  }
   const filtrado = useMemo(() => { const q = busca.trim().toLowerCase(); return q ? catalogo.filter((c) => `${c.nombre} ${c.id}`.toLowerCase().includes(q)) : catalogo }, [busca, catalogo])
   const totalModelos = catalogo.reduce((s, c) => s + c.modelos, 0), totalGratis = catalogo.reduce((s, c) => s + c.gratis, 0)
 
@@ -268,7 +203,7 @@ function Motores() {
         {llavero && !llavero.secure && <span className="text-xs text-peligro">Tu sistema no tiene llavero activo ({llavero.backend}): activa gnome-keyring o kwallet antes de guardar claves.</span>}
       </div>
 
-      {vista === 'conectados' && <Conexiones conectar={conectar} alCambiar={refrescar} />}
+      {vista === 'conectados' && <TusConexiones alCambiar={refrescar} />}
       {/* lo que el panel no cuenta: los agentes con su propia configuración y la versión de cada programa */}
       {vista === 'conectados' && programas.length > 0 && (
         <Collapsible>
