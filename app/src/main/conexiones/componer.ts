@@ -85,6 +85,16 @@ export function componer(h: Hechos, fichas: readonly Ficha[] = FICHAS): Tarjeta[
   return tarjetas.map((t, i) => ({ t, i })).sort((a, b) => Number(b.t.conectada) - Number(a.t.conectada) || (a.t.conectada ? mejor(a.t.conexiones) - mejor(b.t.conexiones) : 0) || a.i - b.i).map((x) => x.t)
 }
 
+/** Para empezar (la bienvenida): lo que más gente paga y, de las claves, la que da modelos gratis. */
+const PARA_EMPEZAR: readonly string[] = ['claude', 'chatgpt', 'gemini', 'grok', 'copilot', 'clave:openrouter']
+
+/** De lo que falta por conectar, lo que se enseña primero. Si no queda ninguna de esas, todo lo que falta. */
+export function paraEmpezar(tarjetas: readonly Tarjeta[]): Tarjeta[] {
+  const faltan = tarjetas.filter((t) => !t.conectada)
+  const primeras = PARA_EMPEZAR.map((id) => faltan.find((t) => t.id === id)).filter((t): t is Tarjeta => !!t)
+  return primeras.length ? primeras : faltan
+}
+
 /** Para la frase de arriba: cuántas pueden trabajar ahora y cuál sigue cuando una se agota. */
 export function resumen(tarjetas: readonly Tarjeta[]): { listas: number; conectadas: number; agotadas: string[]; sigue: string | null } {
   const con = (e: EstadoConexion) => tarjetas.filter((t) => t.conexiones.some((c) => c.estado === e))
