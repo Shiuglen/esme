@@ -10,6 +10,7 @@ export type Bloque =
   | { tipo: 'escrito'; clave: string; texto: string }
   | { tipo: 'acciones'; clave: string; titulos: string[]; fallidas: number }
   | { tipo: 'nota'; clave: string; texto: string }
+  | { tipo: 'relevo'; clave: string; texto: string }   // siguió en una conversación nueva con una nota: lleva su interruptor
   | { tipo: 'fallo'; clave: string; texto: string }
   | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
   | { tipo: 'recuerdo'; clave: string; recuerdos: number; primero?: Primero }   // «Me acuerdo: …», antes de contestar
@@ -32,6 +33,7 @@ export function documentoDe(linea: ItemLinea[]): Bloque[] {
     } else if (x.tipo === 'usuario') out.push({ tipo: 'pedido', clave: x.clave, texto: x.texto })
     else if (x.tipo === 'herencia') out.push({ tipo: 'recuerdo', clave: x.clave, recuerdos: x.recuerdos, ...(x.primero ? { primero: x.primero } : {}) })
     else if (x.tipo === 'copia') out.push({ tipo: 'nota', clave: x.clave, texto: x.texto })
+    else if (x.tipo === 'relevo-contexto') out.push({ tipo: 'relevo', clave: x.clave, texto: x.texto })
     else if (x.tipo === 'aprobado') out.push({ tipo: 'nota', clave: x.clave, texto: `Aprobaste: ${x.titulo}` })
     else if (x.tipo === 'fallo') out.push({ tipo: 'fallo', clave: x.clave, texto: x.mensaje })
     else if (x.tipo === 'fin') out.push({ tipo: 'nota', clave: x.clave, texto: `Terminó en ${reloj(x.ms)}.` })

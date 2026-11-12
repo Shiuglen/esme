@@ -18,15 +18,18 @@ export type EventoMotor =
   | { tipo: 'usuario'; texto: string } | { tipo: 'fin'; motivo: string; ms: number; tokens?: { entrada: number; salida: number; pensamiento: number } } | { tipo: 'fallo'; mensaje: string } | { tipo: 'reintento'; ms: number; motivo: string } | { tipo: 'aprobado'; titulo: string; clase?: string }   // solo los emite el runtime del Taller, nunca la sesión ACP
   // modo: el idioma del informe, si el motor lo sabe (si no, lo adivina taller/uso.ts); «acumulado» es de la sesión del
   // motor: una sesión nueva empieza de cero. llamadas: las que hizo al modelo en este informe. base: lo que leyó la
-  // primera llamada de la tarea, antes de trabajar (la mochila).
+  // primera llamada de la tarea, antes de trabajar (la mochila). contexto: lo que leyó la última (la conversación de
+  // ahora). cacheMin: cuánto vive la caché donde el motor la escribe.
   | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number
-      modo?: 'acumulado' | 'turno'; llamadas?: number; base?: number }
+      modo?: 'acumulado' | 'turno'; llamadas?: number; base?: number; contexto?: number; cacheMin?: number }
   // lo que la mente le pasó al motor antes de su primera pregunta; `primero`, el recuerdo más cercano («Me acuerdo: …»)
   | { tipo: 'herencia'; tokens: number; recuerdos: number; primero?: { texto: string; cuando: string; fuente: string } }
   | { tipo: 'aprendido'; id: string; texto: string; nuevo: boolean }   // «Aprendí: …»: lo que entró en tu mente al acabar (solo el Taller)
   | { tipo: 'olvidado'; id: string }   // el Deshacer de lo aprendido (solo el Taller)
   | { tipo: 'permiso'; titulo: string; clase?: string; concedido: boolean; ms: number }   // tu respuesta a un permiso y cuánto te esperó (solo el Taller)
   | { tipo: 'copia'; texto: string }   // lo que la persona debe saber de la copia de su carpeta (solo el Taller)
+  // la tarea sigue en una conversación nueva con una nota (taller/relevo-contexto.ts): por qué y cuánto pesaba la anterior (solo el Taller)
+  | { tipo: 'relevo-contexto'; por: 'fria' | 'grande'; contexto: number; texto: string }
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>
   config?: Record<string, string>   // id de opción → valor deseado; se aplica antes de cada pregunta

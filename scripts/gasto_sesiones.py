@@ -33,6 +33,12 @@ Qué supone la simulación, y por qué es un techo y no una promesa:
   (ficheros leídos, respuestas de herramientas) se paga igual: el relevo no ahorra trabajo, ahorra relectura.
 - Da por hecho que la sesión nueva trabaja igual de bien con la nota. Eso **no** lo mide este script: se mide con
   tareas de verdad y su recibo.
+
+**El relevo entre turnos** es la regla que Esme aplica de verdad (`app/src/main/taller/relevo-contexto.ts`, con las mismas
+constantes): solo releva cuando la persona vuelve a pedir algo, nunca a mitad de un turno, y decide por lo que costaría el
+turno siguiente por cada camino. Para saber dónde acaba un turno se mira el **tipo** de los bloques de cada mensaje de la
+persona (si es la respuesta de una herramienta o no) y su hora; el texto no se lee. Supone además que la conversación nueva
+vuelve a leer el 15 % de lo soltado.
 """
 from __future__ import annotations
 
@@ -40,6 +46,7 @@ import argparse
 import json
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from statistics import median
 
@@ -67,6 +74,7 @@ class Llamada:
     salida: int
     lateral: bool
     id: str = ""
+    turno: int = 0   # cuántas veces había pedido algo la persona cuando salió esta llamada
 
     @property
     def contexto(self) -> int:
@@ -89,9 +97,11 @@ def _n(x: object) -> int:
 
 
 def leer_sesion(ruta: Path) -> Sesion:
-    """Las llamadas de una transcripción, en su orden y una vez cada una. Solo toca las cifras de uso."""
+    """Las llamadas de una transcripción, en su orden y una vez cada una. Solo toca las cifras de uso y, de los mensajes
+    de la persona, si son la respuesta de una herramienta o un pedido nuevo (para saber dónde acaba cada turno)."""
     s = Sesion()
     por_id: dict[str, Llamada] = {}
+    turno = 0
     with open(ruta, encoding="utf-8", errors="replace") as f:
         for i, linea in enumerate(f):
             if not linea.strip():
@@ -102,6 +112,11 @@ def leer_sesion(ruta: Path) -> Sesion:
                 s.rotas += 1
                 continue
             m = x.get("message") if isinstance(x, dict) else None
+            if isinstance(m, dict) and x.get("type") == "user" and not x.get("isSidechain") and not x.get("isMeta"):
+                bloques = m.get("content")
+                de_herramienta = isinstance(bloques, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in bloques)
+                turno += 0 if de_herramienta else 1
+                continue
             if not isinstance(m, dict) or x.get("type") != "assistant" or m.get("model") == "<synthetic>":
                 continue
             u = m.get("usage")
@@ -112,8 +127,11 @@ def leer_sesion(ruta: Path) -> Sesion:
             una_hora = min(escrita, _n(partes.get("ephemeral_1h_input_tokens")))
             c = Llamada(ts=str(x.get("timestamp") or ""), fresca=_n(u.get("input_tokens")), escrita_5m=escrita - una_hora,
                         escrita_1h=una_hora, releida=_n(u.get("cache_read_input_tokens")), salida=_n(u.get("output_tokens")),
-                        lateral=bool(x.get("isSidechain")), id=str(m.get("id") or ""))
-            por_id[c.id or f"sin-id-{i}"] = c   # la última escritura de una respuesta manda; el orden es el de la primera
+                        lateral=bool(x.get("isSidechain")), id=str(m.get("id") or ""), turno=turno)
+            clave = c.id or f"sin-id-{i}"
+            if clave in por_id:
+                c.turno = por_id[clave].turno   # la respuesta es del turno en que empezó
+            por_id[clave] = c   # la última escritura de una respuesta manda; el orden es el de la primera
     s.llamadas = list(por_id.values())
     return s
 
@@ -164,6 +182,89 @@ def simular_relevo(llamadas: list[Llamada], umbral: int, nota: int, pesos: Pesos
     return total, relevos
 
 
+# La regla de Esme, con las constantes de app/src/main/taller/relevo-contexto.ts. Si cambian allí, cambian aquí.
+NOTA = 2_500
+LLAMADAS = 10
+REHACER = 0.15
+MARGEN = 0.3
+GRANDE = 150_000
+FRIA_VECES = 3
+CACHE_MIN = 5
+
+
+def _hora(ts: str) -> float:
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _pausa_min(antes: Llamada, ahora: Llamada) -> float:
+    a, b = _hora(antes.ts), _hora(ahora.ts)
+    return max(0.0, (b - a) / 60) if a and b else 0.0
+
+
+def decidir_relevo(contexto: int, pausa_min: float, base: int, llamadas_por_turno: float | None = None, cache_min: int = CACHE_MIN,
+                   pesos: Pesos = PESOS) -> str | None:
+    """La misma decisión que `decidirRelevo`: 'fria', 'grande' o None."""
+    suelo = base + NOTA
+    n = min(40, max(2, int((llamadas_por_turno or LLAMADAS) + 0.5)))
+    escrita = pesos.escrita_1h if cache_min >= 60 else pesos.escrita_5m
+    fria = pausa_min > cache_min
+    seguir = (escrita if fria else pesos.releida) * contexto + pesos.releida * contexto * (n - 1)
+    soltado = max(0, contexto - suelo)
+    relevando = escrita * suelo + pesos.releida * suelo * (n - 1) + REHACER * soltado * (escrita + pesos.releida * (n - 1) / 2)
+    cabe = contexto >= FRIA_VECES * suelo if fria else contexto >= GRANDE
+    return ("fria" if fria else "grande") if cabe and seguir - relevando >= MARGEN * seguir else None
+
+
+def simular_entre_turnos(llamadas: list[Llamada], base: int, pesos: Pesos = PESOS) -> tuple[float, dict[str, int]]:
+    """El peso que habría tenido la cadena principal con la regla de Esme, y cuántos relevos por cada motivo."""
+    suelo = base + NOTA
+    total, relevos, recorte = 0.0, {"fria": 0, "grande": 0}, 0.0
+    turnos, vistas, una_hora = 0, 0, False
+    for i, c in enumerate(llamadas):
+        antes = llamadas[i - 1] if i else None
+        frontera = antes is not None and c.turno != antes.turno
+        turnos += 1 if antes is None or frontera else 0
+        una_hora = una_hora or (antes is not None and antes.escrita_1h > 0)
+        escrita = pesos.escrita_1h if una_hora else pesos.escrita_5m
+        if frontera and antes is not None:
+            pesaba = max(suelo, antes.contexto - recorte)   # la conversación en el mundo simulado
+            por = decidir_relevo(int(pesaba), _pausa_min(antes, c), base, vistas / max(1, turnos - 1), 60 if una_hora else CACHE_MIN, pesos)
+            if por:
+                relevos[por] += 1
+                quitado = pesaba - suelo
+                nuevo = max(0, c.contexto - antes.contexto)   # lo que esta llamada trae de nuevo: el pedido
+                # la conversación nueva escribe el suelo y lo nuevo, no relee nada, y vuelve a leer parte de lo soltado
+                total += c.fresca * pesos.fresca + (suelo + nuevo + REHACER * quitado) * escrita + c.salida * pesos.salida
+                recorte = antes.contexto - suelo - REHACER * quitado
+                vistas += 1
+                continue
+        recorte = min(recorte, max(0, c.contexto - suelo))   # la sesión de verdad ya se compactó: no hay tanto que recortar
+        resto = recorte
+        releida = max(0.0, c.releida - resto); resto -= c.releida - releida
+        e5 = max(0.0, c.escrita_5m - resto); resto -= c.escrita_5m - e5
+        e1 = max(0.0, c.escrita_1h - resto)
+        total += c.fresca * pesos.fresca + e5 * pesos.escrita_5m + e1 * pesos.escrita_1h + releida * pesos.releida + c.salida * pesos.salida
+        vistas += 1
+    return total, relevos
+
+
+def retomar_en_frio(llamadas: list[Llamada], pesos: Pesos = PESOS) -> tuple[int, int, float]:
+    """Las fronteras entre turnos, en cuántas la llamada de retomar tuvo que volver a escribir la conversación (releyó menos
+    de la mitad de lo que había) y lo que pesaron esas llamadas. Esto no es una simulación: es lo que pasó."""
+    fronteras, frias, pesaron = 0, 0, 0.0
+    for antes, c in zip(llamadas, llamadas[1:]):
+        if c.turno == antes.turno:
+            continue
+        fronteras += 1
+        if c.releida < 0.5 * antes.contexto and c.contexto >= 0.5 * antes.contexto:
+            frias += 1
+            pesaron += peso(c, pesos)
+    return fronteras, frias, pesaron
+
+
 def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos, base: int | None = None) -> dict:
     repetidas = sin_repetidas(sesiones)
     todas = [c for s in sesiones for c in s.llamadas]
@@ -184,6 +285,13 @@ def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos
         sims = [simular_relevo(p, u, nota, pesos, base) for p in principales]
         con = sum(x for x, _ in sims) + peso_lateral
         relevo.append({"umbral": u, "peso": con, "ahorro": 1 - con / total if total else 0.0, "relevos": sum(n for _, n in sims)})
+    entre = [simular_entre_turnos(p, base, pesos) for p in principales]
+    con_regla = sum(x for x, _ in entre) + peso_lateral
+    frio = [retomar_en_frio(p, pesos) for p in principales]
+    entre_turnos = {"peso": con_regla, "ahorro": 1 - con_regla / total if total else 0.0,
+                    "relevos": {k: sum(r[k] for _, r in entre) for k in ("fria", "grande")},
+                    "fronteras": sum(f for f, _, _ in frio), "retomadas_en_frio": sum(n for _, n, _ in frio),
+                    "parte_de_retomar_en_frio": sum(w for _, _, w in frio) / total if total else 0.0}
     contextos = sorted(c.contexto for p in principales for c in p)
     por_sesion = sorted(({"dia": (s.llamadas[0].ts or "")[:10], "llamadas": len(s.llamadas), "contexto_max": max(c.contexto for c in s.llamadas),
                           "peso": sum(peso(c, pesos) for c in s.llamadas),
@@ -194,7 +302,8 @@ def resumen(sesiones: list[Sesion], umbrales: list[int], nota: int, pesos: Pesos
             "contexto": {"mediana": median(contextos) if contextos else 0, "p90": contextos[int(len(contextos) * 0.9)] if contextos else 0,
                          "max": contextos[-1] if contextos else 0,
                          "sobre_200k": sum(1 for x in contextos if x > 200_000) / len(contextos) if contextos else 0.0},
-            "nota": nota, "base": base, "parte_de_releer_la_base": peso_base / total if total else 0.0, "relevo": relevo, "por_sesion": por_sesion}
+            "nota": nota, "base": base, "parte_de_releer_la_base": peso_base / total if total else 0.0, "relevo": relevo,
+            "entre_turnos": entre_turnos, "por_sesion": por_sesion}
 
 
 def _miles(x: float) -> str:
@@ -230,6 +339,12 @@ def pintar(r: dict, cuantas: int) -> str:
           f"Si la sesión se relevara con una nota de {_miles(r['nota'])} fichas sobre una base de {_miles(r['base'])} (techo: no mide si la nota basta):"]
     for x in r["relevo"]:
         L.append(f"  al pasar de {_miles(x['umbral']):>7} releídas: {_pct(x['ahorro']):>7} menos de peso, {_miles(x['relevos'])} relevos")
+    e = r["entre_turnos"]
+    L += ["", f"Entre turnos (cuando la persona vuelve a pedir algo): {_miles(e['fronteras'])} veces. En {_miles(e['retomadas_en_frio'])} la caché "
+          f"había caducado y la llamada de retomar volvió a escribir la conversación: esas llamadas solas son el {_pct(e['parte_de_retomar_en_frio'])} del peso.",
+          f"Con la regla de Esme (relevar solo entre turnos, nota de {_miles(NOTA)} fichas hecha sin gastar una llamada, base de {_miles(r['base'])}; "
+          f"supone releer el {_pct(REHACER)} de lo soltado y no mide si la nota basta):",
+          f"  {_pct(e['ahorro']):>7} menos de peso, {_miles(e['relevos']['fria'])} relevos al retomar en frío y {_miles(e['relevos']['grande'])} por conversación grande"]
     L += ["", f"Las {min(cuantas, len(r['por_sesion']))} sesiones que más pesan (sin nombres):"]
     for q in r["por_sesion"][:cuantas]:
         L.append(f"  {q['dia'] or '          '}  {_miles(q['llamadas']):>6} llamadas  contexto máx {_miles(q['contexto_max']):>9}  peso {_m(q['peso']):>10}  relectura {_pct(q['parte_releida']):>7}")

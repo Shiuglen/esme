@@ -16,6 +16,7 @@ import { SUSCRIPCION } from './suscripcion'
 import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
+import { avisoDeRelevo, decidirRelevo, OPCION_RELEVO, type Motivo } from './relevo-contexto'
 import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
@@ -112,7 +113,13 @@ type Registro = {
   ultimaHora?: number   // la hora del último evento que la llevó: un trozo de texto solo la lleva si ya pasó un latido
   permisoDesde?: number   // cuándo se te pidió el permiso que espera: lo que te esperó queda en la traza
   relevando?: boolean   // pasando el testigo (el relevo automático o el tuyo): mientras tanto no se crea otro
+  // Para el relevo por contexto (relevo-contexto.ts), y solo mientras vive la sesión: lo que pesa ahora la conversación, cuánto
+  // vive la caché donde el motor la escribe y cuándo dio su último informe.
+  contexto?: number; cacheMin?: number; usoEn?: number
 }
+
+/** La configuración que viaja al motor: la opción «Relevo» es del Taller y el motor no la conoce. */
+const sinRelevo = (config: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(config).filter(([k]) => k !== OPCION_RELEVO.id))
 
 const finCubo = (ms: number) => (Math.floor(ms / MS_CUBO) + 1) * MS_CUBO
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -249,7 +256,7 @@ export class Taller {
       // turno, lo de ese turno cortado no se anota: mejor de menos que el doble.
       r.usoEscrito = escritoDe(t.uso)
       // tras reiniciar, la sesión que se reabra debe pedir el modelo, el modo y la mochila que la tarea usaba, no los de la config del motor
-      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales' || o.id === 'mochila').map((o) => [o.id, o.actual]))
+      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales' || o.id === 'mochila' || o.id === 'relevo').map((o) => [o.id, o.actual]))
       // el testigo de un relevo que no llegó a aplicarse antes de cerrar la app: sigue esperando en disco (B-14)
       try { r.parcheInicial = readFileSync(this.archivoTestigo(t.id), 'utf8') } catch { /* no heredó trabajo, o ya lo aplicó */ }
       this.registros.set(t.id, r)
@@ -536,7 +543,26 @@ export class Taller {
   async configurar(id: string, opcion: string, valor: string): Promise<void> {
     const r = this.registro(id)
     r.config[opcion] = valor
+    // el relevo por contexto lo decide el Taller, no el motor: la opción no viaja a la sesión
+    if (opcion === OPCION_RELEVO.id) { this.ofrecerRelevo(r); this.cambio(r, true); return }
     await r.sesion?.configurar(opcion, valor)
+  }
+
+  /** La opción «Relevo» de la tarea, con lo que la persona eligió. Solo se ofrece cuando puede actuar. */
+  private ofrecerRelevo(r: Registro): void {
+    const t = r.tarea
+    t.opciones = [...(t.opciones ?? []).filter((o) => o.id !== OPCION_RELEVO.id), { ...OPCION_RELEVO, actual: r.config.relevo === 'nunca' ? 'nunca' : 'auto' }]
+  }
+
+  /** ¿Conviene que el turno que empieza siga en una conversación nueva? Solo con sesión viva y con las cifras del motor:
+   *  sin saber cuánto relee, no se decide. */
+  private relevoPorContexto(r: Registro): { por: Motivo; contexto: number; pausaMin: number } | null {
+    const t = r.tarea
+    if (!r.sesion || r.config.relevo === 'nunca' || !r.contexto || r.usoEn === undefined || t.uso.cacheLectura === undefined) return null
+    const pausaMin = Math.max(0, this.ahora() - r.usoEn) / 60_000
+    const d = decidirRelevo({ contexto: r.contexto, pausaMin, base: t.uso.base, cacheMin: r.cacheMin,
+      llamadasPorTurno: t.uso.llamadas && t.turnos ? t.uso.llamadas / t.turnos : undefined })
+    return d.relevar && d.por ? { por: d.por, contexto: r.contexto, pausaMin } : null
   }
 
   responder(id: string, opcion: string | 'cancelar'): void {
@@ -973,9 +999,11 @@ export class Taller {
    *  (steering en caliente): el motor conserva su contexto y la copia sus cambios. */
   private async ejecutar(r: Registro, texto: string): Promise<void> {
     let siguiente: string | undefined = texto
+    let correccion = false
     while (siguiente !== undefined) {
-      await this.ejecutarTurno(r, siguiente)
+      await this.ejecutarTurno(r, siguiente, correccion)
       siguiente = this.tomarCorreccion(r)
+      correccion = true
     }
   }
 
@@ -996,7 +1024,7 @@ export class Taller {
     return textoCorreccion(c, true)
   }
 
-  private async ejecutarTurno(r: Registro, texto: string): Promise<void> {
+  private async ejecutarTurno(r: Registro, texto: string, correccion = false): Promise<void> {
     const t = r.tarea
     const parada = () => {
       if (!r.cancelado || r.descartada || this.cerrado) return false
@@ -1027,6 +1055,10 @@ export class Taller {
       }
       // Una sesión nueva en una tarea que ya trabajó (tras reiniciar la app, o tras un error o una negativa, que cierran la
       // sesión) no tiene la conversación: el motor recibía solo «ahora en verde». Lleva el encargo y lo hablado (B-06).
+      // El relevo por contexto: si la conversación ya pesa tanto que releerla cuesta más que empezar otra con una nota, este
+      // turno abre una nueva. Nunca en una corrección en caliente: ahí el motor tiene trabajo a medias que la nota no recoge.
+      const relevo = correccion ? null : this.relevoPorContexto(r)
+      if (relevo) { r.sesion?.cerrar(); r.sesion = undefined; r.contexto = undefined }
       const sesionNueva = !r.sesion
       if (!r.sesion) r.sesion = await this.abrirSesionDe(r)
       if (r.descartada || this.cerrado || parada()) return
@@ -1034,11 +1066,12 @@ export class Taller {
       // «sigue» como si fuera el encargo
       const historia = sesionNueva ? await this.eventos(t.id) : null
       const yaHablo = historia ? historia.some((e) => e.tipo === 'usuario') : t.turnos > 0
-      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia! }) : ''
+      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo }) : ''
       t.estado = 'trabajando'; this.cambio(r, true)
       this.arrancarVigilante()
       r.inicioTurno = this.ahora()
       this.registrar(r, { tipo: 'usuario', texto })
+      if (relevo) this.registrar(r, { tipo: 'relevo-contexto', por: relevo.por, contexto: relevo.contexto, texto: avisoDeRelevo(relevo.por, relevo.contexto, relevo.pausaMin) })
       // La herencia: el primer turno de la tarea empieza con lo que la mente ya sabe del encargo.
       // Solo el primero: en los turnos siguientes el motor ya lo tiene en su conversación (o la reanudación se lo da).
       let mensaje = texto
@@ -1192,7 +1225,7 @@ export class Taller {
     const permitidas = declaradas(r.config?.credenciales)
     const jaula = enjaular({ ...this.entorno(), ...motor.env }, [...Object.keys(motor.env ?? {}), ...permitidas])
     t.credenciales = { vistas: jaula.vistas, ocultas: jaula.ocultas }
-    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: { ...r.config },
+    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: sinRelevo(r.config),
       alEvento: (e) => this.alEvento(r, e), alPedirPermiso: (p) => this.alPedirPermiso(r, p) })
   }
 
@@ -1214,6 +1247,7 @@ export class Taller {
     const t = r.tarea
     if (e.tipo === 'opciones') {
       t.opciones = e.opciones
+      if (r.config.relevo !== undefined || t.uso.cacheLectura !== undefined) this.ofrecerRelevo(r)   // la opción es del Taller: el motor no la trae
       const m = e.opciones.find((x) => x.id === 'model')
       t.modelo = m ? (m.valores.find((v) => v.id === m.actual)?.nombre ?? m.actual) : null
       this.registrar(r, e); this.cambio(r, true)
@@ -1244,8 +1278,14 @@ export class Taller {
       if (d.delta.cacheEscritura !== undefined) t.uso.cacheEscritura = (t.uso.cacheEscritura ?? 0) + d.delta.cacheEscritura
       if (e.llamadas) t.uso.llamadas = (t.uso.llamadas ?? 0) + e.llamadas
       if (e.base && estrena && t.uso.base === undefined) t.uso.base = e.base
+      // para el relevo por contexto: lo que pesa ahora la conversación y cuándo se supo
+      if (e.contexto) r.contexto = e.contexto
+      if (e.cacheMin) r.cacheMin = e.cacheMin
+      r.usoEn = this.ahora()
+      // en cuanto el motor dice cuánto relee, el relevo puede actuar: la persona ve la opción y puede apagarlo
+      if (t.uso.cacheLectura !== undefined && !t.opciones?.some((o) => o.id === OPCION_RELEVO.id)) this.ofrecerRelevo(r)
     }
-    else if (e.tipo === 'contexto') { t.uso.contextoUsado = e.usado; t.uso.contextoTotal = e.total; t.uso.coste = e.coste ?? t.uso.coste }
+    else if (e.tipo === 'contexto') { t.uso.contextoUsado = e.usado; t.uso.contextoTotal = e.total; t.uso.coste = e.coste ?? t.uso.coste; r.contexto = e.usado; r.usoEn = this.ahora() }
     this.registrar(r, e)
     this.cambio(r, false)
   }
