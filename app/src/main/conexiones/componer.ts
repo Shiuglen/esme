@@ -2,7 +2,7 @@
 // Puro: recibe las fichas y los hechos (qué hay instalado, qué claves guardaste, qué dijo cada programa de tu plan y qué
 // falló hace poco) y devuelve lo que se pinta. Nunca dice «lista» sin una prueba: lo que no se sabe sale «sin comprobar».
 import { FICHAS, fichaDeClave, type Ficha, type Forma, type Puerta } from './fichas'
-import { alDia, laQueAprieta, type Lectura } from './ventanas'
+import { alDia, laQueAprieta, vueltaDeCorte, type Lectura } from './ventanas'
 
 export type EstadoConexion = 'lista' | 'sin-cuota' | 'entrar' | 'rechazada' | 'sin-comprobar' | 'sin-conectar'
 export type Conexion = {
@@ -49,7 +49,9 @@ function conexionDePrograma(ficha: Ficha, puerta: Puerta, h: Hechos): Conexion {
   const t = h.tropiezos[motor]
   const buena = h.buenas[motor] ?? 0
   const reciente = t && t.cuando > buena && h.ahora - t.cuando < h.sinSalidaMs
-  if (reciente && t.motivo === 'cuota' && !(lectura && lectura.leido > t.cuando)) return { ...con, estado: 'sin-cuota', hasta: t.cuando + h.sinSalidaMs }
+  // un corte por cuota dura hasta que vuelve la ventana que lo causó, si el programa lo dijo al cortar; si no, el supuesto
+  const vuelta = t && t.cuando > buena && t.motivo === 'cuota' && !(lectura && lectura.leido > t.cuando) ? vueltaDeCorte(t.cuando, h.lecturas[ficha.id], h.sinSalidaMs) : 0
+  if (vuelta > h.ahora) return { ...con, estado: 'sin-cuota', hasta: vuelta }
   const dentro = h.sesion[motor]
   if (dentro === false || (reciente && t.motivo === 'sesion' && dentro !== true)) return { ...con, estado: 'entrar' }
   if (dentro === true || buena > 0 || (lectura && lectura.ventanas.length > 0)) return { ...con, estado: 'lista' }

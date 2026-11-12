@@ -13,7 +13,7 @@ import { aprendizajeDe, CIERRE_APRENDIZAJE, fuenteDeTarea, quitarAprendizaje } f
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
 import { SUSCRIPCION } from './suscripcion'
-import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
+import { cuotaAgotada, errorDelProveedor, esTemporal, fueraHasta, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
 import { avisoDeRelevo, decidirRelevo, OPCION_RELEVO, type Decision, type Motivo } from './relevo-contexto'
@@ -491,7 +491,7 @@ export class Taller {
     if (cadena.length > MAX_RELEVOS_AUTO) return
     r.relevando = true   // antes del primer await: un relevo a mano que llegue mientras tanto no crea otro
     try {
-      const excluir = [...new Set([...cadena.map((t) => t.motor), ...this.sinSalidaRecientes()])]
+      const excluir = [...new Set([...cadena.map((t) => t.motor), ...await this.sinSalidaRecientes()])]
       const sig = await this.siguienteMotor(excluir).catch(() => null)
       if (this.cerrado || r.descartada) return
       if (!sig) {
@@ -559,11 +559,18 @@ export class Taller {
     return out
   }
 
-  /** Los motores que se quedaron sin salida hace poco (cuota o cuenta): no se les pasa el testigo. */
-  private sinSalidaRecientes(): string[] {
-    const desde = this.ahora() - SIN_SALIDA_MS
+  /** Los motores que siguen fuera por quedarse sin salida (cuota o cuenta): no se les pasa el testigo. Un corte por cuota
+   *  dura hasta que vuelve la ventana que lo causó, si su programa lo dijo al cortar; lo demás, SIN_SALIDA_MS (preferido.ts). */
+  private async sinSalidaRecientes(): Promise<string[]> {
+    const ahora = this.ahora()
     const out = new Set<string>()
-    for (const { tarea: t } of this.registros.values()) if (t.estado === 'error' && (t.fin ?? 0) >= desde && t.error && motorSinSalida(t.error)) out.add(t.motor)
+    const planes = new Map<string, Promise<Lectura | undefined>>()   // una lectura por proveedor
+    for (const { tarea: t } of this.registros.values()) {
+      if (out.has(t.motor) || t.estado !== 'error' || !t.error || !motorSinSalida(t.error)) continue
+      const de = proveedorDe(t.motor, t.modelo, t.motorNombre).id
+      if (cuotaAgotada(t.error) && !planes.has(de)) planes.set(de, this.leerPlan(de))
+      if (ahora < fueraHasta(t, cuotaAgotada(t.error) ? await planes.get(de) : undefined)) out.add(t.motor)
+    }
     return [...out]
   }
 
@@ -756,7 +763,7 @@ export class Taller {
    *  hace poco, ni uno a cuyo plan tampoco le queda sitio. El orden es el del relevo de siempre: el que más acierta contigo. */
   private async otroProveedor(r: Registro, de: string): Promise<{ motor: MotorElegido; proveedor: Proveedor } | null> {
     if (!this.siguienteMotor) return null
-    const excluir = new Set([r.tarea.motor, ...this.sinSalidaRecientes()])
+    const excluir = new Set([r.tarea.motor, ...await this.sinSalidaRecientes()])
     for (let i = 0; i < MAX_CANDIDATOS; i++) {
       const motor = await this.siguienteMotor([...excluir]).catch(() => null)
       if (!motor || excluir.has(motor.id)) return null
@@ -910,7 +917,7 @@ export class Taller {
    *  parte, como una tarea más del consejo. Si no hay suscripción que se pueda usar ahora, lo dice y quien llama prueba
    *  otra vía (un modelo de tus claves). */
   async sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | Fallo> {
-    const fuera = new Set(this.sinSalidaRecientes())
+    const fuera = new Set(await this.sinSalidaRecientes())
     let motor: MotorElegido | null = null
     for (const id of SUSCRIPCION) if (!fuera.has(id)) { motor = await this.resolverMotor?.(id).catch(() => null) ?? null; if (motor) break }
     if (!motor) return { ok: false, error: 'No hay una suscripción que pueda hacer la síntesis ahora.' }
@@ -931,7 +938,7 @@ export class Taller {
     const cuantos = Math.max(1, Math.min(o.cuantos ?? 3, 4))
     const elegidos: MotorElegido[] = []
     // a quien se quedó sin salida hace poco (sin clave, sin cuota, sin sesión) no se le pregunta: contestaría «no pudo»
-    const excluir: string[] = [...this.sinSalidaRecientes()]
+    const excluir: string[] = [...await this.sinSalidaRecientes()]
     while (elegidos.length < cuantos) {
       const m = await this.siguienteMotor?.(excluir).catch(() => null)
       if (!m) break
