@@ -32,6 +32,16 @@ RAIZ = Path.home() / ".claude" / "projects"
 PREGUNTA = "Responde solo con la palabra: ok"
 # Lo mismo que quita la app al lanzar un motor: con esto dentro, la medida saldría con la cuenta de otra sesión.
 FUERA_DEL_ENTORNO = ("ANTHROPIC_BASE_URL", "CLAUDE_CODE_MESSAGING_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE")
+
+
+HEREDADO = False      # `--heredado`: medir con las variables de la sesión de Claude desde la que se lanza, para compararlas
+
+
+def entorno_limpio(entorno: dict) -> dict:
+    """El entorno con el que una persona abre Esme desde su escritorio. Si la medida se lanza desde dentro de otra sesión
+    de Claude, hereda sus variables `CLAUDE…`, y con ellas el binario anuncia otras herramientas: el 12-nov, la misma
+    mochila dio 36.383 fichas así y 19.765 sin ellas. `CLAUDE_CONFIG_DIR` se queda: dice dónde está la cuenta."""
+    return {k: v for k, v in entorno.items() if k not in FUERA_DEL_ENTORNO and (not k.startswith("CLAUDE") or k == "CLAUDE_CONFIG_DIR")}
 # Las mismas banderas que `MOCHILA_JUSTA` en app/src/main/motores/claude-cli.ts (una prueba vigila que no se separen).
 # Como abre Claude Code el Taller: `ARGS_CLAUDE_CLI` (acp-motores.ts) más el permiso por stdio (claude-cli.ts).
 ARGS_DE_ESME = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -39,12 +49,12 @@ ARGS_DE_ESME = ["-p", "--input-format", "stream-json", "--output-format", "strea
 # Las herramientas con las que trabaja una tarea y lo que el Taller no atiende: `HERRAMIENTAS_DE_TRABAJO` y
 # `FUERA_DE_LA_TAREA` en claude-cli.ts (la misma prueba vigila que no se separen).
 HERRAMIENTAS_DE_TRABAJO = ["Bash", "PowerShell", "TaskOutput", "TaskStop", "BashOutput", "KillShell", "Read", "Edit", "MultiEdit", "Write",
-                           "NotebookEdit", "Glob", "Grep", "LS", "LSP", "WebFetch", "WebSearch", "ToolSearch", "ListMcpResourcesTool",
-                           "ReadMcpResourceTool"]
+                           "NotebookEdit", "LSP", "WebFetch", "WebSearch", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool"]
+BUSCAR_CON_NOMBRE = ["Glob", "Grep"]        # solo en Windows, como la app (`mochilaJusta`)
 FUERA_DE_LA_TAREA = ["Agent", "Workflow", "AskUserQuestion", "CronCreate", "CronDelete", "CronList", "EnterPlanMode", "ExitPlanMode",
                      "EnterWorktree", "ExitWorktree", "Monitor", "PushNotification", "ScheduleWakeup", "SendMessage"]
 SIN_CUENTA = ["--strict-mcp-config", "--disable-slash-commands"]      # sin los conectores ni las skills de la cuenta
-JUSTA = [*SIN_CUENTA, "--tools", ",".join(HERRAMIENTAS_DE_TRABAJO)]
+JUSTA = [*SIN_CUENTA, "--tools", ",".join(HERRAMIENTAS_DE_TRABAJO + (BUSCAR_CON_NOMBRE if sys.platform == "win32" else []))]
 # El plan B de la app (`MOCHILA_SIN_LISTA`): no enumera, solo quita lo que el Taller no atiende.
 SIN_LISTA = [*SIN_CUENTA, "--disallowedTools", ",".join(FUERA_DE_LA_TAREA)]
 # La justa hasta el 12-nov: solo dejaba fuera los subagentes y los flujos. Es el «antes» de la medida.
@@ -112,7 +122,7 @@ def contar_usos(ficheros) -> dict:
 
 def _lineas(claude: str, extra: list[str], cwd: str, plazo: float = 180.0):
     """Abre Claude Code como el Taller, le hace la pregunta y da lo que cuenta, línea a línea, hasta el `result` del turno."""
-    env = {k: v for k, v in os.environ.items() if k not in FUERA_DEL_ENTORNO}
+    env = {k: v for k, v in os.environ.items() if k not in FUERA_DEL_ENTORNO} if HEREDADO else entorno_limpio(dict(os.environ))
     pregunta = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": PREGUNTA}]}}
     p = subprocess.Popen([claude, *ARGS_DE_ESME, *extra, "--no-session-persistence"], cwd=cwd, env=env, text=True,
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -262,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--hilos", type=int, default=4, help="cuántas llamadas a la vez")
     for s in (p, h):
         s.add_argument("--claude", default="claude", help="el binario de Claude Code")
+        s.add_argument("--heredado", action="store_true", help="no limpia las variables CLAUDE… de la sesión desde la que se lanza")
     for s in (u, p, h):
         s.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
@@ -269,6 +280,8 @@ def main(argv: list[str] | None = None) -> int:
         r = contar_usos(_ficheros(a.rutas))
         print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else pintar_usos(r, a.cuantas))
         return 0
+    global HEREDADO
+    HEREDADO = a.heredado
     if a.medida == "herramientas":
         with tempfile.TemporaryDirectory(prefix="esme-mochila-") as vacia:
             r = pesar_herramientas(abrir_claude(a.claude), vacia, a.hilos)

@@ -24,14 +24,20 @@ const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default'
   { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
 
 /** Las herramientas nativas de Claude Code con las que trabaja una tarea del Taller: ejecutar (y leer o parar lo que
- *  corre de fondo), los ficheros, buscar y entender el código, la red y cargar las herramientas de la mente. Van también
- *  los nombres de otras versiones y de Windows: el binario ignora el que no conoce.
- *  Se enumera lo que entra, y no lo que sobra, porque lo que sobra cambia sin avisar. El 12-nov, en el portátil de operador y
- *  con la misma versión del binario, la misma medida dio 19.765 fichas de madrugada y 36.383 a mediodía: Claude Code
- *  había empezado a anunciar herramientas de claude.ai (publicar artefactos, sincronizar diseños, mandar a un proyecto).
- *  Las cifras, en docs/resultados/2026-11-12-herramientas-justas.md. */
+ *  corre de fondo), los ficheros, entender el código, la red y cargar las herramientas de la mente. Van también los
+ *  nombres de otras versiones y de Windows: el binario ignora el que no conoce.
+ *  Se enumera lo que entra, y no lo que sobra, porque lo que sobra no depende de Esme. El 12-nov, en el portátil de operador
+ *  y con la misma versión del binario, la justa de entonces (todo menos subagentes y flujos) dio 19.765 fichas de
+ *  madrugada y 36.383 a mediodía: lanzado desde otro sitio, Claude Code anunciaba además herramientas de claude.ai
+ *  (publicar artefactos, sincronizar diseños, mandar a un proyecto). Enumerando son 15.445 en los dos casos.
+ *  `ToolSearch` se queda aunque nadie lo llame: con él, las demás viajan solo con su nombre; sin él, la mochila pesa
+ *  2.161 fichas más. Las cifras, en docs/resultados/2026-11-12-herramientas-justas.md. */
 export const HERRAMIENTAS_DE_TRABAJO = ['Bash', 'PowerShell', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'Read', 'Edit', 'MultiEdit', 'Write',
-  'NotebookEdit', 'Glob', 'Grep', 'LS', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool']
+  'NotebookEdit', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool']
+/** Buscar con herramienta propia. En Linux y macOS el binario busca desde `Bash` y no las ofrece: nombrarlas allí las
+ *  añade, 1.562 fichas por llamada en el portátil de operador. En Windows se nombran por si el binario busca con ellas: no
+ *  se ha podido mirar. */
+export const BUSCAR_CON_NOMBRE = ['Glob', 'Grep']
 
 /** Lo que una tarea del Taller no puede atender aunque el binario lo traiga. Es el plan B de la lista de arriba:
  *  - `Agent` y `Workflow`: los subagentes y los flujos de la cuenta.
@@ -49,7 +55,9 @@ export const FUERA_DE_LA_TAREA = ['Agent', 'Workflow', 'AskUserQuestion', 'CronC
 /** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y las herramientas de trabajo, y deja
  *  fuera los conectores y las skills de la cuenta y todo lo demás que traiga el binario. Los ajustes, los ganchos y el
  *  CLAUDE.md de la persona se quedan. Con la completa, Claude Code se abre con todo lo suyo. */
-export const MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--tools', HERRAMIENTAS_DE_TRABAJO.join(',')]
+export const mochilaJusta = (plataforma: string = process.platform): string[] =>
+  ['--strict-mcp-config', '--disable-slash-commands', '--tools', [...HERRAMIENTAS_DE_TRABAJO, ...(plataforma === 'win32' ? BUSCAR_CON_NOMBRE : [])].join(',')]
+export const MOCHILA_JUSTA = mochilaJusta()
 /** La justa sin enumerar: solo quita lo que el Taller no puede atender. Es la que se usa si el binario no reconoce por
  *  su nombre las herramientas de trabajo (un cambio de nombre en una versión nueva): más pesada, pero la tarea trabaja. */
 export const MOCHILA_SIN_LISTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')]

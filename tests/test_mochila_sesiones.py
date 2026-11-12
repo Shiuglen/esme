@@ -115,10 +115,13 @@ def _lista_ts(fuente: str, nombre: str) -> list[str]:
 def test_la_mochila_justa_es_la_misma_que_abre_la_app():
     fuente = (RAIZ / "app" / "src" / "main" / "motores" / "claude-cli.ts").read_text(encoding="utf-8")
     assert _lista_ts(fuente, "HERRAMIENTAS_DE_TRABAJO") == mochila.HERRAMIENTAS_DE_TRABAJO
+    assert _lista_ts(fuente, "BUSCAR_CON_NOMBRE") == mochila.BUSCAR_CON_NOMBRE
+    assert "[...HERRAMIENTAS_DE_TRABAJO, ...(plataforma === 'win32' ? BUSCAR_CON_NOMBRE : [])].join(',')]" in fuente
     assert _lista_ts(fuente, "FUERA_DE_LA_TAREA") == mochila.FUERA_DE_LA_TAREA
-    assert "MOCHILA_JUSTA = ['--strict-mcp-config', '--disable-slash-commands', '--tools', HERRAMIENTAS_DE_TRABAJO.join(',')]" in fuente
     assert "MOCHILA_SIN_LISTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')]" in fuente
-    assert mochila.JUSTA == ["--strict-mcp-config", "--disable-slash-commands", "--tools", ",".join(mochila.HERRAMIENTAS_DE_TRABAJO)]
+    import sys
+    de_buscar = mochila.BUSCAR_CON_NOMBRE if sys.platform == "win32" else []
+    assert mochila.JUSTA == ["--strict-mcp-config", "--disable-slash-commands", "--tools", ",".join(mochila.HERRAMIENTAS_DE_TRABAJO + de_buscar)]
     assert mochila.SIN_LISTA == ["--strict-mcp-config", "--disable-slash-commands", "--disallowedTools", ",".join(mochila.FUERA_DE_LA_TAREA)]
     assert _lista_ts(fuente, "SIN_HERRAMIENTAS") == mochila.SIN_HERRAMIENTAS
     assert mochila.JUSTA_DE_ANTES == [*mochila.SIN_CUENTA, "--disallowedTools", "Agent,Workflow"]
@@ -148,3 +151,10 @@ print(json.dumps({"type": "system", "subtype": "hook_response", "hook_event": "S
     v = mochila.abrir_claude(str(falso))(["--tools", "Bash"], str(tmp_path))
     assert v == {"version": "9.9.9", "herramientas": ["Bash", "mcp__a__b"], "ganchos": 400, "contexto": 1_000}
     assert json.loads(mochila.lanzar_claude(str(falso))([], str(tmp_path)))["usage"]["output_tokens"] == 1
+
+
+def test_la_medida_no_hereda_la_sesion_de_claude_desde_la_que_se_lanza():
+    limpio = mochila.entorno_limpio({"PATH": "/usr/bin", "HOME": "/home/yo", "CLAUDECODE": "1", "CLAUDE_CODE_ENTRYPOINT": "x", "CLAUDE_AGENT_SDK_VERSION": "1",
+                                     "CLAUDE_DESKTOP_STARTED_PATH": "/", "CLAUDE_EFFORT": "high", "ANTHROPIC_API_KEY": "sk-no", "ANTHROPIC_BASE_URL": "http://x",
+                                     "CLAUDE_CONFIG_DIR": "/home/yo/.claude-trabajo", "ANTHROPIC_MODEL": "opus"})
+    assert limpio == {"PATH": "/usr/bin", "HOME": "/home/yo", "CLAUDE_CONFIG_DIR": "/home/yo/.claude-trabajo", "ANTHROPIC_MODEL": "opus"}

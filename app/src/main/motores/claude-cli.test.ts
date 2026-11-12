@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { necesitaSesion } from '../taller/fallos'
-import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, FUERA_DE_LA_TAREA, HERRAMIENTAS_DE_TRABAJO, llevaLoBasico, MOCHILA_JUSTA, MOCHILA_SIN_LISTA, probarCuentaMotor, SIN_HERRAMIENTAS, tituloPermisoDe, traducirLinea } from './claude-cli'
+import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, FUERA_DE_LA_TAREA, BUSCAR_CON_NOMBRE, HERRAMIENTAS_DE_TRABAJO, llevaLoBasico, MOCHILA_JUSTA, mochilaJusta, MOCHILA_SIN_LISTA, probarCuentaMotor, SIN_HERRAMIENTAS, tituloPermisoDe, traducirLinea } from './claude-cli'
 import { MOTORES_ACP } from './acp-motores'
 import type { EventoMotor } from './sesion-acp'
 
@@ -178,7 +178,11 @@ describe('Claude Code tal cual', () => {
   it('la mochila justa: Claude se abre con la mente de Esme y las herramientas de trabajo, y nada más de la cuenta ni del binario', async () => {
     // Medido en el portátil de operador: docs/resultados/2026-11-12-mochila.md y 2026-11-12-herramientas-justas.md.
     // Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
-    expect(MOCHILA_JUSTA).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--tools', HERRAMIENTAS_DE_TRABAJO.join(',')])
+    expect(mochilaJusta('linux')).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--tools', HERRAMIENTAS_DE_TRABAJO.join(',')])
+    expect(mochilaJusta('darwin')).toEqual(mochilaJusta('linux'))
+    // en Linux y macOS el binario busca desde Bash; en Windows se le nombran las de buscar, por si busca con ellas
+    expect(mochilaJusta('win32')).toEqual(['--strict-mcp-config', '--disable-slash-commands', '--tools', [...HERRAMIENTAS_DE_TRABAJO, 'Glob', 'Grep'].join(',')])
+    expect(MOCHILA_JUSTA).toEqual(mochilaJusta(process.platform))
     const f = falso(turnoConBash)
     const eventos: EventoMotor[] = []
     const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, mcp: { nombre: 'esme', url: 'http://127.0.0.1:1/mcp', token: 'secreto' },
@@ -195,10 +199,12 @@ describe('Claude Code tal cual', () => {
 
   it('las herramientas de trabajo: ejecutar, ficheros, buscar, la red y cargar las de la mente; nada que actúe fuera del turno o de la copia', () => {
     expect(HERRAMIENTAS_DE_TRABAJO).toEqual(['Bash', 'PowerShell', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'Read', 'Edit', 'MultiEdit', 'Write',
-      'NotebookEdit', 'Glob', 'Grep', 'LS', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
+      'NotebookEdit', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
+    expect(BUSCAR_CON_NOMBRE).toEqual(['Glob', 'Grep'])
     expect(llevaLoBasico(HERRAMIENTAS_DE_TRABAJO)).toBe(true)
+    expect(HERRAMIENTAS_DE_TRABAJO).toContain('ToolSearch')   // con él, las demás viajan solo con su nombre: quitarlo pesa 2.161 fichas más
     // ni lo que el Taller no puede atender, ni lo que publica o manda cosas a claude.ai
-    for (const fuera of [...FUERA_DE_LA_TAREA, 'Artifact', 'DesignSync', 'SendToProject', 'RemoteTrigger', 'ReportFindings', 'ListAgents']) expect(HERRAMIENTAS_DE_TRABAJO).not.toContain(fuera)
+    for (const fuera of [...FUERA_DE_LA_TAREA, ...BUSCAR_CON_NOMBRE, 'Artifact', 'DesignSync', 'SendToProject', 'RemoteTrigger', 'ReportFindings', 'ListAgents']) expect(HERRAMIENTAS_DE_TRABAJO).not.toContain(fuera)
     expect(HERRAMIENTAS_DE_TRABAJO.every((n) => /^[A-Za-z]+$/.test(n))).toBe(true)   // nombres enteros: ni patrones ni conectores
     // el plan B: subagentes y flujos; preguntas que Esme contestaría con un sí; trabajo para después; otro árbol; el modo plan; avisos fuera
     expect(FUERA_DE_LA_TAREA).toEqual(['Agent', 'Workflow', 'AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'EnterPlanMode', 'ExitPlanMode',
@@ -218,6 +224,7 @@ describe('Claude Code tal cual', () => {
     const renombrada: Guion = (l, decir, args) => {
       if (l.type !== 'user') return
       const conLista = args.includes('--tools')
+      decir({ type: 'system', subtype: 'hook_response', session_id: conLista ? 'ses-a-medias' : 'ses-2' })   // los ganchos hablan antes que el anuncio, y ya traen la sesión
       decir({ type: 'system', subtype: 'init', session_id: conLista ? 'ses-a-medias' : 'ses-2', tools: conLista ? ['Read', 'Edit', 'Write', 'WebFetch'] : ['Shell', 'Read', 'Edit', 'Write', 'Artifact'] })
       decir({ type: 'result', subtype: 'success', is_error: false, result: conLista ? 'no puedo ejecutar' : 'hecho', session_id: conLista ? 'ses-a-medias' : 'ses-2', usage: { input_tokens: 1, output_tokens: 1 } })
     }
