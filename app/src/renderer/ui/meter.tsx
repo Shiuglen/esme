@@ -25,11 +25,11 @@ export function Medidor({ valor, etiqueta, dicho, tono = 'normal', className }: 
   const queda = entre(valor)
   return (
     <Base.Root value={llegado ? queda : 0} aria-valuetext={dicho} className={cn('grid gap-1.5', className)}>
-      <div className="flex items-baseline justify-between gap-3">
-        <Base.Label className="text-[12px] text-texto-3">{etiqueta}</Base.Label>
-        <span className="text-[12px] tabular-nums text-texto-2">{queda > 0 ? <NumberFlow value={llegado ? queda : 0} prefix="queda " suffix=" %" locales="es-ES" /> : dicho}</span>
+      <div className="flex h-[18px] items-center justify-between gap-3">
+        <Base.Label className="text-[12px] whitespace-nowrap text-texto-3">{etiqueta}</Base.Label>
+        <span className="text-[12px] whitespace-nowrap tabular-nums text-texto-2">{queda > 0 ? <NumberFlow value={llegado ? queda : 0} prefix="queda " suffix=" %" locales="es-ES" /> : dicho}</span>
       </div>
-      <Base.Track className={cn('h-1 overflow-hidden rounded-full', tono === 'peligro' && queda <= 0 ? 'bg-peligro/35' : 'bg-s3')}>
+      <Base.Track className={cn('h-1 overflow-hidden rounded-full', tono === 'peligro' && queda <= 0 ? 'bg-peligro/40' : 'bg-linea-fuerte')}>
         <Base.Indicator className={cn('h-full rounded-full transition-[width] duration-700 ease-out', RELLENO[tono])} />
       </Base.Track>
     </Base.Root>
@@ -44,7 +44,7 @@ export function MedidorAnillo({ valor, etiqueta, dicho, tono = 'normal', px = 44
   const queda = valor === null ? null : entre(valor)
   const aro = (
     <svg viewBox={`0 0 ${px} ${px}`} className="absolute inset-0 size-full -rotate-90" aria-hidden>
-      <circle cx={px / 2} cy={px / 2} r={r} fill="none" strokeWidth={grosor} className={queda === 0 ? 'stroke-peligro/40' : queda === null && tono !== 'normal' ? cn(TRAZO[tono], 'opacity-45') : 'stroke-s3'} />
+      <circle cx={px / 2} cy={px / 2} r={r} fill="none" strokeWidth={grosor} className={queda === 0 ? 'stroke-peligro/40' : queda === null && tono !== 'normal' ? cn(TRAZO[tono], 'opacity-45') : 'stroke-linea-fuerte'} />
       {queda !== null && queda > 0 && (
         <circle cx={px / 2} cy={px / 2} r={r} fill="none" strokeWidth={grosor} strokeLinecap="round" strokeDasharray={largo} strokeDashoffset={largo * (1 - (llegado ? queda : 0) / 100)}
           className={cn('transition-[stroke-dashoffset] duration-700 ease-out', TRAZO[tono])} />)}

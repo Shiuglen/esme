@@ -15,7 +15,7 @@ const ICONO = { initial: { width: 0, opacity: 0, scale: 0.25, filter: 'blur(4px)
 export function BotonEstado({ estado = 'reposo', textos, className, disabled, ...props }: Omit<React.ComponentProps<typeof Button>, 'children'> & { estado?: EstadoBoton; textos: { reposo: string; pendiente: string; hecho?: string } }) {
   return (
     <Button size="sm" {...props} disabled={disabled || estado === 'pendiente'} aria-busy={estado === 'pendiente' || undefined}
-      className={cn('gap-0 transition-[color,background-color,border-color,opacity,scale] active:scale-[0.96]', className)}>
+      className={cn('gap-0 transition-[color,background-color,opacity,scale] active:scale-[0.96]', className)}>
       <AnimatePresence initial={false} mode="popLayout">
         {estado !== 'reposo' && (
           <motion.span key={estado} {...ICONO} className="inline-flex overflow-hidden" aria-hidden>
