@@ -173,6 +173,65 @@ class Evaluar(unittest.TestCase):
 
 if __name__ == '__main__': unittest.main()
 ` } },
+  // Las difíciles: muchas reglas que se cruzan. Aquí es donde se espera que el ligero falle y la escalera suba.
+  semver: { arregla: 'semver.mjs', juez: ['node', '--test'], ficheros: {
+    'package.json': PKG('semver'),
+    'semver.mjs': `// ¿La versión cumple el rango? Con las reglas de npm: ^, ~, x y *, comparadores, rangos con guion, ||, y las
+// versiones previas (una previa solo cumple si el rango nombra una previa del mismo major.minor.patch).
+const partes = (v) => v.split('.').map(Number)
+export function satisface(version, rango) {
+  const [a, b, c] = partes(version)
+  if (rango.startsWith('^')) { const [x, y, z] = partes(rango.slice(1)); return a === x && (b > y || (b === y && c >= z)) }
+  return version === rango
+}
+`,
+    'semver.test.mjs': `import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { satisface } from './semver.mjs'
+const casos = [
+  ['1.2.3', '1.2.3', true], ['1.2.4', '^1.2.3', true], ['2.0.0', '^1.2.3', false], ['1.2.2', '^1.2.3', false],
+  ['0.2.5', '^0.2.3', true], ['0.3.0', '^0.2.3', false], ['0.0.3', '^0.0.3', true], ['0.0.4', '^0.0.3', false],
+  ['1.2.9', '~1.2.3', true], ['1.3.0', '~1.2.3', false], ['1.2.0', '~1.2', true], ['1.9.0', '~1', true], ['2.0.0', '~1', false],
+  ['1.5.0', '1.x', true], ['2.0.0', '1.x', false], ['1.2.7', '1.2.*', true], ['3.4.5', '*', true], ['0.0.1', '', true],
+  ['1.5.0', '>=1.2.3 <2.0.0', true], ['2.0.0', '>=1.2.3 <2.0.0', false], ['1.0.0', '>1.0.0', false], ['1.0.0', '<=1.0.0', true],
+  ['3.1.0', '1.x || >=3.0.0', true], ['2.5.0', '1.x || >=3.0.0', false],
+  ['1.5.0', '1.2.3 - 2.3.4', true], ['2.3.4', '1.2.3 - 2.3.4', true], ['2.3.5', '1.2.3 - 2.3.4', false], ['2.3.9', '1.2.3 - 2.3', true], ['2.4.0', '1.2.3 - 2.3', false],
+  ['1.2.3-beta.2', '^1.2.3-beta.1', true], ['1.2.4-beta.1', '^1.2.3-beta.1', false], ['1.3.0-rc.1', '^1.2.3', false],
+  ['1.2.3-alpha', '>=1.2.3-alpha.1', false], ['1.2.3-beta.10', '>1.2.3-beta.2', true], ['1.2.3', '>1.2.3-beta.2', true],
+]
+for (const [v, r, s] of casos) test(\`\${v} en «\${r}»\`, () => assert.equal(satisface(v, r), s))
+test('una versión mal escrita no cumple nada', () => assert.equal(satisface('1.2', '*'), false))
+` } },
+  ajustar: { arregla: 'ajustar.mjs', juez: ['node', '--test'], ficheros: {
+    'package.json': PKG('ajustar'),
+    'ajustar.mjs': `// Parte un texto en líneas de como mucho \`ancho\` columnas, por palabras. Un salto de línea del texto se respeta; los
+// espacios seguidos cuentan como uno. Una palabra más larga que el ancho se parte. En la terminal, los caracteres anchos
+// (chino, japonés, coreano, emojis) ocupan dos columnas y las tildes combinadas ninguna, y lo que se ve como un solo
+// carácter nunca se parte.
+export function ajustar(texto, ancho) {
+  const out = []
+  let linea = ''
+  for (const p of texto.split(' ')) {
+    if ((linea + ' ' + p).length > ancho) { out.push(linea); linea = p } else linea = linea ? linea + ' ' + p : p
+  }
+  if (linea) out.push(linea)
+  return out
+}
+`,
+    'ajustar.test.mjs': `import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ajustar } from './ajustar.mjs'
+test('por palabras', () => assert.deepEqual(ajustar('el perro de san roque no tiene rabo', 10), ['el perro', 'de san', 'roque no', 'tiene rabo']))
+test('respeta los saltos y junta los espacios', () => assert.deepEqual(ajustar('hola   mundo\\nadiós', 20), ['hola mundo', 'adiós']))
+test('sin espacios en los bordes', () => assert.deepEqual(ajustar('  hola  ', 10), ['hola']))
+test('vacío', () => assert.deepEqual(ajustar('', 10), []))
+test('parte la palabra larga', () => assert.deepEqual(ajustar('supercalifragilístico', 8), ['supercal', 'ifragilí', 'stico']))
+test('lo ancho ocupa dos', () => assert.deepEqual(ajustar('漢字 かな', 4), ['漢字', 'かな']))
+test('una palabra ancha se parte por columnas', () => assert.deepEqual(ajustar('漢字かな', 5), ['漢字', 'かな']))
+test('una tilde combinada no ocupa ni se separa', () => assert.deepEqual(ajustar('cafe\\u0301 cafe\\u0301', 5), ['cafe\\u0301', 'cafe\\u0301']))
+test('un emoji compuesto es uno y ocupa dos', () => assert.deepEqual(ajustar('👨‍👩‍👧👨‍👩‍👧', 3), ['👨‍👩‍👧', '👨‍👩‍👧']))
+test('mezclado', () => assert.deepEqual(ajustar('hola 漢字 👍 fin', 7), ['hola', '漢字 👍', 'fin']))
+` } },
 }
 
 const MODELOS = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
@@ -186,6 +245,8 @@ const entorno = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(proce
   .filter(([k]) => !k.startsWith('ANTHROPIC_') && k !== 'CLAUDECODE' && k !== 'CLAUDE_CODE_ENTRYPOINT' && k !== 'CLAUDE_CODE_MESSAGING_TOKEN'))
 
 type Corrida = { lineas: Record<string, unknown>[]; sesion?: string; coste: number; ms: number; uso: Record<string, number>; error?: string }
+/** Los modelos que contestaron de verdad: al subir con --resume y otro --model, aquí se ve si cambió. */
+const servidos = (c: Corrida): string[] => [...new Set(c.lineas.flatMap((l) => (l.type === 'assistant' ? [String((l.message as { model?: string })?.model ?? '?')] : [])))]
 
 function correr(cwd: string, modelo: string, texto: string, guardar: string, sesion?: string): Promise<Corrida> {
   const args = ['-p', texto, '--output-format', 'stream-json', '--verbose', '--model', modelo, '--permission-mode', 'acceptEdits',
@@ -253,7 +314,7 @@ async function main(): Promise<void> {
       let ev: Comprobacion = SIN_COMPROBAR
       let modelo = PELDANOS[0].id, texto = PIDE(t.arregla) + CIERRE_COMPROBAR, sesion: string | undefined
       for (let paso = 1; ; paso++) {
-        const antes = ev.prueba
+        const antes = ev.prueba, sesionAntes = sesion
         const c = await correr(cwd, modelo, texto, join(base, 'flujos', `${nombre}-escalera-${paso}-${modelo}.jsonl`), sesion)
         gastado += c.coste; sesion = c.sesion
         ev = evidencia(ev, c)
@@ -261,7 +322,7 @@ async function main(): Promise<void> {
         const recibo: Recibo = reciboDe(ev, cambios(cwd))
         const nuevo = !!ev.prueba && ev.prueba !== antes
         const bien = juez(cwd, t.juez)
-        anotar({ tarea: nombre, estrategia: 'escalera', paso, modelo, recibo: recibo.estado, prueba: recibo.prueba ?? null, juez: bien, coste: c.coste, ms: c.ms, uso: c.uso, ...(c.error ? { error: c.error } : {}) })
+        anotar({ tarea: nombre, estrategia: 'escalera', paso, modelo, recibo: recibo.estado, prueba: recibo.prueba ?? null, juez: bien, coste: c.coste, ms: c.ms, servido: servidos(c), sigueSesion: paso > 1 ? c.sesion === sesionAntes : undefined, uso: c.uso, ...(c.error ? { error: c.error } : {}) })
         const s = trasElRecibo({ recibo, nuevo, actual: modelo, peldanos: PELDANOS })
         if (s?.accion !== 'subir' || gastado > TOPE_USD) break
         modelo = s.a.id; texto = pedidoDeSubida(recibo.prueba)
