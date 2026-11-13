@@ -336,7 +336,7 @@ export function VistaLienzo(p: PropsLienzo) {
       {/* lo que Esme ve, para que decidas tú */}
       {sugeridas.length > 0 && !conSel && (
         <aside aria-label="Conexiones que sugiere Esme" className="lz-aparece absolute right-4 top-4 w-[300px] max-w-[calc(100%-32px)] rounded-3 border border-linea bg-s1 p-3 shadow-flotante">
-          <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-texto-3">Esme ve una relación</p>
+          <p className="text-[12.5px] font-medium text-texto-3">Esme ve una relación</p>
           <ul className="mt-2 flex flex-col gap-2">
             {sugeridas.map((s) => (
               <li key={`${s.desde}|${s.hasta}`} className="rounded-2 border border-linea bg-fondo p-2.5">
@@ -422,7 +422,7 @@ function Contenido({ x, tarea }: { x: Pieza; tarea?: TareaTaller }) {
     : <p className="px-4 py-3 text-[14px] text-texto-3">Nota vacía</p>
   if (x.tipo === 'enlace') return (
     <div className="flex h-full flex-col justify-center gap-1 px-4">
-      <span className="text-[12px] uppercase tracking-[0.08em] text-texto-3">Enlace</span>
+      <span className="text-[12px] text-texto-3">Enlace</span>
       <span className="truncate font-display text-[19px]">{x.url ? host(x.url) : 'Sin dirección'}</span>
       {x.url && <span className="truncate font-mono text-[11px] text-texto-3">{x.url}</span>}
     </div>)
@@ -431,7 +431,7 @@ function Contenido({ x, tarea }: { x: Pieza; tarea?: TareaTaller }) {
     if (x.tipo === 'imagen' && web) return <img src={ruta} alt={nombre} draggable={false} className="h-full w-full rounded-3 object-cover" />
     return (
       <div className="flex h-full items-center gap-3 px-4">
-        <span aria-hidden className="grid h-11 w-9 shrink-0 place-items-center rounded-[4px] border border-linea-fuerte bg-fondo font-mono text-[9px] uppercase text-texto-3">{nombre.split('.').pop()?.slice(0, 4)}</span>
+        <span aria-hidden className="grid h-11 w-9 shrink-0 place-items-center rounded-[4px] border border-linea-fuerte bg-fondo font-mono text-[9px] text-texto-3">{nombre.split('.').pop()?.slice(0, 4)}</span>
         <span className="min-w-0">
           <span className="block truncate text-[14px] font-medium">{nombre}</span>
           <span className="block truncate font-mono text-[11px] text-texto-3">{ruta.slice(0, -nombre.length) || (x.tipo === 'imagen' ? 'Imagen' : 'Documento')}</span>
@@ -470,7 +470,7 @@ function Inspector({ c, actuar, tarea, cerrar, onAbrirTarea }: { c: Conexion; ac
     <aside aria-label="La conexión elegida" className="lz-aparece absolute right-4 top-4 flex w-[320px] max-w-[calc(100%-32px)] flex-col gap-3 rounded-3 border border-linea bg-s1 p-4 shadow-flotante"
       onKeyDown={(e) => { if (e.key === 'Escape') cerrar() }}>
       <div className="flex items-center justify-between">
-        <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-texto-3">{c.tipo === 'flujo' ? 'Flujo' : 'Conexión'}</p>
+        <p className="text-[12.5px] font-medium text-texto-3">{c.tipo === 'flujo' ? 'Flujo' : 'Conexión'}</p>
         <button type="button" className="text-[13px] text-texto-3 hover:text-texto" onClick={cerrar} aria-label="Cerrar">✕</button>
       </div>
       <label className="flex flex-col gap-1 text-[13px] text-texto-2">Etiqueta

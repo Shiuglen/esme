@@ -71,7 +71,7 @@ export function PrismaPanel({ spec }: { spec: SpecPrisma }) {
           <p className="m-0 text-[12.5px] font-medium text-texto">{spec.titulo}</p>
           {spec.unidades && <p className="m-0 text-[11px] text-texto-3">{spec.unidades}</p>}
         </div>
-        <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.08em] text-texto-3" title="Lo dibujó la IA con un bloque «prisma»"><Waypoints className="size-3" strokeWidth={1.5} />prisma</span>
+        <span className="inline-flex items-center gap-1 text-[12px] text-texto-3" title="Lo dibujó la IA con un bloque «prisma»"><Waypoints className="size-3" strokeWidth={1.5} />prisma</span>
       </div>
       {spec.tipo === 'linea' && (
         <>

@@ -3,6 +3,7 @@
 // Esme funciona entera. Los tokens no llegan nunca aquí: viven en el proceso principal; esta ventana ve estados, frases
 // y el código que tienes que comprobar. Las piezas que pintan (TarjetaCuenta, TarjetaVersiones) no piden nada: así se
 // ven en el laboratorio (?pieza=cuenta) con datos de ejemplo.
+import { Aviso } from '../components/Pagina'
 import { ArrowUpRight, Check, Copy, ExternalLink, KeyRound, LogOut, MonitorSmartphone, RefreshCw, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -244,7 +245,7 @@ function DireccionFaro({ f, abiertaAlEmpezar, onCambio }: { f: Faro | null; abie
         <button type="button" onClick={guardar} className={boton}>Guardar</button>
         {editando && <button type="button" onClick={() => { setEditando(false); setError(null); setTexto(f.url ?? '') }} className={enlace}>Cancelar</button>}
       </div>
-      {error && <p role="alert" className="m-0 text-sm text-peligro">{error}</p>}
+      {error && <Aviso tono="mal">{error}</Aviso>}
       <p className="m-0 text-xs text-texto-3">Con https. Cambiar de Faro cierra tu sesión en el anterior. Déjalo vacío para quitarlo.</p>
     </div>
   )
@@ -377,7 +378,7 @@ function ContarAlgo() {
       <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setError(null) }} rows={4} maxLength={MAXIMO} aria-label="Lo que quieres contar"
         placeholder={tipo === 'fallo' ? 'Qué hacías, qué esperabas y qué pasó.' : tipo === 'idea' ? 'Qué te gustaría que hiciera Esme.' : 'Lo que quieras contarnos.'}
         className={cn(campo, 'resize-y')} />
-      {error && <p role="alert" className="m-0 text-sm text-peligro">{error}</p>}
+      {error && <Aviso tono="mal">{error}</Aviso>}
       <div className="flex items-center gap-3">
         <button type="button" disabled={!texto.trim() || enviando} onClick={enviar} className={boton}>{enviando ? 'Enviando…' : 'Enviar'}</button>
         <span className="text-xs text-texto-3 tabular-nums">{texto.length > MAXIMO * 0.8 ? `${texto.length.toLocaleString('es-ES')} / ${MAXIMO.toLocaleString('es-ES')}` : ''}</span>
