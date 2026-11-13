@@ -7,31 +7,45 @@
 /** Lo que se le pide al motor al empezar (solo si hay mente donde guardarlo). */
 export const CIERRE_APRENDIZAJE = '\n\n---\n\nAl acabar: si en esta tarea aprendiste algo duradero sobre la persona o su proyecto que sirva '
   + 'la próxima vez (una preferencia, una decisión, cómo se hace algo aquí), termina tu último mensaje con una sola línea que '
-  + 'empiece por «Aprendí:». Si no, no la pongas. Nunca pongas en ella claves, contraseñas ni datos privados de nadie.'
+  + 'empiece por «Aprendí (tema):», con el tema en dos o tres palabras: «Aprendí (gestor de paquetes): aquí se usa pnpm». '
+  + 'Si cambia algo que ya se daba por cierto, usa su mismo tema. Si no aprendiste nada así, no la pongas. '
+  + 'Nunca pongas en ella claves, contraseñas ni datos privados de nadie.'
 
-// «Aprendí: …», «**Aprendí:** …», «- **Aprendí**: …», «> Aprendi: …», a principio de línea.
-const LINEA = /^[ \t]*(?:[-*>][ \t]*)?(?:\*\*|__)?aprend[íi](?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?(.*)$/i
+// «Aprendí: …», «**Aprendí:** …», «- **Aprendí**: …», «> Aprendi: …», a principio de línea. Con su tema entre paréntesis,
+// «Aprendí (gestor de paquetes): …»: el tema es la casilla del hecho en tu mente (lo nuevo sustituye a lo viejo de esa casilla).
+const LINEA = /^[ \t]*(?:[-*>][ \t]*)?(?:\*\*|__)?aprend[íi](?:\*\*|__)?(?:[ \t]*\(([^()\n]{0,80})\))?(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?(.*)$/i
 // Lo que no es una lección: el motor cumpliendo a medias («Aprendí: nada nuevo»).
 const NADA = /^(?:nada(?: nuevo| relevante| especial)?|ningun[oa]?(?: lecci[oó]n)?(?: nueva)?|no|n\/a|ok|[—–-])[.!]?$/i
 const MIN = 8
 const MAX = 300
+const MAX_TEMA = 60
+// Un tema que no dice nada («tema», «general») no es una casilla: se guarda la lección sin él.
+const TEMA_VACIO = /^(?:tema|general|varios|otros?|n\/a|nada|[—–-])$/i
 
 const limpio = (s: string) => s.replace(/(?:\*\*|__)\s*$/, '').replace(/\s+/g, ' ').trim()
 
 /** Dónde está la línea que se lee y qué dice; null si no hay lección. Manda la última línea «Aprendí:». */
-function buscar(texto: string): { linea: number; leccion: string } | null {
+function buscar(texto: string): { linea: number; leccion: string; tema?: string } | null {
   const lineas = texto.split('\n')
   for (let i = lineas.length - 1; i >= 0; i--) {
     const m = LINEA.exec(lineas[i])
     if (!m) continue
-    const leccion = limpio(m[1])
-    return leccion.length >= MIN && leccion.length <= MAX && !NADA.test(leccion) ? { linea: i, leccion } : null
+    const leccion = limpio(m[2])
+    if (leccion.length < MIN || leccion.length > MAX || NADA.test(leccion)) return null
+    const tema = limpio(m[1] ?? '').replace(/^[«"'“]+|[»"'”]+$/g, '').trim()
+    return { linea: i, leccion, ...(tema && tema.length <= MAX_TEMA && !TEMA_VACIO.test(tema) ? { tema } : {}) }
   }
   return null
 }
 
 /** Lo que el motor dice que aprendió, en una línea limpia; null si no lo dijo o no es una lección. */
 export const aprendizajeDe = (texto: string): string | null => buscar(texto)?.leccion ?? null
+
+/** Lo aprendido con su tema, si el motor lo puso («Aprendí (tema): …»): el tema es la casilla del hecho en tu mente. */
+export function leccionDe(texto: string): { leccion: string; tema?: string } | null {
+  const b = buscar(texto)
+  return b ? { leccion: b.leccion, ...(b.tema ? { tema: b.tema } : {}) } : null
+}
 
 /** La respuesta sin la línea «Aprendí:» que se leyó (y sin la raya que la separaba). Si no hubo lección, tal cual. */
 export function quitarAprendizaje(texto: string): string {
