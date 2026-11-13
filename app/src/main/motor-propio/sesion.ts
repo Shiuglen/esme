@@ -44,6 +44,7 @@ export type DepsPropio = {
   pasos?: number
   /** herramientas que la persona encendió para sus tareas (p. ej. investigar); de serie, ninguna: la mochila justa */
   herramientasExtra?(): ToolSet
+  capacidades?(o: { pedirPermiso(p: { titulo: string; clase: 'read' | 'search' | 'edit' | 'execute' }): Promise<boolean> }): ToolSet   // buscar_capacidad y usar_capacidad (capacidades/ipc.ts)
 }
 
 /** Lo que Esme sabe de sí al empezar. `oficio` (cómo mira y cómo cambia) es lo único que varía el genoma; verificar, leer
@@ -108,7 +109,8 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
   const mente = o.mcp && d.conectarMente ? await d.conectarMente(o.mcp).catch(() => null) : null
   const tools: ToolSet = { ...herramientasDeCodigo({ cwd: o.cwd, entorno: d.entorno ?? entornoDelAgente(o),
     limites: { salida: propio.salida, lineas: propio.lineas, coincidencias: propio.coincidencias },
-    pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }), ...(mente?.tools ?? {}), ...(d.herramientasExtra?.() ?? {}) }
+    pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }), ...(mente?.tools ?? {}), ...(d.herramientasExtra?.() ?? {}),
+    ...(d.capacidades?.({ pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }) ?? {}) }
   // «Tenerlos todos»: si hay otros modelos gratis, Esme puede consultarlos; lo que gastan suma al uso de la sesión
   const generar: Generar = d.generar ?? ((x) => generateText(x))
   const consulta = elegirConsultados(valores, actual, 1).length > 0
