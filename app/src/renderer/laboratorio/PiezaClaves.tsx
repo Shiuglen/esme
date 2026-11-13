@@ -1,9 +1,18 @@
 // La pieza de las claves y las conexiones (?pieza=claves): los Ajustes de verdad con un puente de mentira, para ver
-// «Tus conexiones» y «Tus claves» sin la app de escritorio. Las tarjetas las calcula el `componer` de verdad con hechos de
+// «Tus IAs» sin la app de escritorio, con la piel de la casa. El enchufe de mentira usa el catálogo real de models.dev
+// (13-nov) y el `conexionesDe` de verdad; en este ordenador hay un Ollama y un LM Studio encendidos, un llama.cpp apagado
+// y un vLLM de la oficina. Tu dirección: «:8000» contesta como vLLM, «:4000» pide una clave y lo demás no contesta. Las tarjetas las calcula el `componer` de verdad con hechos de
 // mentira: Claude con sus dos ventanas, ChatGPT sin cuota, Gemini sin comprobar y varias claves. `&vacio` empieza sin nada.
 // Una clave que contenga «mal» la rechaza el proveedor; una «sk-or-…» pegada en otra fila es de otro proveedor. Nada sale
 // a la red y no se guarda nada.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import catalogoCrudo from '../../main/enchufe/fixtures/modelsdev-proveedores-2026-11-13.json'
+import type { ProveedorCatalogo } from '../../main/catalogo/modelsdev'
+import { conexionesDe, type Detectada, type Propia } from '../../main/enchufe/conexiones'
+import type { VistaConexion } from '../../main/enchufe/servicio'
+import type { ProviderInfo } from '../../main/providers'
+import { PIEL_BASE } from '../tinta/piel'
+import { vestirApp } from '../tinta/vestir'
 import { Ajustes } from '../paginas/Ajustes'
 import { TusConexiones } from '../paginas/TusConexiones'
 import type { EstadoClaveVista, ProviderView } from '../lib/bridge'
@@ -21,9 +30,73 @@ const BASE: Fila[] = [
   { id: 'perplexity', label: 'Perplexity', local: false, needsKey: true, retainsData: 'depends', claveEn: 'https://www.perplexity.ai/settings/api' },
 ]
 
+/** El catálogo de models.dev con la forma que usa Esme (lo justo para contar modelos y gratis). La muestra guardada trae
+ *  un modelo por proveedor: aquí cada uno lleva una cuenta inventada pero estable, para que la lista parezca la de verdad. */
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+const inventados = (id: string) => { const h = hash(id), n = 3 + (h % 140), g = h % 4 === 0 ? 1 + (h % 5) : 0; return Array.from({ length: n }, (_, i) => ({ id: `${id}-m${i}`, name: undefined as string | undefined, cost: i < g ? { input: 0, output: 0 } : { input: 1, output: 2 } })) }
+const CATALOGO: ProveedorCatalogo[] = Object.values(catalogoCrudo as Record<string, { id: string; name: string; env?: string[]; npm?: string; api?: string; doc?: string; models?: Record<string, { name?: string; cost?: { input?: number; output?: number } }> }>)
+  .map((p) => ({ id: p.id, nombre: p.name, env: p.env ?? [], npm: p.npm, api: p.api, doc: p.doc,
+    modelos: [...Object.entries(p.models ?? {}), ...inventados(p.id).map((m) => [m.id, m] as const)].map(([id, m]) => ({ id, nombre: m.name ?? id, proveedor: p.id, contexto: 0, salida: 0, coste: { entrada: m.cost?.input ?? 0, salida: m.cost?.output ?? 0 }, herramientas: true, razonamiento: false, modalidades: [], pesosAbiertos: false, gratis: !!m.cost && m.cost.input === 0 && m.cost.output === 0 })) }))
+  .filter((p) => p.modelos.length > 0)
+
+/** El enchufe de mentira: lo de verdad calcula la lista; aquí se guarda lo que conectas mientras la página vive. */
+function enchufeFalso(alCambiar: () => void) {
+  const espera = (ms = 450) => new Promise((r) => setTimeout(r, ms))
+  const fijas = BASE.map((p) => ({ id: p.id, label: p.label, local: p.local, needsKey: p.needsKey, retainsData: p.retainsData, claveEn: p.claveEn, baseURL: p.id === 'ollama' ? 'http://127.0.0.1:11434' : `https://api.${p.id}.com/v1` })) as unknown as ProviderInfo[]
+  fijas.push({ id: 'llamacpp', label: 'llama.cpp', local: true, needsKey: false, retainsData: false, baseURL: 'http://127.0.0.1:8080/v1' } as unknown as ProviderInfo)
+  const propias: Propia[] = [{ id: 'propia:vllm-oficina', nombre: 'vLLM de la oficina', dialecto: 'openai-compatible', baseURL: 'http://llm.oficina.lan:8000/v1', local: false, conClave: false, servidor: 'vllm', creada: new Date().toISOString() }]
+  const detectadas: Detectada[] = [
+    { id: 'ollama', nombre: 'Ollama', servidor: 'ollama', dialecto: 'ollama', baseURL: 'http://127.0.0.1:11434', modelos: [{ id: 'qwen3:8b' }, { id: 'llama3.2:3b' }, { id: 'gemma3:12b' }] },
+    { id: 'local:lmstudio', nombre: 'LM Studio', servidor: 'lmstudio', dialecto: 'openai-compatible', baseURL: 'http://127.0.0.1:1234/v1', modelos: [{ id: 'mistral-small-3.2' }, { id: 'phi-4' }] },
+  ]
+  const conClave = new Set<string>(), automatica: Record<string, boolean> = { ollama: true }
+  const vista = (): VistaConexion[] => conexionesDe({ fijas, catalogo: CATALOGO, propias, detectadas }).map((c) => {
+    const viva = detectadas.some((d) => d.id === c.id) || c.origen === 'propia'
+    const guardada = conClave.has(c.id)
+    const conectada = c.dialecto !== null && (c.local ? viva : c.origen === 'propia' || guardada || c.clave === 'no')
+    return { ...c, conectada, automatica: conectada && (automatica[c.id] ?? false), claveGuardada: guardada, estadoClave: guardada ? 'comprobada' : null,
+      faltan: conectada ? [] : c.dialecto === null ? [] : c.local ? ['encendido'] : ['clave'], tusCampos: {}, viva: c.local ? detectadas.some((d) => d.id === c.id) : viva }
+  })
+  const nombre = (id: string) => vista().find((v) => v.id === id)?.nombre ?? id
+  return {
+    conClave,
+    api: {
+      lista: async () => vista(),
+      conectar: async (o: { id: string; clave?: string }) => {
+        await espera()
+        if ((o.clave ?? '').includes('mal')) return { ok: false, error: `${nombre(o.id)} rechazó la clave (401): revisa que esté entera y que siga activa en su página.` }
+        conClave.add(o.id); alCambiar()
+        return { ok: true, estado: 'valida', detalle: `${nombre(o.id)} aceptó la clave.` }
+      },
+      desconectar: async (id: string) => { conClave.delete(id); alCambiar(); return { ok: true } },
+      automatica: async (id: string, si: boolean) => { await espera(200); automatica[id] = si; return { ok: true } },
+      locales: async () => { await espera(900); return vista().filter((v) => v.local) },
+      detectar: async (url: string, clave?: string) => {
+        await espera(800)
+        if (url.includes(':8000')) return { ok: true, dialecto: 'openai-compatible', baseURL: `${url.replace(/\/v1$/, '')}/v1`, servidor: 'vllm', clave: 'no-hace-falta', modelos: [{ id: 'Qwen/Qwen3-32B' }, { id: 'meta-llama/Llama-3.3-70B-Instruct' }, { id: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-14B' }] }
+        if (url.includes(':4000')) return clave && !clave.includes('mal')
+          ? { ok: true, dialecto: 'openai-compatible', baseURL: url, servidor: 'litellm', clave: 'aceptada', modelos: [{ id: 'gpt-4.1' }, { id: 'claude-sonnet-5-5' }] }
+          : { ok: false, motivo: clave ? 'clave-rechazada' : 'pide-clave', detalle: clave ? 'Contesta, pero no acepta esa clave.' : 'Contesta, pero pide una clave para enseñar sus modelos.', dialecto: 'openai-compatible', baseURL: url }
+        return { ok: false, motivo: 'sin-respuesta', detalle: `Nada contesta en ${url.replace(/^https?:\/\//, '')}. Comprueba que esté encendido y que la dirección sea la buena.` }
+      },
+      anadir: async (o: { url: string; nombre?: string; dialecto?: string }) => {
+        await espera()
+        const id = `propia:${(o.nombre ?? 'mia').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+        propias.push({ id, nombre: o.nombre ?? o.url, dialecto: (o.dialecto ?? 'openai-compatible') as Propia['dialecto'], baseURL: o.url, local: /localhost|127\./.test(o.url), conClave: false, creada: new Date().toISOString() })
+        alCambiar()
+        return { ok: true, conexion: { ...vista().find((v) => v.id === id)!, modelos: 3 } }
+      },
+      quitar: async (id: string) => { const i = propias.findIndex((p) => p.id === id); if (i >= 0) propias.splice(i, 1); alCambiar(); return { ok: true } },
+      modelos: async () => ({ ok: true, modelos: [] }), dialectos: async () => ({}),
+    },
+  }
+}
+
 const vacio = (): unknown => new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : vacio()), apply: () => Promise.resolve([]) })
 
 function instalar(conClaves: boolean) {
+  const avisos = new Set<() => void>()
+  const enchufe = enchufeFalso(() => avisos.forEach((f) => f()))
   const estado: Record<string, EstadoClaveVista> = conClaves ? { openrouter: 'comprobada', openai: 'sin-comprobar', groq: 'rechazada', deepseek: 'ilegible' } : {}
   const ahora = new Date().toISOString()
   const nombre = (id: string) => BASE.find((p) => p.id === id)?.label ?? id
@@ -34,7 +107,8 @@ function instalar(conClaves: boolean) {
     const ahora = Date.now()
     return componer({
       motores: conClaves ? [{ id: 'claude-code', instalado: true }, { id: 'codex', instalado: true }, { id: 'gemini', instalado: true }] : [],
-      claves: BASE.filter((p) => p.needsKey).map((p) => ({ id: p.id, nombre: p.label, guardada: !!estado[p.id], estado: estado[p.id] ?? null })),
+      claves: [...BASE.filter((p) => p.needsKey).map((p) => ({ id: p.id, nombre: p.label, guardada: !!estado[p.id], estado: estado[p.id] ?? null })),
+        ...[...enchufe.conClave].map((id) => ({ id, nombre: CATALOGO.find((c) => c.id === id)?.nombre ?? id, guardada: true, estado: 'comprobada' as const }))],
       sesion: { 'claude-code': conClaves ? true : null },
       lecturas: conClaves ? {
         // ?extra: Claude con su ventana de 5 h acabada y gastando uso extra de pago
@@ -51,7 +125,8 @@ function instalar(conClaves: boolean) {
     })
   }
   const falso = new Proxy({
-    conexiones: { lista: async () => conexiones(), refrescar: async () => {}, onCambio: () => () => {} },
+    conexiones: { lista: async () => conexiones(), refrescar: async () => {}, onCambio: (f: () => void) => { avisos.add(f); return () => avisos.delete(f) } },
+    enchufe: enchufe.api,
     providers: { list: async () => lista(), models: async () => ({ ok: true, models: [] }) },
     keys: {
       status: async () => ({ secure: true, backend: 'gnome_libsecret' }),
@@ -79,6 +154,7 @@ function instalar(conClaves: boolean) {
 
 export function PiezaClaves({ tema }: { tema: 'noche' | 'dia' }) {
   useState(() => instalar(!new URLSearchParams(location.search).has('vacio')))
+  useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
   // &compacto: el panel como sale en la bienvenida, en su ancho, sin los Ajustes alrededor
   if (new URLSearchParams(location.search).has('compacto')) return <div className="h-full overflow-y-auto bg-fondo p-10"><div className="mx-auto grid max-w-[760px] gap-3 rounded-4 border border-dashed border-linea p-4"><TusConexiones compacto /></div></div>
   const pieles = vacio() as Parameters<typeof Ajustes>[0]['pieles']
