@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .hechos import Hechos
 from .hippocampus import Hippocampus
 from .ingest import Event, sin_boilerplate
 from .lens import Lens, hash_encoder, model2vec_encoder, ollama_encoder, onnx_encoder, ruta_modelo
@@ -53,6 +54,7 @@ class Home:
         if lens_file.exists() and any(prefixes.values()):
             self.lens.query_prefix, self.lens.doc_prefix = prefixes["query_prefix"], prefixes["doc_prefix"]
         self.hippo = Hippocampus(self.path / "mem.db", self.lens)
+        self.hechos = Hechos(self)            # lo que vale hoy y lo que valió (misma base: el olvido es uno)
         # Todos los topes que la mente tenía hardcodeados pasan a ser configuración:
         # candidatos (k), tope de recuerdos (max_items, None = sin tope) y vida de la recencia.
         self.thalamus = Thalamus(self.hippo, BM25(self.hippo.events()),
@@ -88,6 +90,14 @@ class Home:
         n = self.hippo.add_source_events(events)
         self.reindexa()
         return n
+
+    def olvida(self, event_id: str) -> dict:
+        """Olvida un recuerdo y lo derivado de él, con certificado. Si era un hecho que había sustituido a
+        otro, el sustituido vuelve a valer (`vuelven`): deshacer lo aprendido deja la mente como estaba."""
+        cert = self.hippo.forget(event_id)
+        cert["vuelven"] = self.hechos.al_olvidar(cert["forgotten"])
+        self.reindexa()
+        return cert
 
     def save_thalamus(self) -> None:
         self.thalamus.save(self.path / "pesos.npz")
