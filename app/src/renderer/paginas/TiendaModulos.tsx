@@ -90,7 +90,7 @@ export function TiendaModulos() {
 
       {listados.length > 0 && (
         <section className="grid gap-3">
-          <h3 className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">En tu Esme</h3>
+          <h3 className="m-0 text-[12px] text-texto-3">En tu Esme</h3>
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-px overflow-hidden rounded-3 border border-linea bg-linea p-0">
             {listados.map((m) => {
               const estado = ESTADO[m.estado]
@@ -104,7 +104,7 @@ export function TiendaModulos() {
                   {m.error && <span className="text-[12px] text-peligro">{m.error}</span>}
                   {m.declaradas.length > 0 && (
                     <span className="grid gap-1.5">
-                      <span className="text-[11.5px] tracking-[0.14em] text-texto-3 uppercase">Lo que pide</span>
+                      <span className="text-[12px] text-texto-3">Lo que pide</span>
                       {m.declaradas.map((cap) => {
                         const concedida = laConcedida(m.concedidas, cap)
                         return (
@@ -151,7 +151,7 @@ export function TiendaModulos() {
 
       {catalogo && catalogo.modulos.length > 0 && (
         <section className="grid gap-3">
-          <h3 className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">Publicados</h3>
+          <h3 className="m-0 text-[12px] text-texto-3">Publicados</h3>
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-px overflow-hidden rounded-3 border border-linea bg-linea p-0">
             {catalogo.modulos.map((m) => {
               const instalado = listados.some((x) => x.id === m.id)

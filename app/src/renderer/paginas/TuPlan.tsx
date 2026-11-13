@@ -1,6 +1,7 @@
 // Ajustes › Tu plan (docs/superpowers/specs/2026-10-17-planes-y-licencias.md): el plan que tienes, para quién es y
 // hasta cuándo; pegar un código de invitación o de licencia; y los planes. Los precios los pone el creador: aquí no se
 // inventa ninguno. Durante la beta no se bloquea nada.
+import { Aviso } from '../components/Pagina'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { bridge, type EstadoPlan } from '../lib/bridge'
@@ -52,7 +53,7 @@ export function TuPlan() {
         <textarea id="codigo-esme" value={codigo} onChange={(e) => { setCodigo(e.target.value); setError(null) }} rows={3} spellCheck={false}
           placeholder="Pega aquí tu código: empieza por ESME-"
           className="resize-none rounded-3 border border-linea bg-s1 px-3 py-2.5 font-mono text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-acento" />
-        {error && <p role="alert" className="m-0 text-sm text-peligro">{error}</p>}
+        {error && <Aviso tono="mal">{error}</Aviso>}
         <button type="button" disabled={!codigo.trim() || activando} onClick={activar}
           className="justify-self-start rounded-3 bg-acento px-4 py-2 text-sm font-medium text-sobre-acento transition-opacity disabled:opacity-40">
           {activando ? 'Comprobando…' : 'Activar'}
