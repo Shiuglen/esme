@@ -80,7 +80,7 @@ describe('unaNoche', () => {
   it('con el tope de la noche se guarda lo hecho y la noche siguiente sigue con la misma retadora, sin repetir', async () => {
     const m1 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { tope: { corridas: 8 } })
     const r1 = await unaNoche(m1.d)
-    expect(r1).toMatchObject({ resultado: 'a-medias', corridas: 8, pendientes: 22 })
+    expect(r1).toMatchObject({ resultado: 'a-medias', pausa: 'tope', corridas: 8, pendientes: 22 })
     const archivo = [...new Map(m1.guardadas.map((v) => [v.id, v])).values()]
     const m2 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo, semilla: 99, proponer: async () => { throw new Error('no debería proponer') } })
     const r2 = await unaNoche(m2.d)
@@ -119,13 +119,17 @@ describe('unaNoche', () => {
   it('para cuando se le pide (la persona volvió)', async () => {
     let n = 0
     const m = montar(() => ({}), { parar: () => ++n > 3 })
-    expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', corridas: 3 })
+    expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', pausa: 'parada', corridas: 3 })
+  })
+  it('si el tope y la persona llegan a la vez, manda el tope: esa noche ya no da más', async () => {
+    const m = montar(() => ({}), { tope: { corridas: 2 }, parar: () => m.corridas.length >= 2 })
+    expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', pausa: 'tope', corridas: 2 })
   })
   it('si la IA gratis se queda sin sitio, la noche para ahí y la siguiente repite esa tarea', async () => {
     let n = 0
     const m1 = montar(() => (++n === 5 ? { corte: true, error: 'Rate limit exceeded: free-models-per-day' } : {}))
     const r1 = await unaNoche(m1.d)
-    expect(r1).toMatchObject({ resultado: 'a-medias', corridas: 5, frase: 'Esta noche la IA gratis se quedó sin sitio tras 5 tareas; sigo la próxima.' })
+    expect(r1).toMatchObject({ resultado: 'a-medias', pausa: 'corte', corridas: 5, frase: 'Esta noche la IA gratis se quedó sin sitio tras 5 tareas; sigo la próxima.' })
     const archivo = [...new Map(m1.guardadas.map((v) => [v.id, v])).values()]
     const m2 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo })
     await unaNoche(m2.d)
@@ -147,11 +151,11 @@ describe('unaNoche', () => {
   })
   it('si lo que falla es la red o la sesión, lo dice con su motivo; y si la cortó la persona al volver, no culpa a la IA', async () => {
     const red = montar(() => ({ corte: true, error: 'fetch failed' }))
-    expect((await unaNoche(red.d)).frase).toBe('Esta noche no pude seguir con la IA gratis tras 1 tarea (fetch failed); sigo la próxima.')
+    expect(await unaNoche(red.d)).toMatchObject({ pausa: 'corte', frase: 'Esta noche no pude seguir con la IA gratis tras 1 tarea (fetch failed); sigo la próxima.' })
     let n = 0
     const vuelve = montar(() => (++n === 3 ? { corte: true, error: 'se paró a mitad' } : {}), { parar: () => n >= 3 })
     const r = await unaNoche(vuelve.d)
-    expect(r).toMatchObject({ resultado: 'a-medias', corridas: 3 })
+    expect(r).toMatchObject({ resultado: 'a-medias', pausa: 'parada', corridas: 3 })
     expect(r.frase).toMatch(/^Esta noche probé en 1 de tus tareas un cambio \(.*\); sigo la próxima\.$/)
   })
   it(`con una IA que no aprueba ninguna tarea no se reta: la que manda corre ${CALIBRAR}, se dice que no hay vara y la retadora espera a otra IA`, async () => {
@@ -189,7 +193,7 @@ describe('unaNoche', () => {
   it(`${MAX_FALLOS} tareas seguidas sin poder correr: la noche para, que algo está roto`, async () => {
     const m = montar(() => ({ error: 'no hay python' }))
     const r = await unaNoche(m.d)
-    expect(r).toMatchObject({ resultado: 'a-medias', corridas: MAX_FALLOS })
+    expect(r).toMatchObject({ resultado: 'a-medias', pausa: 'fallos', corridas: MAX_FALLOS })
     expect(r.frase).toMatch(/3 tareas seguidas no pudieron correr \(no hay python\)/)
   })
   it('fallos sueltos no paran la noche: solo cuentan los seguidos', async () => {
@@ -200,7 +204,7 @@ describe('unaNoche', () => {
     const rinde = (v: Variante, t: TareaBanco) => (v.id !== BASE && ['a0', 'a2', 'a4'].includes(t.id) ? { error: 'no arrancó' } : { fichas: v.id === BASE ? 1000 : 600 })
     const m1 = montar(rinde)
     const r1 = await unaNoche(m1.d)
-    expect(r1).toMatchObject({ resultado: 'a-medias', corridas: (CRIBA + 5) * 2 })
+    expect(r1).toMatchObject({ resultado: 'a-medias', pausa: 'repetir', corridas: (CRIBA + 5) * 2 })
     expect(r1.frase).toMatch(/algunas tareas no pudieron correr; las repito la próxima/)
     const archivo = [...new Map(m1.guardadas.map((v) => [v.id, v])).values()]
     const m2 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo })
