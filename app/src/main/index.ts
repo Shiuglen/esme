@@ -33,6 +33,8 @@ import { registrarLanzador } from './lanzador/ventana'
 import { encargarDesdeChat } from './ipc-taller'
 import { AGENTES, conectar as conectarMente, desconectar as desconectarMente, estados as estadosMente } from './mente/compartir'
 import { listModels, PROVIDERS, type ProviderId } from './providers'
+import { enchufe } from './enchufe/instancia'
+import { registerEnchufe } from './ipc-enchufe'
 import { cerebrosDeAgentes, esAgente } from './router/cerebro'
 import { rutasDe } from './rutas'
 import { carpetaDatosDe, EDICIONES, edicionDe } from './edicion'
@@ -208,29 +210,41 @@ function registerIpc() {
       return { ...p, hasKey: !p.needsKey || legible, clave, claveCuando: legible ? estado?.cuando : undefined }
     })
   }
-  ipcMain.handle('providers:list', async () => [...estadoDeClaves(), ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))])
+  // el enchufe universal: lo del catálogo, tus direcciones y lo local, cuando ya se puede usar o tiene su clave guardada
+  const delEnchufe = () => enchufe().vista().filter((v) => v.origen !== 'fija' && (v.conectada || v.claveGuardada)).map((v) => ({
+    id: v.id, label: v.nombre, local: v.local, needsKey: v.clave === 'necesaria', retainsData: v.retiene, ...(v.donde ? { claveEn: v.donde } : {}),
+    hasKey: v.conectada, clave: v.estadoClave, ...(v.claveCuando ? { claveCuando: v.claveCuando } : {}), origen: v.origen, dialecto: v.dialecto,
+  }))
+  ipcMain.handle('providers:list', async () => [...estadoDeClaves(), ...delEnchufe(), ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))])
   // el panel de conexiones: una tarjeta por proveedor con lo que tienes conectado, cómo está y lo que queda de tu plan
   registerConexiones({
     motores: motoresParaConexiones,
-    claves: () => estadoDeClaves().filter((p) => !p.local && p.needsKey).map((p) => ({ id: p.id, nombre: p.label.replace(/\s*\(.*\)$/, ''), guardada: p.clave !== null, estado: p.clave })),
+    claves: () => [
+      ...estadoDeClaves().filter((p) => !p.local && p.needsKey).map((p) => ({ id: p.id, nombre: p.label.replace(/\s*\(.*\)$/, ''), guardada: p.clave !== null, estado: p.clave })),
+      ...enchufe().vista().filter((v) => v.origen !== 'fija' && !v.local && v.claveGuardada).map((v) => ({ id: v.id, nombre: v.nombre, guardada: true, estado: v.estadoClave })),
+    ],
     tareas: () => tallerParaProyectos.taller()?.lista() ?? [],
     sesionClaude: sesionDeClaude,
     clave: (id) => keys.get(id),
   })
   ipcMain.handle('models:list', async (_e, id: ProviderId | `acp:${string}`) => {
     if (esAgente(id)) return { ok: true, models: ['el de tu sesión'] }
-    try { return { ok: true, models: await listModels(id, (k) => keys.get(k)) } }
+    try { return { ok: true, models: PROVIDERS.some((p) => p.id === id) ? await listModels(id, (k) => keys.get(k)) : await enchufe().listarModelos(id) } }
     catch (err) { return { ok: false, error: err instanceof Error ? err.message : String(err) } }
   })
   ipcMain.handle('keys:status', () => ({ secure: keys.secure(), backend: keys.backend() }))
   // solo las claves de los proveedores: la ventana no puede tocar el token de la mente, el del equipo ni los de las herramientas
+  // las de cualquier otro proveedor del catálogo o dirección tuya van por el enchufe (con su llave y su forma de comprobarla)
   ipcMain.handle('keys:set', (_e, id: unknown, value: unknown) =>
-    guardarClave(id, value, { guardar: (i, c) => keys.set(i, c), anotar: (i, e) => anotarEstado(ficheroEstadoClaves(), i, e) }))
+    !idDeProveedorConClave(id) && enchufe().aceptaClave(id) ? enchufe().conectar({ id, clave: value })
+      : guardarClave(id, value, { guardar: (i, c) => keys.set(i, c), anotar: (i, e) => anotarEstado(ficheroEstadoClaves(), i, e) }))
   ipcMain.handle('keys:remove', (_e, id: unknown) => {
+    if (!idDeProveedorConClave(id) && enchufe().aceptaClave(id)) return enchufe().desconectar(id)
     if (!idDeProveedorConClave(id)) return { ok: false, error: 'Ese proveedor no lleva clave.' }
     keys.remove(id); anotarEstado(ficheroEstadoClaves(), id, null); return { ok: true }
   })
   ipcMain.handle('keys:probar', async (_e, id: unknown) => {
+    if (!idDeProveedorConClave(id) && enchufe().aceptaClave(id)) return enchufe().probar(id)
     if (!idDeProveedorConClave(id)) return { ok: false, error: 'Ese proveedor no lleva clave.' }
     const clave = keys.get(id)
     if (!clave) return { ok: false, error: 'La clave guardada no se puede leer (se cifró en otro equipo o escritorio): pégala otra vez.' }
@@ -248,6 +262,7 @@ function registerIpc() {
   ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => ptyHost?.postMessage({ type: 'resize', id, cols, rows }))
   ipcMain.on('pty:kill', (_e, id: string) => ptyHost?.postMessage({ type: 'kill', id }))
   registerProveedores()
+  registerEnchufe()
   registerChat({ brainInfo: () => brain.info })
   // la puerta de la mente: el renderer pide por IPC y el proceso principal habla con el cerebro (Python)
   registerMente({ brainInfo: () => brain.info, emitir: (evento) => win?.webContents.send('mente:evento', evento) })

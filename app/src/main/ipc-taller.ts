@@ -30,7 +30,7 @@ import { MIN as MIN_AUTO, nivelAuto } from './esfuerzo/auto'
 import { aplicarCambio, cambioValido, eleccionPara, guardarPreferencias, leerPreferencias, type DeDonde } from './esfuerzo/preferencias'
 import { precioDeNivel, prepararNivel, type PlanNivel } from './esfuerzo/preparar'
 import { randomUUID } from 'node:crypto'
-import { makeModel, PROVIDERS, type ProviderId } from './providers'
+import { enchufe } from './enchufe/instancia'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
@@ -125,17 +125,20 @@ export const motorParaConversar = async (id: string) => (id === 'esme' ? { error
 // Esme, motor propio (spec 2026-10-25-esme-motor-propio): un motor más, sin programa ajeno detrás. Trabaja con los modelos
 // de tus proveedores (tus claves; los locales no), lo gratis primero; si una cuenta se agota, el Taller pasa a otra.
 const ESME: MotorElegido = { id: 'esme', nombre: 'Esme', comando: MOTOR_PROPIO, args: [] }
-const usableParaEsme = (id: string) => { const p = PROVIDERS.find((x) => x.id === id); return !!p && !p.local && !!keys.get(p.id) }
+// las que Esme puede elegir sola (enchufe/servicio.ts): tus claves de cualquier proveedor del catálogo, tus direcciones y
+// lo local que enciendas para eso. Se mira una vez por petición (no una por proveedor: el catálogo trae más de 200)
+const usablesParaEsme = () => { const ids = new Set(enchufe().vista().filter((v) => v.automatica).map((v) => v.id)); return (id: string) => ids.has(id) }
 // Qué modelos razonan, según el catálogo: un servidor compatible con OpenAI solo recibe el nivel de razonamiento si su
 // modelo razona (esfuerzo/proveedores.ts). Se apunta cada vez que se piden los modelos.
 const razonan = new Map<string, boolean>()
 const depsPropio: DepsPropio = {
   modelos: async () => {
+    await enchufe().locales().catch(() => [])
     const catalogo = await catalogoProveedores()
     for (const p of catalogo) for (const m of p.modelos) razonan.set(`${p.id}/${m.id}`, m.razonamiento)
-    return modelosParaEsme(catalogo, usableParaEsme)
+    return modelosParaEsme(catalogo, usablesParaEsme())
   },
-  hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return makeModel(proveedor as ProviderId, modelo, (i) => keys.get(i)) },
+  hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return enchufe().hacerModelo(proveedor, modelo) },
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
 }
