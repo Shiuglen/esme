@@ -4,7 +4,7 @@
 import { basename } from 'node:path'
 import { clipboard, dialog, ipcMain } from 'electron'
 import type { BrainInfo } from '../brain-process'
-import { ClienteCerebro } from './cliente'
+import { ClienteCerebro, type DondeHechos } from './cliente'
 import { entradaParaCopiar } from './compartir'
 import { equipoActivo } from '../equipo/activo'
 import { recordarConEquipo } from '../equipo/equipo'
@@ -34,7 +34,24 @@ export function registerMente(o: Opciones) {
     conMente((c) => c.moverRumbo(String(accion ?? ''), (datos ?? {}) as Record<string, unknown>)))
   ipcMain.handle('mente:recuerdos', (_e, q: unknown, limit: unknown) => conMente((c) => c.recuerdos(String(q ?? ''), Number(limit) || 20)))
   ipcMain.handle('mente:recordar', (_e, query: unknown, opts: unknown) => conMente((c) => recordarConEquipo(c, equipoActivo(), String(query ?? ''), (opts ?? {}) as { motor?: string; budget?: number; who?: string })))
-  ipcMain.handle('mente:escribir', (_e, texto: unknown, kind: unknown) => conMente((c) => c.escribir(String(texto ?? ''), String(kind ?? 'note'))))
+  ipcMain.handle('mente:escribir', (_e, texto: unknown, kind: unknown, o: unknown) => {
+    // con `tema` (su casilla) y `carpeta` (su proyecto), lo que escribes es un hecho: lo dice la persona, así que sustituye
+    const d = (o ?? {}) as { tema?: unknown; carpeta?: unknown }
+    return conMente((c) => c.escribir(String(texto ?? ''), String(kind ?? 'note'), undefined,
+      { ...(typeof d.tema === 'string' && d.tema.trim() ? { tema: d.tema } : {}), ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}) }))
+  })
+  // Los hechos: lo que vale hoy (de ti y del proyecto de una carpeta), su historia, lo que valía en una fecha y lo que decides.
+  const donde = (o: unknown): DondeHechos => {
+    const d = (o ?? {}) as { carpeta?: unknown; todos?: unknown }
+    return { ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}), ...(d.todos === true ? { todos: true } : {}) }
+  }
+  ipcMain.handle('mente:hechos', (_e, o: unknown) => conMente((c) => c.hechos(donde(o))))
+  ipcMain.handle('mente:hechos:historia', (_e, n: unknown) => conMente((c) => c.historiaDeHecho(Number(n) || 0)))
+  ipcMain.handle('mente:hechos:en', (_e, cuando: unknown, o: unknown) => conMente((c) => c.hechosEn(String(cuando ?? ''), donde(o))))
+  ipcMain.handle('mente:hechos:mover', (_e, n: unknown, accion: unknown) => {
+    if (accion !== 'elegir' && accion !== 'ambos' && accion !== 'fijar' && accion !== 'soltar') return { ok: false, error: 'Eso no se puede hacer con un hecho.' }
+    return conMente((c) => c.moverHecho(Number(n) || 0, accion))
+  })
   ipcMain.handle('mente:feedback', (_e, ids: unknown, useful: unknown, query: unknown) => conMente((c) => c.feedback(Array.isArray(ids) ? ids.map(String).filter((i) => !i.startsWith('equipo:')) : [], Boolean(useful), String(query ?? ''))))
   ipcMain.handle('mente:olvidar', (_e, id: unknown) => conMente((c) => c.olvidar(String(id ?? ''))))
   ipcMain.handle('mente:ingerir', (_e, paths: unknown) => conMente((c) => c.ingerir(Array.isArray(paths) ? paths.map(String) : [])))
