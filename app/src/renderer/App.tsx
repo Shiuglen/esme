@@ -13,6 +13,7 @@ import { FirmaMente } from './marca/SelloVista'
 import { firmaDe } from './marca/sello'
 import { RedNeuronal, type Hueco, type Recordado, type RedHandle } from './memoria/RedNeuronal'
 import { Ajustes } from './paginas/Ajustes'
+import { AvisoFallos } from './paginas/InformeFallos'
 import type { EstiloId, Gustos } from './tinta/estilo-propio'
 import { deshacer, historialDe, rehacer, vestir, type Historial } from './tinta/historial'
 import { PIEL_BASE, validarPiel, type Piel } from './tinta/piel'
@@ -500,6 +501,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { irEnOficio('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <AvisoFallos />
       <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       </AlPulsar>
       </MotionConfig>
@@ -547,6 +549,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <AvisoFallos />
       <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       {/* la pila de lo que está pasando ahora: se apila, se va sola, y no tapa el trabajo */}
       <AnimatedToastStack
