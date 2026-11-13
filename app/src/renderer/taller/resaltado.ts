@@ -49,3 +49,17 @@ export async function resaltar(lineas: string[], lenguaje: string | null): Promi
     return filas.map((f) => f.map((x) => ({ contenido: x.content, ...(x.color ? { color: x.color } : {}), ...(x.fontStyle && x.fontStyle & 1 ? { cursiva: true } : {}) })))
   } catch { return tal() }
 }
+
+/** El tema de Esme para piezas que pintan con Shiki por su cuenta (sale de las variables CSS, de día y de noche). */
+export const TEMA_RESALTADO = 'esme'
+
+/** El resaltador con el lenguaje ya cargado, para piezas que lo usan directamente (la reescritura de la película).
+ *  Sin lenguaje conocido, texto plano: Shiki lo trae de serie. */
+export async function resaltadorCon(lenguaje: string | null): Promise<{ resaltador: HighlighterCore; lenguaje: string } | null> {
+  try {
+    const h = await motor()
+    if (!lenguaje || !CARGAR[lenguaje]) return { resaltador: h, lenguaje: 'text' }
+    if (!h.getLoadedLanguages().includes(lenguaje)) await h.loadLanguage((await CARGAR[lenguaje]()).default)
+    return { resaltador: h, lenguaje }
+  } catch { return null }
+}

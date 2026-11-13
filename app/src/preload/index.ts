@@ -170,9 +170,18 @@ contextBridge.exposeInMainWorld('daimon', {
   actualizar: {
     estado: () => ipcRenderer.invoke('actualizar:estado'), buscar: () => ipcRenderer.invoke('actualizar:buscar'), descargar: () => ipcRenderer.invoke('actualizar:descargar'),
     instalar: () => ipcRenderer.invoke('actualizar:instalar'), canal: () => ipcRenderer.invoke('actualizar:canal'), ponerCanal: (c: string) => ipcRenderer.invoke('actualizar:ponerCanal', c),
+    ponerModo: (m: string) => ipcRenderer.invoke('actualizar:ponerModo', m), hecha: () => ipcRenderer.invoke('actualizar:hecha'),
     onCambio: (fn: (e: unknown) => void) => on('actualizar:cambio', (e) => fn(e)),
   },
   opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
+  // El informe de fallos (main/fallos): la lista, el JSON exacto que saldría, el modo y enviar. Nada sale sin tu sí.
+  fallos: {
+    vista: () => ipcRenderer.invoke('fallos:vista'), enviar: () => ipcRenderer.invoke('fallos:enviar'),
+    modo: (m: string) => ipcRenderer.invoke('fallos:modo', m), avisoVisto: () => ipcRenderer.invoke('fallos:avisoVisto'),
+    borrar: () => ipcRenderer.invoke('fallos:borrar'), carpeta: () => ipcRenderer.invoke('fallos:carpeta'),
+    anotar: (x: unknown) => ipcRenderer.send('fallos:anotar', x),
+    onCambio: (fn: (v: unknown) => void) => on('fallos:cambio', (v) => fn(v)),
+  },
   edicion: () => ipcRenderer.invoke('app:edicion'),
   edicionActual: EDICION_ACTUAL,
   // Proyectos: un objetivo, su coordinadora y sus hilos, cada uno una tarea del Taller (main/ipc-proyectos.ts).
@@ -211,7 +220,7 @@ contextBridge.exposeInMainWorld('daimon', {
     vistaPrevia: (id: string) => ipcRenderer.invoke('taller:vistaPrevia', id),
     cerrarVista: (id: string) => ipcRenderer.invoke('taller:cerrarVista', id),
     opcionesMotor: (motor: string) => ipcRenderer.invoke('taller:opcionesMotor', motor),
-    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), sintesisConsejo: (prompt: string) => ipcRenderer.invoke('taller:sintesisConsejo', prompt), consejoPregunta: (pregunta: string, carpeta: string | null, cuantos?: number) => ipcRenderer.invoke('taller:consejoPregunta', pregunta, carpeta, cuantos), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
+    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), sintesisConsejo: (prompt: string) => ipcRenderer.invoke('taller:sintesisConsejo', prompt), consejoPregunta: (pregunta: string, carpeta: string | null, cuantos?: number) => ipcRenderer.invoke('taller:consejoPregunta', pregunta, carpeta, cuantos), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), pelicula: (id: string) => ipcRenderer.invoke('taller:pelicula', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
     puntos: (id: string) => ipcRenderer.invoke('taller:puntos', id),
     deshacerTurno: (id: string, sha: string) => ipcRenderer.invoke('taller:deshacerTurno', id, sha),
     deshacerUltimoTurno: (id: string) => ipcRenderer.invoke('taller:deshacerUltimoTurno', id),
@@ -219,6 +228,7 @@ contextBridge.exposeInMainWorld('daimon', {
     exportar: (id: string) => ipcRenderer.invoke('taller:exportar', id), veredictos: () => ipcRenderer.invoke('taller:veredictos'),
     curva: () => ipcRenderer.invoke('taller:curva'), roles: () => ipcRenderer.invoke('taller:roles'),
     resultados: () => ipcRenderer.invoke('taller:resultados'), curvaCoste: () => ipcRenderer.invoke('taller:curvaCoste'),
+    tuJuez: () => ipcRenderer.invoke('taller:tuJuez'),
     planDeVuelo: (p: unknown) => ipcRenderer.invoke('taller:planDeVuelo', p),
     planFuturos: (p: unknown) => ipcRenderer.invoke('taller:planFuturos', p), futuros: (p: unknown) => ipcRenderer.invoke('taller:futuros', p),
     futurosEstado: (arena: string) => ipcRenderer.invoke('taller:futurosEstado', arena), quedarseCon: (arena: string, id: string) => ipcRenderer.invoke('taller:quedarseCon', arena, id),

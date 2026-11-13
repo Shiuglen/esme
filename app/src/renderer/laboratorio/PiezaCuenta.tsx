@@ -29,7 +29,7 @@ const CUENTAS: { titulo: string; v: VistaCuenta; abierto?: boolean }[] = [
   { titulo: 'Saliste, pero el Faro no se enteró', v: { estado: 'fuera', faro: FARO, causa: 'no-revocada', aviso: 'Has salido en este equipo, pero el Faro no respondió.' } },
   { titulo: 'El Faro dijo que no', v: { estado: 'fuera', faro: FARO, causa: 'rechazado', aviso: 'Esta cuenta está en pausa: escribe al equipo de Esme.' } },
 ]
-const base = { actual: '0.2.0', canal: 'estable' as Canal, canales: ['estable', 'beta'] as Canal[], comprobado: AHORA - 3 * 3_600_000, instalable: true, web: null as string | null }
+const base = { actual: '0.2.0', canal: 'estable' as Canal, canales: ['estable', 'beta'] as Canal[], comprobado: AHORA - 3 * 3_600_000, instalable: true, web: null as string | null, modo: 'preguntar' as const, forma: 'silenciosa' as const }
 const NOTAS = '**Lo nuevo**\n\n- El Taller te avisa al terminar.\n- Entras con tu cuenta desde el navegador.\n- Arreglado: el aviso de cuota decía «temporal».\n\nGracias a quien lo contó con `Contar algo`.'
 const v = (titulo: string, e: Partial<EstadoActualizar> & { estado: EstadoActualizar['estado'] }) => ({ titulo, e: { ...base, ...e } as EstadoActualizar })
 const VERSIONES = [
@@ -42,6 +42,10 @@ const VERSIONES = [
   v('Descargando', { estado: 'descargando', version: '0.3.0', porcentaje: 42 }),
   v('Lista para reiniciar', { estado: 'lista', version: '0.3.0', notas: NOTAS, taller: 0 }),
   v('Lista, con el Taller trabajando', { estado: 'lista', version: '0.3.0', notas: NOTAS, taller: 2 }),
+  v('Se instalan solas: al día', { estado: 'al-dia', modo: 'sola' }),
+  v('Se instalan solas: lista, espera a que no la uses', { estado: 'lista', version: '0.3.0', notas: NOTAS, taller: 0, modo: 'sola' }),
+  v('Se instalan solas, con un .deb: pide tu contraseña', { estado: 'lista', version: '0.3.0', notas: NOTAS, taller: 0, modo: 'sola', forma: 'con-permiso' }),
+  v('Recién actualizada', { estado: 'al-dia', modo: 'sola', nota: 'Esme se actualizó sola: de la 0.1.1 a la 0.2.0.' }),
   v('Error', { canales: ['estable'], estado: 'error', motivo: 'Tu cuenta no ve el canal beta.' }),
   v('Sin llave de versiones', { canales: ['estable'], estado: 'sin-llave' }),
   v('Sin Faro', { canales: ['estable'], estado: 'sin-faro' }),
@@ -93,7 +97,7 @@ export function PiezaCuenta({ tema }: { tema: 'noche' | 'dia' }) {
           {VERSIONES.map((x) => (
             <figure key={x.titulo} className="m-0 grid content-start gap-2">
               <figcaption className="text-xs text-texto-3">{x.titulo}</figcaption>
-              <TarjetaVersiones e={x.e} edicion={x.titulo === 'Esme Dev' ? DEV : NORMAL} onAccion={nada} onCanal={nada} />
+              <TarjetaVersiones e={x.e} edicion={x.titulo === 'Esme Dev' ? DEV : NORMAL} onAccion={nada} onCanal={nada} onModo={nada} />
             </figure>
           ))}
         </div>
