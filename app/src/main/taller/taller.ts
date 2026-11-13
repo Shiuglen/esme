@@ -36,6 +36,7 @@ import { trazaDe, type Traza } from './traza'
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
 import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
+import { peliculaDe, type Pelicula } from './pelicula'
 import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
 import { declaradas, enjaular, notaDeJaulaSobra } from '../motores/jaula'
@@ -1328,6 +1329,13 @@ export class Taller {
    *  resumen, no los miles de eventos (110.484 en la tarea más larga de este equipo: 22 ms). */
   async traza(id: string): Promise<Traza> {
     return trazaDe(await this.eventos(id))
+  }
+
+  /** La película de una tarea (pelicula.ts): lo que hizo, paso a paso, para verlo otra vez en la hoja. */
+  async pelicula(id: string): Promise<Pelicula> {
+    // quién empezó, dicho como lo ve la persona («Claude · tu suscripción»), igual que los relevos
+    const t = this.registro(id).tarea
+    return peliculaDe(await this.eventos(id), etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre)))
   }
 
   async diff(id: string): Promise<{ texto: string; truncado: boolean }> {
