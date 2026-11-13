@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Lo que Esme pide a macOS con el «hardened runtime» (necesario para notarizar; docs/FIRMA.md).
+     electron-builder lo usa para la app (lo encuentra aquí, en buildResources) y no viaja dentro: electron-builder.yml
+     lo saca de `files`. Los hijos (los ayudantes de Electron y el Python del cerebro) usan entitlements.mac.inherit.plist. -->
+<plist version="1.0">
+  <dict>
+    <!-- V8 compila JavaScript en memoria ejecutable: sin esto, Electron muere al abrir en Apple Silicon. -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <!-- El cerebro carga librerías (.so/.dylib) de Python y sus paquetes; y una firma ad hoc no lleva Team ID. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <!-- La voz: escuchar por el micrófono (renderer/lib/voz.ts). Sin este permiso, el hardened runtime lo niega en silencio. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+  </dict>
+</plist>

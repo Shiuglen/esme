@@ -29,7 +29,12 @@ contextBridge.exposeInMainWorld('daimon', {
     rumboMover: (accion: string, datos: unknown) => ipcRenderer.invoke('mente:rumbo:mover', accion, datos),
     recuerdos: (q: string, limit: number) => ipcRenderer.invoke('mente:recuerdos', q, limit),
     recordar: (query: string, o: unknown) => ipcRenderer.invoke('mente:recordar', query, o),
-    escribir: (texto: string, kind: string) => ipcRenderer.invoke('mente:escribir', texto, kind),
+    escribir: (texto: string, kind: string, o?: unknown) => ipcRenderer.invoke('mente:escribir', texto, kind, o),
+    // Los hechos (daimon/hechos.py): lo que vale hoy, su historia, lo que valía en una fecha y lo que decides.
+    hechos: (o?: unknown) => ipcRenderer.invoke('mente:hechos', o),
+    hechoHistoria: (n: number) => ipcRenderer.invoke('mente:hechos:historia', n),
+    hechosEn: (cuando: string, o?: unknown) => ipcRenderer.invoke('mente:hechos:en', cuando, o),
+    hechoMover: (n: number, accion: string) => ipcRenderer.invoke('mente:hechos:mover', n, accion),
     feedback: (ids: string[], useful: boolean, query: string) => ipcRenderer.invoke('mente:feedback', ids, useful, query),
     olvidar: (id: string) => ipcRenderer.invoke('mente:olvidar', id),
     ingerir: (paths: string[]) => ipcRenderer.invoke('mente:ingerir', paths),
@@ -70,6 +75,23 @@ contextBridge.exposeInMainWorld('daimon', {
   fondo: {
     estado: () => ipcRenderer.invoke('fondo:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('fondo:ajustar', c),
     onCambio: (fn: (e: unknown) => void) => on('fondo:estado', (e) => fn(e)),
+  },
+  // Investigar comprobado (src/main/investigar): cada cita, buscada letra a letra en su fuente; se puede volver a mirar
+  investigar: {
+    empezar: (p: unknown) => ipcRenderer.invoke('investigar:empezar', p), estado: (id: string) => ipcRenderer.invoke('investigar:estado', id),
+    lista: () => ipcRenderer.invoke('investigar:lista'), parar: (id: string) => ipcRenderer.invoke('investigar:parar', id),
+    recomprobar: (id: string) => ipcRenderer.invoke('investigar:recomprobar', id),
+    preferencias: () => ipcRenderer.invoke('investigar:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('investigar:ajustar', c),
+    onProgreso: (fn: (p: unknown) => void) => on('investigar:progreso', (p) => fn(p)), onFin: (fn: (e: unknown) => void) => on('investigar:fin', (e) => fn(e)),
+  },
+  // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
+  puerta: {
+    estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
+    clientes: () => ipcRenderer.invoke('puerta:clientes'), nuevoCliente: (nombre: string) => ipcRenderer.invoke('puerta:nuevo-cliente', nombre),
+    quitarCliente: (id: string) => ipcRenderer.invoke('puerta:quitar-cliente', id),
+    instrucciones: (programa: string, token?: string) => ipcRenderer.invoke('puerta:instrucciones', programa, token),
+    conectar: (programa: string) => ipcRenderer.invoke('puerta:conectar', programa),
+    onCambio: (fn: (e: unknown) => void) => on('puerta:estado', (e) => fn(e)),
   },
   presion: { ahora: () => ipcRenderer.invoke('uso:presion'), parar: (pid: number) => ipcRenderer.invoke('uso:parar', pid) },
   ventana: { plataforma: process.platform, colores: (c: { fondo: string; simbolos: string }) => ipcRenderer.send('ventana:colores', c),
