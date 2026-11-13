@@ -2,9 +2,8 @@
 //
 // Vive aquí (y no en chat.ts) porque necesita el llavero (qué motores tienes con clave) y el catálogo de models.dev
 // (qué modelos hay y qué cuestan). Nunca elige un motor sin clave, y si no hay ninguno utilizable, lo dice.
-import { keys } from '../keys'
 import { catalogoProveedores } from '../ipc-proveedores'
-import { PROVIDERS, type ProviderId } from '../providers'
+import { enchufe } from '../enchufe/instancia'
 import { decidir, type Decision } from './auto'
 import { Aprendizaje } from './niveles'
 import { app } from 'electron'
@@ -43,10 +42,12 @@ const ultimaPeticion = (mensajes: ModelMessage[]): string => {
 }
 
 export async function decidirMotor(o: { mensajes: ModelMessage[]; herramientas?: boolean; fijado?: { proveedor: string; modelo: string } }): Promise<Decision | null> {
-  const motores = PROVIDERS.map((p) => ({ id: p.id as string, local: p.local, hasKey: !!keys.get(p.id as never), modelo: p.defaultModel }))
+  // las conexiones que Esme puede elegir sola: tus claves (de cualquier proveedor del catálogo), tus direcciones y lo
+  // local que hayas encendido para eso. Un servidor local apagado ya no sale elegido (antes, Ollama siempre era candidato)
+  const vista = enchufe().vista().filter((v) => v.automatica)
+  const motores = vista.map((v) => ({ id: v.id, local: false, hasKey: true, ...(v.modeloPorDefecto ? { modelo: v.modeloPorDefecto } : {}) }))
   const catalogo = await catalogoProveedores()
-  // solo los proveedores que la app conoce de verdad: el catálogo trae más de los que la app puede usar
-  const conocidos = new Set(PROVIDERS.map((p) => p.id as string))
+  const conocidos = new Set(vista.map((v) => v.id))
   const d = decidir({
     mensaje: ultimaPeticion(o.mensajes),
     herramientas: o.herramientas,

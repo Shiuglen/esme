@@ -47,13 +47,14 @@ export function claveDeOtro(id: string, clave: string): ProviderId | null {
   return de && de !== id ? de : null
 }
 
-/** null si la clave tiene forma de clave; si no, por qué no, en una frase. */
-export function problemaDeForma(id: string, clave: string): string | null {
+/** null si la clave tiene forma de clave; si no, por qué no, en una frase. Con `deOtro: false` no se mira el prefijo
+ *  (una dirección tuya, como la pasarela de tu empresa, puede aceptar la clave de otro proveedor tal cual). */
+export function problemaDeForma(id: string, clave: string, o: { deOtro?: boolean } = {}): string | null {
   if (!clave) return 'La clave está vacía.'
   if (/[^\x21-\x7e]/.test(clave)) return 'La clave tiene caracteres que no van en una clave (acentos, eñes o símbolos raros): cópiala otra vez desde la página del proveedor.'
   if (clave.length < MIN) return `La clave es demasiado corta (${clave.length} caracteres): parece que no se copió entera.`
   if (clave.length > MAX) return `La clave es demasiado larga (${clave.length} caracteres): parece que se copió algo más que la clave.`
-  const otro = claveDeOtro(id, clave)
+  const otro = o.deOtro === false ? null : claveDeOtro(id, clave)
   if (otro) return `Esa clave parece de ${nombre(otro)}, no de ${nombre(id)}. Pégala en su fila.`
   return null
 }
@@ -114,6 +115,11 @@ export async function probarClave(id: ProviderId, clave: string, f: typeof fetch
 
 export type EstadoGuardado = { estado: EstadoClave; cuando: string }
 
+// Lo que se anota es el estado de la clave de una conexión (nunca la clave): las fijas y las del enchufe universal
+// (md:…, propia:…). Las llaves internas (memoria, equipo, cuenta, herramientas) nunca entran.
+const INTERNAS = new Set(['mente', 'equipo', 'cuenta', 'brave'])
+const esIdDeEstado = (id: string) => /^[a-z0-9][a-z0-9:._-]{0,100}$/.test(id) && !INTERNAS.has(id) && !id.startsWith('mcp:')
+
 export function leerEstados(fichero: string): Record<string, EstadoGuardado> {
   if (!existsSync(fichero)) return {}
   try {
@@ -122,7 +128,7 @@ export function leerEstados(fichero: string): Record<string, EstadoGuardado> {
     const fuera: Record<string, EstadoGuardado> = {}
     for (const [id, v] of Object.entries(d as Record<string, unknown>)) {
       const e = v as Partial<EstadoGuardado> | null
-      if (idDeProveedorConClave(id) && e && (e.estado === 'valida' || e.estado === 'sin-comprobar' || e.estado === 'rechazada') && typeof e.cuando === 'string') fuera[id] = { estado: e.estado, cuando: e.cuando }
+      if (esIdDeEstado(id) && e && (e.estado === 'valida' || e.estado === 'sin-comprobar' || e.estado === 'rechazada') && typeof e.cuando === 'string') fuera[id] = { estado: e.estado, cuando: e.cuando }
     }
     return fuera
   } catch {
@@ -130,7 +136,7 @@ export function leerEstados(fichero: string): Record<string, EstadoGuardado> {
   }
 }
 
-export function anotarEstado(fichero: string, id: ProviderId, estado: EstadoGuardado['estado'] | null, ahora = new Date()) {
+export function anotarEstado(fichero: string, id: string, estado: EstadoGuardado['estado'] | null, ahora = new Date()) {
   const todos = leerEstados(fichero)
   if (estado) todos[id] = { estado, cuando: ahora.toISOString() }
   else delete todos[id]
