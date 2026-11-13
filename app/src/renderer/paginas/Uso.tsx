@@ -11,10 +11,11 @@ import { diasSeguidos, rejillaActividad, releerDelRango } from '../uso/vista'
 import { historiaDeUso } from './historia-uso'
 import { CurvaTaller } from './CurvaTaller'
 import { AdondeSeFue } from './PesoUso'
-import { useMuelle } from '../tinta/movimiento'
 import { diaLegible } from '../lib/cifras'
 import { nombreDeModelo } from '../lib/modelos'
 import { vocablo } from '../lib/vocabulario'
+import { Aviso, Pagina } from '../components/Pagina'
+import { Segmentos } from '../components/Segmentos'
 
 type Rango = 'hoy' | '7' | '30'
 const DIA = 86_400_000
@@ -33,7 +34,6 @@ function Cifra({ etiqueta, children, pie }: { etiqueta: string; children: React.
 }
 
 export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
-  const muelle = useMuelle({ stiffness: 520, damping: 40 })
   const [rango, setRango] = useState<Rango>('30')
   const [resumen, setResumen] = useState<ResumenUso | null>(null)
   const [anual, setAnual] = useState<ResumenUso | null>(null)
@@ -78,24 +78,10 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-[1160px] gap-6 px-10 pt-10 pb-12">
-        <motion.div {...entrada(0)} className="flex flex-wrap items-end justify-between gap-4">
-          <div className="grid max-w-[760px] gap-3">
-            <p className="m-0 text-[13px] text-texto-3">Uso · {rango === 'hoy' ? 'hoy' : `últimos ${rango} días`} · todo se calcula en tu ordenador</p>
-            <h1 className="m-0 font-display text-[clamp(34px,3.6vw,52px)] leading-[1.05] font-normal tracking-[-0.02em] text-texto italic">{historia.titular}</h1>
-            <p className="m-0 text-[16px] text-texto-2">{historia.detalle}</p>
-          </div>
-          <div role="tablist" className="inline-flex gap-0.5 vidrio rounded-3 border p-1">
-            {([['hoy', 'Hoy'], ['7', '7 días'], ['30', '30 días']] as const).map(([id, t]) => (
-              <button key={id} type="button" role="tab" aria-selected={rango === id} onClick={() => setRango(id)}
-                className={cn('relative h-8 rounded-2 px-3.5 text-[13px] font-medium transition-colors', rango === id ? 'text-texto' : 'text-texto-2 hover:text-texto')}>
-                {rango === id && <motion.span layoutId="rango-uso" className="absolute inset-0 rounded-2 bg-s3" transition={muelle} />}
-                <span className="relative">{t}</span>
-              </button>))}
-          </div>
-        </motion.div>
-
-        {web && <p className="m-0 rounded-3 border border-dashed border-linea p-4 text-sm text-texto-3">El registro de uso vive en la app de escritorio. Aquí, en el navegador, solo ves la estructura.</p>}
+      <Pagina ancho="ancho" titulo={historia.titular}
+        entrada={<>{historia.detalle} <span className="text-texto-3">{rango === 'hoy' ? 'Hoy' : `Los últimos ${rango} días`}, calculado en tu ordenador.</span></>}
+        acciones={<Segmentos<typeof rango> id="rango-uso" etiqueta="Qué días" valor={rango} onCambio={setRango} opciones={[{ id: 'hoy', texto: 'Hoy' }, { id: '7', texto: '7 días' }, { id: '30', texto: '30 días' }]} />}>
+        {web && <Aviso tono="info">El registro de uso vive en la app de escritorio. Aquí, en el navegador, solo ves cómo se ordena.</Aviso>}
 
         <motion.div {...entrada(1)} className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2">
           <Cifra etiqueta="Gasto" pie={rango === 'hoy' ? 'hoy' : `últimos ${rango} días`}>{fmtUSD(resumen?.costeUSD ?? 0)}</Cifra>
@@ -177,7 +163,7 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
             </div>
           </motion.section>
         )}
-      </div>
+      </Pagina>
     </div>
   )
 }
