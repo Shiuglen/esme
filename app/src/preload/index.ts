@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('daimon', {
     feedback: (ids: string[], useful: boolean, query: string) => ipcRenderer.invoke('mente:feedback', ids, useful, query),
     olvidar: (id: string) => ipcRenderer.invoke('mente:olvidar', id),
     ingerir: (paths: string[]) => ipcRenderer.invoke('mente:ingerir', paths),
+    historialElegir: () => ipcRenderer.invoke('mente:historial:elegir'),
+    historialTraer: (respuestas: boolean) => ipcRenderer.invoke('mente:historial:traer', respuestas),
     atlas: () => ipcRenderer.invoke('mente:atlas'),
     espejo: (ruta: string, motivo: string) => ipcRenderer.invoke('mente:espejo', ruta, motivo),
     espejoComparar: (ruta: string, contra: string) => ipcRenderer.invoke('mente:espejo:comparar', ruta, contra),

@@ -232,7 +232,7 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     async def forget(req: Request):
         b = await req.json()
         cert = await locked(home.hippo.forget)(b["id"])
-        home.thalamus.bm25 = type(home.thalamus.bm25)(home.hippo.events())
+        await locked(home.reindexa)()
         bus.publish({"type": "forget", "ids": cert["forgotten"]})
         return JSONResponse(cert)
 
@@ -255,6 +255,27 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         added = await locked(lambda: home.ingest(eventos))()
         bus.publish({"type": "ingest-x", "added": added})
         return JSONResponse({"added": added, "memories": len(home.hippo)})
+
+    @mcp.custom_route("/ingest-historial", methods=["POST"])
+    async def ingest_historial(req: Request):
+        """Trae lo que ya saben de ti: la exportación de ChatGPT o de Claude.ai entra en la mente por tandas.
+
+        El cerrojo se suelta entre tanda y tanda, así que la mente sigue contestando mientras absorbe un
+        historial de años; cada tanda avisa por el bus («historial») de cuánto lleva."""
+        from .historial import HistorialInvalido, absorbe_historial
+        b = await req.json()
+        ruta = b.get("ruta")
+        if not isinstance(ruta, str) or not ruta.strip():
+            return JSONResponse({"ok": False, "error": "Falta la ruta de la exportación."}, 400)
+        try:
+            r = await run_in_threadpool(lambda: absorbe_historial(
+                home, ruta.strip(), respuestas=b.get("respuestas", True) is not False, lock=lock,
+                al_avanzar=lambda avance: bus.publish({"type": "historial", **avance})))
+        except HistorialInvalido as e:
+            # el fichero no vale (no existe, no es una exportación…): es una respuesta, no un fallo de la mente
+            return JSONResponse({"ok": False, "error": str(e)})
+        bus.publish({"type": "ingest", "added": r["añadidos"]})
+        return JSONResponse({"ok": True, **r})
 
     @mcp.custom_route("/rea/absorber", methods=["POST"])
     async def rea_absorber(req: Request):

@@ -19,9 +19,18 @@ def tokenize(text: str) -> list[str]:
 
 
 class BM25:
-    def __init__(self, events: list[Event], k1: float = 1.5, b: float = 0.75):
+    def __init__(self, events: list[Event], k1: float = 1.5, b: float = 0.75,
+                 fichas: dict[str, Counter] | None = None):
+        """`fichas`: las palabras ya contadas de cada recuerdo, por id, de un índice anterior (`indice.fichas`).
+
+        El id de un recuerdo vivo sale de su texto y su texto no cambia nunca, así que rehacer el índice tras
+        una ingesta solo cuenta las palabras de lo nuevo. Antes se recontaba la mente entera cada vez: con un
+        historial de ChatGPT dentro (50.000 recuerdos) eso eran segundos en cada «remember». Lo que ya no está
+        vivo se cae de las fichas al rehacer, así que no crecen sin límite."""
         self.events, self.k1, self.b = events, k1, b
-        self.docs = [Counter(tokenize(e.text)) for e in events]
+        viejas = fichas or {}
+        self.docs = [viejas.get(e.id) or Counter(tokenize(e.text)) for e in events]
+        self.fichas = {e.id: d for e, d in zip(events, self.docs)}
         self.lens = [sum(d.values()) for d in self.docs]
         self.avg = (sum(self.lens) / len(self.lens)) if self.lens else 0.0
         df = Counter(w for d in self.docs for w in d)
