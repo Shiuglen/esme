@@ -7,6 +7,7 @@
 // motor puede hacer ahora mismo.
 import { motion } from 'motion/react'
 import { useMuelle } from '../tinta/movimiento'
+import { InvitacionCuenta } from './InvitacionCuenta'
 
 export const PRIMEROS_PASES: { texto: string; pista: string }[] = [
   { texto: '¿Qué sabes de mí? Cuéntame lo que recuerdo y dímelo.', pista: 'tu memoria se abre' },
@@ -35,6 +36,7 @@ export function Bienvenida({ onProbar }: { onProbar(texto: string): void }) {
           </button>
         ))}
       </div>
+      <InvitacionCuenta />
     </motion.div>
   )
 }

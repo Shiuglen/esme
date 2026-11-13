@@ -5,6 +5,7 @@ import type { MotorTaller } from '../../main/ipc-taller'
 import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motores/sesion-acp'
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
+import type { ApiFaro } from './faro'
 import type { EncargoFuera, Historial, Tablero } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
@@ -138,7 +139,7 @@ export type Pilar = { id: string; texto: string; creado: number }
 export type Objetivo = { id: string; texto: string; estado: 'activo' | 'hecho' | 'pausado'; creado: number; cerrado: number | null; pilar: string | null }
 export type Rumbo = { version: 1; pilares: Pilar[]; objetivos: Objetivo[] }
 
-type ElectronApi = {
+type ElectronApi = ApiFaro & {
   brain: { info(): Promise<BrainInfo>; onChange(fn: (i: BrainInfo) => void): () => void }
   mente: {
     agentes(): Promise<AgenteMente[]>; conectar(id: string, si: boolean): Promise<ResultadoTaller>
