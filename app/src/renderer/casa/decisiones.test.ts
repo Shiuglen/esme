@@ -137,6 +137,9 @@ describe('teclaDe', () => {
     expect(teclaDe(pulsa('s'), peligrosa)).toBeNull()
     expect(etiqueta(teclaDe(pulsa('Enter', { shift: true }), peligrosa))).toBe('Permitir')
   })
+  it('una pulsación sin tecla (las manda el autorrelleno del navegador) no hace nada ni rompe', () => {
+    expect(teclaDe(pulsa(undefined as unknown as string), normal)).toBeNull()
+  })
   it('con ⌘/Ctrl/Alt, o ↵ sobre un botón, no hace nada', () => {
     expect(teclaDe(pulsa('s', { mod: true }), normal)).toBeNull()
     expect(teclaDe(pulsa('Enter', { enControl: true }), normal)).toBeNull()

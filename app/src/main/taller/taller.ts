@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { abrirSesionACP, type EventoMotor, type OpcionConfig } from '../motores/sesion-acp'
 import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
-import { aprendizajeDe, CIERRE_APRENDIZAJE, fuenteDeTarea, quitarAprendizaje } from './aprendizaje'
+import { CIERRE_APRENDIZAJE, fuenteDeTarea, leccionDe, quitarAprendizaje } from './aprendizaje'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
 import { SUSCRIPCION } from './suscripcion'
@@ -38,6 +38,7 @@ import { trazaDe, type Traza } from './traza'
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
 import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
+import { peliculaDe, type Pelicula } from './pelicula'
 import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
 import { declaradas, enjaular, notaDeJaulaSobra } from '../motores/jaula'
@@ -463,12 +464,21 @@ export class Taller {
   // motor), y la tarea lo cuenta. Va aparte del turno: la tarea ya está lista y una mente lenta no la retrasa. Si la mente
   // no está o lo rechaza (su sistema inmune excluye lo privado), no se aprende nada y la tarea no lo nota.
   private async aprender(r: Registro, texto: string): Promise<void> {
-    const leccion = aprendizajeDe(texto)
+    const leido = leccionDe(texto)
     const mente = this.mente()
-    if (!leccion || !mente) return
+    if (!leido || !mente) return
     try {
-      const { id, nuevo } = await new ClienteCerebro(mente).escribir(leccion, 'aprendido', fuenteDeTarea(r.tarea.id, r.tarea.motor))
-      if (typeof id === 'string' && id) this.registrar(r, { tipo: 'aprendido', id, texto: leccion, nuevo: nuevo === true })
+      // Con su tema y su carpeta, lo aprendido es un hecho de ese proyecto (daimon/hechos.py): si cambia algo que ya valía,
+      // lo de antes queda en la historia y la tarea lo cuenta (`antes`); si choca con algo que dijiste tú, queda por aclarar.
+      const { id, nuevo, hecho } = await new ClienteCerebro(mente).escribir(leido.leccion, 'aprendido', fuenteDeTarea(r.tarea.id, r.tarea.motor),
+        { ...(leido.tema ? { tema: leido.tema } : {}), carpeta: r.tarea.carpeta })
+      if (typeof id !== 'string' || !id) return
+      const antes = hecho?.estado === 'sustituye' ? (Array.isArray(hecho.antes) ? hecho.antes[0] : hecho.antes) : undefined
+      this.registrar(r, { tipo: 'aprendido', id, texto: leido.leccion, nuevo: nuevo === true, ...(leido.tema ? { tema: leido.tema } : {}),
+        ...(antes ? { antes: antes.slice(0, 300) } : {}), ...(typeof hecho?.hecho === 'number' ? { hecho: hecho.hecho } : {}),
+        // por aclarar: con qué choca, para que la hoja deje elegir (window.daimon.mente.hechoMover: «elegir» o «ambos»)
+        ...(hecho?.estado === 'por-aclarar' ? { aclarar: true as const, ...(typeof hecho.choca_con === 'number'
+          ? { choca: { hecho: hecho.choca_con, ...(hecho.choca_texto ? { texto: hecho.choca_texto.slice(0, 300) } : {}) } } : {}) } : {}) })
     } catch { /* sin mente no se aprende, pero la tarea ya terminó */ }
   }
 
@@ -1338,7 +1348,7 @@ export class Taller {
    *  menos, A fondo y Máximo más, y una memoria de 0 no pide nada. Sin nivel, lo de siempre. */
   private heredarCon(r: Registro, consulta: string) {
     const presupuesto = presupuestoMemoria(memoriaDeConfig(r.config, this.genomaActivo()))
-    return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, presupuesto ? { presupuesto } : {})
+    return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, { ...(presupuesto ? { presupuesto } : {}), carpeta: r.tarea.carpeta })
   }
 
   /** Varios futuros (futuros.ts): el mismo encargo a varias IAs a la vez, cada una en su copia y con la arena
@@ -1412,6 +1422,13 @@ export class Taller {
    *  resumen, no los miles de eventos (110.484 en la tarea más larga de este equipo: 22 ms). */
   async traza(id: string): Promise<Traza> {
     return trazaDe(await this.eventos(id))
+  }
+
+  /** La película de una tarea (pelicula.ts): lo que hizo, paso a paso, para verlo otra vez en la hoja. */
+  async pelicula(id: string): Promise<Pelicula> {
+    // quién empezó, dicho como lo ve la persona («Claude · tu suscripción»), igual que los relevos
+    const t = this.registro(id).tarea
+    return peliculaDe(await this.eventos(id), etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre)))
   }
 
   async diff(id: string): Promise<{ texto: string; truncado: boolean }> {

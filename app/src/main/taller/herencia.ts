@@ -15,30 +15,36 @@ import { recordarConEquipo, type Equipo } from '../equipo/equipo'
 export type Mente = { url: string; token: string }
 /** `primero`: el recuerdo más cercano al encargo, con su fecha y su fuente, para decirle a la persona de qué se acuerda
  *  Esme antes de contestar («Me acuerdo: …», renderer/taller/me-acuerdo.ts). Falta si el contexto es débil o no se lee. */
-export type Recuerdo = { texto: string; tokens: number; ids: string[]; primero?: { texto: string; cuando: string; fuente: string } }
+export type Recuerdo = { texto: string; tokens: number; ids: string[]; primero?: { texto: string; cuando: string; fuente: string }
+  /** Lo que vale hoy de ti y del proyecto, que va delante del resto: cuántos hechos, lo que pesan y cuántos están por aclarar. */
+  nucleo?: { hechos: number; tokens: number; porAclarar: number } }
 
 const MAX_PRIMERO = 400
 // El Tálamo avisa así cuando nada se parece de verdad: entonces no se presume de acordarse de nada concreto.
 const DEBIL = /^\[contexto débil/
 
 /** Lo que la mente sabe del encargo. `null` si no hay nada que heredar. */
-export async function heredar(mente: Mente | null, consulta: string, o: { presupuesto?: number; fetch?: typeof fetch; equipo?: Equipo | null } = {}): Promise<Recuerdo | null> {
+export async function heredar(mente: Mente | null, consulta: string, o: { presupuesto?: number; fetch?: typeof fetch; equipo?: Equipo | null; carpeta?: string | null } = {}): Promise<Recuerdo | null> {
   if (!mente || !consulta.trim()) return null
   try {
     // por la puerta, como todo lo demás: el token y el reloj son de la puerta
     // y si estás en un equipo, también lo que tus compañeros compartieron
     const equipo = o.equipo === undefined ? equipoActivo() : o.equipo
     const cliente = new ClienteCerebro(mente, o.fetch)
-    const j = await recordarConEquipo(cliente, equipo, consulta, { budget: o.presupuesto ?? 0, who: 'taller' })
-    const texto = (j.context ?? '').trim()
+    // con la carpeta (aunque no haya): la mente pone delante lo que vale hoy de ti y de ese proyecto, de este mismo presupuesto
+    const j = await recordarConEquipo(cliente, equipo, consulta, { budget: o.presupuesto ?? 0, who: 'taller', carpeta: o.carpeta ?? null })
+    const contexto = (j.context ?? '').trim()
+    const nucleo = j.nucleo?.texto?.trim() ? j.nucleo : null
+    const texto = [nucleo?.texto.trim(), contexto].filter(Boolean).join('\n\n')
     if (!texto) return null
-    const ids = j.ids ?? []
+    const ids = [...(j.ids ?? []), ...(nucleo?.ids ?? [])]
     // los ids llegan por cercanía: el primero es el que mejor responde al encargo (uno del equipo no está aquí: se calla)
-    const m = ids[0] && !DEBIL.test(texto) ? await cliente.memoria(ids[0]).catch(() => null) : null
+    const m = ids[0] && !DEBIL.test(contexto) ? await cliente.memoria(ids[0]).catch(() => null) : null
     const primero = typeof m?.text === 'string' && m.text.trim()
       ? { texto: m.text.trim().slice(0, MAX_PRIMERO), cuando: String(m.ts ?? ''), fuente: String(m.source ?? '') }
       : null
-    return { texto, tokens: j.tokens ?? 0, ids, ...(primero ? { primero } : {}) }
+    return { texto, tokens: (j.tokens ?? 0) + (nucleo?.tokens ?? 0), ids, ...(primero ? { primero } : {}),
+      ...(nucleo ? { nucleo: { hechos: nucleo.hechos, tokens: nucleo.tokens, porAclarar: nucleo.por_aclarar ?? 0 } } : {}) }
   } catch {
     return null   // sin mente no hay herencia, pero la tarea sigue
   }

@@ -2,7 +2,7 @@
 // invitación ESMEQ- de un solo uso. La invitación lleva la dirección del equipo; al canjearla, el servidor da un token
 // personal que se guarda cifrado en el llavero y no vuelve nunca a la ventana. Se habla con el equipo por la misma
 // puerta que con la mente (`mente/cliente.ts`); el fetch y el llavero se pasan, para poder probarlo sin red.
-import { ClienteCerebro } from '../mente/cliente'
+import { ClienteCerebro, type Recuerdos } from '../mente/cliente'
 
 export type Miembro = { id: string; nombre: string; papel: 'colaborador' | 'lector' | 'dueño' }
 export type Conexion = { url: string; token: string; miembro: Miembro; equipo: string }
@@ -84,7 +84,6 @@ export function salir(guardado: Guardado): EstadoEquipo {
 
 // --- C2: la mente de equipo junto a la tuya -------------------------------------------------------------------------
 
-type Recuerdos = { context: string; tokens: number; ids: string[]; abstained: boolean }
 /** La parte del presupuesto que va al equipo: lo tuyo manda, lo del equipo acompaña. */
 export const PARTE_EQUIPO = 0.35
 const PRESUPUESTO_POR_DEFECTO = 4000
@@ -102,6 +101,7 @@ export function fusionar(tuyo: Recuerdos, delEquipo: Recuerdos | null, nombre: s
     context, tokens: tuyo.tokens + delEquipo.tokens,
     ids: [...tuyo.ids, ...delEquipo.ids.map((i) => `equipo:${i}`)],
     abstained: tuyo.abstained && delEquipo.abstained,
+    ...(tuyo.nucleo ? { nucleo: tuyo.nucleo } : {}),
   }
 }
 
@@ -110,13 +110,15 @@ let caidoHasta = 0
 
 /** Pregunta a tu mente y, si estás en un equipo, también a la suya, sin que un equipo caído te haga esperar. */
 export async function recordarConEquipo(tuya: ClienteCerebro, equipo: Equipo | null, query: string,
-  o: { motor?: string; budget?: number; who?: string } = {}, ahora = Date.now()): Promise<Recuerdos> {
+  o: { motor?: string; budget?: number; who?: string; carpeta?: string | null } = {}, ahora = Date.now()): Promise<Recuerdos> {
   if (!equipo || ahora < caidoHasta) return tuya.recordar(query, o)
   const total = o.budget && o.budget > 0 ? o.budget : PRESUPUESTO_POR_DEFECTO
   const suyo = Math.max(200, Math.round(total * PARTE_EQUIPO))
+  // la carpeta es de tu ordenador: al equipo no se le manda (ni le dice nada, ni tiene por qué saber dónde trabajas)
+  const { carpeta: _carpeta, ...paraElEquipo } = o
   const [a, b] = await Promise.allSettled([
     tuya.recordar(query, { ...o, budget: total - suyo }),
-    equipo.cliente.recordar(query, { ...o, budget: suyo }),
+    equipo.cliente.recordar(query, { ...paraElEquipo, budget: suyo }),
   ])
   if (b.status === 'rejected') caidoHasta = ahora + PAUSA_SI_CAE_MS
   if (a.status === 'rejected') {

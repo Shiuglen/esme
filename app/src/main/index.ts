@@ -13,6 +13,7 @@ import { registerMente } from './mente/ipc'
 import { navegador } from './navegador/ventana'
 import { servirNavegador } from './navegador/servidor'
 import { registerPrueba, registroDeLaPrueba } from './ipc-prueba'
+import { registerInvestigar } from './investigar/ipc'
 import { alCambiarAgenda, alLanzar, alNoEmpezar, aprenderEquipo, cerrar as cerrarTaller, oirTaller, pendienteTaller, registerTaller, revisarAgendaAhora, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos, tareasVivas } from './ipc-taller'
 import { alCerrarVentana } from './segundo-plano'
 import { Fondo, type EstadoFondo } from './fondo/servicio'
@@ -40,12 +41,17 @@ import { AGENTES, conectar as conectarMente, desconectar as desconectarMente, es
 import { listModels, PROVIDERS, type ProviderId } from './providers'
 import { enchufe } from './enchufe/instancia'
 import { registerEnchufe } from './ipc-enchufe'
+import { cerrarPuerta, registerPuerta } from './puerta/ipc'
 import { cerebrosDeAgentes, esAgente } from './router/cerebro'
 import { rutasDe } from './rutas'
 import { carpetaDatosDe, EDICIONES, edicionDe } from './edicion'
 import { registerCuenta } from './cuenta/ipc'
 import { registerActualizar } from './actualizar/ipc'
+import { esperarTurno, tomarRelanzar } from './actualizar/sola'
 import { registerOpiniones } from './opiniones/ipc'
+import { registerFallos } from './fallos/ipc'
+import { anotarFallo } from './fallos/recogida'
+import { deCerebro } from './fallos/fuentes'
 import { prepararPath } from './motores/path-login'
 import { registerSkills } from './skills/ipc'
 import { registerModulos } from './modulos/ipc'
@@ -91,18 +97,25 @@ const brain = new BrainProcess({ python: RUTAS.python, extraPython: RUTAS.extraP
   if (info && !menteViva) void aprenderEquipo().catch(() => {})
   menteViva = info !== null
 }, extraCerebro)
+// Una caída de verdad de la memoria va al informe de fallos, con lo último que dijo (fallos/).
+brain.alCaer = (c) => anotarFallo(deCerebro(c))
 // Lo que la ventana sabe del cerebro: sin el token. `aviso` es lo que cuenta mientras despierta (la descarga de la Lente);
 // `motivo`, por qué no está viva cuando se sabe.
 const estadoDelCerebro = () => ({ url: brain.info?.url ?? null, estado: brain.estado, aviso: brain.aviso, motivo: brain.motivo })
 
 const MAC = process.platform === 'darwin'
 // Abierta sola al encender el ordenador (fondo/arranque.ts): sin ventana, junto al reloj. En macOS no llegan argumentos.
+// O relanzada por una actualización que se instaló sola mientras no había ventana (actualizar/sola.ts): sigue sin ella.
+const RELANZADA = tomarRelanzar(join(app.getPath('userData'), 'actualizar'), Date.now())
 const OCULTA = process.argv.includes(ARG_SEGUNDO_PLANO) || (MAC && (() => { try { return app.getLoginItemSettings().wasOpenedAtLogin } catch { return false } })())
+  || RELANZADA?.oculta === true
 // Una sola Esme: si ya está abierta (por ejemplo, al pulsar otra vez el icono del escritorio), la abierta se trae al frente
 // y la nueva se va. Dos Esmes pelearían por la misma mente (el cerebro rechaza a la segunda).
-const UNICA = app.requestSingleInstanceLock()
+// Recién actualizada, la vieja puede estar aún cerrándose: se espera su turno antes de rendirse (si no, te quedas sin Esme).
+const UNICA = app.requestSingleInstanceLock() || (!!RELANZADA && esperarTurno(() => app.requestSingleInstanceLock(), { maxMs: 15_000 }))
 if (!UNICA) app.quit()
-app.on('second-instance', () => mostrar())
+// (si ya se está cerrando, no: quien llama es la versión nueva esperando su turno tras una actualización)
+app.on('second-instance', () => { if (!saliendo) mostrar() })
 app.on('before-quit', () => { saliendo = true })
 // Los avisos del sistema se guardan hasta que se cierran: si el recolector se lleva el objeto, en algunos escritorios el clic
 // ya no llega.
@@ -231,6 +244,7 @@ function registerIpc() {
   registerCuenta({ edicion: EDICION.id })
   registerActualizar({ edicion: EDICION.id })
   registerOpiniones({ edicion: EDICION.id })
+  registerFallos()
   ipcMain.handle('app:edicion', () => ({ edicion: EDICION.id, nombre: EDICION.nombre, version: app.getVersion(), empaquetada: app.isPackaged }))
   registerUso()
   registerHilos()
@@ -342,10 +356,13 @@ function registerIpc() {
   // la puerta de la mente: el renderer pide por IPC y el proceso principal habla con el cerebro (Python)
   registerMente({ brainInfo: () => brain.info, emitir: (evento) => win?.webContents.send('mente:evento', evento) })
   registerTaller({ brainInfo: () => brain.info })
+  // la puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (solo escucha si la persona la enciende)
+  registerPuerta({ puertoDeSerie: EDICION.puertoMente + 10 })
   registerFondo()
   registerProyectos()
   registerLienzos()
   registerPrueba()
+  registerInvestigar()
   // lo que se lanza solo a su hora se avisa fuera de la ventana si no la estás mirando; al pulsarlo, se abre
   alLanzar((p, tarea) => fondo?.avisar({ tipo: 'programada', tarea, urgente: false, titulo: 'Empezó una tarea programada', cuerpo: p.texto.replace(/\s+/g, ' ').slice(0, 140) }))
   alNoEmpezar((p, motivo) => fondo?.avisar({ tipo: 'programada-fallo', urgente: true, titulo: 'Una tarea programada no pudo empezar', cuerpo: `${motivo} (${p.texto.replace(/\s+/g, ' ').slice(0, 80)})` }))
@@ -419,6 +436,7 @@ app.on('window-all-closed', () => {})
 // macOS: pulsar el icono del Dock con Esme junto al reloj abre la ventana
 app.on('activate', () => mostrar())
 app.on('will-quit', () => {
+  void cerrarPuerta()
   lanzador?.cerrar(); void cerrarHerramientas(); void cierraModulos(); cerrarTaller(porCierre); brain.stop(); ptyHost?.kill()
   mantenerDespierto(false)
 })
