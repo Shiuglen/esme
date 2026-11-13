@@ -2472,7 +2472,7 @@ describe('Taller: la escalera de modelos', () => {
   const MODELOS = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
     { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
   type Resultado = 'pasa' | 'falla' | 'sin-probar'
-  const conModelos = (resultado: (modelo: string) => Resultado, contexto?: number) => {
+  const conModelos = (resultado: (modelo: string) => Resultado, contexto?: number, orden = 'npm test') => {
     const recibidos: { texto: string; modelo: string }[] = []
     const cerrar = vi.fn()
     let modelo = 'default'
@@ -2496,7 +2496,7 @@ describe('Taller: la escalera de modelos', () => {
           o.alEvento({ tipo: 'herramienta', id: `ed${i}`, clase: 'edit', rutas: ['src/a.ts'], estado: 'completed' })
           const r = resultado(modelo)
           if (r !== 'sin-probar') {
-            o.alEvento({ tipo: 'herramienta', id: `t${i}`, clase: 'execute', titulo: 'npm test', orden: 'npm test', estado: 'in_progress' })
+            o.alEvento({ tipo: 'herramienta', id: `t${i}`, clase: 'execute', titulo: orden, orden, estado: 'in_progress' })
             o.alEvento({ tipo: 'herramienta', id: `t${i}`, clase: 'execute', estado: r === 'pasa' ? 'completed' : 'failed' })
           }
           o.alEvento({ tipo: 'texto', texto: `Hecho con ${modelo}.` })
@@ -2648,6 +2648,117 @@ describe('Taller: la escalera de modelos', () => {
     expect(s.recibidos.map((x) => x.modelo)).toEqual(['sonnet'])
     expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'escalera')).toMatchObject({ texto: expect.stringContaining('con Haiku la comprobación falló 5 de las últimas 6 veces') })
     expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))['agente:falso|haiku']).toMatchObject({ saltos: 1 })
+  })
+
+  // Medido en el banco (resultados/2026-11-12-escalera.md): Opus cortó la salida con `| tail` en 9 de 9 tareas. Lo que el
+  // recibo no sabe, Esme lo vuelve a correr ella misma en la copia (recomprobar.ts) y lee su código de salida.
+  describe('Esme vuelve a correr la comprobación que el motor tapó', () => {
+    const TAPADA = 'cd app && npm test 2>&1 | tail -5'
+    type Correr = NonNullable<ConstructorParameters<typeof Taller>[0]['correrComprobacion']>
+    const correrCon = (...rs: Awaited<ReturnType<Correr>>[]) => {
+      let n = 0
+      return vi.fn<Correr>(async () => rs[Math.min(n++, rs.length - 1)])
+    }
+    // una comprobación que no acaba sola: solo la para quien tira de la señal
+    const sinFin = () => vi.fn<Correr>((_dir, _orden, o) => new Promise((acabar) => {
+      if (o.senal?.aborted) acabar({ ok: null, motivo: 'parada' })
+      o.senal?.addEventListener('abort', () => acabar({ ok: null, motivo: 'parada' }))
+    }))
+    const recibos = async (id: string) => (await t!.eventos(id)).filter((e) => e.tipo === 'recibo') as unknown as { estado: string; frase: string; prueba?: string }[]
+
+    it('la vuelve a correr en la copia, sin lo que tapaba su final y con el entorno de la jaula, y el recibo lee su código', async () => {
+      const s = conModelos(() => 'pasa', undefined, TAPADA)
+      const correr = correrCon({ ok: true, ms: 40 })
+      const tarea = crear(s.abrir, codigo(), { ...conPruebas, correrComprobacion: correr }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await esperar(tarea.id, 'lista')
+      expect(correr).toHaveBeenCalledTimes(1)
+      const [donde, orden, o] = correr.mock.calls[0]
+      expect(donde).toBe(join(dir, 'copias', tarea.id))
+      expect(orden).toBe('cd app && npm test')
+      expect(o).toMatchObject({ env: { PATH: '/usr/bin', HOME: '/home/prueba' }, permitidas: [] })
+      expect(await recibos(tarea.id)).toEqual([{ tipo: 'recibo', estado: 'verificado', prueba: 'cd app && npm test',
+        frase: 'Esme volvió a correr «cd app && npm test» en la copia al acabar: pasó.', ts: expect.any(Number) }])
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+      expect(t!.lista()[0]).toMatchObject({ estado: 'lista', recibo: { estado: 'verificado' } })
+      expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))).toMatchObject({ 'agente:falso|haiku': { pasa: 1, falla: 0 } })
+    })
+
+    it('si al volver a correrla falla, la escalera sube con ese fallo, y lo de arriba también se comprueba', async () => {
+      const s = conModelos(() => 'pasa', undefined, TAPADA)
+      const correr = correrCon({ ok: false, codigo: 1 }, { ok: true })
+      const tarea = crear(s.abrir, codigo(), { ...conPruebas, correrComprobacion: correr }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await turnos(tarea.id, 2)
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+      expect(s.recibidos[1].texto).toContain('La última comprobación falló («cd app && npm test»)')
+      expect(correr).toHaveBeenCalledTimes(2)
+      expect((await recibos(tarea.id)).map((e) => [e.estado, e.frase])).toEqual([
+        ['falla', 'Esme volvió a correr «cd app && npm test» en la copia al acabar: falló (código 1).'],
+        ['verificado', 'Esme volvió a correr «cd app && npm test» en la copia al acabar: pasó.']])
+      expect(estados().filter((x) => x === 'lista')).toHaveLength(1)
+    })
+
+    it('si el recibo ya lo sabe, no corre nada: ni lo que pasó ni lo que falló a la vista', async () => {
+      for (const r of ['pasa', 'falla'] as const) {
+        const s = conModelos((m) => (m === 'haiku' ? r : 'pasa'))
+        const correr = correrCon({ ok: true })
+        const tarea = crear(s.abrir, codigo(), { ...conPruebas, correrComprobacion: correr }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+        await turnos(tarea.id, r === 'pasa' ? 1 : 2)
+        expect(correr).not.toHaveBeenCalled()
+        t!.cerrarTodo(); t = null
+      }
+    })
+
+    it('si no llega a saberlo (no acaba a tiempo, o la orden no existe aquí), el recibo se queda como estaba y no sube', async () => {
+      for (const motivo of ['tiempo', 'no-corre'] as const) {
+        emisiones = []
+        const s = conModelos(() => 'pasa', undefined, TAPADA)
+        const correr = correrCon({ ok: null, motivo })
+        const tarea = crear(s.abrir, codigo(), { ...conPruebas, correrComprobacion: correr }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+        await esperar(tarea.id, 'lista')
+        expect(correr).toHaveBeenCalledTimes(1)
+        expect((await recibos(tarea.id)).map((e) => e.estado)).toEqual(['sin-pruebas'])
+        expect((await recibos(tarea.id))[0].frase).toContain('cortó su salida')
+        expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+        t!.cerrarTodo(); t = null
+      }
+    })
+
+    it('parar mientras Esme comprueba la para a ella también, y no sube de peldaño', async () => {
+      const s = conModelos(() => 'pasa', undefined, TAPADA)
+      const correr = sinFin()
+      const tarea = crear(s.abrir, codigo(), { ...conPruebas, correrComprobacion: correr }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await vi.waitFor(() => expect(correr).toHaveBeenCalledTimes(1))
+      expect(t!.lista()[0].estado).toBe('trabajando')   // mientras comprueba, la tarea no está lista
+      await t!.parar(tarea.id)
+      await esperar(tarea.id, 'lista')   // el turno del motor acabó: lo que hizo está para verlo
+      expect(correr.mock.calls[0][2].senal?.aborted).toBe(true)
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+      expect((await recibos(tarea.id)).map((e) => e.estado)).toEqual(['sin-pruebas'])
+    })
+
+    it('al cerrar Esme no se queda una comprobación suelta corriendo', async () => {
+      const s = conModelos(() => 'pasa', undefined, TAPADA)
+      const correr = sinFin()
+      crear(s.abrir, codigo(), { ...conPruebas, correrComprobacion: correr }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await vi.waitFor(() => expect(correr).toHaveBeenCalledTimes(1))
+      t!.cerrarTodo()
+      expect(correr.mock.calls[0][2].senal?.aborted).toBe(true)
+    })
+
+    it('también cuando el motor tocó ficheros después de su última comprobación', async () => {
+      const abrir = vi.fn<AbrirSesion>(async (o) => ({ cancelar: vi.fn(async () => {}), cerrar: vi.fn(), configurar: vi.fn(async () => {}),
+        preguntar: async () => {
+          o.alEvento({ tipo: 'herramienta', id: 't', clase: 'execute', titulo: 'npm test', orden: 'npm test', estado: 'in_progress' })
+          o.alEvento({ tipo: 'herramienta', id: 't', clase: 'execute', estado: 'completed' })
+          o.alEvento({ tipo: 'herramienta', id: 'e', clase: 'edit', rutas: ['src/a.ts'], estado: 'completed' })
+          return 'end_turn'
+        } } satisfies SesionMotor))
+      const correr = correrCon({ ok: false, codigo: 2 })
+      const tarea = crear(abrir, codigo(), { correrComprobacion: correr }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await esperar(tarea.id, 'lista')
+      expect(correr.mock.calls[0][1]).toBe('npm test')
+      expect(await recibos(tarea.id)).toMatchObject([{ estado: 'falla', frase: 'Esme volvió a correr «npm test» en la copia al acabar: falló (código 2).' }])
+    })
   })
 
   it('en una arena no hay escalera: se comparan motores con el modelo que se les dio', async () => {

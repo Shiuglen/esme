@@ -21,6 +21,7 @@ import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, 
   type Historial, type Inicio, type Subida } from './escalera'
 import { hayComprobacion } from './comprobable'
 import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
+import { correrComprobacion, ordenParaRecomprobar, trasRecomprobar } from './recomprobar'
 import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
 import type { Lectura } from '../conexiones/ventanas'
 import { etiqueta, proveedorDe, type Proveedor } from '../motores/proveedor-persona'
@@ -142,6 +143,8 @@ type Registro = {
   // turno cuando la comprobación falló con el peldaño de abajo. `subidaEnFrio`: esa subida sigue en una conversación nueva,
   // porque la caché es de cada modelo y reescribir la de abajo entera costaba más que una nota (relevo-contexto.ts).
   comprobable?: boolean; subida?: Extract<Subida, { accion: 'subir' }>; subidaEnFrio?: { de: string; contexto: number }
+  // La comprobación que Esme corre ella misma al acabar el turno (recomprobar.ts), para pararla si paras la tarea.
+  comprobando?: AbortController
 }
 
 /** Las opciones que son del Taller: «Relevo» (la conversación), «Proveedor» (quién trabaja) y «Elección de modelo» (la
@@ -206,6 +209,7 @@ export class Taller {
   private cerrado = false
   private readonly entorno: () => Record<string, string | undefined>
   private readonly comprobable: (dir: string) => Promise<boolean>
+  private readonly correrComprobacion: typeof correrComprobacion
   private historial?: Historial   // lo que cada peldaño lleva demostrado (escalera.json): se lee la primera vez que hace falta
 
   constructor(o: { dir: string; emitir(canal: 'cambio' | 'evento' | 'quitada', dato: unknown): void
@@ -221,7 +225,9 @@ export class Taller {
     /** El entorno del que la jaula parte (por defecto, el del proceso). Las pruebas lo fijan para no depender de la máquina. */
     entorno?: () => Record<string, string | undefined>
     /** ¿La carpeta trae con qué comprobar un cambio? (comprobable.ts). Las pruebas lo fijan. */
-    comprobable?: (dir: string) => Promise<boolean> }) {
+    comprobable?: (dir: string) => Promise<boolean>
+    /** Corre la comprobación que Esme repite al acabar un turno (recomprobar.ts). Las pruebas lo fijan. */
+    correrComprobacion?: typeof correrComprobacion }) {
     this.dir = o.dir
     this.dirCopias = join(o.dir, 'copias')
     this.emitir = o.emitir
@@ -242,6 +248,7 @@ export class Taller {
     this.plazoConsejo = o.plazoConsejoMs ?? 6 * 60_000   // cuánto espera el consejo a cada revisor
     this.entorno = o.entorno ?? (() => process.env)
     this.comprobable = o.comprobable ?? hayComprobacion
+    this.correrComprobacion = o.correrComprobacion ?? correrComprobacion
   }
 
   /** El vigilante: una tarea cuyo motor no da señales desde hace media hora tiene el motor muerto.
@@ -641,6 +648,20 @@ export class Taller {
     return { inicio, texto: avisoDeInicio(inicio, historial, proveedor) }
   }
 
+  /** Esme vuelve a correr en la copia la comprobación cuyo final el motor tapó (recomprobar.ts). Si no llega a saber nada
+   *  (no acaba a tiempo, la orden no existe aquí o la paras), el recibo se queda como estaba. */
+  private async recomprobar(r: Registro): Promise<void> {
+    const t = r.tarea
+    const orden = t.copia ? ordenParaRecomprobar(t.comprobacion ?? SIN_COMPROBAR) : null
+    if (!orden) return
+    const parada = new AbortController()
+    r.comprobando = parada
+    try {
+      const res = await this.correrComprobacion(dondeTrabaja(t.copia!), orden, { env: this.entorno(), permitidas: declaradas(r.config?.credenciales), senal: parada.signal })
+      t.comprobacion = trasRecomprobar(t.comprobacion ?? SIN_COMPROBAR, orden, res)
+    } catch { /* sin comprobar: el recibo dice lo que el motor enseñó */ } finally { r.comprobando = undefined }
+  }
+
   /** El recibo del turno que acaba, y lo que la escalera hace con él: anotar cómo le fue al peldaño y, si la comprobación
    *  falló, dejar preparada la subida al siguiente. */
   private cerrarRecibo(r: Registro, antes: Comprobacion['prueba'], cambios: Cambios | null): void {
@@ -835,6 +856,7 @@ export class Taller {
   private async cortar(r: Registro): Promise<void> {
     if (!ACTIVAS.includes(r.tarea.estado)) return
     r.cancelado = true
+    r.comprobando?.abort()
     this.responder(r.tarea.id, 'cancelar')
     await r.sesion?.cancelar().catch(() => undefined)
   }
@@ -1153,6 +1175,7 @@ export class Taller {
     this.pararVigilante()
     for (const r of this.registros.values()) {
       if (r.temporizador) clearTimeout(r.temporizador)
+      r.comprobando?.abort()   // la comprobación de Esme corre en su propio grupo: sin esto, sobrevive a la app
       r.sesion?.cerrar()
     }
     this.escribirTareas()
@@ -1415,6 +1438,10 @@ export class Taller {
         t.estado = 'error'; t.error = noTermino(r.denegados)
         this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       } else {
+        // Lo que el recibo del motor no sabe (cortó la salida, o tocó ficheros después), Esme lo comprueba ella misma en la
+        // copia, con la tarea aún trabajando: así la escalera y tú leéis un código de salida, no lo que el motor enseñó.
+        if (motivo === 'end_turn' && !r.cancelado) await this.recomprobar(r)
+        if (r.descartada || this.cerrado) return
         // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
         t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'
         // el recibo de lo que acaba: con la comprobación fallada en un peldaño de la escalera, sigue el de arriba (y la

@@ -15,7 +15,8 @@ import type { EventoMotor } from '../motores/sesion-acp'
 
 /** Lo mínimo para el recibo. Se actualiza evento a evento y se guarda con la tarea (sobrevive al reinicio).
  *  `ok`: true pasó, false falló, null no se sabe (cortó la salida y lo que quedó no lo dice). */
-export type Comprobacion = { prueba?: { comando: string; ok: boolean | null }; editoDespues: boolean; enCurso?: Record<string, string> }
+export type Comprobacion = { prueba?: { comando: string; ok: boolean | null; porEsme?: true; codigo?: number }; editoDespues: boolean; enCurso?: Record<string, string> }
+// `porEsme`: la corrió Esme al acabar el turno, no el motor (recomprobar.ts); `codigo`, el código con que falló.
 export const SIN_COMPROBAR: Comprobacion = Object.freeze({ editoDespues: false }) as Comprobacion
 
 export type EstadoRecibo = 'verificado' | 'falla' | 'sin-pruebas' | 'texto' | 'sin-cambios'
@@ -39,7 +40,7 @@ const CORREDORES = [
 ]
 
 /** Los tramos de una orden y lo que los une: `cd app && npm test | tail` son dos tramos, y el segundo va por una tubería. */
-function tramos(comando: string): { texto: string; sigue: string }[] {
+export function tramos(comando: string): { texto: string; sigue: string }[] {
   const out: { texto: string; sigue: string }[] = []
   let resto = comando
   for (;;) {
@@ -57,7 +58,7 @@ const primeraOrden = (tramo: string): string => {
   }
   return ''
 }
-const lanza = (tramo: string): boolean => !MIRA.test(primeraOrden(tramo)) && CORREDORES.some((r) => r.test(tramo))
+export const lanza = (tramo: string): boolean => !MIRA.test(primeraOrden(tramo)) && CORREDORES.some((r) => r.test(tramo))
 // una tubería de verdad: `|` suelta, no `||` (que ya partió el tramo) ni `2>&1`
 const conTuberia = (tramo: string): boolean => /(^|[^|>&])\|(?!\|)/.test(tramo)
 
@@ -147,6 +148,9 @@ export function reciboDe(ev: Comprobacion, cambios: { ficheros: number; lista?: 
     if (ficheros > 0) return { estado: 'sin-pruebas', frase: `Cambió ${ficherosEn(ficheros)} y no corrió ninguna comprobación: nadie ha visto que funcione.` }
     return { estado: 'sin-cambios', frase: 'No cambió ningún fichero.' }
   }
+  if (p.porEsme && p.ok !== null) return p.ok
+    ? { estado: 'verificado', frase: `Esme volvió a correr «${p.comando}» en la copia al acabar: pasó.`, prueba: p.comando }
+    : { estado: 'falla', frase: `Esme volvió a correr «${p.comando}» en la copia al acabar: falló${p.codigo ? ` (código ${p.codigo})` : ''}.`, prueba: p.comando }
   if (ev.editoDespues) return { estado: 'sin-pruebas', frase: `Tocó ficheros después de su última comprobación («${p.comando}»): lo último no está comprobado.`, prueba: p.comando }
   if (p.ok === null) return { estado: 'sin-pruebas', frase: `Corrió «${p.comando}» pero cortó su salida: no se sabe si pasó.`, prueba: p.comando }
   if (!p.ok) return { estado: 'falla', frase: `Su última comprobación falló: «${p.comando}».`, prueba: p.comando }
