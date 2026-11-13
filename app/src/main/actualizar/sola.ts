@@ -105,8 +105,9 @@ export type AlArrancar =
   | { que: 'actualizada'; de: string; a: string; notas: string }
   | { que: 'no-se-instalo'; a: string }
 
-/** Lo que dice hecha.json al arrancar esta versión. Avisa una sola vez; el fichero se queda 24 h para el informe de
- *  fallos y luego se borra. */
+/** Lo que dice hecha.json al arrancar esta versión. Avisa una sola vez, la primera que arranca la nueva (aunque sea
+ *  días después de instalarse al salir): desde ese momento el fichero se queda 24 h, con `cuando` puesto a ese primer
+ *  arranque, para que el informe de fallos marque lo que falle recién actualizada. Luego se borra. */
 export function leerAlArrancar(carpeta: string, version: string, ahora: number): AlArrancar {
   const fichero = join(carpeta, 'hecha.json')
   const h = leer<Hecha>(fichero)
@@ -118,9 +119,8 @@ export function leerAlArrancar(carpeta: string, version: string, ahora: number):
     rmSync(fichero, { force: true })
     return h.de === version && !vieja ? { que: 'no-se-instalo', a: h.a } : { que: 'nada' }
   }
-  if (vieja) { rmSync(fichero, { force: true }); return { que: 'nada' } }
-  if (h.avisada) return { que: 'nada' }
-  try { escribir(fichero, { ...h, avisada: true }) } catch { /* el aviso podrá repetirse: mejor que perderlo */ }
+  if (h.avisada) { if (vieja) rmSync(fichero, { force: true }); return { que: 'nada' } }
+  try { escribir(fichero, { ...h, cuando: new Date(ahora).toISOString(), avisada: true }) } catch { /* el aviso podrá repetirse: mejor que perderlo */ }
   return { que: 'actualizada', de: h.de, a: h.a, notas: typeof h.notas === 'string' ? h.notas : '' }
 }
 
@@ -137,4 +137,17 @@ export function tomarRelanzar(carpeta: string, ahora: number): { oculta: boolean
   const cuando = Date.parse(String(r.cuando))
   if (!Number.isFinite(cuando) || ahora - cuando > VIGENCIA_RELANZAR_MS || ahora < cuando - 60_000) return null
   return { oculta: r.oculta === true }
+}
+
+/** Una Esme relanzada por una actualización puede arrancar antes de que la vieja termine de cerrarse (la AppImage nueva
+ *  se lanza justo antes de salir), y entonces no consigue ser la única. En vez de rendirse y dejarte sin Esme, espera su
+ *  turno un rato. `pedir` es `app.requestSingleInstanceLock`. Bloquea el arranque a propósito: aún no hay ventana. */
+export function esperarTurno(pedir: () => boolean, o: { maxMs: number; pasoMs?: number; dormir?: (ms: number) => void }): boolean {
+  const paso = o.pasoMs ?? 250
+  const dormir = o.dormir ?? ((ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) })
+  for (let esperado = 0; esperado < o.maxMs; esperado += paso) {
+    dormir(paso)
+    if (pedir()) return true
+  }
+  return false
 }
