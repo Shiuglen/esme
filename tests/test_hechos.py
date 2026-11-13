@@ -362,3 +362,35 @@ def test_el_pack_de_arranque_trae_lo_que_vale_hoy(tmp_path):
     # lo de otro proyecto puede servir, pero llega diciendo de dónde es: nunca como si valiera aquí
     assert "· de otro] En el otro proyecto se usa yarn" in pack
     assert "[lo que sé hoy]" not in pack_de_arranque(_home(tmp_path / "vacia"), "lo que sea")
+
+
+def test_lo_olvidado_no_vuelve_aunque_olviden_despues_a_quien_lo_sustituyo(tmp_path):
+    """Defensa del olvido certificado: aunque alguien olvidara el viejo sin avisar a los hechos, no reaparece vacío."""
+    h = _home(tmp_path)
+    hs = h.hechos
+    a = _guarda(h, "La clave de pruebas era azul")
+    hs.apunta(a, tema="clave de pruebas")
+    b = _guarda(h, "La clave de pruebas es verde")
+    assert hs.apunta(b, tema="clave de pruebas")["estado"] == "sustituye"
+    h.hippo.forget(a)                               # olvidado por abajo, sin pasar por home.olvida
+    assert h.olvida(b)["vuelven"] == []
+    assert hs.vigentes() == [] and h.hippo.texto(a) is None
+    assert "clave de pruebas" not in hs.nucleo()["texto"]
+
+
+def test_el_nucleo_sale_del_mismo_presupuesto_y_no_se_suma(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    for i in range(12):
+        hs.apunta(_guarda(h, f"Regla {i} del proyecto: el despliegue número {i} pasa por la cola con revisión"), tema=f"regla {i}", ambito="/p/uno")
+    for i in range(60):
+        _guarda(h, f"Nota {i} del despliegue: la cola tardó {i} minutos y la revisión del despliegue fue larga y con detalle")
+    presupuesto = 400
+    nucleo, _texto, usados, ids = hs.contexto("cómo va el despliegue por la cola", presupuesto, "/p/uno")
+    assert nucleo["tokens"] > 0 and usados > 0
+    assert nucleo["tokens"] <= presupuesto // 4                       # nunca más de un cuarto
+    assert nucleo["tokens"] + usados <= presupuesto                  # y entre los dos no pasan de lo pedido
+    assert not set(ids) & set(nucleo["ids"])
+    # sin núcleo (lo que pide el `recall` del MCP a mitad de tarea), todo el presupuesto es del contexto
+    vacio, _t, solo, _i = hs.contexto("cómo va el despliegue por la cola", presupuesto, "/p/uno", con_nucleo=False)
+    assert vacio["tokens"] == 0 and usados < solo <= presupuesto
