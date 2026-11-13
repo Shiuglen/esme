@@ -1,5 +1,6 @@
 // Canales IPC del Taller: motores detectados, tareas, permisos, diff y eventos en vivo hacia las ventanas.
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { capacidadesParaMotor } from './capacidades/ipc'
 import { mcpDeEsme } from './mente/cliente'
 import { equipoActivo } from './equipo/activo'
 import { vigiaTablero } from './equipo/equipo'
@@ -152,6 +153,8 @@ const depsPropio: DepsPropio = {
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
   herramientasExtra: () => herramientasDeTareas(),   // investigar, solo si la encendiste (investigar/ipc.ts)
+}
+  capacidades: capacidadesParaMotor,   // buscar_capacidad y usar_capacidad, si hay algo tuyo encendido
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
 const SIN_PROVEEDOR = `Esme aún no tiene con qué trabajar: pega una clave en ${DONDE_CLAVES} (con una de OpenRouter hay modelos gratis).`
