@@ -35,6 +35,9 @@ import { ESTADO, formaDicha, formasDichas, leidaDicha, nombreDe, nombreVentana, 
 export type Destino = { via: 'programa'; motores: readonly string[]; proveedor: string; nombre: string } | { via: 'clave'; clave: string; nombre: string }
 /** Lo que pinta el formulario de conectar: lo pone quien usa el panel (Ajustes), con las piezas que ya existen. */
 export type Conectar = (d: Destino, alTerminar: () => void) => React.ReactNode
+/** Lo que va debajo de lo conectado en Ajustes (lo de este ordenador y el buscador de todas las IAs): sin él, la lista
+ *  corta de siempre. */
+export type Anadir = (tarjetas: readonly Tarjeta[], alTerminar: () => void) => React.ReactNode
 
 // la señal que acompaña al color: quien no distingue el ámbar del rojo lee el icono
 const SENAL = { lista: Check, 'sin-cuota': Clock, entrar: KeyRound, rechazada: X, 'sin-comprobar': CircleDashed, 'sin-conectar': CircleDashed } as const
@@ -48,7 +51,7 @@ const destinoDe = (t: Tarjeta, c: Conexion): Destino => (c.via === 'clave'
 
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-function Losa({ t, px = 34, icono = 18 }: { t: Tarjeta; px?: number; icono?: number }) {
+export function Losa({ t, px = 34, icono = 18 }: { t: Tarjeta; px?: number; icono?: number }) {
   return <span className="grid shrink-0 place-items-center rounded-full bg-s2" style={{ width: px, height: px }}><IconoProveedor de={t.id} nombre={t.nombre} px={icono} /></span>
 }
 
@@ -157,7 +160,7 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
 }
 
 /** Un proveedor que falta, en la lista: su icono, su nombre y con qué entra. */
-function Opcion({ t, alElegir }: { t: Tarjeta; alElegir(id: string): void }) {
+export function Opcion({ t, alElegir }: { t: Tarjeta; alElegir(id: string): void }) {
   const programa = t.puertas.find((p) => p.via === 'programa' && p.estado === 'abierta')
   const con = programa?.planes ?? (t.conexiones.length ? formasDichas(t.conexiones.map((c) => c.forma)) : 'todavía no')
   return (
@@ -170,7 +173,7 @@ function Opcion({ t, alElegir }: { t: Tarjeta; alElegir(id: string): void }) {
 }
 
 /** Conectar el proveedor elegido: con qué (si admite las dos formas), el formulario que toca y lo que su proveedor permite. */
-function ConectarTarjeta({ t, volver, conectar, alTerminar }: { t: Tarjeta; volver(): void; conectar?: Conectar; alTerminar(): void }) {
+export function ConectarTarjeta({ t, volver, conectar, alTerminar }: { t: Tarjeta; volver(): void; conectar?: Conectar; alTerminar(): void }) {
   const [via, setVia] = useState<Conexion['via'] | null>(t.conexiones.length === 1 ? t.conexiones[0].via : null)
   const c = t.conexiones.find((x) => x.via === via) ?? null
   const programa = t.puertas.find((p) => p.via === 'programa' && p.estado === 'abierta')
@@ -255,7 +258,7 @@ function Sumar({ tarjetas, compacto, conectar, alTerminar }: { tarjetas: readonl
 
 /** El panel, puro: lo pinta igual la app y el laboratorio. `compacto` es el de la bienvenida: sin cabecera, lo que falta
  *  por conectar con lo más pagado primero, y lo ya conectado solo si lo hay. */
-export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = () => {}, compacto = false }: { tarjetas: readonly Tarjeta[]; ahora: number; zona?: string; conectar?: Conectar; alTerminar?(): void; compacto?: boolean }) {
+export function PanelConexiones({ tarjetas, ahora, zona, conectar, anadir, alTerminar = () => {}, compacto = false }: { tarjetas: readonly Tarjeta[]; ahora: number; zona?: string; conectar?: Conectar; anadir?: Anadir; alTerminar?(): void; compacto?: boolean }) {
   const id = useId()
   const r = resumen(tarjetas)
   const todas = filas(tarjetas), grupos = enGrupos(todas)
@@ -288,7 +291,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, alTerminar = 
                 </motion.section>))}
             </div>
           </LayoutGroup>)}
-        <Sumar tarjetas={tarjetas} compacto={compacto} conectar={conectar} alTerminar={alTerminar} />
+        {anadir && !compacto ? anadir(tarjetas, alTerminar) : <Sumar tarjetas={tarjetas} compacto={compacto} conectar={conectar} alTerminar={alTerminar} />}
       </section>
     </MotionConfig>
   )
@@ -308,7 +311,7 @@ function Esperando({ compacto }: { compacto: boolean }) {
 }
 
 /** El panel con los datos de verdad: se recarga cuando un programa dice algo de tu plan, cuando cambia lo instalado y al volver a la ventana. */
-export function Conexiones({ conectar, alCambiar, compacto = false }: { conectar?: Conectar; alCambiar?(): void; compacto?: boolean }) {
+export function Conexiones({ conectar, anadir, alCambiar, compacto = false }: { conectar?: Conectar; anadir?: Anadir; alCambiar?(): void; compacto?: boolean }) {
   const [tarjetas, setTarjetas] = useState<Tarjeta[] | null>(null)
   const [ahora, setAhora] = useState(() => Date.now())
   const cargar = useCallback(() => { void bridge.conexiones.lista().then((t) => { setTarjetas(t); setAhora(Date.now()) }).catch(() => setTarjetas([])) }, [])
@@ -325,5 +328,5 @@ export function Conexiones({ conectar, alCambiar, compacto = false }: { conectar
   const alTerminar = useCallback(() => { void bridge.conexiones.refrescar().then(cargar); alCambiar?.() }, [cargar, alCambiar])
   if (tarjetas === null) return <Esperando compacto={compacto} />
   if (!tarjetas.length) return <p className={cn('m-0 text-sm text-texto-3', !compacto && 'p-6')}>Tus conexiones se ven en la app de escritorio.</p>
-  return <PanelConexiones tarjetas={tarjetas} ahora={ahora} conectar={conectar} alTerminar={alTerminar} compacto={compacto} />
+  return <PanelConexiones tarjetas={tarjetas} ahora={ahora} conectar={conectar} anadir={anadir} alTerminar={alTerminar} compacto={compacto} />
 }

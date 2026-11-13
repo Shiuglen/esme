@@ -1,4 +1,6 @@
 import type { Conexion, EstadoConexion, Tarjeta } from '../../main/conexiones/componer'
+import type { Resultado as ResultadoEnchufe, VistaConexion } from '../../main/enchufe/servicio'
+import type { Deteccion } from '../../main/enchufe/detectar'
 import type { ModeloCatalogo } from '../../main/catalogo/modelsdev'
 import type { MotorACP } from '../../main/motores/acp-motores'
 import type { MotorTaller } from '../../main/ipc-taller'
@@ -228,6 +230,14 @@ type ElectronApi = ApiFaro & {
   }
   motores: { detectar(): Promise<MotorDetectado[]> }
   conexiones: { lista(): Promise<Tarjeta[]>; refrescar(): Promise<void>; onCambio(fn: () => void): () => void }
+  enchufe: {
+    lista(): Promise<VistaConexion[]>
+    conectar(o: { id: string; clave?: string; campos?: Record<string, string> }): Promise<ResultadoEnchufe<{ estado?: 'valida' | 'sin-comprobar'; detalle: string }>>
+    desconectar(id: string): Promise<ResultadoEnchufe>; automatica(id: string, si: boolean): Promise<ResultadoEnchufe>
+    detectar(url: string, clave?: string): Promise<Deteccion>
+    anadir(o: { url: string; nombre?: string; clave?: string; dialecto?: string }): Promise<ResultadoEnchufe<{ conexion: VistaConexion; deteccion?: Deteccion }>>
+    quitar(id: string): Promise<ResultadoEnchufe>; locales(refrescar?: boolean): Promise<VistaConexion[]>
+  }
   plantilla: {
     proponer(prompt: string, modelo?: string): Promise<{ ok: true; texto: string } | { ok: false; error: string }>
     lista(): Promise<{ ok: true; lista: { id: string; plantilla: unknown }[] } | { ok: false; error: string }>
@@ -567,6 +577,27 @@ export const bridge = {
     lista: async (): Promise<Tarjeta[]> => (isElectron() ? window.daimon!.conexiones.lista() : []),
     refrescar: async (): Promise<void> => { if (isElectron()) await window.daimon!.conexiones.refrescar() },
     onCambio: (fn: () => void): (() => void) => (isElectron() ? window.daimon!.conexiones.onCambio(fn) : () => {}),
+  },
+  // el enchufe universal: cualquier IA del catálogo con tu clave, tu propia dirección y lo encendido en este ordenador
+  enchufe: {
+    lista: async (): Promise<VistaConexion[]> => (isElectron() ? window.daimon!.enchufe.lista() : []),
+    conectar: async (o: { id: string; clave?: string; campos?: Record<string, string> }) => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.enchufe.conectar(o)
+      if (r.ok) avisarMotores()
+      return r
+    },
+    desconectar: async (id: string) => { if (!isElectron()) return SOLO_ESCRITORIO; const r = await window.daimon!.enchufe.desconectar(id); if (r.ok) avisarMotores(); return r },
+    automatica: async (id: string, si: boolean) => { if (!isElectron()) return SOLO_ESCRITORIO; const r = await window.daimon!.enchufe.automatica(id, si); if (r.ok) avisarMotores(); return r },
+    detectar: async (url: string, clave?: string): Promise<Deteccion> => (isElectron() ? window.daimon!.enchufe.detectar(url, clave) : { ok: false, motivo: 'sin-respuesta', detalle: 'Tu dirección se comprueba desde la app de escritorio.' }),
+    anadir: async (o: { url: string; nombre?: string; clave?: string; dialecto?: string }) => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.enchufe.anadir(o)
+      if (r.ok) avisarMotores()
+      return r
+    },
+    quitar: async (id: string) => { if (!isElectron()) return SOLO_ESCRITORIO; const r = await window.daimon!.enchufe.quitar(id); if (r.ok) avisarMotores(); return r },
+    locales: async (refrescar?: boolean): Promise<VistaConexion[]> => (isElectron() ? window.daimon!.enchufe.locales(refrescar) : []),
   },
   // las plantillas del usuario (hacerla mía, crear hablando): solo en la app de escritorio
   plantilla: {
