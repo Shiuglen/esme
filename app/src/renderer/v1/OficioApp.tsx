@@ -41,6 +41,8 @@ import { decisionesDe, type Accion, type Decision, type IAPosible } from '../cas
 import { VistaFuturos } from '../casa/VistaFuturos'
 import type { Futuros } from '../lib/bridge'
 import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
+import { fondoDeLaMuesca, lineaDeLaMuesca, mismoFondo, porDecidir, type FondoMuesca } from './muesca'
+import { useEstadoFondo } from '../lib/hooks/use-estado-fondo'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
@@ -110,6 +112,8 @@ export type PropsOficio = {
   /** Lo que te necesita de fuera de las tareas (tus proyectos), arriba en Hoy. Recibe cómo ir a la sección de una vista
    *  (null si este oficio no la tiene). Sin él, Hoy es solo de las tareas. */
   avisos?: (irA: (vista: string) => (() => void) | null) => React.ReactNode
+  /** Solo para el laboratorio: lo que el fondo contaría (en el navegador no hay fondo). En la app, el de verdad. */
+  fondo?: FondoMuesca | null
 }
 
 export function OficioApp(p: PropsOficio) {
@@ -141,6 +145,9 @@ export function OficioApp(p: PropsOficio) {
   // la barra y la cuenta de arriba salen de lo mismo: lo que te necesita, lo que trabaja y lo que espera tu revisión
   const grupos = useMemo(() => gruposDeLaBarra(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = useMemo(() => cuentaDeLaBarra(grupos), [grupos])
+  // lo que pasa sin ti, para la muesca: el estado del fondo, al día con cada cambio (en el navegador, null)
+  const fondoReal = useEstadoFondo(fondoDeLaMuesca, mismoFondo)
+  const fondo = p.fondo !== undefined ? p.fondo : fondoReal
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
   const secciones = useMemo(() => conTerminal(oficioEf.secciones, lab, { id: 'terminal', nombre: vocablo('terminal'), vista: 'esme.terminal' }), [oficioEf.secciones, lab])
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
@@ -199,7 +206,7 @@ export function OficioApp(p: PropsOficio) {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
       <Muesca plantilla={p.plantilla} plantillas={p.plantillas} capaPlantilla={p.capaPlantilla} caracter={p.caracter} tareas={p.tareas} vivo={p.vivo} carpeta={p.carpeta} onEncargar={encargar}
-        cuenta={cuenta} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined}
+        cuenta={cuenta} fondo={fondo} ahora={ahora} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined}
         motores={p.motores} onConexiones={irAConexiones} conexiones={p.conexiones} />
       <div className={cn('grid min-h-0 max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]', conEquipo(seccion) ? 'grid-cols-[220px_minmax(0,1fr)_300px]' : 'grid-cols-[220px_minmax(0,1fr)]')}>
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea bg-s1 p-3 max-md:hidden">
@@ -301,7 +308,7 @@ export function OficioApp(p: PropsOficio) {
 
 type PropsMuesca = Pick<PropsOficio, 'plantilla' | 'plantillas' | 'capaPlantilla' | 'caracter' | 'tareas' | 'vivo' | 'carpeta' | 'onEncargar' | 'motores' | 'conexiones'> & {
   onConexiones(): void
-  cuenta: { teNecesita: number; trabajando: number; paraRevisar: number }; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void
+  cuenta: { teNecesita: number; trabajando: number; paraRevisar: number }; fondo: FondoMuesca | null; ahora: number; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void
 }
 const Muesca = memo(function Muesca(p: PropsMuesca) {
   const [texto, setTexto] = useState('')
@@ -323,14 +330,15 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
     const k = setTimeout(() => setCelebrada(null), 4000)
     return () => clearTimeout(k)
   }, [p.tareas])
-  // lo que espera tu revisión también es una decisión tuya: Esme se asoma por las dos
-  const decisiones = p.cuenta.teNecesita + p.cuenta.paraRevisar
+  // lo que espera tu revisión también es una decisión tuya: Esme se asoma por las dos (lo que te necesita, contado por el
+  // fondo, que es quien sabe qué está parado esperándote)
+  const decisiones = porDecidir(p.fondo, p.cuenta)
   const gesto = gestoDe({ vivo: p.vivo, teNecesita: decisiones, celebrando: celebrada !== null })
   const [confianza] = useState(() => conoceAEsme(primerUso(), Date.now()))   // el humor, a la semana de conocerla
   const frase = fraseDe(gesto, { teNecesita: decisiones, enMarcha: p.cuenta.trabajando, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length, confianza)
   const car = p.caracter ?? CARACTER_ESME
-  const cuentaDicha = ([[p.cuenta.teNecesita, palabra(car, 'te-necesita')], [p.cuenta.trabajando, palabra(car, 'en-marcha')], [p.cuenta.paraRevisar, vocablo('paraRevisar')]] as const)
-    .filter(([n]) => n > 0).map(([n, x]) => `${n} ${x.toLowerCase()}`).join(' · ')
+  // y a la derecha, lo que sigue sin ti (v1/muesca.ts): lo que trabaja, si sigue aunque cierres, y lo programado
+  const linea = lineaDeLaMuesca(p.fondo, p.cuenta, { ahora: p.ahora, enMarcha: car.vocabulario['en-marcha'] })
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
@@ -398,7 +406,7 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
             placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto text-ellipsis outline-none placeholder:text-texto-3" />
           {(texto.trim() && !texto.startsWith('/')) || /^\/(?:comparar|consejo)\s+\S/i.test(texto.trim())
             ? <button type="button" onClick={enviar} aria-label={vocablo('empezar')} className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
-            : cuentaDicha && <span className="shrink-0 text-[12px] whitespace-nowrap text-texto-3 max-xl:hidden">{cuentaDicha}</span>}
+            : linea && <span title={linea} className="max-w-[60%] shrink-0 truncate text-[12px] whitespace-nowrap text-texto-3 max-xl:hidden">{linea}</span>}
         </div>
         {menu === 'ordenes' && (
           <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">

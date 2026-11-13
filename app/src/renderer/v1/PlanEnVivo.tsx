@@ -47,7 +47,8 @@ export function PlanEnVivo({ plan, calculando, aviso, precios, eleccion, nivel, 
         <motion.section key="plan" aria-label="El plan" aria-live="polite" initial={{ opacity: 0, y: -6 }} animate={{ opacity: calculando ? 0.6 : 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.18, ease: 'easeOut' }} className="grid gap-1.5">
           <div className="overflow-hidden rounded-3 border border-linea bg-s1">
-            <div className="grid grid-cols-4 max-sm:grid-cols-2">
+            {/* quién va primero y más ancho: «OpenRouter · DeepSeek V3» tiene que leerse entero (la regla de abajo, igual) */}
+            <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] max-sm:grid-cols-2">
               {plan.celdas.map((c, i) => (
                 <div key={c.titulo} className={cn('grid min-w-0 content-start gap-1 px-3.5 py-2.5', i > 0 && 'border-l border-linea', i === 2 && 'max-sm:border-l-0 max-sm:border-t', i === 3 && 'max-sm:border-t')}>
                   <span className="text-[11.5px] text-texto-3">{c.titulo}</span>
@@ -57,7 +58,7 @@ export function PlanEnVivo({ plan, calculando, aviso, precios, eleccion, nivel, 
                         {plan.ias.map((ia) => <span key={ia.id} className="grid size-[18px] place-items-center rounded-full border border-linea bg-fondo"><IconoIA id={ia.id} nombre={ia.nombre} px={11} /></span>)}
                       </span>
                     )}
-                    <span className="min-w-0 truncate"><TextMorph>{c.valor}</TextMorph></span>
+                    <span className="min-w-0 truncate" title={c.valor}><TextMorph>{c.valor}</TextMorph></span>
                   </span>
                   {c.nota && <span className="text-[11.5px] leading-snug text-texto-3">{c.nota}</span>}
                 </div>
@@ -65,7 +66,7 @@ export function PlanEnVivo({ plan, calculando, aviso, precios, eleccion, nivel, 
             </div>
             {precios && (
               // lo mismo con cada esfuerzo, en una regla: el precio manda y el tiempo acompaña; pulsar uno lo elige
-              <div role="group" aria-label="Con cada esfuerzo" className="grid grid-cols-4 border-t border-linea max-sm:grid-cols-2">
+              <div role="group" aria-label="Con cada esfuerzo" className="grid grid-cols-[1.4fr_1fr_1fr_1fr] border-t border-linea max-sm:grid-cols-2">
                 {precios.niveles.map((n, i) => {
                   const este = n.nivel === nivel, delAuto = eleccion === 'auto' && n.nivel === precios.auto
                   return (
