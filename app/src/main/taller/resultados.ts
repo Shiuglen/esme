@@ -13,6 +13,7 @@ import { proveedorDe, type Forma } from '../motores/proveedor-persona'
 import { tipoDe } from '../router/auto'
 import { costeDe, pesoDe } from '../uso/registro'
 import type { ModeloCatalogo } from '../catalogo/modelsdev'
+import { nivelValido, type NivelEsfuerzo } from '../esfuerzo/niveles'
 
 /** De qué va una tarea, para comparar lo comparable. Una lista corta a propósito: con más cajones, menos muestras en
  *  cada uno y estimaciones peores. Abarca todo lo que se le encarga a Esme, no solo programar. */
@@ -75,6 +76,8 @@ export type Resultado = {
   arena?: string; relevoDe?: string
   /** El plan con que empezó (plan-vuelo.ts): con él se sabe si Esme acierta lo que calcula. */
   plan?: PlanEnResultado
+  /** El nivel de esfuerzo con que se pidió (esfuerzo/niveles.ts): de aquí aprende Auto qué nivel basta para cada tipo. */
+  esfuerzo?: NivelEsfuerzo
 }
 
 /** Lo que el libro necesita de una tarea (taller.ts → Tarea), sin atarse a todo su tipo. */
@@ -83,7 +86,7 @@ export type TareaParaResultado = {
   estado: string; inicio: number; fin?: number; turnos: number; trabajoMs?: number; subidas?: number
   cambios: { ficheros: number } | null; recibo?: { estado: EstadoRecibo }; aplicada?: unknown
   uso: { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; coste?: { cantidad: number; moneda: string } }
-  arena?: string; relevoDe?: string
+  arena?: string; relevoDe?: string; esfuerzo?: string
   plan?: { quien: { modelo: string | null }; tiempo: Estimacion; coste: Estimacion | null }
   contraste?: { tiempo: { real: number | null }; coste: { real: number | null } }
 }
@@ -103,7 +106,7 @@ export function resultadoDe(t: TareaParaResultado, ahora: number): Resultado {
     fichas: { entrada: num(t.uso.entrada), salida: num(t.uso.salida) + num(t.uso.pensamiento), cacheLectura: num(t.uso.cacheLectura), cacheEscritura: num(t.uso.cacheEscritura) },
     coste,
     ...(t.subidas ? { subidas: t.subidas } : {}), ...(t.aplicada ? { aplicada: true as const } : {}),
-    ...(t.arena ? { arena: t.arena } : {}), ...(t.relevoDe ? { relevoDe: t.relevoDe } : {}),
+    ...(t.arena ? { arena: t.arena } : {}), ...(t.relevoDe ? { relevoDe: t.relevoDe } : {}), ...(nivelValido(t.esfuerzo) ? { esfuerzo: t.esfuerzo } : {}),
     ...(t.plan ? { plan: { modelo: t.plan.quien.modelo, tiempo: soloCifras(t.plan.tiempo), coste: t.plan.coste ? soloCifras(t.plan.coste) : null,
       ...(t.contraste ? { real: { ms: t.contraste.tiempo.real, coste: t.contraste.coste.real } } : {}) } } : {}),
   }

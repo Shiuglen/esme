@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LanguageModel, ModelMessage, ToolSet } from 'ai'
+import { MockLanguageModelV4 } from 'ai/test'
 import type { EventoMotor } from '../motores/sesion-acp'
 import { abrirSesionPropia, CIERRE, prepararPaso, type Correr, type DepsPropio, type Paso } from './sesion'
 
@@ -34,6 +35,22 @@ describe('Esme, motor propio: la sesión', () => {
     expect(await s.preguntar('Arregla el reloj')).toBe('end_turn')
     expect(f.llamadas[0].modelo).toBe('google/gemini-2.5-flash')
     expect(ev).toContainEqual({ tipo: 'texto', texto: 'Hola' })
+  })
+
+  it('el esfuerzo de la tarea va en cada llamada, traducido al proveedor, y cambiarlo vale desde la siguiente', async () => {
+    const vistos: unknown[] = []
+    const modelos: LanguageModel[] = []
+    const correr: Correr = (o) => { modelos.push(o.model); return { fullStream: de(paso), responseMessages: Promise.resolve([]) } }
+    const hacerModelo = (id: string) => new MockLanguageModelV4({ modelId: id, doGenerate: (async (opts: { reasoning?: unknown; providerOptions?: unknown }) => {
+      vistos.push(opts.reasoning ?? opts.providerOptions ?? null); return { content: [], finishReason: 'stop', usage: {}, warnings: [] } }) as never }) as unknown as LanguageModel
+    const { s } = await abrir(correr, { hacerModelo }, { model: 'google/gemini-2.5-flash', esfuerzo: 'a-fondo' })
+    await s.preguntar('uno')
+    await s.configurar('esfuerzo', 'rapido')
+    await s.preguntar('dos')
+    await s.configurar('model', 'openrouter/qwen/qwen3-coder:free'); await s.configurar('esfuerzo', 'maximo')
+    await s.preguntar('tres')
+    for (const m of modelos) await (m as unknown as MockLanguageModelV4).doGenerate({ prompt: [] } as never)
+    expect(vistos).toEqual(['xhigh', 'low', { openrouter: { reasoning: { effort: 'high' } } }])
   })
 
   it('la conversación sigue de un turno al siguiente', async () => {

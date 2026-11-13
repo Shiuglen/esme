@@ -24,6 +24,9 @@ import { CURVA_COSTE_VACIA } from '../../main/taller/curva-coste-vacia'
 import type { Resultado } from '../../main/taller/resultados'
 import type { Contraste, PlanVuelo } from '../../main/taller/plan-vuelo'
 import type { Esfuerzo } from '../../main/taller/esfuerzo'
+import type { EleccionEsfuerzo, Perfil } from '../../main/esfuerzo/niveles'
+import type { Cambio as CambioEsfuerzo, Preferencias as PreferenciasEsfuerzo } from '../../main/esfuerzo/preferencias'
+import type { EsfuerzoPreparado, PlanesEsfuerzo } from '../../main/ipc-taller'
 import type { CandidatoFuturo, Futuro, Futuros, PlanFuturos } from '../../main/taller/futuros'
 import type { Rol } from '../../main/taller/roles'
 import type { Plantilla, NuevaPlantilla } from '../../main/taller/plantillas'
@@ -35,7 +38,10 @@ export type { EstadoCuenta }
 export type ResultadoParlamento = FinParlamento | { ok: false; error: string }
 export type { Contraste, Curva, CurvaCoste, Esfuerzo, PlanVuelo, Resultado, CandidatoFuturo, Futuro, Futuros, PlanFuturos }
 /** Lo que pides para varios futuros: el encargo, la carpeta, cuántos (2 o 3) y, si quieres, qué IAs. */
-export type PedidoFuturos = { texto: string; carpeta: string | null; n?: number; motores?: string[] }
+export type PedidoFuturos = { texto: string; carpeta: string | null; n?: number; motores?: string[]; esfuerzo?: Exclude<EleccionEsfuerzo, 'auto'> }
+/** Para el esfuerzo: la tarea que se va a pedir, con qué IA (sin ella, la que elegiría Esme) y el nivel si lo eliges tú. */
+export type PedidoEsfuerzo = { texto: string; carpeta: string | null; motor?: string; eleccion?: EleccionEsfuerzo }
+export type NivelVisto = { id: EleccionEsfuerzo; nombre: string; frase: string; perfil: Perfil | null }
 export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
@@ -316,6 +322,12 @@ type ElectronApi = ApiFaro & {
     agenda(): Promise<ProgramadoVisto[]>; programar(p: NuevoProgramado): Promise<ResultadoTaller>
     pausarProgramado(id: string, activo: boolean): Promise<ResultadoTaller>; quitarProgramado(id: string): Promise<ResultadoTaller>
     onAgenda(fn: (l: ProgramadoVisto[]) => void): () => void
+  }
+  esfuerzo: {
+    niveles(): Promise<NivelVisto[]>; preferencias(): Promise<PreferenciasEsfuerzo>
+    fijar(c: CambioEsfuerzo): Promise<{ ok: true; preferencias: PreferenciasEsfuerzo } | { ok: false; error: string }>
+    preparar(p: PedidoEsfuerzo): Promise<({ ok: true } & EsfuerzoPreparado) | { ok: false; error: string }>
+    planes(p: PedidoEsfuerzo): Promise<({ ok: true } & PlanesEsfuerzo) | { ok: false; error: string }>
   }
   agents: { list(): Promise<AgentView[]> }
   prueba: { estado(): Promise<EstadoRegistro>; activar(): Promise<EstadoRegistro>; desactivar(): Promise<EstadoRegistro>; mostrar(): Promise<ResultadoTaller> }
@@ -710,6 +722,17 @@ export const bridge = {
     pausarProgramado: async (id: string, activo: boolean): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.pausarProgramado(id, activo) : { ok: false, error: 'Solo en la app.' }),
     quitarProgramado: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.quitarProgramado(id) : { ok: false, error: 'Solo en la app.' }),
     onAgenda: (fn: (l: ProgramadoVisto[]) => void): (() => void) => (isElectron() ? window.daimon!.taller.onAgenda(fn) : () => {}),
+  },
+
+  esfuerzo: {
+    niveles: async (): Promise<NivelVisto[]> => (isElectron() ? window.daimon!.esfuerzo.niveles() : []),
+    preferencias: async (): Promise<PreferenciasEsfuerzo> => (isElectron() ? window.daimon!.esfuerzo.preferencias() : { v: 1, porTipo: {}, porCarpeta: {}, ajustes: {} }),
+    fijar: async (c: CambioEsfuerzo): Promise<{ ok: true; preferencias: PreferenciasEsfuerzo } | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.esfuerzo.fijar(c) : SOLO_ESCRITORIO),
+    preparar: async (p: PedidoEsfuerzo): Promise<({ ok: true } & EsfuerzoPreparado) | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.esfuerzo.preparar(p) : SOLO_ESCRITORIO),
+    planes: async (p: PedidoEsfuerzo): Promise<({ ok: true } & PlanesEsfuerzo) | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.esfuerzo.planes(p) : SOLO_ESCRITORIO),
   },
 
   agents: async (): Promise<AgentView[]> => (isElectron() ? window.daimon!.agents.list() : []),

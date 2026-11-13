@@ -6,6 +6,7 @@ import { spawn as spawnReal } from 'node:child_process'
 import { Readable, Writable } from 'node:stream'
 import { isAbsolute, relative } from 'node:path'
 import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION, type McpServer, type SessionConfigOption, type SessionNotification } from '@agentclientprotocol/sdk'
+import { deseadaConEsfuerzo } from '../esfuerzo/proveedores'
 
 export type OpcionConfig = { id: string; nombre: string; actual: string; valores: { id: string; nombre: string; descripcion?: string }[] }   // solo las de tipo 'select'
 
@@ -260,7 +261,7 @@ export async function abrirSesionACP(o: Opciones): Promise<{ preguntar(texto: st
     }
     // Solo lo que existe, es válido y es distinto del valor actual; un fallo se avisa pero no para la tarea.
     const aplicar = async () => {
-      for (const [id, valor] of Object.entries(deseada)) {
+      for (const [id, valor] of Object.entries(deseadaConEsfuerzo(deseada, opciones))) {
         const op = opciones.find((x) => x.id === id)
         if (!op || op.actual === valor || !op.valores.some((v) => v.id === valor)) continue
         try { await poner(id, valor) } catch (e) { o.alEvento({ tipo: 'fallo', mensaje: `No se pudo cambiar «${op.nombre}»: ${e instanceof Error ? e.message : String(e)}` }) }
@@ -278,11 +279,12 @@ export async function abrirSesionACP(o: Opciones): Promise<{ preguntar(texto: st
     let defensas = 0
     defender = () => {
       if (causa || defensas >= 5) return
-      const pisada = Object.entries(deseada).some(([id, v]) => { const op = opciones.find((x) => x.id === id); return op && op.actual !== v && op.valores.some((x) => x.id === v) })
+      const pisada = Object.entries(deseadaConEsfuerzo(deseada, opciones)).some(([id, v]) => { const op = opciones.find((x) => x.id === id); return op && op.actual !== v && op.valores.some((x) => x.id === v) })
       if (pisada) { defensas++; void aplicar() }
     }
     return {
-      configurar: async (id, valor) => { deseada[id] = valor; if (!causa) await poner(id, valor) },
+      // el esfuerzo es de Esme, no del programa: se traduce a su opción de esfuerzo (si la tiene) al aplicar
+      configurar: async (id, valor) => { deseada[id] = valor; if (causa) return; if (id === 'esfuerzo' || id === 'razonamiento') await aplicar(); else await poner(id, valor) },
       preguntar: async (texto) => {
         if (causa) throw causa
         await asentar()

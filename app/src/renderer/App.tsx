@@ -364,7 +364,7 @@ export function App() {
   const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => { const r = await encargar(t, etiquetas); return r.ok ? r.id : null }
   // «Máximo»: varias de tus IAs con el mismo encargo, cada una en su copia; la primera que pasa su comprobación gana.
   const lanzarFuturos = async (t: string): Promise<ResultadoEncargo> => {
-    const r = await bridge.taller.futuros({ texto: t, carpeta: carpetaTrabajo, n: FUTUROS_MAXIMO, pararAlComprobar: true })
+    const r = await bridge.taller.futuros({ texto: t, carpeta: carpetaTrabajo, n: FUTUROS_MAXIMO, pararAlComprobar: true, esfuerzo: 'maximo' })
     if (!r.ok) return r
     const primera = r.tareas[0]
     return primera ? { ok: true, id: primera.id, titulo: primera.titulo, agente: `${r.tareas.length} IAs` } : { ok: false, error: 'No hay IAs con sitio para correr a la vez.' }

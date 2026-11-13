@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { FICHAS_POR_PUNTO, PERFILES } from '../esfuerzo/niveles'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -613,6 +614,24 @@ describe('Taller', () => {
       await t!.seguir(tarea.id, 'otra cosa')
       await esperar(tarea.id, 'lista')
       expect(vistos[1]).toBe('otra cosa')   // el segundo turno no repite la herencia
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('la memoria que entra depende del nivel de esfuerzo: más en Máximo, la de siempre en Normal y ninguna con 0', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const pedidos: { budget?: number; query?: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/recall')) pedidos.push(JSON.parse(String(init?.body ?? '{}')))
+      return { ok: true, status: 200, json: async () => ({ context: 'algo', tokens: 10, ids: [] }) } as Response
+    }))
+    try {
+      const tt = crear(s.abrir, copiasFalsas().ops, { mente: () => ({ url: 'http://mente', token: 'tok' }) })
+      for (const config of [{ esfuerzo: 'maximo' }, { esfuerzo: 'normal' }, { esfuerzo: 'a-fondo', memoria: '0' }, {}] as Record<string, string>[]) {
+        const tarea = tt.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el examen', config })
+        await esperar(tarea.id, 'lista')
+      }
+      // lo que se pide sobre el encargo; lo que se pregunta del equipo no cambia con el nivel
+      expect(pedidos.filter((p) => p.query === 'Arregla el examen').map((p) => p.budget)).toEqual([PERFILES.maximo.memoria * FICHAS_POR_PUNTO, 0, 0])
     } finally { vi.unstubAllGlobals() }
   })
 
@@ -1385,6 +1404,20 @@ describe('Taller: seguir tras reiniciar', () => {
     await t.seguir(tarea.id, 'otra cosa')
     await esperar(tarea.id, 'lista')
     expect(s2.abrir.mock.calls[0][0].config).toEqual({ model: 'opencode/ling-3.1-flash-free', mode: 'build', mochila: 'completa' })
+  })
+
+  it('tras reiniciar, la tarea sigue con su nivel de esfuerzo: el motor vuelve a razonar como se pidió', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x', config: { esfuerzo: 'a-fondo' } })
+    await esperar(tarea.id, 'lista')
+    expect(t!.lista().find((x) => x.id === tarea.id)?.esfuerzo).toBe('a-fondo')
+    t!.cerrarTodo()
+    const s2 = sesiones(async () => 'end_turn')
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: s2.abrir, copias: copiasFalsas().ops, resolverMotor: async () => motor })
+    await t.cargar()
+    await t.seguir(tarea.id, 'otra cosa')
+    await esperar(tarea.id, 'lista')
+    expect(s2.abrir.mock.calls[0][0].config).toMatchObject({ esfuerzo: 'a-fondo' })
   })
 
   it('el motor de la sesión reabierta recibe el encargo y lo que pasó, no solo el texto nuevo (B-06, B-07)', async () => {
