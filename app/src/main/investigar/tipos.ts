@@ -70,6 +70,8 @@ export type ReciboInvestigacion = {
   ms: number
   /** la IA que investigó y, si hubo contraste, la de otro proveedor que lo hizo */
   modelo: string
+  /** «proveedor/modelo» de la IA que investigó */
+  modeloId?: string
   otro?: string
 }
 
@@ -127,3 +129,18 @@ export type PreferenciasInvestigar = {
 
 export type ResultadoEmpezar = { ok: true; id: string } | { ok: false; error: string }
 export type ResultadoRecomprobar = { ok: true; recomprobacion: Recomprobacion } | { ok: false; error: string }
+
+export type PeticionEmpezar = { pregunta: string; esfuerzo?: NivelEsfuerzo; /** ruta completa; dentro se crea `investigacion-<id>` */ carpeta?: string }
+/** `window.daimon.investigar`: lo que la ventana puede pedir. */
+export type ApiInvestigar = {
+  empezar(p: PeticionEmpezar): Promise<ResultadoEmpezar>
+  estado(id: string): Promise<EstadoInvestigacion | null>
+  lista(): Promise<EstadoInvestigacion[]>
+  parar(id: string): Promise<boolean>
+  recomprobar(id: string): Promise<ResultadoRecomprobar>
+  preferencias(): Promise<PreferenciasInvestigar>
+  ajustar(p: Partial<PreferenciasInvestigar>): Promise<PreferenciasInvestigar>
+  onProgreso(fn: (p: Progreso) => void): () => void
+  /** cuando una investigación acaba (lista, parada o con fallo) */
+  onFin(fn: (e: EstadoInvestigacion) => void): () => void
+}

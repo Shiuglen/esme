@@ -32,6 +32,7 @@ import { precioDeNivel, prepararNivel, type PlanNivel } from './esfuerzo/prepara
 import { randomUUID } from 'node:crypto'
 import { enchufe } from './enchufe/instancia'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
+import { herramientasDeTareas } from './investigar/ipc'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
 import { probarEsme } from './motor-propio/probar'
@@ -150,6 +151,7 @@ const depsPropio: DepsPropio = {
   hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return enchufe().hacerModelo(proveedor, modelo) },
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
+  herramientasExtra: () => herramientasDeTareas(),   // investigar, solo si la encendiste (investigar/ipc.ts)
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
 const SIN_PROVEEDOR = `Esme aún no tiene con qué trabajar: pega una clave en ${DONDE_CLAVES} (con una de OpenRouter hay modelos gratis).`

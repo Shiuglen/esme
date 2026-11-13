@@ -23,7 +23,7 @@ export type Web = {
   buscar(q: string, signal?: AbortSignal): Promise<Resultado[]>
   leer(url: string, signal?: AbortSignal): Promise<{ titulo: string; texto: string; url: string }>
 }
-export type IA = { modelo: LanguageModel; nombre: string; /** USD por millón de fichas, si se sabe */ precio?: { entrada: number; salida: number } }
+export type IA = { modelo: LanguageModel; nombre: string; /** «proveedor/modelo», para el Uso */ id?: string; /** USD por millón de fichas, si se sabe */ precio?: { entrada: number; salida: number } }
 
 export type DepsInvestigar = {
   web: Web
@@ -282,7 +282,7 @@ export async function investigar(o: { pregunta: string; esfuerzo: NivelEsfuerzo 
 
   const { estado, frase } = reciboDe(c)
   const recibo: ReciboInvestigacion = {
-    estado, frase, cifras: c, fichas, costeUSD: coste, ms: ahora() - empezo, modelo: d.ia.nombre, ...(c.contraste.hecho && otra ? { otro: otra.nombre } : {}),
+    estado, frase, cifras: c, fichas, costeUSD: coste, ms: ahora() - empezo, modelo: d.ia.nombre, ...(d.ia.id ? { modeloId: d.ia.id } : {}), ...(c.contraste.hecho && otra ? { otro: otra.nombre } : {}),
   }
   const fuentes: FuenteGuardada[] = leidasPublicas.map((f) => ({ ...f, citas: numeradas.filter((a) => a.url === f.url).map((a) => ({ n: a.n, cita: a.cita })) }))
   return { informe, recibo, comprobadas: numeradas, caidas, contradicciones, fuentes, subpreguntas: todas }

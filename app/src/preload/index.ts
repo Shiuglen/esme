@@ -71,6 +71,14 @@ contextBridge.exposeInMainWorld('daimon', {
     estado: () => ipcRenderer.invoke('fondo:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('fondo:ajustar', c),
     onCambio: (fn: (e: unknown) => void) => on('fondo:estado', (e) => fn(e)),
   },
+  // Investigar comprobado (src/main/investigar): cada cita, buscada letra a letra en su fuente; se puede volver a mirar
+  investigar: {
+    empezar: (p: unknown) => ipcRenderer.invoke('investigar:empezar', p), estado: (id: string) => ipcRenderer.invoke('investigar:estado', id),
+    lista: () => ipcRenderer.invoke('investigar:lista'), parar: (id: string) => ipcRenderer.invoke('investigar:parar', id),
+    recomprobar: (id: string) => ipcRenderer.invoke('investigar:recomprobar', id),
+    preferencias: () => ipcRenderer.invoke('investigar:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('investigar:ajustar', c),
+    onProgreso: (fn: (p: unknown) => void) => on('investigar:progreso', (p) => fn(p)), onFin: (fn: (e: unknown) => void) => on('investigar:fin', (e) => fn(e)),
+  },
   presion: { ahora: () => ipcRenderer.invoke('uso:presion'), parar: (pid: number) => ipcRenderer.invoke('uso:parar', pid) },
   ventana: { plataforma: process.platform, colores: (c: { fondo: string; simbolos: string }) => ipcRenderer.send('ventana:colores', c),
     // el tamaño de una piel: el zoom de verdad de la ventana (como Ctrl +), entre 85 % y 120 %
