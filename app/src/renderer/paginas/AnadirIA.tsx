@@ -164,7 +164,8 @@ export function AnadirIA({ tarjetas, vistas, conectar, alTerminar }: { tarjetas:
               onPointerLeave={(e) => { if (!e.currentTarget.matches(':focus-within')) setMarcada('') }}
               className="h-auto rounded-3 border border-linea bg-s1/50 [&_[data-slot=command-input-wrapper]]:border-linea">
               <CommandInput value={q} onValueChange={setQ} placeholder={`Busca entre ${total.ias || 'todas las'} IAs o pega la dirección de la tuya`} aria-label="Busca una IA o pega una dirección" className="text-texto" />
-              <CommandList className="max-h-[360px]">
+              {/* la lista corta se ve entera (un scroll dentro de otro atrapa la rueda); buscando o con todas, con su tope */}
+              <CommandList className={buscando || todas ? 'max-h-[min(560px,65vh)]' : 'max-h-none'}>
                 <CommandEmpty className="px-3 py-5 text-center text-[13px] text-pretty text-texto-3">Ninguna con ese nombre. Si tiene una dirección que hable como OpenAI, Anthropic, Gemini u Ollama, pégala aquí.</CommandEmpty>
                 {direccion && (
                   <CommandGroup heading="Tu dirección" className={GRUPO}>
