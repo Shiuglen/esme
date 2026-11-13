@@ -65,13 +65,14 @@ describe('el arranque de la ventana', () => {
 
   it('no trae de golpe las librerías pesadas que Inicio no pinta', () => {
     // la red de la memoria, las gráficas, el terminal, el resaltado de código, los shaders y three
-    const PESADAS = ['react-force-graph-2d', 'recharts', '@xterm/xterm', '@xterm/addon-fit', 'shiki', '@paper-design/shaders-react', 'three', '@react-three/fiber', '@react-three/drei']
+    const PESADAS = ['react-force-graph-2d', 'recharts', '@xterm/xterm', '@xterm/addon-fit', 'shiki', '@shikijs/magic-move', '@paper-design/shaders-react', 'three', '@react-three/fiber', '@react-three/drei']
     expect(PESADAS.filter((p) => paquetes.has(p))).toEqual([])
   })
 
-  it('ni las páginas que se abren después: cada una va en su trozo (lazy en App.tsx)', () => {
+  it('ni las páginas que se abren después: cada una va en su trozo (lazy en App.tsx; la película, en Documento.tsx)', () => {
     const DESPUES = ['paginas/Ajustes.tsx', 'paginas/TiendaVista.tsx', 'paginas/Taller.tsx', 'paginas/Uso.tsx', 'proyectos/Proyectos.tsx', 'panels/MemoryPanel.tsx',
-      'panels/ChatPanel.tsx', 'v1/lienzo/LienzoDeOficio.tsx', 'memoria/RedNeuronal.tsx', 'shell/FondoVivo.tsx', 'paginas/MandoVista.tsx', 'paginas/PortadaVista.tsx']
+      'panels/ChatPanel.tsx', 'v1/lienzo/LienzoDeOficio.tsx', 'memoria/RedNeuronal.tsx', 'shell/FondoVivo.tsx', 'paginas/MandoVista.tsx', 'paginas/PortadaVista.tsx',
+      'v1/LaPelicula.tsx']
     for (const p of DESPUES) expect(existsSync(join(RAIZ, p)), `${p} ya no existe: quítalo de la lista`).toBe(true)
     expect(DESPUES.filter((p) => cargados.has(p))).toEqual([])
   })
