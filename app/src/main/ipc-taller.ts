@@ -153,7 +153,6 @@ const depsPropio: DepsPropio = {
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
   herramientasExtra: () => herramientasDeTareas(),   // investigar, solo si la encendiste (investigar/ipc.ts)
-}
   capacidades: capacidadesParaMotor,   // buscar_capacidad y usar_capacidad, si hay algo tuyo encendido
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
