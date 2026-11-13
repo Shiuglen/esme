@@ -10,6 +10,9 @@ import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { pasosDe } from '../paginas/mando'
 import type { ItemLinea } from '../taller/linea'
 import { FilaAprendido } from '../taller/FilaAprendido'
+import { FilaRelevo } from '../taller/FilaRelevo'
+import { FilaRecibo } from '../taller/FilaRecibo'
+import { ChipModelo } from './ChipModelo'
 import { FilaMeAcuerdo } from '../taller/FilaMeAcuerdo'
 import { Conversation, ConversationContent, ConversationScrollButton } from '../ui/ai-elements/conversation'
 import { Message, MessageContent, MessageResponse } from '../ui/ai-elements/message'
@@ -28,12 +31,13 @@ const NOMBRE = { 'te-necesita': 'Te necesita', 'en-marcha': 'Trabajando', termin
 
 const pasos = (titulos: string[]) => titulos.length === 1 ? titulos[0] : `${titulos.length} pasos: ${titulos.slice(0, 2).join(', ')}${titulos.length > 2 ? '…' : ''}`
 
-export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, acciones }: {
+export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, onConfigurar, acciones }: {
   t: TareaTaller; linea: ItemLinea[] | undefined; ahora: number
   onVolver(): void; onResponder(id: string, opcion: string): void; onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void
   onTaller(id: string): void; cargar(id: string): void; onEtiquetar(id: string, etiquetas: string[]): void
   /** El Deshacer de «Aprendí: …»: olvida lo que aprendió esta tarea. */
   onOlvidar?(id: string, memoria: string): Promise<unknown> | void
+  onConfigurar?(id: string, opcion: string, valor: string): Promise<unknown> | void
   /** Aplicar, deshacer, abrir la carpeta o guardarla como proyecto sin salir de la conversación. */
   acciones?: AccionesCierre
 }) {
@@ -47,6 +51,9 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const trabaja = t.estado === 'trabajando' || t.estado === 'preparando'
   const enviar = () => { const x = texto.trim(); if (!x) return; (trabaja ? onCorregir : onSeguir)(t.id, x); setTexto('') }
   const cierre = cierreDe(t)
+  const relevo = t.opciones?.find((o) => o.id === 'relevo')   // solo si el relevo puede actuar en esta tarea
+  const proveedor = t.opciones?.find((o) => o.id === 'proveedor')   // y si la tarea puede cambiar de proveedor
+  const escalera = t.opciones?.find((o) => o.id === 'escalera')   // y si el modelo lo elige la escalera
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -89,6 +96,15 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
             <p key={b.clave} className="m-0 rounded-2 bg-peligro-velo px-3 py-2 text-[13.5px] text-peligro">{b.texto}</p>
           ) : b.tipo === 'aprendido' ? (
             <FilaAprendido key={b.clave} texto={b.texto} nuevo={b.nuevo} deshecho={b.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(t.id, b.id) : undefined} />
+          ) : b.tipo === 'relevo' && b.de === 'proveedor' ? (
+            <FilaRelevo key={b.clave} clase="proveedor" texto={b.texto} apagado={proveedor?.actual === 'fijo'} onCambiar={onConfigurar && proveedor ? (v) => onConfigurar(t.id, 'proveedor', v) : undefined} />
+          ) : b.tipo === 'relevo' ? (
+            <FilaRelevo key={b.clave} texto={b.texto} apagado={relevo?.actual === 'nunca'} onCambiar={onConfigurar && relevo ? (v) => onConfigurar(t.id, 'relevo', v) : undefined} />
+          ) : b.tipo === 'recibo' ? (
+            <FilaRecibo key={b.clave} estado={b.estado} texto={b.texto} />
+          ) : b.tipo === 'escalera' ? (
+            <FilaRelevo key={b.clave} clase="escalera" texto={b.texto} apagado={escalera?.actual === 'fija'}
+              onCambiar={onConfigurar && escalera && (b.accion === 'empezar' || b.accion === 'subir') ? (v) => onConfigurar(t.id, 'escalera', v) : undefined} />
           ) : b.tipo === 'recuerdo' ? (
             <FilaMeAcuerdo key={b.clave} recuerdos={b.recuerdos} primero={b.primero} ahora={ahora} />
           ) : <p key={b.clave} className="m-0 text-[13px] text-texto-3 italic">{b.texto}</p>)}
@@ -115,7 +131,9 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
         <PromptInput value={texto} onValueChange={setTexto} onSubmit={enviar} className="border-linea bg-s1 p-2.5 focus-within:border-acento">
           <PromptInputTextarea aria-label={trabaja ? 'Corrige a Esme mientras trabaja' : 'Sigue la conversación'}
             placeholder={trabaja ? 'Corrige a Esme sin parar su trabajo…' : 'Sigue la conversación…'} className="text-[14.5px]" />
-          <PromptInputActions className="justify-end pt-1">
+          <PromptInputActions className="justify-between pt-1">
+            {/* el modelo de esta conversación: automático o el que elijas, en cualquier turno */}
+            <div className="flex items-center gap-1">{onConfigurar && <ChipModelo t={t} onConfigurar={onConfigurar} />}</div>
             <PromptInputAction tooltip={trabaja ? 'Corregir' : 'Enviar'}>
               <Button type="button" size="icon-sm" className="rounded-full" onClick={enviar} disabled={!texto.trim()} aria-label={trabaja ? 'Corregir' : 'Enviar'}><ArrowUp className="size-4" /></Button>
             </PromptInputAction>

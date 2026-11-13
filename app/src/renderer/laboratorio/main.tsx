@@ -15,6 +15,9 @@ import { Bicho, SerCasa } from '../marca/SerVista'
 import { firmaDe, giroSello } from '../marca/sello'
 import { Escena } from '../taller/Escena'
 import { CurvaTaller } from '../paginas/CurvaTaller'
+import { AdondeSeFue } from '../paginas/PesoUso'
+import { GraficaDias } from '../uso/Graficas'
+import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 import { Oficios } from '../taller/Oficios'
 import { Bienvenida } from '../paginas/Bienvenida'
 import { Arena } from '../taller/Arena'
@@ -410,6 +413,49 @@ function PiezaConsejo() {
 }
 
 /** El uso por motor donde eliges motor: Automático (orden del relevo), un motor elegido, sin relevo posible y sin historia. */
+// «Adónde se fue» en la página de Uso: una tarea larga que relee cada vez más, otra corta, un motor que no
+// cuenta su caché y un proveedor de pago. `?caso=sin` enseña el caso sin ningún dato de relectura.
+function PiezaPeso() {
+  const sin = new URLSearchParams(location.search).get('caso') === 'sin'
+  const suma = (ts: { releer: number; nuevo: number; cache: number; respuesta: number }[]) => ts.reduce((s, t) => ({ releer: s.releer + t.releer, nuevo: s.nuevo + t.nuevo, cache: s.cache + t.cache, respuesta: s.respuesta + t.respuesta }), { releer: 0, nuevo: 0, cache: 0, respuesta: 0 })
+  const peso = (p: { releer: number; nuevo: number; cache: number; respuesta: number }) => p.releer + p.nuevo + p.cache + p.respuesta
+  // la bola de nieve: cada turno relee todo lo anterior
+  const larga = Array.from({ length: 14 }, (_, i) => ({ releer: sin ? 0 : 9_000 + i * i * 2_300 + (i % 3) * 4_000, nuevo: 6_000 + ((i * 7) % 5) * 2_500 + (sin ? i * i * 2_000 : 0), cache: sin ? 0 : 3_000 + (i % 4) * 1_800, respuesta: 5_000 + ((i * 3) % 4) * 2_200 }))
+  const corta = [{ releer: sin ? 0 : 4_000, nuevo: 22_000, cache: sin ? 0 : 9_000, respuesta: 12_000 }, { releer: sin ? 0 : 31_000, nuevo: 5_000, cache: sin ? 0 : 2_500, respuesta: 9_000 }, { releer: sin ? 0 : 38_000, nuevo: 3_000, cache: sin ? 0 : 1_200, respuesta: 6_500 }]
+  const muda = [{ releer: 0, nuevo: 61_000, cache: 0, respuesta: 14_000 }, { releer: 0, nuevo: 96_000, cache: 0, respuesta: 11_000 }]
+  const una = [{ releer: sin ? 0 : 52_000, nuevo: 8_000, cache: sin ? 0 : 6_000, respuesta: 21_000 }]
+  // la mochila: las llamadas al modelo y lo que leyó la primera antes de trabajar; lo releído, en fichas, es diez veces su peso
+  // cada fila dice el proveedor como lo ve la persona: el motor que Esme lanzó se queda dentro
+  const tarea = (tarea: string, titulo: string, motor: string, modelo: string, porTurno: typeof larga, conCache: boolean, costeUSD = 0, llamadas = 0) => { const p = suma(porTurno)
+    return { tarea, titulo, motor, quien: proveedorDe(motor, modelo), proveedor: etiqueta(proveedorDe(motor, modelo)), corto: proveedorDe(motor, modelo).nombre, turnos: porTurno.length, porTurno, ...p, peso: peso(p), conCache: conCache && !sin, costeUSD, ...(llamadas && !sin ? { llamadas, base: 61_384, releidas: p.releer * 10 } : {}) } }
+  const porTarea = [
+    tarea('t1', 'Migra el panel de facturas a la tabla nueva y arregla los filtros', 'claude-code', 'default', larga, true, 0, 212),
+    tarea('t2', 'Añade la exportación a CSV', 'claude-code', 'default', corta, true, 0, 9),
+    tarea('t3', 'Traduce los textos de ajustes', 'qwen', 'coder-model', muda, false),
+    tarea('t4', 'Explica por qué falla el arranque en Windows', 'esme', 'Claude Sonnet 5.5 · OpenRouter', una, true, 0.84),
+  ]
+  const prov = (ts: typeof porTarea, llamadas: number) => { const p = suma(ts), q = ts[0].quien
+    return { proveedor: q.id, nombre: etiqueta(q), corto: q.nombre, llamadas, ...p, peso: peso(p), conCache: ts.some((t) => t.conCache), costeUSD: ts.reduce((s, t) => s + t.costeUSD, 0) } }
+  const porProveedor = [prov([porTarea[0], porTarea[1]], 17), prov([porTarea[2]], 2), prov([porTarea[3]], 1)]
+  const total = suma(porTarea)
+  // los últimos 30 días, con huecos: la gráfica de días de Uso, en tokens y en dólares
+  const dias = Array.from({ length: 30 }, (_, i) => { const quieto = i % 7 === 5 || i % 11 === 3, tokens = quieto ? 0 : 180_000 + ((i * 37) % 9) * 140_000 + (i === 22 ? 2_100_000 : 0)
+    return { dia: new Date(Date.UTC(2026, 9, 14 + i)).toISOString().slice(0, 10), tokens, costeUSD: tokens * 0.0000031 } })
+  return (
+    <div className="h-full overflow-y-auto p-10"><div className="mx-auto grid max-w-[1080px] gap-6">
+      <AdondeSeFue uso={{ ...total, peso: peso(total), porProveedor, porTarea }} />
+      <div className="grid grid-cols-2 gap-4 max-[1000px]:grid-cols-1">
+        {[false, true].map((conGasto) => (
+          <section key={String(conGasto)} className="grid content-start gap-3 rounded-3 vidrio halo border p-4">
+            <div className="flex items-center justify-between gap-3"><h2 className="m-0 text-[15px] font-semibold">{conGasto ? 'Tu día más caro: 5 de noviembre, $8,74' : 'Tu día de más trabajo: 5 de noviembre, 2,8 M tokens'}</h2><span className="text-xs text-texto-3">{conGasto ? 'USD por día' : 'tokens por día'} · 30 días</span></div>
+            <GraficaDias dias={dias.map((d) => (conGasto ? d : { ...d, costeUSD: 0 }))} conGasto={conGasto} />
+          </section>
+        ))}
+      </div>
+    </div></div>
+  )
+}
+
 function PiezaUso() {
   const ms = [{ id: 'qwen', nombre: 'Qwen Code', cumplimiento: 'permitido' }, { id: 'gemini', nombre: 'Gemini CLI', cumplimiento: 'permitido' },
     { id: 'opencode', nombre: 'OpenCode', cumplimiento: 'permitido' }, { id: 'claude', nombre: 'Claude', cumplimiento: 'requiere-aprobacion' }]
@@ -533,7 +579,7 @@ function Lab() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-papel text-texto">
       <FondoVivo tema={tema} estado="reposo" />
-      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'reintentos' ? <PiezaReintentos /> : pieza === 'noctiluca' ? <PiezaNoctiluca atlas={atlas} /> : pieza === 'mundos' ? <PiezaMundos /> : pieza === 'aparatos' ? <PiezaAparatos tema={tema} /> : pieza === 'v1' ? <PiezaV1 /> : pieza === 'oficio' ? <PiezaOficio tema={tema} /> : pieza === 'lienzo' ? <PiezaLienzo tema={tema} /> : pieza === 'personaje' ? <PiezaPersonaje tema={tema} /> : pieza === 'personajes' ? <PiezaPersonajes tema={tema} /> : pieza === 'pieles-nuevas' ? <PiezaPielesNuevas tema={tema} /> : pieza === 'tienda-plantillas' ? <PiezaTiendaPlantillas tema={tema} /> : pieza === 'taller-plantilla' ? <PiezaTallerPlantilla tema={tema} /> : pieza === 'consejo-modelos' ? <PiezaConsejoModelos tema={tema} /> : pieza === 'claves' ? <PiezaClaves tema={tema} /> : pieza === 'historial' ? <PiezaHistorial /> : pieza === 'proyectos' ? <PiezaProyectos tema={tema} /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
+      <div className="relative z-10 h-full">{pieza === 'chispa' ? <PiezaChispa atlas={atlas} /> : pieza === 'curva' ? <PiezaCurva /> : pieza === 'oficios' ? <PiezaOficios /> : pieza === 'bienvenida' ? <PiezaBienvenida /> : pieza === 'arena' ? <PiezaArena /> : pieza === 'flujo' ? <PiezaFlujo /> : pieza === 'huecos' ? <PiezaHuecos /> : pieza === 'repite' ? <PiezaRepite /> : pieza === 'relevo' ? <PiezaRelevo /> : pieza === 'peso' ? <PiezaPeso /> : pieza === 'uso' ? <PiezaUso /> : pieza === 'consejo' ? <PiezaConsejo /> : pieza === 'corregir' ? <PiezaCorregir /> : pieza === 'error' ? <PiezaError /> : pieza === 'reintentos' ? <PiezaReintentos /> : pieza === 'noctiluca' ? <PiezaNoctiluca atlas={atlas} /> : pieza === 'mundos' ? <PiezaMundos /> : pieza === 'aparatos' ? <PiezaAparatos tema={tema} /> : pieza === 'v1' ? <PiezaV1 /> : pieza === 'oficio' ? <PiezaOficio tema={tema} /> : pieza === 'lienzo' ? <PiezaLienzo tema={tema} /> : pieza === 'personaje' ? <PiezaPersonaje tema={tema} /> : pieza === 'personajes' ? <PiezaPersonajes tema={tema} /> : pieza === 'pieles-nuevas' ? <PiezaPielesNuevas tema={tema} /> : pieza === 'tienda-plantillas' ? <PiezaTiendaPlantillas tema={tema} /> : pieza === 'taller-plantilla' ? <PiezaTallerPlantilla tema={tema} /> : pieza === 'consejo-modelos' ? <PiezaConsejoModelos tema={tema} /> : pieza === 'claves' ? <PiezaClaves tema={tema} /> : pieza === 'historial' ? <PiezaHistorial /> : pieza === 'proyectos' ? <PiezaProyectos tema={tema} /> : pieza === 'desglose' ? <PiezaDesglose /> : pieza === 'caras' ? <PiezaCaras /> : pieza === 'cuentas' ? <PiezaCuentas /> : pieza === 'taller' ? <Taller atlas={atlas} tema={tema} /> : <RedNeuronal ref={red} atlas={atlas} tema={tema} recordados={[]} onPick={() => {}} />}</div>
     </div>
   )
 }

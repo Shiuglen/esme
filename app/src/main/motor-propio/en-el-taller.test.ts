@@ -86,6 +86,9 @@ describe('Esme, motor propio, dentro del Taller', () => {
     const traza = await tl.traza(tarea.id)
     expect(traza.porClase.map((c) => c.clase).sort()).toEqual(['edit', 'execute', 'read'])
     expect(traza.turnos[0].tokens).toEqual({ entrada: 350, salida: 50, pensamiento: 0 })
+    // y el Uso sabe adónde se fue: cuatro llamadas al modelo y la mochila de la primera. De la caché calla: este proveedor no la cuenta.
+    expect(tl.lista()[0].uso).toMatchObject({ entrada: 350, salida: 50, llamadas: 4, base: 100 })
+    expect(tl.lista()[0].uso.cacheLectura).toBeUndefined()
   })
 
   it('la disponibilidad: si la cuenta de OpenRouter se agota, sigue con el gratis de otro proveedor, sin que hagas nada', async () => {

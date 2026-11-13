@@ -4,24 +4,19 @@
 // OpenRouter ve «OpenRouter · tu clave» y trabaja el motor propio. El id del motor sigue mandando por dentro (relevo,
 // preferido, registro); esto solo traduce. Puro y sin dependencias de Node: lo usan main y el renderer.
 
-/** suscripción: un plan de pago (Claude Pro/Max, ChatGPT Plus…); cuenta: una cuenta con cupo gratis (Google, Qwen);
+import { FICHAS } from '../conexiones/fichas'
+
+/** suscripción: un plan de pago (Claude Pro/Max, ChatGPT Plus…); cuenta: una cuenta con cupo gratis (Google);
  *  clave: la API de un proveedor con el motor propio; agente: un programa que trae su propia configuración. */
 export type Forma = 'suscripcion' | 'cuenta' | 'clave' | 'agente'
 export type Proveedor = { id: string; nombre: string; forma: Forma }
 
-// Cada CLI oficial, con el proveedor y la forma de pago que la persona reconoce. El adaptador de Claude y el binario
-// oficial son el mismo proveedor: la persona ve uno solo.
-const POR_MOTOR: Readonly<Record<string, Proveedor>> = {
-  'claude-code': { id: 'claude', nombre: 'Claude', forma: 'suscripcion' },
-  claude: { id: 'claude', nombre: 'Claude', forma: 'suscripcion' },
-  codex: { id: 'chatgpt', nombre: 'ChatGPT', forma: 'suscripcion' },
-  copilot: { id: 'copilot', nombre: 'GitHub Copilot', forma: 'suscripcion' },
-  cursor: { id: 'cursor', nombre: 'Cursor', forma: 'suscripcion' },
-  gemini: { id: 'gemini', nombre: 'Gemini', forma: 'cuenta' },
-  qwen: { id: 'qwen', nombre: 'Qwen', forma: 'cuenta' },
-  kimi: { id: 'kimi', nombre: 'Kimi', forma: 'cuenta' },
-  vibe: { id: 'mistral', nombre: 'Mistral', forma: 'cuenta' },
-}
+// Cada programa oficial, con el proveedor y la forma de pago que la persona reconoce. Sale de las fichas de conexión
+// (conexiones/fichas.ts), que son la única lista: el programa oficial de Claude y su adaptador son el mismo proveedor, y
+// Codex, venga del equipo o del catálogo, es tu suscripción de ChatGPT.
+const POR_MOTOR: Readonly<Record<string, Proveedor>> = Object.fromEntries(FICHAS.flatMap((f) => f.puertas
+  .filter((p) => p.via === 'programa' && p.estado === 'abierta')
+  .flatMap((p) => (p.motores ?? []).map((m) => [m, { id: f.id, nombre: f.nombre, forma: p.forma }] as const))))
 /** Si un proveedor llega por dos motores, cuál se usa al elegirlo: el binario oficial antes que el adaptador. */
 const PREFERENCIA = ['claude-code', 'claude']
 
