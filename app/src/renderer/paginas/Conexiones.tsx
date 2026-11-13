@@ -19,6 +19,7 @@ import { ritmoDe } from '../../main/conexiones/ritmo'
 import { bridge, EVENTO_MOTORES } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { SPRING_LAYOUT } from '../lib/ease'
+import { Aviso } from '../components/Pagina'
 import { IconoProveedor } from '../marca/IconoProveedor'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -327,6 +328,8 @@ export function Conexiones({ conectar, anadir, alCambiar, compacto = false }: { 
   }, [cargar])
   const alTerminar = useCallback(() => { void bridge.conexiones.refrescar().then(cargar); alCambiar?.() }, [cargar, alCambiar])
   if (tarjetas === null) return <Esperando compacto={compacto} />
-  if (!tarjetas.length) return <p className={cn('m-0 text-sm text-texto-3', !compacto && 'p-6')}>Tus conexiones se ven en la app de escritorio.</p>
+  if (!tarjetas.length) return compacto
+    ? <p className="m-0 text-sm text-texto-3">Tus conexiones se ven en la app de escritorio.</p>
+    : <Aviso tono="info" icono={KeyRound}>Tus conexiones se ven en la app de escritorio: allí viven tu suscripción y tus claves.</Aviso>
   return <PanelConexiones tarjetas={tarjetas} ahora={ahora} conectar={conectar} anadir={anadir} alTerminar={alTerminar} compacto={compacto} />
 }
