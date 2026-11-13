@@ -106,7 +106,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
             </li>
           ))}
           {/* una sola verdad: si la mente no responde ya lo dice la pared de arriba; aquí no se contradice con «despertando» */}
-          {!hits.length && (buscando || props.brain || props.estado === 'conectando') && <li className="px-1 py-6 text-[13px] text-texto-3">{buscando ? 'Nada con ese significado. Prueba con otras palabras.' : props.brain ? 'Tu memoria aún no guarda nada: añade una carpeta abajo.' : MENTE.conectando.titulo}</li>}
+          {!hits.length && (buscando || props.brain || props.estado === 'conectando') && <li className="px-1 py-6 text-[13px] text-texto-3">{buscando ? 'Nada con ese significado. Prueba con otras palabras.' : props.brain ? 'Tu memoria aún no guarda nada. Trae aquí abajo tus conversaciones de ChatGPT o de Claude, o añade una carpeta.' : MENTE.conectando.titulo}</li>}
         </ol>
       </div>
 
