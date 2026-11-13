@@ -26,6 +26,8 @@ export type RevisionInforme = {
 const CITA = /\[(\d{1,3}(?:\s*[,;]\s*\d{1,3})*)\](?!\()/g
 // el final de una frase: su puntuación, lo que la cierra, las citas que la siguen y, si ya estaba marcada, la marca
 const FIN_FRASE = /[.!?…]+["'»”’)]*(?:\s*\[\d{1,3}(?:\s*[,;]\s*\d{1,3})*\](?!\())*(?:\s*_\(sin fuente\)_)?(?=\s+|$)/g
+// lo que acaba en punto sin acabar la frase: «EE. UU.», «Sr.», «p. ej.», «etc.» seguido de más
+const ABREVIATURA = /(?:^|[\s(])(?:EE|UU|Sr|Sra|Dr|Dra|Ud|Uds|p|ej|pág|págs|núm|vol|ed|cap|aprox|vs|cf|art|fig|e\.g|i\.e)$/i
 const EMPIEZA_FRASE = /^[\p{Lu}\d¿¡"«“(*_[]/u
 const PREFIJO = /^(\s*(?:>\s*)*(?:[-*+]\s+|\d{1,3}[.)]\s+)?)/
 const palabras = (s: string) => (s.replace(CITA, ' ').match(/[\p{L}\p{N}]+/gu) ?? []).length
@@ -41,6 +43,7 @@ export function frasesDe(linea: string): string[] {
   for (const m of linea.matchAll(FIN_FRASE)) {
     const fin = m.index + m[0].length
     const resto = linea.slice(fin).trimStart()
+    if (m[0] === '.' && ABREVIATURA.test(linea.slice(0, m.index))) continue
     if (!resto || EMPIEZA_FRASE.test(resto)) cortes.push(fin)
   }
   const crudas: string[] = []

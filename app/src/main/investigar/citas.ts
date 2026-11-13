@@ -23,7 +23,7 @@ const COMILLAS_DOBLES = /[“”„‟«»❝❞〝〞〟＂]/g
 const COMILLAS_SIMPLES = /[‘’‚‛‹›′ʼ`´]/g
 const GUIONES = /[‐‑‒–—―−﹘﹣－]/g
 // lo que no se ve y parte palabras: guion blando, anchuras cero, la marca de orden de bytes
-const INVISIBLES = /[­​-‍⁠﻿]/g
+const INVISIBLES = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g
 
 /** La misma forma para la cita y para la página: NFKC, comillas y guiones tipográficos a los rectos, espacios en uno. */
 export function normalizar(s: string): string {
