@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import type { ClaseFotograma, Fotograma, Pelicula } from '../../main/taller/pelicula'
 import { cn } from '../lib/cn'
+import { useFocusTrap } from '../lib/hooks/use-focus-trap'
 import { IconoIA } from '../casa/TusIAs'
 import { lenguajeDe, resaltadorCon, resaltar, TEMA_RESALTADO, type Pieza } from '../taller/resaltado'
 import { ShikiMagicMove } from '@shikijs/magic-move/react'
@@ -72,10 +73,20 @@ export function LaPelicula({ titulo, cargar, onCerrar, volver = 'Volver a la hoj
     addEventListener('keydown', f)
     return () => removeEventListener('keydown', f)
   }, [onCerrar])
+  // La sala se abre siempre desde un botón («Ver cómo lo hizo»), y el foco se quedaba en él, detrás: el espacio volvía a
+  // pulsarlo en vez de reproducir. Al abrir, el foco pasa a la sala (no a un botón: así el espacio es el play); Tab no
+  // sale de ella, y al cerrar vuelve a donde estaba.
+  const sala = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    sala.current?.focus({ preventScroll: true })
+    return () => { if (antes?.isConnected) antes.focus({ preventScroll: true }) }
+  }, [])
+  useFocusTrap(true, sala)
   return (
     <MotionConfig reducedMotion="user">
-      <motion.div role="dialog" aria-modal aria-label={`Cómo lo hizo: ${titulo}`} initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
-        className="fixed inset-0 z-50 grid grid-rows-[auto_minmax(0,1fr)_auto] bg-fondo text-texto">
+      <motion.div ref={sala} tabIndex={-1} role="dialog" aria-modal aria-label={`Cómo lo hizo: ${titulo}`} initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+        className="fixed inset-0 z-50 grid grid-rows-[auto_minmax(0,1fr)_auto] bg-fondo text-texto outline-none">
         <header className="flex items-center gap-4 border-b border-linea px-6 py-3 max-md:px-4">
           <button type="button" onClick={onCerrar} className="inline-flex shrink-0 items-center gap-1.5 rounded-2 px-2 py-1 text-[13px] text-texto-2 transition-colors hover:bg-s2 hover:text-texto">
             <ArrowLeft className="size-3.5" aria-hidden />{volver}
