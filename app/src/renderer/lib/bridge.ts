@@ -23,6 +23,7 @@ import type { CurvaCoste } from '../../main/taller/curva-coste'
 import { CURVA_COSTE_VACIA } from '../../main/taller/curva-coste-vacia'
 import type { Resultado } from '../../main/taller/resultados'
 import type { Contraste, PlanVuelo } from '../../main/taller/plan-vuelo'
+import type { Esfuerzo } from '../../main/taller/esfuerzo'
 import type { CandidatoFuturo, Futuro, Futuros, PlanFuturos } from '../../main/taller/futuros'
 import type { Rol } from '../../main/taller/roles'
 import type { Plantilla, NuevaPlantilla } from '../../main/taller/plantillas'
@@ -32,7 +33,7 @@ export type { Rol }
 export type { Plantilla, NuevaPlantilla }
 export type { EstadoCuenta }
 export type ResultadoParlamento = FinParlamento | { ok: false; error: string }
-export type { Contraste, Curva, CurvaCoste, PlanVuelo, Resultado, CandidatoFuturo, Futuro, Futuros, PlanFuturos }
+export type { Contraste, Curva, CurvaCoste, Esfuerzo, PlanVuelo, Resultado, CandidatoFuturo, Futuro, Futuros, PlanFuturos }
 /** Lo que pides para varios futuros: el encargo, la carpeta, cuántos (2 o 3) y, si quieres, qué IAs. */
 export type PedidoFuturos = { texto: string; carpeta: string | null; n?: number; motores?: string[] }
 export type { Historial }
@@ -290,7 +291,9 @@ type ElectronApi = ApiFaro & {
     curvaCoste(): Promise<CurvaCoste>
     /** El plan de vuelo antes de encargar: quién la hará (sin `motor`, el que elegiría Esme), cuánto tardará y costará, con
      *  qué confianza, y cómo se comprobará. Al acabar, la tarea lleva `contraste`: el plan frente a lo que pasó. */
-    planDeVuelo(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string> }): Promise<{ ok: true; plan: PlanVuelo } | { ok: false; error: string }>
+    /** `esfuerzo` (main/taller/esfuerzo.ts) elige el modelo con los peldaños del proveedor; `config` sale con lo que resultó, y
+     *  crear() la pide igual para dar por bueno el plan. */
+    planDeVuelo(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo }): Promise<{ ok: true; plan: PlanVuelo; config: Record<string, string> } | { ok: false; error: string }>
     /** Varios futuros, antes de lanzarlos: qué IAs irían (sin `motores`, las elige Esme: una por proveedor; si no hay
      *  tantos, los modelos de uno de punta a punta), el plan de cada una y el del conjunto (la más lenta, la suma, y la
      *  probabilidad de que al menos una pase la comprobación). */
@@ -307,7 +310,8 @@ type ElectronApi = ApiFaro & {
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
     /** Un encargo de una frase desde Oficio, en la carpeta de trabajo (null: una carpeta nueva). */
     /** `motor`: el proveedor elegido junto a la caja (el motor que Esme lanza por él); sin él, decide el Taller. */
-    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string): Promise<ResultadoEncargo>
+    /** `o.plan`: el plan de vuelo que viste para este mismo encargo (trae su proveedor y la configuración de su esfuerzo). */
+    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string, o?: { esfuerzo?: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
     onCambio(fn: (t: TareaTaller) => void): () => void; onEvento(fn: (e: { id: string; n: number; evento: EventoTaller }) => void): () => void; onQuitada(fn: (id: string) => void): () => void
     agenda(): Promise<ProgramadoVisto[]>; programar(p: NuevoProgramado): Promise<ResultadoTaller>
     pausarProgramado(id: string, activo: boolean): Promise<ResultadoTaller>; quitarProgramado(id: string): Promise<ResultadoTaller>
@@ -682,7 +686,7 @@ export const bridge = {
     curva: async (): Promise<Curva> => (isElectron() ? window.daimon!.taller.curva() : CURVA_VACIA),
     resultados: async (): Promise<Resultado[]> => (isElectron() ? window.daimon!.taller.resultados() : []),
     curvaCoste: async (): Promise<CurvaCoste> => (isElectron() ? window.daimon!.taller.curvaCoste() : CURVA_COSTE_VACIA),
-    planDeVuelo: async (p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string> }): Promise<{ ok: true; plan: PlanVuelo } | { ok: false; error: string }> =>
+    planDeVuelo: async (p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo }): Promise<{ ok: true; plan: PlanVuelo; config: Record<string, string> } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.planDeVuelo(p) : SOLO_ESCRITORIO),
     planFuturos: async (p: PedidoFuturos): Promise<{ ok: true; candidatos: CandidatoFuturo[]; planes: PlanVuelo[]; plan: PlanFuturos } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.planFuturos(p) : SOLO_ESCRITORIO),
@@ -696,7 +700,7 @@ export const bridge = {
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
     diff: async (id: string): Promise<{ texto: string; truncado: boolean }> => (isElectron() ? window.daimon!.taller.diff(id) : { texto: '', truncado: false }),
     carpeta: async (): Promise<string | null> => (isElectron() ? window.daimon!.taller.carpeta() : null),
-    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta, motor) : SOLO_ESCRITORIO),
+    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string, o?: { esfuerzo?: Esfuerzo; plan?: string }): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta, motor, o) : SOLO_ESCRITORIO),
     abrir: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.abrir(id) : SOLO_ESCRITORIO),
     onCambio: (fn: (t: TareaTaller) => void): (() => void) => (isElectron() ? window.daimon!.taller.onCambio(fn) : () => {}),
     onEvento: (fn: (e: { id: string; n: number; evento: EventoTaller }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onEvento(fn) : () => {}),

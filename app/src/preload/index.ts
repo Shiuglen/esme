@@ -203,7 +203,7 @@ contextBridge.exposeInMainWorld('daimon', {
     planFuturos: (p: unknown) => ipcRenderer.invoke('taller:planFuturos', p), futuros: (p: unknown) => ipcRenderer.invoke('taller:futuros', p),
     futurosEstado: (arena: string) => ipcRenderer.invoke('taller:futurosEstado', arena), quedarseCon: (arena: string, id: string) => ipcRenderer.invoke('taller:quedarseCon', arena, id),
     parar: (id: string) => ipcRenderer.invoke('taller:parar', id), descartar: (id: string) => ipcRenderer.invoke('taller:descartar', id),
-    diff: (id: string) => ipcRenderer.invoke('taller:diff', id), carpeta: () => ipcRenderer.invoke('taller:carpeta'), encargar: (t: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string) => ipcRenderer.invoke('taller:encargar', t, etiquetas, carpeta, motor), abrir: (id: string) => ipcRenderer.invoke('taller:abrir', id),
+    diff: (id: string) => ipcRenderer.invoke('taller:diff', id), carpeta: () => ipcRenderer.invoke('taller:carpeta'), encargar: (t: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string, o?: { esfuerzo?: string; plan?: string }) => ipcRenderer.invoke('taller:encargar', t, etiquetas, carpeta, motor, o), abrir: (id: string) => ipcRenderer.invoke('taller:abrir', id),
     onCambio: (fn: (t: unknown) => void) => on('taller:cambio', (t) => fn(t)),
     onEvento: (fn: (e: unknown) => void) => on('taller:evento', (e) => fn(e)),
     onQuitada: (fn: (id: string) => void) => on('taller:quitada', (id) => fn(id as string)),

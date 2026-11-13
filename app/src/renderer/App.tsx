@@ -34,6 +34,9 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
+import type { PlanDeCaja } from './v1/Conversar'
+import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan } from './v1/plan-en-vivo'
+import { FUTUROS_MAXIMO, type Esfuerzo } from '../main/taller/esfuerzo'
 import { PuertaCuenta } from './shell/PuertaCuenta'
 import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
 import { abrirLienzo, textoDeLienzo, textoDeRechazadas } from './v1/lienzo/almacen'
@@ -350,14 +353,31 @@ export function App() {
   const carpetaOficio = useMemo(() => ({ ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }), [carpetaTrabajo])
   // `motor`: el proveedor elegido junto a la caja de Inicio. `callado`: la conversación se abre ahí mismo, así que el aviso
   // de «ya trabaja» sobra (los fallos sí se dicen, también en la propia caja).
-  const encargar = async (t: string, etiquetas?: string[], motor?: string, callado = false): Promise<ResultadoEncargo> => {
-    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo, motor)
+  // `o`: el esfuerzo del dial y el plan que viste bajo la caja (si el encargo no cambió, se lanza ese mismo plan).
+  const encargar = async (t: string, etiquetas?: string[], motor?: string, callado = false, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo> => {
+    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo, motor, o)
     if (callado) return r
     if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', action: { label: 'Ver', onClick: () => ir('taller') } })
     else toast.error(r.error || 'No se pudo empezar la tarea.')
     return r
   }
   const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => { const r = await encargar(t, etiquetas); return r.ok ? r.id : null }
+  // «Máximo»: varias de tus IAs con el mismo encargo, cada una en su copia; la primera que pasa su comprobación gana.
+  const lanzarFuturos = async (t: string): Promise<ResultadoEncargo> => {
+    const r = await bridge.taller.futuros({ texto: t, carpeta: carpetaTrabajo, n: FUTUROS_MAXIMO, pararAlComprobar: true })
+    if (!r.ok) return r
+    const primera = r.tareas[0]
+    return primera ? { ok: true, id: primera.id, titulo: primera.titulo, agente: `${r.tareas.length} IAs` } : { ok: false, error: 'No hay IAs con sitio para correr a la vez.' }
+  }
+  // el plan que se dibuja bajo la caja mientras escribes (el de una IA, o el de los futuros en «Máximo»)
+  const planearCaja = useCallback(async ({ texto, motor, esfuerzo }: { texto: string; motor?: string; esfuerzo: Esfuerzo }): Promise<PlanDeCaja | null> => {
+    if (esfuerzo === 'maximo') {
+      const r = await bridge.taller.planFuturos({ texto, carpeta: carpetaTrabajo, n: FUTUROS_MAXIMO })
+      return r.ok ? { mostrado: celdasDeFuturos(r.plan, r.planes) } : null
+    }
+    const r = await bridge.taller.planDeVuelo({ texto, carpeta: carpetaTrabajo, ...(motor ? { motor } : {}), esfuerzo })
+    return r.ok ? { mostrado: celdasDePlan(r.plan), plan: r.plan.id, aviso: avisoDeEsfuerzo(esfuerzo, r.config) } : null
+  }, [carpetaTrabajo])
 
   useHalos()
   useEffect(() => encenderLuz(), [])
@@ -442,7 +462,7 @@ export function App() {
           capaPlantilla={capaPlantilla} {...(lab ? { onCapaPlantilla: (c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) } } : {})}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
           yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} motoresCargados={tl.motoresCargados} escritorio={bridge.mode() !== 'web'} vivo={estadoEsme !== 'reposo'}
-          onEncargar={encargar} onEmpezar={(t, motor) => encargar(t, undefined, motor, true)} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onConfigurar={tl.configurar} onResponder={tl.responder} abierta={focoTaller}
+          onEncargar={encargar} onEmpezar={(t, motor, o) => (o?.esfuerzo === 'maximo' ? lanzarFuturos(t) : encargar(t, undefined, motor, true, o))} planear={planearCaja} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onConfigurar={tl.configurar} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           acciones={accionesConversacion}

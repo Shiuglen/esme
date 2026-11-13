@@ -1,7 +1,9 @@
 // La pieza de la interfaz v1 en marcha (?pieza=oficio&plantilla=esme.casa.despacho): el mismo OficioApp de la app, con
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
 import { useEffect, useState } from 'react'
-import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { Esfuerzo, MotorTaller, PlanVuelo, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { PlanDeCaja } from '../v1/Conversar'
+import { celdasDePlan, celdasDeFuturos } from '../v1/plan-en-vivo'
 import type { Tarjeta } from '../../main/conexiones/componer'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
@@ -20,6 +22,8 @@ import { avisoDeCambio, OPCION_PROVEEDOR } from '../../main/taller/relevo-ventan
 import { avisoDeInicio, avisoDeSubida, OPCION_ESCALERA } from '../../main/taller/escalera'
 
 const AHORA = Date.now(), MIN = 60_000
+// el pulso del último minuto de lo que trabaja (40 cubos de 1,5 s): ráfagas de herramientas y silencios mientras piensa
+const PULSO = Array.from({ length: 40 }, (_, i) => [0, 1, 3, 2, 0, 0, 4, 6, 2, 1, 0, 0, 0, 2][i % 14])
 const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTaller => ({
   texto: x.titulo, motor: 'qwen-code', motorNombre: 'Qwen Code', carpeta: null, estado: 'lista', copia: null, inicio: AHORA - 20 * MIN, turnos: 1,
   herramientas: 3, cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: [], opciones: [], modelo: null, actividadMs: 0, ...x,
@@ -28,19 +32,19 @@ const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTalle
 const TAREAS: TareaTaller[] = [
   t({ id: 'a', titulo: 'Contestación al expediente 214/26', estado: 'esperando', motor: 'esme', motorNombre: 'Esme', modelo: 'Qwen3 Coder · OpenRouter', inicio: AHORA - 4 * MIN,
     etiquetas: ['escrito', 'expediente-214-26'], permiso: { titulo: 'Guardar el borrador en escritos/214-26-contestacion.docx', opciones: [{ id: 'si', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Siempre', tipo: 'allow_always' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }] } }),
-  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, carpeta: '/home/ana/despacho', copia: { id: 'cb', ruta: '/copias/cb', rama: null, base: 'x', repo: null, destino: '/home/ana/despacho' },
+  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', inicio: AHORA - 17 * MIN, fin: AHORA - 9 * MIN, carpeta: '/home/ana/despacho', copia: { id: 'cb', ruta: '/copias/cb', rama: null, base: 'x', repo: null, destino: '/home/ana/despacho' },
     cambios: { ficheros: 1, mas: 48, menos: 0, lista: [{ ruta: 'escritos/burofax-martin.docx', mas: 48, menos: 0, binario: false }] }, etiquetas: ['escrito', 'martin'] }),
   // sin carpeta: lo que escribió está en su carpeta nueva (?pieza=oficio&abrir=n)
-  t({ id: 'n', titulo: 'Plan de la mudanza del despacho', estado: 'lista', fin: AHORA - 30 * MIN, copia: { id: 'cn', ruta: '/copias/cn', rama: null, base: 'x', repo: null, destino: null },
+  t({ id: 'n', titulo: 'Plan de la mudanza del despacho', estado: 'lista', inicio: AHORA - 44 * MIN, fin: AHORA - 30 * MIN, copia: { id: 'cn', ruta: '/copias/cn', rama: null, base: 'x', repo: null, destino: null },
     cambios: { ficheros: 2, mas: 64, menos: 0, lista: [{ ruta: 'plan-mudanza.md', mas: 52, menos: 0, binario: false }, { ruta: 'cajas.csv', mas: 12, menos: 0, binario: false }] } }),
-  t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN,
+  t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN, actividad: PULSO,
     plan: { frase: 'Gemini con tu cuenta · 10–25 min · dentro de tu plan · lo compruebas tú' } as TareaTaller['plan'] }),
-  t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, opciones: [{ ...OPCION_RELEVO, actual: 'auto' }], cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
+  t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', inicio: AHORA - 3.4 * 60 * MIN, fin: AHORA - 3 * 60 * MIN, opciones: [{ ...OPCION_RELEVO, actual: 'auto' }], cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
   // a Claude no le quedaba ventana para el turno y lo hizo otro proveedor, en la misma conversación (?pieza=oficio&abrir=p)
-  t({ id: 'p', titulo: 'Contrato de arrendamiento del local de Vidal', estado: 'lista', motor: 'codex', motorNombre: 'Codex', fin: AHORA - 12 * MIN, opciones: [{ ...OPCION_PROVEEDOR, actual: 'auto' }],
+  t({ id: 'p', titulo: 'Contrato de arrendamiento del local de Vidal', estado: 'lista', motor: 'codex', motorNombre: 'Codex', inicio: AHORA - 27 * MIN, fin: AHORA - 12 * MIN, opciones: [{ ...OPCION_PROVEEDOR, actual: 'auto' }],
     cambios: { ficheros: 1, mas: 96, menos: 4, lista: [{ ruta: 'contratos/vidal-arrendamiento.md', mas: 96, menos: 4, binario: false }] } }),
   // la escalera de modelos: empezó con Haiku, la comprobación falló y siguió Sonnet, que la dejó en verde (?pieza=oficio&abrir=z)
-  t({ id: 'z', titulo: 'El login no guarda la sesión', estado: 'lista', motor: 'claude', motorNombre: 'Claude Code', modelo: 'Sonnet', fin: AHORA - 6 * MIN, turnos: 2,
+  t({ id: 'z', titulo: 'El login no guarda la sesión', estado: 'lista', motor: 'claude', motorNombre: 'Claude Code', modelo: 'Sonnet', inicio: AHORA - 8 * MIN, fin: AHORA - 2 * MIN, turnos: 2, subidas: 1,
     carpeta: '/home/ana/portal', copia: { id: 'cz', ruta: '/copias/cz', rama: null, base: 'x', repo: null, destino: '/home/ana/portal' },
     opciones: [{ id: 'model', nombre: 'Modelo', actual: 'sonnet', valores: [{ id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] },
       { ...OPCION_ESCALERA, actual: 'auto' }],
@@ -48,7 +52,16 @@ const TAREAS: TareaTaller[] = [
     plan: { frase: 'Haiku con tu suscripción de Claude · 1–3 min · dentro de tu plan · se comprueba con npm test' } as TareaTaller['plan'],
     contraste: { frase: 'Tardó 1:39, más de lo calculado (1–3 min). Empezó con Haiku y subió a Sonnet porque falló la comprobación, y pasó npm test.', comprobacion: { cumplio: true } } as TareaTaller['contraste'],
     cambios: { ficheros: 2, mas: 18, menos: 5, lista: [{ ruta: 'src/sesion.ts', mas: 12, menos: 5, binario: false }, { ruta: 'src/sesion.test.ts', mas: 6, menos: 0, binario: false }] } }),
-  t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
+  t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN, fin: AHORA - 25.5 * 60 * MIN }),
+  // el relevo en la partitura: a Claude se le acabó la cuota a mitad y Qwen siguió con su parche, en el mismo carril
+  t({ id: 'r0', titulo: 'Informe trimestral para la gestoría', estado: 'error', motor: 'claude', motorNombre: 'Claude Code', inicio: AHORA - 52 * MIN, fin: AHORA - 34 * MIN,
+    error: 'Se acabó tu cuota de Claude hasta las 06:40.', relevoA: 'r' }),
+  t({ id: 'r', titulo: 'Informe trimestral para la gestoría', estado: 'trabajando', motor: 'qwen-code', motorNombre: 'Qwen Code', inicio: AHORA - 34 * MIN, relevoDe: 'r0', actividad: PULSO.map((x, i) => (i % 3 ? x : 0)) }),
+  // «Máximo»: tres IAs con el mismo encargo; Claude pasó su comprobación y Esme apartó a las otras dos
+  t({ id: 'f1', titulo: 'Página de precios con el plan anual', estado: 'lista', motor: 'claude', motorNombre: 'Claude Code', modelo: 'Sonnet', arena: 'precios', inicio: AHORA - 11 * MIN, fin: AHORA - 4 * MIN,
+    recibo: { estado: 'verificado', frase: 'Su última comprobación pasó: «npm test».', prueba: 'npm test' }, cambios: { ficheros: 3, mas: 120, menos: 14, lista: [] } }),
+  t({ id: 'f2', titulo: 'Página de precios con el plan anual', estado: 'parada', motor: 'gemini', motorNombre: 'Gemini CLI', arena: 'precios', apartada: true, inicio: AHORA - 11 * MIN, fin: AHORA - 4 * MIN }),
+  t({ id: 'f3', titulo: 'Página de precios con el plan anual', estado: 'parada', motor: 'esme', motorNombre: 'Esme', modelo: 'Qwen3 Coder · OpenRouter', arena: 'precios', apartada: true, inicio: AHORA - 11 * MIN, fin: AHORA - 4 * MIN }),
 ]
 // tus IAs con sus anillos (en el navegador no hay panel de conexiones): Claude holgada, Gemini justa, ChatGPT agotada y
 // la clave de OpenRouter, que se paga por uso (?pieza=oficio&sin-conexiones para ver la caída a los proveedores elegibles)
@@ -126,6 +139,29 @@ const PROPUESTA_SIMULADA = JSON.stringify({
   success: { task: 'Prepara una tabla con las fases habituales de una obra (proyecto, licencia, ejecución, fin de obra) y la documentación que pide cada una.' },
 })
 
+// el plan que se dibuja bajo la caja (en el navegador no hay Taller): planes con la forma real, pintados con las mismas
+// cuentas de la app (plan-en-vivo.ts). Cada esfuerzo cambia a quién, cuánto tarda, cuánto cuesta y cómo se comprueba.
+const est = (lo: number, p50: number, hi: number) => ({ lo, p50, hi })
+const planLab = (q: Partial<PlanVuelo['quien']> & { etiqueta: string; proveedor: string }, min: [number, number], usd: [number, number], dentro = true): PlanVuelo => ({
+  id: `lab-${q.proveedor}-${q.modelo}`, creado: AHORA, tipo: 'construir', tipoNombre: 'Construir',
+  quien: { motor: q.proveedor, motorNombre: q.proveedor, forma: 'suscripcion', modelo: null, modeloId: null, escalera: null, porque: 'la que mejor te ha ido en tareas así', ...q },
+  tiempo: { ...est(min[0] * MIN, (min[0] + min[1]) * MIN / 2, min[1] * MIN), confianza: 'parecida', base: '' },
+  coste: { ...est(usd[0], (usd[0] + usd[1]) / 2, usd[1]), confianza: 'parecida', base: '', dentroDelPlan: dentro },
+  peso: null, comprobacion: { como: 'pruebas', orden: 'npm test', carpeta: null, frase: '' }, precision: null, frase: '',
+} as PlanVuelo)
+const PLANES_LAB: Record<Exclude<Esfuerzo, 'maximo'>, PlanVuelo> = {
+  rapido: planLab({ proveedor: 'claude', etiqueta: 'Claude · tu suscripción', modelo: 'Haiku', porque: 'el modelo más ligero, sin subir' }, [1, 3], [0.01, 0.03]),
+  normal: planLab({ proveedor: 'claude', etiqueta: 'Claude · tu suscripción', modelo: 'Haiku', escalera: { siguiente: 'Sonnet', pSubir: 0.2 } }, [2, 5], [0.02, 0.08]),
+  'a-fondo': planLab({ proveedor: 'claude', etiqueta: 'Claude · tu suscripción', modelo: 'Opus', porque: 'el más fuerte de tu IA desde el principio' }, [4, 9], [0.4, 1.1]),
+}
+const FUTUROS_LAB = [PLANES_LAB.normal, planLab({ proveedor: 'gemini', etiqueta: 'Gemini · tu cuenta' }, [3, 6], [0.03, 0.09]), planLab({ proveedor: 'clave:openrouter', etiqueta: 'OpenRouter · tu clave' }, [2, 5], [0.04, 0.12], false)]
+async function planearLab({ texto, esfuerzo }: { texto: string; esfuerzo: Esfuerzo }): Promise<PlanDeCaja | null> {
+  await new Promise((r) => setTimeout(r, 260))
+  if (/^falla/i.test(texto)) return null
+  if (esfuerzo === 'maximo') return { mostrado: celdasDeFuturos({ tiempo: est(3 * MIN, 4.5 * MIN, 6 * MIN), coste: est(0.09, 0.17, 0.29), dentroDelPlan: false, alMenosUna: 0.94, confianza: 'medida', frase: '' }, FUTUROS_LAB) }
+  return { mostrado: celdasDePlan(PLANES_LAB[esfuerzo]), plan: PLANES_LAB[esfuerzo].id, aviso: null }
+}
+
 export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const q = new URLSearchParams(location.search)
   const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
@@ -145,7 +181,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
     await new Promise((r) => setTimeout(r, 400))
     return q.get('encargo') === 'falla' ? { ok: false, error: SIN_MOTOR_TALLER } : { ok: true, id: 'lab', titulo: texto.slice(0, 60), agente: 'Qwen Code' }
   }
-  // aplicar y deshacer de mentira, para ver el final de la conversación cambiar (?pieza=oficio&abrir=b)
+  // aplicar y deshacer de mentira, para ver el final de la conversación cambiar (?pieza=oficio&abrir=b);
+  // &quieto: nada trabaja, para medir el reposo (0 animaciones)
   const [tareas, setTareas] = useState(TAREAS)
   const marcar = (id: string, aplicada: TareaTaller['aplicada']) => setTareas((v) => v.map((x) => x.id === id ? { ...x, aplicada } : x))
   const espera = () => new Promise((r) => setTimeout(r, 350))
@@ -158,8 +195,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
-        onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
+      <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : q.get('quieto') !== null ? tareas.map((x) => (x.estado === 'trabajando' ? { ...x, estado: 'lista', fin: AHORA - MIN } : x)) : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+        onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}} onOlvidarAprendido={async () => {}}
         onConfigurar={async (id, opcion, valor) => { await espera(); setTareas((v) => v.map((x) => x.id === id ? { ...x, opciones: x.opciones.map((o) => o.id === opcion ? { ...o, actual: valor }
           // como el Taller: elegir un modelo a mano fija la conversación en él
