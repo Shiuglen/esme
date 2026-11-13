@@ -245,8 +245,8 @@ export function crearNucleo(d: DepsNucleo) {
       if (!d.preguntar) return { ok: false, codigo: 'rechazada', error: 'Esme no puede preguntarle a la persona ahora: que lo aplique ella en Esme.' }
       aplicaciones.set(t.id, { estado: 'pedida', frase: 'Se lo he preguntado a la persona: lo verás con ver_tarea cuando conteste.' })
       void d.preguntar({ tarea: t, quien }).then(
-        (si) => (si ? llevar() : aplicaciones.set(t.id, { estado: 'rechazada', frase: 'La persona dijo que no: los cambios siguen en su copia.' })),
-        () => aplicaciones.set(t.id, { estado: 'rechazada', frase: 'La persona no contestó: los cambios siguen en su copia.' }))
+        async (si) => { if (si) await llevar(); else aplicaciones.set(t.id, { estado: 'rechazada', frase: 'La persona dijo que no: los cambios siguen en su copia.' }) },
+        () => { aplicaciones.set(t.id, { estado: 'rechazada', frase: 'La persona no contestó: los cambios siguen en su copia.' }) })
       return { ok: true, tarea: vista(t) }
     },
 
