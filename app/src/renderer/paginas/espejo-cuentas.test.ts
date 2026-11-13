@@ -4,7 +4,7 @@ import { cuentasDe, n, puedeMirar, rutaLimpia } from './espejo-cuentas'
 describe('el espejo', () => {
   it('las cuentas dicen lo que se ve y lo que no', () => {
     expect(cuentasDe({ canales: 122, funciones: 1264, desconocidos: 11548, added: 179 }))
-      .toEqual(['122 canales IPC', '1.264 funciones', '11.548 cosas que no se pudo ver', '179 recuerdos en la mente'])
+      .toEqual(['122 canales IPC', '1.264 funciones', '11.548 cosas que no se pudo ver', '179 recuerdos en la memoria'])
   })
 
   it('lo que no viene, no se cuenta (nunca un 0 inventado)', () => {
@@ -14,7 +14,7 @@ describe('el espejo', () => {
 
   it('un binario se cuenta con sus cuentas, no con las de una app', () => {
     expect(cuentasDe({ clase: 'nativo', segmentos: 34, procedimientos: 134, cadenas: 132, added: 179 }))
-      .toEqual(['34 segmentos', '134 procedimientos', '132 cadenas', '179 recuerdos en la mente'])
+      .toEqual(['34 segmentos', '134 procedimientos', '132 cadenas', '179 recuerdos en la memoria'])
   })
 
   it('los números se escriben como los escribe una persona', () => {

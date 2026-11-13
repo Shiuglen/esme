@@ -9,8 +9,8 @@ describe('qué motor usa la conversación', () => {
     expect(ordenMotores(ps, null).map((x) => x.id)).toEqual(['ollama', 'llamacpp', 'openrouter'])
   })
   it('un fallo de red se explica con palabras y con qué hacer', () => {
-    expect(explicarFallo('fetch failed', 'Ollama (local)')).toBe('Ollama (local) no responde. Elige otro motor arriba o arráncalo.')
-    expect(explicarFallo('connect ECONNREFUSED 127.0.0.1:11434', 'Ollama (local)')).toBe('Ollama (local) no responde. Elige otro motor arriba o arráncalo.')
+    expect(explicarFallo('fetch failed', 'Ollama (local)')).toBe('Ollama (local) no responde. Elige otra IA arriba o vuelve a probar en un momento.')
+    expect(explicarFallo('connect ECONNREFUSED 127.0.0.1:11434', 'Ollama (local)')).toBe('Ollama (local) no responde. Elige otra IA arriba o vuelve a probar en un momento.')
     expect(explicarFallo('401 Unauthorized', 'OpenRouter')).toBe('OpenRouter rechaza la clave. Revísala en Ajustes › Proveedores › Tus claves.')
     expect(explicarFallo('algo raro', 'X')).toBe('algo raro')
   })
@@ -19,7 +19,7 @@ describe('qué motor usa la conversación', () => {
 describe('el límite diario de los modelos gratis', () => {
   it('se explica como lo que es: se acabaron las de hoy, vuelven mañana, y cómo ampliarlas', () => {
     const m = explicarFallo('Failed after 3 attempts. Last error: AI_APICallError: Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day', 'OpenRouter')
-    expect(m).toBe('Se acabaron por hoy las peticiones gratis de OpenRouter: vuelven mañana. Con 10 $ de saldo en OpenRouter pasan a ser 1000 al día, o elige otro motor arriba.')
+    expect(m).toBe('Se acabaron por hoy las peticiones gratis de OpenRouter: vuelven mañana. Con 10 $ de saldo en OpenRouter pasan a ser 1000 al día, o elige otra IA arriba.')
   })
   it('sin saldo para un modelo de pago lo dice en español y ofrece los gratis', () => {
     const m = explicarFallo('Insufficient credits. This account never purchased credits. Make sure your key is on the correct account or org, and if so, purchase more at https://openrouter.ai/settings/credits', 'OpenRouter')

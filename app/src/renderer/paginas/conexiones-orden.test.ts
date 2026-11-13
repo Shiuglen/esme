@@ -133,7 +133,7 @@ describe('la frase de una fila', () => {
   })
   it('a la que le falta un paso dice cuál, sin culpar a nadie', () => {
     expect(fraseDe(fila('clave:groq:clave'), AHORA, undefined, null)).toBe('Su proveedor la rechazó o no se puede leer en este equipo.')
-    expect(fraseDe(fila('gemini:programa'), AHORA, undefined, null)).toBe('Su programa está en tu equipo, pero aún no lo he visto trabajar con tu sesión.')
+    expect(fraseDe(fila('gemini:programa'), AHORA, undefined, null)).toBe('Su programa está en tu ordenador, pero aún no lo he visto trabajar con tu sesión.')
     expect(fraseDe(fila('chatgpt:clave'), AHORA, undefined, null)).toBe('Guardada, sin comprobar todavía: lo sabrás en el primer uso.')
     expect(fraseDe(fila('claude:programa', { sesion: { 'claude-code': false } }), AHORA, undefined, null)).toBe('Tu sesión se cerró o caducó. Entra otra vez con tu cuenta; Esme no la ve ni la guarda.')
   })

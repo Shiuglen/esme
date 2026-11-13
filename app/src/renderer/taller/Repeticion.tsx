@@ -54,7 +54,7 @@ export function TarjetaRepeticion({ r, onElegir, onConvertir, onPlantilla }: { r
           <button type="button" onClick={() => onElegir(r.ejemplo)}
             className={cn('w-fit rounded-full border border-linea px-2.5 py-1 text-[11.5px] transition-colors',
               'text-texto-2 hover:border-linea-fuerte hover:text-texto')}>
-            Usar este encargo
+            Usar esta tarea
           </button>
         )}
         {onConvertir && r.borrador && (
@@ -128,7 +128,7 @@ export function EditorSkill({ r, onCerrar }: { r: Repeticion; onCerrar(): void }
     try {
       const r2 = await bridge.skills.propuesta({ nombre: nombre.trim(), descripcion: descripcion.trim(), cuerpo, agentes })
       if (r2.ok) {
-        toast.success(`Receta «${r2.nombre}» instalada`, {
+        toast.success(`Skill «${r2.nombre}» instalada`, {
           description: `Va en ${r2.carpetas.length} ${r2.carpetas.length === 1 ? 'carpeta' : 'carpetas'}. Tus agentes ya la ven.`,
         })
         if (r2.conflictos.length) toast.error(r2.conflictos.map((c) => c.motivo).join(' '))
@@ -142,8 +142,8 @@ export function EditorSkill({ r, onCerrar }: { r: Repeticion; onCerrar(): void }
   return (
     <div className="grid gap-3 rounded-3 border border-linea bg-s1/60 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-[13.5px] font-medium text-texto">La receta de «{r.titulo}»</span>
-        <span className="text-[12px] text-texto-3">La mente puso el esqueleto. La receta la escribes tú.</span>
+        <span className="text-[13.5px] font-medium text-texto">La skill de «{r.titulo}»</span>
+        <span className="text-[12px] text-texto-3">Esme puso el esqueleto. El cómo lo escribes tú.</span>
       </div>
       <label className="grid gap-1">
         <span className="text-[12px] text-texto-2">Nombre</span>
@@ -158,7 +158,7 @@ export function EditorSkill({ r, onCerrar }: { r: Repeticion; onCerrar(): void }
           className="rounded-2 border border-linea bg-s2 px-2.5 py-1.5 text-[13px] leading-snug text-texto outline-none focus:border-linea-fuerte" />
       </label>
       <label className="grid gap-1">
-        <span className="text-[12px] text-texto-2">La receta</span>
+        <span className="text-[12px] text-texto-2">La skill</span>
         <textarea value={cuerpo} onChange={(e) => setCuerpo(e.target.value)} rows={12} spellCheck={false}
           className="rounded-2 border border-linea bg-s2 px-2.5 py-2 font-mono text-[12.5px] leading-relaxed text-texto outline-none focus:border-linea-fuerte" />
       </label>
@@ -183,7 +183,7 @@ export function EditorSkill({ r, onCerrar }: { r: Repeticion; onCerrar(): void }
         <button type="button" onClick={instalar} disabled={!listo || instalando}
           className={cn('rounded-full border px-3 py-1.5 text-[12.5px] transition-colors',
             listo ? 'border-acento/50 bg-acento-velo/60 text-acento hover:bg-acento-velo' : 'border-linea text-texto-3')}>
-          {instalando ? 'Instalando…' : 'Instalar la receta'}
+          {instalando ? 'Instalando…' : 'Instalar la skill'}
         </button>
         <button type="button" onClick={onCerrar}
           className="rounded-full border border-linea px-3 py-1.5 text-[12.5px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">
@@ -290,7 +290,7 @@ export function TarjetaEncargoFuera({ e, ahora, onAprobar, onRechazar }: {
         <span className="text-[13.5px] font-medium text-texto">{e.titulo}</span>
       </span>
       <span className="text-[11px] text-texto-3">
-        Encargo de fuera · {haceDe(e.ts, ahora)} · llega con acceso «ediciones» y sin credenciales
+        Petición de fuera · {haceDe(e.ts, ahora)} · llega con acceso «ediciones» y sin credenciales
       </span>
       <span className="line-clamp-3 text-[12.5px] leading-snug text-texto-2" title={e.texto}>{e.texto}</span>
       <span className="mt-1 flex gap-2">

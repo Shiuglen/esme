@@ -33,7 +33,7 @@ export function CurvaTaller({ curva }: { curva: Curva | null }) {
       )}
 
       {vista.barras.length > 0 && !vista.sinAciertos && (
-        <div className="flex h-14 items-end gap-[4px] border-b border-linea pb-px" role="img" aria-label="Aciertos por día del Taller: la altura de cada barra es la proporción de tareas que te quedaste">
+        <div className="flex h-14 items-end gap-[4px] border-b border-linea pb-px" role="img" aria-label="Aciertos por día de tus tareas: la altura de cada barra es la proporción de tareas que te quedaste">
           {vista.barras.map((b) => (
             <span key={b.dia} title={b.titulo}
               className={cn('w-[22px] rounded-t-[2px]', b.acierto ? 'bg-acento' : 'bg-peligro opacity-60')}

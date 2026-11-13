@@ -35,7 +35,7 @@ export function AvisosProyectos({ avisos, api, onAbrir, onTaller, yaEnHoy = new 
                 <button key={b.que} type="button"
                   onClick={() => b.que === 'taller' ? onTaller(b.tarea) : b.que === 'traer' ? void api.traer(p.id, b.hilo) : b.que === 'reintentar' ? void api.reintentar(p.id, b.hilo) : void api.pedir(p.id, { que: 'ajustar', cambios: { estado: 'hecho' } })}
                   className={cn('rounded-full px-4 py-1.5 text-[13px]', i === 0 ? 'bg-acento font-medium text-sobre-acento' : 'border border-linea text-texto hover:border-linea-fuerte')}>
-                  {b.que === 'taller' ? 'Abrir en el Taller' : b.que === 'traer' ? 'Traer a casa' : b.que === 'reintentar' ? 'Reintentar' : 'Darlo por hecho'}
+                  {b.que === 'taller' ? 'Abrir en Tareas' : b.que === 'traer' ? 'Traer a casa' : b.que === 'reintentar' ? 'Reintentar' : 'Darlo por hecho'}
                 </button>
               ))}
               {onAbrir && <button type="button" onClick={() => onAbrir(p.id)} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Ver el proyecto</button>}

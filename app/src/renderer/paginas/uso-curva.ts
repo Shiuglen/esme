@@ -34,7 +34,7 @@ export type VistaCurva = {
 /** La curva, ya contada para la vista: lo que se ve es lo que dice. */
 export function vistaCurva(curva: Curva | null): VistaCurva {
   if (!curva || curva.tareas === 0) {
-    return { titulo: 'La curva del Taller', subtitulo: 'Aún no hay tareas que medir.', hayCurva: false, barras: [], motores: [], grupos: [],
+    return { titulo: 'Cómo van tus tareas', subtitulo: 'Aún no hay tareas que medir.', hayCurva: false, barras: [], motores: [], grupos: [],
       fallos: [], costeDelAcierto: null, estados: [], sinAciertos: false }
   }
   // Cómo acabaron las tareas: lo que de verdad se mide, día a día.
@@ -62,7 +62,7 @@ export function vistaCurva(curva: Curva | null): VistaCurva {
   // Los grupos: dos agentes en el mismo encargo frente a uno solo. El número que faltaba.
   const grupos: LineaGrupo[] = (curva.porGrupo ?? []).map((g) => ({
     grupo: g.grupo,
-    titulo: g.grupo === 'arena' ? 'dos agentes en el mismo encargo' : 'un agente solo',
+    titulo: g.grupo === 'arena' ? 'dos agentes en la misma tarea' : 'un agente solo',
     tareas: g.tareas,
     veredictos: g.veredictos,
     aciertos: g.aciertos,
@@ -70,7 +70,7 @@ export function vistaCurva(curva: Curva | null): VistaCurva {
     tokens: g.tokensPorTarea,
   }))
   return {
-    titulo: 'La curva del Taller',
+    titulo: 'Cómo van tus tareas',
     subtitulo: v.total
       ? `${curva.tareas} tareas · te quedaste ${v.positivos} de ${v.total} · ${curva.estados.error ?? 0} con error`
       : `${curva.tareas} tareas · ${curva.estados.error ?? 0} con error · aún no te has quedado ninguna`,

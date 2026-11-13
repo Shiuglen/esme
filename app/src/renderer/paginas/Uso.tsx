@@ -14,6 +14,7 @@ import { AdondeSeFue } from './PesoUso'
 import { useMuelle } from '../tinta/movimiento'
 import { diaLegible } from '../lib/cifras'
 import { nombreDeModelo } from '../lib/modelos'
+import { vocablo } from '../lib/vocabulario'
 
 type Rango = 'hoy' | '7' | '30'
 const DIA = 86_400_000
@@ -80,7 +81,7 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
       <div className="mx-auto grid max-w-[1160px] gap-6 px-10 pt-10 pb-12">
         <motion.div {...entrada(0)} className="flex flex-wrap items-end justify-between gap-4">
           <div className="grid max-w-[760px] gap-3">
-            <p className="m-0 text-[13px] text-texto-3">Uso · {rango === 'hoy' ? 'hoy' : `últimos ${rango} días`} · todo se calcula en tu equipo</p>
+            <p className="m-0 text-[13px] text-texto-3">Uso · {rango === 'hoy' ? 'hoy' : `últimos ${rango} días`} · todo se calcula en tu ordenador</p>
             <h1 className="m-0 font-display text-[clamp(34px,3.6vw,52px)] leading-[1.05] font-normal tracking-[-0.02em] text-texto italic">{historia.titular}</h1>
             <p className="m-0 text-[16px] text-texto-2">{historia.detalle}</p>
           </div>

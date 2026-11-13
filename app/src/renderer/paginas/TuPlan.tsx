@@ -9,7 +9,7 @@ import { ROTULO } from '../memoria/pintar'
 import { TuEquipo } from './TuEquipo'
 
 const PLANES = [
-  { id: 'gratis', nombre: 'Gratis', para: 'Con tus propios motores: locales, por API o con tu suscripción.', precio: 'Sin coste' },
+  { id: 'gratis', nombre: 'Gratis', para: 'Con tus propias IAs: locales, por API o con tu suscripción.', precio: 'Sin coste' },
   { id: 'colaborador', nombre: 'Colaborador', para: 'El equipo del creador de Esme. Todo incluido, por invitación.', precio: 'Por invitación' },
   { id: 'pro', nombre: 'Pro', para: 'Para quien vive en Esme.', precio: 'Muy pronto' },
   { id: 'equipo', nombre: 'Equipo', para: 'Para empresas y equipos.', precio: 'Muy pronto' },

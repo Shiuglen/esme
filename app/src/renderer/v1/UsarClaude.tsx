@@ -19,7 +19,7 @@ export function UsarClaude({ soloSiFaltaEntrar = false }: { soloSiFaltaEntrar?: 
   }, [])
 
   const accion = pasoClaude(estado, soloSiFaltaEntrar)
-  if (paso === 'hecho') return <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto"><Check className="size-4 text-exito" />Ya puedes encargar con tu cuenta de Claude.</p>
+  if (paso === 'hecho') return <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto"><Check className="size-4 text-exito" />Ya puedes empezar tareas con tu suscripción de Claude.</p>
   if (accion === null && paso === 'listo') return null
 
   const empezar = async () => {

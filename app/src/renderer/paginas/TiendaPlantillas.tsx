@@ -27,13 +27,13 @@ export function TiendaPlantillas({ almacen = bridge.plantilla }: { almacen?: Alm
   const todas = useMemo(() => { const ids = new Set(locales.map((p) => p.id)); return [...PLANTILLAS_CASA.filter((p) => !ids.has(p.id)), ...locales] }, [locales])
   const esLocal = (id: string) => locales.some((p) => p.id === id)
 
-  const usar = (p: PlantillaCasa) => { guardarActiva(p); toast.success(`Montada «${p.name}» en tu oficio.`) }
+  const usar = (p: PlantillaCasa) => { guardarActiva(p); toast.success(`Ya estás en «${p.name}».`) }
   const probar = (p: PlantillaCasa) => { ensayarPlantilla(p.id); toast(`Probando «${p.name}». Mira la barra de arriba.`) }
   const instalar = async (f: File) => {
     let datos: unknown
     try { datos = JSON.parse(await f.text()) } catch { toast.error('Ese fichero no es un JSON.'); return }
     const p = leerPlantillaGuardada(datos, valida)
-    if (!p) { toast.error('El fichero no es una plantilla válida (su oficio o su carácter no pasan).'); return }
+    if (!p) { toast.error('El fichero no es un espacio válido (sus secciones o su carácter no pasan).'); return }
     const r = await almacen.guardar(p.id, p)
     if (!r.ok) { toast.error(r.error); return }
     recargar(); toast.success(`Instalada «${p.name}». Pruébala o úsala.`)
@@ -42,7 +42,7 @@ export function TiendaPlantillas({ almacen = bridge.plantilla }: { almacen?: Alm
   return (
     <div id="panel-plantillas" role="tabpanel" aria-labelledby="tab-plantillas" className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="m-0 max-w-[62ch] text-[14px] leading-6 text-texto-2">Una plantilla transforma tu oficio entero: sus secciones, su equipo, sus órdenes, el personaje de Esme, la piel y lo que ya sabe. Pruébala sobre tus datos antes de quedártela; nada se guarda hasta que digas.</p>
+        <p className="m-0 max-w-[62ch] text-[14px] leading-6 text-texto-2">Un espacio transforma Esme entera para tu trabajo: sus secciones, su equipo, sus atajos, el personaje de Esme, el diseño y lo que ya sabe. Pruébalo sobre tus datos antes de quedártelo; nada se guarda hasta que digas.</p>
         <button type="button" onClick={() => fichero.current?.click()} className="ml-auto flex h-9 items-center gap-2 rounded-full border border-linea px-3.5 text-[13.5px] text-texto hover:border-linea-fuerte"><FileUp className="size-4" />Instalar desde un fichero</button>
         <input ref={fichero} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void instalar(f); e.target.value = '' }} />
       </div>
@@ -62,7 +62,7 @@ export function TiendaPlantillas({ almacen = bridge.plantilla }: { almacen?: Alm
                 {equipo.length > 0 && <Fila t="Equipo">{equipo.map((m) => m.nombre).join(', ')}</Fila>}
                 <Fila t="Órdenes">{p.contributes.commands.length ? p.contributes.commands.map((c) => c.title).join(' · ') : 'ninguna'}</Fila>
                 <Fila t="Esme">{forma}</Fila>
-                <Fila t="Piel">{p.oficio.piel ?? 'la de casa'}</Fila>
+                <Fila t="Diseño">{p.oficio.piel ?? 'la de casa'}</Fila>
                 <Fila t="Sabe">{p.recuerdos.length ? `${p.recuerdos.length} ${p.recuerdos.length === 1 ? 'cosa' : 'cosas'}` : 'nada de partida'}</Fila>
               </dl>
               <div className="mt-1 flex flex-wrap gap-2">
@@ -74,7 +74,7 @@ export function TiendaPlantillas({ almacen = bridge.plantilla }: { almacen?: Alm
           )
         })}
       </div>
-      <p className="m-0 flex items-center gap-1.5 text-[12px] text-texto-3"><Layers className="size-3.5" />Lo que cambies encima (en el Taller de la plantilla) es una capa tuya: la original no se toca, y una versión nueva nunca la pisa.</p>
+      <p className="m-0 flex items-center gap-1.5 text-[12px] text-texto-3"><Layers className="size-3.5" />Lo que cambies encima (en «Personalizar este espacio») es una capa tuya: la original no se toca, y una versión nueva nunca la pisa.</p>
     </div>
   )
 }

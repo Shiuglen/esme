@@ -31,7 +31,7 @@ export function FilaCuenta({ id, nombre, login, fila, entrar = true }: { id: str
         </span>
       </div>
       {fila.estado === 'lista' && <p className="m-0 text-[12.5px] text-texto-3">Respondió en {(fila.ms / 1000).toFixed(1)} s{fila.modelo ? <> con <code className="rounded-1 bg-s2 px-1 font-mono text-[11.5px]">{fila.modelo}</code>: su cuenta gratis estaba agotada y sigue con la tuya de otro proveedor</> : ''}. Puede trabajar.</p>}
-      {fila.estado === 'sin-cuota' && <p className="m-0 text-[12.5px] text-texto-2">Su parte gratis o su saldo se agotó. Vuelve a probar más tarde, o entra en otro motor: el relevo salta solo al que esté listo.</p>}
+      {fila.estado === 'sin-cuota' && <p className="m-0 text-[12.5px] text-texto-2">Su parte gratis o su saldo se agotó. Vuelve a probar más tarde, o entra con otra IA: Esme sigue sola con la que esté lista.</p>}
       {(fila.estado === 'no-arranca' || fila.estado === 'error') && <p className="m-0 text-[12.5px] text-texto-3">{fila.motivo.slice(0, 160)}</p>}
       {fila.estado === 'entrar' && (
         <div className="grid gap-1.5">
@@ -71,7 +71,7 @@ export function CuentasIA() {
         </button>
       </div>
       <p className="m-0 mt-1.5 text-[13px] text-texto-3">
-        {probados ? `Listos: ${listos} de ${motores.length}. ` : ''}Qué motores pueden trabajar ahora mismo. Con uno basta; con varios, si uno se agota, el siguiente sigue solo con tu trabajo. Cada prueba gasta una palabra de su cuota.
+        {probados ? `Listos: ${listos} de ${motores.length}. ` : ''}Qué IAs pueden trabajar ahora mismo. Con una basta; con varias, si una se agota, la siguiente sigue con tu trabajo. Cada prueba gasta una palabra de su cuota.
       </p>
       <ul className="m-0 mt-2 list-none p-0">
         {motores.map((m) => <FilaCuenta key={m.id} id={m.id} nombre={m.nombre} login={m.login} fila={filas[m.id] ?? { estado: 'sin-probar' }} />)}

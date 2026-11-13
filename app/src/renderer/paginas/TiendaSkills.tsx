@@ -204,7 +204,7 @@ function Ficha({ skill: s, agentes, onCerrar, onCambio }: { skill: SkillCatalogo
             {vista?.ok && (
               <>
                 <section aria-label="Alertas" className="grid gap-1.5">
-                  <p className="m-0 text-[12px] text-texto-3">Alertas (calculadas en tu equipo)</p>
+                  <p className="m-0 text-[12px] text-texto-3">Alertas (calculadas en tu ordenador)</p>
                   {vista.alertas.length === 0
                     ? <p className="m-0 flex items-center gap-1.5 text-[12.5px] text-texto-2"><ShieldCheck className="size-3.5 text-acento" />Sin alertas: solo instrucciones.</p>
                     : vista.alertas.map((a, i) => <p key={i} className={cn('m-0 text-[12.5px] leading-snug', NIVEL[a.nivel])}>{a.motivo}{a.ruta ? <span className="text-texto-3"> · {a.ruta}</span> : null}</p>)}

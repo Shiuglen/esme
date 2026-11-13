@@ -21,7 +21,7 @@ const PERSONAJES: [PersonajeForma, string][] = [['trazo', 'Trazo'], ['gota', 'Go
 const PALABRAS_EDIT: Palabra[] = ['hoy', 'tarea', 'tareas', 'equipo', 'te-necesita', 'en-marcha', 'terminado', 'encargar']
 
 // nombres de persona, no de código: una abogada no tiene por qué saber qué es «esme.tareas»
-const NOMBRE_VISTA: Record<string, string> = { 'esme.hoy': 'Hoy', 'esme.tareas': 'Una lista de tareas', 'esme.memoria': 'La memoria', 'esme.terminal': 'La terminal', 'esme.lienzo': 'Un lienzo', 'esme.proyectos': 'Los proyectos' }
+const NOMBRE_VISTA: Record<string, string> = { 'esme.hoy': 'Hoy', 'esme.tareas': 'Una lista de tareas', 'esme.memoria': 'La memoria', 'esme.terminal': 'La terminal', 'esme.lienzo': 'Una pizarra', 'esme.proyectos': 'Los proyectos' }
 
 export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, yo = 'yo' }: {
   base: PlantillaCasa; capa: CapaPlantilla
@@ -77,7 +77,7 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
       {/* el editor */}
       <div className="grid min-h-0 content-start gap-7 overflow-auto p-8 max-md:p-4">
         <header className="grid gap-1">
-          <h1 className="m-0 font-display text-[34px] leading-tight">El taller de «{base.name}»</h1>
+          <h1 className="m-0 font-display text-[34px] leading-tight">Personalizar «{base.name}»</h1>
           <p className="m-0 text-[14px] text-texto-2">Cambia lo que quieras. Se ve al momento y nada toca la plantilla original: tus cambios son una capa encima.</p>
         </header>
 
@@ -181,11 +181,11 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
           </div>
         </Bloque>
 
-        <Bloque titulo="Lienzo de partida" parte="lienzo" tocada={parteTocada('lienzo')} volver={() => onCapa(volverParte(capa, 'lienzo'))}>
-          <input value={capa.lienzo ?? componer(base, {}).lienzo ?? ''} placeholder="lienzos/caso.canvas"
+        <Bloque titulo="Pizarra de partida" parte="lienzo" tocada={parteTocada('lienzo')} volver={() => onCapa(volverParte(capa, 'lienzo'))}>
+          <input value={capa.lienzo ?? componer(base, {}).lienzo ?? ''} placeholder="pizarras/caso.canvas"
             onChange={(e) => cambiar({ ...capa, lienzo: e.target.value || undefined })}
             className={cn('w-full rounded-2 border bg-s1 px-3 py-2 font-mono text-[13px] outline-none focus:border-acento', capa.lienzo && !esRutaLienzo(capa.lienzo) ? 'border-peligro' : 'border-linea')} />
-          <p className="m-0 text-[12px] text-texto-3">Un .canvas del paquete; se abre tal cual la primera vez. La sección «Lienzo» lo usa.</p>
+          <p className="m-0 text-[12px] text-texto-3">Un .canvas del paquete; se abre tal cual la primera vez. La sección «Pizarra» lo usa.</p>
         </Bloque>
 
         <footer className="flex flex-wrap gap-2 border-t border-linea pt-5">
@@ -196,7 +196,7 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
             className="ml-auto rounded-full bg-acento px-5 py-2 text-[13.5px] font-medium text-sobre-acento disabled:opacity-40">Exportar como paquete para publicar</button>
         </footer>
         {exportacion.ok
-          ? <p className="m-0 text-[12.5px] text-texto-3">El paquete lleva su oficio, su carácter, sus órdenes y lo que sabe, validado con las reglas del kit. La subida a la Tienda espera al kit v0.2.0.</p>
+          ? <p className="m-0 text-[12.5px] text-texto-3">El paquete lleva sus secciones, su carácter, sus atajos y lo que sabe, validado con las reglas del kit. La subida a Extensiones espera al kit v0.2.0.</p>
           : <p className="m-0 whitespace-pre-wrap text-[12.5px] text-peligro">No se puede exportar aún:<br />· {exportacion.problemas.slice(0, 5).join('\n· ')}</p>}
       </div>
 
@@ -275,7 +275,7 @@ function RevisarPropuesta({ plantilla, onAceptar, onRetocar }: { plantilla: Plan
         <button type="button" onClick={onAceptar} className="rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento">Usar esta plantilla</button>
         <button type="button" onClick={onRetocar} className="inline-flex items-center gap-1.5 rounded-full border border-linea px-5 py-2.5 text-[14px] text-texto-2"><X className="size-4" />Retocar</button>
       </div>
-      <p className="m-0 text-[12.5px] text-texto-3">La hace tuya como plantilla local. Podrás cambiar cualquier cosa en el taller.</p>
+      <p className="m-0 text-[12.5px] text-texto-3">Lo hace tuyo como espacio local. Podrás cambiar cualquier cosa.</p>
     </div>
   )
 }
