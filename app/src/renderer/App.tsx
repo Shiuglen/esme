@@ -340,7 +340,8 @@ export function App() {
   // La carpeta de trabajo (una para toda la app): lo que se encarga desde Oficio, la paleta o el Lienzo trabaja en una
   // copia aislada de ella; sin ella, en una carpeta nueva y vacía.
   const [carpetaTrabajo, setCarpetaTrabajo] = useCarpetaDeTrabajo()
-  const carpetaOficio = { ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }
+  // memoizada: si se crea de nuevo en cada pintado, Oficio y su muesca se repintan con cada lote del streaming
+  const carpetaOficio = useMemo(() => ({ ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }), [carpetaTrabajo])
   // `motor`: el proveedor elegido junto a la caja de Inicio. `callado`: la conversación se abre ahí mismo, así que el aviso
   // de «ya trabaja» sobra (los fallos sí se dicen, también en la propia caja).
   const encargar = async (t: string, etiquetas?: string[], motor?: string, callado = false): Promise<ResultadoEncargo> => {
