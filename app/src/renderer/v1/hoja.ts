@@ -10,6 +10,11 @@ import type { Bloque } from './leer-documento'
 export type FilaHoja = { clave: string; principal: Bloque | null; antes: Bloque[]; despues: Bloque[] }
 const AL_MARGEN = new Set<Bloque['tipo']>(['recuerdo', 'aprendido'])
 
+/** «Ver cómo lo hizo» solo se ofrece cuando hay algo que ver: un turno hecho, o pasos ya en la línea mientras trabaja el primero. */
+export function hayPelicula(t: Pick<TareaTaller, 'turnos'>, pasos: number | undefined): boolean {
+  return t.turnos > 0 || (pasos ?? 0) > 0
+}
+
 /** Las filas de la hoja: cada bloque principal con las notas de memoria que le tocan. */
 export function filasDeLaHoja(bloques: readonly Bloque[]): FilaHoja[] {
   const filas: FilaHoja[] = []
