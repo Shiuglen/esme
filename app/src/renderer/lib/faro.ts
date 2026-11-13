@@ -2,13 +2,14 @@
 // los tokens; aquí solo llegan estados y frases. En la web (sin escritorio) cada llamada dice que no está y no rompe.
 import type { EstadoActualizar } from '../../main/actualizar/actualizar'
 import type { Canal } from '../../main/actualizar/manifiesto'
+import type { ModoActualizar } from '../../main/actualizar/sola'
 import type { Causa, VistaCuenta, Yo } from '../../main/cuenta/cuenta'
 import type { EntradaFaro, Faro, InfoFaro } from '../../main/cuenta/faro'
 import type { Edicion } from '../../main/edicion'
 import type { ResultadoOpinion, TipoOpinion } from '../../main/opiniones/opiniones'
 import { isElectron } from './bridge'
 
-export type { Canal, Causa, EntradaFaro, EstadoActualizar, Faro, InfoFaro, ResultadoOpinion, TipoOpinion, VistaCuenta, Yo }
+export type { Canal, Causa, EntradaFaro, EstadoActualizar, Faro, InfoFaro, ModoActualizar, ResultadoOpinion, TipoOpinion, VistaCuenta, Yo }
 /** Las páginas del Faro que la app puede abrir en tu navegador. */
 export type PaginaAbrir = 'conectar' | 'cuenta' | 'sesiones' | 'descargas'
 export type InfoEdicion = { edicion: Edicion; nombre: string; version: string; empaquetada: boolean }
@@ -22,6 +23,8 @@ export type Entrada =
 export type ModoEntrada = 'codigo'
 export type CambioFaro = { ok: true; faro: Faro; cuenta: VistaCuenta } | { ok: false; motivo: string }
 export type CambioCanal = { ok: true; estado: EstadoActualizar } | { ok: false; motivo: string }
+export type CambioModo = CambioCanal
+export type Actualizada = { de: string; a: string; notas: string }
 export type Instalacion = { ok: true } | { ok: false; error: string }
 
 /** Lo que el preload expone (lo ve `window.daimon`). */
@@ -35,6 +38,9 @@ export type ApiFaro = {
   actualizar: {
     estado(): Promise<EstadoActualizar>; buscar(): Promise<EstadoActualizar>; descargar(): Promise<EstadoActualizar>; instalar(): Promise<Instalacion>
     canal(): Promise<{ canal: Canal; canales: Canal[] }>; ponerCanal(c: Canal): Promise<CambioCanal>; onCambio(fn: (e: EstadoActualizar) => void): () => void
+    ponerModo(m: ModoActualizar): Promise<CambioModo>
+    /** Si esta Esme acaba de actualizarse sola: una vez por arranque, a la primera ventana que lo pida. */
+    hecha(): Promise<Actualizada | null>
   }
   opiniones: { enviar(o: { tipo: TipoOpinion; texto: string }): Promise<ResultadoOpinion> }
   edicion(): Promise<InfoEdicion>
@@ -67,6 +73,8 @@ export const faro = {
     descargar: async (): Promise<EstadoActualizar | null> => (isElectron() ? window.daimon!.actualizar.descargar() : null),
     instalar: async (): Promise<Instalacion> => (isElectron() ? window.daimon!.actualizar.instalar() : { ok: false, error: SOLO }),
     ponerCanal: async (c: Canal): Promise<CambioCanal> => (isElectron() ? window.daimon!.actualizar.ponerCanal(c) : { ok: false, motivo: SOLO }),
+    ponerModo: async (m: ModoActualizar): Promise<CambioModo> => (isElectron() ? window.daimon!.actualizar.ponerModo(m) : { ok: false, motivo: SOLO }),
+    hecha: async (): Promise<Actualizada | null> => (isElectron() ? window.daimon!.actualizar.hecha() : null),
     onCambio: (fn: (e: EstadoActualizar) => void): (() => void) => (isElectron() ? window.daimon!.actualizar.onCambio(fn) : nada()),
   },
   opiniones: {

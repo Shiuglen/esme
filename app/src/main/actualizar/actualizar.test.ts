@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { crearActualizar, type DatosGuardados, type EstadoActualizar, type Motor } from './actualizar'
 import type { InfoFeed } from './decidir'
 import { firmarManifiesto, idLlave, type Manifiesto } from './manifiesto'
+import type { Forma } from './sola'
 
 const FARO = 'https://faro.esme.app'
 const k = generateKeyPairSync('ed25519')
@@ -25,33 +26,37 @@ const json = (status: number, cuerpo?: unknown) => new Response(cuerpo === undef
 function montar(o: {
   respuesta?: () => Response | Promise<Response>; llaves?: string[]; faro?: string | null; token?: string | null; edicion?: 'esme' | 'esme-dev'
   canales?: { producto: string; canal: string }[] | null; motor?: Motor | null; taller?: number; guardado?: DatosGuardados; instalable?: boolean
-  web?: string | null
+  web?: string | null; forma?: Forma; modo?: 'sola' | 'preguntar'; proxima?: number | null
 } = {}) {
   const pedidos: Pedido[] = []
   const estados: EstadoActualizar[] = []
-  let datos: DatosGuardados = o.guardado ?? {}
+  let datos: DatosGuardados = { ...(o.modo ? { modo: o.modo } : {}), ...o.guardado }
+  const anotado = { hechas: [] as { de: string; a: string; cuando: string; notas: string }[], relanzar: [] as boolean[] }
   const yo = o.canales === null ? null : { canales: o.canales ?? [{ producto: 'esme', canal: 'estable' }] }
   const http = (async (url: string, init?: RequestInit) => {
     pedidos.push({ url: new URL(url), cabeceras: (init?.headers ?? {}) as Record<string, string> })
     return (o.respuesta ?? (() => json(204)))()
   }) as unknown as typeof fetch
-  const ctl = { taller: o.taller ?? 0, token: o.token === undefined ? null : o.token, yo, web: o.web ?? null }
+  const ctl = { taller: o.taller ?? 0, token: o.token === undefined ? null : o.token, yo, web: o.web ?? null, ahora: 5_000, proxima: o.proxima ?? null }
   const act = crearActualizar({
     edicion: o.edicion ?? 'esme', version: '0.2.0', sistema: 'linux-x64', instalable: o.instalable ?? true,
     llaves: () => o.llaves ?? [PUBLICA], faro: () => (o.faro === undefined ? FARO : o.faro), http,
     token: async () => ctl.token, yo: () => ctl.yo, instalacion: () => '8c1f',
     guardado: { leer: () => datos, guardar: (d) => { datos = d } },
-    motor: async () => (o.motor === undefined ? null : o.motor), taller: () => ctl.taller, ahora: () => 5_000,
+    motor: async () => (o.motor === undefined ? null : o.motor), taller: () => ctl.taller, ahora: () => ctl.ahora,
     alCambiar: (e) => estados.push(e), porLaWeb: () => ctl.web,
+    ...(o.forma ? { forma: () => o.forma! } : {}), proximaProgramada: () => ctl.proxima,
+    anotar: { hecha: (h) => anotado.hechas.push(h), relanzar: (x) => anotado.relanzar.push(x) },
   })
-  return { act, pedidos, estados, ctl, datos: () => datos }
+  return { act, pedidos, estados, ctl, datos: () => datos, anotado }
 }
 function motorFalso(info: InfoFeed | null = FEED) {
-  const m = { buscados: [] as { url: string; cabeceras: Record<string, string> }[], descargas: 0, instalado: false, cabecerasDescarga: null as Record<string, string> | null }
+  const m = { buscados: [] as { url: string; cabeceras: Record<string, string> }[], descargas: 0, instalado: false, cabecerasDescarga: null as Record<string, string> | null, alSalir: null as boolean | null }
   const motor: Motor = {
     async buscar(x) { m.buscados.push(x); return info },
     async descargar(x) { m.descargas++; m.cabecerasDescarga = x.cabeceras; x.alProgreso(0); x.alProgreso(50.4); x.alProgreso(100) },
     instalar() { m.instalado = true },
+    alSalir(si) { m.alSalir = si },
   }
   return { motor, m }
 }
@@ -189,7 +194,7 @@ describe('descargar e instalar', () => {
     expect(await t.act.descargar()).toMatchObject({ estado: 'error', motivo: expect.stringMatching(/no puede actualizarse sola/) })
   })
   it('si la descarga falla, lo dice', async () => {
-    const motor: Motor = { buscar: async () => FEED, descargar: async () => { throw new Error('sha512 checksum mismatch') }, instalar() {} }
+    const motor: Motor = { buscar: async () => FEED, descargar: async () => { throw new Error('sha512 checksum mismatch') }, instalar() {}, alSalir() {} }
     const t = montar({ respuesta: () => json(200, firmada()), motor })
     await t.act.buscar()
     expect(await t.act.descargar()).toMatchObject({ estado: 'error', motivo: expect.stringMatching(/mismatch/) })
@@ -215,5 +220,107 @@ describe('descargar e instalar', () => {
     const t = montar({ respuesta: () => json(200, firmada()), motor })
     await t.act.buscar(); await t.act.descargar()
     expect((await t.act.buscar()).estado).toBe('lista')
+  })
+})
+
+/** Espera a que el estado llegue a `fase` (la descarga sola corre detrás de buscar, sin que nadie la espere). */
+async function hasta(t: { act: { estado(): EstadoActualizar } }, fase: EstadoActualizar['estado']) {
+  for (let i = 0; i < 50 && t.act.estado().estado !== fase; i++) await new Promise((r) => setTimeout(r, 0))
+  return t.act.estado()
+}
+
+describe('las versiones que se instalan solas', () => {
+  it('por defecto, en un sistema que instala en silencio, lo firmado se baja solo y se instalará al salir', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa' })
+    expect(await t.act.buscar()).toMatchObject({ estado: 'disponible', modo: 'sola', forma: 'silenciosa' })
+    expect(await hasta(t, 'lista')).toMatchObject({ estado: 'lista', version: '0.3.0' })
+    expect(m.descargas).toBe(1)
+    expect(m.alSalir).toBe(true)
+  })
+  it('en modo «preguntar», espera a que pulses', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa', modo: 'preguntar' })
+    await t.act.buscar()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(t.act.estado().estado).toBe('disponible')
+    expect(m.descargas).toBe(0)
+  })
+  it('si instalar pide tu contraseña (.deb), se baja sola pero no se instala sola, ni al salir', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'con-permiso' })
+    await t.act.buscar(); await hasta(t, 'lista')
+    expect(m.alSalir).toBe(false)
+    t.ctl.ahora += 3_600_000
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 9_999 })).toEqual({ instalar: false, por: 'forma' })
+    expect(m.instalado).toBe(false)
+  })
+  it('por la web (macOS sin firma de Apple), no se baja nada', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'web', web: 'Sin la firma de Apple.' })
+    await t.act.buscar()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(m.descargas).toBe(0)
+  })
+  it('en un buen momento se reinicia sola: deja dicho qué instala y arranca la nueva sin ventana si no la había', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa' })
+    t.ctl.ahora = 1_000_000
+    await t.act.buscar(); await hasta(t, 'lista')
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 0 })).toEqual({ instalar: false, por: 'recien' })
+    t.ctl.ahora += 61_000
+    t.ctl.taller = 1
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 0 })).toEqual({ instalar: false, por: 'taller' })
+    expect(m.instalado).toBe(false)
+    t.ctl.taller = 0
+    expect(t.act.quizaInstalar({ ventanaVisible: true, quietoS: 30 })).toEqual({ instalar: false, por: 'en-uso' })
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 0 })).toEqual({ instalar: true })
+    expect(m.instalado).toBe(true)
+    expect(t.anotado.hechas).toEqual([{ de: '0.2.0', a: '0.3.0', cuando: new Date(1_061_000).toISOString(), notas: NOTAS }])
+    expect(t.anotado.relanzar).toEqual([true])
+  })
+  it('con algo programado a punto de empezar, espera', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa', proxima: 5_000 + 61_000 + 60_000 })
+    await t.act.buscar(); await hasta(t, 'lista')
+    t.ctl.ahora += 61_000
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 0 })).toEqual({ instalar: false, por: 'programada' })
+    expect(m.instalado).toBe(false)
+  })
+  it('reiniciar a mano también lo deja dicho, y la nueva se abre con ventana', async () => {
+    const { motor } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa' })
+    await t.act.buscar(); await hasta(t, 'lista')
+    expect(t.act.instalar()).toEqual({ ok: true })
+    expect(t.anotado.hechas).toHaveLength(1)
+    expect(t.anotado.relanzar).toEqual([false])
+  })
+  it('al salir del todo con la nueva lista, la nueva sabrá qué se instaló; en «preguntar», no se instala al salir', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa' })
+    await t.act.buscar(); await hasta(t, 'lista')
+    t.act.alSalir()
+    expect(t.anotado.hechas.map((h) => h.a)).toEqual(['0.3.0'])
+    expect(t.act.ponerModo('preguntar')).toMatchObject({ ok: true, estado: { modo: 'preguntar' } })
+    expect(m.alSalir).toBe(false)
+    t.act.alSalir()
+    expect(t.anotado.hechas).toHaveLength(1)
+    t.ctl.ahora += 3_600_000
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 9_999 })).toEqual({ instalar: false, por: 'modo' })
+  })
+  it('pasar a «sola» con una versión esperando la baja ya; un modo que no existe se rechaza', async () => {
+    const { motor, m } = motorFalso()
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa', modo: 'preguntar' })
+    await t.act.buscar()
+    expect(t.act.ponerModo('a veces')).toMatchObject({ ok: false })
+    t.act.ponerModo('sola')
+    expect(await hasta(t, 'lista')).toMatchObject({ estado: 'lista' })
+    expect(m.descargas).toBe(1)
+    expect(t.datos().modo).toBe('sola')
+  })
+  it('al arrancar tras actualizarse lo dice; si no llegó a instalarse, también', () => {
+    expect(montar().act.alArrancar({ que: 'actualizada', de: '0.1.1', a: '0.2.0', notas: '' })).toMatchObject({ estado: 'al-dia', nota: expect.stringMatching(/de la 0\.1\.1 a la 0\.2\.0/) })
+    expect(montar().act.alArrancar({ que: 'no-se-instalo', a: '0.3.0' })).toMatchObject({ estado: 'error', motivo: expect.stringMatching(/0\.3\.0 no llegó/) })
+    expect(montar().act.alArrancar({ que: 'nada' })).toMatchObject({ estado: 'al-dia' })
   })
 })

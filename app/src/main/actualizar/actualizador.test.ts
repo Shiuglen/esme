@@ -69,6 +69,6 @@ describe('electron-updater, adaptado', () => {
   it('instalar reinicia la app con la versión nueva', () => {
     const { au } = falso()
     motorDe(au as unknown as AutoUpdaterComo, { carpeta: carpeta(), cache: 'x' }).instalar()
-    expect(au.instalado).toEqual({ silencioso: false, abrir: true })
+    expect(au.instalado).toEqual({ silencioso: true, abrir: true })
   })
 })

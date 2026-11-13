@@ -36,9 +36,11 @@ describe('qué Faro usa esta Esme', () => {
     expect(faroDe({ env: {}, guardada: 'https://b.esme.app' })).toEqual({ url: 'https://b.esme.app', origen: 'ajustes' })
     expect(faroDe({ env: {}, guardada: null, porDefecto: 'https://c.esme.app' })).toEqual({ url: 'https://c.esme.app', origen: 'serie' })
   })
-  it('la de serie está vacía hasta que se despliegue el Faro', () => {
-    expect(FARO_POR_DEFECTO).toBe('')
-    expect(faroDe({ env: {}, guardada: null })).toEqual({ url: null, origen: 'ninguno' })
+  it('la de serie es el Faro desplegado: por https y válida, así una Esme recién instalada sabe dónde preguntar', () => {
+    expect(validarFaro(FARO_POR_DEFECTO)).toEqual({ ok: true, url: FARO_POR_DEFECTO })
+    expect(FARO_POR_DEFECTO.startsWith('https://')).toBe(true)
+    expect(faroDe({ env: {}, guardada: null })).toEqual({ url: FARO_POR_DEFECTO, origen: 'serie' })
+    expect(faroDe({ env: {}, guardada: null, porDefecto: '' })).toEqual({ url: null, origen: 'ninguno' })
   })
   it('una dirección que no es segura no se usa, y se dice por qué', () => {
     const f = faroDe({ env: { ESME_FARO: 'http://faro.esme.app' }, guardada: 'https://b.esme.app' })

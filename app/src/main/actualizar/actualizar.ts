@@ -6,6 +6,7 @@
 import { EDICIONES, type Edicion } from '../edicion'
 import { comprobarFeed, decidir, type InfoFeed } from './decidir'
 import type { Canal, Manifiesto, Sistema } from './manifiesto'
+import { descargaSola, instalaAlSalir, MODO_POR_DEFECTO, momentoDeInstalar, type AlArrancar, type Forma, type ModoActualizar, type Veredicto } from './sola'
 
 export type Fase =
   | { estado: 'sin-llave' }
@@ -17,18 +18,26 @@ export type Fase =
   | { estado: 'lista'; version: string; notas: string; taller: number }
   | { estado: 'error'; motivo: string }
 /** Lo que ve la ventana: la fase y, siempre, tu versión, tu canal y los que puedes elegir. `web` dice por qué esta Esme
- *  se actualiza desde la web del Faro y no sola (macOS sin la firma de Apple), o null. */
-export type EstadoActualizar = Fase & { actual: string; canal: Canal; canales: Canal[]; comprobado: number | null; instalable: boolean; web: string | null }
+ *  se actualiza desde la web del Faro y no sola (macOS sin la firma de Apple), o null. `modo` y `forma`: si se instala
+ *  sola y cómo puede instalarse en este sistema (sola.ts). */
+export type EstadoActualizar = Fase & {
+  actual: string; canal: Canal; canales: Canal[]; comprobado: number | null; instalable: boolean; web: string | null
+  modo: ModoActualizar; forma: Forma
+}
 
 /** electron-updater, adaptado (actualizador.ts): leer el feed, descargar y reiniciar para instalar. */
 export interface Motor {
   /** El latest*.yml del feed, o null si esta instalación no puede actualizarse sola. */
   buscar(o: { url: string; cabeceras: Record<string, string> }): Promise<InfoFeed | null>
   descargar(o: { cabeceras: Record<string, string>; alProgreso(porcentaje: number): void }): Promise<void>
+  /** Reinicia e instala lo descargado, sin las preguntas del instalador, y vuelve a abrir Esme. */
   instalar(): void
+  /** Si lo descargado se instala al salir de Esme (electron-updater lo hace en el `quit`, sin relanzar). */
+  alSalir(si: boolean): void
 }
-/** Lo que se recuerda entre arranques: el canal elegido y la última serie aceptada de cada producto/canal. */
-export type DatosGuardados = { canal?: Canal; series?: Record<string, number> }
+/** Lo que se recuerda entre arranques: el canal elegido, la última serie aceptada de cada producto/canal y si las
+ *  versiones se instalan solas. */
+export type DatosGuardados = { canal?: Canal; series?: Record<string, number>; modo?: ModoActualizar }
 
 const RELOJ_MS = 20_000
 const texto = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -51,6 +60,12 @@ export function crearActualizar(d: {
   alCambiar?: (e: EstadoActualizar) => void
   /** Por qué esta instalación se actualiza desde la web y no sola (firma-mac.ts), o null si puede sola. */
   porLaWeb?: () => string | null
+  /** Cómo se instala en este sistema (sola.ts: formaDeInstalar). Sin decirlo, nada se hace solo: solo cuando lo pides. */
+  forma?: () => Forma
+  /** Cuándo empieza lo próximo programado (ms), o null: un reinicio no se pone justo delante. */
+  proximaProgramada?: () => number | null
+  /** Lo que tiene que sobrevivir al reinicio (sola.ts): qué se instaló, y si la nueva arranca sin ventana. */
+  anotar?: { hecha(h: { de: string; a: string; cuando: string; notas: string }): void; relanzar(oculta: boolean): void }
 }) {
   const ahora = d.ahora ?? Date.now
   const producto = EDICIONES[d.edicion].producto
@@ -60,6 +75,12 @@ export function crearActualizar(d: {
   let buscando: Promise<EstadoActualizar> | null = null
   /** El motor que descargó lo que está listo: el mismo es el que lo instala. */
   let motorListo: Motor | null = null
+  let listaDesde = 0
+  const forma = (): Forma => d.forma?.() ?? 'no'
+  const modo = (): ModoActualizar => {
+    const m = d.guardado.leer().modo
+    return m === 'sola' || m === 'preguntar' ? m : MODO_POR_DEFECTO
+  }
 
   /** Los canales que puedes escuchar: la Dev, solo el suyo; la normal, estable y beta si tu cuenta lo ve. */
   function canales(): Canal[] {
@@ -73,7 +94,7 @@ export function crearActualizar(d: {
   }
   function estado(): EstadoActualizar {
     const f: Fase = fase.estado === 'lista' ? { ...fase, taller: d.taller() } : fase
-    return { ...f, actual: d.version, canal: canal(), canales: canales(), comprobado, instalable: d.instalable, web: d.porLaWeb?.() ?? null }
+    return { ...f, actual: d.version, canal: canal(), canales: canales(), comprobado, instalable: d.instalable, web: d.porLaWeb?.() ?? null, modo: modo(), forma: forma() }
   }
   const poner = (f: Fase) => { fase = f; const e = estado(); try { d.alCambiar?.(e) } catch { /* quien escucha no rompe esto */ } return e }
 
@@ -113,6 +134,52 @@ export function crearActualizar(d: {
     return poner({ estado: 'disponible', version: dec.manifiesto.version, notas: dec.notas })
   }
 
+  async function descargar(): Promise<EstadoActualizar> {
+    if (fase.estado !== 'disponible' || !pendiente) return estado()
+    if (!d.instalable) return poner({ estado: 'error', motivo: 'Esta Esme corre desde el código: se actualiza con git, no desde aquí.' })
+    // La nueva se baja desde la web: aquí no se descarga nada que luego no se pueda instalar.
+    if (d.porLaWeb?.()) return estado()
+    const faro = d.faro()
+    if (!faro) return poner({ estado: 'sin-faro' })
+    const { manifiesto, notas, canal: c } = pendiente
+    const cab = await cabeceras(c)
+    if (!cab) return poner({ estado: 'error', motivo: `Entra con tu cuenta para recibir el canal ${c}.` })
+    const motor = await d.motor().catch(() => null)
+    if (!motor) return poner({ estado: 'error', motivo: 'No se pudo cargar el actualizador de la app.' })
+    try {
+      const info = await motor.buscar({ url: `${faro}/v1/feed/${producto}/${c}/`, cabeceras: cab })
+      if (!info) return poner({ estado: 'error', motivo: 'Esta instalación no puede actualizarse sola (por ejemplo, si no es un AppImage): descarga la nueva desde la web.' })
+      // Antes de bajar un solo byte: lo que electron-updater va a descargar tiene que ser lo firmado.
+      const ok = comprobarFeed(info, manifiesto, d.sistema)
+      if (!ok.ok) return poner({ estado: 'error', motivo: ok.motivo })
+      // Antes de bajar: si al salir de Esme se instala sola (y en silencio) o espera a que la pidas.
+      motor.alSalir(instalaAlSalir(modo(), forma()))
+      let visto = -1
+      poner({ estado: 'descargando', version: manifiesto.version, porcentaje: 0 }); visto = 0
+      await motor.descargar({ cabeceras: cab, alProgreso: (p) => {
+        const n = Math.max(0, Math.min(100, Math.round(p)))
+        if (n !== visto) { visto = n; poner({ estado: 'descargando', version: manifiesto.version, porcentaje: n }) }
+      } })
+      motorListo = motor
+      listaDesde = ahora()
+      return poner({ estado: 'lista', version: manifiesto.version, notas, taller: d.taller() })
+    } catch (e) {
+      return poner({ estado: 'error', motivo: `La descarga falló: ${e instanceof Error ? e.message : String(e)}` })
+    }
+  }
+
+  /** Reinicia e instala lo descargado. Antes deja dicho qué se instala (para el aviso y el informe de fallos de la
+   *  nueva) y si la nueva arranca sin ventana. */
+  function instalarYa(oculta: boolean): { ok: true } | { ok: false; error: string } {
+    if (fase.estado !== 'lista' || !motorListo) return { ok: false, error: 'No hay ninguna versión descargada.' }
+    try {
+      d.anotar?.hecha({ de: d.version, a: fase.version, cuando: new Date(ahora()).toISOString(), notas: fase.notas })
+      d.anotar?.relanzar(oculta)
+      motorListo.instalar()
+    } catch (e) { return { ok: false, error: `No se pudo instalar: ${e instanceof Error ? e.message : String(e)}` } }
+    return { ok: true }
+  }
+
   return {
     estado,
     canal: () => ({ canal: canal(), canales: canales() }),
@@ -122,47 +189,55 @@ export function crearActualizar(d: {
       if (fase.estado === 'descargando' || fase.estado === 'lista') return Promise.resolve(estado())
       buscando ??= preguntar().catch((e) => poner({ estado: 'error', motivo: `No se pudo comprobar: ${e instanceof Error ? e.message : String(e)}` }))
         .finally(() => { buscando = null })
+        .then((e) => {
+          // En modo «sola», lo firmado se baja ya, sin esperar a que pulses (y sin hacer esperar a quien preguntó).
+          if (e.estado === 'disponible' && descargaSola(modo(), forma())) void descargar()
+          return e
+        })
       return buscando
     },
 
-    async descargar(): Promise<EstadoActualizar> {
-      if (fase.estado !== 'disponible' || !pendiente) return estado()
-      if (!d.instalable) return poner({ estado: 'error', motivo: 'Esta Esme corre desde el código: se actualiza con git, no desde aquí.' })
-      // La nueva se baja desde la web: aquí no se descarga nada que luego no se pueda instalar.
-      if (d.porLaWeb?.()) return estado()
-      const faro = d.faro()
-      if (!faro) return poner({ estado: 'sin-faro' })
-      const { manifiesto, notas, canal: c } = pendiente
-      const cab = await cabeceras(c)
-      if (!cab) return poner({ estado: 'error', motivo: `Entra con tu cuenta para recibir el canal ${c}.` })
-      const motor = await d.motor().catch(() => null)
-      if (!motor) return poner({ estado: 'error', motivo: 'No se pudo cargar el actualizador de la app.' })
-      try {
-        const info = await motor.buscar({ url: `${faro}/v1/feed/${producto}/${c}/`, cabeceras: cab })
-        if (!info) return poner({ estado: 'error', motivo: 'Esta instalación no puede actualizarse sola (por ejemplo, si no es un AppImage): descarga la nueva desde la web.' })
-        // Antes de bajar un solo byte: lo que electron-updater va a descargar tiene que ser lo firmado.
-        const ok = comprobarFeed(info, manifiesto, d.sistema)
-        if (!ok.ok) return poner({ estado: 'error', motivo: ok.motivo })
-        let visto = -1
-        poner({ estado: 'descargando', version: manifiesto.version, porcentaje: 0 }); visto = 0
-        await motor.descargar({ cabeceras: cab, alProgreso: (p) => {
-          const n = Math.max(0, Math.min(100, Math.round(p)))
-          if (n !== visto) { visto = n; poner({ estado: 'descargando', version: manifiesto.version, porcentaje: n }) }
-        } })
-        motorListo = motor
-        return poner({ estado: 'lista', version: manifiesto.version, notas, taller: d.taller() })
-      } catch (e) {
-        return poner({ estado: 'error', motivo: `La descarga falló: ${e instanceof Error ? e.message : String(e)}` })
-      }
-    },
+    descargar,
 
     /** Reinicia para instalar. Nunca con tareas del Taller en marcha: un reinicio las dejaría a medias. */
     instalar(): { ok: true } | { ok: false; error: string } {
       if (fase.estado !== 'lista' || !motorListo) return { ok: false, error: 'No hay ninguna versión descargada.' }
       const n = d.taller()
       if (n > 0) { poner(fase); return { ok: false, error: `Tu equipo tiene ${n} ${n === 1 ? 'tarea trabajando' : 'tareas trabajando'}: reinicia cuando terminen.` } }
-      try { motorListo.instalar() } catch (e) { return { ok: false, error: `No se pudo instalar: ${e instanceof Error ? e.message : String(e)}` } }
-      return { ok: true }
+      return instalarYa(false)
+    },
+
+    /** Si es buen momento (sola.ts), reinicia e instala sin preguntar. La nueva arranca como estaba la vieja: sin
+     *  ventana si no la tenía. Lo llama un reloj de ipc.ts cada pocos minutos, y al bloquear la pantalla. */
+    quizaInstalar(o: { ventanaVisible: boolean; quietoS: number }): Veredicto {
+      if (fase.estado !== 'lista' || !motorListo) return { instalar: false, por: 'modo' }
+      const v = momentoDeInstalar({ modo: modo(), forma: forma(), taller: d.taller(), proximaProgramada: d.proximaProgramada?.() ?? null,
+        ventanaVisible: o.ventanaVisible, quietoS: o.quietoS, listaDesde, ahora: ahora() })
+      if (!v.instalar) return v
+      const r = instalarYa(!o.ventanaVisible)
+      return r.ok ? v : { instalar: false, por: 'modo' }
+    },
+
+    /** Esme se cierra del todo: si lo descargado se instala al salir, que la nueva sepa qué se instaló. */
+    alSalir(): void {
+      if (fase.estado === 'lista' && motorListo && instalaAlSalir(modo(), forma()))
+        d.anotar?.hecha({ de: d.version, a: fase.version, cuando: new Date(ahora()).toISOString(), notas: fase.notas })
+    },
+
+    /** Lo que dijo hecha.json al arrancar (sola.ts: leerAlArrancar), contado en el estado. */
+    alArrancar(a: AlArrancar): EstadoActualizar {
+      if (a.que === 'actualizada') return poner({ estado: 'al-dia', nota: `Esme se actualizó sola: de la ${a.de} a la ${a.a}.` })
+      if (a.que === 'no-se-instalo') return poner({ estado: 'error', motivo: `La ${a.a} no llegó a instalarse. Se volverá a intentar.` })
+      return estado()
+    },
+
+    /** Si las versiones se instalan solas o esperan a que lo pidas. */
+    ponerModo(m: unknown): { ok: true; estado: EstadoActualizar } | { ok: false; motivo: string } {
+      if (m !== 'sola' && m !== 'preguntar') return { ok: false, motivo: 'Elige si se instalan solas o te pregunta.' }
+      d.guardado.guardar({ ...d.guardado.leer(), modo: m })
+      motorListo?.alSalir(instalaAlSalir(m, forma()))
+      if (fase.estado === 'disponible' && descargaSola(m, forma())) void descargar()
+      return { ok: true, estado: poner(fase) }
     },
 
     /** Cambia de canal (solo a uno de los tuyos) y vuelve a preguntar. */
