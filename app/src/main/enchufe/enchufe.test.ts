@@ -113,7 +113,7 @@ describe('todo models.dev', () => {
     const usables = catalogo.filter((p) => dialectoDeCatalogo(p).dialecto)
     // 237 proveedores con modelos; antes se usaban 15 fijos
     expect(catalogo.length).toBe(237)
-    expect(usables.length).toBeGreaterThanOrEqual(224)
+    expect(usables.length).toBe(224)
     const pendientes = catalogo.filter((p) => !dialectoDeCatalogo(p).dialecto).map((p) => p.id).sort()
     expect(pendientes).toEqual(expect.arrayContaining(['amazon-bedrock', 'azure', 'google-vertex']))
   })
