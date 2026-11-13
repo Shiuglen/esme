@@ -67,3 +67,12 @@ export function hacerlaMia(base: PlantillaCasa, capa: CapaPlantilla, yo: string)
   const id = `esme.${yo}.${slug(base.id)}`
   return { ...base, id, oficio: e.oficio, caracter: e.caracter, deriva_de: { id: base.id, version: base.version } }
 }
+
+// Lo que puede enseñar una sección, con nombres de persona. Antes el desplegable solo ofrecía las etiquetas que salían de
+// las órdenes de la plantilla, así que una sección que ya filtraba por otra (Expedientes en el Despacho) se enseñaba
+// como «sin filtro», que era falso. Ahora salen los estados y todas las etiquetas, también las que ya usan las secciones.
+export const NOMBRE_ESTADO: Record<string, string> = { 'estado:te-necesita': 'Lo que te necesita', 'estado:en-marcha': 'Lo que está en marcha', 'estado:terminado': 'Lo terminado', 'estado:quieto': 'Lo quieto' }
+export function opcionesDeFiltro(etiquetasDeOrdenes: readonly string[], secciones: readonly { filtro?: string }[]): [string, string][] {
+  const etiquetas = [...new Set([...etiquetasDeOrdenes, ...secciones.flatMap((x) => (x.filtro?.startsWith('etiqueta:') ? [x.filtro.slice(9)] : []))])]
+  return [['', 'Todo'], ...Object.entries(NOMBRE_ESTADO), ...etiquetas.map((t): [string, string] => [`etiqueta:${t}`, `Lo etiquetado #${t}`])]
+}

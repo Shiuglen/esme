@@ -75,14 +75,18 @@ class Home:
     def add(self, events: list[Event]) -> int:
         n = self.hippo.store(events)
         if n:
-            self.thalamus.bm25 = BM25(self.hippo.events())
+            self.reindexa()
         return n
+
+    def reindexa(self) -> None:
+        """Rehace el índice léxico con lo vivo, reutilizando las palabras ya contadas de cada recuerdo."""
+        self.thalamus.bm25 = BM25(self.hippo.events(), fichas=getattr(self.thalamus.bm25, "fichas", None))
 
     def ingest(self, events: list[Event]) -> int:
         """Ingesta sincronizada por fuente (lo editado se actualiza, lo desaparecido queda obsoleto)."""
         events = sin_boilerplate(events)      # lo que se repite dentro de una misma fuente, no entra dos veces
         n = self.hippo.add_source_events(events)
-        self.thalamus.bm25 = BM25(self.hippo.events())
+        self.reindexa()
         return n
 
     def save_thalamus(self) -> None:

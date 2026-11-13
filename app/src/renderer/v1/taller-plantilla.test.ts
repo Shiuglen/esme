@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { componer, exportarPlantilla, hacerlaMia, volverParte, PARTES, type CapaPlantilla } from './taller-plantilla'
+import { componer, exportarPlantilla, hacerlaMia, opcionesDeFiltro, volverParte, PARTES, type CapaPlantilla } from './taller-plantilla'
 import { PLANTILLAS_CASA } from './plantillas-casa'
 import { PLANTILLAS_APARCADAS } from './plantillas-aparcadas'
 
@@ -110,5 +110,17 @@ describe('exportar como paquete para publicar: forma del kit', () => {
     const r = exportarPlantilla(DESPACHO, { caracter: { densidad: 'compacta' } }, siempre)
     expect(r.ok).toBe(true)
     if (r.ok) { expect(r.plantilla.caracter.densidad).toBe('compacta'); expect(r.plantilla.recuerdos).toEqual(DESPACHO.recuerdos); expect(r.plantilla.contributes).toEqual(DESPACHO.contributes) }
+  })
+})
+
+describe('lo que puede enseñar una sección', () => {
+  it('ofrece los estados y todas las etiquetas, también una que ninguna orden trae pero ya usa una sección', () => {
+    const op = opcionesDeFiltro(['escrito'], [{ filtro: 'etiqueta:expediente' }, { filtro: 'estado:terminado' }, {}])
+    const valores = op.map(([v]) => v)
+    expect(valores[0]).toBe('')
+    expect(valores).toContain('estado:te-necesita')
+    expect(valores).toContain('etiqueta:escrito')
+    expect(valores).toContain('etiqueta:expediente')
+    expect(new Set(valores).size).toBe(valores.length)
   })
 })
