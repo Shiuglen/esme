@@ -2769,3 +2769,27 @@ describe('Taller: la escalera de modelos', () => {
     expect(t!.lista()[0].opciones.some((o) => o.id === 'escalera')).toBe(false)
   })
 })
+
+describe('el libro de resultados: lo que rindió cada tarea, aunque luego se descarte', () => {
+  it('se anota al acabar el turno y al aplicar, con el tiempo trabajando; descartarla no la borra del libro', async () => {
+    const s = sesiones(async (o) => { reloj += 5000; o.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' })
+    const tk = crear(s.abrir).crear({ motor, carpeta: '/proyecto', texto: 'Escribe un correo a los clientes' })
+    await turnos(tk.id, 1)
+    let rs = await t!.resultados()
+    expect(rs).toHaveLength(1)
+    expect(rs[0]).toMatchObject({ tarea: tk.id, tipo: 'escribir', ms: 5000, turnos: 1, ficheros: 1, motor: 'falso' })
+    expect(rs[0].aplicada).toBeUndefined()
+    expect(await t!.aplicar(tk.id)).toMatchObject({ ok: true })
+    rs = await t!.resultados()
+    expect(rs[0].aplicada).toBe(true)
+    await t!.descartar(tk.id)
+    expect((await t!.resultados()).map((r) => r.tarea)).toEqual([tk.id])
+    expect((await readFile(join(dir, 'resultados.jsonl'), 'utf8')).trim().split('\n')).toHaveLength(2)
+  })
+  it('las revisiones del consejo no van al libro', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const tk = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Revisa esto', arena: 'consejo:x' })
+    await turnos(tk.id, 1)
+    expect(await t!.resultados()).toEqual([])
+  })
+})
