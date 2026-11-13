@@ -17,14 +17,13 @@ const proveedorDelPlan = (p: PlanVuelo) => ({ id: p.quien.proveedor, nombre: p.q
 
 export function celdasDePlan(p: PlanVuelo): PlanMostrado {
   const q = p.quien
-  const quien = q.modelo ? `${q.etiqueta.split(' · ')[0]} · ${q.modelo}` : q.etiqueta
   const coste: Celda = p.coste
     ? p.coste.dentroDelPlan ? { titulo: 'Coste', valor: 'Dentro de tu plan', nota: `por API serían ${rangoCoste(p.coste)}` } : { titulo: 'Coste', valor: rangoCoste(p.coste) }
     : { titulo: 'Coste', valor: p.peso ? `unas ${fichas(p.peso.p50)}` : 'Sin precio' }
   return {
     ias: [proveedorDelPlan(p)],
     celdas: ([
-      { titulo: 'Quién', valor: quien, nota: q.escalera?.siguiente ? `si su prueba falla, sube a ${q.escalera.siguiente}` : q.porque },
+      { titulo: 'Quién', valor: q.nombre, nota: q.escalera?.siguiente ? `si su prueba falla, sube a ${q.escalera.siguiente}` : q.porque },
       { titulo: 'Tiempo', valor: rangoTiempo(p.tiempo), nota: confianza(p.tiempo.confianza) },
       coste,
       p.comprobacion.como === 'pruebas'

@@ -174,6 +174,14 @@ contextBridge.exposeInMainWorld('daimon', {
     onCambio: (fn: (e: unknown) => void) => on('actualizar:cambio', (e) => fn(e)),
   },
   opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
+  // El informe de fallos (main/fallos): la lista, el JSON exacto que saldría, el modo y enviar. Nada sale sin tu sí.
+  fallos: {
+    vista: () => ipcRenderer.invoke('fallos:vista'), enviar: () => ipcRenderer.invoke('fallos:enviar'),
+    modo: (m: string) => ipcRenderer.invoke('fallos:modo', m), avisoVisto: () => ipcRenderer.invoke('fallos:avisoVisto'),
+    borrar: () => ipcRenderer.invoke('fallos:borrar'), carpeta: () => ipcRenderer.invoke('fallos:carpeta'),
+    anotar: (x: unknown) => ipcRenderer.send('fallos:anotar', x),
+    onCambio: (fn: (v: unknown) => void) => on('fallos:cambio', (v) => fn(v)),
+  },
   edicion: () => ipcRenderer.invoke('app:edicion'),
   edicionActual: EDICION_ACTUAL,
   // Proyectos: un objetivo, su coordinadora y sus hilos, cada uno una tarea del Taller (main/ipc-proyectos.ts).
@@ -212,7 +220,7 @@ contextBridge.exposeInMainWorld('daimon', {
     vistaPrevia: (id: string) => ipcRenderer.invoke('taller:vistaPrevia', id),
     cerrarVista: (id: string) => ipcRenderer.invoke('taller:cerrarVista', id),
     opcionesMotor: (motor: string) => ipcRenderer.invoke('taller:opcionesMotor', motor),
-    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), sintesisConsejo: (prompt: string) => ipcRenderer.invoke('taller:sintesisConsejo', prompt), consejoPregunta: (pregunta: string, carpeta: string | null, cuantos?: number) => ipcRenderer.invoke('taller:consejoPregunta', pregunta, carpeta, cuantos), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
+    aplicar: (id: string, forzar = false) => ipcRenderer.invoke('taller:aplicar', id, forzar), consejo: (id: string) => ipcRenderer.invoke('taller:consejo', id), sintesisConsejo: (prompt: string) => ipcRenderer.invoke('taller:sintesisConsejo', prompt), consejoPregunta: (pregunta: string, carpeta: string | null, cuantos?: number) => ipcRenderer.invoke('taller:consejoPregunta', pregunta, carpeta, cuantos), traza: (id: string) => ipcRenderer.invoke('taller:traza', id), pelicula: (id: string) => ipcRenderer.invoke('taller:pelicula', id), deshacer: (id: string) => ipcRenderer.invoke('taller:deshacer', id),
     puntos: (id: string) => ipcRenderer.invoke('taller:puntos', id),
     deshacerTurno: (id: string, sha: string) => ipcRenderer.invoke('taller:deshacerTurno', id, sha),
     deshacerUltimoTurno: (id: string) => ipcRenderer.invoke('taller:deshacerUltimoTurno', id),
