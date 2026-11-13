@@ -9,28 +9,8 @@ import { memo, useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
-import { vocablo } from '../lib/vocabulario'
-import { partituraDe, type FilaPartitura, type Final, type Tramo } from './carriles'
+import { lineaDelCarril, partituraDe, type FilaPartitura, type Final, type Tramo } from './carriles'
 import { IconoIA } from './TusIAs'
-
-const MIN = 60_000
-const duracion = (ms: number) => (ms < MIN ? 'menos de 1 min' : ms < 60 * MIN ? `${Math.round(ms / MIN)} min` : `${Math.floor(ms / (60 * MIN))} h ${Math.round((ms % (60 * MIN)) / MIN)} min`)
-
-/** Lo que dice el carril debajo de su título: su estado en las palabras de la barra, y el relevo si lo hubo. */
-function subtitulo(f: FilaPartitura, motivo: string | undefined, n: number, sigue: boolean): string {
-  const ias = [...new Set(f.tramos.map((x) => x.ia.nombre))]
-  const quien = ias.join(' → ')
-  const dura = duracion(f.tramos[f.tramos.length - 1].hasta - f.tramos[0].desde)
-  const estado: Record<Final, string> = {
-    'te-necesita': `${vocablo('teNecesita').toLowerCase()} · ${motivo ?? 'pide tu permiso'}`, fallo: `${vocablo('teNecesita').toLowerCase()} · no pudo seguir`,
-    trabajando: `${vocablo('trabajando').toLowerCase()} · ${dura}`, comprobado: `comprobado · ${dura}`, falla: 'su prueba falla',
-    revisar: vocablo('paraRevisar').toLowerCase(), aplicada: 'aplicado', parada: 'parada', terminada: `terminada · ${dura}`,
-  }
-  // los futuros de un mismo encargo: el primero dice cuántos corrieron a la vez; los demás, solo su IA y cómo acabó
-  if (f.arena && f.tramos.at(-1)!.apartada) return sigue ? 'apartada: otra pasó antes' : `${quien} · apartada: otra pasó antes`
-  if (f.arena) return [...(sigue ? [] : [quien]), estado[f.final], `de ${n} a la vez`].join(' · ')
-  return [quien, estado[f.final]].join(' · ')
-}
 
 /** El sello del final del carril. */
 function Sello({ final }: { final: Final }) {
@@ -83,11 +63,13 @@ function Pulso({ en, cubos }: { en: number; cubos: number[] }) {
   )
 }
 
-export const Partitura = memo(function Partitura({ tareas, ahora, motivos, onAbrir }: {
+export const Partitura = memo(function Partitura({ tareas, ahora, motivos, onAbrir, onFuturos }: {
   tareas: TareaTaller[]; ahora: number
   /** Por qué te necesita cada una (asuntos.ts), para decirlo en su carril. */
   motivos?: Readonly<Record<string, string>>
   onAbrir(id: string): void
+  /** Un carril de varios futuros abre su comparación (VistaFuturos), no la hoja de uno. */
+  onFuturos?(arena: string): void
 }) {
   const trabaja = tareas.some((t) => t.estado === 'trabajando' || t.estado === 'preparando')
   // el reloj de la partitura: el de la casa, y cada 15 s mientras algo trabaja y se ve (las líneas crecen)
@@ -123,9 +105,9 @@ export const Partitura = memo(function Partitura({ tareas, ahora, motivos, onAbr
         <div className="relative h-6 max-md:hidden">
           <div className="absolute inset-y-0 right-8 left-3">
             {p.marcas.map((m) => (
-              <span key={m.t} className="absolute bottom-1 -translate-x-1/2 font-mono text-[10.5px] whitespace-nowrap text-texto-3 tabular-nums" style={{ left: `${m.x}%` }}>{m.texto}</span>
+              <span key={m.t} className="absolute bottom-1 -translate-x-1/2 text-[11px] whitespace-nowrap text-texto-3 tabular-nums" style={{ left: `${m.x}%` }}>{m.texto}</span>
             ))}
-            <span className="absolute bottom-1 left-full ml-1 font-mono text-[10.5px] text-acento">ahora</span>
+            <span className="absolute bottom-1 left-full ml-1 text-[11px] font-medium text-acento">ahora</span>
           </div>
         </div>
 
@@ -133,11 +115,11 @@ export const Partitura = memo(function Partitura({ tareas, ahora, motivos, onAbr
           // un futuro que sigue a otro del mismo encargo no repite el título: lleva el nombre de su IA
           const sigue = !!f.arena && p.filas[i - 1]?.arena === f.arena
           return (
-          <motion.button key={f.abrir} layout="position" transition={{ type: 'spring', stiffness: 420, damping: 38 }} type="button" onClick={() => onAbrir(f.abrir)}
+          <motion.button key={f.abrir} layout="position" transition={{ type: 'spring', stiffness: 420, damping: 38 }} type="button" onClick={() => (f.arena && onFuturos ? onFuturos(f.arena) : onAbrir(f.abrir))}
             className="col-span-2 grid grid-cols-subgrid items-center rounded-3 py-1.5 text-left transition-colors hover:bg-s1 focus-visible:bg-s1 focus-visible:outline-none max-md:col-span-1">
             <span className={cn('grid min-w-0 gap-0.5 px-3', f.arena && 'border-l-2 border-acento/40 pl-2.5')}>
               <span className={cn('truncate text-[13.5px]', sigue ? 'text-texto-2' : 'text-texto')}>{sigue ? f.tramos.at(-1)!.ia.nombre : f.titulo}</span>
-              <span className="truncate text-[11.5px] text-texto-3">{subtitulo(f, motivos?.[f.abrir], porArena.get(f.arena ?? '') ?? 0, sigue)}</span>
+              <span className="truncate text-[11.5px] text-texto-3">{lineaDelCarril(f, motivos?.[f.abrir], porArena.get(f.arena ?? '') ?? 0, sigue)}</span>
             </span>
             <span className="relative h-9 max-md:hidden">
               <span className="absolute inset-y-0 right-8 left-3">
