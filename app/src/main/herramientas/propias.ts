@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { CADA_MIN, type Cuando, type NuevoProgramado } from '../taller/agenda'
 import { decidir, type Conocidas, type Politica } from './permisos'
 import type { Resultado } from './web'
+import type { NivelEsfuerzo } from '../esfuerzo/niveles'
+import { herramientaInvestigar } from '../investigar/herramienta'
 
 export type Paso =
   | { fase: 'llama'; id: string; nombre: string; args: unknown }
@@ -32,6 +34,8 @@ export type Manos = {
    *  Para saber si la máquina va a poder con lo que se le pide. */
   presion?(): Promise<{ texto: string; totalMB: number; swapLibreMB: number }>
   buscarWeb(consulta: string): Promise<{ fuente: string; resultados: Resultado[] }>
+  /** Investigar comprobado (src/main/investigar): solo si la persona la encendió o el mensaje lo pide. */
+  investigar?(a: { pregunta: string; esfuerzo?: NivelEsfuerzo }): Promise<string>
   leerWeb(url: string): Promise<{ titulo: string; texto: string; url: string }>
   /** El navegador: una web de verdad (con JavaScript y formularios), no sólo texto plano. */
   navegar?(url: string): Promise<{ url: string; titulo: string; texto: string; acciones: string[] }>
@@ -208,6 +212,7 @@ export function herramientasPropias(m: Manos): ToolSet {
           + `${r.desconocidos ?? 0} cosas que no se pudo ver. Informe en ${r.informe}.`
       }),
     }),
+    ...(m.investigar ? { investigar: herramientaInvestigar(g('investigar', m.investigar)) } : {}),
     ...(m.usarSkill ? { usar_skill: tool({
       description: 'Carga una skill instalada por el usuario (sus instrucciones completas, o un fichero suyo) cuando la tarea encaja con su descripción. Después, síguela.',
       inputSchema: z.object({ nombre: z.string().min(1).max(64), fichero: z.string().max(300).optional().describe('ruta de un fichero de la skill, p. ej. references/guia.md') }),
