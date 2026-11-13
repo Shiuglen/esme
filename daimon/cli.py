@@ -349,6 +349,10 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("ingest-x", help="absorbe tu X: una cosecha json de FYP, bookmarks o búsquedas")
     p.add_argument("--home", default="data/mente_v2")
     p.add_argument("cosecha")
+    p = sub.add_parser("historial", help="trae lo que ya saben de ti: el .zip de la exportación de ChatGPT o de Claude.ai")
+    p.add_argument("--home", default="data/mente_v2")
+    p.add_argument("--sin-respuestas", action="store_true", help="solo lo que escribiste tú (sin el principio de cada respuesta)")
+    p.add_argument("ruta")
     p = sub.add_parser("init", help="prepara una mente nueva: la crea, baja la lente y te dice cómo usarla")
     p.add_argument("--home", default=str(Path.home() / ".esme" / "mente"))
     p.add_argument("--sin-modelo", action="store_true", help="no baja la lente (si ya la tienes en otro sitio)")
@@ -400,6 +404,12 @@ def main(argv: list[str] | None = None) -> None:
         cosecha = json.loads(Path(a.cosecha).read_text(encoding="utf-8"))
         n = Home(Path(a.home)).ingest(eventos_de_x(cosecha))
         print(f"recuerdos nuevos de X: {n}")
+    elif a.cmd == "historial":
+        from .historial import absorbe_historial
+        from .home import Home
+        r = absorbe_historial(Home(Path(a.home)), a.ruta, respuestas=not a.sin_respuestas,
+                              al_avanzar=lambda av: print(f"… {av['conversaciones']} conversaciones, {av['añadidos']} recuerdos nuevos", flush=True))
+        print(json.dumps(r, ensure_ascii=False, indent=1))
     elif a.cmd == "rea-compara":
         from .home import Home
         r = rea_compara_cmd(Path(a.home), a.ruta, a.contra)

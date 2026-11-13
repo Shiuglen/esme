@@ -3,7 +3,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const manejadores = vi.hoisted(() => new Map<string, (...a: unknown[]) => unknown>())
-vi.mock('electron', () => ({ ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => manejadores.set(c, f) } }))
+const dialogo = vi.hoisted(() => ({ respuesta: { canceled: true, filePaths: [] as string[] } }))
+vi.mock('electron', () => ({
+  ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => manejadores.set(c, f) },
+  dialog: { showOpenDialog: async () => dialogo.respuesta },
+}))
 
 import { registerMente } from './ipc'
 
@@ -70,5 +74,49 @@ describe('la puerta del Taller (el IPC que la cola del cerebro usa)', () => {
     expect(r.dato.estado).toBe('rechazado')
     expect(vista!.url).toContain('/taller/encargo/enc-a1')
     expect(JSON.parse(String(vista!.init.body))).toEqual({ decision: 'rechazado' })
+  })
+})
+
+describe('trae tu historial (ChatGPT, Claude.ai)', () => {
+  beforeEach(() => { manejadores.clear(); dialogo.respuesta = { canceled: true, filePaths: [] } })
+  const traido = { ok: true, origen: 'chatgpt', conversaciones: 3, mensajes_tuyos: 12, respuestas: 9, perfil: 1, proyectos: 0, recortados: 0, cortos: 2, vacias: 0, añadidos: 22, memories: 40 }
+
+  it('sin elegir, no trae nada (y lo dice)', async () => {
+    registerMente({ brainInfo: () => info, http: falso(traido) })
+    const r = (await manejadores.get('mente:historial:traer')!(null, true)) as { ok: boolean; error: string }
+    expect(r).toEqual({ ok: false, error: 'Elige primero la exportación.' })
+  })
+
+  it('la ventana sólo ve el nombre; la ruta se queda aquí, va a la mente una vez y se olvida', async () => {
+    const vistas: { url: string; init: RequestInit }[] = []
+    const http = (async (url: string, init: RequestInit) => { vistas.push({ url, init }); return cuerpo(traido) }) as unknown as typeof fetch
+    registerMente({ brainInfo: () => info, http })
+    dialogo.respuesta = { canceled: false, filePaths: ['/home/ana/Descargas/chatgpt-export.zip'] }
+    const elegido = (await manejadores.get('mente:historial:elegir')!()) as { ok: boolean; dato: unknown }
+    expect(elegido).toEqual({ ok: true, dato: { nombre: 'chatgpt-export.zip' } })
+    const r = (await manejadores.get('mente:historial:traer')!(null, false)) as { ok: boolean; dato: unknown }
+    expect(r).toEqual({ ok: true, dato: traido })
+    expect(vistas).toHaveLength(1)
+    expect(vistas[0].url).toBe('http://127.0.0.1:47321/ingest-historial')
+    expect(JSON.parse(String(vistas[0].init.body))).toEqual({ ruta: '/home/ana/Descargas/chatgpt-export.zip', respuestas: false })
+    const otra = (await manejadores.get('mente:historial:traer')!(null, true)) as { ok: boolean }
+    expect(otra.ok).toBe(false)
+    expect(vistas).toHaveLength(1)
+  })
+
+  it('cancelar el diálogo deja la elección vacía', async () => {
+    registerMente({ brainInfo: () => info, http: falso(traido) })
+    dialogo.respuesta = { canceled: false, filePaths: ['/tmp/a.zip'] }
+    await manejadores.get('mente:historial:elegir')!()
+    dialogo.respuesta = { canceled: true, filePaths: [] }
+    expect(await manejadores.get('mente:historial:elegir')!()).toEqual({ ok: true, dato: null })
+    expect(((await manejadores.get('mente:historial:traer')!(null, true)) as { ok: boolean }).ok).toBe(false)
+  })
+
+  it('si el fichero no vale, vuelve el motivo de la mente tal cual', async () => {
+    registerMente({ brainInfo: () => info, http: falso({ ok: false, error: 'Ese .zip no trae conversaciones: tiene que ser el que te llegó por correo de ChatGPT o de Claude.' }) })
+    dialogo.respuesta = { canceled: false, filePaths: ['/tmp/fotos.zip'] }
+    await manejadores.get('mente:historial:elegir')!()
+    expect(await manejadores.get('mente:historial:traer')!(null, true)).toEqual({ ok: false, error: 'Ese .zip no trae conversaciones: tiene que ser el que te llegó por correo de ChatGPT o de Claude.' })
   })
 })
