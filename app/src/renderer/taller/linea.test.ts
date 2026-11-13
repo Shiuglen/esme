@@ -180,6 +180,19 @@ describe('de qué se acuerda al empezar', () => {
   })
 })
 
+describe('la escalera de modelos y el recibo en la línea', () => {
+  it('por qué modelo empezó y a cuál subió salen en su fila; mientras sube lo dice, y el recibo cierra el turno', () => {
+    const l = plegar([{ tipo: 'usuario', texto: 'arregla el login' },
+      { tipo: 'escalera', accion: 'empezar', modelo: 'Haiku', texto: 'Empiezo con Haiku: aquí hay con qué comprobar el resultado.' },
+      { tipo: 'fin', motivo: 'end_turn', ms: 1000 }, { tipo: 'recibo', estado: 'falla', frase: 'Su última comprobación falló: «npm test».', prueba: 'npm test' },
+      { tipo: 'escalera', accion: 'subir', modelo: 'Sonnet', texto: 'La comprobación falló con Haiku («npm test»): sigo con Sonnet.' }])
+    expect(l[1]).toEqual({ tipo: 'escalera', clave: 'escalera-1', accion: 'empezar', texto: 'Empiezo con Haiku: aquí hay con qué comprobar el resultado.' })
+    expect(l[3]).toEqual({ tipo: 'recibo', clave: 'recibo-3', estado: 'falla', texto: 'Su última comprobación falló: «npm test».' })
+    expect(actividadActual(l)).toBe('Siguiendo con un modelo más capaz')
+    expect(actividadActual(l.slice(0, 4))).toBeNull()   // con el recibo, el turno ya acabó
+  })
+})
+
 describe('el relevo por contexto en la línea', () => {
   const aviso = 'Conversación nueva con una nota: la anterior ya pesaba 182.340 fichas y cada llamada las releía enteras.'
   it('sale en su fila, con lo que el Taller dijo, y mientras abre lo dice', () => {

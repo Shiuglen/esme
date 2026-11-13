@@ -14,7 +14,7 @@ import type { SesionMotor } from '../taller/taller'
 import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
 import { ARGS_CLAUDE_CLI } from './acp-motores'
 import { cuentaDeClaude, type UsoClaude } from './claude-uso'
-import { abrirSesionACP, type EstadoCuenta, entornoDelAgente, type EventoMotor, type OpcionConfig, probarCuenta } from './sesion-acp'
+import { abrirSesionACP, type EstadoCuenta, entornoDelAgente, type EventoMotor, type OpcionConfig, ordenDe, probarCuenta } from './sesion-acp'
 
 export { ARGS_CLAUDE_CLI }
 
@@ -121,6 +121,12 @@ export const tituloPermisoDe = (nombre: string, input?: Record<string, unknown>)
 const textoDe = (c: unknown): string => (typeof c === 'string' ? c
   : Array.isArray(c) ? c.map((x) => (typeof (x as Bloque)?.text === 'string' ? (x as Bloque).text : '')).join('') : '')
 
+const MAX_SALIDA = 2000
+/** La salida de una herramienta, recortada por el medio: el principio dice qué se lanzó y el final cómo acabó (el resumen
+ *  de unas pruebas va al final, y con solo el principio el recibo no lo vería). */
+export const salidaCorta = (s: string): string =>
+  (s.length <= MAX_SALIDA ? s : `${s.slice(0, MAX_SALIDA / 2)}\n…\n${s.slice(-(MAX_SALIDA / 2 - 3))}`)
+
 /** Traduce una línea de stream-json a eventos del Taller. Puro: el estado que hace falta (qué herramienta es cuál) va
  *  en `nombres`, que la sesión guarda. Lo que no se entiende se ignora: el binario puede contar más cosas en el futuro. */
 export function traducirLinea(l: Linea, nombres: Map<string, string>): EventoMotor[] {
@@ -133,7 +139,9 @@ export function traducirLinea(l: Linea, nombres: Map<string, string>): EventoMot
       else if (b.type === 'tool_use' && b.id && b.name) {
         nombres.set(b.id, b.name)
         const rutas = rutasDe(b.input)
-        eventos.push({ tipo: 'herramienta', id: b.id, nombre: b.name, titulo: tituloDe(b.name, b.input), estado: 'in_progress', clase: claseDe(b.name), ...(rutas.length ? { rutas } : {}) })
+        // la orden entera de lo que ejecuta: el título la recorta a 200 letras, y el recibo necesita ver si acaba en una tubería
+        const orden = claseDe(b.name) === 'execute' ? ordenDe(b.input) : undefined
+        eventos.push({ tipo: 'herramienta', id: b.id, nombre: b.name, titulo: tituloDe(b.name, b.input), estado: 'in_progress', clase: claseDe(b.name), ...(rutas.length ? { rutas } : {}), ...(orden ? { orden } : {}) })
       }
     }
     return eventos
@@ -141,7 +149,7 @@ export function traducirLinea(l: Linea, nombres: Map<string, string>): EventoMot
   if (l.type === 'user') {
     return bloques.filter((b) => b.type === 'tool_result' && b.tool_use_id).map((b) => {
       const nombre = nombres.get(b.tool_use_id!) ?? 'herramienta'
-      const detalle = textoDe(b.content).slice(0, 2000)
+      const detalle = salidaCorta(textoDe(b.content))
       return { tipo: 'herramienta', id: b.tool_use_id!, nombre, clase: claseDe(nombre), estado: b.is_error ? 'failed' : 'completed', ...(detalle ? { detalle } : {}) }
     })
   }
