@@ -19,11 +19,13 @@ export type { VistaModulo, ModuloPublicado }
 import type { Producto } from '../../main/tienda/catalogo'
 import type { Tarea as TareaTaller, Veredicto as VeredictoTaller, ConsejoTarea, PosturaConsejo, EventoGuardado as EventoTaller } from '../../main/taller/taller'
 import type { Traza as TrazaTarea } from '../../main/taller/traza'
+import type { Pelicula } from '../../main/taller/pelicula'
 import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 // del proceso principal, solo tipos o módulos sin Node (renderer/sin-node.test.ts)
 import type { CurvaCoste } from '../../main/taller/curva-coste'
 import { CURVA_COSTE_VACIA } from '../../main/taller/curva-coste-vacia'
 import type { Resultado } from '../../main/taller/resultados'
+import type { Acuerdo } from '../../main/taller/tu-juez'
 import type { Contraste, PlanVuelo } from '../../main/taller/plan-vuelo'
 import type { Esfuerzo } from '../../main/taller/esfuerzo'
 import type { EleccionEsfuerzo, Perfil } from '../../main/esfuerzo/niveles'
@@ -299,7 +301,7 @@ type ElectronApi = ApiFaro & {
     aplicar(id: string, forzar?: boolean): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; consejo(id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }>;
     consejoPregunta(pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }>;
     sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }>;
-    traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
+    traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; pelicula(id: string): Promise<{ ok: true; pelicula: Pelicula } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
     puntos(id: string): Promise<{ ok: true; puntos: { sha: string; mensaje: string; turno: number | null }[] } | { ok: false; error: string }>
     deshacerTurno(id: string, sha: string): Promise<ResultadoTaller>
     deshacerUltimoTurno(id: string): Promise<{ ok: true; turno: number } | { ok: false; error: string }>
@@ -308,6 +310,8 @@ type ElectronApi = ApiFaro & {
     curva(): Promise<Curva>
     /** El libro de resultados: lo que rindió cada tarea (tipo, quién, tiempo, fichas, coste y si salió comprobada). */
     resultados(): Promise<Resultado[]>
+    /** Tu juez: cuánto coincide el recibo con lo que decides tú ante cada resultado, y si ya podría juzgar por ti. */
+    tuJuez(): Promise<Acuerdo>
     /** La curva que baja: el coste por resultado comprobado de cada tipo de tarea, por día o por semana. */
     curvaCoste(): Promise<CurvaCoste>
     /** El plan de vuelo antes de encargar: quién la hará (sin `motor`, el que elegiría Esme), cuánto tardará y costará, con
@@ -731,6 +735,7 @@ export const bridge = {
     sintesisConsejo: async (prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.sintesisConsejo(prompt) : SOLO_ESCRITORIO),
     consejoPregunta: async (pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejoPregunta(pregunta, carpeta, cuantos) : SOLO_ESCRITORIO),
     traza: async (id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.traza(id) : SOLO_ESCRITORIO),
+    pelicula: async (id: string): Promise<{ ok: true; pelicula: Pelicula } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.pelicula(id) : SOLO_ESCRITORIO),
     deshacer: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacer(id) : SOLO_ESCRITORIO),
     puntos: async (id: string) => (isElectron() ? window.daimon!.taller.puntos(id) : { ok: false as const, error: 'Sólo lectura' }),
     deshacerTurno: async (id: string, sha: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacerTurno(id, sha) : SOLO_ESCRITORIO),
@@ -740,6 +745,8 @@ export const bridge = {
     veredictos: async (): Promise<VeredictoTaller[]> => (isElectron() ? window.daimon!.taller.veredictos() : []),
     curva: async (): Promise<Curva> => (isElectron() ? window.daimon!.taller.curva() : CURVA_VACIA),
     resultados: async (): Promise<Resultado[]> => (isElectron() ? window.daimon!.taller.resultados() : []),
+    tuJuez: async (): Promise<Acuerdo> => (isElectron() ? window.daimon!.taller.tuJuez()
+      : { muestras: 0, juzgadas: 0, aciertos: 0, tasa: null, abstenciones: 0, fiable: false }),
     curvaCoste: async (): Promise<CurvaCoste> => (isElectron() ? window.daimon!.taller.curvaCoste() : CURVA_COSTE_VACIA),
     planDeVuelo: async (p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo }): Promise<{ ok: true; plan: PlanVuelo; config: Record<string, string> } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.planDeVuelo(p) : SOLO_ESCRITORIO),
