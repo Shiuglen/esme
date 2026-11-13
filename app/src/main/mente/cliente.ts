@@ -27,8 +27,10 @@ export type Nucleo = { texto: string; ids: string[]; tokens: number; hechos: num
 export type Hechos = { hechos: Hecho[]; por_aclarar: [number, number][]; nucleo: Nucleo }
 /** Qué pasó al apuntar un hecho: casilla libre, ya se sabía, sustituye a otro (`antes`: lo que valía) o choca y queda
  *  por aclarar (una IA no tumba lo que dijiste tú; sin tema, nadie adivina). */
-export type HechoApuntado = { estado: 'nuevo' | 'confirmado' | 'sustituye' | 'por-aclarar'; hecho: number; tema: string | null; antes?: string | string[]; choca_con?: number }
-export type AccionHecho = 'elegir' | 'fijar' | 'soltar'
+/** `choca_texto` y `choca_tema`: con qué choca (para enseñarlo y dejar elegir). Elegir entre dos casillas de nombre
+ *  distinto enseña que son la misma; «ambos» dice que no chocan y valen los dos. */
+export type HechoApuntado = { estado: 'nuevo' | 'confirmado' | 'sustituye' | 'por-aclarar'; hecho: number; tema: string | null; antes?: string | string[]; choca_con?: number; choca_texto?: string; choca_tema?: string }
+export type AccionHecho = 'elegir' | 'ambos' | 'fijar' | 'soltar'
 export type Escrito = { id: string; nuevo?: boolean; hecho?: HechoApuntado }
 /** Dónde vale lo que se pregunta o se apunta: una carpeta de tu ordenador (su proyecto) o, sin ella, tú. */
 export type DondeHechos = { carpeta?: string | null; todos?: boolean }

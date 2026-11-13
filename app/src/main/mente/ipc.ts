@@ -49,7 +49,7 @@ export function registerMente(o: Opciones) {
   ipcMain.handle('mente:hechos:historia', (_e, n: unknown) => conMente((c) => c.historiaDeHecho(Number(n) || 0)))
   ipcMain.handle('mente:hechos:en', (_e, cuando: unknown, o: unknown) => conMente((c) => c.hechosEn(String(cuando ?? ''), donde(o))))
   ipcMain.handle('mente:hechos:mover', (_e, n: unknown, accion: unknown) => {
-    if (accion !== 'elegir' && accion !== 'fijar' && accion !== 'soltar') return { ok: false, error: 'Eso no se puede hacer con un hecho.' }
+    if (accion !== 'elegir' && accion !== 'ambos' && accion !== 'fijar' && accion !== 'soltar') return { ok: false, error: 'Eso no se puede hacer con un hecho.' }
     return conMente((c) => c.moverHecho(Number(n) || 0, accion))
   })
   ipcMain.handle('mente:feedback', (_e, ids: unknown, useful: unknown, query: unknown) => conMente((c) => c.feedback(Array.isArray(ids) ? ids.map(String).filter((i) => !i.startsWith('equipo:')) : [], Boolean(useful), String(query ?? ''))))

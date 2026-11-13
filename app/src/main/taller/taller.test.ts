@@ -708,10 +708,10 @@ describe('Taller', () => {
       expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).not.toHaveProperty('aclarar')
     })
     it('si choca con algo que ya se daba por cierto, la tarea dice que queda por aclarar y no presume de sustituir', async () => {
-      menteFalsa({ hecho: { estado: 'por-aclarar', hecho: 8, tema: 'gestor de paquetes', choca_con: 3 } })
+      menteFalsa({ hecho: { estado: 'por-aclarar', hecho: 8, tema: 'gestor de paquetes', choca_con: 3, choca_texto: 'Aquí se usa npm' } })
       const tarea = crear(conTema().abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Cambia el gestor' })
       await esperar(tarea.id, 'lista')
-      await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).toMatchObject({ aclarar: true, tema: 'gestor de paquetes' }))
+      await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).toMatchObject({ aclarar: true, tema: 'gestor de paquetes', hecho: 8, choca: { hecho: 3, texto: 'Aquí se usa npm' } }))
       expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).not.toHaveProperty('antes')
     })
 

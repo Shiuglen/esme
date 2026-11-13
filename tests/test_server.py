@@ -328,6 +328,19 @@ def test_fijar_y_acciones_desconocidas(ctx):
     assert c.get("/hechos/momento", params={"cuando": "2020-01-01T00:00:00Z", "todos": "1"}, headers=H).json() == {"hechos": []}
 
 
+def test_valen_los_dos_por_la_puerta(ctx):
+    c, _, _ = ctx
+    donde = {"carpeta": "proyecto:/p/tienda"}
+    c.post("/remember", json={"text": "en este proyecto todo el código nuevo se despliega siempre con fly", "tema": "despliegue", **donde}, headers=H)
+    r = c.post("/remember", json={"text": "en este proyecto todo el código nuevo se prueba siempre con fly", "tema": "pruebas de humo", **donde}, headers=H).json()["hecho"]
+    assert r["estado"] == "por-aclarar" and r["choca_tema"] == "despliegue" and r["choca_texto"] == "en este proyecto todo el código nuevo se despliega siempre con fly"
+    assert len(c.get("/hechos", params=donde, headers=H).json()["por_aclarar"]) == 1
+    assert c.post(f"/hechos/{r['hecho']}", json={"accion": "ambos"}, headers=H).json() == {"estado": "valen-los-dos", "hecho": r["hecho"]}
+    quedan = c.get("/hechos", params=donde, headers=H).json()
+    assert quedan["por_aclarar"] == [] and len(quedan["hechos"]) == 2
+    assert c.post(f"/hechos/{r['hecho']}", json={"accion": "ambos"}, headers=H).status_code == 400
+
+
 def test_el_veredicto_de_la_tarea_llega_a_lo_que_aprendio(ctx):
     c, _, _ = ctx
     c.post("/remember", json={"text": "las migraciones se corren con make migra", "kind": "aprendido",

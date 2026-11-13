@@ -290,7 +290,7 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     @mcp.custom_route("/hechos/{n}", methods=["POST"])
     async def hechos_mover(req: Request):
         """Lo que decide la persona sobre un hecho: «elegir» (esto es lo que vale: aclara un choque o vuelve a un
-        hecho de la historia), «fijar» (siempre presente) o «soltar» (deja de estar fijado)."""
+        hecho de la historia), «ambos» (no chocan: valen los dos), «fijar» (siempre presente) o «soltar»."""
         b = await req.json()
         try:
             n = int(req.path_params["n"])
@@ -301,6 +301,10 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
             r = await locked(home.hechos.elige)(n)
             if r["estado"] == "olvidado":
                 return JSONResponse({"error": "ese hecho no existe o se olvidó"}, 404)
+        elif accion == "ambos":
+            if not await locked(home.hechos.valen_los_dos)(n):
+                return JSONResponse({"error": "ese hecho no está por aclarar"}, 400)
+            r = {"estado": "valen-los-dos", "hecho": n}
         elif accion in ("fijar", "soltar"):
             if not await locked(home.hechos.fija)(n, accion == "fijar"):
                 return JSONResponse({"error": "solo se fija lo que vale hoy"}, 400)
