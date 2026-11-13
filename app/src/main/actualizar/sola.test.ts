@@ -25,6 +25,14 @@ describe('cómo se instala en cada sistema', () => {
     expect(formaDeInstalar({ plataforma: 'linux', empaquetada: true, paqueteLinux: 'snap' })).toBe('no')
     expect(formaDeInstalar({ plataforma: 'linux', empaquetada: true })).toBe('no')
   })
+  it('Windows instalada «para todos»: no puede escribir en su carpeta, actualizar pide permiso de administrador y se pregunta antes', () => {
+    expect(formaDeInstalar({ plataforma: 'win32', empaquetada: true, carpetaEscribible: false })).toBe('con-permiso')
+    expect(formaDeInstalar({ plataforma: 'win32', empaquetada: true, carpetaEscribible: true })).toBe('silenciosa')
+  })
+  it('una AppImage en una carpeta donde Esme no puede escribir no se cambia desde aquí', () => {
+    expect(formaDeInstalar({ plataforma: 'linux', empaquetada: true, appimage: '/opt/Esme.AppImage', carpetaEscribible: false })).toBe('no')
+    expect(formaDeInstalar({ plataforma: 'linux', empaquetada: true, appimage: '/opt/Esme.AppImage', carpetaEscribible: true })).toBe('silenciosa')
+  })
   it('se descarga sola solo si luego se podrá instalar desde aquí, y al salir se instala solo lo silencioso', () => {
     expect(descargaSola('sola', 'silenciosa')).toBe(true)
     expect(descargaSola('sola', 'con-permiso')).toBe(true)

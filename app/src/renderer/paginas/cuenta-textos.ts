@@ -48,7 +48,7 @@ export function vistaActualizar(e: EstadoActualizar, ahora: number): VistaActual
     case 'lista': return e.forma === 'con-permiso'
       ? (e.taller > 0
         ? v(`La ${e.version} está lista`, `Tu equipo tiene ${plural(e.taller, 'tarea', 'tareas')} trabajando: reinicia cuando ${e.taller === 1 ? 'termine' : 'terminen'}.`, { tipo: 'instalar', texto: 'Reiniciar e instalar', desactivada: true }, 'atencion')
-        : v(`La ${e.version} está lista`, 'Instalarla pide la contraseña de tu ordenador: reinicia cuando te venga bien.', { tipo: 'instalar', texto: 'Reiniciar e instalar' }, 'atencion'))
+        : v(`La ${e.version} está lista`, 'Instalarla pide el permiso de tu ordenador (su contraseña): reinicia cuando te venga bien.', { tipo: 'instalar', texto: 'Reiniciar e instalar' }, 'atencion'))
       : e.modo === 'sola' && e.forma === 'silenciosa'
       ? v(`La ${e.version} está lista`, e.taller > 0
         ? `Se instalará sola cuando tu equipo termine y no estés usando Esme, o al salir.`

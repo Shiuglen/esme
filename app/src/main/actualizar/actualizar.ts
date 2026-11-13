@@ -65,7 +65,7 @@ export function crearActualizar(d: {
   /** Cuándo empieza lo próximo programado (ms), o null: un reinicio no se pone justo delante. */
   proximaProgramada?: () => number | null
   /** Lo que tiene que sobrevivir al reinicio (sola.ts): qué se instaló, y si la nueva arranca sin ventana. */
-  anotar?: { hecha(h: { de: string; a: string; cuando: string; notas: string }): void; relanzar(oculta: boolean): void }
+  anotar?: { hecha(h: { de: string; a: string; cuando: string; notas: string }): void; relanzar(oculta: boolean): void; sinRelanzar?(): void }
 }) {
   const ahora = d.ahora ?? Date.now
   const producto = EDICIONES[d.edicion].producto
@@ -176,7 +176,16 @@ export function crearActualizar(d: {
       d.anotar?.hecha({ de: d.version, a: fase.version, cuando: new Date(ahora()).toISOString(), notas: fase.notas })
       d.anotar?.relanzar(oculta)
       motorListo.instalar()
-    } catch (e) { return { ok: false, error: `No se pudo instalar: ${e instanceof Error ? e.message : String(e)}` } }
+    } catch (e) {
+      const error = `No se pudo instalar la ${fase.version}: ${e instanceof Error ? e.message : String(e)}`
+      // La nueva no llegó a abrirse: que la próxima Esme no arranque sin ventana por una nota que ya no vale, y que al
+      // salir no se intente otra vez a ciegas. Y fuera de «lista»: el reloj no lo reintenta cada pocos minutos (la
+      // próxima comprobación la vuelve a ofrecer).
+      try { d.anotar?.sinRelanzar?.() } catch { /* caduca sola a los 15 minutos */ }
+      try { motorListo.alSalir(false) } catch { /* se cierra igual */ }
+      poner({ estado: 'error', motivo: error })
+      return { ok: false, error }
+    }
     return { ok: true }
   }
 
