@@ -388,6 +388,9 @@
 @keyframes trazar { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
 @keyframes estampar { from { opacity: 0; transform: scale(1.15) } to { opacity: 1; transform: scale(1) } }
 @keyframes girar { to { transform: rotate(360deg) } }
+/* El Collapsible de Radix con su alto medido: se abre y se cierra sin saltos (lo usa el detalle de «Tus conexiones»). */
+@keyframes desplegar { from { height: 0; opacity: 0 } to { height: var(--radix-collapsible-content-height); opacity: 1 } }
+@keyframes plegar { from { height: var(--radix-collapsible-content-height); opacity: 1 } to { height: 0; opacity: 0 } }
 .planta-maquina { transition: transform 0.35s var(--ease-salida) }
 .planta-maquina:hover, .planta-maquina[data-resaltada="true"] { transform: translateY(-5px) }
 

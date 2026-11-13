@@ -10,8 +10,13 @@ import { haceCuanto } from '../paginas/diario'
 import { sinMarkdown } from '../lib/texto-plano'
 import { Pared } from '../components/Pared'
 import { explicarFallo } from './motor'
+import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
-const origen = (s: string) => s.split('/').pop() || s
+// De dónde viene: el fichero, o la tarea y el proveedor de lo que aprendió una tarea («taller:<tarea>:<motor>», «Aprendí: …»).
+const origen = (s: string) => {
+  const t = /^taller:[a-z0-9]+:(.+)$/.exec(s)
+  return t ? `Aprendido en una tarea · ${etiqueta(proveedorDe(t[1]))}` : s.split('/').pop() || s
+}
 
 export function MemoryPanel(props: { brain: BrainClient | null; focusId: string | null; onFocus(id: string): void; onChanged(): void }) {
   const [q, setQ] = useState('')

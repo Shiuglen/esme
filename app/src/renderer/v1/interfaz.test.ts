@@ -14,10 +14,14 @@ describe('qué interfaz y qué plantilla: lo que eliges se guarda y lo raro no r
     expect(leerPlantilla()).toBe('esme.casa.esme')
   })
   it('lo elegido se guarda y avisa a la app', () => {
-    guardarInterfaz('clasica'); guardarPlantilla('esme.casa.despacho')
+    guardarInterfaz('clasica'); guardarPlantilla('esme.casa.esme')
     expect(leerInterfaz()).toBe('clasica')
-    expect(leerPlantilla()).toBe('esme.casa.despacho')
+    expect(leerPlantilla()).toBe('esme.casa.esme')
     expect(dispatchEvent).toHaveBeenCalledTimes(2)
+  })
+  it('quien eligió una plantilla ya aparcada (9-nov) vuelve a la base de Esme: nada de plantillas de serie', () => {
+    guardarPlantilla('esme.casa.despacho')
+    expect(leerPlantilla()).toBe('esme.casa.esme')
   })
   it('un valor que no existe vuelve a lo de casa', () => {
     almacen.set('esme:interfaz', '"holograma"'); almacen.set('esme:plantilla', '"esme.casa.inventada"')
@@ -72,8 +76,8 @@ describe('el snapshot de la plantilla activa (contra el parpadeo)', () => {
     guardarActiva({ id: 'esme.ana.mia', name: 'La mía' })
     expect((leerSnap() as { id: string }).id).toBe('esme.ana.mia')
     expect(leerPlantillaCruda()).toBe('esme.ana.mia')
-    guardarActiva({ id: 'esme.casa.despacho' })   // una de casa no necesita snap
+    guardarActiva({ id: 'esme.casa.esme' })   // una de casa no necesita snap
     expect(leerSnap()).toBe(null)
-    expect(leerPlantillaCruda()).toBe('esme.casa.despacho')
+    expect(leerPlantillaCruda()).toBe('esme.casa.esme')
   })
 })
