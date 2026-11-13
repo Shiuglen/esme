@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -22,6 +22,16 @@ describe('qué orden se vuelve a correr', () => {
   it('conserva el cd de delante, que dice dónde corre, y nada más de lo de delante', () => {
     expect(ordenParaRecomprobar(de('cd app && npm test | tail'))).toBe('cd app && npm test')
     expect(ordenParaRecomprobar(de('npm install && npm test | tail'))).toBe('npm test')
+  })
+
+  it('el cd de delante se queda aunque haya otras órdenes en medio', () => {
+    expect(ordenParaRecomprobar(de('cd app && npm install && npm test | tail'))).toBe('cd app && npm test')
+    expect(ordenParaRecomprobar(de('cd app; cd web && npm test | tail'))).toBe('cd app && cd web && npm test')
+  })
+
+  it('si un cd de delante sale de la copia, no la corre: ni en tu disco ni en otro sitio de la copia', () => {
+    for (const cd of ['cd /', 'cd /home/operador/proyecto', 'cd ~/proyecto', 'cd ..', 'cd app/../..', 'cd ../otra', 'cd C:\\proyecto', 'cd ".."', "cd '../x'"])
+      expect(ordenParaRecomprobar(de(`${cd} && npm test | tail`)), cd).toBeNull()
   })
 
   it('también cuando tocó ficheros después de una comprobación que pasó', () => {
@@ -64,6 +74,22 @@ describe('correr la comprobación', () => {
   it('si no acaba a tiempo, la para y no dice que pasó ni que falló', async () => {
     const r = await correrComprobacion(dir, `${node} -e "setTimeout(() => {}, 20000)"`, { env: process.env, plazoMs: 300 })
     expect(r).toMatchObject({ ok: null, motivo: 'tiempo' })
+  })
+
+  it('lo que para, lo para entero: también lo que lanzó por debajo (no queda nada suelto escribiendo en la copia)', async () => {
+    const tarde = join(dir, 'tarde.txt')
+    // el `; true` deja al shell de padre: matar solo al shell dejaría vivo al hijo que escribe
+    const r = await correrComprobacion(dir, `${node} -e "setTimeout(() => require('fs').writeFileSync('tarde.txt', 'x'), 600)"; true`, { env: process.env, plazoMs: 150 })
+    expect(r).toMatchObject({ ok: null, motivo: 'tiempo' })
+    await new Promise((listo) => setTimeout(listo, 1000))
+    expect(existsSync(tarde)).toBe(false)
+  })
+
+  it('si la orden no puede correr aquí (no encuentra lo suyo), tampoco es un fallo del cambio', async () => {
+    for (const dice of ['npm error enoent Could not read package.json', 'No test files found, exiting with code 1', "can't open file 'x.py'"])
+      expect(await correrComprobacion(dir, `${node} -e "console.error(process.env.DICE); process.exit(1)"`, { env: { ...process.env, DICE: dice } }), dice).toMatchObject({ ok: null, motivo: 'no-corre' })
+    // y un fallo de verdad sigue siendo un fallo
+    expect(await correrComprobacion(dir, `${node} -e "console.error('1 failed, 3 passed'); process.exit(1)"`, { env: process.env })).toMatchObject({ ok: false, codigo: 1 })
   })
 
   it('si la orden no existe, no es un fallo del cambio', async () => {
