@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  anotarHecha, descargaSola, ESPERA_LISTA_MS, formaDeInstalar, instalaAlSalir, leerAlArrancar, MARGEN_PROGRAMADA_MS, momentoDeInstalar,
+  anotarHecha, descargaSola, ESPERA_LISTA_MS, esperarTurno, formaDeInstalar, instalaAlSalir, leerAlArrancar, MARGEN_PROGRAMADA_MS, momentoDeInstalar,
   pedirRelanzar, QUIETO_S, tomarRelanzar, type Momento,
 } from './sola'
 
@@ -75,7 +75,15 @@ describe('lo que sobrevive al reinicio', () => {
     expect(leerAlArrancar(c, '0.2.0', T + HORA)).toEqual({ que: 'actualizada', de: '0.1.1', a: '0.2.0', notas: '- Se actualiza sola.' })
     expect(leerAlArrancar(c, '0.2.0', T + 2 * HORA)).toEqual({ que: 'nada' })
     const h = JSON.parse(readFileSync(join(c, 'hecha.json'), 'utf8'))
-    expect(h).toMatchObject({ de: '0.1.1', a: '0.2.0', cuando: new Date(T).toISOString(), avisada: true })
+    // `cuando` pasa a ser el primer arranque de la nueva: desde ahí cuentan las 24 h del informe de fallos
+    expect(h).toMatchObject({ de: '0.1.1', a: '0.2.0', cuando: new Date(T + HORA).toISOString(), avisada: true })
+  })
+  it('instalada al salir y abierta días después: avisa igual, y las 24 h cuentan desde ese primer arranque', () => {
+    const c = carpeta()
+    anotarHecha(c, { de: '0.1.1', a: '0.2.0', cuando: new Date(T).toISOString(), notas: '' })
+    expect(leerAlArrancar(c, '0.2.0', T + 72 * HORA)).toMatchObject({ que: 'actualizada', a: '0.2.0' })
+    expect(leerAlArrancar(c, '0.2.0', T + 80 * HORA)).toEqual({ que: 'nada' })
+    expect(existsSync(join(c, 'hecha.json'))).toBe(true)
   })
   it('si sigue la versión de antes, la instalación no se hizo y se dice', () => {
     const c = carpeta()
@@ -89,10 +97,13 @@ describe('lo que sobrevive al reinicio', () => {
     expect(leerAlArrancar(c, '0.3.0', T + HORA)).toEqual({ que: 'nada' })
     expect(existsSync(join(c, 'hecha.json'))).toBe(false)
   })
-  it('pasadas 24 h ya no avisa y se borra', () => {
+  it('24 h después del primer arranque de la nueva, el fichero se borra', () => {
     const c = carpeta()
     anotarHecha(c, { de: '0.1.1', a: '0.2.0', cuando: new Date(T).toISOString(), notas: '' })
-    expect(leerAlArrancar(c, '0.2.0', T + 25 * HORA)).toEqual({ que: 'nada' })
+    leerAlArrancar(c, '0.2.0', T + HORA)
+    expect(leerAlArrancar(c, '0.2.0', T + 24 * HORA)).toEqual({ que: 'nada' })
+    expect(existsSync(join(c, 'hecha.json'))).toBe(true)
+    expect(leerAlArrancar(c, '0.2.0', T + 26 * HORA)).toEqual({ que: 'nada' })
     expect(existsSync(join(c, 'hecha.json'))).toBe(false)
   })
   it('un hecha.json roto no rompe el arranque', () => {
@@ -113,5 +124,19 @@ describe('lo que sobrevive al reinicio', () => {
     expect(existsSync(join(c, 'relanzar.json'))).toBe(false)
     pedirRelanzar(c, { oculta: false, ahora: T })
     expect(tomarRelanzar(c, T + 1000)).toEqual({ oculta: false })
+  })
+})
+
+describe('esperar el turno tras relanzarse', () => {
+  it('lo consigue en cuanto la vieja suelta, y no espera de más', () => {
+    let intentos = 0; const dormido: number[] = []
+    expect(esperarTurno(() => ++intentos === 3, { maxMs: 15_000, dormir: (ms) => dormido.push(ms) })).toBe(true)
+    expect(dormido).toEqual([250, 250, 250])
+  })
+  it('si la vieja no se va, se rinde al llegar al tope', () => {
+    let intentos = 0; let total = 0
+    expect(esperarTurno(() => { intentos++; return false }, { maxMs: 1_000, pasoMs: 250, dormir: (ms) => { total += ms } })).toBe(false)
+    expect(intentos).toBe(4)
+    expect(total).toBe(1_000)
   })
 })
