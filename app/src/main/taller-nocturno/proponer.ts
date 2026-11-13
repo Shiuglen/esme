@@ -8,7 +8,7 @@
 // la mochila y el relevo son de otras IAs o de turnos largos, y moverlos aquí sería medir ruido.
 import { aplicarVariante, cambiosDe, fraseDeVariante, genDe, leerRuta, type Cambios, type Genoma } from '../genoma/genoma'
 import { huella } from '../genoma/huella'
-import { muestra } from './archivo'
+import { contiene, muestra } from './archivo'
 import type { Propuesta } from './noche'
 
 export const GENES_DE_NOCHE: readonly string[] = ['propio.lineas', 'propio.salida', 'propio.coincidencias', 'propio.pasos', 'propio.avisoPasos']
@@ -34,7 +34,7 @@ export function vecino(ruta: string, valor: unknown, paso: number): number | nul
 
 /** Una vecina del padre que aún no se haya probado, elegida a suertes; null si ya se probaron todas. `antes` son cambios
  *  que ya ganaron con otra configuración de serie (una versión anterior de Esme): se prueban lo primero, que lo que
- *  sirvió entonces es lo que más promete ahora. */
+ *  sirvió entonces es lo que más promete ahora. `vetados` son los cambios que la persona deshizo: nada que los lleve dentro. */
 export function proponerVecina(o: {
   base: Genoma
   padre: { cambios: Cambios }
@@ -42,6 +42,7 @@ export function proponerVecina(o: {
   azar: () => number
   genes?: readonly string[]
   antes?: readonly Cambios[]
+  vetados?: readonly Cambios[]
 }): Propuesta | null {
   const probadas = new Set(o.archivo.map((v) => v.huella))
   const hacer = (cambios: Cambios): Propuesta | null => {
@@ -50,7 +51,9 @@ export function proponerVecina(o: {
     const h = huella(genoma)
     if (probadas.has(h)) return null
     // lo que de verdad cambia frente a la base (un gen devuelto a su valor de serie deja de ser un cambio)
-    return { cambios: cambiosDe(o.base, genoma), huella: h, frase: fraseDeVariante(o.base, genoma).replace(/\.$/, '') }
+    const efectivos = cambiosDe(o.base, genoma)
+    if (o.vetados?.some((r) => contiene(efectivos, r))) return null
+    return { cambios: efectivos, huella: h, frase: fraseDeVariante(o.base, genoma).replace(/\.$/, '') }
   }
   for (const c of o.antes ?? []) { const p = hacer(c); if (p) return p }
   // del padre vale lo que este genoma entiende: un gen que ya no existe o un valor fuera de sus límites no se hereda
