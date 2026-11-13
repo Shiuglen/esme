@@ -3,13 +3,13 @@
 // mensaje tuyo, lo que contesta como texto de lectura, sus pasos plegados, lo que aprendió con su Deshacer y, al final,
 // lo que espera tu decisión. Abajo, la caja para seguir o corregir sin parar su trabajo. Las piezas son de librería
 // (AI Elements, prompt-kit, Kokonut): el aspecto lo pone el hilo de diseño. Para revisar un diff línea a línea, el Taller.
-import { ArrowLeft, ArrowRightLeft, ArrowUp, Check, ChevronDown, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ArrowRightLeft, ArrowUp, Check, ChevronDown, Clapperboard, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { TarjetaDecision, useTeclasDecision } from '../casa/BandejaDecisiones'
 import { escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Kbd } from '../ui/kbd'
-import type { TareaTaller } from '../lib/bridge'
+import { bridge, type TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { pruebaFila } from '../casa/barra'
 import { IconoIA } from '../casa/TusIAs'
@@ -28,11 +28,12 @@ import AILoadingState from '../ui/ai-loading'
 import { Button } from '../ui/button'
 import { PromptInput, PromptInputAction, PromptInputActions, PromptInputTextarea } from '../ui/prompt-kit/prompt-input'
 import { haceCuanto } from './asuntos'
-import { cabeceraDe, filasDeLaHoja, reciboDe, type Tono } from './hoja'
+import { cabeceraDe, filasDeLaHoja, hayPelicula, reciboDe, type Tono } from './hoja'
 import { cierreDe } from './cierre'
 import { FinDeConversacion, type AccionesCierre } from './FinDeConversacion'
 import { documentoDe, type Bloque } from './leer-documento'
 import { PreguntaRegistro } from './RegistroPrueba'
+import { LaPelicula } from './LaPelicula'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
 const TONO: Record<Tono, string> = { atencion: 'text-atencion', peligro: 'text-peligro', acento: 'text-acento', exito: 'text-exito', neutro: 'text-texto-3' }
@@ -73,7 +74,7 @@ function SigueCon({ t, ias, onElegir }: { t: TareaTaller; ias: readonly IAPosibl
   )
 }
 
-export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, onConfigurar, acciones, decision, siguiente, onDecidir, onIr, ias = [], onSeguirCon }: {
+export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, onConfigurar, acciones, decision, siguiente, onDecidir, onIr, ias = [], onSeguirCon, pelicula = bridge.taller.pelicula }: {
   t: TareaTaller; linea: ItemLinea[] | undefined; ahora: number
   onVolver(): void; onResponder(id: string, opcion: string): void; onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void
   onTaller(id: string): void; cargar(id: string): void; onEtiquetar(id: string, etiquetas: string[]): void
@@ -90,7 +91,11 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   /** El paso entre IAs: a quién se le puede pasar y cómo. Devuelve la tarea nueva o el motivo. */
   ias?: readonly IAPosible[]
   onSeguirCon?(id: string, motor: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
+  /** «Cómo lo hizo»: la tarea como una película (main/taller/pelicula.ts). */
+  pelicula?: typeof bridge.taller.pelicula
 }) {
+  const [viendo, setViendo] = useState(false)
+  const cargarPelicula = useCallback(() => pelicula(t.id), [pelicula, t.id])
   useEffect(() => { if (!linea) cargar(t.id) }, [t.id, linea, cargar])
   const [texto, setTexto] = useState('')
   const [nueva, setNueva] = useState('')
@@ -172,6 +177,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {viendo && <LaPelicula titulo={t.titulo} cargar={cargarPelicula} onCerrar={() => setViendo(false)} />}
       {/* la cabecera dice lo mismo que la barra de la casa: cómo está (y por qué te necesita), con qué IA y su prueba */}
       <header className="mx-auto w-full max-w-[760px] px-6 pt-6 pb-3 max-md:px-4 xl:max-w-[1010px]">
         <div className="grid max-w-[760px] gap-2">
@@ -185,6 +191,13 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           </span>
           {prueba === 'comprobado' && <span className="inline-flex items-center gap-1 text-exito"><Check className="size-3.5" aria-hidden />Comprobado</span>}
           {prueba === 'falla' && <span className="inline-flex items-center gap-1 text-peligro"><X className="size-3.5" aria-hidden />Su prueba falla</span>}
+          {/* la tarea como una película: arrastras la línea de tiempo y la ves trabajar otra vez */}
+          {hayPelicula(t, linea?.length) && (
+            <button type="button" onClick={() => setViendo(true)}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-linea px-2.5 py-1 text-[12.5px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">
+              <Clapperboard className="size-3.5" aria-hidden />Ver cómo lo hizo
+            </button>
+          )}
         </p>
         <h1 className="m-0 font-display text-[28px] leading-[1.15] font-normal tracking-[-0.01em] text-balance text-texto max-md:text-[23px]">{t.titulo}</h1>
         <p className="m-0 flex flex-wrap items-center gap-x-2 text-[12.5px] text-texto-3">
