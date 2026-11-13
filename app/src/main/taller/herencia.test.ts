@@ -14,6 +14,22 @@ describe('la herencia: lo que la mente le pasa al motor', () => {
     expect(o.headers).toMatchObject({ Authorization: 'Bearer tok' })
     expect(JSON.parse(o.body as string)).toMatchObject({ query: 'arregla el examen', who: 'taller' })
   })
+  // Hechos con tiempo: con la carpeta de la tarea, la mente pone delante lo que vale hoy de ti y de ese proyecto.
+  it('lo que vale hoy va delante de lo recordado, y cuenta en el peso y en los recuerdos', async () => {
+    const nucleo = { texto: '[lo que sé hoy] Lo que vale ahora.\nDe tienda:\n- gestor de paquetes: se instala con pnpm', ids: ['h1'], tokens: 30, hechos: 1, por_aclarar: 1 }
+    const f = vi.fn(async (url: string) => url.endsWith('/recall') ? json({ context: 'el carrito suma mal', tokens: 70, ids: ['a'], nucleo }) : json({}, false))
+    const h = await heredar(mente, 'arregla el carrito', { fetch: f as unknown as typeof fetch, carpeta: '/p/tienda', equipo: null })
+    expect(h?.texto).toBe(`${nucleo.texto}\n\nel carrito suma mal`)
+    expect(h).toMatchObject({ tokens: 100, ids: ['a', 'h1'], nucleo: { hechos: 1, tokens: 30, porAclarar: 1 } })
+    expect(JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toMatchObject({ carpeta: '/p/tienda' })
+  })
+  it('sin nada recordado pero con hechos, la herencia son los hechos; y sin carpeta se pide lo tuyo', async () => {
+    const nucleo = { texto: '[lo que sé hoy]\nDe ti:\n- estilo: prefieres respuestas cortas', ids: ['h2'], tokens: 20, hechos: 1 }
+    const f = vi.fn(async (url: string) => url.endsWith('/recall') ? json({ context: '', tokens: 0, ids: [], nucleo }) : json({}, false))
+    const h = await heredar(mente, 'escribe el correo', { fetch: f as unknown as typeof fetch, equipo: null })
+    expect(h).toMatchObject({ texto: nucleo.texto, tokens: 20, ids: ['h2'], nucleo: { hechos: 1, tokens: 20, porAclarar: 0 } })
+    expect(JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toHaveProperty('carpeta', null)
+  })
   it('sin mente, sin contexto o con la mente caída: no hay herencia, pero no hay error', async () => {
     expect(await heredar(null, 'algo')).toBeNull()
     expect(await heredar(mente, '   ')).toBeNull()
