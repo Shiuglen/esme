@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aprendizajeDe, CIERRE_APRENDIZAJE, FUENTE_TALLER, fuenteDeTarea, quitarAprendizaje } from './aprendizaje'
+import { aprendizajeDe, CIERRE_APRENDIZAJE, FUENTE_TALLER, fuenteDeTarea, leccionDe, quitarAprendizaje } from './aprendizaje'
 
 // V1.md, paso 5 del bucle: cada tarea termina con lo que aprendió («Aprendí: …», con Deshacer).
 describe('la línea «Aprendí: …» del motor', () => {
@@ -9,6 +9,26 @@ describe('la línea «Aprendí: …» del motor', () => {
     expect(aprendizajeDe('Listo.\n- **Aprendí**: las pruebas se lanzan con `make test`.')).toBe('las pruebas se lanzan con `make test`.')
     expect(aprendizajeDe('Listo.\n> Aprendi: la rama buena es main.')).toBe('la rama buena es main.')
     expect(aprendizajeDe('Aprendí: uno que no vale.\nY luego más.\nAprendí: el último manda.')).toBe('el último manda.')
+  })
+  // Hechos con tiempo (daimon/hechos.py): el tema es la casilla. Lo nuevo de una casilla sustituye a lo viejo.
+  it('con su tema entre paréntesis, la lección lleva su casilla', () => {
+    expect(leccionDe('Listo.\n\nAprendí (gestor de paquetes): aquí se instala con pnpm.')).toEqual({ leccion: 'aquí se instala con pnpm.', tema: 'gestor de paquetes' })
+    expect(leccionDe('Listo.\n**Aprendí (rama principal):** la rama buena es main.')).toEqual({ leccion: 'la rama buena es main.', tema: 'rama principal' })
+    expect(leccionDe('- **Aprendí** («pruebas»): se lanzan con `make test`.')).toEqual({ leccion: 'se lanzan con `make test`.', tema: 'pruebas' })
+    expect(aprendizajeDe('Aprendi (estilo): prefieres respuestas cortas.')).toBe('prefieres respuestas cortas.')
+    expect(quitarAprendizaje('Hecho.\n\nAprendí (estilo): prefieres respuestas cortas.')).toBe('Hecho.')
+  })
+  it('sin tema, o con uno que no dice nada, la lección va sin casilla (y nunca se pierde por eso)', () => {
+    expect(leccionDe('Aprendí: prefieres los planes en cinco pasos.')).toEqual({ leccion: 'prefieres los planes en cinco pasos.' })
+    for (const vacio of ['tema', 'general', ' ', '—', 'x'.repeat(61)]) {
+      expect(leccionDe(`Aprendí (${vacio}): prefieres los planes en cinco pasos.`), vacio).toEqual({ leccion: 'prefieres los planes en cinco pasos.' })
+    }
+    expect(leccionDe('Aprendí (gestor): nada nuevo.')).toBeNull()
+    expect(leccionDe('Lo que aprendí (hoy): mucho de todo esto')).toBeNull()        // no empieza la línea por «Aprendí»
+  })
+  it('lo que se le pide al motor nombra el tema y sigue prohibiendo los secretos', () => {
+    expect(CIERRE_APRENDIZAJE).toContain('«Aprendí (tema):»')
+    expect(CIERRE_APRENDIZAJE).toMatch(/claves, contraseñas/)
   })
   it('sin la línea, o con algo que no es una lección, no hay nada que aprender', () => {
     for (const t of ['', 'He terminado.', 'Aprendí mucho con este proyecto.', 'Lo que aprendí: nada', 'Aprendí: nada nuevo.', 'Aprendí: ninguna lección.', 'Aprendí: no.', 'Aprendí: —', 'Aprendí: ok', `Aprendí: ${'x'.repeat(301)}`]) {
@@ -30,7 +50,8 @@ describe('la línea «Aprendí: …» del motor', () => {
 
 describe('lo que se le pide al motor y de dónde viene lo aprendido', () => {
   it('se le pide una sola línea, solo si aprendió algo duradero, y nunca secretos', () => {
-    expect(CIERRE_APRENDIZAJE).toMatch(/«Aprendí:»/)
+    expect(CIERRE_APRENDIZAJE).toMatch(/«Aprendí \(tema\):»/)
+    expect(CIERRE_APRENDIZAJE).toMatch(/su mismo tema/)
     expect(CIERRE_APRENDIZAJE).toMatch(/una sola línea/)
     expect(CIERRE_APRENDIZAJE).toMatch(/[Ss]i no.*no la pongas/)
     expect(CIERRE_APRENDIZAJE).toMatch(/claves|contraseñas/)
