@@ -49,7 +49,7 @@ export const TusIAs = memo(function TusIAs(p: Props) {
   const ias = useMemo(() => tusIAs(tarjetas, p.motores, p.tareas, vivas.ahora).slice(0, 6), [tarjetas, p.motores, p.tareas, vivas.ahora])
   if (!ias.length) return null
   return (
-    <div role="group" aria-label="Tus IAs" className="flex items-center gap-1 max-sm:hidden">
+    <div role="group" aria-label="Tus IAs" className="flex items-center gap-1 max-lg:hidden">
       {ias.map((ia) => (
         <button key={ia.id} type="button" onClick={p.onAbrir} title={dichoDe(ia)} aria-label={dichoDe(ia)}
           className="relative grid size-8 place-items-center rounded-full transition-colors hover:bg-s1">
