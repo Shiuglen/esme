@@ -6,7 +6,7 @@ import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motor
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { ApiFaro } from './faro'
-import type { EncargoFuera, Tablero } from '../../main/mente/cliente'
+import type { EncargoFuera, Historial, Tablero } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
 import type { Hilo, ResumenHilo, TurnoHilo } from '../../main/hilos/hilos'
@@ -27,6 +27,7 @@ export type { Plantilla, NuevaPlantilla }
 export type { EstadoCuenta }
 export type ResultadoParlamento = FinParlamento | { ok: false; error: string }
 export type { Curva }
+export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
@@ -151,6 +152,10 @@ type ElectronApi = ApiFaro & {
     feedback(ids: string[], useful: boolean, query: string): Promise<ResultadoMente<{ result: string }>>
     olvidar(id: string): Promise<ResultadoMente<{ forgotten: string[] }>>
     ingerir(paths: string[]): Promise<ResultadoMente<{ added: number; memories: number }>>
+    /** Elige la exportación de ChatGPT o de Claude.ai: la ventana sólo ve el nombre del fichero. */
+    historialElegir(): Promise<ResultadoMente<{ nombre: string } | null>>
+    /** Trae lo elegido a la mente. El avance llega por `onEvento` (`type: 'historial'`). */
+    historialTraer(respuestas: boolean): Promise<ResultadoMente<Historial>>
     atlas(): Promise<ResultadoMente<{ points: unknown[]; clusters: unknown[] }>>
     repeticiones(): Promise<ResultadoMente<{ repeticiones: Repeticion[]; total: number; informe: string }>>
     /** El espejo: entender un programa y leer el informe con sus luces y sus sombras. */
@@ -324,6 +329,9 @@ export const bridge = {
     feedback: async (ids: string[], useful: boolean, query: string) => dato(isElectron() ? window.daimon!.mente.feedback(ids, useful, query) : datoWeb((c) => c.feedback(ids, useful, query))),
     olvidar: async (id: string) => dato(isElectron() ? window.daimon!.mente.olvidar(id) : datoWeb((c) => c.olvidar(id))),
     ingerir: async (paths: string[]) => dato(isElectron() ? window.daimon!.mente.ingerir(paths) : datoWeb((c) => c.ingerir(paths))),
+    // Leer un fichero de tu disco: sólo la app de escritorio (en la web, la mente no ve tu disco).
+    historialElegir: async () => dato(isElectron() ? window.daimon!.mente.historialElegir() : solo<{ nombre: string } | null>()),
+    historialTraer: async (respuestas = true) => dato(isElectron() ? window.daimon!.mente.historialTraer(respuestas) : solo<Historial>()),
     atlas: async () => dato(isElectron() ? window.daimon!.mente.atlas() : datoWeb((c) => c.atlas() as Promise<{ points: unknown[]; clusters: unknown[] }>)),
     repeticiones: async () => dato(isElectron() ? window.daimon!.mente.repeticiones() : datoWeb((c) => c.repeticiones())),
     espejo: async (ruta: string, motivo: string) => dato(isElectron() ? window.daimon!.mente.espejo(ruta, motivo) : solo<Espejo>()),
