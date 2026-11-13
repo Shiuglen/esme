@@ -45,6 +45,7 @@ import { rutasDe } from './rutas'
 import { carpetaDatosDe, EDICIONES, edicionDe } from './edicion'
 import { registerCuenta } from './cuenta/ipc'
 import { registerActualizar } from './actualizar/ipc'
+import { tomarRelanzar } from './actualizar/sola'
 import { registerOpiniones } from './opiniones/ipc'
 import { prepararPath } from './motores/path-login'
 import { registerSkills } from './skills/ipc'
@@ -97,7 +98,9 @@ const estadoDelCerebro = () => ({ url: brain.info?.url ?? null, estado: brain.es
 
 const MAC = process.platform === 'darwin'
 // Abierta sola al encender el ordenador (fondo/arranque.ts): sin ventana, junto al reloj. En macOS no llegan argumentos.
+// O relanzada por una actualización que se instaló sola mientras no había ventana (actualizar/sola.ts): sigue sin ella.
 const OCULTA = process.argv.includes(ARG_SEGUNDO_PLANO) || (MAC && (() => { try { return app.getLoginItemSettings().wasOpenedAtLogin } catch { return false } })())
+  || tomarRelanzar(join(app.getPath('userData'), 'actualizar'), Date.now())?.oculta === true
 // Una sola Esme: si ya está abierta (por ejemplo, al pulsar otra vez el icono del escritorio), la abierta se trae al frente
 // y la nueva se va. Dos Esmes pelearían por la misma mente (el cerebro rechaza a la segunda).
 const UNICA = app.requestSingleInstanceLock()
