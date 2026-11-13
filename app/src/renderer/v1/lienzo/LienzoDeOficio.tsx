@@ -21,10 +21,10 @@ export function LienzoDeOficio(p: { plantilla: string; tareas: TareaTaller[]; on
       let canvas = r.ok ? r.canvas : null, rechazadas = r.ok ? r.rechazadas : null
       if (canvas === null) { canvas = deLaVentana(claveDe(p.plantilla)); rechazadas ??= deLaVentana(claveRechazadas(p.plantilla)) }
       const { lienzo, roto } = abrirLienzo(canvas, rechazadas)
-      let aviso = r.ok ? undefined : `No pude leer tu lienzo: ${r.error}`
+      let aviso = r.ok ? undefined : `No se pudo leer tu pizarra: ${r.error}`
       if (roto) {
         const a = await bridge.lienzo.apartar(p.plantilla)
-        aviso = `Tu lienzo estaba roto: lo aparté${a.ok && a.ruta ? ` en ${a.ruta}` : ''} y empiezo en blanco.`
+        aviso = `Tu pizarra estaba rota: se apartó${a.ok && a.ruta ? ` en ${a.ruta}` : ''} y se empieza en blanco.`
       }
       if (vivo) setAbierto({ plantilla: p.plantilla, lienzo, ...(aviso ? { aviso } : {}) })
     })()
@@ -33,7 +33,7 @@ export function LienzoDeOficio(p: { plantilla: string; tareas: TareaTaller[]; on
   if (!abierto || abierto.plantilla !== p.plantilla) return <div className="h-full bg-fondo" aria-busy="true" />
   const guardar = async (l: Lienzo) => {
     const r = await bridge.lienzo.guardar(p.plantilla, textoDeLienzo(l), textoDeRechazadas(l))
-    return r.ok ? null : `No pude guardar el lienzo: ${r.error}`
+    return r.ok ? null : `No se pudo guardar la pizarra: ${r.error}`
   }
   return <VistaLienzo key={p.plantilla} inicial={abierto.lienzo} avisoInicial={abierto.aviso} onGuardar={guardar} tareas={p.tareas} resultadoDe={async (id) => resultadoDe(plegar(await bridge.taller.eventos(id)))} onLanzar={p.onLanzar} onAbrirTarea={p.onAbrirTarea} />
 }

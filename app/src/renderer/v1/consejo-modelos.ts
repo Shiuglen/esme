@@ -5,6 +5,7 @@
 // se lee su respuesta sin aplicarla a medias; y se arma el grupo de notas conectadas para dejar el consejo en el Lienzo.
 import { SIN_OTRO_MOTOR } from '../../main/donde-claves'
 import type { Intencion } from './lienzo/modelo'
+import { nombreIA } from '../lib/nombre-ia'
 
 export type EstadoPostura = 'respondio' | 'fallo' | 'tarde'
 export type Postura = { motor: string; motorNombre: string; estado: EstadoPostura; texto: string; tareaId?: string }
@@ -19,8 +20,8 @@ export function resumenConsejo(posturas: Postura[]): { listas: Postura[]; soloUn
   const total = posturas.length
   const soloUna = listas.length <= 1
   let aviso: string | null = null
-  if (listas.length === 0) aviso = total ? `Ningún modelo pudo responder (lo intentaron ${total}).` : `No hay modelos con los que formar un consejo: ${SIN_OTRO_MOTOR}.`
-  else if (listas.length === 1) aviso = `Solo respondió ${listas[0].motorNombre}: con una sola voz no hay consejo, es su sola opinión.`
+  if (listas.length === 0) aviso = total ? `Ningún modelo pudo responder (lo intentaron ${total}).` : `No hay otra IA con la que comparar: ${SIN_OTRO_MOTOR}.`
+  else if (listas.length === 1) aviso = `Solo respondió ${nombreIA(listas[0])}: con una sola voz no hay comparación, es su sola opinión.`
   else if (listas.length < total) { const faltan = total - listas.length; aviso = `Respondieron ${listas.length} de ${total}; ${faltan} no ${faltan === 1 ? 'pudo' : 'pudieron'}.` }
   return { listas, soloUna, aviso }
 }
@@ -31,7 +32,7 @@ const TOPE_PARECER = 1500
  *  cualquier racha de comillas que traigan —no pueden escaparse ni colar un «COINCIDEN»—, y se le pide el bloque exacto. */
 export function promptSintesis(pregunta: string, posturas: Postura[]): string {
   const cuerpo = respondieron(posturas)
-    .map((p) => `— ${p.motorNombre}:\n${p.texto.length > TOPE_PARECER ? `${p.texto.slice(0, TOPE_PARECER)}…` : p.texto}`)
+    .map((p) => `— ${nombreIA(p)}:\n${p.texto.length > TOPE_PARECER ? `${p.texto.slice(0, TOPE_PARECER)}…` : p.texto}`)
     .join('\n\n')
   const valla = '`'.repeat(Math.max(3, ...(cuerpo.match(/`+/g) ?? []).map((r) => r.length + 1)))
   return [
@@ -73,15 +74,15 @@ export function intencionesLienzo(o: { pregunta: string; posturas: Postura[]; si
   const org = o.origen ?? { x: 0, y: 0 }
   const pregunta = o.pregunta.trim()
   const cid = o.nuevoId()
-  const central = o.sintesis?.sintesis ? `**Consejo**\n${pregunta}\n\n**Síntesis**\n${o.sintesis.sintesis}` : `**Consejo**\n${pregunta}`
+  const central = o.sintesis?.sintesis ? `**Comparación**\n${pregunta}\n\n**Síntesis**\n${o.sintesis.sintesis}` : `**Comparación**\n${pregunta}`
   const ints: Intencion[] = [{ tipo: 'crear', pieza: { id: cid, tipo: 'nota', x: org.x, y: org.y, ancho: ANCHO, alto: ALTO, texto: central } }]
   const pids: string[] = []
   dichas.forEach((p, i) => {
     const pid = o.nuevoId()
     pids.push(pid)
-    ints.push({ tipo: 'crear', pieza: { id: pid, tipo: 'nota', x: org.x + SEP_X, y: org.y + i * SEP_Y, ancho: ANCHO, alto: ALTO, texto: `**${p.motorNombre}**\n${p.texto.trim()}` } })
+    ints.push({ tipo: 'crear', pieza: { id: pid, tipo: 'nota', x: org.x + SEP_X, y: org.y + i * SEP_Y, ancho: ANCHO, alto: ALTO, texto: `**${nombreIA(p)}**\n${p.texto.trim()}` } })
     ints.push({ tipo: 'conectar', desde: cid, hasta: pid })
   })
-  ints.push({ tipo: 'agrupar', ids: [cid, ...pids], titulo: `Consejo: ${corta(pregunta, 60)}` })
+  ints.push({ tipo: 'agrupar', ids: [cid, ...pids], titulo: `Comparación: ${corta(pregunta, 60)}` })
   return ints
 }

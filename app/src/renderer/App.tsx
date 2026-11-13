@@ -34,6 +34,7 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
+import { PuertaCuenta } from './shell/PuertaCuenta'
 import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
 import { abrirLienzo, textoDeLienzo, textoDeRechazadas } from './v1/lienzo/almacen'
 import { aplicar as aplicarLienzo, type Intencion } from './v1/lienzo/modelo'
@@ -147,7 +148,7 @@ export function App() {
     void bridge.plantilla.guardar(local.id, local).then((r) => {
       if (!r.ok) { toast.error(r.error); return }
       recargarLocales(); guardarActiva(local); setPlantillaId(local.id); setCapaVersion((n) => n + 1)
-      toast(`«${local.name}» es tuya. Cámbiala en el taller de la plantilla.`)
+      toast(`«${local.name}» es tuya. Cámbiala en «Personalizar este espacio».`)
     })
   }, [])
   const pieles = {
@@ -298,6 +299,8 @@ export function App() {
     addEventListener('esme:mente', alConectar)
     return () => removeEventListener('esme:mente', alConectar)
   }, [conectar])
+  // ir a un sitio desde cualquier rincón (lib/ir.ts): p. ej., la bienvenida lleva a Ajustes › Cuenta
+  useEffect(() => { const f = (e: Event) => { if ((e as CustomEvent<{ seccion?: string }>).detail?.seccion === 'ajustes') ir('ajustes') }; addEventListener('esme:ir', f); return () => removeEventListener('esme:ir', f) }, [ir])
   const refrescar = useCallback(() => {
     if (!brain) return
     void brain.health().then((h) => setRecuerdos(h.memories)).catch(() => setRecuerdos(null))
@@ -312,7 +315,7 @@ export function App() {
       if (e.type === 'recall') { if (e.ids.length) { redRef.current?.encender(e.ids); setRecordando(true); clearTimeout(recordandoT.current); recordandoT.current = setTimeout(() => setRecordando(false), 2600); setRecordados((v) => [{ id: ++seqEvento.current, consulta: e.query.slice(0, 80), cuantos: e.ids.length }, ...v].slice(0, 10)); nuevo('recall', `Recordé ${e.ids.length} ${e.ids.length === 1 ? 'cosa' : 'cosas'} para «${e.query.slice(0, 60)}»`, e.who) } }
       if (e.type === 'remember') nuevo('remember', 'Guardé un recuerdo nuevo')
       if (e.type === 'forget') nuevo('forget', `Olvidé ${e.ids.length} ${e.ids.length === 1 ? 'recuerdo' : 'recuerdos'}`)
-      if (e.type === 'ingest') nuevo('ingest', `Absorbí ${e.added} recuerdos nuevos`)
+      if (e.type === 'ingest') nuevo('ingest', `Añadí ${e.added} recuerdos nuevos a tu memoria`)
       if (e.type === 'forget' || e.type === 'ingest' || e.type === 'remember') refrescar()
     })
   }, [brain, refrescar])
@@ -331,9 +334,9 @@ export function App() {
   useEffect(() => (window as unknown as { daimon?: { lanzador?: { onIr(f: (x: unknown) => void): () => void } } }).daimon?.lanzador?.onIr((x) => alLanzador.current(x as { seccion?: string; pregunta?: string })), [])
   // la voz (lib/voz.ts): lo que dices se oye en el cerebro local; la respuesta a una pregunta hablada, Esme la dice
   const oir = async (pcm: Float32Array) => {
-    if (!brain) { toast.error('Para oírte necesito el cerebro encendido.'); return }
+    if (!brain) { toast.error('Para oírte necesito tu memoria conectada.'); return }
     try { const t = (await brain.oir(pcm)).trim(); if (t) { toast(`Te oí: «${t}»`); preguntar(t, true) } else toast('No te entendí bien. ¿Me lo repites?') }
-    catch { toast.error('No pude oírte. El oído de tu mente no está disponible ahora mismo.') }
+    catch { toast.error('No pude oírte: el oído no está disponible ahora mismo.') }
   }
   const panorama = useMemo(() => panoramaDe(atlas, tl.tareas), [atlas, tl.tareas])
   const hablar = (texto: string) => { if (brain) void brain.decir(paraDecir(texto)).then((wav) => reproducir(wav, () => setTurnoVoz((n) => n + 1))).catch(() => {}) }
@@ -351,7 +354,7 @@ export function App() {
     const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo, motor)
     if (callado) return r
     if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', action: { label: 'Ver', onClick: () => ir('taller') } })
-    else toast.error(r.error || 'No se pudo encargar.')
+    else toast.error(r.error || 'No se pudo empezar la tarea.')
     return r
   }
   const encargarDesdePaleta = async (t: string, etiquetas?: string[]): Promise<string | null> => { const r = await encargar(t, etiquetas); return r.ok ? r.id : null }
@@ -413,7 +416,7 @@ export function App() {
     conversacion: preguntas ? { texto: `${preguntas} ${preguntas === 1 ? 'pregunta' : 'preguntas'} en esta sesión` } : undefined,
     taller: notaTaller(resumenTaller),
     memoria: recuerdos !== null ? { texto: `${cifra(recuerdos)} recuerdos` } : estadoMente === 'conectando' ? { texto: MENTE.conectando.corto } : { texto: MENTE.apagado.corto, tono: 'peligro' },
-    tienda: { texto: 'Pieles y herramientas' },
+    tienda: { texto: 'Conectores, skills y diseños' },
     ajustes: callados.length ? { texto: `${callados.join(', ')} no ${callados.length === 1 ? 'responde' : 'responden'}` } : undefined,
   }
 
@@ -454,6 +457,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { irEnOficio('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       </AlPulsar>
       </MotionConfig>
       </MovimientoPiel>
@@ -500,6 +504,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       {/* la pila de lo que está pasando ahora: se apila, se va sola, y no tapa el trabajo */}
       <AnimatedToastStack
         toasts={pila}

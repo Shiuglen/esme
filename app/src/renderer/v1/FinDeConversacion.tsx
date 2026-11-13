@@ -77,7 +77,7 @@ export function FinDeConversacion({ t, cierre, acciones, onResponder, onTaller }
         </>}>
           {ficheros(cierre.ficheros)} {cierre.ficheros === 1 ? 'listo' : 'listos'} para llevar a {cierre.carpeta} (+{cierre.mas} −{cierre.menos}).
           <span className="mt-1 block text-[13px] text-texto-3">
-            {cierre.consejo === 'revisando' ? 'El consejo aún los está revisando.' : bloqueado ? 'El consejo lo bloqueó: lee sus motivos antes de llevarlo.' : 'Tu carpeta no cambia hasta que apliques, y se puede deshacer.'}
+            {cierre.consejo === 'revisando' ? 'La revisión aún está mirando los cambios.' : bloqueado ? 'La revisión lo bloqueó: lee sus motivos antes de llevarlo.' : 'Tu carpeta no cambia hasta que apliques, y se puede deshacer.'}
           </span>
         </Tarjeta>)
     }

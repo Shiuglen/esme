@@ -15,6 +15,8 @@ import { PanelConsejo } from './Consejo'
 import { aDondeVolver, fraseVuelta, turnos as turnosDe, type Turno } from './turnos'
 import { Sello } from '../marca/SelloVista'
 import { giroSello } from '../marca/sello'
+import { nombreIA } from '../lib/nombre-ia'
+import { vocablo } from '../lib/vocabulario'
 
 const MAX_LINEAS = 400
 const ancla = (ruta: string) => `fichero-${ruta.replace(/[^a-zA-Z0-9]/g, '-')}`
@@ -56,14 +58,14 @@ export function Revision({ t, linea, acciones }: { t: TareaTaller; linea: ItemLi
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {resumen && (
           <section className="rounded-3 border border-linea bg-s1/60 px-4 py-3">
-            <h3 className="mb-1 text-xs text-texto-3">Lo que dice {t.motorNombre}</h3>
+            <h3 className="mb-1 text-xs text-texto-3">Lo que dice {nombreIA(t)}</h3>
             <div className="text-[13.5px] leading-[21px] text-texto"><Markdown texto={resumen} /></div>
           </section>
         )}
         {ficheros.length === 0 ? (
           <div className="grid place-items-center py-10 text-center">
             <p className="text-[15px] text-texto">Sin cambios en ficheros</p>
-            <p className="mt-1 max-w-[340px] text-[13px] text-texto-3">{activa(t) ? 'Cuando el motor toque ficheros en su copia, aparecerán aquí.' : 'Esta tarea no cambió nada en su copia.'}</p>
+            <p className="mt-1 max-w-[340px] text-[13px] text-texto-3">{activa(t) ? 'Cuando la IA toque ficheros en su copia, aparecerán aquí.' : 'Esta tarea no cambió nada en su copia.'}</p>
           </div>
         ) : (
           <>
@@ -277,8 +279,8 @@ export function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: 
           <span className="min-w-0 flex-1 truncate text-xs text-texto-3">{enMarcha ? 'Espera a que termine para decidir.' : `Tu carpeta ${carpeta} no ha cambiado todavía.`}</span>
           {acciones.onConsejo && (
             <Boton icono={Scale} onClick={() => void hacer(acciones.onConsejo!)} deshabilitado={enMarcha || ocupado || revisando}
-              titulo="Otros motores revisan estos cambios antes de llevarlos a tu carpeta; si uno bloquea, no se aplican sin tu permiso">
-              {t.consejo && !revisando ? 'Volver a pedir consejo' : 'Pedir consejo'}
+              titulo="Otras IAs revisan estos cambios antes de llevarlos a tu carpeta; si una los frena, no se aplican sin tu permiso">
+              {t.consejo && !revisando ? 'Volver a pedir revisión' : vocablo('pedirRevision')}
             </Boton>
           )}
           {t.copia.repo && <Boton icono={GitBranch} onClick={() => void hacer(acciones.onGuardarRama)} deshabilitado={enMarcha || ocupado} titulo={`Hace un commit en ${t.copia.rama}: lo fusionas tú cuando quieras`}>Guardar en su rama</Boton>}
@@ -293,7 +295,7 @@ export function Decision({ t, ficheros, acciones }: { t: TareaTaller; ficheros: 
             ) : (
               <motion.button key="aplicar" type="button" layout initial={{ opacity: 0 }} animate={{ opacity: enMarcha || ocupado || revisando ? 0.35 : 1 }} exit={{ opacity: 0 }}
                 onClick={() => setConfirmar(true)} disabled={enMarcha || ocupado || revisando}
-                title={bloqueado ? 'El consejo lo bloqueó: lee sus motivos arriba. Puedes llevarlo igual; se puede deshacer.' : (t.copia.repo ? 'Lleva los cambios a tu carpeta como cambios sin commitear.' : 'Lleva los cambios a tu carpeta.') + ' Si algo choca, no se toca nada. Se puede deshacer.'}
+                title={bloqueado ? 'La revisión lo frenó: lee sus motivos arriba. Puedes llevarlo igual; se puede deshacer.' : (t.copia.repo ? 'Lleva los cambios a tu carpeta como cambios sin commitear.' : 'Lleva los cambios a tu carpeta.') + ' Si algo choca, no se toca nada. Se puede deshacer.'}
                 className={cn('inline-flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-medium transition-opacity disabled:opacity-35', bloqueado ? 'border border-peligro/60 text-peligro' : 'bg-acento text-sobre-acento')}>
                 <FolderInput className="size-4" strokeWidth={1.75} />{bloqueado ? 'Aplicar de todos modos' : 'Aplicar a mi carpeta'}
               </motion.button>

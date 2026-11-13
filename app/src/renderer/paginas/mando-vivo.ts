@@ -20,8 +20,8 @@ export function estadoDelDia(o: { listas: number; trabajando: number; esperan: n
   if (!f.length) {
     // sin mente no hay recuerdos: decirlo como si los hubiera (0 recuerdos) es mentir
     if (o.mente === 'apagado' || o.mente === 'conectando') f.push(avisoMente(o.mente)!)
-    else if (!o.recuerdos) f.push('Tu mente está en blanco: todavía no recuerda nada de ti. Cuéntale algo y guárdalo.')
-    else f.push(`Tu mente guarda ${plural(o.recuerdos, '# recuerdo', '# recuerdos')} en ${plural(o.temas, '# tema', '# temas')}.`)
+    else if (!o.recuerdos) f.push('Tu memoria está en blanco: todavía no recuerda nada de ti. Cuéntale algo a Esme y guárdalo.')
+    else f.push(`Tu memoria guarda ${plural(o.recuerdos, '# recuerdo', '# recuerdos')} en ${plural(o.temas, '# tema', '# temas')}.`)
   }
   return f.slice(0, 3)
 }

@@ -6,7 +6,7 @@ import { leerOficio, OFICIO_ESME, VISTA_DE_RESERVA, VISTAS_KIT } from './oficio'
 describe('el oficio de una plantilla: las secciones que monta en el rail', () => {
   it('sin oficio, el de Esme (Hoy, Proyectos, Tareas, Memoria y Terminal) y sin errores', () => {
     expect(leerOficio(undefined)).toEqual({ oficio: OFICIO_ESME, errores: [] })
-    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'proyectos', 'tareas', 'memoria', 'terminal'])
+    expect(OFICIO_ESME.secciones.map((s) => s.id)).toEqual(['hoy', 'proyectos', 'tareas', 'memoria'])
     expect(leerOficio(OFICIO_ESME).errores).toEqual([])
   })
   it('lee uno bueno tal cual: la piel de un paquete, secciones con su vista y su filtro, y órdenes propias y de un paquete', () => {

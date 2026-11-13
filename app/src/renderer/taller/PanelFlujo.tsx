@@ -11,7 +11,7 @@ export function PanelFlujo({ relevos, roles }: { relevos: Relevo[]; roles: { id:
   return (
     <div className="border-t border-linea px-4 py-3">
       <p className="m-0 mb-2 flex items-center gap-1.5 text-[12.5px] text-texto-2">
-        <Workflow className="size-3.5 text-acento" strokeWidth={1.75} aria-hidden />Corre como flujo: {relevos.length} relevos en cadena
+        <Workflow className="size-3.5 text-acento" strokeWidth={1.75} aria-hidden />Va por pasos: {relevos.length} pasos seguidos
       </p>
       <ol className="m-0 grid list-none gap-1.5 p-0">
         {relevos.map((r, i) => (
@@ -24,7 +24,7 @@ export function PanelFlujo({ relevos, roles }: { relevos: Relevo[]; roles: { id:
       </ol>
       <p className={cn('m-0 mt-2 text-[11.5px]', lanzable.ok ? 'text-texto-3' : 'text-atencion')}>
         {lanzable.ok
-          ? 'Cada relevo es una tarea real en su copia, con el motor y el modelo de este panel: hereda la evidencia y el parche del anterior, y al final el juez firma el acta.'
+          ? 'Cada paso es una tarea real en su copia, con la IA y el modelo de este panel: recibe lo que hizo el anterior, y al final Esme firma el resumen.'
           : lanzable.motivo}
       </p>
     </div>

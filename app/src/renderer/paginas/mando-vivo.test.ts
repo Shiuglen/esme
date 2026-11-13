@@ -16,19 +16,19 @@ describe('lo que cuenta la portada de tu mundo', () => {
     expect(f).toContain('Mañana a las 3:00 tu equipo hará «revisa los tests» solo.')
   })
   it('sin nada pendiente, habla de tu mente; como mucho tres frases', () => {
-    expect(estadoDelDia(base)).toEqual(['Tu mente guarda 2.346 recuerdos en 17 temas.'])
+    expect(estadoDelDia(base)).toEqual(['Tu memoria guarda 2.346 recuerdos en 17 temas.'])
     expect(estadoDelDia({ ...base, esperan: 2, trabajando: 1, listas: 3, programados: [{ texto: 'y', proxima: AHORA + 3600_000 }] })).toHaveLength(3)
   })
   it('sin mente no dice que tiene cero recuerdos: eso es mentir', () => {
-    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'apagado' })).toEqual(['Tu mente no responde. Si no vuelve en un minuto, cierra Esme y ábrela de nuevo. Tus recuerdos siguen guardados en tu equipo.'])
-    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'conectando' })).toEqual(['Tu mente está despertando…'])
+    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'apagado' })).toEqual(['Memoria sin conexión. Si no vuelve en un minuto, cierra Esme y ábrela de nuevo. Tus recuerdos siguen guardados en tu ordenador.'])
+    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'conectando' })).toEqual(['La memoria se está cargando…'])
   })
   it('el rumbo va primero: para qué trabaja es más verdad que cuántos recuerdos tiene', () => {
     const f = estadoDelDia({ ...base, objetivos: ['Que la memoria sea un lugar de trabajo'] })
     expect(f[0]).toBe('Vas por «Que la memoria sea un lugar de trabajo».')
   })
   it('con la mente en blanco dice que está en blanco (y no que guarda cero)', () => {
-    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'viva' })).toEqual(['Tu mente está en blanco: todavía no recuerda nada de ti. Cuéntale algo y guárdalo.'])
+    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'viva' })).toEqual(['Tu memoria está en blanco: todavía no recuerda nada de ti. Cuéntale algo a Esme y guárdalo.'])
   })
 })
 

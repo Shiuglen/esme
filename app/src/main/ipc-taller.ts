@@ -61,6 +61,8 @@ export function pendienteTaller() {
   const ahora = Date.now(), proximas = agenda.map((p) => proximaVez(p, ahora)).filter((x): x is number => x !== null)
   return { programados: proximas.length, trabajando: taller?.lista().filter((x) => x.estado === 'trabajando' || x.estado === 'preparando').length ?? 0, proxima: proximas.length ? Math.min(...proximas) : null }
 }
+/** Tareas que un reinicio dejaría a medias: las que trabajan y las que esperan tu permiso con su motor abierto. */
+export const tareasVivas = () => taller?.lista().filter((x) => x.estado === 'trabajando' || x.estado === 'preparando' || x.estado === 'esperando').length ?? 0
 export const alLanzar = (fn: (p: Programado) => void) => { alLanzarProgramado = fn }
 
 // Para las manos de la conversación (main/herramientas/propias.ts): ver al equipo, encargarle y programar.

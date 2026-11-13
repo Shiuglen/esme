@@ -24,7 +24,7 @@ export function useRumbo() {
       setRumbo(await bridge.mente.rumboMover(accion, datos))
       return true
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'no pude mover el rumbo')
+      toast.error(e instanceof Error ? e.message : 'no se pudo mover el objetivo')
       return false
     }
   }, [])
@@ -70,7 +70,7 @@ export function RumboResumen({ rumbo, onEditar }: { rumbo: Rumbo; onEditar?(): v
         {onEditar && (
           <button type="button" onClick={onEditar}
             className="w-fit text-[13px] text-texto-2 underline decoration-linea-fuerte underline-offset-4 transition-colors hover:text-texto">
-            Dile su rumbo
+            Dile sus objetivos
           </button>
         )}
       </div>
@@ -97,7 +97,7 @@ export function RumboResumen({ rumbo, onEditar }: { rumbo: Rumbo; onEditar?(): v
       {onEditar && (
         <button type="button" onClick={onEditar}
           className="w-fit text-[12.5px] text-texto-3 underline decoration-linea underline-offset-4 transition-colors hover:text-texto">
-          Cambiar el rumbo
+          Cambiar los objetivos
         </button>
       )}
     </div>
@@ -126,14 +126,14 @@ export function RumboEditor({ rumbo, mover, onCerrar }: { rumbo: Rumbo; mover(ac
 
   return (
     <motion.div className="fixed inset-0 z-50 grid place-items-center bg-velo p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <motion.section role="dialog" aria-label="Tu rumbo" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}
+      <motion.section role="dialog" aria-label="Tus objetivos" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}
         className="vidrio grid max-h-[85vh] w-full max-w-[620px] gap-5 overflow-y-auto rounded-4 border p-6">
         <header className="flex items-start gap-3">
           <div className="grid gap-1">
-            <h2 className="m-0 font-display text-[24px] leading-none text-texto">Tu rumbo</h2>
+            <h2 className="m-0 font-display text-[24px] leading-none text-texto">Tus objetivos</h2>
             <p className="m-0 max-w-[52ch] text-[13px] leading-5 text-texto-2">
-              Para qué trabaja Esme. Los pilares son las estrellas fijas; los objetivos, lo que va cambiando. Esto vive en
-              tu mente: si la llevas a otro equipo, viaja con ella.
+              Para qué trabaja Esme. Los pilares son lo fijo; los objetivos, lo que va cambiando. Esto vive en
+              tu memoria: si la llevas a otro ordenador, viaja con ella.
             </p>
           </div>
           <button type="button" onClick={onCerrar} aria-label="Cerrar" className="ml-auto grid size-8 place-items-center rounded-full text-texto-3 transition-colors hover:bg-s2 hover:text-texto">
@@ -199,7 +199,7 @@ export function RumboEditor({ rumbo, mover, onCerrar }: { rumbo: Rumbo; mover(ac
           </ul>
           <div className="flex gap-2">
             <input value={objetivo} onChange={(e) => setObjetivo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void anadirObjetivo() }}
-              placeholder="Un objetivo: «publicar la tienda firmada»" aria-label="Nuevo objetivo"
+              placeholder="Un objetivo: «lanzar la versión 1 en enero»" aria-label="Nuevo objetivo"
               className="h-9 min-w-0 flex-1 rounded-full border border-linea bg-s1/50 px-3.5 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-foco" />
             {rumbo.pilares.length > 0 && (
               <select value={bajo} onChange={(e) => setBajo(e.target.value)} aria-label="Bajo qué pilar"
@@ -220,7 +220,7 @@ export function RumboEditor({ rumbo, mover, onCerrar }: { rumbo: Rumbo; mover(ac
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento">
             <Pencil className="size-3.5" strokeWidth={1.75} />Listo
           </button>
-          <p className="m-0 text-[12px] text-texto-3">Esme lo recordará: está en tu mente.</p>
+          <p className="m-0 text-[12px] text-texto-3">Esme lo recordará: está en tu memoria.</p>
         </footer>
       </motion.section>
     </motion.div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PIEL_BASE } from '../tinta/piel'
-import { CARACTER_ESME, conCapa, leerCaracter, palabra, pielDelOficio } from './caracter-oficio'
+import { CARACTER_ESME, conCapa, leerCaracter, PALABRAS, palabra, palabraDeCasa, pielDelOficio } from './caracter-oficio'
 
 describe('la plantilla lo transforma todo: letra, densidad, movimiento, sonido, vocabulario y equipo', () => {
   it('sin carácter, el de Esme; lo que no vale se quita con su motivo y el resto se queda', () => {
@@ -28,7 +28,7 @@ describe('la plantilla lo transforma todo: letra, densidad, movimiento, sonido, 
     expect(palabra(c, 'tarea')).toBe('expediente')
     expect(palabra(c, 'tareas')).toBe('expedientes')
     expect(palabra(c, 'hoy')).toBe('Juzgado de guardia')
-    expect(palabra(c, 'equipo')).toBe('Tu equipo')
+    expect(palabra(c, 'equipo')).toBe('Tus agentes')
     expect(palabra(CARACTER_ESME, 'tarea')).toBe('tarea')
   })
 })
@@ -91,5 +91,15 @@ describe('la forma de Esme (personaje) es parte del carácter, no fija en el nú
     expect(conCapa(base, { personaje: 'trazo' }).personaje).toBe('trazo')
     expect(conCapa(base, { personaje: null })).not.toHaveProperty('personaje')
     expect(conCapa(base, {}).personaje).toBe('gota')   // sin capa, la de la plantilla
+  })
+})
+
+describe('las palabras de casa salen del glosario, en los dos idiomas', () => {
+  it('la sección de inicio y los estados dicen lo mismo que la barra y cambian con el idioma', () => {
+    expect(palabraDeCasa('hoy', 'es')).toBe('Inicio')
+    expect(palabraDeCasa('hoy', 'en')).toBe('Home')
+    expect(palabraDeCasa('te-necesita', 'en')).toBe('Needs you')
+    expect(palabraDeCasa('encargar', 'es')).toBe('Empezar')
+    expect(PALABRAS.equipo).toBe('Tus agentes')
   })
 })

@@ -15,7 +15,7 @@ function SerieLinea({ s }: { s: SpecLinea }) {
   const n = s.valores.length
   const cada = Math.ceil(n / 6)   // como mucho 6 etiquetas, sparciadas
   return (
-    <svg width="100%" height={alto} viewBox={`0 0 ${ancho} ${alto}`} aria-label={s.titulo ?? 'La línea del motor'} className="overflow-visible">
+    <svg width="100%" height={alto} viewBox={`0 0 ${ancho} ${alto}`} aria-label={s.titulo ?? 'La línea de la IA'} className="overflow-visible">
       <defs>
         <linearGradient id="prisma-area" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" style={{ stopColor: 'var(--luz)' }} stopOpacity="0.3" />
@@ -47,7 +47,7 @@ function SerieBarras({ s }: { s: SpecBarras }) {
   const wTotal = Math.min(18, paso * 0.7), w = wTotal / s.series.length
   const yDe = (v: number) => (v >= 0 ? base - (v / tope) * arribaH : base + (Math.abs(v) / tope) * (alto - pad - base))
   return (
-    <svg width="100%" height={alto} viewBox={`0 0 ${ancho} ${alto}`} aria-label={s.titulo ?? 'Las barras del motor'} className="overflow-visible">
+    <svg width="100%" height={alto} viewBox={`0 0 ${ancho} ${alto}`} aria-label={s.titulo ?? 'Las barras de la IA'} className="overflow-visible">
       {s.series.map((x, si) => x.valores.map((v, gi) => {
         const h = Math.max(2.5, Math.abs(v) / tope * (v >= 0 ? arribaH : alto - pad - base))
         const x0 = pad + gi * paso + (paso - wTotal) / 2 + si * w
@@ -71,7 +71,7 @@ export function PrismaPanel({ spec }: { spec: SpecPrisma }) {
           <p className="m-0 text-[12.5px] font-medium text-texto">{spec.titulo}</p>
           {spec.unidades && <p className="m-0 text-[11px] text-texto-3">{spec.unidades}</p>}
         </div>
-        <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.08em] text-texto-3" title="Lo dibujó el motor con un bloque «prisma»"><Waypoints className="size-3" strokeWidth={1.5} />prisma</span>
+        <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.08em] text-texto-3" title="Lo dibujó la IA con un bloque «prisma»"><Waypoints className="size-3" strokeWidth={1.5} />prisma</span>
       </div>
       {spec.tipo === 'linea' && (
         <>

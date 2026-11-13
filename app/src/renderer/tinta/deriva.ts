@@ -51,7 +51,7 @@ export type PielDerivada = { ok: true; piel: Piel; fondo: string; acento: string
  */
 export function pielDeColores(colores: string[], o: { nombre?: string } = {}): PielDerivada {
   const limpios = [...new Set(colores.map((c) => c.trim().toLowerCase()).filter((c) => /^#[0-9a-f]{6}$/.test(c)))]
-  if (limpios.length < 3) return { ok: false, errores: ['con esos colores no hay una piel: hacen falta al menos tres distintos'] }
+  if (limpios.length < 3) return { ok: false, errores: ['con esos colores no sale un diseño: hacen falta al menos tres distintos'] }
 
   // el fondo: el color que la web más usa
   const fondo = limpios[0]

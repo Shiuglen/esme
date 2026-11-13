@@ -13,6 +13,7 @@ import { Pared } from '../components/Pared'
 import { TraerHistorial } from './TraerHistorial'
 import { explicarFallo } from './motor'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
+import { vocablo } from '../lib/vocabulario'
 
 // De dónde viene: el fichero, o la tarea y el proveedor de lo que aprendió una tarea («taller:<tarea>:<motor>», «Aprendí: …»).
 const origen = (s: string) => {
@@ -54,9 +55,9 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
   }
   async function absorber() {
     if (!props.brain || !path.trim()) return
-    setMsg('Absorbiendo…')
+    setMsg('Añadiendo a la memoria…')
     try { const r = await props.brain.ingest([path.trim()]); setMsg(`${r.added} recuerdos nuevos · ${r.memories.toLocaleString('es-ES')} en total`); setPath(''); props.onChanged() }
-    catch (e) { setMsg(explicarFallo(String((e as Error)?.message ?? e), 'tu mente')) }
+    catch (e) { setMsg(explicarFallo(String((e as Error)?.message ?? e), 'tu memoria')) }
   }
   const ahora = Date.now()
 
@@ -67,7 +68,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
       )}
       <label className="m-3 flex h-10 items-center gap-2 rounded-full border border-linea bg-s1/60 px-3.5 focus-within:border-foco">
         <Search className="size-4 shrink-0 text-texto-3" strokeWidth={1.75} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca por significado: «lo que decidí del Taller»…" aria-label="Buscar en tu memoria"
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca por significado: «lo que decidí del diseño»…" aria-label="Buscar en tu memoria"
           className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
       </label>
 
@@ -93,7 +94,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
         )}
         {cert && <p className="m-0 mb-3 flex items-center gap-1.5 rounded-2 bg-s2/60 px-3 py-2 text-[11.5px] text-texto-2"><Check className="size-3.5 text-exito" />Olvidado, con certificado · sha256 {cert.sha256.slice(0, 16)}…</p>}
 
-        <p className="m-0 mt-1 mb-2 px-1 text-[12px] text-texto-3">{buscando ? `${hits.length} ${hits.length === 1 ? 'recuerdo' : 'recuerdos'} con ese significado` : 'Lo último que aprendió tu mente'}</p>
+        <p className="m-0 mt-1 mb-2 px-1 text-[12px] text-texto-3">{buscando ? `${hits.length} ${hits.length === 1 ? 'recuerdo' : 'recuerdos'} con ese significado` : 'Lo último que guardó tu memoria'}</p>
         <ol className="m-0 grid list-none gap-0 p-0">
           {hits.map((m) => (
             <li key={m.id}>
@@ -105,16 +106,16 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
             </li>
           ))}
           {/* una sola verdad: si la mente no responde ya lo dice la pared de arriba; aquí no se contradice con «despertando» */}
-          {!hits.length && (buscando || props.brain || props.estado === 'conectando') && <li className="px-1 py-6 text-[13px] text-texto-3">{buscando ? 'Nada con ese significado. Prueba con otras palabras.' : props.brain ? 'Tu mente aún no guarda nada: absorbe una carpeta abajo.' : MENTE.conectando.titulo}</li>}
+          {!hits.length && (buscando || props.brain || props.estado === 'conectando') && <li className="px-1 py-6 text-[13px] text-texto-3">{buscando ? 'Nada con ese significado. Prueba con otras palabras.' : props.brain ? 'Tu memoria aún no guarda nada: añade una carpeta abajo.' : MENTE.conectando.titulo}</li>}
         </ol>
       </div>
 
       <div className="grid gap-1.5 border-t border-linea p-3">
         {props.brain && <TraerHistorial onChanged={() => { setVuelta((v) => v + 1); props.onChanged() }} />}
         <div className="flex gap-2">
-          <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void absorber() }} placeholder="Absorbe una carpeta: ~/notas"
-            aria-label="Carpeta o fichero que absorber" className="h-9 min-w-0 flex-1 rounded-full border border-linea bg-s1/60 px-3.5 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-foco" />
-          <button type="button" onClick={() => void absorber()} disabled={!path.trim()} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-acento px-3.5 text-[12.5px] font-medium text-sobre-acento disabled:opacity-40"><Upload className="size-3.5" />Absorber</button>
+          <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void absorber() }} placeholder="Añade una carpeta: ~/notas"
+            aria-label="Carpeta o fichero que añadir a la memoria" className="h-9 min-w-0 flex-1 rounded-full border border-linea bg-s1/60 px-3.5 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-foco" />
+          <button type="button" onClick={() => void absorber()} disabled={!path.trim()} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-acento px-3.5 text-[12.5px] font-medium text-sobre-acento disabled:opacity-40"><Upload className="size-3.5" />{vocablo('anadirAMemoria')}</button>
         </div>
         {msg && <p className="m-0 px-1 text-[12px] text-texto-3">{msg}</p>}
       </div>
