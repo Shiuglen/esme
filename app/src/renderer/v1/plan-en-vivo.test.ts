@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { PlanFuturos, PlanVuelo } from '../lib/bridge'
 import type { PlanesEsfuerzo } from '../../main/ipc-taller'
 import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan, preciosDeNiveles } from './plan-en-vivo'
+import { planDeVuelo } from '../../main/taller/plan-vuelo'
 
 const MIN = 60_000
 const plan = (o: Partial<PlanVuelo> = {}, quien: Partial<PlanVuelo['quien']> = {}): PlanVuelo => ({
   id: 'p', creado: 0, tipo: 'codigo', tipoNombre: 'Código',
-  quien: { motor: 'claude', motorNombre: 'Claude Code', proveedor: 'claude', forma: 'suscripcion', etiqueta: 'Claude · tu suscripción', modelo: 'Haiku', modeloId: 'haiku',
+  quien: { motor: 'claude', motorNombre: 'Claude Code', proveedor: 'claude', forma: 'suscripcion', etiqueta: 'Claude · tu suscripción', nombre: 'Claude · Haiku', modelo: 'Haiku', modeloId: 'haiku',
     escalera: { siguiente: 'Sonnet', pSubir: 0.2 }, porque: 'Va a tu suscripción.', ...quien },
   tiempo: { p50: 2 * MIN, lo: MIN, hi: 3 * MIN, confianza: 'medida', base: '' },
   coste: { p50: 0.03, lo: 0.02, hi: 0.05, confianza: 'medida', base: '', dentroDelPlan: true },
@@ -24,7 +25,7 @@ describe('el plan en vivo, en cuatro casillas', () => {
   })
   it('con una clave se dice lo que cuesta; sin pruebas, lo compruebas tú; a ojo, se dice que es a ojo', () => {
     const c = celdasDePlan(plan({ coste: { p50: 0.03, lo: 0.02, hi: 0.05, confianza: 'supuesto', base: '', dentroDelPlan: false }, tiempo: { p50: 2 * MIN, lo: MIN, hi: 3 * MIN, confianza: 'supuesto', base: '' },
-      comprobacion: { como: 'tu', orden: null, carpeta: null, frase: '' } }, { etiqueta: 'OpenRouter · tu clave', modelo: null, escalera: null, porque: 'Lo elegiste tú.' })).celdas
+      comprobacion: { como: 'tu', orden: null, carpeta: null, frase: '' } }, { etiqueta: 'OpenRouter · tu clave', nombre: 'OpenRouter · tu clave', modelo: null, escalera: null, porque: 'Lo elegiste tú.' })).celdas
     expect(c.map((x) => [x.valor, x.nota])).toEqual([
       ['OpenRouter · tu clave', 'Lo elegiste tú.'], ['1–3 min', 'a ojo, aún sin medidas'], ['0,02–0,05 $', undefined], ['Lo compruebas tú', 'al leerlo; aplicarlo es tu sí'],
     ])
@@ -35,6 +36,19 @@ describe('el plan en vivo, en cuatro casillas', () => {
   })
   it('las IAs que salen en el plan, con su icono', () => {
     expect(celdasDePlan(plan()).ias).toEqual([{ id: 'claude', nombre: 'Claude' }])
+  })
+  // 13-nov: del plan real a la casilla, quien trabaja es proveedor y modelo; nunca el programa ni el id crudo
+  it('«Claude · Opus 4.1» y «OpenRouter · DeepSeek V3», aunque el programa anuncie ids crudos', () => {
+    const base = { id: 'p', ahora: 0, texto: 'Arregla el login', comprobar: { orden: 'npm test', carpeta: '.' }, resultados: [] }
+    const crudos = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [{ id: 'default', nombre: 'Default (recommended)' },
+      { id: 'claude-sonnet-4-5', nombre: 'claude-sonnet-4-5' }, { id: 'claude-opus-4-1-20250805', nombre: 'claude-opus-4-1-20250805' }] }
+    const claude = celdasDePlan(planDeVuelo({ ...base, motor: { id: 'claude-code', nombre: 'Claude Code' }, opcionModelo: crudos, config: { model: 'claude-opus-4-1-20250805' } }))
+    expect(claude.celdas[0].valor).toBe('Claude · Opus 4.1')
+    const esme = { id: 'model', nombre: 'Modelo', actual: 'openrouter/deepseek/deepseek-chat-v3', valores: [{ id: 'openrouter/deepseek/deepseek-chat-v3', nombre: 'DeepSeek V3 · OpenRouter' }] }
+    const clave = celdasDePlan(planDeVuelo({ ...base, motor: { id: 'esme', nombre: 'Esme' }, opcionModelo: esme }))
+    expect(clave.celdas[0].valor).toBe('OpenRouter · DeepSeek V3')
+    expect(clave.ias).toEqual([{ id: 'clave:openrouter', nombre: 'OpenRouter' }])
+    for (const c of [claude, clave]) expect(c.celdas[0].valor).not.toMatch(/Claude Code|claude-|Tus claves|· OpenRouter$/)
   })
 })
 

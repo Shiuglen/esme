@@ -3,6 +3,7 @@
 // Las claves van al llavero del sistema y nunca vuelven a la interfaz; las suscripciones las abres tú en su CLI oficial.
 import { Aviso, Pagina, Seccion } from '../components/Pagina'
 import { SinTi } from './SinTi'
+import { InformeFallos } from './InformeFallos'
 import { Segmentos, panelDe } from '../components/Segmentos'
 import { Check, ChevronDown, KeyRound, Search, ShieldAlert, Wallet } from 'lucide-react'
 import { Bicho } from '../marca/SerVista'
@@ -225,6 +226,7 @@ function Sistema() {
       <SinTi />
       <Lanzador />
       <MenteCompartida />
+      <InformeFallos />
       <RegistroPrueba />
       <FuncionesDeLaboratorio />
     </div>
