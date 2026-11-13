@@ -158,3 +158,38 @@ describe('las llaves de versiones (FARO_LLAVES_VERSIONES)', () => {
       .toThrow(/FARO_LLAVES_VERSIONES.*carpeta/)
   })
 })
+
+describe('el freno automático de una tirada (FARO_FRENO_MINIMO y FARO_FRENO_PORCENTAJE)', () => {
+  it('por defecto frena con 2 instalaciones y el 25 %', () => {
+    expect(leerConfig({ ...base, FARO_URL: 'http://localhost:8787' }).freno).toEqual({ minimo: 2, porcentaje: 25 })
+  })
+
+  it('se cambian con números enteros; 0 en el mínimo apaga el freno', () => {
+    expect(leerConfig({ ...base, FARO_FRENO_MINIMO: '3', FARO_FRENO_PORCENTAJE: '10' }).freno).toEqual({ minimo: 3, porcentaje: 10 })
+    expect(leerConfig({ ...base, FARO_FRENO_MINIMO: '0' }).freno.minimo).toBe(0)
+  })
+
+  it('un valor que no es un número entero en su rango no arranca, y dice cuál', () => {
+    expect(() => leerConfig({ ...base, FARO_FRENO_MINIMO: 'dos' })).toThrow(/FARO_FRENO_MINIMO/)
+    expect(() => leerConfig({ ...base, FARO_FRENO_MINIMO: '-1' })).toThrow(/FARO_FRENO_MINIMO/)
+    expect(() => leerConfig({ ...base, FARO_FRENO_PORCENTAJE: '0' })).toThrow(/FARO_FRENO_PORCENTAJE/)
+    expect(() => leerConfig({ ...base, FARO_FRENO_PORCENTAJE: '101' })).toThrow(/FARO_FRENO_PORCENTAJE/)
+    expect(() => leerConfig({ ...base, FARO_FRENO_PORCENTAJE: '2.5' })).toThrow(/FARO_FRENO_PORCENTAJE/)
+  })
+})
+
+describe('qué instaladores llevan la firma del sistema (FARO_FIRMADOS)', () => {
+  it('sin ponerla, ninguno: la web avisa de SmartScreen y de Gatekeeper', () => {
+    expect(leerConfig(base).firmados).toEqual({})
+  })
+
+  it('por sistema, y desde qué versión (sin versión, todas)', () => {
+    expect(leerConfig({ ...base, FARO_FIRMADOS: 'win-x64@0.3.0, mac-arm64@0.3.0,mac-x64' }).firmados)
+      .toEqual({ 'win-x64': '0.3.0', 'mac-arm64': '0.3.0', 'mac-x64': '0.0.0' })
+  })
+
+  it('un sistema que no existe o una versión que no se lee no arrancan', () => {
+    expect(() => leerConfig({ ...base, FARO_FIRMADOS: 'windows' })).toThrow(/FARO_FIRMADOS/)
+    expect(() => leerConfig({ ...base, FARO_FIRMADOS: 'win-x64@pronto' })).toThrow(/FARO_FIRMADOS/)
+  })
+})

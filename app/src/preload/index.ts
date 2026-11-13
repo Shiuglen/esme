@@ -170,6 +170,7 @@ contextBridge.exposeInMainWorld('daimon', {
   actualizar: {
     estado: () => ipcRenderer.invoke('actualizar:estado'), buscar: () => ipcRenderer.invoke('actualizar:buscar'), descargar: () => ipcRenderer.invoke('actualizar:descargar'),
     instalar: () => ipcRenderer.invoke('actualizar:instalar'), canal: () => ipcRenderer.invoke('actualizar:canal'), ponerCanal: (c: string) => ipcRenderer.invoke('actualizar:ponerCanal', c),
+    ponerModo: (m: string) => ipcRenderer.invoke('actualizar:ponerModo', m), hecha: () => ipcRenderer.invoke('actualizar:hecha'),
     onCambio: (fn: (e: unknown) => void) => on('actualizar:cambio', (e) => fn(e)),
   },
   opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
@@ -227,6 +228,7 @@ contextBridge.exposeInMainWorld('daimon', {
     exportar: (id: string) => ipcRenderer.invoke('taller:exportar', id), veredictos: () => ipcRenderer.invoke('taller:veredictos'),
     curva: () => ipcRenderer.invoke('taller:curva'), roles: () => ipcRenderer.invoke('taller:roles'),
     resultados: () => ipcRenderer.invoke('taller:resultados'), curvaCoste: () => ipcRenderer.invoke('taller:curvaCoste'),
+    tuJuez: () => ipcRenderer.invoke('taller:tuJuez'),
     planDeVuelo: (p: unknown) => ipcRenderer.invoke('taller:planDeVuelo', p),
     planFuturos: (p: unknown) => ipcRenderer.invoke('taller:planFuturos', p), futuros: (p: unknown) => ipcRenderer.invoke('taller:futuros', p),
     futurosEstado: (arena: string) => ipcRenderer.invoke('taller:futurosEstado', arena), quedarseCon: (arena: string, id: string) => ipcRenderer.invoke('taller:quedarseCon', arena, id),

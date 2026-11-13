@@ -25,6 +25,7 @@ import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 import type { CurvaCoste } from '../../main/taller/curva-coste'
 import { CURVA_COSTE_VACIA } from '../../main/taller/curva-coste-vacia'
 import type { Resultado } from '../../main/taller/resultados'
+import type { Acuerdo } from '../../main/taller/tu-juez'
 import type { Contraste, PlanVuelo } from '../../main/taller/plan-vuelo'
 import type { Esfuerzo } from '../../main/taller/esfuerzo'
 import type { EleccionEsfuerzo, Perfil } from '../../main/esfuerzo/niveles'
@@ -309,6 +310,8 @@ type ElectronApi = ApiFaro & {
     curva(): Promise<Curva>
     /** El libro de resultados: lo que rindió cada tarea (tipo, quién, tiempo, fichas, coste y si salió comprobada). */
     resultados(): Promise<Resultado[]>
+    /** Tu juez: cuánto coincide el recibo con lo que decides tú ante cada resultado, y si ya podría juzgar por ti. */
+    tuJuez(): Promise<Acuerdo>
     /** La curva que baja: el coste por resultado comprobado de cada tipo de tarea, por día o por semana. */
     curvaCoste(): Promise<CurvaCoste>
     /** El plan de vuelo antes de encargar: quién la hará (sin `motor`, el que elegiría Esme), cuánto tardará y costará, con
@@ -757,6 +760,8 @@ export const bridge = {
     veredictos: async (): Promise<VeredictoTaller[]> => (isElectron() ? window.daimon!.taller.veredictos() : []),
     curva: async (): Promise<Curva> => (isElectron() ? window.daimon!.taller.curva() : CURVA_VACIA),
     resultados: async (): Promise<Resultado[]> => (isElectron() ? window.daimon!.taller.resultados() : []),
+    tuJuez: async (): Promise<Acuerdo> => (isElectron() ? window.daimon!.taller.tuJuez()
+      : { muestras: 0, juzgadas: 0, aciertos: 0, tasa: null, abstenciones: 0, fiable: false }),
     curvaCoste: async (): Promise<CurvaCoste> => (isElectron() ? window.daimon!.taller.curvaCoste() : CURVA_COSTE_VACIA),
     planDeVuelo: async (p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo }): Promise<{ ok: true; plan: PlanVuelo; config: Record<string, string> } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.planDeVuelo(p) : SOLO_ESCRITORIO),

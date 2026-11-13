@@ -1,7 +1,8 @@
 // electron-updater, adaptado a lo que pide el Faro (spec 2026-10-31-esme-dev-y-faro §5.4). Aquí no se decide nada: lee
 // el feed, descarga y reinicia. Quién decide si lo ofrecido vale es actualizar.ts (la firma y el sha512 del manifiesto,
-// comprobados ANTES de descargar). Por eso electron-updater no hace nada solo: ni busca, ni descarga, ni instala al
-// salir, ni va hacia atrás, ni baja trozos sueltos (la descarga diferencial se fía de un blockmap que nadie ha firmado).
+// comprobados ANTES de descargar). Por eso electron-updater no hace nada por su cuenta: ni busca, ni descarga, ni va
+// hacia atrás, ni baja trozos sueltos (la descarga diferencial se fía de un blockmap que nadie ha firmado). Instalar al
+// salir solo cuando actualizar.ts lo pide (`alSalir`), con lo descargado ya comprobado contra el manifiesto firmado.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { InfoFeed } from './decidir'
@@ -22,7 +23,9 @@ export interface AutoUpdaterComo {
   downloadUpdate(): Promise<unknown>
   quitAndInstall(silencioso?: boolean, abrirDespues?: boolean): void
   on(evento: 'download-progress', f: (p: { percent: number }) => void): unknown
+  on(evento: 'error', f: (e: Error) => void): unknown
   removeListener(evento: 'download-progress', f: (p: { percent: number }) => void): unknown
+  removeListener(evento: 'error', f: (e: Error) => void): unknown
 }
 
 // Nunca lleva cabeceras ni tokens: lo que electron-updater cuenta va a la consola sin datos de nadie.
@@ -66,7 +69,19 @@ export function motorDe(au: AutoUpdaterComo, o: { carpeta: string; cache: string
       try { await au.downloadUpdate() } finally { au.removeListener('download-progress', oyente) }
     },
 
-    instalar() { au.quitAndInstall(false, true) },
+    // En silencio y relanzando: el instalador de Windows (asistido, oneClick: false) no enseña sus páginas en una
+    // actualización, la AppImage se cambia sin preguntar y la nueva se abre sola. Un .deb pide la contraseña igual.
+    // Si no puede instalar (no deja borrar la AppImage vieja, por ejemplo), electron-updater no lanza: lo emite como
+    // «error» y vuelve con la app abierta. Se escucha mientras dura la llamada, para que quien llama lo sepa.
+    instalar() {
+      const fallos: Error[] = []
+      const oyente = (e: Error) => { fallos.push(e) }
+      au.on('error', oyente)
+      try { au.quitAndInstall(true, true) } finally { au.removeListener('error', oyente) }
+      if (fallos.length) throw fallos[0]
+    },
+
+    alSalir(si) { au.autoInstallOnAppQuit = si },
   }
 }
 

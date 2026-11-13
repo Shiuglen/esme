@@ -14,6 +14,7 @@ import type { SesionMotor } from '../taller/taller'
 import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
 import { ARGS_CLAUDE_CLI } from './acp-motores'
 import { razonamientoDeConfig } from '../esfuerzo/niveles'
+import { GENOMA_BASE } from '../genoma/genoma'
 import { esfuerzoClaudeCode } from '../esfuerzo/proveedores'
 import { cuentaDeClaude, type UsoClaude } from './claude-uso'
 import { abrirSesionACP, type EstadoCuenta, entornoDelAgente, type EventoMotor, type OpcionConfig, ordenDe, probarCuenta } from './sesion-acp'
@@ -36,13 +37,14 @@ const MODELOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default'
  *  entorno y con ellas el binario anuncia además herramientas de claude.ai (publicar artefactos, sincronizar diseños,
  *  mandar a un proyecto). Enumerando son 15.203 y 15.445.
  *  `ToolSearch` se queda aunque nadie lo llame: con él, las demás viajan solo con su nombre; sin él, la mochila pesa
- *  2.158 fichas más. Las cifras, en docs/resultados/2026-11-12-herramientas-justas.md. */
-export const HERRAMIENTAS_DE_TRABAJO = ['Bash', 'PowerShell', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'Read', 'Edit', 'MultiEdit', 'Write',
-  'NotebookEdit', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool']
+ *  2.158 fichas más. Las cifras, en docs/resultados/2026-11-12-herramientas-justas.md.
+ *  La lista sale del genoma (genoma/genoma.ts): una variante puede quitar las que no hagan falta, o añadir las de buscar
+ *  con nombre, nunca otra. */
+export const HERRAMIENTAS_DE_TRABAJO: string[] = GENOMA_BASE.herramientas.deTrabajo
 /** Buscar con herramienta propia. En Linux y macOS el binario busca desde `Bash` y no las ofrece: nombrarlas allí las
  *  añade, 1.562 fichas por llamada en el portátil de operador. En Windows se nombran por si el binario busca con ellas: no
  *  se ha podido mirar. */
-export const BUSCAR_CON_NOMBRE = ['Glob', 'Grep']
+export const BUSCAR_CON_NOMBRE: string[] = GENOMA_BASE.herramientas.buscarConNombre
 
 /** Lo que una tarea del Taller no puede atender aunque el binario lo traiga. Es el plan B de la lista de arriba:
  *  - `Agent` y `Workflow`: los subagentes y los flujos de la cuenta.
@@ -53,15 +55,21 @@ export const BUSCAR_CON_NOMBRE = ['Glob', 'Grep']
  *  - `EnterWorktree` y `ExitWorktree`: la tarea ya trabaja en una copia aislada; otro árbol se lleva los cambios adonde
  *    el Taller no mira.
  *  - `EnterPlanMode` y `ExitPlanMode`: paran la tarea a esperar un visto bueno que llega como un permiso más.
- *  - `PushNotification` y `SendMessage`: avisan fuera de Esme. */
+ *  - `PushNotification` y `SendMessage`: avisan fuera de Esme.
+ *  Es una valla, no un gen: no está en el genoma, y ninguna variante la mueve. */
 export const FUERA_DE_LA_TAREA = ['Agent', 'Workflow', 'AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'EnterPlanMode', 'ExitPlanMode',
   'EnterWorktree', 'ExitWorktree', 'Monitor', 'PushNotification', 'ScheduleWakeup', 'SendMessage']
 
 /** La mochila con la que se abre Claude Code. La justa lleva la mente de Esme y las herramientas de trabajo, y deja
  *  fuera los conectores y las skills de la cuenta y todo lo demás que traiga el binario. Los ajustes, los ganchos y el
- *  CLAUDE.md de la persona se quedan. Con la completa, Claude Code se abre con todo lo suyo. */
-export const mochilaJusta = (plataforma: string = process.platform): string[] =>
-  ['--strict-mcp-config', '--disable-slash-commands', '--tools', [...HERRAMIENTAS_DE_TRABAJO, ...(plataforma === 'win32' ? BUSCAR_CON_NOMBRE : [])].join(',')]
+ *  CLAUDE.md de la persona se quedan. Con la completa, Claude Code se abre con todo lo suyo.
+ *  `deTrabajo`: la lista del genoma activo. Lo que esté al otro lado de la valla no viaja aunque llegue en ella: el
+ *  genoma ya no lo deja entrar, y aquí se mira otra vez porque esto es lo que de verdad abre el binario. */
+export const mochilaJusta = (plataforma: string = process.platform, deTrabajo: readonly string[] = HERRAMIENTAS_DE_TRABAJO): string[] => {
+  const lista = deTrabajo.filter((n) => !FUERA_DE_LA_TAREA.includes(n))
+  const buscar = plataforma === 'win32' ? BUSCAR_CON_NOMBRE.filter((n) => !lista.includes(n)) : []
+  return ['--strict-mcp-config', '--disable-slash-commands', '--tools', [...lista, ...buscar].join(',')]
+}
 export const MOCHILA_JUSTA = mochilaJusta()
 /** La justa sin enumerar: solo quita lo que el Taller no puede atender. Es la que se usa si el binario no reconoce por
  *  su nombre las herramientas de trabajo (un cambio de nombre en una versión nueva): más pesada, pero la tarea trabaja. */
@@ -178,6 +186,7 @@ export function finDeTurno(l: Linea, cancelado: boolean): { motivo: string } | {
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]
   config?: Record<string, string>; mcp?: { nombre: string; url: string; token: string }
   soloResponde?: boolean   // lo que se abre para una respuesta y nada más: va sin herramientas, elija la persona la mochila que elija
+  herramientas?: readonly string[]   // las de trabajo del genoma activo (genoma/genoma.ts); sin ellas, las de la base
   alEvento(e: EventoMotor): void
   alPedirPermiso(p: { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }): Promise<string | 'cancelar'>
   lanzar?: typeof spawnReal }
@@ -264,10 +273,11 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
 
   const abrir = () => {
     const modelo = config.model && config.model !== 'default' ? config.model : null
+    const justa = o.herramientas ? mochilaJusta(process.platform, o.herramientas) : MOCHILA_JUSTA
     // Sin --permission-prompt-tool stdio, Claude Code deniega solo lo que pide permiso y nunca manda can_use_tool:
     // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
     const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
-      '--permission-prompt-tool', 'stdio', ...(o.soloResponde ? SIN_HERRAMIENTAS : mochilaDe(config) !== 'justa' ? [] : conLista ? MOCHILA_JUSTA : MOCHILA_SIN_LISTA),
+      '--permission-prompt-tool', 'stdio', ...(o.soloResponde ? SIN_HERRAMIENTAS : mochilaDe(config) !== 'justa' ? [] : conLista ? justa : MOCHILA_SIN_LISTA),
       ...(modelo ? ['--model', modelo] : []), ...(esfuerzoDe(config) ? ['--effort', esfuerzoDe(config)!] : []), ...(sesionId ? ['--resume', sesionId] : []),
       ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
     const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
@@ -331,7 +341,8 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   }
 }
 
-type AbrirOpciones = Parameters<typeof abrirSesionACP>[0]
+/** Lo que abre cualquier motor. `herramientas` solo lo lee Claude Code: ACP no tiene mochila que elegir. */
+type AbrirOpciones = Parameters<typeof abrirSesionACP>[0] & { herramientas?: readonly string[] }
 
 /** Abre la sesión de cualquier motor: Claude Code por su stdio, el resto por ACP. */
 export const abrirSesionMotor = (o: AbrirOpciones): Promise<SesionMotor> =>
