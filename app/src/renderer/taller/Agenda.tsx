@@ -16,7 +16,7 @@ export function useAgenda() {
 }
 
 export function Agenda({ lista, nombreDe }: { lista: ProgramadoVisto[]; nombreDe(motor: string): string }) {
-  const visibles = lista.filter((p) => p.activo || p.cuando.tipo === 'diaria')
+  const visibles = lista.filter((p) => p.activo || p.cuando.tipo !== 'una')
   if (!visibles.length) return null
   const fallo = (r: { ok: boolean; error?: string }) => { if (!r.ok) toast.error(r.error ?? 'No se pudo.') }
   return (
@@ -32,11 +32,12 @@ export function Agenda({ lista, nombreDe }: { lista: ProgramadoVisto[]; nombreDe
           {visibles.map((p) => (
             <motion.li key={p.id} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }}
               className={cn('group flex items-center gap-3 rounded-3 border border-linea bg-s1/60 px-3 py-2', !p.activo && 'opacity-55')}>
-              <Bicho de={p.motor} tamaño={18} vivo={p.activo} />
+              <Bicho de={p.motor ?? 'auto'} tamaño={18} vivo={p.activo} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] text-texto" title={p.texto}>{recorta(p.texto, 70)}</p>
-                <p className="text-[11.5px] text-texto-3">{nombreDe(p.motor)} · {p.activo ? fraseCuando(p.cuando) : 'En pausa'}
-                  {p.activo && p.proxima && p.cuando.tipo === 'diaria' && <> · próxima: {fraseCuando({ tipo: 'una', ms: p.proxima }).toLowerCase()}</>}</p>
+                <p className="text-[11.5px] text-texto-3">{p.motor ? nombreDe(p.motor) : 'La IA con sitio'} · {p.activo ? fraseCuando(p.cuando) : 'En pausa'}
+                  {p.activo && p.proxima && p.cuando.tipo !== 'una' && <> · próxima: {fraseCuando({ tipo: 'una', ms: p.proxima }).toLowerCase()}</>}</p>
+                {p.fallo && <p className="truncate text-[11.5px] text-peligro" title={p.fallo.motivo}>No pudo empezar: {p.fallo.motivo}</p>}
               </div>
               <button type="button" onClick={() => void bridge.taller.pausarProgramado(p.id, !p.activo).then(fallo)} aria-label={p.activo ? 'Pausar' : 'Reanudar'}
                 className="grid size-7 place-items-center rounded-full text-texto-3 hover:bg-s2 hover:text-texto">
