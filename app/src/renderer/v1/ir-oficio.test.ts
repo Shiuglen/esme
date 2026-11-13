@@ -51,6 +51,9 @@ describe('la columna del equipo', () => {
     expect(conEquipo('hoy')).toBe(false)
     expect(conEquipo('__doc')).toBe(false)
   })
+  it('se aparta al comparar los futuros, que necesitan el ancho para ponerlos lado a lado', () => {
+    expect(conEquipo('__futuros')).toBe(false)
+  })
   it('se queda en las secciones de la plantilla', () => {
     expect(conEquipo('revisiones')).toBe(true)
     expect(conEquipo('__tienda')).toBe(true)

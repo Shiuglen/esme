@@ -3,8 +3,12 @@
 // mensaje tuyo, lo que contesta como texto de lectura, sus pasos plegados, lo que aprendió con su Deshacer y, al final,
 // lo que espera tu decisión. Abajo, la caja para seguir o corregir sin parar su trabajo. Las piezas son de librería
 // (AI Elements, prompt-kit, Kokonut): el aspecto lo pone el hilo de diseño. Para revisar un diff línea a línea, el Taller.
-import { ArrowLeft, ArrowUp, Check, ChevronDown, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, ArrowUp, Check, ChevronDown, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { TarjetaDecision, useTeclasDecision } from '../casa/BandejaDecisiones'
+import { escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu'
+import { Kbd } from '../ui/kbd'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { pruebaFila } from '../casa/barra'
@@ -41,7 +45,35 @@ const conCodigo = (frase: string) => frase.split(/`([^`]+)`/).map((x, i) => (i %
 
 const pasos = (titulos: string[]) => titulos.length === 1 ? titulos[0] : `${titulos.length} pasos: ${titulos.slice(0, 2).join(', ')}${titulos.length > 2 ? '…' : ''}`
 
-export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, onConfigurar, acciones }: {
+/** «Sigue con…»: pasa esta tarea a otra de tus IAs, con su parche real (el paso entre IAs, 13-nov). */
+function SigueCon({ t, ias, onElegir }: { t: TareaTaller; ias: readonly IAPosible[]; onElegir(motor: string): void }) {
+  const actual = proveedorDe(t.motor, t.modelo, t.motorNombre).id
+  const otras = ias.filter((x) => x.proveedor !== actual && x.motor !== t.motor)
+  if (!otras.length) return null
+  const n = t.cambios?.ficheros ?? 0
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 rounded-full px-2.5 text-[12.5px] font-normal text-texto-2 hover:text-texto" aria-label="Pasar esta tarea a otra IA">
+          <ArrowRightLeft className="size-3.5" />Sigue con…
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuLabel className="grid gap-0.5 font-normal">
+          <span className="text-[13px] text-texto">Que siga otra IA</span>
+          <span className="text-[12px] text-texto-3">Se lleva {n ? (n === 1 ? 'el fichero que cambió' : `los ${n} ficheros que cambió`) : 'lo que hizo'} y sigue donde lo dejó. Esta queda como está.</span>
+        </DropdownMenuLabel>
+        {otras.map((x) => (
+          <DropdownMenuItem key={x.motor} onSelect={() => onElegir(x.motor)} className="gap-2">
+            <IconoIA id={x.proveedor} nombre={x.nombre} px={14} />{x.nombre}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, onConfigurar, acciones, decision, siguiente, onDecidir, onIr, ias = [], onSeguirCon }: {
   t: TareaTaller; linea: ItemLinea[] | undefined; ahora: number
   onVolver(): void; onResponder(id: string, opcion: string): void; onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void
   onTaller(id: string): void; cargar(id: string): void; onEtiquetar(id: string, etiquetas: string[]): void
@@ -50,6 +82,14 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   onConfigurar?(id: string, opcion: string, valor: string): Promise<unknown> | void
   /** Aplicar, deshacer, abrir la carpeta o guardarla como proyecto sin salir de la conversación. */
   acciones?: AccionesCierre
+  /** Lo que esta tarea necesita de ti, como decisión con teclado (casa/decisiones.ts), y la siguiente de la bandeja (J). */
+  decision?: Decision | null; siguiente?: Decision | null
+  onDecidir?(d: Decision, a: Exclude<Accion, { tipo: 'abrir' }>): Promise<string | null>
+  /** Abre otra hoja (la siguiente que te necesita, o la tarea que sigue a esta en otra IA). */
+  onIr?(id: string): void
+  /** El paso entre IAs: a quién se le puede pasar y cómo. Devuelve la tarea nueva o el motivo. */
+  ias?: readonly IAPosible[]
+  onSeguirCon?(id: string, motor: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
 }) {
   useEffect(() => { if (!linea) cargar(t.id) }, [t.id, linea, cargar])
   const [texto, setTexto] = useState('')
@@ -66,6 +106,35 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const relevo = t.opciones?.find((o) => o.id === 'relevo')   // solo si el relevo puede actuar en esta tarea
   const proveedor = t.opciones?.find((o) => o.id === 'proveedor')   // y si la tarea puede cambiar de proveedor
   const escalera = t.opciones?.find((o) => o.id === 'escalera')   // y si el modelo lo elige la escalera
+  // decidir aquí es igual que en la casa: la misma tarjeta, las mismas teclas; lo decidido se esconde al momento y vuelve
+  // con el motivo si el Taller no lo acepta. J lleva a la siguiente que te necesita.
+  const [decidida, setDecidida] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [pasando, setPasando] = useState(false)
+  const delante = decision && onDecidir && decidida !== decision.clave ? decision : null
+  const seguirCon = async (motor: string) => {
+    if (!onSeguirCon) return
+    setPasando(true); setAviso(null)
+    try { const r = await onSeguirCon(t.id, motor); if (r.ok) onIr?.(r.id); else setAviso(r.error) } finally { setPasando(false) }
+  }
+  const actuar = (a: Accion) => {
+    if (!delante || !onDecidir) return
+    if (a.tipo === 'abrir') return
+    if (a.tipo === 'seguir-con') { void seguirCon(a.motor); return }
+    setDecidida(delante.clave); setAviso(null)
+    void onDecidir(delante, a).then((e) => { if (e) { setDecidida(null); setAviso(e) } })
+  }
+  useTeclasDecision(delante ?? undefined, { onAccion: actuar, onMover: (paso) => { if (paso === 1 && siguiente) onIr?.(siguiente.tarea) }, onAviso: setAviso })
+  useEffect(() => {
+    if (delante || !siguiente || !onIr) return
+    const f = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'j' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || escribe(document.activeElement) || document.querySelector('[role="menu"],[role="dialog"]')) return
+      e.preventDefault(); onIr(siguiente.tarea)
+    }
+    addEventListener('keydown', f)
+    return () => removeEventListener('keydown', f)
+  }, [delante, siguiente, onIr])
+  const puedePasar = !!onSeguirCon && !trabaja && t.estado !== 'esperando' && !t.relevoA
 
   // lo de tu memoria: lo que recordó al empezar y lo que aprendió al acabar (con su Deshacer)
   const memoria = (b: Bloque, margen: boolean) => b.tipo === 'recuerdo'
@@ -180,7 +249,20 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           )}
 
           {/* lo que espera tu decisión (o lo ya decidido, con su Deshacer), al final y con sus botones de verdad */}
-          {cierre && <FinDeConversacion t={t} cierre={cierre} acciones={acciones} onResponder={onResponder} onTaller={onTaller} />}
+          {delante
+            ? <TarjetaDecision d={delante} ahora={ahora} aviso={aviso} ocupada={pasando} onAccion={actuar} />
+            : cierre && !(decision && decidida === decision.clave) && <FinDeConversacion t={t} cierre={cierre} acciones={acciones} onResponder={onResponder} onTaller={onTaller} />}
+          {!delante && aviso && <p role="alert" className="m-0 text-[13px] text-peligro">{aviso}</p>}
+          {siguiente && onIr && (
+            <button type="button" onClick={() => onIr(siguiente.tarea)}
+              className="flex min-w-0 items-center gap-2.5 rounded-3 border border-linea px-3.5 py-2.5 text-left text-[13px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">
+              <span aria-hidden className="size-1.5 shrink-0 rotate-45 bg-atencion" />
+              <span className="shrink-0 text-atencion">También te necesita</span>
+              <IconoIA id={siguiente.ia.id} nombre={siguiente.ia.nombre} px={13} />
+              <span className="min-w-0 flex-1 truncate text-texto">{siguiente.titulo}</span>
+              <Kbd className="h-[18px] min-w-[18px] rounded-[5px] bg-s3 px-1 text-[11px] text-texto-2">J</Kbd>
+            </button>
+          )}
           {linea && !bloques.length && !trabaja && <p className="m-0 text-[14px] text-texto-3">Todavía no ha escrito nada.</p>}
           </div>
           </div>
@@ -194,7 +276,10 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
             placeholder={trabaja ? 'Corrige a Esme sin parar su trabajo…' : 'Sigue la conversación…'} className="text-[14.5px]" />
           <PromptInputActions className="justify-between pt-1">
             {/* el modelo de esta conversación: automático o el que elijas, en cualquier turno */}
-            <div className="flex items-center gap-1">{onConfigurar && <ChipModelo t={t} onConfigurar={onConfigurar} />}</div>
+            <div className="flex items-center gap-1">
+              {onConfigurar && <ChipModelo t={t} onConfigurar={onConfigurar} />}
+              {puedePasar && <SigueCon t={t} ias={ias} onElegir={(m) => void seguirCon(m)} />}
+            </div>
             <PromptInputAction tooltip={trabaja ? 'Corregir' : 'Enviar'}>
               <Button type="button" size="icon-sm" className="rounded-full" onClick={enviar} disabled={!texto.trim()} aria-label={trabaja ? 'Corregir' : 'Enviar'}><ArrowUp className="size-4" /></Button>
             </PromptInputAction>

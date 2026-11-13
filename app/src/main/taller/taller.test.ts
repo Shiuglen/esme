@@ -371,15 +371,32 @@ describe('Taller', () => {
       expect(taller.lista()).toHaveLength(2)
     })
 
-    it('solo se releva lo que se quedó sin cuota o sin cuenta, y nunca al mismo motor', async () => {
+    it('lo que falló por otra cosa también se pasa, con su motivo como evidencia; nunca al mismo motor', async () => {
       const s = sesiones(async (_o, texto) => { throw new Error(texto.includes('reloj') ? AGOTADO : 'se rompió el motor') })
       const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => null })
       const rota = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla la puerta' })
       const agotada = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
       await esperar(rota.id, 'error'); await esperar(agotada.id, 'error')
-      await expect(taller.relevarA(rota.id, qw)).rejects.toThrow(/reencárnala/)
       await expect(taller.relevarA(agotada.id, oc)).rejects.toThrow(/misma IA/)
-      expect(taller.lista()).toHaveLength(2)
+      const nueva = await taller.relevarA(rota.id, qw)
+      expect(nueva.texto).toContain('el creador te pasa el trabajo de OpenCode para que lo sigas tú')
+      expect(nueva.texto).toContain('se rompió el motor')
+      expect(nueva.texto).not.toContain('sin cuota')
+      expect(taller.lista()).toHaveLength(3)
+    })
+
+    it('el paso entre IAs cuando quieres: lo terminado sigue en otra con su parche; lo que trabaja, no', async () => {
+      const s = sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' })
+      const { ops } = copiasFalsas()
+      const taller = crear(s.abrir, ops, { siguienteMotor: async () => null })
+      const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
+      await expect(taller.relevarA(t.id, qw)).rejects.toThrow(/Espera a que termine/)
+      await esperar(t.id, 'lista')
+      const nueva = await taller.relevarA(t.id, gm)
+      expect(nueva).toMatchObject({ motor: 'gemini', relevoDe: t.id, titulo: 'Arregla el reloj · sigue Gemini CLI' })
+      expect(nueva.texto).toContain('el creador te pasa el trabajo de OpenCode para que lo sigas tú')
+      expect(taller.lista().find((x) => x.id === t.id)).toMatchObject({ estado: 'lista', relevoA: nueva.id })
+      await vi.waitFor(() => expect(ops.aplicar).toHaveBeenCalledWith(expect.any(String), 'PARCHE'), { timeout: 3000 })
     })
   })
 

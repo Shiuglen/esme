@@ -5,6 +5,7 @@
 import type { TareaTaller } from '../lib/bridge'
 import { proveedorDe } from '../../main/motores/proveedor-persona'
 import { nombreIA } from '../lib/nombre-ia'
+import { vocablo } from '../lib/vocabulario'
 import { estadoFila, pruebaFila } from './barra'
 
 const MIN = 60_000
@@ -111,4 +112,27 @@ export function partituraDe(tareas: readonly TareaTaller[], ahora: number, o: { 
   const desde = Math.min(ahora - minimo, ...vistos.flatMap((f) => f.tramos.map((x) => x.desde)))
   const x = escalaDe(desde, ahora)
   return { desde, hasta: ahora, x, marcas: marcasDe(desde, ahora, x), filas: vistos, fuera: juntas.length - vistos.length }
+}
+
+const duracion = (ms: number) => (ms < MIN ? 'menos de 1 min' : ms < 60 * MIN ? `${Math.round(ms / MIN)} min` : `${Math.floor(ms / (60 * MIN))} h ${Math.round((ms % (60 * MIN)) / MIN)} min`)
+const minuscula = (x: string) => x.charAt(0).toLowerCase() + x.slice(1)
+const mayuscula = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
+
+/** Lo que dice el carril debajo de su título, en una frase con la IA de sujeto: «Gemini lleva 14 min trabajando»,
+ *  «Qwen, tras Claude, lleva 52 min trabajando», «Esme apartó a Gemini: otra pasó antes». `motivo`: lo que dice la barra
+ *  de lo que te necesita; `n`: cuántos futuros corrieron a la vez; `sigue`: el carril va debajo de otro futuro del mismo
+ *  encargo y su título ya es el nombre de la IA, así que la frase no lo repite. */
+export function lineaDelCarril(f: FilaPartitura, motivo: string | undefined, n: number, sigue: boolean): string {
+  const ias = [...new Set(f.tramos.map((x) => x.ia.nombre))]
+  const quien = ias.length > 1 ? `${ias[ias.length - 1]}, tras ${ias.slice(0, -1).join(' y ')},` : ias[0]
+  const dura = duracion(f.tramos[f.tramos.length - 1].hasta - f.tramos[0].desde)
+  const que: Record<Final, string> = {
+    'te-necesita': motivo ? minuscula(motivo) : 'pide tu permiso', fallo: 'no pudo seguir',
+    trabajando: `lleva ${dura} ${vocablo('trabajando').toLowerCase()}`, comprobado: `pasó su comprobación en ${dura}`,
+    falla: 'terminó, pero su prueba falla', revisar: `terminó: está ${vocablo('paraRevisar').toLowerCase()}`,
+    aplicada: 'terminó y lo aplicaste', parada: 'se paró', terminada: `terminó en ${dura}`,
+  }
+  if (f.arena && f.tramos[f.tramos.length - 1].apartada) return sigue ? 'Esme la apartó: otra pasó antes' : `Esme apartó a ${quien.replace(/,$/, '')}: otra pasó antes`
+  const frase = sigue ? mayuscula(que[f.final]) : `${quien} ${que[f.final]}`
+  return f.arena && !sigue && n > 1 ? `${frase}; eran ${n} a la vez` : frase
 }

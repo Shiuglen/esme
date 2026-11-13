@@ -19,6 +19,7 @@ import { cuentaDeLaBarra, gruposDeLaBarra } from '../casa/barra'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, primerUso, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { Conversar, type PlanDeCaja } from './Conversar'
+import type { EleccionEsfuerzo } from '../../main/esfuerzo/niveles'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
 import { conTerminal, useLaboratorio } from './funciones-lab'
@@ -35,6 +36,9 @@ import { vocablo } from '../lib/vocabulario'
 import type { Tarjeta } from '../../main/conexiones/componer'
 import { BarraDeLaCasa } from '../casa/BarraDeLaCasa'
 import { TusIAs } from '../casa/TusIAs'
+import { decisionesDe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
+import { VistaFuturos } from '../casa/VistaFuturos'
+import type { Futuros } from '../lib/bridge'
 import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
@@ -76,7 +80,7 @@ export type PropsOficio = {
    *  usa onEncargar (y el proveedor que elija el Taller). */
   onEmpezar?(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
   /** El plan de lo que escribes en la caja de Inicio (v1/PlanEnVivo.tsx): sin él, la caja no lo enseña. */
-  planear?(p: { texto: string; motor?: string; esfuerzo: Esfuerzo }): Promise<PlanDeCaja | null>
+  planear?(p: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null>
   /** Dónde trabajan las tareas que se encargan aquí (la carpeta de la persona, en una copia; o una carpeta nueva). */
   carpeta?: CarpetaDeTrabajo
   onEtiquetar(id: string, etiquetas: string[]): void
@@ -95,6 +99,11 @@ export type PropsOficio = {
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
   lineas: Record<string, ItemLinea[]>; cargar(id: string): void
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
+  /** El paso entre IAs: otra de tus IAs sigue esta tarea con su parche real. Devuelve la tarea nueva o el motivo. */
+  onSeguirCon?(id: string, motor: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
+  /** Los futuros de un encargo: cómo van según el Taller, y quedarse con uno (aplica si hay qué y descarta los demás). */
+  onFuturosEstado?(arena: string): Promise<Futuros | null>
+  onQuedarseCon?(arena: string, id: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** Aplicar y deshacer, abrir la carpeta o guardarla como proyecto, desde la conversación. Sin ellas, se decide en el Taller. */
   acciones?: AccionesCierre
   /** Lo que te necesita de fuera de las tareas (tus proyectos), arriba en Hoy. Recibe cómo ir a la sección de una vista
@@ -136,6 +145,18 @@ export function OficioApp(p: PropsOficio) {
   const irAConexiones = useCallback(() => setSeccion('__ajustes'), [])
   const nuevaConversacion = () => { setDoc(null); setSeccion('hoy') }
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
+  // lo que te necesita, como decisiones con teclado (casa/decisiones.ts): en la casa, la bandeja; en la hoja, la suya y
+  // la siguiente. A quién se le puede pasar el trabajo: tus IAs, una por proveedor.
+  const ias = useMemo<IAPosible[]>(() => elegibles(p.motores).map((e) => ({ motor: e.motor, proveedor: e.id, nombre: e.id === 'claves' ? 'Esme' : e.nombre })), [p.motores])
+  const decisiones = useMemo(() => decisionesDe(p.tareas, ias, ahora), [p.tareas, ias, ahora])
+  const decidir = useCallback(async (d: Decision, a: Exclude<Accion, { tipo: 'abrir' }>): Promise<string | null> => {
+    if (a.tipo === 'permiso') { ultimo.current.onResponder(d.tarea, a.opcion); return null }
+    const r = await ultimo.current.onSeguirCon?.(d.tarea, a.motor)
+    return !r ? 'Pasar el trabajo a otra IA solo funciona en la app de escritorio.' : r.ok ? null : r.error
+  }, [])
+  // los futuros de un encargo, lado a lado (un carril de la partitura con varias IAs a la vez)
+  const [arena, setArena] = useState<string | null>(null)
+  const verFuturos = useCallback((a: string) => { setArena(a); setSeccion('__futuros') }, [])
   // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
   const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string; errorSintesis?: string } | null>(null)
   const lanzarConsejo = async (pregunta: string) => {
@@ -239,12 +260,18 @@ export function OficioApp(p: PropsOficio) {
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
             : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error} errorSintesis={consejo.errorSintesis}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
-            : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
+            : seccion === '__futuros' && arena ? <VistaFuturos arena={arena} tareas={p.tareas} ahora={ahora} onAbrir={abrir} onVolver={() => setSeccion('hoy')}
+                {...(p.onFuturosEstado ? { estado: () => p.onFuturosEstado!(arena) } : {})}
+                onQuedarse={async (id) => { const r = await p.onQuedarseCon?.(arena, id); if (!r) return 'Quedarte con uno solo funciona en la app de escritorio.'; if (!r.ok) return r.error; abrir(id); return null }} />
+            : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo' && seccion !== '__futuros'
             ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')} tareas={p.tareas}
+                decisiones={decisiones} onDecidir={decidir} onFuturos={verFuturos}
                 {...(p.planear ? { planear: p.planear } : {})} onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
-              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onConfigurar={p.onConfigurar} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />
+              onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onConfigurar={p.onConfigurar} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }}
+              decision={decisiones.find((d) => d.tarea === tareaDoc.id) ?? null} siguiente={decisiones.find((d) => d.tarea !== tareaDoc.id) ?? null} onDecidir={decidir} onIr={abrir}
+              ias={ias} {...(p.onSeguirCon ? { onSeguirCon: p.onSeguirCon } : {})} />
             // recién empezada desde la caja, la tarea tarda un instante en llegar de la lista del Taller
             : seccion === '__doc' && doc ? <p className="m-0 px-8 py-8 text-[14px] text-texto-3">Abriendo la conversación…</p>
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })
