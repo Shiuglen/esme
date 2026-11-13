@@ -19,7 +19,7 @@ describe('al cerrar la ventana', () => {
 describe('lo que dice el icono junto al reloj', () => {
   it('cuenta lo que hace el equipo y cuándo toca lo próximo', () => {
     expect(resumenBandeja({ programados: 2, trabajando: 1, proxima: new Date(2026, 9, 18, 7, 0).getTime() }))
-      .toBe('Esme · 1 agente trabajando · 2 encargos programados (próximo a las 7:00)')
+      .toBe('Esme · 1 agente trabajando · 2 tareas programadas (la próxima a las 7:00)')
   })
   it('sin nada pendiente, solo su nombre', () => {
     expect(resumenBandeja({ programados: 0, trabajando: 0, proxima: null })).toBe('Esme')
