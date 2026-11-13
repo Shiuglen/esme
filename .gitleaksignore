@@ -1,6 +1,10 @@
 # Hallazgos revisados a mano (30-oct): no son claves reales.
 # El plan describe con palabras el test del redactor, citando sus cadenas inventadas.
 64c78caec40cb63b7462d52fec8b3e15a99c1a2c:docs/superpowers/plans/2026-10-11-prueba0-y-fase1.md:github-pat:70
+
+# Revisados a mano (1-nov): el mismo ejemplo del plan, en otro commit de la rama base.
+069fd4df9061b2c71bb98ca214a7995af42ecab5:docs/superpowers/plans/2026-10-11-prueba0-y-fase1.md:github-pat:70
+
 # Hallazgos revisados a mano (1-nov): no son claves reales.
 # El test de las puertas del Taller (higiene.test.ts) comprueba que Esme frena una llave privada y avisa de un JWT; los dos
 # son inventados. Desde el commit siguiente se arman al correr, así que solo queda este commit con el texto entero.

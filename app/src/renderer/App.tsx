@@ -34,6 +34,7 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
+import { PuertaCuenta } from './shell/PuertaCuenta'
 import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
 import { abrirLienzo, textoDeLienzo, textoDeRechazadas } from './v1/lienzo/almacen'
 import { aplicar as aplicarLienzo, type Intencion } from './v1/lienzo/modelo'
@@ -298,6 +299,8 @@ export function App() {
     addEventListener('esme:mente', alConectar)
     return () => removeEventListener('esme:mente', alConectar)
   }, [conectar])
+  // ir a un sitio desde cualquier rincón (lib/ir.ts): p. ej., la bienvenida lleva a Ajustes › Cuenta
+  useEffect(() => { const f = (e: Event) => { if ((e as CustomEvent<{ seccion?: string }>).detail?.seccion === 'ajustes') ir('ajustes') }; addEventListener('esme:ir', f); return () => removeEventListener('esme:ir', f) }, [ir])
   const refrescar = useCallback(() => {
     if (!brain) return
     void brain.health().then((h) => setRecuerdos(h.memories)).catch(() => setRecuerdos(null))
@@ -454,6 +457,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { irEnOficio('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       </AlPulsar>
       </MotionConfig>
       </MovimientoPiel>
@@ -500,6 +504,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       {/* la pila de lo que está pasando ahora: se apila, se va sola, y no tapa el trabajo */}
       <AnimatedToastStack
         toasts={pila}

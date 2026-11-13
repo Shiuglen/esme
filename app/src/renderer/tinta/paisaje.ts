@@ -43,6 +43,16 @@ export function cielo(hora: number): Cielo {
     luz: mezcla(deHex(a.luz), deHex(b.luz), t), astro, noche: Math.min(1, Math.max(0, noche)) }
 }
 
+/** La hora azul de Esme Dev: el rato en que el sol ya se ha puesto, el cielo es azul profundo y salen las primeras
+ *  estrellas. Quieta: no sigue al reloj ni al tema, para que Esme Dev no se confunda nunca con tu Esme (que pinta tu hora). */
+export const HORA_AZUL: Cielo = {
+  arriba: deHex('#0a1745'), horizonte: deHex('#4a74c9'), luz: deHex('#d6e4ff'),
+  astro: { x: 0.78, y: 0.32, sol: false }, noche: 0.45,
+}
+
+/** El cielo que se pinta: el de tu hora o, en Esme Dev, siempre la hora azul. */
+export const cieloDelPaisaje = (o: { hora: number; horaAzul: boolean }): Cielo => (o.horaAzul ? HORA_AZUL : cielo(o.hora))
+
 export type Capa = { alturas: number[]; color: number[] }
 
 /** Cordilleras de lejos a cerca: cada capa es una línea de cumbres (una altura por columna, en px desde arriba) y su
@@ -69,8 +79,8 @@ export function nubes(semilla: number, ancho: number, alto: number, n = 7) {
 }
 
 /** Pinta el paisaje en un lienzo. Se llama al montar y cuando cambia la hora (no en cada fotograma). */
-export function dibujarPaisaje(ctx: CanvasRenderingContext2D, ancho: number, alto: number, o: { hora: number; semilla: number }): void {
-  const c = cielo(o.hora), horizonte = alto * 0.74
+export function dibujarPaisaje(ctx: CanvasRenderingContext2D, ancho: number, alto: number, o: { hora: number; semilla: number; horaAzul?: boolean }): void {
+  const c = cieloDelPaisaje({ hora: o.hora, horaAzul: !!o.horaAzul }), horizonte = alto * 0.74
   const g = ctx.createLinearGradient(0, 0, 0, horizonte)
   g.addColorStop(0, rgb(c.arriba)); g.addColorStop(1, rgb(c.horizonte))
   ctx.fillStyle = g; ctx.fillRect(0, 0, ancho, alto)
