@@ -1,6 +1,6 @@
 // Lo que Ajustes › Cuenta dice con palabras: el estado de las actualizaciones, cuánto hace que se miró y qué es cada
 // canal. Puro, para probarlo sin ventana.
-import type { Canal, Causa, EstadoActualizar } from '../lib/faro'
+import type { Canal, Causa, EstadoActualizar, ModoActualizar } from '../lib/faro'
 
 export type AccionActualizar = { tipo: 'buscar' | 'descargar' | 'instalar' | 'web'; texto: string; desactivada?: boolean }
 export type VistaActualizar = { titulo: string; detalle: string | null; accion: AccionActualizar | null; progreso: number | null; tono: 'normal' | 'atencion' | 'peligro' }
@@ -23,6 +23,14 @@ const CANALES: Record<Canal, { nombre: string; pista: string }> = {
 }
 export const nombreCanal = (c: Canal) => CANALES[c] ?? { nombre: c, pista: '' }
 
+const MODOS: Record<ModoActualizar, { nombre: string; pista: string }> = {
+  sola: { nombre: 'Solas', pista: 'Se bajan y se instalan cuando no usas Esme, o al salir.' },
+  preguntar: { nombre: 'Preguntarme', pista: 'Te avisa y espera a que lo pidas.' },
+}
+export const nombreModo = (m: ModoActualizar) => MODOS[m]
+/** Elegir entre «solas» y «preguntarme» solo tiene sentido si esta Esme puede instalar desde aquí. */
+export const eligeModo = (e: Pick<EstadoActualizar, 'forma' | 'instalable'>) => e.instalable && (e.forma === 'silenciosa' || e.forma === 'con-permiso')
+
 export function vistaActualizar(e: EstadoActualizar, ahora: number): VistaActualizar {
   const v = (titulo: string, detalle: string | null, accion: AccionActualizar | null = null, tono: VistaActualizar['tono'] = 'normal', progreso: number | null = null): VistaActualizar =>
     ({ titulo, detalle, accion, progreso, tono })
@@ -37,7 +45,15 @@ export function vistaActualizar(e: EstadoActualizar, ahora: number): VistaActual
       ? v(`Hay una versión nueva: ${e.version}`, null, { tipo: 'descargar', texto: 'Descargar' }, 'atencion')
       : v(`Hay una versión nueva: ${e.version}`, 'Esta Esme corre desde el código: se actualiza con git, no desde aquí.', { tipo: 'descargar', texto: 'Descargar', desactivada: true }, 'atencion')
     case 'descargando': return v(`Descargando ${e.version}…`, null, null, 'normal', e.porcentaje)
-    case 'lista': return e.taller > 0
+    case 'lista': return e.forma === 'con-permiso'
+      ? (e.taller > 0
+        ? v(`La ${e.version} está lista`, `Tu equipo tiene ${plural(e.taller, 'tarea', 'tareas')} trabajando: reinicia cuando ${e.taller === 1 ? 'termine' : 'terminen'}.`, { tipo: 'instalar', texto: 'Reiniciar e instalar', desactivada: true }, 'atencion')
+        : v(`La ${e.version} está lista`, 'Instalarla pide el permiso de tu ordenador (su contraseña): reinicia cuando te venga bien.', { tipo: 'instalar', texto: 'Reiniciar e instalar' }, 'atencion'))
+      : e.modo === 'sola' && e.forma === 'silenciosa'
+      ? v(`La ${e.version} está lista`, e.taller > 0
+        ? `Se instalará sola cuando tu equipo termine y no estés usando Esme, o al salir.`
+        : 'Se instalará sola en cuanto no estés usando Esme, o al salir.', { tipo: 'instalar', texto: 'Reiniciar ahora', desactivada: e.taller > 0 })
+      : e.taller > 0
       ? v(`La ${e.version} está lista`, `Tu equipo tiene ${plural(e.taller, 'tarea', 'tareas')} trabajando: reinicia cuando ${e.taller === 1 ? 'termine' : 'terminen'}.`, { tipo: 'instalar', texto: 'Reiniciar e instalar', desactivada: true }, 'atencion')
       : v(`La ${e.version} está lista`, 'Se instala al reiniciar Esme; nada se reinicia sin que lo pidas.', { tipo: 'instalar', texto: 'Reiniciar e instalar' }, 'atencion')
     case 'error': return v('No se pudo actualizar', e.motivo, { tipo: 'buscar', texto: 'Reintentar' }, 'peligro')

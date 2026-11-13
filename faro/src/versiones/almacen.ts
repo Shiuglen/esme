@@ -14,6 +14,9 @@ export type Almacen = {
   /** Un trozo (o todo) del fichero, para servirlo. */
   leer(sha512: string, rango?: { inicio: number; fin: number }): Readable
   tamano(sha512: string): number
+  /** El SHA-256 en hexadecimal del fichero guardado: es lo que sale en las herramientas de cada sistema
+   *  (`sha256sum`, `shasum -a 256`, `Get-FileHash`) para quien quiera comprobar a mano lo que ha bajado. */
+  sha256(sha512: string): Promise<string>
 }
 
 const nombre = (sha512: string) => Buffer.from(sha512, 'base64').toString('hex')
@@ -27,6 +30,11 @@ export function almacenDisco(carpeta: string): Almacen {
     tiene: (sha512) => existsSync(ruta(sha512)),
     tamano: (sha512) => statSync(ruta(sha512)).size,
     leer: (sha512, rango) => createReadStream(ruta(sha512), rango ? { start: rango.inicio, end: rango.fin } : undefined),
+    async sha256(sha512) {
+      const hash = createHash('sha256')
+      for await (const trozo of createReadStream(ruta(sha512))) hash.update(trozo as Buffer)
+      return hash.digest('hex')
+    },
     async guardar(cuerpo, esperado) {
       const tmp = join(temporal, `${nombre(esperado.sha512).slice(0, 32)}-${process.pid}-${Date.now()}`)
       const hash = createHash('sha512')

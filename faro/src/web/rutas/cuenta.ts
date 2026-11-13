@@ -3,6 +3,7 @@
 import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
 import { cartas } from '../../cuentas/cartero.ts'
+import { fallosDe } from '../../fallos/fallos.ts'
 import { opinionesDe } from '../../opiniones/opiniones.ts'
 import { borrar, crearCeremonia, gastarCeremonia, opcionesRegistro, passkeysDe, registrar, renombrar, VIDA_CEREMONIA_FUERA_MS } from '../../cuentas/passkeys.ts'
 import { activos, desenlazar, empezar, identidadesDe, type ProveedorId } from '../../cuentas/proveedores.ts'
@@ -151,6 +152,11 @@ export function rutasCuenta(ctx: Ctx) {
       sesiones: sesionesDe(ctx, u.id).map((s) => ({ tipo: s.tipo, donde: v.nombreSesion(s), metodo: s.metodo, creada: iso(s.creada_en), usada: iso(s.usada_en), ip: s.ip, version: s.version })),
       actividad: actividadDe(ctx, u.id, 1000).map((f) => ({ que: v.textoEvento(f), evento: f.evento, cuando: iso(f.creado_en), ip: f.ip })),
       opiniones: opinionesDe(ctx, u.id).map((o) => ({ tipo: o.tipo, texto: o.texto, version: o.version, estado: o.estado, cuando: iso(o.creada_en) })),
+      // Los fallos que mandó tu app con tu cuenta (los que llegaron sin cuenta no se pueden saber tuyos).
+      fallos: fallosDe(ctx, u.id).map((x) => ({
+        producto: x.producto, version: x.version, sistema: x.sistema, proceso: x.proceso, tipo: x.tipo, mensaje: x.mensaje, pila: x.pila,
+        veces: x.veces, primera: iso(x.primera), ultima: iso(x.ultima), tras_actualizar: !!x.tras_actualizar,
+      })),
     }
     c.header('content-disposition', 'attachment; filename="esme-cuenta.json"')
     return c.body(JSON.stringify(datos, null, 2), 200, { 'content-type': 'application/json; charset=utf-8' })
