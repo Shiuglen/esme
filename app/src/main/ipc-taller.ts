@@ -105,7 +105,7 @@ export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) 
   .map((x) => ({ titulo: x.titulo, estado: x.estado, agente: x.motorNombre }))
 /** Un encargo de una frase (la conversación, el lanzador, Oficio). `carpeta`: la de la persona, donde trabajará la tarea
  *  en una copia aislada; null, en una carpeta nueva y vacía. */
-export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[], carpeta: string | null = null, o: { esfuerzo?: Esfuerzo; plan?: string } = {}) {
+export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[], carpeta: string | null = null, o: { esfuerzo?: Esfuerzo; plan?: string; origen?: string } = {}) {
   if (!taller) throw new Error('Las tareas aún se están cargando.')
   if (carpeta !== null && !(await stat(carpeta).then((s) => s.isDirectory(), () => false))) throw new Error(`No encuentro la carpeta «${carpeta}». Elige otra.`)
   // el plan que viste junto a la caja, si es de este mismo encargo: trae su proveedor y su configuración (la del esfuerzo)
@@ -117,7 +117,7 @@ export async function encargarDesdeChat(encargo: string, agente?: string, etique
   const motor = await elegirMotor(id)
   if ('error' in motor) throw new Error(motor.error)
   const config = plan?.config ?? (o.esfuerzo ? configDelNivel(o.esfuerzo, (await opcionesDe(id, { sondear: false })).find((x) => x.id === 'model')) : undefined)
-  const t = taller.crear({ motor, carpeta, texto: encargo, ...(config ? { config } : {}), ...(plan ? { plan: plan.plan } : {}), ...(etiquetas?.length ? { etiquetas } : {}) })
+  const t = taller.crear({ motor, carpeta, texto: encargo, ...(config ? { config } : {}), ...(plan ? { plan: plan.plan } : {}), ...(etiquetas?.length ? { etiquetas } : {}), ...(o.origen ? { origen: o.origen } : {}) })
   if (!plan) planearDespues(t.id, { texto: encargo, carpeta, motor: id, ...(config ? { config } : {}), ...(agente ? {} : { elegidoPorTi: false }) })
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
 }

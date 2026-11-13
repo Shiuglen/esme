@@ -51,6 +51,7 @@ export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { EstadoFondo } from '../../main/fondo/servicio'
 import type { PreferenciasFondo } from '../../main/fondo/preferencias'
+import type { ApiPuerta } from '../../main/puerta/tipos'
 export type { EstadoFondo, PreferenciasFondo }
 export type ResultadoFondo = { ok: true; estado: EstadoFondo } | { ok: false; error: string }
 import type { Paso } from '../../main/herramientas/propias'
@@ -214,6 +215,8 @@ type ElectronApi = ApiFaro & {
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
   investigar: ApiInvestigar
+  /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
+  puerta: ApiPuerta
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }

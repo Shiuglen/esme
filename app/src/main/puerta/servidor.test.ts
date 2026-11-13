@@ -192,7 +192,7 @@ describe('un cliente MCP de verdad (@ai-sdk/mcp)', () => {
       const herramientas = await cliente.tools()
       expect(Object.keys(herramientas)).toEqual(expect.arrayContaining(['hazlo_comprobado', 'ver_tarea', 'tareas_recientes']))
       setTimeout(() => { const id = [...taller.tareas.keys()][0]; if (id) taller.mover(id, terminada()) }, 50)
-      const r = await herramientas.hazlo_comprobado.execute!({ tarea: 'Arregla el login', esperar_segundos: 5 }, { toolCallId: '1', messages: [] }) as any
+      const r = await herramientas.hazlo_comprobado.execute!({ tarea: 'Arregla el login', esperar_segundos: 5 }, { toolCallId: '1', messages: [], context: {} } as never) as any
       const estructura = r.structuredContent ?? JSON.parse(r.content[1].text)
       expect(estructura).toMatchObject({ estado: 'para-revisar', recibo: { estado: 'verificado', prueba: 'npm test' }, pidio: 'Claude Code' })
       expect(r.content[0].text).toContain('Recibo: verificado')
