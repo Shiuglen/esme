@@ -52,7 +52,7 @@ function motivoDe(x: unknown): string | null {
   if (!t || typeof t !== 'object') return 'no es un objeto'
   if (!esTexto(t.id)) return 'sin id'
   if (!esTexto(t.commit) || !/^[0-9a-f]{40}$/.test(t.commit)) return 'sin commit completo'
-  if (!esTexto(t.encargo) || !esTexto(t.titulo)) return 'sin encargo'
+  if (!esTexto(t.encargo) || !esTexto(t.titulo)) return 'sin texto de la tarea'
   if (t.tipo !== 'arreglar' && t.tipo !== 'construir') return 'tipo desconocido'
   if (t.lenguaje !== 'ts' && t.lenguaje !== 'py') return 'lenguaje desconocido'
   if (t.grupo !== 'vista' && t.grupo !== 'apartada') return 'grupo desconocido'
