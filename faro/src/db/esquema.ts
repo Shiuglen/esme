@@ -287,4 +287,39 @@ export const MIGRACIONES: string[] = [
   `
   alter table dispositivos_pendientes add column motivo text;
   `,
+  // 10: el informe de fallos (fallos/fallos.ts). Una fila por fallo, versión e instalación: si se repite, se suman
+  // `veces`. `usuario_id` solo si llegó con una sesión que valía (borrar la cuenta borra sus fallos). El estado va por
+  // huella, no por fila: un fallo es el mismo en todas las instalaciones. `version_resuelta`: la versión más nueva en
+  // la que se vio cuando se dio por resuelto; si vuelve en una más nueva, se reabre.
+  // `ficheros.sha256`: la huella que se comprueba a mano (sha256sum, Get-FileHash); se calcula una vez y se guarda.
+  `
+  create table fallos (
+    huella text not null,
+    producto text not null check (producto in ('esme','esme-dev')),
+    version text not null,
+    instalacion text not null,
+    usuario_id text references usuarios(id) on delete cascade,
+    sistema text not null,
+    proceso text not null check (proceso in ('principal','ventana','cerebro','nativo','gpu','otro')),
+    tipo text not null check (tipo in ('excepcion','promesa','caida','cuelgue','salida','arranque')),
+    mensaje text not null,
+    pila text not null default '',
+    veces integer not null check (veces >= 1),
+    primera integer not null,
+    ultima integer not null,
+    tras_actualizar integer not null default 0,
+    recibido_en integer not null,
+    primary key (huella, producto, version, instalacion)
+  );
+  create index fallos_version on fallos(producto, version, recibido_en);
+  create index fallos_usuario on fallos(usuario_id);
+  create index fallos_recibido on fallos(recibido_en);
+  create table fallos_estado (
+    huella text primary key,
+    estado text not null default 'nuevo' check (estado in ('nuevo','visto','resuelto')),
+    version_resuelta text,
+    cambiado_en integer not null
+  ) without rowid;
+  alter table ficheros add column sha256 text;
+  `,
 ]
