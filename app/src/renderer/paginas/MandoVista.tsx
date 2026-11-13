@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import type { TareaTaller } from '../lib/bridge'
 import type { Atlas } from '../lib/brain'
 import { cn } from '../lib/cn'
+import { MENTE } from '../lib/estado-mente'
 import { Compositor } from '../shell/Compositor'
 import { useMuelle } from '../tinta/movimiento'
 import AILoadingState from '../ui/ai-loading'
@@ -186,7 +187,7 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
             {alDia && <AlDia key="al-dia" entradas={diario} onCerrar={() => setAlDia(false)} onIr={(ir) => { setAlDia(false); onIr(ir) }}
               onPreguntar={() => { setAlDia(false); onPreguntar('¿Qué me perdí hoy?') }} />}
           </AnimatePresence>
-          <Compositor onEnviar={onPreguntar} memoria={memoria} onMemoria={onMemoria} contexto={conectado ? [] : ['el cerebro está apagado']} autoFocus />
+          <Compositor onEnviar={onPreguntar} memoria={memoria} onMemoria={onMemoria} contexto={conectado ? [] : [MENTE.apagado.corto]} autoFocus />
           <div className="mt-2.5 flex flex-wrap gap-x-2 gap-y-1">
             {[
               { t: '¿Qué me perdí hoy?', f: () => setAlDia((v) => !v) },

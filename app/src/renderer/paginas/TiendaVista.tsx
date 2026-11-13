@@ -21,6 +21,7 @@ import { TiendaAgentes } from './TiendaAgentes'
 import { TiendaPlantillas } from './TiendaPlantillas'
 import { MorphingModal } from '../ui/motion/morphing-modal'
 import { PuntoVista } from '../marca/PuntoVista'
+import { seccionesTienda, seccionTiendaVisible, useLaboratorio, type SeccionTienda } from '../v1/funciones-lab'
 
 const PUNTO: Record<Familia, string> = { rojo: '#ef4444', naranja: '#f97316', amarillo: '#eab308', verde: '#22c55e', cian: '#06b6d4', azul: '#3b82f6', violeta: '#8b5cf6', rosa: '#ec4899', gris: '#9ca3af' }
 const leerColeccion = (): string[] => { try { return JSON.parse(localStorage.getItem('esme:coleccion') ?? '[]') } catch { return [] } }
@@ -51,7 +52,9 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
   }, [remotos])
   // cada ficha se enseña con su letra: se cargan las de los diseños de la Tienda (una vez cada una)
   useEffect(() => { for (const i of todos) { void cargarLetra(i.piel.letra.titulos); void cargarLetra(i.piel.letra.texto) } }, [todos])
-  const [seccion, setSeccion] = useState<'disenos' | 'plantillas' | 'agentes' | 'deseos' | 'herramientas' | 'skills' | 'modulos'>('disenos')
+  const lab = useLaboratorio()
+  const [elegida, setSeccion] = useState<SeccionTienda>('herramientas')
+  const seccion = seccionTiendaVisible(elegida, lab)  // si se apaga el laboratorio estando en Diseños, no se queda en blanco
   const [texto, setTexto] = useState('')
   const [color, setColor] = useState<Familia | null>(null)
   const [vista, setVista] = useState<'todo' | 'coleccion'>('todo')
@@ -71,11 +74,11 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
       <div className="mx-auto grid max-w-[1180px] gap-6 px-10 pt-10 pb-28">
         <header className="grid gap-2">
           <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">La Tienda</p>
-          <h1 className="m-0 font-display text-[40px] leading-none font-light tracking-[-0.04em] text-texto">Vísteme y hazme más</h1>
-          <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">Pieles para cambiarme por fuera, manos nuevas para hacer más cosas y skills para que yo y tus agentes trabajemos como expertos. Pruébalo todo antes de quedártelo; nada actúa sin tu permiso.</p>
+          <h1 className="m-0 font-display text-[40px] leading-none font-light tracking-[-0.04em] text-texto">{lab ? 'Vísteme y hazme más' : 'Hazme más'}</h1>
+          <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">{lab ? 'Pieles para cambiarme por fuera, manos' : 'Manos'} nuevas para hacer más cosas y skills para que yo y tus agentes trabajemos como expertos. Pruébalo todo antes de quedártelo; nada actúa sin tu permiso.</p>
         </header>
         <div role="tablist" aria-label="Qué buscas" className="flex w-fit gap-1 rounded-full border border-linea p-1 text-[14px]">
-          {([['disenos', 'Diseños'], ['plantillas', 'Plantillas'], ['agentes', 'Suscripciones'], ['deseos', 'Deseos'], ['herramientas', 'Herramientas'], ['skills', 'Skills'], ['modulos', 'Módulos']] as const).map(([id, nombre]) => (
+          {seccionesTienda(lab).map(({ id, nombre }) => (
             <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={seccion === id} aria-controls={`panel-${id}`} onClick={() => setSeccion(id)}
               className={cn('rounded-full px-4 py-1.5 transition-colors', seccion === id ? 'bg-acento text-sobre-acento' : 'text-texto-2 hover:text-texto')}>{nombre}</button>
           ))}

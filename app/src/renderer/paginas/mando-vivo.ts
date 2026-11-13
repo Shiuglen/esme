@@ -2,6 +2,7 @@
 // la constelación de tu mente (con su nombre más significativo) y el brillo de lo reciente.
 import type { AtlasCluster } from '../lib/brain'
 import { fraseCuando } from '../taller/cuando'
+import { avisoMente } from '../lib/estado-mente'
 
 const num = (n: number) => n.toLocaleString('es-ES', { useGrouping: 'always' } as Intl.NumberFormatOptions)
 const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios).replace('#', num(n))
@@ -18,8 +19,7 @@ export function estadoDelDia(o: { listas: number; trabajando: number; esperan: n
   if (o.objetivos?.length) f.push(`Vas por «${corto(o.objetivos[0], 60)}».`)
   if (!f.length) {
     // sin mente no hay recuerdos: decirlo como si los hubiera (0 recuerdos) es mentir
-    if (o.mente === 'apagado') f.push('Tu mente está apagada: enciéndela y vuelve a acordarse de ti.')
-    else if (o.mente === 'conectando') f.push('Despertando tu mente…')
+    if (o.mente === 'apagado' || o.mente === 'conectando') f.push(avisoMente(o.mente)!)
     else if (!o.recuerdos) f.push('Tu mente está en blanco: todavía no recuerda nada de ti. Cuéntale algo y guárdalo.')
     else f.push(`Tu mente guarda ${plural(o.recuerdos, '# recuerdo', '# recuerdos')} en ${plural(o.temas, '# tema', '# temas')}.`)
   }
