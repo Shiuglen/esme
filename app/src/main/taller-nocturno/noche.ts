@@ -52,10 +52,11 @@ export type Informe = {
 
 const hash = (s: string): number => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0 }
 const copia = (v: Variante): Variante => ({ ...v, cambios: { ...v.cambios }, corridas: [...v.corridas] })
-/** Ya no hay que correrla: tiene una corrida que vale con esta IA, o la máquina falló hace poco las veces que se le dan. */
+/** Ya no hay que correrla: tiene una corrida que vale con esta IA, o la máquina falló hace poco las veces que se le dan.
+ *  Una corrida cortada (la IA sin sitio, la persona que vuelve) no es un fallo de la tarea y no cuenta como intento. */
 const tiene = (v: Variante, t: TareaBanco, ia: string, ahora: number): boolean => {
   const suyas = v.corridas.filter((c) => c.tarea === t.id && c.ia === ia)
-  return suyas.some((c) => !c.error) || suyas.filter((c) => (c.cuando ?? ahora) > ahora - OLVIDO_MS).length >= MAX_INTENTOS
+  return suyas.some((c) => !c.error) || suyas.filter((c) => !c.corte && (c.cuando ?? ahora) > ahora - OLVIDO_MS).length >= MAX_INTENTOS
 }
 const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
