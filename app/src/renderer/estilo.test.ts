@@ -100,7 +100,10 @@ describe('las piezas de fuera también hablan el idioma de la piel', () => {
     // (por prop className). Solo es problema si trae un color que NO es de la piel, y eso lo mira el otro test.
     const conColorAjeno = proprios.filter((f) => {
       const c = chrome(readFileSync(f, 'utf8'))
-      const usaColor = /\b(bg|text|border|from|to|via|ring|fill|stroke|shadow|outline|decoration)-/.test(c)
+      // text-sm, border-b, ring-2 o shadow-xs no pintan: solo cuenta la utilidad que pone un color (si no, una
+      // pieza sin color propio, como el Label de shadcn, saldría culpable por su tamaño de letra)
+      const NO_PINTA = /^(?:xs|sm|md|base|lg|\d?xl|none|\d+|\[.*|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|[trblxyse](?:-\d+)?|solid|dashed|dotted|double|hidden|collapse|separate|inset|offset-\d+)$/
+      const usaColor = [...c.matchAll(/\b(?:bg|text|border|from|to|via|ring|fill|stroke|shadow|outline|decoration)-([\w./[\]-]+)/g)].some((m) => !NO_PINTA.test(m[1]))
       return usaColor && !ROLES.test(c)
     })
     expect(conColorAjeno.map((f) => relative(RAIZ, f)), 'piezas con color que no es de la piel').toEqual([])
