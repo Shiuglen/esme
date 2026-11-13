@@ -21,7 +21,8 @@ import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, 
   type Historial, type Inicio, type Subida } from './escalera'
 import { hayComprobacion } from './comprobable'
 import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
-import { conLasDeAntes, leerResultados, resultadoDe, vaAlLibro, type Resultado } from './resultados'
+import { comprobado, conLasDeAntes, leerResultados, resultadoDe, vaAlLibro, type Precio, type Resultado } from './resultados'
+import { clasificarFuturos, type Futuros } from './futuros'
 import { contrastar, type Contraste, type PlanVuelo } from './plan-vuelo'
 import { correrComprobacion, ordenParaRecomprobar, trasRecomprobar } from './recomprobar'
 import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
@@ -79,6 +80,7 @@ export type Tarea = {
   subidas?: number     // los peldaños que subió la escalera porque la comprobación falló
   plan?: PlanVuelo     // el plan de vuelo con que empezó (plan-vuelo.ts): quién, cuánto tarda, cuánto cuesta, cómo se comprueba
   contraste?: Contraste   // ese plan frente a lo que pasó, al acabar su primer encargo
+  apartada?: true   // uno de varios futuros que Esme paró porque otro ya pasó la comprobación (futuros.ts)
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -192,6 +194,8 @@ const MS_SILENCIO = 30 * 60_000
 
 export class Taller {
   private readonly registros = new Map<string, Registro>()
+  /** Las arenas de futuros que paran a las demás en cuanto una pasa la comprobación. */
+  private readonly pararAlComprobar = new Set<string>()
   private readonly dir: string
   private readonly dirCopias: string
   private readonly emitir: (canal: 'cambio' | 'evento' | 'quitada', dato: unknown) => void
@@ -869,7 +873,8 @@ export class Taller {
     await r.sesion?.cancelar().catch(() => undefined)
   }
 
-  async descartar(id: string): Promise<void> {
+  /** `sinCulpa`: descartarla no es un «no» a su IA (uno de varios futuros que también pasó, o que se cortó a medias). */
+  async descartar(id: string, o: { sinCulpa?: boolean } = {}): Promise<void> {
     const r = this.registro(id)
     await this.parar(id)
     r.descartada = true   // antes de cerrar: que el cierre de la sesión no se lea como un fallo
@@ -885,7 +890,7 @@ export class Taller {
     }
     if (r.temporizador) clearTimeout(r.temporizador)
     // El consejo revisa el trabajo de otra tarea: descartar a un revisor no es un «no» al motor.
-    if (!r.tarea.aplicada && r.tarea.turnos > 0 && !esDelConsejo(r.tarea.arena)) this.veredicto(r, false)
+    if (!r.tarea.aplicada && r.tarea.turnos > 0 && !esDelConsejo(r.tarea.arena)) this.veredicto(r, false, o.sinCulpa === true)
     await rm(this.archivoEventos(id), { force: true })
     await rm(this.archivoParche(id), { force: true })
     await rm(this.archivoTestigo(id), { force: true })
@@ -1174,6 +1179,53 @@ export class Taller {
     // el plan rinde cuentas una vez, con su primer encargo: lo que pidas después ya no es lo que se planeó
     if (t.plan && !t.contraste) t.contraste = contrastar(t.plan, resultadoDe(t, this.ahora()))
     try { mkdirSync(this.dir, { recursive: true }); appendFileSync(join(this.dir, 'resultados.jsonl'), JSON.stringify(resultadoDe(t, this.ahora())) + '\n') } catch { /* el disco no para nada */ }
+    // uno de varios futuros pasó la comprobación: si así se pidió, las demás paran (lo que les queda no te da nada nuevo)
+    if (t.arena && this.pararAlComprobar.has(t.arena) && comprobado(resultadoDe(t, this.ahora()))) {
+      this.pararAlComprobar.delete(t.arena)
+      for (const o of this.registros.values()) {
+        if (o.tarea.arena !== t.arena || o.tarea.id === t.id || !ACTIVAS.includes(o.tarea.estado)) continue
+        o.tarea.apartada = true
+        void this.parar(o.tarea.id).catch(() => undefined)
+      }
+    }
+  }
+
+  /** Varios futuros (futuros.ts): el mismo encargo a varias IAs a la vez, cada una en su copia y con la arena
+   *  `futuros:<id>`. Con `pararAlComprobar`, la primera que pasa la comprobación para a las demás. */
+  futuros(p: { texto: string; carpeta: string | null; candidatos: { motor: MotorElegido; config?: Record<string, string> }[]; acceso?: Acceso; pararAlComprobar?: boolean }): { arena: string; tareas: Tarea[] } {
+    if (p.candidatos.length < 2) throw new Error('Para varios futuros hacen falta al menos dos IAs.')
+    let arena = `futuros:${nuevoId()}`
+    while ([...this.registros.values()].some((r) => r.tarea.arena === arena)) arena = `futuros:${nuevoId()}`
+    if (p.pararAlComprobar) this.pararAlComprobar.add(arena)
+    const tareas = p.candidatos.map((c) => this.crear({ motor: c.motor, carpeta: p.carpeta, texto: p.texto, arena,
+      ...(c.config ? { config: c.config } : {}), ...(p.acceso ? { acceso: p.acceso } : {}) }))
+    return { arena, tareas }
+  }
+
+  /** Cómo van los futuros de una arena, de mejor a peor, y cuál va arriba (futuros.ts → clasificarFuturos). */
+  estadoFuturos(arena: string, precio?: Precio): Futuros {
+    return clasificarFuturos(arena, [...this.registros.values()].filter((r) => !r.descartada).map((r) => r.tarea), this.ahora(), precio)
+  }
+
+  /** Te quedas con un futuro: se aplica a tu carpeta si cambió algo (en una carpeta nueva, o si solo contestó, se queda
+   *  como está) y las demás se descartan. Descartar la que también pasó, o la que se cortó a medias, no es un «no» a su IA. */
+  async quedarseCon(arena: string, id: string): Promise<{ ok: true; aplicada: boolean; ficheros: number; descartadas: number } | Fallo> {
+    const r = this.registros.get(id)
+    if (!r || r.descartada || !arena.startsWith('futuros:') || r.tarea.arena !== arena) return { ok: false, error: 'Ese futuro no es de esta tarea.' }
+    if (ACTIVAS.includes(r.tarea.estado)) return { ok: false, error: 'Espera a que termine.' }
+    let aplicada = false, ficheros = 0
+    if (r.tarea.carpeta !== null && (r.tarea.cambios?.ficheros ?? 0) > 0 && r.tarea.aplicada?.modo !== 'carpeta') {
+      const a = await this.aplicar(id)
+      if (!a.ok) return a
+      aplicada = true; ficheros = a.ficheros
+    }
+    this.pararAlComprobar.delete(arena)
+    const otras = [...this.registros.values()].filter((x) => x.tarea.arena === arena && x.tarea.id !== id && !x.descartada)
+    for (const o of otras) {
+      const sinCulpa = ACTIVAS.includes(o.tarea.estado) || o.tarea.apartada === true || comprobado(resultadoDe(o.tarea, this.ahora()))
+      await this.descartar(o.tarea.id, { sinCulpa })
+    }
+    return { ok: true, aplicada, ficheros, descartadas: otras.length }
   }
 
   /** El plan de vuelo de una tarea que se creó sin él: se calcula aparte y llega enseguida. Solo antes de que acabe su
