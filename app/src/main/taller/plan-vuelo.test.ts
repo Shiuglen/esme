@@ -56,6 +56,34 @@ describe('quién: con las mismas reglas que deciden de verdad', () => {
   })
 })
 
+// 13-nov: quien hará el trabajo se lee como proveedor y modelo («Claude · Opus»), nunca el programa ni el id crudo
+describe('quién, en palabras de persona', () => {
+  const CRUDOS: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [{ id: 'default', nombre: 'Default (recommended)' },
+    { id: 'claude-haiku-4-5-20251001', nombre: 'claude-haiku-4-5-20251001' }, { id: 'claude-sonnet-4-5', nombre: 'claude-sonnet-4-5' }, { id: 'claude-opus-4-1-20250805', nombre: 'claude-opus-4-1-20250805' }] }
+  it('«Claude · Haiku», y sube a «Sonnet», con el binario oficial por debajo', () => {
+    const p = planDeVuelo(entrada({ motor: { id: 'claude-code', nombre: 'Claude Code' } }))
+    expect(p.quien.nombre).toBe('Claude · Haiku')
+    expect(planDeVuelo(entrada({ config: { model: 'opus' } })).quien.nombre).toBe('Claude · Opus')
+  })
+  it('un id crudo se lee como su nombre, también el peldaño al que sube', () => {
+    const p = planDeVuelo(entrada({ opcionModelo: CRUDOS }))
+    expect(p.quien).toMatchObject({ nombre: 'Claude · Haiku 4.5', modelo: 'claude-haiku-4-5-20251001', escalera: { siguiente: 'Sonnet 4.5' } })
+    expect(planDeVuelo(entrada({ opcionModelo: CRUDOS, config: { model: 'claude-opus-4-1-20250805' } })).quien.nombre).toBe('Claude · Opus 4.1')
+    expect(p.frase).toMatch(/^Haiku 4\.5 con tu suscripción de Claude · /)
+  })
+  it('sin modelo propio, el proveedor con su forma de pago', () => {
+    const p = planDeVuelo(entrada({ texto: '¿Qué hace este módulo?', motor: { id: 'claude-code', nombre: 'Claude Code' } }))
+    expect(p.quien.nombre).toBe('Claude · tu suscripción')
+    expect(p.quien.nombre + p.frase).not.toContain('Claude Code')
+  })
+  it('con tu clave: el proveedor sale del modelo, «OpenRouter · DeepSeek V3», no «Tus claves»', () => {
+    const esme: OpcionConfig = { id: 'model', nombre: 'Modelo', actual: 'openrouter/deepseek/deepseek-chat-v3', valores: [{ id: 'openrouter/deepseek/deepseek-chat-v3', nombre: 'DeepSeek V3 · OpenRouter' }] }
+    const p = planDeVuelo(entrada({ motor: { id: 'esme', nombre: 'Esme' }, opcionModelo: esme, texto: '¿Qué hace este módulo?' }))
+    expect(p.quien).toMatchObject({ nombre: 'OpenRouter · DeepSeek V3', proveedor: 'clave:openrouter', etiqueta: 'OpenRouter · tu clave', forma: 'clave' })
+    expect(p.frase).toMatch(/^DeepSeek V3 con tu clave de OpenRouter · /)
+  })
+})
+
 describe('cuánto tardará y cuánto costará', () => {
   it('sin nada parecido, un supuesto que lo dice, con el precio del nivel del modelo', () => {
     const p = planDeVuelo(entrada())
@@ -147,6 +175,13 @@ describe('el plan frente a lo que pasó', () => {
   it('si no se comprobó, no cumplió lo prometido', () => {
     expect(contrastar(p, res({ estado: 'sin-pruebas' })).comprobacion.cumplio).toBe(false)
     expect(contrastar(p, res({ estado: 'falla' })).frase).toContain('sigue fallando')
+  })
+  it('quien lo hizo se dice por su proveedor o su modelo, nunca por el programa', () => {
+    const sin = planDeVuelo(entrada({ texto: '¿Qué hace esto?', motor: { id: 'claude-code', nombre: 'Claude Code' } }))
+    const c = contrastar(sin, res({ motor: 'claude-code', motorNombre: 'Claude Code', modelo: null, estado: 'sin-pruebas' }))
+    expect(c.quien).toEqual({ plan: 'Claude', real: 'Claude', igual: true })
+    expect(c.frase).not.toContain('Claude Code')
+    expect(contrastar(sin, res({ motor: 'gemini', motorNombre: 'Gemini CLI', modelo: 'gemini-2.5-pro' })).quien).toEqual({ plan: 'Claude', real: 'Gemini 2.5 Pro', igual: false })
   })
   it('sin tiempo medido, no se inventa', () => {
     const c = contrastar(p, res({ ms: null, coste: null }))
