@@ -15,8 +15,8 @@ export type EstadoFondo = {
   resumen: string
   pendiente: { trabajando: number; teNecesitan: number; programados: number; proxima: number | null }
   teNecesitan: TeNecesita[]
-  /** lo que pasó al volver esta vez: lo que siguió solo y lo que te espera (null hasta que se decide) */
-  alVolver: { retomadas: { id: string; titulo: string }[]; esperan: { id: string; titulo: string; motivo: string }[] } | null
+  /** lo que pasó al arrancar esta vez (y cuándo): lo que siguió solo y lo que te espera (null hasta que se decide) */
+  alVolver: { cuando: number; retomadas: { id: string; titulo: string }[]; esperan: { id: string; titulo: string; motivo: string }[] } | null
 }
 
 export type DepsFondo = {
@@ -59,7 +59,7 @@ export class Fondo {
       try { await this.d.retomar(x.id); hechas.retomar.push(x) }
       catch (e) { hechas.dejar.push({ ...x, motivo: e instanceof Error ? e.message : String(e) }) }
     }
-    this.alVolver = { retomadas: hechas.retomar, esperan: hechas.dejar }
+    this.alVolver = { cuando: this.ahora(), retomadas: hechas.retomar, esperan: hechas.dejar }
     for (const a of avisosAlVolver(hechas)) this.avisar(a)
     this.actualizar()
     return hechas
