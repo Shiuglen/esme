@@ -15,7 +15,7 @@ export type Version = {
   id: string; producto: Producto; canal: Canal; version: string; serie: number; manifiesto: string; firma: string; notas: string
   estado: Estado; porcentaje: number; autor: string | null; creada_en: number; publicada_en: number | null
 }
-export type Fichero = { version_id: string; nombre: string; sistema: Sistema; sha512: string; tamano: number; recibido: number }
+export type Fichero = { version_id: string; nombre: string; sistema: Sistema; sha512: string; tamano: number; recibido: number; sha256: string | null }
 type Fallo = { ok: false; motivo: string; http: 400 | 404 | 409 }
 
 export const porIdVersion = (ctx: Ctx, id: string) => uno<Version>(ctx.db, 'select * from versiones where id = ?', id)
@@ -42,8 +42,9 @@ export function recibirVersion(ctx: Ctx, d: { manifiesto?: unknown; firma?: unkn
     const id = nuevoId('v')
     ejecutar(ctx.db, `insert into versiones (id, producto, canal, version, serie, manifiesto, firma, notas, estado, autor, creada_en) values (?, ?, ?, ?, ?, ?, ?, ?, 'subiendo', ?, ?)`,
       id, m.producto, m.canal, m.version, m.serie, String(d.manifiesto), String(d.firma), notas, autor, ctx.ahora())
-    for (const f of m.ficheros) ejecutar(ctx.db, 'insert into ficheros (version_id, nombre, sistema, sha512, tamano, recibido) values (?, ?, ?, ?, ?, ?)',
-      id, f.nombre, f.sistema, f.sha512, f.tamano, ctx.almacen.tiene(f.sha512) && ctx.almacen.tamano(f.sha512) === f.tamano ? 1 : 0)
+    for (const f of m.ficheros) ejecutar(ctx.db, `insert into ficheros (version_id, nombre, sistema, sha512, tamano, recibido, sha256)
+      values (?, ?, ?, ?, ?, ?, (select sha256 from ficheros where sha512 = ? and sha256 is not null limit 1))`,
+      id, f.nombre, f.sistema, f.sha512, f.tamano, ctx.almacen.tiene(f.sha512) && ctx.almacen.tamano(f.sha512) === f.tamano ? 1 : 0, f.sha512)
     anotar(ctx, 'version_recibida', { actor: autor, datos: { producto: m.producto, canal: m.canal, version: m.version } })
     completarSiToca(ctx, id)
     return { ok: true as const, id, faltan: faltan(ctx, id), nueva: true }
@@ -66,8 +67,20 @@ export async function recibirFichero(ctx: Ctx, id: string, nombre: string, cuerp
     }
     ejecutar(ctx.db, 'update ficheros set recibido = 1 where version_id = ? and nombre = ?', id, nombre)
     completarSiToca(ctx, id)
+    // El SHA-256 para la página de descargas, ahora que el fichero está en disco. Si falla, se calcula al verla.
+    await sha256De(ctx, f).catch(() => null)
   }
   return { ok: true, faltan: faltan(ctx, id) }
+}
+
+/** El SHA-256 de un fichero recibido: el guardado o, si es de antes de guardarlo, calculado una vez y apuntado en
+ *  todas las versiones que comparten ese fichero (una ascendida de beta a estable). */
+export async function sha256De(ctx: Ctx, f: Fichero): Promise<string | null> {
+  if (f.sha256) return f.sha256
+  if (!ctx.almacen.tiene(f.sha512)) return null
+  const hex = await ctx.almacen.sha256(f.sha512)
+  ejecutar(ctx.db, 'update ficheros set sha256 = ? where sha512 = ?', hex, f.sha512)
+  return hex
 }
 
 /** Abre (o mueve) la tirada: 1-99 % sale poco a poco, 100 % es completa. */

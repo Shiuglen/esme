@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import type { Ctx } from '../../contexto.ts'
 import { canalesDe, puedeVer } from '../../cuentas/usuarios.ts'
 import { uno } from '../../db/base.ts'
-import { ficherosDe, manifiestoDe, ultimaCompleta, type Version } from '../../versiones/versiones.ts'
+import { ficherosDe, manifiestoDe, sha256De, ultimaCompleta, type Version } from '../../versiones/versiones.ts'
 import type { Entorno } from '../http.ts'
 import { servirFichero } from '../servir.ts'
 import * as v from '../vistas/descargas.ts'
@@ -16,15 +16,19 @@ export function rutasDescargas(ctx: Ctx) {
     return ctx.config.establePublico ? [{ producto: 'esme' as const, canal: 'estable' as const }] : null
   }
 
-  r.get('/descargas', (c) => {
+  r.get('/descargas', async (c) => {
     const canales = visibles(c)
     if (!canales) return c.redirect('/entrar?siguiente=%2Fdescargas', 303)
     return c.html(v.descargas({
       usuario: c.get('yo')?.usuario ?? null,
-      canales: canales.map(({ producto, canal }) => {
+      firmados: ctx.config.firmados,
+      canales: await Promise.all(canales.map(async ({ producto, canal }) => {
         const version = ultimaCompleta(ctx, producto, canal)
-        return { producto, canal, version, ficheros: version ? ficherosDe(ctx, version.id) : [], manifiesto: version ? manifiestoDe(version) : null }
-      }),
+        const ficheros = version ? ficherosDe(ctx, version.id) : []
+        // El SHA-256 de lo que se enseña: guardado al recibirlo o, en una versión de antes, calculado ahora una vez.
+        for (const f of ficheros) if (f.recibido && !f.sha256) f.sha256 = await sha256De(ctx, f).catch(() => null)
+        return { producto, canal, version, ficheros, manifiesto: version ? manifiestoDe(version) : null }
+      })),
     }))
   })
 
