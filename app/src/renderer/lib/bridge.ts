@@ -44,6 +44,10 @@ export type PedidoEsfuerzo = { texto: string; carpeta: string | null; motor?: st
 export type NivelVisto = { id: EleccionEsfuerzo; nombre: string; frase: string; perfil: Perfil | null }
 export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
+import type { EstadoFondo } from '../../main/fondo/servicio'
+import type { PreferenciasFondo } from '../../main/fondo/preferencias'
+export type { EstadoFondo, PreferenciasFondo }
+export type ResultadoFondo = { ok: true; estado: EstadoFondo } | { ok: false; error: string }
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
@@ -202,6 +206,7 @@ type ElectronApi = ApiFaro & {
     busqueda(): Promise<{ brave: boolean; searxng: string }>; ponerBusqueda(o: { brave?: string; searxng?: string }): Promise<ResultadoTaller>
   }
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
+  fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }
@@ -276,7 +281,7 @@ type ElectronApi = ApiFaro & {
     onClaude(fn: (p: ProgresoClaude) => void): () => void
     /** `plan`: el id de un plan de vuelo que diste para este mismo encargo; sin él, Esme hace uno por su cuenta. */
     crear(p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string; plan?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>
-    etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     olvidarAprendido(id: string, memoria: string): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
+    etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     olvidarAprendido(id: string, memoria: string): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; retomar(id: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
     relevarA(id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>; responder(id: string, opcion: string): Promise<ResultadoTaller>
     parlamentar(p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento>
     vistaPrevia(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>; cerrarVista(id: string): Promise<ResultadoTaller>
@@ -439,6 +444,12 @@ export const bridge = {
   ajustes: {
     alCerrar: async (): Promise<AlCerrar> => (isElectron() ? window.daimon!.ajustes.alCerrar() : 'auto'),
     ponerAlCerrar: async (v: AlCerrar): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.ajustes.ponerAlCerrar(v) : { ok: false, error: 'Solo en la app.' }),
+  },
+  // Esme sin ti: lo que hace con la ventana cerrada, qué te necesita y qué siguió solo al volver (null fuera de la app)
+  fondo: {
+    estado: async (): Promise<EstadoFondo | null> => (isElectron() ? window.daimon!.fondo.estado() : null),
+    ajustar: async (c: Partial<PreferenciasFondo>): Promise<ResultadoFondo> => (isElectron() ? window.daimon!.fondo.ajustar(c) : { ok: false, error: 'Solo en la app.' }),
+    onCambio: (fn: (e: EstadoFondo) => void): (() => void) => (isElectron() ? window.daimon!.fondo.onCambio(fn) : () => {}),
   },
   presion: {
     ahora: async (): Promise<PresionVista> => (isElectron() ? window.daimon!.presion.ahora() : { ts: 0, procesos: [], totalMB: 0, libresMB: 0, swapUsadaMB: 0, swapLibreMB: 0, texto: '' }),
@@ -674,6 +685,7 @@ export const bridge = {
     etiquetar: async (id: string, etiquetas: string[]): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.etiquetar(id, etiquetas) : SOLO_ESCRITORIO),
     olvidarAprendido: async (id: string, memoria: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.olvidarAprendido(id, memoria) : SOLO_ESCRITORIO),
     seguir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.seguir(id, texto) : SOLO_ESCRITORIO),
+    retomar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.retomar(id) : SOLO_ESCRITORIO),
     corregir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.corregir(id, texto) : SOLO_ESCRITORIO),
     relevarA: async (id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.relevarA(id, motor, modelo) : SOLO_ESCRITORIO),

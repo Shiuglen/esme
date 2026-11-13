@@ -39,6 +39,8 @@ export type EventoMotor =
   | { tipo: 'recibo'; estado: 'verificado' | 'falla' | 'sin-pruebas' | 'texto' | 'sin-cambios'; frase: string; prueba?: string }
   // la escalera de modelos (taller/escalera.ts; solo el Taller): por qué modelo empezó la tarea, o a cuál subió y por qué
   | { tipo: 'escalera'; accion: 'empezar' | 'subir' | 'tope' | 'sin-subir'; modelo: string; texto: string }
+  // la tarea se cortó (Esme se cerró, se cayó o el ordenador se apagó) y se retomó donde iba (taller.retomar; solo el Taller)
+  | { tipo: 'retomada'; por: 'cierre' | 'apagado' | 'caida'; texto: string }
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>
   config?: Record<string, string>   // id de opción → valor deseado; se aplica antes de cada pregunta
