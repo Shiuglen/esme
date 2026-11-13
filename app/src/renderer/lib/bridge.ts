@@ -22,6 +22,7 @@ import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 import type { CurvaCoste } from '../../main/taller/curva-coste'
 import { CURVA_COSTE_VACIA } from '../../main/taller/curva-coste-vacia'
 import type { Resultado } from '../../main/taller/resultados'
+import type { Contraste, PlanVuelo } from '../../main/taller/plan-vuelo'
 import type { Rol } from '../../main/taller/roles'
 import type { Plantilla, NuevaPlantilla } from '../../main/taller/plantillas'
 import type { FinParlamento } from '../../main/taller/parlamento'
@@ -30,7 +31,7 @@ export type { Rol }
 export type { Plantilla, NuevaPlantilla }
 export type { EstadoCuenta }
 export type ResultadoParlamento = FinParlamento | { ok: false; error: string }
-export type { Curva, CurvaCoste, Resultado }
+export type { Contraste, Curva, CurvaCoste, PlanVuelo, Resultado }
 export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
@@ -263,7 +264,8 @@ type ElectronApi = ApiFaro & {
     instalarMotor(id: string): Promise<InstalarMotor>; onInstalacion(fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): () => void
     claudeEstado(): Promise<EstadoClaude>; claudeInstalar(): Promise<ResultadoTaller>; claudeEntrar(): Promise<ResultadoTaller>
     onClaude(fn: (p: ProgresoClaude) => void): () => void
-    crear(p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>
+    /** `plan`: el id de un plan de vuelo que diste para este mismo encargo; sin él, Esme hace uno por su cuenta. */
+    crear(p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string; plan?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>
     etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     olvidarAprendido(id: string, memoria: string): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
     relevarA(id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>; responder(id: string, opcion: string): Promise<ResultadoTaller>
     parlamentar(p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento>
@@ -283,6 +285,9 @@ type ElectronApi = ApiFaro & {
     resultados(): Promise<Resultado[]>
     /** La curva que baja: el coste por resultado comprobado de cada tipo de tarea, por día o por semana. */
     curvaCoste(): Promise<CurvaCoste>
+    /** El plan de vuelo antes de encargar: quién la hará (sin `motor`, el que elegiría Esme), cuánto tardará y costará, con
+     *  qué confianza, y cómo se comprobará. Al acabar, la tarea lleva `contraste`: el plan frente a lo que pasó. */
+    planDeVuelo(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string> }): Promise<{ ok: true; plan: PlanVuelo } | { ok: false; error: string }>
     roles(): Promise<Rol[]>
     parar(id: string): Promise<ResultadoTaller>; descartar(id: string): Promise<ResultadoTaller>
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
@@ -634,7 +639,7 @@ export const bridge = {
     onClaude: (fn: (p: ProgresoClaude) => void): (() => void) => (isElectron() ? window.daimon!.taller.onClaude(fn) : () => {}),
     lista: async (): Promise<TareaTaller[]> => (isElectron() ? window.daimon!.taller.lista() : []),
     eventos: async (id: string): Promise<EventoTaller[]> => (isElectron() ? window.daimon!.taller.eventos(id) : []),
-    crear: async (p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; objetivo?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
+    crear: async (p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; objetivo?: string; plan?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.crear(p) : SOLO_ESCRITORIO),
     etiquetar: async (id: string, etiquetas: string[]): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.etiquetar(id, etiquetas) : SOLO_ESCRITORIO),
     olvidarAprendido: async (id: string, memoria: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.olvidarAprendido(id, memoria) : SOLO_ESCRITORIO),
@@ -663,6 +668,8 @@ export const bridge = {
     curva: async (): Promise<Curva> => (isElectron() ? window.daimon!.taller.curva() : CURVA_VACIA),
     resultados: async (): Promise<Resultado[]> => (isElectron() ? window.daimon!.taller.resultados() : []),
     curvaCoste: async (): Promise<CurvaCoste> => (isElectron() ? window.daimon!.taller.curvaCoste() : CURVA_COSTE_VACIA),
+    planDeVuelo: async (p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string> }): Promise<{ ok: true; plan: PlanVuelo } | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.taller.planDeVuelo(p) : SOLO_ESCRITORIO),
     roles: async (): Promise<Rol[]> => (isElectron() ? window.daimon!.taller.roles() : []),
     parar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.parar(id) : SOLO_ESCRITORIO),
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
