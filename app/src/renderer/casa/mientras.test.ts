@@ -1,7 +1,7 @@
 // «Mientras no estabas»: lo que pasó sin ti, contado al volver.
 import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
-import { AUSENCIA_QUE_SE_CUENTA_MS, irse, leida, MAX_TRAMOS, mientrasNoEstabas, presenciaDe, volver, vueltaDe } from './mientras'
+import { AUSENCIA_QUE_SE_CUENTA_MS, horaDicha, irse, leida, MAX_TRAMOS, mientrasNoEstabas, presenciaDe, volver, vueltaDe } from './mientras'
 
 const t = (id: string, o: Partial<TareaTaller> = {}): TareaTaller => ({
   id, titulo: `Tarea ${id}`, texto: 'hola', motor: 'claude-code', motorNombre: 'Claude Code', carpeta: null, estado: 'lista',
@@ -20,11 +20,11 @@ describe('mientras no estabas', () => {
     expect(mientrasNoEstabas(acabo, AHORA - AUSENCIA_QUE_SE_CUENTA_MS, AHORA)).not.toBeNull()
   })
 
-  it('cuenta lo que acabó desde que saliste, lo último primero, con su prueba y quién lo hizo', () => {
+  it('cuenta lo que acabó desde que saliste, con su prueba y quién lo hizo: delante lo que falla y luego lo último', () => {
     const v = mientrasNoEstabas([
       t('antes', { fin: SALI - MIN }),
       t('ok', { fin: SALI + 10 * MIN, recibo: recibo('verificado') }),
-      t('mal', { fin: SALI + 50 * MIN, recibo: recibo('falla') }),
+      t('mal', { fin: SALI + 5 * MIN, recibo: recibo('falla') }),
       t('sin', { fin: SALI + 30 * MIN }),
     ], SALI, AHORA)!
     expect(v.fuera).toBe(2 * H)
@@ -105,6 +105,15 @@ describe('mientras no estabas', () => {
     // si ya no trabaja nada, la nota es toda la frase y no se dice dos veces
     const w = mientrasNoEstabas([t('r1', { estado: 'parada' })], SALI, AHORA, arranque)!
     expect([w.frase, w.nota]).toEqual(['Una se cortó a medias y siguió sola donde iba.', null])
+  })
+})
+
+describe('la hora de cada cosa', () => {
+  it('hoy, solo la hora; ayer y antes, con su día', () => {
+    expect(horaDicha(new Date(2026, 10, 13, 15, 5).getTime(), AHORA)).toBe('15:05')
+    expect(horaDicha(new Date(2026, 10, 13, 0, 0).getTime(), AHORA)).toBe('0:00')
+    expect(horaDicha(new Date(2026, 10, 12, 23, 59).getTime(), AHORA)).toBe('ayer, 23:59')
+    expect(horaDicha(new Date(2026, 10, 11, 9, 5).getTime(), AHORA)).toBe('el 11, 9:05')
   })
 })
 
