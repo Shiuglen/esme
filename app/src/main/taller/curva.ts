@@ -5,6 +5,7 @@
 // Con eso se sabe si el equipo está mejorando o empeorando, motor a motor y día a día: la línea que
 // sube o baja cada noche. Antes esto era una creencia; ahora es un número.
 import type { Tarea, Veredicto } from './taller'
+import { esDelConsejo, veredictosEfectivos } from './veredictos'
 import { cuentaComoFallo } from './fallos'
 
 export type CurvaDia = { dia: string; positivos: number; negativos: number; aciertos: number }
@@ -54,7 +55,14 @@ const redondea = (n: number, d = 3) => Math.round(n * 10 ** d) / 10 ** d
 
 /** La curva, calculada de lo que ya está en disco. */
 export function curvaDe(datos: { tareas: Tarea[]; veredictos: Veredicto[]; fallos: string[] }): Curva {
-  const { tareas, veredictos } = datos
+  const { tareas } = datos
+  // Cada veredicto dice su tarea. No se adivina por la hora: un veredicto llega al aplicar o descartar, siempre
+  // después de que la tarea acabe, así que una ventana de tiempo sólo encontraba tareas ajenas aún abiertas.
+  const porId = new Map<string, Tarea>()
+  for (const t of tareas) if (!porId.has(t.id)) porId.set(t.id, t)
+  const tareaDelVeredicto = (v: Veredicto): Tarea | undefined => (v.tarea ? porId.get(v.tarea) : undefined)
+  // Uno por tarea, sin lo retirado ni el consejo (también el consejo de antes, que aún no llevaba su arena).
+  const veredictos = veredictosEfectivos(datos.veredictos).filter((v) => !esDelConsejo(tareaDelVeredicto(v)?.arena))
 
   // 1. La curva: aciertos por día. La etiqueta es del creador (aplicar = sí, descartar = no).
   const porDia = new Map<string, { positivos: number; negativos: number }>()
@@ -67,12 +75,20 @@ export function curvaDe(datos: { tareas: Tarea[]; veredictos: Veredicto[]; fallo
   // 2. Por motor: quién termina más, quién falla más, quién cuesta más.
   const motores = new Map<string, CurvaMotor>()
   const motorDe = (t: Tarea) => t.motor || 'desconocido'
-  for (const t of tareas) {
-    const m = motores.get(motorDe(t)) ?? {
-      motor: motorDe(t), tareas: 0, terminadas: 0, error: 0, parada: 0, trabajando: 0,
-      herramientas: 0, tokens: 0, coste: 0, ficheros: 0, veredictos: 0, aciertos: 0, fallos: 0,
-      aciertosPorTarea: 0, herramientasPorTarea: 0, tokensPorTarea: 0, costePorTarea: 0,
+  const cajaMotor = (motor: string): CurvaMotor => {
+    let m = motores.get(motor)
+    if (!m) {
+      m = {
+        motor, tareas: 0, terminadas: 0, error: 0, parada: 0, trabajando: 0,
+        herramientas: 0, tokens: 0, coste: 0, ficheros: 0, veredictos: 0, aciertos: 0, fallos: 0,
+        aciertosPorTarea: 0, herramientasPorTarea: 0, tokensPorTarea: 0, costePorTarea: 0,
+      }
+      motores.set(motor, m)
     }
+    return m
+  }
+  for (const t of tareas) {
+    const m = cajaMotor(motorDe(t))
     m.tareas++
     const estado = t.estado || 'lista'
     if (estado === 'lista') m.terminadas++
@@ -83,33 +99,13 @@ export function curvaDe(datos: { tareas: Tarea[]; veredictos: Veredicto[]; fallo
     m.tokens += (t.uso?.entrada || 0) + (t.uso?.salida || 0)
     m.coste += t.uso?.coste?.cantidad || 0
     m.ficheros += t.cambios?.ficheros || 0
-    motores.set(motorDe(t), m)
   }
-  // Cada veredicto dice qué tarea fue: así se sabe qué motor deliveró y cuánto costó.
-  const ventanas = new Map<string, Tarea[]>()
-  for (const t of tareas) {
-    const lista = ventanas.get(t.id) ?? []
-    lista.push(t)
-    ventanas.set(t.id, lista)
-  }
-  const tareaDelVeredicto = (v: Veredicto): Tarea | undefined => {
-    if (v.tarea) {
-      const directa = ventanas.get(v.tarea)?.[0]
-      if (directa) return directa
-    }
-    for (const lista of ventanas.values()) {
-      const t = lista.find((x) => (x.inicio || 0) <= v.ts && v.ts <= (x.fin ?? Infinity))
-      if (t) return t
-    }
-    return undefined
-  }
+  // Si la tarea ya no está (descartar la borra), el veredicto sigue siendo del motor que lo apuntó.
   const conVeredicto = new Set<string>()
   for (const v of veredictos) {
     const t = tareaDelVeredicto(v)
-    if (!t) continue
-    const m = motores.get(motorDe(t))
-    if (!m) continue
-    conVeredicto.add(t.id)
+    const m = cajaMotor(t ? motorDe(t) : v.motor || 'desconocido')
+    if (t) conVeredicto.add(t.id)
     m.veredictos++
     if (v.exito) m.aciertos++
   }
@@ -151,8 +147,9 @@ export function curvaDe(datos: { tareas: Tarea[]; veredictos: Veredicto[]; fallo
   }
   for (const v of veredictos) {
     const t = tareaDelVeredicto(v)
-    if (!t) continue
-    const g = cajaGrupo(t.arena ? 'arena' : 'solas')
+    // Sin la tarea, lo dice el veredicto; uno de antes, sin la clave `arena`, no se sabe y no se cuenta.
+    if (!t && !('arena' in v)) continue
+    const g = cajaGrupo((t ? t.arena : v.arena) ? 'arena' : 'solas')
     g.veredictos++
     if (v.exito) g.aciertos++
   }
