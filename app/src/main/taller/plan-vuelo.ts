@@ -19,7 +19,7 @@ import type { ModeloCatalogo } from '../catalogo/modelsdev'
 import { avisoDeInicio, empezar, nivelPorNombre, peldanosDe, pideCambio, type Historial, type Nivel } from './escalera'
 import { NOMBRE_TIPO, peso, tipoDeTarea, type Estimacion, type EstadoResultado, type PlanEnResultado, type Resultado, type TipoTarea } from './resultados'
 export type { Estimacion, PlanEnResultado }
-import { fichas as fmtFichas, usd } from './curva-coste'
+import { fichas as fmtFichas, rangoCoste, rangoTiempo, usd } from './formato'
 
 /** medida: tareas como esta con este modelo; parecida: del mismo tipo o del mismo modelo; supuesto: aún no hay nada. */
 export type Confianza = 'medida' | 'parecida' | 'supuesto'
@@ -162,18 +162,7 @@ const minutos = (ms: number): string => {
   const m = ms / 60_000
   return m < 1 ? 'menos de 1 min' : `${Math.round(m)} min`
 }
-/** «1–3 min», «unos 2 min», «menos de 1 min». */
-export function rangoTiempo(e: Estimacion): string {
-  if (e.hi < 60_000) return 'menos de 1 min'
-  const lo = Math.max(1, Math.round(e.lo / 60_000)), hi = Math.max(1, Math.round(e.hi / 60_000))
-  return lo === hi ? `unos ${hi} min` : `${lo}–${hi} min`
-}
-/** «0,02–0,05 $», «menos de 1 céntimo». */
-export function rangoCoste(e: Estimacion): string {
-  if (e.hi < 0.005) return 'menos de 1 céntimo'
-  const a = usd(e.lo), b = usd(e.hi)
-  return a === b ? b : e.lo < 0.005 ? `hasta ${b}` : `${a.replace(' $', '')}–${b}`
-}
+export { rangoCoste, rangoTiempo }
 
 function comprobacionDe(o: EntradaPlan, tipo: TipoTarea, cambio: boolean): PlanVuelo['comprobacion'] {
   if (cambio && o.comprobar) {
