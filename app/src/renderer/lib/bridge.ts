@@ -51,6 +51,7 @@ export type NivelVisto = { id: EleccionEsfuerzo; nombre: string; frase: string; 
 export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { EstadoFondo } from '../../main/fondo/servicio'
+import type { ApiCapacidades } from '../../main/capacidades/tipos'
 import type { PreferenciasFondo } from '../../main/fondo/preferencias'
 import type { ApiPuerta } from '../../main/puerta/tipos'
 export type { EstadoFondo, PreferenciasFondo }
@@ -223,6 +224,7 @@ type ElectronApi = ApiFaro & {
     busqueda(): Promise<{ brave: boolean; searxng: string }>; ponerBusqueda(o: { brave?: string; searxng?: string }): Promise<ResultadoTaller>
   }
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
+  capacidades: ApiCapacidades
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
   investigar: ApiInvestigar
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
