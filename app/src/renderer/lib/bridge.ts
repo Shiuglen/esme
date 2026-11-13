@@ -20,6 +20,7 @@ export type { VistaModulo, ModuloPublicado }
 import type { Producto } from '../../main/tienda/catalogo'
 import type { Tarea as TareaTaller, Veredicto as VeredictoTaller, ConsejoTarea, PosturaConsejo, EventoGuardado as EventoTaller } from '../../main/taller/taller'
 import type { Traza as TrazaTarea } from '../../main/taller/traza'
+import type { Pelicula } from '../../main/taller/pelicula'
 import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 // del proceso principal, solo tipos o módulos sin Node (renderer/sin-node.test.ts)
 import type { CurvaCoste } from '../../main/taller/curva-coste'
@@ -301,7 +302,7 @@ type ElectronApi = ApiFaro & {
     aplicar(id: string, forzar?: boolean): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; consejo(id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }>;
     consejoPregunta(pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }>;
     sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }>;
-    traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
+    traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; pelicula(id: string): Promise<{ ok: true; pelicula: Pelicula } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
     puntos(id: string): Promise<{ ok: true; puntos: { sha: string; mensaje: string; turno: number | null }[] } | { ok: false; error: string }>
     deshacerTurno(id: string, sha: string): Promise<ResultadoTaller>
     deshacerUltimoTurno(id: string): Promise<{ ok: true; turno: number } | { ok: false; error: string }>
@@ -751,6 +752,7 @@ export const bridge = {
     sintesisConsejo: async (prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.sintesisConsejo(prompt) : SOLO_ESCRITORIO),
     consejoPregunta: async (pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejoPregunta(pregunta, carpeta, cuantos) : SOLO_ESCRITORIO),
     traza: async (id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.traza(id) : SOLO_ESCRITORIO),
+    pelicula: async (id: string): Promise<{ ok: true; pelicula: Pelicula } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.pelicula(id) : SOLO_ESCRITORIO),
     deshacer: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacer(id) : SOLO_ESCRITORIO),
     puntos: async (id: string) => (isElectron() ? window.daimon!.taller.puntos(id) : { ok: false as const, error: 'Sólo lectura' }),
     deshacerTurno: async (id: string, sha: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacerTurno(id, sha) : SOLO_ESCRITORIO),
