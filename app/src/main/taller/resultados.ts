@@ -169,6 +169,30 @@ export function encadenar(rs: readonly Resultado[]): Resultado[] {
   return out.sort((a, b) => a.fin - b.fin)
 }
 
+/** Para la curva: los futuros de una misma arena son una sola tarea a ojos de quien la encargó. Cuesta lo de todos,
+ *  tarda lo del más lento (trabajaron a la vez) y sale como el mejor; quién la hizo, el que te quedaste (o el de arriba). */
+export function juntarFuturos(rs: readonly Resultado[]): Resultado[] {
+  const grupos = new Map<string, Resultado[]>()
+  const out: Resultado[] = []
+  for (const r of rs) {
+    if (r.arena?.startsWith('futuros:')) grupos.set(r.arena, [...(grupos.get(r.arena) ?? []), r])
+    else out.push(r)
+  }
+  for (const [arena, g] of grupos) {
+    const mejor = g.find((r) => r.aplicada) ?? g.find(comprobado) ?? [...g].sort((a, b) => b.fin - a.fin)[0]
+    const suma = (f: (r: Resultado) => number) => g.reduce((s, r) => s + f(r), 0)
+    const costes = g.map((r) => r.coste), ms = g.map((r) => r.ms)
+    out.push({
+      ...mejor, tarea: arena, inicio: Math.min(...g.map((r) => r.inicio)), fin: Math.max(...g.map((r) => r.fin)),
+      turnos: suma((r) => r.turnos), ficheros: mejor.ficheros,
+      fichas: { entrada: suma((r) => r.fichas.entrada), salida: suma((r) => r.fichas.salida), cacheLectura: suma((r) => r.fichas.cacheLectura), cacheEscritura: suma((r) => r.fichas.cacheEscritura) },
+      coste: costes.every((c) => c !== null) ? costes.reduce((s, c) => s + (c ?? 0), 0) : null,
+      ms: ms.every((m) => m !== null) ? Math.max(...(ms as number[])) : null,
+    })
+  }
+  return out.sort((a, b) => a.fin - b.fin)
+}
+
 /** ¿Salió bien de forma demostrable? Lo demostró la consola, o lo diste por bueno tú al aplicarlo (y la consola no dijo
  *  que fallaba). Un escrito no tiene pruebas que correr: aplicarlo es su comprobación. */
 export const comprobado = (r: Pick<Resultado, 'estado' | 'aplicada'>): boolean =>

@@ -11,7 +11,7 @@
 // Dos unidades. En USD cuando se sabe lo que costó cada tarea de la línea (lo dijo el motor o está en el catálogo); si
 // falta una sola, en peso (fichas equivalentes, uso/registro.ts → pesoDe), que se sabe siempre y es la unidad en que
 // gasta su ventana quien trabaja con una suscripción. Puro: el libro lo lee quien llama.
-import { comprobado, costeUsd, encadenar, NOMBRE_TIPO, peso, type Precio, type Resultado, type TipoTarea } from './resultados'
+import { comprobado, costeUsd, encadenar, juntarFuturos, NOMBRE_TIPO, peso, type Precio, type Resultado, type TipoTarea } from './resultados'
 
 export type Paso = 'dia' | 'semana'
 export type Medida = {
@@ -120,9 +120,10 @@ function linea(tipo: TipoTarea | 'todas', rs: readonly Resultado[], paso: Paso, 
 }
 
 /** La curva de todo el libro: una línea con todas las tareas y una por tipo (las de más tareas primero). Una tarea que
- *  siguió otro motor por un relevo cuenta una vez, con lo que gastaron los dos (resultados.ts → encadenar). */
+ *  siguió otro motor por un relevo cuenta una vez, con lo que gastaron los dos (resultados.ts → encadenar), y unos
+ *  futuros, también (juntarFuturos): lo que cuesta un resultado comprobado incluye los intentos que no te quedaste. */
 export function curvaCosteDe(resultados: readonly Resultado[], o: { ahora: number; precio?: Precio }): CurvaCoste {
-  const rs = encadenar(resultados)
+  const rs = juntarFuturos(encadenar(resultados))
   const paso: Paso = rs.length && o.ahora - rs[0].fin > TRES_SEMANAS ? 'semana' : 'dia'
   const porTipo = new Map<TipoTarea, Resultado[]>()
   for (const r of rs) porTipo.set(r.tipo, [...(porTipo.get(r.tipo) ?? []), r])
