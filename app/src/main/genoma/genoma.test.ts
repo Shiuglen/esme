@@ -10,6 +10,12 @@ import { aprieto, gastoEsperado, HOLGURA, MINIMO, TURNO, ULTIMOS } from '../tall
 import { configConGenoma, memoriaDeConfig, PERFILES, perfilDe, razonamientoDeConfig } from '../esfuerzo/niveles'
 import { BUSCAR_CON_NOMBRE, FUERA_DE_LA_TAREA, HERRAMIENTAS_DE_TRABAJO, mochilaJusta } from '../motores/claude-cli'
 import { NOTA_COPIA, notaCopia } from '../taller/taller'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { LanguageModel } from 'ai'
+import { manosDe, herramientasDeCodigo } from '../motor-propio/herramientas'
+import { abrirSesionPropia, prepararPaso, sistemaDe, type Correr } from '../motor-propio/sesion'
 
 const variante = (cambios: Record<string, unknown>): Genoma => {
   const r = aplicarVariante(GENOMA_BASE, cambios)
@@ -61,6 +67,22 @@ describe('la base es exactamente lo de hoy, y los módulos la sacan de aquí', (
       + 'Si el fallo no viene de lo que se cambió en esta tarea, dilo y no lo tapes.')
     expect(pedidoDeSubida()).toBe('La última comprobación falló. Mira por qué falla, arréglalo y vuelve a correrla entera, sin cortar su salida. '
       + 'Si el fallo no viene de lo que se cambió en esta tarea, dilo y no lo tapes.')
+  })
+
+  it('el motor propio: sus pasos, lo que ve de cada cosa y su oficio, letra a letra con las vallas en su sitio', () => {
+    expect(GENOMA_BASE.propio).toMatchObject({ pasos: 60, avisoPasos: 0.75, salida: 30_000, lineas: 2000, coincidencias: 200 })
+    expect(sistemaDe('/copia')).toBe([
+      'Eres Esme, la IA de tu creador. Ahora programas en la copia aislada de su proyecto (/copia): nada de lo que hagas toca su carpeta hasta que él lo apruebe.',
+      'Cómo trabajas:',
+      '- Antes de cambiar nada, mira: lista, busca y lee lo que vas a tocar. No inventes ficheros, funciones ni APIs.',
+      '- Cambia lo justo: editar para un trozo exacto, escribir para un fichero entero. Sigue el estilo del código que ya hay.',
+      '- Verifica: si el proyecto tiene tests, build o linter, ejecútalos y arregla lo que rompas.',
+      '- Si algo falla, lee el error y corrige la causa; no repitas lo mismo esperando otro resultado.',
+      '- Al terminar, di en pocas líneas qué cambiaste, cómo lo verificaste y qué queda pendiente. Responde en español.',
+    ].join('\n'))
+    // el aviso de que se acaban los pasos llega donde llegaba: en el 45 de 60
+    expect(prepararPaso(44, 60, 's')).toBeUndefined()
+    expect(prepararPaso(45, 60, 's')?.system).toMatch(/Te quedan 15 pasos/)
   })
 
   it('la base no la toca nadie: está congelada hasta el fondo', () => {
@@ -177,6 +199,27 @@ describe('aplicarVariante', () => {
       + 'Si el fallo no viene de lo que se cambió en esta tarea, dilo y no lo tapes.')
   })
 
+  it('cada gen cierra por los dos lados: en el borde vale, un paso más allá no', () => {
+    for (const gen of GENES) {
+      if (gen.tipo === 'numero' || gen.tipo === 'entero') {
+        const paso = gen.tipo === 'entero' ? 1 : 0.001
+        expect(validarGen(gen, gen.min), gen.ruta).toBeNull()
+        expect(validarGen(gen, gen.max), gen.ruta).toBeNull()
+        expect(validarGen(gen, gen.min - paso), `${gen.ruta} por abajo`).toMatch(/ va de /)
+        expect(validarGen(gen, gen.max + paso), `${gen.ruta} por arriba`).toMatch(/ va de /)
+      } else if (gen.tipo === 'texto') {
+        const marcas = (gen.marcas ?? []).join('')
+        const de = (n: number) => marcas + 'a'.repeat(n - marcas.length)
+        expect(validarGen(gen, de(gen.min)), gen.ruta).toBeNull()
+        expect(validarGen(gen, de(gen.max)), gen.ruta).toBeNull()
+        expect(validarGen(gen, de(gen.min - 1)), `${gen.ruta} corto`).toMatch(/letras/)
+        expect(validarGen(gen, de(gen.max + 1)), `${gen.ruta} largo`).toMatch(/letras/)
+        // los espacios no rellenan un texto corto
+        expect(validarGen(gen, de(gen.min - 1) + '   '), `${gen.ruta} con espacios`).toMatch(/letras/)
+      }
+    }
+  })
+
   it('los niveles de esfuerzo no dejan de ser lo que su frase promete', () => {
     expect(aplicarVariante(GENOMA_BASE, { 'esfuerzo.perfiles.normal.razonamiento': 'max' }).errores).toHaveLength(1)   // eso es de Máximo
     expect(aplicarVariante(GENOMA_BASE, { 'esfuerzo.perfiles.a-fondo.razonamiento': 'low' }).errores).toHaveLength(1)   // «razonando mucho»
@@ -257,7 +300,7 @@ describe('la frase para la persona', () => {
 
 describe('la huella', () => {
   it('estable ante el orden de las claves, distinta con un solo valor distinto', () => {
-    const desordenado = JSON.parse(JSON.stringify({ herramientas: GENOMA_BASE.herramientas, esfuerzo: GENOMA_BASE.esfuerzo, relevoVentana: GENOMA_BASE.relevoVentana,
+    const desordenado = JSON.parse(JSON.stringify({ propio: GENOMA_BASE.propio, herramientas: GENOMA_BASE.herramientas, esfuerzo: GENOMA_BASE.esfuerzo, relevoVentana: GENOMA_BASE.relevoVentana,
       relevoContexto: GENOMA_BASE.relevoContexto, escalera: { reprobar: 10, umbral: 1 / 3, muestras: 5 }, instrucciones: GENOMA_BASE.instrucciones, v: 1 })) as Genoma
     expect(huella(desordenado)).toBe(huella(GENOMA_BASE))
     expect(huella(GENOMA_BASE)).toMatch(/^[0-9a-f]{16}$/)
@@ -337,5 +380,68 @@ describe('una variante cambia cada decisión que lee el genoma', () => {
     // defensa en el sitio: aunque una lista colara una valla, no viaja
     expect(mochilaJusta('linux', ['Bash', 'Read', 'Edit', 'Write', 'Agent', 'SendMessage'])[3]).toBe('Bash,Read,Edit,Write')
     expect(mochilaJusta('linux')).toEqual(mochilaJusta('linux', HERRAMIENTAS_DE_TRABAJO))
+  })
+
+  describe('el motor propio', () => {
+    const OFICIO = '- Mira solo lo que vas a tocar: busca antes de leer y lee el trozo, no el fichero.\n- Cambia lo justo y sigue el estilo que ya hay.'
+
+    it('el oficio es el de la variante; verificar, leer el error y contar cómo lo verificó siguen ahí', () => {
+      const g = variante({ 'propio.oficio': OFICIO })
+      const sistema = sistemaDe('/copia', { mente: false, oficio: g.propio.oficio })
+      expect(sistema).toContain(OFICIO)
+      expect(sistema).not.toContain('No inventes ficheros')
+      expect(sistema).toContain('- Verifica: si el proyecto tiene tests, build o linter, ejecútalos y arregla lo que rompas.')
+      expect(sistema).toContain('- Si algo falla, lee el error y corrige la causa')
+      expect(sistema).toContain('cómo lo verificaste')
+    })
+
+    it('el aviso de pasos llega cuando dice la variante', () => {
+      expect(prepararPaso(30, 60, 's', variante({ 'propio.avisoPasos': 0.5 }).propio.avisoPasos)?.system).toMatch(/Te quedan 30 pasos/)
+      expect(prepararPaso(50, 60, 's', variante({ 'propio.avisoPasos': 0.9 }).propio.avisoPasos)).toBeUndefined()
+    })
+
+    it('lo que ve de un fichero, de una búsqueda y de una orden es lo que dice la variante', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'genoma-propio-'))
+      try {
+        writeFileSync(join(dir, 'largo.txt'), Array.from({ length: 900 }, (_, i) => `hora ${i + 1}`).join('\n'))
+        const g = variante({ 'propio.lineas': 300, 'propio.coincidencias': 50, 'propio.salida': 4000 })
+        const limites = { salida: g.propio.salida, lineas: g.propio.lineas, coincidencias: g.propio.coincidencias }
+        const manos = manosDe({ cwd: dir, pedirPermiso: async () => true, limites })
+        const base = manosDe({ cwd: dir, pedirPermiso: async () => true })
+        expect((await manos.leer({ ruta: 'largo.txt' })).split('\n')[0]).toBe('«largo.txt» · líneas 1-300 de 900')
+        expect((await base.leer({ ruta: 'largo.txt' })).split('\n')[0]).toBe('«largo.txt» · líneas 1-900 de 900')
+        // pedir más de una página no la alarga
+        expect((await manos.leer({ ruta: 'largo.txt', limite: 5000 })).split('\n')[0]).toBe('«largo.txt» · líneas 1-300 de 900')
+        expect(await manos.buscar({ patron: 'hora' })).toHaveLength(50)
+        expect(await base.buscar({ patron: 'hora' })).toHaveLength(200)
+        // de una orden se guarda el final, que es donde las pruebas dicen si pasan
+        const salida = await manos.ejecutar({ orden: 'seq 1 5000; echo FIN' })
+        expect(salida.length).toBeLessThanOrEqual(4000)
+        expect(salida.endsWith('FIN')).toBe(true)
+        expect((await base.ejecutar({ orden: 'seq 1 5000; echo FIN' })).length).toBeGreaterThan(20_000)
+        // y la herramienta le dice a la IA de cuánto en cuánto lee
+        const descripcion = (herramientasDeCodigo({ cwd: dir, pedirPermiso: async () => true, limites }).leer as { description?: string }).description
+        expect(descripcion).toContain('de 300 en 300 líneas')
+      } finally { rmSync(dir, { recursive: true, force: true }) }
+    })
+
+    it('la sesión se abre con lo de la variante que le pasa el Taller; sin ella, con la base', async () => {
+      const vistas: { system: string; leer: string; enElPaso20?: string }[] = []
+      const correr: Correr = (o) => {
+        vistas.push({ system: o.system, leer: (o.tools.leer as { description?: string }).description ?? '', enElPaso20: o.prepareStep?.({ stepNumber: 20, steps: [] })?.system })
+        return { fullStream: (async function* () { yield { type: 'finish-step', usage: { inputTokens: 1, outputTokens: 1 } } })(), responseMessages: Promise.resolve([]) }
+      }
+      const abrir = (propio?: Genoma['propio']) => abrirSesionPropia({ comando: 'esme:propio', args: [], cwd: '/tmp', ...(propio ? { propio } : {}), alEvento: () => {}, alPedirPermiso: async () => 'permitir' },
+        { modelos: async () => [{ id: 'openrouter/qwen:free', nombre: 'Qwen' }], hacerModelo: (id) => ({ id }) as unknown as LanguageModel, correr, entorno: { PATH: '/usr/bin:/bin' } })
+      await (await abrir(variante({ 'propio.oficio': OFICIO, 'propio.lineas': 400, 'propio.pasos': 40, 'propio.avisoPasos': 0.5 }).propio)).preguntar('hola')
+      await (await abrir()).preguntar('hola')
+      expect(vistas[0].system).toContain(OFICIO)
+      expect(vistas[0].leer).toContain('de 400 en 400 líneas')
+      expect(vistas[1].system).toBe(sistemaDe('/tmp'))
+      expect(vistas[1].leer).toContain('de 2000 en 2000 líneas')
+      // con 40 pasos y el aviso a la mitad, en el paso 20 ya sabe que le quedan 20; con la base (60 y 0,75), aún no
+      expect(vistas[0].enElPaso20).toMatch(/Te quedan 20 pasos/)
+      expect(vistas[1].enElPaso20).toBeUndefined()
+    })
   })
 })

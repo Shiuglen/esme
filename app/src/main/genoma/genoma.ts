@@ -11,7 +11,7 @@
 //   banco. Un bucle que puede cambiar su examen aprende a contentarlo.
 // - Las vallas: lo que una tarea no puede tocar (FUERA_DE_LA_TAREA en motores/claude-cli.ts) y, dentro de cada
 //   instrucción, la frase que protege a la persona o dice la verdad de un fallo («no la busques fuera de la copia», «dilo
-//   tal cual», «no lo tapes»). Esas frases van en su módulo y se pegan detrás de la parte que sí varía: una variante más
+//   tal cual», «no lo tapes», y en el motor propio «verifica» y «di cómo lo verificaste»). Esas frases van en su módulo y se pegan detrás de la parte que sí varía: una variante más
 //   corta sale más barata, y el banco no ve el daño de quitar una valla.
 //
 // Lo que está aquí pero no es gen: los hechos (lo que cuesta cada ficha, lo que vive la caché, lo que pesa la nota) y lo
@@ -46,6 +46,16 @@ export type Genoma = {
   esfuerzo: { perfiles: Record<NivelEsfuerzo, Perfil> }
   /** La mochila justa de Claude Code (motores/claude-cli.ts). */
   herramientas: { deTrabajo: string[]; buscarConNombre: string[] }
+  /** El motor propio, el que trabaja con la clave de cualquier proveedor y con los modelos gratis (motor-propio/). Es lo
+   *  que más pesa en lo que gasta una tarea suya: cuánto de cada fichero y de cada salida entra en la conversación. */
+  propio: {
+    /** Cómo mira y cómo cambia: la parte del oficio que se puede decir de otra forma (sesion.ts → sistemaDe). */
+    oficio: string
+    /** Los pasos de un turno, y desde qué parte de ellos sabe cuántos le quedan (sesion.ts). */
+    pasos: number; avisoPasos: number
+    /** Lo que se ve de una orden (letras, desde el final), de un fichero (líneas por página) y de una búsqueda (herramientas.ts). */
+    salida: number; lineas: number; coincidencias: number
+  }
 }
 
 /** Congela hasta el fondo: el genoma que se reparte no lo puede tocar nadie por descuido (ni la base, ni una variante). */
@@ -91,6 +101,12 @@ export const GENOMA_BASE: Genoma = congelar({
     deTrabajo: ['Bash', 'PowerShell', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'Read', 'Edit', 'MultiEdit', 'Write',
       'NotebookEdit', 'LSP', 'WebFetch', 'WebSearch', 'ToolSearch', 'ListMcpResourcesTool', 'ReadMcpResourceTool'],
     buscarConNombre: ['Glob', 'Grep'],
+  },
+  propio: {
+    oficio: '- Antes de cambiar nada, mira: lista, busca y lee lo que vas a tocar. No inventes ficheros, funciones ni APIs.\n'
+      + '- Cambia lo justo: editar para un trozo exacto, escribir para un fichero entero. Sigue el estilo del código que ya hay.',
+    pasos: 60, avisoPasos: 0.75,
+    salida: 30_000, lineas: 2000, coincidencias: 200,
   },
 } satisfies Genoma)
 
@@ -203,6 +219,24 @@ export const GENES: readonly Gen[] = [
   { ruta: 'herramientas.deTrabajo', tipo: 'lista', min: 4, max: 19, obligatorias: BASICAS,
     valores: [...GENOMA_BASE.herramientas.deTrabajo, ...GENOMA_BASE.herramientas.buscarConNombre],
     porque: 'Solo las que ya se conocen (las de hoy y las de buscar con nombre): una nueva podría publicar o mandar algo fuera. Sin ejecutar, leer, editar y escribir no hay tarea.' },
+
+  { ruta: 'propio.oficio', tipo: 'texto', min: 60, max: 1200, frase: 'Le explica de otra forma a la IA cómo mirar y cómo cambiar el código',
+    porque: 'Con menos de 60 letras no cabe decir que mire antes de cambiar; con más de 1.200 se paga en cada llamada. Verificar y contar cómo lo verificó no van aquí: son vallas.' },
+  { ruta: 'propio.pasos', tipo: 'entero', min: 20, max: 120,
+    mas: 'Deja a la IA dar más pasos en cada turno', menos: 'Cierra antes cada turno de la IA',
+    porque: 'Con menos de 20 pasos no cabe mirar, cambiar y comprobar; con más de 120, un turno que no avanza gasta el doble antes de cerrarse.' },
+  { ruta: 'propio.avisoPasos', tipo: 'numero', min: 0.5, max: 0.95,
+    mas: 'Avisa más tarde a la IA de que se le acaban los pasos', menos: 'Avisa antes a la IA de que se le acaban los pasos',
+    porque: 'Antes de la mitad, el aviso mete prisa a quien va bien; después de 0,95 ya no le queda con qué cerrar.' },
+  { ruta: 'propio.salida', tipo: 'entero', min: 4_000, max: 60_000,
+    mas: 'Deja ver más de lo que sale de cada orden', menos: 'Recorta más lo que sale de cada orden',
+    porque: 'Se guarda el final, que es donde las pruebas dicen si pasan: con menos de 4.000 letras no cabe un fallo con su traza; más de 60.000 son unas 15.000 fichas por orden.' },
+  { ruta: 'propio.lineas', tipo: 'entero', min: 200, max: 4_000,
+    mas: 'Lee los ficheros en trozos más largos', menos: 'Lee los ficheros en trozos más cortos',
+    porque: 'Con menos de 200 líneas, leer un fichero normal cuesta varias llamadas; con más de 4.000, uno grande entra entero aunque solo haga falta un trozo.' },
+  { ruta: 'propio.coincidencias', tipo: 'entero', min: 40, max: 500,
+    mas: 'Enseña más resultados de cada búsqueda', menos: 'Enseña menos resultados de cada búsqueda',
+    porque: 'Con menos de 40 resultados una búsqueda corriente se queda corta; con más de 500 una mala búsqueda llena la conversación.' },
 ]
 
 /** Reglas entre genes: lo que un gen solo no puede decir. Cada una nombra las rutas que lee; si no se cumple, esas

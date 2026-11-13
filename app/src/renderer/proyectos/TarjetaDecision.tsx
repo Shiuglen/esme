@@ -33,7 +33,7 @@ export function TarjetaDecision({ d, e, ahora, onElegir, compacta }: {
   )
   return (
     <div className="grid gap-3 rounded-4 border border-atencion/50 bg-s1 p-4">
-      <span className="text-[11.5px] font-medium tracking-[0.1em] text-atencion uppercase">
+      <span className="text-[12.5px] font-medium text-atencion">
         {d.bloquea ? (sobre ? `«${sobre}» espera tu respuesta` : 'No sigo sin tu respuesta') : `Te pregunta · mientras, sigo por «${rec}»`}
       </span>
       <p className="m-0 font-display text-[19px] leading-snug text-texto">{d.pregunta}</p>

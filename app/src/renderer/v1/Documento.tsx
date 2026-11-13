@@ -241,7 +241,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           {/* el recibo: mientras trabaja, el plan con que salió; al acabar, ese plan frente a lo que pasó */}
           {recibo && (
             <section aria-label={recibo.titulo} className="grid gap-1.5 border-t border-linea pt-3">
-              <h2 className="m-0 inline-flex items-center gap-1.5 text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">
+              <h2 className="m-0 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-texto-3">
                 {recibo.titulo === 'El plan' ? <PlaneTakeoff className="size-3.5" aria-hidden /> : <ReceiptText className={cn('size-3.5', TONO[recibo.tono])} aria-hidden />}{recibo.titulo}
               </h2>
               <p className="m-0 text-[13.5px] leading-[1.6] text-texto-2">{recibo.frase}</p>

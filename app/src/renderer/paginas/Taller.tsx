@@ -257,7 +257,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
                   className="mb-4">
                   <div className="sticky top-0 z-10 flex h-9 items-center gap-2.5 bg-[color-mix(in_oklab,var(--hoja)_85%,transparent)] pl-1 pr-1 backdrop-blur-md">
                     <span className={cn('shrink-0 rounded-full', b.punto, b.id === 'trabajando' && 'size-2 animate-pulse')} style={{ width: b.id === 'trabajando' ? 8 : 6, height: b.id === 'trabajando' ? 8 : 6 }} aria-hidden />
-                    <h3 className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-texto-3">{b.titulo}</h3>
+                    <h3 className="text-[12.5px] font-medium text-texto-3">{b.titulo}</h3>
                     <span aria-hidden className="min-w-0 flex-1 self-center border-t border-dashed border-linea/70" />
                     <span className="inline-flex h-[19px] min-w-[19px] shrink-0 items-center justify-center rounded-full bg-s2 px-1.5 text-[11px] font-medium tabular-nums text-texto-2">{b.items.length}</span>
                   </div>

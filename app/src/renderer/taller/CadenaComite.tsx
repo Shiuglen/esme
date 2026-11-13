@@ -17,7 +17,7 @@ function Nodo({ orden, t, ahora, esActual, onVer }: { orden: number; t: TareaTal
     <button type="button" onClick={onVer}
       className={esActual ? 'group flex w-40 shrink-0 flex-col items-start rounded-2 border border-transparent aurora-borde bg-s1/60 p-2.5 text-left'
         : 'group flex w-40 shrink-0 flex-col items-start rounded-2 border border-linea/60 bg-s1/40 p-2.5 text-left hover:bg-s2/70'}>
-      <span className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wide text-texto-3">
+      <span className="flex items-center gap-1.5 text-[12px] text-texto-3">
         {t.estado === 'lista' ? <Check className="size-3 text-exito" strokeWidth={2} />
           : activa(t) ? <LoaderCircle className="size-3 animate-spin text-texto-2" strokeWidth={2} />
           : <OctagonAlert className="size-3 text-peligro" strokeWidth={2} />}
@@ -47,7 +47,7 @@ export function CadenaComite({ tareas, actual, lineas, ahora, onVer }: {
   const voz = ultimoTexto()
   return (
     <div className="border-b border-linea px-5 py-2.5">
-      <div className="flex items-center gap-2 text-[11.5px] uppercase tracking-wide text-texto-3">
+      <div className="flex items-center gap-2 text-[12px] text-texto-3">
         <span className="font-medium">La cadena del comité</span>
         <span className="normal-case text-texto-3">{vivaVentana ? 'el testigo pasa en vivo' : 'el comité cerró'}</span>
       </div>
