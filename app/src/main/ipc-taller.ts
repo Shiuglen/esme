@@ -21,6 +21,8 @@ import { anotarConsumo, catalogoProveedores, precioDe } from './ipc-proveedores'
 import { curvaCosteDe } from './taller/curva-coste'
 import { comoComprobar } from './taller/comprobable'
 import { planDeVuelo, type PlanVuelo } from './taller/plan-vuelo'
+import { configDeEsfuerzo, esEsfuerzo, type Esfuerzo } from './taller/esfuerzo'
+import { peldanosDe } from './taller/escalera'
 import { elegirFuturos, planFuturos, MAX_FUTUROS, MIN_FUTUROS, type CandidatoFuturo, type MotorParaFuturos, type PlanFuturos } from './taller/futuros'
 import { SUSCRIPCION } from './taller/suscripcion'
 import { randomUUID } from 'node:crypto'
@@ -89,15 +91,21 @@ export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) 
   .map((x) => ({ titulo: x.titulo, estado: x.estado, agente: x.motorNombre }))
 /** Un encargo de una frase (la conversación, el lanzador, Oficio). `carpeta`: la de la persona, donde trabajará la tarea
  *  en una copia aislada; null, en una carpeta nueva y vacía. */
-export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[], carpeta: string | null = null) {
+export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[], carpeta: string | null = null, o: { esfuerzo?: Esfuerzo; plan?: string } = {}) {
   if (!taller) throw new Error('Las tareas aún se están cargando.')
   if (carpeta !== null && !(await stat(carpeta).then((s) => s.isDirectory(), () => false))) throw new Error(`No encuentro la carpeta «${carpeta}». Elige otra.`)
-  const id = agente ?? await agentePreferido()
+  // el plan que viste junto a la caja, si es de este mismo encargo: trae su proveedor y su configuración (la del esfuerzo)
+  const visto = o.plan ? planesRecientes.get(o.plan) : undefined
+  const plan = visto && visto.texto === encargo && visto.carpeta === carpeta && (!agente || visto.plan.quien.motor === agente) ? visto : undefined
+  if (plan) planesRecientes.delete(plan.plan.id)
+  const id = plan?.plan.quien.motor ?? agente ?? await agentePreferido()
   if (!id) throw new Error(SIN_MOTOR_TALLER)
   const motor = await elegirMotor(id)
   if ('error' in motor) throw new Error(motor.error)
-  const t = taller.crear({ motor, carpeta, texto: encargo, ...(etiquetas?.length ? { etiquetas } : {}) })
-  planearDespues(t.id, { texto: encargo, carpeta, motor: id, ...(agente ? {} : { elegidoPorTi: false }) })
+  const delEsfuerzo = !plan && o.esfuerzo ? configDeEsfuerzo(o.esfuerzo, peldanosDe((await opcionesDe(id, { sondear: false })).find((x) => x.id === 'model'))) : null
+  const config = plan?.config ?? (delEsfuerzo && Object.keys(delEsfuerzo).length ? delEsfuerzo : undefined)
+  const t = taller.crear({ motor, carpeta, texto: encargo, ...(config ? { config } : {}), ...(plan ? { plan: plan.plan } : {}), ...(etiquetas?.length ? { etiquetas } : {}) })
+  if (!plan) planearDespues(t.id, { texto: encargo, carpeta, motor: id, ...(config ? { config } : {}), ...(agente ? {} : { elegidoPorTi: false }) })
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
 }
 /** Tus agentes de este equipo, para hablar con ellos en la conversación (src/main/router/cerebro.ts). */
@@ -232,7 +240,7 @@ async function opcionesDe(motorId: string, o: { sondear: boolean } = { sondear: 
 const planesRecientes = new Map<string, { plan: PlanVuelo; texto: string; carpeta: string | null; config?: Record<string, string> }>()
 const MAX_PLANES = 50
 const precioDeTarea = (motor: string, modelo: string | null) => precioDe(motor, modelo ?? '')
-export async function planear(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; elegidoPorTi?: boolean }, o: { sondear: boolean } = { sondear: true }): Promise<PlanVuelo | { error: string }> {
+export async function planear(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo; elegidoPorTi?: boolean }, o: { sondear: boolean } = { sondear: true }): Promise<PlanVuelo | { error: string }> {
   if (!taller) return { error: 'Las tareas aún se están cargando.' }
   const t = taller
   const auto = p.motor === undefined || p.elegidoPorTi === undefined ? await agentePreferido() : null
@@ -244,6 +252,10 @@ export async function planear(p: { texto: string; carpeta: string | null; motor?
   if (!m.instalado) return { error: `«${m.nombre}» no está instalado en este equipo.` }
   const [opciones, comprobar, resultados] = await Promise.all([
     opcionesDe(id, o), p.carpeta ? comoComprobar(p.carpeta).catch(() => null) : Promise.resolve(null), t.resultados()])
+  // el esfuerzo (esfuerzo.ts) se traduce a la configuración de la tarea con los peldaños de este proveedor; lo que pidas
+  // tú en `config` manda sobre él
+  const delEsfuerzo = p.esfuerzo ? configDeEsfuerzo(p.esfuerzo, peldanosDe(opciones.find((x) => x.id === 'model'))) : null
+  if (delEsfuerzo && Object.keys(delEsfuerzo).length) p = { ...p, config: { ...delEsfuerzo, ...p.config } }
   const plan = planDeVuelo({ id: randomUUID(), ahora: Date.now(), texto: p.texto, motor: { id, nombre: m.nombre },
     porqueMotor: elegido ? 'Lo elegiste tú.' : SUSCRIPCION.has(id) ? 'Va a tu suscripción, que ya está pagada.' : 'Es el que mejor te ha trabajado de los que tienes.',
     ...(p.config ? { config: p.config } : {}), opcionModelo: opciones.find((x) => x.id === 'model'), comprobar,
@@ -660,13 +672,15 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:resultados', () => t.resultados())
   // El plan de vuelo antes de encargar: quién la hará, cuánto tardará y costará, y cómo se comprobará. Su id va luego en
   // `crear` (plan), y al acabar la tarea su recibo lo contrasta con lo que pasó (taller.ts → contraste).
-  ipcMain.handle('taller:planDeVuelo', async (_e, p: { texto?: unknown; carpeta?: unknown; motor?: unknown; config?: unknown } | null) => {
+  ipcMain.handle('taller:planDeVuelo', async (_e, p: { texto?: unknown; carpeta?: unknown; motor?: unknown; config?: unknown; esfuerzo?: unknown } | null) => {
     const config = p ? configValida(p.config) : undefined
     if (!p || config === null || !textoValido(p.texto) || !(p.carpeta === null || p.carpeta === undefined || (typeof p.carpeta === 'string' && p.carpeta.length > 0))
+      || (p.esfuerzo !== undefined && !esEsfuerzo(p.esfuerzo))
       || (p.motor !== undefined && p.motor !== null && !(typeof p.motor === 'string' && MOTOR.test(p.motor)))) return entrada
     try {
-      const plan = await planear({ texto: p.texto, carpeta: typeof p.carpeta === 'string' ? p.carpeta : null, ...(typeof p.motor === 'string' ? { motor: p.motor } : {}), ...(config ? { config } : {}) })
-      return 'error' in plan ? { ok: false, error: plan.error } : { ok: true, plan }
+      const plan = await planear({ texto: p.texto, carpeta: typeof p.carpeta === 'string' ? p.carpeta : null, ...(typeof p.motor === 'string' ? { motor: p.motor } : {}), ...(config ? { config } : {}), ...(esEsfuerzo(p.esfuerzo) ? { esfuerzo: p.esfuerzo } : {}) })
+      // con la configuración que sale del esfuerzo: crear() la pide igual para dar por bueno este plan
+      return 'error' in plan ? { ok: false, error: plan.error } : { ok: true, plan, config: planesRecientes.get(plan.id)?.config ?? {} }
     } catch (e) { return { ok: false, error: mensaje(e) } }
   })
   // Varios futuros: antes, quién iría y lo que costaría el conjunto; luego, lanzarlos, ver cómo van y quedarse con uno.
@@ -710,12 +724,15 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   // Encargar desde Oficio (la muesca, el primer arranque, la paleta, el Lienzo), en la carpeta de trabajo de la persona.
   // `motor`: el proveedor elegido junto a la caja de la conversación (el motor que Esme lanza por él); sin él, decide el
   // Taller (tu suscripción primero). Un motor que no existe o no está instalado vuelve con su motivo, no con otro motor.
-  ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown, motor: unknown) => {
+  ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown, motor: unknown, opciones: unknown) => {
     if (typeof texto !== 'string' || texto.trim().length < 3) return { ok: false, error: 'Escribe qué tiene que hacer tu equipo.' }
     if (!textoValido(texto)) return { ok: false, error: 'La tarea es demasiado larga.' }
     if ((etiquetas !== undefined && etiquetas !== null && !etiquetasValidas(etiquetas)) || !carpetaValida(carpeta ?? null)) return entrada
     if (motor !== undefined && motor !== null && !(typeof motor === 'string' && MOTOR.test(motor))) return entrada
-    try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), typeof motor === 'string' ? motor : undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null)) } }
+    const o = (opciones ?? {}) as { esfuerzo?: unknown; plan?: unknown }
+    if (typeof o !== 'object' || (o.esfuerzo !== undefined && !esEsfuerzo(o.esfuerzo)) || (o.plan !== undefined && !idValido(o.plan))) return entrada
+    try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), typeof motor === 'string' ? motor : undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null,
+      { ...(esEsfuerzo(o.esfuerzo) ? { esfuerzo: o.esfuerzo } : {}), ...(typeof o.plan === 'string' ? { plan: o.plan } : {}) })) } }
     catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:carpeta', async () => {

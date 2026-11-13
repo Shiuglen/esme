@@ -11,6 +11,7 @@
 // Dos unidades. En USD cuando se sabe lo que costó cada tarea de la línea (lo dijo el motor o está en el catálogo); si
 // falta una sola, en peso (fichas equivalentes, uso/registro.ts → pesoDe), que se sabe siempre y es la unidad en que
 // gasta su ventana quien trabaja con una suscripción. Puro: el libro lo lee quien llama.
+import { fichas, usd } from './formato'
 import { comprobado, costeUsd, encadenar, juntarFuturos, NOMBRE_TIPO, peso, type Precio, type Resultado, type TipoTarea } from './resultados'
 
 export type Paso = 'dia' | 'semana'
@@ -71,18 +72,7 @@ const tramo = (rs: readonly Resultado[], precio?: Precio): TramoCoste =>
 
 const valor = (m: Medida | null, unidad: 'usd' | 'peso'): number | null => (m ? (unidad === 'usd' ? m.porComprobado : m.pesoPorComprobado) : null)
 
-const coma = (x: number, d: number) => x.toFixed(d).replace('.', ',')
-/** «0,04 $», «1,20 $», «menos de 1 céntimo». */
-export function usd(x: number): string {
-  if (x < 0.005) return 'menos de 1 céntimo'
-  return `${coma(x, 2)} $`
-}
-/** «850 fichas», «210 mil fichas», «1,2 M de fichas». */
-export function fichas(x: number): string {
-  if (x < 1000) return `${Math.round(x)} fichas`
-  if (x < 1_000_000) return `${Math.round(x / 1000)} mil fichas`
-  return `${coma(x / 1_000_000, 1)} M de fichas`
-}
+export { fichas, usd } from './formato'
 const cantidad = (x: number, unidad: 'usd' | 'peso') => (unidad === 'usd' ? usd(x) : fichas(x))
 const porciento = (x: number) => `${x < 0 ? '−' : '+'}${Math.round(Math.abs(x) * 100)} %`
 const deCada10 = (t: number) => Math.round(t * 10)

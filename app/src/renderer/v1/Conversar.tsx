@@ -1,13 +1,13 @@
-// La puerta de Esme (P0-1, operador 9-nov; esquema https://example.invalid/doc, «Abres»): Inicio es una
-// caja en el centro. Junto a ella, el proveedor y la carpeta; el programa que trabaja por debajo no se ve. Lo que pides
-// empieza una conversación (una tarea del Taller: v1/conversaciones.ts) que se abre ahí mismo. Debajo, lo que te
-// necesita, como bandeja. Las piezas son de librería (prompt-kit, shadcn): el aspecto lo pone el hilo de diseño.
+// La puerta de Esme (P0-1, operador 9-nov; salto de estructura 13-nov): Inicio es la orden y la partitura. La orden: la caja,
+// con la IA, la carpeta y el esfuerzo junto a ella, y debajo el plan que se dibuja mientras escribes (quién, cuánto tarda
+// y cuesta, cómo se comprueba). Lo que pides empieza una conversación (una tarea del Taller) que se abre ahí mismo; con
+// «Máximo», varias IAs a la vez, y la partitura enseña cómo compiten. La partitura (casa/Partitura.tsx): tus encargos en
+// el tiempo, lo que te necesita arriba. Las piezas son de librería (prompt-kit, shadcn, Motion, torph).
 import { ArrowUp, Check, ChevronDown, FolderOpen, FolderPlus, Route } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import type { MotorTaller, ResultadoEncargo } from '../lib/bridge'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
-import { vocablo } from '../lib/vocabulario'
 import { Button } from '../ui/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
@@ -17,11 +17,23 @@ import { PromptInput, PromptInputAction, PromptInputActions, PromptInputTextarea
 import type { Asunto } from './asuntos'
 import type { CarpetaDeTrabajo } from './Arranque'
 import { IconoIA } from '../casa/TusIAs'
+import { Partitura } from '../casa/Partitura'
+import { DialEsfuerzo, PlanEnVivo } from './PlanEnVivo'
+import type { PlanMostrado } from './plan-en-vivo'
 import { AUTOMATICO, motorDeEleccion, opcionesProveedor, proveedorGuardado, saludo, type OpcionProveedor } from './conversaciones'
 
 const CLAVE_PROVEEDOR = 'esme.conversacion.proveedor'
 const leerGuardado = (): string | null => { try { return localStorage.getItem(CLAVE_PROVEEDOR) } catch { return null } }
 const guardar = (id: string) => { try { localStorage.setItem(CLAVE_PROVEEDOR, id) } catch { /* sin almacenamiento: se elige cada vez */ } }
+const CLAVE_ESFUERZO = 'esme.conversacion.esfuerzo'
+const ESFUERZOS_VALIDOS: Esfuerzo[] = ['rapido', 'normal', 'a-fondo', 'maximo']
+const leerEsfuerzo = (): Esfuerzo => { try { const x = localStorage.getItem(CLAVE_ESFUERZO); return ESFUERZOS_VALIDOS.includes(x as Esfuerzo) ? x as Esfuerzo : 'normal' } catch { return 'normal' } }
+const guardarEsfuerzo = (e: Esfuerzo) => { try { localStorage.setItem(CLAVE_ESFUERZO, e) } catch { /* se elige cada vez */ } }
+
+/** El plan de lo que vas a pedir, ya dicho en casillas; `plan`: su id, para que la tarea salga con este mismo plan. */
+export type PlanDeCaja = { mostrado: PlanMostrado; plan?: string; aviso?: string | null }
+/** Desde cuántas letras merece la pena hacer el plan, y cuánto se espera a que dejes de escribir. */
+const MIN_PLAN = 12, ESPERA_PLAN = 450
 
 const chip = 'h-7 gap-1 rounded-full px-2.5 text-[12.5px] font-normal text-texto-2 hover:text-texto'
 
@@ -83,19 +95,21 @@ export function ChipCarpeta({ carpeta }: { carpeta: CarpetaDeTrabajo }) {
   )
 }
 
-export function Conversar({ motores, carpeta, bandeja, revisar, avisos, onEmpezar, onAbrir, ahora = Date.now() }: {
+export function Conversar({ motores, carpeta, bandeja, tareas = [], avisos, planear, onEmpezar, onAbrir, ahora = Date.now() }: {
   motores: MotorTaller[]
   /** Dónde trabaja: sin ella (el laboratorio, el navegador) no hay chip de carpeta y trabaja en una nueva. */
   carpeta?: CarpetaDeTrabajo
-  /** Lo que te necesita (un permiso, un fallo, algo para revisar): se abre en su conversación. */
+  /** Lo que te necesita (un permiso, un fallo, algo para revisar): de aquí sale por qué, en su carril. */
   bandeja: Asunto[]
-  /** De la bandeja, lo que es un resultado que espera tu revisión (no un permiso ni un fallo): va aparte, como en la barra. */
-  revisar?: ReadonlySet<string>
-  /** Lo que te necesita de fuera de las tareas (tus proyectos), debajo de la bandeja. */
+  /** Las tareas, para la partitura. */
+  tareas?: TareaTaller[]
+  /** Lo que te necesita de fuera de las tareas (tus proyectos), debajo de la partitura. */
   avisos?: React.ReactNode
-  /** Empieza la conversación con el proveedor elegido (sin motor, decide el Taller). */
-  onEmpezar(texto: string, motor?: string): Promise<ResultadoEncargo>
-  /** Abre la conversación recién empezada (o una de la bandeja). */
+  /** El plan de lo que escribes, con la IA elegida y el esfuerzo. Sin él, la caja no enseña plan. */
+  planear?(p: { texto: string; motor?: string; esfuerzo: Esfuerzo }): Promise<PlanDeCaja | null>
+  /** Empieza la conversación con el proveedor elegido (sin motor, decide el Taller), el esfuerzo y el plan que viste. */
+  onEmpezar(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
+  /** Abre la conversación recién empezada (o un carril de la partitura). */
   onAbrir(id: string): void
   ahora?: number
 }) {
@@ -104,54 +118,67 @@ export function Conversar({ motores, carpeta, bandeja, revisar, avisos, onEmpeza
   // los motores llegan después de montar: lo recordado se valida otra vez cuando llegan
   useEffect(() => { setElegido((e) => proveedorGuardado(e === AUTOMATICO ? leerGuardado() : e, opciones)) }, [opciones])
   const [texto, setTexto] = useState('')
+  const [esfuerzo, setEsfuerzo] = useState<Esfuerzo>(leerEsfuerzo)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const elegir = (id: string) => { setElegido(id); guardar(id) }
+  const cambiarEsfuerzo = (e: Esfuerzo) => { setEsfuerzo(e); guardarEsfuerzo(e) }
+
+  // el plan en vivo: cuando dejas de escribir (o cambias de IA o de esfuerzo), y solo el de lo último que pediste
+  const [plan, setPlan] = useState<PlanDeCaja | null>(null)
+  const [calculando, setCalculando] = useState(false)
+  const turno = useRef(0)
+  useEffect(() => {
+    const x = texto.trim(), n = ++turno.current
+    if (!planear || x.length < MIN_PLAN) { setPlan(null); setCalculando(false); return }
+    setCalculando(true)
+    const k = setTimeout(() => {
+      void planear({ texto: x, ...(motorDeEleccion(elegido) ? { motor: motorDeEleccion(elegido)! } : {}), esfuerzo })
+        .then((r) => { if (n === turno.current) { setPlan(r); setCalculando(false) } }, () => { if (n === turno.current) setCalculando(false) })
+    }, ESPERA_PLAN)
+    return () => clearTimeout(k)
+  }, [texto, elegido, esfuerzo, planear])
 
   const empezar = async () => {
     const x = texto.trim()
     if (!x || enviando) return
     setEnviando(true); setError(null)
     try {
-      const r = await onEmpezar(x, motorDeEleccion(elegido))
-      if (r.ok) { setTexto(''); onAbrir(r.id) } else setError(r.error || 'No se pudo empezar.')
+      const r = await onEmpezar(x, motorDeEleccion(elegido), { esfuerzo, ...(plan?.plan && !calculando ? { plan: plan.plan } : {}) })
+      if (r.ok) { setTexto(''); setPlan(null); if (esfuerzo !== 'maximo') onAbrir(r.id) } else setError(r.error || 'No se pudo empezar.')
     } finally { setEnviando(false) }
   }
+  const motivos = useMemo(() => Object.fromEntries(bandeja.map((a) => [a.id, a.motivo])), [bandeja])
+  const conPartitura = tareas.length > 0
 
   return (
-    <section aria-label="Inicio" className="mx-auto flex min-h-full w-full max-w-[760px] flex-col justify-center gap-8 px-6 py-10 max-md:px-4">
-      <h1 className="m-0 font-display text-[36px] leading-[1.1] font-normal tracking-[-0.015em] text-texto">
-        {saludo(new Date(ahora))}<span className="block text-texto-3">¿Qué hacemos?</span>
-      </h1>
-      <div className="grid gap-2">
-        <PromptInput value={texto} onValueChange={setTexto} onSubmit={() => void empezar()} isLoading={enviando} className="border-linea bg-s1 p-3 focus-within:border-acento">
-          <PromptInputTextarea aria-label="Qué quieres que haga Esme" placeholder="Pide una respuesta, un plan o un cambio en tu carpeta…" className="min-h-[56px] text-[15px]" />
-          <PromptInputActions className="justify-between pt-2">
-            <div className="flex flex-wrap items-center gap-1">
-              <ChipProveedor opciones={opciones} elegido={elegido} onElegir={elegir} />
-              {carpeta && <ChipCarpeta carpeta={carpeta} />}
-            </div>
-            <PromptInputAction tooltip="Empezar">
-              <Button type="button" size="icon-sm" className="rounded-full" onClick={() => void empezar()} disabled={!texto.trim() || enviando} aria-label="Empezar">
-                <ArrowUp className="size-4" />
-              </Button>
-            </PromptInputAction>
-          </PromptInputActions>
-        </PromptInput>
-        {error && <p role="alert" className="m-0 px-1 text-[13px] text-peligro">{error}</p>}
+    <section aria-label="Inicio" className={cn('mx-auto flex min-h-full w-full max-w-[1120px] flex-col gap-12 px-8 py-10 max-md:px-4', !conPartitura && 'justify-center')}>
+      <div className="mx-auto grid w-full max-w-[760px] gap-6">
+        <h1 className="m-0 font-display text-[36px] leading-[1.1] font-normal tracking-[-0.015em] text-texto">
+          {saludo(new Date(ahora))}<span className="block text-texto-3">¿Qué hacemos?</span>
+        </h1>
+        <div className="grid gap-2.5">
+          <PromptInput value={texto} onValueChange={setTexto} onSubmit={() => void empezar()} isLoading={enviando} className="border-linea bg-s1 p-3 focus-within:border-acento">
+            <PromptInputTextarea aria-label="Qué quieres que haga Esme" placeholder="Pide una respuesta, un plan o un cambio en tu carpeta…" className="min-h-[56px] text-[15px] text-texto caret-acento" />
+            <PromptInputActions className="justify-between gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-1">
+                <ChipProveedor opciones={opciones} elegido={elegido} onElegir={elegir} />
+                {carpeta && <ChipCarpeta carpeta={carpeta} />}
+                <DialEsfuerzo valor={esfuerzo} onCambiar={cambiarEsfuerzo} />
+              </div>
+              <PromptInputAction tooltip={esfuerzo === 'maximo' ? 'Lanzar varias a la vez' : 'Empezar'}>
+                <Button type="button" size="icon-sm" className="rounded-full" onClick={() => void empezar()} disabled={!texto.trim() || enviando} aria-label="Empezar">
+                  <ArrowUp className="size-4" />
+                </Button>
+              </PromptInputAction>
+            </PromptInputActions>
+          </PromptInput>
+          <PlanEnVivo plan={plan?.mostrado ?? null} calculando={calculando} aviso={plan?.aviso ?? null} />
+          {error && <p role="alert" className="m-0 px-1 text-[13px] text-peligro">{error}</p>}
+        </div>
       </div>
-      {([[vocablo('teNecesita'), bandeja.filter((a) => !revisar?.has(a.id))], [vocablo('paraRevisar'), bandeja.filter((a) => revisar?.has(a.id))]] as const).map(([titulo, lista]) => lista.length > 0 && (
-        <section key={titulo} aria-label={titulo} className="grid gap-1">
-          <h2 className="m-0 px-1 text-[12px] font-medium tracking-[0.08em] text-texto-3 uppercase">{titulo}</h2>
-          {lista.slice(0, 5).map((a) => (
-            <button key={a.id} type="button" onClick={() => onAbrir(a.id)} className="grid gap-0.5 rounded-3 px-3 py-2 text-left hover:bg-s1">
-              <span className="truncate text-[14px] text-texto">{a.titulo}</span>
-              <span className="truncate text-[12.5px] text-texto-3">{a.motivo}</span>
-            </button>
-          ))}
-        </section>
-      ))}
-      {avisos}
+      {conPartitura && <Partitura tareas={tareas} ahora={ahora} motivos={motivos} onAbrir={onAbrir} />}
+      {avisos && <div className="mx-auto w-full max-w-[760px]">{avisos}</div>}
     </section>
   )
 }

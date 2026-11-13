@@ -7,7 +7,7 @@
 import { ArrowUp, Blocks, Brain, ChevronDown, FolderKanban, FolderOpen, FolderPlus, LayoutList, Palette, Settings2, Shapes, SquarePen, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { conEquipo, seccionAlAbrir } from './ir-oficio'
-import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
@@ -18,7 +18,7 @@ import { asuntosDe, haceCuanto, type EstadoAsunto } from './asuntos'
 import { cuentaDeLaBarra, gruposDeLaBarra } from '../casa/barra'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, primerUso, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
-import { Conversar } from './Conversar'
+import { Conversar, type PlanDeCaja } from './Conversar'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
 import { conTerminal, useLaboratorio } from './funciones-lab'
@@ -74,7 +74,9 @@ export type PropsOficio = {
   onEncargar(texto: string, etiquetas?: string[]): Promise<ResultadoEncargo>; onResponder(id: string, opcion: string): void; onAbrir(id: string): void
   /** Empieza una conversación desde la caja de Inicio, con el proveedor elegido (sin motor, decide el Taller). Sin él, se
    *  usa onEncargar (y el proveedor que elija el Taller). */
-  onEmpezar?(texto: string, motor?: string): Promise<ResultadoEncargo>
+  onEmpezar?(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
+  /** El plan de lo que escribes en la caja de Inicio (v1/PlanEnVivo.tsx): sin él, la caja no lo enseña. */
+  planear?(p: { texto: string; motor?: string; esfuerzo: Esfuerzo }): Promise<PlanDeCaja | null>
   /** Dónde trabajan las tareas que se encargan aquí (la carpeta de la persona, en una copia; o una carpeta nueva). */
   carpeta?: CarpetaDeTrabajo
   onEtiquetar(id: string, etiquetas: string[]): void
@@ -126,7 +128,6 @@ export function OficioApp(p: PropsOficio) {
   // la barra y la cuenta de arriba salen de lo mismo: lo que te necesita, lo que trabaja y lo que espera tu revisión
   const grupos = useMemo(() => gruposDeLaBarra(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = useMemo(() => cuentaDeLaBarra(grupos), [grupos])
-  const revisar = useMemo(() => new Set(grupos.find((g) => g.id === 'para-revisar')?.filas.map((f) => f.id)), [grupos])
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
   const secciones = useMemo(() => conTerminal(oficioEf.secciones, lab, { id: 'terminal', nombre: vocablo('terminal'), vista: 'esme.terminal' }), [oficioEf.secciones, lab])
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
@@ -239,8 +240,8 @@ export function OficioApp(p: PropsOficio) {
             : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error} errorSintesis={consejo.errorSintesis}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
-            ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')} revisar={revisar}
-                onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
+            ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')} tareas={p.tareas}
+                {...(p.planear ? { planear: p.planear } : {})} onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onConfigurar={p.onConfigurar} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }} />

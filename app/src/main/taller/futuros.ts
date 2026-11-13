@@ -10,7 +10,7 @@
 // Crear las tareas, pararlas y quedarse con una es del Taller (taller.ts → futuros, quedarseCon).
 import type { OpcionConfig } from '../motores/sesion-acp'
 import { proveedorDe } from '../motores/proveedor-persona'
-import { usd } from './curva-coste'
+import { usd } from './formato'
 import { peldanosDe, type Peldano } from './escalera'
 import type { PlanVuelo } from './plan-vuelo'
 import { comprobado, costeUsd, peso, resultadoDe, type Estimacion, type Precio, type Resultado, type TareaParaResultado } from './resultados'
