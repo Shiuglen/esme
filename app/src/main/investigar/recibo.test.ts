@@ -42,6 +42,7 @@ describe('el recibo de volver a mirar', () => {
     expect(r.estado).toBe('falla')
     expect(r.frase).toBe('1 de 3 citas siguen en su fuente; 1 ya no está en su página (cambió) y 1 tiene el enlace caído.')
     expect(reciboDeRecomprobacion({ siguen: 3, cambiaron: 0, muertas: 0, citasRotas: 1 }).estado).toBe('falla')
+    expect(reciboDeRecomprobacion({ siguen: 2, cambiaron: 1, muertas: 0, citasRotas: 0 }).estado).toBe('falla')
     expect(reciboDeRecomprobacion({ siguen: 0, cambiaron: 0, muertas: 0, citasRotas: 0 }).estado).toBe('texto')
   })
 })
