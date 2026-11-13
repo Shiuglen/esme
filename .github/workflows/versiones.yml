@@ -48,9 +48,30 @@ jobs:
         run: node scripts/preparar-cerebro.mjs ${{ matrix.sistema }}
         env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
       - run: npx electron-vite build
+      # En macOS, antes de firmar: que la regla de electron-builder.yml deja firmar exactamente el código del cerebro
+      # (ni un Mach-O menos, ni un dato de más). Si se equivoca, se para aquí y no en la notarización.
+      - name: La firma del cerebro en macOS
+        if: runner.os == 'macOS'
+        run: node scripts/firma-mac.mjs build/cerebro-${{ matrix.sistema }}
+      # La firma se enciende sola con sus secretos (docs/FIRMA.md). Sin ellos GitHub los pasa vacíos y la versión sale
+      # como hasta ahora: Windows sin firma, macOS con firma ad hoc, Linux igual. Ninguno va en la línea de órdenes.
       - name: Empaquetar
-        run: npx electron-builder ${{ matrix.objetivo }} -c ${{ env.EDICION == 'esme-dev' && 'electron-builder.dev.yml' || 'electron-builder.yml' }} --publish never
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: node scripts/empaquetar.mjs ${{ matrix.sistema }} ${{ env.EDICION == 'esme-dev' && 'electron-builder.dev.yml' || 'electron-builder.yml' }} ${{ matrix.objetivo }}
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          FIRMA_AZURE_ENDPOINT: ${{ secrets.FIRMA_AZURE_ENDPOINT }}
+          FIRMA_AZURE_CUENTA: ${{ secrets.FIRMA_AZURE_CUENTA }}
+          FIRMA_AZURE_PERFIL: ${{ secrets.FIRMA_AZURE_PERFIL }}
+          FIRMA_WIN_EDITOR: ${{ secrets.FIRMA_WIN_EDITOR }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.EDICION }}-${{ matrix.sistema }}

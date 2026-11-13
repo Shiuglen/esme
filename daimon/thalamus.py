@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .baselines import SEP, fmt, pack
+from .baselines import SEP, fmt as _fmt, pack
 from .hippocampus import Hippocampus
 from .ingest import Event
 from .lexical import BM25
@@ -260,10 +260,21 @@ class Thalamus:
         return sorted(((e, punt[e.id], x) for e, x in cands), key=lambda t: -t[1])
 
     def compose(self, query: str, budget: int, explore: bool = False,
-                motor: str | None = None) -> tuple[str, int, list[str]]:
+                motor: str | None = None, fuera: set[str] | None = None,
+                nota=None) -> tuple[str, int, list[str]]:
+        """`fuera`: recuerdos que no deben entrar (ya van en otro bloque, p. ej. lo que vale hoy).
+        `nota(evento)`: una apostilla para su cabecera («de tienda»: un hecho que vale en otro proyecto)."""
         ranked = self.rank(query, motor, budget=budget)
+        if fuera:
+            ranked = [t for t in ranked if t[0].id not in fuera]
         if not ranked:
             return "", 0, []
+
+        def fmt(e: Event) -> str:                # la cabecera de siempre, con su apostilla si la tiene
+            base = _fmt(e)
+            extra = nota(e) if nota else ""
+            return base.replace("] ", f" · {extra}] ", 1) if extra else base
+
         todos = ranked
         # La abstención ya no cierra la puerta: antes devolvía "" y el agente se quedaba parado.
         # Ahora, si nada parece mucho, se devuelve lo mejor que hay y se marca como contexto débil.
