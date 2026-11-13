@@ -130,4 +130,5 @@ export function curvaCosteDe(resultados: readonly Resultado[], o: { ahora: numbe
   return { paso, todas: linea('todas', rs, paso, o.precio), tipos, hasta: o.ahora }
 }
 
-export const CURVA_COSTE_VACIA: CurvaCoste = curvaCosteDe([], { ahora: 0 })
+/** La de sin tareas vive en curva-coste-vacia.ts, sin Node, para que la ventana la importe sin arrastrar este módulo. */
+export { CURVA_COSTE_VACIA } from './curva-coste-vacia'
