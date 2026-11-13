@@ -1,0 +1,56 @@
+// El plan en vivo (salto de estructura, 13-nov): mientras escribes, debajo de la caja se dibuja lo que va a pasar antes
+// de que pase. Quién lo hará (y a qué modelo sube si su prueba falla), cuánto tardará, cuánto costará y cómo se sabrá que
+// está bien. Con «Máximo», lo mismo para varias IAs a la vez. Puro: los números salen de plan-vuelo.ts y futuros.ts.
+import type { Esfuerzo, PlanFuturos, PlanVuelo } from '../lib/bridge'
+import { fichas, rangoCoste, rangoTiempo } from '../../main/taller/formato'
+
+export type Celda = { titulo: 'Quién' | 'Tiempo' | 'Coste' | 'Se comprueba'; valor: string; nota?: string }
+export type PlanMostrado = { ias: { id: string; nombre: string }[]; celdas: Celda[] }
+
+const confianza = (c: string) => (c === 'medida' ? 'medido en tus tareas' : c === 'parecida' ? 'por tareas parecidas' : 'a ojo, aún sin medidas')
+const y = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)
+const conNota = (c: Celda): Celda => (c.nota === undefined ? { titulo: c.titulo, valor: c.valor } : c)
+// el nombre del proveedor sale de su etiqueta («Claude · tu suscripción»); lo que va con tus claves es Esme (lib/nombre-ia.ts)
+const proveedorDelPlan = (p: PlanVuelo) => ({ id: p.quien.proveedor, nombre: p.quien.proveedor === 'claves' ? 'Esme' : p.quien.etiqueta.split(' · ')[0] })
+
+export function celdasDePlan(p: PlanVuelo): PlanMostrado {
+  const q = p.quien
+  const quien = q.modelo ? `${q.etiqueta.split(' · ')[0]} · ${q.modelo}` : q.etiqueta
+  const coste: Celda = p.coste
+    ? p.coste.dentroDelPlan ? { titulo: 'Coste', valor: 'Dentro de tu plan', nota: `por API serían ${rangoCoste(p.coste)}` } : { titulo: 'Coste', valor: rangoCoste(p.coste) }
+    : { titulo: 'Coste', valor: p.peso ? `unas ${fichas(p.peso.p50)}` : 'Sin precio' }
+  return {
+    ias: [proveedorDelPlan(p)],
+    celdas: ([
+      { titulo: 'Quién', valor: quien, nota: q.escalera?.siguiente ? `si su prueba falla, sube a ${q.escalera.siguiente}` : q.porque },
+      { titulo: 'Tiempo', valor: rangoTiempo(p.tiempo), nota: confianza(p.tiempo.confianza) },
+      coste,
+      p.comprobacion.como === 'pruebas'
+        ? { titulo: 'Se comprueba', valor: `con ${p.comprobacion.orden}`, nota: 'si no pasa, no se da por bueno' }
+        : { titulo: 'Se comprueba', valor: 'Lo compruebas tú', nota: 'al leerlo; aplicarlo es tu sí' },
+    ] satisfies Celda[]).map(conNota),
+  }
+}
+
+const NUMERO = ['', 'una', 'las dos', 'las tres', 'las cuatro', 'las cinco']
+export function celdasDeFuturos(p: PlanFuturos, planes: readonly PlanVuelo[]): PlanMostrado {
+  const ias = planes.map(proveedorDelPlan)
+  const juntas = NUMERO[planes.length] ?? `las ${planes.length}`
+  const orden = planes[0]?.comprobacion.orden
+  return {
+    ias,
+    celdas: [
+      { titulo: 'Quién', valor: `${planes.length} IAs a la vez`, nota: y(ias.map((x) => x.nombre)) },
+      { titulo: 'Tiempo', valor: rangoTiempo(p.tiempo), nota: confianza(p.confianza) },
+      { titulo: 'Coste', valor: p.dentroDelPlan ? 'Dentro de tus planes' : p.coste ? rangoCoste(p.coste) : 'Sin precio', nota: `${juntas} juntas` },
+      p.alMenosUna !== null
+        ? { titulo: 'Se comprueba', valor: `${Math.round(p.alMenosUna * 100)} % de que una pase`, nota: `${orden ? `con ${orden}; ` : ''}te quedas con la que pasa` }
+        : { titulo: 'Se comprueba', valor: 'Eliges tú', nota: 'la que mejor te parezca' },
+    ] satisfies Celda[],
+  }
+}
+
+/** Pediste el modelo ligero o el fuerte y esta IA no deja elegirlo (sin peldaños: main/taller/esfuerzo.ts). */
+export function avisoDeEsfuerzo(e: Esfuerzo, config: Record<string, string>): string | null {
+  return (e === 'rapido' || e === 'a-fondo') && !config.model ? 'Esta IA no deja elegir modelo: va como en Normal.' : null
+}
