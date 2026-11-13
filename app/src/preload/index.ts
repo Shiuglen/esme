@@ -212,6 +212,12 @@ contextBridge.exposeInMainWorld('daimon', {
     quitarProgramado: (id: string) => ipcRenderer.invoke('taller:quitarProgramado', id),
     onAgenda: (fn: (l: unknown) => void) => on('taller:agenda', (l) => fn(l)),
   },
+  // El esfuerzo total (src/main/esfuerzo): niveles, preferencias, el nivel que toca, su configuración y su precio.
+  esfuerzo: {
+    niveles: () => ipcRenderer.invoke('esfuerzo:niveles'), preferencias: () => ipcRenderer.invoke('esfuerzo:preferencias'),
+    fijar: (c: unknown) => ipcRenderer.invoke('esfuerzo:fijar', c), preparar: (p: unknown) => ipcRenderer.invoke('esfuerzo:preparar', p),
+    planes: (p: unknown) => ipcRenderer.invoke('esfuerzo:planes', p),
+  },
   agents: { list: () => ipcRenderer.invoke('agents:list') },
   prueba: {
     estado: () => ipcRenderer.invoke('prueba:estado'), activar: () => ipcRenderer.invoke('prueba:activar'),
