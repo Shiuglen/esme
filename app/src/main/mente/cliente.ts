@@ -10,10 +10,31 @@ import type { BrainInfo } from '../brain-process'
 export type Recuerdo = { text: string; source: string; score?: number; id?: string; [k: string]: unknown }
 
 /** Lo que el Tálamo compone: el contexto con presupuesto y los ids que ha usado. */
-export type Recuerdos = { context: string; tokens: number; ids: string[]; abstained: boolean }
+export type Recuerdos = { context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo }
+
+// ── Los hechos (daimon/hechos.py): lo que vale hoy, lo que valió y lo que está por aclarar ──
+/** Un hecho de tu mente. `tema` es su casilla (vale uno a la vez); `donde`, «ti» o el nombre del proyecto. `hasta` con
+ *  fecha = ya no vale (es historia). `veredicto`: cómo acabó la tarea que lo aprendió. */
+export type Hecho = {
+  n: number; id: string; texto: string; ambito: string; donde: string; tema: string | null; tema_dicho: string | null
+  desde: string; hasta: string | null; apuntado: string; caducado: string | null; sustituido_por: number | null
+  fuente: string; tarea: string | null; motor: string | null; confianza: number
+  veredicto: 'te-lo-quedaste' | 'descartada' | null; confirmaciones: number; ultima: string | null
+  fijado: boolean; choca_con: number | null; vigente: boolean
+}
+/** Lo que toda IA recibe antes de empezar: lo que vale hoy de ti y del proyecto, en pocas líneas. */
+export type Nucleo = { texto: string; ids: string[]; tokens: number; hechos: number; por_aclarar?: number }
+export type Hechos = { hechos: Hecho[]; por_aclarar: [number, number][]; nucleo: Nucleo }
+/** Qué pasó al apuntar un hecho: casilla libre, ya se sabía, sustituye a otro (`antes`: lo que valía) o choca y queda
+ *  por aclarar (una IA no tumba lo que dijiste tú; sin tema, nadie adivina). */
+export type HechoApuntado = { estado: 'nuevo' | 'confirmado' | 'sustituye' | 'por-aclarar'; hecho: number; tema: string | null; antes?: string | string[]; choca_con?: number }
+export type AccionHecho = 'elegir' | 'fijar' | 'soltar'
+export type Escrito = { id: string; nuevo?: boolean; hecho?: HechoApuntado }
+/** Dónde vale lo que se pregunta o se apunta: una carpeta de tu ordenador (su proyecto) o, sin ella, tú. */
+export type DondeHechos = { carpeta?: string | null; todos?: boolean }
 
 /** El certificado de olvido: lo que el cerebro certifica que olvidó. */
-export type Olvido = { forgotten: string[]; [k: string]: unknown }
+export type Olvido = { forgotten: string[]; vuelven?: number[]; [k: string]: unknown }
 
 /** El rumbo de la mente: las estrellas fijas y lo que va cambiando. */
 export type Pilar = { id: string; texto: string; creado: number }
@@ -86,6 +107,10 @@ export const RUTAS = {
   recuerdos: '/memories',
   recordar: '/recall',
   escribir: '/remember',
+  hechos: '/hechos',
+  hechosMomento: '/hechos/momento',
+  hecho: '/hechos/{n}',
+  hechoHistoria: '/hechos/{n}/historia',
   feedback: '/feedback',
   olvido: '/forget',
   ingesta: '/ingest',
@@ -243,14 +268,38 @@ export class ClienteCerebro {
   }
 
   /** El Tálamo compone el contexto con presupuesto: lo que entra en el prompt. */
-  async recordar(query: string, o: { motor?: string; budget?: number; who?: string } = {}): Promise<Recuerdos> {
+  async recordar(query: string, o: { motor?: string; budget?: number; who?: string; carpeta?: string | null } = {}): Promise<Recuerdos> {
     return this.llamar<Recuerdos>(RUTAS.recordar, { method: 'POST', body: JSON.stringify({ query, ...o }) })
   }
 
   /** Escribir un recuerdo. `fuente`: solo la de una tarea del Taller («taller:<tarea>:<motor>», aprendizaje.ts); la mente
    *  ignora cualquier otra. `nuevo` dice si no lo sabía ya (lo que ya sabía no se olvida con el Deshacer de esa tarea). */
-  async escribir(texto: string, kind = 'note', fuente?: string): Promise<{ id: string; nuevo?: boolean }> {
-    return this.llamar<{ id: string; nuevo?: boolean }>(RUTAS.escribir, { method: 'POST', body: JSON.stringify({ text: texto, kind, ...(fuente ? { fuente } : {}) }) })
+  async escribir(texto: string, kind = 'note', fuente?: string, o: { tema?: string; carpeta?: string | null } = {}): Promise<Escrito> {
+    // Con `tema` (su casilla) o un tipo de hecho, lo escrito es un hecho: vale en `carpeta` (su proyecto) o, sin ella, sobre ti.
+    return this.llamar<Escrito>(RUTAS.escribir, { method: 'POST', body: JSON.stringify({ text: texto, kind, ...(fuente ? { fuente } : {}),
+      ...(o.tema ? { tema: o.tema } : {}), ...(o.carpeta ? { carpeta: o.carpeta } : {}) }) })
+  }
+
+  /** Lo que vale hoy: de ti y del proyecto de esa carpeta (o de todo), lo que está por aclarar y el núcleo. */
+  async hechos(o: DondeHechos = {}): Promise<Hechos> {
+    const q = new URLSearchParams({ ...(o.carpeta ? { carpeta: o.carpeta } : {}), ...(o.todos ? { todos: '1' } : {}) })
+    return this.llamar<Hechos>(`${RUTAS.hechos}${q.size ? `?${q}` : ''}`)
+  }
+
+  /** Todo lo que ha valido en la casilla de un hecho, del más viejo al más nuevo. */
+  async historiaDeHecho(n: number): Promise<Hecho[]> {
+    return this.llamar<{ historia: Hecho[] }>(RUTAS.hechoHistoria.replace('{n}', String(Math.trunc(n)))).then((r) => r.historia)
+  }
+
+  /** Lo que decides sobre un hecho: «elegir» (esto es lo que vale), «fijar» (siempre presente) o «soltar». */
+  async moverHecho(n: number, accion: AccionHecho): Promise<{ estado: string; hecho: number; retirados?: number[] }> {
+    return this.llamar(RUTAS.hecho.replace('{n}', String(Math.trunc(n))), { method: 'POST', body: JSON.stringify({ accion }) })
+  }
+
+  /** Lo que tu mente daba por cierto en una fecha (ISO). */
+  async hechosEn(cuando: string, o: DondeHechos = {}): Promise<Hecho[]> {
+    const q = new URLSearchParams({ cuando, ...(o.carpeta ? { carpeta: o.carpeta } : {}), ...(o.todos ? { todos: '1' } : {}) })
+    return this.llamar<{ hechos: Hecho[] }>(`${RUTAS.hechosMomento}?${q}`).then((r) => r.hechos)
   }
 
   /** Decir si lo que la mente devolvió sirvió: con eso aprende el rango. */

@@ -26,7 +26,9 @@ export type EventoMotor =
       modo?: 'acumulado' | 'turno'; llamadas?: number; base?: number; contexto?: number; cacheMin?: number }
   // lo que la mente le pasó al motor antes de su primera pregunta; `primero`, el recuerdo más cercano («Me acuerdo: …»)
   | { tipo: 'herencia'; tokens: number; recuerdos: number; primero?: { texto: string; cuando: string; fuente: string } }
-  | { tipo: 'aprendido'; id: string; texto: string; nuevo: boolean }   // «Aprendí: …»: lo que entró en tu mente al acabar (solo el Taller)
+  // «Aprendí: …»: lo que entró en tu mente al acabar (solo el Taller). Con `tema` es un hecho con casilla; `antes` es lo que
+  // valía en esa casilla y pasó a la historia; `aclarar`: choca con algo que ya se daba por cierto y no se decide solo.
+  | { tipo: 'aprendido'; id: string; texto: string; nuevo: boolean; tema?: string; antes?: string; aclarar?: true }
   | { tipo: 'olvidado'; id: string }   // el Deshacer de lo aprendido (solo el Taller)
   | { tipo: 'permiso'; titulo: string; clase?: string; concedido: boolean; ms: number }   // tu respuesta a un permiso y cuánto te esperó (solo el Taller)
   | { tipo: 'copia'; texto: string }   // lo que la persona debe saber de la copia de su carpeta (solo el Taller)
