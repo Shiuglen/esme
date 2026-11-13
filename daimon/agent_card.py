@@ -48,7 +48,7 @@ def agent_card(url_base: str, version: str = VERSION) -> dict:
                     "Guarda esta decisión: primero lo esencial impecable.",
                 ],
                 "x-esme": {"herramientas": ["recall", "remember", "feedback"],
-                           "http": ["/recall", "/remember", "/feedback", "/memories", "/memory/{id}", "/forget", "/ingest", "/ingest-x", "/rumbo", "/health", "/events"]},
+                           "http": ["/recall", "/remember", "/feedback", "/memories", "/memory/{id}", "/forget", "/ingest", "/ingest-x", "/ingest-historial", "/rumbo", "/health", "/events"]},
             },
             {
                 "id": "navegador",

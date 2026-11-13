@@ -1,7 +1,8 @@
 // La puerta, del lado de la app: el renderer NO habla con el cerebro (que es Python). Pide por IPC y el proceso
 // principal habla con el cerebro por la puerta (`mente/cliente.ts`). Así el token de la mente no sale del proceso
 // principal: la ventana es la parte menos de fiar de la casa y no necesita la llave de la memoria.
-import { clipboard, ipcMain } from 'electron'
+import { basename } from 'node:path'
+import { clipboard, dialog, ipcMain } from 'electron'
 import type { BrainInfo } from '../brain-process'
 import { ClienteCerebro } from './cliente'
 import { entradaParaCopiar } from './compartir'
@@ -37,6 +38,26 @@ export function registerMente(o: Opciones) {
   ipcMain.handle('mente:feedback', (_e, ids: unknown, useful: unknown, query: unknown) => conMente((c) => c.feedback(Array.isArray(ids) ? ids.map(String).filter((i) => !i.startsWith('equipo:')) : [], Boolean(useful), String(query ?? ''))))
   ipcMain.handle('mente:olvidar', (_e, id: unknown) => conMente((c) => c.olvidar(String(id ?? ''))))
   ipcMain.handle('mente:ingerir', (_e, paths: unknown) => conMente((c) => c.ingerir(Array.isArray(paths) ? paths.map(String) : [])))
+  // Trae tu historial (ChatGPT, Claude.ai). Dos pasos, y la ruta nunca sale de aquí: la ventana pide elegir y el
+  // proceso principal abre el diálogo y se la queda; la ventana sólo ve el nombre del fichero. Traer lleva lo
+  // elegido (y se olvida): una ventana comprometida no puede hacer que la mente lea un fichero que tú no elegiste.
+  let historialElegido: string | null = null
+  ipcMain.handle('mente:historial:elegir', async () => {
+    const r = await dialog.showOpenDialog({
+      title: 'Tu exportación de ChatGPT o de Claude',
+      properties: ['openFile'],
+      filters: [{ name: 'Exportación', extensions: ['zip', 'json'] }],
+    })
+    historialElegido = r.canceled ? null : (r.filePaths[0] ?? null)
+    return { ok: true, dato: historialElegido ? { nombre: basename(historialElegido) } : null }
+  })
+  ipcMain.handle('mente:historial:traer', async (_e, respuestas: unknown) => {
+    const ruta = historialElegido
+    historialElegido = null
+    if (!ruta) return { ok: false, error: 'Elige primero la exportación.' }
+    const r = await conMente((c) => c.traerHistorial(ruta, respuestas !== false))
+    return r.ok && !r.dato.ok ? { ok: false, error: r.dato.error } : r
+  })
   ipcMain.handle('mente:atlas', () => conMente((c) => c.atlas()))
   // El espejo: entender un programa (tarda lo que tarda REA: el reloj va largo) y ver el informe.
   ipcMain.handle('mente:espejo', (_e, ruta: unknown, motivo: unknown) =>
