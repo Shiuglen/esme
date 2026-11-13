@@ -115,7 +115,9 @@ export type Resultado = {
   /** El nivel de esfuerzo con que se pidió (esfuerzo/niveles.ts): de aquí aprende Auto qué nivel basta para cada tipo. */
   esfuerzo?: NivelEsfuerzo
   /** Lo que hiciste con sus resultados, en orden: de aquí aprende tu juez (tu-juez.ts). */
-  decisiones?: Decision[]
+  decisiones?: Decision[]  /** La huella de la variante del genoma con que trabajó (genoma/activo.ts). Sin el campo, con la base: así se ve si una
+   *  variante que ganó en el banco rinde también en tu trabajo de verdad. */
+  genoma?: string
 }
 
 /** Lo que el libro necesita de una tarea (taller.ts → Tarea), sin atarse a todo su tipo. */
@@ -128,6 +130,7 @@ export type TareaParaResultado = {
   plan?: { quien: { modelo: string | null }; tiempo: Estimacion; coste: Estimacion | null }
   contraste?: { tiempo: { real: number | null }; coste: { real: number | null } }
   decisiones?: readonly Decision[]
+  genoma?: string
 }
 
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
@@ -153,6 +156,7 @@ export function resultadoDe(t: TareaParaResultado, ahora: number): Resultado {
     ...(t.plan ? { plan: { modelo: t.plan.quien.modelo, tiempo: soloCifras(t.plan.tiempo), coste: t.plan.coste ? soloCifras(t.plan.coste) : null,
       ...(t.contraste ? { real: { ms: t.contraste.tiempo.real, coste: t.contraste.coste.real } } : {}) } } : {}),
     ...(t.decisiones?.length ? { decisiones: t.decisiones.map((d) => ({ ...d })) } : {}),
+    ...(typeof t.genoma === 'string' && t.genoma ? { genoma: t.genoma } : {}),
   }
 }
 const soloCifras = (e: Estimacion): Estimacion => ({ p50: e.p50, lo: e.lo, hi: e.hi })

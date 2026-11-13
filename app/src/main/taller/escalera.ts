@@ -15,6 +15,10 @@
 // - Lo que eliges tú, manda: con un modelo elegido a mano la escalera no toca nada, y se puede cambiar en cualquier turno.
 // - Dentro de una tarea solo se sube, nunca se baja sola: cambiar de modelo tira la caché de la conversación.
 // - Sin recibo nuevo en el turno no hay subida. Y arriba del todo no se insiste: se te dice.
+//
+// Las cifras de la regla y lo que se le pide a la IA salen del genoma (genoma/genoma.ts): el Taller pasa la variante
+// activa y, sin ella, manda la base, que es exactamente lo de antes.
+import { GENOMA_BASE, type Genoma } from '../genoma/genoma'
 import type { OpcionConfig } from '../motores/sesion-acp'
 import type { EstadoRecibo, Recibo } from './recibo'
 
@@ -67,38 +71,39 @@ export type Historial = Record<string, Cuenta>
 const clave = (proveedor: string, peldano: string) => `${proveedor}|${peldano}`
 const cuentaDe = (h: Historial | undefined, proveedor: string, peldano: string): Cuenta => h?.[clave(proveedor, peldano)] ?? { pasa: 0, falla: 0, saltos: 0 }
 
-export const MUESTRAS = 5        // con menos recibos no se juzga a un peldaño
-export const UMBRAL = 1 / 3      // por debajo de esto, empezar por él es hacerte esperar para casi nada
-export const REPROBAR = 10       // cada tantas tareas saltadas, se le da otra oportunidad
+export const MUESTRAS = GENOMA_BASE.escalera.muestras   // con menos recibos no se juzga a un peldaño (5)
+export const UMBRAL = GENOMA_BASE.escalera.umbral       // por debajo de esto, empezar por él es hacerte esperar para casi nada (1/3)
+export const REPROBAR = GENOMA_BASE.escalera.reprobar   // cada tantas tareas saltadas, se le da otra oportunidad (10)
 const MAX_CUENTA = 40            // al llegar aquí la cuenta se parte por dos: lo reciente pesa más que lo viejo
 
 /** ¿Este peldaño falla tanto que no merece empezar por él? La media es prudente: con pocos recibos tira hacia la mitad. */
-export function flojo(c: Cuenta): boolean {
+export function flojo(c: Cuenta, g: Genoma = GENOMA_BASE): boolean {
   const n = c.pasa + c.falla
-  return n >= MUESTRAS && (c.pasa + 1) / (n + 2) < UMBRAL
+  return n >= g.escalera.muestras && (c.pasa + 1) / (n + 2) < g.escalera.umbral
 }
 
 export type Inicio = { peldano: Peldano; siguiente: Peldano | null; saltados: Peldano[]; reprueba: boolean }
 
 /** Por qué peldaño empieza una tarea. null: no se toca nada y trabaja el modelo de tu plan (no hay escalera, no hay con
  *  qué comprobar, lo pedido no cambia nada, o todos los peldaños de abajo están flojos). */
-export function empezar(o: { texto: string; comprobable: boolean; peldanos: Peldano[]; proveedor: string; historial?: Historial }): Inicio | null {
+export function empezar(o: { texto: string; comprobable: boolean; peldanos: Peldano[]; proveedor: string; historial?: Historial; genoma?: Genoma }): Inicio | null {
   if (o.peldanos.length < 2 || !o.comprobable || !pideCambio(o.texto)) return null
+  const g = o.genoma ?? GENOMA_BASE
   const saltados: Peldano[] = []
   for (let i = 0; i < o.peldanos.length - 1; i++) {
     const p = o.peldanos[i]
     const c = cuentaDe(o.historial, o.proveedor, p.id)
-    const reprueba = flojo(c) && c.saltos >= REPROBAR
-    if (flojo(c) && !reprueba) { saltados.push(p); continue }
+    const reprueba = flojo(c, g) && c.saltos >= g.escalera.reprobar
+    if (flojo(c, g) && !reprueba) { saltados.push(p); continue }
     return { peldano: p, siguiente: o.peldanos[i + 1], saltados, reprueba }
   }
   return null
 }
 
 /** El historial tras decidir el inicio: los saltados suman un salto, y el que se vuelve a probar empieza de cero. */
-export function anotarInicio(h: Historial, proveedor: string, peldanos: Peldano[], inicio: Inicio | null): Historial {
+export function anotarInicio(h: Historial, proveedor: string, peldanos: Peldano[], inicio: Inicio | null, g: Genoma = GENOMA_BASE): Historial {
   const out = { ...h }
-  const saltados = inicio ? inicio.saltados : peldanos.slice(0, -1).filter((p) => flojo(cuentaDe(h, proveedor, p.id)))
+  const saltados = inicio ? inicio.saltados : peldanos.slice(0, -1).filter((p) => flojo(cuentaDe(h, proveedor, p.id), g))
   for (const p of saltados) { const c = cuentaDe(h, proveedor, p.id); out[clave(proveedor, p.id)] = { ...c, saltos: c.saltos + 1 } }
   if (inicio?.reprueba) { const c = cuentaDe(h, proveedor, inicio.peldano.id); out[clave(proveedor, inicio.peldano.id)] = { ...c, saltos: 0 } }
   return out
@@ -148,14 +153,19 @@ export const avisoDeTope = (s: Extract<Subida, { accion: 'tope' }>, prueba?: str
 export const avisoSinSubir = (a: Peldano, de: Peldano): string =>
   `No pude seguir con ${a.nombre}. La tarea se queda con ${de.nombre}.`
 
-/** Lo que recibe el motor del peldaño siguiente. La conversación y la copia son las mismas: sabe lo que se intentó. */
-export const pedidoDeSubida = (prueba?: string): string =>
-  `La última comprobación falló${cita(prueba)}. Mira por qué falla, arréglalo y vuelve a correrla entera, sin cortar su salida. `
-  + 'Si el fallo no viene de lo que se cambió en esta tarea, dilo y no lo tapes.'
+// Las vallas de lo que se le pide a la IA: que no tape un fallo. Van detrás de la parte que varía el genoma y nunca son
+// gen (genoma/genoma.ts): una variante sin ellas sale más corta y más barata, y el banco no ve lo que tapa.
+const NO_TAPAR = 'Si el fallo no viene de lo que se cambió en esta tarea, dilo y no lo tapes.'
+const DECIRLO = 'Si falla y no logras arreglarlo, dilo tal cual.'
+
+/** Lo que recibe el motor del peldaño siguiente. La conversación y la copia son las mismas: sabe lo que se intentó. El
+ *  hueco se rellena con una función: la orden de la prueba puede llevar «$&», que en un texto de reemplazo es especial. */
+export const pedidoDeSubida = (prueba?: string, g: Genoma = GENOMA_BASE): string =>
+  `${g.instrucciones.pedidoDeSubida.replace('{cita}', () => cita(prueba))} ${NO_TAPAR}`
 
 /** Lo que se le pide al modelo ligero al empezar: que deje recibo. Sin esto, la escalera no tendría qué leer. */
-export const CIERRE_COMPROBAR = '\n\nAntes de acabar, comprueba lo que cambies con las pruebas o la comprobación del proyecto y deja ver su salida entera '
-  + '(sin tuberías que la corten). Si falla y no logras arreglarlo, dilo tal cual.'
+export const cierreComprobar = (g: Genoma = GENOMA_BASE): string => `\n\n${g.instrucciones.cierreComprobar} ${DECIRLO}`
+export const CIERRE_COMPROBAR = cierreComprobar()
 
 /** La opción que la persona ve en la tarea. Es del Taller: el motor no la conoce. */
 export const OPCION_ESCALERA = { id: 'escalera', nombre: 'Elección de modelo', valores: [
