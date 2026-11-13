@@ -62,6 +62,8 @@ import { MotionConfig } from 'motion/react'
 import { Leyenda, type NotaLugar } from './shell/Leyenda'
 import { AJUSTES, SECCIONES, nombreDe, type SeccionId } from './shell/secciones'
 import { cifra } from './lib/cifras'
+import { MENTE } from './lib/estado-mente'
+import { useLaboratorio } from './v1/funciones-lab'
 
 const cargar = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`esme:${k}`); return v === null ? d : (JSON.parse(v) as T) } catch { return d } }
 const guardar = (k: string, v: unknown) => { try { localStorage.setItem(`esme:${k}`, JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
@@ -280,6 +282,7 @@ export function App() {
 
   // el cerebro: conexión, reconexión y lo que hace en vivo
   const [estadoMente, setEstadoMente] = useState<EstadoMente>('conectando')
+  const lab = useLaboratorio()  // «Funciones de laboratorio» (9-nov): el taller de la plantilla, entre otras, solo con él
   const conectar = useCallback((i: BrainInfo) => {
     setEstadoMente(i.estado)
     setBrain(i.estado === 'viva' ? new BrainClient() : null)
@@ -389,7 +392,7 @@ export function App() {
         </div>)
       case 'taller': return <Taller tema={tema} tl={tl} foco={focoTaller} onIr={irA} />
       case 'memoria': return (
-        <div className="flex h-full min-h-0 flex-col"><MemoryPanel brain={brain} focusId={enfocado} onFocus={(i) => redRef.current?.enfocar(i)} onChanged={refrescar} /></div>)
+        <div className="flex h-full min-h-0 flex-col"><MemoryPanel brain={brain} estado={estadoMente} focusId={enfocado} onFocus={(i) => redRef.current?.enfocar(i)} onChanged={refrescar} /></div>)
       case 'ajustes': return <Ajustes tema={tema} onTema={setTema} pieles={pieles} />
       case 'uso': return <Uso onIr={irA} />
       case 'tienda': return <Tienda tema={tema} pieles={pieles} onTaller={() => irA('taller')} />
@@ -412,7 +415,7 @@ export function App() {
   const notas: Partial<Record<SeccionId, NotaLugar>> = {
     conversacion: preguntas ? { texto: `${preguntas} ${preguntas === 1 ? 'pregunta' : 'preguntas'} en esta sesión` } : undefined,
     taller: notaTaller(resumenTaller),
-    memoria: recuerdos !== null ? { texto: `${cifra(recuerdos)} recuerdos` } : estadoMente === 'conectando' ? { texto: 'despertando' } : { texto: 'sin cerebro', tono: 'peligro' },
+    memoria: recuerdos !== null ? { texto: `${cifra(recuerdos)} recuerdos` } : estadoMente === 'conectando' ? { texto: MENTE.conectando.corto } : { texto: MENTE.apagado.corto, tono: 'peligro' },
     tienda: { texto: 'Pieles y herramientas' },
     ajustes: callados.length ? { texto: `${callados.join(', ')} no ${callados.length === 1 ? 'responde' : 'responden'}` } : undefined,
   }
@@ -436,7 +439,7 @@ export function App() {
           </div>
         )}
         <OficioApp plantilla={plantilla} plantillas={todasLasPlantillas} caracter={caracterOficio} onCapa={() => setCapaVersion((n) => n + 1)}
-          capaPlantilla={capaPlantilla} onCapaPlantilla={(c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) }}
+          capaPlantilla={capaPlantilla} {...(lab ? { onCapaPlantilla: (c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) } } : {})}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
           yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} motoresCargados={tl.motoresCargados} escritorio={bridge.mode() !== 'web'} vivo={estadoEsme !== 'reposo'}
           onEncargar={encargar} onEmpezar={(t, motor) => encargar(t, undefined, motor, true)} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onConfigurar={tl.configurar} onResponder={tl.responder} abierta={focoTaller}
@@ -471,7 +474,7 @@ export function App() {
     <Escena id={piel.escena} atenuada={seccion !== 'inicio'} clave={`${tema}${JSON.stringify(piel.color)}`} />
     <AlPulsar pieza={piel.piezas.pulsar}>
     <div className="relative z-10 grid h-full grid-rows-[48px_minmax(0,1fr)]">
-      <BarraSuperior seccion={nombreDe(seccion)} estado={{ conectado: estadoMente === 'viva', recuerdos, pensando }} tema={tema}
+      <BarraSuperior seccion={nombreDe(seccion)} estado={{ conectado: estadoMente === 'viva', mente: estadoMente, recuerdos, pensando }} tema={tema}
         onTema={() => setTema((t) => (t === 'noche' ? 'dia' : 'noche'))} onBuscar={() => setPaleta(true)} paletaAbierta={paleta}
         taller={{ trabajando: tl.tareas.filter((t) => t.estado === 'trabajando' || t.estado === 'preparando').length, esperando: tl.tareas.filter((t) => t.estado === 'esperando').length }}
         onTaller={() => ir('taller')} />

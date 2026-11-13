@@ -10,6 +10,7 @@ import { ESCENA_IDS, ESCENAS } from '../tinta/escenas'
 import { PIEZAS, type Hueco, type Piezas } from '../tinta/piezas'
 import { Aparato } from '../taller/Aparato'
 import { guardarInterfaz, leerInterfaz, pedirIr, type Interfaz } from '../v1/interfaz'
+import { useLaboratorio, verSelectorInterfaz } from '../v1/funciones-lab'
 import { TintaVista } from '../marca/PuntoVista'
 import { AlPulsar, BordeTrabajo, Saludo } from '../tinta/PiezasVivas'
 import { probarSonido } from '../tinta/sonido'
@@ -256,6 +257,7 @@ function Pidesela({ pieles }: { pieles: Pieles }) {
 
 export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tema): void; pieles: Pieles }) {
   const p = pieles.actual
+  const lab = useLaboratorio()
   useEffect(() => { for (const id of Object.keys(LETRAS) as LetraId[]) void cargarLetra(id) }, [])   // para ver cada letra en su muestra
   const cambia = (cambio: Partial<Piel>, ensayo = false) => {
     const nueva: Piel = { ...p, ...cambio, nombre: PIELES_CASA.some((c) => c.nombre === p.nombre) ? `${p.nombre} a tu manera` : p.nombre }
@@ -286,8 +288,9 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
         </div>
         <div className="flex items-center gap-2">
           {/* la interfaz (v1): Oficio, donde la plantilla monta el puesto, o la clásica de siempre */}
-          <Segmentado<Interfaz> etiqueta="Interfaz" valor={leerInterfaz()} onCambio={guardarInterfaz} opciones={[['oficio', 'Oficio'], ['clasica', 'Clásica']]} />
-          {leerInterfaz() === 'oficio' && (
+          {/* la clásica y el taller de la plantilla viven tras «Funciones de laboratorio» (9-nov); quien ya está en la clásica conserva la vuelta */}
+          {verSelectorInterfaz(lab, leerInterfaz()) && <Segmentado<Interfaz> etiqueta="Interfaz" valor={leerInterfaz()} onCambio={guardarInterfaz} opciones={[['oficio', 'Oficio'], ['clasica', 'Clásica']]} />}
+          {lab && leerInterfaz() === 'oficio' && (
             <button type="button" onClick={() => { guardarInterfaz('oficio'); pedirIr('__plantilla') }} className="justify-self-start text-sm text-acento underline underline-offset-4">El taller de tu plantilla…</button>
           )}
           <Segmentado<Tema> etiqueta="Día o noche" valor={tema} onCambio={onTema} opciones={[['noche', 'Noche'], ['dia', 'Día']]} />

@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { guardarLaboratorio, leerLaboratorio } from './interfaz'
+import { pestanaAjustesVisible, pestanasAjustes, seccionesTienda, seccionTiendaVisible, verSelectorInterfaz } from './funciones-lab'
+
+const almacen = new Map<string, string>()
+beforeEach(() => {
+  almacen.clear()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v), removeItem: (k: string) => void almacen.delete(k) })
+  vi.stubGlobal('dispatchEvent', vi.fn())
+})
+
+describe('Funciones de laboratorio: apagadas por defecto, nada se borra', () => {
+  it('el interruptor empieza apagado, se guarda y avisa a la app', () => {
+    expect(leerLaboratorio()).toBe(false)
+    guardarLaboratorio(true)
+    expect(leerLaboratorio()).toBe(true)
+    expect(dispatchEvent).toHaveBeenCalledTimes(1)
+    guardarLaboratorio(false)
+    expect(leerLaboratorio()).toBe(false)
+  })
+  it('un valor raro en el almacén cuenta como apagado', () => {
+    almacen.set('esme:laboratorio', '"quizá"')
+    expect(leerLaboratorio()).toBe(false)
+    almacen.set('esme:laboratorio', '{roto')
+    expect(leerLaboratorio()).toBe(false)
+  })
+  it('la Tienda abre en Herramientas y esconde Diseños, Deseos y Módulos; con el laboratorio vuelven las siete', () => {
+    expect(seccionesTienda(false).map((s) => s.id)).toEqual(['herramientas', 'skills', 'agentes', 'plantillas'])
+    expect(seccionesTienda(true).map((s) => s.id)).toEqual(['herramientas', 'skills', 'agentes', 'plantillas', 'disenos', 'deseos', 'modulos'])
+  })
+  it('si apagas el laboratorio estando en Diseños, la Tienda vuelve a Herramientas en vez de quedarse en blanco', () => {
+    expect(seccionTiendaVisible('disenos', false)).toBe('herramientas')
+    expect(seccionTiendaVisible('disenos', true)).toBe('disenos')
+    expect(seccionTiendaVisible('skills', false)).toBe('skills')
+  })
+  it('Ajustes esconde el Espejo sin laboratorio y vuelve a Motores si estabas en él', () => {
+    expect(pestanasAjustes(false).map((p) => p.id)).not.toContain('espejo')
+    expect(pestanasAjustes(true).map((p) => p.id)).toContain('espejo')
+    expect(pestanaAjustesVisible('espejo', false)).toBe('motores')
+    expect(pestanaAjustesVisible('espejo', true)).toBe('espejo')
+    expect(pestanaAjustesVisible('sistema', false)).toBe('sistema')
+    // La cuenta es de todos, no del laboratorio: el aviso de actualizaciones lleva a ella.
+    expect(pestanasAjustes(false).map((p) => p.id)).toContain('cuenta')
+    expect(pestanaAjustesVisible('cuenta', false)).toBe('cuenta')
+  })
+  it('el selector de interfaz se esconde, salvo a quien ya está en la clásica (si no, no tendría vuelta)', () => {
+    expect(verSelectorInterfaz(false, 'oficio')).toBe(false)
+    expect(verSelectorInterfaz(false, 'clasica')).toBe(true)
+    expect(verSelectorInterfaz(true, 'oficio')).toBe(true)
+  })
+})
