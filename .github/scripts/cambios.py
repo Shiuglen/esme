@@ -1,7 +1,7 @@
 """Qué trabajos de `pruebas.yml` necesita una PR, por los ficheros que toca (uno por línea, en la entrada).
 
 Escribe `app=true|false` y `cerebro=true|false` para `$GITHUB_OUTPUT`. La regla, por orden:
-  · lo que no corre en ningún trabajo (documentos, marca) no enciende nada;
+  · lo que no corre en ningún trabajo (documentos, marca) no enciende nada, ni el Faro, que tiene su propia CI (faro.yml);
   · `app/` enciende la app y su arranque; el cerebro (`daimon/`, `tests/`, `scripts/`, `mcp/`) enciende el cerebro;
   · lo que comparten los dos (el paquete del cerebro, que la app empaqueta) enciende los dos;
   · cualquier otra cosa, la propia CI incluida, lo enciende todo. Una lista vacía también.
@@ -9,7 +9,7 @@ Probado en `tests/test_ci_cambios.py`.
 """
 import sys
 
-NADA = ("docs/", "marca/", "README.md", "CLAUDE.md", "LICENSE", ".gitignore")
+NADA = ("docs/", "marca/", "README.md", "CLAUDE.md", "LICENSE", ".gitignore", "faro/", "scripts/esme-versiones.mjs", ".github/workflows/faro.yml")
 APP = ("app/",)
 CEREBRO = ("daimon/", "tests/", "scripts/", "mcp/")
 LOS_DOS = ("pyproject.toml", "cerebro-requisitos.txt")

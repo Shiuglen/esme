@@ -4,8 +4,11 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ProviderId } from './providers'
 
-// además de los proveedores: la clave de Brave (buscar) y las de cada herramienta conectada (mcp:<herramienta>:<variable>)
-export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | `mcp:${string}`
+// además de los proveedores: la clave de Brave (buscar) y las de cada herramienta conectada (mcp:<herramienta>:<variable>);
+// «cuenta» es la sesión de tu cuenta de Esme (el token de refresco del Faro; el de acceso nunca se guarda), y solo cuando
+// secure(): sin un llavero de verdad la sesión vive en memoria, y la que dejara aquí una versión anterior sale en cuanto se
+// rota (cuenta/cuenta.ts, guardadoDeSesion)
+export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | `mcp:${string}`
 const file = () => join(app.getPath('userData'), 'keys.json')
 // Un keys.json que no se puede leer no tumba a nadie: se aparta tal cual (keys.json.roto-<fecha>, para no perder nada)
 // y se sigue con el llavero vacío. Antes un JSON roto hacía lanzar a toda lectura de claves, también al arrancar.

@@ -1,0 +1,32 @@
+# Esme Dev (docs/superpowers/specs/2026-10-31-esme-dev-y-faro.md): la edición cerrada del creador y su equipo, donde se
+# prueba lo nuevo. Se compila con `electron-builder -c electron-builder.dev.yml` (en Actions, con `edicion: esme-dev`).
+# Hereda TODO de electron-builder.yml (electron-builder 26 admite `extends` con la ruta de otro fichero) y solo cambia lo
+# que la deja instalarse junto a la Esme normal sin pisarla: id, nombre, ejecutable, icono y nombres de los ficheros.
+# La app sabe que es la Dev por su nombre (src/main/edicion.ts), así que `name` y `productName` no son decoración.
+# src/main/ediciones-instalador.test.ts comprueba que, fuera de esto, las dos configuraciones son idénticas. Ojo: al heredar,
+# las listas se SUMAN a las del padre (no lo sustituyen); lo demás, sí.
+extends: electron-builder.yml
+appId: app.esme.dev
+productName: Esme Dev
+extraMetadata:
+  name: esme-dev
+  productName: Esme Dev
+  desktopName: esme-dev.desktop
+artifactName: Esme-Dev-${version}-${arch}.${ext}
+# Su propia carpeta: compilada en local lleva la misma versión que la normal, y «firmar» sobre una carpeta con las dos
+# metería la Dev (la del equipo) en la versión pública. Se firma con `firmar --dir app/dist-dev --producto esme-dev`.
+directories:
+  output: dist-dev
+linux:
+  icon: resources/esme-dev.png
+  executableName: esme-dev
+  synopsis: Esme Dev, la edición de pruebas de Esme
+  desktop:
+    entry:
+      StartupWMClass: esme-dev
+win:
+  icon: resources/esme-dev.png
+mac:
+  icon: resources/esme-dev.png
+appImage:
+  artifactName: Esme-Dev-${version}-${arch}.${ext}

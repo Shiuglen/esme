@@ -39,7 +39,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   perMachine: false
 mac:
-  target: [dmg]
+  target: [dmg, zip]
   category: public.app-category.productivity
   icon: resources/esme.png
 appImage:

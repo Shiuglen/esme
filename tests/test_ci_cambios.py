@@ -44,8 +44,12 @@ def test_la_propia_ci_lo_corre_todo():
     assert decide(".github/scripts/cambios.py") == {"app": True, "cerebro": True}
 
 
+def test_el_faro_tiene_su_propia_ci():
+    assert decide("faro/src/servidor.ts", "scripts/esme-versiones.mjs", ".github/workflows/faro.yml") == {"app": False, "cerebro": False}
+
+
 def test_lo_desconocido_lo_corre_todo():
-    assert decide("faro/src/servidor.ts") == {"app": True, "cerebro": True}
+    assert decide("kit/paquete.ts") == {"app": True, "cerebro": True}
     assert decide("launch-esme.sh") == {"app": True, "cerebro": True}
 
 
