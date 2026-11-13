@@ -1,0 +1,11 @@
+{"v":1,"t":"2026-11-09T15:00:00.000Z","dia":"2026-11-09","tipo":"activar"}
+{"v":1,"t":"2026-11-09T15:01:00.000Z","dia":"2026-11-09","tipo":"lanzar","tarea":"dan00001","motor":"gemini"}
+{"v":1,"t":"2026-11-09T15:20:00.000Z","dia":"2026-11-09","tipo":"aplicar","tarea":"dan00001","motor":"gemini","ficheros":1}
+{"v":1,"t":"2026-11-10T15:00:00.000Z","dia":"2026-11-10","tipo":"abrir"}
+{"v":1,"t":"2026-11-10T15:01:00.000Z","dia":"2026-11-10","tipo":"lanzar","tarea":"dan00002","motor":"gemini"}
+{"v":1,"t":"2026-11-10T15:20:00.000Z","dia":"2026-11-10","tipo":"aplicar","tarea":"dan00002","motor":"gemini","ficheros":1}
+{"roto": true
+{"v":2,"t":"2026-11-11T10:00:00.000Z","dia":"2026-11-11","tipo":"abrir"}
+{"v":1,"t":"2026-11-12T15:00:00.000Z","dia":"2026-11-12","tipo":"abrir"}
+{"v":1,"t":"2026-11-12T15:01:00.000Z","dia":"2026-11-12","tipo":"lanzar","tarea":"dan00003","motor":"gemini"}
+{"v":1,"t":"2026-11-12T15:20:00.000Z","dia":"2026-11-12","tipo":"aplicar","tarea":"dan00003","motor":"gemini","ficheros":1}

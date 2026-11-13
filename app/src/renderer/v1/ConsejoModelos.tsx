@@ -1,13 +1,14 @@
 // El consejo de modelos, visible (nota del coordinador, 1-nov): lo que dijo cada motor, lado a lado y con su nombre; en qué
 // coinciden y en qué discrepan; y la síntesis de Esme. Si solo habló uno, lo dice con claridad. Presentación pura sobre el
 // cerebro de consejo-modelos.ts (respondieron, resumenConsejo, la síntesis ya leída) y un botón para dejarlo en el Lienzo.
+import { Markdown } from '../chat/Markdown'
 import { Personaje } from './Personaje'
 import { type Postura, resumenConsejo, type Sintesis } from './consejo-modelos'
 
 const PUNTO: Record<Postura['estado'], string> = { respondio: 'var(--exito)', fallo: 'var(--atencion)', tarde: 'var(--acento)' }
 const DICE: Record<Postura['estado'], string> = { respondio: 'respondió', fallo: 'no pudo', tarde: 'tardó' }
 
-export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sintesis?: Sintesis | null; cargando?: boolean; error?: string; onLienzo?: () => void; onCerrar?: () => void }) {
+export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sintesis?: Sintesis | null; cargando?: boolean; error?: string; errorSintesis?: string; onLienzo?: () => void; onCerrar?: () => void }) {
   const resumen = resumenConsejo(p.posturas)
   const { listas, soloUna } = resumen
   // si el consejo no pudo ni lanzarse, se dice por qué (el error del Taller); mientras pregunta, no se avisa de que no hay nadie
@@ -36,7 +37,9 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
                   <span className="truncate text-[14px] font-medium text-texto">{v.motorNombre}</span>
                   <span className="ml-auto text-[11.5px] uppercase tracking-wide text-texto-3">{DICE[v.estado]}</span>
                 </div>
-                <p className={`m-0 whitespace-pre-wrap text-[13.5px] leading-relaxed ${v.estado === 'respondio' ? 'text-texto' : 'italic text-texto-3'}`}>{v.texto}</p>
+                {v.estado === 'respondio'
+                  ? <div className="text-[13.5px] leading-relaxed text-texto"><Markdown texto={v.texto} /></div>
+                  : <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-relaxed italic text-texto-3">{v.texto}</p>}
               </article>
             ))}
           </section>
@@ -52,11 +55,15 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
                 {p.sintesis.discrepancias.length > 0 && <Lista titulo="Discrepan" items={p.sintesis.discrepancias} />}
                 <div>
                   <p className="m-0 text-[12px] uppercase tracking-wide text-texto-3">Síntesis de Esme</p>
-                  <p className="m-0 mt-1 whitespace-pre-wrap text-[15px] leading-relaxed text-texto">{p.sintesis.sintesis}</p>
+                  <div className="mt-1 text-[15px] leading-relaxed text-texto"><Markdown texto={p.sintesis.sintesis} /></div>
                 </div>
               </div>
             )}
         </section>
+      )}
+
+      {!soloUna && !p.cargando && !p.sintesis && p.errorSintesis && (
+        <p className="m-0 rounded-3 border border-linea bg-superficie px-3 py-2 text-[13.5px] text-texto-2" role="note">Sin síntesis de Esme: {p.errorSintesis}</p>
       )}
 
       {p.onLienzo && listas.length > 0 && (

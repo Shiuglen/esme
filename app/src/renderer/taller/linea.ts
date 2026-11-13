@@ -1,6 +1,8 @@
 // La línea de tiempo de una tarea: pliega la ráfaga de eventos del motor en lo que se pinta.
 // Une los trozos de texto, actualiza cada herramienta en su sitio y deja un plan por turno.
+import { meAcuerdo, type Primero } from './me-acuerdo'
 import type { EventoMotor } from '../../main/motores/sesion-acp'
+import { aprendizajeDe, quitarAprendizaje } from '../../main/taller/aprendizaje'
 
 export type Evento = EventoMotor
 type Diff = { ruta: string; antes?: string; despues: string }
@@ -14,8 +16,13 @@ export type ItemLinea =
   | { tipo: 'fallo'; clave: string; mensaje: string }
   | { tipo: 'reintento'; clave: string; ms: number; motivo: string }
   | { tipo: 'aprobado'; clave: string; titulo: string }
-  | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number }
+  | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number; primero?: Primero }   // «Me acuerdo: …»
   | { tipo: 'copia'; clave: string; texto: string }
+  | { tipo: 'relevo-contexto'; clave: string; texto: string }   // la tarea sigue en una conversación nueva, con una nota
+  | { tipo: 'relevo-proveedor'; clave: string; texto: string }   // el turno lo hace otro proveedor, en la misma tarea
+  | { tipo: 'recibo'; clave: string; estado: 'verificado' | 'falla' | 'sin-pruebas' | 'texto' | 'sin-cambios'; texto: string }   // lo que la consola demostró
+  | { tipo: 'escalera'; clave: string; accion: 'empezar' | 'subir' | 'tope' | 'sin-subir'; texto: string }   // por qué modelo empezó, o a cuál subió
+  | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
 
 /** El índice de las herramientas por su id: sin él, cada evento recorre la línea entera. */
 type Indice = Map<string, number>
@@ -70,8 +77,24 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
     case 'fallo': c.push({ tipo: 'fallo', clave: `fallo-${c.length}`, mensaje: e.mensaje }); return
     case 'reintento': c.push({ tipo: 'reintento', clave: `reintento-${c.length}`, ms: e.ms, motivo: e.motivo }); return
     case 'aprobado': c.push({ tipo: 'aprobado', clave: `aprobado-${c.length}`, titulo: e.titulo }); return
-    case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos }); return
+    case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos, ...(e.primero ? { primero: e.primero } : {}) }); return
     case 'copia': c.push({ tipo: 'copia', clave: `copia-${c.length}`, texto: e.texto }); return
+    case 'relevo-contexto': c.push({ tipo: 'relevo-contexto', clave: `relevo-${c.length}`, texto: e.texto }); return
+    case 'relevo-proveedor': c.push({ tipo: 'relevo-proveedor', clave: `proveedor-${c.length}`, texto: e.texto }); return
+    case 'recibo': c.push({ tipo: 'recibo', clave: `recibo-${c.length}`, estado: e.estado, texto: e.frase }); return
+    case 'escalera': c.push({ tipo: 'escalera', clave: `escalera-${c.length}`, accion: e.accion, texto: e.texto }); return
+    case 'aprendido': {
+      // Lo aprendido sale en su fila, con Deshacer: la línea «Aprendí:» deja de verse en lo que escribió el motor.
+      const i = c.findLastIndex((x) => x.tipo === 'texto' && aprendizajeDe(x.texto) === e.texto)
+      if (i >= 0) { const x = c[i] as Extract<ItemLinea, { tipo: 'texto' }>; c[i] = { ...x, texto: quitarAprendizaje(x.texto) } }
+      c.push({ tipo: 'aprendido', clave: `aprendido-${c.length}`, id: e.id, texto: e.texto, nuevo: e.nuevo, deshecho: false })
+      return
+    }
+    case 'olvidado': {
+      const i = c.findLastIndex((x) => x.tipo === 'aprendido' && x.id === e.id)
+      if (i >= 0) c[i] = { ...(c[i] as Extract<ItemLinea, { tipo: 'aprendido' }>), deshecho: true }
+      return
+    }
     default: return
   }
 }
@@ -117,15 +140,18 @@ export function leerReintento(ms: number, motivo: string): { tipo: 'espera' | 'c
 /** Lo que hace el motor ahora mismo, en una línea; null si el turno ya acabó o aún no hay nada. */
 export function actividadActual(l: ItemLinea[]): string | null {
   const u = l[l.length - 1]
-  if (!u || u.tipo === 'fin' || u.tipo === 'fallo' || u.tipo === 'usuario') return null
+  if (!u || u.tipo === 'fin' || u.tipo === 'fallo' || u.tipo === 'usuario' || u.tipo === 'aprendido' || u.tipo === 'recibo') return null
   if (u.tipo === 'pensamiento') return 'Pensando…'
   if (u.tipo === 'reintento') {
     const r = leerReintento(u.ms, u.motivo)
     return r.tipo === 'cambio' ? r.titulo : LIMITE.test(u.motivo) ? 'Esperando al proveedor: límite de peticiones' : 'Esperando para reintentar'
   }
   if (u.tipo === 'aprobado') return `Aprobado dentro de la copia: ${u.titulo}`
-  if (u.tipo === 'herencia') return `Le heredé tu memoria: ${u.recuerdos} recuerdos`
+  if (u.tipo === 'herencia') { const m = meAcuerdo(u); return u.primero ? `Me acuerdo: ${m.texto}` : `Me acuerdo de ${m.texto}` }
   if (u.tipo === 'copia') return 'Preparando la copia de tu carpeta'
+  if (u.tipo === 'relevo-contexto') return 'Abriendo una conversación nueva con una nota'
+  if (u.tipo === 'relevo-proveedor') return 'Pasando el turno a otro proveedor con una nota'
+  if (u.tipo === 'escalera') return u.accion === 'subir' ? 'Siguiendo con un modelo más capaz' : u.texto
   if (u.tipo === 'texto') return u.texto.trim().split('\n').filter(Boolean).pop() ?? null
   if (u.tipo === 'plan') return u.pasos.find((p) => p.estado === 'in_progress')?.texto ?? 'Planeando'
   const enCurso = l.findLast((x) => x.tipo === 'herramienta' && (x.estado === 'in_progress' || x.estado === 'pending'))

@@ -3,13 +3,21 @@ import { leerOficio } from './oficio'
 import { problemasDeOrden } from './orden'
 import { leerCaracter } from './caracter-oficio'
 import { leerPlantillaGuardada, manifiestoDe, PLANTILLAS_CASA, resolverPlantilla } from './plantillas-casa'
+import { PLANTILLAS_APARCADAS } from './plantillas-aparcadas'
+
+// Las de serie y las aparcadas se validan igual: las aparcadas son el punto de partida de las oficiales de la Tienda.
+const TODAS = [...PLANTILLAS_CASA, ...PLANTILLAS_APARCADAS]
 
 describe('las plantillas de casa de la v1', () => {
-  it('ids únicos con la forma del kit (esme.<autor>.<slug>) y son plantillas v2', () => {
-    expect(new Set(PLANTILLAS_CASA.map((p) => p.id)).size).toBe(PLANTILLAS_CASA.length)
-    for (const p of PLANTILLAS_CASA) { expect(p.id).toMatch(/^esme\.[a-z0-9-]+\.[a-z0-9-]+$/); expect(p.kind).toBe('template'); expect(p.schema_version).toBe(2) }
+  it('de serie, la app solo trae la base de Esme (operador, 9-nov: nada de plantillas al entrar; llegarán por la Tienda)', () => {
+    expect(PLANTILLAS_CASA.map((p) => p.id)).toEqual(['esme.casa.esme'])
+    expect(PLANTILLAS_APARCADAS.map((p) => p.id)).not.toContain('esme.casa.esme')
   })
-  for (const p of PLANTILLAS_CASA) {
+  it('ids únicos con la forma del kit (esme.<autor>.<slug>) y son plantillas v2', () => {
+    expect(new Set(TODAS.map((p) => p.id)).size).toBe(TODAS.length)
+    for (const p of TODAS) { expect(p.id).toMatch(/^esme\.[a-z0-9-]+\.[a-z0-9-]+$/); expect(p.kind).toBe('template'); expect(p.schema_version).toBe(2) }
+  })
+  for (const p of TODAS) {
     it(`«${p.name}»: su oficio se lee sin un solo error, y cada orden es un comando que lanza una tarea que vale como orden`, () => {
       expect(leerOficio(p.oficio)).toEqual({ oficio: p.oficio, errores: [] })
       for (const o of p.oficio.ordenes) {
@@ -23,13 +31,13 @@ describe('las plantillas de casa de la v1', () => {
   }
   it('el manifiesto del kit viaja entero salvo caracter.personaje (extensión de la app que el kit aún no tiene)', () => {
     // una con personaje: el manifiesto lo quita; una sin personaje: misma referencia
-    const conP = PLANTILLAS_CASA.find((p) => p.caracter.personaje !== undefined)
+    const conP = TODAS.find((p) => p.caracter.personaje !== undefined)
     if (conP) { const m = manifiestoDe(conP); expect(m).not.toBe(conP); expect(m.caracter).not.toHaveProperty('personaje'); expect(m.recuerdos).toBe(conP.recuerdos) }
-    const sinP = PLANTILLAS_CASA.find((p) => p.caracter.personaje === undefined)
+    const sinP = TODAS.find((p) => p.caracter.personaje === undefined)
     if (sinP) expect(manifiestoDe(sinP)).toBe(sinP)
   })
   it('el manifiesto trae carácter, recuerdos y contributes; nunca etiquetas ni memoria (formas viejas)', () => {
-    for (const p of PLANTILLAS_CASA) {
+    for (const p of TODAS) {
       const m = manifiestoDe(p)
       for (const k of ['caracter', 'recuerdos', 'oficio', 'contributes']) expect(m, `${p.id}: ${k}`).toHaveProperty(k)
       expect(m).not.toHaveProperty('etiquetas')
@@ -37,14 +45,14 @@ describe('las plantillas de casa de la v1', () => {
     }
   })
   it('el carácter de cada plantilla se lee sin un solo error (letra, densidad, movimiento, vocabulario y equipo)', () => {
-    for (const p of PLANTILLAS_CASA) {
+    for (const p of TODAS) {
       const r = leerCaracter(p.caracter)
       expect(r.errores, p.id).toEqual([])
       expect(r.caracter, p.id).toEqual(p.caracter)
     }
   })
   it('las tags de cada tarea son kebab-case y caen en una sección de su oficio (si no, la tarea no se vería)', () => {
-    for (const p of PLANTILLAS_CASA) for (const t of p.contributes.tasks) {
+    for (const p of TODAS) for (const t of p.contributes.tasks) {
       for (const e of t.tags ?? []) {
         expect(e).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
         expect(p.oficio.secciones.map((x) => x.filtro), `${p.id}/${t.id}`).toContain(`etiqueta:${e}`)
@@ -52,7 +60,7 @@ describe('las plantillas de casa de la v1', () => {
     }
   })
   it('los recuerdos de partida tienen id kebab, texto de una línea (1-280) y, si traen tipo, uno válido; sin repetir id ni texto', () => {
-    for (const p of PLANTILLAS_CASA) {
+    for (const p of TODAS) {
       expect(p.recuerdos.length, p.id).toBeLessThanOrEqual(20)
       const ids = new Set<string>(); const textos = new Set<string>()
       for (const r of p.recuerdos) {
@@ -66,20 +74,20 @@ describe('las plantillas de casa de la v1', () => {
     }
   })
   it('cada plantilla trae su primera tarea (success.task del kit): concreta y sin huecos por rellenar', () => {
-    for (const p of PLANTILLAS_CASA) {
+    for (const p of TODAS) {
       expect(p.success.task.length, p.id).toBeGreaterThan(40)
       expect(p.success.task, p.id).not.toMatch(/[[{]/)
     }
   })
   it('la de auditoría lo dice en su descripción, su rumbo y sus recuerdos de partida: solo con permiso firmado', () => {
-    const a = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.auditoria')!
+    const a = TODAS.find((p) => p.id === 'esme.casa.auditoria')!
     for (const t of [a.description, a.settings.rumbo, a.recuerdos.map((r) => r.texto).join(' ')]) expect(t.toLowerCase()).toMatch(/firmad/)
   })
 })
 
 describe('leer una plantilla guardada (del almacén local o de un fichero)', () => {
   const V = { oficio: leerOficio, caracter: leerCaracter }
-  const buena = JSON.parse(JSON.stringify(manifiestoDe(PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.despacho')!)))
+  const buena = JSON.parse(JSON.stringify(manifiestoDe(TODAS.find((p) => p.id === 'esme.casa.despacho')!)))
   it('una plantilla válida se lee como PlantillaCasa (su oficio y su carácter, validados)', () => {
     const p = leerPlantillaGuardada(buena, V)
     expect(p?.id).toBe('esme.casa.despacho'); expect(p?.name).toBe('Despacho')
@@ -97,7 +105,7 @@ describe('leer una plantilla guardada (del almacén local o de un fichero)', () 
 })
 
 describe('la plantilla activa sin parpadeo: la local manda aunque el almacén no haya cargado', () => {
-  const casa = PLANTILLAS_CASA
+  const casa = TODAS
   const local = { ...casa.find((p) => p.id === 'esme.casa.despacho')!, id: 'esme.ana.mia', name: 'La mía' }
   it('una de casa se resuelve síncrona', () => {
     expect(resolverPlantilla('esme.casa.auditoria', casa, [], null).id).toBe('esme.casa.auditoria')
@@ -108,6 +116,9 @@ describe('la plantilla activa sin parpadeo: la local manda aunque el almacén no
   })
   it('cuando el almacén ya cargó, manda lo instalado', () => {
     expect(resolverPlantilla('esme.ana.mia', casa, [local], null).id).toBe('esme.ana.mia')
+  })
+  it('una plantilla aparcada que alguien eligió antes del 9-nov cae en la base de Esme, la única de serie', () => {
+    expect(resolverPlantilla('esme.casa.despacho', PLANTILLAS_CASA, [], null).id).toBe('esme.casa.esme')
   })
   it('si no está en ningún sitio (la quitaron), la primera de casa', () => {
     expect(resolverPlantilla('esme.ana.ida', casa, [], null)).toBe(casa[0])

@@ -75,6 +75,13 @@ jobs:
         env:
           HUMO_CAPTURA: ${{ runner.temp }}/humo.png
         run: xvfb-run -a node scripts/humo.mjs dist/linux-unpacked/esme 10
+      # La etapa 1: un compañero llega a un resultado útil en 2 minutos. Con un motor de mentira, recorre la bienvenida
+      # y falla si la primera tarea trabaja a ciegas, si su respuesta no se ve sin buscarla o si la app y la persona
+      # dejan al modelo menos de un minuto (scripts/primer-resultado.mjs).
+      - name: el primer resultado, con tu carpeta
+        run: xvfb-run -a node scripts/primer-resultado.mjs dist/linux-unpacked/esme carpeta
+      - name: el primer resultado, sin carpeta
+        run: xvfb-run -a node scripts/primer-resultado.mjs dist/linux-unpacked/esme sin-carpeta
       - name: la captura de la pantalla, si no arrancó
         if: failure()
         uses: actions/upload-artifact@v4

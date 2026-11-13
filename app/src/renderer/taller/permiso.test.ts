@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { opcionesDePermiso } from './permiso'
 
@@ -22,5 +24,16 @@ describe('las opciones de un permiso, iguales en el Taller, en Hoy y en el docum
   it('sin «permitir una vez», ninguna opción se pinta como la principal (lo peligroso no se rellena)', () => {
     const r = opcionesDePermiso([{ id: 'b', nombre: 'Bypass', tipo: 'allow_always' }, { id: 'n', nombre: 'No', tipo: 'reject_once' }])
     expect(r.some((o) => o.principal)).toBe(false)
+  })
+})
+
+describe('todos los que piden tu decisión pasan por aquí', () => {
+  // Guarda: la tarjeta de la conversación enseñaba la primera opción del motor, en inglés, como botón principal, y esa
+  // podía ser «Yes, and bypass permissions». Falla si alguien vuelve a pintar las opciones del motor tal cual.
+  const leer = (r: string) => readFileSync(join(__dirname, '..', r), 'utf8')
+  it.each(['taller/Detalle.tsx', 'v1/FinDeConversacion.tsx'])('%s ordena y nombra con opcionesDePermiso', (f) => {
+    const src = leer(f)
+    expect(src).toContain('opcionesDePermiso(t.permiso.opciones)')
+    expect(src).not.toMatch(/permiso\??\.opciones(\]\.sort|\.map)/)
   })
 })
