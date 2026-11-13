@@ -9,7 +9,7 @@
 // Aquí todo es puro: quién va (elegirFuturos), cómo van (clasificarFuturos) y lo que costará el conjunto (planFuturos).
 // Crear las tareas, pararlas y quedarse con una es del Taller (taller.ts → futuros, quedarseCon).
 import type { OpcionConfig } from '../motores/sesion-acp'
-import { proveedorDe } from '../motores/proveedor-persona'
+import { proveedorDe, quienDicho } from '../motores/proveedor-persona'
 import { usd } from './formato'
 import { peldanosDe, type Peldano } from './escalera'
 import type { PlanVuelo } from './plan-vuelo'
@@ -145,7 +145,7 @@ export function planFuturos(planes: readonly PlanVuelo[], resultados: readonly R
   })
   const alMenosUna = conPruebas ? 1 - ps.reduce((s, p) => s * (1 - p), 1) : null
   const confianza = medidas === planes.length && planes.length > 0 ? 'medida' : 'supuesto'
-  const quienes = planes.map((p) => p.quien.modelo ?? p.quien.motorNombre)
+  const quienes = planes.map((p) => quienDicho(p.quien.motor, p.quien.modelo, p.quien.motorNombre).corto)   // nunca el programa
   const orden = planes[0]?.comprobacion.orden
   const frase = [
     `${planes.length} IAs a la vez (${y(quienes)})`,

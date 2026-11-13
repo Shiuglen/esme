@@ -42,13 +42,14 @@ export function anotarEn(carpeta: string, ahora: () => Date = () => new Date()) 
 
 type Proceso = { on(evento: 'uncaughtException' | 'unhandledRejection', oyente: (e: unknown) => void): unknown }
 
-/** Instala la red: lo sin atender se cuenta (consola y registro, sin secretos) en vez de congelar la app. */
-export function instalarRedDeErrores(proceso: Proceso, anotar: (texto: string) => void, consola: Pick<Console, 'error'> = console) {
-  const contar = (tipo: string) => (e: unknown) => {
+/** Instala la red: lo sin atender se cuenta (consola y registro, sin secretos) en vez de congelar la app. `anotar`
+ *  recibe también el error tal cual y su clase, para el informe de fallos (que lo limpia a su manera: fallos/nucleo.ts). */
+export function instalarRedDeErrores(proceso: Proceso, anotar: (texto: string, e: unknown, clase: 'excepcion' | 'promesa') => void, consola: Pick<Console, 'error'> = console) {
+  const contar = (tipo: string, clase: 'excepcion' | 'promesa') => (e: unknown) => {
     const texto = tapar(`${MARCA} (${tipo}): ${describir(e)}`)
     try { consola.error(texto) } catch {}
-    anotar(texto.replace(/\n/g, '\n    '))
+    anotar(texto.replace(/\n/g, '\n    '), e, clase)
   }
-  proceso.on('uncaughtException', contar('excepción'))
-  proceso.on('unhandledRejection', contar('promesa rechazada'))
+  proceso.on('uncaughtException', contar('excepción', 'excepcion'))
+  proceso.on('unhandledRejection', contar('promesa rechazada', 'promesa'))
 }

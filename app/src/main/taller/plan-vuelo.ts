@@ -13,7 +13,7 @@
 // Vale para cualquier encargo: un arreglo se comprueba con las pruebas de la carpeta; un escrito, un análisis o una
 // respuesta los compruebas tú al leerlos (aplicar es tu sí). Puro: quien llama reúne los datos.
 import { costeDe } from '../uso/registro'
-import { etiqueta, proveedorDe, type Forma } from '../motores/proveedor-persona'
+import { dicho, etiqueta, modeloDicho, proveedorDe, quienDicho, type Forma } from '../motores/proveedor-persona'
 import type { OpcionConfig } from '../motores/sesion-acp'
 import type { ModeloCatalogo } from '../catalogo/modelsdev'
 import { avisoDeInicio, empezar, nivelPorNombre, peldanosDe, pideCambio, type Historial, type Nivel } from './escalera'
@@ -31,9 +31,14 @@ export type PlanVuelo = {
     motor: string; motorNombre: string; proveedor: string; forma: Forma
     /** «Claude · tu suscripción». */
     etiqueta: string
-    /** El modelo con que empieza (su nombre), o null si trabaja el que el proveedor tenga por defecto. */
+    /** Quién hará el trabajo, en palabras de persona: «Claude · Opus», «OpenRouter · DeepSeek V3» o, sin modelo propio,
+     *  la etiqueta. Nunca el programa que lo mueve ni el id crudo del modelo (proveedor-persona.ts → quienDicho). */
+    nombre: string
+    /** El modelo con que empieza (como lo anuncia el proveedor: con él se cuentan los resultados), o null si trabaja el
+     *  que el proveedor tenga por defecto. Para enseñarlo, `nombre`. */
     modelo: string | null; modeloId: string | null
-    /** Si empieza por un peldaño de la escalera: a cuál sube si la comprobación falla, y cuántas veces pasa eso aquí. */
+    /** Si empieza por un peldaño de la escalera: a cuál sube si la comprobación falla (dicho como persona: «Sonnet 4.5»), y
+     *  cuántas veces pasa eso aquí. */
     escalera: { siguiente: string | null; pSubir: number } | null
     porque: string
   }
@@ -228,7 +233,7 @@ export function planDeVuelo(o: EntradaPlan): PlanVuelo {
   if (ini.inicio) {
     const c = o.historial?.[`${p.id}|${ini.inicio.peldano.id}`] ?? { pasa: 0, falla: 0 }
     const pSubir = ini.inicio.siguiente ? 1 - (c.pasa + PRIOR_PASA) / (c.pasa + c.falla + PRIOR_PASA + PRIOR_FALLA) : 0
-    escalera = { siguiente: ini.inicio.siguiente?.nombre ?? null, pSubir }
+    escalera = { siguiente: ini.inicio.siguiente ? modeloDicho(ini.inicio.siguiente.nombre, p.nombre) ?? ini.inicio.siguiente.nombre : null, pSubir }
     const arriba = ini.inicio.siguiente ? costeCon(ini.inicio.siguiente.nombre) : null
     if (coste && arriba) coste = { ...coste, ...sumar(coste, arriba.e, pSubir) }
     tiempo = { ...tiempo, ...sumar(tiempo, tiempo, pSubir) }
@@ -242,13 +247,16 @@ export function planDeVuelo(o: EntradaPlan): PlanVuelo {
   }
 
   const comprobacion = comprobacionDe(o, tipo, cambio)
-  const coletilla = p.forma === 'suscripcion' ? 'tu suscripción' : p.forma === 'cuenta' ? 'tu cuenta' : p.forma === 'clave' ? 'tu clave' : ''
-  const quienTexto = ini.nombre ? `${ini.nombre} con ${coletilla ? `${coletilla} de ${p.nombre}` : p.nombre}` : `${p.nombre}${coletilla ? ` con ${coletilla}` : ''}`
+  // quién, como lo diría una persona: con tu clave, el proveedor sale del modelo («DeepSeek V3 · OpenRouter»)
+  const q = quienDicho(o.motor.id, ini.nombre, o.motor.nombre)
+  const forma = q.proveedor.forma
+  const coletilla = q.proveedor.id === 'claves' ? 'tus claves' : forma === 'suscripcion' ? 'tu suscripción' : forma === 'cuenta' ? 'tu cuenta' : forma === 'clave' ? 'tu clave' : ''
+  const quienTexto = q.modelo ? `${q.modelo} con ${dicho(q.proveedor)}` : `${q.corto}${coletilla ? ` con ${coletilla}` : ''}`
   const costeTexto = coste ? `${rangoCoste(coste)}${coste.dentroDelPlan ? ', dentro de tu plan' : ''}` : pesoE ? `unas ${fmtFichas(pesoE.p50)}` : 'coste sin saber'
   const compTexto = comprobacion.como === 'pruebas' ? `se comprueba con ${comprobacion.orden}` : 'lo compruebas tú'
   return {
     id: o.id, creado: o.ahora, tipo, tipoNombre: NOMBRE_TIPO[tipo],
-    quien: { motor: o.motor.id, motorNombre: o.motor.nombre, proveedor: p.id, forma: p.forma, etiqueta: etiqueta(p),
+    quien: { motor: o.motor.id, motorNombre: o.motor.nombre, proveedor: q.proveedor.id, forma: q.proveedor.forma, etiqueta: etiqueta(q.proveedor), nombre: q.nombre,
       modelo: ini.nombre, modeloId: ini.id, escalera, porque: [o.porqueMotor, ini.porque].filter(Boolean).join(' ') },
     tiempo, coste, peso: pesoE, comprobacion, precision,
     frase: `${quienTexto} · ${rangoTiempo(tiempo)} · ${costeTexto} · ${compTexto}`,
@@ -269,8 +277,10 @@ const comparado = (dentro: boolean | null, x: number, e: Estimacion, fmt: (n: nu
 
 /** El plan frente a lo que pasó: quién lo hizo, cuánto tardó, cuánto costó y si se comprobó como se dijo. */
 export function contrastar(plan: PlanVuelo, r: Resultado, precio?: Precio): Contraste {
-  const real = r.subidas && plan.quien.modelo && r.modelo !== plan.quien.modelo ? `${plan.quien.modelo} → ${r.modelo}` : (r.modelo ?? r.motorNombre)
-  const planQuien = plan.quien.modelo ?? plan.quien.motorNombre
+  // en una frase, el modelo o el proveedor (quienDicho): «Lo hizo Haiku», «Lo hizo Claude»; nunca el programa
+  const dePlan = quienDicho(plan.quien.motor, plan.quien.modelo, plan.quien.motorNombre), deReal = quienDicho(r.motor, r.modelo, r.motorNombre)
+  const real = r.subidas && plan.quien.modelo && r.modelo !== plan.quien.modelo ? `${dePlan.corto} → ${deReal.corto}` : deReal.corto
+  const planQuien = dePlan.corto
   const igual = r.motor === plan.quien.motor && (plan.quien.modelo === null || r.modelo === plan.quien.modelo)
   const costeReal = r.coste ?? (precio?.(r.motor, r.modelo) ? costeDe({ ts: 0, proveedor: r.motor, modelo: r.modelo ?? '', origen: 'taller', ...r.fichas }, precio(r.motor, r.modelo)!) : null)
   const dT = dentroDe(r.ms, plan.tiempo), dC = dentroDe(costeReal, plan.coste)
@@ -280,7 +290,7 @@ export function contrastar(plan: PlanVuelo, r: Resultado, precio?: Precio): Cont
   if (costeReal !== null && plan.coste) partes.push(`${partes.length ? 'costó' : 'Costó'} ${comparado(dC, costeReal, plan.coste, usd, rangoCoste(plan.coste))}`)
   let quienFrase: string
   if (igual) quienFrase = `Lo hizo ${real}, como estaba previsto`
-  else if (r.subidas) quienFrase = `Empezó con ${plan.quien.modelo} y subió a ${r.modelo} porque falló la comprobación`
+  else if (r.subidas) quienFrase = `Empezó con ${dePlan.corto} y subió a ${deReal.corto} porque falló la comprobación`
   else quienFrase = `Lo hizo ${real} en vez de ${planQuien}`
   const comp = plan.comprobacion.como === 'pruebas'
     ? (r.estado === 'verificado' ? `y pasó ${plan.comprobacion.orden}` : r.estado === 'falla' ? `y ${plan.comprobacion.orden} sigue fallando` : 'pero no llegó a comprobarse')

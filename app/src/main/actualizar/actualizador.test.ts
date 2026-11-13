@@ -10,6 +10,7 @@ const FEED: InfoFeed = { version: '0.3.0', files: [{ url: 'f/0.3.0/Esme-0.3.0-x8
 function falso(r: { isUpdateAvailable: boolean; updateInfo: InfoFeed } | null = { isUpdateAvailable: true, updateInfo: FEED }) {
   const pasos: string[] = []
   const oyentes = new Set<(p: { percent: number }) => void>()
+  const deError = new Set<(e: Error) => void>()
   let ruta: string | null = null
   const au = {
     autoDownload: true, autoInstallOnAppQuit: true, allowDowngrade: true, disableDifferentialDownload: false, disableWebInstaller: false,
@@ -20,10 +21,10 @@ function falso(r: { isUpdateAvailable: boolean; updateInfo: InfoFeed } | null = 
     async checkForUpdates() { pasos.push(`buscar:${au.requestHeaders?.Authorization ?? '-'}`); return r },
     async downloadUpdate() { pasos.push(`descargar:${au.requestHeaders?.Authorization ?? '-'}`); for (const f of oyentes) { f({ percent: 12.5 }); f({ percent: 100 }) } return [] },
     quitAndInstall(silencioso?: boolean, abrir?: boolean) { au.instalado = { silencioso, abrir } },
-    on(_e: 'download-progress', f: (p: { percent: number }) => void) { oyentes.add(f); return au },
-    removeListener(_e: 'download-progress', f: (p: { percent: number }) => void) { oyentes.delete(f); return au },
+    on(e: 'download-progress' | 'error', f: never) { (e === 'error' ? deError : oyentes).add(f); return au },
+    removeListener(e: 'download-progress' | 'error', f: never) { (e === 'error' ? deError : oyentes).delete(f); return au },
   }
-  return { au, pasos, oyentes }
+  return { au, pasos, oyentes, deError }
 }
 const carpeta = () => mkdtempSync(join(tmpdir(), 'esme-actualizador-'))
 
@@ -69,6 +70,13 @@ describe('electron-updater, adaptado', () => {
   it('instalar reinicia la app con la versión nueva', () => {
     const { au } = falso()
     motorDe(au as unknown as AutoUpdaterComo, { carpeta: carpeta(), cache: 'x' }).instalar()
-    expect(au.instalado).toEqual({ silencioso: false, abrir: true })
+    expect(au.instalado).toEqual({ silencioso: true, abrir: true })
+  })
+  it('si electron-updater no pudo instalar, lo cuenta por su evento de error y vuelve como si nada: aquí se lanza', () => {
+    const { au, deError } = falso()
+    au.quitAndInstall = () => { for (const f of [...deError]) f(new Error('EACCES: permission denied, unlink')) }
+    const m = motorDe(au as unknown as AutoUpdaterComo, { carpeta: carpeta(), cache: 'x' })
+    expect(() => m.instalar()).toThrow(/EACCES/)
+    expect(deError.size).toBe(0)
   })
 })

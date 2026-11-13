@@ -32,6 +32,7 @@ import { precioDeNivel, prepararNivel, type PlanNivel } from './esfuerzo/prepara
 import { randomUUID } from 'node:crypto'
 import { enchufe } from './enchufe/instancia'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
+import { herramientasDeTareas } from './investigar/ipc'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
 import { probarEsme } from './motor-propio/probar'
@@ -150,6 +151,7 @@ const depsPropio: DepsPropio = {
   hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return enchufe().hacerModelo(proveedor, modelo) },
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
+  herramientasExtra: () => herramientasDeTareas(),   // investigar, solo si la encendiste (investigar/ipc.ts)
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
 const SIN_PROVEEDOR = `Esme aún no tiene con qué trabajar: pega una clave en ${DONDE_CLAVES} (con una de OpenRouter hay modelos gratis).`
@@ -742,6 +744,11 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:traza', async (_e, id: unknown) => {
     if (!idValido(id)) return entrada
     try { return { ok: true, traza: await t.traza(id) } } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  // La película: lo que hizo una tarea, paso a paso (pelicula.ts). Cruza la película, no los miles de eventos.
+  ipcMain.handle('taller:pelicula', async (_e, id: unknown) => {
+    if (!idValido(id)) return entrada
+    try { return { ok: true, pelicula: await t.pelicula(id) } } catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:deshacer', (_e, id: unknown) => (idValido(id) ? t.deshacer(id) : entrada))
   ipcMain.handle('taller:puntos', (_e, id: unknown) => (idValido(id) ? t.puntos(id) : entrada))

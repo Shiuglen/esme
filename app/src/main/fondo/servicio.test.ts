@@ -30,7 +30,7 @@ describe('el servicio de Esme sin ti', () => {
     expect(d.notificar.mock.calls[0][0]).toMatchObject({ tipo: 'retomadas', tarea: 'c' })
     f.alCambiar(tarea())   // la que ya estaba lista no se vuelve a avisar
     expect(d.notificar).toHaveBeenCalledTimes(1)
-    expect(f.estado().alVolver).toEqual({ retomadas: [{ id: 'c', titulo: 'Arreglar el login' }], esperan: [] })
+    expect(f.estado().alVolver).toEqual({ cuando: AHORA, retomadas: [{ id: 'c', titulo: 'Arreglar el login' }], esperan: [] })
   })
   it('si retomar falla, la tarea te espera con el motivo', async () => {
     const { f, d } = montar({ tareas: [tarea({ id: 'c', estado: 'parada', cortada: { cuando: AHORA, por: 'cierre', caidas: 0 } })] })
