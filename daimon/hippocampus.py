@@ -160,6 +160,38 @@ class Hippocampus:
             out.append(Hit(ev, best[r][0], best[r][1]))
         return out
 
+    def obsoleta(self, ids: list[str]) -> None:
+        """Lo que dejó de ser verdad: sale del recuerdo pero conserva su texto (historia, no olvido).
+
+        Es el mismo estado que deja una fuente al perder un texto (deleted=2): no vuelve a pisar
+        el recall y se puede revivir. Lo olvidado (deleted=1) no se toca: eso no se revive."""
+        for i in ids:
+            self.db.execute("UPDATE events SET deleted=2 WHERE id=? AND deleted=0", (i,))
+        self.db.commit()
+        self._alive = self._load_alive()
+
+    def revive(self, ids: list[str]) -> None:
+        """Vuelve a ser verdad lo que estaba obsoleto (nunca lo olvidado)."""
+        for i in ids:
+            self.db.execute("UPDATE events SET deleted=0 WHERE id=? AND deleted=2", (i,))
+        self.db.commit()
+        self._alive = self._load_alive()
+
+    def confianza(self, event_id: str, trust: float) -> None:
+        """Cambia la confianza de un recuerdo (lo aprendido en una tarea que te quedaste pesa más)."""
+        self.db.execute("UPDATE events SET trust=? WHERE id=?", (float(trust), event_id))
+        self.db.commit()
+
+    def estado(self, event_id: str) -> int | None:
+        """0 vivo, 1 olvidado, 2 obsoleto; None si nunca estuvo."""
+        r = self.db.execute("SELECT deleted FROM events WHERE id=?", (event_id,)).fetchone()
+        return None if r is None else int(r[0])
+
+    def texto(self, event_id: str) -> str | None:
+        """El texto de un recuerdo aunque esté obsoleto (la historia lo necesita); None si se olvidó."""
+        r = self.db.execute("SELECT text, deleted FROM events WHERE id=?", (event_id,)).fetchone()
+        return None if r is None or r[1] == 1 else r[0]
+
     def link(self, child_id: str, parent_id: str) -> None:
         self.db.execute("INSERT OR IGNORE INTO deps VALUES (?,?)", (child_id, parent_id))
         self.db.commit()

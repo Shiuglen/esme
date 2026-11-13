@@ -282,3 +282,71 @@ def test_un_id_de_nadie_se_dice_como_es(ctx):
     c, _, _ = ctx
     r = c.post("/taller/encargo/enc-desconocido", json={"decision": "aceptado"}, headers=H)
     assert r.status_code == 400 and "ningún encargo" in r.json()["error"]
+
+
+# ── Los hechos por la puerta (daimon/hechos.py) ────────────────────────────────────────────────────────
+def test_remember_con_tema_sustituye_y_olvidar_devuelve_lo_de_antes(ctx):
+    c, _, home = ctx
+    a = c.post("/remember", json={"text": "se instala con npm", "tema": "gestor de paquetes", "carpeta": "proyecto:/p/tienda"}, headers=H).json()
+    assert a["hecho"]["estado"] == "nuevo"
+    b = c.post("/remember", json={"text": "se instala con pnpm", "kind": "aprendido", "tema": "Gestor de paquetes",
+                                  "carpeta": "proyecto:/p/tienda", "fuente": "taller:k3j9x2ab:claude-code"}, headers=H).json()
+    assert b["hecho"]["estado"] == "por-aclarar"            # lo escribió una IA y lo de antes lo dijiste tú: no lo tumba
+    r = c.post(f"/hechos/{a['hecho']['hecho']}", json={"accion": "elegir"}, headers=H).json()
+    assert r["estado"] == "vale"
+    d = c.post("/remember", json={"text": "se instala con bun", "tema": "gestor de paquetes", "carpeta": "proyecto:/p/tienda"}, headers=H).json()
+    assert d["hecho"]["estado"] == "sustituye" and d["hecho"]["antes"] == "se instala con npm"
+    vivos = c.get("/hechos", params={"carpeta": "proyecto:/p/tienda"}, headers=H).json()
+    assert [h["texto"] for h in vivos["hechos"]] == ["se instala con bun"] and vivos["hechos"][0]["donde"] == "tienda"
+    assert "se instala con bun" in vivos["nucleo"]["texto"]
+    historia = c.get(f"/hechos/{d['hecho']['hecho']}/historia", headers=H).json()["historia"]
+    assert [h["texto"] for h in historia] == ["se instala con npm", "se instala con pnpm", "se instala con bun"]
+    cert = c.post("/forget", json={"id": d["id"]}, headers=H).json()             # deshacer lo último: vuelve lo que había
+    assert len(cert["vuelven"]) == 1
+    assert [h["texto"] for h in c.get("/hechos", params={"carpeta": "proyecto:/p/tienda"}, headers=H).json()["hechos"]] == ["se instala con npm"]
+
+
+def test_recall_con_carpeta_trae_lo_que_vale_hoy_dentro_de_su_presupuesto(ctx):
+    c, _, _ = ctx
+    c.post("/remember", json={"text": "las pruebas van con vitest", "tema": "pruebas", "carpeta": "proyecto:/p/tienda"}, headers=H)
+    c.post("/remember", json={"text": "prefiero respuestas cortas", "tema": "estilo"}, headers=H)
+    c.post("/remember", json={"text": "el carrito suma mal los descuentos"}, headers=H)
+    r = c.post("/recall", json={"query": "arregla el carrito", "budget": 400, "carpeta": "proyecto:/p/tienda"}, headers=H).json()
+    assert "las pruebas van con vitest" in r["nucleo"]["texto"] or "las pruebas van con vitest" in r["context"]
+    assert r["nucleo"]["tokens"] + r["tokens"] <= 400
+    assert set(r["nucleo"]["ids"]).isdisjoint(r["ids"])                           # nada se paga dos veces
+    assert "nucleo" not in c.post("/recall", json={"query": "arregla el carrito"}, headers=H).json()   # sin carpeta, como siempre
+
+
+def test_fijar_y_acciones_desconocidas(ctx):
+    c, _, _ = ctx
+    n = c.post("/remember", json={"text": "la entrega es los jueves", "tema": "entrega"}, headers=H).json()["hecho"]["hecho"]
+    assert c.post(f"/hechos/{n}", json={"accion": "fijar"}, headers=H).json() == {"estado": "fijado", "hecho": n}
+    assert c.get("/hechos", params={"todos": "1"}, headers=H).json()["hechos"][0]["fijado"] is True
+    assert c.post(f"/hechos/{n}", json={"accion": "romper"}, headers=H).status_code == 400
+    assert c.post("/hechos/999", json={"accion": "elegir"}, headers=H).status_code == 404
+    assert c.get("/hechos/momento", params={"cuando": "2020-01-01T00:00:00Z", "todos": "1"}, headers=H).json() == {"hechos": []}
+
+
+def test_valen_los_dos_por_la_puerta(ctx):
+    c, _, _ = ctx
+    donde = {"carpeta": "proyecto:/p/tienda"}
+    c.post("/remember", json={"text": "en este proyecto todo el código nuevo se despliega siempre con fly", "tema": "despliegue", **donde}, headers=H)
+    r = c.post("/remember", json={"text": "en este proyecto todo el código nuevo se prueba siempre con fly", "tema": "pruebas de humo", **donde}, headers=H).json()["hecho"]
+    assert r["estado"] == "por-aclarar" and r["choca_tema"] == "despliegue" and r["choca_texto"] == "en este proyecto todo el código nuevo se despliega siempre con fly"
+    assert len(c.get("/hechos", params=donde, headers=H).json()["por_aclarar"]) == 1
+    assert c.post(f"/hechos/{r['hecho']}", json={"accion": "ambos"}, headers=H).json() == {"estado": "valen-los-dos", "hecho": r["hecho"]}
+    quedan = c.get("/hechos", params=donde, headers=H).json()
+    assert quedan["por_aclarar"] == [] and len(quedan["hechos"]) == 2
+    assert c.post(f"/hechos/{r['hecho']}", json={"accion": "ambos"}, headers=H).status_code == 400
+
+
+def test_el_veredicto_de_la_tarea_llega_a_lo_que_aprendio(ctx):
+    c, _, _ = ctx
+    c.post("/remember", json={"text": "las migraciones se corren con make migra", "kind": "aprendido",
+                              "fuente": "taller:k3j9x2ab:claude-code", "carpeta": "proyecto:/p/tienda"}, headers=H)
+    r = c.post("/equipo", json={"veredictos": [{"tarea": "k3j9x2ab", "motor": "claude-code", "modelo": None, "exito": True}],
+                                "tareas": []}, headers=H).json()
+    assert r["hechos"] == 1
+    (h,) = c.get("/hechos", params={"carpeta": "proyecto:/p/tienda"}, headers=H).json()["hechos"]
+    assert h["veredicto"] == "te-lo-quedaste" and h["confianza"] == 0.6 and h["motor"] == "claude-code" and h["tarea"] == "k3j9x2ab"

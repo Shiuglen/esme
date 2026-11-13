@@ -660,12 +660,12 @@ describe('Taller', () => {
   describe('lo que aprende una tarea', () => {
     const MEM = 'a1b2c3d4e5f60718'
     // Una mente de mentira que contesta por ruta y apunta lo que le piden.
-    const menteFalsa = (o: { nuevo?: boolean; recordar?: object } = {}) => {
+    const menteFalsa = (o: { nuevo?: boolean; recordar?: object; hecho?: object } = {}) => {
       const pedidos: { ruta: string; cuerpo: any }[] = []
       const f = vi.fn(async (url: string, init?: RequestInit) => {
         const ruta = new URL(url).pathname
         pedidos.push({ ruta, cuerpo: init?.body ? JSON.parse(String(init.body)) : null })
-        const json = ruta === '/remember' ? { id: MEM, nuevo: o.nuevo ?? true } : ruta === '/forget' ? { forgotten: [MEM] } : (o.recordar ?? { context: '', tokens: 0, ids: [] })
+        const json = ruta === '/remember' ? { id: MEM, nuevo: o.nuevo ?? true, ...(o.hecho ? { hecho: o.hecho } : {}) } : ruta === '/forget' ? { forgotten: [MEM] } : (o.recordar ?? { context: '', tokens: 0, ids: [] })
         return { ok: true, status: 200, json: async () => json } as Response
       })
       vi.stubGlobal('fetch', f)
@@ -686,8 +686,33 @@ describe('Taller', () => {
       await esperar(tarea.id, 'lista')
       expect(vistos[0].endsWith(CIERRE_APRENDIZAJE)).toBe(true)
       await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).toMatchObject({ id: MEM, texto: 'prefieres los planes en cinco pasos.', nuevo: true }))
-      expect(pedidos.find((p) => p.ruta === '/remember')?.cuerpo).toEqual({ text: 'prefieres los planes en cinco pasos.', kind: 'aprendido', fuente: `taller:${tarea.id}:falso` })
+      // con la carpeta de la tarea: lo aprendido vale en ese proyecto (daimon/hechos.py)
+      expect(pedidos.find((p) => p.ruta === '/remember')?.cuerpo).toEqual({ text: 'prefieres los planes en cinco pasos.', kind: 'aprendido', fuente: `taller:${tarea.id}:falso`, carpeta: '/proyecto' })
       expect(t!.lista().find((x) => x.id === tarea.id)?.respuesta).toBe('Hecho: dejé el plan en plan.md.')   // Hoy no repite la línea
+      // y lo que la mente sabe se pide para esa carpeta: así llega delante lo que vale hoy en ese proyecto
+      expect(pedidos.find((p) => p.ruta === '/recall')?.cuerpo).toMatchObject({ carpeta: '/proyecto' })
+    })
+
+    // Hechos con tiempo: «Aprendí (tema): …» ocupa una casilla; si ya había otro, pasa a la historia y la tarea lo cuenta.
+    const conTema = () => sesiones(async (o) => {
+      o.alEvento({ tipo: 'texto', texto: 'Cambiado.\n\nAprendí (gestor de paquetes): aquí se instala con pnpm.' })
+      return 'end_turn'
+    })
+    it('con su tema, lo aprendido sustituye a lo que valía en esa casilla y la tarea dice lo de antes', async () => {
+      const pedidos = menteFalsa({ hecho: { estado: 'sustituye', hecho: 7, tema: 'gestor de paquetes', antes: 'aquí se instala con npm.' } })
+      const tarea = crear(conTema().abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Cambia el gestor' })
+      await esperar(tarea.id, 'lista')
+      await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).toEqual(expect.objectContaining(
+        { id: MEM, texto: 'aquí se instala con pnpm.', nuevo: true, tema: 'gestor de paquetes', antes: 'aquí se instala con npm.' })))
+      expect(pedidos.find((p) => p.ruta === '/remember')?.cuerpo).toMatchObject({ text: 'aquí se instala con pnpm.', tema: 'gestor de paquetes', carpeta: '/proyecto' })
+      expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).not.toHaveProperty('aclarar')
+    })
+    it('si choca con algo que ya se daba por cierto, la tarea dice que queda por aclarar y no presume de sustituir', async () => {
+      menteFalsa({ hecho: { estado: 'por-aclarar', hecho: 8, tema: 'gestor de paquetes', choca_con: 3, choca_texto: 'Aquí se usa npm' } })
+      const tarea = crear(conTema().abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Cambia el gestor' })
+      await esperar(tarea.id, 'lista')
+      await vi.waitFor(async () => expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).toMatchObject({ aclarar: true, tema: 'gestor de paquetes', hecho: 8, choca: { hecho: 3, texto: 'Aquí se usa npm' } }))
+      expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'aprendido')).not.toHaveProperty('antes')
     })
 
     it('si tu mente ya lo sabía, la tarea lo dice sin ofrecer olvidarlo', async () => {
