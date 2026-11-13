@@ -4,7 +4,7 @@
 // 9-nov): Inicio es la caja en el centro (v1/Conversar.tsx) y cada conversación se abre ahí mismo (v1/Documento.tsx). A la
 // derecha, en las demás secciones, tu equipo con sus aparatos y lo que el oficio ya sabe. Los colores son los de la piel
 // puesta: el oficio cambia la estructura, la piel cambia el aspecto.
-import { ArrowUp, ChevronDown, FolderOpen, FolderPlus, SquarePen } from 'lucide-react'
+import { ArrowUp, Blocks, Brain, ChevronDown, FolderKanban, FolderOpen, FolderPlus, LayoutList, Palette, Settings2, Shapes, SquarePen, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { conEquipo, seccionAlAbrir } from './ir-oficio'
 import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
@@ -14,11 +14,11 @@ import { Aparato } from '../taller/Aparato'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import type { AccionesCierre } from './FinDeConversacion'
-import { asuntosDe, cuentaDe, haceCuanto, type EstadoAsunto } from './asuntos'
+import { asuntosDe, haceCuanto, type EstadoAsunto } from './asuntos'
+import { cuentaDeLaBarra, gruposDeLaBarra } from '../casa/barra'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, primerUso, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { Conversar } from './Conversar'
-import { conversacionesDe } from './conversaciones'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
 import { conTerminal, useLaboratorio } from './funciones-lab'
@@ -32,10 +32,16 @@ import { intencionesLienzo, leerSintesis, type Postura, promptSintesis, resumenC
 import type { Intencion } from './lienzo/modelo'
 import { CARACTER_ESME, palabra, type CaracterOficio } from './caracter-oficio'
 import { vocablo } from '../lib/vocabulario'
+import type { Tarjeta } from '../../main/conexiones/componer'
+import { BarraDeLaCasa } from '../casa/BarraDeLaCasa'
+import { TusIAs } from '../casa/TusIAs'
 import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
+
+/** El icono de cada vista de casa en el lateral; la de una plantilla que no está aquí lleva el de una lista. */
+const ICONO_DE_VISTA: Readonly<Record<string, LucideIcon>> = { 'esme.proyectos': FolderKanban, 'esme.tareas': LayoutList, 'esme.memoria': Brain, 'esme.lienzo': Shapes, 'esme.terminal': SquareTerminal }
 
 const URGENCIA = ['esperando', 'error', 'trabajando', 'preparando', 'lista', 'parada'] as const
 
@@ -80,6 +86,8 @@ export type PropsOficio = {
   abierta: { id: string; n: number } | null
   /** Solo para el laboratorio: enseña la bienvenida en ese paso, haya tareas o no. */
   bienvenida?: number
+  /** Solo para el laboratorio: conexiones de ejemplo para tus IAs (en la app, las lee del panel de conexiones). */
+  conexiones?: Tarjeta[]
   /** Solo para el laboratorio: lanza el consejo con esta pregunta al montar. */
   consejoInicial?: string
   /** El documento de un asunto: su línea (y cómo cargarla), seguir o corregir al motor, y el Taller para revisar un diff. */
@@ -115,14 +123,17 @@ export function OficioApp(p: PropsOficio) {
   }, [p.abierta])
   useEffect(() => { const f = () => { const ir = tomarIr(); if (ir && (ir !== '__plantilla' || p.onCapaPlantilla)) setSeccion(ir) }; addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [p.onCapaPlantilla])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
-  const cuenta = useMemo(() => cuentaDe(asuntos), [asuntos])
+  // la barra y la cuenta de arriba salen de lo mismo: lo que te necesita, lo que trabaja y lo que espera tu revisión
+  const grupos = useMemo(() => gruposDeLaBarra(p.tareas, ahora), [p.tareas, ahora])
+  const cuenta = useMemo(() => cuentaDeLaBarra(grupos), [grupos])
+  const revisar = useMemo(() => new Set(grupos.find((g) => g.id === 'para-revisar')?.filas.map((f) => f.id)), [grupos])
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
   const secciones = useMemo(() => conTerminal(oficioEf.secciones, lab, { id: 'terminal', nombre: vocablo('terminal'), vista: 'esme.terminal' }), [oficioEf.secciones, lab])
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
   const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
-  const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
+  const abrir = useCallback((id: string) => { setDoc(id); setSeccion('__doc') }, [])
+  const irAConexiones = useCallback(() => setSeccion('__ajustes'), [])
   const nuevaConversacion = () => { setDoc(null); setSeccion('hoy') }
-  const conversaciones = useMemo(() => conversacionesDe(p.tareas, ahora), [p.tareas, ahora])
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
   // el consejo de modelos: /consejo <pregunta> abre una vista propia con lo que dijo cada motor y la síntesis de Esme
   const [consejo, setConsejo] = useState<{ pregunta: string; posturas: Postura[]; sintesis: Sintesis | null; cargando: boolean; error?: string; errorSintesis?: string } | null>(null)
@@ -162,45 +173,37 @@ export function OficioApp(p: PropsOficio) {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
       <Muesca plantilla={p.plantilla} plantillas={p.plantillas} capaPlantilla={p.capaPlantilla} caracter={p.caracter} tareas={p.tareas} vivo={p.vivo} carpeta={p.carpeta} onEncargar={encargar}
-        cuenta={cuenta} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined} />
+        cuenta={cuenta} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined}
+        motores={p.motores} onConexiones={irAConexiones} conexiones={p.conexiones} />
       <div className={cn('grid min-h-0 max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]', conEquipo(seccion) ? 'grid-cols-[220px_minmax(0,1fr)_300px]' : 'grid-cols-[220px_minmax(0,1fr)]')}>
-        <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-3 max-md:hidden">
+        <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea bg-s1 p-3 max-md:hidden">
           {/* Inicio es la caja: empezar una conversación nueva es volver a ella */}
           <button type="button" onClick={nuevaConversacion} aria-current={seccion === 'hoy' ? 'page' : undefined}
-            className={cn('flex items-center gap-2 rounded-2 px-3 py-2 text-left text-[13.5px] whitespace-nowrap transition-colors', seccion === 'hoy' ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
+            className={cn('flex items-center gap-2 rounded-2 px-3 py-2 text-left text-[13.5px] whitespace-nowrap transition-colors', seccion === 'hoy' ? 'bg-s3 text-texto' : 'text-texto-2 hover:bg-s2 hover:text-texto')}>
             <SquarePen className="size-4 shrink-0" />Nueva conversación
-            {cuenta.teNecesita > 0 && <span className="ml-auto rounded-full bg-acento px-1.5 text-[11px] font-medium tabular-nums text-sobre-acento" aria-label={`${cuenta.teNecesita} te necesitan`}>{cuenta.teNecesita}</span>}
           </button>
-          {/* tus conversaciones, por días; las que te necesitan o trabajan llevan su punto */}
+          {/* tus conversaciones, por lo que piden de ti: lo que te necesita, lo que trabaja, lo que espera tu revisión y
+              luego los días; cada una con el icono de la IA con la que trabaja */}
           <div aria-label="Conversaciones" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-            {conversaciones.map((g) => (
-              <div key={g.titulo} className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-0.5">
-                <h3 className="m-0 px-3 pb-0.5 text-[11.5px] font-normal text-texto-3">{g.titulo}</h3>
-                {g.conversaciones.map((c) => (
-                  <button key={c.id} type="button" onClick={() => abrir(c.id)} aria-current={seccion === '__doc' && doc === c.id ? 'page' : undefined} title={c.titulo}
-                    className={cn('flex items-center gap-2 rounded-2 px-3 py-1.5 text-left text-[13.5px] transition-colors', seccion === '__doc' && doc === c.id ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
-                    <span className="min-w-0 flex-1 truncate">{c.titulo}</span>
-                    {c.estado && <span role="img" aria-label={c.estado === 'te-necesita' ? NOMBRE['te-necesita'] : NOMBRE['en-marcha']}
-                      className={cn('size-1.5 shrink-0 rounded-full', c.estado === 'te-necesita' ? 'bg-acento' : 'bg-texto-3')} />}
-                  </button>
-                ))}
-              </div>
-            ))}
+            <BarraDeLaCasa grupos={grupos} car={car} abierta={seccion === '__doc' ? doc : null} onAbrir={abrir} />
           </div>
-          <div className="mt-2 grid gap-0.5 border-t border-linea pt-2">
-          {secciones.filter((s) => s.id !== 'hoy').map((s) => (
-            <button key={s.id} type="button" onClick={() => setSeccion(s.id)} aria-current={seccion === s.id ? 'page' : undefined}
-              className={cn('flex items-center justify-between rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors',
-                seccion === s.id ? 'bg-s2 text-texto' : 'text-texto-2 hover:bg-s1 hover:text-texto')}>
-              {s.nombre}
-            </button>
-          ))}
-          </div>
+          <div className="mt-2 grid gap-px border-t border-linea pt-2">
+          {secciones.filter((s) => s.id !== 'hoy').map((s) => {
+            const Icono = ICONO_DE_VISTA[s.vista ?? ''] ?? LayoutList
+            return (
+              <button key={s.id} type="button" onClick={() => setSeccion(s.id)} aria-current={seccion === s.id ? 'page' : undefined}
+                className={cn('flex items-center gap-2.5 rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors',
+                  seccion === s.id ? 'bg-s3 text-texto' : 'text-texto-2 hover:bg-s2 hover:text-texto')}>
+                <Icono aria-hidden className="size-3.5 shrink-0 opacity-75" />{s.nombre}
+              </button>
+            )
+          })}
           {/* lo de la casa, debajo de lo del oficio: la Tienda (plantillas, agentes, herramientas) y tus ajustes */}
-          <div className="grid gap-0.5">
-            {[...(p.onCapaPlantilla ? [['__plantilla', vocablo('personalizarEspacio')] as const] : []), ['__tienda', vocablo('extensiones')] as const, ['__ajustes', vocablo('ajustes')] as const].map(([id, nombre]) => (
+            {[...(p.onCapaPlantilla ? [['__plantilla', vocablo('personalizarEspacio'), Palette] as const] : []), ['__tienda', vocablo('extensiones'), Blocks] as const, ['__ajustes', vocablo('ajustes'), Settings2] as const].map(([id, nombre, Icono]) => (
               <button key={id} type="button" onClick={() => setSeccion(id)} aria-current={seccion === id ? 'page' : undefined}
-                className={cn('rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3 hover:bg-s1 hover:text-texto')}>{nombre}</button>
+                className={cn('flex items-center gap-2.5 rounded-2 px-3 py-1.5 text-left text-[13px] whitespace-nowrap transition-colors', seccion === id ? 'bg-s3 text-texto' : 'text-texto-3 hover:bg-s2 hover:text-texto')}>
+                <Icono aria-hidden className="size-3.5 shrink-0 opacity-75" /><span className="truncate">{nombre}</span>
+              </button>
             ))}
           </div>
           {/* el oficio puesto, sin su descripción: el sitio del lateral es para las conversaciones */}
@@ -236,7 +239,7 @@ export function OficioApp(p: PropsOficio) {
             : seccion === '__consejo' && consejo ? <ConsejoModelos pregunta={consejo.pregunta} posturas={consejo.posturas} sintesis={consejo.sintesis} cargando={consejo.cargando} error={consejo.error} errorSintesis={consejo.errorSintesis}
                 onCerrar={() => setSeccion('hoy')} {...(p.onConsejoLienzo && hayLienzo ? { onLienzo: consejoALienzo } : {})} />
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo'
-            ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')}
+            ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')} revisar={revisar}
                 onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
@@ -262,8 +265,9 @@ export function OficioApp(p: PropsOficio) {
   )
 }
 
-type PropsMuesca = Pick<PropsOficio, 'plantilla' | 'plantillas' | 'capaPlantilla' | 'caracter' | 'tareas' | 'vivo' | 'carpeta' | 'onEncargar'> & {
-  cuenta: { teNecesita: number; enMarcha: number }; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void
+type PropsMuesca = Pick<PropsOficio, 'plantilla' | 'plantillas' | 'capaPlantilla' | 'caracter' | 'tareas' | 'vivo' | 'carpeta' | 'onEncargar' | 'motores' | 'conexiones'> & {
+  onConexiones(): void
+  cuenta: { teNecesita: number; trabajando: number; paraRevisar: number }; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void
 }
 const Muesca = memo(function Muesca(p: PropsMuesca) {
   const [texto, setTexto] = useState('')
@@ -285,9 +289,14 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
     const k = setTimeout(() => setCelebrada(null), 4000)
     return () => clearTimeout(k)
   }, [p.tareas])
-  const gesto = gestoDe({ vivo: p.vivo, teNecesita: p.cuenta.teNecesita, celebrando: celebrada !== null })
+  // lo que espera tu revisión también es una decisión tuya: Esme se asoma por las dos
+  const decisiones = p.cuenta.teNecesita + p.cuenta.paraRevisar
+  const gesto = gestoDe({ vivo: p.vivo, teNecesita: decisiones, celebrando: celebrada !== null })
   const [confianza] = useState(() => conoceAEsme(primerUso(), Date.now()))   // el humor, a la semana de conocerla
-  const frase = fraseDe(gesto, { ...p.cuenta, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length, confianza)
+  const frase = fraseDe(gesto, { teNecesita: decisiones, enMarcha: p.cuenta.trabajando, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length, confianza)
+  const car = p.caracter ?? CARACTER_ESME
+  const cuentaDicha = ([[p.cuenta.teNecesita, palabra(car, 'te-necesita')], [p.cuenta.trabajando, palabra(car, 'en-marcha')], [p.cuenta.paraRevisar, vocablo('paraRevisar')]] as const)
+    .filter(([n]) => n > 0).map(([n, x]) => `${n} ${x.toLowerCase()}`).join(' · ')
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
@@ -355,7 +364,7 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
             placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto text-ellipsis outline-none placeholder:text-texto-3" />
           {(texto.trim() && !texto.startsWith('/')) || /^\/(?:comparar|consejo)\s+\S/i.test(texto.trim())
             ? <button type="button" onClick={enviar} aria-label={vocablo('empezar')} className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
-            : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} {palabra(p.caracter ?? CARACTER_ESME, 'te-necesita').toLowerCase()} · {p.cuenta.enMarcha} {palabra(p.caracter ?? CARACTER_ESME, 'en-marcha').toLowerCase()}</span>}
+            : cuentaDicha && <span className="shrink-0 text-[12px] whitespace-nowrap text-texto-3 max-sm:hidden">{cuentaDicha}</span>}
         </div>
         {menu === 'ordenes' && (
           <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
@@ -404,7 +413,11 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
         )}
       </div>}
 
-      {p.carpeta && p.conBarra && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
+      {/* tus IAs, siempre a la vista: lo que le queda a cada una y lo que tiene entre manos */}
+      <div className="ml-auto flex shrink-0 items-center gap-3">
+        <TusIAs tareas={p.tareas} motores={p.motores} onAbrir={p.onConexiones} {...(p.conexiones ? { tarjetas: p.conexiones } : {})} />
+        {p.carpeta && p.conBarra && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
+      </div>
     </header>
   )
 })
@@ -414,7 +427,7 @@ function PastillaCarpeta({ carpeta, abierta, onAbrir }: { carpeta: CarpetaDeTrab
   const nombre = carpeta.ruta ? nombreDeCarpeta(carpeta.ruta) : 'Carpeta nueva'
   const Icono = carpeta.ruta ? FolderOpen : FolderPlus
   return (
-    <div className="relative ml-auto shrink-0">
+    <div className="relative shrink-0">
       <button type="button" onClick={() => onAbrir(!abierta)} aria-expanded={abierta} aria-haspopup="menu"
         aria-label={carpeta.ruta ? `Las tareas trabajan en una copia de «${nombre}»` : 'Las tareas empiezan en una carpeta nueva'} title={carpeta.ruta ?? 'Cada tarea empieza en una carpeta nueva y vacía'}
         className="flex items-center gap-2 rounded-full border border-linea px-3 py-1.5 text-[13px] text-texto hover:border-linea-fuerte">
