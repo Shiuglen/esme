@@ -12,6 +12,7 @@ import { Conocidas } from './herramientas/permisos'
 import { investigarDesdeChat, investigarViaja } from './investigar/ipc'
 import { herramientasPropias, type Manos, type Respuesta } from './herramientas/propias'
 import { herramientasConectadas } from './herramientas/ipc'
+import { capacidadesParaConversar } from './capacidades/ipc'
 import { buscarWeb, leerPagina } from './herramientas/web'
 import { accionesDe } from './navegador/estado'
 import { navegador } from './navegador/ventana'
@@ -137,7 +138,7 @@ async function pump(to: WebContents, req: ChatRequest, ac: AbortController, d: D
       const { tools: conectadas, fallos } = await herramientasConectadas(manos).catch((e) => ({ tools: {}, fallos: [String(e)] }))
       // las que esperan a que inicies sesión no ensucian la conversación: eso se ve y se arregla en la Tienda
       fallos.filter((f) => !/401|unauthori[sz]ed|iniciar sesión/i.test(f)).forEach((f, i) => to.send(`chat:paso:${req.id}`, { fase: 'error', id: `mcp-${i}`, nombre: 'herramienta conectada', error: f }))
-      tools = { ...conectadas, ...herramientasPropias(manos) }
+      tools = { ...conectadas, ...herramientasPropias(manos), ...capacidadesParaConversar(manos) }   // las capacidades: dos herramientas, solo si hay algo tuyo encendido
     }
     // «que Esme elija»: si no le fijaste motor, decide ella según la tarea y te explica por qué
     if (proveedor === 'auto') {

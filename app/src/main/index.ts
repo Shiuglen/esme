@@ -54,6 +54,7 @@ import { anotarFallo } from './fallos/recogida'
 import { deCerebro } from './fallos/fuentes'
 import { prepararPath } from './motores/path-login'
 import { registerSkills } from './skills/ipc'
+import { registerCapacidades } from './capacidades/ipc'
 import { registerModulos } from './modulos/ipc'
 import { cierraModulos } from './modulos/runtime'
 
@@ -252,6 +253,7 @@ function registerIpc() {
   registerPieles()
   registerHerramientas({ python: { python: RUTAS.python, extraPython: RUTAS.extraPython } })
   registerSkills()
+  registerCapacidades()
   registerForja({ brainInfo: () => brain.info })
   // tu mente para todas tus IAs: se registra en la configuración de cada agente que uses fuera de Esme
   ipcMain.handle('mente:agentes', () => estadosMente(homedir()))
