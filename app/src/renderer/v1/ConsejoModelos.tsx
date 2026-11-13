@@ -19,7 +19,7 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
       <header className="flex items-start gap-3">
         <div className="mt-1 size-6 shrink-0"><Personaje gesto={p.cargando ? 'respira' : 'quieta'} /></div>
         <div className="min-w-0 flex-1">
-          <p className="m-0 text-[12px] uppercase tracking-wide text-texto-3">Comparar sobre</p>
+          <p className="m-0 text-[12px] text-texto-3">Comparar sobre</p>
           <h2 className="m-0 text-[18px] leading-snug text-texto">{p.pregunta}</h2>
         </div>
         {p.onCerrar && <button type="button" onClick={p.onCerrar} className="rounded-3 border border-linea px-2 py-1 text-[13px] text-texto-2 hover:text-texto">Cerrar</button>}
@@ -36,7 +36,7 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
                 <div className="flex items-center gap-2">
                   <span className="size-2 shrink-0 rounded-full" style={{ background: PUNTO[v.estado] }} aria-hidden />
                   <span className="truncate text-[14px] font-medium text-texto">{nombreIA(v)}</span>
-                  <span className="ml-auto text-[11.5px] uppercase tracking-wide text-texto-3">{DICE[v.estado]}</span>
+                  <span className="ml-auto text-[12px] text-texto-3">{DICE[v.estado]}</span>
                 </div>
                 {v.estado === 'respondio'
                   ? <div className="text-[13.5px] leading-relaxed text-texto"><Markdown texto={v.texto} /></div>
@@ -55,7 +55,7 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
                 {p.sintesis.coincidencias.length > 0 && <Lista titulo="Coinciden" items={p.sintesis.coincidencias} />}
                 {p.sintesis.discrepancias.length > 0 && <Lista titulo="Discrepan" items={p.sintesis.discrepancias} />}
                 <div>
-                  <p className="m-0 text-[12px] uppercase tracking-wide text-texto-3">Síntesis de Esme</p>
+                  <p className="m-0 text-[12px] text-texto-3">Síntesis de Esme</p>
                   <div className="mt-1 text-[15px] leading-relaxed text-texto"><Markdown texto={p.sintesis.sintesis} /></div>
                 </div>
               </div>
@@ -79,7 +79,7 @@ export function ConsejoModelos(p: { pregunta: string; posturas: Postura[]; sinte
 function Lista(p: { titulo: string; items: string[] }) {
   return (
     <div>
-      <p className="m-0 text-[12px] uppercase tracking-wide text-texto-3">{p.titulo}</p>
+      <p className="m-0 text-[12px] text-texto-3">{p.titulo}</p>
       <ul className="m-0 mt-1 list-disc pl-5 text-[13.5px] leading-relaxed text-texto-2">
         {p.items.map((x, i) => <li key={i}>{x}</li>)}
       </ul>

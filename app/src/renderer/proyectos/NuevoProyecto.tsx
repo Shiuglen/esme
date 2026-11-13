@@ -1,5 +1,6 @@
 // Un proyecto nuevo, desde una plantilla (la de «En blanco» también lo es): eliges la que se parece a lo que quieres,
 // rellenas sus huecos y le dices dónde trabaja. Antes de crearlo ves los hilos con los que arranca, ya rellenos.
+import { Aviso } from '../components/Pagina'
 import { ArrowLeft, FolderOpen } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { huecos, type PlantillaProyecto } from '../../main/proyectos/plantillas'
@@ -105,7 +106,7 @@ function Formulario({ p, api, onCreado, elegirCarpeta }: { p: PlantillaProyecto;
       </div>
 
       <div className="grid gap-2">
-        <h2 className="m-0 text-[11.5px] font-medium tracking-[0.12em] text-texto-3 uppercase">Arranca con</h2>
+        <h2 className="m-0 text-[12.5px] font-medium text-texto-3">Arranca con</h2>
         {p.hilos.length ? (
           <ol className="m-0 grid list-none gap-2 p-0">
             {p.hilos.map((h) => (
@@ -120,7 +121,7 @@ function Formulario({ p, api, onCreado, elegirCarpeta }: { p: PlantillaProyecto;
         <p className="m-0 text-[12.5px] text-texto-3">{AUTONOMIA[p.autonomia].nombre}: {AUTONOMIA[p.autonomia].frase} Se cambia luego.</p>
       </div>
 
-      {error && <p role="alert" className="m-0 rounded-3 bg-peligro-velo px-4 py-2.5 text-[13.5px] text-peligro">{error}</p>}
+      {error && <Aviso tono="mal">{error}</Aviso>}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={() => void crear()} disabled={creando || falta.length > 0} className="rounded-full bg-acento px-5 py-2 text-[14px] font-medium text-sobre-acento disabled:opacity-40">
           {creando ? 'Creando…' : 'Crear el proyecto'}

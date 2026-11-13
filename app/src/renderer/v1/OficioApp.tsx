@@ -11,6 +11,7 @@ import type { Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../li
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
+import { Aviso, Pagina, Vacio } from '../components/Pagina'
 import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import type { AccionesCierre } from './FinDeConversacion'
@@ -118,6 +119,9 @@ export function OficioApp(p: PropsOficio) {
   const [ahora, setAhora] = useState(() => Date.now())
   useEffect(() => { const k = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(k) }, [])
   const [doc, setDoc] = useState<string | null>(null)
+  // el aviso de la vista del navegador se dice una vez por sesión (si el almacenamiento falla, se sigue diciendo)
+  const [avisoWebVisto, setAvisoWebVisto] = useState(() => { try { return sessionStorage.getItem('esme:aviso-web') === 'visto' } catch { return false } })
+  const verAvisoWeb = () => { setAvisoWebVisto(true); try { sessionStorage.setItem('esme:aviso-web', 'visto') } catch { /* sin almacenamiento */ } }
   // la bienvenida: sale sola una vez a quien empieza; si sale sola y luego llegan tareas (las del Taller cargan después),
   // se retira, salvo que ya la estés usando (encargaste tu primera tarea desde ella)
   const [bienvenida, setBienvenida] = useState<'sola' | 'pedida' | null>(() => p.bienvenida !== undefined ? 'pedida' : debeVerBienvenida(leerBienvenida(), p.tareas.length) ? 'sola' : null)
@@ -244,17 +248,19 @@ export function OficioApp(p: PropsOficio) {
                 className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
             ))}
           </nav>
-          {p.motoresCargados && !p.motores.some((m) => m.instalado) && seccion !== '__ajustes' && (
-            // en todos los anchos (el panel del equipo se esconde en pantallas estrechas): sin motor, nada de lo que encargues arranca
-            <div role="status" className="m-4 mb-0 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3 border border-atencion/40 bg-atencion/10 px-4 py-3 text-[13.5px] text-texto">
-              {p.escritorio === false
-                ? <span className="min-w-0 flex-1">Desde el navegador todavía no se puede empezar una tarea: tu suscripción y tus claves viven en la app de escritorio.</span>
-                : <>
-                  <span className="min-w-0 flex-1">Esme aún no tiene con qué trabajar: lo que encargues no arrancará. Conecta tu suscripción de Claude o pega la clave de un proveedor en Ajustes.</span>
-                  <button type="button" onClick={() => setSeccion('__ajustes')} className="shrink-0 rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Ir a Ajustes</button>
-                </>}
-            </div>
-          )}
+          {p.motoresCargados && !p.motores.some((m) => m.instalado) && seccion !== '__ajustes' && (p.escritorio === false ? !avisoWebVisto && (
+            // en el navegador no hay con qué trabajar por diseño: se dice una vez, sin alarma, y se puede cerrar
+            <Aviso tono="info" className="mx-auto mt-6 w-[calc(100%-4rem)] max-w-[832px] max-md:w-[calc(100%-2rem)]"
+              accion={<button type="button" onClick={verAvisoWeb} className="rounded-full px-3 py-1 text-[12.5px] text-texto-2 hover:bg-s2 hover:text-texto">Entendido</button>}>
+              Estás en la vista del navegador. Las tareas empiezan desde la app de escritorio, que es donde viven tu suscripción y tus claves.
+            </Aviso>
+          ) : (
+            // en todos los anchos (el panel del equipo se esconde en pantallas estrechas): sin IA, nada de lo que pidas arranca
+            <Aviso tono="atencion" titulo="Esme aún no tiene con qué trabajar" className="mx-auto mt-6 w-[calc(100%-4rem)] max-w-[832px] max-md:w-[calc(100%-2rem)]"
+              accion={<button type="button" onClick={() => setSeccion('__ajustes')} className="rounded-full bg-acento px-3.5 py-1.5 text-[13px] font-medium text-sobre-acento">Conectar una IA</button>}>
+              Lo que pidas no arrancará hasta que conectes tu suscripción de Claude o la clave de un proveedor.
+            </Aviso>
+          ))}
           {seccion === '__plantilla' && p.onCapaPlantilla ? <TallerPlantilla base={p.plantilla} capa={p.capaPlantilla ?? {}} onCapa={p.onCapaPlantilla} yo={p.yo ?? 'yo'}
               {...(p.onProponer ? { onProponer: p.onProponer } : {})} {...(p.onPlantillaLocal ? { onHacerlaMia: p.onPlantillaLocal } : {})} />
             : seccion === '__tienda' || seccion === '__ajustes' ? p.vista({ vista: seccion === '__tienda' ? 'esme.tienda' : 'esme.ajustes' })
@@ -489,18 +495,24 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
   const lista = filtrarTareas(asuntos, filtro, ahora).sort((a, b) => b.inicio - a.inicio)
   const f = filtro?.split(':')[1]?.replace(/-/g, ' ')
   return (
-    <div className="mx-auto grid max-w-[860px] content-start gap-6 px-8 py-8 max-md:px-4">
-      <h1 className="m-0 font-display text-[40px] leading-none font-normal tracking-[-0.02em]">{titulo}</h1>
-      {!lista.length && <p className="m-0 text-[15px] text-texto-2">{f ? `Aún no hay tareas de «${f}». Pídelo en la barra de arriba.` : 'Aún no hay tareas.'}</p>}
-      <div className="grid gap-1">
-        {lista.map((t) => (
-          <button key={t.id} type="button" onClick={() => onAbrir(t.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea py-2.5 text-left hover:bg-s1">
-            <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-[15px]">{t.titulo}</span><Etiquetas lista={t.etiquetas} /></span>
-            <span className="text-[12px] whitespace-nowrap text-texto-3">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))} · {haceCuanto(t.fin ?? t.inicio, ahora)}</span>
-          </button>
-        ))}
-      </div>
-    </div>
+    <Pagina titulo={titulo} entrada={f ? `Lo que has pedido sobre «${f}», lo último primero.` : 'Todo lo que has pedido, lo último primero: ábrelo para ver qué hizo, qué cambió y lo que costó.'}>
+      {!lista.length ? (
+        <Vacio icono={LayoutList} titulo={f ? `Aún no hay tareas de «${f}»` : 'Aún no hay tareas'}>
+          Pide algo en la barra de arriba. Cada tarea aparece aquí con su estado, la IA que la hizo y cuándo.
+        </Vacio>
+      ) : (
+        <ol className="m-0 grid list-none gap-0 p-0">
+          {lista.map((t) => (
+            <li key={t.id}>
+              <button type="button" onClick={() => onAbrir(t.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-4 border-b border-linea px-1 py-3 text-left transition-colors hover:bg-s1">
+                <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate text-[15px] text-texto">{t.titulo}</span><Etiquetas lista={t.etiquetas} /></span>
+                <span className="text-[12.5px] whitespace-nowrap text-texto-3">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}, {haceCuanto(t.fin ?? t.inicio, ahora)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Pagina>
   )
 }
 
@@ -515,10 +527,10 @@ const Equipo = memo(function Equipo({ plantilla, tareas, motores, cargados, escr
   // lo libre, por proveedor: si Esme trabaja con una clave de OpenRouter, «Tus claves» ya está ocupado
   const ocupadas = new Set(tareas.filter((t) => conTrabajo.some((c) => c.id === proveedorDe(t.motor, t.modelo, t.motorNombre).id)).map((t) => t.motor))
   const libres = elegibles(motores, { conAgentes: true }).filter((e) => !conTrabajo.some((c) => c.id === e.id) && !ocupadas.has(e.motor)).map((e) => ({ id: e.id, nombre: e.nombre })).slice(0, Math.max(0, 5 - conTrabajo.length))
-  const frase = (e: string) => ({ esperando: 'te espera', error: 'no pudo', trabajando: 'trabajando', preparando: 'preparando', lista: 'terminó', parada: 'parado' } as Record<string, string>)[e] ?? e
+  const frase = (e: string) => ({ esperando: 'te espera', error: 'no pudo', trabajando: 'está trabajando', preparando: 'se prepara', lista: 'terminó', parada: 'está parada' } as Record<string, string>)[e] ?? e
   return (
     <aside aria-label={palabra(car, 'equipo')} className="grid min-h-0 content-start gap-5 overflow-auto border-l border-linea p-5 max-lg:hidden">
-      <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">{palabra(car, 'equipo')}</h2>
+      <h2 className="m-0 text-[12.5px] font-medium text-texto-2">{palabra(car, 'equipo')}</h2>
       {/* los papeles de la plantilla son eso, papeles que toman tus motores: no se dibujan como máquinas paradas */}
       {car.equipo.map((m) => (
         <div key={m.id} className="grid gap-0.5 border-l-2 border-linea pl-3" title={m.caracter}>
@@ -528,13 +540,13 @@ const Equipo = memo(function Equipo({ plantilla, tareas, motores, cargados, escr
           </div>
         </div>
       ))}
-      {(conTrabajo.length > 0 || libres.length > 0) && <h2 className="m-0 mt-1 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Con qué trabaja</h2>}
+      {(conTrabajo.length > 0 || libres.length > 0) && <h2 className="m-0 mt-1 text-[12.5px] font-medium text-texto-2">Con qué trabaja</h2>}
       {cargados && !conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">{escritorio ? 'Aún no hay con qué trabajar: conecta tu suscripción de Claude o pega una clave en Ajustes.' : 'Las IAs trabajan desde la app de escritorio.'}</p>}
       {conTrabajo.map((g) => (
         <div key={g.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3">
           <Aparato estado={g.estado} ancho={56} etiqueta={`${g.nombre}: ${frase(g.estado)}`} />
           <div className="grid min-w-0 gap-0.5">
-            <span className="text-[14px] text-texto">{g.nombre} <span className={cn('text-[12px]', g.estado === 'esperando' ? 'text-atencion' : g.estado === 'error' ? 'text-peligro' : 'text-texto-3')}>· {frase(g.estado)}</span></span>
+            <span className="text-[14px] text-texto">{g.nombre} <span className={cn('text-[12.5px]', g.estado === 'esperando' ? 'text-atencion' : g.estado === 'error' ? 'text-peligro' : 'text-texto-3')}>{frase(g.estado)}</span></span>
             <span className="truncate text-[12.5px] text-texto-3">{g.titulo}</span>
           </div>
         </div>
@@ -542,11 +554,11 @@ const Equipo = memo(function Equipo({ plantilla, tareas, motores, cargados, escr
       {libres.map((m) => (
         <div key={m.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3 opacity-75">
           <Aparato estado="parada" ancho={48} etiqueta={`${m.nombre}: libre`} />
-          <span className="text-[13.5px] text-texto-2">{m.nombre} <span className="text-[12px] text-texto-3">· libre</span></span>
+          <span className="text-[13.5px] text-texto-2">{m.nombre} <span className="text-[12.5px] text-texto-3">está libre</span></span>
         </div>
       ))}
       {plantilla.recuerdos.length > 0 && <>
-        <h2 className="m-0 mt-2 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Lo que ya sabe</h2>
+        <h2 className="m-0 mt-2 text-[12.5px] font-medium text-texto-2">Lo que ya sabe</h2>
         <ul className="m-0 grid list-none gap-2 p-0">{plantilla.recuerdos.map((r) => <li key={r.id} className="rounded-2 bg-s1 px-3 py-2 text-[13px] text-texto-2">{r.texto}</li>)}</ul>
       </>}
     </aside>

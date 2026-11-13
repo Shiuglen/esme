@@ -1,6 +1,7 @@
 // Ajustes › Tu plan › Tu equipo (modo colaborador, fase C1): pegar una invitación ESMEQ- para entrar en la mente de
 // un equipo, ver con qué nombre y papel estás dentro, y salir. Lo tuyo sigue en tu mente: al equipo sólo va lo que
 // compartas. El token nunca llega a esta ventana: lo guarda el proceso principal en el llavero.
+import { Aviso } from '../components/Pagina'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { bridge, type EstadoEquipo } from '../lib/bridge'
@@ -44,7 +45,7 @@ export function TuEquipo() {
       <textarea id="codigo-equipo" value={codigo} onChange={(e) => { setCodigo(e.target.value); setError(null) }} rows={3} spellCheck={false}
         placeholder="Pega aquí la invitación: empieza por ESMEQ-"
         className="resize-none rounded-3 border border-linea bg-s1 px-3 py-2.5 font-mono text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-acento" />
-      {error && <p role="alert" className="m-0 text-sm text-peligro">{error}</p>}
+      {error && <Aviso tono="mal">{error}</Aviso>}
       <button type="button" disabled={!codigo.trim() || uniendo} onClick={unirse}
         className="justify-self-start rounded-3 bg-acento px-4 py-2 text-sm font-medium text-sobre-acento transition-opacity disabled:opacity-40">
         {uniendo ? 'Entrando…' : 'Entrar en el equipo'}
