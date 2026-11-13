@@ -17,7 +17,8 @@ import { guardarEntrada, leerEntradas } from './motores/entrada'
 import { actualizar, versionDe } from './motores/actualizar'
 import { abrirSesionMotor, probarCuentaMotor } from './motores/claude-cli'
 import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig, probarCuenta, type EstadoCuenta } from './motores/sesion-acp'
-import { anotarConsumo, catalogoProveedores } from './ipc-proveedores'
+import { anotarConsumo, catalogoProveedores, precioDe } from './ipc-proveedores'
+import { curvaCosteDe } from './taller/curva-coste'
 import { makeModel, PROVIDERS, type ProviderId } from './providers'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
@@ -563,6 +564,10 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   })
   ipcMain.handle('taller:veredictos', () => t.veredictos())
   ipcMain.handle('taller:curva', () => t.curva())
+  // El libro de resultados y la curva que baja (taller/resultados.ts, taller/curva-coste.ts): lo que rindió cada tarea, y
+  // lo que cuesta cada resultado comprobado por tipo de tarea a lo largo del tiempo. Sin el coste del motor, el del catálogo.
+  ipcMain.handle('taller:resultados', () => t.resultados())
+  ipcMain.handle('taller:curvaCoste', async () => curvaCosteDe(await t.resultados(), { ahora: Date.now(), precio: (motor, modelo) => precioDe(motor, modelo ?? '') }))
   ipcMain.handle('taller:responder', (_e, id: unknown, opcion: unknown) => {
     if (!idValido(id) || typeof opcion !== 'string' || opcion.length === 0 || opcion.length > 200) return entrada
     t.responder(id, opcion)

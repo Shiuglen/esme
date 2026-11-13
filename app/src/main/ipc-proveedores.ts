@@ -23,6 +23,8 @@ let estadoPrevio: Evaluacion['estado'] = 'ok'
 export const catalogoProveedores = async (): Promise<ProveedorCatalogo[]> => { await catalogo!.catch(() => undefined); return proveedores }
 
 const precio = (p: string, m: string) => buscarPrecio(proveedores, p, m)
+/** El precio del catálogo de un modelo (lo usan el libro de resultados y la curva que baja cuando el motor no dijo su coste). */
+export const precioDe = (p: string, m: string) => precio(p, m)
 // Los nombres que el registro no guarda: el Uso habla de proveedores, nunca del id de un motor. El catálogo llega tarde: se mira al pedir.
 const nombres = (): Nombres => nombresDe({ catalogo: proveedores, claves: PROVIDERS, motores: MOTORES_ACP })
 const estado = () => calcularEstado(registro!, precio, presupuesto, Date.now())
