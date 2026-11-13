@@ -4,6 +4,7 @@ import { motion } from 'motion/react'
 import { cn } from '../lib/cn'
 import { Vidrio } from './Vidrio'
 import { Firma } from '../marca/PuntoVista'
+import { MarcaEdicion } from './MarcaEdicion'
 import { cifra } from '../lib/cifras'
 import { MENTE } from '../lib/estado-mente'
 import type { EstadoMente } from '../lib/bridge'
@@ -20,6 +21,7 @@ export function BarraSuperior({ seccion, estado, tema, onTema, onBuscar, paletaA
       {/* piezas de vidrio líquido flotando sobre la escena, no una franja: la barra es parte de la capa de navegación */}
       <Vidrio radio={18} className="flex h-9 shrink-0 items-center gap-2.5 pr-4 pl-2.5">
       <Firma px={22} estado={estado.pensando ? 'pensando' : 'reposo'} />
+      <MarcaEdicion />
       <span className="hidden text-texto-3 sm:inline">/</span>
       <span className="hidden truncate font-medium text-texto-2 sm:inline">{seccion}</span>
       </Vidrio>

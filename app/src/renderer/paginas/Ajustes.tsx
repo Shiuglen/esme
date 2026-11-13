@@ -13,6 +13,8 @@ import { cn } from '../lib/cn'
 import { Espejo } from './Espejo'
 import { Apariencia, type Pieles } from './Apariencia'
 import { TuPlan } from './TuPlan'
+import { TuCuenta } from './TuCuenta'
+import { tomarPestana } from '../lib/ir'
 import { useMuelle } from '../tinta/movimiento'
 import { EntrarAgente } from './EntrarAgente'
 import { CuentasIA } from './CuentasIA'
@@ -29,6 +31,8 @@ import { pestanaAjustesVisible, pestanasAjustes, useLaboratorio, type PestanaAju
 import { guardarLaboratorio } from '../v1/interfaz'
 
 type Pestana = PestanaAjustes
+/** La pestaña que pidió otra parte de la app (p. ej. «Cuenta» desde el aviso de actualizaciones). */
+const pedida = (): Pestana | null => { const p = tomarPestana('ajustes'); return pestanasAjustes(true).some((x) => x.id === p) ? p as Pestana : null }
 type Vista = 'conectados' | 'claves' | 'suscripcion' | 'catalogo' | 'local'
 
 function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor: T; opciones: { id: T; texto: string }[]; onCambio(v: T): void; id: string }) {
@@ -505,7 +509,8 @@ function MenteDesdeElNavegador() {
 
 export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTema(t: 'noche' | 'dia'): void; pieles: Pieles }) {
   const lab = useLaboratorio()
-  const [elegida, setPestana] = useState<Pestana>('motores')
+  const [elegida, setPestana] = useState<Pestana>(() => pedida() ?? 'motores')
+  useEffect(() => { const f = () => { const p = pedida(); if (p) setPestana(p) }; addEventListener('esme:ir', f); return () => removeEventListener('esme:ir', f) }, [])
   const pestana = pestanaAjustesVisible(elegida, lab)
   return (
     <div className="h-full overflow-y-auto">
@@ -519,6 +524,7 @@ export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTem
         {pestana === 'presupuesto' && <Presupuesto />}
         {pestana === 'apariencia' && <Apariencia tema={tema} onTema={onTema} pieles={pieles} />}
         {pestana === 'plan' && <TuPlan />}
+        {pestana === 'cuenta' && <TuCuenta />}
         {pestana === 'sistema' && <Sistema />}
         {pestana === 'espejo' && <Espejo />}
         {pestana === 'sistema' && bridge.mode() === 'web' && <MenteDesdeElNavegador />}

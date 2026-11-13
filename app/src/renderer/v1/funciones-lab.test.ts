@@ -38,11 +38,14 @@ describe('Funciones de laboratorio: apagadas por defecto, nada se borra', () => 
   it('Ajustes esconde el Espejo sin laboratorio y vuelve a Motores si estabas en él', () => {
     expect(pestanasAjustes(false).map((p) => p.id)).not.toContain('espejo')
     expect(pestanasAjustes(true).map((p) => p.id)).toContain('espejo')
-    expect(pestanasAjustes(false, 'es').map((p) => p.texto)).toEqual(['Tus IAs', 'Gasto', 'Apariencia', 'Cuenta y equipo', 'Sistema'])
-    expect(pestanasAjustes(false, 'en').map((p) => p.texto)).toEqual(['Your AIs', 'Spending', 'Appearance', 'Account and team', 'System'])
+    expect(pestanasAjustes(false, 'es').map((p) => p.texto)).toEqual(['Tus IAs', 'Gasto', 'Apariencia', 'Plan y equipo', 'Cuenta', 'Sistema'])
+    expect(pestanasAjustes(false, 'en').map((p) => p.texto)).toEqual(['Your AIs', 'Spending', 'Appearance', 'Plan and team', 'Account', 'System'])
     expect(pestanaAjustesVisible('espejo', false)).toBe('motores')
     expect(pestanaAjustesVisible('espejo', true)).toBe('espejo')
     expect(pestanaAjustesVisible('sistema', false)).toBe('sistema')
+    // La cuenta es de todos, no del laboratorio: el aviso de actualizaciones lleva a ella.
+    expect(pestanasAjustes(false).map((p) => p.id)).toContain('cuenta')
+    expect(pestanaAjustesVisible('cuenta', false)).toBe('cuenta')
   })
   it('el selector de interfaz se esconde, salvo a quien ya está en la clásica (si no, no tendría vuelta)', () => {
     expect(verSelectorInterfaz(false, 'oficio')).toBe(false)

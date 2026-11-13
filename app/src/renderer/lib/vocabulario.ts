@@ -68,7 +68,9 @@ export const GLOSARIO = {
   // Ajustes
   gasto: { es: 'Gasto', en: 'Spending' },
   apariencia: { es: 'Apariencia', en: 'Appearance' },
-  cuentaYEquipo: { es: 'Cuenta y equipo', en: 'Account and team' },
+  // la cuenta con la que entras (el Faro, PR #6) y, aparte, tu plan y tu equipo (13-nov: antes era una sola, «Cuenta y equipo»)
+  cuenta: { es: 'Cuenta', en: 'Account' },
+  planYEquipo: { es: 'Plan y equipo', en: 'Plan and team' },
   sistema: { es: 'Sistema', en: 'System' },
   analizarPrograma: { es: 'Analizar un programa', en: 'Analyze a program' },
   // Memoria
