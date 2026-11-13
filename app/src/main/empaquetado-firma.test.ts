@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { getConfig } from 'app-builder-lib/out/util/config/config'
+// @ts-expect-error: un .mjs de los scripts (sin tipos); se usa tal cual desde la línea de órdenes
 import { DENTRO_DEL_PAQUETE, clasificar, esMachO, ignorado, reglas, revisar } from '../../scripts/firma-mac.mjs'
+// @ts-expect-error: lo mismo
 import { firmaDe } from '../../scripts/empaquetar.mjs'
 
 const APP = resolve(import.meta.dirname, '../..')
