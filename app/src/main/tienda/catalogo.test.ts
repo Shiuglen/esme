@@ -1,8 +1,9 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { alcanzablesDeRaiz, firmarCatalogo, verificaCatalogo, verificarCatalogo, type Producto } from './catalogo'
+import { alcanzablesDeRaiz, firmarCatalogo, libroSinRevocadas, verificaCatalogo, verificarCatalogo, type Producto } from './catalogo'
 import { CLAVE_RAIZ_TIENDA } from '../claves'
 import libroPublicado from './fixtures/rotaciones-publicado.json'
+import { llevaDeRaiz } from 'esme-platform/tienda/rotacion'
 
 const par = () => { const { publicKey, privateKey } = generateKeyPairSync('ed25519'); return { publica: publicKey.export({ type: 'spki', format: 'pem' }).toString(), privada: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() } }
 const { publica, privada } = par()
@@ -97,9 +98,9 @@ describe('la Tienda se rota sola, pero la raíz manda', () => {
   }
 })
 
-// Contra el libro de rotaciones PUBLICADO (tienda/rotaciones.json de esme-platform, en sync con origin/main): tres
-// sucesiones, solo campos públicos (pubs y firmas, ningún privado). La raíz congelada llega a la llave de release.
-// (b85925e4 y 4b7c3266 NO están aquí: salieron de una copia vieja de node_modules del 25-oct, sin publicar.)
+// Contra el libro de rotaciones PUBLICADO (rotaciones.json de Shiuglen/esme-tienda, raw de main, 8-nov): cuatro
+// sucesiones, solo campos públicos (pubs y firmas, ningún privado). La cuarta (adaaf799 → b85925e4, motivo «--ayuda»)
+// salió por accidente al pedir la ayuda del comando de rotar, y nadie sabe dónde quedó su privada: la app la revoca.
 describe('la cadena del libro PUBLICADO llega a la release desde la raíz congelada', () => {
   const alcanza = alcanzablesDeRaiz((libroPublicado as { sucesiones: never[] }).sucesiones, CLAVE_RAIZ_TIENDA)
   it('la raíz congelada alcanza 76b0d215 (la release) y a adaaf799 por el camino', () => {
@@ -109,8 +110,45 @@ describe('la cadena del libro PUBLICADO llega a la release desde la raíz congel
   it('una huella ajena no se alcanza', () => {
     expect(alcanza.has('deadbeefdeadbeef')).toBe(false)
   })
-  it('el libro publicado no trae b85925e4 ni 4b7c3266 (eran de la copia vieja de node_modules, sin publicar)', () => {
+  it('sin la revocación, la raíz SÍ llegaría a b85925e4: la sucesión accidental tiene su doble firma válida', () => {
+    const sucesiones = (libroPublicado as { sucesiones: never[] }).sucesiones
+    const accidental = (sucesiones as { nueva: { huella: string }; motivo: string }[]).find((s) => s.nueva.huella === 'b85925e489b76cfc')
+    expect(accidental?.motivo).toBe('--ayuda')
+    expect(alcanzablesDeRaiz(sucesiones, CLAVE_RAIZ_TIENDA, new Set()).has('b85925e489b76cfc')).toBe(true)
+  })
+  it('la llave accidental b85925e4 está revocada: la raíz no llega a ella ni a lo que venga detrás', () => {
     expect(alcanza.has('b85925e489b76cfc')).toBe(false)
     expect(alcanza.has('4b7c3266d4cbeab4')).toBe(false)
+  })
+})
+
+// La Tienda de módulos verifica su índice con el kit (confiaIndexChain), que camina el libro por su cuenta. La app le
+// pasa el libro ya sin las llaves revocadas: el kit no puede llegar a ellas aunque firmen un índice.
+describe('el libro que la app pasa al kit va sin las llaves revocadas', () => {
+  const texto = JSON.stringify(libroPublicado)
+  const raiz = '62304bfd9e441c73'
+  const certs = (t: string) => (JSON.parse(t) as { sucesiones: never[] }).sucesiones
+  it('con el libro tal cual, el kit sí llega a b85925e4', () => {
+    expect(llevaDeRaiz(raiz, 'b85925e489b76cfc', certs(texto), CLAVE_RAIZ_TIENDA).ok).toBe(true)
+  })
+  it('con el libro filtrado, el kit no llega a b85925e4 y sigue llegando a la release', () => {
+    const filtrado = libroSinRevocadas(texto)
+    expect(certs(filtrado)).toHaveLength(3)
+    expect(llevaDeRaiz(raiz, 'b85925e489b76cfc', certs(filtrado), CLAVE_RAIZ_TIENDA).ok).toBe(false)
+    expect(llevaDeRaiz(raiz, '76b0d2152bf7c3d9', certs(filtrado), CLAVE_RAIZ_TIENDA).ok).toBe(true)
+  })
+  it('la huella se calcula de la pub: cambiar el campo huella no salva a la revocada', () => {
+    const disfrazado = JSON.parse(texto) as { sucesiones: { nueva: { huella: string } }[] }
+    disfrazado.sucesiones[3].nueva.huella = 'deadbeefdeadbeef'
+    expect(certs(libroSinRevocadas(JSON.stringify(disfrazado)))).toHaveLength(3)
+  })
+  it('también cae lo que cuelga de la revocada (la revocada como vieja)', () => {
+    const libro = JSON.parse(texto) as { sucesiones: { vieja: unknown; nueva: unknown }[] }
+    libro.sucesiones.push({ ...libro.sucesiones[3], vieja: libro.sucesiones[3].nueva, nueva: libro.sucesiones[2].nueva })
+    expect(certs(libroSinRevocadas(JSON.stringify(libro)))).toHaveLength(3)
+  })
+  it('un libro roto o vacío se queda vacío: el kit solo se fía del firmante directo', () => {
+    expect(libroSinRevocadas('')).toBe('')
+    expect(libroSinRevocadas('{no es json')).toBe('')
   })
 })

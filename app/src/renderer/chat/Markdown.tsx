@@ -4,7 +4,7 @@
 import { Copy, Check } from 'lucide-react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { datosVivos, fichasDe, leerPrisma, tablasVivas, type TablaViva } from './prisma'
 import { PrismaPanel } from './PrismaVista'
 import { espaciosLegibles } from './espacios'
@@ -117,8 +117,10 @@ const componentes = (texto: string): Components => {
   return c
 }
 
-export function Markdown({ texto: crudo }: { texto: string }) {
+// memo: su única prop es un texto; en el documento de un asunto, cada lote del streaming volvía a analizar todos los
+// bloques anteriores (0,8 ms por bloque y fotograma). Ahora solo se analiza el que crece.
+export const Markdown = memo(function Markdown({ texto: crudo }: { texto: string }) {
   const texto = espaciosLegibles(crudo)
   const c = useMemo(() => componentes(texto), [texto])
   return <ReactMarkdown remarkPlugins={[remarkGfm]} components={c} skipHtml>{texto}</ReactMarkdown>
-}
+})

@@ -166,3 +166,44 @@ describe('lo que aprendió la tarea', () => {
     expect(l[0]).toMatchObject({ tipo: 'texto', texto: 'Hecho.' })
   })
 })
+
+// «Me acuerdo: …» (P0-1): la herencia trae el recuerdo más cercano y la línea lo guarda para decirlo antes de contestar
+describe('de qué se acuerda al empezar', () => {
+  const primero = { texto: 'La web usa Next 15.', cuando: '2026-11-03T10:00:00', fuente: 'mcp' }
+  it('la línea guarda el recuerdo concreto con la herencia, y sin él cuenta cuántos', () => {
+    expect(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3, primero }])).toEqual([{ tipo: 'herencia', clave: 'herencia-0', tokens: 90, recuerdos: 3, primero }])
+    expect(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3 }])).toEqual([{ tipo: 'herencia', clave: 'herencia-0', tokens: 90, recuerdos: 3 }])
+  })
+  it('mientras empieza, dice de qué se acuerda, no «le heredé»', () => {
+    expect(actividadActual(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3, primero }]))).toBe('Me acuerdo: La web usa Next 15.')
+    expect(actividadActual(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 1 }]))).toBe('Me acuerdo de 1 cosa tuya sobre esto')
+  })
+})
+
+describe('la escalera de modelos y el recibo en la línea', () => {
+  it('por qué modelo empezó y a cuál subió salen en su fila; mientras sube lo dice, y el recibo cierra el turno', () => {
+    const l = plegar([{ tipo: 'usuario', texto: 'arregla el login' },
+      { tipo: 'escalera', accion: 'empezar', modelo: 'Haiku', texto: 'Empiezo con Haiku: aquí hay con qué comprobar el resultado.' },
+      { tipo: 'fin', motivo: 'end_turn', ms: 1000 }, { tipo: 'recibo', estado: 'falla', frase: 'Su última comprobación falló: «npm test».', prueba: 'npm test' },
+      { tipo: 'escalera', accion: 'subir', modelo: 'Sonnet', texto: 'La comprobación falló con Haiku («npm test»): sigo con Sonnet.' }])
+    expect(l[1]).toEqual({ tipo: 'escalera', clave: 'escalera-1', accion: 'empezar', texto: 'Empiezo con Haiku: aquí hay con qué comprobar el resultado.' })
+    expect(l[3]).toEqual({ tipo: 'recibo', clave: 'recibo-3', estado: 'falla', texto: 'Su última comprobación falló: «npm test».' })
+    expect(actividadActual(l)).toBe('Siguiendo con un modelo más capaz')
+    expect(actividadActual(l.slice(0, 4))).toBeNull()   // con el recibo, el turno ya acabó
+  })
+})
+
+describe('el relevo por contexto en la línea', () => {
+  const aviso = 'Conversación nueva con una nota: la anterior ya pesaba 182.340 fichas y cada llamada las releía enteras.'
+  it('sale en su fila, con lo que el Taller dijo, y mientras abre lo dice', () => {
+    const l = plegar([{ tipo: 'usuario', texto: 'sigue' }, { tipo: 'relevo-contexto', por: 'grande', contexto: 182_340, texto: aviso }])
+    expect(l[1]).toEqual({ tipo: 'relevo-contexto', clave: 'relevo-1', texto: aviso })
+    expect(actividadActual(l)).toBe('Abriendo una conversación nueva con una nota')
+  })
+  it('el cambio de proveedor antes del corte también sale en su fila, y mientras pasa el turno lo dice', () => {
+    const cambio = 'Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 % de su ventana de 5 horas y este turno no cabía.'
+    const l = plegar([{ tipo: 'usuario', texto: 'sigue' }, { tipo: 'relevo-proveedor', de: 'Claude · tu suscripción', a: 'ChatGPT · tu suscripción', texto: cambio }])
+    expect(l[1]).toEqual({ tipo: 'relevo-proveedor', clave: 'proveedor-1', texto: cambio })
+    expect(actividadActual(l)).toBe('Pasando el turno a otro proveedor con una nota')
+  })
+})

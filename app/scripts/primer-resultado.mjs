@@ -129,7 +129,8 @@ try {
     await evaluar(`localStorage.setItem('esme:taller:carpeta', ${JSON.stringify(JSON.stringify(obra))}); window.dispatchEvent(new CustomEvent('esme:carpeta-de-trabajo', { detail: ${JSON.stringify(obra)} })); true`)
     await esperar(textoVisible(/obra-calle-mayor/), 5_000, 'la carpeta elegida')
     // Con carpeta, la muestra sin tocar pasa sola a leer tus ficheros: la persona la vuelve a leer (18 palabras) y encarga.
-    await esperar(`/ficheros de esta carpeta/.test(document.querySelector('textarea')?.value ?? '')`, 3_000, 'la tarea que lee la carpeta')
+    // la caja de la bienvenida, no la de Inicio que queda detrás (Esme abre conversando, P0-1)
+    await esperar(`/ficheros de esta carpeta/.test(document.querySelector('[role=dialog] textarea')?.value ?? '')`, 3_000, 'la tarea que lee la carpeta')
     await pulsar(/^Encargar$/, 'encargar', { leer: 18 })
   } else {
     await pulsar(/^Encargar$/, 'encargar', { leer: leerTarea })
