@@ -8,6 +8,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
 import { editarTexto, notaDe } from './edicion'
+import { GENOMA_BASE } from '../genoma/genoma'
 
 export type Clase = 'read' | 'search' | 'edit' | 'execute' | 'think'
 export type Manos = {
@@ -15,14 +16,18 @@ export type Manos = {
   pedirPermiso(p: { titulo: string; clase: Clase }): Promise<boolean>
   entorno?: Record<string, string>   // el de las órdenes, sin tus secretos (entornoDelAgente); sin él, solo PATH y HOME
   ordenMs?: number
+  /** Cuánto se ve de cada cosa: del genoma activo (genoma/genoma.ts → propio); sin él, lo de la base. */
+  limites?: Limites
 }
+/** Lo que entra en la conversación de una orden (letras, desde el final), de un fichero (líneas por página) y de una búsqueda. */
+export type Limites = { salida: number; lineas: number; coincidencias: number }
 
 export const CLASE: Record<string, Clase> = { leer: 'read', listar: 'search', buscar: 'search', escribir: 'edit', editar: 'edit', ejecutar: 'execute', recordar: 'search', consultar: 'think' }
 const ORDEN_MS = 120_000
-const MAX_SALIDA = 30_000
-const MAX_LINEAS = 2000     // una página de leer: lo justo, sin llenar el contexto
+// Lo que se ve de una orden, de un fichero y de una búsqueda sale del genoma (genoma/genoma.ts → propio): una variante lo
+// mueve dentro de sus límites. La base: 30.000 letras, páginas de 2.000 líneas y 200 coincidencias.
+const LIMITES: Limites = { salida: GENOMA_BASE.propio.salida, lineas: GENOMA_BASE.propio.lineas, coincidencias: GENOMA_BASE.propio.coincidencias }
 const MAX_ANCHO = 2000      // una línea más larga (un .min.js) se recorta
-const MAX_COINCIDENCIAS = 200
 const MAX_FICHERO = 1_000_000
 const SALTAR = new Set(['.git', 'node_modules', 'dist', 'build', 'out', '.next', '.venv', '__pycache__'])
 
@@ -91,6 +96,7 @@ async function noExiste(cwd: string, ruta: string): Promise<string> {
 }
 
 export function manosDe(m: Manos) {
+  const lim = m.limites ?? LIMITES
   const permiso = async (titulo: string, clase: Clase) => {
     if (!(await m.pedirPermiso({ titulo, clase }))) throw new Error(`No te dio permiso: ${titulo}.`)
   }
@@ -118,7 +124,7 @@ export function manosDe(m: Manos) {
     return entradas.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort().slice(0, 500)
   }
   return {
-    /** Con sus números de línea («N: texto»), de 2000 en 2000: lo justo, sin llenar el contexto (OpenCode, Gemini, Cline). */
+    /** Con sus números de línea («N: texto»), por páginas (de 2000 líneas en la base): lo justo, sin llenar el contexto (OpenCode, Gemini, Cline). */
     async leer({ ruta, desde, limite }: { ruta: string; desde?: number; limite?: number }): Promise<string> {
       const p = await dentro(m.cwd, ruta)
       const st = await stat(p).catch(async (e: NodeJS.ErrnoException) => { throw e.code === 'ENOENT' ? new Error(await noExiste(m.cwd, ruta)) : e })
@@ -130,7 +136,7 @@ export function manosDe(m: Manos) {
       if (lineas[lineas.length - 1] === '') lineas.pop()
       const total = lineas.length
       const a = Math.min(Math.max(1, desde ?? 1), total)
-      const b = Math.min(total, a + Math.min(Math.max(1, limite ?? MAX_LINEAS), MAX_LINEAS) - 1)
+      const b = Math.min(total, a + Math.min(Math.max(1, limite ?? lim.lineas), lim.lineas) - 1)
       await visto(p, a === 1 && b === total)
       const cuerpo = lineas.slice(a - 1, b).map((l, i) => {
         const x = l.replace(/\r$/, '')   // el CRLF no se enseña: lo respeta editar
@@ -146,14 +152,14 @@ export function manosDe(m: Manos) {
       const out: string[] = []
       const recorrer = async (dir: string): Promise<void> => {
         for (const e of (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-          if (out.length >= MAX_COINCIDENCIAS) return
+          if (out.length >= lim.coincidencias) return
           const f = join(dir, e.name)
           if (e.isDirectory()) { if (!SALTAR.has(e.name)) await recorrer(f); continue }
           if (!e.isFile() || (await stat(f)).size > MAX_FICHERO) continue   // los enlaces no se siguen
           const texto = await readFile(f, 'utf8')
           if (texto.includes('\0')) continue
           const antes = out.length
-          texto.split('\n').forEach((l, i) => { if (out.length < MAX_COINCIDENCIAS && re.test(l)) out.push(`${relative(raiz, f)}:${i + 1}: ${l.trim().slice(0, 300)}`) })
+          texto.split('\n').forEach((l, i) => { if (out.length < lim.coincidencias && re.test(l)) out.push(`${relative(raiz, f)}:${i + 1}: ${l.trim().slice(0, 300)}`) })
           if (out.length > antes) await visto(f, false)   // lo encontrado cuenta como visto en parte
         }
       }
@@ -196,7 +202,7 @@ export function manosDe(m: Manos) {
         // `bash -c`, no `-lc`: un shell de entrada lee tu ~/.profile, y ahí suelen vivir claves exportadas
         const h = spawn('bash', ['-c', orden], { cwd, env: m.entorno ?? { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '' }, detached: true })
         let salida = ''
-        const anotar = (b: Buffer) => { salida = (salida + b.toString('utf8')).slice(-MAX_SALIDA) }
+        const anotar = (b: Buffer) => { salida = (salida + b.toString('utf8')).slice(-lim.salida) }
         h.stdout.on('data', anotar); h.stderr.on('data', anotar)
         const reloj = setTimeout(() => {
           try { process.kill(-h.pid!, 'SIGKILL') } catch { h.kill('SIGKILL') }   // el grupo entero: también lo que lanzó la orden
@@ -217,7 +223,7 @@ export function manosDe(m: Manos) {
 export function herramientasDeCodigo(m: Manos): ToolSet {
   const x = manosDe(m)
   return {
-    leer: tool({ description: 'Lee un fichero de la copia con sus números de línea («N: texto»), de 2000 en 2000 líneas: para seguir, usa desde. Si es una carpeta, la lista.',
+    leer: tool({ description: `Lee un fichero de la copia con sus números de línea («N: texto»), de ${(m.limites ?? LIMITES).lineas} en ${(m.limites ?? LIMITES).lineas} líneas: para seguir, usa desde. Si es una carpeta, la lista.`,
       inputSchema: z.object({ ruta: z.string().min(1), desde: z.number().int().positive().optional(), limite: z.number().int().positive().optional() }),
       execute: (i) => x.leer(i) }),
     listar: tool({ description: 'Lista una carpeta de la copia (las carpetas acaban en «/»).',

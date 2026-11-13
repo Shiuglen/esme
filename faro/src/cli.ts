@@ -353,6 +353,7 @@ function main(argv: string[]) {
         url: config.url, rpId: config.rpId, segura: config.segura, datos: config.datos, puerto: config.puerto,
         correo: config.correo.modo, google: !!config.google, apple: !!config.apple, github: !!config.github,
         llavesVersiones: config.llavesVersiones.length, establePublico: config.establePublico, proxyConfiable: config.proxyConfiable,
+        freno: config.freno, firmados: config.firmados,
         avisos: avisosDe(config),
       }))
       return
