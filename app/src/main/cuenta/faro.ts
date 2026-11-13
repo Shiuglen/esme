@@ -6,8 +6,11 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { redPrivada } from '../equipo/equipo'
 
-/** La dirección del Faro de Esme. Vacía hasta que se despliegue: se rellena entonces (y sale en la versión siguiente). */
-export const FARO_POR_DEFECTO = ''
+/** La dirección del Faro de Esme: el del 101, servido por Tailscale Funnel (https de verdad, con su certificado). Por
+ *  aquí una Esme recién instalada sabe dónde preguntar por versiones y dónde contar un fallo, sin configurar nada.
+ *  Cuando haya dominio propio se cambia aquí y sale en la versión siguiente (la vieja seguirá llegando mientras el
+ *  Funnel viva). Se puede tapar con ESME_FARO o en Ajustes › Cuenta. */
+export const FARO_POR_DEFECTO = 'https://faro.ejemplo.ts.net'
 
 export type OrigenFaro = 'entorno' | 'ajustes' | 'serie' | 'ninguno'
 export type Faro = { url: string | null; origen: OrigenFaro; aviso?: string }

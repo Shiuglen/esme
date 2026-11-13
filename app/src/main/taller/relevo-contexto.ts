@@ -17,19 +17,24 @@
 //   conversación mediana no ahorra nada, y entonces no se releva.
 //
 // Sin dato no se decide: si el motor no dice cuánto relee, quien llama no pregunta.
+//
+// Las cifras salen del genoma (genoma/genoma.ts): el Taller pasa la variante activa y, sin ella, manda la base. Los
+// pesos, la nota, la base y la caché son medidas, no decisiones: están en el genoma pero ninguna variante los mueve.
+import { GENOMA_BASE, type Genoma } from '../genoma/genoma'
 
 /** Lo que pesa cada ficha, en fichas de entrada nuevas (los multiplicadores de uso/registro.ts y scripts/gasto_sesiones.py). */
 export type Pesos = { escrita: number; escrita1h: number; releida: number }
-export const PESOS: Pesos = { escrita: 1.25, escrita1h: 2, releida: 0.1 }
+export const PESOS: Pesos = GENOMA_BASE.relevoContexto.pesos
 
-export const NOTA = 2_500            // lo que pesa la nota de relevo, en fichas (el tope de reanudar.ts son 9.000 letras)
-export const BASE = 20_000           // lo que carga una conversación recién abierta si el motor no lo dice (la mochila justa)
-export const LLAMADAS = 10           // las llamadas que se le suponen al turno siguiente si la tarea aún no tiene media
-export const REHACER = 0.15          // la parte de lo soltado que la conversación nueva tendrá que volver a leer
-export const MARGEN = 0.3            // lo mínimo que hay que ahorrar del turno siguiente para que merezca soltar contexto
-export const GRANDE = 150_000        // con la caché viva, solo se releva una conversación de este tamaño
-export const FRIA_VECES = 3          // con la caché caducada, una de al menos tantas veces lo que carga una nueva
-export const CACHE_MIN = 5           // lo que vive la caché si el motor no escribe en la de una hora
+const k = GENOMA_BASE.relevoContexto
+export const NOTA = k.nota               // lo que pesa la nota de relevo, en fichas (el tope de reanudar.ts son 9.000 letras)
+export const BASE = k.base               // lo que carga una conversación recién abierta si el motor no lo dice (la mochila justa)
+export const LLAMADAS = k.llamadas       // las llamadas que se le suponen al turno siguiente si la tarea aún no tiene media
+export const REHACER = k.rehacer         // la parte de lo soltado que la conversación nueva tendrá que volver a leer
+export const MARGEN = k.margen           // lo mínimo que hay que ahorrar del turno siguiente para que merezca soltar contexto
+export const GRANDE = k.grande           // con la caché viva, solo se releva una conversación de este tamaño
+export const FRIA_VECES = k.friaVeces    // con la caché caducada, una de al menos tantas veces lo que carga una nueva
+export const CACHE_MIN = k.cacheMin      // lo que vive la caché si el motor no escribe en la de una hora
 
 export type Situacion = {
   contexto: number            // lo que leyó la última llamada de la tarea: la conversación entera
@@ -47,21 +52,22 @@ export type Decision = { relevar: boolean; por: Motivo | null; seguir: number; r
 const entre = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
 const positivo = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
 
-export function decidirRelevo(s: Situacion): Decision {
-  const p = s.pesos ?? PESOS
+export function decidirRelevo(s: Situacion, g: Genoma = GENOMA_BASE): Decision {
+  const c = g.relevoContexto
+  const p = s.pesos ?? c.pesos
   const contexto = positivo(s.contexto)
-  const cacheMin = positivo(s.cacheMin) || CACHE_MIN
-  const suelo = (positivo(s.base) || BASE) + NOTA
-  const n = entre(Math.round(positivo(s.llamadasPorTurno) || LLAMADAS), 2, 40)
+  const cacheMin = positivo(s.cacheMin) || c.cacheMin
+  const suelo = (positivo(s.base) || c.base) + c.nota
+  const n = entre(Math.round(positivo(s.llamadasPorTurno) || c.llamadas), 2, 40)
   const escrita = cacheMin >= 60 ? p.escrita1h : p.escrita
   const fria = s.fria ?? positivo(s.pausaMin) > cacheMin
   // Seguir: la primera llamada relee la conversación (o la vuelve a escribir, si la caché caducó) y las demás la releen.
   const seguir = (fria ? escrita : p.releida) * contexto + p.releida * contexto * (n - 1)
   // Relevar: se escribe el suelo, las demás lo releen, y parte de lo soltado vuelve a entrar a lo largo del turno.
   const soltado = Math.max(0, contexto - suelo)
-  const relevando = escrita * suelo + p.releida * suelo * (n - 1) + REHACER * soltado * (escrita + p.releida * (n - 1) / 2)
-  const cabe = fria ? contexto >= FRIA_VECES * suelo : contexto >= GRANDE
-  const relevar = cabe && seguir - relevando >= MARGEN * seguir
+  const relevando = escrita * suelo + p.releida * suelo * (n - 1) + c.rehacer * soltado * (escrita + p.releida * (n - 1) / 2)
+  const cabe = fria ? contexto >= c.friaVeces * suelo : contexto >= c.grande
+  const relevar = cabe && seguir - relevando >= c.margen * seguir
   return { relevar, por: relevar ? (fria ? 'fria' : 'grande') : null, seguir: Math.round(seguir), relevando: Math.round(relevando) }
 }
 
