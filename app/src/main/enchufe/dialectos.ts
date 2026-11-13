@@ -1,8 +1,8 @@
 // El enchufe universal (13-nov-2026): con qué idioma se habla a cada proveedor. Puro.
 //
 // models.dev dice de cada proveedor qué paquete de AI SDK usa (`npm`) y, casi siempre, su dirección (`api`). De sus 241
-// proveedores, 210 hablan uno de los cuatro idiomas que Esme ya trae (compatible con OpenAI, OpenAI, Anthropic y Google):
-// con eso basta para usarlos con tu clave. Los que no traen dirección pero hablan compatible con OpenAI en una conocida
+// proveedores, 210 dicen su dirección y hablan uno de los cuatro idiomas que Esme ya trae (compatible con OpenAI,
+// OpenAI, Anthropic y Google): con eso basta para usarlos con tu clave. Con BASE_DE_PAQUETE, 224 de los 237 con modelos. Los que no traen dirección pero hablan compatible con OpenAI en una conocida
 // van en BASE_DE_PAQUETE (cada URL, leída del código de su paquete el 13-nov-2026). Los que piden su propio paquete y una
 // autenticación aparte (Azure, Bedrock, Vertex, watsonx…) se dicen con su motivo, nunca se fingen.
 
