@@ -202,17 +202,17 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
 
       {/* la vista previa, en vivo */}
       <aside aria-label="Vista previa" className="grid min-h-0 content-start gap-5 overflow-auto border-l border-linea bg-fondo p-6 max-lg:hidden">
-        <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">En vivo</h2>
+        <h2 className="m-0 text-[12.5px] font-medium text-texto-3">En vivo</h2>
         <div className="grid gap-1">
           <span className="font-display text-[26px] leading-tight">{palabra(car, 'hoy')}</span>
           <span className="text-[13px] text-texto-3">Así se verá tu sección de inicio.</span>
         </div>
         <div className="grid gap-1.5">
-          <span className="text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">Tus secciones</span>
+          <span className="text-[12.5px] font-medium text-texto-3">Tus secciones</span>
           <div className="flex flex-wrap gap-1.5">{secciones.map((s) => <span key={s.id} className="rounded-full border border-linea px-2.5 py-0.5 text-[12.5px] text-texto-2">{s.nombre}</span>)}</div>
         </div>
         <div className="grid gap-1.5">
-          <span className="text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">{palabra(car, 'equipo')}</span>
+          <span className="text-[12.5px] font-medium text-texto-3">{palabra(car, 'equipo')}</span>
           <ul className="m-0 grid list-none gap-1 p-0">{car.equipo.map((m) => <li key={m.id} className="text-[13px] text-texto-2"><span className="text-texto">{m.nombre}</span> · {m.rol}</li>)}</ul>
         </div>
         <div className="grid gap-1 rounded-3 border border-linea bg-s1 p-3 text-[12.5px] text-texto-3">
@@ -249,26 +249,26 @@ function RevisarPropuesta({ plantilla, onAceptar, onRetocar }: { plantilla: Plan
   return (
     <div className="mx-auto grid max-w-[720px] content-start gap-6 p-8 max-md:p-4">
       <header className="grid gap-2">
-        <p className="m-0 text-[12px] font-medium tracking-[0.1em] text-acento uppercase">Esme te propone</p>
+        <p className="m-0 text-[12.5px] font-medium text-acento">Esme te propone</p>
         <h1 className="m-0 font-display text-[32px] leading-tight">{plantilla.name}</h1>
         <p className="m-0 text-[15px] text-texto-2">{plantilla.description}</p>
       </header>
       <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
         <div className="grid content-start gap-2 rounded-4 border border-linea bg-s1 p-4">
-          <span className="text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">Secciones</span>
+          <span className="text-[12.5px] font-medium text-texto-3">Secciones</span>
           <div className="flex flex-wrap gap-1.5">{plantilla.oficio.secciones.map((s) => <span key={s.id} className="rounded-full border border-linea px-2.5 py-0.5 text-[12.5px] text-texto-2">{s.nombre}</span>)}</div>
         </div>
         <div className="grid content-start gap-2 rounded-4 border border-linea bg-s1 p-4">
-          <span className="text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">{palabra(plantilla.caracter, 'equipo')}</span>
+          <span className="text-[12.5px] font-medium text-texto-3">{palabra(plantilla.caracter, 'equipo')}</span>
           <ul className="m-0 grid list-none gap-1 p-0">{plantilla.caracter.equipo.map((m) => <li key={m.id} className="text-[13px] text-texto-2"><span className="text-texto">{m.nombre}</span> · {m.rol}</li>)}</ul>
         </div>
       </div>
       <div className="grid content-start gap-2 rounded-4 border border-linea bg-s1 p-4">
-        <span className="text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">Órdenes</span>
+        <span className="text-[12.5px] font-medium text-texto-3">Órdenes</span>
         <div className="flex flex-wrap gap-1.5">{plantilla.contributes.commands.map((c) => <span key={c.id} className="rounded-full bg-fondo px-2.5 py-0.5 text-[12.5px] text-texto-2">/{c.title}</span>)}</div>
       </div>
       <div className="grid gap-1.5 rounded-4 border border-linea bg-s1 p-4">
-        <span className="text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">Tu primera tarea</span>
+        <span className="text-[12.5px] font-medium text-texto-3">Tu primera tarea</span>
         <p className="m-0 text-[14px] text-texto-2">{plantilla.success.task}</p>
       </div>
       <div className="flex gap-2">

@@ -1,6 +1,9 @@
 // Ajustes: con qué trabaja Esme (tus IAs: lo conectado, lo de tu ordenador y un buscador de todas las demás), tu
 // presupuesto y la apariencia. Se habla de proveedores y suscripciones, nunca de CLIs: Esme es el harness (operador, 9-nov).
 // Las claves van al llavero del sistema y nunca vuelven a la interfaz; las suscripciones las abres tú en su CLI oficial.
+import { Aviso, Pagina, Seccion } from '../components/Pagina'
+import { SinTi } from './SinTi'
+import { Segmentos, panelDe } from '../components/Segmentos'
 import { Check, ChevronDown, KeyRound, Search, ShieldAlert, Wallet } from 'lucide-react'
 import { Bicho } from '../marca/SerVista'
 import { motion } from 'motion/react'
@@ -8,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { RegistroPrueba } from '../v1/RegistroPrueba'
 import { fmtUSD } from '../chat/formatos'
-import { bridge, EVENTO_MOTORES, type AgenteMente, type AlCerrar, type EstadoUso, type MotorDetectado, type MotorTaller } from '../lib/bridge'
+import { bridge, EVENTO_MOTORES, type AgenteMente, type EstadoUso, type MotorDetectado, type MotorTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { Espejo } from './Espejo'
 import { Apariencia, type Pieles } from './Apariencia'
@@ -32,20 +35,6 @@ import { guardarLaboratorio } from '../v1/interfaz'
 type Pestana = PestanaAjustes
 /** La pestaña que pidió otra parte de la app (p. ej. «Cuenta» desde el aviso de actualizaciones). */
 const pedida = (): Pestana | null => { const p = tomarPestana('ajustes'); return pestanasAjustes(true).some((x) => x.id === p) ? p as Pestana : null }
-function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor: T; opciones: { id: T; texto: string }[]; onCambio(v: T): void; id: string }) {
-  const muelle = useMuelle({ stiffness: 520, damping: 40 })
-  return (
-    <div role="tablist" className="inline-flex max-w-full flex-wrap gap-0.5 justify-self-start vidrio rounded-3 border p-1">
-      {opciones.map((o) => (
-        <button key={o.id} type="button" role="tab" aria-selected={valor === o.id} onClick={() => onCambio(o.id)}
-          className={cn('relative h-8 rounded-2 px-3.5 text-[13px] font-medium transition-colors', valor === o.id ? 'text-texto' : 'text-texto-2 hover:text-texto')}>
-          {valor === o.id && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-2 bg-s3" transition={muelle} />}
-          <span className="relative">{o.texto}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
 
 function Fila({ icono, titulo, sub, derecha, children }: { icono: React.ReactNode; titulo: React.ReactNode; sub?: React.ReactNode; derecha?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -191,7 +180,9 @@ function Presupuesto() {
     const e = await bridge.uso.presupuesto({ diarioUSD: Number(diario) || undefined, mensualUSD: Number(mensual) || undefined, avisos: estado?.presupuesto.avisos ?? [0.5, 0.8, 1] })
     if (e) { setEstado(e); toast.success('Presupuesto guardado') }
   }
-  if (!estado) return <Caja><p className="m-0 p-6 text-sm text-texto-3">{bridge.mode() === 'web' ? 'El presupuesto se gestiona en la app de escritorio.' : 'Cargando…'}</p></Caja>
+  if (!estado) return bridge.mode() === 'web'
+    ? <Aviso tono="info">Tu gasto y tus topes se miran y se ponen en la app de escritorio, que es la que paga a cada proveedor.</Aviso>
+    : <Caja><p className="m-0 p-6 text-sm text-texto-3">Cargando…</p></Caja>
   const campo = (etq: string, v: string, set: (s: string) => void, gasto: number) => (
     <label className="grid gap-1.5">
       <span className="text-xs text-texto-3">{etq} · llevas {fmtUSD(gasto)}</span>
@@ -214,8 +205,8 @@ function Presupuesto() {
 function FuncionesDeLaboratorio() {
   const lab = useLaboratorio()
   return (
-    <section className="vidrio grid gap-3 rounded-4 border p-5" aria-label="Funciones de laboratorio">
-      <h3 className="m-0 text-sm font-semibold">Funciones de laboratorio</h3>
+    <Seccion titulo="Funciones de laboratorio">
+      <div className="grid gap-3 rounded-4 border border-linea bg-s1/40 p-5">
       <p className="m-0 max-w-[620px] text-[13px] leading-5 text-texto-2">Lo que aún está a medias: los diseños, las peticiones y los módulos de Extensiones, analizar un programa, personalizar el espacio y la interfaz clásica. Apagado, no estorba; encendido, vuelve todo tal cual estaba.</p>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" aria-pressed={lab} onClick={() => guardarLaboratorio(!lab)}
@@ -223,34 +214,19 @@ function FuncionesDeLaboratorio() {
           {lab ? 'Apagar el laboratorio' : 'Encender el laboratorio'}
         </button>
       </div>
-    </section>
+      </div>
+    </Seccion>
   )
 }
 
 function Sistema() {
-  const [v, setV] = useState<AlCerrar | null>(null)
-  useEffect(() => { void bridge.ajustes.alCerrar().then(setV) }, [])
-  const poner = async (n: AlCerrar) => { setV(n); const r = await bridge.ajustes.ponerAlCerrar(n); if (!r.ok) toast.error(r.error) }
-  const AYUDA: Record<AlCerrar, string> = {
-    auto: 'Si tienes tareas programadas o agentes trabajando, Esme se queda junto al reloj para hacerlos. Si no, se cierra.',
-    siempre: 'Esme se queda siempre junto al reloj al cerrar la ventana. Para cerrarla del todo: su icono → Salir del todo.',
-    nunca: 'Esme se cierra del todo al cerrar la ventana, aunque haya tareas programadas: no se harán hasta que la abras.',
-  }
   return (
-    <div className="grid gap-5">
-    <RegistroPrueba />
-    <Lanzador />
-    <FuncionesDeLaboratorio />
-    <MenteCompartida />
-    <section className="vidrio grid gap-3 rounded-4 border p-5">
-      <h3 className="m-0 text-sm font-semibold">Al cerrar la ventana</h3>
-      {v === null ? <span className="h-10 w-72 animate-pulse rounded-3 bg-s2/70" /> : (
-        <>
-          <Segmentos<AlCerrar> id="al-cerrar" valor={v} onCambio={(n) => void poner(n)} opciones={[{ id: 'auto', texto: 'Si hay trabajo pendiente' }, { id: 'siempre', texto: 'Quedarse siempre' }, { id: 'nunca', texto: 'Cerrarse del todo' }]} />
-          <p className="m-0 max-w-[620px] text-[13px] leading-5 text-texto-2">{AYUDA[v]}</p>
-        </>
-      )}
-    </section>
+    <div className="grid gap-8">
+      <SinTi />
+      <Lanzador />
+      <MenteCompartida />
+      <RegistroPrueba />
+      <FuncionesDeLaboratorio />
     </div>
   )
 }
@@ -260,14 +236,20 @@ function Lanzador() {
   const lz = (window as unknown as { daimon?: { lanzador?: { alternar(): void; estado(): Promise<{ atajo: string; registrado: boolean }> } } }).daimon?.lanzador
   const [e, setE] = useState<{ atajo: string; registrado: boolean } | null>(null)
   useEffect(() => { void lz?.estado().then(setE) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  if (!lz) return (
+    <Seccion titulo="Esme desde cualquier sitio">
+      <Aviso tono="info">El atajo para llamar a Esme desde cualquier app se activa en la app de escritorio.</Aviso>
+    </Seccion>
+  )
   return (
-    <section className="vidrio grid gap-3 rounded-4 border p-5">
-      <h3 className="m-0 text-sm font-semibold">Esme desde cualquier sitio</h3>
+    <Seccion titulo="Esme desde cualquier sitio">
+      <div className="grid gap-3 rounded-4 border border-linea bg-s1/40 p-5">
       <p className="m-0 max-w-[640px] text-[13px] leading-5 text-texto-2">
         {e ? (e.registrado ? <>Pulsa <kbd className="rounded-1 border border-linea px-1.5 py-0.5 font-sans text-[12px] text-texto">{e.atajo}</kbd> en cualquier app: preguntas, empiezas una tarea o buscas en tu memoria sin cambiar de ventana.</> : `Otra app usa ${e.atajo}: el lanzador sigue disponible con el botón.`) : 'Cargando…'}
       </p>
       <button type="button" onClick={() => lz?.alternar()} className="h-8 w-fit rounded-full border border-linea px-4 text-[12.5px] text-texto-2 hover:text-texto">Probarlo</button>
-    </section>
+      </div>
+    </Seccion>
   )
 }
 
@@ -289,8 +271,8 @@ function MenteCompartida() {
     recargar()
   }
   return (
-    <section className="vidrio grid gap-3 rounded-4 border p-5">
-      <h3 className="m-0 text-sm font-semibold">Tu memoria en tus otras IAs</h3>
+    <Seccion titulo="Tu memoria en tus otras IAs">
+      <div className="grid gap-3 rounded-4 border border-linea bg-s1/40 p-5">
       <p className="m-0 max-w-[640px] text-[13px] leading-5 text-texto-2">Los agentes que usas fuera de Esme pueden recordar con tu memoria en vez de con ficheros .md: lo que aprende uno lo saben todos. Solo funciona en este ordenador (127.0.0.1) y con tu token.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void copiar()}
@@ -310,7 +292,8 @@ function MenteCompartida() {
           </li>
         ))}
       </ul>
-    </section>
+      </div>
+    </Seccion>
   )
 }
 
@@ -352,8 +335,8 @@ function MenteDesdeElNavegador() {
   }
 
   return (
-    <section className="vidrio grid gap-3 rounded-4 border p-5">
-      <h3 className="m-0 text-sm font-semibold">Tu memoria, desde el navegador</h3>
+    <Seccion titulo="Tu memoria, desde el navegador">
+      <div className="grid gap-3 rounded-4 border border-linea bg-s1/40 p-5">
       <p className="m-0 max-w-[640px] text-[13px] leading-5 text-texto-2">
         Esta copia de Esme habla con tu memoria por su propia puerta: donde esté (este ordenador o tu servidor) y con la palabra que abre.
         La palabra se queda en este navegador y no viaja en ninguna URL.
@@ -384,7 +367,8 @@ function MenteDesdeElNavegador() {
         {estado === 'viva' && <span className="text-[12.5px] text-texto-2">Memoria conectada: {recuerdos?.toLocaleString('es')} recuerdos.</span>}
         {estado === 'error' && <span className="text-[12.5px] text-peligro">No pude entrar: {motivo}</span>}
       </div>
-    </section>
+      </div>
+    </Seccion>
   )
 }
 
@@ -395,22 +379,21 @@ export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTem
   const pestana = pestanaAjustesVisible(elegida, lab)
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-[980px] gap-6 px-10 pt-10 pb-12">
-        <div className="grid gap-2">
-          <h1 className="m-0 font-display text-[32px] leading-[1.1] font-semibold tracking-[-0.03em]">Ajustes</h1>
-          <p className="m-0 text-[15px] text-texto-2">Esme funciona con cualquier IA. Conecta las que quieras: con tu suscripción, con una clave o en tu ordenador.</p>
+      <Pagina titulo="Ajustes"
+        entrada={pestana === 'motores' ? 'Esme funciona con cualquier IA. Conecta las que quieras: con tu suscripción, con una clave o en tu ordenador.' : 'Tus IAs, lo que gastas, cómo se ve Esme y tu cuenta, en un solo sitio.'}
+        pestanas={<Segmentos<Pestana> id="ajustes" etiqueta="Qué ajustas" paneles valor={pestana} onCambio={setPestana} opciones={pestanasAjustes(lab)} />}>
+        <div {...panelDe('ajustes', pestana)} className="grid gap-8">
+          {pestana === 'motores' && <Motores />}
+          {pestana === 'presupuesto' && <Presupuesto />}
+          {pestana === 'apariencia' && <Apariencia tema={tema} onTema={onTema} pieles={pieles} />}
+          {pestana === 'plan' && <TuPlan />}
+          {pestana === 'cuenta' && <TuCuenta />}
+          {pestana === 'sistema' && <Sistema />}
+          {pestana === 'espejo' && <Espejo />}
+          {pestana === 'sistema' && bridge.mode() === 'web' && <MenteDesdeElNavegador />}
         </div>
-        <Segmentos<Pestana> id="pestana" valor={pestana} onCambio={setPestana} opciones={pestanasAjustes(lab)} />
-        {pestana === 'motores' && <Motores />}
-        {pestana === 'presupuesto' && <Presupuesto />}
-        {pestana === 'apariencia' && <Apariencia tema={tema} onTema={onTema} pieles={pieles} />}
-        {pestana === 'plan' && <TuPlan />}
-        {pestana === 'cuenta' && <TuCuenta />}
-        {pestana === 'sistema' && <Sistema />}
-        {pestana === 'espejo' && <Espejo />}
-        {pestana === 'sistema' && bridge.mode() === 'web' && <MenteDesdeElNavegador />}
         {(pestana === 'motores' || pestana === 'presupuesto') && <p className="m-0 flex items-center gap-2 text-xs text-texto-3"><Wallet className="size-3.5" strokeWidth={1.5} />Los precios vienen de models.dev y se actualizan solos cada día.</p>}
-      </div>
+      </Pagina>
     </div>
   )
 }

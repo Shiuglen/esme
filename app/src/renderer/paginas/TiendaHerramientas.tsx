@@ -1,6 +1,7 @@
 // La Tienda, paso 2 (docs/superpowers/specs/2026-10-18-manos.md): herramientas MCP del registro oficial. Buscas,
 // conectas (tus claves van al llavero), Esme la prueba de verdad y desde ese momento la usan la conversación y el
 // Taller, siempre con permiso. Arriba, lo que ya tienes conectado; abajo, cómo busca Esme en internet.
+import { Aviso } from '../components/Pagina'
 import { Cloud, Globe, Hammer, Laptop, Plug, Search, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
@@ -62,7 +63,9 @@ export function TiendaHerramientas() {
           </label>
           <p className="m-0 text-xs text-texto-3">{q ? 'Del registro oficial de MCP' : 'Destacadas: las oficiales de cada empresa'}</p>
         </div>
-        {error && <p className="m-0 text-[13px] text-peligro">El registro no responde ahora ({error}). Vuelve a intentarlo en un momento.</p>}
+        {error && (bridge.mode() === 'web'
+          ? <Aviso tono="info">El catálogo de conectores se carga en la app de escritorio.</Aviso>
+          : <Aviso tono="mal" titulo="El registro de conectores no responde ahora">Vuelve a intentarlo en un momento. ({error})</Aviso>)}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
           {fichas === null
             ? Array.from({ length: 6 }, (_, i) => (

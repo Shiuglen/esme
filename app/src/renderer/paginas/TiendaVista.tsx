@@ -1,6 +1,8 @@
 // La Tienda de Esme (docs/superpowers/specs/2026-10-18-la-tienda.md), paso 1: pieles. Lo de casa (la colección de
 // lanzamiento) más el catálogo firmado de la red. Descubrir por palabras, por color o «Sorpréndeme»; probar en vivo sobre
 // tu propia Esme antes de quedártela; vestir; guardar en tu colección. Paso 2: herramientas MCP (TiendaHerramientas.tsx).
+import { Pagina } from '../components/Pagina'
+import { Segmentos } from '../components/Segmentos'
 import { Heart, Maximize2, Search, Shuffle, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -72,32 +74,22 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-[1180px] gap-6 px-10 pt-10 pb-28">
-        <header className="grid gap-2">
-          <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">{vocablo('extensiones')}</p>
-          <h1 className="m-0 font-display text-[40px] leading-none font-light tracking-[-0.04em] text-texto">{lab ? 'Cambia el aspecto y suma capacidades' : 'Suma capacidades'}</h1>
-          <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">{lab ? 'Diseños para cambiar el aspecto, conectores' : 'Conectores'} para hacer más cosas y skills para que Esme y tus agentes trabajen como expertos. Pruébalo todo antes de quedártelo; nada actúa sin tu permiso.</p>
-        </header>
-        <div role="tablist" aria-label="Qué buscas" className="flex w-fit gap-1 rounded-full border border-linea p-1 text-[14px]">
-          {seccionesTienda(lab).map(({ id, nombre }) => (
-            <button key={id} id={`tab-${id}`} type="button" role="tab" aria-selected={seccion === id} aria-controls={`panel-${id}`} onClick={() => setSeccion(id)}
-              className={cn('rounded-full px-4 py-1.5 transition-colors', seccion === id ? 'bg-acento text-sobre-acento' : 'text-texto-2 hover:text-texto')}>{nombre}</button>
-          ))}
-        </div>
-
+      <Pagina ancho="ancho" className="pb-28" titulo={lab ? 'Cambia el aspecto y suma capacidades' : 'Suma capacidades'}
+        entrada={`${lab ? 'Diseños para cambiar el aspecto, conectores' : 'Conectores'} para hacer más cosas y skills para que Esme y tus agentes trabajen como expertos. Pruébalo todo antes de quedártelo; nada actúa sin tu permiso.`}
+        pestanas={<Segmentos<SeccionTienda> id="tienda" etiqueta="Qué buscas" paneles valor={seccion} onCambio={setSeccion} opciones={seccionesTienda(lab).map(({ id, nombre }) => ({ id, texto: nombre }))} />}>
         {seccion === 'plantillas'
           ? <TiendaPlantillas />
           : seccion === 'agentes'
-          ? <div id="panel-agentes" role="tabpanel" aria-labelledby="tab-agentes"><TiendaAgentes {...(onTaller ? { onTaller } : {})} /></div>
+          ? <div id="tienda-panel-agentes" role="tabpanel" aria-labelledby="tienda-tab-agentes"><TiendaAgentes {...(onTaller ? { onTaller } : {})} /></div>
           : seccion === 'skills'
-          ? <div id="panel-skills" role="tabpanel" aria-labelledby="tab-skills"><TiendaSkills /></div>
+          ? <div id="tienda-panel-skills" role="tabpanel" aria-labelledby="tienda-tab-skills"><TiendaSkills /></div>
           : seccion === 'modulos'
-            ? <div id="panel-modulos" role="tabpanel" aria-labelledby="tab-modulos"><TiendaModulos /></div>
+            ? <div id="tienda-panel-modulos" role="tabpanel" aria-labelledby="tienda-tab-modulos"><TiendaModulos /></div>
           : seccion === 'deseos'
-            ? <div id="panel-deseos" role="tabpanel" aria-labelledby="tab-deseos"><TiendaDeseos pieles={pieles} /></div>
+            ? <div id="tienda-panel-deseos" role="tabpanel" aria-labelledby="tienda-tab-deseos"><TiendaDeseos pieles={pieles} /></div>
           : seccion === 'herramientas'
-            ? <div id="panel-herramientas" role="tabpanel" aria-labelledby="tab-herramientas"><TiendaHerramientas /></div>
-            : <div id="panel-disenos" role="tabpanel" aria-labelledby="tab-disenos" className="grid gap-6">
+            ? <div id="tienda-panel-herramientas" role="tabpanel" aria-labelledby="tienda-tab-herramientas"><TiendaHerramientas /></div>
+            : <div id="tienda-panel-disenos" role="tabpanel" aria-labelledby="tienda-tab-disenos" className="grid gap-6">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex h-10 w-[320px] max-w-full items-center gap-2 rounded-full border border-linea px-3.5 focus-within:border-foco">
             <Search className="size-4 shrink-0 text-texto-3" strokeWidth={1.75} />
@@ -153,7 +145,7 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
         </div>
         )}
         </div>}
-      </div>
+      </Pagina>
 
       {probando && (
         <div role="status" className="hoja fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-linea px-5 py-2.5 shadow-flotante">

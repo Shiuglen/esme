@@ -482,7 +482,7 @@ export function App() {
           onQuedarseCon={async (arena, id) => { const r = await bridge.taller.quedarseCon(arena, id); if (r.ok) toast.success(r.aplicada ? `Aplicada a tu carpeta (${r.ficheros} ${r.ficheros === 1 ? 'fichero' : 'ficheros'}); ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.` : `Te quedaste con esta; ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.`); return r.ok ? { ok: true } : r }}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
             onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
-          vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria', irEnOficio) : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)
+          vista={({ vista }) => vista === 'esme.memoria' ? <MemoryPanel brain={brain} estado={estadoMente} focusId={enfocado} onFocus={(i) => redRef.current?.enfocar(i)} onChanged={refrescar} comoPagina /> : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)
             : vista === 'esme.lienzo' ? <LienzoDeOficio plantilla={plantilla.id} tareas={tl.tareas} onLanzar={encargarDesdePaleta} onAbrirTarea={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} />
             : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller', irEnOficio)} />
       </div>
