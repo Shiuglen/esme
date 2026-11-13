@@ -187,7 +187,7 @@ export async function investigar(o: { pregunta: string; esfuerzo: NivelEsfuerzo 
         const f = leidas.find((x) => x.url === base.url)
         if (!f) { caer(base, 'fuente-no-leida'); continue }
         const r = comprobarCita(base.cita, f.prep)
-        if (!r.ok) { comprobadas.push({ ...base, clave, modo: "literal", trozos: 1, contexto: "", subpregunta: sub }); continue }
+        if (!r.ok) { caer(base, r.motivo); continue }
         comprobadas.push({ ...base, clave, modo: r.modo, trozos: r.trozos, contexto: r.contexto, subpregunta: sub })
       }
     }
@@ -207,7 +207,7 @@ export async function investigar(o: { pregunta: string; esfuerzo: NivelEsfuerzo 
 
   // 5. El contraste con otra IA, de otro proveedor
   let finales = comprobadas
-  const otra = d.otra && true ? d.otra : null
+  const otra = d.otra && proveedorDe(d.otra.modelo) !== proveedorDe(d.ia.modelo) ? d.otra : null
   if (!plan.contraste) { /* este nivel no contrasta */ } else if (!otra) c.contraste.motivo = 'no hay otra IA de otro proveedor con sitio'
   else if (comprobadas.length) {
     avisar('contrastar', `${otra.nombre} lee cada afirmación junto a su cita`)
@@ -218,7 +218,7 @@ export async function investigar(o: { pregunta: string; esfuerzo: NivelEsfuerzo 
     finales = []
     for (const [i, a] of comprobadas.entries()) {
       const ver = por.get(i + 1)
-      if (!ver) { c.contraste.sinRespuesta++; continue }
+      if (!ver) { c.contraste.sinRespuesta++; finales.push(a); continue }
       if (ver === 'apoya') { c.contraste.apoya++; finales.push({ ...a, contraste: 'apoya' }); continue }
       if (ver === 'no-basta') { c.contraste.noBasta++; caer(a, 'no-se-sigue') } else { c.contraste.contradice++; caer(a, 'contradice') }
     }
@@ -234,7 +234,7 @@ export async function investigar(o: { pregunta: string; esfuerzo: NivelEsfuerzo 
     const vistos = new Set<string>()
     contradicciones = (r?.contradicciones ?? []).filter((x) => {
       const a = por.get(x.a), b = por.get(x.b), k = `${Math.min(x.a, x.b)}-${Math.max(x.a, x.b)}`
-      if (!a || !b || x.a === x.b || vistos.has(k) || !x.porque.trim()) return false
+      if (!a || !b || x.a === x.b || a.url === b.url || vistos.has(k) || !x.porque.trim()) return false
       vistos.add(k); return true
     })
   }
@@ -274,7 +274,7 @@ export async function investigar(o: { pregunta: string; esfuerzo: NivelEsfuerzo 
   let informe = armar()
   const final = comprobarInforme(informe, validas)
   c.citasEnInforme = final.citas
-  c.citasRotas = 0
+  c.citasRotas = final.rotas.length
   c.frases = final.frases
   c.frasesSinFuente = final.sinFuente
   informe = armar()   // con las cifras ya puestas en «Cómo se comprobó»
