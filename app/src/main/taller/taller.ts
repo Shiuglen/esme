@@ -21,6 +21,7 @@ import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, 
   type Historial, type Inicio, type Subida } from './escalera'
 import { hayComprobacion } from './comprobable'
 import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
+import { conLasDeAntes, leerResultados, resultadoDe, vaAlLibro, type Resultado } from './resultados'
 import { correrComprobacion, ordenParaRecomprobar, trasRecomprobar } from './recomprobar'
 import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
 import type { Lectura } from '../conexiones/ventanas'
@@ -73,6 +74,8 @@ export type Tarea = {
   respuesta?: string   // lo que el motor dijo al acabar su último turno (600 como mucho): Hoy enseña su principio
   comprobacion?: Comprobacion   // lo que la consola lleva demostrado: la última comprobación que corrió y si se tocó algo después
   recibo?: Recibo   // el recibo de su último turno (recibo.ts): verificado, falla o sin pruebas, por lo que se vio y no por lo que dijo
+  trabajoMs?: number   // lo que lleva trabajando de verdad: la suma de sus turnos (el libro de resultados, resultados.ts)
+  subidas?: number     // los peldaños que subió la escalera porque la comprobación falló
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -712,6 +715,7 @@ export class Taller {
     r.config.model = s.a.id
     const prueba = t.recibo?.prueba
     this.registrar(r, { tipo: 'escalera', accion: 'subir', modelo: s.a.nombre, texto: avisoDeSubida(s, prueba, enFrio) })
+    t.subidas = (t.subidas ?? 0) + 1
     return pedidoDeSubida(prueba)
   }
 
@@ -1011,6 +1015,7 @@ export class Taller {
     r.tarea.aplicada = { cuando: this.ahora(), modo: 'carpeta', ficheros }
     this.cambio(r, true)
     this.veredicto(r, true)
+    this.anotarResultado(r)
     this.hecho({ tipo: 'aplicar', tarea: id, motor: r.tarea.motor, ficheros })
     return { ok: true, ficheros }
   }
@@ -1029,6 +1034,7 @@ export class Taller {
     this.cambio(r, true)
     // Deshacer retira el «sí»: si la tarea sigue sin llevarse, no tiene veredicto (y si luego la descartas, es un «no»).
     this.veredicto(r, false, true)
+    this.anotarResultado(r)
     return { ok: true }
   }
 
@@ -1111,6 +1117,7 @@ export class Taller {
       r.tarea.aplicada = { cuando: this.ahora(), modo: 'rama', commit, ficheros: r.tarea.cambios?.ficheros ?? 0 }
       this.cambio(r, true)
       this.veredicto(r, true)
+      this.anotarResultado(r)
       return { ok: true, commit }
     } catch (e) { return { ok: false, error: mensajeDe(e) } }
   }
@@ -1124,6 +1131,7 @@ export class Taller {
       r.tarea.aplicada = { cuando: this.ahora(), modo: 'exportada', ficheros: r.tarea.cambios?.ficheros ?? 0, destino }
       this.cambio(r, true)
       this.veredicto(r, true)
+      this.anotarResultado(r)
       return { ok: true }
     } catch (e) { return { ok: false, error: mensajeDe(e) } }
   }
@@ -1144,6 +1152,22 @@ export class Taller {
   /** La curva: qué rindieron las tareas de verdad (aciertos por día, por motor y los fallos). */
   async curva(): Promise<Curva> {
     return leeCurva(this.dir)
+  }
+
+  /** El libro de resultados (resultados.ts): la última línea de cada tarea, más las de antes del libro que siguen en la
+   *  lista (sin tiempo medido). De aquí salen la curva que baja y el plan de vuelo. */
+  async resultados(): Promise<Resultado[]> {
+    let texto = ''
+    try { texto = await readFile(join(this.dir, 'resultados.jsonl'), 'utf8') } catch { /* aún no acabó ninguna */ }
+    return conLasDeAntes(leerResultados(texto), [...this.registros.values()].map((r) => r.tarea).filter(vaAlLibro), this.ahora())
+  }
+
+  /** Lo que rindió la tarea tal como queda ahora: al acabar un turno (lista, en error o parada) y al aplicarla o
+   *  deshacerla. Mientras la escalera sube no se anota: el resultado es el del último peldaño. */
+  private anotarResultado(r: Registro): void {
+    const t = r.tarea
+    if (t.turnos <= 0 || !vaAlLibro(t) || !(t.estado === 'lista' || t.estado === 'error' || t.estado === 'parada')) return
+    try { mkdirSync(this.dir, { recursive: true }); appendFileSync(join(this.dir, 'resultados.jsonl'), JSON.stringify(resultadoDe(t, this.ahora())) + '\n') } catch { /* el disco no para nada */ }
   }
 
   lista(): Tarea[] {
@@ -1406,6 +1430,7 @@ export class Taller {
       r.enTurno = true
       const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
       const ms = this.ahora() - r.inicioTurno
+      t.trabajoMs = (t.trabajoMs ?? 0) + Math.max(0, ms)
       const plan = await this.gastoDelTurno(r)
       if (r.descartada || this.cerrado) return
       this.registrar(r, { tipo: 'fin', motivo, ms, tokens: this.tokensDelTurno(r), ...(plan ? { plan } : {}) })
@@ -1457,6 +1482,7 @@ export class Taller {
         if (t.estado === 'lista' && aprendeDeLaTarea(t)) void this.aprender(r, r.textoUltimo ?? '')
       }
       this.anotarTurno(r)
+      this.anotarResultado(r)
     } catch (e) {
       if (r.descartada || this.cerrado) return
       const crudo = e instanceof Error ? e.message : String(e)
@@ -1465,6 +1491,7 @@ export class Taller {
       if (sinContar) this.registrar(r, sinContar)
       this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       this.anotarTurno(r)
+      this.anotarResultado(r)
       // Lo que se rompe también es una lección: la mente se lo apunta para el siguiente encargo.
       void this.aprenderEquipo()
       r.sesion?.cerrar(); r.sesion = undefined

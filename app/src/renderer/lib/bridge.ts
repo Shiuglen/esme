@@ -18,6 +18,8 @@ import type { Producto } from '../../main/tienda/catalogo'
 import type { Tarea as TareaTaller, Veredicto as VeredictoTaller, ConsejoTarea, PosturaConsejo, EventoGuardado as EventoTaller } from '../../main/taller/taller'
 import type { Traza as TrazaTarea } from '../../main/taller/traza'
 import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
+import { CURVA_COSTE_VACIA, type CurvaCoste } from '../../main/taller/curva-coste'
+import type { Resultado } from '../../main/taller/resultados'
 import type { Rol } from '../../main/taller/roles'
 import type { Plantilla, NuevaPlantilla } from '../../main/taller/plantillas'
 import type { FinParlamento } from '../../main/taller/parlamento'
@@ -26,7 +28,7 @@ export type { Rol }
 export type { Plantilla, NuevaPlantilla }
 export type { EstadoCuenta }
 export type ResultadoParlamento = FinParlamento | { ok: false; error: string }
-export type { Curva }
+export type { Curva, CurvaCoste, Resultado }
 export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
@@ -275,6 +277,10 @@ type ElectronApi = ApiFaro & {
     guardarRama(id: string, mensaje?: string): Promise<{ ok: true; commit: string } | { ok: false; error: string }>; exportar(id: string): Promise<ResultadoTaller>
     veredictos(): Promise<VeredictoTaller[]>
     curva(): Promise<Curva>
+    /** El libro de resultados: lo que rindió cada tarea (tipo, quién, tiempo, fichas, coste y si salió comprobada). */
+    resultados(): Promise<Resultado[]>
+    /** La curva que baja: el coste por resultado comprobado de cada tipo de tarea, por día o por semana. */
+    curvaCoste(): Promise<CurvaCoste>
     roles(): Promise<Rol[]>
     parar(id: string): Promise<ResultadoTaller>; descartar(id: string): Promise<ResultadoTaller>
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
@@ -653,6 +659,8 @@ export const bridge = {
     exportar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.exportar(id) : SOLO_ESCRITORIO),
     veredictos: async (): Promise<VeredictoTaller[]> => (isElectron() ? window.daimon!.taller.veredictos() : []),
     curva: async (): Promise<Curva> => (isElectron() ? window.daimon!.taller.curva() : CURVA_VACIA),
+    resultados: async (): Promise<Resultado[]> => (isElectron() ? window.daimon!.taller.resultados() : []),
+    curvaCoste: async (): Promise<CurvaCoste> => (isElectron() ? window.daimon!.taller.curvaCoste() : CURVA_COSTE_VACIA),
     roles: async (): Promise<Rol[]> => (isElectron() ? window.daimon!.taller.roles() : []),
     parar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.parar(id) : SOLO_ESCRITORIO),
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
