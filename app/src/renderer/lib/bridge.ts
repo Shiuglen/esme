@@ -8,6 +8,7 @@ import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motor
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { ApiFaro } from './faro'
+import type { ResultadoEnvio, VistaFallos } from '../../main/fallos/servicio'
 import type { EncargoFuera, Historial, Tablero } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
@@ -19,6 +20,7 @@ export type { VistaModulo, ModuloPublicado }
 import type { Producto } from '../../main/tienda/catalogo'
 import type { Tarea as TareaTaller, Veredicto as VeredictoTaller, ConsejoTarea, PosturaConsejo, EventoGuardado as EventoTaller } from '../../main/taller/taller'
 import type { Traza as TrazaTarea } from '../../main/taller/traza'
+import type { Pelicula } from '../../main/taller/pelicula'
 import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 // del proceso principal, solo tipos o módulos sin Node (renderer/sin-node.test.ts)
 import type { CurvaCoste } from '../../main/taller/curva-coste'
@@ -76,6 +78,7 @@ export type ProgramadoVisto = Programado & { proxima: number | null }
 import type { Consumo, Presupuesto, RegistroUso } from '../../main/uso/registro'
 import type { UsoExterno as UsoExternoMain } from '../../main/uso/externo'
 import type { EstadoUso as EstadoUsoMain, ProveedorResumen as ProveedorResumenMain } from '../../main/uso/estado'
+import type { ApiInvestigar } from '../../main/investigar/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
 export type SkillInstalada = { id: string; nombre: string; agentes: string[]; enlaces: { ruta: string; estado: 'ok' | 'roto' | 'falta' }[] }
@@ -210,6 +213,7 @@ type ElectronApi = ApiFaro & {
   }
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
+  investigar: ApiInvestigar
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }
@@ -300,7 +304,7 @@ type ElectronApi = ApiFaro & {
     aplicar(id: string, forzar?: boolean): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; consejo(id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }>;
     consejoPregunta(pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }>;
     sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }>;
-    traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
+    traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; pelicula(id: string): Promise<{ ok: true; pelicula: Pelicula } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
     puntos(id: string): Promise<{ ok: true; puntos: { sha: string; mensaje: string; turno: number | null }[] } | { ok: false; error: string }>
     deshacerTurno(id: string, sha: string): Promise<ResultadoTaller>
     deshacerUltimoTurno(id: string): Promise<{ ok: true; turno: number } | { ok: false; error: string }>
@@ -349,6 +353,11 @@ type ElectronApi = ApiFaro & {
   }
   agents: { list(): Promise<AgentView[]> }
   prueba: { estado(): Promise<EstadoRegistro>; activar(): Promise<EstadoRegistro>; desactivar(): Promise<EstadoRegistro>; mostrar(): Promise<ResultadoTaller> }
+  fallos: {
+    vista(): Promise<VistaFallos>; enviar(): Promise<ResultadoEnvio>; modo(m: string): Promise<{ ok: true; vista: VistaFallos } | { ok: false; error: string }>
+    avisoVisto(): Promise<VistaFallos>; borrar(): Promise<VistaFallos>; carpeta(): Promise<ResultadoTaller>
+    anotar(x: { tipo: 'excepcion' | 'promesa'; nombre: string; mensaje: string; pila: string }): void; onCambio(fn: (v: VistaFallos) => void): () => void
+  }
   pty: {
     spawn(p: unknown): Promise<unknown>; write(id: string, d: string): void; resize(id: string, c: number, r: number): void; kill(id: string): void
     onData(id: string, fn: (d: string) => void): () => void; onExit(id: string, fn: (c: number) => void): () => void
@@ -464,6 +473,18 @@ export const bridge = {
     ajustar: async (c: Partial<PreferenciasFondo>): Promise<ResultadoFondo> => (isElectron() ? window.daimon!.fondo.ajustar(c) : { ok: false, error: 'Solo en la app.' }),
     onCambio: (fn: (e: EstadoFondo) => void): (() => void) => (isElectron() ? window.daimon!.fondo.onCambio(fn) : () => {}),
   },
+  // Investigar comprobado: informes cuyas citas Esme buscó letra a letra en sus fuentes (fuera de la app, nada)
+  investigar: {
+    empezar: async (p: Parameters<ApiInvestigar['empezar']>[0]) => (isElectron() ? window.daimon!.investigar.empezar(p) : { ok: false as const, error: 'Solo en la app.' }),
+    estado: async (id: string) => (isElectron() ? window.daimon!.investigar.estado(id) : null),
+    lista: async () => (isElectron() ? window.daimon!.investigar.lista() : []),
+    parar: async (id: string) => (isElectron() ? window.daimon!.investigar.parar(id) : false),
+    recomprobar: async (id: string) => (isElectron() ? window.daimon!.investigar.recomprobar(id) : { ok: false as const, error: 'Solo en la app.' }),
+    preferencias: async () => (isElectron() ? window.daimon!.investigar.preferencias() : { enConversacion: false, enTareas: false }),
+    ajustar: async (c: Parameters<ApiInvestigar['ajustar']>[0]) => (isElectron() ? window.daimon!.investigar.ajustar(c) : { enConversacion: false, enTareas: false }),
+    onProgreso: (fn: Parameters<ApiInvestigar['onProgreso']>[0]) => (isElectron() ? window.daimon!.investigar.onProgreso(fn) : () => {}),
+    onFin: (fn: Parameters<ApiInvestigar['onFin']>[0]) => (isElectron() ? window.daimon!.investigar.onFin(fn) : () => {}),
+  } satisfies ApiInvestigar,
   presion: {
     ahora: async (): Promise<PresionVista> => (isElectron() ? window.daimon!.presion.ahora() : { ts: 0, procesos: [], totalMB: 0, libresMB: 0, swapUsadaMB: 0, swapLibreMB: 0, texto: '' }),
     parar: async (pid: number): Promise<ResultadoParar> => (isElectron() ? window.daimon!.presion.parar(pid) : { ok: false, error: 'Solo en la app.' }),
@@ -664,6 +685,17 @@ export const bridge = {
     recoger: async (id: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.recoger(id) : SOLO_ESCRITORIO_EQUIPO),
     encargar: async (texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.encargar(texto, titulo) : SOLO_ESCRITORIO_EQUIPO),
   },
+  // El informe de fallos (main/fallos): en la web no hay (null), y la sección de Ajustes lo dice.
+  fallos: {
+    vista: async (): Promise<VistaFallos | null> => (isElectron() ? window.daimon!.fallos.vista() : null),
+    enviar: async (): Promise<ResultadoEnvio> => (isElectron() ? window.daimon!.fallos.enviar() : { ok: false, motivo: 'Solo en la app de escritorio.', enviados: 0 }),
+    modo: async (m: VistaFallos['modo']) => (isElectron() ? window.daimon!.fallos.modo(m) : SOLO_ESCRITORIO),
+    avisoVisto: async (): Promise<VistaFallos | null> => (isElectron() ? window.daimon!.fallos.avisoVisto() : null),
+    borrar: async (): Promise<VistaFallos | null> => (isElectron() ? window.daimon!.fallos.borrar() : null),
+    carpeta: async (): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.fallos.carpeta() : SOLO_ESCRITORIO),
+    anotar: (x: { tipo: 'excepcion' | 'promesa'; nombre: string; mensaje: string; pila: string }): void => { if (isElectron()) window.daimon!.fallos.anotar(x) },
+    onCambio: (fn: (v: VistaFallos) => void): (() => void) => (isElectron() ? window.daimon!.fallos.onCambio(fn) : () => {}),
+  },
   prueba: {
     estado: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.estado() : SIN_REGISTRO),
     activar: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.activar() : SIN_REGISTRO),
@@ -734,6 +766,7 @@ export const bridge = {
     sintesisConsejo: async (prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.sintesisConsejo(prompt) : SOLO_ESCRITORIO),
     consejoPregunta: async (pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejoPregunta(pregunta, carpeta, cuantos) : SOLO_ESCRITORIO),
     traza: async (id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.traza(id) : SOLO_ESCRITORIO),
+    pelicula: async (id: string): Promise<{ ok: true; pelicula: Pelicula } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.pelicula(id) : SOLO_ESCRITORIO),
     deshacer: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacer(id) : SOLO_ESCRITORIO),
     puntos: async (id: string) => (isElectron() ? window.daimon!.taller.puntos(id) : { ok: false as const, error: 'Sólo lectura' }),
     deshacerTurno: async (id: string, sha: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacerTurno(id, sha) : SOLO_ESCRITORIO),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
-import { cabeceraDe, filasDeLaHoja, reciboDe } from './hoja'
+import { cabeceraDe, filasDeLaHoja, hayPelicula, reciboDe } from './hoja'
 import type { Bloque } from './leer-documento'
 
 const pedido = (c: string): Bloque => ({ tipo: 'pedido', clave: c, texto: c })
@@ -56,5 +56,14 @@ describe('el recibo: el plan mientras trabaja y, al acabar, el plan frente a lo 
   it('sin plan no hay nada que decir; acabada sin contraste, tampoco (el plan ya no vale como recibo)', () => {
     expect(reciboDe(t({ estado: 'trabajando' }))).toBeNull()
     expect(reciboDe(t({ plan }))).toBeNull()
+  })
+})
+
+describe('la hoja: «Ver cómo lo hizo»', () => {
+  it('solo se ofrece cuando hay algo que ver: un turno hecho o pasos en la línea', () => {
+    expect(hayPelicula({ turnos: 0 }, undefined)).toBe(false)
+    expect(hayPelicula({ turnos: 0 }, 0)).toBe(false)
+    expect(hayPelicula({ turnos: 0 }, 3)).toBe(true)     // el primer turno, mientras trabaja
+    expect(hayPelicula({ turnos: 2 }, undefined)).toBe(true)
   })
 })
