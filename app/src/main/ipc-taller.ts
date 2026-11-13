@@ -743,6 +743,11 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     if (!idValido(id)) return entrada
     try { return { ok: true, traza: await t.traza(id) } } catch (e) { return { ok: false, error: mensaje(e) } }
   })
+  // La película: lo que hizo una tarea, paso a paso (pelicula.ts). Cruza la película, no los miles de eventos.
+  ipcMain.handle('taller:pelicula', async (_e, id: unknown) => {
+    if (!idValido(id)) return entrada
+    try { return { ok: true, pelicula: await t.pelicula(id) } } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
   ipcMain.handle('taller:deshacer', (_e, id: unknown) => (idValido(id) ? t.deshacer(id) : entrada))
   ipcMain.handle('taller:puntos', (_e, id: unknown) => (idValido(id) ? t.puntos(id) : entrada))
   ipcMain.handle('taller:deshacerTurno', (_e, id: unknown, sha: unknown) =>
@@ -768,6 +773,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   // El libro de resultados y la curva que baja (taller/resultados.ts, taller/curva-coste.ts): lo que rindió cada tarea, y
   // lo que cuesta cada resultado comprobado por tipo de tarea a lo largo del tiempo. Sin el coste del motor, el del catálogo.
   ipcMain.handle('taller:resultados', () => t.resultados())
+  // Tu juez (taller/tu-juez.ts): cuánto coincide el recibo con lo que decides ante cada resultado, y si ya es fiable.
+  ipcMain.handle('taller:tuJuez', () => t.tuJuez())
   // El plan de vuelo antes de encargar: quién la hará, cuánto tardará y costará, y cómo se comprobará. Su id va luego en
   // `crear` (plan), y al acabar la tarea su recibo lo contrasta con lo que pasó (taller.ts → contraste).
   ipcMain.handle('taller:planDeVuelo', async (_e, p: { texto?: unknown; carpeta?: unknown; motor?: unknown; config?: unknown; esfuerzo?: unknown } | null) => {

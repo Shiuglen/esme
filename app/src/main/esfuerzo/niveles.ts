@@ -5,6 +5,11 @@
 //
 // Puro y sin Node: lo usan el proceso principal y la ventana. Las frases las lee la persona (vocabulario: «IA», nunca
 // el nombre interno de las piezas).
+//
+// Los perfiles salen del genoma (genoma/genoma.ts). Una variante puede mover parte de un perfil (cuánto razona Normal,
+// cuánta memoria entra en A fondo…), siempre dentro de lo que promete la frase de su nivel; lo que la persona ajusta a
+// mano manda sobre la variante.
+import { GENOMA_BASE, type Genoma } from '../genoma/genoma'
 
 export type NivelEsfuerzo = 'rapido' | 'normal' | 'a-fondo' | 'maximo'
 /** Lo que se puede elegir: un nivel, o que Esme lo decida con lo que le dicen tus recibos (auto.ts). */
@@ -39,12 +44,8 @@ export type Perfil = {
   fuentes: number
 }
 
-export const PERFILES: Readonly<Record<NivelEsfuerzo, Perfil>> = {
-  rapido: { nivel: 'rapido', razonamiento: 'low', partida: 'barato', futuros: 1, comprobacion: 'recibo', siFalla: 'parar', memoria: 3, fuentes: 3 },
-  normal: { nivel: 'normal', razonamiento: 'provider-default', partida: 'escalera', futuros: 1, comprobacion: 'recomprobar', siFalla: 'subir', memoria: 5, fuentes: 6 },
-  'a-fondo': { nivel: 'a-fondo', razonamiento: 'xhigh', partida: 'fuerte', futuros: 2, comprobacion: 'revision', siFalla: 'hasta-el-fuerte', memoria: 8, fuentes: 12 },
-  maximo: { nivel: 'maximo', razonamiento: 'max', partida: 'fuerte', futuros: 3, comprobacion: 'adversaria', siFalla: 'subir-y-cambiar', memoria: 12, fuentes: 25 },
-}
+/** Los perfiles de la base. Con una variante activa, los de la tarea salen de `perfilDe(nivel, ajustes, genoma)`. */
+export const PERFILES: Readonly<Record<NivelEsfuerzo, Perfil>> = GENOMA_BASE.esfuerzo.perfiles
 
 export const NOMBRE_NIVEL: Readonly<Record<EleccionEsfuerzo, string>> = {
   auto: 'Auto', rapido: 'Rápido', normal: 'Normal', 'a-fondo': 'A fondo', maximo: 'Máximo',
@@ -89,18 +90,30 @@ export function ajustesValidos(x: unknown): Ajustes {
   return out
 }
 
-/** El perfil de un nivel con lo que la persona le cambió encima. */
-export function perfilDe(nivel: NivelEsfuerzo, ajustes?: unknown): Perfil {
-  return { ...PERFILES[nivel], ...ajustesValidos(ajustes), nivel }
+/** El perfil de un nivel en el genoma activo, con lo que la persona le cambió encima. */
+export function perfilDe(nivel: NivelEsfuerzo, ajustes?: unknown, g: Genoma = GENOMA_BASE): Perfil {
+  return { ...g.esfuerzo.perfiles[nivel], ...ajustesValidos(ajustes), nivel }
+}
+
+/** La configuración de una tarea con lo que el genoma cambia de su nivel escrito en claro (`razonamiento` y `memoria`).
+ *  Así cada IA lo lee de su configuración sin saber del genoma, y la tarea guarda con qué trabajó aunque mañana la
+ *  variante sea otra. Lo que ya venga fijado manda; sin nivel, o sin nada distinto de la base, sale tal cual. */
+export function configConGenoma(config: Record<string, string>, g: Genoma = GENOMA_BASE): Record<string, string> {
+  if (!nivelValido(config.esfuerzo)) return config
+  const de = g.esfuerzo.perfiles[config.esfuerzo], base = PERFILES[config.esfuerzo]
+  const out = { ...config }
+  if (out.razonamiento === undefined && de.razonamiento !== base.razonamiento) out.razonamiento = de.razonamiento
+  if (out.memoria === undefined && de.memoria !== base.memoria) out.memoria = String(de.memoria)
+  return out
 }
 
 /** El razonamiento que pide una tarea: el que se fijó a mano (`config.razonamiento`) o el de su nivel. Sin nivel, null:
  *  la tarea no pide nada y cada proveedor trabaja como siempre. */
-export function razonamientoDeConfig(config: Record<string, string> | undefined): Razonamiento | null {
+export function razonamientoDeConfig(config: Record<string, string> | undefined, g: Genoma = GENOMA_BASE): Razonamiento | null {
   if (!config) return null
   const fijado = de(RAZONAMIENTOS, config.razonamiento)
   if (fijado) return fijado
-  return nivelValido(config.esfuerzo) ? PERFILES[config.esfuerzo].razonamiento : null
+  return nivelValido(config.esfuerzo) ? g.esfuerzo.perfiles[config.esfuerzo].razonamiento : null
 }
 
 /** Fichas de memoria que se piden a la mente para una tarea. 0: las de siempre (lo que tu mente tenga configurado); null:
@@ -111,8 +124,8 @@ export function presupuestoMemoria(memoria: number | undefined): number | null {
   return memoria <= 0 ? null : memoria * FICHAS_POR_PUNTO
 }
 /** La memoria de una tarea: la que se fijó a mano (`config.memoria`) o la de su nivel. */
-export function memoriaDeConfig(config: Record<string, string> | undefined): number | undefined {
+export function memoriaDeConfig(config: Record<string, string> | undefined, g: Genoma = GENOMA_BASE): number | undefined {
   const m = config?.memoria !== undefined ? Number(config.memoria) : NaN
   if (Number.isInteger(m) && m >= 0 && m <= 30) return m
-  return nivelValido(config?.esfuerzo) ? PERFILES[config.esfuerzo].memoria : undefined
+  return nivelValido(config?.esfuerzo) ? g.esfuerzo.perfiles[config.esfuerzo].memoria : undefined
 }

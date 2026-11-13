@@ -278,4 +278,60 @@ describe('BrainProcess', () => {
       expect(String(rechazo)).toMatch(/120 s sin decir nada/)
     })
   })
+
+  // El informe de fallos (main/fallos): una caída de verdad se cuenta, con lo último que dijo la memoria por su stderr.
+  describe('el informe de fallos se entera de las caídas de verdad', () => {
+    const conOyente = () => {
+      const c = fakeChild(); spawnMock.mockReturnValue(c)
+      const b = new BrainProcess({ python: 'py', extraPython: null }, '/h', () => {})
+      const caidas: unknown[] = []
+      b.alCaer = (x) => caidas.push(x)
+      b.start().catch(() => {})
+      return { c, b, caidas }
+    }
+    beforeEach(() => { vi.useFakeTimers(); vi.spyOn(console, 'error').mockImplementation(() => {}); vi.spyOn(process.stderr, 'write').mockImplementation(() => true) })
+
+    it('sale con error: código, motivo y la cola del stderr', async () => {
+      const { c, b, caidas } = conOyente()
+      c.stderr.write('Traceback (most recent call last):\nModuleNotFoundError: No module named \'x\'\n')
+      await vi.advanceTimersByTimeAsync(0)
+      c.emit('exit', 1, null)
+      expect(caidas).toHaveLength(1)
+      expect(caidas[0]).toMatchObject({ codigo: 1, senal: null, motivo: expect.stringMatching(/código 1/) })
+      expect((caidas[0] as { cola: string[] }).cola).toContain("ModuleNotFoundError: No module named 'x'")
+      b.stop()
+    })
+
+    it('por una señal (un fallo nativo, el sistema sin memoria), también', () => {
+      const { c, b, caidas } = conOyente()
+      c.emit('exit', null, 'SIGSEGV')
+      expect(caidas).toMatchObject([{ senal: 'SIGSEGV' }])
+      b.stop()
+    })
+
+    it('no cuenta: pararla nosotros, otra Esme abierta, sin Lente, ni salir con 0', () => {
+      for (const [codigo, senal, parar] of [[null, 'SIGTERM', true], [3, null, false], [4, null, false], [0, null, false]] as const) {
+        const { c, b, caidas } = conOyente()
+        if (parar) b.stop()
+        c.emit('exit', codigo, senal)
+        expect(caidas).toEqual([])
+        b.stop()
+      }
+    })
+
+    it('un Python que no se puede lanzar sí cuenta', () => {
+      const { c, caidas } = conOyente()
+      c.emit('error', Object.assign(new Error('spawn py ENOENT'), { code: 'ENOENT' }))
+      expect(caidas).toMatchObject([{ codigo: null, motivo: expect.stringMatching(/no se pudo arrancar la memoria/) }])
+    })
+
+    it('si quien escucha lanza, la memoria se relanza igual', () => {
+      const { c, b } = conOyente()
+      b.alCaer = () => { throw new Error('oyente roto') }
+      expect(() => c.emit('exit', 1, null)).not.toThrow()
+      vi.advanceTimersByTime(10_000)
+      expect(spawnMock).toHaveBeenCalledTimes(2)
+      b.stop()
+    })
+  })
 })

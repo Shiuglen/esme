@@ -24,6 +24,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => h.manejadores.set(c, f) },
   shell: { openExternal: async (url: string) => { h.abiertas.push(url) } },
 }))
+// Sin el Faro de serie: aquí cada prueba dice el suyo (ESME_FARO), y «sin Faro» es sin ninguno.
+vi.mock('./faro', async (original) => ({ ...(await original<typeof import('./faro')>()), FARO_POR_DEFECTO: '' }))
 vi.mock('../keys', () => {
   const roto = () => { if (h.falla === 'roto') throw new SyntaxError('Unterminated string in JSON at position 17') }
   return {
