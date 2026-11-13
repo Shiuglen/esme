@@ -2,7 +2,9 @@
 // de que pase. Quién lo hará (y a qué modelo sube si su prueba falla), cuánto tardará, cuánto costará y cómo se sabrá que
 // está bien. Con «Máximo», lo mismo para varias IAs a la vez. Puro: los números salen de plan-vuelo.ts y futuros.ts.
 import type { Esfuerzo, PlanFuturos, PlanVuelo } from '../lib/bridge'
-import { fichas, rangoCoste, rangoTiempo } from '../../main/taller/formato'
+import type { PlanesEsfuerzo } from '../../main/ipc-taller'
+import type { NivelEsfuerzo } from '../../main/esfuerzo/niveles'
+import { fichas, rangoCoste, rangoTiempo, usd } from '../../main/taller/formato'
 
 export type Celda = { titulo: 'Quién' | 'Tiempo' | 'Coste' | 'Se comprueba'; valor: string; nota?: string }
 export type PlanMostrado = { ias: { id: string; nombre: string }[]; celdas: Celda[] }
@@ -53,4 +55,19 @@ export function celdasDeFuturos(p: PlanFuturos, planes: readonly PlanVuelo[]): P
 /** Pediste el modelo ligero o el fuerte y esta IA no deja elegirlo (sin peldaños: main/taller/esfuerzo.ts). */
 export function avisoDeEsfuerzo(e: Esfuerzo, config: Record<string, string>): string | null {
   return (e === 'rapido' || e === 'a-fondo') && !config.model ? 'Esta IA no deja elegir modelo: va como en Normal.' : null
+}
+
+/** Lo que costaría el mismo encargo con cada esfuerzo, para elegir sabiendo el precio. `auto`: el que elige Auto. */
+export type NivelConPrecio = { nivel: NivelEsfuerzo; nombre: string; precio: string; tiempo: string; futuros: number }
+export type PreciosDeNiveles = { niveles: NivelConPrecio[]; auto: NivelEsfuerzo; porque: string }
+const MINUTO = 60_000
+export function preciosDeNiveles(p: PlanesEsfuerzo): PreciosDeNiveles {
+  return {
+    niveles: p.planes.map((n) => ({
+      nivel: n.nivel, nombre: n.nombre, futuros: n.futuros,
+      precio: n.dentroDelPlan ? 'en tu plan' : !n.coste ? 'sin precio' : n.coste.p50 < 0.005 ? '<0,01 $' : usd(n.coste.p50),
+      tiempo: n.tiempo.p50 < MINUTO ? '<1 min' : `${Math.round(n.tiempo.p50 / MINUTO)} min`,
+    })),
+    auto: p.recomendado.nivel, porque: p.recomendado.porque,
+  }
 }

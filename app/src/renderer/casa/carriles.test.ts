@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
-import { escalaDe, finalDe, marcasDe, partituraDe } from './carriles'
+import { escalaDe, finalDe, lineaDelCarril, marcasDe, partituraDe } from './carriles'
 
 const MIN = 60_000
 const AHORA = Date.UTC(2026, 10, 13, 3, 0)
@@ -110,5 +110,31 @@ describe('el tiempo de la partitura: lo reciente tiene sitio, lo de hace horas s
     const f = p.filas.find((y) => y.abrir === 'ahora')!
     expect(p.x(f.tramos[0].hasta) - p.x(f.tramos[0].desde)).toBeGreaterThan(10)
     expect(p.marcas.every((a) => a.x === p.x(a.t))).toBe(true)
+  })
+})
+
+describe('la línea de cada carril: una frase con la IA de sujeto, sin «·»', () => {
+  const fila = (o: Partial<TareaTaller> & { id: string }) => partituraDe([t(o)], AHORA).filas[0]
+  it('lo que trabaja, lo que te necesita y lo comprobado', () => {
+    expect(lineaDelCarril(fila({ id: 'a', motor: 'gemini', motorNombre: 'Gemini CLI', estado: 'trabajando', inicio: AHORA - 14 * MIN }), undefined, 0, false)).toBe('Gemini lleva 14 min trabajando')
+    expect(lineaDelCarril(fila({ id: 'b', estado: 'esperando' }), 'Pide permiso: `git push`', 0, false)).toBe('Claude pide permiso: `git push`')
+    expect(lineaDelCarril(fila({ id: 'c', estado: 'error', error: 'x' }), undefined, 0, false)).toBe('Claude no pudo seguir')
+  })
+  it('un relevo dice quién sigue y tras quién', () => {
+    const p = partituraDe([
+      t({ id: 'a', motor: 'claude', inicio: AHORA - 52 * MIN, fin: AHORA - 25 * MIN, estado: 'error', relevoA: 'b' }),
+      t({ id: 'b', motor: 'qwen-code', motorNombre: 'Qwen Code', inicio: AHORA - 25 * MIN, estado: 'trabajando', relevoDe: 'a' }),
+    ], AHORA)
+    expect(lineaDelCarril(p.filas[0], undefined, 0, false)).toBe('Qwen, tras Claude, lleva 52 min trabajando')
+  })
+  it('los futuros: el primero dice cuántos corrieron; el apartado, que Esme lo paró', () => {
+    const p = partituraDe([
+      t({ id: 'c', arena: 'x', fin: AHORA - 3 * MIN, inicio: AHORA - 10 * MIN, recibo: { estado: 'verificado' } as TareaTaller['recibo'] }),
+      t({ id: 'g', arena: 'x', motor: 'gemini', motorNombre: 'Gemini CLI', estado: 'parada', apartada: true, fin: AHORA - 3 * MIN }),
+    ], AHORA)
+    const [c, g] = [p.filas.find((f) => f.abrir === 'c')!, p.filas.find((f) => f.abrir === 'g')!]
+    expect(lineaDelCarril(c, undefined, 2, false)).toBe('Claude pasó su comprobación en 7 min; eran 2 a la vez')
+    expect(lineaDelCarril(g, undefined, 2, true)).toBe('Esme la apartó: otra pasó antes')
+    expect(lineaDelCarril(g, undefined, 2, false)).toBe('Esme apartó a Gemini: otra pasó antes')
   })
 })

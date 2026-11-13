@@ -529,19 +529,22 @@ export class Taller {
     } finally { r.relevando = false }
   }
 
-  /** El relevo a mano: si la cuota o la cuenta dejó sin salida a un motor y el automático no pudo seguir (no quedaba otro
-   *  listo, o llegó al tope), eliges tú a quién pasarle el testigo. Es el mismo relevo —el parche real de la copia y la
-   *  evidencia, sin empezar de cero—, y una tarea se releva una sola vez: si ya siguió en otra, no se duplica el trabajo. */
+  /** El paso entre IAs a mano: eliges tú a quién pasarle el trabajo de una tarea que no está en pleno turno, porque su IA se
+   *  quedó sin salida y el automático no pudo seguir, porque falló o simplemente porque quieres que siga otra (13-nov). Es
+   *  el mismo relevo —el parche real de la copia y la evidencia, sin empezar de cero—, y una tarea se pasa una sola vez:
+   *  si ya siguió en otra, no se duplica el trabajo. */
   async relevarA(id: string, motor: MotorElegido, config?: Record<string, string>): Promise<Tarea> {
     const r = this.registro(id)
     const t = r.tarea
     if (r.relevando) throw new Error('Ya está pasando el trabajo a otra IA: espera un momento.')
     if (t.relevoA) throw new Error('Esta tarea ya siguió en otra: no se duplica el trabajo.')
-    if (t.estado !== 'error' || !t.error || !motorSinSalida(t.error)) throw new Error('Solo se releva una tarea que se quedó sin cuota o sin cuenta; para lo demás, reencárnala.')
-    if (motor.id === t.motor) throw new Error(`${motor.nombre} es la misma IA que se quedó sin salida: elige otra.`)
+    if (ACTIVAS.includes(t.estado)) throw new Error('Espera a que termine su turno (o párala) para pasar su trabajo a otra IA.')
+    if (motor.id === t.motor) throw new Error(`${motor.nombre} es la misma IA que lleva esta tarea: elige otra.`)
     r.relevando = true
     try {
-      const nueva = await this.pasarTestigo(r, t.error, motor, 'a mano', config)
+      // con un fallo, su motivo viaja (y si fue la cuota o la cuenta, se dice); si no, es el paso entre IAs que eliges tú
+      // cuando quieres (etapa 4, 13-nov): otra IA sigue con el parche real de esta
+      const nueva = await this.pasarTestigo(r, t.estado === 'error' && t.error ? t.error : '', motor, 'a mano', config)
       if (!nueva) throw new Error('La tarea se descartó mientras tanto: no queda trabajo que pasar.')
       return nueva
     } finally { r.relevando = false }
@@ -551,14 +554,16 @@ export class Taller {
    *  de lo que se hizo, como un relevo del parlamento. null si la tarea se descartó mientras se sacaba el parche. */
   private async pasarTestigo(r: Registro, motivo: string, sig: MotorElegido, como: 'automático' | 'a mano', config?: Record<string, string>): Promise<Tarea | null> {
     const cadena = this.cadenaDe(r.tarea)
-    const parche = r.tarea.copia ? await this.copias.parche(r.tarea.copia).catch(() => '') : ''
+    // lo ya aplicado a la carpeta de la persona ya está en la copia nueva (sale de esa carpeta): no se aplica dos veces
+    const parche = r.tarea.copia && r.tarea.aplicada?.modo !== 'carpeta' ? await this.copias.parche(r.tarea.copia).catch(() => '') : ''
     if (this.cerrado || r.descartada) return null
     const evidencia = podarEvidencia({ resumen: r.textoUltimo, caido: motivo,
       ficheros: r.tarea.cambios?.lista?.map((f) => ({ nombre: f.ruta, mas: f.mas, menos: f.menos })) })
-    const porque = cuotaAgotada(motivo) ? 'se quedó sin cuota' : 'necesita que entres en su cuenta'
+    const porque = !motivo || !motorSinSalida(motivo) ? null : cuotaAgotada(motivo) ? 'se quedó sin cuota' : 'necesita que entres en su cuenta'
     const cabeza = como === 'automático'
       ? `Sigue otra IA (cambio automático): ${r.tarea.motorNombre} ${porque}. Sigue el trabajo donde lo dejó: no empieces de cero.`
-      : `Sigue otra IA: ${r.tarea.motorNombre} ${porque} y el creador te pasa su trabajo. Sigue el trabajo donde lo dejó: no empieces de cero.`
+      : porque ? `Sigue otra IA: ${r.tarea.motorNombre} ${porque} y el creador te pasa su trabajo. Sigue el trabajo donde lo dejó: no empieces de cero.`
+      : `Sigue otra IA: el creador te pasa el trabajo de ${r.tarea.motorNombre} para que lo sigas tú. Sigue el trabajo donde lo dejó: no empieces de cero.`
     const texto = `${cabeza}\n\n${encargoRelevo({ orden: cadena.length + 1, rol: '', motor: sig.id, encargo: baseDe(r.tarea.texto) }, evidencia)}`
     // sigue siendo el mismo trabajo: con sus etiquetas (las secciones del oficio), su objetivo, su arena y su oficio (B-60)
     const o = r.tarea
@@ -569,7 +574,7 @@ export class Taller {
       ...(o.objetivo ? { objetivo: o.objetivo } : {}), ...(o.arena ? { arena: o.arena } : {}), ...(rol ? { rol } : {}) })
     r.tarea.relevoA = nueva.id
     this.hecho({ tipo: 'relevo', tarea: nueva.id, de: o.id, motor: sig.id, como })
-    this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · sigue ${sig.nombre} (${como})` })
+    this.registrar(r, { tipo: 'reintento', ms: 0, motivo: motivo ? `${motivo} · sigue ${sig.nombre} (${como})` : `Le pasaste el trabajo a ${sig.nombre}` })
     this.cambio(r, true)
     return nueva
   }
