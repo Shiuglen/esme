@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from mcp.server.mcpserver import Context
 
+from .hechos import TIPOS_HECHO, resuelve_ambito
 from .home import Home
 from .immune import TRUST, clean
 from .ingest import Event
@@ -37,19 +38,53 @@ def remember_event(home: Home, text: str, kind: str = "note", source: str = "mcp
 
     «Nuevo» es falso si ya estaba (con otras mayúsculas o espacios) o si lo olvidaste: así quien lo pidió sabe si
     olvidarlo después borraría algo que ya era tuyo («Aprendí: …» con Deshacer, V1.md paso 5)."""
+    r = recuerda(home, text, kind, source, trust)
+    return r["id"], r["nuevo"]
+
+
+def recuerda(home: Home, text: str, kind: str = "note", source: str = "mcp", trust: float | None = None,
+             tema: str | None = None, carpeta: str | None = None, mirar_disco: bool = True) -> dict:
+    """Guarda un recuerdo y, si es algo que se da por cierto, lo apunta como hecho: `{id, nuevo, hecho?}`.
+
+    Es un hecho si trae `tema` (su casilla: «gestor de paquetes») o si su tipo lo dice (hecho, preferencia,
+    decisión, regla, aprendido). `carpeta` es donde vale: sin ella, vale sobre ti. `hecho` cuenta qué pasó
+    (nuevo, confirmado, sustituye a otro —con el texto de antes—, o por aclarar): ver `daimon/hechos.py`."""
     cleaned = clean(text)
     if cleaned is None:
-        return "rechazado: contenido excluido por el sistema inmune", False
+        return {"id": "rechazado: contenido excluido por el sistema inmune", "nuevo": False}
     if not cleaned.strip():
-        return "rechazado: texto vacío", False
+        return {"id": "rechazado: texto vacío", "nuevo": False}
     # Id por contenido normalizado: la misma frase con otros espacios o mayúsculas ya no crea un
     # recuerdo nuevo (antes sí, y la memoria se llenaba de gemelos).
     eid = hashlib.sha1(" ".join(cleaned.lower().split()).encode()).hexdigest()[:16]
     # El tipo ya no se fuerza a los cuatro conocidos: si el agente dice "decision" o "preferencia",
     # se guarda con ese tipo y no se pierde información.
-    ev = Event(eid, cleaned, source, (kind or "note").strip().lower() or "note",
-               datetime.now(timezone.utc).isoformat(), TRUST["user"] if trust is None else trust)
-    return eid, home.add([ev]) > 0
+    tipo = (kind or "note").strip().lower() or "note"
+    confianza = TRUST["user"] if trust is None else trust
+    ev = Event(eid, cleaned, source, tipo, datetime.now(timezone.utc).isoformat(), confianza)
+    out: dict = {"id": eid, "nuevo": home.add([ev]) > 0}
+    tema = clean(tema) if tema else None              # la casilla también pasa por el sistema inmune
+    if (tema and tema.strip()) or tipo in TIPOS_HECHO:
+        ambito = resuelve_ambito(carpeta) if mirar_disco else carpeta
+        hecho = home.hechos.apunta(eid, tema=tema, ambito=ambito, fuente=source, confianza=confianza)
+        if hecho["estado"] != "olvidado":
+            out["hecho"] = hecho
+    return out
+
+
+def _en_palabras(r: dict) -> str:
+    """Lo que se le devuelve a la IA que guardó: el id y, si movió un hecho, qué pasó."""
+    h = r.get("hecho")
+    if not h:
+        return r["id"]
+    if h["estado"] == "sustituye":
+        antes = h["antes"] if isinstance(h["antes"], str) else "; ".join(h["antes"])
+        return f"{r['id']} · sustituye lo que valía antes («{antes[:160]}»), que queda en la historia"
+    if h["estado"] == "por-aclarar":
+        return f"{r['id']} · guardado, pero choca con algo que ya se daba por cierto: queda por aclarar con la persona"
+    if h["estado"] == "confirmado":
+        return f"{r['id']} · ya se sabía: confirmado"
+    return r["id"]
 
 
 def feedback_tool(home: Home, ids: list[str], useful: bool, query: str,
@@ -81,7 +116,8 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
     mcp = MCPServer("daimon", instructions=PROTOCOLO)
 
     @mcp.tool()
-    def sesion(tarea: str, ctx: Context, motor: str | None = None, tarea_id: str | None = None) -> str:
+    def sesion(tarea: str, ctx: Context, motor: str | None = None, tarea_id: str | None = None,
+               proyecto: str | None = None) -> str:
         """Abre la sesión de trabajo: el rumbo de esta mente y el contexto de lo que vas a hacer.
 
         Llámala UNA vez al empezar, con una frase que diga qué vas a hacer. Te devuelve:
@@ -93,9 +129,10 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         solo se pide una vez.
 
         «tarea_id» es el identificador de tu tarea en el Taller (si lo sabes): así no te listan a ti.
+        «proyecto» es la carpeta en la que trabajas: con ella llega también lo que vale hoy en ese proyecto.
         """
         with lock:
-            pack = pack_de_arranque(home, tarea, motor=motor, yo=tarea_id)
+            pack = pack_de_arranque(home, tarea, motor=motor, yo=tarea_id, proyecto=proyecto)
         if on_event:
             try:
                 who = who_from_headers(ctx.headers)
@@ -114,7 +151,7 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         «budget» son tokens de contexto (0 = el presupuesto de la mente). Pide más si tu trabajo lo
         necesita: la mente ya no recorta por sorpresa."""
         with lock:
-            text, used, ids = home.thalamus.compose(query, budget, motor=motor)
+            _, text, used, ids = home.hechos.contexto(query, budget, None, motor, con_nucleo=False)
         if on_event:
             try:
                 who = who_from_headers(ctx.headers)
@@ -125,10 +162,16 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         return f"{text}\n\n[recuerdos: {', '.join(ids)}]" if text else "Sin recuerdos relevantes."
 
     @mcp.tool()
-    def remember(text: str, kind: str = "note") -> str:
-        """Guarda un hecho, decisión o preferencia en la memoria de Daimon. Devuelve su id."""
+    def remember(text: str, kind: str = "note", tema: str = "", proyecto: str = "") -> str:
+        """Guarda un hecho, decisión o preferencia en la memoria de Daimon. Devuelve su id.
+
+        «tema» es su casilla en 2 a 4 palabras («gestor de paquetes», «rama principal»): si lo que guardas
+        cambia algo que ya se sabía, usa el mismo tema y la mente deja lo de antes en la historia en vez de
+        tener las dos cosas a la vez. «proyecto» es la carpeta en la que trabajas, si solo vale ahí."""
         with lock:
-            return remember_tool(home, text, kind)
+            # Lo escribe una IA: entra con la confianza de una IA. Así no tumba lo que dijo la persona.
+            return _en_palabras(recuerda(home, text, kind, "mcp", TRUST["ai"], tema=tema or None,
+                                         carpeta=proyecto or None))
 
     @mcp.tool()
     def feedback(ids: list[str], useful: bool, query: str, motor: str | None = None) -> str:

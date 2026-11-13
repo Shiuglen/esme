@@ -22,7 +22,8 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from . import rea as rea_mod
 from . import rumbo as rumbo_mod
 from .atlas import atlas_for
-from .gate import build_server, feedback_tool, remember_event
+from .gate import build_server, feedback_tool, recuerda, remember_event
+from .hechos import ambito_de, resuelve_ambito
 from .home import Home
 from .immune import TRUST
 from .ingest import collect
@@ -85,7 +86,8 @@ PUBLICAS = ("/.well-known/agent-card.json", "/.well-known/agent.json")
 # La procedencia de lo que aprende una tarea del Taller: «taller:<tarea>:<motor>» (app/src/main/taller/aprendizaje.ts).
 _FUENTE_TALLER = re.compile(r"taller:[a-z0-9]{6,16}:[a-z0-9][a-z0-9._-]{0,39}")
 _LECTOR = {("GET", "/health"), ("GET", "/taller/tablero"), ("POST", "/recall"), ("GET", "/memories"), ("GET", "/memory/*"),
-           ("GET", "/events"), ("GET", "/equipo/yo"), ("GET", "/equipo/miembros"), ("GET", "/taller/encargo")}
+           ("GET", "/events"), ("GET", "/equipo/yo"), ("GET", "/equipo/miembros"), ("GET", "/taller/encargo"),
+           ("GET", "/hechos"), ("GET", "/hechos/*")}
 _COLABORADOR = _LECTOR | {("POST", "/remember"), ("POST", "/feedback"), ("POST", "/taller/encargo"),
                           ("POST", "/taller/encargo/*")}
 PERMISOS = {"lector": _LECTOR, "colaborador": _COLABORADOR}
@@ -175,17 +177,31 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     async def health(_: Request):
         return JSONResponse({"ok": True, "memories": len(home.hippo)})
 
+    # En una mente de equipo el servidor no mira su disco por una carpeta que le nombran de fuera.
+    ambito_pedido = ambito_de if equipo else resuelve_ambito
+
     @mcp.custom_route("/recall", methods=["POST"])
     async def recall(req: Request):
         b = await req.json()
         motor = b.get("motor")
         # El presupuesto es el de la mente (configurable); 0 usa ese, y un negativo significa sin límite.
         presupuesto = int(b.get("budget", 0)) or int(home.config.get("presupuesto", 4000))
-        text, used, ids = await locked(home.thalamus.compose)(b["query"], presupuesto, motor=motor)
+
+        def componer():
+            # Con «carpeta» (o «nucleo»), primero lo que vale hoy de ti y de ese proyecto: pocas líneas, de este mismo
+            # presupuesto (nunca más de un cuarto) y sin repetirse con el contexto. Sin ellas, el contexto de siempre
+            # (con su apostilla si un recuerdo es un hecho de un proyecto concreto).
+            con = "carpeta" in b or bool(b.get("nucleo"))
+            nucleo, text, used, ids = home.hechos.contexto(b["query"], presupuesto, ambito_pedido(b.get("carpeta")),
+                                                           motor, con_nucleo=con)
+            return text, used, ids, nucleo if con else None
+
+        text, used, ids, nucleo = await locked(componer)()
         ev = {"type": "recall", "who": b.get("who", "app"), "query": b["query"], "ids": ids, "tokens": used,
               "abstained": not ids, "motor": motor}
         bus.publish(ev)
-        return JSONResponse({"context": text, "tokens": used, "ids": ids, "abstained": not ids})
+        return JSONResponse({"context": text, "tokens": used, "ids": ids, "abstained": not ids,
+                             **({"nucleo": nucleo} if nucleo and nucleo["texto"] else {})})
 
     @mcp.custom_route("/remember", methods=["POST"])
     async def remember(req: Request):
@@ -196,12 +212,16 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         pedida = b.get("fuente")
         de_tarea = not equipo and isinstance(pedida, str) and _FUENTE_TALLER.fullmatch(pedida) is not None
         fuente = f"equipo:{m['id']}" if equipo else pedida if de_tarea else "mcp"
-        out, nuevo = await locked(remember_event)(home, b["text"], b.get("kind", "note"), fuente,
-                                                  TRUST["ai"] if de_tarea else None)
-        if out.startswith("rechazado"):
-            return JSONResponse({"error": out}, 400)
-        bus.publish({"type": "remember", "id": out, **({"quien": m["nombre"]} if equipo else {})})
-        return JSONResponse({"id": out, "nuevo": nuevo})
+        # «tema» es la casilla del hecho y «carpeta» dónde vale (sin ella, sobre ti): daimon/hechos.py.
+        r = await locked(recuerda)(home, b["text"], b.get("kind", "note"), fuente, TRUST["ai"] if de_tarea else None,
+                                   tema=b.get("tema") if isinstance(b.get("tema"), str) else None,
+                                   carpeta=ambito_pedido(b.get("carpeta") if isinstance(b.get("carpeta"), str) else None),
+                                   mirar_disco=False)
+        if r["id"].startswith("rechazado"):
+            return JSONResponse({"error": r["id"]}, 400)
+        bus.publish({"type": "remember", "id": r["id"], **({"quien": m["nombre"]} if equipo else {}),
+                     **({"hecho": r["hecho"]["estado"]} if "hecho" in r else {})})
+        return JSONResponse(r)
 
     @mcp.custom_route("/feedback", methods=["POST"])
     async def feedback(req: Request):
@@ -231,10 +251,64 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
     @mcp.custom_route("/forget", methods=["POST"])
     async def forget(req: Request):
         b = await req.json()
-        cert = await locked(home.hippo.forget)(b["id"])
-        await locked(home.reindexa)()
+        cert = await locked(home.olvida)(b["id"])      # si era un hecho que sustituyó a otro, el otro vuelve a valer
         bus.publish({"type": "forget", "ids": cert["forgotten"]})
         return JSONResponse(cert)
+
+    # ── Los hechos: lo que vale hoy, lo que valió y lo que está por aclarar (daimon/hechos.py) ──────────
+    def _hechos(carpeta: str | None, todos: bool) -> dict:
+        ambito = None if todos else ambito_pedido(carpeta)
+        return {"hechos": [h.a_dict() for h in home.hechos.vigentes(ambito)],
+                "por_aclarar": [[a.n, c.n] for a, c in home.hechos.choques(ambito)],
+                "nucleo": home.hechos.nucleo(ambito_pedido(carpeta))}
+
+    @mcp.custom_route("/hechos", methods=["GET"])
+    async def hechos(req: Request):
+        """Lo que vale hoy: de ti y del proyecto de «carpeta» (o de todo, con «todos=1»), y el núcleo que
+        recibiría una IA al empezar ahí."""
+        q = req.query_params
+        return JSONResponse(await locked(_hechos)(q.get("carpeta"), q.get("todos") in ("1", "true")))
+
+    @mcp.custom_route("/hechos/momento", methods=["GET"])
+    async def hechos_momento(req: Request):
+        """Lo que la mente daba por cierto en una fecha («cuando», ISO); con «segun=mundo», lo que valía entonces."""
+        q = req.query_params
+        ambito = None if q.get("todos") in ("1", "true") else ambito_pedido(q.get("carpeta"))
+        segun = "mundo" if q.get("segun") == "mundo" else "mente"
+        hs = await locked(home.hechos.al_momento)(q.get("cuando", ""), ambito, segun)
+        return JSONResponse({"hechos": [h.a_dict() for h in hs]})
+
+    @mcp.custom_route("/hechos/{n}/historia", methods=["GET"])
+    async def hechos_historia(req: Request):
+        """Todo lo que ha valido en la casilla de ese hecho, del más viejo al más nuevo."""
+        try:
+            n = int(req.path_params["n"])
+        except ValueError:
+            return JSONResponse({"error": "ese hecho no existe"}, 404)
+        return JSONResponse({"historia": [h.a_dict() for h in await locked(home.hechos.historia)(n)]})
+
+    @mcp.custom_route("/hechos/{n}", methods=["POST"])
+    async def hechos_mover(req: Request):
+        """Lo que decide la persona sobre un hecho: «elegir» (esto es lo que vale: aclara un choque o vuelve a un
+        hecho de la historia), «fijar» (siempre presente) o «soltar» (deja de estar fijado)."""
+        b = await req.json()
+        try:
+            n = int(req.path_params["n"])
+        except ValueError:
+            return JSONResponse({"error": "ese hecho no existe"}, 404)
+        accion = b.get("accion")
+        if accion == "elegir":
+            r = await locked(home.hechos.elige)(n)
+            if r["estado"] == "olvidado":
+                return JSONResponse({"error": "ese hecho no existe o se olvidó"}, 404)
+        elif accion in ("fijar", "soltar"):
+            if not await locked(home.hechos.fija)(n, accion == "fijar"):
+                return JSONResponse({"error": "solo se fija lo que vale hoy"}, 400)
+            r = {"estado": "fijado" if accion == "fijar" else "suelto", "hecho": n}
+        else:
+            return JSONResponse({"error": "acción desconocida"}, 400)
+        bus.publish({"type": "hechos", "accion": accion, "hecho": n})
+        return JSONResponse(r)
 
     @mcp.custom_route("/ingest", methods=["POST"])
     async def ingest(req: Request):
@@ -449,7 +523,10 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         """Lo que la mente aprende del equipo: cada veredicto del creador es una lección."""
         from .equipo import aprender
         b = await req.json()
-        informe = await locked(aprender)(home, b if isinstance(b, dict) else {})
+        b = b if isinstance(b, dict) else {}
+        informe = await locked(aprender)(home, b)
+        # Y lo que aprendió cada tarea pesa según cómo acabó: te la quedaste, la descartaste o lo deshiciste.
+        informe["hechos"] = await locked(home.hechos.veredictos)(b.get("veredictos") or [])
         bus.publish({"type": "equipo", **informe})
         return JSONResponse(informe)
 

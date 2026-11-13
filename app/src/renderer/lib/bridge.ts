@@ -8,7 +8,8 @@ import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motor
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { ApiFaro } from './faro'
-import type { EncargoFuera, Historial, Tablero } from '../../main/mente/cliente'
+import type { AccionHecho, DondeHechos, EncargoFuera, Escrito, Hecho, Hechos, Historial, Nucleo, Tablero } from '../../main/mente/cliente'
+export type { AccionHecho, DondeHechos, Escrito, Hecho, Hechos, Nucleo } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
 import type { Hilo, ResumenHilo, TurnoHilo } from '../../main/hilos/hilos'
@@ -169,10 +170,19 @@ type ElectronApi = ApiFaro & {
     rumbo(): Promise<ResultadoMente<Rumbo>>
     rumboMover(accion: string, datos?: unknown): Promise<ResultadoMente<Rumbo>>
     recuerdos(q: string, limit: number): Promise<ResultadoMente<Memoria[]>>
-    recordar(query: string, o: unknown): Promise<ResultadoMente<{ context: string; tokens: number; ids: string[]; abstained: boolean }>>
-    escribir(texto: string, kind: string): Promise<ResultadoMente<{ id: string }>>
+    recordar(query: string, o: unknown): Promise<ResultadoMente<{ context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo }>>
+    /** Con `tema` (su casilla) y `carpeta` (su proyecto) lo escrito es un hecho: `hecho` dice si sustituyó a otro. */
+    escribir(texto: string, kind: string, o?: { tema?: string; carpeta?: string | null }): Promise<ResultadoMente<Escrito>>
+    /** Lo que vale hoy: de ti y del proyecto de esa carpeta (o de todo), lo que está por aclarar y el núcleo que recibe una IA. */
+    hechos(o?: DondeHechos): Promise<ResultadoMente<Hechos>>
+    /** Todo lo que ha valido en la casilla de un hecho, del más viejo al más nuevo. */
+    hechoHistoria(n: number): Promise<ResultadoMente<Hecho[]>>
+    /** Lo que tu mente daba por cierto en una fecha (ISO). */
+    hechosEn(cuando: string, o?: DondeHechos): Promise<ResultadoMente<Hecho[]>>
+    /** «elegir»: esto es lo que vale (aclara un choque o vuelve a un hecho de la historia). «fijar» / «soltar»: siempre presente o no. */
+    hechoMover(n: number, accion: AccionHecho): Promise<ResultadoMente<{ estado: string; hecho: number; retirados?: number[] }>>
     feedback(ids: string[], useful: boolean, query: string): Promise<ResultadoMente<{ result: string }>>
-    olvidar(id: string): Promise<ResultadoMente<{ forgotten: string[] }>>
+    olvidar(id: string): Promise<ResultadoMente<{ forgotten: string[]; vuelven?: number[] }>>
     ingerir(paths: string[]): Promise<ResultadoMente<{ added: number; memories: number }>>
     /** Elige la exportación de ChatGPT o de Claude.ai: la ventana sólo ve el nombre del fichero. */
     historialElegir(): Promise<ResultadoMente<{ nombre: string } | null>>
@@ -386,7 +396,12 @@ export const bridge = {
     rumboMover: async (accion: string, datos?: unknown) => dato(isElectron() ? window.daimon!.mente.rumboMover(accion, datos) : datoWeb((c) => c.moverRumbo(accion, (datos ?? {}) as Record<string, unknown>))),
     recuerdos: async (q: string, limit: number) => dato(isElectron() ? window.daimon!.mente.recuerdos(q, limit) : datoWeb((c) => c.recuerdos(q, limit))),
     recordar: async (query: string, o: unknown) => dato(isElectron() ? window.daimon!.mente.recordar(query, o) : datoWeb((c) => c.recordar(query, (o ?? {}) as { motor?: string; budget?: number; who?: string }))),
-    escribir: async (texto: string, kind: string) => dato(isElectron() ? window.daimon!.mente.escribir(texto, kind) : datoWeb((c) => c.escribir(texto, kind))),
+    escribir: async (texto: string, kind: string, o?: { tema?: string; carpeta?: string | null }) => dato(isElectron() ? window.daimon!.mente.escribir(texto, kind, o) : datoWeb((c) => c.escribir(texto, kind, undefined, o ?? {}))),
+    // Los hechos: lo que vale hoy, su historia, lo que valía en una fecha y lo que decides sobre uno.
+    hechos: async (o?: DondeHechos) => dato(isElectron() ? window.daimon!.mente.hechos(o) : datoWeb((c) => c.hechos(o ?? {}))),
+    hechoHistoria: async (n: number) => dato(isElectron() ? window.daimon!.mente.hechoHistoria(n) : datoWeb((c) => c.historiaDeHecho(n))),
+    hechosEn: async (cuando: string, o?: DondeHechos) => dato(isElectron() ? window.daimon!.mente.hechosEn(cuando, o) : datoWeb((c) => c.hechosEn(cuando, o ?? {}))),
+    hechoMover: async (n: number, accion: AccionHecho) => dato(isElectron() ? window.daimon!.mente.hechoMover(n, accion) : datoWeb((c) => c.moverHecho(n, accion))),
     feedback: async (ids: string[], useful: boolean, query: string) => dato(isElectron() ? window.daimon!.mente.feedback(ids, useful, query) : datoWeb((c) => c.feedback(ids, useful, query))),
     olvidar: async (id: string) => dato(isElectron() ? window.daimon!.mente.olvidar(id) : datoWeb((c) => c.olvidar(id))),
     ingerir: async (paths: string[]) => dato(isElectron() ? window.daimon!.mente.ingerir(paths) : datoWeb((c) => c.ingerir(paths))),
