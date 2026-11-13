@@ -98,4 +98,9 @@ describe('cuándo, dicho por el modelo', () => {
     expect(cuandoDeHerramienta({ momento: 'en_minutos', minutos: 45 }, SAB_2230)).toEqual({ tipo: 'una', ms: SAB_2230 + 45 * 60_000 })
     expect(cuandoDeHerramienta({ momento: 'cada_dia', hora: '25:00' }, SAB_2230)).toBeNull()
   })
+  it('cada N minutos, una y otra vez; menos de 15 no', () => {
+    expect(cuandoDeHerramienta({ momento: 'cada_n_minutos', minutos: 60 }, SAB_2230)).toEqual({ tipo: 'cada', minutos: 60 })
+    expect(cuandoDeHerramienta({ momento: 'cada_n_minutos', minutos: 5 }, SAB_2230)).toBeNull()
+    expect(cuandoDeHerramienta({ momento: 'cada_n_minutos' }, SAB_2230)).toBeNull()
+  })
 })
