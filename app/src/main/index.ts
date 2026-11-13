@@ -13,6 +13,7 @@ import { registerMente } from './mente/ipc'
 import { navegador } from './navegador/ventana'
 import { servirNavegador } from './navegador/servidor'
 import { registerPrueba, registroDeLaPrueba } from './ipc-prueba'
+import { registerInvestigar } from './investigar/ipc'
 import { alCambiarAgenda, alLanzar, alNoEmpezar, aprenderEquipo, cerrar as cerrarTaller, oirTaller, pendienteTaller, registerTaller, revisarAgendaAhora, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos, tareasVivas } from './ipc-taller'
 import { alCerrarVentana } from './segundo-plano'
 import { Fondo, type EstadoFondo } from './fondo/servicio'
@@ -47,6 +48,9 @@ import { registerCuenta } from './cuenta/ipc'
 import { registerActualizar } from './actualizar/ipc'
 import { esperarTurno, tomarRelanzar } from './actualizar/sola'
 import { registerOpiniones } from './opiniones/ipc'
+import { registerFallos } from './fallos/ipc'
+import { anotarFallo } from './fallos/recogida'
+import { deCerebro } from './fallos/fuentes'
 import { prepararPath } from './motores/path-login'
 import { registerSkills } from './skills/ipc'
 import { registerModulos } from './modulos/ipc'
@@ -92,6 +96,8 @@ const brain = new BrainProcess({ python: RUTAS.python, extraPython: RUTAS.extraP
   if (info && !menteViva) void aprenderEquipo().catch(() => {})
   menteViva = info !== null
 }, extraCerebro)
+// Una caída de verdad de la memoria va al informe de fallos, con lo último que dijo (fallos/).
+brain.alCaer = (c) => anotarFallo(deCerebro(c))
 // Lo que la ventana sabe del cerebro: sin el token. `aviso` es lo que cuenta mientras despierta (la descarga de la Lente);
 // `motivo`, por qué no está viva cuando se sabe.
 const estadoDelCerebro = () => ({ url: brain.info?.url ?? null, estado: brain.estado, aviso: brain.aviso, motivo: brain.motivo })
@@ -237,6 +243,7 @@ function registerIpc() {
   registerCuenta({ edicion: EDICION.id })
   registerActualizar({ edicion: EDICION.id })
   registerOpiniones({ edicion: EDICION.id })
+  registerFallos()
   ipcMain.handle('app:edicion', () => ({ edicion: EDICION.id, nombre: EDICION.nombre, version: app.getVersion(), empaquetada: app.isPackaged }))
   registerUso()
   registerHilos()
@@ -352,6 +359,7 @@ function registerIpc() {
   registerProyectos()
   registerLienzos()
   registerPrueba()
+  registerInvestigar()
   // lo que se lanza solo a su hora se avisa fuera de la ventana si no la estás mirando; al pulsarlo, se abre
   alLanzar((p, tarea) => fondo?.avisar({ tipo: 'programada', tarea, urgente: false, titulo: 'Empezó una tarea programada', cuerpo: p.texto.replace(/\s+/g, ' ').slice(0, 140) }))
   alNoEmpezar((p, motivo) => fondo?.avisar({ tipo: 'programada-fallo', urgente: true, titulo: 'Una tarea programada no pudo empezar', cuerpo: `${motivo} (${p.texto.replace(/\s+/g, ' ').slice(0, 80)})` }))

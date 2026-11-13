@@ -27,6 +27,15 @@ describe('la red de errores del proceso principal', () => {
     expect(anotado[1]).toContain('{"codigo":7}')
   })
 
+  it('al informe de fallos le llega el error tal cual y su clase (él lo limpia a su manera)', () => {
+    const p = nuevoProceso(), vistos: [unknown, string][] = []
+    instalarRedDeErrores(p, (_t, e, clase) => vistos.push([e, clase]), { error: () => {} })
+    const e = new TypeError('x')
+    p.emit('uncaughtException', e)
+    p.emit('unhandledRejection', 'suelta')
+    expect(vistos).toEqual([[e, 'excepcion'], ['suelta', 'promesa']])
+  })
+
   it('los secretos no llegan al registro ni a la consola', () => {
     const p = nuevoProceso(), anotado: string[] = [], consola = { error: vi.fn() }
     instalarRedDeErrores(p, (t) => anotado.push(t), consola)

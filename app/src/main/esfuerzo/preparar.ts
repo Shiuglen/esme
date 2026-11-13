@@ -1,6 +1,7 @@
 // Un nivel, convertido en lo que el Taller entiende (13-nov-2026): la configuración de la tarea (con qué modelo empieza,
 // si sube, cuánto razona y cuánta memoria entra), cuántos intentos van en paralelo, y su precio antes de empezar.
 import type { OpcionConfig } from '../motores/sesion-acp'
+import { quienDicho } from '../motores/proveedor-persona'
 import { peldanosDe } from '../taller/escalera'
 import { rangoCoste, rangoTiempo, type Confianza, type PlanVuelo } from '../taller/plan-vuelo'
 import type { Estimacion } from '../taller/resultados'
@@ -82,7 +83,7 @@ export function precioDeNivel(perfil: Perfil, plan: PlanVuelo, medido: boolean):
   const confianza: Confianza = medido ? plan.tiempo.confianza : conSupuestos ? 'supuesto' : plan.tiempo.confianza
   const base = medido ? `Medido en tus tareas hechas en ${NOMBRE_NIVEL[perfil.nivel]}.`
     : conSupuestos ? `${plan.tiempo.base} Lo que cambia el nivel es un supuesto hasta que hagas tareas así.` : plan.tiempo.base
-  const quien = plan.quien.modelo ?? plan.quien.motorNombre
+  const quien = quienDicho(plan.quien.motor, plan.quien.modelo, plan.quien.motorNombre).corto   // «Opus» o «Claude», nunca el programa
   const intentos = perfil.futuros > 1 ? `${perfil.futuros} intentos a la vez` : quien
   const costeTexto = coste ? `${rangoCoste(coste)}${dentroDelPlan ? ', dentro de tu plan' : ''}` : 'coste sin saber'
   return { nivel: perfil.nivel, nombre: NOMBRE_NIVEL[perfil.nivel], frase: FRASE_NIVEL[perfil.nivel], quien, futuros: perfil.futuros,
