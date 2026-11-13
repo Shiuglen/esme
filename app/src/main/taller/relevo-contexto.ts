@@ -37,6 +37,7 @@ export type Situacion = {
   base?: number               // lo que cargó la primera llamada de la tarea, antes de trabajar
   llamadasPorTurno?: number   // la media de la tarea
   cacheMin?: number           // cuánto vive la caché del motor: 60 si escribe en la de una hora
+  fria?: boolean              // la caché ya no sirve, haya pausa o no: el turno lo hace otro modelo (la caché es de cada uno)
   pesos?: Pesos
 }
 export type Motivo = 'fria' | 'grande'
@@ -53,7 +54,7 @@ export function decidirRelevo(s: Situacion): Decision {
   const suelo = (positivo(s.base) || BASE) + NOTA
   const n = entre(Math.round(positivo(s.llamadasPorTurno) || LLAMADAS), 2, 40)
   const escrita = cacheMin >= 60 ? p.escrita1h : p.escrita
-  const fria = positivo(s.pausaMin) > cacheMin
+  const fria = s.fria ?? positivo(s.pausaMin) > cacheMin
   // Seguir: la primera llamada relee la conversación (o la vuelve a escribir, si la caché caducó) y las demás la releen.
   const seguir = (fria ? escrita : p.releida) * contexto + p.releida * contexto * (n - 1)
   // Relevar: se escribe el suelo, las demás lo releen, y parte de lo soltado vuelve a entrar a lo largo del turno.

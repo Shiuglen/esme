@@ -16,6 +16,7 @@ import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { FilaAprendido } from './FilaAprendido'
 import { FilaRelevo } from './FilaRelevo'
+import { FilaRecibo } from './FilaRecibo'
 import { FilaMeAcuerdo } from './FilaMeAcuerdo'
 import { useMuelle, usePiezas } from '../tinta/movimiento'
 import { Aparato } from './Aparato'
@@ -404,6 +405,8 @@ export const Item = memo(function Item({ i, onOlvidar }: { i: ItemLinea; onOlvid
       </p>)
     case 'relevo-contexto': return <FilaRelevo texto={i.texto} apagado={false} />
     case 'relevo-proveedor': return <FilaRelevo clase="proveedor" texto={i.texto} apagado={false} />
+    case 'escalera': return <FilaRelevo clase="escalera" texto={i.texto} apagado={false} />
+    case 'recibo': return i.estado === 'verificado' || i.estado === 'falla' || i.estado === 'sin-pruebas' ? <FilaRecibo estado={i.estado} texto={i.texto} /> : null
     case 'aprendido': return <FilaAprendido texto={i.texto} nuevo={i.nuevo} deshecho={i.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(i.id) : undefined} />
   }
 })

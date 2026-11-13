@@ -65,7 +65,7 @@ const recorta = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Mat
  *  `de`: hasta aquí la tarea la llevó otro proveedor («Claude · tu suscripción») y a su plan no le quedaba sitio para este
  *  turno (relevo-ventana.ts): quien lee no es quien respondió, y la nota se lo dice en tercera persona.
  *  Termina en línea en blanco: el pedido va detrás. */
-export function contextoDeReanudacion(o: { encargo: string; eventos: readonly EventoGuardado[]; aMedias?: boolean; relevo?: boolean; raiz?: string; de?: string }): string {
+export function contextoDeReanudacion(o: { encargo: string; eventos: readonly EventoGuardado[]; aMedias?: boolean; relevo?: boolean; raiz?: string; de?: string; subida?: boolean }): string {
   const turnos = turnosDe(o.eventos)
   const lineas = turnos.map((t, i) => {
     const pedido = i === 0 && t.pedido.trim() === o.encargo.trim() ? '(el encargo de arriba)' : recorta(t.pedido.trim(), TOPE_PEDIDO)
@@ -78,7 +78,10 @@ export function contextoDeReanudacion(o: { encargo: string; eventos: readonly Ev
   const cabeza = [
     o.de ? '[Sigues una tarea que empezó otro modelo]' : o.relevo ? '[Sigues una tarea en una conversación nueva]' : '[Retomas una tarea que ya estaba en marcha]',
     (o.de
-      ? `Hasta aquí la llevó ${o.de}: a su plan no le quedaba sitio para este turno y Esme te la pasa. No tienes su conversación: aquí va lo esencial. `
+      ? (o.subida
+        ? `Hasta aquí la llevó ${o.de}, un modelo más ligero, y su comprobación falló: Esme te la pasa en una conversación nueva. `
+        : `Hasta aquí la llevó ${o.de}: a su plan no le quedaba sitio para este turno y Esme te la pasa. `)
+        + 'No tienes su conversación: aquí va lo esencial. '
         + 'Lo que ya cambió sigue en esta carpeta: míralo (git status, git diff) antes de seguir y no lo repitas.'
       : (o.relevo
         ? 'La conversación anterior ya pesaba mucho y Esme abrió esta para no releerla entera en cada paso. No la tienes: aquí va lo esencial. '
