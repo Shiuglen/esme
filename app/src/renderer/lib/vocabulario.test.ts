@@ -58,6 +58,26 @@ describe('ningún texto visible dice una palabra vieja', () => {
   })
 })
 
+// Lo que Esme dice fuera de la ventana también lo lee una persona: el aviso del sistema, el icono junto al reloj y su menú
+// (index.ts) y su resumen (segundo-plano.ts). El resto del proceso principal mezcla textos que se ven con lo que lee el
+// modelo; esos van entrando aquí según se ordenen.
+const FUERA_DE_LA_VENTANA = ['index.ts', 'segundo-plano.ts']
+
+describe('lo que Esme dice fuera de la ventana tampoco dice una palabra vieja', () => {
+  const raiz = fileURLToPath(new URL('../../main', import.meta.url))
+  const textos: Texto[] = textosVisibles(raiz, ['node_modules']).filter((t: Texto) => FUERA_DE_LA_VENTANA.includes(t.fichero))
+
+  it('el escáner ve el aviso, el menú del icono y su resumen (si no, la prueba no vigila nada)', () => {
+    const dicho = textos.map((t) => t.texto)
+    expect(dicho).toEqual(expect.arrayContaining(['Empezó una tarea programada', 'Abrir Esme', 'Salir del todo', 'tarea programada']))
+  })
+
+  it('no queda ninguna', () => {
+    const quedan: Hallazgo[] = palabrasViejas(textos, [])
+    expect(quedan.map((h) => `main/${h.fichero}:${h.linea} «${h.palabra}» → usa ${h.usa}: ${h.texto.slice(0, 100)}`)).toEqual([])
+  })
+})
+
 describe('el escáner', () => {
   const raiz = fileURLToPath(new URL('../../../scripts/fixtures/textos-visibles', import.meta.url))
   const textos: Texto[] = textosVisibles(raiz, [])
