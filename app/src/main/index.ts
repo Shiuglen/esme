@@ -177,7 +177,7 @@ function registerIpc() {
     if (!a || typeof conectada !== 'boolean') return { ok: false, error: 'Datos no válidos.' }
     // la entrada «esme» de tus otras IAs es la de tu mente de verdad: la de pruebas de Esme Dev no la pisa
     if (EDICION.id === 'esme-dev') return { ok: false, error: 'Esme Dev tiene una memoria de pruebas: tus otras IAs siguen con la de tu Esme.' }
-    if (conectada && !brain.info) return { ok: false, error: 'Tu mente aún no está despierta: espera unos segundos.' }
+    if (conectada && !brain.info) return { ok: false, error: 'Tu memoria aún se está cargando: espera unos segundos.' }
     try { if (conectada) conectarMente(a, homedir(), configMcp(brain.info!).url, tokenMente()); else desconectarMente(a, homedir()); return { ok: true } }
     catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }
   })
@@ -256,7 +256,7 @@ function registerIpc() {
   registerLienzos()
   registerPrueba()
   // lo que la agenda lanza sola se avisa fuera de la ventana si no la estás mirando
-  alLanzar((p) => { if (!win?.isFocused()) avisar('Tu equipo empezó un encargo programado', p.texto.replace(/\s+/g, ' ').slice(0, 140)) })
+  alLanzar((p) => { if (!win?.isFocused()) avisar('Empezó una tarea programada', p.texto.replace(/\s+/g, ' ').slice(0, 140)) })
 }
 
 // el PATH de tu shell de login, cuanto antes (los agentes y el terminal lo necesitan)

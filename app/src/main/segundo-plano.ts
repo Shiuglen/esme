@@ -1,5 +1,5 @@
-// Esme en segundo plano: al cerrar la ventana, si tu equipo tiene encargos programados o agentes trabajando, Esme se queda
-// junto al reloj para que la agenda siga corriendo. Se elige: automático (solo si hay algo pendiente), siempre o nunca.
+// Esme en segundo plano: al cerrar la ventana, si hay tareas programadas o agentes trabajando, Esme se queda
+// junto al reloj para que las programadas sigan corriendo. Se elige: automático (solo si hay algo pendiente), siempre o nunca.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
@@ -18,7 +18,7 @@ const hora = (ms: number) => { const d = new Date(ms); return `${d.getHours()}:$
 export function resumenBandeja(o: Pendiente & { proxima: number | null }): string {
   const partes = ['Esme']
   if (o.trabajando) partes.push(plural(o.trabajando, 'agente trabajando', 'agentes trabajando'))
-  if (o.programados) partes.push(`${plural(o.programados, 'encargo programado', 'encargos programados')}${o.proxima ? ` (próximo a las ${hora(o.proxima)})` : ''}`)
+  if (o.programados) partes.push(`${plural(o.programados, 'tarea programada', 'tareas programadas')}${o.proxima ? ` (la próxima a las ${hora(o.proxima)})` : ''}`)
   return partes.join(' · ')
 }
 
