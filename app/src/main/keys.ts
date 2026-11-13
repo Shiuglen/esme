@@ -8,7 +8,8 @@ import type { ProviderId } from './providers'
 // «cuenta» es la sesión de tu cuenta de Esme (el token de refresco del Faro; el de acceso nunca se guarda), y solo cuando
 // secure(): sin un llavero de verdad la sesión vive en memoria, y la que dejara aquí una versión anterior sale en cuanto se
 // rota (cuenta/cuenta.ts, guardadoDeSesion)
-export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | `mcp:${string}`
+// las del enchufe universal (enchufe/conexiones.ts, llaveDe): md:<proveedor de models.dev>, local:<servidor>, propia:<la tuya>
+export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | `mcp:${string}` | `md:${string}` | `local:${string}` | `propia:${string}`
 const file = () => join(app.getPath('userData'), 'keys.json')
 // Un keys.json que no se puede leer no tumba a nadie: se aparta tal cual (keys.json.roto-<fecha>, para no perder nada)
 // y se sigue con el llavero vacío. Antes un JSON roto hacía lanzar a toda lectura de claves, también al arrancar.
@@ -56,6 +57,8 @@ export const keys = {
   /** true si el cifrado es real (no el modo texto plano de Linux sin llavero) */
   secure(): boolean { return safeStorage.isEncryptionAvailable() && keys.backend() !== 'basic_text' },
   has(id: IdClave) { return id in load() },
+  /** Los nombres de lo guardado (nunca su valor): para ver muchas conexiones con una sola lectura. */
+  guardadas(): string[] { return Object.keys(load()) },
   get(id: IdClave): string | undefined {
     const v = load()[id]
     if (!v) return undefined

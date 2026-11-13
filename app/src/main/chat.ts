@@ -20,7 +20,8 @@ import { forjarDesdeChat } from './forja-ipc'
 import { keys } from './keys'
 import { anotarConsumo } from './ipc-proveedores'
 import { decidirMotor, registrarJuicio } from './router/motor'
-import { buildSystem, makeModel, type ProviderId } from './providers'
+import { buildSystem } from './providers'
+import { enchufe } from './enchufe/instancia'
 import { conversarConAgente } from './conversacion-agente'
 import { agentesDeRespaldo, motorParaConversar } from './ipc-taller'
 import { mcpParaTaller } from './herramientas/ipc'
@@ -32,7 +33,7 @@ import { SIN_MOTOR } from './donde-claves'
 const running = new Map<string, AbortController>()
 const esperando = new Map<string, (r: Respuesta) => void>()   // `${chat}:${llamada}` → quien espera el permiso
 
-export type ChatRequest = { id: string; provider: ProviderId | `acp:${string}` | 'auto'; model: string; messages: ModelMessage[]; memory: { context: string; ids: string[] } | null; ahorrados?: number; panorama?: string; voz?: boolean; herramientas?: boolean }
+export type ChatRequest = { id: string; provider: string; model: string; messages: ModelMessage[]; memory: { context: string; ids: string[] } | null; ahorrados?: number; panorama?: string; voz?: boolean; herramientas?: boolean }
 type Deps = { brainInfo: () => BrainInfo | null }
 
 export function registerChat(d: Deps) {
@@ -139,11 +140,11 @@ async function pump(to: WebContents, req: ChatRequest, ac: AbortController, d: D
     if (proveedor === 'auto') {
       const d = await decidirMotor({ mensajes: req.messages, herramientas: conManos })
       if (!d) { to.send(`chat:error:${req.id}`, `Esme aún no tiene con qué responder: ${SIN_MOTOR}.`); return }
-      proveedor = d.proveedor as ProviderId
+      proveedor = d.proveedor
       modelo = d.modelo
       to.send(`chat:paso:${req.id}`, { fase: 'resultado', id: 'motor', nombre: 'elegir_motor', resumen: d.motivo, args: { modelo: d.modelo } })
     }
-    const result = streamText({ model: makeModel(proveedor, modelo, (id) => keys.get(id)),
+    const result = streamText({ model: enchufe().hacerModelo(proveedor, modelo),
       system: buildSystem(req.memory, { panorama: req.panorama, voz: req.voz, herramientas: conManos, skills: conManos ? skillsParaEsme(app.getPath('userData')).filter((s) => !s.soloManual) : [] }),
       messages: req.messages, abortSignal: ac.signal,
       ...(conManos ? { tools, stopWhen: stepCountIs(8) } : {}) })
