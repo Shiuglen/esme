@@ -4,7 +4,7 @@
 import { Aviso } from '../components/Pagina'
 import { Segmentos } from '../components/Segmentos'
 import { Check, LoaderCircle, Moon, Redo2, RotateCcw, Sparkles, Sun, Trash2, Undo2 } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { toast } from 'sonner'
 import { muelleCon } from '../tinta/caracter'
@@ -26,6 +26,25 @@ import { paletaPropia } from '../tinta/estilo-propio'
 import { LETRAS, PIEL_BASE, revisarContraste, variablesDePiel, type Base, type Caracter, type LetraId, type Movimiento, type Piel, validarPiel } from '../tinta/piel'
 import { PIELES_CASA } from '../tinta/pieles-casa'
 import { cargarLetra } from '../tinta/vestir'
+
+/** Los bordes que pintan fotograma a fotograma (un lienzo con su bucle): en el muestrario solo se montan mientras los miras. */
+const PINTA_EN_BUCLE: readonly string[] = ['electrico', 'estrella']
+
+/** Una pieza del muestrario. En reposo no se mueve nada (la regla madre): sus animaciones quedan en pausa (esme.css,
+ *  `data-muestra`) y lo que pinta en bucle no se monta. Cobra vida mientras la miras de cerca: el puntero encima o el
+ *  foco del teclado. Antes todo el muestrario se movía siempre, a la vista o no: 4 animaciones sin fin y, con él en
+ *  pantalla, 5 bucles de pintado (medido con scripts/reposo.mjs el 13-nov). */
+function PiezaDeMuestra({ puesta, onElegir, children }: { puesta: boolean; onElegir(): void; children(viva: boolean): ReactNode }) {
+  const [viva, setViva] = useState(false)
+  return (
+    <button type="button" role="radio" aria-checked={puesta} onClick={onElegir} data-muestra={viva ? 'viva' : 'quieta'}
+      onPointerEnter={() => setViva(true)} onPointerLeave={() => setViva(false)}
+      onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setViva(true) }} onBlur={() => setViva(false)}
+      className={cn('group grid gap-2 rounded-3 border p-2 text-left transition-all', puesta ? 'border-acento ring-2 ring-acento/35' : 'border-linea hover:border-linea-fuerte')}>
+      {children(viva)}
+    </button>
+  )
+}
 
 export type Pieles = { actual: Piel; puedeDeshacer: boolean; puedeRehacer: boolean; ensayar(p: Piel): void; vestir(p: Piel): void; deshacer(): void; rehacer(): void }
 export type Tema = 'noche' | 'dia'
@@ -191,6 +210,42 @@ function Compartir({ piel, onVestir }: { piel: Piel; onVestir(p: Piel): void }) 
       </div>
       {error && <Aviso tono="mal">{error}</Aviso>}
     </section>
+  )
+}
+
+/** El muestrario de las piezas: cada variante, quieta hasta que la miras (ver PiezaDeMuestra). */
+export function MuestrarioDePiezas({ piezas, onElegir }: { piezas: Piezas; onElegir(p: Piezas): void }) {
+  return (
+    <>
+    {(Object.keys(PIEZAS) as Hueco[]).map((h) => (
+      <div key={h} className="grid gap-2">
+        <span className="text-xs text-texto-2">{PIEZAS[h].nombre}</span>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2.5" role="radiogroup" aria-label={PIEZAS[h].nombre}>
+          {PIEZAS[h].variantes.map((v) => {
+            const puesta = piezas[h] === v.id
+            return (
+              <PiezaDeMuestra key={v.id} puesta={puesta} onElegir={() => onElegir({ ...piezas, [h]: v.id })}>{(viva) => (<>
+                {/* el fondo del muestrario: sin algo detrás, el vidrio y el papel no se ven */}
+                <span className="grid h-[62px] place-items-center overflow-hidden rounded-2 bg-fondo/80 p-2 text-[19px] font-light text-texto">
+                  {h === 'saludo' && <Saludo texto="Hola." pieza={v.id as Piezas['saludo']} />}
+                  {h === 'trabajo' && <BordeTrabajo pieza={v.id as Piezas['trabajo']} activo={viva || !PINTA_EN_BUCLE.includes(v.id)} radio={12}><span className="block rounded-[12px] border border-linea bg-s2/60 px-4 py-1.5 text-[13px] text-texto-2">pensando…</span></BordeTrabajo>}
+                  {h === 'superficie' && <span data-superficie={v.id} className="block"><span className={cn('hoja flota block rounded-[12px] px-4 py-2 text-[13px] text-texto-2', v.id === 'vidrio' && 'bg-s2/40 backdrop-blur-xl')}>Aa · tu Esme</span></span>}
+                  {h === 'sonido' && <span role="presentation" onClick={(e) => { e.stopPropagation(); void probarSonido(v.id as ModoSonido) }} className="rounded-full border border-linea px-3 py-1 text-[12px] text-texto-2 hover:text-texto">{v.id === 'nada' ? '—' : '▶ escuchar'}</span>}
+                  {h === 'equipo' && (v.id === 'aparatos' ? <span className="flex items-end gap-2"><Aparato estado="trabajando" ancho={46} /><Aparato estado="esperando" ancho={46} /></span>
+                    : <span className="flex items-end gap-2"><TintaVista motor="qwen-code" px={34} estado="trabajando" /><TintaVista motor="gemini" px={34} estado="esperando" /></span>)}
+                  {h === 'pulsar' && <AlPulsar pieza={v.id as Piezas['pulsar']}><span className="block px-3 py-1.5 text-[13px] text-texto-2">pulsa aquí</span></AlPulsar>}
+                </span>
+                <span className="flex items-center gap-1.5 px-1">
+                  <span className="truncate text-[12.5px] font-medium text-texto-2">{v.nombre}</span>
+                  {puesta && <Check className="size-3 shrink-0 text-acento" strokeWidth={3} />}
+                </span>
+              </>)}</PiezaDeMuestra>
+            )
+          })}
+        </div>
+      </div>
+    ))}
+    </>
   )
 }
 
@@ -401,36 +456,8 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
       </Capa>
 
       <Capa titulo="Piezas">
-        <p className="m-0 text-xs text-texto-3">Cada detalle de Esme tiene muchas formas. Elige la tuya: lo que ves aquí está vivo.</p>
-        {(Object.keys(PIEZAS) as Hueco[]).map((h) => (
-          <div key={h} className="grid gap-2">
-            <span className="text-xs text-texto-2">{PIEZAS[h].nombre}</span>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2.5" role="radiogroup" aria-label={PIEZAS[h].nombre}>
-              {PIEZAS[h].variantes.map((v) => {
-                const puesta = p.piezas[h] === v.id
-                return (
-                  <button key={v.id} type="button" role="radio" aria-checked={puesta} onClick={() => cambia({ piezas: { ...p.piezas, [h]: v.id } })}
-                    className={cn('group grid gap-2 rounded-3 border p-2 text-left transition-all', puesta ? 'border-acento ring-2 ring-acento/35' : 'border-linea hover:border-linea-fuerte')}>
-                    {/* el fondo del muestrario: sin algo detrás, el vidrio y el papel no se ven */}
-                    <span className="grid h-[62px] place-items-center overflow-hidden rounded-2 bg-fondo/80 p-2 text-[19px] font-light text-texto">
-                      {h === 'saludo' && <Saludo texto="Hola." pieza={v.id as Piezas['saludo']} />}
-                      {h === 'trabajo' && <BordeTrabajo pieza={v.id as Piezas['trabajo']} activo radio={12}><span className="block rounded-[12px] border border-linea bg-s2/60 px-4 py-1.5 text-[13px] text-texto-2">pensando…</span></BordeTrabajo>}
-                      {h === 'superficie' && <span data-superficie={v.id} className="block"><span className={cn('hoja flota block rounded-[12px] px-4 py-2 text-[13px] text-texto-2', v.id === 'vidrio' && 'bg-s2/40 backdrop-blur-xl')}>Aa · tu Esme</span></span>}
-                      {h === 'sonido' && <span role="presentation" onClick={(e) => { e.stopPropagation(); void probarSonido(v.id as ModoSonido) }} className="rounded-full border border-linea px-3 py-1 text-[12px] text-texto-2 hover:text-texto">{v.id === 'nada' ? '—' : '▶ escuchar'}</span>}
-                      {h === 'equipo' && (v.id === 'aparatos' ? <span className="flex items-end gap-2"><Aparato estado="trabajando" ancho={46} /><Aparato estado="esperando" ancho={46} /></span>
-                        : <span className="flex items-end gap-2"><TintaVista motor="qwen-code" px={34} estado="trabajando" /><TintaVista motor="gemini" px={34} estado="esperando" /></span>)}
-                      {h === 'pulsar' && <AlPulsar pieza={v.id as Piezas['pulsar']}><span className="block px-3 py-1.5 text-[13px] text-texto-2">pulsa aquí</span></AlPulsar>}
-                    </span>
-                    <span className="flex items-center gap-1.5 px-1">
-                      <span className="truncate text-[12.5px] font-medium text-texto-2">{v.nombre}</span>
-                      {puesta && <Check className="size-3 shrink-0 text-acento" strokeWidth={3} />}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        ))}
+        <p className="m-0 text-xs text-texto-3">Cada detalle de Esme tiene muchas formas. Elige la tuya: pasa por encima de una y la verás moverse.</p>
+        <MuestrarioDePiezas piezas={p.piezas} onElegir={(piezas) => cambia({ piezas })} />
       </Capa>
 
       <Capa titulo="Ritmo y fondo">

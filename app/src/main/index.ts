@@ -172,7 +172,6 @@ const ALTO_BARRA = 48
 // en Windows y Linux, los botones del sistema se superponen a la derecha y la interfaz les pone el color del tema.
 function createWindow() {
   ventanaLista = false
-  if (!ptyHost) startPtyHost()
   win = new BrowserWindow({
     width: 1480, height: 940, minWidth: 980, minHeight: 640, backgroundColor: '#07080b', title: EDICION.titulo, show: false,
     autoHideMenuBar: true, titleBarStyle: 'hidden', icon: ICONO,
@@ -330,6 +329,9 @@ function registerIpc() {
   ipcMain.handle('agents:list', async () => listAgents(await whichDelEquipo(app.getPath('userData'))))
   ipcMain.handle('pty:spawn', async (_e, p: { id: string; agent: string; cwd?: string; cols: number; rows: number }) => {
     const { cmd, args, env } = await agentCommand(p.agent, brain.info, await whichDelEquipo(app.getPath('userData')))
+    // el proceso de los terminales nace con el primer terminal: abierto con cada ventana gastaba 64 MB y 0,1 s de CPU al
+    // arrancar aunque nadie abriera uno (scripts/reposo.mjs, 13-nov). Lo que se le envía antes de estar listo, espera en cola.
+    if (!ptyHost) startPtyHost()
     ptyHost?.postMessage({ type: 'spawn', id: p.id, cmd, args, env, cwd: p.cwd ?? RUTAS.cwdTerminal, cols: p.cols, rows: p.rows })
     return { ok: true }
   })

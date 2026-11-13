@@ -11,5 +11,7 @@ export default defineConfig({
   // El código de Esme es público: los mapas no esconden nada que no esté en el repo.
   main: { plugins: [externalizeDepsPlugin()], build: { sourcemap: true, rollupOptions: { input: { index: resolve('src/main/index.ts'), 'pty-host': resolve('src/main/pty-host.ts') } } } },
   preload: { plugins: [externalizeDepsPlugin()] },
-  renderer: { root: 'src/renderer', resolve: { alias: { '@': resolve('src/renderer') } }, plugins: [react(), tailwindcss()], build: { sourcemap: true, rollupOptions: { input: { index: resolve('src/renderer/index.html'), lanzador: resolve('src/renderer/lanzador.html') } } } },
+  // La ventana se minifica: electron-vite lo deja apagado por defecto y sin minificar la ventana cargaba 5,2 MB de JS al
+  // abrir (medido el 13-nov con scripts/reposo.mjs). Los mapas siguen saliendo, así que el emparejado de REA no cambia.
+  renderer: { root: 'src/renderer', resolve: { alias: { '@': resolve('src/renderer') } }, plugins: [react(), tailwindcss()], build: { sourcemap: true, minify: true, rollupOptions: { input: { index: resolve('src/renderer/index.html'), lanzador: resolve('src/renderer/lanzador.html') } } } },
 })
