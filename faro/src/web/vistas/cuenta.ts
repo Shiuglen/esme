@@ -158,6 +158,7 @@ const QUE: Record<string, (d: Record<string, unknown>) => string> = {
   version_salida: (d) => `La versión ${d.version} sale ${d.porcentaje === 100 ? 'a todos' : `al ${d.porcentaje} %`}`,
   version_detenida: () => 'Detuviste la salida de una versión',
   version_retirada: () => 'Retiraste una versión',
+  version_frenada: () => 'El Faro detuvo una versión que estaba fallando',
   salio: () => 'Saliste',
   cuenta_creada: () => 'Se creó tu cuenta',
   perfil_cambiado: () => 'Cambiaste tu perfil',
