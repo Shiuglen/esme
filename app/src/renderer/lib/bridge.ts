@@ -23,6 +23,7 @@ import type { CurvaCoste } from '../../main/taller/curva-coste'
 import { CURVA_COSTE_VACIA } from '../../main/taller/curva-coste-vacia'
 import type { Resultado } from '../../main/taller/resultados'
 import type { Contraste, PlanVuelo } from '../../main/taller/plan-vuelo'
+import type { CandidatoFuturo, Futuro, Futuros, PlanFuturos } from '../../main/taller/futuros'
 import type { Rol } from '../../main/taller/roles'
 import type { Plantilla, NuevaPlantilla } from '../../main/taller/plantillas'
 import type { FinParlamento } from '../../main/taller/parlamento'
@@ -31,7 +32,9 @@ export type { Rol }
 export type { Plantilla, NuevaPlantilla }
 export type { EstadoCuenta }
 export type ResultadoParlamento = FinParlamento | { ok: false; error: string }
-export type { Contraste, Curva, CurvaCoste, PlanVuelo, Resultado }
+export type { Contraste, Curva, CurvaCoste, PlanVuelo, Resultado, CandidatoFuturo, Futuro, Futuros, PlanFuturos }
+/** Lo que pides para varios futuros: el encargo, la carpeta, cuántos (2 o 3) y, si quieres, qué IAs. */
+export type PedidoFuturos = { texto: string; carpeta: string | null; n?: number; motores?: string[] }
 export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { Paso } from '../../main/herramientas/propias'
@@ -288,6 +291,17 @@ type ElectronApi = ApiFaro & {
     /** El plan de vuelo antes de encargar: quién la hará (sin `motor`, el que elegiría Esme), cuánto tardará y costará, con
      *  qué confianza, y cómo se comprobará. Al acabar, la tarea lleva `contraste`: el plan frente a lo que pasó. */
     planDeVuelo(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string> }): Promise<{ ok: true; plan: PlanVuelo } | { ok: false; error: string }>
+    /** Varios futuros, antes de lanzarlos: qué IAs irían (sin `motores`, las elige Esme: una por proveedor; si no hay
+     *  tantos, los modelos de uno de punta a punta), el plan de cada una y el del conjunto (la más lenta, la suma, y la
+     *  probabilidad de que al menos una pase la comprobación). */
+    planFuturos(p: PedidoFuturos): Promise<{ ok: true; candidatos: CandidatoFuturo[]; planes: PlanVuelo[]; plan: PlanFuturos } | { ok: false; error: string }>
+    /** Lanza los futuros: una tarea por IA, cada una en su copia, con la misma arena. `pararAlComprobar`: la primera que
+     *  pasa la comprobación para a las demás. */
+    futuros(p: PedidoFuturos & { pararAlComprobar?: boolean; acceso?: AccesoTarea }): Promise<{ ok: true; arena: string; tareas: TareaTaller[]; candidatos: CandidatoFuturo[]; plan: PlanFuturos } | { ok: false; error: string }>
+    /** Cómo van, de mejor a peor, cuál va arriba y por qué, en una frase. null: esa arena no es de futuros. */
+    futurosEstado(arena: string): Promise<Futuros | null>
+    /** Te quedas con uno: se aplica si cambió algo y las demás se descartan (sin culpar a la IA de la que también pasó). */
+    quedarseCon(arena: string, id: string): Promise<{ ok: true; aplicada: boolean; ficheros: number; descartadas: number } | { ok: false; error: string }>
     roles(): Promise<Rol[]>
     parar(id: string): Promise<ResultadoTaller>; descartar(id: string): Promise<ResultadoTaller>
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
@@ -670,6 +684,13 @@ export const bridge = {
     curvaCoste: async (): Promise<CurvaCoste> => (isElectron() ? window.daimon!.taller.curvaCoste() : CURVA_COSTE_VACIA),
     planDeVuelo: async (p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string> }): Promise<{ ok: true; plan: PlanVuelo } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.planDeVuelo(p) : SOLO_ESCRITORIO),
+    planFuturos: async (p: PedidoFuturos): Promise<{ ok: true; candidatos: CandidatoFuturo[]; planes: PlanVuelo[]; plan: PlanFuturos } | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.taller.planFuturos(p) : SOLO_ESCRITORIO),
+    futuros: async (p: PedidoFuturos & { pararAlComprobar?: boolean; acceso?: AccesoTarea }): Promise<{ ok: true; arena: string; tareas: TareaTaller[]; candidatos: CandidatoFuturo[]; plan: PlanFuturos } | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.taller.futuros(p) : SOLO_ESCRITORIO),
+    futurosEstado: async (arena: string): Promise<Futuros | null> => (isElectron() ? window.daimon!.taller.futurosEstado(arena) : null),
+    quedarseCon: async (arena: string, id: string): Promise<{ ok: true; aplicada: boolean; ficheros: number; descartadas: number } | { ok: false; error: string }> =>
+      (isElectron() ? window.daimon!.taller.quedarseCon(arena, id) : SOLO_ESCRITORIO),
     roles: async (): Promise<Rol[]> => (isElectron() ? window.daimon!.taller.roles() : []),
     parar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.parar(id) : SOLO_ESCRITORIO),
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
