@@ -64,9 +64,8 @@ export function TarjetaDecision({ d, ahora, posicion, aviso, ocupada, onAccion, 
         </header>
 
         <div className="grid gap-1.5">
-          {onTitulo
-            ? <button type="button" onClick={onTitulo} className="min-w-0 justify-self-start truncate text-left text-[13px] text-texto-2 underline-offset-4 hover:text-texto hover:underline">{d.titulo}</button>
-            : <span className="min-w-0 truncate text-[13px] text-texto-2">{d.titulo}</span>}
+          {/* en la hoja el título ya está arriba; en la bandeja, abre su hoja */}
+          {onTitulo && <button type="button" onClick={onTitulo} className="min-w-0 justify-self-start truncate text-left text-[13px] text-texto-2 underline-offset-4 hover:text-texto hover:underline">{d.titulo}</button>}
           <p className="m-0 font-display text-[21px] leading-[1.25] tracking-[-0.01em] text-balance text-texto">
             <IconoIA id={d.ia.id} nombre={d.ia.nombre} px={16} className="mr-2 inline-block -translate-y-[2px] align-middle" />{d.ia.nombre} {frase}
           </p>
@@ -83,8 +82,8 @@ export function TarjetaDecision({ d, ahora, posicion, aviso, ocupada, onAccion, 
         <footer className="flex flex-wrap items-center gap-2 pt-1">
           {botones.map((a) => {
             const principal = a.principal
-            // «Siempre» pesa más que «No»: fondo suave; «No» y «Nunca», solo texto
-            const relleno = !principal && a.tipo === 'permiso' && a.clase === 'siempre'
+            // «Siempre» pesa más que «No»: fondo suave (salvo en lo peligroso); «No» y «Nunca», solo texto
+            const relleno = !principal && !peligro && a.tipo === 'permiso' && a.clase === 'siempre'
             return (
               <Button key={a.etiqueta} type="button" size="sm" disabled={ocupada} onClick={() => onAccion(a)}
                 title={a.tipo === 'permiso' && a.pista !== a.etiqueta ? `${a.etiqueta} (${a.pista})` : undefined}
