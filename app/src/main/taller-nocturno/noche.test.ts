@@ -93,7 +93,7 @@ describe('unaNoche', () => {
     const m = montar((v, t) => ({ usd: t.id === 'v0' || t.id === 'v1' || t.id === 'v2' ? 0.01 : 0 }))
     const r = await unaNoche(m.d)
     expect(r.resultado).toBe('gasto')
-    expect(r.frase).toMatch(/no gasta tu dinero/)
+    expect(r.frase).toBe('Paré esta noche: una tarea costó 0,0100 $ y de noche no gasto tu dinero.')
   })
   it('lo que ya se probó no se vuelve a probar', async () => {
     const ya: Variante = { v: 1, id: 'vieja', padre: BASE, cambios: {}, huella: 'h-1', frase: 'Lo mismo', creada: 1, corridas: [], estado: 'descartada' }
@@ -158,7 +158,7 @@ describe('unaNoche', () => {
     const floja = montar(() => ({ pasa: false }))
     const r1 = await unaNoche(floja.d)
     expect(r1).toMatchObject({ resultado: 'sin-vara', corridas: CALIBRAR })
-    expect(r1.frase).toBe(`Con la IA gratis de esta noche no compruebo ninguna de tus tareas (0 de ${CALIBRAR}), así que no puedo saber si un cambio me mejora. El taller necesita una IA más capaz.`)
+    expect(r1.frase).toBe(`Con la IA gratis de esta noche no compruebo ninguna de tus tareas (0 de ${CALIBRAR}), así que no puedo saber si un cambio me mejora. Para mejorarme de noche necesito una IA más capaz.`)
     expect(floja.corridas.every((c) => c.startsWith(`${BASE}:`))).toBe(true)
     expect(floja.activadas).toEqual([])
     const archivo = [...new Map(floja.guardadas.map((v) => [v.id, v])).values()]
