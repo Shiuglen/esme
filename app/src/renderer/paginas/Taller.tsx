@@ -25,6 +25,7 @@ import { useMuelle } from '../tinta/movimiento'
 import { ofrece, TIPO_AGENTE, type PeticionDeAgente } from '../lib/peticiones'
 import { useEstrecho } from '../lib/estrecho'
 import { BottomSheet } from '../ui/motion/bottom-sheet'
+import { dicho, proveedorDe } from '../../main/motores/proveedor-persona'
 import { Agenda, useAgenda } from '../taller/Agenda'
 import { nombreIA } from '../lib/nombre-ia'
 import { vocablo } from '../lib/vocabulario'
@@ -249,7 +250,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
             )}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto pr-1 pb-1">
-            <Agenda lista={agenda} nombreDe={(id) => tl.motores.find((m) => m.id === id)?.nombre ?? id} />
+            <Agenda lista={agenda} nombreDe={(id) => dicho(proveedorDe(id, null, tl.motores.find((m) => m.id === id)?.nombre))} />
             <AnimatePresence initial={false}>
               {bandasVistas.map((b) => (
                 <motion.section key={b.id} layout initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}

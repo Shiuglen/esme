@@ -2,7 +2,7 @@
 // poder pedirlo donde se pide todo. Lo que eliges junto a la caja (cuándo, con qué IA, en qué carpeta y con qué esfuerzo)
 // se convierte aquí en la orden que guarda la agenda (main/taller/agenda.ts → NuevoProgramado), o en el motivo por el
 // que no se puede. Puro: la caja (v1/ProgramarCaja.tsx) solo lo pinta.
-import type { NuevoProgramado } from '../../main/taller/agenda'
+import type { Cuando, NuevoProgramado } from '../../main/taller/agenda'
 import type { Esfuerzo } from '../../main/taller/esfuerzo'
 import { NOMBRE_NIVEL } from '../../main/esfuerzo/niveles'
 import { fraseCuando, momentoDePartida, reglaDe, type Programa } from '../taller/cuando'
@@ -20,12 +20,20 @@ export const esfuerzoProgramado = (e: Esfuerzo): Esfuerzo => (e === 'maximo' ? '
 
 const minuscula = (x: string) => x.charAt(0).toLowerCase() + x.slice(1)
 
-/** Lo elegido, dicho antes de programar: «Se hará cada 30 minutos, con esfuerzo normal.» O por qué no vale. */
+/** Cuántas veces al día se hará lo que se repite cada cierto tiempo: es lo que se gasta, y «cada 30 minutos» no lo deja
+ *  ver (son 48). null si es una al día o menos, o si no va por intervalos: ahí el «cuándo» ya lo dice. */
+export function vecesAlDia(c: Cuando): string | null {
+  if (c.tipo !== 'cada') return null
+  const n = (24 * 60) / c.minutos
+  return n < 2 ? null : Number.isInteger(n) ? `${n} veces al día` : `unas ${Math.round(n)} veces al día`
+}
+
+/** Lo elegido, dicho antes de programar: «Se hará cada 30 minutos, con esfuerzo normal: 48 veces al día.» O por qué no vale. */
 export function vistaDePrograma(programa: Programa, esfuerzo: Esfuerzo, ahora: number): { ok: true; cuando: string; frase: string } | { ok: false; motivo: string } {
   const r = reglaDe(programa, ahora)
   if (!r.ok) return r
-  const cuando = minuscula(fraseCuando(r.cuando, ahora))
-  return { ok: true, cuando, frase: `Se hará ${cuando}, con esfuerzo ${minuscula(NOMBRE_NIVEL[esfuerzoProgramado(esfuerzo)])}.` }
+  const cuando = minuscula(fraseCuando(r.cuando, ahora)), veces = vecesAlDia(r.cuando)
+  return { ok: true, cuando, frase: `Se hará ${cuando}, con esfuerzo ${minuscula(NOMBRE_NIVEL[esfuerzoProgramado(esfuerzo)])}${veces ? `: ${veces}` : ''}.` }
 }
 
 /** `motor`: la IA elegida; sin ella (Automático), la que tenga sitio cada vez que toque. */
