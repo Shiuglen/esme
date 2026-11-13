@@ -38,6 +38,8 @@ import { VENTANA, ventanaDe, visiblesDe } from './ventana'
 import type { ResultadoParlamento, Rol } from '../lib/bridge'
 import type { Relevo } from '../../main/taller/parlamento'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
+import { vocablo } from '../lib/vocabulario'
+import { nombreIA } from '../lib/nombre-ia'
 
 /** La puerta del parlamento: tres oficios se pasan el testigo, tú eliges qué motor lleva cada uno
  *  (pre-llenado con los que sí pueden). Los relevos entran a la fila como tareas reales y el
@@ -69,7 +71,7 @@ function ParlamentoPuerta({ oficios, candidatos, onArmar }: { oficios: Rol[]; ca
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 {a.valida
-                  ? <><ShieldCheck className="size-3.5 text-exito" strokeWidth={1.75} />Acta del comité, firmada por el taller</>
+                  ? <><ShieldCheck className="size-3.5 text-exito" strokeWidth={1.75} />Resumen de los pasos, firmado por Esme</>
                   : <><ShieldCheck className="size-3.5 text-peligro" strokeWidth={1.75} />El acta NO se mantiene: alguien tocó el diario</>}
               </span>
               <span className="font-mono text-[10.5px] text-texto-3">{new Date(a.emitido).toLocaleString()}</span>
@@ -89,9 +91,9 @@ function ParlamentoPuerta({ oficios, candidatos, onArmar }: { oficios: Rol[]; ca
             </p>
           </div>
         )}
-        {!a && cierre.acta && <p className="mt-1 text-texto-3">El acta quedó en el diario del taller (actas-parlamento.jsonl), sin par de firma a la vista.</p>}
+        {!a && cierre.acta && <p className="mt-1 text-texto-3">El resumen quedó guardado, pero sin la firma a la vista.</p>}
         <div className="mt-2">
-          <button type="button" disabled={armando} onClick={() => void armar()} title="El mismo comité vuelve a por el encargo con más información (lo anterior queda firmado en el diario)"
+          <button type="button" disabled={armando} onClick={() => void armar()} title="Los mismos pasos vuelven a por la tarea con más información (lo anterior queda firmado)"
             className="inline-flex h-7 items-center gap-1.5 rounded-full border border-linea px-3 text-[12px] text-texto-2 hover:bg-s2 hover:text-texto disabled:opacity-50">
             {armando ? <><LoaderCircle className="size-3.5 animate-spin" />Armando de nuevo…</> : 'Ronda de nuevo'}
           </button>
@@ -102,12 +104,12 @@ function ParlamentoPuerta({ oficios, candidatos, onArmar }: { oficios: Rol[]; ca
   }
   return (
     <div className="mt-2.5 rounded-2 border border-linea/60 bg-s1/40 p-2.5">
-      <p className="text-xs text-texto-3">O armar el parlamento: tres oficios se pasan el testigo y el último firma el veredicto.</p>
+      <p className="text-xs text-texto-3">O hacerlo por pasos: tres papeles se pasan el trabajo y el último firma el resultado.</p>
       <div className="mt-2 flex flex-col gap-1.5">
         {oficios.slice(0, 3).map((o, i) => (
           <label key={o.id} className="grid grid-cols-[88px_minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2 text-xs">
             <span className="text-texto-2">{o.nombre}</span>
-            <span className="truncate text-texto-3">relevo {i + 1}</span>
+            <span className="truncate text-texto-3">paso {i + 1}</span>
             <select value={elegidos[i] ?? ''} disabled={armando} onChange={(e) => setElegidos((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
               className="h-7 rounded-2 border border-linea bg-s2 px-2 text-[12.5px] text-texto">
               {unicos.map((c) => <option key={c.motor} value={c.motor}>{c.motorNombre}</option>)}
@@ -117,9 +119,9 @@ function ParlamentoPuerta({ oficios, candidatos, onArmar }: { oficios: Rol[]; ca
       </div>
       <button type="button" onClick={() => void armar()} disabled={armando || elegidos.some((m) => !m)}
         className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-acento px-3.5 text-[13px] font-medium text-sobre-acento disabled:opacity-50">
-        {armando ? 'Armando el comité…' : 'Armar el parlamento'}
+        {armando ? 'Preparando los pasos…' : 'Hacerlo por pasos'}
       </button>
-      {armando && <p className="mt-1.5 text-xs text-texto-3">Los relevos entran a la fila como tareas de arena «parlamento»: los ves en vivo.</p>}
+      {armando && <p className="mt-1.5 text-xs text-texto-3">Cada paso entra en la lista como una tarea más: los ves en vivo.</p>}
     </div>
   )
 }
@@ -133,11 +135,11 @@ export type Pestana = 'vivo' | 'revision' | 'previa' | 'traza' | 'arena'
 /** Lo que pasó y qué puedes hacer, cuando una tarea acaba en error. Tras una negativa, los que sí pueden (desde cero) y el
  *  parlamento; tras la cuota o la cuenta, si el relevo no siguió, a quién pasarle lo hecho (el relevo a mano). */
 export function TarjetaError({ t, login, onTerminal, pueden, comoSigue, onElegir, oficios, onParlamentar }: {
-  t: Pick<TareaTaller, 'estado' | 'error' | 'motorNombre' | 'relevoA'>; login: string; onTerminal(): void
+  t: Pick<TareaTaller, 'estado' | 'error' | 'motor' | 'modelo' | 'motorNombre' | 'relevoA'>; login: string; onTerminal(): void
   pueden?: Eleccion[]; comoSigue?: 'reencarnar' | 'relevar'; onElegir?(e: Eleccion): void
   oficios?: Rol[]; onParlamentar?(relevos: Relevo[]): Promise<ResultadoParlamento>
 }) {
-  const x = t.estado === 'error' && t.error ? explicarError(t.error, t.motorNombre, login) : null
+  const x = t.estado === 'error' && t.error ? explicarError(t.error, nombreIA(t), login) : null
   if (!x) return null
   const nota = notaDeError(x, t)
   return (
@@ -209,7 +211,7 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
           <div className="flex shrink-0 items-center gap-1">
             {enMarcha && <Accion icono={Square} texto="Parar" onClick={onParar} />}
             {t.copia && <Accion icono={FolderOpen} texto="Abrir la copia" onClick={onAbrir} />}
-            {t.estado === 'error' && <Accion icono={RefreshCcw} texto="Reencarna con otro motor" onClick={onReencarnar} />}
+            {t.estado === 'error' && <Accion icono={RefreshCcw} texto="Reintentar con otra IA" onClick={onReencarnar} />}
             <AnimatePresence mode="popLayout" initial={false}>
               {sePuedeDeshacerTurno && (confirmarTurno ? (
                 <motion.button key="turno-si" type="button" onClick={() => { setConfirmarTurno(false); void onDeshacerTurno() }} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }}
@@ -270,7 +272,7 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
           {(['vivo', 'revision', 'previa', 'traza', ...(arena && arena.tareas.length > 1 ? ['arena' as const] : [])] as Pestana[]).map((p) => (
             <button key={p} type="button" onClick={() => setPestana(p)} aria-current={pestana === p}
               className={cn('relative h-8 rounded-2 px-3 text-[13px] transition-colors', pestana === p ? 'text-texto' : 'text-texto-3 hover:text-texto-2')}>
-              {p === 'vivo' ? 'En vivo' : p === 'revision' ? 'Revisión' : p === 'previa' ? 'Vista previa' : p === 'traza' ? 'Desglose' : 'Arena'}
+              {vocablo(p === 'vivo' ? 'enVivo' : p === 'revision' ? 'cambios' : p === 'previa' ? 'vistaPrevia' : p === 'traza' ? 'tiempoYCoste' : 'comparar')}
               {p === 'arena' && arena && <span className="ml-1.5 rounded-full bg-s3 px-1.5 text-[11px] tabular-nums text-texto-2">{arena.tareas.length}</span>}
               {p === 'revision' && !!t.cambios?.ficheros && <span className="ml-1.5 rounded-full bg-s3 px-1.5 text-[11px] tabular-nums text-texto-2">{t.cambios.ficheros}</span>}
               {pestana === p && (
@@ -291,9 +293,9 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
 
       <Forja t={t} />
       {t.permiso && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} role="alertdialog" aria-label={`${t.motorNombre} pide permiso`}
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} role="alertdialog" aria-label={`${nombreIA(t)} pide permiso`}
           className="mx-4 mb-3 rounded-3 border border-atencion/50 bg-atencion-velo px-4 py-3">
-          <p className="text-xs text-atencion">{t.motorNombre} te pide permiso</p>
+          <p className="text-xs text-atencion">{nombreIA(t)} te pide permiso</p>
           <p className="mt-0.5 text-[14px] text-texto">{t.permiso.titulo || 'Una acción sin descripción'}</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             {opcionesDePermiso(t.permiso.opciones).map((o, i) => (
@@ -345,7 +347,7 @@ function EnVivo({ t, linea, onOlvidar }: { t: TareaTaller; linea: ItemLinea[] | 
           Ver los {ventana.desde} anteriores
         </button>
       )}
-      {linea.length === 0 && <p className="text-sm text-texto-3">{t.estado === 'preparando' ? 'Montando la copia aislada y despertando al motor…' : 'Todavía no hay nada.'}</p>}
+      {linea.length === 0 && <p className="text-sm text-texto-3">{t.estado === 'preparando' ? 'Preparando una copia de tu carpeta (tu original no se toca) y despertando a la IA…' : 'Todavía no hay nada.'}</p>}
       {visibles.map((i) => <Item key={i.clave} i={i} onOlvidar={onOlvidar} />)}
       {t.estado === 'trabajando' && linea.at(-1)?.tipo !== 'texto' && (
         <p className="flex items-center gap-2 text-xs text-texto-3"><LoaderCircle className="size-3.5 animate-spin" strokeWidth={1.75} />Trabajando</p>
@@ -475,14 +477,14 @@ export function Seguir({ t, onSeguir, onCorregir }: { t: TareaTaller; onSeguir(t
       <div className="vidrio aurora-foco flex items-end gap-2 rounded-4 border px-3.5 py-2.5">
         <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={1} disabled={bloqueado}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void enviar() } }}
-          placeholder={corrige ? `Corrige sin parar: ${t.motorNombre} sigue con tu cambio…` : enMarcha ? `${t.motorNombre} está trabajando…` : `Pídele algo más a ${t.motorNombre}…`}
+          placeholder={corrige ? `Corrige sin parar: ${nombreIA(t)} sigue con tu cambio…` : enMarcha ? `${nombreIA(t)} está trabajando…` : `Pídele algo más a ${nombreIA(t)}…`}
           className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-0.5 text-[14px] text-texto outline-none placeholder:text-texto-3 [field-sizing:content] disabled:cursor-not-allowed" />
         <button type="button" onClick={() => void enviar()} disabled={!texto.trim() || bloqueado} aria-label={corrige ? 'Corregir sin parar' : 'Enviar'}
           className="grid size-8 shrink-0 place-items-center rounded-full bg-acento text-sobre-acento transition-opacity disabled:opacity-30">
           <ArrowUp className="size-4" strokeWidth={2} />
         </button>
       </div>
-      {corrige && <p className="m-0 mt-1.5 px-1 text-[11.5px] text-texto-3">Tu corrección corta su turno y {t.motorNombre} sigue con ella en la misma sesión, sin perder lo hecho.</p>}
+      {corrige && <p className="m-0 mt-1.5 px-1 text-[11.5px] text-texto-3">Tu corrección corta su turno y {nombreIA(t)} sigue con ella en la misma sesión, sin perder lo hecho.</p>}
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { haceCuanto } from '../v1/asuntos'
 import { Estado } from './Estado'
 import { accionesDe, esperaDe, gasto, progresoDe } from './vista-proyecto'
 
-const BOTON = { traer: 'Traer a casa', reintentar: 'Reintentar', parar: 'Parar', taller: 'Abrir en el Taller', decir: 'Decirle algo' } as const
+const BOTON = { traer: 'Traer a casa', reintentar: 'Reintentar', parar: 'Parar', taller: 'Abrir en Tareas', decir: 'Decirle algo' } as const
 
 export function TarjetaHilo({ h, e, plan, ahora, motor, onAccion, onDecir, onTaller }: {
   h: Hilo; e: EstadoProyecto; plan: Plan; ahora: number; motor?: (id: string) => string

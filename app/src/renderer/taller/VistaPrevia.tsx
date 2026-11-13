@@ -9,6 +9,7 @@ import { limpiarElegido, pedidoSobre, type Elegido } from './inspector'
 import type { ItemLinea } from './linea'
 import { activa } from './vista'
 import { useMuelle } from '../tinta/movimiento'
+import { nombreIA } from '../lib/nombre-ia'
 
 const ANCHOS = { movil: 390, tableta: 820, escritorio: 0 } as const
 type Ancho = keyof typeof ANCHOS
@@ -104,7 +105,7 @@ export function VistaPrevia({ t, linea, onPedir }: { t: TareaTaller; linea: Item
               <div className="aurora-foco mt-2 flex items-center gap-2 rounded-3 border border-linea bg-s1/80 px-3 py-1.5">
                 <input value={cambio} onChange={(e) => setCambio(e.target.value)} autoFocus disabled={activa(t)}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void pedir() } }}
-                  placeholder={activa(t) ? `${t.motorNombre} está trabajando…` : '¿Qué cambio quieres aquí?'}
+                  placeholder={activa(t) ? `${nombreIA(t)} está trabajando…` : '¿Qué cambio quieres aquí?'}
                   className="min-w-0 flex-1 bg-transparent py-1 text-[13.5px] text-texto outline-none placeholder:text-texto-3" />
                 <button type="button" onClick={() => void pedir()} disabled={!cambio.trim() || activa(t)}
                   className="h-8 shrink-0 rounded-full bg-acento px-3.5 text-[12.5px] font-medium text-sobre-acento transition-opacity disabled:opacity-35">Pedírselo</button>

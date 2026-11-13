@@ -146,7 +146,7 @@ export function AdondeSeFue({ uso }: { uso: PesoDeUso | null }) {
           </Tabs.List>
 
           <Tabs.Content value="tareas" className={LISTA}>
-            {!tareas.length && <p className="col-span-full m-0 py-2 text-sm text-texto-3">Aún no hay tareas en este rango. Lo que encargues en el Taller saldrá aquí, con su peso turno a turno.</p>}
+            {!tareas.length && <p className="col-span-full m-0 py-2 text-sm text-texto-3">Aún no hay tareas en este rango. Las que empieces saldrán aquí, con su peso turno a turno.</p>}
             {tareas.map((f) => (
               <Collapsible key={f.tarea} open={abierta === f.tarea} onOpenChange={(o) => setAbierta(o ? f.tarea : null)} className={cn(FILA, 'rounded-2 px-2 py-1.5 data-[state=open]:bg-s2')}>
                 <CollapsibleTrigger className={cn(FILA, 'group cursor-pointer rounded-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-foco')}>

@@ -6,11 +6,11 @@ import type { EstadoMente } from './bridge'
 import { cifra } from './cifras'
 
 export const MENTE = {
-  conectando: { corto: 'despertando', titulo: 'Tu mente está despertando…', texto: 'Tarda unos segundos la primera vez.' },
+  conectando: { corto: 'cargando', titulo: 'La memoria se está cargando…', texto: 'Tarda unos segundos la primera vez.' },
   apagado: {
-    corto: 'mente apagada',
-    titulo: 'Tu mente no responde',
-    texto: 'Si no vuelve en un minuto, cierra Esme y ábrela de nuevo. Tus recuerdos siguen guardados en tu equipo.',
+    corto: 'sin conexión',
+    titulo: 'Memoria sin conexión',
+    texto: 'Si no vuelve en un minuto, cierra Esme y ábrela de nuevo. Tus recuerdos siguen guardados en tu ordenador.',
   },
 } as const
 

@@ -70,7 +70,7 @@ describe('la curva del Taller, contada', () => {
         { grupo: 'solas', tareas: 44, veredictos: 5, aciertos: 2, aciertosPorVeredicto: 0.4, tokensPorTarea: 250 },
       ],
     }))
-    expect(v.grupos.map((g) => g.titulo)).toEqual(['dos agentes en el mismo encargo', 'un agente solo'])
+    expect(v.grupos.map((g) => g.titulo)).toEqual(['dos agentes en la misma tarea', 'un agente solo'])
     expect(v.grupos[0]).toMatchObject({ tareas: 2, veredictos: 2, aciertos: 1, acierto: 0.5, tokens: 1000 })
     // sin veredictos, el acierto se dice que no se sabe (no se inventa un 0)
     const sin = vistaCurva(curva({ tareas: 3, porGrupo: [{ grupo: 'arena', tareas: 2, veredictos: 0, aciertos: 0, aciertosPorVeredicto: 0, tokensPorTarea: 10 }] }))

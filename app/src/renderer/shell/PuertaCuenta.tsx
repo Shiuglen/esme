@@ -92,7 +92,7 @@ export function TarjetaPuerta({ modo, tema, info, cuenta, abierto, error, ocupad
               Usa lo que ya tienes: la primera vez, la cuenta se crea al entrar. Con ella, Esme se actualiza sola y puedes contarnos lo que falla.
             </p>
             <p className="m-0 max-w-[44ch] text-[13.5px] leading-relaxed text-texto">
-              La cuenta solo sabe quién eres y qué equipos conectas. Tu mente y tu trabajo se quedan aquí.
+              La cuenta solo sabe quién eres y qué equipos conectas. Tu memoria y tu trabajo se quedan aquí.
             </p>
           </div>
           <div className="grid gap-2.5">

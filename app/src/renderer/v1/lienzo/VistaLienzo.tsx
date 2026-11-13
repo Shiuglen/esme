@@ -11,6 +11,7 @@ import { aCanvas, leerCanvas, TOPES } from './json-canvas'
 import { contenidasEn, deshacer, hacer, historia, rehacer, TOPE_ORDEN, type Conexion, type Historia, type Lienzo, type Pieza, type TipoPieza } from './modelo'
 import { enlacesDudosos } from './enlaces'
 import { sugerencias } from './sugerencias'
+import { nombreIA } from '../../lib/nombre-ia'
 
 export type PropsLienzo = {
   inicial: Lienzo
@@ -113,7 +114,7 @@ export function VistaLienzo(p: PropsLienzo) {
       else setEditando(ef.pieza.id)
     }
     if (ef?.tipo === 'lanzar') {
-      setAviso('Esme lo lleva al Taller')
+      setAviso('Esme lo lleva a Tareas')
       Promise.resolve(p.onLanzar?.(ef.encargo, ef.etiquetas)).then((tareaId) => { if (tareaId) actuar({ tipo: 'lanzado', conexion: ef.conexion, tareaId }) })
     }
     return undefined
@@ -229,7 +230,7 @@ export function VistaLienzo(p: PropsLienzo) {
   // como plantilla: primero, los enlaces que quien la instale no podría abrir (con su motivo y su arreglo)
   const [revisando, setRevisando] = useState(false)
   const dudosos = useMemo(() => enlacesDudosos(l), [l])
-  const comoPlantilla = () => { if (dudosos.length) setRevisando(true); else { exportar('lienzo-de-partida.canvas'); setAviso('Exportado como lienzo de partida.') } }
+  const comoPlantilla = () => { if (dudosos.length) setRevisando(true); else { exportar('lienzo-de-partida.canvas'); setAviso('Exportada como pizarra de partida.') } }
   const importar = (f: File) => f.text().then((t) => {
     try {
       const r = leerCanvas(JSON.parse(t))
@@ -241,7 +242,7 @@ export function VistaLienzo(p: PropsLienzo) {
   return (
     <div className="relative h-full min-h-0 overflow-hidden bg-fondo text-texto">
       <style>{CSS}</style>
-      <div ref={caja} tabIndex={0} aria-label="Lienzo" role="application" data-fondo="1"
+      <div ref={caja} tabIndex={0} aria-label="Pizarra" role="application" data-fondo="1"
         className={`lz-fondo absolute inset-0 outline-none ${arrastre?.tipo === 'pan' ? 'cursor-grabbing' : ''}`}
         style={{ backgroundSize: `${paso * cam.zoom}px ${paso * cam.zoom}px`, backgroundPosition: `${-cam.x * cam.zoom}px ${-cam.y * cam.zoom}px`, touchAction: 'none' }}
         onPointerDown={alPulsarFondo} onPointerMove={alMover} onPointerUp={alSoltar} onPointerCancel={alSoltar} onWheel={alRueda}
@@ -365,7 +366,7 @@ export function VistaLienzo(p: PropsLienzo) {
         <BotonBarra disabled={!h.futuro.length} onClick={() => actuar({ tipo: 'rehacer' })} aria-label="Rehacer (Ctrl+Mayús+Z)">↷</BotonBarra>
         <span aria-hidden className="mx-1 h-5 w-px bg-linea" />
         <BotonBarra onClick={() => exportar()} title="Guardar tal cual como JSON Canvas (se abre en Obsidian)">Exportar</BotonBarra>
-        <BotonBarra onClick={comoPlantilla} title="Exportar como lienzo de partida de una plantilla (revisa antes los enlaces)">Como plantilla</BotonBarra>
+        <BotonBarra onClick={comoPlantilla} title="Exportar como pizarra de partida de un espacio (revisa antes los enlaces)">Como espacio</BotonBarra>
         <label className="cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] text-texto-2 hover:bg-s2">Abrir
           <input type="file" accept=".canvas,application/json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) importar(f); e.target.value = '' }} />
         </label>
@@ -375,7 +376,7 @@ export function VistaLienzo(p: PropsLienzo) {
         <div role="dialog" aria-modal="true" aria-labelledby="lz-revisar" className="absolute inset-0 z-20 grid place-items-center bg-fondo/70 p-4" onKeyDown={(e) => { if (e.key === 'Escape') setRevisando(false) }}>
           <div className="lz-aparece flex w-[520px] max-w-full flex-col gap-3 rounded-4 border border-linea bg-s1 p-5 shadow-flotante">
             <p id="lz-revisar" className="font-display text-[22px] leading-tight">{dudosos.length ? 'Antes de hacerlo plantilla, mira estos enlaces' : 'Los enlaces ya están bien'}</p>
-            <p className="text-[13px] text-texto-2">Quien instale la plantilla solo podrá abrir enlaces https de internet. Tu lienzo no cambia hasta que elijas.</p>
+            <p className="text-[13px] text-texto-2">Quien instale el espacio solo podrá abrir enlaces https de internet. Tu pizarra no cambia hasta que elijas.</p>
             <ul className="flex max-h-[50vh] flex-col gap-2 overflow-auto">
               {dudosos.map((d) => (
                 <li key={d.pieza} className="rounded-3 border border-linea bg-fondo p-3">
@@ -390,7 +391,7 @@ export function VistaLienzo(p: PropsLienzo) {
             <div className="flex justify-end gap-2">
               <button type="button" className="rounded-full border border-linea px-3.5 py-1.5 text-[13px] text-texto-2" onClick={() => setRevisando(false)}>Ahora no</button>
               <button type="button" disabled={dudosos.length > 0} className="rounded-full bg-acento px-3.5 py-1.5 text-[13px] font-medium text-sobre-acento disabled:opacity-40"
-                onClick={() => { exportar('lienzo-de-partida.canvas'); setRevisando(false); setAviso('Exportado como lienzo de partida.') }}>Exportar como plantilla</button>
+                onClick={() => { exportar('lienzo-de-partida.canvas'); setRevisando(false); setAviso('Exportada como pizarra de partida.') }}>Exportar como espacio</button>
             </div>
           </div>
         </div>)}
@@ -442,7 +443,7 @@ function Contenido({ x, tarea }: { x: Pieza; tarea?: TareaTaller }) {
     <div className="flex h-full flex-col justify-center gap-1.5 px-4">
       <span className="flex items-center gap-1.5 text-[12px]" style={{ color: est?.color ?? 'var(--texto-3)' }}>
         <span aria-hidden className={`size-2 rounded-full ${est?.vivo ? 'lz-respira' : ''}`} style={{ background: est?.color ?? 'var(--texto-3)' }} />
-        {est ? `${est.nombre} · ${tarea!.motorNombre}` : 'Tarea por encargar'}
+        {est ? `${est.nombre} · ${nombreIA(tarea!)}` : 'Tarea por empezar'}
       </span>
       <span className="line-clamp-2 text-[14px] font-medium">{tarea?.titulo ?? x.texto ?? 'Sin título'}</span>
     </div>)
@@ -484,7 +485,7 @@ function Inspector({ c, actuar, tarea, cerrar, onAbrirTarea }: { c: Conexion; ac
       </label>
       {est && (
         <button type="button" className="flex items-center gap-2 text-left text-[13px]" style={{ color: est.color }} onClick={() => tarea && onAbrirTarea?.(tarea.id)}>
-          <span aria-hidden className={`size-2 rounded-full ${est.vivo ? 'lz-respira' : ''}`} style={{ background: est.color }} />{est.nombre} · {tarea!.motorNombre} — abrir
+          <span aria-hidden className={`size-2 rounded-full ${est.vivo ? 'lz-respira' : ''}`} style={{ background: est.color }} />{est.nombre} · {nombreIA(tarea!)} — abrir
         </button>)}
       <div className="flex gap-2">
         <button type="button" disabled={!orden.trim()} className="rounded-full bg-acento px-3.5 py-1.5 text-[13px] font-medium text-sobre-acento disabled:opacity-40"

@@ -20,7 +20,7 @@ export const MAX_SECCIONES = 12, MAX_ORDENES = 40, MAX_LARGO = 32
 /** El oficio de Esme cuando la plantilla no trae el suyo. */
 export const OFICIO_ESME: Oficio = {
   secciones: [{ id: 'hoy', nombre: 'Hoy' }, { id: 'proyectos', nombre: 'Proyectos', vista: 'esme.proyectos' }, { id: 'tareas', nombre: 'Tareas', vista: 'esme.tareas' },
-    { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }, { id: 'terminal', nombre: 'Terminal', vista: 'esme.terminal' }],
+    { id: 'memoria', nombre: 'Memoria', vista: 'esme.memoria' }],   // la terminal, solo con el laboratorio (funciones-lab.ts)
   ordenes: [],
 }
 

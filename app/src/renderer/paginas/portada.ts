@@ -20,8 +20,8 @@ export function hace(ms: number): string {
 }
 
 export function historiaMente({ recuerdos, temas, ultimo, grafito }: { recuerdos: number; temas: number; ultimo?: number; grafito: number }, ahora: number): string {
-  if (!recuerdos) return 'Tu mente está en blanco. Empieza dándole tus notas desde Memoria.'
-  const partes = [`Tu mente guarda ${n(recuerdos)} ${plural(recuerdos, 'recuerdo', 'recuerdos')} en ${n(temas)} ${plural(temas, 'tema', 'temas')}.`]
+  if (!recuerdos) return 'Tu memoria está en blanco. Empieza añadiendo tus notas desde Memoria.'
+  const partes = [`Tu memoria guarda ${n(recuerdos)} ${plural(recuerdos, 'recuerdo', 'recuerdos')} en ${n(temas)} ${plural(temas, 'tema', 'temas')}.`]
   if (ultimo !== undefined) partes.push(`El último llegó ${hace(ahora - ultimo)}.`)
   if (grafito) partes.push(grafito === 1 ? '1 sigue en grafito: lo dijo una IA y aún no lo has confirmado.' : `${n(grafito)} siguen en grafito: los dijo una IA y aún no los has confirmado.`)
   return partes.join(' ')

@@ -100,7 +100,7 @@ function Forjar() {
     const r = await bridge.forja.encargar(necesidad)
     setEnviando(false)
     if (!r.ok) { toast.error(r.error); return }
-    toast.success(`${r.agente} está forjando «${r.herramienta}»`, { description: 'Cuando termine, revísala en el Taller y pulsa «Instalar como herramienta».' })
+    toast.success(`${r.agente} está creando «${r.herramienta}»`, { description: 'Cuando termine, revísala en Tareas y pulsa «Instalar como herramienta».' })
     setNecesidad('')
   }
   return (
@@ -119,7 +119,7 @@ function Tipo({ f }: { f: Ficha }) {
   const remota = f.conexion.tipo === 'remoto', forjada = f.conexion.tipo === 'forjada'
   if (forjada) return <span title="Forjada por Esme: la fabricó tu equipo y la aprobaste tú" className="grid size-9 shrink-0 place-items-center rounded-3 bg-acento/15 text-acento"><Hammer className="size-4" strokeWidth={1.75} /></span>
   return (
-    <span title={remota ? 'Remota: se usa por internet, no ejecuta nada en tu equipo' : `Local: se ejecuta en tu equipo (${f.conexion.tipo === 'npm' ? 'npx' : 'uvx'})`}
+    <span title={remota ? 'Remota: se usa por internet, no ejecuta nada en tu ordenador' : `Local: se ejecuta en tu ordenador (${f.conexion.tipo === 'npm' ? 'npx' : 'uvx'})`}
       className="grid size-9 shrink-0 place-items-center rounded-3 bg-s2 text-texto-2">{remota ? <Cloud className="size-4" strokeWidth={1.75} /> : <Laptop className="size-4" strokeWidth={1.75} />}</span>
   )
 }
@@ -156,7 +156,7 @@ function Tarjeta({ f, conectada, abierta, onAbrir, onConectada }: { f: Ficha; co
         {abierta && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="grid gap-2.5 overflow-hidden">
             <p className="m-0 rounded-2 bg-[color-mix(in_oklab,var(--atencion)_10%,transparent)] px-3 py-2 text-[12px] leading-5 text-texto-2">
-              {f.conexion.tipo === 'remoto' ? 'Remota: lo que Esme le pida viaja a su servidor.' : 'Local: se descarga y se ejecuta en tu equipo.'} Esme no la ha revisado: conéctala si confías en quien la publica. Cada acción te pedirá permiso.
+              {f.conexion.tipo === 'remoto' ? 'Remota: lo que Esme le pida viaja a su servidor.' : 'Local: se descarga y se ejecuta en tu ordenador.'} Esme no la ha revisado: conéctala si confías en quien la publica. Cada acción te pedirá permiso.
             </p>
             {f.variables.map((v) => (
               <label key={v.nombre} className="grid gap-1 text-[12px] text-texto-2">

@@ -176,7 +176,7 @@ function registerIpc() {
     const a = AGENTES.find((x) => x.id === id)
     if (!a || typeof conectada !== 'boolean') return { ok: false, error: 'Datos no válidos.' }
     // la entrada «esme» de tus otras IAs es la de tu mente de verdad: la de pruebas de Esme Dev no la pisa
-    if (EDICION.id === 'esme-dev') return { ok: false, error: 'Esme Dev tiene una mente de pruebas: tus otras IAs siguen con la de tu Esme.' }
+    if (EDICION.id === 'esme-dev') return { ok: false, error: 'Esme Dev tiene una memoria de pruebas: tus otras IAs siguen con la de tu Esme.' }
     if (conectada && !brain.info) return { ok: false, error: 'Tu mente aún no está despierta: espera unos segundos.' }
     try { if (conectada) conectarMente(a, homedir(), configMcp(brain.info!).url, tokenMente()); else desconectarMente(a, homedir()); return { ok: true } }
     catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } }

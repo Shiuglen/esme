@@ -19,7 +19,7 @@ export const PIEZAS = {
   trabajo: { nombre: 'Mientras Esme trabaja', variantes: [
     { id: 'electrico', nombre: 'Borde eléctrico' }, { id: 'estrella', nombre: 'Estrella que orbita' }, { id: 'brillo', nombre: 'Brillo suave' }, { id: 'nada', nombre: 'Nada' },
   ] },
-  equipo: { nombre: 'Tu equipo en el Taller', variantes: [
+  equipo: { nombre: 'Tus agentes en Tareas', variantes: [
     { id: 'caras', nombre: 'Caras' }, { id: 'aparatos', nombre: 'Aparatos (lámina técnica)' },
   ] },
 } as const
