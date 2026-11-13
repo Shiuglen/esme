@@ -22,6 +22,7 @@ import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, 
 import { hayComprobacion } from './comprobable'
 import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
 import { conLasDeAntes, leerResultados, resultadoDe, vaAlLibro, type Resultado } from './resultados'
+import { contrastar, type Contraste, type PlanVuelo } from './plan-vuelo'
 import { correrComprobacion, ordenParaRecomprobar, trasRecomprobar } from './recomprobar'
 import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
 import type { Lectura } from '../conexiones/ventanas'
@@ -76,6 +77,8 @@ export type Tarea = {
   recibo?: Recibo   // el recibo de su último turno (recibo.ts): verificado, falla o sin pruebas, por lo que se vio y no por lo que dijo
   trabajoMs?: number   // lo que lleva trabajando de verdad: la suma de sus turnos (el libro de resultados, resultados.ts)
   subidas?: number     // los peldaños que subió la escalera porque la comprobación falló
+  plan?: PlanVuelo     // el plan de vuelo con que empezó (plan-vuelo.ts): quién, cuánto tarda, cuánto cuesta, cómo se comprueba
+  contraste?: Contraste   // ese plan frente a lo que pasó, al acabar su primer encargo
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -330,7 +333,7 @@ export class Taller {
     return previas ?? []
   }
 
-  crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[] }): Tarea {
+  crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[]; plan?: PlanVuelo }): Tarea {
     let id = nuevoId()
     while (this.registros.has(id)) id = nuevoId()
     const titulo = tituloDe(p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '')
@@ -341,6 +344,7 @@ export class Taller {
       estado: 'preparando', copia: null, inicio: this.ahora(), turnos: 0, herramientas: 0, cambios: null,
       uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: new Array(CUBOS).fill(0), actividadMs: 0, opciones: [], modelo: null,
       acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}), ...(p.relevoDe ? { relevoDe: p.relevoDe } : {}),
+      ...(p.plan ? { plan: p.plan } : {}),
       esquema: ESQUEMA_TAREAS }
     const etiquetas = normalizarEtiquetas(p.etiquetas)
     if (etiquetas.length) tarea.etiquetas = etiquetas
@@ -1167,8 +1171,23 @@ export class Taller {
   private anotarResultado(r: Registro): void {
     const t = r.tarea
     if (t.turnos <= 0 || !vaAlLibro(t) || !(t.estado === 'lista' || t.estado === 'error' || t.estado === 'parada')) return
+    // el plan rinde cuentas una vez, con su primer encargo: lo que pidas después ya no es lo que se planeó
+    if (t.plan && !t.contraste) t.contraste = contrastar(t.plan, resultadoDe(t, this.ahora()))
     try { mkdirSync(this.dir, { recursive: true }); appendFileSync(join(this.dir, 'resultados.jsonl'), JSON.stringify(resultadoDe(t, this.ahora())) + '\n') } catch { /* el disco no para nada */ }
   }
+
+  /** El plan de vuelo de una tarea que se creó sin él: se calcula aparte y llega enseguida. Solo antes de que acabe su
+   *  primer turno; después ya no sería un plan. */
+  adjuntarPlan(id: string, plan: PlanVuelo): boolean {
+    const r = this.registros.get(id)
+    if (!r || r.tarea.plan || r.tarea.turnos > 0 || r.descartada) return false
+    r.tarea.plan = plan
+    this.cambio(r, true)
+    return true
+  }
+
+  /** Lo que cada peldaño de la escalera lleva demostrado (escalera.json), para el plan de vuelo. */
+  historialEscalera(): Historial { return this.leerHistorial() }
 
   lista(): Tarea[] {
     return [...this.registros.values()].map((r) => instantanea(r.tarea)).sort((a, b) => b.inicio - a.inicio)

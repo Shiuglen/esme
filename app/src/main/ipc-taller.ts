@@ -15,10 +15,14 @@ import { credencialesDe } from './motores/credenciales'
 import { instaladosNpm, lanzarRegistro, paqueteDe, type GlobalesNpm } from './motores/registro-lanzar'
 import { guardarEntrada, leerEntradas } from './motores/entrada'
 import { actualizar, versionDe } from './motores/actualizar'
-import { abrirSesionMotor, probarCuentaMotor } from './motores/claude-cli'
+import { abrirSesionMotor, esClaudeCli, probarCuentaMotor } from './motores/claude-cli'
 import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig, probarCuenta, type EstadoCuenta } from './motores/sesion-acp'
 import { anotarConsumo, catalogoProveedores, precioDe } from './ipc-proveedores'
 import { curvaCosteDe } from './taller/curva-coste'
+import { comoComprobar } from './taller/comprobable'
+import { planDeVuelo, type PlanVuelo } from './taller/plan-vuelo'
+import { SUSCRIPCION } from './taller/suscripcion'
+import { randomUUID } from 'node:crypto'
 import { makeModel, PROVIDERS, type ProviderId } from './providers'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
@@ -92,6 +96,7 @@ export async function encargarDesdeChat(encargo: string, agente?: string, etique
   const motor = await elegirMotor(id)
   if ('error' in motor) throw new Error(motor.error)
   const t = taller.crear({ motor, carpeta, texto: encargo, ...(etiquetas?.length ? { etiquetas } : {}) })
+  planearDespues(t.id, { texto: encargo, carpeta, motor: id, ...(agente ? {} : { elegidoPorTi: false }) })
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
 }
 /** Tus agentes de este equipo, para hablar con ellos en la conversación (src/main/router/cerebro.ts). */
@@ -203,6 +208,52 @@ async function sondear(motor: MotorElegido): Promise<OpcionConfig[]> {
     await rm(cwd, { recursive: true, force: true })
   }
   return opciones
+}
+
+/** Los modelos que anuncia un motor, como los ve el chip: Esme, los de tus proveedores; los demás, lo que dijeron al
+ *  sondearlos, con memoria. `sondear: false` no abre otro proceso del motor (Claude Code no abre ninguno para decirlo). */
+async function opcionesDe(motorId: string, o: { sondear: boolean } = { sondear: true }): Promise<OpcionConfig[]> {
+  if (motorId === ESME.id) { const valores = await modelosDeEsme(); return valores.length ? [{ id: 'model', nombre: 'Modelo', actual: valores[0].id, valores }] : [] }
+  const previo = cacheOpciones.get(motorId)
+  if (previo) return previo
+  const motor = await elegirMotor(motorId)
+  if ('error' in motor || (!o.sondear && !esClaudeCli(motor.comando, motor.args))) return []
+  try {
+    const opciones = await sondear(motor)
+    if (opciones.length) cacheOpciones.set(motorId, opciones)
+    return opciones
+  } catch { return [] }
+}
+
+// El plan de vuelo (taller/plan-vuelo.ts), con las mismas piezas que deciden: el reparto elige el proveedor, la escalera el
+// modelo, el libro de resultados da las medidas y la carpeta dice cómo se comprobaría. Los planes que da Esme se recuerdan
+// un rato para que `crear` los acepte por su id: la ventana nunca escribe un plan.
+const planesRecientes = new Map<string, { plan: PlanVuelo; texto: string; carpeta: string | null; config?: Record<string, string> }>()
+const MAX_PLANES = 50
+const precioDeTarea = (motor: string, modelo: string | null) => precioDe(motor, modelo ?? '')
+export async function planear(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; elegidoPorTi?: boolean }, o: { sondear: boolean } = { sondear: true }): Promise<PlanVuelo | { error: string }> {
+  if (!taller) return { error: 'Las tareas aún se están cargando.' }
+  const t = taller
+  const auto = p.motor === undefined || p.elegidoPorTi === undefined ? await agentePreferido() : null
+  const id = p.motor ?? auto
+  if (!id) return { error: SIN_MOTOR_TALLER }
+  const elegido = p.elegidoPorTi ?? (p.motor !== undefined && p.motor !== auto)
+  const m = (await motoresTaller()).find((x) => x.id === id)
+  if (!m) return { error: 'Agente no válido.' }
+  if (!m.instalado) return { error: `«${m.nombre}» no está instalado en este equipo.` }
+  const [opciones, comprobar, resultados] = await Promise.all([
+    opcionesDe(id, o), p.carpeta ? comoComprobar(p.carpeta).catch(() => null) : Promise.resolve(null), t.resultados()])
+  const plan = planDeVuelo({ id: randomUUID(), ahora: Date.now(), texto: p.texto, motor: { id, nombre: m.nombre },
+    porqueMotor: elegido ? 'Lo elegiste tú.' : SUSCRIPCION.has(id) ? 'Va a tu suscripción, que ya está pagada.' : 'Es el que mejor te ha trabajado de los que tienes.',
+    ...(p.config ? { config: p.config } : {}), opcionModelo: opciones.find((x) => x.id === 'model'), comprobar,
+    historial: t.historialEscalera(), resultados, precio: precioDeTarea })
+  planesRecientes.set(plan.id, { plan, texto: p.texto, carpeta: p.carpeta, ...(p.config ? { config: p.config } : {}) })
+  for (const k of planesRecientes.keys()) { if (planesRecientes.size <= MAX_PLANES) break; planesRecientes.delete(k) }
+  return plan
+}
+/** Una tarea que empezó sin plan lo recibe en segundo plano, si llega antes de que acabe su primer turno. Nunca la frena. */
+function planearDespues(id: string, p: Parameters<typeof planear>[0]) {
+  void planear(p, { sondear: false }).then((plan) => { if (!('error' in plan)) taller?.adjuntarPlan(id, plan) }, () => {})
 }
 
 const emitir = (canal: string, dato: unknown) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(canal, dato) }
@@ -481,13 +532,24 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   }))
   ipcMain.handle('taller:lista', () => t.lista())
   ipcMain.handle('taller:eventos', async (_e, id: unknown) => (idValido(id) ? t.eventos(id).catch(() => []) : []))
-  ipcMain.handle('taller:crear', async (_e, p: { motor?: unknown; carpeta?: unknown; texto?: unknown; config?: unknown; arena?: unknown; acceso?: unknown; rol?: unknown; objetivo?: unknown; origen?: unknown; etiquetas?: unknown } | null) => {
+  ipcMain.handle('taller:crear', async (_e, p: { motor?: unknown; carpeta?: unknown; texto?: unknown; config?: unknown; arena?: unknown; acceso?: unknown; rol?: unknown; objetivo?: unknown; origen?: unknown; etiquetas?: unknown; plan?: unknown } | null) => {
     const config = p ? configValida(p.config) : undefined
     if (!p || config === null || (p.etiquetas !== undefined && !etiquetasValidas(p.etiquetas)) || (p.arena !== undefined && !idValido(p.arena)) || !textoValido(p.texto) || !(p.carpeta === null || (typeof p.carpeta === 'string' && p.carpeta.length > 0)) || (p.origen !== undefined && !textoCorto(p.origen))) return entrada
     const motor = await elegirMotor(p.motor)
     if ('error' in motor) return { ok: false, error: motor.error }
     const rol = rolValido(p.rol) ? t.roles().find((r) => r.id === p.rol) ?? null : null
-    try { return { ok: true, tarea: t.crear({ motor, carpeta: p.carpeta, texto: p.texto, config, ...(typeof p.arena === 'string' ? { arena: p.arena } : {}), ...(accesoValido(p.acceso) ? { acceso: p.acceso } : {}), ...(rol ? { rol } : {}), ...(typeof p.objetivo === 'string' && p.objetivo ? { objetivo: p.objetivo } : {}), ...(typeof p.origen === 'string' && p.origen ? { origen: p.origen } : {}), ...(etiquetasValidas(p.etiquetas) ? { etiquetas: p.etiquetas } : {}) }) } } catch (e) { return { ok: false, error: mensaje(e) } }
+    // el plan que viste (si lo dio Esme para este mismo proveedor); si no, se hace solo, sin frenar la tarea. Las de una
+    // arena o un oficio no lo llevan: su plan es el del conjunto.
+    const solo = typeof p.arena !== 'string' && !rol
+    const visto = solo && typeof p.plan === 'string' ? planesRecientes.get(p.plan) : undefined
+    const mismo = !!visto && visto.texto === p.texto && visto.carpeta === p.carpeta && visto.plan.quien.motor === motor.id
+      && visto.config?.model === config?.model && visto.config?.escalera === config?.escalera
+    const plan = mismo ? visto.plan : undefined
+    if (plan) planesRecientes.delete(plan.id)
+    let tarea
+    try { tarea = t.crear({ motor, carpeta: p.carpeta, texto: p.texto, config, ...(plan ? { plan } : {}), ...(typeof p.arena === 'string' ? { arena: p.arena } : {}), ...(accesoValido(p.acceso) ? { acceso: p.acceso } : {}), ...(rol ? { rol } : {}), ...(typeof p.objetivo === 'string' && p.objetivo ? { objetivo: p.objetivo } : {}), ...(typeof p.origen === 'string' && p.origen ? { origen: p.origen } : {}), ...(etiquetasValidas(p.etiquetas) ? { etiquetas: p.etiquetas } : {}) }) } catch (e) { return { ok: false, error: mensaje(e) } }
+    if (solo && !plan) planearDespues(tarea.id, { texto: p.texto, carpeta: p.carpeta, motor: motor.id, ...(config ? { config } : {}) })
+    return { ok: true, tarea }
   })
   ipcMain.handle('taller:roles', () => t.roles())
   // Las etiquetas propias de una tarea: las cambias tú (desde su documento); las secciones del oficio filtran por ellas.
@@ -515,19 +577,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:descartar', (_e, id: unknown) => (idValido(id) ? accion(() => { cerrarVista(id); return t.descartar(id) }) : entrada))
   ipcMain.handle('taller:configurar', (_e, id: unknown, opcion: unknown, valor: unknown) =>
     (idValido(id) && textoCorto(opcion) && textoCorto(valor) ? accion(() => t.configurar(id, opcion, valor)) : entrada))
-  ipcMain.handle('taller:opcionesMotor', async (_e, motorId: unknown): Promise<OpcionConfig[]> => {
-    if (typeof motorId !== 'string') return []
-    if (motorId === ESME.id) { const valores = await modelosDeEsme(); return valores.length ? [{ id: 'model', nombre: 'Modelo', actual: valores[0].id, valores }] : [] }
-    const previo = cacheOpciones.get(motorId)
-    if (previo) return previo
-    const motor = await elegirMotor(motorId)
-    if ('error' in motor) return []
-    try {
-      const o = await sondear(motor)
-      if (o.length) cacheOpciones.set(motorId, o)
-      return o
-    } catch { return [] }
-  })
+  ipcMain.handle('taller:opcionesMotor', (_e, motorId: unknown): Promise<OpcionConfig[]> => (typeof motorId === 'string' ? opcionesDe(motorId) : Promise.resolve([])))
   ipcMain.handle('taller:aplicar', (_e, id: unknown, forzar: unknown) => (idValido(id) ? t.aplicar(id, { forzar: forzar === true }) : entrada))
   // El consejo antes de aplicar: otros motores revisan el diff en paralelo; un bloqueo manda (taller.ts → consejo).
   ipcMain.handle('taller:consejo', (_e, id: unknown) => (idValido(id) ? t.consejo(id) : entrada))
@@ -567,6 +617,17 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   // El libro de resultados y la curva que baja (taller/resultados.ts, taller/curva-coste.ts): lo que rindió cada tarea, y
   // lo que cuesta cada resultado comprobado por tipo de tarea a lo largo del tiempo. Sin el coste del motor, el del catálogo.
   ipcMain.handle('taller:resultados', () => t.resultados())
+  // El plan de vuelo antes de encargar: quién la hará, cuánto tardará y costará, y cómo se comprobará. Su id va luego en
+  // `crear` (plan), y al acabar la tarea su recibo lo contrasta con lo que pasó (taller.ts → contraste).
+  ipcMain.handle('taller:planDeVuelo', async (_e, p: { texto?: unknown; carpeta?: unknown; motor?: unknown; config?: unknown } | null) => {
+    const config = p ? configValida(p.config) : undefined
+    if (!p || config === null || !textoValido(p.texto) || !(p.carpeta === null || p.carpeta === undefined || (typeof p.carpeta === 'string' && p.carpeta.length > 0))
+      || (p.motor !== undefined && p.motor !== null && !(typeof p.motor === 'string' && MOTOR.test(p.motor)))) return entrada
+    try {
+      const plan = await planear({ texto: p.texto, carpeta: typeof p.carpeta === 'string' ? p.carpeta : null, ...(typeof p.motor === 'string' ? { motor: p.motor } : {}), ...(config ? { config } : {}) })
+      return 'error' in plan ? { ok: false, error: plan.error } : { ok: true, plan }
+    } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
   ipcMain.handle('taller:curvaCoste', async () => curvaCosteDe(await t.resultados(), { ahora: Date.now(), precio: (motor, modelo) => precioDe(motor, modelo ?? '') }))
   ipcMain.handle('taller:responder', (_e, id: unknown, opcion: unknown) => {
     if (!idValido(id) || typeof opcion !== 'string' || opcion.length === 0 || opcion.length > 200) return entrada
