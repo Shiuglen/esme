@@ -51,4 +51,26 @@ describe('lo que aprendió', () => {
     expect(documentoDe([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }]))
       .toEqual([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }])
   })
+  it('si la tarea siguió en una conversación nueva, se dice en su fila, con su porqué (y allí va su interruptor)', () => {
+    expect(documentoDe([{ tipo: 'relevo-contexto', clave: 'r', texto: 'Conversación nueva con una nota: llevabas 3 h sin tocar esta tarea.' }]))
+      .toEqual([{ tipo: 'relevo', clave: 'r', texto: 'Conversación nueva con una nota: llevabas 3 h sin tocar esta tarea.' }])
+  })
+  it('si el turno lo hizo otro proveedor, sale en la misma fila pero con el interruptor del proveedor', () => {
+    expect(documentoDe([{ tipo: 'relevo-proveedor', clave: 'p', texto: 'Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 %.' }]))
+      .toEqual([{ tipo: 'relevo', clave: 'p', texto: 'Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 %.', de: 'proveedor' }])
+  })
+})
+
+describe('la escalera y el recibo en la conversación', () => {
+  it('el recibo que dice algo sale en su línea; el de un escrito o sin cambios, no', () => {
+    expect(documentoDe([
+      { tipo: 'escalera', clave: 'e', accion: 'empezar', texto: 'Empiezo con Haiku.' },
+      { tipo: 'recibo', clave: 'r1', estado: 'falla', texto: 'Su última comprobación falló: «npm test».' },
+      { tipo: 'recibo', clave: 'r2', estado: 'texto', texto: 'Cambió 1 fichero de texto.' },
+      { tipo: 'recibo', clave: 'r3', estado: 'sin-cambios', texto: 'No cambió ningún fichero.' },
+    ])).toEqual([
+      { tipo: 'escalera', clave: 'e', accion: 'empezar', texto: 'Empiezo con Haiku.' },
+      { tipo: 'recibo', clave: 'r1', estado: 'falla', texto: 'Su última comprobación falló: «npm test».' },
+    ])
+  })
 })
