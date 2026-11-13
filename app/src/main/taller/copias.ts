@@ -59,6 +59,11 @@ export const adondeSeLleva = (c: Copia): string | null => c.repo ?? c.destino ??
 const PESADAS = ['node_modules', '.venv', 'venv', '__pycache__', '.next', '.nuxt', '.turbo', '.parcel-cache']
 const FUERA_PATHSPEC = [...PESADAS.map((d) => `:(exclude,glob)**/${d}/**`), ':(exclude,glob)**/.env', ':(exclude,glob)**/.env.*']
 const FUERA_EXCLUDE = [...PESADAS.map((d) => `${d}/`), '.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', ''].join('\n')
+// Lo que las herramientas del agente dejan en la carpeta donde trabaja y que no es trabajo: no cuenta en la revisión ni
+// viaja a la carpeta de la persona al aplicar (8-nov: los hooks externos escribían .hooks-local/ en cada tarea, y aplicar
+// lo metía en su proyecto). Aider deja su historial junto al repo. Se compara con la base: si ya era de la persona, no
+// se toca; solo deja de contar lo que la tarea añadió o cambió ahí.
+export const RESTOS_DEL_AGENTE = [':(glob)**/.hooks-local/**', ':(glob)**/.aider.chat.history.md', ':(glob)**/.aider.input.history', ':(glob)**/.aider.tags.cache.v*/**']
 const TOPES_CARPETA: Topes = { ficheros: 20_000, bytes: 500 * 1024 * 1024 }
 const TOPES_SUELTOS: Topes = { ficheros: 20_000, bytes: 200 * 1024 * 1024 }
 const IDENTIDAD_ENV = { GIT_AUTHOR_NAME: 'Esme', GIT_AUTHOR_EMAIL: 'esme@localhost', GIT_COMMITTER_NAME: 'Esme', GIT_COMMITTER_EMAIL: 'esme@localhost' }
@@ -211,6 +216,8 @@ async function conIndiceTemporal(c: Copia, git: Git, pedir: string[]): Promise<s
   try {
     await git(['read-tree', 'HEAD'], { cwd: c.ruta, env })
     await git(['add', '-A'], { cwd: c.ruta, env })
+    // los restos del agente vuelven a como estaban en la base (aunque un punto de turno se los llevara a la rama)
+    await git(['reset', '-q', c.base, '--', ...RESTOS_DEL_AGENTE], { cwd: c.ruta, env })
     return await git(pedir, { cwd: c.ruta, env })
   } finally { await rm(dir, { recursive: true, force: true }) }
 }

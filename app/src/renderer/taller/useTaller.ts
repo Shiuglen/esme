@@ -140,6 +140,8 @@ export function useTaller() {
       return r.tarea.id
     },
     etiquetar: async (id: string, etiquetas: string[]) => hecho(await bridge.taller.etiquetar(id, etiquetas)),
+    // El Deshacer de «Aprendí: …»: la línea de la tarea lo cuenta al llegar el evento «olvidado».
+    olvidarAprendido: async (id: string, memoria: string) => hecho(await bridge.taller.olvidarAprendido(id, memoria), 'Olvidado: ya no está en tu memoria.'),
     seguir: async (id: string, texto: string) => hecho(await bridge.taller.seguir(id, texto)),
     corregir: async (id: string, texto: string) => hecho(await bridge.taller.corregir(id, texto)),
     // El relevo a mano: lo hecho pasa al motor que elegiste; devuelve la tarea nueva para abrirla.
@@ -157,7 +159,9 @@ export function useTaller() {
     aplicar: async (id: string, deshacer: () => void, forzar = false) => {
       const r = await bridge.taller.aplicar(id, forzar)
       if (!r.ok) { toast.error(r.error, r.ficheros?.length ? { description: r.ficheros.slice(0, 6).join(', ') + (r.ficheros.length > 6 ? '…' : '') } : undefined); return false }
-      toast(`${r.ficheros} ${r.ficheros === 1 ? 'fichero aplicado' : 'ficheros aplicados'} a tu carpeta`, { description: 'Quedan como cambios sin commitear.', action: { label: 'Deshacer', onClick: deshacer } })
+      // «sin commitear» solo dice algo en un repositorio; en una carpeta cualquiera, lo que importa es que se puede deshacer
+      const repo = tareas.find((x) => x.id === id)?.copia?.repo
+      toast(`${r.ficheros} ${r.ficheros === 1 ? 'fichero aplicado' : 'ficheros aplicados'} a tu carpeta`, { description: repo ? 'Quedan como cambios sin commitear.' : 'Si no era esto, Deshacer la deja como estaba.', action: { label: 'Deshacer', onClick: deshacer } })
       return true
     },
     // El consejo antes de aplicar: tarda lo que tarden los revisores; su decisión queda en la tarea (t.consejo).

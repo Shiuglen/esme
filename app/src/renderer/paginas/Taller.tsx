@@ -292,7 +292,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
                     onGuardarRama: () => tl.guardarRama(t.id), onExportar: () => tl.exportar(t.id), onAbrir: () => tl.abrir(t.id),
                     onVolverTurno: (sha, n) => tl.deshacerTurno(t.id, sha, n) }} onSeguir={(q) => tl.seguir(t.id, q)} onCorregir={(q) => tl.corregir(t.id, q)} onResponder={(o) => tl.responder(t.id, o)}
                   onParar={() => void tl.parar(t.id)} onDescartar={() => void tl.descartar(t.id)} onAbrir={() => tl.abrir(t.id)} onReencarnar={() => void reincarna(t)}
-                  onDeshacerTurno={() => tl.deshacerUltimoTurno(t.id)}
+                  onDeshacerTurno={() => tl.deshacerUltimoTurno(t.id)} onOlvidar={(m) => tl.olvidarAprendido(t.id, m)}
                   pueden={pueden} comoSigue={salida?.como} onElegir={seguirCon}
                   oficios={oficios} onParlamentar={(rs) => parlamentar(t, rs)}
                   onConfigurar={(o, v) => void tl.configurar(t.id, o, v)} />
@@ -326,7 +326,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
               onGuardarRama: () => tl.guardarRama(t.id), onExportar: () => tl.exportar(t.id), onAbrir: () => tl.abrir(t.id),
               onVolverTurno: (sha, n) => tl.deshacerTurno(t.id, sha, n) }} onSeguir={(q) => tl.seguir(t.id, q)} onCorregir={(q) => tl.corregir(t.id, q)} onResponder={(o) => tl.responder(t.id, o)}
             onParar={() => void tl.parar(t.id)} onDescartar={() => void tl.descartar(t.id)} onAbrir={() => tl.abrir(t.id)} onReencarnar={() => void reincarna(t)}
-            onDeshacerTurno={() => tl.deshacerUltimoTurno(t.id)}
+            onDeshacerTurno={() => tl.deshacerUltimoTurno(t.id)} onOlvidar={(m) => tl.olvidarAprendido(t.id, m)}
             pueden={pueden} comoSigue={salida?.como} onElegir={seguirCon}
             oficios={oficios} onParlamentar={(rs) => parlamentar(t, rs)}
             onConfigurar={(o, v) => void tl.configurar(t.id, o, v)} />
