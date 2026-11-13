@@ -18,6 +18,30 @@ describe('leer una fuente', () => {
     expect(pedidas).toBe(0)
     await expect(leerFuente('https://ej.org/', respuesta('<p>hola</p>', { url: 'http://192.168.0.1/admin' }))).rejects.toThrow('tu red')
   })
+  it('una redirección a tu red no llega a pedirse: cada salto se mira antes', async () => {
+    const pedidas: string[] = []
+    const f = (async (u: string, o: RequestInit) => {
+      pedidas.push(u)
+      expect(o.redirect).toBe('manual')
+      if (u === 'https://ej.org/a') return new Response('', { status: 302, headers: { location: '/b' } })
+      if (u === 'https://ej.org/b') return new Response('', { status: 301, headers: { location: 'http://192.168.1.1/reiniciar' } })
+      return new Response('<p>no debería llegar</p>', { headers: { 'content-type': 'text/html' } })
+    }) as unknown as typeof fetch
+    await expect(leerFuente('https://ej.org/a', f)).rejects.toThrow('tu red')
+    expect(pedidas).toEqual(['https://ej.org/a', 'https://ej.org/b'])
+  })
+  it('sigue redirecciones buenas (relativas también) hasta un tope', async () => {
+    const f = (async (u: string) => u === 'https://ej.org/viejo'
+      ? new Response('', { status: 308, headers: { location: 'https://ej.org/nuevo' } })
+      : new Response('<title>Nueva</title><p>Texto de la página nueva.</p>', { headers: { 'content-type': 'text/html' } })) as unknown as typeof fetch
+    const r = await leerFuente('https://ej.org/viejo', f)
+    expect(r.url).toBe('https://ej.org/nuevo')
+    expect(r.texto).toContain('Texto de la página nueva.')
+    const bucle = (async () => new Response('', { status: 302, headers: { location: 'https://ej.org/otra' } })) as unknown as typeof fetch
+    await expect(leerFuente('https://ej.org/x', bucle)).rejects.toThrow('demasiadas')
+    const raro = (async () => new Response('', { status: 302, headers: { location: 'file:///etc/passwd' } })) as unknown as typeof fetch
+    await expect(leerFuente('https://ej.org/x', raro)).rejects.toThrow('http')
+  })
   it('guarda mucho más texto que leer_web: la cita del final de una página larga también se comprueba', async () => {
     const largo = `<html><head><title>Larga</title></head><body>${'<p>Relleno de la página para hacerla larga.</p>'.repeat(800)}<p>La frase del final que se cita.</p></body></html>`
     const r = await leerFuente('https://ej.org/larga', respuesta(largo))
