@@ -139,11 +139,11 @@ export class Coordinadora {
         }),
       }),
       decir_a_hilo: tool({
-        description: 'Le dice algo al agente de un hilo. Si trabaja, le llega ya sin cortar lo hecho; si no ha arrancado, lo leerá en su encargo.',
+        description: 'Le dice algo al agente de un hilo. Si trabaja, le llega ya sin cortar lo hecho; si no ha arrancado, lo leerá en su tarea.',
         inputSchema: z.object({ hilo, texto: z.string().min(1) }),
         execute: seguro(async (i: { hilo: string; texto: string }) => {
           const r = await dir.decirAHilo(proyecto, i.hilo, i.texto, COORD)
-          return r.entregado ? 'Se lo dije.' : r.error ? `Lo apunté, pero no le llegó: ${r.error}` : 'Lo apunté: lo leerá en su encargo cuando arranque.'
+          return r.entregado ? 'Se lo dije.' : r.error ? `Lo apunté, pero no le llegó: ${r.error}` : 'Lo apunté: lo leerá en su tarea cuando arranque.'
         }),
       }),
       preguntar: tool({

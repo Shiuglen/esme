@@ -42,7 +42,7 @@ describe('el puerto sobre el Taller de verdad', () => {
     const sinNadie = puertoDelTaller({ taller: () => f.t, elegirMotor: async () => QWEN, preferido: async () => null, parche: async () => '' })
     expect(await sinNadie.lanzar({ carpeta: null, texto: 'x', titulo: 'x' })).toEqual({ error: SIN_MOTOR_TALLER })
     const sinTaller = puertoDelTaller({ taller: () => null, elegirMotor: async () => QWEN, preferido: async () => 'qwen', parche: async () => '' })
-    expect(await sinTaller.lanzar({ carpeta: null, texto: 'x', titulo: 'x' })).toEqual({ error: 'El Taller aún no está listo.' })
+    expect(await sinTaller.lanzar({ carpeta: null, texto: 'x', titulo: 'x' })).toEqual({ error: 'Las tareas aún se están cargando.' })
     expect(sinTaller.tarea('t1')).toBeUndefined()
   })
   it('el parche sale de la copia de la tarea; sin copia, no hay parche', async () => {

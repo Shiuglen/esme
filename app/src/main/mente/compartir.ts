@@ -34,7 +34,7 @@ export const MARCA_FIN = '<!-- /esme:memoria -->'
 export const BLOQUE_INSTRUCCION = `${MARCA_INICIO}
 ## Memoria de Esme
 Al empezar una tarea, llama a la herramienta \`sesion\` del servidor MCP \`esme\` con una frase que diga
-qué vas a hacer: te devuelve el rumbo de la mente y el contexto de esa tarea, sin que tengas que
+qué vas a hacer: te devuelve los objetivos y el contexto de esa tarea, sin que tengas que
 preguntar por él. Antes de investigar, \`recall\` con la pregunta concreta; lo que deba durar más que
 esta conversación, \`remember\`; al terminar, \`feedback\` con los ids que te sirvieron.
 ${MARCA_FIN}`

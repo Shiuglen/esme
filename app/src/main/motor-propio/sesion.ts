@@ -63,7 +63,7 @@ export function prepararPaso(n: number, pasos: number, sistema: string): Paso {
 const AVISO = (motivo: string) => `<bucle>Atención: ${motivo}. Si sigues así, pararé el turno. Cambia de enfoque: lee el último error, prueba otro camino o termina.</bucle>`
 const PARADA = (motivo: string) => `<bucle>PARADA: ${motivo}. En este paso no puedes usar herramientas. Resume en pocas líneas qué intentabas, qué falló y qué harías distinto: otro modelo seguirá desde aquí.</bucle>`
 const RELEVO = (nombre: string, motivo: string) => `(El modelo anterior, ${nombre}, se atascó en un bucle: ${motivo}. Lo que hizo está arriba y sus cambios siguen en la copia. `
-  + 'Sigue tú con el encargo desde donde lo dejó, por otro camino: no repitas lo que no funcionó.)'
+  + 'Sigue tú con la tarea desde donde lo dejó, por otro camino: no repitas lo que no funcionó.)'
 
 /** Cada paso: el vigía de bucles (bucle.ts) sobre lo que ya pasó en esta corrida, sumado al cierre por pasos. Un aviso va
  *  al system de ese paso; una parada quita las herramientas para que resuma, y `alParar` lo anota para escalar. */

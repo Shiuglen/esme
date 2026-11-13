@@ -76,7 +76,7 @@ const cerebro = (r: unknown, pedido?: (b: { budget?: number }) => void) => new C
 describe('la mente de equipo junto a la tuya', () => {
   it('lo tuyo primero, lo del equipo dicho y con sus ids marcados', () => {
     const f = fusionar(recuerdos('Prefiero TypeScript.', ['a']), recuerdos('La beta sale el 15.', ['b']), 'Esme')
-    expect(f.context).toMatch(/^Prefiero TypeScript\.\n\nDe la mente del equipo «Esme».*\nLa beta sale el 15\.$/s)
+    expect(f.context).toMatch(/^Prefiero TypeScript\.\n\nDe la memoria del equipo «Esme».*\nLa beta sale el 15\.$/s)
     expect(f.ids).toEqual(['a', 'equipo:b'])
     expect(f.tokens).toBe(20)
   })
@@ -125,7 +125,7 @@ describe('el tablero del equipo', () => {
     expect(encargoDeOrigen(undefined)).toBeNull()
   })
   it('el resumen dice qué motor y qué tocó, sin inventar', () => {
-    expect(resumenDe(tarea())).toBe('Hecho con Qwen Code: 2 ficheros (+30 −4). La tarea de Taller fue «Arregla el icono».')
+    expect(resumenDe(tarea())).toBe('Hecho con Qwen Code: 2 ficheros (+30 −4). La tarea fue «Arregla el icono».')
     expect(resumenDe({ ...tarea(), cambios: null })).toMatch(/sin cambios en ficheros/)
   })
   it('cuenta al equipo una sola vez, sólo las tareas del equipo y sólo al quedar listas', async () => {

@@ -81,7 +81,7 @@ export class Director {
       for (const h of Object.values(e.hilos)) { const viva = h.tareas.at(-1); const t = viva ? this.taller.tarea(viva) : undefined; if (t) await this.alCambiarTarea(t, { avanzar: false }) }
       // un hilo que «trabajaba» con una tarea que ya no existe se quedó sin agente: vuelve a la cola
       const sinTarea = Object.values(this.almacen.estado(id)!.hilos).filter((h) => (h.estado === 'trabajando' || h.estado === 'te-espera') && !(h.tareas.at(-1) && this.taller.tarea(h.tareas.at(-1)!)))
-      if (sinTarea.length) this.anotar(id, sinTarea.map((h) => ({ tipo: 'hilo-estado', hilo: h.id, estado: 'en-cola', motivo: 'su tarea ya no está en el Taller: vuelve a la cola' })))
+      if (sinTarea.length) this.anotar(id, sinTarea.map((h) => ({ tipo: 'hilo-estado', hilo: h.id, estado: 'en-cola', motivo: 'su tarea ya no existe: vuelve a la cola' })))
       await this.avanzar(id)
     }
   }

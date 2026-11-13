@@ -83,7 +83,7 @@ export class BrainProcess {
       let silencio: ReturnType<typeof setTimeout> | undefined
       const vigilar = () => {
         if (silencio) clearTimeout(silencio)
-        if (!anunciado) silencio = setTimeout(() => reject(new Error(`el cerebro lleva ${SILENCIO_MS / 1000} s sin decir nada`)), SILENCIO_MS)
+        if (!anunciado) silencio = setTimeout(() => reject(new Error(`la memoria lleva ${SILENCIO_MS / 1000} s sin decir nada`)), SILENCIO_MS)
       }
       vigilar()
       // Sin oyente, el 'error' de un spawn fallido (el Python no está, o no se puede ejecutar) era una excepción sin
@@ -96,7 +96,7 @@ export class BrainProcess {
         if (silencio) clearTimeout(silencio)
         if (this.child === child) this.child = null
         this.info = null
-        const motivo = `no se pudo lanzar el cerebro (${e.code ?? e.message}): ${python}`
+        const motivo = `no se pudo arrancar la memoria (${e.code ?? e.message}): ${python}`
         this.motivo = motivo
         console.error(`[cerebro] ${motivo}`)
         reject(new Error(motivo))
@@ -128,10 +128,10 @@ export class BrainProcess {
         if (silencio) clearTimeout(silencio)
         if (this.child === child) this.child = null
         this.info = null
-        this.motivo = code === OTRA_INSTANCIA ? 'otra instancia de Esme ya usa esta mente'
-          : code === SIN_LENTE ? (this.aviso ?? 'la mente necesita su Lente y no se pudo bajar')
-          : senal ? `el cerebro se cerró por la señal ${senal}`
-          : anunciado ? `el cerebro se cerró (código ${code})` : `el cerebro se cerró al arrancar (código ${code})`
+        this.motivo = code === OTRA_INSTANCIA ? 'otra Esme abierta ya usa esta memoria'
+          : code === SIN_LENTE ? (this.aviso ?? 'la memoria necesita bajar su modelo de búsqueda y no se pudo')
+          : senal ? `la memoria se cerró por la señal ${senal}`
+          : anunciado ? `la memoria se cerró (código ${code})` : `la memoria se cerró al arrancar (código ${code})`
         this.aviso = null
         if (!anunciado) reject(new Error(this.motivo))
         this.onChange(null)

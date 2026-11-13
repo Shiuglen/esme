@@ -29,7 +29,7 @@ export function puertoDelTaller(o: {
   preferido: () => Promise<string | null>
   parche: (c: Copia) => Promise<string>
 }): PuertoTaller {
-  const t = () => { const x = o.taller(); if (!x) throw new Error('El Taller aún no está listo.'); return x }
+  const t = () => { const x = o.taller(); if (!x) throw new Error('Las tareas aún se están cargando.'); return x }
   const tarea = (id: string) => o.taller()?.lista().find((x) => x.id === id)
   return {
     async lanzar(p) {

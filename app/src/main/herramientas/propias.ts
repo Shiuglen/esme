@@ -108,7 +108,7 @@ export function herramientasPropias(m: Manos): ToolSet {
     }),
     ver_presion: tool({
       description: 'Mide la presión de recursos de la casa ahora mismo: la memoria que pesa cada proceso '
-        + '(la app, el renderer, el cerebro, los agentes), la memoria libre y el swap. Úsala antes de lanzar '
+        + '(la app, el renderer, la memoria, los agentes), la memoria libre y el swap. Úsala antes de lanzar '
         + 'algo pesado, o cuando la máquina va lenta, para saber si hay sitio. Si el swap está casi lleno, '
         + 'lo que se puede soltar es la memoria de las transcripciones, no el historial.',
       inputSchema: z.object({}),
@@ -161,17 +161,17 @@ export function herramientasPropias(m: Manos): ToolSet {
       execute: g('buscar_en_memoria', ({ consulta }: { consulta: string }) => m.buscarMemoria(consulta)),
     }),
     ver_equipo: tool({
-      description: 'Qué están haciendo ahora los agentes del Taller del usuario (sus tareas y estados).',
+      description: 'Qué están haciendo ahora los agentes del usuario (sus tareas y estados).',
       inputSchema: z.object({}),
       execute: g('ver_equipo', () => m.verEquipo()),
     }),
     encargar_al_equipo: tool({
-      description: 'Encarga un trabajo de programación o de ficheros a un agente del Taller. Trabaja en una copia aislada; el usuario revisa los cambios antes de aplicarlos. Describe el encargo con detalle.',
+      description: 'Da una tarea de programación o de ficheros a un agente. Trabaja en una copia aislada; el usuario revisa los cambios antes de aplicarlos. Describe la tarea con detalle.',
       inputSchema: z.object({ encargo: z.string().min(10).max(20_000), agente: z.string().optional().describe('id del agente; si no, Esme elige') }),
       execute: g('encargar_al_equipo', ({ encargo, agente }: { encargo: string; agente?: string }) => m.encargar(encargo, agente)),
     }),
     forjar_herramienta: tool({
-      description: 'La Forja: cuando ninguna herramienta disponible sirve para lo que el usuario necesita, encarga a un agente del Taller que fabrique una nueva (un servidor MCP en Python). El usuario la revisa e instala desde el Taller; después la podrás usar. Describe la necesidad con detalle: qué entra, qué sale y de dónde salen los datos.',
+      description: 'Crear una herramienta: cuando ninguna herramienta disponible sirve para lo que el usuario necesita, pide a un agente que fabrique una nueva (un servidor MCP en Python). El usuario la revisa e instala desde Tareas; después la podrás usar. Describe la necesidad con detalle: qué entra, qué sale y de dónde salen los datos.',
       inputSchema: z.object({ necesidad: z.string().min(15).max(4000), nombre: z.string().regex(/^[a-z][a-z0-9_]{2,19}$/).optional().describe('nombre corto en minúsculas con guiones bajos, p. ej. dias_hasta'), agente: z.string().optional() }),
       execute: g('forjar_herramienta', ({ necesidad, nombre, agente }: { necesidad: string; nombre?: string; agente?: string }) => m.forjar(necesidad, { ...(nombre ? { nombre } : {}), ...(agente ? { agente } : {}) })),
     }),
@@ -184,14 +184,14 @@ export function herramientasPropias(m: Manos): ToolSet {
         contra: z.string().min(1).max(600).optional().describe('la otra versión, si no es la anterior'),
       }),
       execute: g('comparar_programas', async ({ ruta, contra }: { ruta: string; contra?: string }) => {
-        if (!m.compararProgramas) return 'El espejo no está disponible ahora mismo.'
+        if (!m.compararProgramas) return 'Analizar programas no está disponible ahora mismo.'
         const r = await m.compararProgramas(ruta, contra ?? '')
         if (!r.ok) return `No se pudo comparar: ${r.error ?? 'razón desconocida'}`
         return (r.texto ?? '').slice(0, 4000) || `Comparación hecha. Informe en ${r.informe}.`
       }),
     }),
     absorber_programa: tool({
-      description: 'El espejo: analiza un programa (una app de Electron o JavaScript) con REA, ingeniería inversa, y deja en la memoria de Esme '
+      description: 'Analizar un programa: analiza un programa (una app de Electron o JavaScript) con REA, ingeniería inversa, y deja en la memoria de Esme '
         + 'lo que vio de él: los módulos, las funciones, la superficie (canales IPC, ventanas) y, lo más importante, lo que NO se pudo ver. '
         + 'Úsala cuando necesites entender cómo funciona un programa antes de tocarlo o de recrear una parte suya. '
         + 'Sólo software propio o del usuario con permiso: nunca para copiar apps de terceros. Tarda (un minuto o más).',
@@ -200,9 +200,9 @@ export function herramientasPropias(m: Manos): ToolSet {
         motivo: z.string().max(400).optional().describe('por qué se mira: queda junto al conocimiento'),
       }),
       execute: g('absorber_programa', async ({ ruta, motivo }: { ruta: string; motivo?: string }) => {
-        if (!m.absorberPrograma) return 'El espejo no está disponible ahora mismo.'
+        if (!m.absorberPrograma) return 'Analizar programas no está disponible ahora mismo.'
         const r = await m.absorberPrograma(ruta, motivo ?? '')
-        if (!r.ok) return `No se pudo absorber el programa: ${r.error ?? 'razón desconocida'}`
+        if (!r.ok) return `No se pudo analizar el programa: ${r.error ?? 'razón desconocida'}`
         return `El programa ya es conocimiento de Esme: ${r.canales ?? 0} canales IPC, ${r.funciones ?? 0} funciones, `
           + `${r.desconocidos ?? 0} cosas que no se pudo ver. Informe en ${r.informe}.`
       }),
@@ -213,7 +213,7 @@ export function herramientasPropias(m: Manos): ToolSet {
       execute: g('usar_skill', ({ nombre, fichero }: { nombre: string; fichero?: string }) => m.usarSkill!(nombre, fichero)),
     }) } : {}),
     programar_encargo: tool({
-      description: 'Deja un encargo en la agenda del Taller para que el equipo lo haga solo más tarde o cada día.',
+      description: 'Programa una tarea para que un agente la haga solo más tarde o cada día.',
       inputSchema: z.object({ encargo: z.string().min(10).max(20_000), cuando: MOMENTO, agente: z.string().optional() }),
       execute: g('programar_encargo', async ({ encargo, cuando, agente }: { encargo: string; cuando: z.infer<typeof MOMENTO>; agente?: string }) => {
         const c = cuandoDeHerramienta(cuando, Date.now())

@@ -44,7 +44,7 @@ export function textoDePrograma(ruta: string, recuerdos: string[] | undefined): 
   if (recuerdos?.length) {
     return `Lo que Esme sabe de ${ruta} (${recuerdos.length} recuerdos):\n${recuerdos.join('\n')}`
   }
-  return `${ruta} todavía NO es conocimiento de Esme: antes de nada, míralo con la herramienta del espejo `
+  return `${ruta} todavía NO es conocimiento de Esme: antes de nada, analízalo con la herramienta de analizar un programa `
     + `(esme_absorbe_programa, motivo: «para recrearlo») y trabaja con lo que sepas de él. `
     + `Si no lo puedes mirar, dilo y sigue con lo que tengas.`
 }
@@ -72,7 +72,7 @@ export async function forjarDesdeChat(necesidad: string, o: { nombre?: string; a
   const contexto = [sabe, delPrograma].filter(Boolean).join('\n\n')
   const t = await encargarDesdeChat(encargoDeForja(necesidad, slug, pythonDeEsme(), contexto), o.agente)
   guardar({ ...encargos, [t.id]: { slug, necesidad } })
-  return { tarea: t.id, herramienta: slug, agente: t.agente, siguiente: 'Cuando el agente termine, el usuario la revisa en el Taller y pulsa «Instalar como herramienta».' }
+  return { tarea: t.id, herramienta: slug, agente: t.agente, siguiente: 'Cuando el agente termine, el usuario la revisa en Tareas y pulsa «Instalar como herramienta».' }
 }
 
 export function registerForja(o: { brainInfo: () => Mente | null } = { brainInfo: () => null }) {
@@ -95,13 +95,13 @@ export function registerForja(o: { brainInfo: () => Mente | null } = { brainInfo
   ipcMain.handle('forja:probar', async (_e, id: unknown) => {
     const x = typeof id === 'string' ? leer()[id] : undefined
     const copia = typeof id === 'string' ? copiaDeTarea(id) : null
-    if (!x || !copia) return { ok: false, error: 'Esta tarea no es de la Forja.' }
+    if (!x || !copia) return { ok: false, error: 'Esta tarea no es para crear una herramienta.' }
     try { return { ok: true, acciones: await probarForjada(join(copia, 'herramienta.py'), x.slug) } }
     catch (e) { return { ok: false, error: `No arranca: ${mensaje(e)}` } }
   })
   ipcMain.handle('forja:instalar', async (_e, id: unknown) => {
     const encargos = leer(), x = typeof id === 'string' ? encargos[id] : undefined
-    if (!x) return { ok: false, error: 'Esta tarea no es de la Forja.' }
+    if (!x) return { ok: false, error: 'Esta tarea no es para crear una herramienta.' }
     if (estadoDeTarea(id as string) !== 'lista') return { ok: false, error: 'Espera a que el agente termine.' }
     const copia = copiaDeTarea(id as string)
     if (!copia) return { ok: false, error: 'La tarea ya no tiene su copia.' }

@@ -44,7 +44,7 @@ export function guardaPlantilla(dir: string, p: NuevaPlantilla): { ok: true; id:
   if (!p.titulo.trim()) return { ok: false, error: 'Falta el título.' }
   if (!p.categoria.trim()) return { ok: false, error: 'Falta la categoría.' }
   if (!p.descripcion.trim()) return { ok: false, error: 'Falta la descripción.' }
-  if (p.encargo.trim().length < 10) return { ok: false, error: 'El encargo es demasiado corto: describe qué hacer con detalle.' }
+  if (p.encargo.trim().length < 10) return { ok: false, error: 'La tarea es demasiado corta: describe qué hacer con detalle.' }
   const pasos = p.pasos?.map((x) => x.trim()).filter(Boolean)
   const oficios = p.oficios?.map((x) => x.trim()).filter(Boolean)
   const nueva: Cruda = {

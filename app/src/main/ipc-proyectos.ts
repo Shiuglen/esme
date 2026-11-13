@@ -54,7 +54,7 @@ export function registerProyectos() {
     await d.arrancar()
   }).catch((e) => console.error('[proyectos] no arrancó:', mensaje(e)))
 
-  const listo = () => { if (!director) throw new Error('Proyectos aún se está preparando: el Taller está cargando sus tareas.'); return director }
+  const listo = () => { if (!director) throw new Error('Proyectos aún se está preparando: Esme está cargando tus tareas.'); return director }
   const responde = async <T extends object>(f: () => Promise<T> | T) => { try { return { ok: true as const, ...(await f()) } } catch (e) { return { ok: false as const, error: mensaje(e) } } }
   const plantillas = () => {
     let tuyas: unknown = []

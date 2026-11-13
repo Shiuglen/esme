@@ -266,7 +266,7 @@ export class Taller {
       if (silencio < this.silencioMaximo) continue
       const minutos = Math.round(silencio / 60000)
       t.estado = 'error'
-      t.error = `El motor dejó de responder (${minutos} min sin señales).`
+      t.error = `La IA dejó de responder (${minutos} min sin señales).`
       t.fin = ahora
       this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       r.sesion?.cerrar(); r.sesion = undefined
@@ -370,10 +370,10 @@ export class Taller {
     const eventos = await this.eventos(id)
     const aprendido = eventos.findLast((e) => e.tipo === 'aprendido' && e.id === memoria) as Extract<EventoMotor, { tipo: 'aprendido' }> | undefined
     if (!aprendido) throw new Error('Esa tarea no lo aprendió: no se olvida nada.')
-    if (!aprendido.nuevo) throw new Error('Tu mente ya lo sabía de antes de esta tarea: si quieres olvidarlo, hazlo desde Memoria.')
+    if (!aprendido.nuevo) throw new Error('Tu memoria ya lo sabía de antes de esta tarea: si quieres olvidarlo, hazlo desde Memoria.')
     if (eventos.some((e) => e.tipo === 'olvidado' && e.id === memoria)) return
     const mente = this.mente()
-    if (!mente) throw new Error('Tu mente no está encendida: ahora no se puede olvidar.')
+    if (!mente) throw new Error('Tu memoria no está encendida: ahora no se puede olvidar.')
     await new ClienteCerebro(mente).olvidar(memoria)
     this.registrar(r, { tipo: 'olvidado', id: memoria })
   }
@@ -398,7 +398,7 @@ export class Taller {
     r.tarea.estado = 'preparando'; r.cancelado = false   // bloquea una segunda llamada mientras se resuelve el motor
     if (!r.sesion) {
       const motor = r.motor ?? await this.resolverMotor?.(r.tarea.motor).catch(() => null)
-      if (!motor) { r.tarea.estado = previo; throw new Error(`El motor «${r.tarea.motorNombre}» ya no está disponible.`) }
+      if (!motor) { r.tarea.estado = previo; throw new Error(`La IA «${r.tarea.motorNombre}» ya no está disponible.`) }
       r.motor = motor
     }
     r.tarea.error = undefined; r.tarea.fin = undefined
@@ -424,7 +424,7 @@ export class Taller {
    *  comité no llena el hueco a escondidas: ahí para y entrega lo hecho con la nota del pinchazo. */
   async parlamentar(p: { texto: string; carpeta: string | null; relevos: Relevo[]; acceso?: Acceso }): Promise<FinParlamento> {
     const plan = planParlamento(p.texto, p.relevos, this.roles())
-    if (!plan.length) throw new Error('El parlamento pide dos relevos como mínimo, con oficios conocidos y encargo con sustancia.')
+    if (!plan.length) throw new Error('El trabajo por pasos pide dos pasos como mínimo, con papeles conocidos y una tarea con sustancia.')
     const ids: string[] = []
     let evidencia: Evidencia | undefined
     let resumen = ''
@@ -449,7 +449,7 @@ export class Taller {
       const motor = (await this.resolverMotor?.(paso.motor).catch(() => null)) ?? null
       if (!motor) {
         relevos.push(relevosDe(paso, 'error'))
-        return cierra({ ids, estado: 'tumbado', frase: `El parlamento no llegó: falta el motor del relevo ${paso.orden} (${paso.motor}).`, error: `motor «${paso.motor}» no disponible` })
+        return cierra({ ids, estado: 'tumbado', frase: `El trabajo por pasos no llegó: falta la IA del paso ${paso.orden} (${paso.motor}).`, error: `IA «${paso.motor}» no disponible` })
       }
       // El oficio del paso va cosido por encargoRelevo en el texto (NO por el campo rol de crear:
       // lo duplicaría con la evidencia; estos relevos se distinguen por su arena «parlamento»).
@@ -459,20 +459,20 @@ export class Taller {
       const seAcabo = await this.esperarFin(t.id)
       if (seAcabo === 'cerrado') {
         relevos.push(relevosDe(paso, 'error'))
-        return cierra({ ids, estado: 'tumbado', frase: 'El taller se cerró con el parlamento a mitad de camino.', error: 'taller cerrado' })
+        return cierra({ ids, estado: 'tumbado', frase: 'Esme se cerró con el trabajo por pasos a mitad de camino.', error: 'Esme se cerró' })
       }
       const tarea = this.lista().find((x) => x.id === t.id)
       resumen = this.registros.get(t.id)?.textoUltimo ?? resumen
       if (!tarea) {
         relevos.push(relevosDe(paso, 'error'))
-        return cierra({ ids, estado: 'tumbado', frase: `El relevo ${paso.orden} se descartó con el testigo en la mano.` })
+        return cierra({ ids, estado: 'tumbado', frase: `El paso ${paso.orden} se descartó a mitad de camino.` })
       }
       relevos.push(relevosDe(paso, tarea.estado === 'error' ? 'error' : 'lista'))
       if (tarea.estado === 'error') {
-        return cierra({ ids, estado: 'tumbado', frase: `El parlamento no llegó en el relevo ${paso.orden} de ${plan.length}: ${tarea.error ?? 'algo falló'}`, error: tarea.error })
+        return cierra({ ids, estado: 'tumbado', frase: `El trabajo por pasos no llegó en el paso ${paso.orden} de ${plan.length}: ${tarea.error ?? 'algo falló'}`, error: tarea.error })
       }
       if (tarea.estado === 'parada') {
-        return cierra({ ids, estado: 'tumbado', frase: `El parlamento se paró en el relevo ${paso.orden} de ${plan.length}, de tu mano.` })
+        return cierra({ ids, estado: 'tumbado', frase: `El trabajo por pasos se paró en el paso ${paso.orden} de ${plan.length}, de tu mano.` })
       }
       evidencia = podarEvidencia({
         resumen,
@@ -506,7 +506,7 @@ export class Taller {
       const sig = await this.siguienteMotor(excluir).catch(() => null)
       if (this.cerrado || r.descartada) return
       if (!sig) {
-        this.registrar(r, { tipo: 'fallo', mensaje: `No queda otro motor que pueda seguir solo: ${SIN_OTRO_MOTOR}.` })
+        this.registrar(r, { tipo: 'fallo', mensaje: `No queda otra IA que pueda seguir sola: ${SIN_OTRO_MOTOR}.` })
         this.cambio(r, true)
         return
       }
@@ -520,10 +520,10 @@ export class Taller {
   async relevarA(id: string, motor: MotorElegido, config?: Record<string, string>): Promise<Tarea> {
     const r = this.registro(id)
     const t = r.tarea
-    if (r.relevando) throw new Error('Ya está pasando el testigo a otro motor: espera un momento.')
+    if (r.relevando) throw new Error('Ya está pasando el trabajo a otra IA: espera un momento.')
     if (t.relevoA) throw new Error('Esta tarea ya siguió en otra: no se duplica el trabajo.')
     if (t.estado !== 'error' || !t.error || !motorSinSalida(t.error)) throw new Error('Solo se releva una tarea que se quedó sin cuota o sin cuenta; para lo demás, reencárnala.')
-    if (motor.id === t.motor) throw new Error(`${motor.nombre} es el mismo motor que se quedó sin salida: elige otro.`)
+    if (motor.id === t.motor) throw new Error(`${motor.nombre} es la misma IA que se quedó sin salida: elige otra.`)
     r.relevando = true
     try {
       const nueva = await this.pasarTestigo(r, t.error, motor, 'a mano', config)
@@ -542,19 +542,19 @@ export class Taller {
       ficheros: r.tarea.cambios?.lista?.map((f) => ({ nombre: f.ruta, mas: f.mas, menos: f.menos })) })
     const porque = cuotaAgotada(motivo) ? 'se quedó sin cuota' : 'necesita que entres en su cuenta'
     const cabeza = como === 'automático'
-      ? `Relevo automático: ${r.tarea.motorNombre} ${porque}. Sigue el trabajo donde lo dejó: no empieces de cero.`
-      : `Relevo: ${r.tarea.motorNombre} ${porque} y el creador te pasa su trabajo. Sigue el trabajo donde lo dejó: no empieces de cero.`
+      ? `Sigue otra IA (cambio automático): ${r.tarea.motorNombre} ${porque}. Sigue el trabajo donde lo dejó: no empieces de cero.`
+      : `Sigue otra IA: ${r.tarea.motorNombre} ${porque} y el creador te pasa su trabajo. Sigue el trabajo donde lo dejó: no empieces de cero.`
     const texto = `${cabeza}\n\n${encargoRelevo({ orden: cadena.length + 1, rol: '', motor: sig.id, encargo: baseDe(r.tarea.texto) }, evidencia)}`
     // sigue siendo el mismo trabajo: con sus etiquetas (las secciones del oficio), su objetivo, su arena y su oficio (B-60)
     const o = r.tarea
     const rol = o.rol ? this.roles().find((x) => x.nombre === o.rol) : undefined
     const nueva = this.crear({ motor: sig, carpeta: o.carpeta, texto, acceso: o.acceso, relevoDe: o.id,
-      titulo: `${(cadena[cadena.length - 1] ?? o).titulo} · relevo a ${sig.nombre}`, ...(config ? { config } : {}),
+      titulo: `${(cadena[cadena.length - 1] ?? o).titulo} · sigue ${sig.nombre}`, ...(config ? { config } : {}),
       ...(parche.trim() ? { parche } : {}), ...(o.origen ? { origen: o.origen } : {}), ...(o.etiquetas?.length ? { etiquetas: o.etiquetas } : {}),
       ...(o.objetivo ? { objetivo: o.objetivo } : {}), ...(o.arena ? { arena: o.arena } : {}), ...(rol ? { rol } : {}) })
     r.tarea.relevoA = nueva.id
     this.hecho({ tipo: 'relevo', tarea: nueva.id, de: o.id, motor: sig.id, como })
-    this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · relevo ${como} a ${sig.nombre}` })
+    this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · sigue ${sig.nombre} (${como})` })
     this.cambio(r, true)
     return nueva
   }
@@ -895,7 +895,7 @@ export class Taller {
     const t = r.tarea
     const previo = this.puedeLlevar(r, 'carpeta')
     if (previo) return previo
-    if (t.consejo?.estado === 'revisando') return { ok: false, error: 'El consejo ya está revisando estos cambios.' }
+    if (t.consejo?.estado === 'revisando') return { ok: false, error: 'Ya se están revisando estos cambios.' }
     let diff: string
     try { diff = await this.copias.parche(t.copia!) } catch (e) { return { ok: false, error: mensajeDe(e) } }
     if (!diff.trim()) return { ok: false, error: 'No hay cambios que revisar.' }
@@ -907,18 +907,18 @@ export class Taller {
       if (!m) break
       elegidos.push(m); excluir.push(m.id)
     }
-    if (!elegidos.length) return { ok: false, error: `No hay otro motor que pueda revisar: ${SIN_OTRO_MOTOR}. Luego vuelve a pedir el consejo.` }
+    if (!elegidos.length) return { ok: false, error: `No hay otra IA que pueda revisar: ${SIN_OTRO_MOTOR}. Luego vuelve a pedir la revisión.` }
     const version = t.turnos
     t.consejo = { estado: 'revisando', revisiones: [], frase: `Revisan ${elegidos.map((m) => m.nombre).join(', ')}…`, cuando: this.ahora() }
     this.cambio(r, true)
     const encargo = encargoRevision(t.texto, diff)
-    const revisores = elegidos.map((m) => ({ m, rid: this.crear({ motor: m, carpeta: null, texto: encargo, arena: `consejo:${t.id}`, titulo: `Consejo · revisa «${t.titulo}»` }).id }))
+    const revisores = elegidos.map((m) => ({ m, rid: this.crear({ motor: m, carpeta: null, texto: encargo, arena: `consejo:${t.id}`, titulo: `Revisión de «${t.titulo}»` }).id }))
     const tarde = new Set<string>()
     await Promise.all(revisores.map(async ({ rid }) => {
       if ((await conPlazo(this.esperarFin(rid), this.plazoConsejo)) === 'plazo') { tarde.add(rid); await this.parar(rid).catch(() => undefined) }
     }))
-    if (this.cerrado) return { ok: false, error: 'El Taller se cerró mientras el consejo revisaba.' }
-    if (t.turnos !== version) { t.consejo = undefined; this.cambio(r, true); return { ok: false, error: 'La tarea cambió mientras el consejo revisaba: vuelve a pedirlo.' } }
+    if (this.cerrado) return { ok: false, error: 'Esme se cerró durante la revisión.' }
+    if (t.turnos !== version) { t.consejo = undefined; this.cambio(r, true); return { ok: false, error: 'La tarea cambió durante la revisión: vuelve a pedirla.' } }
     const revisiones: Revision[] = revisores.map(({ m, rid }) => {
       const base = { motor: m.id, motorNombre: m.nombre, tareaId: rid }
       const rr = this.registros.get(rid)
@@ -948,7 +948,7 @@ export class Taller {
     let motor: MotorElegido | null = null
     for (const id of SUSCRIPCION) if (!fuera.has(id)) { motor = await this.resolverMotor?.(id).catch(() => null) ?? null; if (motor) break }
     if (!motor) return { ok: false, error: 'No hay una suscripción que pueda hacer la síntesis ahora.' }
-    const id = this.crear({ motor, carpeta: null, texto: prompt, etiquetas: ['consejo'], titulo: 'Consejo · síntesis' }).id
+    const id = this.crear({ motor, carpeta: null, texto: prompt, etiquetas: ['consejo'], titulo: 'Comparación · síntesis' }).id
     if ((await conPlazo(this.esperarFin(id), this.plazoConsejo)) === 'plazo') {
       await this.parar(id).catch(() => undefined)
       return { ok: false, error: `${motor.nombre} no terminó la síntesis a tiempo.` }
@@ -961,7 +961,7 @@ export class Taller {
 
   async consejoPregunta(pregunta: string, o: { carpeta?: string | null; cuantos?: number } = {}): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | Fallo> {
     const texto = pregunta.trim()
-    if (texto.length < 3) return { ok: false, error: 'Dale una pregunta al consejo.' }
+    if (texto.length < 3) return { ok: false, error: 'Escribe la pregunta que quieres comparar.' }
     const cuantos = Math.max(1, Math.min(o.cuantos ?? 3, 4))
     const elegidos: MotorElegido[] = []
     // a quien se quedó sin salida hace poco (sin clave, sin cuota, sin sesión) no se le pregunta: contestaría «no pudo»
@@ -971,14 +971,14 @@ export class Taller {
       if (!m) break
       elegidos.push(m); excluir.push(m.id)
     }
-    if (!elegidos.length) return { ok: false, error: `No hay ningún motor que pueda dar consejo: ${SIN_OTRO_MOTOR}.` }
+    if (!elegidos.length) return { ok: false, error: `No hay ninguna IA que pueda responder: ${SIN_OTRO_MOTOR}.` }
     const grupo = `consejo-p:${nuevoId()}`
     const miembros = elegidos.map((m) => ({ m, id: this.crear({ motor: m, carpeta: o.carpeta ?? null, texto, arena: grupo, etiquetas: ['consejo'], titulo: `Consejo · ${texto.slice(0, 80)}` }).id }))
     const tarde = new Set<string>()
     await Promise.all(miembros.map(async ({ id }) => {
       if ((await conPlazo(this.esperarFin(id), this.plazoConsejo)) === 'plazo') { tarde.add(id); await this.parar(id).catch(() => undefined) }
     }))
-    if (this.cerrado) return { ok: false, error: 'El Taller se cerró mientras el consejo pensaba.' }
+    if (this.cerrado) return { ok: false, error: 'Esme se cerró durante la comparación.' }
     const posturas: PosturaConsejo[] = miembros.map(({ m, id }) => {
       const base = { motor: m.id, motorNombre: m.nombre, tareaId: id }
       const rr = this.registros.get(id)
@@ -997,7 +997,7 @@ export class Taller {
     const previo = this.puedeLlevar(r, 'carpeta')
     if (previo) return previo
     // El consejo: un bloqueo manda… salvo que el creador decida llevarlo de todos modos (él es soberano).
-    if (r.tarea.consejo?.estado === 'revisando') return { ok: false, error: 'El consejo aún está revisando estos cambios.' }
+    if (r.tarea.consejo?.estado === 'revisando') return { ok: false, error: 'Aún se están revisando estos cambios.' }
     if (r.tarea.consejo?.estado === 'bloqueado' && !o.forzar) return { ok: false, error: `${r.tarea.consejo.frase} Si aun así quieres llevarlo, aplícalo de todos modos.` }
     const copia = r.tarea.copia!
     let parche: string
@@ -1292,7 +1292,7 @@ export class Taller {
     const t = r.tarea
     if (r.descartada || this.cerrado) return undefined
     if (t.estado === 'error') {
-      this.registrar(r, { tipo: 'fallo', mensaje: `Tu corrección no llegó al motor (el turno se cayó antes): «${c}». Vuelve a mandarla.` })
+      this.registrar(r, { tipo: 'fallo', mensaje: `Tu corrección no llegó a la IA (el turno se cayó antes): «${c}». Vuelve a mandarla.` })
       return undefined
     }
     r.cancelado = false
@@ -1323,7 +1323,7 @@ export class Taller {
       if (r.parcheInicial?.trim()) {
         const vaya = await this.copias.aplicar(t.copia.ruta, r.parcheInicial).catch(() => ({ ok: false as const, ficheros: 0, mensaje: 'no respondió' }))
         if (!vaya.ok) {
-          t.estado = 'error'; t.error = `El testigo no pasó a este relevo: ${vaya.mensaje}`; t.fin = this.ahora()
+          t.estado = 'error'; t.error = `El trabajo anterior no llegó a este paso: ${vaya.mensaje}`; t.fin = this.ahora()
           this.registrar(r, { tipo: 'fallo', mensaje: t.error }); this.cambio(r, true)
           void this.aprenderEquipo()
           return
@@ -1428,7 +1428,7 @@ export class Taller {
         void this.aprenderEquipo()
       } else if (negado) {
         t.estado = 'error'
-        t.error = motivo === 'refusal' ? `${t.motorNombre} se negó a hacer el encargo` : `${t.motorNombre} se negó a hacerlo`
+        t.error = motivo === 'refusal' ? `${t.motorNombre} se negó a hacer la tarea` : `${t.motorNombre} se negó a hacerlo`
         this.registrar(r, { tipo: 'fallo', mensaje: t.error })
         r.sesion?.cerrar(); r.sesion = undefined
         void this.aprenderEquipo()   // lo que se niega también es una lección para el equipo

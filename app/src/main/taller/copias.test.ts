@@ -353,7 +353,7 @@ describe('copias', () => {
     await quitarCopia(n, { dirCopias })
     await expect(stat(n.ruta)).rejects.toThrow()
 
-    await expect(quitarCopia({ id: 'x', ruta: repo, rama: null, base: 'x', repo: null }, { dirCopias })).rejects.toThrow('Ruta fuera del Taller: no se borra.')
+    await expect(quitarCopia({ id: 'x', ruta: repo, rama: null, base: 'x', repo: null }, { dirCopias })).rejects.toThrow('Ruta fuera de las copias de Esme: no se borra.')
     expect((await stat(repo)).isDirectory()).toBe(true)
   })
 

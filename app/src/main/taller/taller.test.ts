@@ -106,11 +106,11 @@ describe('Taller', () => {
     await esperar(tarea.id, 'error')
     const muerta = t!.lista()[0]
     expect(muerta.estado).toBe('error')
-    expect(muerta.error).toBe('Falso se negó a hacer el encargo')
+    expect(muerta.error).toBe('Falso se negó a hacer la tarea')
     expect(muerta.turnos).toBe(1)
     const ev = await t!.eventos(tarea.id)
     expect(ev).toContainEqual(expect.objectContaining({ tipo: 'fin', motivo: 'refusal' }))
-    expect(ev).toContainEqual(expect.objectContaining({ tipo: 'fallo', mensaje: 'Falso se negó a hacer el encargo' }))
+    expect(ev).toContainEqual(expect.objectContaining({ tipo: 'fallo', mensaje: 'Falso se negó a hacer la tarea' }))
     expect(s.cerrar).toHaveBeenCalled()   // la sesión de un motor que se negó no queda abierta
   })
 
@@ -146,9 +146,9 @@ describe('Taller', () => {
       await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
       const nueva = taller.lista().find((x) => x.id !== t.id)!
       await vi.waitFor(() => expect(taller.lista().find((x) => x.id === t.id)).toMatchObject({ estado: 'error', relevoA: nueva.id }), { timeout: 3000 })
-      expect(nueva).toMatchObject({ motor: 'qwen', relevoDe: t.id, titulo: 'Arregla el reloj · relevo a Qwen Code' })
-      expect(nueva.texto).toContain('Relevo automático: OpenCode se quedó sin cuota')
-      expect(nueva.texto).toContain('Encargo:\nArregla el reloj')
+      expect(nueva).toMatchObject({ motor: 'qwen', relevoDe: t.id, titulo: 'Arregla el reloj · sigue Qwen Code' })
+      expect(nueva.texto).toContain('Sigue otra IA (cambio automático): OpenCode se quedó sin cuota')
+      expect(nueva.texto).toContain('Tarea:\nArregla el reloj')
       expect(pedidos[0]).toContain('opencode')
       await vi.waitFor(() => expect(ops.aplicar).toHaveBeenCalledWith(expect.any(String), 'PARCHE'), { timeout: 3000 })
       expect(s.configurar).not.toHaveBeenCalled()   // otro modelo del mismo motor no sirve: se agotó la cuenta entera
@@ -186,7 +186,7 @@ describe('Taller', () => {
       const taller = crear(s.abrir, copiasFalsas().ops, { siguienteMotor: async () => null })
       const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'x' })
       await esperar(t.id, 'error')
-      await vi.waitFor(async () => expect((await taller.eventos(t.id)).some((e) => e.tipo === 'fallo' && /No queda otro motor/.test(String((e as { mensaje?: string }).mensaje)))).toBe(true), { timeout: 3000 })
+      await vi.waitFor(async () => expect((await taller.eventos(t.id)).some((e) => e.tipo === 'fallo' && /No queda otra IA/.test(String((e as { mensaje?: string }).mensaje)))).toBe(true), { timeout: 3000 })
       expect(taller.lista()).toHaveLength(1)
     })
 
@@ -338,10 +338,10 @@ describe('Taller', () => {
       const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
       await esperar(t.id, 'error')
       const nueva = await taller.relevarA(t.id, qw, { model: 'qwen3-coder' })
-      expect(nueva).toMatchObject({ motor: 'qwen', relevoDe: t.id, titulo: 'Arregla el reloj · relevo a Qwen Code' })
+      expect(nueva).toMatchObject({ motor: 'qwen', relevoDe: t.id, titulo: 'Arregla el reloj · sigue Qwen Code' })
       expect(nueva.texto).toContain('OpenCode se quedó sin cuota')
       expect(nueva.texto).toContain('Sigue el trabajo donde lo dejó: no empieces de cero.')
-      expect(nueva.texto).toContain('Encargo:\nArregla el reloj')
+      expect(nueva.texto).toContain('Tarea:\nArregla el reloj')
       expect(taller.lista().find((x) => x.id === t.id)).toMatchObject({ estado: 'error', relevoA: nueva.id })
       await vi.waitFor(() => expect(ops.aplicar).toHaveBeenCalledWith(expect.any(String), 'PARCHE'), { timeout: 3000 })
       // el modelo que elegiste viaja al abrir la sesión de la tarea nueva
@@ -363,7 +363,7 @@ describe('Taller', () => {
       const taller = crear(agotaOpenCode().abrir, copiasFalsas().ops, { siguienteMotor: lento })
       const t = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
       await esperar(t.id, 'error')
-      await expect(taller.relevarA(t.id, gm)).rejects.toThrow(/pasando el testigo/)
+      await expect(taller.relevarA(t.id, gm)).rejects.toThrow(/pasando el trabajo a otra IA/)
       await vi.waitFor(() => expect(taller.lista()).toHaveLength(2), { timeout: 3000 })
       await new Promise((ok) => setTimeout(ok, 100))
       expect(taller.lista()).toHaveLength(2)
@@ -376,7 +376,7 @@ describe('Taller', () => {
       const agotada = taller.crear({ motor: oc, carpeta: '/p', texto: 'Arregla el reloj' })
       await esperar(rota.id, 'error'); await esperar(agotada.id, 'error')
       await expect(taller.relevarA(rota.id, qw)).rejects.toThrow(/reencárnala/)
-      await expect(taller.relevarA(agotada.id, oc)).rejects.toThrow(/mismo motor/)
+      await expect(taller.relevarA(agotada.id, oc)).rejects.toThrow(/misma IA/)
       expect(taller.lista()).toHaveLength(2)
     })
   })
@@ -401,7 +401,7 @@ describe('Taller', () => {
       // la segunda tarea empieza con el oficio del revisor y trae la evidencia del constructor
       const segundo = taller.lista().find((x) => x.id === fin.ids[1])
       expect(segundo?.texto).toContain('quien revisa')
-      expect(segundo?.texto).toContain('Evidencia del relevo anterior')
+      expect(segundo?.texto).toContain('Evidencia del paso anterior')
       expect(segundo?.texto).toContain('Cambié el reloj del taller.')
       expect(segundo?.texto).toContain('a.txt (+3/−1)')
       expect(segundo?.arena).toBe('parlamento')
@@ -439,7 +439,7 @@ describe('Taller', () => {
       const fin = await taller.parlamentar({ texto: 'Arregla el reloj', carpeta: '/proyecto', relevos: rr })
       expect(fin.ids).toHaveLength(2)   // el tercer relevo jamás se creó
       expect(fin.estado).toBe('tumbado')
-      expect(fin.frase).toContain('relevo 2 de 3')
+      expect(fin.frase).toContain('paso 2 de 3')
       expect(fin.frase).toContain('se negó')
     })
 
@@ -448,7 +448,7 @@ describe('Taller', () => {
       const taller = crear(s.abrir, copiasFalsas().ops, { resolverMotor: async (id: string) => (id === 'falso-a' ? mm('falso-a', 'Falso A') : null) })
       const fin = await taller.parlamentar({ texto: 'Arregla el reloj', carpeta: '/proyecto', relevos: rr })
       expect(fin.estado).toBe('tumbado')
-      expect(fin.frase).toContain('falta el motor del relevo 2')
+      expect(fin.frase).toContain('falta la IA del paso 2')
       expect(fin.ids).toHaveLength(1)
     })
 
@@ -521,7 +521,7 @@ describe('Taller', () => {
       const taller = crear(s.abrir, ops, { resolverMotor: resolverBien })
       const fin = await taller.parlamentar({ texto: 'Arregla el reloj', carpeta: '/proyecto', relevos: rr })
       expect(fin.estado).toBe('tumbado')
-      expect(fin.frase).toContain('El testigo no pasó a este relevo')
+      expect(fin.frase).toContain('El trabajo anterior no llegó a este paso')
       expect(fin.frase).toContain('los cambios chocan')
       // el acta lo cuenta: la caída del testigo es un relevo error, no una promesa
       const diario = leeActas(dir)
@@ -1705,7 +1705,7 @@ describe('el consejo antes de aplicar', () => {
     await esperar(tarea.id, 'lista')
     const r = await t!.consejo(tarea.id)
     expect(r).toMatchObject({ ok: false })
-    expect((r as { error: string }).error).toMatch(/otro motor/)
+    expect((r as { error: string }).error).toMatch(/otra IA/)
   })
 
   it('una tarea en carpeta nueva (sin repo) no se aplica: no hay consejo', async () => {
