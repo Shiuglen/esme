@@ -79,7 +79,7 @@ export function ProyectoAbierto({ api, id, ahora, motor, onVolver, onTaller }: {
 
       {urgentes.length > 0 && (
         <section aria-label="Te necesita" className="grid gap-2">
-          <h2 className="m-0 text-[11.5px] font-medium tracking-[0.12em] text-atencion uppercase">Te necesita</h2>
+          <h2 className="m-0 text-[12.5px] font-medium text-atencion">Te necesita</h2>
           <div className="grid gap-2">
             {urgentes.map((a) => <AsuntoFila key={clave(a)} a={a} e={e} ahora={ahora} onElegir={elegir} onTaller={onTaller}
               onTraer={(h) => void hacer(api.traer(id, h))} onReintentar={(h) => void hacer(api.reintentar(id, h))} onCerrar={() => void ajustar({ estado: 'hecho' })} />)}
@@ -111,7 +111,7 @@ export function ProyectoAbierto({ api, id, ahora, motor, onVolver, onTaller }: {
             <div className="grid auto-cols-[minmax(250px,1fr)] grid-flow-col gap-4 overflow-x-auto pb-2 @max-2xl:grid-flow-row @max-2xl:auto-cols-auto">
               {columnas.map((ids, i) => (
                 <div key={i} className="grid content-start gap-3">
-                  <p className="m-0 text-[11.5px] font-medium tracking-[0.1em] text-texto-3 uppercase">{i === 0 ? 'Empiezan ya' : `Después · fase ${i + 1}`}</p>
+                  <p className="m-0 text-[12.5px] font-medium text-texto-3">{i === 0 ? 'Empiezan ya' : `Después · fase ${i + 1}`}</p>
                   {ids.map((h) => <TarjetaHilo key={h} h={e.hilos[h]} e={e} plan={plan} ahora={ahora} motor={motor} onTaller={onTaller}
                     onAccion={(a, x) => void hacer(a === 'traer' ? api.traer(id, x) : a === 'reintentar' ? api.reintentar(id, x) : api.parar(id, x))}
                     onDecir={(x, texto) => hacer(api.decir(id, x, texto))} />)}

@@ -5,6 +5,7 @@
 // mentira: Claude con sus dos ventanas, ChatGPT sin cuota, Gemini sin comprobar y varias claves. `&vacio` empieza sin nada.
 // Una clave que contenga «mal» la rechaza el proveedor; una «sk-or-…» pegada en otra fila es de otro proveedor. Nada sale
 // a la red y no se guarda nada.
+import { Uso } from '../paginas/Uso'
 import { useEffect, useState } from 'react'
 import catalogoCrudo from '../../main/enchufe/fixtures/modelsdev-proveedores-2026-11-13.json'
 import type { ProveedorCatalogo } from '../../main/catalogo/modelsdev'
@@ -127,6 +128,22 @@ function instalar(conClaves: boolean) {
   const falso = new Proxy({
     conexiones: { lista: async () => conexiones(), refrescar: async () => {}, onCambio: (f: () => void) => { avisos.add(f); return () => avisos.delete(f) } },
     enchufe: enchufe.api,
+    // cuando cierras Esme: una tarea trabajando y el ordenador despierto por ella
+    fondo: (() => {
+      const oyentes = new Set<(e: unknown) => void>()
+      const e = {
+        preferencias: { alCerrar: 'auto', conElOrdenador: 'auto', retomar: 'si', despierto: 'trabajando', avisos: 'todo' } as Record<string, string>,
+        arranque: { disponible: true, activo: false }, despierto: true,
+        resumen: 'Claude trabaja en «Arreglar el login con Google»; si cierras la ventana, Esme sigue junto al reloj.',
+        pendiente: { trabajando: 1, teNecesitan: 0, programados: 0, proxima: null }, teNecesitan: [], alVolver: null,
+      }
+      return {
+        estado: async () => structuredClone(e),
+        ajustar: async (c: Record<string, string>) => { Object.assign(e.preferencias, c); oyentes.forEach((f) => f(structuredClone(e))); return { ok: true } },
+        onCambio: (f: (e: unknown) => void) => { oyentes.add(f); return () => oyentes.delete(f) },
+      }
+    })(),
+    lanzador: { estado: async () => ({ atajo: 'Ctrl+Alt+Espacio', registrado: true }), alternar: () => {} },
     providers: { list: async () => lista(), models: async () => ({ ok: true, models: [] }) },
     keys: {
       status: async () => ({ secure: true, backend: 'gnome_libsecret' }),
@@ -159,4 +176,10 @@ export function PiezaClaves({ tema }: { tema: 'noche' | 'dia' }) {
   if (new URLSearchParams(location.search).has('compacto')) return <div className="h-full overflow-y-auto bg-fondo p-10"><div className="mx-auto grid max-w-[760px] gap-3 rounded-4 border border-dashed border-linea p-4"><TusConexiones compacto /></div></div>
   const pieles = vacio() as Parameters<typeof Ajustes>[0]['pieles']
   return <div className="h-full bg-fondo"><Ajustes tema={tema} onTema={() => {}} pieles={pieles} /></div>
+}
+
+/** La página de Uso con la piel de la casa y sin app de escritorio (lo que ve el navegador): para mirar su cabecera. */
+export function PiezaUsoPagina({ tema }: { tema: 'noche' | 'dia' }) {
+  useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
+  return <div className="h-full bg-fondo"><Uso onIr={() => {}} /></div>
 }

@@ -53,7 +53,7 @@ export function Terminales({ abierto, onCerrar, tema }: { abierto: boolean; onCe
           className="vidrio absolute inset-x-5 bottom-0 z-30 flex h-[46%] min-h-[260px] flex-col overflow-hidden rounded-t-4 border border-b-0 shadow-flotante" aria-hidden={!abierto}>
           <div aria-hidden className="h-px shrink-0 bg-gradient-to-r from-transparent via-[color-mix(in_srgb,var(--luz)_45%,transparent)] to-transparent" />
           <div className="flex h-11 shrink-0 items-center gap-1 border-b border-linea px-2">
-            <span className="pl-1.5 pr-2 font-mono text-[10.5px] uppercase tracking-[0.12em] text-texto-3">Terminales</span>
+            <span className="pl-1.5 pr-2 text-[12px] text-texto-3">Terminales</span>
             <span aria-hidden className="h-4 w-px shrink-0 bg-linea" />
             {pestanas.map((p) => (
               <span key={p.id} className={cn('inline-flex h-8 items-center gap-1 rounded-2 pr-1 pl-3 text-[12.5px]', activa === p.id ? 'bg-s2 text-texto' : 'text-texto-3 hover:text-texto-2')}>

@@ -21,7 +21,7 @@ export type AccionesCierre = {
 function Tarjeta({ aviso, peligro, children, botones }: { aviso: string; peligro?: boolean; children: React.ReactNode; botones: React.ReactNode }) {
   return (
     <div className="grid gap-3 rounded-4 border border-linea bg-s1 p-5">
-      <span className={cn('text-[12px] font-medium tracking-[0.1em] uppercase', peligro ? 'text-peligro' : 'text-atencion')}>{aviso}</span>
+      <span className={cn('text-[12.5px] font-medium', peligro ? 'text-peligro' : 'text-atencion')}>{aviso}</span>
       <div className="m-0 text-[15px] text-texto">{children}</div>
       <div className="flex flex-wrap gap-2">{botones}</div>
     </div>
