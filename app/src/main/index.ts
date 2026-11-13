@@ -13,7 +13,7 @@ import { registerMente } from './mente/ipc'
 import { navegador } from './navegador/ventana'
 import { servirNavegador } from './navegador/servidor'
 import { registerPrueba, registroDeLaPrueba } from './ipc-prueba'
-import { alCambiarAgenda, alLanzar, aprenderEquipo, cerrar as cerrarTaller, oirTaller, pendienteTaller, registerTaller, revisarAgendaAhora, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos, tareasVivas } from './ipc-taller'
+import { alCambiarAgenda, alLanzar, alNoEmpezar, aprenderEquipo, cerrar as cerrarTaller, oirTaller, pendienteTaller, registerTaller, revisarAgendaAhora, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos, tareasVivas } from './ipc-taller'
 import { alCerrarVentana } from './segundo-plano'
 import { Fondo, type EstadoFondo } from './fondo/servicio'
 import { guardarPreferenciasFondo, leerPreferenciasFondo, type PreferenciasFondo } from './fondo/preferencias'
@@ -348,6 +348,7 @@ function registerIpc() {
   registerPrueba()
   // lo que se lanza solo a su hora se avisa fuera de la ventana si no la estás mirando; al pulsarlo, se abre
   alLanzar((p, tarea) => fondo?.avisar({ tipo: 'programada', tarea, urgente: false, titulo: 'Empezó una tarea programada', cuerpo: p.texto.replace(/\s+/g, ' ').slice(0, 140) }))
+  alNoEmpezar((p, motivo) => fondo?.avisar({ tipo: 'programada-fallo', urgente: true, titulo: 'Una tarea programada no pudo empezar', cuerpo: `${motivo} (${p.texto.replace(/\s+/g, ' ').slice(0, 80)})` }))
 }
 
 // Esme sin ti (main/fondo): avisos con la ventana cerrada, despierto mientras trabaja, arrancar con el ordenador y retomar
