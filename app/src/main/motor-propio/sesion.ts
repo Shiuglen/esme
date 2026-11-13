@@ -18,10 +18,13 @@ import { conEsfuerzo } from '../esfuerzo/middleware'
 import { razonamientoDeConfig } from '../esfuerzo/niveles'
 import { traducirRazonamiento } from '../esfuerzo/proveedores'
 import { modeloDeId } from './modelos'
+import { GENOMA_BASE } from '../genoma/genoma'
 
 /** El «comando» con el que el Taller abre a Esme: no es un programa, es ella. */
 export const MOTOR_PROPIO = 'esme:propio'
-const MAX_PASOS = 60
+// Los pasos, el aviso, el oficio y lo que se ve de cada herramienta salen del genoma (genoma/genoma.ts → propio): el Taller
+// pasa los de la variante activa (`o.propio`) y, sin ella, manda la base.
+const MAX_PASOS = GENOMA_BASE.propio.pasos
 const MAX_ESCALADAS = 2   // a cuántos modelos más pasa un turno atascado antes de rendirse
 const OPCIONES = [{ id: 'permitir', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'rechazar', nombre: 'Rechazar', tipo: 'reject_once' }]
 
@@ -33,7 +36,7 @@ export type DepsPropio = {
   modelos(): Promise<{ id: string; nombre: string }[]>   // ids «proveedor/modelo», lo gratis primero
   hacerModelo(id: string): LanguageModel
   correr?: Correr                                         // streamText; las pruebas dan uno falso
-  sistema?(cwd: string, o: { mente: boolean; consulta?: boolean }): string
+  sistema?(cwd: string, o: { mente: boolean; consulta?: boolean; oficio?: string }): string
   generar?: Generar                                       // generateText: para consultar a otros modelos
   conectarMente?(mcp: { nombre: string; url: string; token: string }): Promise<Mente | null>   // tu cerebro, si está en marcha
   razona?(id: string): boolean | undefined                // lo que dice el catálogo: si el modelo razona (esfuerzo/proveedores.ts)
@@ -41,12 +44,13 @@ export type DepsPropio = {
   pasos?: number
 }
 
-export function sistemaDe(cwd: string, o: { mente: boolean; consulta?: boolean } = { mente: false }): string {
+/** Lo que Esme sabe de sí al empezar. `oficio` (cómo mira y cómo cambia) es lo único que varía el genoma; verificar, leer
+ *  el error y contar cómo lo verificó son vallas: sin ellas una variante saldría más barata y el recibo se quedaría sin qué leer. */
+export function sistemaDe(cwd: string, o: { mente: boolean; consulta?: boolean; oficio?: string } = { mente: false }): string {
   return [
     `Eres Esme, la IA de tu creador. Ahora programas en la copia aislada de su proyecto (${cwd}): nada de lo que hagas toca su carpeta hasta que él lo apruebe.`,
     'Cómo trabajas:',
-    '- Antes de cambiar nada, mira: lista, busca y lee lo que vas a tocar. No inventes ficheros, funciones ni APIs.',
-    '- Cambia lo justo: editar para un trozo exacto, escribir para un fichero entero. Sigue el estilo del código que ya hay.',
+    o.oficio ?? GENOMA_BASE.propio.oficio,
     '- Verifica: si el proyecto tiene tests, build o linter, ejecútalos y arregla lo que rompas.',
     '- Si algo falla, lee el error y corrige la causa; no repitas lo mismo esperando otro resultado.',
     ...(o.mente ? ['- Tu creador tiene memoria propia: si una decisión depende de sus gustos, de lo que ya decidió o de su contexto, pregúntale a su mente con recordar antes de suponer.'] : []),
@@ -59,9 +63,9 @@ export const CIERRE = 'MÁXIMO DE PASOS: en este último paso no puedes usar her
 
 /** Cerrar bien el bucle (OpenCode, Gemini CLI, Cline): desde el 75 % de los pasos sabe cuánto le queda; en el último no hay
  *  herramientas y tiene que dejar un traspaso útil. Antes, al agotar los pasos, el turno acababa sin decir nada. */
-export function prepararPaso(n: number, pasos: number, sistema: string): Paso {
+export function prepararPaso(n: number, pasos: number, sistema: string, aviso: number = GENOMA_BASE.propio.avisoPasos): Paso {
   if (n >= pasos - 1) return { system: `${sistema}\n\n${CIERRE}`, toolChoice: 'none', activeTools: [] }
-  if (n >= Math.floor(pasos * 0.75)) return { system: `${sistema}\n\n<presupuesto>Te quedan ${pasos - n} pasos: sé directa, agrupa llamadas y termina.</presupuesto>` }
+  if (n >= Math.floor(pasos * aviso)) return { system: `${sistema}\n\n<presupuesto>Te quedan ${pasos - n} pasos: sé directa, agrupa llamadas y termina.</presupuesto>` }
   return undefined
 }
 
@@ -72,10 +76,10 @@ const RELEVO = (nombre: string, motivo: string) => `(El modelo anterior, ${nombr
 
 /** Cada paso: el vigía de bucles (bucle.ts) sobre lo que ya pasó en esta corrida, sumado al cierre por pasos. Un aviso va
  *  al system de ese paso; una parada quita las herramientas para que resuma, y `alParar` lo anota para escalar. */
-export function vigilarPaso(n: number, steps: readonly { content: readonly unknown[] }[], pasos: number, sistema: string, alParar: (motivo: string) => void): Paso {
+export function vigilarPaso(n: number, steps: readonly { content: readonly unknown[] }[], pasos: number, sistema: string, alParar: (motivo: string) => void, aviso?: number): Paso {
   const v = vigilarBucle(llamadasDePasos(steps))
   if (v.tipo === 'parar') { alParar(v.motivo); return { system: `${sistema}\n\n${PARADA(v.motivo)}`, toolChoice: 'none', activeTools: [] } }
-  const base = prepararPaso(n, pasos, sistema)
+  const base = prepararPaso(n, pasos, sistema, aviso)
   return v.tipo === 'aviso' ? { ...base, system: `${base?.system ?? sistema}\n\n${AVISO(v.motivo)}` } : base
 }
 
@@ -95,11 +99,13 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
     const { proveedor, modelo } = modeloDeId(id)
     return conEsfuerzo(d.hacerModelo(id), traducirRazonamiento({ proveedor, modelo, razonamiento: razonamientoDeConfig(config), razona: d.razona?.(id) }), id)
   }
-  const pasos = d.pasos ?? MAX_PASOS
+  const propio = o.propio ?? GENOMA_BASE.propio
+  const pasos = d.pasos ?? propio.pasos ?? MAX_PASOS
   const historia: ModelMessage[] = []
   const uso = nuevoUso()   // de toda la sesión: cada turno suma al mismo
   const mente = o.mcp && d.conectarMente ? await d.conectarMente(o.mcp).catch(() => null) : null
   const tools: ToolSet = { ...herramientasDeCodigo({ cwd: o.cwd, entorno: d.entorno ?? entornoDelAgente(o),
+    limites: { salida: propio.salida, lineas: propio.lineas, coincidencias: propio.coincidencias },
     pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }), ...(mente?.tools ?? {}) }
   // «Tenerlos todos»: si hay otros modelos gratis, Esme puede consultarlos; lo que gastan suma al uso de la sesión
   const generar: Generar = d.generar ?? ((x) => generateText(x))
@@ -113,7 +119,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
       return r.texto
     },
   })
-  const sistema = (d.sistema ?? sistemaDe)(o.cwd, { mente: !!mente, consulta })
+  const sistema = (d.sistema ?? sistemaDe)(o.cwd, { mente: !!mente, consulta, oficio: propio.oficio })
   // una llamada con el nombre o las claves de otro agente se arregla en local, sin gastar otra vuelta (reparacion.ts)
   const reparar: ToolCallRepairFunction<ToolSet> = async ({ toolCall }) => {
     const r = repararLlamada({ toolName: toolCall.toolName, input: toolCall.input }, Object.keys(tools))
@@ -133,7 +139,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
         const r = correr({ model: hacerModelo(actual), system: sistema, messages: [...historia, ...nuevos], tools,
           // tras la parada solo queda el paso de resumen: luego, fuera
           stopWhen: [stepCountIs(pasos), () => atasco !== null], abortSignal: turno.signal, repairToolCall: reparar,
-          prepareStep: ({ stepNumber, steps }) => vigilarPaso(stepNumber, steps ?? [], pasos, sistema, (m) => { atasco = m }) })
+          prepareStep: ({ stepNumber, steps }) => vigilarPaso(stepNumber, steps ?? [], pasos, sistema, (m) => { atasco = m }, propio.avisoPasos) })
         try { for await (const p of r.fullStream) tr.parte(p) } catch (e) { if (!turno.signal.aborted) throw e }
         if (turno.signal.aborted) {
           // lo hecho queda en la conversación: la corrección que viene después tiene que saber de qué iba

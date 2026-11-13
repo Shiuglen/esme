@@ -40,6 +40,11 @@ describe('la línea del libro de una tarea', () => {
     expect(resultadoDe(tarea({ esfuerzo: 'turbo' }), 0)).not.toHaveProperty('esfuerzo')
     expect(resultadoDe(tarea({ estado: 'parada' }), 0).estado).toBe('parada')
   })
+  it('la huella de la variante del genoma con que trabajó va al libro; con la base, no hay campo', () => {
+    expect(resultadoDe(tarea({ genoma: 'ab12cd34ef56ab78' }), 0).genoma).toBe('ab12cd34ef56ab78')
+    expect(resultadoDe(tarea(), 0)).not.toHaveProperty('genoma')
+    expect(resultadoDe(tarea({ genoma: '' }), 0)).not.toHaveProperty('genoma')
+  })
   it('sin tiempo medido, null: no se inventa', () => {
     expect(resultadoDe(tarea({ trabajoMs: undefined }), 0).ms).toBeNull()
   })

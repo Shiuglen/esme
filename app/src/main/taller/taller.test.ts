@@ -11,7 +11,10 @@ import type { Cambios } from './copias'
 import type { Lectura } from '../conexiones/ventanas'
 import { cuentaComoFallo, noTermino } from './fallos'
 import { CIERRE_APRENDIZAJE } from './aprendizaje'
+import { CIERRE_COMPROBAR } from './escalera'
 import { planDeVuelo } from './plan-vuelo'
+import { abrirGenoma } from '../genoma/activo'
+import { GENOMA_BASE } from '../genoma/genoma'
 import type { Resultado } from './resultados'
 
 const FALSO = fileURLToPath(new URL('../motores/fixtures/agente-falso.mjs', import.meta.url))
@@ -744,6 +747,17 @@ describe('Taller', () => {
       await esperar(nueva.id, 'lista')
       expect(vistos[1]).toBe('Empieza algo')
       expect(NOTA_COPIA).toMatch(/node_modules/); expect(NOTA_COPIA).toMatch(/\.env/)
+    })
+
+    it('con una variante del genoma activa, la nota es la suya, y la valla de las credenciales sigue detrás', async () => {
+      const vistos: string[] = []
+      const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
+      const taller = crear(s.abrir, copiasCon({ destino: '/mis/notas' }).ops)
+      const otra = 'Trabajas en una copia de su carpeta: aquí no están sus dependencias ni sus .env, así que instálalas aquí si te hacen falta para probar.'
+      expect(taller.genoma.activar({ 'instrucciones.notaCopia': otra }, 'una nota más corta')).toMatchObject({ ok: true })
+      const tuya = taller.crear({ motor, carpeta: '/mis/notas', texto: 'Ordena esto' })
+      await esperar(tuya.id, 'lista')
+      expect(vistos[0]).toBe(`${otra} Si te falta una credencial, pídesela; no la busques fuera de la copia.\n\nOrdena esto`)
     })
 
     it('en una subcarpeta del repo, el motor arranca en la subcarpeta', async () => {
@@ -2070,6 +2084,18 @@ describe('Taller: el relevo por contexto', () => {
     expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'relevo-contexto')).toBe(false)
   })
 
+  it('con una variante del genoma que suelta antes, la mediana también se releva', async () => {
+    const s = conContexto(120_000)
+    const taller = crear(s.abrir)
+    expect(taller.genoma.activar({ 'relevoContexto.grande': 100_000 }, 'soltar antes').ok).toBe(true)
+    const tarea = taller.crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'relevo-contexto')).toMatchObject({ por: 'grande', contexto: 120_000 })
+  })
+
   it('retomarla cuando la caché ya caducó la releva mucho antes, y lo dice con el tiempo que pasó', async () => {
     const s = conContexto(70_000)
     const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
@@ -2702,6 +2728,70 @@ describe('Taller: la escalera de modelos', () => {
     expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))['agente:falso|haiku']).toMatchObject({ saltos: 1 })
   })
 
+  // El genoma (genoma/genoma.ts): la regla y lo que se le pide a la IA salen de la variante activa. De punta a punta: con
+  // el mismo historial, otra variante decide otro peldaño, y deshacerla devuelve la decisión de la base.
+  describe('con una variante del genoma activa, el Taller decide con ella', () => {
+    // Haiku pasó 1 de 8: media prudente 2/10 = 0,2, floja con la base (1/3); con un umbral de 0,15, no
+    const HISTORIAL = { 'agente:falso|haiku': { pasa: 1, falla: 7, saltos: 0 } }
+
+    it('otro umbral: empieza por el ligero que la base se saltaba; la tarea lleva la huella, y deshacer vuelve a la base', async () => {
+      await writeFile(join(dir, 'escalera.json'), JSON.stringify(HISTORIAL))
+      const s = conModelos(() => 'pasa')
+      const taller = crear(s.abrir, codigo(), conPruebas)
+      const cierre = 'Antes de acabar, corre las pruebas del proyecto y deja ver su salida entera.'
+      expect(taller.genoma.activar({ 'escalera.umbral': 0.15, 'instrucciones.cierreComprobar': cierre }, 'la de la noche').ok).toBe(true)
+      const tarea = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await esperar(tarea.id, 'lista')
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+      expect(s.recibidos[0].texto.endsWith(`\n\n${cierre} Si falla y no logras arreglarlo, dilo tal cual.`)).toBe(true)
+      expect(t!.lista().find((x) => x.id === tarea.id)!.genoma).toBe(taller.genoma.estado().huella)
+      // y el libro de resultados dice con qué variante trabajó
+      expect((await t!.resultados()).find((x) => x.tarea === tarea.id)!.genoma).toBe(taller.genoma.estado().huella)
+      // 2 de 9 (3/11 = 0,27): con la base sigue floja. Deshacer, y la siguiente decide como antes
+      expect(taller.genoma.deshacer().ok).toBe(true)
+      const otra = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el registro' })
+      await esperar(otra.id, 'lista')
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+      // y lo que se le pide vuelve a ser lo de la base, no lo de la variante
+      expect(s.recibidos[1].texto.endsWith(CIERRE_COMPROBAR)).toBe(true)
+      expect(s.recibidos[1].texto).not.toContain('corre las pruebas del proyecto')
+      expect(t!.lista().find((x) => x.id === otra.id)!.genoma).toBeUndefined()
+    })
+
+    it('lo que recibe el de arriba al subir es lo de la variante, con la valla detrás', async () => {
+      const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'))
+      const taller = crear(s.abrir, codigo(), conPruebas)
+      taller.genoma.activar({ 'instrucciones.pedidoDeSubida': 'Falló la comprobación{cita}. Busca la causa, arréglala y córrela otra vez entera.' }, 'más corto')
+      const tarea = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login que no guarda la sesión' })
+      await turnos(tarea.id, 2)
+      expect(s.recibidos[1].texto).toBe('Falló la comprobación («npm test»). Busca la causa, arréglala y córrela otra vez entera. '
+        + 'Si el fallo no viene de lo que se cambió en esta tarea, dilo y no lo tapes.')
+    })
+
+    it('la variante guardada en genoma.json manda desde que el Taller arranca; con el fichero roto, la base, y se dice', async () => {
+      await writeFile(join(dir, 'escalera.json'), JSON.stringify(HISTORIAL))
+      abrirGenoma({ ruta: join(dir, 'genoma.json') }).activar({ 'escalera.umbral': 0.15 }, 'la de la noche')
+      const s = conModelos(() => 'pasa')
+      const taller = crear(s.abrir, codigo(), conPruebas)
+      await taller.cargar()
+      expect(taller.genomaActivo().escalera.umbral).toBe(0.15)
+      const tarea = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await esperar(tarea.id, 'lista')
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+      taller.cerrarTodo()
+
+      await writeFile(join(dir, 'genoma.json'), '{"v": 1, "activa": {')
+      const errores = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const otro = crear(conModelos(() => 'pasa').abrir, codigo(), conPruebas)
+        await otro.cargar()
+        expect(otro.genomaActivo()).toBe(GENOMA_BASE)
+        expect(errores.mock.calls.map((c) => String(c[0]))).toContainEqual(expect.stringMatching(/^\[taller\] genoma: El fichero del genoma no se pudo leer/))
+        expect((await stat(join(dir, 'genoma.json.roto'))).isFile()).toBe(true)
+      } finally { errores.mockRestore() }
+    })
+  })
+
   // Medido en el banco (resultados/2026-11-12-escalera.md): Opus cortó la salida con `| tail` en 9 de 9 tareas. Lo que el
   // recibo no sabe, Esme lo vuelve a correr ella misma en la copia (recomprobar.ts) y lee su código de salida.
   describe('Esme vuelve a correr la comprobación que el motor tapó', () => {
@@ -3271,5 +3361,45 @@ describe('Esme sin ti: lo cortado se retoma donde iba', () => {
     expect(t!.lista()[0].estado).toBe('trabajando')
     reloj += 40 * 60_000   // y después, media hora larga de silencio de verdad
     await vi.waitFor(() => expect(t!.lista()[0].estado).toBe('error'), { timeout: 3000 })
+  })
+})
+
+// El genoma también llega a lo que se abre: el razonamiento del nivel va escrito en la configuración de la tarea (cada
+// IA lo lee de ahí sin saber del genoma), y la mochila de Claude Code viaja solo si la variante la cambia.
+describe('Taller: el genoma en el esfuerzo y en la mochila', () => {
+  it('lo que la variante cambia de un nivel va escrito en la configuración que recibe la IA; lo fijado a mano manda', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const taller = crear(s.abrir)
+    expect(taller.genoma.activar({ 'esfuerzo.perfiles.normal.razonamiento': 'low' }, 'Normal razona poco').ok).toBe(true)
+    const a = taller.crear({ motor, carpeta: null, texto: 'Resume esto', config: { esfuerzo: 'normal' } })
+    await esperar(a.id, 'lista')
+    expect(s.abrir.mock.calls[0][0].config).toEqual({ esfuerzo: 'normal', razonamiento: 'low' })
+    const b = taller.crear({ motor, carpeta: null, texto: 'Resume lo otro', config: { esfuerzo: 'normal', razonamiento: 'high' } })
+    await esperar(b.id, 'lista')
+    expect(s.abrir.mock.calls[1][0].config).toEqual({ esfuerzo: 'normal', razonamiento: 'high' })
+  })
+
+  it('la mochila del genoma viaja solo cuando no es la de la base', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const taller = crear(s.abrir)
+    const a = taller.crear({ motor, carpeta: null, texto: 'Uno' })
+    await esperar(a.id, 'lista')
+    expect('herramientas' in s.abrir.mock.calls[0][0]).toBe(false)
+    taller.genoma.activar({ 'herramientas.deTrabajo': ['Bash', 'Read', 'Edit', 'Write', 'ToolSearch'] }, 'sin la red ni los cuadernos')
+    const b = taller.crear({ motor, carpeta: null, texto: 'Dos' })
+    await esperar(b.id, 'lista')
+    expect(s.abrir.mock.calls[1][0].herramientas).toEqual(['Bash', 'Read', 'Edit', 'Write', 'ToolSearch'])
+  })
+
+  it('lo que la variante cambia del motor propio viaja entero, y solo cuando no es lo de la base', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const taller = crear(s.abrir)
+    const a = taller.crear({ motor, carpeta: null, texto: 'Uno' })
+    await esperar(a.id, 'lista')
+    expect('propio' in s.abrir.mock.calls[0][0]).toBe(false)
+    taller.genoma.activar({ 'propio.lineas': 400, 'propio.pasos': 40 }, 'lee en trozos más cortos')
+    const b = taller.crear({ motor, carpeta: null, texto: 'Dos' })
+    await esperar(b.id, 'lista')
+    expect(s.abrir.mock.calls[1][0].propio).toEqual({ ...GENOMA_BASE.propio, lineas: 400, pasos: 40 })
   })
 })
