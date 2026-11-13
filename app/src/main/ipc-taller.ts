@@ -743,6 +743,11 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     if (!idValido(id)) return entrada
     try { return { ok: true, traza: await t.traza(id) } } catch (e) { return { ok: false, error: mensaje(e) } }
   })
+  // La película: lo que hizo una tarea, paso a paso (pelicula.ts). Cruza la película, no los miles de eventos.
+  ipcMain.handle('taller:pelicula', async (_e, id: unknown) => {
+    if (!idValido(id)) return entrada
+    try { return { ok: true, pelicula: await t.pelicula(id) } } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
   ipcMain.handle('taller:deshacer', (_e, id: unknown) => (idValido(id) ? t.deshacer(id) : entrada))
   ipcMain.handle('taller:puntos', (_e, id: unknown) => (idValido(id) ? t.puntos(id) : entrada))
   ipcMain.handle('taller:deshacerTurno', (_e, id: unknown, sha: unknown) =>
