@@ -9,16 +9,21 @@
 // 4. Si el tope de la noche llega antes, o la IA gratis se queda sin sitio, se guarda lo hecho y se sigue la noche
 //    siguiente: los modelos gratis tienen cuota por día y una variante puede tardar muchas noches en juzgarse.
 //
+// 5. Antes de retar, la que manda tiene que aprobar alguna tarea con la IA de esa noche. Con una IA que no aprueba
+//    ninguna, toda variante saldría «no comprueba ninguna» por culpa de la IA y no suya: ahí no hay vara y se dice.
+//
 // Nunca se gasta dinero: si una corrida dice que costó algo, la noche para ahí y lo dice. Todo lo que toca el mundo
 // (correr una tarea, proponer, activar, guardar) llega de fuera: aquí solo se decide.
 import type { TareaBanco } from '../banco/banco'
 import { actual, azarCon, BASE, elegirPadre, muestra, type Variante } from './archivo'
+import { cuotaAgotada, limiteDeRitmo } from '../taller/fallos'
 import { juzgar, type Corrida, type Etapa, type Juicio } from './juzgar'
 
 export const CRIBA = 6          // las vistas con que se criba antes de correr lo demás
 export const MAX_INTENTOS = 2   // las veces que se intenta una tarea que la máquina no pudo correr, antes de dejarla…
 export const OLVIDO_MS = 7 * 24 * 3_600_000   // …hasta que pasa una semana: lo roto pudo arreglarse
 export const MAX_FALLOS = 3     // tantas corridas seguidas sin poder correr, y la noche para: algo está roto
+export const CALIBRAR = 2 * CRIBA   // las tareas que la que manda corre sin aprobar ninguna antes de decir que con esa IA no hay vara
 
 export type Propuesta = { cambios: Record<string, unknown>; huella: string; frase: string }
 export type Dependencias = {
@@ -41,7 +46,7 @@ export type Dependencias = {
 }
 
 export type Informe = {
-  resultado: 'promovida' | 'descartada' | 'a-medias' | 'sin-propuesta' | 'repetida' | 'gasto'
+  resultado: 'promovida' | 'descartada' | 'a-medias' | 'sin-propuesta' | 'repetida' | 'gasto' | 'sin-vara'
   variante?: string
   frase: string
   juicio?: Juicio
@@ -99,23 +104,48 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
   const aMedias = (corridas: number, frase: string): Informe => ({ resultado: 'a-medias', variante: reta!.id, corridas, pendientes: pendientes(), frase })
   const cambio = minuscula(reta.frase)
   let corridas = 0, fallos = 0
+  const hastaAqui = () => aMedias(corridas, `Esta noche probé en ${tareasDe(reta!, d.ia)} de tus tareas un cambio (${cambio}); sigo la próxima.`)
+  /** Corre una tarea con una de las dos y lo guarda. Devuelve el informe si la noche tiene que parar ahí. */
+  const una = async (quien: 'campeona' | 'reta', t: TareaBanco): Promise<Informe | null> => {
+    if (corridas >= d.tope.corridas || d.parar?.()) return hastaAqui()
+    const c: Corrida = { cuando: d.ahora(), ...(await d.correr(quien === 'reta' ? reta! : campeona, t)) }
+    corridas++
+    if (quien === 'reta') { reta = { ...reta!, corridas: [...reta!.corridas, c] }; guardar(reta) }
+    else { campeona = { ...campeona, corridas: [...campeona.corridas, c] }; guardar(campeona) }
+    if (typeof c.usd === 'number' && c.usd > 0) {
+      return { resultado: 'gasto', variante: reta!.id, corridas, frase: `Paré el taller de esta noche: una tarea costó ${c.usd.toFixed(4)} $ y el taller no gasta tu dinero.` }
+    }
+    if (c.corte) {
+      if (d.parar?.()) return hastaAqui()   // la cortó la persona al volver, no la IA
+      const tras = `tras ${corridas} ${corridas === 1 ? 'tarea' : 'tareas'}`, motivo = c.error ?? ''
+      return aMedias(corridas, cuotaAgotada(motivo) || limiteDeRitmo(motivo) ? `Esta noche la IA gratis se quedó sin sitio ${tras}; sigo la próxima.`
+        : `Esta noche no pude seguir con la IA gratis ${tras} (${motivo}); sigo la próxima.`)
+    }
+    fallos = c.error ? fallos + 1 : 0
+    return fallos >= MAX_FALLOS ? aMedias(corridas, `Paré el taller de esta noche: ${MAX_FALLOS} tareas seguidas no pudieron correr (${c.error}).`) : null
+  }
+  // Antes de retar: la que manda tiene que aprobar alguna tarea con esta IA (las corre en el orden de la retadora, así
+  // que no se gasta ninguna de más). Si no aprueba ninguna, no hay con qué medir y la retadora espera a otra IA.
+  const medidas = () => deLaIa(campeona).filter((c) => !c.error)
+  const comprueba = () => medidas().some((c) => c.pasa)
+  for (const t of orden) {
+    if (comprueba() || medidas().length >= CALIBRAR) break
+    if (hecha(campeona, t)) continue
+    const paro = await una('campeona', t)
+    if (paro) return paro
+  }
+  if (!comprueba()) {
+    const n = medidas().length
+    return { resultado: 'sin-vara', variante: reta.id, corridas, frase: n
+      ? `Con la IA gratis de esta noche no compruebo ninguna de tus tareas (0 de ${n}), así que no puedo saber si un cambio me mejora. El taller necesita una IA más capaz.`
+      : 'Con la IA gratis de esta noche no pude correr ninguna de tus tareas, así que no hay con qué medir un cambio.' }
+  }
   for (let i = 0; i < orden.length; i++) {
     const t = orden[i]
     for (const quien of ['campeona', 'reta'] as const) {
       if (hecha(quien === 'reta' ? reta : campeona, t)) continue
-      if (corridas >= d.tope.corridas || d.parar?.()) {
-        return aMedias(corridas, `Esta noche probé en ${tareasDe(reta, d.ia)} de tus tareas un cambio (${cambio}); sigo la próxima.`)
-      }
-      const c: Corrida = { cuando: d.ahora(), ...(await d.correr(quien === 'reta' ? reta : campeona, t)) }
-      corridas++
-      if (quien === 'reta') { reta = { ...reta, corridas: [...reta.corridas, c] }; guardar(reta) }
-      else { campeona = { ...campeona, corridas: [...campeona.corridas, c] }; guardar(campeona) }
-      if (typeof c.usd === 'number' && c.usd > 0) {
-        return { resultado: 'gasto', variante: reta.id, corridas, frase: `Paré el taller de esta noche: una tarea costó ${c.usd.toFixed(4)} $ y el taller no gasta tu dinero.` }
-      }
-      if (c.corte) return aMedias(corridas, `Esta noche la IA gratis se quedó sin sitio tras ${corridas} ${corridas === 1 ? 'tarea' : 'tareas'}; sigo la próxima.`)
-      fallos = c.error ? fallos + 1 : 0
-      if (fallos >= MAX_FALLOS) return aMedias(corridas, `Paré el taller de esta noche: ${MAX_FALLOS} tareas seguidas no pudieron correr (${c.error}).`)
+      const paro = await una(quien, t)
+      if (paro) return paro
     }
     const tramo = tramos.find((x) => x.hasta === i + 1)
     if (!tramo) continue
