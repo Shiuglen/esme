@@ -132,6 +132,19 @@ describe('unaNoche', () => {
     expect(m2.corridas[0]).toBe(m1.corridas[4])   // la que se cortó, lo primero
     expect(m2.corridas).not.toContain(m1.corridas[0])
   })
+  it('quedarse sin sitio no es un intento fallido: la misma tarea cortada noche tras noche se sigue repitiendo', async () => {
+    let archivo: Variante[] = [], primera = ''
+    for (let noche = 0; noche < MAX_INTENTOS + 2; noche++) {
+      const m = montar(() => ({ corte: true, error: 'cuota del día' }), { archivo })
+      expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', corridas: 1 })
+      primera ||= m.corridas[0]
+      expect(m.corridas).toEqual([primera])
+      archivo = [...new Map([...archivo, ...m.guardadas].map((v) => [v.id, v])).values()]
+    }
+    const m = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo })
+    expect((await unaNoche(m.d)).resultado).toBe('promovida')
+    expect(m.corridas[0]).toBe(primera)
+  })
   it(`${MAX_FALLOS} tareas seguidas sin poder correr: la noche para, que algo está roto`, async () => {
     const m = montar(() => ({ error: 'no hay python' }))
     const r = await unaNoche(m.d)
