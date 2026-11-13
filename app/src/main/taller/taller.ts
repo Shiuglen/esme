@@ -474,7 +474,10 @@ export class Taller {
       if (typeof id !== 'string' || !id) return
       const antes = hecho?.estado === 'sustituye' ? (Array.isArray(hecho.antes) ? hecho.antes[0] : hecho.antes) : undefined
       this.registrar(r, { tipo: 'aprendido', id, texto: leido.leccion, nuevo: nuevo === true, ...(leido.tema ? { tema: leido.tema } : {}),
-        ...(antes ? { antes: antes.slice(0, 300) } : {}), ...(hecho?.estado === 'por-aclarar' ? { aclarar: true as const } : {}) })
+        ...(antes ? { antes: antes.slice(0, 300) } : {}), ...(typeof hecho?.hecho === 'number' ? { hecho: hecho.hecho } : {}),
+        // por aclarar: con qué choca, para que la hoja deje elegir (window.daimon.mente.hechoMover: «elegir» o «ambos»)
+        ...(hecho?.estado === 'por-aclarar' ? { aclarar: true as const, ...(typeof hecho.choca_con === 'number'
+          ? { choca: { hecho: hecho.choca_con, ...(hecho.choca_texto ? { texto: hecho.choca_texto.slice(0, 300) } : {}) } } : {}) } : {}) })
     } catch { /* sin mente no se aprende, pero la tarea ya terminó */ }
   }
 

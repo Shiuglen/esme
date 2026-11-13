@@ -81,7 +81,12 @@ def _en_palabras(r: dict) -> str:
         antes = h["antes"] if isinstance(h["antes"], str) else "; ".join(h["antes"])
         return f"{r['id']} · sustituye lo que valía antes («{antes[:160]}»), que queda en la historia"
     if h["estado"] == "por-aclarar":
-        return f"{r['id']} · guardado, pero choca con algo que ya se daba por cierto: queda por aclarar con la persona"
+        que = f" («{h['choca_texto'][:160]}»)" if h.get("choca_texto") else ""
+        if h.get("choca_tema") and h.get("tema") and h["choca_tema"] != h["tema"]:
+            # quien escribe aún está aquí: si era la misma casilla con otro nombre, lo arregla sin gastar otra llamada
+            return (f"{r['id']} · guardado, pero casi repite algo que ya vale en el tema «{h['choca_tema']}»{que}. "
+                    f"Si es eso mismo y ha cambiado, vuelve a guardarlo con tema «{h['choca_tema']}»; si es otra cosa, déjalo así")
+        return f"{r['id']} · guardado, pero choca con algo que ya se daba por cierto{que}: queda por aclarar con la persona"
     if h["estado"] == "confirmado":
         return f"{r['id']} · ya se sabía: confirmado"
     return r["id"]

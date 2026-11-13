@@ -68,6 +68,7 @@ CREATE INDEX IF NOT EXISTS hechos_casilla ON hechos(ambito, tema, hasta);
 CREATE INDEX IF NOT EXISTS hechos_evento ON hechos(evento);
 CREATE INDEX IF NOT EXISTS hechos_tarea ON hechos(tarea);
 CREATE TABLE IF NOT EXISTS temas(clave TEXT PRIMARY KEY, vec BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS alias_tema(clave TEXT PRIMARY KEY, es TEXT NOT NULL);
 """
 _COLS = ("n, evento, ambito, tema, tema_dicho, desde, hasta, apuntado, caducado, sustituido_por, fuente, tarea, "
          "motor, confianza, veredicto, confirmaciones, ultima, fijado, choca_con")
@@ -365,6 +366,9 @@ class Hechos:
     def _casilla(self, clave: str, ambito: str, crear: bool = True) -> str:
         """La casilla de verdad para un tema dicho: la misma si ya existe en ese ámbito, o la más parecida
         por sentido («gestor de paquetes» y «gestor de paquetes del proyecto» son la misma)."""
+        alias = self.db.execute("SELECT es FROM alias_tema WHERE clave=?", (clave,)).fetchone()
+        if alias:                        # la persona ya dijo que ese nombre es esta casilla
+            return alias[0]
         existentes = [r[0] for r in self.db.execute(
             "SELECT DISTINCT tema FROM hechos WHERE ambito=? AND tema IS NOT NULL", (ambito,))]
         if clave in existentes or not existentes:
@@ -380,6 +384,14 @@ class Hechos:
         except Exception:      # sin lente que codifique, la casilla es la dicha: nunca se adivina
             return clave
 
+    def _es_la_misma_casilla(self, otro: str, casilla: str) -> None:
+        """La persona eligió entre dos hechos de casillas con nombre distinto: son la misma, y se recuerda."""
+        if not otro or not casilla or otro == casilla:
+            return
+        self.db.execute("INSERT OR REPLACE INTO alias_tema VALUES (?,?)", (otro, casilla))
+        self.db.execute("UPDATE alias_tema SET es=? WHERE es=?", (casilla, otro))
+        self.db.execute("DELETE FROM alias_tema WHERE clave=es")
+
     def _inserta(self, evento: str, ambito: str, tema: str | None, tema_dicho: str | None, desde: str, ahora: str,
                  fuente: str, confianza: float) -> int:
         tarea, motor = de_tarea(fuente)
@@ -393,6 +405,8 @@ class Hechos:
         """Deja de valer: con su fecha y quién lo sustituyó. Su recuerdo sale del recall si nadie más lo usa."""
         self.db.execute("UPDATE hechos SET hasta=?, caducado=?, sustituido_por=?, choca_con=NULL WHERE n=?",
                         (max(hasta, viejo.desde), ahora, por, viejo.n))
+        # quien chocaba con el viejo sigue sin aclarar: ahora choca con quien lo sustituyó (el aviso no se pierde)
+        self.db.execute("UPDATE hechos SET choca_con=? WHERE choca_con=? AND n<>?", (por, viejo.n, por if por is not None else -1))
         self.db.execute("UPDATE hechos SET choca_con=NULL WHERE choca_con=?", (viejo.n,))
         sigue = self.db.execute("SELECT 1 FROM hechos WHERE evento=? AND hasta IS NULL", (viejo.evento,)).fetchone()
         if not sigue:
@@ -432,7 +446,7 @@ class Hechos:
         clave = self._casilla(clave, ambito) if clave else None
 
         mismo = self._filas("hasta IS NULL AND ambito=? AND evento=?", (ambito, evento))
-        if mismo:
+        if mismo and not (clave and mismo[0].tema != clave):
             h = mismo[0]
             self.db.execute("UPDATE hechos SET confirmaciones=confirmaciones+1, ultima=?, "
                             "tema=COALESCE(tema, ?), tema_dicho=COALESCE(tema_dicho, ?), confianza=MAX(confianza, ?) WHERE n=?",
@@ -440,8 +454,15 @@ class Hechos:
             self.db.commit()
             return {"estado": "confirmado", "hecho": h.n, "tema": h.tema or clave}
 
-        self.hippo.revive([evento])          # vuelve a valer algo que había caducado: su recuerdo vuelve al recall
-        n = self._inserta(evento, ambito, clave, dicho, desde, ahora, fuente, confianza)
+        if mismo:                            # la misma frase, ahora con su casilla (o con otra): se muda, no se duplica
+            h = mismo[0]
+            n, desde, confianza = h.n, h.desde, max(float(confianza), h.confianza)
+            self.db.execute("UPDATE hechos SET tema=?, tema_dicho=?, choca_con=NULL, ultima=?, confianza=? WHERE n=?",
+                            (clave, dicho, ahora, confianza, n))
+            self.db.execute("UPDATE hechos SET choca_con=NULL WHERE choca_con=?", (n,))
+        else:
+            self.hippo.revive([evento])      # vuelve a valer algo que había caducado: su recuerdo vuelve al recall
+            n = self._inserta(evento, ambito, clave, dicho, desde, ahora, fuente, confianza)
         estado, antes, choca = "nuevo", [], None
         if clave:
             for v in self._filas("hasta IS NULL AND ambito=? AND tema=? AND n<>?", (ambito, clave, n)):
@@ -451,9 +472,13 @@ class Hechos:
                     antes.append(v.texto)
                 else:
                     choca = v.n
-        else:
+        if estado == "nuevo" and choca is None:
+            # sin casilla, o con una casilla que nadie ocupaba: si casi repite algo que ya vale (quizá es la misma
+            # casilla dicha con otro nombre), no se decide solo. Parecerse no dice si es «lo mismo, que cambió» o
+            # «otra cosa»: eso lo sabe quien escribe (se le dice) o la persona (elige, o dice que valen los dos).
             p = self._parecido(evento, ambito, n)
             choca = p.n if p else None
+        rival = self.get(choca) if choca is not None else None
         if choca is not None:
             self.db.execute("UPDATE hechos SET choca_con=? WHERE n=?", (choca, n))
             estado = "por-aclarar"
@@ -465,6 +490,10 @@ class Hechos:
             out["antes"] = antes[0] if len(antes) == 1 else antes
         if choca is not None:
             out["choca_con"] = choca
+            if rival is not None:
+                out["choca_texto"] = rival.texto
+                if rival.tema:
+                    out["choca_tema"] = rival.tema_dicho or rival.tema
         return out
 
     def elige(self, n: int) -> dict:
@@ -494,6 +523,13 @@ class Hechos:
         if h.tema:
             rivales.update({v.n: v for v in self._filas("hasta IS NULL AND ambito=? AND tema=? AND n<>?",
                                                         (h.ambito, h.tema, gana))})
+        casilla = h.tema
+        for v in rivales.values():           # elegir entre dos nombres de casilla enseña que son la misma
+            if v.tema and not casilla:
+                casilla = v.tema             # el elegido no tenía casilla: ocupa la del que retira
+                self.db.execute("UPDATE hechos SET tema=?, tema_dicho=? WHERE n=?", (v.tema, v.tema_dicho, gana))
+            elif v.tema and v.tema != casilla:
+                self._es_la_misma_casilla(v.tema, casilla)
         for v in rivales.values():
             if v.evento != h.evento:
                 self._cierra(v, gana, ahora, ahora)
@@ -502,6 +538,13 @@ class Hechos:
         self.db.commit()
         self.home.reindexa()
         return {"estado": "vale", "hecho": gana, "retirados": sorted(rivales)}
+
+    def valen_los_dos(self, n: int) -> bool:
+        """«No chocan: son cosas distintas». Se quita el aviso y los dos siguen valiendo, cada uno en su casilla."""
+        cur = self.db.execute("UPDATE hechos SET choca_con=NULL WHERE hasta IS NULL AND (n=? OR choca_con=?) "
+                              "AND (choca_con IS NOT NULL)", (int(n), int(n)))
+        self.db.commit()
+        return cur.rowcount > 0
 
     def fija(self, n: int, fijado: bool = True) -> bool:
         """Fijado: siempre en el núcleo, pase lo que pase con su peso."""
@@ -559,16 +602,27 @@ class Hechos:
 
     def nota_para(self, carpeta: str | list[str] | None = None):
         """La apostilla de un recuerdo cuando entra en un contexto: si es un hecho que vale solo en OTRO proyecto,
-        lo dice («de tienda»). Lo aprendido en un sitio puede servir en otro, pero la IA tiene que saber de dónde es."""
+        lo dice («de tienda»). Lo aprendido en un sitio puede servir en otro, pero la IA tiene que saber de dónde es.
+        Y si vale aquí pero choca con otro y nadie ha dicho cuál vale, también lo dice («por aclarar»)."""
         aqui = set(self._ambitos(carpeta or TU, True) or [TU])
         de: dict[str, str] = {}
         propios: set[str] = set()
-        for evento, ambito in self.db.execute("SELECT evento, ambito FROM hechos WHERE hasta IS NULL"):
+        filas = self.db.execute("SELECT n, evento, ambito, choca_con FROM hechos WHERE hasta IS NULL").fetchall()
+        de_n = {n: evento for n, evento, _a, _c in filas}
+        dudosos: set[str] = set()            # lo que vale aquí pero está por aclarar: el aviso viaja con la frase
+        for n, evento, ambito, choca in filas:
             if ambito in aqui:
                 propios.add(evento)
+                if choca is not None and choca in de_n:
+                    dudosos.update((evento, de_n[choca]))
             else:
                 de[evento] = ambito
-        return lambda e: f"de {nombre_ambito(de[e.id])}" if e.id in de and e.id not in propios else ""
+
+        def nota(e) -> str:
+            if e.id in de and e.id not in propios:
+                return f"de {nombre_ambito(de[e.id])}"
+            return "por aclarar" if e.id in dudosos else ""
+        return nota
 
     def contexto(self, consulta: str, presupuesto: int, carpeta: str | None = None, motor: str | None = None,
                  con_nucleo: bool = True) -> tuple[dict, str, int, list[str]]:

@@ -394,3 +394,108 @@ def test_el_nucleo_sale_del_mismo_presupuesto_y_no_se_suma(tmp_path):
     # sin núcleo (lo que pide el `recall` del MCP a mitad de tarea), todo el presupuesto es del contexto
     vacio, _t, solo, _i = hs.contexto("cómo va el despliegue por la cola", presupuesto, "/p/uno", con_nucleo=False)
     assert vacio["tokens"] == 0 and usados < solo <= presupuesto
+
+
+def test_la_misma_casilla_con_otro_nombre_queda_por_aclarar_y_dice_con_que_choca(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    hs.apunta(_guarda(h, "En este proyecto se instala con npm"), tema="gestor de paquetes", ambito="/p/uno")
+    b = _guarda(h, "En este proyecto se instala con pnpm", "taller:k3j9x2ab:claude", TRUST["ai"])
+    r = hs.apunta(b, tema="package manager", ambito="/p/uno", confianza=TRUST["ai"])
+    assert r["estado"] == "por-aclarar" and r["choca_tema"] == "gestor de paquetes"
+    assert r["choca_texto"] == "En este proyecto se instala con npm"
+    assert len(hs.vigentes("/p/uno")) == 2 and len(hs.choques("/p/uno")) == 1          # nada se funde solo
+    # otra casilla y otra frase: no choca con nada
+    assert hs.apunta(_guarda(h, "La rama principal es main"), tema="rama principal", ambito="/p/uno")["estado"] == "nuevo"
+    # y en otro proyecto, la misma frase no choca con lo de este
+    assert hs.apunta(b, tema="package manager", ambito="/p/dos")["estado"] == "nuevo"
+
+
+def test_quien_escribio_corrige_el_tema_y_entonces_sustituye(tmp_path):
+    from daimon.gate import _en_palabras, recuerda
+    h = _home(tmp_path)
+    recuerda(h, "En este proyecto se instala con npm", tema="gestor de paquetes", carpeta="proyecto:/p/uno", trust=TRUST["ai"])
+    r = recuerda(h, "En este proyecto se instala con pnpm", tema="package manager", carpeta="proyecto:/p/uno", trust=TRUST["ai"])
+    aviso = _en_palabras(r)
+    assert "tema «gestor de paquetes»" in aviso and "se instala con npm" in aviso        # se le dice con qué y bajo qué tema
+    r2 = recuerda(h, "En este proyecto se instala con pnpm", tema="gestor de paquetes", carpeta="proyecto:/p/uno", trust=TRUST["ai"])
+    assert r2["hecho"]["estado"] == "sustituye" and r2["hecho"]["antes"] == "En este proyecto se instala con npm"
+    assert r2["hecho"]["hecho"] == r["hecho"]["hecho"]                                   # se muda de casilla: no se duplica
+    assert [x.texto for x in h.hechos.vigentes("/p/uno")] == ["En este proyecto se instala con pnpm"]
+    assert h.hechos.choques("/p/uno") == []
+
+
+def test_elegir_entre_dos_nombres_de_casilla_ensena_que_son_la_misma(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    hs.apunta(_guarda(h, "En este proyecto se instala con npm"), tema="gestor de paquetes", ambito="/p/uno")
+    r = hs.apunta(_guarda(h, "En este proyecto se instala con pnpm"), tema="package manager", ambito="/p/uno")
+    assert hs.elige(r["hecho"])["estado"] == "vale"
+    assert [x.texto for x in hs.vigentes("/p/uno")] == ["En este proyecto se instala con pnpm"]
+    # desde ahora los dos nombres son una casilla, aquí y en cualquier proyecto: el siguiente cambio sustituye solo
+    r2 = hs.apunta(_guarda(h, "Aquí ahora va todo con bun"), tema="Gestor de paquetes", ambito="/p/uno")
+    assert r2["estado"] == "sustituye" and r2["tema"] == "package manager"
+    hs.apunta(_guarda(h, "En el otro se usa yarn"), tema="package manager", ambito="/p/dos")
+    assert hs.apunta(_guarda(h, "En el otro se usa deno"), tema="gestor de paquetes", ambito="/p/dos")["estado"] == "sustituye"
+
+
+def test_elegir_uno_sin_casilla_le_da_la_del_que_retira(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    hs.apunta(_guarda(h, "En este proyecto se instala con npm"), tema="gestor de paquetes", ambito="/p/uno")
+    r = hs.apunta(_guarda(h, "En este proyecto se instala con pnpm"), ambito="/p/uno")
+    assert r["estado"] == "por-aclarar"
+    hs.elige(r["hecho"])
+    (vale,) = hs.vigentes("/p/uno")
+    assert vale.texto == "En este proyecto se instala con pnpm" and vale.tema == "gestor de paquetes"
+    assert hs.apunta(_guarda(h, "Aquí ahora va todo con bun"), tema="gestor de paquetes", ambito="/p/uno")["estado"] == "sustituye"
+
+
+def test_valen_los_dos_quita_el_aviso_y_no_retira_nada(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    hs.apunta(_guarda(h, "En este proyecto se despliega con fly"), tema="despliegue", ambito="/p/uno")
+    r = hs.apunta(_guarda(h, "En este proyecto se prueba con fly"), tema="pruebas de humo", ambito="/p/uno")
+    assert r["estado"] == "por-aclarar" and "Por aclarar" in hs.nucleo("/p/uno")["texto"]
+    assert hs.valen_los_dos(r["hecho"]) is True
+    assert len(hs.vigentes("/p/uno")) == 2 and hs.choques("/p/uno") == []
+    assert "Por aclarar" not in hs.nucleo("/p/uno")["texto"]
+    assert hs.valen_los_dos(r["hecho"]) is False                       # ya no hay nada que aclarar
+    # y decir que valen los dos no enseña ningún alias: cada casilla sigue siendo la suya
+    assert hs.apunta(_guarda(h, "En este proyecto se despliega con docker"), tema="despliegue", ambito="/p/uno")["estado"] == "sustituye"
+    assert sorted(x.tema for x in hs.vigentes("/p/uno")) == ["despliegue", "pruebas de humo"]
+
+
+def test_el_aviso_no_se_pierde_cuando_sustituyen_a_aquel_con_quien_chocaba(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    hs.apunta(_guarda(h, "En este proyecto se instala con npm"), tema="gestor de paquetes", ambito="/p/uno")
+    otro = hs.apunta(_guarda(h, "En este proyecto se instala con yarn"), tema="package manager", ambito="/p/uno")
+    assert otro["estado"] == "por-aclarar"
+    nuevo = hs.apunta(_guarda(h, "En este proyecto se instala con pnpm"), tema="gestor de paquetes", ambito="/p/uno")
+    assert nuevo["estado"] == "sustituye"
+    # «yarn» chocaba con «npm», que ya no vale: ahora choca con «pnpm», y el núcleo lo sigue diciendo
+    (choque,) = hs.choques("/p/uno")
+    assert {choque[0].texto, choque[1].texto} == {"En este proyecto se instala con yarn", "En este proyecto se instala con pnpm"}
+    assert "Por aclarar" in hs.nucleo("/p/uno")["texto"]
+    assert hs.elige(nuevo["hecho"])["retirados"] == [otro["hecho"]]
+    assert [x.texto for x in hs.vigentes("/p/uno")] == ["En este proyecto se instala con pnpm"] and hs.choques("/p/uno") == []
+
+
+def test_lo_que_esta_por_aclarar_llega_diciendolo_en_su_propia_linea(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    a = _guarda(h, "En este proyecto se instala con npm")
+    hs.apunta(a, tema="gestor de paquetes", ambito="/p/uno")
+    b = _guarda(h, "En este proyecto se instala con pnpm")
+    hs.apunta(b, tema="package manager", ambito="/p/uno")
+    c = _guarda(h, "La rama principal es main")
+    hs.apunta(c, tema="rama principal", ambito="/p/uno")
+    nota = hs.nota_para("/p/uno")
+    assert nota(h.hippo.get(a)) == nota(h.hippo.get(b)) == "por aclarar" and nota(h.hippo.get(c)) == ""
+    assert hs.nota_para("/p/otro")(h.hippo.get(a)) == "de uno"            # fuera de su proyecto manda de dónde es
+    _n, texto, _u, _i = hs.contexto("con qué se instala este proyecto", 600, "/p/uno", con_nucleo=False)
+    assert "· por aclarar] En este proyecto se instala con npm" in texto and "· por aclarar] En este proyecto se instala con pnpm" in texto
+    (el_nuevo,) = [x for x in hs.vigentes("/p/uno") if x.evento == b]
+    hs.elige(el_nuevo.n)
+    assert hs.nota_para("/p/uno")(h.hippo.get(b)) == ""
