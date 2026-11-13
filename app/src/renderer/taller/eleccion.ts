@@ -7,8 +7,12 @@ import { explicarError } from './vista'
 import type { MotorTaller, OpcionMotor } from '../lib/bridge'
 import { claveRechazada, cuentaComoFallo, motorSinSalida, SIN_SALIDA_MS } from '../../main/taller/fallos'
 import { GRATIS } from '../../main/taller/gratis'
+import { SUSCRIPCION } from '../../main/taller/suscripcion'
 
-export type Candidato = { motor: string; motorNombre: string; modelo: string; modeloNombre: string; gratis: boolean }
+export type Candidato = { motor: string; motorNombre: string; modelo: string; modeloNombre: string; gratis: boolean; suscripcion?: boolean }
+
+/** El modelo de la suscripción que va primero: el que trae el plan de la persona. */
+const DEL_PLAN = 'default'
 export type Veredicto = { motor: string; modelo: string | null; exito: boolean; error?: string; tarea?: string }
 export type Eleccion = Candidato & { aciertos: number; total: number; fallos: number; motivo: string }
 type Opciones = { azar?: () => number; preferirGratis?: boolean }
@@ -29,7 +33,7 @@ export function candidatosDe(motores: Pick<MotorTaller, 'id' | 'nombre' | 'insta
   return motores.filter((m) => m.instalado).flatMap((m) => {
     const o = (opciones[m.id] ?? []).find((x) => x.id === 'model')
     return (o?.valores ?? []).filter((v) => !caidos.includes(v.id))
-      .map((v) => ({ motor: m.id, motorNombre: m.nombre, modelo: v.id, modeloNombre: v.nombre, gratis: GRATIS.test(v.id) }))
+      .map((v) => ({ motor: m.id, motorNombre: m.nombre, modelo: v.id, modeloNombre: v.nombre, gratis: GRATIS.test(v.id), ...(SUSCRIPCION.has(m.id) ? { suscripcion: true } : {}) }))
   })
 }
 
@@ -97,9 +101,11 @@ function beta(a: number, b: number, azar: () => number): number {
 function puntuar(cs: Candidato[], vs: Veredicto[], { azar = Math.random, preferirGratis = true }: Opciones) {
   return cs.map((c) => {
     const { aciertos, total, fallos, ultimo } = cuenta(c, vs)
-    const s = beta(aciertos + 2, total - aciertos + 2, azar) * (preferirGratis && !c.gratis ? 0.85 : 1)
+    // la suscripción (el modelo de su plan) va por delante mientras no falle más de lo que acierta
+    const delPlan = !!c.suscripcion && c.modelo === DEL_PLAN && total - aciertos <= aciertos
+    const s = beta(aciertos + 2, total - aciertos + 2, azar) * (preferirGratis && !c.gratis && !c.suscripcion ? 0.85 : 1) + (delPlan ? 1 : 0)
     const motivo = !total
-      ? 'Aún sin historial: Esme lo prueba'
+      ? c.suscripcion ? 'Tu suscripción: ya está pagada' : 'Aún sin historial: Esme lo prueba'
       : !fallos
         ? `Acertó ${aciertos} de ${total} veces`
         : `Acertó ${aciertos} de ${total} veces · ${fallos} ${fallos === 1 ? 'acabó' : 'acabaron'} en error${ultimo ? `: ${corta(ultimo)}` : ''}`
@@ -118,8 +124,8 @@ export function elegirVarios(cs: Candidato[], vs: Veredicto[], n: number, o: Opc
   return puntuar(cs, vs, o).slice(0, n).map(({ s: _s, ...e }) => e)
 }
 
-/** Qué puede elegir Esme sola: lo gratis, y lo local o de pago solo si alguna vez aplicaste una tarea hecha con ello. */
-export const elegibles = (cs: Candidato[], vs: Veredicto[]) => cs.filter((c) => c.gratis || cuenta(c, vs.filter((v) => v.exito)).aciertos > 0)
+/** Qué puede elegir Esme sola: lo gratis, tu suscripción, y lo local o de pago solo si alguna vez aplicaste una tarea hecha con ello. */
+export const elegibles = (cs: Candidato[], vs: Veredicto[]) => cs.filter((c) => c.gratis || c.suscripcion || cuenta(c, vs.filter((v) => v.exito)).aciertos > 0)
 
 /** Los que sí pueden: para una tarea que un motor se negó a hacer, los candidatos instalados y despiertos,
  *  sin el par motor+modelo que se negó, puntuados con lo aprendido (veredictos y fallos reales) y con su

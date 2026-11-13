@@ -50,9 +50,10 @@ def test_los_fallos_son_solo_de_las_tareas_que_estan_en_error():
 
 def test_el_coste_del_accierto_solo_cuenta_las_tareas_del_veredicto():
     c = curva.curva_de(curva.carga(EJEMPLO))
-    # Hay cuatro veredictos positivos, pero uno llegó sin tarea: el coste es de los otros tres.
-    assert c["veredictos"]["positivos"] == 4
-    assert c["costeDelAcierto"] == {"tareas": 3, "tokens": 2550, "coste": 0.0153}
+    # Tres «sí» cuentan (t1 se deshizo y luego se descartó; a1 se exportó y aplicó, pero es uno), y uno llegó
+    # sin tarea: el coste es de los otros dos.
+    assert c["veredictos"]["positivos"] == 3
+    assert c["costeDelAcierto"] == {"tareas": 2, "tokens": 1350, "coste": 0.003}
 
 
 def test_los_grupos_dicen_si_dos_agentes_rindieron_mas():
@@ -61,12 +62,27 @@ def test_los_grupos_dicen_si_dos_agentes_rindieron_mas():
     c = curva.curva_de(curva.carga(EJEMPLO))
     grupos = {g["grupo"]: g for g in c["porGrupo"]}
     assert grupos["arena"]["tareas"] == 2
-    assert grupos["arena"]["veredictos"] == 2
+    assert grupos["arena"]["veredictos"] == 1      # a2 se retiró al deshacer
     assert grupos["arena"]["aciertos"] == 1
-    assert grupos["arena"]["aciertosPorVeredicto"] == 0.5
+    assert grupos["arena"]["aciertosPorVeredicto"] == 1.0
     assert grupos["solas"]["tareas"] == 7
-    assert grupos["solas"]["veredictos"] == 3
-    assert grupos["solas"]["aciertosPorVeredicto"] == 0.667
+    assert grupos["solas"]["veredictos"] == 4      # con b1, descartada y borrada: su arena viaja en el veredicto
+    assert grupos["solas"]["aciertosPorVeredicto"] == 0.25
+
+
+def test_descartar_borra_la_tarea_y_el_no_es_del_motor_que_lo_apunto():
+    """El mismo caso que curva.test.ts: antes se buscaba la tarea por la hora y el «no» caía en otra que seguía abierta."""
+    abierta = {"id": "viva", "motor": "qwen-code", "inicio": 1000, "fin": None, "estado": "trabajando"}
+    veredictos = [{"ts": 5000, "motor": "opencode", "modelo": "m1", "exito": False, "tarea": "borrada", "arena": None},
+                  {"ts": 6000, "motor": "claude-code", "modelo": None, "exito": False}]
+    c = curva.curva_de({"tareas": [abierta], "veredictos": veredictos, "fallos": []})
+    motor = {m["motor"]: m for m in c["porMotor"]}
+    assert motor["qwen-code"]["veredictos"] == 0
+    assert (motor["opencode"]["tareas"], motor["opencode"]["veredictos"]) == (0, 1)
+    assert motor["claude-code"]["veredictos"] == 1
+    grupos = {g["grupo"]: g for g in c["porGrupo"]}
+    assert (grupos["solas"]["tareas"], grupos["solas"]["veredictos"]) == (1, 1)
+    assert "arena" not in grupos
 
 
 def test_sin_datos_no_hay_curva_pero_no_se_rompe(tmp_path: Path):
@@ -107,7 +123,7 @@ def test_las_regex_son_las_de_la_app_tal_cual():
     ts = (RAIZ / "app" / "src" / "main" / "taller" / "fallos.ts").read_text(encoding="utf-8")
     for var, fn in [("_TEMPORAL", "esTemporal"), ("_SESION_MUERTA", "sesionMuerta"), ("_LIMITE_DE_RITMO", "limiteDeRitmo"),
                     ("_CUOTA_AGOTADA", "cuotaAgotada"), ("_NECESITA_SESION", "necesitaSesion"),
-                    ("_CLAVE_RECHAZADA", "claveRechazada")]:
+                    ("_CLAVE_RECHAZADA", "claveRechazada"), ("_DENEGADO_POR_TI", "denegadoPorTi")]:
         m = re.search(r"export function " + fn + r"\(motivo: string\): boolean \{\n(?:\s*//.*\n)*\s*return /(.*)/i\.test\(motivo\)", ts)
         assert m, f"{fn} ya no está en fallos.ts con la forma de siempre"
         assert getattr(curva, var).pattern == m.group(1).replace(r"\b", r"(?a:\b)"), fn
