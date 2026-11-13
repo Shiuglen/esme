@@ -10,6 +10,7 @@ import type { Cambios } from './copias'
 import type { Lectura } from '../conexiones/ventanas'
 import { cuentaComoFallo, noTermino } from './fallos'
 import { CIERRE_APRENDIZAJE } from './aprendizaje'
+import { planDeVuelo } from './plan-vuelo'
 
 const FALSO = fileURLToPath(new URL('../motores/fixtures/agente-falso.mjs', import.meta.url))
 const motor: MotorElegido = { id: 'falso', nombre: 'Falso', comando: 'falso', args: ['acp'] }
@@ -2791,5 +2792,32 @@ describe('el libro de resultados: lo que rindió cada tarea, aunque luego se des
     const tk = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Revisa esto', arena: 'consejo:x' })
     await turnos(tk.id, 1)
     expect(await t!.resultados()).toEqual([])
+  })
+})
+
+describe('el plan de vuelo: la tarea lo lleva y, al acabar, lo contrasta con lo que pasó', () => {
+  const plan = (texto: string) => planDeVuelo({ id: 'p1', ahora: 0, texto, motor: { id: 'falso', nombre: 'Falso' }, comprobar: null, resultados: [] })
+  it('el recibo del primer encargo dice cuánto tardó frente a lo previsto, y el libro guarda el plan con lo real', async () => {
+    const s = sesiones(async (o) => { reloj += 5000; o.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' })
+    const texto = 'Escribe un correo a los clientes'
+    const tk = crear(s.abrir).crear({ motor, carpeta: '/proyecto', texto, plan: plan(texto) })
+    await turnos(tk.id, 1)
+    const x = t!.lista().find((y) => y.id === tk.id)!
+    expect(x.contraste).toMatchObject({ quien: { igual: true }, tiempo: { real: 5000 }, comprobacion: { plan: 'tu' } })
+    expect(x.contraste!.frase).toContain('Tardó')
+    const [r] = await t!.resultados()
+    const { p50, lo, hi } = x.plan!.tiempo
+    expect(r.plan).toMatchObject({ tiempo: { p50, lo, hi }, real: { ms: 5000 } })
+  })
+  it('un plan llega a una tarea solo antes de su primer turno, y no pisa el que ya lleva', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const tl = crear(s.abrir)
+    const a = tl.crear({ motor, carpeta: null, texto: 'Haz un plan para la mudanza' })
+    expect(tl.adjuntarPlan(a.id, plan('Haz un plan para la mudanza'))).toBe(true)
+    expect(tl.adjuntarPlan(a.id, plan('otro'))).toBe(false)
+    const b = tl.crear({ motor, carpeta: null, texto: 'Investiga las baterías de sodio' })
+    await turnos(b.id, 1)
+    expect(tl.adjuntarPlan(b.id, plan('Investiga las baterías de sodio'))).toBe(false)
+    expect(tl.adjuntarPlan('nohay00', plan('x'))).toBe(false)
   })
 })

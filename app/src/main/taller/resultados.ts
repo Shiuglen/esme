@@ -46,6 +46,13 @@ export function tipoDeTarea(texto: string): TipoTarea {
   return base
 }
 
+/** Un valor con su margen: lo más probable (p50) y entre qué se moverá casi siempre (lo, hi). */
+export type Estimacion = { p50: number; lo: number; hi: number }
+/** Lo que el libro guarda del plan de vuelo de cada tarea (plan-vuelo.ts), para que el plan rinda cuentas. */
+export type PlanEnResultado = { modelo: string | null; tiempo: Estimacion; coste: Estimacion | null
+  /** Lo que pasó con su primer encargo: con lo que se le compara (lo que pidas después ya no es lo que se planeó). */
+  real?: { ms: number | null; coste: number | null } }
+
 export type Fichas = { entrada: number; salida: number; cacheLectura: number; cacheEscritura: number }
 /** Cómo acabó: el estado del recibo, o que no llegó a acabar (error) o lo paraste tú. */
 export type EstadoResultado = EstadoRecibo | 'error' | 'parada'
@@ -66,6 +73,8 @@ export type Resultado = {
   subidas?: number
   aplicada?: true
   arena?: string; relevoDe?: string
+  /** El plan con que empezó (plan-vuelo.ts): con él se sabe si Esme acierta lo que calcula. */
+  plan?: PlanEnResultado
 }
 
 /** Lo que el libro necesita de una tarea (taller.ts → Tarea), sin atarse a todo su tipo. */
@@ -75,6 +84,8 @@ export type TareaParaResultado = {
   cambios: { ficheros: number } | null; recibo?: { estado: EstadoRecibo }; aplicada?: unknown
   uso: { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; coste?: { cantidad: number; moneda: string } }
   arena?: string; relevoDe?: string
+  plan?: { quien: { modelo: string | null }; tiempo: Estimacion; coste: Estimacion | null }
+  contraste?: { tiempo: { real: number | null }; coste: { real: number | null } }
 }
 
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
@@ -93,8 +104,11 @@ export function resultadoDe(t: TareaParaResultado, ahora: number): Resultado {
     coste,
     ...(t.subidas ? { subidas: t.subidas } : {}), ...(t.aplicada ? { aplicada: true as const } : {}),
     ...(t.arena ? { arena: t.arena } : {}), ...(t.relevoDe ? { relevoDe: t.relevoDe } : {}),
+    ...(t.plan ? { plan: { modelo: t.plan.quien.modelo, tiempo: soloCifras(t.plan.tiempo), coste: t.plan.coste ? soloCifras(t.plan.coste) : null,
+      ...(t.contraste ? { real: { ms: t.contraste.tiempo.real, coste: t.contraste.coste.real } } : {}) } } : {}),
   }
 }
+const soloCifras = (e: Estimacion): Estimacion => ({ p50: e.p50, lo: e.lo, hi: e.hi })
 
 const esResultado = (x: unknown): x is Resultado => {
   const r = x as Partial<Resultado> | null
