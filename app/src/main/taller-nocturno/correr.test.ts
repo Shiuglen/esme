@@ -47,6 +47,16 @@ function montar(turno: (o: Abierta, texto: string, s: { cancelada: Promise<void>
   }
   return { d, v, correr: hacerCorrer(d) }
 }
+// Un modelo de guion para la sesión de Esme de verdad (con el AI SDK): cada llamada da el paso siguiente.
+const usoModelo = { inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 2, text: 2, reasoning: 0 } }
+const flujo = (partes: unknown[]) => ({ stream: new ReadableStream({ start(c) { for (const p of partes) c.enqueue(p); c.close() } }) })
+const llama = (id: string, toolName: string, input: unknown) => [{ type: 'stream-start', warnings: [] }, { type: 'tool-call', toolCallId: id, toolName, input: JSON.stringify(input) },
+  { type: 'finish', finishReason: { unified: 'tool-calls', raw: 'tool_calls' }, usage: usoModelo }]
+const dice = (texto: string) => [{ type: 'stream-start', warnings: [] }, { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: texto }, { type: 'text-end', id: 't' },
+  { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage: usoModelo }]
+const guion = (pasos: unknown[][]) => { let n = 0; return new MockLanguageModelV4({ provider: 'openrouter', modelId: IA, doStream: async () => flujo(pasos[Math.min(n++, pasos.length - 1)]) }) }
+const git = (repo: string, ...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=operador', '-c', 'user.email=usuario@localhost', ...args], { encoding: 'utf8' }).trim()
+
 const uso = (o: Abierta, entrada: number, salida: number, cache?: { cacheLectura: number; cacheEscritura: number }) =>
   o.alEvento({ tipo: 'uso', entrada, salida, pensamiento: 0, ...cache, modo: 'acumulado', llamadas: 1 } as EventoMotor)
 
@@ -96,7 +106,8 @@ describe('una corrida de noche', () => {
 
   it('lo que dice el examen es lo que cuenta: suspenso, nota a medias y pruebas tocadas', async () => {
     const m = montar(async () => 'end_turn', {}, { pasa: false, todas: { pasan: 1, de: 4 }, tocoPruebas: true })
-    expect(await m.correr(BASE, tarea({ grupo: 'apartada' }))).toMatchObject({ pasa: false, nota: 0.25, tocoPruebas: true, grupo: 'apartada' })
+    expect(await m.correr(BASE, tarea({ grupo: 'apartada', lenguaje: 'py', pruebas: ['tests/test_x.py'] }))).toMatchObject({ pasa: false, nota: 0.25, tocoPruebas: true, grupo: 'apartada' })
+    expect(m.v.textos[0]).toContain(`${PY} -m pytest -q tests/test_x.py`)   // con el Python del banco, que es el que la valla deja
   })
 
   it('una variante que el genoma no entiende no corre', async () => {
@@ -173,6 +184,17 @@ describe('una corrida de noche', () => {
   })
 })
 
+describe('la sesión de noche', () => {
+  it('no conecta la mente de la persona, aunque quien la abra se la pase', async () => {
+    let conectada = 0
+    const abrir = sesionDeNoche({ id: IA, nombre: 'Qwen3 Coder (gratis)' },
+      { hacerModelo: () => guion([dice('ok')]) as unknown as LanguageModel, conectarMente: async () => { conectada++; return null } } as Parameters<typeof sesionDeNoche>[1])
+    const s = await abrir({ comando: 'esme:propio', args: [], cwd: dir, mcp: { nombre: 'mente', url: 'http://127.0.0.1:1', token: 'x' }, alEvento: () => {}, alPedirPermiso: async () => 'rechazar' })
+    s.cerrar()
+    expect(conectada).toBe(0)
+  })
+})
+
 describe('la nota de noche', () => {
   it('da la orden exacta de las pruebas, y la valla la deja pasar', () => {
     const ts = notaDeNoche(tarea({ pruebas: ['app/src/main/a.test.ts', 'app/src/renderer/b.test.tsx'] })).split('\n').pop()!
@@ -187,17 +209,8 @@ describe('la nota de noche', () => {
   })
 })
 
-// De punta a punta: un repo de verdad, la sesión de Esme de verdad (con el AI SDK), la valla, vitest y el examen. Lo único
-// de mentira es el modelo, que sigue un guion.
-const usoModelo = { inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 2, text: 2, reasoning: 0 } }
-const flujo = (partes: unknown[]) => ({ stream: new ReadableStream({ start(c) { for (const p of partes) c.enqueue(p); c.close() } }) })
-const llama = (id: string, toolName: string, input: unknown) => [{ type: 'stream-start', warnings: [] }, { type: 'tool-call', toolCallId: id, toolName, input: JSON.stringify(input) },
-  { type: 'finish', finishReason: { unified: 'tool-calls', raw: 'tool_calls' }, usage: usoModelo }]
-const dice = (texto: string) => [{ type: 'stream-start', warnings: [] }, { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: texto }, { type: 'text-end', id: 't' },
-  { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage: usoModelo }]
-const guion = (pasos: unknown[][]) => { let n = 0; return new MockLanguageModelV4({ provider: 'openrouter', modelId: IA, doStream: async () => flujo(pasos[Math.min(n++, pasos.length - 1)]) }) }
-const git = (repo: string, ...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=operador', '-c', 'user.email=usuario@localhost', ...args], { encoding: 'utf8' }).trim()
-
+// De punta a punta: un repo de verdad, la sesión de Esme de verdad, la valla, vitest y el examen. Lo único de mentira es
+// el modelo, que sigue un guion.
 describe.skipIf(process.platform === 'win32')('de punta a punta, con un modelo de guion', () => {
   const MODULOS = resolve(__dirname, '../../../node_modules')
   let repo = '', t: TareaBanco

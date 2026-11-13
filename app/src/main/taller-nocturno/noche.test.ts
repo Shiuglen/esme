@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TareaBanco } from '../banco/banco'
 import { BASE, type Variante } from './archivo'
 import type { Corrida } from './juzgar'
-import { CRIBA, MAX_FALLOS, MAX_INTENTOS, OLVIDO_MS, ordenDeTareas, unaNoche, type Dependencias } from './noche'
+import { CALIBRAR, CRIBA, MAX_FALLOS, MAX_INTENTOS, OLVIDO_MS, ordenDeTareas, unaNoche, type Dependencias } from './noche'
 
 const tarea = (id: string, grupo: 'vista' | 'apartada'): TareaBanco => ({
   id, commit: 'a'.repeat(40), fecha: '2026-11-13', titulo: id, encargo: id, tipo: 'arreglar', lenguaje: 'ts', grupo,
@@ -123,7 +123,7 @@ describe('unaNoche', () => {
   })
   it('si la IA gratis se queda sin sitio, la noche para ahí y la siguiente repite esa tarea', async () => {
     let n = 0
-    const m1 = montar(() => (++n === 5 ? { corte: true, error: 'cuota del día' } : {}))
+    const m1 = montar(() => (++n === 5 ? { corte: true, error: 'Rate limit exceeded: free-models-per-day' } : {}))
     const r1 = await unaNoche(m1.d)
     expect(r1).toMatchObject({ resultado: 'a-medias', corridas: 5, frase: 'Esta noche la IA gratis se quedó sin sitio tras 5 tareas; sigo la próxima.' })
     const archivo = [...new Map(m1.guardadas.map((v) => [v.id, v])).values()]
@@ -135,7 +135,7 @@ describe('unaNoche', () => {
   it('quedarse sin sitio no es un intento fallido: la misma tarea cortada noche tras noche se sigue repitiendo', async () => {
     let archivo: Variante[] = [], primera = ''
     for (let noche = 0; noche < MAX_INTENTOS + 2; noche++) {
-      const m = montar(() => ({ corte: true, error: 'cuota del día' }), { archivo })
+      const m = montar(() => ({ corte: true, error: '429 Too Many Requests' }), { archivo })
       expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', corridas: 1 })
       primera ||= m.corridas[0]
       expect(m.corridas).toEqual([primera])
@@ -144,6 +144,47 @@ describe('unaNoche', () => {
     const m = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo })
     expect((await unaNoche(m.d)).resultado).toBe('promovida')
     expect(m.corridas[0]).toBe(primera)
+  })
+  it('si lo que falla es la red o la sesión, lo dice con su motivo; y si la cortó la persona al volver, no culpa a la IA', async () => {
+    const red = montar(() => ({ corte: true, error: 'fetch failed' }))
+    expect((await unaNoche(red.d)).frase).toBe('Esta noche no pude seguir con la IA gratis tras 1 tarea (fetch failed); sigo la próxima.')
+    let n = 0
+    const vuelve = montar(() => (++n === 3 ? { corte: true, error: 'se paró a mitad' } : {}), { parar: () => n >= 3 })
+    const r = await unaNoche(vuelve.d)
+    expect(r).toMatchObject({ resultado: 'a-medias', corridas: 3 })
+    expect(r.frase).toMatch(/^Esta noche probé en 1 de tus tareas un cambio \(.*\); sigo la próxima\.$/)
+  })
+  it(`con una IA que no aprueba ninguna tarea no se reta: la que manda corre ${CALIBRAR}, se dice que no hay vara y la retadora espera a otra IA`, async () => {
+    const floja = montar(() => ({ pasa: false }))
+    const r1 = await unaNoche(floja.d)
+    expect(r1).toMatchObject({ resultado: 'sin-vara', corridas: CALIBRAR })
+    expect(r1.frase).toBe(`Con la IA gratis de esta noche no compruebo ninguna de tus tareas (0 de ${CALIBRAR}), así que no puedo saber si un cambio me mejora. El taller necesita una IA más capaz.`)
+    expect(floja.corridas.every((c) => c.startsWith(`${BASE}:`))).toBe(true)
+    expect(floja.activadas).toEqual([])
+    const archivo = [...new Map(floja.guardadas.map((v) => [v.id, v])).values()]
+    expect(archivo.find((v) => v.id === r1.variante)).toMatchObject({ estado: 'nueva', corridas: [] })   // ni descartada ni gastada
+    // la noche siguiente con la misma IA no gasta nada
+    const otra = montar(() => ({ pasa: false }), { archivo })
+    expect(await unaNoche(otra.d)).toMatchObject({ resultado: 'sin-vara', corridas: 0 })
+    // con otra IA que sí aprueba, sigue con la misma retadora
+    const MEJOR = 'local/qwen3-coder'
+    const buena = montar((v) => ({ ia: MEJOR, fichas: v.id === BASE ? 1000 : 600 }), { archivo, ia: MEJOR })
+    expect(await unaNoche(buena.d)).toMatchObject({ resultado: 'promovida', variante: r1.variante, corridas: 30 })
+  })
+  it('en cuanto la que manda aprueba una, empieza el reto: lo corrido para medirla no se repite', async () => {
+    const orden = ordenDeTareas('v-reta', TAREAS).orden.map((t) => t.id)
+    const reta: Variante = { v: 1, id: 'v-reta', padre: BASE, cambios: { 'escalera.umbral': 0.25 }, huella: 'h-1', base: 'h-base', frase: 'Empieza por Haiku más a menudo', creada: 1, corridas: [], estado: 'nueva' }
+    const m = montar((v, t) => ({ fichas: v.id === BASE ? 1000 : 600, pasa: v.id !== BASE || orden.indexOf(t.id) >= 3 }), { archivo: [reta] })
+    const r = await unaNoche(m.d)
+    expect(m.corridas.slice(0, 5)).toEqual([`${BASE}:${orden[0]}`, `${BASE}:${orden[1]}`, `${BASE}:${orden[2]}`, `${BASE}:${orden[3]}`, `v-reta:${orden[0]}`])
+    expect(r).toMatchObject({ resultado: 'promovida', corridas: 30 })
+    expect(new Set(m.corridas).size).toBe(30)
+  })
+  it('si la máquina no pudo correr ninguna con esa IA, tampoco hay vara, y se dice así', async () => {
+    const rotas = TAREAS.flatMap((t) => [1, 2].map((): Corrida => ({ tarea: t.id, grupo: t.grupo, pasa: false, fichas: 0, usd: 0, ms: 1, tocoPruebas: false, ia: IA, error: 'no arrancó', cuando: 900 })))
+    const base: Variante = { v: 1, id: BASE, padre: null, cambios: {}, huella: 'h-base', base: 'h-base', frase: 'La configuración de serie', creada: 1, corridas: rotas, estado: 'probada' }
+    const m = montar(() => ({}), { archivo: [base] })
+    expect(await unaNoche(m.d)).toMatchObject({ resultado: 'sin-vara', corridas: 0, frase: 'Con la IA gratis de esta noche no pude correr ninguna de tus tareas, así que no hay con qué medir un cambio.' })
   })
   it(`${MAX_FALLOS} tareas seguidas sin poder correr: la noche para, que algo está roto`, async () => {
     const m = montar(() => ({ error: 'no hay python' }))
