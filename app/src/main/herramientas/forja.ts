@@ -12,7 +12,7 @@ export function encargoDeForja(necesidad: string, slug: string, py?: PythonEsme,
   // Lo que la mente ya sabe: el agente no debe inventar lo que Esme ya tiene en la memoria (por
   // ejemplo, cómo funciona el programa que hay que recrear).
   const sabe = contexto?.trim()
-    ? `\n\nLo que la mente de Esme ya sabe de esto (úsalo; no lo repitas y no inventes lo que aquí está dicho):\n${contexto.trim()}\n`
+    ? `\n\nLo que la memoria de Esme ya sabe de esto (úsalo; no lo repitas y no inventes lo que aquí está dicho):\n${contexto.trim()}\n`
     : ''
   return `Crea una herramienta MCP para Esme que sirva para: ${necesidad}
 
@@ -49,7 +49,7 @@ export function slugDeForja(necesidad: string, existentes: string[]): string {
 }
 
 const AVISOS: [RegExp, string][] = [
-  [/\bsubprocess\b|\bos\.system\b|\bos\.popen\b|\bpty\b/, 'Puede ejecutar órdenes en tu equipo.'],
+  [/\bsubprocess\b|\bos\.system\b|\bos\.popen\b|\bpty\b/, 'Puede ejecutar órdenes en tu ordenador.'],
   [/\bshutil\.rmtree\b|\bos\.remove\b|\bos\.unlink\b|\.unlink\(|\bos\.rmdir\b/, 'Puede borrar ficheros.'],
   [/\beval\(|\bexec\(|\b__import__\(/, 'Ejecuta código arbitrario.'],
   [/\bsocket\b/, 'Abre conexiones de red de bajo nivel.'],

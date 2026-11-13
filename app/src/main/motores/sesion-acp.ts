@@ -100,8 +100,8 @@ export async function probarCuenta(o: Pick<Opciones, 'comando' | 'args' | 'cwd' 
   const conn = new ClientSideConnection(() => ({ sessionUpdate: async () => {}, requestPermission: async () => ({ outcome: { outcome: 'cancelled' } }) }),
     ndJsonStream(Writable.toWeb(hijo.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(hijo.stdout!) as ReadableStream<Uint8Array>))
   let reloj: NodeJS.Timeout | undefined
-  const muerto = new Promise<never>((_, rej) => { hijo.on('error', rej); hijo.on('close', () => rej(new Error('El motor se cerró sin responder.'))) })
-  const tarde = new Promise<never>((_, rej) => { reloj = setTimeout(() => rej(new Error(`El motor no respondió en ${Math.round(plazoMs / 1000)} s.`)), plazoMs) })
+  const muerto = new Promise<never>((_, rej) => { hijo.on('error', rej); hijo.on('close', () => rej(new Error('La IA se cerró sin responder.'))) })
+  const tarde = new Promise<never>((_, rej) => { reloj = setTimeout(() => rej(new Error(`La IA no respondió en ${Math.round(plazoMs / 1000)} s.`)), plazoMs) })
   muerto.catch(() => {}); tarde.catch(() => {})   // la carrera ya las atiende: que una perdedora no quede como rechazo suelto
   const carrera = <T,>(p: Promise<T>) => Promise.race([p, muerto, tarde])
   let metodos: MetodoEntrada[] = []
@@ -214,10 +214,10 @@ export async function abrirSesionACP(o: Opciones): Promise<{ preguntar(texto: st
   let colchon = ''
   hijo.stderr?.on('data', (d: unknown) => { colchon = `${colchon}${String(d)}`.slice(-1800) })
   const ultima = () => { const l = ultimaPalabraDe(colchon); return l ? ` Su última palabra: «${l.slice(0, 240)}».` : '' }
-  hijo.on('error', (e) => caer(new Error(`No se pudo lanzar el motor «${o.comando}»: ${e.message}`)))
-  hijo.on('close', (code, sig) => caer(new Error(`El motor terminó inesperadamente (${sig ?? `código ${code}`}).${ultima()}`)))
+  hijo.on('error', (e) => caer(new Error(`No se pudo lanzar el programa de la IA «${o.comando}»: ${e.message}`)))
+  hijo.on('close', (code, sig) => caer(new Error(`La IA terminó inesperadamente (${sig ?? `código ${code}`}).${ultima()}`)))
   hijo.stdin?.on('error', () => {})
-  const cerrar = () => { if (hijo.exitCode === null && !hijo.killed) hijo.kill('SIGTERM'); caer(new Error(`La sesión del motor está cerrada.${ultima()}`)) }
+  const cerrar = () => { if (hijo.exitCode === null && !hijo.killed) hijo.kill('SIGTERM'); caer(new Error(`La sesión con la IA está cerrada.${ultima()}`)) }
 
   let opciones: OpcionConfig[] = []
   const deseada: Record<string, string> = { ...o.config }

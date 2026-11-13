@@ -107,7 +107,7 @@ describe('BrainProcess', () => {
       const arranque = b.start()
       // un EventEmitter sin oyente de 'error' lanza: si nadie lo atiende, esto revienta aquí
       expect(() => c.emit('error', sinPython())).not.toThrow()
-      await expect(arranque).rejects.toThrow(/no se pudo lanzar el cerebro.*ENOENT/)
+      await expect(arranque).rejects.toThrow(/no se pudo arrancar la memoria.*ENOENT/)
       expect(b.estado).toBe('apagado')
       expect(b.info).toBeNull()
     })

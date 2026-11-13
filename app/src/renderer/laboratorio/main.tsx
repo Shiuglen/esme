@@ -350,7 +350,7 @@ function PiezaReintentos() {
     [0, 'Rate limit exceeded · paso a openrouter/moonshotai/kimi-k2:free'],
     [0, 'Free usage limit reached. Subscribe to OpenCode Go · sigo con otra cuenta: openrouter/qwen/qwen3-coder:free'],
     [0, 'Bucle: repites la misma llamada (leer) 5 veces seguidas · paso a cerebras/llama3.1-8b#gratis'],
-    [0, 'Free usage limit reached · relevo automático a Gemini CLI'],
+    [0, 'Free usage limit reached · sigue Gemini CLI (automático)'],
   ]
   return (
     <div className="h-full overflow-y-auto p-10">

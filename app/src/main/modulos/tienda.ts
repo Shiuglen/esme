@@ -48,7 +48,7 @@ export const disponibles = async (): Promise<ResultadoDisponibles> => {
       rutaLedger,
     )
     if (!confianza.ok) {
-      return { ok: false, error: 'el índice de la Tienda no viene de la raíz: no hay catálogo que enseñar' }
+      return { ok: false, error: 'el índice de Extensiones no viene de la raíz: no hay catálogo que enseñar' }
     }
     return {
       ok: true,
@@ -61,6 +61,6 @@ export const disponibles = async (): Promise<ResultadoDisponibles> => {
       })),
     }
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : 'no pude leer la Tienda' }
+    return { ok: false, error: e instanceof Error ? e.message : 'no pude leer el catálogo de Extensiones' }
   }
 }

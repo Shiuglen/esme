@@ -56,7 +56,7 @@ export function bloqueHerencia(r: Recuerdo | null): string {
 export async function heredarEquipo(mente: Mente | null, o: { presupuesto?: number; fetch?: typeof fetch } = {}): Promise<Recuerdo | null> {
   if (!mente) return null
   try {
-    const j = await new ClienteCerebro(mente, o.fetch).recordar('del equipo: qué motor y qué modelo aciertan, y qué se rompe siempre', { budget: o.presupuesto ?? 300, who: 'taller' })
+    const j = await new ClienteCerebro(mente, o.fetch).recordar('del equipo: qué IA y qué modelo aciertan, y qué se rompe siempre', { budget: o.presupuesto ?? 300, who: 'taller' })
     const texto = (j.context ?? '').trim()
     if (!texto) return null
     return { texto, tokens: j.tokens ?? 0, ids: j.ids ?? [] }
@@ -68,5 +68,5 @@ export async function heredarEquipo(mente: Mente | null, o: { presupuesto?: numb
 /** El bloque del equipo, para que el motor sepa con quién trabaja y con qué no fiarse. */
 export function bloqueEquipo(r: Recuerdo | null): string {
   if (!r) return ''
-  return `Lo que la mente aprendió de tu equipo (${r.ids.length} ${r.ids.length === 1 ? 'lección' : 'lecciones'}):\n${r.texto}\n\n---\n\n`
+  return `Lo que la memoria aprendió de tu equipo (${r.ids.length} ${r.ids.length === 1 ? 'lección' : 'lecciones'}):\n${r.texto}\n\n---\n\n`
 }

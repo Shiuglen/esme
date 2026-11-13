@@ -137,11 +137,11 @@ export class ClienteCerebro {
         signal: AbortSignal.timeout(ms),
       })
     } catch (e) {
-      throw new Error(e instanceof Error && e.name === 'TimeoutError' ? `el cerebro no respondió a tiempo (${ruta})` : `el cerebro no está disponible (${ruta})`)
+      throw new Error(e instanceof Error && e.name === 'TimeoutError' ? `la memoria no respondió a tiempo (${ruta})` : `la memoria no está disponible (${ruta})`)
     }
     if (!r.ok) {
       const detalle = await r.text().catch(() => '')
-      throw new Error(`el cerebro respondió ${r.status}${detalle ? `: ${detalle.slice(0, 200)}` : ''} (${ruta})`)
+      throw new Error(`la memoria respondió ${r.status}${detalle ? `: ${detalle.slice(0, 200)}` : ''} (${ruta})`)
     }
     return (await r.json()) as T
   }
@@ -329,7 +329,7 @@ export class ClienteCerebro {
       body: pcm,
       signal: AbortSignal.timeout(30_000),
     })
-    if (!r.ok) throw new Error(`el oído de la mente respondió ${r.status}`)
+    if (!r.ok) throw new Error(`el dictado de la memoria respondió ${r.status}`)
     return (await r.json()) as { texto: string }
   }
 
@@ -341,14 +341,14 @@ export class ClienteCerebro {
       body: JSON.stringify({ texto }),
       signal: AbortSignal.timeout(30_000),
     })
-    if (!r.ok) throw new Error(`la voz de la mente respondió ${r.status}`)
+    if (!r.ok) throw new Error(`la voz de la memoria respondió ${r.status}`)
     return r.arrayBuffer()
   }
 
   /** Los eventos de la mente (SSE): lo que va haciendo, en vivo. */
   async eventos(onEvento: (e: unknown) => void, parar: AbortSignal): Promise<void> {
     const r = await this.http(`${this.info.url}${RUTAS.eventos}?token=${encodeURIComponent(this.info.token)}`, { signal: parar })
-    if (!r.ok || !r.body) throw new Error(`los eventos de la mente no vinieron (${r.status})`)
+    if (!r.ok || !r.body) throw new Error(`los avisos de la memoria no llegaron (${r.status})`)
     const lector = r.body.getReader()
     const dec = new TextDecoder()
     let resto = ''
@@ -379,4 +379,4 @@ export const configMcp = (info: BrainInfo) => ({ url: `${info.url}${RUTAS.mcp}`,
 export const mcpDeEsme = (info: BrainInfo | null) => (info ? { nombre: 'esme', url: `${info.url}${RUTAS.mcp}`, token: info.token } : null)
 
 /** Un fallo del cerebro con la misma forma siempre: lo que la ventana enseña. */
-export const fallo = (e: unknown): FalloCerebro => ({ ok: false, error: e instanceof Error ? e.message : 'el cerebro falló' })
+export const fallo = (e: unknown): FalloCerebro => ({ ok: false, error: e instanceof Error ? e.message : 'la memoria falló' })

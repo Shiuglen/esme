@@ -22,9 +22,9 @@ export type Opciones = {
 export function registerMente(o: Opciones) {
   const conMente = async <T>(fn: (c: ClienteCerebro) => Promise<T>): Promise<Resultado<T>> => {
     const i = o.brainInfo()
-    if (!i) return { ok: false, error: 'La mente no está disponible ahora mismo.' }
+    if (!i) return { ok: false, error: 'La memoria no está disponible ahora mismo.' }
     try { return { ok: true, dato: await fn(new ClienteCerebro(i, o.http)) } }
-    catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'el cerebro falló' } }
+    catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'la memoria falló' } }
   }
 
   ipcMain.handle('mente:salud', () => conMente((c) => c.salud()))
@@ -83,7 +83,7 @@ export function registerMente(o: Opciones) {
   let lector: AbortController | null = null
   ipcMain.handle('mente:eventos', async () => {
     const i = o.brainInfo()
-    if (!i) return { ok: false, error: 'La mente no está disponible ahora mismo.' }
+    if (!i) return { ok: false, error: 'La memoria no está disponible ahora mismo.' }
     lector?.abort()
     const ctrl = new AbortController()
     lector = ctrl
@@ -97,7 +97,7 @@ export function registerMente(o: Opciones) {
   // se compone aquí y va al portapapeles; la ventana sólo se entera de que se copió.
   ipcMain.handle('mente:copiarEntrada', () => {
     const i = o.brainInfo()
-    if (!i) return { ok: false, error: 'La mente no está disponible ahora mismo.' }
+    if (!i) return { ok: false, error: 'La memoria no está disponible ahora mismo.' }
     clipboard.writeText(entradaParaCopiar(i.url, i.token))
     return { ok: true }
   })

@@ -84,7 +84,7 @@ export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) 
 /** Un encargo de una frase (la conversación, el lanzador, Oficio). `carpeta`: la de la persona, donde trabajará la tarea
  *  en una copia aislada; null, en una carpeta nueva y vacía. */
 export async function encargarDesdeChat(encargo: string, agente?: string, etiquetas?: string[], carpeta: string | null = null) {
-  if (!taller) throw new Error('El Taller aún no está listo.')
+  if (!taller) throw new Error('Las tareas aún se están cargando.')
   if (carpeta !== null && !(await stat(carpeta).then((s) => s.isDirectory(), () => false))) throw new Error(`No encuentro la carpeta «${carpeta}». Elige otra.`)
   const id = agente ?? await agentePreferido()
   if (!id) throw new Error(SIN_MOTOR_TALLER)
@@ -141,7 +141,7 @@ export async function agentesDeRespaldo(): Promise<MotorElegido[]> {
 export const copiaDeTarea = (id: string) => taller?.lista().find((x) => x.id === id)?.copia?.ruta ?? null
 export const estadoDeTarea = (id: string) => taller?.lista().find((x) => x.id === id)?.estado ?? null
 export async function programarDesdeChat(p: { texto: string; cuando: unknown; agente?: string }) {
-  if (!programarInterno) return { ok: false as const, error: 'La agenda aún no está lista.' }
+  if (!programarInterno) return { ok: false as const, error: 'Las tareas programadas aún se están cargando.' }
   const motor = p.agente ?? await agentePreferido()
   if (!motor) return { ok: false as const, error: SIN_MOTOR_TALLER }
   return programarInterno({ motor, carpeta: null, texto: p.texto, cuando: p.cuando })
@@ -241,11 +241,11 @@ async function motoresTaller(): Promise<MotorTaller[]> {
         id: m.id, nombre: m.nombre, instalado: colocado, cumplimiento: 'permitido' as Cumplimiento, via: 'registro' as const, instalacion: m.instalacion,
         credencia: credencial ?? null,
         login: colocado
-          ? 'Instalado de verdad (npm global) y listo para arrancar desde el Taller.'
+          ? 'Instalado de verdad (npm global): ya puedes darle tareas.'
           : m.repo ? `Código y sesión: ${m.repo}${m.instalacion ? ` · instalar así: \`${m.instalacion}\`` : ''}` : 'Revisa su repositorio para instalarlo.',
         nota: colocado
-          ? credencial ? `Instalado y ${credencial}; pídele tareas en el Taller.` : 'Instalado de verdad; arranca desde el Taller.'
-          : m.descripcion ? `${m.descripcion} (del registro ACP; no puede arrancar hasta que esté instalado).` : 'Motor del registro ACP; no puede arrancar hasta que esté instalado.',
+          ? credencial ? `Instalado y ${credencial}; ya puedes darle tareas.` : 'Instalado de verdad: ya puedes darle tareas.'
+          : m.descripcion ? `${m.descripcion} (del registro ACP; no puede arrancar hasta que esté instalado).` : 'Agente del registro ACP; no puede arrancar hasta que esté instalado.',
       }
     })
   const modelos = await modelosDeEsme()
@@ -271,7 +271,7 @@ async function elegirMotor(id: unknown): Promise<MotorElegido | { error: string 
 const ficheroEntradas = () => join(app.getPath('userData'), 'motores', 'entrada.json')
 
 async function elegirMotorSinEntrada(id: unknown): Promise<MotorElegido | { error: string }> {
-  if (typeof id !== 'string') return { error: 'Motor no válido.' }
+  if (typeof id !== 'string') return { error: 'Agente no válido.' }
   if (id === ESME.id) return (await modelosDeEsme()).length ? ESME : { error: SIN_PROVEEDOR }
   const m = (await detectar()).find((x) => x.id === id)
   if (m) {
@@ -284,7 +284,7 @@ async function elegirMotorSinEntrada(id: unknown): Promise<MotorElegido | { erro
   // con las credenciales del llavero si el motor las pide y el llavero las tiene.
   const registro = await cargarRegistro(app.getPath('userData')).catch(() => [])
   const r = registro.find((x) => x.id === id)
-  if (!r) return { error: 'Motor no válido.' }
+  if (!r) return { error: 'Agente no válido.' }
   const globales = await globalesConMemo().catch(() => new Map())
   const lanzable = await lanzarRegistro(r, globales)
   if ('error' in lanzable) return { error: `«${r.nombre}»: ${lanzable.error}` }
@@ -311,9 +311,9 @@ export async function instalarMotor(id: unknown, lanzar: typeof spawn = spawn): 
   if (instancias.has(id)) return { ok: false, error: 'Su instalación ya está corriendo.' }
   const registro = await cargarRegistro(app.getPath('userData')).catch(() => [])
   const m = registro.find((x) => x.id === id)
-  if (!m) return { ok: false, error: 'Motor desconocido del registro.' }
+  if (!m) return { ok: false, error: 'Ese agente no está en el registro.' }
   const paquete = m.instalacion ? paqueteDe(m.instalacion) : null
-  if (!paquete) return { ok: false, error: 'Este motor no declara instalación automática: revisa su repositorio.' }
+  if (!paquete) return { ok: false, error: 'Este agente no declara instalación automática: revisa su repositorio.' }
   instancias.add(id)
   try {
     return await new Promise((res) => {
@@ -446,7 +446,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     try { metodos = await metodosDeEntrada({ comando: m.comando, args: m.args, cwd: tmpdir(), env: m.env }) } catch (e) { return { ok: false, error: mensaje(e) } }
     const x = metodos.find((k) => k.id === metodo)
     if (!x) return { ok: false, error: 'Ese método no existe en este agente.' }
-    if (x.terminal) return { ok: false, terminal: true, error: `«${x.nombre}» se hace en una terminal: ábrela en el Taller y escribe «${m.comando.split('/').pop()} ${m.args.join(' ')}».` }
+    if (x.terminal) return { ok: false, terminal: true, error: `«${x.nombre}» se hace en una terminal: abre Terminal y escribe «${m.comando.split('/').pop()} ${m.args.join(' ')}».` }
     const cwd = await mkdtemp(join(tmpdir(), 'esme-entrar-'))
     try {
       const s = await abrirSesionACP({ comando: m.comando, args: m.args, cwd, env: m.env, entrarCon: x.id, alEvento: () => {}, alPedirPermiso: async () => 'cancelar' })
@@ -577,7 +577,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   // Taller (tu suscripción primero). Un motor que no existe o no está instalado vuelve con su motivo, no con otro motor.
   ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown, motor: unknown) => {
     if (typeof texto !== 'string' || texto.trim().length < 3) return { ok: false, error: 'Escribe qué tiene que hacer tu equipo.' }
-    if (!textoValido(texto)) return { ok: false, error: 'El encargo es demasiado largo.' }
+    if (!textoValido(texto)) return { ok: false, error: 'La tarea es demasiado larga.' }
     if ((etiquetas !== undefined && etiquetas !== null && !etiquetasValidas(etiquetas)) || !carpetaValida(carpeta ?? null)) return entrada
     if (motor !== undefined && motor !== null && !(typeof motor === 'string' && MOTOR.test(motor))) return entrada
     try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), typeof motor === 'string' ? motor : undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null)) } }
@@ -630,7 +630,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   programarInterno = (v: unknown) => {
     const r = validarProgramado(v)
     if (!r.ok) return { ok: false, error: r.motivo }
-    if (agenda.length >= 50) return { ok: false, error: 'Ya tienes 50 encargos programados: quita alguno.' }
+    if (agenda.length >= 50) return { ok: false, error: 'Ya tienes 50 tareas programadas: quita alguna.' }
     agenda.push({ id: nuevoIdProgramado(), ...r.valor, activo: true, creado: Date.now() }); guardar()
     return { ok: true }
   }

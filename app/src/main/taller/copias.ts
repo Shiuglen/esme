@@ -246,7 +246,7 @@ function dentroDe(dir: string, ruta: string): boolean {
  *  rama («Guardar en su rama» promete que la fusionas tú cuando quieras), así que se borra la copia pero la rama se queda. */
 export async function quitarCopia(c: Copia, o: { dirCopias: string; git?: Git; conservarRama?: boolean }): Promise<void> {
   const git = o.git ?? gitReal
-  if (!dentroDe(o.dirCopias, c.ruta)) throw new Error('Ruta fuera del Taller: no se borra.')
+  if (!dentroDe(o.dirCopias, c.ruta)) throw new Error('Ruta fuera de las copias de Esme: no se borra.')
   if (!c.repo) { await rm(c.ruta, { recursive: true, force: true }); return }
   try { await git(['worktree', 'remove', '--force', c.ruta], { cwd: c.repo }) }
   catch {

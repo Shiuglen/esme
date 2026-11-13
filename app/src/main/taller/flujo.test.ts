@@ -23,7 +23,7 @@ describe('el relevo de un flujo sabe cuál es SU etapa', () => {
     const e = encargoRelevo(plan[0])
     expect(e).toContain('Tu etapa en este flujo (1 de 3): Explorar: entender dónde encaja')
     expect(e).toContain('Haz solo esta etapa')
-    expect(e.indexOf('Tu etapa')).toBeLessThan(e.indexOf('Encargo:\nAñade la exportación a CSV'))
+    expect(e.indexOf('Tu etapa')).toBeLessThan(e.indexOf('Tarea:\nAñade la exportación a CSV'))
   })
   it('el del medio sabe que hubo uno antes (y que su evidencia está arriba)', () => {
     const e = encargoRelevo(plan[1], podarEvidencia({ resumen: 'Encaja en exportar.ts' }))

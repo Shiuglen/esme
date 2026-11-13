@@ -38,10 +38,10 @@ export function instalarPropuesta(p: Propuesta, rutas?: { home?: string; datos: 
   const nombre = (p.nombre ?? '').trim()
   const descripcion = (p.descripcion ?? '').trim()
   const cuerpo = (p.cuerpo ?? '').trim()
-  if (!nombre || !descripcion || !cuerpo) return { ok: false, error: 'La receta necesita nombre, descripción y cuerpo.' }
+  if (!nombre || !descripcion || !cuerpo) return { ok: false, error: 'La skill necesita nombre, descripción y cuerpo.' }
   if (!NOMBRE.test(nombre)) return { ok: false, error: 'El nombre sólo puede tener letras, números, guiones y puntos (y empezar por letra o número).' }
   if (descripcion.length > 1024) return { ok: false, error: 'La descripción pasa de 1024 caracteres (el estándar no lo permite).' }
-  if (!Array.isArray(p.agentes) || p.agentes.length === 0) return { ok: false, error: 'Elige al menos un agente para la receta.' }
+  if (!Array.isArray(p.agentes) || p.agentes.length === 0) return { ok: false, error: 'Elige al menos un agente para la skill.' }
   if (p.agentes.some((a) => typeof a !== 'string' || !AGENTES_CON_SKILLS.includes(a))) return { ok: false, error: 'Agentes no válidos.' }
 
   let texto = ''
@@ -52,7 +52,7 @@ export function instalarPropuesta(p: Propuesta, rutas?: { home?: string; datos: 
   }
   const leida = leerSkillMd(texto, nombre)
   if (!leida.ok) return { ok: false, error: leida.error }
-  if (leida.avisos.length) return { ok: false, error: `La receta no es válida: ${leida.avisos.join(' ')}` }
+  if (leida.avisos.length) return { ok: false, error: `La skill no es válida: ${leida.avisos.join(' ')}` }
 
   const archivos = [{ ruta: 'SKILL.md', datos: Buffer.from(texto, 'utf8'), ejecutable: false }]
   const huella = createHash('sha256').update(texto).digest('hex')

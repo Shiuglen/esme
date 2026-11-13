@@ -23,7 +23,8 @@ describe('qué fallos se van solos', () => {
   })
 
   it('una sesión cerrada se puede volver a abrir', () => {
-    expect(sesionMuerta('La sesión del motor está cerrada.')).toBe(true)
+    expect(sesionMuerta('La sesión con la IA está cerrada.')).toBe(true)
+    expect(sesionMuerta('La sesión del motor está cerrada.')).toBe(true)   // los fallos guardados antes del 13-nov
     expect(sesionMuerta('session closed')).toBe(true)
     expect(sesionMuerta('Internal error')).toBe(false)
   })

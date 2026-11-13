@@ -9,7 +9,7 @@ export type Licencia = { id: string; para: string; plan: PlanPago; desde: number
 export type Lectura = { ok: true; licencia: Licencia } | { ok: false; motivo: string }
 
 export const PLANES: Record<Plan, { nombre: string; para: string }> = {
-  gratis: { nombre: 'Gratis', para: 'Con tus propios motores, sin límites durante la beta.' },
+  gratis: { nombre: 'Gratis', para: 'Con tus propias IAs, sin límites durante la beta.' },
   colaborador: { nombre: 'Colaborador', para: 'El equipo del creador de Esme: todo incluido, por invitación.' },
   pro: { nombre: 'Pro', para: 'Para quien vive en Esme.' },
   equipo: { nombre: 'Equipo', para: 'Para empresas y equipos.' },

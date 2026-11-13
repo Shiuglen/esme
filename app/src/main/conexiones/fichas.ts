@@ -64,7 +64,7 @@ export const FICHAS: readonly Ficha[] = [
       { via: 'programa', estado: 'abierta', forma: 'suscripcion', motores: ['codex', 'codex-acp'], planes: 'los planes de ChatGPT que incluyen Codex',
         dice: 'OpenAI deja que entres con tu plan de ChatGPT en su programa oficial, Codex.', fuente: 'https://developers.openai.com/codex/auth', leido: HOY },
       { via: 'inicio', estado: 'pendiente', forma: 'suscripcion', planes: 'Plus o Pro',
-        dice: 'OpenAI ofrece «Continuar con ChatGPT» con tu plan a las apps de código abierto que corren en tu equipo; a las cerradas o de pago, por solicitud. No se puede cobrar por usarlo.',
+        dice: 'OpenAI ofrece «Continuar con ChatGPT» con tu plan a las apps de código abierto que corren en tu ordenador; a las cerradas o de pago, por solicitud. No se puede cobrar por usarlo.',
         fuente: 'https://developers.openai.com/siwc/quickstart', leido: HOY },
       { via: 'clave', estado: 'abierta', forma: 'clave', clave: 'openai',
         dice: 'La clave de la API de OpenAI se paga por uso, aparte de tu plan.', fuente: 'https://developers.openai.com/codex/auth', leido: HOY },

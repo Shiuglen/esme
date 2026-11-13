@@ -57,7 +57,7 @@ export async function lanzarRegistro(
   leer: (ruta: string) => Promise<string> = (ruta) => readFile(ruta, 'utf8'),
 ): Promise<LanzableRegistro> {
   const partes = m.instalacion ? partesDe(m.instalacion) : null
-  if (!partes) return { error: 'Este motor no declara una instalación automática conocida.' }
+  if (!partes) return { error: 'Este agente no declara una instalación automática conocida.' }
   const carpeta = globales.get(partes.paquete)
   if (!carpeta) return { error: 'Su paquete no está instalado en el equipo todavía.' }
   try {
