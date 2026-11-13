@@ -14,6 +14,7 @@ import { tipoDe } from '../router/auto'
 import { costeDe, pesoDe } from '../uso/registro'
 import type { ModeloCatalogo } from '../catalogo/modelsdev'
 import { nivelValido, type NivelEsfuerzo } from '../esfuerzo/niveles'
+import { tapar } from '../red-de-errores'
 
 /** De qué va una tarea, para comparar lo comparable. Una lista corta a propósito: con más cajones, menos muestras en
  *  cada uno y estimaciones peores. Abarca todo lo que se le encarga a Esme, no solo programar. */
@@ -57,6 +58,41 @@ export type PlanEnResultado = { modelo: string | null; tiempo: Estimacion; coste
 export type Fichas = { entrada: number; salida: number; cacheLectura: number; cacheEscritura: number }
 /** Cómo acabó: el estado del recibo, o que no llegó a acabar (error) o lo paraste tú. */
 export type EstadoResultado = EstadoRecibo | 'error' | 'parada'
+// Un Record y no una lista: si EstadoRecibo gana un estado, esto no compila hasta que se diga si vale.
+const ES_ESTADO: Readonly<Record<EstadoResultado, true>> = { verificado: true, falla: true, 'sin-pruebas': true, texto: true, 'sin-cambios': true, error: true, parada: true }
+
+/** Lo que hiciste con un resultado: aceptarlo (aplicarlo, guardarlo en su rama, exportarlo o quedarte con ese futuro),
+ *  deshacerlo, corregirlo (volver a escribir tras un turno acabado), volver a un turno anterior o descartarlo. */
+export type QueDecidio = 'aceptar' | 'deshacer' | 'corregir' | 'volver' | 'descartar'
+const ES_DECISION: Readonly<Record<QueDecidio, true>> = { aceptar: true, deshacer: true, corregir: true, volver: true, descartar: true }
+export type ModoAceptar = 'carpeta' | 'rama' | 'exportada'
+const ES_MODO: Readonly<Record<ModoAceptar, true>> = { carpeta: true, rama: true, exportada: true }
+/** Lo que se guarda de lo que escribiste al corregir: basta para saber qué no te gustó y no engorda el libro. */
+export const MAX_TEXTO_DECISION = 300
+/** Las decisiones que viajan con una tarea, las últimas: van enteras en cada línea, y una tarea que no acaba nunca no
+ *  puede hacer crecer el libro sin tope. Ninguna tarea real se acerca. */
+export const MAX_DECISIONES = 50
+
+/** Una decisión tuya ante un resultado, con el resultado tal como lo tenías delante. Es la semilla de tu juez (tu-juez.ts):
+ *  fuera del código casi no hay consola que examine, y lo que decides es el examen. Se apunta antes de que la decisión
+ *  cambie la tarea, y viaja entera en cada línea del libro porque al leer manda la última. */
+export type Decision = {
+  que: QueDecidio
+  cuando: number
+  /** Los turnos acabados que llevaba: de qué resultado hablas. */
+  turno: number
+  /** Cómo estaba ese resultado: su recibo, o que acabó en error o parado. */
+  ante: EstadoResultado
+  /** La foto del momento: la escalera cambia de modelo y volver a un turno cambia los ficheros, y la línea solo dice cómo
+   *  quedó la tarea al final. Sin ellos (null en el modelo es «ninguno»), los de la línea. */
+  ficheros?: number; modelo?: string | null
+  /** Adónde lo llevaste al aceptarlo. Sin él, te quedaste con ese futuro tal como estaba. */
+  modo?: ModoAceptar
+  /** Lo que escribiste al corregir: recortado y con los secretos tapados (textoDecision). */
+  texto?: string
+  /** Descartarlo no fue un «no»: era uno de varios futuros que también pasó, o se cortó a medias. */
+  sinCulpa?: true
+}
 export type Resultado = {
   v: 1
   tarea: string; titulo: string; tipo: TipoTarea
@@ -78,6 +114,8 @@ export type Resultado = {
   plan?: PlanEnResultado
   /** El nivel de esfuerzo con que se pidió (esfuerzo/niveles.ts): de aquí aprende Auto qué nivel basta para cada tipo. */
   esfuerzo?: NivelEsfuerzo
+  /** Lo que hiciste con sus resultados, en orden: de aquí aprende tu juez (tu-juez.ts). */
+  decisiones?: Decision[]
 }
 
 /** Lo que el libro necesita de una tarea (taller.ts → Tarea), sin atarse a todo su tipo. */
@@ -89,14 +127,19 @@ export type TareaParaResultado = {
   arena?: string; relevoDe?: string; esfuerzo?: string
   plan?: { quien: { modelo: string | null }; tiempo: Estimacion; coste: Estimacion | null }
   contraste?: { tiempo: { real: number | null }; coste: { real: number | null } }
+  decisiones?: readonly Decision[]
 }
 
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
 
+/** Cómo está el resultado de una tarea: en error o parada lo dice, aunque su último recibo fuera bueno; si no, su recibo. */
+export const estadoDe = (t: Pick<TareaParaResultado, 'estado' | 'recibo'>): EstadoResultado =>
+  t.estado === 'error' ? 'error' : t.estado === 'parada' ? 'parada' : t.recibo?.estado ?? 'texto'
+
 /** La línea del libro de una tarea tal como está ahora. */
 export function resultadoDe(t: TareaParaResultado, ahora: number): Resultado {
   const p = proveedorDe(t.motor, t.modelo, t.motorNombre)
-  const estado: EstadoResultado = t.estado === 'error' ? 'error' : t.estado === 'parada' ? 'parada' : t.recibo?.estado ?? 'texto'
+  const estado = estadoDe(t)
   const coste = t.uso.coste && t.uso.coste.moneda === 'USD' && Number.isFinite(t.uso.coste.cantidad) && t.uso.coste.cantidad >= 0 ? t.uso.coste.cantidad : null
   return {
     v: 1, tarea: t.id, titulo: t.titulo, tipo: tipoDeTarea(t.texto),
@@ -109,14 +152,53 @@ export function resultadoDe(t: TareaParaResultado, ahora: number): Resultado {
     ...(t.arena ? { arena: t.arena } : {}), ...(t.relevoDe ? { relevoDe: t.relevoDe } : {}), ...(nivelValido(t.esfuerzo) ? { esfuerzo: t.esfuerzo } : {}),
     ...(t.plan ? { plan: { modelo: t.plan.quien.modelo, tiempo: soloCifras(t.plan.tiempo), coste: t.plan.coste ? soloCifras(t.plan.coste) : null,
       ...(t.contraste ? { real: { ms: t.contraste.tiempo.real, coste: t.contraste.coste.real } } : {}) } } : {}),
+    ...(t.decisiones?.length ? { decisiones: t.decisiones.map((d) => ({ ...d })) } : {}),
   }
 }
 const soloCifras = (e: Estimacion): Estimacion => ({ p50: e.p50, lo: e.lo, hi: e.hi })
+
+/** Lo que escribiste al corregir, para guardarlo: los secretos tapados (red-de-errores.ts, la misma regla que el registro
+ *  de errores) ANTES de recortar, porque un secreto partido por el corte ya no se reconoce y dejaría ver su principio. */
+export function textoDecision(texto: string): string | undefined {
+  const limpio = tapar(texto).replace(/\s+/g, ' ').trim()
+  if (!limpio) return undefined
+  const letras = Array.from(limpio)
+  return letras.length > MAX_TEXTO_DECISION ? letras.slice(0, MAX_TEXTO_DECISION - 1).join('') + '…' : limpio
+}
+
+/** Una decisión tal como se puede leer (del libro, o de tareas.json escrito a mano o por otra versión): con lo suyo y
+ *  solo lo suyo. Sin qué, cuándo, de qué turno o ante qué no se sabe lo que fue, y no vale; lo opcional que no vale se cae. */
+function decisionValida(x: unknown): Decision | null {
+  if (!x || typeof x !== 'object') return null
+  const d = x as Record<string, unknown>
+  if (typeof d.que !== 'string' || !Object.hasOwn(ES_DECISION, d.que) || typeof d.cuando !== 'number' || !Number.isFinite(d.cuando)
+    || !Number.isInteger(d.turno) || (d.turno as number) < 1 || typeof d.ante !== 'string' || !Object.hasOwn(ES_ESTADO, d.ante)) return null
+  return { que: d.que as QueDecidio, cuando: d.cuando, turno: d.turno as number, ante: d.ante as EstadoResultado,
+    ...(Number.isInteger(d.ficheros) && (d.ficheros as number) >= 0 ? { ficheros: d.ficheros as number } : {}),
+    ...(typeof d.modelo === 'string' || d.modelo === null ? { modelo: d.modelo } : {}),
+    ...(typeof d.modo === 'string' && Object.hasOwn(ES_MODO, d.modo) ? { modo: d.modo as ModoAceptar } : {}),
+    ...(typeof d.texto === 'string' && d.texto ? { texto: Array.from(d.texto).slice(0, MAX_TEXTO_DECISION).join('') } : {}),
+    ...(d.sinCulpa === true ? { sinCulpa: true as const } : {}) }
+}
+
+/** Las decisiones que se pueden leer, en su orden y las últimas MAX_DECISIONES. Una rota no tira las demás. */
+export function decisionesValidas(x: unknown): Decision[] {
+  if (!Array.isArray(x)) return []
+  return x.flatMap((d) => { const v = decisionValida(d); return v ? [v] : [] }).slice(-MAX_DECISIONES)
+}
 
 const esResultado = (x: unknown): x is Resultado => {
   const r = x as Partial<Resultado> | null
   return !!r && typeof r === 'object' && r.v === 1 && typeof r.tarea === 'string' && typeof r.fin === 'number' && typeof r.estado === 'string'
     && !!r.fichas && typeof r.fichas === 'object' && typeof r.tipo === 'string' && (TIPOS as readonly string[]).includes(r.tipo)
+}
+
+// Las decisiones rotas de una línea se caen y la línea se queda: lo que costó y cómo acabó siguen valiendo.
+const conDecisionesValidas = (r: Resultado): Resultado => {
+  if (!Object.hasOwn(r, 'decisiones')) return r
+  const { decisiones, ...resto } = r
+  const validas = decisionesValidas(decisiones)
+  return validas.length ? { ...resto, decisiones: validas } : resto
 }
 
 /** Lee el libro: la última línea de cada tarea, de la más antigua a la más reciente. Una línea rota no tira el resto. */
@@ -125,7 +207,7 @@ export function leerResultados(texto: string): Resultado[] {
   for (const linea of texto.split('\n')) {
     const l = linea.trim()
     if (!l) continue
-    try { const r = JSON.parse(l) as unknown; if (esResultado(r)) { ultimo.delete(r.tarea); ultimo.set(r.tarea, r) } } catch { /* línea ilegible */ }
+    try { const r = JSON.parse(l) as unknown; if (esResultado(r)) { ultimo.delete(r.tarea); ultimo.set(r.tarea, conDecisionesValidas(r)) } } catch { /* línea ilegible */ }
   }
   return [...ultimo.values()].sort((a, b) => a.fin - b.fin)
 }
