@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import { confiaIndexChain } from 'esme-platform/tienda/rotacion'
 import { CLAVE_RAIZ_TIENDA } from '../claves'
+import { libroSinRevocadas } from '../tienda/catalogo'
 import { URL_TIENDA } from './runtime'
 
 export type ModuloPublicado = {
@@ -40,7 +41,7 @@ export const disponibles = async (): Promise<ResultadoDisponibles> => {
       modulos?: Array<{ id: string; version?: string; artefacto?: { tar?: string; bytes?: number } }>
     }
     const rutaLedger = join(carpeta(), 'rotaciones.json')
-    writeFileSync(rutaLedger, ledger)
+    writeFileSync(rutaLedger, ledger ? libroSinRevocadas(ledger) : '')
     const confianza = confiaIndexChain(
       indice as Record<string, unknown>,
       CLAVE_RAIZ_TIENDA,
