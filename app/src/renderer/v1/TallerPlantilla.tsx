@@ -12,13 +12,16 @@ import { FORMAS_PERSONAJE, Personaje, type PersonajeForma } from './Personaje'
 import { ESTADOS_FILTRO, esRutaLienzo, VISTAS_DE_LA_APP, type Seccion } from './oficio'
 import { leerPropuesta } from './plantilla-propuesta'
 import type { PlantillaCasa } from './plantillas-casa'
-import { componer, exportarPlantilla, hacerlaMia, PARTES, volverParte, type CapaPlantilla, type Parte } from './taller-plantilla'
+import { componer, exportarPlantilla, hacerlaMia, opcionesDeFiltro, PARTES, volverParte, type CapaPlantilla, type Parte } from './taller-plantilla'
 
 const LETRAS: [LetraOficio, string][] = [['editorial', 'Editorial'], ['tecnica', 'Técnica'], ['mixta', 'Mixta']]
 const DENSIDADES: [DensidadOficio, string][] = [['compacta', 'Compacta'], ['comoda', 'Cómoda'], ['amplia', 'Amplia']]
 const MOVIMIENTOS: [MovimientoOficio, string][] = [['sobrio', 'Sobrio'], ['vivo', 'Vivo']]
 const PERSONAJES: [PersonajeForma, string][] = [['trazo', 'Trazo'], ['gota', 'Gota'], ['luz', 'Luz'], ['particulas', 'Partículas']]
 const PALABRAS_EDIT: Palabra[] = ['hoy', 'tarea', 'tareas', 'equipo', 'te-necesita', 'en-marcha', 'terminado', 'encargar']
+
+// nombres de persona, no de código: una abogada no tiene por qué saber qué es «esme.tareas»
+const NOMBRE_VISTA: Record<string, string> = { 'esme.hoy': 'Hoy', 'esme.tareas': 'Una lista de tareas', 'esme.memoria': 'La memoria', 'esme.terminal': 'La terminal', 'esme.lienzo': 'Un lienzo', 'esme.proyectos': 'Los proyectos' }
 
 export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, yo = 'yo' }: {
   base: PlantillaCasa; capa: CapaPlantilla
@@ -140,12 +143,13 @@ export function TallerPlantilla({ base, capa, onCapa, onHacerlaMia, onProponer, 
                   {s.id !== 'hoy' && (
                     <div className="flex gap-1.5 px-1 text-[12px] text-texto-3">
                       <select value={s.vista ?? 'esme.tareas'} aria-label="Vista" onChange={(e) => setSecciones(secciones.map((x, j) => (j === i ? { ...x, vista: e.target.value } : x)))} className="rounded border border-linea bg-fondo px-1 py-0.5">
-                        {VISTAS_DE_LA_APP.map((v) => <option key={v} value={v}>{v.replace('esme.', '')}</option>)}
+                        {VISTAS_DE_LA_APP.map((v) => <option key={v} value={v}>{NOMBRE_VISTA[v] ?? v.replace('esme.', '')}</option>)}
                       </select>
-                      <select value={s.filtro?.replace('etiqueta:', '') ?? ''} aria-label="Filtro por etiqueta" onChange={(e) => setSecciones(secciones.map((x, j) => (j === i ? { ...x, ...(e.target.value ? { filtro: `etiqueta:${e.target.value}` } : { filtro: undefined }) } : x)))}
+                      {/* el filtro de verdad: por estado o por etiqueta, también los que ya traía la plantilla (antes un filtro que
+                          no salía de las tareas se enseñaba como «sin filtro», que era falso) */}
+                      <select value={s.filtro ?? ''} aria-label="Qué enseña esta sección" onChange={(e) => setSecciones(secciones.map((x, j) => (j === i ? { ...x, ...(e.target.value ? { filtro: e.target.value } : { filtro: undefined }) } : x)))}
                         className="rounded border border-linea bg-fondo px-1 py-0.5" disabled={s.vista !== 'esme.tareas' && s.vista !== 'esme.hoy'}>
-                        <option value="">sin filtro</option>
-                        {[...new Set(base.contributes.tasks.flatMap((t) => t.tags ?? []))].map((t) => <option key={t} value={t}>#{t}</option>)}
+                        {opcionesDeFiltro(base.contributes.tasks.flatMap((t) => t.tags ?? []), secciones).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
                       </select>
                     </div>
                   )}

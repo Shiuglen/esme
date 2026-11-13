@@ -7,6 +7,7 @@ import { CircleCheck, FolderInput, FolderOpen, GitBranch, Undo2 } from 'lucide-r
 import { useState } from 'react'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
+import { opcionesDePermiso } from '../taller/permiso'
 import { Button } from '../ui/button'
 import type { Cierre } from './cierre'
 
@@ -54,8 +55,8 @@ export function FinDeConversacion({ t, cierre, acciones, onResponder, onTaller }
 
   switch (cierre.tipo) {
     case 'permiso': return (
-      <Tarjeta aviso="Espera tu decisión" botones={t.permiso?.opciones.map((o, i) => (
-        <Button key={o.id} type="button" size="sm" variant={i === 0 ? 'default' : 'outline'} className="rounded-full" onClick={() => onResponder(t.id, o.id)}>{o.nombre}</Button>
+      <Tarjeta aviso="Espera tu decisión" botones={t.permiso && opcionesDePermiso(t.permiso.opciones).map((o) => (
+        <Button key={o.id} type="button" size="sm" variant={o.principal ? 'default' : 'outline'} className="rounded-full" title={o.pista} onClick={() => onResponder(t.id, o.id)}>{o.etiqueta}</Button>
       ))}>{t.permiso?.titulo}</Tarjeta>)
     case 'fallo': return (
       <Tarjeta aviso="No pudo terminar" peligro botones={

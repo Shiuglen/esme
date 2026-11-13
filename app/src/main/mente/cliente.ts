@@ -61,6 +61,21 @@ export type EncargoFuera = {
   resumen?: string    // y cómo acabó
   terminado?: number
 }
+/** Lo que trajo un historial de ChatGPT o de Claude.ai. `origen` es de dónde venía (o «mixto»). */
+export type Historial = {
+  ok: true
+  origen: 'chatgpt' | 'claude' | 'mixto' | 'ninguno'
+  conversaciones: number
+  mensajes_tuyos: number
+  respuestas: number
+  perfil: number
+  proyectos: number
+  recortados: number
+  cortos: number
+  vacias: number
+  añadidos: number
+  memories: number
+}
 export type Tablero = { pendientes: EncargoFuera[]; en_marcha: EncargoFuera[]; hechos: EncargoFuera[] }
 
 /** Un fallo del cerebro, siempre con la misma forma (nunca una excepción suelta de fetch). */
@@ -89,6 +104,7 @@ export const RUTAS = {
   vozDecir: '/voz/decir',
   eventos: '/events',
   ingestX: '/ingest-x',
+  historial: '/ingest-historial',
   equipo: '/equipo',
   repeticiones: '/repeticiones',
   necesidad: '/necesidad',
@@ -175,6 +191,15 @@ export class ClienteCerebro {
   /** La mente absorbe tu X: una cosecha de FYP, guardados o búsquedas entra como recuerdos. */
   async ingestarX(cosecha: string | object): Promise<{ added: number; memories: number }> {
     return this.llamar<{ added: number; memories: number }>(RUTAS.ingestX, { method: 'POST', body: JSON.stringify({ cosecha }) })
+  }
+
+  /**
+   * Trae lo que ya saben de ti: la exportación de ChatGPT o de Claude.ai (el .zip o su conversations.json) entra
+   * en la mente por tandas. Un historial de años tarda: el reloj es largo, y el avance llega por los eventos.
+   * Si el fichero no vale, la mente lo dice con sus palabras (`ok: false`): no es un fallo, es elegir otro.
+   */
+  async traerHistorial(ruta: string, respuestas = true): Promise<Historial | FalloCerebro> {
+    return this.llamar(RUTAS.historial, { method: 'POST', body: JSON.stringify({ ruta, respuestas }) }, 3_600_000)
   }
 
   /** Lo que la mente aprende del equipo: cada veredicto del creador es una lección. */
