@@ -7,6 +7,7 @@ import { NOTA_COPIA, Taller, textoCorreccion, type AbrirSesion, type Anoto, type
 import { actaValida, leeActas, parDeFirma } from './acta'
 import type { EventoMotor } from '../motores/sesion-acp'
 import type { Cambios } from './copias'
+import type { Lectura } from '../conexiones/ventanas'
 import { cuentaComoFallo, noTermino } from './fallos'
 import { CIERRE_APRENDIZAJE } from './aprendizaje'
 
@@ -594,7 +595,10 @@ describe('Taller', () => {
   it('el primer turno hereda lo que la mente sabe del encargo; los siguientes ya lo tienen', async () => {
     const vistos: string[] = []
     const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
-    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ context: 'el proyecto usa vitest', tokens: 812, ids: ['a', 'b'] }) }) as Response)
+    // la mente: lo que sabe del encargo y, por su id, el recuerdo más cercano (para «Me acuerdo: …»)
+    const f = vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).endsWith('/recall')
+      ? { context: 'el proyecto usa vitest', tokens: 812, ids: ['a', 'b'] }
+      : { id: 'a', text: 'El proyecto usa vitest, no jest.', source: 'mcp', ts: '2026-11-03T10:00:00' }) }) as Response)
     vi.stubGlobal('fetch', f)
     try {
       const tarea = crear(s.abrir, copiasFalsas().ops, { mente: () => ({ url: 'http://mente', token: 'tok' }) })
@@ -603,7 +607,8 @@ describe('Taller', () => {
       expect(vistos[0]).toContain('el proyecto usa vitest')
       expect(vistos[0]).toContain('Arregla el examen')
       const ev = await t!.eventos(tarea.id)
-      expect(ev.find((e) => e.tipo === 'herencia')).toMatchObject({ tipo: 'herencia', tokens: 812, recuerdos: 2 })
+      expect(ev.find((e) => e.tipo === 'herencia')).toMatchObject({ tipo: 'herencia', tokens: 812, recuerdos: 2,
+        primero: { texto: 'El proyecto usa vitest, no jest.', cuando: '2026-11-03T10:00:00', fuente: 'mcp' } })
       await t!.seguir(tarea.id, 'otra cosa')
       await esperar(tarea.id, 'lista')
       expect(vistos[1]).toBe('otra cosa')   // el segundo turno no repite la herencia
@@ -1013,9 +1018,9 @@ describe('Taller: hallazgos de la revisión', () => {
   describe('llevar los cambios a casa', () => {
     let ctx: ReturnType<typeof copiasFalsas> & { s: ReturnType<typeof sesiones> }
     beforeEach(() => { ctx = { ...copiasFalsas(), s: sesiones(async (_o, texto) => { if (texto.endsWith('fallo')) throw new Error('x'); return 'end_turn' }) } })
-    const lista = async (carpeta: string | null = '/proyecto', texto = 'Mi tarea') => {
+    const lista = async (carpeta: string | null = '/proyecto', texto = 'Mi tarea', arena?: string) => {
       if (!t) crear(ctx.s.abrir, ctx.ops)
-      const tarea = t!.crear({ motor, carpeta, texto })
+      const tarea = t!.crear({ motor, carpeta, texto, ...(arena ? { arena } : {}) })
       await esperar(tarea.id, texto === 'fallo' ? 'error' : 'lista')
       return { ops: ctx.ops, tarea }
     }
@@ -1027,7 +1032,7 @@ describe('Taller: hallazgos de la revisión', () => {
       expect(await readFile(join(dir, `${tarea.id}.aplicado.patch`), 'utf8')).toBe('PARCHE')
       expect(t!.lista()[0].aplicada).toEqual({ cuando: reloj, modo: 'carpeta', ficheros: 1 })
       expect(emisiones.filter((e) => e.canal === 'cambio').at(-1)!.dato.aplicada?.modo).toBe('carpeta')
-      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: true, tarea: tarea.id }])
+      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: true, tarea: tarea.id, arena: null }])
       expect(await t!.aplicar(tarea.id)).toEqual({ ok: false, error: 'Ya está aplicada.' })
     })
 
@@ -1093,7 +1098,7 @@ describe('Taller: hallazgos de la revisión', () => {
       expect(ops.aplicar).toHaveBeenLastCalledWith('/r', 'PARCHE', { inverso: true })
       await expect(stat(join(dir, `${tarea.id}.aplicado.patch`))).rejects.toThrow()
       expect(t!.lista()[0].aplicada).toBeUndefined()
-      expect(await t!.veredictos()).toHaveLength(1)   // el veredicto no se borra
+      expect(await t!.veredictos()).toEqual([])   // deshacer retira el «sí»: la tarea vuelve a no tener veredicto
 
       await t!.aplicar(tarea.id)
       ;(ops.aplicar as any).mockResolvedValueOnce({ ok: false, ficheros: ['a.txt'], mensaje: 'x' })
@@ -1102,10 +1107,46 @@ describe('Taller: hallazgos de la revisión', () => {
       expect(t!.lista()[0].aplicada?.modo).toBe('carpeta')
     })
 
+    it('deshacer y luego descartar deja un solo «no»; volver a aplicar, un solo «sí»', async () => {
+      const a = await lista()
+      await t!.aplicar(a.tarea.id)
+      await t!.deshacer(a.tarea.id)
+      await t!.descartar(a.tarea.id)
+      expect((await t!.veredictos()).map((v) => [v.tarea, v.exito])).toEqual([[a.tarea.id, false]])
+      const b = await lista()
+      await t!.aplicar(b.tarea.id)
+      await t!.deshacer(b.tarea.id)
+      await t!.aplicar(b.tarea.id)
+      expect((await t!.veredictos()).map((v) => [v.tarea, v.exito])).toEqual([[a.tarea.id, false], [b.tarea.id, true]])
+      // En el fichero queda todo (la historia); lo que se cuenta es el último de cada tarea.
+      const crudo = (await readFile(join(dir, 'veredictos.jsonl'), 'utf8')).trim().split('\n')
+      expect(crudo).toHaveLength(6)
+      expect(crudo.filter((l) => JSON.parse(l).retirado)).toHaveLength(2)
+    })
+
+    it('descartar guarda la arena en el veredicto, y descartar a un revisor del consejo no es un «no»', async () => {
+      const casa = await lista('/proyecto', 'Mi tarea', 'casa')
+      await t!.descartar(casa.tarea.id)
+      expect(await t!.veredictos()).toEqual([expect.objectContaining({ tarea: casa.tarea.id, exito: false, arena: 'casa' })])
+      const revisor = await lista(null, 'Mi tarea', 'consejo-p:abc')
+      await t!.descartar(revisor.tarea.id)
+      const otro = await lista(null, 'Mi tarea', 'consejo:xyz')
+      await t!.descartar(otro.tarea.id)
+      expect(await t!.veredictos()).toHaveLength(1)
+      // Ni siquiera se apunta: el router y la mente de antes leían el fichero tal cual.
+      expect((await readFile(join(dir, 'veredictos.jsonl'), 'utf8')).trim().split('\n')).toHaveLength(1)
+    })
+
+    it('un veredicto de antes de un revisor que sigue ahí (sin arena en el fichero) no cuenta', async () => {
+      const revisor = await lista(null, 'Mi tarea', 'consejo:xyz')
+      await writeFile(join(dir, 'veredictos.jsonl'), JSON.stringify({ ts: 1, motor: 'falso', modelo: null, exito: false, tarea: revisor.tarea.id }) + '\n')
+      expect(await t!.veredictos()).toEqual([])
+    })
+
     it('descartar sin aplicar anota un veredicto negativo', async () => {
       const a = await lista()
       await t!.descartar(a.tarea.id)
-      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: false, tarea: a.tarea.id }])
+      expect(await t!.veredictos()).toEqual([{ ts: reloj, motor: 'falso', modelo: null, exito: false, tarea: a.tarea.id, arena: null }])
       const b = await lista()
       await t!.aplicar(b.tarea.id)
       await t!.descartar(b.tarea.id)
@@ -1326,10 +1367,12 @@ describe('Taller: límites de peticiones', () => {
 })
 
 describe('Taller: seguir tras reiniciar', () => {
-  it('la sesión reabierta pide el modelo y el modo que la tarea usaba (no los de la config del motor)', async () => {
+  it('la sesión reabierta pide el modelo, el modo y la mochila que la tarea usaba (no los de la config del motor)', async () => {
     const opciones = [
       { id: 'model', nombre: 'Model', actual: 'opencode/ling-3.1-flash-free', valores: [{ id: 'opencode/ling-3.1-flash-free', nombre: 'Ling' }, { id: 'llamacpp/lento', nombre: 'Lento' }] },
       { id: 'mode', nombre: 'Mode', actual: 'build', valores: [{ id: 'build', nombre: 'Build' }, { id: 'plan', nombre: 'Plan' }] },
+      { id: 'mochila', nombre: 'Mochila', actual: 'completa', valores: [{ id: 'justa', nombre: 'Justa' }, { id: 'completa', nombre: 'Completa' }] },
+      { id: 'otra', nombre: 'Otra', actual: 'x', valores: [{ id: 'x', nombre: 'X' }] },
     ]
     const s = sesiones(async (o) => { o.alEvento({ tipo: 'opciones', opciones }); return 'end_turn' })
     const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
@@ -1340,7 +1383,7 @@ describe('Taller: seguir tras reiniciar', () => {
     await t.cargar()
     await t.seguir(tarea.id, 'otra cosa')
     await esperar(tarea.id, 'lista')
-    expect(s2.abrir.mock.calls[0][0].config).toEqual({ model: 'opencode/ling-3.1-flash-free', mode: 'build' })
+    expect(s2.abrir.mock.calls[0][0].config).toEqual({ model: 'opencode/ling-3.1-flash-free', mode: 'build', mochila: 'completa' })
   })
 
   it('el motor de la sesión reabierta recibe el encargo y lo que pasó, no solo el texto nuevo (B-06, B-07)', async () => {
@@ -1383,6 +1426,106 @@ describe('Taller: el grifo del Uso', () => {
     expect(anotaciones).toHaveLength(2)
     expect(anotaciones[1].delta).toEqual({ entrada: 50, salida: 3, pensamiento: 0 })
     expect(anotaciones[1].coste).toBeUndefined()
+  })
+
+  it('lo releído y lo escrito en la caché viajan con el turno, y solo si el motor los cuenta', async () => {
+    const anotaciones: Anoto[] = []
+    // un motor que informa acumulado: el segundo turno es la diferencia, también en la caché
+    const s = sesiones(async (o, _texto, n) => {
+      o.alEvento(n === 0 ? { tipo: 'uso', entrada: 200, salida: 30, cacheLectura: 90_000, cacheEscritura: 4_000 }
+        : { tipo: 'uso', entrada: 260, salida: 45, cacheLectura: 400_000, cacheEscritura: 4_000 })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'relee mucho' })
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones[0].delta).toEqual({ entrada: 200, salida: 30, pensamiento: 0, cacheLectura: 90_000, cacheEscritura: 4_000 })
+    await t!.seguir(tarea.id, 'otra ronda')
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones[1].delta).toEqual({ entrada: 60, salida: 15, pensamiento: 0, cacheLectura: 310_000, cacheEscritura: 0 })
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ cacheLectura: 400_000, cacheEscritura: 4_000 })
+    // el motor que no dice nada de su caché no anota un 0: en el Uso saldrá «sin dato»
+    const s2 = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 10, salida: 5 }); return 'end_turn' })
+    const callada = crear(s2.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'sin caché' })
+    await esperar(callada.id, 'lista')
+    expect('cacheLectura' in anotaciones[2].delta).toBe(false)
+  })
+
+  it('tras reiniciar la app, seguir una tarea anota solo el turno nuevo, no otra vez todo lo de antes', async () => {
+    const anotaciones: Anoto[] = []
+    const s = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 200, salida: 30, cacheLectura: 5_000 }); return 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'antes de cerrar' })
+    await esperar(tarea.id, 'lista')
+    t!.cerrarTodo()
+    const s2 = sesiones(async (o) => { o.alEvento({ tipo: 'uso', entrada: 70, salida: 9, cacheLectura: 800 }); return 'end_turn' })
+    t = new Taller({ dir, emitir: () => {}, abrirSesion: s2.abrir, copias: copiasFalsas().ops, resolverMotor: async () => motor, alAnotar: (a) => anotaciones.push(a) })
+    await t.cargar()
+    await t.seguir(tarea.id, 'otra ronda')
+    await esperar(tarea.id, 'lista')
+    expect(anotaciones).toHaveLength(2)
+    expect(anotaciones[1].delta).toEqual({ entrada: 70, salida: 9, pensamiento: 0, cacheLectura: 800 })
+  })
+
+  it('si el motor declara que informa por turno, cada turno se anota entero, con sus llamadas y la base de la tarea', async () => {
+    const anotaciones: Anoto[] = []
+    // la tarea que crece: el segundo turno relee más que el primero. Adivinando, se anotaba solo la diferencia.
+    const s = sesiones(async (o, _texto, n) => {
+      o.alEvento(n === 0 ? { tipo: 'uso', entrada: 10, salida: 5, cacheLectura: 20_000, modo: 'turno', llamadas: 2, base: 61_384 }
+        : { tipo: 'uso', entrada: 12, salida: 9, cacheLectura: 67_500, modo: 'turno', llamadas: 5, base: 99_999 })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'crece' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'otra ronda')
+    await vi.waitFor(() => expect(anotaciones).toHaveLength(2))
+    expect(anotaciones[0].delta).toEqual({ entrada: 10, salida: 5, pensamiento: 0, cacheLectura: 20_000, llamadas: 2, base: 61_384 })
+    // la base es de la primera llamada de la tarea: ni se pisa ni se repite
+    expect(anotaciones[1].delta).toEqual({ entrada: 12, salida: 9, pensamiento: 0, cacheLectura: 67_500, llamadas: 5 })
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ cacheLectura: 87_500, llamadas: 7, base: 61_384 })
+    // una base que llega cuando la tarea ya gastó no es su mochila: esa primera llamada ya llevaba conversación
+    const s2 = sesiones(async (o, _texto, n) => { o.alEvento({ tipo: 'uso', entrada: 10, salida: 5, modo: 'turno', llamadas: 1, ...(n === 1 ? { base: 80_000 } : {}) }); return 'end_turn' })
+    const tardia = crear(s2.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'ya gastó' })
+    await esperar(tardia.id, 'lista')
+    await t!.seguir(tardia.id, 'otra ronda')
+    await vi.waitFor(() => expect(anotaciones).toHaveLength(4))
+    expect(t!.lista().find((x) => x.id === tardia.id)!.uso.base).toBeUndefined()
+  })
+
+  it('un motor que informa en cada llamada (el propio): el turno suma sus llamadas, la base es la de la primera y reabrir no descuenta', async () => {
+    const anotaciones: Anoto[] = []
+    // acumulado de la sesión, un informe por llamada. Turno 1: dos llamadas. Turno 2: una, y se niega (la sesión se cierra).
+    // Turno 3, sesión nueva desde cero: su primera llamada lee MÁS que todo lo anterior junto; su «base» ya lleva conversación.
+    const turnos = [
+      [{ entrada: 4_000, salida: 10, base: 4_000 }, { entrada: 4_500, salida: 30, cacheLectura: 4_000, cacheEscritura: 0 }],
+      [{ entrada: 5_000, salida: 45, cacheLectura: 8_500, cacheEscritura: 0 }],
+      [{ entrada: 9_000, salida: 20, base: 9_000 }, { entrada: 9_300, salida: 50, cacheLectura: 9_000, cacheEscritura: 0 }],
+    ]
+    const s = sesiones(async (o, _texto, n) => { for (const u of turnos[n]) o.alEvento({ tipo: 'uso', pensamiento: 0, modo: 'acumulado', llamadas: 1, ...u }); return n === 1 ? 'refusal' : 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'uno' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'dos'); await vi.waitFor(() => expect(anotaciones).toHaveLength(2)); await esperar(tarea.id, 'error')
+    await t!.seguir(tarea.id, 'tres'); await vi.waitFor(() => expect(anotaciones).toHaveLength(3))
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(anotaciones.map((a) => a.delta.llamadas)).toEqual([2, 1, 2])
+    expect(anotaciones.map((a) => a.delta.base)).toEqual([4_000, undefined, undefined])
+    expect(anotaciones.map((a) => a.delta.entrada)).toEqual([4_500, 500, 9_300])   // adivinando, el tercero salía 4.300: la sesión nueva no «bajó»
+    expect(anotaciones.map((a) => a.delta.cacheLectura)).toEqual([4_000, 4_500, 9_000])
+    expect(t!.lista().find((x) => x.id === tarea.id)!.uso).toMatchObject({ entrada: 14_300, llamadas: 5, base: 4_000 })
+  })
+
+  it('un contador que baja al abrir sesión nueva ha vuelto a empezar: lo que sigue no se suma entero', async () => {
+    const anotaciones: Anoto[] = []
+    // acumulado: 1.000 y 1.400 (ahí se niega y la sesión se cierra); la sesión nueva empieza de cero: 200 y luego 500
+    const informes = [{ entrada: 1_000, salida: 100, cacheLectura: 50_000 }, { entrada: 1_400, salida: 140, cacheLectura: 90_000 },
+      { entrada: 200, salida: 20, cacheLectura: 3_000 }, { entrada: 500, salida: 50, cacheLectura: 10_000 }]
+    const s = sesiones(async (o, _texto, n) => { o.alEvento({ tipo: 'uso', ...informes[n] }); return n === 1 ? 'refusal' : 'end_turn' })
+    const tarea = crear(s.abrir, copiasFalsas().ops, { alAnotar: (a: Anoto) => anotaciones.push(a) }).crear({ motor, carpeta: null, texto: 'uno' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'dos'); await vi.waitFor(() => expect(anotaciones).toHaveLength(2)); await esperar(tarea.id, 'error')
+    await t!.seguir(tarea.id, 'tres'); await vi.waitFor(() => expect(anotaciones).toHaveLength(3)); await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'cuatro'); await vi.waitFor(() => expect(anotaciones).toHaveLength(4))
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(anotaciones.map((a) => a.delta.entrada)).toEqual([1_000, 400, 200, 300])
+    expect(anotaciones.map((a) => a.delta.cacheLectura)).toEqual([50_000, 40_000, 3_000, 7_000])   // antes, el último salía 10.000 entero
   })
 
   it('el motor que solo cuenta contexto anota los tokens leídos; la arena marca su origen; sin eventos no hay anotación', async () => {
@@ -1654,6 +1797,23 @@ describe('el consejo de modelos (misma pregunta a varios)', () => {
     expect(r.posturas.map((p) => p.motor)).toEqual(['b', 'c', 'd'])
   })
 
+  // 12-nov: un corte por cuota dura hasta que vuelve la ventana que lo causó, si su programa lo dijo al cortar; no 6 h.
+  it('a quien se cortó por cuota se le vuelve a preguntar en cuanto vuelve su ventana, si su programa lo dijo al cortar', async () => {
+    const lecturas: Record<string, Lectura> = {}
+    const t0 = crear(sesiones(async (o) => {
+      if (o.comando === 'a') throw new Error("You've hit your limit · resets 5pm")
+      o.alEvento({ tipo: 'texto', texto: `soy ${o.comando}` }); return 'end_turn'
+    }).abrir, copiasFalsas().ops, { siguienteMotor: siguiente(), plan: (p: string) => lecturas[p] })
+    const rota = t0.crear({ motor: m('a'), carpeta: null, texto: 'x' })
+    await esperar(rota.id, 'error')
+    lecturas['agente:a'] = { fuente: 'A', leido: reloj, ventanas: [{ clase: '5h', usado: 100, renueva: reloj + 3600_000, agotada: true }] }
+    const antes = await t0.consejoPregunta('¿cuál es mejor?')
+    expect(antes.ok && antes.posturas.map((p) => p.motor)).toEqual(['b', 'c', 'd'])
+    reloj += 2 * 3600_000   // su ventana ya volvió; las 6 h del supuesto, aún no
+    const despues = await t0.consejoPregunta('¿y ahora?')
+    expect(despues.ok && despues.posturas.map((p) => p.motor)).toEqual(['a', 'b', 'c'])
+  })
+
   // 8-nov (decidido con operador): la síntesis la hace tu suscripción de Claude; antes pedía una clave de API aunque la tuvieras.
   it('la síntesis la hace el motor de tu suscripción, como una tarea más del consejo', async () => {
     const cc: MotorElegido = { id: 'claude-code', nombre: 'Claude Code', comando: 'claude', args: [] }
@@ -1809,5 +1969,692 @@ describe('Taller: no perder datos (B-14, B-16, B-23, B-60)', () => {
     const nueva = taller.lista().find((x) => x.id !== t0.id)!
     expect(nueva).toMatchObject({ relevoDe: t0.id, etiquetas: ['escrito'], objetivo: 'obj-1', arena: 'arena7', rol: 'Revisor' })
     expect(nueva.texto.startsWith(rol.instruccion)).toBe(true)
+  })
+})
+
+// El relevo por contexto (relevo-contexto.ts): entre un turno y el siguiente, si releer la conversación cuesta más que
+// seguir en una nueva con una nota, el Taller abre la nueva. La regla tiene sus pruebas; aquí, que el Taller la obedece.
+describe('Taller: el relevo por contexto', () => {
+  // Un motor que dice cuánto relee: cada turno informa de una conversación de `contexto` fichas.
+  const conContexto = (contexto: number, extra: object = {}) => {
+    const recibidos: string[] = []
+    const s = sesiones(async (o, texto) => {
+      recibidos.push(texto)
+      o.alEvento({ tipo: 'texto', texto: 'Listo: el reloj ya no se adelanta.' })
+      o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: contexto * 9, cacheEscritura: 3000, modo: 'turno', llamadas: 10, base: 20_000, contexto, cacheMin: 5, ...extra })
+      return 'end_turn'
+    })
+    return { ...s, recibidos }
+  }
+
+  it('una conversación grande se releva: el turno siguiente abre una nueva, con la nota y lo que se pide', async () => {
+    const s = conContexto(200_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj de la portada' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(s.cerrar).toHaveBeenCalledTimes(1)   // la conversación vieja se cierra: no queda un proceso releyéndola
+    expect(s.recibidos[1]).toContain('[Sigues una tarea en una conversación nueva]')
+    expect(s.recibidos[1]).toContain('Arregla el reloj de la portada')
+    expect(s.recibidos[1]).toContain('Listo: el reloj ya no se adelanta.')
+    expect(s.recibidos[1].trimEnd().endsWith('ahora en verde')).toBe(true)
+    // la persona lo ve en la tarea, justo después de lo que pidió, con la cifra
+    const ev = await t!.eventos(tarea.id)
+    const i = ev.findIndex((e) => e.tipo === 'relevo-contexto')
+    expect(ev[i - 1]).toMatchObject({ tipo: 'usuario', texto: 'ahora en verde' })
+    expect(ev[i]).toMatchObject({ tipo: 'relevo-contexto', por: 'grande', contexto: 200_000 })
+    expect((ev[i] as { texto: string }).texto).toContain('200.000 fichas')
+  })
+
+  it('una conversación mediana sigue en la misma: el motor recibe solo lo que se le pide', async () => {
+    const s = conContexto(120_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.recibidos[1]).toBe('ahora en verde')
+    expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'relevo-contexto')).toBe(false)
+  })
+
+  it('retomarla cuando la caché ya caducó la releva mucho antes, y lo dice con el tiempo que pasó', async () => {
+    const s = conContexto(70_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    reloj += 4 * 60_000   // a los 4 minutos la caché de 5 sigue viva
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    reloj += 3 * 60 * 60_000   // tres horas después, no
+    await t!.seguir(tarea.id, 'y el pie en gris')
+    await turnos(tarea.id, 3)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    const aviso = (await t!.eventos(tarea.id)).find((e) => e.tipo === 'relevo-contexto')
+    expect(aviso).toMatchObject({ por: 'fria', contexto: 70_000 })
+    expect((aviso as { texto: string }).texto).toContain('llevabas 3 h')
+  })
+
+  it('un motor que escribe en la caché de una hora no está frío a los diez minutos', async () => {
+    const s = conContexto(70_000, { cacheMin: 60 })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    reloj += 10 * 60_000
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+  })
+
+  it('con «Sin relevo» la tarea sigue siempre en la misma conversación, y la opción no viaja al motor', async () => {
+    const s = conContexto(200_000)
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    // en cuanto el motor dijo cuánto relee, la tarea ofrece la opción, en automático
+    expect(t!.lista()[0].opciones.find((o) => o.id === 'relevo')).toMatchObject({ actual: 'auto' })
+    await t!.configurar(tarea.id, 'relevo', 'nunca')
+    expect(t!.lista()[0].opciones.find((o) => o.id === 'relevo')).toMatchObject({ actual: 'nunca' })
+    expect(s.configurar).not.toHaveBeenCalled()
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.recibidos[1]).toBe('ahora en verde')
+    // y al volver a «automático», el turno siguiente sí releva; la sesión nueva no recibe la opción en su configuración
+    await t!.configurar(tarea.id, 'relevo', 'auto')
+    await t!.seguir(tarea.id, 'y el pie en gris')
+    await turnos(tarea.id, 3)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(s.abrir.mock.calls[1][0].config).not.toHaveProperty('relevo')
+  })
+
+  it('la elección de la persona sobrevive a que el motor vuelva a anunciar sus opciones', async () => {
+    const opciones = [{ id: 'model', nombre: 'Modelo', actual: 'a', valores: [{ id: 'a', nombre: 'A' }] }]
+    const s = sesiones(async (o) => {
+      o.alEvento({ tipo: 'uso', entrada: 1, salida: 1, cacheLectura: 100, modo: 'turno', contexto: 30_000 })
+      o.alEvento({ tipo: 'opciones', opciones })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'lista')
+    await t!.configurar(tarea.id, 'relevo', 'nunca')
+    await t!.seguir(tarea.id, 'otra')
+    await turnos(tarea.id, 2)
+    expect(t!.lista()[0].opciones.map((o) => [o.id, o.actual])).toEqual([['model', 'a'], ['relevo', 'nunca']])
+  })
+
+  it('sin las cifras del motor no se decide: quien no dice cuánto relee no se releva, pese lo que pese', async () => {
+    const s = sesiones(async (o) => {
+      o.alEvento({ tipo: 'contexto', usado: 900_000, total: 1_000_000 })
+      o.alEvento({ tipo: 'uso', entrada: 900_000, salida: 50, modo: 'turno' })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    expect(t!.lista()[0].opciones.some((o) => o.id === 'relevo')).toBe(false)   // no puede actuar: no se ofrece
+    reloj += 5 * 60 * 60_000
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+  })
+
+  it('una corrección en caliente nunca releva: el motor tiene trabajo a medias que la nota no recoge', async () => {
+    let soltar!: (motivo: string) => void
+    const textos: string[] = []
+    const abrir = vi.fn<AbrirSesion>(async (o) => ({
+      preguntar: (texto: string) => {
+        textos.push(texto)
+        o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: 4_000_000, modo: 'turno', llamadas: 10, base: 20_000, contexto: 400_000, cacheMin: 5 })
+        return textos.length === 1 ? new Promise<string>((r) => { soltar = r }) : Promise.resolve('end_turn')
+      },
+      cancelar: async () => { soltar('cancelled') }, cerrar: vi.fn(), configurar: vi.fn(async () => {}),
+    } satisfies SesionMotor))
+    const tarea = crear(abrir).crear({ motor, carpeta: null, texto: 'haz la web en azul' })
+    await vi.waitFor(() => expect(textos).toHaveLength(1))
+    await t!.corregir(tarea.id, 'mejor en verde')
+    await esperar(tarea.id, 'lista')
+    expect(abrir).toHaveBeenCalledTimes(1)
+    expect(textos[1]).toMatch(/mientras trabajabas/)
+    expect(textos[1]).not.toContain('conversación nueva')
+    // el turno que la persona pide después, ya con el motor parado, sí
+    await t!.seguir(tarea.id, 'y ahora el pie')
+    await turnos(tarea.id, 3)
+    expect(abrir).toHaveBeenCalledTimes(2)
+  })
+
+  it('tras relevar, la conversación nueva empieza a contar de cero: no se releva otra vez sin cifras nuevas', async () => {
+    let n = 0
+    const s = sesiones(async (o) => {
+      // el primer turno deja una conversación enorme; la nueva todavía no ha dicho cuánto pesa
+      if (n++ === 0) o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: 1000, modo: 'turno', llamadas: 10, base: 20_000, contexto: 300_000, cacheMin: 5 })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'dos')
+    await turnos(tarea.id, 2)
+    await t!.seguir(tarea.id, 'tres')
+    await turnos(tarea.id, 3)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect((await t!.eventos(tarea.id)).filter((e) => e.tipo === 'relevo-contexto')).toHaveLength(1)
+  })
+})
+
+// El relevo antes del corte (relevo-ventana.ts): entre un turno y el siguiente, si al plan del proveedor no le queda
+// sitio para el turno, lo hace otro proveedor en la misma tarea. La regla tiene sus pruebas; aquí, que el Taller la obedece.
+describe('Taller: el relevo antes del corte', () => {
+  const cc: MotorElegido = { id: 'claude-code', nombre: 'Claude Code', comando: 'cc', args: [] }
+  const adaptador: MotorElegido = { id: 'claude', nombre: 'Claude (adaptador)', comando: 'ad', args: [] }
+  const cx: MotorElegido = { id: 'codex', nombre: 'Codex', comando: 'cx', args: [] }
+  const qw: MotorElegido = { id: 'qwen', nombre: 'Qwen Code', comando: 'qw', args: [] }
+  const H = 3600_000
+  type Plan = { ventanas: { clase: '5h' | 'semana'; usado: number | null; renueva: number | null; agotada: boolean }[]; leido: number; fuente: string }
+  const lleva = (usado: number, agotada = false): Plan => ({ ventanas: [{ clase: '5h', usado, renueva: reloj + 2 * H, agotada }], leido: reloj, fuente: 'Claude Code' })
+
+  /** Un taller con planes que se dejan leer y motores que dicen quién trabaja. `gasta`: lo que cada turno de Claude sube su ventana. */
+  const MODELO = { tipo: 'opciones' as const, opciones: [{ id: 'model', nombre: 'Modelo', actual: 'opus', valores: [{ id: 'opus', nombre: 'Opus 5.5' }] }] }
+  const montar = (o: { planes: Record<string, Plan>; ranking?: MotorElegido[]; gasta?: number; contexto?: number; anuncia?: boolean | 'todos'; extra?: object }) => {
+    const planes = o.planes
+    const quien: string[] = []
+    const recibidos: string[] = []
+    const s = sesiones(async (x, texto) => {
+      quien.push(x.comando); recibidos.push(texto)
+      if (o.anuncia && x.comando === 'cc') x.alEvento(MODELO)
+      if (o.anuncia === 'todos' && x.comando !== 'cc') x.alEvento({ tipo: 'opciones', opciones: [{ id: 'model', nombre: 'Modelo', actual: 'gpt', valores: [{ id: 'gpt', nombre: 'GPT-5.5' }] }] })
+      x.alEvento({ tipo: 'texto', texto: 'Listo: el reloj ya no se adelanta.' })
+      if (o.contexto) x.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: o.contexto * 9, cacheEscritura: 3000, modo: 'turno', llamadas: 10, base: 20_000, contexto: o.contexto, cacheMin: 5 })
+      // el programa oficial dice lo que llevas mientras trabaja: la lectura nueva queda guardada antes de acabar el turno
+      if (x.comando === 'cc' && o.gasta && planes.claude) { reloj += 1000; planes.claude = lleva((planes.claude.ventanas[0].usado ?? 0) + o.gasta) }
+      return 'end_turn'
+    })
+    const hechos: object[] = []
+    const { ops } = copiasFalsas()
+    const pedidos: string[][] = []
+    const ranking = o.ranking ?? [cx]
+    const taller = crear(s.abrir, ops, { plan: (id: string) => planes[id], alHecho: (h: object) => { hechos.push(h) },
+      siguienteMotor: async (excluir: string[]) => { pedidos.push(excluir); return ranking.find((m) => !excluir.includes(m.id)) ?? null }, ...o.extra })
+    return { ...s, taller, planes, quien, recibidos, hechos, ops, pedidos }
+  }
+
+  it('con sitio de sobra, la tarea sigue donde estaba', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.abrir).toHaveBeenCalledTimes(1)
+    expect(m.recibidos[1]).toBe('ahora en verde')
+    expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'relevo-proveedor')).toBe(false)
+  })
+
+  it('si al plan no le queda sitio para el turno, lo hace otro proveedor: misma tarea, misma copia, con una nota', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: '/p', texto: 'Arregla el reloj de la portada' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(98)   // otra tarea, o tú desde fuera, gastó la ventana
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cx'])
+    expect(m.cerrar).toHaveBeenCalledTimes(1)   // la conversación con Claude se cierra: no queda su proceso vivo
+    // sigue siendo la misma tarea, con su copia: nada de tareas hermanas ni parches que pasar
+    expect(m.taller.lista()).toHaveLength(1)
+    expect(m.ops.crear).toHaveBeenCalledTimes(1)
+    expect(m.ops.parche).not.toHaveBeenCalled()
+    expect(m.taller.lista()[0]).toMatchObject({ id: tarea.id, motor: 'codex', motorNombre: 'Codex', modelo: null, turnos: 2 })
+    expect(m.taller.lista()[0].relevoA).toBeUndefined()
+    // el que llega no tiene la conversación: recibe el encargo, lo hecho y lo que se pide, y sabe que lo empezó otro
+    expect(m.recibidos[1]).toContain('[Sigues una tarea que empezó otro modelo]')
+    expect(m.recibidos[1]).toContain('Hasta aquí la llevó Claude · tu suscripción')
+    expect(m.recibidos[1]).toContain('Arregla el reloj de la portada')
+    expect(m.recibidos[1]).toContain('Respondió: Listo: el reloj ya no se adelanta.')
+    expect(m.recibidos[1].trimEnd().endsWith('ahora en verde')).toBe(true)
+    // la persona lo ve en la tarea, justo después de lo que pidió, con proveedores y no con programas
+    const ev = await t!.eventos(tarea.id)
+    const i = ev.findIndex((e) => e.tipo === 'relevo-proveedor')
+    expect(ev[i - 1]).toMatchObject({ tipo: 'usuario', texto: 'ahora en verde' })
+    expect(ev[i]).toMatchObject({ tipo: 'relevo-proveedor', de: 'Claude · tu suscripción', a: 'ChatGPT · tu suscripción' })
+    expect((ev[i] as { texto: string }).texto).toMatch(/^Sigue ChatGPT · tu suscripción: a Claude · tu suscripción le quedaba un 2 % de su ventana de 5 horas \(se renueva a las \d{1,2}:\d{2}\) y este turno no cabía\./)
+    expect(m.hechos).toContainEqual({ tipo: 'relevo', tarea: tarea.id, de: tarea.id, motor: 'codex', como: 'adelantado' })
+  })
+
+  it('lo del proveedor anterior no viaja: ni su modelo ni su mochila, y la tarea guardada reabre con el nuevo', async () => {
+    const m = montar({ planes: { claude: lleva(50) }, anuncia: true })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', config: { model: 'opus', mochila: 'completa', credenciales: 'GH_TOKEN' } })
+    await esperar(tarea.id, 'lista')
+    expect(m.abrir.mock.calls[0][0].config).toEqual({ model: 'opus', mochila: 'completa', credenciales: 'GH_TOKEN' })
+    expect(m.taller.lista()[0]).toMatchObject({ modelo: 'Opus 5.5' })
+    m.planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.abrir.mock.calls[1][0].comando).toBe('cx')
+    expect(m.abrir.mock.calls[1][0].config).toEqual({ credenciales: 'GH_TOKEN' })
+    // el modelo que se enseña ya no es el de Claude, y de sus opciones solo queda la del Taller
+    expect(m.taller.lista()[0].modelo).toBeNull()
+    expect(m.taller.lista()[0].opciones.map((x) => x.id)).toEqual(['proveedor'])
+  })
+
+  it('tras el cambio, la opción «Proveedor» sigue en la tarea aunque el nuevo anuncie las suyas: la fila conserva su interruptor', async () => {
+    const m = montar({ planes: { claude: lleva(50) }, anuncia: 'todos' })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.taller.lista()[0]).toMatchObject({ motor: 'codex', modelo: 'GPT-5.5' })
+    expect(m.taller.lista()[0].opciones.map((x) => [x.id, x.actual])).toEqual([['model', 'gpt'], ['proveedor', 'auto']])
+    // y quien dice «no cambies más» se queda con el proveedor que tiene ahora, aunque al suyo tampoco le quede plan
+    await m.taller.configurar(tarea.id, 'proveedor', 'fijo')
+    m.planes.chatgpt = lleva(100, true)
+    await t!.seguir(tarea.id, 'y el pie')
+    await turnos(tarea.id, 3)
+    expect(m.quien).toEqual(['cc', 'cx', 'cx'])
+  })
+
+  it('si el proveedor nuevo no llega a abrir, la tarea cuenta igual a quién se pasó y por qué', async () => {
+    const planes: Record<string, Plan> = { claude: lleva(50) }
+    const abrir = vi.fn<AbrirSesion>(async (o) => {
+      if (o.comando === 'cx') throw new Error('spawn cx ENOENT')
+      return { preguntar: async () => { o.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' }, cancelar: async () => {}, cerrar: vi.fn(), configurar: vi.fn(async () => {}) } satisfies SesionMotor
+    })
+    const taller = crear(abrir, copiasFalsas().ops, { plan: (id: string) => planes[id], siguienteMotor: async (ex: string[]) => (ex.includes('codex') ? null : cx) })
+    const tarea = taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await esperar(tarea.id, 'error')
+    const tipos = (await t!.eventos(tarea.id)).map((e) => e.tipo)
+    expect(tipos.slice(-2)).toEqual(['relevo-proveedor', 'fallo'])
+    expect(taller.lista()[0]).toMatchObject({ motor: 'codex', estado: 'error' })
+  })
+
+  it('nunca a otra cuenta del mismo proveedor: si solo queda su adaptador, la tarea no se mueve', async () => {
+    // turnos de 8 con 9 de margen: a ESTA tarea no le cabe el turno, pero a un recién llegado (3 de supuesto) sí le
+    // cabría en el mismo plan. Sin la regla, el adaptador de la misma cuenta pasaría por «otro proveedor con sitio».
+    const m = montar({ planes: { claude: lleva(50) }, ranking: [adaptador], gasta: 8 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(91)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.taller.lista()[0].motor).toBe('claude-code')
+  })
+
+  it('se salta la otra cuenta del mismo proveedor y al que tampoco le queda plan, por el orden de siempre', async () => {
+    const m = montar({ planes: { claude: lleva(50), chatgpt: lleva(100, true) }, ranking: [adaptador, cx, qw] })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'qw'])
+    expect(m.pedidos).toEqual([['claude-code'], ['claude-code', 'claude'], ['claude-code', 'claude', 'codex']])
+  })
+
+  it('en el primer turno, si el plan ya está agotado, empieza otro proveedor y no hay nota que llevar', async () => {
+    const m = montar({ planes: { claude: lleva(100, true) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    expect(m.quien).toEqual(['cx'])
+    expect(m.recibidos[0]).toBe('Arregla el reloj')
+    const aviso = (await t!.eventos(tarea.id)).find((e) => e.tipo === 'relevo-proveedor') as { texto: string }
+    expect(aviso.texto).toMatch(/^Empieza ChatGPT · tu suscripción: Claude · tu suscripción llegó al tope de su ventana de 5 horas/)
+    expect(aviso.texto).not.toContain('nota')
+  })
+
+  it('cada turno deja lo que gastó del plan, y con esa medida se decide el siguiente', async () => {
+    // turnos de 8 puntos: con 9 de margen el siguiente no cabe (8 × 1,25), aunque el supuesto de 3 sí cabría
+    const m = montar({ planes: { claude: lleva(50) }, gasta: 8 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    const fin = (await t!.eventos(tarea.id)).find((e) => e.tipo === 'fin')
+    expect(fin).toMatchObject({ tipo: 'fin', plan: { '5h': 8 } })
+    m.planes.claude = lleva(91)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cx'])
+  })
+
+  it('sin medida, 9 puntos de margen bastan: el mismo plan no mueve una tarea que no ha medido sus turnos', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'fin')).not.toHaveProperty('plan')
+    m.planes.claude = lleva(91)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+  })
+
+  it('si aligerando la conversación el turno cabe, se queda en su proveedor: se pierde menos que cambiando', async () => {
+    // 120.000 fichas: el relevo por contexto no la tocaría (no llega a grande). Relevando, el turno pesa el 61 %.
+    const m = montar({ planes: { claude: lleva(50) }, gasta: 8, contexto: 120_000 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(93)   // quedan 7: no caben 8 × 1,25 = 10, pero sí 8 × 0,61 × 1,25 = 6,1
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.abrir).toHaveBeenCalledTimes(2)
+    expect(m.recibidos[1]).toContain('[Sigues una tarea en una conversación nueva]')
+    const ev = await t!.eventos(tarea.id)
+    expect(ev.find((e) => e.tipo === 'relevo-contexto')).toMatchObject({ por: 'ventana', contexto: 120_000 })
+    expect((ev.find((e) => e.tipo === 'relevo-contexto') as { texto: string }).texto).toContain('a Claude · tu suscripción le queda un 7 % de su ventana de 5 horas')
+    expect(ev.some((e) => e.tipo === 'relevo-proveedor')).toBe(false)
+    expect(m.pedidos).toEqual([])   // ni se buscó otro proveedor
+  })
+
+  it('si ni aligerando cabe, cambia de proveedor; y con «Sin relevo» no se aligera', async () => {
+    const m = montar({ planes: { claude: lleva(50) }, gasta: 8, contexto: 120_000 })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    m.planes.claude = lleva(96)   // quedan 4: ni los 6,1 del turno aligerado
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cx'])
+
+    const n = montar({ planes: { claude: lleva(50) }, gasta: 8, contexto: 120_000 })
+    const otra = n.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', config: { relevo: 'nunca' } })
+    await esperar(otra.id, 'lista')
+    n.planes.claude = lleva(93)
+    await t!.seguir(otra.id, 'ahora en verde')
+    await turnos(otra.id, 2)
+    expect(n.quien).toEqual(['cc', 'cx'])
+  })
+
+  it('«Solo este proveedor»: la tarea no se mueve antes del corte ni después', async () => {
+    const AGOTADO = "You've hit your limit · resets 5pm"
+    const planes: Record<string, Plan> = { claude: lleva(50) }
+    let corta = false
+    const quien: string[] = []
+    const s = sesiones(async (x) => { quien.push(x.comando); if (corta) throw new Error(AGOTADO); x.alEvento(MODELO); x.alEvento({ tipo: 'texto', texto: 'hecho' }); return 'end_turn' })
+    const siguiente = vi.fn(async () => cx)
+    const taller = crear(s.abrir, copiasFalsas().ops, { plan: (id: string) => planes[id], siguienteMotor: siguiente })
+    const tarea = taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    // la opción está a la vista en cuanto el plan se deja leer, y sobrevive a que el motor reanuncie las suyas
+    expect(taller.lista()[0].opciones.find((o) => o.id === 'proveedor')).toMatchObject({ actual: 'auto', nombre: 'Proveedor' })
+    await taller.configurar(tarea.id, 'proveedor', 'fijo')
+    expect(taller.lista()[0].opciones.find((o) => o.id === 'proveedor')).toMatchObject({ actual: 'fijo' })
+    expect(s.configurar).not.toHaveBeenCalled()   // es del Taller: al motor no le llega
+    planes.claude = lleva(98)
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(quien).toEqual(['cc', 'cc'])
+    // y si el proveedor corta de verdad, la tarea se queda en error con su motivo: no salta sola a otro
+    corta = true
+    await t!.seguir(tarea.id, 'y el pie')
+    await esperar(tarea.id, 'error')
+    expect(siguiente).not.toHaveBeenCalled()
+    expect(taller.lista()).toHaveLength(1)
+    expect(taller.lista()[0].relevoA).toBeUndefined()
+  })
+
+  it('la opción «Proveedor» no viaja a la sesión del motor ni se pierde al recargar', async () => {
+    const m = montar({ planes: { claude: lleva(50) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', config: { proveedor: 'fijo', model: 'opus' } })
+    await esperar(tarea.id, 'lista')
+    expect(m.abrir.mock.calls[0][0].config).toEqual({ model: 'opus' })
+  })
+
+  it('al volver a abrir Esme, «Solo este proveedor» sigue dicho, y la tarea que cambió reabre con el proveedor nuevo', async () => {
+    const reabrir = (plan: Plan) => {
+      const quien: string[] = []
+      const s = sesiones(async (x) => { quien.push(x.comando); return 'end_turn' })
+      const b = crear(s.abrir, copiasFalsas().ops, { plan: (id: string) => (id === 'claude' ? plan : undefined), siguienteMotor: async () => cx,
+        resolverMotor: async (id: string) => [cc, cx].find((x) => x.id === id) ?? null })
+      return { b, quien }
+    }
+    // fijada: tras recargar, ni con el plan a punto de acabarse se mueve
+    const m = montar({ planes: { claude: lleva(50) } })
+    const fijada = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(fijada.id, 'lista')
+    await m.taller.configurar(fijada.id, 'proveedor', 'fijo')
+    m.planes.claude = lleva(98)
+    // y otra que sí cambió de proveedor antes de cerrar
+    const movida = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el pie' })
+    await esperar(movida.id, 'lista')
+    expect(m.taller.lista().find((x) => x.id === movida.id)).toMatchObject({ motor: 'codex' })
+    m.taller.cerrarTodo()
+    const { b, quien } = reabrir(lleva(98))
+    await b.cargar()
+    expect(b.lista().find((x) => x.id === fijada.id)!.opciones.find((o) => o.id === 'proveedor')).toMatchObject({ actual: 'fijo' })
+    await b.seguir(fijada.id, 'ahora en verde')
+    await turnos(fijada.id, 2)
+    await b.seguir(movida.id, 'ahora en gris')
+    await turnos(movida.id, 2)
+    expect(quien).toEqual(['cc', 'cx'])
+  })
+
+  it('una tarea que compite en una arena no cambia de proveedor: su motor es el que se compara', async () => {
+    const m = montar({ planes: { claude: lleva(100, true) } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj', arena: 'a1' })
+    await esperar(tarea.id, 'lista')
+    expect(m.quien).toEqual(['cc'])
+    expect(m.pedidos).toEqual([])
+  })
+
+  it('sin lector de planes, o si el lector falla, todo sigue como antes', async () => {
+    const m = montar({ planes: {}, extra: { plan: () => { throw new Error('fichero roto') } } })
+    const tarea = m.taller.crear({ motor: cc, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(m.quien).toEqual(['cc', 'cc'])
+    expect(m.taller.lista()[0].opciones.some((o) => o.id === 'proveedor')).toBe(false)
+  })
+
+  it('una corrección en caliente nunca cambia de proveedor: el motor tiene trabajo a medias', async () => {
+    const planes: Record<string, Plan> = { claude: lleva(50) }
+    let soltar!: (motivo: string) => void
+    const quien: string[] = []
+    const abrir = vi.fn<AbrirSesion>(async (o) => ({
+      preguntar: () => { quien.push(o.comando); return quien.length === 1 ? new Promise<string>((r) => { soltar = r }) : Promise.resolve('end_turn') },
+      cancelar: async () => { soltar('cancelled') }, cerrar: vi.fn(), configurar: vi.fn(async () => {}),
+    } satisfies SesionMotor))
+    const taller = crear(abrir, copiasFalsas().ops, { plan: (id: string) => planes[id], siguienteMotor: async () => cx })
+    const tarea = taller.crear({ motor: cc, carpeta: null, texto: 'haz la web en azul' })
+    await vi.waitFor(() => expect(quien).toHaveLength(1))
+    planes.claude = lleva(100, true)
+    await t!.corregir(tarea.id, 'mejor en verde')
+    await esperar(tarea.id, 'lista')
+    expect(quien).toEqual(['cc', 'cc'])
+    // el turno que la persona pide después, ya con el motor parado, sí
+    await t!.seguir(tarea.id, 'y ahora el pie')
+    await turnos(tarea.id, 3)
+    expect(quien).toEqual(['cc', 'cc', 'cx'])
+  })
+})
+
+// La escalera de modelos (escalera.ts) con el recibo (recibo.ts): la regla tiene sus pruebas; aquí, que el Taller la
+// obedece de punta a punta. El motor falso anuncia sus modelos al abrir, como Claude Code, y cada turno edita y corre
+// «npm test», que pasa o falla según el modelo con que trabaja.
+describe('Taller: la escalera de modelos', () => {
+  const MODELOS = { id: 'model', nombre: 'Modelo', actual: 'default', valores: [
+    { id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] }
+  type Resultado = 'pasa' | 'falla' | 'sin-probar'
+  const conModelos = (resultado: (modelo: string) => Resultado, contexto?: number) => {
+    const recibidos: { texto: string; modelo: string }[] = []
+    const cerrar = vi.fn()
+    let modelo = 'default'
+    let avisar: ((e: EventoMotor) => void) | null = null
+    let n = 0
+    const configurar = vi.fn(async (id: string, valor: string) => {
+      if (id !== 'model') return
+      modelo = valor
+      avisar?.({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: valor }] })
+    })
+    const abrir = vi.fn<AbrirSesion>(async (o) => {
+      avisar = o.alEvento
+      modelo = o.config?.model ?? 'default'
+      o.alEvento({ tipo: 'opciones', opciones: [{ ...MODELOS, actual: modelo }] })
+      return { cancelar: vi.fn(async () => {}), cerrar, configurar,
+        preguntar: async (texto) => {
+          recibidos.push({ texto, modelo })
+          const i = n++
+          // lo que relee la conversación al acabar el turno, con la caché de una hora (como Claude Code con tu suscripción)
+          if (contexto) o.alEvento({ tipo: 'uso', entrada: 10, salida: 50, cacheLectura: contexto * 9, cacheEscritura: 3000, modo: 'turno', llamadas: 10, base: 20_000, contexto, cacheMin: 60 })
+          o.alEvento({ tipo: 'herramienta', id: `ed${i}`, clase: 'edit', rutas: ['src/a.ts'], estado: 'completed' })
+          const r = resultado(modelo)
+          if (r !== 'sin-probar') {
+            o.alEvento({ tipo: 'herramienta', id: `t${i}`, clase: 'execute', titulo: 'npm test', orden: 'npm test', estado: 'in_progress' })
+            o.alEvento({ tipo: 'herramienta', id: `t${i}`, clase: 'execute', estado: r === 'pasa' ? 'completed' : 'failed' })
+          }
+          o.alEvento({ tipo: 'texto', texto: `Hecho con ${modelo}.` })
+          return 'end_turn'
+        } } satisfies SesionMotor
+    })
+    return { abrir, configurar, cerrar, recibidos }
+  }
+  const codigo = () => {
+    const { ops } = copiasFalsas()
+    ops.cambios = vi.fn(async () => ({ ficheros: 1, mas: 3, menos: 1, lista: [{ ruta: 'src/a.ts', mas: 3, menos: 1, binario: false }] }))
+    return ops
+  }
+  const conPruebas = { comprobable: async () => true }
+  const tipos = async (id: string) => (await t!.eventos(id)).map((e) => e.tipo).filter((x) => x !== 'texto' && x !== 'herramienta' && x !== 'opciones' && x !== 'uso')
+
+  it('donde hay con qué comprobar, empieza por el ligero, se lo dice a la persona y le pide al motor que deje recibo', async () => {
+    const s = conModelos(() => 'pasa')
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login que no guarda la sesión' })
+    await esperar(tarea.id, 'lista')
+    expect(s.recibidos).toHaveLength(1)
+    expect(s.recibidos[0].modelo).toBe('haiku')
+    expect(s.recibidos[0].texto).toContain('Antes de acabar, comprueba lo que cambies')
+    expect(await tipos(tarea.id)).toEqual(['usuario', 'escalera', 'fin', 'recibo'])
+    const ev = await t!.eventos(tarea.id)
+    expect(ev.find((e) => e.tipo === 'escalera')).toMatchObject({ accion: 'empezar', modelo: 'Haiku', texto: 'Empiezo con Haiku: aquí hay con qué comprobar el resultado. Si la comprobación falla, sigo con Sonnet.' })
+    expect(ev.find((e) => e.tipo === 'recibo')).toMatchObject({ estado: 'verificado', prueba: 'npm test' })
+    const f = t!.lista()[0]
+    expect(f.recibo).toMatchObject({ estado: 'verificado' })
+    expect(f.opciones.find((o) => o.id === 'escalera')).toMatchObject({ actual: 'auto' })
+    expect(f.respuesta).toBe('Hecho con haiku.')
+    // lo aprendido se guarda para la próxima: un recibo que pasó con Haiku en este proveedor
+    expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))).toMatchObject({ 'agente:falso|haiku': { pasa: 1, falla: 0 } })
+  })
+
+  it('si la comprobación falla, sube al siguiente en la misma conversación, sin que parezca que lo pediste tú, y no se da por lista antes', async () => {
+    const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'))
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login que no guarda la sesión' })
+    await turnos(tarea.id, 2)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+    expect(s.abrir).toHaveBeenCalledTimes(1)   // la misma sesión: el de arriba sabe lo que se intentó
+    expect(s.recibidos[1].texto).toContain('La última comprobación falló («npm test»)')
+    expect(await tipos(tarea.id)).toEqual(['usuario', 'escalera', 'fin', 'recibo', 'escalera', 'fin', 'recibo'])
+    const ev = await t!.eventos(tarea.id)
+    expect(ev.filter((e) => e.tipo === 'escalera')[1]).toMatchObject({ accion: 'subir', modelo: 'Sonnet', texto: 'La comprobación falló con Haiku («npm test»): sigo con Sonnet.' })
+    expect(ev.filter((e) => e.tipo === 'recibo').map((e) => (e as { estado: string }).estado)).toEqual(['falla', 'verificado'])
+    expect(estados().filter((x) => x === 'lista')).toHaveLength(1)   // entre un peldaño y otro no hay «lista»
+    expect(t!.lista()[0]).toMatchObject({ estado: 'lista', respuesta: 'Hecho con sonnet.', recibo: { estado: 'verificado' } })
+    expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))).toMatchObject({ 'agente:falso|haiku': { pasa: 0, falla: 1 }, 'agente:falso|sonnet': { pasa: 1, falla: 0 } })
+  })
+
+  // Medido el 12-nov en el PC de operador: retomar con Sonnet la conversación de Haiku escribió en caché sus 101.021 fichas
+  // enteras (0,43 $ por contestar una línea). La caché es de cada modelo: subir es siempre empezar en frío.
+  it('si la conversación ya pesa, el de arriba sigue en una nueva con una nota: la caché del de abajo no le sirve', async () => {
+    const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'), 120_000)
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login que no guarda la sesión' })
+    await turnos(tarea.id, 2)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect(s.cerrar).toHaveBeenCalledTimes(1)   // la de Haiku se cierra: nadie la relee
+    const nota = s.recibidos[1].texto
+    expect(nota).toContain('Hasta aquí la llevó Haiku, un modelo más ligero, y su comprobación falló')
+    expect(nota).toContain('Arregla el login que no guarda la sesión')
+    expect(nota).toContain('Hecho con haiku.')
+    expect(nota).toContain('La última comprobación falló («npm test»)')
+    expect(await tipos(tarea.id)).toEqual(['usuario', 'escalera', 'fin', 'recibo', 'escalera', 'fin', 'recibo'])
+    const subida = (await t!.eventos(tarea.id)).filter((e) => e.tipo === 'escalera')[1] as { texto: string }
+    expect(subida).toMatchObject({ accion: 'subir', modelo: 'Sonnet' })
+    expect(subida.texto).toContain('sigo con Sonnet en una conversación nueva con una nota')
+    expect(subida.texto).toContain('120.000 fichas')
+    expect(t!.lista()[0]).toMatchObject({ estado: 'lista', recibo: { estado: 'verificado' } })
+  })
+
+  it('una conversación pequeña sube en la misma: lo que sabe vale más que lo poco que cuesta reescribirla', async () => {
+    const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'), 30_000)
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+    await turnos(tarea.id, 2)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.recibidos[1].texto).not.toContain('Hasta aquí la llevó')
+  })
+
+  it('con «Sin relevo» sube siempre en la misma conversación, pese lo que pese', async () => {
+    const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'), 120_000)
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login', config: { relevo: 'nunca' } })
+    await turnos(tarea.id, 2)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(s.cerrar).not.toHaveBeenCalled()
+  })
+
+  it('arriba del todo no insiste: lo dice, y la tarea queda con su recibo', async () => {
+    const s = conModelos(() => 'falla')
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+    await turnos(tarea.id, 3)
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet', 'opus'])
+    const ultimo = (await t!.eventos(tarea.id)).filter((e) => e.tipo === 'escalera').at(-1)
+    expect(ultimo).toMatchObject({ accion: 'tope', modelo: 'Opus' })
+    expect((ultimo as { texto: string }).texto).toContain('Aquí hace falta que lo mires tú')
+    expect(t!.lista()[0].recibo).toMatchObject({ estado: 'falla' })
+  })
+
+  it('sin un recibo nuevo no se sube: un turno que no comprobó nada no dice que el modelo falle', async () => {
+    const s = conModelos(() => 'sin-probar')
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+    await esperar(tarea.id, 'lista')
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+    expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'recibo')).toMatchObject({ estado: 'sin-pruebas' })
+  })
+
+  it('sin con qué comprobar, o si lo pedido no cambia nada, trabaja el modelo de tu plan y nada se mueve', async () => {
+    for (const [extra, texto] of [[{ comprobable: async () => false }, 'Arregla el login'], [conPruebas, '¿Qué hace este módulo?']] as const) {
+      emisiones = []
+      const s = conModelos(() => 'falla')
+      const tarea = crear(s.abrir, codigo(), extra).crear({ motor, carpeta: '/proyecto', texto })
+      await esperar(tarea.id, 'lista')
+      expect(s.configurar).not.toHaveBeenCalled()
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['default'])
+      expect(s.recibidos[0].texto).not.toContain('Antes de acabar, comprueba')
+      expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'escalera')).toBe(false)
+      t!.cerrarTodo(); t = null
+    }
+  })
+
+  it('lo que eliges tú, manda: con un modelo elegido al encargar no se baja, y elegir uno en marcha fija la tarea', async () => {
+    const s = conModelos(() => 'falla')
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login', config: { model: 'sonnet' } })
+    await esperar(tarea.id, 'lista')
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['sonnet'])   // falló, pero el modelo es tuyo: no sube
+    expect(t!.lista()[0].opciones.find((o) => o.id === 'escalera')).toMatchObject({ actual: 'fija' })
+
+    // en una tarea que empezó en la escalera, elegir un modelo la fija: el siguiente fallo ya no la mueve
+    const s2 = conModelos((m) => (m === 'haiku' ? 'pasa' : 'falla'))
+    const otra = crear(s2.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+    await esperar(otra.id, 'lista')
+    await t!.configurar(otra.id, 'model', 'opus')
+    expect(t!.lista().find((x) => x.id === otra.id)!.opciones.find((o) => o.id === 'escalera')).toMatchObject({ actual: 'fija' })
+    await t!.seguir(otra.id, 'ahora el registro')
+    await turnos(otra.id, 2)
+    expect(s2.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'opus'])
+    expect((await t!.eventos(otra.id)).filter((e) => e.tipo === 'escalera')).toHaveLength(1)   // solo el inicio
+  })
+
+  it('un peldaño que falla casi siempre en este equipo se salta, y la persona sabe por qué', async () => {
+    await writeFile(join(dir, 'escalera.json'), JSON.stringify({ 'agente:falso|haiku': { pasa: 1, falla: 5, saltos: 0 } }))
+    const s = conModelos(() => 'pasa')
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+    await esperar(tarea.id, 'lista')
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['sonnet'])
+    expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'escalera')).toMatchObject({ texto: expect.stringContaining('con Haiku la comprobación falló 5 de las últimas 6 veces') })
+    expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))['agente:falso|haiku']).toMatchObject({ saltos: 1 })
+  })
+
+  it('en una arena no hay escalera: se comparan motores con el modelo que se les dio', async () => {
+    const s = conModelos(() => 'falla')
+    const tarea = crear(s.abrir, codigo(), conPruebas).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login', arena: 'a1' })
+    await esperar(tarea.id, 'lista')
+    expect(s.recibidos.map((x) => x.modelo)).toEqual(['default'])
+    expect(t!.lista()[0].opciones.some((o) => o.id === 'escalera')).toBe(false)
   })
 })

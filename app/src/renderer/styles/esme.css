@@ -388,6 +388,9 @@
 @keyframes trazar { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
 @keyframes estampar { from { opacity: 0; transform: scale(1.15) } to { opacity: 1; transform: scale(1) } }
 @keyframes girar { to { transform: rotate(360deg) } }
+/* El Collapsible de Radix con su alto medido: se abre y se cierra sin saltos (lo usa el detalle de «Tus conexiones»). */
+@keyframes desplegar { from { height: 0; opacity: 0 } to { height: var(--radix-collapsible-content-height); opacity: 1 } }
+@keyframes plegar { from { height: var(--radix-collapsible-content-height); opacity: 1 } to { height: 0; opacity: 0 } }
 .planta-maquina { transition: transform 0.35s var(--ease-salida) }
 .planta-maquina:hover, .planta-maquina[data-resaltada="true"] { transform: translateY(-5px) }
 
@@ -520,9 +523,10 @@
 .punto { display: inline-block; flex: none }
 .punto-cuerpo, .punto-muare, .punto-gota { transform-box: fill-box; transform-origin: center }
 .punto-cuerpo { transition: transform 0.5s var(--ease-salida) }
-.punto[data-estado="reposo"] .punto-cuerpo { animation: punto-respira 7s ease-in-out infinite }
+/* en reposo, quieto (antes respiraba sin fin: 12 animaciones en la Tienda con la app quieta) */
 .punto[data-estado="pensando"] .punto-cuerpo { transform: scale(0.9) }
-.punto-muare { opacity: 0.4; animation: punto-revuelve 22s linear infinite }
+.punto-muare { opacity: 0.4 }
+.punto[data-estado="pensando"] .punto-muare { animation: punto-revuelve 22s linear infinite }   /* el muaré solo se revuelve mientras piensa */
 .punto-seguido circle { animation: punto-sigue 1.6s ease-in-out infinite }
 .punto-seguido circle:nth-child(2) { animation-delay: 0.25s }
 .punto-gota { animation: punto-gota 0.9s var(--ease-salida) both }

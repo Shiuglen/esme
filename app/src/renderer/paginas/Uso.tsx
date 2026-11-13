@@ -6,10 +6,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { fmtTokens, fmtUSD } from '../chat/formatos'
 import { bridge, type EstadoUso, type ResumenUso, type UsoExterno, type Curva } from '../lib/bridge'
 import { cn } from '../lib/cn'
-import { diasSeguidos, rejillaActividad } from '../uso/vista'
+import { GraficaDias } from '../uso/Graficas'
+import { diasSeguidos, rejillaActividad, releerDelRango } from '../uso/vista'
 import { historiaDeUso } from './historia-uso'
 import { CurvaTaller } from './CurvaTaller'
-import { Bicho } from '../marca/SerVista'
+import { AdondeSeFue } from './PesoUso'
 import { useMuelle } from '../tinta/movimiento'
 import { diaLegible } from '../lib/cifras'
 import { nombreDeModelo } from '../lib/modelos'
@@ -66,8 +67,9 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
   const barras = useMemo(() => diasSeguidos(anual?.porDia ?? [], hoy, 30), [anual])
   const conGasto = barras.some((b) => b.costeUSD > 0)
   const valor = (b: { costeUSD: number; tokens: number }) => (conGasto ? b.costeUSD : b.tokens)
-  const maxBarra = Math.max(...barras.map(valor), 0.0001)
   const llamadas = resumen?.porModelo.reduce((s, m) => s + m.llamadas, 0) ?? 0
+  // qué parte del peso fue volver a leer la conversación: la misma cifra que abre «Adónde se fue»
+  const releido = releerDelRango(resumen ?? { peso: 0, releer: 0, porProveedor: [] })
   const tope = estado?.presupuesto.diarioUSD
   const web = bridge.mode() === 'web'
   const activos = rejilla.flat().filter((c) => c.tokens > 0)
@@ -97,13 +99,16 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
 
         <motion.div {...entrada(1)} className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2">
           <Cifra etiqueta="Gasto" pie={rango === 'hoy' ? 'hoy' : `últimos ${rango} días`}>{fmtUSD(resumen?.costeUSD ?? 0)}</Cifra>
-          <Cifra etiqueta="Tokens" pie="entrada + salida">{fmtTokens(resumen?.tokens ?? 0)}</Cifra>
+          <Cifra etiqueta="Tokens" pie={releido.fraccion !== null ? `${Math.round(releido.fraccion * 100)} % del peso fue releer` : 'entrada, salida y caché'}>{fmtTokens(resumen?.tokens ?? 0)}</Cifra>
           <Cifra etiqueta="Llamadas" pie={`${resumen?.porModelo.length ?? 0} ${(resumen?.porModelo.length ?? 0) === 1 ? 'modelo' : 'modelos distintos'}`}><NumberFlow value={llamadas} locales="es-ES" /></Cifra>
           <Cifra etiqueta="Presupuesto de hoy" pie={tope ? <span className="flex items-center gap-2"><span className="h-1 flex-1 overflow-hidden rounded-full bg-s3"><span className={cn('block h-full rounded-full', estado!.evaluacion.estado === 'limite' ? 'bg-peligro' : estado!.evaluacion.estado === 'aviso' ? 'bg-atencion' : 'bg-acento')} style={{ width: `${Math.min(100, (estado!.hoyUSD / tope) * 100)}%` }} /></span>de {fmtUSD(tope)}</span>
             : <button type="button" onClick={() => onIr('ajustes')} className="inline-flex items-center gap-1 text-texto-2 hover:text-texto">pon un tope <ArrowRight className="size-3" /></button>}>
             {fmtUSD(estado?.hoyUSD ?? 0)}
           </Cifra>
         </motion.div>
+
+        {/* Adónde se fue: el reparto del peso, cada tarea turno a turno y cada proveedor. */}
+        <motion.div {...entrada(2)}><AdondeSeFue uso={resumen} /></motion.div>
 
         <motion.section {...entrada(2)} className="grid gap-3 rounded-3 vidrio halo border p-4">
           <div className="flex items-center justify-between gap-3"><h2 className="m-0 text-[15px] font-semibold">{activos.length ? `${activos.length} ${activos.length === 1 ? 'día' : 'días'} con actividad en ${semanas} semanas` : 'Aún sin actividad'}</h2><span className="text-xs text-texto-3">{pico ? `pico: ${fmtTokens(pico.tokens)} tokens el ${diaLegible(pico.dia)}` : 'tokens por día'}{externo?.disponible.claudeCode ? ' · incluye Claude Code' : ''}</span></div>
@@ -129,12 +134,7 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
           <section className="grid content-start gap-3 rounded-3 vidrio halo border p-4">
             {(() => { const top = barras.reduce((a, b) => (valor(b) > valor(a) ? b : a), barras[0] ?? { dia: '', costeUSD: 0, tokens: 0 }); return (
               <div className="flex items-center justify-between gap-3"><h2 className="m-0 text-[15px] font-semibold">{conGasto ? `Tu día más caro: ${diaLegible(diaCaro.dia)}, ${fmtUSD(diaCaro.costeUSD)}` : valor(top) > 0 ? `Tu día de más trabajo: ${diaLegible(top.dia)}, ${fmtTokens(top.tokens)} tokens` : 'Sin actividad en 30 días'}</h2><span className="text-xs text-texto-3">{conGasto ? 'USD por día' : 'tokens por día'} · 30 días</span></div>) })()}
-            <div className="flex h-[140px] items-end gap-[3px]" role="img" aria-label={conGasto ? `Gasto de los últimos 30 días; máximo ${fmtUSD(maxBarra)} en un día` : `Tokens de los últimos 30 días; máximo ${fmtTokens(maxBarra)} en un día`}>
-              {barras.map((b) => (
-                <span key={b.dia} title={`${b.dia} · ${fmtTokens(b.tokens)} tokens · ${fmtUSD(b.costeUSD)}`} className={cn('flex-1 rounded-t-[3px] transition-colors', valor(b) > 0 ? 'bg-acento/70 hover:bg-acento' : 'bg-linea')}
-                  style={{ height: valor(b) > 0 ? `${Math.max(4, (valor(b) / maxBarra) * 100)}%` : '2px' }} />))}
-            </div>
-            <div className="flex justify-between text-[11px] text-texto-3"><span>{barras[0] ? diaLegible(barras[0].dia) : ''}</span><span>hoy</span></div>
+            <GraficaDias dias={barras} conGasto={conGasto} />
           </section>
           <section className="grid content-start gap-3 rounded-3 vidrio halo border p-4">
             <div className="flex items-center justify-between"><h2 className="m-0 text-[15px] font-semibold">Por modelo</h2><span className="text-xs text-texto-3">{rango === 'hoy' ? 'hoy' : `${rango} días`}</span></div>
@@ -142,32 +142,13 @@ export function Uso({ onIr }: { onIr(id: 'ajustes'): void }) {
               <div className="grid gap-2.5">
                 {resumen.porModelo.slice(0, 8).map((m) => { const parte = resumen.costeUSD > 0 ? m.costeUSD / resumen.costeUSD : m.tokens / Math.max(1, resumen.tokens); return (
                   <div key={`${m.proveedor}/${m.modelo}`} className="grid gap-1">
-                    <div className="flex items-center gap-2 text-[13px]"><span className="truncate" title={m.modelo}>{nombreDeModelo(m.modelo)}</span><span className="text-xs text-texto-3">{m.proveedor}</span>
+                    <div className="flex items-center gap-2 text-[13px]"><span className="truncate" title={m.modelo}>{nombreDeModelo(m.modelo)}</span><span className="text-xs text-texto-3">{m.de || m.proveedor}</span>
                       <span className="ml-auto shrink-0 text-xs text-texto-2 tabular-nums">{m.llamadas} · {fmtTokens(m.tokens)} · {fmtUSD(m.costeUSD)}</span></div>
                     <span className="h-1 overflow-hidden rounded-full bg-s3"><span className="block h-full rounded-full" style={{ width: `${Math.max(2, parte * 100)}%`, background: 'var(--aurora-lineal)' }} /></span>
                   </div>) })}
               </div>)}
           </section>
         </motion.div>
-
-        {!!resumen?.porTarea.length && (
-          <motion.section {...entrada(4)} className="grid gap-3 rounded-3 vidrio halo border p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="m-0 text-[15px] font-semibold">{vocablo('tareas')}</h2>
-              <span className="text-xs text-texto-3">cada tarea, su historia</span>
-            </div>
-            <div className="grid gap-2.5">
-              {resumen.porTarea.slice(0, 6).map((a) => (
-                <div key={a.tarea} className="flex items-center gap-2 text-[13px]">
-                  <Bicho de={a.motor} tamaño={13} className="shrink-0 text-texto-3" />
-                  <span className="truncate">{a.titulo || 'Tarea'}</span>
-                  <span className="shrink-0 rounded-full border px-1.5 text-[11px] text-texto-3">{a.motor}</span>
-                  <span className="ml-auto shrink-0 text-xs text-texto-2 tabular-nums">{a.turnos} {a.turnos === 1 ? 'turno' : 'turnos'} · {fmtTokens(a.tokens)} · {fmtUSD(a.costeUSD)}</span>
-                </div>
-              ))}
-            </div>
-          </motion.section>
-        )}
 
         {externo && (externo.disponible.claudeCode || externo.disponible.codex) && (
           <motion.section {...entrada(4)} className="grid gap-3">

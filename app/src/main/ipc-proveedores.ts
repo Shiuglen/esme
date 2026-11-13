@@ -4,7 +4,9 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { cargarCatalogo, type ProveedorCatalogo } from './catalogo/modelsdev'
-import { RegistroUso, costeDe, type Consumo, type Presupuesto } from './uso/registro'
+import { RegistroUso, costeDe, nombresDe, type Consumo, type Nombres, type Presupuesto } from './uso/registro'
+import { MOTORES_ACP } from './motores/acp-motores'
+import { PROVIDERS } from './providers'
 import { buscarPrecio, calcularEstado, hayAlerta, normalizarPresupuesto, resumirProveedores, PRESUPUESTO_DEFECTO, type Evaluacion } from './uso/estado'
 import { usoExterno } from './uso/externo'
 import { detectarDelEquipo } from './motores/detectar-equipo'
@@ -21,6 +23,8 @@ let estadoPrevio: Evaluacion['estado'] = 'ok'
 export const catalogoProveedores = async (): Promise<ProveedorCatalogo[]> => { await catalogo!.catch(() => undefined); return proveedores }
 
 const precio = (p: string, m: string) => buscarPrecio(proveedores, p, m)
+// Los nombres que el registro no guarda: el Uso habla de proveedores, nunca del id de un motor. El catálogo llega tarde: se mira al pedir.
+const nombres = (): Nombres => nombresDe({ catalogo: proveedores, claves: PROVIDERS, motores: MOTORES_ACP })
 const estado = () => calcularEstado(registro!, precio, presupuesto, Date.now())
 const emitir = (canal: string, dato: unknown) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(canal, dato) }
 
@@ -55,7 +59,7 @@ export function registerProveedores() {
   ipcMain.handle('uso:estado', async () => { await catalogo!.catch(() => undefined); return estado() })
   ipcMain.handle('uso:resumen', async (_e, desde: number, hasta: number) => {
     await catalogo!.catch(() => undefined)
-    return registro!.resumen({ desde, hasta, precio })
+    return registro!.resumen({ desde, hasta, precio, nombres: nombres() })
   })
   ipcMain.handle('uso:presupuesto', async (_e, p: unknown) => {
     presupuesto = normalizarPresupuesto(p)

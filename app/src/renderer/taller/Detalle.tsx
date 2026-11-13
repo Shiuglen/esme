@@ -15,6 +15,10 @@ import { Markdown } from '../chat/Markdown'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { FilaAprendido } from './FilaAprendido'
+import { opcionesDePermiso } from './permiso'
+import { FilaRelevo } from './FilaRelevo'
+import { FilaRecibo } from './FilaRecibo'
+import { FilaMeAcuerdo } from './FilaMeAcuerdo'
 import { useMuelle, usePiezas } from '../tinta/movimiento'
 import { Aparato } from './Aparato'
 import { Revision, type AccionesRevision } from './Revision'
@@ -125,7 +129,6 @@ function ParlamentoPuerta({ oficios, candidatos, onArmar }: { oficios: Rol[]; ca
 const ICONO_CLASE: Record<string, LucideIcon> = {
   read: Eye, edit: PencilLine, delete: Trash2, move: MoveRight, search: Search, execute: SquareTerminal, think: Brain, fetch: Globe,
 }
-const PERMISO: Record<string, string> = { allow_once: 'Permitir', allow_always: 'Permitir siempre', reject_once: 'Rechazar', reject_always: 'Rechazar siempre' }
 
 
 export type Pestana = 'vivo' | 'revision' | 'previa' | 'traza' | 'arena'
@@ -238,7 +241,7 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-texto-3">
           <PastillaEstado estado={t.estado} />
           <span className="text-[12.5px] text-texto-2">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}</span>
-          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode').map((o) => (
+          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'mochila' || o.id === 'relevo').map((o) => (
             <SelectorOpcion key={o.id} o={o} onCambiar={(v) => onConfigurar(o.id, v)} className={o.id === 'model' ? 'max-w-[210px]' : 'max-w-[150px]'} />
           ))}
           {t.copia && (
@@ -295,11 +298,11 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
           <p className="text-xs text-atencion">{nombreIA(t)} te pide permiso</p>
           <p className="mt-0.5 text-[14px] text-texto">{t.permiso.titulo || 'Una acción sin descripción'}</p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            {[...t.permiso.opciones].sort((a, b) => orden(a.tipo) - orden(b.tipo)).map((o, i) => (
-              <button key={o.id} type="button" onClick={() => onResponder(o.id)} autoFocus={i === 0}
+            {opcionesDePermiso(t.permiso.opciones).map((o, i) => (
+              <button key={o.id} type="button" onClick={() => onResponder(o.id)} autoFocus={i === 0} title={o.pista}
                 className={cn('h-8 rounded-full px-3.5 text-[13px] font-medium transition-colors',
-                  o.tipo === 'allow_once' ? 'bg-acento text-sobre-acento hover:opacity-90' : 'border border-linea-fuerte/60 text-texto-2 hover:bg-s2')}>
-                {PERMISO[o.tipo] ?? o.nombre}
+                  o.principal ? 'bg-acento text-sobre-acento hover:opacity-90' : 'border border-linea-fuerte/60 text-texto-2 hover:bg-s2')}>
+                {o.etiqueta}
               </button>
             ))}
           </div>
@@ -309,7 +312,6 @@ export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir,
     </div>
   )
 }
-const orden = (tipo: string) => ['allow_once', 'allow_always', 'reject_once', 'reject_always'].indexOf(tipo) + 1 || 9
 
 function Accion({ icono: Icono, texto, onClick }: { icono: LucideIcon; texto: string; onClick(): void }) {
   return (
@@ -397,14 +399,15 @@ export const Item = memo(function Item({ i, onOlvidar }: { i: ItemLinea; onOlvid
             {r.detalle && <span className="block truncate text-[12px] text-texto-3">{r.detalle}</span>}</span>
         </p>)
     }
-    case 'herencia': return (
-      <p className="flex items-center gap-2 text-[12px] text-texto-3" title="Lo que tu memoria ya sabía de la tarea: la IA empieza con esto, sin que tengas que pegarle nada">
-        <Brain className="size-3.5 shrink-0" strokeWidth={1.5} />Le heredé tu memoria: {i.recuerdos} {i.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} ({i.tokens} tokens)
-      </p>)
+    case 'herencia': return <FilaMeAcuerdo recuerdos={i.recuerdos} primero={i.primero} />
     case 'copia': return (
       <p className="flex items-baseline gap-2 text-[12px] text-atencion">
         <FolderOpen className="size-3.5 shrink-0 translate-y-0.5" strokeWidth={1.5} /><span className="min-w-0">{i.texto}</span>
       </p>)
+    case 'relevo-contexto': return <FilaRelevo texto={i.texto} apagado={false} />
+    case 'relevo-proveedor': return <FilaRelevo clase="proveedor" texto={i.texto} apagado={false} />
+    case 'escalera': return <FilaRelevo clase="escalera" texto={i.texto} apagado={false} />
+    case 'recibo': return i.estado === 'verificado' || i.estado === 'falla' || i.estado === 'sin-pruebas' ? <FilaRecibo estado={i.estado} texto={i.texto} /> : null
     case 'aprendido': return <FilaAprendido texto={i.texto} nuevo={i.nuevo} deshecho={i.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(i.id) : undefined} />
   }
 })

@@ -1,3 +1,4 @@
+import type { Conexion, EstadoConexion, Tarjeta } from '../../main/conexiones/componer'
 import type { ModeloCatalogo } from '../../main/catalogo/modelsdev'
 import type { MotorACP } from '../../main/motores/acp-motores'
 import type { MotorTaller } from '../../main/ipc-taller'
@@ -97,6 +98,7 @@ export type ProveedorResumen = ProveedorResumenMain
 export type EstadoUso = EstadoUsoMain
 export type UsoExterno = UsoExternoMain
 export type ConsumoConCoste = Consumo & { costeUSD: number }
+export type { Tarjeta, Conexion, EstadoConexion }
 export type MotorDetectado = MotorACP & { instalado: boolean; ruta?: string }
 export type ResumenUso = ReturnType<RegistroUso['resumen']>
 export type { EstadoEquipo, EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
@@ -199,6 +201,7 @@ type ElectronApi = {
     onConsumo(fn: (c: ConsumoConCoste) => void): () => void; onAlerta(fn: (e: EstadoUso['evaluacion']) => void): () => void
   }
   motores: { detectar(): Promise<MotorDetectado[]> }
+  conexiones: { lista(): Promise<Tarjeta[]>; refrescar(): Promise<void>; onCambio(fn: () => void): () => void }
   plantilla: {
     proponer(prompt: string, modelo?: string): Promise<{ ok: true; texto: string } | { ok: false; error: string }>
     lista(): Promise<{ ok: true; lista: { id: string; plantilla: unknown }[] } | { ok: false; error: string }>
@@ -270,7 +273,8 @@ type ElectronApi = {
     parar(id: string): Promise<ResultadoTaller>; descartar(id: string): Promise<ResultadoTaller>
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
     /** Un encargo de una frase desde Oficio, en la carpeta de trabajo (null: una carpeta nueva). */
-    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo>
+    /** `motor`: el proveedor elegido junto a la caja (el motor que Esme lanza por él); sin él, decide el Taller. */
+    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string): Promise<ResultadoEncargo>
     onCambio(fn: (t: TareaTaller) => void): () => void; onEvento(fn: (e: { id: string; n: number; evento: EventoTaller }) => void): () => void; onQuitada(fn: (id: string) => void): () => void
     agenda(): Promise<ProgramadoVisto[]>; programar(p: NuevoProgramado): Promise<ResultadoTaller>
     pausarProgramado(id: string, activo: boolean): Promise<ResultadoTaller>; quitarProgramado(id: string): Promise<ResultadoTaller>
@@ -495,6 +499,12 @@ export const bridge = {
     onAlerta: (fn: (e: EstadoUso['evaluacion']) => void): (() => void) => (isElectron() ? window.daimon!.uso.onAlerta(fn) : () => {}),
   },
   motores: { detectar: async (): Promise<MotorDetectado[]> => (isElectron() ? window.daimon!.motores.detectar() : []) },
+  // una tarjeta por proveedor: lo conectado, cómo está y lo que queda de tu plan (solo en la app de escritorio)
+  conexiones: {
+    lista: async (): Promise<Tarjeta[]> => (isElectron() ? window.daimon!.conexiones.lista() : []),
+    refrescar: async (): Promise<void> => { if (isElectron()) await window.daimon!.conexiones.refrescar() },
+    onCambio: (fn: () => void): (() => void) => (isElectron() ? window.daimon!.conexiones.onCambio(fn) : () => {}),
+  },
   // las plantillas del usuario (hacerla mía, crear hablando): solo en la app de escritorio
   plantilla: {
     proponer: async (prompt: string, modelo?: string) => (isElectron() ? window.daimon!.plantilla.proponer(prompt, modelo) : { ok: false as const, error: 'Solo en la app de escritorio' }),
@@ -639,7 +649,7 @@ export const bridge = {
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
     diff: async (id: string): Promise<{ texto: string; truncado: boolean }> => (isElectron() ? window.daimon!.taller.diff(id) : { texto: '', truncado: false }),
     carpeta: async (): Promise<string | null> => (isElectron() ? window.daimon!.taller.carpeta() : null),
-    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta) : SOLO_ESCRITORIO),
+    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta, motor) : SOLO_ESCRITORIO),
     abrir: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.abrir(id) : SOLO_ESCRITORIO),
     onCambio: (fn: (t: TareaTaller) => void): (() => void) => (isElectron() ? window.daimon!.taller.onCambio(fn) : () => {}),
     onEvento: (fn: (e: { id: string; n: number; evento: EventoTaller }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onEvento(fn) : () => {}),

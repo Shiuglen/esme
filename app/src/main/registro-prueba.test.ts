@@ -62,6 +62,15 @@ describe('el registro local de la prueba', () => {
     expect(Object.keys(lanzar).sort()).toEqual(['dia', 'motor', 't', 'tarea', 'tipo', 'v'])
   })
 
+  it('el relevo se apunta con su manera: tras el corte, a mano o adelantado (antes del corte, en la misma tarea)', async () => {
+    const r = registroPrueba(dir)
+    r.activar()
+    r.anotar({ tipo: 'relevo', tarea: 'abc12345', de: 'abc12345', motor: 'codex', como: 'adelantado' })
+    r.anotar({ tipo: 'relevo', tarea: 'def67890', de: 'abc12345', motor: 'qwen', como: 'automático' })
+    r.anotar({ tipo: 'relevo', tarea: 'def67890', de: 'abc12345', motor: 'qwen', como: 'porque sí' } as never)
+    expect((await lineas()).slice(1).map((l) => [l.tipo, l.como])).toEqual([['relevo', 'adelantado'], ['relevo', 'automático']])
+  })
+
   it('un hecho que no es del formato no se apunta', async () => {
     const r = registroPrueba(dir)
     r.activar()

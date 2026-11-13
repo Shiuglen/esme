@@ -167,6 +167,8 @@ export function App() {
   const [preguntas, setPreguntas] = useState(0)
   const [pensando, setPensando] = useState(false)
   const tl = useTaller()
+  // aplicar y deshacer sin salir de la conversación de Oficio: lo mismo que la revisión del Taller, con sus avisos
+  const accionesConversacion = { aplicar: (id: string) => tl.aplicar(id, () => void tl.deshacer(id)), deshacer: tl.deshacer, exportar: tl.exportar, abrir: tl.abrir }
   const [focoTaller, setFocoTaller] = useState<{ id: string; n: number } | null>(null)
   // Proyectos: lo que te necesita de ellos va a «Hoy» de Oficio, y desde ahí se abre el proyecto
   const avisosProyectos = useAvisosProyectos(apiProyectos)
@@ -341,9 +343,13 @@ export function App() {
   // La carpeta de trabajo (una para toda la app): lo que se encarga desde Oficio, la paleta o el Lienzo trabaja en una
   // copia aislada de ella; sin ella, en una carpeta nueva y vacía.
   const [carpetaTrabajo, setCarpetaTrabajo] = useCarpetaDeTrabajo()
-  const carpetaOficio = { ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }
-  const encargar = async (t: string, etiquetas?: string[]): Promise<ResultadoEncargo> => {
-    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo)
+  // memoizada: si se crea de nuevo en cada pintado, Oficio y su muesca se repintan con cada lote del streaming
+  const carpetaOficio = useMemo(() => ({ ruta: carpetaTrabajo, elegir: () => { void bridge.taller.carpeta().then((c) => { if (c) setCarpetaTrabajo(c) }) }, nueva: () => setCarpetaTrabajo(null) }), [carpetaTrabajo])
+  // `motor`: el proveedor elegido junto a la caja de Inicio. `callado`: la conversación se abre ahí mismo, así que el aviso
+  // de «ya trabaja» sobra (los fallos sí se dicen, también en la propia caja).
+  const encargar = async (t: string, etiquetas?: string[], motor?: string, callado = false): Promise<ResultadoEncargo> => {
+    const r = await bridge.taller.encargar(t, etiquetas, carpetaTrabajo, motor)
+    if (callado) return r
     if (r.ok) toast(`${r.agente} ya trabaja en «${r.titulo}»`, { description: carpetaTrabajo ? `En una copia de «${nombreDeCarpeta(carpetaTrabajo)}»: nada cambia en ella hasta que apliques.` : 'En una carpeta nueva.', action: { label: 'Ver', onClick: () => ir('taller') } })
     else toast.error(r.error || 'No se pudo empezar la tarea.')
     return r
@@ -433,9 +439,10 @@ export function App() {
           capaPlantilla={capaPlantilla} {...(lab ? { onCapaPlantilla: (c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) } } : {})}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
           yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} motoresCargados={tl.motoresCargados} escritorio={bridge.mode() !== 'web'} vivo={estadoEsme !== 'reposo'}
-          onEncargar={encargar} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onResponder={tl.responder} abierta={focoTaller}
+          onEncargar={encargar} onEmpezar={(t, motor) => encargar(t, undefined, motor, true)} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onConfigurar={tl.configurar} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
+          acciones={accionesConversacion}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
             onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria', irEnOficio) : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)

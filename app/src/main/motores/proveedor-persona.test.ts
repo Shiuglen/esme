@@ -7,10 +7,15 @@ describe('lo que ve la persona: el proveedor, no el CLI', () => {
     for (const m of ['claude-code', 'claude']) expect(etiqueta(proveedorDe(m, null, 'Claude Code'))).toBe('Claude · tu suscripción')
     expect(dicho(proveedorDe('claude-code'))).toBe('tu suscripción de Claude')
   })
-  it('Codex es tu ChatGPT; Gemini CLI y Qwen Code son tu cuenta', () => {
+  it('Codex es tu ChatGPT; Gemini CLI es tu cuenta y Qwen Code, tu suscripción (su entrada gratis ya no existe, 12-nov)', () => {
     expect(etiqueta(proveedorDe('codex', null, 'Codex (adaptador)'))).toBe('ChatGPT · tu suscripción')
     expect(etiqueta(proveedorDe('gemini', null, 'Gemini CLI'))).toBe('Gemini · tu cuenta')
-    expect(etiqueta(proveedorDe('qwen', null, 'Qwen Code'))).toBe('Qwen · tu cuenta')
+    expect(etiqueta(proveedorDe('qwen', null, 'Qwen Code'))).toBe('Qwen · tu suscripción')
+  })
+  it('lo instalado desde el catálogo es del mismo proveedor: Codex es ChatGPT y Grok Build es Grok', () => {
+    expect(etiqueta(proveedorDe('codex-acp', null, 'Codex'))).toBe('ChatGPT · tu suscripción')
+    expect(etiqueta(proveedorDe('grok-build', null, 'Grok Build'))).toBe('Grok · tu suscripción')
+    expect(etiqueta(proveedorDe('github-copilot-cli', null, 'GitHub Copilot CLI'))).toBe('GitHub Copilot · tu suscripción')
   })
   it('ninguna etiqueta de un proveedor conocido nombra su CLI', () => {
     for (const [m, cli] of [['claude-code', 'Claude Code'], ['codex', 'Codex'], ['gemini', 'CLI'], ['qwen', 'Code']] as const) {
