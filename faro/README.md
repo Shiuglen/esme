@@ -11,7 +11,10 @@ El servidor de las cuentas de Esme y de sus versiones. Lo que hace y por qué es
   - Esme sale por estable y beta; Esme Dev, solo por dev y solo para el equipo.
   - Las firma el creador con Ed25519 en su máquina. El Faro las comprueba, pero no puede fabricarlas.
   - La salida es escalonada (de 1 a 100 %) y se puede detener o retirar.
-- **El panel del creador**: personas, papeles, versiones, llaves de publicar, opiniones y registro.
+  - Se detiene sola si la versión tumba a quien la recibe (ver `FARO_FRENO_MINIMO`).
+- **El informe de fallos** (`POST /v1/fallos`, formato `esme-fallos/1`): la app manda lo que falló, sin secretos ni
+  rutas de casa, con o sin cuenta. El Faro lo agrupa por huella y lo guarda 180 días.
+- **El panel del creador**: personas, papeles, versiones, llaves de publicar, opiniones, fallos y registro.
 
 Node 24 LTS (o 22.18 o posterior) ejecuta el TypeScript tal cual: no hay compilación ni módulos nativos. La base es
 SQLite (`node:sqlite`) en un solo fichero.
@@ -95,6 +98,8 @@ conserva la configuración.
 | `FARO_ESTABLE_PUBLICO` | `1`: la versión estable se descarga sin cuenta. Esme Dev siempre pide ser del equipo. |
 | `FARO_PROXY_CONFIABLE` | `1` detrás de Caddy: la IP del visitante es la última de `X-Forwarded-For`. |
 | `FARO_NOMBRE` | El nombre que aparece en correos y páginas (`Esme`). |
+| `FARO_FRENO_MINIMO`, `FARO_FRENO_PORCENTAJE` | El freno de una tirada: una versión que está saliendo se detiene sola si en 48 h tienen fallos graves al menos ese número de instalaciones (`2`) y ese porcentaje de las activas en ella (`25`). `FARO_FRENO_MINIMO=0` lo apaga. |
+| `FARO_FIRMADOS` | Desde qué versión lleva cada sistema la firma de Microsoft o de Apple (`win-x64@0.3.0,mac-arm64@0.3.0`). Con ella, `/descargas` deja de explicar el aviso de SmartScreen o de Gatekeeper; sin ella, lo explica. |
 
 `FARO_CORREO=consola` no manda correos: escribe cada código y cada enlace para entrar en el registro del servidor. Es
 para probar en tu máquina (sin `FARO_CORREO` y en localhost, es lo que usa). Con https también arranca, para un Faro de
