@@ -39,6 +39,9 @@ describe('Funciones de laboratorio: apagadas por defecto, nada se borra', () => 
     expect(pestanaAjustesVisible('espejo', false)).toBe('motores')
     expect(pestanaAjustesVisible('espejo', true)).toBe('espejo')
     expect(pestanaAjustesVisible('sistema', false)).toBe('sistema')
+    // La cuenta es de todos, no del laboratorio: el aviso de actualizaciones lleva a ella.
+    expect(pestanasAjustes(false).map((p) => p.id)).toContain('cuenta')
+    expect(pestanaAjustesVisible('cuenta', false)).toBe('cuenta')
   })
   it('el selector de interfaz se esconde, salvo a quien ya está en la clásica (si no, no tendría vuelta)', () => {
     expect(verSelectorInterfaz(false, 'oficio')).toBe(false)

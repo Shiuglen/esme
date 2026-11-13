@@ -1,0 +1,42 @@
+name: faro
+
+# Las pruebas del Faro (el servidor de cuentas y versiones de Esme): la suite, el typecheck y la prueba con un navegador
+# de verdad (test/navegador.test.ts), que es la única que ve lo que decide el navegador (qué Origin manda un formulario,
+# qué bloquea la CSP, una passkey de verdad). Solo corre cuando cambia faro/, la herramienta de versiones o este fichero.
+
+# En la base (push) y en las PR que tocan el Faro; no en cada push a una rama con PR, que corría dos veces (13-nov).
+on:
+  push:
+    branches: [prueba0-fase1]
+    paths: ['faro/**', 'scripts/esme-versiones.mjs', '.github/workflows/faro.yml']
+  pull_request:
+    paths: ['faro/**', 'scripts/esme-versiones.mjs', '.github/workflows/faro.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: faro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.2   # la misma que desplegar/desplegar.sh
+          cache: npm
+          cache-dependency-path: faro/package-lock.json
+      - name: dependencias
+        run: npm ci --ignore-scripts
+      - name: typecheck
+        run: npm run typecheck
+      - name: el Chromium de Playwright (Playwright es dependencia de desarrollo, fijada; el despliegue usa --omit=dev)
+        run: npx --no-install playwright install --with-deps chromium
+      - name: pruebas, con el navegador de verdad
+        run: npm test
+        env:
+          FARO_NAVEGADOR: '1'

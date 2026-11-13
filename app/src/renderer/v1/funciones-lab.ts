@@ -23,12 +23,13 @@ export const seccionTiendaVisible = (elegida: SeccionTienda, lab: boolean): Secc
   return visibles.some((s) => s.id === elegida) ? elegida : visibles[0]!.id
 }
 
-export type PestanaAjustes = 'motores' | 'presupuesto' | 'apariencia' | 'plan' | 'sistema' | 'espejo'
+export type PestanaAjustes = 'motores' | 'presupuesto' | 'apariencia' | 'plan' | 'cuenta' | 'sistema' | 'espejo'
 const AJUSTES: readonly { id: PestanaAjustes; texto: string; lab?: true }[] = [
   { id: 'motores', texto: 'Proveedores' },
   { id: 'presupuesto', texto: 'Presupuesto' },
   { id: 'apariencia', texto: 'Apariencia' },
   { id: 'plan', texto: 'Tu plan' },
+  { id: 'cuenta', texto: 'Cuenta' },
   { id: 'sistema', texto: 'Sistema' },
   { id: 'espejo', texto: 'Espejo', lab: true },
 ]
