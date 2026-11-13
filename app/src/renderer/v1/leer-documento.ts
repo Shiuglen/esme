@@ -4,11 +4,13 @@
 // por el camino (lo que aprobaste, los fallos y el final) en una nota, de qué se acuerda («Me acuerdo: …») y lo que aprendió, con su Deshacer. El pensamiento interno no se enseña. Puro.
 import type { ItemLinea } from '../taller/linea'
 import type { Primero } from '../taller/me-acuerdo'
+import { fraseDeTrabajo, type Paso } from './trabajo-en-frases'
 
 export type Bloque =
   | { tipo: 'pedido'; clave: string; texto: string }
   | { tipo: 'escrito'; clave: string; texto: string }
-  | { tipo: 'acciones'; clave: string; titulos: string[]; fallidas: number }
+  // sus pasos seguidos, contados en una frase («Leyó a.ts, editó b.ts y corrió `npm test`»), con la lista debajo
+  | { tipo: 'acciones'; clave: string; titulos: string[]; fallidas: number; frase: string }
   | { tipo: 'nota'; clave: string; texto: string }
   // siguió en una conversación nueva con una nota, o con otro proveedor (`de`): lleva su interruptor
   | { tipo: 'relevo'; clave: string; texto: string; de?: 'proveedor' }
@@ -25,6 +27,7 @@ const FALLIDA = /fail|error/i
 export function documentoDe(linea: ItemLinea[]): Bloque[] {
   const out: Bloque[] = []
   const ultimo = () => out[out.length - 1]
+  const pasos = new Map<Bloque, Paso[]>()
   for (const x of linea) {
     if (x.tipo === 'texto') {
       const u = ultimo()
@@ -32,8 +35,9 @@ export function documentoDe(linea: ItemLinea[]): Bloque[] {
       else out.push({ tipo: 'escrito', clave: x.clave, texto: x.texto })
     } else if (x.tipo === 'herramienta') {
       const u = ultimo(), mala = FALLIDA.test(x.estado) ? 1 : 0
-      if (u?.tipo === 'acciones') { u.titulos.push(x.titulo); u.fallidas += mala }
-      else out.push({ tipo: 'acciones', clave: x.clave, titulos: [x.titulo], fallidas: mala })
+      const paso: Paso = { titulo: x.titulo, fallo: mala === 1, ...(x.clase ? { clase: x.clase } : {}), ...(x.nombre ? { nombre: x.nombre } : {}), ...(x.rutas ? { rutas: x.rutas } : {}), ...(x.detalle ? { detalle: x.detalle } : {}) }
+      if (u?.tipo === 'acciones') { u.titulos.push(x.titulo); u.fallidas += mala; (pasos.get(u) ?? []).push(paso) }
+      else { const b = { tipo: 'acciones' as const, clave: x.clave, titulos: [x.titulo], fallidas: mala, frase: '' }; pasos.set(b, [paso]); out.push(b) }
     } else if (x.tipo === 'usuario') out.push({ tipo: 'pedido', clave: x.clave, texto: x.texto })
     else if (x.tipo === 'herencia') out.push({ tipo: 'recuerdo', clave: x.clave, recuerdos: x.recuerdos, ...(x.primero ? { primero: x.primero } : {}) })
     else if (x.tipo === 'copia') out.push({ tipo: 'nota', clave: x.clave, texto: x.texto })
@@ -47,7 +51,8 @@ export function documentoDe(linea: ItemLinea[]): Bloque[] {
     else if (x.tipo === 'aprendido') out.push({ tipo: 'aprendido', clave: x.clave, id: x.id, texto: x.texto, nuevo: x.nuevo, deshecho: x.deshecho })
     // el pensamiento, el plan y los reintentos son del Taller: aquí no ensucian la lectura
   }
-  return out.flatMap((b): Bloque[] => (b.tipo === 'escrito' ? (b.texto.trim() ? [{ ...b, texto: b.texto.trim() }] : []) : [b]))
+  return out.flatMap((b): Bloque[] => (b.tipo === 'escrito' ? (b.texto.trim() ? [{ ...b, texto: b.texto.trim() }] : [])
+    : b.tipo === 'acciones' ? [{ ...b, frase: fraseDeTrabajo(pasos.get(b) ?? []) }] : [b]))
 }
 
 // El cuadro de respuesta del documento. Mientras el motor espera tu permiso no lee mensajes: lo que escribías ahí se

@@ -15,7 +15,7 @@ describe('un asunto abierto se lee como un documento', () => {
     expect(d).toEqual([
       { tipo: 'pedido', clave: 'u', texto: 'Prepara la contestación' },
       { tipo: 'escrito', clave: 't1', texto: 'Voy a leer el expediente. Empiezo.' },
-      { tipo: 'acciones', clave: 'a', titulos: ['Leer expediente.md', 'Leer demanda.pdf', 'Ejecutar pandoc'], fallidas: 1 },
+      { tipo: 'acciones', clave: 'a', titulos: ['Leer expediente.md', 'Leer demanda.pdf', 'Ejecutar pandoc'], fallidas: 1, frase: 'Leyó expediente.md y demanda.pdf, y corrió `pandoc`, que falló.' },
       { tipo: 'escrito', clave: 't3', texto: 'El borrador está listo.' },
     ])
   })
