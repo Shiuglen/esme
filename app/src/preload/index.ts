@@ -174,6 +174,14 @@ contextBridge.exposeInMainWorld('daimon', {
     onCambio: (fn: (e: unknown) => void) => on('actualizar:cambio', (e) => fn(e)),
   },
   opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
+  // El informe de fallos (main/fallos): la lista, el JSON exacto que saldría, el modo y enviar. Nada sale sin tu sí.
+  fallos: {
+    vista: () => ipcRenderer.invoke('fallos:vista'), enviar: () => ipcRenderer.invoke('fallos:enviar'),
+    modo: (m: string) => ipcRenderer.invoke('fallos:modo', m), avisoVisto: () => ipcRenderer.invoke('fallos:avisoVisto'),
+    borrar: () => ipcRenderer.invoke('fallos:borrar'), carpeta: () => ipcRenderer.invoke('fallos:carpeta'),
+    anotar: (x: unknown) => ipcRenderer.send('fallos:anotar', x),
+    onCambio: (fn: (v: unknown) => void) => on('fallos:cambio', (v) => fn(v)),
+  },
   edicion: () => ipcRenderer.invoke('app:edicion'),
   edicionActual: EDICION_ACTUAL,
   // Proyectos: un objetivo, su coordinadora y sus hilos, cada uno una tarea del Taller (main/ipc-proyectos.ts).
