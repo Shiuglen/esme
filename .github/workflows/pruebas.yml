@@ -6,6 +6,9 @@ name: pruebas
 #   · arranque: empaqueta la app como la instala la gente y la arranca de verdad (la prueba de humo).
 #   · cerebro: las pruebas (pytest) de la mente en Python, con la Lente de verdad.
 #   · cerebro-windows: el cerebro instalado y arrancado en Windows, como lo arranca la app.
+# En una PR, cada trabajo corre solo si la PR toca lo suyo (`cambios`, regla en .github/scripts/cambios.py): el 13-nov
+# se acabaron los 2.000 minutos gratis del mes con los cuatro trabajos en cada PR, aunque solo cambiara el diario.
+# Un trabajo saltado cuenta como pasado para GitHub. En la base (push) y a mano corre todo.
 # Para que bloquee de verdad hay que marcarla como obligatoria en GitHub:
 #   Settings › Branches › prueba0-fase1 › «Require status checks to pass» › app, arranque, cerebro y cerebro-windows.
 
@@ -24,7 +27,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Qué toca la PR. Si no se puede saber (la API falla), lo corre todo: equivocarse por exceso solo cuesta minutos.
+  cambios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.decide.outputs.app }}
+      cerebro: ${{ steps.decide.outputs.cerebro }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENTO" = pull_request ] && ficheros=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename'); then
+            echo "$ficheros" | python3 .github/scripts/cambios.py | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'app=true\ncerebro=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
   app:
+    needs: cambios
+    if: needs.cambios.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -48,6 +79,8 @@ jobs:
   # (un módulo que el paquete dejaba fuera, el llavero de Linux y un diálogo de error que la congelaba): las pruebas
   # unitarias corren con node_modules entero y sin Electron de verdad. Esto arranca el paquete, con un HOME vacío.
   arranque:
+    needs: cambios
+    if: needs.cambios.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -91,6 +124,8 @@ jobs:
           if-no-files-found: ignore
 
   cerebro:
+    needs: cambios
+    if: needs.cambios.outputs.cerebro == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -120,6 +155,8 @@ jobs:
   # El cerebro en Windows. Hasta el 8-nov-2026 no arrancaba nunca allí (importaba `fcntl`, que solo existe en Unix), y
   # nadie lo veía porque todas las pruebas corrían en Linux. Esto lo instala en un Windows de verdad y lo arranca como la app.
   cerebro-windows:
+    needs: cambios
+    if: needs.cambios.outputs.cerebro == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
