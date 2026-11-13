@@ -88,6 +88,19 @@ contextBridge.exposeInMainWorld('daimon', {
     onPermiso: (id: string, fn: (p: unknown) => void) => on(`chat:permiso:${id}`, (p) => fn(p)),
     responder: (chat: string, llamada: string, r: string) => ipcRenderer.invoke('chat:responder', chat, llamada, r),
   },
+  // El enchufe universal (src/main/enchufe): todo models.dev con tu clave, tus direcciones (con su idioma averiguado) y los
+  // servidores de modelos de este ordenador, encontrados solos. Las claves entran y nunca salen.
+  enchufe: {
+    lista: () => ipcRenderer.invoke('enchufe:lista'),
+    conectar: (o: { id: string; clave?: string; campos?: Record<string, string> }) => ipcRenderer.invoke('enchufe:conectar', o),
+    desconectar: (id: string) => ipcRenderer.invoke('enchufe:desconectar', id), probar: (id: string) => ipcRenderer.invoke('enchufe:probar', id),
+    automatica: (id: string, si: boolean) => ipcRenderer.invoke('enchufe:automatica', id, si),
+    detectar: (url: string, clave?: string) => ipcRenderer.invoke('enchufe:detectar', url, clave),
+    anadir: (o: { url: string; nombre?: string; clave?: string; dialecto?: string }) => ipcRenderer.invoke('enchufe:anadir', o),
+    quitar: (id: string) => ipcRenderer.invoke('enchufe:quitar', id),
+    locales: (refrescar?: boolean) => ipcRenderer.invoke('enchufe:locales', refrescar),
+    modelos: (id: string) => ipcRenderer.invoke('enchufe:modelos', id), dialectos: () => ipcRenderer.invoke('enchufe:dialectos'),
+  },
   catalogo: { proveedores: () => ipcRenderer.invoke('catalogo:proveedores'), modelos: (id: string) => ipcRenderer.invoke('catalogo:modelos', id), origen: () => ipcRenderer.invoke('catalogo:origen') },
   uso: {
     estado: () => ipcRenderer.invoke('uso:estado'),

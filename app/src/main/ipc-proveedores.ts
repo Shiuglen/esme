@@ -10,23 +10,25 @@ import { PROVIDERS } from './providers'
 import { buscarPrecio, calcularEstado, hayAlerta, normalizarPresupuesto, resumirProveedores, PRESUPUESTO_DEFECTO, type Evaluacion } from './uso/estado'
 import { usoExterno } from './uso/externo'
 import { detectarDelEquipo } from './motores/detectar-equipo'
+import { enchufe } from './enchufe/instancia'
 
 type Catalogo = Awaited<ReturnType<typeof cargarCatalogo>>
 let catalogo: Promise<Catalogo> | null = null
-let proveedores: ProveedorCatalogo[] = []
 let registro: RegistroUso | null = null
 let presupuesto: Presupuesto = PRESUPUESTO_DEFECTO
 let archivoPresupuesto = ''
 let estadoPrevio: Evaluacion['estado'] = 'ok'
 
+// Todo el catálogo con los nombres de la app, más tus direcciones y lo encendido en este ordenador (enchufe/servicio.ts)
+const proveedores = (): ProveedorCatalogo[] => enchufe().catalogoAmpliado()
 /** Los proveedores del catálogo (models.dev), con sus modelos: el router los usa para elegir motor. */
-export const catalogoProveedores = async (): Promise<ProveedorCatalogo[]> => { await catalogo!.catch(() => undefined); return proveedores }
+export const catalogoProveedores = async (): Promise<ProveedorCatalogo[]> => { await catalogo!.catch(() => undefined); return proveedores() }
 
-const precio = (p: string, m: string) => buscarPrecio(proveedores, p, m)
+const precio = (p: string, m: string) => buscarPrecio(proveedores(), p, m)
 /** El precio del catálogo de un modelo (lo usan el libro de resultados y la curva que baja cuando el motor no dijo su coste). */
 export const precioDe = (p: string, m: string) => precio(p, m)
 // Los nombres que el registro no guarda: el Uso habla de proveedores, nunca del id de un motor. El catálogo llega tarde: se mira al pedir.
-const nombres = (): Nombres => nombresDe({ catalogo: proveedores, claves: PROVIDERS, motores: MOTORES_ACP })
+const nombres = (): Nombres => nombresDe({ catalogo: proveedores(), claves: PROVIDERS, motores: MOTORES_ACP })
 const estado = () => calcularEstado(registro!, precio, presupuesto, Date.now())
 const emitir = (canal: string, dato: unknown) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(canal, dato) }
 
@@ -51,9 +53,9 @@ export function registerProveedores() {
   registro = new RegistroUso(join(userData, 'uso.jsonl'))
   archivoPresupuesto = join(userData, 'presupuesto.json')
   presupuesto = leerPresupuesto()
-  catalogo = cargarCatalogo({ dirCache: userData }).then((c) => { proveedores = c.proveedores; estadoPrevio = estado().evaluacion.estado; return c })
+  catalogo = cargarCatalogo({ dirCache: userData }).then((c) => { enchufe().ponerCatalogo(c.proveedores); estadoPrevio = estado().evaluacion.estado; return c })
   catalogo.catch((err) => console.error('[catálogo] no cargó:', err))
-  const cat = async () => (await catalogo!).proveedores
+  const cat = async () => { await catalogo; return proveedores() }
 
   ipcMain.handle('catalogo:proveedores', async () => resumirProveedores(await cat()))
   ipcMain.handle('catalogo:modelos', async (_e, id: string) => (await cat()).find((p) => p.id === id)?.modelos ?? [])
@@ -73,7 +75,7 @@ export function registerProveedores() {
   // Uso fuera de Esme: solo contadores de los registros locales de Claude Code y Codex; nada sale del equipo.
   ipcMain.handle('uso:externo', async () => {
     await catalogo!.catch(() => undefined)
-    return usoExterno({ claudeCode: join(homedir(), '.claude', 'projects'), codex: join(homedir(), '.codex', 'sessions') }, Date.now(), (m) => buscarPrecio(proveedores, '', m))
+    return usoExterno({ claudeCode: join(homedir(), '.claude', 'projects'), codex: join(homedir(), '.codex', 'sessions') }, Date.now(), (m) => buscarPrecio(proveedores(), '', m))
   })
   // el mismo «which» que el Taller (PATH de tu terminal y la carpeta de motores de Esme): si no, Ajustes decía
   // «instálalo» de un motor que el Taller sí encontraba
