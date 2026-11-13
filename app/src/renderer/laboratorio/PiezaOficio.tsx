@@ -33,7 +33,8 @@ const TAREAS: TareaTaller[] = [
   // sin carpeta: lo que escribió está en su carpeta nueva (?pieza=oficio&abrir=n)
   t({ id: 'n', titulo: 'Plan de la mudanza del despacho', estado: 'lista', fin: AHORA - 30 * MIN, copia: { id: 'cn', ruta: '/copias/cn', rama: null, base: 'x', repo: null, destino: null },
     cambios: { ficheros: 2, mas: 64, menos: 0, lista: [{ ruta: 'plan-mudanza.md', mas: 52, menos: 0, binario: false }, { ruta: 'cajas.csv', mas: 12, menos: 0, binario: false }] } }),
-  t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN }),
+  t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN,
+    plan: { frase: 'Gemini con tu cuenta · 10–25 min · dentro de tu plan · lo compruebas tú' } as TareaTaller['plan'] }),
   t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, opciones: [{ ...OPCION_RELEVO, actual: 'auto' }], cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
   // a Claude no le quedaba ventana para el turno y lo hizo otro proveedor, en la misma conversación (?pieza=oficio&abrir=p)
   t({ id: 'p', titulo: 'Contrato de arrendamiento del local de Vidal', estado: 'lista', motor: 'codex', motorNombre: 'Codex', fin: AHORA - 12 * MIN, opciones: [{ ...OPCION_PROVEEDOR, actual: 'auto' }],
@@ -44,6 +45,8 @@ const TAREAS: TareaTaller[] = [
     opciones: [{ id: 'model', nombre: 'Modelo', actual: 'sonnet', valores: [{ id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] },
       { ...OPCION_ESCALERA, actual: 'auto' }],
     recibo: { estado: 'verificado', frase: 'Su última comprobación pasó: «npm test».', prueba: 'npm test' },
+    plan: { frase: 'Haiku con tu suscripción de Claude · 1–3 min · dentro de tu plan · se comprueba con npm test' } as TareaTaller['plan'],
+    contraste: { frase: 'Tardó 1:39, más de lo calculado (1–3 min). Empezó con Haiku y subió a Sonnet porque falló la comprobación, y pasó npm test.', comprobacion: { cumplio: true } } as TareaTaller['contraste'],
     cambios: { ficheros: 2, mas: 18, menos: 5, lista: [{ ruta: 'src/sesion.ts', mas: 12, menos: 5, binario: false }, { ruta: 'src/sesion.test.ts', mas: 6, menos: 0, binario: false }] } }),
   t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
 ]
