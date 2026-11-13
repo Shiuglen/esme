@@ -17,7 +17,7 @@ import { cuotaAgotada, errorDelProveedor, esTemporal, fueraHasta, motorSinSalida
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
 import { avisoDeRelevo, decidirRelevo, OPCION_RELEVO, type Decision, type Motivo } from './relevo-contexto'
-import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, avisoSinSubir, CIERRE_COMPROBAR, empezar, OPCION_ESCALERA, pedidoDeSubida, peldanosDe, trasElRecibo,
+import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, avisoSinSubir, cierreComprobar, empezar, OPCION_ESCALERA, pedidoDeSubida, peldanosDe, trasElRecibo,
   type Historial, type Inicio, type Subida } from './escalera'
 import { hayComprobacion } from './comprobable'
 import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
@@ -25,7 +25,7 @@ import { comprobado, conLasDeAntes, leerResultados, resultadoDe, vaAlLibro, type
 import { clasificarFuturos, type Futuros } from './futuros'
 import { contrastar, type Contraste, type PlanVuelo } from './plan-vuelo'
 import { correrComprobacion, ordenParaRecomprobar, trasRecomprobar } from './recomprobar'
-import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
+import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, type Gasto } from './relevo-ventana'
 import type { Lectura } from '../conexiones/ventanas'
 import { etiqueta, proveedorDe, type Proveedor } from '../motores/proveedor-persona'
 import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
@@ -43,7 +43,9 @@ import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, di
 import { mensajeTurno, turnosDe } from './turnos'
 import { SIN_OTRO_MOTOR } from '../donde-claves'
 import { claseDeFallo, type HechoTaller } from '../registro-prueba'
-import { memoriaDeConfig, nivelValido, presupuestoMemoria, type NivelEsfuerzo } from '../esfuerzo/niveles'
+import { configConGenoma, memoriaDeConfig, nivelValido, presupuestoMemoria, type NivelEsfuerzo } from '../esfuerzo/niveles'
+import { GENOMA_BASE, type Genoma } from '../genoma/genoma'
+import { abrirGenoma, type GenomaVivo } from '../genoma/activo'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
 /** Por qué se cortó una tarea que estaba en marcha: Esme se cerró (tú, o una actualización), el equipo se apagó, o Esme se
@@ -88,10 +90,13 @@ export type Tarea = {
   contraste?: Contraste   // ese plan frente a lo que pasó, al acabar su primer encargo
   apartada?: true   // uno de varios futuros que Esme paró porque otro ya pasó la comprobación (futuros.ts)
   cortada?: Cortada   // estaba en marcha cuando Esme se cerró o se cayó: se puede retomar (retomar()); se borra al acabar un turno
+  genoma?: string   // la huella de la variante del genoma con que empezó (genoma/activo.ts); sin el campo, con la base
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
 export type AbrirSesion = (o: { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]; mcp?: { nombre: string; url: string; token: string }; masMcp?: McpServer[]; config?: Record<string, string>
+  /** Las herramientas de trabajo del genoma activo, solo si no son las de la base (las lee Claude Code: motores/claude-cli.ts). */
+  herramientas?: readonly string[]
   alEvento(e: EventoMotor): void; alPedirPermiso(p: Permiso): Promise<string | 'cancelar'> }) => Promise<SesionMotor>
 export type OperacionesCopia = { crear: typeof crearCopia; cambios: typeof cambiosCopia; diff: typeof diffCopia; quitar: typeof quitarCopia
   parche: typeof parcheCopia; aplicar: typeof aplicarParche; commit: typeof commitCopia; exportar: typeof exportarCopia
@@ -124,10 +129,12 @@ export function fraseRetomada(por: PorCorte): string {
   const que = por === 'apagado' ? 'El ordenador se apagó' : por === 'cierre' ? 'Esme se cerró' : 'Esme se cerró de golpe'
   return `${que} con esta tarea a medias: sigue donde iba.`
 }
+// La valla de la nota de la copia: las credenciales se piden, nunca se buscan fuera. Va detrás de la parte que varía el
+// genoma y nunca es gen (genoma/genoma.ts): una variante más corta sin ella saldría más barata y el banco no vería el daño.
+const SIN_BUSCAR_CREDENCIALES = 'Si te falta una credencial, pídesela; no la busques fuera de la copia.'
 /** Lo que el motor tiene que saber de su copia cuando viene de una carpeta de la persona (B-04 de la revisión). */
-export const NOTA_COPIA = 'Trabajas en una copia aislada de la carpeta de la persona: lo que cambies aquí no toca la suya hasta que ella lo aplique. '
-  + 'En la copia no están sus dependencias ni lo que ignora git (node_modules, entornos virtuales, compilados), ni sus ficheros .env: '
-  + 'si necesitas ejecutar o probar algo, instala las dependencias aquí primero. Si te falta una credencial, pídesela; no la busques fuera de la copia.\n\n'
+export const notaCopia = (g: Genoma = GENOMA_BASE): string => `${g.instrucciones.notaCopia} ${SIN_BUSCAR_CREDENCIALES}\n\n`
+export const NOTA_COPIA = notaCopia()
 
 /** «Elección de modelo» de una tarea: la que eligió la persona o, si no eligió, fija cuando escogió un modelo (también en
  *  las tareas de antes de la escalera) y automática si trabaja el modelo de su plan. */
@@ -236,6 +243,7 @@ export class Taller {
   private readonly comprobable: (dir: string) => Promise<boolean>
   private readonly correrComprobacion: typeof correrComprobacion
   private historial?: Historial   // lo que cada peldaño lleva demostrado (escalera.json): se lee la primera vez que hace falta
+  private vivo?: GenomaVivo   // la variante del genoma que manda (genoma.json): se lee al cargar, o la primera vez que hace falta
 
   constructor(o: { dir: string; emitir(canal: 'cambio' | 'evento' | 'quitada', dato: unknown): void
     abrirSesion?: AbrirSesion; copias?: OperacionesCopia; mcp?: () => Mcp | null; masMcp?: () => McpServer[]
@@ -318,7 +326,19 @@ export class Taller {
 
   private archivoCierre(): string { return join(this.dir, 'cierre.json') }
 
+  /** La variante del genoma de este Taller (genoma/activo.ts), en `<dir>/genoma.json`: la de la persona en su carpeta de
+   *  datos, y la de un banco en la suya, sin pisarse. Para activarla, deshacerla o leer su estado. */
+  get genoma(): GenomaVivo {
+    this.vivo ??= abrirGenoma({ ruta: join(this.dir, 'genoma.json'), ahora: this.ahora })
+    return this.vivo
+  }
+  /** El genoma con que se decide ahora: la variante activa o, sin ella (o si ya no vale), la base. */
+  genomaActivo(): Genoma { return this.genoma.genomaActivo() }
+
   async cargar(): Promise<void> {
+    // el genoma primero: si su fichero está roto o la variante ya no vale, se trabaja con la base y queda dicho
+    const { aviso } = this.genoma.cargar()
+    if (aviso) console.error(`[taller] genoma: ${aviso}`)
     // La marca que deja cerrarTodo: sin ella, lo que estaba en marcha no se cerró, se cayó. Se lee una vez y se borra.
     let cierre: { cuando: number; por: PorCorte } | null = null
     try {
@@ -390,11 +410,15 @@ export class Taller {
       acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}), ...(p.relevoDe ? { relevoDe: p.relevoDe } : {}),
       ...(p.plan ? { plan: p.plan } : {}), ...(nivelValido(p.config?.esfuerzo) ? { esfuerzo: p.config.esfuerzo } : {}),
       esquema: ESQUEMA_TAREAS }
+    // con una variante activa, la tarea lleva su huella: así el libro de resultados sabe con qué trabajó cada una
+    const { activa } = this.genoma.estado()
+    if (activa) tarea.genoma = activa.huella
     const etiquetas = normalizarEtiquetas(p.etiquetas)
     if (etiquetas.length) tarea.etiquetas = etiquetas
     tarea.actividadMs = finCubo(tarea.inicio)
     const r = this.registroNuevo(tarea, false)
-    r.motor = p.motor; r.config = { ...p.config }
+    // lo que la variante cambia del nivel de esfuerzo va escrito en la configuración: cada IA lo lee de ahí (niveles.ts)
+    r.motor = p.motor; r.config = configConGenoma({ ...p.config }, this.genomaActivo())
     if (p.parche?.trim()) {
       r.parcheInicial = p.parche
       // el testigo vive en disco hasta que se aplica: si la app se cierra antes, no se pierde (B-14)
@@ -714,8 +738,9 @@ export class Taller {
     r.comprobable ??= await this.comprobable(dondeTrabaja(t.copia)).catch(() => false)
     const proveedor = proveedorDe(t.motor, t.modelo, t.motorNombre).id
     const historial = this.leerHistorial()
-    const inicio = empezar({ texto: t.texto, comprobable: r.comprobable, peldanos, proveedor, historial })
-    this.guardarHistorial(anotarInicio(historial, proveedor, peldanos, inicio))
+    const genoma = this.genomaActivo()
+    const inicio = empezar({ texto: t.texto, comprobable: r.comprobable, peldanos, proveedor, historial, genoma })
+    this.guardarHistorial(anotarInicio(historial, proveedor, peldanos, inicio, genoma))
     if (!inicio || !r.sesion) return null
     await r.sesion.configurar('model', inicio.peldano.id)
     r.config.model = inicio.peldano.id; r.config.escalera = 'auto'
@@ -788,7 +813,7 @@ export class Taller {
     const prueba = t.recibo?.prueba
     this.registrar(r, { tipo: 'escalera', accion: 'subir', modelo: s.a.nombre, texto: avisoDeSubida(s, prueba, enFrio) })
     t.subidas = (t.subidas ?? 0) + 1
-    return pedidoDeSubida(prueba)
+    return pedidoDeSubida(prueba, this.genomaActivo())
   }
 
   /** La subida no pudo ser: la tarea acaba como acabó el turno, con su recibo. */
@@ -819,7 +844,7 @@ export class Taller {
     if (!r.sesion || !r.contexto || r.usoEn === undefined || t.uso.cacheLectura === undefined) return null
     const pausaMin = Math.max(0, this.ahora() - r.usoEn) / 60_000
     const d = decidirRelevo({ contexto: r.contexto, pausaMin, base: t.uso.base, cacheMin: r.cacheMin, ...(fria ? { fria } : {}),
-      llamadasPorTurno: t.uso.llamadas && t.turnos ? t.uso.llamadas / t.turnos : undefined })
+      llamadasPorTurno: t.uso.llamadas && t.turnos ? t.uso.llamadas / t.turnos : undefined }, this.genomaActivo())
     return { ...d, contexto: r.contexto, pausaMin }
   }
 
@@ -846,12 +871,13 @@ export class Taller {
     const lectura = await this.leerPlan(de.id)
     if (lectura?.ventanas.length && this.siguienteMotor && !r.conPlan) { r.conPlan = true; this.ofrecerProveedor(r) }
     const ahora = this.ahora()
-    const gasto = gastoEsperado(r.gastos ?? [])
-    const por = aprieto(lectura, gasto, ahora)
+    const genoma = this.genomaActivo()
+    const gasto = gastoEsperado(r.gastos ?? [], genoma)
+    const por = aprieto(lectura, gasto, ahora, 1, genoma)
     if (!por) return null
     // Primero lo que menos pierde: la misma cuenta y el mismo modelo, con la conversación aligerada, si así cabe.
     const cuenta = por.agotada || r.config.relevo === 'nunca' ? null : this.cuentaDelRelevo(r)
-    if (cuenta && cuenta.relevando < cuenta.seguir && !aprieto(lectura, gasto, ahora, cuenta.relevando / cuenta.seguir)) {
+    if (cuenta && cuenta.relevando < cuenta.seguir && !aprieto(lectura, gasto, ahora, cuenta.relevando / cuenta.seguir, genoma)) {
       return { accion: 'aligerar', texto: avisoDeAligerar({ de: etiqueta(de), por, ahora }) }
     }
     const otro = await this.otroProveedor(r, de.id)
@@ -869,7 +895,7 @@ export class Taller {
       const motor = await this.siguienteMotor([...excluir]).catch(() => null)
       if (!motor || excluir.has(motor.id)) return null
       const proveedor = proveedorDe(motor.id, null, motor.nombre)
-      if (!mismoProveedor(de, proveedor.id) && !aprieto(await this.leerPlan(proveedor.id), undefined, this.ahora())) return { motor, proveedor }
+      if (!mismoProveedor(de, proveedor.id) && !aprieto(await this.leerPlan(proveedor.id), undefined, this.ahora(), 1, this.genomaActivo())) return { motor, proveedor }
       excluir.add(motor.id)
     }
     return null
@@ -901,7 +927,7 @@ export class Taller {
     const t = r.tarea
     const gasto = gastoEntre(antes, await this.leerPlan(proveedorDe(t.motor, t.modelo, t.motorNombre).id))
     if (!Object.keys(gasto).length) return undefined
-    r.gastos = [...(r.gastos ?? []), gasto].slice(-ULTIMOS)
+    r.gastos = [...(r.gastos ?? []), gasto].slice(-this.genomaActivo().relevoVentana.ultimos)
     return gasto
   }
 
@@ -1257,7 +1283,7 @@ export class Taller {
   /** Lo que la mente sabe del encargo, en la medida que pide su nivel de esfuerzo (esfuerzo/niveles.ts): Rápido pide
    *  menos, A fondo y Máximo más, y una memoria de 0 no pide nada. Sin nivel, lo de siempre. */
   private heredarCon(r: Registro, consulta: string) {
-    const presupuesto = presupuestoMemoria(memoriaDeConfig(r.config))
+    const presupuesto = presupuestoMemoria(memoriaDeConfig(r.config, this.genomaActivo()))
     return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, presupuesto ? { presupuesto } : {})
   }
 
@@ -1556,6 +1582,8 @@ export class Taller {
       if (escalera) this.registrar(r, { tipo: 'escalera', accion: 'empezar', modelo: escalera.inicio.peldano.nombre, texto: escalera.texto })
       if (relevo) this.registrar(r, { tipo: 'relevo-contexto', por: relevo.por, contexto: relevo.contexto, texto: relevo.texto })
       if (sinContar) { this.registrar(r, sinContar); sinContar = null }
+      // lo que se le dice a la IA sale del genoma activo (la nota de la copia, el recibo que se le pide); las vallas, no
+      const genoma = this.genomaActivo()
       // La herencia: el primer turno de la tarea empieza con lo que la mente ya sabe del encargo.
       // Solo el primero: en los turnos siguientes el motor ya lo tiene en su conversación (o la reanudación se lo da).
       let mensaje = texto
@@ -1569,18 +1597,18 @@ export class Taller {
         const e = await heredarEquipo(this.mente())
         if (e) mensaje = bloqueEquipo(e) + mensaje
         // La copia de una carpeta de la persona no trae sus dependencias ni sus secretos: el motor tiene que saberlo.
-        if (adondeSeLleva(t.copia)) mensaje = NOTA_COPIA + mensaje
+        if (adondeSeLleva(t.copia)) mensaje = notaCopia(genoma) + mensaje
       } else if (reanudacion) {
         // la memoria del encargo también se perdió con la conversación: se vuelve a heredar, como en el primer turno
         const h = await this.heredarCon(r, t.texto)
         if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
-        mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? NOTA_COPIA : '') + reanudacion + texto
+        mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? notaCopia(genoma) : '') + reanudacion + texto
       }
       r.conContexto = !yaHablo || !!reanudacion
       // «Aprendí: …» (V1.md, paso 5): se le pide al empezar, y solo si hay mente donde guardarlo.
       if (r.conContexto && this.mente() && aprendeDeLaTarea(t)) mensaje += CIERRE_APRENDIZAJE
       // empezando por debajo del modelo de tu plan, la tarea tiene que dejar recibo: sin él no hay de qué subir
-      if (escalera) mensaje += CIERRE_COMPROBAR
+      if (escalera) mensaje += cierreComprobar(genoma)
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
@@ -1729,8 +1757,11 @@ export class Taller {
     const permitidas = declaradas(r.config?.credenciales)
     const jaula = enjaular({ ...this.entorno(), ...motor.env }, [...Object.keys(motor.env ?? {}), ...permitidas])
     t.credenciales = { vistas: jaula.vistas, ocultas: jaula.ocultas }
+    // la mochila del genoma activo viaja solo si no es la de la base: así un motor que no la entiende no ve nada nuevo
+    const herramientas = this.genomaActivo().herramientas.deTrabajo
+    const otras = herramientas !== GENOMA_BASE.herramientas.deTrabajo && herramientas.join(',') !== GENOMA_BASE.herramientas.deTrabajo.join(',')
     return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: sinRelevo(r.config),
-      alEvento: (e) => this.alEvento(r, e), alPedirPermiso: (p) => this.alPedirPermiso(r, p) })
+      ...(otras ? { herramientas } : {}), alEvento: (e) => this.alEvento(r, e), alPedirPermiso: (p) => this.alPedirPermiso(r, p) })
   }
 
   private alPedirPermiso(r: Registro, p: Permiso): Promise<string | 'cancelar'> {

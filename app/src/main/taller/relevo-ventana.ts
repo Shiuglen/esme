@@ -17,8 +17,12 @@
 // mide los suyos (lo que llevaba el plan antes y después de cada turno); mientras no tiene medida vale un supuesto.
 // Los supuestos (TURNO, MINIMO, HOLGURA) están sin contrastar: hacen falta los recibos de tareas reales, que desde hoy
 // quedan en el evento `fin` de cada turno.
+//
+// Los supuestos salen del genoma (genoma/genoma.ts): la holgura y los turnos que se miran se pueden variar; lo que se
+// supone de un turno, no (se sustituye por lo medido en cuanto la tarea hace uno).
 import { fichaDeClave, type ClaseVentana } from '../conexiones/fichas'
 import { alDia, type Lectura } from '../conexiones/ventanas'
+import { GENOMA_BASE, type Genoma } from '../genoma/genoma'
 import { SIN_SALIDA_MS } from './fallos'
 
 /** Lo que gasta un turno de cada ventana, en puntos de porcentaje. */
@@ -26,13 +30,13 @@ export type Gasto = Partial<Record<ClaseVentana, number>>
 
 /** Lo que se le supone a un turno cuando la tarea aún no midió ninguno. */
 // las peticiones gratis (50 al día en OpenRouter sin haber pagado): un turno de agente son varias, cada una un 2 %
-export const TURNO: Record<ClaseVentana, number> = { '5h': 3, semana: 0.5, dia: 3, mes: 0.2, limite: 3, gratis: 16 }
+export const TURNO: Record<ClaseVentana, number> = GENOMA_BASE.relevoVentana.turno
 /** Lo mínimo que se le supone aunque la medida diga menos: hay proveedores que redondean y un turno «de cero» no existe. */
-export const MINIMO: Record<ClaseVentana, number> = { '5h': 1, semana: 0.2, dia: 1, mes: 0.1, limite: 1, gratis: 2 }
+export const MINIMO: Record<ClaseVentana, number> = GENOMA_BASE.relevoVentana.minimo
 /** El turno ha de caber con un cuarto de sobra: quedarse corto es un turno cortado a medias. */
-export const HOLGURA = 1.25
+export const HOLGURA = GENOMA_BASE.relevoVentana.holgura
 /** Los turnos que se miran para saber lo que gasta uno. */
-export const ULTIMOS = 3
+export const ULTIMOS = GENOMA_BASE.relevoVentana.ultimos
 
 const DIA = 24 * 3600_000
 /** Lo que dura cada ventana: una lectura más vieja ya no habla de la ventana de ahora. */
@@ -52,19 +56,20 @@ const decima = (x: number) => Math.round(x * 10) / 10
 
 /** ¿Le falta sitio al plan para el turno que viene? null: cabe, o no hay dato con que decidir.
  *  `alivio`: la parte del turno que quedaría si la conversación se aligera (1: tal cual). */
-export function aprieto(lectura: Lectura | undefined, gasto: Gasto | undefined, ahora: number, alivio = 1): Aprieto | null {
+export function aprieto(lectura: Lectura | undefined, gasto: Gasto | undefined, ahora: number, alivio = 1, g: Genoma = GENOMA_BASE): Aprieto | null {
   if (!lectura) return null
+  const supuesto = g.relevoVentana
   const edad = ahora - lectura.leido
   const fuera: Aprieto[] = []
   for (const v of alDia(lectura, ahora).ventanas) {
     // sin hora de renovación solo queda la edad: un corte vale lo que el resto del relevo, y un porcentaje, lo que dura su ventana
     if (v.renueva === null && edad > (v.agotada ? Math.min(SIN_SALIDA_MS, DURA[v.clase]) : DURA[v.clase])) continue
     const medido = gasto?.[v.clase]
-    const turno = medido === undefined ? TURNO[v.clase] : Math.max(medido, MINIMO[v.clase])
+    const turno = medido === undefined ? supuesto.turno[v.clase] : Math.max(medido, supuesto.minimo[v.clase])
     if (v.agotada) { fuera.push({ clase: v.clase, queda: 0, turno, renueva: v.renueva, agotada: true }); continue }
     if (v.usado === null) continue
     const queda = Math.max(0, 100 - v.usado)
-    if (queda < turno * Math.min(1, Math.max(0, alivio)) * HOLGURA) fuera.push({ clase: v.clase, queda: decima(queda), turno: decima(turno), renueva: v.renueva, agotada: false })
+    if (queda < turno * Math.min(1, Math.max(0, alivio)) * supuesto.holgura) fuera.push({ clase: v.clase, queda: decima(queda), turno: decima(turno), renueva: v.renueva, agotada: false })
   }
   // la agotada primero; entre iguales, la que tarda más en renovarse: es la que dice cuándo se puede volver
   fuera.sort((a, b) => Number(b.agotada) - Number(a.agotada) || (b.renueva ?? 0) - (a.renueva ?? 0))
@@ -87,9 +92,9 @@ export function gastoEntre(antes: Lectura | undefined, despues: Lectura | undefi
 }
 
 /** De los últimos turnos medidos, lo que más gastó uno de cada ventana. undefined: aún no hay medida. */
-export function gastoEsperado(turnos: readonly Gasto[]): Gasto | undefined {
+export function gastoEsperado(turnos: readonly Gasto[], genoma: Genoma = GENOMA_BASE): Gasto | undefined {
   const g: Gasto = {}
-  for (const t of turnos.slice(-ULTIMOS)) {
+  for (const t of turnos.slice(-genoma.relevoVentana.ultimos)) {
     for (const [clase, x] of Object.entries(t) as [ClaseVentana, number][]) g[clase] = Math.max(g[clase] ?? 0, x)
   }
   return Object.keys(g).length ? g : undefined
