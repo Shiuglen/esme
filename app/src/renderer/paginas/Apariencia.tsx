@@ -27,8 +27,10 @@ import { LETRAS, PIEL_BASE, revisarContraste, variablesDePiel, type Base, type C
 import { PIELES_CASA } from '../tinta/pieles-casa'
 import { cargarLetra } from '../tinta/vestir'
 
-/** Los bordes que pintan fotograma a fotograma (un lienzo con su bucle): en el muestrario solo se montan mientras los miras. */
+/** Lo que pinta fotograma a fotograma con su propio bucle (los bordes con lienzo, los saludos que no acaban): en el
+ *  muestrario solo se monta mientras lo miras; quieto, el borde no está y el saludo es el texto tal cual. */
 const PINTA_EN_BUCLE: readonly string[] = ['electrico', 'estrella']
+const SALUDO_EN_BUCLE: readonly string[] = ['brillo', 'degradado', 'glitch']
 
 /** Una pieza del muestrario. En reposo no se mueve nada (la regla madre): sus animaciones quedan en pausa (esme.css,
  *  `data-muestra`) y lo que pinta en bucle no se monta. Cobra vida mientras la miras de cerca: el puntero encima o el
@@ -227,7 +229,7 @@ export function MuestrarioDePiezas({ piezas, onElegir }: { piezas: Piezas; onEle
               <PiezaDeMuestra key={v.id} puesta={puesta} onElegir={() => onElegir({ ...piezas, [h]: v.id })}>{(viva) => (<>
                 {/* el fondo del muestrario: sin algo detrás, el vidrio y el papel no se ven */}
                 <span className="grid h-[62px] place-items-center overflow-hidden rounded-2 bg-fondo/80 p-2 text-[19px] font-light text-texto">
-                  {h === 'saludo' && <Saludo texto="Hola." pieza={v.id as Piezas['saludo']} />}
+                  {h === 'saludo' && <Saludo texto="Hola." pieza={viva || !SALUDO_EN_BUCLE.includes(v.id) ? v.id as Piezas['saludo'] : 'fijo'} />}
                   {h === 'trabajo' && <BordeTrabajo pieza={v.id as Piezas['trabajo']} activo={viva || !PINTA_EN_BUCLE.includes(v.id)} radio={12}><span className="block rounded-[12px] border border-linea bg-s2/60 px-4 py-1.5 text-[13px] text-texto-2">pensando…</span></BordeTrabajo>}
                   {h === 'superficie' && <span data-superficie={v.id} className="block"><span className={cn('hoja flota block rounded-[12px] px-4 py-2 text-[13px] text-texto-2', v.id === 'vidrio' && 'bg-s2/40 backdrop-blur-xl')}>Aa · tu Esme</span></span>}
                   {h === 'sonido' && <span role="presentation" onClick={(e) => { e.stopPropagation(); void probarSonido(v.id as ModoSonido) }} className="rounded-full border border-linea px-3 py-1 text-[12px] text-texto-2 hover:text-texto">{v.id === 'nada' ? '—' : '▶ escuchar'}</span>}

@@ -19,7 +19,8 @@
 //   · el arranque: desde lanzar hasta que la ventana existe, la primera pintura, React en pie y la pintura más grande;
 //   · la memoria en reposo (RSS y PSS por proceso) y el peso de lo que la ventana carga al abrir.
 // Falla si en alguna vista quieta queda una animación viva o un requestAnimationFrame en bucle, o si la ventana gasta
-// en Inicio más CPU que UMBRAL_CPU_VENTANA. Los umbrales salen de medir (docs/resultados/2026-11-13-reposo.md).
+// en Inicio más CPU que UMBRAL_CPU_VENTANA. Cada vista se mira dos veces: como abre, y con la ventana tan alta como la
+// página, para que lo que solo se mueve cuando está a la vista también cuente. Los umbrales salen de medir (13-nov-2026).
 //
 // Lo que no ve (y por qué): sin GPU, Chromium pinta por software (SwiftShader) y la CPU de pintar va a la ventana y al
 // proceso GPU; en un escritorio con GPU, pintar cuesta menos CPU, y una animación viva se nota más en la GPU que aquí.

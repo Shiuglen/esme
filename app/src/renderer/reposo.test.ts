@@ -9,7 +9,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { MuestrarioDePiezas } from './paginas/Apariencia'
-import { PIEZAS_BASE } from './tinta/piezas'
+import { PIEZAS, PIEZAS_BASE } from './tinta/piezas'
 
 const RAIZ = __dirname
 const ficheros = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
@@ -57,6 +57,13 @@ describe('el reposo', () => {
 
     it('lo que pinta en bucle (un lienzo con su requestAnimationFrame) no se monta en una pieza quieta', () => {
       expect(muestras.filter((m) => /<canvas/.test(m[2] ?? ''))).toEqual([])
+    })
+
+    it('ni los saludos que no acaban (brillo, degradado, interferencia): quietos, son el texto tal cual', () => {
+      // cada uno deja su marca en el DOM: el brillo y el degradado pintan con background-clip, la interferencia con data-text
+      const saludos = muestras.filter((m) => /Hola\./.test(m[2] ?? ''))
+      expect(saludos.length).toBe(PIEZAS.saludo.variantes.length)
+      expect(saludos.filter((m) => /background-clip|bg-clip-text|data-text=|shiny|glitch|gradient/i.test(m[2] ?? ''))).toEqual([])
     })
 
     it('fuera de las piezas, el muestrario no lleva ninguna animación sin fin', () => {
