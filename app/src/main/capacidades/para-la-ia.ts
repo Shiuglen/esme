@@ -6,6 +6,8 @@
 // `conGuardia` (la misma ventana de permiso que el resto de herramientas, recordando «siempre» por capacidad); en el
 // motor propio, el permiso de la tarea con su clase.
 import { jsonSchema, tool, type ToolSet } from 'ai'
+import { decidir } from '../herramientas/permisos'
+import type { Manos } from '../herramientas/propias'
 import type { RegistroCapacidades } from './registro'
 import type { Capacidad, Contexto } from './tipos'
 
@@ -75,4 +77,36 @@ export function herramientasDeCapacidades(r: RegistroCapacidades, o: { permiso: 
       execute: async ({ id, entrada }, { toolCallId }) => usar(r, id, entrada, { permiso: o.permiso, llamada: toolCallId, ctx: o.ctx, pasos: o.pasos }),
     }),
   }
+}
+
+// ── quién da permiso, según dónde se use ─────────────────────────────────────────────────────────────────────────────
+type ManosConversacion = Pick<Manos, 'preguntar' | 'politicas' | 'guardarPolitica' | 'conocidas' | 'alPaso'>
+/** El nombre con el que se recuerda el permiso de una capacidad: «siempre» y «nunca» van por capacidad, no para todas. */
+export const nombrePermiso = (c: Pick<Capacidad, 'id'>) => `capacidad:${c.id}`
+
+/** En la conversación: la misma decisión que `conGuardia` (políticas guardadas, la ventana de permiso, «siempre»). */
+export function permisoDeConversacion(m: ManosConversacion): Permiso {
+  return async (c, entrada, llamada) => {
+    const nombre = nombrePermiso(c)
+    const d = decidir(nombre, m.politicas, entrada, m.conocidas)
+    if (d === 'negar') return `El usuario tiene bloqueada la capacidad ${c.id}. No la uses; explícale qué querías hacer.`
+    if (d === 'permitir') return null
+    m.alPaso({ fase: 'pide', id: llamada, nombre, args: entrada })
+    const r = await m.preguntar(nombre, entrada, llamada)
+    if (r === 'no') { m.alPaso({ fase: 'error', id: llamada, nombre, error: 'No diste permiso.' }); return `El usuario no dio permiso para ${c.id}. No insistas; pregúntale cómo prefiere seguir.` }
+    if (r === 'siempre') { m.politicas[nombre] = 'siempre'; m.guardarPolitica(nombre, 'siempre') }
+    return null
+  }
+}
+/** Los pasos que ve la conversación: qué capacidad se usa y cómo acabó. */
+export function pasosDeConversacion(m: Pick<Manos, 'alPaso'>): Pasos {
+  return {
+    antes: (c, entrada, llamada) => m.alPaso({ fase: 'llama', id: llamada, nombre: nombrePermiso(c), args: entrada }),
+    despues: (c, ok, texto, llamada) => m.alPaso(ok ? { fase: 'resultado', id: llamada, nombre: nombrePermiso(c), resumen: texto.length > 240 ? `${texto.slice(0, 240)}…` : texto }
+      : { fase: 'error', id: llamada, nombre: nombrePermiso(c), error: texto.slice(0, 240) }),
+  }
+}
+/** En el motor propio: el permiso de la tarea, con la clase de la capacidad (el modo de acceso decide qué se aprueba solo). */
+export function permisoDeTarea(pedirPermiso: (p: { titulo: string; clase: Capacidad['clase'] }) => Promise<boolean>): Permiso {
+  return async (c) => ((await pedirPermiso({ titulo: `Usar ${c.nombre} (${c.origen}: ${c.fuente})`, clase: c.clase })) ? null : `No hubo permiso para usar ${c.id}.`)
 }
