@@ -108,7 +108,7 @@ export function mochilaDe(t: ConMochila): Mochila | null {
 /** La mochila de una tarea, en una frase. */
 export function lecturaDeMochila(m: Mochila | null, fmt: (n: number) => string): string | null {
   if (!m) return null
-  const que = `${fmt(m.base)} fichas ya puestas antes de trabajar: las instrucciones y las herramientas que lleva el motor, más tu encargo`
+  const que = `${fmt(m.base)} fichas ya puestas antes de trabajar: las instrucciones y las herramientas que lleva la IA, más tu pedido`
   if (m.llamadas === 1) return `Su única llamada al modelo empezó con ${que}.`
   const parte = m.fraccion === null ? '' : ` Volver a cargar esa mochila fue cerca del ${Math.round(m.fraccion * 100)} % de lo releído.`
   return `Hizo ${m.llamadas.toLocaleString('es-ES')} llamadas al modelo y cada una empezó con ${que}.${parte}`

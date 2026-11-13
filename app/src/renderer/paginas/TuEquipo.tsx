@@ -21,16 +21,16 @@ export function TuEquipo() {
     if (!r.conectado) { setError(r.motivo ?? 'No se pudo entrar en el equipo.'); return }
     setCodigo(''); toast.success(`Ya estás en el equipo${r.equipo ? ` «${r.equipo}»` : ''} como ${r.miembro.nombre}`)
   }
-  const salir = async () => { setEstado(await bridge.equipo.salir()); toast('Has salido del equipo. Tu mente sigue igual.') }
+  const salir = async () => { setEstado(await bridge.equipo.salir()); toast('Has salido del equipo. Tu memoria sigue igual.') }
 
   if (estado?.conectado) {
     return (
       <section className="hoja grid gap-1 rounded-4 border border-linea p-6" aria-label="Tu equipo">
         <p className="m-0 text-xs text-texto-3">Tu equipo</p>
-        <p className="m-0 text-[17px] font-medium text-texto">{estado.equipo || 'Mente de equipo'}</p>
+        <p className="m-0 text-[17px] font-medium text-texto">{estado.equipo || 'Memoria del equipo'}</p>
         <p className="m-0 text-[15px] text-texto-2">
           Estás dentro como {estado.miembro.nombre}, {PAPEL[estado.miembro.papel] ?? estado.miembro.papel}
-          {typeof estado.recuerdos === 'number' ? ` · la mente del equipo tiene ${estado.recuerdos.toLocaleString('es-ES')} recuerdos` : ''}.
+          {typeof estado.recuerdos === 'number' ? ` · la memoria del equipo tiene ${estado.recuerdos.toLocaleString('es-ES')} recuerdos` : ''}.
         </p>
         <p className="m-0 text-xs text-texto-3">{estado.url}</p>
         {estado.aviso && <p role="status" className="m-0 mt-1 text-sm text-atencion">{estado.aviso}</p>}
@@ -49,7 +49,7 @@ export function TuEquipo() {
         className="justify-self-start rounded-3 bg-acento px-4 py-2 text-sm font-medium text-sobre-acento transition-opacity disabled:opacity-40">
         {uniendo ? 'Entrando…' : 'Entrar en el equipo'}
       </button>
-      <p className="m-0 text-xs text-texto-3">Tu mente sigue siendo tuya: al equipo sólo va lo que decidas compartir. La invitación sirve una sola vez.</p>
+      <p className="m-0 text-xs text-texto-3">Tu memoria sigue siendo tuya: al equipo sólo va lo que decidas compartir. La invitación sirve una sola vez.</p>
     </section>
   )
 }

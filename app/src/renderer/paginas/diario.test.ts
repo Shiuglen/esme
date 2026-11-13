@@ -42,7 +42,7 @@ describe('ponerte al día en un minuto: lo que pasó, dicho en frases', () => {
   it('los recuerdos nuevos se resumen por tema, no uno a uno', () => {
     const d = diarioDe({ tareas: [], atlas: atlas([[0, AHORA - hora], [0, AHORA - 2 * hora], [1, AHORA - 3 * hora], [0, AHORA - 3 * dia]]), desde: AHORA - dia, ahora: AHORA })
     expect(d).toHaveLength(1)
-    expect(d[0].frase).toBe('Tu mente guardó 3 recuerdos nuevos, sobre todo de «pruebas» y «git».')
+    expect(d[0].frase).toBe('Tu memoria guardó 3 recuerdos nuevos, sobre todo de «pruebas» y «git».')
     expect(d[0].ir).toEqual({ lugar: 'memoria' })
   })
   it('un título largo (un prompt entero) se recorta para leerse de un vistazo', () => {

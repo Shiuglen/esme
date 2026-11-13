@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
-import { fraseDe, gestoDe, recienTerminadas } from './gestos-esme'
+import { conoceAEsme, fraseDe, gestoDe, recienTerminadas } from './gestos-esme'
 
 const t = (id: string, estado: string, titulo = id) => ({ id, estado, titulo }) as TareaTaller
 
@@ -38,7 +38,19 @@ describe('lo que dice: humor seco, con los hechos, sin fingir afecto', () => {
     expect(new Set([0, 1, 2, 3].map((s) => fraseDe('respira', c, s))).size).toBeGreaterThan(1)
   })
   it('ninguna frase dice sentir nada (Esme no finge afecto)', () => {
-    const todas = (['quieta', 'respira', 'asoma', 'celebra'] as const).flatMap((g) => [0, 1, 2, 3, 4].map((s) => fraseDe(g, { teNecesita: 2, enMarcha: 2, terminada: 'X' }, s)))
+    const todas = (['quieta', 'respira', 'asoma', 'celebra'] as const).flatMap((g) => [0, 1, 2, 3, 4].flatMap((s) => [false, true].map((h) => fraseDe(g, { teNecesita: 2, enMarcha: 2, terminada: 'X' }, s, h))))
     for (const f of todas) expect(f, f).not.toMatch(/\b(te quiero|me encanta|estoy feliz|me alegra|me siento|qué ilusión|te echo de menos)\b/i)
+  })
+  it('el humor espera a que la conozcas: la primera semana, solo frases sobrias', () => {
+    const semillas = [0, 1, 2, 3, 4, 5]
+    const de = (h: boolean) => (['quieta', 'respira', 'asoma', 'celebra'] as const).flatMap((g) => semillas.map((s) => fraseDe(g, { teNecesita: 1, enMarcha: 1, terminada: 'X' }, s, h)))
+    for (const f of de(false)) expect(f, f).not.toMatch(/Psst|tinta|Cabe una más|Sin prisa|¿Qué toca\?/)
+    expect(de(true).some((f) => /Psst/.test(f))).toBe(true)
+    expect(de(true).some((f) => /tinta/.test(f))).toBe(true)
+  })
+  it('conoce a Esme a la semana justa del primer uso, no antes', () => {
+    const dia = 24 * 3600 * 1000
+    expect(conoceAEsme(0, 7 * dia - 1)).toBe(false)
+    expect(conoceAEsme(0, 7 * dia)).toBe(true)
   })
 })

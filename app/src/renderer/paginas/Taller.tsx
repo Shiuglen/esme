@@ -26,6 +26,8 @@ import { ofrece, TIPO_AGENTE, type PeticionDeAgente } from '../lib/peticiones'
 import { useEstrecho } from '../lib/estrecho'
 import { BottomSheet } from '../ui/motion/bottom-sheet'
 import { Agenda, useAgenda } from '../taller/Agenda'
+import { nombreIA } from '../lib/nombre-ia'
+import { vocablo } from '../lib/vocabulario'
 
 function useAhora(cada: number) {
   const [ahora, setAhora] = useState(() => Date.now())
@@ -80,8 +82,8 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
   // Reencarna una tarea muerta con el siguiente motor instalado: misma petición, copia nueva, hermana de la fallida.
   const reincarna = async (muerta: TareaTaller) => {
     const destino = tl.motores.find((m) => m.instalado && m.id !== muerta.motor)
-    if (!destino) { toast.error('No hay otro motor instalado que pueda reencarnarla.'); return }
-    const texto = `Reencarnación de una tarea que falló con ${muerta.motorNombre}. ${muerta.texto}`
+    if (!destino) { toast.error('No hay otra IA conectada que pueda reintentarla.'); return }
+    const texto = `Reintento de una tarea que falló con ${nombreIA(muerta)}. ${muerta.texto}`
     const id = await tl.crear({ motor: destino.id, carpeta: muerta.carpeta, texto, config: {} })
     if (id) elegir(id)
   }
@@ -89,7 +91,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
   // La negativa no es un fallo técnico: el motor pudo y no quiso. La elección pasa al creador con evidencia:
   // «los que sí pueden» nace de lo aprendido (veredictos tuyos + tareas que acabaron en error), no de una corazonada.
   const reencarnarCon = async (muerta: TareaTaller, destino: Eleccion) => {
-    const texto = `Reencarnación de una tarea que ${muerta.motorNombre} se negó a hacer. ${muerta.texto}`
+    const texto = `Reintento de una tarea que ${nombreIA(muerta)} se negó a hacer. ${muerta.texto}`
     const id = await tl.crear({ motor: destino.motor, carpeta: muerta.carpeta, texto, config: { model: destino.modelo } })
     if (id) elegir(id)
   }
@@ -190,12 +192,12 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
       {/* la sala de agentes: tu equipo, cada uno con su cara diciendo en qué está; pulsar uno abre su trabajo */}
       <header className="flex shrink-0 items-end gap-6 px-6 pt-5 pb-4">
         <div className="grid gap-1">
-          <h1 className="m-0 text-[34px] leading-none font-light tracking-[-0.04em] text-texto">Taller</h1>
+          <h1 className="m-0 text-[34px] leading-none font-light tracking-[-0.04em] text-texto">{vocablo('tareas')}</h1>
           <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-texto-2">
-            {chips.length ? chips.map((c) => <span key={c.texto} className="inline-flex items-center gap-1.5"><span className={`size-1.5 rounded-full ${c.punto}`} /><b className="font-medium tabular-nums text-texto">{c.n}</b>{c.texto}</span>) : 'Tu equipo de agentes está libre. Pídele algo.'}
+            {chips.length ? chips.map((c) => <span key={c.texto} className="inline-flex items-center gap-1.5"><span className={`size-1.5 rounded-full ${c.punto}`} /><b className="font-medium tabular-nums text-texto">{c.n}</b>{c.texto}</span>) : 'Tus agentes están libres. Pídeles algo.'}
           </p>
         </div>
-        <ol aria-label="Tu equipo de agentes" className="m-0 flex min-w-0 flex-1 list-none items-end gap-2 overflow-x-auto p-0 pb-1">
+        <ol aria-label="Tus agentes" className="m-0 flex min-w-0 flex-1 list-none items-end gap-2 overflow-x-auto p-0 pb-1">
           {equipo.map((m) => (
             <li key={m.motor}>
               <button type="button" onClick={() => setMotorVisto((v) => (v === m.motor ? null : m.motor))} aria-pressed={motorVisto === m.motor} title={`${m.nombre}: ${m.total} ${m.total === 1 ? 'tarea' : 'tareas'}`}
@@ -213,7 +215,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
           ))}
           {libres.map((m) => (
             <li key={m.id}>
-              <button type="button" onClick={() => { setSeleccion(null); setMotorPedido((v) => ({ id: m.id, n: (v?.n ?? 0) + 1 })) }} title={`${m.nombre}: libre. Pulsa para darle un encargo`}
+              <button type="button" onClick={() => { setSeleccion(null); setMotorPedido((v) => ({ id: m.id, n: (v?.n ?? 0) + 1 })) }} title={`${m.nombre}: libre. Pulsa para darle una tarea`}
                 className="grid w-[96px] justify-items-center gap-1 rounded-4 px-1.5 pt-2 pb-1.5 opacity-70 transition-all hover:bg-s2/60 hover:opacity-100">
                 {piezas.equipo === 'aparatos' ? <Aparato estado="parada" ancho={52} /> : <TintaVista motor={m.id} px={36} estado="quieto" />}
                 <span className="w-full truncate text-center text-[11.5px] font-medium text-texto">{m.nombre}</span>
@@ -277,7 +279,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
             </AnimatePresence>
             {tl.tareas.length === 0 && (
               <p className="max-w-[360px] self-start pt-1 text-[13px] leading-5 text-texto-3">
-                Aún no hay tareas. Cuando pidas una, entra aquí como una pieza de la fila: verás en qué banda vive y cómo trabaja el motor, segundo a segundo.
+                Aún no hay tareas. Cuando pidas una, entra aquí: verás en qué estado está y cómo trabaja la IA, segundo a segundo.
               </p>
             )}
           </div>
@@ -319,7 +321,7 @@ export function Taller({ tema, tl, foco, onIr }: { tema: string; tl: ReturnType<
           para ver más, y se cierra bajándola. */}
       {estrecho && t && (
         <BottomSheet open={hoja} onOpenChange={setHoja} snapPoints={[0.55, 0.9, 'auto']} defaultSnap={1}
-          title={t.titulo} description={t.motorNombre}>
+          title={t.titulo} description={nombreIA(t)}>
           <Detalle t={t} linea={tl.lineas[t.id]} onPestana={setPestana} pedida={pedida} ahora={ahora} onIrA={elegir}
             arena={rivales.length > 1 ? { tareas: rivales, lineas: tl.lineas, ahora, onVer: (id) => { elegir(id); setPedida((v) => ({ p: 'revision', n: (v?.n ?? 0) + 1 })) }, onQuedarme: quedarme, onCargar: (id) => void tl.cargar(id) } : undefined} login={login(t.motor)} onTerminal={() => setTerminal(true)}
             revision={{ onAplicar: () => tl.aplicar(t.id, () => void tl.deshacer(t.id)), onAplicarIgual: () => tl.aplicar(t.id, () => void tl.deshacer(t.id), true), onConsejo: () => tl.consejo(t.id), onDeshacer: () => tl.deshacer(t.id),

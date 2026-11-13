@@ -11,6 +11,7 @@ import { cn } from '../lib/cn'
 import { AGENTES_TIENDA, EQUIVALENTE_LOCAL, motorDeTuEquipo, RETIRADOS } from '../tinta/agentes-tienda'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 import { pide, TIPO_AGENTE, type PeticionDeAgente } from '../lib/peticiones'
+import { vocablo } from '../lib/vocabulario'
 
 type Agente = { id: string; nombre: string; autor: string; descripcion: string; etiquetas: string[]; version: number; herramientas: string[]; ejemplo?: string }
 
@@ -59,7 +60,7 @@ export function TiendaAgentes({ onTaller }: { onTaller?: () => void } = {}) {
   return (
     <div className="grid gap-6">
       <header className="grid gap-2">
-        <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">La Tienda</p>
+        <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">{vocablo('extensiones')}</p>
         <h2 className="m-0 font-display text-[30px] leading-none font-light tracking-[-0.03em] text-texto">Suscripciones</h2>
         <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">
           Conecta lo que ya pagas o tu cuenta gratis. Esme instala el programa oficial de cada servicio y trabaja con tu sesión.
@@ -206,11 +207,11 @@ function FichaAgente({ a, onTaller }: { a: Agente; onTaller?: () => void }) {
             const peticion: PeticionDeAgente = { motor: motor.id, nombre: a.nombre, que: a.ejemplo ?? '' }
             const servida = pide(TIPO_AGENTE, peticion)
             if (onTaller) onTaller()
-            else if (servida) toast(`«${a.nombre}» te espera en el Taller.`)
-            else toast(`Abre el Taller: «${a.nombre}» te espera elegido.`)
+            else if (servida) toast(`«${a.nombre}» te espera en Tareas.`)
+            else toast(`Abre Tareas: «${a.nombre}» te espera elegido.`)
           }}
             className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento transition-[filter] hover:brightness-110">
-            Usar en el Taller
+            Usar en Tareas
           </button>
         )}
         {falta && falta.length > 0 && (

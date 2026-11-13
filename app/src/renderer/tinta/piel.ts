@@ -107,7 +107,7 @@ function base(v: unknown, donde: string, errores: string[]): Base | null {
 
 /** Valida una piel (o un trozo de piel) y la completa con la base. Una piel solo puede traer datos conocidos. */
 export function validarPiel(x: unknown): { ok: true; piel: Piel } | { ok: false; errores: string[] } {
-  if (!objeto(x)) return { ok: false, errores: ['una piel es un objeto'] }
+  if (!objeto(x)) return { ok: false, errores: ['un diseño es un objeto'] }
   const e: string[] = [], p: Piel = structuredClone(PIEL_BASE)
   if (x.nombre !== undefined) p.nombre = String(x.nombre).slice(0, 60) || PIEL_BASE.nombre
   if (x.color !== undefined) {

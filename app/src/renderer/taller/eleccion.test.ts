@@ -116,7 +116,7 @@ describe('qué motores no están listos (aprendido de lo que pasó)', () => {
       t('cline', 1, 'error', 'Rate limit exceeded'),
       t('mudo', 1, 'error', 'El motor dejó de responder (40 min sin señales).'),
     ])
-    expect(r.get('qwen')).toBe('Inicia sesión en qwen')
+    expect(r.get('qwen')).toBe('Inicia sesión en Qwen') // el proveedor, no el programa (nombre-ia.ts)
     expect(r.get('pi')).toBe('No se encuentra en este equipo')
     expect(r.get('mudo')).toBe('Se quedó mudo la última vez')
     expect(r.has('opencode')).toBe(false) // volvió a funcionar

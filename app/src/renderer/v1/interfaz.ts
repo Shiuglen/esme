@@ -52,5 +52,13 @@ export const tomarIr = (): string | null => { try { const v = localStorage.getIt
 
 // «Funciones de laboratorio» (9-nov): lo que aún no sirve a quien llega se aparca detrás de este interruptor, apagado
 // por defecto. Nada se borra: quien lo enciende en Ajustes › Sistema lo vuelve a ver todo. Qué se aparca: funciones-lab.ts.
+// la primera vez que se abre Esme queda la fecha: el humor de la muesca espera una semana (v1/gestos-esme.ts, 9-nov)
+export const primerUso = (ahora = Date.now()): number => {
+  const v = leer('esme:primer-uso')
+  if (typeof v === 'number' && v > 0 && v <= ahora) return v
+  try { localStorage.setItem('esme:primer-uso', JSON.stringify(ahora)) } catch { /* sin almacén: cada sesión empieza de cero */ }
+  return ahora
+}
+
 export const leerLaboratorio = (): boolean => leer('esme:laboratorio') === 'si'
 export const guardarLaboratorio = (encendido: boolean) => guardar('esme:laboratorio', encendido ? 'si' : 'no')

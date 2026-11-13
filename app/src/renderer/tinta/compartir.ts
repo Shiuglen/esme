@@ -13,10 +13,10 @@ export const pielACodigo = (p: Piel) => PREFIJO + aBase64url(JSON.stringify(p))
 
 export function codigoAPiel(texto: string): { ok: true; piel: Piel } | { ok: false; motivo: string } {
   const c = texto.replace(/\s+/g, '')
-  if (!c.startsWith(PREFIJO)) return { ok: false, motivo: 'Eso no es un código de piel: empieza por «ESME-PIEL-».' }
-  if (c.length > MAX) return { ok: false, motivo: 'Ese código es demasiado grande para ser una piel.' }
+  if (!c.startsWith(PREFIJO)) return { ok: false, motivo: 'Eso no es un código de diseño: empieza por «ESME-PIEL-».' }
+  if (c.length > MAX) return { ok: false, motivo: 'Ese código es demasiado grande para ser un diseño.' }
   let crudo: unknown
   try { crudo = JSON.parse(deBase64url(c.slice(PREFIJO.length))) } catch { return { ok: false, motivo: 'El código está incompleto o dañado: cópialo entero.' } }
   const r = validarPiel(crudo)
-  return r.ok ? { ok: true, piel: r.piel } : { ok: false, motivo: `Esa piel trae cosas que Esme no admite: ${r.errores.join('; ')}.` }
+  return r.ok ? { ok: true, piel: r.piel } : { ok: false, motivo: `Ese diseño trae cosas que Esme no admite: ${r.errores.join('; ')}.` }
 }
