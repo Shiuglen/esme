@@ -53,7 +53,7 @@ export function situacion(e: EstadoProyecto, porque: Despertar[]): string {
       h.lleva.length ? `lleva dentro ${h.lleva.join(', ')}` : '',
       h.motivo ? `motivo: ${h.motivo}` : '',
     ].filter(Boolean)
-    return `- ${h.id} «${h.titulo}» [${h.estado}]${partes.length ? ` · ${partes.join(' · ')}` : ''}\n  encargo: ${corto(h.encargo, 400)}`
+    return `- ${h.id} «${h.titulo}» [${h.estado}]${partes.length ? ` · ${partes.join(' · ')}` : ''}\n  tarea: ${corto(h.encargo, 400)}`
   })
   const esperan = plan.esperan.map((w) => `${w.hilo} (${w.por === 'dependencias' ? `espera a ${w.faltan.join(', ')}` : w.por === 'bloqueado' ? `bloqueado: fallaron ${w.fallaron.join(', ')}` : w.por === 'decision' ? `espera la decisión ${w.decisiones.join(', ')}` : w.por === 'zona' ? `su zona la pisa ${w.con.join(', ')}` : w.por === 'cupo' ? 'no hay hueco' : w.detalle})`)
   const abiertas = Object.values(e.decisiones).filter((d) => d.estado === 'abierta')

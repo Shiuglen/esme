@@ -35,15 +35,15 @@ export const ponCerebro = (c: ClienteCerebro | null): void => { cliente = c }
  */
 const mentePuente: MenteViva = {
   recall: async (q, b) => {
-    if (!cliente) throw new Error('tu mente está apagada: no hay a quién preguntar')
+    if (!cliente) throw new Error('tu memoria está apagada: no hay a quién preguntar')
     return menteViva(cliente).recall(q, b)
   },
   remember: async (t, k) => {
-    if (!cliente) throw new Error('tu mente está apagada: no hay a quién preguntar')
+    if (!cliente) throw new Error('tu memoria está apagada: no hay a quién preguntar')
     return menteViva(cliente).remember!(t, k)
   },
   rumbo: async () => {
-    if (!cliente) throw new Error('tu mente está apagada: no hay a quién preguntar')
+    if (!cliente) throw new Error('tu memoria está apagada: no hay a quién preguntar')
     return menteViva(cliente).rumbo!()
   },
 }

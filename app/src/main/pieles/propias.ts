@@ -19,13 +19,13 @@ export const escribirPieles = (pieles: PielPropia[]) => {
 
 /** Guarda una piel propia. Si ya hay una con el mismo id, la sustituye (no duplica). */
 export function guardarPiel(piel: Record<string, unknown>, o: { nombre: string; origen?: OrigenPiel; ahora?: number }): { ok: true; piel: PielPropia } | { ok: false; error: string } {
-  const nombre = String(o.nombre ?? '').trim().slice(0, 60) || 'Piel sin nombre'
+  const nombre = String(o.nombre ?? '').trim().slice(0, 60) || 'Diseño sin nombre'
   const creada = o.ahora ?? Date.now()
   const lista = leerPieles()
   const id = idDe(nombre, creada)
   const entrada: PielPropia = { id, nombre, creada, origen: o.origen ?? { tipo: 'propia' }, piel }
   const resto = lista.filter((p) => p.id !== id)
-  if (resto.length >= MAX_PIELES) return { ok: false, error: `ya tienes ${MAX_PIELES} pieles: borra alguna antes de guardar otra` }
+  if (resto.length >= MAX_PIELES) return { ok: false, error: `ya tienes ${MAX_PIELES} diseños: borra alguno antes de guardar otro` }
   escribirPieles([...resto, entrada])
   return { ok: true, piel: entrada }
 }
@@ -33,7 +33,7 @@ export function guardarPiel(piel: Record<string, unknown>, o: { nombre: string; 
 export function borrarPiel(id: string): { ok: boolean; error?: string } {
   const lista = leerPieles()
   const resto = lista.filter((p) => p.id !== id)
-  if (resto.length === lista.length) return { ok: false, error: 'esa piel no estaba' }
+  if (resto.length === lista.length) return { ok: false, error: 'ese diseño no estaba' }
   escribirPieles(resto)
   return { ok: true }
 }
@@ -41,7 +41,7 @@ export function borrarPiel(id: string): { ok: boolean; error?: string } {
 export function registerPieles() {
   ipcMain.handle('pieles:listar', () => leerPieles())
   ipcMain.handle('pieles:guardar', (_e, piel: unknown, o: unknown) => {
-    if (!piel || typeof piel !== 'object') return { ok: false, error: 'eso no es una piel' }
+    if (!piel || typeof piel !== 'object') return { ok: false, error: 'eso no es un diseño' }
     const meta = (o ?? {}) as { nombre?: string; origen?: OrigenPiel }
     return guardarPiel(piel as Record<string, unknown>, { nombre: String(meta.nombre ?? ''), origen: meta.origen })
   })

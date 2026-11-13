@@ -58,23 +58,41 @@ describe('ningún texto visible dice una palabra vieja', () => {
   })
 })
 
-// Lo que Esme dice fuera de la ventana también lo lee una persona: el aviso del sistema, el icono junto al reloj y su menú
-// (index.ts) y su resumen (segundo-plano.ts). El resto del proceso principal mezcla textos que se ven con lo que lee el
-// modelo; esos van entrando aquí según se ordenen.
-const FUERA_DE_LA_VENTANA = ['index.ts', 'segundo-plano.ts']
+// El proceso principal también habla: los errores que llegan a la ventana (no se pudo, aún no está listo…), los títulos de
+// las tareas que crea él (la revisión, el cambio de IA), las opciones de una tarea, el aviso del sistema y el icono junto al
+// reloj. Y lo que lee el modelo (sus instrucciones, las descripciones de sus herramientas) acaba en su respuesta: si el
+// prompt dice «el Taller», el modelo te dice «el Taller». Por eso se vigila entero (13-nov), menos estas excepciones.
+const PROGRAMA = 'catálogo de programas que Esme lanza por debajo: ahí el nombre es el del programa; la ventana nombra la IA por su proveedor (lib/nombre-ia.ts)'
+const EXCEPCIONES_MAIN: { fichero: string; palabra: string; motivo: string }[] = [
+  ...['opencode', 'gemini cli'].map((palabra) => ({ fichero: 'agents.ts', palabra, motivo: PROGRAMA })),
+  ...['opencode', 'gemini cli', 'qwen code'].map((palabra) => ({ fichero: 'motores/acp-motores.ts', palabra, motivo: PROGRAMA })),
+  ...['opencode', 'gemini cli', 'qwen code'].map((palabra) => ({ fichero: 'motores/catalogo-registry.ts', palabra, motivo: 'copia del registro público de agentes ACP: datos de fuera, tal cual' })),
+  ...['opencode', 'gemini cli', 'qwen code'].map((palabra) => ({ fichero: 'mente/compartir.ts', palabra, motivo: 'los programas en cuya configuración Esme deja tu memoria: ahí el dato es el programa' })),
+  ...['opencode', 'gemini cli', 'qwen code'].map((palabra) => ({ fichero: 'conexiones/fichas.ts', palabra, motivo: 'qué programa oficial admite cada proveedor con tu plan: ahí el programa es el dato' })),
+  { fichero: 'providers.ts', palabra: 'opencode', motivo: '«OpenCode Zen» es el nombre del proveedor, no del programa' },
+  { fichero: 'proyectos/plantillas.ts', palabra: 'encargo', motivo: 'mensaje del validador de plantillas de proyecto: nombra su clave `encargo`' },
+]
 
-describe('lo que Esme dice fuera de la ventana tampoco dice una palabra vieja', () => {
+describe('lo que dice el proceso principal tampoco dice una palabra vieja', () => {
   const raiz = fileURLToPath(new URL('../../main', import.meta.url))
-  const textos: Texto[] = textosVisibles(raiz, ['node_modules']).filter((t: Texto) => FUERA_DE_LA_VENTANA.includes(t.fichero))
+  const textos: Texto[] = textosVisibles(raiz, ['node_modules', 'fixtures'])
 
-  it('el escáner ve el aviso, el menú del icono y su resumen (si no, la prueba no vigila nada)', () => {
+  it('el escáner ve sus textos: el aviso, el menú del icono, los errores y las opciones (si no, la prueba no vigila nada)', () => {
+    expect(textos.length).toBeGreaterThan(1500)
     const dicho = textos.map((t) => t.texto)
-    expect(dicho).toEqual(expect.arrayContaining(['Empezó una tarea programada', 'Abrir Esme', 'Salir del todo', 'tarea programada']))
+    expect(dicho).toEqual(expect.arrayContaining(['Empezó una tarea programada', 'Abrir Esme', 'Salir del todo', 'tarea programada',
+      'Las tareas aún se están cargando.', 'La memoria no está disponible ahora mismo.', 'Conversación']))
   })
 
-  it('no queda ninguna', () => {
-    const quedan: Hallazgo[] = palabrasViejas(textos, [])
+  it('las palabras viejas que quedan son solo las excepciones con motivo', () => {
+    const quedan: Hallazgo[] = palabrasViejas(textos, EXCEPCIONES_MAIN)
     expect(quedan.map((h) => `main/${h.fichero}:${h.linea} «${h.palabra}» → usa ${h.usa}: ${h.texto.slice(0, 100)}`)).toEqual([])
+  })
+
+  it('cada excepción sigue haciendo falta (si no, se quita de la lista)', () => {
+    const todas: Hallazgo[] = palabrasViejas(textos, [])
+    const sobran = EXCEPCIONES_MAIN.filter((e) => !todas.some((h) => h.fichero === e.fichero && h.palabra.toLowerCase() === e.palabra))
+    expect(sobran.map((e) => `main/${e.fichero} «${e.palabra}»`)).toEqual([])
   })
 })
 

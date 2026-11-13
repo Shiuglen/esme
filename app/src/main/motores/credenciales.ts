@@ -20,7 +20,7 @@ export function ajustesQwen(carpeta: string, modelo = 'poolside/laguna-s-2.1:fre
         id: modelo,
         name: `Qwen3 Coder (OpenRouter · ${modelo})`,
         baseUrl: BASE_URL_OPENROUTER,
-        description: 'Conectado por el Taller de Esme: tu llave del llavero corre este motor',
+        description: 'Conectado por Esme: tu llave del llavero hace funcionar este agente',
         envKey: 'OPENROUTER_API_KEY',
       }],
     },

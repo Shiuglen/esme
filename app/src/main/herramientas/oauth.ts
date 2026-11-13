@@ -12,7 +12,7 @@ type Tokens = Awaited<ReturnType<OAuthClientProvider['tokens']>>
 type Cliente = Awaited<ReturnType<OAuthClientProvider['clientInformation']>>
 
 export const PUERTO_OAUTH = 33418
-export class SinSesion extends Error { constructor(servicio: string) { super(`${servicio} pide iniciar sesión: hazlo en Tienda › Herramientas.`) } }
+export class SinSesion extends Error { constructor(servicio: string) { super(`${servicio} pide iniciar sesión: hazlo en Extensiones › Conectores.`) } }
 
 export class ProveedorOAuth implements OAuthClientProvider {
   private verificador = ''

@@ -68,7 +68,7 @@ const recorta = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Mat
 export function contextoDeReanudacion(o: { encargo: string; eventos: readonly EventoGuardado[]; aMedias?: boolean; relevo?: boolean; raiz?: string; de?: string; subida?: boolean }): string {
   const turnos = turnosDe(o.eventos)
   const lineas = turnos.map((t, i) => {
-    const pedido = i === 0 && t.pedido.trim() === o.encargo.trim() ? '(el encargo de arriba)' : recorta(t.pedido.trim(), TOPE_PEDIDO)
+    const pedido = i === 0 && t.pedido.trim() === o.encargo.trim() ? '(la tarea de arriba)' : recorta(t.pedido.trim(), TOPE_PEDIDO)
     const hizo = t.herramientas ? ` Usó ${t.herramientas} ${t.herramientas === 1 ? 'herramienta' : 'herramientas'}.` : ''
     const acabo = t.fin && t.fin !== 'end_turn' ? ` Acabó: ${recorta(t.fin, 200)}.` : ''
     const dijo = t.respuesta ? `\n  ${o.de ? 'Respondió' : 'Respondiste'}: ${recorta(t.respuesta, TOPE_RESPUESTA)}` : ''

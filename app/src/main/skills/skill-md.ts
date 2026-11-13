@@ -91,7 +91,7 @@ export function escribirSkillMd(o: { nombre: string; descripcion: string; cuerpo
   const nombre = o.nombre.trim()
   if (!nombre) throw new Error('La skill necesita un nombre.')
   if (!o.descripcion.trim()) throw new Error('La skill necesita una descripción.')
-  if (!o.cuerpo.trim()) throw new Error('La skill necesita un cuerpo: sin instrucciones no hay receta.')
+  if (!o.cuerpo.trim()) throw new Error('La skill necesita un cuerpo: sin instrucciones no hay skill.')
   const cabecera = [
     `name: ${entrecomillado(nombre)}`,
     `description: ${entrecomillado(o.descripcion)}`,
