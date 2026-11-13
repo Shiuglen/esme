@@ -8,8 +8,8 @@
  },
  "veredictos": {
   "total": 7,
-  "positivos": 4,
-  "negativos": 3
+  "positivos": 3,
+  "negativos": 4
  },
  "porDia": [
   {
@@ -20,9 +20,9 @@
   },
   {
    "dia": "2026-05-10",
-   "positivos": 4,
-   "negativos": 2,
-   "aciertos": 0.667
+   "positivos": 3,
+   "negativos": 3,
+   "aciertos": 0.5
   }
  ],
  "porMotor": [
@@ -37,7 +37,7 @@
    "tokens": 2360,
    "coste": 0.0148,
    "ficheros": 5,
-   "veredictos": 3,
+   "veredictos": 5,
    "aciertos": 2,
    "fallos": 1,
    "aciertosPorTarea": 0.5,
@@ -56,7 +56,7 @@
    "tokens": 1365,
    "coste": 0.003,
    "ficheros": 3,
-   "veredictos": 2,
+   "veredictos": 1,
    "aciertos": 1,
    "fallos": 0,
    "aciertosPorTarea": 0.333,
@@ -94,7 +94,7 @@
    "tokens": 25,
    "coste": 0.0,
    "ficheros": 0,
-   "veredictos": 0,
+   "veredictos": 1,
    "aciertos": 0,
    "fallos": 1,
    "aciertosPorTarea": 0.0,
@@ -107,17 +107,17 @@
   {
    "grupo": "arena",
    "tareas": 2,
-   "veredictos": 2,
+   "veredictos": 1,
    "aciertos": 1,
-   "aciertosPorVeredicto": 0.5,
+   "aciertosPorVeredicto": 1.0,
    "tokensPorTarea": 1000
   },
   {
    "grupo": "solas",
    "tareas": 7,
-   "veredictos": 3,
-   "aciertos": 2,
-   "aciertosPorVeredicto": 0.667,
+   "veredictos": 4,
+   "aciertos": 1,
+   "aciertosPorVeredicto": 0.25,
    "tokensPorTarea": 250
   }
  ],
@@ -132,8 +132,8 @@
   }
  ],
  "costeDelAcierto": {
-  "tareas": 3,
-  "tokens": 2550,
-  "coste": 0.0153
+  "tareas": 2,
+  "tokens": 1350,
+  "coste": 0.003
  }
 }

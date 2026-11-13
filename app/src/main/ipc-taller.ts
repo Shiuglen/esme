@@ -24,6 +24,8 @@ import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
 import { probarEsme } from './motor-propio/probar'
 import { preferidoDe } from './taller/preferido'
+import { ordenarPorPlan, type PlanDe } from './taller/reparto'
+import { proveedorDe } from './motores/proveedor-persona'
 import { AlmacenPlantillas } from './plantillas-usuario'
 import { conectarMente } from './motor-propio/mente'
 import { keys } from './keys'
@@ -37,6 +39,7 @@ import { accesoValido } from './taller/acceso'
 import { carpetaValida } from './taller/carpeta'
 import { DONDE_CLAVES, SIN_MOTOR_TALLER } from './donde-claves'
 import { registroDeLaPrueba } from './ipc-prueba'
+import { planDe } from './ipc-conexiones'
 import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
 
 export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
@@ -62,9 +65,17 @@ export const alLanzar = (fn: (p: Programado) => void) => { alLanzarProgramado = 
 
 // Para las manos de la conversación (main/herramientas/propias.ts): ver al equipo, encargarle y programar.
 let programarInterno: ((p: unknown) => { ok: true } | { ok: false; error: string }) | null = null
-// el agente que mejor ha trabajado y sigue instalado (taller/preferido.ts)
+/** Lo que el programa de cada motor dijo de su plan (lo mismo que enseña «Tus conexiones»), para repartir el trabajo:
+ *  lo ya pagado con sitio, primero (taller/reparto.ts). Una lectura por proveedor, aunque llegue por dos motores. */
+async function planesDe(ids: readonly string[], ahora = Date.now()): Promise<PlanDe> {
+  const proveedores = [...new Set(ids.map((id) => proveedorDe(id).id))]
+  const leidas = new Map(await Promise.all(proveedores.map(async (p) => [p, await planDe(p, ahora).catch(() => undefined)] as const)))
+  return (id) => leidas.get(proveedorDe(id).id)
+}
+// tu plan ya pagado si tiene sitio; si no, el agente que mejor ha trabajado y sigue instalado (taller/preferido.ts)
 async function agentePreferido(): Promise<string | null> {
-  return preferidoDe(taller?.lista() ?? [], await motoresTaller())
+  const motores = await motoresTaller(), ahora = Date.now()
+  return preferidoDe(taller?.lista() ?? [], motores, ahora, await planesDe(motores.filter((m) => m.instalado).map((m) => m.id), ahora))
 }
 export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) => b.inicio - a.inicio).slice(0, 15)
   .map((x) => ({ titulo: x.titulo, estado: x.estado, agente: x.motorNombre }))
@@ -81,6 +92,13 @@ export async function encargarDesdeChat(encargo: string, agente?: string, etique
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
 }
 /** Tus agentes de este equipo, para hablar con ellos en la conversación (src/main/router/cerebro.ts). */
+/** Para el panel de conexiones: todos los programas que Esme puede lanzar (los del equipo y los del catálogo), y si están. */
+export const motoresParaConexiones = async () => (await motoresTaller()).map((m) => ({ id: m.id, instalado: m.instalado }))
+/** Si el programa oficial de Claude tiene tu sesión (lo dice él, sin gastar). null: no está o no se sabe. */
+export async function sesionDeClaude(): Promise<boolean | null> {
+  const e = await estadoClaude({ buscar: async (bin) => (await whichDelEquipo(app.getPath('userData')))(bin), ejecutar: ejecutarDeVerdad })
+  return e.instalado ? e.dentro : null
+}
 export const agentesParaConversar = async () => (await detectar()).map((m) => ({ id: m.id, nombre: m.nombre, instalado: m.instalado }))
 // la conversación ya es Esme: ella no es un agente con el que conversar por ACP
 export const motorParaConversar = async (id: string) => (id === 'esme' ? { error: 'Esme ya es quien conversa contigo: elige un modelo, no un agente.' } : elegirMotor(id))
@@ -190,6 +208,9 @@ const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const rolValido = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9_-]{1,32}$/.test(x)
 
 const idValido = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
+const MOTOR = /^[a-z0-9][a-z0-9._-]{0,39}$/
+/** El id de un recuerdo que guardó la mente (16 hex, daimon/gate.py → remember_event). */
+const MEMORIA = /^[0-9a-f]{16}$/
 const textoValido = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_TEXTO
 
 // abierta desde el menú, Esme aún no conoce el PATH de tu terminal (mise, nvm, ~/.local/bin…), y los motores que
@@ -336,12 +357,14 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     resolverMotor: async (id) => { const m = await elegirMotor(id); return 'error' in m ? null : m },
     // El relevo automático (taller.ts): si un motor se queda sin cuota o sin cuenta, la tarea sigue con otro de los tuyos,
     // instalado y que no pida tu aprobación. No coge el primero de la lista: coge el que MÁS acierta según su
-    // historial real (eleccion.ts, el Tálamo de los motores); los nuevos arrancan en 0,5 y se prueban igual.
+    // historial real (eleccion.ts, el Tálamo de los motores); los nuevos arrancan en 0,5 y se prueban igual. Antes que
+    // eso, otro plan ya pagado con sitio (taller/reparto.ts): pasar a una clave o al uso extra es pagar.
     siguienteMotor: async (excluir) => {
-      const todos = await motoresTaller()
+      const todos = await motoresTaller(), ahora = Date.now()
       const porMotor = taller ? (await taller.curva()).porMotor : []
       const porId = new Map(todos.map((m) => [m.id, m]))
-      for (const id of ordenarMotoresPorHistorial(todos.map((m) => m.id), porMotor)) {
+      const plan = await planesDe(todos.filter((m) => m.instalado && !excluir.includes(m.id)).map((m) => m.id), ahora)
+      for (const id of ordenarPorPlan(ordenarMotoresPorHistorial(todos.map((m) => m.id), porMotor), plan, ahora)) {
         const m = porId.get(id)!
         if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion' || !cuentaUtil(m.id)) continue
         const e = await elegirMotor(m.id)
@@ -349,9 +372,13 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
       }
       return null
     },
+    // El relevo antes del corte (taller/relevo-ventana.ts): lo que el programa oficial de cada proveedor dijo de tu plan.
+    plan: (proveedor) => planDe(proveedor),
     // Cada turno que termina alimenta el Uso de la app: la historia del gasto real por tarea.
     alAnotar: (a) => anotarConsumo({ ts: Date.now(), proveedor: a.motorId, modelo: a.modelo ?? a.motorNombre, entrada: a.delta.entrada,
       salida: a.delta.salida + a.delta.pensamiento, origen: a.origen, tarea: a.tareaId, titulo: a.titulo,
+      ...(a.delta.cacheLectura !== undefined ? { cacheLectura: a.delta.cacheLectura } : {}), ...(a.delta.cacheEscritura !== undefined ? { cacheEscritura: a.delta.cacheEscritura } : {}),
+      ...(a.delta.llamadas ? { llamadas: a.delta.llamadas } : {}), ...(a.delta.base ? { base: a.delta.base } : {}),
       ...(a.coste ? { costeDirecto: { cantidad: a.coste.cantidad, moneda: a.coste.moneda } } : {}) }),
     // La prueba de la v1: lanzar, aplicar, deshacer, relevo y fallos, en el registro local si el probador lo encendió
     alHecho: (h) => registroDeLaPrueba().anotar(h),
@@ -462,6 +489,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:roles', () => t.roles())
   // Las etiquetas propias de una tarea: las cambias tú (desde su documento); las secciones del oficio filtran por ellas.
   ipcMain.handle('taller:etiquetar', (_e, id: unknown, etiquetas: unknown) => (idValido(id) && etiquetasValidas(etiquetas) ? accion(() => { t.etiquetar(id, etiquetas) }) : entrada))
+  // El Deshacer de «Aprendí: …»: la tarea olvida lo que aprendió ella (taller.ts → olvidarAprendido comprueba que fue ella).
+  ipcMain.handle('taller:olvidarAprendido', (_e, id: unknown, memoria: unknown) => (idValido(id) && typeof memoria === 'string' && MEMORIA.test(memoria) ? accion(() => t.olvidarAprendido(id, memoria)) : entrada))
   ipcMain.handle('taller:seguir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.seguir(id, texto)) : entrada))
   // Steering en caliente: corregir al motor mientras trabaja, sin perder lo hecho (taller.ts → corregir).
   ipcMain.handle('taller:corregir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.corregir(id, texto)) : entrada))
@@ -542,11 +571,14 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     try { return await t.diff(id) } catch { return { texto: '', truncado: false } }
   })
   // Encargar desde Oficio (la muesca, el primer arranque, la paleta, el Lienzo), en la carpeta de trabajo de la persona.
-  ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown) => {
+  // `motor`: el proveedor elegido junto a la caja de la conversación (el motor que Esme lanza por él); sin él, decide el
+  // Taller (tu suscripción primero). Un motor que no existe o no está instalado vuelve con su motivo, no con otro motor.
+  ipcMain.handle('taller:encargar', async (_e, texto: unknown, etiquetas: unknown, carpeta: unknown, motor: unknown) => {
     if (typeof texto !== 'string' || texto.trim().length < 3) return { ok: false, error: 'Escribe qué tiene que hacer tu equipo.' }
     if (!textoValido(texto)) return { ok: false, error: 'El encargo es demasiado largo.' }
     if ((etiquetas !== undefined && etiquetas !== null && !etiquetasValidas(etiquetas)) || !carpetaValida(carpeta ?? null)) return entrada
-    try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null)) } }
+    if (motor !== undefined && motor !== null && !(typeof motor === 'string' && MOTOR.test(motor))) return entrada
+    try { return { ok: true, ...(await encargarDesdeChat(texto.trim(), typeof motor === 'string' ? motor : undefined, etiquetasValidas(etiquetas) ? etiquetas : undefined, (carpeta ?? null) as string | null)) } }
     catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:carpeta', async () => {

@@ -6,6 +6,8 @@
 //
 // Con esto, lo temporal se reintenta solo y lo que necesita al creador (entrar en la cuenta) no se
 // reintenta: reintentar lo que no se va a arreglar sólo hace esperar.
+import { vueltaDeCorte, type Lectura } from '../conexiones/ventanas'
+
 /** Fallos de red o del proveedor que vuelven solos: la red se cae un rato y vuelve. */
 export function esTemporal(motivo: string): boolean {
   return /econnrefused|econnreset|epipe|eai_again|enotfound|eai_noname|etimedout|getaddrinfo|socket hang ?up|fetch failed|network|timeout|timed ?out|\b50[234]\b|bad gateway|gateway time-?out|overloaded|\b529\b/i.test(motivo)
@@ -50,6 +52,14 @@ export function cuotaAgotada(motivo: string): boolean {
 /** Las horas que un motor sin salida (cuota agotada o sin sesión) queda fuera del relevo: lo gratis suele volver al día,
  *  y la cuenta, cuando entras. Una sola constante: el relevo (taller.ts) y la vista (noListos, en el renderer) usan la misma. */
 export const SIN_SALIDA_MS = 6 * 3600_000
+
+/** Hasta cuándo queda fuera un motor que se quedó sin salida en la tarea `t`: un corte por cuota, hasta que vuelva la
+ *  ventana que lo causó si su programa lo dijo al cortar (conexiones/ventanas.ts); lo demás (la sesión, la clave), el
+ *  supuesto. Lo usan el relevo (taller.ts) y el encargo sin elegir (preferido.ts). */
+export function fueraHasta(t: { error?: string; inicio?: number; fin?: number }, lectura: Lectura | undefined): number {
+  const fin = t.fin ?? t.inicio ?? 0
+  return t.error && cuotaAgotada(t.error) ? vueltaDeCorte(fin, lectura, SIN_SALIDA_MS) : fin + SIN_SALIDA_MS
+}
 
 /** El límite de ritmo: demasiadas peticiones a la vez (los modelos gratis aceptan pocas). Se arregla con otro modelo o
  *  esperando; no es la cuenta agotada. Incluye el «Quota exceeded» a secas de Gemini, que es por minuto (vuelta 13). */

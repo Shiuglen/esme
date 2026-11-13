@@ -22,6 +22,33 @@ describe('la herencia: lo que la mente le pasa al motor', () => {
     const error = vi.fn(async () => json({}, false))
     expect(await heredar(mente, 'algo', { fetch: error as unknown as typeof fetch })).toBeNull()
   })
+  // «Me acuerdo: …» (P0-1): la persona ve el recuerdo más cercano y de cuándo es; los ids llegan por orden de cercanía
+  it('trae el recuerdo más cercano con su fecha y su fuente, para decirlo antes de contestar', async () => {
+    const f = vi.fn(async (url: string) => url.endsWith('/recall')
+      ? json({ context: 'la web usa Next 15\nsale los viernes', tokens: 90, ids: ['a1b2', 'c3d4'] })
+      : json({ id: 'a1b2', text: 'La web usa Next 15.', source: 'mcp', ts: '2026-11-03T10:00:00', kind: 'note', trust: 1 }))
+    const h = await heredar(mente, 'arregla la web', { fetch: f as unknown as typeof fetch })
+    expect(h?.primero).toEqual({ texto: 'La web usa Next 15.', cuando: '2026-11-03T10:00:00', fuente: 'mcp' })
+    expect((f.mock.calls[1] as unknown as [string])[0]).toBe('http://127.0.0.1:7777/memory/a1b2')
+  })
+  it('sin el recuerdo concreto la herencia sigue: con un contexto débil no se presume, y si no se puede leer, no se dice', async () => {
+    const debil = vi.fn(async (url: string) => url.endsWith('/recall')
+      ? json({ context: '[contexto débil: no hay recuerdos muy parecidos]\nalgo lejano', tokens: 20, ids: ['a1b2'] })
+      : json({ id: 'a1b2', text: 'algo lejano', source: 'mcp', ts: '2026-11-03T10:00:00' }))
+    const h = await heredar(mente, 'otra cosa', { fetch: debil as unknown as typeof fetch })
+    expect(h).toMatchObject({ tokens: 20, ids: ['a1b2'] })
+    expect(h?.primero).toBeUndefined()
+    expect(debil).toHaveBeenCalledTimes(1)
+    const sinEse = vi.fn(async (url: string) => url.endsWith('/recall') ? json({ context: 'del equipo', tokens: 5, ids: ['eq01'] }) : json({ error: 'no existe' }, false))
+    const g = await heredar(mente, 'algo', { fetch: sinEse as unknown as typeof fetch })
+    expect(g).toMatchObject({ texto: 'del equipo', ids: ['eq01'] })
+    expect(g?.primero).toBeUndefined()
+  })
+  it('el recuerdo que se guarda en la tarea es corto: lo que se enseña es una línea', async () => {
+    const f = vi.fn(async (url: string) => url.endsWith('/recall') ? json({ context: 'x', tokens: 1, ids: ['a1b2'] }) : json({ text: 'z'.repeat(5000), source: 'mcp', ts: '' }))
+    const h = await heredar(mente, 'algo', { fetch: f as unknown as typeof fetch })
+    expect(h?.primero?.texto.length).toBe(400)
+  })
   it('el bloque dice qué es y que no se repita', () => {
     const b = bloqueHerencia({ texto: 'el proyecto usa vitest', tokens: 812, ids: ['a'] })
     expect(b).toContain('1 recuerdo, 812 tokens')
