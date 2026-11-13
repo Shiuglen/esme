@@ -27,7 +27,7 @@ export function tallerFalso(o: { ahora?: () => number; diff?: string } = {}): Ta
     lista: () => [...tareas.values()].map((t) => ({ ...t })),
     async encargar(p) {
       const id = `t${String(++n).padStart(6, '0')}`
-      hechos.push(`encargar ${id} ${p.carpeta ?? 'nueva'} ${p.esfuerzo ?? '-'} ${p.origen}`)
+      hechos.push(`crear ${id} ${p.carpeta ?? 'nueva'} ${p.esfuerzo ?? '-'} ${p.origen}`)
       tareas.set(id, { id, titulo: p.texto.slice(0, 40), estado: 'trabajando', carpeta: p.carpeta, inicio: ahora(), motorNombre: 'Claude', modelo: 'haiku',
         cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, origen: p.origen, ...(p.esfuerzo ? { esfuerzo: p.esfuerzo } : {}) })
       return { id }

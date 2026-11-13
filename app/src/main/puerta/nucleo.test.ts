@@ -36,7 +36,7 @@ describe('hazlo', () => {
   it('crea la tarea con quién la pidió, en una carpeta nueva si no se da ninguna', async () => {
     const { taller, nucleo } = montar()
     const id = await pedir(nucleo)
-    expect(taller.hechos).toEqual([`encargar ${id} nueva - puerta:${CLAUDE.id}:Claude Code`])
+    expect(taller.hechos).toEqual([`crear ${id} nueva - puerta:${CLAUDE.id}:Claude Code`])
   })
 
   it('con la puerta apagada no hace nada', async () => {
@@ -101,7 +101,7 @@ describe('cada programa ve solo lo suyo', () => {
     const id = await pedir(nucleo)
     for (const r of [await nucleo.ver(id, CODEX), await nucleo.parar(id, CODEX), await nucleo.aplicar(id, CODEX), await nucleo.deshacer(id, CODEX), await nucleo.esperar(id, CODEX, 10)])
       expect(r).toMatchObject({ ok: false, codigo: 'no-encontrada' })
-    expect(taller.hechos.filter((h) => !h.startsWith('encargar'))).toEqual([])
+    expect(taller.hechos.filter((h) => !h.startsWith('crear'))).toEqual([])
     taller.tareas.set('persona', { ...taller.tareas.get(id)!, id: 'persona', origen: undefined })
     expect(await nucleo.ver('persona', CLAUDE)).toMatchObject({ ok: false, codigo: 'no-encontrada' })
     expect(nucleo.recientes(CODEX)).toEqual({ ok: true, tareas: [] })
