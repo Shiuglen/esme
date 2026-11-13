@@ -37,7 +37,8 @@ PROTOCOLO = (
     "(1) al empezar una tarea, llama a `sesion` con una frase que diga qué vas a hacer: te devuelve "
     "el rumbo de la mente y el contexto de esa tarea; "
     "(2) antes de investigar o de decidir, `recall` con la pregunta concreta; "
-    "(3) `remember` para las decisiones y los hechos que deben sobrevivir a esta conversación; "
+    "(3) `remember` para las decisiones y los hechos que deben sobrevivir a esta conversación, con su "
+    "`tema` si cambian algo que ya se sabía; "
     "(4) `feedback` con los ids que te sirvieron, al terminar. "
     "Cada motor recibe el contexto en la forma que a ese motor le conviene."
 )
@@ -230,8 +231,18 @@ def _companeros_texto(yo: str | None = None) -> str:
     return "\n".join(lineas)
 
 
+def _carpeta_de_tarea(yo: str | None) -> str | None:
+    """La carpeta de verdad de una tarea del Taller, por su id (para saber de qué proyecto es lo que vale)."""
+    if not yo:
+        return None
+    for t in _tareas_vivas():
+        if t.get("id") == yo:
+            return str(t.get("carpeta") or "") or None
+    return None
+
+
 def pack_de_arranque(home: Home, tarea: str, budget: int = 0, motor: str | None = None,
-                     yo: str | None = None) -> str:
+                     yo: str | None = None, proyecto: str | None = None) -> str:
     """El pack de arranque: rumbo + contexto de la tarea + compañeros + protocolo.
 
     `budget` son tokens de contexto (0 = el presupuesto de la mente). El contexto se compone con el
@@ -264,15 +275,23 @@ def pack_de_arranque(home: Home, tarea: str, budget: int = 0, motor: str | None 
     else:
         meter_extras = False      # no caben: el contexto vale más que los metadatos
 
+    # Lo que vale hoy (de ti y de este proyecto) y lo que la mente recuerda de la tarea, sin repetirse y dentro
+    # del mismo presupuesto (daimon/hechos.py).
+    from .hechos import resuelve_ambito
+    ambito = resuelve_ambito(proyecto or _carpeta_de_tarea(yo))
+    nucleo = {"texto": "", "tokens": 0}
     texto = ids = ""
     for intento in range(4):
-        if not consulta or disponible <= 0:
+        if disponible <= 0:
             break
-        texto, usados, ids = home.thalamus.compose(consulta, disponible, motor=motor)
+        if not consulta:
+            nucleo = home.hechos.nucleo(ambito, min(350, disponible // 4))
+            break
+        nucleo, texto, usados, ids = home.hechos.contexto(consulta, disponible, ambito, motor)
         if not texto:
             break
         linea_ids = _linea_ids(ids)
-        sobra = (count(texto) + count(linea_ids) + count("[contexto de tu tarea]\n")) - disponible
+        sobra = (nucleo["tokens"] + count(texto) + count(linea_ids) + count("[contexto de tu tarea]\n")) - disponible
         if sobra <= 0:
             break
         disponible = max(0, disponible - sobra)
@@ -280,6 +299,8 @@ def pack_de_arranque(home: Home, tarea: str, budget: int = 0, motor: str | None 
     bloques: list[str] = []
     if rumbo and meter_extras:
         bloques.append(rumbo)
+    if nucleo["texto"]:
+        bloques.append(nucleo["texto"])
     if texto:
         bloques.append(f"[contexto de tu tarea]\n{texto}\n{_linea_ids(ids)}")
     elif consulta:

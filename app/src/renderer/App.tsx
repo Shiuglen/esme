@@ -3,6 +3,7 @@
 // desde su sitio en la leyenda y se pliega al cerrarla; se monta una vez y queda viva (conversación y terminales siguen).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Toaster, toast } from 'sonner'
+import { faro } from './lib/faro'
 import { AnimatedToastStack, type AnimatedToast } from './ui/motion/animated-toast-stack'
 import { BrainClient, type Atlas as AtlasData, type MindEvent } from './lib/brain'
 import { bridge, type BrainInfo, type EstadoMente, type ResultadoEncargo } from './lib/bridge'
@@ -12,6 +13,7 @@ import { FirmaMente } from './marca/SelloVista'
 import { firmaDe } from './marca/sello'
 import { RedNeuronal, type Hueco, type Recordado, type RedHandle } from './memoria/RedNeuronal'
 import { Ajustes } from './paginas/Ajustes'
+import { AvisoFallos } from './paginas/InformeFallos'
 import type { EstiloId, Gustos } from './tinta/estilo-propio'
 import { deshacer, historialDe, rehacer, vestir, type Historial } from './tinta/historial'
 import { PIEL_BASE, validarPiel, type Piel } from './tinta/piel'
@@ -100,6 +102,14 @@ export function App() {
     })
   }, [])
   useEffect(() => { recargarLocales() }, [recargarLocales])
+  // Si Esme acaba de actualizarse sola, se cuenta una vez, sin interrumpir (actualizar/sola.ts).
+  useEffect(() => {
+    void faro.actualizar.hecha().then((h) => {
+      if (!h) return
+      const primera = h.notas.split('\n').map((l) => l.replace(/^[\s#*-]+/, '').trim()).find(Boolean)
+      toast.success(`Esme se actualizó a la ${h.a}`, { description: primera ?? `Venías de la ${h.de}.`, duration: 8000 })
+    })
+  }, [])
   useEffect(() => {
     const f = () => { setInterfaz(leerInterfaz()); setPlantillaId(plantillaEnsayo() ?? leerPlantillaCruda()); setCapaVersion((n) => n + 1); recargarLocales() }
     addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f)
@@ -491,6 +501,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { irEnOficio('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <AvisoFallos />
       <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       </AlPulsar>
       </MotionConfig>
@@ -538,6 +549,7 @@ export function App() {
         brain={brain} tareas={tl.tareas} onTarea={verTarea} onVestir={pieles.vestir} onEncargar={(t) => void encargarDesdePaleta(t)}
         onRecuerdo={(id) => { ir('memoria'); setTimeout(() => enfocarRecuerdo(id), 350) }} />
       <Toaster theme={tema === 'noche' ? 'dark' : 'light'} position="bottom-right" toastOptions={{ style: { background: 'var(--superficie-2)', border: '1px solid var(--linea)', color: 'var(--texto)', fontFamily: 'inherit' } }} />
+      <AvisoFallos />
       <PuertaCuenta mundo={piel.fondo === 'paisaje'} tema={tema} />
       {/* la pila de lo que está pasando ahora: se apila, se va sola, y no tapa el trabajo */}
       <AnimatedToastStack

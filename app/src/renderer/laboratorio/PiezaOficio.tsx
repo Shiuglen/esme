@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react'
 import type { Esfuerzo, MotorTaller, PlanVuelo, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import type { PlanDeCaja } from '../v1/Conversar'
 import { celdasDePlan, celdasDeFuturos, type PreciosDeNiveles } from '../v1/plan-en-vivo'
+import { etiqueta, quienDicho } from '../../main/motores/proveedor-persona'
+import type { FondoMuesca } from '../v1/muesca'
+import { vueltaDe } from '../casa/mientras'
+import { peliculaDeMuestra } from './PiezaPelicula'
 import type { EleccionEsfuerzo } from '../../main/esfuerzo/niveles'
 import type { Tarjeta } from '../../main/conexiones/componer'
 import type { ItemLinea } from '../taller/linea'
@@ -29,6 +33,13 @@ const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTalle
   texto: x.titulo, motor: 'qwen-code', motorNombre: 'Qwen Code', carpeta: null, estado: 'lista', copia: null, inicio: AHORA - 20 * MIN, turnos: 1,
   herramientas: 3, cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: [], opciones: [], modelo: null, actividadMs: 0, ...x,
 }) as TareaTaller
+
+// las dos que solo salen con &vuelta: acabó con su prueba fallando, y se cortó al apagarse el equipo
+const DE_LA_VUELTA: TareaTaller[] = [
+  t({ id: 'v1', titulo: 'Pasar las facturas de 2025 al formato nuevo', motor: 'claude', motorNombre: 'Claude Code', modelo: 'Sonnet', inicio: AHORA - 96 * MIN, fin: AHORA - 71 * MIN, turnos: 2,
+    recibo: { estado: 'falla', frase: 'Su última comprobación falló: «npm test».', prueba: 'npm test' } as TareaTaller['recibo'] }),
+  t({ id: 'v2', titulo: 'Índice de los expedientes de 2024', estado: 'parada', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 80 * MIN, cortada: { cuando: AHORA - 50 * MIN, por: 'apagado', caidas: 1 } }),
+]
 
 const WEB = { carpeta: '/home/ana/estudio-web', copia: { id: 'cw', ruta: '/copias/cw', rama: null, base: 'x', repo: null, destino: '/home/ana/estudio-web' } } as const
 const TAREAS: TareaTaller[] = [
@@ -155,19 +166,26 @@ const PROPUESTA_SIMULADA = JSON.stringify({
 // el plan que se dibuja bajo la caja (en el navegador no hay Taller): planes con la forma real, pintados con las mismas
 // cuentas de la app (plan-en-vivo.ts). Cada esfuerzo cambia a quién, cuánto tarda, cuánto cuesta y cómo se comprueba.
 const est = (lo: number, p50: number, hi: number) => ({ lo, p50, hi })
-const planLab = (q: Partial<PlanVuelo['quien']> & { etiqueta: string; proveedor: string }, min: [number, number], usd: [number, number], dentro = true): PlanVuelo => ({
-  id: `lab-${q.proveedor}-${q.modelo}`, creado: AHORA, tipo: 'construir', tipoNombre: 'Construir',
-  quien: { motor: q.proveedor, motorNombre: q.proveedor, forma: 'suscripcion', modelo: null, modeloId: null, escalera: null, porque: 'la que mejor te ha ido en tareas así', ...q },
+// quien trabaja sale como en la app: el motor y el modelo que anuncia, dichos por quienDicho («Claude · Opus»)
+const planLab = (motor: string, modelo: string | null, q: Partial<PlanVuelo['quien']>, min: [number, number], usd: [number, number], dentro = true): PlanVuelo => {
+  const d = quienDicho(motor, modelo, motor)
+  return {
+  id: `lab-${motor}-${modelo}`, creado: AHORA, tipo: 'construir', tipoNombre: 'Construir',
+  quien: { motor, motorNombre: motor, proveedor: d.proveedor.id, forma: d.proveedor.forma, etiqueta: etiqueta(d.proveedor), nombre: d.nombre, modelo, modeloId: null,
+    escalera: null, porque: 'la que mejor te ha ido en tareas así', ...q },
   tiempo: { ...est(min[0] * MIN, (min[0] + min[1]) * MIN / 2, min[1] * MIN), confianza: 'parecida', base: '' },
   coste: { ...est(usd[0], (usd[0] + usd[1]) / 2, usd[1]), confianza: 'parecida', base: '', dentroDelPlan: dentro },
   peso: null, comprobacion: { como: 'pruebas', orden: 'npm test', carpeta: null, frase: '' }, precision: null, frase: '',
-} as PlanVuelo)
+} as PlanVuelo }
 const PLANES_LAB: Record<Exclude<Esfuerzo, 'maximo'>, PlanVuelo> = {
-  rapido: planLab({ proveedor: 'claude', etiqueta: 'Claude · tu suscripción', modelo: 'Haiku', porque: 'el modelo más ligero, sin subir' }, [1, 3], [0.01, 0.03]),
-  normal: planLab({ proveedor: 'claude', etiqueta: 'Claude · tu suscripción', modelo: 'Haiku', escalera: { siguiente: 'Sonnet', pSubir: 0.2 } }, [2, 5], [0.02, 0.08]),
-  'a-fondo': planLab({ proveedor: 'claude', etiqueta: 'Claude · tu suscripción', modelo: 'Opus', porque: 'el más fuerte de tu IA desde el principio' }, [4, 9], [0.4, 1.1]),
+  rapido: planLab('claude-code', 'Haiku', { porque: 'el modelo más ligero, sin subir' }, [1, 3], [0.01, 0.03]),
+  normal: planLab('claude-code', 'Haiku', { escalera: { siguiente: 'Sonnet', pSubir: 0.2 } }, [2, 5], [0.02, 0.08]),
+  // a fondo, como lo anuncia el programa: un id crudo que la casilla dice «Claude · Opus 4.1»
+  'a-fondo': planLab('claude-code', 'claude-opus-4-1-20250805', { porque: 'el más fuerte de tu IA desde el principio' }, [4, 9], [0.4, 1.1]),
 }
-const FUTUROS_LAB = [PLANES_LAB.normal, planLab({ proveedor: 'gemini', etiqueta: 'Gemini · tu cuenta' }, [3, 6], [0.03, 0.09]), planLab({ proveedor: 'clave:openrouter', etiqueta: 'OpenRouter · tu clave' }, [2, 5], [0.04, 0.12], false)]
+// con tu clave (escribe «openrouter» en la caja): el proveedor sale del modelo, «OpenRouter · DeepSeek V3»
+const PLAN_CLAVE_LAB = planLab('esme', 'DeepSeek V3 · OpenRouter', { porque: 'Lo elegiste tú.' }, [2, 5], [0.01, 0.04], false)
+const FUTUROS_LAB = [PLANES_LAB.normal, planLab('gemini', null, {}, [3, 6], [0.03, 0.09]), PLAN_CLAVE_LAB]
 // lo que costaría cada esfuerzo (bridge.esfuerzo.planes): Auto elige A fondo para lo que parece código y Normal para lo demás
 const PRECIOS_LAB = (codigo: boolean): PreciosDeNiveles => ({
   auto: codigo ? 'a-fondo' : 'normal', porque: codigo ? 'Tus tareas de código pasan su prueba a la primera más a menudo a fondo.' : 'Para esto, Normal te ha salido bien en tus recibos.',
@@ -182,7 +200,8 @@ async function planearLab({ texto, esfuerzo }: { texto: string; esfuerzo: Elecci
   const precios = PRECIOS_LAB(/c[oó]digo|test|bug|login|p[aá]gina|web|app/i.test(texto))
   const nivel = esfuerzo === 'auto' ? precios.auto : esfuerzo
   if (nivel === 'maximo') return { nivel, precios, mostrado: celdasDeFuturos({ tiempo: est(3 * MIN, 4.5 * MIN, 6 * MIN), coste: est(0.09, 0.17, 0.29), dentroDelPlan: false, alMenosUna: 0.94, confianza: 'medida', frase: '' }, FUTUROS_LAB) }
-  return { nivel, precios, mostrado: celdasDePlan(PLANES_LAB[nivel]), plan: PLANES_LAB[nivel].id, aviso: null }
+  const plan = /openrouter/i.test(texto) ? PLAN_CLAVE_LAB : PLANES_LAB[nivel]
+  return { nivel, precios, mostrado: celdasDePlan(plan), plan: plan.id, aviso: null }
 }
 
 export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
@@ -207,6 +226,18 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   // aplicar y deshacer de mentira, para ver el final de la conversación cambiar (?pieza=oficio&abrir=b);
   // &quieto: nada trabaja, para medir el reposo (0 animaciones)
   const [tareas, setTareas] = useState(TAREAS)
+  // lo que contaría el fondo en la app de escritorio (en el navegador no hay): dos programadas, la próxima mañana a las
+  // 9:00. Con &fondo=nunca, lo que trabaja se para al cerrar; con &fondo=web, la cuenta de la ventana, como en la web.
+  const vistas: TareaTaller[] = q.get('vacio') !== null ? [] : q.get('quieto') !== null ? tareas.map((x) => (x.estado === 'trabajando' ? { ...x, estado: 'lista', fin: AHORA - MIN } : x)) : tareas
+  const manana = new Date(AHORA + 24 * 60 * MIN); manana.setHours(9, 0, 0, 0)
+  const fondoLab: FondoMuesca | undefined = q.get('fondo') === 'web' ? undefined : {
+    teNecesitan: vistas.filter((x) => !x.relevoA && (x.estado === 'esperando' || x.estado === 'error')).length, trabajando: vistas.filter((x) => x.estado === 'trabajando' || x.estado === 'preparando').length,
+    programados: 2, proxima: manana.getTime(), sigueSinVentana: q.get('fondo') !== 'nunca' }
+  // &vuelta: vuelves tras dos horas largas. Lo que acabó, lo que se cortó y lo que el fondo retomó solo, contado con las
+  // reglas de verdad (casa/mientras.ts) sobre estas tareas y dos más: una con su prueba fallando y una cortada a medias.
+  const conVuelta = q.get('vuelta') !== null
+  const todas: TareaTaller[] = !conVuelta ? vistas : [...vistas, ...DE_LA_VUELTA]
+  const vueltaLab = conVuelta ? vueltaDe(todas, [{ desde: AHORA - 130 * MIN, hasta: AHORA - MIN }], { cuando: AHORA - 45 * MIN, retomadas: [{ id: 'c' }] }) : undefined
   const marcar = (id: string, aplicada: TareaTaller['aplicada']) => setTareas((v) => v.map((x) => x.id === id ? { ...x, aplicada } : x))
   const espera = () => new Promise((r) => setTimeout(r, 350))
   const accionesLab = {
@@ -218,7 +249,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : q.get('quieto') !== null ? tareas.map((x) => (x.estado === 'trabajando' ? { ...x, estado: 'lista', fin: AHORA - MIN } : x)) : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+      <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} {...(fondoLab ? { fondo: fondoLab } : {})} {...(vueltaLab !== undefined ? { vuelta: vueltaLab } : {})} pelicula={peliculaDeMuestra} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={todas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
         onSeguirCon={async (id, motor) => {
           await espera()
