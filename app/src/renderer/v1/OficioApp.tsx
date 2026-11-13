@@ -7,7 +7,7 @@
 import { ArrowUp, Blocks, Brain, ChevronDown, FolderKanban, FolderOpen, FolderPlus, LayoutList, Palette, Settings2, Shapes, SquarePen, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { conEquipo, seccionAlAbrir } from './ir-oficio'
-import type { Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { bridge, Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
 import { Aparato } from '../taller/Aparato'
@@ -43,6 +43,9 @@ import type { Futuros } from '../lib/bridge'
 import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 import { fondoDeLaMuesca, lineaDeLaMuesca, mismoFondo, porDecidir, type FondoMuesca } from './muesca'
 import { useEstadoFondo } from '../lib/hooks/use-estado-fondo'
+import { MientrasNoEstabas } from '../casa/MientrasNoEstabas'
+import { arranqueDe, mismoArranque, type Arranque as ArranqueFondo, type Vuelta } from '../casa/mientras'
+import { useVuelta } from '../casa/use-vuelta'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
@@ -114,6 +117,10 @@ export type PropsOficio = {
   avisos?: (irA: (vista: string) => (() => void) | null) => React.ReactNode
   /** Solo para el laboratorio: lo que el fondo contaría (en el navegador no hay fondo). En la app, el de verdad. */
   fondo?: FondoMuesca | null
+  /** Solo para el laboratorio: lo que pasó mientras no estabas (en el navegador no se sabe cuándo estuviste) y de dónde
+   *  sale la película de una tarea (no hay Taller). En la app, lo de verdad. */
+  vuelta?: Vuelta | null
+  pelicula?: typeof bridge.taller.pelicula
 }
 
 export function OficioApp(p: PropsOficio) {
@@ -148,6 +155,12 @@ export function OficioApp(p: PropsOficio) {
   // lo que pasa sin ti, para la muesca: el estado del fondo, al día con cada cambio (en el navegador, null)
   const fondoReal = useEstadoFondo(fondoDeLaMuesca, mismoFondo)
   const fondo = p.fondo !== undefined ? p.fondo : fondoReal
+  // y lo que pasó mientras no estabas (casa/mientras.ts): lo que acabó, lo que se cortó y lo que el fondo retomó solo
+  const arranque = useEstadoFondo<ArranqueFondo | null>(arranqueDe, mismoArranque)
+  const vueltaReal = useVuelta(p.tareas, arranque)
+  const [vueltaLeida, setVueltaLeida] = useState(false)   // la del laboratorio también se da por leída
+  const vuelta = p.vuelta !== undefined ? (vueltaLeida ? null : p.vuelta) : vueltaReal.vuelta
+  const entendido = p.vuelta !== undefined ? () => setVueltaLeida(true) : vueltaReal.entendido
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
   const secciones = useMemo(() => conTerminal(oficioEf.secciones, lab, { id: 'terminal', nombre: vocablo('terminal'), vista: 'esme.terminal' }), [oficioEf.secciones, lab])
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
@@ -279,12 +292,13 @@ export function OficioApp(p: PropsOficio) {
             : seccion === 'hoy' || !actual && seccion !== '__tarea' && seccion !== '__doc' && seccion !== '__consejo' && seccion !== '__futuros'
             ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')} tareas={p.tareas}
                 decisiones={decisiones} onDecidir={decidir} onFuturos={verFuturos}
+                mientras={vuelta && <MientrasNoEstabas v={vuelta} ahora={ahora} onAbrir={(id) => { tocada.current = true; abrir(id) }} onEntendido={entendido} {...(p.pelicula ? { pelicula: p.pelicula } : {})} />}
                 {...(p.planear ? { planear: p.planear } : {})} onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onConfigurar={p.onConfigurar} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }}
               decision={decisiones.find((d) => d.tarea === tareaDoc.id) ?? null} siguiente={decisiones.find((d) => d.tarea !== tareaDoc.id) ?? null} onDecidir={decidir} onIr={abrir}
-              ias={ias} {...(p.onSeguirCon ? { onSeguirCon: p.onSeguirCon } : {})} />
+              ias={ias} {...(p.onSeguirCon ? { onSeguirCon: p.onSeguirCon } : {})} {...(p.pelicula ? { pelicula: p.pelicula } : {})} />
             // recién empezada desde la caja, la tarea tarda un instante en llegar de la lista del Taller
             : seccion === '__doc' && doc ? <p className="m-0 px-8 py-8 text-[14px] text-texto-3">Abriendo la conversación…</p>
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })

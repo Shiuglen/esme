@@ -52,8 +52,10 @@ const horaReal = (ms: number | null) => (ms === null ? null : new Date(ms).toLoc
 /** Cuánto se queda cada momento con la sala al reproducir (ms de verdad): lo justo para leerlo. */
 const PAUSA: Record<Momento['tipo'], number> = { espera: 1_700, relevo: 2_400, recibo: 1_900, aprendido: 1_900 }
 
-export function LaPelicula({ titulo, cargar, onCerrar }: {
+export function LaPelicula({ titulo, cargar, onCerrar, volver = 'Volver a la hoja' }: {
   titulo: string
+  /** adónde vuelve al cerrar, dicho en el botón (desde Inicio, «Volver a Inicio») */
+  volver?: string
   /** de dónde sale la película (bridge.taller.pelicula, o la del laboratorio) */
   cargar(): Promise<{ ok: true; pelicula: Pelicula } | { ok: false; error: string }>
   onCerrar(): void
@@ -76,7 +78,7 @@ export function LaPelicula({ titulo, cargar, onCerrar }: {
         className="fixed inset-0 z-50 grid grid-rows-[auto_minmax(0,1fr)_auto] bg-fondo text-texto">
         <header className="flex items-center gap-4 border-b border-linea px-6 py-3 max-md:px-4">
           <button type="button" onClick={onCerrar} className="inline-flex shrink-0 items-center gap-1.5 rounded-2 px-2 py-1 text-[13px] text-texto-2 transition-colors hover:bg-s2 hover:text-texto">
-            <ArrowLeft className="size-3.5" aria-hidden />Volver a la hoja
+            <ArrowLeft className="size-3.5" aria-hidden />{volver}
           </button>
           <div className="grid min-w-0 flex-1 leading-tight">
             <span className="text-[12px] text-texto-3">Cómo lo hizo</span>
