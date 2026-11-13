@@ -21,10 +21,14 @@ import { anotarConsumo, catalogoProveedores, precioDe } from './ipc-proveedores'
 import { curvaCosteDe } from './taller/curva-coste'
 import { comoComprobar } from './taller/comprobable'
 import { planDeVuelo, type PlanVuelo } from './taller/plan-vuelo'
-import { configDeEsfuerzo, esEsfuerzo, type Esfuerzo } from './taller/esfuerzo'
-import { peldanosDe } from './taller/escalera'
+import { esEsfuerzo, type Esfuerzo } from './taller/esfuerzo'
 import { elegirFuturos, planFuturos, MAX_FUTUROS, MIN_FUTUROS, type CandidatoFuturo, type MotorParaFuturos, type PlanFuturos } from './taller/futuros'
 import { SUSCRIPCION } from './taller/suscripcion'
+import { tipoDeTarea, NOMBRE_TIPO, type Resultado } from './taller/resultados'
+import { ELECCIONES, eleccionValida, FRASE_NIVEL, NIVELES, NOMBRE_NIVEL, perfilDe, type EleccionEsfuerzo, type NivelEsfuerzo } from './esfuerzo/niveles'
+import { MIN as MIN_AUTO, nivelAuto } from './esfuerzo/auto'
+import { aplicarCambio, cambioValido, eleccionPara, guardarPreferencias, leerPreferencias, type DeDonde } from './esfuerzo/preferencias'
+import { precioDeNivel, prepararNivel, type PlanNivel } from './esfuerzo/preparar'
 import { randomUUID } from 'node:crypto'
 import { makeModel, PROVIDERS, type ProviderId } from './providers'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
@@ -102,8 +106,7 @@ export async function encargarDesdeChat(encargo: string, agente?: string, etique
   if (!id) throw new Error(SIN_MOTOR_TALLER)
   const motor = await elegirMotor(id)
   if ('error' in motor) throw new Error(motor.error)
-  const delEsfuerzo = !plan && o.esfuerzo ? configDeEsfuerzo(o.esfuerzo, peldanosDe((await opcionesDe(id, { sondear: false })).find((x) => x.id === 'model'))) : null
-  const config = plan?.config ?? (delEsfuerzo && Object.keys(delEsfuerzo).length ? delEsfuerzo : undefined)
+  const config = plan?.config ?? (o.esfuerzo ? configDelNivel(o.esfuerzo, (await opcionesDe(id, { sondear: false })).find((x) => x.id === 'model')) : undefined)
   const t = taller.crear({ motor, carpeta, texto: encargo, ...(config ? { config } : {}), ...(plan ? { plan: plan.plan } : {}), ...(etiquetas?.length ? { etiquetas } : {}) })
   if (!plan) planearDespues(t.id, { texto: encargo, carpeta, motor: id, ...(config ? { config } : {}), ...(agente ? {} : { elegidoPorTi: false }) })
   return { id: t.id, titulo: t.titulo, agente: t.motorNombre }
@@ -123,9 +126,17 @@ export const motorParaConversar = async (id: string) => (id === 'esme' ? { error
 // de tus proveedores (tus claves; los locales no), lo gratis primero; si una cuenta se agota, el Taller pasa a otra.
 const ESME: MotorElegido = { id: 'esme', nombre: 'Esme', comando: MOTOR_PROPIO, args: [] }
 const usableParaEsme = (id: string) => { const p = PROVIDERS.find((x) => x.id === id); return !!p && !p.local && !!keys.get(p.id) }
+// Qué modelos razonan, según el catálogo: un servidor compatible con OpenAI solo recibe el nivel de razonamiento si su
+// modelo razona (esfuerzo/proveedores.ts). Se apunta cada vez que se piden los modelos.
+const razonan = new Map<string, boolean>()
 const depsPropio: DepsPropio = {
-  modelos: async () => modelosParaEsme(await catalogoProveedores(), usableParaEsme),
+  modelos: async () => {
+    const catalogo = await catalogoProveedores()
+    for (const p of catalogo) for (const m of p.modelos) razonan.set(`${p.id}/${m.id}`, m.razonamiento)
+    return modelosParaEsme(catalogo, usableParaEsme)
+  },
   hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return makeModel(proveedor as ProviderId, modelo, (i) => keys.get(i)) },
+  razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
@@ -240,7 +251,7 @@ async function opcionesDe(motorId: string, o: { sondear: boolean } = { sondear: 
 const planesRecientes = new Map<string, { plan: PlanVuelo; texto: string; carpeta: string | null; config?: Record<string, string> }>()
 const MAX_PLANES = 50
 const precioDeTarea = (motor: string, modelo: string | null) => precioDe(motor, modelo ?? '')
-export async function planear(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo; elegidoPorTi?: boolean }, o: { sondear: boolean } = { sondear: true }): Promise<PlanVuelo | { error: string }> {
+export async function planear(p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo; elegidoPorTi?: boolean }, o: { sondear: boolean; resultados?: Resultado[] } = { sondear: true }): Promise<PlanVuelo | { error: string }> {
   if (!taller) return { error: 'Las tareas aún se están cargando.' }
   const t = taller
   const auto = p.motor === undefined || p.elegidoPorTi === undefined ? await agentePreferido() : null
@@ -251,11 +262,10 @@ export async function planear(p: { texto: string; carpeta: string | null; motor?
   if (!m) return { error: 'Agente no válido.' }
   if (!m.instalado) return { error: `«${m.nombre}» no está instalado en este equipo.` }
   const [opciones, comprobar, resultados] = await Promise.all([
-    opcionesDe(id, o), p.carpeta ? comoComprobar(p.carpeta).catch(() => null) : Promise.resolve(null), t.resultados()])
-  // el esfuerzo (esfuerzo.ts) se traduce a la configuración de la tarea con los peldaños de este proveedor; lo que pidas
-  // tú en `config` manda sobre él
-  const delEsfuerzo = p.esfuerzo ? configDeEsfuerzo(p.esfuerzo, peldanosDe(opciones.find((x) => x.id === 'model'))) : null
-  if (delEsfuerzo && Object.keys(delEsfuerzo).length) p = { ...p, config: { ...delEsfuerzo, ...p.config } }
+    opcionesDe(id, o), p.carpeta ? comoComprobar(p.carpeta).catch(() => null) : Promise.resolve(null), o.resultados ? Promise.resolve(o.resultados) : t.resultados()])
+  // el esfuerzo se traduce a la configuración de la tarea con los modelos de este proveedor (esfuerzo/preparar.ts); lo que
+  // pidas tú en `config` manda sobre él
+  if (p.esfuerzo) p = { ...p, config: { ...configDelNivel(p.esfuerzo, opciones.find((x) => x.id === 'model')), ...p.config } }
   const plan = planDeVuelo({ id: randomUUID(), ahora: Date.now(), texto: p.texto, motor: { id, nombre: m.nombre },
     porqueMotor: elegido ? 'Lo elegiste tú.' : SUSCRIPCION.has(id) ? 'Va a tu suscripción, que ya está pagada.' : 'Es el que mejor te ha trabajado de los que tienes.',
     ...(p.config ? { config: p.config } : {}), opcionModelo: opciones.find((x) => x.id === 'model'), comprobar,
@@ -295,18 +305,92 @@ async function prepararFuturos(p: { texto: string; carpeta: string | null; n?: n
   return { candidatos, planes, plan: planFuturos(planes, resultados) }
 }
 const ARENA_FUTUROS = /^futuros:[a-z0-9]{6,16}$/
-const futurosValidos = (p: unknown): p is { texto: string; carpeta: string | null; n?: number; motores?: string[]; pararAlComprobar?: boolean; acceso?: unknown } => {
+const futurosValidos = (p: unknown): p is { texto: string; carpeta: string | null; n?: number; motores?: string[]; pararAlComprobar?: boolean; acceso?: unknown; esfuerzo?: NivelEsfuerzo } => {
   if (!p || typeof p !== 'object') return false
-  const x = p as { texto?: unknown; carpeta?: unknown; n?: unknown; motores?: unknown; pararAlComprobar?: unknown }
+  const x = p as { texto?: unknown; carpeta?: unknown; n?: unknown; motores?: unknown; pararAlComprobar?: unknown; esfuerzo?: unknown }
   return textoValido(x.texto) && (x.carpeta === null || (typeof x.carpeta === 'string' && x.carpeta.length > 0))
     && (x.n === undefined || (typeof x.n === 'number' && Number.isInteger(x.n) && x.n >= MIN_FUTUROS && x.n <= MAX_FUTUROS))
     && (x.motores === undefined || (Array.isArray(x.motores) && x.motores.length >= MIN_FUTUROS && x.motores.length <= MAX_FUTUROS
       && x.motores.every((m) => typeof m === 'string' && MOTOR.test(m)) && new Set(x.motores).size === x.motores.length))
     && (x.pararAlComprobar === undefined || typeof x.pararAlComprobar === 'boolean')
+    && (x.esfuerzo === undefined || (eleccionValida(x.esfuerzo) && x.esfuerzo !== 'auto'))
 }
 /** Una tarea que empezó sin plan lo recibe en segundo plano, si llega antes de que acabe su primer turno. Nunca la frena. */
 function planearDespues(id: string, p: Parameters<typeof planear>[0]) {
   void planear(p, { sondear: false }).then((plan) => { if (!('error' in plan)) taller?.adjuntarPlan(id, plan) }, () => {})
+}
+
+// El esfuerzo total (esfuerzo/): qué nivel toca a una tarea (lo que pediste, lo que elegiste para su carpeta o su tipo, o
+// Auto, que aprende de tus recibos), con qué configuración se lanza y el precio de cada nivel antes de empezar.
+const archivoEsfuerzo = () => join(app.getPath('userData'), 'esfuerzo.json')
+/** La configuración de una tarea pedida con un nivel: el modelo con que empieza según los de este proveedor, cuánto razona y
+ *  cuánta memoria entra, con lo que le cambiaste a ese nivel. */
+function configDelNivel(e: Esfuerzo, opcionModelo?: OpcionConfig): Record<string, string> {
+  return prepararNivel(perfilDe(e, leerPreferencias(archivoEsfuerzo()).ajustes[e]), opcionModelo).config
+}
+type PedidoEsfuerzo = { texto: string; carpeta: string | null; motor?: string; eleccion?: EleccionEsfuerzo }
+function pedidoEsfuerzo(p: unknown): PedidoEsfuerzo | null {
+  if (!p || typeof p !== 'object') return null
+  const x = p as { texto?: unknown; carpeta?: unknown; motor?: unknown; eleccion?: unknown }
+  if (!textoValido(x.texto) || !(x.carpeta === null || x.carpeta === undefined || (typeof x.carpeta === 'string' && x.carpeta.length > 0))) return null
+  if (x.motor !== undefined && x.motor !== null && !(typeof x.motor === 'string' && MOTOR.test(x.motor))) return null
+  if (x.eleccion !== undefined && x.eleccion !== null && !eleccionValida(x.eleccion)) return null
+  return { texto: x.texto, carpeta: typeof x.carpeta === 'string' ? x.carpeta : null,
+    ...(typeof x.motor === 'string' ? { motor: x.motor } : {}), ...(eleccionValida(x.eleccion) ? { eleccion: x.eleccion } : {}) }
+}
+const PORQUE_DE: Record<Exclude<DeDonde, 'auto'>, (tipo: string) => string> = {
+  pedida: () => 'Lo elegiste para esta tarea.', carpeta: () => 'Es el que elegiste para esta carpeta.',
+  tipo: (tipo) => `Es el que elegiste para las tareas de ${tipo}.`, siempre: () => 'Es el que elegiste para todo.',
+}
+export type NivelElegido = { nivel: NivelEsfuerzo; eleccion: EleccionEsfuerzo; de: DeDonde; porque: string; explora: boolean }
+function elegirNivel(p: PedidoEsfuerzo, resultados: readonly Resultado[]): NivelElegido {
+  const tipo = tipoDeTarea(p.texto)
+  const { eleccion, de } = eleccionPara(leerPreferencias(archivoEsfuerzo()), { ...(p.eleccion ? { pedida: p.eleccion } : {}), carpeta: p.carpeta, tipo })
+  if (eleccion !== 'auto' && de !== 'auto') return { nivel: eleccion, eleccion, de, porque: PORQUE_DE[de](NOMBRE_TIPO[tipo].toLowerCase()), explora: false }
+  const a = nivelAuto({ texto: p.texto, resultados })
+  return { nivel: a.nivel, eleccion: 'auto', de, porque: a.porque, explora: a.explora }
+}
+/** Cuántos intentos a la vez caben de verdad: hacen falta IAs de proveedores distintos (o uno con varios modelos). */
+async function intentosPosibles(n: number): Promise<number> {
+  if (n < MIN_FUTUROS) return 1
+  const c = elegirFuturos(await motoresParaFuturos(), Math.min(n, MAX_FUTUROS)).length
+  return c >= MIN_FUTUROS ? c : 1
+}
+const SIN_INTENTOS = 'Para varios intentos a la vez hace falta otra IA conectada: va uno solo.'
+export type EsfuerzoPreparado = NivelElegido & { motor: string; config: Record<string, string>; futuros: number; pendientes: string[] }
+async function prepararEsfuerzo(p: PedidoEsfuerzo): Promise<EsfuerzoPreparado | { error: string }> {
+  if (!taller) return { error: 'Las tareas aún se están cargando.' }
+  const id = p.motor ?? await agentePreferido()
+  if (!id) return { error: SIN_MOTOR_TALLER }
+  const elegido = elegirNivel(p, await taller.resultados())
+  const perfil = perfilDe(elegido.nivel, leerPreferencias(archivoEsfuerzo()).ajustes[elegido.nivel])
+  const prep = prepararNivel(perfil, (await opcionesDe(id, { sondear: false })).find((o) => o.id === 'model'))
+  const futuros = await intentosPosibles(prep.futuros)
+  return { ...elegido, motor: id, config: prep.config, futuros, pendientes: futuros < prep.futuros ? [...prep.pendientes, SIN_INTENTOS] : prep.pendientes }
+}
+export type PlanesEsfuerzo = { recomendado: NivelElegido; planes: (PlanNivel & { pendientes: string[] })[] }
+async function planesEsfuerzo(p: PedidoEsfuerzo): Promise<PlanesEsfuerzo | { error: string }> {
+  if (!taller) return { error: 'Las tareas aún se están cargando.' }
+  const id = p.motor ?? await agentePreferido()
+  if (!id) return { error: SIN_MOTOR_TALLER }
+  const [resultados, opciones] = await Promise.all([taller.resultados(), opcionesDe(id)])
+  const tipo = tipoDeTarea(p.texto)
+  const ajustes = leerPreferencias(archivoEsfuerzo()).ajustes
+  const disponibles = await intentosPosibles(MAX_FUTUROS)
+  const planes: PlanesEsfuerzo['planes'] = []
+  for (const n of NIVELES) {
+    const perfil = perfilDe(n, ajustes[n])
+    const prep = prepararNivel(perfil, opciones.find((o) => o.id === 'model'))
+    const futuros = Math.min(perfil.futuros, disponibles)
+    // con bastantes tareas de este tipo ya hechas en este nivel, el plan sale solo de ellas, sin supuestos
+    const delNivel = resultados.filter((r) => r.esfuerzo === n)
+    const medido = delNivel.filter((r) => r.tipo === tipo).length >= MIN_AUTO
+    const plan = await planear({ texto: p.texto, carpeta: p.carpeta, motor: id, config: prep.config, elegidoPorTi: p.motor !== undefined },
+      { sondear: false, ...(medido ? { resultados: delNivel } : {}) })
+    if ('error' in plan) return plan
+    planes.push({ ...precioDeNivel({ ...perfil, futuros }, plan, medido), pendientes: futuros < perfil.futuros ? [...prep.pendientes, SIN_INTENTOS] : prep.pendientes })
+  }
+  return { recomendado: elegirNivel(p, resultados), planes }
 }
 
 const emitir = (canal: string, dato: unknown) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(canal, dato) }
@@ -697,10 +781,14 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
       const r = await prepararFuturos(p)
       if ('error' in r) return { ok: false, error: r.error }
       const candidatos: { motor: MotorElegido; config?: Record<string, string> }[] = []
+      // con un nivel de esfuerzo, cada intento lleva su razonamiento y su memoria; el modelo de cada uno lo eligió el reparto
+      const perfil = p.esfuerzo ? perfilDe(p.esfuerzo, leerPreferencias(archivoEsfuerzo()).ajustes[p.esfuerzo]) : null
       for (const c of r.candidatos) {
         const m = await elegirMotor(c.motor)
         if ('error' in m) return { ok: false, error: m.error }
-        candidatos.push({ motor: m, ...(c.modeloId ? { config: { model: c.modeloId } } : {}) })
+        const config = perfil ? prepararNivel(perfil, (await opcionesDe(c.motor, { sondear: false })).find((o) => o.id === 'model'), c.modeloId).config
+          : c.modeloId ? { model: c.modeloId } : undefined
+        candidatos.push({ motor: m, ...(config ? { config } : {}) })
       }
       const { arena, tareas } = t.futuros({ texto: p.texto, carpeta: p.carpeta, candidatos, ...(accesoValido(p.acceso) ? { acceso: p.acceso } : {}), ...(p.pararAlComprobar ? { pararAlComprobar: true } : {}) })
       return { ok: true, arena, tareas, candidatos: r.candidatos, plan: r.plan }
@@ -710,6 +798,32 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:quedarseCon', async (_e, arena: unknown, id: unknown) => {
     if (typeof arena !== 'string' || !ARENA_FUTUROS.test(arena) || !idValido(id)) return entrada
     try { return await t.quedarseCon(arena, id) } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  // El esfuerzo total: los niveles (con lo que les cambiaste), lo que eliges por tipo y por carpeta, el nivel que toca a
+  // una tarea, su configuración para lanzarla (va en `crear` o en `futuros` con `esfuerzo`) y el precio de cada nivel.
+  ipcMain.handle('esfuerzo:niveles', () => {
+    const ajustes = leerPreferencias(archivoEsfuerzo()).ajustes
+    return ELECCIONES.map((e) => ({ id: e, nombre: NOMBRE_NIVEL[e], frase: FRASE_NIVEL[e], perfil: e === 'auto' ? null : perfilDe(e, ajustes[e]) }))
+  })
+  ipcMain.handle('esfuerzo:preferencias', () => leerPreferencias(archivoEsfuerzo()))
+  ipcMain.handle('esfuerzo:fijar', (_e, c: unknown) => {
+    const cambio = cambioValido(c)
+    if (!cambio) return entrada
+    try {
+      const preferencias = aplicarCambio(leerPreferencias(archivoEsfuerzo()), cambio)
+      guardarPreferencias(archivoEsfuerzo(), preferencias)
+      return { ok: true, preferencias }
+    } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  ipcMain.handle('esfuerzo:preparar', async (_e, p: unknown) => {
+    const pedido = pedidoEsfuerzo(p)
+    if (!pedido) return entrada
+    try { const r = await prepararEsfuerzo(pedido); return 'error' in r ? { ok: false, error: r.error } : { ok: true, ...r } } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  ipcMain.handle('esfuerzo:planes', async (_e, p: unknown) => {
+    const pedido = pedidoEsfuerzo(p)
+    if (!pedido) return entrada
+    try { const r = await planesEsfuerzo(pedido); return 'error' in r ? { ok: false, error: r.error } : { ok: true, ...r } } catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:curvaCoste', async () => curvaCosteDe(await t.resultados(), { ahora: Date.now(), precio: (motor, modelo) => precioDe(motor, modelo ?? '') }))
   ipcMain.handle('taller:responder', (_e, id: unknown, opcion: unknown) => {

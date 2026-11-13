@@ -34,6 +34,9 @@ describe('la línea del libro de una tarea', () => {
   })
   it('una tarea en error o parada lo dice, aunque su último recibo fuera bueno', () => {
     expect(resultadoDe(tarea({ estado: 'error' }), 0).estado).toBe('error')
+    // el nivel de esfuerzo con que se pidió va al libro (de ahí aprende Auto); uno que no existe, no
+    expect(resultadoDe(tarea({ esfuerzo: 'a-fondo' }), 0).esfuerzo).toBe('a-fondo')
+    expect(resultadoDe(tarea({ esfuerzo: 'turbo' }), 0)).not.toHaveProperty('esfuerzo')
     expect(resultadoDe(tarea({ estado: 'parada' }), 0).estado).toBe('parada')
   })
   it('sin tiempo medido, null: no se inventa', () => {

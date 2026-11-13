@@ -14,6 +14,10 @@ import type { Mente } from './mente'
 import { repararLlamada } from './reparacion'
 import { nuevoUso, Traductor } from './traductor'
 import { DONDE_CLAVES } from '../donde-claves'
+import { conEsfuerzo } from '../esfuerzo/middleware'
+import { razonamientoDeConfig } from '../esfuerzo/niveles'
+import { traducirRazonamiento } from '../esfuerzo/proveedores'
+import { modeloDeId } from './modelos'
 
 /** El «comando» con el que el Taller abre a Esme: no es un programa, es ella. */
 export const MOTOR_PROPIO = 'esme:propio'
@@ -32,6 +36,7 @@ export type DepsPropio = {
   sistema?(cwd: string, o: { mente: boolean; consulta?: boolean }): string
   generar?: Generar                                       // generateText: para consultar a otros modelos
   conectarMente?(mcp: { nombre: string; url: string; token: string }): Promise<Mente | null>   // tu cerebro, si está en marcha
+  razona?(id: string): boolean | undefined                // lo que dice el catálogo: si el modelo razona (esfuerzo/proveedores.ts)
   entorno?: Record<string, string>                        // el de las órdenes; si no, el del agente sin secretos
   pasos?: number
 }
@@ -84,6 +89,12 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
   let actual = o.config?.model && valores.some((v) => v.id === o.config!.model) ? o.config.model : valores[0].id
   const anunciar = () => o.alEvento({ tipo: 'opciones', opciones: [{ id: 'model', nombre: 'Modelo', actual, valores }] })
   anunciar()
+  // El esfuerzo de la tarea (esfuerzo/niveles.ts): cada llamada lleva el razonamiento de su nivel, traducido al proveedor.
+  const config: Record<string, string> = { ...(o.config ?? {}) }
+  const hacerModelo = (id: string): LanguageModel => {
+    const { proveedor, modelo } = modeloDeId(id)
+    return conEsfuerzo(d.hacerModelo(id), traducirRazonamiento({ proveedor, modelo, razonamiento: razonamientoDeConfig(config), razona: d.razona?.(id) }), id)
+  }
   const pasos = d.pasos ?? MAX_PASOS
   const historia: ModelMessage[] = []
   const uso = nuevoUso()   // de toda la sesión: cada turno suma al mismo
@@ -97,7 +108,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
     description: 'Pide una segunda opinión a otros modelos (de otros proveedores) sobre algo difícil: la causa de un fallo, un diseño, una decisión. Devuelve lo que dice cada uno, firmado; decides tú. Para dudas de verdad, no para lo obvio.',
     inputSchema: z.object({ pregunta: z.string().min(1).max(4000), contexto: z.string().max(20_000).optional() }),
     execute: async ({ pregunta, contexto }) => {
-      const r = await consultarModelos({ pregunta, contexto, consultados: elegirConsultados(valores, actual, 3), hacerModelo: d.hacerModelo, generar })
+      const r = await consultarModelos({ pregunta, contexto, consultados: elegirConsultados(valores, actual, 3), hacerModelo, generar })
       uso.entrada += r.uso.entrada; uso.salida += r.uso.salida
       return r.texto
     },
@@ -119,7 +130,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
       for (let escaladas = 0; ; escaladas++) {
         let atasco: string | null = null
         const inicio = tr.pasos
-        const r = correr({ model: d.hacerModelo(actual), system: sistema, messages: [...historia, ...nuevos], tools,
+        const r = correr({ model: hacerModelo(actual), system: sistema, messages: [...historia, ...nuevos], tools,
           // tras la parada solo queda el paso de resumen: luego, fuera
           stopWhen: [stepCountIs(pasos), () => atasco !== null], abortSignal: turno.signal, repairToolCall: reparar,
           prepareStep: ({ stepNumber, steps }) => vigilarPaso(stepNumber, steps ?? [], pasos, sistema, (m) => { atasco = m }) })
@@ -156,6 +167,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
     cerrar() { ac?.abort(); void mente?.cerrar().catch(() => {}) },
     async configurar(id, valor) {
       if (id === 'model' && valor !== actual && valores.some((v) => v.id === valor)) { actual = valor; anunciar() }
+      if (id === 'esfuerzo' || id === 'razonamiento') config[id] = valor   // vale desde la próxima llamada
     },
   }
 }

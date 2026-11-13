@@ -13,6 +13,8 @@ import { join } from 'node:path'
 import type { SesionMotor } from '../taller/taller'
 import { cuotaAgotada, necesitaSesion } from '../taller/fallos'
 import { ARGS_CLAUDE_CLI } from './acp-motores'
+import { razonamientoDeConfig } from '../esfuerzo/niveles'
+import { esfuerzoClaudeCode } from '../esfuerzo/proveedores'
 import { cuentaDeClaude, type UsoClaude } from './claude-uso'
 import { abrirSesionACP, type EstadoCuenta, entornoDelAgente, type EventoMotor, type OpcionConfig, ordenDe, probarCuenta } from './sesion-acp'
 
@@ -72,6 +74,8 @@ export const llevaLoBasico = (anunciadas: string[]): boolean =>
 const MOCHILA: OpcionConfig = { id: 'mochila', nombre: 'Mochila', actual: 'justa', valores: [
   { id: 'justa', nombre: 'Mochila justa' }, { id: 'completa', nombre: 'Mochila completa' }] }
 const mochilaDe = (config: Record<string, string>): string => (config.mochila === 'completa' ? 'completa' : 'justa')
+/** El esfuerzo de la tarea en el valor de `--effort` (esfuerzo/proveedores.ts); sin nivel, Claude Code usa el suyo. */
+const esfuerzoDe = (config: Record<string, string>): string | null => esfuerzoClaudeCode(razonamientoDeConfig(config))
 
 const CLASES: Record<string, string> = { Read: 'read', Write: 'edit', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', Bash: 'execute',
   BashOutput: 'execute', KillShell: 'execute', Grep: 'search', Glob: 'search', LS: 'search', WebFetch: 'fetch', WebSearch: 'fetch', TodoWrite: 'think' }
@@ -195,6 +199,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   let turno: { resolver(m: string): void; rechazar(e: Error): void; cancelado: boolean } | null = null
   let cerrada = false
   let modeloDelHijo = 'default'
+  let esfuerzoDelHijo: string | null = null
   let mochilaDelHijo = 'justa'
   let conLista = true                    // la justa enumera las herramientas mientras el binario las reconozca
   let enumerado = false                  // ¿el proceso en marcha se abrió enumerándolas?
@@ -263,11 +268,11 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     // la tarea acababa «lista» sin cambiar nada (medido con 2.1.319 en el portátil de operador).
     const args = [...o.args, ...(o.args.includes('--permission-mode') ? [] : ['--permission-mode', 'default']),
       '--permission-prompt-tool', 'stdio', ...(o.soloResponde ? SIN_HERRAMIENTAS : mochilaDe(config) !== 'justa' ? [] : conLista ? MOCHILA_JUSTA : MOCHILA_SIN_LISTA),
-      ...(modelo ? ['--model', modelo] : []), ...(sesionId ? ['--resume', sesionId] : []),
+      ...(modelo ? ['--model', modelo] : []), ...(esfuerzoDe(config) ? ['--effort', esfuerzoDe(config)!] : []), ...(sesionId ? ['--resume', sesionId] : []),
       ...(rutaMcp ? ['--mcp-config', rutaMcp] : [])]
     const h = lanzar(o.comando, args, { cwd: o.cwd, env: entornoDelAgente(o), stdio: ['pipe', 'pipe', 'pipe'] })
     cuenta.abrir(!!sesionId)
-    hijo = h; resto = ''; modeloDelHijo = config.model ?? 'default'; mochilaDelHijo = mochilaDe(config)
+    hijo = h; resto = ''; modeloDelHijo = config.model ?? 'default'; mochilaDelHijo = mochilaDe(config); esfuerzoDelHijo = esfuerzoDe(config)
     enumerado = !o.soloResponde && mochilaDelHijo === 'justa' && conLista; sesionAlAbrir = sesionId
     let errores = ''
     h.stdin?.on('error', () => {})
@@ -308,8 +313,8 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     preguntar: (texto) => new Promise<string>((resolver, rechazar) => {
       if (cerrada) { rechazar(new Error('La sesión de Claude Code está cerrada.')); return }
       if (turno) { rechazar(new Error('Claude Code ya está con un turno.')); return }
-      // el modelo y la mochila se eligen al abrir: si cambiaron, se reabre la misma conversación con los nuevos
-      if (hijo && ((config.model ?? 'default') !== modeloDelHijo || mochilaDe(config) !== mochilaDelHijo)) relevar()
+      // el modelo, la mochila y el esfuerzo se eligen al abrir: si cambiaron, se reabre la misma conversación con los nuevos
+      if (hijo && ((config.model ?? 'default') !== modeloDelHijo || mochilaDe(config) !== mochilaDelHijo || esfuerzoDe(config) !== esfuerzoDelHijo)) relevar()
       if (!hijo) abrir()
       turno = { resolver, rechazar, cancelado: false }; enCurso = texto
       decir(texto)

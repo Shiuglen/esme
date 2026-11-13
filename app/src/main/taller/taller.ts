@@ -43,6 +43,7 @@ import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, di
 import { mensajeTurno, turnosDe } from './turnos'
 import { SIN_OTRO_MOTOR } from '../donde-claves'
 import { claseDeFallo, type HechoTaller } from '../registro-prueba'
+import { memoriaDeConfig, nivelValido, presupuestoMemoria, type NivelEsfuerzo } from '../esfuerzo/niveles'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
 /** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
@@ -79,6 +80,7 @@ export type Tarea = {
   trabajoMs?: number   // lo que lleva trabajando de verdad: la suma de sus turnos (el libro de resultados, resultados.ts)
   subidas?: number     // los peldaños que subió la escalera porque la comprobación falló
   plan?: PlanVuelo     // el plan de vuelo con que empezó (plan-vuelo.ts): quién, cuánto tarda, cuánto cuesta, cómo se comprueba
+  esfuerzo?: NivelEsfuerzo   // el nivel de esfuerzo con que empezó (esfuerzo/niveles.ts): con él, Auto aprende qué nivel basta
   contraste?: Contraste   // ese plan frente a lo que pasó, al acabar su primer encargo
   apartada?: true   // uno de varios futuros que Esme paró porque otro ya pasó la comprobación (futuros.ts)
 }
@@ -157,7 +159,8 @@ type Registro = {
 
 /** Las opciones que son del Taller: «Relevo» (la conversación), «Proveedor» (quién trabaja) y «Elección de modelo» (la
  *  escalera). El motor no las conoce. */
-const DEL_TALLER: ReadonlySet<string> = new Set([OPCION_RELEVO.id, OPCION_PROVEEDOR.id, OPCION_ESCALERA.id])
+// `memoria` (esfuerzo/niveles.ts) la usa el Taller al heredar; `esfuerzo` y `razonamiento` sí viajan: el motor los traduce.
+const DEL_TALLER: ReadonlySet<string> = new Set([OPCION_RELEVO.id, OPCION_PROVEEDOR.id, OPCION_ESCALERA.id, 'memoria'])
 /** La configuración que viaja al motor: sin las opciones del Taller. */
 const sinRelevo = (config: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(config).filter(([k]) => !DEL_TALLER.has(k)))
 /** Los proveedores que se miran como mucho al buscar quién haga el turno. */
@@ -315,6 +318,7 @@ export class Taller {
       r.usoEscrito = escritoDe(t.uso)
       // tras reiniciar, la sesión que se reabra debe pedir el modelo, el modo y la mochila que la tarea usaba, no los de la config del motor
       r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales' || o.id === 'mochila' || DEL_TALLER.has(o.id)).map((o) => [o.id, o.actual]))
+      if (t.esfuerzo) r.config.esfuerzo = t.esfuerzo   // el nivel con que se pidió sigue mandando el razonamiento
       // el testigo de un relevo que no llegó a aplicarse antes de cerrar la app: sigue esperando en disco (B-14)
       try { r.parcheInicial = readFileSync(this.archivoTestigo(t.id), 'utf8') } catch { /* no heredó trabajo, o ya lo aplicó */ }
       this.registros.set(t.id, r)
@@ -348,7 +352,7 @@ export class Taller {
       estado: 'preparando', copia: null, inicio: this.ahora(), turnos: 0, herramientas: 0, cambios: null,
       uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null, actividad: new Array(CUBOS).fill(0), actividadMs: 0, opciones: [], modelo: null,
       acceso: p.acceso ?? 'ediciones', ...(p.objetivo ? { objetivo: p.objetivo } : {}), ...(p.origen ? { origen: p.origen } : {}), ...(p.relevoDe ? { relevoDe: p.relevoDe } : {}),
-      ...(p.plan ? { plan: p.plan } : {}),
+      ...(p.plan ? { plan: p.plan } : {}), ...(nivelValido(p.config?.esfuerzo) ? { esfuerzo: p.config.esfuerzo } : {}),
       esquema: ESQUEMA_TAREAS }
     const etiquetas = normalizarEtiquetas(p.etiquetas)
     if (etiquetas.length) tarea.etiquetas = etiquetas
@@ -1190,6 +1194,13 @@ export class Taller {
     }
   }
 
+  /** Lo que la mente sabe del encargo, en la medida que pide su nivel de esfuerzo (esfuerzo/niveles.ts): Rápido pide
+   *  menos, A fondo y Máximo más, y una memoria de 0 no pide nada. Sin nivel, lo de siempre. */
+  private heredarCon(r: Registro, consulta: string) {
+    const presupuesto = presupuestoMemoria(memoriaDeConfig(r.config))
+    return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, presupuesto ? { presupuesto } : {})
+  }
+
   /** Varios futuros (futuros.ts): el mismo encargo a varias IAs a la vez, cada una en su copia y con la arena
    *  `futuros:<id>`. Con `pararAlComprobar`, la primera que pasa la comprobación para a las demás. */
   futuros(p: { texto: string; carpeta: string | null; candidatos: { motor: MotorElegido; config?: Record<string, string> }[]; acceso?: Acceso; pararAlComprobar?: boolean }): { arena: string; tareas: Tarea[] } {
@@ -1472,7 +1483,7 @@ export class Taller {
       // Solo el primero: en los turnos siguientes el motor ya lo tiene en su conversación (o la reanudación se lo da).
       let mensaje = texto
       if (!yaHablo) {
-        const h = await heredar(this.mente(), texto)
+        const h = await this.heredarCon(r, texto)
         if (h) {
           this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
           mensaje = bloqueHerencia(h) + texto
@@ -1484,7 +1495,7 @@ export class Taller {
         if (adondeSeLleva(t.copia)) mensaje = NOTA_COPIA + mensaje
       } else if (reanudacion) {
         // la memoria del encargo también se perdió con la conversación: se vuelve a heredar, como en el primer turno
-        const h = await heredar(this.mente(), t.texto)
+        const h = await this.heredarCon(r, t.texto)
         if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
         mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? NOTA_COPIA : '') + reanudacion + texto
       }

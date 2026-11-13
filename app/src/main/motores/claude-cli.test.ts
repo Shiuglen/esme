@@ -177,6 +177,24 @@ describe('Claude Code tal cual', () => {
     s.cerrar()
   })
 
+  it('el esfuerzo de la tarea llega como --effort; cambiarlo reabre la conversación con el nuevo, y Normal no pasa ninguno', async () => {
+    const f = falso(turnoConBash)
+    const s = await abrirSesionClaudeCli({ ...base, config: { esfuerzo: 'a-fondo' }, lanzar: f.lanzar, alEvento: () => {}, alPedirPermiso: async () => 'si' })
+    await s.preguntar('uno')
+    expect(f.lanzados[0]).toEqual(expect.arrayContaining(['--effort', 'xhigh']))
+    await s.configurar('razonamiento', 'max')
+    await s.preguntar('dos')
+    expect(f.lanzados).toHaveLength(2)
+    expect(f.lanzados[1]).toEqual(expect.arrayContaining(['--effort', 'max', '--resume', 'ses-1']))
+    await s.configurar('razonamiento', 'provider-default'); await s.configurar('esfuerzo', 'normal')
+    await s.preguntar('tres')
+    expect(f.lanzados).toHaveLength(3)
+    expect(f.lanzados[2]).not.toContain('--effort')
+    await s.preguntar('cuatro')
+    expect(f.lanzados).toHaveLength(3)   // sin cambios, el mismo proceso
+    s.cerrar()
+  })
+
   it('la mochila justa: Claude se abre con la mente de Esme y las herramientas de trabajo, y nada más de la cuenta ni del binario', async () => {
     // Medido en el portátil de operador: docs/resultados/2026-11-12-mochila.md y 2026-11-12-herramientas-justas.md.
     // Los ajustes, los ganchos y el CLAUDE.md de la persona se quedan.
