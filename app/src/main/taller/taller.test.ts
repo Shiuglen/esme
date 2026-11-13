@@ -2821,3 +2821,58 @@ describe('el plan de vuelo: la tarea lo lleva y, al acabar, lo contrasta con lo 
     expect(tl.adjuntarPlan('nohay00', plan('x'))).toBe(false)
   })
 })
+
+describe('varios futuros: el mismo encargo a varias IAs a la vez, y te quedas con la que pasa', () => {
+  const A: MotorElegido = { id: 'a', nombre: 'A', comando: 'motor-a', args: ['acp'] }
+  const B: MotorElegido = { id: 'b', nombre: 'B', comando: 'motor-b', args: ['acp'] }
+  // A arregla y pasa npm test; B falla la suya o, con `colgada`, trabaja hasta que la paran
+  const guion = (o: { colgada?: boolean } = {}) => vi.fn<AbrirSesion>(async (s) => {
+    const esA = [s.comando, ...s.args].join(' ').includes('motor-a')
+    let soltar: ((x: string) => void) | null = null
+    return { cerrar: vi.fn(), configurar: vi.fn(async () => {}), cancelar: vi.fn(async () => { soltar?.('cancelled') }),
+      preguntar: async () => {
+        if (!esA && o.colgada) return new Promise<string>((r) => { soltar = r })
+        s.alEvento({ tipo: 'herramienta', id: 'e', clase: 'edit', rutas: ['src/a.ts'], estado: 'completed' })
+        s.alEvento({ tipo: 'herramienta', id: 'p', clase: 'execute', titulo: 'npm test', orden: 'npm test', estado: 'in_progress' })
+        s.alEvento({ tipo: 'herramienta', id: 'p', clase: 'execute', estado: esA ? 'completed' : 'failed' })
+        s.alEvento({ tipo: 'texto', texto: 'Hecho.' })
+        return 'end_turn'
+      } } satisfies SesionMotor
+  })
+  const conCambios = () => {
+    const { ops } = copiasFalsas()
+    ops.cambios = vi.fn(async () => ({ ficheros: 1, mas: 3, menos: 1, lista: [{ ruta: 'src/a.ts', mas: 3, menos: 1, binario: false }] }))
+    return ops
+  }
+  const veredictosEn = async () => (await readFile(join(dir, 'veredictos.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l))
+
+  it('arriba la que pasó; al quedarte con ella se aplica y la otra se descarta como un «no» a su IA', async () => {
+    const tl = crear(guion(), conCambios())
+    const { arena, tareas } = tl.futuros({ texto: 'Arregla el login', carpeta: '/proyecto', candidatos: [{ motor: A }, { motor: B }] })
+    expect(arena).toMatch(/^futuros:/)
+    expect(tareas.map((x) => x.arena)).toEqual([arena, arena])
+    for (const x of tareas) await turnos(x.id, 1)
+    const f = tl.estadoFuturos(arena)
+    expect(f.arriba).toBe(tareas[0].id)
+    expect(f.futuros.map((x) => x.escalon)).toEqual(['comprobada', 'falla'])
+    expect(await tl.quedarseCon(arena, tareas[1].id + 'x')).toMatchObject({ ok: false })
+    expect(await tl.quedarseCon(arena, tareas[0].id)).toEqual({ ok: true, aplicada: true, ficheros: 1, descartadas: 1 })
+    expect(tl.lista().map((x) => x.id)).toEqual([tareas[0].id])
+    expect(await veredictosEn()).toMatchObject([{ motor: 'a', exito: true }, { motor: 'b', exito: false }])
+    expect((await veredictosEn())[1].retirado).toBeUndefined()
+  })
+  it('con pararAlComprobar, la que pasa para a las demás, y descartarlas no culpa a su IA', async () => {
+    const tl = crear(guion({ colgada: true }), conCambios())
+    const { arena, tareas } = tl.futuros({ texto: 'Arregla el login', carpeta: '/proyecto', candidatos: [{ motor: A }, { motor: B }], pararAlComprobar: true })
+    await turnos(tareas[0].id, 1)
+    await esperar(tareas[1].id, 'parada')
+    expect(tl.lista().find((x) => x.id === tareas[1].id)?.apartada).toBe(true)
+    expect(tl.estadoFuturos(arena).frase).toContain('Esme paró la otra')
+    expect(await tl.quedarseCon(arena, tareas[0].id)).toMatchObject({ ok: true, descartadas: 1 })
+    const vs = await veredictosEn()
+    expect(vs.filter((v) => v.motor === 'b').every((v) => v.retirado === true)).toBe(true)
+  })
+  it('hacen falta al menos dos', () => {
+    expect(() => crear(guion()).futuros({ texto: 'x', carpeta: null, candidatos: [{ motor: A }] })).toThrow('al menos dos')
+  })
+})

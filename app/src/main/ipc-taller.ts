@@ -21,6 +21,7 @@ import { anotarConsumo, catalogoProveedores, precioDe } from './ipc-proveedores'
 import { curvaCosteDe } from './taller/curva-coste'
 import { comoComprobar } from './taller/comprobable'
 import { planDeVuelo, type PlanVuelo } from './taller/plan-vuelo'
+import { elegirFuturos, planFuturos, MAX_FUTUROS, MIN_FUTUROS, type CandidatoFuturo, type MotorParaFuturos, type PlanFuturos } from './taller/futuros'
 import { SUSCRIPCION } from './taller/suscripcion'
 import { randomUUID } from 'node:crypto'
 import { makeModel, PROVIDERS, type ProviderId } from './providers'
@@ -250,6 +251,46 @@ export async function planear(p: { texto: string; carpeta: string | null; motor?
   planesRecientes.set(plan.id, { plan, texto: p.texto, carpeta: p.carpeta, ...(p.config ? { config: p.config } : {}) })
   for (const k of planesRecientes.keys()) { if (planesRecientes.size <= MAX_PLANES) break; planesRecientes.delete(k) }
   return plan
+}
+// Varios futuros (taller/futuros.ts): tus IAs usables en el orden en que Esme las elegiría (lo pagado con sitio, luego la
+// que más acierta), como el relevo, y de ahí uno por proveedor. Sin abrir otro proceso de ninguna para saber sus modelos.
+async function motoresParaFuturos(): Promise<MotorParaFuturos[]> {
+  const todos = await motoresTaller(), ahora = Date.now()
+  const porMotor = taller ? (await taller.curva()).porMotor : []
+  const porId = new Map(todos.map((m) => [m.id, m]))
+  const plan = await planesDe(todos.filter((m) => m.instalado).map((m) => m.id), ahora)
+  const ids = ordenarPorPlan(ordenarMotoresPorHistorial(todos.map((m) => m.id), porMotor), plan, ahora)
+    .filter((id) => { const m = porId.get(id)!; return m.instalado && m.cumplimiento !== 'requiere-aprobacion' && cuentaUtil(id) })
+  return Promise.all(ids.map(async (id) => ({ id, nombre: porId.get(id)!.nombre, opcionModelo: (await opcionesDe(id, { sondear: false })).find((o) => o.id === 'model') })))
+}
+const SIN_FUTUROS = 'Para varios futuros hacen falta dos IAs de proveedores distintos, o uno con varios modelos. Conecta otra en Tus conexiones.'
+/** Quién va a cada futuro y lo que costará el conjunto. `motores`: los que elegiste tú (2 o 3 distintos, cada uno con su
+ *  modelo de siempre); sin ellos, los elige Esme. */
+async function prepararFuturos(p: { texto: string; carpeta: string | null; n?: number; motores?: string[] }): Promise<{ candidatos: CandidatoFuturo[]; planes: PlanVuelo[]; plan: PlanFuturos } | { error: string }> {
+  if (!taller) return { error: 'Las tareas aún se están cargando.' }
+  const t = taller
+  const usables = await motoresParaFuturos()
+  const candidatos = p.motores
+    ? p.motores.map((id) => usables.find((m) => m.id === id)).filter((m): m is MotorParaFuturos => !!m)
+      .map((m): CandidatoFuturo => ({ motor: m.id, motorNombre: m.nombre, proveedor: proveedorDe(m.id).id, modelo: null, modeloId: null, porque: 'La elegiste tú.' }))
+    : elegirFuturos(usables, p.n ?? MAX_FUTUROS)
+  if (p.motores && candidatos.length < p.motores.length) return { error: 'Alguna de las IAs que elegiste no está lista ahora.' }
+  if (candidatos.length < MIN_FUTUROS) return { error: SIN_FUTUROS }
+  const [comprobar, resultados] = await Promise.all([p.carpeta ? comoComprobar(p.carpeta).catch(() => null) : Promise.resolve(null), t.resultados()])
+  const planes = candidatos.map((c) => planDeVuelo({ id: randomUUID(), ahora: Date.now(), texto: p.texto, motor: { id: c.motor, nombre: c.motorNombre }, porqueMotor: c.porque,
+    config: { ...(c.modeloId ? { model: c.modeloId } : {}), escalera: 'fija' }, opcionModelo: usables.find((m) => m.id === c.motor)?.opcionModelo, comprobar,
+    historial: t.historialEscalera(), resultados, precio: precioDeTarea }))
+  return { candidatos, planes, plan: planFuturos(planes, resultados) }
+}
+const ARENA_FUTUROS = /^futuros:[a-z0-9]{6,16}$/
+const futurosValidos = (p: unknown): p is { texto: string; carpeta: string | null; n?: number; motores?: string[]; pararAlComprobar?: boolean; acceso?: unknown } => {
+  if (!p || typeof p !== 'object') return false
+  const x = p as { texto?: unknown; carpeta?: unknown; n?: unknown; motores?: unknown; pararAlComprobar?: unknown }
+  return textoValido(x.texto) && (x.carpeta === null || (typeof x.carpeta === 'string' && x.carpeta.length > 0))
+    && (x.n === undefined || (typeof x.n === 'number' && Number.isInteger(x.n) && x.n >= MIN_FUTUROS && x.n <= MAX_FUTUROS))
+    && (x.motores === undefined || (Array.isArray(x.motores) && x.motores.length >= MIN_FUTUROS && x.motores.length <= MAX_FUTUROS
+      && x.motores.every((m) => typeof m === 'string' && MOTOR.test(m)) && new Set(x.motores).size === x.motores.length))
+    && (x.pararAlComprobar === undefined || typeof x.pararAlComprobar === 'boolean')
 }
 /** Una tarea que empezó sin plan lo recibe en segundo plano, si llega antes de que acabe su primer turno. Nunca la frena. */
 function planearDespues(id: string, p: Parameters<typeof planear>[0]) {
@@ -627,6 +668,34 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
       const plan = await planear({ texto: p.texto, carpeta: typeof p.carpeta === 'string' ? p.carpeta : null, ...(typeof p.motor === 'string' ? { motor: p.motor } : {}), ...(config ? { config } : {}) })
       return 'error' in plan ? { ok: false, error: plan.error } : { ok: true, plan }
     } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  // Varios futuros: antes, quién iría y lo que costaría el conjunto; luego, lanzarlos, ver cómo van y quedarse con uno.
+  ipcMain.handle('taller:planFuturos', async (_e, p: unknown) => {
+    if (!futurosValidos(p)) return entrada
+    try {
+      const r = await prepararFuturos(p)
+      return 'error' in r ? { ok: false, error: r.error } : { ok: true, candidatos: r.candidatos, planes: r.planes, plan: r.plan }
+    } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  ipcMain.handle('taller:futuros', async (_e, p: unknown) => {
+    if (!futurosValidos(p)) return entrada
+    try {
+      const r = await prepararFuturos(p)
+      if ('error' in r) return { ok: false, error: r.error }
+      const candidatos: { motor: MotorElegido; config?: Record<string, string> }[] = []
+      for (const c of r.candidatos) {
+        const m = await elegirMotor(c.motor)
+        if ('error' in m) return { ok: false, error: m.error }
+        candidatos.push({ motor: m, ...(c.modeloId ? { config: { model: c.modeloId } } : {}) })
+      }
+      const { arena, tareas } = t.futuros({ texto: p.texto, carpeta: p.carpeta, candidatos, ...(accesoValido(p.acceso) ? { acceso: p.acceso } : {}), ...(p.pararAlComprobar ? { pararAlComprobar: true } : {}) })
+      return { ok: true, arena, tareas, candidatos: r.candidatos, plan: r.plan }
+    } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  ipcMain.handle('taller:futurosEstado', (_e, arena: unknown) => (typeof arena === 'string' && ARENA_FUTUROS.test(arena) ? t.estadoFuturos(arena, precioDeTarea) : null))
+  ipcMain.handle('taller:quedarseCon', async (_e, arena: unknown, id: unknown) => {
+    if (typeof arena !== 'string' || !ARENA_FUTUROS.test(arena) || !idValido(id)) return entrada
+    try { return await t.quedarseCon(arena, id) } catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:curvaCoste', async () => curvaCosteDe(await t.resultados(), { ahora: Date.now(), precio: (motor, modelo) => precioDe(motor, modelo ?? '') }))
   ipcMain.handle('taller:responder', (_e, id: unknown, opcion: unknown) => {
