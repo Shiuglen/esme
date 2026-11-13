@@ -6,6 +6,8 @@
 //
 // Con esto, lo temporal se reintenta solo y lo que necesita al creador (entrar en la cuenta) no se
 // reintenta: reintentar lo que no se va a arreglar sólo hace esperar.
+import { vueltaDeCorte, type Lectura } from '../conexiones/ventanas'
+
 /** Fallos de red o del proveedor que vuelven solos: la red se cae un rato y vuelve. */
 export function esTemporal(motivo: string): boolean {
   return /econnrefused|econnreset|epipe|eai_again|enotfound|eai_noname|etimedout|getaddrinfo|socket hang ?up|fetch failed|network|timeout|timed ?out|\b50[234]\b|bad gateway|gateway time-?out|overloaded|\b529\b/i.test(motivo)
@@ -32,7 +34,7 @@ export function necesitaSesion(motivo: string): boolean {
  *  propio y una clave de OpenRouter mala, la tarea moría como «fallo de calidad» del modelo y nadie decía «revisa tu
  *  clave». La arregla el creador; mientras, otro de sus motores puede seguir. «User not found» es el 401 de OpenRouter. */
 export function claveRechazada(motivo: string): boolean {
-  return /no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked)|\b401\b|user not found/i.test(motivo)
+  return /no auth credentials|incorrect api key|api key not valid|invalid[ _-]?(x-)?api[ _-]?key|api key (is )?(invalid|expired|revoked|missing|not (set|configured|found))|missing api[ _-]?key|\b401\b|user not found/i.test(motivo)
 }
 
 /** La cuenta del motor se quedó sin uso (lo gratis, los créditos o el saldo). No es el tropiezo de un modelo: es la
@@ -50,6 +52,14 @@ export function cuotaAgotada(motivo: string): boolean {
 /** Las horas que un motor sin salida (cuota agotada o sin sesión) queda fuera del relevo: lo gratis suele volver al día,
  *  y la cuenta, cuando entras. Una sola constante: el relevo (taller.ts) y la vista (noListos, en el renderer) usan la misma. */
 export const SIN_SALIDA_MS = 6 * 3600_000
+
+/** Hasta cuándo queda fuera un motor que se quedó sin salida en la tarea `t`: un corte por cuota, hasta que vuelva la
+ *  ventana que lo causó si su programa lo dijo al cortar (conexiones/ventanas.ts); lo demás (la sesión, la clave), el
+ *  supuesto. Lo usan el relevo (taller.ts) y el encargo sin elegir (preferido.ts). */
+export function fueraHasta(t: { error?: string; inicio?: number; fin?: number }, lectura: Lectura | undefined): number {
+  const fin = t.fin ?? t.inicio ?? 0
+  return t.error && cuotaAgotada(t.error) ? vueltaDeCorte(fin, lectura, SIN_SALIDA_MS) : fin + SIN_SALIDA_MS
+}
 
 /** El límite de ritmo: demasiadas peticiones a la vez (los modelos gratis aceptan pocas). Se arregla con otro modelo o
  *  esperando; no es la cuenta agotada. Incluye el «Quota exceeded» a secas de Gemini, que es por minuto (vuelta 13). */
@@ -72,10 +82,23 @@ export function sinSalidaEnTexto(texto: string | undefined): string | null {
   return motorSinSalida(t) ? t : null
 }
 
+/** El turno acabó después de que le dijeras que no a algo: la tarea no terminó (no es «lista») y no es culpa del motor. */
+export function denegadoPorTi(motivo: string): boolean {
+  return /^no terminó: le dijiste que no/i.test(motivo)
+}
+
+/** Lo que dice una tarea que no terminó porque le negaste permisos: a qué, y que puedes contestarle para que siga. */
+export function noTermino(denegados: readonly string[]): string {
+  const mas = denegados.length > 1 ? ` y a ${denegados.length - 1} más` : ''
+  // el permiso puede llevar al lado lo que el modelo dice que hace: aquí basta la orden
+  const orden = denegados[0].split(' · el modelo dice')[0]
+  return `No terminó: le dijiste que no a «${orden}»${mas}. Contéstale para que siga, o revisa lo que hizo.`
+}
+
 /** ¿Dice este error algo de la CALIDAD del motor o del modelo? Lo temporal (la red, la saturación), la sesión que se cae,
  *  el límite de ritmo y lo que pide al creador (entrar, la cuota) tienen cada uno su arreglo —reintentar, reabrir, otro
  *  modelo, entrar, esperar o relevar—; contarlos como fallo castigaría para siempre a un buen motor por un mal rato. Lo
- *  demás —se negó, se cayó sin decidir («Internal error»), murió— sí cuenta. Lo usan el relevo, Automático y la vista. */
+ *  demás —se negó, se cayó sin decidir («Internal error»), murió— sí cuenta. Lo que no terminó porque le dijiste que no, no. Lo usan el relevo, Automático y la vista. */
 export function cuentaComoFallo(motivo: string): boolean {
-  return !(esTemporal(motivo) || sesionMuerta(motivo) || limiteDeRitmo(motivo) || motorSinSalida(motivo))
+  return !(esTemporal(motivo) || sesionMuerta(motivo) || limiteDeRitmo(motivo) || motorSinSalida(motivo) || denegadoPorTi(motivo))
 }

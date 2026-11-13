@@ -1,6 +1,6 @@
 // En Oficio, Ctrl+, y la paleta («Ir a › Ajustes») no hacían nada: hablaban en los lugares de la interfaz clásica.
 import { describe, expect, it } from 'vitest'
-import { destinoEnOficio, lugaresEnOficio, seccionAlAbrir } from './ir-oficio'
+import { conEquipo, destinoEnOficio, lugaresEnOficio, seccionAlAbrir } from './ir-oficio'
 
 const conMemoria = [{ id: 'hoy' }, { id: 'mente', vista: 'esme.memoria' }, { id: 'escritos', vista: 'esme.tareas' }]
 
@@ -38,5 +38,21 @@ describe('abrir una tarea desde Oficio', () => {
   })
   it('si luego se abre otra tarea, vuelve a ser su documento', () => {
     expect(seccionAlAbrir('t2', 't1')).toBe('__doc')
+  })
+})
+
+// En el Taller, la columna del equipo repetía los motores que el Taller ya enseña arriba y le quitaba 300 px.
+describe('la columna del equipo', () => {
+  it('se aparta en el Taller, que ya enseña sus motores', () => {
+    expect(conEquipo('__tarea')).toBe(false)
+  })
+  // P0-1 (operador, 9-nov): Inicio es la caja en el centro y la conversación se lee en el centro; el proveedor va junto a la caja
+  it('se aparta en Inicio y en la conversación abierta, que necesitan el centro', () => {
+    expect(conEquipo('hoy')).toBe(false)
+    expect(conEquipo('__doc')).toBe(false)
+  })
+  it('se queda en las secciones de la plantilla', () => {
+    expect(conEquipo('revisiones')).toBe(true)
+    expect(conEquipo('__tienda')).toBe(true)
   })
 })

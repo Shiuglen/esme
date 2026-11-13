@@ -12,9 +12,10 @@ import { registerMente } from './mente/ipc'
 import { navegador } from './navegador/ventana'
 import { servirNavegador } from './navegador/servidor'
 import { registerPrueba, registroDeLaPrueba } from './ipc-prueba'
-import { alLanzar, aprenderEquipo, cerrar as cerrarTaller, pendienteTaller, registerTaller, agentesParaConversar } from './ipc-taller'
+import { alLanzar, aprenderEquipo, cerrar as cerrarTaller, pendienteTaller, registerTaller, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos } from './ipc-taller'
 import { alCerrarVentana, guardarPreferencia, leerPreferencia, resumenBandeja, type PreferenciaCierre } from './segundo-plano'
 import { registerProveedores } from './ipc-proveedores'
+import { registerConexiones } from './ipc-conexiones'
 import { keys } from './keys'
 import { anotarEstado, guardarClave, idDeProveedorConClave, leerEstados, probarClave } from './claves-proveedor'
 import { crearTokenMente } from './token-mente'
@@ -182,15 +183,24 @@ function registerIpc() {
   })
   // las IAs con clave y, detrás, tus agentes instalados (hablan por tu suscripción o tu sesión)
   // hasKey solo si la clave se puede leer: una cifrada con otro llavero (otro escritorio, otro equipo) no sirve para nada
-  ipcMain.handle('providers:list', async () => {
+  const estadoDeClaves = () => {
     const estados = leerEstados(ficheroEstadoClaves())
-    return [...PROVIDERS.map((p) => {
+    return PROVIDERS.map((p) => {
       const guardada = p.needsKey && keys.has(p.id)
       const legible = guardada && !!keys.get(p.id)
       const estado = estados[p.id]
-      const clave = !guardada ? null : !legible ? 'ilegible' : estado?.estado === 'valida' ? 'comprobada' : estado?.estado === 'rechazada' ? 'rechazada' : 'sin-comprobar'
+      const clave = !guardada ? null : !legible ? 'ilegible' as const : estado?.estado === 'valida' ? 'comprobada' as const : estado?.estado === 'rechazada' ? 'rechazada' as const : 'sin-comprobar' as const
       return { ...p, hasKey: !p.needsKey || legible, clave, claveCuando: legible ? estado?.cuando : undefined }
-    }), ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))]
+    })
+  }
+  ipcMain.handle('providers:list', async () => [...estadoDeClaves(), ...cerebrosDeAgentes(await agentesParaConversar().catch(() => []))])
+  // el panel de conexiones: una tarjeta por proveedor con lo que tienes conectado, cómo está y lo que queda de tu plan
+  registerConexiones({
+    motores: motoresParaConexiones,
+    claves: () => estadoDeClaves().filter((p) => !p.local && p.needsKey).map((p) => ({ id: p.id, nombre: p.label.replace(/\s*\(.*\)$/, ''), guardada: p.clave !== null, estado: p.clave })),
+    tareas: () => tallerParaProyectos.taller()?.lista() ?? [],
+    sesionClaude: sesionDeClaude,
+    clave: (id) => keys.get(id),
   })
   ipcMain.handle('models:list', async (_e, id: ProviderId | `acp:${string}`) => {
     if (esAgente(id)) return { ok: true, models: ['el de tu sesión'] }

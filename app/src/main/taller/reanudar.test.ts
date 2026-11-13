@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contextoDeReanudacion, turnosDe } from './reanudar'
+import { contextoDeReanudacion, ficherosDe, turnosDe } from './reanudar'
 import type { EventoGuardado } from './taller'
 
 const ev = (...e: EventoGuardado[]) => e
@@ -65,5 +65,74 @@ describe('contextoDeReanudacion: el motor nuevo no empieza a ciegas (B-06, B-61)
   it('sin turnos guardados, al menos el encargo', () => {
     const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos: [] })
     expect(c).toContain('Arregla el reloj')
+  })
+})
+
+describe('ficherosDe: el mapa que la conversación nueva no tiene', () => {
+  const eventos = ev(
+    { tipo: 'usuario', texto: 'Arregla el reloj' },
+    { tipo: 'herramienta', id: 'h1', titulo: 'Read', rutas: ['/copias/t1/src/reloj.ts'] },
+    { tipo: 'herramienta', id: 'h1', estado: 'completed' },
+    { tipo: 'herramienta', id: 'h2', titulo: 'Edit', rutas: ['/copias/t1/src/portada.tsx'] },
+    { tipo: 'herramienta', id: 'h3', titulo: 'Read', rutas: ['/copias/t1/src/reloj.ts'] },
+    { tipo: 'herramienta', id: 'h4', titulo: 'Read', rutas: ['/etc/hosts'] },
+  )
+  it('los últimos primero, una vez cada uno y dichos desde la carpeta de la tarea', () => {
+    expect(ficherosDe(eventos, '/copias/t1')).toEqual(['/etc/hosts', 'src/reloj.ts', 'src/portada.tsx'])
+    expect(ficherosDe(eventos, '/copias/t1/')).toEqual(['/etc/hosts', 'src/reloj.ts', 'src/portada.tsx'])
+  })
+  it('sin carpeta los deja como vinieron, y no pasa de veinte', () => {
+    expect(ficherosDe(eventos)[1]).toBe('/copias/t1/src/reloj.ts')
+    const muchos = Array.from({ length: 30 }, (_, i): EventoGuardado => ({ tipo: 'herramienta', id: `h${i}`, rutas: [`/c/f${i}.ts`] }))
+    const f = ficherosDe(muchos, '/c')
+    expect(f).toHaveLength(20)
+    expect(f[0]).toBe('f29.ts')
+  })
+  it('una carpeta que solo se parece no recorta la ruta', () => {
+    expect(ficherosDe(ev({ tipo: 'herramienta', id: 'h', rutas: ['/copias/t10/a.ts'] }), '/copias/t1')).toEqual(['/copias/t10/a.ts'])
+  })
+})
+
+describe('contextoDeReanudacion: el relevo por contexto y los ficheros', () => {
+  const eventos = ev(
+    { tipo: 'usuario', texto: 'Arregla el reloj' },
+    { tipo: 'herramienta', id: 'h1', titulo: 'Edit', rutas: ['/copias/t1/src/reloj.ts'] },
+    { tipo: 'texto', texto: 'Listo.' }, { tipo: 'fin', motivo: 'end_turn', ms: 10 },
+  )
+  it('en un relevo no dice que la conversación se cerró: dice que Esme abrió otra, y por qué', () => {
+    const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos, relevo: true, raiz: '/copias/t1' })
+    expect(c).toContain('[Sigues una tarea en una conversación nueva]')
+    expect(c).toContain('ya pesaba mucho')
+    expect(c).not.toContain('se cerró')
+    expect(c).toContain('git status')
+    expect(c).toContain('Los ficheros que leíste o tocaste, los últimos primero: src/reloj.ts')
+    expect(c.endsWith('[Lo que te piden ahora:]\n\n')).toBe(true)
+  })
+  it('si hasta aquí la llevó otro proveedor, la nota lo dice y habla de él en tercera persona: quien lee no lo hizo', () => {
+    const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos: [...eventos, { tipo: 'usuario', texto: 'Ahora en verde' }, { tipo: 'texto', texto: 'Hecho.' }], relevo: false, raiz: '/copias/t1', de: 'Claude · tu suscripción' })
+    expect(c).toContain('[Sigues una tarea que empezó otro modelo]')
+    expect(c).toContain('Hasta aquí la llevó Claude · tu suscripción: a su plan no le quedaba sitio para este turno y Esme te la pasa.')
+    expect(c).toContain('Lo que ya cambió sigue en esta carpeta')
+    expect(c).toContain('Los ficheros que leyó o tocó, los últimos primero: src/reloj.ts')
+    expect(c).toContain('— Turno 2. Le pidieron: Ahora en verde\n  Respondió: Hecho.')
+    expect(c).not.toMatch(/Respondiste|Te pidieron|cambiaste|leíste|ya pesaba mucho/)
+    expect(c.endsWith('[Lo que te piden ahora:]\n\n')).toBe(true)
+  })
+  it('si la llevó un modelo más ligero y su comprobación falló, la nota lo dice así, no como un plan sin sitio', () => {
+    const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos, raiz: '/copias/t1', de: 'Haiku', subida: true })
+    expect(c).toContain('[Sigues una tarea que empezó otro modelo]')
+    expect(c).toContain('Hasta aquí la llevó Haiku, un modelo más ligero, y su comprobación falló: Esme te la pasa en una conversación nueva.')
+    expect(c).not.toContain('a su plan no le quedaba sitio')
+    expect(c).toContain('Lo que ya cambió sigue en esta carpeta')
+    expect(c).toContain('Los ficheros que leyó o tocó')
+  })
+  it('al retomar tras una caída sigue diciendo que se cerró, y también lleva los ficheros', () => {
+    const c = contextoDeReanudacion({ encargo: 'Arregla el reloj', eventos, raiz: '/copias/t1' })
+    expect(c).toContain('[Retomas una tarea que ya estaba en marcha]')
+    expect(c).toContain('La conversación anterior se cerró y no la tienes')
+    expect(c).toContain('src/reloj.ts')
+  })
+  it('sin ficheros no deja la línea vacía', () => {
+    expect(contextoDeReanudacion({ encargo: 'x', eventos: ev({ tipo: 'usuario', texto: 'x' }) })).not.toContain('Los ficheros')
   })
 })

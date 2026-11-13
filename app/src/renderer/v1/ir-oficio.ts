@@ -31,3 +31,7 @@ export function lugaresEnOficio(secciones: readonly Pick<Seccion, 'id' | 'vista'
 export function seccionAlAbrir(id: string, paraElTaller: string | null): '__doc' | '__tarea' {
   return paraElTaller === id ? '__tarea' : '__doc'
 }
+
+/** Si se ve la columna del equipo. En el Taller no: ya enseña sus motores arriba y necesita el ancho. En Inicio y en la
+ *  conversación abierta tampoco (P0-1): la caja y la conversación van en el centro, y el proveedor va junto a la caja. */
+export const conEquipo = (seccion: string): boolean => seccion !== '__tarea' && seccion !== 'hoy' && seccion !== '__doc'
