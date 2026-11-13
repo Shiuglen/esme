@@ -30,7 +30,9 @@ const FRASES: Record<Gesto, { sobrias: Frase[]; humor: Frase[] }> = {
     humor: [(c) => `Con ${n(c.enMarcha, 'cosa', 'cosas')} entre manos. Cabe una más.`, (c) => `${c.enMarcha === 1 ? 'Una tarea' : `${c.enMarcha} tareas`} en marcha. Sin prisa, sin pausa.`],
   },
   asoma: {
-    sobrias: [(c) => `Hay ${n(c.teNecesita, 'decisión', 'decisiones')} esperándote.`, (c) => `${c.teNecesita === 1 ? 'Una tarea no sigue' : `${c.teNecesita} tareas no siguen`} sin ti.`],
+    // lo que cuenta son decisiones (un permiso, un fallo, algo por revisar): no todas están paradas esperándote, y con Esme
+    // sin ti lo demás sigue aunque cierres. Decir «N tareas no siguen sin ti» era falso (13-nov)
+    sobrias: [(c) => `Hay ${n(c.teNecesita, 'decisión', 'decisiones')} esperándote.`, (c) => `${c.teNecesita === 1 ? 'Una cosa espera' : `${c.teNecesita} cosas esperan`} que decidas.`],
     humor: [(c) => `Psst: ${c.teNecesita} ${c.teNecesita === 1 ? 'cosa espera' : 'cosas esperan'} tu sí.`],
   },
   celebra: {
