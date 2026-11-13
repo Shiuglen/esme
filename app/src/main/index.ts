@@ -41,6 +41,7 @@ import { AGENTES, conectar as conectarMente, desconectar as desconectarMente, es
 import { listModels, PROVIDERS, type ProviderId } from './providers'
 import { enchufe } from './enchufe/instancia'
 import { registerEnchufe } from './ipc-enchufe'
+import { cerrarPuerta, registerPuerta } from './puerta/ipc'
 import { cerebrosDeAgentes, esAgente } from './router/cerebro'
 import { rutasDe } from './rutas'
 import { carpetaDatosDe, EDICIONES, edicionDe } from './edicion'
@@ -355,6 +356,8 @@ function registerIpc() {
   // la puerta de la mente: el renderer pide por IPC y el proceso principal habla con el cerebro (Python)
   registerMente({ brainInfo: () => brain.info, emitir: (evento) => win?.webContents.send('mente:evento', evento) })
   registerTaller({ brainInfo: () => brain.info })
+  // la puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (solo escucha si la persona la enciende)
+  registerPuerta({ puertoDeSerie: EDICION.puertoMente + 10 })
   registerFondo()
   registerProyectos()
   registerLienzos()
@@ -433,6 +436,7 @@ app.on('window-all-closed', () => {})
 // macOS: pulsar el icono del Dock con Esme junto al reloj abre la ventana
 app.on('activate', () => mostrar())
 app.on('will-quit', () => {
+  void cerrarPuerta()
   lanzador?.cerrar(); void cerrarHerramientas(); void cierraModulos(); cerrarTaller(porCierre); brain.stop(); ptyHost?.kill()
   mantenerDespierto(false)
 })

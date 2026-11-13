@@ -84,6 +84,15 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('investigar:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('investigar:ajustar', c),
     onProgreso: (fn: (p: unknown) => void) => on('investigar:progreso', (p) => fn(p)), onFin: (fn: (e: unknown) => void) => on('investigar:fin', (e) => fn(e)),
   },
+  // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
+  puerta: {
+    estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
+    clientes: () => ipcRenderer.invoke('puerta:clientes'), nuevoCliente: (nombre: string) => ipcRenderer.invoke('puerta:nuevo-cliente', nombre),
+    quitarCliente: (id: string) => ipcRenderer.invoke('puerta:quitar-cliente', id),
+    instrucciones: (programa: string, token?: string) => ipcRenderer.invoke('puerta:instrucciones', programa, token),
+    conectar: (programa: string) => ipcRenderer.invoke('puerta:conectar', programa),
+    onCambio: (fn: (e: unknown) => void) => on('puerta:estado', (e) => fn(e)),
+  },
   presion: { ahora: () => ipcRenderer.invoke('uso:presion'), parar: (pid: number) => ipcRenderer.invoke('uso:parar', pid) },
   ventana: { plataforma: process.platform, colores: (c: { fondo: string; simbolos: string }) => ipcRenderer.send('ventana:colores', c),
     // el tamaño de una piel: el zoom de verdad de la ventana (como Ctrl +), entre 85 % y 120 %
