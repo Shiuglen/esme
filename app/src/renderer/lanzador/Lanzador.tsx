@@ -22,8 +22,8 @@ import { SIN_MOTOR } from '../../main/donde-claves'
 type Modo = 'preguntar' | 'encargar' | 'mente'
 const MODOS: { id: Modo; nombre: string; tecla: string; icono: typeof MessageCircle }[] = [
   { id: 'preguntar', nombre: 'Preguntar', tecla: 'Intro', icono: MessageCircle },
-  { id: 'encargar', nombre: 'Encargar al equipo', tecla: 'Ctrl Intro', icono: Hammer },
-  { id: 'mente', nombre: 'Buscar en tu mente', tecla: 'Tab', icono: Brain },
+  { id: 'encargar', nombre: 'Empezar una tarea', tecla: 'Ctrl Intro', icono: Hammer },
+  { id: 'mente', nombre: 'Buscar en tu memoria', tecla: 'Tab', icono: Brain },
 ]
 const leer = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const lz = () => (window as unknown as { daimon?: { lanzador?: { ocultar(): void; abrirEsme(x: unknown): void; encargar(t: string, etiquetas?: string[], carpeta?: string | null): Promise<{ ok: boolean; error?: string; titulo?: string; agente?: string }>; onAbierto(f: () => void): () => void } } }).daimon?.lanzador
@@ -68,7 +68,7 @@ export function Lanzador() {
         if (ms.length) { proveedor = p.id; modelo = modeloInicial(ms, p.defaultModel, leer(`esme:modelo:${p.id}`)); break }
       }
     }
-    if (!proveedor) { setRespuesta({ pregunta: q, texto: '', pasos: [], fin: true, error: `Ningún motor responde ahora: ${SIN_MOTOR}.` }); return }
+    if (!proveedor) { setRespuesta({ pregunta: q, texto: '', pasos: [], fin: true, error: `Ninguna IA responde ahora: ${SIN_MOTOR}.` }); return }
     setRespuesta({ pregunta: q, texto: '', pasos: [], fin: false }); setTexto('')
     const s = bridge.chat(proveedor, modelo, [{ role: 'user', content: q }], null)
     flujo.current = s
@@ -83,7 +83,7 @@ export function Lanzador() {
     // la misma carpeta de trabajo que la app (el lanzador comparte su almacenamiento): una copia de ella, o una carpeta nueva
     const carpeta = leerCarpeta()
     const r = await lz()?.encargar(t, undefined, carpeta)
-    setAviso(r?.ok ? `${r.agente} ya trabaja en «${r.titulo}»${carpeta ? `, en una copia de «${nombreDeCarpeta(carpeta)}»` : ''}. Lo ves en el Taller.` : r?.error ?? 'No se pudo encargar.')
+    setAviso(r?.ok ? `${r.agente} ya trabaja en «${r.titulo}»${carpeta ? `, en una copia de «${nombreDeCarpeta(carpeta)}»` : ''}. Lo ves en Tareas.` : r?.error ?? 'No se pudo empezar la tarea.')
     if (r?.ok) setTexto('')
   }
   const enviar = (m: Modo = modo) => {
@@ -101,7 +101,7 @@ export function Lanzador() {
         {/* Esme está aquí: su Punto, que se revuelve mientras piensa */}
         <PuntoVista px={30} tam="30px" estado={respuesta && !respuesta.fin ? 'pensando' : 'reposo'} titulo="Esme" className="mt-[26px] shrink-0 text-acento" />
         <textarea ref={campo} value={texto} rows={1} onChange={(e) => setTexto(e.target.value)} aria-label="Escribe a Esme"
-          placeholder={modo === 'mente' ? 'Busca en tu mente…' : modo === 'encargar' ? '¿Qué hace tu equipo?' : 'Dime.'}
+          placeholder={modo === 'mente' ? 'Busca en tu memoria…' : modo === 'encargar' ? '¿Qué tarea empiezo?' : 'Dime.'}
           onKeyDown={(e) => {
             if (e.key === 'Tab') { e.preventDefault(); setModo((m) => MODOS[(MODOS.findIndex((x) => x.id === m) + (e.shiftKey ? 2 : 1)) % 3].id) }
             else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(e.ctrlKey || e.metaKey ? 'encargar' : modo) }
@@ -115,7 +115,7 @@ export function Lanzador() {
               <I className="size-3.5" strokeWidth={1.75} />{nombre}<kbd className="font-sans text-[10.5px] opacity-60">{tecla}</kbd>
             </button>
           ))}
-          <span className="ml-auto inline-flex items-center gap-1 text-[11.5px] text-texto-3"><CornerDownLeft className="size-3" />{modo === 'encargar' ? 'encargar' : modo === 'mente' ? 'abrir tu mente' : 'preguntar'}</span>
+          <span className="ml-auto inline-flex items-center gap-1 text-[11.5px] text-texto-3"><CornerDownLeft className="size-3" />{modo === 'encargar' ? 'empezar' : modo === 'mente' ? 'abrir tu memoria' : 'preguntar'}</span>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">

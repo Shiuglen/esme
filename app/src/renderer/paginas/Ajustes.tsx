@@ -13,6 +13,8 @@ import { cn } from '../lib/cn'
 import { Espejo } from './Espejo'
 import { Apariencia, type Pieles } from './Apariencia'
 import { TuPlan } from './TuPlan'
+import { TuCuenta } from './TuCuenta'
+import { tomarPestana } from '../lib/ir'
 import { useMuelle } from '../tinta/movimiento'
 import { EntrarAgente } from './EntrarAgente'
 import { CuentasIA } from './CuentasIA'
@@ -29,6 +31,8 @@ import { pestanaAjustesVisible, pestanasAjustes, useLaboratorio, type PestanaAju
 import { guardarLaboratorio } from '../v1/interfaz'
 
 type Pestana = PestanaAjustes
+/** La pestaña que pidió otra parte de la app (p. ej. «Cuenta» desde el aviso de actualizaciones). */
+const pedida = (): Pestana | null => { const p = tomarPestana('ajustes'); return pestanasAjustes(true).some((x) => x.id === p) ? p as Pestana : null }
 type Vista = 'conectados' | 'claves' | 'suscripcion' | 'catalogo' | 'local'
 
 function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor: T; opciones: { id: T; texto: string }[]; onCambio(v: T): void; id: string }) {
@@ -138,11 +142,11 @@ function CatalogoRegistro() {
         <h3 className="m-0 flex items-center gap-2 text-sm font-semibold"><Package className="size-4" strokeWidth={1.5} />Catálogo vivo del registro ACP</h3>
         <label className="relative grid">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-texto-3" />
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar en el registro…" aria-label="Buscar motor del registro"
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar en el registro…" aria-label="Buscar en el registro de agentes"
             className="h-9 w-[240px] rounded-2 border bg-s2 pr-3 pl-8 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-texto-3" />
         </label>
       </div>
-      <p className="m-0 text-xs text-texto-3">Los motores que el mundo ya escribió para ACP. «Instalar» corre su propio <code className="text-texto-2">npm install -g</code> aquí mismo, con el detalle en vivo; su arranque se cablea en el paso siguiente del taller.</p>
+      <p className="m-0 text-xs text-texto-3">Los agentes que el mundo ya escribió para ACP. «Instalar» corre su propio <code className="text-texto-2">npm install -g</code> aquí mismo, con el detalle en vivo; su arranque llega en el paso siguiente.</p>
       <div className="max-h-[440px] overflow-y-auto rounded-3 border">
         {registro.slice(0, 60).map((m) => (
           <Fila key={m.id} icono={<Bicho de={m.id} tamaño={17} />} titulo={m.nombre} sub={m.login}
@@ -210,13 +214,13 @@ function Motores() {
       {vista === 'conectados' && programas.length > 0 && (
         <Collapsible>
           <CollapsibleTrigger className="group inline-flex items-center gap-1 text-[13px] text-texto-2 hover:text-texto">
-            Los programas en tu equipo · {programas.length}<ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+            Los programas en tu ordenador · {programas.length}<ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <Caja className="mt-3">
               {programas.map((c) => 'deEsme' in c
                 ? <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub="agente con su propia configuración · instalado por Esme" derecha={<Pastilla>instalado</Pastilla>} />
-                : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub={<span title={c.ruta ?? undefined}>{proveedorDe(c.id, null, c.nombre).forma === 'agente' ? 'agente con su propia configuración · en este equipo' : `Esme usa el programa oficial (${c.nombre}) con ${dicho(proveedorDe(c.id))}`}</span>} derecha={<Pastilla>en tu equipo</Pastilla>}>
+                : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub={<span title={c.ruta ?? undefined}>{proveedorDe(c.id, null, c.nombre).forma === 'agente' ? 'agente con su propia configuración · en este equipo' : `Esme usa el programa oficial (${c.nombre}) con ${dicho(proveedorDe(c.id))}`}</span>} derecha={<Pastilla>en tu ordenador</Pastilla>}>
                     <div className="pl-11"><EntrarAgente motor={c.id} nombre={c.nombre} /><VersionDeAgente id={c.id} nombre={c.nombre} v={versiones[c.id]} onCambio={recargarVersiones} /></div>
                   </Fila>)}
             </Caja>
@@ -289,7 +293,7 @@ function Motores() {
         <div className="grid gap-4">
           <Caja>
             {locales.map((p) => <Fila key={p.id} icono={<Laptop className="size-4" strokeWidth={1.5} />} titulo={p.label} sub="nada sale de tu ordenador" derecha={<Pastilla>{p.defaultModel ?? 'modelo a elegir'}</Pastilla>} />)}
-            <Fila icono={<Cpu className="size-4" strokeWidth={1.5} />} titulo="Más modelos locales" sub="la Tienda los detectará y te dejará instalarlos con un clic" />
+            <Fila icono={<Cpu className="size-4" strokeWidth={1.5} />} titulo="Más modelos locales" sub="Extensiones los detectará y te dejará instalarlos con un clic" />
           </Caja>
           <CatalogoRegistro />
         </div>
@@ -331,7 +335,7 @@ function FuncionesDeLaboratorio() {
   return (
     <section className="vidrio grid gap-3 rounded-4 border p-5" aria-label="Funciones de laboratorio">
       <h3 className="m-0 text-sm font-semibold">Funciones de laboratorio</h3>
-      <p className="m-0 max-w-[620px] text-[13px] leading-5 text-texto-2">Lo que aún está a medias: los diseños, los deseos y los módulos de la Tienda, el Espejo, el taller de tu plantilla y la interfaz clásica. Apagado, no estorba; encendido, vuelve todo tal cual estaba.</p>
+      <p className="m-0 max-w-[620px] text-[13px] leading-5 text-texto-2">Lo que aún está a medias: los diseños, las peticiones y los módulos de Extensiones, analizar un programa, personalizar el espacio y la interfaz clásica. Apagado, no estorba; encendido, vuelve todo tal cual estaba.</p>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" aria-pressed={lab} onClick={() => guardarLaboratorio(!lab)}
           className={lab ? 'rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento' : 'rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto'}>
@@ -347,9 +351,9 @@ function Sistema() {
   useEffect(() => { void bridge.ajustes.alCerrar().then(setV) }, [])
   const poner = async (n: AlCerrar) => { setV(n); const r = await bridge.ajustes.ponerAlCerrar(n); if (!r.ok) toast.error(r.error) }
   const AYUDA: Record<AlCerrar, string> = {
-    auto: 'Si tu equipo tiene encargos programados o agentes trabajando, Esme se queda junto al reloj para hacerlos. Si no, se cierra.',
+    auto: 'Si tienes tareas programadas o agentes trabajando, Esme se queda junto al reloj para hacerlos. Si no, se cierra.',
     siempre: 'Esme se queda siempre junto al reloj al cerrar la ventana. Para cerrarla del todo: su icono → Salir del todo.',
-    nunca: 'Esme se cierra del todo al cerrar la ventana, aunque haya encargos programados: no se harán hasta que la abras.',
+    nunca: 'Esme se cierra del todo al cerrar la ventana, aunque haya tareas programadas: no se harán hasta que la abras.',
   }
   return (
     <div className="grid gap-5">
@@ -379,7 +383,7 @@ function Lanzador() {
     <section className="vidrio grid gap-3 rounded-4 border p-5">
       <h3 className="m-0 text-sm font-semibold">Esme desde cualquier sitio</h3>
       <p className="m-0 max-w-[640px] text-[13px] leading-5 text-texto-2">
-        {e ? (e.registrado ? <>Pulsa <kbd className="rounded-1 border border-linea px-1.5 py-0.5 font-sans text-[12px] text-texto">{e.atajo}</kbd> en cualquier app: preguntas, encargas a tu equipo o buscas en tu mente sin cambiar de ventana.</> : `Otra app usa ${e.atajo}: el lanzador sigue disponible con el botón.`) : 'Cargando…'}
+        {e ? (e.registrado ? <>Pulsa <kbd className="rounded-1 border border-linea px-1.5 py-0.5 font-sans text-[12px] text-texto">{e.atajo}</kbd> en cualquier app: preguntas, empiezas una tarea o buscas en tu memoria sin cambiar de ventana.</> : `Otra app usa ${e.atajo}: el lanzador sigue disponible con el botón.`) : 'Cargando…'}
       </p>
       <button type="button" onClick={() => lz?.alternar()} className="h-8 w-fit rounded-full border border-linea px-4 text-[12.5px] text-texto-2 hover:text-texto">Probarlo</button>
     </section>
@@ -400,13 +404,13 @@ function MenteCompartida() {
   const cambiar = async (a: AgenteMente) => {
     const r = await bridge.mente.conectar(a.id, !a.conectado)
     if (!r.ok) { toast.error(r.error); return }
-    toast.success(a.conectado ? `${a.nombre} ya no usa tu mente` : `${a.nombre} ya usa tu mente`, { description: a.conectado ? undefined : 'Reinícialo para que la vea. Guardé una copia de su configuración anterior.' })
+    toast.success(a.conectado ? `${a.nombre} ya no usa tu memoria` : `${a.nombre} ya usa tu memoria`, { description: a.conectado ? undefined : 'Reinícialo para que la vea. Guardé una copia de su configuración anterior.' })
     recargar()
   }
   return (
     <section className="vidrio grid gap-3 rounded-4 border p-5">
-      <h3 className="m-0 text-sm font-semibold">Tu mente en tus otras IAs</h3>
-      <p className="m-0 max-w-[640px] text-[13px] leading-5 text-texto-2">Los agentes que usas fuera de Esme pueden recordar con tu mente en vez de con ficheros .md: lo que aprende uno lo saben todos. Solo funciona en este equipo (127.0.0.1) y con tu token.</p>
+      <h3 className="m-0 text-sm font-semibold">Tu memoria en tus otras IAs</h3>
+      <p className="m-0 max-w-[640px] text-[13px] leading-5 text-texto-2">Los agentes que usas fuera de Esme pueden recordar con tu memoria en vez de con ficheros .md: lo que aprende uno lo saben todos. Solo funciona en este ordenador (127.0.0.1) y con tu token.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void copiar()}
           className="rounded-full border border-linea px-3 py-1.5 text-[12.5px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">
@@ -418,7 +422,7 @@ function MenteCompartida() {
         {(agentes ?? []).map((a) => (
           <li key={a.id} className="flex items-center gap-3">
             <span className="min-w-0 flex-1 text-[13.5px] text-texto">{a.nombre}<span className="ml-2 text-[12px] text-texto-3">{a.instalado ? a.fichero.replace(/^.*?(\.[^/]+.*)$/, '~/$1') : 'no lo tienes en este equipo'}</span></span>
-            <button type="button" role="switch" aria-checked={a.conectado} aria-label={`Tu mente en ${a.nombre}`} disabled={!a.instalado && !a.conectado}
+            <button type="button" role="switch" aria-checked={a.conectado} aria-label={`Tu memoria en ${a.nombre}`} disabled={!a.instalado && !a.conectado}
               onClick={() => void cambiar(a)} className={cn('relative h-6 w-10 rounded-full transition-colors disabled:opacity-30', a.conectado ? 'bg-acento' : 'bg-s3')}>
               <span className={cn('absolute top-1 size-4 rounded-full bg-texto transition-all', a.conectado ? 'left-5' : 'left-1')} />
             </button>
@@ -459,18 +463,18 @@ function MenteDesdeElNavegador() {
   const conectar = async () => {
     if (!await mirar()) return
     guardarConexion({ url, token: token.trim() })
-    toast.success('Conectado con tu mente', { description: 'Esme ya recuerda y sueña desde aquí.' })
+    toast.success('Conectado con tu memoria', { description: 'Esme ya recuerda desde aquí.' })
   }
   const olvidar = () => {
     olvidarConexion(); setToken(''); setEstado('idle'); setRecuerdos(null)
-    toast('Se te olvidó la mente en este navegador', { description: 'Ya no guarda nada de ella aquí.' })
+    toast('Este navegador ya no se conecta a tu memoria', { description: 'Ya no guarda nada de ella aquí.' })
   }
 
   return (
     <section className="vidrio grid gap-3 rounded-4 border p-5">
-      <h3 className="m-0 text-sm font-semibold">Tu mente, desde el navegador</h3>
+      <h3 className="m-0 text-sm font-semibold">Tu memoria, desde el navegador</h3>
       <p className="m-0 max-w-[640px] text-[13px] leading-5 text-texto-2">
-        Esta copia de Esme habla con tu mente por su propia puerta: donde esté (este equipo o tu servidor) y con la palabra que abre.
+        Esta copia de Esme habla con tu memoria por su propia puerta: donde esté (este ordenador o tu servidor) y con la palabra que abre.
         La palabra se queda en este navegador y no viaja en ninguna URL.
       </p>
       <div className="grid gap-2">
@@ -493,10 +497,10 @@ function MenteDesdeElNavegador() {
         {guardada && (
           <button type="button" onClick={olvidar}
             className="rounded-full border border-linea px-3 py-1.5 text-[12.5px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">
-            Olvidar la mente aquí
+            Desconectar la memoria aquí
           </button>
         )}
-        {estado === 'viva' && <span className="text-[12.5px] text-texto-2">Mente viva: {recuerdos?.toLocaleString('es')} recuerdos.</span>}
+        {estado === 'viva' && <span className="text-[12.5px] text-texto-2">Memoria conectada: {recuerdos?.toLocaleString('es')} recuerdos.</span>}
         {estado === 'error' && <span className="text-[12.5px] text-peligro">No pude entrar: {motivo}</span>}
       </div>
     </section>
@@ -505,7 +509,8 @@ function MenteDesdeElNavegador() {
 
 export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTema(t: 'noche' | 'dia'): void; pieles: Pieles }) {
   const lab = useLaboratorio()
-  const [elegida, setPestana] = useState<Pestana>('motores')
+  const [elegida, setPestana] = useState<Pestana>(() => pedida() ?? 'motores')
+  useEffect(() => { const f = () => { const p = pedida(); if (p) setPestana(p) }; addEventListener('esme:ir', f); return () => removeEventListener('esme:ir', f) }, [])
   const pestana = pestanaAjustesVisible(elegida, lab)
   return (
     <div className="h-full overflow-y-auto">
@@ -519,6 +524,7 @@ export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTem
         {pestana === 'presupuesto' && <Presupuesto />}
         {pestana === 'apariencia' && <Apariencia tema={tema} onTema={onTema} pieles={pieles} />}
         {pestana === 'plan' && <TuPlan />}
+        {pestana === 'cuenta' && <TuCuenta />}
         {pestana === 'sistema' && <Sistema />}
         {pestana === 'espejo' && <Espejo />}
         {pestana === 'sistema' && bridge.mode() === 'web' && <MenteDesdeElNavegador />}

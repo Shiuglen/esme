@@ -62,7 +62,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
   // Fabricar una herramienta que falta: la Forja la escribe y tú la apruebas.
   const fabricar = async (encargo: string) => {
     const r = await bridge.forja.encargar(encargo)
-    if (r.ok) toast.success(`Fabricando «${r.herramienta}». La revisas en el Taller cuando esté lista.`)
+    if (r.ok) toast.success(`Fabricando «${r.herramienta}». La revisas en Tareas cuando esté lista.`)
     else toast.error(r.error)
   }
   const [veredictos, setVeredictos] = useState<Veredicto[]>([])
@@ -148,7 +148,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     if (enFlujo && flujo) {
       // el mismo motor y el mismo modelo que tendría una tarea suelta de este panel: lo que ves es lo que se usa
       const base = peticionPara(q)
-      if (!base) { toast.error('Elige un motor (o deja «Automático» con alguno listo) para lanzar el flujo.'); setEnviando(false); return }
+      if (!base) { toast.error('Elige una IA (o deja «Automático» con alguna lista) para lanzar los pasos.'); setEnviando(false); return }
       const relevos = relevosDeFlujo({ pasos: flujo.pasos ?? [], oficios: flujo.oficios }, [base.motor], roles.map((r) => r.id), base.config)
       const v = flujoLanzable(relevos)
       if (!v.ok) { toast.error(v.motivo); setEnviando(false); return }
@@ -156,7 +156,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
       const conModelo = base.config.model ? ` (${base.config.model})` : ''
       // el parlamento entero puede tardar horas: se lanza y su veredicto llega como aviso al acabar
       void bridge.taller.parlamentar({ texto: q, carpeta, relevos, acceso }).then((fin) => avisarFlujo(nombre, fin))
-      toast(`Flujo en marcha: ${relevos.length} relevos`, { description: `${motorNombre}${conModelo} lleva cada paso con su oficio, en tu copia; el siguiente hereda la evidencia y el parche del anterior. Al final, el juez firma el acta.` })
+      toast(`Por pasos: ${relevos.length} en marcha`, { description: `${motorNombre}${conModelo} lleva cada paso con su papel, en tu copia; cada paso recibe lo que hizo el anterior. Al final, Esme firma el resumen.` })
       setTexto(''); setFlujo(null); setEnviando(false)
       return
     }
@@ -176,7 +176,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     if (regla && peticiones[0]) {
       // programado: la agenda lo lanzará a su hora como una tarea normal
       const r = await bridge.taller.programar({ motor: peticiones[0].motor, carpeta, texto: q, cuando: regla })
-      if (r.ok) { toast(`Programado: ${fraseCuando(regla)}`, { description: 'Tu equipo lo hará solo, con la app abierta. Lo ves en la agenda del Taller.' }); setTexto(''); setCuando({ modo: 'ahora' }) }
+      if (r.ok) { toast(`Programado: ${fraseCuando(regla)}`, { description: 'Se hará solo, con la app abierta. Lo ves en Tareas › Programadas.' }); setTexto(''); setCuando({ modo: 'ahora' }) }
       else toast.error(r.error)
     } else if (peticiones.length && await onCrear(peticiones)) { setTexto(''); setArena(false) }
     setEnviando(false)
@@ -186,13 +186,13 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
    *  La decisión a la cola llega DESPUÉS de crear: si la tarea no arranca, el encargo sigue esperando. */
   const aprobarFuera = async (e: EncargoFuera) => {
     const p = peticionPara(e.texto, { acceso: 'ediciones', origen: 'fuera' })
-    if (!p) { toast.error('Elige un motor (o deja «auto») para poder arrancar el encargo de fuera.'); return }
+    if (!p) { toast.error('Elige una IA (o deja «auto») para poder empezar la petición de fuera.'); return }
     if (!await onCrear([p])) return
     quitarFuera(e.id)
     try {
       await bridge.mente.tallerEncargoResponder(e.id, 'aceptado')
-      toast('Encargo aceptado', { description: 'La tarea está en marcha con acceso «ediciones» y sin ninguna credencial.' })
-    } catch (err) { toast.error(err instanceof Error ? err.message : 'la mente no respondió') }
+      toast('Petición aceptada', { description: 'La tarea está en marcha con acceso «ediciones» y sin ninguna credencial.' })
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'la memoria no respondió') }
   }
   /** Un encargo del tablero del equipo, ya recogido: arranca en tu Taller con su origen (para contar luego cómo acabó). */
   const arrancarDelEquipo = async (e: EncargoFuera) => {
@@ -204,14 +204,14 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
     const r = await bridge.equipo.encargar(texto.trim())
     if (!r.ok) { toast.error(r.error); return }
     setTexto(''); recargarTablero()
-    toast('En el tablero del equipo', { description: 'Lo verá tu equipo en su «Nueva tarea»; quien lo recoja lo hará con sus motores.' })
+    toast('En el tablero del equipo', { description: 'Lo verá tu equipo en su «Nueva tarea»; quien lo recoja lo hará con sus IAs.' })
   }
   const rechazarFuera = async (e: EncargoFuera) => {
     try {
       await bridge.mente.tallerEncargoResponder(e.id, 'rechazado')
       quitarFuera(e.id)
-      toast('Encargo rechazado', { description: 'Se lo contó a la cola; nadie lo creará.' })
-    } catch (err) { toast.error(err instanceof Error ? err.message : 'la mente no respondió') }
+      toast('Petición rechazada', { description: 'Se lo contó a la cola; nadie lo creará.' })
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'la memoria no respondió') }
   }
 
   return (
@@ -253,7 +253,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
               <Oficios roles={roles} elegidos={oficios}
                 onCambiar={(n) => { setOficios(n); guardar('oficios', n) }} />
             )}
-            {!auto && !arena && (opciones === null ? <span className="h-8 w-40 animate-pulse rounded-2 bg-s2/70" aria-label="Leyendo los modelos del motor" />
+            {!auto && !arena && (opciones === null ? <span className="h-8 w-40 animate-pulse rounded-2 bg-s2/70" aria-label="Leyendo los modelos de la IA" />
               : opciones.filter((o) => o.id === 'model' || o.id === 'mode').map((o) => (
                 <SelectorOpcion key={o.id} o={o} valor={config[o.id]} onCambiar={(v) => cambiarOpcion(o.id, v)} className={o.id === 'model' ? 'max-w-[220px]' : 'max-w-[150px]'} />
               )))}
@@ -261,11 +261,11 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
               title="La misma tarea con tres modelos a la vez: te quedas con la mejor y Esme aprende de tu elección"
               className={cn('inline-flex h-8 items-center gap-1.5 rounded-2 border px-2.5 text-[12.5px] transition-colors',
                 arena ? 'aurora-borde border-transparent bg-s2 text-texto' : 'border-linea bg-s1/70 text-texto-2 hover:text-texto')}>
-              <Swords className="size-3.5" strokeWidth={1.75} />Arena
+              <Swords className="size-3.5" strokeWidth={1.75} />Comparar
             </button>
             {flujo && (
               <button type="button" role="switch" aria-checked={enFlujo} onClick={() => { if (enFlujo) setComoFlujo(false); else { setComoFlujo(true); setArena(false) } }}
-                title="Cada paso de la plantilla lo lleva un relevo con su oficio; el siguiente hereda la evidencia y el parche del anterior"
+                title="Cada paso del espacio lo lleva una IA con su papel; cada una recibe lo que hizo la anterior"
                 className={cn('inline-flex h-8 items-center gap-1.5 rounded-2 border px-2.5 text-[12.5px] transition-colors',
                   enFlujo ? 'aurora-borde border-transparent bg-s2 text-texto' : 'border-linea bg-s1/70 text-texto-2 hover:text-texto')}>
                 <IWorkflow className="size-3.5" strokeWidth={1.75} />Flujo
@@ -284,14 +284,14 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
             </span>
             {tablero && (
               <button type="button" onClick={() => void encargarAlEquipo()} disabled={texto.trim().length < 20 || enviando}
-                title="Déjalo en el tablero del equipo: lo hará quien lo recoja, con sus motores"
+                title="Déjalo en el tablero del equipo: lo hará quien lo recoja, con sus IAs"
                 className="ml-auto inline-flex h-8 items-center rounded-full border border-linea px-3 text-[12.5px] text-texto-2 transition-colors hover:text-texto disabled:opacity-35">
-                Encargar al equipo
+                Pasárselo al equipo
               </button>
             )}
             <button type="button" onClick={() => void empezar()} disabled={!texto.trim() || enviando || !listo || (arena && rivales.length < 2) || (enFlujo && !flujoOk.ok)}
               className={cn('cta-viva inline-flex h-8 items-center gap-2 rounded-full bg-acento px-4 text-[13px] font-medium text-sobre-acento transition-opacity disabled:opacity-35', !tablero && 'ml-auto')}>
-              {enviando ? 'Montando…' : !listo ? 'Leyendo los motores…' : arena ? `Empezar arena de ${rivales.length}` : enFlujo ? `Empezar flujo de ${pasosFlujo.length}` : regla ? 'Programar' : 'Empezar'}
+              {enviando ? 'Montando…' : !listo ? 'Leyendo tus IAs…' : arena ? `Comparar ${rivales.length}` : enFlujo ? `Empezar ${pasosFlujo.length} pasos` : regla ? 'Programar' : 'Empezar'}
               <kbd className="inline-flex items-center gap-0.5 font-sans text-[11px] opacity-70">Ctrl<CornerDownLeft className="size-3" /></kbd>
             </button>
           </div>
@@ -315,7 +315,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
                 <option value="">Sin objetivo (trabajo suelto)</option>
                 {objetivos.map((o) => <option key={o.id} value={o.id}>{o.texto}</option>)}
               </select>
-              <span className="text-texto-3">de tu rumbo</span>
+              <span className="text-texto-3">de tus objetivos</span>
             </div>
           )}
           {!arena && !enFlujo && (
@@ -355,7 +355,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
                     </>
                   ) : candidatos.length ? (
                     <span>Esme elegirá entre {candidatos.length} {candidatos.length === 1 ? 'modelo' : 'modelos'}{candidatos.every((c) => c.gratis) ? ' gratis' : ''} según lo que has aplicado y descartado antes.</span>
-                  ) : <span>No encuentro modelos que respondan: elige un motor concreto.</span>}
+                  ) : <span>No encuentro modelos que respondan: elige una IA concreta.</span>}
                 </div>
               </motion.div>
             )}
@@ -368,7 +368,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
         <section aria-label="Tareas repetidas" className="mt-5 grid gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[13px] font-medium text-texto">Lo que repites</span>
-            <span className="text-[12px] text-texto-3">La mente lo ha visto. Si quieres, úsalo como receta.</span>
+            <span className="text-[12px] text-texto-3">Tu memoria lo ha visto. Si quieres, guárdalo como atajo.</span>
           </div>
           {receta ? (
             <EditorSkill r={receta} onCerrar={() => setReceta(null)} />
@@ -384,10 +384,10 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
       )}
       {tablero && <TableroEquipo tablero={tablero} recargar={recargarTablero} arrancar={arrancarDelEquipo} />}
       {fuera.length > 0 && (
-        <section aria-label="Encargos de fuera" className="mt-5 grid gap-3">
+        <section aria-label="Peticiones de fuera" className="mt-5 grid gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[13px] font-medium text-texto">Encargos de fuera</span>
-            <span className="text-[12px] text-texto-3">Llegaron por tu mente a la puerta del Taller. Tú decides si entran.</span>
+            <span className="mr-1 text-[13px] font-medium text-texto">Peticiones de fuera</span>
+            <span className="text-[12px] text-texto-3">Llegaron por tu memoria desde otro programa. Tú decides si entran.</span>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
             {fuera.map((e) => (
@@ -401,7 +401,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
         <section aria-label="Herramientas que faltan" className="mt-5 grid gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[13px] font-medium text-texto">Lo que falta</span>
-            <span className="text-[12px] text-texto-3">Se rompió lo mismo más de una vez. Puedo fabricarlo.</span>
+            <span className="text-[12px] text-texto-3">Se rompió lo mismo más de una vez. Se puede crear la herramienta que falta.</span>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
             {necesidades.map((n) => <TarjetaNecesidad key={`${n.titulo}-${n.fallo}`} n={n} onFabricar={fabricar} />)}
@@ -410,7 +410,7 @@ export function NuevaTarea({ motores, noListos = new Map(), fallos = [], onCrear
       )}
       {motores.some((m) => !m.instalado) && (
         <p className="mt-auto pt-6 text-xs text-texto-3">
-          {motores.filter((m) => !m.instalado).length} motores más disponibles.{' '}
+          {motores.filter((m) => !m.instalado).length} IAs más disponibles.{' '}
           <button type="button" onClick={onIrMotores} className="underline decoration-texto-3/60 underline-offset-2 hover:text-texto-2">Instalar o conectar</button>
         </p>
       )}
@@ -470,7 +470,7 @@ function Recetas({ onElegir }: { onElegir(p: Plantilla): void }) {
           )
         })}
       </div>
-      <p className="m-0 text-[11.5px] text-texto-3">Las tuyas se guardan en <code className="rounded-1 bg-s2 px-1 py-0.5 text-[11px]">plantillas.json</code> (en la carpeta del Taller) y se suman a estas sin fin; el Sueño deja ahí lo que repites.</p>
+      <p className="m-0 text-[11.5px] text-texto-3">Las tuyas se guardan en <code className="rounded-1 bg-s2 px-1 py-0.5 text-[11px]">plantillas.json</code> (en la carpeta de Tareas) y se suman a estas sin fin; Esme deja ahí lo que repites.</p>
     </section>
   )
 }
@@ -496,7 +496,7 @@ export function FormaPlantilla({ cats, onGuardada, onCerrar, inicial }: { cats: 
         <datalist id="cats-plantilla">{cats.map((c) => <option key={c} value={c} />)}</datalist>
       </div>
       <input className={campo} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Descripción en una línea" aria-label="Descripción" />
-      <textarea className={cn(campo, 'h-24 resize-y py-2 leading-snug')} value={encargo} onChange={(e) => setEncargo(e.target.value)} placeholder="El encargo: qué hacer, cómo comprobarlo y qué entregar (usa [corchetes] para lo que rellenarás cada vez)" aria-label="Encargo" />
+      <textarea className={cn(campo, 'h-24 resize-y py-2 leading-snug')} value={encargo} onChange={(e) => setEncargo(e.target.value)} placeholder="La tarea: qué hacer, cómo comprobarlo y qué entregar (usa [corchetes] para lo que rellenarás cada vez)" aria-label="Tarea" />
       <textarea className={cn(campo, 'h-16 resize-y py-2 leading-snug')} value={pasosTxt} onChange={(e) => setPasosTxt(e.target.value)} placeholder="Flujo (opcional): un paso por línea" aria-label="Pasos" />
       {error && <p className="m-0 text-[12px] text-peligro">{error}</p>}
       <div className="flex items-center gap-2">

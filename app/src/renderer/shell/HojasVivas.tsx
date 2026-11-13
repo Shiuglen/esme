@@ -7,6 +7,7 @@ import type { TareaTaller } from '../lib/bridge'
 import { Bicho } from '../marca/SerVista'
 import { encargoDe, fraseServicio, nacidos, type Hoja } from '../taller/hoja'
 import { explicarError } from '../taller/vista'
+import { nombreIA } from '../lib/nombre-ia'
 import { useMuelle } from '../tinta/movimiento'
 
 type Vivo = Hoja & { tarea: TareaTaller }
@@ -31,7 +32,7 @@ export function HojasVivas({ tareas, onVer }: { tareas: TareaTaller[]; onVer: (i
     <div className="pointer-events-none fixed right-5 bottom-5 z-40 flex w-[340px] flex-col gap-2" aria-live="polite">
       <AnimatePresence initial={false}>
         {vivas.map((h) => {
-          const err = h.motivo === 'error' ? explicarError(h.tarea.error ?? '', h.tarea.motorNombre, h.tarea.motor) : null
+          const err = h.motivo === 'error' ? explicarError(h.tarea.error ?? '', nombreIA(h.tarea), h.tarea.motor) : null
           return (
             <motion.div key={h.id} initial={quieto ? { opacity: 0 } : { opacity: 0, y: 26, scale: 0.9 }}
               animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.95 }}
@@ -43,7 +44,7 @@ export function HojasVivas({ tareas, onVer }: { tareas: TareaTaller[]; onVer: (i
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="m-0 text-[13px] leading-[17px] font-medium text-texto">
-                    {h.motivo === 'error' ? 'Se cayó el motor' : 'La tarea está lista'}
+                    {h.motivo === 'error' ? 'Se cayó la IA' : 'La tarea está lista'}
                   </p>
                   <p className="m-0 truncate text-[12px] text-texto-3">{encargoDe(h.tarea)}</p>
                 </div>

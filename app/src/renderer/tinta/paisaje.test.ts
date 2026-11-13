@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cielo, cordilleras, horaDelPaisaje } from './paisaje'
+import { cielo, cieloDelPaisaje, cordilleras, HORA_AZUL, horaDelPaisaje } from './paisaje'
 
 const luz = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 const dist = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
@@ -61,5 +61,31 @@ describe('Ventanal en la app: qué hora pinta el mundo', () => {
   it('solo cambia cada cuarto de hora: dentro del mismo cuarto, el mismo mundo (no se repinta)', () => {
     expect(horaDelPaisaje('dia', a(11, 1))).toBe(horaDelPaisaje('dia', a(11, 14)))
     expect(horaDelPaisaje('dia', a(11, 16))).not.toBe(horaDelPaisaje('dia', a(11, 14)))
+  })
+})
+
+describe('la hora azul de Esme Dev', () => {
+  it('es azul de verdad: el azul manda arriba y en el horizonte, sin el calor del atardecer', () => {
+    for (const c of [HORA_AZUL.arriba, HORA_AZUL.horizonte]) {
+      expect(c[2]).toBeGreaterThan(c[0] + 40)
+      expect(c[2]).toBeGreaterThan(c[1] + 20)
+    }
+    const atardecer = cielo(19)
+    expect(HORA_AZUL.horizonte[2] - HORA_AZUL.horizonte[0]).toBeGreaterThan(atardecer.horizonte[2] - atardecer.horizonte[0] + 100)
+  })
+  it('el sol ya se puso y salen las primeras estrellas: ni día ni noche cerrada', () => {
+    expect(HORA_AZUL.astro.sol).toBe(false)
+    expect(HORA_AZUL.noche).toBeGreaterThan(0.25)
+    expect(HORA_AZUL.noche).toBeLessThan(0.75)
+  })
+  it('no sigue al reloj ni al tema: a cualquier hora y con cualquier tema, el mismo cielo', () => {
+    const horas = [0, 6, 9.25, 13, 19, 23.75]
+    for (const tema of ['dia', 'noche'] as const) {
+      for (const h of horas) {
+        const hora = horaDelPaisaje(tema, new Date(2026, 9, 31, Math.floor(h), (h % 1) * 60))
+        expect(cieloDelPaisaje({ hora, horaAzul: true })).toEqual(HORA_AZUL)
+      }
+    }
+    expect(cieloDelPaisaje({ hora: 13, horaAzul: false })).toEqual(cielo(13))
   })
 })

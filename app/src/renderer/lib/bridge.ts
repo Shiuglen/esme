@@ -5,6 +5,7 @@ import type { MotorTaller } from '../../main/ipc-taller'
 import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motores/sesion-acp'
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
+import type { ApiFaro } from './faro'
 import type { EncargoFuera, Historial, Tablero } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
@@ -138,7 +139,7 @@ export type Pilar = { id: string; texto: string; creado: number }
 export type Objetivo = { id: string; texto: string; estado: 'activo' | 'hecho' | 'pausado'; creado: number; cerrado: number | null; pilar: string | null }
 export type Rumbo = { version: 1; pilares: Pilar[]; objetivos: Objetivo[] }
 
-type ElectronApi = {
+type ElectronApi = ApiFaro & {
   brain: { info(): Promise<BrainInfo>; onChange(fn: (i: BrainInfo) => void): () => void }
   mente: {
     agentes(): Promise<AgenteMente[]>; conectar(id: string, si: boolean): Promise<ResultadoTaller>
@@ -344,7 +345,7 @@ export const bridge = {
     oir: async (pcm: ArrayBuffer, idioma: string) => dato(isElectron() ? window.daimon!.mente.oir(pcm, idioma) : datoWeb((c) => c.oir(pcm, idioma))),
     decir: async (texto: string) => dato(isElectron() ? window.daimon!.mente.decir(texto) : datoWeb((c) => c.decir(texto))),
     copiarEntrada: async () => (isElectron() ? window.daimon!.mente.copiarEntrada() : { ok: false, error: 'Solo en la app de escritorio.' }),
-    eventos: async () => (isElectron() ? window.daimon!.mente.eventos() : (clienteMente() ? { ok: true } : { ok: false, error: 'No hay conexión con la mente.' })),
+    eventos: async () => (isElectron() ? window.daimon!.mente.eventos() : (clienteMente() ? { ok: true } : { ok: false, error: 'No hay conexión con la memoria.' })),
     eventosParar: async () => (isElectron() ? window.daimon!.mente.eventosParar() : (pararEventosWeb(), { ok: true })),
     onEvento: (fn: (e: unknown) => void) => (isElectron() ? window.daimon!.mente.onEvento(fn) : eventosWeb(fn)),
   },
@@ -633,7 +634,7 @@ export const bridge = {
     corregir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.corregir(id, texto) : SOLO_ESCRITORIO),
     relevarA: async (id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.relevarA(id, motor, modelo) : SOLO_ESCRITORIO),
-    parlamentar: async (p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento> => (isElectron() ? window.daimon!.taller.parlamentar(p) : { ids: [], estado: 'tumbado', frase: 'El parlamento vive en el escritorio.' }),
+    parlamentar: async (p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento> => (isElectron() ? window.daimon!.taller.parlamentar(p) : { ids: [], estado: 'tumbado', frase: 'Los pasos solo funcionan en la app de escritorio.' }),
     responder: async (id: string, opcion: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.responder(id, opcion) : SOLO_ESCRITORIO),
     vistaPrevia: async (id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.vistaPrevia(id) : SOLO_ESCRITORIO),
     cerrarVista: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.cerrarVista(id) : SOLO_ESCRITORIO),

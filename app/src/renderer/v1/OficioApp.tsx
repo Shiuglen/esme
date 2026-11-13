@@ -15,13 +15,13 @@ import type { ItemLinea } from '../taller/linea'
 import { Documento } from './Documento'
 import type { AccionesCierre } from './FinDeConversacion'
 import { asuntosDe, cuentaDe, haceCuanto, type EstadoAsunto } from './asuntos'
-import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, tomarIr } from './interfaz'
+import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, primerUso, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
 import { Conversar } from './Conversar'
 import { conversacionesDe } from './conversaciones'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
-import { useLaboratorio } from './funciones-lab'
+import { conTerminal, useLaboratorio } from './funciones-lab'
 import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
@@ -31,7 +31,8 @@ import { ConsejoModelos } from './ConsejoModelos'
 import { intencionesLienzo, leerSintesis, type Postura, promptSintesis, resumenConsejo, type Sintesis } from './consejo-modelos'
 import type { Intencion } from './lienzo/modelo'
 import { CARACTER_ESME, palabra, type CaracterOficio } from './caracter-oficio'
-import { fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
+import { vocablo } from '../lib/vocabulario'
+import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 
 const GESTO_DICHO: Record<Gesto, string> = { quieta: 'Esme, en calma', respira: 'Esme trabaja', asoma: 'Esme se asoma: algo te necesita', celebra: 'Esme celebra: algo terminó' }
 import { componerOrden, filtrarTareas, valoresDePartida, type ComandoPlantilla, type TareaPlantilla } from './orden'
@@ -116,7 +117,7 @@ export function OficioApp(p: PropsOficio) {
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
   const cuenta = useMemo(() => cuentaDe(asuntos), [asuntos])
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
-  const secciones = oficioEf.secciones
+  const secciones = useMemo(() => conTerminal(oficioEf.secciones, lab, { id: 'terminal', nombre: vocablo('terminal'), vista: 'esme.terminal' }), [oficioEf.secciones, lab])
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
   const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
   const abrir = (id: string) => { setDoc(id); setSeccion('__doc') }
@@ -197,7 +198,7 @@ export function OficioApp(p: PropsOficio) {
           </div>
           {/* lo de la casa, debajo de lo del oficio: la Tienda (plantillas, agentes, herramientas) y tus ajustes */}
           <div className="grid gap-0.5">
-            {[...(p.onCapaPlantilla ? [['__plantilla', 'Taller de la plantilla'] as const] : []), ['__tienda', 'Tienda'] as const, ['__ajustes', 'Ajustes'] as const].map(([id, nombre]) => (
+            {[...(p.onCapaPlantilla ? [['__plantilla', vocablo('personalizarEspacio')] as const] : []), ['__tienda', vocablo('extensiones')] as const, ['__ajustes', vocablo('ajustes')] as const].map(([id, nombre]) => (
               <button key={id} type="button" onClick={() => setSeccion(id)} aria-current={seccion === id ? 'page' : undefined}
                 className={cn('rounded-2 px-3 py-1.5 text-left text-[13px] transition-colors', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3 hover:bg-s1 hover:text-texto')}>{nombre}</button>
             ))}
@@ -213,7 +214,7 @@ export function OficioApp(p: PropsOficio) {
         <main className="min-h-0 overflow-auto">
           {/* en el móvil no hay rail: las secciones van en una tira arriba */}
           <nav aria-label="Secciones" className="sticky top-0 z-10 hidden gap-1 overflow-x-auto border-b border-linea bg-fondo px-3 py-2 max-md:flex">
-            {[...secciones.map((s) => [s.id, s.nombre] as const), ['__tienda', 'Tienda'] as const, ['__ajustes', 'Ajustes'] as const].map(([id, nombre]) => (
+            {[...secciones.map((s) => [s.id, s.id === 'hoy' && s.nombre === 'Hoy' ? palabra(car, 'hoy') : s.nombre] as const), ['__tienda', vocablo('extensiones')] as const, ['__ajustes', vocablo('ajustes')] as const].map(([id, nombre]) => (
               <button key={id} type="button" onClick={() => setSeccion(id)} aria-current={seccion === id ? 'page' : undefined}
                 className={cn('shrink-0 rounded-full px-3 py-1 text-[13px]', seccion === id ? 'bg-s2 text-texto' : 'text-texto-3')}>{nombre}</button>
             ))}
@@ -222,7 +223,7 @@ export function OficioApp(p: PropsOficio) {
             // en todos los anchos (el panel del equipo se esconde en pantallas estrechas): sin motor, nada de lo que encargues arranca
             <div role="status" className="m-4 mb-0 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3 border border-atencion/40 bg-atencion/10 px-4 py-3 text-[13.5px] text-texto">
               {p.escritorio === false
-                ? <span className="min-w-0 flex-1">Desde el navegador todavía no se puede encargar nada: tu suscripción y tus claves viven en la app de escritorio.</span>
+                ? <span className="min-w-0 flex-1">Desde el navegador todavía no se puede empezar una tarea: tu suscripción y tus claves viven en la app de escritorio.</span>
                 : <>
                   <span className="min-w-0 flex-1">Esme aún no tiene con qué trabajar: lo que encargues no arrancará. Conecta tu suscripción de Claude o pega la clave de un proveedor en Ajustes.</span>
                   <button type="button" onClick={() => setSeccion('__ajustes')} className="shrink-0 rounded-full bg-acento px-3.5 py-1 text-[13px] font-medium text-sobre-acento">Ir a Ajustes</button>
@@ -285,7 +286,8 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
     return () => clearTimeout(k)
   }, [p.tareas])
   const gesto = gestoDe({ vivo: p.vivo, teNecesita: p.cuenta.teNecesita, celebrando: celebrada !== null })
-  const frase = fraseDe(gesto, { ...p.cuenta, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length)
+  const [confianza] = useState(() => conoceAEsme(primerUso(), Date.now()))   // el humor, a la semana de conocerla
+  const frase = fraseDe(gesto, { ...p.cuenta, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length, confianza)
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); campo.current?.focus() } }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
@@ -301,7 +303,7 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
   const conSeccion = (e: string[] = []) => { const l = p.etiquetaSeccion && !e.includes(p.etiquetaSeccion) ? [...e, p.etiquetaSeccion] : e; return l.length ? l : undefined }
   const enviar = () => {
     const t = texto.trim()
-    const c = t.match(/^\/consejo\s+(.+)/is)
+    const c = t.match(/^\/(?:comparar|consejo)\s+(.+)/is)
     if (c && p.lanzarConsejo) { p.lanzarConsejo(c[1].trim()); setTexto(''); setMenu(null); return }
     if (!t || t.startsWith('/')) return
     setTexto(''); setMenu(null)
@@ -336,7 +338,7 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
               </button>
             ))}
             {p.onAbrirPlantilla && (
-              <button type="button" onClick={() => { p.onAbrirPlantilla!(); setMenu(null) }} className="mt-1 border-t border-linea px-3 py-2 text-left text-[13px] text-acento hover:bg-s2">Taller de la plantilla…</button>
+              <button type="button" onClick={() => { p.onAbrirPlantilla!(); setMenu(null) }} className="mt-1 border-t border-linea px-3 py-2 text-left text-[13px] text-acento hover:bg-s2">{vocablo('personalizarEspacio')}…</button>
             )}
           </div>
         )}
@@ -351,22 +353,22 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
             onChange={(e) => { setTexto(e.target.value); setMenu(e.target.value.startsWith('/') ? 'ordenes' : null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') enviar(); if (e.key === 'Escape') { setMenu(null); setTexto('') } }}
             placeholder={frase} className="min-w-0 flex-1 bg-transparent text-[13.5px] text-texto text-ellipsis outline-none placeholder:text-texto-3" />
-          {(texto.trim() && !texto.startsWith('/')) || /^\/consejo\s+\S/i.test(texto.trim())
-            ? <button type="button" onClick={enviar} aria-label="Encargar" className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
+          {(texto.trim() && !texto.startsWith('/')) || /^\/(?:comparar|consejo)\s+\S/i.test(texto.trim())
+            ? <button type="button" onClick={enviar} aria-label={vocablo('empezar')} className="grid size-7 place-items-center rounded-full bg-acento text-sobre-acento"><ArrowUp className="size-4" /></button>
             : <span className="shrink-0 text-[12px] whitespace-nowrap text-acento max-sm:hidden">{p.cuenta.teNecesita} {palabra(p.caracter ?? CARACTER_ESME, 'te-necesita').toLowerCase()} · {p.cuenta.enMarcha} {palabra(p.caracter ?? CARACTER_ESME, 'en-marcha').toLowerCase()}</span>}
         </div>
         {menu === 'ordenes' && (
           <div role="listbox" aria-label="Órdenes de la plantilla" className="absolute top-full right-0 left-0 z-30 mt-2 grid gap-0.5 rounded-3 border border-linea bg-s1 p-1.5 shadow-flotante">
-            {p.onAbrirPlantilla && '/plantilla'.includes(texto.toLowerCase()) && (
+            {p.onAbrirPlantilla && ('/personalizar'.includes(texto.toLowerCase()) || '/plantilla'.includes(texto.toLowerCase())) && (
               <button type="button" role="option" aria-selected={false} onClick={() => { p.onAbrirPlantilla!(); setTexto(''); setMenu(null) }} className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
-                <span className="text-[13.5px] text-texto">/plantilla <span className="text-texto-2">El taller de tu plantilla</span></span>
+                <span className="text-[13.5px] text-texto">/personalizar <span className="text-texto-2">{vocablo('personalizarEspacio')}</span></span>
                 <span className="truncate text-[12px] text-texto-3">Cambia secciones, vocabulario, equipo, letra… o dile a Esme a qué te dedicas.</span>
               </button>
             )}
-            {p.lanzarConsejo && (texto.toLowerCase().startsWith('/consejo') || '/consejo'.startsWith(texto.toLowerCase())) && (
-              <button type="button" role="option" aria-selected={false} onClick={() => { setTexto('/consejo '); campo.current?.focus() }} className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
-                <span className="text-[13.5px] text-texto">/consejo <span className="text-texto-2">Pregunta a varios motores</span></span>
-                <span className="truncate text-[12px] text-texto-3">Escribe tu pregunta: Esme la lleva a varios de tus motores y te enseña, lado a lado, lo que dice cada uno.</span>
+            {p.lanzarConsejo && (/^\/(?:comparar|consejo)/.test(texto.toLowerCase()) || '/comparar'.startsWith(texto.toLowerCase())) && (
+              <button type="button" role="option" aria-selected={false} onClick={() => { setTexto('/comparar '); campo.current?.focus() }} className="grid gap-0.5 rounded-2 px-3 py-2 text-left hover:bg-s2">
+                <span className="text-[13.5px] text-texto">/comparar <span className="text-texto-2">Pregunta a varias IAs</span></span>
+                <span className="truncate text-[12px] text-texto-3">Escribe tu pregunta: Esme la lleva a varias de tus IAs y te enseña, lado a lado, lo que dice cada uno.</span>
               </button>
             )}
             {ordenes.length ? ordenes.filter((o) => (`/${o.comando.id} ${o.comando.title}`).toLowerCase().includes(texto.slice(1).toLowerCase())).map((o) => (
@@ -395,7 +397,7 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
               </label>
             ))}
             <div className="flex gap-2">
-              <button type="submit" className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Encargar</button>
+              <button type="submit" className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">{vocablo('empezar')}</button>
               <button type="button" onClick={() => setOrden(null)} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Cancelar</button>
             </div>
           </form>
@@ -486,7 +488,7 @@ const Equipo = memo(function Equipo({ plantilla, tareas, motores, cargados, escr
         </div>
       ))}
       {(conTrabajo.length > 0 || libres.length > 0) && <h2 className="m-0 mt-1 text-[12px] font-medium tracking-[0.12em] text-texto-3 uppercase">Con qué trabaja</h2>}
-      {cargados && !conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">{escritorio ? 'Aún no hay con qué trabajar: conecta tu suscripción de Claude o pega una clave en Ajustes.' : 'Los motores trabajan desde la app de escritorio.'}</p>}
+      {cargados && !conTrabajo.length && !libres.length && <p className="m-0 text-[13px] text-texto-3">{escritorio ? 'Aún no hay con qué trabajar: conecta tu suscripción de Claude o pega una clave en Ajustes.' : 'Las IAs trabajan desde la app de escritorio.'}</p>}
       {conTrabajo.map((g) => (
         <div key={g.id} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3">
           <Aparato estado={g.estado} ancho={56} etiqueta={`${g.nombre}: ${frase(g.estado)}`} />

@@ -5,12 +5,12 @@ export type SeccionId = 'inicio' | 'conversacion' | 'taller' | 'memoria' | 'uso'
 export type Seccion = { id: SeccionId; nombre: string; Icono: LucideIcon; atajo: string }
 
 export const SECCIONES: Seccion[] = [
-  { id: 'inicio', nombre: 'Tu mente', Icono: House, atajo: 'Ctrl 1' },
+  { id: 'inicio', nombre: 'Inicio', Icono: House, atajo: 'Ctrl 1' },
   { id: 'conversacion', nombre: 'Conversación', Icono: MessageSquare, atajo: 'Ctrl 2' },
-  { id: 'taller', nombre: 'Taller', Icono: SquareTerminal, atajo: 'Ctrl 3' },
+  { id: 'taller', nombre: 'Tareas', Icono: SquareTerminal, atajo: 'Ctrl 3' },
   { id: 'memoria', nombre: 'Memoria', Icono: Waypoints, atajo: 'Ctrl 4' },
   { id: 'uso', nombre: 'Uso', Icono: ChartColumn, atajo: 'Ctrl 5' },
-  { id: 'tienda', nombre: 'Tienda', Icono: Store, atajo: 'Ctrl 6' },
+  { id: 'tienda', nombre: 'Extensiones', Icono: Store, atajo: 'Ctrl 6' },
   // al final, para que ningún atajo de antes cambie de sitio
   { id: 'proyectos', nombre: 'Proyectos', Icono: Workflow, atajo: 'Ctrl 7' },
 ]

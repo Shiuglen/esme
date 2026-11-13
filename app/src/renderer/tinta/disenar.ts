@@ -87,7 +87,7 @@ const preguntar = (id: string, modelo: string, mensajes: ChatMsg[]) => new Promi
 export type Diseno = { ok: true; piel: Piel; motor: string } | { ok: false; error: string }
 export async function disenarPiel(peticion: string, actual: Piel, alAvanzar?: (fase: string) => void): Promise<Diseno> {
   const m = await motor()
-  if (!m) return { ok: false, error: `Ningún motor responde ahora con un modelo gratis o elegido por ti: pega una clave en ${DONDE_CLAVES} o elige un modelo en la conversación.` }
+  if (!m) return { ok: false, error: `Ninguna IA responde ahora con un modelo gratis o elegido por ti: pega una clave en ${DONDE_CLAVES} o elige un modelo en la conversación.` }
   let ultimoError = ''
   for (const modelo of m.modelos) {   // si un modelo calla o no obedece, el siguiente
     const corto = modelo.split('/').pop()?.replace(/:free$/, '') ?? modelo
@@ -97,11 +97,11 @@ export async function disenarPiel(peticion: string, actual: Piel, alAvanzar?: (f
       let respuesta: string
       try { respuesta = await preguntar(m.id, modelo, mensajes) } catch (e) { ultimoError = explicarFallo(String((e as Error).message), m.nombre); break }
       const crudo = respuesta.trim() ? leerPielDeRespuesta(respuesta) : null
-      if (!crudo) { ultimoError = `${corto} no devolvió una piel.`; break }
+      if (!crudo) { ultimoError = `${corto} no devolvió un diseño.`; break }
       const v = validarPiel(crudo)
       const fallos = v.ok ? problemas(v.piel) : v.errores
       if (v.ok && !fallos.length) return { ok: true, piel: v.piel, motor: `${m.nombre} · ${corto}` }
-      ultimoError = 'La piel que propuso no se leía bien ni después de corregirla.'
+      ultimoError = 'El diseño que propuso no se leía bien ni después de corregirlo.'
       mensajes = [...mensajes, { role: 'assistant', content: respuesta }, { role: 'user', content: `Corrige esto y devuelve SOLO el JSON completo: ${fallos.join('; ')}` }]
     }
   }

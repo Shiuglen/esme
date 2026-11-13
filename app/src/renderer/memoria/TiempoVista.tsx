@@ -16,7 +16,7 @@ export function Tiempo({ desde, hasta, corte, hist, creciendo, colorDe, onCorte,
   const ir = (c: number) => onCorte(c >= hasta - HORA ? null : Math.max(desde, c))
   return (
     <div className="flex min-w-[280px] flex-1 items-center gap-3">
-      <button type="button" onClick={onCrecer} aria-label={creciendo ? 'Pausar' : 'Ver cómo creció tu mente'} title={creciendo ? 'Pausar' : 'Ver cómo creció tu mente'}
+      <button type="button" onClick={onCrecer} aria-label={creciendo ? 'Pausar' : 'Ver cómo creció tu memoria'} title={creciendo ? 'Pausar' : 'Ver cómo creció tu memoria'}
         className="grid size-8 shrink-0 place-items-center rounded-full border border-linea-fuerte/50 text-texto transition-colors hover:border-texto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-texto">
         {creciendo ? <Pause className="size-3.5" aria-hidden /> : <Play className="ml-0.5 size-3.5" aria-hidden />}
       </button>

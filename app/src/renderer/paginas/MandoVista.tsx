@@ -37,6 +37,7 @@ import { estadoDelDia } from './mando-vivo'
 import { CalendarClock, CircleStop, Hammer, Plug } from 'lucide-react'
 import { filasPresion, fraseCasa, textoConfirmarParado, usePresion } from './presion'
 import { usePiezas } from '../tinta/movimiento'
+import { nombreIA } from '../lib/nombre-ia'
 
 const saludo = (h = new Date().getHours()) => (h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches')
 const acento = () => getComputedStyle(document.documentElement).getPropertyValue('--acento').trim() || '#5fffd0'
@@ -108,10 +109,10 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
           <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 px-12 text-center estrecha:px-2">
             <p className="m-0 max-w-[36ch] font-display text-[23px] leading-snug text-texto-2 estrecha:text-[18px]">
               {conectado
-                ? 'Tu mente todavía no tiene mapa. Cuéntale algo y aquí se verá dónde se encuadre.'
+                ? 'Tu memoria todavía no tiene mapa. Cuéntale algo a Esme y aquí se verá dónde encaja.'
                 : estadoMente === 'conectando'
-                  ? 'Despertando tu mente… es un motor en Python que vive en tu equipo y tarda un poco en abrir los ojos.'
-                  : 'No encuentro tu mente. Es un motor en Python que vive en tu equipo; si es la primera vez, hay que preparar el entorno.'}
+                  ? 'La memoria se está cargando… vive en tu ordenador y tarda un poco en arrancar.'
+                  : 'Memoria sin conexión. Vive en tu ordenador; si es la primera vez, hay que prepararla.'}
             </p>
             {!conectado && estadoMente === 'apagado' && onReintentar && (
               <button type="button" onClick={onReintentar}
@@ -122,7 +123,7 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
           </div>
         )}
         <button type="button" onClick={() => onIr({ lugar: 'memoria' })} className="absolute right-8 bottom-2 text-[12.5px] text-texto-3 hover:text-texto estrecha:right-0 estrecha:-bottom-2">
-          {(recuerdos ?? 0).toLocaleString('es-ES', { useGrouping: 'always' } as Intl.NumberFormatOptions)} recuerdos · {temas} temas · abrir tu mente
+          {(recuerdos ?? 0).toLocaleString('es-ES', { useGrouping: 'always' } as Intl.NumberFormatOptions)} recuerdos · {temas} temas · abrir tu memoria
         </button>
       </div>
 
@@ -177,7 +178,7 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
           {escuchando && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={muelle}>
               <AI_Voice level={nivel} onSend={() => parar(true)} onDiscard={() => parar(false)} />
-              <p className="m-0 mt-2 text-xs text-texto-3">Cuando te calles un momento, te respondo. Todo se queda en tu equipo.</p>
+              <p className="m-0 mt-2 text-xs text-texto-3">Cuando te calles un momento, te respondo. Todo se queda en tu ordenador.</p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -191,7 +192,7 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
           <div className="mt-2.5 flex flex-wrap gap-x-2 gap-y-1">
             {[
               { t: '¿Qué me perdí hoy?', f: () => setAlDia((v) => !v) },
-              { t: 'Continúa la última tarea', f: () => onPreguntar('Continúa la última tarea del taller') },
+              { t: 'Continúa la última tarea', f: () => onPreguntar('Continúa la última tarea') },
               { t: 'Habla conmigo', f: () => setEscuchando(true) },
             ].map(({ t, f }) => (
               <button key={t} type="button" onClick={f} className="rounded-full border border-linea/70 px-3 py-1 text-[13px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">{t}</button>
@@ -205,11 +206,11 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
         <div className="grid min-w-0 content-start gap-2">
           <p className="m-0 text-[12px] text-texto-3">Tu equipo</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {equipo.length === 0 && <span className="text-[13px] text-texto-3">Aún nadie ha trabajado: pide algo al Taller.</span>}
+            {equipo.length === 0 && <span className="text-[13px] text-texto-3">Aún no hay tareas: pide algo y empieza la primera.</span>}
             {equipo.map((t) => (
               <button key={t.motor} type="button" onClick={() => onIr({ lugar: 'taller', id: t.id })} title={t.titulo} className="flex items-center gap-2 text-left">
                 <TintaVista motor={t.motor} px={30} estado={tintaDeTarea(t.estado)} />
-                <span className="grid leading-tight"><span className="text-[13px] text-texto">{t.motorNombre}</span>
+                <span className="grid leading-tight"><span className="text-[13px] text-texto">{nombreIA(t)}</span>
                   <span className={cn('text-[11.5px]', t.estado === 'trabajando' ? 'text-acento' : t.estado === 'esperando' ? 'text-atencion' : 'text-texto-3')}>
                     {t.estado === 'trabajando' || t.estado === 'preparando' ? 'trabajando' : t.estado === 'esperando' ? 'te espera' : t.estado === 'error' ? 'no pudo' : t.estado === 'lista' ? 'terminó' : 'parado'}</span></span>
               </button>
@@ -222,7 +223,7 @@ export function Mando({ onSeccion, presencia = 'orbe', sitio = { izquierda: 240,
         </button>
         <button type="button" onClick={() => onSeccion?.('tienda')} className="grid min-w-0 content-start gap-2 text-left">
           <p className="m-0 flex items-center gap-1.5 text-[12px] text-texto-3"><Plug className="size-3.5" strokeWidth={1.75} />Tus manos</p>
-          <p className="m-0 text-[13px] text-texto-2">{manos.conectadas ? `${manos.conectadas} herramientas` : 'Buscar, leer, encargar'}{manos.forjadas ? <span className="ml-1 inline-flex items-center gap-1 text-acento"><Hammer className="size-3" />{manos.forjadas} forjadas</span> : null}</p>
+          <p className="m-0 text-[13px] text-texto-2">{manos.conectadas ? `${manos.conectadas} herramientas` : 'Buscar, leer, empezar tareas'}{manos.forjadas ? <span className="ml-1 inline-flex items-center gap-1 text-acento"><Hammer className="size-3" />{manos.forjadas} creadas por ti</span> : null}</p>
         </button>
         <LaCasa />
         <div className="grid min-w-0 content-start gap-2">

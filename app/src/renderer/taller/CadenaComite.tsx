@@ -6,6 +6,7 @@ import { Check, LoaderCircle, OctagonAlert } from 'lucide-react'
 import type { TareaTaller } from '../lib/bridge'
 import { type ItemLinea } from './linea'
 import { activa } from './vista'
+import { nombreIA } from '../lib/nombre-ia'
 
 /** La cadena del comité: los relevos del mismo parlamento ordenados por nacimiento. */
 function Nodo({ orden, t, ahora, esActual, onVer }: { orden: number; t: TareaTaller; ahora: number; esActual: boolean; onVer(): void }) {
@@ -20,9 +21,9 @@ function Nodo({ orden, t, ahora, esActual, onVer }: { orden: number; t: TareaTal
         {t.estado === 'lista' ? <Check className="size-3 text-exito" strokeWidth={2} />
           : activa(t) ? <LoaderCircle className="size-3 animate-spin text-texto-2" strokeWidth={2} />
           : <OctagonAlert className="size-3 text-peligro" strokeWidth={2} />}
-        relevo {orden}
+        paso {orden}
       </span>
-      <span className="mt-1 max-w-full truncate font-mono text-[12px] text-texto-2" title={`${t.motorNombre} · ${t.modelo ?? ''}`}>{t.motorNombre}</span>
+      <span className="mt-1 max-w-full truncate font-mono text-[12px] text-texto-2" title={`${nombreIA(t)} · ${t.modelo ?? ''}`}>{nombreIA(t)}</span>
       <span className="mt-0.5 text-[11px] text-texto-3">
         {activa(t) ? 'trabajando…' : `${segundos} s`}
         {(mas || menos) ? <span> · {mas > 0 && <span className="text-exito">+{mas}</span>}{menos > 0 && <span className="text-peligro"> −{menos}</span>}</span> : null}

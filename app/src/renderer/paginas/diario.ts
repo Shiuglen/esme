@@ -60,7 +60,7 @@ function deRecuerdos(atlas: Atlas, desde: number, ahora: number): Omit<Entrada, 
   const nombre = (id: number) => atlas.clusters.find((c) => c.id === id)?.label
   const temas = [...porTema].sort((a, b) => b[1] - a[1]).map(([id]) => nombre(id)).filter((x): x is string => !!x).slice(0, 2).map((x) => `«${x}»`)
   const sobre = temas.length ? (n === 1 ? `, de ${temas[0]}` : `, sobre todo de ${temas.join(' y ')}`) : ''
-  return { frase: `Tu mente guardó ${plural(n, 'recuerdo nuevo', 'recuerdos nuevos')}${sobre}.`, ms: ultimo, ir: { lugar: 'memoria' } }
+  return { frase: `Tu memoria guardó ${plural(n, 'recuerdo nuevo', 'recuerdos nuevos')}${sobre}.`, ms: ultimo, ir: { lugar: 'memoria' } }
 }
 
 export function diarioDe({ tareas, atlas, desde, ahora }: { tareas: TareaTaller[]; atlas: Atlas | null; desde: number; ahora: number }): Entrada[] {

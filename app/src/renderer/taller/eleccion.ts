@@ -4,6 +4,7 @@
 // Y aprende también de lo que falló: una tarea que acabó en error ya es un fallo de ese modelo, aunque tú no la etiquetes.
 import type { TareaTaller } from '../lib/bridge'
 import { explicarError } from './vista'
+import { nombreIA } from '../lib/nombre-ia'
 import type { MotorTaller, OpcionMotor } from '../lib/bridge'
 import { claveRechazada, cuentaComoFallo, motorSinSalida, SIN_SALIDA_MS } from '../../main/taller/fallos'
 import { GRATIS } from '../../main/taller/gratis'
@@ -174,9 +175,9 @@ export function noListos(tareas: Pick<TareaTaller, 'motor' | 'motorNombre' | 'in
     if (/ENOENT|not found|no se encuentra/i.test(t.error)) out.set(motor, 'No se encuentra en este equipo')
     else if (/dejó de responder|sin señales/i.test(t.error)) out.set(motor, 'Se quedó mudo la última vez')
     else if (claveRechazada(t.error)) out.set(motor, 'Su clave no vale')
-    else if (explicarError(t.error, t.motorNombre, '')?.tipo === 'sesion') out.set(motor, `Inicia sesión en ${t.motorNombre}`)
+    else if (explicarError(t.error, t.motorNombre, '')?.tipo === 'sesion') out.set(motor, `Inicia sesión en ${nombreIA(t)}`)
     // sin cuota: fuera las mismas 6 h que en el relevo; después su cuota pudo renovarse y vuelve a contar
-    else if (explicarError(t.error, t.motorNombre, '')?.tipo === 'cuota' && ahora - (t.fin ?? t.inicio) < SIN_SALIDA_MS) out.set(motor, `${t.motorNombre} se quedó sin cuota`)
+    else if (explicarError(t.error, nombreIA(t), '')?.tipo === 'cuota' && ahora - (t.fin ?? t.inicio) < SIN_SALIDA_MS) out.set(motor, `${nombreIA(t)} se quedó sin cuota`)
   }
   return out
 }

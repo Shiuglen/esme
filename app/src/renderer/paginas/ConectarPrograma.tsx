@@ -1,4 +1,4 @@
-// Conectar la suscripción o la cuenta de un proveedor por su puerta oficial: si su programa no está en tu equipo, Esme
+// Conectar la suscripción o la cuenta de un proveedor por su puerta oficial: si su programa no está en tu ordenador, Esme
 // lo trae; después abre su propio inicio de sesión para que entres tú. Esme no ve tu contraseña ni guarda tu sesión.
 // Reúne piezas que ya existían: «Usar mi cuenta de Claude» (v1/UsarClaude) y «Entrar…» (EntrarAgente).
 import { useEffect, useState } from 'react'
@@ -15,7 +15,7 @@ function ConectarClaude() {
   return (
     <div className="grid gap-2">
       <UsarClaude />
-      {estado?.instalado && estado.dentro !== false && <p className="m-0 text-[12.5px] text-texto-3">Su programa ya está en tu equipo{estado.dentro ? ' y con tu sesión' : ''}. Tu próxima tarea lo confirma y trae lo que queda de tu plan.</p>}
+      {estado?.instalado && estado.dentro !== false && <p className="m-0 text-[12.5px] text-texto-3">Su programa ya está en tu ordenador{estado.dentro ? ' y con tu sesión' : ''}. Tu próxima tarea lo confirma y trae lo que queda de tu plan.</p>}
     </div>
   )
 }
@@ -34,7 +34,7 @@ export function ConectarPrograma({ motores, proveedor, nombre, alTerminar }: { m
   if (puesto) {
     return (
       <div className="grid gap-2">
-        <p className="m-0 text-[13px] text-texto-2">El programa oficial de {nombre} ya está en tu equipo. Entra con tu cuenta: se abre su propio inicio de sesión.</p>
+        <p className="m-0 text-[13px] text-texto-2">El programa oficial de {nombre} ya está en tu ordenador. Entra con tu cuenta: se abre su propio inicio de sesión.</p>
         <EntrarAgente motor={puesto.id} nombre={puesto.nombre} />
         {puesto.login && <p className="m-0 text-[12.5px] text-texto-3">{puesto.login}</p>}
       </div>
@@ -61,7 +61,7 @@ export function ConectarPrograma({ motores, proveedor, nombre, alTerminar }: { m
   const pista = mios.find((m) => m.login)?.login
   return (
     <div className="grid gap-1.5">
-      <p className="m-0 text-[13px] text-texto-2">El programa oficial de {nombre} se instala desde su web: Esme aún no sabe traerlo por ti. En cuanto esté en tu equipo, aparece aquí.</p>
+      <p className="m-0 text-[13px] text-texto-2">El programa oficial de {nombre} se instala desde su web: Esme aún no sabe traerlo por ti. En cuanto esté en tu ordenador, aparece aquí.</p>
       {pista && <p className="m-0 text-[12.5px] text-texto-3">{pista}</p>}
     </div>
   )

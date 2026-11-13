@@ -4,6 +4,7 @@ import { motion } from 'motion/react'
 import { cn } from '../lib/cn'
 import { Vidrio } from './Vidrio'
 import { Firma } from '../marca/PuntoVista'
+import { MarcaEdicion } from './MarcaEdicion'
 import { cifra } from '../lib/cifras'
 import { MENTE } from '../lib/estado-mente'
 import type { EstadoMente } from '../lib/bridge'
@@ -20,6 +21,7 @@ export function BarraSuperior({ seccion, estado, tema, onTema, onBuscar, paletaA
       {/* piezas de vidrio líquido flotando sobre la escena, no una franja: la barra es parte de la capa de navegación */}
       <Vidrio radio={18} className="flex h-9 shrink-0 items-center gap-2.5 pr-4 pl-2.5">
       <Firma px={22} estado={estado.pensando ? 'pensando' : 'reposo'} />
+      <MarcaEdicion />
       <span className="hidden text-texto-3 sm:inline">/</span>
       <span className="hidden truncate font-medium text-texto-2 sm:inline">{seccion}</span>
       </Vidrio>
@@ -35,7 +37,7 @@ export function BarraSuperior({ seccion, estado, tema, onTema, onBuscar, paletaA
       )}
       <Vidrio radio={18} className="flex h-9 items-center gap-1.5 px-1.5">
       {(taller.esperando > 0 || taller.trabajando > 0) && (
-        <button type="button" onClick={onTaller} title="Ir al Taller"
+        <button type="button" onClick={onTaller} title="Ir a Tareas"
           className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors',
             taller.esperando ? 'bg-atencion-velo text-atencion hover:brightness-110' : 'border border-linea bg-s2 text-texto-2 hover:text-texto')}>
           <span className={cn('size-1.5 rounded-full', taller.esperando ? 'animate-[baliza_1.3s_ease-in-out_infinite] bg-atencion' : 'animate-[respirar_1.4s_ease-in-out_infinite] [background:var(--aurora)]')} />
@@ -45,7 +47,7 @@ export function BarraSuperior({ seccion, estado, tema, onTema, onBuscar, paletaA
       )}
       <span className={cn('inline-flex h-6 items-center whitespace-nowrap gap-1.5 rounded-full px-2.5 text-xs font-medium',
         estado.conectado ? 'bg-acento-velo text-acento' : 'border border-linea bg-s2 text-texto-3')}
-        title={estado.conectado ? 'Tu mente está en marcha' : estado.mente === 'conectando' ? MENTE.conectando.titulo : `${MENTE.apagado.titulo}. ${MENTE.apagado.texto}`}>
+        title={estado.conectado ? 'Memoria conectada' : estado.mente === 'conectando' ? MENTE.conectando.titulo : `${MENTE.apagado.titulo}. ${MENTE.apagado.texto}`}>
         {estado.conectado && <SerCasa tamaño={13} vivo={estado.pensando} className="shrink-0 -ml-0.5" />}
         {estado.conectado ? (estado.pensando ? 'pensando' : `${cifra(estado.recuerdos ?? 0)} recuerdos`) : estado.mente === 'conectando' ? MENTE.conectando.corto : MENTE.apagado.corto}
       </span>

@@ -18,14 +18,14 @@ describe('resumenConsejo: dice la verdad sobre cuántos hablaron', () => {
     expect(r.aviso).toMatch(/[Nn]ing[úu]n modelo pudo responder.*2/)
   })
   it('sin ninguna postura lo dice distinto (no hay con quién)', () => {
-    expect(resumenConsejo([]).aviso).toMatch(/no hay modelos/i)
+    expect(resumenConsejo([]).aviso).toMatch(/no hay otra IA/i)
     // sin motores no se manda a «entrar en tus motores» a secas: se dice dónde pegar una clave (con ella trabaja Esme)
     expect(resumenConsejo([]).aviso).toMatch(/clave/i)
   })
   it('con una sola voz avisa de que no es un consejo y la nombra', () => {
     const r = resumenConsejo([p('a', 'respondio', 'sí'), p('b', 'fallo', 'x')])
     expect(r.soloUna).toBe(true)
-    expect(r.aviso).toMatch(/[Ss]olo respondió A\b/); expect(r.aviso).toMatch(/una sola voz no hay consejo/)
+    expect(r.aviso).toMatch(/[Ss]olo respondió A\b/); expect(r.aviso).toMatch(/una sola voz no hay comparación/)
   })
   it('con dos o más es un consejo; si alguno faltó, lo nota; si no, calla', () => {
     const parcial = resumenConsejo([p('a', 'respondio', '1'), p('b', 'respondio', '2'), p('c', 'tarde', 'x')])
@@ -99,7 +99,7 @@ describe('intencionesLienzo: el consejo cae como un grupo de notas conectadas', 
     let l = LIENZO_VACIO
     for (const i of ints) { const r = aplicar(l, i, nuevoId); expect(r.error, JSON.stringify(i)).toBeUndefined(); l = r.lienzo }
     expect(l.piezas.filter((x) => x.tipo === 'nota')).toHaveLength(3)
-    expect(l.piezas.some((x) => x.tipo === 'grupo' && x.titulo?.startsWith('Consejo: ¿Qué base?'))).toBe(true)
+    expect(l.piezas.some((x) => x.tipo === 'grupo' && x.titulo?.startsWith('Comparación: ¿Qué base?'))).toBe(true)
     expect(l.conexiones).toHaveLength(2)
     const central = l.piezas.find((x) => x.texto?.includes('¿Qué base?'))!
     expect(l.conexiones.every((c) => c.desde === central.id)).toBe(true)

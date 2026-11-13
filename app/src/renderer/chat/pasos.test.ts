@@ -22,11 +22,11 @@ describe('cada paso dicho como lo diría una persona', () => {
     expect(fraseDePaso({ id: 'a', nombre: 'buscar_en_internet', estado: 'haciendo', args: { consulta: 'Ada Lovelace' } })).toBe('Buscando en internet «Ada Lovelace»')
     expect(fraseDePaso({ id: 'a', nombre: 'buscar_en_internet', estado: 'hecho', args: { consulta: 'Ada Lovelace' } })).toBe('Buscó en internet «Ada Lovelace»')
     expect(fraseDePaso({ id: 'b', nombre: 'leer_web', estado: 'hecho', args: { url: 'https://www.electron.build/nsis' } })).toBe('Leyó electron.build')
-    expect(fraseDePaso({ id: 'c', nombre: 'encargar_al_equipo', estado: 'pide', args: { encargo: 'arregla los tests' } })).toBe('Quiere encargar al equipo «arregla los tests»')
+    expect(fraseDePaso({ id: 'c', nombre: 'encargar_al_equipo', estado: 'pide', args: { encargo: 'arregla los tests' } })).toBe('Quiere empezar una tarea: «arregla los tests»')
     expect(fraseDePaso({ id: 'd', nombre: 'github__crear_issue', estado: 'hecho', args: {} })).toBe('Usó github · crear issue')
   })
   it('lo que falló o negaste no se dice como hecho', () => {
-    expect(fraseDePaso({ id: 'c', nombre: 'encargar_al_equipo', estado: 'error', args: { encargo: 'arregla los tests' }, error: 'No diste permiso.' })).toBe('Encargar al equipo «arregla los tests»')
+    expect(fraseDePaso({ id: 'c', nombre: 'encargar_al_equipo', estado: 'error', args: { encargo: 'arregla los tests' }, error: 'No diste permiso.' })).toBe('Empezar una tarea: «arregla los tests»')
     expect(fraseDePaso({ id: 'd', nombre: 'github__crear_issue', estado: 'error', args: {} })).toBe('Usar github · crear issue')
   })
 })
