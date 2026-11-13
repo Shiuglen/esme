@@ -167,10 +167,13 @@ function guion(): EventoGuardado[] {
   return ev
 }
 
+/** La película de muestra, para las piezas que abren una desde otro sitio (la hoja, «Mientras no estabas»). */
+export const peliculaDeMuestra = async () => ({ ok: true as const, pelicula: peliculaDe(guion(), 'Claude · tu suscripción') })
+
 export function PiezaPelicula({ tema }: { tema: 'noche' | 'dia' }) {
   useEffect(() => { vestirApp(PIEL_BASE, tema) }, [tema])
   const [abierta, setAbierta] = useState(true)
-  const cargar = useCallback(async () => ({ ok: true as const, pelicula: peliculaDe(guion(), 'Claude · tu suscripción') }), [])
+  const cargar = useCallback(peliculaDeMuestra, [])
   return (
     <div className="grid h-full place-items-center bg-fondo">
       {abierta ? <LaPelicula titulo="Arreglar la renovación de la sesión" cargar={cargar} onCerrar={() => setAbierta(false)} />
