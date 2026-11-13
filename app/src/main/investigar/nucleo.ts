@@ -93,7 +93,8 @@ const SIS_REDACTAR = 'Redactas el cuerpo de un informe en Markdown, en español,
   + 'ni lista de fuentes.'
 
 const MAX_TEXTO_FUENTE = 6_000
-const MAX_TEXTO_LEIDO = 60_000
+/** Lo que se guarda (y se resume con sha256) de cada página: el recomprobar recorta igual. */
+export const MAX_TEXTO_LEIDO = 60_000
 
 export async function investigar(o: { pregunta: string; esfuerzo: NivelEsfuerzo }, d: DepsInvestigar): Promise<ResultadoInvestigacion> {
   const ahora = d.ahora ?? Date.now
