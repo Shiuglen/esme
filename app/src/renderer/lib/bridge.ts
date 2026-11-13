@@ -1,3 +1,4 @@
+import type { Conexion, EstadoConexion, Tarjeta } from '../../main/conexiones/componer'
 import type { ModeloCatalogo } from '../../main/catalogo/modelsdev'
 import type { MotorACP } from '../../main/motores/acp-motores'
 import type { MotorTaller } from '../../main/ipc-taller'
@@ -98,6 +99,7 @@ export type ProveedorResumen = ProveedorResumenMain
 export type EstadoUso = EstadoUsoMain
 export type UsoExterno = UsoExternoMain
 export type ConsumoConCoste = Consumo & { costeUSD: number }
+export type { Tarjeta, Conexion, EstadoConexion }
 export type MotorDetectado = MotorACP & { instalado: boolean; ruta?: string }
 export type ResumenUso = ReturnType<RegistroUso['resumen']>
 export type { EstadoEquipo, EstadoPlan, Hilo, ResumenHilo, TurnoHilo, Producto, RespuestaCatalogo }
@@ -200,6 +202,7 @@ type ElectronApi = ApiFaro & {
     onConsumo(fn: (c: ConsumoConCoste) => void): () => void; onAlerta(fn: (e: EstadoUso['evaluacion']) => void): () => void
   }
   motores: { detectar(): Promise<MotorDetectado[]> }
+  conexiones: { lista(): Promise<Tarjeta[]>; refrescar(): Promise<void>; onCambio(fn: () => void): () => void }
   plantilla: {
     proponer(prompt: string, modelo?: string): Promise<{ ok: true; texto: string } | { ok: false; error: string }>
     lista(): Promise<{ ok: true; lista: { id: string; plantilla: unknown }[] } | { ok: false; error: string }>
@@ -249,14 +252,17 @@ type ElectronApi = ApiFaro & {
     metodosEntrada(id: string): Promise<{ ok: true; metodos: MetodoEntrada[]; actual: string | null } | { ok: false; error: string }>
     entrar(id: string, metodo: string | null): Promise<{ ok: boolean; error?: string; terminal?: boolean }>
     instalarMotor(id: string): Promise<InstalarMotor>; onInstalacion(fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): () => void
+    claudeEstado(): Promise<EstadoClaude>; claudeInstalar(): Promise<ResultadoTaller>; claudeEntrar(): Promise<ResultadoTaller>
+    onClaude(fn: (p: ProgresoClaude) => void): () => void
     crear(p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>
-    etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
+    etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     olvidarAprendido(id: string, memoria: string): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
     relevarA(id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>; responder(id: string, opcion: string): Promise<ResultadoTaller>
     parlamentar(p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento>
     vistaPrevia(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>; cerrarVista(id: string): Promise<ResultadoTaller>
     configurar(id: string, opcion: string, valor: string): Promise<ResultadoTaller>; opcionesMotor(motor: string): Promise<OpcionMotor[]>
     aplicar(id: string, forzar?: boolean): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }>; consejo(id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }>;
     consejoPregunta(pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }>;
+    sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }>;
     traza(id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }>; deshacer(id: string): Promise<ResultadoTaller>
     puntos(id: string): Promise<{ ok: true; puntos: { sha: string; mensaje: string; turno: number | null }[] } | { ok: false; error: string }>
     deshacerTurno(id: string, sha: string): Promise<ResultadoTaller>
@@ -268,13 +274,15 @@ type ElectronApi = ApiFaro & {
     parar(id: string): Promise<ResultadoTaller>; descartar(id: string): Promise<ResultadoTaller>
     diff(id: string): Promise<{ texto: string; truncado: boolean }>; carpeta(): Promise<string | null>; abrir(id: string): Promise<ResultadoTaller>
     /** Un encargo de una frase desde Oficio, en la carpeta de trabajo (null: una carpeta nueva). */
-    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo>
+    /** `motor`: el proveedor elegido junto a la caja (el motor que Esme lanza por él); sin él, decide el Taller. */
+    encargar(texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string): Promise<ResultadoEncargo>
     onCambio(fn: (t: TareaTaller) => void): () => void; onEvento(fn: (e: { id: string; n: number; evento: EventoTaller }) => void): () => void; onQuitada(fn: (id: string) => void): () => void
     agenda(): Promise<ProgramadoVisto[]>; programar(p: NuevoProgramado): Promise<ResultadoTaller>
     pausarProgramado(id: string, activo: boolean): Promise<ResultadoTaller>; quitarProgramado(id: string): Promise<ResultadoTaller>
     onAgenda(fn: (l: ProgramadoVisto[]) => void): () => void
   }
   agents: { list(): Promise<AgentView[]> }
+  prueba: { estado(): Promise<EstadoRegistro>; activar(): Promise<EstadoRegistro>; desactivar(): Promise<EstadoRegistro>; mostrar(): Promise<ResultadoTaller> }
   pty: {
     spawn(p: unknown): Promise<unknown>; write(id: string, d: string): void; resize(id: string, c: number, r: number): void; kill(id: string): void
     onData(id: string, fn: (d: string) => void): () => void; onExit(id: string, fn: (c: number) => void): () => void
@@ -286,8 +294,13 @@ declare global { interface Window { daimon?: ElectronApi } }
 export const isElectron = () => typeof window !== 'undefined' && !!window.daimon
 import { clienteMente, conexionGuardada, datoWeb, eventosWeb, pararEventosWeb } from './mente-web'
 const SOLO_ESCRITORIO = { ok: false as const, error: 'Solo en la app de escritorio' }
+/** El registro local de la prueba de la v1 (main/registro-prueba.ts): en la web no hay, y se dice apagado. */
+export type EstadoRegistro = { activo: boolean; desde?: string; fichero: string; hechos: number }
+const SIN_REGISTRO: EstadoRegistro = { activo: false, fichero: '', hechos: 0 }
 /** Algo cambió en los motores de este equipo (una clave, una instalación): quien los enseñe, que los vuelva a pedir. */
 export const EVENTO_MOTORES = 'esme:motores'
+export type EstadoClaude = { instalado: false } | { instalado: true; ruta: string; dentro: boolean | null }
+export type ProgresoClaude = { fase: 'instalando'; trozo: string } | { fase: 'entrando'; enlace: string }
 const avisarMotores = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_MOTORES)) }
 /** La mente, desde la ventana: o trae el dato o trae el motivo. */
 const solo = <T>(): Promise<ResultadoMente<T>> => Promise.resolve({ ok: false, error: 'Solo en la app de escritorio' })
@@ -487,6 +500,12 @@ export const bridge = {
     onAlerta: (fn: (e: EstadoUso['evaluacion']) => void): (() => void) => (isElectron() ? window.daimon!.uso.onAlerta(fn) : () => {}),
   },
   motores: { detectar: async (): Promise<MotorDetectado[]> => (isElectron() ? window.daimon!.motores.detectar() : []) },
+  // una tarjeta por proveedor: lo conectado, cómo está y lo que queda de tu plan (solo en la app de escritorio)
+  conexiones: {
+    lista: async (): Promise<Tarjeta[]> => (isElectron() ? window.daimon!.conexiones.lista() : []),
+    refrescar: async (): Promise<void> => { if (isElectron()) await window.daimon!.conexiones.refrescar() },
+    onCambio: (fn: () => void): (() => void) => (isElectron() ? window.daimon!.conexiones.onCambio(fn) : () => {}),
+  },
   // las plantillas del usuario (hacerla mía, crear hablando): solo en la app de escritorio
   plantilla: {
     proponer: async (prompt: string, modelo?: string) => (isElectron() ? window.daimon!.plantilla.proponer(prompt, modelo) : { ok: false as const, error: 'Solo en la app de escritorio' }),
@@ -549,6 +568,12 @@ export const bridge = {
     recoger: async (id: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.recoger(id) : SOLO_ESCRITORIO_EQUIPO),
     encargar: async (texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.encargar(texto, titulo) : SOLO_ESCRITORIO_EQUIPO),
   },
+  prueba: {
+    estado: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.estado() : SIN_REGISTRO),
+    activar: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.activar() : SIN_REGISTRO),
+    desactivar: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.desactivar() : SIN_REGISTRO),
+    mostrar: async (): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.prueba.mostrar() : SOLO_ESCRITORIO),
+  },
   licencia: {
     estado: async (): Promise<EstadoPlan> => (isElectron() ? window.daimon!.licencia.estado() : { plan: 'gratis', nombre: 'Gratis' }),
     activar: async (c: string): Promise<{ ok: boolean; motivo?: string; estado: EstadoPlan }> => (isElectron() ? window.daimon!.licencia.activar(c) : { ok: false, motivo: 'Solo en la app de escritorio.', estado: { plan: 'gratis', nombre: 'Gratis' } }),
@@ -576,11 +601,27 @@ export const bridge = {
       return r
     },
     onInstalacion: (fn: (p: { id: string; trozo?: string; listo?: boolean }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onInstalacion(fn) : () => {}),
+    // Claude Code con un botón: el oficial, con tu suscripción (main/motores/claude-cuenta.ts)
+    claudeEstado: async (): Promise<EstadoClaude> => (isElectron() ? window.daimon!.taller.claudeEstado() : { instalado: false }),
+    claudeInstalar: async (): Promise<ResultadoTaller> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.taller.claudeInstalar()
+      if (r.ok) avisarMotores()
+      return r
+    },
+    claudeEntrar: async (): Promise<ResultadoTaller> => {
+      if (!isElectron()) return SOLO_ESCRITORIO
+      const r = await window.daimon!.taller.claudeEntrar()
+      if (r.ok) avisarMotores()
+      return r
+    },
+    onClaude: (fn: (p: ProgresoClaude) => void): (() => void) => (isElectron() ? window.daimon!.taller.onClaude(fn) : () => {}),
     lista: async (): Promise<TareaTaller[]> => (isElectron() ? window.daimon!.taller.lista() : []),
     eventos: async (id: string): Promise<EventoTaller[]> => (isElectron() ? window.daimon!.taller.eventos(id) : []),
     crear: async (p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; objetivo?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.crear(p) : SOLO_ESCRITORIO),
     etiquetar: async (id: string, etiquetas: string[]): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.etiquetar(id, etiquetas) : SOLO_ESCRITORIO),
+    olvidarAprendido: async (id: string, memoria: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.olvidarAprendido(id, memoria) : SOLO_ESCRITORIO),
     seguir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.seguir(id, texto) : SOLO_ESCRITORIO),
     corregir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.corregir(id, texto) : SOLO_ESCRITORIO),
     relevarA: async (id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
@@ -593,6 +634,7 @@ export const bridge = {
     opcionesMotor: async (motor: string): Promise<OpcionMotor[]> => (isElectron() ? window.daimon!.taller.opcionesMotor(motor) : []),
     aplicar: async (id: string, forzar = false): Promise<{ ok: true; ficheros: number } | { ok: false; error: string; ficheros?: string[] }> => (isElectron() ? window.daimon!.taller.aplicar(id, forzar) : SOLO_ESCRITORIO),
     consejo: async (id: string): Promise<{ ok: true; consejo: ConsejoTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejo(id) : SOLO_ESCRITORIO),
+    sintesisConsejo: async (prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.sintesisConsejo(prompt) : SOLO_ESCRITORIO),
     consejoPregunta: async (pregunta: string, carpeta: string | null, cuantos?: number): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.consejoPregunta(pregunta, carpeta, cuantos) : SOLO_ESCRITORIO),
     traza: async (id: string): Promise<{ ok: true; traza: TrazaTarea } | { ok: false; error: string }> => (isElectron() ? window.daimon!.taller.traza(id) : SOLO_ESCRITORIO),
     deshacer: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.deshacer(id) : SOLO_ESCRITORIO),
@@ -608,7 +650,7 @@ export const bridge = {
     descartar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.descartar(id) : SOLO_ESCRITORIO),
     diff: async (id: string): Promise<{ texto: string; truncado: boolean }> => (isElectron() ? window.daimon!.taller.diff(id) : { texto: '', truncado: false }),
     carpeta: async (): Promise<string | null> => (isElectron() ? window.daimon!.taller.carpeta() : null),
-    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta) : SOLO_ESCRITORIO),
+    encargar: async (texto: string, etiquetas: string[] | undefined, carpeta: string | null, motor?: string): Promise<ResultadoEncargo> => (isElectron() ? window.daimon!.taller.encargar(texto, etiquetas, carpeta, motor) : SOLO_ESCRITORIO),
     abrir: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.abrir(id) : SOLO_ESCRITORIO),
     onCambio: (fn: (t: TareaTaller) => void): (() => void) => (isElectron() ? window.daimon!.taller.onCambio(fn) : () => {}),
     onEvento: (fn: (e: { id: string; n: number; evento: EventoTaller }) => void): (() => void) => (isElectron() ? window.daimon!.taller.onEvento(fn) : () => {}),

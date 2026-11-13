@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { PIEL_BASE } from '../tinta/piel'
 import { conCapa, pielDelOficio } from '../v1/caracter-oficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
+import { PLANTILLAS_APARCADAS } from '../v1/plantillas-aparcadas'
 import { componer, type CapaPlantilla } from '../v1/taller-plantilla'
 import { TallerPlantilla } from '../v1/TallerPlantilla'
 import { vestirApp } from '../tinta/vestir'
@@ -23,7 +24,7 @@ const PROPUESTA_SIMULADA = JSON.stringify({
 })
 
 export function PiezaTallerPlantilla({ tema }: { tema: 'noche' | 'dia' }) {
-  const base = PLANTILLAS_CASA.find((p) => p.id === (new URLSearchParams(location.search).get('plantilla') ?? 'esme.casa.despacho')) ?? PLANTILLAS_CASA[1]
+  const base = [...PLANTILLAS_CASA, ...PLANTILLAS_APARCADAS].find((p) => p.id === (new URLSearchParams(location.search).get('plantilla') ?? 'esme.casa.despacho')) ?? PLANTILLAS_CASA[0]
   const [capa, setCapa] = useState<CapaPlantilla>({})
   useEffect(() => { vestirApp(pielDelOficio(PIEL_BASE, componer(base, capa).caracter), tema) }, [tema, base, capa])
   void conCapa

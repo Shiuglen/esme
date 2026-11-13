@@ -8,7 +8,8 @@ import { Bot, Check, CircleAlert, Download, LoaderCircle, Search, Sparkles, X } 
 import { toast } from 'sonner'
 import { bridge, EVENTO_MOTORES } from '../lib/bridge'
 import { cn } from '../lib/cn'
-import { AGENTES_TIENDA, motorDeTuEquipo, RETIRADOS } from '../tinta/agentes-tienda'
+import { AGENTES_TIENDA, EQUIVALENTE_LOCAL, motorDeTuEquipo, RETIRADOS } from '../tinta/agentes-tienda'
+import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 import { pide, TIPO_AGENTE, type PeticionDeAgente } from '../lib/peticiones'
 
 type Agente = { id: string; nombre: string; autor: string; descripcion: string; etiquetas: string[]; version: number; herramientas: string[]; ejemplo?: string }
@@ -59,9 +60,9 @@ export function TiendaAgentes({ onTaller }: { onTaller?: () => void } = {}) {
     <div className="grid gap-6">
       <header className="grid gap-2">
         <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">La Tienda</p>
-        <h2 className="m-0 font-display text-[30px] leading-none font-light tracking-[-0.03em] text-texto">Agentes</h2>
+        <h2 className="m-0 font-display text-[30px] leading-none font-light tracking-[-0.03em] text-texto">Suscripciones</h2>
         <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">
-          Los agentes que puedes usar en el Taller, con su versión y con lo que necesita.
+          Conecta lo que ya pagas o tu cuenta gratis. Esme instala el programa oficial de cada servicio y trabaja con tu sesión.
         </p>
       </header>
 
@@ -154,8 +155,8 @@ function FichaAgente({ a, onTaller }: { a: Agente; onTaller?: () => void }) {
           <Bot className="size-4" strokeWidth={1.75} />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="m-0 truncate font-display text-[19px] leading-tight text-texto italic">{a.nombre}</h3>
-          <p className="m-0 truncate text-[12px] text-texto-3">{a.autor} · v{a.version}</p>
+          <h3 className="m-0 truncate font-display text-[19px] leading-tight text-texto italic">{etiqueta(proveedorDe(EQUIVALENTE_LOCAL[a.id] ?? a.id, null, a.nombre))}</h3>
+          <p className="m-0 truncate text-[12px] text-texto-3">con su programa oficial: {a.nombre} · {a.autor} · v{a.version}</p>
         </div>
       </header>
 

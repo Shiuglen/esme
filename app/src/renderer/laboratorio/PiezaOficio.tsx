@@ -12,7 +12,11 @@ import { vestirApp } from '../tinta/vestir'
 import { OficioApp } from '../v1/OficioApp'
 import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
+import { PLANTILLAS_APARCADAS } from '../v1/plantillas-aparcadas'
 import { SIN_MOTOR_TALLER } from '../../main/donde-claves'
+import { avisoDeRelevo, OPCION_RELEVO } from '../../main/taller/relevo-contexto'
+import { avisoDeCambio, OPCION_PROVEEDOR } from '../../main/taller/relevo-ventana'
+import { avisoDeInicio, avisoDeSubida, OPCION_ESCALERA } from '../../main/taller/escalera'
 
 const AHORA = Date.now(), MIN = 60_000
 const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTaller => ({
@@ -23,9 +27,23 @@ const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTalle
 const TAREAS: TareaTaller[] = [
   t({ id: 'a', titulo: 'Contestación al expediente 214/26', estado: 'esperando', motor: 'esme', motorNombre: 'Esme', inicio: AHORA - 4 * MIN,
     etiquetas: ['escrito', 'expediente-214-26'], permiso: { titulo: 'Guardar el borrador en escritos/214-26-contestacion.docx', opciones: [{ id: 'si', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Siempre', tipo: 'allow_always' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }] } }),
-  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, cambios: { ficheros: 1, mas: 48, menos: 0, lista: [] }, etiquetas: ['escrito', 'martin'] }),
+  t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, carpeta: '/home/ana/despacho', copia: { id: 'cb', ruta: '/copias/cb', rama: null, base: 'x', repo: null, destino: '/home/ana/despacho' },
+    cambios: { ficheros: 1, mas: 48, menos: 0, lista: [{ ruta: 'escritos/burofax-martin.docx', mas: 48, menos: 0, binario: false }] }, etiquetas: ['escrito', 'martin'] }),
+  // sin carpeta: lo que escribió está en su carpeta nueva (?pieza=oficio&abrir=n)
+  t({ id: 'n', titulo: 'Plan de la mudanza del despacho', estado: 'lista', fin: AHORA - 30 * MIN, copia: { id: 'cn', ruta: '/copias/cn', rama: null, base: 'x', repo: null, destino: null },
+    cambios: { ficheros: 2, mas: 64, menos: 0, lista: [{ ruta: 'plan-mudanza.md', mas: 52, menos: 0, binario: false }, { ruta: 'cajas.csv', mas: 12, menos: 0, binario: false }] } }),
   t({ id: 'c', titulo: 'Jurisprudencia sobre cláusulas suelo (2024–2026)', etiquetas: ['jurisprudencia'], estado: 'trabajando', motor: 'gemini', motorNombre: 'Gemini CLI', inicio: AHORA - 14 * MIN }),
-  t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
+  t({ id: 'd', titulo: 'Recurso de Ortega: revisión final', estado: 'lista', fin: AHORA - 3 * 60 * MIN, opciones: [{ ...OPCION_RELEVO, actual: 'auto' }], cambios: { ficheros: 2, mas: 214, menos: 30, lista: [] }, aplicada: { cuando: AHORA - 2 * 60 * MIN, modo: 'carpeta', ficheros: 2 } }),
+  // a Claude no le quedaba ventana para el turno y lo hizo otro proveedor, en la misma conversación (?pieza=oficio&abrir=p)
+  t({ id: 'p', titulo: 'Contrato de arrendamiento del local de Vidal', estado: 'lista', motor: 'codex', motorNombre: 'Codex', fin: AHORA - 12 * MIN, opciones: [{ ...OPCION_PROVEEDOR, actual: 'auto' }],
+    cambios: { ficheros: 1, mas: 96, menos: 4, lista: [{ ruta: 'contratos/vidal-arrendamiento.md', mas: 96, menos: 4, binario: false }] } }),
+  // la escalera de modelos: empezó con Haiku, la comprobación falló y siguió Sonnet, que la dejó en verde (?pieza=oficio&abrir=z)
+  t({ id: 'z', titulo: 'El login no guarda la sesión', estado: 'lista', motor: 'claude', motorNombre: 'Claude Code', modelo: 'Sonnet', fin: AHORA - 6 * MIN, turnos: 2,
+    carpeta: '/home/ana/portal', copia: { id: 'cz', ruta: '/copias/cz', rama: null, base: 'x', repo: null, destino: '/home/ana/portal' },
+    opciones: [{ id: 'model', nombre: 'Modelo', actual: 'sonnet', valores: [{ id: 'default', nombre: 'El de tu plan' }, { id: 'opus', nombre: 'Opus' }, { id: 'sonnet', nombre: 'Sonnet' }, { id: 'haiku', nombre: 'Haiku' }] },
+      { ...OPCION_ESCALERA, actual: 'auto' }],
+    recibo: { estado: 'verificado', frase: 'Su última comprobación pasó: «npm test».', prueba: 'npm test' },
+    cambios: { ficheros: 2, mas: 18, menos: 5, lista: [{ ruta: 'src/sesion.ts', mas: 12, menos: 5, binario: false }, { ruta: 'src/sesion.test.ts', mas: 6, menos: 0, binario: false }] } }),
   t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
 ]
 const MOTORES = [{ id: 'esme', nombre: 'Esme', instalado: true }, { id: 'qwen-code', nombre: 'Qwen Code', instalado: true }, { id: 'gemini', nombre: 'Gemini CLI', instalado: true },
@@ -34,12 +52,54 @@ const MOTORES = [{ id: 'esme', nombre: 'Esme', instalado: true }, { id: 'qwen-co
 // la línea de la contestación, para ver el documento (?pieza=oficio&abrir=a)
 const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'usuario', clave: 'u', texto: 'Prepara la contestación a la demanda del expediente 214/26 con nuestra plantilla de 2025.' },
-  { tipo: 'herencia', clave: 'm', tokens: 420, recuerdos: 3 },
+  { tipo: 'herencia', clave: 'm', tokens: 420, recuerdos: 3, primero: { texto: 'Las contestaciones van con la plantilla de 2025 (plantillas/contestacion-2025.docx) y niegan hecho por hecho, con la prueba al lado.', cuando: new Date(AHORA - 6 * 24 * 60 * MIN).toISOString(), fuente: 'mcp' } },
   { tipo: 'texto', clave: 't1', texto: 'He leído la demanda y el expediente. La contraparte reclama **12.400 €** por daños; los hechos tercero y quinto no cuadran con las facturas que tenemos.' },
   { tipo: 'herramienta', clave: 'h1', id: 'h1', titulo: 'Leer expedientes/214-26/demanda.pdf', estado: 'completed' },
   { tipo: 'herramienta', clave: 'h2', id: 'h2', titulo: 'Leer plantillas/contestacion-2025.docx', estado: 'completed' },
   { tipo: 'herramienta', clave: 'h3', id: 'h3', titulo: 'Buscar jurisprudencia sobre lucro cesante', estado: 'completed' },
   { tipo: 'texto', clave: 't2', texto: 'El borrador está listo: niega los hechos tercero y quinto con las facturas como prueba, y cita dos sentencias de la Audiencia de Valencia. Antes de guardarlo en la carpeta de escritos, necesito tu permiso.' },
+], b: [   // lista, con lo que aprendió (?pieza=oficio&abrir=b)
+  { tipo: 'usuario', clave: 'u', texto: 'Redacta el burofax a la aseguradora de Martín reclamando los 3.200 € del siniestro.' },
+  { tipo: 'herencia', clave: 'm', tokens: 160, recuerdos: 2, primero: { texto: 'El siniestro de Martín fue el 2 de octubre; la póliza de hogar cubre daños por agua hasta 6.000 €.', cuando: new Date(AHORA - 24 * 60 * MIN).toISOString(), fuente: 'taller:k3j9x2ab:claude-code' } },
+  { tipo: 'texto', clave: 't1', texto: 'Listo: el burofax está en escritos/burofax-martin.docx, con la póliza, la fecha del siniestro y el plazo de 40 días para contestar.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 52_000 },
+  { tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'los burofax del despacho van firmados por Laura Pérez, no por el titular.', nuevo: true, deshecho: false },
+], n: [   // sin carpeta: lo escrito queda en su carpeta nueva (?pieza=oficio&abrir=n)
+  { tipo: 'usuario', clave: 'u', texto: 'Haz un plan para mudar el despacho en dos semanas, con una lista de cajas por sala.' },
+  { tipo: 'texto', clave: 't1', texto: 'Hecho: el plan va en **plan-mudanza.md**, por días, y la lista de cajas por sala en **cajas.csv**. La semana 1 es archivo y biblioteca; la 2, despachos y servidores.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 41_000 },
+], d: [   // retomada tres horas después: siguió en una conversación nueva, con una nota (?pieza=oficio&abrir=d)
+  { tipo: 'usuario', clave: 'u', texto: 'Revisa el recurso de Ortega antes de presentarlo.' },
+  { tipo: 'texto', clave: 't1', texto: 'Revisado: corregí las dos citas del fundamento tercero y unifiqué las fechas.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 318_000 },
+  { tipo: 'usuario', clave: 'u2', texto: 'Añade al final la petición de costas.' },
+  { tipo: 'relevo-contexto', clave: 'r', texto: avisoDeRelevo('fria', 182_340, 185) },
+  { tipo: 'texto', clave: 't2', texto: 'Añadida: la petición de costas va como otrosí, con el artículo 394 de la LEC.' },
+  { tipo: 'fin', clave: 'f2', motivo: 'end_turn', ms: 46_000 },
+], p: [   // el turno lo hizo otro proveedor antes del corte, con una nota (?pieza=oficio&abrir=p)
+  { tipo: 'usuario', clave: 'u', texto: 'Redacta el contrato de arrendamiento del local de Vidal con la plantilla del despacho.' },
+  { tipo: 'texto', clave: 't1', texto: 'Redactado: cinco años con prórroga anual, fianza de dos mensualidades y las obras a cargo del arrendatario.' },
+  { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 264_000 },
+  { tipo: 'usuario', clave: 'u2', texto: 'Añade la cláusula de actualización de la renta con el IPC.' },
+  { tipo: 'relevo-proveedor', clave: 'r', texto: avisoDeCambio({ de: 'Claude · tu suscripción', a: 'ChatGPT · tu suscripción', ahora: AHORA - 14 * MIN,
+    por: { clase: '5h', queda: 2.4, turno: 6, renueva: AHORA + 96 * MIN, agotada: false } }) },
+  { tipo: 'texto', clave: 't2', texto: 'Añadida como cláusula cuarta: la renta se actualiza cada año con el IPC general, con un tope del 3 %.' },
+  { tipo: 'fin', clave: 'f2', motivo: 'end_turn', ms: 52_000 },
+], z: [   // ?pieza=oficio&abrir=z
+  { tipo: 'usuario', clave: 'u', texto: 'El login no guarda la sesión: al recargar te vuelve a pedir la contraseña. Arréglalo.' },
+  { tipo: 'escalera', clave: 'e1', accion: 'empezar', texto: avisoDeInicio({ peldano: { id: 'haiku', nombre: 'Haiku', nivel: 'bajo' }, siguiente: { id: 'sonnet', nombre: 'Sonnet', nivel: 'medio' }, saltados: [], reprueba: false }, {}, 'claude') },
+  { tipo: 'herramienta', clave: 'h1', id: 'h1', titulo: 'Leer src/sesion.ts', estado: 'completed' },
+  { tipo: 'herramienta', clave: 'h2', id: 'h2', titulo: 'Editar src/sesion.ts', estado: 'completed' },
+  { tipo: 'herramienta', clave: 'h3', id: 'h3', titulo: 'npm test', estado: 'failed' },
+  { tipo: 'texto', clave: 't1', texto: 'Guardo el token en la cookie al entrar. Una prueba sigue fallando: la sesión caduca al recargar.' },
+  { tipo: 'fin', clave: 'f1', motivo: 'end_turn', ms: 38_000 },
+  { tipo: 'recibo', clave: 'r1', estado: 'falla', texto: 'Su última comprobación falló: «npm test».' },
+  { tipo: 'escalera', clave: 'e2', accion: 'subir', texto: avisoDeSubida({ accion: 'subir', de: { id: 'haiku', nombre: 'Haiku', nivel: 'bajo' }, a: { id: 'sonnet', nombre: 'Sonnet', nivel: 'medio' } }, 'npm test') },
+  { tipo: 'herramienta', clave: 'h4', id: 'h4', titulo: 'Editar src/sesion.ts', estado: 'completed' },
+  { tipo: 'herramienta', clave: 'h5', id: 'h5', titulo: 'npm test', estado: 'completed' },
+  { tipo: 'texto', clave: 't2', texto: 'La cookie se escribía sin `Max-Age`, así que el navegador la tiraba al cerrar la pestaña. Ahora dura 30 días y la prueba nueva lo comprueba.' },
+  { tipo: 'fin', clave: 'f2', motivo: 'end_turn', ms: 61_000 },
+  { tipo: 'recibo', clave: 'r2', estado: 'verificado', texto: 'Su última comprobación pasó: «npm test».' },
 ] }
 
 const PROPUESTA_SIMULADA = JSON.stringify({
@@ -58,7 +118,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const abierta = q.get('abrir') ? { id: q.get('abrir')!, n: 1 } : null
   const [plId, setPlId] = useState(q.get('plantilla') ?? 'esme.casa.esme')
   useEffect(() => { const f = () => setPlId(leerPlantilla()); addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [])
-  const plantilla = PLANTILLAS_CASA.find((p) => p.id === plId) ?? PLANTILLAS_CASA[0]
+  // las aparcadas (9-nov) siguen aquí para mirarlas con ?plantilla=…; la app solo trae la base
+  const plantilla = [...PLANTILLAS_CASA, ...PLANTILLAS_APARCADAS].find((p) => p.id === plId) ?? PLANTILLAS_CASA[0]
   // &capa: una capa de usuario de ejemplo (más compacta, otra palabra, un miembro menos) para ver que las capas funcionan
   const [capa, setCapa] = useState<CapaPlantilla>(q.get('capa') !== null ? { caracter: { densidad: 'compacta', vocabulario: { hoy: 'Mi día' }, equipo: { agenda: null } } } : {})
   const car = componer(plantilla, capa).caracter
@@ -71,12 +132,25 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
     await new Promise((r) => setTimeout(r, 400))
     return q.get('encargo') === 'falla' ? { ok: false, error: SIN_MOTOR_TALLER } : { ok: true, id: 'lab', titulo: texto.slice(0, 60), agente: 'Qwen Code' }
   }
+  // aplicar y deshacer de mentira, para ver el final de la conversación cambiar (?pieza=oficio&abrir=b)
+  const [tareas, setTareas] = useState(TAREAS)
+  const marcar = (id: string, aplicada: TareaTaller['aplicada']) => setTareas((v) => v.map((x) => x.id === id ? { ...x, aplicada } : x))
+  const espera = () => new Promise((r) => setTimeout(r, 350))
+  const accionesLab = {
+    aplicar: async (id: string) => { await espera(); marcar(id, { cuando: Date.now(), modo: 'carpeta', ficheros: tareas.find((x) => x.id === id)?.cambios?.ficheros ?? 0 }); return true },
+    deshacer: async (id: string) => { await espera(); marcar(id, undefined); return true },
+    exportar: async (id: string) => { await espera(); marcar(id, { cuando: Date.now(), modo: 'exportada', ficheros: 2, destino: '/home/ana/Documentos/plan-de-la-mudanza' }); return true },
+    abrir: () => {},
+  }
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : TAREAS} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
-        onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}}
+        onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}} onOlvidarAprendido={async () => {}}
+        onConfigurar={async (id, opcion, valor) => { await espera(); setTareas((v) => v.map((x) => x.id === id ? { ...x, opciones: x.opciones.map((o) => o.id === opcion ? { ...o, actual: valor }
+          // como el Taller: elegir un modelo a mano fija la conversación en él
+          : opcion === 'model' && o.id === 'escalera' ? { ...o, actual: 'fija' } : o) } : x)) }}
         capaPlantilla={capa} onCapaPlantilla={setCapa} yo="ana"
         onProponer={async () => { await new Promise((r) => setTimeout(r, 300)); return '```json\n' + PROPUESTA_SIMULADA + '\n```' }}
         onPlantillaLocal={(l) => console.log('plantilla local', l.id)}
