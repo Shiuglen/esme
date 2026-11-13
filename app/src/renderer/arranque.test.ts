@@ -69,7 +69,7 @@ describe('el arranque de la ventana', () => {
     expect(PESADAS.filter((p) => paquetes.has(p))).toEqual([])
   })
 
-  it('ni las páginas que se abren después: cada una va en su trozo (lazy en App.tsx; la película, en Documento.tsx)', () => {
+  it('ni las páginas que se abren después: cada una va en su trozo (lazy en App.tsx; la película, en v1/SalaPelicula.tsx)', () => {
     const DESPUES = ['paginas/Ajustes.tsx', 'paginas/TiendaVista.tsx', 'paginas/Taller.tsx', 'paginas/Uso.tsx', 'proyectos/Proyectos.tsx', 'panels/MemoryPanel.tsx',
       'panels/ChatPanel.tsx', 'v1/lienzo/LienzoDeOficio.tsx', 'memoria/RedNeuronal.tsx', 'shell/FondoVivo.tsx', 'paginas/MandoVista.tsx', 'paginas/PortadaVista.tsx',
       'v1/LaPelicula.tsx']

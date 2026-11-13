@@ -4,7 +4,7 @@
 // lo que espera tu decisión. Abajo, la caja para seguir o corregir sin parar su trabajo. Las piezas son de librería
 // (AI Elements, prompt-kit, Kokonut): el aspecto lo pone el hilo de diseño. Para revisar un diff línea a línea, el Taller.
 import { ArrowLeft, ArrowRightLeft, ArrowUp, Check, ChevronDown, Clapperboard, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { TarjetaDecision, useTeclasDecision } from '../casa/BandejaDecisiones'
 import { escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu'
@@ -33,12 +33,9 @@ import { cierreDe } from './cierre'
 import { FinDeConversacion, type AccionesCierre } from './FinDeConversacion'
 import { documentoDe, type Bloque } from './leer-documento'
 import { PreguntaRegistro } from './RegistroPrueba'
+import { pedirPelicula, SalaPelicula } from './SalaPelicula'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
-// La película trae el resaltado de código (shiki) y su animación: va en su trozo y se pide al acercarse a su botón,
-// no al abrir la app (`arranque.test.ts` lo vigila).
-const pedirPelicula = () => import('./LaPelicula').then((m) => ({ default: m.LaPelicula }))
-const LaPelicula = lazy(pedirPelicula)
 
 const TONO: Record<Tono, string> = { atencion: 'text-atencion', peligro: 'text-peligro', acento: 'text-acento', exito: 'text-exito', neutro: 'text-texto-3' }
 /** El margen de la memoria en pantallas anchas: a la derecha del texto (760 px), 13rem de ancho y 3rem de aire. Flota con
@@ -181,7 +178,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {viendo && <Suspense fallback={null}><LaPelicula titulo={t.titulo} cargar={cargarPelicula} onCerrar={() => setViendo(false)} /></Suspense>}
+      {viendo && <SalaPelicula titulo={t.titulo} cargar={cargarPelicula} onCerrar={() => setViendo(false)} />}
       {/* la cabecera dice lo mismo que la barra de la casa: cómo está (y por qué te necesita), con qué IA y su prueba */}
       <header className="mx-auto w-full max-w-[760px] px-6 pt-6 pb-3 max-md:px-4 xl:max-w-[1010px]">
         <div className="grid max-w-[760px] gap-2">
