@@ -265,6 +265,13 @@ contextBridge.exposeInMainWorld('daimon', {
     fijar: (c: unknown) => ipcRenderer.invoke('esfuerzo:fijar', c), preparar: (p: unknown) => ipcRenderer.invoke('esfuerzo:preparar', p),
     planes: (p: unknown) => ipcRenderer.invoke('esfuerzo:planes', p),
   },
+  // Las capacidades (src/main/capacidades): APIs con OpenAPI, programas, agentes A2A y MCP, con su fiabilidad medida
+  capacidades: {
+    lista: () => ipcRenderer.invoke('capacidades:lista'), anadirOpenApi: (o: unknown) => ipcRenderer.invoke('capacidades:anadirOpenApi', o),
+    anadirPrograma: (m: unknown) => ipcRenderer.invoke('capacidades:anadirPrograma', m), anadirAgente: (url: string, o?: unknown) => ipcRenderer.invoke('capacidades:anadirAgente', url, o),
+    encender: (id: string, si: boolean) => ipcRenderer.invoke('capacidades:encender', id, si), quitar: (id: string) => ipcRenderer.invoke('capacidades:quitar', id),
+    probar: (id: string, entrada?: unknown) => ipcRenderer.invoke('capacidades:probar', id, entrada), fiabilidad: (id?: string) => ipcRenderer.invoke('capacidades:fiabilidad', id),
+  },
   agents: { list: () => ipcRenderer.invoke('agents:list') },
   prueba: {
     estado: () => ipcRenderer.invoke('prueba:estado'), activar: () => ipcRenderer.invoke('prueba:activar'),
