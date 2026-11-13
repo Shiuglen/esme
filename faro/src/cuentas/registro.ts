@@ -9,13 +9,15 @@ export const EVENTOS = [
   'dispositivo_conectado', 'dispositivo_denegado', 'refresco_reutilizado', 'modo_seguro', 'modo_seguro_fallido',
   'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
   'llave_api_creada', 'llave_api_revocada', 'version_recibida', 'version_salida', 'version_detenida',
-  'version_retirada', 'datos_exportados', 'llave_jwt_rotada', 'accesos_quitados',
+  'version_retirada', 'datos_exportados', 'llave_jwt_rotada', 'accesos_quitados', 'version_frenada',
 ] as const
 export type Evento = (typeof EVENTOS)[number]
 export const esEvento = (e: unknown): e is Evento => (EVENTOS as readonly unknown[]).includes(e)
 
 /** Quien actúa desde la línea de órdenes del servidor (no es una persona con cuenta: es quien tiene la máquina). */
 export const ACTOR_LINEA = 'linea-de-ordenes'
+/** Quien actúa cuando el Faro detiene solo una tirada que tumba a quien la recibe (fallos/fallos.ts). */
+export const ACTOR_FRENO = 'freno-automatico'
 
 export type FilaRegistro = { id: number; evento: Evento; usuario_id: string | null; actor_id: string | null; datos: string; ip: string | null; creado_en: number; de_creador: number }
 
@@ -64,7 +66,7 @@ export const registroReciente = (ctx: Ctx, limite = 200) =>
 export const DELICADOS: readonly Evento[] = [
   'papel_cambiado', 'plan_cambiado', 'estado_cambiado', 'invitacion_creada', 'invitacion_usada', 'invitacion_anulada',
   'llave_api_creada', 'llave_api_revocada', 'llave_jwt_rotada', 'accesos_quitados',
-  'version_recibida', 'version_salida', 'version_detenida', 'version_retirada',
+  'version_recibida', 'version_salida', 'version_detenida', 'version_retirada', 'version_frenada',
 ]
 /** Y lo que pasa en la cuenta de un creador (que lo era cuando pasó): quien entra en ella, o vuelve al modo seguro,
  * tiene el panel entero. */
@@ -95,7 +97,7 @@ export function registroPanel(ctx: Ctx, o: { ver: VistaRegistro; evento?: Evento
     left join usuarios u on u.id = r.usuario_id
     left join usuarios a on a.id = r.actor_id
     left join llaves_api l on r.actor_id like 'llave:%' and l.id = substr(r.actor_id, 7)
-    left join versiones v on r.evento in ('version_detenida', 'version_retirada') and v.id = json_extract(r.datos, '$.id')
+    left join versiones v on r.evento in ('version_detenida', 'version_retirada', 'version_frenada') and v.id = json_extract(r.datos, '$.id')
     ${donde.length ? `where ${donde.join(' and ')}` : ''}
     order by r.id desc limit ?`, ...p, limite + 1)
   const hay = filas.length > limite

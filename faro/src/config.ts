@@ -2,6 +2,8 @@
 import { createPrivateKey, type KeyObject } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { SISTEMAS, type Sistema } from './nucleo/manifiesto.ts'
+import { leerSemver } from './nucleo/semver.ts'
 
 export type Proveedor = { id: string; secreto: string }
 /** Entrar con Apple: el Services ID, el Team ID, el Key ID y la llave .p8 (solo como KeyObject: no se imprime). */
@@ -24,6 +26,12 @@ export type Config = {
   establePublico: boolean
   cuentaObligatoria: boolean  // la app pide entrar al abrirse (sin «Ahora no»); por defecto solo lo propone
   proxyConfiable: boolean
+  /** El freno automático de una tirada (fallos/fallos.ts): cuántas instalaciones con fallos graves, y qué parte de las
+   *  activas en esa versión, la detienen. `minimo: 0` lo apaga. */
+  freno: { minimo: number; porcentaje: number }
+  /** Los sistemas cuyos instaladores llevan la firma de Microsoft o de Apple, y desde qué versión (FARO_FIRMADOS). Sin
+   *  ella, la página de descargas avisa de lo que enseñará el sistema la primera vez. */
+  firmados: Partial<Record<Sistema, string>>
 }
 
 const SI = (v: string | undefined) => v === '1' || v === 'true' || v === 'si' || v === 'sí'
@@ -63,7 +71,32 @@ export function leerConfig(env: Record<string, string | undefined>): Config {
     url, origen: u.origin, rpId, passkeys, segura: u.protocol === 'https:', nombre: env.FARO_NOMBRE ?? 'Esme',
     datos, puerto, correo, google: prov('GOOGLE'), apple: leerApple(env), github: prov('GITHUB'), llavesVersiones, rutaLlavesVersiones,
     establePublico: SI(env.FARO_ESTABLE_PUBLICO), cuentaObligatoria: SI(env.FARO_CUENTA_OBLIGATORIA), proxyConfiable: SI(env.FARO_PROXY_CONFIABLE),
+    freno: { minimo: entero(env, 'FARO_FRENO_MINIMO', 2, 0, 1_000_000), porcentaje: entero(env, 'FARO_FRENO_PORCENTAJE', 25, 1, 100) },
+    firmados: leerFirmados(env.FARO_FIRMADOS),
   }
+}
+
+/** Un número entero entre `min` y `max`, o el de serie si no se pone. Uno mal escrito no arranca: un freno que se
+ *  apaga en silencio por una errata dejaría salir a todos una versión que falla. */
+function entero(env: Record<string, string | undefined>, k: string, porDefecto: number, min: number, max: number): number {
+  const v = env[k]?.trim()
+  if (!v) return porDefecto
+  if (!/^\d+$/.test(v) || Number(v) < min || Number(v) > max) throw new Error(`${k} tiene que ser un número entero entre ${min} y ${max} (ahora es «${v}»).`)
+  return Number(v)
+}
+
+/** FARO_FIRMADOS=win-x64@0.3.0,mac-arm64@0.3.0: desde qué versión los instaladores de cada sistema llevan la firma
+ *  de Microsoft o de Apple (sin «@versión», todas). Por versión y no a secas: lo publicado antes de firmar sigue sin
+ *  firma, y la web no puede decir lo contrario. */
+function leerFirmados(texto: string | undefined): Partial<Record<Sistema, string>> {
+  const r: Partial<Record<Sistema, string>> = {}
+  for (const pieza of (texto ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+    const [sistema, version = '0.0.0'] = pieza.split('@').map((x) => x.trim())
+    if (!SISTEMAS.includes(sistema as Sistema)) throw new Error(`FARO_FIRMADOS: «${sistema}» no es un sistema (${SISTEMAS.join(', ')}).`)
+    if (!leerSemver(version)) throw new Error(`FARO_FIRMADOS: «${version}» no es una versión (como 0.3.0).`)
+    r[sistema as Sistema] = version
+  }
+  return r
 }
 
 /** Las piezas de un proveedor van todas o ninguna: con una a medias (el id sin el secreto, una línea mal copiada) el
