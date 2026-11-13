@@ -1,23 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { configDeEsfuerzo, esEsfuerzo, ESFUERZOS } from './esfuerzo'
-import type { Peldano } from './escalera'
+import { esEsfuerzo, ESFUERZOS } from './esfuerzo'
 
-const CLAUDE: Peldano[] = [{ id: 'haiku', nombre: 'Haiku', nivel: 'bajo' }, { id: 'sonnet', nombre: 'Sonnet', nivel: 'medio' }, { id: 'opus', nombre: 'Opus', nivel: 'alto' }]
-
-describe('los niveles de esfuerzo, traducidos a lo que Esme sabe hacer', () => {
-  it('rápido es el peldaño más bajo, fijo; a fondo, el más alto, fijo', () => {
-    expect(configDeEsfuerzo('rapido', CLAUDE)).toEqual({ escalera: 'fija', model: 'haiku' })
-    expect(configDeEsfuerzo('a-fondo', CLAUDE)).toEqual({ escalera: 'fija', model: 'opus' })
-  })
-  it('normal deja la escalera automática; máximo no toca cada tarea (lo que cambia es que van varias)', () => {
-    expect(configDeEsfuerzo('normal', CLAUDE)).toEqual({})
-    expect(configDeEsfuerzo('maximo', CLAUDE)).toEqual({})
-  })
-  it('sin peldaños no se inventa un modelo: rápido y a fondo dicen que no pueden', () => {
-    expect(configDeEsfuerzo('rapido', [])).toBeNull()
-    expect(configDeEsfuerzo('a-fondo', [])).toBeNull()
-    expect(configDeEsfuerzo('normal', [])).toEqual({})
-  })
+// Lo que cada nivel pone en la tarea (el modelo, el razonamiento, la memoria) se prueba en esfuerzo/preparar.test.ts.
+describe('los niveles de esfuerzo, para la ventana', () => {
   it('cuatro niveles, en orden, con su pista; y nada más vale como nivel', () => {
     expect(ESFUERZOS.map((e) => e.id)).toEqual(['rapido', 'normal', 'a-fondo', 'maximo'])
     for (const e of ESFUERZOS) expect(e.pista.length).toBeGreaterThan(20)
