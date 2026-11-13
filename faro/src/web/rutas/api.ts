@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { Ctx } from '../../contexto.ts'
 import { activos } from '../../cuentas/proveedores.ts'
 import { canjearCodigo, pedirAutorizacion } from '../../cuentas/autorizacion.ts'
@@ -11,9 +12,10 @@ import { pedirCodigo, sondear } from '../../cuentas/dispositivo.ts'
 import { comprobarLlave, type LlaveApi } from '../../cuentas/llaves-api.ts'
 import { cerrarSesion, refrescar, type Sesion } from '../../cuentas/sesiones.ts'
 import { DURACION_ACCESO_S, emitirAcceso, jwks } from '../../cuentas/tokens.ts'
-import { canalesDe, puedeVer, type Usuario } from '../../cuentas/usuarios.ts'
+import { canalesDe, creadores, puedeVer, type Usuario } from '../../cuentas/usuarios.ts'
 import { apuntarInstalacion } from '../../cifras/cifras.ts'
 import { uno } from '../../db/base.ts'
+import { leerInforme, MAXIMO_CUERPO, recibirFallos } from '../../fallos/fallos.ts'
 import { sha256 } from '../../nucleo/azar.ts'
 import { LIMITES } from '../../nucleo/limites.ts'
 import { CANALES_DE, SISTEMAS, type Canal, type Producto, type Sistema } from '../../nucleo/manifiesto.ts'
@@ -23,9 +25,9 @@ import { SISTEMAS_DE_YML, urlFichero, yml } from '../../versiones/feed.ts'
 import { detener, elegir, ficherosDe, fijarSalida, porIdVersion, recibirFichero, recibirVersion, retirar, versionesDe, type Fichero, type Version } from '../../versiones/versiones.ts'
 import { deToken, errorApi, ipAproximada, type Entorno, type Yo } from '../http.ts'
 import { servirFichero } from '../servir.ts'
-import { fechaTexto } from '../vistas/plantilla.ts'
+import { fechaTexto, NOMBRE_CANAL } from '../vistas/plantilla.ts'
 import { nombreSesion } from '../vistas/cuenta.ts'
-import { avisar, permitir, porIp } from './comun.ts'
+import { avisar, json, permitir, porIp } from './comun.ts'
 
 const GRANT_DISPOSITIVO = 'urn:ietf:params:oauth:grant-type:device_code'
 
@@ -224,6 +226,30 @@ export function rutasApi(ctx: Ctx) {
     if (!permitir(c, ctx, `opiniones:${yo.usuario.id}`, LIMITES.opinionesPorUsuario)) return errorApi(c, 429, 'demasiadas', 'Has contado muchas cosas en poco rato. Gracias: espera un poco.')
     const r1 = contar(ctx, yo.usuario.id, await cuerpo(c))
     return r1.ok ? c.json({ id: r1.id }, 201) : errorApi(c, 400, 'opinion', r1.motivo)
+  })
+
+  // ——— El informe de fallos ———
+  // Sin cuenta: lo identifica la instalación (un id al azar que no dice nada de nadie). Si trae un token que vale, se
+  // apunta de quién es; si no vale, se guarda igual, sin nadie: un fallo no se pierde por una sesión caducada.
+  r.post('/v1/fallos', bodyLimit({ maxSize: MAXIMO_CUERPO, onError: (c2) => c2.json({ error: 'demasiado_grande', mensaje: `El informe pasa de ${MAXIMO_CUERPO / 1024} KiB.` }, 413) }), async (c) => {
+    const instalacion = c.req.header('x-esme-instalacion')
+    if (!instalacionValida(instalacion)) return errorApi(c, 400, 'peticion', 'Falta la cabecera X-Esme-Instalacion.')
+    // Primero la IP: quien se inventa instalaciones no gasta el cupo de las de verdad.
+    for (const [clave, limite] of [[porIp(c, 'fallos'), LIMITES.fallosPorIp], [`fallos:${instalacion}`, LIMITES.fallosPorInstalacion]] as const) {
+      if (!permitir(c, ctx, clave, limite)) {
+        const s = Math.max(1, Math.ceil(ctx.limites.esperaMs(clave, limite, ctx.ahora()) / 1000))
+        return c.json({ error: 'demasiadas', mensaje: 'Demasiados informes seguidos: se manda luego.' }, 429, { 'retry-after': String(s) })
+      }
+    }
+    const b = await json(c)
+    if (!b) return errorApi(c, 400, 'informe', 'El informe tiene que ser un objeto JSON.')
+    const l = leerInforme(b, ctx.ahora())
+    if (!l.ok) return errorApi(c, 400, 'informe', l.motivo)
+    const yo = await deToken(c, ctx).catch(() => null)
+    const r1 = recibirFallos(ctx, l.informe, { instalacion, usuario: yo?.usuario.id ?? null })
+    // El aviso, sin esperarlo: la app no tiene por qué aguantar a un correo lento.
+    for (const v of r1.frenadas) for (const u of creadores(ctx)) void avisar(ctx, () => cartas.versionFrenada(u.correo, v.version, NOMBRE_CANAL[v.canal] ?? v.canal, v.conFallos, v.activas, `${ctx.config.url}/panel/fallos`))
+    return c.json({ ok: true, recibidos: r1.recibidos })
   })
 
   // ——— Publicar versiones (con una llave de publicar) ———

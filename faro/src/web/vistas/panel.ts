@@ -4,27 +4,30 @@ import type { Cifras } from '../../cifras/cifras.ts'
 import type { Invitacion } from '../../cuentas/invitaciones.ts'
 import { NOMBRE_PAPEL } from '../../cuentas/invitaciones.ts'
 import type { LlaveApi } from '../../cuentas/llaves-api.ts'
-import { ACTOR_LINEA, DELICADOS, DELICADOS_DEL_CREADOR, EVENTOS, type Evento, type FilaPanel, type VistaRegistro } from '../../cuentas/registro.ts'
+import type { Config } from '../../config.ts'
+import { ACTOR_FRENO, ACTOR_LINEA, DELICADOS, DELICADOS_DEL_CREADOR, EVENTOS, type Evento, type FilaPanel, type VistaRegistro } from '../../cuentas/registro.ts'
+import { GRAVES, type Grupo } from '../../fallos/fallos.ts'
 import { PAPELES, PLANES, type Usuario } from '../../cuentas/usuarios.ts'
 import type { OpinionConAutor } from '../../opiniones/opiniones.ts'
 import type { Fichero, Version } from '../../versiones/versiones.ts'
 import { accesosQuitados, textoEvento } from './cuenta.ts'
 import { aviso, cabecera, fecha, hace, html, NOMBRE_CANAL, NOMBRE_METODO, NOMBRE_PRODUCTO, NOMBRE_SISTEMA, pagina, raw, tamano, type H } from './plantilla.ts'
 
-export type Pestana = 'cifras' | 'personas' | 'invitaciones' | 'versiones' | 'buzon' | 'registro' | 'llaves'
+export type Pestana = 'cifras' | 'personas' | 'invitaciones' | 'versiones' | 'buzon' | 'fallos' | 'registro' | 'llaves'
 const PESTANAS: [Pestana, string, string][] = [
   ['cifras', 'Cifras', '/panel'], ['personas', 'Personas', '/panel/personas'], ['invitaciones', 'Invitaciones', '/panel/invitaciones'],
-  ['versiones', 'Versiones', '/panel/versiones'], ['buzon', 'Buzón', '/panel/buzon'], ['registro', 'Registro', '/panel/registro'], ['llaves', 'Llaves', '/panel/llaves'],
+  ['versiones', 'Versiones', '/panel/versiones'], ['buzon', 'Buzón', '/panel/buzon'], ['fallos', 'Fallos', '/panel/fallos'], ['registro', 'Registro', '/panel/registro'], ['llaves', 'Llaves', '/panel/llaves'],
 ]
 
 type Base = { usuario: Usuario; aviso?: { texto: string; tipo: 'bien' | 'mal' | 'info' } | null; ahora: number }
 
-function marco(b: Base, aqui: Pestana, titulo: string, cuerpo: H, extra?: { buzon?: number }): H {
+function marco(b: Base, aqui: Pestana, titulo: string, cuerpo: H, extra?: { buzon?: number; fallos?: number }): H {
+  const contador = (id: Pestana) => { const k = id === 'buzon' || id === 'fallos' ? extra?.[id] : 0; return k ? html` <span class="contador">${k}</span>` : '' }
   return pagina({
     titulo, forma: 'panel', usuario: b.usuario, aqui: 'panel',
     cuerpo: html`
 ${cabecera('', titulo)}
-<nav class="pestanas" aria-label="Panel">${PESTANAS.map(([id, texto, ruta]) => html`<a href="${ruta}"${id === aqui ? raw(' aria-current="page"') : ''}>${texto}${id === 'buzon' && extra?.buzon ? html` <span class="contador">${extra.buzon}</span>` : ''}</a>`)}</nav>
+<nav class="pestanas" aria-label="Panel">${PESTANAS.map(([id, texto, ruta]) => html`<a href="${ruta}"${id === aqui ? raw(' aria-current="page"') : ''}>${texto}${contador(id)}</a>`)}</nav>
 ${b.aviso ? aviso(b.aviso.texto, b.aviso.tipo) : ''}
 ${cuerpo}`,
   })
@@ -43,6 +46,7 @@ export function cifras(b: Base & { c: Cifras }): H {
     ['Instalaciones activas', c.instalaciones30, `${n(c.instalaciones7)} en los últimos 7 días`],
     ['Esme conectadas', c.dispositivosConectados, 'sesiones de la app abiertas'],
     ['Buzón', c.opinionesNuevas, 'opiniones sin leer'],
+    ['Fallos', c.fallosNuevos, 'sin mirar'],
   ]
   return marco(b, 'cifras', 'Cifras', html`
 <div class="tiles">${tiles.map(([etiqueta, valor, nota]) => html`<div class="tile"><p class="tile-etiqueta">${etiqueta}</p><p class="tile-valor">${n(valor)}</p><p class="tile-nota">${nota}</p></div>`)}</div>
@@ -57,7 +61,7 @@ export function cifras(b: Base & { c: Cifras }): H {
   <section class="tarjeta"><h2>Por plan</h2>${barras(c.porPlan.map((x) => ({ etiqueta: x.plan, n: x.n })))}</section>
   <section class="tarjeta"><h2>Instalaciones por versión</h2><p class="entradilla-seccion">Activas en 30 días.</p>${barras(c.porVersion.map((x) => ({ etiqueta: `${NOMBRE_PRODUCTO[x.producto] ?? x.producto} ${x.version}`, n: x.n })))}</section>
   <section class="tarjeta"><h2>Instalaciones por sistema</h2><p class="entradilla-seccion">Activas en 30 días.</p>${barras(c.porSistema.map((x) => ({ etiqueta: NOMBRE_SISTEMA[x.sistema] ?? x.sistema, n: x.n })))}</section>
-</div>`, { buzon: c.opinionesNuevas })
+</div>`, { buzon: c.opinionesNuevas, fallos: c.fallosNuevos })
 }
 
 /** Columnas de una sola serie: ≤ 24 px, punta redondeada de 4 px y base recta, 2 px de aire, rejilla de 1 px. */
@@ -158,8 +162,14 @@ ${b.lista.length ? tabla(['Para', 'Papel', 'Cuándo', 'Estado'], b.lista.map((i)
 
 // ——— Versiones ———
 
-export function versiones(b: Base & { lista: (Version & { ficheros: Fichero[] })[] }): H {
-  const grupos = new Map<string, (Version & { ficheros: Fichero[] })[]>()
+type Salud = { conFallos: number; activas: number }
+type VersionPanel = Version & { ficheros: Fichero[]; salud?: Salud | null }
+
+/** «1 de 4 instalaciones con fallos graves en 48 h»: lo mismo que mira el freno. */
+const lineaSalud = (s: Salud, freno: Config['freno']) => html`<p class="letra-pequena${s.conFallos ? ' salud-con-fallos' : ''}">${n(s.conFallos)} de ${n(s.activas)} ${s.activas === 1 ? 'instalación' : 'instalaciones'} con fallos graves en 48 h${freno.minimo ? ` · el freno salta con ${n(freno.minimo)} y el ${freno.porcentaje} %` : ' · el freno está apagado'}${s.conFallos ? html` · <a href="/panel/fallos">ver los fallos</a>` : ''}</p>`
+
+export function versiones(b: Base & { lista: VersionPanel[]; freno: Config['freno'] }): H {
+  const grupos = new Map<string, VersionPanel[]>()
   for (const v of b.lista) grupos.set(`${v.producto}/${v.canal}`, [...(grupos.get(`${v.producto}/${v.canal}`) ?? []), v])
   const ESTADO: Record<string, string> = { subiendo: 'subiendo ficheros', lista: 'lista para salir', saliendo: 'saliendo', completa: 'publicada', detenida: 'detenida', retirada: 'retirada' }
   return marco(b, 'versiones', 'Versiones', html`
@@ -172,6 +182,7 @@ ${grupos.size ? [...grupos].map(([clave, vs]) => {
     <p><strong>${v.version}</strong> <span class="etiqueta ${v.estado === 'saliendo' || v.estado === 'completa' ? 'etiqueta-viva' : 'etiqueta-suave'}">${ESTADO[v.estado]}${v.estado === 'saliendo' ? ` al ${v.porcentaje} %` : ''}</span></p>
     <p class="letra-pequena">serie ${v.serie} · ${v.ficheros.length} ficheros (${tamano(v.ficheros.reduce((s, f) => s + f.tamano, 0))}) · subida ${hace(v.creada_en, b.ahora)}${v.ficheros.some((f) => !f.recibido) ? ` · faltan ${v.ficheros.filter((f) => !f.recibido).length}` : ''}</p>
     ${v.estado === 'saliendo' ? html`<div class="tirada" title="${v.porcentaje} % de las instalaciones">${pista(v.porcentaje / 100)}</div>` : ''}
+    ${v.salud ? lineaSalud(v.salud, b.freno) : ''}
   </div>
   <div class="acciones">
     ${['lista', 'saliendo', 'detenida'].includes(v.estado) ? html`<form method="post" action="/panel/versiones/${v.id}/salida" class="fila-formulario">
@@ -202,6 +213,34 @@ ${b.lista.length ? html`<ul class="lista buzon">${b.lista.map((o) => html`<li cl
 </li>`)}</ul>` : html`<section class="tarjeta"><p class="vacio">El buzón está vacío. Lo que la gente cuente desde Esme llegará aquí.</p></section>`}`, { buzon: b.lista.filter((o) => o.estado === 'nueva').length })
 }
 
+// ——— Fallos ———
+
+const NOMBRE_PROCESO: Record<string, string> = { principal: 'App', ventana: 'Ventana', cerebro: 'Mente', nativo: 'Caída nativa', gpu: 'GPU', otro: 'Otro proceso' }
+const NOMBRE_TIPO: Record<string, string> = { excepcion: 'excepción', promesa: 'promesa sin atender', caida: 'se cayó', cuelgue: 'se colgó', salida: 'salió con error', arranque: 'no llegó a arrancar' }
+const NOMBRE_ESTADO_FALLO: Record<string, string> = { nuevo: 'nuevo', visto: 'visto', resuelto: 'resuelto' }
+
+export function fallos(b: Base & { lista: Grupo[]; freno: Config['freno'] }): H {
+  const grave = (g: Grupo) => GRAVES.tipos.includes(g.tipo) && GRAVES.procesos.includes(g.proceso)
+  const versiones = (g: Grupo) => g.versiones.slice(0, 4).join(', ') + (g.versiones.length > 4 ? ` y ${g.versiones.length - 4} más` : '')
+  const dev = (g: Grupo) => (g.productos.includes('esme-dev') ? `${g.productos.length > 1 ? 'Esme y Esme Dev' : 'Esme Dev'} ` : '')
+  return marco(b, 'fallos', 'Fallos', html`
+<p class="letra-pequena">Lo que Esme cuenta cuando algo falla, agrupado: el mismo fallo en muchas instalaciones es una sola fila. Llega sin nada que diga de quién es ni de qué carpeta: la app tapa los secretos y las rutas de casa antes de mandarlo. ${b.freno.minimo
+    ? `Los graves (Esme se cierra, no arranca o su mente se cae) detienen solos una versión que está saliendo si caen ${b.freno.minimo} instalaciones y el ${b.freno.porcentaje} % de las que la tienen.`
+    : 'El freno automático está apagado (FARO_FRENO_MINIMO=0).'}</p>
+${b.lista.length ? html`<ul class="lista buzon">${b.lista.map((g) => html`<li class="fila opinion opinion-${g.estado === 'resuelto' ? 'resuelta' : g.estado}">
+  <div class="fila-texto">
+    <p><span class="etiqueta ${grave(g) ? 'etiqueta-alerta' : 'etiqueta-suave'}">${NOMBRE_PROCESO[g.proceso] ?? g.proceso} · ${NOMBRE_TIPO[g.tipo] ?? g.tipo}</span> <span class="etiqueta etiqueta-suave">${NOMBRE_ESTADO_FALLO[g.estado]}</span></p>
+    <p class="opinion-texto">${g.mensaje}</p>
+    <p class="letra-pequena">${n(g.veces)} ${g.veces === 1 ? 'vez' : 'veces'} · ${n(g.instalaciones)} ${g.instalaciones === 1 ? 'instalación' : 'instalaciones'} · ${dev(g)}${versiones(g)} · ${g.sistemas.map((s) => NOMBRE_SISTEMA[s] ?? (s === 'otro' ? 'otro sistema' : s)).join(', ')} · la última, ${hace(g.ultima, b.ahora)}${g.tras_actualizar ? ' · tras actualizar' : ''}</p>
+    ${g.pila ? html`<details class="pila"><summary>La pila</summary><pre>${g.pila}</pre></details>` : ''}
+  </div>
+  <form method="post" action="/panel/fallos/${g.huella}" class="fila-formulario">
+    ${g.estado === 'nuevo' ? html`<button class="boton boton-suave boton-pequeno" type="submit" name="estado" value="visto">Visto</button>` : ''}
+    ${g.estado !== 'resuelto' ? html`<button class="boton boton-pequeno" type="submit" name="estado" value="resuelto">Resuelto</button>` : html`<button class="boton boton-suave boton-pequeno" type="submit" name="estado" value="nuevo">Reabrir</button>`}
+  </form>
+</li>`)}</ul>` : html`<section class="tarjeta"><p class="vacio">Ningún fallo todavía. Cuando Esme falle en algún sitio y quien la usa lo mande, llegará aquí.</p></section>`}`, { fallos: b.lista.filter((g) => g.estado === 'nuevo').length })
+}
+
 // ——— Registro ———
 
 const NOMBRE_EVENTO: Record<Evento, string> = {
@@ -214,6 +253,7 @@ const NOMBRE_EVENTO: Record<Evento, string> = {
   llave_api_creada: 'Llave de publicar creada', llave_api_revocada: 'Llave de publicar revocada', version_recibida: 'Versión subida',
   version_salida: 'Tirada de una versión', version_detenida: 'Versión detenida', version_retirada: 'Versión retirada',
   datos_exportados: 'Datos descargados', llave_jwt_rotada: 'Llave de los tokens rotada', accesos_quitados: 'Passkeys y cuentas enlazadas quitadas',
+  version_frenada: 'Versión frenada por fallos',
 }
 
 const PAPEL_PANEL: Record<string, string> = { creador: 'Creador', equipo: 'Equipo', probador: 'Probador', usuario: 'Usuario' }
@@ -242,6 +282,7 @@ const QUE_PANEL: Partial<Record<Evento, (d: Record<string, unknown>, f: FilaPane
   version_salida: (d) => `La ${d.version} (${NOMBRE_CANAL[String(d.canal)] ?? d.canal}) sale ${d.porcentaje === 100 ? 'a todos' : `al ${d.porcentaje} %`}`,
   version_detenida: (d, f) => `Detuvo la ${f.version_nombre ?? d.id}`,
   version_retirada: (d, f) => `Retiró la ${f.version_nombre ?? d.id}`,
+  version_frenada: (d, f) => `Frenó la ${f.version_nombre ?? d.version} (${NOMBRE_CANAL[String(d.canal)] ?? d.canal}): ${d.con_fallos} de ${d.activas} instalaciones con fallos graves en 48 h`,
 }
 
 function textoPanel(f: FilaPanel): string {
@@ -256,6 +297,7 @@ function textoPanel(f: FilaPanel): string {
  * actor que se anotó: la IP la puede escribir quien llama (X-Forwarded-For) y no dice nada de quién fue. */
 function quienActuo(f: FilaPanel): string {
   if (f.actor_id === ACTOR_LINEA) return 'línea de órdenes'
+  if (f.actor_id === ACTOR_FRENO) return 'el Faro (freno automático)'
   if (f.actor_id?.startsWith('llave:')) return `llave ${f.llave_nombre ? `«${f.llave_nombre}» ` : ''}(${f.actor_id.slice(6)})`
   return f.actor_correo ?? (f.actor_id ? 'cuenta borrada' : '—')
 }
