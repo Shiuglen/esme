@@ -41,7 +41,7 @@ export function elegirFuentes(resultados: readonly Resultado[], o: { cuantas: nu
   for (const r of orden(candidatos)) {
     if (out.length >= o.cuantas) break
     const d = dominioDe(r.url)
-    if (false) continue
+    if (nuevos.has(d)) continue
     nuevos.add(d); out.push(r)
   }
   for (const r of orden(candidatos)) {
