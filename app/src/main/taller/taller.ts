@@ -1,4 +1,5 @@
 // Runtime del Taller: tareas con motores ACP, cada una en su copia aislada, con permisos, uso, cambios y persistencia.
+import { tituloDe } from './titulo'
 import { normalizarEtiquetas } from './etiquetas'
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { createHash, randomBytes } from 'node:crypto'
@@ -8,13 +9,24 @@ import { join } from 'node:path'
 import { abrirSesionACP, type EventoMotor, type OpcionConfig } from '../motores/sesion-acp'
 import { ClienteCerebro } from '../mente/cliente'
 import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
+import { aprendizajeDe, CIERRE_APRENDIZAJE, fuenteDeTarea, quitarAprendizaje } from './aprendizaje'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
-import { cuotaAgotada, errorDelProveedor, esTemporal, motorSinSalida, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
+import { SUSCRIPCION } from './suscripcion'
+import { cuotaAgotada, errorDelProveedor, esTemporal, fueraHasta, motorSinSalida, noTermino, sesionMuerta, limiteDeRitmo, sinSalidaEnTexto } from './fallos'
 import { esNegativaTexto } from './negativa'
 import { contextoDeReanudacion } from './reanudar'
+import { avisoDeRelevo, decidirRelevo, OPCION_RELEVO, type Decision, type Motivo } from './relevo-contexto'
+import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, avisoSinSubir, CIERRE_COMPROBAR, empezar, OPCION_ESCALERA, pedidoDeSubida, peldanosDe, trasElRecibo,
+  type Historial, type Inicio, type Subida } from './escalera'
+import { hayComprobacion } from './comprobable'
+import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
+import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, ULTIMOS, type Gasto } from './relevo-ventana'
+import type { Lectura } from '../conexiones/ventanas'
+import { etiqueta, proveedorDe, type Proveedor } from '../motores/proveedor-persona'
 import { ESQUEMA_TAREAS, esquemaDe, leerTareas } from './esquema-tareas'
 import { baseDe, encargoRelevo, juezDe, planParlamento, podarEvidencia, type Evidencia, type FinParlamento, type Paso, type Relevo } from './parlamento'
+import { esDelConsejo, veredictosEfectivos } from './veredictos'
 import { decisionDelConsejo, encargoRevision, leerVeredicto, type EstadoConsejo, type Revision } from './consejo'
 import { trazaDe, type Traza } from './traza'
 import { actaValida, anotaActa, firmaDe, parDeFirma, type ActaRelevo } from './acta'
@@ -22,16 +34,17 @@ import { leeRoles, textoConRol, type Rol } from './roles'
 import { deltaDeUso, type Estado } from './uso'
 import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
-import { declaradas, enjaular } from '../motores/jaula'
+import { declaradas, enjaular, notaDeJaulaSobra } from '../motores/jaula'
 import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
 import { mensajeTurno, turnosDe } from './turnos'
 import { SIN_OTRO_MOTOR } from '../donde-claves'
+import { claseDeFallo, type HechoTaller } from '../registro-prueba'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
 /** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
 export type EventoGuardado = EventoMotor & { ts?: number }
 export type Permiso = { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }   // clase: read, edit, execute, fetch… (ACP)
-export type UsoTarea = { entrada: number; salida: number; pensamiento: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
+export type UsoTarea = { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
 /** El consejo antes de aplicar (consejo.ts): quién revisó, qué dijo cada uno y la decisión. Caduca con el siguiente turno. */
 export type ConsejoTarea = { estado: EstadoConsejo; revisiones: Revision[]; frase: string; cuando: number }
 /** La postura de un motor en el consejo de modelos (misma pregunta a varios): lo que dijo, o que no pudo. */
@@ -56,6 +69,9 @@ export type Tarea = {
   consejo?: ConsejoTarea   // el consejo antes de aplicar: varios motores revisaron el diff; un bloqueo detiene aplicar()
   etiquetas?: string[]     // las etiquetas propias (etiquetas.ts): sin el campo, una tarea de antes; las secciones del oficio filtran por ellas
   esquema?: number   // la versión del esquema con que se guardó (esquema-tareas.ts): sin el campo, una tarea de antes del 8-nov-2026
+  respuesta?: string   // lo que el motor dijo al acabar su último turno (600 como mucho): Hoy enseña su principio
+  comprobacion?: Comprobacion   // lo que la consola lleva demostrado: la última comprobación que corrió y si se tocó algo después
+  recibo?: Recibo   // el recibo de su último turno (recibo.ts): verificado, falla o sin pruebas, por lo que se vio y no por lo que dijo
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -65,10 +81,13 @@ export type OperacionesCopia = { crear: typeof crearCopia; cambios: typeof cambi
   parche: typeof parcheCopia; aplicar: typeof aplicarParche; commit: typeof commitCopia; exportar: typeof exportarCopia
   puntos: typeof puntosCopia; volver: typeof volverAlPunto }
 export type Aplicada = { cuando: number; modo: 'carpeta' | 'rama' | 'exportada'; ficheros: number; destino?: string; commit?: string }
-export type Veredicto = { ts: number; motor: string; modelo: string | null; exito: boolean; tarea?: string }
+/** Lo que el creador decidió de una tarea: aplicar o exportar es un sí, descartar un no y deshacer lo retira
+ *  (`retirado`). Lleva lo justo de la tarea para contarla aunque luego se borre: el motor, el modelo y la arena
+ *  (`null` = fue sola; sin la clave, es un veredicto de antes y no se sabe). */
+export type Veredicto = { ts: number; motor: string; modelo: string | null; exito: boolean; tarea?: string; arena?: string | null; retirado?: true }
 // El delta de uso real de un turno, para el Uso de la app: cada tarea levanta su historia.
 export type Anoto = { motorId: string; motorNombre: string; modelo: string | null; origen: 'taller' | 'arena'; tareaId: string; titulo: string
-  delta: { entrada: number; salida: number; pensamiento: number }; coste?: { cantidad: number; moneda: string } }
+  delta: { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number }; coste?: { cantidad: number; moneda: string } }
 type Fallo = { ok: false; error: string; ficheros?: string[] }
 type Mcp = { nombre: string; url: string; token: string }
 
@@ -79,6 +98,8 @@ const LATIDO_MS = 1000
 const MAX_EVENTOS = 4000
 // Relevos automáticos seguidos como mucho: si tres motores más tampoco pueden, la tarea se queda en error con su motivo.
 const MAX_RELEVOS_AUTO = 3
+// Lo que se guarda de la respuesta: basta para su principio en Hoy y no engorda tareas.json.
+const MAX_RESPUESTA = 600
 const MS_CAMBIO = 250
 const MS_GUARDADO = 500
 const ACTIVAS: EstadoTarea[] = ['preparando', 'trabajando', 'esperando']
@@ -87,6 +108,12 @@ export const NOTA_COPIA = 'Trabajas en una copia aislada de la carpeta de la per
   + 'En la copia no están sus dependencias ni lo que ignora git (node_modules, entornos virtuales, compilados), ni sus ficheros .env: '
   + 'si necesitas ejecutar o probar algo, instala las dependencias aquí primero. Si te falta una credencial, pídesela; no la busques fuera de la copia.\n\n'
 
+/** «Elección de modelo» de una tarea: la que eligió la persona o, si no eligió, fija cuando escogió un modelo (también en
+ *  las tareas de antes de la escalera) y automática si trabaja el modelo de su plan. */
+const escaleraDe = (config: Record<string, string>): 'auto' | 'fija' =>
+  (config.escalera === 'auto' || config.escalera === 'fija' ? config.escalera : config.model && config.model !== 'default' ? 'fija' : 'auto')
+// Quién manda el mensaje del turno: tú (el encargo o seguir), tú en caliente (una corrección) o la escalera (una subida).
+type ModoTurno = 'persona' | 'correccion' | 'subida'
 // Estado interno de una tarea; solo `tarea` sale hacia fuera.
 type Registro = {
   tarea: Tarea; motor?: MotorElegido; config: Record<string, string>; sesion?: SesionMotor; resolverPermiso?: (r: string | 'cancelar') => void
@@ -94,9 +121,10 @@ type Registro = {
   eventos: EventoMotor[]; parcial: boolean   // parcial: la memoria no tiene todos los eventos, hay que leer el disco
   ids: Set<string>; cubo: number; inicioTurno: number; cancelado: boolean; descartada: boolean
   ultimoEmitido: number; temporizador?: NodeJS.Timeout
-  usoEscrito?: { entrada: number; salida: number; pensamiento: number; contexto: number; coste?: number }   // lo que ya llegó al Uso: los turnos anotan su delta
+  usoEscrito?: { entrada: number; salida: number; pensamiento: number; contexto: number; coste?: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number }   // lo que ya llegó al Uso: los turnos anotan su delta
   usoMotor?: Estado   // lo último que reportó el motor y en qué idioma habla: el delta sale de ahí
   textoUltimo?: string   // el último mensaje del motor del turno (los trozos del ACP se juntan): aquí mira la negativa
+  denegados?: string[]   // los permisos a los que dijiste que no en este turno: si los hay, el turno no terminó
   conContexto?: boolean   // el mensaje de este turno ya lleva el encargo (primer turno o reanudación): al reabrir no hace falta
   parcheInicial?: string   // el trabajo heredado (el testigo del parlamento): se aplica en la copia ANTES de encender al motor
   correccion?: string   // steering en caliente: lo que el creador corrigió mientras el motor trabajaba (varias se suman)
@@ -104,7 +132,25 @@ type Registro = {
   ultimaHora?: number   // la hora del último evento que la llevó: un trozo de texto solo la lleva si ya pasó un latido
   permisoDesde?: number   // cuándo se te pidió el permiso que espera: lo que te esperó queda en la traza
   relevando?: boolean   // pasando el testigo (el relevo automático o el tuyo): mientras tanto no se crea otro
+  // Para el relevo por contexto (relevo-contexto.ts), y solo mientras vive la sesión: lo que pesa ahora la conversación, cuánto
+  // vive la caché donde el motor la escribe y cuándo dio su último informe.
+  contexto?: number; cacheMin?: number; usoEn?: number
+  // Para el relevo antes del corte (relevo-ventana.ts): lo que llevaba el plan del proveedor al empezar el turno, lo que
+  // gastaron de él los últimos turnos de esta tarea y si el plan de su proveedor se deja leer (entonces se ofrece la opción).
+  planAntes?: Lectura; gastos?: Gasto[]; conPlan?: boolean
+  // La escalera de modelos (escalera.ts): si la carpeta trae con qué comprobar (se mira una vez), y la subida que espera su
+  // turno cuando la comprobación falló con el peldaño de abajo. `subidaEnFrio`: esa subida sigue en una conversación nueva,
+  // porque la caché es de cada modelo y reescribir la de abajo entera costaba más que una nota (relevo-contexto.ts).
+  comprobable?: boolean; subida?: Extract<Subida, { accion: 'subir' }>; subidaEnFrio?: { de: string; contexto: number }
 }
+
+/** Las opciones que son del Taller: «Relevo» (la conversación), «Proveedor» (quién trabaja) y «Elección de modelo» (la
+ *  escalera). El motor no las conoce. */
+const DEL_TALLER: ReadonlySet<string> = new Set([OPCION_RELEVO.id, OPCION_PROVEEDOR.id, OPCION_ESCALERA.id])
+/** La configuración que viaja al motor: sin las opciones del Taller. */
+const sinRelevo = (config: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(config).filter(([k]) => !DEL_TALLER.has(k)))
+/** Los proveedores que se miran como mucho al buscar quién haga el turno. */
+const MAX_CANDIDATOS = 8
 
 const finCubo = (ms: number) => (Math.floor(ms / MS_CUBO) + 1) * MS_CUBO
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -123,6 +169,9 @@ export function textoCorreccion(c: string, enCaliente: boolean): string {
     : `Antes de que empezaras, el creador añadió: «${c}».`
 }
 
+// La referencia de lo ya anotado en el Uso: el acumulado de la tarea en ese momento.
+const escritoDe = (u: UsoTarea): NonNullable<Registro['usoEscrito']> => ({ entrada: u.entrada, salida: u.salida, pensamiento: u.pensamiento ?? 0, contexto: u.contextoUsado ?? 0,
+  coste: u.coste?.cantidad, cacheLectura: u.cacheLectura, cacheEscritura: u.cacheEscritura, llamadas: u.llamadas, base: u.base })
 const instantanea = (t: Tarea): Tarea => ({ ...t, uso: { ...t.uso }, actividad: [...t.actividad] })
 
 // El vigilante: cada cuánto se mira si algún motor se ha muerto en silencio, y cuánto se le
@@ -144,7 +193,9 @@ export class Taller {
   private readonly mente: () => Mente | null
   private readonly resolverMotor?: (id: string) => Promise<MotorElegido | null>
   private readonly siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>
+  private readonly plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
   private readonly alAnotar?: (a: Anoto) => void
+  private readonly alHecho?: (h: HechoTaller) => void
   private readonly ahora: () => number
   private readonly esperas: number[]
   private readonly intervaloVigila: number
@@ -154,14 +205,23 @@ export class Taller {
   private vigilante?: NodeJS.Timeout
   private cerrado = false
   private readonly entorno: () => Record<string, string | undefined>
+  private readonly comprobable: (dir: string) => Promise<boolean>
+  private historial?: Historial   // lo que cada peldaño lleva demostrado (escalera.json): se lee la primera vez que hace falta
 
   constructor(o: { dir: string; emitir(canal: 'cambio' | 'evento' | 'quitada', dato: unknown): void
     abrirSesion?: AbrirSesion; copias?: OperacionesCopia; mcp?: () => Mcp | null; masMcp?: () => McpServer[]
     mente?: () => Mente | null
     resolverMotor?: (id: string) => Promise<MotorElegido | null>; siguienteMotor?: (excluir: string[]) => Promise<MotorElegido | null>; alAnotar?: (a: Anoto) => void; ahora?: () => number; esperasReintento?: number[]
     vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number
+    /** Lo que le importa a la prueba de la v1 (registro-prueba.ts): lanzar, aplicar, deshacer, relevo y fallos, sin texto. */
+    alHecho?: (h: HechoTaller) => void
+    /** Lo último que el programa oficial de un proveedor dijo de tu plan (conexiones/registro.ts), por su id («claude»,
+     *  «chatgpt»). Con esto el Taller releva antes del corte (relevo-ventana.ts); sin esto, solo después. */
+    plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
     /** El entorno del que la jaula parte (por defecto, el del proceso). Las pruebas lo fijan para no depender de la máquina. */
-    entorno?: () => Record<string, string | undefined> }) {
+    entorno?: () => Record<string, string | undefined>
+    /** ¿La carpeta trae con qué comprobar un cambio? (comprobable.ts). Las pruebas lo fijan. */
+    comprobable?: (dir: string) => Promise<boolean> }) {
     this.dir = o.dir
     this.dirCopias = join(o.dir, 'copias')
     this.emitir = o.emitir
@@ -172,13 +232,16 @@ export class Taller {
     this.mente = o.mente ?? (() => null)
     this.resolverMotor = o.resolverMotor
     this.siguienteMotor = o.siguienteMotor
+    this.plan = o.plan
     this.alAnotar = o.alAnotar
+    this.alHecho = o.alHecho
     this.ahora = o.ahora ?? Date.now
     this.esperas = o.esperasReintento ?? [8000, 20_000, 45_000]
     this.intervaloVigila = o.vigilarMs ?? MS_VIGILIA
     this.silencioMaximo = o.silencioMs ?? MS_SILENCIO
     this.plazoConsejo = o.plazoConsejoMs ?? 6 * 60_000   // cuánto espera el consejo a cada revisor
     this.entorno = o.entorno ?? (() => process.env)
+    this.comprobable = o.comprobable ?? hayComprobacion
   }
 
   /** El vigilante: una tarea cuyo motor no da señales desde hace media hora tiene el motor muerto.
@@ -229,8 +292,12 @@ export class Taller {
       t.actividadMs ??= finCubo(t.fin ?? t.inicio)
       if (t.etiquetas !== undefined) t.etiquetas = normalizarEtiquetas(t.etiquetas)   // a mano o de otra versión: se cargan limpias
       const r = this.registroNuevo(t, true)
-      // tras reiniciar, la sesión que se reabra debe pedir el modelo y el modo que la tarea usaba, no los de la config del motor
-      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales').map((o) => [o.id, o.actual]))
+      // Lo que la tarea trae del disco ya se anotó al cerrar cada turno. Sin esta referencia, el primer turno tras
+      // reiniciar la app volvía a anotar la tarea entera (tokens y coste dos veces). Si la app se cerró a mitad de un
+      // turno, lo de ese turno cortado no se anota: mejor de menos que el doble.
+      r.usoEscrito = escritoDe(t.uso)
+      // tras reiniciar, la sesión que se reabra debe pedir el modelo, el modo y la mochila que la tarea usaba, no los de la config del motor
+      r.config = Object.fromEntries((t.opciones ?? []).filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'credenciales' || o.id === 'mochila' || DEL_TALLER.has(o.id)).map((o) => [o.id, o.actual]))
       // el testigo de un relevo que no llegó a aplicarse antes de cerrar la app: sigue esperando en disco (B-14)
       try { r.parcheInicial = readFileSync(this.archivoTestigo(t.id), 'utf8') } catch { /* no heredó trabajo, o ya lo aplicó */ }
       this.registros.set(t.id, r)
@@ -256,7 +323,7 @@ export class Taller {
   crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[] }): Tarea {
     let id = nuevoId()
     while (this.registros.has(id)) id = nuevoId()
-    const titulo = (p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 120)
+    const titulo = tituloDe(p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '')
     // El oficio va delante del encargo: el motor sabe de entrada para qué está trabajando.
     const encargo = textoConRol(p.texto, p.rol)
     const tarea: Tarea = { id, titulo, texto: encargo, motor: p.motor.id, motorNombre: p.motor.nombre, carpeta: p.carpeta, ...(p.arena ? { arena: p.arena } : {}),
@@ -276,6 +343,7 @@ export class Taller {
       try { mkdirSync(this.dir, { recursive: true }); writeFileSync(this.archivoTestigo(id), p.parche) } catch { /* queda en memoria */ }
     }
     this.registros.set(id, r)
+    if (!p.relevoDe) this.hecho({ tipo: 'lanzar', tarea: id, motor: p.motor.id })
     this.cambio(r, true)
     void this.ejecutar(r, encargo)
     return instantanea(tarea)
@@ -287,6 +355,33 @@ export class Taller {
     r.tarea.etiquetas = normalizarEtiquetas(etiquetas)
     this.cambio(r, true)
     return instantanea(r.tarea)
+  }
+
+  /** El Deshacer de «Aprendí: …»: olvida lo que aprendió ESTA tarea (nunca otro recuerdo tuyo) y la tarea lo cuenta. */
+  async olvidarAprendido(id: string, memoria: string): Promise<void> {
+    const r = this.registro(id)
+    const eventos = await this.eventos(id)
+    const aprendido = eventos.findLast((e) => e.tipo === 'aprendido' && e.id === memoria) as Extract<EventoMotor, { tipo: 'aprendido' }> | undefined
+    if (!aprendido) throw new Error('Esa tarea no lo aprendió: no se olvida nada.')
+    if (!aprendido.nuevo) throw new Error('Tu mente ya lo sabía de antes de esta tarea: si quieres olvidarlo, hazlo desde Memoria.')
+    if (eventos.some((e) => e.tipo === 'olvidado' && e.id === memoria)) return
+    const mente = this.mente()
+    if (!mente) throw new Error('Tu mente no está encendida: ahora no se puede olvidar.')
+    await new ClienteCerebro(mente).olvidar(memoria)
+    this.registrar(r, { tipo: 'olvidado', id: memoria })
+  }
+
+  // «Aprendí: …» (V1.md, paso 5): lo que el motor dice que aprendió entra en tu mente con su procedencia (esta tarea y su
+  // motor), y la tarea lo cuenta. Va aparte del turno: la tarea ya está lista y una mente lenta no la retrasa. Si la mente
+  // no está o lo rechaza (su sistema inmune excluye lo privado), no se aprende nada y la tarea no lo nota.
+  private async aprender(r: Registro, texto: string): Promise<void> {
+    const leccion = aprendizajeDe(texto)
+    const mente = this.mente()
+    if (!leccion || !mente) return
+    try {
+      const { id, nuevo } = await new ClienteCerebro(mente).escribir(leccion, 'aprendido', fuenteDeTarea(r.tarea.id, r.tarea.motor))
+      if (typeof id === 'string' && id) this.registrar(r, { tipo: 'aprendido', id, texto: leccion, nuevo: nuevo === true })
+    } catch { /* sin mente no se aprende, pero la tarea ya terminó */ }
   }
 
   async seguir(id: string, texto: string): Promise<void> {
@@ -394,12 +489,13 @@ export class Taller {
    *  hizo, como un relevo del parlamento. No se le pasa a un motor que ya se quedó sin salida en esta cadena ni en las
    *  últimas horas, y como mucho van MAX_RELEVOS_AUTO seguidos. Si no queda ninguno, la tarea se queda en error y lo dice. */
   private async relevoAutomatico(r: Registro, motivo: string): Promise<void> {
-    if (!this.siguienteMotor || this.cerrado || r.relevando) return
+    // «Solo este proveedor»: la persona pidió que esta tarea no cambie; se queda en error con su motivo y la releva ella si quiere
+    if (!this.siguienteMotor || this.cerrado || r.relevando || r.config.proveedor === 'fijo') return
     const cadena = this.cadenaDe(r.tarea)
     if (cadena.length > MAX_RELEVOS_AUTO) return
     r.relevando = true   // antes del primer await: un relevo a mano que llegue mientras tanto no crea otro
     try {
-      const excluir = [...new Set([...cadena.map((t) => t.motor), ...this.sinSalidaRecientes()])]
+      const excluir = [...new Set([...cadena.map((t) => t.motor), ...await this.sinSalidaRecientes()])]
       const sig = await this.siguienteMotor(excluir).catch(() => null)
       if (this.cerrado || r.descartada) return
       if (!sig) {
@@ -450,6 +546,7 @@ export class Taller {
       ...(parche.trim() ? { parche } : {}), ...(o.origen ? { origen: o.origen } : {}), ...(o.etiquetas?.length ? { etiquetas: o.etiquetas } : {}),
       ...(o.objetivo ? { objetivo: o.objetivo } : {}), ...(o.arena ? { arena: o.arena } : {}), ...(rol ? { rol } : {}) })
     r.tarea.relevoA = nueva.id
+    this.hecho({ tipo: 'relevo', tarea: nueva.id, de: o.id, motor: sig.id, como })
     this.registrar(r, { tipo: 'reintento', ms: 0, motivo: `${motivo} · relevo ${como} a ${sig.nombre}` })
     this.cambio(r, true)
     return nueva
@@ -466,11 +563,18 @@ export class Taller {
     return out
   }
 
-  /** Los motores que se quedaron sin salida hace poco (cuota o cuenta): no se les pasa el testigo. */
-  private sinSalidaRecientes(): string[] {
-    const desde = this.ahora() - SIN_SALIDA_MS
+  /** Los motores que siguen fuera por quedarse sin salida (cuota o cuenta): no se les pasa el testigo. Un corte por cuota
+   *  dura hasta que vuelve la ventana que lo causó, si su programa lo dijo al cortar; lo demás, SIN_SALIDA_MS (preferido.ts). */
+  private async sinSalidaRecientes(): Promise<string[]> {
+    const ahora = this.ahora()
     const out = new Set<string>()
-    for (const { tarea: t } of this.registros.values()) if (t.estado === 'error' && (t.fin ?? 0) >= desde && t.error && motorSinSalida(t.error)) out.add(t.motor)
+    const planes = new Map<string, Promise<Lectura | undefined>>()   // una lectura por proveedor
+    for (const { tarea: t } of this.registros.values()) {
+      if (out.has(t.motor) || t.estado !== 'error' || !t.error || !motorSinSalida(t.error)) continue
+      const de = proveedorDe(t.motor, t.modelo, t.motorNombre).id
+      if (cuotaAgotada(t.error) && !planes.has(de)) planes.set(de, this.leerPlan(de))
+      if (ahora < fueraHasta(t, cuotaAgotada(t.error) ? await planes.get(de) : undefined)) out.add(t.motor)
+    }
     return [...out]
   }
 
@@ -488,7 +592,220 @@ export class Taller {
   async configurar(id: string, opcion: string, valor: string): Promise<void> {
     const r = this.registro(id)
     r.config[opcion] = valor
+    // el relevo por contexto y el cambio de proveedor los decide el Taller, no el motor: la opción no viaja a la sesión
+    if (opcion === OPCION_RELEVO.id) { this.ofrecerRelevo(r); this.cambio(r, true); return }
+    if (opcion === OPCION_PROVEEDOR.id) { this.ofrecerProveedor(r); this.cambio(r, true); return }
+    if (opcion === OPCION_ESCALERA.id) { this.ofrecerEscalera(r); this.cambio(r, true); return }
+    // Lo que eliges tú, manda: un modelo elegido a mano fija la tarea en él, y la escalera ya no lo mueve.
+    if (opcion === 'model' && r.tarea.opciones?.some((o) => o.id === OPCION_ESCALERA.id)) { r.config.escalera = 'fija'; r.subida = undefined; this.ofrecerEscalera(r) }
     await r.sesion?.configurar(opcion, valor)
+  }
+
+  /** La opción «Elección de modelo», solo donde hay escalera: el motor anuncia modelos que se saben ordenar. Una arena
+   *  compara motores con el modelo que se les dio: ahí no se mueve nada. */
+  private ofrecerEscalera(r: Registro): void {
+    const t = r.tarea
+    const otras = (t.opciones ?? []).filter((o) => o.id !== OPCION_ESCALERA.id)
+    const hay = !t.arena && peldanosDe(otras.find((o) => o.id === 'model')).length > 0
+    t.opciones = hay ? [...otras, { ...OPCION_ESCALERA, actual: escaleraDe(r.config) }] : otras
+  }
+
+  private rutaHistorial(): string { return join(this.dir, 'escalera.json') }
+  private leerHistorial(): Historial {
+    if (!this.historial) {
+      try { this.historial = JSON.parse(readFileSync(this.rutaHistorial(), 'utf8')) as Historial } catch { this.historial = {} }
+    }
+    return this.historial
+  }
+  private guardarHistorial(h: Historial): void {
+    this.historial = h
+    try { writeFileSync(this.rutaHistorial(), JSON.stringify(h)) } catch { /* sin disco, la escalera sigue: solo olvida */ }
+  }
+
+  /** Por qué peldaño empieza la tarea (escalera.ts). null: trabaja el modelo de tu plan, o el que elegiste. Solo en el
+   *  primer turno, en «automático», sin modelo elegido a mano y donde hay con qué comprobar. */
+  private async empezarEscalera(r: Registro): Promise<{ inicio: Inicio; texto: string } | null> {
+    const t = r.tarea
+    if (t.arena || t.rol || escaleraDe(r.config) === 'fija' || (r.config.model && r.config.model !== 'default')) return null
+    const peldanos = peldanosDe(t.opciones?.find((o) => o.id === 'model'))
+    if (peldanos.length < 2 || !t.copia) return null
+    r.comprobable ??= await this.comprobable(dondeTrabaja(t.copia)).catch(() => false)
+    const proveedor = proveedorDe(t.motor, t.modelo, t.motorNombre).id
+    const historial = this.leerHistorial()
+    const inicio = empezar({ texto: t.texto, comprobable: r.comprobable, peldanos, proveedor, historial })
+    this.guardarHistorial(anotarInicio(historial, proveedor, peldanos, inicio))
+    if (!inicio || !r.sesion) return null
+    await r.sesion.configurar('model', inicio.peldano.id)
+    r.config.model = inicio.peldano.id; r.config.escalera = 'auto'
+    this.ofrecerEscalera(r)
+    return { inicio, texto: avisoDeInicio(inicio, historial, proveedor) }
+  }
+
+  /** El recibo del turno que acaba, y lo que la escalera hace con él: anotar cómo le fue al peldaño y, si la comprobación
+   *  falló, dejar preparada la subida al siguiente. */
+  private cerrarRecibo(r: Registro, antes: Comprobacion['prueba'], cambios: Cambios | null): void {
+    const t = r.tarea
+    const { enCurso: _, ...ev } = t.comprobacion ?? SIN_COMPROBAR
+    t.comprobacion = ev
+    t.recibo = reciboDe(ev, cambios)
+    const nuevo = !!ev.prueba && ev.prueba !== antes
+    const recibo = t.recibo
+    // a la vista solo lo que dice algo: pasó, falló, o cambió código donde había con qué comprobarlo y nadie lo hizo
+    if (recibo.estado === 'verificado' || recibo.estado === 'falla' || (recibo.estado === 'sin-pruebas' && r.comprobable))
+      this.registrar(r, { tipo: 'recibo', estado: recibo.estado, frase: recibo.frase, ...(recibo.prueba ? { prueba: recibo.prueba } : {}) })
+    r.subida = undefined
+    if (escaleraDe(r.config) === 'fija') return
+    const peldanos = peldanosDe(t.opciones?.find((o) => o.id === 'model'))
+    const actual = r.config.model
+    if (nuevo && peldanos.some((p) => p.id === actual)) {
+      const proveedor = proveedorDe(t.motor, t.modelo, t.motorNombre).id
+      this.guardarHistorial(anotarRecibo(this.leerHistorial(), proveedor, actual!, recibo.estado))
+    }
+    const s = trasElRecibo({ recibo, nuevo, actual, peldanos })
+    if (s?.accion === 'tope') this.registrar(r, { tipo: 'escalera', accion: 'tope', modelo: s.de.nombre, texto: avisoDeTope(s, recibo.prueba) })
+    else if (s) r.subida = s
+  }
+
+  /** El turno de la subida: el mismo encargo, la misma conversación y la misma copia, con el peldaño siguiente. */
+  private async tomarSubida(r: Registro): Promise<string | undefined> {
+    const s = r.subida
+    r.subida = undefined
+    if (!s) return undefined
+    const t = r.tarea
+    if (r.descartada || this.cerrado || t.estado !== 'trabajando') return undefined
+    // pararla entre un peldaño y el siguiente es pararla: no sube
+    if (r.cancelado) { t.estado = 'parada'; t.fin = this.ahora(); this.cambio(r, true); return undefined }
+    // La caché es de cada modelo: seguir en esta conversación con el de arriba es volver a escribirla entera. Si una nueva
+    // con una nota sale a cuenta (la misma regla que entre turnos, con la caché fría), el de arriba empieza ahí.
+    const cuenta = r.config.relevo === 'nunca' ? null : this.cuentaDelRelevo(r, true)
+    const enFrio = cuenta?.relevar ? cuenta.contexto : undefined
+    if (enFrio === undefined) {
+      try {
+        await r.sesion?.configurar('model', s.a.id)
+      } catch {
+        this.registrar(r, { tipo: 'escalera', accion: 'sin-subir', modelo: s.de.nombre, texto: avisoSinSubir(s.a, s.de) })
+        this.terminarSinSubir(r)
+        return undefined
+      }
+    } else r.subidaEnFrio = { de: s.de.nombre, contexto: enFrio }
+    r.config.model = s.a.id
+    const prueba = t.recibo?.prueba
+    this.registrar(r, { tipo: 'escalera', accion: 'subir', modelo: s.a.nombre, texto: avisoDeSubida(s, prueba, enFrio) })
+    return pedidoDeSubida(prueba)
+  }
+
+  /** La subida no pudo ser: la tarea acaba como acabó el turno, con su recibo. */
+  private terminarSinSubir(r: Registro): void {
+    const t = r.tarea
+    if (t.estado !== 'trabajando') return
+    t.estado = 'lista'
+    t.respuesta = quitarAprendizaje(r.textoUltimo ?? '').trim().slice(0, MAX_RESPUESTA) || undefined
+    this.cambio(r, true)
+  }
+
+  /** La opción «Relevo» de la tarea, con lo que la persona eligió. Solo se ofrece cuando puede actuar. */
+  private ofrecerRelevo(r: Registro): void {
+    const t = r.tarea
+    t.opciones = [...(t.opciones ?? []).filter((o) => o.id !== OPCION_RELEVO.id), { ...OPCION_RELEVO, actual: r.config.relevo === 'nunca' ? 'nunca' : 'auto' }]
+  }
+
+  /** La opción «Proveedor» de la tarea, con lo que la persona eligió. */
+  private ofrecerProveedor(r: Registro): void {
+    const t = r.tarea
+    t.opciones = [...(t.opciones ?? []).filter((o) => o.id !== OPCION_PROVEEDOR.id), { ...OPCION_PROVEEDOR, actual: r.config.proveedor === 'fijo' ? 'fijo' : 'auto' }]
+  }
+
+  /** Lo que pesaría el turno que empieza siguiendo y relevando (relevo-contexto.ts). Solo con sesión viva y con las cifras
+   *  del motor: sin saber cuánto relee, no hay cuenta. */
+  private cuentaDelRelevo(r: Registro, fria?: boolean): (Decision & { contexto: number; pausaMin: number }) | null {
+    const t = r.tarea
+    if (!r.sesion || !r.contexto || r.usoEn === undefined || t.uso.cacheLectura === undefined) return null
+    const pausaMin = Math.max(0, this.ahora() - r.usoEn) / 60_000
+    const d = decidirRelevo({ contexto: r.contexto, pausaMin, base: t.uso.base, cacheMin: r.cacheMin, ...(fria ? { fria } : {}),
+      llamadasPorTurno: t.uso.llamadas && t.turnos ? t.uso.llamadas / t.turnos : undefined })
+    return { ...d, contexto: r.contexto, pausaMin }
+  }
+
+  /** ¿Conviene que el turno que empieza siga en una conversación nueva? */
+  private relevoPorContexto(r: Registro): { por: Motivo; contexto: number; pausaMin: number } | null {
+    if (r.config.relevo === 'nunca') return null
+    const d = this.cuentaDelRelevo(r)
+    return d?.relevar && d.por ? { por: d.por, contexto: d.contexto, pausaMin: d.pausaMin } : null
+  }
+
+  /** Lo último que el programa oficial de un proveedor dijo de tu plan. Nunca rompe la tarea: sin dato no se decide. */
+  private async leerPlan(proveedor: string): Promise<Lectura | undefined> {
+    if (!this.plan) return undefined
+    try { return (await this.plan(proveedor)) ?? undefined } catch { return undefined }
+  }
+
+  /** El relevo antes del corte (relevo-ventana.ts): ¿cabe el turno que empieza en lo que le queda al plan de su proveedor?
+   *  null: cabe, no hay dato, no hay a quién pasarlo o la tarea no se mueve (lo pidió la persona, o compite en una arena
+   *  con su motor asignado). `aligerar`: cabe si suelta la conversación, en el mismo proveedor. `cambiar`: lo hace otro. */
+  private async relevoPorVentana(r: Registro): Promise<{ accion: 'aligerar'; texto: string } | { accion: 'cambiar'; a: MotorElegido; de: string; como: string; texto: string } | null> {
+    const t = r.tarea
+    if (!this.plan || r.config.proveedor === 'fijo' || t.arena || t.rol || t.etiquetas?.includes('consejo')) return null
+    const de = proveedorDe(t.motor, t.modelo, t.motorNombre)
+    const lectura = await this.leerPlan(de.id)
+    if (lectura?.ventanas.length && this.siguienteMotor && !r.conPlan) { r.conPlan = true; this.ofrecerProveedor(r) }
+    const ahora = this.ahora()
+    const gasto = gastoEsperado(r.gastos ?? [])
+    const por = aprieto(lectura, gasto, ahora)
+    if (!por) return null
+    // Primero lo que menos pierde: la misma cuenta y el mismo modelo, con la conversación aligerada, si así cabe.
+    const cuenta = por.agotada || r.config.relevo === 'nunca' ? null : this.cuentaDelRelevo(r)
+    if (cuenta && cuenta.relevando < cuenta.seguir && !aprieto(lectura, gasto, ahora, cuenta.relevando / cuenta.seguir)) {
+      return { accion: 'aligerar', texto: avisoDeAligerar({ de: etiqueta(de), por, ahora }) }
+    }
+    const otro = await this.otroProveedor(r, de.id)
+    if (!otro) return null
+    return { accion: 'cambiar', a: otro.motor, de: etiqueta(de), como: etiqueta(otro.proveedor),
+      texto: avisoDeCambio({ de: etiqueta(de), a: etiqueta(otro.proveedor), por, ahora, primero: t.turnos === 0 }) }
+  }
+
+  /** Otro proveedor que pueda hacer el turno. Nunca otra cuenta del mismo (ni su clave), ni uno que se quedó sin salida
+   *  hace poco, ni uno a cuyo plan tampoco le queda sitio. El orden es el del relevo de siempre: el que más acierta contigo. */
+  private async otroProveedor(r: Registro, de: string): Promise<{ motor: MotorElegido; proveedor: Proveedor } | null> {
+    if (!this.siguienteMotor) return null
+    const excluir = new Set([r.tarea.motor, ...await this.sinSalidaRecientes()])
+    for (let i = 0; i < MAX_CANDIDATOS; i++) {
+      const motor = await this.siguienteMotor([...excluir]).catch(() => null)
+      if (!motor || excluir.has(motor.id)) return null
+      const proveedor = proveedorDe(motor.id, null, motor.nombre)
+      if (!mismoProveedor(de, proveedor.id) && !aprieto(await this.leerPlan(proveedor.id), undefined, this.ahora())) return { motor, proveedor }
+      excluir.add(motor.id)
+    }
+    return null
+  }
+
+  /** El turno lo hace otro proveedor, en la misma tarea y la misma copia: se cierra la conversación y cambia quién trabaja.
+   *  Lo que era del anterior (su modelo, su modo, su mochila y sus cuentas de uso) no viaja; lo hecho sigue en la copia. */
+  private cambiarDeProveedor(r: Registro, a: MotorElegido): void {
+    const t = r.tarea
+    r.sesion?.cerrar(); r.sesion = undefined
+    r.contexto = undefined; r.cacheMin = undefined; r.usoEn = undefined; r.usoMotor = undefined
+    r.gastos = undefined; r.planAntes = undefined; r.conPlan = undefined
+    if (r.usoEscrito) r.usoEscrito = { ...r.usoEscrito, contexto: 0 }
+    r.motor = a; t.motor = a.id; t.motorNombre = a.nombre; t.modelo = null
+    // `proveedor` queda dicho: así la opción sobrevive a que el proveedor nuevo anuncie las suyas, y la fila conserva su interruptor
+    r.config = { ...Object.fromEntries(Object.entries(r.config).filter(([k]) => k === 'credenciales' || DEL_TALLER.has(k))), [OPCION_PROVEEDOR.id]: 'auto' }
+    t.opciones = (t.opciones ?? []).filter((o) => DEL_TALLER.has(o.id))
+    t.uso.base = undefined; t.uso.contextoUsado = undefined; t.uso.contextoTotal = undefined
+    this.ofrecerProveedor(r)   // quien no quiera más cambios lo dice en la misma fila del aviso
+    this.hecho({ tipo: 'relevo', tarea: t.id, de: t.id, motor: a.id, como: 'adelantado' })
+  }
+
+  /** Lo que el turno que acaba gastó del plan de su proveedor, en puntos de cada ventana: lo que llevaba ahora menos lo
+   *  que llevaba al empezar. Queda en la tarea para calcular el turno siguiente y en el evento `fin` como recibo. */
+  private async gastoDelTurno(r: Registro): Promise<Gasto | undefined> {
+    const antes = r.planAntes
+    r.planAntes = undefined
+    if (!this.plan || !antes) return undefined
+    const t = r.tarea
+    const gasto = gastoEntre(antes, await this.leerPlan(proveedorDe(t.motor, t.modelo, t.motorNombre).id))
+    if (!Object.keys(gasto).length) return undefined
+    r.gastos = [...(r.gastos ?? []), gasto].slice(-ULTIMOS)
+    return gasto
   }
 
   responder(id: string, opcion: string | 'cancelar'): void {
@@ -498,8 +815,10 @@ export class Taller {
     r.resolverPermiso = undefined
     // Tu respuesta y lo que te esperó, a la traza. 'cancelar' no la diste tú (parar, o llegó otro permiso): no se anota.
     const p = r.tarea.permiso
+    const concedido = !!p?.opciones.find((o) => o.id === opcion)?.tipo.startsWith('allow')
     if (p && opcion !== 'cancelar') this.registrar(r, { tipo: 'permiso', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}),
-      concedido: !!p.opciones.find((o) => o.id === opcion)?.tipo.startsWith('allow'), ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
+      concedido, ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
+    if (p && opcion !== 'cancelar' && !concedido) (r.denegados ??= []).push(p.titulo)
     r.tarea.permiso = null
     if (r.tarea.estado === 'esperando') r.tarea.estado = 'trabajando'
     this.cambio(r, true)
@@ -508,7 +827,7 @@ export class Taller {
 
   async parar(id: string): Promise<void> {
     const r = this.registro(id)
-    r.correccion = undefined   // parar es parar: una corrección pendiente tampoco sigue
+    r.correccion = undefined   // parar es parar: una corrección pendiente tampoco sigue (ni la subida: ver tomarSubida)
     await this.cortar(r)
   }
 
@@ -535,7 +854,8 @@ export class Taller {
       throw e
     }
     if (r.temporizador) clearTimeout(r.temporizador)
-    if (!r.tarea.aplicada && r.tarea.turnos > 0) this.veredicto(r, false)
+    // El consejo revisa el trabajo de otra tarea: descartar a un revisor no es un «no» al motor.
+    if (!r.tarea.aplicada && r.tarea.turnos > 0 && !esDelConsejo(r.tarea.arena)) this.veredicto(r, false)
     await rm(this.archivoEventos(id), { force: true })
     await rm(this.archivoParche(id), { force: true })
     await rm(this.archivoTestigo(id), { force: true })
@@ -598,12 +918,32 @@ export class Taller {
    *  cada uno en su TAREA REAL etiquetada «consejo» y agrupada por su arena. Devuelve lo que dijo cada uno (su postura),
    *  con su nombre; quien se calla o se cae lo dice. La síntesis y el «lado a lado» los pone la vista (consejo-modelos.ts).
    *  A diferencia del consejo de aplicar, aquí no hay diff ni veredicto: es pensar con varias cabezas y que las veas. */
+  /** La síntesis del consejo, con tu suscripción (decidido el 8-nov): el motor de tu plan lee las posturas y escribe el
+   *  parte, como una tarea más del consejo. Si no hay suscripción que se pueda usar ahora, lo dice y quien llama prueba
+   *  otra vía (un modelo de tus claves). */
+  async sintesisConsejo(prompt: string): Promise<{ ok: true; texto: string; motorNombre: string } | Fallo> {
+    const fuera = new Set(await this.sinSalidaRecientes())
+    let motor: MotorElegido | null = null
+    for (const id of SUSCRIPCION) if (!fuera.has(id)) { motor = await this.resolverMotor?.(id).catch(() => null) ?? null; if (motor) break }
+    if (!motor) return { ok: false, error: 'No hay una suscripción que pueda hacer la síntesis ahora.' }
+    const id = this.crear({ motor, carpeta: null, texto: prompt, etiquetas: ['consejo'], titulo: 'Consejo · síntesis' }).id
+    if ((await conPlazo(this.esperarFin(id), this.plazoConsejo)) === 'plazo') {
+      await this.parar(id).catch(() => undefined)
+      return { ok: false, error: `${motor.nombre} no terminó la síntesis a tiempo.` }
+    }
+    const rr = this.registros.get(id)
+    const texto = (rr?.textoUltimo ?? '').trim()
+    if (rr?.tarea.estado === 'lista' && texto) return { ok: true, texto, motorNombre: motor.nombre }
+    return { ok: false, error: rr?.tarea.error ?? `${motor.nombre} no escribió la síntesis.` }
+  }
+
   async consejoPregunta(pregunta: string, o: { carpeta?: string | null; cuantos?: number } = {}): Promise<{ ok: true; grupo: string; posturas: PosturaConsejo[] } | Fallo> {
     const texto = pregunta.trim()
     if (texto.length < 3) return { ok: false, error: 'Dale una pregunta al consejo.' }
     const cuantos = Math.max(1, Math.min(o.cuantos ?? 3, 4))
     const elegidos: MotorElegido[] = []
-    const excluir: string[] = []
+    // a quien se quedó sin salida hace poco (sin clave, sin cuota, sin sesión) no se le pregunta: contestaría «no pudo»
+    const excluir: string[] = [...await this.sinSalidaRecientes()]
     while (elegidos.length < cuantos) {
       const m = await this.siguienteMotor?.(excluir).catch(() => null)
       if (!m) break
@@ -649,6 +989,7 @@ export class Taller {
     r.tarea.aplicada = { cuando: this.ahora(), modo: 'carpeta', ficheros }
     this.cambio(r, true)
     this.veredicto(r, true)
+    this.hecho({ tipo: 'aplicar', tarea: id, motor: r.tarea.motor, ficheros })
     return { ok: true, ficheros }
   }
 
@@ -660,9 +1001,12 @@ export class Taller {
     try { parche = await readFile(this.archivoParche(id), 'utf8') } catch { return { ok: false, error: 'No se encuentra el parche aplicado: no se puede deshacer.' } }
     const res = await this.copias.aplicar(destino, parche, { inverso: true })
     if (!res.ok) return { ok: false, error: 'Tu carpeta ha cambiado en esos ficheros: no se deshizo nada.', ficheros: res.ficheros }
+    this.hecho({ tipo: 'deshacer', tarea: id, motor: r.tarea.motor })
     await rm(this.archivoParche(id), { force: true })
     r.tarea.aplicada = undefined
     this.cambio(r, true)
+    // Deshacer retira el «sí»: si la tarea sigue sin llevarse, no tiene veredicto (y si luego la descartas, es un «no»).
+    this.veredicto(r, false, true)
     return { ok: true }
   }
 
@@ -671,7 +1015,7 @@ export class Taller {
    *  Los nombres se acotan: con treinta llaves escondidas el mensaje deja de explicar nada. */
   private conLaJaula(error: string, t: Tarea): string {
     const ocultas = t.credenciales?.ocultas ?? []
-    if (!ocultas.length) return error
+    if (!ocultas.length || notaDeJaulaSobra(error, ocultas)) return error
     const n = ocultas.length
     const algunas = ocultas.slice(0, 3).join(', ') + (n > 3 ? ` y ${n - 3} más` : '')
     return `${error} — La jaula escondió ${n === 1 ? 'una credencial' : `${n} credenciales`} (${algunas}). Si esta tarea la necesita, declárala en la opción «credenciales».`
@@ -765,7 +1109,9 @@ export class Taller {
   async veredictos(): Promise<Veredicto[]> {
     let texto = ''
     try { texto = await readFile(join(this.dir, 'veredictos.jsonl'), 'utf8') } catch { return [] }
-    return texto.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as Veredicto] } catch { return [] } })
+    const todos = texto.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l) as Veredicto] } catch { return [] } })
+    // Los efectivos (uno por tarea, sin lo retirado ni el consejo): es lo que leen el router y la mente.
+    return veredictosEfectivos(todos).filter((v) => !(v.tarea && esDelConsejo(this.registros.get(v.tarea)?.tarea.arena)))
   }
 
   /** Los oficios del equipo: los del creador si ha puesto los suyos, si no los de casa. */
@@ -837,9 +1183,11 @@ export class Taller {
     return null
   }
 
-  private veredicto(r: Registro, exito: boolean): void {
-    // `tarea` es el id de la tarea: sin él, la curva del Taller sólo sabe el motor, no quién deliveró.
-    const v: Veredicto = { ts: this.ahora(), motor: r.tarea.motor, modelo: r.tarea.modelo, exito, tarea: r.tarea.id }
+  private veredicto(r: Registro, exito: boolean, retirado = false): void {
+    // `tarea` es el id de la tarea: sin él, la curva del Taller sólo sabe el motor, no quién entregó. La arena
+    // viaja también, porque descartar borra la tarea y sin ella la curva no sabría si fue sola o en arena.
+    const v: Veredicto = { ts: this.ahora(), motor: r.tarea.motor, modelo: r.tarea.modelo, exito, tarea: r.tarea.id,
+      arena: r.tarea.arena ?? null, ...(retirado ? { retirado: true as const } : {}) }
     try { mkdirSync(this.dir, { recursive: true }); appendFileSync(join(this.dir, 'veredictos.jsonl'), JSON.stringify(v) + '\n') } catch { /* no debe romper la operación */ }
     // Y la mente se lo apunta: lo que tú te quedas o descartas es la lección del equipo.
     void this.aprenderEquipo()
@@ -882,22 +1230,33 @@ export class Taller {
     const t = r.tarea, e = r.usoEscrito ?? { entrada: 0, salida: 0, pensamiento: 0, contexto: 0 }
     const { entrada, ...delta } = this.tokensDelTurno(r)
     // La referencia se mueve en cada turno, haya o no Uso conectado: si no, el turno siguiente se contaría desde el principio.
-    r.usoEscrito = { entrada: t.uso.entrada, salida: t.uso.salida, pensamiento: t.uso.pensamiento ?? 0, contexto: t.uso.contextoUsado ?? 0, coste: t.uso.coste?.cantidad }
+    r.usoEscrito = escritoDe(t.uso)
     if (!this.alAnotar || !r.motor) return
     if (entrada + delta.salida + delta.pensamiento <= 0) return
     // El coste en cambio: los motores lo mandan acumulado; solo se anota cuando difiere del ya escrito.
     const coste = t.uso.coste && t.uso.coste.cantidad > 0 && t.uso.coste.cantidad !== e.coste ? t.uso.coste : undefined
+    // La caché del turno, con la misma referencia: lo acumulado menos lo ya anotado. Si el motor no la cuenta, no viaja.
+    const cache = { ...(t.uso.cacheLectura !== undefined ? { cacheLectura: Math.max(0, t.uso.cacheLectura - (e.cacheLectura ?? 0)) } : {}),
+      ...(t.uso.cacheEscritura !== undefined ? { cacheEscritura: Math.max(0, t.uso.cacheEscritura - (e.cacheEscritura ?? 0)) } : {}),
+      // las llamadas al modelo de este turno, y la base de la tarea la primera vez que se sabe
+      ...((t.uso.llamadas ?? 0) > (e.llamadas ?? 0) ? { llamadas: t.uso.llamadas! - (e.llamadas ?? 0) } : {}),
+      ...(t.uso.base !== undefined && e.base === undefined ? { base: t.uso.base } : {}) }
     this.alAnotar({ motorId: r.motor.id, motorNombre: r.motor.nombre, modelo: t.modelo, origen: t.arena ? 'arena' : 'taller',
-      tareaId: t.id, titulo: t.titulo, delta: { entrada, salida: delta.salida, pensamiento: delta.pensamiento }, ...(coste ? { coste } : {}) })
+      tareaId: t.id, titulo: t.titulo, delta: { entrada, salida: delta.salida, pensamiento: delta.pensamiento, ...cache }, ...(coste ? { coste } : {}) })
   }
 
   /** Un turno y, si el creador corrigió mientras tanto, el siguiente con su corrección en la MISMA sesión
    *  (steering en caliente): el motor conserva su contexto y la copia sus cambios. */
   private async ejecutar(r: Registro, texto: string): Promise<void> {
     let siguiente: string | undefined = texto
+    let modo: ModoTurno = 'persona'
     while (siguiente !== undefined) {
-      await this.ejecutarTurno(r, siguiente)
-      siguiente = this.tomarCorreccion(r)
+      await this.ejecutarTurno(r, siguiente, modo)
+      // lo que tú corriges va antes que la escalera: tu turno tiene su propio recibo, y de ahí sale si hay que subir
+      const c = this.tomarCorreccion(r)
+      if (c !== undefined) { siguiente = c; modo = 'correccion'; continue }
+      siguiente = await this.tomarSubida(r)
+      modo = 'subida'
     }
   }
 
@@ -906,6 +1265,7 @@ export class Taller {
     const c = r.correccion
     if (c === undefined) return undefined
     r.correccion = undefined
+    r.subida = undefined   // tu corrección tiene su propio recibo: de ahí saldrá si hay que subir
     const t = r.tarea
     if (r.descartada || this.cerrado) return undefined
     if (t.estado === 'error') {
@@ -918,13 +1278,17 @@ export class Taller {
     return textoCorreccion(c, true)
   }
 
-  private async ejecutarTurno(r: Registro, texto: string): Promise<void> {
+  private async ejecutarTurno(r: Registro, texto: string, modo: ModoTurno = 'persona'): Promise<void> {
     const t = r.tarea
+    // una corrección en caliente y una subida de la escalera siguen el trabajo a medias: ni relevo ni conversación nueva
+    const correccion = modo !== 'persona'
     const parada = () => {
       if (!r.cancelado || r.descartada || this.cerrado) return false
       t.estado = 'parada'; t.fin = this.ahora(); this.cambio(r, true)
       return true
     }
+    // el cambio de proveedor que la tarea aún no contó: si el turno se cae antes de empezar, se cuenta igual
+    let sinContar: EventoMotor | null = null
     try {
       if (!t.copia) {
         t.copia = await this.copias.crear({ carpeta: t.carpeta, id: t.id, dirCopias: this.dirCopias })
@@ -949,6 +1313,24 @@ export class Taller {
       }
       // Una sesión nueva en una tarea que ya trabajó (tras reiniciar la app, o tras un error o una negativa, que cierran la
       // sesión) no tiene la conversación: el motor recibía solo «ahora en verde». Lleva el encargo y lo hablado (B-06).
+      // El relevo por contexto: si la conversación ya pesa tanto que releerla cuesta más que empezar otra con una nota, este
+      // turno abre una nueva. Nunca en una corrección en caliente: ahí el motor tiene trabajo a medias que la nota no recoge.
+      // El relevo antes del corte (relevo-ventana.ts): si al plan del proveedor no le queda sitio para este turno, lo hace
+      // otro proveedor en esta misma tarea y esta misma copia; o, si con eso cabe, se suelta la conversación sin cambiar de
+      // proveedor. Tampoco en una corrección en caliente.
+      const ventana = correccion ? null : await this.relevoPorVentana(r)
+      if (r.descartada || this.cerrado || parada()) return
+      const cambio = ventana?.accion === 'cambiar' ? ventana : null
+      if (cambio) { this.cambiarDeProveedor(r, cambio.a); sinContar = { tipo: 'relevo-proveedor', de: cambio.de, a: cambio.como, texto: cambio.texto } }
+      const enFrio = r.subidaEnFrio   // solo lo pone tomarSubida, justo antes de este turno
+      r.subidaEnFrio = undefined
+      const porContexto = correccion || cambio ? null : this.relevoPorContexto(r)
+      const relevo: { por: Motivo | 'ventana'; contexto: number; texto: string } | null = porContexto
+        ? { por: porContexto.por, contexto: porContexto.contexto, texto: avisoDeRelevo(porContexto.por, porContexto.contexto, porContexto.pausaMin) }
+        : ventana?.accion === 'aligerar' ? { por: 'ventana', contexto: r.contexto ?? 0, texto: ventana.texto } : null
+      if (relevo || enFrio) { r.sesion?.cerrar(); r.sesion = undefined; r.contexto = undefined }
+      // lo que lleva el plan antes de empezar: al acabar el turno, la diferencia es lo que gastó
+      r.planAntes = this.plan ? await this.leerPlan(proveedorDe(t.motor, t.modelo, t.motorNombre).id) : undefined
       const sesionNueva = !r.sesion
       if (!r.sesion) r.sesion = await this.abrirSesionDe(r)
       if (r.descartada || this.cerrado || parada()) return
@@ -956,18 +1338,25 @@ export class Taller {
       // «sigue» como si fuera el encargo
       const historia = sesionNueva ? await this.eventos(t.id) : null
       const yaHablo = historia ? historia.some((e) => e.tipo === 'usuario') : t.turnos > 0
-      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia! }) : ''
+      // la escalera decide por qué modelo empieza la tarea: en su primer turno, ya con los modelos que anuncia el motor
+      const escalera = !yaHablo && modo === 'persona' ? await this.empezarEscalera(r) : null
+      if (r.descartada || this.cerrado || parada()) return
+      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo, ...(cambio ? { de: cambio.de } : enFrio ? { de: enFrio.de, subida: true } : {}) }) : ''
       t.estado = 'trabajando'; this.cambio(r, true)
       this.arrancarVigilante()
       r.inicioTurno = this.ahora()
-      this.registrar(r, { tipo: 'usuario', texto })
+      // la subida ya contó por qué sigue otro modelo: lo que recibe el motor es de Esme, no tuyo
+      if (modo !== 'subida') this.registrar(r, { tipo: 'usuario', texto })
+      if (escalera) this.registrar(r, { tipo: 'escalera', accion: 'empezar', modelo: escalera.inicio.peldano.nombre, texto: escalera.texto })
+      if (relevo) this.registrar(r, { tipo: 'relevo-contexto', por: relevo.por, contexto: relevo.contexto, texto: relevo.texto })
+      if (sinContar) { this.registrar(r, sinContar); sinContar = null }
       // La herencia: el primer turno de la tarea empieza con lo que la mente ya sabe del encargo.
       // Solo el primero: en los turnos siguientes el motor ya lo tiene en su conversación (o la reanudación se lo da).
       let mensaje = texto
       if (!yaHablo) {
         const h = await heredar(this.mente(), texto)
         if (h) {
-          this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length })
+          this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
           mensaje = bloqueHerencia(h) + texto
         }
         // Y lo que la mente aprendió del equipo: qué motor acierta contigo y qué se rompe siempre.
@@ -978,18 +1367,25 @@ export class Taller {
       } else if (reanudacion) {
         // la memoria del encargo también se perdió con la conversación: se vuelve a heredar, como en el primer turno
         const h = await heredar(this.mente(), t.texto)
-        if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length })
+        if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
         mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? NOTA_COPIA : '') + reanudacion + texto
       }
       r.conContexto = !yaHablo || !!reanudacion
+      // «Aprendí: …» (V1.md, paso 5): se le pide al empezar, y solo si hay mente donde guardarlo.
+      if (r.conContexto && this.mente() && aprendeDeLaTarea(t)) mensaje += CIERRE_APRENDIZAJE
+      // empezando por debajo del modelo de tu plan, la tarea tiene que dejar recibo: sin él no hay de qué subir
+      if (escalera) mensaje += CIERRE_COMPROBAR
       // Steering: una corrección que llegó antes de que el motor tuviera el mensaje viaja en este mismo mensaje.
       if (r.correccion !== undefined) { mensaje = `${mensaje}\n\n${textoCorreccion(r.correccion, false)}`; r.correccion = undefined }
       // Cada turno mira lo que el motor diga EN ESTE turno: el texto del anterior no mancha este.
-      r.textoUltimo = ''
+      r.textoUltimo = ''; r.denegados = []
+      const pruebaAntes = t.comprobacion?.prueba
       r.enTurno = true
       const motivo = await this.preguntar(r, mensaje).finally(() => { r.enTurno = false })
+      const ms = this.ahora() - r.inicioTurno
+      const plan = await this.gastoDelTurno(r)
       if (r.descartada || this.cerrado) return
-      this.registrar(r, { tipo: 'fin', motivo, ms: this.ahora() - r.inicioTurno, tokens: this.tokensDelTurno(r) })
+      this.registrar(r, { tipo: 'fin', motivo, ms, tokens: this.tokensDelTurno(r), ...(plan ? { plan } : {}) })
       const cambios = await this.copias.cambios(t.copia).catch(() => null)
       t.cambios = cambios
       t.turnos++; t.fin = this.ahora()
@@ -1013,9 +1409,25 @@ export class Taller {
         this.registrar(r, { tipo: 'fallo', mensaje: t.error })
         r.sesion?.cerrar(); r.sesion = undefined
         void this.aprenderEquipo()   // lo que se niega también es una lección para el equipo
+      } else if (motivo === 'end_turn' && r.denegados?.length) {
+        // Le dijiste que no a algo y el motor acabó el turno: no terminó lo que se le pidió, y «lista» mentiría. Tampoco
+        // es un fallo del motor (fallos.ts no lo cuenta) y la sesión sigue viva: contestarle continúa la misma conversación.
+        t.estado = 'error'; t.error = noTermino(r.denegados)
+        this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       } else {
         // Cortado por una corrección: sigue trabajando (el bucle de ejecutar la encadena), no «parada».
         t.estado = motivo === 'cancelled' ? (r.correccion !== undefined ? 'trabajando' : 'parada') : 'lista'
+        // el recibo de lo que acaba: con la comprobación fallada en un peldaño de la escalera, sigue el de arriba (y la
+        // tarea no se da por lista); si tú corregiste mientras tanto, va antes tu corrección
+        if (t.estado === 'lista') {
+          this.cerrarRecibo(r, pruebaAntes, cambios)
+          if (r.subida && r.correccion === undefined && !r.cancelado) t.estado = 'trabajando'
+          else r.subida = undefined
+        }
+        // Lo que contestó: lo último que dijo tras su última herramienta. Un turno mudo no enseña lo de antes como si fuera nuevo.
+        // Hoy enseña la respuesta sin la línea «Aprendí:»: lo aprendido sale aparte, con su Deshacer.
+        if (t.estado === 'lista') t.respuesta = quitarAprendizaje(r.textoUltimo ?? '').trim().slice(0, MAX_RESPUESTA) || undefined
+        if (t.estado === 'lista' && aprendeDeLaTarea(t)) void this.aprender(r, r.textoUltimo ?? '')
       }
       this.anotarTurno(r)
     } catch (e) {
@@ -1023,6 +1435,7 @@ export class Taller {
       const crudo = e instanceof Error ? e.message : String(e)
       t.estado = 'error'; t.error = this.conLaJaula(crudo, t); t.fin = this.ahora()
       if (motorSinSalida(crudo) && !r.cancelado) void this.relevoAutomatico(r, crudo)
+      if (sinContar) this.registrar(r, sinContar)
       this.registrar(r, { tipo: 'fallo', mensaje: t.error })
       this.anotarTurno(r)
       // Lo que se rompe también es una lección: la mente se lo apunta para el siguiente encargo.
@@ -1097,11 +1510,13 @@ export class Taller {
   /** Abre la sesión del motor de una tarea (la primera vez y cuando la anterior se muere). */
   private async abrirSesionDe(r: Registro): Promise<SesionMotor> {
     const t = r.tarea
+    // una sesión nueva puede traer su contador de cero: si baja, ha vuelto a empezar, no ha cambiado de idioma (uso.ts)
+    if (r.usoMotor) r.usoMotor = { ...r.usoMotor, reabierta: true }
     const motor = r.motor!
     const permitidas = declaradas(r.config?.credenciales)
     const jaula = enjaular({ ...this.entorno(), ...motor.env }, [...Object.keys(motor.env ?? {}), ...permitidas])
     t.credenciales = { vistas: jaula.vistas, ocultas: jaula.ocultas }
-    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: { ...r.config },
+    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: sinRelevo(r.config),
       alEvento: (e) => this.alEvento(r, e), alPedirPermiso: (p) => this.alPedirPermiso(r, p) })
   }
 
@@ -1123,6 +1538,9 @@ export class Taller {
     const t = r.tarea
     if (e.tipo === 'opciones') {
       t.opciones = e.opciones
+      if (r.config.relevo !== undefined || t.uso.cacheLectura !== undefined) this.ofrecerRelevo(r)   // la opción es del Taller: el motor no la trae
+      if (r.config.proveedor !== undefined || r.conPlan) this.ofrecerProveedor(r)
+      this.ofrecerEscalera(r)
       const m = e.opciones.find((x) => x.id === 'model')
       t.modelo = m ? (m.valores.find((v) => v.id === m.actual)?.nombre ?? m.actual) : null
       this.registrar(r, e); this.cambio(r, true)
@@ -1133,27 +1551,51 @@ export class Taller {
     if (e.tipo === 'texto') r.textoUltimo = (r.textoUltimo ?? '') + e.texto
     // lo que interrumpe el mensaje (pensar, herramienta, plan) corta: lo que manda es lo ÚLTIMO que dijo
     else if (e.tipo === 'pensamiento' || e.tipo === 'herramienta' || e.tipo === 'plan') r.textoUltimo = ''
-    if (e.tipo === 'herramienta') { r.ids.add(e.id); t.herramientas = Math.max(t.herramientas, r.ids.size) }
+    if (e.tipo === 'herramienta') {
+      r.ids.add(e.id); t.herramientas = Math.max(t.herramientas, r.ids.size)
+      // lo que la consola va demostrando: de aquí sale el recibo del turno
+      t.comprobacion = pasoComprobacion(t.comprobacion ?? SIN_COMPROBAR, e)
+    }
     else if (e.tipo === 'uso') {
-      // El motor manda el acumulado de su sesión, no el turno: lo que pasó es la diferencia con lo
-      // que Ya Reportedó. Y si esa diferencia es más grande que la ventana del modelo, el contador
+      // El motor manda el acumulado de su sesión o solo el turno; si no dice cuál, se adivina (uso.ts). Del
+      // acumulado cuenta la diferencia con lo ya informado. Y si esa diferencia es más grande que la ventana del modelo, el contador
       // venía de otro sitio (el motor reparte su acumulado, o la app se reinició): ese salto no es
       // de este turno y no se cuenta. (Medido: el 84,6 % de los tokens que la app anotaba venía de
       // saltos imposibles. Ver app/src/main/taller/uso.ts y scripts/banco_memoria.py.)
-      const d = deltaDeUso({ entrada: e.entrada, salida: e.salida, pensamiento: e.pensamiento ?? 0 }, r.usoMotor, t.uso.contextoTotal ?? 0)
+      const d = deltaDeUso({ entrada: e.entrada, salida: e.salida, pensamiento: e.pensamiento ?? 0,
+        ...(e.cacheLectura != null ? { cacheLectura: e.cacheLectura } : {}), ...(e.cacheEscritura != null ? { cacheEscritura: e.cacheEscritura } : {}) }, r.usoMotor, t.uso.contextoTotal ?? 0, e.modo)
+      // la base solo vale si es lo primero que la tarea gasta: después, la primera llamada ya lleva conversación
+      const estrena = t.uso.entrada + t.uso.salida + (t.uso.cacheLectura ?? 0) + (t.uso.cacheEscritura ?? 0) === 0
       r.usoMotor = d.estado
       t.uso.entrada += d.delta.entrada
       t.uso.salida += d.delta.salida
       t.uso.pensamiento += d.delta.pensamiento
+      // lo releído y lo escrito en la caché, solo si el motor lo cuenta: es lo que dice adónde se fue la tarea
+      if (d.delta.cacheLectura !== undefined) t.uso.cacheLectura = (t.uso.cacheLectura ?? 0) + d.delta.cacheLectura
+      if (d.delta.cacheEscritura !== undefined) t.uso.cacheEscritura = (t.uso.cacheEscritura ?? 0) + d.delta.cacheEscritura
+      if (e.llamadas) t.uso.llamadas = (t.uso.llamadas ?? 0) + e.llamadas
+      if (e.base && estrena && t.uso.base === undefined) t.uso.base = e.base
+      // para el relevo por contexto: lo que pesa ahora la conversación y cuándo se supo
+      if (e.contexto) r.contexto = e.contexto
+      if (e.cacheMin) r.cacheMin = e.cacheMin
+      r.usoEn = this.ahora()
+      // en cuanto el motor dice cuánto relee, el relevo puede actuar: la persona ve la opción y puede apagarlo
+      if (t.uso.cacheLectura !== undefined && !t.opciones?.some((o) => o.id === OPCION_RELEVO.id)) this.ofrecerRelevo(r)
     }
-    else if (e.tipo === 'contexto') { t.uso.contextoUsado = e.usado; t.uso.contextoTotal = e.total; t.uso.coste = e.coste ?? t.uso.coste }
+    else if (e.tipo === 'contexto') { t.uso.contextoUsado = e.usado; t.uso.contextoTotal = e.total; t.uso.coste = e.coste ?? t.uso.coste; r.contexto = e.usado; r.usoEn = this.ahora() }
     this.registrar(r, e)
     this.cambio(r, false)
   }
 
   // Guarda el evento en memoria y en el .jsonl, y lo emite.
+  /** Le cuenta un hecho a la prueba. Nunca rompe la tarea: el registro es un extra. */
+  private hecho(h: HechoTaller): void {
+    try { this.alHecho?.(h) } catch { /* el registro no manda */ }
+  }
+
   private registrar(r: Registro, e: EventoMotor): void {
     if (r.descartada || this.cerrado) return
+    if (e.tipo === 'fallo') this.hecho({ tipo: 'fallo', tarea: r.tarea.id, motor: r.tarea.motor, clase: claseDeFallo(e.mensaje) })
     // La hora: sin ella no se sabe en qué se fue el tiempo. Los trozos de texto y pensamiento, solo con un latido.
     const ahora = this.ahora()
     const trozo = e.tipo === 'texto' || e.tipo === 'pensamiento'
@@ -1217,3 +1659,6 @@ export class Taller {
     } catch (e) { console.error('[taller] no se guardó tareas.json:', e instanceof Error ? e.message : e) }
   }
 }
+
+/** Qué tareas aprenden: las tuyas. El consejo, las arenas y los oficios de un flujo no: su respuesta se lee tal cual. */
+const aprendeDeLaTarea = (t: Tarea): boolean => !t.arena && !t.rol && !(t.etiquetas ?? []).includes('consejo')

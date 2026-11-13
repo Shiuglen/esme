@@ -10,6 +10,7 @@ import { Sello } from '../marca/SelloVista'
 import { giroSello } from '../marca/sello'
 import { barrasDe, ESTADOS, actividadAhora, activa, duracion, explicarError, silencioMs } from './vista'
 import { nombreDeModelo } from '../lib/modelos'
+import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
 const SILENCIO_AVISO = 25_000
 // la cara de cada tarea dice en qué está (agentfaces)
@@ -86,7 +87,7 @@ export function FilaMotor({ t, login = '', ahora, inicioTurno, haciendo, elegida
       </div>
       <div className="flex items-center gap-2">
         <TintaVista motor={t.motor} px={plegada ? 22 : 30} estado={tintaDeTarea(t.estado)} />
-        <span className="shrink-0 whitespace-nowrap text-[13px] font-medium text-texto">{t.motorNombre}</span>
+        <span className="shrink-0 whitespace-nowrap text-[13px] font-medium text-texto">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}</span>
         {t.rol && <span title="Su oficio en la arena" className="shrink-0 whitespace-nowrap rounded-full border border-linea-fuerte/60 px-1.5 py-px text-[12px] text-texto-3">{t.rol}</span>}
         {t.objetivo && objetivo && <span title="El objetivo de tu rumbo al que sirve" className="inline-flex h-5 max-w-[180px] shrink-0 items-center gap-1 rounded-full border border-acento/40 px-1.5 text-[12px] text-acento">
           <Target className="size-3 shrink-0" strokeWidth={1.75} /><span className="truncate">{objetivo}</span>

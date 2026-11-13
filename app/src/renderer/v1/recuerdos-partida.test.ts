@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aceptarCandado, quitarRecuerdos, recuerdosDePartida, type RecuerdoParaMente, type MenteCostura } from './recuerdos-partida'
 import { PLANTILLAS_CASA, type PlantillaCasa } from './plantillas-casa'
+import { PLANTILLAS_APARCADAS } from './plantillas-aparcadas'
 
 // una mente simulada: un Map por clave (así «si existe, se actualiza» y «olvidar por prefijo» son de verdad)
 function menteSimulada() {
@@ -12,8 +13,8 @@ function menteSimulada() {
   return { m, mente }
 }
 
-const auditoria = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.auditoria')!     // trae un recuerdo (decision)
-const despacho = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.despacho')!       // trae un recuerdo (nota)
+const auditoria = PLANTILLAS_APARCADAS.find((p) => p.id === 'esme.casa.auditoria')!     // trae un recuerdo (decision)
+const despacho = PLANTILLAS_APARCADAS.find((p) => p.id === 'esme.casa.despacho')!       // trae un recuerdo (nota)
 
 describe('los recuerdos de partida de una plantilla', () => {
   it('cada uno con su clave «<plantilla>/<id>», su kind y su procedencia', () => {

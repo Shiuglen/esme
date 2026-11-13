@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { componer, exportarPlantilla, hacerlaMia, opcionesDeFiltro, volverParte, PARTES, type CapaPlantilla } from './taller-plantilla'
 import { PLANTILLAS_CASA } from './plantillas-casa'
+import { PLANTILLAS_APARCADAS } from './plantillas-aparcadas'
 
-const DESPACHO = PLANTILLAS_CASA.find((p) => p.id === 'esme.casa.despacho')!
+const DESPACHO = PLANTILLAS_APARCADAS.find((p) => p.id === 'esme.casa.despacho')!
 const siempre = () => []   // un validador de lienzo que dice que todo está en el paquete
 
 describe('el Taller de la plantilla: la capa del usuario se compone en vivo sobre la original', () => {

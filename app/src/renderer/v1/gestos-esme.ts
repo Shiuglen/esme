@@ -31,8 +31,8 @@ const FRASES: Record<Gesto, ((c: Cuentas) => string)[]> = {
   ],
   asoma: [
     (c) => `Psst: ${c.teNecesita} ${c.teNecesita === 1 ? 'cosa espera' : 'cosas esperan'} tu sí.`,
-    (c) => `Hay ${n(c.teNecesita, 'decisión', 'decisiones')} con tu nombre en Hoy.`,
-    (c) => `${c.teNecesita === 1 ? 'Una tarea no sigue' : `${c.teNecesita} tareas no siguen`} sin ti. Están en Hoy.`,
+    (c) => `Hay ${n(c.teNecesita, 'decisión', 'decisiones')} con tu nombre en Inicio.`,
+    (c) => `${c.teNecesita === 1 ? 'Una tarea no sigue' : `${c.teNecesita} tareas no siguen`} sin ti. Están en Inicio.`,
   ],
   celebra: [
     (c) => `Hecho: «${c.terminada}».`,
