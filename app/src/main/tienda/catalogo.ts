@@ -2,7 +2,7 @@
 // Ed25519 del creador sobre ellos. Esme solo muestra lo que trae una firma válida; cambiar una coma de un producto la
 // rompe. Aquí solo se comprueba la firma y la forma; el contenido de cada piel lo valida la ventana con validarPiel.
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
-import { CLAVE_RAIZ_TIENDA } from '../claves'
+import { CLAVE_RAIZ_TIENDA, HUELLAS_REVOCADAS_TIENDA } from '../claves'
 
 export type TipoProducto = 'piel' | 'herramienta' | 'agente' | 'app'
 export type Producto = { id: string; tipo: TipoProducto; nombre: string; autor: string; descripcion: string; etiquetas: string[]; version: number; precio?: number; contenido: Record<string, unknown> }
@@ -74,8 +74,9 @@ const certValido = (s: Sucesion): boolean => {
 }
 
 /** Las huellas de las llaves a las que la raíz llega por sucesiones válidas (anchura desde la raíz; la raíz incluida).
+ *  Una llave revocada no se alcanza, y tampoco lo que cuelga de ella.
  *  Exportada para el arnés: comprobar contra el libro publicado a qué llaves llega la raíz, sin tener que firmar. */
-export function alcanzablesDeRaiz(sucesiones: Sucesion[], raiz: string): Set<string> {
+export function alcanzablesDeRaiz(sucesiones: Sucesion[], raiz: string, revocadas: ReadonlySet<string> = HUELLAS_REVOCADAS_TIENDA): Set<string> {
   const alcanzados = new Set<string>([huellaDe(raiz)])
   let frontera = [...alcanzados]
   for (let saltos = 0; saltos < 32 && frontera.length; saltos++) {
@@ -84,12 +85,28 @@ export function alcanzablesDeRaiz(sucesiones: Sucesion[], raiz: string): Set<str
       for (const s of sucesiones) {
         if (!certValido(s) || huellaDe(s.vieja!.pub!) !== actual) continue
         const n = huellaDe(s.nueva!.pub!)
+        if (revocadas.has(n)) continue
         if (!alcanzados.has(n)) { alcanzados.add(n); siguiente.push(n) }
       }
     }
     frontera = siguiente
   }
   return alcanzados
+}
+
+/** El libro de rotaciones sin las sucesiones que tocan una llave revocada (como vieja o como nueva), para pasárselo a
+ *  quien camine la estirpe por su cuenta (el kit, en la Tienda de módulos). La huella se calcula de la pub, no del
+ *  campo `huella`. Un libro que no se lee se queda vacío: sin libro, solo vale el firmante directo. */
+export function libroSinRevocadas(texto: string, revocadas: ReadonlySet<string> = HUELLAS_REVOCADAS_TIENDA): string {
+  let libro: { sucesiones?: unknown }
+  try { libro = JSON.parse(texto) as { sucesiones?: unknown } } catch { return '' }
+  if (!libro || typeof libro !== 'object' || !Array.isArray(libro.sucesiones)) return ''
+  const toca = (lado?: { huella?: string; pub?: string }): boolean => {
+    if (lado?.huella && revocadas.has(lado.huella)) return true
+    try { return typeof lado?.pub === 'string' && revocadas.has(huellaDe(lado.pub)) } catch { return true }
+  }
+  const sucesiones = (libro.sucesiones as Sucesion[]).filter((s) => !toca(s?.vieja) && !toca(s?.nueva))
+  return JSON.stringify({ ...libro, sucesiones })
 }
 
 /** El catálogo firmado por una llave de la estirpe: vale solo si la raíz llega a esa llave por la cadena y ella firma. */

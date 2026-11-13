@@ -1,0 +1,9 @@
+{"v":1,"t":"2026-11-09T11:00:00.000Z","dia":"2026-11-09","tipo":"activar"}
+{"v":1,"t":"2026-11-09T11:01:00.000Z","dia":"2026-11-09","tipo":"lanzar","tarea":"bea00001","motor":"openrouter"}
+{"v":1,"t":"2026-11-09T11:09:00.000Z","dia":"2026-11-09","tipo":"aplicar","tarea":"bea00001","motor":"openrouter","ficheros":1}
+{"v":1,"t":"2026-11-11T12:00:00.000Z","dia":"2026-11-11","tipo":"abrir"}
+{"v":1,"t":"2026-11-11T12:01:00.000Z","dia":"2026-11-11","tipo":"lanzar","tarea":"bea00002","motor":"openrouter"}
+{"v":1,"t":"2026-11-11T12:10:00.000Z","dia":"2026-11-11","tipo":"aplicar","tarea":"bea00002","motor":"openrouter","ficheros":1}
+{"v":1,"t":"2026-11-13T16:00:00.000Z","dia":"2026-11-13","tipo":"abrir"}
+{"v":1,"t":"2026-11-13T16:01:00.000Z","dia":"2026-11-13","tipo":"lanzar","tarea":"bea00003","motor":"openrouter"}
+{"v":1,"t":"2026-11-13T16:30:00.000Z","dia":"2026-11-13","tipo":"aplicar","tarea":"bea00003","motor":"openrouter","ficheros":1}

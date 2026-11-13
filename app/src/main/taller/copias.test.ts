@@ -74,6 +74,24 @@ describe('copias', () => {
     expect(await g(c.ruta, 'status', '--porcelain')).toContain('?? nuevo.txt')
   })
 
+  // 8-nov: los hooks del Claude Code de la persona (aquí, un hook externo) escriben su .hooks-local/ en cada carpeta donde trabaja el
+  // agente; salía en la revisión como 6 ficheros más y aplicar los metía en su proyecto.
+  it('los restos que dejan las herramientas del agente no cuentan ni viajan a tu carpeta', async () => {
+    const c = await crearCopia({ carpeta: repo, id: 'restos1', dirCopias })
+    await writeFile(join(c.ruta, 'a.txt'), 'uno\nDOS\ntres\n')
+    await mkdir(join(c.ruta, '.hooks-local'), { recursive: true })
+    await writeFile(join(c.ruta, '.hooks-local', 'facts.jsonl'), '{}\n')
+    await writeFile(join(c.ruta, '.aider.chat.history.md'), '# chat\n')
+    await commitCopia(c, 'Esme: turno 1')   // aunque el punto del turno se los llevara a la rama
+    await writeFile(join(c.ruta, '.hooks-local', 'receipt.json'), '{}\n')
+    const r = await cambiosCopia(c)
+    expect(r.lista.map((f) => f.ruta)).toEqual(['a.txt'])
+    const parche = await parcheCopia(c)
+    expect(parche).toContain('a.txt')
+    expect(parche).not.toContain('.hooks-local')
+    expect(parche).not.toContain('.aider')
+  })
+
   it('cuenta también lo que el motor haya commiteado dentro de la copia', async () => {
     const c = await crearCopia({ carpeta: repo, id: 'abc123', dirCopias })
     await writeFile(join(c.ruta, 'b.txt'), 'hola\n')

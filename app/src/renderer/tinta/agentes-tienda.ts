@@ -84,7 +84,7 @@ export const AGENTES_TIENDA: AgenteTienda[] = [
 // El registro de ACP y la detección local nombran distinto a tres agentes: el Taller encuentra «claude» por el programa
 // claude-agent-acp, y el registro lo llama «claude-acp». Lo mismo Codex y Qwen. Sin este cruce, la Tienda ofrecería
 // instalar lo que ya tienes.
-const EQUIVALENTE_LOCAL: Record<string, string> = { 'claude-acp': 'claude', 'codex-acp': 'codex', 'qwen-code': 'qwen' }
+export const EQUIVALENTE_LOCAL: Readonly<Record<string, string>> = { 'claude-acp': 'claude', 'codex-acp': 'codex', 'qwen-code': 'qwen' }
 
 /** Qué motor de tu equipo es este agente de la Tienda: el del registro si está instalado; si no, el equivalente que ya
  *  tienes; si no, el del registro sin instalar, pero solo si Esme sabe instalarlo (trae su instalación npm). null si tu

@@ -30,6 +30,9 @@ describe('resumenConsejo: dice la verdad sobre cuántos hablaron', () => {
   it('con dos o más es un consejo; si alguno faltó, lo nota; si no, calla', () => {
     const parcial = resumenConsejo([p('a', 'respondio', '1'), p('b', 'respondio', '2'), p('c', 'tarde', 'x')])
     expect(parcial.soloUna).toBe(false); expect(parcial.aviso).toMatch(/[Rr]espondieron 2 de 3.*1 no pud/)
+    // 8-nov: decía «1 no pudieron»
+    expect(parcial.aviso).toBe('Respondieron 2 de 3; 1 no pudo.')
+    expect(resumenConsejo([p('a', 'respondio', '1'), p('b', 'respondio', '2'), p('c', 'tarde', 'x'), p('d', 'fallo', 'y')]).aviso).toBe('Respondieron 2 de 4; 2 no pudieron.')
     const todos = resumenConsejo([p('a', 'respondio', '1'), p('b', 'respondio', '2')])
     expect(todos.soloUna).toBe(false); expect(todos.aviso).toBeNull()
   })

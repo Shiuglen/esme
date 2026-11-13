@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorDelProveedor, esTemporal, necesitaSesion, sesionMuerta, cuotaAgotada, motorSinSalida, limiteDeRitmo, cuentaComoFallo, claveRechazada, sinSalidaEnTexto, SIN_SALIDA_MS } from './fallos'
+import { claveRechazada, cuentaComoFallo, cuotaAgotada, denegadoPorTi, errorDelProveedor, esTemporal, limiteDeRitmo, motorSinSalida, necesitaSesion, noTermino, sesionMuerta, SIN_SALIDA_MS, sinSalidaEnTexto } from './fallos'
 
 describe('qué fallos se van solos', () => {
   it('la red y el proveedor caídos son temporales', () => {
@@ -164,6 +164,24 @@ describe('el límite contado con palabras al final del turno (B-13)', () => {
     expect(sinSalidaEnTexto('Añadí el mensaje «Free usage limit reached» a la lista de errores conocidos.')).toBeNull()
     expect(sinSalidaEnTexto(`He terminado. ${'Revisé cada fichero y dejé las pruebas en verde. '.repeat(6)}Ojo: el proveedor avisa de usage limit reached.`)).toBeNull()
     expect(sinSalidaEnTexto('He terminado: arreglé el bug y pasaron las 12 pruebas.')).toBeNull()
+  })
+})
+
+// 8-nov: si le dices que no a un permiso y el motor acaba el turno, la tarea no terminó; no es «lista». Tampoco es un
+// fallo del motor: lo decidiste tú, y contarlo castigaría a un buen motor por obedecerte.
+describe('lo que no terminó porque le dijiste que no', () => {
+  it('el mensaje dice a qué, y cuántos más', () => {
+    expect(noTermino(['Bash: rm -rf build'])).toBe('No terminó: le dijiste que no a «Bash: rm -rf build». Contéstale para que siga, o revisa lo que hizo.')
+    expect(noTermino(['Bash: rm -rf build', 'Edit a.ts', 'Edit b.ts'])).toBe('No terminó: le dijiste que no a «Bash: rm -rf build» y a 2 más. Contéstale para que siga, o revisa lo que hizo.')
+  })
+  it('cita la orden, no la descripción que el modelo le pone al lado', () => {
+    expect(noTermino(['Bash: python3 test_suma.py · el modelo dice: «Run the test»'])).toBe('No terminó: le dijiste que no a «Bash: python3 test_suma.py». Contéstale para que siga, o revisa lo que hizo.')
+  })
+  it('se reconoce y no cuenta como fallo del motor', () => {
+    const m = noTermino(['Bash: npm test'])
+    expect(denegadoPorTi(m)).toBe(true)
+    expect(cuentaComoFallo(m)).toBe(false)
+    expect(denegadoPorTi('Internal error')).toBe(false)
   })
 })
 

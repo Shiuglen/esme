@@ -35,3 +35,9 @@ export const CLAVE_RAIZ_TIENDA = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAWMd+6VJIBCckRb2ZcjZ/oEAv/upjD5OWPxR6Gm97yEE=
 -----END PUBLIC KEY-----
 `
+
+// Llaves de la estirpe que la app NO acepta aunque el libro de rotaciones llegue a ellas con firmas válidas.
+// - b85925e489b76cfc: la sucesión adaaf799 → b85925e4 (23-oct, motivo «--ayuda») salió por accidente al pedir la ayuda
+//   del comando de rotar, y nadie sabe dónde quedó su privada. Está en el libro publicado desde el 2-nov. Revocarla
+//   también corta lo que cuelgue de ella (4b7c3266, que solo vive en una copia vieja del kit).
+export const HUELLAS_REVOCADAS_TIENDA: ReadonlySet<string> = new Set(['b85925e489b76cfc'])
