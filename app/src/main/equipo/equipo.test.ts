@@ -111,6 +111,22 @@ describe('la mente de equipo junto a la tuya', () => {
     expect(h?.texto).toContain('El icono va en build/icons.')
     expect(h?.ids).toEqual(['a', 'equipo:b'])
   })
+  it('lo que sé hoy (el núcleo de tus hechos) no se pierde al juntar lo del equipo', () => {
+    const nucleo = { texto: '[lo que sé hoy]\n- gestor de paquetes: pnpm', ids: ['h1'], tokens: 9, hechos: 1, por_aclarar: 0 }
+    const f = fusionar({ ...recuerdos('tuyo', ['a']), nucleo }, recuerdos('suyo', ['b']), 'Esme')
+    expect(f.nucleo).toEqual(nucleo)
+    expect(f.ids).toEqual(['a', 'equipo:b'])
+  })
+  it('la carpeta en la que trabajas no sale de tu ordenador: al equipo no se le manda', async () => {
+    _reiniciarPausa()
+    const tuyos: Record<string, unknown>[] = []; const suyos: Record<string, unknown>[] = []
+    await recordarConEquipo(cerebro(recuerdos('tuyo', ['a']), (b) => tuyos.push(b)),
+      { cliente: cerebro(recuerdos('suyo', ['b']), (b) => suyos.push(b)), nombre: 'Esme' }, 'beta', { budget: 1000, carpeta: '/home/yo/proyecto' })
+    expect(tuyos[0].carpeta).toBe('/home/yo/proyecto')
+    expect(suyos).toHaveLength(1)
+    expect(suyos[0]).not.toHaveProperty('carpeta')
+    expect(JSON.stringify(suyos[0])).not.toContain('/home/yo')
+  })
 })
 
 import { encargoDeOrigen, motivoDe, resumenDe, vigiaTablero } from './equipo'

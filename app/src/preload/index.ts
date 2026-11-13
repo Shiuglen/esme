@@ -29,7 +29,12 @@ contextBridge.exposeInMainWorld('daimon', {
     rumboMover: (accion: string, datos: unknown) => ipcRenderer.invoke('mente:rumbo:mover', accion, datos),
     recuerdos: (q: string, limit: number) => ipcRenderer.invoke('mente:recuerdos', q, limit),
     recordar: (query: string, o: unknown) => ipcRenderer.invoke('mente:recordar', query, o),
-    escribir: (texto: string, kind: string) => ipcRenderer.invoke('mente:escribir', texto, kind),
+    escribir: (texto: string, kind: string, o?: unknown) => ipcRenderer.invoke('mente:escribir', texto, kind, o),
+    // Los hechos (daimon/hechos.py): lo que vale hoy, su historia, lo que valía en una fecha y lo que decides.
+    hechos: (o?: unknown) => ipcRenderer.invoke('mente:hechos', o),
+    hechoHistoria: (n: number) => ipcRenderer.invoke('mente:hechos:historia', n),
+    hechosEn: (cuando: string, o?: unknown) => ipcRenderer.invoke('mente:hechos:en', cuando, o),
+    hechoMover: (n: number, accion: string) => ipcRenderer.invoke('mente:hechos:mover', n, accion),
     feedback: (ids: string[], useful: boolean, query: string) => ipcRenderer.invoke('mente:feedback', ids, useful, query),
     olvidar: (id: string) => ipcRenderer.invoke('mente:olvidar', id),
     ingerir: (paths: string[]) => ipcRenderer.invoke('mente:ingerir', paths),
