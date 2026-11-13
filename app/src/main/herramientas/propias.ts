@@ -3,7 +3,7 @@
 // toca y cuenta cada paso a la conversación. Si algo falla, el modelo recibe el porqué y la conversación sigue.
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
-import type { Cuando, NuevoProgramado } from '../taller/agenda'
+import { CADA_MIN, type Cuando, type NuevoProgramado } from '../taller/agenda'
 import { decidir, type Conocidas, type Politica } from './permisos'
 import type { Resultado } from './web'
 
@@ -75,15 +75,16 @@ export function conGuardia<A, R>(m: Pick<Manos, 'preguntar' | 'politicas' | 'gua
 
 const a = (ahora: number, dias: number, h: number, min = 0) => { const d = new Date(ahora); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + dias, h, min).getTime() }
 const MOMENTO = z.object({
-  momento: z.enum(['esta_noche', 'manana', 'cada_dia', 'en_minutos']).describe('esta_noche = a las 3:00; manana = mañana a las 9:00; cada_dia = cada día a la hora dada; en_minutos = dentro de N minutos'),
+  momento: z.enum(['esta_noche', 'manana', 'cada_dia', 'en_minutos', 'cada_n_minutos']).describe('esta_noche = a las 3:00; manana = mañana a las 9:00; cada_dia = cada día a la hora dada; en_minutos = una vez, dentro de N minutos; cada_n_minutos = una y otra vez, cada N minutos (de 15 a 10080; 60 = cada hora)'),
   hora: z.string().optional().describe('HH:MM, para cada_dia'),
   laborables: z.boolean().optional().describe('solo de lunes a viernes, para cada_dia'),
-  minutos: z.number().int().min(1).max(10_080).optional().describe('para en_minutos'),
+  minutos: z.number().int().min(1).max(10_080).optional().describe('para en_minutos y cada_n_minutos'),
 })
 export function cuandoDeHerramienta(c: z.infer<typeof MOMENTO>, ahora: number): Cuando | null {
   if (c.momento === 'esta_noche') { const hoy = a(ahora, 0, 3); return { tipo: 'una', ms: hoy > ahora ? hoy : a(ahora, 1, 3) } }
   if (c.momento === 'manana') return { tipo: 'una', ms: a(ahora, 1, 9) }
   if (c.momento === 'en_minutos') return c.minutos ? { tipo: 'una', ms: ahora + c.minutos * 60_000 } : null
+  if (c.momento === 'cada_n_minutos') return c.minutos && c.minutos >= CADA_MIN ? { tipo: 'cada', minutos: c.minutos } : null
   const m = /^(\d{1,2}):(\d{2})$/.exec(c.hora ?? '')
   if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null
   return { tipo: 'diaria', hora: Number(m[1]), minuto: Number(m[2]), ...(c.laborables ? { dias: [1, 2, 3, 4, 5] } : {}) }
