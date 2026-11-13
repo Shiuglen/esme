@@ -1,8 +1,10 @@
 // El vestidor (Ajustes › Apariencia): aquí la persona cambia Esme entera. Arriba, la piel que lleva con deshacer, rehacer y
 // restablecer; luego las pieles de casa, cada una pintada con sus propios colores y su letra; y abajo cada capa de la piel
 // para afinarla. Los deslizadores ensayan en vivo y solo se guarda en el historial lo que sueltas.
+import { Aviso } from '../components/Pagina'
+import { Segmentos } from '../components/Segmentos'
 import { Check, LoaderCircle, Moon, Redo2, RotateCcw, Sparkles, Sun, Trash2, Undo2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { motion } from 'motion/react'
 import { toast } from 'sonner'
 import { muelleCon } from '../tinta/caracter'
@@ -133,16 +135,9 @@ function Tarjeta({ p, tema, puesta, onVestir }: { p: Piel; tema: Tema; puesta: b
 }
 
 function Segmentado<T extends string>({ valor, opciones, onCambio, etiqueta }: { valor: T; opciones: [T, string][]; onCambio(v: T): void; etiqueta: string }) {
-  return (
-    // `justify-self-start`: dentro de una rejilla, un `inline-flex` se estira y el grupo de opciones
-    // quedaba repartido por toda la anchura, como una barra rota en vez de un grupo de botones.
-    <div role="radiogroup" aria-label={etiqueta} className="inline-flex w-fit justify-self-start rounded-full border border-linea bg-s1 p-0.5">
-      {opciones.map(([id, texto]) => (
-        <button key={id} type="button" role="radio" aria-checked={valor === id} onClick={() => onCambio(id)}
-          className={cn('h-7 rounded-full px-3 text-[12.5px] transition-colors', valor === id ? 'bg-acento text-sobre-acento' : 'text-texto-2 hover:text-texto')}>{texto}</button>
-      ))}
-    </div>
-  )
+  // la misma pieza que las pestañas de la página, en bajito: una sola forma de elegir entre pocas cosas en toda Esme
+  const id = useId()
+  return <Segmentos<T> id={id} etiqueta={etiqueta} compacto valor={valor} onCambio={onCambio} opciones={opciones.map(([o, texto]) => ({ id: o, texto }))} />
 }
 
 // Para sentir el carácter antes de vestirlo: una bola que cruza su carril con la física elegida (y vuelve al tocarla).
@@ -194,7 +189,7 @@ function Compartir({ piel, onVestir }: { piel: Piel; onVestir(p: Piel): void }) 
           className="h-9 min-w-0 flex-1 rounded-3 border border-linea bg-s1 px-3 font-mono text-[12.5px] text-texto outline-none placeholder:text-texto-3 focus:border-foco" />
         <button type="button" disabled={!codigo.trim()} onClick={vestir} className="rounded-3 bg-acento px-4 text-[13px] font-medium text-sobre-acento disabled:opacity-40">Vestirla</button>
       </div>
-      {error && <p role="alert" className="m-0 text-[13px] text-peligro">{error}</p>}
+      {error && <Aviso tono="mal">{error}</Aviso>}
     </section>
   )
 }

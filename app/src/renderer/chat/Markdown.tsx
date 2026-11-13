@@ -56,7 +56,7 @@ function PrismaDatos({ contenido }: { contenido: string }) {
   return (
     <div className="my-3 rounded-3 border border-linea bg-s1/70 p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="m-0 text-[11px] font-medium uppercase tracking-[0.08em] text-texto-3">Datos</p>
+        <p className="m-0 text-[12.5px] font-medium text-texto-3">Datos</p>
         <button type="button" onClick={copia} aria-label="Copiar los datos" className="text-texto-3 transition-colors hover:text-texto">
           {copiado ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </button>

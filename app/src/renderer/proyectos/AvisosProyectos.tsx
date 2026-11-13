@@ -17,7 +17,7 @@ export function AvisosProyectos({ avisos, api, onAbrir, onTaller, yaEnHoy = new 
   if (!filas.length) return null
   return (
     <section aria-label="De tus proyectos" className="grid gap-3">
-      <h2 className="m-0 text-[12px] font-medium tracking-[0.12em] text-acento uppercase">De tus proyectos · {filas.length}</h2>
+      <h2 className="m-0 text-[12.5px] font-medium text-acento">De tus proyectos · {filas.length}</h2>
       {filas.map(({ p, a }) => {
         const e = p.vista.estado
         const d = a.tipo === 'decision' ? e.decisiones[a.id] : undefined
