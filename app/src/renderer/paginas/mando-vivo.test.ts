@@ -20,8 +20,8 @@ describe('lo que cuenta la portada de tu mundo', () => {
     expect(estadoDelDia({ ...base, esperan: 2, trabajando: 1, listas: 3, programados: [{ texto: 'y', proxima: AHORA + 3600_000 }] })).toHaveLength(3)
   })
   it('sin mente no dice que tiene cero recuerdos: eso es mentir', () => {
-    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'apagado' })).toEqual(['Tu mente está apagada: enciéndela y vuelve a acordarse de ti.'])
-    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'conectando' })).toEqual(['Despertando tu mente…'])
+    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'apagado' })).toEqual(['Tu mente no responde. Si no vuelve en un minuto, cierra Esme y ábrela de nuevo. Tus recuerdos siguen guardados en tu equipo.'])
+    expect(estadoDelDia({ ...base, recuerdos: 0, temas: 0, mente: 'conectando' })).toEqual(['Tu mente está despertando…'])
   })
   it('el rumbo va primero: para qué trabaja es más verdad que cuántos recuerdos tiene', () => {
     const f = estadoDelDia({ ...base, objetivos: ['Que la memoria sea un lugar de trabajo'] })
