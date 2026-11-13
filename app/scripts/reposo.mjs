@@ -38,9 +38,11 @@ import { fileURLToPath } from 'node:url'
 export const UMBRAL_ANIMACIONES = 0
 /** Vueltas de requestAnimationFrame en el último segundo de una vista quieta. Un bucle vivo da ~60; quieta, ninguna. */
 export const UMBRAL_RAF_AL_FINAL = 10
-/** Y de media por segundo en toda la medida: atrapa el bucle que va y viene. Una entrada suelta (una gráfica que llega) no llega. */
-export const UMBRAL_RAF_POR_SEGUNDO = 5
-/** CPU media de la ventana (el renderer) en Inicio, quieta, en % de un núcleo. */
+/** Y de media por segundo en toda la medida: atrapa el bucle que va y viene. Una entrada suelta no llega: la de las
+ *  gráficas de Uso son unas 32 vueltas (3,8 por segundo en 10 s de medida); un bucle que corra la sexta parte del tiempo, sí. */
+export const UMBRAL_RAF_POR_SEGUNDO = 10
+/** CPU media de la ventana (el renderer) en Inicio, quieta, en % de un núcleo. Medido: de 0 a 0,57 % en 30 s (sin GPU);
+ *  una sola pieza animada del muestrario la subía al 63 %. */
 export const UMBRAL_CPU_VENTANA = 1
 
 const argumentos = process.argv.slice(2)
