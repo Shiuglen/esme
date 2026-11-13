@@ -60,7 +60,7 @@ export function TiendaAgentes({ onTaller }: { onTaller?: () => void } = {}) {
   return (
     <div className="grid gap-6">
       <header className="grid gap-2">
-        <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">{vocablo('extensiones')}</p>
+        <p className="m-0 text-[12px] text-texto-3">{vocablo('extensiones')}</p>
         <h2 className="m-0 font-display text-[30px] leading-none font-light tracking-[-0.03em] text-texto">Suscripciones</h2>
         <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">
           Conecta lo que ya pagas o tu cuenta gratis. Esme instala el programa oficial de cada servicio y trabaja con tu sesión.

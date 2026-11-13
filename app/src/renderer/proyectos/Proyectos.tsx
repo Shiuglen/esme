@@ -1,9 +1,11 @@
 // La página Proyectos: la lista de tus proyectos (cuánto va hecho y qué te necesita), crear uno desde una plantilla y
 // abrirlo. Habla con la app por `api` (main/ipc-proyectos.ts); el laboratorio le pasa una de mentira con las mismas reglas.
-import { Plus } from 'lucide-react'
+import { FolderKanban, Plus } from 'lucide-react'
+import { Aviso, Pagina, Vacio } from '../components/Pagina'
 import { useEffect, useState } from 'react'
 import type { ResumenProyecto } from '../../main/proyectos/canales'
 import { cn } from '../lib/cn'
+import { bridge } from '../lib/bridge'
 import { haceCuanto } from '../v1/asuntos'
 import { proyectos as apiDeCasa, type ApiProyectos } from './api'
 import { FONDO } from './Estado'
@@ -46,24 +48,15 @@ function Lista({ api, ahora, onNuevo, onAbrir }: { api: ApiProyectos; ahora: num
   const orden = [...mostrados].sort((a, b) => (b.teNecesita > 0 ? 1 : 0) - (a.teNecesita > 0 ? 1 : 0) || b.actualizado - a.actualizado)
 
   return (
-    <div className="mx-auto grid max-w-[1120px] content-start gap-6 px-8 py-8 max-md:px-4 max-md:py-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="grid gap-2">
-          <h1 className="m-0 font-display text-[36px] leading-[1.08] font-normal tracking-[-0.02em] text-texto max-md:text-[30px]">Proyectos</h1>
-          <p className="m-0 max-w-[60ch] text-[14.5px] leading-relaxed text-texto-2">Un objetivo grande, repartido en hilos que trabajan a la vez. Tú hablas con la coordinadora.</p>
-        </div>
-        <button type="button" onClick={onNuevo} className="inline-flex items-center gap-1.5 rounded-full bg-acento px-4 py-2 text-[13.5px] font-medium text-sobre-acento"><Plus className="size-4" />Nuevo proyecto</button>
-      </div>
-      {error && <p role="alert" className="m-0 text-[13.5px] text-peligro">{error}</p>}
-      {!lista && !error && <p className="m-0 text-[14px] text-texto-3">Leyendo tus proyectos…</p>}
+    <Pagina ancho="ancho" titulo="Proyectos" entrada="Un objetivo grande, repartido en hilos que trabajan a la vez. Tú hablas con la coordinadora."
+      acciones={<button type="button" onClick={onNuevo} className="inline-flex items-center gap-1.5 rounded-full bg-acento px-4 py-2 text-[13.5px] font-medium text-sobre-acento"><Plus className="size-4" />Nuevo proyecto</button>}>
+      {error && (bridge.mode() === 'web' ? <Aviso tono="info">Tus proyectos viven en la app de escritorio, junto a tus carpetas.</Aviso> : <Aviso tono="mal" titulo="No pude leer tus proyectos">{error}</Aviso>)}
+      {!lista && !error && <p role="status" className="m-0 text-[14px] text-texto-3">Leyendo tus proyectos…</p>}
       {lista && !lista.length && (
-        <div className="grid justify-items-start gap-3 rounded-4 border border-dashed border-linea p-6">
-          <p className="m-0 font-display text-[21px] text-texto">Todavía no hay proyectos</p>
-          <p className="m-0 max-w-[60ch] text-[14px] leading-relaxed text-texto-2">
-            Empieza por una plantilla («Una función nueva», «Arreglar un fallo», «Investigar a lo ancho»…) o en blanco. Cada hilo trabaja en una copia aparte: nada cambia en tus ficheros hasta que traes su trabajo a casa.
-          </p>
-          <button type="button" onClick={onNuevo} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Elegir una plantilla</button>
-        </div>
+        <Vacio icono={FolderKanban} titulo="Todavía no hay proyectos"
+          accion={<button type="button" onClick={onNuevo} className="rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento">Elegir una plantilla</button>}>
+          Empieza por una plantilla («Una función nueva», «Arreglar un fallo», «Investigar a lo ancho»…) o en blanco. Cada hilo trabaja en una copia aparte: nada cambia en tus ficheros hasta que traes su trabajo a casa.
+        </Vacio>
       )}
       {lista && lista.length > activos.length && (
         <div className="flex gap-3 text-[12.5px]">
@@ -77,7 +70,7 @@ function Lista({ api, ahora, onNuevo, onAbrir }: { api: ApiProyectos; ahora: num
       <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
         {orden.map((p) => <Tarjeta key={p.id} p={p} ahora={ahora} onAbrir={() => onAbrir(p.id)} />)}
       </div>
-    </div>
+    </Pagina>
   )
 }
 
@@ -87,7 +80,7 @@ function Tarjeta({ p, ahora, onAbrir }: { p: ResumenProyecto; ahora: number; onA
     <button type="button" onClick={onAbrir} className="grid content-start gap-3 rounded-4 border border-linea bg-s1 p-5 text-left transition-colors hover:border-linea-fuerte">
       <span className="flex items-start justify-between gap-3">
         <span className="font-display text-[20px] leading-snug text-texto">{p.nombre}</span>
-        {p.teNecesita > 0 && <span className="shrink-0 rounded-full bg-atencion px-2 py-0.5 text-[11.5px] font-medium text-fondo">Te necesita · {p.teNecesita}</span>}
+        {p.teNecesita > 0 && <span className="shrink-0 rounded-full bg-atencion px-2 py-0.5 text-[11.5px] font-medium text-fondo">{p.teNecesita === 1 ? '1 hilo te necesita' : `${p.teNecesita} hilos te necesitan`}</span>}
       </span>
       <span className="line-clamp-2 text-[13.5px] leading-snug text-texto-2">{p.objetivo}</span>
       <span className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-s2" aria-hidden>
