@@ -100,7 +100,7 @@ export function ChipCarpeta({ carpeta }: { carpeta: CarpetaDeTrabajo }) {
   )
 }
 
-export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, onEmpezar, onAbrir, onFuturos, ahora = Date.now() }: {
+export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, onEmpezar, onAbrir, onFuturos, mientras, ahora = Date.now() }: {
   motores: MotorTaller[]
   /** Dónde trabaja: sin ella (el laboratorio, el navegador) no hay chip de carpeta y trabaja en una nueva. */
   carpeta?: CarpetaDeTrabajo
@@ -110,6 +110,8 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
    *  abre por ellas en vez de por el saludo. */
   decisiones?: Decision[]
   onDecidir?(d: Decision, a: Exclude<Accion, { tipo: 'abrir' }>): Promise<string | null>
+  /** «Mientras no estabas» (casa/MientrasNoEstabas.tsx): al volver, la casa abre por ello, antes que por lo que te necesita. */
+  mientras?: React.ReactNode
   /** Las tareas, para la partitura. */
   tareas?: TareaTaller[]
   /** Abre la comparación de los futuros de un encargo (un carril de varias IAs a la vez). */
@@ -165,12 +167,19 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
   const conPartitura = tareas.length > 0
   // la casa abre por lo que te necesita: con decisiones, ellas van arriba y el saludo se calla
   const decide = decisiones.length > 0 && !!onDecidir
+  // y al volver, antes que nada, lo que pasó sin ti
+  const arriba = decide || !!mientras
 
   return (
-    <section aria-label="Inicio" className={cn('mx-auto flex min-h-full w-full max-w-[1120px] flex-col gap-12 px-8 py-10 max-md:px-4', !conPartitura && !decide && 'justify-center')}>
-      {decide && <div className="mx-auto -mb-4 w-full max-w-[760px]"><BandejaDecisiones decisiones={decisiones} ahora={ahora} onDecidir={onDecidir!} onAbrir={onAbrir} /></div>}
+    <section aria-label="Inicio" className={cn('mx-auto flex min-h-full w-full max-w-[1120px] flex-col gap-12 px-8 py-10 max-md:px-4', !conPartitura && !arriba && 'justify-center')}>
+      {arriba && (
+        <div className="mx-auto -mb-4 grid w-full max-w-[760px] gap-4">
+          {mientras}
+          {decide && <BandejaDecisiones decisiones={decisiones} ahora={ahora} onDecidir={onDecidir!} onAbrir={onAbrir} />}
+        </div>
+      )}
       <div className="mx-auto grid w-full max-w-[760px] gap-6">
-        {decide ? <h1 className="sr-only">Inicio</h1> : (
+        {arriba ? <h1 className="sr-only">Inicio</h1> : (
           <h1 className="m-0 font-display text-[36px] leading-[1.1] font-normal tracking-[-0.015em] text-texto">
             {saludo(new Date(ahora))}<span className="block text-texto-3">¿Qué hacemos?</span>
           </h1>
