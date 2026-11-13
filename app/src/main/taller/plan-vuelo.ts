@@ -179,7 +179,7 @@ function comprobacionDe(o: EntradaPlan, tipo: TipoTarea, cambio: boolean): PlanV
   if (cambio && o.comprobar) {
     const donde = o.comprobar.carpeta ? ` en ${o.comprobar.carpeta}/` : ''
     return { como: 'pruebas', orden: o.comprobar.orden, carpeta: o.comprobar.carpeta || null,
-      frase: `Con ${o.comprobar.orden}${donde}. Si el motor corta su salida, Esme la vuelve a correr; si no pasa, no se da por bueno.` }
+      frase: `Con ${o.comprobar.orden}${donde}. Si la IA corta su salida, Esme la vuelve a correr; si no pasa, no se da por bueno.` }
   }
   const frase = tipo === 'escribir' ? 'Es un escrito: lo compruebas tú al leerlo, y aplicarlo es tu sí.'
     : cambio ? 'Aquí no hay pruebas que correr: lo revisas tú antes de aplicarlo.'
