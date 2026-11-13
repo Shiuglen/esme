@@ -80,6 +80,8 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
     case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos, ...(e.primero ? { primero: e.primero } : {}) }); return
     case 'copia': c.push({ tipo: 'copia', clave: `copia-${c.length}`, texto: e.texto }); return
     case 'relevo-contexto': c.push({ tipo: 'relevo-contexto', clave: `relevo-${c.length}`, texto: e.texto }); return
+    // se cortó (Esme se cerró, se cayó o el ordenador se apagó) y siguió sola: una nota en la hoja, como las de la copia
+    case 'retomada': c.push({ tipo: 'copia', clave: `retomada-${c.length}`, texto: e.texto }); return
     case 'relevo-proveedor': c.push({ tipo: 'relevo-proveedor', clave: `proveedor-${c.length}`, texto: e.texto }); return
     case 'recibo': c.push({ tipo: 'recibo', clave: `recibo-${c.length}`, estado: e.estado, texto: e.frase }); return
     case 'escalera': c.push({ tipo: 'escalera', clave: `escalera-${c.length}`, accion: e.accion, texto: e.texto }); return

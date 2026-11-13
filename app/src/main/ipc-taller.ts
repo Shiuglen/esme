@@ -67,7 +67,9 @@ export const tallerParaProyectos = { taller: () => taller, elegirMotor: (id: str
   modelos: () => modelosDeEsme(), hacerModelo: (id: string) => depsPropio.hacerModelo(id) }
 let relojAgenda: NodeJS.Timeout | null = null
 let agenda: Programado[] = []
-let alLanzarProgramado: (p: Programado) => void = () => {}
+let alLanzarProgramado: (p: Programado, tarea: string) => void = () => {}
+let alCambiarProgramadas: () => void = () => {}
+let revisarProgramadas: (() => Promise<void>) | null = null
 /** Lo que tu equipo tiene pendiente (para decidir si Esme se queda junto al reloj al cerrar la ventana). */
 export function pendienteTaller() {
   const ahora = Date.now(), proximas = agenda.map((p) => proximaVez(p, ahora)).filter((x): x is number => x !== null)
@@ -75,7 +77,11 @@ export function pendienteTaller() {
 }
 /** Tareas que un reinicio dejaría a medias: las que trabajan y las que esperan tu permiso con su motor abierto. */
 export const tareasVivas = () => taller?.lista().filter((x) => x.estado === 'trabajando' || x.estado === 'preparando' || x.estado === 'esperando').length ?? 0
-export const alLanzar = (fn: (p: Programado) => void) => { alLanzarProgramado = fn }
+export const alLanzar = (fn: (p: Programado, tarea: string) => void) => { alLanzarProgramado = fn }
+/** Cada vez que cambia lo programado (para que Esme sepa si tiene algo que hacer al encender el ordenador). */
+export const alCambiarAgenda = (fn: () => void) => { alCambiarProgramadas = fn }
+/** Mirar ya lo que toca (al despertar el ordenador: lo que venció mientras dormía no espera al siguiente minuto). */
+export const revisarAgendaAhora = () => revisarProgramadas?.() ?? Promise.resolve()
 
 // Para las manos de la conversación (main/herramientas/propias.ts): ver al equipo, encargarle y programar.
 let programarInterno: ((p: unknown) => { ok: true } | { ok: false; error: string }) | null = null
@@ -697,6 +703,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   // El Deshacer de «Aprendí: …»: la tarea olvida lo que aprendió ella (taller.ts → olvidarAprendido comprueba que fue ella).
   ipcMain.handle('taller:olvidarAprendido', (_e, id: unknown, memoria: unknown) => (idValido(id) && typeof memoria === 'string' && MEMORIA.test(memoria) ? accion(() => t.olvidarAprendido(id, memoria)) : entrada))
   ipcMain.handle('taller:seguir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.seguir(id, texto)) : entrada))
+  // lo que se cortó (Esme se cerró, se cayó o el ordenador se apagó) sigue donde iba: en una conversación nueva, con lo hablado
+  ipcMain.handle('taller:retomar', (_e, id: unknown) => (idValido(id) ? accion(() => t.retomar(id)) : entrada))
   // Steering en caliente: corregir al motor mientras trabaja, sin perder lo hecho (taller.ts → corregir).
   ipcMain.handle('taller:corregir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.corregir(id, texto)) : entrada))
   // El relevo a mano: si el automático no pudo seguir, eliges a quién pasarle el testigo, sin perder lo hecho (taller.ts → relevarA).
@@ -881,7 +889,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   const ficheroAgenda = join(app.getPath('userData'), 'taller', 'agenda.json')
   agenda = leerAgenda(ficheroAgenda)
   const conProxima = () => agenda.map((p) => ({ ...p, proxima: proximaVez(p, Date.now()) }))
-  const guardar = () => { guardarAgenda(ficheroAgenda, agenda); emitir('taller:agenda', conProxima()) }
+  const guardar = () => { guardarAgenda(ficheroAgenda, agenda); emitir('taller:agenda', conProxima()); alCambiarProgramadas() }
   const revisarAgenda = async () => {
     const ahora = Date.now(), toca = tocan(agenda, ahora)
     for (const p of toca) {
@@ -889,10 +897,11 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
       if (p.cuando.tipo === 'una') p.activo = false
       const motor = await elegirMotor(p.motor)
       if ('error' in motor) { console.error('[agenda] no lancé', p.id, motor.error); continue }
-      try { t.crear({ motor, carpeta: p.carpeta, texto: p.texto }); alLanzarProgramado(p) } catch (e) { console.error('[agenda] no lancé', p.id, mensaje(e)) }
+      try { const nueva = t.crear({ motor, carpeta: p.carpeta, texto: p.texto }); alLanzarProgramado(p, nueva.id) } catch (e) { console.error('[agenda] no lancé', p.id, mensaje(e)) }
     }
     if (toca.length) guardar()
   }
+  revisarProgramadas = revisarAgenda
   relojAgenda = setInterval(() => { void revisarAgenda() }, 60_000)
   setTimeout(() => { void revisarAgenda() }, 15_000)   // al abrir, lo atrasado mientras el equipo estuvo apagado
   ipcMain.handle('taller:agenda', () => conProxima())
@@ -916,4 +925,5 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   })
 }
 
-export function cerrar() { if (relojAgenda) clearInterval(relojAgenda); for (const s of vistas.values()) s.cerrar(); vistas.clear(); taller?.cerrarTodo() }
+/** `por`: Esme se cierra (tú o una actualización) o el ordenador se apaga; queda dicho en lo que estaba en marcha. */
+export function cerrar(por: 'cierre' | 'apagado' = 'cierre') { if (relojAgenda) clearInterval(relojAgenda); for (const s of vistas.values()) s.cerrar(); vistas.clear(); taller?.cerrarTodo(por) }

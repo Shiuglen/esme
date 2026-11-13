@@ -2926,3 +2926,146 @@ describe('varios futuros: el mismo encargo a varias IAs a la vez, y te quedas co
     expect(() => crear(guion()).futuros({ texto: 'x', carpeta: null, candidatos: [{ motor: A }] })).toThrow('al menos dos')
   })
 })
+
+describe('Esme sin ti: lo cortado se retoma donde iba', () => {
+  // un motor que se queda trabajando hasta que la app se cierra: la promesa no se resuelve nunca
+  const colgado = () => sesiones(async (o) => { o.alEvento({ tipo: 'texto', texto: 'a medias' }); return new Promise<string>(() => {}) })
+  const cargarOtro = async (extra: object = {}) => { const b = new Taller({ dir, emitir: (canal, dato) => { emisiones.push({ canal, dato }) }, copias: copiasFalsas().ops, ahora: () => reloj, ...extra }); t = b; await b.cargar(); return b }
+
+  it('un cierre limpio deja la tarea cortada «por cierre», sin contar caída', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    reloj = 5000
+    a.cerrarTodo()
+    const b = await cargarOtro()
+    expect(b.lista()[0]).toMatchObject({ estado: 'parada', cortada: { cuando: 5000, por: 'cierre', caidas: 0 } })
+  })
+
+  it('el ordenador que se apaga queda dicho', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo('apagado')
+    expect((await cargarOtro()).lista()[0].cortada).toMatchObject({ por: 'apagado', caidas: 0 })
+  })
+
+  it('sin la marca de cierre es una caída, y las caídas seguidas se suman', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo(); await rm(join(dir, 'cierre.json'))   // como si Esme se hubiera caído
+    const b = await cargarOtro()
+    expect(b.lista()[0].cortada).toMatchObject({ por: 'caida', caidas: 1 })
+    // otra caída sin haber terminado el turno: la cuenta sigue
+    const guardado = JSON.parse(await readFile(join(dir, 'tareas.json'), 'utf8'))
+    guardado[0].estado = 'trabajando'; guardado[0].cortada = { cuando: 1, por: 'caida', caidas: 1 }
+    b.cerrarTodo(); await writeFile(join(dir, 'tareas.json'), JSON.stringify(guardado)); await rm(join(dir, 'cierre.json'))
+    expect((await cargarOtro()).lista()[0].cortada).toMatchObject({ por: 'caida', caidas: 2 })
+  })
+
+  it('lo cortado queda en disco al cargar, antes de borrar la marca: otra caída en seguida no lo cambia', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    reloj = 5000
+    a.cerrarTodo()
+    await cargarOtro()   // y esta Esme se cae sin guardar nada más
+    const enDisco = JSON.parse(await readFile(join(dir, 'tareas.json'), 'utf8'))
+    expect(enDisco[0]).toMatchObject({ estado: 'parada', cortada: { cuando: 5000, por: 'cierre', caidas: 0 } })
+  })
+
+  it('la marca de cierre se usa una vez: la caída siguiente no la hereda', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo()
+    const b = await cargarOtro()
+    await expect(stat(join(dir, 'cierre.json'))).rejects.toThrow()
+    b.cerrarTodo()   // vuelve a dejar marca: la siguiente carga es un cierre limpio
+    await expect(stat(join(dir, 'cierre.json'))).resolves.toBeTruthy()
+  })
+
+  it('lo parado por ti no es una tarea cortada', async () => {
+    const s = sesiones(async () => 'cancelled')
+    const a = crear(s.abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'parada')
+    a.cerrarTodo()
+    expect((await cargarOtro()).lista()[0].cortada).toBeUndefined()
+  })
+
+  it('retomar repite el pedido cortado en una conversación nueva, con lo de antes y sin apuntarlo como tuyo', async () => {
+    // primer turno entero, segundo cortado por el cierre
+    let n = 0
+    const a = crear(sesiones(async (o) => { if (n++ === 0) { o.alEvento({ texto: 'hecho el primero', tipo: 'texto' }); return 'end_turn' } return new Promise<string>(() => {}) }).abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'Arregla el login' })
+    await turnos(tarea.id, 1)
+    await a.seguir(tarea.id, 'ahora los tests')
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo()
+    const mensajes: string[] = []
+    const s = sesiones(async (_o, texto) => { mensajes.push(texto); return 'end_turn' })
+    const b = await cargarOtro({ abrirSesion: s.abrir, resolverMotor: async () => motor })
+    await b.retomar(tarea.id)
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(1)
+    expect(mensajes).toHaveLength(1)
+    expect(mensajes[0]).toContain('se cerró a mitad de este turno')
+    expect(mensajes[0]).toContain('hecho el primero')            // lo hablado hasta el corte
+    expect(mensajes[0].endsWith('ahora los tests')).toBe(true)   // y el pedido cortado, detrás
+    expect(mensajes[0].split('ahora los tests')).toHaveLength(2)   // una vez: la nota no lo cuenta como un turno ya hecho
+    const ev = await b.eventos(tarea.id)
+    expect(ev.filter((e) => e.tipo === 'usuario').map((e) => (e as { texto: string }).texto)).toEqual(['Arregla el login', 'ahora los tests'])
+    expect(ev.find((e) => e.tipo === 'retomada')).toMatchObject({ por: 'cierre', texto: 'Esme se cerró con esta tarea a medias: sigue donde iba.' })
+    expect(b.lista()[0].cortada).toBeUndefined()   // el turno acabó: ya no está cortada
+  })
+
+  it('cortada antes de que la IA tuviera nada, retomar es empezar como la primera vez', async () => {
+    const a = crear(sesiones(async () => new Promise<string>(() => {})).abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'Escribe el informe' })
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo()
+    // se borran sus eventos: como si se hubiera cortado mientras preparaba la copia
+    await writeFile(join(dir, `${tarea.id}.jsonl`), '')
+    const mensajes: string[] = []
+    const b = await cargarOtro({ abrirSesion: sesiones(async (_o, texto) => { mensajes.push(texto); return 'end_turn' }).abrir, resolverMotor: async () => motor })
+    await b.retomar(tarea.id)
+    await turnos(tarea.id, 1)
+    expect(mensajes[0]).toContain('Escribe el informe')
+    expect(mensajes[0]).not.toContain('se cerró a mitad')
+    expect((await b.eventos(tarea.id)).filter((e) => e.tipo === 'usuario')).toHaveLength(1)
+  })
+
+  it('no se retoma lo que no se cortó, y retomar dos veces no lanza dos turnos', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const a = crear(s.abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await turnos(tarea.id, 1)
+    await expect(a.retomar(tarea.id)).rejects.toThrow('no se cortó')
+  })
+
+  it('una caída al retomar suma otra caída (la tarea no se da por terminada)', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo(); await rm(join(dir, 'cierre.json'))
+    const b = await cargarOtro({ abrirSesion: colgado().abrir, resolverMotor: async () => motor })
+    await b.retomar(tarea.id)
+    await esperar(tarea.id, 'trabajando')
+    b.cerrarTodo(); await rm(join(dir, 'cierre.json'))
+    expect((await cargarOtro()).lista()[0].cortada).toMatchObject({ por: 'caida', caidas: 2 })
+  })
+
+  it('al despertar el ordenador, el vigilante no da por muerta a una IA que solo estaba dormida', async () => {
+    const s = sesiones(async () => new Promise<string>(() => {}))
+    const tarea = crear(s.abrir, undefined, { vigilarMs: 5, silencioMs: 60_000 }).crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    reloj += 8 * 60 * 60_000   // una noche con la tapa cerrada
+    t!.despertar()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(t!.lista()[0].estado).toBe('trabajando')
+    reloj += 40 * 60_000   // y después, media hora larga de silencio de verdad
+    await vi.waitFor(() => expect(t!.lista()[0].estado).toBe('error'), { timeout: 3000 })
+  })
+})
