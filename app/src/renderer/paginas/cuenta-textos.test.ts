@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EstadoActualizar } from '../lib/faro'
-import { codigoParaLeer, comoConectar, comoTerminar, hace, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera } from './cuenta-textos'
+import { codigoParaLeer, comoConectar, comoTerminar, eligeModo, hace, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera } from './cuenta-textos'
 
 const AHORA = Date.UTC(2026, 9, 31, 12)
 const base = { actual: '0.2.0', canal: 'estable', canales: ['estable'], comprobado: null, instalable: true, web: null } as const
@@ -43,6 +43,25 @@ describe('las actualizaciones, contadas', () => {
   })
   it('descargando enseña el progreso', () => {
     expect(vistaActualizar(e({ estado: 'descargando', version: '0.3.0', porcentaje: 42 }), AHORA)).toMatchObject({ titulo: 'Descargando 0.3.0…', progreso: 42, accion: null })
+  })
+  it('lista y en modo «solas»: dice que se instalará sola, y se puede adelantar', () => {
+    const v = vistaActualizar(e({ estado: 'lista', version: '0.3.0', notas: '', taller: 0, modo: 'sola', forma: 'silenciosa' }), AHORA)
+    expect(v).toMatchObject({ titulo: 'La 0.3.0 está lista', detalle: 'Se instalará sola en cuanto no estés usando Esme, o al salir.', accion: { tipo: 'instalar', texto: 'Reiniciar ahora' }, tono: 'normal' })
+    const ocupada = vistaActualizar(e({ estado: 'lista', version: '0.3.0', notas: '', taller: 1, modo: 'sola', forma: 'silenciosa' }), AHORA)
+    expect(ocupada.detalle).toMatch(/cuando tu equipo termine/)
+    expect(ocupada.accion?.desactivada).toBe(true)
+  })
+  it('lista con un .deb: avisa de que pedirá tu contraseña y nunca dice que se instalará sola', () => {
+    const v = vistaActualizar(e({ estado: 'lista', version: '0.3.0', notas: '', taller: 0, modo: 'sola', forma: 'con-permiso' }), AHORA)
+    expect(v.detalle).toMatch(/contraseña/)
+    expect(v.detalle).not.toMatch(/sola/)
+    expect(v.accion).toEqual({ tipo: 'instalar', texto: 'Reiniciar e instalar' })
+  })
+  it('elegir «solas» o «preguntarme» solo si esta Esme instala desde aquí', () => {
+    expect(eligeModo({ instalable: true, forma: 'silenciosa' })).toBe(true)
+    expect(eligeModo({ instalable: true, forma: 'con-permiso' })).toBe(true)
+    expect(eligeModo({ instalable: true, forma: 'web' })).toBe(false)
+    expect(eligeModo({ instalable: false, forma: 'silenciosa' })).toBe(false)
   })
   it('lista: reiniciar, salvo con tareas del Taller en marcha', () => {
     expect(vistaActualizar(e({ estado: 'lista', version: '0.3.0', notas: '', taller: 0 }), AHORA).accion).toEqual({ tipo: 'instalar', texto: 'Reiniciar e instalar' })

@@ -10,9 +10,9 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { toast } from 'sonner'
 import { cn } from '../lib/cn'
-import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type ModoEntrada, type PaginaAbrir, type TipoOpinion, type VistaCuenta } from '../lib/faro'
+import { faro, type Canal, type EstadoActualizar, type Faro, type InfoEdicion, type ModoActualizar, type ModoEntrada, type PaginaAbrir, type TipoOpinion, type VistaCuenta } from '../lib/faro'
 import { MarcaEdicion } from '../shell/MarcaEdicion'
-import { codigoParaLeer, comoConectar, comoTerminar, nombreCanal, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
+import { codigoParaLeer, comoConectar, comoTerminar, eligeModo, nombreCanal, nombreModo, quedan, SIN_LLAVERO, vistaActualizar, vistaFuera, type AccionActualizar } from './cuenta-textos'
 
 const PAPEL = { usuario: 'Usuario', probador: 'Probador', equipo: 'Equipo de Esme', creador: 'Creador' } as const
 const PLAN = { gratis: 'Gratis', colaborador: 'Colaborador', pro: 'Pro', equipo: 'Equipo' } as const
@@ -277,7 +277,12 @@ function Versiones({ edicion }: { edicion: InfoEdicion | null }) {
     if (!r.ok) { toast.error(r.motivo); return }
     setE(r.estado)
   }
-  return <TarjetaVersiones e={e} edicion={edicion} onAccion={(t) => void actuar(t)} onCanal={(c) => void ponerCanal(c)} />
+  const ponerModo = async (m: ModoActualizar) => {
+    const r = await faro.actualizar.ponerModo(m)
+    if (!r.ok) { toast.error(r.motivo); return }
+    setE(r.estado)
+  }
+  return <TarjetaVersiones e={e} edicion={edicion} onAccion={(t) => void actuar(t)} onCanal={(c) => void ponerCanal(c)} onModo={(m) => void ponerModo(m)} />
 }
 
 // Las notas de una versión vienen firmadas (su huella va en el manifiesto) y son Markdown. Sin HTML crudo y sin enlaces
@@ -296,7 +301,7 @@ const NOTAS: Components = {
 }
 
 /** Las versiones de esta Esme: su estado con palabras, su botón y el canal que escuchas. */
-export function TarjetaVersiones({ e, edicion, onAccion, onCanal }: { e: EstadoActualizar; edicion: InfoEdicion | null; onAccion(t: AccionActualizar['tipo']): void; onCanal(c: Canal): void }) {
+export function TarjetaVersiones({ e, edicion, onAccion, onCanal, onModo }: { e: EstadoActualizar; edicion: InfoEdicion | null; onAccion(t: AccionActualizar['tipo']): void; onCanal(c: Canal): void; onModo?(m: ModoActualizar): void }) {
   const [verNotas, setVerNotas] = useState(e.estado === 'lista')
   const v = vistaActualizar(e, Date.now())
   const notas = e.estado === 'disponible' || e.estado === 'lista' ? e.notas.trim() : ''
@@ -350,6 +355,21 @@ export function TarjetaVersiones({ e, edicion, onAccion, onCanal }: { e: EstadoA
           </div>
         </div>
       ) : <p className="m-0 text-xs text-texto-3">Canal {nombreCanal(e.canal).nombre.toLowerCase()}: {nombreCanal(e.canal).pista.charAt(0).toLowerCase() + nombreCanal(e.canal).pista.slice(1)}</p>}
+      {onModo && eligeModo(e) && (
+        <div className="grid gap-1.5" role="radiogroup" aria-label="Cómo se instalan las versiones">
+          <p className="m-0 text-sm font-medium text-texto">Las versiones nuevas</p>
+          <div className="flex flex-wrap gap-2">
+            {(['sola', 'preguntar'] as const).map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={e.modo === m} onClick={() => { if (e.modo !== m) onModo(m) }}
+                className={cn('grid gap-0.5 rounded-3 border px-3 py-2 text-left transition-colors', e.modo === m ? 'border-acento bg-acento-velo' : 'border-linea hover:border-linea-fuerte')}>
+                <span className="text-[13.5px] font-medium text-texto">{nombreModo(m).nombre}</span>
+                <span className="text-xs text-texto-2">{nombreModo(m).pista}</span>
+              </button>
+            ))}
+          </div>
+          {e.modo === 'sola' && e.forma === 'con-permiso' && <p className="m-0 text-xs text-texto-3">En tu sistema, instalar pide tu contraseña: se bajan solas y te avisa para reiniciar.</p>}
+        </div>
+      )}
     </section>
   )
 }

@@ -9,11 +9,11 @@ import type { Edicion } from '../edicion'
 import { keys } from '../keys'
 import { crearCuenta, guardadoDeSesion, type Cuenta, type Guardado, type VistaCuenta } from './cuenta'
 import { abrirVuelta } from './vuelta'
-import { crearInfoFaro, enlaceDeEntrada, enlaceDelFaro, faroDe, guardarFaro, leerFaroGuardado, validarFaro, type Faro, type PaginaFaro } from './faro'
+import { crearInfoFaro, enlaceDeEntrada, enlaceDelFaro, faroDe, FARO_POR_DEFECTO, guardarFaro, leerFaroGuardado, validarFaro, type Faro, type PaginaFaro } from './faro'
 
 const llavero: Guardado = { leer: () => keys.get('cuenta'), guardar: (v) => keys.set('cuenta', v), borrar: () => keys.remove('cuenta') }
 const ficheroAjustes = () => join(app.getPath('userData'), 'ajustes.json')
-export const faroActual = (): Faro => faroDe({ env: process.env, guardada: leerFaroGuardado(ficheroAjustes()) })
+export const faroActual = (): Faro => faroDe({ env: process.env, guardada: leerFaroGuardado(ficheroAjustes()), porDefecto: FARO_POR_DEFECTO })
 /** El sistema como lo nombran los manifiestos; si aún no hay versiones para el tuyo, tal cual lo dice Node. */
 export const sistemaActual = () => sistemaDe(process.platform, process.arch) ?? `${process.platform}-${process.arch}`
 

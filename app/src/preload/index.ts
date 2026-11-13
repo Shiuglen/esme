@@ -170,6 +170,7 @@ contextBridge.exposeInMainWorld('daimon', {
   actualizar: {
     estado: () => ipcRenderer.invoke('actualizar:estado'), buscar: () => ipcRenderer.invoke('actualizar:buscar'), descargar: () => ipcRenderer.invoke('actualizar:descargar'),
     instalar: () => ipcRenderer.invoke('actualizar:instalar'), canal: () => ipcRenderer.invoke('actualizar:canal'), ponerCanal: (c: string) => ipcRenderer.invoke('actualizar:ponerCanal', c),
+    ponerModo: (m: string) => ipcRenderer.invoke('actualizar:ponerModo', m), hecha: () => ipcRenderer.invoke('actualizar:hecha'),
     onCambio: (fn: (e: unknown) => void) => on('actualizar:cambio', (e) => fn(e)),
   },
   opiniones: { enviar: (o: { tipo: string; texto: string }) => ipcRenderer.invoke('opiniones:enviar', o) },
