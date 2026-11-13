@@ -20,6 +20,14 @@ describe('lo que no cambia con el streaming no se repinta', () => {
     expect(muesca).not.toMatch(/=\{\(\) =>/)
     expect(muesca).toContain('onEncargar={encargar}')
   })
+  it('la barra de la casa y tus IAs van memoizadas y reciben manejadores estables', () => {
+    expect(leer('casa/BarraDeLaCasa.tsx')).toMatch(/export const BarraDeLaCasa = memo\(function BarraDeLaCasa\(/)
+    expect(leer('casa/TusIAs.tsx')).toMatch(/export const TusIAs = memo\(function TusIAs\(/)
+    const barra = oficio.slice(oficio.indexOf('<BarraDeLaCasa '), oficio.indexOf('/>', oficio.indexOf('<BarraDeLaCasa ')))
+    expect(barra).not.toMatch(/=\{\(\w*\) =>/)
+    expect(oficio).toMatch(/const abrir = useCallback\(/)
+    expect(oficio).toMatch(/const irAConexiones = useCallback\(/)
+  })
   it('el Markdown del documento va memoizado', () => {
     expect(leer('chat/Markdown.tsx')).toMatch(/export const Markdown = memo\(function Markdown\(/)
   })

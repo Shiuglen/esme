@@ -2,11 +2,12 @@
 // caja en el centro. Junto a ella, el proveedor y la carpeta; el programa que trabaja por debajo no se ve. Lo que pides
 // empieza una conversación (una tarea del Taller: v1/conversaciones.ts) que se abre ahí mismo. Debajo, lo que te
 // necesita, como bandeja. Las piezas son de librería (prompt-kit, shadcn): el aspecto lo pone el hilo de diseño.
-import { ArrowUp, Check, ChevronDown, FolderOpen, FolderPlus } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, FolderOpen, FolderPlus, Route } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { MotorTaller, ResultadoEncargo } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
+import { vocablo } from '../lib/vocabulario'
 import { Button } from '../ui/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
@@ -15,6 +16,7 @@ import {
 import { PromptInput, PromptInputAction, PromptInputActions, PromptInputTextarea } from '../ui/prompt-kit/prompt-input'
 import type { Asunto } from './asuntos'
 import type { CarpetaDeTrabajo } from './Arranque'
+import { IconoIA } from '../casa/TusIAs'
 import { AUTOMATICO, motorDeEleccion, opcionesProveedor, proveedorGuardado, saludo, type OpcionProveedor } from './conversaciones'
 
 const CLAVE_PROVEEDOR = 'esme.conversacion.proveedor'
@@ -24,20 +26,26 @@ const guardar = (id: string) => { try { localStorage.setItem(CLAVE_PROVEEDOR, id
 const chip = 'h-7 gap-1 rounded-full px-2.5 text-[12.5px] font-normal text-texto-2 hover:text-texto'
 
 /** El proveedor junto a la caja: «Automático» (tu suscripción primero) o uno de los tuyos. Nunca el nombre de un programa. */
+/** El icono de lo que se elige: el del proveedor, o un camino para «Automático» (el Taller elige y, si se acaba, sigue otro). */
+function IconoOpcion({ o, className }: { o: OpcionProveedor; className?: string }) {
+  return o.proveedor ? <IconoIA id={o.proveedor} nombre={o.nombre ?? o.etiqueta} px={14} className={cn('shrink-0', className)} /> : <Route aria-hidden className={cn('size-3.5 shrink-0 opacity-70', className)} />
+}
+
 export function ChipProveedor({ opciones, elegido, onElegir }: { opciones: OpcionProveedor[]; elegido: string; onElegir(id: string): void }) {
   const actual = opciones.find((o) => o.id === elegido) ?? opciones[0]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className={chip} aria-label={`Proveedor: ${actual.etiqueta}. Cambiar`}>
-          {actual.etiqueta}<ChevronDown className="size-3.5 opacity-60" />
+          <IconoOpcion o={actual} />{actual.etiqueta}<ChevronDown className="size-3.5 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuLabel className="text-[12px] font-normal text-texto-3">Con qué trabaja Esme</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={actual.id} onValueChange={onElegir}>
           {opciones.map((o) => (
-            <DropdownMenuRadioItem key={o.id} value={o.id} className="items-start py-2">
+            <DropdownMenuRadioItem key={o.id} value={o.id} className="items-start gap-2.5 py-2">
+              <IconoOpcion o={o} className="mt-0.5" />
               <span className="grid gap-0.5"><span>{o.etiqueta}</span>{o.detalle && <span className="text-[12px] text-texto-3">{o.detalle}</span>}</span>
             </DropdownMenuRadioItem>
           ))}
@@ -75,12 +83,14 @@ export function ChipCarpeta({ carpeta }: { carpeta: CarpetaDeTrabajo }) {
   )
 }
 
-export function Conversar({ motores, carpeta, bandeja, avisos, onEmpezar, onAbrir, ahora = Date.now() }: {
+export function Conversar({ motores, carpeta, bandeja, revisar, avisos, onEmpezar, onAbrir, ahora = Date.now() }: {
   motores: MotorTaller[]
   /** Dónde trabaja: sin ella (el laboratorio, el navegador) no hay chip de carpeta y trabaja en una nueva. */
   carpeta?: CarpetaDeTrabajo
   /** Lo que te necesita (un permiso, un fallo, algo para revisar): se abre en su conversación. */
   bandeja: Asunto[]
+  /** De la bandeja, lo que es un resultado que espera tu revisión (no un permiso ni un fallo): va aparte, como en la barra. */
+  revisar?: ReadonlySet<string>
   /** Lo que te necesita de fuera de las tareas (tus proyectos), debajo de la bandeja. */
   avisos?: React.ReactNode
   /** Empieza la conversación con el proveedor elegido (sin motor, decide el Taller). */
@@ -130,17 +140,17 @@ export function Conversar({ motores, carpeta, bandeja, avisos, onEmpezar, onAbri
         </PromptInput>
         {error && <p role="alert" className="m-0 px-1 text-[13px] text-peligro">{error}</p>}
       </div>
-      {bandeja.length > 0 && (
-        <section aria-label="Te necesita" className="grid gap-1">
-          <h2 className="m-0 px-1 text-[12px] font-medium tracking-[0.08em] text-texto-3 uppercase">Te necesita</h2>
-          {bandeja.slice(0, 5).map((a) => (
+      {([[vocablo('teNecesita'), bandeja.filter((a) => !revisar?.has(a.id))], [vocablo('paraRevisar'), bandeja.filter((a) => revisar?.has(a.id))]] as const).map(([titulo, lista]) => lista.length > 0 && (
+        <section key={titulo} aria-label={titulo} className="grid gap-1">
+          <h2 className="m-0 px-1 text-[12px] font-medium tracking-[0.08em] text-texto-3 uppercase">{titulo}</h2>
+          {lista.slice(0, 5).map((a) => (
             <button key={a.id} type="button" onClick={() => onAbrir(a.id)} className="grid gap-0.5 rounded-3 px-3 py-2 text-left hover:bg-s1">
               <span className="truncate text-[14px] text-texto">{a.titulo}</span>
               <span className="truncate text-[12.5px] text-texto-3">{a.motivo}</span>
             </button>
           ))}
         </section>
-      )}
+      ))}
       {avisos}
     </section>
   )
