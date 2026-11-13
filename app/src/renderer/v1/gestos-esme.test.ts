@@ -29,6 +29,13 @@ describe('lo que dice: humor seco, con los hechos, sin fingir afecto', () => {
     expect(fraseDe('asoma', { teNecesita: 2, enMarcha: 0 }, 1)).toMatch(/\b2\b/)
     expect(fraseDe('celebra', { teNecesita: 0, enMarcha: 0, terminada: 'Burofax a Martín' }, 0)).toContain('«Burofax a Martín»')
   })
+  it('asomarse cuenta decisiones, no tareas paradas: lo demás sigue sin ti (13-nov)', () => {
+    for (const semilla of [0, 1, 2, 3]) for (const h of [false, true]) {
+      const f = fraseDe('asoma', { teNecesita: 5, enMarcha: 2 }, semilla, h)
+      expect(f, f).not.toMatch(/no sigue|no siguen|sin ti/)
+      expect(f, f).toMatch(/\b5\b/)
+    }
+  })
   it('pensando sin tareas en marcha (la conversación): no cuenta «0 cosas» en el Taller', () => {
     for (const semilla of [0, 1, 2, 3]) expect(fraseDe('respira', { teNecesita: 0, enMarcha: 0 }, semilla)).not.toMatch(/\b0\b/)
   })

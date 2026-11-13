@@ -3,6 +3,7 @@
 // arrastraba consigo el socket del depurador de electron y las conexiones REMOTO caían en su máquina vacía.
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { colaDe } from './fallos/fuentes'
 
 // La higiene de descriptores: ese fd de escucha no es suyo y siempre lo suelta antes de buscar/oír el anuncio. Después llama
 // al cerebro en el mismo proceso: así vale igual con el .venv de desarrollo que con el Python autónomo de la versión instalada.
@@ -11,6 +12,8 @@ const envoltorio = 'import os, sys; os.closerange(3, 65536); from daimon.cli imp
 export type Cerebro = { python: string; extraPython: string | null; puerto?: number; token?: string | (() => string) }   // el token puede pedirse al arrancar (el llavero no existe antes)
 
 export type BrainInfo = { url: string; token: string }
+/** Cómo se cayó el cerebro, para el informe de fallos: con qué código o señal y lo último que dijo por su stderr. */
+export type CaidaCerebro = { codigo: number | null; senal: string | null; cola: string[]; motivo: string }
 
 /** Códigos con los que sale `daimon serve` y que significan algo distinto de «se cayó». */
 export const OTRA_INSTANCIA = 3   // otro cerebro ya usa esta mente
@@ -49,6 +52,11 @@ export class BrainProcess {
   aviso: string | null = null
   /** Por qué no está viva, cuando lo sabemos (lo que contó al caerse, o con qué código salió). */
   motivo: string | null = null
+  /** Quien quiera saber que se cayó de verdad (el informe de fallos). No se llama al pararla nosotros, ni con otra Esme
+   *  abierta, ni cuando no pudo bajar su Lente (eso no es un fallo: tiene su propio aviso). */
+  alCaer: ((c: CaidaCerebro) => void) | null = null
+  /** Las últimas líneas de su stderr: lo que dijo justo antes de caerse. */
+  private readonly cola = colaDe(40)
 
   constructor(private readonly cerebro: Cerebro, private readonly home: string, private readonly onChange: (i: BrainInfo | null) => void,
     private readonly extraEnv: Record<string, string> = {}) {}
@@ -99,6 +107,7 @@ export class BrainProcess {
         const motivo = `no se pudo arrancar la memoria (${e.code ?? e.message}): ${python}`
         this.motivo = motivo
         console.error(`[cerebro] ${motivo}`)
+        this.caida({ codigo: null, senal: null, cola: [], motivo })
         reject(new Error(motivo))
       })
       // El anuncio es la primera línea de la salida estándar que ES un anuncio, no la primera línea: si algo se cuela
@@ -117,8 +126,10 @@ export class BrainProcess {
         resolve(this.info)
       })
       child.stderr!.on('data', vigilar)       // cualquier señal de vida cuenta, aunque no acabe en salto de línea
+      this.cola.vaciar()
       createInterface({ input: child.stderr! }).on('line', (line) => {
         process.stderr.write(`[cerebro] ${line}\n`)
+        this.cola.meter(line)
         const i = line.lastIndexOf('[estado] ')
         if (i === -1) return
         this.aviso = line.slice(i + '[estado] '.length).trim() || null
@@ -133,6 +144,9 @@ export class BrainProcess {
           : senal ? `la memoria se cerró por la señal ${senal}`
           : anunciado ? `la memoria se cerró (código ${code})` : `la memoria se cerró al arrancar (código ${code})`
         this.aviso = null
+        if (!this.stopping && !noNacio && code !== OTRA_INSTANCIA && code !== SIN_LENTE && (senal || code !== 0)) {
+          this.caida({ codigo: code, senal, cola: this.cola.leer(), motivo: this.motivo })
+        }
         if (!anunciado) reject(new Error(this.motivo))
         this.onChange(null)
         if (code === OTRA_INSTANCIA) { console.error('[cerebro] otra instancia usa esta mente'); return }   // no reintentar en bucle
@@ -146,6 +160,8 @@ export class BrainProcess {
       })
     })
   }
+
+  private caida(c: CaidaCerebro) { try { this.alCaer?.(c) } catch { /* quien escucha no rompe el relanzar */ } }
 
   stop() {
     this.stopping = true
