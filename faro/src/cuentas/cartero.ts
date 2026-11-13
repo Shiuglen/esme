@@ -125,6 +125,15 @@ export const cartas = {
     titulo: 'Tu cuenta usa otro correo', frases: [`Desde ahora, tu cuenta de Esme entra con ${nuevo}. Este correo ya no recibirá códigos.`],
     boton: { texto: 'Revisar mi cuenta', url: cuenta }, pie: 'Si no fuiste tú, escribe al equipo de Esme cuanto antes: alguien tiene tu sesión.',
   }),
+  versionFrenada: (para: string, version: string, canal: string, conFallos: number, activas: number, panel: string) => carta(para, `El Faro ha detenido la ${version} de Esme`, {
+    titulo: `La ${version} ha dejado de salir`,
+    frases: [
+      `En las últimas 48 horas, ${conFallos} de ${activas} instalaciones con la ${version} (${canal}) han tenido fallos graves: Esme se cerró, no llegó a arrancar o su mente se cayó.`,
+      'Por eso el Faro ha detenido su tirada: nadie más la recibe. Quien ya la tiene, la conserva.',
+    ],
+    boton: { texto: 'Ver los fallos', url: panel },
+    pie: 'Cuando esté arreglada, publica la siguiente. Si crees que es una falsa alarma, reanúdala desde Versiones.',
+  }),
   cuentaBorrada: (para: string) => carta(para, 'Tu cuenta de Esme se ha borrado', {
     titulo: 'Tu cuenta se ha borrado', frases: ['Hemos borrado tu cuenta, tus dispositivos y tus passkeys. Lo que vive en tu mente sigue en tu equipo: nunca estuvo aquí.'],
   }),

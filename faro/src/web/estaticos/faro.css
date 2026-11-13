@@ -274,6 +274,10 @@ summary { cursor: pointer; font-weight: 600; font-size: 14.5px; color: var(--tex
 .huellas li { display: grid; gap: 4px; }
 .nombre-fichero { justify-self: start; }
 .huella { font-size: 11.5px; overflow-wrap: anywhere; color: var(--texto-3); background: transparent; padding: 0; }
+.huellas code, .pasos-instalar code { overflow-wrap: anywhere; }
+.firma-esme { margin: 0; }
+.pasos-instalar h3 { margin: 14px 0 4px; font-size: 15px; }
+.pasos-instalar ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; color: var(--texto-2); }
 
 /* ——— Panel ——— */
 .pestanas { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: -6px 0 20px; padding-bottom: 2px; border-bottom: 1px solid var(--linea); }
@@ -321,6 +325,10 @@ summary { cursor: pointer; font-weight: 600; font-size: 14.5px; color: var(--tex
 .acciones form { margin: 0; }
 .opinion-texto { white-space: pre-wrap; margin-top: 6px !important; font-size: 15px; }
 .opinion-resuelta { opacity: .6; }
+.pila { margin-top: 6px; }
+.pila pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--linea); color: var(--texto-2); max-height: 360px; overflow-y: auto; }
+.salud-con-fallos { color: var(--peligro); }
+.salud-con-fallos a { color: inherit; }
 .copiable { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .copiable code { font-size: 13.5px; padding: 8px 10px; overflow-wrap: anywhere; flex: 1 1 260px; }
 

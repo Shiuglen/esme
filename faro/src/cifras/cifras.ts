@@ -3,6 +3,7 @@
 // versión y el sistema). Nada de lo que se hace dentro de Esme.
 import { ejecutar, todos, uno } from '../db/base.ts'
 import type { Ctx } from '../contexto.ts'
+import { fallosNuevos } from '../fallos/fallos.ts'
 
 const DIA = 86_400_000
 
@@ -22,6 +23,8 @@ export type Cifras = {
   instalaciones7: number; instalaciones30: number; dispositivosConectados: number
   porVersion: { producto: string; version: string; n: number }[]; porSistema: { sistema: string; n: number }[]
   opinionesNuevas: number
+  /** Fallos distintos (por huella) que nadie ha mirado todavía. */
+  fallosNuevos: number
 }
 
 export function cifras(ctx: Ctx): Cifras {
@@ -47,5 +50,6 @@ export function cifras(ctx: Ctx): Cifras {
     porVersion: todos(ctx.db, 'select producto, version, count(*) n from instalaciones where ultima_vez >= ? group by producto, version order by n desc limit 20', desde30),
     porSistema: todos(ctx.db, 'select sistema, count(*) n from instalaciones where ultima_vez >= ? group by sistema order by n desc', desde30),
     opinionesNuevas: n(`select count(*) n from opiniones where estado = 'nueva'`),
+    fallosNuevos: fallosNuevos(ctx),
   }
 }
