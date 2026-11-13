@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TareaBanco } from '../banco/banco'
 import { BASE, type Variante } from './archivo'
 import type { Corrida } from './juzgar'
-import { CRIBA, ordenDeTareas, unaNoche, type Dependencias } from './noche'
+import { CRIBA, MAX_FALLOS, MAX_INTENTOS, OLVIDO_MS, ordenDeTareas, unaNoche, type Dependencias } from './noche'
 
 const tarea = (id: string, grupo: 'vista' | 'apartada'): TareaBanco => ({
   id, commit: 'a'.repeat(40), fecha: '2026-11-13', titulo: id, encargo: id, tipo: 'arreglar', lenguaje: 'ts', grupo,
@@ -17,7 +17,7 @@ function montar(rinde: (v: Variante, t: TareaBanco) => Partial<Corrida>, x: Part
   let reloj = 1_000
   const d: Dependencias = {
     archivo: [], tareas: TAREAS, ia: IA, huellaBase: 'h-base', semilla: 1, tope: { corridas: 100 },
-    proponer: async () => ({ cambios: { 'escalera.umbral': 0.25 }, huella: 'h-1', frase: 'Empieza por el modelo ligero más a menudo' }),
+    proponer: async () => ({ cambios: { 'escalera.umbral': 0.25 }, huella: 'h-1', frase: 'Empieza por Haiku más a menudo' }),
     correr: async (v, t) => { corridas.push(`${v.id}:${t.id}`); return { tarea: t.id, grupo: t.grupo, pasa: true, fichas: 1000, usd: 0, ms: 10, tocoPruebas: false, ia: IA, ...rinde(v, t) } },
     activar: async (v) => { activadas.push(v.id) },
     guardar: (v) => { guardadas.push(v) },
@@ -29,12 +29,15 @@ function montar(rinde: (v: Variante, t: TareaBanco) => Partial<Corrida>, x: Part
 const ultima = (gs: Variante[], id: string) => [...gs].reverse().find((v) => v.id === id)!
 
 describe('ordenDeTareas', () => {
-  it('criba de vistas, el resto de vistas y al final las apartadas; siempre igual para la misma retadora', () => {
+  it('criba de vistas, luego las apartadas y al final el resto de vistas; siempre igual para la misma retadora', () => {
     const { orden, tramos } = ordenDeTareas('v1', TAREAS)
-    expect(tramos).toEqual([CRIBA, 10, 15])
-    expect(orden.slice(0, 10).every((t) => t.grupo === 'vista')).toBe(true)
-    expect(orden.slice(10).every((t) => t.grupo === 'apartada')).toBe(true)
+    expect(tramos).toEqual([{ hasta: CRIBA, etapa: 'criba' }, { hasta: CRIBA + 5, etapa: 'apartada' }, { hasta: 15, etapa: 'todo' }])
+    expect(orden.slice(0, CRIBA).every((t) => t.grupo === 'vista')).toBe(true)
+    expect(orden.slice(CRIBA, CRIBA + 5).every((t) => t.grupo === 'apartada')).toBe(true)
+    expect(orden.slice(CRIBA + 5).every((t) => t.grupo === 'vista')).toBe(true)
+    expect(new Set(orden.map((t) => t.id)).size).toBe(15)
     expect(ordenDeTareas('v1', TAREAS).orden.map((t) => t.id)).toEqual(orden.map((t) => t.id))
+    expect(ordenDeTareas('v2', TAREAS).orden.map((t) => t.id)).not.toEqual(orden.map((t) => t.id))
   })
 })
 
@@ -45,8 +48,11 @@ describe('unaNoche', () => {
     expect(r.resultado).toBe('promovida')
     expect(m.activadas).toHaveLength(1)
     expect(ultima(m.guardadas, r.variante!).estado).toBe('promovida')
-    expect(r.frase).toMatch(/me he mejorado/)
+    expect(r.frase).toBe('Esta noche me he mejorado: empieza por Haiku más a menudo. En tus tareas apartadas comprueba lo mismo (5 de 5) con un 40 % menos de gasto. Si no te convence, se deshace con un gesto.')
     expect(r.corridas).toBe(30)
+    // lo guardado dice contra qué configuración de serie se probó y cuándo se corrió cada tarea
+    expect(ultima(m.guardadas, r.variante!).base).toBe('h-base')
+    expect(m.guardadas.flatMap((v) => v.corridas).every((c) => typeof c.cuando === 'number')).toBe(true)
   })
   it('si pierde en la criba se descarta ahí y no gasta más corridas', async () => {
     const m = montar((v, t) => ({ pasa: v.id === BASE || t.id === 'nunca' }))
@@ -55,17 +61,26 @@ describe('unaNoche', () => {
     expect(r.corridas).toBe(CRIBA * 2)
     expect(m.activadas).toEqual([])
   })
-  it('gana en lo visto y pierde en lo apartado: descartada, nunca activada', async () => {
+  it('pasa la criba y pierde en lo apartado: descartada ahí, sin correr el resto', async () => {
     const m = montar((v, t) => ({ fichas: v.id === BASE ? 1000 : 600, pasa: v.id === BASE || t.grupo === 'vista' }))
     const r = await unaNoche(m.d)
     expect(r.resultado).toBe('descartada')
-    expect(r.frase).toMatch(/apartado/)
+    expect(r.frase).toBe('Esta noche probé un cambio (empieza por Haiku más a menudo) y no me lo quedo: en tus tareas apartadas comprueba menos (0 de 5 frente a 5).')
+    expect(r.corridas).toBe((CRIBA + 5) * 2)
+    expect(m.activadas).toEqual([])
+  })
+  it('gana en lo apartado y no en las demás: descartada, nunca activada', async () => {
+    const m = montar((v, t) => ({ fichas: v.id !== BASE && t.grupo === 'apartada' ? 600 : 1000 }))
+    const r = await unaNoche(m.d)
+    expect(r.resultado).toBe('descartada')
+    expect(r.frase).toMatch(/gana en tus tareas apartadas, pero en las demás no ahorra/)
+    expect(r.corridas).toBe(30)
     expect(m.activadas).toEqual([])
   })
   it('con el tope de la noche se guarda lo hecho y la noche siguiente sigue con la misma retadora, sin repetir', async () => {
     const m1 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { tope: { corridas: 8 } })
     const r1 = await unaNoche(m1.d)
-    expect(r1.resultado).toBe('a-medias')
+    expect(r1).toMatchObject({ resultado: 'a-medias', corridas: 8, pendientes: 22 })
     const archivo = [...new Map(m1.guardadas.map((v) => [v.id, v])).values()]
     const m2 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo, semilla: 99, proponer: async () => { throw new Error('no debería proponer') } })
     const r2 = await unaNoche(m2.d)
@@ -96,6 +111,72 @@ describe('unaNoche', () => {
   it('para cuando se le pide (la persona volvió)', async () => {
     let n = 0
     const m = montar(() => ({}), { parar: () => ++n > 3 })
-    expect((await unaNoche(m.d)).resultado).toBe('a-medias')
+    expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', corridas: 3 })
+  })
+  it('si la IA gratis se queda sin sitio, la noche para ahí y la siguiente repite esa tarea', async () => {
+    let n = 0
+    const m1 = montar(() => (++n === 5 ? { corte: true, error: 'cuota del día' } : {}))
+    const r1 = await unaNoche(m1.d)
+    expect(r1).toMatchObject({ resultado: 'a-medias', corridas: 5, frase: 'Esta noche la IA gratis se quedó sin sitio tras 5 tareas; sigo la próxima.' })
+    const archivo = [...new Map(m1.guardadas.map((v) => [v.id, v])).values()]
+    const m2 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo })
+    await unaNoche(m2.d)
+    expect(m2.corridas[0]).toBe(m1.corridas[4])   // la que se cortó, lo primero
+    expect(m2.corridas).not.toContain(m1.corridas[0])
+  })
+  it(`${MAX_FALLOS} tareas seguidas sin poder correr: la noche para, que algo está roto`, async () => {
+    const m = montar(() => ({ error: 'no hay python' }))
+    const r = await unaNoche(m.d)
+    expect(r).toMatchObject({ resultado: 'a-medias', corridas: MAX_FALLOS })
+    expect(r.frase).toMatch(/3 tareas seguidas no pudieron correr \(no hay python\)/)
+  })
+  it('fallos sueltos no paran la noche: solo cuentan los seguidos', async () => {
+    const m = montar((v, t) => (v.id !== BASE && ['v1', 'v6', 'v8'].includes(t.id) ? { error: 'no arrancó' } : { fichas: v.id === BASE ? 1000 : 600 }))
+    expect((await unaNoche(m.d)).resultado).toBe('promovida')
+  })
+  it('si por fallos de la máquina aún no se puede juzgar, repite esas tareas la noche siguiente en vez de descartar', async () => {
+    const rinde = (v: Variante, t: TareaBanco) => (v.id !== BASE && ['a0', 'a2', 'a4'].includes(t.id) ? { error: 'no arrancó' } : { fichas: v.id === BASE ? 1000 : 600 })
+    const m1 = montar(rinde)
+    const r1 = await unaNoche(m1.d)
+    expect(r1).toMatchObject({ resultado: 'a-medias', corridas: (CRIBA + 5) * 2 })
+    expect(r1.frase).toMatch(/algunas tareas no pudieron correr; las repito la próxima/)
+    const archivo = [...new Map(m1.guardadas.map((v) => [v.id, v])).values()]
+    const m2 = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo })
+    expect((await unaNoche(m2.d)).resultado).toBe('promovida')
+    expect(m2.corridas.slice(0, 3).map((c) => c.split(':')[1])).toEqual(['a0', 'a2', 'a4'])
+  })
+  it(`lo que la máquina no puede correr se intenta ${MAX_INTENTOS} veces; sin con qué juzgar, la retadora se descarta y no bloquea; a la semana se vuelve a probar`, async () => {
+    const rotas = new Set(['a0', 'a1', 'a2'])
+    const rinde = (v: Variante, t: TareaBanco) => (rotas.has(t.id) ? { error: 'no arrancó' } : { fichas: v.id === BASE ? 1000 : 600 })
+    let archivo: Variante[] = [], todas: string[] = [], ultimo = { resultado: 'a-medias' } as Awaited<ReturnType<typeof unaNoche>>
+    for (let noche = 0; noche < 8 && ultimo.resultado === 'a-medias'; noche++) {
+      const m = montar(rinde, { archivo, ...(noche ? { proponer: async () => { throw new Error('no debería proponer') } } : {}) })
+      ultimo = await unaNoche(m.d)
+      archivo = [...new Map([...archivo, ...m.guardadas].map((v) => [v.id, v])).values()]
+      todas = [...todas, ...m.corridas]
+    }
+    expect(ultimo.resultado).toBe('descartada')
+    expect(ultimo.frase).toMatch(/no se pudo medir: demasiadas tareas no pudieron correr/)
+    for (const t of rotas) expect(todas.filter((c) => c.endsWith(`:${t}`))).toHaveLength(MAX_INTENTOS * 2)   // las dos, dos veces
+    // la siguiente retadora no vuelve a intentar con la de ahora lo que acaba de fallar… hasta que pasa una semana
+    const otra = { proponer: async () => ({ cambios: { 'escalera.umbral': 0.3 }, huella: 'h-2', frase: 'Otra cosa' }) }
+    const pronto = montar(rinde, { archivo, ...otra })
+    await unaNoche(pronto.d)
+    const deLaBaseRotas = (cs: string[]) => cs.filter((c) => c.startsWith(`${BASE}:`) && rotas.has(c.split(':')[1]))
+    expect(deLaBaseRotas(pronto.corridas)).toEqual([])
+    let reloj = 10_000 + OLVIDO_MS
+    const luego = montar(rinde, { archivo, ...otra, ahora: () => reloj++ })
+    await unaNoche(luego.d)
+    expect(deLaBaseRotas(luego.corridas).length).toBeGreaterThan(0)
+  })
+  it('lo probado contra otra configuración de serie no cuenta: la de serie se mide de nuevo y lo a medias no se sigue', async () => {
+    const corridas = TAREAS.map((t) => ({ tarea: t.id, grupo: t.grupo, pasa: true, fichas: 1000, usd: 0, ms: 1, tocoPruebas: false, ia: IA }))
+    const vieja: Variante = { v: 1, id: BASE, padre: null, cambios: {}, huella: 'h-vieja', base: 'h-vieja', frase: '', creada: 0, estado: 'probada', corridas }
+    const aMedias: Variante = { v: 1, id: 'v-vieja', padre: BASE, cambios: {}, huella: 'h-x', base: 'h-vieja', frase: 'De antes', creada: 1, estado: 'nueva', corridas: [] }
+    const m = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo: [vieja, aMedias] })
+    const r = await unaNoche(m.d)
+    expect(r.variante).not.toBe('v-vieja')
+    expect(m.guardadas[0]).toMatchObject({ id: BASE, huella: 'h-base', corridas: [] })
+    expect(m.corridas.filter((c) => c.startsWith(`${BASE}:`))).toHaveLength(15)
   })
 })

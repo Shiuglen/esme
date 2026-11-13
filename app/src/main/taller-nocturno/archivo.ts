@@ -17,6 +17,8 @@ export type Variante = {
   /** Lo que cambia frente a la base del genoma (nunca el genoma entero: si la base cambia, la variante sigue diciendo lo suyo). */
   cambios: Record<string, unknown>
   huella: string
+  /** La huella de la configuración de serie contra la que se probó. Si esa cambia (una versión nueva de Esme), lo medido deja de valer. */
+  base?: string
   /** Lo que cambia, en una frase para la persona. */
   frase: string
   creada: number
