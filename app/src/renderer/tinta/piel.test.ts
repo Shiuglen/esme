@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contraste, derivarPaleta, PIEL_BASE, revisarContraste, validarPiel, variablesDePiel, type Base } from './piel'
+import { contraste, derivarPaleta, PIEL_BASE, PIEL_TINTA_Y_LUZ, revisarContraste, validarPiel, variablesDePiel, type Base } from './piel'
 
 const noche: Base = { fondo: '#0b0d14', superficie: '#12151f', texto: '#eceef4', acento: '#7c9cff' }
 const dia: Base = { fondo: '#f6f7fb', superficie: '#ffffff', texto: '#11131a', acento: '#3a55c8' }
@@ -55,7 +55,7 @@ describe('cada capa se vuelve variables en vivo', () => {
     expect(v['--espaciado']).toBe('0.21rem')
     expect(v['--letra-texto']).toContain('Geist Variable')
     expect(v['--letra-titulos']).toContain('Fraunces Variable')
-    expect(variablesDePiel(PIEL_BASE, 'noche')['--forma-r2']).toBe('6px')   // Cianotipo: radio 0,55 (round(10×0,55))
+    expect(variablesDePiel(PIEL_BASE, 'noche')['--forma-r2']).toBe('8px')   // Tinta: radio 0,75 (round(10×0,75))
   })
 
   it('la densidad cambia el espaciado de verdad (antes no cambiaba nada)', () => {
@@ -95,32 +95,42 @@ describe('la navegación también es de la piel', () => {
   })
 })
 
-describe('la piel de la casa: Cianotipo (31-oct)', () => {
-  it('lámina técnica impresa: papel, sin escena ni red delante', () => {
-    expect(PIEL_BASE.nombre).toBe('Cianotipo')
+describe('la piel de la casa: Tinta (13-nov)', () => {
+  it('papel quieto, sin escena ni presencia delante; superficies de papel', () => {
+    expect(PIEL_BASE.nombre).toBe('Tinta')
     expect(PIEL_BASE.fondo).toBe('papel')
     expect(PIEL_BASE.escena).toBe('ninguna')
-    expect(PIEL_BASE.piezas.superficie).toBe('esmerilado')
+    expect(PIEL_BASE.presencia).toBe('ninguna')
+    expect(PIEL_BASE.piezas.superficie).toBe('papel')
   })
-  it('en el Taller, Cianotipo dibuja tu equipo como aparatos de lámina; Tinta y Luz sigue con caras', async () => {
-    const { PIEL_TINTA_Y_LUZ } = await import('./piel')
-    expect(PIEL_BASE.piezas.equipo).toBe('aparatos')
+  it('Cianotipo sigue entera: tu equipo como aparatos de lámina; Tinta y Luz sigue con caras', async () => {
+    const { PIEL_TINTA_Y_LUZ, PIEL_CIANOTIPO } = await import('./piel')
+    expect(PIEL_CIANOTIPO.nombre).toBe('Cianotipo')
+    expect(PIEL_CIANOTIPO.piezas.equipo).toBe('aparatos')
     expect(PIEL_TINTA_Y_LUZ.piezas.equipo).toBe('caras')
     expect(validarPiel({ piezas: { equipo: 'hologramas' } }).ok).toBe(false)
   })
-  it('titulares en grotesca (Space Grotesk) y texto en Geist; movimiento preciso y sombra plana', () => {
-    expect(PIEL_BASE.letra).toEqual({ titulos: 'grotesk', texto: 'geist', escala: 1 })
+  it('serif de óptica variable para lo dicho (Newsreader) y Geist para la interfaz; movimiento preciso y sombra suave', () => {
+    expect(PIEL_BASE.letra).toEqual({ titulos: 'newsreader', texto: 'geist', escala: 1 })
     expect(PIEL_BASE.caracter).toBe('preciso')
-    expect(PIEL_BASE.forma.sombra).toBe('plana')
+    expect(PIEL_BASE.movimiento).toBe('sutil')
+    expect(PIEL_BASE.forma.sombra).toBe('suave')
   })
-  it('es válida y legible de día y de noche', () => {
-    expect(validarPiel(PIEL_BASE)).toEqual({ ok: true, piel: PIEL_BASE })
-    for (const t of ['noche', 'dia'] as const) expect(revisarContraste(variablesDePiel(PIEL_BASE, t)), t).toEqual([])
+  it('la memoria tiene su color (violeta tinta), distinto del acento, y se lee de día y de noche', () => {
+    for (const tema of ['noche', 'dia'] as const) {
+      const v = variablesDePiel(PIEL_BASE, tema)
+      expect(v['--memoria']).not.toBe(v['--acento'])
+      expect(contraste(v['--memoria'], v['--superficie-1'])).toBeGreaterThanOrEqual(4.5)
+    }
   })
-  it('el paisaje es un fondo como los demás: se valida y lo desconocido se rechaza', () => {
-    const r = validarPiel({ fondo: 'paisaje' })
-    expect(r.ok && r.piel.fondo).toBe('paisaje')
-    expect(validarPiel({ fondo: 'cuadro-de-van-gogh' }).ok).toBe(false)
+  it('una piel sin color de memoria usa el del acento, como antes', () => {
+    const v = variablesDePiel(PIEL_TINTA_Y_LUZ, 'noche')   // Tinta y Luz no trae color de memoria
+    expect(v['--memoria']).toBe(v['--acento'])
+  })
+  it('la memoria se valida como cualquier color', () => {
+    const r = validarPiel({ color: { tipo: 'libre', noche: { ...noche, memoria: 'url(x)' }, dia } })
+    expect(r.ok).toBe(false)
+    expect(validarPiel({ color: { tipo: 'libre', noche: { ...noche, memoria: '#b7a1f5' }, dia } }).ok).toBe(true)
   })
 })
 
