@@ -63,7 +63,7 @@ const BASE: Respuestas = {
   plan: () => '```json\n{"subpreguntas": ["¿Cuándo entró en vigor la ley?"]}\n```',
   extraer: () => AFIRMACIONES,
   redactar: () => 'La ley está en vigor desde 2025 [1]. Los proveedores deben publicar precios [2]. Lo exige la ley desde su entrada en vigor [1, 2]. El plazo oficial es de seis meses [3], aunque el Gobierno habla de un año [4]. Esto lo dice el número inventado [9].',
-  contradicciones: () => '{"contradicciones": [{"a": 3, "b": 4, "porque": "una dice seis meses y otra un año"}, {"a": 1, "b": 1, "porque": "consigo misma"}, {"a": 1, "b": 99, "porque": "no existe"}]}',
+  contradicciones: () => '{"contradicciones": [{"a": 3, "b": 4, "porque": "una dice seis meses y otra un año"}, {"a": 1, "b": 1, "porque": "consigo misma"}, {"a": 1, "b": 3, "porque": "misma página"}, {"a": 1, "b": 99, "porque": "no existe"}]}',
 }
 let reloj = 1_000
 const ahora = () => (reloj += 10)
