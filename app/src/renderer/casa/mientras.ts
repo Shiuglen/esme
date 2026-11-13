@@ -20,7 +20,7 @@ export type Acabada = { id: string; titulo: string; prueba: PruebaFila; cuando: 
 export type Vuelta = {
   /** Cuánto estuviste fuera, contando solo los ratos en que pasó algo. */
   fuera: number
-  /** Lo que acabó sin ti, lo último primero. */
+  /** Lo que acabó sin ti: delante lo que acabó con su prueba fallando y luego lo último. */
   acabaron: Acabada[]
   /** Lo que empezó a necesitarte sin ti: pide permiso, falló o se cortó a medias. */
   teNecesitan: { id: string; titulo: string; motivo: Motivo }[]
@@ -34,6 +34,12 @@ export type Vuelta = {
 }
 /** Lo que el fondo hizo al arrancar (main/fondo/servicio.ts → EstadoFondo['alVolver']): cuándo y qué retomó. */
 export type Arranque = { cuando: number; retomadas: readonly { id: string }[] }
+
+/** Del estado del fondo, lo que cuenta aquí; `mismoArranque` evita repintar si no cambió. */
+export const arranqueDe = (e: { alVolver: { cuando: number; retomadas: readonly { id: string }[] } | null }): Arranque | null =>
+  e.alVolver ? { cuando: e.alVolver.cuando, retomadas: e.alVolver.retomadas } : null
+export const mismoArranque = (a: Arranque | null, b: Arranque | null): boolean =>
+  a === b || (!!a && !!b && a.cuando === b.cuando && a.retomadas.length === b.retomadas.length)
 
 const cuantas = (n: number): string => (n === 1 ? 'una' : String(n))
 const mayuscula = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
@@ -72,7 +78,8 @@ export function vueltaDe(tareas: readonly TareaTaller[], tramos: readonly Tramo[
   const acabaron: Acabada[] = tuyas
     .filter((t) => t.estado === 'lista' && entre(t.fin))
     .map((t) => ({ id: t.id, titulo: t.titulo, prueba: pruebaFila(t), cuando: t.fin!, ia: { id: proveedorDe(t.motor, t.modelo, t.motorNombre).id, nombre: nombreIA(t) } }))
-    .sort((a, b) => b.cuando - a.cuando)
+    // delante lo que falla (es lo que pide tus ojos) y luego lo último
+    .sort((a, b) => Number(b.prueba === 'falla') - Number(a.prueba === 'falla') || b.cuando - a.cuando)
   const motivoDe = (t: TareaTaller): Motivo | null =>
     t.estado === 'esperando' ? (entre(t.actividadMs) ? 'permiso' : null)
     : t.estado === 'error' ? (entre(t.fin) ? 'fallo' : null)
@@ -92,6 +99,15 @@ export function vueltaDe(tareas: readonly TareaTaller[], tramos: readonly Tramo[
 /** Lo que pasó entre `desde` (cuando dejaste la ventana) y `ahora` (cuando volviste). null si no hay nada que contar. */
 export function mientrasNoEstabas(tareas: readonly TareaTaller[], desde: number, ahora: number, arranque?: Arranque | null): Vuelta | null {
   return !desde || ahora - desde < AUSENCIA_QUE_SE_CUENTA_MS ? null : vueltaDe(tareas, [{ desde, hasta: ahora }], arranque)
+}
+
+const DIA = 86_400_000
+const medianoche = (ts: number): number => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime() }
+/** Cuándo acabó algo, visto al volver: «15:10», «ayer, 18:40», «el 11, 9:05». */
+export function horaDicha(ts: number, ahora: number): string {
+  const d = new Date(ts), h = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+  const dias = Math.round((medianoche(ahora) - medianoche(ts)) / DIA)
+  return dias <= 0 ? h : dias === 1 ? `ayer, ${h}` : `el ${d.getDate()}, ${h}`
 }
 
 // Cuándo estuviste. Estar es tener la ventana a la vista y con el foco (lo mismo que decide si hace falta avisarte:
