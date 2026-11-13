@@ -1,4 +1,4 @@
-// Cuándo hace el equipo un encargo: ahora, esta noche, mañana o cada día. Convierte lo que eliges en la regla de la
+// Cuándo hace el equipo un encargo: ahora, esta noche, mañana, cada día o cada cierto tiempo. Convierte lo que eliges en la regla de la
 // agenda (main/taller/agenda.ts) y la regla en una frase que se lee como la dirías tú.
 import type { Cuando } from '../../main/taller/agenda'
 
@@ -18,7 +18,16 @@ export function cuandoDe(o: OpcionCuando, ahora: number): Cuando | null {
 const reloj = (h: number, m: number) => `${h}:${String(m).padStart(2, '0')}`
 const DIAS = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados']
 
+function fraseCada(minutos: number): string {
+  if (minutos === 7 * 1440) return 'Cada semana'
+  if (minutos % 1440 === 0 && minutos > 1440) return `Cada ${minutos / 1440} días`
+  if (minutos === 60) return 'Cada hora'
+  if (minutos % 60 === 0) return `Cada ${minutos / 60} horas`
+  return `Cada ${minutos} minutos`
+}
+
 export function fraseCuando(c: Cuando, ahora = Date.now()): string {
+  if (c.tipo === 'cada') return fraseCada(c.minutos)
   if (c.tipo === 'una') {
     const d = new Date(c.ms), hora = reloj(d.getHours(), d.getMinutes())
     if (c.ms >= a(ahora, 0, 0) && c.ms < a(ahora, 1, 0)) return `Hoy a las ${hora}`

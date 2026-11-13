@@ -29,3 +29,14 @@ describe('la regla dicha en una frase', () => {
     expect(fraseCuando({ tipo: 'una', ms: new Date(2026, 9, 17, 23, 15).getTime() }, SAB_2230)).toBe('Hoy a las 23:15')
   })
 })
+
+describe('cada cierto tiempo, dicho como lo dirías', () => {
+  it('minutos, horas, días y la semana', () => {
+    expect(fraseCuando({ tipo: 'cada', minutos: 15 })).toBe('Cada 15 minutos')
+    expect(fraseCuando({ tipo: 'cada', minutos: 60 })).toBe('Cada hora')
+    expect(fraseCuando({ tipo: 'cada', minutos: 180 })).toBe('Cada 3 horas')
+    expect(fraseCuando({ tipo: 'cada', minutos: 1440 })).toBe('Cada 24 horas')
+    expect(fraseCuando({ tipo: 'cada', minutos: 2880 })).toBe('Cada 2 días')
+    expect(fraseCuando({ tipo: 'cada', minutos: 10_080 })).toBe('Cada semana')
+  })
+})

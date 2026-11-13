@@ -3,7 +3,7 @@
 // 1) una tarea que estaba trabajando cuando Esme «se cayó» queda cortada y, sin su IA, te espera con el motivo;
 // 2) con algo programado, Esme se apunta a arrancar con el ordenador (~/.config/autostart/esme.desktop, --segundo-plano);
 // 3) cerrar la ventana con algo programado: la ventana se va de verdad y Esme sigue viva; abrirla otra vez la trae;
-// 4) al salir deja su marca de cierre (lo cortado así no cuenta como caída);
+// 4) al salir deja su marca de cierre (lo cortado así no cuenta como caída); lo programado que no puede empezar lo dice;
 // 5) abierta con --segundo-plano: viva y sin ventana.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,7 +29,9 @@ const ahora = Date.now()
 writeFileSync(join(datos, 'taller', 'tareas.json'), JSON.stringify([{ id: 'abc12345', titulo: 'Arreglar el login', texto: 'Arreglar el login', motor: 'no-instalado', motorNombre: 'Fantasma',
   carpeta: null, estado: 'trabajando', copia: null, inicio: ahora - 120_000, turnos: 0, herramientas: 0, cambios: null, uso: { entrada: 0, salida: 0, pensamiento: 0 }, permiso: null,
   actividad: new Array(40).fill(0), actividadMs: ahora - 60_000, opciones: [], modelo: null, esquema: 1 }]))
-writeFileSync(join(datos, 'taller', 'agenda.json'), JSON.stringify([{ id: 'p-00000001', motor: 'no-instalado', carpeta: null, texto: 'Resumen del día', cuando: { tipo: 'diaria', hora: 7, minuto: 0 }, activo: true, creado: ahora }]))
+writeFileSync(join(datos, 'taller', 'agenda.json'), JSON.stringify([{ id: 'p-00000001', motor: 'no-instalado', carpeta: null, texto: 'Resumen del día', cuando: { tipo: 'diaria', hora: 7, minuto: 0 }, activo: true, creado: ahora },
+  // y otra cada 15 minutos, atrasada, con una IA que no existe: no puede empezar y tiene que decirlo (una vez)
+  { id: 'p-00000002', motor: 'no-instalado', carpeta: null, texto: 'Mira el correo', cuando: { tipo: 'cada', minutos: 15 }, activo: true, creado: ahora - 3600_000 }]))
 
 const lanzar = async (extra = []) => {
   const puerto = await puertoLibre()
@@ -54,7 +56,7 @@ try {
   comprueba(!!pag, 'la ventana abre')
   const e0 = await evaluar(pag.webSocketDebuggerUrl, 'window.daimon.fondo.estado()')
   comprueba(e0?.preferencias?.retomar === 'si' && e0?.preferencias?.conElOrdenador === 'auto', `preferencias de siempre (${JSON.stringify(e0?.preferencias)})`)
-  comprueba(e0?.pendiente?.programados === 1, `cuenta lo programado (${JSON.stringify(e0?.pendiente)})`)
+  comprueba(e0?.pendiente?.programados === 2, `cuenta lo programado (${JSON.stringify(e0?.pendiente)})`)
   let e1 = null
   for (let i = 0; i < 60 && !(e1?.alVolver); i++) { await espera(500); e1 = await evaluar(pag.webSocketDebuggerUrl, 'window.daimon.fondo.estado()').catch(() => null) }
   const espera0 = e1?.alVolver?.esperan?.[0]
@@ -64,6 +66,10 @@ try {
   comprueba(tareas[0]?.cortada?.por === 'caida' && tareas[0]?.cortada?.caidas === 1, `guardada como caída (${JSON.stringify(tareas[0]?.cortada)})`)
   const entrada = join(casa, '.config', 'autostart', 'esme.desktop')
   comprueba(existsSync(entrada) && /Exec=.* --segundo-plano/.test(readFileSync(entrada, 'utf8')), `se apunta a arrancar con el ordenador (${existsSync(entrada) ? readFileSync(entrada, 'utf8').split('\n').find((l) => l.startsWith('Exec=')) : 'sin entrada'})`)
+  // lo programado atrasado sale a los 15 s de abrir; sin su IA no puede empezar y queda dicho por qué
+  let cada = null
+  for (let i = 0; i < 60 && !cada?.fallo; i++) { await espera(500); cada = (await evaluar(pag.webSocketDebuggerUrl, 'window.daimon.taller.agenda()').catch(() => []))?.find?.((p) => p.id === 'p-00000002') }
+  comprueba(/no está en este ordenador/.test(cada?.fallo?.motivo ?? '') && cada?.activo === true && typeof cada?.ultima === 'number', `lo programado que no pudo empezar lo dice (${JSON.stringify(cada?.fallo)})`)
   // cerrar la ventana con algo programado: la ventana se va, Esme sigue
   await evaluar(pag.webSocketDebuggerUrl, 'window.close()').catch(() => {})
   await espera(3000)

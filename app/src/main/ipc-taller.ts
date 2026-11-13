@@ -52,7 +52,7 @@ import { carpetaValida } from './taller/carpeta'
 import { DONDE_CLAVES, SIN_MOTOR_TALLER } from './donde-claves'
 import { registroDeLaPrueba } from './ipc-prueba'
 import { planDe } from './ipc-conexiones'
-import { guardarAgenda, leerAgenda, nuevoIdProgramado, proximaVez, tocan, validarProgramado, type Programado } from './taller/agenda'
+import { guardarAgenda, lanzarProgramadas, leerAgenda, nuevoIdProgramado, proximaVez, seRepite, validarProgramado, type Programado } from './taller/agenda'
 
 export type MotorTaller = { id: string; nombre: string; instalado: boolean; cumplimiento: Cumplimiento; login: string; nota: string; via?: 'local' | 'registro' | 'propio'; instalacion?: string | null; credencia?: string | null }
 
@@ -68,6 +68,7 @@ export const tallerParaProyectos = { taller: () => taller, elegirMotor: (id: str
 let relojAgenda: NodeJS.Timeout | null = null
 let agenda: Programado[] = []
 let alLanzarProgramado: (p: Programado, tarea: string) => void = () => {}
+let alFallarProgramado: (p: Programado, motivo: string) => void = () => {}
 let alCambiarProgramadas: () => void = () => {}
 let revisarProgramadas: (() => Promise<void>) | null = null
 /** Lo que tu equipo tiene pendiente (para decidir si Esme se queda junto al reloj al cerrar la ventana). */
@@ -78,6 +79,8 @@ export function pendienteTaller() {
 /** Tareas que un reinicio dejaría a medias: las que trabajan y las que esperan tu permiso con su motor abierto. */
 export const tareasVivas = () => taller?.lista().filter((x) => x.estado === 'trabajando' || x.estado === 'preparando' || x.estado === 'esperando').length ?? 0
 export const alLanzar = (fn: (p: Programado, tarea: string) => void) => { alLanzarProgramado = fn }
+/** Lo programado que no pudo empezar (sin IA con sitio, sin la carpeta…): se avisa una vez, con su motivo. */
+export const alNoEmpezar = (fn: (p: Programado, motivo: string) => void) => { alFallarProgramado = fn }
 /** Cada vez que cambia lo programado (para que Esme sepa si tiene algo que hacer al encender el ordenador). */
 export const alCambiarAgenda = (fn: () => void) => { alCambiarProgramadas = fn }
 /** Mirar ya lo que toca (al despertar el ordenador: lo que venció mientras dormía no espera al siguiente minuto). */
@@ -177,9 +180,9 @@ export const copiaDeTarea = (id: string) => taller?.lista().find((x) => x.id ===
 export const estadoDeTarea = (id: string) => taller?.lista().find((x) => x.id === id)?.estado ?? null
 export async function programarDesdeChat(p: { texto: string; cuando: unknown; agente?: string }) {
   if (!programarInterno) return { ok: false as const, error: 'Las tareas programadas aún se están cargando.' }
-  const motor = p.agente ?? await agentePreferido()
-  if (!motor) return { ok: false as const, error: SIN_MOTOR_TALLER }
-  return programarInterno({ motor, carpeta: null, texto: p.texto, cuando: p.cuando })
+  // sin IA elegida, la elige Esme al lanzarse (la que tenga sitio entonces); que haya alguna se mira ya
+  if (!p.agente && !(await agentePreferido())) return { ok: false as const, error: SIN_MOTOR_TALLER }
+  return programarInterno({ motor: p.agente ?? null, carpeta: null, texto: p.texto, cuando: p.cuando })
 }
 const vistas = new Map<string, Servidor>()
 const cerrarVista = (id: string) => { vistas.get(id)?.cerrar(); vistas.delete(id) }
@@ -268,7 +271,7 @@ export async function planear(p: { texto: string; carpeta: string | null; motor?
   if (!id) return { error: SIN_MOTOR_TALLER }
   const elegido = p.elegidoPorTi ?? (p.motor !== undefined && p.motor !== auto)
   const m = (await motoresTaller()).find((x) => x.id === id)
-  if (!m) return { error: 'Agente no válido.' }
+  if (!m) return { error: `La IA «${id}» no está en este ordenador: elige otra.` }
   if (!m.instalado) return { error: `«${m.nombre}» no está instalado en este equipo.` }
   const [opciones, comprobar, resultados] = await Promise.all([
     opcionesDe(id, o), p.carpeta ? comoComprobar(p.carpeta).catch(() => null) : Promise.resolve(null), o.resultados ? Promise.resolve(o.resultados) : t.resultados()])
@@ -482,7 +485,7 @@ async function elegirMotorSinEntrada(id: unknown): Promise<MotorElegido | { erro
   // con las credenciales del llavero si el motor las pide y el llavero las tiene.
   const registro = await cargarRegistro(app.getPath('userData')).catch(() => [])
   const r = registro.find((x) => x.id === id)
-  if (!r) return { error: 'Agente no válido.' }
+  if (!r) return { error: `La IA «${id}» no está en este ordenador: elige otra.` }
   const globales = await globalesConMemo().catch(() => new Map())
   const lanzable = await lanzarRegistro(r, globales)
   if ('error' in lanzable) return { error: `«${r.nombre}»: ${lanzable.error}` }
@@ -890,16 +893,12 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   agenda = leerAgenda(ficheroAgenda)
   const conProxima = () => agenda.map((p) => ({ ...p, proxima: proximaVez(p, Date.now()) }))
   const guardar = () => { guardarAgenda(ficheroAgenda, agenda); emitir('taller:agenda', conProxima()); alCambiarProgramadas() }
+  // Como un encargo tuyo: la IA elegida o, sin ella, la que tenga sitio al lanzarse; con su esfuerzo y su plan.
+  const enMarcha = (id: string) => { const e = t.lista().find((x) => x.id === id)?.estado; return e === 'trabajando' || e === 'preparando' || e === 'esperando' }
   const revisarAgenda = async () => {
-    const ahora = Date.now(), toca = tocan(agenda, ahora)
-    for (const p of toca) {
-      p.ultima = ahora
-      if (p.cuando.tipo === 'una') p.activo = false
-      const motor = await elegirMotor(p.motor)
-      if ('error' in motor) { console.error('[agenda] no lancé', p.id, motor.error); continue }
-      try { const nueva = t.crear({ motor, carpeta: p.carpeta, texto: p.texto }); alLanzarProgramado(p, nueva.id) } catch (e) { console.error('[agenda] no lancé', p.id, mensaje(e)) }
-    }
-    if (toca.length) guardar()
+    const cambiadas = await lanzarProgramadas(agenda, Date.now(), { enMarcha, alLanzar: (p, id) => alLanzarProgramado(p, id), alFallar: (p, motivo) => alFallarProgramado(p, motivo),
+      encargar: (p) => encargarDesdeChat(p.texto, p.motor ?? undefined, undefined, p.carpeta, p.esfuerzo ? { esfuerzo: p.esfuerzo } : {}) })
+    if (cambiadas) guardar()
   }
   revisarProgramadas = revisarAgenda
   relojAgenda = setInterval(() => { void revisarAgenda() }, 60_000)
@@ -916,7 +915,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:pausarProgramado', (_e, id: unknown, activo: unknown) => {
     const p = agenda.find((x) => x.id === id)
     if (!p || typeof activo !== 'boolean') return entrada
-    p.activo = activo; if (activo && p.cuando.tipo === 'diaria') p.ultima = Date.now(); guardar(); return { ok: true }
+    // al reanudar una que se repite, cuenta desde ahora: lo perdido en pausa no sale de golpe
+    p.activo = activo; if (activo && seRepite(p.cuando)) p.ultima = Date.now(); guardar(); return { ok: true }
   })
   ipcMain.handle('taller:quitarProgramado', (_e, id: unknown) => {
     const antes = agenda.length; agenda = agenda.filter((x) => x.id !== id)
