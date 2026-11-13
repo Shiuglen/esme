@@ -35,18 +35,20 @@ describe('el proveedor de OAuth de cada herramienta', () => {
 })
 
 describe('esperar la vuelta del navegador', () => {
+  // Puertos fijos por debajo de 32768: los de arriba los reparte el sistema a quien pide «el puerto 0»,
+  // y otra prueba que abre su servidor a la vez puede llevarse justo el nuestro (EADDRINUSE).
   it('recibe el código en la dirección local y contesta con una página amable', async () => {
-    const espera = esperarCodigo(33499, 5000)
+    const espera = esperarCodigo(23499, 5000)
     await new Promise((r) => setTimeout(r, 50))
-    const r = await fetch('http://127.0.0.1:33499/callback?code=abc&state=s1')
+    const r = await fetch('http://127.0.0.1:23499/callback?code=abc&state=s1')
     expect(r.status).toBe(200); expect(await r.text()).toMatch(/Esme/)
     expect(await espera).toEqual({ code: 'abc', state: 's1' })
   })
   it('si el servicio devuelve un error o nadie vuelve a tiempo, se dice', async () => {
-    const espera = esperarCodigo(33498, 5000)
+    const espera = esperarCodigo(23498, 5000)
     await new Promise((r) => setTimeout(r, 50))
-    void fetch('http://127.0.0.1:33498/callback?error=access_denied').catch(() => {})
+    void fetch('http://127.0.0.1:23498/callback?error=access_denied').catch(() => {})
     await expect(espera).rejects.toThrow(/access_denied/)
-    await expect(esperarCodigo(33497, 50)).rejects.toThrow(/tiempo/)
+    await expect(esperarCodigo(23497, 50)).rejects.toThrow(/tiempo/)
   })
 })
