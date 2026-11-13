@@ -22,6 +22,7 @@ import { TiendaPlantillas } from './TiendaPlantillas'
 import { MorphingModal } from '../ui/motion/morphing-modal'
 import { PuntoVista } from '../marca/PuntoVista'
 import { seccionesTienda, seccionTiendaVisible, useLaboratorio, type SeccionTienda } from '../v1/funciones-lab'
+import { vocablo } from '../lib/vocabulario'
 
 const PUNTO: Record<Familia, string> = { rojo: '#ef4444', naranja: '#f97316', amarillo: '#eab308', verde: '#22c55e', cian: '#06b6d4', azul: '#3b82f6', violeta: '#8b5cf6', rosa: '#ec4899', gris: '#9ca3af' }
 const leerColeccion = (): string[] => { try { return JSON.parse(localStorage.getItem('esme:coleccion') ?? '[]') } catch { return [] } }
@@ -73,9 +74,9 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1180px] gap-6 px-10 pt-10 pb-28">
         <header className="grid gap-2">
-          <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">La Tienda</p>
-          <h1 className="m-0 font-display text-[40px] leading-none font-light tracking-[-0.04em] text-texto">{lab ? 'Vísteme y hazme más' : 'Hazme más'}</h1>
-          <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">{lab ? 'Pieles para cambiarme por fuera, manos' : 'Manos'} nuevas para hacer más cosas y skills para que yo y tus agentes trabajemos como expertos. Pruébalo todo antes de quedártelo; nada actúa sin tu permiso.</p>
+          <p className="m-0 text-[11.5px] tracking-[0.18em] text-texto-3 uppercase">{vocablo('extensiones')}</p>
+          <h1 className="m-0 font-display text-[40px] leading-none font-light tracking-[-0.04em] text-texto">{lab ? 'Cambia el aspecto y suma capacidades' : 'Suma capacidades'}</h1>
+          <p className="m-0 max-w-[66ch] text-[15px] leading-6 text-texto-2">{lab ? 'Diseños para cambiar el aspecto, conectores' : 'Conectores'} para hacer más cosas y skills para que Esme y tus agentes trabajen como expertos. Pruébalo todo antes de quedártelo; nada actúa sin tu permiso.</p>
         </header>
         <div role="tablist" aria-label="Qué buscas" className="flex w-fit gap-1 rounded-full border border-linea p-1 text-[14px]">
           {seccionesTienda(lab).map(({ id, nombre }) => (
@@ -100,7 +101,7 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex h-10 w-[320px] max-w-full items-center gap-2 rounded-full border border-linea px-3.5 focus-within:border-foco">
             <Search className="size-4 shrink-0 text-texto-3" strokeWidth={1.75} />
-            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Busca: neón, calma, editorial, verde…" aria-label="Buscar en la Tienda"
+            <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Busca: neón, calma, editorial, verde…" aria-label="Buscar en Extensiones"
               className="min-w-0 flex-1 bg-transparent text-[14px] text-texto outline-none placeholder:text-texto-3" />
             {texto && <button type="button" onClick={() => setTexto('')} aria-label="Quitar la búsqueda" className="grid size-5 shrink-0 place-items-center rounded-full text-texto-3 transition-colors hover:text-texto"><X className="size-3.5" strokeWidth={1.75} /></button>}
           </label>
@@ -165,7 +166,7 @@ export function Tienda({ tema, pieles, onTaller }: { tema: Tema; pieles: Pieles;
 
       {/* El detalle de una piel, en grande: qué trae, con sus colores de verdad. El modal de beUI (morphing) lo abre
           desde la miniatura y devuelve el foco al cerrarse. */}
-      <MorphingModal viewId={detalle?.id ?? null} onClose={() => setDetalle(null)} placement="center" ariaLabel="Detalle de la piel">
+      <MorphingModal viewId={detalle?.id ?? null} onClose={() => setDetalle(null)} placement="center" ariaLabel="Detalle del diseño">
         {detalle && <DetallePiel i={detalle} tema={tema} onProbar={() => { setDetalle(null); probar(detalle) }} onVestir={() => { setDetalle(null); pieles.vestir(detalle.piel); toast.success(`Llevas «${detalle.piel.nombre}»`) }} />}
       </MorphingModal>
     </div>

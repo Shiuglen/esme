@@ -11,6 +11,7 @@ import { PIEZAS, type Hueco, type Piezas } from '../tinta/piezas'
 import { Aparato } from '../taller/Aparato'
 import { guardarInterfaz, leerInterfaz, pedirIr, type Interfaz } from '../v1/interfaz'
 import { useLaboratorio, verSelectorInterfaz } from '../v1/funciones-lab'
+import { guardarIdioma, useIdioma, type Idioma } from '../lib/vocabulario'
 import { TintaVista } from '../marca/PuntoVista'
 import { AlPulsar, BordeTrabajo, Saludo } from '../tinta/PiezasVivas'
 import { probarSonido } from '../tinta/sonido'
@@ -78,10 +79,10 @@ function TusPieles({ pieles, tema }: { pieles: Pieles; tema: Tema }) {
   return (
     <section className="grid gap-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="m-0 text-[15px] font-medium text-texto">Tus pieles</h2>
+        <h2 className="m-0 text-[15px] font-medium text-texto">Tus diseños</h2>
         <span className="text-[12px] text-texto-3">{vistas.length} en tu colección</span>
       </div>
-      <div role="list" aria-label="Tus pieles" className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+      <div role="list" aria-label="Tus diseños" className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
         {vistas.map((p) => {
           const piel = p.piel as Piel
           const m = muestra(piel, tema)
@@ -183,13 +184,13 @@ function Compartir({ piel, onVestir }: { piel: Piel; onVestir(p: Piel): void }) 
   const copiar = async () => { await navigator.clipboard.writeText(pielACodigo(piel)); toast.success(`Código de «${piel.nombre}» copiado: compártelo con quien quieras`) }
   const vestir = () => { const r = codigoAPiel(codigo); if (!r.ok) { setError(r.motivo); return } onVestir(r.piel); setCodigo(''); setError(null); toast.success(`Llevas «${r.piel.nombre}». Ctrl+Z en Apariencia para deshacer.`) }
   return (
-    <section aria-label="Compartir pieles" className="grid gap-2 rounded-4 border border-linea p-4">
+    <section aria-label="Compartir diseños" className="grid gap-2 rounded-4 border border-linea p-4">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-medium text-texto">Comparte tu diseño o viste el de otra persona</span>
-        <button type="button" onClick={() => void copiar()} className="ml-auto rounded-3 border border-linea px-3 py-1.5 text-[13px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">Copiar el código de mi piel</button>
+        <button type="button" onClick={() => void copiar()} className="ml-auto rounded-3 border border-linea px-3 py-1.5 text-[13px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">Copiar el código de mi diseño</button>
       </div>
       <div className="flex gap-2">
-        <input value={codigo} onChange={(e) => { setCodigo(e.target.value); setError(null) }} placeholder="Pega aquí un código ESME-PIEL-…" spellCheck={false}
+        <input value={codigo} onChange={(e) => { setCodigo(e.target.value); setError(null) }} placeholder="Pega aquí el código de un diseño (ESME-PIEL-…)" spellCheck={false}
           className="h-9 min-w-0 flex-1 rounded-3 border border-linea bg-s1 px-3 font-mono text-[12.5px] text-texto outline-none placeholder:text-texto-3 focus:border-foco" />
         <button type="button" disabled={!codigo.trim()} onClick={vestir} className="rounded-3 bg-acento px-4 text-[13px] font-medium text-sobre-acento disabled:opacity-40">Vestirla</button>
       </div>
@@ -229,7 +230,7 @@ function Pidesela({ pieles }: { pieles: Pieles }) {
     <section aria-label="Pídesela a Esme" className="grid gap-3 rounded-4 border border-linea bg-s1 p-4">
       <form onSubmit={(e) => { e.preventDefault(); void pedir(peticion) }} className="flex items-center gap-2">
         <Sparkles className="size-4 shrink-0 text-acento" strokeWidth={1.75} aria-hidden />
-        <input value={peticion} onChange={(e) => setPeticion(e.target.value)} disabled={!!fase} aria-label="Describe la piel que quieres"
+        <input value={peticion} onChange={(e) => setPeticion(e.target.value)} disabled={!!fase} aria-label="Describe el diseño que quieres"
           placeholder="Pídesela a Esme: «como Linear», «más cálida», «terminal retro»…"
           className="h-9 min-w-0 flex-1 bg-transparent text-[14.5px] text-texto outline-none placeholder:text-texto-3" />
         <button type="submit" disabled={!peticion.trim() || !!fase} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-acento px-3.5 text-[13px] font-medium text-sobre-acento disabled:opacity-40">
@@ -258,6 +259,7 @@ function Pidesela({ pieles }: { pieles: Pieles }) {
 export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tema): void; pieles: Pieles }) {
   const p = pieles.actual
   const lab = useLaboratorio()
+  const idioma = useIdioma()
   useEffect(() => { for (const id of Object.keys(LETRAS) as LetraId[]) void cargarLetra(id) }, [])   // para ver cada letra en su muestra
   const cambia = (cambio: Partial<Piel>, ensayo = false) => {
     const nueva: Piel = { ...p, ...cambio, nombre: PIELES_CASA.some((c) => c.nombre === p.nombre) ? `${p.nombre} a tu manera` : p.nombre }
@@ -289,26 +291,28 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
         <div className="flex items-center gap-2">
           {/* la interfaz (v1): Oficio, donde la plantilla monta el puesto, o la clásica de siempre */}
           {/* la clásica y el taller de la plantilla viven tras «Funciones de laboratorio» (9-nov); quien ya está en la clásica conserva la vuelta */}
-          {verSelectorInterfaz(lab, leerInterfaz()) && <Segmentado<Interfaz> etiqueta="Interfaz" valor={leerInterfaz()} onCambio={guardarInterfaz} opciones={[['oficio', 'Oficio'], ['clasica', 'Clásica']]} />}
+          {verSelectorInterfaz(lab, leerInterfaz()) && <Segmentado<Interfaz> etiqueta="Interfaz" valor={leerInterfaz()} onCambio={guardarInterfaz} opciones={[['oficio', 'Espacios'], ['clasica', 'Clásica']]} />}
           {lab && leerInterfaz() === 'oficio' && (
-            <button type="button" onClick={() => { guardarInterfaz('oficio'); pedirIr('__plantilla') }} className="justify-self-start text-sm text-acento underline underline-offset-4">El taller de tu plantilla…</button>
+            <button type="button" onClick={() => { guardarInterfaz('oficio'); pedirIr('__plantilla') }} className="justify-self-start text-sm text-acento underline underline-offset-4">Personalizar este espacio…</button>
           )}
           <Segmentado<Tema> etiqueta="Día o noche" valor={tema} onCambio={onTema} opciones={[['noche', 'Noche'], ['dia', 'Día']]} />
-          <button type="button" onClick={pieles.deshacer} disabled={!pieles.puedeDeshacer} title="Deshacer el último cambio de piel"
+          {/* el inglés cubre por ahora el glosario (la barra, las pestañas, los estados y los botones): se prueba en el laboratorio antes de ofrecerlo */}
+          {lab && <Segmentado<Idioma> etiqueta="Idioma: por ahora solo la barra, las pestañas, los estados y los botones" valor={idioma} onCambio={guardarIdioma} opciones={[['es', 'Español'], ['en', 'English']]} />}
+          <button type="button" onClick={pieles.deshacer} disabled={!pieles.puedeDeshacer} title="Deshacer el último cambio de diseño"
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea px-3 text-[12.5px] text-texto-2 hover:text-texto disabled:opacity-35"><Undo2 className="size-3.5" />Deshacer</button>
           <button type="button" onClick={pieles.rehacer} disabled={!pieles.puedeRehacer} title="Rehacer"
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea px-3 text-[12.5px] text-texto-2 hover:text-texto disabled:opacity-35"><Redo2 className="size-3.5" />Rehacer</button>
-          <button type="button" onClick={() => pieles.vestir(PIEL_BASE)} disabled={igual(p, PIEL_BASE)} title="Volver a la piel de casa (también con Ctrl+Mayús+0, desde cualquier sitio)"
+          <button type="button" onClick={() => pieles.vestir(PIEL_BASE)} disabled={igual(p, PIEL_BASE)} title="Volver al diseño de casa (también con Ctrl+Mayús+0, desde cualquier sitio)"
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-linea px-3 text-[12.5px] text-texto-2 hover:text-texto disabled:opacity-35"><RotateCcw className="size-3.5" />Restablecer</button>
         </div>
       </div>
-      <p className="m-0 max-w-[62ch] text-sm leading-6 text-texto-2">Esme no tiene un diseño: tiene pieles. Vístela con una de casa o cámbiale cada capa; todo se ve al momento y cualquier cambio se puede deshacer. Si algo deja de leerse bien, te lo digo antes de que te canse la vista.</p>
+      <p className="m-0 max-w-[62ch] text-sm leading-6 text-texto-2">Elige uno de los diseños de casa o cambia cada capa a tu gusto: todo se ve al momento y cualquier cambio se puede deshacer. Si algo deja de leerse bien, Esme te avisa antes de que te canse la vista.</p>
 
       <Pidesela pieles={pieles} />
 
       <TusPieles pieles={pieles} tema={tema} />
 
-      <div role="list" aria-label="Pieles de casa" className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+      <div role="list" aria-label="Diseños de casa" className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
         {PIELES_CASA.map((c) => <div role="listitem" key={c.nombre}><Tarjeta p={c} tema={tema} puesta={p.nombre === c.nombre && igual(p, c)} onVestir={() => pieles.vestir(c)} /></div>)}
       </div>
 
@@ -316,7 +320,7 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
 
       {avisos.length > 0 && (
         <div role="alert" className="grid gap-1 rounded-3 border border-atencion/40 bg-atencion-velo px-4 py-3 text-[13px] text-texto">
-          <span className="font-medium text-atencion">Esto no se lee bien con esta piel:</span>
+          <span className="font-medium text-atencion">Esto no se lee bien con este diseño:</span>
           {avisos.map((a) => <span key={a} className="text-texto-2">{a}</span>)}
         </div>
       )}
@@ -377,7 +381,7 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
       </Capa>
 
       <Capa titulo="Escena">
-        <p className="m-0 text-xs text-texto-3">Un fondo vivo detrás de toda Esme, teñido con tu piel. Toca uno y míralo detrás de esta hoja.</p>
+        <p className="m-0 text-xs text-texto-3">Un fondo vivo detrás de toda Esme, teñido con tu diseño. Toca uno y míralo detrás de esta hoja.</p>
         {/* Cada escena es una miniatura con su nombre DEBAJO: el rótulo encima tapaba la imagen y
             convertía el muro de fondos en un muro de pegatinas ilegibles. */}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(152px,1fr))] gap-x-3 gap-y-4" role="radiogroup" aria-label="Escena">
@@ -397,7 +401,7 @@ export function Apariencia({ tema, onTema, pieles }: { tema: Tema; onTema(t: Tem
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-3">
           <label className="grid gap-1.5 text-xs text-texto-2">Presencia de Esme<Segmentado etiqueta="Presencia de Esme" valor={p.presencia} onCambio={(presencia) => cambia({ presencia })} opciones={[['orbe', 'Esfera de luz'], ['orbe-voz', 'Orbe de voz'], ['cara', 'Cara'], ['ninguna', 'Ninguna']]} /></label>
-          <label className="grid gap-1.5 text-xs text-texto-2">Portada<Segmentado etiqueta="Portada" valor={p.portada} onCambio={(portada) => cambia({ portada })} opciones={[['mando', 'Centro de mando'], ['mente', 'Tu mente']]} /></label>
+          <label className="grid gap-1.5 text-xs text-texto-2">Portada<Segmentado etiqueta="Portada" valor={p.portada} onCambio={(portada) => cambia({ portada })} opciones={[['mando', 'Centro de mando'], ['mente', 'Tu memoria']]} /></label>
         </div>
       </Capa>
 

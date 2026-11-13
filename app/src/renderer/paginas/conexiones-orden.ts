@@ -96,7 +96,7 @@ export function fraseDe(c: Conexion, ahora: number, zona: string | undefined, si
   }
   if (c.estado === 'entrar') return 'Tu sesión se cerró o caducó. Entra otra vez con tu cuenta; Esme no la ve ni la guarda.'
   if (c.estado === 'rechazada') return 'Su proveedor la rechazó o no se puede leer en este equipo.'
-  if (c.estado === 'sin-comprobar') return c.via === 'clave' ? 'Guardada, sin comprobar todavía: lo sabrás en el primer uso.' : 'Su programa está en tu equipo, pero aún no lo he visto trabajar con tu sesión.'
+  if (c.estado === 'sin-comprobar') return c.via === 'clave' ? 'Guardada, sin comprobar todavía: lo sabrás en el primer uso.' : 'Su programa está en tu ordenador, pero aún no lo he visto trabajar con tu sesión.'
   if (c.via === 'clave') return claveDicha(c.lectura) ?? 'Su proveedor la aceptó. Se paga por uso y está guardada en el llavero de tu sistema.'
   if (c.lectura?.extra === 'gastando') {
     const acabada = c.lectura.ventanas.filter((v) => (v.agotada || (v.usado ?? 0) >= 100) && v.renueva && v.renueva > ahora).sort((a, b) => b.renueva! - a.renueva!)[0]

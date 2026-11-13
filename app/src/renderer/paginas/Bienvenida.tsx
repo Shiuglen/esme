@@ -10,7 +10,7 @@ import { useMuelle } from '../tinta/movimiento'
 import { InvitacionCuenta } from './InvitacionCuenta'
 
 export const PRIMEROS_PASES: { texto: string; pista: string }[] = [
-  { texto: '¿Qué sabes de mí? Cuéntame lo que recuerdo y dímelo.', pista: 'la mente se abre' },
+  { texto: '¿Qué sabes de mí? Cuéntame lo que recuerdo y dímelo.', pista: 'tu memoria se abre' },
   { texto: 'Busca en internet cómo se hace una firma criptográfica en Rust y resume lo importante.', pista: 'las manos: busca y lee' },
   { texto: 'Encárgale a mi equipo que añada un modo oscuro a la página de ajustes, con sus pruebas.', pista: 'el equipo trabaja en una copia' },
 ]
@@ -21,8 +21,8 @@ export function Bienvenida({ onProbar }: { onProbar(texto: string): void }) {
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={muelle}
       className="grid gap-3">
       <p className="m-0 max-w-[46ch] text-[15.5px] leading-[1.55] text-texto-2">
-        Soy <span className="text-texto">Esme</span>. Vivo en tu equipo: recuerdo lo que me cuentas, actúo por ti
-        (busco, leo, encargo) y mi equipo trabaja mientras tú haces otra cosa.
+        Soy <span className="text-texto">Esme</span>. Vivo en tu ordenador: recuerdo lo que me cuentas, actúo por ti
+        (busco, leo, empiezo tareas) y tus agentes trabajan mientras tú haces otra cosa.
       </p>
       <div className="grid gap-1.5">
         {PRIMEROS_PASES.map((p) => (

@@ -14,11 +14,15 @@ import { PIELES_TIENDA } from '../tinta/pieles-tienda'
 import { AJUSTES, SECCIONES, type SeccionId } from './secciones'
 import { coincide, tareasQueCoinciden } from './paleta-buscar'
 import { CommandPalette, type CommandItem } from '../ui/motion/command-palette'
+import { nombreIA } from '../lib/nombre-ia'
+import { ESTADOS } from '../taller/vista'
+import type { TareaTaller } from '../lib/bridge'
+import { vocablo } from '../lib/vocabulario'
 
 const leer = (): string[] => { try { return JSON.parse(localStorage.getItem('esme:recientes') ?? '[]') as string[] } catch { return [] } }
 const guardar = (v: string[]) => { try { localStorage.setItem('esme:recientes', JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
 
-type TareaPaleta = { id: string; titulo: string; texto: string; inicio: number; estado: string; motorNombre: string }
+type TareaPaleta = { id: string; titulo: string; texto: string; inicio: number; estado: TareaTaller['estado']; motor: string; modelo?: string | null; motorNombre: string }
 
 export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, brain = null, tareas = [], onTarea, onRecuerdo, onVestir, onEncargar }: {
   abierta: boolean; onCerrar(): void; onIr(id: SeccionId): void; onPreguntar(q: string): void; onTema(): void
@@ -42,7 +46,7 @@ export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, 
 
   const q = texto.trim()
   const susTareas = q ? tareasQueCoinciden(q, tareas, 4) : []
-  const pieles = q ? PIELES_TIENDA.filter((p) => coincide(q, `${p.piel.nombre} ${p.descripcion} ${p.etiquetas.join(' ')} piel diseño`)).slice(0, 4) : []
+  const pieles = q ? PIELES_TIENDA.filter((p) => coincide(q, `${p.piel.nombre} ${p.descripcion} ${p.etiquetas.join(' ')} diseño tema aspecto`)).slice(0, 4) : []
 
   const preguntar = (pregunta: string) => {
     const n = [pregunta, ...recientes.filter((r) => r !== pregunta)].slice(0, 6)
@@ -62,7 +66,7 @@ export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, 
       })
       if (onEncargar) {
         out.push({
-          id: 'encargar', group: 'Esme', label: `Encargar al equipo «${q}»`, icon: Hammer,
+          id: 'encargar', group: 'Esme', label: `Empezar una tarea: «${q}»`, icon: Hammer,
           hint: 'trabaja en una copia aislada',
           keywords: ['encargar', 'equipo', 'agente', 'tarea'], onSelect: () => { onEncargar(q); onCerrar() },
         })
@@ -79,7 +83,7 @@ export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, 
 
     for (const m of recuerdos) {
       out.push({
-        id: `recuerdo-${m.id}`, group: 'En tu mente', label: sinMarkdown(m.text), icon: Brain,
+        id: `recuerdo-${m.id}`, group: 'En tu memoria', label: sinMarkdown(m.text), icon: Brain,
         hint: haceCuanto(Date.parse(m.ts), Date.now()), keywords: ['memoria', 'recuerdo', 'mente'],
         onSelect: () => { onRecuerdo?.(m.id); onCerrar() },
       })
@@ -87,8 +91,8 @@ export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, 
 
     for (const t of susTareas) {
       out.push({
-        id: `tarea-${t.id}`, group: 'Taller', label: t.titulo, icon: SquareTerminal,
-        hint: `${t.motorNombre} · ${t.estado}`, keywords: ['tarea', 'taller', 'agente'],
+        id: `tarea-${t.id}`, group: vocablo('tareas'), label: t.titulo, icon: SquareTerminal,
+        hint: `${nombreIA(t)} · ${ESTADOS[t.estado].texto}`, keywords: ['tarea', 'taller', 'agente'],
         onSelect: () => { onTarea?.(t.id); onCerrar() },
       })
     }
@@ -96,7 +100,7 @@ export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, 
     if (onVestir) {
       for (const p of pieles) {
         out.push({
-          id: `piel-${p.id}`, group: 'Pieles', label: `Vestir «${p.piel.nombre}»`, icon: Palette,
+          id: `piel-${p.id}`, group: vocablo('disenos'), label: `Usar «${p.piel.nombre}»`, icon: Palette,
           hint: p.descripcion, keywords: ['piel', 'diseño', 'vestir', ...p.etiquetas],
           onSelect: () => { onVestir(p.piel); onCerrar() },
         })
@@ -117,7 +121,7 @@ export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, 
     })
     if (onVestir) {
       out.push({
-        id: 'vestir-casa', group: 'Apariencia', label: 'Volver a la piel de casa', icon: Undo2,
+        id: 'vestir-casa', group: 'Apariencia', label: 'Volver al diseño de casa', icon: Undo2,
         keywords: ['casa', 'reset', 'volver'], onSelect: () => { onVestir(PIEL_BASE); onCerrar() },
       })
     }
@@ -132,7 +136,7 @@ export function Paleta({ abierta, onCerrar, onIr, lugares, onPreguntar, onTema, 
       onQueryChange={setTexto}
       disableShortcut
       items={items}
-      placeholder="Busca en tu mente, pregunta, encarga o ve a cualquier sitio…"
+      placeholder="Busca en tu memoria, pregunta, empieza una tarea o ve a cualquier sitio…"
       emptyMessage="Nada con eso. Prueba con otra palabra."
     />
   )

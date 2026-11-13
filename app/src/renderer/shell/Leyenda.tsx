@@ -35,7 +35,7 @@ export function Leyenda({ actual, recogida: recogidaPedida, estado, notas, onIr,
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center pb-4">
         <Dock size={40} className="pointer-events-auto border border-linea bg-s1/70 shadow-flotante backdrop-blur-2xl">
-          <DockItem active={actual === 'inicio'} onClick={() => ir('inicio')} aria-label="Tu mente (Esc)"
+          <DockItem active={actual === 'inicio'} onClick={() => ir('inicio')} aria-label="Inicio (Esc)"
             className="text-texto-2 transition-colors hover:text-texto data-[active=true]:text-texto">
             <PuntoVista px={22} estado={estado === 'pensando' || estado === 'recordando' ? 'pensando' : 'reposo'} titulo="Esme" className="text-acento" />
           </DockItem>
@@ -62,10 +62,10 @@ export function Leyenda({ actual, recogida: recogidaPedida, estado, notas, onIr,
         modo === 'riel' && 'top-3 bottom-3 left-3 w-[52px]',
         muelle && 'bottom-3 left-1/2 -translate-x-1/2')}>
     <nav aria-label="Lugares de Esme" className={cn('flex h-full', muelle ? 'flex-row items-center' : 'flex-col')}>
-      <button type="button" data-lugar="inicio" onClick={(e) => ir('inicio', e)} title="Tu mente (Esc)"
+      <button type="button" data-lugar="inicio" onClick={(e) => ir('inicio', e)} title="Inicio (Esc)"
         className={cn('flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-s2/60', muelle ? 'border-r border-linea' : 'border-b border-linea', actual === 'inicio' && 'bg-s2/40')}>
         <PuntoVista px={26} estado={estado === 'pensando' || estado === 'recordando' ? 'pensando' : 'reposo'} titulo="Esme" className="text-acento" />
-        {!recogida && <span className="truncate text-[15px] italic" style={{ fontFamily: ROTULO }}>Tu mente</span>}
+        {!recogida && <span className="truncate text-[15px] italic" style={{ fontFamily: ROTULO }}>Inicio</span>}
       </button>
       <ul className={cn('m-0 list-none gap-0.5 p-1.5', muelle ? 'flex' : 'grid')}>
         {LUGARES.map(({ id, nombre, Icono, atajo }) => {

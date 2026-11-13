@@ -93,7 +93,7 @@ describe('el editor de la receta (pintado de verdad)', () => {
     expect(html).toContain('readme-instalacion')
     expect(html).toContain('Actualiza el readme con la instalación nueva.')
     expect(html).toContain('Qué hay que mirar primero.')
-    expect(html).toContain('Instalar la receta')
+    expect(html).toContain('Instalar la skill')
     // y avisa si el nombre no puede ser una carpeta
     const malo = renderToStaticMarkup(React.createElement(EditorSkill, { r: { ...r, borrador: { ...r.borrador!, nombre: 'con espacio' } }, onCerrar: () => {} }))
     expect(malo).toContain('Sólo letras, números, guiones y puntos')

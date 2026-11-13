@@ -2,7 +2,7 @@
 // tarea (donde se pregunta) y en Ajustes › Sistema.
 import type { EstadoRegistro } from '../lib/bridge'
 
-export const QUE_APUNTA = 'Cuándo abres Esme y cuándo lanzas, aplicas o deshaces una tarea, cuándo salta el relevo y cuándo algo falla.'
+export const QUE_APUNTA = 'Cuándo abres Esme y cuándo lanzas, aplicas o deshaces una tarea, cuándo Esme pasa la tarea a otra IA y cuándo algo falla.'
 export const QUE_NO_APUNTA = 'Nunca lo que escribes, tus ficheros, sus rutas ni el texto de un error.'
 export const ADONDE_VA = 'No sale de este ordenador: si quieres, abres la carpeta y se lo mandas a operador.'
 

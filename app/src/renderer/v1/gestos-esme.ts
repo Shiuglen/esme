@@ -17,34 +17,38 @@ export function recienTerminadas(antes: TareaTaller[], ahora: TareaTaller[]): Ta
 
 const n = (k: number, uno: string, varios: string) => `${k} ${k === 1 ? uno : varios}`
 type Cuentas = { teNecesita: number; enMarcha: number; terminada?: string }
-const FRASES: Record<Gesto, ((c: Cuentas) => string)[]> = {
-  quieta: [
-    () => 'Pide algo, o escribe / para una orden',
-    () => 'Todo en calma. Escribe, o / para una orden',
-    () => 'Nada a medias. ¿Qué toca? (o / para una orden)',
-  ],
-  respira: [
-    (c) => `Trabajo en ${n(c.enMarcha, 'cosa', 'cosas')}. Tú sigue con lo tuyo.`,
-    (c) => `${n(c.enMarcha, 'cosa', 'cosas')} en marcha. Puedes pedir otra.`,
-    (c) => `Con ${n(c.enMarcha, 'cosa', 'cosas')} entre manos. Cabe una más.`,
-    (c) => `${c.enMarcha === 1 ? 'Una tarea' : `${c.enMarcha} tareas`} en el Taller. Sin prisa, sin pausa.`,
-  ],
-  asoma: [
-    (c) => `Psst: ${c.teNecesita} ${c.teNecesita === 1 ? 'cosa espera' : 'cosas esperan'} tu sí.`,
-    (c) => `Hay ${n(c.teNecesita, 'decisión', 'decisiones')} con tu nombre en Inicio.`,
-    (c) => `${c.teNecesita === 1 ? 'Una tarea no sigue' : `${c.teNecesita} tareas no siguen`} sin ti. Están en Inicio.`,
-  ],
-  celebra: [
-    (c) => `Hecho: «${c.terminada}».`,
-    (c) => `«${c.terminada}» está lista para que la mires.`,
-    (c) => `Terminado «${c.terminada}». Ni una gota de tinta fuera.`,
-  ],
+type Frase = (c: Cuentas) => string
+// Las sobrias dicen lo que pasa; las de humor esperan a que la persona conozca a Esme (una semana desde el primer uso, 9-nov):
+// a quien llega, un «Psst» o una «gota de tinta» le suenan a broma interna de un producto que aún no entiende.
+const FRASES: Record<Gesto, { sobrias: Frase[]; humor: Frase[] }> = {
+  quieta: {
+    sobrias: [() => 'Pide algo, o escribe / para una orden', () => 'Todo en calma. Escribe, o / para una orden'],
+    humor: [() => 'Nada a medias. ¿Qué toca? (o / para una orden)'],
+  },
+  respira: {
+    sobrias: [(c) => `Trabajo en ${n(c.enMarcha, 'cosa', 'cosas')}. Tú sigue con lo tuyo.`, (c) => `${n(c.enMarcha, 'cosa', 'cosas')} en marcha. Puedes pedir otra.`],
+    humor: [(c) => `Con ${n(c.enMarcha, 'cosa', 'cosas')} entre manos. Cabe una más.`, (c) => `${c.enMarcha === 1 ? 'Una tarea' : `${c.enMarcha} tareas`} en marcha. Sin prisa, sin pausa.`],
+  },
+  asoma: {
+    sobrias: [(c) => `Hay ${n(c.teNecesita, 'decisión', 'decisiones')} esperándote.`, (c) => `${c.teNecesita === 1 ? 'Una tarea no sigue' : `${c.teNecesita} tareas no siguen`} sin ti.`],
+    humor: [(c) => `Psst: ${c.teNecesita} ${c.teNecesita === 1 ? 'cosa espera' : 'cosas esperan'} tu sí.`],
+  },
+  celebra: {
+    sobrias: [(c) => `Hecho: «${c.terminada}».`, (c) => `«${c.terminada}» está lista para que la mires.`],
+    humor: [(c) => `Terminado «${c.terminada}». Ni una gota de tinta fuera.`],
+  },
 }
-/** La frase del momento. La semilla la elige (la hora, el número de tareas): lo mismo da siempre lo mismo. */
 // respira también mientras piensa en la conversación, sin nada en el Taller: entonces no hay cosas que contar
-const PENSANDO = ['Dándole vueltas a lo tuyo.', 'Pensando. Tú sigue con lo tuyo.']
-export const fraseDe = (g: Gesto, c: Cuentas, semilla: number) => {
+const PENSANDO = { sobrias: [() => 'Pensando. Tú sigue con lo tuyo.'], humor: [() => 'Dándole vueltas a lo tuyo.'] }
+
+const SEMANA = 7 * 24 * 3600 * 1000
+/** ¿Ya conoce a Esme? Una semana desde la primera vez que la abrió. */
+export const conoceAEsme = (primerUso: number, ahora: number) => ahora - primerUso >= SEMANA
+
+/** La frase del momento. La semilla la elige (la hora, el número de tareas): lo mismo da siempre lo mismo. Con `confianza`, entra el humor. */
+export const fraseDe = (g: Gesto, c: Cuentas, semilla: number, confianza = false) => {
   const i = Math.abs(Math.trunc(semilla))
-  if (g === 'respira' && c.enMarcha === 0) return PENSANDO[i % PENSANDO.length]
-  const l = FRASES[g]; return l[i % l.length](c)
+  const grupo = g === 'respira' && c.enMarcha === 0 ? PENSANDO : FRASES[g]
+  const l: Frase[] = confianza ? [...grupo.sobrias, ...grupo.humor] : grupo.sobrias
+  return l[i % l.length](c)
 }

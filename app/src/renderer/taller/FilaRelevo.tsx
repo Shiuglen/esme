@@ -9,7 +9,7 @@ import { ArrowLeftRight, ChevronsUp, MessageSquarePlus } from 'lucide-react'
 import { useState } from 'react'
 
 const BOTON = {
-  conversacion: { apagar: 'No relevar esta tarea', encender: 'Volver al relevo automático', valor: 'nunca' },
+  conversacion: { apagar: 'No relevar esta tarea', encender: 'Volver al cambio de conversación automático', valor: 'nunca' },
   proveedor: { apagar: 'No cambiar más de proveedor', encender: 'Volver al cambio automático', valor: 'fijo' },
   escalera: { apagar: 'Quedarme con este modelo', encender: 'Volver al modelo automático', valor: 'fija' },
 } as const

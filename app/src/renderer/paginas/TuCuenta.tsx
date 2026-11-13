@@ -101,7 +101,7 @@ export function TarjetaCuenta({ cuenta, abierto, onEntrar, onCodigo }: { cuenta:
         <button type="button" onClick={onEntrar} className={cn(boton, 'inline-flex items-center gap-1.5')}>{f.boton} <ArrowUpRight className="size-4" strokeWidth={1.75} /></button>
         {f.sesiones && <button type="button" onClick={() => abrir('sesiones')} className={cn(enlace, 'inline-flex items-center gap-1.5')}><MonitorSmartphone className="size-3.5" strokeWidth={1.5} />Revisar tus dispositivos en la web</button>}
       </div>
-      {!cuenta.causa && <p className="m-0 text-xs text-texto-3">No hace falta para usar Esme: tu mente, tus motores y tu Taller siguen igual sin cuenta.</p>}
+      {!cuenta.causa && <p className="m-0 text-xs text-texto-3">No hace falta para usar Esme: tu memoria, tus IAs y tus tareas siguen igual sin cuenta.</p>}
       <SinLlavero v={cuenta} />
     </>
   )
@@ -382,7 +382,7 @@ function ContarAlgo() {
         <button type="button" disabled={!texto.trim() || enviando} onClick={enviar} className={boton}>{enviando ? 'Enviando…' : 'Enviar'}</button>
         <span className="text-xs text-texto-3 tabular-nums">{texto.length > MAXIMO * 0.8 ? `${texto.length.toLocaleString('es-ES')} / ${MAXIMO.toLocaleString('es-ES')}` : ''}</span>
       </div>
-      <p className="m-0 text-xs text-texto-3">Va con tu versión, tu edición y tu sistema. Nada de tu mente ni de tus ficheros.</p>
+      <p className="m-0 text-xs text-texto-3">Va con tu versión, tu edición y tu sistema. Nada de tu memoria ni de tus ficheros.</p>
     </section>
   )
 }

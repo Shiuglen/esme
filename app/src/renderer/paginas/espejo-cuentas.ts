@@ -32,7 +32,7 @@ export function cuentasDe(r: Cuentas): string[] {
     if (r.funciones !== undefined) out.push(`${n(r.funciones)} funciones`)
     if (r.desconocidos !== undefined) out.push(`${n(r.desconocidos)} cosas que no se pudo ver`)
   }
-  if (r.added !== undefined) out.push(`${n(r.added)} recuerdos en la mente`)
+  if (r.added !== undefined) out.push(`${n(r.added)} recuerdos en la memoria`)
   return out
 }
 
