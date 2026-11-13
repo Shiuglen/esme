@@ -22,8 +22,15 @@ const NO_ACABA = /(^|\s)(--watch(All)?|watch)(\s|=|$)/
 const METE = /\$\(|`/
 // una redirección a un fichero; `2>&1` ya se quitó y `2>/dev/null` no escribe nada tuyo
 const ESCRIBE = /(^|[^0-9&])>{1,2}/
-// un cd que se queda dentro de la copia: ni absoluto, ni hacia arriba, ni a casa
-const CD_DENTRO = /^cd\s+(?![/\\~])(?!.*(^|[/\\\s])\.\.([/\\]|$))[^\s;&|<>$`]+$/
+// un cd que se queda dentro de la copia: ni absoluto (tampoco `C:`), ni hacia arriba (`..` en cualquier tramo), ni a
+// casa, ni entre comillas (que el shell quita: `cd ".."` sube)
+const CD_DENTRO = /^cd\s+(?![/\\~]|[A-Za-z]:)(?!(.*[/\\])?\.\.([/\\]|$))[^\s;&|<>$`"']+$/
+// Lo que dice que la orden no pudo correr aquí, no que el cambio falle: si el motor hizo `cd app` en otra llamada, la
+// orden corre en la raíz de la copia y no encuentra lo suyo. Un «falló» falso haría subir la escalera y pagar de más.
+const NO_CORRE = [/Could not read package\.json|ENOENT[^\n]*package\.json/, /Missing script:/, /No test files found/, /No tests found/,
+  /no tests ran|collected 0 items/, /ERROR: (file or directory|module or package) not found/, /could not find `Cargo\.toml`/,
+  /No rule to make target|No targets specified and no makefile found/, /can't open file/]
+const COLA = 8_000   // lo último que dijo, solo para leer eso: no se guarda ni se enseña
 // una tubería de verdad: `|` suelta, no `||` ni `2>&1`
 const TUBERIA = /(^|[^|>&])\|(?!\|)/
 
@@ -41,8 +48,13 @@ export function ordenParaRecomprobar(ev: Comprobacion): string | null {
   if (m) orden = orden.slice(0, m.index + m[1].length)
   orden = orden.replace(/\s*2>&1/g, '').trim()
   if (!orden || NO_ACABA.test(orden) || ESCRIBE.test(orden)) return null
+  // De lo de delante solo los cd, que dicen dónde corre; si uno sale de la copia, correrla en otro sitio no diría nada.
   const delante: string[] = []
-  for (let j = i - 1; j >= 0 && (ts[j].sigue === '&&' || ts[j].sigue === ';') && CD_DENTRO.test(ts[j].texto); j--) delante.unshift(ts[j].texto)
+  for (let j = i - 1; j >= 0 && (ts[j].sigue === '&&' || ts[j].sigue === ';'); j--) {
+    if (!/^cd(\s|$)/.test(ts[j].texto)) continue
+    if (!CD_DENTRO.test(ts[j].texto)) return null
+    delante.unshift(ts[j].texto)
+  }
   return [...delante, orden].join(' && ')
 }
 
@@ -63,16 +75,20 @@ export function correrComprobacion(dir: string, orden: string, o: { env: Record<
     const fin = (r: Resultado) => { if (hecho) return; hecho = true; clearTimeout(reloj); o.senal?.removeEventListener('abort', parar); acabar({ ...r, ms: Date.now() - t0 }) }
     let hijo: ChildProcess
     try {
-      hijo = spawn(orden, { cwd: dir, env, shell: true, detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true })
+      hijo = spawn(orden, { cwd: dir, env, shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     } catch { acabar({ ok: null, motivo: 'no-corre', ms: 0 }); return }
     const parar = () => { matar(hijo); fin({ ok: null, motivo: 'parada' }) }
     const reloj = setTimeout(() => { matar(hijo); fin({ ok: null, motivo: 'tiempo' }) }, o.plazoMs ?? PLAZO_MS)
     if (o.senal?.aborted) { parar(); return }
     o.senal?.addEventListener('abort', parar, { once: true })
+    let cola = ''
+    const oir = (b: Buffer) => { cola = (cola + b.toString('utf8')).slice(-COLA) }
+    hijo.stdout?.on('data', oir); hijo.stderr?.on('data', oir)
     hijo.on('error', () => fin({ ok: null, motivo: 'no-corre' }))
     hijo.on('exit', (codigo) => {
       // 127 (sh) y 9009 (cmd): la orden no existe aquí. Eso no dice nada del cambio.
       if (codigo === null || codigo === 127 || (process.platform === 'win32' && codigo === 9009)) fin({ ok: null, motivo: 'no-corre' })
+      else if (codigo !== 0 && NO_CORRE.some((r) => r.test(cola))) fin({ ok: null, motivo: 'no-corre' })
       else fin({ ok: codigo === 0, ...(codigo ? { codigo } : {}) })
     })
   })

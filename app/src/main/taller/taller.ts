@@ -1175,6 +1175,7 @@ export class Taller {
     this.pararVigilante()
     for (const r of this.registros.values()) {
       if (r.temporizador) clearTimeout(r.temporizador)
+      r.comprobando?.abort()   // la comprobación de Esme corre en su propio grupo: sin esto, sobrevive a la app
       r.sesion?.cerrar()
     }
     this.escribirTareas()
