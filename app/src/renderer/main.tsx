@@ -9,6 +9,9 @@ import '@fontsource-variable/geist'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { recogerFallosDeLaVentana } from './lib/fallos-ventana'
 import './styles/esme.css'
 
+// lo que falle en la ventana desde aquí se cuenta en el informe de fallos (solo se envía si tú quieres)
+recogerFallosDeLaVentana()
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
