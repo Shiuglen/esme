@@ -100,7 +100,7 @@ function principal() {
     const claveP8 = join(temporal, 'AuthKey.p8')
     const f = firmaDe(process.env, sistema, claveP8)
     if (f.notarizar) writeFileSync(claveP8, process.env.APPLE_API_KEY_P8, { mode: 0o600 })
-    console.log(`[empaquetar] ${sistema}: firma ${f.modo}${f.notarizar ? ' y notarización' : ''}.`)
+    console.log(`[empaquetar] ${sistema}: ${f.modo === 'sin firma' ? 'sin firma del sistema' : `firma ${f.modo}`}${f.notarizar ? ' y notarización' : ''}.`)
     for (const a of f.avisos) console.log(`::warning::${a}`)
     // electron-builder con este mismo node y sin intérprete de órdenes por medio: el nombre del editor lleva comas y espacios
     const cli = createRequire(import.meta.url).resolve('electron-builder/cli.js')
