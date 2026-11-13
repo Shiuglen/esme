@@ -19,7 +19,8 @@ const CARGAS: Record<LetraId, () => Promise<unknown>> = {
   bodoni: () => import('@fontsource-variable/bodoni-moda'),
   mono: () => import('@fontsource-variable/jetbrains-mono'),
 }
-export const cargarLetra = (id: LetraId) => CARGAS[id]().catch(() => {})
+// si una letra no llega, la app sigue con la de respaldo, pero lo dice: antes el fallo se tragaba y Esme salía en Times sin aviso
+export const cargarLetra = (id: LetraId) => CARGAS[id]().catch((e: unknown) => console.warn(`[piel] la letra «${id}» no cargó; sigo con la de respaldo`, e))
 
 let puestas: string[] = []
 export function vestirApp(p: Piel, tema: 'noche' | 'dia') {

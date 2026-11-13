@@ -5,7 +5,7 @@
 // derecha, en las demás secciones, tu equipo con sus aparatos y lo que el oficio ya sabe. Los colores son los de la piel
 // puesta: el oficio cambia la estructura, la piel cambia el aspecto.
 import { ArrowUp, ChevronDown, FolderOpen, FolderPlus, SquarePen } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { conEquipo, seccionAlAbrir } from './ir-oficio'
 import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
@@ -114,7 +114,7 @@ export function OficioApp(p: PropsOficio) {
   }, [p.abierta])
   useEffect(() => { const f = () => { const ir = tomarIr(); if (ir && (ir !== '__plantilla' || p.onCapaPlantilla)) setSeccion(ir) }; addEventListener(EVENTO_INTERFAZ, f); return () => removeEventListener(EVENTO_INTERFAZ, f) }, [p.onCapaPlantilla])
   const asuntos = useMemo(() => asuntosDe(p.tareas, ahora), [p.tareas, ahora])
-  const cuenta = cuentaDe(asuntos)
+  const cuenta = useMemo(() => cuentaDe(asuntos), [asuntos])
   const oficioEf = componer(p.plantilla, p.capaPlantilla ?? {}).oficio
   const secciones = oficioEf.secciones
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
@@ -148,12 +148,20 @@ export function OficioApp(p: PropsOficio) {
     if (l) setSeccion(l.id)
   }
   const hayLienzo = secciones.some((s) => s.vista === 'esme.lienzo')
+  // la muesca no depende de la línea del streaming: recibe manejadores estables, que leen las props al día por una
+  // referencia, para que no se repinte con cada lote mientras un motor escribe
+  const ultimo = useRef(p); ultimo.current = p
+  const encargar = useCallback((t: string, e?: string[]) => ultimo.current.onEncargar(t, e), [])
+  const abrirPlantilla = useCallback(() => setSeccion('__plantilla'), [])
+  const lanzarAhora = useRef(lanzarConsejo); lanzarAhora.current = lanzarConsejo
+  const lanzarConsejoEstable = useCallback((pregunta: string) => { void lanzarAhora.current(pregunta) }, [])
   const arrancoConsejo = useRef(false)
   useEffect(() => { if (p.consejoInicial && p.onConsejo && !arrancoConsejo.current) { arrancoConsejo.current = true; void lanzarConsejo(p.consejoInicial) } }, [])
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
-      <Muesca {...p} cuenta={cuenta} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? () => setSeccion('__plantilla') : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejo : undefined} />
+      <Muesca plantilla={p.plantilla} plantillas={p.plantillas} capaPlantilla={p.capaPlantilla} caracter={p.caracter} tareas={p.tareas} vivo={p.vivo} carpeta={p.carpeta} onEncargar={encargar}
+        cuenta={cuenta} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined} />
       <div className={cn('grid min-h-0 max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]', conEquipo(seccion) ? 'grid-cols-[220px_minmax(0,1fr)_300px]' : 'grid-cols-[220px_minmax(0,1fr)]')}>
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea p-3 max-md:hidden">
           {/* Inicio es la caja: empezar una conversación nueva es volver a ella */}
@@ -253,7 +261,10 @@ export function OficioApp(p: PropsOficio) {
   )
 }
 
-function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: number }; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void }) {
+type PropsMuesca = Pick<PropsOficio, 'plantilla' | 'plantillas' | 'capaPlantilla' | 'caracter' | 'tareas' | 'vivo' | 'carpeta' | 'onEncargar'> & {
+  cuenta: { teNecesita: number; enMarcha: number }; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void
+}
+const Muesca = memo(function Muesca(p: PropsMuesca) {
   const [texto, setTexto] = useState('')
   const [menu, setMenu] = useState<'oficio' | 'ordenes' | 'carpeta' | null>(null)
   // una orden con campos abre su pequeño formulario debajo de la barra (los campos tienen tipo: texto, número o elección)
@@ -394,7 +405,7 @@ function Muesca(p: PropsOficio & { cuenta: { teNecesita: number; enMarcha: numbe
       {p.carpeta && p.conBarra && <PastillaCarpeta carpeta={p.carpeta} abierta={menu === 'carpeta'} onAbrir={(a) => setMenu(a ? 'carpeta' : null)} />}
     </header>
   )
-}
+})
 
 // Dónde trabajan las tareas que encargas desde aquí, siempre a la vista: tu carpeta (en una copia) o una carpeta nueva.
 function PastillaCarpeta({ carpeta, abierta, onAbrir }: { carpeta: CarpetaDeTrabajo; abierta: boolean; onAbrir(a: boolean): void }) {
@@ -452,7 +463,7 @@ function Lista({ asuntos, filtro, titulo, ahora, onAbrir }: { asuntos: TareaTall
 
 /** Tu equipo: con qué trabaja Esme (tu suscripción, tu cuenta o tus claves), lo ocupado en su estado más urgente y lo libre,
  *  cada uno con su aparato; y lo que sabe el oficio. Nunca el nombre de un CLI: Esme es el harness (operador, 9-nov). */
-function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; cargados: boolean; escritorio: boolean; car: CaracterOficio }) {
+const Equipo = memo(function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { plantilla: PlantillaCasa; tareas: TareaTaller[]; motores: MotorTaller[]; cargados: boolean; escritorio: boolean; car: CaracterOficio }) {
   const conTrabajo = Object.values(tareas.reduce<Record<string, { id: string; nombre: string; estado: string; titulo: string }>>((acc, t) => {
     const p = proveedorDe(t.motor, t.modelo, t.motorNombre), a = acc[p.id]
     if (!a || URGENCIA.indexOf(t.estado as never) < URGENCIA.indexOf(a.estado as never)) acc[p.id] = { id: p.id, nombre: p.nombre, estado: t.estado, titulo: t.titulo }
@@ -497,7 +508,7 @@ function Equipo({ plantilla, tareas, motores, cargados, escritorio, car }: { pla
       </>}
     </aside>
   )
-}
+})
 
 /** Las etiquetas de una tarea, como marcas pequeñas; sin etiquetas, nada. */
 export function Etiquetas({ lista }: { lista?: string[] }) {

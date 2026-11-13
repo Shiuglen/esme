@@ -10,6 +10,7 @@ import { cn } from '../lib/cn'
 import { haceCuanto } from '../paginas/diario'
 import { sinMarkdown } from '../lib/texto-plano'
 import { Pared } from '../components/Pared'
+import { TraerHistorial } from './TraerHistorial'
 import { explicarFallo } from './motor'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 
@@ -27,6 +28,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
   const [seguro, setSeguro] = useState(false)
   const [path, setPath] = useState('')
   const [msg, setMsg] = useState('')
+  const [vuelta, setVuelta] = useState(0)   // algo entró en la memoria: la lista se vuelve a pedir
   const buscando = !!q.trim()
   // el equipo, si estás en uno: compartir un recuerdo es un acto tuyo, recuerdo a recuerdo
   const [equipo, setEquipo] = useState<string | null>(null)
@@ -39,7 +41,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
     // sin texto, el cerebro devuelve lo más reciente
     const t = setTimeout(() => void props.brain!.search(q.trim(), buscando ? 25 : 30).then(setHits).catch(() => setHits([])), buscando ? 220 : 0)
     return () => clearTimeout(t)
-  }, [q, props.brain])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, props.brain, vuelta])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function olvidar(m: Memory) {
     if (!props.brain) return
@@ -108,6 +110,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
       </div>
 
       <div className="grid gap-1.5 border-t border-linea p-3">
+        {props.brain && <TraerHistorial onChanged={() => { setVuelta((v) => v + 1); props.onChanged() }} />}
         <div className="flex gap-2">
           <input value={path} onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void absorber() }} placeholder="Absorbe una carpeta: ~/notas"
             aria-label="Carpeta o fichero que absorber" className="h-9 min-w-0 flex-1 rounded-full border border-linea bg-s1/60 px-3.5 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-foco" />
