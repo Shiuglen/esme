@@ -9,6 +9,7 @@ import type { BrainInfo } from './brain-process'
 import { ClienteCerebro, mcpDeEsme } from './mente/cliente'
 import { leerConfig, guardarConfig } from './herramientas/config'
 import { Conocidas } from './herramientas/permisos'
+import { investigarDesdeChat, investigarViaja } from './investigar/ipc'
 import { herramientasPropias, type Manos, type Respuesta } from './herramientas/propias'
 import { herramientasConectadas } from './herramientas/ipc'
 import { buscarWeb, leerPagina } from './herramientas/web'
@@ -90,6 +91,8 @@ function manosPara(to: WebContents, req: ChatRequest, ac: AbortController, d: De
     },
     buscarWeb: (q) => buscarWeb(q, { brave: keys.get('brave'), searxng: cfg.searxng }),
     leerWeb: (u) => leerPagina(u),
+    // investigar comprobado: viaja solo si lo encendiste o si tu último mensaje pide investigar (la mochila justa)
+    ...(investigarViaja(texto([...req.messages].reverse().find((m) => m.role === 'user')?.content ?? '')) ? { investigar: investigarDesdeChat } : {}),
     // El Ojo: una mirada a la pantalla de ahora (el agente pregunta antes: lo pone el guardián).
     verPantalla: async () => {
       const o = await ojo.ver()

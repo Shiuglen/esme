@@ -78,6 +78,7 @@ export type ProgramadoVisto = Programado & { proxima: number | null }
 import type { Consumo, Presupuesto, RegistroUso } from '../../main/uso/registro'
 import type { UsoExterno as UsoExternoMain } from '../../main/uso/externo'
 import type { EstadoUso as EstadoUsoMain, ProveedorResumen as ProveedorResumenMain } from '../../main/uso/estado'
+import type { ApiInvestigar } from '../../main/investigar/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
 export type SkillInstalada = { id: string; nombre: string; agentes: string[]; enlaces: { ruta: string; estado: 'ok' | 'roto' | 'falta' }[] }
@@ -212,6 +213,7 @@ type ElectronApi = ApiFaro & {
   }
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
+  investigar: ApiInvestigar
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }
@@ -471,6 +473,18 @@ export const bridge = {
     ajustar: async (c: Partial<PreferenciasFondo>): Promise<ResultadoFondo> => (isElectron() ? window.daimon!.fondo.ajustar(c) : { ok: false, error: 'Solo en la app.' }),
     onCambio: (fn: (e: EstadoFondo) => void): (() => void) => (isElectron() ? window.daimon!.fondo.onCambio(fn) : () => {}),
   },
+  // Investigar comprobado: informes cuyas citas Esme buscó letra a letra en sus fuentes (fuera de la app, nada)
+  investigar: {
+    empezar: async (p: Parameters<ApiInvestigar['empezar']>[0]) => (isElectron() ? window.daimon!.investigar.empezar(p) : { ok: false as const, error: 'Solo en la app.' }),
+    estado: async (id: string) => (isElectron() ? window.daimon!.investigar.estado(id) : null),
+    lista: async () => (isElectron() ? window.daimon!.investigar.lista() : []),
+    parar: async (id: string) => (isElectron() ? window.daimon!.investigar.parar(id) : false),
+    recomprobar: async (id: string) => (isElectron() ? window.daimon!.investigar.recomprobar(id) : { ok: false as const, error: 'Solo en la app.' }),
+    preferencias: async () => (isElectron() ? window.daimon!.investigar.preferencias() : { enConversacion: false, enTareas: false }),
+    ajustar: async (c: Parameters<ApiInvestigar['ajustar']>[0]) => (isElectron() ? window.daimon!.investigar.ajustar(c) : { enConversacion: false, enTareas: false }),
+    onProgreso: (fn: Parameters<ApiInvestigar['onProgreso']>[0]) => (isElectron() ? window.daimon!.investigar.onProgreso(fn) : () => {}),
+    onFin: (fn: Parameters<ApiInvestigar['onFin']>[0]) => (isElectron() ? window.daimon!.investigar.onFin(fn) : () => {}),
+  } satisfies ApiInvestigar,
   presion: {
     ahora: async (): Promise<PresionVista> => (isElectron() ? window.daimon!.presion.ahora() : { ts: 0, procesos: [], totalMB: 0, libresMB: 0, swapUsadaMB: 0, swapLibreMB: 0, texto: '' }),
     parar: async (pid: number): Promise<ResultadoParar> => (isElectron() ? window.daimon!.presion.parar(pid) : { ok: false, error: 'Solo en la app.' }),
