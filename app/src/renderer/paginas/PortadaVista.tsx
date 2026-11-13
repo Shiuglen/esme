@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react'
 import type { TareaTaller } from '../lib/bridge'
 import type { Atlas } from '../lib/brain'
 import { cn } from '../lib/cn'
+import { avisoMente, MENTE } from '../lib/estado-mente'
 import { ROTULO } from '../memoria/pintar'
 import { Compositor } from '../shell/Compositor'
 import { esGrafito } from '../tinta/trazo'
@@ -35,7 +36,7 @@ export function Portada({ sitio = { izquierda: 240, abajo: 24, cabecera: 28 }, v
   // (no hay nada que resumir), sino una bienvenida y tres primeros pases que funcionan de verdad.
   const enBlanco = conectado && (recuerdos ?? 0) === 0 && !(atlas?.points.length ?? 0)
   const historia = useMemo(() => {
-    if (!conectado) return estadoMente === 'conectando' ? 'Despertando tu mente…' : 'No encuentro tu cerebro. Arráncalo y vuelvo a conectar sola.'
+    if (!conectado) return avisoMente(estadoMente === 'conectando' ? 'conectando' : 'apagado')
     const pts = atlas?.points ?? []
     const ultimo = pts.reduce((m, p) => Math.max(m, p.ts ? Date.parse(p.ts) || 0 : 0), 0) || undefined
     return historiaMente({ recuerdos: recuerdos ?? pts.length, temas: atlas?.clusters.length ?? 0, ultimo, grafito: pts.filter((p) => esGrafito(p.trust)).length }, Date.now())
@@ -90,7 +91,7 @@ export function Portada({ sitio = { izquierda: 240, abajo: 24, cabecera: 28 }, v
           {alDia && <AlDia key="al-dia" entradas={diario} onCerrar={() => setAlDia(false)} onIr={(ir) => { setAlDia(false); onIr?.(ir) }}
             onPreguntar={() => { setAlDia(false); onPreguntar('¿Qué me perdí hoy?') }} />}
         </AnimatePresence>
-        <Compositor onEnviar={onPreguntar} memoria={memoria} onMemoria={onMemoria} contexto={conectado ? [] : ['el cerebro está apagado']} autoFocus />
+        <Compositor onEnviar={onPreguntar} memoria={memoria} onMemoria={onMemoria} contexto={conectado ? [] : [MENTE.apagado.corto]} autoFocus />
         <motion.div {...entrada(5)} className="mt-2.5 flex flex-wrap justify-center gap-x-5 gap-y-1">
           {rituales.map((r) => (
             <button key={r} type="button" aria-expanded={r === rituales[0] ? alDia : undefined} onClick={() => (r === rituales[0] ? setAlDia((v) => !v) : onPreguntar(r))} style={{ fontFamily: ROTULO }}

@@ -25,8 +25,10 @@ import { useVersiones, VersionDeAgente } from './VersionAgente'
 import { dicho, etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 import { ClienteCerebro } from '../../main/mente/cliente'
 import { conexionGuardada, guardarConexion, olvidarConexion } from '../lib/mente-web'
+import { pestanaAjustesVisible, pestanasAjustes, useLaboratorio, type PestanaAjustes } from '../v1/funciones-lab'
+import { guardarLaboratorio } from '../v1/interfaz'
 
-type Pestana = 'motores' | 'presupuesto' | 'apariencia' | 'plan' | 'sistema' | 'espejo'
+type Pestana = PestanaAjustes
 type Vista = 'conectados' | 'claves' | 'suscripcion' | 'catalogo' | 'local'
 
 function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor: T; opciones: { id: T; texto: string }[]; onCambio(v: T): void; id: string }) {
@@ -323,6 +325,23 @@ function Presupuesto() {
 }
 
 // Qué hace Esme al cerrar su ventana: quedarse junto al reloj para que tu equipo siga trabajando, o cerrarse del todo.
+/** «Funciones de laboratorio»: lo que aún no sirve a quien llega, aparcado; nada se borra. Qué entra: v1/funciones-lab.ts. */
+function FuncionesDeLaboratorio() {
+  const lab = useLaboratorio()
+  return (
+    <section className="vidrio grid gap-3 rounded-4 border p-5" aria-label="Funciones de laboratorio">
+      <h3 className="m-0 text-sm font-semibold">Funciones de laboratorio</h3>
+      <p className="m-0 max-w-[620px] text-[13px] leading-5 text-texto-2">Lo que aún está a medias: los diseños, los deseos y los módulos de la Tienda, el Espejo, el taller de tu plantilla y la interfaz clásica. Apagado, no estorba; encendido, vuelve todo tal cual estaba.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" aria-pressed={lab} onClick={() => guardarLaboratorio(!lab)}
+          className={lab ? 'rounded-full bg-acento px-4 py-1.5 text-[13px] font-medium text-sobre-acento' : 'rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto'}>
+          {lab ? 'Apagar el laboratorio' : 'Encender el laboratorio'}
+        </button>
+      </div>
+    </section>
+  )
+}
+
 function Sistema() {
   const [v, setV] = useState<AlCerrar | null>(null)
   useEffect(() => { void bridge.ajustes.alCerrar().then(setV) }, [])
@@ -336,6 +355,7 @@ function Sistema() {
     <div className="grid gap-5">
     <RegistroPrueba />
     <Lanzador />
+    <FuncionesDeLaboratorio />
     <MenteCompartida />
     <section className="vidrio grid gap-3 rounded-4 border p-5">
       <h3 className="m-0 text-sm font-semibold">Al cerrar la ventana</h3>
@@ -484,7 +504,9 @@ function MenteDesdeElNavegador() {
 }
 
 export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTema(t: 'noche' | 'dia'): void; pieles: Pieles }) {
-  const [pestana, setPestana] = useState<Pestana>('motores')
+  const lab = useLaboratorio()
+  const [elegida, setPestana] = useState<Pestana>('motores')
+  const pestana = pestanaAjustesVisible(elegida, lab)
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[980px] gap-6 px-10 pt-10 pb-12">
@@ -492,7 +514,7 @@ export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTem
           <h1 className="m-0 font-display text-[32px] leading-[1.1] font-semibold tracking-[-0.03em]">Ajustes</h1>
           <p className="m-0 text-[15px] text-texto-2">Esme funciona con cualquier IA. Conecta las que quieras: por API, con tu suscripción o en tu ordenador.</p>
         </div>
-        <Segmentos<Pestana> id="pestana" valor={pestana} onCambio={setPestana} opciones={[{ id: 'motores', texto: 'Proveedores' }, { id: 'presupuesto', texto: 'Presupuesto' }, { id: 'apariencia', texto: 'Apariencia' }, { id: 'plan', texto: 'Tu plan' }, { id: 'sistema', texto: 'Sistema' }, { id: 'espejo', texto: 'Espejo' }]} />
+        <Segmentos<Pestana> id="pestana" valor={pestana} onCambio={setPestana} opciones={pestanasAjustes(lab)} />
         {pestana === 'motores' && <Motores />}
         {pestana === 'presupuesto' && <Presupuesto />}
         {pestana === 'apariencia' && <Apariencia tema={tema} onTema={onTema} pieles={pieles} />}
