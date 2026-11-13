@@ -183,7 +183,7 @@ export type Respuesta = { tipo: 'accion'; accion: Accion } | { tipo: 'mover'; pa
 /** Qué hace una tecla con la decisión de delante: J y K mueven, ↵ la principal (⇧↵ si es peligrosa), S siempre, N no y
  *  O (o →) la abre. Con ⌘, Ctrl o Alt no hace nada: esos atajos son de la app. */
 export function teclaDe(p: Pulsacion, d: Decision | undefined): Respuesta {
-  if (p.mod || !d) return null
+  if (p.mod || !d || !p.key) return null   // sin tecla: el autorrelleno del navegador manda pulsaciones así
   const k = p.key.length === 1 ? p.key.toLowerCase() : p.key
   if (k === 'j') return { tipo: 'mover', paso: 1 }
   if (k === 'k') return { tipo: 'mover', paso: -1 }
