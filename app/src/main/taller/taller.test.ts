@@ -11,7 +11,11 @@ import type { Cambios } from './copias'
 import type { Lectura } from '../conexiones/ventanas'
 import { cuentaComoFallo, noTermino } from './fallos'
 import { CIERRE_APRENDIZAJE } from './aprendizaje'
+import { CIERRE_COMPROBAR } from './escalera'
 import { planDeVuelo } from './plan-vuelo'
+import { abrirGenoma } from '../genoma/activo'
+import { GENOMA_BASE } from '../genoma/genoma'
+import type { Resultado } from './resultados'
 
 const FALSO = fileURLToPath(new URL('../motores/fixtures/agente-falso.mjs', import.meta.url))
 const motor: MotorElegido = { id: 'falso', nombre: 'Falso', comando: 'falso', args: ['acp'] }
@@ -743,6 +747,17 @@ describe('Taller', () => {
       await esperar(nueva.id, 'lista')
       expect(vistos[1]).toBe('Empieza algo')
       expect(NOTA_COPIA).toMatch(/node_modules/); expect(NOTA_COPIA).toMatch(/\.env/)
+    })
+
+    it('con una variante del genoma activa, la nota es la suya, y la valla de las credenciales sigue detrás', async () => {
+      const vistos: string[] = []
+      const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
+      const taller = crear(s.abrir, copiasCon({ destino: '/mis/notas' }).ops)
+      const otra = 'Trabajas en una copia de su carpeta: aquí no están sus dependencias ni sus .env, así que instálalas aquí si te hacen falta para probar.'
+      expect(taller.genoma.activar({ 'instrucciones.notaCopia': otra }, 'una nota más corta')).toMatchObject({ ok: true })
+      const tuya = taller.crear({ motor, carpeta: '/mis/notas', texto: 'Ordena esto' })
+      await esperar(tuya.id, 'lista')
+      expect(vistos[0]).toBe(`${otra} Si te falta una credencial, pídesela; no la busques fuera de la copia.\n\nOrdena esto`)
     })
 
     it('en una subcarpeta del repo, el motor arranca en la subcarpeta', async () => {
@@ -2069,6 +2084,18 @@ describe('Taller: el relevo por contexto', () => {
     expect((await t!.eventos(tarea.id)).some((e) => e.tipo === 'relevo-contexto')).toBe(false)
   })
 
+  it('con una variante del genoma que suelta antes, la mediana también se releva', async () => {
+    const s = conContexto(120_000)
+    const taller = crear(s.abrir)
+    expect(taller.genoma.activar({ 'relevoContexto.grande': 100_000 }, 'soltar antes').ok).toBe(true)
+    const tarea = taller.crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
+    await esperar(tarea.id, 'lista')
+    await t!.seguir(tarea.id, 'ahora en verde')
+    await turnos(tarea.id, 2)
+    expect(s.abrir).toHaveBeenCalledTimes(2)
+    expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'relevo-contexto')).toMatchObject({ por: 'grande', contexto: 120_000 })
+  })
+
   it('retomarla cuando la caché ya caducó la releva mucho antes, y lo dice con el tiempo que pasó', async () => {
     const s = conContexto(70_000)
     const tarea = crear(s.abrir).crear({ motor, carpeta: null, texto: 'Arregla el reloj' })
@@ -2701,6 +2728,70 @@ describe('Taller: la escalera de modelos', () => {
     expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))['agente:falso|haiku']).toMatchObject({ saltos: 1 })
   })
 
+  // El genoma (genoma/genoma.ts): la regla y lo que se le pide a la IA salen de la variante activa. De punta a punta: con
+  // el mismo historial, otra variante decide otro peldaño, y deshacerla devuelve la decisión de la base.
+  describe('con una variante del genoma activa, el Taller decide con ella', () => {
+    // Haiku pasó 1 de 8: media prudente 2/10 = 0,2, floja con la base (1/3); con un umbral de 0,15, no
+    const HISTORIAL = { 'agente:falso|haiku': { pasa: 1, falla: 7, saltos: 0 } }
+
+    it('otro umbral: empieza por el ligero que la base se saltaba; la tarea lleva la huella, y deshacer vuelve a la base', async () => {
+      await writeFile(join(dir, 'escalera.json'), JSON.stringify(HISTORIAL))
+      const s = conModelos(() => 'pasa')
+      const taller = crear(s.abrir, codigo(), conPruebas)
+      const cierre = 'Antes de acabar, corre las pruebas del proyecto y deja ver su salida entera.'
+      expect(taller.genoma.activar({ 'escalera.umbral': 0.15, 'instrucciones.cierreComprobar': cierre }, 'la de la noche').ok).toBe(true)
+      const tarea = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await esperar(tarea.id, 'lista')
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+      expect(s.recibidos[0].texto.endsWith(`\n\n${cierre} Si falla y no logras arreglarlo, dilo tal cual.`)).toBe(true)
+      expect(t!.lista().find((x) => x.id === tarea.id)!.genoma).toBe(taller.genoma.estado().huella)
+      // y el libro de resultados dice con qué variante trabajó
+      expect((await t!.resultados()).find((x) => x.tarea === tarea.id)!.genoma).toBe(taller.genoma.estado().huella)
+      // 2 de 9 (3/11 = 0,27): con la base sigue floja. Deshacer, y la siguiente decide como antes
+      expect(taller.genoma.deshacer().ok).toBe(true)
+      const otra = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el registro' })
+      await esperar(otra.id, 'lista')
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku', 'sonnet'])
+      // y lo que se le pide vuelve a ser lo de la base, no lo de la variante
+      expect(s.recibidos[1].texto.endsWith(CIERRE_COMPROBAR)).toBe(true)
+      expect(s.recibidos[1].texto).not.toContain('corre las pruebas del proyecto')
+      expect(t!.lista().find((x) => x.id === otra.id)!.genoma).toBeUndefined()
+    })
+
+    it('lo que recibe el de arriba al subir es lo de la variante, con la valla detrás', async () => {
+      const s = conModelos((m) => (m === 'haiku' ? 'falla' : 'pasa'))
+      const taller = crear(s.abrir, codigo(), conPruebas)
+      taller.genoma.activar({ 'instrucciones.pedidoDeSubida': 'Falló la comprobación{cita}. Busca la causa, arréglala y córrela otra vez entera.' }, 'más corto')
+      const tarea = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login que no guarda la sesión' })
+      await turnos(tarea.id, 2)
+      expect(s.recibidos[1].texto).toBe('Falló la comprobación («npm test»). Busca la causa, arréglala y córrela otra vez entera. '
+        + 'Si el fallo no viene de lo que se cambió en esta tarea, dilo y no lo tapes.')
+    })
+
+    it('la variante guardada en genoma.json manda desde que el Taller arranca; con el fichero roto, la base, y se dice', async () => {
+      await writeFile(join(dir, 'escalera.json'), JSON.stringify(HISTORIAL))
+      abrirGenoma({ ruta: join(dir, 'genoma.json') }).activar({ 'escalera.umbral': 0.15 }, 'la de la noche')
+      const s = conModelos(() => 'pasa')
+      const taller = crear(s.abrir, codigo(), conPruebas)
+      await taller.cargar()
+      expect(taller.genomaActivo().escalera.umbral).toBe(0.15)
+      const tarea = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await esperar(tarea.id, 'lista')
+      expect(s.recibidos.map((x) => x.modelo)).toEqual(['haiku'])
+      taller.cerrarTodo()
+
+      await writeFile(join(dir, 'genoma.json'), '{"v": 1, "activa": {')
+      const errores = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const otro = crear(conModelos(() => 'pasa').abrir, codigo(), conPruebas)
+        await otro.cargar()
+        expect(otro.genomaActivo()).toBe(GENOMA_BASE)
+        expect(errores.mock.calls.map((c) => String(c[0]))).toContainEqual(expect.stringMatching(/^\[taller\] genoma: El fichero del genoma no se pudo leer/))
+        expect((await stat(join(dir, 'genoma.json.roto'))).isFile()).toBe(true)
+      } finally { errores.mockRestore() }
+    })
+  })
+
   // Medido en el banco (resultados/2026-11-12-escalera.md): Opus cortó la salida con `| tail` en 9 de 9 tareas. Lo que el
   // recibo no sabe, Esme lo vuelve a correr ella misma en la copia (recomprobar.ts) y lee su código de salida.
   describe('Esme vuelve a correr la comprobación que el motor tapó', () => {
@@ -2845,6 +2936,195 @@ describe('el libro de resultados: lo que rindió cada tarea, aunque luego se des
   })
 })
 
+describe('tu juez: lo que decides ante cada resultado queda apuntado, con el resultado que tenías delante', () => {
+  // cada turno toca un fichero y corre npm test, que pasa o falla según el guion; 'colgada' no acaba nunca, 'niega' se niega
+  // (acaba en error, con su turno) y 'cae' se cae antes de acabar (sin turno)
+  const guion = (...turnos: ('pasa' | 'falla' | 'colgada' | 'niega' | 'cae')[]) => sesiones(async (o, _texto, n) => {
+    const toca = turnos[n] ?? 'pasa'
+    if (toca === 'colgada') return new Promise<string>(() => {})
+    if (toca === 'niega') return 'refusal'
+    if (toca === 'cae') throw new Error('se cayó')
+    o.alEvento({ tipo: 'herramienta', id: `e${n}`, clase: 'edit', rutas: ['src/a.ts'], estado: 'completed' })
+    o.alEvento({ tipo: 'herramienta', id: `p${n}`, clase: 'execute', titulo: 'npm test', orden: 'npm test', estado: 'in_progress' })
+    o.alEvento({ tipo: 'herramienta', id: `p${n}`, clase: 'execute', estado: toca === 'pasa' ? 'completed' : 'failed' })
+    o.alEvento({ tipo: 'texto', texto: 'Hecho.' })
+    return 'end_turn'
+  })
+  const lista = async (s: ReturnType<typeof sesiones>, o: { carpeta?: string | null; arena?: string; ops?: OperacionesCopia } = {}) => {
+    const tl = t ?? crear(s.abrir, o.ops ?? copiasFalsas().ops)
+    const tarea = tl.crear({ motor, carpeta: o.carpeta === undefined ? '/proyecto' : o.carpeta, texto: 'Arregla el login', ...(o.arena ? { arena: o.arena } : {}) })
+    await turnos(tarea.id, 1)
+    return tarea.id
+  }
+  const decisiones = (id: string) => t!.lista().find((x) => x.id === id)!.decisiones
+  const libro = async () => (await readFile(join(dir, 'resultados.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as Resultado)
+  const ultimaDe = async (id: string) => (await libro()).filter((r) => r.tarea === id).at(-1)!
+
+  it('aplicar es aceptar, con el recibo que tenías delante; deshacer también se apunta, y la última línea del libro las lleva todas', async () => {
+    const id = await lista(guion('falla'))
+    reloj = 2000
+    expect(await t!.aplicar(id)).toMatchObject({ ok: true })
+    const aceptar = { que: 'aceptar', cuando: 2000, turno: 1, ante: 'falla', ficheros: 1, modelo: null, modo: 'carpeta' }
+    expect(decisiones(id)).toEqual([aceptar])
+    reloj = 3000
+    expect(await t!.deshacer(id)).toEqual({ ok: true })
+    const deshacer = { que: 'deshacer', cuando: 3000, turno: 1, ante: 'falla', ficheros: 1, modelo: null }
+    expect(decisiones(id)).toEqual([aceptar, deshacer])
+    expect((await ultimaDe(id)).decisiones).toEqual([aceptar, deshacer])
+    expect((await t!.resultados())[0].decisiones).toEqual([aceptar, deshacer])
+  })
+
+  it('lo que no llegó a pasar no se apunta: aplicar que choca o deshacer sin nada aplicado', async () => {
+    const ops = copiasFalsas().ops
+    const id = await lista(guion('pasa'), { ops })
+    ;(ops.aplicar as any).mockResolvedValueOnce({ ok: false, ficheros: ['a.txt'], mensaje: 'x' })
+    expect(await t!.aplicar(id)).toMatchObject({ ok: false })
+    expect(await t!.deshacer(id)).toMatchObject({ ok: false })
+    expect(decisiones(id)).toBeUndefined()
+  })
+
+  it('guardar en su rama y exportar también son aceptar, cada uno con su modo', async () => {
+    const s = guion('pasa', 'pasa')
+    const enRama = await lista(s)
+    expect(await t!.guardarEnRama(enRama)).toMatchObject({ ok: true })
+    expect(decisiones(enRama)).toEqual([expect.objectContaining({ que: 'aceptar', ante: 'verificado', modo: 'rama' })])
+    const nueva = await lista(s, { carpeta: null })
+    expect(await t!.exportar(nueva, '/x')).toEqual({ ok: true })
+    expect(decisiones(nueva)).toEqual([expect.objectContaining({ que: 'aceptar', modo: 'exportada' })])
+    expect((await ultimaDe(nueva)).decisiones).toEqual(decisiones(nueva))
+  })
+
+  it('volver a escribir tras un resultado es corregirlo: se apunta con lo que escribiste, recortado y sin secretos, y el libro lo recibe ya', async () => {
+    const id = await lista(guion('falla', 'pasa'))
+    reloj = 5000
+    await t!.seguir(id, `no, usa la clave sk-abcdefghijklmnopqrstuvwxyz para el login ${'y más '.repeat(80)}`)
+    const [d] = decisiones(id)!
+    expect(d).toMatchObject({ que: 'corregir', cuando: 5000, turno: 1, ante: 'falla' })
+    expect(d.texto).toMatch(/^no, usa la clave sk-«oculto» para el login y más/)
+    expect(d.texto).not.toContain('sk-abc')
+    expect(Array.from(d.texto!).length).toBeLessThanOrEqual(300)
+    // el libro la recibe en el momento, en una línea con el resultado tal como estaba (no el del turno que empieza)
+    expect((await libro()).filter((r) => r.tarea === id).find((r) => r.decisiones)).toMatchObject({ estado: 'falla', turnos: 1, decisiones: [d] })
+    await turnos(id, 2)
+    expect((await ultimaDe(id)).decisiones).toEqual([d])
+    // con la tarea quieta, corregir es seguir: también se apunta, ahora ante el turno 2
+    await t!.corregir(id, 'otra cosa')
+    expect(decisiones(id)!.map((x) => [x.que, x.turno, x.ante, x.texto])).toEqual([['corregir', 1, 'falla', d.texto], ['corregir', 2, 'verificado', 'otra cosa']])
+  })
+
+  it('ante dice también si acabó en error; sin ningún turno acabado no hay resultado que juzgar', async () => {
+    const s = guion('niega', 'pasa', 'cae', 'pasa')
+    const tl = crear(s.abrir)
+    const negada = tl.crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await esperar(negada.id, 'error')
+    await tl.seguir(negada.id, 'hazlo')
+    expect(decisiones(negada.id)).toEqual([expect.objectContaining({ que: 'corregir', turno: 1, ante: 'error' })])
+    await turnos(negada.id, 2)
+    const caida = tl.crear({ motor, carpeta: '/proyecto', texto: 'y' })
+    await esperar(caida.id, 'error')
+    expect(tl.lista().find((x) => x.id === caida.id)!.turnos).toBe(0)
+    await tl.seguir(caida.id, 'otra vez')
+    await turnos(caida.id, 1)
+    expect(decisiones(caida.id)).toBeUndefined()
+  })
+
+  it('corregir mientras trabaja no se apunta: aún no hay resultado que juzgar', async () => {
+    const id = await lista(guion('pasa', 'colgada', 'colgada'))
+    await t!.seguir(id, 'añade un test')
+    await esperar(id, 'trabajando')
+    await t!.corregir(id, 'en caliente')
+    expect(decisiones(id)!.map((x) => x.que)).toEqual(['corregir'])
+    // y en el primer turno, tampoco
+    const otra = t!.crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await esperar(otra.id, 'trabajando')
+    await t!.corregir(otra.id, 'cuidado')
+    expect(decisiones(otra.id)).toBeUndefined()
+  })
+
+  it('volver a un turno anterior se apunta con el resultado de delante, y el libro lo recibe ya; si no se pudo volver, no', async () => {
+    const ops = copiasFalsas().ops
+    const id = await lista(guion('pasa'), { ops })
+    expect(await t!.deshacerTurno(id, 'abc1234')).toEqual({ ok: true })
+    expect((await ultimaDe(id)).decisiones).toEqual([expect.objectContaining({ que: 'volver', ante: 'verificado', turno: 1 })])
+    ;(ops.puntos as any).mockResolvedValue([{ sha: 'aaa1111', mensaje: 'Esme: turno 1', turno: 1 }, { sha: 'bbb2222', mensaje: 'Esme: turno 2', turno: 2 }])
+    expect(await t!.deshacerUltimoTurno(id)).toMatchObject({ ok: true })
+    ;(ops.volver as any).mockRejectedValueOnce(new Error('no'))
+    expect(await t!.deshacerTurno(id, 'abc1234')).toMatchObject({ ok: false })
+    expect(decisiones(id)!.map((x) => [x.que, x.ante])).toEqual([['volver', 'verificado'], ['volver', 'verificado']])
+    expect((await ultimaDe(id)).decisiones).toEqual(decisiones(id))
+  })
+
+  it('descartar sin aplicar es un «no» que el libro guarda en su línea final, aunque la tarea se borre', async () => {
+    const id = await lista(guion('falla'))
+    reloj = 9000
+    await t!.descartar(id)
+    const rs = await t!.resultados()
+    expect(rs.map((r) => r.tarea)).toEqual([id])
+    expect(rs[0].decisiones).toEqual([{ que: 'descartar', cuando: 9000, turno: 1, ante: 'falla', ficheros: 1, modelo: null }])
+    expect(rs[0].estado).toBe('falla')
+    expect((await libro()).filter((r) => r.tarea === id)).toHaveLength(2)   // la del turno y la final
+  })
+
+  it('descartarla mientras trabaja en otro turno: la línea final dice que se paró, y la decisión, ante qué resultado', async () => {
+    const id = await lista(guion('pasa', 'colgada'))
+    await t!.seguir(id, 'sigue')
+    await esperar(id, 'trabajando')
+    await t!.descartar(id)
+    const ultima = await ultimaDe(id)
+    expect(ultima.estado).toBe('parada')
+    expect(ultima.decisiones!.map((x) => [x.que, x.ante])).toEqual([['corregir', 'verificado'], ['descartar', 'verificado']])
+  })
+
+  it('descartar lo aplicado, una tarea sin turnos o una revisión del consejo no apunta nada ni deja línea', async () => {
+    const s = guion('pasa', 'pasa', 'colgada')
+    const aplicada = await lista(s)
+    await t!.aplicar(aplicada)
+    await t!.descartar(aplicada)
+    const revisor = await lista(s, { carpeta: null, arena: 'consejo:xyz' })
+    await t!.descartar(revisor)
+    const lineas = await libro()
+    expect(lineas.filter((r) => r.tarea === aplicada).at(-1)!.decisiones!.map((x) => x.que)).toEqual(['aceptar'])
+    expect(lineas.filter((r) => r.tarea === aplicada)).toHaveLength(2)
+    expect(lineas.some((r) => r.tarea === revisor)).toBe(false)
+    const sinTurnos = t!.crear({ motor, carpeta: '/proyecto', texto: 'x' })
+    await t!.descartar(sinTurnos.id)
+    expect((await libro()).some((r) => r.tarea === sinTurnos.id)).toBe(false)
+  })
+
+  it('los hilos de un proyecto no apuntan nada: también los mueve la coordinadora, que no eres tú', async () => {
+    crear(guion('pasa').abrir)
+    const hilo = t!.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login', origen: 'proyecto' })
+    await turnos(hilo.id, 1)
+    expect(await t!.aplicar(hilo.id)).toMatchObject({ ok: true })
+    expect(decisiones(hilo.id)).toBeUndefined()
+  })
+
+  it('las decisiones sobreviven a cerrar y abrir (tareas.json), y una rota se cae sola al cargar', async () => {
+    const id = await lista(guion('pasa'))
+    await t!.aplicar(id)
+    const antes = decisiones(id)
+    t!.cerrarTodo()
+    const guardado = JSON.parse(await readFile(join(dir, 'tareas.json'), 'utf8'))
+    expect(guardado[0].decisiones).toEqual(antes)
+    guardado[0].decisiones.push({ que: 'aceptar', cuando: 'luego' }, 'basura')
+    await writeFile(join(dir, 'tareas.json'), JSON.stringify(guardado))
+    const otro = new Taller({ dir, emitir: () => {}, copias: copiasFalsas().ops, ahora: () => reloj }); t = otro
+    await otro.cargar()
+    expect(otro.lista()[0].decisiones).toEqual(antes)
+  })
+
+  it('tu juez: cuánto coincide el recibo con lo que decides, desde el primer día', async () => {
+    const s = guion('pasa', 'falla', 'pasa')
+    const a = await lista(s)
+    await t!.aplicar(a)   // verificado y aceptado: acierta
+    const b = await lista(s)
+    await t!.descartar(b)   // falla y descartado: acierta
+    const c = await lista(s)
+    await t!.descartar(c)   // verificado y descartado: falla
+    expect(await t!.tuJuez()).toEqual({ muestras: 3, juzgadas: 3, aciertos: 2, tasa: 2 / 3, abstenciones: 0, fiable: false })
+  })
+})
+
 describe('el plan de vuelo: la tarea lo lleva y, al acabar, lo contrasta con lo que pasó', () => {
   const plan = (texto: string) => planDeVuelo({ id: 'p1', ahora: 0, texto, motor: { id: 'falso', nombre: 'Falso' }, comprobar: null, resultados: [] })
   it('el recibo del primer encargo dice cuánto tardó frente a lo previsto, y el libro guarda el plan con lo real', async () => {
@@ -2921,6 +3201,20 @@ describe('varios futuros: el mismo encargo a varias IAs a la vez, y te quedas co
     expect(await tl.quedarseCon(arena, tareas[0].id)).toMatchObject({ ok: true, descartadas: 1 })
     const vs = await veredictosEn()
     expect(vs.filter((v) => v.motor === 'b').every((v) => v.retirado === true)).toBe(true)
+  })
+  it('quedarte con un futuro que no se lleva a ninguna parte también es aceptarlo; las otras, descartarlas (sin culpa si también pasó)', async () => {
+    const tl = crear(guion(), conCambios())
+    const { arena, tareas } = tl.futuros({ texto: 'Arregla el login', carpeta: null, candidatos: [{ motor: A }, { motor: B }, { motor: A }] })
+    for (const x of tareas) await turnos(x.id, 1)
+    expect(await tl.quedarseCon(arena, tareas[0].id)).toEqual({ ok: true, aplicada: false, ficheros: 0, descartadas: 2 })
+    expect(tl.lista()[0].decisiones).toEqual([expect.objectContaining({ que: 'aceptar', ante: 'verificado' })])
+    expect(tl.lista()[0].decisiones![0]).not.toHaveProperty('modo')
+    const rs = await tl.resultados()
+    const de = (id: string) => rs.find((r) => r.tarea === id)!.decisiones
+    expect(de(tareas[0].id)).toEqual(tl.lista()[0].decisiones)
+    expect(de(tareas[1].id)).toEqual([expect.objectContaining({ que: 'descartar', ante: 'falla' })])
+    expect(de(tareas[1].id)![0]).not.toHaveProperty('sinCulpa')
+    expect(de(tareas[2].id)).toEqual([expect.objectContaining({ que: 'descartar', ante: 'verificado', sinCulpa: true })])
   })
   it('hacen falta al menos dos', () => {
     expect(() => crear(guion()).futuros({ texto: 'x', carpeta: null, candidatos: [{ motor: A }] })).toThrow('al menos dos')
@@ -3067,5 +3361,45 @@ describe('Esme sin ti: lo cortado se retoma donde iba', () => {
     expect(t!.lista()[0].estado).toBe('trabajando')
     reloj += 40 * 60_000   // y después, media hora larga de silencio de verdad
     await vi.waitFor(() => expect(t!.lista()[0].estado).toBe('error'), { timeout: 3000 })
+  })
+})
+
+// El genoma también llega a lo que se abre: el razonamiento del nivel va escrito en la configuración de la tarea (cada
+// IA lo lee de ahí sin saber del genoma), y la mochila de Claude Code viaja solo si la variante la cambia.
+describe('Taller: el genoma en el esfuerzo y en la mochila', () => {
+  it('lo que la variante cambia de un nivel va escrito en la configuración que recibe la IA; lo fijado a mano manda', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const taller = crear(s.abrir)
+    expect(taller.genoma.activar({ 'esfuerzo.perfiles.normal.razonamiento': 'low' }, 'Normal razona poco').ok).toBe(true)
+    const a = taller.crear({ motor, carpeta: null, texto: 'Resume esto', config: { esfuerzo: 'normal' } })
+    await esperar(a.id, 'lista')
+    expect(s.abrir.mock.calls[0][0].config).toEqual({ esfuerzo: 'normal', razonamiento: 'low' })
+    const b = taller.crear({ motor, carpeta: null, texto: 'Resume lo otro', config: { esfuerzo: 'normal', razonamiento: 'high' } })
+    await esperar(b.id, 'lista')
+    expect(s.abrir.mock.calls[1][0].config).toEqual({ esfuerzo: 'normal', razonamiento: 'high' })
+  })
+
+  it('la mochila del genoma viaja solo cuando no es la de la base', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const taller = crear(s.abrir)
+    const a = taller.crear({ motor, carpeta: null, texto: 'Uno' })
+    await esperar(a.id, 'lista')
+    expect('herramientas' in s.abrir.mock.calls[0][0]).toBe(false)
+    taller.genoma.activar({ 'herramientas.deTrabajo': ['Bash', 'Read', 'Edit', 'Write', 'ToolSearch'] }, 'sin la red ni los cuadernos')
+    const b = taller.crear({ motor, carpeta: null, texto: 'Dos' })
+    await esperar(b.id, 'lista')
+    expect(s.abrir.mock.calls[1][0].herramientas).toEqual(['Bash', 'Read', 'Edit', 'Write', 'ToolSearch'])
+  })
+
+  it('lo que la variante cambia del motor propio viaja entero, y solo cuando no es lo de la base', async () => {
+    const s = sesiones(async () => 'end_turn')
+    const taller = crear(s.abrir)
+    const a = taller.crear({ motor, carpeta: null, texto: 'Uno' })
+    await esperar(a.id, 'lista')
+    expect('propio' in s.abrir.mock.calls[0][0]).toBe(false)
+    taller.genoma.activar({ 'propio.lineas': 400, 'propio.pasos': 40 }, 'lee en trozos más cortos')
+    const b = taller.crear({ motor, carpeta: null, texto: 'Dos' })
+    await esperar(b.id, 'lista')
+    expect(s.abrir.mock.calls[1][0].propio).toEqual({ ...GENOMA_BASE.propio, lineas: 400, pasos: 40 })
   })
 })
