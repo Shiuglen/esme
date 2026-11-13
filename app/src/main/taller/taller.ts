@@ -21,7 +21,9 @@ import { anotarInicio, anotarRecibo, avisoDeInicio, avisoDeSubida, avisoDeTope, 
   type Historial, type Inicio, type Subida } from './escalera'
 import { hayComprobacion } from './comprobable'
 import { pasoComprobacion, reciboDe, SIN_COMPROBAR, type Comprobacion, type Recibo } from './recibo'
-import { comprobado, conLasDeAntes, leerResultados, resultadoDe, vaAlLibro, type Precio, type Resultado } from './resultados'
+import { comprobado, conLasDeAntes, decisionesValidas, estadoDe, leerResultados, MAX_DECISIONES, resultadoDe, textoDecision, vaAlLibro,
+  type Decision as DecisionTuya, type ModoAceptar, type Precio, type QueDecidio, type Resultado } from './resultados'
+import { acuerdo, juezDelRecibo, muestrasDelJuez, type Acuerdo } from './tu-juez'
 import { clasificarFuturos, type Futuros } from './futuros'
 import { contrastar, type Contraste, type PlanVuelo } from './plan-vuelo'
 import { correrComprobacion, ordenParaRecomprobar, trasRecomprobar } from './recomprobar'
@@ -88,6 +90,7 @@ export type Tarea = {
   contraste?: Contraste   // ese plan frente a lo que pasó, al acabar su primer encargo
   apartada?: true   // uno de varios futuros que Esme paró porque otro ya pasó la comprobación (futuros.ts)
   cortada?: Cortada   // estaba en marcha cuando Esme se cerró o se cayó: se puede retomar (retomar()); se borra al acabar un turno
+  decisiones?: DecisionTuya[]   // lo que hiciste con sus resultados (resultados.ts → Decision): de aquí aprende tu juez (tu-juez.ts)
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -343,6 +346,7 @@ export class Taller {
       t.permiso = null; t.opciones ??= []; t.modelo ??= null
       t.actividadMs ??= finCubo(t.fin ?? t.inicio)
       if (t.etiquetas !== undefined) t.etiquetas = normalizarEtiquetas(t.etiquetas)   // a mano o de otra versión: se cargan limpias
+      if (t.decisiones !== undefined) { const ds = decisionesValidas(t.decisiones); if (ds.length) t.decisiones = ds; else delete t.decisiones }
       const r = this.registroNuevo(t, true)
       // Lo que la tarea trae del disco ya se anotó al cerrar cada turno. Sin esta referencia, el primer turno tras
       // reiniciar la app volvía a anotar la tarea entera (tokens y coste dos veces). Si la app se cerró a mitad de un
@@ -445,6 +449,8 @@ export class Taller {
   async seguir(id: string, texto: string): Promise<void> {
     const r = this.registro(id)
     if (ACTIVAS.includes(r.tarea.estado)) throw new Error('La tarea sigue trabajando.')
+    // volver a escribir tras un resultado es corregirlo (corregir() con la tarea quieta también llega aquí)
+    this.apuntar(r, this.decision(r, 'corregir', { texto }), true)
     const previo = r.tarea.estado
     r.tarea.estado = 'preparando'; r.cancelado = false   // bloquea una segunda llamada mientras se resuelve el motor
     if (!r.sesion) {
@@ -940,6 +946,7 @@ export class Taller {
   /** `sinCulpa`: descartarla no es un «no» a su IA (uno de varios futuros que también pasó, o que se cortó a medias). */
   async descartar(id: string, o: { sinCulpa?: boolean } = {}): Promise<void> {
     const r = this.registro(id)
+    const decision = this.decision(r, 'descartar', { sinCulpa: o.sinCulpa === true })   // ante el resultado de antes de pararla
     await this.parar(id)
     r.descartada = true   // antes de cerrar: que el cierre de la sesión no se lea como un fallo
     r.sesion?.cerrar(); r.sesion = undefined
@@ -954,7 +961,15 @@ export class Taller {
     }
     if (r.temporizador) clearTimeout(r.temporizador)
     // El consejo revisa el trabajo de otra tarea: descartar a un revisor no es un «no» al motor.
-    if (!r.tarea.aplicada && r.tarea.turnos > 0 && !esDelConsejo(r.tarea.arena)) this.veredicto(r, false, o.sinCulpa === true)
+    if (!r.tarea.aplicada && r.tarea.turnos > 0 && !esDelConsejo(r.tarea.arena)) {
+      this.veredicto(r, false, o.sinCulpa === true)
+      // la tarea se borra, y el libro está para que lo que pasó siga contando: su línea final lleva la decisión. Sin los
+      // efectos de anotarResultado (no para otros futuros), y si la cortas trabajando, acaba parada como al pararla.
+      if (decision) {
+        this.apuntar(r, decision)
+        this.escribirResultado(ACTIVAS.includes(r.tarea.estado) ? { ...r.tarea, estado: 'parada', fin: r.tarea.fin ?? this.ahora() } : r.tarea)
+      }
+    }
     await rm(this.archivoEventos(id), { force: true })
     await rm(this.archivoParche(id), { force: true })
     await rm(this.archivoTestigo(id), { force: true })
@@ -1085,6 +1100,7 @@ export class Taller {
     if (!res.ok) return { ok: false, error: 'Tu carpeta ha cambiado en esos ficheros: no se aplicó nada.', ficheros: res.ficheros }
     const ficheros = r.tarea.cambios?.ficheros ?? (parche.match(/^diff --git /gm)?.length ?? 0)
     this.escribirParche(id, parche)
+    this.apuntar(r, this.decision(r, 'aceptar', { modo: 'carpeta' }))
     r.tarea.aplicada = { cuando: this.ahora(), modo: 'carpeta', ficheros }
     this.cambio(r, true)
     this.veredicto(r, true)
@@ -1101,6 +1117,7 @@ export class Taller {
     try { parche = await readFile(this.archivoParche(id), 'utf8') } catch { return { ok: false, error: 'No se encuentra el parche aplicado: no se puede deshacer.' } }
     const res = await this.copias.aplicar(destino, parche, { inverso: true })
     if (!res.ok) return { ok: false, error: 'Tu carpeta ha cambiado en esos ficheros: no se deshizo nada.', ficheros: res.ficheros }
+    this.apuntar(r, this.decision(r, 'deshacer'))
     this.hecho({ tipo: 'deshacer', tarea: id, motor: r.tarea.motor })
     await rm(this.archivoParche(id), { force: true })
     r.tarea.aplicada = undefined
@@ -1154,6 +1171,7 @@ export class Taller {
     if (!sha || !sha.trim()) return { ok: false, error: 'No hay punto al que volver.' }
     try { await this.copias.volver(copia, sha) }
     catch (e) { return { ok: false, error: mensajeDe(e) } }
+    this.apuntar(r, this.decision(r, 'volver'), true)
     r.tarea.cambios = await this.copias.cambios(copia).catch(() => null)
     this.cambio(r, true)
     return { ok: true }
@@ -1175,6 +1193,7 @@ export class Taller {
     const anterior = turnos[turnos.length - 2]
     try { await this.copias.volver(copia, anterior.sha) }
     catch (e) { return { ok: false, error: mensajeDe(e) } }
+    this.apuntar(r, this.decision(r, 'volver'), true)
     r.tarea.cambios = await this.copias.cambios(copia).catch(() => null)
     this.cambio(r, true)
     return { ok: true, turno: anterior.n }
@@ -1187,6 +1206,7 @@ export class Taller {
     try {
       const commit = await this.copias.commit(r.tarea.copia!, mensaje?.trim() || `Esme: ${r.tarea.titulo}`)
       if (!commit) return { ok: false, error: 'No hay cambios que guardar.' }
+      this.apuntar(r, this.decision(r, 'aceptar', { modo: 'rama' }))
       r.tarea.aplicada = { cuando: this.ahora(), modo: 'rama', commit, ficheros: r.tarea.cambios?.ficheros ?? 0 }
       this.cambio(r, true)
       this.veredicto(r, true)
@@ -1201,6 +1221,7 @@ export class Taller {
     if (previo) return previo
     try {
       await this.copias.exportar(r.tarea.copia!, destino)
+      this.apuntar(r, this.decision(r, 'aceptar', { modo: 'exportada' }))
       r.tarea.aplicada = { cuando: this.ahora(), modo: 'exportada', ficheros: r.tarea.cambios?.ficheros ?? 0, destino }
       this.cambio(r, true)
       this.veredicto(r, true)
@@ -1235,6 +1256,11 @@ export class Taller {
     return conLasDeAntes(leerResultados(texto), [...this.registros.values()].map((r) => r.tarea).filter(vaAlLibro), this.ahora())
   }
 
+  /** Tu juez (tu-juez.ts): cuánto coincide el recibo con lo que decides tú ante cada resultado, y si ya es fiable. */
+  async tuJuez(): Promise<Acuerdo> {
+    return acuerdo(juezDelRecibo, muestrasDelJuez(await this.resultados()))
+  }
+
   /** Lo que rindió la tarea tal como queda ahora: al acabar un turno (lista, en error o parada) y al aplicarla o
    *  deshacerla. Mientras la escalera sube no se anota: el resultado es el del último peldaño. */
   private anotarResultado(r: Registro): void {
@@ -1242,7 +1268,7 @@ export class Taller {
     if (t.turnos <= 0 || !vaAlLibro(t) || !(t.estado === 'lista' || t.estado === 'error' || t.estado === 'parada')) return
     // el plan rinde cuentas una vez, con su primer encargo: lo que pidas después ya no es lo que se planeó
     if (t.plan && !t.contraste) t.contraste = contrastar(t.plan, resultadoDe(t, this.ahora()))
-    try { mkdirSync(this.dir, { recursive: true }); appendFileSync(join(this.dir, 'resultados.jsonl'), JSON.stringify(resultadoDe(t, this.ahora())) + '\n') } catch { /* el disco no para nada */ }
+    this.escribirResultado(t)
     // uno de varios futuros pasó la comprobación: si así se pidió, las demás paran (lo que les queda no te da nada nuevo)
     if (t.arena && this.pararAlComprobar.has(t.arena) && comprobado(resultadoDe(t, this.ahora()))) {
       this.pararAlComprobar.delete(t.arena)
@@ -1252,6 +1278,32 @@ export class Taller {
         void this.parar(o.tarea.id).catch(() => undefined)
       }
     }
+  }
+
+  /** La línea del libro tal como está la tarea, sin más: anotarResultado le suma sus efectos (el contraste del plan y
+   *  parar otros futuros), y descartar o una decisión la escriben sola. */
+  private escribirResultado(t: Tarea): void {
+    try { mkdirSync(this.dir, { recursive: true }); appendFileSync(join(this.dir, 'resultados.jsonl'), JSON.stringify(resultadoDe(t, this.ahora())) + '\n') } catch { /* el disco no para nada */ }
+  }
+
+  /** Lo que decides ante el resultado de una tarea, tal como lo tenías delante: se toma ANTES de que la decisión la
+   *  cambie. null si no hay resultado que juzgar (ningún turno acabado), si la tarea no va al libro (el consejo) o si es
+   *  el hilo de un proyecto: a esos les habla y los trae también la coordinadora, una IA, y tu juez aprende de ti. */
+  private decision(r: Registro, que: QueDecidio, o: { modo?: ModoAceptar; texto?: string; sinCulpa?: boolean } = {}): DecisionTuya | null {
+    const t = r.tarea
+    if (t.turnos <= 0 || !vaAlLibro(t) || t.origen === 'proyecto') return null
+    const texto = o.texto === undefined ? undefined : textoDecision(o.texto)
+    return { que, cuando: this.ahora(), turno: t.turnos, ante: estadoDe(t), ficheros: t.cambios?.ficheros ?? 0, modelo: t.modelo,
+      ...(o.modo ? { modo: o.modo } : {}), ...(texto ? { texto } : {}), ...(o.sinCulpa ? { sinCulpa: true as const } : {}) }
+  }
+
+  /** La apunta en la tarea, que la lleva en tareas.json y en cada línea del libro. `alLibro`: lo que no acaba en
+   *  anotarResultado (corregir, volver) deja ya su línea, para que cuente aunque la tarea se quede así; una tarea en marcha
+   *  la dejará al acabar el turno. */
+  private apuntar(r: Registro, d: DecisionTuya | null, alLibro = false): void {
+    if (!d) return
+    r.tarea.decisiones = [...(r.tarea.decisiones ?? []), d].slice(-MAX_DECISIONES)
+    if (alLibro && !ACTIVAS.includes(r.tarea.estado)) this.escribirResultado(r.tarea)
   }
 
   /** Lo que la mente sabe del encargo, en la medida que pide su nivel de esfuerzo (esfuerzo/niveles.ts): Rápido pide
@@ -1289,6 +1341,10 @@ export class Taller {
       const a = await this.aplicar(id)
       if (!a.ok) return a
       aplicada = true; ficheros = a.ficheros
+    } else if (!r.tarea.aplicada) {
+      // quedarte con el que no se lleva a ninguna parte (una carpeta nueva, o solo contestó) también es aceptarlo
+      this.apuntar(r, this.decision(r, 'aceptar'), true)
+      this.cambio(r, true)
     }
     this.pararAlComprobar.delete(arena)
     const otras = [...this.registros.values()].filter((x) => x.tarea.arena === arena && x.tarea.id !== id && !x.descartada)
