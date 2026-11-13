@@ -2,6 +2,7 @@
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
 import { useEffect, useState } from 'react'
 import type { MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { Tarjeta } from '../../main/conexiones/componer'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { pielDelOficio } from '../v1/caracter-oficio'
@@ -25,7 +26,7 @@ const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTalle
 }) as TareaTaller
 
 const TAREAS: TareaTaller[] = [
-  t({ id: 'a', titulo: 'Contestación al expediente 214/26', estado: 'esperando', motor: 'esme', motorNombre: 'Esme', inicio: AHORA - 4 * MIN,
+  t({ id: 'a', titulo: 'Contestación al expediente 214/26', estado: 'esperando', motor: 'esme', motorNombre: 'Esme', modelo: 'Qwen3 Coder · OpenRouter', inicio: AHORA - 4 * MIN,
     etiquetas: ['escrito', 'expediente-214-26'], permiso: { titulo: 'Guardar el borrador en escritos/214-26-contestacion.docx', opciones: [{ id: 'si', nombre: 'Permitir', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Siempre', tipo: 'allow_always' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }] } }),
   t({ id: 'b', titulo: 'Burofax a la aseguradora de Martín', estado: 'lista', fin: AHORA - 9 * MIN, carpeta: '/home/ana/despacho', copia: { id: 'cb', ruta: '/copias/cb', rama: null, base: 'x', repo: null, destino: '/home/ana/despacho' },
     cambios: { ficheros: 1, mas: 48, menos: 0, lista: [{ ruta: 'escritos/burofax-martin.docx', mas: 48, menos: 0, binario: false }] }, etiquetas: ['escrito', 'martin'] }),
@@ -45,6 +46,15 @@ const TAREAS: TareaTaller[] = [
     recibo: { estado: 'verificado', frase: 'Su última comprobación pasó: «npm test».', prueba: 'npm test' },
     cambios: { ficheros: 2, mas: 18, menos: 5, lista: [{ ruta: 'src/sesion.ts', mas: 12, menos: 5, binario: false }, { ruta: 'src/sesion.test.ts', mas: 6, menos: 0, binario: false }] } }),
   t({ id: 'e', titulo: 'Escritos del expediente Ruiz', estado: 'parada', motor: 'opencode', motorNombre: 'OpenCode', inicio: AHORA - 26 * 60 * MIN }),
+]
+// tus IAs con sus anillos (en el navegador no hay panel de conexiones): Claude holgada, Gemini justa, ChatGPT agotada y
+// la clave de OpenRouter, que se paga por uso (?pieza=oficio&sin-conexiones para ver la caída a los proveedores elegibles)
+const ventana = (usado: number, agotada = false) => ({ ventanas: [{ clase: '5h' as const, usado, renueva: AHORA + 96 * MIN, agotada }], leido: AHORA, fuente: 'lab' })
+const TARJETAS: Tarjeta[] = [
+  { id: 'claude', nombre: 'Claude', conectada: true, puertas: [], conexiones: [{ via: 'programa', forma: 'suscripcion', estado: 'lista', con: 'claude', lectura: ventana(38) }] },
+  { id: 'chatgpt', nombre: 'ChatGPT', conectada: true, puertas: [], conexiones: [{ via: 'programa', forma: 'suscripcion', estado: 'sin-cuota', con: 'codex', hasta: AHORA + 96 * MIN, lectura: ventana(100, true) }] },
+  { id: 'gemini', nombre: 'Gemini', conectada: true, puertas: [], conexiones: [{ via: 'programa', forma: 'cuenta', estado: 'lista', con: 'gemini', lectura: ventana(81) }] },
+  { id: 'clave:openrouter', nombre: 'OpenRouter', conectada: true, puertas: [], conexiones: [{ via: 'clave', forma: 'clave', estado: 'lista', con: 'openrouter' }] },
 ]
 const MOTORES = [{ id: 'esme', nombre: 'Esme', instalado: true }, { id: 'qwen-code', nombre: 'Qwen Code', instalado: true }, { id: 'gemini', nombre: 'Gemini CLI', instalado: true },
   { id: 'opencode', nombre: 'OpenCode', instalado: true }, { id: 'claude', nombre: 'Claude Code', instalado: true }] as MotorTaller[]
@@ -145,7 +155,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+      <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={q.get('vacio') !== null ? [] : tareas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} carpeta={carpetaLab} onResponder={() => {}} onAbrir={() => {}} abierta={abierta} lineas={LINEAS} cargar={() => {}}
         onSeguir={() => {}} onCorregir={() => {}} onTaller={() => {}} onEtiquetar={() => {}} onOlvidarAprendido={async () => {}}
         onConfigurar={async (id, opcion, valor) => { await espera(); setTareas((v) => v.map((x) => x.id === id ? { ...x, opciones: x.opciones.map((o) => o.id === opcion ? { ...o, actual: valor }
