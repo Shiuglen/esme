@@ -8,6 +8,7 @@ import type { OpcionConfig as OpcionMotor, EstadoCuenta } from '../../main/motor
 import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { ApiFaro } from './faro'
+import type { ResultadoEnvio, VistaFallos } from '../../main/fallos/servicio'
 import type { EncargoFuera, Historial, Tablero } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
@@ -346,6 +347,11 @@ type ElectronApi = ApiFaro & {
   }
   agents: { list(): Promise<AgentView[]> }
   prueba: { estado(): Promise<EstadoRegistro>; activar(): Promise<EstadoRegistro>; desactivar(): Promise<EstadoRegistro>; mostrar(): Promise<ResultadoTaller> }
+  fallos: {
+    vista(): Promise<VistaFallos>; enviar(): Promise<ResultadoEnvio>; modo(m: string): Promise<{ ok: true; vista: VistaFallos } | { ok: false; error: string }>
+    avisoVisto(): Promise<VistaFallos>; borrar(): Promise<VistaFallos>; carpeta(): Promise<ResultadoTaller>
+    anotar(x: { tipo: 'excepcion' | 'promesa'; nombre: string; mensaje: string; pila: string }): void; onCambio(fn: (v: VistaFallos) => void): () => void
+  }
   pty: {
     spawn(p: unknown): Promise<unknown>; write(id: string, d: string): void; resize(id: string, c: number, r: number): void; kill(id: string): void
     onData(id: string, fn: (d: string) => void): () => void; onExit(id: string, fn: (c: number) => void): () => void
@@ -660,6 +666,17 @@ export const bridge = {
     tablero: async (): Promise<ResultadoEquipo<Tablero>> => (isElectron() ? window.daimon!.equipo.tablero() : SOLO_ESCRITORIO_EQUIPO),
     recoger: async (id: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.recoger(id) : SOLO_ESCRITORIO_EQUIPO),
     encargar: async (texto: string, titulo?: string): Promise<ResultadoEquipo<EncargoFuera>> => (isElectron() ? window.daimon!.equipo.encargar(texto, titulo) : SOLO_ESCRITORIO_EQUIPO),
+  },
+  // El informe de fallos (main/fallos): en la web no hay (null), y la sección de Ajustes lo dice.
+  fallos: {
+    vista: async (): Promise<VistaFallos | null> => (isElectron() ? window.daimon!.fallos.vista() : null),
+    enviar: async (): Promise<ResultadoEnvio> => (isElectron() ? window.daimon!.fallos.enviar() : { ok: false, motivo: 'Solo en la app de escritorio.', enviados: 0 }),
+    modo: async (m: VistaFallos['modo']) => (isElectron() ? window.daimon!.fallos.modo(m) : SOLO_ESCRITORIO),
+    avisoVisto: async (): Promise<VistaFallos | null> => (isElectron() ? window.daimon!.fallos.avisoVisto() : null),
+    borrar: async (): Promise<VistaFallos | null> => (isElectron() ? window.daimon!.fallos.borrar() : null),
+    carpeta: async (): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.fallos.carpeta() : SOLO_ESCRITORIO),
+    anotar: (x: { tipo: 'excepcion' | 'promesa'; nombre: string; mensaje: string; pila: string }): void => { if (isElectron()) window.daimon!.fallos.anotar(x) },
+    onCambio: (fn: (v: VistaFallos) => void): (() => void) => (isElectron() ? window.daimon!.fallos.onCambio(fn) : () => {}),
   },
   prueba: {
     estado: async (): Promise<EstadoRegistro> => (isElectron() ? window.daimon!.prueba.estado() : SIN_REGISTRO),
