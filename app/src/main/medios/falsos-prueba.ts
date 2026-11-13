@@ -1,5 +1,5 @@
 // Ficheros y modelos falsos para las pruebas de medios (no es una prueba: lo importan las pruebas).
-import { MockImageModelV4, MockSpeechModelV4, MockTranscriptionModelV4 } from 'ai/test'
+import { MockImageModelV4, MockLanguageModelV4, MockSpeechModelV4, MockTranscriptionModelV4 } from 'ai/test'
 const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
 export const le16 = (n: number) => [n & 255, (n >>> 8) & 255]
 const le24 = (n: number) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255]
@@ -47,4 +47,24 @@ export function imagenFalsa(imagenes: Uint8Array[], provider = 'openai') {
     return { images: imagenes.slice(0, o.n), warnings: [], response: respuesta('img-falsa') }
   } })
   return { modelo, pedidos }
+}
+
+/** Un juez falso con visión: contesta lo que diga `responder` (con el prompt) y apunta si le llegó la imagen. */
+export function juezFalso(responder: (prompt: string) => string, provider = 'anthropic') {
+  const vistas: { conImagen: boolean; prompt: string }[] = []
+  const modelo = new MockLanguageModelV4({
+    provider, modelId: 'juez',
+    doGenerate: (async (opts: { prompt: { role: string; content: unknown }[] }) => {
+      const usuario = opts.prompt.find((m) => m.role === 'user')?.content as { type: string; text?: string }[]
+      const prompt = usuario.filter((p) => p.type === 'text').map((p) => p.text).join('\n')
+      vistas.push({ conImagen: usuario.some((p) => p.type === 'file' || p.type === 'image'), prompt })
+      return { content: [{ type: 'text', text: responder(prompt) }], finishReason: { unified: 'stop', raw: 'stop' }, usage: { inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 200, text: 200, reasoning: 0 } }, warnings: [] }
+    }) as never,
+  })
+  return { modelo, vistas }
+}
+/** Un veredicto que da por buenos (o no) todos los puntos obligatorios del prompt. */
+export const veredicto = (cumple: (id: number) => boolean, extra: { punto: string; cumple: boolean }[] = []) => (prompt: string) => {
+  const ids = [...prompt.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]))
+  return '```json\n' + JSON.stringify({ puntos: [...ids.map((id) => ({ id, punto: `punto ${id}`, cumple: cumple(id), porque: cumple(id) ? 'se ve' : 'no se ve' })), ...extra.map((e) => ({ ...e, porque: '' }))] }) + '\n```'
 }
