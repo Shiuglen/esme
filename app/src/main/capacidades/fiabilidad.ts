@@ -8,7 +8,7 @@
 // 2. **La fiabilidad es la cota inferior de Wilson** (95 %), no la tasa: 2 de 2 no es «100 % fiable», es «aún no se
 //    sabe». Con 0 usos no hay cifra; para elegir, lo nuevo entra con 0,5 y se prueba igual.
 // 3. **«Se está estropeando»**: las últimas N van peor que su historia (la cota superior de las últimas queda por
-//    debajo de la tasa de antes), y solo con un mínimo de usos: una mala racha corta no es una tendencia.
+//    debajo de la cota inferior de antes: los dos intervalos ya no se tocan), y solo con un mínimo de usos: una mala racha corta no es una tendencia.
 // 4. **Nunca rompe la app.** Si no puede escribir, calla. Rota por tamaño y guarda una generación anterior.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -41,7 +41,8 @@ export function seEstropea(resultados: boolean[], o: { ultimas?: number; minimo?
   if (resultados.length < Math.max(minimo, ultimas + 1)) return false
   const recientes = resultados.slice(-ultimas), antes = resultados.slice(0, -ultimas)
   const bien = (xs: boolean[]) => xs.filter(Boolean).length
-  return intervaloWilson(bien(recientes), recientes.length).alto < bien(antes) / antes.length
+  // los dos intervalos de Wilson ya no se tocan: un fallo suelto tras una racha limpia no basta
+  return intervaloWilson(bien(recientes), recientes.length).alto < intervaloWilson(bien(antes), antes.length).bajo
 }
 
 export type Uso = { t: number; c: string; ok: boolean; fallo?: ClaseFallo; ms: number; tarea?: string; comprobada?: boolean }
@@ -144,13 +145,17 @@ export class LibroDeUsos {
   private escribir(l: Linea | null): void {
     if (!l) return
     const texto = `${JSON.stringify(l)}\n`
+    this.lineas()                                   // lo de antes, ya en memoria: si el disco falla, se sigue contando
+    let rotado = false, escrito = false
     try {
       mkdirSync(this.dir, { recursive: true })
       const fichero = join(this.dir, FICHERO)
-      if (existsSync(fichero) && statSync(fichero).size + texto.length > this.tope) { renameSync(fichero, join(this.dir, ANTERIOR)); this.cache = null }
+      if (existsSync(fichero) && statSync(fichero).size + texto.length > this.tope) { renameSync(fichero, join(this.dir, ANTERIOR)); rotado = true }
       appendFileSync(fichero, texto, { mode: 0o600 })
+      escrito = true
     } catch { /* sin disco no hay historia, pero la capacidad se usa igual */ }
-    if (this.cache) this.cache.push(l); else this.lineas()
+    if (rotado) { this.cache = null; this.lineas() }   // lo más viejo se fue: la memoria dice lo mismo que el disco
+    if (!rotado || !escrito) this.cache!.push(l)
     this.cuentas = null
   }
 
