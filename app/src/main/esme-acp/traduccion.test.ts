@@ -42,7 +42,7 @@ describe('el prompt de un editor, hecho encargo para la puerta del Taller', () =
     expect(e.texto).toMatch(/file:\/\/\/big\.ts.*no cabe/)
   })
   it('una orden más larga que el tope del Taller se rechaza con las palabras de la cola', () => {
-    expect(encargoDesdePrompt([texto('y'.repeat(MAX_TEXTO + 1))])).toEqual({ ok: false, error: 'Encargo de más: hasta 20000 caracteres (es el tope del Taller).' })
+    expect(encargoDesdePrompt([texto('y'.repeat(MAX_TEXTO + 1))])).toEqual({ ok: false, error: 'Tarea demasiado larga: hasta 20000 caracteres (es el tope de Esme).' })
   })
   it('el origen se limpia y el título se corta a 120', () => {
     const e = ok(encargoDesdePrompt([texto('t'.repeat(150))], { editor: 'Zed Editor! 2' }))
@@ -60,7 +60,7 @@ describe('la vida del encargo, contada en el editor', () => {
   })
   it('aceptado cierra el turno con end_turn y dice dónde seguirlo', () => {
     expect(actualizacionDeEncargo({ estado: 'aceptado' })).toMatchObject({ fin: 'end_turn' })
-    expect(actualizacionDeEncargo({ estado: 'aceptado' }).texto).toMatch(/Taller/)
+    expect(actualizacionDeEncargo({ estado: 'aceptado' }).texto).toMatch(/Tareas/)
   })
   it('rechazado es refusal; caducado termina sin trabajo', () => {
     expect(actualizacionDeEncargo({ estado: 'rechazado' }).fin).toBe('refusal')

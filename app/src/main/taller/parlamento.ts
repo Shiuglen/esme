@@ -47,8 +47,9 @@ export type Evidencia = {
 /** El encargo de base: si el texto traía un oficio delante (textoConRol), se lo quita — cada relevo
  *  pone el suyo; el encargo original no debe llegar dos veces disfrazado. */
 export const baseDe = (texto: string): string => {
-  const inicia = texto.indexOf('\n\nEncargo:\n')
-  return inicia >= 0 ? texto.slice(inicia + '\n\nEncargo:\n'.length) : texto
+  // «Tarea:» desde el 13-nov (el glosario); «Encargo:» sigue en las tareas guardadas de antes
+  const m = /\n\n(?:Tarea|Encargo):\n/.exec(texto)
+  return m ? texto.slice(m.index + m[0].length) : texto
 }
 
 /** El plan del comité. Un relevo solo es una tarea, no un parlamento: hace falta de dos en adelante,
@@ -73,15 +74,15 @@ export function encargoRelevo(paso: Paso, anterior?: Evidencia): string {
   if (paso.instruccion?.trim()) piezas.push(paso.instruccion.trim())
   if (anterior) {
     const cosido: string[] = []
-    if (anterior.resumen?.trim()) cosido.push(`Lo que hizo y contó el relevo anterior:\n${recortado(anterior.resumen)}`)
+    if (anterior.resumen?.trim()) cosido.push(`Lo que hizo y contó el paso anterior:\n${recortado(anterior.resumen)}`)
     if (anterior.ficheros?.length) {
       cosido.push(`Ficheros que ya tocó: ${anterior.ficheros.map((f) => `${f.nombre} (+${f.mas}/−${f.menos})`).join(', ')}`)
     }
     if (anterior.caido?.trim()) cosido.push(`Lo que quedó MAL en el camino anterior: ${anterior.caido.trim()}`)
-    if (cosido.length) piezas.push(`Evidencia del relevo anterior:\n${cosido.join('\n')}`)
+    if (cosido.length) piezas.push(`Evidencia del paso anterior:\n${cosido.join('\n')}`)
   }
   if (paso.etapa) piezas.push(etapaDe(paso, !!anterior))
-  piezas.push(`Encargo:\n${paso.encargo}`)
+  piezas.push(`Tarea:\n${paso.encargo}`)
   return piezas.join('\n\n')
 }
 
@@ -98,12 +99,12 @@ export function podarEvidencia(e: Evidencia): Evidencia {
 /** Cómo se lee el parlamento entero: lo que firma el ÚLTIMO relevo (su texto si terminó bien,
  *  su error si cayó o se negó — que no ocultó el detector de negativas). */
 export function veredictoDe(base: { resumen?: string; caido?: string }): { estado: 'probado' | 'dudoso' | 'tumbado'; frase: string } {
-  if (base.caido?.trim()) return { estado: 'tumbado', frase: `El parlamento no llegó: ${base.caido.trim()}` }
+  if (base.caido?.trim()) return { estado: 'tumbado', frase: `El trabajo por pasos no llegó: ${base.caido.trim()}` }
   const texto = (base.resumen ?? '').toLowerCase()
   const dicePasa = /(\btests?\b|\bpruebas?\b|\bases\b|\bpassing\b|\bpassed\b)/.test(texto)
   const diceNo = /\b(fallan|no pasan|no pasaron|no pasa la|failing|failed|no se ejecut)/.test(texto)
   if (dicePasa && !diceNo) return { estado: 'probado', frase: base.resumen!.trim() }
-  return { estado: 'dudoso', frase: base.resumen?.trim() || 'El último relevo no dijo nada: sin veredicto.' }
+  return { estado: 'dudoso', frase: base.resumen?.trim() || 'El último paso no dijo nada: sin veredicto.' }
 }
 
 /** La etapa de un relevo de flujo: cuál le toca y qué hace con las demás (no las rehace ni las adelanta). */
@@ -112,8 +113,8 @@ function etapaDe(paso: Paso, huboAnterior: boolean): string {
   const cabeza = `Tu etapa en este flujo (${paso.orden} de ${total}): ${paso.etapa}`
   if (paso.orden >= total) return `${cabeza}\nEs la última etapa: cierra el trabajo y di claramente cómo quedó; si hay pruebas, córrelas y di con qué comando.`
   const prueba = huboAnterior ? (paso.orden === 2 ? ' (su evidencia está arriba)' : ' (la evidencia del último está arriba)') : ''
-  const antes = paso.orden === 1 ? '' : paso.orden === 2 ? `La etapa anterior ya la llevó otro relevo${prueba}. ` : `Las etapas anteriores ya las llevaron otros relevos${prueba}. `
-  const despues = total - paso.orden === 1 ? 'La siguiente la llevará otro relevo' : 'Las siguientes las llevarán otros relevos'
+  const antes = paso.orden === 1 ? '' : paso.orden === 2 ? `La etapa anterior ya la llevó otro agente${prueba}. ` : `Las etapas anteriores ya las llevaron otros agentes${prueba}. `
+  const despues = total - paso.orden === 1 ? 'La siguiente la llevará otro agente' : 'Las siguientes las llevarán otros agentes'
   return `${cabeza}\nHaz solo esta etapa. ${antes}${despues} con lo que tú dejes: di qué hiciste y qué queda.`
 }
 

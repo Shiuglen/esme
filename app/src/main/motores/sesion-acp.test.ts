@@ -47,8 +47,8 @@ describe('abrirSesionACP', () => {
     const lanzar = ((...a: Parameters<typeof spawn>) => { const c = spawn(...a); pid = c.pid!; return c }) as typeof spawn
     const { o } = base({ lanzar })
     const s = await abrirSesionACP(o)
-    await expect(s.preguntar('morir')).rejects.toThrow(/motor.*(terminó|murió|cerró)/i)
-    await expect(s.preguntar('hola')).rejects.toThrow(/motor/i)
+    await expect(s.preguntar('morir')).rejects.toThrow(/IA.*(terminó|murió|cerró)/)
+    await expect(s.preguntar('hola')).rejects.toThrow(/IA|programa/)
     await new Promise((r) => setTimeout(r, 50))
     expect(() => process.kill(pid, 0)).toThrow()
   })
@@ -63,7 +63,7 @@ describe('abrirSesionACP', () => {
   })
   it('falla con mensaje claro si el binario no existe', async () => {
     const { o } = base({ comando: '/no/existe/motor' })
-    await expect(abrirSesionACP(o)).rejects.toThrow(/motor/i)
+    await expect(abrirSesionACP(o)).rejects.toThrow(/IA|programa/)
   })
   it('traduce usage_update a contexto y la usage del prompt a uso', async () => {
     const { eventos, o } = base()

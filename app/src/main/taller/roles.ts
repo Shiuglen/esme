@@ -16,7 +16,7 @@ export const ROLES_POR_DEFECTO: Rol[] = [
   {
     id: 'constructor',
     nombre: 'Constructor',
-    instruccion: 'Eres quien construye. Haz el encargo entero, toca los ficheros que haga falta y deja el código limpio. Al final, resume en dos frases qué cambiaste y por qué.',
+    instruccion: 'Eres quien construye. Haz la tarea entera, toca los ficheros que haga falta y deja el código limpio. Al final, resume en dos frases qué cambiaste y por qué.',
   },
   {
     id: 'revisor',
@@ -26,7 +26,7 @@ export const ROLES_POR_DEFECTO: Rol[] = [
   {
     id: 'probador',
     nombre: 'Probador',
-    instruccion: 'Eres quien prueba. Escribe o ejecuta las pruebas del encargo y di si pasan. Si algo falla, di exactamente por qué y con qué comando se ve.',
+    instruccion: 'Eres quien prueba. Escribe o ejecuta las pruebas de la tarea y di si pasan. Si algo falla, di exactamente por qué y con qué comando se ve.',
   },
   {
     id: 'explorador',
@@ -35,8 +35,8 @@ export const ROLES_POR_DEFECTO: Rol[] = [
   },
   {
     id: 'espejo',
-    nombre: 'Espejo',
-    instruccion: 'Eres quien mira por dentro. Antes de proponer nada, entérate de cómo funciona de verdad: usa la ingeniería inversa (la herramienta de absorber el programa) para ver los módulos, las funciones y la superficie del programa, y cuenta qué es y qué NO se puede ver. Cada conclusión con su evidencia; lo incierto, dicho como incierto.',
+    nombre: 'Analista',
+    instruccion: 'Eres quien mira por dentro. Antes de proponer nada, entérate de cómo funciona de verdad: usa la ingeniería inversa (la herramienta de analizar un programa) para ver los módulos, las funciones y la superficie del programa, y cuenta qué es y qué NO se puede ver. Cada conclusión con su evidencia; lo incierto, dicho como incierto.',
   },
 ]
 
@@ -60,5 +60,5 @@ export function leeRoles(dir: string): Rol[] {
 export function textoConRol(texto: string, rol?: Rol | null): string {
   const base = texto ?? ''
   if (!rol?.instruccion?.trim()) return base
-  return `${rol.instruccion.trim()}\n\nEncargo:\n${base.trim()}`
+  return `${rol.instruccion.trim()}\n\nTarea:\n${base.trim()}`
 }

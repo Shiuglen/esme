@@ -77,6 +77,6 @@ export function avisoDeRelevo(por: Motivo, contexto: number, pausaMin: number): 
 }
 
 /** La opción que la persona ve en la tarea, junto al modelo y la mochila. */
-export const OPCION_RELEVO = { id: 'relevo', nombre: 'Relevo', valores: [
-  { id: 'auto', nombre: 'Relevo automático', descripcion: 'Si la conversación pesa mucho o la retomas tarde, sigue en una nueva con una nota' },
-  { id: 'nunca', nombre: 'Sin relevo', descripcion: 'Sigue siempre en la misma conversación, pese lo que pese' }] }
+export const OPCION_RELEVO = { id: 'relevo', nombre: 'Conversación', valores: [
+  { id: 'auto', nombre: 'Nueva cuando pese', descripcion: 'Si la conversación pesa mucho o la retomas tarde, sigue en una nueva con una nota' },
+  { id: 'nunca', nombre: 'Siempre la misma', descripcion: 'Sigue siempre en la misma conversación, pese lo que pese' }] }

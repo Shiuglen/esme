@@ -72,7 +72,7 @@ export async function estado(http: typeof fetch, guardado: Guardado): Promise<Es
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e)
     if (/respondió 401/.test(m)) return { ...base, aviso: 'El equipo ya no te deja entrar: puede que te hayan quitado la llave.' }
-    if (/no está disponible|no respondió/.test(m)) return { ...base, aviso: 'Ahora mismo no se llega al equipo. Lo tuyo sigue en tu mente.' }
+    if (/no está disponible|no respondió/.test(m)) return { ...base, aviso: 'Ahora mismo no se llega al equipo. Lo tuyo sigue en tu memoria.' }
     return { ...base, aviso: `El equipo respondió con un error: ${m}` }
   }
 }
@@ -96,7 +96,7 @@ export const RELOJ_EQUIPO_MS = 2_500
  *  feedback de tu mente no puede tocar recuerdos que no son suyos. */
 export function fusionar(tuyo: Recuerdos, delEquipo: Recuerdos | null, nombre: string): Recuerdos {
   if (!delEquipo || !delEquipo.context.trim()) return tuyo
-  const cabecera = `De la mente del equipo${nombre ? ` «${nombre}»` : ''} (lo compartieron tus compañeros):`
+  const cabecera = `De la memoria del equipo${nombre ? ` «${nombre}»` : ''} (lo compartieron tus compañeros):`
   const context = tuyo.context.trim() ? `${tuyo.context.trim()}\n\n${cabecera}\n${delEquipo.context.trim()}` : `${cabecera}\n${delEquipo.context.trim()}`
   return {
     context, tokens: tuyo.tokens + delEquipo.tokens,
@@ -148,7 +148,7 @@ type TareaVista = { id: string; titulo: string; estado: string; origen?: string;
 export function resumenDe(t: TareaVista): string {
   const c = t.cambios
   const toco = c && c.ficheros ? `${c.ficheros} ${c.ficheros === 1 ? 'fichero' : 'ficheros'} (+${c.mas} −${c.menos})` : 'sin cambios en ficheros'
-  return `Hecho con ${t.motorNombre}: ${toco}. La tarea de Taller fue «${t.titulo}».`
+  return `Hecho con ${t.motorNombre}: ${toco}. La tarea fue «${t.titulo}».`
 }
 
 /** Mira cada cambio de tarea: la primera vez que una tarea del equipo queda lista, se lo cuenta al tablero. Una vez. */

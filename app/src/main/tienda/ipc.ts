@@ -86,7 +86,7 @@ export function registerTienda(o: { brainInfo: () => BrainInfo | null } = { brai
   // Lo que guardaste en X: tu lista de deseos. La Tienda la cumple: cada deseo se puede buscar en el registro.
   ipcMain.handle('tienda:deseos', async (): Promise<{ ok: true; deseos: Deseo[] } | { ok: false; error: string }> => {
     const i = o.brainInfo()
-    if (!i) return { ok: false, error: 'Tu mente está apagada: no puedo leer lo que guardaste.' }
+    if (!i) return { ok: false, error: 'Tu memoria está apagada: no puedo leer lo que guardaste.' }
     try {
       const rs = await new ClienteCerebro(i).recuerdosDeFuente('x:bookmarks', 80)
       return { ok: true, deseos: deseosDe(rs.map((r) => String(r.text ?? ''))) }

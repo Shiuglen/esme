@@ -12,7 +12,7 @@ export type Encargo = { texto: string; titulo: string; origen: string }
 export type EstadoEncargo = 'pendiente' | 'aceptado' | 'rechazado' | 'caducado'
 
 const CORTO = `Con más detalle: mínimo ${MIN_TEXTO} caracteres.`
-const LARGO = `Encargo de más: hasta ${MAX_TEXTO} caracteres (es el tope del Taller).`
+const LARGO = `Tarea demasiado larga: hasta ${MAX_TEXTO} caracteres (es el tope de Esme).`
 
 const origenDe = (editor?: string) => {
   const limpio = (editor ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -27,11 +27,11 @@ function contexto(b: ContentBlock, compacto: boolean): string | null {
     case 'resource_link': return `Fichero: ${b.name} (${b.uri})`
     case 'resource': {
       const r = b.resource
-      if (!('text' in r)) return `Un recurso binario adjunto (${r.uri}), que la puerta del Taller aún no lleva`
+      if (!('text' in r)) return `Un recurso binario adjunto (${r.uri}), que Esme aún no recibe por aquí`
       return compacto ? `Fichero ${r.uri} (su contenido no cabe en la puerta: ábrelo en el proyecto)` : `Contenido de ${r.uri}:\n${r.text}`
     }
-    case 'image': return 'Una imagen adjunta, que la puerta del Taller aún no lleva'
-    case 'audio': return 'Un audio adjunto, que la puerta del Taller aún no lleva'
+    case 'image': return 'Una imagen adjunta, que Esme aún no recibe por aquí'
+    case 'audio': return 'Un audio adjunto, que Esme aún no recibe por aquí'
     default: return null
   }
 }
@@ -57,8 +57,8 @@ export function encargoDesdePrompt(prompt: ContentBlock[], o: { editor?: string;
 export function actualizacionDeEncargo(e: { estado: EstadoEncargo } | { error: string }): { texto: string; fin?: StopReason } {
   if ('error' in e) return { texto: `La puerta de Esme no lo aceptó: ${e.error}`, fin: 'refusal' }
   switch (e.estado) {
-    case 'pendiente': return { texto: 'Encargo enviado a Esme. Espera tu aprobación en la app: nada se hace sin ti.' }
-    case 'aceptado': return { texto: 'Aceptado: Esme lo está haciendo en su Taller; síguelo en la app.', fin: 'end_turn' }
+    case 'pendiente': return { texto: 'Tarea enviada a Esme. Espera tu aprobación en la app: nada se hace sin ti.' }
+    case 'aceptado': return { texto: 'Aceptado: Esme ya está con ello; síguelo en Tareas, en la app.', fin: 'end_turn' }
     case 'rechazado': return { texto: 'No lo aprobaste en la app: no se hizo nada.', fin: 'refusal' }
     case 'caducado': return { texto: 'Nadie lo aprobó en 24 horas y caducó: no se hizo nada.', fin: 'end_turn' }
   }

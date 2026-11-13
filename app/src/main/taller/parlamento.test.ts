@@ -30,7 +30,8 @@ describe('planParlamento — el plan del comité', () => {
 describe('baseDe — el encargo limpio de una tarea vieja', () => {
   const oficio = ROLES_POR_DEFECTO[0].instruccion
   it('un texto de tarea con oficio suelta el oficio y devuelve lo que se pidió', () => {
-    expect(baseDe(`${oficio}\n\nEncargo:\nArregla el reloj`)).toBe('Arregla el reloj')
+    expect(baseDe(`${oficio}\n\nTarea:\nArregla el reloj`)).toBe('Arregla el reloj')
+    expect(baseDe(`${oficio}\n\nEncargo:\nArregla el reloj`)).toBe('Arregla el reloj')   // las tareas guardadas antes del 13-nov
   })
   it('un texto sencillo queda tal cual', () => {
     expect(baseDe('Arregla el reloj')).toBe('Arregla el reloj')
@@ -42,7 +43,7 @@ describe('encargoRelevo — el relevo cosido', () => {
   it('el primer relevo: oficio + encargo, sin evidencia que no existe', () => {
     const e = encargoRelevo(plan[0])
     expect(e).toContain('quien construye')
-    expect(e).toContain('Encargo:\nArregla el reloj de la mariposa')
+    expect(e).toContain('Tarea:\nArregla el reloj de la mariposa')
     expect(e).not.toContain('Evidencia')
   })
   it('el segundo: lo que dijo el anterior, los ficheros y lo que falló, cada cosa en su pieza', () => {
@@ -52,7 +53,7 @@ describe('encargoRelevo — el relevo cosido', () => {
       caido: 'Gemini se negó a hacerlo',
     }))
     expect(e).toContain('quien revisa')
-    expect(e).toContain('Evidencia del relevo anterior')
+    expect(e).toContain('Evidencia del paso anterior')
     expect(e).toContain('Cambié el reloj y dejé el código limpio.')
     expect(e).toContain('src/reloj.ts (+12/−3)')
     expect(e).toContain('Lo que quedó MAL en el camino anterior: Gemini se negó a hacerlo')
@@ -60,7 +61,7 @@ describe('encargoRelevo — el relevo cosido', () => {
   it('un texto largo se poda: el siguiente relevo no se ahoga', () => {
     const corta = encargoRelevo(plan[1], podarEvidencia({ resumen: 'f'.repeat(3000) }))
     expect(corta.length).toBeLessThan(1200)
-    expect(corta.endsWith('…\n\nEncargo:\nArregla el reloj de la mariposa') || corta.includes('…\n\nEncargo:\n')).toBe(true)
+    expect(corta.endsWith('…\n\nTarea:\nArregla el reloj de la mariposa') || corta.includes('…\n\nTarea:\n')).toBe(true)
   })
   it('sin evidencia real (todo vacío), el cosido deja fuera las líneas vacías', () => {
     const e = encargoRelevo(plan[1], { resumen: '   ', ficheros: [], caido: '  ' })
@@ -76,7 +77,7 @@ describe('veredictoDe — lo que firma el último relevo', () => {
   })
   it('dijo que no, o el relevo cayó o se negó: tumbado y con la frase del error', () => {
     expect(veredictoDe({ resumen: 'las pruebas fallan en el segundo caso' }).estado).toBe('dudoso')
-    expect(veredictoDe({ caido: 'Gemini se negó a hacerlo' })).toEqual({ estado: 'tumbado', frase: 'El parlamento no llegó: Gemini se negó a hacerlo' })
+    expect(veredictoDe({ caido: 'Gemini se negó a hacerlo' })).toEqual({ estado: 'tumbado', frase: 'El trabajo por pasos no llegó: Gemini se negó a hacerlo' })
   })
   it('no dijo nada: dudoso, no se encubre', () => {
     expect(veredictoDe({}).frase).toContain('sin veredicto')
@@ -119,7 +120,7 @@ describe('juezDe — la palabra no firma, la consola encaja o tumba', () => {
   })
   it('la caída del runtime es un hecho, no una opinión: inapelable con o sin consola', () => {
     expect(juezDe({ resumen: 'Las pruebas pasan.', caido: 'Gemini se negó a hacerlo', eventos: [ejecuto('npm test', 'completed')] }).estado).toBe('tumbado')
-    expect(juezDe({ caido: 'se murió el motor' }).frase).toBe('El parlamento no llegó: se murió el motor')
+    expect(juezDe({ caido: 'se murió el motor' }).frase).toBe('El trabajo por pasos no llegó: se murió el motor')
   })
   it('quien no declaró nada claro no lo juzga nadie', () => {
     const j = juezDe(maquina([ejecuto('npm test', 'completed')], ''))

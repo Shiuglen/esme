@@ -51,9 +51,9 @@ export function decisionDelConsejo(revisiones: Revision[]): DecisionConsejo {
   if (!revisiones.length) return { estado: 'sin-consenso', frase: 'Nadie revisó los cambios.' }
   const bloqueos = revisiones.filter((r) => r.veredicto === 'bloquea')
   if (bloqueos.length) {
-    return { estado: 'bloqueado', frase: `El consejo lo bloquea: ${bloqueos.map((b) => (b.motivo ? `${b.motorNombre} («${b.motivo}»)` : b.motorNombre)).join('; ')}.` }
+    return { estado: 'bloqueado', frase: `La revisión lo bloquea: ${bloqueos.map((b) => (b.motivo ? `${b.motorNombre} («${b.motivo}»)` : b.motorNombre)).join('; ')}.` }
   }
   const si = revisiones.filter((r) => r.veredicto === 'aprueba').length
-  if (si * 2 > revisiones.length) return { estado: 'aprobado', frase: `El consejo lo aprueba (${si} de ${revisiones.length}).` }
+  if (si * 2 > revisiones.length) return { estado: 'aprobado', frase: `La revisión lo aprueba (${si} de ${revisiones.length}).` }
   return { estado: 'sin-consenso', frase: `Sin consenso: aprueban ${si} de ${revisiones.length}; el resto duda o no respondió.` }
 }

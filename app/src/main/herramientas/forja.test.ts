@@ -23,13 +23,13 @@ describe('el encargo de la Forja', () => {
   })
   it('lleva lo que la mente ya sabe, para que el agente no invente lo que ya está en su memoria', () => {
     const e = encargoDeForja('recrea el canal hilos:buscar', 'hilos', undefined, 'La superficie: los canales IPC. | `hilos:buscar` | handle | literal | index.js:8523 |')
-    expect(e).toMatch(/Lo que la mente de Esme ya sabe/)
+    expect(e).toMatch(/Lo que la memoria de Esme ya sabe/)
     expect(e).toContain('`hilos:buscar`')
   })
   it('sin contexto, el encargo es el de siempre', () => {
     const e = encargoDeForja('convertir divisas', 'divisas')
-    expect(e).not.toMatch(/Lo que la mente de Esme ya sabe/)
-    expect(encargoDeForja('convertir divisas', 'divisas', undefined, '   ')).not.toMatch(/Lo que la mente de Esme ya sabe/)
+    expect(e).not.toMatch(/Lo que la memoria de Esme ya sabe/)
+    expect(encargoDeForja('convertir divisas', 'divisas', undefined, '   ')).not.toMatch(/Lo que la memoria de Esme ya sabe/)
   })
   it('el nombre corto sale de la necesidad, sin choques con las que ya tienes', () => {
     expect(slugDeForja('Convertir divisas con el cambio del BCE', [])).toBe('convertir_divisas')

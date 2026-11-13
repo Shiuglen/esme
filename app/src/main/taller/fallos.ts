@@ -20,7 +20,7 @@ export function errorDelProveedor(motivo: string): boolean {
 
 /** La sesión del motor se cerró: se puede abrir otra y seguir por donde iba. */
 export function sesionMuerta(motivo: string): boolean {
-  return /sesión del motor está cerrada|sesion del motor esta cerrada|session (is )?closed|not connected|connection closed|sesion cerrada/i.test(motivo)
+  return /sesión con la IA está cerrada|sesión del motor está cerrada|sesion del motor esta cerrada|session (is )?closed|not connected|connection closed|sesion cerrada/i.test(motivo)
 }
 
 /** Fallos que necesitan al creador (entrar en su cuenta): reintentarlos no arregla nada. */

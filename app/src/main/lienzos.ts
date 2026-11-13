@@ -28,7 +28,7 @@ export class AlmacenLienzos {
   guardar(plantilla: string, canvas: string, rechazadas: string) {
     const f = this.ruta(plantilla, '.canvas'), r = this.ruta(plantilla, '.rechazadas.json')
     if (typeof canvas !== 'string' || typeof rechazadas !== 'string') throw new Error('Datos no válidos.')
-    if (canvas.length > TOPE || rechazadas.length > TOPE) throw new Error('El lienzo es demasiado grande para guardarlo (más de 8 MiB).')
+    if (canvas.length > TOPE || rechazadas.length > TOPE) throw new Error('La pizarra es demasiado grande para guardarla (más de 8 MiB).')
     this.escribir(f, canvas)
     this.escribir(r, rechazadas)
   }
