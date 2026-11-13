@@ -7,9 +7,9 @@ describe('las pieles de casa', () => {
     expect(PIELES_CASA.length).toBeGreaterThanOrEqual(10)
     expect(new Set(PIELES_CASA.map((p) => p.nombre)).size).toBe(PIELES_CASA.length)
   })
-  it('la primera es la de casa (Cianotipo) y Tinta y Luz sigue entre ellas', () => {
-    expect(PIELES_CASA[0].nombre).toBe('Cianotipo')
-    expect(PIELES_CASA.map((p) => p.nombre)).toContain('Tinta y Luz')
+  it('la primera es la de casa (Tinta, 13-nov); Cianotipo y Tinta y Luz siguen entre ellas', () => {
+    expect(PIELES_CASA[0].nombre).toBe('Tinta')
+    expect(PIELES_CASA.map((p) => p.nombre)).toEqual(expect.arrayContaining(['Cianotipo', 'Tinta y Luz']))
   })
   for (const piel of PIELES_CASA) {
     it(`«${piel.nombre}» es válida y se lee de día y de noche`, () => {
