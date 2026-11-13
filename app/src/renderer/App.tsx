@@ -35,7 +35,8 @@ import { Paleta } from './shell/Paleta'
 import { FondoVivo, useHalos } from './shell/FondoVivo'
 import { OficioApp } from './v1/OficioApp'
 import type { PlanDeCaja } from './v1/Conversar'
-import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan } from './v1/plan-en-vivo'
+import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan, preciosDeNiveles, type PreciosDeNiveles } from './v1/plan-en-vivo'
+import type { EleccionEsfuerzo } from '../main/esfuerzo/niveles'
 import { FUTUROS_MAXIMO, type Esfuerzo } from '../main/taller/esfuerzo'
 import { PuertaCuenta } from './shell/PuertaCuenta'
 import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
@@ -370,13 +371,22 @@ export function App() {
     return primera ? { ok: true, id: primera.id, titulo: primera.titulo, agente: `${r.tareas.length} IAs` } : { ok: false, error: 'No hay IAs con sitio para correr a la vez.' }
   }
   // el plan que se dibuja bajo la caja mientras escribes (el de una IA, o el de los futuros en «Máximo»)
-  const planearCaja = useCallback(async ({ texto, motor, esfuerzo }: { texto: string; motor?: string; esfuerzo: Esfuerzo }): Promise<PlanDeCaja | null> => {
-    if (esfuerzo === 'maximo') {
-      const r = await bridge.taller.planFuturos({ texto, carpeta: carpetaTrabajo, n: FUTUROS_MAXIMO })
-      return r.ok ? { mostrado: celdasDeFuturos(r.plan, r.planes) } : null
+  // Con Auto, primero lo que costaría cada esfuerzo y cuál elige (bridge.esfuerzo.planes, una vez por texto), y el plan con ese.
+  const precios = useRef<{ clave: string; p: Promise<PreciosDeNiveles | null> } | null>(null)
+  const planearCaja = useCallback(async ({ texto, motor, esfuerzo }: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null> => {
+    const clave = `${carpetaTrabajo ?? ''}\n${motor ?? ''}\n${texto}`
+    if (precios.current?.clave !== clave) {
+      precios.current = { clave, p: bridge.esfuerzo.planes({ texto, carpeta: carpetaTrabajo, ...(motor ? { motor } : {}) }).then((r) => (r.ok ? preciosDeNiveles(r) : null), () => null) }
     }
-    const r = await bridge.taller.planDeVuelo({ texto, carpeta: carpetaTrabajo, ...(motor ? { motor } : {}), esfuerzo })
-    return r.ok ? { mostrado: celdasDePlan(r.plan), plan: r.plan.id, aviso: avisoDeEsfuerzo(esfuerzo, r.config) } : null
+    const p = await precios.current.p
+    const nivel: Esfuerzo = esfuerzo === 'auto' ? p?.auto ?? 'normal' : esfuerzo
+    const conPrecios = p ? { precios: p } : {}
+    if (nivel === 'maximo') {
+      const r = await bridge.taller.planFuturos({ texto, carpeta: carpetaTrabajo, n: FUTUROS_MAXIMO })
+      return r.ok ? { mostrado: celdasDeFuturos(r.plan, r.planes), nivel, ...conPrecios } : null
+    }
+    const r = await bridge.taller.planDeVuelo({ texto, carpeta: carpetaTrabajo, ...(motor ? { motor } : {}), esfuerzo: nivel })
+    return r.ok ? { mostrado: celdasDePlan(r.plan), plan: r.plan.id, aviso: avisoDeEsfuerzo(nivel, r.config), nivel, ...conPrecios } : null
   }, [carpetaTrabajo])
 
   useHalos()
@@ -466,6 +476,9 @@ export function App() {
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           acciones={accionesConversacion}
+          onSeguirCon={async (id, motor) => { const r = await bridge.taller.relevarA(id, motor); return r.ok ? { ok: true, id: r.tarea.id } : r }}
+          onFuturosEstado={(arena) => bridge.taller.futurosEstado(arena)}
+          onQuedarseCon={async (arena, id) => { const r = await bridge.taller.quedarseCon(arena, id); if (r.ok) toast.success(r.aplicada ? `Aplicada a tu carpeta (${r.ficheros} ${r.ficheros === 1 ? 'fichero' : 'ficheros'}); ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.` : `Te quedaste con esta; ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.`); return r.ok ? { ok: true } : r }}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
             onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
           vista={({ vista }) => vista === 'esme.memoria' ? pagina('memoria', irEnOficio) : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)

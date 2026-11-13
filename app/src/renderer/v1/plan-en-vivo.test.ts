@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanFuturos, PlanVuelo } from '../lib/bridge'
-import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan } from './plan-en-vivo'
+import type { PlanesEsfuerzo } from '../../main/ipc-taller'
+import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan, preciosDeNiveles } from './plan-en-vivo'
 
 const MIN = 60_000
 const plan = (o: Partial<PlanVuelo> = {}, quien: Partial<PlanVuelo['quien']> = {}): PlanVuelo => ({
@@ -62,5 +63,24 @@ describe('el aviso del esfuerzo', () => {
     expect(avisoDeEsfuerzo('a-fondo', {})).toBe('Esta IA no deja elegir modelo: va como en Normal.')
     expect(avisoDeEsfuerzo('rapido', { model: 'haiku', escalera: 'fija' })).toBeNull()
     expect(avisoDeEsfuerzo('normal', {})).toBeNull()
+  })
+})
+
+describe('lo que costaría cada esfuerzo, y cuál elige Auto', () => {
+  const nivel = (n: string, nombre: string, p50: number | null, min: number, o: Record<string, unknown> = {}) => ({
+    nivel: n, nombre, frase: '', quien: 'Haiku', futuros: 1, tiempo: { p50: min * MIN, lo: min * MIN, hi: min * MIN },
+    coste: p50 === null ? null : { p50, lo: p50, hi: p50 }, dentroDelPlan: false, confianza: 'supuesto', base: '', resumen: '', pendientes: [], ...o,
+  })
+  const planes = {
+    recomendado: { nivel: 'a-fondo', eleccion: 'auto', de: 'auto', porque: 'Las de código salen mejor a fondo en tus recibos.', explora: false },
+    planes: [nivel('rapido', 'Rápido', 0.004, 0.5), nivel('normal', 'Normal', 0.04, 5, { dentroDelPlan: true }), nivel('a-fondo', 'A fondo', 0.21, 12), nivel('maximo', 'Máximo', null, 14, { futuros: 3 })],
+  } as unknown as PlanesEsfuerzo
+  it('cada nivel con su precio corto y su tiempo; lo de tu plan no se cobra aparte', () => {
+    expect(preciosDeNiveles(planes).niveles.map((x) => [x.nivel, x.precio, x.tiempo])).toEqual([
+      ['rapido', '<0,01 $', '<1 min'], ['normal', 'en tu plan', '5 min'], ['a-fondo', '0,21 $', '12 min'], ['maximo', 'sin precio', '14 min'],
+    ])
+  })
+  it('Auto dice cuál elige y por qué', () => {
+    expect(preciosDeNiveles(planes)).toMatchObject({ auto: 'a-fondo', porque: 'Las de código salen mejor a fondo en tus recibos.' })
   })
 })

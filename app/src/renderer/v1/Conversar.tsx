@@ -18,20 +18,25 @@ import type { Asunto } from './asuntos'
 import type { CarpetaDeTrabajo } from './Arranque'
 import { IconoIA } from '../casa/TusIAs'
 import { Partitura } from '../casa/Partitura'
+import { BandejaDecisiones } from '../casa/BandejaDecisiones'
+import type { Accion, Decision } from '../casa/decisiones'
 import { DialEsfuerzo, PlanEnVivo } from './PlanEnVivo'
-import type { PlanMostrado } from './plan-en-vivo'
+import type { PlanMostrado, PreciosDeNiveles } from './plan-en-vivo'
+import type { EleccionEsfuerzo } from '../../main/esfuerzo/niveles'
 import { AUTOMATICO, motorDeEleccion, opcionesProveedor, proveedorGuardado, saludo, type OpcionProveedor } from './conversaciones'
 
 const CLAVE_PROVEEDOR = 'esme.conversacion.proveedor'
 const leerGuardado = (): string | null => { try { return localStorage.getItem(CLAVE_PROVEEDOR) } catch { return null } }
 const guardar = (id: string) => { try { localStorage.setItem(CLAVE_PROVEEDOR, id) } catch { /* sin almacenamiento: se elige cada vez */ } }
 const CLAVE_ESFUERZO = 'esme.conversacion.esfuerzo'
-const ESFUERZOS_VALIDOS: Esfuerzo[] = ['rapido', 'normal', 'a-fondo', 'maximo']
-const leerEsfuerzo = (): Esfuerzo => { try { const x = localStorage.getItem(CLAVE_ESFUERZO); return ESFUERZOS_VALIDOS.includes(x as Esfuerzo) ? x as Esfuerzo : 'normal' } catch { return 'normal' } }
-const guardarEsfuerzo = (e: Esfuerzo) => { try { localStorage.setItem(CLAVE_ESFUERZO, e) } catch { /* se elige cada vez */ } }
+const ESFUERZOS_VALIDOS: EleccionEsfuerzo[] = ['auto', 'rapido', 'normal', 'a-fondo', 'maximo']
+// sin nada elegido, Auto: Esme elige por lo que aprendió de tus recibos (main/esfuerzo/auto.ts)
+const leerEsfuerzo = (): EleccionEsfuerzo => { try { const x = localStorage.getItem(CLAVE_ESFUERZO); return ESFUERZOS_VALIDOS.includes(x as EleccionEsfuerzo) ? x as EleccionEsfuerzo : 'auto' } catch { return 'auto' } }
+const guardarEsfuerzo = (e: EleccionEsfuerzo) => { try { localStorage.setItem(CLAVE_ESFUERZO, e) } catch { /* se elige cada vez */ } }
 
 /** El plan de lo que vas a pedir, ya dicho en casillas; `plan`: su id, para que la tarea salga con este mismo plan. */
-export type PlanDeCaja = { mostrado: PlanMostrado; plan?: string; aviso?: string | null }
+/** `nivel`: el esfuerzo con que se hizo el plan (con Auto, el que eligió); `precios`: lo que costaría con cada uno. */
+export type PlanDeCaja = { mostrado: PlanMostrado; plan?: string; aviso?: string | null; nivel?: Esfuerzo; precios?: PreciosDeNiveles }
 /** Desde cuántas letras merece la pena hacer el plan, y cuánto se espera a que dejes de escribir. */
 const MIN_PLAN = 12, ESPERA_PLAN = 450
 
@@ -95,18 +100,24 @@ export function ChipCarpeta({ carpeta }: { carpeta: CarpetaDeTrabajo }) {
   )
 }
 
-export function Conversar({ motores, carpeta, bandeja, tareas = [], avisos, planear, onEmpezar, onAbrir, ahora = Date.now() }: {
+export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, onEmpezar, onAbrir, onFuturos, ahora = Date.now() }: {
   motores: MotorTaller[]
   /** Dónde trabaja: sin ella (el laboratorio, el navegador) no hay chip de carpeta y trabaja en una nueva. */
   carpeta?: CarpetaDeTrabajo
   /** Lo que te necesita (un permiso, un fallo, algo para revisar): de aquí sale por qué, en su carril. */
   bandeja: Asunto[]
+  /** Lo que te necesita, como decisiones que se toman aquí mismo y con teclado (casa/decisiones.ts). Con alguna, la casa
+   *  abre por ellas en vez de por el saludo. */
+  decisiones?: Decision[]
+  onDecidir?(d: Decision, a: Exclude<Accion, { tipo: 'abrir' }>): Promise<string | null>
   /** Las tareas, para la partitura. */
   tareas?: TareaTaller[]
+  /** Abre la comparación de los futuros de un encargo (un carril de varias IAs a la vez). */
+  onFuturos?(arena: string): void
   /** Lo que te necesita de fuera de las tareas (tus proyectos), debajo de la partitura. */
   avisos?: React.ReactNode
   /** El plan de lo que escribes, con la IA elegida y el esfuerzo. Sin él, la caja no enseña plan. */
-  planear?(p: { texto: string; motor?: string; esfuerzo: Esfuerzo }): Promise<PlanDeCaja | null>
+  planear?(p: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null>
   /** Empieza la conversación con el proveedor elegido (sin motor, decide el Taller), el esfuerzo y el plan que viste. */
   onEmpezar(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
   /** Abre la conversación recién empezada (o un carril de la partitura). */
@@ -118,11 +129,11 @@ export function Conversar({ motores, carpeta, bandeja, tareas = [], avisos, plan
   // los motores llegan después de montar: lo recordado se valida otra vez cuando llegan
   useEffect(() => { setElegido((e) => proveedorGuardado(e === AUTOMATICO ? leerGuardado() : e, opciones)) }, [opciones])
   const [texto, setTexto] = useState('')
-  const [esfuerzo, setEsfuerzo] = useState<Esfuerzo>(leerEsfuerzo)
+  const [esfuerzo, setEsfuerzo] = useState<EleccionEsfuerzo>(leerEsfuerzo)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const elegir = (id: string) => { setElegido(id); guardar(id) }
-  const cambiarEsfuerzo = (e: Esfuerzo) => { setEsfuerzo(e); guardarEsfuerzo(e) }
+  const cambiarEsfuerzo = (e: EleccionEsfuerzo) => { setEsfuerzo(e); guardarEsfuerzo(e) }
 
   // el plan en vivo: cuando dejas de escribir (o cambias de IA o de esfuerzo), y solo el de lo último que pediste
   const [plan, setPlan] = useState<PlanDeCaja | null>(null)
@@ -139,24 +150,31 @@ export function Conversar({ motores, carpeta, bandeja, tareas = [], avisos, plan
     return () => clearTimeout(k)
   }, [texto, elegido, esfuerzo, planear])
 
+  // el nivel de verdad: con Auto, el que eligió para este encargo (sin plan todavía, Normal)
+  const nivel: Esfuerzo = esfuerzo !== 'auto' ? esfuerzo : !calculando && plan?.nivel ? plan.nivel : plan?.precios?.auto ?? 'normal'
   const empezar = async () => {
     const x = texto.trim()
     if (!x || enviando) return
     setEnviando(true); setError(null)
     try {
-      const r = await onEmpezar(x, motorDeEleccion(elegido), { esfuerzo, ...(plan?.plan && !calculando ? { plan: plan.plan } : {}) })
-      if (r.ok) { setTexto(''); setPlan(null); if (esfuerzo !== 'maximo') onAbrir(r.id) } else setError(r.error || 'No se pudo empezar.')
+      const r = await onEmpezar(x, motorDeEleccion(elegido), { esfuerzo: nivel, ...(plan?.plan && !calculando ? { plan: plan.plan } : {}) })
+      if (r.ok) { setTexto(''); setPlan(null); if (nivel !== 'maximo') onAbrir(r.id) } else setError(r.error || 'No se pudo empezar.')
     } finally { setEnviando(false) }
   }
   const motivos = useMemo(() => Object.fromEntries(bandeja.map((a) => [a.id, a.motivo])), [bandeja])
   const conPartitura = tareas.length > 0
+  // la casa abre por lo que te necesita: con decisiones, ellas van arriba y el saludo se calla
+  const decide = decisiones.length > 0 && !!onDecidir
 
   return (
-    <section aria-label="Inicio" className={cn('mx-auto flex min-h-full w-full max-w-[1120px] flex-col gap-12 px-8 py-10 max-md:px-4', !conPartitura && 'justify-center')}>
+    <section aria-label="Inicio" className={cn('mx-auto flex min-h-full w-full max-w-[1120px] flex-col gap-12 px-8 py-10 max-md:px-4', !conPartitura && !decide && 'justify-center')}>
+      {decide && <div className="mx-auto -mb-4 w-full max-w-[760px]"><BandejaDecisiones decisiones={decisiones} ahora={ahora} onDecidir={onDecidir!} onAbrir={onAbrir} /></div>}
       <div className="mx-auto grid w-full max-w-[760px] gap-6">
-        <h1 className="m-0 font-display text-[36px] leading-[1.1] font-normal tracking-[-0.015em] text-texto">
-          {saludo(new Date(ahora))}<span className="block text-texto-3">¿Qué hacemos?</span>
-        </h1>
+        {decide ? <h1 className="sr-only">Inicio</h1> : (
+          <h1 className="m-0 font-display text-[36px] leading-[1.1] font-normal tracking-[-0.015em] text-texto">
+            {saludo(new Date(ahora))}<span className="block text-texto-3">¿Qué hacemos?</span>
+          </h1>
+        )}
         <div className="grid gap-2.5">
           <PromptInput value={texto} onValueChange={setTexto} onSubmit={() => void empezar()} isLoading={enviando} className="border-linea bg-s1 p-3 focus-within:border-acento">
             <PromptInputTextarea aria-label="Qué quieres que haga Esme" placeholder="Pide una respuesta, un plan o un cambio en tu carpeta…" className="min-h-[56px] text-[15px] text-texto caret-acento" />
@@ -164,20 +182,21 @@ export function Conversar({ motores, carpeta, bandeja, tareas = [], avisos, plan
               <div className="flex flex-wrap items-center gap-1">
                 <ChipProveedor opciones={opciones} elegido={elegido} onElegir={elegir} />
                 {carpeta && <ChipCarpeta carpeta={carpeta} />}
-                <DialEsfuerzo valor={esfuerzo} onCambiar={cambiarEsfuerzo} />
+                <DialEsfuerzo valor={esfuerzo} auto={esfuerzo === 'auto' ? plan?.precios?.auto ?? null : null} onCambiar={cambiarEsfuerzo} />
               </div>
-              <PromptInputAction tooltip={esfuerzo === 'maximo' ? 'Lanzar varias a la vez' : 'Empezar'}>
+              <PromptInputAction tooltip={nivel === 'maximo' ? 'Lanzar varias a la vez' : 'Empezar'}>
                 <Button type="button" size="icon-sm" className="rounded-full" onClick={() => void empezar()} disabled={!texto.trim() || enviando} aria-label="Empezar">
                   <ArrowUp className="size-4" />
                 </Button>
               </PromptInputAction>
             </PromptInputActions>
           </PromptInput>
-          <PlanEnVivo plan={plan?.mostrado ?? null} calculando={calculando} aviso={plan?.aviso ?? null} />
+          <PlanEnVivo plan={plan?.mostrado ?? null} calculando={calculando} aviso={plan?.aviso ?? null}
+            {...(plan?.precios ? { precios: plan.precios } : {})} eleccion={esfuerzo} nivel={nivel} onElegir={cambiarEsfuerzo} />
           {error && <p role="alert" className="m-0 px-1 text-[13px] text-peligro">{error}</p>}
         </div>
       </div>
-      {conPartitura && <Partitura tareas={tareas} ahora={ahora} motivos={motivos} onAbrir={onAbrir} />}
+      {conPartitura && <Partitura tareas={tareas} ahora={ahora} motivos={motivos} onAbrir={onAbrir} {...(onFuturos ? { onFuturos } : {})} />}
       {avisos && <div className="mx-auto w-full max-w-[760px]">{avisos}</div>}
     </section>
   )
