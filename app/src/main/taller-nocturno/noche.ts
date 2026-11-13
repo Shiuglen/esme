@@ -113,7 +113,7 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
     if (quien === 'reta') { reta = { ...reta!, corridas: [...reta!.corridas, c] }; guardar(reta) }
     else { campeona = { ...campeona, corridas: [...campeona.corridas, c] }; guardar(campeona) }
     if (typeof c.usd === 'number' && c.usd > 0) {
-      return { resultado: 'gasto', variante: reta!.id, corridas, frase: `Paré el taller de esta noche: una tarea costó ${c.usd.toFixed(4)} $ y el taller no gasta tu dinero.` }
+      return { resultado: 'gasto', variante: reta!.id, corridas, frase: `Paré esta noche: una tarea costó ${c.usd.toFixed(4).replace('.', ',')} $ y de noche no gasto tu dinero.` }
     }
     if (c.corte) {
       if (d.parar?.()) return hastaAqui()   // la cortó la persona al volver, no la IA
@@ -122,7 +122,7 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
         : `Esta noche no pude seguir con la IA gratis ${tras} (${motivo}); sigo la próxima.`)
     }
     fallos = c.error ? fallos + 1 : 0
-    return fallos >= MAX_FALLOS ? aMedias(corridas, `Paré el taller de esta noche: ${MAX_FALLOS} tareas seguidas no pudieron correr (${c.error}).`) : null
+    return fallos >= MAX_FALLOS ? aMedias(corridas, `Paré esta noche: ${MAX_FALLOS} tareas seguidas no pudieron correr (${c.error}).`) : null
   }
   // Antes de retar: la que manda tiene que aprobar alguna tarea con esta IA (las corre en el orden de la retadora, así
   // que no se gasta ninguna de más). Si no aprueba ninguna, no hay con qué medir y la retadora espera a otra IA.
@@ -137,7 +137,7 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
   if (!comprueba()) {
     const n = medidas().length
     return { resultado: 'sin-vara', variante: reta.id, corridas, frase: n
-      ? `Con la IA gratis de esta noche no compruebo ninguna de tus tareas (0 de ${n}), así que no puedo saber si un cambio me mejora. El taller necesita una IA más capaz.`
+      ? `Con la IA gratis de esta noche no compruebo ninguna de tus tareas (0 de ${n}), así que no puedo saber si un cambio me mejora. Para mejorarme de noche necesito una IA más capaz.`
       : 'Con la IA gratis de esta noche no pude correr ninguna de tus tareas, así que no hay con qué medir un cambio.' }
   }
   for (let i = 0; i < orden.length; i++) {
