@@ -95,3 +95,10 @@ describe('una fila de Programado, en frases', () => {
     expect(fraseProgramado({ cuando: { tipo: 'cada', minutos: 30 }, activo: true, esfuerzo: 'normal', proxima }, 'Claude', SAB_2230)).not.toContain('·')
   })
 })
+
+describe('una hora que no existe no programa nada', () => {
+  it('las 25:00, las 9:75 o nada: «Pon a qué hora.»', () => {
+    for (const hora of ['25:00', '9:75', '', 'a las nueve']) expect(reglaDe({ modo: 'diaria', hora }, SAB_2230)).toEqual({ ok: false, motivo: 'Pon a qué hora.' })
+    expect(reglaDe({ modo: 'diaria', hora: '23:59' }, SAB_2230)).toMatchObject({ ok: true })
+  })
+})
