@@ -11,15 +11,33 @@ export type OpcionConfig = { id: string; nombre: string; actual: string; valores
 
 export type EventoMotor =
   | { tipo: 'texto'; texto: string } | { tipo: 'pensamiento'; texto: string }
-  | { tipo: 'herramienta'; id: string; titulo?: string; estado?: string; clase?: string; nombre?: string; rutas?: string[]; detalle?: string; diff?: { ruta: string; antes?: string; despues: string }[] }
+  // `orden`: lo que una herramienta de ejecutar lanza, entero (el título y el detalle lo recortan): de ahí sale el recibo (taller/recibo.ts)
+  | { tipo: 'herramienta'; id: string; titulo?: string; estado?: string; clase?: string; nombre?: string; rutas?: string[]; detalle?: string; orden?: string; diff?: { ruta: string; antes?: string; despues: string }[] }
   | { tipo: 'plan'; pasos: { texto: string; estado: string }[] }
   | { tipo: 'contexto'; usado: number; total: number; coste?: { cantidad: number; moneda: string } }
   | { tipo: 'opciones'; opciones: OpcionConfig[] }
-  | { tipo: 'usuario'; texto: string } | { tipo: 'fin'; motivo: string; ms: number; tokens?: { entrada: number; salida: number; pensamiento: number } } | { tipo: 'fallo'; mensaje: string } | { tipo: 'reintento'; ms: number; motivo: string } | { tipo: 'aprobado'; titulo: string; clase?: string }   // solo los emite el runtime del Taller, nunca la sesión ACP
-  | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number }
-  | { tipo: 'herencia'; tokens: number; recuerdos: number }   // lo que la mente le pasó al motor antes de su primera pregunta
+  | { tipo: 'usuario'; texto: string } | { tipo: 'fin'; motivo: string; ms: number; tokens?: { entrada: number; salida: number; pensamiento: number }; plan?: Partial<Record<'5h' | 'semana' | 'dia' | 'mes' | 'limite', number>> } | { tipo: 'fallo'; mensaje: string } | { tipo: 'reintento'; ms: number; motivo: string } | { tipo: 'aprobado'; titulo: string; clase?: string }   // solo los emite el runtime del Taller, nunca la sesión ACP
+  // modo: el idioma del informe, si el motor lo sabe (si no, lo adivina taller/uso.ts); «acumulado» es de la sesión del
+  // motor: una sesión nueva empieza de cero. llamadas: las que hizo al modelo en este informe. base: lo que leyó la
+  // primera llamada de la tarea, antes de trabajar (la mochila). contexto: lo que leyó la última (la conversación de
+  // ahora). cacheMin: cuánto vive la caché donde el motor la escribe.
+  | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number
+      modo?: 'acumulado' | 'turno'; llamadas?: number; base?: number; contexto?: number; cacheMin?: number }
+  // lo que la mente le pasó al motor antes de su primera pregunta; `primero`, el recuerdo más cercano («Me acuerdo: …»)
+  | { tipo: 'herencia'; tokens: number; recuerdos: number; primero?: { texto: string; cuando: string; fuente: string } }
+  | { tipo: 'aprendido'; id: string; texto: string; nuevo: boolean }   // «Aprendí: …»: lo que entró en tu mente al acabar (solo el Taller)
+  | { tipo: 'olvidado'; id: string }   // el Deshacer de lo aprendido (solo el Taller)
   | { tipo: 'permiso'; titulo: string; clase?: string; concedido: boolean; ms: number }   // tu respuesta a un permiso y cuánto te esperó (solo el Taller)
   | { tipo: 'copia'; texto: string }   // lo que la persona debe saber de la copia de su carpeta (solo el Taller)
+  // la tarea sigue en una conversación nueva con una nota (taller/relevo-contexto.ts): por qué y cuánto pesaba la anterior (solo el Taller)
+  // `ventana`: al plan del proveedor no le quedaba sitio para el turno releyendo la conversación (taller/relevo-ventana.ts)
+  | { tipo: 'relevo-contexto'; por: 'fria' | 'grande' | 'ventana'; contexto: number; texto: string }
+  // el turno lo hace otro proveedor, en la misma tarea: al plan del anterior no le quedaba sitio (taller/relevo-ventana.ts; solo el Taller)
+  | { tipo: 'relevo-proveedor'; de: string; a: string; texto: string }
+  // lo que la consola demuestra al acabar el turno (taller/recibo.ts; solo el Taller): si su última comprobación pasó o falló
+  | { tipo: 'recibo'; estado: 'verificado' | 'falla' | 'sin-pruebas' | 'texto' | 'sin-cambios'; frase: string; prueba?: string }
+  // la escalera de modelos (taller/escalera.ts; solo el Taller): por qué modelo empezó la tarea, o a cuál subió y por qué
+  | { tipo: 'escalera'; accion: 'empezar' | 'subir' | 'tope' | 'sin-subir'; modelo: string; texto: string }
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>
   config?: Record<string, string>   // id de opción → valor deseado; se aplica antes de cada pregunta
@@ -134,6 +152,17 @@ function detalleDe(entrada: unknown): string | undefined {
   }
   return undefined
 }
+const MAX_ORDEN = 1000
+/** La orden entera de una herramienta que ejecuta (`command` o `cmd`), para el recibo. */
+export function ordenDe(entrada: unknown): string | undefined {
+  if (!entrada || typeof entrada !== 'object') return undefined
+  for (const k of ['command', 'cmd']) {
+    const v = (entrada as Record<string, unknown>)[k]
+    if (typeof v === 'string' && v.trim()) return v.trim().slice(0, MAX_ORDEN)
+    if (Array.isArray(v) && v.length && v.every((x) => typeof x === 'string')) return v.join(' ').slice(0, MAX_ORDEN)
+  }
+  return undefined
+}
 const relativa = (ruta: string, cwd: string) => { const r = relative(cwd, ruta); return r && !r.startsWith('..') && !isAbsolute(r) ? r : ruta }
 
 function traducir(n: SessionNotification, cwd = ''): EventoMotor | null {
@@ -146,9 +175,10 @@ function traducir(n: SessionNotification, cwd = ''): EventoMotor | null {
       const diff = (u.content ?? []).flatMap((c) => c.type === 'diff' ? [{ ruta: c.path, ...(c.oldText != null ? { antes: c.oldText } : {}), despues: c.newText }] : [])
       const rutas = (u.locations ?? []).map((l) => (cwd ? relativa(l.path, cwd) : l.path))
       const detalle = detalleDe(u.rawInput)
+      const orden = u.kind === 'execute' ? ordenDe(u.rawInput) : undefined
       return { tipo: 'herramienta', id: u.toolCallId, ...(u.title ? { titulo: u.title } : {}), ...(u.status ? { estado: u.status } : {}),
         ...(u.kind ? { clase: u.kind } : {}), ...('name' in u && u.name ? { nombre: u.name } : {}), ...(rutas.length ? { rutas } : {}),
-        ...(detalle ? { detalle } : {}), ...(diff.length ? { diff } : {}) }
+        ...(detalle ? { detalle } : {}), ...(orden ? { orden } : {}), ...(diff.length ? { diff } : {}) }
     }
     case 'usage_update': return { tipo: 'contexto', usado: u.used, total: u.size, ...(u.cost ? { coste: { cantidad: u.cost.amount, moneda: u.cost.currency } } : {}) }
     case 'config_option_update': return { tipo: 'opciones', opciones: traducirOpciones(u.configOptions) }

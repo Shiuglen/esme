@@ -14,6 +14,10 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Markdown } from '../chat/Markdown'
 import type { TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
+import { FilaAprendido } from './FilaAprendido'
+import { FilaRelevo } from './FilaRelevo'
+import { FilaRecibo } from './FilaRecibo'
+import { FilaMeAcuerdo } from './FilaMeAcuerdo'
 import { useMuelle, usePiezas } from '../tinta/movimiento'
 import { Aparato } from './Aparato'
 import { Revision, type AccionesRevision } from './Revision'
@@ -166,11 +170,13 @@ export function TarjetaError({ t, login, onTerminal, pueden, comoSigue, onElegir
   )
 }
 
-export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, comoSigue, onElegir, oficios, onParlamentar, onIrA, ahora = Date.now() }: {
+export function Detalle({ t, linea, login = '', onOlvidar, onSeguir, onCorregir, onResponder, onParar, onDescartar, onAbrir, onConfigurar, onTerminal, revision, onPestana, arena, pedida, onReencarnar, onDeshacerTurno, pueden, comoSigue, onElegir, oficios, onParlamentar, onIrA, ahora = Date.now() }: {
   ahora?: number
   t: TareaTaller; linea: ItemLinea[] | undefined; login?: string; onTerminal(): void; revision: AccionesRevision; onPestana?(p: Pestana): void
   arena?: Omit<React.ComponentProps<typeof Arena>, 'actual'>; pedida?: { p: Pestana; n: number } | null
   onSeguir(texto: string): Promise<boolean>; onCorregir?(texto: string): Promise<boolean>; onResponder(opcion: string): void; onParar(): void; onDescartar(): void; onAbrir(): void; onReencarnar(): void
+  /** El Deshacer de «Aprendí: …» de esta tarea. */
+  onOlvidar?(memoria: string): Promise<unknown> | void
   onDeshacerTurno(): Promise<boolean> | void
   onConfigurar(opcion: string, valor: string): void
   pueden?: Eleccion[]; comoSigue?: 'reencarnar' | 'relevar'; onElegir?(e: Eleccion): void   // salidaDe: tras una negativa, otro modelo; tras la cuota, otro motor con lo hecho
@@ -233,7 +239,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-texto-3">
           <PastillaEstado estado={t.estado} />
           <span className="text-[12.5px] text-texto-2">{etiqueta(proveedorDe(t.motor, t.modelo, t.motorNombre))}</span>
-          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode').map((o) => (
+          {t.opciones.filter((o) => o.id === 'model' || o.id === 'mode' || o.id === 'mochila' || o.id === 'relevo').map((o) => (
             <SelectorOpcion key={o.id} o={o} onCambiar={(v) => onConfigurar(o.id, v)} className={o.id === 'model' ? 'max-w-[210px]' : 'max-w-[150px]'} />
           ))}
           {t.copia && (
@@ -280,7 +286,7 @@ export function Detalle({ t, linea, login = '', onSeguir, onCorregir, onResponde
       <AvisoRelevo t={t} onIrA={onIrA} />
       <TarjetaError t={t} login={login} onTerminal={onTerminal} pueden={pueden} comoSigue={comoSigue} onElegir={onElegir} oficios={oficios} onParlamentar={onParlamentar} />
       <div className="min-h-0 flex-1">
-        {pestana === 'arena' && arena ? <Arena {...arena} actual={t.id} /> : pestana === 'previa' ? <VistaPrevia t={t} linea={linea} onPedir={onSeguir} /> : pestana === 'revision' ? <Revision t={t} linea={linea} acciones={revision} /> : pestana === 'traza' ? <Desglose t={t} /> : <EnVivo t={t} linea={linea} />}
+        {pestana === 'arena' && arena ? <Arena {...arena} actual={t.id} /> : pestana === 'previa' ? <VistaPrevia t={t} linea={linea} onPedir={onSeguir} /> : pestana === 'revision' ? <Revision t={t} linea={linea} acciones={revision} /> : pestana === 'traza' ? <Desglose t={t} /> : <EnVivo t={t} linea={linea} onOlvidar={onOlvidar} />}
       </div>
 
       <Forja t={t} />
@@ -315,7 +321,7 @@ function Accion({ icono: Icono, texto, onClick }: { icono: LucideIcon; texto: st
   )
 }
 
-function EnVivo({ t, linea }: { t: TareaTaller; linea: ItemLinea[] | undefined }) {
+function EnVivo({ t, linea, onOlvidar }: { t: TareaTaller; linea: ItemLinea[] | undefined; onOlvidar?(memoria: string): Promise<unknown> | void }) {
   const caja = useRef<HTMLDivElement>(null)
   const pegado = useRef(true)
   const [cuantas, setCuantas] = useState(VENTANA)
@@ -341,7 +347,7 @@ function EnVivo({ t, linea }: { t: TareaTaller; linea: ItemLinea[] | undefined }
         </button>
       )}
       {linea.length === 0 && <p className="text-sm text-texto-3">{t.estado === 'preparando' ? 'Montando la copia aislada y despertando al motor…' : 'Todavía no hay nada.'}</p>}
-      {visibles.map((i) => <Item key={i.clave} i={i} />)}
+      {visibles.map((i) => <Item key={i.clave} i={i} onOlvidar={onOlvidar} />)}
       {t.estado === 'trabajando' && linea.at(-1)?.tipo !== 'texto' && (
         <p className="flex items-center gap-2 text-xs text-texto-3"><LoaderCircle className="size-3.5 animate-spin" strokeWidth={1.75} />Trabajando</p>
       )}
@@ -349,7 +355,7 @@ function EnVivo({ t, linea }: { t: TareaTaller; linea: ItemLinea[] | undefined }
   )
 }
 
-export const Item = memo(function Item({ i }: { i: ItemLinea }) {
+export const Item = memo(function Item({ i, onOlvidar }: { i: ItemLinea; onOlvidar?(memoria: string): Promise<unknown> | void }) {
   switch (i.tipo) {
     case 'usuario': return <div className="rounded-3 border border-linea bg-s2/60 px-3.5 py-2.5 text-[13.5px] whitespace-pre-wrap text-texto">{i.texto}</div>
     case 'texto': return <div className="text-[14px] leading-[22px] text-texto"><Markdown texto={i.texto} /></div>
@@ -392,14 +398,16 @@ export const Item = memo(function Item({ i }: { i: ItemLinea }) {
             {r.detalle && <span className="block truncate text-[12px] text-texto-3">{r.detalle}</span>}</span>
         </p>)
     }
-    case 'herencia': return (
-      <p className="flex items-center gap-2 text-[12px] text-texto-3" title="Lo que tu mente ya sabía del encargo: el motor arranca con esto, sin que tengas que pegarle nada">
-        <Brain className="size-3.5 shrink-0" strokeWidth={1.5} />Le heredé tu memoria: {i.recuerdos} {i.recuerdos === 1 ? 'recuerdo' : 'recuerdos'} ({i.tokens} tokens)
-      </p>)
+    case 'herencia': return <FilaMeAcuerdo recuerdos={i.recuerdos} primero={i.primero} />
     case 'copia': return (
       <p className="flex items-baseline gap-2 text-[12px] text-atencion">
         <FolderOpen className="size-3.5 shrink-0 translate-y-0.5" strokeWidth={1.5} /><span className="min-w-0">{i.texto}</span>
       </p>)
+    case 'relevo-contexto': return <FilaRelevo texto={i.texto} apagado={false} />
+    case 'relevo-proveedor': return <FilaRelevo clase="proveedor" texto={i.texto} apagado={false} />
+    case 'escalera': return <FilaRelevo clase="escalera" texto={i.texto} apagado={false} />
+    case 'recibo': return i.estado === 'verificado' || i.estado === 'falla' || i.estado === 'sin-pruebas' ? <FilaRecibo estado={i.estado} texto={i.texto} /> : null
+    case 'aprendido': return <FilaAprendido texto={i.texto} nuevo={i.nuevo} deshecho={i.deshecho} onDeshacer={onOlvidar ? () => onOlvidar(i.id) : undefined} />
   }
 })
 
