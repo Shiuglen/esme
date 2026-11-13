@@ -10,7 +10,7 @@
 // Puro: no lee disco, no llama a nadie y no gasta un token. El Taller lo pide con el libro entero (taller.ts → tuJuez).
 import type { NivelEsfuerzo } from '../esfuerzo/niveles'
 import type { Forma } from '../motores/proveedor-persona'
-import type { EstadoResultado, QueDecidio, Resultado, TipoTarea } from './resultados'
+import type { Decision, EstadoResultado, QueDecidio, Resultado, TipoTarea } from './resultados'
 
 /** Lo que el juez ve de un resultado: lo que había en ese momento, nunca lo que decidiste ni cómo (el modo de aceptar, lo
  *  que escribiste, la culpa). Un juez que viera eso acertaría sin saber juzgar. */
@@ -28,7 +28,8 @@ export type Rasgos = {
   /** Era uno de varios futuros: lo comparaste con otros antes de decidir. */
   futuros: boolean
 }
-/** Una decisión tuya hecha ejemplo: lo que el juez ve y lo que decidiste (sí: lo aceptaste; no: lo rechazaste). */
+/** Un resultado hecho ejemplo: lo que el juez ve y tu última palabra sobre él (sí: te lo quedaste; no: lo rechazaste),
+ *  con la decisión que la dio y cuándo. */
 export type Muestra = { tarea: string; cuando: number; que: QueDecidio; si: boolean; rasgos: Rasgos }
 /** Un juez: ante unos rasgos, sí, no o null (no se atreve: se abstiene, y eso no cuenta ni a favor ni en contra). */
 export type Juez = (r: Rasgos) => boolean | null
@@ -48,31 +49,42 @@ export const MIN_JUZGADAS = 20
 /** El listón de operador: que coincida contigo en 85 de cada 100. En enteros, para que 17 de 20 no caiga por un redondeo. */
 export const ACIERTOS_POR_CIEN = 85
 
-/** Qué dice de ti una decisión: aceptar es un sí; deshacer, volver atrás, corregir y descartar son un no. Descartar sin
- *  culpa (otro futuro que también pasó, o uno cortado a medias) no dice nada del resultado: no cuenta. */
-export function etiquetaDe(d: { que: QueDecidio; sinCulpa?: true }): boolean | null {
-  switch (d.que) {
-    case 'aceptar': return true
-    case 'deshacer': case 'volver': case 'corregir': return false
-    case 'descartar': return d.sinCulpa ? null : false
-    default: return null
-  }
-}
-
-/** Las muestras del libro: una por decisión que cuenta, de todas las tareas, en el orden en que decidiste (así, más
- *  adelante, un juez aprende de las primeras y se mide con las que vinieron después). Cada línea trae la historia entera
- *  de su tarea (resultados.ts), así que basta con la última de cada una, que es lo que da leerResultados. */
+/** Las muestras del libro: UNA por resultado (una tarea en un turno), con tu última palabra sobre él. Un resultado que
+ *  aceptaste y luego deshiciste es un no, y no un sí más un no: dos muestras iguales con respuestas contrarias harían
+ *  fallar a cualquier juez la mitad de las veces. Lo que dice de ti cada decisión:
+ *  - aceptar: sí, y ese resultado queda aceptado.
+ *  - deshacer: no al resultado que tenías aceptado (aunque la tarea haya seguido después).
+ *  - volver atrás: no a ese resultado.
+ *  - corregir (volver a escribir): no solo si había algo que quedarse (tocó ficheros) y no te lo habías quedado. Tras
+ *    aceptarlo, seguir escribiendo es pedir lo siguiente; y ante una respuesta sin cambios no hay gesto de aceptar, así
+ *    que seguir la conversación no dice nada.
+ *  - descartar: no, salvo sin culpa (otro futuro que también pasó, o uno cortado) o tras aceptarlo (eso es recoger).
+ *  Salen en el orden en que diste esa última palabra (así, más adelante, un juez aprende de las primeras y se mide con
+ *  las que vinieron después). Cada línea trae la historia entera de su tarea (resultados.ts), así que basta con la última
+ *  de cada una, que es lo que da leerResultados. */
 export function muestrasDelJuez(resultados: readonly Resultado[]): Muestra[] {
   const out: Muestra[] = []
   for (const r of resultados) {
+    // por turno: tu última palabra, y la foto del resultado tal como lo tenías delante al darla
+    const porTurno = new Map<number, { si: boolean; palabra: Decision; foto: Decision }>()
+    let aceptado: number | null = null   // el turno del resultado que aceptaste y sigue aceptado
     for (const d of r.decisiones ?? []) {
-      const si = etiquetaDe(d)
-      if (si === null) continue
-      out.push({ tarea: r.tarea, cuando: d.cuando, que: d.que, si, rasgos: {
-        tipo: r.tipo, ante: d.ante, motor: r.motor, proveedor: r.proveedor, forma: r.forma,
+      const decir = (turno: number, si: boolean, foto: Decision = d) => { porTurno.set(turno, { si, palabra: d, foto }) }
+      switch (d.que) {
+        case 'aceptar': decir(d.turno, true); aceptado = d.turno; break
+        case 'deshacer': { const turno = aceptado ?? d.turno; decir(turno, false, porTurno.get(turno)?.foto); aceptado = null; break }
+        case 'volver': decir(d.turno, false); if (aceptado === d.turno) aceptado = null; break
+        case 'corregir': if (aceptado !== d.turno && (d.ficheros ?? r.ficheros) > 0) decir(d.turno, false); break
+        case 'descartar': if (!d.sinCulpa && aceptado !== d.turno) decir(d.turno, false); break
+        default: break
+      }
+    }
+    for (const [turno, { si, palabra, foto }] of porTurno) {
+      out.push({ tarea: r.tarea, cuando: palabra.cuando, que: palabra.que, si, rasgos: {
+        tipo: r.tipo, ante: foto.ante, motor: r.motor, proveedor: r.proveedor, forma: r.forma,
         // la foto del momento si la hay; si no (una decisión de antes de la foto), lo que dice la línea
-        modelo: d.modelo !== undefined ? d.modelo : r.modelo, ficheros: d.ficheros ?? r.ficheros,
-        turno: d.turno, subidas: r.subidas ?? 0, esfuerzo: r.esfuerzo ?? null, futuros: (r.arena ?? '').startsWith('futuros:'),
+        modelo: foto.modelo !== undefined ? foto.modelo : r.modelo, ficheros: foto.ficheros ?? r.ficheros,
+        turno, subidas: r.subidas ?? 0, esfuerzo: r.esfuerzo ?? null, futuros: (r.arena ?? '').startsWith('futuros:'),
       } })
     }
   }
