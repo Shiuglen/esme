@@ -3,8 +3,8 @@
 // nada se baja ni se reinicia sin que lo pidas, y nunca con tu equipo trabajando. La ventana ve estados y notas; nunca
 // un token.
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { CLAVES_VERSIONES } from '../claves'
 import { alCambiarCuenta, cuentaActiva, faroActual } from '../cuenta/ipc'
 import type { Edicion } from '../edicion'
@@ -13,7 +13,7 @@ import { crearActualizar, type DatosGuardados, type Motor } from './actualizar'
 import { cargarMotor } from './actualizador'
 import { motivoWebMac } from './firma-mac'
 import { instalacionDe, sistemaDe } from './instalacion'
-import { anotarHecha, formaDeInstalar, leerAlArrancar, pedirRelanzar, QUIETO_S, type AlArrancar } from './sola'
+import { anotarHecha, formaDeInstalar, leerAlArrancar, pedirRelanzar, QUIETO_S, tomarRelanzar, type AlArrancar } from './sola'
 
 const PRIMERA_MS = 30_000
 const CADA_MS = 6 * 60 * 60 * 1000
@@ -23,6 +23,16 @@ const MOMENTO_MS = 5 * 60 * 1000
 const DESPERTAR_MS = 60 * 60 * 1000
 
 /** Lo que electron-builder deja en resources/package-type en Linux (deb, rpm, pacman), o null. */
+/** Si Esme puede escribir donde está instalada (sola.ts: formaDeInstalar). Se prueba escribiendo: los permisos de
+ *  Windows no se dejan leer de otra forma. Solo donde importa: el instalador de Windows y una AppImage. */
+function carpetaEscribible(): boolean | null {
+  if (!app.isPackaged) return null
+  const dir = process.platform === 'win32' ? dirname(process.execPath) : process.platform === 'linux' && process.env.APPIMAGE ? dirname(process.env.APPIMAGE) : null
+  if (!dir) return null
+  const prueba = join(dir, `.esme-escribe-${process.pid}`)
+  try { writeFileSync(prueba, ''); rmSync(prueba, { force: true }); return true } catch { return false }
+}
+
 function paqueteLinux(): string | null {
   if (process.platform !== 'linux' || !app.isPackaged) return null
   try { return readFileSync(join(process.resourcesPath, 'package-type'), 'utf8').trim() || null } catch { return null }
@@ -55,6 +65,7 @@ export function registerActualizar(o: { edicion: Edicion }) {
     : Promise.resolve()
   const carpeta = join(datos, 'actualizar')
   const paquete = paqueteLinux()
+  const escribible = carpetaEscribible()
   const act = crearActualizar({
     edicion: o.edicion, version: app.getVersion(), sistema: sistemaDe(process.platform, process.arch), instalable: app.isPackaged,
     llaves: () => CLAVES_VERSIONES, faro: () => faroActual().url, http: fetch,
@@ -66,9 +77,9 @@ export function registerActualizar(o: { edicion: Edicion }) {
     taller: tareasVivas,
     alCambiar: (e) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('actualizar:cambio', e) },
     porLaWeb: () => web,
-    forma: () => formaDeInstalar({ plataforma: process.platform, empaquetada: app.isPackaged, appimage: process.env.APPIMAGE ?? null, paqueteLinux: paquete, porLaWeb: web }),
+    forma: () => formaDeInstalar({ plataforma: process.platform, empaquetada: app.isPackaged, appimage: process.env.APPIMAGE ?? null, paqueteLinux: paquete, porLaWeb: web, carpetaEscribible: escribible }),
     proximaProgramada: () => pendienteTaller().proxima,
-    anotar: { hecha: (h) => anotarHecha(carpeta, h), relanzar: (oculta) => pedirRelanzar(carpeta, { oculta, ahora: Date.now() }) },
+    anotar: { hecha: (h) => anotarHecha(carpeta, h), relanzar: (oculta) => pedirRelanzar(carpeta, { oculta, ahora: Date.now() }), sinRelanzar: () => { tomarRelanzar(carpeta, Date.now()) } },
   })
   alCambiarCuenta(() => { act.cuentaCambio() })
   // Lo que pasó en el último reinicio: si esta es la versión nueva, la ventana lo cuenta una vez (actualizar:hecha).

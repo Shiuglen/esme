@@ -12,9 +12,11 @@ import { join } from 'node:path'
 export type ModoActualizar = 'sola' | 'preguntar'
 /** Cómo se instala una versión en esta Esme:
  *  - `silenciosa`: sin preguntar nada (Windows con su instalador por usuario, una AppImage, macOS firmada);
- *  - `con-permiso`: pide la contraseña del sistema (.deb, .rpm, pacman), así que se te pregunta antes;
+ *  - `con-permiso`: pide la contraseña del sistema (.deb, .rpm, pacman) o permiso de administrador (Windows
+ *    instalada «para todos»), así que se te pregunta antes;
  *  - `web`: se baja desde la web (macOS sin la firma de Apple: Squirrel no la instalaría);
- *  - `no`: no se puede desde aquí (corre desde el código, o es un formato que el actualizador no conoce). */
+ *  - `no`: no se puede desde aquí (corre desde el código, es un formato que el actualizador no conoce, o una
+ *    AppImage en una carpeta donde Esme no puede escribir). */
 export type Forma = 'silenciosa' | 'con-permiso' | 'web' | 'no'
 
 export const MODO_POR_DEFECTO: ModoActualizar = 'sola'
@@ -33,12 +35,16 @@ export function formaDeInstalar(o: {
   paqueteLinux?: string | null
   /** Por qué se actualiza desde la web (firma-mac.ts), o null. */
   porLaWeb?: string | null
+  /** Si Esme puede escribir en la carpeta donde está instalada (se prueba escribiendo). En Windows instalada «para
+   *  todos» no puede: el instalador pediría permiso de administrador en mitad de un rato en que no estás. Y una
+   *  AppImage en una carpeta ajena no se puede cambiar por la nueva. Sin dato, se supone que sí. */
+  carpetaEscribible?: boolean | null
 }): Forma {
   if (!o.empaquetada) return 'no'
-  if (o.plataforma === 'win32') return 'silenciosa'
+  if (o.plataforma === 'win32') return o.carpetaEscribible === false ? 'con-permiso' : 'silenciosa'
   if (o.plataforma === 'darwin') return o.porLaWeb ? 'web' : 'silenciosa'
   if (o.plataforma === 'linux') {
-    if (o.appimage) return 'silenciosa'
+    if (o.appimage) return o.carpetaEscribible === false ? 'no' : 'silenciosa'
     return o.paqueteLinux && ['deb', 'rpm', 'pacman'].includes(o.paqueteLinux.trim()) ? 'con-permiso' : 'no'
   }
   return 'no'

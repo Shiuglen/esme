@@ -31,7 +31,7 @@ function montar(o: {
   const pedidos: Pedido[] = []
   const estados: EstadoActualizar[] = []
   let datos: DatosGuardados = { ...(o.modo ? { modo: o.modo } : {}), ...o.guardado }
-  const anotado = { hechas: [] as { de: string; a: string; cuando: string; notas: string }[], relanzar: [] as boolean[] }
+  const anotado = { hechas: [] as { de: string; a: string; cuando: string; notas: string }[], relanzar: [] as boolean[], sinRelanzar: 0 }
   const yo = o.canales === null ? null : { canales: o.canales ?? [{ producto: 'esme', canal: 'estable' }] }
   const http = (async (url: string, init?: RequestInit) => {
     pedidos.push({ url: new URL(url), cabeceras: (init?.headers ?? {}) as Record<string, string> })
@@ -46,7 +46,7 @@ function montar(o: {
     motor: async () => (o.motor === undefined ? null : o.motor), taller: () => ctl.taller, ahora: () => ctl.ahora,
     alCambiar: (e) => estados.push(e), porLaWeb: () => ctl.web,
     ...(o.forma ? { forma: () => o.forma! } : {}), proximaProgramada: () => ctl.proxima,
-    anotar: { hecha: (h) => anotado.hechas.push(h), relanzar: (x) => anotado.relanzar.push(x) },
+    anotar: { hecha: (h) => anotado.hechas.push(h), relanzar: (x) => anotado.relanzar.push(x), sinRelanzar: () => { anotado.sinRelanzar++ } },
   })
   return { act, pedidos, estados, ctl, datos: () => datos, anotado }
 }
@@ -278,6 +278,22 @@ describe('las versiones que se instalan solas', () => {
     expect(m.instalado).toBe(true)
     expect(t.anotado.hechas).toEqual([{ de: '0.2.0', a: '0.3.0', cuando: new Date(1_061_000).toISOString(), notas: NOTAS }])
     expect(t.anotado.relanzar).toEqual([true])
+  })
+  it('si instalar falla en el acto (una carpeta donde no puede escribir), se dice, no se reintenta cada pocos minutos y la próxima Esme abre con su ventana', async () => {
+    const { motor } = motorFalso()
+    motor.instalar = () => { throw new Error('EACCES: permission denied, unlink') }
+    const t = montar({ respuesta: () => json(200, firmada()), motor, forma: 'silenciosa' })
+    t.ctl.ahora = 1_000_000
+    await t.act.buscar(); await hasta(t, 'lista')
+    t.ctl.ahora += 61_000
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 0 }).instalar).toBe(false)
+    expect(t.act.estado()).toMatchObject({ estado: 'error', motivo: expect.stringMatching(/0\.3\.0.*EACCES/) })
+    expect(t.anotado.relanzar).toEqual([true])
+    expect(t.anotado.sinRelanzar).toBe(1)
+    // ya no está «lista»: el reloj no vuelve a intentarlo, y quien lo pida a mano tampoco reinicia nada
+    expect(t.act.quizaInstalar({ ventanaVisible: false, quietoS: 0 })).toEqual({ instalar: false, por: 'modo' })
+    expect(t.act.instalar()).toMatchObject({ ok: false })
+    expect(t.anotado.sinRelanzar).toBe(1)
   })
   it('con algo programado a punto de empezar, espera', async () => {
     const { motor, m } = motorFalso()

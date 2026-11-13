@@ -23,7 +23,9 @@ export interface AutoUpdaterComo {
   downloadUpdate(): Promise<unknown>
   quitAndInstall(silencioso?: boolean, abrirDespues?: boolean): void
   on(evento: 'download-progress', f: (p: { percent: number }) => void): unknown
+  on(evento: 'error', f: (e: Error) => void): unknown
   removeListener(evento: 'download-progress', f: (p: { percent: number }) => void): unknown
+  removeListener(evento: 'error', f: (e: Error) => void): unknown
 }
 
 // Nunca lleva cabeceras ni tokens: lo que electron-updater cuenta va a la consola sin datos de nadie.
@@ -69,7 +71,15 @@ export function motorDe(au: AutoUpdaterComo, o: { carpeta: string; cache: string
 
     // En silencio y relanzando: el instalador de Windows (asistido, oneClick: false) no enseña sus páginas en una
     // actualización, la AppImage se cambia sin preguntar y la nueva se abre sola. Un .deb pide la contraseña igual.
-    instalar() { au.quitAndInstall(true, true) },
+    // Si no puede instalar (no deja borrar la AppImage vieja, por ejemplo), electron-updater no lanza: lo emite como
+    // «error» y vuelve con la app abierta. Se escucha mientras dura la llamada, para que quien llama lo sepa.
+    instalar() {
+      const fallos: Error[] = []
+      const oyente = (e: Error) => { fallos.push(e) }
+      au.on('error', oyente)
+      try { au.quitAndInstall(true, true) } finally { au.removeListener('error', oyente) }
+      if (fallos.length) throw fallos[0]
+    },
 
     alSalir(si) { au.autoInstallOnAppQuit = si },
   }
