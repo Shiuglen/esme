@@ -24,7 +24,7 @@ export const LETRAS = {
 export type LetraId = keyof typeof LETRAS
 const RESPALDO = { sans: '"Helvetica Neue", Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif' }
 
-export type Base = { fondo: string; superficie: string; texto: string; acento: string; atencion?: string; peligro?: string; exito?: string }
+export type Base = { fondo: string; superficie: string; texto: string; acento: string; atencion?: string; peligro?: string; exito?: string; memoria?: string }
 export type ColorPiel = { tipo: 'estilo'; estilo: Exclude<EstiloId, 'propio'> } | { tipo: 'gustos'; gustos: Gustos } | { tipo: 'libre'; noche: Base; dia: Base }
 export type Sombra = 'plana' | 'suave' | 'honda'
 export type Densidad = 'compacta' | 'comoda' | 'amplia'
@@ -69,11 +69,12 @@ export const PIEL_VENTANAL: Piel = {
   piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
 }
 
-// La piel de casa: «Cianotipo» (31-oct, elegida por el coordinador, aprobada por operador sin veto; docs/vision/v1/personajes.md):
+// «Cianotipo» (31-oct, elegida por el coordinador, aprobada por operador sin veto; docs/vision/v1/personajes.md), la piel de casa
+// hasta el 13-nov; sigue entera entre las de casa:
 // lámina técnica impresa en azul de Prusia (de los marcadores de X, familias impreso + láminas), fría y seria como una
 // herramienta de ingeniería, PERO se entibia donde importa: «te necesita» en coral y «terminado» en ámbar (del Risograma).
 // De día, papel cianotipo claro. Grotesca para los títulos, Geist para leer. El personaje por defecto es el trazo vivo.
-export const PIEL_BASE: Piel = {
+export const PIEL_CIANOTIPO: Piel = {
   version: 1, nombre: 'Cianotipo',
   color: { tipo: 'libre',
     noche: { fondo: '#0a1a30', superficie: '#0f2746', texto: '#e8f0fb', acento: '#74b9ff', atencion: '#ff8a6e', peligro: '#ff6f6f', exito: '#ffc06a' },
@@ -81,6 +82,21 @@ export const PIEL_BASE: Piel = {
   letra: { titulos: 'grotesk', texto: 'geist', escala: 1 }, forma: { radio: 0.55, sombra: 'plana' },
   densidad: 'comoda', movimiento: 'vivo', caracter: 'preciso', fondo: 'papel', navegacion: 'riel', portada: 'mente', escena: 'ninguna', presencia: 'ninguna',
   piezas: { ...PIEZAS_BASE, superficie: 'esmerilado', equipo: 'aparatos' },
+}
+
+// La piel de casa: «Tinta» (13-nov, visión «Esme entera»: https://example.invalid/doc). Papel cálido y
+// tinta de día; tinta cálida y luz de noche. Un solo acento esmeralda, que solo sale en lo que trabaja, lo comprobado y la
+// acción principal; ámbar para lo que te necesita, bermellón para lo que falla y violeta tinta para la memoria (sus notas al
+// margen). Serif de óptica variable (Newsreader) para lo que pides y lo que te entrega; Geist para la interfaz. Superficies
+// casi planas sobre grano de papel quieto: en reposo no se mueve nada.
+export const PIEL_BASE: Piel = {
+  version: 1, nombre: 'Tinta',
+  color: { tipo: 'libre',
+    noche: { fondo: '#130e0a', superficie: '#1c1611', texto: '#ebe7df', acento: '#51d39c', atencion: '#f2af48', peligro: '#fd7562', exito: '#83dc97', memoria: '#b7a1f5' },
+    dia: { fondo: '#f6f3ed', superficie: '#fcfaf6', texto: '#201914', acento: '#00774d', atencion: '#a75c00', peligro: '#be2517', exito: '#00713e', memoria: '#6b4cae' } },
+  letra: { titulos: 'newsreader', texto: 'geist', escala: 1 }, forma: { radio: 0.75, sombra: 'suave' },
+  densidad: 'comoda', movimiento: 'sutil', caracter: 'preciso', fondo: 'papel', navegacion: 'riel', portada: 'mente', escena: 'ninguna', presencia: 'ninguna',
+  piezas: { ...PIEZAS_BASE, superficie: 'papel', equipo: 'aparatos' },
 }
 
 const SOMBRAS: Sombra[] = ['plana', 'suave', 'honda'], DENSIDADES: Densidad[] = ['compacta', 'comoda', 'amplia']
@@ -96,7 +112,7 @@ const objeto = (v: unknown): v is Record<string, unknown> => typeof v === 'objec
 function base(v: unknown, donde: string, errores: string[]): Base | null {
   if (!objeto(v)) { errores.push(`${donde}: faltan los colores`); return null }
   const b: Record<string, string> = {}
-  for (const k of ['fondo', 'superficie', 'texto', 'acento', 'atencion', 'peligro', 'exito']) {
+  for (const k of ['fondo', 'superficie', 'texto', 'acento', 'atencion', 'peligro', 'exito', 'memoria']) {
     const x = v[k]
     if (x === undefined && !['fondo', 'superficie', 'texto', 'acento'].includes(k)) continue
     if (typeof x !== 'string' || !COLOR.test(x.trim())) { errores.push(`${donde}.${k}: «${String(x).slice(0, 40)}» no es un color`); continue }
@@ -168,12 +184,14 @@ export function derivarPaleta(b: Base, tema: 'noche' | 'dia'): Record<string, st
   const info = noche ? '#7db4ff' : '#2f5fb3'
   const atencion = b.atencion ?? (noche ? '#f5b556' : '#9a5b00'), peligro = b.peligro ?? (noche ? '#f2687e' : '#c02648'), exito = b.exito ?? (noche ? '#2fd39a' : '#0b8a5c')
   const sobre = contraste(acento, fondo) >= contraste(acento, texto) ? fondo : texto
+  // la memoria tiene su propio color si la piel lo trae (Tinta: violeta tinta); si no, el del acento, como antes
+  const memoria = b.memoria ?? acento
   return {
     '--fondo': fondo, '--superficie-1': s1, '--superficie-2': s2, '--superficie-3': s3,
     '--linea': mezcla(fondo, texto, 0.1), '--linea-fuerte': mezcla(fondo, texto, 0.24),
     '--texto': texto, '--texto-2': legible(texto, fondo, [s1, s2, fondo], 0.28), '--texto-3': legible(texto, fondo, [s1, s2, fondo], 0.42),
     '--acento': acento, '--sobre-acento': sobre, '--acento-velo': mezcla(fondo, acento, noche ? 0.16 : 0.12), '--foco': acento,
-    '--memoria': acento, '--memoria-velo': mezcla(fondo, acento, noche ? 0.14 : 0.1),
+    '--memoria': memoria, '--memoria-velo': mezcla(fondo, memoria, noche ? 0.14 : 0.1),
     '--atencion': atencion, '--atencion-velo': mezcla(fondo, atencion, 0.14), '--peligro': peligro, '--peligro-velo': mezcla(fondo, peligro, 0.14),
     '--info': info, '--exito': exito, '--exito-velo': mezcla(fondo, exito, 0.14),
     '--luz': acento, '--luz-2': mezcla(acento, info, 0.5), '--luz-3': mezcla(acento, noche ? '#b39dff' : '#6c4fd6', 0.5),
