@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acuerdo, etiquetaDe, juezDelRecibo, MIN_JUZGADAS, muestrasDelJuez, type Juez, type Muestra, type Rasgos } from './tu-juez'
+import { acuerdo, juezDelRecibo, MIN_JUZGADAS, muestrasDelJuez, type Juez, type Muestra, type Rasgos } from './tu-juez'
 import { resultadoDe, type Decision, type QueDecidio, type Resultado, type TareaParaResultado } from './resultados'
 
 const tarea = (p: Partial<TareaParaResultado> = {}): TareaParaResultado => ({
@@ -10,14 +10,60 @@ const tarea = (p: Partial<TareaParaResultado> = {}): TareaParaResultado => ({
 const linea = (p: Partial<TareaParaResultado> = {}, extra: Partial<Resultado> = {}): Resultado => ({ ...resultadoDe(tarea(p), 0), ...extra })
 const decision = (que: QueDecidio, p: Partial<Decision> = {}): Decision => ({ que, cuando: 100, turno: 1, ante: 'verificado', ...p })
 
-describe('las muestras del juez: cada decisión tuya, con lo que el juez podía ver en ese momento', () => {
-  it('aceptar es un sí; deshacer, volver, corregir y descartar son un no; descartar sin culpa no cuenta', () => {
-    const r = linea({ decisiones: [decision('corregir', { cuando: 1 }), decision('volver', { cuando: 2 }), decision('aceptar', { cuando: 3, modo: 'carpeta' }),
-      decision('deshacer', { cuando: 4 }), decision('descartar', { cuando: 5, sinCulpa: true }), decision('descartar', { cuando: 6 })] })
-    expect(muestrasDelJuez([r]).map((m) => [m.que, m.si])).toEqual([['corregir', false], ['volver', false], ['aceptar', true], ['deshacer', false], ['descartar', false]])
-    expect(etiquetaDe({ que: 'aceptar' })).toBe(true)
-    expect(etiquetaDe({ que: 'descartar', sinCulpa: true })).toBeNull()
-    expect(etiquetaDe({ que: 'otra' as QueDecidio })).toBeNull()
+describe('las muestras del juez: una por resultado, con tu última palabra y lo que el juez podía ver en ese momento', () => {
+  const de = (...ds: Decision[]) => muestrasDelJuez([linea({ decisiones: ds })]).map((m) => [m.rasgos.turno, m.que, m.si])
+
+  it('aceptar es un sí; volver atrás, corregir sin habértelo quedado y descartar son un no', () => {
+    expect(de(decision('aceptar', { modo: 'carpeta' }))).toEqual([[1, 'aceptar', true]])
+    expect(de(decision('volver'))).toEqual([[1, 'volver', false]])
+    expect(de(decision('corregir', { ficheros: 2 }))).toEqual([[1, 'corregir', false]])
+    expect(de(decision('descartar'))).toEqual([[1, 'descartar', false]])
+    expect(de(decision('otra' as QueDecidio))).toEqual([])
+  })
+
+  it('descartar sin culpa no dice nada del resultado', () => {
+    expect(de(decision('descartar', { sinCulpa: true }))).toEqual([])
+  })
+
+  it('un resultado da una sola muestra: aceptarlo y deshacerlo es un no, no un sí y un no', () => {
+    expect(de(decision('aceptar', { cuando: 1 }), decision('deshacer', { cuando: 2 }))).toEqual([[1, 'deshacer', false]])
+    // y volver a aceptarlo después, un sí
+    expect(de(decision('aceptar', { cuando: 1 }), decision('deshacer', { cuando: 2 }), decision('aceptar', { cuando: 3 }))).toEqual([[1, 'aceptar', true]])
+    // cada turno es otro resultado: corregiste el primero y te quedaste el segundo
+    expect(de(decision('corregir', { cuando: 1, ficheros: 2 }), decision('aceptar', { cuando: 2, turno: 2 }))).toEqual([[1, 'corregir', false], [2, 'aceptar', true]])
+  })
+
+  it('deshacer habla del resultado que tenías aceptado, aunque la tarea haya seguido; la foto es la de cuando lo aceptaste', () => {
+    const ms = muestrasDelJuez([linea({ decisiones: [decision('aceptar', { cuando: 1, ante: 'verificado', ficheros: 4, modelo: 'Haiku' }),
+      decision('deshacer', { cuando: 9, turno: 2, ante: 'falla', ficheros: 7, modelo: 'Opus' })] })])
+    expect(ms).toHaveLength(1)
+    expect(ms[0]).toMatchObject({ que: 'deshacer', si: false, cuando: 9, rasgos: { turno: 1, ante: 'verificado', ficheros: 4, modelo: 'Haiku' } })
+    // sin nada aceptado (lo aceptó otra versión que no apuntaba), habla del turno en que estaba
+    expect(de(decision('deshacer', { turno: 3 }))).toEqual([[3, 'deshacer', false]])
+  })
+
+  it('seguir escribiendo tras quedártelo es pedir lo siguiente, no corregirlo; tras deshacerlo, sí', () => {
+    expect(de(decision('aceptar', { cuando: 1 }), decision('corregir', { cuando: 2, ficheros: 2 }))).toEqual([[1, 'aceptar', true]])
+    expect(de(decision('aceptar', { cuando: 1 }), decision('deshacer', { cuando: 2 }), decision('corregir', { cuando: 3, ficheros: 2 }))).toEqual([[1, 'corregir', false]])
+    // lo aceptado era el turno 1: corregir el 2, que no te quedaste, sí es un no
+    expect(de(decision('aceptar', { cuando: 1 }), decision('corregir', { cuando: 2, turno: 2, ficheros: 2 }))).toEqual([[1, 'aceptar', true], [2, 'corregir', false]])
+  })
+
+  it('ante una respuesta sin cambios no hay nada que quedarse: seguir la conversación no dice nada', () => {
+    expect(de(decision('corregir', { ante: 'texto', ficheros: 0 }))).toEqual([])
+    // sin la foto, los ficheros de la línea (3)
+    expect(de(decision('corregir'))).toEqual([[1, 'corregir', false]])
+    expect(muestrasDelJuez([linea({ cambios: { ficheros: 0 }, decisiones: [decision('corregir')] })])).toEqual([])
+  })
+
+  it('descartar lo que ya te quedaste es recoger, no rechazarlo; volver atrás sí lo rechaza', () => {
+    expect(de(decision('aceptar', { cuando: 1 }), decision('descartar', { cuando: 2 }))).toEqual([[1, 'aceptar', true]])
+    expect(de(decision('aceptar', { cuando: 1 }), decision('volver', { cuando: 2 }))).toEqual([[1, 'volver', false]])
+    // y tras volver atrás ya no está aceptado: descartarlo es un no
+    expect(de(decision('aceptar', { cuando: 1 }), decision('volver', { cuando: 2 }), decision('descartar', { cuando: 3 }))).toEqual([[1, 'descartar', false]])
+    // volver atrás en otro turno no toca lo que tenías aceptado: deshacerlo después sigue hablando de aquel
+    expect(de(decision('aceptar', { cuando: 1 }), decision('volver', { cuando: 2, turno: 2 }), decision('deshacer', { cuando: 3, turno: 2 })))
+      .toEqual([[2, 'volver', false], [1, 'deshacer', false]])
   })
 
   it('los rasgos: el tipo de tarea, el resultado que tenías delante, quién lo hizo, cuánto tocó, si subió la escalera y el esfuerzo', () => {
@@ -28,7 +74,7 @@ describe('las muestras del juez: cada decisión tuya, con lo que el juez podía 
   })
 
   it('el juez no ve lo que decidiste: ni el modo, ni lo que escribiste, ni la culpa', () => {
-    const [m] = muestrasDelJuez([linea({ decisiones: [decision('corregir', { texto: 'mal', modo: 'carpeta' })] })])
+    const [m] = muestrasDelJuez([linea({ decisiones: [decision('corregir', { texto: 'mal', modo: 'carpeta', ficheros: 1 })] })])
     for (const k of ['que', 'modo', 'texto', 'sinCulpa', 'si']) expect(m.rasgos).not.toHaveProperty(k)
   })
 
@@ -39,11 +85,14 @@ describe('las muestras del juez: cada decisión tuya, con lo que el juez podía 
     expect(muestrasDelJuez([linea({ decisiones: [decision('volver', { modelo: null })] })])[0].rasgos.modelo).toBeNull()
   })
 
-  it('de varias tareas, en el orden en que decidiste; las líneas sin decisiones no dan muestras', () => {
-    const a = linea({ id: 'a', decisiones: [decision('corregir', { cuando: 30 }), decision('aceptar', { cuando: 50 })] })
+  it('de varias tareas, en el orden en que diste tu última palabra; las líneas sin decisiones no dan muestras', () => {
+    const a = linea({ id: 'a', decisiones: [decision('corregir', { cuando: 30 }), decision('aceptar', { cuando: 50, turno: 2 })] })
     const b = linea({ id: 'b', decisiones: [decision('descartar', { cuando: 40 })] })
     const c = linea({ id: 'c' })
     expect(muestrasDelJuez([a, b, c]).map((m) => [m.tarea, m.cuando])).toEqual([['a', 30], ['b', 40], ['a', 50]])
+    // el orden es el de tu última palabra: lo aceptaste a las 10 y lo deshiciste a las 60
+    const d = linea({ id: 'd', decisiones: [decision('aceptar', { cuando: 10 }), decision('deshacer', { cuando: 60 })] })
+    expect(muestrasDelJuez([d, a]).map((m) => [m.tarea, m.cuando])).toEqual([['a', 30], ['a', 50], ['d', 60]])
     expect(muestrasDelJuez([])).toEqual([])
   })
 })
