@@ -16,7 +16,9 @@ contextBridge.exposeInMainWorld('daimon', {
   lanzador: {
     ocultar: () => ipcRenderer.send('lanzador:ocultar'), abrirEsme: (x: unknown) => ipcRenderer.send('lanzador:abrirEsme', x),
     encargar: (t: string, etiquetas?: string[], carpeta?: string | null) => ipcRenderer.invoke('lanzador:encargar', t, etiquetas, carpeta ?? null), onAbierto: (fn: () => void) => on('lanzador:abierto', () => fn()),
-    onIr: (fn: (x: unknown) => void) => on('lanzador:ir', (x) => fn(x)),
+    // al suscribirse, la ventana avisa de que ya puede ir a un sitio: lo pedido mientras cargaba (pulsar un aviso con la ventana
+    // cerrada la abre de cero) espera en el proceso principal hasta aquí
+    onIr: (fn: (x: unknown) => void) => { const quitar = on('lanzador:ir', (x) => fn(x)); ipcRenderer.send('ventana:lista'); return quitar },
     alternar: () => ipcRenderer.send('lanzador:alternar'), estado: () => ipcRenderer.invoke('lanzador:estado'),
   },
   // La mente se habla por el proceso principal: la ventana nunca lleva el token ni abre un flujo del cerebro.
@@ -64,6 +66,11 @@ contextBridge.exposeInMainWorld('daimon', {
     busqueda: () => ipcRenderer.invoke('herramientas:busqueda'), ponerBusqueda: (o: unknown) => ipcRenderer.invoke('herramientas:ponerBusqueda', o),
   },
   ajustes: { alCerrar: () => ipcRenderer.invoke('ajustes:alCerrar'), ponerAlCerrar: (v: string) => ipcRenderer.invoke('ajustes:ponerAlCerrar', v) },
+  // Esme sin ti (src/main/fondo): sigue con la ventana cerrada, arranca con el ordenador, retoma lo cortado y avisa
+  fondo: {
+    estado: () => ipcRenderer.invoke('fondo:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('fondo:ajustar', c),
+    onCambio: (fn: (e: unknown) => void) => on('fondo:estado', (e) => fn(e)),
+  },
   presion: { ahora: () => ipcRenderer.invoke('uso:presion'), parar: (pid: number) => ipcRenderer.invoke('uso:parar', pid) },
   ventana: { plataforma: process.platform, colores: (c: { fondo: string; simbolos: string }) => ipcRenderer.send('ventana:colores', c),
     // el tamaño de una piel: el zoom de verdad de la ventana (como Ctrl +), entre 85 % y 120 %
@@ -197,7 +204,7 @@ contextBridge.exposeInMainWorld('daimon', {
     eventos: (id: string) => ipcRenderer.invoke('taller:eventos', id), crear: (p: unknown) => ipcRenderer.invoke('taller:crear', p),
     etiquetar: (id: string, etiquetas: string[]) => ipcRenderer.invoke('taller:etiquetar', id, etiquetas),
     olvidarAprendido: (id: string, memoria: string) => ipcRenderer.invoke('taller:olvidarAprendido', id, memoria),
-    seguir: (id: string, texto: string) => ipcRenderer.invoke('taller:seguir', id, texto), corregir: (id: string, texto: string) => ipcRenderer.invoke('taller:corregir', id, texto),
+    seguir: (id: string, texto: string) => ipcRenderer.invoke('taller:seguir', id, texto), retomar: (id: string) => ipcRenderer.invoke('taller:retomar', id), corregir: (id: string, texto: string) => ipcRenderer.invoke('taller:corregir', id, texto),
     relevarA: (id: string, motor: string, modelo?: string | null) => ipcRenderer.invoke('taller:relevarA', id, motor, modelo ?? null), responder: (id: string, opcion: string) => ipcRenderer.invoke('taller:responder', id, opcion),
     parlamentar: (p: unknown) => ipcRenderer.invoke('taller:parlamentar', p),
     configurar: (id: string, opcion: string, valor: string) => ipcRenderer.invoke('taller:configurar', id, opcion, valor),

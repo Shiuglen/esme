@@ -108,6 +108,10 @@ jobs:
         env:
           HUMO_CAPTURA: ${{ runner.temp }}/humo.png
         run: xvfb-run -a node scripts/humo.mjs dist/linux-unpacked/esme 10
+      # Esme sin ti: lo cortado por una caída te espera, se apunta a arrancar con el ordenador si hay algo programado,
+      # cerrar la ventana no la apaga, una segunda Esme trae la primera y al salir deja su marca (scripts/humo-fondo.mjs).
+      - name: sigue sin ventana
+        run: xvfb-run -a node scripts/humo-fondo.mjs dist/linux-unpacked/esme
       # La etapa 1: un compañero llega a un resultado útil en 2 minutos. Con un motor de mentira, recorre la bienvenida
       # y falla si la primera tarea trabaja a ciegas, si su respuesta no se ve sin buscarla o si la app y la persona
       # dejan al modelo menos de un minuto (scripts/primer-resultado.mjs).
