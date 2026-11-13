@@ -1,14 +1,14 @@
-// Ajustes: con qué trabaja Esme (tus proveedores: por suscripción, por clave, en tu ordenador y el catálogo entero), tu
+// Ajustes: con qué trabaja Esme (tus IAs: lo conectado, lo de tu ordenador y un buscador de todas las demás), tu
 // presupuesto y la apariencia. Se habla de proveedores y suscripciones, nunca de CLIs: Esme es el harness (operador, 9-nov).
 // Las claves van al llavero del sistema y nunca vuelven a la interfaz; las suscripciones las abres tú en su CLI oficial.
-import { Check, ChevronDown, ChevronRight, Cpu, KeyRound, Laptop, Package, Search, ShieldAlert, ShieldCheck, ShieldQuestion, Wallet } from 'lucide-react'
+import { Check, ChevronDown, KeyRound, Search, ShieldAlert, Wallet } from 'lucide-react'
 import { Bicho } from '../marca/SerVista'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { RegistroPrueba } from '../v1/RegistroPrueba'
-import { fmtTokens, fmtUSD } from '../chat/formatos'
-import { bridge, EVENTO_MOTORES, type AgenteMente, type AlCerrar, type EstadoUso, type ModeloCatalogo, type MotorDetectado, type MotorTaller, type OrigenCatalogo, type ProveedorResumen, type ProviderView } from '../lib/bridge'
+import { fmtUSD } from '../chat/formatos'
+import { bridge, EVENTO_MOTORES, type AgenteMente, type AlCerrar, type EstadoUso, type MotorDetectado, type MotorTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { Espejo } from './Espejo'
 import { Apariencia, type Pieles } from './Apariencia'
@@ -19,7 +19,6 @@ import { useMuelle } from '../tinta/movimiento'
 import { EntrarAgente } from './EntrarAgente'
 import { CuentasIA } from './CuentasIA'
 import { TusConexiones } from './TusConexiones'
-import { Clave, NOTA_CLAVE } from './ClaveProveedor'
 import { puertaDeMotor } from '../../main/conexiones/fichas'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { TintaVista } from '../marca/PuntoVista'
@@ -33,8 +32,6 @@ import { guardarLaboratorio } from '../v1/interfaz'
 type Pestana = PestanaAjustes
 /** La pestaña que pidió otra parte de la app (p. ej. «Cuenta» desde el aviso de actualizaciones). */
 const pedida = (): Pestana | null => { const p = tomarPestana('ajustes'); return pestanasAjustes(true).some((x) => x.id === p) ? p as Pestana : null }
-type Vista = 'conectados' | 'claves' | 'suscripcion' | 'catalogo' | 'local'
-
 function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor: T; opciones: { id: T; texto: string }[]; onCambio(v: T): void; id: string }) {
   const muelle = useMuelle({ stiffness: 520, damping: 40 })
   return (
@@ -49,12 +46,6 @@ function Segmentos<T extends string>({ valor, opciones, onCambio, id }: { valor:
     </div>
   )
 }
-
-const SELLO = {
-  permitido: { Icono: ShieldCheck, texto: 'permitido', cls: 'text-texto-2 border-linea' },
-  tolerado: { Icono: ShieldQuestion, texto: 'tolerado', cls: 'text-atencion border-atencion/40' },
-  'requiere-aprobacion': { Icono: ShieldAlert, texto: 'requiere aprobación', cls: 'text-atencion border-atencion/40' },
-} as const
 
 function Fila({ icono, titulo, sub, derecha, children }: { icono: React.ReactNode; titulo: React.ReactNode; sub?: React.ReactNode; derecha?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -71,46 +62,6 @@ function Fila({ icono, titulo, sub, derecha, children }: { icono: React.ReactNod
 
 const Caja = ({ children, className }: { children: React.ReactNode; className?: string }) => <div className={cn('overflow-hidden rounded-3 vidrio halo border', className)}>{children}</div>
 const Pastilla = ({ children, className, title }: { children: React.ReactNode; className?: string; title?: string }) => <span title={title} className={cn('inline-flex h-6 items-center gap-1 rounded-full border border-linea px-2.5 text-xs font-medium text-texto-2', className)}>{children}</span>
-
-// Los primeros, los que más usa quien prueba Esme; luego el resto en el orden del registro.
-const PRIMERO = ['openrouter', 'anthropic', 'openai', 'google']
-const rango = (id: string) => { const i = PRIMERO.indexOf(id); return i === -1 ? PRIMERO.length : i }
-const ordenClaves = (api: ProviderView[]) => [...api].sort((a, b) => rango(a.id) - rango(b.id))
-
-const DATOS = (p: ProviderView) => p.retainsData === true ? 'puede entrenar con lo que le mandas' : p.retainsData === 'depends' ? 'según el modelo, puede entrenar con lo que le mandas' : 'no entrena con lo que le mandas'
-
-const fecha = (iso?: string) => { if (!iso) return undefined; const d = new Date(iso); return Number.isNaN(d.getTime()) ? undefined : d.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' }) }
-
-/** Lo que se sabe de la clave guardada: comprobada con el proveedor, guardada sin comprobar, rechazada o ilegible. */
-function PastillaClave({ p }: { p: ProviderView }) {
-  const cuando = fecha(p.claveCuando)
-  switch (p.clave) {
-    case 'comprobada': return <Pastilla className="text-texto" title={cuando ? `Comprobada con ${p.label} el ${cuando}` : undefined}><Check className="size-3.5" />comprobada</Pastilla>
-    case 'sin-comprobar': return <Pastilla className="border-atencion/40 text-atencion" title="Guardada, pero el proveedor no pudo confirmar que vale"><ShieldQuestion className="size-3.5" strokeWidth={1.5} />sin comprobar</Pastilla>
-    case 'rechazada': return <Pastilla className="border-peligro/40 text-peligro" title={cuando ? `${p.label} la rechazó el ${cuando}` : undefined}><ShieldAlert className="size-3.5" strokeWidth={1.5} />rechazada</Pastilla>
-    case 'ilegible': return <Pastilla className="border-peligro/40 text-peligro" title="Se cifró con otro llavero (otro equipo o escritorio)"><ShieldAlert className="size-3.5" strokeWidth={1.5} />no se puede leer</Pastilla>
-    default: return null
-  }
-}
-
-/** Tus claves: una fila por proveedor de API, con dónde sacarla, su estado y el campo para pegarla. */
-function TusClaves({ api, onCambio }: { api: ProviderView[]; onCambio(): void }) {
-  return (
-    <div className="grid gap-3">
-      <p className="m-0 max-w-[68ch] text-sm text-texto-2">Pega la clave de la API de cada proveedor. Esme la limpia, le pregunta al proveedor si la acepta y la guarda cifrada en el llavero de tu sistema: nunca vuelve a esta ventana.</p>
-      <Caja>{ordenClaves(api).map((p) => (
-        <Fila key={p.id} icono={<KeyRound className="size-4" strokeWidth={1.5} />} titulo={p.label} sub={DATOS(p)} derecha={<PastillaClave p={p} />}>
-          {(NOTA_CLAVE[p.id] || p.claveEn) && (
-            <div className="grid gap-1 pl-11 text-xs">
-              {NOTA_CLAVE[p.id] && <p className="m-0 text-texto-3">{NOTA_CLAVE[p.id]}</p>}
-              {p.claveEn && <a href={p.claveEn} target="_blank" rel="noreferrer" className="justify-self-start text-acento underline underline-offset-4">Conseguir una clave</a>}
-            </div>
-          )}
-          {bridge.mode() === 'electron' ? <Clave p={p} onCambio={onCambio} /> : <p className="m-0 pl-11 text-xs text-texto-3">Las claves se guardan en la app de escritorio.</p>}
-        </Fila>))}</Caja>
-    </div>
-  )
-}
 
 function CatalogoRegistro() {
   // El registro ACP en la mano: buscar, instalar de verdad, ver el detalle correr y qué quedó en el equipo.
@@ -138,16 +89,15 @@ function CatalogoRegistro() {
   }
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 flex items-center gap-2 text-sm font-semibold"><Package className="size-4" strokeWidth={1.5} />Catálogo vivo del registro ACP</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="m-0 max-w-[60ch] text-[13px] text-pretty text-texto-3">Agentes que otros ya escribieron y que Esme sabe lanzar. «Instalar» lo instala aquí mismo y ves cómo va.</p>
         <label className="relative grid">
-          <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-texto-3" />
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar en el registro…" aria-label="Buscar en el registro de agentes"
-            className="h-9 w-[240px] rounded-2 border bg-s2 pr-3 pl-8 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-texto-3" />
+          <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-texto-3" aria-hidden />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Busca un agente" aria-label="Busca un agente de la comunidad"
+            className="h-9 w-[240px] rounded-2 border border-linea bg-s1 pr-3 pl-8 text-[13px] text-texto outline-none placeholder:text-texto-3 focus:border-linea-fuerte" />
         </label>
       </div>
-      <p className="m-0 text-xs text-texto-3">Los agentes que el mundo ya escribió para ACP. «Instalar» corre su propio <code className="text-texto-2">npm install -g</code> aquí mismo, con el detalle en vivo; su arranque llega en el paso siguiente.</p>
-      <div className="max-h-[440px] overflow-y-auto rounded-3 border">
+      <div className="max-h-[440px] overflow-y-auto rounded-3 border border-linea">
         {registro.slice(0, 60).map((m) => (
           <Fila key={m.id} icono={<Bicho de={m.id} tamaño={17} />} titulo={m.nombre} sub={m.login}
             derecha={instalando === m.id ? <Pastilla className="animate-pulse text-texto-2">instalando…</Pastilla>
@@ -163,141 +113,72 @@ function CatalogoRegistro() {
             )}
           </Fila>
         ))}
-        {registro.length === 0 && <p className="m-0 p-5 text-sm text-texto-3">El registro no llegó aún, o tu búsqueda no trajo nada.</p>}
+        {registro.length === 0 && <p className="m-0 p-5 text-sm text-texto-3">{busca.trim() ? 'Ningún agente con ese nombre.' : bridge.mode() === 'web' ? 'Los agentes de la comunidad se ven en la app de escritorio.' : 'Todavía no ha llegado la lista. Vuelve a abrir esta sección en un momento.'}</p>}
       </div>
     </div>
   )
 }
 
+/** Tus IAs: una sola superficie. Arriba lo conectado, con lo que queda de cada ventana; luego lo que vive en este
+ *  ordenador; y un buscador de todas las IAs que Esme sabe usar (tus suscripciones, cualquier proveedor con tu clave y tu
+ *  propia dirección), que se conectan ahí mismo. Antes eran cinco pestañas (conexiones, claves, suscripción, catálogo y
+ *  ordenador) que contaban lo mismo de cinco maneras. */
 function Motores() {
-  const [vista, setVista] = useState<Vista>('conectados')
-  const [proveedores, setProveedores] = useState<ProviderView[]>([])
   const [motores, setMotores] = useState<MotorDetectado[]>([])
-  // los del registro ACP que instaló Esme: también son tuyos (el Taller y «Tus cuentas» los cuentan; aquí también)
+  // los del registro que instaló Esme: también son tuyos (el Taller y «Tus cuentas» los cuentan; aquí también)
   const [delRegistro, setDelRegistro] = useState<MotorTaller[]>([])
-  const [catalogo, setCatalogo] = useState<ProveedorResumen[]>([])
-  const [origen, setOrigen] = useState<OrigenCatalogo | null>(null)
-  const [busca, setBusca] = useState('')
-  const [abierto, setAbierto] = useState<string | null>(null)
-  const [modelos, setModelos] = useState<Record<string, ModeloCatalogo[]>>({})
   const [llavero, setLlavero] = useState<{ secure: boolean; backend: string } | null>(null)
   const { versiones, recargar: recargarVersiones } = useVersiones()
-  const refrescar = () => void bridge.providers().then(setProveedores)
+  const refrescar = () => { void bridge.motores.detectar().then(setMotores) }
   useEffect(() => {
-    refrescar(); void bridge.motores.detectar().then(setMotores); void bridge.catalogo.proveedores().then(setCatalogo)
-    void bridge.catalogo.origen().then(setOrigen); void bridge.keys.status().then(setLlavero)
+    refrescar(); void bridge.keys.status().then(setLlavero)
     const registro = () => void bridge.taller.motores().then((ms) => setDelRegistro(ms.filter((m) => m.via === 'registro' && m.instalado))).catch(() => {})
     registro(); addEventListener(EVENTO_MOTORES, registro)
     return () => removeEventListener(EVENTO_MOTORES, registro)
   }, [])
-  const abrir = (id: string) => { setAbierto((a) => (a === id ? null : id)); if (!modelos[id]) void bridge.catalogo.modelos(id).then((m) => setModelos((x) => ({ ...x, [id]: [...m].sort((a, b) => Number(b.gratis) - Number(a.gratis) || b.contexto - a.contexto) }))) }
 
-  const api = proveedores.filter((p) => !p.local), locales = proveedores.filter((p) => p.local)
   // un proveedor sale una vez: el binario oficial de Claude y su adaptador son tu misma suscripción
   const sinDuplicar = motores.filter((m, _, todos) => m.id !== 'claude' || !todos.some((x) => x.id === 'claude-code' && (x.instalado || !m.instalado)))
-  // «Tu suscripción» enseña suscripciones y cuentas; un agente con su propia configuración solo sale si ya lo tienes
-  const suscripciones = sinDuplicar.filter((m) => proveedorDe(m.id, null, m.nombre).forma !== 'agente')
   // un instalado por Esme que ya es el programa de un proveedor (Codex, Grok Build) sale en su tarjeta, no dos veces
   const programas = [...sinDuplicar.filter((m) => m.instalado), ...delRegistro.filter((m) => !puertaDeMotor(m.id) && !sinDuplicar.some((x) => x.id === m.id)).map((m) => ({ ...m, deEsme: true as const }))]
-  const filtrado = useMemo(() => { const q = busca.trim().toLowerCase(); return q ? catalogo.filter((c) => `${c.nombre} ${c.id}`.toLowerCase().includes(q)) : catalogo }, [busca, catalogo])
-  const totalModelos = catalogo.reduce((s, c) => s + c.modelos, 0), totalGratis = catalogo.reduce((s, c) => s + c.gratis, 0)
 
   return (
-    <div className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmentos<Vista> id="vista" valor={vista} onCambio={setVista} opciones={[{ id: 'conectados', texto: 'Tus conexiones' }, { id: 'claves', texto: 'Tus claves' }, { id: 'suscripcion', texto: 'Tu suscripción' }, { id: 'catalogo', texto: 'Catálogo' }, { id: 'local', texto: 'En tu ordenador' }]} />
-        {llavero && !llavero.secure && <span className="text-xs text-peligro">Tu sistema no tiene llavero activo ({llavero.backend}): activa gnome-keyring o kwallet antes de guardar claves.</span>}
-      </div>
+    <div className="grid gap-6">
+      {/* sin llavero no se guarda ninguna clave: se dice antes de que alguien pegue una (en el navegador no aplica) */}
+      {llavero && !llavero.secure && bridge.mode() === 'electron' && (
+        <p role="alert" className="m-0 flex items-start gap-2 rounded-3 border border-atencion/40 bg-atencion/10 px-3.5 py-2.5 text-[13px] text-pretty text-texto">
+          <ShieldAlert className="mt-0.5 size-4 shrink-0 text-atencion" strokeWidth={1.75} aria-hidden />
+          <span>Tu sistema no tiene un llavero activo, así que Esme no puede guardar claves cifradas. Activa el de tu escritorio (gnome-keyring o KWallet) y vuelve a abrir Esme.</span>
+        </p>)}
 
-      {vista === 'conectados' && <TusConexiones alCambiar={refrescar} />}
+      <TusConexiones alCambiar={refrescar} />
+
       {/* lo que el panel no cuenta: los agentes con su propia configuración y la versión de cada programa */}
-      {vista === 'conectados' && programas.length > 0 && (
+      {programas.length > 0 && (
         <Collapsible>
           <CollapsibleTrigger className="group inline-flex items-center gap-1 text-[13px] text-texto-2 hover:text-texto">
-            Los programas en tu ordenador · {programas.length}<ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+            Los programas en tu ordenador<span className="tabular-nums text-texto-3">{programas.length}</span><ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <Caja className="mt-3">
               {programas.map((c) => 'deEsme' in c
-                ? <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub="agente con su propia configuración · instalado por Esme" derecha={<Pastilla>instalado</Pastilla>} />
-                : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub={<span title={c.ruta ?? undefined}>{proveedorDe(c.id, null, c.nombre).forma === 'agente' ? 'agente con su propia configuración · en este equipo' : `Esme usa el programa oficial (${c.nombre}) con ${dicho(proveedorDe(c.id))}`}</span>} derecha={<Pastilla>en tu ordenador</Pastilla>}>
+                ? <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub="Agente con su propia configuración, instalado por Esme" derecha={<Pastilla>instalado</Pastilla>} />
+                : <Fila key={c.id} icono={<TintaVista motor={c.id} px={22} estado="lista" />} titulo={etiqueta(proveedorDe(c.id, null, c.nombre))} sub={<span title={c.ruta ?? undefined}>{proveedorDe(c.id, null, c.nombre).forma === 'agente' ? 'Agente con su propia configuración, en este ordenador' : `Esme usa el programa oficial (${c.nombre}) con ${dicho(proveedorDe(c.id))}`}</span>} derecha={<Pastilla>en tu ordenador</Pastilla>}>
                     <div className="pl-11"><EntrarAgente motor={c.id} nombre={c.nombre} /><VersionDeAgente id={c.id} nombre={c.nombre} v={versiones[c.id]} onCambio={recargarVersiones} /></div>
                   </Fila>)}
             </Caja>
           </CollapsibleContent>
         </Collapsible>
       )}
-      {/* instalado no es lo mismo que listo: aquí se comprueba si cada motor puede trabajar ahora (cuenta y cuota) */}
-      {vista === 'conectados' && <CuentasIA />}
-
-      {vista === 'claves' && <TusClaves api={api} onCambio={refrescar} />}
-
-      {vista === 'suscripcion' && (
-        <div className="grid gap-3">
-          <p className="m-0 max-w-[68ch] text-sm text-texto-2">Con tu suscripción, Esme trabaja con el programa oficial de cada servicio y tu sesión, y le da su memoria. Nunca guarda tus tokens: entras tú, con tu cuenta.</p>
-          <Caja>
-            {motores.length === 0 && <p className="m-0 p-6 text-sm text-texto-3">{bridge.mode() === 'web' ? 'Las suscripciones se detectan en la app de escritorio.' : 'Buscando tus suscripciones…'}</p>}
-            {suscripciones.map((m) => { const s = SELLO[m.cumplimiento]; return (
-              <Fila key={m.id} icono={<Bicho de={m.id} tamaño={17} />} titulo={etiqueta(proveedorDe(m.id, null, m.nombre))}
-                sub={m.instalado ? <span title={m.ruta ?? undefined}>conectada · con su programa oficial ({m.nombre})</span> : `sin conectar · ${m.login}`}
-                derecha={<>
-                  <Pastilla className={s.cls}><s.Icono className="size-3.5" strokeWidth={1.5} />{s.texto}</Pastilla>
-                  <Pastilla className={m.instalado ? 'text-texto' : 'text-texto-3'}>{m.instalado ? 'conectada' : 'sin conectar'}</Pastilla>
-                </>}>
-                {(/sin verificar/i.test(m.nota) || m.cumplimiento !== 'permitido') && <p className="m-0 pl-11 text-xs text-texto-3">{m.nota} · verificado el {m.verificado}</p>}
-              </Fila>) })}
-          </Caja>
-        </div>
-      )}
-
-      {vista === 'catalogo' && (
-        <div className="grid gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex h-9 min-w-[260px] flex-1 items-center gap-2 rounded-2 vidrio halo border px-3 focus-within:border-linea-fuerte">
-              <Search className="size-4 text-texto-3" strokeWidth={1.5} aria-hidden />
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Busca un proveedor: openrouter, groq, mistral…" aria-label="Buscar proveedor" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-texto-3" />
-            </label>
-            <span className="text-xs text-texto-3 tabular-nums">{catalogo.length} proveedores · {totalModelos.toLocaleString('es-ES')} modelos · {totalGratis} gratis{origen ? ` · datos de models.dev (${origen.origen === 'red' ? 'al día' : origen.origen === 'cache' ? 'en caché' : 'semilla sin conexión'})` : ''}</span>
-          </div>
-          <Caja>
-            {filtrado.length === 0 && <p className="m-0 p-6 text-sm text-texto-3">{bridge.mode() === 'web' ? 'El catálogo se carga en la app de escritorio.' : 'Ningún proveedor coincide.'}</p>}
-            {filtrado.slice(0, 80).map((c) => (
-              <div key={c.id} className="border-b border-linea last:border-b-0">
-                <button type="button" onClick={() => abrir(c.id)} aria-expanded={abierto === c.id} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-s2/60">
-                  <ChevronRight className={cn('size-4 shrink-0 text-texto-3 transition-transform', abierto === c.id && 'rotate-90')} strokeWidth={1.5} />
-                  <span className="truncate text-sm font-medium">{c.nombre}</span>
-                  <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-texto-3 tabular-nums">
-                    {c.gratis > 0 && <span className="aurora-borde inline-flex h-6 items-center rounded-full px-2.5 font-medium text-texto">{c.gratis} gratis</span>}
-                    {c.modelos} modelos
-                  </span>
-                </button>
-                {abierto === c.id && (
-                  <div className="grid gap-1 px-4 pb-3 pl-11">
-                    {(modelos[c.id] ?? []).slice(0, 12).map((m) => (
-                      <div key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-2 px-2 py-1.5 text-[13px] hover:bg-s2/60">
-                        <span className="truncate">{m.nombre}<span className="ml-2 text-xs text-texto-3">{m.id}</span></span>
-                        <span className="flex gap-1.5">{m.gratis && <Pastilla className="aurora-borde border-transparent text-texto">gratis</Pastilla>}{m.herramientas && <Pastilla>herramientas</Pastilla>}{m.razonamiento && <Pastilla>razona</Pastilla>}</span>
-                        <span className="w-[200px] text-right text-xs text-texto-3 tabular-nums">{m.contexto ? `${fmtTokens(m.contexto)} ctx · ` : ''}{m.gratis ? 'gratis' : `${fmtUSD(m.coste.entrada)} / ${fmtUSD(m.coste.salida)} por 1M`}</span>
-                      </div>))}
-                    {(modelos[c.id]?.length ?? 0) > 12 && <span className="px-2 text-xs text-texto-3">y {modelos[c.id]!.length - 12} más</span>}
-                    {api.some((p) => p.id === c.id || (c.id === 'opencode' && p.id === 'opencode-zen'))
-                      ? <button type="button" onClick={() => setVista('claves')} className="justify-self-start px-2 pt-1 text-xs text-acento underline underline-offset-4">Pega tu clave en «Tus claves»</button>
-                      : <span className="px-2 pt-1 text-xs text-texto-3">Pronto: conexión directa con tu clave ({c.env.join(', ') || 'sin variable'}).</span>}
-                  </div>)}
-              </div>))}
-          </Caja>
-        </div>
-      )}
-
-      {vista === 'local' && (
-        <div className="grid gap-4">
-          <Caja>
-            {locales.map((p) => <Fila key={p.id} icono={<Laptop className="size-4" strokeWidth={1.5} />} titulo={p.label} sub="nada sale de tu ordenador" derecha={<Pastilla>{p.defaultModel ?? 'modelo a elegir'}</Pastilla>} />)}
-            <Fila icono={<Cpu className="size-4" strokeWidth={1.5} />} titulo="Más modelos locales" sub="Extensiones los detectará y te dejará instalarlos con un clic" />
-          </Caja>
-          <CatalogoRegistro />
-        </div>
-      )}
+      {/* instalado no es lo mismo que listo: aquí se comprueba si cada uno puede trabajar ahora (cuenta y cuota) */}
+      <CuentasIA />
+      {/* los agentes que la comunidad ya escribió, para quien quiera más: plegado, que no es lo primero */}
+      <Collapsible>
+        <CollapsibleTrigger className="group inline-flex items-center gap-1 text-[13px] text-texto-2 hover:text-texto">
+          Más agentes de la comunidad<ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="pt-3"><CatalogoRegistro /></CollapsibleContent>
+      </Collapsible>
     </div>
   )
 }
@@ -517,7 +398,7 @@ export function Ajustes({ tema, onTema, pieles }: { tema: 'noche' | 'dia'; onTem
       <div className="mx-auto grid max-w-[980px] gap-6 px-10 pt-10 pb-12">
         <div className="grid gap-2">
           <h1 className="m-0 font-display text-[32px] leading-[1.1] font-semibold tracking-[-0.03em]">Ajustes</h1>
-          <p className="m-0 text-[15px] text-texto-2">Esme funciona con cualquier IA. Conecta las que quieras: por API, con tu suscripción o en tu ordenador.</p>
+          <p className="m-0 text-[15px] text-texto-2">Esme funciona con cualquier IA. Conecta las que quieras: con tu suscripción, con una clave o en tu ordenador.</p>
         </div>
         <Segmentos<Pestana> id="pestana" valor={pestana} onCambio={setPestana} opciones={pestanasAjustes(lab)} />
         {pestana === 'motores' && <Motores />}
