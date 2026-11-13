@@ -235,7 +235,7 @@ export function App() {
             action: a.tipo === 'permiso' ? { label: 'Ver', onClick: () => verTarea(a.id) } : undefined,
           })
         }
-        if (!document.hasFocus() && typeof Notification !== 'undefined') { try { new Notification('esme', { body: a.detalle ? `${a.texto}\n${a.detalle}` : a.texto, silent: a.tipo === 'lista' }) } catch { /* sin notificaciones */ } }
+        // los avisos del sistema (fuera de la ventana) los da el proceso principal (main/fondo): así llegan con la ventana cerrada
       }
     }
   }, [tl.tareas, verTarea])
@@ -333,9 +333,10 @@ export function App() {
     else ir('conversacion')
   }
   // desde el lanzador (Ctrl+Mayús+Espacio): «Seguir en Esme» repite la pregunta en la conversación; «Abrir tu mente» va a Memoria
-  const alLanzador = useRef<(x: { seccion?: string; pregunta?: string }) => void>(() => {})
-  alLanzador.current = (x) => { if (x.pregunta) preguntar(x.pregunta); else if (x.seccion === 'memoria' || x.seccion === 'conversacion' || x.seccion === 'taller') ir(x.seccion) }
-  useEffect(() => (window as unknown as { daimon?: { lanzador?: { onIr(f: (x: unknown) => void): () => void } } }).daimon?.lanzador?.onIr((x) => alLanzador.current(x as { seccion?: string; pregunta?: string })), [])
+  const alLanzador = useRef<(x: { seccion?: string; pregunta?: string; tarea?: string }) => void>(() => {})
+  // `tarea`: al pulsar un aviso de Esme (main/fondo), se abre esa tarea
+  alLanzador.current = (x) => { if (x.tarea) verTarea(x.tarea); else if (x.pregunta) preguntar(x.pregunta); else if (x.seccion === 'memoria' || x.seccion === 'conversacion' || x.seccion === 'taller') ir(x.seccion) }
+  useEffect(() => (window as unknown as { daimon?: { lanzador?: { onIr(f: (x: unknown) => void): () => void } } }).daimon?.lanzador?.onIr((x) => alLanzador.current(x as { seccion?: string; pregunta?: string; tarea?: string })), [])
   // la voz (lib/voz.ts): lo que dices se oye en el cerebro local; la respuesta a una pregunta hablada, Esme la dice
   const oir = async (pcm: Float32Array) => {
     if (!brain) { toast.error('Para oírte necesito tu memoria conectada.'); return }

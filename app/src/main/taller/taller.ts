@@ -46,6 +46,10 @@ import { claseDeFallo, type HechoTaller } from '../registro-prueba'
 import { memoriaDeConfig, nivelValido, presupuestoMemoria, type NivelEsfuerzo } from '../esfuerzo/niveles'
 
 export type EstadoTarea = 'preparando' | 'trabajando' | 'esperando' | 'lista' | 'parada' | 'error'
+/** Por qué se cortó una tarea que estaba en marcha: Esme se cerró (tú, o una actualización), el equipo se apagó, o Esme se
+ *  cayó sin cerrarse (no dejó su marca de cierre). Las caídas seguidas se cuentan: si la tarea tumba a Esme, no se retoma sola. */
+export type PorCorte = 'cierre' | 'apagado' | 'caida'
+export type Cortada = { cuando: number; por: PorCorte; caidas: number }
 /** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
 export type EventoGuardado = EventoMotor & { ts?: number }
 export type Permiso = { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }   // clase: read, edit, execute, fetch… (ACP)
@@ -83,6 +87,7 @@ export type Tarea = {
   esfuerzo?: NivelEsfuerzo   // el nivel de esfuerzo con que empezó (esfuerzo/niveles.ts): con él, Auto aprende qué nivel basta
   contraste?: Contraste   // ese plan frente a lo que pasó, al acabar su primer encargo
   apartada?: true   // uno de varios futuros que Esme paró porque otro ya pasó la comprobación (futuros.ts)
+  cortada?: Cortada   // estaba en marcha cuando Esme se cerró o se cayó: se puede retomar (retomar()); se borra al acabar un turno
 }
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
@@ -114,6 +119,11 @@ const MAX_RESPUESTA = 600
 const MS_CAMBIO = 250
 const MS_GUARDADO = 500
 const ACTIVAS: EstadoTarea[] = ['preparando', 'trabajando', 'esperando']
+/** Lo que la tarea cuenta al retomarse sola tras un corte (fondo/retomar.ts). */
+export function fraseRetomada(por: PorCorte): string {
+  const que = por === 'apagado' ? 'El ordenador se apagó' : por === 'cierre' ? 'Esme se cerró' : 'Esme se cerró de golpe'
+  return `${que} con esta tarea a medias: sigue donde iba.`
+}
 /** Lo que el motor tiene que saber de su copia cuando viene de una carpeta de la persona (B-04 de la revisión). */
 export const NOTA_COPIA = 'Trabajas en una copia aislada de la carpeta de la persona: lo que cambies aquí no toca la suya hasta que ella lo aplique. '
   + 'En la copia no están sus dependencias ni lo que ignora git (node_modules, entornos virtuales, compilados), ni sus ficheros .env: '
@@ -124,7 +134,7 @@ export const NOTA_COPIA = 'Trabajas en una copia aislada de la carpeta de la per
 const escaleraDe = (config: Record<string, string>): 'auto' | 'fija' =>
   (config.escalera === 'auto' || config.escalera === 'fija' ? config.escalera : config.model && config.model !== 'default' ? 'fija' : 'auto')
 // Quién manda el mensaje del turno: tú (el encargo o seguir), tú en caliente (una corrección) o la escalera (una subida).
-type ModoTurno = 'persona' | 'correccion' | 'subida'
+type ModoTurno = 'persona' | 'correccion' | 'subida' | 'retomar'
 // Estado interno de una tarea; solo `tarea` sale hacia fuera.
 type Registro = {
   tarea: Tarea; motor?: MotorElegido; config: Record<string, string>; sesion?: SesionMotor; resolverPermiso?: (r: string | 'cancelar') => void
@@ -220,6 +230,8 @@ export class Taller {
   private guardado?: NodeJS.Timeout
   private vigilante?: NodeJS.Timeout
   private cerrado = false
+  // cuándo despertó el equipo por última vez: el silencio de una tarea se cuenta desde aquí, no desde antes de dormirse
+  private despiertoDesde = 0
   private readonly entorno: () => Record<string, string | undefined>
   private readonly comprobable: (dir: string) => Promise<boolean>
   private readonly correrComprobacion: typeof correrComprobacion
@@ -275,7 +287,7 @@ export class Taller {
     for (const r of this.registros.values()) {
       const t = r.tarea
       if (t.estado !== 'trabajando' || !t.actividadMs) continue
-      const silencio = ahora - t.actividadMs
+      const silencio = ahora - Math.max(t.actividadMs, this.despiertoDesde)
       if (silencio < this.silencioMaximo) continue
       const minutos = Math.round(silencio / 60000)
       t.estado = 'error'
@@ -300,13 +312,33 @@ export class Taller {
     if (this.vigilante) { clearInterval(this.vigilante); this.vigilante = undefined }
   }
 
+  /** El equipo vuelve de dormir (powerMonitor 'resume'). Mientras dormía, ningún motor pudo dar señales: sin esto, al
+   *  despertar tras una noche con la tapa cerrada el vigilante daba por muertas las tareas que solo estaban en pausa. */
+  despertar(): void { this.despiertoDesde = this.ahora() }
+
+  private archivoCierre(): string { return join(this.dir, 'cierre.json') }
+
   async cargar(): Promise<void> {
+    // La marca que deja cerrarTodo: sin ella, lo que estaba en marcha no se cerró, se cayó. Se lee una vez y se borra.
+    let cierre: { cuando: number; por: PorCorte } | null = null
+    try {
+      const c = JSON.parse(await readFile(this.archivoCierre(), 'utf8')) as { cuando?: unknown; por?: unknown }
+      if (typeof c.cuando === 'number' && (c.por === 'cierre' || c.por === 'apagado')) cierre = { cuando: c.cuando, por: c.por }
+    } catch { /* sin marca: la vez anterior Esme no se cerró bien, o es la primera */ }
+    let cortadas = 0
     for (const t of (await this.tareasGuardadas()) as Tarea[]) {
       if (!t || typeof t.id !== 'string') continue
       // de un esquema anterior: lo que le falte se rellena abajo (los ??=) y queda en el de hoy. Uno más nuevo (de otra
       // versión de la app) se deja como está: no se sabe qué cambió.
       if (esquemaDe(t) < ESQUEMA_TAREAS) t.esquema = ESQUEMA_TAREAS
-      if (ACTIVAS.includes(t.estado)) { t.estado = 'parada'; t.fin = t.fin ?? this.ahora() }
+      if (ACTIVAS.includes(t.estado)) {
+        // cortada: se puede retomar donde iba. Una caída suma a las anteriores; un cierre limpio no (no es culpa de la tarea).
+        const por: PorCorte = cierre?.por ?? 'caida'
+        const cuando = cierre?.cuando ?? Math.min(this.ahora(), t.actividadMs || this.ahora())
+        t.cortada = { cuando, por, caidas: (t.cortada?.caidas ?? 0) + (por === 'caida' ? 1 : 0) }
+        t.estado = 'parada'; t.fin = t.fin ?? cuando
+        cortadas++
+      }
       if (t.consejo?.estado === 'revisando') t.consejo = undefined   // el consejo se cortó al cerrar
       t.permiso = null; t.opciones ??= []; t.modelo ??= null
       t.actividadMs ??= finCubo(t.fin ?? t.inicio)
@@ -323,6 +355,10 @@ export class Taller {
       try { r.parcheInicial = readFileSync(this.archivoTestigo(t.id), 'utf8') } catch { /* no heredó trabajo, o ya lo aplicó */ }
       this.registros.set(t.id, r)
     }
+    // Lo cortado se guarda antes de borrar la marca: si esta Esme se cayera en seguida, la siguiente leería lo mismo
+    // (cortada por lo que fue) en vez de tomar por caída un cierre limpio.
+    if (cortadas) this.escribirTareas()
+    await rm(this.archivoCierre(), { force: true })
   }
 
   /** Lo que hay en tareas.json. Si no se puede leer (roto, o con una forma que no es la nuestra) no se pisa: se aparta con
@@ -419,6 +455,25 @@ export class Taller {
     r.tarea.error = undefined; r.tarea.fin = undefined
     this.cambio(r, true)
     void this.ejecutar(r, texto)
+  }
+
+  /** Retoma una tarea que se cortó (Esme se cerró, se cayó o el ordenador se apagó con ella en marcha): repite su último
+   *  turno en una conversación nueva, con lo esencial de lo hablado hasta ese turno y avisando de que en la copia puede haber
+   *  trabajo a medias. La lista de las que se retoman solas la decide fondo/retomar.ts; aquí se retoma una. */
+  async retomar(id: string): Promise<void> {
+    const r = this.registro(id)
+    if (ACTIVAS.includes(r.tarea.estado)) return
+    if (!r.tarea.cortada) throw new Error('Esa tarea no se cortó: síguela tú.')
+    const previo = r.tarea.estado
+    r.tarea.estado = 'preparando'; r.cancelado = false
+    // lo que se cortó fue la conversación: la que se abra no la tiene, y nada de la vieja debe seguir abierto
+    r.sesion?.cerrar(); r.sesion = undefined
+    const motor = r.motor ?? await this.resolverMotor?.(r.tarea.motor).catch(() => null)
+    if (!motor) { r.tarea.estado = previo; throw new Error(`La IA «${r.tarea.motorNombre}» ya no está disponible.`) }
+    r.motor = motor
+    r.tarea.error = undefined; r.tarea.fin = undefined
+    this.cambio(r, true)
+    void this.ejecutar(r, '', 'retomar')
   }
 
   /** Steering en caliente: corrige al motor MIENTRAS trabaja, sin perder lo hecho. Si el motor ya tiene el mensaje, se
@@ -1280,7 +1335,12 @@ export class Taller {
     return r.tarea.copia ? this.copias.diff(r.tarea.copia) : { texto: '', truncado: false }
   }
 
-  cerrarTodo(): void {
+  /** `por`: por qué se cierra (tú o una actualización, o el equipo que se apaga). Queda marcado para la próxima vez: lo que
+   *  estaba en marcha se cortó por un cierre, no por una caída. */
+  cerrarTodo(por: 'cierre' | 'apagado' = 'cierre'): void {
+    if (!this.cerrado) {
+      try { mkdirSync(this.dir, { recursive: true }); writeFileSync(this.archivoCierre(), JSON.stringify({ cuando: this.ahora(), por })) } catch { /* sin marca, se leerá como caída */ }
+    }
     this.cerrado = true
     if (this.guardado) clearTimeout(this.guardado)
     this.pararVigilante()
@@ -1381,9 +1441,9 @@ export class Taller {
 
   /** Un turno y, si el creador corrigió mientras tanto, el siguiente con su corrección en la MISMA sesión
    *  (steering en caliente): el motor conserva su contexto y la copia sus cambios. */
-  private async ejecutar(r: Registro, texto: string): Promise<void> {
+  private async ejecutar(r: Registro, texto: string, inicial: ModoTurno = 'persona'): Promise<void> {
     let siguiente: string | undefined = texto
-    let modo: ModoTurno = 'persona'
+    let modo: ModoTurno = inicial
     while (siguiente !== undefined) {
       await this.ejecutarTurno(r, siguiente, modo)
       // lo que tú corriges va antes que la escalera: tu turno tiene su propio recibo, y de ahí sale si hay que subir
@@ -1392,6 +1452,8 @@ export class Taller {
       siguiente = await this.tomarSubida(r)
       modo = 'subida'
     }
+    // el turno acabó (bien, mal o parado por ti): ya no está cortada. Si Esme se cierra o se cae antes, la marca sigue
+    if (!this.cerrado && !r.descartada && r.tarea.cortada && !ACTIVAS.includes(r.tarea.estado)) { r.tarea.cortada = undefined; this.cambio(r, true) }
   }
 
   /** La corrección pendiente, lista para su turno; undefined si no hay o si la tarea ya no puede seguir. */
@@ -1472,15 +1534,25 @@ export class Taller {
       // «sigue» como si fuera el encargo
       const historia = sesionNueva ? await this.eventos(t.id) : null
       const yaHablo = historia ? historia.some((e) => e.tipo === 'usuario') : t.turnos > 0
+      // Retomar: el último pedido se cortó a medias y se repite. La nota cuenta lo hablado hasta él, no él (va detrás). Si se
+      // cortó antes de que el motor tuviera ningún pedido, es un primer turno normal.
+      const corte = modo === 'retomar' && historia ? historia.findLastIndex((e) => e.tipo === 'usuario') : -1
+      const retomada = modo === 'retomar' ? t.cortada : undefined
+      if (modo === 'retomar') {
+        if (corte >= 0) texto = (historia![corte] as Extract<EventoMotor, { tipo: 'usuario' }>).texto
+        else { texto = t.texto; modo = 'persona' }
+      }
       // la escalera decide por qué modelo empieza la tarea: en su primer turno, ya con los modelos que anuncia el motor
       const escalera = !yaHablo && modo === 'persona' ? await this.empezarEscalera(r) : null
       if (r.descartada || this.cerrado || parada()) return
-      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo, ...(cambio ? { de: cambio.de } : enFrio ? { de: enFrio.de, subida: true } : {}) }) : ''
+      const reanudacion = sesionNueva && yaHablo ? contextoDeReanudacion({ encargo: t.texto, eventos: corte >= 0 ? historia!.slice(0, corte) : historia!, raiz: dondeTrabaja(t.copia), relevo: !!relevo,
+        ...(corte >= 0 ? { aMedias: true } : {}), ...(cambio ? { de: cambio.de } : enFrio ? { de: enFrio.de, subida: true } : {}) }) : ''
       t.estado = 'trabajando'; this.cambio(r, true)
       this.arrancarVigilante()
       r.inicioTurno = this.ahora()
       // la subida ya contó por qué sigue otro modelo: lo que recibe el motor es de Esme, no tuyo
-      if (modo !== 'subida') this.registrar(r, { tipo: 'usuario', texto })
+      if (modo === 'retomar') this.registrar(r, { tipo: 'retomada', por: retomada?.por ?? 'caida', texto: fraseRetomada(retomada?.por ?? 'caida') })
+      else if (modo !== 'subida') this.registrar(r, { tipo: 'usuario', texto })
       if (escalera) this.registrar(r, { tipo: 'escalera', accion: 'empezar', modelo: escalera.inicio.peldano.nombre, texto: escalera.texto })
       if (relevo) this.registrar(r, { tipo: 'relevo-contexto', por: relevo.por, contexto: relevo.contexto, texto: relevo.texto })
       if (sinContar) { this.registrar(r, sinContar); sinContar = null }
