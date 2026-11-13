@@ -1,4 +1,5 @@
 // Ficheros y modelos falsos para las pruebas de medios (no es una prueba: lo importan las pruebas).
+import { MockImageModelV4, MockSpeechModelV4, MockTranscriptionModelV4 } from 'ai/test'
 const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
 export const le16 = (n: number) => [n & 255, (n >>> 8) & 255]
 const le24 = (n: number) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255]
@@ -21,3 +22,29 @@ export function wav(muestras: number[], muestreo = 16_000, canales = 1): Uint8Ar
     ...le32(muestreo), ...le32(muestreo * 2 * canales), ...le16(2 * canales), ...le16(16), ...txt('LIST'), ...le32(3), 1, 2, 3, 0, ...txt('data'), ...le32(datos.length), ...datos])
 }
 
+
+// ── Modelos falsos de AI SDK (ai/test): voz, oído e imagen, sin red ────────────────────────────────────────────────────
+
+const respuesta = (modelId: string) => ({ timestamp: new Date(0), modelId, headers: {} })
+
+/** Una voz falsa que devuelve estos bytes, y apunta los textos que se le pidieron. */
+export function vozFalsa(audio: Uint8Array, provider = 'openai') {
+  const pedidos: string[] = []
+  const modelo = new MockSpeechModelV4({ provider, modelId: 'tts-falso', doGenerate: async (o) => { pedidos.push(o.text); return { audio, warnings: [], response: respuesta('tts-falso') } } })
+  return { modelo, pedidos }
+}
+/** Un oído falso que «oye» este texto. */
+export function oidoFalso(texto: string, provider = 'google') {
+  let llamadas = 0
+  const modelo = new MockTranscriptionModelV4({ provider, modelId: 'stt-falso', doGenerate: async () => { llamadas++; return { text: texto, segments: [], language: 'es', durationInSeconds: 3, warnings: [], response: respuesta('stt-falso') } } })
+  return { modelo, llamadas: () => llamadas }
+}
+/** Una IA de imágenes falsa que devuelve estas imágenes (en bytes). */
+export function imagenFalsa(imagenes: Uint8Array[], provider = 'openai') {
+  const pedidos: { prompt: unknown; n: number; size?: string; aspectRatio?: string }[] = []
+  const modelo = new MockImageModelV4({ provider, modelId: 'img-falsa', maxImagesPerCall: 4, doGenerate: async (o) => {
+    pedidos.push({ prompt: o.prompt, n: o.n, size: o.size, aspectRatio: o.aspectRatio })
+    return { images: imagenes.slice(0, o.n), warnings: [], response: respuesta('img-falsa') }
+  } })
+  return { modelo, pedidos }
+}
