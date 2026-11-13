@@ -16,12 +16,20 @@ export const CONSERVAR = {
   invitaciones: 30 * DIA,
   llavesJwt: 2 * DIA,
   instalaciones: 180 * DIA,
+  // Un fallo que no se repite en medio año ya no dice nada de la versión de hoy (y lleva rutas y mensajes de alguien).
+  fallos: 180 * DIA,
   registro: 400 * DIA,
 }
 
 export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR | 'copias', number> {
   const ahora = ctx.ahora()
   const borrar = (sql: string, ...p: number[]) => Number(ejecutar(ctx.db, sql, ...p).changes)
+  // El estado (visto, resuelto) de una huella se va con su último fallo: si vuelve, vuelve como nueva.
+  const borrarFallos = () => {
+    const n = borrar('delete from fallos where recibido_en < ?', ahora - CONSERVAR.fallos)
+    if (n) borrar('delete from fallos_estado where huella not in (select huella from fallos)')
+    return n
+  }
   const base = enTransaccion(ctx.db, () => ({
     ceremonias: borrar('delete from ceremonias where expira_en < ?', ahora - CONSERVAR.ceremonias),
     codigos: borrar('delete from entradas_correo where expira_en < ?', ahora - CONSERVAR.codigos),
@@ -34,6 +42,7 @@ export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR | 'copias', num
     llavesJwt: borrar('delete from llaves_jwt where retirada_en is not null and retirada_en < ?', ahora - CONSERVAR.llavesJwt),
     instalaciones: borrar('delete from instalaciones where ultima_vez < ?', ahora - CONSERVAR.instalaciones),
     registro: borrar('delete from registro where creado_en < ?', ahora - CONSERVAR.registro),
+    fallos: borrarFallos(),
   }))
   // Los temporales de una copia que se cortó de golpe (llevan la llave privada de los tokens): la copia siguiente
   // también los recoge, pero así no se quedan en la carpeta de datos hasta la noche siguiente.

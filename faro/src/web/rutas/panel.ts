@@ -8,6 +8,7 @@ import { crearLlave, llaves, revocarLlave } from '../../cuentas/llaves-api.ts'
 import { esEvento, registroPanel, type VistaRegistro } from '../../cuentas/registro.ts'
 import { cambiarEstado, cambiarPapel, cambiarPlan, PAPELES, PLANES, porId, type Papel, type Plan, type Usuario } from '../../cuentas/usuarios.ts'
 import { todos, uno } from '../../db/base.ts'
+import { agrupados, marcar as marcarFallo, saludDe, type EstadoFallo } from '../../fallos/fallos.ts'
 import { nombreLimpio } from '../../nucleo/texto.ts'
 import { buzon, marcar, type Opinion } from '../../opiniones/opiniones.ts'
 import { detener, ficherosDe, fijarSalida, retirar, versionesDe } from '../../versiones/versiones.ts'
@@ -62,7 +63,10 @@ export function rutasPanel(ctx: Ctx) {
   })
 
   // ——— Versiones ———
-  r.get('/panel/versiones', (c) => c.html(v.versiones({ ...base(c), lista: versionesDe(ctx).map((x) => ({ ...x, ficheros: ficherosDe(ctx, x.id) })) })))
+  // Cada versión que está saliendo lleva lo mismo que mira el freno: cuántas de sus instalaciones han caído.
+  r.get('/panel/versiones', (c) => c.html(v.versiones({ ...base(c), freno: ctx.config.freno, lista: versionesDe(ctx).map((x) => ({
+    ...x, ficheros: ficherosDe(ctx, x.id), salud: ['saliendo', 'completa', 'detenida'].includes(x.estado) ? saludDe(ctx, x.producto, x.version) : null,
+  })) })))
 
   r.post('/panel/versiones/:id/:accion{(?:salida|detener|retirar)}', seguro, async (c) => {
     const yo = c.get('yo')!, id = c.req.param('id'), ip = c.get('ip')
@@ -77,6 +81,13 @@ export function rutasPanel(ctx: Ctx) {
   r.post('/panel/buzon/:id', async (c) => {
     marcar(ctx, c.req.param('id'), (await formulario(c)).estado as Opinion['estado'])
     return c.redirect('/panel/buzon', 303)
+  })
+
+  // ——— Fallos ———
+  r.get('/panel/fallos', (c) => c.html(v.fallos({ ...base(c), lista: agrupados(ctx), freno: ctx.config.freno })))
+  r.post('/panel/fallos/:huella', async (c) => {
+    marcarFallo(ctx, c.req.param('huella'), (await formulario(c)).estado as EstadoFallo)
+    return c.redirect('/panel/fallos', 303)
   })
 
   // ——— Registro ———
