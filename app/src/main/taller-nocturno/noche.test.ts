@@ -108,6 +108,14 @@ describe('unaNoche', () => {
     await unaNoche(m.d)
     expect(m.corridas.every((c) => !c.startsWith(`${BASE}:`))).toBe(true)
   })
+  it('solo juzga con lo corrido por la IA de esta noche: lo de otra IA ni suma ni resta', async () => {
+    const con = (pasa: boolean) => TAREAS.map((t) => ({ tarea: t.id, grupo: t.grupo, pasa, fichas: 1000, usd: 0, ms: 1, tocoPruebas: false, ia: 'otra/ia:free' }))
+    const base: Variante = { v: 1, id: BASE, padre: null, cambios: {}, huella: 'h-base', frase: '', creada: 0, estado: 'probada', corridas: con(true) }
+    const aMedias: Variante = { v: 1, id: 'v-otra', padre: BASE, cambios: {}, huella: 'h-x', frase: 'Algo', creada: 1, estado: 'nueva', corridas: con(false) }
+    const m = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo: [base, aMedias] })
+    const r = await unaNoche(m.d)
+    expect(r).toMatchObject({ resultado: 'promovida', variante: 'v-otra', corridas: 30 })
+  })
   it('para cuando se le pide (la persona volvió)', async () => {
     let n = 0
     const m = montar(() => ({}), { parar: () => ++n > 3 })
