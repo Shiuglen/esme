@@ -582,7 +582,7 @@ export const bridge = {
     empezar: async () => (isElectron() ? window.daimon!.voz.empezar() : { ok: false as const, error: 'Solo en la app.' }),
     audio: (id: string, trozo: Float32Array | Int16Array, muestreo?: number) => { if (isElectron()) window.daimon!.voz.audio(id, trozo, muestreo) },
     onEvento: (fn: Parameters<ApiVoz['onEvento']>[0]) => (isElectron() ? window.daimon!.voz.onEvento(fn) : () => {}),
-    confirmar: async (id: string, token: string, si: boolean) => (isElectron() ? window.daimon!.voz.confirmar(id, token, si) : { ok: false }),
+    confirmar: async (id: string, sello: string, si: boolean) => (isElectron() ? window.daimon!.voz.confirmar(id, sello, si) : { ok: false }),
     parar: async (id: string) => (isElectron() ? window.daimon!.voz.parar(id) : { ok: false }),
     transcribir: async (audio: Uint8Array, o?: { idioma?: string }) => (isElectron() ? window.daimon!.voz.transcribir(audio, o) : { ok: false as const, error: 'Solo en la app.' }),
     medidas: async () => (isElectron() ? window.daimon!.voz.medidas() : { proveedores: [], modelos: [], turnos: 0, frase: '' }),
