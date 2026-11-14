@@ -2,6 +2,9 @@
 // servicio en tu navegador, tú entras con tu cuenta y el servicio devuelve un código a una dirección local
 // (127.0.0.1) que solo existe mientras dura el inicio de sesión. El token queda cifrado en el llavero.
 // En medio de una conversación nunca se abre el navegador: se avisa de que falta la sesión.
+// Con lo que pide MCP 2026-07-28 (basic/authorization): Esme se registra como aplicación nativa (`application_type`,
+// para que un servidor OIDC acepte la vuelta a 127.0.0.1) y recoge el `iss` de la vuelta (RFC 9207) para que la
+// librería lo compare con el emisor apuntado antes de canjear el código: un código de otro servidor no se canjea.
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { OAuthClientProvider } from '@ai-sdk/mcp'
@@ -25,7 +28,7 @@ export class ProveedorOAuth implements OAuthClientProvider {
 
   get redirectUrl() { return `http://127.0.0.1:${this.o.puerto}/callback` }
   get clientMetadata() {
-    return { client_name: 'Esme', client_uri: 'https://github.com/Shiuglen/esme', redirect_uris: [this.redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }
+    return { client_name: 'Esme', client_uri: 'https://github.com/Shiuglen/esme', redirect_uris: [this.redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', application_type: 'native' as const }
   }
   clientInformation() { return this.leer().cliente as Cliente }
   saveClientInformation(c: unknown) { this.escribir({ ...this.leer(), cliente: c }) }
@@ -52,7 +55,7 @@ export class ProveedorOAuth implements OAuthClientProvider {
 const PAGINA = (titulo: string, texto: string) => `<!doctype html><meta charset="utf-8"><title>Esme</title><body style="font:16px system-ui;background:#0b0c10;color:#e8e8ee;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h1 style="font-weight:400">${titulo}</h1><p style="color:#9aa">${texto}</p></div>`
 
 /** Espera a que el navegador vuelva con el código (solo en 127.0.0.1, una sola vez, con tiempo límite). */
-export function esperarCodigo(puerto: number, ms = 5 * 60_000): Promise<{ code: string; state?: string }> {
+export function esperarCodigo(puerto: number, ms = 5 * 60_000): Promise<{ code: string; state?: string; iss?: string }> {
   return new Promise((ok, no) => {
     const fin = (f: () => void) => { clearTimeout(reloj); servidor.close(); f() }
     const servidor = createServer((req, res) => {
@@ -66,7 +69,9 @@ export function esperarCodigo(puerto: number, ms = 5 * 60_000): Promise<{ code: 
         return
       }
       res.end(PAGINA('Listo', 'Ya puedes volver a Esme.'))
-      fin(() => ok({ code, ...(u.searchParams.get('state') ? { state: u.searchParams.get('state')! } : {}) }))
+      // el `iss` tal cual llega, sin normalizar (2026-07-28 prohíbe tocarlo antes de comparar)
+      const state = u.searchParams.get('state'), iss = u.searchParams.get('iss')
+      fin(() => ok({ code, ...(state ? { state } : {}), ...(iss ? { iss } : {}) }))
     })
     const reloj = setTimeout(() => fin(() => no(new Error('Se acabó el tiempo para iniciar sesión.'))), ms)
     servidor.on('error', (e) => fin(() => no(e)))
