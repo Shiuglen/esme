@@ -10,7 +10,27 @@ import type { BrainInfo } from '../brain-process'
 export type Recuerdo = { text: string; source: string; score?: number; id?: string; [k: string]: unknown }
 
 /** Lo que el Tálamo compone: el contexto con presupuesto y los ids que ha usado. */
-export type Recuerdos = { context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo }
+export type Recuerdos = { context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo; parecidas?: Parecidas }
+
+// ── Los episodios (daimon/episodios.py): cómo acabó cada tarea, para que la siguiente parecida empiece sabiéndolo ──
+/** Una tarea que tu mente recuerda. `desenlace` lo dijiste tú («te la quedaste», «la descartaste», «la aplicaste y luego
+ *  la deshiciste», «la corregiste»); `recibo`, la consola; `correcciones`, tus palabras. `enseña`: algo salió mal. */
+export type Episodio = {
+  tarea: string; id: string; ambito: string; donde: string; titulo: string
+  motor: string | null; motor_nombre: string | null; modelo: string | null
+  veredicto: 'te-lo-quedaste' | 'descartada' | 'retirado' | null; recibo: string | null; prueba: string | null
+  correcciones: string[]; ficheros: number | null; turnos: number | null; fin: string | null; apuntado: string
+  desenlace: string; enseña: boolean
+  /** Solo en las parecidas: cuánto se parece a lo que pides (1 = lo mismo) y si fue en este proyecto. */
+  parecido?: number; aqui?: boolean
+}
+/** «[tareas parecidas]»: lo que recibe la IA delante del contexto, y las fichas para quien lo pinte. */
+export type Parecidas = { texto: string; ids: string[]; tokens: number; tareas: Episodio[] }
+/** Cómo le fue a cada IA contigo, contado de tus decisiones. */
+export type CuentaDeIA = { motor: string | null; motor_nombre: string | null; modelo: string | null; tareas: number
+  quedadas: number; descartadas: number; retiradas: number; corregidas: number; verificadas: number; fallaron: number }
+export type Episodios = { episodios: Episodio[]; por_motor: CuentaDeIA[] }
+export type EpisodioApuntado = { estado: 'nuevo' | 'cambia' | 'igual' | 'olvidado'; id?: string }
 
 // ── Los hechos (daimon/hechos.py): lo que vale hoy, lo que valió y lo que está por aclarar ──
 /** Un hecho de tu mente. `tema` es su casilla (vale uno a la vez); `donde`, «ti» o el nombre del proyecto. `hasta` con
@@ -113,6 +133,8 @@ export const RUTAS = {
   hechosMomento: '/hechos/momento',
   hecho: '/hechos/{n}',
   hechoHistoria: '/hechos/{n}/historia',
+  episodios: '/episodios',
+  episodiosParecidos: '/episodios/parecidos',
   feedback: '/feedback',
   olvido: '/forget',
   ingesta: '/ingest',
@@ -270,7 +292,7 @@ export class ClienteCerebro {
   }
 
   /** El Tálamo compone el contexto con presupuesto: lo que entra en el prompt. */
-  async recordar(query: string, o: { motor?: string; budget?: number; who?: string; carpeta?: string | null } = {}): Promise<Recuerdos> {
+  async recordar(query: string, o: { motor?: string; budget?: number; who?: string; carpeta?: string | null; tarea?: string } = {}): Promise<Recuerdos> {
     return this.llamar<Recuerdos>(RUTAS.recordar, { method: 'POST', body: JSON.stringify({ query, ...o }) })
   }
 
@@ -302,6 +324,23 @@ export class ClienteCerebro {
   async hechosEn(cuando: string, o: DondeHechos = {}): Promise<Hecho[]> {
     const q = new URLSearchParams({ cuando, ...(o.carpeta ? { carpeta: o.carpeta } : {}), ...(o.todos ? { todos: '1' } : {}) })
     return this.llamar<{ hechos: Hecho[] }>(`${RUTAS.hechosMomento}?${q}`).then((r) => r.hechos)
+  }
+
+  /** Apunta cómo acabó una tarea (taller/episodio.ts → FichaEpisodio). La mente guarda de cada tarea su último desenlace. */
+  async episodio(ficha: Record<string, unknown>): Promise<EpisodioApuntado> {
+    return this.llamar<EpisodioApuntado>(RUTAS.episodios, { method: 'POST', body: JSON.stringify(ficha) })
+  }
+
+  /** Las tareas que la mente recuerda (las últimas primero) y cómo le fue a cada IA; con carpeta, las de ese proyecto. */
+  async episodios(o: { carpeta?: string | null; limite?: number } = {}): Promise<Episodios> {
+    const q = new URLSearchParams({ ...(o.carpeta ? { carpeta: o.carpeta } : {}), ...(o.limite ? { limite: String(Math.trunc(o.limite)) } : {}) })
+    return this.llamar<Episodios>(`${RUTAS.episodios}${q.size ? `?${q}` : ''}`)
+  }
+
+  /** Las tareas de antes que se parecen a lo que vas a pedir, antes de pedirlo. */
+  async parecidas(texto: string, o: { carpeta?: string | null; tarea?: string } = {}): Promise<Episodio[]> {
+    return this.llamar<{ episodios: Episodio[] }>(RUTAS.episodiosParecidos, { method: 'POST',
+      body: JSON.stringify({ texto, ...(o.carpeta ? { carpeta: o.carpeta } : {}), ...(o.tarea ? { tarea: o.tarea } : {}) }) }).then((r) => r.episodios)
   }
 
   /** Decir si lo que la mente devolvió sirvió: con eso aprende el rango. */

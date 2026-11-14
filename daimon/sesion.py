@@ -280,6 +280,7 @@ def pack_de_arranque(home: Home, tarea: str, budget: int = 0, motor: str | None 
     from .hechos import resuelve_ambito
     ambito = resuelve_ambito(proyecto or _carpeta_de_tarea(yo))
     nucleo = {"texto": "", "tokens": 0}
+    parecidas = None
     texto = ids = ""
     for intento in range(4):
         if disponible <= 0:
@@ -287,11 +288,13 @@ def pack_de_arranque(home: Home, tarea: str, budget: int = 0, motor: str | None 
         if not consulta:
             nucleo = home.hechos.nucleo(ambito, min(350, disponible // 4))
             break
-        nucleo, texto, usados, ids = home.hechos.contexto(consulta, disponible, ambito, motor)
+        nucleo, texto, usados, ids = home.hechos.contexto(consulta, disponible, ambito, motor, tarea=yo)
+        parecidas = nucleo.get("parecidas")      # cómo acabaron las tareas parecidas (daimon/episodios.py)
         if not texto:
             break
         linea_ids = _linea_ids(ids)
-        sobra = (nucleo["tokens"] + count(texto) + count(linea_ids) + count("[contexto de tu tarea]\n")) - disponible
+        sobra = (nucleo["tokens"] + (parecidas["tokens"] if parecidas else 0) + count(texto) + count(linea_ids)
+                 + count("[contexto de tu tarea]\n")) - disponible
         if sobra <= 0:
             break
         disponible = max(0, disponible - sobra)
@@ -301,9 +304,11 @@ def pack_de_arranque(home: Home, tarea: str, budget: int = 0, motor: str | None 
         bloques.append(rumbo)
     if nucleo["texto"]:
         bloques.append(nucleo["texto"])
+    if parecidas:
+        bloques.append(parecidas["texto"])
     if texto:
         bloques.append(f"[contexto de tu tarea]\n{texto}\n{_linea_ids(ids)}")
-    elif consulta:
+    elif consulta and not parecidas:
         bloques.append("[contexto de tu tarea] la mente no sabe nada de esto todavía: "
                        "trabaja con lo que ve y guarda lo que aprendas con `remember`.")
     if companeros_txt and meter_extras:

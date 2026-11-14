@@ -25,7 +25,9 @@ export type EventoMotor =
   | { tipo: 'uso'; entrada: number; salida: number; pensamiento?: number; cacheLectura?: number; cacheEscritura?: number
       modo?: 'acumulado' | 'turno'; llamadas?: number; base?: number; contexto?: number; cacheMin?: number }
   // lo que la mente le pasó al motor antes de su primera pregunta; `primero`, el recuerdo más cercano («Me acuerdo: …»)
-  | { tipo: 'herencia'; tokens: number; recuerdos: number; primero?: { texto: string; cuando: string; fuente: string } }
+  | { tipo: 'herencia'; tokens: number; recuerdos: number; primero?: { texto: string; cuando: string; fuente: string }
+      /** Las tareas de antes parecidas a esta que la IA recibió: cómo acabaron y lo que les corregiste (taller/herencia.ts). */
+      parecidas?: { tarea: string; titulo: string; desenlace: string; quien?: string; donde?: string; correcciones?: string[] }[] }
   // «Aprendí: …»: lo que entró en tu mente al acabar (solo el Taller). Con `tema` es un hecho con casilla; `antes` es lo que
   // valía en esa casilla y pasó a la historia; `aclarar`: choca con algo que ya se daba por cierto y no se decide solo.
   // `hecho`: su número en la mente; `choca`: con cuál choca (se elige uno, o valen los dos).

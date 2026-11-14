@@ -25,7 +25,7 @@ const SIN_FIN = /infinite\b|\banimate-(?:spin|pulse|ping|bounce)\b|repeat: ?Infi
 // la tarea en marcha, un giro mientras llega una respuesta); ninguna con la app quieta. Si añades una en un fichero
 // nuevo, apúntalo aquí y comprueba con `xvfb-run -a node scripts/reposo.mjs dist/linux-unpacked/esme` que en reposo no corre.
 const CON_ANIMACION_SIN_FIN = `
-  casa/BarraDeLaCasa.tsx casa/MientrasNoEstabas.tsx casa/Partitura.tsx casa/TusIAs.tsx casa/VistaFuturos.tsx chat/PasosVivos.tsx
+  casa/BarraDeLaCasa.tsx casa/Partitura.tsx casa/TusIAs.tsx casa/VistaFuturos.tsx chat/PasosVivos.tsx
   lanzador/Lanzador.tsx
   marca/SerVista.tsx paginas/Ajustes.tsx paginas/AnadirIA.tsx paginas/Apariencia.tsx paginas/CuentasIA.tsx paginas/Espejo.tsx
   paginas/MandoVista.tsx paginas/Taller.tsx paginas/TiendaAgentes.tsx paginas/TiendaHerramientas.tsx paginas/TiendaSkills.tsx

@@ -625,19 +625,35 @@ class Hechos:
         return nota
 
     def contexto(self, consulta: str, presupuesto: int, carpeta: str | None = None, motor: str | None = None,
-                 con_nucleo: bool = True) -> tuple[dict, str, int, list[str]]:
+                 con_nucleo: bool = True, tarea: str | None = None) -> tuple[dict, str, int, list[str]]:
         """Lo que recibe una IA antes de trabajar: primero lo que vale hoy (de ti y de este proyecto; pocas líneas,
-        de este mismo presupuesto y nunca más de un cuarto) y después lo que la mente recuerda de la consulta, sin
-        repetir lo primero. Devuelve (núcleo, contexto, fichas del contexto, ids del contexto)."""
+        de este mismo presupuesto y nunca más de un cuarto), luego cómo acabaron las tareas parecidas (episodios.py:
+        nunca más de un quinto) y después lo que la mente recuerda de la consulta, sin repetir lo anterior.
+        Devuelve (núcleo, contexto, fichas del contexto, ids del contexto); si hay tareas parecidas, el núcleo las
+        trae en `parecidas` (`{texto, ids, tokens, tareas}`). `tarea` es la que pregunta: no se cuenta a sí misma."""
         vacio = {"texto": "", "ids": [], "tokens": 0, "hechos": 0}
         nucleo = vacio
+        parecidas = None
+        notas = [self.nota_para(carpeta)]
+        episodios = getattr(self.home, "episodios", None)
+        if episodios is not None:
+            notas.append(episodios.nota_para(carpeta))
         if con_nucleo:
             tope = min(350, presupuesto // 4) if presupuesto > 0 else 350
             if tope >= 40:
                 nucleo = self.nucleo(carpeta, tope)
+            if episodios is not None:
+                from .episodios import TOPE_BLOQUE
+                parecidas = episodios.bloque(consulta, carpeta, min(TOPE_BLOQUE, presupuesto // 5) if presupuesto > 0
+                                             else TOPE_BLOQUE, menos=tarea)
+        fuera = set(nucleo["ids"])
         resto = presupuesto - nucleo["tokens"] if presupuesto > 0 else presupuesto
-        texto, usados, ids = self.home.thalamus.compose(consulta, resto, motor=motor, fuera=set(nucleo["ids"]),
-                                                        nota=self.nota_para(carpeta))
+        if parecidas and parecidas["texto"]:
+            nucleo = {**nucleo, "parecidas": parecidas}
+            fuera |= set(parecidas["ids"])
+            resto = resto - parecidas["tokens"] if presupuesto > 0 else resto
+        texto, usados, ids = self.home.thalamus.compose(
+            consulta, resto, motor=motor, fuera=fuera, nota=lambda e: next((n for n in (f(e) for f in notas) if n), ""))
         return nucleo, texto, usados, ids
 
     # ── el núcleo ──────────────────────────────────────────────────────────────────────────────
