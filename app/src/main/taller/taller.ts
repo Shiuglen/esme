@@ -28,6 +28,7 @@ import { acuerdo, juezDelRecibo, muestrasDelJuez, type Acuerdo } from './tu-juez
 import { clasificarFuturos, type Futuros } from './futuros'
 import { contrastar, type Contraste, type PlanVuelo } from './plan-vuelo'
 import { correrComprobacion, ordenParaRecomprobar, trasRecomprobar } from './recomprobar'
+import type { DondeTarea } from '../donde/tipos'
 import { aprieto, avisoDeAligerar, avisoDeCambio, gastoEntre, gastoEsperado, mismoProveedor, OPCION_PROVEEDOR, type Gasto } from './relevo-ventana'
 import type { Lectura } from '../conexiones/ventanas'
 import { etiqueta, proveedorDe, type Proveedor } from '../motores/proveedor-persona'
@@ -96,6 +97,7 @@ export type Tarea = {
   cortada?: Cortada   // estaba en marcha cuando Esme se cerró o se cayó: se puede retomar (retomar()); se borra al acabar un turno
   genoma?: string   // la huella de la variante del genoma con que empezó (genoma/activo.ts); sin el campo, con la base
   decisiones?: DecisionTuya[]   // lo que hiciste con sus resultados (resultados.ts → Decision): de aquí aprende tu juez (tu-juez.ts)
+  donde?: DondeTarea   // dónde corrieron sus órdenes si no fue en tu ordenador (donde/): el recibo lo dice
 }
 /** Lo que la organización mira antes de crear una tarea (empresa/gancho.ts): lanza su veto si no se deja. */
 export type AntesDeCrear = (p: { motor: MotorElegido; carpeta: string | null; config?: Record<string, string>; plan?: PlanVuelo; origen?: string; relevoDe?: string }) => void
@@ -255,6 +257,7 @@ export class Taller {
   private readonly entorno: () => Record<string, string | undefined>
   private readonly comprobable: (dir: string) => Promise<boolean>
   private readonly correrComprobacion: typeof correrComprobacion
+  private readonly donde?: (dir: string) => DondeTarea | null
   private historial?: Historial   // lo que cada peldaño lleva demostrado (escalera.json): se lee la primera vez que hace falta
   private vivo?: GenomaVivo   // la variante del genoma que manda (genoma.json): se lee al cargar, o la primera vez que hace falta
 
@@ -276,7 +279,9 @@ export class Taller {
     /** ¿La carpeta trae con qué comprobar un cambio? (comprobable.ts). Las pruebas lo fijan. */
     comprobable?: (dir: string) => Promise<boolean>
     /** Corre la comprobación que Esme repite al acabar un turno (recomprobar.ts). Las pruebas lo fijan. */
-    correrComprobacion?: typeof correrComprobacion }) {
+    correrComprobacion?: typeof correrComprobacion
+    /** Dónde trabajó la tarea de esta carpeta (donde/servicio.ts → dondeDe): sin esto, o null, en tu ordenador. */
+    donde?: (dir: string) => DondeTarea | null }) {
     this.dir = o.dir
     this.dirCopias = join(o.dir, 'copias')
     this.emitir = o.emitir
@@ -299,6 +304,7 @@ export class Taller {
     this.entorno = o.entorno ?? (() => process.env)
     this.comprobable = o.comprobable ?? hayComprobacion
     this.correrComprobacion = o.correrComprobacion ?? correrComprobacion
+    this.donde = o.donde
   }
 
   /** El vigilante: una tarea cuyo motor no da señales desde hace media hora tiene el motor muerto.
@@ -809,6 +815,13 @@ export class Taller {
     const { enCurso: _, ...ev } = t.comprobacion ?? SIN_COMPROBAR
     t.comprobacion = ev
     t.recibo = reciboDe(ev, cambios)
+    // dónde trabajó, si no fue en tu ordenador; el registro de tu organización lo sabe por su clase y su huella, no su dirección
+    const donde = t.copia ? this.donde?.(dondeTrabaja(t.copia)) ?? null : null
+    if (donde) {
+      if (!t.donde && donde.clase !== 'local') this.hecho({ tipo: 'fuera', tarea: t.id, clase: donde.clase, ...(donde.huella ? { huella: donde.huella } : {}) })
+      t.donde = donde
+      t.recibo = { ...t.recibo, donde: donde.frase }
+    }
     const nuevo = !!ev.prueba && ev.prueba !== antes
     const recibo = t.recibo
     // a la vista solo lo que dice algo: pasó, falló, o cambió código donde había con qué comprobarlo y nadie lo hizo

@@ -14,6 +14,7 @@ import { navegador } from './navegador/ventana'
 import { servirNavegador } from './navegador/servidor'
 import { registerPrueba, registroDeLaPrueba } from './ipc-prueba'
 import { registerInvestigar } from './investigar/ipc'
+import { registerDonde } from './donde/ipc'
 import { pararNoche, registerNoche } from './taller-nocturno/ipc'
 import { registerRevision } from './revision/ipc'
 import { registerMedios } from './medios/ipc'
@@ -374,6 +375,7 @@ function registerIpc() {
   registerLienzos()
   registerPrueba()
   registerInvestigar()
+  registerDonde()   // dónde trabaja cada tarea: tu ordenador, un contenedor, tu servidor o una nube con tu clave
   // de noche, con el ordenador quieto, prueba un cambio en sí misma y se lo queda solo si no es suerte (taller-nocturno/)
   registerNoche({ avisar: (a) => fondo?.avisar({ tipo: 'noche', urgente: a.urgente, titulo: a.titulo, ...(a.cuerpo ? { cuerpo: a.cuerpo } : {}) }) })
   registerRevision()

@@ -39,7 +39,7 @@ async function daytonaFalso(o: { arranque?: string[] } = {}) {
       }
     }
     if (req.method === 'POST' && u.pathname.match(/^\/toolbox\/[^/]+\/files\/bulk-upload$/)) {
-      const form = await new Response(cuerpo, { headers: { 'content-type': req.headers['content-type'] ?? '' } }).formData()
+      const form = await new Response(new Uint8Array(cuerpo), { headers: { 'content-type': req.headers['content-type'] ?? '' } }).formData()
       const ruta = String(form.get('files[0].path'))
       writeFileSync(ruta, Buffer.from(await (form.get('files[0].file') as Blob).arrayBuffer()))
       return json(200, {})
