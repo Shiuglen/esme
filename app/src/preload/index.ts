@@ -35,6 +35,9 @@ contextBridge.exposeInMainWorld('daimon', {
     hechoHistoria: (n: number) => ipcRenderer.invoke('mente:hechos:historia', n),
     hechosEn: (cuando: string, o?: unknown) => ipcRenderer.invoke('mente:hechos:en', cuando, o),
     hechoMover: (n: number, accion: string) => ipcRenderer.invoke('mente:hechos:mover', n, accion),
+    // Los episodios (daimon/episodios.py): cómo acabó cada tarea, y las parecidas a lo que vas a pedir.
+    episodios: (o?: unknown) => ipcRenderer.invoke('mente:episodios', o),
+    parecidas: (texto: string, o?: unknown) => ipcRenderer.invoke('mente:episodios:parecidas', texto, o),
     feedback: (ids: string[], useful: boolean, query: string) => ipcRenderer.invoke('mente:feedback', ids, useful, query),
     olvidar: (id: string) => ipcRenderer.invoke('mente:olvidar', id),
     ingerir: (paths: string[]) => ipcRenderer.invoke('mente:ingerir', paths),
@@ -76,6 +79,12 @@ contextBridge.exposeInMainWorld('daimon', {
     estado: () => ipcRenderer.invoke('fondo:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('fondo:ajustar', c),
     onCambio: (fn: (e: unknown) => void) => on('fondo:estado', (e) => fn(e)),
   },
+  // Mejorarse de noche (src/main/taller-nocturno): prueba un cambio en sí misma con una IA gratis o local y lo deshaces
+  noche: {
+    estado: () => ipcRenderer.invoke('noche:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('noche:ajustar', c),
+    deshacer: () => ipcRenderer.invoke('noche:deshacer'), ahora: () => ipcRenderer.invoke('noche:ahora'), parar: () => ipcRenderer.invoke('noche:parar'),
+    onCambio: (fn: (e: unknown) => void) => on('noche:estado', (e) => fn(e)), onAviso: (fn: (a: unknown) => void) => on('noche:aviso', (a) => fn(a)),
+  },
   // Investigar comprobado (src/main/investigar): cada cita, buscada letra a letra en su fuente; se puede volver a mirar
   investigar: {
     empezar: (p: unknown) => ipcRenderer.invoke('investigar:empezar', p), estado: (id: string) => ipcRenderer.invoke('investigar:estado', id),
@@ -83,6 +92,26 @@ contextBridge.exposeInMainWorld('daimon', {
     recomprobar: (id: string) => ipcRenderer.invoke('investigar:recomprobar', id),
     preferencias: () => ipcRenderer.invoke('investigar:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('investigar:ajustar', c),
     onProgreso: (fn: (p: unknown) => void) => on('investigar:progreso', (p) => fn(p)), onFin: (fn: (e: unknown) => void) => on('investigar:fin', (e) => fn(e)),
+  },
+  // Revisión con prueba (src/main/revision): pruebas en base y cabeza, una IA de otro laboratorio, líneas reales
+  revision: {
+    empezar: (e: unknown, o?: unknown) => ipcRenderer.invoke('revision:empezar', e, o), estado: (id: string) => ipcRenderer.invoke('revision:estado', id),
+    lista: () => ipcRenderer.invoke('revision:lista'), publicar: (id: string) => ipcRenderer.invoke('revision:publicar', id),
+    onProgreso: (fn: (p: unknown) => void) => on('revision:progreso', (p) => fn(p)),
+  },
+  // Imagen, voz y vídeo con su recibo (src/main/medios): sin «confirmado» solo da el precio
+  medios: {
+    proveedores: () => ipcRenderer.invoke('medios:proveedores'), crear: (p: unknown) => ipcRenderer.invoke('medios:crear', p),
+    estado: (id: string) => ipcRenderer.invoke('medios:estado', id), comprobar: (ruta: string, pedido: string, o?: unknown) => ipcRenderer.invoke('medios:comprobar', ruta, pedido, o),
+    preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
+    onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
+  },
+  // Documentos, hojas y diapositivas (src/main/documentos): cada entrega vuelta a abrir y con su recibo
+  documentos: {
+    crear: (p: unknown) => ipcRenderer.invoke('documentos:crear', p), leer: (ruta: string) => ipcRenderer.invoke('documentos:leer', ruta),
+    comprobar: (ruta: string, esperado?: unknown) => ipcRenderer.invoke('documentos:comprobar', ruta, esperado),
+    libreoffice: () => ipcRenderer.invoke('documentos:libreoffice'),
+    preferencias: () => ipcRenderer.invoke('documentos:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('documentos:ajustar', c),
   },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
