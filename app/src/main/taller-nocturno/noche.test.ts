@@ -167,9 +167,17 @@ describe('unaNoche', () => {
     expect(floja.activadas).toEqual([])
     const archivo = [...new Map(floja.guardadas.map((v) => [v.id, v])).values()]
     expect(archivo.find((v) => v.id === r1.variante)).toMatchObject({ estado: 'nueva', corridas: [] })   // ni descartada ni gastada
-    // la noche siguiente con la misma IA no gasta nada
+    // «0 de 12» puede ser mala suerte: la noche siguiente mide las que faltan (aquí, 3), y con todas medidas ya no gasta más
     const otra = montar(() => ({ pasa: false }), { archivo })
-    expect(await unaNoche(otra.d)).toMatchObject({ resultado: 'sin-vara', corridas: 0 })
+    const r2 = await unaNoche(otra.d)
+    expect(r2).toMatchObject({ resultado: 'sin-vara', corridas: TAREAS.length - CALIBRAR })
+    expect(r2.frase).toMatch(new RegExp(`\\(0 de ${TAREAS.length}\\)`))
+    expect(otra.corridas.some((c) => floja.corridas.includes(c))).toBe(false)
+    const todo = [...new Map([...archivo, ...otra.guardadas].map((v) => [v.id, v])).values()]
+    expect(await unaNoche(montar(() => ({ pasa: false }), { archivo: todo }).d)).toMatchObject({ resultado: 'sin-vara', corridas: 0 })
+    // y si en esas que faltaban pasa una, el reto empieza esa misma noche
+    const suerte = montar((v) => ({ fichas: v.id === BASE ? 1000 : 600 }), { archivo })
+    expect(await unaNoche(suerte.d)).toMatchObject({ resultado: 'promovida', variante: r1.variante })
     // con otra IA que sí aprueba, sigue con la misma retadora
     const MEJOR = 'local/qwen3-coder'
     const buena = montar((v) => ({ ia: MEJOR, fichas: v.id === BASE ? 1000 : 600 }), { archivo, ia: MEJOR })

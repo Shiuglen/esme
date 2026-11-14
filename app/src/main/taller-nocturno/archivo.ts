@@ -31,6 +31,8 @@ export type Variante = {
 }
 
 export const BASE = 'base'
+/** El motivo de una variante que no promovió la noche: la puso la persona. */
+export const ELEGIDA_POR_TI = 'la elegiste tú'
 
 const esVariante = (x: unknown): x is Variante => {
   const v = x as Partial<Variante> | null
@@ -109,8 +111,8 @@ export function conciliar(archivo: readonly Variante[], o: { huellaBase: string;
   while (promovidas.length && promovidas[promovidas.length - 1].huella !== manda) cambiadas.push({ ...promovidas.pop()!, estado: 'retirada', motivo: 'la deshiciste' })
   if (!promovidas.length && o.activa && manda !== o.huellaBase) {
     const conocida = mias.find((v) => v.id !== BASE && v.huella === manda)
-    cambiadas.push(conocida ? { ...conocida, estado: 'promovida', motivo: 'la elegiste tú' }
-      : { v: 1, id: `tuya-${o.ahora.toString(36)}`, padre: null, cambios: o.activa.cambios, huella: manda, base: o.huellaBase, frase: o.activa.frase, creada: o.ahora, corridas: [], estado: 'promovida', motivo: 'la elegiste tú' })
+    cambiadas.push(conocida ? { ...conocida, estado: 'promovida', motivo: ELEGIDA_POR_TI }
+      : { v: 1, id: `tuya-${o.ahora.toString(36)}`, padre: null, cambios: o.activa.cambios, huella: manda, base: o.huellaBase, frase: o.activa.frase, creada: o.ahora, corridas: [], estado: 'promovida', motivo: ELEGIDA_POR_TI })
   }
   const queda = (v: Variante) => cambiadas.find((c) => c.id === v.id) ?? v
   const vetos = vetados(mias.map(queda))
