@@ -94,6 +94,8 @@ function enchufeFalso(alCambiar: () => void) {
 }
 
 const vacio = (): unknown => new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : vacio()), apply: () => Promise.resolve([]) })
+/** Lo que se da, y lo demás vacío: el resto de `taller` sigue sin estar. */
+const conVacio = (o: Record<string, unknown>): unknown => new Proxy(o, { get: (t, k) => (k in t ? t[k as string] : vacio()) })
 
 function instalar(conClaves: boolean) {
   const avisos = new Set<() => void>()
@@ -128,6 +130,15 @@ function instalar(conClaves: boolean) {
   const falso = new Proxy({
     conexiones: { lista: async () => conexiones(), refrescar: async () => {}, onCambio: (f: () => void) => { avisos.add(f); return () => avisos.delete(f) } },
     enchufe: enchufe.api,
+    // con quién aciertas (main/taller/por-proveedor.ts): Claude acierta casi siempre, ChatGPT a medias y la clave de
+    // OpenRouter, barata pero floja; con &acierta=pocas, ninguna llega a las 5 tareas y no se compara arriba
+    taller: conVacio({ porProveedor: async () => (!conClaves ? [] : new URLSearchParams(location.search).get('acierta') === 'pocas'
+      ? [{ proveedor: 'claude', forma: 'suscripcion', tareas: 3, bien: 3, corregidas: 0, coste: 0.9, porBien: 0.3, peso: 120_000, pesoPorBien: 40_000, ultima: Date.now() - 3_600_000 }]
+      : [
+        { proveedor: 'claude', forma: 'suscripcion', tareas: 23, bien: 20, corregidas: 3, coste: 6.9, porBien: 0.345, peso: 820_000, pesoPorBien: 41_000, ultima: Date.now() - 3_600_000 },
+        { proveedor: 'chatgpt', forma: 'suscripcion', tareas: 8, bien: 5, corregidas: 1, coste: null, porBien: null, peso: 310_000, pesoPorBien: 62_000, ultima: Date.now() - 26 * 3_600_000 },
+        { proveedor: 'clave:openrouter', forma: 'clave', tareas: 11, bien: 4, corregidas: 2, coste: 0.13, porBien: 0.0325, peso: 990_000, pesoPorBien: 247_500, ultima: Date.now() - 2 * 86_400_000 },
+      ]) }),
     // cuando cierras Esme: una tarea trabajando y el ordenador despierto por ella
     fondo: (() => {
       const oyentes = new Set<(e: unknown) => void>()

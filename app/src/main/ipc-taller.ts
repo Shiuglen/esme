@@ -20,6 +20,7 @@ import { abrirSesionMotor, esClaudeCli, probarCuentaMotor } from './motores/clau
 import { abrirSesionACP, metodosDeEntrada, type MetodoEntrada, type OpcionConfig, probarCuenta, type EstadoCuenta } from './motores/sesion-acp'
 import { anotarConsumo, catalogoProveedores, precioDe } from './ipc-proveedores'
 import { curvaCosteDe } from './taller/curva-coste'
+import { porProveedorDe } from './taller/por-proveedor'
 import { comoComprobar } from './taller/comprobable'
 import { planDeVuelo, type PlanVuelo } from './taller/plan-vuelo'
 import { esEsfuerzo, type Esfuerzo } from './taller/esfuerzo'
@@ -867,6 +868,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     try { const r = await planesEsfuerzo(pedido); return 'error' in r ? { ok: false, error: r.error } : { ok: true, ...r } } catch (e) { return { ok: false, error: mensaje(e) } }
   })
   ipcMain.handle('taller:curvaCoste', async () => curvaCosteDe(await t.resultados(), { ahora: Date.now(), precio: (motor, modelo) => precioDe(motor, modelo ?? '') }))
+  // Con quién aciertas (taller/por-proveedor.ts): de lo que le diste a cada proveedor, cuánto salió bien y lo que costó cada acierto.
+  ipcMain.handle('taller:porProveedor', async () => porProveedorDe(await t.resultados(), { precio: (motor, modelo) => precioDe(motor, modelo ?? '') }))
   ipcMain.handle('taller:responder', (_e, id: unknown, opcion: unknown) => {
     if (!idValido(id) || typeof opcion !== 'string' || opcion.length === 0 || opcion.length > 200) return entrada
     t.responder(id, opcion)

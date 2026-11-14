@@ -328,6 +328,7 @@ contextBridge.exposeInMainWorld('daimon', {
     exportar: (id: string) => ipcRenderer.invoke('taller:exportar', id), veredictos: () => ipcRenderer.invoke('taller:veredictos'),
     curva: () => ipcRenderer.invoke('taller:curva'), roles: () => ipcRenderer.invoke('taller:roles'),
     resultados: () => ipcRenderer.invoke('taller:resultados'), curvaCoste: () => ipcRenderer.invoke('taller:curvaCoste'),
+    porProveedor: () => ipcRenderer.invoke('taller:porProveedor'),
     tuJuez: () => ipcRenderer.invoke('taller:tuJuez'),
     planDeVuelo: (p: unknown) => ipcRenderer.invoke('taller:planDeVuelo', p),
     planFuturos: (p: unknown) => ipcRenderer.invoke('taller:planFuturos', p), futuros: (p: unknown) => ipcRenderer.invoke('taller:futuros', p),
