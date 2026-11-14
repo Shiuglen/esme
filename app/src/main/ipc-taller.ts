@@ -32,8 +32,11 @@ import { aplicarCambio, cambioValido, eleccionPara, guardarPreferencias, leerPre
 import { precioDeNivel, prepararNivel, type PlanNivel } from './esfuerzo/preparar'
 import { randomUUID } from 'node:crypto'
 import { enchufe } from './enchufe/instancia'
+import { antesDeCrearTarea, hechoDeTaller, motorPermitido, permisoDeEmpresa, trasGastar, vetoDeMotor } from './empresa/gancho'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { herramientasDeTareas } from './investigar/ipc'
+import { herramientasDeMedios } from './medios/ipc'
+import { herramientasDeDocumentos } from './documentos/ipc'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
 import { probarEsme } from './motor-propio/probar'
@@ -99,7 +102,7 @@ async function planesDe(ids: readonly string[], ahora = Date.now()): Promise<Pla
 }
 // tu plan ya pagado si tiene sitio; si no, el agente que mejor ha trabajado y sigue instalado (taller/preferido.ts)
 async function agentePreferido(): Promise<string | null> {
-  const motores = await motoresTaller(), ahora = Date.now()
+  const motores = (await motoresTaller()).filter((m) => motorPermitido(m.id, m.nombre)), ahora = Date.now()   // lo que tu organización deja (empresa/)
   return preferidoDe(taller?.lista() ?? [], motores, ahora, await planesDe(motores.filter((m) => m.instalado).map((m) => m.id), ahora))
 }
 export const equipoParaChat = () => (taller?.lista() ?? []).slice().sort((a, b) => b.inicio - a.inicio).slice(0, 15)
@@ -132,7 +135,7 @@ export async function sesionDeClaude(): Promise<boolean | null> {
 }
 export const agentesParaConversar = async () => (await detectar()).map((m) => ({ id: m.id, nombre: m.nombre, instalado: m.instalado }))
 // la conversación ya es Esme: ella no es un agente con el que conversar por ACP
-export const motorParaConversar = async (id: string) => (id === 'esme' ? { error: 'Esme ya es quien conversa contigo: elige un modelo, no un agente.' } : elegirMotor(id))
+export const motorParaConversar = async (id: string) => (id === 'esme' ? { error: 'Esme ya es quien conversa contigo: elige un modelo, no un agente.' } : vetoDeMotor(id) ? { error: vetoDeMotor(id)! } : elegirMotor(id))
 // Esme, motor propio (spec 2026-10-25-esme-motor-propio): un motor más, sin programa ajeno detrás. Trabaja con los modelos
 // de tus proveedores (tus claves; los locales no), lo gratis primero; si una cuenta se agota, el Taller pasa a otra.
 const ESME: MotorElegido = { id: 'esme', nombre: 'Esme', comando: MOTOR_PROPIO, args: [] }
@@ -147,12 +150,13 @@ const depsPropio: DepsPropio = {
     await enchufe().locales().catch(() => [])
     const catalogo = await catalogoProveedores()
     for (const p of catalogo) for (const m of p.modelos) razonan.set(`${p.id}/${m.id}`, m.razonamiento)
-    return modelosParaEsme(catalogo, usablesParaEsme())
+    // solo los que tu organización deja recibir tu trabajo (empresa/): el motor propio no elige uno vetado
+    return modelosParaEsme(catalogo, usablesParaEsme()).filter((m) => { const x = modeloDeId(m.id); return !enchufe().vetado(x.proveedor, x.modelo, { silencio: true }) })
   },
   hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return enchufe().hacerModelo(proveedor, modelo) },
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
-  herramientasExtra: () => herramientasDeTareas(),   // investigar, solo si la encendiste (investigar/ipc.ts)
+  herramientasExtra: (o) => ({ ...herramientasDeTareas(), ...herramientasDeMedios(o), ...herramientasDeDocumentos(o) }),   // investigar y medios, si los encendiste; documentos, si la tarea los pide (investigar/, medios/ y documentos/ipc.ts)
   capacidades: capacidadesParaMotor,   // buscar_capacidad y usar_capacidad, si hay algo tuyo encendido
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
@@ -573,7 +577,7 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
       const plan = await planesDe(todos.filter((m) => m.instalado && !excluir.includes(m.id)).map((m) => m.id), ahora)
       for (const id of ordenarPorPlan(ordenarMotoresPorHistorial(todos.map((m) => m.id), porMotor), plan, ahora)) {
         const m = porId.get(id)!
-        if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion' || !cuentaUtil(m.id)) continue
+        if (!m.instalado || excluir.includes(m.id) || m.cumplimiento === 'requiere-aprobacion' || !cuentaUtil(m.id) || !motorPermitido(m.id, m.nombre)) continue
         const e = await elegirMotor(m.id)
         if (!('error' in e)) return e
       }
@@ -582,13 +586,16 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     // El relevo antes del corte (taller/relevo-ventana.ts): lo que el programa oficial de cada proveedor dijo de tu plan.
     plan: (proveedor) => planDe(proveedor),
     // Cada turno que termina alimenta el Uso de la app: la historia del gasto real por tarea.
-    alAnotar: (a) => anotarConsumo({ ts: Date.now(), proveedor: a.motorId, modelo: a.modelo ?? a.motorNombre, entrada: a.delta.entrada,
+    // y si la tarea pasa el tope por tarea de tu organización, se para (su trabajo queda en la copia)
+    alAnotar: (a) => { if (trasGastar(a.tareaId, anotarConsumo({ ts: Date.now(), proveedor: a.motorId, modelo: a.modelo ?? a.motorNombre, entrada: a.delta.entrada,
       salida: a.delta.salida + a.delta.pensamiento, origen: a.origen, tarea: a.tareaId, titulo: a.titulo,
       ...(a.delta.cacheLectura !== undefined ? { cacheLectura: a.delta.cacheLectura } : {}), ...(a.delta.cacheEscritura !== undefined ? { cacheEscritura: a.delta.cacheEscritura } : {}),
       ...(a.delta.llamadas ? { llamadas: a.delta.llamadas } : {}), ...(a.delta.base ? { base: a.delta.base } : {}),
-      ...(a.coste ? { costeDirecto: { cantidad: a.coste.cantidad, moneda: a.coste.moneda } } : {}) }),
+      ...(a.coste ? { costeDirecto: { cantidad: a.coste.cantidad, moneda: a.coste.moneda } } : {}) }))) void taller?.parar(a.tareaId).catch(() => {}) },
     // La prueba de la v1: lanzar, aplicar, deshacer, relevo y fallos, en el registro local si el probador lo encendió
-    alHecho: (h) => registroDeLaPrueba().anotar(h),
+    alHecho: (h) => { registroDeLaPrueba().anotar(h); hechoDeTaller(h) },
+    // las reglas de tu organización (empresa/): antes de crear cualquier tarea y antes de cada permiso
+    empresa: { antesDeCrear: antesDeCrearTarea, permiso: permisoDeEmpresa },
   })
   taller = t
   listo = t.cargar().then(() => true, (e) => { console.error('[taller] no cargó:', mensaje(e)); return false })
@@ -712,6 +719,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:seguir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.seguir(id, texto)) : entrada))
   // lo que se cortó (Esme se cerró, se cayó o el ordenador se apagó) sigue donde iba: en una conversación nueva, con lo hablado
   ipcMain.handle('taller:retomar', (_e, id: unknown) => (idValido(id) ? accion(() => t.retomar(id)) : entrada))
+  // o se deja parada: ya no te espera (taller.ts → dejarCorte)
+  ipcMain.handle('taller:dejar-corte', (_e, id: unknown) => (idValido(id) ? accion(() => t.dejarCorte(id)) : entrada))
   // Steering en caliente: corregir al motor mientras trabaja, sin perder lo hecho (taller.ts → corregir).
   ipcMain.handle('taller:corregir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.corregir(id, texto)) : entrada))
   // El relevo a mano: si el automático no pudo seguir, eliges a quién pasarle el testigo, sin perder lo hecho (taller.ts → relevarA).

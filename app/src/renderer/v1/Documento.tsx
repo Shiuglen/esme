@@ -4,9 +4,9 @@
 // lo que espera tu decisión. Abajo, la caja para seguir o corregir sin parar su trabajo. Las piezas son de librería
 // (AI Elements, prompt-kit, Kokonut): el aspecto lo pone el hilo de diseño. Para revisar un diff línea a línea, el Taller.
 import { ArrowLeft, ArrowRightLeft, ArrowUp, Check, ChevronDown, Clapperboard, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TarjetaDecision, useTeclasDecision } from '../casa/BandejaDecisiones'
-import { escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
+import { enSuHoja, escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Kbd } from '../ui/kbd'
 import { bridge, type TareaTaller } from '../lib/bridge'
@@ -33,8 +33,9 @@ import { cierreDe } from './cierre'
 import { FinDeConversacion, type AccionesCierre } from './FinDeConversacion'
 import { documentoDe, type Bloque } from './leer-documento'
 import { PreguntaRegistro } from './RegistroPrueba'
-import { LaPelicula } from './LaPelicula'
+import { pedirPelicula, SalaPelicula } from './SalaPelicula'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
+
 
 const TONO: Record<Tono, string> = { atencion: 'text-atencion', peligro: 'text-peligro', acento: 'text-acento', exito: 'text-exito', neutro: 'text-texto-3' }
 /** El margen de la memoria en pantallas anchas: a la derecha del texto (760 px), 13rem de ancho y 3rem de aire. Flota con
@@ -116,7 +117,9 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const [decidida, setDecidida] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [pasando, setPasando] = useState(false)
-  const delante = decision && onDecidir && decidida !== decision.clave ? decision : null
+  // aquí ya la estás mirando: sin «abrir» (casa/decisiones.ts, enSuHoja)
+  const enLaHoja = useMemo(() => (decision ? enSuHoja(decision) : null), [decision])
+  const delante = enLaHoja && onDecidir && decidida !== enLaHoja.clave ? enLaHoja : null
   const seguirCon = async (motor: string) => {
     if (!onSeguirCon) return
     setPasando(true); setAviso(null)
@@ -129,6 +132,14 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
     setDecidida(delante.clave); setAviso(null)
     void onDecidir(delante, a).then((e) => { if (e) { setDecidida(null); setAviso(e) } })
   }
+  // al abrir una hoja el foco entra en ella: si se quedaba en la fila del lateral, ↵ volvía a abrir la misma hoja en vez
+  // de hacer lo que dice su botón (Retomar ↵, Permitir ↵)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const a = document.activeElement
+    if (escribe(a) || a?.closest('[role="dialog"]')) return
+    titulo.current?.focus({ preventScroll: true })
+  }, [t.id])
   useTeclasDecision(delante ?? undefined, { onAccion: actuar, onMover: (paso) => { if (paso === 1 && siguiente) onIr?.(siguiente.tarea) }, onAviso: setAviso })
   useEffect(() => {
     if (delante || !siguiente || !onIr) return
@@ -177,7 +188,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {viendo && <LaPelicula titulo={t.titulo} cargar={cargarPelicula} onCerrar={() => setViendo(false)} />}
+      {viendo && <SalaPelicula titulo={t.titulo} cargar={cargarPelicula} onCerrar={() => setViendo(false)} />}
       {/* la cabecera dice lo mismo que la barra de la casa: cómo está (y por qué te necesita), con qué IA y su prueba */}
       <header className="mx-auto w-full max-w-[760px] px-6 pt-6 pb-3 max-md:px-4 xl:max-w-[1010px]">
         <div className="grid max-w-[760px] gap-2">
@@ -193,13 +204,13 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           {prueba === 'falla' && <span className="inline-flex items-center gap-1 text-peligro"><X className="size-3.5" aria-hidden />Su prueba falla</span>}
           {/* la tarea como una película: arrastras la línea de tiempo y la ves trabajar otra vez */}
           {hayPelicula(t, linea?.length) && (
-            <button type="button" onClick={() => setViendo(true)}
+            <button type="button" onClick={() => setViendo(true)} onPointerEnter={() => void pedirPelicula()} onFocus={() => void pedirPelicula()}
               className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-linea px-2.5 py-1 text-[12.5px] text-texto-2 transition-colors hover:border-linea-fuerte hover:text-texto">
               <Clapperboard className="size-3.5" aria-hidden />Ver cómo lo hizo
             </button>
           )}
         </p>
-        <h1 className="m-0 font-display text-[28px] leading-[1.15] font-normal tracking-[-0.01em] text-balance text-texto max-md:text-[23px]">{t.titulo}</h1>
+        <h1 ref={titulo} tabIndex={-1} className="m-0 font-display outline-none text-[28px] leading-[1.15] font-normal tracking-[-0.01em] text-balance text-texto max-md:text-[23px]">{t.titulo}</h1>
         <p className="m-0 flex flex-wrap items-center gap-x-2 text-[12.5px] text-texto-3">
           <span className="inline-flex items-center gap-1.5"><IconoIA id={prov.id} nombre={prov.nombre} px={13} />{etiqueta(prov)}</span>·
           <span className="inline-flex items-center gap-1"><FolderOpen className="size-3" />{t.carpeta ? `${nombreDeCarpeta(t.carpeta)} (en una copia)` : 'Sin carpeta'}</span>·

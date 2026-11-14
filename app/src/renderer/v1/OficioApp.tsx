@@ -19,7 +19,7 @@ import { asuntosDe, haceCuanto, type EstadoAsunto } from './asuntos'
 import { cuentaDeLaBarra, gruposDeLaBarra } from '../casa/barra'
 import { debeVerBienvenida, EVENTO_INTERFAZ, guardarInterfaz, guardarPlantilla, leerBienvenida, primerUso, tomarIr } from './interfaz'
 import { Arranque, type CarpetaDeTrabajo } from './Arranque'
-import { Conversar, type PlanDeCaja } from './Conversar'
+import { Conversar, type PedidoDeCaja, type PlanDeCaja, type ResultadoPrograma } from './Conversar'
 import type { EleccionEsfuerzo } from '../../main/esfuerzo/niveles'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
@@ -85,6 +85,8 @@ export type PropsOficio = {
   /** Empieza una conversación desde la caja de Inicio, con el proveedor elegido (sin motor, decide el Taller). Sin él, se
    *  usa onEncargar (y el proveedor que elija el Taller). */
   onEmpezar?(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
+  /** Deja programado lo escrito en la caja de Inicio (una vez, cada día o cada cierto tiempo). Sin él, la caja no lo ofrece. */
+  onProgramar?(p: PedidoDeCaja): Promise<ResultadoPrograma>
   /** El plan de lo que escribes en la caja de Inicio (v1/PlanEnVivo.tsx): sin él, la caja no lo enseña. */
   planear?(p: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null>
   /** Dónde trabajan las tareas que se encargan aquí (la carpeta de la persona, en una copia; o una carpeta nueva). */
@@ -107,6 +109,9 @@ export type PropsOficio = {
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
   /** El paso entre IAs: otra de tus IAs sigue esta tarea con su parche real. Devuelve la tarea nueva o el motivo. */
   onSeguirCon?(id: string, motor: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
+  /** Lo que se cortó a medias: retomarlo donde iba, o dejarlo parado (deja de esperarte). */
+  onRetomar?(id: string): Promise<{ ok: true } | { ok: false; error: string }>
+  onDejarCorte?(id: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** Los futuros de un encargo: cómo van según el Taller, y quedarse con uno (aplica si hay qué y descarta los demás). */
   onFuturosEstado?(arena: string): Promise<Futuros | null>
   onQuedarseCon?(arena: string, id: string): Promise<{ ok: true } | { ok: false; error: string }>
@@ -175,6 +180,10 @@ export function OficioApp(p: PropsOficio) {
   const decisiones = useMemo(() => decisionesDe(p.tareas, ias, ahora), [p.tareas, ias, ahora])
   const decidir = useCallback(async (d: Decision, a: Exclude<Accion, { tipo: 'abrir' }>): Promise<string | null> => {
     if (a.tipo === 'permiso') { ultimo.current.onResponder(d.tarea, a.opcion); return null }
+    if (a.tipo === 'retomar' || a.tipo === 'dejar') {
+      const r = await (a.tipo === 'retomar' ? ultimo.current.onRetomar : ultimo.current.onDejarCorte)?.(d.tarea)
+      return !r ? 'Retomar lo que se cortó solo funciona en la app de escritorio.' : r.ok ? null : r.error
+    }
     const r = await ultimo.current.onSeguirCon?.(d.tarea, a.motor)
     return !r ? 'Pasar el trabajo a otra IA solo funciona en la app de escritorio.' : r.ok ? null : r.error
   }, [])
@@ -206,6 +215,8 @@ export function OficioApp(p: PropsOficio) {
     if (l) setSeccion(l.id)
   }
   const hayLienzo = secciones.some((s) => s.vista === 'esme.lienzo')
+  // lo programado se ve en la sección de tareas de este oficio: lo recién programado desde la caja ofrece ir allí
+  const dondeProgramado = useMemo(() => { const s = secciones.find((x) => x.vista === 'esme.tareas'); return s ? { nombre: s.nombre, ir: () => setSeccion(s.id) } : null }, [secciones])
   // la muesca no depende de la línea del streaming: recibe manejadores estables, que leen las props al día por una
   // referencia, para que no se repinte con cada lote mientras un motor escribe
   const ultimo = useRef(p); ultimo.current = p
@@ -293,7 +304,8 @@ export function OficioApp(p: PropsOficio) {
             ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')} tareas={p.tareas}
                 decisiones={decisiones} onDecidir={decidir} onFuturos={verFuturos}
                 mientras={vuelta && <MientrasNoEstabas v={vuelta} ahora={ahora} onAbrir={(id) => { tocada.current = true; abrir(id) }} onEntendido={entendido} {...(p.pelicula ? { pelicula: p.pelicula } : {})} />}
-                {...(p.planear ? { planear: p.planear } : {})} onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
+                {...(p.planear ? { planear: p.planear } : {})} {...(p.onProgramar ? { onProgramar: p.onProgramar } : {})} {...(dondeProgramado ? { dondeProgramado } : {})}
+                onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onConfigurar={p.onConfigurar} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }}

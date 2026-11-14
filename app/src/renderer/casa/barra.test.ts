@@ -65,6 +65,13 @@ describe('la barra de la casa: lo que pide de ti antes que la fecha', () => {
     ], AHORA)
     expect(ids(g)).toEqual([['hoy', ['aplicada', 'quieta']]])
   })
+  it('lo que se cortó a medias te necesita; lo parado por ti, no', () => {
+    const cortada = { cuando: AHORA - 9, por: 'caida', caidas: 1 } as TareaTaller['cortada']
+    expect(estadoFila(t('c', { estado: 'parada', cortada }))).toBe('te-necesita')
+    expect(estadoFila(t('p', { estado: 'parada' }))).toBeNull()
+    const g = gruposDeLaBarra([t('quieta', { estado: 'parada', inicio: AHORA - 8 }), t('cortada', { estado: 'parada', inicio: AHORA - 9, cortada })], AHORA)
+    expect(ids(g)).toEqual([['te-necesita', ['cortada']], ['hoy', ['quieta']]])
+  })
   it('sin tareas, sin grupos (ni títulos vacíos)', () => {
     expect(gruposDeLaBarra([], AHORA)).toEqual([])
   })

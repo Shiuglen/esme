@@ -117,6 +117,17 @@ describe('la mente de equipo junto a la tuya', () => {
     expect(f.nucleo).toEqual(nucleo)
     expect(f.ids).toEqual(['a', 'equipo:b'])
   })
+  it('las tareas parecidas son tuyas: no se pierden al juntar lo del equipo, y al equipo no se le dice qué tarea pregunta', async () => {
+    _reiniciarPausa()
+    const parecidas = { texto: '[tareas parecidas]\n- la descartaste: «Arregla el icono».', ids: ['e1'], tokens: 12, tareas: [] }
+    const f = fusionar({ ...recuerdos('tuyo', ['a']), parecidas }, recuerdos('suyo', ['b']), 'Esme')
+    expect(f.parecidas).toEqual(parecidas)
+    const tuyos: Record<string, unknown>[] = []; const suyos: Record<string, unknown>[] = []
+    await recordarConEquipo(cerebro(recuerdos('tuyo', ['a']), (b) => tuyos.push(b)),
+      { cliente: cerebro(recuerdos('suyo', ['b']), (b) => suyos.push(b)), nombre: 'Esme' }, 'beta', { budget: 1000, carpeta: '/home/yo/proyecto', tarea: 'k3j9x2ab' })
+    expect(tuyos[0].tarea).toBe('k3j9x2ab')
+    expect(suyos[0]).not.toHaveProperty('tarea')
+  })
   it('la carpeta en la que trabajas no sale de tu ordenador: al equipo no se le manda', async () => {
     _reiniciarPausa()
     const tuyos: Record<string, unknown>[] = []; const suyos: Record<string, unknown>[] = []

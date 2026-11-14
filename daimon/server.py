@@ -191,17 +191,21 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
             # Con «carpeta» (o «nucleo»), primero lo que vale hoy de ti y de ese proyecto: pocas líneas, de este mismo
             # presupuesto (nunca más de un cuarto) y sin repetirse con el contexto. Sin ellas, el contexto de siempre
             # (con su apostilla si un recuerdo es un hecho de un proyecto concreto).
+            # Y con ellas, cómo acabaron las tareas parecidas a esta (daimon/episodios.py), también de ese presupuesto.
             con = "carpeta" in b or bool(b.get("nucleo"))
             nucleo, text, used, ids = home.hechos.contexto(b["query"], presupuesto, ambito_pedido(b.get("carpeta")),
-                                                           motor, con_nucleo=con)
-            return text, used, ids, nucleo if con else None
+                                                           motor, con_nucleo=con,
+                                                           tarea=b.get("tarea") if isinstance(b.get("tarea"), str) else None)
+            nucleo = dict(nucleo)
+            return text, used, ids, nucleo if con else None, nucleo.pop("parecidas", None)
 
-        text, used, ids, nucleo = await locked(componer)()
+        text, used, ids, nucleo, parecidas = await locked(componer)()
         ev = {"type": "recall", "who": b.get("who", "app"), "query": b["query"], "ids": ids, "tokens": used,
               "abstained": not ids, "motor": motor}
         bus.publish(ev)
         return JSONResponse({"context": text, "tokens": used, "ids": ids, "abstained": not ids,
-                             **({"nucleo": nucleo} if nucleo and nucleo["texto"] else {})})
+                             **({"nucleo": nucleo} if nucleo and nucleo["texto"] else {}),
+                             **({"parecidas": parecidas} if parecidas else {})})
 
     @mcp.custom_route("/remember", methods=["POST"])
     async def remember(req: Request):
@@ -212,11 +216,11 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         pedida = b.get("fuente")
         de_tarea = not equipo and isinstance(pedida, str) and _FUENTE_TALLER.fullmatch(pedida) is not None
         fuente = f"equipo:{m['id']}" if equipo else pedida if de_tarea else "mcp"
-        # «tema» es la casilla del hecho y «carpeta» dónde vale (sin ella, sobre ti): daimon/hechos.py.
+        # «tema» es la casilla del hecho, «carpeta» dónde vale (sin ella, sobre ti) y «vence» hasta cuándo: daimon/hechos.py.
         r = await locked(recuerda)(home, b["text"], b.get("kind", "note"), fuente, TRUST["ai"] if de_tarea else None,
                                    tema=b.get("tema") if isinstance(b.get("tema"), str) else None,
                                    carpeta=ambito_pedido(b.get("carpeta") if isinstance(b.get("carpeta"), str) else None),
-                                   mirar_disco=False)
+                                   mirar_disco=False, vence=b.get("vence") if isinstance(b.get("vence"), str) else None)
         if r["id"].startswith("rechazado"):
             return JSONResponse({"error": r["id"]}, 400)
         bus.publish({"type": "remember", "id": r["id"], **({"quien": m["nombre"]} if equipo else {}),
@@ -254,6 +258,46 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         cert = await locked(home.olvida)(b["id"])      # si era un hecho que sustituyó a otro, el otro vuelve a valer
         bus.publish({"type": "forget", "ids": cert["forgotten"]})
         return JSONResponse(cert)
+
+    # ── Los episodios: cómo acabó cada tarea (daimon/episodios.py). Son de cada uno: en una mente de equipo solo
+    #    los toca el dueño (no están en los permisos de lector ni de colaborador). ─────────────────────────────
+    @mcp.custom_route("/episodios", methods=["GET"])
+    async def episodios(req: Request):
+        """Las tareas que la mente recuerda (las últimas primero) y cómo le fue a cada IA; con «carpeta», las de
+        ese proyecto."""
+        q = req.query_params
+        ambito = ambito_pedido(q.get("carpeta")) if q.get("carpeta") else None
+        try:
+            limite = int(q.get("limite", 100))
+        except ValueError:
+            limite = 100
+
+        def leer():
+            return {"episodios": home.episodios.lista(ambito, limite), "por_motor": home.episodios.por_motor(ambito)}
+        return JSONResponse(await locked(leer)())
+
+    @mcp.custom_route("/episodios", methods=["POST"])
+    async def episodio(req: Request):
+        """Apunta cómo acabó una tarea: lo que decidió la persona, lo que dijo la comprobación y lo que corrigió."""
+        b = await req.json()
+        if not isinstance(b, dict):
+            return JSONResponse({"error": "hace falta la ficha de la tarea"}, 400)
+        carpeta = b.get("carpeta") if isinstance(b.get("carpeta"), str) else None
+        r = await locked(home.episodios.apunta)(b, ambito_pedido(carpeta))
+        if r["estado"] == "rechazado":
+            return JSONResponse({"error": "rechazado: hace falta la tarea, lo que se pidió y lo que decidiste o corregiste"}, 400)
+        if r["estado"] in ("nuevo", "cambia"):
+            bus.publish({"type": "episodio", "accion": r["estado"], "id": r["id"], "tarea": str(b.get("tarea") or b.get("id"))})
+        return JSONResponse(r)
+
+    @mcp.custom_route("/episodios/parecidos", methods=["POST"])
+    async def episodios_parecidos(req: Request):
+        """Las tareas de antes que se parecen a lo que se va a pedir, antes de pedirlo."""
+        b = await req.json()
+        carpeta = b.get("carpeta") if isinstance(b.get("carpeta"), str) else None
+        tarea = b.get("tarea") if isinstance(b.get("tarea"), str) else None
+        return JSONResponse({"episodios": await locked(home.episodios.parecidos)(
+            str(b.get("texto") or ""), ambito_pedido(carpeta), menos=tarea)})
 
     # ── Los hechos: lo que vale hoy, lo que valió y lo que está por aclarar (daimon/hechos.py) ──────────
     def _hechos(carpeta: str | None, todos: bool) -> dict:

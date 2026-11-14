@@ -11,6 +11,7 @@ from mcp.server.mcpserver import Context
 from .hechos import TIPOS_HECHO, resuelve_ambito
 from .home import Home
 from .immune import TRUST, clean
+from .tiempo import dia_corto
 from .ingest import Event
 
 KINDS = {"note", "doc", "user_msg", "ai_msg"}
@@ -43,12 +44,17 @@ def remember_event(home: Home, text: str, kind: str = "note", source: str = "mcp
 
 
 def recuerda(home: Home, text: str, kind: str = "note", source: str = "mcp", trust: float | None = None,
-             tema: str | None = None, carpeta: str | None = None, mirar_disco: bool = True) -> dict:
+             tema: str | None = None, carpeta: str | None = None, mirar_disco: bool = True,
+             vence: str | None = None) -> dict:
     """Guarda un recuerdo y, si es algo que se da por cierto, lo apunta como hecho: `{id, nuevo, hecho?}`.
 
     Es un hecho si trae `tema` (su casilla: «gestor de paquetes») o si su tipo lo dice (hecho, preferencia,
     decisión, regla, aprendido). `carpeta` es donde vale: sin ella, vale sobre ti. `hecho` cuenta qué pasó
-    (nuevo, confirmado, sustituye a otro —con el texto de antes—, o por aclarar): ver `daimon/hechos.py`."""
+    (nuevo, confirmado, sustituye a otro —con el texto de antes—, o por aclarar): ver `daimon/hechos.py`.
+
+    También es un hecho lo que se dice con fecha («tengo examen mañana», «hasta el viernes no se despliega») o
+    con `vence` (hasta cuándo vale): así caduca solo. Una fecha suelta («la demo es el 20») no basta para un
+    apunte, porque podría ser algo que se repite."""
     cleaned = clean(text)
     if cleaned is None:
         return {"id": "rechazado: contenido excluido por el sistema inmune", "nuevo": False}
@@ -64,9 +70,11 @@ def recuerda(home: Home, text: str, kind: str = "note", source: str = "mcp", tru
     ev = Event(eid, cleaned, source, tipo, datetime.now(timezone.utc).isoformat(), confianza)
     out: dict = {"id": eid, "nuevo": home.add([ev]) > 0}
     tema = clean(tema) if tema else None              # la casilla también pasa por el sistema inmune
-    if (tema and tema.strip()) or tipo in TIPOS_HECHO:
+    vence = vence.strip() if isinstance(vence, str) and vence.strip() else None
+    con_fecha = vence is not None or bool((v := home.hechos.vence_de(cleaned)) and v.firme)
+    if (tema and tema.strip()) or tipo in TIPOS_HECHO or con_fecha:
         ambito = resuelve_ambito(carpeta) if mirar_disco else carpeta
-        hecho = home.hechos.apunta(eid, tema=tema, ambito=ambito, fuente=source, confianza=confianza)
+        hecho = home.hechos.apunta(eid, tema=tema, ambito=ambito, fuente=source, confianza=confianza, vence=vence)
         if hecho["estado"] != "olvidado":
             out["hecho"] = hecho
     return out
@@ -87,9 +95,10 @@ def _en_palabras(r: dict) -> str:
             return (f"{r['id']} · guardado, pero casi repite algo que ya vale en el tema «{h['choca_tema']}»{que}. "
                     f"Si es eso mismo y ha cambiado, vuelve a guardarlo con tema «{h['choca_tema']}»; si es otra cosa, déjalo así")
         return f"{r['id']} · guardado, pero choca con algo que ya se daba por cierto{que}: queda por aclarar con la persona"
+    hasta = f" · vale hasta el {dia_corto(h['vence'])}" if h.get("vence") else ""
     if h["estado"] == "confirmado":
-        return f"{r['id']} · ya se sabía: confirmado"
-    return r["id"]
+        return f"{r['id']} · ya se sabía: confirmado{hasta}"
+    return r["id"] + hasta
 
 
 def feedback_tool(home: Home, ids: list[str], useful: bool, query: str,
@@ -167,16 +176,18 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         return f"{text}\n\n[recuerdos: {', '.join(ids)}]" if text else "Sin recuerdos relevantes."
 
     @mcp.tool()
-    def remember(text: str, kind: str = "note", tema: str = "", proyecto: str = "") -> str:
+    def remember(text: str, kind: str = "note", tema: str = "", proyecto: str = "", vence: str = "") -> str:
         """Guarda un hecho, decisión o preferencia en la memoria de Daimon. Devuelve su id.
 
         «tema» es su casilla en 2 a 4 palabras («gestor de paquetes», «rama principal»): si lo que guardas
         cambia algo que ya se sabía, usa el mismo tema y la mente deja lo de antes en la historia en vez de
-        tener las dos cosas a la vez. «proyecto» es la carpeta en la que trabajas, si solo vale ahí."""
+        tener las dos cosas a la vez. «proyecto» es la carpeta en la que trabajas, si solo vale ahí.
+        «vence» es hasta cuándo vale, si deja de valer en una fecha (AAAA-MM-DD). Si lo dices en la frase
+        («mañana», «hasta el viernes», «durante dos semanas») no hace falta: la mente lo calcula sola."""
         with lock:
             # Lo escribe una IA: entra con la confianza de una IA. Así no tumba lo que dijo la persona.
             return _en_palabras(recuerda(home, text, kind, "mcp", TRUST["ai"], tema=tema or None,
-                                         carpeta=proyecto or None))
+                                         carpeta=proyecto or None, vence=vence or None))
 
     @mcp.tool()
     def feedback(ids: list[str], useful: bool, query: str, motor: str | None = None) -> str:
