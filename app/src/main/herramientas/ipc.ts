@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { keys } from '../keys'
 import { guardarConfig, leerConfig, type ConfigManos } from './config'
 import { faltan, GestorMCP, lanzamientoDe, type Conectada, type PythonEsme } from './lanzar-mcp'
+import { almacenEnFichero, type AlmacenMedidas } from './mcp/almacen'
 import { esperarCodigo, ProveedorOAuth, PUERTO_OAUTH } from './oauth'
 import type { Manos } from './propias'
 import destacadasDeCasa from './destacadas.json'
@@ -19,17 +20,21 @@ const valoresDe = (f: Ficha, c: ConfigManos = leerConfig(fichero())): Record<str
 })
 const llavero = { get: (k: string) => keys.get(k as `mcp:${string}`), set: (k: string, v: string) => keys.set(k as `mcp:${string}`, v), remove: (k: string) => keys.remove(k as `mcp:${string}`) }
 const proveedor = (f: Ficha, interactivo: boolean) => new ProveedorOAuth(f.slug, llavero, { interactivo, abrir: (u) => void shell.openExternal(u), puerto: PUERTO_OAUTH })
+// lo medido de cada servidor (mcp/ficha.ts): solo números y huellas, en un JSON aparte; se abre la primera vez que hace falta
+let disco: AlmacenMedidas | undefined
+const enDisco = () => (disco ??= almacenEnFichero(join(app.getPath('userData'), 'mcp-medidas.json')))
+const medidas: AlmacenMedidas = { leer: (s) => enDisco().leer(s), guardar: (s, m) => enDisco().guardar(s, m), borrar: (s) => enDisco().borrar(s), volcar: () => disco?.volcar() }
 // el Python de Esme (el del .venv o el de dentro de la app): con él se arrancan las herramientas forjadas
 let py: PythonEsme | undefined
-let gestor = new GestorMCP((f) => valoresDe(f), (f) => proveedor(f, false))
+let gestor = new GestorMCP((f) => valoresDe(f), (f) => proveedor(f, false), undefined, { medidas })
 
 // inicia sesión en tu navegador y guarda el token cifrado (solo cuando tú lo pides, al conectar)
 async function iniciarSesion(f: Ficha) {
   if (f.conexion.tipo !== 'remoto') throw new Error('Esta herramienta no usa inicio de sesión.')
   const p = proveedor(f, true)
   if (await auth(p, { serverUrl: f.conexion.url }) === 'AUTHORIZED') return
-  const { code, state } = await esperarCodigo(PUERTO_OAUTH)
-  await auth(p, { serverUrl: f.conexion.url, authorizationCode: code, ...(state ? { callbackState: state } : {}) })
+  const { code, state, iss } = await esperarCodigo(PUERTO_OAUTH)
+  await auth(p, { serverUrl: f.conexion.url, authorizationCode: code, ...(state ? { callbackState: state } : {}), ...(iss ? { callbackIssuer: iss } : {}) })
 }
 const pideSesion = (e: unknown) => /401|unauthori[sz]ed|iniciar sesión|invalid_token/i.test(mensaje(e))
 // las destacadas viajan dentro de Esme (scripts/destacadas-mcp.mjs): se ven al instante y sin conexión
@@ -63,7 +68,9 @@ export async function conectarForjada(f: Ficha): Promise<{ acciones: number }> {
   const c = leerConfig(fichero())
   guardarConfig(fichero(), { ...c, conectadas: [...(c.conectadas ?? []).filter((x) => x.ficha.slug !== f.slug), { ficha: f, activa: true }] })
   await gestor.olvidar(f.slug)
-  return { acciones: (await gestor.acciones(f)).length }
+  const acciones = (await gestor.acciones(f)).length
+  gestor.aprobar(f.slug)   // la conectas tú y ves lo que trae: eso es aprobarla
+  return { acciones }
 }
 export const pythonDeEsme = () => py
 /** Arranca una herramienta forjada desde su copia, sin instalarla, y dice qué acciones trae (para revisarla antes). */
@@ -75,7 +82,7 @@ export const slugsEnUso = () => (leerConfig(fichero()).conectadas ?? []).map((c)
 
 export function registerHerramientas(o: { python: PythonEsme }) {
   py = o.python
-  gestor = new GestorMCP((f) => valoresDe(f), (f) => proveedor(f, false), py)
+  gestor = new GestorMCP((f) => valoresDe(f), (f) => proveedor(f, false), py, { medidas })
   ipcMain.handle('herramientas:buscar', async (_e, q: unknown) => {
     try {
       if (typeof q === 'string' && q.trim()) return { ok: true, fichas: await buscarEnRegistro(q.slice(0, 100)) }
@@ -95,7 +102,8 @@ export function registerHerramientas(o: { python: PythonEsme }) {
     guardarConfig(fichero(), { ...c, conectadas, valores: { ...c.valores, [f.slug]: publicos } })
     await gestor.olvidar(f.slug)
     // se prueba de verdad: si arranca, cuenta sus acciones; si no, queda conectada pero se dice por qué
-    const probar = () => Promise.race([gestor.acciones(f), new Promise<never>((_, no) => setTimeout(() => no(new Error('no respondió en 60 s')), 60_000))])
+    // al conectarla tú ves lo que trae: eso queda aprobado (si luego cambia una herramienta, se aparta y se avisa)
+    const probar = async () => { const a = await Promise.race([gestor.acciones(f), new Promise<never>((_, no) => setTimeout(() => no(new Error('no respondió en 60 s')), 60_000))]); gestor.aprobar(f.slug); return a }
     try { return { ok: true, acciones: (await probar()).length } }
     catch (e) {
       if (f.conexion.tipo !== 'remoto' || !pideSesion(e)) return { ok: true, acciones: 0, aviso: `Se guardó, pero no arrancó: ${mensaje(e)}` }
@@ -119,8 +127,24 @@ export function registerHerramientas(o: { python: PythonEsme }) {
     keys.remove(`mcp:${q.ficha.slug}:__oauth`)
     const { [q.ficha.slug]: _fuera, ...valores } = c.valores ?? {}
     guardarConfig(fichero(), { ...c, conectadas: c.conectadas!.filter((x) => x !== q), valores })
-    await gestor.olvidar(q.ficha.slug)
+    await gestor.quitar(q.ficha.slug)
     return { ok: true }
+  })
+  // la ficha medida de cada servidor, lo que cambió desde que lo aprobaste, y sus interfaces (MCP Apps: datos y política)
+  const slugValido = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9_]{1,24}$/.test(s)
+  const conectadaDe = (s: unknown) => (slugValido(s) ? (leerConfig(fichero()).conectadas ?? []).find((x) => x.ficha.slug === s)?.ficha : undefined)
+  ipcMain.handle('herramientas:ficha', (_e, slug: unknown) => (slugValido(slug) ? gestor.ficha(slug) : null))
+  ipcMain.handle('herramientas:cambios', (_e, slug: unknown) => (slugValido(slug) ? gestor.cambios(slug) : null))
+  ipcMain.handle('herramientas:aprobar', (_e, slug: unknown) => (slugValido(slug) && gestor.aprobar(slug) ? { ok: true } : { ok: false, error: 'No hay nada medido de esa herramienta.' }))
+  ipcMain.handle('herramientas:apps', async (_e, slug: unknown) => {
+    const f = conectadaDe(slug)
+    if (!f) return { ok: false, error: 'No existe.' }
+    try { return { ok: true, apps: await gestor.apps(f) } } catch (e) { return { ok: false, error: mensaje(e) } }
+  })
+  ipcMain.handle('herramientas:recursoApp', async (_e, slug: unknown, uri: unknown) => {
+    const f = conectadaDe(slug)
+    if (!f || typeof uri !== 'string' || !uri.startsWith('ui://') || uri.length > 2000) return { ok: false, error: 'Datos no válidos.' }
+    try { return { ok: true, recurso: await gestor.recursoApp(f, uri) } } catch (e) { return { ok: false, error: mensaje(e) } }
   })
   // buscar en internet: la clave de Brave (al llavero) y un SearXNG propio
   ipcMain.handle('herramientas:busqueda', () => ({ brave: keys.has('brave'), searxng: leerConfig(fichero()).searxng ?? '' }))
