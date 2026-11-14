@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 from datetime import datetime, timezone
 
 from mcp.server.mcpserver import Context
 
-from .hechos import TIPOS_HECHO, resuelve_ambito
+from .hechos import TIPOS_HECHO, de_tarea, resuelve_ambito
 from .home import Home
 from .immune import TRUST, clean
 from .tiempo import dia_corto
@@ -109,13 +110,57 @@ def feedback_tool(home: Home, ids: list[str], useful: bool, query: str,
     return "ok"
 
 
+# Las IAs que se reconocen por su nombre de cliente (User-Agent o el `initialize` de MCP).
+IAS_CONOCIDAS = ("claude", "opencode", "codex", "gemini", "qwen", "cline", "cursor", "zed", "goose", "kilo")
+
+
 def who_from_headers(headers) -> str:
     """Nombre corto del cliente MCP (claude, opencode, codex, gemini…) a partir de su User-Agent."""
-    ua = (dict(headers or {}).get("user-agent") or "").lower()
-    for name in ("claude", "opencode", "codex", "gemini", "cursor", "zed"):
+    ua = ({str(k).lower(): v for k, v in dict(headers or {}).items()}.get("user-agent") or "").lower()
+    for name in IAS_CONOCIDAS:
         if name in ua:
             return name
     return "agente"
+
+
+def _etiqueta(nombre: str) -> str:
+    """Un nombre de cliente como etiqueta limpia: minúsculas, sin rutas ni espacios, hasta 40 letras."""
+    return re.sub(r"[^a-z0-9._-]+", "-", nombre.lower())[:40].strip("-._")
+
+
+def fuente_mcp(ctx) -> str:
+    """Quién escribe por MCP, para la procedencia de lo que guarda (V1: «el 100 % de los recuerdos dice de dónde viene
+    y quién lo escribió»). Antes todo era «mcp»: una IA, sin saber cuál.
+
+    - Un motor del Taller llega con su tarea y su IA en las cabeceras (`X-Esme-Tarea`, `X-Esme-Motor`): lo que guarde
+      es de esa tarea, como su «Aprendí: …» (`taller:<tarea>:<ia>`).
+    - Una IA que conectaste a tu mente desde Esme se presenta (`X-Esme-Cliente`, lo escribe `compartir.ts`): `mcp:claude-code`.
+    - Si no, la IA por su User-Agent (HTTP) o por el nombre que dio al conectarse (stdio): `mcp:claude`.
+    - Si no se sabe, «mcp», como antes.
+
+    Es una etiqueta de procedencia, no una identidad: quien llama la puede poner, así que nunca sube la confianza (lo que
+    escribe por aquí entra siempre con la de una IA)."""
+    try:
+        cab = {str(k).lower(): str(v) for k, v in dict(ctx.headers or {}).items()}
+    except (AttributeError, LookupError, TypeError, ValueError):   # sin petición (ValueError en mcp) o sin cabeceras (stdio)
+        cab = {}
+    fuente = f"taller:{cab.get('x-esme-tarea', '').strip()}:{cab.get('x-esme-motor', '').strip().lower()}"
+    if de_tarea(fuente) != (None, None):
+        return fuente
+    cliente = _etiqueta(cab.get("x-esme-cliente", ""))
+    if cliente:
+        return f"mcp:{cliente}"
+    who = who_from_headers(cab)
+    if who != "agente":
+        return f"mcp:{who}"
+    try:
+        info = ctx.session.client_params.client_info
+        nombre = _etiqueta(str(getattr(info, "name", "") or ""))
+    except (AttributeError, LookupError, ValueError):
+        nombre = ""
+    if not nombre or nombre in {"mcp", "client", "mcp-client", "python", "node", "agente"}:
+        return "mcp"
+    return f"mcp:{next((ia for ia in IAS_CONOCIDAS if ia in nombre), nombre)}"
 
 
 def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
@@ -176,7 +221,7 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         return f"{text}\n\n[recuerdos: {', '.join(ids)}]" if text else "Sin recuerdos relevantes."
 
     @mcp.tool()
-    def remember(text: str, kind: str = "note", tema: str = "", proyecto: str = "", vence: str = "") -> str:
+    def remember(text: str, ctx: Context, kind: str = "note", tema: str = "", proyecto: str = "", vence: str = "") -> str:
         """Guarda un hecho, decisión o preferencia en la memoria de Daimon. Devuelve su id.
 
         «tema» es su casilla en 2 a 4 palabras («gestor de paquetes», «rama principal»): si lo que guardas
@@ -185,8 +230,8 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         «vence» es hasta cuándo vale, si deja de valer en una fecha (AAAA-MM-DD). Si lo dices en la frase
         («mañana», «hasta el viernes», «durante dos semanas») no hace falta: la mente lo calcula sola."""
         with lock:
-            # Lo escribe una IA: entra con la confianza de una IA. Así no tumba lo que dijo la persona.
-            return _en_palabras(recuerda(home, text, kind, "mcp", TRUST["ai"], tema=tema or None,
+            # Lo escribe una IA: entra con la confianza de una IA. Así no tumba lo que dijo la persona. Y dice cuál.
+            return _en_palabras(recuerda(home, text, kind, fuente_mcp(ctx), TRUST["ai"], tema=tema or None,
                                          carpeta=proyecto or None, vence=vence or None))
 
     @mcp.tool()

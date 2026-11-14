@@ -38,6 +38,10 @@ describe('abrirSesionACP', () => {
     await sa.preguntar('mcp'); sa.cerrar()
     const recibido = JSON.parse((a.eventos.find((e) => e.tipo === 'texto') as { texto: string }).texto)
     expect(recibido).toEqual([{ type: 'http', name: 'esme', url: mcp.url, headers: [{ name: 'Authorization', value: 'Bearer tok' }] }])
+    const c = base({ mcp: { ...mcp, cabeceras: { 'X-Esme-Tarea': 'k3j9x2ab', 'X-Esme-Motor': 'qwen-code' } } }); const sc = await abrirSesionACP(c.o)
+    await sc.preguntar('mcp'); sc.cerrar()
+    expect(JSON.parse((c.eventos.find((e) => e.tipo === 'texto') as { texto: string }).texto)[0].headers).toEqual([
+      { name: 'Authorization', value: 'Bearer tok' }, { name: 'X-Esme-Tarea', value: 'k3j9x2ab' }, { name: 'X-Esme-Motor', value: 'qwen-code' }])
     const b = base({ mcp, env: { FALSO_SIN_HTTP: '1' } }); const sb = await abrirSesionACP(b.o)
     await sb.preguntar('mcp'); sb.cerrar()
     expect(JSON.parse((b.eventos.find((e) => e.tipo === 'texto') as { texto: string }).texto)).toEqual([])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Hecho, Hechos } from '../lib/bridge'
-import { choquesDe, comoAcabo, cuandoDicho, fraseDelNucleo, gruposDeHoy, hastaCuando, historiaDe, quienLoDijo } from './vale-hoy'
+import { choquesDe, comoAcabo, cuandoDicho, fraseDelNucleo, gruposDeHoy, hastaCuando, historiaDe, origenDe, quienLoDijo } from './vale-hoy'
 
 const DIA = 86_400_000, AHORA = Date.parse('2026-11-14T10:00:00Z')
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -73,6 +73,30 @@ describe('lo que guardó una IA de fuera y lo que vino de tu equipo', () => {
   })
   it('lo de tu equipo dice que es de tu equipo', () => {
     expect(quienLoDijo(h({ fuente: 'equipo:a1b2c3', confianza: 0.8 }), nombre)).toBe('Lo dijo alguien de tu equipo')
+  })
+  it('lo que guardó una IA que se presentó dice cuál fue, y nunca pasa por tuyo aunque traiga confianza', () => {
+    const ia = (m: string) => ({ 'claude-code': 'Claude', gemini: 'Gemini' }[m] ?? m)
+    expect(quienLoDijo(h({ fuente: 'mcp:claude-code', confianza: 0.4 }), ia)).toBe('Lo guardó Claude')
+    expect(quienLoDijo(h({ fuente: 'mcp:gemini', confianza: 1, confirmaciones: 2 }), ia)).toBe('Lo guardó Gemini, confirmado 2 veces')
+    const tuyo = h({ fuente: 'mcp', confianza: 1, tema: 'x' }), deIA = h({ fuente: 'mcp:claude-code', confianza: 1, tema: 'x' })
+    const [c] = choquesDe(datos([deIA, tuyo], [[deIA.n, tuyo.n]]))
+    expect([c.a.n, c.b.n]).toEqual([tuyo.n, deIA.n])
+  })
+})
+
+describe('origenDe: de dónde viene un recuerdo suelto (su ficha en Memoria)', () => {
+  const ia = (m: string) => ({ 'claude-code': 'Claude', claude: 'Claude', codex: 'Codex' }[m] ?? m)
+  it('una tarea, una IA que se presentó, tú, una IA sin nombre, tu equipo o un fichero', () => {
+    expect(origenDe('taller:k3j9x2ab:codex', 0.4, ia)).toBe('Aprendido en una tarea con Codex')
+    expect(origenDe('mcp:claude-code', 0.4, ia)).toBe('Lo guardó Claude')
+    expect(origenDe('mcp', 1, ia)).toBe('Lo dijiste tú')
+    expect(origenDe('mcp', 0.4, ia)).toBe('Lo guardó una IA')
+    expect(origenDe('equipo:a1b2c3', 0.8, ia)).toBe('Lo dijo alguien de tu equipo')
+    expect(origenDe('/home/ana/notas/decisiones.md', 1, ia)).toBe('decisiones.md')
+  })
+  it('lo que no es «mcp:<nombre>» limpio no se toma por una IA', () => {
+    expect(origenDe('mcp:', 0.4, ia)).toBe('mcp:')
+    expect(origenDe('mcp:Claude Code', 0.4, ia)).toBe('mcp:Claude Code')
   })
   it('en un choque, lo que escribiste tú en Esme va delante de lo que guardó una IA', () => {
     const tuyo = h({ fuente: 'mcp', confianza: 1, tema: 'x' }), deIA = h({ fuente: 'mcp', confianza: 0.4, tema: 'x', choca_con: tuyo.n })

@@ -8,19 +8,19 @@ const U = 'http://127.0.0.1:47321/mcp', T = 'tok'
 const ag = (id: string) => AGENTES.find((a) => a.id === id)!
 
 describe('tu mente en cada agente, con su propio formato', () => {
-  it('Claude Code: mcpServers.esme por HTTP con su cabecera, sin tocar lo demás', () => {
+  it('Claude Code: mcpServers.esme por HTTP con su cabecera (y quién es, para que la mente diga quién lo guardó), sin tocar lo demás', () => {
     const r = conEsme({ theme: 'dark', mcpServers: { otro: { command: 'x' } } }, ag('claude-code'), U, T)
-    expect(r).toEqual({ theme: 'dark', mcpServers: { otro: { command: 'x' }, esme: { type: 'http', url: U, headers: { Authorization: 'Bearer tok' } } } })
+    expect(r).toEqual({ theme: 'dark', mcpServers: { otro: { command: 'x' }, esme: { type: 'http', url: U, headers: { Authorization: 'Bearer tok', 'X-Esme-Cliente': 'claude-code' } } } })
   })
   it('Gemini y Qwen: httpUrl', () => {
-    expect(conEsme({}, ag('gemini'), U, T)).toEqual({ mcpServers: { esme: { httpUrl: U, headers: { Authorization: 'Bearer tok' } } } })
-    expect(conEsme({}, ag('qwen'), U, T)).toEqual({ mcpServers: { esme: { httpUrl: U, headers: { Authorization: 'Bearer tok' } } } })
+    expect(conEsme({}, ag('gemini'), U, T)).toEqual({ mcpServers: { esme: { httpUrl: U, headers: { Authorization: 'Bearer tok', 'X-Esme-Cliente': 'gemini' } } } })
+    expect(conEsme({}, ag('qwen'), U, T)).toEqual({ mcpServers: { esme: { httpUrl: U, headers: { Authorization: 'Bearer tok', 'X-Esme-Cliente': 'qwen' } } } })
   })
   it('Cursor: url', () => {
-    expect(conEsme({}, ag('cursor'), U, T)).toEqual({ mcpServers: { esme: { url: U, headers: { Authorization: 'Bearer tok' } } } })
+    expect(conEsme({}, ag('cursor'), U, T)).toEqual({ mcpServers: { esme: { url: U, headers: { Authorization: 'Bearer tok', 'X-Esme-Cliente': 'cursor' } } } })
   })
   it('OpenCode: mcp.servers.esme remoto (la forma plana estaba en desuso)', () => {
-    expect(conEsme({ $schema: 's' }, ag('opencode'), U, T)).toEqual({ $schema: 's', mcp: { servers: { esme: { type: 'remote', url: U, headers: { Authorization: 'Bearer tok' }, enabled: true } } } })
+    expect(conEsme({ $schema: 's' }, ag('opencode'), U, T)).toEqual({ $schema: 's', mcp: { servers: { esme: { type: 'remote', url: U, headers: { Authorization: 'Bearer tok', 'X-Esme-Cliente': 'opencode' }, enabled: true } } } })
   })
   it('OpenCode: conectar retira la forma plana que quedó de antes y no toca el resto', () => {
     const antes = { $schema: 's', mcp: { esme: { type: 'remote', url: 'http://viejo' }, timeout: { startup: 1000 }, servers: { otro: { type: 'remote', url: 'http://otro' } } } }
