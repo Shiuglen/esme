@@ -62,7 +62,7 @@ export function comprobarHoja(leido: XlsxLeido, esperado: Esperado = {}): Omit<R
     if (!faltan.length) comprobado.push(`${cuenta(esperado.contiene.length, 'texto pedido está', 'textos pedidos están')}`)
   }
   const n = leido.orden.length
-  return { estado: 'sin-pruebas', frase: '', ...cerrarRecibo({ que: `Hoja de cálculo (${cuenta(n, 'hoja', 'hojas')})`, comprobado, fallos, sinComprobar }), recalculado }
+  return { ...cerrarRecibo({ que: `Hoja de cálculo (${cuenta(n, 'hoja', 'hojas')})`, comprobado, fallos, sinComprobar }), recalculado }
 }
 
 const partir = (clave: string): [string, string] => { const i = clave.lastIndexOf('!'); return [clave.slice(0, i), clave.slice(i + 1)] }

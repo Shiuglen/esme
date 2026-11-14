@@ -21,3 +21,8 @@ export function cerrarRecibo(p: { que: string; comprobado: string[]; fallos: str
 
 /** «3 fórmulas», «1 fórmula». */
 export const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+/** El recibo con lo que comprobó alguien más (LibreOffice) sumado. */
+export function ampliarRecibo(r: ReciboDocumento, que: string, extra: { comprobado?: string[]; fallos?: string[]; sinComprobar?: string[]; libreoffice: ReciboDocumento['libreoffice'] }): ReciboDocumento {
+  return cerrarRecibo({ que, comprobado: [...r.comprobado, ...extra.comprobado ?? []], fallos: [...r.fallos, ...extra.fallos ?? []], sinComprobar: [...r.sinComprobar, ...extra.sinComprobar ?? []], libreoffice: extra.libreoffice })
+}
