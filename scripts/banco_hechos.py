@@ -32,7 +32,8 @@ usa la lente configurada (EmbeddingGemma), que hace falta tener descargada.
     uv run python scripts/banco_hechos.py [--lente hash|real] [--config app|init] [--sim-tema 0.9 --sim-choque 0.85]
                                           [--modos …] [--json salida.json]
 
-Los umbrales de misma casilla y de choque dependen de la lente; `scripts/calibra_hechos.py` dice cuáles separan.
+Los umbrales de misma casilla y de choque dependen de la lente: `scripts/calibra_hechos.py` dice cuáles separan los
+pares de este banco y `scripts/avisos_reales.py`, cuántos avisos sobrarían con ellos en una mente de verdad.
 """
 from __future__ import annotations
 
@@ -211,6 +212,21 @@ def mide(home: Home, modo: str, preguntas: list[dict], presupuesto: int) -> dict
 MODOS = ("hoy", "con casilla", "casilla a su manera", "a su manera, con aviso", "sin casilla")
 
 
+def modos_de(texto: str) -> tuple[str, ...]:
+    """Las mentes pedidas en `--modos`, separadas por comas, en el orden de siempre. Un nombre lleva coma
+    («a su manera, con aviso»): se buscan los nombres enteros, del más largo al más corto, y lo que sobre no existe."""
+    resto = " ".join(texto.split())
+    pedidos = set()
+    for m in sorted(MODOS, key=len, reverse=True):
+        if re.search(rf"(^|,)\s*{re.escape(m)}\s*(,|$)", resto):
+            pedidos.add(m)
+            resto = re.sub(rf"(^|,)\s*{re.escape(m)}\s*(?=,|$)", r"\1", resto, count=1)
+    sobran = [x.strip() for x in resto.split(",") if x.strip()]
+    if sobran or not pedidos:
+        raise ValueError(f"mentes que no existen: {sobran}; las hay: {'; '.join(MODOS)}")
+    return tuple(m for m in MODOS if m in pedidos)
+
+
 def config_de(nombre: str, sim_tema: float | None = None, sim_choque: float | None = None) -> dict:
     """La configuración de la mente que se mide: la de la app de antes (`app`: sin config.json) o la de una mente
     nueva (`init`: la de `daimon init`, sin la lente, que la pone el banco). Los umbrales, si se dan, encima."""
@@ -240,6 +256,8 @@ def corre(lente: str, semilla: int = 7, config: str = "app", sim_tema: float | N
             (Path(d) / "mente").mkdir()
             (Path(d) / "mente" / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
             home = Home(Path(d) / "mente", encoder=encoder)
+            # los umbrales con los que decidió de verdad la mente (los de serie, o los que se le dieron encima)
+            out["compara"] = {"sim_tema": home.hechos.sim_tema, "sim_choque": home.hechos.sim_choque}
             t0 = time.perf_counter()
             for paso in pasos:
                 _escribe(home, paso, modo)
@@ -258,8 +276,8 @@ def corre(lente: str, semilla: int = 7, config: str = "app", sim_tema: float | N
 
 
 def tabla(r: dict) -> str:
-    u = r.get("umbrales") or {}
-    umbral = (f" · umbrales: casilla {u.get('sim_tema', SIM_TEMA)}, choque {u.get('sim_choque', SIM_CHOQUE)}")
+    u = r.get("compara") or {"sim_tema": SIM_TEMA, "sim_choque": SIM_CHOQUE, **(r.get("umbrales") or {})}
+    umbral = f" · umbrales: casilla {u['sim_tema']}, choque {u['sim_choque']}"
     lineas = [f"Lente: {r['lente']} · mente de {r.get('config', 'app')}{umbral} · {r['pasos']} frases (de ellas {r['pasos'] - 240} son hechos que cambian) · {r['preguntas']} preguntas", "",
               "| Mente | Presupuesto | Vigente | Contradicción | de ellas, callada | Limpio | Gana la más nueva | Fichas | de ellas, núcleo |", "|---|---|---|---|---|---|---|---|---|"]
     for modo, fila in r["mentes"].items():
@@ -281,12 +299,13 @@ def main() -> int:
                     help="app: sin config.json, como la app de antes; init: la de una mente nueva (con los prefijos)")
     ap.add_argument("--sim-tema", type=float, help="umbral de misma casilla (si no, el de la configuración o 0,86)")
     ap.add_argument("--sim-choque", type=float, help="umbral de choque (si no, el de la configuración o 0,82)")
-    ap.add_argument("--modos", help="solo estas mentes, separadas por comas (p. ej. «casilla a su manera,sin casilla»)")
+    ap.add_argument("--modos", help="solo estas mentes, separadas por comas (p. ej. «casilla a su manera,a su manera, con aviso»)")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args()
-    modos = tuple(m.strip() for m in a.modos.split(",")) if a.modos else MODOS
-    if set(modos) - set(MODOS):
-        ap.error(f"mentes que no existen: {sorted(set(modos) - set(MODOS))}; las hay: {', '.join(MODOS)}")
+    try:
+        modos = modos_de(a.modos) if a.modos else MODOS
+    except ValueError as e:
+        ap.error(str(e))
     r = corre(a.lente, a.semilla, a.config, a.sim_tema, a.sim_choque, modos)
     print(tabla(r))
     if a.json:

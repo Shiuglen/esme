@@ -54,6 +54,24 @@ def test_prefijos_consulta_y_documento():
     assert seen == ["D: hola", "Q: pregunta"]
 
 
+def test_comparar_dos_textos_lleva_la_instruccion_delante_y_no_pasa_por_el_adaptador():
+    """Para medir con qué instrucción de la lente se comparan mejor dos frases (scripts/calibra_hechos.py)."""
+    seen = []
+    enc, dim = fake_encoder(32)
+
+    def spy(texts):
+        seen.extend(texts)
+        return enc(texts)
+    W = np.random.default_rng(0).normal(size=(dim, dim)).astype(np.float32)        # un adaptador que tuerce de verdad
+    lens = Lens(spy, dim, W=W, query_prefix="Q: ", doc_prefix="D: ")
+    v = lens.compara(["rama principal", "puerto local"], "CMP: ")
+    assert seen == ["CMP: rama principal", "CMP: puerto local"]                       # ni «D: » ni «Q: »
+    crudo = np.asarray(enc(["CMP: rama principal"]), dtype=np.float32)[0]
+    assert np.allclose(v[0], crudo / np.linalg.norm(crudo), atol=1e-5)                # normalizado y sin pasar por W
+    assert not np.allclose(v[0], lens.encode(["rama principal"])[0], atol=1e-3)
+    assert lens.compara([], "CMP: ").shape == (0, dim)
+
+
 def test_ollama_encoder():
     import json, threading
     from http.server import BaseHTTPRequestHandler, HTTPServer

@@ -287,8 +287,10 @@ class Hechos:
         self.db.execute("CREATE INDEX IF NOT EXISTS hechos_vence ON hechos(hasta, vence)")
         self.db.commit()
         self._caducando = False
-        # Los dos umbrales se pusieron con el codificador de las pruebas; con la lente real se calibran
-        # (`scripts/calibra_hechos.py`) y se cambian en la configuración sin tocar el código.
+        # Los dos umbrales se pusieron con el codificador de las pruebas y se cambian en la configuración sin tocar
+        # el código. Con la lente real y notas de verdad (`scripts/calibra_hechos.py`, `scripts/avisos_reales.py`,
+        # docs/resultados/2026-11-14-umbrales-hechos.md) ningún umbral separa «se contradicen» de «hablan de lo
+        # mismo»: bajar estos caza más choques del banco y llena de avisos de sobra una mente de verdad.
         cfg = getattr(home, "config", None) or {}
         self.sim_tema = float(cfg.get("sim_tema", SIM_TEMA))
         self.sim_choque = float(cfg.get("sim_choque", SIM_CHOQUE))
@@ -642,6 +644,7 @@ class Hechos:
             return []
         bm = ",".join("?" * len(borrados))
         self.db.execute(f"DELETE FROM hechos WHERE n IN ({bm})", borrados)
+        self._sin_casillas_huerfanas()
         self.db.execute(f"UPDATE hechos SET choca_con=NULL WHERE choca_con IN ({bm})", borrados)
         vuelven = []
         for v in self._filas(f"sustituido_por IN ({bm})", tuple(borrados), orden="n DESC"):
@@ -655,6 +658,17 @@ class Hechos:
             vuelven.append(v.n)
         self.db.commit()
         return vuelven
+
+    def _sin_casillas_huerfanas(self) -> None:
+        """El nombre de una casilla también es de la persona («mi tratamiento»): cuando ya no queda ningún hecho que
+        lo use, ni siquiera en la historia, se van su nombre, su vector y los alias que apuntaban a ella."""
+        usados: set[str] = set()
+        for tema, dicho in self.db.execute("SELECT tema, tema_dicho FROM hechos WHERE tema IS NOT NULL OR tema_dicho IS NOT NULL"):
+            usados.update(x for x in (tema, clave_tema(dicho) if dicho else None) if x)
+        self.db.executemany("DELETE FROM alias_tema WHERE clave=?", [
+            (c,) for c, es in self.db.execute("SELECT clave, es FROM alias_tema").fetchall() if es not in usados])
+        self.db.executemany("DELETE FROM temas WHERE clave=?", [
+            (c,) for (c,) in self.db.execute("SELECT clave FROM temas").fetchall() if c not in usados])
 
     def veredictos(self, veredictos: list[dict]) -> int:
         """Lo que aprendió cada tarea pesa según cómo acabó: te la quedaste, la descartaste o deshiciste lo

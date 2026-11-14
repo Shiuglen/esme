@@ -499,3 +499,62 @@ def test_lo_que_esta_por_aclarar_llega_diciendolo_en_su_propia_linea(tmp_path):
     (el_nuevo,) = [x for x in hs.vigentes("/p/uno") if x.evento == b]
     hs.elige(el_nuevo.n)
     assert hs.nota_para("/p/uno")(h.hippo.get(b)) == ""
+
+
+# ── olvidar es total: el nombre de la casilla también es de la persona ───────────────────────
+def _nombres(hs: Hechos) -> set[str]:
+    return {r[0] for r in hs.db.execute("SELECT clave FROM temas")}
+
+
+def test_olvidar_el_unico_hecho_de_una_casilla_se_lleva_su_nombre_y_su_vector(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    hs.apunta(_guarda(h, "Se instala con npm"), tema="gestor de paquetes", ambito="/p/tienda")
+    privado = _guarda(h, "Tomo la medicación por la mañana")
+    hs.apunta(privado, tema="mi tratamiento", ambito="/p/tienda")
+    otro = _guarda(h, "La cita es los martes")
+    hs.apunta(otro, tema="tratamiento medico", ambito="/p/tienda")               # otro nombre dicho, misma mente
+    assert _nombres(hs) == {"gestor de paquetes", "mi tratamiento", "tratamiento medico"}
+    h.olvida(privado)
+    assert _nombres(hs) == {"gestor de paquetes", "tratamiento medico"}
+    h.olvida(otro)
+    assert _nombres(hs) == {"gestor de paquetes"}
+
+
+def test_el_nombre_de_una_casilla_sigue_mientras_la_use_un_hecho_de_la_historia(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    puerto = _guarda(h, "El puerto local es el 3000")
+    hs.apunta(puerto, tema="puerto local", ambito="/p/tienda")
+    viejo = _guarda(h, "Se instala con npm")
+    hs.apunta(viejo, tema="gestor de paquetes", ambito="/p/tienda")
+    nuevo = _guarda(h, "Se instala con pnpm")
+    assert hs.apunta(nuevo, tema="gestor de paquetes", ambito="/p/tienda")["estado"] == "sustituye"
+    otra = _guarda(h, "Los tests corren con vitest")
+    hs.apunta(otra, tema="framework de tests", ambito="/p/tienda")
+    h.olvida(otra)                                   # olvidar otra cosa no toca una casilla que solo tiene historia…
+    h.olvida(nuevo)                                  # …ni olvidar el nuevo: el viejo vuelve a valer en ella
+    assert _nombres(hs) == {"puerto local", "gestor de paquetes"}
+    assert {x.evento for x in hs.vigentes("/p/tienda", con_tu=False)} == {puerto, viejo}
+    h.olvida(viejo)
+    assert _nombres(hs) == {"puerto local"}
+
+
+def test_un_alias_no_sobrevive_a_su_casilla(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    a = _guarda(h, "Tomo la medicación por la mañana")
+    hs.apunta(a, tema="mi tratamiento", ambito="/p/tienda")
+    hs.db.execute("INSERT OR REPLACE INTO alias_tema VALUES (?,?)", ("la pauta", "mi tratamiento"))
+    hs.db.execute("INSERT OR REPLACE INTO alias_tema VALUES (?,?)", ("pm", "gestor de paquetes"))
+    hs.apunta(_guarda(h, "Se instala con npm"), tema="gestor de paquetes", ambito="/p/tienda")
+    h.olvida(a)
+    assert hs.db.execute("SELECT clave, es FROM alias_tema").fetchall() == [("pm", "gestor de paquetes")]
+
+
+def test_mirar_una_casilla_sin_crearla_no_guarda_su_nombre(tmp_path):
+    h = _home(tmp_path)
+    hs = h.hechos
+    hs.apunta(_guarda(h, "Se instala con npm"), tema="gestor de paquetes", ambito="/p/tienda")
+    hs._casilla("nombre que solo se mira", "proyecto:/p/tienda", crear=False)
+    assert _nombres(hs) == set()
