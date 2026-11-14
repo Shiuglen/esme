@@ -91,8 +91,12 @@ function pasos(fam: Familia, ficheros: Fichero[], firmado: boolean): H {
     : html`<li>Mientras Esme no lleve la firma de Microsoft, Windows enseña «Windows protegió su PC» (SmartScreen): pulsa «Más información» y luego «Ejecutar de todas formas». Sale con cualquier programa nuevo sin esa firma.</li>`}
 </ol>`
   }
+  // Compilada en un Mac sale .dmg; desde Linux (app/scripts/compilar-todo.mjs), solo .zip: hdiutil solo existe en macOS.
+  const dmg = ficheros.some((f) => /\.dmg$/i.test(f.nombre))
   return html`<h3>macOS</h3><ol>
-  <li>Abre la imagen .dmg y arrastra Esme a Aplicaciones.</li>
+  ${dmg
+    ? html`<li>Abre la imagen .dmg y arrastra Esme a Aplicaciones.</li>`
+    : html`<li>Abre el .zip (Safari lo descomprime solo al bajarlo) y arrastra Esme a Aplicaciones.</li>`}
   ${firmado
     ? html`<li>Lleva la firma de Apple: macOS la abre sin avisos.</li>`
     : html`<li>La primera vez, macOS no la deja abrir porque no lleva la firma de Apple. Ve a Ajustes del Sistema → Privacidad y seguridad, baja hasta el aviso de Esme y pulsa «Abrir igualmente». En macOS 14 o anterior basta con clic derecho sobre Esme → Abrir.</li>
