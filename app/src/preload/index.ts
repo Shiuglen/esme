@@ -72,6 +72,10 @@ contextBridge.exposeInMainWorld('daimon', {
     conectar: (f: unknown, v: unknown) => ipcRenderer.invoke('herramientas:conectar', f, v),
     alternar: (slug: string, activa: boolean) => ipcRenderer.invoke('herramientas:alternar', slug, activa), quitar: (slug: string) => ipcRenderer.invoke('herramientas:quitar', slug),
     busqueda: () => ipcRenderer.invoke('herramientas:busqueda'), ponerBusqueda: (o: unknown) => ipcRenderer.invoke('herramientas:ponerBusqueda', o),
+    // lo medido de cada servidor MCP, lo que cambió desde que lo aprobaste y sus interfaces (src/main/herramientas/mcp)
+    ficha: (slug: string) => ipcRenderer.invoke('herramientas:ficha', slug), cambios: (slug: string) => ipcRenderer.invoke('herramientas:cambios', slug),
+    aprobar: (slug: string) => ipcRenderer.invoke('herramientas:aprobar', slug), apps: (slug: string) => ipcRenderer.invoke('herramientas:apps', slug),
+    recursoApp: (slug: string, uri: string) => ipcRenderer.invoke('herramientas:recursoApp', slug, uri),
   },
   ajustes: { alCerrar: () => ipcRenderer.invoke('ajustes:alCerrar'), ponerAlCerrar: (v: string) => ipcRenderer.invoke('ajustes:ponerAlCerrar', v) },
   // Esme sin ti (src/main/fondo): sigue con la ventana cerrada, arranca con el ordenador, retoma lo cortado y avisa
@@ -120,6 +124,14 @@ contextBridge.exposeInMainWorld('daimon', {
     comprobar: (ruta: string, esperado?: unknown) => ipcRenderer.invoke('documentos:comprobar', ruta, esperado),
     libreoffice: () => ipcRenderer.invoke('documentos:libreoffice'),
     preferencias: () => ipcRenderer.invoke('documentos:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('documentos:ajustar', c),
+  },
+  // El navegador de verdad (src/main/navegador): por referencias, aislado, con permiso y con rastro comprobable
+  navegador: {
+    abrir: (p: unknown) => ipcRenderer.invoke('navegador:abrir', p), foto: (p?: unknown) => ipcRenderer.invoke('navegador:foto', p),
+    actuar: (p: unknown) => ipcRenderer.invoke('navegador:actuar', p), comprobar: (p: unknown) => ipcRenderer.invoke('navegador:comprobar', p),
+    recibo: (s?: string) => ipcRenderer.invoke('navegador:recibo', s), rastro: (s?: string) => ipcRenderer.invoke('navegador:rastro', s),
+    sesiones: () => ipcRenderer.invoke('navegador:sesiones'), cerrar: (s?: string) => ipcRenderer.invoke('navegador:cerrar', s),
+    preferencias: () => ipcRenderer.invoke('navegador:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('navegador:ajustar', c),
   },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
