@@ -110,7 +110,7 @@ export function crearMensajeria(d: DepsMensajeria) {
   }
   // primero se apunta que ya se vio: lo que falle al hacerlo no se repite al volver (mejor perdido que hecho dos veces)
   const sondeo = { espera: d.espera ?? ESPERA_SONDEO, esperar, offset: { leer: () => offset, guardar: (n: number) => { offset = Math.max(offset, n); guardar() } } }
-  const autorDe = (autor: string) => V.huellaChat(CANAL, `u${autor}`)
+  const autorDe = (autor: string) => V.huellaPersona(CANAL, autor)
   const apuntar = (v: V.Vinculo, autor: string | null, h: { accion: 'vincular' | 'desvincular' | 'tarea' | 'permiso' | 'aplicar' | 'deshacer' | 'parar'; tarea?: string; concedido?: boolean; clase?: string }) =>
     d.rastro?.apuntar({ canal: CANAL, chat: v.huella, ...(autor ? { autor: autorDe(autor) } : {}), ...h })
 
@@ -170,6 +170,12 @@ export function crearMensajeria(d: DepsMensajeria) {
       vinculos = V.ignorar(vinculos); guardar(); avisar()
       return
     }
+    // en un chat vinculado solo manda quien lo vinculó: lo de otra persona del grupo se ignora y se cuenta (y su botón lo dice)
+    if (!V.esDeLaPersona(v, CANAL, e.autor)) {
+      vinculos = V.ignorar(vinculos); guardar(); avisar()
+      if (e.tipo === 'boton') await contestar(e.id, 'Solo quien vinculó este chat puede usarlo.')
+      return
+    }
     if (e.tipo === 'texto') return orden(v, e.autor, interpretar(e.texto))
     if (e.tipo === 'voz') return voz(v, e)
     if (e.tipo === 'boton') return boton(v, e)
@@ -177,7 +183,7 @@ export function crearMensajeria(d: DepsMensajeria) {
   }
 
   async function intentarVincular(e: Entrante, codigo: string) {
-    const r = V.vincular(vinculos, { canal: CANAL, chat: e.chat, nombre: e.nombre, codigo, ahora: ahora() })
+    const r = V.vincular(vinculos, { canal: CANAL, chat: e.chat, autor: e.autor, nombre: e.nombre, codigo, ahora: ahora() })
     vinculos = r.ok ? r.vinculos : V.ignorar(r.vinculos)
     guardar(); avisar()
     if (!r.ok) { await enviar(e.chat, r.frase); return }

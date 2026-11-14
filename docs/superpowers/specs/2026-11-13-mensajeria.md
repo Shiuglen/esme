@@ -38,12 +38,12 @@ probar()                    // un mensaje de prueba a cada chat y a ntfy
 onCambio(fn)
 ```
 
-## Qué se comprueba (68 pruebas propias, sin red: un servidor falso de la Bot API en el puerto 0)
+## Qué se comprueba (71 pruebas propias, sin red: un servidor falso de la Bot API en el puerto 0)
 
 - Sondeo largo de verdad y `offset` guardado (al volver no se repite nada); apagado, deja de preguntar; un 401 lo para.
 - Ritmo: 1 mensaje/s por chat con reloj inyectado; 429 espera `retry_after` y reintenta; lo demás no.
 - Vincular con código bueno, malo, caducado, reutilizado y a los 5 fallos.
-- **Un chat ajeno no puede pedir ni aprobar** (ni se le contesta); un botón tampoco vale desde otro chat tuyo.
+- **Un chat ajeno no puede pedir ni aprobar** (ni se le contesta); un botón tampoco vale desde otro chat tuyo. **En un grupo, otra persona tampoco** (mutante): solo quien vinculó.
 - Un permiso aprobado con botón llega a la tarea (opción «una vez») y el mensaje queda «Permitido desde Telegram a las
   10:42»; el mismo botón otra vez ya no vale; contestado en la ventana, caduca y lo dice.
 - Al acabar: recibo, ficheros y botones «Aplicar» (pide confirmar) y «Ver diff» (recortado a un mensaje).
@@ -60,8 +60,7 @@ onCambio(fn)
 - **Sin probar con un bot real ni con una nota de voz real** (aquí no llega `api.telegram.org`); el oído usa OGG con
   OpenAI/Google por AI SDK, sin estrenar.
 - **La interfaz** (Ajustes → Móvil): la pinta otro hilo sobre `window.daimon.mensajeria`.
-- En un **grupo** vinculado, cualquiera del grupo puede pedir y aprobar (el rastro dice quién). Vincular un grupo es
-  decisión tuya; se puede restringir a una persona más adelante.
+- En un **grupo** vinculado solo manda **la persona que lo vinculó** (la huella de su `from.id`): lo de los demás se ignora y se cuenta, y sus botones contestan «Solo quien vinculó este chat puede usarlo». Añadir más personas a un chat, a propósito, queda para más adelante.
 - Con Telegram encendido Esme se queda junto al reloj al cerrar la ventana, pero **no arranca sola con el ordenador**
   por esto (sigue la regla de `fondo/arranque.ts`).
 - WhatsApp (API de pago o no oficial), Slack y Discord: fuera de este bloque. Entran con su adaptador de `Canal`.
