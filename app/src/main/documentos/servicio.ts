@@ -42,7 +42,8 @@ const juntar = (a: Esperado & { notas?: number }, b: Esperado = {}): Esperado & 
 export class ServicioDocumentos {
   constructor(private d: DepsDocumentos = {}) {}
 
-  async crear(p: { tipo: TipoDocumento; spec: unknown; ruta: string; esperado?: unknown }): Promise<ResultadoCrear> {
+  /** `leerImagen`: de dónde salen las imágenes (las herramientas de la IA pasan la jaula de la copia). */
+  async crear(p: { tipo: TipoDocumento; spec: unknown; ruta: string; esperado?: unknown }, o: { leerImagen?: LeerImagen } = {}): Promise<ResultadoCrear> {
     if (!['docx', 'xlsx', 'pptx'].includes(p.tipo)) return { ok: false, error: 'el tipo es docx, xlsx o pptx' }
     if (typeof p.ruta !== 'string' || !isAbsolute(p.ruta)) return { ok: false, error: 'la ruta tiene que ser absoluta' }
     if (extname(p.ruta).toLowerCase() !== '.' + p.tipo) return { ok: false, error: `la ruta tiene que acabar en .${p.tipo}` }
@@ -52,7 +53,7 @@ export class ServicioDocumentos {
     const esperado = esquemaEsperado.safeParse(p.esperado ?? {})
     if (!esperado.success) return { ok: false, error: `lo esperado no vale: ${zodError(esperado.error)}` }
     const base = dirname(p.ruta)
-    const leer: LeerImagen = this.d.leerImagen ?? (async (r) => readFile(isAbsolute(r) ? r : resolve(base, r)))
+    const leer: LeerImagen = o.leerImagen ?? this.d.leerImagen ?? (async (r) => readFile(isAbsolute(r) ? r : resolve(base, r)))
     let datos: Uint8Array
     try {
       datos = p.tipo === 'xlsx' ? escribirXlsx(spec.data as SpecHoja)
