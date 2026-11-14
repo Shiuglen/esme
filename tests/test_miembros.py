@@ -227,3 +227,13 @@ def test_limpiar_no_suelta_lo_que_esta_en_marcha(tmp_path):
     tc.recoger(H, x["id"], "Beto", ahora=1001.0)
     tc.limpiar(H, ahora=1000.0 + 3 * 86400)
     assert tc.tablero(H, ahora=1000.0 + 3 * 86400)["en_marcha"][0]["por"] == "Beto"
+
+
+def test_los_episodios_son_de_cada_uno_y_en_el_equipo_solo_los_toca_el_dueno(equipo):
+    c, _ = equipo
+    ana = _h(_alta(c, "Ana")["token"])
+    ficha = {"tarea": "k3j9x2ab", "titulo": ENCARGO, "veredicto": "descartada", "correcciones": ["no toques los tests"]}
+    assert c.post("/episodios", json=ficha, headers=ana).status_code == 403
+    assert c.get("/episodios", headers=ana).status_code == 403
+    assert c.post("/episodios/parecidos", json={"texto": ENCARGO}, headers=ana).status_code == 403
+    assert c.get("/episodios", headers=_h(TOKEN)).json() == {"episodios": [], "por_motor": []}

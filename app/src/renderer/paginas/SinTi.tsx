@@ -23,7 +23,7 @@ const CON_EL_ORDENADOR: Record<PreferenciasFondo['conElOrdenador'], string> = {
 }
 
 /** Una decisión: qué es, qué significa lo elegido y, a la derecha (o debajo, si no cabe), cómo se cambia. */
-function Fila({ titulo, frase, children }: { titulo: string; frase: string; children: React.ReactNode }) {
+export function Fila({ titulo, frase, children }: { titulo: string; frase: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3.5">
       <div className="grid min-w-[16rem] flex-1 gap-0.5">

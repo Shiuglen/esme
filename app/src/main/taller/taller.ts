@@ -8,7 +8,8 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { abrirSesionACP, type EventoMotor, type OpcionConfig } from '../motores/sesion-acp'
 import { ClienteCerebro } from '../mente/cliente'
-import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
+import { bloqueEquipo, bloqueHerencia, eventoHerencia, heredar, heredarEquipo, type Mente } from './herencia'
+import { fichaEpisodio } from './episodio'
 import { CIERRE_APRENDIZAJE, fuenteDeTarea, leccionDe, quitarAprendizaje } from './aprendizaje'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
@@ -96,6 +97,8 @@ export type Tarea = {
   genoma?: string   // la huella de la variante del genoma con que empezó (genoma/activo.ts); sin el campo, con la base
   decisiones?: DecisionTuya[]   // lo que hiciste con sus resultados (resultados.ts → Decision): de aquí aprende tu juez (tu-juez.ts)
 }
+/** Lo que la organización mira antes de crear una tarea (empresa/gancho.ts): lanza su veto si no se deja. */
+export type AntesDeCrear = (p: { motor: MotorElegido; carpeta: string | null; config?: Record<string, string>; plan?: PlanVuelo; origen?: string; relevoDe?: string }) => void
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
 export type AbrirSesion = (o: { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]; mcp?: { nombre: string; url: string; token: string }; masMcp?: McpServer[]; config?: Record<string, string>
@@ -218,6 +221,9 @@ const instantanea = (t: Tarea): Tarea => ({ ...t, uso: { ...t.uso }, actividad: 
 const MS_VIGILIA = 30_000
 const MS_SILENCIO = 30 * 60_000
 
+/** Su IA ya no está (se desinstaló o desapareció): se dice por su proveedor, como en el resto de Esme, y qué hacer. */
+const yaNoEsta = (t: Pick<Tarea, 'motor' | 'motorNombre'>): string => `La IA «${proveedorDe(t.motor, null, t.motorNombre).nombre}» ya no está en este ordenador: sigue con otra.`
+
 export class Taller {
   private readonly registros = new Map<string, Registro>()
   /** Las arenas de futuros que paran a las demás en cuanto una pasa la comprobación. */
@@ -235,6 +241,7 @@ export class Taller {
   private readonly plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
   private readonly alAnotar?: (a: Anoto) => void
   private readonly alHecho?: (h: HechoTaller) => void
+  private readonly empresa: { antesDeCrear?: AntesDeCrear; permiso?: (clase: string | undefined, tarea: string) => 'negar' | 'preguntar' | null }
   private readonly ahora: () => number
   private readonly esperas: number[]
   private readonly intervaloVigila: number
@@ -258,6 +265,9 @@ export class Taller {
     vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number
     /** Lo que le importa a la prueba de la v1 (registro-prueba.ts): lanzar, aplicar, deshacer, relevo y fallos, sin texto. */
     alHecho?: (h: HechoTaller) => void
+    /** Las reglas de la organización (empresa/gancho.ts): antes de crear una tarea (lanza el veto si no se deja; vale para
+     *  todo lo que crea, también el paso a otra IA) y antes de un permiso ('negar' o 'preguntar' aunque el acceso lo diera). */
+    empresa?: { antesDeCrear?: AntesDeCrear; permiso?: (clase: string | undefined, tarea: string) => 'negar' | 'preguntar' | null }
     /** Lo último que el programa oficial de un proveedor dijo de tu plan (conexiones/registro.ts), por su id («claude»,
      *  «chatgpt»). Con esto el Taller releva antes del corte (relevo-ventana.ts); sin esto, solo después. */
     plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
@@ -280,6 +290,7 @@ export class Taller {
     this.plan = o.plan
     this.alAnotar = o.alAnotar
     this.alHecho = o.alHecho
+    this.empresa = o.empresa ?? {}
     this.ahora = o.ahora ?? Date.now
     this.esperas = o.esperasReintento ?? [8000, 20_000, 45_000]
     this.intervaloVigila = o.vigilarMs ?? MS_VIGILIA
@@ -405,6 +416,7 @@ export class Taller {
   }
 
   crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[]; plan?: PlanVuelo }): Tarea {
+    this.empresa.antesDeCrear?.(p)   // si la organización no lo deja, no se crea nada (ni copia ni sesión)
     let id = nuevoId()
     while (this.registros.has(id)) id = nuevoId()
     const titulo = tituloDe(p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '')
@@ -491,7 +503,7 @@ export class Taller {
     r.tarea.estado = 'preparando'; r.cancelado = false   // bloquea una segunda llamada mientras se resuelve el motor
     if (!r.sesion) {
       const motor = r.motor ?? await this.resolverMotor?.(r.tarea.motor).catch(() => null)
-      if (!motor) { r.tarea.estado = previo; throw new Error(`La IA «${r.tarea.motorNombre}» ya no está disponible.`) }
+      if (!motor) { r.tarea.estado = previo; throw new Error(yaNoEsta(r.tarea)) }
       r.motor = motor
     }
     r.tarea.error = undefined; r.tarea.fin = undefined
@@ -511,11 +523,21 @@ export class Taller {
     // lo que se cortó fue la conversación: la que se abra no la tiene, y nada de la vieja debe seguir abierto
     r.sesion?.cerrar(); r.sesion = undefined
     const motor = r.motor ?? await this.resolverMotor?.(r.tarea.motor).catch(() => null)
-    if (!motor) { r.tarea.estado = previo; throw new Error(`La IA «${r.tarea.motorNombre}» ya no está disponible.`) }
+    if (!motor) { r.tarea.estado = previo; throw new Error(yaNoEsta(r.tarea)) }
     r.motor = motor
     r.tarea.error = undefined; r.tarea.fin = undefined
     this.cambio(r, true)
     void this.ejecutar(r, '', 'retomar')
+  }
+
+  /** Lo cortado que decides no retomar: se queda parada sin más y deja de esperarte (en la campana, en Inicio y en su
+   *  hoja). Lo que hizo sigue en su copia. Con la tarea otra vez en marcha no toca nada: su marca cuenta la caída si se
+   *  vuelve a cortar. */
+  dejarCorte(id: string): void {
+    const r = this.registro(id)
+    if (!r.tarea.cortada || ACTIVAS.includes(r.tarea.estado)) return
+    r.tarea.cortada = undefined
+    this.cambio(r, true)
   }
 
   /** Steering en caliente: corrige al motor MIENTRAS trabaja, sin perder lo hecho. Si el motor ya tiene el mensaje, se
@@ -1342,13 +1364,40 @@ export class Taller {
     if (!d) return
     r.tarea.decisiones = [...(r.tarea.decisiones ?? []), d].slice(-MAX_DECISIONES)
     if (alLibro && !ACTIVAS.includes(r.tarea.estado)) this.escribirResultado(r.tarea)
+    this.contarEpisodio(r.tarea)
+  }
+
+  /** Le cuenta a la mente cómo va quedando esta tarea (episodio.ts): lo que decidiste y lo que le corregiste, para que la
+   *  siguiente tarea parecida empiece sabiéndolo. En cola: dos decisiones seguidas llegan en su orden, y lo que ya se le
+   *  contó tal cual no se repite. Sin mente no se cuenta ahora, pero no se pierde: sale de las decisiones, que la tarea
+   *  lleva encima (episodiosDeAntes); si la mente no contesta, se vuelve a intentar con la siguiente decisión. */
+  private contarEpisodio(t: Tarea): void {
+    const mente = this.mente()
+    const ficha = mente ? fichaEpisodio(t) : null
+    if (!mente || !ficha) return
+    const dicho = JSON.stringify(ficha)
+    if (this.episodiosContados.get(t.id) === dicho) return
+    this.episodiosContados.set(t.id, dicho)
+    this.colaEpisodios = this.colaEpisodios.then(() => new ClienteCerebro(mente).episodio(ficha)).then(() => undefined,
+      () => { if (this.episodiosContados.get(t.id) === dicho) this.episodiosContados.delete(t.id) })
+  }
+  private colaEpisodios: Promise<void> = Promise.resolve()
+  private episodiosContados = new Map<string, string>()
+  private episodiosAlDia = false
+
+  /** Una vez por arranque, cuando la mente contesta: las tareas que ya tenían decisiones (de antes de que la mente las
+   *  recordara, o de un rato en que no estaba). La mente no duplica: de cada tarea guarda su último desenlace. */
+  private episodiosDeAntes(): void {
+    if (this.episodiosAlDia) return
+    this.episodiosAlDia = true
+    for (const t of this.lista()) this.contarEpisodio(t)
   }
 
   /** Lo que la mente sabe del encargo, en la medida que pide su nivel de esfuerzo (esfuerzo/niveles.ts): Rápido pide
    *  menos, A fondo y Máximo más, y una memoria de 0 no pide nada. Sin nivel, lo de siempre. */
   private heredarCon(r: Registro, consulta: string) {
     const presupuesto = presupuestoMemoria(memoriaDeConfig(r.config, this.genomaActivo()))
-    return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, { ...(presupuesto ? { presupuesto } : {}), carpeta: r.tarea.carpeta })
+    return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, { ...(presupuesto ? { presupuesto } : {}), carpeta: r.tarea.carpeta, tarea: r.tarea.id })
   }
 
   /** Varios futuros (futuros.ts): el mismo encargo a varias IAs a la vez, cada una en su copia y con la arena
@@ -1499,6 +1548,7 @@ export class Taller {
       const tareas = this.lista().map((t) => ({ id: t.id, motor: t.motor, modelo: t.modelo, estado: t.estado, error: t.error, encargo: t.titulo }))
       // por la puerta: el token y el reloj son de la puerta, no de aquí
       await new ClienteCerebro(mente).equipo({ veredictos: await this.veredictos(), tareas })
+      this.episodiosDeAntes()   // la mente está: que sepa también cómo acabaron las tareas que ya tenías
     } catch { /* la mente no está o no contesta: la tarea sigue igual */ }
   }
 
@@ -1665,7 +1715,7 @@ export class Taller {
       if (!yaHablo) {
         const h = await this.heredarCon(r, texto)
         if (h) {
-          this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
+          this.registrar(r, eventoHerencia(h))
           mensaje = bloqueHerencia(h) + texto
         }
         // Y lo que la mente aprendió del equipo: qué motor acierta contigo y qué se rompe siempre.
@@ -1676,7 +1726,7 @@ export class Taller {
       } else if (reanudacion) {
         // la memoria del encargo también se perdió con la conversación: se vuelve a heredar, como en el primer turno
         const h = await this.heredarCon(r, t.texto)
-        if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
+        if (h) this.registrar(r, eventoHerencia(h))
         mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? notaCopia(genoma) : '') + reanudacion + texto
       }
       r.conContexto = !yaHablo || !!reanudacion
@@ -1842,8 +1892,16 @@ export class Taller {
 
   private alPedirPermiso(r: Registro, p: Permiso): Promise<string | 'cancelar'> {
     if (r.cancelado) return Promise.resolve('cancelar')
+    // la organización manda antes que el modo de acceso: lo vetado se niega sin preguntar y lo suyo se pregunta siempre
+    const org = this.empresa.permiso?.(p.clase, r.tarea.id) ?? null
+    if (org === 'negar') {
+      const no = p.opciones.find((o) => o.tipo.startsWith('reject'))?.id ?? 'cancelar'
+      this.registrar(r, { tipo: 'permiso', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}), concedido: false, ms: 0 })
+      ;(r.denegados ??= []).push(p.titulo)
+      return Promise.resolve(no)
+    }
     // lo que el modo de acceso de la tarea permite se aprueba solo, y queda anotado en su historia
-    const auto = autoRespuesta(r.tarea.acceso ?? 'preguntar', p.clase, p.opciones)
+    const auto = org === 'preguntar' ? null : autoRespuesta(r.tarea.acceso ?? 'preguntar', p.clase, p.opciones)
     if (auto) { this.registrar(r, { tipo: 'aprobado', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}) }); return Promise.resolve(auto) }
     this.responder(r.tarea.id, 'cancelar')   // si había otro pendiente, se cancela
     return new Promise((resolver) => {

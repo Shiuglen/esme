@@ -9,6 +9,7 @@ import type { Resultado } from './web'
 import type { NivelEsfuerzo } from '../esfuerzo/niveles'
 import { herramientaInvestigar } from '../investigar/herramienta'
 import { herramientasMedios, type NombreHerramienta } from '../medios/herramienta'
+import { herramientasNavegador, type ManosNavegador } from '../navegador/herramientas'
 
 export type Paso =
   | { fase: 'llama'; id: string; nombre: string; args: unknown }
@@ -39,6 +40,8 @@ export type Manos = {
   investigar?(a: { pregunta: string; esfuerzo?: NivelEsfuerzo }): Promise<string>
   /** Crear imagen, voz o vídeo con su recibo (src/main/medios): solo si la persona las encendió o el mensaje lo pide. */
   crearMedio?(nombre: NombreHerramienta, a: Record<string, unknown>): Promise<string>
+  /** El navegador de verdad (src/main/navegador): solo si la persona lo encendió o el mensaje navega. */
+  navegador?: Omit<ManosNavegador, 'pedirPermiso'>
   leerWeb(url: string): Promise<{ titulo: string; texto: string; url: string }>
   /** El navegador: una web de verdad (con JavaScript y formularios), no sólo texto plano. */
   navegar?(url: string): Promise<{ url: string; titulo: string; texto: string; acciones: string[] }>
@@ -217,6 +220,9 @@ export function herramientasPropias(m: Manos): ToolSet {
     }),
     ...(m.investigar ? { investigar: herramientaInvestigar(g('investigar', m.investigar)) } : {}),
     ...(m.crearMedio ? herramientasMedios((n, a, o) => g(n, (x: Record<string, unknown>) => m.crearMedio!(n, x))(a, o)) : {}),
+    // cada herramienta pasa por el guardián; lo que tiene consecuencias dentro de la página se pregunta aparte, cada vez
+    ...(m.navegador ? Object.fromEntries(Object.entries(herramientasNavegador({ ...m.navegador, pedirPermiso: async (c) => (await m.preguntar('navegador_consecuencia', { motivo: c.motivo }, `nav-${Date.now()}`)) !== 'no' }))
+      .map(([k, t]) => [k, { ...t, execute: g(k, (a: unknown) => t.execute!(a as never, { toolCallId: k, messages: [], context: undefined } as never)) }])) : {}),
     ...(m.usarSkill ? { usar_skill: tool({
       description: 'Carga una skill instalada por el usuario (sus instrucciones completas, o un fichero suyo) cuando la tarea encaja con su descripción. Después, síguela.',
       inputSchema: z.object({ nombre: z.string().min(1).max(64), fichero: z.string().max(300).optional().describe('ruta de un fichero de la skill, p. ej. references/guia.md') }),

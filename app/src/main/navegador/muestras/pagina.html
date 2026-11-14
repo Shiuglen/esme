@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Tienda de prueba</title>
+<style>body{font:16px sans-serif;margin:20px}.oculto{display:none}#lejos{margin-top:2400px}</style></head>
+<body>
+<nav><a href="/inicio">Inicio</a> <a href="/ayuda">Ayuda</a></nav>
+<main>
+<h1>Tienda de prueba</h1>
+<p>Bienvenida a la <b>tienda</b> de prueba. Aquí no se cobra nada.</p>
+<form id="entrar" action="/entrar" method="post">
+  <label>Correo <input name="correo" type="email" autocomplete="email" required></label>
+  <label>Contraseña <input name="clave" type="password" autocomplete="current-password"></label>
+  <label><input name="recordar" type="checkbox"> Recordarme</label>
+  <button type="submit">Entrar</button>
+</form>
+<form id="pago" action="/pagar" method="post">
+  <label>Número de tarjeta <input name="tarjeta" autocomplete="cc-number"></label>
+  <label>País <select name="pais"><option>España</option><option>Portugal</option><option>Francia</option></select></label>
+  <button type="submit">Pagar 20 €</button>
+</form>
+<form id="buscar" action="/buscar"><input name="q" type="search" placeholder="Buscar productos"><button>Buscar</button></form>
+<div id="cambia"><button type="button" onclick="this.parentNode.innerHTML='<button type=button>Añadir al carrito</button>'">Añadir al carrito</button></div>
+<div class="oculto"><button>Botón escondido</button></div>
+<div onclick="document.getElementById('aviso').textContent='Aviso pulsado'" style="cursor:pointer">Ver ofertas</div>
+<p id="aviso"></p>
+<p id="lejos">Texto al final de la página.</p>
+</main>
+</body></html>

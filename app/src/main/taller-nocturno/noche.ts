@@ -15,7 +15,7 @@
 // Nunca se gasta dinero: si una corrida dice que costó algo, la noche para ahí y lo dice. Todo lo que toca el mundo
 // (correr una tarea, proponer, activar, guardar) llega de fuera: aquí solo se decide.
 import type { TareaBanco } from '../banco/banco'
-import { actual, azarCon, BASE, elegirPadre, muestra, type Variante } from './archivo'
+import { actual, azarCon, BASE, deEstaBase, elegirPadre, muestra, type Variante } from './archivo'
 import { cuotaAgotada, limiteDeRitmo } from '../taller/fallos'
 import { juzgar, type Corrida, type Etapa, type Juicio } from './juzgar'
 
@@ -23,7 +23,7 @@ export const CRIBA = 6          // las vistas con que se criba antes de correr l
 export const MAX_INTENTOS = 2   // las veces que se intenta una tarea que la máquina no pudo correr, antes de dejarla…
 export const OLVIDO_MS = 7 * 24 * 3_600_000   // …hasta que pasa una semana: lo roto pudo arreglarse
 export const MAX_FALLOS = 3     // tantas corridas seguidas sin poder correr, y la noche para: algo está roto
-export const CALIBRAR = 2 * CRIBA   // las tareas que la que manda corre sin aprobar ninguna antes de decir que con esa IA no hay vara
+export const CALIBRAR = 2 * CRIBA   // las tareas que la que manda corre en una noche sin aprobar ninguna antes de decir que con esa IA no hay vara
 
 export type Propuesta = { cambios: Record<string, unknown>; huella: string; frase: string }
 export type Dependencias = {
@@ -53,7 +53,11 @@ export type Informe = {
   corridas: number
   /** Lo que queda por correr para acabar de juzgar a la retadora (entre las dos), si quedó a medias. */
   pendientes?: number
+  /** Por qué quedó a medias: el tope de la noche, la persona que vuelve, la IA sin sitio (o sin red), la máquina que
+   *  falla, o tareas que hay que repetir. Quien programa las noches decide con esto si esa misma noche puede seguir. */
+  pausa?: Pausa
 }
+export type Pausa = 'tope' | 'parada' | 'corte' | 'fallos' | 'repetir'
 
 const hash = (s: string): number => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0 }
 const copia = (v: Variante): Variante => ({ ...v, cambios: { ...v.cambios }, corridas: [...v.corridas] })
@@ -79,7 +83,7 @@ export function ordenDeTareas(id: string, tareas: readonly TareaBanco[]): { orde
 
 export async function unaNoche(d: Dependencias): Promise<Informe> {
   // lo probado contra otra configuración de serie no se compara con lo de ahora: cambió lo que se medía
-  let archivo = d.archivo.filter((v) => (v.id === BASE ? v.huella === d.huellaBase : (v.base ?? d.huellaBase) === d.huellaBase)).map(copia)
+  let archivo = deEstaBase(d.archivo, d.huellaBase).map(copia)
   const guardar = (v: Variante) => { archivo = [...archivo.filter((x) => x.id !== v.id), v]; d.guardar(v) }
   if (!archivo.some((v) => v.id === BASE)) {
     guardar({ v: 1, id: BASE, padre: null, cambios: {}, huella: d.huellaBase, base: d.huellaBase, frase: 'La configuración de serie', creada: d.ahora(), corridas: [], estado: 'probada' })
@@ -101,13 +105,20 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
   const deLaIa = (v: Variante) => v.corridas.filter((c) => c.ia === d.ia)
   const hecha = (v: Variante, t: TareaBanco) => tiene(v, t, d.ia, d.ahora())
   const pendientes = () => orden.reduce((n, t) => n + Number(!hecha(campeona, t)) + Number(!hecha(reta!, t)), 0)
-  const aMedias = (corridas: number, frase: string): Informe => ({ resultado: 'a-medias', variante: reta!.id, corridas, pendientes: pendientes(), frase })
+  const aMedias = (pausa: Pausa, frase: string): Informe => ({ resultado: 'a-medias', pausa, variante: reta!.id, corridas, pendientes: pendientes(), frase })
   const cambio = minuscula(reta.frase)
   let corridas = 0, fallos = 0
-  const hastaAqui = () => aMedias(corridas, `Esta noche probé en ${tareasDe(reta!, d.ia)} de tus tareas un cambio (${cambio}); sigo la próxima.`)
+  // lo que se dice depende de dónde se quedó: probando el cambio, midiendo antes cómo trabaja la que manda, o sin empezar
+  const hastaAqui = (pausa: Pausa) => {
+    const n = tareasDe(reta!, d.ia)
+    return aMedias(pausa, n ? `Esta noche probé en ${n} de tus tareas un cambio (${cambio}); sigo la próxima.`
+      : corridas ? `Esta noche medí en ${corridas} de tus tareas cómo trabajo ahora, antes de probar un cambio (${cambio}); sigo la próxima.`
+        : `Esta noche no llegué a empezar a probar un cambio (${cambio}); sigo la próxima.`)
+  }
   /** Corre una tarea con una de las dos y lo guarda. Devuelve el informe si la noche tiene que parar ahí. */
   const una = async (quien: 'campeona' | 'reta', t: TareaBanco): Promise<Informe | null> => {
-    if (corridas >= d.tope.corridas || d.parar?.()) return hastaAqui()
+    if (corridas >= d.tope.corridas) return hastaAqui('tope')
+    if (d.parar?.()) return hastaAqui('parada')
     const c: Corrida = { cuando: d.ahora(), ...(await d.correr(quien === 'reta' ? reta! : campeona, t)) }
     corridas++
     if (quien === 'reta') { reta = { ...reta!, corridas: [...reta!.corridas, c] }; guardar(reta) }
@@ -116,23 +127,27 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
       return { resultado: 'gasto', variante: reta!.id, corridas, frase: `Paré esta noche: una tarea costó ${c.usd.toFixed(4).replace('.', ',')} $ y de noche no gasto tu dinero.` }
     }
     if (c.corte) {
-      if (d.parar?.()) return hastaAqui()   // la cortó la persona al volver, no la IA
+      if (d.parar?.()) return hastaAqui('parada')   // la cortó la persona al volver, no la IA
       const tras = `tras ${corridas} ${corridas === 1 ? 'tarea' : 'tareas'}`, motivo = c.error ?? ''
-      return aMedias(corridas, cuotaAgotada(motivo) || limiteDeRitmo(motivo) ? `Esta noche la IA gratis se quedó sin sitio ${tras}; sigo la próxima.`
+      return aMedias('corte', cuotaAgotada(motivo) || limiteDeRitmo(motivo) ? `Esta noche la IA gratis se quedó sin sitio ${tras}; sigo la próxima.`
         : `Esta noche no pude seguir con la IA gratis ${tras} (${motivo}); sigo la próxima.`)
     }
     fallos = c.error ? fallos + 1 : 0
-    return fallos >= MAX_FALLOS ? aMedias(corridas, `Paré esta noche: ${MAX_FALLOS} tareas seguidas no pudieron correr (${c.error}).`) : null
+    return fallos >= MAX_FALLOS ? aMedias('fallos', `Paré esta noche: ${MAX_FALLOS} tareas seguidas no pudieron correr (${c.error}).`) : null
   }
   // Antes de retar: la que manda tiene que aprobar alguna tarea con esta IA (las corre en el orden de la retadora, así
-  // que no se gasta ninguna de más). Si no aprueba ninguna, no hay con qué medir y la retadora espera a otra IA.
+  // que no se gasta ninguna de más). Si no aprueba ninguna, no hay con qué medir y la retadora espera. Cada noche se
+  // miden hasta CALIBRAR tareas más, hasta que una pase o no quede ninguna: «0 de 12» puede ser mala suerte con una IA
+  // floja; «0 de 30» ya no.
   const medidas = () => deLaIa(campeona).filter((c) => !c.error)
   const comprueba = () => medidas().some((c) => c.pasa)
+  let calibradas = 0
   for (const t of orden) {
-    if (comprueba() || medidas().length >= CALIBRAR) break
+    if (comprueba() || calibradas >= CALIBRAR) break
     if (hecha(campeona, t)) continue
     const paro = await una('campeona', t)
     if (paro) return paro
+    calibradas++
   }
   if (!comprueba()) {
     const n = medidas().length
@@ -153,7 +168,7 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
     if (j.accion === 'sin-datos') {
       // faltan tareas que la máquina no pudo correr: si aún se pueden repetir, la próxima noche; si no, no hay con qué juzgar
       if (orden.slice(0, i + 1).some((x) => !hecha(campeona, x) || !hecha(reta!, x))) {
-        return aMedias(corridas, `Esta noche probé un cambio (${cambio}), pero algunas tareas no pudieron correr; las repito la próxima.`)
+        return aMedias('repetir', `Esta noche probé un cambio (${cambio}), pero algunas tareas no pudieron correr; las repito la próxima.`)
       }
       j = { accion: 'descartar', motivo: 'no se pudo medir: demasiadas tareas no pudieron correr' }
     }

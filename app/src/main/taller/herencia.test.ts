@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo } from './herencia'
+import { bloqueEquipo, bloqueHerencia, eventoHerencia, heredar, heredarEquipo } from './herencia'
 
 const mente = { url: 'http://127.0.0.1:7777', token: 'tok' }
 const json = (x: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => x }) as Response
@@ -22,6 +22,27 @@ describe('la herencia: lo que la mente le pasa al motor', () => {
     expect(h?.texto).toBe(`${nucleo.texto}\n\nel carrito suma mal`)
     expect(h).toMatchObject({ tokens: 100, ids: ['a', 'h1'], nucleo: { hechos: 1, tokens: 30, porAclarar: 1 } })
     expect(JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toMatchObject({ carpeta: '/p/tienda' })
+  })
+  // Memoria atada a resultados: las tareas parecidas de antes van entre lo que vale hoy y lo recordado.
+  it('las tareas parecidas van entre lo que vale hoy y el contexto, cuentan en el peso y llegan a la hoja', async () => {
+    const nucleo = { texto: '[lo que sé hoy]\nDe tienda:\n- iconos: van en build/icons', ids: ['h1'], tokens: 30, hechos: 1 }
+    const ep = { tarea: 'k3j9x2ab', id: 'e1', ambito: 'proyecto:/p/tienda', donde: 'tienda', titulo: 'Arregla el icono ' + 'x'.repeat(300), motor: 'qwen', motor_nombre: null,
+      modelo: null, veredicto: 'descartada' as const, recibo: 'falla', prueba: null, correcciones: ['el icono va en build/icons'], ficheros: 1, turnos: 2, fin: null,
+      apuntado: '2026-11-10T10:00:00+00:00', desenlace: 'la descartaste', enseña: true, parecido: 0.9, aqui: true }
+    const parecidas = { texto: '[tareas parecidas] Cómo acabaron antes.\n- 10-nov · qwen · la descartaste: «Arregla el icono».', ids: ['e1'], tokens: 25, tareas: [ep] }
+    const f = vi.fn(async (url: string) => url.endsWith('/recall') ? json({ context: 'el instalador es NSIS', tokens: 70, ids: ['a'], nucleo, parecidas }) : json({}, false))
+    const h = await heredar(mente, 'arregla el icono', { fetch: f as unknown as typeof fetch, carpeta: '/p/tienda', equipo: null, tarea: 'zz11zz11' })
+    expect(h?.texto).toBe(`${nucleo.texto}\n\n${parecidas.texto}\n\nel instalador es NSIS`)
+    expect(h).toMatchObject({ tokens: 125, ids: ['a', 'h1', 'e1'] })
+    expect(h?.parecidas).toEqual([{ tarea: 'k3j9x2ab', titulo: expect.stringMatching(/^Arregla el icono x+…$/), desenlace: 'la descartaste', quien: 'qwen', correcciones: ['el icono va en build/icons'] }])
+    expect(h!.parecidas![0].titulo.length).toBeLessThanOrEqual(200)
+    expect(eventoHerencia(h!)).toMatchObject({ tipo: 'herencia', tokens: 125, recuerdos: 3, parecidas: h!.parecidas })
+    expect(JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toMatchObject({ carpeta: '/p/tienda', tarea: 'zz11zz11' })
+    // solo con tareas parecidas (ni hechos ni recuerdos) también hay herencia
+    const solo = vi.fn(async (url: string) => url.endsWith('/recall') ? json({ context: '', tokens: 0, ids: [], parecidas: { ...parecidas, tareas: [{ ...ep, aqui: false }] } }) : json({}, false))
+    const g = await heredar(mente, 'arregla el icono', { fetch: solo as unknown as typeof fetch, carpeta: '/p/blog', equipo: null })
+    expect(g).toMatchObject({ texto: parecidas.texto, tokens: 25, ids: ['e1'], parecidas: [{ donde: 'tienda' }] })
+    expect(eventoHerencia({ texto: 'x', tokens: 1, ids: ['a'] })).toEqual({ tipo: 'herencia', tokens: 1, recuerdos: 1 })
   })
   it('sin nada recordado pero con hechos, la herencia son los hechos; y sin carpeta se pide lo tuyo', async () => {
     const nucleo = { texto: '[lo que sé hoy]\nDe ti:\n- estilo: prefieres respuestas cortas', ids: ['h2'], tokens: 20, hechos: 1 }
