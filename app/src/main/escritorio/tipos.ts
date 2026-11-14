@@ -113,13 +113,20 @@ export type RespuestaAccion = { ok: true; paso: PasoEscritorio } | { ok: false; 
 export type ApiEscritorio = {
   disponible(): Promise<Disponible>
   /** Abre un escritorio aislado (otra pantalla, otra carpeta de usuario, sin tus credenciales). */
-  abrir(p?: { programa?: string; args?: string[] }): Promise<{ ok: true; id: string; ancho: number; alto: number } | { ok: false; error: string }>
+  abrir(p?: { programa?: string; args?: string[]; confirmado?: boolean }): Promise<{ ok: true; id: string; ancho: number; alto: number } | { ok: false; error: string }>
   captura(id: string): Promise<RespuestaCaptura>
-  /** Lo que tiene consecuencias solo se hace con `confirmado`: sin él, vuelve «te necesita». */
+  /** Lo que tiene consecuencias solo se hace con `confirmado`: sin él, vuelve «te necesita». Coordenadas de la pantalla. */
   accion(id: string, a: AccionEscritorio, o?: { confirmado?: boolean }): Promise<RespuestaAccion>
-  /** El bucle entero: la IA con visión mira, propone, se pide permiso, se hace y se comprueba. */
-  usar(p: { objetivo: string; id?: string; maxPasos?: number; modelo?: string; programa?: string }): Promise<({ ok: true; id: string } & ResultadoUso) | { ok: false; error: string }>
+  /** El bucle entero: la IA con visión mira, propone, se pide permiso, se hace y se comprueba. Desde la ventana no hay
+   *  a quién preguntar a mitad: lo que tiene consecuencias solo se hace si su clase va en `permitir`. */
+  usar(p: { objetivo: string; texto?: string; id?: string; maxPasos?: number; modelo?: string; programa?: string; args?: string[]; permitir?: ClasePermiso[] }): Promise<({ ok: true; id: string } & ResultadoUso) | { ok: false; error: string }>
   rastro(id: string): Promise<{ pasos: PasoEscritorio[]; recibo: ReciboEscritorio } | null>
   cerrar(id: string): Promise<{ ok: true }>
   onPaso(fn: (a: AvisoPaso) => void): () => void
+  preferencias(): Promise<PreferenciasEscritorio>
+  ajustar(c: Partial<PreferenciasEscritorio>): Promise<PreferenciasEscritorio>
+}
+export type PreferenciasEscritorio = {
+  enTareas: boolean           // usar_escritorio viaja en todas las tareas (si no, solo si la tarea lo pide)
+  programas: string[]         // los que se abren sin preguntar
 }

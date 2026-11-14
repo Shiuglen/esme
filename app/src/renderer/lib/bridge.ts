@@ -94,6 +94,7 @@ import type { ApiRevision } from '../../main/revision/tipos'
 import type { ApiMedios } from '../../main/medios/tipos'
 import type { DocumentosApi } from '../../main/documentos/tipos'
 import type { ApiNavegador } from '../../main/navegador/tipos'
+import type { ApiEscritorio } from '../../main/escritorio/tipos'
 import type { PuenteEmpresa } from '../../main/empresa/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
@@ -251,6 +252,8 @@ type ElectronApi = ApiFaro & {
   documentos: DocumentosApi
   /** El navegador de verdad: por referencias, aislado, con permiso y con rastro (src/main/navegador). */
   navegador: ApiNavegador
+  /** El escritorio aislado: otra pantalla que maneja una IA con visión, con permiso y rastro (src/main/escritorio). */
+  escritorio: ApiEscritorio
   /** Las reglas de tu organización (firmadas) y su registro encadenado (src/main/empresa). */
   empresa: PuenteEmpresa
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
@@ -584,6 +587,19 @@ export const bridge = {
     preferencias: async () => (isElectron() ? window.daimon!.navegador.preferencias() : { enConversacion: false, enTareas: false, usarMiSesion: false }),
     ajustar: async (c: Parameters<ApiNavegador['ajustar']>[0]) => (isElectron() ? window.daimon!.navegador.ajustar(c) : { enConversacion: false, enTareas: false, usarMiSesion: false }),
   } satisfies ApiNavegador,
+  // El escritorio aislado: solo en la app y en Linux (fuera, dice por qué no)
+  escritorio: {
+    disponible: async () => (isElectron() ? window.daimon!.escritorio.disponible() : { ok: false as const, porque: 'Solo en la app.' }),
+    abrir: async (p?: Parameters<ApiEscritorio['abrir']>[0]) => (isElectron() ? window.daimon!.escritorio.abrir(p) : { ok: false as const, error: 'Solo en la app.' }),
+    captura: async (id: string) => (isElectron() ? window.daimon!.escritorio.captura(id) : { ok: false as const, error: 'Solo en la app.' }),
+    accion: async (id: string, a: Parameters<ApiEscritorio['accion']>[1], o?: Parameters<ApiEscritorio['accion']>[2]) => (isElectron() ? window.daimon!.escritorio.accion(id, a, o) : { ok: false as const, error: 'Solo en la app.' }),
+    usar: async (p: Parameters<ApiEscritorio['usar']>[0]) => (isElectron() ? window.daimon!.escritorio.usar(p) : { ok: false as const, error: 'Solo en la app.' }),
+    rastro: async (id: string) => (isElectron() ? window.daimon!.escritorio.rastro(id) : null),
+    cerrar: async (id: string) => (isElectron() ? window.daimon!.escritorio.cerrar(id) : { ok: true as const }),
+    onPaso: (fn: Parameters<ApiEscritorio['onPaso']>[0]) => (isElectron() ? window.daimon!.escritorio.onPaso(fn) : () => {}),
+    preferencias: async () => (isElectron() ? window.daimon!.escritorio.preferencias() : { enTareas: false, programas: [] }),
+    ajustar: async (c: Parameters<ApiEscritorio['ajustar']>[0]) => (isElectron() ? window.daimon!.escritorio.ajustar(c) : { enTareas: false, programas: [] }),
+  } satisfies ApiEscritorio,
   // Las reglas de tu organización: fuera de la app no hay ninguna (todo permitido) ni registro
   empresa: {
     estado: async () => (isElectron() ? window.daimon!.empresa.estado() : { organizacion: null, version: null, huella: null, gestionada: false, sePuedeQuitar: true, reglas: [], aviso: null, registro: { entradas: 0, cabeza: null } }),

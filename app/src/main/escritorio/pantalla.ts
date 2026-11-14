@@ -184,7 +184,8 @@ export class PantallaXvfb implements Pantalla {
       }
       case 'arrastrar': {
         if (a.desde) mover(a.desde.x, a.desde.y)
-        const ini = a.desde ?? await promesa<{ rootX: number; rootY: number }>((cb) => this.X.QueryPointer(this.raizX, cb)).then((p) => ({ x: p.rootX, y: p.rootY }))
+        let ini = a.desde
+        if (!ini) { const p = await promesa<{ rootX: number; rootY: number }>((cb) => this.X.QueryPointer(this.raizX, cb)); ini = { x: p.rootX, y: p.rootY } }
         T.FakeInput(T.ButtonPress, 1, 0, this.raizX, 0, 0)
         await this.sincronizar()
         // en pasos, como una mano: muchos programas no ven un arrastre que salta de golpe

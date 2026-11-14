@@ -13,6 +13,7 @@ export function pideEscritorio(texto: string): boolean {
 
 export const ENTRADA_ESCRITORIO = z.object({
   objetivo: z.string().min(3).max(1000).describe('lo que tiene que verse en la pantalla al acabar'),
+  texto: z.string().max(200).optional().describe('texto que tiene que leerse en pantalla'),
   programa: z.string().max(200).optional().describe('abrirlo antes'),
   args: z.array(z.string().max(500)).max(20).optional(),
   maxPasos: z.number().int().min(1).max(30).optional(),

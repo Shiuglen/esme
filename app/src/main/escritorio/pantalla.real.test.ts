@@ -5,8 +5,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { XClient, XDisplay } from 'x11'
+import { usarEscritorio } from './bucle'
 import { buscarPrograma, PantallaXvfb } from './pantalla'
 import { decodificarPNG } from './png'
+import type { Proponedor } from './propuesta'
+import { RastroEscritorio } from './rastro'
 
 const hayXvfb = process.platform === 'linux' && !!buscarPrograma('Xvfb')
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -85,6 +88,11 @@ describe.skipIf(!hayXvfb)('el escritorio aislado de verdad (Xvfb en esta máquin
       await dormir(150)
       expect(v.estado.teclas).toBeGreaterThanOrEqual(3)
       expect((await p.captura()).sha256).not.toBe(pulsada.sha256)
+      // arrastrar (empieza dentro: un botón más) y la rueda (dos muescas: dos botones más, el 5)
+      await p.accion({ op: 'arrastrar', desde: { x: 120, y: 110 }, x: 260, y: 180 })
+      await p.accion({ op: 'desplazar', x: 150, y: 150, hacia: 'abajo', cantidad: 2 })
+      await dormir(150)
+      expect(v.estado.clics).toBe(4)
       // la zona: a su resolución de verdad
       expect(await p.captura({ zona: [100, 100, 300, 200] })).toMatchObject({ ancho: 200, alto: 100 })
       v.cerrar()
@@ -93,5 +101,26 @@ describe.skipIf(!hayXvfb)('el escritorio aislado de verdad (Xvfb en esta máquin
     }
     expect(existsSync(dir)).toBe(false)
     await expect(p.captura()).rejects.toThrow(/cerrado/)
+  }, 30_000)
+
+  it('el bucle entero sobre la pantalla de verdad: la IA ve 1024×640, pulsa, y la huella y el recibo lo cuentan', async () => {
+    const p = await PantallaXvfb.abrir()
+    try {
+      const v = await ventanaDePrueba(p)
+      // una IA falsa que mira la captura reducida y pulsa el centro de la ventana (200, 150 en la pantalla → 160, 120)
+      const vistos: { ancho: number; alto: number }[] = []
+      const proponer: Proponedor = async (e) => {
+        vistos.push(e.captura)
+        return { propuesta: e.paso === 1 ? { tipo: 'accion', accion: { op: 'clic', x: 160, y: 120 } } : { tipo: 'hecho', porque: 'la ventana está negra arriba' }, fichas: { entrada: 1, salida: 1 } }
+      }
+      const r = await usarEscritorio({ objetivo: 'pulsa la ventana blanca' }, {
+        pantalla: p, proponer, nombreModelo: 'falsa', rastro: new RastroEscritorio(), contexto: { declarada: true, programas: [], secretos: [] },
+        pedirPermiso: async () => false, juez: { nombre: 'juez falso', juzgar: async () => ({ veredicto: 'se-cumple', porque: 'se ve', fichas: { entrada: 0, salida: 0 } }) },
+      })
+      expect(vistos[0]).toEqual({ ancho: 1024, alto: 640 })
+      expect(v.estado.clics).toBe(1)
+      expect(r).toMatchObject({ fin: 'cumplido', pasos: 1, recibo: { estado: 'verificado', acciones: 1, cambiaron: 1, sinEfecto: 0 } })
+      v.cerrar()
+    } finally { await p.cerrar() }
   }, 30_000)
 })

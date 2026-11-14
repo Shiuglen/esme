@@ -157,6 +157,17 @@ describe('el bucle del escritorio con un modelo falso', () => {
     expect(vistos[1].texto).toContain('zona que pediste ampliar')
   })
 
+  it('el texto que tiene que leerse, por OCR (sin depender de ninguna IA)', async () => {
+    const { d } = deps(['{"hecho":"ya"}'], { leerTexto: async () => 'Documento guardado' })
+    const r = await usarEscritorio({ objetivo: 'guarda', texto: 'guardado' }, d)
+    expect(r.recibo).toMatchObject({ estado: 'verificado', objetivos: { total: 1, lista: [{ juez: 'tesseract', veredicto: 'se-cumple' }] } })
+    const mal = deps(['{"hecho":"ya"}'], { leerTexto: async () => 'Error al guardar' })
+    expect((await usarEscritorio({ objetivo: 'guarda', texto: 'guardado' }, mal.d)).recibo.estado).toBe('falla')
+    // con juez y OCR, los dos cuentan
+    const ambos = deps(['{"hecho":"ya"}'], { juez: juezQueDice('se-cumple'), leerTexto: async () => 'nada' })
+    expect((await usarEscritorio({ objetivo: 'guarda', texto: 'guardado' }, ambos.d)).recibo).toMatchObject({ estado: 'falla', objetivos: { total: 2, cumplidos: 1 } })
+  })
+
   it('la señal lo para', async () => {
     const ctl = new AbortController()
     ctl.abort()

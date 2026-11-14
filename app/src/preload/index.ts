@@ -129,6 +129,14 @@ contextBridge.exposeInMainWorld('daimon', {
     sesiones: () => ipcRenderer.invoke('navegador:sesiones'), cerrar: (s?: string) => ipcRenderer.invoke('navegador:cerrar', s),
     preferencias: () => ipcRenderer.invoke('navegador:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('navegador:ajustar', c),
   },
+  // El escritorio aislado (src/main/escritorio): otra pantalla que maneja una IA con visión, con permiso y rastro
+  escritorio: {
+    disponible: () => ipcRenderer.invoke('escritorio:disponible'), abrir: (p?: unknown) => ipcRenderer.invoke('escritorio:abrir', p),
+    captura: (id: string) => ipcRenderer.invoke('escritorio:captura', id), accion: (id: string, a: unknown, o?: unknown) => ipcRenderer.invoke('escritorio:accion', id, a, o),
+    usar: (p: unknown) => ipcRenderer.invoke('escritorio:usar', p), rastro: (id: string) => ipcRenderer.invoke('escritorio:rastro', id),
+    cerrar: (id: string) => ipcRenderer.invoke('escritorio:cerrar', id), onPaso: (fn: (a: unknown) => void) => on('escritorio:paso', (a) => fn(a)),
+    preferencias: () => ipcRenderer.invoke('escritorio:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('escritorio:ajustar', c),
+  },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
     estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
