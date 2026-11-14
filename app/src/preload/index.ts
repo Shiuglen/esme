@@ -110,6 +110,13 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
     onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
   },
+  // Hablar con Esme (src/main/voz): el micro lo captura la ventana y manda los trozos; lo que actúa espera tu «sí»
+  voz: {
+    disponible: () => ipcRenderer.invoke('voz:disponible'), preferencias: () => ipcRenderer.invoke('voz:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('voz:ajustar', c),
+    empezar: () => ipcRenderer.invoke('voz:empezar'), audio: (id: string, trozo: unknown, muestreo?: number) => ipcRenderer.send('voz:audio', id, trozo, muestreo),
+    onEvento: (fn: (e: unknown) => void) => on('voz:evento', (e) => fn(e)), confirmar: (id: string, token: string, si: boolean) => ipcRenderer.invoke('voz:confirmar', id, token, si),
+    parar: (id: string) => ipcRenderer.invoke('voz:parar', id), transcribir: (audio: Uint8Array, o?: unknown) => ipcRenderer.invoke('voz:transcribir', audio, o), medidas: () => ipcRenderer.invoke('voz:medidas'),
+  },
   // Las reglas de tu organización, firmadas, y su registro encadenado (src/main/empresa)
   empresa: {
     estado: () => ipcRenderer.invoke('empresa:estado'), cargarPolitica: (texto: string, huella?: string) => ipcRenderer.invoke('empresa:cargarPolitica', texto, huella),

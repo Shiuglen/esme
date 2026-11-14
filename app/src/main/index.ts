@@ -17,6 +17,7 @@ import { registerInvestigar } from './investigar/ipc'
 import { pararNoche, registerNoche } from './taller-nocturno/ipc'
 import { registerRevision } from './revision/ipc'
 import { registerMedios } from './medios/ipc'
+import { registerVoz } from './voz/ipc'
 import { registerDocumentos } from './documentos/ipc'
 import { registerNavegadorVerdad } from './navegador/ipc'
 import { registerEmpresa } from './empresa/ipc'
@@ -380,6 +381,7 @@ function registerIpc() {
   registerNoche({ avisar: (a) => fondo?.avisar({ tipo: 'noche', urgente: a.urgente, titulo: a.titulo, ...(a.cuerpo ? { cuerpo: a.cuerpo } : {}) }) })
   registerRevision()
   registerMedios({ brainInfo: () => brain.info })   // imagen, voz y vídeo con su recibo; nada se genera sin tu sí
+  registerVoz({ brainInfo: () => brain.info })   // hablar con Esme: con el proveedor que tengas o en local, medido turno a turno
   registerDocumentos()
   registerNavegadorVerdad()
   // lo que se lanza solo a su hora se avisa fuera de la ventana si no la estás mirando; al pulsarlo, se abre
