@@ -57,9 +57,11 @@ export type Entrante =
   | { tipo: 'voz'; chat: string; nombre: string; autor: string; fichero: string; segundos: number; bytes: number | null }
   | { tipo: 'boton'; chat: string; nombre: string; autor: string; id: string; dato: string; mensaje: string }
   | { tipo: 'otro'; chat: string; nombre: string; autor: string }
-/** Lo que el servicio necesita de un canal para hablar: enviar, editar, contestar un botón y bajar un fichero. */
+/** Lo que el servicio necesita de un canal: escuchar, enviar, editar, contestar un botón y bajar un fichero. */
 export type Canal = {
   id: string
+  /** Escuchar hasta que `signal` se aborte o `alFallar` diga basta. `alVolver`: vuelve a llegar tras un fallo. */
+  escuchar(p: { manejar(e: Entrante): Promise<void>; signal: AbortSignal; alFallar(e: unknown): 'seguir' | 'parar'; alVolver?(): void }): Promise<void>
   enviar(chat: string, texto: string, botones?: Boton[][]): Promise<{ mensaje: string }>
   editar(chat: string, mensaje: string, texto: string, botones?: Boton[][]): Promise<void>
   contestarBoton(id: string, texto?: string): Promise<void>

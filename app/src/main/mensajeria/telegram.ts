@@ -148,10 +148,36 @@ export function crearTelegram(o: OpcionesTelegram) {
 }
 export type Telegram = ReturnType<typeof crearTelegram>
 
-/** El canal de Telegram con la forma común (tipos.ts → Canal): lo que el servicio usa para hablar. */
-export function canalTelegram(tg: Telegram): Canal {
+export type Sondeo = { espera?: number; esperar?: (ms: number, signal?: AbortSignal) => Promise<void>; offset?: { leer(): number; guardar(n: number): void } }
+
+/** El canal de Telegram con la forma común (tipos.ts → Canal): hablar, y escuchar en sondeo largo sin abrir ningún puerto.
+ *  `offset`: dónde se quedó (lo guarda quien llama, para no repetir nada al volver). */
+export function canalTelegram(tg: Telegram, o: Sondeo = {}): Canal {
+  const esperar = o.esperar ?? esperarDeVerdad
   return {
     id: 'telegram',
+    async escuchar({ manejar, signal, alFallar, alVolver }) {
+      let fallos = 0
+      while (!signal.aborted) {
+        try {
+          const offset = o.offset?.leer() ?? 0
+          const ups = await tg.getUpdates({ ...(offset ? { offset } : {}), timeout: o.espera ?? ESPERA_SONDEO, signal })
+          fallos = 0
+          alVolver?.()
+          for (const u of ups) {
+            if (signal.aborted) break
+            o.offset?.guardar(u.update_id + 1)
+            const e = entranteDe(u)
+            if (e) await manejar(e)
+          }
+        } catch (e) {
+          if (signal.aborted || alFallar(e) === 'parar') break
+          fallos++
+          // lo que diga Telegram (retry_after) o, si no dice nada, cada vez más despacio: hasta un minuto
+          await esperar(e instanceof ErrorTelegram && e.reintentarEn !== null ? e.reintentarEn * 1000 : Math.min(60_000, 1000 * 2 ** Math.min(fallos, 6)), signal)
+        }
+      }
+    },
     enviar: async (chat, texto, botones) => ({ mensaje: String((await tg.sendMessage(chat, texto, botones)).message_id) }),
     editar: (chat, mensaje, texto, botones) => tg.editMessageText(chat, mensaje, texto, botones),
     contestarBoton: (id, texto) => tg.answerCallbackQuery(id, texto),

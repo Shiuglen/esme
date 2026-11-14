@@ -16,7 +16,7 @@ import { enviarNtfy, mensajeNtfy } from './ntfy'
 import { datoBoton, leerDato, opcionDe, Permisos } from './permisos'
 import { aplicarCambio, preferenciasDe, validarCambio } from './preferencias'
 import type { Rastro } from './rastro'
-import { canalTelegram, crearTelegram, entranteDe, ErrorTelegram, ESPERA_SONDEO, FORMA_TOKEN, tapar, type Fetch, type Telegram } from './telegram'
+import { canalTelegram, crearTelegram, ErrorTelegram, ESPERA_SONDEO, FORMA_TOKEN, tapar, type Fetch, type Telegram } from './telegram'
 import type { Canal, Entrante, EstadoMensajeria, PreferenciasMensajeria } from './tipos'
 import * as V from './vincular'
 
@@ -108,6 +108,8 @@ export function crearMensajeria(d: DepsMensajeria) {
     const q = quienPidio(origen)
     return q ? vinculos.vinculados.find((v) => `tg${v.huella}` === q.id) ?? null : null
   }
+  // primero se apunta que ya se vio: lo que falle al hacerlo no se repite al volver (mejor perdido que hecho dos veces)
+  const sondeo = { espera: d.espera ?? ESPERA_SONDEO, esperar, offset: { leer: () => offset, guardar: (n: number) => { offset = Math.max(offset, n); guardar() } } }
   const autorDe = (autor: string) => V.huellaChat(CANAL, `u${autor}`)
   const apuntar = (v: V.Vinculo, autor: string | null, h: { accion: 'vincular' | 'desvincular' | 'tarea' | 'permiso' | 'aplicar' | 'deshacer' | 'parar'; tarea?: string; concedido?: boolean; clase?: string }) =>
     d.rastro?.apuntar({ canal: CANAL, chat: v.huella, ...(autor ? { autor: autorDe(autor) } : {}), ...h })
@@ -130,32 +132,20 @@ export function crearMensajeria(d: DepsMensajeria) {
   const contestar = async (id: string, texto?: string) => { try { await canal?.contestarBoton(id, texto) } catch { /* el botón se queda cargando: nada más */ } }
 
   // --- el sondeo ---
+  // escuchar es cosa del canal (cada uno a su manera: Telegram, sondeo largo); aquí solo se decide qué hacer con un fallo
   async function correr(signal: AbortSignal) {
-    let fallos = 0
-    while (!signal.aborted && tg) {
-      try {
-        const ups = await tg.getUpdates({ ...(offset ? { offset } : {}), timeout: d.espera ?? ESPERA_SONDEO, signal })
-        fallos = 0
-        if (ultimoError) { ultimoError = null; avisar() }
-        for (const u of ups) {
-          if (signal.aborted) break
-          // primero se apunta que ya se vio: lo que falle al hacerlo no se repite al volver (mejor perdido que hecho dos veces)
-          offset = Math.max(offset, u.update_id + 1); guardar()
-          const e = entranteDe(u)
-          if (e) await manejar(e).catch((err) => contar(`no pude con un mensaje: ${frase(err)}`))
-        }
-      } catch (e) {
-        if (signal.aborted) break
+    await canal?.escuchar({
+      signal,
+      manejar: (e) => manejar(e).catch((err) => contar(`no pude con un mensaje: ${frase(err)}`)),
+      alVolver: () => { if (ultimoError) { ultimoError = null; avisar() } },
+      alFallar: (e) => {
         const codigo = e instanceof ErrorTelegram ? e.codigo : null
         ultimoError = codigo === 401 || codigo === 404 ? 'Telegram ya no reconoce este bot: conéctalo otra vez con su token.'
           : codigo === 409 ? 'Otro programa está leyendo este bot (¿otra Esme abierta?). Ciérralo o usa otro bot.' : frase(e)
         contar(ultimoError); avisar()
-        if (codigo === 401 || codigo === 404) break
-        fallos++
-        const ms = e instanceof ErrorTelegram && e.reintentarEn !== null ? e.reintentarEn * 1000 : Math.min(60_000, 1000 * 2 ** Math.min(fallos, 6))
-        await esperar(ms, signal)
-      }
-    }
+        return codigo === 401 || codigo === 404 ? 'parar' : 'seguir'
+      },
+    })
   }
   async function sincronizar() {
     const quiere = prefs.encendido && !!tg
@@ -388,7 +378,7 @@ export function crearMensajeria(d: DepsMensajeria) {
       try { token = d.llavero.leer() } catch { token = undefined }
       if (token && FORMA_TOKEN.test(token)) {
         tg = crearTelegram({ token, ...(d.fetch ? { fetch: d.fetch } : {}), ...(d.base ? { base: d.base } : {}), ...(d.esperar ? { esperar: d.esperar } : {}), ...(d.intervaloMs !== undefined ? { intervaloMs: d.intervaloMs } : {}), ahora })
-        canal = canalTelegram(tg)
+        canal = canalTelegram(tg, sondeo)
       }
       await sincronizar(); avisar()
     },
@@ -407,7 +397,7 @@ export function crearMensajeria(d: DepsMensajeria) {
       prefs = { ...prefs, encendido: false }; await sincronizar()
       // otro bot: los chats eran del anterior (a este no le han escrito) y su offset no vale
       if (bot?.id !== yo.id) { vinculos = { vinculados: [], ignorados: 0, codigo: null }; offset = 0 }
-      token = limpio; tg = prueba; canal = canalTelegram(prueba); bot = yo; ultimoError = null
+      token = limpio; tg = prueba; canal = canalTelegram(prueba, sondeo); bot = yo; ultimoError = null
       prefs = { ...prefs, encendido: true }
       guardar(); await sincronizar(); avisar()
       return { ok: true, estado: estado() }
