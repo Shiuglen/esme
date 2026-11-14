@@ -18,7 +18,7 @@ import {
 } from './mcp/ficha'
 import { fetchIntermediario, PLAZO_SONDEO, sondearHttp, TransporteIntermediario, type Observador } from './mcp/intermediario'
 import type { AppServidor, CambiosServidor, FichaServidor, RecursoApp } from './mcp/tipos'
-import { EXT_APPS, EXT_TAREAS, metaModerna } from './mcp/version'
+import { EXT_APPS, EXT_TAREAS, metaModerna, pareceModerno } from './mcp/version'
 import { conGuardia, type Manos } from './propias'
 import type { Ficha } from './registro-mcp'
 
@@ -65,6 +65,7 @@ const resumen = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).d
 export class GestorMCP {
   private clientes = new Map<string, Promise<Conexion>>()
   private listas = new Map<string, EntradaLista<ListToolsResult>>()
+  private avisado = new Map<string, string>()   // lo apartado que ya se dijo, por servidor: no se repite en cada turno
   private readonly medidas: AlmacenMedidas
   private readonly ahora: () => number
   private readonly capacidades: Record<string, unknown>
@@ -92,10 +93,30 @@ export class GestorMCP {
   private async abrir(f: Ficha): Promise<Conexion> {
     const t0 = this.ahora()
     const l = lanzamientoDe(f, this.valoresDe(f), this.py)
+    try {
+      // por stdio, un viejo que calla ante server/discover costaría el plazo entero en cada conexión: si la última
+      // vez fue viejo, directo a initialize; si eso dice que ya es moderno (o no contesta), se sondea con calma
+      const directo = l.tipo === 'stdio' && this.medida(f.slug).era === 'antigua'
+      let cliente: Cliente
+      try { cliente = await this.intento(f, l, directo) } catch (e) {
+        if (!directo || !pareceModerno(e)) throw e
+        cliente = await this.intento(f, l, false)
+      }
+      const ir = cliente.initializeResult
+      const extensiones = Object.keys((ir.capabilities as { extensions?: Record<string, unknown> }).extensions ?? {})
+      this.anotar(f.slug, (m) => anotarConexion(m, { ms: this.ahora() - t0, ok: true, ahora: this.ahora(), version: ir.protocolVersion, extensiones }))
+      return { cliente }
+    } catch (e) {
+      this.anotar(f.slug, (m) => anotarConexion(m, { ms: this.ahora() - t0, ok: false, ahora: this.ahora() }))
+      throw e
+    }
+  }
+
+  private async intento(f: Ficha, l: Lanzamiento, sinSondeo: boolean): Promise<Cliente> {
     const meta = metaModerna(this.capacidades, CLIENTE)
     const observador: Observador = { tarea: (fin) => this.anotar(f.slug, (m) => anotarTarea(m, fin)) }
     const plazoSondeoMs = this.o.plazoSondeoMs ?? PLAZO_SONDEO, plazoTareaMs = this.o.plazoTareaMs
-    try {
+    {
       let transport: MCPTransport | Parameters<typeof createMCPClient>[0]['transport'], descubrir = true
       if (l.tipo === 'http') {
         const auth = this.authDe?.(f)
@@ -108,19 +129,12 @@ export class GestorMCP {
           fetch: fetchIntermediario(this.o.fetch ?? fetch, { descubrimiento: () => descubrimiento, plazoTareaMs, observador }) }
       } else {
         const interior = this.o.transporteStdio?.(l) ?? new Experimental_StdioMCPTransport({ command: l.comando, args: l.args, env: { ...process.env as Record<string, string>, ...l.env } })
-        transport = new TransporteIntermediario(interior, { meta, plazoSondeoMs, plazoTareaMs, observador })
+        transport = new TransporteIntermediario(interior, { meta, plazoSondeoMs, plazoTareaMs, observador, sinSondeo })
       }
-      const cliente = await createMCPClient({
+      return await createMCPClient({
         transport, clientName: CLIENTE.name, version: CLIENTE.version, capabilities: this.capacidades as never, protocolVersionDiscovery: descubrir,
-        initializationOptions: { timeout: 30_000 + (l.tipo === 'stdio' ? plazoSondeoMs : 0) }, onUncaughtError: (e) => console.error(`[mcp ${f.slug}]`, e),
+        initializationOptions: { timeout: 30_000 + (l.tipo === 'stdio' && !sinSondeo ? plazoSondeoMs : 0) }, onUncaughtError: (e) => console.error(`[mcp ${f.slug}]`, e),
       })
-      const ir = cliente.initializeResult
-      const extensiones = Object.keys((ir.capabilities as { extensions?: Record<string, unknown> }).extensions ?? {})
-      this.anotar(f.slug, (m) => anotarConexion(m, { ms: this.ahora() - t0, ok: true, ahora: this.ahora(), version: ir.protocolVersion, extensiones }))
-      return { cliente }
-    } catch (e) {
-      this.anotar(f.slug, (m) => anotarConexion(m, { ms: this.ahora() - t0, ok: false, ahora: this.ahora() }))
-      throw e
     }
   }
 
@@ -180,8 +194,12 @@ export class GestorMCP {
       try {
         const c = await this.cliente(ficha)
         const lista = await this.lista(ficha, c)
-        const fuera = apartadasDe(this.medida(ficha.slug))
-        if (fuera.size) fallos.push(`${ficha.titulo}: ${fuera.size === 1 ? 'una acción cambió' : `${fuera.size} acciones cambiaron`} desde que la aprobaste; queda${fuera.size === 1 ? '' : 'n'} apartada${fuera.size === 1 ? '' : 's'} hasta que lo revises en Herramientas.`)
+        const medida = this.medida(ficha.slug), fuera = apartadasDe(medida)
+        // se dice una vez, y otra si cambia lo apartado (otra herramienta, u otra huella de la misma)
+        const firma = [...fuera].sort().map((n) => `${n}:${medida.actuales?.[n]?.total ?? ''}`).join(',')
+        const decir = fuera.size > 0 && this.avisado.get(ficha.slug) !== firma
+        if (fuera.size) this.avisado.set(ficha.slug, firma); else this.avisado.delete(ficha.slug)
+        if (decir) fallos.push(`${ficha.titulo}: ${fuera.size === 1 ? 'una acción cambió' : `${fuera.size} acciones cambiaron`} desde que la aprobaste; queda${fuera.size === 1 ? '' : 'n'} apartada${fuera.size === 1 ? '' : 's'} hasta que lo revises en Herramientas.`)
         const propias = c.cliente.toolsFromDefinitions({ ...lista, tools: lista.tools.filter((t) => paraLaIA(t) && !fuera.has(t.name)) })
         for (const [accion, t] of Object.entries(propias)) {
           const nombre = nombreAccion(ficha.slug, accion)

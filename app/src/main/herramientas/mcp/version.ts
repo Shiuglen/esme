@@ -61,3 +61,11 @@ export const metaModerna = (capacidades: Record<string, unknown>, cliente: { nam
 /** ¿Es una petición de 2026-07-28? (las antiguas no llevan la versión en el `_meta`) */
 export const esModerna = (m: unknown): boolean =>
   !!m && typeof m === 'object' && typeof ((m as { params?: { _meta?: Record<string, unknown> } }).params?._meta?.[META_VERSION]) === 'string'
+
+/** Cuando se fue directo a `initialize` porque la última vez el servidor era viejo: ¿el fallo dice que ya es moderno?
+ * Un servidor viejo nunca rechaza `initialize` con un error JSON-RPC (negocia a la baja), así que cualquier error así
+ * —o que no conteste— es motivo para volver a sondear. Que el proceso no arranque, no: eso no es la versión. */
+export function pareceModerno(e: unknown): boolean {
+  const x = e as { code?: unknown; message?: unknown } | null
+  return typeof x?.code === 'number' || /timed out|se acabó el tiempo/i.test(String(x?.message ?? e))
+}
