@@ -56,7 +56,7 @@ sigue valiendo (contesta lo que la librería pregunte).
 falso quitándole los tipos); arranque en frío; viejo mudo; tareas por HTTP (JSON y SSE) y stdio; cancelar por las
 dos vías; caché con `ttlMs` y sin él; ficha y `isError`; cambio de descripción apartado y reaprobado; Apps. Más
 `tareas.test.ts`, `ficha.test.ts`, `apps.test.ts`, `almacen.test.ts` y los de siempre (`lanzar-mcp`, `oauth`,
-`registro-mcp`). Mutantes en cada regla (ver el informe del hilo).
+`registro-mcp`). 23 mutantes (una regla rota a mano cada uno: intervalo, cancelar, ttl, caché privada, huella, apartar, CSP, `allow-same-origin`, `Mcp-Name`, sondeo por HTTP y stdio, `iss`…): caen los 23.
 
 ## Qué falta
 - Probado solo contra el servidor falso: ningún servidor 2026-07-28 público ni una tarea real.
