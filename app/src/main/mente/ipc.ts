@@ -52,6 +52,17 @@ export function registerMente(o: Opciones) {
     if (accion !== 'elegir' && accion !== 'ambos' && accion !== 'fijar' && accion !== 'soltar') return { ok: false, error: 'Eso no se puede hacer con un hecho.' }
     return conMente((c) => c.moverHecho(Number(n) || 0, accion))
   })
+  // Los episodios: las tareas que la mente recuerda, cómo acabaron y cómo le fue a cada IA; y las parecidas a un encargo.
+  ipcMain.handle('mente:episodios', (_e, o: unknown) => {
+    const d = (o ?? {}) as { carpeta?: unknown; limite?: unknown }
+    return conMente((c) => c.episodios({ ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}),
+      ...(typeof d.limite === 'number' && d.limite > 0 ? { limite: d.limite } : {}) }))
+  })
+  ipcMain.handle('mente:episodios:parecidas', (_e, texto: unknown, o: unknown) => {
+    const d = (o ?? {}) as { carpeta?: unknown; tarea?: unknown }
+    return conMente((c) => c.parecidas(String(texto ?? ''), { ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}),
+      ...(typeof d.tarea === 'string' && d.tarea ? { tarea: d.tarea } : {}) }))
+  })
   ipcMain.handle('mente:feedback', (_e, ids: unknown, useful: unknown, query: unknown) => conMente((c) => c.feedback(Array.isArray(ids) ? ids.map(String).filter((i) => !i.startsWith('equipo:')) : [], Boolean(useful), String(query ?? ''))))
   ipcMain.handle('mente:olvidar', (_e, id: unknown) => conMente((c) => c.olvidar(String(id ?? ''))))
   ipcMain.handle('mente:ingerir', (_e, paths: unknown) => conMente((c) => c.ingerir(Array.isArray(paths) ? paths.map(String) : [])))
