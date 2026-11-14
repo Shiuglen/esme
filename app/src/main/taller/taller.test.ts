@@ -950,6 +950,50 @@ describe('Taller', () => {
     expect(elegido).toBe('si')
   })
 
+  it('el instinto se hace en sombra la pregunta de cada permiso que se te pide, y tu respuesta es su verdad', async () => {
+    const pedidos: unknown[][] = [], verdades: unknown[][] = []
+    let n = 0
+    const instinto = { alPedir: (...a: unknown[]) => { pedidos.push(a); return `q${++n}` }, alResponder: (...a: unknown[]) => { verdades.push(a) } }
+    const op = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }]
+    const elegidos: string[] = []
+    const s = sesiones(async (o) => {
+      elegidos.push(await o.alPedirPermiso({ titulo: 'Bash: npm test · el modelo dice: «pruebas»', accion: 'Bash: npm test', clase: 'execute', opciones: op }))
+      elegidos.push(await o.alPedirPermiso({ titulo: 'rm -rf build', clase: 'execute', opciones: op }))
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, undefined, { instinto }).crear({ motor, carpeta: null, texto: 'Arregla el botón' })
+    await esperar(tarea.id, 'esperando')
+    t!.responder(tarea.id, 'si')
+    await vi.waitFor(() => expect(t!.lista()[0].permiso?.titulo).toBe('rm -rf build'))
+    t!.responder(tarea.id, 'no')
+    await esperar(tarea.id, 'error')         // un permiso denegado: el turno no terminó, como siempre
+    expect(elegidos).toEqual(['si', 'no'])   // nada cambia: se te pregunta igual y vale lo que tú dices
+    expect(pedidos).toEqual([
+      [expect.objectContaining({ titulo: 'Bash: npm test · el modelo dice: «pruebas»', accion: 'Bash: npm test', clase: 'execute' }), { raiz: expect.stringContaining(tarea.id), encargo: 'Arregla el botón' }],
+      [expect.objectContaining({ titulo: 'rm -rf build', clase: 'execute' }), { raiz: expect.stringContaining(tarea.id), encargo: 'Arregla el botón' }],
+    ])
+    expect(verdades).toEqual([['q1', true], ['q2', false]])
+  })
+
+  it('lo que aprueba el modo de acceso, lo que niega la organización o un permiso que se cancela no examinan al instinto', async () => {
+    const pedidos: string[] = [], verdades: unknown[][] = []
+    const instinto = { alPedir: (p: { titulo: string }) => { pedidos.push(p.titulo); return `q-${p.titulo}` }, alResponder: (...a: unknown[]) => { verdades.push(a) } }
+    const op = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }, { id: 'no', nombre: 'No', tipo: 'reject_once' }]
+    const s = sesiones(async (o) => {
+      await o.alPedirPermiso({ titulo: 'Editar a.ts', clase: 'edit', opciones: op })       // lo aprueba «ediciones»
+      await o.alPedirPermiso({ titulo: 'Abrir internet', clase: 'fetch', opciones: op })   // lo niega la organización
+      void o.alPedirPermiso({ titulo: 'npm test', clase: 'execute', opciones: op })         // se te pregunta… y llega otro, que lo cancela
+      await o.alPedirPermiso({ titulo: 'npm run build', clase: 'execute', opciones: op })
+      return 'end_turn'
+    })
+    const tarea = crear(s.abrir, undefined, { instinto, empresa: { permiso: (clase: string | undefined) => (clase === 'fetch' ? 'negar' : null) } }).crear({ motor, carpeta: null, texto: 'x', acceso: 'ediciones' })
+    await vi.waitFor(() => expect(t!.lista()[0].permiso?.titulo).toBe('npm run build'))
+    t!.responder(tarea.id, 'si')
+    await esperar(tarea.id, 'error')   // lo que negó la organización deja el turno sin terminar
+    expect(pedidos).toEqual(['npm test', 'npm run build'])
+    expect(verdades).toEqual([['q-npm run build', true]])
+  })
+
   it('con «ediciones», editar en la copia se aprueba solo y queda anotado; ejecutar sigue preguntando', async () => {
     const elegidos: string[] = []
     const op = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }]

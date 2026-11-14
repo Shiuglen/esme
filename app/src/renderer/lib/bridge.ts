@@ -53,6 +53,7 @@ export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { EstadoFondo } from '../../main/fondo/servicio'
 import type { ApiCapacidades } from '../../main/capacidades/tipos'
+import type { ApiInstinto } from '../../main/instinto/tipos'
 import type { ApiDonde } from '../../main/donde/tipos'
 import type { PreferenciasFondo } from '../../main/fondo/preferencias'
 import type { EstadoNoche } from '../../main/taller-nocturno/servicio'
@@ -248,6 +249,8 @@ type ElectronApi = ApiFaro & {
   } & ApiHerramientasMedidas
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   capacidades: ApiCapacidades
+  /** El instinto con examen (src/main/instinto): lo que cada decisor ha demostrado saber de tus decisiones. */
+  instinto: ApiInstinto
   /** Dónde trabaja cada tarea (src/main/donde): lista, añadir, quitar, probar y elegir el de serie. */
   donde: ApiDonde
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
