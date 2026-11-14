@@ -41,6 +41,8 @@ export type Hecho = {
   fuente: string; tarea: string | null; motor: string | null; confianza: number
   veredicto: 'te-lo-quedaste' | 'descartada' | null; confirmaciones: number; ultima: string | null
   fijado: boolean; choca_con: number | null; vigente: boolean
+  /** Hasta cuándo vale lo que se dijo con fecha («tengo examen mañana»): al pasar, deja de valer solo. */
+  vence?: string | null
 }
 /** Lo que toda IA recibe antes de empezar: lo que vale hoy de ti y del proyecto, en pocas líneas. */
 export type Nucleo = { texto: string; ids: string[]; tokens: number; hechos: number; por_aclarar?: number }
@@ -49,7 +51,7 @@ export type Hechos = { hechos: Hecho[]; por_aclarar: [number, number][]; nucleo:
  *  por aclarar (una IA no tumba lo que dijiste tú; sin tema, nadie adivina). */
 /** `choca_texto` y `choca_tema`: con qué choca (para enseñarlo y dejar elegir). Elegir entre dos casillas de nombre
  *  distinto enseña que son la misma; «ambos» dice que no chocan y valen los dos. */
-export type HechoApuntado = { estado: 'nuevo' | 'confirmado' | 'sustituye' | 'por-aclarar'; hecho: number; tema: string | null; antes?: string | string[]; choca_con?: number; choca_texto?: string; choca_tema?: string }
+export type HechoApuntado = { estado: 'nuevo' | 'confirmado' | 'sustituye' | 'por-aclarar'; hecho: number; tema: string | null; antes?: string | string[]; choca_con?: number; choca_texto?: string; choca_tema?: string; vence?: string }
 export type AccionHecho = 'elegir' | 'ambos' | 'fijar' | 'soltar'
 export type Escrito = { id: string; nuevo?: boolean; hecho?: HechoApuntado }
 /** Dónde vale lo que se pregunta o se apunta: una carpeta de tu ordenador (su proyecto) o, sin ella, tú. */
@@ -298,10 +300,11 @@ export class ClienteCerebro {
 
   /** Escribir un recuerdo. `fuente`: solo la de una tarea del Taller («taller:<tarea>:<motor>», aprendizaje.ts); la mente
    *  ignora cualquier otra. `nuevo` dice si no lo sabía ya (lo que ya sabía no se olvida con el Deshacer de esa tarea). */
-  async escribir(texto: string, kind = 'note', fuente?: string, o: { tema?: string; carpeta?: string | null } = {}): Promise<Escrito> {
+  async escribir(texto: string, kind = 'note', fuente?: string, o: { tema?: string; carpeta?: string | null; vence?: string } = {}): Promise<Escrito> {
     // Con `tema` (su casilla) o un tipo de hecho, lo escrito es un hecho: vale en `carpeta` (su proyecto) o, sin ella, sobre ti.
+    // `vence` (AAAA-MM-DD): hasta cuándo vale. Si la frase lo dice («hasta el viernes»), la mente lo calcula sola.
     return this.llamar<Escrito>(RUTAS.escribir, { method: 'POST', body: JSON.stringify({ text: texto, kind, ...(fuente ? { fuente } : {}),
-      ...(o.tema ? { tema: o.tema } : {}), ...(o.carpeta ? { carpeta: o.carpeta } : {}) }) })
+      ...(o.tema ? { tema: o.tema } : {}), ...(o.carpeta ? { carpeta: o.carpeta } : {}), ...(o.vence ? { vence: o.vence } : {}) }) })
   }
 
   /** Lo que vale hoy: de ti y del proyecto de esa carpeta (o de todo), lo que está por aclarar y el núcleo. */
