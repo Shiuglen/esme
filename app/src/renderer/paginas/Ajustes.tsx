@@ -3,6 +3,7 @@
 // Las claves van al llavero del sistema y nunca vuelven a la interfaz; las suscripciones las abres tú en su CLI oficial.
 import { Aviso, Pagina, Seccion } from '../components/Pagina'
 import { SinTi } from './SinTi'
+import { DeNoche } from './DeNoche'
 import { InformeFallos } from './InformeFallos'
 import { Segmentos, panelDe } from '../components/Segmentos'
 import { Check, ChevronDown, KeyRound, Search, ShieldAlert, Wallet } from 'lucide-react'
@@ -224,6 +225,7 @@ function Sistema() {
   return (
     <div className="grid gap-8">
       <SinTi />
+      <DeNoche />
       <Lanzador />
       <MenteCompartida />
       <InformeFallos />

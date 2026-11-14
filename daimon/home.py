@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .episodios import Episodios
 from .hechos import Hechos
 from .hippocampus import Hippocampus
 from .ingest import Event, sin_boilerplate
@@ -55,6 +56,7 @@ class Home:
             self.lens.query_prefix, self.lens.doc_prefix = prefixes["query_prefix"], prefixes["doc_prefix"]
         self.hippo = Hippocampus(self.path / "mem.db", self.lens)
         self.hechos = Hechos(self)            # lo que vale hoy y lo que valió (misma base: el olvido es uno)
+        self.episodios = Episodios(self)      # cómo acabó cada tarea (misma base, mismo olvido)
         # Todos los topes que la mente tenía hardcodeados pasan a ser configuración:
         # candidatos (k), tope de recuerdos (max_items, None = sin tope) y vida de la recencia.
         self.thalamus = Thalamus(self.hippo, BM25(self.hippo.events()),
@@ -96,6 +98,7 @@ class Home:
         otro, el sustituido vuelve a valer (`vuelven`): deshacer lo aprendido deja la mente como estaba."""
         cert = self.hippo.forget(event_id)
         cert["vuelven"] = self.hechos.al_olvidar(cert["forgotten"])
+        self.episodios.al_olvidar(cert["forgotten"])   # y si era el recuerdo de una tarea, la tarea no se vuelve a apuntar
         self.reindexa()
         return cert
 

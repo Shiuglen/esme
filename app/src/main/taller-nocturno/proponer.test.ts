@@ -57,6 +57,30 @@ describe('proponerVecina', () => {
     expect(new Set(ps.map((p) => p.huella)).size).toBe(28)
     expect(ps.map((p) => p.huella)).not.toContain(BASE.huella)
   })
+  it('lo que deshiciste no se vuelve a proponer, ni solo ni dentro de otro cambio; otro valor del mismo gen, sí', () => {
+    const libres = todas({})
+    const deshecho = libres.find((p) => 'propio.lineas' in p.cambios)!.cambios
+    const sin = (padre: Cambios) => {
+      const archivo: { huella: string }[] = [BASE], fuera: Cambios[] = [], azar = azarCon(1)
+      for (let i = 0; i < 100; i++) {
+        const p = proponerVecina({ base: GENOMA_BASE, padre: { cambios: padre }, archivo, azar, vetados: [deshecho] })
+        if (!p) break
+        fuera.push(p.cambios); archivo.push(p)
+      }
+      return fuera
+    }
+    const desdeLaBase = sin({})
+    expect(desdeLaBase).toHaveLength(libres.length - 1)
+    expect(desdeLaBase).not.toContainEqual(deshecho)
+    expect(desdeLaBase.some((c) => 'propio.lineas' in c)).toBe(true)
+    // desde otro padre, mover ese gen a ese valor lo llevaría dentro
+    const otro = libres.find((p) => 'propio.pasos' in p.cambios)!.cambios
+    const desdeOtro = sin(otro)
+    expect(desdeOtro.length).toBeGreaterThan(0)
+    expect(desdeOtro).not.toContainEqual({ ...otro, ...deshecho })
+    // y lo que ganó con otra configuración de serie tampoco pasa si lo deshiciste
+    expect(proponerVecina({ base: GENOMA_BASE, padre: { cambios: {} }, archivo: [BASE], azar: azarCon(1), antes: [deshecho], vetados: [deshecho] })?.cambios).not.toEqual(deshecho)
+  })
   it('con la misma semilla propone lo mismo; con otra, otro orden', () => {
     const orden = (semilla: number) => todas({}, semilla).map((p) => p.huella)
     expect(orden(7)).toEqual(orden(7))

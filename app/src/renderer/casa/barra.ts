@@ -5,7 +5,7 @@
 import type { TareaTaller } from '../lib/bridge'
 import { proveedorDe } from '../../main/motores/proveedor-persona'
 import { nombreIA } from '../lib/nombre-ia'
-import { porAplicar } from '../v1/asuntos'
+import { cortadaQueEspera, porAplicar } from '../v1/asuntos'
 import { esConversacion } from '../v1/conversaciones'
 
 export type EstadoFila = 'te-necesita' | 'trabajando' | 'para-revisar' | null
@@ -21,7 +21,7 @@ export const ORDEN_GRUPOS: IdGrupo[] = ['te-necesita', 'trabajando', 'para-revis
 const ultimaVez = (t: TareaTaller): number => Math.max(t.inicio, t.fin ?? 0, t.aplicada?.cuando ?? 0)
 
 export function estadoFila(t: TareaTaller): EstadoFila {
-  if (t.estado === 'esperando' || t.estado === 'error') return 'te-necesita'
+  if (t.estado === 'esperando' || t.estado === 'error' || cortadaQueEspera(t)) return 'te-necesita'
   if (t.estado === 'trabajando' || t.estado === 'preparando') return 'trabajando'
   if (porAplicar(t)) return 'para-revisar'
   return null
