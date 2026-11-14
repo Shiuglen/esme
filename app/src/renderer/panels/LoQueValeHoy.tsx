@@ -9,7 +9,7 @@ import { cn } from '../lib/cn'
 import { Seccion } from '../components/Pagina'
 import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
-import { choquesDe, cuandoDicho, fraseDelNucleo, gruposDeHoy, historiaDe, quienLoDijo, type Choque } from './vale-hoy'
+import { choquesDe, comoAcabo, cuandoDicho, fraseDelNucleo, gruposDeHoy, hastaCuando, historiaDe, quienLoDijo, type Choque } from './vale-hoy'
 
 type Props = {
   datos: Hechos; ahora: number; nombreIA(motor: string): string
@@ -20,6 +20,11 @@ type Props = {
 }
 
 const fecha = cuandoDicho
+/** Quién lo dijo y cuándo; y, si se dijo con fecha, hasta cuándo vale. */
+const origen = (h: Hecho, ahora: number, nombreIA: (m: string) => string) => {
+  const vale = hastaCuando(h.vence, ahora)
+  return `${quienLoDijo(h, nombreIA)}, ${fecha(h.desde, ahora)}${vale ? `; ${vale}` : ''}`
+}
 
 export function PorAclarar({ datos, ahora, nombreIA, onMover }: Omit<Props, 'historia'>) {
   const choques = choquesDe(datos)
@@ -42,7 +47,7 @@ function TarjetaChoque({ c, ahora, nombreIA, onMover }: { c: Choque; ahora: numb
     <div className="grid content-between gap-3 rounded-3 border border-linea bg-fondo/60 p-3.5">
       <div className="grid gap-1.5">
         <p className="m-0 font-display text-[17px] leading-[1.35] text-pretty text-texto">{h.texto}</p>
-        <p className="m-0 text-[12px] text-texto-3">{quienLoDijo(h, nombreIA)}, {fecha(h.desde, ahora)}</p>
+        <p className="m-0 text-[12px] text-texto-3">{origen(h, ahora, nombreIA)}</p>
       </div>
       <Button type="button" size="sm" variant="ghost" disabled={ocupada} onClick={() => void mover(h.n, 'elegir')}
         className="justify-self-start rounded-full bg-s2 text-texto hover:bg-s3">Vale esta</Button>
@@ -123,7 +128,7 @@ function FilaHecho({ h, ahora, nombreIA, onMover, historia }: { h: Hecho } & Omi
           <div className="grid min-w-0 flex-1 gap-0.5">
             {casilla && <span className="text-[12px] text-texto-3">{casilla}</span>}
             <p className="m-0 text-[14.5px] leading-[1.5] text-pretty text-texto">{fijado && <Pin aria-label="Fijado" className="mr-1.5 inline size-3.5 -translate-y-px text-acento" strokeWidth={2} />}{h.texto}</p>
-            <span className="text-[12px] text-texto-3">{quienLoDijo(h, nombreIA)}, {fecha(h.desde, ahora)}</span>
+            <span className="text-[12px] text-texto-3">{origen(h, ahora, nombreIA)}</span>
           </div>
           <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover/fila:opacity-100 focus-within:opacity-100">
             <CollapsibleTrigger asChild>
@@ -142,7 +147,7 @@ function FilaHecho({ h, ahora, nombreIA, onMover, historia }: { h: Hecho } & Omi
                 {antes.map((x) => (
                   <li key={x.n} className="grid gap-0.5">
                     <span className="text-[13.5px] leading-[1.45] text-texto-2">{x.texto}</span>
-                    <span className="text-[11.5px] text-texto-3">{quienLoDijo(x, nombreIA)}; valió hasta {fecha(x.hasta, ahora)}</span>
+                    <span className="text-[11.5px] text-texto-3">{quienLoDijo(x, nombreIA)}; {comoAcabo(x, ahora)}</span>
                   </li>
                 ))}
               </ol>

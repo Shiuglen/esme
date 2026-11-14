@@ -8,7 +8,10 @@ export type Choque = { a: Hecho; b: Hecho; tema: string | null }
 
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0)
 const casilla = (h: Hecho) => h.tema_dicho || h.tema
-const esTuyo = (h: Hecho) => !h.fuente.startsWith('taller:') && (h.fuente === 'tú' || h.fuente === 'user')
+// La mente apunta «mcp» a todo lo que entra sin tarea: lo que escribes en Esme, con tu confianza, y lo que guarda una IA
+// con `remember`, con la de una IA. Como al decidir quién gana (daimon/hechos.py), lo que los separa es la confianza.
+const TU = 1
+const esTuyo = (h: Hecho) => h.fuente === 'tú' || h.fuente === 'user' || (h.fuente === 'mcp' && h.confianza >= TU)
 
 /** Lo que vale hoy, por dónde vale: lo tuyo primero y luego cada proyecto por su nombre. Dentro, lo fijado y después lo
  *  más nuevo. Lo que ya no vale es historia, y lo que choca no va aquí: espera en «por aclarar». */
@@ -44,7 +47,33 @@ export function quienLoDijo(h: Hecho, nombreIA: (motor: string) => string): stri
   const motor = h.motor ?? (h.fuente.startsWith('taller:') ? h.fuente.split(':')[2] : null)
   if (motor) return `Lo aprendió ${nombreIA(motor)} en una tarea${h.veredicto === 'te-lo-quedaste' ? ' que te quedaste' : ''}${veces}`
   if (esTuyo(h)) return `Lo dijiste tú${veces}`
+  if (h.fuente === 'mcp') return `Lo guardó una IA${veces}`
+  if (h.fuente.startsWith('equipo:')) return `Lo dijo alguien de tu equipo${veces}`
   return `De ${h.fuente.split('/').pop() || h.fuente}${veces}`
+}
+
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
+const diaDe = (ms: number) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
+
+/** Hasta cuándo vale lo que se dijo con fecha («tengo examen mañana», #111): `vence` es el final de su último día. Lo de
+ *  esta semana por su día; más lejos, por su fecha. Lo ya pasado no se dice: la mente lo cierra sola al leerlo. */
+export function hastaCuando(vence: string | null | undefined, ahora: number): string | null {
+  const ms = vence ? Date.parse(vence) : NaN
+  if (!Number.isFinite(ms)) return null
+  const dias = Math.round((diaDe(ms) - diaDe(ahora)) / 864e5)
+  if (dias < 0) return null
+  if (dias === 0) return 'vale hasta hoy'
+  if (dias === 1) return 'vale hasta mañana'
+  const d = new Date(ms)
+  if (dias < 7) return `vale hasta el ${DIAS[d.getDay()]}`
+  return `vale hasta el ${d.getDate()} ${MESES[d.getMonth()]}${d.getFullYear() === new Date(ahora).getFullYear() ? '' : ` ${d.getFullYear()}`}`
+}
+
+/** Cómo acabó lo que ya no vale: lo que se dijo con fecha caducó solo en ella; lo demás valió hasta que otro lo sustituyó. */
+export function comoAcabo(h: Hecho, ahora: number): string {
+  const solo = !!h.vence && ms(h.hasta) === ms(h.vence)   // la mente lo cierra justo en su fecha
+  return `${solo ? 'caducó' : 'valió hasta'} ${cuandoDicho(h.hasta, ahora)}`
 }
 
 /** Lo que valió antes en su casilla, de lo más nuevo a lo más viejo, sin el de hoy. `historia` llega del más viejo al más
