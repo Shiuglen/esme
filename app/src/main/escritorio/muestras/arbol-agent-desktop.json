@@ -1,0 +1,31 @@
+{
+  "version": "2.6",
+  "ok": true,
+  "command": "snapshot",
+  "data": {
+    "app": "gtk-demo-login",
+    "window": { "id": "w-4521", "title": "Iniciar sesión" },
+    "snapshot_id": "s8f3k2p9",
+    "ref_count": 5,
+    "complete": true,
+    "tree": {
+      "role": "window",
+      "name": "Iniciar sesión",
+      "bounds": { "x": 340, "y": 200, "width": 600, "height": 400 },
+      "children": [
+        {
+          "role": "group",
+          "name": "Cuenta",
+          "children": [
+            { "ref_id": "@s8f3k2p9:e1", "role": "textfield", "name": "Usuario", "value": "ana", "states": ["focused"], "available_actions": ["SetValue", "Focus"], "bounds": { "x": 400, "y": 260, "width": 480, "height": 32 } },
+            { "ref_id": "@s8f3k2p9:e2", "role": "textfield", "name": "Contraseña", "states": ["secure"], "available_actions": ["SetValue", "Focus"], "bounds": { "x": 400, "y": 310, "width": 480, "height": 32 } },
+            { "ref_id": "@s8f3k2p9:e3", "role": "checkbox", "name": "Recordarme", "states": ["checked"], "available_actions": ["Toggle"], "bounds": { "x": 400, "y": 360, "width": 140, "height": 24 } }
+          ]
+        },
+        { "ref_id": "@s8f3k2p9:e4", "role": "button", "name": "Entrar", "available_actions": ["Click"], "bounds": { "x": 760, "y": 540, "width": 120, "height": 36 } },
+        { "ref_id": "@s8f3k2p9:e5", "role": "button", "description": "Cancelar y cerrar", "states": ["disabled"], "available_actions": ["Click"], "bounds": { "x": 620, "y": 540, "width": 120, "height": 36 } },
+        { "role": "statictext", "value": "¿Olvidaste la contraseña?" }
+      ]
+    }
+  }
+}

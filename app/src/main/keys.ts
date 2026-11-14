@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import type { ProviderId } from './providers'
 
 // además de los proveedores: la clave de Brave (buscar) y las de cada herramienta conectada (mcp:<herramienta>:<variable>);
-// «cuenta» es la sesión de tu cuenta de Esme (el token de refresco del Faro; el de acceso nunca se guarda), y solo cuando
+// «telegram» es el token de tu bot (mensajeria/: nunca en un fichero plano); «cuenta» es la sesión de tu cuenta de Esme (el token de refresco del Faro; el de acceso nunca se guarda), y solo cuando
 // secure(): sin un llavero de verdad la sesión vive en memoria, y la que dejara aquí una versión anterior sale en cuanto se
 // rota (cuenta/cuenta.ts, guardadoDeSesion)
 // las del enchufe universal (enchufe/conexiones.ts, llaveDe): md:<proveedor de models.dev>, local:<servidor>, propia:<la tuya>
-export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | `mcp:${string}` | `md:${string}` | `local:${string}` | `propia:${string}` | `donde:${string}`
+export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | 'telegram' | `mcp:${string}` | `md:${string}` | `local:${string}` | `propia:${string}` | `donde:${string}`
 const file = () => join(app.getPath('userData'), 'keys.json')
 // Un keys.json que no se puede leer no tumba a nadie: se aparta tal cual (keys.json.roto-<fecha>, para no perder nada)
 // y se sigue con el llavero vacío. Antes un JSON roto hacía lanzar a toda lectura de claves, también al arrancar.

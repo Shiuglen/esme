@@ -12,6 +12,7 @@ import type { ModeloCatalogo } from '../catalogo/modelsdev'
 import type { HechoTaller } from '../registro-prueba'
 import type { Tarea } from '../taller/taller'
 import type { Consumo } from '../uso/registro'
+import type { HechoFuera } from '../mensajeria/rastro'
 import { Auditoria, huellaCarpeta, type HechoAuditoria } from './auditoria'
 import { comprobarAntesDeLanzar, comprobarSalida, permisoDeHerramienta, proveedorDeMotor, type Contexto, type Lanzamiento } from './control'
 import { verificarPolitica, type Anclaje } from './firma'
@@ -221,6 +222,13 @@ export class ServicioEmpresa implements Control {
     else if (h.tipo === 'deshacer') this.anotar({ tipo: 'deshacer', tarea: h.tarea })
     // trabajó fuera de tu ordenador (donde/): la clase del sitio y la huella del destino, mezclada con la organización
     else if (h.tipo === 'fuera') this.anotar({ tipo: 'fuera', tarea: h.tarea, donde: h.clase, ...(h.huella ? { huella: huellaCarpeta(h.huella, this.politica.organizacion.id) } : {}) })
+  }
+
+  /** Lo hecho desde un chat (Telegram…): un permiso, una tarea, aplicar, deshacer o parar, con las huellas de quién y dónde. */
+  alFuera(h: HechoFuera): void {
+    if (!this.politica) return
+    this.anotar({ tipo: 'fuera', donde: h.canal, de: h.chat, estado: h.accion, ...(h.autor ? { por: h.autor } : {}), ...(h.tarea ? { tarea: h.tarea } : {}),
+      ...(h.clase ? { clase: h.clase } : {}), ...(typeof h.concedido === 'boolean' ? { concedido: h.concedido } : {}) })
   }
 
   /** Lo que el Taller emite a la ventana: cómo acaba cada tarea (con su recibo) y los permisos. */

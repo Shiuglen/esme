@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Taller, type AbrirSesion, type MotorElegido, type OperacionesCopia, type SesionMotor } from '../taller/taller'
 import type { Consumo } from '../uso/registro'
 import { firmarPolitica, huellaDe } from './firma'
-import { antesDeCrearTarea, fijarControl, permisoDeEmpresa, VetoDeOrganizacion } from './gancho'
+import { antesDeCrearTarea, fijarControl, hechoDeFuera, permisoDeEmpresa, VetoDeOrganizacion } from './gancho'
 import { ServicioEmpresa, rutasDeSistema } from './servicio'
 import { verificar } from './auditoria'
 
@@ -237,5 +237,18 @@ describe('el punto de control en el Taller', () => {
     t.crear({ motor: CLAUDE, carpeta: null, texto: 'x', acceso: 'ediciones' })
     await vi.waitFor(() => expect(respuestas).toEqual(['si']), { timeout: 3000 })
     expect(existsSync(join(dir, 'empresa', 'auditoria'))).toBe(false)
+  })
+})
+
+describe('lo hecho desde un chat (mensajeria/)', () => {
+  it('con organización se anota con las huellas de quién y dónde, en la cadena; sin ella, nada', () => {
+    const s = servicio()
+    fijarControl(s)
+    hechoDeFuera({ t: 1, canal: 'telegram', chat: 'a1b2c3d4e5f6', accion: 'permiso', tarea: 't1' })
+    expect(s.auditoria.leer()).toEqual([])
+    s.cargarPolitica(politica(1))
+    hechoDeFuera({ t: 2, canal: 'telegram', chat: 'a1b2c3d4e5f6', autor: '0f0f0f0f0f0f', accion: 'permiso', tarea: 't1', concedido: true, clase: 'execute' })
+    expect(s.auditoria.leer().at(-1)).toMatchObject({ tipo: 'fuera', donde: 'telegram', de: 'a1b2c3d4e5f6', por: '0f0f0f0f0f0f', estado: 'permiso', tarea: 't1', concedido: true, clase: 'execute', quien: 'ana' })
+    expect(s.auditoria.verificar()).toMatchObject({ ok: true })
   })
 })
