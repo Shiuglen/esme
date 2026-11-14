@@ -93,6 +93,7 @@ import type { ApiInvestigar } from '../../main/investigar/tipos'
 import type { ApiRevision } from '../../main/revision/tipos'
 import type { ApiMedios } from '../../main/medios/tipos'
 import type { DocumentosApi } from '../../main/documentos/tipos'
+import type { ApiNavegador } from '../../main/navegador/tipos'
 import type { PuenteEmpresa } from '../../main/empresa/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
@@ -248,6 +249,8 @@ type ElectronApi = ApiFaro & {
   medios: ApiMedios
   /** Documentos, hojas y diapositivas con su recibo (src/main/documentos). */
   documentos: DocumentosApi
+  /** El navegador de verdad: por referencias, aislado, con permiso y con rastro (src/main/navegador). */
+  navegador: ApiNavegador
   /** Las reglas de tu organización (firmadas) y su registro encadenado (src/main/empresa). */
   empresa: PuenteEmpresa
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
@@ -568,6 +571,19 @@ export const bridge = {
     preferencias: async () => (isElectron() ? window.daimon!.documentos.preferencias() : { enTareas: false }),
     ajustar: async (c: Parameters<DocumentosApi['ajustar']>[0]) => (isElectron() ? window.daimon!.documentos.ajustar(c) : { enTareas: false }),
   } satisfies DocumentosApi,
+  // El navegador de verdad: solo en la app (fuera, nada)
+  navegador: {
+    abrir: async (p: Parameters<ApiNavegador['abrir']>[0]) => (isElectron() ? window.daimon!.navegador.abrir(p) : { ok: false as const, error: 'Solo en la app.' }),
+    foto: async (p?: Parameters<ApiNavegador['foto']>[0]) => (isElectron() ? window.daimon!.navegador.foto(p) : { ok: false as const, error: 'Solo en la app.' }),
+    actuar: async (p: Parameters<ApiNavegador['actuar']>[0]) => (isElectron() ? window.daimon!.navegador.actuar(p) : { ok: false as const, error: 'Solo en la app.' }),
+    comprobar: async (p: Parameters<ApiNavegador['comprobar']>[0]) => (isElectron() ? window.daimon!.navegador.comprobar(p) : { ok: false as const, error: 'Solo en la app.' }),
+    recibo: async (s?: string) => (isElectron() ? window.daimon!.navegador.recibo(s) : null),
+    rastro: async (s?: string) => (isElectron() ? window.daimon!.navegador.rastro(s) : []),
+    sesiones: async () => (isElectron() ? window.daimon!.navegador.sesiones() : []),
+    cerrar: async (s?: string) => (isElectron() ? window.daimon!.navegador.cerrar(s) : { ok: true as const }),
+    preferencias: async () => (isElectron() ? window.daimon!.navegador.preferencias() : { enConversacion: false, enTareas: false, usarMiSesion: false }),
+    ajustar: async (c: Parameters<ApiNavegador['ajustar']>[0]) => (isElectron() ? window.daimon!.navegador.ajustar(c) : { enConversacion: false, enTareas: false, usarMiSesion: false }),
+  } satisfies ApiNavegador,
   // Las reglas de tu organización: fuera de la app no hay ninguna (todo permitido) ni registro
   empresa: {
     estado: async () => (isElectron() ? window.daimon!.empresa.estado() : { organizacion: null, version: null, huella: null, gestionada: false, sePuedeQuitar: true, reglas: [], aviso: null, registro: { entradas: 0, cabeza: null } }),
