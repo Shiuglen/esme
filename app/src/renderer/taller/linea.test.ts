@@ -161,6 +161,12 @@ describe('lo que aprendió la tarea', () => {
     expect(d.at(-1)).toMatchObject({ tipo: 'aprendido', deshecho: true })
     expect(aplicar(l, { tipo: 'olvidado', id: 'ffffffffffffffff' })).toEqual(l)
   })
+  it('si choca con lo que ya sabías, la fila lo guarda: su número en la mente y con cuál choca', () => {
+    const l = plegar([{ tipo: 'aprendido', id: 'a1b2c3d4e5f60718', texto: 'el proyecto usa pnpm', nuevo: true, aclarar: true, hecho: 7, choca: { hecho: 3, texto: 'Uso npm para todo' } }])
+    expect(l[0]).toMatchObject({ tipo: 'aprendido', hecho: 7, choca: { hecho: 3, texto: 'Uso npm para todo' } })
+    // sin choque, la fila no lleva nada de eso
+    expect(plegar([{ tipo: 'aprendido', id: 'a1b2c3d4e5f60718', texto: 'x', nuevo: true, hecho: 8 }])[0]).not.toHaveProperty('choca')
+  })
   it('si el motor no escribió esa línea, su texto se queda como estaba', () => {
     const l = plegar([{ tipo: 'texto', texto: 'Hecho.' }, { tipo: 'aprendido', id: 'a1b2c3d4e5f60718', texto: 'otra cosa distinta', nuevo: true }])
     expect(l[0]).toMatchObject({ tipo: 'texto', texto: 'Hecho.' })
@@ -173,6 +179,10 @@ describe('de qué se acuerda al empezar', () => {
   it('la línea guarda el recuerdo concreto con la herencia, y sin él cuenta cuántos', () => {
     expect(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3, primero }])).toEqual([{ tipo: 'herencia', clave: 'herencia-0', tokens: 90, recuerdos: 3, primero }])
     expect(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3 }])).toEqual([{ tipo: 'herencia', clave: 'herencia-0', tokens: 90, recuerdos: 3 }])
+  })
+  it('y las tareas parecidas que recibió, con cómo acabaron', () => {
+    const parecidas = [{ tarea: 't1', titulo: 'Arreglar el login', desenlace: 'la corregiste', correcciones: ['usa pnpm'] }]
+    expect(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3, primero, parecidas }])[0]).toMatchObject({ tipo: 'herencia', parecidas })
   })
   it('mientras empieza, dice de qué se acuerda, no «le heredé»', () => {
     expect(actividadActual(plegar([{ tipo: 'herencia', tokens: 90, recuerdos: 3, primero }]))).toBe('Me acuerdo: La web usa Next 15.')

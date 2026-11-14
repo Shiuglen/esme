@@ -9,14 +9,15 @@ import { TarjetaDecision, useTeclasDecision } from '../casa/BandejaDecisiones'
 import { enSuHoja, escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Kbd } from '../ui/kbd'
-import { bridge, type TareaTaller } from '../lib/bridge'
+import { bridge, type Hechos, type TareaTaller } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { pruebaFila } from '../casa/barra'
 import { IconoIA } from '../casa/TusIAs'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { pasosDe } from '../paginas/mando'
 import type { ItemLinea } from '../taller/linea'
-import { FilaAprendido } from '../taller/FilaAprendido'
+import { FilaAprendido, type EleccionChoque } from '../taller/FilaAprendido'
+import { choqueDe, parecidasDichas } from './hoja-memoria'
 import { FilaRelevo } from '../taller/FilaRelevo'
 import { FilaRecibo } from '../taller/FilaRecibo'
 import { ChipModelo } from './ChipModelo'
@@ -75,7 +76,7 @@ function SigueCon({ t, ias, onElegir }: { t: TareaTaller; ias: readonly IAPosibl
   )
 }
 
-export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, onConfigurar, acciones, decision, siguiente, onDecidir, onIr, ias = [], onSeguirCon, pelicula = bridge.taller.pelicula }: {
+export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, onCorregir, onTaller, cargar, onEtiquetar, onOlvidar, onConfigurar, acciones, decision, siguiente, onDecidir, onIr, ias = [], onSeguirCon, pelicula = bridge.taller.pelicula, memoria, onMoverHecho, existe }: {
   t: TareaTaller; linea: ItemLinea[] | undefined; ahora: number
   onVolver(): void; onResponder(id: string, opcion: string): void; onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void
   onTaller(id: string): void; cargar(id: string): void; onEtiquetar(id: string, etiquetas: string[]): void
@@ -94,6 +95,10 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   onSeguirCon?(id: string, motor: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
   /** «Cómo lo hizo»: la tarea como una película (main/taller/pelicula.ts). */
   pelicula?: typeof bridge.taller.pelicula
+  /** Tu memoria (los hechos con lo que choca) y cómo decidir un choque: lo que aprendió esta tarea y choca se decide aquí. */
+  memoria?: Hechos | null; onMoverHecho?(n: number, accion: 'elegir' | 'ambos'): Promise<string | null>
+  /** ¿Sigue esa tarea en tu lista? Para abrir las parecidas que recibió la IA. */
+  existe?(id: string): boolean
 }) {
   const [viendo, setViendo] = useState(false)
   const cargarPelicula = useCallback(() => pelicula(t.id), [pelicula, t.id])
@@ -153,9 +158,14 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const puedePasar = !!onSeguirCon && !trabaja && t.estado !== 'esperando' && !t.relevoA
 
   // lo de tu memoria: lo que recordó al empezar y lo que aprendió al acabar (con su Deshacer)
-  const memoria = (b: Bloque, margen: boolean) => b.tipo === 'recuerdo'
-    ? <FilaMeAcuerdo recuerdos={b.recuerdos} primero={b.primero} ahora={ahora} margen={margen} />
-    : b.tipo === 'aprendido' ? <FilaAprendido texto={b.texto} nuevo={b.nuevo} deshecho={b.deshecho} margen={margen} onDeshacer={onOlvidar ? () => onOlvidar(t.id, b.id) : undefined} />
+  // un choque de lo aprendido se decide como en la bandeja: quedarte con uno, o que valen los dos
+  const elegirEnChoque = (b: { hecho?: number; choca?: { hecho: number } }, cual: EleccionChoque) =>
+    cual === 'las-dos' ? onMoverHecho!(b.hecho!, 'ambos') : onMoverHecho!(cual === 'esta' ? b.hecho! : b.choca!.hecho, 'elegir')
+  const notaDeMemoria = (b: Bloque, margen: boolean) => b.tipo === 'recuerdo'
+    ? <FilaMeAcuerdo recuerdos={b.recuerdos} primero={b.primero} ahora={ahora} margen={margen}
+        parecidas={parecidasDichas(b.parecidas, (id) => id !== t.id && !!existe?.(id))} {...(onIr ? { onAbrir: onIr } : {})} />
+    : b.tipo === 'aprendido' ? <FilaAprendido texto={b.texto} nuevo={b.nuevo} deshecho={b.deshecho} margen={margen} onDeshacer={onOlvidar ? () => onOlvidar(t.id, b.id) : undefined}
+        choque={choqueDe(b, memoria ?? null)} {...(onMoverHecho ? { onElegir: (cual: EleccionChoque) => elegirEnChoque(b, cual) } : {})} />
     : null
   const bloque = (b: Bloque) => b.tipo === 'pedido' ? (
     <Message from="user"><MessageContent className="text-[15px] whitespace-pre-wrap">{b.texto}</MessageContent></Message>
@@ -183,7 +193,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   ) : b.tipo === 'escalera' ? (
     <FilaRelevo clase="escalera" texto={b.texto} apagado={escalera?.actual === 'fija'}
       onCambiar={onConfigurar && escalera && (b.accion === 'empezar' || b.accion === 'subir') ? (v) => onConfigurar(t.id, 'escalera', v) : undefined} />
-  ) : b.tipo === 'recuerdo' || b.tipo === 'aprendido' ? memoria(b, false)
+  ) : b.tipo === 'recuerdo' || b.tipo === 'aprendido' ? notaDeMemoria(b, false)
   : <p className="m-0 text-[13px] text-texto-3 italic">{b.texto}</p>
 
   return (
@@ -240,12 +250,12 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
           {filas.map((f) => (
             <div key={f.clave}>
               {f.antes.length + f.despues.length > 0 && (
-                <aside aria-label="De tu memoria" className={MARGEN}>{[...f.antes, ...f.despues].map((b) => <div key={b.clave}>{memoria(b, true)}</div>)}</aside>
+                <aside aria-label="De tu memoria" className={MARGEN}>{[...f.antes, ...f.despues].map((b) => <div key={b.clave}>{notaDeMemoria(b, true)}</div>)}</aside>
               )}
               <div className="grid min-w-0 content-start gap-5">
-                {f.antes.map((b) => <div key={b.clave} className="xl:hidden">{memoria(b, false)}</div>)}
+                {f.antes.map((b) => <div key={b.clave} className="xl:hidden">{notaDeMemoria(b, false)}</div>)}
                 {f.principal && bloque(f.principal)}
-                {f.despues.map((b) => <div key={b.clave} className="xl:hidden">{memoria(b, false)}</div>)}
+                {f.despues.map((b) => <div key={b.clave} className="xl:hidden">{notaDeMemoria(b, false)}</div>)}
               </div>
             </div>
           ))}
