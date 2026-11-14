@@ -158,11 +158,12 @@ export function decisionDe(t: TareaTaller, ias: readonly IAPosible[] = [], fuera
     // estaba en marcha cuando Esme se cerró, se cayó o el ordenador se apagó, y no siguió sola (main/fondo/retomar.ts)
     const c = t.cortada
     const que = c.por === 'apagado' ? 'El ordenador se apagó' : c.por === 'cierre' ? 'Esme se cerró' : 'Esme se cerró de golpe'
-    // a la segunda caída seguida puede ser ella la que tumba a Esme: se mira antes, y retomarla no sale de un ↵ por inercia
-    const mirar = c.por === 'caida' && c.caidas >= MAX_CAIDAS
+    // a la segunda caída con ella en marcha puede ser ella la que tumba a Esme: se mira antes, y retomarla no sale de un ↵
+    // por inercia. Las caídas se suman entre cortes (aunque el último fuera un cierre limpio), como en fondo/retomar.ts
+    const mirar = c.caidas >= MAX_CAIDAS
     const dejar: Accion = { tipo: 'dejar', etiqueta: 'Dejarla parada', principal: false, tecla: NO }
     return { ...base, clave: `${t.id}:corte:${c.cuando}`, desde: c.cuando, clase: 'corte', verbo: 'Se cortó a medias', objeto: null, codigo: false, riesgo: 'pide',
-      explica: mirar ? `${que} ${c.caidas} veces con ella en marcha: puede ser ella. Mírala antes de retomarla.` : `${que} con ella en marcha. Si la retomas, sigue donde iba, con lo que ya había hecho.`,
+      explica: mirar ? `Esme se cerró de golpe ${c.caidas} veces con ella en marcha: puede ser ella. Mírala antes de retomarla.` : `${que} con ella en marcha. Si la retomas, sigue donde iba, con lo que ya había hecho.`,
       acciones: mirar
         ? [{ tipo: 'abrir', etiqueta: 'Mirarla', principal: true, tecla: ENTER }, { tipo: 'retomar', etiqueta: 'Retomar', principal: false, tecla: { key: 'r', ver: 'R' } }, dejar]
         : [{ tipo: 'retomar', etiqueta: 'Retomar', principal: true, tecla: ENTER }, dejar, { tipo: 'abrir', etiqueta: 'Abrir', principal: false, tecla: ABRIR }] }
@@ -220,7 +221,10 @@ export function teclaDe(p: Pulsacion, d: Decision | undefined): Respuesta {
     if (p.enControl) return null
     const a = d.acciones.find((x) => x.tecla?.key === 'Enter' && (!x.tecla.shift || p.shift))
     if (a) return { tipo: 'accion', accion: a }
-    return d.acciones.some((x) => x.tecla?.shift) ? { tipo: 'aviso', texto: 'Es peligrosa: para permitirla, ⇧↵.' } : null
+    if (d.acciones.some((x) => x.tecla?.shift)) return { tipo: 'aviso', texto: 'Es peligrosa: para permitirla, ⇧↵.' }
+    // lo principal pide otra tecla a propósito (mirarla antes de retomarla): ↵ lo recuerda en vez de no hacer nada
+    const otra = d.acciones.find((x) => x.principal && x.tecla)
+    return otra?.tecla ? { tipo: 'aviso', texto: `Para ${otra.etiqueta.toLowerCase()}, pulsa ${otra.tecla.ver}.` } : null
   }
   const a = d.acciones.find((x) => x.tecla?.key === k || (k === 'ArrowRight' && x.tipo === 'abrir'))
   return a ? { tipo: 'accion', accion: a } : null

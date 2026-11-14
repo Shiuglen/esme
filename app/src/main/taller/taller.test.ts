@@ -3379,6 +3379,17 @@ describe('Esme sin ti: lo cortado se retoma donde iba', () => {
     expect((await cargarOtro()).lista()[0].cortada).toBeUndefined()
   })
 
+  it('si su IA ya no está, retomar dice cuál por su proveedor (nunca el programa) y que sigas con otra', async () => {
+    const gm: MotorElegido = { id: 'gemini', nombre: 'Gemini CLI', comando: 'gm', args: [] }
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor: gm, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo()
+    const b = await cargarOtro({ resolverMotor: async () => null })
+    await expect(b.retomar(tarea.id)).rejects.toThrow('La IA «Gemini» ya no está en este ordenador: sigue con otra.')
+    expect(b.lista()[0]).toMatchObject({ estado: 'parada', cortada: { por: 'cierre' } })
+  })
+
   it('dejar parada lo que no se cortó, o lo que ya trabaja otra vez, no cambia nada', async () => {
     const a = crear(colgado().abrir)
     const tarea = a.crear({ motor, carpeta: null, texto: 'x' })

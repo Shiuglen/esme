@@ -259,7 +259,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
     <div className="absolute inset-0">
       <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} {...(fondoLab ? { fondo: fondoLab } : {})} {...(vueltaLab !== undefined ? { vuelta: vueltaLab } : {})} pelicula={peliculaDeMuestra} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={todas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
-        onRetomar={async (id) => { await espera(); if (q.get('corte') === 'falla') return { ok: false, error: 'La IA «Gemini CLI» ya no está disponible.' }; setCortes((c) => ({ ...c, [id]: 'retomada' })); return { ok: true } }}
+        onRetomar={async (id) => { await espera(); if (q.get('corte') === 'falla') return { ok: false, error: 'La IA «Gemini» ya no está en este ordenador: sigue con otra.' }; setCortes((c) => ({ ...c, [id]: 'retomada' })); return { ok: true } }}
         onDejarCorte={async (id) => { await espera(); setCortes((c) => ({ ...c, [id]: 'dejada' })); return { ok: true } }}
         onSeguirCon={async (id, motor) => {
           await espera()
