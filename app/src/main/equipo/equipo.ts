@@ -102,6 +102,7 @@ export function fusionar(tuyo: Recuerdos, delEquipo: Recuerdos | null, nombre: s
     ids: [...tuyo.ids, ...delEquipo.ids.map((i) => `equipo:${i}`)],
     abstained: tuyo.abstained && delEquipo.abstained,
     ...(tuyo.nucleo ? { nucleo: tuyo.nucleo } : {}),
+    ...(tuyo.parecidas ? { parecidas: tuyo.parecidas } : {}),
   }
 }
 
@@ -110,12 +111,13 @@ let caidoHasta = 0
 
 /** Pregunta a tu mente y, si estás en un equipo, también a la suya, sin que un equipo caído te haga esperar. */
 export async function recordarConEquipo(tuya: ClienteCerebro, equipo: Equipo | null, query: string,
-  o: { motor?: string; budget?: number; who?: string; carpeta?: string | null } = {}, ahora = Date.now()): Promise<Recuerdos> {
+  o: { motor?: string; budget?: number; who?: string; carpeta?: string | null; tarea?: string } = {}, ahora = Date.now()): Promise<Recuerdos> {
   if (!equipo || ahora < caidoHasta) return tuya.recordar(query, o)
   const total = o.budget && o.budget > 0 ? o.budget : PRESUPUESTO_POR_DEFECTO
   const suyo = Math.max(200, Math.round(total * PARTE_EQUIPO))
-  // la carpeta es de tu ordenador: al equipo no se le manda (ni le dice nada, ni tiene por qué saber dónde trabajas)
-  const { carpeta: _carpeta, ...paraElEquipo } = o
+  // la carpeta es de tu ordenador: al equipo no se le manda (ni le dice nada, ni tiene por qué saber dónde trabajas).
+  // Tampoco qué tarea pregunta: cómo acabaron tus tareas es tuyo (daimon/episodios.py) y el equipo no las tiene.
+  const { carpeta: _carpeta, tarea: _tarea, ...paraElEquipo } = o
   const [a, b] = await Promise.allSettled([
     tuya.recordar(query, { ...o, budget: total - suyo }),
     equipo.cliente.recordar(query, { ...paraElEquipo, budget: suyo }),

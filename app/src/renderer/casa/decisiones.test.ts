@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
-import { decisionDe, decisionesDe, enControl, escribe, lineaDe, objetoDe, riesgoDe, teclaDe, type Decision, type Pulsacion } from './decisiones'
+import { decisionDe, decisionesDe, enControl, enSuHoja, escribe, lineaDe, objetoDe, riesgoDe, teclaDe, type Decision, type Pulsacion } from './decisiones'
 
 const AHORA = 1_800_000_000_000, MIN = 60_000
 const t = (x: Partial<TareaTaller> & { id: string }): TareaTaller => ({
@@ -91,6 +91,84 @@ describe('decisionDe: lo que te necesita, con sus acciones y sus teclas', () => 
     expect(decisionDe(t({ id: 'a', estado: 'error', error: 'x', relevoA: 'b' }))).toBeNull()
     expect(decisionDe(t({ id: 'a', estado: 'trabajando' }))).toBeNull()
     expect(decisionDe(t({ id: 'a', estado: 'lista' }))).toBeNull()
+  })
+})
+
+describe('lo que se cortó a medias también se decide', () => {
+  const CORTE = AHORA - 5 * MIN
+  const cortada = (por: 'cierre' | 'apagado' | 'caida' = 'cierre', caidas = 0, x: Partial<TareaTaller> = {}) =>
+    t({ id: 'c', estado: 'parada', fin: CORTE, cortada: { cuando: CORTE, por, caidas }, ...x })
+  it('Retomar con ↵ (la principal), Dejarla parada con N y Abrir con O', () => {
+    const d = decisionDe(cortada())!
+    expect(d).toMatchObject({ clase: 'corte', tarea: 'c', verbo: 'Se cortó a medias', objeto: null, codigo: false, riesgo: 'pide', desde: CORTE, clave: `c:corte:${CORTE}` })
+    expect(d.acciones.map((a) => [a.tipo, a.etiqueta, a.principal, a.tecla?.ver])).toEqual([['retomar', 'Retomar', true, '↵'], ['dejar', 'Dejarla parada', false, 'N'], ['abrir', 'Abrir', false, 'O']])
+  })
+  it('dice por qué se cortó y qué pasa si la retomas', () => {
+    expect(decisionDe(cortada('cierre'))!.explica).toBe('Esme se cerró con ella en marcha. Si la retomas, sigue donde iba, con lo que ya había hecho.')
+    expect(decisionDe(cortada('apagado'))!.explica).toBe('El ordenador se apagó con ella en marcha. Si la retomas, sigue donde iba, con lo que ya había hecho.')
+    expect(decisionDe(cortada('caida', 1))!.explica).toBe('Esme se cerró de golpe con ella en marcha. Si la retomas, sigue donde iba, con lo que ya había hecho.')
+  })
+  it('tras dos caídas seguidas con ella en marcha, primero se mira: ↵ la abre y Retomar pide su tecla (R)', () => {
+    const d = decisionDe(cortada('caida', 2))!
+    expect(d.explica).toBe('Esme se cerró de golpe 2 veces con ella en marcha: puede ser ella. Mírala antes de retomarla.')
+    expect(d.acciones.map((a) => [a.tipo, a.etiqueta, a.principal, a.tecla?.ver])).toEqual([['abrir', 'Mirarla', true, '↵'], ['retomar', 'Retomar', false, 'R'], ['dejar', 'Dejarla parada', false, 'N']])
+    expect(teclaDe(pulsa('Enter'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'abrir' } })
+    expect(teclaDe(pulsa('r'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'retomar' } })
+  })
+  it('las caídas se suman entre cortes: aunque el último fuera un cierre limpio, dos caídas piden mirarla (igual que fondo/retomar.ts)', () => {
+    const d = decisionDe(cortada('cierre', 2))!
+    expect(d.explica).toBe('Esme se cerró de golpe 2 veces con ella en marcha: puede ser ella. Mírala antes de retomarla.')
+    expect(d.acciones[0]).toMatchObject({ tipo: 'abrir', principal: true })
+    expect(decisionDe(cortada('apagado', 1))!.acciones[0]).toMatchObject({ tipo: 'retomar', principal: true })
+  })
+  it('las teclas: ↵ retoma y N la deja parada', () => {
+    const d = decisionDe(cortada())!
+    expect(teclaDe(pulsa('Enter'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'retomar' } })
+    expect(teclaDe(pulsa('n'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'dejar' } })
+    expect(teclaDe(pulsa('o'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'abrir' } })
+  })
+  it('lo que paraste tú, lo que ya siguió otra IA, lo que ya volvió a trabajar y las revisiones internas no se deciden', () => {
+    expect(decisionDe(t({ id: 'p', estado: 'parada' }))).toBeNull()
+    expect(decisionDe(cortada('cierre', 0, { relevoA: 'otra' }))).toBeNull()
+    expect(decisionDe(cortada('cierre', 0, { estado: 'trabajando' }))).toBeNull()
+    expect(decisionDe(cortada('cierre', 0, { arena: 'consejo:x' }))).toBeNull()
+    // la que iba junto a otras IAs sí te espera: decides tú si sigue
+    expect(decisionDe(cortada('cierre', 0, { arena: 'futuros-1' }))).toMatchObject({ clase: 'corte' })
+  })
+  it('en la bandeja va detrás de los permisos y de los fallos; y en una línea, «se cortó a medias»', () => {
+    const b = decisionesDe([cortada(), t({ id: 'e', estado: 'error', error: 'boom', fin: AHORA - MIN }), t({ id: 'p', estado: 'esperando', permiso: permiso('`npm test`'), actividadMs: AHORA - MIN })], [], AHORA)
+    expect(b.map((d) => d.tarea)).toEqual(['p', 'e', 'c'])
+    expect(lineaDe(b[2])).toBe('se cortó a medias')
+  })
+  it('un corte nuevo de la misma tarea es otra decisión', () => {
+    expect(decisionDe(cortada())!.clave).not.toBe(decisionDe(cortada('cierre', 0, { cortada: { cuando: CORTE + 1, por: 'cierre', caidas: 0 } }))!.clave)
+  })
+})
+
+describe('enSuHoja: en su hoja ya la estás mirando, así que «abrir» sobra', () => {
+  const ver = (d: Decision) => d.acciones.map((a) => [a.tipo, a.etiqueta, a.principal, a.tecla?.ver])
+  it('lo que pedía mirarla antes de retomarla: Retomar pasa a ser la principal y sigue pidiendo su R', () => {
+    const d = enSuHoja(decisionDe(t({ id: 'c', estado: 'parada', fin: AHORA, cortada: { cuando: AHORA, por: 'caida', caidas: 2 } }))!)
+    expect(ver(d)).toEqual([['retomar', 'Retomar', true, 'R'], ['dejar', 'Dejarla parada', false, 'N']])
+    expect(teclaDe(pulsa('Enter'), d)).toEqual({ tipo: 'aviso', texto: 'Para retomar, pulsa R.' })
+    expect(teclaDe(pulsa('r'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'retomar' } })
+  })
+  it('lo demás se queda igual, sin su «O abrir»', () => {
+    const corte = enSuHoja(decisionDe(t({ id: 'c', estado: 'parada', fin: AHORA, cortada: { cuando: AHORA, por: 'cierre', caidas: 0 } }))!)
+    expect(ver(corte)).toEqual([['retomar', 'Retomar', true, '↵'], ['dejar', 'Dejarla parada', false, 'N']])
+    const p = decisionDe(t({ id: 'p', estado: 'esperando', permiso: permiso('`npm test`') }))!
+    expect(ver(enSuHoja(p))).toEqual(ver(p).filter(([tipo]) => tipo !== 'abrir'))
+    expect(teclaDe(pulsa('o'), enSuHoja(p))).toBeNull()
+  })
+  it('lo que solo se abría se queda sin botones: en la hoja se contesta escribiendo', () => {
+    expect(enSuHoja(decisionDe(t({ id: 'e', estado: 'esperando' }))!).acciones).toEqual([])
+    expect(enSuHoja(decisionDe(t({ id: 'f', estado: 'error', error: 'boom' }))!).acciones).toEqual([])
+  })
+  it('no toca la decisión de la bandeja', () => {
+    const d = decisionDe(t({ id: 'c', estado: 'parada', fin: AHORA, cortada: { cuando: AHORA, por: 'caida', caidas: 2 } }))!
+    const antes = JSON.stringify(d)
+    enSuHoja(d)
+    expect(JSON.stringify(d)).toBe(antes)
   })
 })
 

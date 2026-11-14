@@ -35,6 +35,9 @@ contextBridge.exposeInMainWorld('daimon', {
     hechoHistoria: (n: number) => ipcRenderer.invoke('mente:hechos:historia', n),
     hechosEn: (cuando: string, o?: unknown) => ipcRenderer.invoke('mente:hechos:en', cuando, o),
     hechoMover: (n: number, accion: string) => ipcRenderer.invoke('mente:hechos:mover', n, accion),
+    // Los episodios (daimon/episodios.py): cómo acabó cada tarea, y las parecidas a lo que vas a pedir.
+    episodios: (o?: unknown) => ipcRenderer.invoke('mente:episodios', o),
+    parecidas: (texto: string, o?: unknown) => ipcRenderer.invoke('mente:episodios:parecidas', texto, o),
     feedback: (ids: string[], useful: boolean, query: string) => ipcRenderer.invoke('mente:feedback', ids, useful, query),
     olvidar: (id: string) => ipcRenderer.invoke('mente:olvidar', id),
     ingerir: (paths: string[]) => ipcRenderer.invoke('mente:ingerir', paths),
@@ -80,6 +83,12 @@ contextBridge.exposeInMainWorld('daimon', {
     estado: () => ipcRenderer.invoke('fondo:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('fondo:ajustar', c),
     onCambio: (fn: (e: unknown) => void) => on('fondo:estado', (e) => fn(e)),
   },
+  // Mejorarse de noche (src/main/taller-nocturno): prueba un cambio en sí misma con una IA gratis o local y lo deshaces
+  noche: {
+    estado: () => ipcRenderer.invoke('noche:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('noche:ajustar', c),
+    deshacer: () => ipcRenderer.invoke('noche:deshacer'), ahora: () => ipcRenderer.invoke('noche:ahora'), parar: () => ipcRenderer.invoke('noche:parar'),
+    onCambio: (fn: (e: unknown) => void) => on('noche:estado', (e) => fn(e)), onAviso: (fn: (a: unknown) => void) => on('noche:aviso', (a) => fn(a)),
+  },
   // Investigar comprobado (src/main/investigar): cada cita, buscada letra a letra en su fuente; se puede volver a mirar
   investigar: {
     empezar: (p: unknown) => ipcRenderer.invoke('investigar:empezar', p), estado: (id: string) => ipcRenderer.invoke('investigar:estado', id),
@@ -101,12 +110,28 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
     onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
   },
+  // Las reglas de tu organización, firmadas, y su registro encadenado (src/main/empresa)
+  empresa: {
+    estado: () => ipcRenderer.invoke('empresa:estado'), cargarPolitica: (texto: string, huella?: string) => ipcRenderer.invoke('empresa:cargarPolitica', texto, huella),
+    quitar: () => ipcRenderer.invoke('empresa:quitar'), gasto: () => ipcRenderer.invoke('empresa:gasto'),
+    auditoria: (o?: { desde?: number; hasta?: number }) => ipcRenderer.invoke('empresa:auditoria', o ?? {}),
+    verificarAuditoria: () => ipcRenderer.invoke('empresa:verificarAuditoria'),
+    exportar: (formato: 'jsonl' | 'csv', ruta?: string) => ipcRenderer.invoke('empresa:exportar', formato, ruta),
+  },
   // Documentos, hojas y diapositivas (src/main/documentos): cada entrega vuelta a abrir y con su recibo
   documentos: {
     crear: (p: unknown) => ipcRenderer.invoke('documentos:crear', p), leer: (ruta: string) => ipcRenderer.invoke('documentos:leer', ruta),
     comprobar: (ruta: string, esperado?: unknown) => ipcRenderer.invoke('documentos:comprobar', ruta, esperado),
     libreoffice: () => ipcRenderer.invoke('documentos:libreoffice'),
     preferencias: () => ipcRenderer.invoke('documentos:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('documentos:ajustar', c),
+  },
+  // El navegador de verdad (src/main/navegador): por referencias, aislado, con permiso y con rastro comprobable
+  navegador: {
+    abrir: (p: unknown) => ipcRenderer.invoke('navegador:abrir', p), foto: (p?: unknown) => ipcRenderer.invoke('navegador:foto', p),
+    actuar: (p: unknown) => ipcRenderer.invoke('navegador:actuar', p), comprobar: (p: unknown) => ipcRenderer.invoke('navegador:comprobar', p),
+    recibo: (s?: string) => ipcRenderer.invoke('navegador:recibo', s), rastro: (s?: string) => ipcRenderer.invoke('navegador:rastro', s),
+    sesiones: () => ipcRenderer.invoke('navegador:sesiones'), cerrar: (s?: string) => ipcRenderer.invoke('navegador:cerrar', s),
+    preferencias: () => ipcRenderer.invoke('navegador:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('navegador:ajustar', c),
   },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
@@ -259,7 +284,7 @@ contextBridge.exposeInMainWorld('daimon', {
     eventos: (id: string) => ipcRenderer.invoke('taller:eventos', id), crear: (p: unknown) => ipcRenderer.invoke('taller:crear', p),
     etiquetar: (id: string, etiquetas: string[]) => ipcRenderer.invoke('taller:etiquetar', id, etiquetas),
     olvidarAprendido: (id: string, memoria: string) => ipcRenderer.invoke('taller:olvidarAprendido', id, memoria),
-    seguir: (id: string, texto: string) => ipcRenderer.invoke('taller:seguir', id, texto), retomar: (id: string) => ipcRenderer.invoke('taller:retomar', id), corregir: (id: string, texto: string) => ipcRenderer.invoke('taller:corregir', id, texto),
+    seguir: (id: string, texto: string) => ipcRenderer.invoke('taller:seguir', id, texto), retomar: (id: string) => ipcRenderer.invoke('taller:retomar', id), dejarCorte: (id: string) => ipcRenderer.invoke('taller:dejar-corte', id), corregir: (id: string, texto: string) => ipcRenderer.invoke('taller:corregir', id, texto),
     relevarA: (id: string, motor: string, modelo?: string | null) => ipcRenderer.invoke('taller:relevarA', id, motor, modelo ?? null), responder: (id: string, opcion: string) => ipcRenderer.invoke('taller:responder', id, opcion),
     parlamentar: (p: unknown) => ipcRenderer.invoke('taller:parlamentar', p),
     configurar: (id: string, opcion: string, valor: string) => ipcRenderer.invoke('taller:configurar', id, opcion, valor),
