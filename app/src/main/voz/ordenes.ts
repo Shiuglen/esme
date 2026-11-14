@@ -39,11 +39,12 @@ export const esNo = (texto: string): boolean => new RegExp(`^${NO}${COLA}$`).tes
 
 // Verbos de trabajo al principio: «arregla…», «escríbeme…», «¿puedes crear…?»
 const TRABAJO = /^(?:(?:oye|esme|vale|bueno) )*(?:(?:puedes|podrias|quiero que|necesito que|me) )?(?:arregl|corrig|crea|escrib|program|implement|anad|cambi|refactoriz|migr|genera|prepar|mont|construy|document|traduc|actualiz|revis|investig|analiz|redact|optimiz|configur|instal|elimin|borr|renombr|despleg|compil|haz(?:me)? (?:un|una|el|la|que))/
-const PREGUNTA = /^(?:que|como|cuando|cuanto|cuanta|cuantos|cuantas|donde|quien|por que|cual|sabes|tienes|hay|es|son|estas)\b/
+// una pregunta se contesta aquí, salvo que sea un favor con forma de pregunta («¿puedes crear…?»)
+const FAVOR = /^(?:(?:oye|esme|vale|bueno) )*(?:me )?(?:puedes|podrias)\b/
 
 /** ¿Parece trabajo para una tarea (y no una pregunta de las que se contestan en dos frases)? */
 export function pareceTarea(texto: string): boolean {
   const n = normalizar(texto)
-  if (PREGUNTA.test(n) || n.split(' ').length < 5) return false
+  if ((/[¿?]/.test(texto) && !FAVOR.test(n)) || n.split(' ').length < 5) return false
   return TRABAJO.test(n)
 }

@@ -48,6 +48,7 @@ describe('¿parece una tarea?', () => {
   it('una pregunta o algo corto se contesta aquí', () => {
     expect(pareceTarea('¿Qué tiempo hace mañana en Madrid?')).toBe(false)
     expect(pareceTarea('¿Cómo se arregla un fallo de memoria en Node?')).toBe(false)
+    expect(pareceTarea('¿Revisaste el informe de ayer por la tarde?')).toBe(false)
     expect(pareceTarea('Arregla eso')).toBe(false)
     expect(pareceTarea('Cuéntame un chiste sobre programadores y gatos')).toBe(false)
   })
