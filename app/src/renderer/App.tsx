@@ -1,7 +1,7 @@
 // esme — La Ventana (docs/superpowers/specs/2026-10-12-la-ventana.md): la ventana entera es tu mente, una sola red viva de
 // fondo. Encima, la portada (el cartucho y la pregunta) y la leyenda, que es la navegación. Cada lugar es una hoja que nace
 // desde su sitio en la leyenda y se pliega al cerrarla; se monta una vez y queda viva (conversación y terminales siguen).
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Toaster, toast } from 'sonner'
 import { faro } from './lib/faro'
 import { AnimatedToastStack, type AnimatedToast } from './ui/motion/animated-toast-stack'
@@ -11,40 +11,31 @@ import { nombreDeCarpeta, useCarpetaDeTrabajo } from './lib/carpeta-de-trabajo'
 import { cn } from './lib/cn'
 import { FirmaMente } from './marca/SelloVista'
 import { firmaDe } from './marca/sello'
-import { RedNeuronal, type Hueco, type Recordado, type RedHandle } from './memoria/RedNeuronal'
-import { Ajustes } from './paginas/Ajustes'
+import type { Hueco, Recordado, RedHandle } from './memoria/RedNeuronal'
 import { AvisoFallos } from './paginas/InformeFallos'
 import type { EstiloId, Gustos } from './tinta/estilo-propio'
 import { deshacer, historialDe, rehacer, vestir, type Historial } from './tinta/historial'
 import { PIEL_BASE, validarPiel, type Piel } from './tinta/piel'
 import { vestirApp } from './tinta/vestir'
-import { Portada, type EventoMente } from './paginas/PortadaVista'
-import { Mando } from './paginas/MandoVista'
+import type { EventoMente } from './paginas/PortadaVista'
 import { panoramaDe } from './paginas/panorama'
 import { notaTaller } from './paginas/portada'
-import { Tienda } from './paginas/TiendaVista'
-import { Taller } from './paginas/Taller'
 import { avisosDe } from './taller/avisos'
 import { archivable } from './taller/vista'
 import { useTaller } from './taller/useTaller'
 import { HojasVivas } from './shell/HojasVivas'
 import type { TareaTaller } from './lib/bridge'
-import { Uso } from './paginas/Uso'
-import { ChatPanel } from './panels/ChatPanel'
-import { MemoryPanel } from './panels/MemoryPanel'
 import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
-import { FondoVivo, useHalos } from './shell/FondoVivo'
+import { useHalos } from './shell/usar-halos'
 import { OficioApp } from './v1/OficioApp'
 import type { PlanDeCaja } from './v1/Conversar'
 import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan, preciosDeNiveles, type PreciosDeNiveles } from './v1/plan-en-vivo'
 import type { EleccionEsfuerzo } from '../main/esfuerzo/niveles'
 import { FUTUROS_MAXIMO, type Esfuerzo } from '../main/taller/esfuerzo'
 import { PuertaCuenta } from './shell/PuertaCuenta'
-import { LienzoDeOficio } from './v1/lienzo/LienzoDeOficio'
 import { abrirLienzo, textoDeLienzo, textoDeRechazadas } from './v1/lienzo/almacen'
 import { aplicar as aplicarLienzo, type Intencion } from './v1/lienzo/modelo'
-import { Proyectos } from './proyectos/Proyectos'
 import { AvisosProyectos } from './proyectos/AvisosProyectos'
 import { proyectos as apiProyectos } from './proyectos/api'
 import { useAvisosProyectos } from './proyectos/usar-proyecto'
@@ -71,6 +62,29 @@ import { cifra } from './lib/cifras'
 import { MENTE } from './lib/estado-mente'
 import { useLaboratorio } from './v1/funciones-lab'
 import { useAvisosDeNoche } from './paginas/DeNoche'
+
+// Lo que no hace falta para pintar Inicio viaja en su propio trozo y se carga al abrirlo: las páginas de Oficio y todo lo
+// que solo monta la interfaz clásica (la red de la memoria, el fondo con shaders, la portada). Antes iba todo en el
+// trozo de entrada. `arranque.test.ts` vigila que nadie lo vuelva a importar de golpe, y `scripts/reposo.mjs` lo mide.
+const PAGINAS = {
+  Ajustes: () => import('./paginas/Ajustes').then((m) => ({ default: m.Ajustes })),
+  Tienda: () => import('./paginas/TiendaVista').then((m) => ({ default: m.Tienda })),
+  Taller: () => import('./paginas/Taller').then((m) => ({ default: m.Taller })),
+  Proyectos: () => import('./proyectos/Proyectos').then((m) => ({ default: m.Proyectos })),
+  MemoryPanel: () => import('./panels/MemoryPanel').then((m) => ({ default: m.MemoryPanel })),
+  LienzoDeOficio: () => import('./v1/lienzo/LienzoDeOficio').then((m) => ({ default: m.LienzoDeOficio })),
+}
+const Ajustes = lazy(PAGINAS.Ajustes), Tienda = lazy(PAGINAS.Tienda), Taller = lazy(PAGINAS.Taller), Proyectos = lazy(PAGINAS.Proyectos)
+const MemoryPanel = lazy(PAGINAS.MemoryPanel), LienzoDeOficio = lazy(PAGINAS.LienzoDeOficio)
+const Uso = lazy(() => import('./paginas/Uso').then((m) => ({ default: m.Uso })))
+const ChatPanel = lazy(() => import('./panels/ChatPanel').then((m) => ({ default: m.ChatPanel })))
+const RedNeuronal = lazy(() => import('./memoria/RedNeuronal').then((m) => ({ default: m.RedNeuronal })))
+const FondoVivo = lazy(() => import('./shell/FondoVivo').then((m) => ({ default: m.FondoVivo })))
+const Mando = lazy(() => import('./paginas/MandoVista').then((m) => ({ default: m.Mando })))
+const Portada = lazy(() => import('./paginas/PortadaVista').then((m) => ({ default: m.Portada })))
+/** Las páginas de Oficio se piden en cuanto el puntero entra en la navegación: al pulsar ya están, sin un fotograma en blanco. */
+let pedidas = false
+const pedirPaginas = () => { if (pedidas) return; pedidas = true; for (const pedir of Object.values(PAGINAS)) void pedir().catch(() => { pedidas = false }) }
 
 const cargar = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`esme:${k}`); return v === null ? d : (JSON.parse(v) as T) } catch { return d } }
 const guardar = (k: string, v: unknown) => { try { localStorage.setItem(`esme:${k}`, JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
@@ -403,6 +417,10 @@ export function App() {
   }, [carpetaTrabajo])
 
   useHalos()
+  useEffect(() => {
+    const f = (e: PointerEvent) => { if ((e.target as Element | null)?.closest?.('nav')) { pedirPaginas(); removeEventListener('pointerover', f) } }
+    addEventListener('pointerover', f, { passive: true }); return () => removeEventListener('pointerover', f)
+  }, [])
   useEffect(() => encenderLuz(), [])
   // el sonido de la piel: el modo, y un clic suave al pulsar cualquier botón (solo con «También al pulsar»)
   useEffect(() => { ponerModoSonido(piel.piezas.sonido) }, [piel.piezas.sonido])
@@ -426,7 +444,8 @@ export function App() {
   irAtajo.current = interfaz === 'oficio' ? irEnOficio : ir
   // irA: a dónde lleva un «ve a Ajustes» de dentro de la página. En la interfaz clásica, la leyenda; en Oficio, su sección
   // (la leyenda clásica no se ve allí, y el botón no hacía nada)
-  const pagina = (id: SeccionId, irA: (id: SeccionId, origen?: Origen) => void = ir) => {
+  const pagina = (id: SeccionId, irA: (id: SeccionId, origen?: Origen) => void = ir) => id === 'inicio' ? null : <Suspense fallback={null}>{paginaDe(id, irA)}</Suspense>
+  const paginaDe = (id: SeccionId, irA: (id: SeccionId, origen?: Origen) => void) => {
     switch (id) {
       case 'inicio': return null
       case 'conversacion': return (
@@ -444,7 +463,7 @@ export function App() {
   }
   // Proyectos: sus hilos son tareas del Taller; abrir una la lleva al Taller (en Oficio, a su documento)
   const proyectosDe = (abrir: (tarea: string) => void) => (
-    <div className="h-full overflow-y-auto"><Proyectos onTaller={abrir} elegirCarpeta={() => bridge.taller.carpeta()} motores={tl.motores} abrir={proyectoPedido} /></div>)
+    <div className="h-full overflow-y-auto"><Suspense fallback={null}><Proyectos onTaller={abrir} elegirCarpeta={() => bridge.taller.carpeta()} motores={tl.motores} abrir={proyectoPedido} /></Suspense></div>)
 
   // Dónde va cada hoja, qué tapa de tu mente (para que la cámara la encuadre en el resto) y cuánto se atenúa la mente
   // (el sitio libre depende de cómo navega la piel: leyenda, riel o muelle — shell/marcos.ts)
@@ -494,8 +513,8 @@ export function App() {
           onQuedarseCon={async (arena, id) => { const r = await bridge.taller.quedarseCon(arena, id); if (r.ok) toast.success(r.aplicada ? `Aplicada a tu carpeta (${r.ficheros} ${r.ficheros === 1 ? 'fichero' : 'ficheros'}); ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.` : `Te quedaste con esta; ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.`); return r.ok ? { ok: true } : r }}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
             onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} onAbrir={ir && ((id) => { setProyectoPedido((x) => ({ id, n: (x?.n ?? 0) + 1 })); ir() })} /> } : undefined}
-          vista={({ vista }) => vista === 'esme.memoria' ? <MemoryPanel brain={brain} estado={estadoMente} focusId={enfocado} onFocus={(i) => redRef.current?.enfocar(i)} onChanged={refrescar} comoPagina /> : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)
-            : vista === 'esme.lienzo' ? <LienzoDeOficio plantilla={plantilla.id} tareas={tl.tareas} onLanzar={encargarDesdePaleta} onAbrirTarea={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} />
+          vista={({ vista }) => vista === 'esme.memoria' ? <Suspense fallback={null}><MemoryPanel brain={brain} estado={estadoMente} focusId={enfocado} onFocus={(i) => redRef.current?.enfocar(i)} onChanged={refrescar} comoPagina /></Suspense> : vista === 'esme.tienda' ? pagina('tienda', irEnOficio) : vista === 'esme.ajustes' ? pagina('ajustes', irEnOficio)
+            : vista === 'esme.lienzo' ? <Suspense fallback={null}><LienzoDeOficio plantilla={plantilla.id} tareas={tl.tareas} onLanzar={encargarDesdePaleta} onAbrirTarea={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} /></Suspense>
             : vista === 'esme.proyectos' ? proyectosDe((id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))) : pagina('taller', irEnOficio)} />
       </div>
       <Paleta abierta={paleta} onCerrar={() => setPaleta(false)} onIr={irEnOficio} lugares={lugaresOficio} onPreguntar={preguntar}
@@ -517,7 +536,7 @@ export function App() {
     <MovimientoPiel value={movimientoPiel}>
     {/* con el movimiento en «nada», Motion tampoco anima (lo de JavaScript no lo para el CSS) */}
     <MotionConfig reducedMotion={piel.movimiento === 'nada' ? 'always' : 'user'}>
-    <FondoVivo tema={tema} estado={estadoEsme} fondo={piel.fondo} clave={JSON.stringify(piel.color)} />
+    <Suspense fallback={null}><FondoVivo tema={tema} estado={estadoEsme} fondo={piel.fondo} clave={JSON.stringify(piel.color)} /></Suspense>
     <Escena id={piel.escena} atenuada={seccion !== 'inicio'} clave={`${tema}${JSON.stringify(piel.color)}`} />
     <AlPulsar pieza={piel.piezas.pulsar}>
     <div className="relative z-10 grid h-full grid-rows-[48px_minmax(0,1fr)]">
@@ -529,9 +548,10 @@ export function App() {
         {/* con el paisaje de fondo, la red solo se ve en Memoria: ahí es la protagonista; en el resto taparía el mundo */}
         <div className={cn('absolute inset-0 transition-opacity duration-500', tapada && 'opacity-40', piel.portada === 'mando' && seccion === 'inicio' && 'opacity-0',
           piel.fondo === 'paisaje' && seccion !== 'memoria' && 'pointer-events-none opacity-0')}>
-          <RedNeuronal ref={redRef} atlas={atlas} tema={tema} recordados={recordados} onPick={(id) => { setEnfocado(id); if (seccion !== 'memoria') ir('memoria') }}
-            adornos={seccion === 'memoria'} hueco={hueco} />
+          <Suspense fallback={null}><RedNeuronal ref={redRef} atlas={atlas} tema={tema} recordados={recordados} onPick={(id) => { setEnfocado(id); if (seccion !== 'memoria') ir('memoria') }}
+            adornos={seccion === 'memoria'} hueco={hueco} /></Suspense>
         </div>
+        <Suspense fallback={null}>
         {piel.portada === 'mando' ? (
           <Mando presencia={piel.presencia} sitio={marco.portada} visible={seccion === 'inicio'} conectado={estadoMente === 'viva'} estadoMente={estadoMente} recuerdos={recuerdos} atlas={atlas} tareas={tl.tareas}
             memoria={memoria} onMemoria={setMemoria} onPreguntar={preguntar} onOir={oir} vivo={vivo} turnoVoz={turnoVoz}
@@ -539,6 +559,7 @@ export function App() {
         ) : <Portada sitio={marco.portada} visible={seccion === 'inicio'} conectado={estadoMente === 'viva'} estadoMente={estadoMente} recuerdos={recuerdos} atlas={atlas} eventos={eventos}
           memoria={memoria} onMemoria={setMemoria} onPreguntar={preguntar}
           tareas={tl.tareas} onIr={(d) => (d.lugar === 'taller' ? verTarea(d.id) : ir('memoria'))} />}
+        </Suspense>
         {[...SECCIONES, AJUSTES].filter(({ id }) => id !== 'inicio' && visitadas.has(id)).map(({ id }) => (
           <Hoja key={id} abierta={seccion === id} origen={origenes[id] ?? { x: 40, y: innerHeight - 40 }} etiqueta={nombreDe(id)} className={HOJA[id] ?? grande} sitio={sitioDe(id)}>
             {pagina(id)}

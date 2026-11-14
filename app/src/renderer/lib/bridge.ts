@@ -51,6 +51,7 @@ export type NivelVisto = { id: EleccionEsfuerzo; nombre: string; frase: string; 
 export type { Historial }
 import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { EstadoFondo } from '../../main/fondo/servicio'
+import type { ApiCapacidades } from '../../main/capacidades/tipos'
 import type { PreferenciasFondo } from '../../main/fondo/preferencias'
 import type { EstadoNoche } from '../../main/taller-nocturno/servicio'
 import type { AvisoNoche, PreferenciasNoche } from '../../main/taller-nocturno/preferencias'
@@ -89,6 +90,9 @@ import type { Consumo, Presupuesto, RegistroUso } from '../../main/uso/registro'
 import type { UsoExterno as UsoExternoMain } from '../../main/uso/externo'
 import type { EstadoUso as EstadoUsoMain, ProveedorResumen as ProveedorResumenMain } from '../../main/uso/estado'
 import type { ApiInvestigar } from '../../main/investigar/tipos'
+import type { ApiRevision } from '../../main/revision/tipos'
+import type { ApiMedios } from '../../main/medios/tipos'
+import type { DocumentosApi } from '../../main/documentos/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
 export type SkillInstalada = { id: string; nombre: string; agentes: string[]; enlaces: { ruta: string; estado: 'ok' | 'roto' | 'falta' }[] }
@@ -231,9 +235,14 @@ type ElectronApi = ApiFaro & {
     busqueda(): Promise<{ brave: boolean; searxng: string }>; ponerBusqueda(o: { brave?: string; searxng?: string }): Promise<ResultadoTaller>
   }
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
+  capacidades: ApiCapacidades
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
   noche: ApiNoche
   investigar: ApiInvestigar
+  revision: ApiRevision
+  medios: ApiMedios
+  /** Documentos, hojas y diapositivas con su recibo (src/main/documentos). */
+  documentos: DocumentosApi
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
   puerta: ApiPuerta
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
@@ -522,6 +531,33 @@ export const bridge = {
     onProgreso: (fn: Parameters<ApiInvestigar['onProgreso']>[0]) => (isElectron() ? window.daimon!.investigar.onProgreso(fn) : () => {}),
     onFin: (fn: Parameters<ApiInvestigar['onFin']>[0]) => (isElectron() ? window.daimon!.investigar.onFin(fn) : () => {}),
   } satisfies ApiInvestigar,
+  // Revisión con prueba: las pruebas en la base y en la cabeza, y cada hallazgo en una línea que existe
+  revision: {
+    empezar: async (e: Parameters<ApiRevision['empezar']>[0], o?: Parameters<ApiRevision['empezar']>[1]) => (isElectron() ? window.daimon!.revision.empezar(e, o) : { ok: false as const, error: 'Solo en la app.' }),
+    estado: async (id: string) => (isElectron() ? window.daimon!.revision.estado(id) : null),
+    lista: async () => (isElectron() ? window.daimon!.revision.lista() : []),
+    publicar: async (id: string) => (isElectron() ? window.daimon!.revision.publicar(id) : { ok: false as const, error: 'Solo en la app.' }),
+    onProgreso: (fn: Parameters<ApiRevision['onProgreso']>[0]) => (isElectron() ? window.daimon!.revision.onProgreso(fn) : () => {}),
+  } satisfies ApiRevision,
+  // Imagen, voz y vídeo con su recibo: nada se genera sin «confirmado» (fuera de la app, nada)
+  medios: {
+    proveedores: async () => (isElectron() ? window.daimon!.medios.proveedores() : { modelos: [], precios: { fecha: '', fuente: '' }, herramientas: { fichas: 0 } }),
+    crear: async (p: Parameters<ApiMedios['crear']>[0]) => (isElectron() ? window.daimon!.medios.crear(p) : { ok: false as const, error: 'Solo en la app.' }),
+    estado: async (id: string) => (isElectron() ? window.daimon!.medios.estado(id) : null),
+    comprobar: async (ruta: string, pedido: string, o?: Parameters<ApiMedios['comprobar']>[2]) => (isElectron() ? window.daimon!.medios.comprobar(ruta, pedido, o) : { ok: false as const, error: 'Solo en la app.' }),
+    preferencias: async () => (isElectron() ? window.daimon!.medios.preferencias() : { enConversacion: false, enTareas: false }),
+    ajustar: async (c: Parameters<ApiMedios['ajustar']>[0]) => (isElectron() ? window.daimon!.medios.ajustar(c) : { enConversacion: false, enTareas: false }),
+    onProgreso: (fn: Parameters<ApiMedios['onProgreso']>[0]) => (isElectron() ? window.daimon!.medios.onProgreso(fn) : () => {}),
+  } satisfies ApiMedios,
+  // Documentos, hojas y diapositivas: cada uno vuelto a abrir y contrastado con lo pedido (fuera de la app, nada)
+  documentos: {
+    crear: async (p: Parameters<DocumentosApi['crear']>[0]) => (isElectron() ? window.daimon!.documentos.crear(p) : { ok: false as const, error: 'Solo en la app.' }),
+    leer: async (ruta: string) => (isElectron() ? window.daimon!.documentos.leer(ruta) : { ok: false as const, error: 'Solo en la app.' }),
+    comprobar: async (ruta: string, esperado?: Parameters<DocumentosApi['comprobar']>[1]) => (isElectron() ? window.daimon!.documentos.comprobar(ruta, esperado) : { ok: false as const, error: 'Solo en la app.' }),
+    libreoffice: async () => (isElectron() ? window.daimon!.documentos.libreoffice() : { instalado: false, ruta: null }),
+    preferencias: async () => (isElectron() ? window.daimon!.documentos.preferencias() : { enTareas: false }),
+    ajustar: async (c: Parameters<DocumentosApi['ajustar']>[0]) => (isElectron() ? window.daimon!.documentos.ajustar(c) : { enTareas: false }),
+  } satisfies DocumentosApi,
   presion: {
     ahora: async (): Promise<PresionVista> => (isElectron() ? window.daimon!.presion.ahora() : { ts: 0, procesos: [], totalMB: 0, libresMB: 0, swapUsadaMB: 0, swapLibreMB: 0, texto: '' }),
     parar: async (pid: number): Promise<ResultadoParar> => (isElectron() ? window.daimon!.presion.parar(pid) : { ok: false, error: 'Solo en la app.' }),

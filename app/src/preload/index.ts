@@ -90,6 +90,26 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('investigar:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('investigar:ajustar', c),
     onProgreso: (fn: (p: unknown) => void) => on('investigar:progreso', (p) => fn(p)), onFin: (fn: (e: unknown) => void) => on('investigar:fin', (e) => fn(e)),
   },
+  // Revisión con prueba (src/main/revision): pruebas en base y cabeza, una IA de otro laboratorio, líneas reales
+  revision: {
+    empezar: (e: unknown, o?: unknown) => ipcRenderer.invoke('revision:empezar', e, o), estado: (id: string) => ipcRenderer.invoke('revision:estado', id),
+    lista: () => ipcRenderer.invoke('revision:lista'), publicar: (id: string) => ipcRenderer.invoke('revision:publicar', id),
+    onProgreso: (fn: (p: unknown) => void) => on('revision:progreso', (p) => fn(p)),
+  },
+  // Imagen, voz y vídeo con su recibo (src/main/medios): sin «confirmado» solo da el precio
+  medios: {
+    proveedores: () => ipcRenderer.invoke('medios:proveedores'), crear: (p: unknown) => ipcRenderer.invoke('medios:crear', p),
+    estado: (id: string) => ipcRenderer.invoke('medios:estado', id), comprobar: (ruta: string, pedido: string, o?: unknown) => ipcRenderer.invoke('medios:comprobar', ruta, pedido, o),
+    preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
+    onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
+  },
+  // Documentos, hojas y diapositivas (src/main/documentos): cada entrega vuelta a abrir y con su recibo
+  documentos: {
+    crear: (p: unknown) => ipcRenderer.invoke('documentos:crear', p), leer: (ruta: string) => ipcRenderer.invoke('documentos:leer', ruta),
+    comprobar: (ruta: string, esperado?: unknown) => ipcRenderer.invoke('documentos:comprobar', ruta, esperado),
+    libreoffice: () => ipcRenderer.invoke('documentos:libreoffice'),
+    preferencias: () => ipcRenderer.invoke('documentos:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('documentos:ajustar', c),
+  },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
     estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
@@ -275,6 +295,13 @@ contextBridge.exposeInMainWorld('daimon', {
     niveles: () => ipcRenderer.invoke('esfuerzo:niveles'), preferencias: () => ipcRenderer.invoke('esfuerzo:preferencias'),
     fijar: (c: unknown) => ipcRenderer.invoke('esfuerzo:fijar', c), preparar: (p: unknown) => ipcRenderer.invoke('esfuerzo:preparar', p),
     planes: (p: unknown) => ipcRenderer.invoke('esfuerzo:planes', p),
+  },
+  // Las capacidades (src/main/capacidades): APIs con OpenAPI, programas, agentes A2A y MCP, con su fiabilidad medida
+  capacidades: {
+    lista: () => ipcRenderer.invoke('capacidades:lista'), anadirOpenApi: (o: unknown) => ipcRenderer.invoke('capacidades:anadirOpenApi', o),
+    anadirPrograma: (m: unknown) => ipcRenderer.invoke('capacidades:anadirPrograma', m), anadirAgente: (url: string, o?: unknown) => ipcRenderer.invoke('capacidades:anadirAgente', url, o),
+    encender: (id: string, si: boolean) => ipcRenderer.invoke('capacidades:encender', id, si), quitar: (id: string) => ipcRenderer.invoke('capacidades:quitar', id),
+    probar: (id: string, entrada?: unknown) => ipcRenderer.invoke('capacidades:probar', id, entrada), fiabilidad: (id?: string) => ipcRenderer.invoke('capacidades:fiabilidad', id),
   },
   agents: { list: () => ipcRenderer.invoke('agents:list') },
   prueba: {
