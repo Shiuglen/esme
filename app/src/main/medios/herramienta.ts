@@ -49,9 +49,9 @@ export function pedidoDeHerramienta(nombre: NombreHerramienta, a: Record<string,
   return { tipo: TIPO_DE[nombre], pedido: String(pedido ?? texto ?? ''), opciones }
 }
 
-export type HacerMedio = (nombre: NombreHerramienta, a: Record<string, unknown>) => Promise<string>
+export type HacerMedio = (nombre: NombreHerramienta, a: Record<string, unknown>, o: { toolCallId: string }) => Promise<string>
 export function herramientasMedios(hacer: HacerMedio): ToolSet {
-  const t = (n: NombreHerramienta) => tool({ description: DESCRIPCIONES[n], inputSchema: ESQUEMAS[n] as z.ZodType<Record<string, unknown>>, execute: (a) => hacer(n, a) })
+  const t = (n: NombreHerramienta) => tool({ description: DESCRIPCIONES[n], inputSchema: ESQUEMAS[n] as z.ZodType<Record<string, unknown>>, execute: (a, o) => hacer(n, a, o) })
   return { crear_imagen: t('crear_imagen'), crear_voz: t('crear_voz'), crear_video: t('crear_video') }
 }
 

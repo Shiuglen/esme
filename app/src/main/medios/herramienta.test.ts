@@ -22,7 +22,8 @@ describe('las herramientas de medios', () => {
     expect(pedidoDeHerramienta('crear_voz', { texto: 'hola', formato: 'wav' })).toEqual({ tipo: 'voz', pedido: 'hola', opciones: { formato: 'wav' } })
     const vistos: unknown[] = []
     const ts = herramientasMedios(async (n, a) => { vistos.push([n, a]); return 'ok' })
-    expect(await ts.crear_imagen.execute!({ pedido: 'un gato', cantidad: 2 }, { toolCallId: 'x', messages: [] })).toBe('ok')
+    const ejecutar = ts.crear_imagen.execute as unknown as (a: unknown, o: unknown) => Promise<string>
+    expect(await ejecutar({ pedido: 'un gato', cantidad: 2 }, { toolCallId: 'x', messages: [] })).toBe('ok')
     expect(vistos).toEqual([['crear_imagen', { pedido: 'un gato', cantidad: 2 }]])
   })
   it('el resumen pone el recibo delante y no da por comprobado lo que no lo es', () => {

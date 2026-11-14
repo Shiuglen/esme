@@ -4,13 +4,13 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { extname, isAbsolute, join } from 'node:path'
-import type { Experimental_VideoModelV4, ImageModel } from 'ai'
+import type { ImageModel } from 'ai'
 import { formatoAudio, infoImagen } from './cabeceras'
 import { comprobarImagenes, imagenComprobada, MAX_IMAGENES, type Juez } from './imagen'
 import { NOMBRE_TIPO, PRECIOS, elegir, elegirOido, estimar, matriz, type Cantidad, type ModeloMedio } from './matriz'
 import { dolares } from './recibo'
 import type { EstadoMedio, OpcionesMedio, PedidoMedio, ProveedoresMedios, ReciboMedio, TipoCreable } from './tipos'
-import { comprobarVideo, videoComprobado, type Ejecutar } from './video'
+import { comprobarVideo, videoComprobado, type Ejecutar, type ModeloVideo } from './video'
 import { comprobarVoz, vozComprobada, type Generador, type Oido } from './voz'
 
 export type DepsMedios = {
@@ -21,7 +21,7 @@ export type DepsMedios = {
   imagen(m: ModeloMedio): ImageModel
   voz(m: ModeloMedio): Generador
   oido(m: ModeloMedio): Oido['oir']
-  video(m: ModeloMedio): Experimental_VideoModelV4
+  video(m: ModeloMedio): ModeloVideo
   /** Una IA con visión de otra empresa que la que generó, o null. */
   juez(empresaGeneradora: string): Promise<Juez | null>
   ejecutar: Ejecutar

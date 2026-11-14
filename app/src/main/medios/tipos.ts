@@ -65,4 +65,9 @@ export type ApiMedios = {
   crear(p: PedidoMedio): Promise<{ ok: true; id: string; estado: EstadoMedio } | { ok: false; error: string }>
   estado(id: string): Promise<EstadoMedio | null>
   comprobar(ruta: string, pedido: string, opciones?: OpcionesMedio): Promise<{ ok: true; recibo: ReciboMedio } | { ok: false; error: string }>
+  /** Si crear_imagen, crear_voz y crear_video viajan siempre en la conversación y en tus tareas (de serie, no). */
+  preferencias(): Promise<PreferenciasMedios>
+  ajustar(c: Partial<PreferenciasMedios>): Promise<PreferenciasMedios>
+  onProgreso(fn: (e: EstadoMedio) => void): () => void
 }
+export type PreferenciasMedios = { enConversacion: boolean; enTareas: boolean }

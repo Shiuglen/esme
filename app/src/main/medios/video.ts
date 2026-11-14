@@ -1,7 +1,7 @@
 // El vídeo con su prueba: duración y resolución medidas con `ffprobe`, y tres fotogramas sacados con `ffmpeg` que juzga
 // una IA de otro proveedor contra lo pedido. Esme no puede contar con que esas herramientas existan en tu ordenador: si
 // no están, el recibo dice «sin-pruebas» y por qué. Las órdenes entran inyectadas (sin procesos en las pruebas).
-import { experimental_generateVideo, type Experimental_VideoModelV4 } from 'ai'
+import { experimental_generateVideo } from 'ai'
 import type { Juez } from './imagen'
 import { juzgarImagen } from './juez'
 import { puntosDe } from './lista'
@@ -12,6 +12,9 @@ import type { ComprobacionMedio, ReciboMedio } from './tipos'
 /** Corre un programa con sus argumentos (nunca por un shell) y devuelve su código y su salida en bytes. Lanza con
  *  ENOENT si el programa no existe. */
 export type Ejecutar = (programa: string, args: string[]) => Promise<{ codigo: number; salida: Uint8Array }>
+
+/** El modelo de vídeo de AI SDK (su tipo no se exporta con nombre). */
+export type ModeloVideo = Parameters<typeof experimental_generateVideo>[0]['model']
 
 export type Sondeo = { segundos: number; ancho: number; alto: number; audio: boolean }
 
@@ -97,7 +100,7 @@ export async function comprobarVideo(d: { ruta: string; pedido: string; opciones
 
 /** Genera el vídeo, lo guarda con `guardar` (hace falta un fichero para ffprobe) y lo comprueba. */
 export async function videoComprobado(d: {
-  modelo: Experimental_VideoModelV4; info: ModeloMedio; pedido: string; opciones?: OpcionesVideo; juez: Juez | null; ejecutar: Ejecutar
+  modelo: ModeloVideo; info: ModeloMedio; pedido: string; opciones?: OpcionesVideo; juez: Juez | null; ejecutar: Ejecutar
   guardar: (bytes: Uint8Array, extension: string) => Promise<string>; estimado?: number | null; ahora?: () => number
 }): Promise<{ ruta: string; recibo: ReciboMedio }> {
   const ahora = d.ahora ?? Date.now
