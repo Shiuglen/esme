@@ -34,6 +34,8 @@ export type DepsFondo = {
   ahora?(): number
   /** entre una tarea retomada y la siguiente: que no arranquen todas en el mismo segundo */
   esperaEntreRetomes?: number
+  /** Cada aviso, también a otro sitio (mensajeria/: Telegram, ntfy), que decide con sus propias preferencias. */
+  fuera?(a: AvisoFondo): void
 }
 
 const TRABAJANDO = new Set(['trabajando', 'preparando'])
@@ -75,6 +77,8 @@ export class Fondo {
 
   /** Un aviso pasa si lo quieres y no estás mirando la ventana (en ella ya lo ves, con su sonido). */
   avisar(a: AvisoFondo): void {
+    // fuera de este ordenador (el móvil) no importa si miras la ventana: allí decide su propio filtro
+    try { this.d.fuera?.(a) } catch { /* la mensajería no tumba los avisos de aquí */ }
     if (!pasaElFiltro(a, this.d.preferencias().avisos) || this.d.ventanaAtendida()) return
     try { this.d.notificar(a) } catch { /* sin avisos del sistema: la ventana sigue contándolo */ }
   }

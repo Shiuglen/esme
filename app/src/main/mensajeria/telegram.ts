@@ -19,7 +19,7 @@ export const MAX_TEXTO = 4096
 const PLAZO_LLAMADA = 20_000
 /** La forma de un token de bot: «<id del bot>:<secreto>». Solo para no mandar basura a Telegram. */
 export const FORMA_TOKEN = /^\d{3,15}:[A-Za-z0-9_-]{20,80}$/
-const TOKEN_EN_TEXTO = /\b\d{3,15}:[A-Za-z0-9_-]{20,80}\b/g
+const TOKEN_EN_TEXTO = /(?<!\d)\d{3,15}:[A-Za-z0-9_-]{20,80}/g
 
 /** Quita el token de un texto (y cualquier cosa con su forma): lo que sale de aquí nunca lo lleva. */
 export const tapar = (texto: string, token?: string): string =>

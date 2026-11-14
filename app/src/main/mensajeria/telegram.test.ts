@@ -93,6 +93,7 @@ describe('tapar y la forma del token', () => {
   it('quita el token dado y cualquier cosa con su forma', () => {
     expect(tapar(`x ${TOKEN} y`, TOKEN)).toBe('x «token» y')
     expect(tapar('bot 987654321:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789 ok')).toBe('bot «token» ok')
+    expect(tapar('https://api.telegram.org/bot987654321:ABCdefGHIjklMNOpqrSTUvwxYZ0123456789/getMe')).toBe('https://api.telegram.org/bot«token»/getMe')
     expect(FORMA_TOKEN.test(TOKEN)).toBe(true)
     expect(FORMA_TOKEN.test('hola')).toBe(false)
     expect(FORMA_TOKEN.test(`${TOKEN}\n`)).toBe(false)
