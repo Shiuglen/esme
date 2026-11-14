@@ -5,7 +5,7 @@
 // Las referencias son ESTABLES entre fotos: el mismo elemento vivo conserva la suya (por el número que le dio la
 // página), y si la página lo rehízo (React y compañía tiran el botón y ponen otro igual) la recupera por su firma
 // (rol, nombre, clave y orden entre los iguales). Una referencia nueva nunca reutiliza el número de otra.
-import { esCampoPago, formulariosDe } from './permisos'
+import { esCampoPago, esContrasena, formulariosDe } from './permisos'
 import type { CrudoPagina, ElementoFoto, Foto, NodoPagina } from './tipos'
 
 export type MemoriaRefs = { siguiente: number; doc: string; porPid: Map<number, string>; porFirma: Map<string, string> }
@@ -81,7 +81,8 @@ export function lineaDeElemento(e: ElementoFoto): string {
   extra.push(...e.estados)
   if (e.opciones?.length) extra.push(e.opciones.slice(0, 8).join(' / ') + (e.opciones.length > 8 ? ' / …' : ''))
   const nombre = e.nombre ? `«${recorta(e.nombre, 80)}»` : e.clave ? `[${e.clave}]` : e.url ? recorta(e.url, 80) : '(sin nombre)'
-  const valor = e.valor ? ` = "${recorta(e.valor, 60)}"` : ''
+  // el valor de una contraseña no viaja nunca, aunque la página lo diera
+  const valor = e.valor ? ` = "${esContrasena(e) ? '••••' : recorta(e.valor, 60)}"` : ''
   return `${e.ref} ${rolEnEspanol(e.rol)} ${nombre}${valor}${extra.length ? ` (${extra.join(', ')})` : ''}`
 }
 
