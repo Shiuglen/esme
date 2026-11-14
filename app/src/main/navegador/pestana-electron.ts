@@ -90,27 +90,35 @@ class PestanaElectron implements Pestana {
   cerrar() { if (!this.w.isDestroyed()) this.w.destroy() }
 }
 
-const configuradas = new Set<string>()
+// Una sola escucha de descargas por partición (varias sesiones pueden compartir la tuya): la descarga va a la sesión
+// que la armó; si nadie la armó, se cancela.
+const porParticion = new Map<string, Set<NavegacionElectron>>()
+function escucharDescargas(particion: string, ses: Session) {
+  if (porParticion.has(particion)) return
+  porParticion.set(particion, new Set())
+  ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false))
+  ses.setPermissionCheckHandler(() => false)
+  ses.on('will-download', (_e, item) => {
+    const n = [...(porParticion.get(particion) ?? [])].find((x) => x.armada)
+    if (!n) { item.cancel(); return }
+    n.recibir(item)
+  })
+}
 
 /** La partición de una sesión: sus pestañas, sin permisos de la web (cámara, micro, ubicación…) y con las descargas
  *  canceladas salvo la que se arma, que va a la carpeta de la tarea con un nombre que no pisa nada. */
 class NavegacionElectron implements Navegacion {
-  private readonly ses: Session
-  private armada: string | null = null
+  armada: string | null = null
   private ultima: { ruta: string; bytes: number } | null = null
   private esperas: ((r: { ruta: string; bytes: number } | null) => void)[] = []
+  private readonly ses: Session
   constructor(private readonly particion: string, private readonly aislada: boolean) {
     this.ses = sesiones.fromPartition(particion)
-    if (!configuradas.has(particion)) {
-      configuradas.add(particion)
-      this.ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false))
-      this.ses.setPermissionCheckHandler(() => false)
-    }
-    this.ses.on('will-download', this.alDescargar)
+    escucharDescargas(particion, this.ses)
+    porParticion.get(particion)!.add(this)
   }
-  private alDescargar = (_e: unknown, item: DownloadItem) => {
-    const carpeta = this.armada
-    if (!carpeta) { item.cancel(); return }
+  recibir(item: DownloadItem) {
+    const carpeta = this.armada!
     this.armada = null
     const ruta = join(carpeta, nombreDescarga(item.getFilename(), (n) => existsSync(join(carpeta, n))))
     item.setSavePath(ruta)
@@ -130,7 +138,7 @@ class NavegacionElectron implements Navegacion {
     })
   }
   async cerrar() {
-    this.ses.removeListener('will-download', this.alDescargar)
+    porParticion.get(this.particion)?.delete(this)
     this.armada = null
     if (this.aislada) await this.ses.clearStorageData().catch(() => {})
   }

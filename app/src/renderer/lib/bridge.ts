@@ -85,6 +85,7 @@ import type { ApiInvestigar } from '../../main/investigar/tipos'
 import type { ApiRevision } from '../../main/revision/tipos'
 import type { ApiMedios } from '../../main/medios/tipos'
 import type { DocumentosApi } from '../../main/documentos/tipos'
+import type { ApiNavegador } from '../../main/navegador/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
 export type SkillInstalada = { id: string; nombre: string; agentes: string[]; enlaces: { ruta: string; estado: 'ok' | 'roto' | 'falta' }[] }
@@ -234,6 +235,8 @@ type ElectronApi = ApiFaro & {
   medios: ApiMedios
   /** Documentos, hojas y diapositivas con su recibo (src/main/documentos). */
   documentos: DocumentosApi
+  /** El navegador de verdad: por referencias, aislado, con permiso y con rastro (src/main/navegador). */
+  navegador: ApiNavegador
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
   puerta: ApiPuerta
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
@@ -539,6 +542,19 @@ export const bridge = {
     preferencias: async () => (isElectron() ? window.daimon!.documentos.preferencias() : { enTareas: false }),
     ajustar: async (c: Parameters<DocumentosApi['ajustar']>[0]) => (isElectron() ? window.daimon!.documentos.ajustar(c) : { enTareas: false }),
   } satisfies DocumentosApi,
+  // El navegador de verdad: solo en la app (fuera, nada)
+  navegador: {
+    abrir: async (p: Parameters<ApiNavegador['abrir']>[0]) => (isElectron() ? window.daimon!.navegador.abrir(p) : { ok: false as const, error: 'Solo en la app.' }),
+    foto: async (p?: Parameters<ApiNavegador['foto']>[0]) => (isElectron() ? window.daimon!.navegador.foto(p) : { ok: false as const, error: 'Solo en la app.' }),
+    actuar: async (p: Parameters<ApiNavegador['actuar']>[0]) => (isElectron() ? window.daimon!.navegador.actuar(p) : { ok: false as const, error: 'Solo en la app.' }),
+    comprobar: async (p: Parameters<ApiNavegador['comprobar']>[0]) => (isElectron() ? window.daimon!.navegador.comprobar(p) : { ok: false as const, error: 'Solo en la app.' }),
+    recibo: async (s?: string) => (isElectron() ? window.daimon!.navegador.recibo(s) : null),
+    rastro: async (s?: string) => (isElectron() ? window.daimon!.navegador.rastro(s) : []),
+    sesiones: async () => (isElectron() ? window.daimon!.navegador.sesiones() : []),
+    cerrar: async (s?: string) => (isElectron() ? window.daimon!.navegador.cerrar(s) : { ok: true as const }),
+    preferencias: async () => (isElectron() ? window.daimon!.navegador.preferencias() : { enConversacion: false, enTareas: false, usarMiSesion: false }),
+    ajustar: async (c: Parameters<ApiNavegador['ajustar']>[0]) => (isElectron() ? window.daimon!.navegador.ajustar(c) : { enConversacion: false, enTareas: false, usarMiSesion: false }),
+  } satisfies ApiNavegador,
   presion: {
     ahora: async (): Promise<PresionVista> => (isElectron() ? window.daimon!.presion.ahora() : { ts: 0, procesos: [], totalMB: 0, libresMB: 0, swapUsadaMB: 0, swapLibreMB: 0, texto: '' }),
     parar: async (pid: number): Promise<ResultadoParar> => (isElectron() ? window.daimon!.presion.parar(pid) : { ok: false, error: 'Solo en la app.' }),
