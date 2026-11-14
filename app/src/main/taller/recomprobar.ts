@@ -66,6 +66,14 @@ function matar(h: ChildProcess): void {
   } catch { /* ya no estaba */ }
 }
 
+/** Cómo acabó, por su código y lo último que dijo. También para la que corre en otro sitio (donde/servicio.ts). */
+export function leerFinal(codigo: number | null, cola: string, windows = process.platform === 'win32'): Resultado {
+  // 127 (sh) y 9009 (cmd): la orden no existe aquí. Eso no dice nada del cambio.
+  if (codigo === null || codigo === 127 || (windows && codigo === 9009)) return { ok: null, motivo: 'no-corre' }
+  if (codigo !== 0 && NO_CORRE.some((r) => r.test(cola.slice(-COLA)))) return { ok: null, motivo: 'no-corre' }
+  return { ok: codigo === 0, ...(codigo ? { codigo } : {}) }
+}
+
 /** Corre la orden en la carpeta y dice cómo acabó. No lanza nunca: lo que no se puede saber es `ok: null`. */
 export function correrComprobacion(dir: string, orden: string, o: { env: Record<string, string | undefined>; permitidas?: string[]; plazoMs?: number; senal?: AbortSignal }): Promise<Resultado> {
   const t0 = Date.now()
@@ -85,12 +93,7 @@ export function correrComprobacion(dir: string, orden: string, o: { env: Record<
     const oir = (b: Buffer) => { cola = (cola + b.toString('utf8')).slice(-COLA) }
     hijo.stdout?.on('data', oir); hijo.stderr?.on('data', oir)
     hijo.on('error', () => fin({ ok: null, motivo: 'no-corre' }))
-    hijo.on('exit', (codigo) => {
-      // 127 (sh) y 9009 (cmd): la orden no existe aquí. Eso no dice nada del cambio.
-      if (codigo === null || codigo === 127 || (process.platform === 'win32' && codigo === 9009)) fin({ ok: null, motivo: 'no-corre' })
-      else if (codigo !== 0 && NO_CORRE.some((r) => r.test(cola))) fin({ ok: null, motivo: 'no-corre' })
-      else fin({ ok: codigo === 0, ...(codigo ? { codigo } : {}) })
-    })
+    hijo.on('exit', (codigo) => fin(leerFinal(codigo, cola)))
   })
 }
 

@@ -54,6 +54,15 @@ describe('cargar, guardar y quitar la política', () => {
     // al abrir otra vez Esme sigue en vigor
     expect(servicio().estado()).toMatchObject({ version: 2, aviso: null })
   })
+  it('una tarea que trabajó fuera (donde/) queda anotada por la clase del sitio y una huella mezclada con la organización', () => {
+    const s = servicio()
+    s.cargarPolitica(politica(1, {}))
+    s.alHecho({ tipo: 'fuera', tarea: 't1', clase: 'ssh', huella: '0123456789abcdef' })
+    const e = s.auditoria.leer().find((x) => x.tipo === 'fuera')!
+    expect(e).toMatchObject({ tipo: 'fuera', tarea: 't1', donde: 'ssh' })
+    expect(e.huella).toMatch(/^[0-9a-f]{16}$/)
+    expect(e.huella).not.toBe('0123456789abcdef')
+  })
   it('con la huella que dio la organización, otra llave no entra ni la primera vez', () => {
     expect(servicio().cargarPolitica(politica(1, {}, OTRA), huellaDe(ORG.pub))).toMatchObject({ ok: false })
   })
