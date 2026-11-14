@@ -109,4 +109,18 @@ describe('el servicio de Esme sin ti', () => {
     expect(e.resumen).toBe('Esme · 1 te necesita · 1 tarea trabajando · 2 programadas')
     expect(e.teNecesitan).toEqual([{ id: 'p', titulo: 'Arreglar el login', frase: 'Claude pide permiso' }])
   })
+
+  it('cada aviso sale también por «fuera» (el móvil), aunque mires la ventana o aquí no lo quieras', () => {
+    const fuera = vi.fn()
+    const { f, d } = montar({ atendida: true, prefs: { avisos: 'nada' } as Partial<PreferenciasFondo> })
+    const conFuera = new Fondo({ ...d, fuera })
+    conFuera.avisar({ tipo: 'noche', urgente: false, titulo: 'Esme probó un cambio esta noche' })
+    expect(fuera).toHaveBeenCalledWith({ tipo: 'noche', urgente: false, titulo: 'Esme probó un cambio esta noche' })
+    expect(d.notificar).not.toHaveBeenCalled()
+    // y si fuera falla, lo de aquí sigue
+    const roto = new Fondo({ ...d, ventanaAtendida: () => false, preferencias: () => ({ ...d.preferencias(), avisos: 'todo' }), fuera: () => { throw new Error('sin red') } })
+    roto.avisar({ tipo: 'noche', urgente: false, titulo: 'x' })
+    expect(d.notificar).toHaveBeenCalledTimes(1)
+    void f
+  })
 })

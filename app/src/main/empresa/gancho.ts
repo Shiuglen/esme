@@ -6,6 +6,7 @@ import type { HechoTaller } from '../registro-prueba'
 import type { AntesDeCrear } from '../taller/taller'
 import type { Lanzamiento } from './control'
 import type { Decision } from './politica'
+import type { HechoFuera } from '../mensajeria/rastro'
 
 export type Salida = { proveedor: string; nombre?: string; modelo?: string; local: boolean }
 export type Control = {
@@ -16,6 +17,8 @@ export type Control = {
   trasGastar(tarea: string, usd: number): boolean
   /** Lo que el Taller cuenta al registro de la prueba (lanzar, aplicar, deshacer, el paso a otra IA), al de auditoría. */
   alHecho(h: HechoTaller): void
+  /** Lo hecho desde un chat vinculado (mensajeria/rastro.ts): quién, desde qué chat (huellas), qué y en qué tarea. */
+  alFuera?(h: HechoFuera): void
 }
 
 let actual: Control | null = null
@@ -65,3 +68,4 @@ export const permisoDeEmpresa = (clase: string | undefined, tarea: string): 'neg
 
 export const trasGastar = (tarea: string, usd: number): boolean => actual?.trasGastar(tarea, usd) ?? false
 export const hechoDeTaller = (h: HechoTaller): void => { try { actual?.alHecho(h) } catch { /* el registro no manda */ } }
+export const hechoDeFuera = (h: HechoFuera): void => { try { actual?.alFuera?.(h) } catch { /* el registro no manda */ } }

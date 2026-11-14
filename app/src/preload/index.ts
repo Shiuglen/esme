@@ -142,6 +142,14 @@ contextBridge.exposeInMainWorld('daimon', {
     conectar: (programa: string) => ipcRenderer.invoke('puerta:conectar', programa),
     onCambio: (fn: (e: unknown) => void) => on('puerta:estado', (e) => fn(e)),
   },
+  // Telegram y ntfy (src/main/mensajeria): tareas, permisos con botón y avisos en el móvil; el token, al llavero
+  mensajeria: {
+    estado: () => ipcRenderer.invoke('mensajeria:estado'), conectarTelegram: (token: string) => ipcRenderer.invoke('mensajeria:conectar', token),
+    desconectarTelegram: () => ipcRenderer.invoke('mensajeria:desconectar'), codigo: () => ipcRenderer.invoke('mensajeria:codigo'),
+    desvincular: (huella: string) => ipcRenderer.invoke('mensajeria:desvincular', huella), preferencias: () => ipcRenderer.invoke('mensajeria:preferencias'),
+    ajustar: (c: unknown) => ipcRenderer.invoke('mensajeria:ajustar', c), probar: () => ipcRenderer.invoke('mensajeria:probar'),
+    onCambio: (fn: (e: unknown) => void) => on('mensajeria:estado', (e) => fn(e)),
+  },
   presion: { ahora: () => ipcRenderer.invoke('uso:presion'), parar: (pid: number) => ipcRenderer.invoke('uso:parar', pid) },
   ventana: { plataforma: process.platform, colores: (c: { fondo: string; simbolos: string }) => ipcRenderer.send('ventana:colores', c),
     // el tamaño de una piel: el zoom de verdad de la ventana (como Ctrl +), entre 85 % y 120 %
