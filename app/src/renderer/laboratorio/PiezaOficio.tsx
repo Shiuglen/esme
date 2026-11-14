@@ -17,6 +17,7 @@ import { Tienda } from '../paginas/TiendaVista'
 import { componer, type CapaPlantilla } from '../v1/taller-plantilla'
 import { EVENTO_INTERFAZ, leerPlantilla } from '../v1/interfaz'
 import { vestirApp } from '../tinta/vestir'
+import { ordenDeAgenda } from '../v1/programar-caja'
 import { OficioApp } from '../v1/OficioApp'
 import { LienzoDeOficio } from '../v1/lienzo/LienzoDeOficio'
 import { PLANTILLAS_CASA } from '../v1/plantillas-casa'
@@ -250,6 +251,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   return (
     <div className="absolute inset-0">
       <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} {...(fondoLab ? { fondo: fondoLab } : {})} {...(vueltaLab !== undefined ? { vuelta: vueltaLab } : {})} pelicula={peliculaDeMuestra} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={todas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+        onProgramar={async (pedido) => { const o = ordenDeAgenda({ ...pedido, carpeta: null }, Date.now()); console.log('programar', o); await new Promise((r) => setTimeout(r, 350)); return o.ok ? { ok: true, cuando: o.cuando } : { ok: false, error: o.motivo } }}
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
         onSeguirCon={async (id, motor) => {
           await espera()
