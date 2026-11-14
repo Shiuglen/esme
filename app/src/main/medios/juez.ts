@@ -55,11 +55,12 @@ export function juzgar(v: Veredicto | null, obligatorios: readonly Punto[], fich
 }
 
 /** Llama al juez con la imagen. No lanza: un fallo de red es un juicio sin veredicto. */
-export async function juzgarImagen(d: { modelo: LanguageModel; imagen: Uint8Array; mediaType: string; pedido: string; obligatorios: readonly Punto[]; abortSignal?: AbortSignal }): Promise<Juicio> {
+/** `imagen` puede ser varias: los fotogramas de un vídeo se juzgan juntos (lo pedido no tiene que estar en cada uno). */
+export async function juzgarImagen(d: { modelo: LanguageModel; imagen: Uint8Array | Uint8Array[]; mediaType: string; pedido: string; obligatorios: readonly Punto[]; abortSignal?: AbortSignal }): Promise<Juicio> {
   try {
     const r = await generateText({
       model: d.modelo, system: SISTEMA_JUEZ, maxOutputTokens: 1_500, maxRetries: 1, abortSignal: d.abortSignal,
-      messages: [{ role: 'user', content: [{ type: 'text', text: promptJuez(d.pedido, d.obligatorios) }, { type: 'file', data: d.imagen, mediaType: d.mediaType }] }],
+      messages: [{ role: 'user', content: [{ type: 'text', text: promptJuez(d.pedido, d.obligatorios) }, ...(Array.isArray(d.imagen) ? d.imagen : [d.imagen]).map((data) => ({ type: 'file' as const, data, mediaType: d.mediaType }))] }],
     })
     const fichas = { entrada: r.usage.inputTokens ?? 0, salida: r.usage.outputTokens ?? 0 }
     return juzgar(leerVeredicto(r.text), d.obligatorios, fichas)
