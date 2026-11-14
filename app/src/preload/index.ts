@@ -97,6 +97,14 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
     onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
   },
+  // Las reglas de tu organización, firmadas, y su registro encadenado (src/main/empresa)
+  empresa: {
+    estado: () => ipcRenderer.invoke('empresa:estado'), cargarPolitica: (texto: string, huella?: string) => ipcRenderer.invoke('empresa:cargarPolitica', texto, huella),
+    quitar: () => ipcRenderer.invoke('empresa:quitar'), gasto: () => ipcRenderer.invoke('empresa:gasto'),
+    auditoria: (o?: { desde?: number; hasta?: number }) => ipcRenderer.invoke('empresa:auditoria', o ?? {}),
+    verificarAuditoria: () => ipcRenderer.invoke('empresa:verificarAuditoria'),
+    exportar: (formato: 'jsonl' | 'csv', ruta?: string) => ipcRenderer.invoke('empresa:exportar', formato, ruta),
+  },
   // Documentos, hojas y diapositivas (src/main/documentos): cada entrega vuelta a abrir y con su recibo
   documentos: {
     crear: (p: unknown) => ipcRenderer.invoke('documentos:crear', p), leer: (ruta: string) => ipcRenderer.invoke('documentos:leer', ruta),
