@@ -121,6 +121,14 @@ contextBridge.exposeInMainWorld('daimon', {
     libreoffice: () => ipcRenderer.invoke('documentos:libreoffice'),
     preferencias: () => ipcRenderer.invoke('documentos:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('documentos:ajustar', c),
   },
+  // El navegador de verdad (src/main/navegador): por referencias, aislado, con permiso y con rastro comprobable
+  navegador: {
+    abrir: (p: unknown) => ipcRenderer.invoke('navegador:abrir', p), foto: (p?: unknown) => ipcRenderer.invoke('navegador:foto', p),
+    actuar: (p: unknown) => ipcRenderer.invoke('navegador:actuar', p), comprobar: (p: unknown) => ipcRenderer.invoke('navegador:comprobar', p),
+    recibo: (s?: string) => ipcRenderer.invoke('navegador:recibo', s), rastro: (s?: string) => ipcRenderer.invoke('navegador:rastro', s),
+    sesiones: () => ipcRenderer.invoke('navegador:sesiones'), cerrar: (s?: string) => ipcRenderer.invoke('navegador:cerrar', s),
+    preferencias: () => ipcRenderer.invoke('navegador:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('navegador:ajustar', c),
+  },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
     estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
