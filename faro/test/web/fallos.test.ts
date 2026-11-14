@@ -180,8 +180,9 @@ const instalador = (texto: string) => Buffer.from(texto.repeat(2000))
 const sha512 = (b: Buffer) => createHash('sha512').update(b).digest('base64')
 
 /** Publica la versión por la API, como el script: firmada, con sus ficheros y su tirada. */
-async function publicar(f: Faro, llaves: { privada: string; publica: string }, llave: string, o: { version: string; serie: number; porcentaje: number }) {
-  const datos = { [`Esme-${o.version}.AppImage`]: instalador(`linux ${o.version} `), [`Esme-${o.version}.exe`]: instalador(`windows ${o.version} `) }
+async function publicar(f: Faro, llaves: { privada: string; publica: string }, llave: string, o: { version: string; serie: number; porcentaje: number; mac?: string[] }) {
+  const datos: Record<string, ReturnType<typeof instalador>> = { [`Esme-${o.version}.AppImage`]: instalador(`linux ${o.version} `), [`Esme-${o.version}.exe`]: instalador(`windows ${o.version} `) }
+  for (const n of o.mac ?? []) datos[n] = instalador(`mac ${n} `)
   const notas = `- Novedades de la ${o.version}`
   const m: Manifiesto = {
     formato: 'esme-version/1', producto: 'esme', canal: 'estable', version: o.version, serie: o.serie, emitido: new Date(f.ahora).toISOString(),
@@ -189,6 +190,7 @@ async function publicar(f: Faro, llaves: { privada: string; publica: string }, l
     ficheros: [
       { nombre: `Esme-${o.version}.AppImage`, sistema: 'linux-x64', sha512: sha512(datos[`Esme-${o.version}.AppImage`]), tamano: datos[`Esme-${o.version}.AppImage`].length },
       { nombre: `Esme-${o.version}.exe`, sistema: 'win-x64', sha512: sha512(datos[`Esme-${o.version}.exe`]), tamano: datos[`Esme-${o.version}.exe`].length },
+      ...(o.mac ?? []).map((n) => ({ nombre: n, sistema: (/arm64/.test(n) ? 'mac-arm64' : 'mac-x64') as 'mac-arm64' | 'mac-x64', sha512: sha512(datos[n]), tamano: datos[n].length })),
     ],
   }
   const { texto, firma } = firmarManifiesto(m, llaves.privada)
@@ -490,6 +492,22 @@ describe('la página de descargas', () => {
     expect(t).toMatch(/firma de Microsoft/)
     // Linux no tiene esa firma: sus pasos siguen.
     expect(t).toContain('chmod +x')
+  })
+
+  it('macOS compilado desde Linux sale en .zip: los pasos hablan del zip, no de una imagen .dmg que no existe', async () => {
+    const { f, llaves, llave } = conVersiones({ FARO_ESTABLE_PUBLICO: '1' })
+    await publicar(f, llaves, llave, { version: '0.2.0', serie: 1, porcentaje: 100, mac: ['Esme-0.2.0-arm64-mac.zip', 'Esme-0.2.0-x64-mac.zip'] })
+    let t = sinEtiquetas(await (await f.navegador().get('/descargas')).text())
+    expect(t).toContain('Esme-0.2.0-arm64-mac.zip')
+    expect(t).toContain('Esme-0.2.0-x64-mac.zip')
+    expect(t).toMatch(/Abre el \.zip/)
+    expect(t).not.toMatch(/imagen \.dmg/)
+    expect(t).toMatch(/Abrir igualmente/)
+    expect(t).toContain('shasum -a 256')
+    // Compilada en un Mac, con su .dmg: se dice el .dmg.
+    await publicar(f, llaves, llave, { version: '0.3.0', serie: 2, porcentaje: 100, mac: ['Esme-0.3.0-arm64.dmg', 'Esme-0.3.0-arm64-mac.zip'] })
+    t = sinEtiquetas(await (await f.navegador().get('/descargas')).text())
+    expect(t).toMatch(/Abre la imagen \.dmg/)
   })
 
   it('una versión de antes de guardar el SHA-256 lo calcula al verla', async () => {
