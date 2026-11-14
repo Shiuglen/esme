@@ -36,6 +36,10 @@ describe('la cabecera de la hoja dice lo mismo que la barra', () => {
     expect(cabeceraDe(t({ estado: 'trabajando' }))).toEqual({ estado: 'Trabajando', tono: 'acento' })
     expect(cabeceraDe(t({ cambios: { ficheros: 2 } as TareaTaller['cambios'], copia: { destino: '/x' } as TareaTaller['copia'] }))).toEqual({ estado: 'Para revisar', tono: 'atencion' })
   })
+  it('lo que se cortó a medias te necesita y lo dice; lo que paraste tú sigue siendo «Parada»', () => {
+    expect(cabeceraDe(t({ estado: 'parada', cortada: { cuando: 1, por: 'cierre', caidas: 0 } }))).toEqual({ estado: 'Te necesita', motivo: 'se cortó a medias', tono: 'atencion' })
+    expect(cabeceraDe(t({ estado: 'parada' }))).toEqual({ estado: 'Parada', tono: 'neutro' })
+  })
   it('lo que ya no pide nada: aplicada, terminada o parada', () => {
     expect(cabeceraDe(t({ cambios: { ficheros: 2 } as TareaTaller['cambios'], aplicada: { cuando: 1, modo: 'carpeta', ficheros: 2 } as TareaTaller['aplicada'] })).estado).toBe('Aplicada')
     expect(cabeceraDe(t({})).estado).toBe('Terminada')

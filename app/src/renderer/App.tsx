@@ -29,7 +29,8 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { useHalos } from './shell/usar-halos'
 import { OficioApp } from './v1/OficioApp'
-import type { PlanDeCaja } from './v1/Conversar'
+import type { PedidoDeCaja, PlanDeCaja, ResultadoPrograma } from './v1/Conversar'
+import { ordenDeAgenda } from './v1/programar-caja'
 import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan, preciosDeNiveles, type PreciosDeNiveles } from './v1/plan-en-vivo'
 import type { EleccionEsfuerzo } from '../main/esfuerzo/niveles'
 import { FUTUROS_MAXIMO, type Esfuerzo } from '../main/taller/esfuerzo'
@@ -61,6 +62,7 @@ import { AJUSTES, SECCIONES, nombreDe, type SeccionId } from './shell/secciones'
 import { cifra } from './lib/cifras'
 import { MENTE } from './lib/estado-mente'
 import { useLaboratorio } from './v1/funciones-lab'
+import { useAvisosDeNoche } from './paginas/DeNoche'
 
 // Lo que no hace falta para pintar Inicio viaja en su propio trozo y se carga al abrirlo: las páginas de Oficio y todo lo
 // que solo monta la interfaz clásica (la red de la memoria, el fondo con shaders, la portada). Antes iba todo en el
@@ -89,6 +91,7 @@ const cargar = <T,>(k: string, d: T): T => { try { const v = localStorage.getIte
 const guardar = (k: string, v: unknown) => { try { localStorage.setItem(`esme:${k}`, JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
 
 export function App() {
+  useAvisosDeNoche()
   const [seccion, setSeccion] = useState<SeccionId>(() => cargar('seccion', 'inicio'))
   const [visitadas, setVisitadas] = useState<Set<SeccionId>>(() => new Set([cargar<SeccionId>('seccion', 'inicio')]))
   const [tema, setTema] = useState<'noche' | 'dia'>(() => cargar('tema', 'noche'))
@@ -396,6 +399,13 @@ export function App() {
     return primera ? { ok: true, id: primera.id, titulo: primera.titulo, agente: `${r.tareas.length} IAs` } : { ok: false, error: 'No hay IAs con sitio para correr a la vez.' }
   }
   // el plan que se dibuja bajo la caja mientras escribes (el de una IA, o el de los futuros en «Máximo»)
+  // Programar desde la caja de Inicio: lo elegido se vuelve la orden de la agenda (v1/programar-caja.ts) en la carpeta de trabajo.
+  const programarCaja = useCallback(async (p: PedidoDeCaja): Promise<ResultadoPrograma> => {
+    const o = ordenDeAgenda({ ...p, carpeta: carpetaTrabajo }, Date.now())
+    if (!o.ok) return { ok: false, error: o.motivo }
+    const r = await bridge.taller.programar(o.orden)
+    return r.ok ? { ok: true, cuando: o.cuando } : { ok: false, error: r.error }
+  }, [carpetaTrabajo])
   // Con Auto, primero lo que costaría cada esfuerzo y cuál elige (bridge.esfuerzo.planes, una vez por texto), y el plan con ese.
   const precios = useRef<{ clave: string; p: Promise<PreciosDeNiveles | null> } | null>(null)
   const planearCaja = useCallback(async ({ texto, motor, esfuerzo }: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null> => {
@@ -502,11 +512,12 @@ export function App() {
           capaPlantilla={capaPlantilla} {...(lab ? { onCapaPlantilla: (c: CapaPlantilla) => { guardarCapa(plantillaId, c); setCapaVersion((n) => n + 1) } } : {})}
           onProponer={proponerPlantilla} onPlantillaLocal={usarPlantillaLocal} onConsejo={consejoDeModelos} onSintesis={sintesisConsejo} onConsejoLienzo={consejoALienzo}
           yo={yoDeLaPlantilla} tareas={tl.tareas} motores={tl.motores} motoresCargados={tl.motoresCargados} escritorio={bridge.mode() !== 'web'} vivo={estadoEsme !== 'reposo'}
-          onEncargar={encargar} onEmpezar={(t, motor, o) => (o?.esfuerzo === 'maximo' ? lanzarFuturos(t) : encargar(t, undefined, motor, true, o))} planear={planearCaja} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onConfigurar={tl.configurar} onResponder={tl.responder} abierta={focoTaller}
+          onEncargar={encargar} onEmpezar={(t, motor, o) => (o?.esfuerzo === 'maximo' ? lanzarFuturos(t) : encargar(t, undefined, motor, true, o))} planear={planearCaja} onProgramar={programarCaja} carpeta={carpetaOficio} onEtiquetar={(id, e) => void tl.etiquetar(id, e)} onOlvidarAprendido={tl.olvidarAprendido} onConfigurar={tl.configurar} onResponder={tl.responder} abierta={focoTaller}
           onAbrir={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))} lineas={tl.lineas} cargar={tl.cargar}
           onSeguir={(id, x) => void tl.seguir(id, x)} onCorregir={(id, x) => void tl.corregir(id, x)} onTaller={(id) => setFocoTaller((f) => ({ id, n: (f?.n ?? 0) + 1 }))}
           acciones={accionesConversacion}
           onSeguirCon={async (id, motor) => { const r = await bridge.taller.relevarA(id, motor); return r.ok ? { ok: true, id: r.tarea.id } : r }}
+          onRetomar={(id) => bridge.taller.retomar(id)} onDejarCorte={(id) => bridge.taller.dejarCorte(id)}
           onFuturosEstado={(arena) => bridge.taller.futurosEstado(arena)}
           onQuedarseCon={async (arena, id) => { const r = await bridge.taller.quedarseCon(arena, id); if (r.ok) toast.success(r.aplicada ? `Aplicada a tu carpeta (${r.ficheros} ${r.ficheros === 1 ? 'fichero' : 'ficheros'}); ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.` : `Te quedaste con esta; ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.`); return r.ok ? { ok: true } : r }}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}

@@ -25,6 +25,10 @@ al modelo:
 - **Olvidar deshace.** Si olvidas el hecho nuevo, vuelve a valer el que había sustituido.
 - **El resultado pesa.** Lo aprendido en una tarea que te quedaste sube de confianza; en una que
   descartaste, baja (`veredictos`).
+- **Lo que se dice con fecha caduca solo** («tengo examen mañana», «hasta el viernes no se despliega»):
+  `vence` es hasta cuándo vale (daimon/tiempo.py lo lee de la frase, o lo dice quien escribe). Al pasar,
+  deja de valer sin que nadie lo toque, cerrado en esa fecha: sale de lo de hoy y del recall, y queda
+  en la historia.
 """
 from __future__ import annotations
 
@@ -39,6 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from .immune import TRUST
+from .tiempo import Vence, dia_corto, vence_de
 
 TU = "tú"
 _PROYECTO = "proyecto:"
@@ -63,7 +68,7 @@ CREATE TABLE IF NOT EXISTS hechos(
   desde TEXT NOT NULL, hasta TEXT, apuntado TEXT NOT NULL, caducado TEXT,
   sustituido_por INTEGER, fuente TEXT NOT NULL, tarea TEXT, motor TEXT, confianza REAL NOT NULL,
   veredicto TEXT, confirmaciones INTEGER NOT NULL DEFAULT 0, ultima TEXT,
-  fijado INTEGER NOT NULL DEFAULT 0, choca_con INTEGER);
+  fijado INTEGER NOT NULL DEFAULT 0, choca_con INTEGER, vence TEXT);
 CREATE INDEX IF NOT EXISTS hechos_casilla ON hechos(ambito, tema, hasta);
 CREATE INDEX IF NOT EXISTS hechos_evento ON hechos(evento);
 CREATE INDEX IF NOT EXISTS hechos_tarea ON hechos(tarea);
@@ -71,7 +76,7 @@ CREATE TABLE IF NOT EXISTS temas(clave TEXT PRIMARY KEY, vec BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS alias_tema(clave TEXT PRIMARY KEY, es TEXT NOT NULL);
 """
 _COLS = ("n, evento, ambito, tema, tema_dicho, desde, hasta, apuntado, caducado, sustituido_por, fuente, tarea, "
-         "motor, confianza, veredicto, confirmaciones, ultima, fijado, choca_con")
+         "motor, confianza, veredicto, confirmaciones, ultima, fijado, choca_con, vence")
 
 
 @dataclass
@@ -95,6 +100,7 @@ class Hecho:
     ultima: str | None
     fijado: int
     choca_con: int | None
+    vence: str | None = None          # hasta cuándo vale lo que se dijo con fecha; al pasar, deja de valer solo
     texto: str = ""
 
     @property
@@ -276,10 +282,64 @@ class Hechos:
         self.hippo = home.hippo
         self.db = self.hippo.db
         self.db.executescript(_SCHEMA)
+        if "vence" not in {r[1] for r in self.db.execute("PRAGMA table_info(hechos)")}:   # una mente de antes
+            self.db.execute("ALTER TABLE hechos ADD COLUMN vence TEXT")
+        self.db.execute("CREATE INDEX IF NOT EXISTS hechos_vence ON hechos(hasta, vence)")
         self.db.commit()
+        self._caducando = False
+
+    # ── lo que caduca ───────────────────────────────────────────────────────────────────────────
+    def zona(self):
+        """La zona horaria de la persona (`zona` en la configuración, p. ej. «Europe/Madrid»), o la del sistema."""
+        nombre = (getattr(self.home, "config", None) or {}).get("zona")
+        if nombre:
+            try:
+                from zoneinfo import ZoneInfo
+                return ZoneInfo(str(nombre))
+            except Exception:
+                pass
+        return None
+
+    def vence_de(self, texto: str, dicho: str | None = None, pedido: str | None = None) -> Vence | None:
+        """Hasta cuándo vale `texto`: lo que diga quien escribe (`pedido`, una fecha o una fecha y hora) o, si no, lo
+        que se lea en la frase, contando desde `dicho` (ahora, si no)."""
+        tz = self.zona()
+        if pedido:
+            p = str(pedido).strip()
+            try:
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p):       # un día: vale hasta que acaba, en tu zona
+                    d = datetime.fromisoformat(p).replace(hour=23, minute=59, second=59)
+                    d = d.replace(tzinfo=tz) if tz else d.astimezone()
+                    return Vence(d.astimezone(timezone.utc), p, True)
+            except ValueError:
+                return None
+            f = _fecha(p)
+            return Vence(datetime.fromisoformat(f), p, True) if f else None
+        desde = datetime.fromisoformat(_fecha(dicho) or _ahora())
+        return vence_de(texto, desde, tz)
+
+    def caduca(self) -> list[int]:
+        """Lo que tenía fecha y ya pasó deja de valer solo: sale de lo de hoy y del recall, y queda en la historia
+        cerrado en su fecha (la mente sabía desde que lo apuntó que acababa ahí). Devuelve los hechos que caducaron."""
+        if self._caducando:
+            return []
+        self._caducando = True
+        try:
+            ahora = _ahora()
+            vencidos = self._filas("hasta IS NULL AND vence IS NOT NULL AND vence <= ?", (ahora,), crudo=True)
+            for h in vencidos:
+                self._cierra(h, None, h.vence, h.vence)
+            if vencidos:
+                self.db.commit()
+                self.home.reindexa()
+            return [h.n for h in vencidos]
+        finally:
+            self._caducando = False
 
     # ── leer ────────────────────────────────────────────────────────────────────────────────────
-    def _filas(self, where: str, args: tuple = (), orden: str = "n") -> list[Hecho]:
+    def _filas(self, where: str, args: tuple = (), orden: str = "n", crudo: bool = False) -> list[Hecho]:
+        if not crudo:
+            self.caduca()
         out = []
         for r in self.db.execute(f"SELECT {_COLS} FROM hechos WHERE {where} ORDER BY {orden}", args).fetchall():
             h = Hecho(*r)
@@ -393,12 +453,12 @@ class Hechos:
         self.db.execute("DELETE FROM alias_tema WHERE clave=es")
 
     def _inserta(self, evento: str, ambito: str, tema: str | None, tema_dicho: str | None, desde: str, ahora: str,
-                 fuente: str, confianza: float) -> int:
+                 fuente: str, confianza: float, vence: str | None = None) -> int:
         tarea, motor = de_tarea(fuente)
         cur = self.db.execute(
-            "INSERT INTO hechos(evento, ambito, tema, tema_dicho, desde, apuntado, fuente, tarea, motor, confianza, ultima) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (evento, ambito, tema, tema_dicho, desde, ahora, fuente, tarea, motor, float(confianza), ahora))
+            "INSERT INTO hechos(evento, ambito, tema, tema_dicho, desde, apuntado, fuente, tarea, motor, confianza, ultima, vence) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (evento, ambito, tema, tema_dicho, desde, ahora, fuente, tarea, motor, float(confianza), ahora, vence))
         return int(cur.lastrowid)
 
     def _cierra(self, viejo: Hecho, por: int | None, hasta: str, ahora: str) -> None:
@@ -428,41 +488,52 @@ class Hechos:
         return mejor
 
     def apunta(self, evento: str, *, tema: str | None = None, ambito: str | None = TU, fuente: str = TU,
-               confianza: float = TRUST["user"], desde: str | None = None) -> dict:
+               confianza: float = TRUST["user"], desde: str | None = None, vence: str | None = None) -> dict:
         """Hace de un recuerdo ya guardado un hecho. Devuelve qué pasó:
 
         - `confirmado`: ya valía lo mismo (se cuenta una confirmación más);
         - `nuevo`: casilla libre;
         - `sustituye`: había otro en su casilla; el viejo queda en la historia (`antes`);
         - `por-aclarar`: choca con otro y no se decide solo (sin casilla, o una IA contra lo que dijiste tú);
-        - `olvidado`: ese recuerdo se olvidó: no vuelve por la puerta de atrás."""
+        - `olvidado`: ese recuerdo se olvidó: no vuelve por la puerta de atrás.
+
+        `vence` es hasta cuándo vale, si quien escribe lo sabe (una fecha, o fecha y hora). Si no, se lee de la frase
+        («mañana», «hasta el viernes»…: daimon/tiempo.py), contando desde que se dijo; y si no dice nada, vale hasta
+        que algo lo sustituya. Si ya vale y se vuelve a decir, vale hasta la más lejana de las dos."""
         if self.hippo.estado(evento) in (None, 1):
             return {"estado": "olvidado"}
         ambito = ambito_de(ambito)
         ahora = _ahora()
         desde = _fecha(desde) or ahora
+        fin = self.vence_de(self.hippo.texto(evento) or "", desde, vence)
+        caduca = fin.cuando.isoformat() if fin else None
         dicho = " ".join(str(tema or "").split())[:80] or None
         clave = clave_tema(dicho)
         clave = self._casilla(clave, ambito) if clave else None
 
         mismo = self._filas("hasta IS NULL AND ambito=? AND evento=?", (ambito, evento))
+        if mismo and mismo[0].vence:
+            # dicho otra vez: vale hasta la fecha más lejana de las dos
+            caduca = max(mismo[0].vence, caduca) if caduca else mismo[0].vence
         if mismo and not (clave and mismo[0].tema != clave):
             h = mismo[0]
             self.db.execute("UPDATE hechos SET confirmaciones=confirmaciones+1, ultima=?, "
-                            "tema=COALESCE(tema, ?), tema_dicho=COALESCE(tema_dicho, ?), confianza=MAX(confianza, ?) WHERE n=?",
-                            (ahora, clave, dicho, float(confianza), h.n))
+                            "tema=COALESCE(tema, ?), tema_dicho=COALESCE(tema_dicho, ?), confianza=MAX(confianza, ?), "
+                            "vence=? WHERE n=?",
+                            (ahora, clave, dicho, float(confianza), caduca, h.n))
             self.db.commit()
-            return {"estado": "confirmado", "hecho": h.n, "tema": h.tema or clave}
+            out = {"estado": "confirmado", "hecho": h.n, "tema": h.tema or clave}
+            return {**out, "vence": caduca} if caduca else out
 
         if mismo:                            # la misma frase, ahora con su casilla (o con otra): se muda, no se duplica
             h = mismo[0]
             n, desde, confianza = h.n, h.desde, max(float(confianza), h.confianza)
-            self.db.execute("UPDATE hechos SET tema=?, tema_dicho=?, choca_con=NULL, ultima=?, confianza=? WHERE n=?",
-                            (clave, dicho, ahora, confianza, n))
+            self.db.execute("UPDATE hechos SET tema=?, tema_dicho=?, choca_con=NULL, ultima=?, confianza=?, vence=? WHERE n=?",
+                            (clave, dicho, ahora, confianza, caduca, n))
             self.db.execute("UPDATE hechos SET choca_con=NULL WHERE choca_con=?", (n,))
         else:
             self.hippo.revive([evento])      # vuelve a valer algo que había caducado: su recuerdo vuelve al recall
-            n = self._inserta(evento, ambito, clave, dicho, desde, ahora, fuente, confianza)
+            n = self._inserta(evento, ambito, clave, dicho, desde, ahora, fuente, confianza, caduca)
         estado, antes, choca = "nuevo", [], None
         if clave:
             for v in self._filas("hasta IS NULL AND ambito=? AND tema=? AND n<>?", (ambito, clave, n)):
@@ -486,6 +557,8 @@ class Hechos:
         if estado == "sustituye":
             self.home.reindexa()
         out = {"estado": estado, "hecho": n, "tema": clave}
+        if caduca:
+            out["vence"] = caduca
         if antes:
             out["antes"] = antes[0] if len(antes) == 1 else antes
         if choca is not None:
@@ -607,37 +680,58 @@ class Hechos:
         aqui = set(self._ambitos(carpeta or TU, True) or [TU])
         de: dict[str, str] = {}
         propios: set[str] = set()
-        filas = self.db.execute("SELECT n, evento, ambito, choca_con FROM hechos WHERE hasta IS NULL").fetchall()
-        de_n = {n: evento for n, evento, _a, _c in filas}
+        self.caduca()
+        filas = self.db.execute("SELECT n, evento, ambito, choca_con, vence FROM hechos WHERE hasta IS NULL").fetchall()
+        de_n = {n: evento for n, evento, _a, _c, _v in filas}
         dudosos: set[str] = set()            # lo que vale aquí pero está por aclarar: el aviso viaja con la frase
-        for n, evento, ambito, choca in filas:
+        hasta: dict[str, str] = {}           # lo que vale con fecha: la IA sabe hasta cuándo («mañana» ya no es mañana)
+        tz = self.zona()
+        for n, evento, ambito, choca, vence in filas:
             if ambito in aqui:
                 propios.add(evento)
                 if choca is not None and choca in de_n:
                     dudosos.update((evento, de_n[choca]))
+                if vence:
+                    hasta[evento] = f"vale hasta el {dia_corto(vence, tz)}"
             else:
                 de[evento] = ambito
 
         def nota(e) -> str:
             if e.id in de and e.id not in propios:
                 return f"de {nombre_ambito(de[e.id])}"
-            return "por aclarar" if e.id in dudosos else ""
+            return ", ".join(x for x in ("por aclarar" if e.id in dudosos else "", hasta.get(e.id, "")) if x)
         return nota
 
     def contexto(self, consulta: str, presupuesto: int, carpeta: str | None = None, motor: str | None = None,
-                 con_nucleo: bool = True) -> tuple[dict, str, int, list[str]]:
+                 con_nucleo: bool = True, tarea: str | None = None) -> tuple[dict, str, int, list[str]]:
         """Lo que recibe una IA antes de trabajar: primero lo que vale hoy (de ti y de este proyecto; pocas líneas,
-        de este mismo presupuesto y nunca más de un cuarto) y después lo que la mente recuerda de la consulta, sin
-        repetir lo primero. Devuelve (núcleo, contexto, fichas del contexto, ids del contexto)."""
+        de este mismo presupuesto y nunca más de un cuarto), luego cómo acabaron las tareas parecidas (episodios.py:
+        nunca más de un quinto) y después lo que la mente recuerda de la consulta, sin repetir lo anterior.
+        Devuelve (núcleo, contexto, fichas del contexto, ids del contexto); si hay tareas parecidas, el núcleo las
+        trae en `parecidas` (`{texto, ids, tokens, tareas}`). `tarea` es la que pregunta: no se cuenta a sí misma."""
         vacio = {"texto": "", "ids": [], "tokens": 0, "hechos": 0}
         nucleo = vacio
+        parecidas = None
+        notas = [self.nota_para(carpeta)]
+        episodios = getattr(self.home, "episodios", None)
+        if episodios is not None:
+            notas.append(episodios.nota_para(carpeta))
         if con_nucleo:
             tope = min(350, presupuesto // 4) if presupuesto > 0 else 350
             if tope >= 40:
                 nucleo = self.nucleo(carpeta, tope)
+            if episodios is not None:
+                from .episodios import TOPE_BLOQUE
+                parecidas = episodios.bloque(consulta, carpeta, min(TOPE_BLOQUE, presupuesto // 5) if presupuesto > 0
+                                             else TOPE_BLOQUE, menos=tarea)
+        fuera = set(nucleo["ids"])
         resto = presupuesto - nucleo["tokens"] if presupuesto > 0 else presupuesto
-        texto, usados, ids = self.home.thalamus.compose(consulta, resto, motor=motor, fuera=set(nucleo["ids"]),
-                                                        nota=self.nota_para(carpeta))
+        if parecidas and parecidas["texto"]:
+            nucleo = {**nucleo, "parecidas": parecidas}
+            fuera |= set(parecidas["ids"])
+            resto = resto - parecidas["tokens"] if presupuesto > 0 else resto
+        texto, usados, ids = self.home.thalamus.compose(
+            consulta, resto, motor=motor, fuera=fuera, nota=lambda e: next((n for n in (f(e) for f in notas) if n), ""))
         return nucleo, texto, usados, ids
 
     # ── el núcleo ──────────────────────────────────────────────────────────────────────────────
@@ -657,6 +751,7 @@ class Hechos:
 
         ambito = ambito_de(carpeta)
         ahora = datetime.now(timezone.utc)
+        tz = self.zona()
         vivos = self.vigentes(ambito)
         por_aclarar = self.choques(ambito)
         en_choque = {h.n for par in por_aclarar for h in par}
@@ -673,6 +768,8 @@ class Hechos:
             t = " ".join(h.texto.split())
             t = (t[:200] + "…") if len(t) > 200 else t
             marca = " (te lo quedaste)" if h.veredicto == "te-lo-quedaste" else ""
+            if h.vence:
+                marca += f" (hasta el {dia_corto(h.vence, tz)})"
             return f"- {h.tema_dicho + ': ' if h.tema_dicho else ''}{t}{marca}"
 
         for h in orden:

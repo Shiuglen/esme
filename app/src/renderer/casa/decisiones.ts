@@ -8,6 +8,8 @@ import { cuotaAgotada, denegadoPorTi, motorSinSalida, SIN_SALIDA_MS } from '../.
 import { proveedorDe } from '../../main/motores/proveedor-persona'
 import { nombreIA } from '../lib/nombre-ia'
 import { opcionesDePermiso } from '../taller/permiso'
+import { MAX_CAIDAS } from '../../main/fondo/retomar'
+import { cortadaQueEspera } from '../v1/asuntos'
 
 export type Riesgo = 'lee' | 'cambia' | 'ejecuta' | 'red' | 'peligro' | 'pide'
 /** La tecla de una acción: `key` como la da el navegador (en minúscula si es una letra), y cómo se enseña. */
@@ -16,12 +18,15 @@ export type Accion =
   | { tipo: 'permiso'; opcion: string; clase: 'permitir' | 'siempre' | 'no' | 'nunca'; etiqueta: string; pista: string; principal: boolean; tecla: Tecla | null }
   | { tipo: 'seguir-con'; motor: string; ia: string; etiqueta: string; principal: boolean; tecla: Tecla | null }
   | { tipo: 'abrir'; etiqueta: string; principal: boolean; tecla: Tecla | null }
+  /** Lo que se cortó a medias: seguir donde iba, o dejarla parada (ya no te espera). */
+  | { tipo: 'retomar'; etiqueta: string; principal: boolean; tecla: Tecla | null }
+  | { tipo: 'dejar'; etiqueta: string; principal: boolean; tecla: Tecla | null }
 export type Decision = {
   /** Cambia con cada permiso nuevo de la misma tarea: lo ya decidido no vuelve a salir mientras la tarea se pone al día. */
   clave: string; tarea: string; titulo: string; ia: { id: string; nombre: string }
   /** Desde cuándo espera. */
   desde: number
-  clase: 'permiso' | 'fallo' | 'espera'
+  clase: 'permiso' | 'fallo' | 'espera' | 'corte'
   /** Lo que quiere hacer, en una frase que acaba donde empieza el objeto («Quiere ejecutar», «Se quedó sin cuota»). */
   verbo: string
   /** Sobre qué: la orden, el fichero o la dirección (en letra de código si `codigo`), o el motivo de un fallo. */
@@ -35,6 +40,7 @@ export type IAPosible = { motor: string; proveedor: string; nombre: string }
 const ENTER: Tecla = { key: 'Enter', ver: '↵' }
 const SHIFT_ENTER: Tecla = { key: 'Enter', shift: true, ver: '⇧↵' }
 const ABRIR: Tecla = { key: 'o', ver: 'O' }
+const NO: Tecla = { key: 'n', ver: 'N' }
 
 // Lo que puede borrar, publicar o salir de la copia: se permite a propósito, nunca de un ↵ por inercia.
 const PELIGRO = /\brm\s+(?:-\w+\s+)*-\w*[rf]|\bsudo\b|\bgit\s+push\b|\bgit\s+reset\s+--hard|\bgit\s+clean\s+-\w*f|\b(?:curl|wget)\b[^|]*\|\s*(?:ba|z)?sh\b|\bchmod\s+(?:-R\s+)?777|\bmkfs|\bdd\s+if=|>\s*\/dev\/(?:sd|nvme|disk)|\bnpm\s+publish\b|\bshutdown\b|\breboot\b|\bdrop\s+(?:table|database)\b/i
@@ -148,6 +154,20 @@ export function decisionDe(t: TareaTaller, ias: readonly IAPosible[] = [], fuera
     return { ...base, clave: `${t.id}:error`, desde: t.fin ?? t.inicio, clase: 'fallo', verbo, objeto: tuyo ? null : error, codigo: false, riesgo: 'pide',
       explica: otra ? `${otra.nombre} sigue donde lo dejó, ${lleva}; no empieza de cero.` : tuyo ? 'Contéstale para que siga, o revisa lo que hizo.' : 'Ábrela para ver qué pasó.', acciones }
   }
+  if (cortadaQueEspera(t) && t.cortada) {
+    // estaba en marcha cuando Esme se cerró, se cayó o el ordenador se apagó, y no siguió sola (main/fondo/retomar.ts)
+    const c = t.cortada
+    const que = c.por === 'apagado' ? 'El ordenador se apagó' : c.por === 'cierre' ? 'Esme se cerró' : 'Esme se cerró de golpe'
+    // a la segunda caída con ella en marcha puede ser ella la que tumba a Esme: se mira antes, y retomarla no sale de un ↵
+    // por inercia. Las caídas se suman entre cortes (aunque el último fuera un cierre limpio), como en fondo/retomar.ts
+    const mirar = c.caidas >= MAX_CAIDAS
+    const dejar: Accion = { tipo: 'dejar', etiqueta: 'Dejarla parada', principal: false, tecla: NO }
+    return { ...base, clave: `${t.id}:corte:${c.cuando}`, desde: c.cuando, clase: 'corte', verbo: 'Se cortó a medias', objeto: null, codigo: false, riesgo: 'pide',
+      explica: mirar ? `Esme se cerró de golpe ${c.caidas} veces con ella en marcha: puede ser ella. Mírala antes de retomarla.` : `${que} con ella en marcha. Si la retomas, sigue donde iba, con lo que ya había hecho.`,
+      acciones: mirar
+        ? [{ tipo: 'abrir', etiqueta: 'Mirarla', principal: true, tecla: ENTER }, { tipo: 'retomar', etiqueta: 'Retomar', principal: false, tecla: { key: 'r', ver: 'R' } }, dejar]
+        : [{ tipo: 'retomar', etiqueta: 'Retomar', principal: true, tecla: ENTER }, dejar, { tipo: 'abrir', etiqueta: 'Abrir', principal: false, tecla: ABRIR }] }
+  }
   return null
 }
 
@@ -162,15 +182,25 @@ export function lineaDe(d: Decision): string {
   return d.objeto ? `${v} ${d.codigo ? d.objeto : `«${d.objeto}»`}` : v
 }
 
+/** La misma decisión dentro de su hoja: ya la estás mirando, así que «abrir» sobra. Si abrirla era lo principal (mirarla
+ *  antes de retomarla), lo pasa a ser la siguiente, con su propia tecla: la fricción se queda. Lo que solo se abría se
+ *  queda sin botones, porque en la hoja se contesta escribiendo. */
+export function enSuHoja(d: Decision): Decision {
+  const acciones = d.acciones.filter((a) => a.tipo !== 'abrir')
+  const sinPrincipal = acciones.length > 0 && !acciones.some((a) => a.principal)
+  return { ...d, acciones: sinPrincipal ? acciones.map((a, i) => (i === 0 ? { ...a, principal: true } : a)) : acciones }
+}
+
 /** Los motores que se quedaron sin salida hace poco (cuota o cuenta): no se les pasa trabajo. */
 export function fueraDeJuego(tareas: readonly TareaTaller[], ahora: number): Set<string> {
   return new Set(tareas.filter((t) => t.estado === 'error' && t.error && motorSinSalida(t.error) && ahora - (t.fin ?? t.inicio) < SIN_SALIDA_MS).map((t) => t.motor))
 }
 
-/** La bandeja: primero los permisos (paran a una IA que trabaja), luego lo demás; dentro, lo que más lleva esperando. */
+/** La bandeja: primero los permisos (paran a una IA que trabaja), luego lo que espera respuesta, lo que falló y lo que se
+ *  cortó a medias; dentro, lo que más lleva esperando. */
 export function decisionesDe(tareas: readonly TareaTaller[], ias: readonly IAPosible[] = [], ahora = Date.now()): Decision[] {
   const fuera = fueraDeJuego(tareas, ahora)
-  const orden = { permiso: 0, espera: 1, fallo: 2 }
+  const orden = { permiso: 0, espera: 1, fallo: 2, corte: 3 }
   return tareas.flatMap((t) => { const d = decisionDe(t, ias, fuera); return d ? [d] : [] })
     .sort((a, b) => orden[a.clase] - orden[b.clase] || a.desde - b.desde)
 }
@@ -191,7 +221,10 @@ export function teclaDe(p: Pulsacion, d: Decision | undefined): Respuesta {
     if (p.enControl) return null
     const a = d.acciones.find((x) => x.tecla?.key === 'Enter' && (!x.tecla.shift || p.shift))
     if (a) return { tipo: 'accion', accion: a }
-    return d.acciones.some((x) => x.tecla?.shift) ? { tipo: 'aviso', texto: 'Es peligrosa: para permitirla, ⇧↵.' } : null
+    if (d.acciones.some((x) => x.tecla?.shift)) return { tipo: 'aviso', texto: 'Es peligrosa: para permitirla, ⇧↵.' }
+    // lo principal pide otra tecla a propósito (mirarla antes de retomarla): ↵ lo recuerda en vez de no hacer nada
+    const otra = d.acciones.find((x) => x.principal && x.tecla)
+    return otra?.tecla ? { tipo: 'aviso', texto: `Para ${otra.etiqueta.toLowerCase()}, pulsa ${otra.tecla.ver}.` } : null
   }
   const a = d.acciones.find((x) => x.tecla?.key === k || (k === 'ArrowRight' && x.tipo === 'abrir'))
   return a ? { tipo: 'accion', accion: a } : null

@@ -36,9 +36,10 @@ export function registerMente(o: Opciones) {
   ipcMain.handle('mente:recordar', (_e, query: unknown, opts: unknown) => conMente((c) => recordarConEquipo(c, equipoActivo(), String(query ?? ''), (opts ?? {}) as { motor?: string; budget?: number; who?: string })))
   ipcMain.handle('mente:escribir', (_e, texto: unknown, kind: unknown, o: unknown) => {
     // con `tema` (su casilla) y `carpeta` (su proyecto), lo que escribes es un hecho: lo dice la persona, así que sustituye
-    const d = (o ?? {}) as { tema?: unknown; carpeta?: unknown }
+    const d = (o ?? {}) as { tema?: unknown; carpeta?: unknown; vence?: unknown }
     return conMente((c) => c.escribir(String(texto ?? ''), String(kind ?? 'note'), undefined,
-      { ...(typeof d.tema === 'string' && d.tema.trim() ? { tema: d.tema } : {}), ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}) }))
+      { ...(typeof d.tema === 'string' && d.tema.trim() ? { tema: d.tema } : {}), ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}),
+        ...(typeof d.vence === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d.vence) ? { vence: d.vence } : {}) }))
   })
   // Los hechos: lo que vale hoy (de ti y del proyecto de una carpeta), su historia, lo que valía en una fecha y lo que decides.
   const donde = (o: unknown): DondeHechos => {
@@ -51,6 +52,17 @@ export function registerMente(o: Opciones) {
   ipcMain.handle('mente:hechos:mover', (_e, n: unknown, accion: unknown) => {
     if (accion !== 'elegir' && accion !== 'ambos' && accion !== 'fijar' && accion !== 'soltar') return { ok: false, error: 'Eso no se puede hacer con un hecho.' }
     return conMente((c) => c.moverHecho(Number(n) || 0, accion))
+  })
+  // Los episodios: las tareas que la mente recuerda, cómo acabaron y cómo le fue a cada IA; y las parecidas a un encargo.
+  ipcMain.handle('mente:episodios', (_e, o: unknown) => {
+    const d = (o ?? {}) as { carpeta?: unknown; limite?: unknown }
+    return conMente((c) => c.episodios({ ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}),
+      ...(typeof d.limite === 'number' && d.limite > 0 ? { limite: d.limite } : {}) }))
+  })
+  ipcMain.handle('mente:episodios:parecidas', (_e, texto: unknown, o: unknown) => {
+    const d = (o ?? {}) as { carpeta?: unknown; tarea?: unknown }
+    return conMente((c) => c.parecidas(String(texto ?? ''), { ...(typeof d.carpeta === 'string' && d.carpeta ? { carpeta: d.carpeta } : {}),
+      ...(typeof d.tarea === 'string' && d.tarea ? { tarea: d.tarea } : {}) }))
   })
   ipcMain.handle('mente:feedback', (_e, ids: unknown, useful: unknown, query: unknown) => conMente((c) => c.feedback(Array.isArray(ids) ? ids.map(String).filter((i) => !i.startsWith('equipo:')) : [], Boolean(useful), String(query ?? ''))))
   ipcMain.handle('mente:olvidar', (_e, id: unknown) => conMente((c) => c.olvidar(String(id ?? ''))))
