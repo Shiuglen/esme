@@ -36,6 +36,9 @@ export type HechoTaller =
   | { tipo: 'deshacer'; tarea: string; motor: string }
   | { tipo: 'relevo'; tarea: string; de: string; motor: string; como: ComoRelevo }
   | { tipo: 'fallo'; tarea?: string; motor?: string; clase: ClaseFallo }
+  // la tarea trabajó fuera de tu ordenador (donde/): por la clase del sitio y su huella, nunca su dirección. La prueba
+  // de la v1 no lo apunta (campos() lo deja fuera); el registro de tu organización, sí.
+  | { tipo: 'fuera'; tarea: string; clase: 'contenedor' | 'ssh' | 'nube'; huella?: string }
 export type Hecho = { tipo: 'abrir' } | HechoTaller
 export type Linea = { v: typeof VERSION_REGISTRO; t: string; dia: string } & (Hecho | { tipo: 'activar' } | { tipo: 'desactivar' })
 

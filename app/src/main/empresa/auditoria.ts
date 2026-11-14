@@ -19,7 +19,9 @@ export const VERSION_AUDITORIA = 1
 export const GENESIS = '0'.repeat(64)
 const TOPE_FICHERO = 1024 * 1024   // un mes de uso intenso son unos cientos de KB
 
-// 'fuera': lo hecho desde un chat (mensajeria/): donde = el canal, de = la huella del chat, por = la de quien escribió, estado = qué hizo
+// 'fuera': lo que pasa fuera de esta ventana, y `donde` dice dónde. Desde un chat (mensajeria/): donde = el canal, de = la
+// huella del chat, por = la de quien escribió, estado = qué hizo. Una tarea que trabajó en otro sitio (donde/): donde = la
+// clase del sitio (contenedor, ssh o nube) y huella = la del destino mezclada con la organización, nunca su dirección.
 export type TipoHecho = 'politica' | 'quitar' | 'lanzar' | 'bloqueo' | 'permiso' | 'resultado' | 'aplicar' | 'deshacer' | 'relevo' | 'aviso-gasto' | 'fuera'
 export const TIPOS: readonly TipoHecho[] = ['politica', 'quitar', 'lanzar', 'bloqueo', 'permiso', 'resultado', 'aplicar', 'deshacer', 'relevo', 'aviso-gasto', 'fuera']
 

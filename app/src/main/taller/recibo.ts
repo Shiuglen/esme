@@ -20,7 +20,7 @@ export type Comprobacion = { prueba?: { comando: string; ok: boolean | null; por
 export const SIN_COMPROBAR: Comprobacion = Object.freeze({ editoDespues: false }) as Comprobacion
 
 export type EstadoRecibo = 'verificado' | 'falla' | 'sin-pruebas' | 'texto' | 'sin-cambios'
-export type Recibo = { estado: EstadoRecibo; frase: string; prueba?: string }
+export type Recibo = { estado: EstadoRecibo; frase: string; prueba?: string; donde?: string }   // donde: dónde corrieron sus órdenes, si no fue en tu ordenador (donde/)
 
 const MAX_COMANDO = 160
 const MAX_EN_CURSO = 12

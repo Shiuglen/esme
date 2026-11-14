@@ -9,7 +9,7 @@ import { gratisDeOtroProveedor } from '../taller/gratis'
 import type { AbrirSesion, SesionMotor } from '../taller/taller'
 import { llamadasDePasos, vigilarBucle } from './bucle'
 import { consultarModelos, elegirConsultados, type Generar } from './consulta'
-import { herramientasDeCodigo } from './herramientas'
+import { herramientasDeCodigo, type Manos } from './herramientas'
 import type { Mente } from './mente'
 import { repararLlamada } from './reparacion'
 import { nuevoUso, Traductor } from './traductor'
@@ -45,6 +45,9 @@ export type DepsPropio = {
   /** herramientas que la persona encendió para sus tareas (p. ej. investigar); de serie, ninguna: la mochila justa */
   herramientasExtra?(o: { cwd: string; pedirPermiso(p: { titulo: string; clase: 'read' | 'search' | 'edit' | 'execute' }): Promise<boolean> }): ToolSet
   capacidades?(o: { pedirPermiso(p: { titulo: string; clase: 'read' | 'search' | 'edit' | 'execute' }): Promise<boolean> }): ToolSet   // buscar_capacidad y usar_capacidad (capacidades/ipc.ts)
+  /** dónde corren las órdenes de esta tarea (donde/servicio.ts → paraMotor): sin esto, en tu ordenador; al cerrar, se borra lo de allí */
+  ejecutar?: Manos['ejecutar']
+  alCerrar?(): void
 }
 
 /** Lo que Esme sabe de sí al empezar. `oficio` (cómo mira y cómo cambia) es lo único que varía el genoma; verificar, leer
@@ -108,7 +111,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
   const uso = nuevoUso()   // de toda la sesión: cada turno suma al mismo
   const mente = o.mcp && d.conectarMente ? await d.conectarMente(o.mcp).catch(() => null) : null
   const tools: ToolSet = { ...herramientasDeCodigo({ cwd: o.cwd, entorno: d.entorno ?? entornoDelAgente(o),
-    limites: { salida: propio.salida, lineas: propio.lineas, coincidencias: propio.coincidencias },
+    limites: { salida: propio.salida, lineas: propio.lineas, coincidencias: propio.coincidencias }, ...(d.ejecutar ? { ejecutar: d.ejecutar } : {}),
     pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }), ...(mente?.tools ?? {}), ...(d.herramientasExtra?.({ cwd: o.cwd, pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }) ?? {}),
     ...(d.capacidades?.({ pedirPermiso: async ({ titulo, clase }) => (await o.alPedirPermiso({ titulo, clase, opciones: OPCIONES })) === 'permitir' }) ?? {}) }
   // «Tenerlos todos»: si hay otros modelos gratis, Esme puede consultarlos; lo que gastan suma al uso de la sesión
@@ -174,7 +177,7 @@ export async function abrirSesionPropia(o: Parameters<AbrirSesion>[0], d: DepsPr
       }
     },
     async cancelar() { ac?.abort() },
-    cerrar() { ac?.abort(); void mente?.cerrar().catch(() => {}) },
+    cerrar() { ac?.abort(); void mente?.cerrar().catch(() => {}); d.alCerrar?.() },
     async configurar(id, valor) {
       if (id === 'model' && valor !== actual && valores.some((v) => v.id === valor)) { actual = valor; anunciar() }
       if (id === 'esfuerzo' || id === 'razonamiento') config[id] = valor   // vale desde la próxima llamada

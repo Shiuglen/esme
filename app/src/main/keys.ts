@@ -9,7 +9,7 @@ import type { ProviderId } from './providers'
 // secure(): sin un llavero de verdad la sesión vive en memoria, y la que dejara aquí una versión anterior sale en cuanto se
 // rota (cuenta/cuenta.ts, guardadoDeSesion)
 // las del enchufe universal (enchufe/conexiones.ts, llaveDe): md:<proveedor de models.dev>, local:<servidor>, propia:<la tuya>
-export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | 'telegram' | `mcp:${string}` | `md:${string}` | `local:${string}` | `propia:${string}`
+export type IdClave = ProviderId | 'brave' | 'mente' | 'equipo' | 'cuenta' | 'telegram' | `mcp:${string}` | `md:${string}` | `local:${string}` | `propia:${string}` | `donde:${string}`
 const file = () => join(app.getPath('userData'), 'keys.json')
 // Un keys.json que no se puede leer no tumba a nadie: se aparta tal cual (keys.json.roto-<fecha>, para no perder nada)
 // y se sigue con el llavero vacío. Antes un JSON roto hacía lanzar a toda lectura de claves, también al arrancar.

@@ -18,6 +18,9 @@ export type Manos = {
   ordenMs?: number
   /** Cuánto se ve de cada cosa: del genoma activo (genoma/genoma.ts → propio); sin él, lo de la base. */
   limites?: Limites
+  /** Dónde corren las órdenes (donde/): un contenedor, tu servidor o una nube. Sin esto, aquí con bash. Leer y escribir
+   *  siguen en la copia: lo que la orden cambie allí vuelve a ella antes de responder. */
+  ejecutar?: (orden: string, o: { cwd: string; plazoMs: number }) => Promise<{ codigo: number | null; salida: string; motivo?: string }>
 }
 /** Lo que entra en la conversación de una orden (letras, desde el final), de un fichero (líneas por página) y de una búsqueda. */
 export type Limites = { salida: number; lineas: number; coincidencias: number }
@@ -198,6 +201,13 @@ export function manosDe(m: Manos) {
       await permiso(orden, 'execute')
       const cwd = await realpath(m.cwd)
       const ms = m.ordenMs ?? ORDEN_MS
+      if (m.ejecutar) {
+        const r = await m.ejecutar(orden, { cwd, plazoMs: ms })
+        const salida = r.salida.slice(-lim.salida)
+        if (r.motivo === 'tiempo') throw new Error(`La orden pasó de su tiempo (${Math.round(ms / 1000)} s) y la corté: ${orden}\n${salida}`)
+        if (r.codigo === 0) return salida.trimEnd() || '(sin salida)'
+        throw new Error(`La orden acabó con código ${r.codigo ?? r.motivo}:\n${salida.trimEnd()}`)
+      }
       return new Promise<string>((ok, mal) => {
         // `bash -c`, no `-lc`: un shell de entrada lee tu ~/.profile, y ahí suelen vivir claves exportadas
         const h = spawn('bash', ['-c', orden], { cwd, env: m.entorno ?? { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '' }, detached: true })
