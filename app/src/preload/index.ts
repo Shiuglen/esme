@@ -90,6 +90,13 @@ contextBridge.exposeInMainWorld('daimon', {
     lista: () => ipcRenderer.invoke('revision:lista'), publicar: (id: string) => ipcRenderer.invoke('revision:publicar', id),
     onProgreso: (fn: (p: unknown) => void) => on('revision:progreso', (p) => fn(p)),
   },
+  // Imagen, voz y vídeo con su recibo (src/main/medios): sin «confirmado» solo da el precio
+  medios: {
+    proveedores: () => ipcRenderer.invoke('medios:proveedores'), crear: (p: unknown) => ipcRenderer.invoke('medios:crear', p),
+    estado: (id: string) => ipcRenderer.invoke('medios:estado', id), comprobar: (ruta: string, pedido: string, o?: unknown) => ipcRenderer.invoke('medios:comprobar', ruta, pedido, o),
+    preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
+    onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
+  },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
     estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
