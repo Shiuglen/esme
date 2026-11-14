@@ -13,6 +13,7 @@ import type { Tarjeta } from '../../main/conexiones/componer'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { pielDelOficio } from '../v1/caracter-oficio'
+import { PiezaMemoria } from './PiezaMemoria'
 import { Tienda } from '../paginas/TiendaVista'
 import { componer, type CapaPlantilla } from '../v1/taller-plantilla'
 import { EVENTO_INTERFAZ, leerPlantilla } from '../v1/interfaz'
@@ -280,6 +281,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
           ? <LienzoDeOficio plantilla={plantilla.id} tareas={TAREAS} onLanzar={async () => 'c'} onAbrirTarea={() => {}} />
           : vista === 'esme.tienda'
           ? <Tienda tema={tema} pieles={pielesLab} />
+          : vista === 'esme.memoria'
+          ? <PiezaMemoria />
           : <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )
