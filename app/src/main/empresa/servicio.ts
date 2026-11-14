@@ -219,6 +219,8 @@ export class ServicioEmpresa implements Control {
       this.estados.set(h.tarea, 'preparando')
     } else if (h.tipo === 'aplicar') this.anotar({ tipo: 'aplicar', tarea: h.tarea, ficheros: h.ficheros })
     else if (h.tipo === 'deshacer') this.anotar({ tipo: 'deshacer', tarea: h.tarea })
+    // trabajó fuera de tu ordenador (donde/): la clase del sitio y la huella del destino, mezclada con la organización
+    else if (h.tipo === 'fuera') this.anotar({ tipo: 'fuera', tarea: h.tarea, donde: h.clase, ...(h.huella ? { huella: huellaCarpeta(h.huella, this.politica.organizacion.id) } : {}) })
   }
 
   /** Lo que el Taller emite a la ventana: cómo acaba cada tarea (con su recibo) y los permisos. */

@@ -33,6 +33,8 @@ import { precioDeNivel, prepararNivel, type PlanNivel } from './esfuerzo/prepara
 import { randomUUID } from 'node:crypto'
 import { enchufe } from './enchufe/instancia'
 import { antesDeCrearTarea, hechoDeTaller, motorPermitido, permisoDeEmpresa, trasGastar, vetoDeMotor } from './empresa/gancho'
+import { servicioDonde } from './donde/ipc'
+import { correrComprobacion } from './taller/recomprobar'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { herramientasDeTareas } from './investigar/ipc'
 import { herramientasDeMedios } from './medios/ipc'
@@ -556,7 +558,7 @@ const vigia = vigiaTablero(equipoActivo)
 export function registerTaller(o: { brainInfo: () => { url: string; token: string } | null }) {  const t = new Taller({
     dir: join(app.getPath('userData'), 'taller'),
     // Esme trabaja dentro de la app; los demás motores, por ACP
-    abrirSesion: (x) => (x.comando === MOTOR_PROPIO ? abrirSesionPropia(x, depsPropio) : abrirSesionMotor(x)),
+    abrirSesion: (x) => (x.comando === MOTOR_PROPIO ? abrirSesionPropia(x, { ...depsPropio, ...servicioDonde().paraMotor(x) }) : abrirSesionMotor(x)),   // sus órdenes, en el sitio de la tarea (donde/)
     emitir: (canal, dato) => {
       if (canal === 'cambio') void vigia(dato as Parameters<typeof vigia>[0])
       for (const f of oyentes) try { f(canal, dato) } catch (e) { console.error('[taller] un oyente falló:', mensaje(e)) }
@@ -597,6 +599,9 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     alHecho: (h) => { registroDeLaPrueba().anotar(h); hechoDeTaller(h) },
     // las reglas de tu organización (empresa/): antes de crear cualquier tarea y antes de cada permiso
     empresa: { antesDeCrear: antesDeCrearTarea, permiso: permisoDeEmpresa },
+    // la comprobación del recibo, en el mismo sitio donde trabajó la tarea; y el recibo dice cuál (donde/)
+    correrComprobacion: (d, orden, o) => servicioDonde().comprobar(d, orden, o) ?? correrComprobacion(d, orden, o),
+    donde: (d) => servicioDonde().dondeDe(d),
   })
   taller = t
   listo = t.cargar().then(() => true, (e) => { console.error('[taller] no cargó:', mensaje(e)); return false })

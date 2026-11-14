@@ -97,6 +97,12 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('investigar:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('investigar:ajustar', c),
     onProgreso: (fn: (p: unknown) => void) => on('investigar:progreso', (p) => fn(p)), onFin: (fn: (e: unknown) => void) => on('investigar:fin', (e) => fn(e)),
   },
+  // Dónde trabaja cada tarea (src/main/donde): tu ordenador, un contenedor, tu servidor por ssh o una nube con tu clave
+  donde: {
+    lista: () => ipcRenderer.invoke('donde:lista'), anadir: (l: unknown) => ipcRenderer.invoke('donde:anadir', l),
+    quitar: (id: string) => ipcRenderer.invoke('donde:quitar', id), probar: (id: string) => ipcRenderer.invoke('donde:probar', id),
+    elegir: (id: string | null) => ipcRenderer.invoke('donde:elegir', id),
+  },
   // Revisión con prueba (src/main/revision): pruebas en base y cabeza, una IA de otro laboratorio, líneas reales
   revision: {
     empezar: (e: unknown, o?: unknown) => ipcRenderer.invoke('revision:empezar', e, o), estado: (id: string) => ipcRenderer.invoke('revision:estado', id),

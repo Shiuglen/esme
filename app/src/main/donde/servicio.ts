@@ -54,7 +54,7 @@ export function normalizar(n: unknown, id: string): ConfigLugar | string {
   const nombre = texto(x.nombre, 60) ?? NOMBRES[String(x.clase)] ?? 'Un sitio'
   const sin = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
   if (x.clase === 'contenedor') {
-    const c = sin({ clase: 'contenedor' as const, id, nombre, programa: x.programa === 'docker' || x.programa === 'podman' ? x.programa : undefined,
+    const c = sin({ clase: 'contenedor' as const, id, nombre, programa: x.programa === 'docker' || x.programa === 'podman' ? (x.programa as 'docker' | 'podman') : undefined,
       imagen: texto(x.imagen, 255), red: x.red === true ? true : undefined, cpus: numero(x.cpus), memoriaMb: numero(x.memoriaMb), procesos: numero(x.procesos) })
     return validarContenedor(c) ?? c
   }

@@ -2932,6 +2932,20 @@ describe('Taller: la escalera de modelos', () => {
       expect(JSON.parse(await readFile(join(dir, 'escalera.json'), 'utf8'))).toMatchObject({ 'agente:falso|haiku': { pasa: 1, falla: 0 } })
     })
 
+    it('si trabajó en otro sitio (donde/), la tarea lo guarda, el recibo lo dice y el registro lo sabe por su clase y su huella', async () => {
+      const s = conModelos(() => 'pasa', undefined, TAPADA)
+      const hechos: { tipo: string }[] = []
+      const fuera = { id: 'ssh-0a1b2c3d', clase: 'ssh' as const, nombre: 'Mi servidor', frase: 'Sus órdenes corrieron en tu servidor «Mi servidor».', huella: '0123456789abcdef' }
+      const preguntas: string[] = []
+      const tarea = crear(s.abrir, codigo(), { ...conPruebas, correrComprobacion: correrCon({ ok: true }), alHecho: (h: { tipo: string }) => { hechos.push(h) },
+        donde: (d: string) => { preguntas.push(d); return fuera } }).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el login' })
+      await esperar(tarea.id, 'lista')
+      expect(preguntas[0]).toBe(join(dir, 'copias', tarea.id))
+      expect(t!.lista()[0]).toMatchObject({ donde: fuera, recibo: { estado: 'verificado', donde: fuera.frase } })
+      expect(hechos.filter((h) => h.tipo === 'fuera')).toEqual([{ tipo: 'fuera', tarea: tarea.id, clase: 'ssh', huella: '0123456789abcdef' }])
+      expect(JSON.stringify(hechos)).not.toMatch(/Mi servidor|build\./)
+    })
+
     it('si al volver a correrla falla, la escalera sube con ese fallo, y lo de arriba también se comprueba', async () => {
       const s = conModelos(() => 'pasa', undefined, TAPADA)
       const correr = correrCon({ ok: false, codigo: 1 }, { ok: true })
