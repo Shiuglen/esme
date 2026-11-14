@@ -9,12 +9,13 @@
 // buscador su `Command` (cmdk), los botones su `Button`; el anillo y la barra son el `Meter` de Base UI, las cifras
 // ruedan con NumberFlow, el detalle es el `Collapsible` de Radix y las filas se deslizan a su grupo con Motion. Los iconos
 // de marca son de @lobehub/icons-static-svg y los de interfaz de lucide. En reposo no se mueve nada.
-import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleDashed, Clock, Coins, Hourglass, KeyRound, Plus, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, CheckCheck, ChevronDown, CircleDashed, Clock, Coins, Hourglass, KeyRound, Plus, X } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Conexion, Tarjeta } from '../../main/conexiones/componer'
 import { paraEmpezar, resumen } from '../../main/conexiones/componer'
 import type { Puerta } from '../../main/conexiones/fichas'
+import type { DeUnProveedor } from '../../main/taller/por-proveedor'
 import { ritmoDe } from '../../main/conexiones/ritmo'
 import { bridge, EVENTO_MOTORES } from '../lib/bridge'
 import { cn } from '../lib/cn'
@@ -29,6 +30,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Medidor, MedidorAnillo } from '../ui/meter'
 import { Skeleton } from '../ui/skeleton'
 import { haceCuanto } from '../v1/asuntos'
+import { aciertoDicho, aciertosComparados, aciertosDe } from './conexiones-aciertos'
 import { anilloDe, avisoDeExtra, avisoDeRitmo, enGrupos, extraDelDetalle, filas, fraseDe, pasoDe, porConectar, sigueA, type Fila } from './conexiones-orden'
 import { ESTADO, formaDicha, formasDichas, leidaDicha, nombreDe, nombreVentana, renuevaDicho, restante, ritmoDicho, ventanaCorta, ventanaDicha, viaDicha } from './conexiones-texto'
 
@@ -90,8 +92,9 @@ function LoQuePermite({ nombre, puertas }: { nombre: string; puertas: readonly P
 }
 
 /** Una conexión: su anillo, quién es, lo que dice de sí misma y, a lo ancho, sus ventanas. Se abre para ver el detalle. */
-function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila; ahora: number; zona?: string; sigue: string | null; conectar?: Conectar; alTerminar(): void }) {
+function FilaConexion({ f, ahora, zona, sigue, aciertos, conectar, alTerminar }: { f: Fila; ahora: number; zona?: string; sigue: string | null; aciertos: DeUnProveedor | null; conectar?: Conectar; alTerminar(): void }) {
   const { t, c } = f
+  const acierto = aciertos ? aciertoDicho(aciertos) : null
   const [abierta, setAbierta] = useState(false)
   // lo que se está conectando en esta fila: ella misma (le falta un paso) o la otra forma de su proveedor (añadir tu clave)
   const [formulario, setFormulario] = useState<Conexion | null>(null)
@@ -113,10 +116,12 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
           <CollapsibleTrigger aria-label={`${abierta ? 'Cerrar' : 'Ver'} el detalle de ${quien}`} className="absolute inset-0 rounded-[inherit]" />
           <ItemMedia className="group-has-[[data-slot=item-description]]/item:translate-y-0 group-has-[[data-slot=item-description]]/item:self-center"><Avatar f={f} ahora={ahora} /></ItemMedia>
           <ItemContent className="min-w-0 gap-0.5">
-            <ItemTitle className="w-auto max-w-full gap-1.5 text-[14px] text-texto">
+            <ItemTitle className="w-auto max-w-full flex-wrap gap-x-1.5 gap-y-1 text-[14px] text-texto">
               <span className="truncate">{t.nombre}</span>
               <Badge variant="outline" className="border-linea font-normal text-texto-2">{formaDicha(c.forma)}</Badge>
               {c.lectura?.plan && <Badge variant="secondary" className="font-normal text-texto-2 capitalize">{c.lectura.plan}</Badge>}
+              {/* con quién aciertas: de lo que le diste, cuánto salió bien (el detalle lo cuenta entero) */}
+              {acierto && <Badge variant="outline" title={acierto.etiqueta} aria-label={acierto.etiqueta} className="gap-1 border-linea font-normal text-texto-2 tabular-nums"><CheckCheck aria-hidden className={cn('size-3', acierto.tono === 'atencion' ? 'text-atencion' : 'text-acento')} strokeWidth={2.25} />{acierto.corto} bien</Badge>}
             </ItemTitle>
             <ItemDescription className="line-clamp-2 text-[12.5px] text-pretty text-texto-3">{frase}</ItemDescription>
           </ItemContent>
@@ -145,6 +150,11 @@ function FilaConexion({ f, ahora, zona, sigue, conectar, alTerminar }: { f: Fila
               </div>)}
             {extra && <p className={cn('m-0 flex items-center gap-1.5 text-[12.5px]', extra.tono === 'atencion' ? 'text-texto-2' : 'text-texto-3')}>{extra.tono === 'atencion' && <Coins className="size-3.5 shrink-0 text-atencion" strokeWidth={2.25} aria-hidden />}{extra.texto}</p>}
             {soloHora && <p className="m-0 text-[12.5px] text-texto-2">{nombreVentana(soloHora.clase)}: {renuevaDicho(soloHora.renueva, ahora, zona)?.replace(' · ', ', ') ?? 'sin dato'}.</p>}
+            {acierto && (
+              <div className="grid items-start gap-x-6 gap-y-1.5 @[560px]/fila:grid-cols-2">
+                <Medidor valor={acierto.tasa} etiqueta="Con tus tareas" dicho={`${acierto.corto} bien`} cifra={`${acierto.corto} bien`} tono={acierto.tono} />
+                <p className="m-0 text-[12.5px] leading-snug text-pretty text-texto-2">{[acierto.frase, acierto.coste, acierto.corregidas].filter(Boolean).join(' ')}</p>
+              </div>)}
             {formulario && conectar && <div className={CAJA}>{conectar(destinoDe(t, formulario), alTerminar)}</div>}
             {(c.lectura || verUso || sumar.length > 0) && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-texto-3">
@@ -259,7 +269,7 @@ function Sumar({ tarjetas, compacto, conectar, alTerminar }: { tarjetas: readonl
 
 /** El panel, puro: lo pinta igual la app y el laboratorio. `compacto` es el de la bienvenida: sin cabecera, lo que falta
  *  por conectar con lo más pagado primero, y lo ya conectado solo si lo hay. */
-export function PanelConexiones({ tarjetas, ahora, zona, conectar, anadir, alTerminar = () => {}, compacto = false }: { tarjetas: readonly Tarjeta[]; ahora: number; zona?: string; conectar?: Conectar; anadir?: Anadir; alTerminar?(): void; compacto?: boolean }) {
+export function PanelConexiones({ tarjetas, ahora, zona, aciertos = [], conectar, anadir, alTerminar = () => {}, compacto = false }: { tarjetas: readonly Tarjeta[]; ahora: number; zona?: string; aciertos?: readonly DeUnProveedor[]; conectar?: Conectar; anadir?: Anadir; alTerminar?(): void; compacto?: boolean }) {
   const id = useId()
   const r = resumen(tarjetas)
   const todas = filas(tarjetas), grupos = enGrupos(todas)
@@ -268,6 +278,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, anadir, alTer
   const ritmo = avisoDeRitmo(todas, ahora, zona), extra = avisoDeExtra(todas)
   // quién sigue a la que se agotó: lo mismo que dice su fila
   const pausada = todas.find((f) => f.grupo === 'pausa'), relevo = pausada ? sigueA(pausada, todas) : null
+  const comparados = aciertosComparados(todas, aciertos)
   return (
     <MotionConfig reducedMotion="user">
       <section aria-label={compacto ? 'Conecta lo que ya pagas' : 'Tus conexiones'} className={cn('grid', compacto ? 'gap-3' : 'gap-5')}>
@@ -279,6 +290,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, anadir, alTer
                 ? 'Conecta lo que ya pagas. Tu suscripción entra por el programa oficial de su proveedor, con tu inicio de sesión: Esme nunca ve ni guarda tu sesión.'
                 : <>{listas === todas.length ? (listas === 1 ? 'Tu conexión puede trabajar ahora.' : `Tus ${listas} conexiones pueden trabajar ahora.`) : `${listas} de ${todas.length} pueden trabajar ahora.`}{r.agotadas.length ? ` ${r.agotadas.join(' y ')} se quedó sin cuota${relevo ? `: sigue ${relevo}` : ''}.${extra ? ` ${extra}` : ''}` : extra ? ` ${extra}` : ritmo ? ` ${ritmo}` : todas.length > 1 ? ' Si una se agota, tu trabajo sigue con la siguiente.' : ' Con otra más, tu trabajo sigue cuando esta se agote.'}</>}
             </p>
+            {comparados && <p className="m-0 flex max-w-[70ch] items-start gap-1.5 text-[13px] text-pretty text-texto-3"><CheckCheck aria-hidden className="mt-0.5 size-3.5 shrink-0 text-acento" strokeWidth={2.25} />{comparados}</p>}
           </div>)}
         {grupos.length > 0 && (
           <LayoutGroup id={id}>
@@ -287,7 +299,7 @@ export function PanelConexiones({ tarjetas, ahora, zona, conectar, anadir, alTer
                 <motion.section key={g.id} layout="position" transition={SPRING_LAYOUT} aria-labelledby={`${id}-${g.id}`} className="grid gap-1.5">
                   <h4 id={`${id}-${g.id}`} className="m-0 flex items-baseline gap-1.5 px-1 text-[12.5px] font-medium text-texto-2">{g.nombre}<span className="font-normal tabular-nums text-texto-3">{g.filas.length}</span></h4>
                   <ItemGroup className="gap-0.5 rounded-3 border border-linea bg-s1/50 p-1">
-                    {g.filas.map((f) => <FilaConexion key={f.id} f={f} ahora={ahora} zona={zona} sigue={sigueA(f, todas)} conectar={conectar} alTerminar={alTerminar} />)}
+                    {g.filas.map((f) => <FilaConexion key={f.id} f={f} ahora={ahora} zona={zona} sigue={sigueA(f, todas)} aciertos={aciertosDe(f.t, f.c, aciertos)} conectar={conectar} alTerminar={alTerminar} />)}
                   </ItemGroup>
                 </motion.section>))}
             </div>
@@ -314,8 +326,14 @@ function Esperando({ compacto }: { compacto: boolean }) {
 /** El panel con los datos de verdad: se recarga cuando un programa dice algo de tu plan, cuando cambia lo instalado y al volver a la ventana. */
 export function Conexiones({ conectar, anadir, alCambiar, compacto = false }: { conectar?: Conectar; anadir?: Anadir; alCambiar?(): void; compacto?: boolean }) {
   const [tarjetas, setTarjetas] = useState<Tarjeta[] | null>(null)
+  const [aciertos, setAciertos] = useState<DeUnProveedor[]>([])
   const [ahora, setAhora] = useState(() => Date.now())
-  const cargar = useCallback(() => { void bridge.conexiones.lista().then((t) => { setTarjetas(t); setAhora(Date.now()) }).catch(() => setTarjetas([])) }, [])
+  // las cuentas de con quién aciertas llegan con las conexiones, para que la fila no cambie de forma al pintarse; si no
+  // llegan, las filas salen igual, sin ellas
+  const cargar = useCallback(() => {
+    void Promise.all([bridge.conexiones.lista(), bridge.taller.porProveedor().catch(() => [])])
+      .then(([t, a]) => { setTarjetas(t); setAciertos(a); setAhora(Date.now()) }).catch(() => setTarjetas([]))
+  }, [])
   useEffect(() => {
     cargar()
     const quitar = bridge.conexiones.onCambio(cargar)
@@ -331,5 +349,5 @@ export function Conexiones({ conectar, anadir, alCambiar, compacto = false }: { 
   if (!tarjetas.length) return compacto
     ? <p className="m-0 text-sm text-texto-3">Tus conexiones se ven en la app de escritorio.</p>
     : <Aviso tono="info" icono={KeyRound}>Tus conexiones se ven en la app de escritorio: allí viven tu suscripción y tus claves.</Aviso>
-  return <PanelConexiones tarjetas={tarjetas} ahora={ahora} conectar={conectar} anadir={anadir} alTerminar={alTerminar} compacto={compacto} />
+  return <PanelConexiones tarjetas={tarjetas} ahora={ahora} aciertos={aciertos} conectar={conectar} anadir={anadir} alTerminar={alTerminar} compacto={compacto} />
 }

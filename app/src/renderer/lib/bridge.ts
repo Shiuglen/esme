@@ -27,6 +27,7 @@ import { CURVA_VACIA, type Curva } from '../../main/taller/curva'
 import type { CurvaCoste } from '../../main/taller/curva-coste'
 import { CURVA_COSTE_VACIA } from '../../main/taller/curva-coste-vacia'
 import type { Resultado } from '../../main/taller/resultados'
+import type { DeUnProveedor } from '../../main/taller/por-proveedor'
 import type { Acuerdo } from '../../main/taller/tu-juez'
 import type { Contraste, PlanVuelo } from '../../main/taller/plan-vuelo'
 import type { Esfuerzo } from '../../main/taller/esfuerzo'
@@ -371,6 +372,8 @@ type ElectronApi = ApiFaro & {
     tuJuez(): Promise<Acuerdo>
     /** La curva que baja: el coste por resultado comprobado de cada tipo de tarea, por día o por semana. */
     curvaCoste(): Promise<CurvaCoste>
+    /** Con quién aciertas: de lo que le diste a cada proveedor, cuánto salió bien y lo que costó cada acierto. */
+    porProveedor(): Promise<DeUnProveedor[]>
     /** El plan de vuelo antes de encargar: quién la hará (sin `motor`, el que elegiría Esme), cuánto tardará y costará, con
      *  qué confianza, y cómo se comprobará. Al acabar, la tarea lleva `contraste`: el plan frente a lo que pasó. */
     /** `esfuerzo` (main/taller/esfuerzo.ts) elige el modelo con los peldaños del proveedor; `config` sale con lo que resultó, y
@@ -934,6 +937,7 @@ export const bridge = {
     tuJuez: async (): Promise<Acuerdo> => (isElectron() ? window.daimon!.taller.tuJuez()
       : { muestras: 0, juzgadas: 0, aciertos: 0, tasa: null, abstenciones: 0, fiable: false }),
     curvaCoste: async (): Promise<CurvaCoste> => (isElectron() ? window.daimon!.taller.curvaCoste() : CURVA_COSTE_VACIA),
+    porProveedor: async (): Promise<DeUnProveedor[]> => (isElectron() ? window.daimon!.taller.porProveedor() : []),
     planDeVuelo: async (p: { texto: string; carpeta: string | null; motor?: string; config?: Record<string, string>; esfuerzo?: Esfuerzo }): Promise<{ ok: true; plan: PlanVuelo; config: Record<string, string> } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.planDeVuelo(p) : SOLO_ESCRITORIO),
     planFuturos: async (p: PedidoFuturos): Promise<{ ok: true; candidatos: CandidatoFuturo[]; planes: PlanVuelo[]; plan: PlanFuturos } | { ok: false; error: string }> =>
