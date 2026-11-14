@@ -115,6 +115,12 @@ describe('lo que se cortó a medias también se decide', () => {
     expect(teclaDe(pulsa('Enter'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'abrir' } })
     expect(teclaDe(pulsa('r'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'retomar' } })
   })
+  it('las caídas se suman entre cortes: aunque el último fuera un cierre limpio, dos caídas piden mirarla (igual que fondo/retomar.ts)', () => {
+    const d = decisionDe(cortada('cierre', 2))!
+    expect(d.explica).toBe('Esme se cerró de golpe 2 veces con ella en marcha: puede ser ella. Mírala antes de retomarla.')
+    expect(d.acciones[0]).toMatchObject({ tipo: 'abrir', principal: true })
+    expect(decisionDe(cortada('apagado', 1))!.acciones[0]).toMatchObject({ tipo: 'retomar', principal: true })
+  })
   it('las teclas: ↵ retoma y N la deja parada', () => {
     const d = decisionDe(cortada())!
     expect(teclaDe(pulsa('Enter'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'retomar' } })
@@ -144,7 +150,7 @@ describe('enSuHoja: en su hoja ya la estás mirando, así que «abrir» sobra', 
   it('lo que pedía mirarla antes de retomarla: Retomar pasa a ser la principal y sigue pidiendo su R', () => {
     const d = enSuHoja(decisionDe(t({ id: 'c', estado: 'parada', fin: AHORA, cortada: { cuando: AHORA, por: 'caida', caidas: 2 } }))!)
     expect(ver(d)).toEqual([['retomar', 'Retomar', true, 'R'], ['dejar', 'Dejarla parada', false, 'N']])
-    expect(teclaDe(pulsa('Enter'), d)).toBeNull()
+    expect(teclaDe(pulsa('Enter'), d)).toEqual({ tipo: 'aviso', texto: 'Para retomar, pulsa R.' })
     expect(teclaDe(pulsa('r'), d)).toMatchObject({ tipo: 'accion', accion: { tipo: 'retomar' } })
   })
   it('lo demás se queda igual, sin su «O abrir»', () => {

@@ -218,6 +218,9 @@ const instantanea = (t: Tarea): Tarea => ({ ...t, uso: { ...t.uso }, actividad: 
 const MS_VIGILIA = 30_000
 const MS_SILENCIO = 30 * 60_000
 
+/** Su IA ya no está (se desinstaló o desapareció): se dice por su proveedor, como en el resto de Esme, y qué hacer. */
+const yaNoEsta = (t: Pick<Tarea, 'motor' | 'motorNombre'>): string => `La IA «${proveedorDe(t.motor, null, t.motorNombre).nombre}» ya no está en este ordenador: sigue con otra.`
+
 export class Taller {
   private readonly registros = new Map<string, Registro>()
   /** Las arenas de futuros que paran a las demás en cuanto una pasa la comprobación. */
@@ -491,7 +494,7 @@ export class Taller {
     r.tarea.estado = 'preparando'; r.cancelado = false   // bloquea una segunda llamada mientras se resuelve el motor
     if (!r.sesion) {
       const motor = r.motor ?? await this.resolverMotor?.(r.tarea.motor).catch(() => null)
-      if (!motor) { r.tarea.estado = previo; throw new Error(`La IA «${r.tarea.motorNombre}» ya no está disponible.`) }
+      if (!motor) { r.tarea.estado = previo; throw new Error(yaNoEsta(r.tarea)) }
       r.motor = motor
     }
     r.tarea.error = undefined; r.tarea.fin = undefined
@@ -511,7 +514,7 @@ export class Taller {
     // lo que se cortó fue la conversación: la que se abra no la tiene, y nada de la vieja debe seguir abierto
     r.sesion?.cerrar(); r.sesion = undefined
     const motor = r.motor ?? await this.resolverMotor?.(r.tarea.motor).catch(() => null)
-    if (!motor) { r.tarea.estado = previo; throw new Error(`La IA «${r.tarea.motorNombre}» ya no está disponible.`) }
+    if (!motor) { r.tarea.estado = previo; throw new Error(yaNoEsta(r.tarea)) }
     r.motor = motor
     r.tarea.error = undefined; r.tarea.fin = undefined
     this.cambio(r, true)

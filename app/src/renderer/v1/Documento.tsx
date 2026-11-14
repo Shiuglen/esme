@@ -4,7 +4,7 @@
 // lo que espera tu decisión. Abajo, la caja para seguir o corregir sin parar su trabajo. Las piezas son de librería
 // (AI Elements, prompt-kit, Kokonut): el aspecto lo pone el hilo de diseño. Para revisar un diff línea a línea, el Taller.
 import { ArrowLeft, ArrowRightLeft, ArrowUp, Check, ChevronDown, Clapperboard, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TarjetaDecision, useTeclasDecision } from '../casa/BandejaDecisiones'
 import { enSuHoja, escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu'
@@ -132,6 +132,14 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
     setDecidida(delante.clave); setAviso(null)
     void onDecidir(delante, a).then((e) => { if (e) { setDecidida(null); setAviso(e) } })
   }
+  // al abrir una hoja el foco entra en ella: si se quedaba en la fila del lateral, ↵ volvía a abrir la misma hoja en vez
+  // de hacer lo que dice su botón (Retomar ↵, Permitir ↵)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const a = document.activeElement
+    if (escribe(a) || a?.closest('[role="dialog"]')) return
+    titulo.current?.focus({ preventScroll: true })
+  }, [t.id])
   useTeclasDecision(delante ?? undefined, { onAccion: actuar, onMover: (paso) => { if (paso === 1 && siguiente) onIr?.(siguiente.tarea) }, onAviso: setAviso })
   useEffect(() => {
     if (delante || !siguiente || !onIr) return
@@ -202,7 +210,7 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
             </button>
           )}
         </p>
-        <h1 className="m-0 font-display text-[28px] leading-[1.15] font-normal tracking-[-0.01em] text-balance text-texto max-md:text-[23px]">{t.titulo}</h1>
+        <h1 ref={titulo} tabIndex={-1} className="m-0 font-display outline-none text-[28px] leading-[1.15] font-normal tracking-[-0.01em] text-balance text-texto max-md:text-[23px]">{t.titulo}</h1>
         <p className="m-0 flex flex-wrap items-center gap-x-2 text-[12.5px] text-texto-3">
           <span className="inline-flex items-center gap-1.5"><IconoIA id={prov.id} nombre={prov.nombre} px={13} />{etiqueta(prov)}</span>·
           <span className="inline-flex items-center gap-1"><FolderOpen className="size-3" />{t.carpeta ? `${nombreDeCarpeta(t.carpeta)} (en una copia)` : 'Sin carpeta'}</span>·
