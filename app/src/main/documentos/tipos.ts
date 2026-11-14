@@ -72,8 +72,15 @@ export type ResultadoCrear = { ok: true; ruta: string; bytes: number; recibo: Re
 export type ResultadoLeer = { ok: true; lectura: LecturaDocumento } | { ok: false; error: string }
 export type ResultadoComprobar = { ok: true; recibo: ReciboDocumento } | { ok: false; error: string }
 
+/** `enTareas`: las herramientas viajan en todas las tareas del motor propio, no solo en las que piden documentos. */
+export type PreferenciasDocumentos = { enTareas: boolean }
+
 export type DocumentosApi = {
   crear(p: { tipo: TipoDocumento; spec: Spec; ruta: string; esperado?: Esperado }): Promise<ResultadoCrear>
   leer(ruta: string): Promise<ResultadoLeer>
   comprobar(ruta: string, esperado?: Esperado): Promise<ResultadoComprobar>
+  /** ¿Hay LibreOffice para cruzar hojas y contar páginas? (Esme no lo necesita; si está, lo usa.) */
+  libreoffice(): Promise<{ instalado: boolean; ruta: string | null }>
+  preferencias(): Promise<PreferenciasDocumentos>
+  ajustar(c: Partial<PreferenciasDocumentos>): Promise<PreferenciasDocumentos>
 }

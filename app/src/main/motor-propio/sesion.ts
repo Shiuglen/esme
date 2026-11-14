@@ -43,7 +43,7 @@ export type DepsPropio = {
   entorno?: Record<string, string>                        // el de las órdenes; si no, el del agente sin secretos
   pasos?: number
   /** herramientas que la persona encendió para sus tareas (p. ej. investigar); de serie, ninguna: la mochila justa */
-  herramientasExtra?(o: { cwd: string; pedirPermiso(p: { titulo: string; clase: 'execute' }): Promise<boolean> }): ToolSet
+  herramientasExtra?(o: { cwd: string; pedirPermiso(p: { titulo: string; clase: 'read' | 'search' | 'edit' | 'execute' }): Promise<boolean> }): ToolSet
   capacidades?(o: { pedirPermiso(p: { titulo: string; clase: 'read' | 'search' | 'edit' | 'execute' }): Promise<boolean> }): ToolSet   // buscar_capacidad y usar_capacidad (capacidades/ipc.ts)
 }
 
