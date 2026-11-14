@@ -147,7 +147,12 @@ node scripts/esme-versiones.mjs salida --faro https://dominio --id v_… --porce
 La llave privada vive en `~/.config/esme-versiones/privada.pem` (0600). Si se pierde, se crea otra con `--forzar`.
 Las dos públicas conviven en la app hasta que todos hayan actualizado, así que nadie se queda sin actualizaciones.
 
-Si una subida se corta, `publicar` sigue donde se quedó. Un instalador que cambie después de firmarlo no entra.
+Los instaladores suben a trozos de 8 MiB (`PUT … /ficheros/<nombre>` con `Content-Range`), así que una línea lenta no
+se topa con los 5 minutos que el servidor da a cada petición. Si un trozo se pierde, `publicar` le pregunta al Faro
+por dónde va (`GET` a la misma ruta), reintenta hasta 8 veces seguidas y sigue desde ahí; si se rinde, basta
+ejecutarlo otra vez, que lo ya subido se queda en `<datos>/subiendo/` (una subida que nadie retoma se borra a la
+semana). Con el último trozo, el Faro comprueba el fichero entero contra el SHA-512 firmado: un instalador que cambie
+después de firmarlo no entra, ni entero ni a trozos.
 
 ## Copias de seguridad
 

@@ -19,6 +19,8 @@ export const CONSERVAR = {
   // Un fallo que no se repite en medio año ya no dice nada de la versión de hoy (y lleva rutas y mensajes de alguien).
   fallos: 180 * DIA,
   registro: 400 * DIA,
+  // Una subida de instalador a trozos que se cortó y nadie retomó (y lo que deje a medias una entera).
+  subidas: 7 * DIA,
 }
 
 export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR | 'copias', number> {
@@ -46,5 +48,5 @@ export function limpiar(ctx: Ctx): Record<keyof typeof CONSERVAR | 'copias', num
   }))
   // Los temporales de una copia que se cortó de golpe (llevan la llave privada de los tokens): la copia siguiente
   // también los recoge, pero así no se quedan en la carpeta de datos hasta la noche siguiente.
-  return { ...base, copias: recogerRestos(ctx.config.datos) }
+  return { ...base, subidas: ctx.almacen.caducar(ahora - CONSERVAR.subidas), copias: recogerRestos(ctx.config.datos) }
 }

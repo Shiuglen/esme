@@ -2,7 +2,7 @@
 // llave, firmar una carpeta de instaladores, publicarla con salida escalonada, detenerla y verla en la lista. Es el
 // camino entero que hará el creador; si un día el script y el Faro dejan de entenderse, aquí se rompe.
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -223,5 +223,171 @@ describe('esme-versiones: firmar no mezcla las ediciones', () => {
     const r = await esme(['firmar', '--dir', d, '--producto', 'esme', '--canal', 'estable', '--version', '0.3.0'])
     expect(r.codigo, r.texto).toBe(0)
     expect(firmados(d)).toEqual([...NORMAL].sort())
+  })
+})
+
+describe('esme-versiones: los instaladores suben a trozos', () => {
+  // Otro Faro, con un portero delante que apunta lo que le llega y puede hacerse el caído (como una línea que se corta).
+  let faro2: Faro, servidor2: ServerType, url2: string, dist2: string
+  const env = () => ({ FARO_LLAVE_PUBLICAR: llave2, ESME_TROZO_BYTES: '30000', ESME_REINTENTO_MS: '5' })
+  let llave2: string
+  const vistas: { metodo: string; rango: string | null }[] = []
+  let portero: ((req: Request, pasar: () => Response | Promise<Response>) => Response | Promise<Response>) | null = null
+  const subidas = () => vistas.filter((v) => v.metodo === 'PUT').map((v) => v.rango)
+  // Bytes que no se repiten: un trozo puesto en otro sitio cambia el fichero.
+  const relleno = (semilla: string, tamano: number) => {
+    const b = Buffer.alloc(tamano)
+    for (let i = 0; i < tamano; i++) b[i] = (i * 31 + semilla.charCodeAt(i % semilla.length) + (i >> 8)) & 0xff
+    return b
+  }
+  let serie = 5000
+  /** Firma una versión nueva con un instalador de 100 000 bytes (cuatro trozos de 30 000) y uno pequeño. */
+  async function firmada(version: string) {
+    rmSync(dist2, { recursive: true, force: true }), mkdirSync(dist2)
+    const grande = relleno(`appimage ${version}`, 100_000)
+    writeFileSync(join(dist2, `Esme-${version}-x86_64.AppImage`), grande)
+    writeFileSync(join(dist2, `Esme Setup ${version}.exe`), relleno(`exe ${version}`, 700))
+    const r = await esme(['firmar', '--dir', dist2, '--producto', 'esme', '--canal', 'beta', '--version', version, '--serie', String(++serie)])
+    expect(r.codigo, r.texto).toBe(0)
+    return grande
+  }
+  const guardado = (version: string) => {
+    const v = versionesDe(faro2.ctx).find((x) => x.version === version)!
+    return ficherosDe(faro2.ctx, v.id)
+  }
+
+  beforeAll(async () => {
+    if (!existsSync(join(llaves, 'privada.pem'))) expect((await esme(['llaves', '--app', clavesApp])).codigo).toBe(0)
+    dist2 = join(raiz, 'dist-trozos')
+    faro2 = montar({ config: { llavesVersiones: [readFileSync(join(llaves, 'publica.pem'), 'utf8')], proxyConfiable: false } })
+    llave2 = crearLlave(faro2.ctx, 'creador', null, null).llave
+    servidor2 = serve({
+      fetch: (req, entorno) => {
+        vistas.push({ metodo: req.method, rango: req.headers.get('content-range') })
+        const pasar = () => faro2.app.fetch(req, entorno)
+        return portero ? portero(req, pasar) : pasar()
+      },
+      port: 0, hostname: '127.0.0.1',
+    })
+    await new Promise<void>((ok) => servidor2.once('listening', () => ok()))
+    url2 = `http://127.0.0.1:${(servidor2.address() as AddressInfo).port}`
+  })
+
+  afterAll(async () => {
+    await new Promise<void>((ok) => (servidor2 ? servidor2.close(() => ok()) : ok()))
+    faro2?.ctx.db.close()
+  })
+
+  it('un instalador que no cabe en un trozo va en varios, en orden, y llega entero', async () => {
+    const grande = await firmada('2.0.0')
+    vistas.length = 0
+    const r = await esme(['publicar', '--dir', dist2, '--faro', url2, '--porcentaje', '100'], env())
+    expect(r.codigo, r.texto).toBe(0)
+    expect(subidas()).toEqual(['bytes 0-699/700', 'bytes 0-29999/100000', 'bytes 30000-59999/100000', 'bytes 60000-89999/100000', 'bytes 90000-99999/100000'])
+    expect(r.texto.match(/subiendo /g)).toHaveLength(2)
+    expect(r.texto).toMatch(/Esme-2\.0\.0-x86_64\.AppImage \(0\.1 MB\)… .*bien/)
+    expect(r.texto).toMatch(/Saliendo al 100 % \(completa\)/)
+    expect(guardado('2.0.0').every((f) => f.recibido)).toBe(true)
+    // Lo que guarda el Faro es, byte a byte, lo que se firmó.
+    const f = guardado('2.0.0').find((x) => x.nombre.endsWith('.AppImage'))!
+    expect(readFileSync(join(faro2.datos, 'ficheros', Buffer.from(f.sha512, 'base64').toString('hex'))).equals(grande)).toBe(true)
+  })
+
+  it('si la línea se corta, reintenta y sigue donde iba: lo que llegó no se manda otra vez', async () => {
+    const grande = await firmada('2.1.0')
+    vistas.length = 0
+    let n = 0
+    portero = async (req, pasar) => {
+      if (req.method !== 'PUT' || !req.headers.get('content-range')?.endsWith('/100000')) return pasar()
+      n++
+      // El segundo trozo no llega (el Faro no lo ve)…
+      if (n === 2) return new Response('caído', { status: 503 })
+      // …y el tercero llega y se guarda, pero su respuesta se pierde por el camino.
+      if (n === 4) { await pasar(); return new Response('a medias', { status: 502 }) }
+      return pasar()
+    }
+    const r = await esme(['publicar', '--dir', dist2, '--faro', url2], env())
+    portero = null
+    expect(r.codigo, r.texto).toBe(0)
+    // El segundo se repite (no llegó); el tercero no (llegó): tras cada corte pregunta por dónde va.
+    expect(subidas().filter((x) => x?.endsWith('/100000'))).toEqual(['bytes 0-29999/100000', 'bytes 30000-59999/100000', 'bytes 30000-59999/100000', 'bytes 60000-89999/100000', 'bytes 90000-99999/100000'])
+    expect(r.texto).toMatch(/reintento/)
+    const f = guardado('2.1.0').find((x) => x.nombre.endsWith('.AppImage'))!
+    expect(f.recibido).toBe(1)
+    expect(readFileSync(join(faro2.datos, 'ficheros', Buffer.from(f.sha512, 'base64').toString('hex'))).equals(grande)).toBe(true)
+  })
+
+  it('si el Faro no vuelve, se rinde diciendo cómo seguir; y al repetir, sigue desde lo que ya había', async () => {
+    await firmada('2.2.0')
+    vistas.length = 0
+    let n = 0
+    // Entra el primer trozo y después el Faro deja de contestar a las subidas.
+    portero = (req, pasar) => (req.method === 'PUT' && req.headers.get('content-range')?.endsWith('/100000') && ++n > 1 ? new Response('caído', { status: 503 }) : pasar())
+    const r = await esme(['publicar', '--dir', dist2, '--faro', url2], env())
+    portero = null
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toMatch(/El Faro dice 503/)
+    expect(r.texto).toMatch(/vuelve a ejecutar/)
+    expect(guardado('2.2.0').find((x) => x.nombre.endsWith('.AppImage'))!.recibido).toBe(0)
+
+    vistas.length = 0
+    const r2 = await esme(['publicar', '--dir', dist2, '--faro', url2], env())
+    expect(r2.codigo, r2.texto).toBe(0)
+    expect(r2.texto).toMatch(/El Faro ya tenía la 2\.2\.0/)
+    expect(r2.texto).toMatch(/iba por el 30 %/)
+    expect(subidas()).toEqual(['bytes 30000-59999/100000', 'bytes 60000-89999/100000', 'bytes 90000-99999/100000'])
+    expect(guardado('2.2.0').every((f) => f.recibido)).toBe(true)
+  })
+
+  it('un instalador cambiado después de firmar tampoco entra a trozos', async () => {
+    await firmada('2.3.0')
+    const ruta = join(dist2, 'Esme-2.3.0-x86_64.AppImage')
+    const cambiado = readFileSync(ruta)
+    cambiado[70_000] ^= 1
+    writeFileSync(ruta, cambiado)
+    const r = await esme(['publicar', '--dir', dist2, '--faro', url2], env())
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toMatch(/El Faro dice 400: «Esme-2\.3\.0-x86_64\.AppImage» no vale: el sha512 no es el del manifiesto firmado/)
+    expect(guardado('2.3.0').find((x) => x.nombre.endsWith('.AppImage'))!.recibido).toBe(0)
+  })
+
+  it('a un Faro de antes de los trozos le manda el fichero entero, como siempre', async () => {
+    await firmada('2.4.0')
+    vistas.length = 0
+    // El Faro viejo no conoce la ruta que dice por dónde va una subida.
+    portero = (req, pasar) => (req.method === 'GET' && new URL(req.url).pathname.includes('/ficheros/') ? Response.json({ error: 'no_existe', mensaje: 'Esa ruta no existe.' }, { status: 404 }) : pasar())
+    const r = await esme(['publicar', '--dir', dist2, '--faro', url2], env())
+    portero = null
+    expect(r.codigo, r.texto).toBe(0)
+    expect(subidas()).toEqual([null, null])
+    expect(guardado('2.4.0').every((f) => f.recibido)).toBe(true)
+  })
+
+  it('un trozo grande fuera de sitio recibe su 409 sin que el Faro se trague el cuerpo (por un socket de verdad)', async () => {
+    await firmada('2.6.0')
+    const r = await esme(['publicar', '--dir', dist2, '--faro', url2], { ...env(), ESME_TROZO_BYTES: '100000000' })
+    expect(r.codigo, r.texto).toBe(0)
+    await firmada('2.7.0')
+    const alta = await fetch(`${url2}/v1/versiones`, { method: 'POST', headers: { authorization: `Bearer ${llave2}`, 'content-type': 'application/json' }, body: readFileSync(join(dist2, 'esme-version.json')) })
+    const { id } = await alta.json() as { id: string }
+    const ruta = `${url2}/v1/versiones/${id}/ficheros/Esme-2.7.0-x86_64.AppImage`
+    // Dice que empieza en el byte 50 000 (la subida va por el 0) y manda 16 MB: la respuesta llega igual, y entera.
+    const fuera = await fetch(ruta, { method: 'PUT', headers: { authorization: `Bearer ${llave2}`, 'content-range': 'bytes 50000-59999/100000' }, body: Buffer.alloc(16 * 1024 * 1024, 7) })
+    expect(fuera.status).toBe(409)
+    expect(await fuera.json()).toMatchObject({ error: 'fichero', llevados: 0 })
+    // Y sin llave, lo mismo: 401 sin leer nada.
+    const sinLlave = await fetch(ruta, { method: 'PUT', headers: { 'content-range': 'bytes 0-9999/100000' }, body: Buffer.alloc(16 * 1024 * 1024, 7) })
+    expect(sinLlave.status).toBe(401)
+    expect(readdirSync(join(faro2.datos, 'subiendo'))).toHaveLength(0)
+    // El Faro sigue atendiendo después.
+    expect((await (await fetch(ruta, { headers: { authorization: `Bearer ${llave2}` } })).json() as { llevados: number }).llevados).toBe(0)
+  })
+
+  it('si no llega al Faro, lo dice sin un volcado de errores', async () => {
+    await firmada('2.5.0')
+    const r = await esme(['publicar', '--dir', dist2, '--faro', 'http://127.0.0.1:9'], env())
+    expect(r.codigo).toBe(1)
+    expect(r.texto).toMatch(/No llego al Faro/)
+    expect(r.texto).not.toMatch(/\n\s+at /)
   })
 })

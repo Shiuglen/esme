@@ -55,22 +55,50 @@ function completarSiToca(ctx: Ctx, id: string) {
   if (!faltan(ctx, id).length) ejecutar(ctx.db, `update versiones set estado = 'lista' where id = ? and estado = 'subiendo'`, id)
 }
 
-export async function recibirFichero(ctx: Ctx, id: string, nombre: string, cuerpo: ReadableStream<Uint8Array> | Readable): Promise<{ ok: true; faltan: string[] } | Fallo> {
+/** Un trozo de un instalador: del byte `inicio` al `fin` (los dos dentro) de un fichero de `total` bytes. */
+export type Trozo = { inicio: number; fin: number; total: number }
+
+function ficheroDe(ctx: Ctx, id: string, nombre: string): { ok: true; version: Version; fichero: Fichero } | Fallo {
   const v = porIdVersion(ctx, id)
   if (!v) return { ok: false, motivo: 'Esa versión no existe.', http: 404 }
   const f = ficherosDe(ctx, id).find((x) => x.nombre === nombre)
-  if (!f) return { ok: false, motivo: `«${nombre}» no está en el manifiesto de la ${v.version}.`, http: 404 }
+  return f ? { ok: true, version: v, fichero: f } : { ok: false, motivo: `«${nombre}» no está en el manifiesto de la ${v.version}.`, http: 404 }
+}
+
+/** Por dónde va un fichero: si ya está o cuántos bytes lleva su subida a trozos (quien sube sigue desde ahí). */
+export function estadoFichero(ctx: Ctx, id: string, nombre: string): { ok: true; recibido: boolean; llevados: number; tamano: number } | Fallo {
+  const r = ficheroDe(ctx, id, nombre)
+  if (!r.ok) return r
+  const f = r.fichero
+  return { ok: true, recibido: !!f.recibido, llevados: f.recibido ? f.tamano : ctx.almacen.llevados(f.sha512), tamano: f.tamano }
+}
+
+/** Recibe un instalador, entero o un trozo (`trozo`). Entero o con el último trozo, el fichero queda recibido
+ *  (`faltan`); con un trozo de en medio, dice por dónde va (`llevados`). Si el trozo no empieza donde se quedó la
+ *  subida, 409 y por dónde va de verdad. */
+export async function recibirFichero(ctx: Ctx, id: string, nombre: string, cuerpo: ReadableStream<Uint8Array> | Readable, trozo?: Trozo): Promise<
+  { ok: true; completo: true; faltan: string[] } | { ok: true; completo: false; llevados: number } | (Fallo & { llevados?: number })> {
+  const r0 = ficheroDe(ctx, id, nombre)
+  if (!r0.ok) return r0
+  const f = r0.fichero
   if (!f.recibido) {
     if (!ctx.almacen.tiene(f.sha512)) {
-      const r = await ctx.almacen.guardar(cuerpo, { sha512: f.sha512, tamano: f.tamano })
-      if (!r.ok) return { ok: false, motivo: `«${nombre}» no vale: ${r.motivo}.`, http: 400 }
+      if (trozo) {
+        if (trozo.total !== f.tamano) return { ok: false, motivo: `«${nombre}» no vale: el trozo dice que el fichero pesa ${trozo.total} bytes y el manifiesto dice ${f.tamano}.`, http: 400 }
+        const r = await ctx.almacen.trozo(cuerpo, { sha512: f.sha512, tamano: f.tamano }, trozo)
+        if (!r.ok) return r.choque ? { ok: false, motivo: `«${nombre}»: ${r.motivo}.`, http: 409, llevados: r.llevados } : { ok: false, motivo: `«${nombre}» no vale: ${r.motivo}.`, http: 400, llevados: r.llevados }
+        if (!r.completo) return { ok: true, completo: false, llevados: r.llevados }
+      } else {
+        const r = await ctx.almacen.guardar(cuerpo, { sha512: f.sha512, tamano: f.tamano })
+        if (!r.ok) return { ok: false, motivo: `«${nombre}» no vale: ${r.motivo}.`, http: 400 }
+      }
     }
     ejecutar(ctx.db, 'update ficheros set recibido = 1 where version_id = ? and nombre = ?', id, nombre)
     completarSiToca(ctx, id)
     // El SHA-256 para la página de descargas, ahora que el fichero está en disco. Si falla, se calcula al verla.
     await sha256De(ctx, f).catch(() => null)
   }
-  return { ok: true, faltan: faltan(ctx, id) }
+  return { ok: true, completo: true, faltan: faltan(ctx, id) }
 }
 
 /** El SHA-256 de un fichero recibido: el guardado o, si es de antes de guardarlo, calculado una vez y apuntado en

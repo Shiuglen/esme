@@ -7,8 +7,11 @@
 //   node scripts/esme-versiones.mjs lista --faro https://faro…
 // La llave privada vive en ~/.config/esme-versiones/privada.pem (solo tú la lees): nunca va al repo, al vault ni a la CI.
 // La llave de PUBLICAR (la que deja subir al Faro) va en la variable FARO_LLAVE_PUBLICAR, nunca como argumento.
+// Los instaladores suben a trozos de 8 MiB: si la línea se corta, «publicar» reintenta y sigue donde iba, y si se
+// rinde, basta ejecutarlo otra vez.
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from 'node:crypto'
 import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -63,19 +66,87 @@ function baseDelFaro() {
   return texto
 }
 
-async function faro(metodo, ruta, cuerpo, tipo = 'application/json') {
+/** Una petición al Faro, diga lo que diga: `status` 0 si ni siquiera se llegó a él (y en `texto`, por qué). */
+async function pedir(metodo, ruta, cuerpo, cabeceras = {}) {
   const base = baseDelFaro()
   const llave = process.env.FARO_LLAVE_PUBLICAR
   if (!llave) salir('Falta la variable FARO_LLAVE_PUBLICAR (la crea el creador en el panel › Llaves, o «faro llave-publicar»).')
-  const r = await fetch(`${base}${ruta}`, {
-    method: metodo, headers: { authorization: `Bearer ${llave}`, ...(cuerpo !== undefined ? { 'content-type': tipo } : {}) },
-    body: cuerpo, ...(cuerpo instanceof ReadableStream ? { duplex: 'half' } : {}),
-  })
-  const texto = await r.text()
-  let datos = null
-  try { datos = JSON.parse(texto) } catch { /* no es JSON */ }
-  if (!r.ok) salir(`El Faro dice ${r.status}: ${datos?.mensaje ?? texto.slice(0, 300)}`)
-  return datos
+  try {
+    const r = await fetch(`${base}${ruta}`, {
+      method: metodo, headers: { authorization: `Bearer ${llave}`, ...cabeceras },
+      body: cuerpo, ...(cuerpo instanceof ReadableStream ? { duplex: 'half' } : {}),
+    })
+    const texto = await r.text()
+    let datos = null
+    try { datos = JSON.parse(texto) } catch { /* no es JSON */ }
+    return { status: r.status, datos, texto }
+  } catch (e) {
+    return { status: 0, datos: null, texto: e?.cause?.code ?? e?.cause?.message ?? e?.message ?? String(e) }
+  }
+}
+const loQueDice = (r) => (r.status === 0 ? `No llego al Faro (${r.texto})` : `El Faro dice ${r.status}: ${r.datos?.mensaje ?? r.texto.slice(0, 300)}`)
+
+async function faro(metodo, ruta, cuerpo, tipo = 'application/json') {
+  const r = await pedir(metodo, ruta, cuerpo, cuerpo !== undefined ? { 'content-type': tipo } : {})
+  if (r.status < 200 || r.status > 299) salir(loQueDice(r))
+  return r.datos
+}
+
+// Un instalador pesa cientos de megas: entero en una petición, una línea lenta no lo acaba antes de que el servidor la
+// corte (5 minutos). A trozos, cada petición es corta y un corte solo cuesta repetir el trozo que iba.
+const TROZO = Math.max(1, Number(process.env.ESME_TROZO_BYTES) || 8 * 1024 * 1024)
+const PAUSA_MS = Number(process.env.ESME_REINTENTO_MS ?? 1000)
+const INTENTOS = 8
+/** Lo que se arregla solo esperando: no se llegó, el Faro tardó o está caído, o pide ir más despacio. */
+const pasajero = (status) => status === 0 || status === 408 || status === 409 || status === 429 || status >= 500
+
+async function leerTrozo(ruta, desde, fin) {
+  const f = await open(ruta, 'r')
+  try {
+    const b = Buffer.alloc(fin - desde + 1)
+    const { bytesRead } = await f.read(b, 0, b.length, desde)
+    return b.subarray(0, bytesRead)
+  } finally { await f.close() }
+}
+
+/** Sube un instalador a trozos. Antes de empezar y después de cada corte le pregunta al Faro por dónde va, así que lo
+ *  que ya llegó no se manda otra vez (tampoco lo que dejó a medias una ejecución anterior). */
+async function subir(id, nombre, fichero) {
+  const ruta = `/v1/versiones/${id}/ficheros/${encodeURIComponent(nombre)}`
+  const tamano = statSync(fichero).size
+  let fallos = 0, dicho = -1
+  const esperar = async (r) => {
+    if (++fallos > INTENTOS) salir(`\n${loQueDice(r)}\nNo ha podido ser tras ${INTENTOS} intentos seguidos. Lo que ya subió se queda en el Faro: vuelve a ejecutar «publicar» y sigue donde iba.`)
+    process.stdout.write(`(reintento ${fallos}) `)
+    await new Promise((ok) => setTimeout(ok, Math.min(PAUSA_MS * 2 ** (fallos - 1), PAUSA_MS * 30)))
+  }
+  const avance = (llevados) => {
+    const decena = Math.floor((llevados / tamano) * 10) * 10
+    if (decena > dicho && decena < 100) process.stdout.write(`${decena} % `)
+    dicho = Math.max(dicho, decena)
+  }
+  for (;;) {
+    const e = await pedir('GET', ruta)
+    // Un Faro de antes de los trozos no conoce esta ruta: se le manda el fichero entero, como siempre.
+    if (e.status === 404 && e.datos?.error === 'no_existe') return void await faro('PUT', ruta, Readable.toWeb(createReadStream(fichero)), 'application/octet-stream')
+    if (pasajero(e.status)) { await esperar(e); continue }
+    if (e.status !== 200 || typeof e.datos?.llevados !== 'number') salir(`\n${loQueDice(e)}`)
+    if (e.datos.recibido) return
+    let desde = e.datos.llevados
+    if (dicho < 0 && desde > 0) process.stdout.write(`(iba por el ${Math.floor((desde / tamano) * 100)} %) `)
+    dicho = Math.max(dicho, Math.floor((desde / tamano) * 10) * 10)
+    while (desde < tamano) {
+      const fin = Math.min(desde + TROZO, tamano) - 1
+      const r = await pedir('PUT', ruta, await leerTrozo(fichero, desde, fin), { 'content-type': 'application/octet-stream', 'content-range': `bytes ${desde}-${fin}/${tamano}` })
+      if (r.status === 200) return
+      if (r.status === 202 && typeof r.datos?.llevados === 'number') { desde = r.datos.llevados; fallos = 0; avance(desde); continue }
+      // Un corte (o un trozo que el Faro ya tenía porque su respuesta se perdió): se le pregunta otra vez por dónde va.
+      if (pasajero(r.status)) { await esperar(r); break }
+      salir(`\n${loQueDice(r)}`)
+    }
+    // Todos los trozos fuera y el Faro no lo da por recibido: no debería pasar; se pregunta de nuevo, sin dar vueltas sin fin.
+    if (desde >= tamano) await esperar({ status: 0, texto: 'el Faro no da el fichero por recibido' })
+  }
 }
 
 if (orden === 'llaves') {
@@ -140,7 +211,7 @@ if (orden === 'llaves') {
     const f = join(dir, basename(nombre))
     if (!existsSync(f)) salir(`Falta ${f} en la carpeta.`)
     process.stdout.write(`  subiendo ${nombre} (${(statSync(f).size / 1048576).toFixed(1)} MB)… `)
-    await faro('PUT', `/v1/versiones/${id}/ficheros/${encodeURIComponent(nombre)}`, Readable.toWeb(createReadStream(f)), 'application/octet-stream')
+    await subir(id, nombre, f)
     console.log('bien')
   }
   const porcentaje = opcion('porcentaje')
