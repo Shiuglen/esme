@@ -3,9 +3,10 @@
 // y cuesta, cómo se comprueba). Lo que pides empieza una conversación (una tarea del Taller) que se abre ahí mismo; con
 // «Máximo», varias IAs a la vez, y la partitura enseña cómo compiten. La partitura (casa/Partitura.tsx): tus encargos en
 // el tiempo, lo que te necesita arriba. Las piezas son de librería (prompt-kit, shadcn, Motion, torph).
-import { ArrowUp, CalendarClock, Check, ChevronDown, FolderOpen, FolderPlus, Route } from 'lucide-react'
+import { ArrowUp, CalendarClock, Check, ChevronDown, FolderOpen, FolderPlus, History, Route } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { Episodio, Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import { detalleDe, ultimaVezDe, type UltimaVez } from './ultima-vez'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
 import { Button } from '../ui/button'
@@ -108,7 +109,7 @@ export function ChipCarpeta({ carpeta }: { carpeta: CarpetaDeTrabajo }) {
   )
 }
 
-export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, onEmpezar, onProgramar, dondeProgramado, onAbrir, onFuturos, mientras, ahora = Date.now() }: {
+export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, parecidas, onEmpezar, onProgramar, dondeProgramado, onAbrir, onFuturos, mientras, ahora = Date.now() }: {
   motores: MotorTaller[]
   /** Dónde trabaja: sin ella (el laboratorio, el navegador) no hay chip de carpeta y trabaja en una nueva. */
   carpeta?: CarpetaDeTrabajo
@@ -128,6 +129,8 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
   avisos?: React.ReactNode
   /** El plan de lo que escribes, con la IA elegida y el esfuerzo. Sin él, la caja no enseña plan. */
   planear?(p: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null>
+  /** Las tareas de antes que se parecen a lo que escribes (tu mente), para recordarte lo que enseñaron. Sin él, nada. */
+  parecidas?(texto: string): Promise<Episodio[]>
   /** Empieza la conversación con el proveedor elegido (sin motor, decide el Taller), el esfuerzo y el plan que viste. */
   onEmpezar(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
   /** Deja lo escrito programado (una vez, cada día o cada cierto tiempo) en vez de empezarlo ahora. Sin él, la caja no
@@ -170,6 +173,18 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
     }, ESPERA_PLAN)
     return () => clearTimeout(k)
   }, [texto, elegido, esfuerzoDelPlan, planear])
+
+  // «La última vez le dijiste…»: lo que enseñó la tarea parecida, cuando dejas de escribir (v1/ultima-vez.ts)
+  const [ultima, setUltima] = useState<UltimaVez | null>(null)
+  const turnoUltima = useRef(0)
+  useEffect(() => {
+    const x = texto.trim(), n = ++turnoUltima.current
+    if (!parecidas || x.length < MIN_PLAN) { setUltima(null); return }
+    const k = setTimeout(() => {
+      void parecidas(x).then((eps) => { if (n === turnoUltima.current) setUltima(ultimaVezDe(eps, Date.now())) }, () => { if (n === turnoUltima.current) setUltima(null) })
+    }, ESPERA_PLAN)
+    return () => clearTimeout(k)
+  }, [texto, parecidas])
 
   // el nivel de verdad: con Auto, el que eligió para este encargo (sin plan todavía, Normal)
   const nivel: Esfuerzo = esfuerzo !== 'auto' ? esfuerzo : !calculando && plan?.nivel ? plan.nivel : plan?.precios?.auto ?? 'normal'
@@ -234,6 +249,7 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
             </PromptInputActions>
             {programando && <ProgramarCaja programa={programa!} onCambio={setPrograma} esfuerzo={nivel} ahora={ahora} />}
           </PromptInput>
+          {ultima && <LaUltimaVez u={ultima} {...(tareas.some((t) => t.id === ultima.tarea) ? { onAbrir: () => onAbrir(ultima.tarea) } : {})} />}
           <PlanEnVivo plan={plan?.mostrado ?? null} calculando={calculando} aviso={plan?.aviso ?? null}
             {...(plan?.precios ? { precios: plan.precios } : {})} eleccion={esfuerzo} nivel={nivelHecho} onElegir={cambiarEsfuerzo} />
           {hecho && (
@@ -248,5 +264,23 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
       {conPartitura && <Partitura tareas={tareas} ahora={ahora} motivos={motivos} onAbrir={onAbrir} {...(onFuturos ? { onFuturos } : {})} />}
       {avisos && <div className="mx-auto w-full max-w-[760px]">{avisos}</div>}
     </section>
+  )
+}
+
+/** «La última vez, en «Arreglar el login» (Claude, hace 3 días), le dijiste: «usa pnpm». La IA que lo haga lo sabrá.»
+ *  El título abre aquella tarea si sigue en tu lista. */
+function LaUltimaVez({ u, onAbrir }: { u: UltimaVez; onAbrir?: () => void }) {
+  const titulo = `«${u.titulo}»`
+  return (
+    <p role="note" aria-label="La última vez" className="m-0 flex items-start gap-2 px-1 text-[13px] leading-[1.55] text-pretty text-texto-2">
+      <History aria-hidden className="mt-[3px] size-3.5 shrink-0 text-texto-3" strokeWidth={1.75} />
+      <span>
+        La última vez, en {onAbrir ? <button type="button" onClick={onAbrir} className="text-texto underline-offset-4 hover:underline">{titulo}</button> : <span className="text-texto">{titulo}</span>}
+        <span className="text-texto-3"> ({detalleDe(u)})</span>
+        {u.dijiste ? <>, le dijiste: <span className="text-texto">«{u.dijiste}»</span>{u.mas ? <span className="text-texto-3"> (y {u.mas} {u.mas === 1 ? 'corrección' : 'correcciones'} más)</span> : null}.</>
+          : <>: {(u.paso ?? '').charAt(0).toLowerCase()}{(u.paso ?? '').slice(1)}</>}
+        {' '}La IA que lo haga lo sabrá.
+      </span>
+    </p>
   )
 }

@@ -1,7 +1,7 @@
 // La pieza de la interfaz v1 en marcha (?pieza=oficio&plantilla=esme.casa.despacho): el mismo OficioApp de la app, con
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
 import { useEffect, useState } from 'react'
-import type { Esfuerzo, Hecho, Hechos, MotorTaller, PlanVuelo, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { Episodio, Esfuerzo, Hecho, Hechos, MotorTaller, PlanVuelo, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import type { PlanDeCaja } from '../v1/Conversar'
 import { celdasDePlan, celdasDeFuturos, type PreciosDeNiveles } from '../v1/plan-en-vivo'
 import { etiqueta, quienDicho } from '../../main/motores/proveedor-persona'
@@ -34,6 +34,12 @@ const AHORA = Date.now(), MIN = 60_000
 const hechoLab = (n: number, texto: string, haceMin: number, x: Partial<Hecho> = {}): Hecho => ({ n, id: `h${n}`, texto, ambito: 'tú', donde: 'ti', tema: null, tema_dicho: null,
   desde: new Date(AHORA - haceMin * MIN).toISOString(), hasta: null, apuntado: new Date(AHORA - haceMin * MIN).toISOString(), caducado: null, sustituido_por: null,
   fuente: 'tú', tarea: null, motor: null, confianza: 1, veredicto: null, confirmaciones: 0, ultima: null, fijado: false, choca_con: null, vigente: true, ...x })
+// lo que enseñaron las tareas parecidas (v1/ultima-vez.ts): escribe en la caja algo de «login» o de «sesión»
+const PARECIDA_LAB: Episodio = { tarea: 'z', id: 'ep-z', ambito: 'proyecto:/home/ana/web-del-despacho', donde: 'web-del-despacho', titulo: 'El login no guarda la sesión',
+  motor: 'claude', motor_nombre: 'Claude Code', modelo: 'Sonnet', veredicto: 'te-lo-quedaste', recibo: 'verificado', prueba: 'npm test', ficheros: 2, turnos: 2,
+  correcciones: ['la cookie de sesión, con SameSite=Lax y sin tocar el login de Google'], fin: new Date(AHORA - 2 * MIN).toISOString(), apuntado: new Date(AHORA - 2 * MIN).toISOString(),
+  desenlace: 'te la quedaste', enseña: true, parecido: 0.82, aqui: true }
+const parecidasLab = async (texto: string): Promise<Episodio[]> => { await new Promise((r) => setTimeout(r, 200)); return /login|sesi[oó]n|contrase/i.test(texto) ? [PARECIDA_LAB] : [] }
 const WEB_LAB = { ambito: 'proyecto:/home/ana/web-del-despacho', donde: 'web-del-despacho' }
 const HECHOS_LAB: Hecho[] = [
   hechoLab(1, 'pnpm en todos los proyectos.', 20 * 24 * 60, { tema: 'gestor-de-paquetes', tema_dicho: 'gestor de paquetes' }),
@@ -287,7 +293,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
         onRetomar={async (id) => { await espera(); if (q.get('corte') === 'falla') return { ok: false, error: 'La IA «Gemini» ya no está en este ordenador: sigue con otra.' }; setCortes((c) => ({ ...c, [id]: 'retomada' })); return { ok: true } }}
         onDejarCorte={async (id) => { await espera(); setCortes((c) => ({ ...c, [id]: 'dejada' })); return { ok: true } }}
-        {...(memoriaLab ? { memoria: memoriaLab, onMoverHecho: moverHechoLab } : {})}
+        {...(memoriaLab ? { memoria: memoriaLab, onMoverHecho: moverHechoLab } : {})} parecidas={parecidasLab}
         onSeguirCon={async (id, motor) => {
           await espera()
           const de = tareas.find((x) => x.id === id)!, nueva = `${id}-${motor}`, nombre = motor === 'gemini' ? 'Gemini CLI' : motor === 'claude' ? 'Claude Code' : motor

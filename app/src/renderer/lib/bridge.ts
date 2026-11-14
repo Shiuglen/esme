@@ -10,7 +10,7 @@ import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { ApiFaro } from './faro'
 import type { ResultadoEnvio, VistaFallos } from '../../main/fallos/servicio'
 import type { AccionHecho, DondeHechos, EncargoFuera, Episodio, Episodios, Escrito, Hecho, Hechos, Historial, Nucleo, Parecidas, Tablero } from '../../main/mente/cliente'
-export type { AccionHecho, DondeHechos, Escrito, Hecho, Hechos, Nucleo } from '../../main/mente/cliente'
+export type { AccionHecho, DondeHechos, Episodio, Escrito, Hecho, Hechos, Nucleo } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
 import type { Hilo, ResumenHilo, TurnoHilo } from '../../main/hilos/hilos'
