@@ -52,8 +52,8 @@ def _js(patron: str) -> re.Pattern[str]:
 
 # esTemporal: la red o el proveedor saturado: vuelven solos
 _TEMPORAL = _js(r"econnrefused|econnreset|epipe|eai_again|enotfound|eai_noname|etimedout|getaddrinfo|socket hang ?up|fetch failed|network|timeout|timed ?out|\b50[234]\b|bad gateway|gateway time-?out|overloaded|\b529\b")
-# sesionMuerta: la sesión del motor se cayó: se reabre
-_SESION_MUERTA = _js(r"sesión del motor está cerrada|sesion del motor esta cerrada|session (is )?closed|not connected|connection closed|sesion cerrada")
+# sesionMuerta: la sesión con la IA se cayó: se reabre
+_SESION_MUERTA = _js(r"sesión con la IA está cerrada|sesión del motor está cerrada|sesion del motor esta cerrada|session (is )?closed|not connected|connection closed|sesion cerrada")
 # limiteDeRitmo: demasiadas peticiones seguidas: se espera
 _LIMITE_DE_RITMO = _js(r"rate limit|too many requests|\b429\b|quota exceeded")
 # cuotaAgotada: se acabó lo gratis o el saldo: releva otro motor

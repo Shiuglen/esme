@@ -8,6 +8,7 @@
   {"motivo": "Internal error: 503 Service Unavailable", "cuenta": false},
   {"motivo": "overloaded", "cuenta": false},
   {"motivo": "La sesión del motor está cerrada.", "cuenta": false},
+  {"motivo": "La sesión con la IA está cerrada.", "cuenta": false},
   {"motivo": "Internal error: Rate limit exceeded. Please try again later.", "cuenta": false},
   {"motivo": "429 Too Many Requests", "cuenta": false},
   {"motivo": "Quota exceeded", "cuenta": false},
