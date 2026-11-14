@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { esperarTarea, intervaloDe, type Enviar, type Tarea } from './tareas'
-import { leerSondeo, VersionIncompatible } from './version'
+import { leerSondeo, pareceModerno, VersionIncompatible } from './version'
 
 const creada: Tarea = { taskId: 't1', status: 'working', ttlMs: 60_000, pollIntervalMs: 500 }
 /** un reloj falso: dormir avanza el tiempo, nada espera de verdad */
@@ -76,5 +76,11 @@ describe('qué versión habla cada servidor', () => {
     expect(() => leerSondeo({ error: { code: -32022, data: { supported: ['2027-01-01'] } } })).toThrow(VersionIncompatible)
     expect(() => leerSondeo({ result: { supportedVersions: ['2027-01-01'] } })).toThrow(VersionIncompatible)
     expect(() => leerSondeo({ error: { code: -32020, message: 'Header mismatch' } })).toThrow(/-32020/)
+  })
+  it('si se fue directo a initialize: un error JSON-RPC o no contestar dicen «sondea otra vez»; que no arranque, no', () => {
+    expect(pareceModerno(Object.assign(new Error('This server only speaks 2026-07-28'), { code: -32601 }))).toBe(true)
+    expect(pareceModerno(new Error('MCP client initialization timed out after 30000ms'))).toBe(true)
+    expect(pareceModerno(new Error('spawn npx ENOENT'))).toBe(false)
+    expect(pareceModerno(new Error("Server's protocol version is not supported: 2024-11-05"))).toBe(false)
   })
 })

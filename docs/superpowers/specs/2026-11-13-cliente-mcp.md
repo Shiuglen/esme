@@ -23,6 +23,10 @@ y todos los proveedores) y desde 2.0.98 el OAuth de servidores ajenos pide un `f
 sigue valiendo (contesta lo que la librería pregunte).
 
 ## Cómo está hecho (`app/src/main/herramientas/mcp/`)
+- **La era se recuerda** por servidor (en la ficha): por stdio, si la última vez fue viejo, directo a `initialize`
+  (un viejo que calla ante `server/discover` no cuesta 20 s en cada conexión); si `initialize` falla con un error
+  JSON-RPC o no contesta, se sondea con calma y se apunta la era nueva. El aviso de lo apartado sale una vez y otra
+  si cambia lo apartado (no hay id de conversación en el proceso principal; no en cada turno).
 - `version.ts` (puro): lee el sondeo. Moderno si `supportedVersions` trae 2026-07-28; un error -32022 con versiones
   viejas en común → `initialize`; sin versión común o -32020/-32021 → se dice, no se cae a ciegas.
 - `intermediario.ts`: `TransporteIntermediario` (envuelve el de stdio: sondea al arrancar, contesta él el
@@ -56,7 +60,7 @@ sigue valiendo (contesta lo que la librería pregunte).
 falso quitándole los tipos); arranque en frío; viejo mudo; tareas por HTTP (JSON y SSE) y stdio; cancelar por las
 dos vías; caché con `ttlMs` y sin él; ficha y `isError`; cambio de descripción apartado y reaprobado; Apps. Más
 `tareas.test.ts`, `ficha.test.ts`, `apps.test.ts`, `almacen.test.ts` y los de siempre (`lanzar-mcp`, `oauth`,
-`registro-mcp`). 23 mutantes (una regla rota a mano cada uno: intervalo, cancelar, ttl, caché privada, huella, apartar, CSP, `allow-same-origin`, `Mcp-Name`, sondeo por HTTP y stdio, `iss`…): caen los 23.
+`registro-mcp`). 23 mutantes (una regla rota a mano cada uno: intervalo, cancelar, ttl, caché privada, huella, apartar, CSP, `allow-same-origin`, `Mcp-Name`, sondeo por HTTP y stdio, `iss`…): caen los 23; y 5 más de la era recordada y el aviso único, que también caen.
 
 ## Qué falta
 - Probado solo contra el servidor falso: ningún servidor 2026-07-28 público ni una tarea real.

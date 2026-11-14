@@ -20,6 +20,8 @@ export type OpcionesIntermediario = {
   plazoSondeoMs?: number
   plazoTareaMs?: number
   observador?: Observador
+  /** la última vez era viejo: directo a `initialize`, sin sondear (un viejo que calla costaría el plazo entero) */
+  sinSondeo?: boolean
 }
 
 export const PLAZO_SONDEO = 20_000   // lo que tarda npx/uvx en bajar un paquete la primera vez
@@ -49,6 +51,7 @@ export class TransporteIntermediario implements MCPTransport {
     this.interior.onerror = (e) => this.onerror?.(e)
     this.interior.onclose = () => { for (const f of this.propias.values()) f({ error: { code: -32000, message: 'El servidor se cerró.' } }); this.propias.clear(); this.onclose?.() }
     await this.interior.start()
+    if (this.o.sinSondeo) { this.sondeo = { era: 'antigua', motivo: 'la última vez era viejo' }; return }
     const r = await this.pedir('server/discover', { _meta: this.o.meta }, this.o.plazoSondeoMs ?? PLAZO_SONDEO)
     if (r && 'error' in r && r.error?.code === -32000 && r.error.message === 'El servidor se cerró.') throw new Error('El servidor se cerró antes de contestar.')
     this.sondeo = leerSondeo(r)

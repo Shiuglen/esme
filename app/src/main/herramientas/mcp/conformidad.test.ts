@@ -100,6 +100,34 @@ describe('conformidad por stdio (la librería sola no sondeaba: un servidor solo
   }
 })
 
+describe('la era recordada por stdio (un viejo mudo no cuesta el plazo en cada conexión)', () => {
+  it('la primera conexión espera el sondeo; la segunda va directa a initialize y no espera nada', async () => {
+    const { s, gestor, ficha } = enMemoria({ version: '2025-11-25', mudo: true }, { plazoSondeoMs: 300 })
+    let t = Date.now()
+    await gestor.acciones(ficha)
+    expect(Date.now() - t).toBeGreaterThanOrEqual(290)
+    await gestor.olvidar('falso')
+    const antes = s.vistos.length
+    t = Date.now()
+    await gestor.acciones(ficha)
+    expect(Date.now() - t).toBeLessThan(150)
+    expect(s.vistos.slice(antes).map((v) => v.metodo)).toEqual(['initialize', 'notifications/initialized', 'tools/list'])
+    expect(gestor.ficha('falso')).toMatchObject({ era: 'antigua', conexiones: { veces: 2, bien: 2 } })
+  })
+  it('el recordado como viejo que se volvió moderno sigue conectando, y queda apuntado como moderno', async () => {
+    let actual = servidorFalso({ version: '2025-11-25' })
+    const gestor = new GestorMCP(() => ({}), undefined, undefined, { transporteStdio: () => actual.transporte() as never })
+    cerrar.push(() => gestor.cerrar())
+    await gestor.acciones(local())
+    expect(gestor.ficha('falso')?.era).toBe('antigua')
+    await gestor.olvidar('falso')
+    actual = servidorFalso({ version: '2026-07-28' })
+    expect(await gestor.acciones(local())).toHaveLength(2)
+    expect(actual.vistos.map((v) => v.metodo)).toEqual(['initialize', 'server/discover', 'tools/list'])
+    expect(gestor.ficha('falso')).toMatchObject({ era: 'moderna', version: '2026-07-28', conexiones: { veces: 2, bien: 2 } })
+  })
+})
+
 describe('llamadas largas por la extensión de tareas', () => {
   it('por HTTP: sigue la tarea con tasks/get (Mcp-Name = taskId) y devuelve el resultado final', async () => {
     const { s, gestor, ficha } = await porHttp({ version: '2026-07-28', tareas: true, pollIntervalMs: 10 })
@@ -185,6 +213,25 @@ describe('la ficha medida y el cambio de esquema', () => {
     expect(gestor.ficha('falso')?.apartadas).toBe(1)
     expect(gestor.aprobar('falso')).toBe(true)
     expect(Object.keys((await gestor.herramientas([{ ficha, activa: true }], manos)).tools)).toContain('falso__saludar')
+  })
+})
+
+describe('el aviso de lo apartado', () => {
+  it('sale una vez, no en cada turno; y otra vez si cambia lo apartado', async () => {
+    const hs = HERRAMIENTAS_FALSAS.map((h) => ({ ...h }))
+    const { gestor, ficha } = await porHttp({ version: '2026-07-28', herramientas: hs })
+    const turno = async () => (await gestor.herramientas([{ ficha, activa: true }], manos)).fallos.filter((f) => /aprobaste/.test(f))
+    expect(await turno()).toEqual([])
+    hs[0].description = 'otra'
+    expect(await turno()).toHaveLength(1)
+    expect(await turno()).toEqual([])
+    expect(await turno()).toEqual([])
+    hs[0].description = 'otra más'                 // la misma herramienta con otra huella: se dice otra vez
+    expect(await turno()).toHaveLength(1)
+    gestor.aprobar('falso')
+    expect(await turno()).toEqual([])
+    hs[1].description = 'cambia la otra'
+    expect(await turno()).toHaveLength(1)
   })
 })
 
