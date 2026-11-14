@@ -36,7 +36,7 @@ export async function bancoLocal(o: { repo: string | null; candidatos: readonly 
   // una tarea que no se puede examinar aquí no se corre: fallaría cada noche y no mediría nada
   const tareas = o.tareas.filter((t) => (t.lenguaje === 'ts' ? conModulos : !!python))
   if (!tareas.some((t) => t.grupo === 'apartada') || !tareas.some((t) => t.grupo === 'vista')) {
-    return { ok: false, falta: `Para examinarme necesito las dependencias de la app instaladas en «${join(repo, 'app')}» (npm install) o el Python del cerebro en «${join(repo, '.venv')}».` }
+    return { ok: false, falta: `Para examinarme necesito las dependencias de la app instaladas en «${join(repo, 'app')}» (npm install) o el Python de la memoria en «${join(repo, '.venv')}».` }
   }
   return { ok: true, tareas, entorno: { repo, ...(conModulos ? { modulos } : {}), ...(python ? { python } : {}) } }
 }

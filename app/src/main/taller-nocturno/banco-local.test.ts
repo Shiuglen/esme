@@ -27,7 +27,7 @@ describe('bancoLocal', () => {
   })
   it('sin ninguna de las dos, dice qué instalar', async () => {
     const r = await bancoLocal({ repo: R, candidatos: [], tareas: TAREAS }, deps([todo[0]]))
-    expect(r).toEqual({ ok: false, falta: expect.stringMatching(/npm install.*Python del cerebro/) })
+    expect(r).toEqual({ ok: false, falta: expect.stringMatching(/npm install.*Python de la memoria/) })
   })
   it('un repositorio sin esa historia no vale, ni el que eliges ni los de siempre', async () => {
     expect(await bancoLocal({ repo: R, candidatos: [], tareas: TAREAS }, deps(todo, []))).toEqual({ ok: false, falta: `En «${R}» no encuentro la historia de donde salen mis tareas de examen.` })

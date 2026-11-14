@@ -271,6 +271,30 @@ describe('te lo dice y se deshace', () => {
     const queFue = archivo().find((v) => v.id === aMedias.id)!
     expect(queFue.estado).toBe(contiene(aMedias.cambios, p2.cambios) ? 'descartada' : 'nueva')
   })
+  it('lo que elegiste tú a mano no es una mejora de noche: no se ofrece deshacerlo desde aquí, y las siguientes se miden contra ello', async () => {
+    const { s, m, archivo, latido } = montar({ prefs: { corridas: 4 } })
+    expect(m.genoma!.activar({ 'propio.pasos': 30 }, 'lo elegí yo').ok).toBe(true)
+    await latido()
+    const tuya = archivo().find((v) => v.estado === 'promovida')!
+    expect(tuya).toMatchObject({ padre: null, motivo: 'la elegiste tú', cambios: { 'propio.pasos': 30 } })
+    expect((await s.estado()).mejora).toBeNull()
+    expect(await s.deshacer()).toEqual({ ok: false, error: 'No hay ninguna mejora de noche que deshacer.' })
+    expect(m.genoma!.estado().activa).not.toBeNull()
+    expect(m.corridas.every((c) => !c.startsWith(`${BASE}:`))).toBe(true)   // la que manda es la tuya, no la de serie
+  })
+  it('si bajas el tope por debajo de lo que ya corrió esa noche, no vuelve a empezar', async () => {
+    let soltar = () => {}
+    const { s, m } = montar({ alCorrer: (n, señal) => (n === 5 ? new Promise<void>((ok) => { soltar = ok; señal.addEventListener('abort', () => ok()) }) : undefined) })
+    await s.revisar()
+    await new Promise((ok) => setTimeout(ok, 20))
+    m.libre = false; await s.revisar()   // vuelves: la noche queda abierta con 5 corridas
+    expect(m.guardado.noche).toEqual({ clave: '2026-11-13', corridas: 5, cerrada: false })
+    expect(await s.ajustar({ corridas: 4 })).toMatchObject({ ok: true })
+    m.libre = true; m.estados.length = 0; soltar()
+    await s.revisar(); await s.terminado()
+    expect(m.corridas).toHaveLength(5)
+    expect(m.estados.some((e) => e.trabajando)).toBe(false)
+  })
   it('si la deshiciste por otro lado (el genoma ya no la tiene), la noche siguiente lo apunta antes de probar nada', async () => {
     const { m, archivo, latido } = montar()
     await latido()

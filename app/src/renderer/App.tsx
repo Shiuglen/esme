@@ -70,11 +70,13 @@ import { AJUSTES, SECCIONES, nombreDe, type SeccionId } from './shell/secciones'
 import { cifra } from './lib/cifras'
 import { MENTE } from './lib/estado-mente'
 import { useLaboratorio } from './v1/funciones-lab'
+import { useAvisosDeNoche } from './paginas/DeNoche'
 
 const cargar = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(`esme:${k}`); return v === null ? d : (JSON.parse(v) as T) } catch { return d } }
 const guardar = (k: string, v: unknown) => { try { localStorage.setItem(`esme:${k}`, JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
 
 export function App() {
+  useAvisosDeNoche()
   const [seccion, setSeccion] = useState<SeccionId>(() => cargar('seccion', 'inicio'))
   const [visitadas, setVisitadas] = useState<Set<SeccionId>>(() => new Set([cargar<SeccionId>('seccion', 'inicio')]))
   const [tema, setTema] = useState<'noche' | 'dia'>(() => cargar('tema', 'noche'))
