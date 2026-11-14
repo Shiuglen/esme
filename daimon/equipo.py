@@ -4,8 +4,8 @@ Cada vez que el creador aplica o descarta una tarea, la app se lo cuenta a la me
 destila el resultado en **una lección que no se olvida**: qué motor y qué modelo aciertan contigo y
 qué se rompe una y otra vez.
 
-Esa lección es un recuerdo como los demás (id por contenido: si el equipo mejora, la lección se
-actualiza en vez de acumular gemelos), así que:
+Esa lección es un recuerdo como los demás (id por contenido) y su fuente se sincroniza entera: si el
+equipo mejora, la cuenta nueva entra y la vieja sale del recall (queda como historia), sin gemelos. Así:
 
 - la **herencia** se la pasa al siguiente agente antes de su primera pregunta («con OpenCode te
   quedaste 3 de 9 tareas; con qwen-code, 0 de 11»);
@@ -119,15 +119,30 @@ def _fallos(datos: dict) -> list[tuple[str, str, str]]:
     return out
 
 
+# Las lecciones son una fuente que se sincroniza entera: la app manda todos los veredictos cada vez, así que lo que
+# hoy no se puede decir (la cuenta de ayer, un fallo que dejó de repetirse) deja de valer. Sale del recall como
+# historia (obsoleto), no como olvido. Antes de esta fuente, las lecciones iban con la de los fallos crudos («equipo»).
+FUENTE_LECCIONES = "equipo:lecciones"
+_FUENTE_VIEJA, _PREFIJO = "equipo", "Del equipo: "
+
+
 def aprender(home, datos: dict) -> dict:
     """La mente guarda las lecciones del equipo. Devuelve el informe de lo aprendido."""
     texto = lecciones(datos)
-    guardadas = []
-    for t in texto:
-        eid = _id(t)
-        ev = Event(eid, t, "equipo", "decision", datetime.now(timezone.utc).isoformat(), TRUST["user"])
-        home.add([ev])
-        guardadas.append(eid)
+    guardadas = [_id(t) for t in texto]
+    if texto:
+        ahora = datetime.now(timezone.utc).isoformat()
+        hippo = home.hippo
+        vigentes = set(guardadas)
+        viejas = [i for (i,) in hippo.db.execute("SELECT id FROM events WHERE source=? AND deleted=0 AND text LIKE ?",
+                                                 (_FUENTE_VIEJA, _PREFIJO + "%")) if i not in vigentes]
+        hippo.obsoleta(viejas)
+        # Si la misma lección ya estaba con la fuente vieja, se muda a la nueva: si no, la sincronización no la vería.
+        hippo.db.execute(f"UPDATE events SET source=? WHERE source=? AND id IN ({','.join('?' * len(guardadas))})",
+                         (FUENTE_LECCIONES, _FUENTE_VIEJA, *guardadas))
+        hippo.db.commit()
+        hippo.add_source_events([Event(i, t, FUENTE_LECCIONES, "decision", ahora, TRUST["user"]) for i, t in zip(guardadas, texto)])
+        home.reindexa()
     encargos = _encargos(datos)
     if encargos:
         # Cada encargo se guarda como recuerdo del creador (kind=user_msg): así el sueño puede

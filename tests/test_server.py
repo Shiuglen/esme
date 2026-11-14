@@ -350,3 +350,56 @@ def test_el_veredicto_de_la_tarea_llega_a_lo_que_aprendio(ctx):
     assert r["hechos"] == 1
     (h,) = c.get("/hechos", params={"carpeta": "proyecto:/p/tienda"}, headers=H).json()["hechos"]
     assert h["veredicto"] == "te-lo-quedaste" and h["confianza"] == 0.6 and h["motor"] == "claude-code" and h["tarea"] == "k3j9x2ab"
+
+
+# ── Los episodios: cómo acabó cada tarea (daimon/episodios.py) ─────────────────────────────────────
+ICONO = "Arregla el icono del instalador en Windows"
+
+
+def _episodio(tarea="k3j9x2ab", **o):
+    return {"tarea": tarea, "titulo": ICONO, "carpeta": "proyecto:/p/tienda", "motor": "claude-code", "motor_nombre": "Claude",
+            "modelo": "claude-haiku", "veredicto": "descartada", "recibo": "falla", "prueba": "npm test",
+            "correcciones": ["el icono va en build/icons, no en assets"], "ficheros": 2, "turnos": 3, **o}
+
+
+def test_la_tarea_parecida_recibe_como_acabo_la_de_antes(ctx):
+    c, bus, _ = ctx
+    r = c.post("/episodios", json=_episodio(), headers=H).json()
+    assert r["estado"] == "nuevo"
+    assert {k: v for k, v in bus.history[-1].items() if k in ("type", "accion", "id", "tarea")} == {"type": "episodio", "accion": "nuevo", "id": r["id"], "tarea": "k3j9x2ab"}
+    assert c.post("/episodios", json=_episodio(), headers=H).json() == {"estado": "igual", "id": r["id"]}
+    j = c.post("/recall", json={"query": ICONO, "carpeta": "proyecto:/p/tienda", "budget": 1000}, headers=H).json()
+    p = j["parecidas"]
+    assert p["ids"] == [r["id"]] and p["texto"].startswith("[tareas parecidas]")
+    assert "la descartaste" in p["texto"] and "Le dijiste: «el icono va en build/icons, no en assets»." in p["texto"]
+    assert p["tareas"][0]["tarea"] == "k3j9x2ab" and p["tareas"][0]["aqui"] is True
+    assert r["id"] not in j["ids"] and "parecidas" not in j.get("nucleo", {})      # va en su bloque, no dos veces
+    assert p["tokens"] + j["tokens"] + j.get("nucleo", {}).get("tokens", 0) <= 1000
+    # sin carpeta (el recall de siempre) no hay bloque; y la propia tarea no se cuenta a sí misma
+    assert "parecidas" not in c.post("/recall", json={"query": ICONO, "budget": 1000}, headers=H).json()
+    assert "parecidas" not in c.post("/recall", json={"query": ICONO, "carpeta": "proyecto:/p/tienda", "tarea": "k3j9x2ab"}, headers=H).json()
+    # desde otro proyecto llega diciendo de dónde es
+    otro = c.post("/recall", json={"query": ICONO, "carpeta": "proyecto:/p/blog", "budget": 1000}, headers=H).json()["parecidas"]
+    assert "· de tienda ·" in otro["texto"] and otro["tareas"][0]["aqui"] is False
+
+
+def test_los_episodios_se_listan_se_preguntan_y_se_olvidan(ctx):
+    c, _, _ = ctx
+    a = c.post("/episodios", json=_episodio(), headers=H).json()
+    c.post("/episodios", json=_episodio("zzzzzzz9", titulo="Escribe la guía de despliegue", carpeta="proyecto:/p/blog",
+                                        veredicto="te-lo-quedaste", recibo="verificado", correcciones=[]), headers=H)
+    todo = c.get("/episodios", headers=H).json()
+    assert {e["tarea"] for e in todo["episodios"]} == {"k3j9x2ab", "zzzzzzz9"}
+    assert todo["por_motor"][0]["tareas"] == 2 and todo["por_motor"][0]["quedadas"] == 1 and todo["por_motor"][0]["descartadas"] == 1
+    tienda = c.get("/episodios", params={"carpeta": "proyecto:/p/tienda"}, headers=H).json()
+    assert [e["tarea"] for e in tienda["episodios"]] == ["k3j9x2ab"] and tienda["por_motor"][0]["tareas"] == 1
+    antes = c.post("/episodios/parecidos", json={"texto": ICONO, "carpeta": "proyecto:/p/tienda"}, headers=H).json()["episodios"]
+    assert [e["tarea"] for e in antes] == ["k3j9x2ab"] and antes[0]["desenlace"] == "la descartaste"
+    # lo que no trae nada dicho por la persona no entra
+    assert c.post("/episodios", json=_episodio("yyyyyyy8", veredicto=None, correcciones=[]), headers=H).status_code == 400
+    assert c.post("/episodios", json=["no", "es", "una", "ficha"], headers=H).status_code == 400
+    # olvidar su recuerdo olvida la tarea: ni se lista ni vuelve a apuntarse
+    assert a["id"] in c.post("/forget", json={"id": a["id"]}, headers=H).json()["forgotten"]
+    assert [e["tarea"] for e in c.get("/episodios", headers=H).json()["episodios"]] == ["zzzzzzz9"]
+    assert c.post("/episodios", json=_episodio(veredicto="retirado"), headers=H).json() == {"estado": "olvidado"}
+    assert c.post("/episodios/parecidos", json={"texto": ICONO}, headers=H).json()["episodios"] == []
