@@ -15,7 +15,7 @@ export type FaseRevision = 'leer' | 'copias' | 'base' | 'cabeza' | 'revisar' | '
 export type ProgresoRevision = { id: string; fase: FaseRevision; texto: string }
 
 export type LadoPrueba = { orden: string; carpeta: string; ok: boolean | null; codigo?: number; motivo?: 'tiempo' | 'no-corre' | 'parada'; ms: number; fallos: string[] }
-export type Revisor = { nombre: string; id: string; laboratorio: string; ok: boolean; error?: string; hallazgos: number; descartados: number }
+export type Revisor = { nombre: string; id: string; laboratorio: string; ok: boolean; error?: string; hallazgos: number; descartados: number; fichas: { entrada: number; salida: number } }
 export type EstadoReciboRevision = 'verificado' | 'falla' | 'sin-pruebas'
 export type ReciboRevision = {
   estado: EstadoReciboRevision

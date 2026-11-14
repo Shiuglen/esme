@@ -162,6 +162,7 @@ export async function revisar(p: Pedido, d: DepsRevision): Promise<ResultadoRevi
   const revisores: Revisor[] = respuestas.map((r, i) => ({
     nombre: ias[i].m.nombre, id: ias[i].m.id, laboratorio: laboratorioDe(ias[i].m.id), ok: r.hallazgos !== null,
     ...(r.error ? { error: r.error } : {}), hallazgos: r.hallazgos?.length ?? 0, descartados: descartados.filter((x) => x.revisor === ias[i].m.nombre).length,
+    fichas: { entrada: r.entrada, salida: r.salida },
   }))
   const fichas = respuestas.reduce((a, r) => ({ entrada: a.entrada + r.entrada, salida: a.salida + r.salida }), { entrada: 0, salida: 0 })
   const coste = respuestas.every((r) => r.coste !== null) ? respuestas.reduce((a, r) => a + r.coste!, 0) : null

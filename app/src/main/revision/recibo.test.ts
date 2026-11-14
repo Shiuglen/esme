@@ -7,7 +7,7 @@ const base = (x: Partial<DatosRecibo> = {}): DatosRecibo => ({
   validos: [{ fichero: 'x.ts', linea: 3, severidad: 'alta', problema: 'p', porque: '', sugerencia: '', revisores: ['GPT'], confianza: 'media' }],
   descartados: [{ fichero: 'x.ts', linea: 99, severidad: 'media', problema: 'q', porque: '', sugerencia: '', revisor: 'GPT', motivo: 'linea-fuera' }],
   indice: new Map([['x.ts', new Set([3])]]),
-  revisores: [{ nombre: 'GPT', id: 'openai/gpt', laboratorio: 'openai', ok: true, hallazgos: 2, descartados: 1 }],
+  revisores: [{ nombre: 'GPT', id: 'openai/gpt', laboratorio: 'openai', ok: true, hallazgos: 2, descartados: 1, fichas: { entrada: 100, salida: 20 } }],
   autor: 'anthropic', independiente: true, fichas: { entrada: 100, salida: 20 }, coste: 0.01, ms: 1000,
   diff: { ficheros: 1, mas: 1, menos: 1, truncado: false }, ...x,
 })
@@ -26,7 +26,7 @@ describe('reciboDeRevision', () => {
     expect(reciboDeRevision(base({ base: null, cabeza: null, notaPrueba: 'No se pidieron.' })).frase).toContain('No se pidieron.')
   })
   it('si ningún revisor respondió, falla', () => {
-    expect(reciboDeRevision(base({ revisores: [{ nombre: 'GPT', id: 'o/g', laboratorio: 'openai', ok: false, error: '429', hallazgos: 0, descartados: 0 }] })).estado).toBe('falla')
+    expect(reciboDeRevision(base({ revisores: [{ nombre: 'GPT', id: 'o/g', laboratorio: 'openai', ok: false, error: '429', hallazgos: 0, descartados: 0, fichas: { entrada: 0, salida: 0 } }] })).estado).toBe('falla')
   })
   it('un superviviente fuera del diff nunca pasa por verificado', () => {
     expect(reciboDeRevision(base({ indice: new Map([['x.ts', new Set([4])]]) })).estado).toBe('falla')
