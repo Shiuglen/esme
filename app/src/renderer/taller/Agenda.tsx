@@ -7,7 +7,7 @@ import { bridge, type ProgramadoVisto } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { recorta } from '../paginas/diario'
 import { Bicho } from '../marca/SerVista'
-import { fraseCuando } from './cuando'
+import { fraseProgramado } from './cuando'
 
 export function useAgenda() {
   const [lista, setLista] = useState<ProgramadoVisto[]>([])
@@ -15,6 +15,7 @@ export function useAgenda() {
   return lista
 }
 
+/** `nombreDe`: el proveedor de una IA, como se dice dentro de una frase («tu suscripción de Claude»). */
 export function Agenda({ lista, nombreDe }: { lista: ProgramadoVisto[]; nombreDe(motor: string): string }) {
   const visibles = lista.filter((p) => p.activo || p.cuando.tipo !== 'una')
   if (!visibles.length) return null
@@ -35,8 +36,7 @@ export function Agenda({ lista, nombreDe }: { lista: ProgramadoVisto[]; nombreDe
               <Bicho de={p.motor ?? 'auto'} tamaño={18} vivo={p.activo} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] text-texto" title={p.texto}>{recorta(p.texto, 70)}</p>
-                <p className="text-[11.5px] text-texto-3">{p.motor ? nombreDe(p.motor) : 'La IA con sitio'} · {p.activo ? fraseCuando(p.cuando) : 'En pausa'}
-                  {p.activo && p.proxima && p.cuando.tipo !== 'una' && <> · próxima: {fraseCuando({ tipo: 'una', ms: p.proxima }).toLowerCase()}</>}</p>
+                <p className="text-[11.5px] text-texto-3">{fraseProgramado(p, p.motor ? nombreDe(p.motor) : null)}</p>
                 {p.fallo && <p className="truncate text-[11.5px] text-peligro" title={p.fallo.motivo}>No pudo empezar: {p.fallo.motivo}</p>}
               </div>
               <button type="button" onClick={() => void bridge.taller.pausarProgramado(p.id, !p.activo).then(fallo)} aria-label={p.activo ? 'Pausar' : 'Reanudar'}
