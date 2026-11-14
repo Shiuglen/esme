@@ -107,16 +107,23 @@ def test_una_herramienta_sin_medida_no_tumba_las_demas():
 
 
 def _lista_ts(fuente: str, nombre: str) -> list[str]:
-    literal = re.search(nombre + r" = \[([^\]]*)\]", fuente)
-    assert literal, f"falta {nombre} en claude-cli.ts"
+    literal = re.search(nombre + r"(?: =|:) \[([^\]]*)\]", fuente)
+    assert literal, f"falta {nombre}"
     return re.findall(r"'([^']*)'", literal.group(1))
 
 
 def test_la_mochila_justa_es_la_misma_que_abre_la_app():
     fuente = (RAIZ / "app" / "src" / "main" / "motores" / "claude-cli.ts").read_text(encoding="utf-8")
-    assert _lista_ts(fuente, "HERRAMIENTAS_DE_TRABAJO") == mochila.HERRAMIENTAS_DE_TRABAJO
-    assert _lista_ts(fuente, "BUSCAR_CON_NOMBRE") == mochila.BUSCAR_CON_NOMBRE
-    assert "[...HERRAMIENTAS_DE_TRABAJO, ...(plataforma === 'win32' ? BUSCAR_CON_NOMBRE : [])].join(',')]" in fuente
+    # las herramientas de trabajo viven en el genoma (lo que una variante puede mover); claude-cli.ts las toma de ahí
+    genoma = (RAIZ / "app" / "src" / "main" / "genoma" / "genoma.ts").read_text(encoding="utf-8")
+    assert _lista_ts(genoma, "deTrabajo") == mochila.HERRAMIENTAS_DE_TRABAJO
+    assert _lista_ts(genoma, "buscarConNombre") == mochila.BUSCAR_CON_NOMBRE
+    assert "HERRAMIENTAS_DE_TRABAJO: string[] = GENOMA_BASE.herramientas.deTrabajo" in fuente
+    assert "BUSCAR_CON_NOMBRE: string[] = GENOMA_BASE.herramientas.buscarConNombre" in fuente
+    # lo que está al otro lado de la valla no viaja, y lo de buscar no se repite
+    assert "const lista = deTrabajo.filter((n) => !FUERA_DE_LA_TAREA.includes(n))" in fuente
+    assert "const buscar = plataforma === 'win32' ? BUSCAR_CON_NOMBRE.filter((n) => !lista.includes(n)) : []" in fuente
+    assert "return ['--strict-mcp-config', '--disable-slash-commands', '--tools', [...lista, ...buscar].join(',')]" in fuente
     assert _lista_ts(fuente, "FUERA_DE_LA_TAREA") == mochila.FUERA_DE_LA_TAREA
     assert "MOCHILA_SIN_LISTA = ['--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', FUERA_DE_LA_TAREA.join(',')]" in fuente
     import sys

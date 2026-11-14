@@ -46,15 +46,17 @@ def entorno_limpio(entorno: dict) -> dict:
 # Como abre Claude Code el Taller: `ARGS_CLAUDE_CLI` (acp-motores.ts) más el permiso por stdio (claude-cli.ts).
 ARGS_DE_ESME = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                 "--permission-mode", "default", "--permission-prompt-tool", "stdio"]
-# Las herramientas con las que trabaja una tarea y lo que el Taller no atiende: `HERRAMIENTAS_DE_TRABAJO` y
-# `FUERA_DE_LA_TAREA` en claude-cli.ts (la misma prueba vigila que no se separen).
+# Las herramientas con las que trabaja una tarea (`GENOMA_BASE.herramientas` en genoma/genoma.ts) y lo que el Taller no
+# atiende (`FUERA_DE_LA_TAREA` en claude-cli.ts). La misma prueba vigila que no se separen.
 HERRAMIENTAS_DE_TRABAJO = ["Bash", "PowerShell", "TaskOutput", "TaskStop", "BashOutput", "KillShell", "Read", "Edit", "MultiEdit", "Write",
                            "NotebookEdit", "LSP", "WebFetch", "WebSearch", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool"]
 BUSCAR_CON_NOMBRE = ["Glob", "Grep"]        # solo en Windows, como la app (`mochilaJusta`)
 FUERA_DE_LA_TAREA = ["Agent", "Workflow", "AskUserQuestion", "CronCreate", "CronDelete", "CronList", "EnterPlanMode", "ExitPlanMode",
                      "EnterWorktree", "ExitWorktree", "Monitor", "PushNotification", "ScheduleWakeup", "SendMessage"]
 SIN_CUENTA = ["--strict-mcp-config", "--disable-slash-commands"]      # sin los conectores ni las skills de la cuenta
-JUSTA = [*SIN_CUENTA, "--tools", ",".join(HERRAMIENTAS_DE_TRABAJO + (BUSCAR_CON_NOMBRE if sys.platform == "win32" else []))]
+# Como `mochilaJusta`: lo del otro lado de la valla no viaja aunque esté en la lista, y lo de buscar no se repite.
+_LISTA = [n for n in HERRAMIENTAS_DE_TRABAJO if n not in FUERA_DE_LA_TAREA]
+JUSTA = [*SIN_CUENTA, "--tools", ",".join(_LISTA + ([n for n in BUSCAR_CON_NOMBRE if n not in _LISTA] if sys.platform == "win32" else []))]
 # El plan B de la app (`MOCHILA_SIN_LISTA`): no enumera, solo quita lo que el Taller no atiende.
 SIN_LISTA = [*SIN_CUENTA, "--disallowedTools", ",".join(FUERA_DE_LA_TAREA)]
 # La justa hasta el 12-nov: solo dejaba fuera los subagentes y los flujos. Es el «antes» de la medida.
