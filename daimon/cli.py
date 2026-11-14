@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .ingest import collect
+from .modelos import DEFAULT as LENTE_POR_DEFECTO
 
 
 def ingest_cmd(home_path: Path, sources: list[Path], encoder=None) -> int:
@@ -138,6 +139,23 @@ def asegura_lente(home_path: Path) -> None:
         raise SystemExit(SIN_LENTE) from None
 
 
+# La configuración con la que `daimon init` crea una mente nueva (y la que tiene la mente de desarrollo de operador). Una
+# mente nueva de la app no pasa por aquí: su cerebro arranca con `serve` y, sin config.json, usa los valores de `Home`
+# (sin los prefijos de la lente). El banco de LongMemEval mide las dos (`scripts/banco_longmemeval.py --config`).
+CONFIG_INIT = {
+    "encoder": f"onnx:{LENTE_POR_DEFECTO}",
+    "query_prefix": "task: search result | query: ",
+    "doc_prefix": "title: none | text: ",
+    "mmr_lambda": 1.0,
+    "min_dense": 0.32,
+    "max_drop": 2.0,
+    # el suelo del corte: aunque un recuerdo gane por goleada, el contexto nunca se queda
+    # con un solo trozo. Medido en el banco del espejo: sin suelo, 0,81 de acierto y 363
+    # tokens de 1500; con suelo, 1,00 y 1316.
+    "min_candidatos": 20,
+}
+
+
 def init_cmd(home_path: Path, sin_modelo: bool = False) -> None:
     """Prepara una mente nueva: la carpeta, la lente y las primeras palabras.
 
@@ -156,18 +174,7 @@ def init_cmd(home_path: Path, sin_modelo: bool = False) -> None:
     else:
         # La Lente buena es la ONNX local: no depende de Ollama (que en algunos equipos está
         # roto) y es la que mide mejor (la del banco de la memoria: 0,929 de acierto).
-        config.write_text(json.dumps({
-            "encoder": f"onnx:{DEFAULT}",
-            "query_prefix": "task: search result | query: ",
-            "doc_prefix": "title: none | text: ",
-            "mmr_lambda": 1.0,
-            "min_dense": 0.32,
-            "max_drop": 2.0,
-            # el suelo del corte: aunque un recuerdo gane por goleada, el contexto nunca se queda
-            # con un solo trozo. Medido en el banco del espejo: sin suelo, 0,81 de acierto y 363
-            # tokens de 1500; con suelo, 1,00 y 1316.
-            "min_candidatos": 20,
-        }, indent=1), encoding="utf-8")
+        config.write_text(json.dumps(CONFIG_INIT, indent=1), encoding="utf-8")
         print(f"Mente creada en {home_path}")
 
     if not sin_modelo and not esta_instalado(DEFAULT):
