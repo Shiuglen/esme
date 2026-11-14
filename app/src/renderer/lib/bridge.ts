@@ -311,7 +311,7 @@ type ElectronApi = ApiFaro & {
     onClaude(fn: (p: ProgresoClaude) => void): () => void
     /** `plan`: el id de un plan de vuelo que diste para este mismo encargo; sin él, Esme hace uno por su cuenta. */
     crear(p: { motor: string; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: AccesoTarea; rol?: string; origen?: string; plan?: string }): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>
-    etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     olvidarAprendido(id: string, memoria: string): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; retomar(id: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
+    etiquetar(id: string, etiquetas: string[]): Promise<ResultadoTaller>;     olvidarAprendido(id: string, memoria: string): Promise<ResultadoTaller>;     seguir(id: string, texto: string): Promise<ResultadoTaller>; retomar(id: string): Promise<ResultadoTaller>; dejarCorte(id: string): Promise<ResultadoTaller>; corregir(id: string, texto: string): Promise<ResultadoTaller>;
     relevarA(id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }>; responder(id: string, opcion: string): Promise<ResultadoTaller>
     parlamentar(p: { texto: string; carpeta: string | null; relevos: { rol: string; motor: string; etapa?: string; config?: Record<string, string> }[]; acceso?: AccesoTarea }): Promise<ResultadoParlamento>
     vistaPrevia(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }>; cerrarVista(id: string): Promise<ResultadoTaller>
@@ -772,6 +772,8 @@ export const bridge = {
     olvidarAprendido: async (id: string, memoria: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.olvidarAprendido(id, memoria) : SOLO_ESCRITORIO),
     seguir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.seguir(id, texto) : SOLO_ESCRITORIO),
     retomar: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.retomar(id) : SOLO_ESCRITORIO),
+    /** Lo cortado que decides no retomar: se queda parada y deja de esperarte. */
+    dejarCorte: async (id: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.dejarCorte(id) : SOLO_ESCRITORIO),
     corregir: async (id: string, texto: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.taller.corregir(id, texto) : SOLO_ESCRITORIO),
     relevarA: async (id: string, motor: string, modelo?: string | null): Promise<{ ok: true; tarea: TareaTaller } | { ok: false; error: string }> =>
       (isElectron() ? window.daimon!.taller.relevarA(id, motor, modelo) : SOLO_ESCRITORIO),

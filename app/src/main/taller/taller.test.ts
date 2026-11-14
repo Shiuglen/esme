@@ -3364,6 +3364,35 @@ describe('Esme sin ti: lo cortado se retoma donde iba', () => {
     await expect(a.retomar(tarea.id)).rejects.toThrow('no se cortó')
   })
 
+  it('lo cortado que decides dejar parada ya no te espera: se queda parada sin más, también al volver a abrir', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    a.cerrarTodo()
+    const b = await cargarOtro({ resolverMotor: async () => motor })
+    expect(b.lista()[0]).toMatchObject({ estado: 'parada', cortada: { por: 'cierre' } })
+    b.dejarCorte(tarea.id)
+    expect(b.lista()[0].estado).toBe('parada')
+    expect(b.lista()[0].cortada).toBeUndefined()
+    await expect(b.retomar(tarea.id)).rejects.toThrow('no se cortó')
+    b.cerrarTodo()
+    expect((await cargarOtro()).lista()[0].cortada).toBeUndefined()
+  })
+
+  it('dejar parada lo que no se cortó, o lo que ya trabaja otra vez, no cambia nada', async () => {
+    const a = crear(colgado().abrir)
+    const tarea = a.crear({ motor, carpeta: null, texto: 'x' })
+    await esperar(tarea.id, 'trabajando')
+    a.dejarCorte(tarea.id)
+    expect(a.lista()[0].estado).toBe('trabajando')
+    a.cerrarTodo()
+    const b = await cargarOtro({ abrirSesion: colgado().abrir, resolverMotor: async () => motor })
+    await b.retomar(tarea.id)
+    await esperar(tarea.id, 'trabajando')
+    b.dejarCorte(tarea.id)   // ya sigue: su marca es lo que cuenta la caída si vuelve a cortarse
+    expect(b.lista()[0]).toMatchObject({ estado: 'trabajando', cortada: { por: 'cierre' } })
+  })
+
   it('una caída al retomar suma otra caída (la tarea no se da por terminada)', async () => {
     const a = crear(colgado().abrir)
     const tarea = a.crear({ motor, carpeta: null, texto: 'x' })

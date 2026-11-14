@@ -6,7 +6,7 @@
 import { ArrowLeft, ArrowRightLeft, ArrowUp, Check, ChevronDown, Clapperboard, FolderOpen, PlaneTakeoff, ReceiptText, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { TarjetaDecision, useTeclasDecision } from '../casa/BandejaDecisiones'
-import { escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
+import { enSuHoja, escribe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Kbd } from '../ui/kbd'
 import { bridge, type TareaTaller } from '../lib/bridge'
@@ -116,7 +116,9 @@ export function Documento({ t, linea, ahora, onVolver, onResponder, onSeguir, on
   const [decidida, setDecidida] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [pasando, setPasando] = useState(false)
-  const delante = decision && onDecidir && decidida !== decision.clave ? decision : null
+  // aquí ya la estás mirando: sin «abrir» (casa/decisiones.ts, enSuHoja)
+  const enLaHoja = useMemo(() => (decision ? enSuHoja(decision) : null), [decision])
+  const delante = enLaHoja && onDecidir && decidida !== enLaHoja.clave ? enLaHoja : null
   const seguirCon = async (motor: string) => {
     if (!onSeguirCon) return
     setPasando(true); setAviso(null)
