@@ -26,10 +26,11 @@ const HOY: Hecho[] = [
   hecho('Respóndeme en español; el código y los commits, en inglés.', { tema_dicho: 'idioma', fijado: true, desde: hace(30 * DIA) }),
   hecho('Directo y sin relleno: primero la respuesta, luego el porqué.', { tema_dicho: 'cómo me hablas', confirmaciones: 3, desde: hace(12 * DIA) }),
   hecho('Trabajo en Ubuntu 24.04 con dos pantallas; la terminal es fish.', { tema_dicho: 'mi ordenador', ...ia('claude', 'a1'), veredicto: 'te-lo-quedaste', desde: hace(3 * DIA) }),
-  hecho('Por la mañana, lo que pide pensar; por la tarde, revisar.', { tema_dicho: 'horario', fuente: '/home/ana/Notas/como-trabajo.md', desde: hace(20 * DIA) }),
+  hecho('Por la mañana, lo que pide pensar; por la tarde, revisar.', { tema_dicho: 'horario', fuente: 'mcp', confianza: 0.4, desde: hace(20 * DIA) }),
   hecho('Postgres 16 en el servidor; SQLite solo para probar en local.', { ...WEB, tema_dicho: 'base de datos', desde: hace(2 * DIA) }),
   hecho('Se publica con un push a main. Nunca a mano en el servidor.', { ...WEB, tema_dicho: 'publicar', ...ia('gemini', 'b2'), veredicto: 'te-lo-quedaste', desde: hace(6 * DIA) }),
   hecho('Tailwind v4 con los colores del tema; nada de colores sueltos.', { ...WEB, tema_dicho: 'estilos', desde: hace(9 * DIA) }),
+  hecho('Hasta el viernes no se publica nada: la clienta está revisando.', { ...WEB, fuente: 'mcp', confianza: 1, desde: hace(5), vence: '2026-11-20T22:59:59.000Z' }),
   hecho('Antes de tocar una regla, una prueba que caiga.', { ...ESME, tema_dicho: 'pruebas', confirmaciones: 2, desde: hace(4 * DIA) }),
 ]
 const tuyo = hecho('pnpm en todos los proyectos.', { tema_dicho: 'gestor de paquetes', desde: hace(20 * DIA) })
@@ -44,7 +45,7 @@ const nucleoDe = (hs: Hecho[], pares: [number, number][]) => {
   const lineas = ['[lo que sé hoy] Lo que vale ahora. Si algo cambió, guárdalo con `remember` y su `tema`: la mente recuerda lo de antes.']
   for (const donde of [...new Set(vivos.map((h) => h.donde))]) {
     lineas.push(donde === 'ti' ? 'De ti:' : `De ${donde}:`)
-    for (const h of vivos.filter((x) => x.donde === donde)) lineas.push(`- ${h.tema_dicho ? `${h.tema_dicho}: ` : ''}${h.texto}${h.veredicto === 'te-lo-quedaste' ? ' (te lo quedaste)' : ''}${h.choca_con || vivos.some((y) => y.choca_con === h.n) ? ' · por aclarar' : ''}`)
+    for (const h of vivos.filter((x) => x.donde === donde)) lineas.push(`- ${h.tema_dicho ? `${h.tema_dicho}: ` : ''}${h.texto}${h.vence ? ` (hasta el ${new Date(h.vence).getDate()}-nov)` : ''}${h.veredicto === 'te-lo-quedaste' ? ' (te lo quedaste)' : ''}${h.choca_con || vivos.some((y) => y.choca_con === h.n) ? ' · por aclarar' : ''}`)
   }
   const texto = lineas.join('\n')
   return { texto, ids: vivos.map((h) => h.id), tokens: Math.round(texto.length / 3.6), hechos: vivos.length, ...(pares.some((p) => vivos.some((h) => p.includes(h.n))) ? { por_aclarar: 1 } : {}) }
