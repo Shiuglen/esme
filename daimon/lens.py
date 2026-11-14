@@ -35,6 +35,16 @@ class Lens:
         x = self._base(texts, role)
         return _normalize(x + x @ self.W)
 
+    def compara(self, texts: list[str], instruccion: str) -> np.ndarray:
+        """Vectores para comparar dos textos entre sí (¿dicen lo mismo?), no para que una pregunta los encuentre.
+
+        La instrucción va delante en lugar de los prefijos de búsqueda, y no pasan por el adaptador: ese se entrena
+        para buscar en esta mente, y así el parecido significa lo mismo en todas las que comparten lente."""
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        raw = self.encoder([instruccion + t for t in texts])
+        return _normalize(np.asarray(raw, dtype=np.float32).reshape(len(texts), self.dim))
+
     def train_adapter(self, pairs: list[tuple[str, str]], epochs: int = 30, lr: float = 0.05,
                       tau: float = 0.05, l2: float = 1e-3, batch: int = 64, seed: int = 0) -> float:
         """InfoNCE simétrico con negativos del lote; gradiente analítico a través de la normalización."""

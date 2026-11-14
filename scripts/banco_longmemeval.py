@@ -46,6 +46,7 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -220,13 +221,10 @@ def config_de(nombre: str) -> dict:
     return {k: v for k, v in CONFIG_INIT.items() if k != "encoder"}     # la lente la pone el banco
 
 
-def pregunta(entrada: dict, enc: LenteGuardada, granularidad: str = "turn", turnos: str = "usuario",
-             config: str = "app") -> dict:
-    from daimon.tokens import count
+@contextmanager
+def mente(entrada: dict, enc: LenteGuardada, granularidad: str = "turn", turnos: str = "usuario", config: str = "app"):
+    """La mente de una pregunta: sus conversaciones y nada más. Da (home, ids, textos, correctos)."""
     ids, textos, fechas, quien = corpus(entrada, granularidad, turnos)
-    correctos = {i for i in ids if "answer" in i}
-    sesiones_ok = {_sesion(i) if granularidad == "turn" else i for i in correctos}
-    entra: dict[str, float] = {}
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / "mente").mkdir()
         (Path(d) / "mente" / "config.json").write_text(json.dumps(config_de(config)), encoding="utf-8")
@@ -234,6 +232,18 @@ def pregunta(entrada: dict, enc: LenteGuardada, granularidad: str = "turn", turn
         home.add([Event(i, t, "longmemeval", "user_msg" if q == "user" else "ai_msg", f,
                         TRUST["user"] if q == "user" else TRUST["ai"])
                   for i, t, f, q in zip(ids, textos, fechas, quien) if t.strip()])
+        try:
+            yield home, ids, textos, {i for i in ids if "answer" in i}
+        finally:
+            home.hippo.db.close()
+
+
+def pregunta(entrada: dict, enc: LenteGuardada, granularidad: str = "turn", turnos: str = "usuario",
+             config: str = "app") -> dict:
+    from daimon.tokens import count
+    entra: dict[str, float] = {}
+    with mente(entrada, enc, granularidad, turnos, config) as (home, ids, textos, correctos):
+        sesiones_ok = {_sesion(i) if granularidad == "turn" else i for i in correctos}
         # El oficial ordena todo el corpus; la mente mira hasta 120 candidatos. Detrás de los suyos va el resto en
         # el orden de los vectores, para que el paso a sesiones (que alarga k) no se quede sin lista.
         orden_v = [h.event.id for h in home.hippo.recall(entrada["question"], k=len(ids), hops=0)]
@@ -248,7 +258,6 @@ def pregunta(entrada: dict, enc: LenteGuardada, granularidad: str = "turn", turn
             entra[f"turno@{b}"] = float(any(i in correctos for i in enteros))
             entra[f"sesion@{b}"] = float(any((_sesion(i) if granularidad == "turn" else i) in sesiones_ok for i in enteros))
             entra[f"recortado@{b}"] = float(any(i in correctos for i in dentro) and not any(i in correctos for i in enteros))
-        home.hippo.db.close()
     out = {"id": entrada["question_id"], "tipo": entrada["question_type"], "recuerdos": len(ids),
            "fichas@15": sum(count(textos_de[i]) for i in orden[:15]), "entra": entra, "brazos": {}}
     for brazo, o in (("esme", orden), ("vectores", orden_v)):

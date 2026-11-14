@@ -18,6 +18,7 @@ from .lexical import BM25
 from .thalamus import Thalamus
 
 CONFIG = "config.json"
+ENCODER_POR_DEFECTO = "onnx:embeddinggemma-300m"
 
 
 def encoder_from_config(cfg: dict):
@@ -25,7 +26,7 @@ def encoder_from_config(cfg: dict):
     # dependencias —onnxruntime, tokenizers, huggingface_hub— son del paquete base, así que
     # «pip install daimon-esme» trae todo lo necesario para arrancar. Antes era model2vec, que
     # es un extra opcional: el paquete publicado se caía al arrancar (`ModuleNotFoundError`).
-    name = cfg.get("encoder", "onnx:embeddinggemma-300m")
+    name = cfg.get("encoder", ENCODER_POR_DEFECTO)
     # Lo que ONNX Runtime se guarda a sí mismo. La reserva por defecto de ONNX grows por potencias de
     # dos y tras absorber deja al cerebro con 1,5 GB de los suyos: se mide en `scripts/medir_lente.py`.
     reserva = cfg.get("reserva", RESERVA_POR_DEFECTO)
