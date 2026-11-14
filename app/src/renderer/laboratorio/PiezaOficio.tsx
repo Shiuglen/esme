@@ -233,12 +233,20 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const vistas: TareaTaller[] = q.get('vacio') !== null ? [] : q.get('quieto') !== null ? tareas.map((x) => (x.estado === 'trabajando' ? { ...x, estado: 'lista', fin: AHORA - MIN } : x)) : tareas
   const manana = new Date(AHORA + 24 * 60 * MIN); manana.setHours(9, 0, 0, 0)
   const fondoLab: FondoMuesca | undefined = q.get('fondo') === 'web' ? undefined : {
-    teNecesitan: vistas.filter((x) => !x.relevoA && (x.estado === 'esperando' || x.estado === 'error')).length, trabajando: vistas.filter((x) => x.estado === 'trabajando' || x.estado === 'preparando').length,
+    teNecesitan: vistas.filter((x) => !x.relevoA && (x.estado === 'esperando' || x.estado === 'error')).length + (q.get('corte') !== null || q.get('vuelta') !== null ? 1 : 0), trabajando: vistas.filter((x) => x.estado === 'trabajando' || x.estado === 'preparando').length,
     programados: 2, proxima: manana.getTime(), sigueSinVentana: q.get('fondo') !== 'nunca' }
   // &vuelta: vuelves tras dos horas largas. Lo que acabó, lo que se cortó y lo que el fondo retomó solo, contado con las
   // reglas de verdad (casa/mientras.ts) sobre estas tareas y dos más: una con su prueba fallando y una cortada a medias.
   const conVuelta = q.get('vuelta') !== null
-  const todas: TareaTaller[] = !conVuelta ? vistas : [...vistas, ...DE_LA_VUELTA]
+  // &corte: una tarea que se cortó a medias y te espera (&corte=2: tras dos caídas seguidas, primero se mira). Retomarla o
+  // dejarla parada, de mentira, para ver la bandeja y la hoja cambiar.
+  const [cortes, setCortes] = useState<Record<string, 'retomada' | 'dejada'>>({})
+  const conCorte = q.get('corte')
+  const deMas = (conVuelta ? DE_LA_VUELTA : conCorte !== null ? DE_LA_VUELTA.filter((x) => x.cortada) : [])
+    .map((x): TareaTaller => !x.cortada ? x : cortes[x.id] === 'retomada' ? { ...x, estado: 'trabajando', inicio: Date.now(), cortada: undefined, actividad: PULSO }
+      : cortes[x.id] === 'dejada' ? { ...x, cortada: undefined, fin: AHORA - 50 * MIN }
+      : conCorte === '2' ? { ...x, cortada: { cuando: AHORA - 50 * MIN, por: 'caida', caidas: 2 } } : x)
+  const todas: TareaTaller[] = [...vistas, ...deMas]
   const vueltaLab = conVuelta ? vueltaDe(todas, [{ desde: AHORA - 130 * MIN, hasta: AHORA - MIN }], { cuando: AHORA - 45 * MIN, retomadas: [{ id: 'c' }] }) : undefined
   const marcar = (id: string, aplicada: TareaTaller['aplicada']) => setTareas((v) => v.map((x) => x.id === id ? { ...x, aplicada } : x))
   const espera = () => new Promise((r) => setTimeout(r, 350))
@@ -254,6 +262,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
       <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} {...(fondoLab ? { fondo: fondoLab } : {})} {...(vueltaLab !== undefined ? { vuelta: vueltaLab } : {})} pelicula={peliculaDeMuestra} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={todas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
         onProgramar={async (pedido) => { const o = ordenDeAgenda({ ...pedido, carpeta: null }, Date.now()); console.log('programar', o); await new Promise((r) => setTimeout(r, 350)); return o.ok ? { ok: true, cuando: o.cuando } : { ok: false, error: o.motivo } }}
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
+        onRetomar={async (id) => { await espera(); if (q.get('corte') === 'falla') return { ok: false, error: 'La IA «Gemini» ya no está en este ordenador: sigue con otra.' }; setCortes((c) => ({ ...c, [id]: 'retomada' })); return { ok: true } }}
+        onDejarCorte={async (id) => { await espera(); setCortes((c) => ({ ...c, [id]: 'dejada' })); return { ok: true } }}
         onSeguirCon={async (id, motor) => {
           await espera()
           const de = tareas.find((x) => x.id === id)!, nueva = `${id}-${motor}`, nombre = motor === 'gemini' ? 'Gemini CLI' : motor === 'claude' ? 'Claude Code' : motor
