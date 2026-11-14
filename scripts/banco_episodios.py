@@ -27,7 +27,8 @@ repite una persona, y hay familias que se parecen a propósito («arregla el ico
 Con `--lente real` usa la lente configurada (EmbeddingGemma), que hace falta tener descargada; es la que calibra el
 umbral (la tabla del barrido dice qué pasa con cada uno).
 
-    uv run python scripts/banco_episodios.py [--lente hash|real] [--semilla 7] [--ruido 2000] [--json salida.json]
+    uv run python scripts/banco_episodios.py [--lente hash|real] [--config app|init] [--semilla 7] [--ruido 2000]
+                                             [--json salida.json]
 """
 from __future__ import annotations
 
@@ -110,7 +111,8 @@ VERBOS = ["tardó", "falló", "se revisó", "quedó pendiente", "se aplazó", "s
 DETALLES = ["lo comentamos en la reunión", "Marta lo vio en su portátil", "hay que mirarlo otra vez", "quedó en el tablero",
             "lo apunté para el lunes", "salió en la demo", "lo preguntó el cliente", "va en la próxima versión"]
 PRESUPUESTOS = [300, 1200, 2400, 4000]   # 2400 es Rápido, 4000 lo de siempre (daimon serve), 6400 A fondo
-UMBRALES = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+# Con la lente real los parecidos se juntan arriba (0,6 a 0,9): ahí el barrido va más fino.
+UMBRALES = [0.3, 0.4, 0.5, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9]
 TEMATICO = 0.7   # la parte del ruido que habla de lo mismo que las tareas
 AHORA = datetime(2026, 11, 13, 12, 0, tzinfo=timezone.utc)
 
@@ -232,16 +234,27 @@ def barrido(home: Home, preguntas: list[dict]) -> list[dict]:
     return out
 
 
-def corre(lente: str, semilla: int = 7, ruido: int = 2000) -> dict:
+def config_de(nombre: str) -> dict:
+    """La mente que se mide: la de la app de antes (`app`: sin config.json) o una nueva (`init`: la de `daimon init`
+    sin la lente, que la pone el banco). El umbral depende de los prefijos de la lente: se calibra con los dos."""
+    if nombre != "init":
+        return {}
+    from daimon.cli import CONFIG_INIT
+    return {k: v for k, v in CONFIG_INIT.items() if k != "encoder"}
+
+
+def corre(lente: str, semilla: int = 7, ruido: int = 2000, config: str = "app") -> dict:
     tareas, notas, preguntas = guion(semilla, ruido)
     encoder = None
     if lente == "hash":
         from tests.fakes import fake_encoder
         encoder = fake_encoder(256)
-    out: dict = {"lente": lente, "semilla": semilla, "tareas": len(tareas), "notas": len(notas),
+    out: dict = {"lente": lente, "semilla": semilla, "config": config, "tareas": len(tareas), "notas": len(notas),
                  "preguntas": len(preguntas), "mentes": {}}
     for modo in ("antes", "como un recuerdo más", "con bloque"):
         with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "mente").mkdir()
+            (Path(d) / "mente" / "config.json").write_text(json.dumps(config_de(config)), encoding="utf-8")
             home = Home(Path(d) / "mente", encoder=encoder)
             t0 = time.perf_counter()
             _escribe(home, tareas, notas, modo)
@@ -263,7 +276,7 @@ def _pc(x) -> str:
 
 def tabla(r: dict) -> str:
     m0 = r["mentes"]["con bloque"]["por_presupuesto"]["1200"]
-    lineas = [f"Lente: {r['lente']} · {r['tareas']} tareas de antes y {r['notas']} notas de ruido · {r['preguntas']} encargos nuevos "
+    lineas = [f"Lente: {r['lente']} · mente de {r.get('config', 'app')} · {r['tareas']} tareas de antes y {r['notas']} notas de ruido · {r['preguntas']} encargos nuevos "
               f"({m0['con_leccion']} con una tarea parecida corregida o descartada, {m0['de_otro_proyecto']} de ellas en otro proyecto; "
               f"{m0['nunca_pedidas']} que nunca se pidieron)", "",
               "| Mente | Presupuesto | Llega lo que corregiste | Dice de qué proyecto | Llega una ajena | Bloque sin venir a cuento | Fichas | de ellas, el bloque |",
@@ -288,9 +301,11 @@ def main() -> int:
     ap.add_argument("--lente", choices=["hash", "real"], default="hash")
     ap.add_argument("--semilla", type=int, default=7)
     ap.add_argument("--ruido", type=int, default=2000, help="cuántas notas compiten con las tareas")
+    ap.add_argument("--config", choices=["app", "init"], default="app",
+                    help="app: sin config.json, como la app de antes; init: la de una mente nueva (con los prefijos)")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args()
-    r = corre(a.lente, a.semilla, a.ruido)
+    r = corre(a.lente, a.semilla, a.ruido, a.config)
     print(tabla(r))
     if a.json:
         a.json.write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
