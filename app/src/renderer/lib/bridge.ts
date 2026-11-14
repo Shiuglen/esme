@@ -189,7 +189,7 @@ type ElectronApi = ApiFaro & {
     recuerdos(q: string, limit: number): Promise<ResultadoMente<Memoria[]>>
     recordar(query: string, o: unknown): Promise<ResultadoMente<{ context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo; parecidas?: Parecidas }>>
     /** Con `tema` (su casilla) y `carpeta` (su proyecto) lo escrito es un hecho: `hecho` dice si sustituyó a otro. */
-    escribir(texto: string, kind: string, o?: { tema?: string; carpeta?: string | null }): Promise<ResultadoMente<Escrito>>
+    escribir(texto: string, kind: string, o?: { tema?: string; carpeta?: string | null; vence?: string }): Promise<ResultadoMente<Escrito>>
     /** Lo que vale hoy: de ti y del proyecto de esa carpeta (o de todo), lo que está por aclarar y el núcleo que recibe una IA. */
     hechos(o?: DondeHechos): Promise<ResultadoMente<Hechos>>
     /** Todo lo que ha valido en la casilla de un hecho, del más viejo al más nuevo. */
@@ -433,7 +433,7 @@ export const bridge = {
     rumboMover: async (accion: string, datos?: unknown) => dato(isElectron() ? window.daimon!.mente.rumboMover(accion, datos) : datoWeb((c) => c.moverRumbo(accion, (datos ?? {}) as Record<string, unknown>))),
     recuerdos: async (q: string, limit: number) => dato(isElectron() ? window.daimon!.mente.recuerdos(q, limit) : datoWeb((c) => c.recuerdos(q, limit))),
     recordar: async (query: string, o: unknown) => dato(isElectron() ? window.daimon!.mente.recordar(query, o) : datoWeb((c) => c.recordar(query, (o ?? {}) as { motor?: string; budget?: number; who?: string }))),
-    escribir: async (texto: string, kind: string, o?: { tema?: string; carpeta?: string | null }) => dato(isElectron() ? window.daimon!.mente.escribir(texto, kind, o) : datoWeb((c) => c.escribir(texto, kind, undefined, o ?? {}))),
+    escribir: async (texto: string, kind: string, o?: { tema?: string; carpeta?: string | null; vence?: string }) => dato(isElectron() ? window.daimon!.mente.escribir(texto, kind, o) : datoWeb((c) => c.escribir(texto, kind, undefined, o ?? {}))),
     // Los hechos: lo que vale hoy, su historia, lo que valía en una fecha y lo que decides sobre uno.
     hechos: async (o?: DondeHechos) => dato(isElectron() ? window.daimon!.mente.hechos(o) : datoWeb((c) => c.hechos(o ?? {}))),
     hechoHistoria: async (n: number) => dato(isElectron() ? window.daimon!.mente.hechoHistoria(n) : datoWeb((c) => c.historiaDeHecho(n))),

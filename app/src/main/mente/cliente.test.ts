@@ -55,6 +55,20 @@ describe('la puerta al cerebro', () => {
     expect(r.canales).toBe(122)
   })
 
+  it('escribir lleva su casilla, su proyecto y hasta cuándo vale, solo si los hay', async () => {
+    const cuerpos: unknown[] = []
+    const http = (async (_url: string, init: RequestInit) => {
+      cuerpos.push(JSON.parse(init.body as string))
+      return respuesta({ id: 'a1', nuevo: true })
+    }) as unknown as typeof fetch
+    const c = new ClienteCerebro(info, http)
+    await c.escribir('El CI va sin minutos', 'note', undefined, { vence: '2026-11-30' })
+    await c.escribir('Usa pnpm', 'decision', undefined, { tema: 'gestor de paquetes', carpeta: '/p/tienda' })
+    expect(cuerpos).toEqual([
+      { text: 'El CI va sin minutos', kind: 'note', vence: '2026-11-30' },
+      { text: 'Usa pnpm', kind: 'decision', tema: 'gestor de paquetes', carpeta: '/p/tienda' },
+    ])
+  })
   it('un fallo del cerebro es un fallo con la misma forma', async () => {
     const http = (async () => respuesta({ error: 'no existe' }, false, 404)) as unknown as typeof fetch
     const e = await new ClienteCerebro(info, http).salud().catch((x) => x)
