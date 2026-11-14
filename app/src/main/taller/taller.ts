@@ -96,6 +96,8 @@ export type Tarea = {
   genoma?: string   // la huella de la variante del genoma con que empezó (genoma/activo.ts); sin el campo, con la base
   decisiones?: DecisionTuya[]   // lo que hiciste con sus resultados (resultados.ts → Decision): de aquí aprende tu juez (tu-juez.ts)
 }
+/** Lo que la organización mira antes de crear una tarea (empresa/gancho.ts): lanza su veto si no se deja. */
+export type AntesDeCrear = (p: { motor: MotorElegido; carpeta: string | null; config?: Record<string, string>; plan?: PlanVuelo; origen?: string; relevoDe?: string }) => void
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
 export type AbrirSesion = (o: { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]; mcp?: { nombre: string; url: string; token: string }; masMcp?: McpServer[]; config?: Record<string, string>
@@ -235,6 +237,7 @@ export class Taller {
   private readonly plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
   private readonly alAnotar?: (a: Anoto) => void
   private readonly alHecho?: (h: HechoTaller) => void
+  private readonly empresa: { antesDeCrear?: AntesDeCrear; permiso?: (clase: string | undefined, tarea: string) => 'negar' | 'preguntar' | null }
   private readonly ahora: () => number
   private readonly esperas: number[]
   private readonly intervaloVigila: number
@@ -258,6 +261,9 @@ export class Taller {
     vigilarMs?: number; silencioMs?: number; plazoConsejoMs?: number
     /** Lo que le importa a la prueba de la v1 (registro-prueba.ts): lanzar, aplicar, deshacer, relevo y fallos, sin texto. */
     alHecho?: (h: HechoTaller) => void
+    /** Las reglas de la organización (empresa/gancho.ts): antes de crear una tarea (lanza el veto si no se deja; vale para
+     *  todo lo que crea, también el paso a otra IA) y antes de un permiso ('negar' o 'preguntar' aunque el acceso lo diera). */
+    empresa?: { antesDeCrear?: AntesDeCrear; permiso?: (clase: string | undefined, tarea: string) => 'negar' | 'preguntar' | null }
     /** Lo último que el programa oficial de un proveedor dijo de tu plan (conexiones/registro.ts), por su id («claude»,
      *  «chatgpt»). Con esto el Taller releva antes del corte (relevo-ventana.ts); sin esto, solo después. */
     plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
@@ -280,6 +286,7 @@ export class Taller {
     this.plan = o.plan
     this.alAnotar = o.alAnotar
     this.alHecho = o.alHecho
+    this.empresa = o.empresa ?? {}
     this.ahora = o.ahora ?? Date.now
     this.esperas = o.esperasReintento ?? [8000, 20_000, 45_000]
     this.intervaloVigila = o.vigilarMs ?? MS_VIGILIA
@@ -405,6 +412,7 @@ export class Taller {
   }
 
   crear(p: { motor: MotorElegido; carpeta: string | null; texto: string; config?: Record<string, string>; arena?: string; acceso?: Acceso; rol?: Rol; objetivo?: string; parche?: string; origen?: string; titulo?: string; relevoDe?: string; etiquetas?: string[]; plan?: PlanVuelo }): Tarea {
+    this.empresa.antesDeCrear?.(p)   // si la organización no lo deja, no se crea nada (ni copia ni sesión)
     let id = nuevoId()
     while (this.registros.has(id)) id = nuevoId()
     const titulo = tituloDe(p.titulo ?? p.texto.split('\n').find((l) => l.trim()) ?? '')
@@ -1842,8 +1850,16 @@ export class Taller {
 
   private alPedirPermiso(r: Registro, p: Permiso): Promise<string | 'cancelar'> {
     if (r.cancelado) return Promise.resolve('cancelar')
+    // la organización manda antes que el modo de acceso: lo vetado se niega sin preguntar y lo suyo se pregunta siempre
+    const org = this.empresa.permiso?.(p.clase, r.tarea.id) ?? null
+    if (org === 'negar') {
+      const no = p.opciones.find((o) => o.tipo.startsWith('reject'))?.id ?? 'cancelar'
+      this.registrar(r, { tipo: 'permiso', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}), concedido: false, ms: 0 })
+      ;(r.denegados ??= []).push(p.titulo)
+      return Promise.resolve(no)
+    }
     // lo que el modo de acceso de la tarea permite se aprueba solo, y queda anotado en su historia
-    const auto = autoRespuesta(r.tarea.acceso ?? 'preguntar', p.clase, p.opciones)
+    const auto = org === 'preguntar' ? null : autoRespuesta(r.tarea.acceso ?? 'preguntar', p.clase, p.opciones)
     if (auto) { this.registrar(r, { tipo: 'aprobado', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}) }); return Promise.resolve(auto) }
     this.responder(r.tarea.id, 'cancelar')   // si había otro pendiente, se cancela
     return new Promise((resolver) => {

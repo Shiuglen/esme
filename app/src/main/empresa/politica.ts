@@ -81,7 +81,7 @@ export type Peticion = {
 export type Regla =
   | 'herramienta-vetada' | 'proveedor-vetado' | 'proveedor-fuera-de-lista' | 'datos-solo-locales' | 'datos-fuera-de-lista'
   | 'modelo-vetado' | 'modelo-fuera-de-lista' | 'esfuerzo-maximo' | 'carpeta-vetada' | 'carpeta-fuera-de-lista'
-  | 'gasto-tarea' | 'gasto-dia' | 'gasto-mes'
+  | 'gasto-tarea' | 'gasto-dia' | 'gasto-mes' | 'politica-danada'
 export type Decision = { permitido: true; avisos: string[] } | { permitido: false; regla: Regla; frase: string }
 /** Cómo se comparan las rutas: con la casa para «~» y sin mayúsculas en Windows y macOS. */
 export type OpcionesRuta = { casa?: string; sinMayusculas?: boolean }
