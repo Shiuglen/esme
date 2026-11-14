@@ -2,6 +2,7 @@
 // saber nada de ficheros ni de firmas: el proceso principal fija el servicio al arrancar (empresa/ipc.ts) y los demás
 // solo preguntan. Sin servicio, o sin política, todo permitido: Esme sola no cambia. Solo tipos de fuera: lo puede
 // importar cualquiera sin arrastrar nada.
+import type { HechoTaller } from '../registro-prueba'
 import type { AntesDeCrear } from '../taller/taller'
 import type { Lanzamiento } from './control'
 import type { Decision } from './politica'
@@ -13,6 +14,8 @@ export type Control = {
   permiso(clase: string | undefined, tarea: string): 'negar' | 'preguntar' | null
   /** Tras cada turno con su coste: true si la tarea pasó su tope y hay que pararla. */
   trasGastar(tarea: string, usd: number): boolean
+  /** Lo que el Taller cuenta al registro de la prueba (lanzar, aplicar, deshacer, el paso a otra IA), al de auditoría. */
+  alHecho(h: HechoTaller): void
 }
 
 let actual: Control | null = null
@@ -61,3 +64,4 @@ export const salidaVetada = (s: Salida, o?: { silencio?: boolean }): string | nu
 export const permisoDeEmpresa = (clase: string | undefined, tarea: string): 'negar' | 'preguntar' | null => actual?.permiso(clase, tarea) ?? null
 
 export const trasGastar = (tarea: string, usd: number): boolean => actual?.trasGastar(tarea, usd) ?? false
+export const hechoDeTaller = (h: HechoTaller): void => { try { actual?.alHecho(h) } catch { /* el registro no manda */ } }

@@ -16,7 +16,7 @@ const cadena = (n: number) => {
   const lineas: string[] = []
   let antes: { n: number; h: string } | null = null
   for (let i = 0; i < n; i++) {
-    const r = encadenar(antes, lanzar(`t${i}`), 'ana', T0 + i * 1000)!
+    const r: NonNullable<ReturnType<typeof encadenar>> = encadenar(antes, lanzar(`t${i}`), 'ana', T0 + i * 1000)!
     lineas.push(r.linea); antes = { n: r.entrada.n, h: r.entrada.h }
   }
   return lineas

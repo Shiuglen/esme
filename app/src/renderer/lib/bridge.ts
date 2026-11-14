@@ -85,6 +85,7 @@ import type { ApiInvestigar } from '../../main/investigar/tipos'
 import type { ApiRevision } from '../../main/revision/tipos'
 import type { ApiMedios } from '../../main/medios/tipos'
 import type { DocumentosApi } from '../../main/documentos/tipos'
+import type { PuenteEmpresa } from '../../main/empresa/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
 export type SkillInstalada = { id: string; nombre: string; agentes: string[]; enlaces: { ruta: string; estado: 'ok' | 'roto' | 'falta' }[] }
@@ -234,6 +235,8 @@ type ElectronApi = ApiFaro & {
   medios: ApiMedios
   /** Documentos, hojas y diapositivas con su recibo (src/main/documentos). */
   documentos: DocumentosApi
+  /** Las reglas de tu organización (firmadas) y su registro encadenado (src/main/empresa). */
+  empresa: PuenteEmpresa
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
   puerta: ApiPuerta
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
@@ -539,6 +542,16 @@ export const bridge = {
     preferencias: async () => (isElectron() ? window.daimon!.documentos.preferencias() : { enTareas: false }),
     ajustar: async (c: Parameters<DocumentosApi['ajustar']>[0]) => (isElectron() ? window.daimon!.documentos.ajustar(c) : { enTareas: false }),
   } satisfies DocumentosApi,
+  // Las reglas de tu organización: fuera de la app no hay ninguna (todo permitido) ni registro
+  empresa: {
+    estado: async () => (isElectron() ? window.daimon!.empresa.estado() : { organizacion: null, version: null, huella: null, gestionada: false, sePuedeQuitar: true, reglas: [], aviso: null, registro: { entradas: 0, cabeza: null } }),
+    cargarPolitica: async (texto: string, huella?: string) => (isElectron() ? window.daimon!.empresa.cargarPolitica(texto, huella) : { ok: false as const, error: 'Solo en la app.' }),
+    quitar: async () => (isElectron() ? window.daimon!.empresa.quitar() : { ok: false as const, error: 'Solo en la app.' }),
+    gasto: async () => (isElectron() ? window.daimon!.empresa.gasto() : { dia: 0, mes: 0, topes: null, estado: 'ok' as const, frase: null }),
+    auditoria: async (o?: { desde?: number; hasta?: number }) => (isElectron() ? window.daimon!.empresa.auditoria(o) : []),
+    verificarAuditoria: async () => (isElectron() ? window.daimon!.empresa.verificarAuditoria() : { ok: true as const, entradas: 0, cabeza: null, desde: 1 }),
+    exportar: async (formato: 'jsonl' | 'csv', ruta?: string) => (isElectron() ? window.daimon!.empresa.exportar(formato, ruta) : { ok: false as const, error: 'Solo en la app.' }),
+  } satisfies PuenteEmpresa,
   presion: {
     ahora: async (): Promise<PresionVista> => (isElectron() ? window.daimon!.presion.ahora() : { ts: 0, procesos: [], totalMB: 0, libresMB: 0, swapUsadaMB: 0, swapLibreMB: 0, texto: '' }),
     parar: async (pid: number): Promise<ResultadoParar> => (isElectron() ? window.daimon!.presion.parar(pid) : { ok: false, error: 'Solo en la app.' }),
