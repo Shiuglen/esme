@@ -11,7 +11,7 @@ const casilla = (h: Hecho) => h.tema_dicho || h.tema
 // La mente apunta «mcp» a todo lo que entra sin tarea: lo que escribes en Esme, con tu confianza, y lo que guarda una IA
 // con `remember`, con la de una IA. Como al decidir quién gana (daimon/hechos.py), lo que los separa es la confianza.
 const TU = 1
-const esTuyo = (h: Hecho) => h.fuente === 'tú' || h.fuente === 'user' || (h.fuente === 'mcp' && h.confianza >= TU)
+export const esTuyo = (h: Hecho) => h.fuente === 'tú' || h.fuente === 'user' || (h.fuente === 'mcp' && h.confianza >= TU)
 
 /** Lo que vale hoy, por dónde vale: lo tuyo primero y luego cada proyecto por su nombre. Dentro, lo fijado y después lo
  *  más nuevo. Lo que ya no vale es historia, y lo que choca no va aquí: espera en «por aclarar». */
@@ -43,7 +43,7 @@ export function choquesDe(d: Hechos): Choque[] {
 // «mcp:<IA>»: lo que guardó con `remember` una IA que se presentó (Claude Code conectado a tu mente, Gemini…). La IA pone
 // la etiqueta y la mente no le da por ella más confianza; aquí solo dice cuál fue. Lo que no tenga esa forma limpia no se
 // toma por una IA.
-const iaQueSePresento = (fuente: string) => /^mcp:([a-z0-9][a-z0-9._-]*)$/.exec(fuente)?.[1] ?? null
+export const iaQueSePresento = (fuente: string) => /^mcp:([a-z0-9][a-z0-9._-]*)$/.exec(fuente)?.[1] ?? null
 
 /** De dónde viene, en palabras: tú, una IA en una tarea (y si te la quedaste), una IA que se presentó o un fichero. */
 export function quienLoDijo(h: Hecho, nombreIA: (motor: string) => string): string {

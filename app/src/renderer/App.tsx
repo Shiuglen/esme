@@ -29,6 +29,7 @@ import { BarraSuperior } from './shell/BarraSuperior'
 import { Paleta } from './shell/Paleta'
 import { useHalos } from './shell/usar-halos'
 import { OficioApp } from './v1/OficioApp'
+import { usePorAclarar } from './casa/use-por-aclarar'
 import type { PedidoDeCaja, PlanDeCaja, ResultadoPrograma } from './v1/Conversar'
 import { ordenDeAgenda } from './v1/programar-caja'
 import { avisoDeEsfuerzo, celdasDeFuturos, celdasDePlan, preciosDeNiveles, type PreciosDeNiveles } from './v1/plan-en-vivo'
@@ -332,6 +333,8 @@ export function App() {
   }, [conectar])
   // ir a un sitio desde cualquier rincón (lib/ir.ts): p. ej., la bienvenida lleva a Ajustes › Cuenta
   useEffect(() => { const f = (e: Event) => { if ((e as CustomEvent<{ seccion?: string }>).detail?.seccion === 'ajustes') ir('ajustes') }; addEventListener('esme:ir', f); return () => removeEventListener('esme:ir', f) }, [ir])
+  const [vueltaHechos, setVueltaHechos] = useState(0)
+  const porAclarar = usePorAclarar(estadoMente === 'viva', vueltaHechos)
   const refrescar = useCallback(() => {
     if (!brain) return
     void brain.health().then((h) => setRecuerdos(h.memories)).catch(() => setRecuerdos(null))
@@ -348,6 +351,8 @@ export function App() {
       if (e.type === 'forget') nuevo('forget', `Olvidé ${e.ids.length} ${e.ids.length === 1 ? 'recuerdo' : 'recuerdos'}`)
       if (e.type === 'ingest') nuevo('ingest', `Añadí ${e.added} recuerdos nuevos a tu memoria`)
       if (e.type === 'forget' || e.type === 'ingest' || e.type === 'remember') refrescar()
+      // lo que choca en tu memoria (Inicio lo pone en «te necesita»): un choque nuevo, uno decidido o algo olvidado
+      if (e.type === 'hechos' || e.type === 'forget' || (e.type === 'remember' && e.hecho === 'por-aclarar')) setVueltaHechos((v) => v + 1)
     })
   }, [brain, refrescar])
 
@@ -518,6 +523,7 @@ export function App() {
           acciones={accionesConversacion}
           onSeguirCon={async (id, motor) => { const r = await bridge.taller.relevarA(id, motor); return r.ok ? { ok: true, id: r.tarea.id } : r }}
           onRetomar={(id) => bridge.taller.retomar(id)} onDejarCorte={(id) => bridge.taller.dejarCorte(id)}
+          memoria={porAclarar.hechos} onMoverHecho={porAclarar.mover}
           onFuturosEstado={(arena) => bridge.taller.futurosEstado(arena)}
           onQuedarseCon={async (arena, id) => { const r = await bridge.taller.quedarseCon(arena, id); if (r.ok) toast.success(r.aplicada ? `Aplicada a tu carpeta (${r.ficheros} ${r.ficheros === 1 ? 'fichero' : 'ficheros'}); ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.` : `Te quedaste con esta; ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.`); return r.ok ? { ok: true } : r }}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}

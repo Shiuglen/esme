@@ -1,7 +1,7 @@
 // Tus IAs, arriba a la derecha: cada proveedor con su icono dentro de un anillo que es lo que le queda de su ventana (el
 // color dice si va justa o agotada), un punto que respira mientras trabaja y otro ámbar si algo suyo te espera. Quieto
 // en reposo: lo único que se mueve es el punto de la que trabaja. Pulsar una lleva a tus conexiones.
-import { KeyRound } from 'lucide-react'
+import { Brain, KeyRound } from 'lucide-react'
 import { memo, useMemo } from 'react'
 import type { Tarjeta } from '../../main/conexiones/componer'
 import type { MotorTaller, TareaTaller } from '../lib/bridge'
@@ -16,6 +16,8 @@ const COLOR_TONO = { normal: 'var(--acento)', atencion: 'var(--atencion)', pelig
 /** El icono de una IA: el de su marca; «Tus claves», una llave; lo que no tiene icono, su inicial. */
 export function IconoIA({ id, nombre, px = 16, className }: { id: string; nombre: string; px?: number; className?: string }) {
   if (id === 'claves') return <KeyRound aria-hidden className={cn('text-texto-2', className)} style={{ width: px, height: px }} />
+  // tu memoria, cuando lo que choca no lo dijo ninguna IA con nombre (casa/decision-memoria.ts)
+  if (id === 'memoria') return <Brain aria-hidden className={cn('text-texto-2', className)} style={{ width: px, height: px }} />
   return <IconoProveedor de={id} nombre={nombre} px={px} {...(className ? { className } : {})} />
 }
 
