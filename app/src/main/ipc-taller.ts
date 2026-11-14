@@ -714,6 +714,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
   ipcMain.handle('taller:seguir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.seguir(id, texto)) : entrada))
   // lo que se cortó (Esme se cerró, se cayó o el ordenador se apagó) sigue donde iba: en una conversación nueva, con lo hablado
   ipcMain.handle('taller:retomar', (_e, id: unknown) => (idValido(id) ? accion(() => t.retomar(id)) : entrada))
+  // o se deja parada: ya no te espera (taller.ts → dejarCorte)
+  ipcMain.handle('taller:dejar-corte', (_e, id: unknown) => (idValido(id) ? accion(() => t.dejarCorte(id)) : entrada))
   // Steering en caliente: corregir al motor mientras trabaja, sin perder lo hecho (taller.ts → corregir).
   ipcMain.handle('taller:corregir', (_e, id: unknown, texto: unknown) => (idValido(id) && textoValido(texto) ? accion(() => t.corregir(id, texto)) : entrada))
   // El relevo a mano: si el automático no pudo seguir, eliges a quién pasarle el testigo, sin perder lo hecho (taller.ts → relevarA).
