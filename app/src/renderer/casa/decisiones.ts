@@ -21,18 +21,25 @@ export type Accion =
   /** Lo que se cortó a medias: seguir donde iba, o dejarla parada (ya no te espera). */
   | { tipo: 'retomar'; etiqueta: string; principal: boolean; tecla: Tecla | null }
   | { tipo: 'dejar'; etiqueta: string; principal: boolean; tecla: Tecla | null }
+  /** Lo que choca en tu memoria: cuál de los dos vale (`elegir` ese hecho) o que valen los dos (`ambos`). */
+  | AccionDeHecho
+export type AccionDeHecho = { tipo: 'hecho'; n: number; accion: 'elegir' | 'ambos'; etiqueta: string; principal: boolean; tecla: Tecla | null }
+/** Un lado de lo que choca: lo que dice, quién lo dijo y cuándo, y cómo quedarte con él. */
+export type Lado = { texto: string; quien: string; elegir: AccionDeHecho }
 export type Decision = {
   /** Cambia con cada permiso nuevo de la misma tarea: lo ya decidido no vuelve a salir mientras la tarea se pone al día. */
   clave: string; tarea: string; titulo: string; ia: { id: string; nombre: string }
   /** Desde cuándo espera. */
   desde: number
-  clase: 'permiso' | 'fallo' | 'espera' | 'corte'
+  clase: 'permiso' | 'fallo' | 'espera' | 'corte' | 'memoria'
   /** Lo que quiere hacer, en una frase que acaba donde empieza el objeto («Quiere ejecutar», «Se quedó sin cuota»). */
   verbo: string
   /** Sobre qué: la orden, el fichero o la dirección (en letra de código si `codigo`), o el motivo de un fallo. */
   objeto: string | null; codigo: boolean
   riesgo: Riesgo; explica: string
   acciones: Accion[]
+  /** Lo que choca en tu memoria, los dos lados a la vista (casa/decision-memoria.ts). */
+  lados?: Lado[]
 }
 /** Una IA a la que se le puede pasar el trabajo: su motor, su proveedor y cómo se llama. */
 export type IAPosible = { motor: string; proveedor: string; nombre: string }
@@ -196,12 +203,13 @@ export function fueraDeJuego(tareas: readonly TareaTaller[], ahora: number): Set
   return new Set(tareas.filter((t) => t.estado === 'error' && t.error && motorSinSalida(t.error) && ahora - (t.fin ?? t.inicio) < SIN_SALIDA_MS).map((t) => t.motor))
 }
 
-/** La bandeja: primero los permisos (paran a una IA que trabaja), luego lo que espera respuesta, lo que falló y lo que se
- *  cortó a medias; dentro, lo que más lleva esperando. */
-export function decisionesDe(tareas: readonly TareaTaller[], ias: readonly IAPosible[] = [], ahora = Date.now()): Decision[] {
+/** La bandeja: primero los permisos (paran a una IA que trabaja), luego lo que espera respuesta, lo que falló, lo que se
+ *  cortó a medias y lo que choca en tu memoria (`otras`, de casa/decision-memoria.ts: no para a nadie); dentro, lo que más
+ *  lleva esperando. */
+export function decisionesDe(tareas: readonly TareaTaller[], ias: readonly IAPosible[] = [], ahora = Date.now(), otras: readonly Decision[] = []): Decision[] {
   const fuera = fueraDeJuego(tareas, ahora)
-  const orden = { permiso: 0, espera: 1, fallo: 2, corte: 3 }
-  return tareas.flatMap((t) => { const d = decisionDe(t, ias, fuera); return d ? [d] : [] })
+  const orden = { permiso: 0, espera: 1, fallo: 2, corte: 3, memoria: 4 }
+  return [...tareas.flatMap((t) => { const d = decisionDe(t, ias, fuera); return d ? [d] : [] }), ...otras]
     .sort((a, b) => orden[a.clase] - orden[b.clase] || a.desde - b.desde)
 }
 
@@ -219,6 +227,8 @@ export function teclaDe(p: Pulsacion, d: Decision | undefined): Respuesta {
   if (k === 'k') return { tipo: 'mover', paso: -1 }
   if (k === 'Enter') {
     if (p.enControl) return null
+    // lo que choca en tu memoria se decide leyendo los dos lados: qué es verdad no sale de un ↵ por inercia
+    if (d.lados) return { tipo: 'aviso', texto: `Elige cuál vale: pulsa ${d.lados.map((l) => l.elegir.tecla?.ver).join(' o ')}.` }
     const a = d.acciones.find((x) => x.tecla?.key === 'Enter' && (!x.tecla.shift || p.shift))
     if (a) return { tipo: 'accion', accion: a }
     if (d.acciones.some((x) => x.tecla?.shift)) return { tipo: 'aviso', texto: 'Es peligrosa: para permitirla, ⇧↵.' }

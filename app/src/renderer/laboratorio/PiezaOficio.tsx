@@ -1,7 +1,7 @@
 // La pieza de la interfaz v1 en marcha (?pieza=oficio&plantilla=esme.casa.despacho): el mismo OficioApp de la app, con
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
 import { useEffect, useState } from 'react'
-import type { Esfuerzo, MotorTaller, PlanVuelo, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { Esfuerzo, Hecho, Hechos, MotorTaller, PlanVuelo, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import type { PlanDeCaja } from '../v1/Conversar'
 import { celdasDePlan, celdasDeFuturos, type PreciosDeNiveles } from '../v1/plan-en-vivo'
 import { etiqueta, quienDicho } from '../../main/motores/proveedor-persona'
@@ -29,6 +29,18 @@ import { avisoDeCambio, OPCION_PROVEEDOR } from '../../main/taller/relevo-ventan
 import { avisoDeInicio, avisoDeSubida, OPCION_ESCALERA } from '../../main/taller/escalera'
 
 const AHORA = Date.now(), MIN = 60_000
+
+// &choca: lo que choca en tu memoria, en la bandeja de Inicio (casa/decision-memoria.ts); &choca=falla, la mente no responde
+const hechoLab = (n: number, texto: string, haceMin: number, x: Partial<Hecho> = {}): Hecho => ({ n, id: `h${n}`, texto, ambito: 'tú', donde: 'ti', tema: null, tema_dicho: null,
+  desde: new Date(AHORA - haceMin * MIN).toISOString(), hasta: null, apuntado: new Date(AHORA - haceMin * MIN).toISOString(), caducado: null, sustituido_por: null,
+  fuente: 'tú', tarea: null, motor: null, confianza: 1, veredicto: null, confirmaciones: 0, ultima: null, fijado: false, choca_con: null, vigente: true, ...x })
+const WEB_LAB = { ambito: 'proyecto:/home/ana/web-del-despacho', donde: 'web-del-despacho' }
+const HECHOS_LAB: Hecho[] = [
+  hechoLab(1, 'pnpm en todos los proyectos.', 20 * 24 * 60, { tema: 'gestor-de-paquetes', tema_dicho: 'gestor de paquetes' }),
+  hechoLab(2, 'npm: el proyecto ya trae package-lock.json.', 95, { ...WEB_LAB, tema: 'gestor-de-paquetes', tema_dicho: 'gestor de paquetes', fuente: 'taller:c3:claude-code', tarea: 'c3', motor: 'claude-code', confianza: 0.7, choca_con: 1 }),
+  hechoLab(3, 'Las pruebas, con Vitest; nada de Jest.', 9 * 24 * 60, { tema: 'pruebas', tema_dicho: 'pruebas' }),
+  hechoLab(4, 'Este repositorio usa Jest: lo pide el CI del despacho.', 40, { ...WEB_LAB, tema: 'pruebas', tema_dicho: 'pruebas', fuente: 'mcp:gemini', confianza: 0.6, choca_con: 3 }),
+]
 // el pulso del último minuto de lo que trabaja (40 cubos de 1,5 s): ráfagas de herramientas y silencios mientras piensa
 const PULSO = Array.from({ length: 40 }, (_, i) => [0, 1, 3, 2, 0, 0, 4, 6, 2, 1, 0, 0, 0, 2][i % 14])
 const t = (x: Partial<TareaTaller> & { id: string; titulo: string }): TareaTaller => ({
@@ -253,6 +265,14 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const vueltaLab = conVuelta ? vueltaDe(todas, [{ desde: AHORA - 130 * MIN, hasta: AHORA - MIN }], { cuando: AHORA - 45 * MIN, retomadas: [{ id: 'c' }] }) : undefined
   const marcar = (id: string, aplicada: TareaTaller['aplicada']) => setTareas((v) => v.map((x) => x.id === id ? { ...x, aplicada } : x))
   const espera = () => new Promise((r) => setTimeout(r, 350))
+  const [pares, setPares] = useState<[number, number][]>(() => (q.get('choca') !== null ? [[2, 1], [4, 3]] : []))
+  const memoriaLab: Hechos | undefined = q.get('choca') !== null ? { hechos: HECHOS_LAB, por_aclarar: pares, nucleo: { texto: '', ids: [], tokens: 0, hechos: 0 } } : undefined
+  const moverHechoLab = async (n: number) => {
+    await espera()
+    if (q.get('choca') === 'falla') return 'La memoria no responde: vuelve a intentarlo en un momento.'
+    setPares((ps) => ps.filter((x) => !x.includes(n)))
+    return null
+  }
   const accionesLab = {
     aplicar: async (id: string) => { await espera(); marcar(id, { cuando: Date.now(), modo: 'carpeta', ficheros: tareas.find((x) => x.id === id)?.cambios?.ficheros ?? 0 }); return true },
     deshacer: async (id: string) => { await espera(); marcar(id, undefined); return true },
@@ -267,6 +287,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
         onRetomar={async (id) => { await espera(); if (q.get('corte') === 'falla') return { ok: false, error: 'La IA «Gemini» ya no está en este ordenador: sigue con otra.' }; setCortes((c) => ({ ...c, [id]: 'retomada' })); return { ok: true } }}
         onDejarCorte={async (id) => { await espera(); setCortes((c) => ({ ...c, [id]: 'dejada' })); return { ok: true } }}
+        {...(memoriaLab ? { memoria: memoriaLab, onMoverHecho: moverHechoLab } : {})}
         onSeguirCon={async (id, motor) => {
           await espera()
           const de = tareas.find((x) => x.id === id)!, nueva = `${id}-${motor}`, nombre = motor === 'gemini' ? 'Gemini CLI' : motor === 'claude' ? 'Claude Code' : motor

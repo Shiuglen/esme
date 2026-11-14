@@ -15,8 +15,11 @@ export type AtlasCluster = { id: number; label: string; terms?: string[]; x: num
 export type Atlas = { points: AtlasPoint[]; clusters: AtlasCluster[] }
 export type MindEvent =
   | { type: 'recall'; who: string; query: string; ids: string[]; tokens: number; abstained: boolean }
-  | { type: 'remember'; id: string }
+  /** `hecho`: si lo guardado es un hecho, qué pasó al apuntarlo (nuevo, confirmado, sustituye o por-aclarar). */
+  | { type: 'remember'; id: string; hecho?: string }
   | { type: 'forget'; ids: string[] }
+  /** Alguien decidió sobre un hecho: lo eligió, dijo que valen los dos, lo fijó o lo soltó (daimon/server.py). */
+  | { type: 'hechos'; accion: string; hecho: number }
   | { type: 'ingest'; added: number }
 
 export class BrainError extends Error {}

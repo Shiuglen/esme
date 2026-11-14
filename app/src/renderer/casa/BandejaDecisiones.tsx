@@ -47,7 +47,9 @@ export function TarjetaDecision({ d, ahora, posicion, aviso, ocupada, onAccion, 
 }) {
   const peligro = d.riesgo === 'peligro'
   const Icono = ICONO[d.riesgo]
-  const botones = d.acciones.filter((a) => a.tipo !== 'abrir' || a.principal)
+  // lo que choca en tu memoria lleva su «Vale esta» dentro de cada lado; abajo queda el resto
+  const deLados = new Set<Accion>(d.lados?.map((l) => l.elegir))
+  const botones = d.acciones.filter((a) => (a.tipo !== 'abrir' || a.principal) && !deLados.has(a))
   const abrir = d.acciones.find((a) => a.tipo === 'abrir' && !a.principal)
   // la IA es el sujeto de la frase: «OpenRouter quiere guardar el borrador en», «ChatGPT se quedó sin cuota»
   const frase = `${d.verbo.charAt(0).toLowerCase()}${d.verbo.slice(1)}`
@@ -75,6 +77,22 @@ export function TarjetaDecision({ d, ahora, posicion, aviso, ocupada, onAccion, 
           : d.clase === 'fallo'
             ? <p className="m-0 line-clamp-2 text-[12.5px] leading-[1.5] text-texto-3" title={d.objeto}>Su mensaje: «{d.objeto}»</p>
             : <p className="m-0 text-[13.5px] leading-[1.55] text-pretty text-texto-2">{d.objeto}</p>)}
+        {d.lados && (
+          <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+            {d.lados.map((l) => (
+              <div key={l.elegir.n} className="grid content-between gap-3 rounded-3 border border-linea bg-fondo/60 p-3.5">
+                <div className="grid gap-1.5">
+                  <p className="m-0 font-display text-[16px] leading-[1.4] text-pretty text-texto">{l.texto}</p>
+                  <p className="m-0 text-[12px] text-texto-3">{l.quien}</p>
+                </div>
+                <Button type="button" size="sm" variant="ghost" disabled={ocupada} onClick={() => onAccion(l.elegir)} aria-label={`Vale esta: ${l.texto}`}
+                  className="gap-2 justify-self-start rounded-full bg-s2 text-texto transition-transform hover:bg-s3 active:scale-[0.97]">
+                  {l.elegir.etiqueta}{l.elegir.tecla && <Tecla ver={l.elegir.tecla.ver} />}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         <p className={cn('m-0 flex items-start gap-1.5 text-[12.5px] leading-[1.5] text-pretty', TONO[d.riesgo])}>
           <Icono aria-hidden className="mt-[3px] size-3.5 shrink-0" strokeWidth={1.75} />{d.explica}
         </p>
@@ -94,7 +112,7 @@ export function TarjetaDecision({ d, ahora, posicion, aviso, ocupada, onAccion, 
             )
           })}
           <span className="ml-auto inline-flex items-center gap-3 text-[12px] text-texto-3">
-            {abrir && <button type="button" onClick={() => onAccion(abrir)} className="inline-flex items-center gap-1.5 hover:text-texto"><Tecla ver="O" />abrir</button>}
+            {abrir && <button type="button" onClick={() => onAccion(abrir)} className="inline-flex items-center gap-1.5 hover:text-texto"><Tecla ver="O" />{abrir.etiqueta.charAt(0).toLowerCase()}{abrir.etiqueta.slice(1)}</button>}
             {posicion && posicion.n > 1 && <span className="inline-flex items-center gap-1"><Tecla ver="J" /><Tecla ver="K" /><span className="ml-0.5">siguiente</span></span>}
           </span>
         </footer>
@@ -140,10 +158,11 @@ export function BandejaDecisiones({ decisiones, ahora, onDecidir, onAbrir }: {
   })
   if (!d) return null
   return (
-    <section aria-label="Lo que te necesita" className="grid gap-1.5">
+    // min-w-0: en una rejilla, la línea más larga de las demás (truncada) no ensancha la bandeja más allá de la caja
+    <section aria-label="Lo que te necesita" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
       <TarjetaDecision d={d} ahora={ahora} posicion={{ i: i + 1, n: vivas.length }} aviso={aviso} onAccion={(a) => actuar(d, a)} onTitulo={() => onAbrir(d.tarea)} />
       {vivas.length > 1 && (
-        <ol aria-label="Las demás" className="m-0 grid list-none p-0">
+        <ol aria-label="Las demás" className="m-0 grid list-none grid-cols-[minmax(0,1fr)] p-0">
           {vivas.map((x, j) => j === i ? null : (
             <li key={x.clave}>
               <button type="button" onClick={() => { setAviso(null); setFoco(x.clave) }}

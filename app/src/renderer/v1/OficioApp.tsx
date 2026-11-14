@@ -6,7 +6,7 @@
 // puesta: el oficio cambia la estructura, la piel cambia el aspecto.
 import { ArrowUp, Blocks, Brain, ChevronDown, FolderKanban, FolderOpen, FolderPlus, LayoutList, Palette, Settings2, Shapes, SquarePen, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { conEquipo, seccionAlAbrir } from './ir-oficio'
+import { conEquipo, destinoEnOficio, seccionAlAbrir } from './ir-oficio'
 import type { bridge, Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
@@ -38,7 +38,8 @@ import { BarraDeLaCasa } from '../casa/BarraDeLaCasa'
 import { TusIAs } from '../casa/TusIAs'
 import { decisionesDe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { VistaFuturos } from '../casa/VistaFuturos'
-import type { Futuros } from '../lib/bridge'
+import type { Futuros, Hechos } from '../lib/bridge'
+import { conLaMemoria, decisionesDeMemoria, esDeMemoria } from '../casa/decision-memoria'
 import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 import { fondoDeLaMuesca, lineaDeLaMuesca, mismoFondo, porDecidir, type FondoMuesca } from './muesca'
 import { useEstadoFondo } from '../lib/hooks/use-estado-fondo'
@@ -113,6 +114,10 @@ export type PropsOficio = {
   onDejarCorte?(id: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** Los futuros de un encargo: cómo van según el Taller, y quedarse con uno (aplica si hay qué y descarta los demás). */
   onFuturosEstado?(arena: string): Promise<Futuros | null>
+  /** Lo que choca en tu memoria (los hechos con su «por aclarar»), para decidirlo en Inicio, y cómo decidirlo: quedarte
+   *  con un hecho o decir que valen los dos. Devuelve el motivo si no se pudo. Sin memoria, null. */
+  memoria?: Hechos | null
+  onMoverHecho?(n: number, accion: 'elegir' | 'ambos'): Promise<string | null>
   onQuedarseCon?(arena: string, id: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** Aplicar y deshacer, abrir la carpeta o guardarla como proyecto, desde la conversación. Sin ellas, se decide en el Taller. */
   acciones?: AccionesCierre
@@ -169,16 +174,28 @@ export function OficioApp(p: PropsOficio) {
   const secciones = useMemo(() => conTerminal(oficioEf.secciones, lab, { id: 'terminal', nombre: vocablo('terminal'), vista: 'esme.terminal' }), [oficioEf.secciones, lab])
   const actual: Seccion | undefined = secciones.find((s) => s.id === seccion)
   const NOMBRE: Record<EstadoAsunto, string> = { 'te-necesita': palabra(car, 'te-necesita'), 'en-marcha': palabra(car, 'en-marcha'), terminado: palabra(car, 'terminado'), quieto: palabra(car, 'quieto') }
-  const abrir = useCallback((id: string) => { setDoc(id); setSeccion('__doc') }, [])
+  // lo que choca en tu memoria se abre en Memoria; una tarea, en su hoja
+  const abrir = useCallback((id: string) => {
+    if (esDeMemoria(id)) { const m = destinoEnOficio('memoria', secciones); if (m) setSeccion(m); return }
+    setDoc(id); setSeccion('__doc')
+  }, [secciones])
   const irAConexiones = useCallback(() => setSeccion('__ajustes'), [])
   const nuevaConversacion = () => { setDoc(null); setSeccion('hoy') }
   const tareaDoc = doc ? p.tareas.find((t) => t.id === doc) : undefined
   // lo que te necesita, como decisiones con teclado (casa/decisiones.ts): en la casa, la bandeja; en la hoja, la suya y
   // la siguiente. A quién se le puede pasar el trabajo: tus IAs, una por proveedor.
   const ias = useMemo<IAPosible[]>(() => elegibles(p.motores).map((e) => ({ motor: e.motor, proveedor: e.id, nombre: e.id === 'claves' ? 'Esme' : e.nombre })), [p.motores])
-  const decisiones = useMemo(() => decisionesDe(p.tareas, ias, ahora), [p.tareas, ias, ahora])
+  // y lo que choca en tu memoria, detrás de las tareas: no para a ninguna IA que trabaje
+  const deMemoria = useMemo(() => decisionesDeMemoria(p.memoria ?? null, ahora), [p.memoria, ahora])
+  const decisiones = useMemo(() => decisionesDe(p.tareas, ias, ahora, deMemoria), [p.tareas, ias, ahora, deMemoria])
+  // la barra también la cuenta con lo que te necesita (la cuenta de arriba sigue siendo de las tareas: la muesca la suma aparte)
+  const barra = useMemo(() => conLaMemoria(grupos, deMemoria), [grupos, deMemoria])
   const decidir = useCallback(async (d: Decision, a: Exclude<Accion, { tipo: 'abrir' }>): Promise<string | null> => {
     if (a.tipo === 'permiso') { ultimo.current.onResponder(d.tarea, a.opcion); return null }
+    if (a.tipo === 'hecho') {
+      const mover = ultimo.current.onMoverHecho
+      return mover ? mover(a.n, a.accion) : 'Decidir sobre tu memoria solo funciona en la app de escritorio.'
+    }
     if (a.tipo === 'retomar' || a.tipo === 'dejar') {
       const r = await (a.tipo === 'retomar' ? ultimo.current.onRetomar : ultimo.current.onDejarCorte)?.(d.tarea)
       return !r ? 'Retomar lo que se cortó solo funciona en la app de escritorio.' : r.ok ? null : r.error
@@ -229,7 +246,7 @@ export function OficioApp(p: PropsOficio) {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] bg-fondo text-texto">
       <Muesca plantilla={p.plantilla} plantillas={p.plantillas} capaPlantilla={p.capaPlantilla} caracter={p.caracter} tareas={p.tareas} vivo={p.vivo} carpeta={p.carpeta} onEncargar={encargar}
-        cuenta={cuenta} fondo={fondo} ahora={ahora} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined}
+        cuenta={cuenta} porAclarar={deMemoria.length} fondo={fondo} ahora={ahora} conBarra={seccion !== 'hoy'} etiquetaSeccion={actual?.filtro?.startsWith('etiqueta:') ? actual.filtro.slice(9) : undefined} onAbrirPlantilla={p.onCapaPlantilla ? abrirPlantilla : undefined} lanzarConsejo={p.onConsejo ? lanzarConsejoEstable : undefined}
         motores={p.motores} onConexiones={irAConexiones} conexiones={p.conexiones} />
       <div className={cn('grid min-h-0 max-lg:grid-cols-[180px_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]', conEquipo(seccion) ? 'grid-cols-[220px_minmax(0,1fr)_300px]' : 'grid-cols-[220px_minmax(0,1fr)]')}>
         <nav aria-label={`Secciones de ${p.plantilla.name}`} className="flex min-h-0 flex-col gap-1 border-r border-linea bg-s1 p-3 max-md:hidden">
@@ -241,7 +258,7 @@ export function OficioApp(p: PropsOficio) {
           {/* tus conversaciones, por lo que piden de ti: lo que te necesita, lo que trabaja, lo que espera tu revisión y
               luego los días; cada una con el icono de la IA con la que trabaja */}
           <div aria-label="Conversaciones" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-            <BarraDeLaCasa grupos={grupos} car={car} abierta={seccion === '__doc' ? doc : null} onAbrir={abrir} />
+            <BarraDeLaCasa grupos={barra} car={car} abierta={seccion === '__doc' ? doc : null} onAbrir={abrir} />
           </div>
           <div className="mt-2 grid gap-px border-t border-linea pt-2">
           {secciones.filter((s) => s.id !== 'hoy').map((s) => {
@@ -333,7 +350,7 @@ export function OficioApp(p: PropsOficio) {
 
 type PropsMuesca = Pick<PropsOficio, 'plantilla' | 'plantillas' | 'capaPlantilla' | 'caracter' | 'tareas' | 'vivo' | 'carpeta' | 'onEncargar' | 'motores' | 'conexiones'> & {
   onConexiones(): void
-  cuenta: { teNecesita: number; trabajando: number; paraRevisar: number }; fondo: FondoMuesca | null; ahora: number; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void
+  cuenta: { teNecesita: number; trabajando: number; paraRevisar: number }; porAclarar: number; fondo: FondoMuesca | null; ahora: number; conBarra: boolean; etiquetaSeccion?: string; onAbrirPlantilla?: () => void; lanzarConsejo?: (pregunta: string) => void
 }
 const Muesca = memo(function Muesca(p: PropsMuesca) {
   const [texto, setTexto] = useState('')
@@ -356,8 +373,8 @@ const Muesca = memo(function Muesca(p: PropsMuesca) {
     return () => clearTimeout(k)
   }, [p.tareas])
   // lo que espera tu revisión también es una decisión tuya: Esme se asoma por las dos (lo que te necesita, contado por el
-  // fondo, que es quien sabe qué está parado esperándote)
-  const decisiones = porDecidir(p.fondo, p.cuenta)
+  // fondo, que es quien sabe qué está parado esperándote), y por lo que choca en tu memoria
+  const decisiones = porDecidir(p.fondo, p.cuenta) + p.porAclarar
   const gesto = gestoDe({ vivo: p.vivo, teNecesita: decisiones, celebrando: celebrada !== null })
   const [confianza] = useState(() => conoceAEsme(primerUso(), Date.now()))   // el humor, a la semana de conocerla
   const frase = fraseDe(gesto, { teNecesita: decisiones, enMarcha: p.cuenta.trabajando, ...(celebrada ? { terminada: celebrada } : {}) }, p.tareas.length, confianza)
