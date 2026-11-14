@@ -52,6 +52,8 @@ describe('la red de errores del proceso principal', () => {
     expect(tapar('Error: spawn /r/cerebro/python/bin/python3 ENOENT')).toBe('Error: spawn /r/cerebro/python/bin/python3 ENOENT')
     expect(tapar('clave: hola123')).toBe('clave: «oculto»')
     expect(tapar('AIzaSyA-1234567890abcdefghij')).toBe('«oculto»')
+    expect(tapar('request to https://api.telegram.org/bot123456:FALSO_token_de_prueba_000000000000000/getUpdates failed')).toBe('request to https://api.telegram.org/bot«oculto»/getUpdates failed')
+    expect(tapar('a las 10:42 en el puerto 8080')).toBe('a las 10:42 en el puerto 8080')
   })
 
   it('el registro se escribe en <carpeta>/errores.log con la hora, y rota al pasar de 1 MiB', () => {

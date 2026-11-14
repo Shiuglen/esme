@@ -22,6 +22,7 @@ const SECRETOS: [RegExp, string][] = [
   [/\b[A-Fa-f0-9]{40,}\b/g, '«oculto»'],
   [/\bAIza[A-Za-z0-9_-]{20,}/g, '«oculto»'],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, '«oculto»'],
+  [/(?<!\d)\d{3,15}:[A-Za-z0-9_-]{30,80}/g, '«oculto»'],   // el token de un bot de Telegram (mensajeria/), que va en la URL
 ]
 export const tapar = (texto: string): string => SECRETOS.reduce((t, [re, por]) => t.replace(re, por), texto)
 

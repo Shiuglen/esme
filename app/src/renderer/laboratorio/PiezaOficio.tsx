@@ -13,6 +13,7 @@ import type { Tarjeta } from '../../main/conexiones/componer'
 import type { ItemLinea } from '../taller/linea'
 import { PIEL_BASE } from '../tinta/piel'
 import { pielDelOficio } from '../v1/caracter-oficio'
+import { PiezaMemoria } from './PiezaMemoria'
 import { Tienda } from '../paginas/TiendaVista'
 import { componer, type CapaPlantilla } from '../v1/taller-plantilla'
 import { EVENTO_INTERFAZ, leerPlantilla } from '../v1/interfaz'
@@ -240,6 +241,9 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   // &corte: una tarea que se cortó a medias y te espera (&corte=2: tras dos caídas seguidas, primero se mira). Retomarla o
   // dejarla parada, de mentira, para ver la bandeja y la hoja cambiar.
   const [cortes, setCortes] = useState<Record<string, 'retomada' | 'dejada'>>({})
+  // &bienvenida=buscando: Esme mira qué IAs hay y no acaba; &bienvenida=llegan: las encuentra a los 1,8 s
+  const [buscando, setBuscando] = useState(q.get('bienvenida') === 'buscando' || q.get('bienvenida') === 'llegan')
+  useEffect(() => { if (q.get('bienvenida') !== 'llegan') return; const k = setTimeout(() => setBuscando(false), 1800); return () => clearTimeout(k) }, [])
   const conCorte = q.get('corte')
   const deMas = (conVuelta ? DE_LA_VUELTA : conCorte !== null ? DE_LA_VUELTA.filter((x) => x.cortada) : [])
     .map((x): TareaTaller => !x.cortada ? x : cortes[x.id] === 'retomada' ? { ...x, estado: 'trabajando', inicio: Date.now(), cortada: undefined, actividad: PULSO }
@@ -258,7 +262,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const pielesLab = { actual: PIEL_BASE, puedeDeshacer: false, puedeRehacer: false, ensayar: (p: typeof PIEL_BASE) => vestirApp(p, tema), vestir: (p: typeof PIEL_BASE) => vestirApp(p, tema), deshacer: () => {}, rehacer: () => {} }
   return (
     <div className="absolute inset-0">
-      <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} {...(fondoLab ? { fondo: fondoLab } : {})} {...(vueltaLab !== undefined ? { vuelta: vueltaLab } : {})} pelicula={peliculaDeMuestra} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={todas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados vivo
+      <OficioApp {...(q.get('sin-conexiones') !== null ? {} : { conexiones: TARJETAS })} {...(fondoLab ? { fondo: fondoLab } : {})} {...(vueltaLab !== undefined ? { vuelta: vueltaLab } : {})} pelicula={peliculaDeMuestra} plantilla={plantilla} plantillas={PLANTILLAS_CASA} caracter={car} tareas={todas} acciones={accionesLab} motores={q.get('vacio') === 'sin-motores' ? [] : MOTORES} motoresCargados={!buscando} vivo
         onProgramar={async (pedido) => { const o = ordenDeAgenda({ ...pedido, carpeta: null }, Date.now()); console.log('programar', o); await new Promise((r) => setTimeout(r, 350)); return o.ok ? { ok: true, cuando: o.cuando } : { ok: false, error: o.motivo } }}
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
         onRetomar={async (id) => { await espera(); if (q.get('corte') === 'falla') return { ok: false, error: 'La IA «Gemini» ya no está en este ordenador: sigue con otra.' }; setCortes((c) => ({ ...c, [id]: 'retomada' })); return { ok: true } }}
@@ -290,6 +294,8 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
           ? <LienzoDeOficio plantilla={plantilla.id} tareas={TAREAS} onLanzar={async () => 'c'} onAbrirTarea={() => {}} />
           : vista === 'esme.tienda'
           ? <Tienda tema={tema} pieles={pielesLab} />
+          : vista === 'esme.memoria'
+          ? <PiezaMemoria />
           : <p className="p-8 text-texto-2">Aquí va la vista «{vista}» de la app.</p>} />
     </div>
   )

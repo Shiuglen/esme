@@ -34,6 +34,7 @@ describe('la anatomía de las páginas', () => {
       'v1/TallerPlantilla.tsx', // personalizar un espacio: su nombre
       'paginas/MandoVista.tsx', // el saludo de la interfaz clásica
       'paginas/Taller.tsx', // la lista de la interfaz clásica
+      'v1/Arranque.tsx', // la bienvenida: no es una página, es el saludo de Esme la primera vez
     ])
     const dirs = ['paginas', 'proyectos', 'panels', 'v1', 'casa'].map((d) => join(RAIZ, d))
     const conH1 = dirs.flatMap(ficheros).filter((f) => /<h1[\s>]/.test(readFileSync(f, 'utf8'))).map(rel).filter((f) => !PROPIOS.has(f))
