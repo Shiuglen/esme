@@ -1,6 +1,6 @@
 // «Mientras no estabas», la tarjeta (las reglas, en casa/mientras.ts). Al volver, Inicio abre por ella: una frase con la
 // cuenta entera y, debajo, cada cosa que acabó con quién la hizo, si pasó su prueba y a qué hora. Desde cada fila se abre
-// su hoja o se ve cómo lo hizo (la película, v1/LaPelicula.tsx) sin salir de Inicio. Lo que se cortó a medias y sigue
+// su hoja o se ve cómo lo hizo (la película, v1/SalaPelicula.tsx) sin salir de Inicio. Lo que se cortó a medias y sigue
 // esperando se retoma aquí mismo. Lo que pide permiso o falló no se repite: va justo debajo, en la bandeja. Entra una vez
 // y se queda quieta; «Entendido» la quita hasta la próxima vez que vuelvas.
 import { Check, Play, RotateCw, X } from 'lucide-react'
@@ -9,8 +9,8 @@ import { useCallback, useState } from 'react'
 import { bridge } from '../lib/bridge'
 import { cn } from '../lib/cn'
 import { Button } from '../ui/button'
-import { LaPelicula } from '../v1/LaPelicula'
 import { duracionDicha } from '../v1/pelicula-hoja'
+import { pedirPelicula, SalaPelicula } from '../v1/SalaPelicula'
 import { horaDicha, type Acabada, type Vuelta } from './mientras'
 import { IconoIA } from './TusIAs'
 
@@ -68,7 +68,7 @@ export function MientrasNoEstabas({ v, ahora, onAbrir, onEntendido, pelicula = b
                   {a.prueba === 'falla' && <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] text-peligro"><X aria-hidden className="size-3.5" />Su prueba falla</span>}
                   <span className="ml-auto shrink-0 pl-2 text-[12px] text-texto-3 tabular-nums">{horaDicha(a.cuando, ahora)}</span>
                 </button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setViendo(a)} aria-label={`Ver cómo lo hizo: ${a.titulo}`} className={accion}>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setViendo(a)} onPointerEnter={() => void pedirPelicula()} onFocus={() => void pedirPelicula()} aria-label={`Ver cómo lo hizo: ${a.titulo}`} className={accion}>
                   <Play aria-hidden className="size-3" /><span className="max-sm:sr-only">Cómo lo hizo</span>
                 </Button>
               </li>
@@ -100,7 +100,7 @@ export function MientrasNoEstabas({ v, ahora, onAbrir, onEntendido, pelicula = b
       </div>
     </motion.section>
     {/* fuera de la tarjeta: la sala es a pantalla completa y la tarjeta se mueve al entrar */}
-    {viendo && <LaPelicula titulo={viendo.titulo} cargar={cargar} onCerrar={() => setViendo(null)} volver="Volver a Inicio" />}
+    {viendo && <SalaPelicula titulo={viendo.titulo} cargar={cargar} onCerrar={() => setViendo(null)} volver="Volver a Inicio" />}
     </>
   )
 }
