@@ -287,6 +287,11 @@ class Hechos:
         self.db.execute("CREATE INDEX IF NOT EXISTS hechos_vence ON hechos(hasta, vence)")
         self.db.commit()
         self._caducando = False
+        # Los dos umbrales se pusieron con el codificador de las pruebas; con la lente real se calibran
+        # (`scripts/calibra_hechos.py`) y se cambian en la configuración sin tocar el código.
+        cfg = getattr(home, "config", None) or {}
+        self.sim_tema = float(cfg.get("sim_tema", SIM_TEMA))
+        self.sim_choque = float(cfg.get("sim_choque", SIM_CHOQUE))
 
     # ── lo que caduca ───────────────────────────────────────────────────────────────────────────
     def zona(self):
@@ -435,7 +440,7 @@ class Hechos:
             return clave
         try:
             v = self._vector_tema(clave, guardar=crear)
-            mejor, sim = clave, SIM_TEMA
+            mejor, sim = clave, self.sim_tema
             for e in existentes:
                 s = float(v @ self._vector_tema(e, guardar=crear))
                 if s >= sim:
@@ -478,7 +483,7 @@ class Hechos:
             v = self.hippo.vector(evento)
         except Exception:
             return None
-        mejor, sim = None, SIM_CHOQUE
+        mejor, sim = None, self.sim_choque
         for h in self._filas("hasta IS NULL AND ambito=? AND n<>? AND evento<>?", (ambito, excluir, evento)):
             if self.hippo.estado(h.evento) != 0:
                 continue

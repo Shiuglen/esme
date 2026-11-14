@@ -29,7 +29,10 @@ Los datos son sintéticos y deterministas (semilla fija): no hay nada de nadie. 
 el codificador de las pruebas (bolsa de palabras): mide el mecanismo, no la calidad de la lente. Con `--lente real`
 usa la lente configurada (EmbeddingGemma), que hace falta tener descargada.
 
-    uv run python scripts/banco_hechos.py [--lente hash|real] [--json salida.json]
+    uv run python scripts/banco_hechos.py [--lente hash|real] [--config app|init] [--sim-tema 0.9 --sim-choque 0.85]
+                                          [--modos …] [--json salida.json]
+
+Los umbrales de misma casilla y de choque dependen de la lente; `scripts/calibra_hechos.py` dice cuáles separan.
 """
 from __future__ import annotations
 
@@ -47,7 +50,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from daimon.hechos import TU  # noqa: E402
+from daimon.hechos import SIM_CHOQUE, SIM_TEMA, TU  # noqa: E402
 from daimon.home import Home  # noqa: E402
 from daimon.immune import TRUST  # noqa: E402
 from daimon.ingest import Event  # noqa: E402
@@ -91,12 +94,17 @@ def _serie(valores: list[str], i: int) -> list[str]:
     return [valores[(i + k) % len(valores)] for k in range(3)]
 
 
+def variantes(casilla: str) -> list[str]:
+    """Cómo dice el mismo nombre quien escribe con otra forma (artículo, mayúsculas, tilde)."""
+    return [casilla.capitalize(), casilla.upper(), "El asunto de " + casilla, casilla.replace("version", "versión")]
+
+
 def _a_su_manera(casilla: str, rng: random.Random) -> str:
     x = rng.random()
     if x < 0.5:
         return casilla
     if x < 0.7:
-        return rng.choice([casilla.capitalize(), casilla.upper(), "El asunto de " + casilla, casilla.replace("version", "versión")])
+        return rng.choice(variantes(casilla))
     return OTRO_NOMBRE[casilla]
 
 
@@ -200,15 +208,37 @@ def mide(home: Home, modo: str, preguntas: list[dict], presupuesto: int) -> dict
             "fichas": round(fichas / n, 1), "fichas_nucleo": round(fichas_nucleo / n, 1), "preguntas": n}
 
 
-def corre(lente: str, semilla: int = 7) -> dict:
+MODOS = ("hoy", "con casilla", "casilla a su manera", "a su manera, con aviso", "sin casilla")
+
+
+def config_de(nombre: str, sim_tema: float | None = None, sim_choque: float | None = None) -> dict:
+    """La configuración de la mente que se mide: la de la app de antes (`app`: sin config.json) o la de una mente
+    nueva (`init`: la de `daimon init`, sin la lente, que la pone el banco). Los umbrales, si se dan, encima."""
+    cfg: dict = {}
+    if nombre == "init":
+        from daimon.cli import CONFIG_INIT
+        cfg = {k: v for k, v in CONFIG_INIT.items() if k != "encoder"}
+    if sim_tema is not None:
+        cfg["sim_tema"] = sim_tema
+    if sim_choque is not None:
+        cfg["sim_choque"] = sim_choque
+    return cfg
+
+
+def corre(lente: str, semilla: int = 7, config: str = "app", sim_tema: float | None = None,
+          sim_choque: float | None = None, modos: tuple[str, ...] = MODOS) -> dict:
     pasos, preguntas = guion(semilla)
     encoder = None
     if lente == "hash":
         from tests.fakes import fake_encoder
         encoder = fake_encoder(256)
-    out: dict = {"lente": lente, "semilla": semilla, "pasos": len(pasos), "preguntas": len(preguntas), "mentes": {}}
-    for modo in ("hoy", "con casilla", "casilla a su manera", "a su manera, con aviso", "sin casilla"):
+    cfg = config_de(config, sim_tema, sim_choque)
+    out: dict = {"lente": lente, "semilla": semilla, "config": config, "umbrales": {k: cfg[k] for k in ("sim_tema", "sim_choque") if k in cfg},
+                 "pasos": len(pasos), "preguntas": len(preguntas), "mentes": {}}
+    for modo in modos:
         with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "mente").mkdir()
+            (Path(d) / "mente" / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
             home = Home(Path(d) / "mente", encoder=encoder)
             t0 = time.perf_counter()
             for paso in pasos:
@@ -228,7 +258,9 @@ def corre(lente: str, semilla: int = 7) -> dict:
 
 
 def tabla(r: dict) -> str:
-    lineas = [f"Lente: {r['lente']} · {r['pasos']} frases (de ellas {r['pasos'] - 240} son hechos que cambian) · {r['preguntas']} preguntas", "",
+    u = r.get("umbrales") or {}
+    umbral = (f" · umbrales: casilla {u.get('sim_tema', SIM_TEMA)}, choque {u.get('sim_choque', SIM_CHOQUE)}")
+    lineas = [f"Lente: {r['lente']} · mente de {r.get('config', 'app')}{umbral} · {r['pasos']} frases (de ellas {r['pasos'] - 240} son hechos que cambian) · {r['preguntas']} preguntas", "",
               "| Mente | Presupuesto | Vigente | Contradicción | de ellas, callada | Limpio | Gana la más nueva | Fichas | de ellas, núcleo |", "|---|---|---|---|---|---|---|---|---|"]
     for modo, fila in r["mentes"].items():
         for b, m in fila["por_presupuesto"].items():
@@ -245,9 +277,17 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--lente", choices=["hash", "real"], default="hash")
     ap.add_argument("--semilla", type=int, default=7)
+    ap.add_argument("--config", choices=["app", "init"], default="app",
+                    help="app: sin config.json, como la app de antes; init: la de una mente nueva (con los prefijos)")
+    ap.add_argument("--sim-tema", type=float, help="umbral de misma casilla (si no, el de la configuración o 0,86)")
+    ap.add_argument("--sim-choque", type=float, help="umbral de choque (si no, el de la configuración o 0,82)")
+    ap.add_argument("--modos", help="solo estas mentes, separadas por comas (p. ej. «casilla a su manera,sin casilla»)")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args()
-    r = corre(a.lente, a.semilla)
+    modos = tuple(m.strip() for m in a.modos.split(",")) if a.modos else MODOS
+    if set(modos) - set(MODOS):
+        ap.error(f"mentes que no existen: {sorted(set(modos) - set(MODOS))}; las hay: {', '.join(MODOS)}")
+    r = corre(a.lente, a.semilla, a.config, a.sim_tema, a.sim_choque, modos)
     print(tabla(r))
     if a.json:
         a.json.write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
