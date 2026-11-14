@@ -216,11 +216,11 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
         pedida = b.get("fuente")
         de_tarea = not equipo and isinstance(pedida, str) and _FUENTE_TALLER.fullmatch(pedida) is not None
         fuente = f"equipo:{m['id']}" if equipo else pedida if de_tarea else "mcp"
-        # «tema» es la casilla del hecho y «carpeta» dónde vale (sin ella, sobre ti): daimon/hechos.py.
+        # «tema» es la casilla del hecho, «carpeta» dónde vale (sin ella, sobre ti) y «vence» hasta cuándo: daimon/hechos.py.
         r = await locked(recuerda)(home, b["text"], b.get("kind", "note"), fuente, TRUST["ai"] if de_tarea else None,
                                    tema=b.get("tema") if isinstance(b.get("tema"), str) else None,
                                    carpeta=ambito_pedido(b.get("carpeta") if isinstance(b.get("carpeta"), str) else None),
-                                   mirar_disco=False)
+                                   mirar_disco=False, vence=b.get("vence") if isinstance(b.get("vence"), str) else None)
         if r["id"].startswith("rechazado"):
             return JSONResponse({"error": r["id"]}, 400)
         bus.publish({"type": "remember", "id": r["id"], **({"quien": m["nombre"]} if equipo else {}),
