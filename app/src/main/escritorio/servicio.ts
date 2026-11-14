@@ -20,6 +20,8 @@ export type DepsServicio = {
   modelo(id?: string): Promise<ModeloEscritorio | null>
   /** Una IA con visión de OTRA empresa para juzgar. */
   juez(empresaQueActua: string): Promise<JuezEscritorio | null>
+  /** Leer el texto de una captura (tesseract), si está. */
+  leerTexto?: ((png: Uint8Array) => Promise<string>) | null
   guardarCaptura?(sha: string, png: Uint8Array): void
   guardarRastro?(id: string, datos: { pasos: PasoEscritorio[]; recibo: ReciboEscritorio }): void
   alPaso?(a: AvisoPaso): void
@@ -130,7 +132,7 @@ export class ServicioEscritorio {
   }
 
   /** El bucle entero en el escritorio `id` (se abre si no lo está). `declarada`: la tarea dijo que usa el escritorio. */
-  async usar(o: { objetivo: string; id?: string; maxPasos?: number; modelo?: string; programa?: string; args?: string[]; declarada?: boolean },
+  async usar(o: { objetivo: string; texto?: string; id?: string; maxPasos?: number; modelo?: string; programa?: string; args?: string[]; declarada?: boolean },
     pedirPermiso: PedirPermiso, señal?: AbortSignal): Promise<({ ok: true; id: string } & ResultadoUso) | { ok: false; error: string }> {
     if (!o.objetivo?.trim()) return { ok: false, error: 'Falta el objetivo.' }
     const id = o.id ?? `ventana-${randomBytes(4).toString('hex')}`
@@ -146,9 +148,9 @@ export class ServicioEscritorio {
           if (!r.ok) return { ok: false, error: r.error }
         }
         const contexto = { declarada: s.declarada, programas: this.d.programas(), secretos: this.d.secretos() }
-        const r = await usarEscritorio({ objetivo: o.objetivo, ...(o.maxPasos ? { maxPasos: o.maxPasos } : {}), ...(señal ? { señal } : {}) }, {
+        const r = await usarEscritorio({ objetivo: o.objetivo, ...(o.texto ? { texto: o.texto } : {}), ...(o.maxPasos ? { maxPasos: o.maxPasos } : {}), ...(señal ? { señal } : {}) }, {
           pantalla: s.pantalla, proponer: m.proponer, nombreModelo: m.nombre, rastro: s.rastro, contexto, pedirPermiso,
-          juez: await this.d.juez(m.empresa), ...(m.precio ? { precio: m.precio } : {}),
+          juez: await this.d.juez(m.empresa), leerTexto: this.d.leerTexto ?? null, ...(m.precio ? { precio: m.precio } : {}),
           alPaso: (p, png) => { s.uso = this.ahora(); this.avisar(id, p, png) },
           ...(this.d.reloj ? { reloj: () => this.ahora() } : {}),
         })

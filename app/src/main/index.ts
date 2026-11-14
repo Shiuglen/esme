@@ -19,6 +19,7 @@ import { registerRevision } from './revision/ipc'
 import { registerMedios } from './medios/ipc'
 import { registerDocumentos } from './documentos/ipc'
 import { registerNavegadorVerdad } from './navegador/ipc'
+import { registerEscritorio } from './escritorio/ipc'
 import { registerEmpresa } from './empresa/ipc'
 import { alCambiarAgenda, alLanzar, alNoEmpezar, aprenderEquipo, cerrar as cerrarTaller, oirTaller, pendienteTaller, registerTaller, revisarAgendaAhora, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos, tareasVivas } from './ipc-taller'
 import { alCerrarVentana } from './segundo-plano'
@@ -380,6 +381,7 @@ function registerIpc() {
   registerMedios({ brainInfo: () => brain.info })   // imagen, voz y vídeo con su recibo; nada se genera sin tu sí
   registerDocumentos()
   registerNavegadorVerdad()
+  registerEscritorio()   // el escritorio aislado (Xvfb propio) que maneja una IA con visión, con permiso y rastro
   // lo que se lanza solo a su hora se avisa fuera de la ventana si no la estás mirando; al pulsarlo, se abre
   alLanzar((p, tarea) => fondo?.avisar({ tipo: 'programada', tarea, urgente: false, titulo: 'Empezó una tarea programada', cuerpo: p.texto.replace(/\s+/g, ' ').slice(0, 140) }))
   alNoEmpezar((p, motivo) => fondo?.avisar({ tipo: 'programada-fallo', urgente: true, titulo: 'Una tarea programada no pudo empezar', cuerpo: `${motivo} (${p.texto.replace(/\s+/g, ' ').slice(0, 80)})` }))

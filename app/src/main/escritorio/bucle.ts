@@ -7,7 +7,7 @@ import { accionAPantalla, lineaDe } from './acciones'
 import { resolverRef, textoArbol, conFoco } from './arbol'
 import { permisoDe, type ContextoPermiso } from './permiso'
 import type { Fichas, Proponedor } from './propuesta'
-import { DEBE_CAMBIAR, type RastroEscritorio } from './rastro'
+import { DEBE_CAMBIAR, veredictoPorTexto, type RastroEscritorio } from './rastro'
 import type { AccionEscritorio, ClasePermiso, ElementoArbol, FinBucle, FotoArbol, Pantalla, PasoEscritorio, ResultadoUso, Tamano, Veredicto } from './tipos'
 
 export type JuezEscritorio = { nombre: string; precio?: { entrada: number; salida: number }; juzgar(png: Uint8Array, objetivo: string, señal?: AbortSignal): Promise<{ veredicto: Veredicto; porque: string; fichas: Fichas }> }
@@ -20,6 +20,8 @@ export type DepsBucle = {
   contexto: Omit<ContextoPermiso, 'foco' | 'elemento'>
   pedirPermiso(c: { clase: ClasePermiso; motivo: string }): Promise<boolean>
   juez?: JuezEscritorio | null
+  /** Leer el texto de una captura (tesseract, si está): comprueba `texto` sin depender de ninguna IA. */
+  leerTexto?: ((png: Uint8Array) => Promise<string>) | null
   maxCaptura?: Tamano                    // a qué tamaño ve la IA la pantalla (de serie, 1024×768 como mucho)
   precio?: { entrada: number; salida: number }   // dólares por millón de fichas
   esperaTrasAccion?: number              // ms para que el programa pinte antes de la captura de después
@@ -30,7 +32,7 @@ export type DepsBucle = {
 const MAX_RESPUESTAS_MALAS = 3
 const dormir = (ms: number, señal?: AbortSignal) => new Promise<void>((r) => { const t = setTimeout(r, ms); señal?.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true }) })
 
-export async function usarEscritorio(o: { objetivo: string; maxPasos?: number; señal?: AbortSignal }, d: DepsBucle): Promise<ResultadoUso> {
+export async function usarEscritorio(o: { objetivo: string; texto?: string; maxPasos?: number; señal?: AbortSignal }, d: DepsBucle): Promise<ResultadoUso> {
   const reloj = d.reloj ?? Date.now
   const t0 = reloj()
   const maxPasos = Math.max(1, Math.min(50, o.maxPasos ?? 15))
@@ -133,8 +135,15 @@ export async function usarEscritorio(o: { objetivo: string; maxPasos?: number; s
     const c = d.rastro.comprobado({ objetivo: o.objetivo, veredicto: j.veredicto, porque: j.porque, juez: d.juez.nombre, captura: cap.sha256 })
     d.alPaso?.(d.rastro.pasos[c.paso - 1], cap.png)
   }
+  // y lo que tiene que leerse en la pantalla, por OCR: una prueba que no depende de ninguna IA
+  if ((fin === 'cumplido' || fin === 'tope') && o.texto?.trim() && d.leerTexto && !o.señal?.aborted) {
+    const leido = await d.leerTexto(cap.png).catch(() => '')
+    const v = veredictoPorTexto(o.texto, leido)
+    const c = d.rastro.comprobado({ objetivo: `se lee «${o.texto}»`, veredicto: v.veredicto, porque: v.porque, juez: 'tesseract', captura: cap.sha256 })
+    d.alPaso?.(d.rastro.pasos[c.paso - 1], cap.png)
+  }
   const recibo = d.rastro.recibo()
-  if (fin === 'cumplido' && !d.juez) recibo.frase += ' No había una IA con visión de otra empresa para juzgarlo.'
+  if (fin === 'cumplido' && !d.juez && !recibo.objetivos.total) recibo.frase += ' No había una IA con visión de otra empresa para juzgarlo.'
   return {
     fin, motivo, pasos: hechas, recibo, fichas, llamadas, ms: reloj() - t0, modelo: d.nombreModelo,
     ...(juez ? { juez } : {}),
