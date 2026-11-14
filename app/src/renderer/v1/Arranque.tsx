@@ -1,17 +1,21 @@
-// El primer arranque (spec v1): de la nada a tu primera tarea encargada, sin rodeos. La gota saluda y va directa a la
-// tarea: pequeña, útil y editable, con tu carpeta si quieres (sin ella también sirve). Sin plantillas de serie (operador,
-// 9-nov): ni «¿A qué te dedicas?» ni cartas que elegir; Esme entra con su interfaz base y las plantillas llegarán por la
-// Tienda. Movimiento SOLO aquí; con «menos movimiento», estático y claro. Se salta cuando quieras («Saltar», arriba) y se
-// repite desde el rail («Ver la bienvenida»).
+// El primer arranque (spec v1): de la nada a tu primera tarea encargada, en una sola escena. Arriba, tus IAs, las que Esme
+// encontró en este ordenador, reunidas a su alrededor (Reunion.tsx): la promesa, «todas tus IAs, una sola mente», dicha
+// con tus datos y no con un eslogan. Debajo, la primera tarea: pequeña, útil y editable, con tu carpeta si quieres (sin
+// ella también sirve), y quién la hará. Nada avanza solo ni se mueve sin motivo: solo mientras busca, al llegar tus IAs y
+// mientras encarga. Sin plantillas de serie (operador, 9-nov). Se salta cuando quieras («Saltar», arriba) y se repite desde el
+// rail («Ver la bienvenida»).
 import { ArrowRight, Check, FolderOpen, LoaderCircle, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { Tarjeta } from '../../main/conexiones/componer'
+import { tusIAs } from '../casa/tus-ias'
+import { useTarjetas } from '../casa/use-tarjetas'
 import { cn } from '../lib/cn'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
-import type { ResultadoEncargo } from '../lib/bridge'
+import type { MotorTaller, ResultadoEncargo } from '../lib/bridge'
 import { palabra, type CaracterOficio } from './caracter-oficio'
-import { faltaCarpeta, tareaSegunCarpeta, type Fase } from './arranque-logica'
+import { faltaCarpeta, fraseDeTusIAs, quienLaHara, tareaSegunCarpeta } from './arranque-logica'
 import { guardarBienvenida } from './interfaz'
-import { Personaje } from './Personaje'
+import { Reunion } from './Reunion'
 import { UsarClaude } from './UsarClaude'
 import { TusConexiones } from '../paginas/TusConexiones'
 import type { PlantillaCasa } from './plantillas-casa'
@@ -19,21 +23,31 @@ import type { PlantillaCasa } from './plantillas-casa'
 /** Dónde trabajarán las tareas: la carpeta de la persona (en una copia aislada) o, con null, una carpeta nueva y vacía. */
 export type CarpetaDeTrabajo = { ruta: string | null; elegir(): void; nueva(): void }
 
-export function Arranque({ plantilla, caracter, motores, escritorio = true, carpeta, onEncargar, onVer, onMotores, onTerminar, faseInicial = 'hola' }: {
-  plantilla: PlantillaCasa; caracter: CaracterOficio; motores: number | null; escritorio?: boolean; carpeta?: CarpetaDeTrabajo
+export function Arranque({ plantilla, caracter, motores, conexiones, escritorio = true, carpeta, onEncargar, onVer, onMotores, onTerminar }: {
+  plantilla: PlantillaCasa; caracter: CaracterOficio
+  /** Lo que Esme puede lanzar en este ordenador; null mientras lo mira. */
+  motores: MotorTaller[] | null
+  /** Solo para el laboratorio: conexiones de ejemplo (en la app, las lee del panel de conexiones). */
+  conexiones?: Tarjeta[]
+  escritorio?: boolean; carpeta?: CarpetaDeTrabajo
   /** Encarga de verdad: «Encargada» solo se dice si el Taller la aceptó. */
   onEncargar(texto: string): Promise<ResultadoEncargo>
   /** Abre la tarea recién encargada: el primer resultado se ve llegar ahí mismo, sin ir a buscarlo a Hoy. */
   onVer?(id: string): void
-  onMotores(): void; onTerminar(): void; faseInicial?: Fase
+  onMotores(): void; onTerminar(): void
 }) {
-  const [fase, setFase] = useState<Fase>(faseInicial)
   const ruta = carpeta?.ruta ?? null
   // La muestra sigue a la carpeta mientras no la toques: sin carpeta, una que crea algo; con carpeta, una que lee lo tuyo.
   const [texto, setTexto] = useState(() => tareaSegunCarpeta(plantilla.success.task, ruta))
   useEffect(() => { setTexto((t) => tareaSegunCarpeta(t, ruta)) }, [ruta])
   const [envio, setEnvio] = useState<'listo' | 'enviando' | 'hecha' | { error: string }>('listo')
   const encargada = envio === 'hecha'
+  const vivas = useTarjetas()
+  const tarjetas = conexiones ?? vivas.tarjetas
+  // tus IAs: las conectadas, con cómo las pagas; sin panel de conexiones, las que se pueden lanzar aquí
+  const instaladas = motores === null ? null : motores.filter((m) => m.instalado).length
+  // sin nada que se pueda lanzar aquí, no hay IA que enseñar aunque haya una conexión a medias
+  const ias = useMemo(() => (motores === null ? null : instaladas === 0 ? [] : tusIAs(tarjetas, motores, [], vivas.ahora)), [motores, instaladas, tarjetas, vivas.ahora])
   const encargar = async () => {
     setEnvio('enviando')
     const r = await onEncargar(texto.trim()).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }))
@@ -43,70 +57,72 @@ export function Arranque({ plantilla, caracter, motores, escritorio = true, carp
     setEnvio(r.ok ? 'hecha' : { error: r.error })
   }
   const saltar = () => { guardarBienvenida(); onTerminar() }
-  // la gota saluda y, si no tocas, da paso a la primera tarea
-  useEffect(() => { if (fase !== 'hola') return; const k = setTimeout(() => setFase('tarea'), 2600); return () => clearTimeout(k) }, [fase])
 
-  const puedeEncargar = motores !== null && motores > 0 && !encargada
+  const puedeEncargar = instaladas !== null && instaladas > 0 && !encargada
+  const listaParaEncargar = puedeEncargar && texto.trim().length >= 10 && envio !== 'enviando'
   const sinCarpeta = !!carpeta && faltaCarpeta(texto, ruta)
-  const gesto = encargada ? 'celebra' : fase === 'tarea' ? 'asoma' : 'respira'
+  const quien = quienLaHara(ias)
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Te damos la bienvenida a Esme"
-      className="az-raiz fixed inset-0 z-40 grid place-items-center overflow-auto bg-fondo p-6 max-md:p-4">
+      className="fixed inset-0 z-40 overflow-y-auto bg-fondo">
       <style>{CSS}</style>
       {/* La ventana no tiene marco: esta franja es su barra (se arrastra desde ella) y deja sitio a sus botones */}
       <div className="barra-ventana fixed inset-x-0 top-0 z-10 flex h-12 items-center justify-end">
-        {fase !== 'fin' && (
-          <button type="button" onClick={saltar} aria-label="Saltar la bienvenida"
-            className="inline-flex items-center gap-1.5 rounded-full border border-linea bg-s1/80 px-3 py-1.5 text-[12.5px] text-texto-2 backdrop-blur hover:text-texto">
-            Saltar<X className="size-3.5" />
-          </button>
-        )}
+        <button type="button" onClick={saltar} aria-label="Saltar la bienvenida"
+          className="inline-flex items-center gap-1.5 rounded-full border border-linea bg-s1/80 px-3 py-1.5 text-[12.5px] text-texto-2 backdrop-blur hover:text-texto">
+          Saltar<X className="size-3.5" />
+        </button>
       </div>
 
-      <div className="az-caja grid w-full max-w-[760px] content-start gap-7">
-        <div className="flex items-center gap-4">
-          <span className="az-gota shrink-0"><Personaje gesto={gesto} tam={fase === 'hola' ? 96 : 60} /></span>
-          <p aria-live="polite" className="az-dice font-display text-[clamp(22px,3.4vw,34px)] leading-[1.15] text-texto">
-            {fase === 'hola' && 'Soy Esme. Todas tus IAs, una sola mente.'}
-            {fase === 'tarea' && 'Para empezar, una primera tarea.'}
-          </p>
-        </div>
+      <div className="mx-auto grid min-h-full w-full max-w-[640px] content-center justify-items-center gap-7 px-6 pt-14 pb-10 max-md:px-4">
+        <Reunion ias={ias} ocupada={envio === 'enviando'} />
 
-        {fase === 'tarea' && (
-          <section aria-label="Tu primera tarea" className="az-sube grid gap-4">
-            <p className="m-0 max-w-[60ch] text-[15.5px] leading-relaxed text-texto-2">Pequeña y útil, para que me veas trabajar. Cámbiala si quieres.</p>
+        <header className="az-sube grid justify-items-center gap-3 text-center">
+          <h1 className="m-0 font-display text-[clamp(26px,3.6vw,36px)] leading-[1.12] tracking-tight text-balance text-texto">Soy Esme. Todas tus IAs, una sola mente.</h1>
+          <p aria-live="polite" className="m-0 max-w-[54ch] text-[15px] leading-relaxed text-pretty text-texto-2">{fraseDeTusIAs(ias)}</p>
+        </header>
+
+        {instaladas === 0 ? (
+          !escritorio ? (
+            <div className="az-sube grid w-full gap-2 rounded-4 border border-dashed border-linea p-4">
+              <p className="m-0 text-[14px] text-texto">Desde el navegador todavía no se puede encargar: tu suscripción y tus claves viven en la app de escritorio.</p>
+              <div className="flex flex-wrap gap-2"><button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
+            </div>
+          ) : (
+            <div className="az-sube grid w-full gap-3 rounded-4 border border-linea bg-s1 p-4">
+              <p className="m-0 text-[14px] text-texto">Tu suscripción entra con tu inicio de sesión, y Esme no la ve ni la guarda.</p>
+              <TusConexiones compacto />
+              <p className="m-0 text-[13px] text-texto-2">¿No pagas ninguna? Con una clave de OpenRouter, que es gratis, ya hay modelos gratis.</p>
+              <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Verlo todo en Ajustes</button>
+                <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
+            </div>
+          )
+        ) : (
+          <section aria-label="Tu primera tarea" className="az-sube grid w-full gap-3 rounded-4 border border-linea bg-s1 p-4 shadow-sm">
+            <div className="grid gap-0.5 px-1">
+              <h2 className="m-0 text-[14.5px] font-medium text-texto">Tu primera tarea</h2>
+              <p className="m-0 text-[13.5px] text-texto-2">Pequeña y útil, para que la veas trabajar. Cámbiala si quieres.</p>
+            </div>
+            <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} aria-label="La primera tarea"
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && listaParaEncargar) { e.preventDefault(); void encargar() } }}
+              className="resize-none rounded-3 border border-linea bg-fondo/60 px-3.5 py-3 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
             {carpeta && <LineaCarpeta carpeta={carpeta} bloqueada={encargada || envio === 'enviando'} falta={puedeEncargar && sinCarpeta} />}
-            <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} aria-label="La primera tarea"
-              className="rounded-4 border border-linea bg-s1 p-4 text-[15px] leading-relaxed text-texto outline-none focus:border-acento" />
-            {escritorio && motores !== null && motores > 0 && !encargada && <UsarClaude soloSiFaltaEntrar />}
-            {motores === null ? (
-              <p role="status" className="m-0 flex items-center gap-2 text-[14px] text-texto-2"><LoaderCircle className="size-4 animate-spin" />Mirando con qué puede trabajar Esme…</p>
-            ) : motores === 0 && !escritorio ? (
-              <div className="grid gap-2 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Desde el navegador todavía no se puede encargar: tu suscripción y tus claves viven en la app de escritorio.</p>
-                <div className="flex flex-wrap gap-2"><button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
-              </div>
-            ) : motores === 0 ? (
-              <div className="grid gap-3 rounded-4 border border-dashed border-linea p-4">
-                <p className="m-0 text-[14px] text-texto">Esme aún no tiene con qué trabajar. Conecta lo que ya pagas: tu suscripción entra con tu inicio de sesión, y Esme no la ve ni la guarda.</p>
-                <TusConexiones compacto />
-                <p className="m-0 text-[13px] text-texto-2">¿No pagas ninguna? Con una clave de OpenRouter, que es gratis, ya hay modelos gratis.</p>
-                <div className="flex flex-wrap gap-2"><button type="button" onClick={onMotores} className="rounded-full border border-linea px-4 py-1.5 text-[13px] text-texto">Verlo todo en Ajustes</button>
-                  <button type="button" onClick={saltar} className="rounded-full px-4 py-1.5 text-[13px] text-texto-2 hover:text-texto">Más tarde</button></div>
-              </div>
-            ) : encargada ? (
-              <p role="status" className="m-0 flex items-center gap-2 text-[14.5px] text-texto"><Check className="size-4 text-exito" />Encargada. La verás en {palabra(caracter, 'hoy')}.</p>
-            ) : typeof envio === 'object' ? (
-              <p role="alert" className="m-0 text-[14px] text-peligro">No se pudo encargar: {envio.error}</p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
+            {escritorio && puedeEncargar && <UsarClaude soloSiFaltaEntrar />}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+              <p role={typeof envio === 'object' ? 'alert' : 'status'} className={cn('m-0 flex min-w-0 flex-1 items-center gap-2 text-[13px]', typeof envio === 'object' ? 'text-peligro' : 'text-texto-2')}>
+                {instaladas === null ? <><LoaderCircle className="size-3.5 animate-spin" />Mirando con qué puede trabajar Esme…</>
+                  : encargada ? <><Check className="size-4 text-exito" />Encargada. La verás en {palabra(caracter, 'hoy')}.</>
+                  : typeof envio === 'object' ? `No se pudo encargar: ${envio.error}`
+                  : quien && `${quien} Ves lo que cambia y lo aplicas o lo deshaces.`}
+              </p>
               {puedeEncargar && (
-                <button type="button" disabled={texto.trim().length < 10 || envio === 'enviando'} onClick={() => void encargar()}
-                  className={cn('rounded-full px-5 py-2.5 text-[14px] disabled:opacity-40', sinCarpeta ? 'border border-linea text-texto hover:bg-s2' : 'bg-acento font-medium text-sobre-acento')}>
-                  {envio === 'enviando' ? 'Encargando…' : typeof envio === 'object' ? 'Volver a intentarlo' : sinCarpeta ? 'Encargar sin carpeta' : 'Encargar'}</button>
+                <button type="button" disabled={!listaParaEncargar} onClick={() => void encargar()} title="Encargar (Ctrl o ⌘ + ↵)"
+                  className={cn('inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[14px] disabled:opacity-40', sinCarpeta ? 'border border-linea text-texto hover:bg-s2' : 'bg-acento font-medium text-sobre-acento')}>
+                  {envio === 'enviando' ? 'Encargando…' : typeof envio === 'object' ? 'Volver a intentarlo' : sinCarpeta ? 'Encargar sin carpeta' : 'Encargar'}
+                  {envio === 'listo' && !sinCarpeta && <ArrowRight className="size-4" />}
+                </button>
               )}
-              {/* Sin tarea se sale por «Saltar», arriba: aquí no hace falta otra salida que diga lo mismo (P0-3). */}
               {encargada && (
                 <button type="button" onClick={saltar} className="inline-flex items-center gap-2 rounded-full bg-acento px-5 py-2.5 text-[14px] font-medium text-sobre-acento">
                   Entrar<ArrowRight className="size-4" />
@@ -120,19 +136,12 @@ export function Arranque({ plantilla, caracter, motores, escritorio = true, carp
   )
 }
 
-// El espectáculo, solo aquí: la gota entra, el texto se escribe y la tarea sube. Con «menos movimiento», nada se mueve:
-// todo aparece ya puesto.
+// La entrada, una vez: el texto y la tarea suben detrás de tus IAs. Con «menos movimiento», todo aparece ya puesto.
 const CSS = `
-.az-raiz { transition: background-color .5s ease }
-.az-gota { animation: az-entra .6s cubic-bezier(.3,1.4,.5,1) }
-@keyframes az-entra { from { opacity: 0; transform: translateY(14px) scale(.7) } }
-.az-dice { animation: az-dice .5s ease both }
-@keyframes az-dice { from { opacity: 0; transform: translateY(6px) } }
-.az-sube { animation: az-sube .45s ease both .1s }
-@keyframes az-sube { from { opacity: 0; transform: translateY(12px) } }
-@media (prefers-reduced-motion: reduce) {
-  .az-raiz, .az-gota, .az-dice, .az-sube { animation: none !important; transition: none }
-}
+.az-sube { animation: az-sube .5s ease both .25s }
+.az-sube + .az-sube { animation-delay: .4s }
+@keyframes az-sube { from { opacity: 0; transform: translateY(10px) } }
+@media (prefers-reduced-motion: reduce) { .az-sube { animation: none !important } }
 `
 
 // Dónde va a trabajar la primera tarea, dicho tal cual: con tus ficheros (en una copia) o en una carpeta nueva. Si la

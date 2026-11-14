@@ -24,7 +24,6 @@ import type { EleccionEsfuerzo } from '../../main/esfuerzo/niveles'
 import { TallerPlantilla } from './TallerPlantilla'
 import { componer, type CapaPlantilla } from './taller-plantilla'
 import { conTerminal, useLaboratorio } from './funciones-lab'
-import { FASES } from './arranque-logica'
 import type { Seccion } from './oficio'
 import type { PlantillaCasa } from './plantillas-casa'
 import { elegibles, etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
@@ -321,8 +320,8 @@ export function OficioApp(p: PropsOficio) {
         {conEquipo(seccion) && <Equipo plantilla={p.plantilla} tareas={p.tareas} motores={p.motores} cargados={!!p.motoresCargados} escritorio={p.escritorio !== false} car={car} />}
       </div>
       {bienvenida && (
-        <Arranque plantilla={p.plantilla} caracter={car} motores={p.motoresCargados ? p.motores.filter((m) => m.instalado).length : null} escritorio={p.escritorio !== false} {...(p.carpeta ? { carpeta: p.carpeta } : {})}
-          {...(p.bienvenida !== undefined ? { faseInicial: FASES[Math.min(p.bienvenida, FASES.length - 1)] } : {})}
+        <Arranque plantilla={p.plantilla} caracter={car} motores={p.motoresCargados ? p.motores : null} escritorio={p.escritorio !== false} {...(p.carpeta ? { carpeta: p.carpeta } : {})}
+          {...(p.conexiones ? { conexiones: p.conexiones } : {})}
           onEncargar={(x) => { tocada.current = true; return p.onEncargar(x) }}
           onVer={(id) => { setBienvenida(null); p.onAbrir(id); setSeccion('__tarea') }}
           onMotores={() => { setBienvenida(null); setSeccion('__ajustes') }}

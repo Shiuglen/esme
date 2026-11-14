@@ -19,8 +19,9 @@ export const VERSION_AUDITORIA = 1
 export const GENESIS = '0'.repeat(64)
 const TOPE_FICHERO = 1024 * 1024   // un mes de uso intenso son unos cientos de KB
 
-export type TipoHecho = 'politica' | 'quitar' | 'lanzar' | 'bloqueo' | 'permiso' | 'resultado' | 'aplicar' | 'deshacer' | 'relevo' | 'aviso-gasto'
-export const TIPOS: readonly TipoHecho[] = ['politica', 'quitar', 'lanzar', 'bloqueo', 'permiso', 'resultado', 'aplicar', 'deshacer', 'relevo', 'aviso-gasto']
+// 'fuera': lo hecho desde un chat (mensajeria/): donde = el canal, de = la huella del chat, por = la de quien escribió, estado = qué hizo
+export type TipoHecho = 'politica' | 'quitar' | 'lanzar' | 'bloqueo' | 'permiso' | 'resultado' | 'aplicar' | 'deshacer' | 'relevo' | 'aviso-gasto' | 'fuera'
+export const TIPOS: readonly TipoHecho[] = ['politica', 'quitar', 'lanzar', 'bloqueo', 'permiso', 'resultado', 'aplicar', 'deshacer', 'relevo', 'aviso-gasto', 'fuera']
 
 /** Lo que se puede anotar. Todo son ids, clases y números. */
 export type HechoAuditoria = {

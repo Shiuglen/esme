@@ -56,6 +56,7 @@ import type { PreferenciasFondo } from '../../main/fondo/preferencias'
 import type { EstadoNoche } from '../../main/taller-nocturno/servicio'
 import type { AvisoNoche, PreferenciasNoche } from '../../main/taller-nocturno/preferencias'
 import type { ApiPuerta } from '../../main/puerta/tipos'
+import type { ApiMensajeria } from '../../main/mensajeria/tipos'
 export type { EstadoFondo, PreferenciasFondo }
 export type ResultadoFondo = { ok: true; estado: EstadoFondo } | { ok: false; error: string }
 export type ResultadoNoche = { ok: true; estado: EstadoNoche } | { ok: false; error: string }
@@ -66,6 +67,7 @@ export type ApiNoche = {
 }
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
+import type { ApiHerramientasMedidas } from '../../main/herramientas/mcp/tipos'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
 import type { ApiProyectos } from '../proyectos/api'
 export type { Ficha }
@@ -92,6 +94,7 @@ import type { EstadoUso as EstadoUsoMain, ProveedorResumen as ProveedorResumenMa
 import type { ApiInvestigar } from '../../main/investigar/tipos'
 import type { ApiRevision } from '../../main/revision/tipos'
 import type { ApiMedios } from '../../main/medios/tipos'
+import type { ApiVoz } from '../../main/voz/tipos'
 import type { DocumentosApi } from '../../main/documentos/tipos'
 import type { ApiNavegador } from '../../main/navegador/tipos'
 import type { ApiEscritorio } from '../../main/escritorio/tipos'
@@ -240,7 +243,7 @@ type ElectronApi = ApiFaro & {
     buscar(q: string): Promise<{ ok: true; fichas: Ficha[] } | { ok: false; error: string }>; conectadas(): Promise<ConectadaVista[]>
     conectar(f: Ficha, v: Record<string, string>): Promise<ResultadoConexion>; alternar(slug: string, activa: boolean): Promise<ResultadoTaller>; quitar(slug: string): Promise<ResultadoTaller>
     busqueda(): Promise<{ brave: boolean; searxng: string }>; ponerBusqueda(o: { brave?: string; searxng?: string }): Promise<ResultadoTaller>
-  }
+  } & ApiHerramientasMedidas
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   capacidades: ApiCapacidades
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
@@ -248,6 +251,8 @@ type ElectronApi = ApiFaro & {
   investigar: ApiInvestigar
   revision: ApiRevision
   medios: ApiMedios
+  /** Hablar con Esme: con tu proveedor o en local, medido turno a turno (src/main/voz). */
+  voz: ApiVoz
   /** Documentos, hojas y diapositivas con su recibo (src/main/documentos). */
   documentos: DocumentosApi
   /** El navegador de verdad: por referencias, aislado, con permiso y con rastro (src/main/navegador). */
@@ -258,6 +263,8 @@ type ElectronApi = ApiFaro & {
   empresa: PuenteEmpresa
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
   puerta: ApiPuerta
+  /** Telegram y ntfy: tareas, permisos con botón y avisos en el móvil (src/main/mensajeria). */
+  mensajeria: ApiMensajeria
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }
@@ -514,6 +521,11 @@ export const bridge = {
     quitar: async (slug: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.herramientas.quitar(slug) : { ok: false, error: 'Solo en la app.' }),
     busqueda: async () => (isElectron() ? window.daimon!.herramientas.busqueda() : { brave: false, searxng: '' }),
     ponerBusqueda: async (o: { brave?: string; searxng?: string }): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.herramientas.ponerBusqueda(o) : { ok: false, error: 'Solo en la app.' }),
+    ficha: async (slug: string) => (isElectron() ? window.daimon!.herramientas.ficha(slug) : null),
+    cambios: async (slug: string) => (isElectron() ? window.daimon!.herramientas.cambios(slug) : null),
+    aprobar: async (slug: string) => (isElectron() ? window.daimon!.herramientas.aprobar(slug) : { ok: false as const, error: 'Solo en la app.' }),
+    apps: async (slug: string) => (isElectron() ? window.daimon!.herramientas.apps(slug) : { ok: false as const, error: 'Solo en la app.' }),
+    recursoApp: async (slug: string, uri: string) => (isElectron() ? window.daimon!.herramientas.recursoApp(slug, uri) : { ok: false as const, error: 'Solo en la app.' }),
   },
   ajustes: {
     alCerrar: async (): Promise<AlCerrar> => (isElectron() ? window.daimon!.ajustes.alCerrar() : 'auto'),
@@ -565,6 +577,19 @@ export const bridge = {
     ajustar: async (c: Parameters<ApiMedios['ajustar']>[0]) => (isElectron() ? window.daimon!.medios.ajustar(c) : { enConversacion: false, enTareas: false }),
     onProgreso: (fn: Parameters<ApiMedios['onProgreso']>[0]) => (isElectron() ? window.daimon!.medios.onProgreso(fn) : () => {}),
   } satisfies ApiMedios,
+  // Hablar con Esme: solo en la app (fuera, nada que oír ni que medir)
+  voz: {
+    disponible: async () => (isElectron() ? window.daimon!.voz.disponible() : { oidos: [], voces: [], pensar: [], eleccion: { oido: { ok: false as const, error: 'Solo en la app.' }, voz: { ok: false as const, error: 'Solo en la app.' }, pensar: { ok: false as const, error: 'Solo en la app.' } }, todoLocal: false, precios: { fecha: '', fuente: '' } }),
+    preferencias: async () => (isElectron() ? window.daimon!.voz.preferencias() : { modo: 'barato' as const, idioma: 'es' }),
+    ajustar: async (c: Parameters<ApiVoz['ajustar']>[0]) => (isElectron() ? window.daimon!.voz.ajustar(c) : { modo: 'barato' as const, idioma: 'es' }),
+    empezar: async () => (isElectron() ? window.daimon!.voz.empezar() : { ok: false as const, error: 'Solo en la app.' }),
+    audio: (id: string, trozo: Float32Array | Int16Array, muestreo?: number) => { if (isElectron()) window.daimon!.voz.audio(id, trozo, muestreo) },
+    onEvento: (fn: Parameters<ApiVoz['onEvento']>[0]) => (isElectron() ? window.daimon!.voz.onEvento(fn) : () => {}),
+    confirmar: async (id: string, sello: string, si: boolean) => (isElectron() ? window.daimon!.voz.confirmar(id, sello, si) : { ok: false }),
+    parar: async (id: string) => (isElectron() ? window.daimon!.voz.parar(id) : { ok: false }),
+    transcribir: async (audio: Uint8Array, o?: { idioma?: string }) => (isElectron() ? window.daimon!.voz.transcribir(audio, o) : { ok: false as const, error: 'Solo en la app.' }),
+    medidas: async () => (isElectron() ? window.daimon!.voz.medidas() : { proveedores: [], modelos: [], turnos: 0, frase: '' }),
+  } satisfies ApiVoz,
   // Documentos, hojas y diapositivas: cada uno vuelto a abrir y contrastado con lo pedido (fuera de la app, nada)
   documentos: {
     crear: async (p: Parameters<DocumentosApi['crear']>[0]) => (isElectron() ? window.daimon!.documentos.crear(p) : { ok: false as const, error: 'Solo en la app.' }),
