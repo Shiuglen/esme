@@ -37,7 +37,22 @@ export type ElementoArbol = {
   estados: string[]           // 'focused', 'secure' (contraseña), 'disabled'…, como los da AT-SPI vía agent-desktop
   caja?: { x: number; y: number; ancho: number; alto: number }   // en píxeles de la pantalla
 }
-export type FotoArbol = { app: string; ventana?: string; elementos: ElementoArbol[]; texto: string; completo: boolean }
+/** `lineas`: el orden y la sangría del árbol (un elemento por su ref, o un texto suelto), para volver a escribirlo con las
+ *  coordenadas de la captura que toque. */
+export type FotoArbol = { app: string; ventana?: string; elementos: ElementoArbol[]; lineas: { nivel: number; ref?: string; texto?: string }[]; texto: string; completo: boolean }
+
+// ── La pantalla (la de verdad es Xvfb, pantalla.ts; en las pruebas, una falsa) ──────────────────────────────────────
+export type CapturaPantalla = { png: Uint8Array; sha256: string; ancho: number; alto: number }
+export interface Pantalla {
+  tamano(): Tamano
+  /** `max`: reducida para la IA (sin deformar); `zona`: solo ese trozo, en píxeles de la pantalla. */
+  captura(o?: { max?: Tamano; zona?: [number, number, number, number] }): Promise<CapturaPantalla>
+  /** Hace una acción ya en coordenadas de la pantalla (y ya permitida). Lanza si no se pudo. */
+  accion(a: AccionEscritorio): Promise<void>
+  /** El árbol de accesibilidad, si esta pantalla sabe leerlo. */
+  arbol?(): Promise<FotoArbol | null>
+  cerrar(): Promise<void>
+}
 
 // ── Permiso ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type ClasePermiso = 'escritorio' | 'campo-sensible' | 'boton' | 'tecla-peligrosa' | 'tecla-envia' | 'programa'
