@@ -22,7 +22,7 @@ import { CANALES_DE, SISTEMAS, type Canal, type Producto, type Sistema } from '.
 import { compararSemver, leerSemver } from '../../nucleo/semver.ts'
 import { contar } from '../../opiniones/opiniones.ts'
 import { SISTEMAS_DE_YML, urlFichero, yml } from '../../versiones/feed.ts'
-import { detener, elegir, ficherosDe, fijarSalida, porIdVersion, recibirFichero, recibirVersion, retirar, versionesDe, type Fichero, type Version } from '../../versiones/versiones.ts'
+import { detener, elegir, estadoFichero, ficherosDe, fijarSalida, porIdVersion, recibirFichero, recibirVersion, retirar, versionesDe, type Fichero, type Trozo, type Version } from '../../versiones/versiones.ts'
 import { deToken, errorApi, ipAproximada, type Entorno, type Yo } from '../http.ts'
 import { servirFichero } from '../servir.ts'
 import { fechaTexto, NOMBRE_CANAL } from '../vistas/plantilla.ts'
@@ -273,13 +273,27 @@ export function rutasApi(ctx: Ctx) {
     return r1.ok ? c.json({ id: r1.id, faltan: r1.faltan, nueva: r1.nueva }, r1.nueva ? 201 : 200) : errorApi(c, r1.http, 'version', r1.motivo)
   })
 
+  // Por dónde va un fichero: quien sube a trozos pregunta antes de empezar y después de un corte.
+  r.get('/v1/versiones/:id/ficheros/:nombre', (c) => {
+    const l = conLlave(c)
+    if (l instanceof Response) return l
+    const e = estadoFichero(ctx, c.req.param('id'), c.req.param('nombre'))
+    return e.ok ? c.json({ recibido: e.recibido, llevados: e.llevados, tamano: e.tamano }) : errorApi(c, e.http, 'fichero', e.motivo)
+  })
+
+  // Un instalador: entero en el cuerpo o, con Content-Range, un trozo detrás de otro. 200 cuando el fichero queda
+  // recibido, 202 mientras faltan trozos y 409 (con por dónde va) si el trozo no empieza donde se quedó la subida.
   r.put('/v1/versiones/:id/ficheros/:nombre', async (c) => {
     const l = conLlave(c)
     if (l instanceof Response) return l
     const cuerpoCrudo = c.req.raw.body
     if (!cuerpoCrudo) return errorApi(c, 400, 'fichero', 'Falta el fichero.')
-    const r1 = await recibirFichero(ctx, c.req.param('id'), c.req.param('nombre'), cuerpoCrudo)
-    return r1.ok ? c.json({ faltan: r1.faltan }) : errorApi(c, r1.http, 'fichero', r1.motivo)
+    const rango = c.req.header('content-range')
+    const trozo = rango === undefined ? undefined : leerTrozo(rango)
+    if (trozo === null) return errorApi(c, 400, 'fichero', 'El Content-Range del trozo no se entiende: va como «bytes 0-8388607/285600000».')
+    const r1 = await recibirFichero(ctx, c.req.param('id'), c.req.param('nombre'), cuerpoCrudo, trozo)
+    if (!r1.ok) return c.json({ error: 'fichero', mensaje: r1.motivo, ...(r1.llevados === undefined ? {} : { llevados: r1.llevados }) }, r1.http)
+    return r1.completo ? c.json({ faltan: r1.faltan }) : c.json({ llevados: r1.llevados }, 202)
   })
 
   r.post('/v1/versiones/:id/:accion{(?:salida|detener|retirar)}', async (c) => {
@@ -297,4 +311,13 @@ export function rutasApi(ctx: Ctx) {
   })
 
   return r
+}
+
+/** El trozo que dice un Content-Range («bytes 0-8388607/285600000»): con principio, fin y total, y dentro del total.
+ *  Sin total («/*»), con varios rangos o con otra unidad, null. */
+export function leerTrozo(cabecera: string): Trozo | null {
+  const m = /^bytes (\d{1,15})-(\d{1,15})\/(\d{1,15})$/.exec(cabecera.trim())
+  if (!m) return null
+  const [inicio, fin, total] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  return inicio <= fin && fin < total ? { inicio, fin, total } : null
 }

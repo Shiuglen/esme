@@ -116,7 +116,9 @@ node scripts/compilar-todo.mjs            # linux-x64, win-x64, mac-arm64 y mac-
 
 Hazlo en una copia aparte del repo (`git worktree add`), nunca en la carpeta de la Esme que usas: escribe en `out/` y
 `dist/`. Sale todo a `app/dist/`, con `dist/compilado.json` (versión, commit, Python del cerebro y el SHA-256 de cada
-instalador). Después, en tu PC, `node scripts/esme-versiones.mjs firmar` y `publicar`, como siempre.
+instalador). Después, en tu PC, `node scripts/esme-versiones.mjs firmar` y `publicar`, como siempre. `publicar` sube a
+trozos y sigue donde se cortó (`faro/README.md`): el 14-nov, entero y por el Funnel a 0,8 MB/s, el Faro cortó el
+instalador de Windows a los 5 minutos (408).
 
 | Sistema | Qué sale | Cómo, sin su sistema |
 |---|---|---|
