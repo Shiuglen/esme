@@ -656,6 +656,88 @@ describe('Taller', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
+  // La memoria atada a resultados: lo que decides y corriges, la mente se lo cuenta a la siguiente tarea parecida.
+  describe('cómo acabó cada tarea (episodios)', () => {
+    const menteFalsa = (recordar: object = { context: '', tokens: 0, ids: [] }) => {
+      const pedidos: { ruta: string; cuerpo: any }[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const ruta = new URL(url).pathname
+        pedidos.push({ ruta, cuerpo: init?.body ? JSON.parse(String(init.body)) : null })
+        return { ok: true, status: 200, json: async () => (ruta === '/recall' ? recordar : ruta === '/episodios' ? { estado: 'nuevo', id: 'e1' } : {}) } as Response
+      }))
+      return pedidos
+    }
+    const MENTE = { mente: () => ({ url: 'http://mente', token: 'tok' }) }
+    const fichas = (pedidos: { ruta: string; cuerpo: any }[]) => pedidos.filter((p) => p.ruta === '/episodios').map((p) => p.cuerpo)
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    it('corregir, aplicar y deshacer llegan a la mente en su orden, con tus palabras y sin secretos', async () => {
+      const pedidos = menteFalsa()
+      const s = sesiones(async () => 'end_turn')
+      const tarea = crear(s.abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el examen' })
+      await esperar(tarea.id, 'lista')
+      expect(fichas(pedidos)).toEqual([])                       // aún no has dicho nada: no hay nada que recordar
+      await t!.seguir(tarea.id, 'no toques los tests; la clave es sk-ant-api03-' + 'a1B2'.repeat(10))
+      await esperar(tarea.id, 'lista')
+      expect(await t!.aplicar(tarea.id)).toEqual({ ok: true, ficheros: 1 })
+      expect(await t!.deshacer(tarea.id)).toEqual({ ok: true })
+      await vi.waitFor(() => expect(fichas(pedidos)).toHaveLength(3))
+      const [corregida, aplicada, deshecha] = fichas(pedidos)
+      expect(corregida).toMatchObject({ tarea: tarea.id, titulo: 'Arregla el examen', carpeta: '/proyecto', motor: 'falso', veredicto: null })
+      expect(corregida.correcciones).toHaveLength(1)
+      expect(corregida.correcciones[0]).toMatch(/^no toques los tests/)
+      expect(JSON.stringify(fichas(pedidos))).not.toContain('a1B2a1B2')
+      expect(aplicada).toMatchObject({ veredicto: 'te-lo-quedaste', correcciones: corregida.correcciones })
+      expect(deshecha).toMatchObject({ veredicto: 'retirado' })
+    })
+
+    it('descartar es un no, y se cuenta antes de que la tarea desaparezca; sin culpa y sin correcciones, no se cuenta', async () => {
+      const pedidos = menteFalsa()
+      const s = sesiones(async () => 'end_turn')
+      const taller = crear(s.abrir, copiasFalsas().ops, MENTE)
+      const a = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el examen' })
+      const b = taller.crear({ motor, carpeta: '/proyecto', texto: 'Escribe la guía' })
+      await esperar(a.id, 'lista'); await esperar(b.id, 'lista')
+      await taller.descartar(a.id)
+      await taller.descartar(b.id, { sinCulpa: true })
+      await vi.waitFor(() => expect(fichas(pedidos)).toHaveLength(1))
+      expect(fichas(pedidos)[0]).toMatchObject({ tarea: a.id, veredicto: 'descartada', turnos: 1 })
+    })
+
+    it('la tarea nueva recibe las parecidas delante del contexto, dice quién pregunta y la hoja las guarda', async () => {
+      const parecidas = { texto: '[tareas parecidas] Cómo acabaron antes.\n- 10-nov · Qwen Code · la descartaste: «Arregla el examen de mates». Le dijiste: «no toques los tests».',
+        ids: ['e9'], tokens: 40, tareas: [{ tarea: 'zzzz9999', id: 'e9', ambito: 'proyecto:/otro', donde: 'otro', titulo: 'Arregla el examen de mates', motor: 'qwen',
+          motor_nombre: 'Qwen Code', modelo: null, veredicto: 'descartada', recibo: 'falla', prueba: null, correcciones: ['no toques los tests'], ficheros: 1, turnos: 2,
+          fin: null, apuntado: '2026-11-10T10:00:00+00:00', desenlace: 'la descartaste', enseña: true, parecido: 0.83, aqui: false }] }
+      const pedidos = menteFalsa({ context: 'el proyecto usa vitest', tokens: 100, ids: ['a'], parecidas })
+      const vistos: string[] = []
+      const s = sesiones(async (_o, texto) => { vistos.push(texto); return 'end_turn' })
+      const tarea = crear(s.abrir, copiasFalsas().ops, MENTE).crear({ motor, carpeta: '/proyecto', texto: 'Arregla el examen' })
+      await esperar(tarea.id, 'lista')
+      expect(vistos[0]).toContain('[tareas parecidas]')
+      // (lo primero del mensaje es la lección del equipo, que en esta mente de mentira repite el contexto: cuenta el último)
+      expect(vistos[0].indexOf('[tareas parecidas]')).toBeLessThan(vistos[0].lastIndexOf('el proyecto usa vitest'))
+      expect(pedidos.find((p) => p.ruta === '/recall')?.cuerpo).toMatchObject({ carpeta: '/proyecto', tarea: tarea.id })
+      expect((await t!.eventos(tarea.id)).find((e) => e.tipo === 'herencia')).toMatchObject({ tokens: 140, recuerdos: 2,
+        parecidas: [{ tarea: 'zzzz9999', titulo: 'Arregla el examen de mates', desenlace: 'la descartaste', quien: 'Qwen Code', donde: 'otro', correcciones: ['no toques los tests'] }] })
+    })
+
+    it('al volver la mente, se le cuentan una vez las tareas que ya tenían decisiones', async () => {
+      const s = sesiones(async () => 'end_turn')
+      const taller = crear(s.abrir)                                  // sin mente: lo decidido no se puede contar todavía
+      const tarea = taller.crear({ motor, carpeta: '/proyecto', texto: 'Arregla el examen' })
+      await esperar(tarea.id, 'lista')
+      expect(await taller.aplicar(tarea.id)).toEqual({ ok: true, ficheros: 1 })
+      taller.cerrarTodo()
+      const pedidos = menteFalsa()
+      const conMente = crear(s.abrir, copiasFalsas().ops, MENTE)      // la app vuelve a abrir, ya con mente
+      await conMente.cargar()
+      await conMente.aprenderEquipo(); await conMente.aprenderEquipo()
+      await vi.waitFor(() => expect(fichas(pedidos)).toHaveLength(1))
+      expect(fichas(pedidos)[0]).toMatchObject({ tarea: tarea.id, veredicto: 'te-lo-quedaste' })
+    })
+  })
+
   // «Aprendí: …» con Deshacer (V1.md, paso 5 del bucle).
   describe('lo que aprende una tarea', () => {
     const MEM = 'a1b2c3d4e5f60718'

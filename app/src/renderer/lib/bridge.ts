@@ -9,7 +9,7 @@ import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { ApiFaro } from './faro'
 import type { ResultadoEnvio, VistaFallos } from '../../main/fallos/servicio'
-import type { AccionHecho, DondeHechos, EncargoFuera, Escrito, Hecho, Hechos, Historial, Nucleo, Tablero } from '../../main/mente/cliente'
+import type { AccionHecho, DondeHechos, EncargoFuera, Episodio, Episodios, Escrito, Hecho, Hechos, Historial, Nucleo, Parecidas, Tablero } from '../../main/mente/cliente'
 export type { AccionHecho, DondeHechos, Escrito, Hecho, Hechos, Nucleo } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
@@ -53,9 +53,17 @@ import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { EstadoFondo } from '../../main/fondo/servicio'
 import type { ApiCapacidades } from '../../main/capacidades/tipos'
 import type { PreferenciasFondo } from '../../main/fondo/preferencias'
+import type { EstadoNoche } from '../../main/taller-nocturno/servicio'
+import type { AvisoNoche, PreferenciasNoche } from '../../main/taller-nocturno/preferencias'
 import type { ApiPuerta } from '../../main/puerta/tipos'
 export type { EstadoFondo, PreferenciasFondo }
 export type ResultadoFondo = { ok: true; estado: EstadoFondo } | { ok: false; error: string }
+export type ResultadoNoche = { ok: true; estado: EstadoNoche } | { ok: false; error: string }
+export type ApiNoche = {
+  estado(): Promise<EstadoNoche>; ajustar(c: Partial<PreferenciasNoche>): Promise<ResultadoNoche>; deshacer(): Promise<ResultadoNoche>
+  ahora(): Promise<{ ok: true } | { ok: false; error: string }>; parar(): Promise<{ ok: true }>
+  onCambio(fn: (e: EstadoNoche) => void): () => void; onAviso(fn: (a: AvisoNoche) => void): () => void
+}
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
@@ -82,6 +90,9 @@ import type { Consumo, Presupuesto, RegistroUso } from '../../main/uso/registro'
 import type { UsoExterno as UsoExternoMain } from '../../main/uso/externo'
 import type { EstadoUso as EstadoUsoMain, ProveedorResumen as ProveedorResumenMain } from '../../main/uso/estado'
 import type { ApiInvestigar } from '../../main/investigar/tipos'
+import type { ApiRevision } from '../../main/revision/tipos'
+import type { ApiMedios } from '../../main/medios/tipos'
+import type { DocumentosApi } from '../../main/documentos/tipos'
 /** Cuánto puede hacer un agente sin preguntarte (main/taller/acceso.ts). */
 export type AccesoTarea = 'preguntar' | 'ediciones' | 'todo'
 export type SkillInstalada = { id: string; nombre: string; agentes: string[]; enlaces: { ruta: string; estado: 'ok' | 'roto' | 'falta' }[] }
@@ -175,7 +186,7 @@ type ElectronApi = ApiFaro & {
     rumbo(): Promise<ResultadoMente<Rumbo>>
     rumboMover(accion: string, datos?: unknown): Promise<ResultadoMente<Rumbo>>
     recuerdos(q: string, limit: number): Promise<ResultadoMente<Memoria[]>>
-    recordar(query: string, o: unknown): Promise<ResultadoMente<{ context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo }>>
+    recordar(query: string, o: unknown): Promise<ResultadoMente<{ context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo; parecidas?: Parecidas }>>
     /** Con `tema` (su casilla) y `carpeta` (su proyecto) lo escrito es un hecho: `hecho` dice si sustituyó a otro. */
     escribir(texto: string, kind: string, o?: { tema?: string; carpeta?: string | null }): Promise<ResultadoMente<Escrito>>
     /** Lo que vale hoy: de ti y del proyecto de esa carpeta (o de todo), lo que está por aclarar y el núcleo que recibe una IA. */
@@ -186,6 +197,10 @@ type ElectronApi = ApiFaro & {
     hechosEn(cuando: string, o?: DondeHechos): Promise<ResultadoMente<Hecho[]>>
     /** «elegir»: esto es lo que vale (aclara un choque o vuelve a un hecho de la historia). «fijar» / «soltar»: siempre presente o no. */
     hechoMover(n: number, accion: AccionHecho): Promise<ResultadoMente<{ estado: string; hecho: number; retirados?: number[] }>>
+    /** Las tareas que tu mente recuerda (las últimas primero) y cómo le fue a cada IA contigo; con carpeta, las de ese proyecto. */
+    episodios(o?: { carpeta?: string | null; limite?: number }): Promise<ResultadoMente<Episodios>>
+    /** Las tareas de antes que se parecen a lo que vas a pedir: cómo acabaron y lo que les corregiste. */
+    parecidas(texto: string, o?: { carpeta?: string | null; tarea?: string }): Promise<ResultadoMente<Episodio[]>>
     feedback(ids: string[], useful: boolean, query: string): Promise<ResultadoMente<{ result: string }>>
     olvidar(id: string): Promise<ResultadoMente<{ forgotten: string[]; vuelven?: number[] }>>
     ingerir(paths: string[]): Promise<ResultadoMente<{ added: number; memories: number }>>
@@ -226,7 +241,12 @@ type ElectronApi = ApiFaro & {
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   capacidades: ApiCapacidades
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
+  noche: ApiNoche
   investigar: ApiInvestigar
+  revision: ApiRevision
+  medios: ApiMedios
+  /** Documentos, hojas y diapositivas con su recibo (src/main/documentos). */
+  documentos: DocumentosApi
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
   puerta: ApiPuerta
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
@@ -416,6 +436,9 @@ export const bridge = {
     hechoHistoria: async (n: number) => dato(isElectron() ? window.daimon!.mente.hechoHistoria(n) : datoWeb((c) => c.historiaDeHecho(n))),
     hechosEn: async (cuando: string, o?: DondeHechos) => dato(isElectron() ? window.daimon!.mente.hechosEn(cuando, o) : datoWeb((c) => c.hechosEn(cuando, o ?? {}))),
     hechoMover: async (n: number, accion: AccionHecho) => dato(isElectron() ? window.daimon!.mente.hechoMover(n, accion) : datoWeb((c) => c.moverHecho(n, accion))),
+    // Los episodios: cómo acabó cada tarea (lo que decidiste y corregiste), y las parecidas a lo que vas a pedir.
+    episodios: async (o?: { carpeta?: string | null; limite?: number }) => dato(isElectron() ? window.daimon!.mente.episodios(o) : datoWeb((c) => c.episodios(o ?? {}))),
+    parecidas: async (texto: string, o?: { carpeta?: string | null; tarea?: string }) => dato(isElectron() ? window.daimon!.mente.parecidas(texto, o) : datoWeb((c) => c.parecidas(texto, o ?? {}))),
     feedback: async (ids: string[], useful: boolean, query: string) => dato(isElectron() ? window.daimon!.mente.feedback(ids, useful, query) : datoWeb((c) => c.feedback(ids, useful, query))),
     olvidar: async (id: string) => dato(isElectron() ? window.daimon!.mente.olvidar(id) : datoWeb((c) => c.olvidar(id))),
     ingerir: async (paths: string[]) => dato(isElectron() ? window.daimon!.mente.ingerir(paths) : datoWeb((c) => c.ingerir(paths))),
@@ -493,6 +516,16 @@ export const bridge = {
     ajustar: async (c: Partial<PreferenciasFondo>): Promise<ResultadoFondo> => (isElectron() ? window.daimon!.fondo.ajustar(c) : { ok: false, error: 'Solo en la app.' }),
     onCambio: (fn: (e: EstadoFondo) => void): (() => void) => (isElectron() ? window.daimon!.fondo.onCambio(fn) : () => {}),
   },
+  // Mejorarse de noche: con qué IA gratis o local se prueba, lo de las últimas noches y deshacer (null fuera de la app)
+  noche: {
+    estado: async (): Promise<EstadoNoche | null> => (isElectron() ? window.daimon!.noche.estado() : null),
+    ajustar: async (c: Partial<PreferenciasNoche>): Promise<ResultadoNoche> => (isElectron() ? window.daimon!.noche.ajustar(c) : { ok: false, error: 'Solo en la app.' }),
+    deshacer: async (): Promise<ResultadoNoche> => (isElectron() ? window.daimon!.noche.deshacer() : { ok: false, error: 'Solo en la app.' }),
+    ahora: async (): Promise<{ ok: true } | { ok: false; error: string }> => (isElectron() ? window.daimon!.noche.ahora() : { ok: false, error: 'Solo en la app.' }),
+    parar: async (): Promise<void> => { if (isElectron()) await window.daimon!.noche.parar() },
+    onCambio: (fn: (e: EstadoNoche) => void): (() => void) => (isElectron() ? window.daimon!.noche.onCambio(fn) : () => {}),
+    onAviso: (fn: (a: AvisoNoche) => void): (() => void) => (isElectron() ? window.daimon!.noche.onAviso(fn) : () => {}),
+  },
   // Investigar comprobado: informes cuyas citas Esme buscó letra a letra en sus fuentes (fuera de la app, nada)
   investigar: {
     empezar: async (p: Parameters<ApiInvestigar['empezar']>[0]) => (isElectron() ? window.daimon!.investigar.empezar(p) : { ok: false as const, error: 'Solo en la app.' }),
@@ -505,6 +538,33 @@ export const bridge = {
     onProgreso: (fn: Parameters<ApiInvestigar['onProgreso']>[0]) => (isElectron() ? window.daimon!.investigar.onProgreso(fn) : () => {}),
     onFin: (fn: Parameters<ApiInvestigar['onFin']>[0]) => (isElectron() ? window.daimon!.investigar.onFin(fn) : () => {}),
   } satisfies ApiInvestigar,
+  // Revisión con prueba: las pruebas en la base y en la cabeza, y cada hallazgo en una línea que existe
+  revision: {
+    empezar: async (e: Parameters<ApiRevision['empezar']>[0], o?: Parameters<ApiRevision['empezar']>[1]) => (isElectron() ? window.daimon!.revision.empezar(e, o) : { ok: false as const, error: 'Solo en la app.' }),
+    estado: async (id: string) => (isElectron() ? window.daimon!.revision.estado(id) : null),
+    lista: async () => (isElectron() ? window.daimon!.revision.lista() : []),
+    publicar: async (id: string) => (isElectron() ? window.daimon!.revision.publicar(id) : { ok: false as const, error: 'Solo en la app.' }),
+    onProgreso: (fn: Parameters<ApiRevision['onProgreso']>[0]) => (isElectron() ? window.daimon!.revision.onProgreso(fn) : () => {}),
+  } satisfies ApiRevision,
+  // Imagen, voz y vídeo con su recibo: nada se genera sin «confirmado» (fuera de la app, nada)
+  medios: {
+    proveedores: async () => (isElectron() ? window.daimon!.medios.proveedores() : { modelos: [], precios: { fecha: '', fuente: '' }, herramientas: { fichas: 0 } }),
+    crear: async (p: Parameters<ApiMedios['crear']>[0]) => (isElectron() ? window.daimon!.medios.crear(p) : { ok: false as const, error: 'Solo en la app.' }),
+    estado: async (id: string) => (isElectron() ? window.daimon!.medios.estado(id) : null),
+    comprobar: async (ruta: string, pedido: string, o?: Parameters<ApiMedios['comprobar']>[2]) => (isElectron() ? window.daimon!.medios.comprobar(ruta, pedido, o) : { ok: false as const, error: 'Solo en la app.' }),
+    preferencias: async () => (isElectron() ? window.daimon!.medios.preferencias() : { enConversacion: false, enTareas: false }),
+    ajustar: async (c: Parameters<ApiMedios['ajustar']>[0]) => (isElectron() ? window.daimon!.medios.ajustar(c) : { enConversacion: false, enTareas: false }),
+    onProgreso: (fn: Parameters<ApiMedios['onProgreso']>[0]) => (isElectron() ? window.daimon!.medios.onProgreso(fn) : () => {}),
+  } satisfies ApiMedios,
+  // Documentos, hojas y diapositivas: cada uno vuelto a abrir y contrastado con lo pedido (fuera de la app, nada)
+  documentos: {
+    crear: async (p: Parameters<DocumentosApi['crear']>[0]) => (isElectron() ? window.daimon!.documentos.crear(p) : { ok: false as const, error: 'Solo en la app.' }),
+    leer: async (ruta: string) => (isElectron() ? window.daimon!.documentos.leer(ruta) : { ok: false as const, error: 'Solo en la app.' }),
+    comprobar: async (ruta: string, esperado?: Parameters<DocumentosApi['comprobar']>[1]) => (isElectron() ? window.daimon!.documentos.comprobar(ruta, esperado) : { ok: false as const, error: 'Solo en la app.' }),
+    libreoffice: async () => (isElectron() ? window.daimon!.documentos.libreoffice() : { instalado: false, ruta: null }),
+    preferencias: async () => (isElectron() ? window.daimon!.documentos.preferencias() : { enTareas: false }),
+    ajustar: async (c: Parameters<DocumentosApi['ajustar']>[0]) => (isElectron() ? window.daimon!.documentos.ajustar(c) : { enTareas: false }),
+  } satisfies DocumentosApi,
   presion: {
     ahora: async (): Promise<PresionVista> => (isElectron() ? window.daimon!.presion.ahora() : { ts: 0, procesos: [], totalMB: 0, libresMB: 0, swapUsadaMB: 0, swapLibreMB: 0, texto: '' }),
     parar: async (pid: number): Promise<ResultadoParar> => (isElectron() ? window.daimon!.presion.parar(pid) : { ok: false, error: 'Solo en la app.' }),

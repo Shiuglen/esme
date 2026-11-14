@@ -3,7 +3,7 @@
 // y cuesta, cómo se comprueba). Lo que pides empieza una conversación (una tarea del Taller) que se abre ahí mismo; con
 // «Máximo», varias IAs a la vez, y la partitura enseña cómo compiten. La partitura (casa/Partitura.tsx): tus encargos en
 // el tiempo, lo que te necesita arriba. Las piezas son de librería (prompt-kit, shadcn, Motion, torph).
-import { ArrowUp, Check, ChevronDown, FolderOpen, FolderPlus, Route } from 'lucide-react'
+import { ArrowUp, CalendarClock, Check, ChevronDown, FolderOpen, FolderPlus, Route } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
@@ -23,6 +23,9 @@ import type { Accion, Decision } from '../casa/decisiones'
 import { DialEsfuerzo, PlanEnVivo } from './PlanEnVivo'
 import type { PlanMostrado, PreciosDeNiveles } from './plan-en-vivo'
 import type { EleccionEsfuerzo } from '../../main/esfuerzo/niveles'
+import type { Programa } from '../taller/cuando'
+import { ProgramarCaja } from './ProgramarCaja'
+import { esfuerzoProgramado, programaDePartida, vistaDePrograma } from './programar-caja'
 import { AUTOMATICO, motorDeEleccion, opcionesProveedor, proveedorGuardado, saludo, type OpcionProveedor } from './conversaciones'
 
 const CLAVE_PROVEEDOR = 'esme.conversacion.proveedor'
@@ -39,6 +42,11 @@ const guardarEsfuerzo = (e: EleccionEsfuerzo) => { try { localStorage.setItem(CL
 export type PlanDeCaja = { mostrado: PlanMostrado; plan?: string; aviso?: string | null; nivel?: Esfuerzo; precios?: PreciosDeNiveles }
 /** Desde cuántas letras merece la pena hacer el plan, y cuánto se espera a que dejes de escribir. */
 const MIN_PLAN = 12, ESPERA_PLAN = 450
+
+/** Lo que la caja pide programar: el texto, la IA elegida (sin ella, la que tenga sitio cada vez), cuándo y con qué esfuerzo. */
+export type PedidoDeCaja = { texto: string; motor?: string; programa: Programa; esfuerzo: Esfuerzo }
+/** `cuando`: lo que quedó programado, en una frase («cada 30 minutos»). */
+export type ResultadoPrograma = { ok: true; cuando: string } | { ok: false; error: string }
 
 const chip = 'h-7 gap-1 rounded-full px-2.5 text-[12.5px] font-normal text-texto-2 hover:text-texto'
 
@@ -100,7 +108,7 @@ export function ChipCarpeta({ carpeta }: { carpeta: CarpetaDeTrabajo }) {
   )
 }
 
-export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, onEmpezar, onAbrir, onFuturos, mientras, ahora = Date.now() }: {
+export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, onEmpezar, onProgramar, dondeProgramado, onAbrir, onFuturos, mientras, ahora = Date.now() }: {
   motores: MotorTaller[]
   /** Dónde trabaja: sin ella (el laboratorio, el navegador) no hay chip de carpeta y trabaja en una nueva. */
   carpeta?: CarpetaDeTrabajo
@@ -122,6 +130,11 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
   planear?(p: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null>
   /** Empieza la conversación con el proveedor elegido (sin motor, decide el Taller), el esfuerzo y el plan que viste. */
   onEmpezar(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
+  /** Deja lo escrito programado (una vez, cada día o cada cierto tiempo) en vez de empezarlo ahora. Sin él, la caja no
+   *  ofrece programar. */
+  onProgramar?(p: PedidoDeCaja): Promise<ResultadoPrograma>
+  /** Dónde se ve lo programado (la sección de tareas de este oficio): lo recién programado ofrece ir allí. */
+  dondeProgramado?: { nombre: string; ir(): void }
   /** Abre la conversación recién empezada (o un carril de la partitura). */
   onAbrir(id: string): void
   ahora?: number
@@ -134,9 +147,15 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
   const [esfuerzo, setEsfuerzo] = useState<EleccionEsfuerzo>(leerEsfuerzo)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // cuándo se hace: ahora (null) o programado; `hecho`, lo último que quedó programado, dicho bajo la caja
+  const [programa, setPrograma] = useState<Programa | null>(null)
+  const [hecho, setHecho] = useState<string | null>(null)
+  const programando = !!programa && !!onProgramar
   const elegir = (id: string) => { setElegido(id); guardar(id) }
   const cambiarEsfuerzo = (e: EleccionEsfuerzo) => { setEsfuerzo(e); guardarEsfuerzo(e) }
 
+  // lo programado lo hace una sola IA cada vez: su plan no es el de «Máximo» (varias a la vez)
+  const esfuerzoDelPlan: EleccionEsfuerzo = programando && esfuerzo !== 'auto' ? esfuerzoProgramado(esfuerzo) : esfuerzo
   // el plan en vivo: cuando dejas de escribir (o cambias de IA o de esfuerzo), y solo el de lo último que pediste
   const [plan, setPlan] = useState<PlanDeCaja | null>(null)
   const [calculando, setCalculando] = useState(false)
@@ -146,19 +165,27 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
     if (!planear || x.length < MIN_PLAN) { setPlan(null); setCalculando(false); return }
     setCalculando(true)
     const k = setTimeout(() => {
-      void planear({ texto: x, ...(motorDeEleccion(elegido) ? { motor: motorDeEleccion(elegido)! } : {}), esfuerzo })
+      void planear({ texto: x, ...(motorDeEleccion(elegido) ? { motor: motorDeEleccion(elegido)! } : {}), esfuerzo: esfuerzoDelPlan })
         .then((r) => { if (n === turno.current) { setPlan(r); setCalculando(false) } }, () => { if (n === turno.current) setCalculando(false) })
     }, ESPERA_PLAN)
     return () => clearTimeout(k)
-  }, [texto, elegido, esfuerzo, planear])
+  }, [texto, elegido, esfuerzoDelPlan, planear])
 
   // el nivel de verdad: con Auto, el que eligió para este encargo (sin plan todavía, Normal)
   const nivel: Esfuerzo = esfuerzo !== 'auto' ? esfuerzo : !calculando && plan?.nivel ? plan.nivel : plan?.precios?.auto ?? 'normal'
+  // lo que de verdad se hará: programado, «Máximo» cuenta como «A fondo»
+  const nivelHecho = programando ? esfuerzoProgramado(nivel) : nivel
+  const programable = !programa || vistaDePrograma(programa, nivel, ahora).ok
   const empezar = async () => {
     const x = texto.trim()
     if (!x || enviando) return
-    setEnviando(true); setError(null)
+    setEnviando(true); setError(null); setHecho(null)
     try {
+      if (programa && onProgramar) {
+        const r = await onProgramar({ texto: x, ...(motorDeEleccion(elegido) ? { motor: motorDeEleccion(elegido)! } : {}), programa, esfuerzo: nivel })
+        if (r.ok) { setTexto(''); setPlan(null); setPrograma(null); setHecho(`Programado: ${r.cuando}.`) } else setError(r.error || 'No se pudo programar.')
+        return
+      }
       const r = await onEmpezar(x, motorDeEleccion(elegido), { esfuerzo: nivel, ...(plan?.plan && !calculando ? { plan: plan.plan } : {}) })
       if (r.ok) { setTexto(''); setPlan(null); if (nivel !== 'maximo') onAbrir(r.id) } else setError(r.error || 'No se pudo empezar.')
     } finally { setEnviando(false) }
@@ -185,23 +212,36 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
           </h1>
         )}
         <div className="grid gap-2.5">
-          <PromptInput value={texto} onValueChange={setTexto} onSubmit={() => void empezar()} isLoading={enviando} className="border-linea bg-s1 p-3 focus-within:border-acento">
+          <PromptInput value={texto} onValueChange={(v) => { setTexto(v); if (hecho) setHecho(null) }} onSubmit={() => void empezar()} isLoading={enviando} className="border-linea bg-s1 p-3 focus-within:border-acento">
             <PromptInputTextarea aria-label="Qué quieres que haga Esme" placeholder="Pide una respuesta, un plan o un cambio en tu carpeta…" className="min-h-[56px] text-[15px] text-texto caret-acento" />
             <PromptInputActions className="justify-between gap-2 pt-2">
               <div className="flex flex-wrap items-center gap-1">
                 <ChipProveedor opciones={opciones} elegido={elegido} onElegir={elegir} />
                 {carpeta && <ChipCarpeta carpeta={carpeta} />}
                 <DialEsfuerzo valor={esfuerzo} auto={esfuerzo === 'auto' ? plan?.precios?.auto ?? null : null} onCambiar={cambiarEsfuerzo} />
+                {onProgramar && (
+                  <Button type="button" variant="ghost" size="sm" aria-pressed={!!programa} title={programa ? 'Volver a hacerlo ahora' : 'Hacerlo más tarde, cada día o cada cierto tiempo'}
+                    onClick={() => { setHecho(null); setError(null); setPrograma((p) => (p ? null : programaDePartida('una', ahora))) }} className={cn(chip, programa && 'bg-s2 text-texto')}>
+                    <CalendarClock className="size-3.5" />Programar
+                  </Button>
+                )}
               </div>
-              <PromptInputAction tooltip={nivel === 'maximo' ? 'Lanzar varias a la vez' : 'Empezar'}>
-                <Button type="button" size="icon-sm" className="rounded-full" onClick={() => void empezar()} disabled={!texto.trim() || enviando} aria-label="Empezar">
-                  <ArrowUp className="size-4" />
+              <PromptInputAction tooltip={programando ? 'Programar' : nivel === 'maximo' ? 'Lanzar varias a la vez' : 'Empezar'}>
+                <Button type="button" size="icon-sm" className="rounded-full" onClick={() => void empezar()} disabled={!texto.trim() || enviando || !programable} aria-label={programando ? 'Programar' : 'Empezar'}>
+                  {programando ? <CalendarClock className="size-4" /> : <ArrowUp className="size-4" />}
                 </Button>
               </PromptInputAction>
             </PromptInputActions>
+            {programando && <ProgramarCaja programa={programa!} onCambio={setPrograma} esfuerzo={nivel} ahora={ahora} />}
           </PromptInput>
           <PlanEnVivo plan={plan?.mostrado ?? null} calculando={calculando} aviso={plan?.aviso ?? null}
-            {...(plan?.precios ? { precios: plan.precios } : {})} eleccion={esfuerzo} nivel={nivel} onElegir={cambiarEsfuerzo} />
+            {...(plan?.precios ? { precios: plan.precios } : {})} eleccion={esfuerzo} nivel={nivelHecho} onElegir={cambiarEsfuerzo} />
+          {hecho && (
+            <p role="status" className="m-0 flex flex-wrap items-baseline gap-x-2 px-1 text-[13px] text-texto-2">
+              {hecho}
+              {dondeProgramado && <button type="button" onClick={dondeProgramado.ir} className="text-acento underline-offset-2 hover:underline">Verlo en {dondeProgramado.nombre}</button>}
+            </p>
+          )}
           {error && <p role="alert" className="m-0 px-1 text-[13px] text-peligro">{error}</p>}
         </div>
       </div>
