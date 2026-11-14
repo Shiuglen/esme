@@ -518,6 +518,16 @@ export class Taller {
     void this.ejecutar(r, '', 'retomar')
   }
 
+  /** Lo cortado que decides no retomar: se queda parada sin más y deja de esperarte (en la campana, en Inicio y en su
+   *  hoja). Lo que hizo sigue en su copia. Con la tarea otra vez en marcha no toca nada: su marca cuenta la caída si se
+   *  vuelve a cortar. */
+  dejarCorte(id: string): void {
+    const r = this.registro(id)
+    if (!r.tarea.cortada || ACTIVAS.includes(r.tarea.estado)) return
+    r.tarea.cortada = undefined
+    this.cambio(r, true)
+  }
+
   /** Steering en caliente: corrige al motor MIENTRAS trabaja, sin perder lo hecho. Si el motor ya tiene el mensaje, se
    *  corta su turno (la sesión ACP sobrevive al cancel, con todo su contexto) y la corrección sigue en la MISMA sesión;
    *  si aún no lo tiene, viaja sumada al encargo. Con la tarea quieta, es un seguir normal. */

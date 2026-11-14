@@ -107,6 +107,9 @@ export type PropsOficio = {
   onSeguir(id: string, texto: string): void; onCorregir(id: string, texto: string): void; onTaller(id: string): void
   /** El paso entre IAs: otra de tus IAs sigue esta tarea con su parche real. Devuelve la tarea nueva o el motivo. */
   onSeguirCon?(id: string, motor: string): Promise<{ ok: true; id: string } | { ok: false; error: string }>
+  /** Lo que se cortó a medias: retomarlo donde iba, o dejarlo parado (deja de esperarte). */
+  onRetomar?(id: string): Promise<{ ok: true } | { ok: false; error: string }>
+  onDejarCorte?(id: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** Los futuros de un encargo: cómo van según el Taller, y quedarse con uno (aplica si hay qué y descarta los demás). */
   onFuturosEstado?(arena: string): Promise<Futuros | null>
   onQuedarseCon?(arena: string, id: string): Promise<{ ok: true } | { ok: false; error: string }>
@@ -175,6 +178,10 @@ export function OficioApp(p: PropsOficio) {
   const decisiones = useMemo(() => decisionesDe(p.tareas, ias, ahora), [p.tareas, ias, ahora])
   const decidir = useCallback(async (d: Decision, a: Exclude<Accion, { tipo: 'abrir' }>): Promise<string | null> => {
     if (a.tipo === 'permiso') { ultimo.current.onResponder(d.tarea, a.opcion); return null }
+    if (a.tipo === 'retomar' || a.tipo === 'dejar') {
+      const r = await (a.tipo === 'retomar' ? ultimo.current.onRetomar : ultimo.current.onDejarCorte)?.(d.tarea)
+      return !r ? 'Retomar lo que se cortó solo funciona en la app de escritorio.' : r.ok ? null : r.error
+    }
     const r = await ultimo.current.onSeguirCon?.(d.tarea, a.motor)
     return !r ? 'Pasar el trabajo a otra IA solo funciona en la app de escritorio.' : r.ok ? null : r.error
   }, [])
