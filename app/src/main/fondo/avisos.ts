@@ -6,7 +6,7 @@ import { esDelConsejo } from '../taller/veredictos'
 import type { PreferenciasFondo } from './preferencias'
 
 export type TareaAviso = Pick<Tarea, 'id' | 'titulo' | 'estado' | 'motorNombre' | 'permiso' | 'error' | 'recibo' | 'cambios' | 'arena' | 'relevoA' | 'cortada' | 'inicio'> & { fin?: number }
-export type TipoAviso = 'permiso' | 'error' | 'lista' | 'retomadas' | 'cortadas' | 'programada' | 'programada-fallo'
+export type TipoAviso = 'permiso' | 'error' | 'lista' | 'retomadas' | 'cortadas' | 'programada' | 'programada-fallo' | 'noche'
 /** `urgente`: te necesita (sale aunque solo quieras lo urgente). `tarea`: la que se abre al pulsarlo. */
 export type AvisoFondo = { tipo: TipoAviso; titulo: string; cuerpo?: string; tarea?: string; urgente: boolean }
 
