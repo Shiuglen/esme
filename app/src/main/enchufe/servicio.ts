@@ -138,6 +138,8 @@ export class Enchufe {
 
   /** Lo que hace falta para hablarle: su idioma, su dirección ya rellena y su clave. */
   resolver(id: string): Resultado<{ conexion: Resuelta }> {
+    const veto = this.vetado(id)
+    if (veto) return { ok: false, error: veto }
     const c = this.buscar(id)
     if (!c) return { ok: false, error: `No conozco «${id}».` }
     if (!c.dialecto) return { ok: false, error: `${c.nombre}: ${c.motivo ?? 'aún no se puede usar.'}` }
@@ -148,8 +150,21 @@ export class Enchufe {
     return { ok: true, conexion: { id: c.id, nombre: c.nombre, dialecto: c.dialecto, baseURL, ...(apiKey ? { apiKey } : {}) } }
   }
 
+  // La regla de tu organización (empresa/gancho.ts) sobre quién recibe tu trabajo: el único sitio por el que pasa
+  // todo modelo que Esme hace (la conversación, el motor propio, investigar, medios, revisión, proyectos…).
+  private guardia: ((s: { proveedor: string; nombre?: string; modelo?: string; local: boolean }, o?: { silencio?: boolean }) => string | null) | null = null
+  ponerGuardia(g: typeof this.guardia) { this.guardia = g }
+  /** La frase si tu organización no deja mandar trabajo a esta conexión (o a este modelo suyo); null si sí. */
+  vetado(id: string, modelo?: string, o?: { silencio?: boolean }): string | null {
+    if (!this.guardia) return null
+    const c = this.buscar(id)
+    return this.guardia({ proveedor: id, ...(c ? { nombre: c.nombre } : {}), ...(modelo ? { modelo } : {}), local: !!c?.local }, o)
+  }
+
   /** El modelo de AI SDK de una conexión. Lanza con una frase si le falta algo. */
   hacerModelo(id: string, modelo: string): LanguageModel {
+    const veto = this.vetado(id, modelo)
+    if (veto) throw new Error(veto)
     const c = this.buscar(id)
     if (c?.origen === 'fija' && this.d.fabricarFija) return this.d.fabricarFija(id, modelo)
     const r = this.resolver(id)

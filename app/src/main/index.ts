@@ -18,6 +18,7 @@ import { pararNoche, registerNoche } from './taller-nocturno/ipc'
 import { registerRevision } from './revision/ipc'
 import { registerMedios } from './medios/ipc'
 import { registerDocumentos } from './documentos/ipc'
+import { registerEmpresa } from './empresa/ipc'
 import { alCambiarAgenda, alLanzar, alNoEmpezar, aprenderEquipo, cerrar as cerrarTaller, oirTaller, pendienteTaller, registerTaller, revisarAgendaAhora, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos, tareasVivas } from './ipc-taller'
 import { alCerrarVentana } from './segundo-plano'
 import { Fondo, type EstadoFondo } from './fondo/servicio'
@@ -246,6 +247,7 @@ function registerIpc() {
   registerLicencia()
   registerEquipo()
   registerCuenta({ edicion: EDICION.id })
+  registerEmpresa()   // las reglas de tu organización, antes de que nada pueda lanzar una tarea (empresa/)
   registerActualizar({ edicion: EDICION.id })
   registerOpiniones({ edicion: EDICION.id })
   registerFallos()

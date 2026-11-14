@@ -14,6 +14,7 @@ import type { Tarea } from '../taller/taller'
 import { reciboDe, SIN_COMPROBAR, type EstadoRecibo } from '../taller/recibo'
 import type { NivelEsfuerzo } from '../esfuerzo/niveles'
 import { carpetaPermitida, esfuerzoPermitido, origenDe, puedeEmpezar, quienPidio, type PoliticaPuerta } from './politica'
+import { VetoDeOrganizacion } from '../empresa/gancho'
 
 /** Lo que el núcleo lee de una tarea: lo justo, para que un Taller falso de prueba sea corto. */
 export type VistaTarea = Pick<Tarea, 'id' | 'titulo' | 'estado' | 'carpeta' | 'inicio' | 'motorNombre' | 'modelo' | 'cambios' | 'uso' | 'permiso'>
@@ -176,7 +177,8 @@ export function crearNucleo(d: DepsNucleo) {
           return { ok: true, id, titulo: t?.titulo ?? (p.texto as string).trim().slice(0, 60),
             ...(e.recortado ? { aviso: `El esfuerzo pedido pasa del tope que puso la persona: se hará con «${e.esfuerzo}».` } : {}) }
         } catch (err) {
-          return { ok: false, codigo: 'fallo', error: err instanceof Error ? err.message : String(err) }
+          // una regla de la organización de la persona es un «no», no un fallo (empresa/gancho.ts)
+          return { ok: false, codigo: err instanceof VetoDeOrganizacion ? 'rechazada' : 'fallo', error: err instanceof Error ? err.message : String(err) }
         }
       }
       const r = cola.then(crear, crear)
