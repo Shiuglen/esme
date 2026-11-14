@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { Permiso } from '../taller/taller'
 import { tallerFalso, terminada, type TallerFalso } from '../puerta/taller-falso'
-import { botFalso, botonDeChat, deChat, vozDeChat, type BotFalso, type Llamada } from './bot-falso'
+import { botFalso, botonDeChat, botonDeGrupo, deChat, deGrupo, vozDeChat, type BotFalso, type Llamada } from './bot-falso'
 import { hora } from './ordenes'
 import { Rastro } from './rastro'
 import { crearMensajeria, type Mensajeria, type Transcriptor } from './servicio'
-import { huellaChat } from './vincular'
+import { huellaChat, huellaPersona } from './vincular'
 
 // Tokens falsos y evidentes, con la forma de uno de verdad (si no, ni se intenta). Ninguno es de un bot.
 const TOKEN = '123456:FALSO_token_de_prueba_000000000000000'
@@ -98,6 +98,7 @@ describe('vincular', () => {
     const x = await montar()
     await vincular(x)
     expect(x.m.estado().chats).toEqual([{ huella: huellaChat('telegram', '77'), nombre: 'Ana', desde: AHORA }])
+    expect(JSON.parse(readFileSync(join(x.dir, 'mensajeria.json'), 'utf8')).vinculados[0].persona).toBe(huellaPersona('telegram', '77'))
     // el mismo código ya no vale para otro chat
     x.m.codigo()
     x.bot.empujar(deChat(66, '/vincular 000000', 'Intrusa'))
@@ -150,6 +151,40 @@ describe('un chat ajeno no puede pedir ni aprobar nada', () => {
   })
 })
 
+describe('en un grupo vinculado solo manda quien lo vinculó', () => {
+  it('otra persona del grupo no puede pedir ni pulsar un botón; la que vinculó sí', async () => {
+    const x = await montar()
+    const c = x.m.codigo()
+    if (!c.ok) throw new Error(c.error)
+    x.bot.empujar(deGrupo(-1001, 501, `/vincular ${c.codigo}`))
+    await esperarTexto(x, /^Vinculado/, '-1001')
+    await x.taller.encargar({ texto: 'Lo de antes', carpeta: WEB, origen: 'persona' })
+    // la compañera escribe en el grupo: se ignora y se cuenta, sin contestar
+    const creadas = () => x.taller.hechos.filter((h) => h.startsWith('crear')).length
+    const antes = creadas()
+    x.bot.empujar(deGrupo(-1001, 502, 'Borra la carpeta entera'))
+    await x.bot.hasta(() => x.m.estado().ignorados === 1)
+    expect(creadas()).toBe(antes)
+    // quien vinculó sí pide
+    x.bot.empujar(deGrupo(-1001, 501, 'Arregla el login'))
+    await x.bot.hasta(() => creadas() === antes + 1)
+    const id = x.taller.lista().at(-1)!.id
+    x.taller.mover(id, { estado: 'esperando', permiso: PERMISO })
+    await x.bot.hasta(() => botones(ultimoA(x.bot, '-1001')).length === 2)
+    const [si] = botones(ultimoA(x.bot, '-1001'))
+    // la compañera pulsa «Permitir»: no vale, y se le dice por qué
+    x.bot.empujar(botonDeGrupo(-1001, 502, si))
+    await x.bot.hasta(() => x.bot.llamadas.some((l) => l.metodo === 'answerCallbackQuery' && l.cuerpo.text === 'Solo quien vinculó este chat puede usarlo.'))
+    expect(x.respuestas).toEqual([])
+    expect(x.m.estado().ignorados).toBe(2)
+    // quien vinculó sí
+    x.bot.empujar(botonDeGrupo(-1001, 501, si))
+    await x.bot.hasta(() => x.respuestas.length === 1)
+    expect(x.respuestas).toEqual([[id, 'si1']])
+    expect(x.rastro.leer().at(-1)).toMatchObject({ accion: 'permiso', autor: huellaPersona('telegram', '501'), chat: huellaChat('telegram', '-1001') })
+  })
+})
+
 describe('tareas desde el chat', () => {
   it('texto libre: una tarea en la última carpeta, pedida por «Telegram» con la huella del chat', async () => {
     const x = await montar()
@@ -157,7 +192,7 @@ describe('tareas desde el chat', () => {
     const id = await pedirDesde(x)
     expect(x.taller.hechos).toContain(`crear ${id} ${WEB} - puerta:tg${huellaChat('telegram', '77')}:Telegram`)
     expect(textos(x.bot, '77').at(-1)).toBe('Empiezo «Arregla el login» en web (en una copia aparte). Te aviso al acabar.')
-    expect(x.rastro.leer().at(-1)).toMatchObject({ accion: 'tarea', tarea: id, chat: huellaChat('telegram', '77'), autor: huellaChat('telegram', 'u77') })
+    expect(x.rastro.leer().at(-1)).toMatchObject({ accion: 'tarea', tarea: id, chat: huellaChat('telegram', '77'), autor: huellaPersona('telegram', '77') })
     // nunca el texto en el rastro
     expect(readFileSync(join(x.dir, 'rastro.jsonl'), 'utf8')).not.toContain('login')
   })
