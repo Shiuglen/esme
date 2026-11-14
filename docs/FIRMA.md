@@ -100,6 +100,34 @@ Después de la primera versión firmada:
 - `app/scripts/firma-mac.mjs`: comprueba, sobre un cerebro preparado, que esa regla firma todos los Mach-O y ningún
   dato. El workflow lo corre en macOS antes de empaquetar.
 - `app/src/main/empaquetado-firma.test.ts`: las pruebas de todo lo anterior, sin un Mac y sin ningún secreto.
+- `app/scripts/compilar-todo.mjs`: los tres sistemas desde una sola máquina Linux (abajo). Con
+  `nsis-sin-wine.cjs`, `firma-adhoc.cjs` y `sello-mac.mjs`; sus pruebas, en `app/src/main/compilar-sin-actions.test.ts`.
+
+## Compilar sin Actions
+
+Desde el 13-nov Actions no tiene minutos. Los tres sistemas se compilan desde **una máquina Linux** (tu PC o la nube),
+sin pagar nada:
+
+```bash
+cd app && npm ci
+cargo install apple-codesign --version 0.29.0 --locked --root build/herramientas/rcodesign   # una vez, para macOS
+node scripts/compilar-todo.mjs            # linux-x64, win-x64, mac-arm64 y mac-x64; o solo los que nombres
+```
+
+Hazlo en una copia aparte del repo (`git worktree add`), nunca en la carpeta de la Esme que usas: escribe en `out/` y
+`dist/`. Sale todo a `app/dist/`, con `dist/compilado.json` (versión, commit, Python del cerebro y el SHA-256 de cada
+instalador). Después, en tu PC, `node scripts/esme-versiones.mjs firmar` y `publicar`, como siempre.
+
+| Sistema | Qué sale | Cómo, sin su sistema |
+|---|---|---|
+| Linux | AppImage y .deb | Igual que en Actions |
+| Windows | `Esme Setup X.exe` | El desinstalador va dentro del instalador. electron-builder lo saca ejecutando el instalador en wine; `nsis-sin-wine.cjs` le hace leerlo sin ejecutar nada, el mismo código que usa en un Mac. Sin wine y sin sudo |
+| macOS | `Esme-X-arm64-mac.zip` y `Esme-X-x64-mac.zip` | electron-builder deja la .app; `firma-adhoc.cjs` la firma ad hoc con rcodesign y `sello-mac.mjs` comprueba el sello con cuentas propias (cada página de cada Mach-O y cada fichero sellado). El zip lo hace `zip -y`: el 7-Zip de electron-builder convierte en copias los enlaces de los .framework y macOS la daría por dañada. Se descomprime y se comprueba otra vez |
+
+Lo que cambia frente a Actions: en macOS no hay `.dmg` (lo hace `hdiutil`, que solo existe en un Mac); se baja el
+`.zip`, que es lo mismo que usa el actualizador. Y el Python del cerebro está fijado en
+`app/scripts/preparar-cerebro.mjs`, con la huella de cada sistema en el repo: la misma versión de Esme lleva siempre
+el mismo Python, y no hace falta la API de GitHub.
 
 ## Lo que no está comprobado
 
@@ -107,6 +135,7 @@ La firma de verdad de Windows y de macOS no se ha ejecutado nunca: no hay certif
 opciones que salen son las que electron-builder 26 acepta, que sin secretos todo compila como antes y que la regla
 del cerebro es exacta. La primera compilación con secretos hay que mirarla entera.
 
-Y hoy Actions no tiene minutos: Windows y macOS solo se compilan allí, así que hasta que se arregle el cobro de
-GitHub no sale ninguna versión nueva de esos dos sistemas. Linux se compila en cualquier Linux con
-`npm run version:linux`.
+De lo compilado sin Actions (14-nov), comprobado: el instalador de Windows se instala en silencio en wine (los
+ficheros son los compilados) y su desinstalador lo borra todo; el sello de las dos apps de macOS cuadra antes y después
+de descomprimir. Sin comprobar: abrir Esme en un Windows y en un Mac de verdad. En wine hay que quitar su
+`powershell.exe` de mentira, que dice «sí» a todo y hace creer al instalador que Esme está abierta.
