@@ -41,6 +41,8 @@ describe('el proveedor junto a la caja', () => {
     expect(o.map((x) => x.id)).toEqual([AUTOMATICO, 'claude-code', 'gemini', 'esme'])
     // cada uno sabe de qué proveedor es, para llevar su icono; «Automático» no es de nadie
     expect(o.map((x) => x.proveedor)).toEqual([undefined, 'claude', 'gemini', 'claves'])
+    // y con qué forma de pago, para decir con cuántas de tus tareas acierta (v1/aciertos-caja.ts)
+    expect(o.map((x) => x.forma)).toEqual([undefined, 'suscripcion', 'cuenta', 'clave'])
   })
   it('sin proveedores, solo «Automático»: la caja sigue funcionando y el Taller dice qué falta', () => {
     expect(opcionesProveedor([]).map((x) => x.id)).toEqual([AUTOMATICO])

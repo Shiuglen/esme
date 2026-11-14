@@ -14,6 +14,18 @@ const plan = (o: Partial<PlanVuelo> = {}, quien: Partial<PlanVuelo['quien']> = {
   peso: null, comprobacion: { como: 'pruebas', orden: 'npm test', carpeta: null, frase: '' }, precision: null, frase: '', ...o,
 } as PlanVuelo)
 
+describe('el plan dice con cuántas de tus tareas acierta quien lo hará', () => {
+  it('con tareas de sobra, cuántas de cada 10 salieron bien, para pintarlo, y las cuentas exactas', () => {
+    const [quien] = celdasDePlan(plan({}, { aciertos: { tareas: 23, bien: 20 } })).celdas
+    expect(quien).toMatchObject({ titulo: 'Quién', nota: 'si su prueba falla, sube a Sonnet', aciertos: { deCada10: 9, dicho: '20 de 23 bien', etiqueta: '20 de 23 de tus tareas salieron bien' } })
+  })
+  it('con pocas no se pinta: sería suerte', () => {
+    expect(celdasDePlan(plan({}, { aciertos: { tareas: 4, bien: 4 } })).celdas[0]).not.toHaveProperty('aciertos')
+    expect(celdasDePlan(plan({}, { aciertos: null })).celdas[0]).not.toHaveProperty('aciertos')
+    expect(celdasDePlan(plan()).celdas[0]).not.toHaveProperty('aciertos')
+  })
+})
+
 describe('el plan en vivo, en cuatro casillas', () => {
   it('quién (y a qué sube si falla), cuánto tarda, cuánto cuesta y cómo se comprueba', () => {
     expect(celdasDePlan(plan()).celdas).toEqual([

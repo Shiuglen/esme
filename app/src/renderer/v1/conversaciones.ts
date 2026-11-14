@@ -6,7 +6,7 @@
 // a la caja (proveedores y suscripciones, nunca programas: main/motores/proveedor-persona.ts). Cómo se listan en el
 // lateral, por lo que piden de ti: casa/barra.ts.
 import type { TareaTaller } from '../lib/bridge'
-import { elegibles, etiqueta } from '../../main/motores/proveedor-persona'
+import { elegibles, etiqueta, type Forma } from '../../main/motores/proveedor-persona'
 
 /** Lo que empezaste tú. Las piezas internas de una arena, un parlamento o el consejo no son conversaciones. */
 export const esConversacion = (t: Pick<TareaTaller, 'arena' | 'rol' | 'etiquetas'>): boolean =>
@@ -23,13 +23,14 @@ export function saludo(d: Date): string {
 /** «Automático»: el Taller elige (tu suscripción primero; si se acaba la cuota, sigue otro proveedor con el relevo). */
 export const AUTOMATICO = 'auto'
 /** `proveedor` y `nombre`: de quién es, para su icono (casa/TusIAs.tsx); «Automático» no es de nadie. */
-export type OpcionProveedor = { id: string; etiqueta: string; detalle?: string; proveedor?: string; nombre?: string }
+/** `forma`: cómo lo pagas, para decir con cuántas de tus tareas acierta (v1/aciertos-caja.ts). */
+export type OpcionProveedor = { id: string; etiqueta: string; detalle?: string; proveedor?: string; nombre?: string; forma?: Forma }
 
 /** Lo que se puede elegir junto a la caja: «Automático» y cada proveedor que tienes, con el motor que Esme lanza por él. */
 export function opcionesProveedor(motores: readonly { id: string; nombre?: string; instalado: boolean }[]): OpcionProveedor[] {
   return [
     { id: AUTOMATICO, etiqueta: 'Automático', detalle: 'Tu suscripción primero; si se acaba, sigue otro proveedor sin perder el trabajo.' },
-    ...elegibles(motores).map((e) => ({ id: e.motor, etiqueta: etiqueta(e), proveedor: e.id, nombre: e.nombre })),
+    ...elegibles(motores).map((e) => ({ id: e.motor, etiqueta: etiqueta(e), proveedor: e.id, nombre: e.nombre, forma: e.forma })),
   ]
 }
 
