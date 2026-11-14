@@ -23,7 +23,7 @@ export const CRIBA = 6          // las vistas con que se criba antes de correr l
 export const MAX_INTENTOS = 2   // las veces que se intenta una tarea que la máquina no pudo correr, antes de dejarla…
 export const OLVIDO_MS = 7 * 24 * 3_600_000   // …hasta que pasa una semana: lo roto pudo arreglarse
 export const MAX_FALLOS = 3     // tantas corridas seguidas sin poder correr, y la noche para: algo está roto
-export const CALIBRAR = 2 * CRIBA   // las tareas que la que manda corre sin aprobar ninguna antes de decir que con esa IA no hay vara
+export const CALIBRAR = 2 * CRIBA   // las tareas que la que manda corre en una noche sin aprobar ninguna antes de decir que con esa IA no hay vara
 
 export type Propuesta = { cambios: Record<string, unknown>; huella: string; frase: string }
 export type Dependencias = {
@@ -130,14 +130,18 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
     return fallos >= MAX_FALLOS ? aMedias('fallos', `Paré esta noche: ${MAX_FALLOS} tareas seguidas no pudieron correr (${c.error}).`) : null
   }
   // Antes de retar: la que manda tiene que aprobar alguna tarea con esta IA (las corre en el orden de la retadora, así
-  // que no se gasta ninguna de más). Si no aprueba ninguna, no hay con qué medir y la retadora espera a otra IA.
+  // que no se gasta ninguna de más). Si no aprueba ninguna, no hay con qué medir y la retadora espera. Cada noche se
+  // miden hasta CALIBRAR tareas más, hasta que una pase o no quede ninguna: «0 de 12» puede ser mala suerte con una IA
+  // floja; «0 de 30» ya no.
   const medidas = () => deLaIa(campeona).filter((c) => !c.error)
   const comprueba = () => medidas().some((c) => c.pasa)
+  let calibradas = 0
   for (const t of orden) {
-    if (comprueba() || medidas().length >= CALIBRAR) break
+    if (comprueba() || calibradas >= CALIBRAR) break
     if (hecha(campeona, t)) continue
     const paro = await una('campeona', t)
     if (paro) return paro
+    calibradas++
   }
   if (!comprueba()) {
     const n = medidas().length
