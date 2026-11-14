@@ -8,7 +8,8 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { abrirSesionACP, type EventoMotor, type OpcionConfig } from '../motores/sesion-acp'
 import { ClienteCerebro } from '../mente/cliente'
-import { bloqueEquipo, bloqueHerencia, heredar, heredarEquipo, type Mente } from './herencia'
+import { bloqueEquipo, bloqueHerencia, eventoHerencia, heredar, heredarEquipo, type Mente } from './herencia'
+import { fichaEpisodio } from './episodio'
 import { CIERRE_APRENDIZAJE, fuenteDeTarea, leccionDe, quitarAprendizaje } from './aprendizaje'
 import { leeCurva } from './curva-io'
 import type { Curva } from './curva'
@@ -1342,13 +1343,40 @@ export class Taller {
     if (!d) return
     r.tarea.decisiones = [...(r.tarea.decisiones ?? []), d].slice(-MAX_DECISIONES)
     if (alLibro && !ACTIVAS.includes(r.tarea.estado)) this.escribirResultado(r.tarea)
+    this.contarEpisodio(r.tarea)
+  }
+
+  /** Le cuenta a la mente cómo va quedando esta tarea (episodio.ts): lo que decidiste y lo que le corregiste, para que la
+   *  siguiente tarea parecida empiece sabiéndolo. En cola: dos decisiones seguidas llegan en su orden, y lo que ya se le
+   *  contó tal cual no se repite. Sin mente no se cuenta ahora, pero no se pierde: sale de las decisiones, que la tarea
+   *  lleva encima (episodiosDeAntes); si la mente no contesta, se vuelve a intentar con la siguiente decisión. */
+  private contarEpisodio(t: Tarea): void {
+    const mente = this.mente()
+    const ficha = mente ? fichaEpisodio(t) : null
+    if (!mente || !ficha) return
+    const dicho = JSON.stringify(ficha)
+    if (this.episodiosContados.get(t.id) === dicho) return
+    this.episodiosContados.set(t.id, dicho)
+    this.colaEpisodios = this.colaEpisodios.then(() => new ClienteCerebro(mente).episodio(ficha)).then(() => undefined,
+      () => { if (this.episodiosContados.get(t.id) === dicho) this.episodiosContados.delete(t.id) })
+  }
+  private colaEpisodios: Promise<void> = Promise.resolve()
+  private episodiosContados = new Map<string, string>()
+  private episodiosAlDia = false
+
+  /** Una vez por arranque, cuando la mente contesta: las tareas que ya tenían decisiones (de antes de que la mente las
+   *  recordara, o de un rato en que no estaba). La mente no duplica: de cada tarea guarda su último desenlace. */
+  private episodiosDeAntes(): void {
+    if (this.episodiosAlDia) return
+    this.episodiosAlDia = true
+    for (const t of this.lista()) this.contarEpisodio(t)
   }
 
   /** Lo que la mente sabe del encargo, en la medida que pide su nivel de esfuerzo (esfuerzo/niveles.ts): Rápido pide
    *  menos, A fondo y Máximo más, y una memoria de 0 no pide nada. Sin nivel, lo de siempre. */
   private heredarCon(r: Registro, consulta: string) {
     const presupuesto = presupuestoMemoria(memoriaDeConfig(r.config, this.genomaActivo()))
-    return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, { ...(presupuesto ? { presupuesto } : {}), carpeta: r.tarea.carpeta })
+    return presupuesto === null ? Promise.resolve(null) : heredar(this.mente(), consulta, { ...(presupuesto ? { presupuesto } : {}), carpeta: r.tarea.carpeta, tarea: r.tarea.id })
   }
 
   /** Varios futuros (futuros.ts): el mismo encargo a varias IAs a la vez, cada una en su copia y con la arena
@@ -1499,6 +1527,7 @@ export class Taller {
       const tareas = this.lista().map((t) => ({ id: t.id, motor: t.motor, modelo: t.modelo, estado: t.estado, error: t.error, encargo: t.titulo }))
       // por la puerta: el token y el reloj son de la puerta, no de aquí
       await new ClienteCerebro(mente).equipo({ veredictos: await this.veredictos(), tareas })
+      this.episodiosDeAntes()   // la mente está: que sepa también cómo acabaron las tareas que ya tenías
     } catch { /* la mente no está o no contesta: la tarea sigue igual */ }
   }
 
@@ -1665,7 +1694,7 @@ export class Taller {
       if (!yaHablo) {
         const h = await this.heredarCon(r, texto)
         if (h) {
-          this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
+          this.registrar(r, eventoHerencia(h))
           mensaje = bloqueHerencia(h) + texto
         }
         // Y lo que la mente aprendió del equipo: qué motor acierta contigo y qué se rompe siempre.
@@ -1676,7 +1705,7 @@ export class Taller {
       } else if (reanudacion) {
         // la memoria del encargo también se perdió con la conversación: se vuelve a heredar, como en el primer turno
         const h = await this.heredarCon(r, t.texto)
-        if (h) this.registrar(r, { tipo: 'herencia', tokens: h.tokens, recuerdos: h.ids.length, ...(h.primero ? { primero: h.primero } : {}) })
+        if (h) this.registrar(r, eventoHerencia(h))
         mensaje = bloqueHerencia(h) + (adondeSeLleva(t.copia) ? notaCopia(genoma) : '') + reanudacion + texto
       }
       r.conContexto = !yaHablo || !!reanudacion

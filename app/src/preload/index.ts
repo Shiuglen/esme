@@ -35,6 +35,9 @@ contextBridge.exposeInMainWorld('daimon', {
     hechoHistoria: (n: number) => ipcRenderer.invoke('mente:hechos:historia', n),
     hechosEn: (cuando: string, o?: unknown) => ipcRenderer.invoke('mente:hechos:en', cuando, o),
     hechoMover: (n: number, accion: string) => ipcRenderer.invoke('mente:hechos:mover', n, accion),
+    // Los episodios (daimon/episodios.py): cómo acabó cada tarea, y las parecidas a lo que vas a pedir.
+    episodios: (o?: unknown) => ipcRenderer.invoke('mente:episodios', o),
+    parecidas: (texto: string, o?: unknown) => ipcRenderer.invoke('mente:episodios:parecidas', texto, o),
     feedback: (ids: string[], useful: boolean, query: string) => ipcRenderer.invoke('mente:feedback', ids, useful, query),
     olvidar: (id: string) => ipcRenderer.invoke('mente:olvidar', id),
     ingerir: (paths: string[]) => ipcRenderer.invoke('mente:ingerir', paths),

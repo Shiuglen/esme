@@ -9,7 +9,7 @@ import type { EstadoPlan } from '../../main/licencia/licencia'
 import type { EstadoEquipo } from '../../main/equipo/equipo'
 import type { ApiFaro } from './faro'
 import type { ResultadoEnvio, VistaFallos } from '../../main/fallos/servicio'
-import type { AccionHecho, DondeHechos, EncargoFuera, Escrito, Hecho, Hechos, Historial, Nucleo, Tablero } from '../../main/mente/cliente'
+import type { AccionHecho, DondeHechos, EncargoFuera, Episodio, Episodios, Escrito, Hecho, Hechos, Historial, Nucleo, Parecidas, Tablero } from '../../main/mente/cliente'
 export type { AccionHecho, DondeHechos, Escrito, Hecho, Hechos, Nucleo } from '../../main/mente/cliente'
 export type ResultadoEquipo<T> = { ok: true; dato: T } | { ok: false; error: string }
 const SOLO_ESCRITORIO_EQUIPO = { ok: false as const, error: 'Solo en la app de escritorio.' }
@@ -186,7 +186,7 @@ type ElectronApi = ApiFaro & {
     rumbo(): Promise<ResultadoMente<Rumbo>>
     rumboMover(accion: string, datos?: unknown): Promise<ResultadoMente<Rumbo>>
     recuerdos(q: string, limit: number): Promise<ResultadoMente<Memoria[]>>
-    recordar(query: string, o: unknown): Promise<ResultadoMente<{ context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo }>>
+    recordar(query: string, o: unknown): Promise<ResultadoMente<{ context: string; tokens: number; ids: string[]; abstained: boolean; nucleo?: Nucleo; parecidas?: Parecidas }>>
     /** Con `tema` (su casilla) y `carpeta` (su proyecto) lo escrito es un hecho: `hecho` dice si sustituyó a otro. */
     escribir(texto: string, kind: string, o?: { tema?: string; carpeta?: string | null }): Promise<ResultadoMente<Escrito>>
     /** Lo que vale hoy: de ti y del proyecto de esa carpeta (o de todo), lo que está por aclarar y el núcleo que recibe una IA. */
@@ -197,6 +197,10 @@ type ElectronApi = ApiFaro & {
     hechosEn(cuando: string, o?: DondeHechos): Promise<ResultadoMente<Hecho[]>>
     /** «elegir»: esto es lo que vale (aclara un choque o vuelve a un hecho de la historia). «fijar» / «soltar»: siempre presente o no. */
     hechoMover(n: number, accion: AccionHecho): Promise<ResultadoMente<{ estado: string; hecho: number; retirados?: number[] }>>
+    /** Las tareas que tu mente recuerda (las últimas primero) y cómo le fue a cada IA contigo; con carpeta, las de ese proyecto. */
+    episodios(o?: { carpeta?: string | null; limite?: number }): Promise<ResultadoMente<Episodios>>
+    /** Las tareas de antes que se parecen a lo que vas a pedir: cómo acabaron y lo que les corregiste. */
+    parecidas(texto: string, o?: { carpeta?: string | null; tarea?: string }): Promise<ResultadoMente<Episodio[]>>
     feedback(ids: string[], useful: boolean, query: string): Promise<ResultadoMente<{ result: string }>>
     olvidar(id: string): Promise<ResultadoMente<{ forgotten: string[]; vuelven?: number[] }>>
     ingerir(paths: string[]): Promise<ResultadoMente<{ added: number; memories: number }>>
@@ -432,6 +436,9 @@ export const bridge = {
     hechoHistoria: async (n: number) => dato(isElectron() ? window.daimon!.mente.hechoHistoria(n) : datoWeb((c) => c.historiaDeHecho(n))),
     hechosEn: async (cuando: string, o?: DondeHechos) => dato(isElectron() ? window.daimon!.mente.hechosEn(cuando, o) : datoWeb((c) => c.hechosEn(cuando, o ?? {}))),
     hechoMover: async (n: number, accion: AccionHecho) => dato(isElectron() ? window.daimon!.mente.hechoMover(n, accion) : datoWeb((c) => c.moverHecho(n, accion))),
+    // Los episodios: cómo acabó cada tarea (lo que decidiste y corregiste), y las parecidas a lo que vas a pedir.
+    episodios: async (o?: { carpeta?: string | null; limite?: number }) => dato(isElectron() ? window.daimon!.mente.episodios(o) : datoWeb((c) => c.episodios(o ?? {}))),
+    parecidas: async (texto: string, o?: { carpeta?: string | null; tarea?: string }) => dato(isElectron() ? window.daimon!.mente.parecidas(texto, o) : datoWeb((c) => c.parecidas(texto, o ?? {}))),
     feedback: async (ids: string[], useful: boolean, query: string) => dato(isElectron() ? window.daimon!.mente.feedback(ids, useful, query) : datoWeb((c) => c.feedback(ids, useful, query))),
     olvidar: async (id: string) => dato(isElectron() ? window.daimon!.mente.olvidar(id) : datoWeb((c) => c.olvidar(id))),
     ingerir: async (paths: string[]) => dato(isElectron() ? window.daimon!.mente.ingerir(paths) : datoWeb((c) => c.ingerir(paths))),
