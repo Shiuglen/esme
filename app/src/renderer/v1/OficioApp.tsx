@@ -38,7 +38,7 @@ import { BarraDeLaCasa } from '../casa/BarraDeLaCasa'
 import { TusIAs } from '../casa/TusIAs'
 import { decisionesDe, type Accion, type Decision, type IAPosible } from '../casa/decisiones'
 import { VistaFuturos } from '../casa/VistaFuturos'
-import type { Futuros, Hechos } from '../lib/bridge'
+import type { Episodio, Futuros, Hechos } from '../lib/bridge'
 import { conLaMemoria, decisionesDeMemoria, esDeMemoria } from '../casa/decision-memoria'
 import { conoceAEsme, fraseDe, gestoDe, recienTerminadas, type Gesto } from './gestos-esme'
 import { fondoDeLaMuesca, lineaDeLaMuesca, mismoFondo, porDecidir, type FondoMuesca } from './muesca'
@@ -117,6 +117,8 @@ export type PropsOficio = {
   /** Lo que choca en tu memoria (los hechos con su «por aclarar»), para decidirlo en Inicio, y cómo decidirlo: quedarte
    *  con un hecho o decir que valen los dos. Devuelve el motivo si no se pudo. Sin memoria, null. */
   memoria?: Hechos | null
+  /** Las tareas de antes parecidas a lo que escribes en la caja, para recordarte lo que enseñaron. Sin mente, nada. */
+  parecidas?(texto: string): Promise<Episodio[]>
   onMoverHecho?(n: number, accion: 'elegir' | 'ambos'): Promise<string | null>
   onQuedarseCon?(arena: string, id: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** Aplicar y deshacer, abrir la carpeta o guardarla como proyecto, desde la conversación. Sin ellas, se decide en el Taller. */
@@ -320,7 +322,7 @@ export function OficioApp(p: PropsOficio) {
             ? <Conversar motores={p.motores} {...(p.carpeta ? { carpeta: p.carpeta } : {})} ahora={ahora} bandeja={asuntos.filter((a) => a.estado === 'te-necesita')} tareas={p.tareas}
                 decisiones={decisiones} onDecidir={decidir} onFuturos={verFuturos}
                 mientras={vuelta && <MientrasNoEstabas v={vuelta} ahora={ahora} onAbrir={(id) => { tocada.current = true; abrir(id) }} onEntendido={entendido} {...(p.pelicula ? { pelicula: p.pelicula } : {})} />}
-                {...(p.planear ? { planear: p.planear } : {})} {...(p.onProgramar ? { onProgramar: p.onProgramar } : {})} {...(dondeProgramado ? { dondeProgramado } : {})}
+                {...(p.planear ? { planear: p.planear } : {})} {...(p.parecidas ? { parecidas: p.parecidas } : {})} {...(p.onProgramar ? { onProgramar: p.onProgramar } : {})} {...(dondeProgramado ? { dondeProgramado } : {})}
                 onEmpezar={p.onEmpezar ?? ((texto) => p.onEncargar(texto))} onAbrir={(id) => { tocada.current = true; abrir(id) }}
                 avisos={p.avisos?.((v) => { const s = secciones.find((x) => x.vista === v); return s ? () => setSeccion(s.id) : null })} />
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}

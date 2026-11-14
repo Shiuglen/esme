@@ -413,6 +413,8 @@ export function App() {
   }, [carpetaTrabajo])
   // Con Auto, primero lo que costaría cada esfuerzo y cuál elige (bridge.esfuerzo.planes, una vez por texto), y el plan con ese.
   const precios = useRef<{ clave: string; p: Promise<PreciosDeNiveles | null> } | null>(null)
+  // lo que enseñaron las tareas parecidas a lo que escribes (v1/ultima-vez.ts); sin mente, la caja no dice nada
+  const parecidasCaja = useCallback((texto: string) => bridge.mente.parecidas(texto, { carpeta: carpetaTrabajo }).catch(() => []), [carpetaTrabajo])
   const planearCaja = useCallback(async ({ texto, motor, esfuerzo }: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null> => {
     const clave = `${carpetaTrabajo ?? ''}\n${motor ?? ''}\n${texto}`
     if (precios.current?.clave !== clave) {
@@ -523,7 +525,7 @@ export function App() {
           acciones={accionesConversacion}
           onSeguirCon={async (id, motor) => { const r = await bridge.taller.relevarA(id, motor); return r.ok ? { ok: true, id: r.tarea.id } : r }}
           onRetomar={(id) => bridge.taller.retomar(id)} onDejarCorte={(id) => bridge.taller.dejarCorte(id)}
-          memoria={porAclarar.hechos} onMoverHecho={porAclarar.mover}
+          memoria={porAclarar.hechos} onMoverHecho={porAclarar.mover} {...(estadoMente === 'viva' ? { parecidas: parecidasCaja } : {})}
           onFuturosEstado={(arena) => bridge.taller.futurosEstado(arena)}
           onQuedarseCon={async (arena, id) => { const r = await bridge.taller.quedarseCon(arena, id); if (r.ok) toast.success(r.aplicada ? `Aplicada a tu carpeta (${r.ficheros} ${r.ficheros === 1 ? 'fichero' : 'ficheros'}); ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.` : `Te quedaste con esta; ${r.descartadas === 1 ? 'la otra se descartó' : `las otras ${r.descartadas} se descartaron`}.`); return r.ok ? { ok: true } : r }}
           avisos={avisosProyectos.length ? (irA) => { const ir = irA('esme.proyectos'); return <AvisosProyectos avisos={avisosProyectos} api={apiProyectos} yaEnHoy={yaEnHoy}
