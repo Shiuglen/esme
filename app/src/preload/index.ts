@@ -84,6 +84,12 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('investigar:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('investigar:ajustar', c),
     onProgreso: (fn: (p: unknown) => void) => on('investigar:progreso', (p) => fn(p)), onFin: (fn: (e: unknown) => void) => on('investigar:fin', (e) => fn(e)),
   },
+  // Revisión con prueba (src/main/revision): pruebas en base y cabeza, una IA de otro laboratorio, líneas reales
+  revision: {
+    empezar: (e: unknown, o?: unknown) => ipcRenderer.invoke('revision:empezar', e, o), estado: (id: string) => ipcRenderer.invoke('revision:estado', id),
+    lista: () => ipcRenderer.invoke('revision:lista'), publicar: (id: string) => ipcRenderer.invoke('revision:publicar', id),
+    onProgreso: (fn: (p: unknown) => void) => on('revision:progreso', (p) => fn(p)),
+  },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
     estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
