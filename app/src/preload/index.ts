@@ -35,6 +35,9 @@ contextBridge.exposeInMainWorld('daimon', {
     hechoHistoria: (n: number) => ipcRenderer.invoke('mente:hechos:historia', n),
     hechosEn: (cuando: string, o?: unknown) => ipcRenderer.invoke('mente:hechos:en', cuando, o),
     hechoMover: (n: number, accion: string) => ipcRenderer.invoke('mente:hechos:mover', n, accion),
+    // Los episodios (daimon/episodios.py): cómo acabó cada tarea, y las parecidas a lo que vas a pedir.
+    episodios: (o?: unknown) => ipcRenderer.invoke('mente:episodios', o),
+    parecidas: (texto: string, o?: unknown) => ipcRenderer.invoke('mente:episodios:parecidas', texto, o),
     feedback: (ids: string[], useful: boolean, query: string) => ipcRenderer.invoke('mente:feedback', ids, useful, query),
     olvidar: (id: string) => ipcRenderer.invoke('mente:olvidar', id),
     ingerir: (paths: string[]) => ipcRenderer.invoke('mente:ingerir', paths),
@@ -75,6 +78,12 @@ contextBridge.exposeInMainWorld('daimon', {
   fondo: {
     estado: () => ipcRenderer.invoke('fondo:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('fondo:ajustar', c),
     onCambio: (fn: (e: unknown) => void) => on('fondo:estado', (e) => fn(e)),
+  },
+  // Mejorarse de noche (src/main/taller-nocturno): prueba un cambio en sí misma con una IA gratis o local y lo deshaces
+  noche: {
+    estado: () => ipcRenderer.invoke('noche:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('noche:ajustar', c),
+    deshacer: () => ipcRenderer.invoke('noche:deshacer'), ahora: () => ipcRenderer.invoke('noche:ahora'), parar: () => ipcRenderer.invoke('noche:parar'),
+    onCambio: (fn: (e: unknown) => void) => on('noche:estado', (e) => fn(e)), onAviso: (fn: (a: unknown) => void) => on('noche:aviso', (a) => fn(a)),
   },
   // Investigar comprobado (src/main/investigar): cada cita, buscada letra a letra en su fuente; se puede volver a mirar
   investigar: {
