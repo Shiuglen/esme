@@ -97,6 +97,13 @@ contextBridge.exposeInMainWorld('daimon', {
     preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
     onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
   },
+  // Documentos, hojas y diapositivas (src/main/documentos): cada entrega vuelta a abrir y con su recibo
+  documentos: {
+    crear: (p: unknown) => ipcRenderer.invoke('documentos:crear', p), leer: (ruta: string) => ipcRenderer.invoke('documentos:leer', ruta),
+    comprobar: (ruta: string, esperado?: unknown) => ipcRenderer.invoke('documentos:comprobar', ruta, esperado),
+    libreoffice: () => ipcRenderer.invoke('documentos:libreoffice'),
+    preferencias: () => ipcRenderer.invoke('documentos:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('documentos:ajustar', c),
+  },
   // La puerta de fuera (src/main/puerta): otras IAs piden «hazlo comprobado» por MCP o A2A; aquí se enciende y se dan llaves
   puerta: {
     estado: () => ipcRenderer.invoke('puerta:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('puerta:ajustar', c),
