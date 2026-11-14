@@ -1,18 +1,15 @@
 // window.daimon.mensajeria: conectar tu bot de Telegram (el token, al llavero), vincular tus chats con un código, decidir
 // qué avisos salen (y por ntfy) y probarlo. Aquí solo se le dan las manos de Electron: el Taller de verdad, el llavero, el
-// oído de un proveedor que tengas (para las notas de voz), el registro de empresa y dónde guardar.
-import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import { createOpenAI } from '@ai-sdk/openai'
+// oído de la voz (para las notas de voz), el registro de empresa y dónde guardar.
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { hechoDeFuera } from '../empresa/gancho'
-import { enchufe } from '../enchufe/instancia'
 import type { AvisoFondo } from '../fondo/avisos'
 import { encargarDesdeChat, oirTaller, tallerParaProyectos } from '../ipc-taller'
 import { keys } from '../keys'
-import { elegirOido, LOCAL, matriz } from '../medios/matriz'
-import { oirConModelo } from '../medios/voz'
+import { transcribirNota } from '../voz/ipc'
+import { transcriptorDeVoz } from './oido'
 import { Rastro } from './rastro'
 import { crearMensajeria, type Mensajeria, type TallerMensajeria, type Transcriptor } from './servicio'
 
@@ -33,21 +30,9 @@ function tallerDeVerdad(): TallerMensajeria {
   }
 }
 
-/** El oído para las notas de voz: el más barato de tus proveedores con transcripción (OpenAI o Google). El de la memoria
- *  no vale aquí: solo lee WAV y Telegram manda OGG. Sin ninguno, null (y el chat lo dice). */
-function transcriptor(): Transcriptor | null {
-  const conectados = enchufe().vista().filter((v) => v.conectada && (v.id === 'openai' || v.id === 'google')).map((v) => v.id)
-  const elegido = elegirOido({ proveedor: '' }, matriz(conectados).transcripcion.filter((x) => x.proveedor !== LOCAL))
-  if (!elegido) return null
-  return async (audio) => {
-    const r = enchufe().resolver(elegido.modelo.proveedor)
-    if (!r.ok) throw new Error(r.error)
-    const c = r.conexion
-    const modelo = c.dialecto === 'openai' ? createOpenAI({ baseURL: c.baseURL, apiKey: c.apiKey }).transcription(elegido.modelo.modelo)
-      : createGoogleGenerativeAI({ baseURL: c.baseURL, apiKey: c.apiKey }).transcription(elegido.modelo.modelo)
-    return { texto: (await oirConModelo(modelo)(audio, {})).texto }
-  }
-}
+/** El oído de las notas de voz es el de la voz (`voz/`): tu modo (en «local» la nota no sale de tu ordenador), tus medidas y la
+ *  regla de empresa. Telegram manda OGG: con ffmpeg lo oye también el oído local; sin él, otro (y en «local», se dice). */
+const transcriptor = (): Transcriptor => transcriptorDeVoz((audio) => transcribirNota(audio))
 
 export function registerMensajeria(): void {
   const datos = app.getPath('userData')
