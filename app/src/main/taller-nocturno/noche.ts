@@ -108,7 +108,13 @@ export async function unaNoche(d: Dependencias): Promise<Informe> {
   const aMedias = (pausa: Pausa, frase: string): Informe => ({ resultado: 'a-medias', pausa, variante: reta!.id, corridas, pendientes: pendientes(), frase })
   const cambio = minuscula(reta.frase)
   let corridas = 0, fallos = 0
-  const hastaAqui = (pausa: Pausa) => aMedias(pausa, `Esta noche probé en ${tareasDe(reta!, d.ia)} de tus tareas un cambio (${cambio}); sigo la próxima.`)
+  // lo que se dice depende de dónde se quedó: probando el cambio, midiendo antes cómo trabaja la que manda, o sin empezar
+  const hastaAqui = (pausa: Pausa) => {
+    const n = tareasDe(reta!, d.ia)
+    return aMedias(pausa, n ? `Esta noche probé en ${n} de tus tareas un cambio (${cambio}); sigo la próxima.`
+      : corridas ? `Esta noche medí en ${corridas} de tus tareas cómo trabajo ahora, antes de probar un cambio (${cambio}); sigo la próxima.`
+        : `Esta noche no llegué a empezar a probar un cambio (${cambio}); sigo la próxima.`)
+  }
   /** Corre una tarea con una de las dos y lo guarda. Devuelve el informe si la noche tiene que parar ahí. */
   const una = async (quien: 'campeona' | 'reta', t: TareaBanco): Promise<Informe | null> => {
     if (corridas >= d.tope.corridas) return hastaAqui('tope')

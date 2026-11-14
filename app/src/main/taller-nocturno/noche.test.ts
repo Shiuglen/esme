@@ -121,6 +121,12 @@ describe('unaNoche', () => {
     const m = montar(() => ({}), { parar: () => ++n > 3 })
     expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', pausa: 'parada', corridas: 3 })
   })
+  it('lo que dice al parar depende de dónde se quedó: midiendo a la que manda, o sin empezar', async () => {
+    const midiendo = montar(() => ({ pasa: false }), { tope: { corridas: 3 } })
+    expect((await unaNoche(midiendo.d)).frase).toBe('Esta noche medí en 3 de tus tareas cómo trabajo ahora, antes de probar un cambio (empieza por Haiku más a menudo); sigo la próxima.')
+    const nada = montar(() => ({}), { parar: () => true })
+    expect(await unaNoche(nada.d)).toMatchObject({ pausa: 'parada', corridas: 0, frase: 'Esta noche no llegué a empezar a probar un cambio (empieza por Haiku más a menudo); sigo la próxima.' })
+  })
   it('si el tope y la persona llegan a la vez, manda el tope: esa noche ya no da más', async () => {
     const m = montar(() => ({}), { tope: { corridas: 2 }, parar: () => m.corridas.length >= 2 })
     expect(await unaNoche(m.d)).toMatchObject({ resultado: 'a-medias', pausa: 'tope', corridas: 2 })
