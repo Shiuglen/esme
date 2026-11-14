@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { esNo, esSi, normalizar, ordenHablada, pareceTarea } from './ordenes'
+import { esNo, esSi, normalizar, objetivoDe, ordenHablada, pareceTarea, type TareaVista } from './ordenes'
 
 describe('las órdenes habladas', () => {
   it('se reconocen enteras, con acentos, signos y algo de cortesía alrededor', () => {
@@ -51,5 +51,22 @@ describe('¿parece una tarea?', () => {
     expect(pareceTarea('¿Revisaste el informe de ayer por la tarde?')).toBe(false)
     expect(pareceTarea('Arregla eso')).toBe(false)
     expect(pareceTarea('Cuéntame un chiste sobre programadores y gatos')).toBe(false)
+  })
+})
+
+describe('a qué tarea se refiere la orden', () => {
+  const t = (id: string, c: Partial<TareaVista>): TareaVista => ({ id, titulo: `Tarea ${id}`, estado: 'lista', inicio: 0, cambios: null, ...c })
+  const lista = [
+    t('a', { estado: 'lista', inicio: 1, cambios: { ficheros: 2 } }),
+    t('b', { estado: 'lista', inicio: 3, cambios: { ficheros: 0 } }),   // sin cambios: nada que aplicar
+    t('c', { estado: 'lista', inicio: 2, cambios: { ficheros: 1 }, aplicada: { modo: 'carpeta', cuando: 10 } }),
+    t('d', { estado: 'trabajando', inicio: 5 }),
+    t('e', { estado: 'lista', inicio: 4, cambios: { ficheros: 1 }, aplicada: { modo: 'rama', cuando: 20 } }),   // en una rama: no se deshace así
+  ]
+  it('aplicar: la última acabada con cambios sin aplicar; deshacer: la última aplicada en tu carpeta; parar: la que trabaja', () => {
+    expect(objetivoDe(lista, 'aplicar')).toEqual({ id: 'a', titulo: 'Tarea a' })
+    expect(objetivoDe(lista, 'deshacer')).toEqual({ id: 'c', titulo: 'Tarea c' })
+    expect(objetivoDe(lista, 'parar')).toEqual({ id: 'd', titulo: 'Tarea d' })
+    expect(objetivoDe([], 'aplicar')).toBeNull()
   })
 })

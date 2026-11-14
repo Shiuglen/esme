@@ -92,6 +92,7 @@ import type { EstadoUso as EstadoUsoMain, ProveedorResumen as ProveedorResumenMa
 import type { ApiInvestigar } from '../../main/investigar/tipos'
 import type { ApiRevision } from '../../main/revision/tipos'
 import type { ApiMedios } from '../../main/medios/tipos'
+import type { ApiVoz } from '../../main/voz/tipos'
 import type { DocumentosApi } from '../../main/documentos/tipos'
 import type { ApiNavegador } from '../../main/navegador/tipos'
 import type { PuenteEmpresa } from '../../main/empresa/tipos'
@@ -247,6 +248,8 @@ type ElectronApi = ApiFaro & {
   investigar: ApiInvestigar
   revision: ApiRevision
   medios: ApiMedios
+  /** Hablar con Esme: con tu proveedor o en local, medido turno a turno (src/main/voz). */
+  voz: ApiVoz
   /** Documentos, hojas y diapositivas con su recibo (src/main/documentos). */
   documentos: DocumentosApi
   /** El navegador de verdad: por referencias, aislado, con permiso y con rastro (src/main/navegador). */
@@ -562,6 +565,19 @@ export const bridge = {
     ajustar: async (c: Parameters<ApiMedios['ajustar']>[0]) => (isElectron() ? window.daimon!.medios.ajustar(c) : { enConversacion: false, enTareas: false }),
     onProgreso: (fn: Parameters<ApiMedios['onProgreso']>[0]) => (isElectron() ? window.daimon!.medios.onProgreso(fn) : () => {}),
   } satisfies ApiMedios,
+  // Hablar con Esme: solo en la app (fuera, nada que oír ni que medir)
+  voz: {
+    disponible: async () => (isElectron() ? window.daimon!.voz.disponible() : { oidos: [], voces: [], pensar: [], eleccion: { oido: { ok: false as const, error: 'Solo en la app.' }, voz: { ok: false as const, error: 'Solo en la app.' }, pensar: { ok: false as const, error: 'Solo en la app.' } }, todoLocal: false, precios: { fecha: '', fuente: '' } }),
+    preferencias: async () => (isElectron() ? window.daimon!.voz.preferencias() : { modo: 'barato' as const, idioma: 'es' }),
+    ajustar: async (c: Parameters<ApiVoz['ajustar']>[0]) => (isElectron() ? window.daimon!.voz.ajustar(c) : { modo: 'barato' as const, idioma: 'es' }),
+    empezar: async () => (isElectron() ? window.daimon!.voz.empezar() : { ok: false as const, error: 'Solo en la app.' }),
+    audio: (id: string, trozo: Float32Array | Int16Array, muestreo?: number) => { if (isElectron()) window.daimon!.voz.audio(id, trozo, muestreo) },
+    onEvento: (fn: Parameters<ApiVoz['onEvento']>[0]) => (isElectron() ? window.daimon!.voz.onEvento(fn) : () => {}),
+    confirmar: async (id: string, token: string, si: boolean) => (isElectron() ? window.daimon!.voz.confirmar(id, token, si) : { ok: false }),
+    parar: async (id: string) => (isElectron() ? window.daimon!.voz.parar(id) : { ok: false }),
+    transcribir: async (audio: Uint8Array, o?: { idioma?: string }) => (isElectron() ? window.daimon!.voz.transcribir(audio, o) : { ok: false as const, error: 'Solo en la app.' }),
+    medidas: async () => (isElectron() ? window.daimon!.voz.medidas() : { proveedores: [], modelos: [], turnos: 0, frase: '' }),
+  } satisfies ApiVoz,
   // Documentos, hojas y diapositivas: cada uno vuelto a abrir y contrastado con lo pedido (fuera de la app, nada)
   documentos: {
     crear: async (p: Parameters<DocumentosApi['crear']>[0]) => (isElectron() ? window.daimon!.documentos.crear(p) : { ok: false as const, error: 'Solo en la app.' }),

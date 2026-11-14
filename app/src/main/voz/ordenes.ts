@@ -48,3 +48,17 @@ export function pareceTarea(texto: string): boolean {
   if ((/[¿?]/.test(texto) && !FAVOR.test(n)) || n.split(' ').length < 5) return false
   return TRABAJO.test(n)
 }
+
+/** Lo que hace falta de una tarea para saber a cuál se refiere una orden. */
+export type TareaVista = { id: string; titulo: string; estado: string; inicio: number; cambios: { ficheros: number } | null; aplicada?: { modo: string; cuando: number } }
+
+/** «Aplícalo» es la última tarea acabada con cambios sin aplicar; «deshazlo», la última aplicada en tu carpeta; «para»,
+ *  la última que sigue en marcha. null si no hay ninguna (y entonces no se pregunta nada). */
+export function objetivoDe(tareas: readonly TareaVista[], orden: Exclude<Orden, 'empezar'>): { id: string; titulo: string } | null {
+  const vale = (t: TareaVista) => orden === 'parar' ? ['preparando', 'trabajando', 'esperando'].includes(t.estado)
+    : orden === 'aplicar' ? t.estado === 'lista' && !t.aplicada && (t.cambios?.ficheros ?? 0) > 0
+    : t.aplicada?.modo === 'carpeta'
+  const cuando = (t: TareaVista) => (orden === 'deshacer' ? t.aplicada?.cuando ?? 0 : t.inicio)
+  const t = tareas.filter(vale).sort((a, b) => cuando(b) - cuando(a))[0]
+  return t ? { id: t.id, titulo: t.titulo } : null
+}
