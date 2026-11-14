@@ -53,9 +53,17 @@ import type { NuevoProgramado, Programado } from '../../main/taller/agenda'
 import type { EstadoFondo } from '../../main/fondo/servicio'
 import type { ApiCapacidades } from '../../main/capacidades/tipos'
 import type { PreferenciasFondo } from '../../main/fondo/preferencias'
+import type { EstadoNoche } from '../../main/taller-nocturno/servicio'
+import type { AvisoNoche, PreferenciasNoche } from '../../main/taller-nocturno/preferencias'
 import type { ApiPuerta } from '../../main/puerta/tipos'
 export type { EstadoFondo, PreferenciasFondo }
 export type ResultadoFondo = { ok: true; estado: EstadoFondo } | { ok: false; error: string }
+export type ResultadoNoche = { ok: true; estado: EstadoNoche } | { ok: false; error: string }
+export type ApiNoche = {
+  estado(): Promise<EstadoNoche>; ajustar(c: Partial<PreferenciasNoche>): Promise<ResultadoNoche>; deshacer(): Promise<ResultadoNoche>
+  ahora(): Promise<{ ok: true } | { ok: false; error: string }>; parar(): Promise<{ ok: true }>
+  onCambio(fn: (e: EstadoNoche) => void): () => void; onAviso(fn: (a: AvisoNoche) => void): () => void
+}
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
@@ -229,6 +237,7 @@ type ElectronApi = ApiFaro & {
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   capacidades: ApiCapacidades
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
+  noche: ApiNoche
   investigar: ApiInvestigar
   revision: ApiRevision
   medios: ApiMedios
@@ -499,6 +508,16 @@ export const bridge = {
     estado: async (): Promise<EstadoFondo | null> => (isElectron() ? window.daimon!.fondo.estado() : null),
     ajustar: async (c: Partial<PreferenciasFondo>): Promise<ResultadoFondo> => (isElectron() ? window.daimon!.fondo.ajustar(c) : { ok: false, error: 'Solo en la app.' }),
     onCambio: (fn: (e: EstadoFondo) => void): (() => void) => (isElectron() ? window.daimon!.fondo.onCambio(fn) : () => {}),
+  },
+  // Mejorarse de noche: con qué IA gratis o local se prueba, lo de las últimas noches y deshacer (null fuera de la app)
+  noche: {
+    estado: async (): Promise<EstadoNoche | null> => (isElectron() ? window.daimon!.noche.estado() : null),
+    ajustar: async (c: Partial<PreferenciasNoche>): Promise<ResultadoNoche> => (isElectron() ? window.daimon!.noche.ajustar(c) : { ok: false, error: 'Solo en la app.' }),
+    deshacer: async (): Promise<ResultadoNoche> => (isElectron() ? window.daimon!.noche.deshacer() : { ok: false, error: 'Solo en la app.' }),
+    ahora: async (): Promise<{ ok: true } | { ok: false; error: string }> => (isElectron() ? window.daimon!.noche.ahora() : { ok: false, error: 'Solo en la app.' }),
+    parar: async (): Promise<void> => { if (isElectron()) await window.daimon!.noche.parar() },
+    onCambio: (fn: (e: EstadoNoche) => void): (() => void) => (isElectron() ? window.daimon!.noche.onCambio(fn) : () => {}),
+    onAviso: (fn: (a: AvisoNoche) => void): (() => void) => (isElectron() ? window.daimon!.noche.onAviso(fn) : () => {}),
   },
   // Investigar comprobado: informes cuyas citas Esme buscó letra a letra en sus fuentes (fuera de la app, nada)
   investigar: {

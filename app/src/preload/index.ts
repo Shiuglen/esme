@@ -76,6 +76,12 @@ contextBridge.exposeInMainWorld('daimon', {
     estado: () => ipcRenderer.invoke('fondo:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('fondo:ajustar', c),
     onCambio: (fn: (e: unknown) => void) => on('fondo:estado', (e) => fn(e)),
   },
+  // Mejorarse de noche (src/main/taller-nocturno): prueba un cambio en sí misma con una IA gratis o local y lo deshaces
+  noche: {
+    estado: () => ipcRenderer.invoke('noche:estado'), ajustar: (c: unknown) => ipcRenderer.invoke('noche:ajustar', c),
+    deshacer: () => ipcRenderer.invoke('noche:deshacer'), ahora: () => ipcRenderer.invoke('noche:ahora'), parar: () => ipcRenderer.invoke('noche:parar'),
+    onCambio: (fn: (e: unknown) => void) => on('noche:estado', (e) => fn(e)), onAviso: (fn: (a: unknown) => void) => on('noche:aviso', (a) => fn(a)),
+  },
   // Investigar comprobado (src/main/investigar): cada cita, buscada letra a letra en su fuente; se puede volver a mirar
   investigar: {
     empezar: (p: unknown) => ipcRenderer.invoke('investigar:empezar', p), estado: (id: string) => ipcRenderer.invoke('investigar:estado', id),
