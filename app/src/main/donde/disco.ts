@@ -10,8 +10,9 @@ import type { Ejecutado, OpcionesOrden, Sesion } from './lugar'
 import { rutaRelativa } from './lugar'
 import { correrReal, type Correr } from './proceso'
 
-// Sin identidad, firmas ni ganchos de tu git: los commits de las marcas son de Esme y no deben pedirte nada.
-export const GIT_NEUTRO = ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'user.name=Esme', '-c', 'user.email=esme@localhost', '-c', 'core.quotepath=off']
+// Sin identidad, firmas ni ganchos de tu git (los commits de las marcas son de Esme y no deben pedirte nada), y sin
+// convertir finales de línea: las dos orillas tienen que ser iguales byte a byte.
+export const GIT_NEUTRO = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'commit.gpgsign=false', '-c', 'user.name=Esme', '-c', 'user.email=esme@localhost', '-c', 'core.quotepath=off']
 const VACIO = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'   // el árbol vacío de git
 
 export class Git {
