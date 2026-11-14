@@ -10,6 +10,7 @@ import { ClienteCerebro, mcpDeEsme } from './mente/cliente'
 import { leerConfig, guardarConfig } from './herramientas/config'
 import { Conocidas } from './herramientas/permisos'
 import { investigarDesdeChat, investigarViaja } from './investigar/ipc'
+import { crearMedioDesdeChat, mediosViajan } from './medios/ipc'
 import { herramientasPropias, type Manos, type Respuesta } from './herramientas/propias'
 import { herramientasConectadas } from './herramientas/ipc'
 import { capacidadesParaConversar } from './capacidades/ipc'
@@ -94,6 +95,8 @@ function manosPara(to: WebContents, req: ChatRequest, ac: AbortController, d: De
     leerWeb: (u) => leerPagina(u),
     // investigar comprobado: viaja solo si lo encendiste o si tu último mensaje pide investigar (la mochila justa)
     ...(investigarViaja(texto([...req.messages].reverse().find((m) => m.role === 'user')?.content ?? '')) ? { investigar: investigarDesdeChat } : {}),
+    // crear imagen, voz o vídeo: igual, solo si lo encendiste o si tu último mensaje lo pide (pesan ~830 fichas)
+    ...(mediosViajan(texto([...req.messages].reverse().find((m) => m.role === 'user')?.content ?? '')) ? { crearMedio: crearMedioDesdeChat } : {}),
     // El Ojo: una mirada a la pantalla de ahora (el agente pregunta antes: lo pone el guardián).
     verPantalla: async () => {
       const o = await ojo.ver()

@@ -34,6 +34,7 @@ import { randomUUID } from 'node:crypto'
 import { enchufe } from './enchufe/instancia'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
 import { herramientasDeTareas } from './investigar/ipc'
+import { herramientasDeMedios } from './medios/ipc'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
 import { probarEsme } from './motor-propio/probar'
@@ -152,7 +153,7 @@ const depsPropio: DepsPropio = {
   hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return enchufe().hacerModelo(proveedor, modelo) },
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
-  herramientasExtra: () => herramientasDeTareas(),   // investigar, solo si la encendiste (investigar/ipc.ts)
+  herramientasExtra: (o) => ({ ...herramientasDeTareas(), ...herramientasDeMedios(o) }),   // investigar y crear medios, solo si los encendiste (investigar/ipc.ts, medios/ipc.ts)
   capacidades: capacidadesParaMotor,   // buscar_capacidad y usar_capacidad, si hay algo tuyo encendido
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
