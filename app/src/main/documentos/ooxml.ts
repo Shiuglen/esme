@@ -42,9 +42,9 @@ export function atributos(s: string): Record<string, string> {
   for (const m of s.matchAll(/([\w:.-]+)\s*=\s*'([^']*)'/g)) out[m[1]] = desescaparXml(m[2])
   return out
 }
-/** El atributo sin mirar su prefijo (`r:id` o `id`). */
+/** El atributo sin mirar su prefijo; si están los dos (`<p:sldId id="256" r:id="rId2"/>`), gana el del prefijo. */
 export const attr = (a: Record<string, string>, nombre: string): string | undefined =>
-  a[nombre] ?? Object.entries(a).find(([k]) => k.endsWith(':' + nombre))?.[1]
+  Object.entries(a).find(([k]) => k.endsWith(':' + nombre))?.[1] ?? a[nombre]
 
 /** El texto de los `<t>` de un trozo (los de Word `w:t`, los de PowerPoint `a:t`, los de Excel `t`). */
 export const textos = (xml: string, t = 't'): string => etiquetas(xml, t).map((e) => desescaparXml(e.dentro)).join('')

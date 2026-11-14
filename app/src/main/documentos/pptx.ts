@@ -55,7 +55,7 @@ export async function crearPptx(spec: SpecPresentacion, leer: LeerImagen): Promi
   for (const d of spec.diapositivas) {
     const s = p.addSlide({ masterName: 'ESME' })
     const portada = !d.vinetas?.length && !d.imagen && !d.tabla
-    if (d.titulo) s.addText(d.titulo, { placeholder: 'titulo', ...(portada && d.subtitulo ? {} : {}) })
+    if (d.titulo) s.addText(d.titulo, { placeholder: 'titulo' })
     let y = caja.y
     if (d.subtitulo) {
       s.addText(d.subtitulo, { x: caja.x, y: portada ? dim.h / 2 - 0.5 : caja.y, w: caja.w, h: 0.7, fontSize: 20, color: '555555', objectName: 'Subtítulo' })
