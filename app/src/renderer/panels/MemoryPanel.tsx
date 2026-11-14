@@ -14,14 +14,12 @@ import { Aviso, Pagina, Seccion, Vacio } from '../components/Pagina'
 import { TraerHistorial } from './TraerHistorial'
 import { LoQueValeHoy, PorAclarar } from './LoQueValeHoy'
 import { explicarFallo } from './motor'
-import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
+import { proveedorDe } from '../../main/motores/proveedor-persona'
+import { origenDe } from './vale-hoy'
 import { vocablo } from '../lib/vocabulario'
 
-// De dónde viene: el fichero, o la tarea y el proveedor de lo que aprendió una tarea («taller:<tarea>:<motor>», «Aprendí: …»).
-const origen = (s: string) => {
-  const t = /^taller:[a-z0-9]+:(.+)$/.exec(s)
-  return t ? `Aprendido en una tarea con ${etiqueta(proveedorDe(t[1]))}` : s.split('/').pop() || s
-}
+// De dónde viene, en palabras (vale-hoy.ts): la tarea y su proveedor, la IA que lo guardó, tú, tu equipo o el fichero.
+const origen = (m: Memory) => origenDe(m.source, m.trust, (motor) => proveedorDe(motor).nombre)
 
 export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoMente; focusId: string | null; onFocus(id: string): void; onChanged(): void; comoPagina?: boolean }) {
   const [q, setQ] = useState('')
@@ -89,7 +87,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
   const ficha = sel && (
     <article aria-label="El DNI de este recuerdo" className="mb-3 grid gap-2.5 rounded-3 border border-acento/30 bg-[color-mix(in_oklab,var(--acento)_6%,transparent)] p-3.5">
       <p className="m-0 max-h-48 overflow-y-auto font-display text-[16px] leading-[1.45] whitespace-pre-wrap text-texto italic">{sel.text}</p>
-      <p className="m-0 text-[12px] text-texto-3">{origen(sel.source)}, {haceCuanto(Date.parse(sel.ts), ahora)}. Confianza: {Math.round(sel.trust * 100)} %.</p>
+      <p className="m-0 text-[12px] text-texto-3">{origen(sel)}, {haceCuanto(Date.parse(sel.ts), ahora)}. Confianza: {Math.round(sel.trust * 100)} %.</p>
       <div className="flex flex-wrap gap-2">
         {!props.comoPagina && <button type="button" onClick={() => props.onFocus(sel.id)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-linea px-3 text-[12px] text-texto-2 hover:text-texto"><Eye className="size-3.5" strokeWidth={1.75} />Verlo en el mapa</button>}
         {equipo && !sel.source.startsWith('equipo:') && (
@@ -113,7 +111,7 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
         <li key={m.id}>
           <button type="button" onClick={() => { setSel(m); setSeguro(false); props.onFocus(m.id) }}
             className={cn('grid w-full gap-1 border-b border-dashed border-linea/70 px-1 py-2.5 text-left transition-colors hover:bg-s1/50', sel?.id === m.id && 'bg-s1/60')}>
-            <span className="text-[12px] text-texto-3">{origen(m.source)}, {haceCuanto(Date.parse(m.ts), ahora)}</span>
+            <span className="text-[12px] text-texto-3">{origen(m)}, {haceCuanto(Date.parse(m.ts), ahora)}</span>
             <span className={cn('line-clamp-3 leading-5 text-texto-2', props.comoPagina ? 'text-[14px]' : 'text-[13px]')}>{sinMarkdown(m.text)}</span>
           </button>
         </li>

@@ -49,7 +49,7 @@ export type EventoMotor =
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>
   config?: Record<string, string>   // id de opción → valor deseado; se aplica antes de cada pregunta
-  mcp?: { nombre: string; url: string; token: string }
+  mcp?: { nombre: string; url: string; token: string; cabeceras?: Record<string, string> }
   masMcp?: McpServer[]
   alEvento: (e: EventoMotor) => void
   alPedirPermiso: (p: { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }) => Promise<string | 'cancelar'>
@@ -254,7 +254,7 @@ export async function abrirSesionACP(o: Opciones): Promise<{ preguntar(texto: st
     const ini = await vivo(conn.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {}, clientInfo: { name: 'esme', version: '0.1.0' } }))
     const http = !!ini.agentCapabilities?.mcpCapabilities?.http
     const mcpServers: McpServer[] = [
-      ...(o.mcp && http ? [{ type: 'http' as const, name: o.mcp.nombre, url: o.mcp.url, headers: [{ name: 'Authorization', value: `Bearer ${o.mcp.token}` }] }] : []),
+      ...(o.mcp && http ? [{ type: 'http' as const, name: o.mcp.nombre, url: o.mcp.url, headers: [{ name: 'Authorization', value: `Bearer ${o.mcp.token}` }, ...Object.entries(o.mcp.cabeceras ?? {}).map(([name, value]) => ({ name, value }))] }] : []),
       // las herramientas que conectaste en la Tienda: las locales siempre; las remotas, si el agente habla HTTP
       ...(o.masMcp ?? []).filter((x) => !('type' in x) || http),
     ]

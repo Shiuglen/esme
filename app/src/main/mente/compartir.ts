@@ -60,7 +60,9 @@ function seccion(json: Json, a: Agente): Json {
   return objeto(raiz[a.subclave]) ? (raiz[a.subclave] as Json) : {}
 }
 export function conEsme(json: Json, a: Agente, url: string, token: string): Json {
-  const entrada = a.entrada(url, { Authorization: `Bearer ${token}` })
+  // X-Esme-Cliente: quién llama, para que lo que guarde diga «Lo guardó Claude» y no «una IA». Es una etiqueta que pone
+  // quien llama, no una identidad: la mente nunca le da por ella más confianza (daimon/gate.py, `fuente_mcp`).
+  const entrada = a.entrada(url, { Authorization: `Bearer ${token}`, 'X-Esme-Cliente': a.id })
   if (!a.subclave) {
     const previos = objeto(json[a.clave]) ? (json[a.clave] as Json) : {}
     return { ...json, [a.clave]: { ...previos, esme: entrada } }

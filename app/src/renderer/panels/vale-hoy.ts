@@ -40,16 +40,34 @@ export function choquesDe(d: Hechos): Choque[] {
   })
 }
 
-/** De dónde viene, en palabras: tú, una IA en una tarea (y si te la quedaste) o un fichero. */
+// «mcp:<IA>»: lo que guardó con `remember` una IA que se presentó (Claude Code conectado a tu mente, Gemini…). La IA pone
+// la etiqueta y la mente no le da por ella más confianza; aquí solo dice cuál fue. Lo que no tenga esa forma limpia no se
+// toma por una IA.
+const iaQueSePresento = (fuente: string) => /^mcp:([a-z0-9][a-z0-9._-]*)$/.exec(fuente)?.[1] ?? null
+
+/** De dónde viene, en palabras: tú, una IA en una tarea (y si te la quedaste), una IA que se presentó o un fichero. */
 export function quienLoDijo(h: Hecho, nombreIA: (motor: string) => string): string {
   const veces = h.confirmaciones > 1 ? `, confirmado ${h.confirmaciones} veces` : ''
   // «taller:<tarea>:<IA>»: la mente apunta la IA aparte, pero si no la apuntó se lee de la fuente
   const motor = h.motor ?? (h.fuente.startsWith('taller:') ? h.fuente.split(':')[2] : null)
   if (motor) return `Lo aprendió ${nombreIA(motor)} en una tarea${h.veredicto === 'te-lo-quedaste' ? ' que te quedaste' : ''}${veces}`
   if (esTuyo(h)) return `Lo dijiste tú${veces}`
+  const ia = iaQueSePresento(h.fuente)
+  if (ia) return `Lo guardó ${nombreIA(ia)}${veces}`
   if (h.fuente === 'mcp') return `Lo guardó una IA${veces}`
   if (h.fuente.startsWith('equipo:')) return `Lo dijo alguien de tu equipo${veces}`
   return `De ${h.fuente.split('/').pop() || h.fuente}${veces}`
+}
+
+/** De dónde viene un recuerdo suelto (su ficha en Memoria): lo mismo, sin tarea quedada ni confirmaciones. */
+export function origenDe(fuente: string, confianza: number, nombreIA: (motor: string) => string): string {
+  const tarea = /^taller:[a-z0-9]+:(.+)$/.exec(fuente)
+  if (tarea) return `Aprendido en una tarea con ${nombreIA(tarea[1])}`
+  const ia = iaQueSePresento(fuente)
+  if (ia) return `Lo guardó ${nombreIA(ia)}`
+  if (fuente === 'mcp') return confianza >= TU ? 'Lo dijiste tú' : 'Lo guardó una IA'
+  if (fuente.startsWith('equipo:')) return 'Lo dijo alguien de tu equipo'
+  return fuente.split('/').pop() || fuente
 }
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']

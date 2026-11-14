@@ -103,7 +103,7 @@ export type Tarea = {
 export type AntesDeCrear = (p: { motor: MotorElegido; carpeta: string | null; config?: Record<string, string>; plan?: PlanVuelo; origen?: string; relevoDe?: string }) => void
 export type MotorElegido = { id: string; nombre: string; comando: string; args: string[]; env?: Record<string, string>; entrarCon?: string }
 export type SesionMotor = { preguntar(texto: string): Promise<string>; cancelar(): Promise<void>; cerrar(): void; configurar(id: string, valor: string): Promise<void> }
-export type AbrirSesion = (o: { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]; mcp?: { nombre: string; url: string; token: string }; masMcp?: McpServer[]; config?: Record<string, string>
+export type AbrirSesion = (o: { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]; mcp?: Mcp; masMcp?: McpServer[]; config?: Record<string, string>
   /** Las herramientas de trabajo del genoma activo, solo si no son las de la base (las lee Claude Code: motores/claude-cli.ts). */
   herramientas?: readonly string[]
   /** Cómo trabaja el motor propio en el genoma activo, solo si no es lo de la base (lo lee motor-propio/sesion.ts). */
@@ -121,7 +121,8 @@ export type Veredicto = { ts: number; motor: string; modelo: string | null; exit
 export type Anoto = { motorId: string; motorNombre: string; modelo: string | null; origen: 'taller' | 'arena'; tareaId: string; titulo: string
   delta: { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number }; coste?: { cantidad: number; moneda: string } }
 type Fallo = { ok: false; error: string; ficheros?: string[] }
-type Mcp = { nombre: string; url: string; token: string }
+/** La mente como servidor MCP. `cabeceras`: las que lleva cada llamada del motor (la tarea y la IA, ver `mcpDe`). */
+export type Mcp = { nombre: string; url: string; token: string; cabeceras?: Record<string, string> }
 
 const CUBOS = 40
 const MS_CUBO = 1500
@@ -1886,6 +1887,13 @@ export class Taller {
     }
   }
 
+  /** La mente para el motor de esta tarea, con la tarea y la IA en las cabeceras: lo que guarde por su cuenta con `remember`
+   *  dice de qué tarea es y quién lo escribió (daimon/gate.py, `fuente_mcp`), como su «Aprendí: …» (V1: procedencia). */
+  private mcpDe(t: Tarea, motor: MotorElegido): Mcp | undefined {
+    const m = this.mcp()
+    return m ? { ...m, cabeceras: { ...m.cabeceras, 'X-Esme-Tarea': t.id, 'X-Esme-Motor': motor.id } } : undefined
+  }
+
   /** Abre la sesión del motor de una tarea (la primera vez y cuando la anterior se muere). */
   private async abrirSesionDe(r: Registro): Promise<SesionMotor> {
     const t = r.tarea
@@ -1899,7 +1907,7 @@ export class Taller {
     const { herramientas: { deTrabajo: herramientas }, propio } = this.genomaActivo()
     const otras = herramientas !== GENOMA_BASE.herramientas.deTrabajo && herramientas.join(',') !== GENOMA_BASE.herramientas.deTrabajo.join(',')
     const otroPropio = propio !== GENOMA_BASE.propio && canonico(propio) !== canonico(GENOMA_BASE.propio)
-    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcp() ?? undefined, masMcp: this.masMcp(), config: sinRelevo(r.config),
+    return this.abrirSesion({ comando: motor.comando, args: motor.args, cwd: dondeTrabaja(t.copia!), env: motor.env, permitidas, ...(motor.entrarCon ? { entrarCon: motor.entrarCon } : {}), mcp: this.mcpDe(t, motor), masMcp: this.masMcp(), config: sinRelevo(r.config),
       ...(otras ? { herramientas } : {}), ...(otroPropio ? { propio } : {}), alEvento: (e) => this.alEvento(r, e), alPedirPermiso: (p) => this.alPedirPermiso(r, p) })
   }
 

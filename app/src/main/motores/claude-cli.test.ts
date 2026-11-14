@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { necesitaSesion } from '../taller/fallos'
@@ -368,5 +368,17 @@ describe('Claude Code tal cual', () => {
     expect(f.lanzados[0].join(' ')).not.toContain('secreto')
     s.cerrar()
     expect(existsSync(ruta)).toBe(false)
+  })
+
+  it('la mente recibe la tarea y la IA en cabeceras, y ninguna pisa la llave', async () => {
+    const f = falso(turnoConBash)
+    const cabeceras = { 'X-Esme-Tarea': 'k3j9x2ab', 'X-Esme-Motor': 'claude-code', Authorization: 'Bearer falsa' }
+    const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, mcp: { nombre: 'esme', url: 'http://127.0.0.1:1/mcp', token: 'secreto', cabeceras },
+      alEvento: () => {}, alPedirPermiso: async () => 'si' })
+    await s.preguntar('x')
+    const ruta = f.lanzados[0][f.lanzados[0].indexOf('--mcp-config') + 1]
+    const { headers } = JSON.parse(readFileSync(ruta, 'utf8')).mcpServers.esme
+    expect(headers).toEqual({ 'X-Esme-Tarea': 'k3j9x2ab', 'X-Esme-Motor': 'claude-code', Authorization: 'Bearer secreto' })
+    s.cerrar()
   })
 })

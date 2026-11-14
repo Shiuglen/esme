@@ -184,7 +184,7 @@ export function finDeTurno(l: Linea, cancelado: boolean): { motivo: string } | {
 }
 
 type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<string, string>; permitidas?: string[]
-  config?: Record<string, string>; mcp?: { nombre: string; url: string; token: string }
+  config?: Record<string, string>; mcp?: { nombre: string; url: string; token: string; cabeceras?: Record<string, string> }
   soloResponde?: boolean   // lo que se abre para una respuesta y nada más: va sin herramientas, elija la persona la mochila que elija
   herramientas?: readonly string[]   // las de trabajo del genoma activo (genoma/genoma.ts); sin ellas, las de la base
   alEvento(e: EventoMotor): void
@@ -220,7 +220,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
   let rutaMcp: string | null = null
   if (o.mcp) {
     rutaMcp = join(tmpdir(), `esme-mcp-${randomUUID()}.json`)
-    writeFileSync(rutaMcp, JSON.stringify({ mcpServers: { [o.mcp.nombre]: { type: 'http', url: o.mcp.url, headers: { Authorization: `Bearer ${o.mcp.token}` } } } }), { mode: 0o600 })
+    writeFileSync(rutaMcp, JSON.stringify({ mcpServers: { [o.mcp.nombre]: { type: 'http', url: o.mcp.url, headers: { ...o.mcp.cabeceras, Authorization: `Bearer ${o.mcp.token}` } } } }), { mode: 0o600 })
     chmodSync(rutaMcp, 0o600)
   }
 
