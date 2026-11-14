@@ -2,6 +2,7 @@
 // tareas de ejemplo con la forma real del Taller (el modo web no tiene Taller). Sirve para ver Hoy lleno y probar la muesca.
 import { useEffect, useState } from 'react'
 import type { Episodio, Esfuerzo, Hecho, Hechos, MotorTaller, PlanVuelo, ResultadoEncargo, TareaTaller } from '../lib/bridge'
+import type { DeUnProveedor } from '../../main/taller/por-proveedor'
 import type { PlanDeCaja } from '../v1/Conversar'
 import { celdasDePlan, celdasDeFuturos, type PreciosDeNiveles } from '../v1/plan-en-vivo'
 import { etiqueta, quienDicho } from '../../main/motores/proveedor-persona'
@@ -39,6 +40,10 @@ const PARECIDA_LAB: Episodio = { tarea: 'z', id: 'ep-z', ambito: 'proyecto:/home
   motor: 'claude', motor_nombre: 'Claude Code', modelo: 'Sonnet', veredicto: 'te-lo-quedaste', recibo: 'verificado', prueba: 'npm test', ficheros: 2, turnos: 2,
   correcciones: ['la cookie de sesión, con SameSite=Lax y sin tocar el login de Google'], fin: new Date(AHORA - 2 * MIN).toISOString(), apuntado: new Date(AHORA - 2 * MIN).toISOString(),
   desenlace: 'te la quedaste', enseña: true, parecido: 0.82, aqui: true }
+// con cuántas aciertas con cada una (v1/aciertos-caja.ts): elige Gemini en el menú y escribe algo; &acierta=no, sin datos
+const deLab = (proveedor: string, forma: DeUnProveedor['forma'], tareas: number, bien: number, coste: number | null = null): DeUnProveedor => ({ proveedor, forma, tareas, bien,
+  corregidas: 0, coste, porBien: coste !== null && bien ? coste / bien : null, peso: tareas * 52_000, pesoPorBien: bien ? (tareas * 52_000) / bien : null, ultima: AHORA })
+const ACIERTOS_LAB = [deLab('claude', 'suscripcion', 23, 20), deLab('gemini', 'cuenta', 10, 3), deLab('qwen', 'suscripcion', 3, 2), deLab('clave:openrouter', 'clave', 12, 10, 0.84)]
 const parecidasLab = async (texto: string): Promise<Episodio[]> => { await new Promise((r) => setTimeout(r, 200)); return /login|sesi[oó]n|contrase/i.test(texto) ? [PARECIDA_LAB] : [] }
 const WEB_LAB = { ambito: 'proyecto:/home/ana/web-del-despacho', donde: 'web-del-despacho' }
 const HECHOS_LAB: Hecho[] = [
@@ -197,11 +202,13 @@ const planLab = (motor: string, modelo: string | null, q: Partial<PlanVuelo['qui
   coste: { ...est(usd[0], (usd[0] + usd[1]) / 2, usd[1]), confianza: 'parecida', base: '', dentroDelPlan: dentro },
   peso: null, comprobacion: { como: 'pruebas', orden: 'npm test', carpeta: null, frase: '' }, precision: null, frase: '',
 } as PlanVuelo }
+// con cuántas de tus tareas acierta tu suscripción de Claude (las mismas cuentas que el menú del proveedor)
+const ACIERTOS_PLAN_LAB = { tareas: 23, bien: 20 }
 const PLANES_LAB: Record<Exclude<Esfuerzo, 'maximo'>, PlanVuelo> = {
-  rapido: planLab('claude-code', 'Haiku', { porque: 'el modelo más ligero, sin subir' }, [1, 3], [0.01, 0.03]),
-  normal: planLab('claude-code', 'Haiku', { escalera: { siguiente: 'Sonnet', pSubir: 0.2 } }, [2, 5], [0.02, 0.08]),
+  rapido: planLab('claude-code', 'Haiku', { porque: 'el modelo más ligero, sin subir', aciertos: ACIERTOS_PLAN_LAB }, [1, 3], [0.01, 0.03]),
+  normal: planLab('claude-code', 'Haiku', { escalera: { siguiente: 'Sonnet', pSubir: 0.2 }, aciertos: ACIERTOS_PLAN_LAB }, [2, 5], [0.02, 0.08]),
   // a fondo, como lo anuncia el programa: un id crudo que la casilla dice «Claude · Opus 4.1»
-  'a-fondo': planLab('claude-code', 'claude-opus-4-1-20250805', { porque: 'el más fuerte de tu IA desde el principio' }, [4, 9], [0.4, 1.1]),
+  'a-fondo': planLab('claude-code', 'claude-opus-4-1-20250805', { porque: 'el más fuerte de tu IA desde el principio', aciertos: ACIERTOS_PLAN_LAB }, [4, 9], [0.4, 1.1]),
 }
 // con tu clave (escribe «openrouter» en la caja): el proveedor sale del modelo, «OpenRouter · DeepSeek V3»
 const PLAN_CLAVE_LAB = planLab('esme', 'DeepSeek V3 · OpenRouter', { porque: 'Lo elegiste tú.' }, [2, 5], [0.01, 0.04], false)
@@ -214,13 +221,15 @@ const PRECIOS_LAB = (codigo: boolean): PreciosDeNiveles => ({
     { nivel: 'a-fondo', nombre: 'A fondo', precio: 'en tu plan', tiempo: '7 min', futuros: 1 }, { nivel: 'maximo', nombre: 'Máximo', precio: '0,17 $', tiempo: '5 min', futuros: 3 },
   ],
 })
-async function planearLab({ texto, esfuerzo }: { texto: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null> {
+// con Gemini elegido en el menú, el plan es suyo (y con cuántas de tus tareas acierta: pocas, en ámbar)
+const PLAN_GEMINI_LAB = planLab('gemini', null, { porque: 'Lo elegiste tú.', aciertos: { tareas: 10, bien: 3 } }, [3, 6], [0.03, 0.09])
+async function planearLab({ texto, motor, esfuerzo }: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null> {
   await new Promise((r) => setTimeout(r, 260))
   if (/^falla/i.test(texto)) return null
   const precios = PRECIOS_LAB(/c[oó]digo|test|bug|login|p[aá]gina|web|app/i.test(texto))
   const nivel = esfuerzo === 'auto' ? precios.auto : esfuerzo
   if (nivel === 'maximo') return { nivel, precios, mostrado: celdasDeFuturos({ tiempo: est(3 * MIN, 4.5 * MIN, 6 * MIN), coste: est(0.09, 0.17, 0.29), dentroDelPlan: false, alMenosUna: 0.94, confianza: 'medida', frase: '' }, FUTUROS_LAB) }
-  const plan = /openrouter/i.test(texto) ? PLAN_CLAVE_LAB : PLANES_LAB[nivel]
+  const plan = /openrouter/i.test(texto) ? PLAN_CLAVE_LAB : motor === 'gemini' ? PLAN_GEMINI_LAB : PLANES_LAB[nivel]
   return { nivel, precios, mostrado: celdasDePlan(plan), plan: plan.id, aviso: null }
 }
 
@@ -293,7 +302,7 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
         onEncargar={encargarLab} planear={planearLab} onEmpezar={async (texto, _motor, o) => { const r = await encargarLab(texto); console.log('empezar', o); return r.ok && o?.esfuerzo === 'maximo' ? { ...r, agente: '3 IAs' } : r }} carpeta={carpetaLab} onResponder={(id) => void espera().then(() => setTareas((v) => v.map((x) => x.id === id ? { ...x, estado: 'trabajando', permiso: null, actividad: PULSO } : x)))}
         onRetomar={async (id) => { await espera(); if (q.get('corte') === 'falla') return { ok: false, error: 'La IA «Gemini» ya no está en este ordenador: sigue con otra.' }; setCortes((c) => ({ ...c, [id]: 'retomada' })); return { ok: true } }}
         onDejarCorte={async (id) => { await espera(); setCortes((c) => ({ ...c, [id]: 'dejada' })); return { ok: true } }}
-        {...(memoriaLab ? { memoria: memoriaLab, onMoverHecho: moverHechoLab } : {})} parecidas={parecidasLab}
+        {...(memoriaLab ? { memoria: memoriaLab, onMoverHecho: moverHechoLab } : {})} parecidas={parecidasLab} aciertos={async () => (q.get('acierta') === 'no' ? [] : ACIERTOS_LAB)}
         onSeguirCon={async (id, motor) => {
           await espera()
           const de = tareas.find((x) => x.id === id)!, nueva = `${id}-${motor}`, nombre = motor === 'gemini' ? 'Gemini CLI' : motor === 'claude' ? 'Claude Code' : motor

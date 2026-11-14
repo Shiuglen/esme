@@ -5,25 +5,29 @@ import type { Esfuerzo, PlanFuturos, PlanVuelo } from '../lib/bridge'
 import type { PlanesEsfuerzo } from '../../main/ipc-taller'
 import type { NivelEsfuerzo } from '../../main/esfuerzo/niveles'
 import { fichas, rangoCoste, rangoTiempo, usd } from '../../main/taller/formato'
+import { aciertoBreve } from './aciertos-caja'
 
-export type Celda = { titulo: 'Quién' | 'Tiempo' | 'Coste' | 'Se comprueba'; valor: string; nota?: string }
+/** `aciertos`: en «Quién», con cuántas de tus tareas acierta quien lo hará (solo con tareas de sobra: si no, es suerte). */
+export type Celda = { titulo: 'Quién' | 'Tiempo' | 'Coste' | 'Se comprueba'; valor: string; nota?: string; aciertos?: { deCada10: number; dicho: string; etiqueta: string } }
 export type PlanMostrado = { ias: { id: string; nombre: string }[]; celdas: Celda[] }
 
 const confianza = (c: string) => (c === 'medida' ? 'medido en tus tareas' : c === 'parecida' ? 'por tareas parecidas' : 'a ojo, aún sin medidas')
 const y = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)
-const conNota = (c: Celda): Celda => (c.nota === undefined ? { titulo: c.titulo, valor: c.valor } : c)
+const conNota = ({ nota, aciertos, ...c }: Celda): Celda => ({ ...c, ...(nota === undefined ? {} : { nota }), ...(aciertos ? { aciertos } : {}) })
 // el nombre del proveedor sale de su etiqueta («Claude · tu suscripción»); lo que va con tus claves es Esme (lib/nombre-ia.ts)
 const proveedorDelPlan = (p: PlanVuelo) => ({ id: p.quien.proveedor, nombre: p.quien.proveedor === 'claves' ? 'Esme' : p.quien.etiqueta.split(' · ')[0] })
 
 export function celdasDePlan(p: PlanVuelo): PlanMostrado {
   const q = p.quien
+  const a = aciertoBreve(q.aciertos ?? null)
   const coste: Celda = p.coste
     ? p.coste.dentroDelPlan ? { titulo: 'Coste', valor: 'Dentro de tu plan', nota: `por API serían ${rangoCoste(p.coste)}` } : { titulo: 'Coste', valor: rangoCoste(p.coste) }
     : { titulo: 'Coste', valor: p.peso ? `unas ${fichas(p.peso.p50)}` : 'Sin precio' }
   return {
     ias: [proveedorDelPlan(p)],
     celdas: ([
-      { titulo: 'Quién', valor: q.nombre, nota: q.escalera?.siguiente ? `si su prueba falla, sube a ${q.escalera.siguiente}` : q.porque },
+      { titulo: 'Quién', valor: q.nombre, nota: q.escalera?.siguiente ? `si su prueba falla, sube a ${q.escalera.siguiente}` : q.porque,
+        ...(a?.deCada10 != null ? { aciertos: { deCada10: a.deCada10, dicho: a.dicho, etiqueta: a.etiqueta } } : {}) },
       { titulo: 'Tiempo', valor: rangoTiempo(p.tiempo), nota: confianza(p.tiempo.confianza) },
       coste,
       p.comprobacion.como === 'pruebas'

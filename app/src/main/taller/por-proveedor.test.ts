@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { porProveedorDe, veredictoDe } from './por-proveedor'
+import { delProveedor } from './del-proveedor'
 import type { Decision, Resultado } from './resultados'
 
 const T0 = new Date(2026, 10, 2, 12).getTime()
@@ -103,5 +104,31 @@ describe('con quién aciertas, por proveedor y forma de pago', () => {
   })
   it('un proveedor con todas sin juzgar no sale', () => {
     expect(porProveedorDe([res({ estado: 'texto' }), res({ estado: 'parada' })])).toEqual([])
+  })
+})
+
+describe('lo de un proveedor, para decirlo donde se elige', () => {
+  it('el de ese proveedor y esa forma de pago, no el de otra forma del mismo', () => {
+    const todos = porProveedorDe([res(), res({ estado: 'falla' }), res({ forma: 'clave', proveedor: 'clave:anthropic' }),
+      res({ forma: 'cuenta' }), res({ forma: 'cuenta' }), res({ forma: 'cuenta' })])
+    expect(delProveedor(todos, 'claude', 'suscripcion')).toMatchObject({ tareas: 2, bien: 1 })
+    expect(delProveedor(todos, 'chatgpt', 'suscripcion')).toBeNull()
+  })
+  it('«tus claves» (el motor propio sin modelo dicho) junta todas tus claves', () => {
+    // también lo que hizo sin modelo dicho (su proveedor es «tus claves»); no otro proveedor que cobre por clave
+    const todos = porProveedorDe([clave(), clave({ estado: 'falla', coste: 0.3 }), clave({ proveedor: 'clave:together', coste: 0.2 }), res(),
+      clave({ proveedor: 'claves', modelo: null, coste: 0.1 }), res({ motor: 'otro', proveedor: 'agente:otro', forma: 'clave' })])
+    const c = delProveedor(todos, 'claves', 'clave')!
+    expect(c).toMatchObject({ proveedor: 'claves', forma: 'clave', tareas: 4, bien: 3 })
+    expect(c.coste).toBeCloseTo(0.7)
+    expect(c.porBien).toBeCloseTo(0.7 / 3)
+    expect(c.pesoPorBien).toBe(c.peso / 3)
+  })
+  it('si de alguna clave no se sabe el precio, el coste de todas tampoco', () => {
+    const todos = porProveedorDe([clave(), clave({ proveedor: 'clave:together', coste: null, modelo: 'raro · Together' })])
+    expect(delProveedor(todos, 'claves', 'clave')?.coste).toBeNull()
+  })
+  it('sin ninguna clave juzgada, nada', () => {
+    expect(delProveedor(porProveedorDe([res()]), 'claves', 'clave')).toBeNull()
   })
 })

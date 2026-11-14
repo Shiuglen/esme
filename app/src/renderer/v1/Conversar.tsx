@@ -3,10 +3,13 @@
 // y cuesta, cómo se comprueba). Lo que pides empieza una conversación (una tarea del Taller) que se abre ahí mismo; con
 // «Máximo», varias IAs a la vez, y la partitura enseña cómo compiten. La partitura (casa/Partitura.tsx): tus encargos en
 // el tiempo, lo que te necesita arriba. Las piezas son de librería (prompt-kit, shadcn, Motion, torph).
-import { ArrowUp, CalendarClock, Check, ChevronDown, FolderOpen, FolderPlus, History, Route } from 'lucide-react'
+import { ArrowUp, CalendarClock, Check, ChevronDown, FolderOpen, FolderPlus, History, Route, Target } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Episodio, Esfuerzo, MotorTaller, ResultadoEncargo, TareaTaller } from '../lib/bridge'
 import { detalleDe, ultimaVezDe, type UltimaVez } from './ultima-vez'
+import type { DeUnProveedor } from '../../main/taller/por-proveedor'
+import { aciertosDeOpciones, mejorConOtra, type AciertoBreve } from './aciertos-caja'
+import { DiezPuntos } from './DiezPuntos'
 import { nombreDeCarpeta } from '../lib/carpeta-de-trabajo'
 import { cn } from '../lib/cn'
 import { Button } from '../ui/button'
@@ -57,10 +60,13 @@ function IconoOpcion({ o, className }: { o: OpcionProveedor; className?: string 
   return o.proveedor ? <IconoIA id={o.proveedor} nombre={o.nombre ?? o.etiqueta} px={14} className={cn('shrink-0', className)} /> : <Route aria-hidden className={cn('size-3.5 shrink-0 opacity-70', className)} />
 }
 
-export function ChipProveedor({ opciones, elegido, onElegir }: { opciones: OpcionProveedor[]; elegido: string; onElegir(id: string): void }) {
+/** `aciertos`: con cuántas de tus tareas acierta cada una, por su id (v1/aciertos-caja.ts); `onAbrir`, para pedirlo al día
+ *  justo cuando vas a elegir. */
+export function ChipProveedor({ opciones, elegido, onElegir, aciertos = {}, onAbrir }: { opciones: OpcionProveedor[]; elegido: string; onElegir(id: string): void
+  aciertos?: Record<string, AciertoBreve | null>; onAbrir?(): void }) {
   const actual = opciones.find((o) => o.id === elegido) ?? opciones[0]
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(abierto) => { if (abierto) onAbrir?.() }}>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className={chip} aria-label={`Proveedor: ${actual.etiqueta}. Cambiar`}>
           <IconoOpcion o={actual} />{actual.etiqueta}<ChevronDown className="size-3.5 opacity-60" />
@@ -72,12 +78,23 @@ export function ChipProveedor({ opciones, elegido, onElegir }: { opciones: Opcio
           {opciones.map((o) => (
             <DropdownMenuRadioItem key={o.id} value={o.id} className="items-start gap-2.5 py-2">
               <IconoOpcion o={o} className="mt-0.5" />
-              <span className="grid gap-0.5"><span>{o.etiqueta}</span>{o.detalle && <span className="text-[12px] text-texto-3">{o.detalle}</span>}</span>
+              <span className="grid gap-0.5"><span>{o.etiqueta}</span>{o.detalle && <span className="text-[12px] text-texto-3">{o.detalle}</span>}
+                {aciertos[o.id] && <AciertoDeOpcion a={aciertos[o.id]!} />}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** Bajo cada proveedor del menú: diez puntos (con tareas de sobra), cuántas salieron bien y lo que cuesta un acierto. */
+function AciertoDeOpcion({ a }: { a: AciertoBreve }) {
+  return (
+    <span className="grid gap-0.5 pt-0.5 text-[12px] leading-snug text-texto-3">
+      <span className="flex items-center gap-2 tabular-nums">{a.deCada10 !== null && <DiezPuntos llenos={a.deCada10} etiqueta={a.etiqueta} />}<span>{a.dicho}</span></span>
+      {a.coste && <span className="tabular-nums">{a.coste}</span>}
+    </span>
   )
 }
 
@@ -109,7 +126,7 @@ export function ChipCarpeta({ carpeta }: { carpeta: CarpetaDeTrabajo }) {
   )
 }
 
-export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, parecidas, onEmpezar, onProgramar, dondeProgramado, onAbrir, onFuturos, mientras, ahora = Date.now() }: {
+export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidir, tareas = [], avisos, planear, parecidas, aciertos, onEmpezar, onProgramar, dondeProgramado, onAbrir, onFuturos, mientras, ahora = Date.now() }: {
   motores: MotorTaller[]
   /** Dónde trabaja: sin ella (el laboratorio, el navegador) no hay chip de carpeta y trabaja en una nueva. */
   carpeta?: CarpetaDeTrabajo
@@ -131,6 +148,8 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
   planear?(p: { texto: string; motor?: string; esfuerzo: EleccionEsfuerzo }): Promise<PlanDeCaja | null>
   /** Las tareas de antes que se parecen a lo que escribes (tu mente), para recordarte lo que enseñaron. Sin él, nada. */
   parecidas?(texto: string): Promise<Episodio[]>
+  /** Con cuántas de tus tareas acierta cada proveedor (main/taller/por-proveedor.ts): se dice al elegir. Sin él, nada. */
+  aciertos?(): Promise<DeUnProveedor[]>
   /** Empieza la conversación con el proveedor elegido (sin motor, decide el Taller), el esfuerzo y el plan que viste. */
   onEmpezar(texto: string, motor?: string, o?: { esfuerzo: Esfuerzo; plan?: string }): Promise<ResultadoEncargo>
   /** Deja lo escrito programado (una vez, cada día o cada cierto tiempo) en vez de empezarlo ahora. Sin él, la caja no
@@ -174,6 +193,14 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
     return () => clearTimeout(k)
   }, [texto, elegido, esfuerzoDelPlan, planear])
 
+  // con quién aciertas, donde eliges: se pide al abrir la caja, al abrir el menú del proveedor y tras empezar algo
+  const [deProveedores, setDeProveedores] = useState<DeUnProveedor[]>([])
+  const pedirAciertos = () => { void aciertos?.().then(setDeProveedores, () => {}) }
+  useEffect(() => { void aciertos?.().then(setDeProveedores, () => {}) }, [aciertos])
+  const aciertosMenu = useMemo(() => aciertosDeOpciones(opciones, deProveedores), [opciones, deProveedores])
+  const actual = opciones.find((o) => o.id === elegido)
+  const otraMejor = useMemo(() => (actual ? mejorConOtra(actual, opciones, deProveedores) : null), [actual, opciones, deProveedores])
+
   // «La última vez le dijiste…»: lo que enseñó la tarea parecida, cuando dejas de escribir (v1/ultima-vez.ts)
   const [ultima, setUltima] = useState<UltimaVez | null>(null)
   const turnoUltima = useRef(0)
@@ -202,7 +229,7 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
         return
       }
       const r = await onEmpezar(x, motorDeEleccion(elegido), { esfuerzo: nivel, ...(plan?.plan && !calculando ? { plan: plan.plan } : {}) })
-      if (r.ok) { setTexto(''); setPlan(null); if (nivel !== 'maximo') onAbrir(r.id) } else setError(r.error || 'No se pudo empezar.')
+      if (r.ok) { setTexto(''); setPlan(null); pedirAciertos(); if (nivel !== 'maximo') onAbrir(r.id) } else setError(r.error || 'No se pudo empezar.')
     } finally { setEnviando(false) }
   }
   const motivos = useMemo(() => Object.fromEntries(bandeja.map((a) => [a.id, a.motivo])), [bandeja])
@@ -231,7 +258,7 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
             <PromptInputTextarea aria-label="Qué quieres que haga Esme" placeholder="Pide una respuesta, un plan o un cambio en tu carpeta…" className="min-h-[56px] text-[15px] text-texto caret-acento" />
             <PromptInputActions className="justify-between gap-2 pt-2">
               <div className="flex flex-wrap items-center gap-1">
-                <ChipProveedor opciones={opciones} elegido={elegido} onElegir={elegir} />
+                <ChipProveedor opciones={opciones} elegido={elegido} onElegir={elegir} aciertos={aciertosMenu} onAbrir={pedirAciertos} />
                 {carpeta && <ChipCarpeta carpeta={carpeta} />}
                 <DialEsfuerzo valor={esfuerzo} auto={esfuerzo === 'auto' ? plan?.precios?.auto ?? null : null} onCambiar={cambiarEsfuerzo} />
                 {onProgramar && (
@@ -249,6 +276,7 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
             </PromptInputActions>
             {programando && <ProgramarCaja programa={programa!} onCambio={setPrograma} esfuerzo={nivel} ahora={ahora} />}
           </PromptInput>
+          {otraMejor && plan && <MejorConOtra frase={otraMejor.frase} nombre={otraMejor.nombre} onUsar={() => elegir(otraMejor.id)} />}
           {ultima && <LaUltimaVez u={ultima} {...(tareas.some((t) => t.id === ultima.tarea) ? { onAbrir: () => onAbrir(ultima.tarea) } : {})} />}
           <PlanEnVivo plan={plan?.mostrado ?? null} calculando={calculando} aviso={plan?.aviso ?? null}
             {...(plan?.precios ? { precios: plan.precios } : {})} eleccion={esfuerzo} nivel={nivelHecho} onElegir={cambiarEsfuerzo} />
@@ -264,6 +292,16 @@ export function Conversar({ motores, carpeta, bandeja, decisiones = [], onDecidi
       {conPartitura && <Partitura tareas={tareas} ahora={ahora} motivos={motivos} onAbrir={onAbrir} {...(onFuturos ? { onFuturos } : {})} />}
       {avisos && <div className="mx-auto w-full max-w-[760px]">{avisos}</div>}
     </section>
+  )
+}
+
+/** Elegiste una con la que aciertas claramente menos que con otra que tienes: las cuentas, y cambiar con un clic. */
+function MejorConOtra({ frase, nombre, onUsar }: { frase: string; nombre: string; onUsar(): void }) {
+  return (
+    <p role="note" aria-label="Con quién aciertas" className="m-0 flex items-start gap-2 px-1 text-[13px] leading-[1.55] text-pretty text-texto-2">
+      <Target aria-hidden className="mt-[3px] size-3.5 shrink-0 text-texto-3" strokeWidth={1.75} />
+      <span>{frase} <button type="button" onClick={onUsar} className="text-acento underline-offset-4 hover:underline">Usar {nombre}</button></span>
+    </p>
   )
 }
 

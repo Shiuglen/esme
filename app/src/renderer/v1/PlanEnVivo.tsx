@@ -8,6 +8,7 @@ import type { EleccionEsfuerzo } from '../../main/esfuerzo/niveles'
 import { IconoIA } from '../casa/TusIAs'
 import { cn } from '../lib/cn'
 import type { PlanMostrado, PreciosDeNiveles } from './plan-en-vivo'
+import { DiezPuntos } from './DiezPuntos'
 
 const AUTO = { id: 'auto' as const, nombre: 'Auto', pista: 'Esme elige el esfuerzo por lo que aprendió de tus recibos' }
 const OPCIONES: readonly { id: EleccionEsfuerzo; nombre: string; pista: string }[] = [AUTO, ...ESFUERZOS]
@@ -60,6 +61,9 @@ export function PlanEnVivo({ plan, calculando, aviso, precios, eleccion, nivel, 
                     )}
                     <span className="min-w-0 truncate" title={c.valor}><TextMorph>{c.valor}</TextMorph></span>
                   </span>
+                  {c.aciertos && (
+                    <span className="flex items-center gap-1.5 text-[11.5px] leading-snug text-texto-3 tabular-nums"><DiezPuntos llenos={c.aciertos.deCada10} etiqueta={c.aciertos.etiqueta} />{c.aciertos.dicho}</span>
+                  )}
                   {c.nota && <span className="text-[11.5px] leading-snug text-texto-3">{c.nota}</span>}
                 </div>
               ))}

@@ -20,6 +20,8 @@ import { avisoDeInicio, empezar, nivelPorNombre, peldanosDe, pideCambio, type Hi
 import { NOMBRE_TIPO, peso, tipoDeTarea, type Estimacion, type EstadoResultado, type PlanEnResultado, type Resultado, type TipoTarea } from './resultados'
 export type { Estimacion, PlanEnResultado }
 import { fichas as fmtFichas, rangoCoste, rangoTiempo, usd } from './formato'
+import { porProveedorDe } from './por-proveedor'
+import { delProveedor } from './del-proveedor'
 
 /** medida: tareas como esta con este modelo; parecida: del mismo tipo o del mismo modelo; supuesto: aún no hay nada. */
 export type Confianza = 'medida' | 'parecida' | 'supuesto'
@@ -41,6 +43,9 @@ export type PlanVuelo = {
      *  cuántas veces pasa eso aquí. */
     escalera: { siguiente: string | null; pSubir: number } | null
     porque: string
+    /** Con cuántas de tus tareas acertó este proveedor con esta forma de pago (por-proveedor.ts), o null si nada suyo se ha
+     *  juzgado. Opcional: los planes de antes no lo traen. */
+    aciertos?: { tareas: number; bien: number } | null
   }
   tiempo: Estimacion & { confianza: Confianza; base: string }
   /** USD. Con una suscripción, lo que costaría por API: `dentroDelPlan` dice que no pagas aparte. null: sin precio. */
@@ -250,6 +255,8 @@ export function planDeVuelo(o: EntradaPlan): PlanVuelo {
   // quién, como lo diría una persona: con tu clave, el proveedor sale del modelo («DeepSeek V3 · OpenRouter»)
   const q = quienDicho(o.motor.id, ini.nombre, o.motor.nombre)
   const forma = q.proveedor.forma
+  const de = delProveedor(porProveedorDe(o.resultados), q.proveedor.id, forma)
+  const aciertos = de ? { tareas: de.tareas, bien: de.bien } : null
   const coletilla = q.proveedor.id === 'claves' ? 'tus claves' : forma === 'suscripcion' ? 'tu suscripción' : forma === 'cuenta' ? 'tu cuenta' : forma === 'clave' ? 'tu clave' : ''
   const quienTexto = q.modelo ? `${q.modelo} con ${dicho(q.proveedor)}` : `${q.corto}${coletilla ? ` con ${coletilla}` : ''}`
   const costeTexto = coste ? `${rangoCoste(coste)}${coste.dentroDelPlan ? ', dentro de tu plan' : ''}` : pesoE ? `unas ${fmtFichas(pesoE.p50)}` : 'coste sin saber'
@@ -257,7 +264,7 @@ export function planDeVuelo(o: EntradaPlan): PlanVuelo {
   return {
     id: o.id, creado: o.ahora, tipo, tipoNombre: NOMBRE_TIPO[tipo],
     quien: { motor: o.motor.id, motorNombre: o.motor.nombre, proveedor: q.proveedor.id, forma: q.proveedor.forma, etiqueta: etiqueta(q.proveedor), nombre: q.nombre,
-      modelo: ini.nombre, modeloId: ini.id, escalera, porque: [o.porqueMotor, ini.porque].filter(Boolean).join(' ') },
+      modelo: ini.nombre, modeloId: ini.id, escalera, porque: [o.porqueMotor, ini.porque].filter(Boolean).join(' '), aciertos },
     tiempo, coste, peso: pesoE, comprobacion, precision,
     frase: `${quienTexto} · ${rangoTiempo(tiempo)} · ${costeTexto} · ${compTexto}`,
   }

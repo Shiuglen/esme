@@ -67,3 +67,4 @@ export function porProveedorDe(resultados: readonly Resultado[], o: { precio?: P
     }
   }).sort((a, b) => b.tareas - a.tareas || b.ultima - a.ultima)
 }
+

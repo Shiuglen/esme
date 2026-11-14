@@ -82,6 +82,14 @@ describe('quién, en palabras de persona', () => {
     expect(p.quien).toMatchObject({ nombre: 'OpenRouter · DeepSeek V3', proveedor: 'clave:openrouter', etiqueta: 'OpenRouter · tu clave', forma: 'clave' })
     expect(p.frase).toMatch(/^DeepSeek V3 con tu clave de OpenRouter · /)
   })
+  it('con cuántas de tus tareas acertó quien lo hará: las suyas y con esa forma de pago, no las de otro', () => {
+    const resultados = [res(), res(), res({ estado: 'falla' }), res({ estado: 'texto' }), res({ proveedor: 'chatgpt', motor: 'codex', estado: 'falla' }),
+      res({ forma: 'clave', proveedor: 'clave:anthropic', estado: 'falla' })]
+    expect(planDeVuelo(entrada({ resultados })).quien.aciertos).toEqual({ tareas: 3, bien: 2 })
+  })
+  it('sin nada suyo juzgado, no se dice nada', () => {
+    expect(planDeVuelo(entrada({ resultados: [res({ estado: 'texto' }), res({ proveedor: 'chatgpt', motor: 'codex' })] })).quien.aciertos).toBeNull()
+  })
 })
 
 describe('cuánto tardará y cuánto costará', () => {
