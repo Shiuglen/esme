@@ -40,7 +40,7 @@ export function cabeceraDe(t: TareaTaller): Cabecera {
   const e = estadoFila(t)
   if (e === 'te-necesita') return t.estado === 'error'
     ? { estado: vocablo('teNecesita'), motivo: 'no pudo seguir', tono: 'peligro' }
-    : { estado: vocablo('teNecesita'), motivo: 'pide tu permiso', tono: 'atencion' }
+    : { estado: vocablo('teNecesita'), motivo: t.estado === 'parada' ? 'se cortó a medias' : 'pide tu permiso', tono: 'atencion' }
   if (e === 'trabajando') return { estado: vocablo('trabajando'), tono: 'acento' }
   if (e === 'para-revisar') return { estado: vocablo('paraRevisar'), tono: 'atencion' }
   if (t.estado === 'parada') return { estado: 'Parada', tono: 'neutro' }

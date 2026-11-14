@@ -14,10 +14,12 @@ import { navegador } from './navegador/ventana'
 import { servirNavegador } from './navegador/servidor'
 import { registerPrueba, registroDeLaPrueba } from './ipc-prueba'
 import { registerInvestigar } from './investigar/ipc'
+import { pararNoche, registerNoche } from './taller-nocturno/ipc'
 import { registerRevision } from './revision/ipc'
 import { registerMedios } from './medios/ipc'
 import { registerDocumentos } from './documentos/ipc'
 import { registerNavegadorVerdad } from './navegador/ipc'
+import { registerEmpresa } from './empresa/ipc'
 import { alCambiarAgenda, alLanzar, alNoEmpezar, aprenderEquipo, cerrar as cerrarTaller, oirTaller, pendienteTaller, registerTaller, revisarAgendaAhora, agentesParaConversar, motoresParaConexiones, sesionDeClaude, tallerParaProyectos, tareasVivas } from './ipc-taller'
 import { alCerrarVentana } from './segundo-plano'
 import { Fondo, type EstadoFondo } from './fondo/servicio'
@@ -246,6 +248,7 @@ function registerIpc() {
   registerLicencia()
   registerEquipo()
   registerCuenta({ edicion: EDICION.id })
+  registerEmpresa()   // las reglas de tu organización, antes de que nada pueda lanzar una tarea (empresa/)
   registerActualizar({ edicion: EDICION.id })
   registerOpiniones({ edicion: EDICION.id })
   registerFallos()
@@ -371,6 +374,8 @@ function registerIpc() {
   registerLienzos()
   registerPrueba()
   registerInvestigar()
+  // de noche, con el ordenador quieto, prueba un cambio en sí misma y se lo queda solo si no es suerte (taller-nocturno/)
+  registerNoche({ avisar: (a) => fondo?.avisar({ tipo: 'noche', urgente: a.urgente, titulo: a.titulo, ...(a.cuerpo ? { cuerpo: a.cuerpo } : {}) }) })
   registerRevision()
   registerMedios({ brainInfo: () => brain.info })   // imagen, voz y vídeo con su recibo; nada se genera sin tu sí
   registerDocumentos()
@@ -449,6 +454,6 @@ app.on('window-all-closed', () => {})
 app.on('activate', () => mostrar())
 app.on('will-quit', () => {
   void cerrarPuerta()
-  lanzador?.cerrar(); void cerrarHerramientas(); void cierraModulos(); cerrarTaller(porCierre); brain.stop(); ptyHost?.kill()
+  lanzador?.cerrar(); void pararNoche(); void cerrarHerramientas(); void cierraModulos(); cerrarTaller(porCierre); brain.stop(); ptyHost?.kill()
   mantenerDespierto(false)
 })
