@@ -40,6 +40,10 @@ describe('un asunto abierto se lee como un documento', () => {
     const primero = { texto: 'La web usa Next 15.', cuando: '2026-11-03T10:00:00', fuente: 'mcp' }
     expect(documentoDe([{ tipo: 'herencia', clave: 'm', tokens: 10, recuerdos: 3, primero }])).toEqual([{ tipo: 'recuerdo', clave: 'm', recuerdos: 3, primero }])
   })
+  it('y las tareas parecidas que recibió la IA, para decírtelas en la hoja', () => {
+    const parecidas = [{ tarea: 't1', titulo: 'Arreglar el login', desenlace: 'la corregiste', correcciones: ['usa pnpm'] }]
+    expect(documentoDe([{ tipo: 'herencia', clave: 'm', tokens: 10, recuerdos: 0, parecidas }])).toEqual([{ tipo: 'recuerdo', clave: 'm', recuerdos: 0, parecidas }])
+  })
   it('un texto vacío no deja un párrafo vacío, y una línea vacía es un documento vacío', () => {
     expect(documentoDe([{ tipo: 'texto', clave: 'a', texto: '   ' }])).toEqual([])
     expect(documentoDe([])).toEqual([])
@@ -50,6 +54,10 @@ describe('lo que aprendió', () => {
   it('sale como su propio bloque, con lo que hace falta para deshacerlo', () => {
     expect(documentoDe([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }]))
       .toEqual([{ tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'prefieres cinco pasos', nuevo: true, deshecho: false }])
+  })
+  it('si choca con lo que ya sabías, lleva su número y con cuál choca, para decidirlo en la hoja', () => {
+    expect(documentoDe([{ tipo: 'aprendido', clave: 'ap', id: 'x', texto: 'usa pnpm', nuevo: true, deshecho: false, hecho: 7, choca: { hecho: 3, texto: 'npm' } }]))
+      .toEqual([{ tipo: 'aprendido', clave: 'ap', id: 'x', texto: 'usa pnpm', nuevo: true, deshecho: false, hecho: 7, choca: { hecho: 3, texto: 'npm' } }])
   })
   it('si la tarea siguió en una conversación nueva, se dice en su fila, con su porqué (y allí va su interruptor)', () => {
     expect(documentoDe([{ tipo: 'relevo-contexto', clave: 'r', texto: 'Conversación nueva con una nota: llevabas 3 h sin tocar esta tarea.' }]))

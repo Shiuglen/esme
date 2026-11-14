@@ -331,7 +331,8 @@ export function OficioApp(p: PropsOficio) {
             : seccion === '__doc' && tareaDoc ? <Documento t={tareaDoc} linea={p.lineas[tareaDoc.id]} ahora={ahora} cargar={p.cargar} onVolver={() => setSeccion('hoy')}
               onResponder={p.onResponder} onSeguir={p.onSeguir} onCorregir={p.onCorregir} onEtiquetar={p.onEtiquetar} onOlvidar={p.onOlvidarAprendido} onConfigurar={p.onConfigurar} acciones={p.acciones} onTaller={(id) => { paraElTaller.current = id; p.onAbrir(id); setSeccion('__tarea') }}
               decision={decisiones.find((d) => d.tarea === tareaDoc.id) ?? null} siguiente={decisiones.find((d) => d.tarea !== tareaDoc.id) ?? null} onDecidir={decidir} onIr={abrir}
-              ias={ias} {...(p.onSeguirCon ? { onSeguirCon: p.onSeguirCon } : {})} {...(p.pelicula ? { pelicula: p.pelicula } : {})} />
+              ias={ias} {...(p.onSeguirCon ? { onSeguirCon: p.onSeguirCon } : {})} {...(p.pelicula ? { pelicula: p.pelicula } : {})}
+              memoria={p.memoria ?? null} {...(p.onMoverHecho ? { onMoverHecho: p.onMoverHecho } : {})} existe={(id) => p.tareas.some((x) => x.id === id)} />
             // recién empezada desde la caja, la tarea tarda un instante en llegar de la lista del Taller
             : seccion === '__doc' && doc ? <p className="m-0 px-8 py-8 text-[14px] text-texto-3">Abriendo la conversación…</p>
             : seccion === '__tarea' ? p.vista({ vista: 'esme.tarea' })

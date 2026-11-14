@@ -5,6 +5,10 @@ import type { EventoMotor } from '../../main/motores/sesion-acp'
 import { aprendizajeDe, quitarAprendizaje } from '../../main/taller/aprendizaje'
 
 export type Evento = EventoMotor
+/** Una tarea de antes parecida a esta que la IA recibió al empezar, con cómo acabó (main/taller/herencia.ts). */
+export type ParecidaRecibida = NonNullable<Extract<EventoMotor, { tipo: 'herencia' }>['parecidas']>[number]
+/** Con qué choca lo aprendido: su número en la mente y lo que decía cuando chocó. */
+export type ChocaCon = { hecho: number; texto?: string }
 type Diff = { ruta: string; antes?: string; despues: string }
 export type ItemLinea =
   | { tipo: 'usuario'; clave: string; texto: string }
@@ -16,13 +20,13 @@ export type ItemLinea =
   | { tipo: 'fallo'; clave: string; mensaje: string }
   | { tipo: 'reintento'; clave: string; ms: number; motivo: string }
   | { tipo: 'aprobado'; clave: string; titulo: string }
-  | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number; primero?: Primero }   // «Me acuerdo: …»
+  | { tipo: 'herencia'; clave: string; tokens: number; recuerdos: number; primero?: Primero; parecidas?: ParecidaRecibida[] }   // «Me acuerdo: …»
   | { tipo: 'copia'; clave: string; texto: string }
   | { tipo: 'relevo-contexto'; clave: string; texto: string }   // la tarea sigue en una conversación nueva, con una nota
   | { tipo: 'relevo-proveedor'; clave: string; texto: string }   // el turno lo hace otro proveedor, en la misma tarea
   | { tipo: 'recibo'; clave: string; estado: 'verificado' | 'falla' | 'sin-pruebas' | 'texto' | 'sin-cambios'; texto: string }   // lo que la consola demostró
   | { tipo: 'escalera'; clave: string; accion: 'empezar' | 'subir' | 'tope' | 'sin-subir'; texto: string }   // por qué modelo empezó, o a cuál subió
-  | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean }   // «Aprendí: …», con Deshacer
+  | { tipo: 'aprendido'; clave: string; id: string; texto: string; nuevo: boolean; deshecho: boolean; hecho?: number; choca?: ChocaCon }   // «Aprendí: …», con Deshacer
 
 /** El índice de las herramientas por su id: sin él, cada evento recorre la línea entera. */
 type Indice = Map<string, number>
@@ -77,7 +81,8 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
     case 'fallo': c.push({ tipo: 'fallo', clave: `fallo-${c.length}`, mensaje: e.mensaje }); return
     case 'reintento': c.push({ tipo: 'reintento', clave: `reintento-${c.length}`, ms: e.ms, motivo: e.motivo }); return
     case 'aprobado': c.push({ tipo: 'aprobado', clave: `aprobado-${c.length}`, titulo: e.titulo }); return
-    case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos, ...(e.primero ? { primero: e.primero } : {}) }); return
+    case 'herencia': c.push({ tipo: 'herencia', clave: `herencia-${c.length}`, tokens: e.tokens, recuerdos: e.recuerdos, ...(e.primero ? { primero: e.primero } : {}),
+      ...(e.parecidas?.length ? { parecidas: e.parecidas } : {}) }); return
     case 'copia': c.push({ tipo: 'copia', clave: `copia-${c.length}`, texto: e.texto }); return
     case 'relevo-contexto': c.push({ tipo: 'relevo-contexto', clave: `relevo-${c.length}`, texto: e.texto }); return
     // se cortó (Esme se cerró, se cayó o el ordenador se apagó) y siguió sola: una nota en la hoja, como las de la copia
@@ -89,7 +94,9 @@ function aplicarEn(c: ItemLinea[], e: Evento, indice?: Indice): void {
       // Lo aprendido sale en su fila, con Deshacer: la línea «Aprendí:» deja de verse en lo que escribió el motor.
       const i = c.findLastIndex((x) => x.tipo === 'texto' && aprendizajeDe(x.texto) === e.texto)
       if (i >= 0) { const x = c[i] as Extract<ItemLinea, { tipo: 'texto' }>; c[i] = { ...x, texto: quitarAprendizaje(x.texto) } }
-      c.push({ tipo: 'aprendido', clave: `aprendido-${c.length}`, id: e.id, texto: e.texto, nuevo: e.nuevo, deshecho: false })
+      // si choca con lo que ya sabías, su número y con cuál: la hoja lo deja decidir ahí mismo (v1/hoja-memoria.ts)
+      c.push({ tipo: 'aprendido', clave: `aprendido-${c.length}`, id: e.id, texto: e.texto, nuevo: e.nuevo, deshecho: false,
+        ...(e.hecho !== undefined ? { hecho: e.hecho } : {}), ...(e.choca ? { choca: e.choca } : {}) })
       return
     }
     case 'olvidado': {

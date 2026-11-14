@@ -51,6 +51,9 @@ const HECHOS_LAB: Hecho[] = [
   hechoLab(2, 'npm: el proyecto ya trae package-lock.json.', 95, { ...WEB_LAB, tema: 'gestor-de-paquetes', tema_dicho: 'gestor de paquetes', fuente: 'taller:c3:claude-code', tarea: 'c3', motor: 'claude-code', confianza: 0.7, choca_con: 1 }),
   hechoLab(3, 'Las pruebas, con Vitest; nada de Jest.', 9 * 24 * 60, { tema: 'pruebas', tema_dicho: 'pruebas' }),
   hechoLab(4, 'Este repositorio usa Jest: lo pide el CI del despacho.', 40, { ...WEB_LAB, tema: 'pruebas', tema_dicho: 'pruebas', fuente: 'mcp:gemini', confianza: 0.6, choca_con: 3 }),
+  // lo que aprendió el burofax (?pieza=oficio&abrir=b&choca) choca con lo que dijiste: se decide en su hoja
+  hechoLab(5, 'Los burofax los firma el titular del despacho.', 30 * 24 * 60, { tema: 'firma-burofax', tema_dicho: 'quién firma los burofax' }),
+  hechoLab(6, 'Los burofax del despacho van firmados por Laura Pérez, no por el titular.', 9, { tema: 'firma-burofax', tema_dicho: 'quién firma los burofax', fuente: 'taller:b:claude-code', tarea: 'b', motor: 'claude-code', confianza: 0.7, choca_con: 5 }),
 ]
 // el pulso del último minuto de lo que trabaja (40 cubos de 1,5 s): ráfagas de herramientas y silencios mientras piensa
 const PULSO = Array.from({ length: 40 }, (_, i) => [0, 1, 3, 2, 0, 0, 4, 6, 2, 1, 0, 0, 0, 2][i % 14])
@@ -135,10 +138,15 @@ const LINEAS: Record<string, ItemLinea[]> = { a: [
   { tipo: 'texto', clave: 't2', texto: 'El borrador está listo: niega los hechos tercero y quinto con las facturas como prueba, y cita dos sentencias de la Audiencia de Valencia. Antes de guardarlo en la carpeta de escritos, necesito tu permiso.' },
 ], b: [   // lista, con lo que aprendió (?pieza=oficio&abrir=b)
   { tipo: 'usuario', clave: 'u', texto: 'Redacta el burofax a la aseguradora de Martín reclamando los 3.200 € del siniestro.' },
-  { tipo: 'herencia', clave: 'm', tokens: 160, recuerdos: 2, primero: { texto: 'El siniestro de Martín fue el 2 de octubre; la póliza de hogar cubre daños por agua hasta 6.000 €.', cuando: new Date(AHORA - 24 * 60 * MIN).toISOString(), fuente: 'taller:k3j9x2ab:claude-code' } },
+  { tipo: 'herencia', clave: 'm', tokens: 160, recuerdos: 2, primero: { texto: 'El siniestro de Martín fue el 2 de octubre; la póliza de hogar cubre daños por agua hasta 6.000 €.', cuando: new Date(AHORA - 24 * 60 * MIN).toISOString(), fuente: 'taller:k3j9x2ab:claude-code' } ,
+    // las tareas parecidas que recibió la IA: la que corregiste se abre (sigue en tu lista)
+    parecidas: [{ tarea: 'a', titulo: 'Contestación al expediente 214/26', desenlace: 'la corregiste', quien: 'OpenRouter', correcciones: ['las contestaciones van con la plantilla de 2025'] },
+      { tarea: 'viejo-1', titulo: 'Burofax a Mapfre por la inundación de Vidal', desenlace: 'te la quedaste', quien: 'Claude' },
+      { tarea: 'viejo-2', titulo: 'Reclamación a Allianz del siniestro de Ortega', desenlace: 'la descartaste', quien: 'Gemini', donde: 'despacho-2025' }] },
   { tipo: 'texto', clave: 't1', texto: 'Listo: el burofax está en escritos/burofax-martin.docx, con la póliza, la fecha del siniestro y el plazo de 40 días para contestar.' },
   { tipo: 'fin', clave: 'f', motivo: 'end_turn', ms: 52_000 },
-  { tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'los burofax del despacho van firmados por Laura Pérez, no por el titular.', nuevo: true, deshecho: false },
+  { tipo: 'aprendido', clave: 'ap', id: 'a1b2c3d4e5f60718', texto: 'los burofax del despacho van firmados por Laura Pérez, no por el titular.', nuevo: true, deshecho: false,
+    hecho: 6, choca: { hecho: 5, texto: 'Los burofax los firma el titular del despacho.' } },
 ], n: [   // sin carpeta: lo escrito queda en su carpeta nueva (?pieza=oficio&abrir=n)
   { tipo: 'usuario', clave: 'u', texto: 'Haz un plan para mudar el despacho en dos semanas, con una lista de cajas por sala.' },
   { tipo: 'texto', clave: 't1', texto: 'Hecho: el plan va en **plan-mudanza.md**, por días, y la lista de cajas por sala en **cajas.csv**. La semana 1 es archivo y biblioteca; la 2, despachos y servidores.' },
@@ -280,11 +288,15 @@ export function PiezaOficio({ tema }: { tema: 'noche' | 'dia' }) {
   const vueltaLab = conVuelta ? vueltaDe(todas, [{ desde: AHORA - 130 * MIN, hasta: AHORA - MIN }], { cuando: AHORA - 45 * MIN, retomadas: [{ id: 'c' }] }) : undefined
   const marcar = (id: string, aplicada: TareaTaller['aplicada']) => setTareas((v) => v.map((x) => x.id === id ? { ...x, aplicada } : x))
   const espera = () => new Promise((r) => setTimeout(r, 350))
-  const [pares, setPares] = useState<[number, number][]>(() => (q.get('choca') !== null ? [[2, 1], [4, 3]] : []))
-  const memoriaLab: Hechos | undefined = q.get('choca') !== null ? { hechos: HECHOS_LAB, por_aclarar: pares, nucleo: { texto: '', ids: [], tokens: 0, hechos: 0 } } : undefined
-  const moverHechoLab = async (n: number) => {
+  const [pares, setPares] = useState<[number, number][]>(() => (q.get('choca') !== null ? [[2, 1], [4, 3], [6, 5]] : []))
+  const [hechosLab, setHechosLab] = useState(HECHOS_LAB)
+  const memoriaLab: Hechos | undefined = q.get('choca') !== null ? { hechos: hechosLab, por_aclarar: pares, nucleo: { texto: '', ids: [], tokens: 0, hechos: 0 } } : undefined
+  const moverHechoLab = async (n: number, accion: 'elegir' | 'ambos') => {
     await espera()
     if (q.get('choca') === 'falla') return 'La memoria no responde: vuelve a intentarlo en un momento.'
+    // quedarte con uno deja el otro en su historia; «valen los dos», los dos siguen
+    const par = pares.find((x) => x.includes(n))
+    if (par && accion === 'elegir') { const otro = par[0] === n ? par[1] : par[0]; setHechosLab((hs) => hs.map((h) => (h.n === otro ? { ...h, vigente: false } : h))) }
     setPares((ps) => ps.filter((x) => !x.includes(n)))
     return null
   }
