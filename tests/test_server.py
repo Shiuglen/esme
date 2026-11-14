@@ -403,3 +403,13 @@ def test_los_episodios_se_listan_se_preguntan_y_se_olvidan(ctx):
     assert [e["tarea"] for e in c.get("/episodios", headers=H).json()["episodios"]] == ["zzzzzzz9"]
     assert c.post("/episodios", json=_episodio(veredicto="retirado"), headers=H).json() == {"estado": "olvidado"}
     assert c.post("/episodios/parecidos", json={"texto": ICONO}, headers=H).json()["episodios"] == []
+
+
+def test_remember_acepta_hasta_cuando_vale(ctx):
+    c, _bus, home = ctx
+    r = c.post("/remember", json={"text": "El CI va sin minutos", "vence": "2999-11-30"}, headers=H).json()
+    assert r["hecho"]["vence"].startswith("2999-11-30") or r["hecho"]["vence"].startswith("2999-12-01")
+    # dicho con fecha en la frase: también caduca, aunque sea un apunte
+    r2 = c.post("/remember", json={"text": "Hasta el 31 de diciembre de 2999 la API va en beta"}, headers=H).json()
+    assert r2["hecho"]["vence"][:4] in ("2999", "3000")
+    assert {x["id"] for x in c.get("/hechos", headers=H).json()["hechos"]} >= {r["id"], r2["id"]}
