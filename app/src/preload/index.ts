@@ -69,6 +69,10 @@ contextBridge.exposeInMainWorld('daimon', {
     conectar: (f: unknown, v: unknown) => ipcRenderer.invoke('herramientas:conectar', f, v),
     alternar: (slug: string, activa: boolean) => ipcRenderer.invoke('herramientas:alternar', slug, activa), quitar: (slug: string) => ipcRenderer.invoke('herramientas:quitar', slug),
     busqueda: () => ipcRenderer.invoke('herramientas:busqueda'), ponerBusqueda: (o: unknown) => ipcRenderer.invoke('herramientas:ponerBusqueda', o),
+    // lo medido de cada servidor MCP, lo que cambió desde que lo aprobaste y sus interfaces (src/main/herramientas/mcp)
+    ficha: (slug: string) => ipcRenderer.invoke('herramientas:ficha', slug), cambios: (slug: string) => ipcRenderer.invoke('herramientas:cambios', slug),
+    aprobar: (slug: string) => ipcRenderer.invoke('herramientas:aprobar', slug), apps: (slug: string) => ipcRenderer.invoke('herramientas:apps', slug),
+    recursoApp: (slug: string, uri: string) => ipcRenderer.invoke('herramientas:recursoApp', slug, uri),
   },
   ajustes: { alCerrar: () => ipcRenderer.invoke('ajustes:alCerrar'), ponerAlCerrar: (v: string) => ipcRenderer.invoke('ajustes:ponerAlCerrar', v) },
   // Esme sin ti (src/main/fondo): sigue con la ventana cerrada, arranca con el ordenador, retoma lo cortado y avisa
