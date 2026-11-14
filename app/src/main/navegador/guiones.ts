@@ -224,3 +224,6 @@ if (el) el.scrollBy({ top: d, behavior: 'instant' }); else scrollBy({ top: d, be
 const despues = el ? el.scrollTop : scrollY;
 return { movio: despues !== antes, y: Math.round(scrollY), alto: document.documentElement.scrollHeight, v: innerHeight };
 })()`
+
+/** Espera dos fotogramas (con tope): lo que se acaba de hacer ya está pintado cuando se captura. */
+export const GUION_FOTOGRAMAS = `new Promise((ok) => { const t = setTimeout(ok, 200); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); ok(true) })) })`
