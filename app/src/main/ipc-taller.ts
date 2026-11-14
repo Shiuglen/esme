@@ -38,6 +38,7 @@ import { herramientasDeTareas } from './investigar/ipc'
 import { herramientasDeMedios } from './medios/ipc'
 import { herramientasDeDocumentos } from './documentos/ipc'
 import { herramientasDeNavegador } from './navegador/ipc'
+import { herramientasDeEscritorio } from './escritorio/ipc'
 import { modeloDeId, modelosParaEsme } from './motor-propio/modelos'
 import { generateText } from 'ai'
 import { probarEsme } from './motor-propio/probar'
@@ -157,7 +158,7 @@ const depsPropio: DepsPropio = {
   hacerModelo: (id) => { const { proveedor, modelo } = modeloDeId(id); return enchufe().hacerModelo(proveedor, modelo) },
   razona: (id) => { const { proveedor, modelo } = modeloDeId(id); return razonan.get(`${proveedor}/${modelo}`) },
   conectarMente,   // tu cerebro, si está en marcha: Esme recuerda a mitad de la tarea
-  herramientasExtra: (o) => ({ ...herramientasDeTareas(), ...herramientasDeMedios(o), ...herramientasDeDocumentos(o), ...herramientasDeNavegador(o) }),   // investigar y medios, si los encendiste; documentos, si la tarea los pide (investigar/, medios/ y documentos/ipc.ts)
+  herramientasExtra: (o) => ({ ...herramientasDeTareas(), ...herramientasDeMedios(o), ...herramientasDeDocumentos(o), ...herramientasDeNavegador(o), ...herramientasDeEscritorio(o) }),   // investigar y medios, si los encendiste; documentos, si la tarea los pide (investigar/, medios/ y documentos/ipc.ts)
   capacidades: capacidadesParaMotor,   // buscar_capacidad y usar_capacidad, si hay algo tuyo encendido
 }
 const modelosDeEsme = () => depsPropio.modelos().catch(() => [] as { id: string; nombre: string }[])
