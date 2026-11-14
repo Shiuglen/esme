@@ -4,6 +4,7 @@
 // últimas 24 h) y quieto (lo parado de la última semana). Puro.
 import { denegadoPorTi } from '../../main/taller/fallos'
 import type { TareaTaller } from '../lib/bridge'
+import { esDelConsejo } from '../../main/taller/veredictos'
 
 export type EstadoAsunto = 'te-necesita' | 'en-marcha' | 'terminado' | 'quieto'
 export type Asunto = { id: string; titulo: string; estado: EstadoAsunto; quien: string; ts: number; motivo: string }
@@ -36,6 +37,12 @@ export const llevable = (t: Pick<TareaTaller, 'copia'>): boolean => !!(t.copia?.
 export const porAplicar = (t: Pick<TareaTaller, 'estado' | 'cambios' | 'aplicada' | 'copia'>): boolean =>
   t.estado === 'lista' && !!t.cambios?.ficheros && !t.aplicada && llevable(t)
 
+/** Estaba en marcha cuando Esme se cerró, se cayó o el ordenador se apagó, y no siguió sola: te espera para retomarla o
+ *  dejarla parada. Lo mismo que cuenta la campana (main/fondo/avisos.ts → teNecesitan). Lo que ya siguió otra IA y las
+ *  revisiones internas no esperan a nadie. */
+export const cortadaQueEspera = (t: Pick<TareaTaller, 'estado'> & Partial<Pick<TareaTaller, 'cortada' | 'relevoA' | 'arena'>>): boolean =>
+  t.estado === 'parada' && !!t.cortada && !t.relevoA && !esDelConsejo(t.arena)
+
 /** Dónde cae una tarea (o nada, si ya no es de hoy) y cuánto pesa dentro de su grupo (0 primero). */
 function clasificar(t: TareaTaller, ahora: number): { estado: EstadoAsunto; peso: number; ts: number; motivo: string } | null {
   const fin = Math.max(t.fin ?? 0, t.aplicada?.cuando ?? 0) || t.inicio
@@ -45,6 +52,7 @@ function clasificar(t: TareaTaller, ahora: number): { estado: EstadoAsunto; peso
     return { estado: 'te-necesita', peso: 2, ts: fin, motivo: `${t.cambios.ficheros === 1 ? '1 fichero listo' : `${t.cambios.ficheros} ficheros listos`} para revisar (+${t.cambios.mas} −${t.cambios.menos})` }
   if (t.estado === 'trabajando' || t.estado === 'preparando') return { estado: 'en-marcha', peso: 0, ts: t.inicio, motivo: t.estado === 'preparando' ? 'Preparando su copia' : 'Trabajando' }
   if (t.estado === 'lista') return ahora - fin > DIA ? null : { estado: 'terminado', peso: 0, ts: fin, motivo: t.aplicada ? `Aplicado: ${ficheros(t.aplicada.ficheros)}` : principioDe(t.respuesta) ?? (t.cambios?.ficheros ? `${ficheros(t.cambios.ficheros)} en una carpeta nueva` : 'Terminó sin cambios') }
+  if (cortadaQueEspera(t)) return { estado: 'te-necesita', peso: 1, ts: t.cortada!.cuando, motivo: 'Se cortó a medias' }
   if (t.estado === 'parada') return ahora - fin > 7 * DIA ? null : { estado: 'quieto', peso: 0, ts: fin, motivo: 'Parada' }
   return null
 }

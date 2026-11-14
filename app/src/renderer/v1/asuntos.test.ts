@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TareaTaller } from '../lib/bridge'
-import { asuntosDe, cuentaDe } from './asuntos'
+import { asuntosDe, cortadaQueEspera, cuentaDe } from './asuntos'
 
 const AHORA = Date.UTC(2026, 9, 31, 12)
 const H = 3_600_000
@@ -37,6 +37,19 @@ describe('Hoy: las tareas reales del Taller, ordenadas por lo que piden de ti', 
     expect(r.map((a) => [a.id, a.estado])).toEqual([
       ['prep', 'en-marcha'], ['w', 'en-marcha'], ['apl', 'terminado'], ['nada', 'terminado'], ['par', 'quieto']])
     expect(r.find((a) => a.id === 'apl')!.motivo).toBe('Aplicado: 1 fichero')
+  })
+  it('lo que se cortó a medias te necesita (como dice la campana); lo que paraste tú, no', () => {
+    const cortada = { cuando: AHORA - H, por: 'cierre' as const, caidas: 0 }
+    const r = asuntosDe([
+      t({ id: 'par', estado: 'parada', inicio: AHORA - 2 * H, fin: AHORA - H }),
+      t({ id: 'cor', estado: 'parada', inicio: AHORA - 2 * H, fin: AHORA - H, cortada }),
+      t({ id: 'seguida', estado: 'parada', inicio: AHORA - 2 * H, fin: AHORA - H, cortada, relevoA: 'otra' }),
+    ], AHORA)
+    expect(r.map((a) => [a.id, a.estado, a.motivo])).toEqual([['cor', 'te-necesita', 'Se cortó a medias'], ['par', 'quieto', 'Parada'], ['seguida', 'quieto', 'Parada']])
+    expect(cortadaQueEspera({ estado: 'parada', cortada })).toBe(true)
+    expect(cortadaQueEspera({ estado: 'trabajando', cortada })).toBe(false)
+    expect(cortadaQueEspera({ estado: 'parada' })).toBe(false)
+    expect(cortadaQueEspera({ estado: 'parada', cortada, arena: 'consejo-p:x' })).toBe(false)
   })
   it('sin carpeta, lo que escribió queda en su carpeta nueva: no te necesita, está hecho', () => {
     const nueva = { ...MIA, destino: null }
