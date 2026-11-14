@@ -10,7 +10,7 @@ const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms))
 const audioCorto = wav(Array(1600).fill(0.1))   // 0,1 s
 
 /** Una conversación con todo falso: oye los textos de `oye` por orden, piensa con `piensa` y apunta lo que pasa. */
-function montar(o: { oye?: string[]; piensa?: (texto: string, signal: AbortSignal) => AsyncIterable<string>; objetivo?: { id: string; titulo: string } | null; reloj?: { t: number } } = {}) {
+function montar(o: { oye?: string[]; antesDeOir?: (n: number, signal: AbortSignal) => Promise<void>; decir?: Generador; piensa?: (texto: string, signal: AbortSignal) => AsyncIterable<string>; objetivo?: { id: string; titulo: string } | null; reloj?: { t: number } } = {}) {
   const eventos: EventoVoz[] = []
   const acciones: Accion[] = []
   const oidos: Uint8Array[] = []
@@ -19,12 +19,17 @@ function montar(o: { oye?: string[]; piensa?: (texto: string, signal: AbortSigna
   const oye = [...(o.oye ?? [])]
   const decir: Generador = async () => ({ audio: audioCorto, formato: 'wav' })
   const d: DepsConversacion = {
-    oir: async (audio) => { oidos.push(audio); return { texto: oye.shift() ?? '' } },
+    oir: async (audio, { abortSignal }) => {
+      oidos.push(audio)
+      await o.antesDeOir?.(oidos.length, abortSignal)
+      if (abortSignal.aborted) throw new Error('cortado')   // como un oído de verdad: lo cortado no se oye
+      return { texto: oye.shift() ?? '' }
+    },
     pensar: (texto, _h, { abortSignal }) => {
       pensados.push(texto); senales.push(abortSignal)
       return { texto: o.piensa ? o.piensa(texto, abortSignal) : (async function* () { yield 'Vale. '; yield 'Hecho.' })(), coste: async () => 0.0001 }
     },
-    decir,
+    decir: o.decir ?? decir,
     objetivo: async () => (o.objetivo === undefined ? { id: 't1', titulo: 'Arreglar el login' } : o.objetivo),
     actuar: async (a) => { acciones.push(a); return a.orden === 'aplicar' ? 'Aplicado: 3 ficheros.' : 'Hecho.' },
     emitir: (e) => eventos.push(e),
@@ -106,6 +111,28 @@ describe('hablarle encima', () => {
     expect(m.de('audio').filter((e) => e.turno === 2).map((e) => e.frase)).toEqual(['Lo importante: todo bien.'])
     const [cortado] = m.de('medida')
     expect(cortado.medida.cortado).toBe(true)
+  })
+
+  it('si empiezas otra frase mientras se oye la anterior (con su voz aún sonando), no se pierde lo tuyo', async () => {
+    const puertas = [0, 1, 2].map(() => { let abrir!: () => void; const p = new Promise<void>((ok) => { abrir = ok }); return { p, abrir } })
+    let oyendo2!: () => void
+    const llegaA2 = new Promise<void>((ok) => { oyendo2 = ok })
+    const m = montar({
+      oye: ['Primera', 'Segunda', 'Tercera'],
+      antesDeOir: async (n) => { if (n === 2) oyendo2(); if (n <= 2) await puertas[n - 1].p },
+      decir: async () => ({ audio: wav(Array(16_000).fill(0.1)), formato: 'wav' }),   // 1 s por frase: su voz suena un rato
+    })
+    hablar(m.c, seguidas(voz(0.6), silencio(1)))   // la primera se queda oyéndose…
+    hablar(m.c, seguidas(voz(0.6), silencio(1)))   // …mientras dices la segunda (con ella callada: no corta)
+    puertas[0].abrir()                             // contesta a la primera y su voz suena ~2 s
+    await llegaA2                                  // la segunda se está oyendo…
+    hablar(m.c, voz(0.6))                          // …y empiezas la tercera con su voz aún sonando: calla
+    expect(m.de('callar')).toHaveLength(1)
+    puertas[1].abrir()
+    hablar(m.c, silencio(1))
+    await m.c.esperar()
+    expect(m.de('oido').map((e) => e.texto)).toEqual(['Primera', 'Segunda', 'Tercera'])
+    expect(m.pensados).toEqual(['Primera', 'Segunda', 'Tercera'])
   })
 
   it('con ella callada, empezar a hablar no corta nada', async () => {

@@ -154,14 +154,15 @@ export class Conversacion {
   /** Se acabó: calla, corta lo que hubiera en marcha y no oye más. */
   parar(): void {
     if (this.parada) return
-    this.cortar()
+    this.cortar(true)
     this.detector.cerrar()
     this.cambiar('parada')
     this.parada = true
   }
 
-  private cortar() {
-    const c = this.enCurso
+  /** Calla. Le hablaste encima: se corta lo que contesta (lo que aún se está oyendo, tuyo, sigue). `todo`: también eso. */
+  private cortar(todo = false) {
+    const c = this.enCurso && (todo || this.enCurso.respondiendo) ? this.enCurso : null
     if (c) { c.cortado = true; c.ac.abort() }
     if (c || this.ahora() < this.sonandoHasta) this.emitir({ tipo: 'callar', id: this.id, turno: c?.n ?? this.turno })
     this.sonandoHasta = 0
