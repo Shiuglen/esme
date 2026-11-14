@@ -10,8 +10,10 @@ import { ClienteCerebro, mcpDeEsme } from './mente/cliente'
 import { leerConfig, guardarConfig } from './herramientas/config'
 import { Conocidas } from './herramientas/permisos'
 import { investigarDesdeChat, investigarViaja } from './investigar/ipc'
+import { crearMedioDesdeChat, mediosViajan } from './medios/ipc'
 import { herramientasPropias, type Manos, type Respuesta } from './herramientas/propias'
 import { herramientasConectadas } from './herramientas/ipc'
+import { capacidadesParaConversar } from './capacidades/ipc'
 import { buscarWeb, leerPagina } from './herramientas/web'
 import { accionesDe } from './navegador/estado'
 import { navegador } from './navegador/ventana'
@@ -93,6 +95,8 @@ function manosPara(to: WebContents, req: ChatRequest, ac: AbortController, d: De
     leerWeb: (u) => leerPagina(u),
     // investigar comprobado: viaja solo si lo encendiste o si tu último mensaje pide investigar (la mochila justa)
     ...(investigarViaja(texto([...req.messages].reverse().find((m) => m.role === 'user')?.content ?? '')) ? { investigar: investigarDesdeChat } : {}),
+    // crear imagen, voz o vídeo: igual, solo si lo encendiste o si tu último mensaje lo pide (pesan ~830 fichas)
+    ...(mediosViajan(texto([...req.messages].reverse().find((m) => m.role === 'user')?.content ?? '')) ? { crearMedio: crearMedioDesdeChat } : {}),
     // El Ojo: una mirada a la pantalla de ahora (el agente pregunta antes: lo pone el guardián).
     verPantalla: async () => {
       const o = await ojo.ver()
@@ -137,7 +141,7 @@ async function pump(to: WebContents, req: ChatRequest, ac: AbortController, d: D
       const { tools: conectadas, fallos } = await herramientasConectadas(manos).catch((e) => ({ tools: {}, fallos: [String(e)] }))
       // las que esperan a que inicies sesión no ensucian la conversación: eso se ve y se arregla en la Tienda
       fallos.filter((f) => !/401|unauthori[sz]ed|iniciar sesión/i.test(f)).forEach((f, i) => to.send(`chat:paso:${req.id}`, { fase: 'error', id: `mcp-${i}`, nombre: 'herramienta conectada', error: f }))
-      tools = { ...conectadas, ...herramientasPropias(manos) }
+      tools = { ...conectadas, ...herramientasPropias(manos), ...capacidadesParaConversar(manos) }   // las capacidades: dos herramientas, solo si hay algo tuyo encendido
     }
     // «que Esme elija»: si no le fijaste motor, decide ella según la tarea y te explica por qué
     if (proveedor === 'auto') {
