@@ -56,6 +56,7 @@ import type { PreferenciasFondo } from '../../main/fondo/preferencias'
 import type { EstadoNoche } from '../../main/taller-nocturno/servicio'
 import type { AvisoNoche, PreferenciasNoche } from '../../main/taller-nocturno/preferencias'
 import type { ApiPuerta } from '../../main/puerta/tipos'
+import type { ApiMensajeria } from '../../main/mensajeria/tipos'
 export type { EstadoFondo, PreferenciasFondo }
 export type ResultadoFondo = { ok: true; estado: EstadoFondo } | { ok: false; error: string }
 export type ResultadoNoche = { ok: true; estado: EstadoNoche } | { ok: false; error: string }
@@ -66,6 +67,7 @@ export type ApiNoche = {
 }
 import type { Paso } from '../../main/herramientas/propias'
 import type { Ficha } from '../../main/herramientas/registro-mcp'
+import type { ApiHerramientasMedidas } from '../../main/herramientas/mcp/tipos'
 import type { VeredictoSkill } from '../../main/skills/veredicto'
 import type { ApiProyectos } from '../proyectos/api'
 export type { Ficha }
@@ -240,7 +242,7 @@ type ElectronApi = ApiFaro & {
     buscar(q: string): Promise<{ ok: true; fichas: Ficha[] } | { ok: false; error: string }>; conectadas(): Promise<ConectadaVista[]>
     conectar(f: Ficha, v: Record<string, string>): Promise<ResultadoConexion>; alternar(slug: string, activa: boolean): Promise<ResultadoTaller>; quitar(slug: string): Promise<ResultadoTaller>
     busqueda(): Promise<{ brave: boolean; searxng: string }>; ponerBusqueda(o: { brave?: string; searxng?: string }): Promise<ResultadoTaller>
-  }
+  } & ApiHerramientasMedidas
   ajustes: { alCerrar(): Promise<AlCerrar>; ponerAlCerrar(v: AlCerrar): Promise<ResultadoTaller> }
   capacidades: ApiCapacidades
   fondo: { estado(): Promise<EstadoFondo>; ajustar(c: Partial<PreferenciasFondo>): Promise<ResultadoFondo>; onCambio(fn: (e: EstadoFondo) => void): () => void }
@@ -258,6 +260,8 @@ type ElectronApi = ApiFaro & {
   empresa: PuenteEmpresa
   /** La puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (src/main/puerta). */
   puerta: ApiPuerta
+  /** Telegram y ntfy: tareas, permisos con botón y avisos en el móvil (src/main/mensajeria). */
+  mensajeria: ApiMensajeria
   presion: { ahora(): Promise<PresionVista>; parar(pid: number): Promise<ResultadoParar> }
   ventana: { plataforma: string; colores(c: { fondo: string; simbolos: string }): void; zoom?(f: number): void }
   providers: { list(): Promise<ProviderView[]>; models(id: string): Promise<{ ok: boolean; models?: string[]; error?: string }> }
@@ -514,6 +518,11 @@ export const bridge = {
     quitar: async (slug: string): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.herramientas.quitar(slug) : { ok: false, error: 'Solo en la app.' }),
     busqueda: async () => (isElectron() ? window.daimon!.herramientas.busqueda() : { brave: false, searxng: '' }),
     ponerBusqueda: async (o: { brave?: string; searxng?: string }): Promise<ResultadoTaller> => (isElectron() ? window.daimon!.herramientas.ponerBusqueda(o) : { ok: false, error: 'Solo en la app.' }),
+    ficha: async (slug: string) => (isElectron() ? window.daimon!.herramientas.ficha(slug) : null),
+    cambios: async (slug: string) => (isElectron() ? window.daimon!.herramientas.cambios(slug) : null),
+    aprobar: async (slug: string) => (isElectron() ? window.daimon!.herramientas.aprobar(slug) : { ok: false as const, error: 'Solo en la app.' }),
+    apps: async (slug: string) => (isElectron() ? window.daimon!.herramientas.apps(slug) : { ok: false as const, error: 'Solo en la app.' }),
+    recursoApp: async (slug: string, uri: string) => (isElectron() ? window.daimon!.herramientas.recursoApp(slug, uri) : { ok: false as const, error: 'Solo en la app.' }),
   },
   ajustes: {
     alCerrar: async (): Promise<AlCerrar> => (isElectron() ? window.daimon!.ajustes.alCerrar() : 'auto'),

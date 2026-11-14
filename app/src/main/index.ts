@@ -49,6 +49,7 @@ import { listModels, PROVIDERS, type ProviderId } from './providers'
 import { enchufe } from './enchufe/instancia'
 import { registerEnchufe } from './ipc-enchufe'
 import { cerrarPuerta, registerPuerta } from './puerta/ipc'
+import { avisoAMensajeria, cerrarMensajeria, mensajeriaEscucha, registerMensajeria } from './mensajeria/ipc'
 import { cerebrosDeAgentes, esAgente } from './router/cerebro'
 import { rutasDe } from './rutas'
 import { carpetaDatosDe, EDICIONES, edicionDe } from './edicion'
@@ -207,7 +208,7 @@ function createWindow() {
   // ventana sí se cierra de verdad (no se esconde): sin ella, Esme en segundo plano gasta lo justo.
   win.on('close', () => {
     if (saliendo) return
-    quedarseAlCerrar = alCerrarVentana({ preferencia: preferenciasFondo().alCerrar, programados: pendienteTaller().programados, trabajando: tareasVivas() }) === 'ocultar'
+    quedarseAlCerrar = alCerrarVentana({ preferencia: preferenciasFondo().alCerrar, programados: pendienteTaller().programados, trabajando: tareasVivas() + (mensajeriaEscucha() ? 1 : 0) }) === 'ocultar'
   })
   win.on('closed', () => {
     if (win === esta) { win = null; ventanaLista = false }
@@ -370,6 +371,7 @@ function registerIpc() {
   registerTaller({ brainInfo: () => brain.info })
   // la puerta de fuera: otras IAs piden «hazlo comprobado» por MCP o A2A (solo escucha si la persona la enciende)
   registerPuerta({ puertoDeSerie: EDICION.puertoMente + 10 })
+  registerMensajeria()   // Telegram y ntfy: tareas, permisos con botón y avisos en el móvil (apagado de serie)
   registerFondo()
   registerProyectos()
   registerLienzos()
@@ -408,6 +410,7 @@ function registerFondo() {
     retomar: async (id) => { const t = taller(); if (!t) throw new Error('Las tareas aún se están cargando.'); await t.retomar(id) },
     emitir: (e) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('fondo:estado', e); pintarBandeja(e) },
     esperaEntreRetomes: 1500,
+    fuera: avisoAMensajeria,
   })
   oirTaller((canal, dato) => { if (canal === 'cambio') fondo?.alCambiar(dato as TareaAviso) })
   alCambiarAgenda(() => fondo?.actualizar())
@@ -455,7 +458,7 @@ app.on('window-all-closed', () => {})
 // macOS: pulsar el icono del Dock con Esme junto al reloj abre la ventana
 app.on('activate', () => mostrar())
 app.on('will-quit', () => {
-  void cerrarPuerta()
+  void cerrarPuerta(); void cerrarMensajeria()
   lanzador?.cerrar(); void pararNoche(); void cerrarHerramientas(); void cierraModulos(); cerrarTaller(porCierre); brain.stop(); ptyHost?.kill()
   mantenerDespierto(false)
 })

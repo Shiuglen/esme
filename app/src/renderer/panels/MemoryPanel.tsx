@@ -1,10 +1,10 @@
 // Memoria: buscar por significado, ver el DNI de cada recuerdo, olvidar con certificado y absorber fuentes nuevas. Sin
 // búsqueda, lo último que aprendió tu mente (nunca una caja vacía). Olvidar se confirma en la propia ficha, en dos pasos,
-// sin ventanas del sistema que congelen la app.
+// sin ventanas del sistema que congelen la app. Como página, abre por lo que choca y lo que vale hoy (LoQueValeHoy.tsx).
 import { Brain, Check, Eye, Search, Share2, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BrainClient, Certificate, Memory } from '../lib/brain'
-import { bridge, type EstadoMente } from '../lib/bridge'
+import { bridge, type AccionHecho, type EstadoMente, type Hechos } from '../lib/bridge'
 import { MENTE } from '../lib/estado-mente'
 import { cn } from '../lib/cn'
 import { haceCuanto } from '../paginas/diario'
@@ -12,6 +12,7 @@ import { sinMarkdown } from '../lib/texto-plano'
 import { Pared } from '../components/Pared'
 import { Aviso, Pagina, Seccion, Vacio } from '../components/Pagina'
 import { TraerHistorial } from './TraerHistorial'
+import { LoQueValeHoy, PorAclarar } from './LoQueValeHoy'
 import { explicarFallo } from './motor'
 import { etiqueta, proveedorDe } from '../../main/motores/proveedor-persona'
 import { vocablo } from '../lib/vocabulario'
@@ -36,6 +37,21 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
   const [equipo, setEquipo] = useState<string | null>(null)
   const [compartido, setCompartido] = useState<string | null>(null)
   useEffect(() => { void bridge.equipo.estado().then((e) => setEquipo(e.conectado ? (e.equipo || 'tu equipo') : null)).catch(() => {}) }, [])
+  // lo que vale hoy, de ti y de todos tus proyectos: solo en la página (el panel lateral se queda en buscar)
+  const [hoy, setHoy] = useState<Hechos | null>(null)
+  useEffect(() => {
+    if (!props.comoPagina || !props.brain) { setHoy(null); return }
+    let vivo = true
+    void bridge.mente.hechos({ todos: true }).then((d) => { if (vivo) setHoy(d) }, () => { if (vivo) setHoy(null) })
+    return () => { vivo = false }
+  }, [props.comoPagina, props.brain, vuelta])
+  const mover = async (n: number, a: AccionHecho) => {
+    try { await bridge.mente.hechoMover(n, a) } catch (e) { return explicarFallo(String((e as Error)?.message ?? e), 'tu memoria') }
+    setVuelta((v) => v + 1); props.onChanged()
+    return null
+  }
+  const historia = (n: number) => bridge.mente.hechoHistoria(n)
+  const nombreIA = (m: string) => proveedorDe(m).nombre
 
   useEffect(() => { if (props.focusId && props.brain) void props.brain.memory(props.focusId).then((m) => { setSel(m); setSeguro(false) }).catch(() => {}) }, [props.focusId, props.brain])
   useEffect(() => {
@@ -124,6 +140,8 @@ export function MemoryPanel(props: { brain: BrainClient | null; estado?: EstadoM
       {sinMemoria && (bridge.mode() === 'web'
         ? <Aviso tono="info" icono={Brain}>Tu memoria vive en tu ordenador, con la app de escritorio. Desde el navegador no se lee.</Aviso>
         : <Aviso tono="mal" titulo={MENTE.apagado.titulo} icono={Brain}>{MENTE.apagado.texto}</Aviso>)}
+      {hoy && <PorAclarar datos={hoy} ahora={ahora} nombreIA={nombreIA} onMover={mover} />}
+      {hoy && <LoQueValeHoy datos={hoy} ahora={ahora} nombreIA={nombreIA} onMover={mover} historia={historia} />}
       {!sinMemoria && buscador}
       {(ficha || certificado) && <div>{ficha}{certificado}</div>}
       {vacia ? (

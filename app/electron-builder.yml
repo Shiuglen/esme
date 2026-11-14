@@ -24,6 +24,10 @@ extraResources:
     to: cerebro
     filter: ["**/*"]
 npmRebuild: false
+# Las actualizaciones llegan del Faro (src/main/actualizar/actualizador.ts escribe su propio app-update.yml): la app no
+# lleva feed dentro ni hace falta latest.yml. Sin esto, electron-builder busca un GitHub donde publicar y, fuera de
+# Actions, se cae al final de la compilación («Cannot read properties of null (reading 'provider')»).
+publish: null
 linux:
   target: [AppImage, deb]
   category: Utility

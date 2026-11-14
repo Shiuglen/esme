@@ -1,0 +1,250 @@
+[
+ {
+  "question_id": "q1",
+  "question_type": "single-session-user",
+  "question": "what name did i give the beagle i adopted",
+  "answer": "Biscuit",
+  "question_date": "2023/05/20 (Sat) 12:00",
+  "haystack_dates": [
+   "2023/05/01 (Mon) 10:00",
+   "2023/05/10 (Wed) 09:30",
+   "2023/05/12 (Fri) 18:00"
+  ],
+  "haystack_session_ids": [
+   "sharegpt_k1",
+   "answer_q1",
+   "ultrachat_z1"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "i am planning a trip to kyoto next spring"
+    },
+    {
+     "role": "assistant",
+     "content": "kyoto is lovely in spring"
+    },
+    {
+     "role": "user",
+     "content": "which temples should i visit first"
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "i adopted a beagle and i named him biscuit",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "congratulations on the new dog",
+     "has_answer": false
+    },
+    {
+     "role": "user",
+     "content": "what food is best for a puppy",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "explain quantum tunnelling simply"
+    },
+    {
+     "role": "assistant",
+     "content": "particles can cross barriers"
+    },
+    {
+     "role": "user",
+     "content": "and how do transistors use it"
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_q1"
+  ]
+ },
+ {
+  "question_id": "q2",
+  "question_type": "single-session-assistant",
+  "question": "which pasta shape did you recommend for the pesto",
+  "answer": "trofie",
+  "question_date": "2023/06/02 (Fri) 08:00",
+  "haystack_dates": [
+   "2023/05/30 (Tue) 20:00",
+   "2023/05/31 (Wed) 07:15"
+  ],
+  "haystack_session_ids": [
+   "answer_q2",
+   "sharegpt_k2"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "give me a pesto recipe",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "use trofie pasta with the pesto and add green beans",
+     "has_answer": true
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "how do i fix a flat bike tire"
+    },
+    {
+     "role": "assistant",
+     "content": "find the puncture and patch it"
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_q2"
+  ]
+ },
+ {
+  "question_id": "q3_abs",
+  "question_type": "single-session-user",
+  "question": "what is the name of my cat",
+  "answer": "You did not mention a cat",
+  "question_date": "2023/05/20 (Sat) 12:00",
+  "haystack_dates": [
+   "2023/05/10 (Wed) 09:30"
+  ],
+  "haystack_session_ids": [
+   "answer_q3"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "i adopted a beagle and i named him biscuit",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "lovely"
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_q3"
+  ]
+ },
+ {
+  "question_id": "q4",
+  "question_type": "knowledge-update",
+  "question": "which city do i live in now",
+  "answer": "Bilbao",
+  "question_date": "2023/03/10 (Fri) 09:00",
+  "haystack_dates": [
+   "2023/01/05 (Thu) 11:00",
+   "2023/02/01 (Wed) 16:00",
+   "2023/03/01 (Wed) 19:45"
+  ],
+  "haystack_session_ids": [
+   "answer_q4a",
+   "sharegpt_k4",
+   "answer_q4b"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "i live in valencia near the beach",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "valencia has great paella"
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "recommend a science fiction novel"
+    },
+    {
+     "role": "assistant",
+     "content": "try a classic space opera"
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "i moved last week and now i live in bilbao city",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "bilbao has a famous museum"
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_q4a",
+   "answer_q4b"
+  ]
+ },
+ {
+  "question_id": "q5",
+  "question_type": "multi-session",
+  "question": "how many instruments do i play",
+  "answer": "2",
+  "question_date": "2023/08/01 (Tue) 10:00",
+  "haystack_dates": [
+   "2023/07/01 (Sat) 10:00",
+   "2023/07/10 (Mon) 10:00",
+   "2023/07/20 (Thu) 10:00"
+  ],
+  "haystack_session_ids": [
+   "answer_q5a",
+   "ultrachat_k5",
+   "answer_q5b"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "i play the guitar in a band",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "nice"
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "summarise the french revolution"
+    },
+    {
+     "role": "assistant",
+     "content": "it began in 1789"
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "i also started to play the piano",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "great choice of instruments"
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_q5a",
+   "answer_q5b"
+  ]
+ }
+]
