@@ -124,14 +124,14 @@ const nodo = (el) => {
   if (rol === 'img') { cuenta++; return { rol, nombre: nombreDe(el, rol), vista: cerca(r) }; }
   // Un bloque sin nada que tocar dentro: su texto, de una vez (no trozo a trozo por cada <b>).
   if (!rol && !el.querySelector(INTERESA) && !el.shadowRoot) {
-    const t = limpio(el.innerText, 400);
+    const t = limpio(el.innerText, 2000);   // entero para comprobar; la foto recorta cada línea
     if (!t) return null;
     cuenta++;
     return { rol: 'texto', nombre: t, vista: cerca(r) };
   }
   const hijos = [];
   for (const h of (el.shadowRoot ? el.shadowRoot.childNodes : el.childNodes)) {
-    if (h.nodeType === 3) { const t = limpio(h.textContent, 400); if (t) { cuenta++; hijos.push({ rol: 'texto', nombre: t, vista: cerca(r) }); } }
+    if (h.nodeType === 3) { const t = limpio(h.textContent, 2000); if (t) { cuenta++; hijos.push({ rol: 'texto', nombre: t, vista: cerca(r) }); } }
     else if (h.nodeType === 1) { const x = nodo(h); if (x) hijos.push(x); }
   }
   if (rol === 'form') return { pid: pidDe(el), rol, nombre: nombreDe(el, rol), hijos };
