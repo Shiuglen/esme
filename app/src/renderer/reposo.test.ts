@@ -34,7 +34,7 @@ const CON_ANIMACION_SIN_FIN = `
   taller/Consejo.tsx taller/Detalle.tsx taller/Escena.tsx taller/FilaMotor.tsx taller/Micrografica.tsx taller/NuevaTarea.tsx
   taller/Revision.tsx taller/VistaPrevia.tsx tinta/PiezasVivas.tsx ui/ai-loading.tsx ui/border-beam.tsx
   ui/motion/animated-toast-stack.tsx ui/skeleton.tsx ui/spinner.tsx ui/status-island.tsx v1/Arranque.tsx v1/Documento.tsx
-  v1/Personaje.tsx v1/RegistroPrueba.tsx v1/UsarClaude.tsx v1/lienzo/VistaLienzo.tsx`.trim().split(/\s+/)
+  v1/Personaje.tsx v1/RegistroPrueba.tsx v1/Reunion.tsx v1/UsarClaude.tsx v1/lienzo/VistaLienzo.tsx`.trim().split(/\s+/)
 
 describe('el reposo', () => {
   it('una animación sin fin en un fichero nuevo se declara (y se comprueba que no corre en reposo)', () => {

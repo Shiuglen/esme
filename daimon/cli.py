@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .ingest import collect
+from .modelos import DEFAULT as LENTE_POR_DEFECTO
 
 
 def ingest_cmd(home_path: Path, sources: list[Path], encoder=None) -> int:
@@ -138,6 +139,39 @@ def asegura_lente(home_path: Path) -> None:
         raise SystemExit(SIN_LENTE) from None
 
 
+# La configuración con la que `daimon init` crea una mente nueva (y la que tiene la mente de desarrollo de operador). Una
+# mente nueva de la app no pasa por aquí: su cerebro arranca con `serve` y, sin config.json, usa los valores de `Home`
+# (sin los prefijos de la lente). El banco de LongMemEval mide las dos (`scripts/banco_longmemeval.py --config`).
+CONFIG_INIT = {
+    "encoder": f"onnx:{LENTE_POR_DEFECTO}",
+    "query_prefix": "task: search result | query: ",
+    "doc_prefix": "title: none | text: ",
+    "mmr_lambda": 1.0,
+    "min_dense": 0.32,
+    "max_drop": 2.0,
+    # el suelo del corte: aunque un recuerdo gane por goleada, el contexto nunca se queda
+    # con un solo trozo. Medido en el banco del espejo: sin suelo, 0,81 de acierto y 363
+    # tokens de 1500; con suelo, 1,00 y 1316.
+    "min_candidatos": 20,
+}
+
+
+def prepara_mente(home_path: Path) -> bool:
+    """Una mente NUEVA arranca con la configuración que se midió (`CONFIG_INIT`), la abra quien la abra.
+
+    Antes solo la escribía `daimon init`: la app arranca su mente con `serve`, y una mente nueva de la app se quedaba
+    sin los prefijos que EmbeddingGemma pide para buscar y con otros ajustes del bloque que los medidos. Una mente que
+    ya tiene recuerdos (`mem.db`) no se toca aunque no tenga configuración: cambiarle los prefijos con los vectores ya
+    hechos los descuadraría. Una configuración que ya existe, tampoco. Devuelve si la ha escrito."""
+    home_path = Path(home_path).expanduser()
+    config = home_path / "config.json"
+    if config.exists() or (home_path / "mem.db").exists():
+        return False
+    home_path.mkdir(parents=True, exist_ok=True)
+    config.write_text(json.dumps(CONFIG_INIT, indent=1), encoding="utf-8")
+    return True
+
+
 def init_cmd(home_path: Path, sin_modelo: bool = False) -> None:
     """Prepara una mente nueva: la carpeta, la lente y las primeras palabras.
 
@@ -149,26 +183,12 @@ def init_cmd(home_path: Path, sin_modelo: bool = False) -> None:
     from .modelos import DEFAULT, bajar_modelo, esta_instalado, ruta_modelo, tamano_instalado
 
     home_path = Path(home_path).expanduser()
-    home_path.mkdir(parents=True, exist_ok=True)
-    config = home_path / "config.json"
-    if config.exists():
-        print(f"Ya hay una mente en {home_path} (no se toca nada).")
-    else:
-        # La Lente buena es la ONNX local: no depende de Ollama (que en algunos equipos está
-        # roto) y es la que mide mejor (la del banco de la memoria: 0,929 de acierto).
-        config.write_text(json.dumps({
-            "encoder": f"onnx:{DEFAULT}",
-            "query_prefix": "task: search result | query: ",
-            "doc_prefix": "title: none | text: ",
-            "mmr_lambda": 1.0,
-            "min_dense": 0.32,
-            "max_drop": 2.0,
-            # el suelo del corte: aunque un recuerdo gane por goleada, el contexto nunca se queda
-            # con un solo trozo. Medido en el banco del espejo: sin suelo, 0,81 de acierto y 363
-            # tokens de 1500; con suelo, 1,00 y 1316.
-            "min_candidatos": 20,
-        }, indent=1), encoding="utf-8")
+    # La Lente buena es la ONNX local: no depende de Ollama (que en algunos equipos está
+    # roto) y es la que mide mejor (la del banco de la memoria: 0,929 de acierto).
+    if prepara_mente(home_path):
         print(f"Mente creada en {home_path}")
+    else:
+        print(f"Ya hay una mente en {home_path} (no se toca nada).")
 
     if not sin_modelo and not esta_instalado(DEFAULT):
         try:
@@ -383,9 +403,11 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "serve-mcp":
         from .gate import build_server
         from .home import Home
+        prepara_mente(Path(a.home))
         asegura_lente(Path(a.home))
         build_server(Home(Path(a.home))).run("stdio")
     elif a.cmd == "serve":
+        prepara_mente(Path(a.home))
         asegura_lente(Path(a.home))
         serve(Path(a.home), a.port, a.token, a.equipo, a.host_permitido)
     elif a.cmd == "equipo":

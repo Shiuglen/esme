@@ -72,6 +72,10 @@ contextBridge.exposeInMainWorld('daimon', {
     conectar: (f: unknown, v: unknown) => ipcRenderer.invoke('herramientas:conectar', f, v),
     alternar: (slug: string, activa: boolean) => ipcRenderer.invoke('herramientas:alternar', slug, activa), quitar: (slug: string) => ipcRenderer.invoke('herramientas:quitar', slug),
     busqueda: () => ipcRenderer.invoke('herramientas:busqueda'), ponerBusqueda: (o: unknown) => ipcRenderer.invoke('herramientas:ponerBusqueda', o),
+    // lo medido de cada servidor MCP, lo que cambió desde que lo aprobaste y sus interfaces (src/main/herramientas/mcp)
+    ficha: (slug: string) => ipcRenderer.invoke('herramientas:ficha', slug), cambios: (slug: string) => ipcRenderer.invoke('herramientas:cambios', slug),
+    aprobar: (slug: string) => ipcRenderer.invoke('herramientas:aprobar', slug), apps: (slug: string) => ipcRenderer.invoke('herramientas:apps', slug),
+    recursoApp: (slug: string, uri: string) => ipcRenderer.invoke('herramientas:recursoApp', slug, uri),
   },
   ajustes: { alCerrar: () => ipcRenderer.invoke('ajustes:alCerrar'), ponerAlCerrar: (v: string) => ipcRenderer.invoke('ajustes:ponerAlCerrar', v) },
   // Esme sin ti (src/main/fondo): sigue con la ventana cerrada, arranca con el ordenador, retoma lo cortado y avisa
@@ -105,6 +109,13 @@ contextBridge.exposeInMainWorld('daimon', {
     estado: (id: string) => ipcRenderer.invoke('medios:estado', id), comprobar: (ruta: string, pedido: string, o?: unknown) => ipcRenderer.invoke('medios:comprobar', ruta, pedido, o),
     preferencias: () => ipcRenderer.invoke('medios:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('medios:ajustar', c),
     onProgreso: (fn: (e: unknown) => void) => on('medios:progreso', (e) => fn(e)),
+  },
+  // Hablar con Esme (src/main/voz): el micro lo captura la ventana y manda los trozos; lo que actúa espera tu «sí»
+  voz: {
+    disponible: () => ipcRenderer.invoke('voz:disponible'), preferencias: () => ipcRenderer.invoke('voz:preferencias'), ajustar: (c: unknown) => ipcRenderer.invoke('voz:ajustar', c),
+    empezar: () => ipcRenderer.invoke('voz:empezar'), audio: (id: string, trozo: unknown, muestreo?: number) => ipcRenderer.send('voz:audio', id, trozo, muestreo),
+    onEvento: (fn: (e: unknown) => void) => on('voz:evento', (e) => fn(e)), confirmar: (id: string, token: string, si: boolean) => ipcRenderer.invoke('voz:confirmar', id, token, si),
+    parar: (id: string) => ipcRenderer.invoke('voz:parar', id), transcribir: (audio: Uint8Array, o?: unknown) => ipcRenderer.invoke('voz:transcribir', audio, o), medidas: () => ipcRenderer.invoke('voz:medidas'),
   },
   // Las reglas de tu organización, firmadas, y su registro encadenado (src/main/empresa)
   empresa: {
@@ -145,6 +156,14 @@ contextBridge.exposeInMainWorld('daimon', {
     instrucciones: (programa: string, token?: string) => ipcRenderer.invoke('puerta:instrucciones', programa, token),
     conectar: (programa: string) => ipcRenderer.invoke('puerta:conectar', programa),
     onCambio: (fn: (e: unknown) => void) => on('puerta:estado', (e) => fn(e)),
+  },
+  // Telegram y ntfy (src/main/mensajeria): tareas, permisos con botón y avisos en el móvil; el token, al llavero
+  mensajeria: {
+    estado: () => ipcRenderer.invoke('mensajeria:estado'), conectarTelegram: (token: string) => ipcRenderer.invoke('mensajeria:conectar', token),
+    desconectarTelegram: () => ipcRenderer.invoke('mensajeria:desconectar'), codigo: () => ipcRenderer.invoke('mensajeria:codigo'),
+    desvincular: (huella: string) => ipcRenderer.invoke('mensajeria:desvincular', huella), preferencias: () => ipcRenderer.invoke('mensajeria:preferencias'),
+    ajustar: (c: unknown) => ipcRenderer.invoke('mensajeria:ajustar', c), probar: () => ipcRenderer.invoke('mensajeria:probar'),
+    onCambio: (fn: (e: unknown) => void) => on('mensajeria:estado', (e) => fn(e)),
   },
   presion: { ahora: () => ipcRenderer.invoke('uso:presion'), parar: (pid: number) => ipcRenderer.invoke('uso:parar', pid) },
   ventana: { plataforma: process.platform, colores: (c: { fondo: string; simbolos: string }) => ipcRenderer.send('ventana:colores', c),
