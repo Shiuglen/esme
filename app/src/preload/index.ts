@@ -356,6 +356,12 @@ contextBridge.exposeInMainWorld('daimon', {
     encender: (id: string, si: boolean) => ipcRenderer.invoke('capacidades:encender', id, si), quitar: (id: string) => ipcRenderer.invoke('capacidades:quitar', id),
     probar: (id: string, entrada?: unknown) => ipcRenderer.invoke('capacidades:probar', id, entrada), fiabilidad: (id?: string) => ipcRenderer.invoke('capacidades:fiabilidad', id),
   },
+  // El instinto con examen (src/main/instinto): lo que cada decisor ha demostrado saber de tus decisiones, y a qué
+  // servidores locales de modelos de decisión se les pregunta
+  instinto: {
+    cuentas: () => ipcRenderer.invoke('instinto:cuentas'), ajustes: () => ipcRenderer.invoke('instinto:ajustes'),
+    ajustar: (a: unknown) => ipcRenderer.invoke('instinto:ajustar', a), modelos: (url: string) => ipcRenderer.invoke('instinto:modelos', url),
+  },
   agents: { list: () => ipcRenderer.invoke('agents:list') },
   prueba: {
     estado: () => ipcRenderer.invoke('prueba:estado'), activar: () => ipcRenderer.invoke('prueba:activar'),

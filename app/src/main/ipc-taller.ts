@@ -34,6 +34,7 @@ import { precioDeNivel, prepararNivel, type PlanNivel } from './esfuerzo/prepara
 import { randomUUID } from 'node:crypto'
 import { enchufe } from './enchufe/instancia'
 import { antesDeCrearTarea, hechoDeTaller, motorPermitido, permisoDeEmpresa, trasGastar, vetoDeMotor } from './empresa/gancho'
+import { sombraParaElTaller } from './instinto/ipc'
 import { servicioDonde } from './donde/ipc'
 import { correrComprobacion } from './taller/recomprobar'
 import { abrirSesionPropia, MOTOR_PROPIO, type DepsPropio } from './motor-propio/sesion'
@@ -601,6 +602,8 @@ export function registerTaller(o: { brainInfo: () => { url: string; token: strin
     alHecho: (h) => { registroDeLaPrueba().anotar(h); hechoDeTaller(h) },
     // las reglas de tu organización (empresa/): antes de crear cualquier tarea y antes de cada permiso
     empresa: { antesDeCrear: antesDeCrearTarea, permiso: permisoDeEmpresa },
+    // el instinto, en sombra: se hace la pregunta de cada permiso que se te pide y tu respuesta lo examina (instinto/)
+    instinto: sombraParaElTaller(),
     // la comprobación del recibo, en el mismo sitio donde trabajó la tarea; y el recibo dice cuál (donde/)
     correrComprobacion: (d, orden, o) => servicioDonde().comprobar(d, orden, o) ?? correrComprobacion(d, orden, o),
     donde: (d) => servicioDonde().dondeDe(d),

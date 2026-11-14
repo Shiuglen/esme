@@ -43,6 +43,7 @@ import { deltaDeUso, type Estado } from './uso'
 import { peliculaDe, type Pelicula } from './pelicula'
 import { gratisDeOtroProveedor, otroModeloGratis } from './gratis'
 import { autoRespuesta, type Acceso } from './acceso'
+import type { SombraDePermisos } from '../instinto/permisos'
 import { declaradas, enjaular, notaDeJaulaSobra } from '../motores/jaula'
 import { adondeSeLleva, aplicarParche, cambiosCopia, commitCopia, crearCopia, diffCopia, dondeTrabaja, exportarCopia, parcheCopia, puntosCopia, quitarCopia, volverAlPunto, type Cambios, type Copia, type Punto } from './copias'
 import { mensajeTurno, turnosDe } from './turnos'
@@ -59,7 +60,9 @@ export type PorCorte = 'cierre' | 'apagado' | 'caida'
 export type Cortada = { cuando: number; por: PorCorte; caidas: number }
 /** Un evento tal como se guarda: con su hora (ts), salvo los trozos de texto entre latido y latido. */
 export type EventoGuardado = EventoMotor & { ts?: number }
-export type Permiso = { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }   // clase: read, edit, execute, fetch… (ACP)
+// clase: read, edit, execute, fetch… (ACP). accion: la orden o el fichero real, sin lo que el modelo dice de ella, si el
+// motor la sabe dar aparte (de ahí saca el instinto su huella: instinto/huella.ts)
+export type Permiso = { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string; accion?: string }
 export type UsoTarea = { entrada: number; salida: number; pensamiento: number; cacheLectura?: number; cacheEscritura?: number; llamadas?: number; base?: number; contextoUsado?: number; contextoTotal?: number; coste?: { cantidad: number; moneda: string } }
 /** El consejo antes de aplicar (consejo.ts): quién revisó, qué dijo cada uno y la decisión. Caduca con el siguiente turno. */
 export type ConsejoTarea = { estado: EstadoConsejo; revisiones: Revision[]; frase: string; cuando: number }
@@ -171,6 +174,7 @@ type Registro = {
   enTurno?: boolean   // el motor ya tiene el mensaje (preguntar en vuelo): una corrección corta su turno; si no, viaja en él
   ultimaHora?: number   // la hora del último evento que la llevó: un trozo de texto solo la lleva si ya pasó un latido
   permisoDesde?: number   // cuándo se te pidió el permiso que espera: lo que te esperó queda en la traza
+  instintoId?: string    // la pregunta que el instinto se hizo en sombra con ese permiso (instinto/permisos.ts): tu respuesta es su verdad
   relevando?: boolean   // pasando el testigo (el relevo automático o el tuyo): mientras tanto no se crea otro
   // Para el relevo por contexto (relevo-contexto.ts), y solo mientras vive la sesión: lo que pesa ahora la conversación, cuánto
   // vive la caché donde el motor la escribe y cuándo dio su último informe.
@@ -245,6 +249,7 @@ export class Taller {
   private readonly alAnotar?: (a: Anoto) => void
   private readonly alHecho?: (h: HechoTaller) => void
   private readonly empresa: { antesDeCrear?: AntesDeCrear; permiso?: (clase: string | undefined, tarea: string) => 'negar' | 'preguntar' | null }
+  private readonly instinto?: SombraDePermisos
   private readonly ahora: () => number
   private readonly esperas: number[]
   private readonly intervaloVigila: number
@@ -272,6 +277,9 @@ export class Taller {
     /** Las reglas de la organización (empresa/gancho.ts): antes de crear una tarea (lanza el veto si no se deja; vale para
      *  todo lo que crea, también el paso a otra IA) y antes de un permiso ('negar' o 'preguntar' aunque el acceso lo diera). */
     empresa?: { antesDeCrear?: AntesDeCrear; permiso?: (clase: string | undefined, tarea: string) => 'negar' | 'preguntar' | null }
+    /** El instinto, en sombra (instinto/permisos.ts): se hace la misma pregunta que se te hace a ti y tu respuesta lo
+     *  examina. No decide nada ni cambia lo que pasa. */
+    instinto?: SombraDePermisos
     /** Lo último que el programa oficial de un proveedor dijo de tu plan (conexiones/registro.ts), por su id («claude»,
      *  «chatgpt»). Con esto el Taller releva antes del corte (relevo-ventana.ts); sin esto, solo después. */
     plan?: (proveedor: string) => Promise<Lectura | undefined> | Lectura | undefined
@@ -297,6 +305,7 @@ export class Taller {
     this.alAnotar = o.alAnotar
     this.alHecho = o.alHecho
     this.empresa = o.empresa ?? {}
+    this.instinto = o.instinto
     this.ahora = o.ahora ?? Date.now
     this.esperas = o.esperasReintento ?? [8000, 20_000, 45_000]
     this.intervaloVigila = o.vigilarMs ?? MS_VIGILIA
@@ -996,6 +1005,8 @@ export class Taller {
     if (p && opcion !== 'cancelar') this.registrar(r, { tipo: 'permiso', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}),
       concedido, ms: Math.max(0, this.ahora() - (r.permisoDesde ?? this.ahora())) })
     if (p && opcion !== 'cancelar' && !concedido) (r.denegados ??= []).push(p.titulo)
+    if (p && opcion !== 'cancelar') this.instinto?.alResponder(r.instintoId, concedido)   // un permiso cancelado no lo contestaste tú
+    r.instintoId = undefined
     r.tarea.permiso = null
     if (r.tarea.estado === 'esperando') r.tarea.estado = 'trabajando'
     this.cambio(r, true)
@@ -1925,6 +1936,8 @@ export class Taller {
     const auto = org === 'preguntar' ? null : autoRespuesta(r.tarea.acceso ?? 'preguntar', p.clase, p.opciones)
     if (auto) { this.registrar(r, { tipo: 'aprobado', titulo: p.titulo, ...(p.clase ? { clase: p.clase } : {}) }); return Promise.resolve(auto) }
     this.responder(r.tarea.id, 'cancelar')   // si había otro pendiente, se cancela
+    // solo lo que se te pregunta a ti: lo que aprobó el modo de acceso o negó la organización no es una decisión tuya
+    r.instintoId = this.instinto?.alPedir(p, { ...(r.tarea.copia ? { raiz: dondeTrabaja(r.tarea.copia) } : {}), encargo: r.tarea.titulo }) ?? undefined
     return new Promise((resolver) => {
       r.resolverPermiso = resolver
       r.tarea.permiso = p; r.tarea.estado = 'esperando'; r.permisoDesde = this.ahora()

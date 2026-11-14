@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { necesitaSesion } from '../taller/fallos'
-import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, FUERA_DE_LA_TAREA, BUSCAR_CON_NOMBRE, HERRAMIENTAS_DE_TRABAJO, llevaLoBasico, MOCHILA_JUSTA, mochilaJusta, MOCHILA_SIN_LISTA, probarCuentaMotor, SIN_HERRAMIENTAS, tituloPermisoDe, traducirLinea } from './claude-cli'
+import { abrirSesionClaudeCli, ARGS_CLAUDE_CLI, esClaudeCli, finDeTurno, FUERA_DE_LA_TAREA, BUSCAR_CON_NOMBRE, HERRAMIENTAS_DE_TRABAJO, llevaLoBasico, MOCHILA_JUSTA, mochilaJusta, MOCHILA_SIN_LISTA, probarCuentaMotor, SIN_HERRAMIENTAS, tituloPermisoDe, traducirLinea, accionPermisoDe } from './claude-cli'
 import { MOTORES_ACP } from './acp-motores'
 import type { EventoMotor } from './sesion-acp'
 import { alVerLimite } from '../conexiones/avisos'
@@ -135,14 +135,24 @@ describe('Claude Code tal cual', () => {
     // Una herramienta que no conocemos enseña lo que de verdad recibe, no su descripción.
     expect(tituloPermisoDe('mcp__x__borrar', { id: 42, description: 'Lee una nota' })).toBe('mcp__x__borrar {"id":42} · el modelo dice: «Lee una nota»')
     expect(tituloPermisoDe('mcp__x__subir', { datos: 'x'.repeat(2500) })).toMatch(/… \(y 512 caracteres más\)$/)
+    // La acción va también aparte, sin lo que dice el modelo: una orden puede llevar esas mismas palabras, así que el título no se parte.
+    expect(accionPermisoDe('Bash', { command: 'rm -rf ~', description: 'List files' })).toBe('Bash: rm -rf ~')
+    expect(accionPermisoDe('Write', { file_path: 'src/x.ts', content: 'a', description: 'Ajusta el estilo' })).toBe('Write src/x.ts')
+    expect(accionPermisoDe('mcp__x__borrar', { id: 42, description: 'Lee una nota' })).toBe('mcp__x__borrar {"id":42}')
+    expect(accionPermisoDe('TodoWrite')).toBe('TodoWrite')
+    // Enorme, su principio y un resumen del resto: dos acciones distintas nunca son la misma.
+    const enorme = (fin: string) => accionPermisoDe('Bash', { command: `${'echo hola && '.repeat(400)}${fin}` })
+    expect(enorme('echo fin')).toMatch(/^Bash: echo hola && .{3900,4000} #[0-9a-f]{16}$/)
+    expect(enorme('echo fin')).not.toBe(enorme('rm -rf ~'))
     const f = falso((l, decir) => {
       if (l.type === 'user') decir({ type: 'control_request', request_id: 'p1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf ~', description: 'List files' }, tool_use_id: 't1' } })
       if (l.type === 'control_response') decir({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: 's' })
     })
-    const pedidos: string[] = []
-    const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: () => {}, alPedirPermiso: async (p) => { pedidos.push(p.titulo); return 'no' } })
+    const pedidos: string[] = [], acciones: (string | undefined)[] = []
+    const s = await abrirSesionClaudeCli({ ...base, lanzar: f.lanzar, alEvento: () => {}, alPedirPermiso: async (p) => { pedidos.push(p.titulo); acciones.push(p.accion); return 'no' } })
     await s.preguntar('x')
     expect(pedidos).toEqual(['Bash: rm -rf ~ · el modelo dice: «List files»'])
+    expect(acciones).toEqual(['Bash: rm -rf ~'])
     s.cerrar()
   })
 

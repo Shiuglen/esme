@@ -6,7 +6,7 @@
 import { avisarLimite } from '../conexiones/avisos'
 import { deClaude } from '../conexiones/ventanas'
 import { spawn as spawnReal } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -116,14 +116,24 @@ const descripcionDe = (input?: Record<string, unknown>): string | null =>
 const tituloDe = (nombre: string, input?: Record<string, unknown>): string =>
   (accionDe(nombre, input) ?? descripcionDe(input) ?? nombre).slice(0, 200)
 
-const MAX_ENTRADA_PERMISO = 2000
+const MAX_ENTRADA_PERMISO = 2000, MAX_ACCION_PERMISO = 4000
+// La acción entera cuando no sabemos leerla: el nombre de la herramienta y su entrada, sin lo que el modelo dice de ella.
+const entradaDe = (nombre: string, input?: Record<string, unknown>): string => {
+  const { description: _, ...resto } = input ?? {}
+  return Object.keys(resto).length ? `${nombre} ${JSON.stringify(resto)}` : nombre
+}
+/** La acción de un permiso, sin lo que el modelo dice de ella: de aquí saca el instinto su huella (instinto/huella.ts).
+ *  Entera; si es enorme, su principio y un resumen del resto, para que dos acciones distintas nunca sean la misma. */
+export const accionPermisoDe = (nombre: string, input?: Record<string, unknown>): string => {
+  const accion = accionDe(nombre, input) ?? entradaDe(nombre, input)
+  return accion.length <= MAX_ACCION_PERMISO ? accion : `${accion.slice(0, MAX_ACCION_PERMISO)} #${createHash('sha256').update(accion).digest('hex').slice(0, 16)}`
+}
 /** El título del permiso: la orden o el fichero real, entero (lo peligroso suele ir al final), y lo que dice el modelo solo de apoyo. */
 export const tituloPermisoDe = (nombre: string, input?: Record<string, unknown>): string => {
   let accion = accionDe(nombre, input)
   if (!accion) {
-    const { description: _, ...resto } = input ?? {}
-    const json = Object.keys(resto).length ? JSON.stringify(resto) : ''
-    accion = !json ? nombre : json.length <= MAX_ENTRADA_PERMISO ? `${nombre} ${json}`
+    const entrada = entradaDe(nombre, input), json = entrada.slice(nombre.length + 1)
+    accion = json.length <= MAX_ENTRADA_PERMISO ? entrada
       : `${nombre} ${json.slice(0, MAX_ENTRADA_PERMISO)}… (y ${json.length - MAX_ENTRADA_PERMISO} caracteres más)`
   }
   const dice = descripcionDe(input)
@@ -188,7 +198,7 @@ type Opciones = { comando: string; args: string[]; cwd: string; env?: Record<str
   soloResponde?: boolean   // lo que se abre para una respuesta y nada más: va sin herramientas, elija la persona la mochila que elija
   herramientas?: readonly string[]   // las de trabajo del genoma activo (genoma/genoma.ts); sin ellas, las de la base
   alEvento(e: EventoMotor): void
-  alPedirPermiso(p: { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string }): Promise<string | 'cancelar'>
+  alPedirPermiso(p: { titulo: string; opciones: { id: string; nombre: string; tipo: string }[]; clase?: string; accion?: string }): Promise<string | 'cancelar'>
   lanzar?: typeof spawnReal }
 
 const OPCIONES_PERMISO = [{ id: 'si', nombre: 'Sí', tipo: 'allow_once' }, { id: 'siempre', nombre: 'Sí, en toda esta tarea', tipo: 'allow_always' },
@@ -233,7 +243,7 @@ export async function abrirSesionClaudeCli(o: Opciones): Promise<SesionMotor> {
     const herramienta = r.tool_name ?? 'herramienta'
     let permitido = siempre.has(herramienta)
     if (!permitido) {
-      const elegido = await o.alPedirPermiso({ titulo: tituloPermisoDe(herramienta, r.input), opciones: OPCIONES_PERMISO, clase: claseDe(herramienta) }).catch(() => 'cancelar')
+      const elegido = await o.alPedirPermiso({ titulo: tituloPermisoDe(herramienta, r.input), opciones: OPCIONES_PERMISO, clase: claseDe(herramienta), accion: accionPermisoDe(herramienta, r.input) }).catch(() => 'cancelar')
       if (elegido === 'siempre') siempre.add(herramienta)
       permitido = elegido === 'si' || elegido === 'siempre'
     }
