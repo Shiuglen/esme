@@ -1,0 +1,289 @@
+{
+ "generado": "2026-11-15T06:52:05Z",
+ "db_bytes": 98553856,
+ "total": 74999,
+ "por_fuente": {
+  "modelsdev": 9878,
+  "openrouter": 470,
+  "plugins": 317,
+  "registro": 64315,
+  "skills": 19
+ },
+ "por_tipo": {
+  "modelo": 10348,
+  "paquete": 317,
+  "servidor": 64315,
+  "skill": 19
+ },
+ "por_fuente_y_tipo": {
+  "modelsdev/modelo": 9878,
+  "openrouter/modelo": 470,
+  "plugins/paquete": 317,
+  "registro/servidor": 64315,
+  "skills/skill": 19
+ },
+ "con_icono": {
+  "total": 11640,
+  "por_fuente": {
+   "registro": 11640
+  }
+ },
+ "con_licencia": {
+  "total": 17,
+  "por_fuente": {
+   "skills": 17
+  }
+ },
+ "con_fecha": {
+  "modelsdev": 9878,
+  "openrouter": 470,
+  "registro": 64315
+ },
+ "repos_repetidos": {
+  "grupos_total": 1015,
+  "filas_en_grupos": 10185,
+  "grupos_dentro_del_registro": 974,
+  "filas_en_grupos_del_registro": 10013,
+  "grupos_entre_fuentes": 25,
+  "mayores": [
+   [
+    "https://github.com/sadri-dridi/named-mcp-utilities",
+    2356
+   ],
+   [
+    "https://github.com/mrfentmen/awesome-servers",
+    1271
+   ],
+   [
+    "https://github.com/m190/usefulapi-mcp",
+    968
+   ],
+   [
+    "https://github.com/theluckystrike/mcp-servers",
+    202
+   ],
+   [
+    "https://github.com/mrfentmen/premium-mcps",
+    197
+   ]
+  ],
+  "nota": "un monorepo con varios servidores cuenta como repetido sin ser duplicado real"
+ },
+ "nombres_repetidos_entre_fuentes_no_modelo": 2,
+ "nombres_modelo_en_mas_de_una_fuente": 379,
+ "nombres_modelo_repetidos_dentro_de_modelsdev": 1203,
+ "mas_recientes": [
+  {
+   "id": "registro:io.github.olegsher-ds-2025/mcp-il-vehicles",
+   "titulo_o_nombre": "Israel Vehicle Registry",
+   "fecha": "2026-11-15T06:46:55.617241Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.tlq5l/agentic-video",
+   "titulo_o_nombre": "io.github.tlq5l/agentic-video",
+   "fecha": "2026-11-15T06:46:34.588179Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.Vladimir-Human/ru-marketplace-mcp",
+   "titulo_o_nombre": "ru-marketplace-mcp",
+   "fecha": "2026-11-15T06:45:24.953428Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.urbankitstudio/mcp-atlas",
+   "titulo_o_nombre": "io.github.urbankitstudio/mcp-atlas",
+   "fecha": "2026-11-15T06:42:59.229552Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.cnkang/qdrant-memory",
+   "titulo_o_nombre": "Qdrant Memory",
+   "fecha": "2026-11-15T06:42:42.484069Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.mehmetnadir/cdpilot",
+   "titulo_o_nombre": "io.github.mehmetnadir/cdpilot",
+   "fecha": "2026-11-15T06:42:32.38171Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:com.agentrevenuenetwork/agent-revenue-network",
+   "titulo_o_nombre": "Agent Revenue Network",
+   "fecha": "2026-11-15T06:39:36.054007Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.Artexis10/exomem",
+   "titulo_o_nombre": "Exomem",
+   "fecha": "2026-11-15T06:38:18.47078Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:jp.callout/callout",
+   "titulo_o_nombre": "Callout",
+   "fecha": "2026-11-15T06:37:29.635235Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:com.soidirect/soi-direct",
+   "titulo_o_nombre": "Soi Direct",
+   "fecha": "2026-11-15T06:36:58.377036Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.fatihcimen/appdyno",
+   "titulo_o_nombre": "appdyno",
+   "fecha": "2026-11-15T06:32:30.021018Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.yschimke/compose-preview",
+   "titulo_o_nombre": "Compose Preview Catalogs",
+   "fecha": "2026-11-15T06:31:31.236166Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.gautamvarmadatla/mcpsafetywarden",
+   "titulo_o_nombre": "MCP Safety Warden",
+   "fecha": "2026-11-15T06:30:58.27784Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.AlfaBlok/precio-real",
+   "titulo_o_nombre": "Precio Real: is this used car's price fair? Spain",
+   "fecha": "2026-11-15T06:30:44.211887Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.AlfaBlok/yield-desk",
+   "titulo_o_nombre": "Yield Desk: Airbnb net yield of Mexico City sale ads",
+   "fecha": "2026-11-15T06:30:43.823813Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.AlfaBlok/towerwatch",
+   "titulo_o_nombre": "Towerwatch: Mexico City flats that pay as an Airbnb",
+   "fecha": "2026-11-15T06:30:43.433449Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.HeliumEdu/connector",
+   "titulo_o_nombre": "Helium - Student Planner",
+   "fecha": "2026-11-15T06:29:57.103471Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.klarlabs-studio/scout",
+   "titulo_o_nombre": "Scout",
+   "fecha": "2026-11-15T06:26:53.328553Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:io.github.utilix-tech/utilix-mcp",
+   "titulo_o_nombre": "Utilix",
+   "fecha": "2026-11-15T06:26:15.203586Z",
+   "fuente": "registro"
+  },
+  {
+   "id": "registro:ai.agentsrank/agentsrank",
+   "titulo_o_nombre": "AgentsRank",
+   "fecha": "2026-11-15T06:26:03.559563Z",
+   "fuente": "registro"
+  }
+ ],
+ "estado": {
+  "plugins": {
+   "paginas": 1,
+   "filas": 317,
+   "terminado": true,
+   "actualizado": "2026-11-15T06:41:15Z"
+  },
+  "skills": {
+   "paginas": 1,
+   "filas": 19,
+   "terminado": true,
+   "actualizado": "2026-11-15T06:41:27Z"
+  },
+  "modelsdev": {
+   "paginas": 1,
+   "filas": 9878,
+   "terminado": true,
+   "actualizado": "2026-11-15T06:41:30Z"
+  },
+  "openrouter": {
+   "paginas": 1,
+   "filas": 470,
+   "terminado": true,
+   "actualizado": "2026-11-15T06:41:31Z"
+  },
+  "registro": {
+   "paginas": 644,
+   "filas": 64315,
+   "terminado": true,
+   "actualizado": "2026-11-15T06:51:37Z"
+  }
+ },
+ "secretos_aparentes": {
+  "filas_por_patron": {
+   "sk-+letras": 474,
+   "Bearer ": 6553,
+   "token=+valor largo": 2
+  },
+  "ids_ejemplo": {
+   "sk-+letras": [
+    "modelsdev:requesty/nemotron-3.5-content-safety",
+    "modelsdev:edenai/groq/openai/gpt-oss-safeguard-20b",
+    "modelsdev:edenai/amazon/openai.gpt-oss-safeguard-20b",
+    "modelsdev:edenai/amazon/openai.gpt-oss-safeguard-20b@us",
+    "modelsdev:openrouter/nvidia/nemotron-3.5-content-safety"
+   ],
+   "Bearer ": [
+    "registro:academy.apexai/apex-ai-academy",
+    "registro:ad.tide/mcp",
+    "registro:ae.easyvoice/tts",
+    "registro:ae.propick/propick",
+    "registro:ae.waggle/fenlight"
+   ],
+   "token=+valor largo": [
+    "registro:dev.twinr/mcp",
+    "registro:io.github.manganate006/openlmnp"
+   ]
+  },
+  "nota": "texto de la fuente; no se copia aqui"
+ },
+ "busquedas_fts": {
+  "figma": {
+   "resultados": 68,
+   "top5": [
+    "registro:io.github.pipeworx-io/figma",
+    "registro:com.figma.mcp/mcp",
+    "registro:io.github.sadri-dridi/figma-url-shape",
+    "registro:io.github.TranHoaiHung/figma-ui-mcp",
+    "registro:io.github.nguyendinhphongdx/figma-bridge-mcp"
+   ]
+  },
+  "postgres": {
+   "resultados": 134,
+   "top5": [
+    "registro:io.github.contextflo/postgres-mcp",
+    "registro:io.github.sadri-dridi/postgres-url-shape",
+    "registro:ai.getvda/postgres-grafana-stack-generator",
+    "registro:ai.getvda/postgres-kafka-stack-generator",
+    "registro:ai.getvda/postgres-minio-stack-generator"
+   ]
+  },
+  "pdf": {
+   "resultados": 815,
+   "top5": [
+    "registro:dk.pdf/pdfdk",
+    "registro:co.kymac.pdf/pdf-text",
+    "registro:net.pdf/pdf-net-mcp",
+    "registro:io.github.kriton-dev/pdf-to-markdown",
+    "registro:io.github.shuji-bonji/pdf-verify-mcp"
+   ]
+  }
+ }
+}

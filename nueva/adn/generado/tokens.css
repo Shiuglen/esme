@@ -1,0 +1,50 @@
+/* Generado de adn.json (huella fcd3a313542a). No lo edites a mano: npm run generar.
+ * Rasgo 5, Escena: un solo color vivo, para «te necesita» y para el veredicto.
+ * Contraste WCAG medido (mínimo exigido 4.5):
+ *   claro  tinta sobre fondo: 16.91
+ *   claro  tinta sobre superficie: 18.13
+ *   claro  tinta-2 sobre fondo: 7.56
+ *   claro  tinta-2 sobre superficie: 8.10
+ *   claro  vivo sobre fondo: 4.84
+ *   claro  vivo sobre superficie: 5.19
+ *   claro  vivo-tinta sobre vivo: 5.19
+ *   oscuro tinta sobre fondo: 17.15
+ *   oscuro tinta sobre superficie: 15.66
+ *   oscuro tinta-2 sobre fondo: 8.55
+ *   oscuro tinta-2 sobre superficie: 7.80
+ *   oscuro vivo sobre fondo: 10.14
+ *   oscuro vivo sobre superficie: 9.26
+ *   oscuro vivo-tinta sobre vivo: 9.18
+ */
+:root {
+  --fondo: #F6F7F9;
+  --superficie: #FFFFFF;
+  --tinta: #12161D;
+  --tinta-2: #475062;
+  --linea: #D9DDE4;
+  --vivo: #0A7A74;
+  --vivo-tinta: #FFFFFF;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fondo: #0D111A;
+    --superficie: #151B27;
+    --tinta: #F2F4F8;
+    --tinta-2: #A6AFBF;
+    --linea: #2A3244;
+    --vivo: #2DD4BF;
+    --vivo-tinta: #04201C;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --fondo: #0D111A;
+  --superficie: #151B27;
+  --tinta: #F2F4F8;
+  --tinta-2: #A6AFBF;
+  --linea: #2A3244;
+  --vivo: #2DD4BF;
+  --vivo-tinta: #04201C;
+  color-scheme: dark;
+}

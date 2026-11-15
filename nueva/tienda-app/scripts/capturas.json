@@ -1,0 +1,313 @@
+[
+ {
+  "n": "tienda-hoy-movil",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy",
+  "espera": 4500
+ },
+ {
+  "n": "tienda-hoy-movil-entera",
+  "w": 390,
+  "h": 2700,
+  "k": 1,
+  "q": "vista=hoy",
+  "espera": 4500
+ },
+ {
+  "n": "tienda-historia-abierta",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy",
+  "espera": 3500,
+  "js": "document.querySelector('.heroe h2 button').click()",
+  "tras": 1800
+ },
+ {
+  "n": "tienda-historia-coleccion",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy",
+  "espera": 3500,
+  "js": "document.querySelectorAll('.tarjeta h2 button')[2].click()",
+  "tras": 2600
+ },
+ {
+  "n": "tienda-apps-movil",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=apps",
+  "espera": 4000
+ },
+ {
+  "n": "tienda-apps-movil-entera",
+  "w": 390,
+  "h": 3000,
+  "k": 1,
+  "q": "vista=apps",
+  "espera": 4000
+ },
+ {
+  "n": "tienda-apps-gesto",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=apps",
+  "espera": 3500,
+  "js": "(async()=>{const g=document.querySelector('.rejilla');const b=g.querySelectorAll('[data-i]')[12].getBoundingClientRect();g.dispatchEvent(new PointerEvent('pointerdown',{clientX:b.left+b.width/2,clientY:b.top+b.height/2,pointerType:'touch',bubbles:true}))})()",
+  "tras": 900
+ },
+ {
+  "n": "tienda-buscar-resultados",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=buscar",
+  "espera": 2500,
+  "js": "(async()=>{const i=document.querySelector('input[type=search]');i.focus();const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(i,'memory');i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,8000));i.blur();return document.querySelector('[aria-live=polite]')?.textContent})()",
+  "tras": 1500
+ },
+ {
+  "n": "tienda-buscar-inicio",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=buscar",
+  "espera": 3500
+ },
+ {
+  "n": "tienda-buscar-coleccion",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=buscar&col=diseno-figma",
+  "espera": 3500
+ },
+ {
+  "n": "tienda-plantillas-movil",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=plantillas",
+  "espera": 5000
+ },
+ {
+  "n": "tienda-plantillas-movil-entera",
+  "w": 390,
+  "h": 2400,
+  "k": 1,
+  "q": "vista=plantillas",
+  "espera": 5500
+ },
+ {
+  "n": "tienda-plantillas-ficha",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=plantillas&cara=1",
+  "espera": 5000,
+  "js": "window.scrollTo(0,470)",
+  "tras": 700
+ },
+ {
+  "n": "tienda-plantillas-probando",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=plantillas",
+  "espera": 4500,
+  "js": "(async()=>{[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Probar 10 s')[1].click();await new Promise(r=>setTimeout(r,2200));window.scrollTo(0,0)})()",
+  "tras": 1300
+ },
+ {
+  "n": "tienda-hoy-cielo",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy&plantilla=cielo",
+  "espera": 4500
+ },
+ {
+  "n": "tienda-hoy-seda",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy&plantilla=seda",
+  "espera": 5000
+ },
+ {
+  "n": "tienda-hoy-ocaso",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy&plantilla=ocaso",
+  "espera": 5000
+ },
+ {
+  "n": "tienda-hoy-grabado",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy&plantilla=grabado",
+  "espera": 4500
+ },
+ {
+  "n": "tienda-hoy-ocaso-claro",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy&plantilla=ocaso",
+  "espera": 5000,
+  "claro": true
+ },
+ {
+  "n": "tienda-hoy-cielo-claro",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=hoy",
+  "espera": 4500,
+  "claro": true
+ },
+ {
+  "n": "tienda-ficha-obtener",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "cosa=registro:com.fynepdf/fynepdf",
+  "espera": 3500,
+  "js": "(async()=>{const f=document.querySelector('[role=region]');f.querySelector('[data-phase]').click();await new Promise(r=>setTimeout(r,1500));return {clip:await navigator.clipboard.readText().catch(e=>'ERR '+e.message),boton:f.querySelector('[data-phase]').getAttribute('aria-label')}})()",
+  "tras": 100
+ },
+ {
+  "n": "tienda-ficha-antes",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "cosa=registro:com.fynepdf/fynepdf",
+  "espera": 3500
+ },
+ {
+  "n": "tienda-ficha-sin-orden",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "cosa=skills:xlsx",
+  "espera": 4000
+ },
+ {
+  "n": "tienda-hoy-escritorio",
+  "w": 1440,
+  "h": 900,
+  "k": 1,
+  "q": "vista=hoy",
+  "espera": 4500
+ },
+ {
+  "n": "tienda-hoy-escritorio-ocaso",
+  "w": 1440,
+  "h": 900,
+  "k": 1,
+  "q": "vista=hoy&plantilla=ocaso",
+  "espera": 5000
+ },
+ {
+  "n": "tienda-apps-escritorio",
+  "w": 1440,
+  "h": 900,
+  "k": 1,
+  "q": "vista=apps",
+  "espera": 4000
+ },
+ {
+  "n": "tienda-plantillas-escritorio",
+  "w": 1440,
+  "h": 900,
+  "k": 1,
+  "q": "vista=plantillas&cara=3",
+  "espera": 5500,
+  "js": "window.scrollTo(0,170)",
+  "tras": 600
+ },
+ {
+  "n": "tienda-ficha-escritorio",
+  "w": 1440,
+  "h": 900,
+  "k": 1,
+  "q": "cosa=registro:dev.jam/jam&ver=orden",
+  "espera": 7000
+ },
+ {
+  "n": "tienda-tuyo-movil",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=tuyo",
+  "espera": 3500
+ },
+ {
+  "n": "tienda-hoy-movimiento-reducido",
+  "w": 390,
+  "h": 844,
+  "k": 1,
+  "q": "vista=hoy&plantilla=seda",
+  "espera": 4000,
+  "calmo": true
+ },
+ {
+  "n": "tienda-320",
+  "w": 320,
+  "h": 700,
+  "k": 1,
+  "q": "vista=plantillas",
+  "espera": 4500
+ },
+ {
+  "n": "tienda-plantillas-probando-hoy",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=plantillas",
+  "espera": 3500,
+  "js": "(async()=>{[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Probar 10 s')[1].click();await new Promise(r=>setTimeout(r,900));document.querySelector('nav[aria-label] button').click()})()",
+  "tras": 2600
+ },
+ {
+  "n": "tienda-ficha-seda",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "cosa=registro:dev.jam/jam&plantilla=seda",
+  "espera": 3500
+ },
+ {
+  "n": "tienda-ficha-ocaso-escritorio",
+  "w": 1440,
+  "h": 900,
+  "k": 1,
+  "q": "cosa=registro:com.fynepdf/fynepdf&plantilla=ocaso",
+  "espera": 3500
+ },
+ {
+  "n": "tienda-hoy-escritorio-entera",
+  "w": 1440,
+  "h": 2000,
+  "k": 1,
+  "q": "vista=hoy",
+  "espera": 4500
+ },
+ {
+  "n": "tienda-plantillas-probando-sitio",
+  "w": 390,
+  "h": 844,
+  "k": 2,
+  "q": "vista=plantillas",
+  "espera": 3500,
+  "js": "(async()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='Probar 10 s')[1];b.click();await new Promise(r=>setTimeout(r,300));b.scrollIntoView({block:'center'})})()",
+  "tras": 2600
+ }
+]

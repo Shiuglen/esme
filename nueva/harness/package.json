@@ -1,0 +1,34 @@
+{
+  "name": "esme-harness",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Harness propio de Esme: contratos, núcleo, adaptadores, servidor y cliente",
+  "scripts": {
+    "test": "vitest run",
+    "tipos": "tsc --noEmit",
+    "esme": "tsx src/cli/esme-run.ts",
+    "esquema": "tsx src/protocolo/generar-esquema.ts",
+    "servidor": "tsx src/cli/esme-servidor.ts",
+    "cliente": "tsx src/cli/esme-cliente.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.5.2",
+    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-mcp": "1.5.2",
+    "typebox": "1.3.27",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  },
+  "bin": {
+    "esme-servidor": "bin/esme-servidor.mjs",
+    "esme-cliente": "bin/esme-cliente.mjs",
+    "esme-acp": "bin/esme-acp.mjs"
+  }
+}

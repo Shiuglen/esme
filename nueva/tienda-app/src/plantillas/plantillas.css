@@ -1,0 +1,357 @@
+/* Las cuatro plantillas. Cada una es un juego de variables sobre [data-plantilla="…"], que vale igual en la
+   raíz (toda la Tienda) que en una tarjeta de muestra. Cada color lleva sus dos valores con light-dark():
+   sigue al color-scheme que fija :root (claro, oscuro por el sistema u oscuro por data-theme). */
+
+/* Cielo: la de serie. Casi negra, un solo acento, un cielo de noche impreso en trama detrás (luna, vía láctea, nubes). */
+[data-plantilla="cielo"] {
+  --p-fondo: light-dark(oklch(0.975 0.003 265), oklch(0.128 0.004 265));
+  --p-superficie: light-dark(oklch(1 0 0), oklch(0.176 0.005 265));
+  --p-superficie-2: light-dark(oklch(0.94 0.004 265), oklch(0.226 0.006 265));
+  --p-tinta: light-dark(oklch(0.19 0.01 265), oklch(0.972 0.003 265));
+  --p-tinta-2: light-dark(oklch(0.42 0.01 265), oklch(0.78 0.006 265));
+  --p-tinta-3: light-dark(oklch(0.5 0.01 265), oklch(0.655 0.008 265));
+  --p-acento: light-dark(oklch(0.47 0.11 172), oklch(0.87 0.165 164));
+  --p-acento-tinta: light-dark(oklch(1 0 0), oklch(0.17 0.035 170));
+  --p-acento-velo: light-dark(oklch(0.945 0.03 170), oklch(0.255 0.04 170));
+  --p-vidrio: light-dark(oklch(1 0 0 / 0.84), oklch(0.21 0.005 265 / 0.78));
+  --p-vidrio-fondo: light-dark(oklch(0.975 0.003 265 / 0.88), oklch(0.128 0.004 265 / 0.84));
+  --p-funde: light-dark(oklch(0.975 0.003 265 / 0.9), oklch(0.128 0.004 265 / 0.9));
+  --linea: light-dark(oklch(0.2 0 0 / 0.1), oklch(1 0 0 / 0.1));
+  --obra: light-dark(oklch(0.25 0.01 265 / 0.42), oklch(0.93 0.02 190 / 0.6));
+  --fuente-titulo: var(--font-sans);
+  --fuente-texto: var(--font-sans);
+  --titulo-peso: 600;
+  --titulo-tracking: -0.032em;
+  --r-tarjeta: 26px;
+  --r-control: 14px;
+  --r-pildora: 999px;
+  --icono-r: 0.225;
+  --d: 1;
+}
+
+/* Seda: una tela que cuelga. Serifa fina, esquinas muy redondas, aire. */
+[data-plantilla="seda"] {
+  --p-fondo: light-dark(oklch(0.968 0.012 55), oklch(0.142 0.022 325));
+  --p-superficie: light-dark(oklch(0.995 0.005 60), oklch(0.192 0.026 325));
+  --p-superficie-2: light-dark(oklch(0.935 0.016 55), oklch(0.243 0.03 325));
+  --p-tinta: light-dark(oklch(0.22 0.03 20), oklch(0.965 0.01 340));
+  --p-tinta-2: light-dark(oklch(0.42 0.03 25), oklch(0.8 0.02 335));
+  --p-tinta-3: light-dark(oklch(0.5 0.03 30), oklch(0.675 0.025 330));
+  --p-acento: light-dark(oklch(0.46 0.15 355), oklch(0.85 0.1 350));
+  --p-acento-tinta: light-dark(oklch(1 0 0), oklch(0.2 0.05 340));
+  --p-acento-velo: light-dark(oklch(0.94 0.03 355), oklch(0.275 0.05 340));
+  --p-vidrio: light-dark(oklch(0.995 0.005 60 / 0.84), oklch(0.23 0.028 325 / 0.78));
+  --p-vidrio-fondo: light-dark(oklch(0.968 0.012 55 / 0.88), oklch(0.142 0.022 325 / 0.84));
+  --p-funde: light-dark(oklch(0.968 0.012 55 / 0.9), oklch(0.142 0.022 325 / 0.9));
+  --linea: light-dark(oklch(0.3 0.04 20 / 0.12), oklch(1 0.02 340 / 0.11));
+  --obra-luz: light-dark(oklch(0.998 0.006 60), oklch(0.52 0.085 338));
+  --obra-sombra: light-dark(oklch(0.8 0.045 35), oklch(0.1 0.03 320));
+  --fuente-titulo: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --fuente-texto: var(--font-sans);
+  --titulo-peso: 400;
+  --titulo-tracking: -0.012em;
+  --r-tarjeta: 36px;
+  --r-control: 20px;
+  --r-pildora: 999px;
+  --icono-r: 0.29;
+  --d: 1.12;
+}
+
+/* Ocaso: una puesta de sol impresa con trama de puntos. Grotesca ancha, compacta. */
+[data-plantilla="ocaso"] {
+  --p-fondo: light-dark(oklch(0.962 0.02 80), oklch(0.142 0.016 50));
+  --p-superficie: light-dark(oklch(0.995 0.008 85), oklch(0.19 0.02 50));
+  --p-superficie-2: light-dark(oklch(0.93 0.028 78), oklch(0.245 0.024 50));
+  --p-tinta: light-dark(oklch(0.22 0.03 45), oklch(0.965 0.012 80));
+  --p-tinta-2: light-dark(oklch(0.42 0.035 45), oklch(0.8 0.03 70));
+  --p-tinta-3: light-dark(oklch(0.5 0.035 45), oklch(0.675 0.035 65));
+  --p-acento: light-dark(oklch(0.49 0.16 42), oklch(0.81 0.165 62));
+  --p-acento-tinta: light-dark(oklch(1 0 0), oklch(0.18 0.04 50));
+  --p-acento-velo: light-dark(oklch(0.93 0.045 65), oklch(0.28 0.055 55));
+  --p-vidrio: light-dark(oklch(0.995 0.008 85 / 0.84), oklch(0.225 0.022 50 / 0.78));
+  --p-vidrio-fondo: light-dark(oklch(0.962 0.02 80 / 0.88), oklch(0.142 0.016 50 / 0.84));
+  --p-funde: light-dark(oklch(0.962 0.02 80 / 0.9), oklch(0.142 0.016 50 / 0.9));
+  --linea: light-dark(oklch(0.3 0.05 45 / 0.13), oklch(1 0.03 70 / 0.11));
+  --obra: light-dark(oklch(0.58 0.17 42 / 0.6), oklch(0.76 0.17 52 / 0.72));
+  --fuente-titulo: "Bricolage Grotesque", var(--font-sans);
+  --fuente-texto: var(--font-sans);
+  --titulo-peso: 700;
+  --titulo-tracking: -0.04em;
+  --r-tarjeta: 16px;
+  --r-control: 10px;
+  --r-pildora: 12px;
+  --icono-r: 0.2;
+  --d: 0.94;
+}
+
+/* Grabado: curvas de nivel a línea fina sobre papel. Serifa de texto, esquinas vivas, densa. */
+[data-plantilla="grabado"] {
+  --p-fondo: light-dark(oklch(0.955 0.012 92), oklch(0.16 0.012 245));
+  --p-superficie: light-dark(oklch(0.985 0.008 92), oklch(0.203 0.014 245));
+  --p-superficie-2: light-dark(oklch(0.92 0.016 90), oklch(0.253 0.016 245));
+  --p-tinta: light-dark(oklch(0.2 0.012 60), oklch(0.95 0.01 90));
+  --p-tinta-2: light-dark(oklch(0.4 0.015 60), oklch(0.79 0.012 240));
+  --p-tinta-3: light-dark(oklch(0.49 0.015 60), oklch(0.665 0.012 240));
+  --p-acento: light-dark(oklch(0.49 0.185 28), oklch(0.77 0.15 35));
+  --p-acento-tinta: light-dark(oklch(1 0 0), oklch(0.17 0.03 30));
+  --p-acento-velo: light-dark(oklch(0.92 0.04 40), oklch(0.28 0.05 30));
+  --p-vidrio: light-dark(oklch(0.985 0.008 92 / 0.86), oklch(0.235 0.015 245 / 0.8));
+  --p-vidrio-fondo: light-dark(oklch(0.955 0.012 92 / 0.88), oklch(0.16 0.012 245 / 0.84));
+  --p-funde: light-dark(oklch(0.955 0.012 92 / 0.9), oklch(0.16 0.012 245 / 0.9));
+  --linea: light-dark(oklch(0.2 0.02 60 / 0.16), oklch(1 0.01 240 / 0.13));
+  --obra: light-dark(oklch(0.3 0.02 60 / 0.6), oklch(0.9 0.02 220 / 0.66));
+  --fuente-titulo: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --fuente-texto: var(--font-sans);
+  --titulo-peso: 500;
+  --titulo-tracking: -0.022em;
+  --r-tarjeta: 6px;
+  --r-control: 4px;
+  --r-pildora: 4px;
+  --icono-r: 0.12;
+  --d: 0.9;
+}
+
+/* El cambio de plantilla es un fundido de la página entera, no un salto. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* Lo que sigue a la plantilla en las pantallas nuevas. */
+.celda {
+  padding-block: calc(13px * var(--d));
+}
+.hueco {
+  margin-top: calc(44px * var(--d));
+}
+.tarjeta {
+  border-radius: var(--r-tarjeta);
+  background: var(--superficie);
+  box-shadow: inset 0 0 0 1px var(--linea);
+}
+.rotulo {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--tinta-2);
+}
+/* Las cifras grandes de la portada. */
+.cifra {
+  font-family: var(--fuente-titulo);
+  font-weight: var(--titulo-peso);
+  letter-spacing: var(--titulo-tracking);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.9;
+}
+/* Las filas largas no se pintan hasta que están cerca de la pantalla. */
+.perezosa {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
+/* La rejilla de iconos: el dedo puede deslizar en vertical; lo demás lo lleva el gesto. */
+.rejilla {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.rejilla-nombre {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--r-pildora);
+  background: var(--tinta);
+  color: var(--fondo);
+  pointer-events: none;
+}
+/* La marca de «copiada» sobre el icono. */
+.sello {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--acento);
+  color: var(--acento-tinta);
+  box-shadow: 0 0 0 3px var(--fondo);
+}
+/* La cuenta atrás de «Probar 10 s»: un hilo que se vacía. */
+.hilo {
+  height: 2px;
+  background: var(--acento);
+  transform-origin: 0 50%;
+}
+/* La tarjeta de plantilla: el arte ocupa la tarjeta entera y las vistas pasan por delante. */
+.muestra {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-tarjeta);
+  background: var(--fondo);
+  box-shadow: inset 0 0 0 1px var(--linea);
+  aspect-ratio: 16 / 10;
+}
+@media (min-width: 768px) {
+  .muestra {
+    aspect-ratio: 16 / 9;
+  }
+}
+.muestra-arte {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.marco {
+  border-radius: 22px 22px 0 0;
+  border-bottom: 0;
+  background: color-mix(in oklab, var(--fondo) 94%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* El campo de búsqueda, grande: la pieza de Arc UI con las medidas de esta pantalla. */
+.campo-grande {
+  --control-height-md: 3.5rem;
+  --text-field: 1.1875rem;
+  --space-3: 1rem;
+  --border-strong: var(--linea);
+  --surface: var(--superficie);
+}
+
+/* Cada pantalla deja arriba un tramo libre para el arte; el título va debajo. */
+:root {
+  --cabecera: 118px;
+  /* Fuera de Hoy el título sube: en un móvil no se deja un hueco muerto encima. */
+  --cabecera-corta: 72px;
+}
+@media (min-width: 768px) {
+  :root {
+    --cabecera: 150px;
+    --cabecera-corta: 112px;
+  }
+}
+/* Lo que se lee encima del arte lleva un halo del color del fondo: la trama nunca le quita contraste. */
+.sobre-arte {
+  position: relative;
+  isolation: isolate;
+  text-shadow:
+    0 0 6px var(--fondo),
+    0 0 18px var(--fondo),
+    0 0 30px var(--fondo);
+}
+/* El velo: un degradado del color de fondo de la plantilla, no un bloque. Casi opaco donde hay texto y se deshace
+   en una franja de los bordes, así el arte sigue viéndose alrededor de la cabecera y nunca por debajo de una letra. */
+.sobre-arte::before,
+.campo-grande::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: -22px -16px -26px -16px;
+  background: color-mix(in oklab, var(--fondo) 97%, transparent);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 20px, #000 calc(100% - 22px), transparent 100%);
+  mask-composite: intersect;
+}
+@media (min-width: 768px) {
+  /* En ancho el texto ocupa una columna a la izquierda: el velo no se extiende por el resto del arte. */
+  .sobre-arte::before {
+    right: auto;
+    width: min(calc(100% + 32px), 700px);
+  }
+}
+.campo-grande {
+  position: relative;
+  isolation: isolate;
+}
+
+/* La tarjeta grande: una sola luz del matiz del icono, arriba a la derecha, detrás de la obra. */
+.heroe-tinte {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(90% 80% at 88% 8%, oklch(0.4 0.08 var(--h) / 0.42), transparent 70%);
+}
+
+/* Sobre la tarjeta grande, que siempre es oscura, el rótulo es claro en cualquier tema. */
+.heroe .rotulo {
+  color: oklch(0.985 0 0 / 0.78);
+}
+.campo-grande label {
+  text-shadow:
+    0 0 6px var(--fondo),
+    0 0 16px var(--fondo);
+}
+
+/* Un carril que se desliza: el borde derecho se funde para decir que sigue. */
+.funde-d {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent);
+}
+.funde-d > * {
+  width: max-content;
+}
+
+/* La cifra que rueda dentro de un titular: el mismo cuerpo que la frase, en el color del texto. */
+.cifra-en-frase {
+  font-variant-numeric: tabular-nums;
+}
+/* El muro de nombres de una colección: tres líneas y se funde. */
+.muro {
+  font-family: var(--fuente-titulo);
+  letter-spacing: -0.015em;
+  max-height: calc(3 * 1.3em);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent);
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+/* La orden, sobre la tarjeta oscura de la portada. */
+.heroe-orden {
+  background: oklch(1 0 0 / 0.07);
+  border-color: oklch(1 0 0 / 0.12);
+  color: oklch(0.985 0 0 / 0.86);
+  user-select: text;
+}
+
+/* La barra de pestañas: abajo en el móvil; en ancho, arriba, donde no tapa las tarjetas. */
+.barra {
+  bottom: max(12px, var(--seguro-abajo));
+}
+@media (min-width: 768px) {
+  .barra {
+    top: 18px;
+    bottom: auto;
+  }
+}
+
+/* La estrella de Cielo: el único punto con el color de acento en todo el arte. */
+.estrella {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--acento);
+  box-shadow: 0 0 10px 2px color-mix(in oklab, var(--acento) 55%, transparent);
+}

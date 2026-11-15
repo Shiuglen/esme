@@ -1,0 +1,24 @@
+{
+  "name": "esme-adn",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "El ADN de Esme: una fuente (adn.json) y los cuatro productos que salen de ella",
+  "scripts": {
+    "generar": "tsx src/cli-generar.ts",
+    "test": "vitest run",
+    "tipos": "tsc --noEmit",
+    "mutantes": "tsx scripts/mutantes.ts"
+  },
+  "dependencies": {
+    "culori": "^4.0.2",
+    "js-tiktoken": "^1.0.21"
+  },
+  "devDependencies": {
+    "@types/culori": "^4.0.1",
+    "@types/node": "26.6.6",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

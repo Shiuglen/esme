@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "module": "ESNext", "moduleResolution": "Bundler", "strict": true, "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true, "esModuleInterop": true, "noEmit": true, "resolveJsonModule": true, "types": ["node"], "jsx": "react-jsx",
+    "paths": { "vitest": ["../../puente/node_modules/vitest"] }
+  },
+  "include": ["*.ts", "../src/logica", "../src/datos/cliente.ts", "../../../harness/src/tipos/*.d.ts", "../../puente/pruebas/ayudas/tipos.d.ts"]
+}

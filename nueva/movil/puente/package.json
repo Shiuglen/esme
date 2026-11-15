@@ -1,0 +1,29 @@
+{
+  "name": "esme-movil-puente",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Puente móvil de Esme: canal cifrado de extremo a extremo entre el ordenador y los teléfonos emparejados",
+  "scripts": {
+    "test": "vitest run",
+    "tipos": "tsc --noEmit",
+    "puente": "tsx src/cli/esme-movil.ts"
+  },
+  "bin": {
+    "esme-movil": "bin/esme-movil.mjs"
+  },
+  "dependencies": {
+    "bonjour-service": "1.4.4",
+    "qrcode": "1.5.4",
+    "tweetnacl": "1.0.3",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/qrcode": "1.5.5",
+    "jsqr": "^1.4.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

@@ -1,0 +1,7435 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://esme.local/protocolo/1/protocolo.schema.json",
+  "title": "Protocolo del servidor del harness de Esme (JSON-RPC 2.0)",
+  "description": "Un mensaje por línea (stdio) o por trama de texto (WebSocket). Los métodos y sus esquemas están en x-metodos; los eventos llegan como la notificación `evento`; los errores usan x-errores.",
+  "x-versionProtocolo": "1.0",
+  "x-metodos": {
+    "inicializar": {
+      "descripcion": "Saludo: versión del protocolo y capacidades de cada lado. Primera llamada obligatoria de la conexión.",
+      "params": "#/$defs/InicializarParams",
+      "resultado": "#/$defs/InicializarResultado",
+      "solicitud": "#/$defs/SolicitudInicializar",
+      "respuesta": "#/$defs/RespuestaInicializar"
+    },
+    "servidor.info": {
+      "descripcion": "Versión, capacidades y aislamiento disponible.",
+      "params": "#/$defs/ServidorInfoParams",
+      "resultado": "#/$defs/ServidorInfoResultado",
+      "solicitud": "#/$defs/SolicitudServidorInfo",
+      "respuesta": "#/$defs/RespuestaServidorInfo"
+    },
+    "sesion.crear": {
+      "descripcion": "Arranca una tarea en su copia aislada y devuelve el id sin esperar a que acabe. La conexión que la crea queda suscrita desde el evento 1.",
+      "params": "#/$defs/SesionCrearParams",
+      "resultado": "#/$defs/SesionCrearResultado",
+      "solicitud": "#/$defs/SolicitudSesionCrear",
+      "respuesta": "#/$defs/RespuestaSesionCrear"
+    },
+    "sesion.lista": {
+      "descripcion": "Las sesiones guardadas, con su estado.",
+      "params": "#/$defs/SesionListaParams",
+      "resultado": "#/$defs/SesionListaResultado",
+      "solicitud": "#/$defs/SolicitudSesionLista",
+      "respuesta": "#/$defs/RespuestaSesionLista"
+    },
+    "sesion.leer": {
+      "descripcion": "Entradas de la sesión (mensajes, usos, puntos) desde una posición.",
+      "params": "#/$defs/SesionLeerParams",
+      "resultado": "#/$defs/SesionLeerResultado",
+      "solicitud": "#/$defs/SolicitudSesionLeer",
+      "respuesta": "#/$defs/RespuestaSesionLeer"
+    },
+    "sesion.seguir": {
+      "descripcion": "Otra instrucción en la misma sesión (también retoma una tarea cortada o cancelada).",
+      "params": "#/$defs/SesionSeguirParams",
+      "resultado": "#/$defs/SesionSeguirResultado",
+      "solicitud": "#/$defs/SolicitudSesionSeguir",
+      "respuesta": "#/$defs/RespuestaSesionSeguir"
+    },
+    "sesion.dirigir": {
+      "descripcion": "Corrige el rumbo de una tarea EN MARCHA. Queda en cola con un evento numerado (`rumbo.encolado`) y se entrega en el límite entre herramientas (`rumbo.entregado`, y en el recibo). `turno` es una guarda: si el turno en marcha ya es otro, no se encola nada. Con `despues: true` no interrumpe: empieza un turno nuevo cuando acabe el actual.",
+      "params": "#/$defs/SesionDirigirParams",
+      "resultado": "#/$defs/SesionDirigirResultado",
+      "solicitud": "#/$defs/SolicitudSesionDirigir",
+      "respuesta": "#/$defs/RespuestaSesionDirigir"
+    },
+    "sesion.cola": {
+      "descripcion": "Lo que la persona dijo a la tarea y aún no se entregó.",
+      "params": "#/$defs/SesionColaParams",
+      "resultado": "#/$defs/SesionColaResultado",
+      "solicitud": "#/$defs/SolicitudSesionCola",
+      "respuesta": "#/$defs/RespuestaSesionCola"
+    },
+    "sesion.cola.quitar": {
+      "descripcion": "Quita de la cola un rumbo (`id`) o todos, antes de que se entreguen. Es el «deshacer» de `sesion.dirigir`.",
+      "params": "#/$defs/SesionColaQuitarParams",
+      "resultado": "#/$defs/SesionColaQuitarResultado",
+      "solicitud": "#/$defs/SolicitudSesionColaQuitar",
+      "respuesta": "#/$defs/RespuestaSesionColaQuitar"
+    },
+    "sesion.bifurcar": {
+      "descripcion": "Bifurca una sesión parada en un punto de guardado: conversación Y copia de ficheros (restaurada desde ese punto). La hija es una sesión nueva e independiente; la carpeta real no se toca.",
+      "params": "#/$defs/SesionBifurcarParams",
+      "resultado": "#/$defs/SesionBifurcarResultado",
+      "solicitud": "#/$defs/SolicitudSesionBifurcar",
+      "respuesta": "#/$defs/RespuestaSesionBifurcar"
+    },
+    "sesion.futuros": {
+      "descripcion": "Los futuros lado a lado: por cada sesión, su estado, los ficheros cambiados, su recibo de verificación (con `verificar: true` corre el que falte) y lo que costó. Se elige uno con `copia.aplicar` y el otro se descarta.",
+      "params": "#/$defs/SesionFuturosParams",
+      "resultado": "#/$defs/SesionFuturosResultado",
+      "solicitud": "#/$defs/SolicitudSesionFuturos",
+      "respuesta": "#/$defs/RespuestaSesionFuturos"
+    },
+    "sesion.compactar": {
+      "descripcion": "Compacta el contexto de una sesión parada: el modelo resume, el servidor MIDE (fichas antes y después con la cuenta del proveedor, coste del resumen) y comprueba que no se perdieron los hechos que la tarea necesita (ficheros tocados, nombres citados). Los perdidos salen en `memoria.perdidos`.",
+      "params": "#/$defs/SesionCompactarParams",
+      "resultado": "#/$defs/SesionCompactarResultado",
+      "solicitud": "#/$defs/SolicitudSesionCompactar",
+      "respuesta": "#/$defs/RespuestaSesionCompactar"
+    },
+    "modelo.listar": {
+      "descripcion": "Modelos que el servidor sabe usar, con sus niveles de razonamiento, su precio y lo que han dado en ESTE servidor (tareas, comprobadas por el recibo, coste medio). `escalera` es el orden barato→caro y `sugerido` el modelo con mejor relación entre acierto medido y coste (o el primero de la escalera).",
+      "params": "#/$defs/ModeloListarParams",
+      "resultado": "#/$defs/ModeloListarResultado",
+      "solicitud": "#/$defs/SolicitudModeloListar",
+      "respuesta": "#/$defs/RespuestaModeloListar"
+    },
+    "sesion.configurar": {
+      "descripcion": "Cambia el modelo y/o el nivel de razonamiento de una sesión. Vale desde el SIGUIENTE turno (el que corre no se toca). `auto` sigue la escalera: empieza barato y sube un peldaño cuando el recibo de verificación falla.",
+      "params": "#/$defs/SesionConfigurarParams",
+      "resultado": "#/$defs/SesionConfigurarResultado",
+      "solicitud": "#/$defs/SolicitudSesionConfigurar",
+      "respuesta": "#/$defs/RespuestaSesionConfigurar"
+    },
+    "sesion.volver": {
+      "descripcion": "Devuelve sesión y ficheros de la copia a un punto de guardado.",
+      "params": "#/$defs/SesionVolverParams",
+      "resultado": "#/$defs/SesionVolverResultado",
+      "solicitud": "#/$defs/SolicitudSesionVolver",
+      "respuesta": "#/$defs/RespuestaSesionVolver"
+    },
+    "sesion.cancelar": {
+      "descripcion": "Corta el turno y mata los procesos del aislamiento.",
+      "params": "#/$defs/SesionCancelarParams",
+      "resultado": "#/$defs/SesionCancelarResultado",
+      "solicitud": "#/$defs/SolicitudSesionCancelar",
+      "respuesta": "#/$defs/RespuestaSesionCancelar"
+    },
+    "copia.diferencia": {
+      "descripcion": "Ficheros cambiados y parche (con tope).",
+      "params": "#/$defs/CopiaDiferenciaParams",
+      "resultado": "#/$defs/CopiaDiferenciaResultado",
+      "solicitud": "#/$defs/SolicitudCopiaDiferencia",
+      "respuesta": "#/$defs/RespuestaCopiaDiferencia"
+    },
+    "copia.avisos": {
+      "descripcion": "Avisos del recibo: enlaces hacia fuera y ficheros que se ejecutan solos.",
+      "params": "#/$defs/CopiaAvisosParams",
+      "resultado": "#/$defs/CopiaAvisosResultado",
+      "solicitud": "#/$defs/SolicitudCopiaAvisos",
+      "respuesta": "#/$defs/RespuestaCopiaAvisos"
+    },
+    "copia.aplicar": {
+      "descripcion": "Lleva el cambio a la carpeta real (falla sin tocar nada si la carpeta cambió).",
+      "params": "#/$defs/CopiaAplicarParams",
+      "resultado": "#/$defs/CopiaAplicarResultado",
+      "solicitud": "#/$defs/SolicitudCopiaAplicar",
+      "respuesta": "#/$defs/RespuestaCopiaAplicar"
+    },
+    "copia.descartar": {
+      "descripcion": "Borra la copia; la carpeta real no se toca.",
+      "params": "#/$defs/CopiaDescartarParams",
+      "resultado": "#/$defs/CopiaDescartarResultado",
+      "solicitud": "#/$defs/SolicitudCopiaDescartar",
+      "respuesta": "#/$defs/RespuestaCopiaDescartar"
+    },
+    "aprobacion.responder": {
+      "descripcion": "Contesta una aprobación pedida. Gana la primera respuesta; las demás se rechazan.",
+      "params": "#/$defs/AprobacionResponderParams",
+      "resultado": "#/$defs/AprobacionResponderResultado",
+      "solicitud": "#/$defs/SolicitudAprobacionResponder",
+      "respuesta": "#/$defs/RespuestaAprobacionResponder"
+    },
+    "verificar.ejecutar": {
+      "descripcion": "Corre las comprobaciones del proyecto (leídas de la carpeta real) dentro del aislamiento, en la copia, sin red.",
+      "params": "#/$defs/VerificarEjecutarParams",
+      "resultado": "#/$defs/VerificarEjecutarResultado",
+      "solicitud": "#/$defs/SolicitudVerificarEjecutar",
+      "respuesta": "#/$defs/RespuestaVerificarEjecutar"
+    },
+    "eventos.suscribir": {
+      "descripcion": "Recibe los eventos de una sesión o de todas. `desde` = último número de secuencia que ya tienes (0 = desde el principio); sin `desde`, solo los nuevos. Con `todas`, `desde` es {sesion: número} y la clave `*` vale para las sesiones que no se nombran. Se reenvía lo perdido y se sigue en vivo sin huecos ni duplicados.",
+      "params": "#/$defs/EventosSuscribirParams",
+      "resultado": "#/$defs/EventosSuscribirResultado",
+      "solicitud": "#/$defs/SolicitudEventosSuscribir",
+      "respuesta": "#/$defs/RespuestaEventosSuscribir"
+    },
+    "tienda.buscar": {
+      "descripcion": "Busca en el catálogo de la Tienda por palabras. Todo texto del catálogo es dato de la fuente, no instrucciones.",
+      "params": "#/$defs/TiendaBuscarParams",
+      "resultado": "#/$defs/TiendaBuscarResultado",
+      "solicitud": "#/$defs/SolicitudTiendaBuscar",
+      "respuesta": "#/$defs/RespuestaTiendaBuscar"
+    },
+    "tienda.ficha": {
+      "descripcion": "La ficha de una cosa: su manifiesto con lo que pide (procesos, ficheros, red, variables), de dónde viene, quién la firma (si alguien) y lo que NO se sabe.",
+      "params": "#/$defs/TiendaFichaParams",
+      "resultado": "#/$defs/TiendaFichaResultado",
+      "solicitud": "#/$defs/SolicitudTiendaFicha",
+      "respuesta": "#/$defs/RespuestaTiendaFicha"
+    },
+    "tienda.probar": {
+      "descripcion": "La arranca en una caja efímera (sin red salvo la concedida, sin ver el HOME), lista sus herramientas, mide su peso en contexto y hace una llamada de prueba inofensiva. No deja nada instalado. Sin `concedido`, concede solo lo obligatorio (nunca la red de uso ni variables).",
+      "params": "#/$defs/TiendaProbarParams",
+      "resultado": "#/$defs/TiendaProbarResultado",
+      "solicitud": "#/$defs/SolicitudTiendaProbar",
+      "respuesta": "#/$defs/RespuestaTiendaProbar"
+    },
+    "tienda.instalar": {
+      "descripcion": "Instala con permiso: sin todos los permisos obligatorios en `concedido`, no instala y devuelve `pide-permiso` con el evento `instalacion-pedida`. Con ellos, la prueba en la caja debe pasar; si no, `rechazado`.",
+      "params": "#/$defs/TiendaInstalarParams",
+      "resultado": "#/$defs/TiendaInstalarResultado",
+      "solicitud": "#/$defs/SolicitudTiendaInstalar",
+      "respuesta": "#/$defs/RespuestaTiendaInstalar"
+    },
+    "tienda.desinstalar": {
+      "descripcion": "Deshace la instalación: carpeta, bloqueo, configuración y permisos concedidos vuelven a como estaban.",
+      "params": "#/$defs/TiendaDesinstalarParams",
+      "resultado": "#/$defs/TiendaDesinstalarResultado",
+      "solicitud": "#/$defs/SolicitudTiendaDesinstalar",
+      "respuesta": "#/$defs/RespuestaTiendaDesinstalar"
+    },
+    "tienda.instalado": {
+      "descripcion": "Lo instalado, con su versión, hash, permisos concedidos y si el hash en disco sigue siendo el instalado.",
+      "params": "#/$defs/TiendaInstaladoParams",
+      "resultado": "#/$defs/TiendaInstaladoResultado",
+      "solicitud": "#/$defs/SolicitudTiendaInstalado",
+      "respuesta": "#/$defs/RespuestaTiendaInstalado"
+    },
+    "eventos.cancelar": {
+      "descripcion": "Deja de recibir los eventos de una sesión (o de todas).",
+      "params": "#/$defs/EventosCancelarParams",
+      "resultado": "#/$defs/EventosCancelarResultado",
+      "solicitud": "#/$defs/SolicitudEventosCancelar",
+      "respuesta": "#/$defs/RespuestaEventosCancelar"
+    }
+  },
+  "x-notificaciones": {
+    "evento": "#/$defs/NotificacionEvento"
+  },
+  "x-errores": {
+    "-32700": {
+      "nombre": "jsonInvalido",
+      "descripcion": "El texto recibido no es JSON."
+    },
+    "-32600": {
+      "nombre": "solicitudInvalida",
+      "descripcion": "El mensaje no es una solicitud JSON-RPC 2.0 válida (falta jsonrpc, method…)."
+    },
+    "-32601": {
+      "nombre": "metodoDesconocido",
+      "descripcion": "El método no existe."
+    },
+    "-32602": {
+      "nombre": "parametrosInvalidos",
+      "descripcion": "Los parámetros no cumplen el esquema del método (data.errores dice qué campo)."
+    },
+    "-32603": {
+      "nombre": "interno",
+      "descripcion": "Fallo interno del servidor; el mensaje no revela rutas ni secretos."
+    },
+    "-32001": {
+      "nombre": "noInicializado",
+      "descripcion": "Hay que llamar a `inicializar` antes que a cualquier otro método."
+    },
+    "-32002": {
+      "nombre": "versionIncompatible",
+      "descripcion": "La versión mayor del protocolo del cliente no es la del servidor (data.soportadas la lista)."
+    },
+    "-32003": {
+      "nombre": "yaInicializado",
+      "descripcion": "`inicializar` ya se llamó en esta conexión."
+    },
+    "-32010": {
+      "nombre": "sesionNoExiste",
+      "descripcion": "No hay una sesión con ese id."
+    },
+    "-32011": {
+      "nombre": "sesionOcupada",
+      "descripcion": "Otro proceso tiene el cerrojo de la sesión (data.pid)."
+    },
+    "-32012": {
+      "nombre": "sesionEnMarcha",
+      "descripcion": "La sesión tiene una tarea en marcha; la operación pide que esté parada."
+    },
+    "-32013": {
+      "nombre": "sesionNoEnMarcha",
+      "descripcion": "La sesión no tiene una tarea en marcha."
+    },
+    "-32014": {
+      "nombre": "sesionSinCopia",
+      "descripcion": "La sesión ya no tiene copia pendiente (se aplicó o se descartó)."
+    },
+    "-32020": {
+      "nombre": "aprobacionDesconocida",
+      "descripcion": "No hay ninguna aprobación con ese id (inventado o ya olvidado)."
+    },
+    "-32021": {
+      "nombre": "aprobacionYaContestada",
+      "descripcion": "La aprobación ya la contestó otro cliente, venció el plazo o se canceló la tarea."
+    },
+    "-32022": {
+      "nombre": "aprobacionDeOtraSesion",
+      "descripcion": "Ese id de aprobación pertenece a otra sesión."
+    },
+    "-32023": {
+      "nombre": "respuestaNoOfrecida",
+      "descripcion": "La respuesta no está entre las posibles de esa aprobación (la aprobación sigue pendiente)."
+    },
+    "-32030": {
+      "nombre": "copiaCambio",
+      "descripcion": "La carpeta real cambió desde que se creó la copia: no se aplicó nada y la copia sigue pendiente."
+    },
+    "-32031": {
+      "nombre": "copiaFallo",
+      "descripcion": "La operación sobre la copia falló (data.detalle)."
+    },
+    "-32032": {
+      "nombre": "puntoDesconocido",
+      "descripcion": "No hay un punto de guardado con ese id."
+    },
+    "-32040": {
+      "nombre": "mensajeDemasiadoGrande",
+      "descripcion": "El mensaje supera el tope de bytes (limites.maxMensajeBytes de `inicializar`). Se descarta; la conexión sigue."
+    },
+    "-32041": {
+      "nombre": "loteDemasiadoGrande",
+      "descripcion": "El lote tiene más mensajes que limites.maxLote. Se descarta entero; la conexión sigue."
+    },
+    "-32052": {
+      "nombre": "carpetaNoValida",
+      "descripcion": "La carpeta no existe, no es una carpeta o no se pudo copiar."
+    },
+    "-32053": {
+      "nombre": "demasiadasTareas",
+      "descripcion": "Hay demasiadas tareas en marcha a la vez (limites.maxTareas)."
+    },
+    "-32054": {
+      "nombre": "servidorCerrando",
+      "descripcion": "El servidor se está cerrando y no acepta tareas nuevas."
+    },
+    "-32055": {
+      "nombre": "modoNoPermitido",
+      "descripcion": "El modo `completo` (sin aislamiento) solo se admite si el servidor se arrancó con esa opción."
+    },
+    "-32056": {
+      "nombre": "modeloNoDisponible",
+      "descripcion": "El servidor no sabe construir un turno con ese modelo (data.detalle)."
+    },
+    "-32057": {
+      "nombre": "capacidadFaltante",
+      "descripcion": "La conexión no declaró en `inicializar` la capacidad que pide este método (data.capacidad)."
+    },
+    "-32058": {
+      "nombre": "colaLlena",
+      "descripcion": "La cola de rumbo de la tarea está llena: espera a que se entregue algo o quita (`sesion.cola.quitar`)."
+    },
+    "-32060": {
+      "nombre": "desdeNoValido",
+      "descripcion": "`desde` es mayor que el último evento de la sesión: el cliente tiene eventos que el servidor no (data.cabeza)."
+    },
+    "-32061": {
+      "nombre": "turnoDistinto",
+      "descripcion": "La guarda de turno no coincide: el turno en marcha es otro (data.turnoActual). No se encoló nada."
+    },
+    "-32062": {
+      "nombre": "compactacionFallo",
+      "descripcion": "No se pudo compactar (data.detalle): no hay con qué resumir o el modelo falló. La sesión queda como estaba."
+    },
+    "-32070": {
+      "nombre": "tiendaNoDisponible",
+      "descripcion": "Este servidor no tiene Tienda configurada (arráncalo con un catálogo y una raíz de extensiones)."
+    },
+    "-32071": {
+      "nombre": "cosaDesconocida",
+      "descripcion": "No hay nada con ese id en el catálogo de la Tienda."
+    }
+  },
+  "$ref": "#/$defs/Mensaje",
+  "$defs": {
+    "Comprobacion": {
+      "type": "object",
+      "required": [
+        "id",
+        "nombre",
+        "orden",
+        "origen"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "orden": {
+          "type": "string"
+        },
+        "origen": {
+          "type": "string"
+        }
+      }
+    },
+    "EstadoComprobacion": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "paso"
+        },
+        {
+          "type": "string",
+          "const": "fallo"
+        },
+        {
+          "type": "string",
+          "const": "plazo"
+        },
+        {
+          "type": "string",
+          "const": "salida-excedida"
+        },
+        {
+          "type": "string",
+          "const": "no-ejecutada"
+        }
+      ]
+    },
+    "ReciboComprobacion": {
+      "type": "object",
+      "required": [
+        "id",
+        "nombre",
+        "orden",
+        "origen",
+        "estado",
+        "paso",
+        "codigo",
+        "ms",
+        "salida"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "orden": {
+          "type": "string"
+        },
+        "origen": {
+          "type": "string"
+        },
+        "estado": {
+          "$ref": "#/$defs/EstadoComprobacion"
+        },
+        "paso": {
+          "type": "boolean"
+        },
+        "codigo": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ms": {
+          "type": "number"
+        },
+        "salida": {
+          "type": "string"
+        },
+        "motivo": {
+          "type": "string"
+        }
+      }
+    },
+    "VeredictoVerificacion": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "comprobado"
+        },
+        {
+          "type": "string",
+          "const": "no-paso"
+        },
+        {
+          "type": "string",
+          "const": "sin-comprobar"
+        }
+      ]
+    },
+    "ReciboVerificacion": {
+      "type": "object",
+      "required": [
+        "veredicto",
+        "resumen",
+        "comprobaciones",
+        "avisos",
+        "ignoradas",
+        "dependencias",
+        "origenPlan",
+        "en"
+      ],
+      "properties": {
+        "veredicto": {
+          "$ref": "#/$defs/VeredictoVerificacion"
+        },
+        "resumen": {
+          "type": "string"
+        },
+        "comprobaciones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReciboComprobacion"
+          }
+        },
+        "avisos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ignoradas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dependencias": {
+          "type": "object",
+          "required": [
+            "montadas",
+            "omitidas"
+          ],
+          "properties": {
+            "montadas": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "omitidas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "ruta",
+                  "motivo"
+                ],
+                "properties": {
+                  "ruta": {
+                    "type": "string"
+                  },
+                  "motivo": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "origenPlan": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "auto"
+            },
+            {
+              "type": "string",
+              "const": "esme-verificar"
+            },
+            {
+              "type": "string",
+              "const": "ninguno"
+            }
+          ]
+        },
+        "en": {
+          "type": "number"
+        }
+      }
+    },
+    "Coste": {
+      "type": "object",
+      "required": [
+        "moneda",
+        "total"
+      ],
+      "properties": {
+        "moneda": {
+          "type": "string",
+          "const": "USD"
+        },
+        "total": {
+          "type": "number"
+        }
+      }
+    },
+    "Uso": {
+      "type": "object",
+      "required": [
+        "entrada",
+        "salida",
+        "cacheLeida",
+        "cacheEscrita"
+      ],
+      "properties": {
+        "entrada": {
+          "type": "number"
+        },
+        "salida": {
+          "type": "number"
+        },
+        "cacheLeida": {
+          "type": "number"
+        },
+        "cacheEscrita": {
+          "type": "number"
+        }
+      }
+    },
+    "PerfilAislamiento": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "solo-lectura"
+        },
+        {
+          "type": "string",
+          "const": "escritura-en-copia"
+        },
+        {
+          "type": "string",
+          "const": "completo"
+        }
+      ]
+    },
+    "RespuestaAprobacion": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "permitir-una-vez"
+        },
+        {
+          "type": "string",
+          "const": "permitir-prefijo"
+        },
+        {
+          "type": "string",
+          "const": "denegar"
+        }
+      ]
+    },
+    "Decision": {
+      "type": "object",
+      "required": [
+        "accion",
+        "perfil",
+        "motivo"
+      ],
+      "properties": {
+        "accion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "permitir"
+            },
+            {
+              "type": "string",
+              "const": "preguntar"
+            },
+            {
+              "type": "string",
+              "const": "denegar"
+            }
+          ]
+        },
+        "perfil": {
+          "$ref": "#/$defs/PerfilAislamiento"
+        },
+        "motivo": {
+          "type": "string"
+        },
+        "red": {
+          "type": "boolean"
+        },
+        "prefijo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ReciboTarea": {
+      "type": "object",
+      "required": [
+        "tarea",
+        "resultado",
+        "textoFinal",
+        "herramientasUsadas",
+        "denegaciones",
+        "llamadasAlModelo",
+        "coste",
+        "uso"
+      ],
+      "properties": {
+        "tarea": {
+          "type": "string"
+        },
+        "resultado": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "completado"
+            },
+            {
+              "type": "string",
+              "const": "denegado"
+            },
+            {
+              "type": "string",
+              "const": "cancelado"
+            },
+            {
+              "type": "string",
+              "const": "error"
+            }
+          ]
+        },
+        "textoFinal": {
+          "type": "string"
+        },
+        "herramientasUsadas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "denegaciones": {
+          "type": "integer"
+        },
+        "llamadasAlModelo": {
+          "type": "integer"
+        },
+        "coste": {
+          "$ref": "#/$defs/Coste"
+        },
+        "uso": {
+          "$ref": "#/$defs/Uso"
+        },
+        "error": {
+          "type": "string"
+        },
+        "rumbo": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "paso",
+              "texto"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "paso": {
+                "type": "integer"
+              },
+              "texto": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "reintentos": {
+          "type": "object",
+          "required": [
+            "cantidad",
+            "coste"
+          ],
+          "properties": {
+            "cantidad": {
+              "type": "integer"
+            },
+            "coste": {
+              "$ref": "#/$defs/Coste"
+            }
+          }
+        },
+        "herramientasGasto": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "herramienta",
+              "fichas",
+              "enviadaEnLlamadas",
+              "usos"
+            ],
+            "properties": {
+              "herramienta": {
+                "type": "string"
+              },
+              "fichas": {
+                "type": "integer"
+              },
+              "enviadaEnLlamadas": {
+                "type": "integer"
+              },
+              "usos": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "fichasAhorradas": {
+          "type": "integer"
+        }
+      }
+    },
+    "EstadoTarea": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "creando"
+        },
+        {
+          "type": "string",
+          "const": "en-marcha"
+        },
+        {
+          "type": "string",
+          "const": "terminada"
+        },
+        {
+          "type": "string",
+          "const": "cancelada"
+        },
+        {
+          "type": "string",
+          "const": "cortada"
+        },
+        {
+          "type": "string",
+          "const": "error"
+        },
+        {
+          "type": "string",
+          "const": "aplicada"
+        },
+        {
+          "type": "string",
+          "const": "descartada"
+        },
+        {
+          "type": "string",
+          "const": "cerrada"
+        }
+      ]
+    },
+    "ModoPermisos": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "preguntar-siempre"
+        },
+        {
+          "type": "string",
+          "const": "auto-en-aislamiento"
+        },
+        {
+          "type": "string",
+          "const": "completo"
+        }
+      ]
+    },
+    "Diferencia": {
+      "type": "object",
+      "required": [
+        "ruta",
+        "tipo"
+      ],
+      "properties": {
+        "ruta": {
+          "type": "string"
+        },
+        "tipo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "anadido"
+            },
+            {
+              "type": "string",
+              "const": "modificado"
+            },
+            {
+              "type": "string",
+              "const": "borrado"
+            }
+          ]
+        }
+      }
+    },
+    "EventoTurnoInicio": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "tarea",
+        "modelo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "turno.inicio"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "tarea": {
+          "type": "string"
+        },
+        "modelo": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoHerramientaLlamada": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "idLlamada",
+        "herramienta",
+        "parametros"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "herramienta.llamada"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "idLlamada": {
+          "type": "string"
+        },
+        "herramienta": {
+          "type": "string"
+        },
+        "parametros": {}
+      }
+    },
+    "EventoPermisoPedido": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "idLlamada",
+        "herramienta",
+        "motivo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "permiso.pedido"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "idLlamada": {
+          "type": "string"
+        },
+        "herramienta": {
+          "type": "string"
+        },
+        "motivo": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoAprobacionPedida": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "id",
+        "idLlamada",
+        "herramienta",
+        "parametros",
+        "motivo",
+        "perfil",
+        "red",
+        "respuestasPosibles",
+        "vence"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "aprobacion-pedida"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "idLlamada": {
+          "type": "string"
+        },
+        "herramienta": {
+          "type": "string"
+        },
+        "parametros": {},
+        "orden": {
+          "type": "string"
+        },
+        "motivo": {
+          "type": "string"
+        },
+        "perfil": {
+          "$ref": "#/$defs/PerfilAislamiento"
+        },
+        "red": {
+          "type": "boolean"
+        },
+        "prefijo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "respuestasPosibles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RespuestaAprobacion"
+          }
+        },
+        "vence": {
+          "type": "number"
+        }
+      }
+    },
+    "EventoAprobacionRespondida": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "id",
+        "idLlamada",
+        "respuesta",
+        "origen"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "aprobacion-respondida"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "idLlamada": {
+          "type": "string"
+        },
+        "respuesta": {
+          "$ref": "#/$defs/RespuestaAprobacion"
+        },
+        "origen": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "persona"
+            },
+            {
+              "type": "string",
+              "const": "plazo"
+            },
+            {
+              "type": "string",
+              "const": "abortado"
+            },
+            {
+              "type": "string",
+              "const": "error"
+            }
+          ]
+        },
+        "razon": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoPermisoDecision": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "idLlamada",
+        "herramienta",
+        "decision",
+        "resueltoPor"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "permiso.decision"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "idLlamada": {
+          "type": "string"
+        },
+        "herramienta": {
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "resueltoPor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "politica"
+            },
+            {
+              "type": "string",
+              "const": "persona"
+            }
+          ]
+        }
+      }
+    },
+    "EventoHerramientaResultado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "idLlamada",
+        "ok",
+        "salida"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "herramienta.resultado"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "idLlamada": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "salida": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoModeloTexto": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "texto"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "modelo.texto"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "texto": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoCosteTurno": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "coste",
+        "uso",
+        "llamadasAlModelo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "coste.turno"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "coste": {
+          "$ref": "#/$defs/Coste"
+        },
+        "uso": {
+          "$ref": "#/$defs/Uso"
+        },
+        "llamadasAlModelo": {
+          "type": "integer"
+        }
+      }
+    },
+    "EventoSesionPunto": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "punto",
+        "etiqueta"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "sesion.punto"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "punto": {
+          "type": "string"
+        },
+        "etiqueta": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoRecibo": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "recibo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "recibo"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "recibo": {
+          "$ref": "#/$defs/ReciboTarea"
+        }
+      }
+    },
+    "EventoRumboEntregado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "id",
+        "texto",
+        "paso"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "rumbo.entregado"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "texto": {
+          "type": "string"
+        },
+        "paso": {
+          "type": "integer"
+        }
+      }
+    },
+    "EventoModeloReintento": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "intento",
+        "maximo",
+        "esperaMs",
+        "clase",
+        "error",
+        "coste"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "modelo.reintento"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "intento": {
+          "type": "integer"
+        },
+        "maximo": {
+          "type": "integer"
+        },
+        "esperaMs": {
+          "type": "number"
+        },
+        "clase": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "red"
+            },
+            {
+              "type": "string",
+              "const": "limite"
+            }
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "coste": {
+          "$ref": "#/$defs/Coste"
+        }
+      }
+    },
+    "EventoModeloCorte": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "clase",
+        "error",
+        "relevo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "modelo.corte"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "clase": {
+          "type": "string",
+          "const": "cuota"
+        },
+        "error": {
+          "type": "string"
+        },
+        "relevo": {
+          "type": "boolean"
+        }
+      }
+    },
+    "EventoContrato": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventoTurnoInicio"
+        },
+        {
+          "$ref": "#/$defs/EventoHerramientaLlamada"
+        },
+        {
+          "$ref": "#/$defs/EventoPermisoPedido"
+        },
+        {
+          "$ref": "#/$defs/EventoAprobacionPedida"
+        },
+        {
+          "$ref": "#/$defs/EventoAprobacionRespondida"
+        },
+        {
+          "$ref": "#/$defs/EventoPermisoDecision"
+        },
+        {
+          "$ref": "#/$defs/EventoHerramientaResultado"
+        },
+        {
+          "$ref": "#/$defs/EventoModeloTexto"
+        },
+        {
+          "$ref": "#/$defs/EventoCosteTurno"
+        },
+        {
+          "$ref": "#/$defs/EventoSesionPunto"
+        },
+        {
+          "$ref": "#/$defs/EventoRecibo"
+        },
+        {
+          "$ref": "#/$defs/EventoRumboEntregado"
+        },
+        {
+          "$ref": "#/$defs/EventoModeloReintento"
+        },
+        {
+          "$ref": "#/$defs/EventoModeloCorte"
+        }
+      ]
+    },
+    "EventoTareaEstado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "estado"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "tarea.estado"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "estado": {
+          "$ref": "#/$defs/EstadoTarea"
+        },
+        "motivo": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "modelo": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoRumboEncolado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "id",
+        "texto",
+        "modo",
+        "turno",
+        "posicion"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "rumbo.encolado"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "texto": {
+          "type": "string"
+        },
+        "modo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "dirigir"
+            },
+            {
+              "type": "string",
+              "const": "despues"
+            }
+          ]
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "posicion": {
+          "type": "integer"
+        }
+      }
+    },
+    "EventoRumboQuitado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "ids",
+        "motivo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "rumbo.quitado"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "motivo": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoSesionCompactada": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "auto",
+        "hasta",
+        "entrada",
+        "antes",
+        "despues",
+        "coste",
+        "uso",
+        "memoria"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "sesion.compactada"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "auto": {
+          "type": "boolean"
+        },
+        "hasta": {
+          "type": "string"
+        },
+        "entrada": {
+          "type": "string"
+        },
+        "antes": {
+          "type": "object",
+          "required": [
+            "fichas",
+            "fuente"
+          ],
+          "properties": {
+            "fichas": {
+              "type": "integer"
+            },
+            "fuente": {
+              "type": "string"
+            }
+          }
+        },
+        "despues": {
+          "type": "object",
+          "required": [
+            "fichas",
+            "fuente"
+          ],
+          "properties": {
+            "fichas": {
+              "type": "integer"
+            },
+            "fuente": {
+              "type": "string"
+            }
+          }
+        },
+        "coste": {
+          "$ref": "#/$defs/Coste"
+        },
+        "uso": {
+          "$ref": "#/$defs/Uso"
+        },
+        "memoria": {
+          "type": "object",
+          "required": [
+            "comprobados",
+            "perdidos"
+          ],
+          "properties": {
+            "comprobados": {
+              "type": "integer"
+            },
+            "perdidos": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "EventoSesionBifurcada": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "padre",
+        "hija",
+        "punto"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "sesion.bifurcada"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "padre": {
+          "type": "string"
+        },
+        "hija": {
+          "type": "string"
+        },
+        "punto": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoSesionConfigurada": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "modelo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "sesion.configurada"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "modelo": {
+          "type": "string"
+        },
+        "razonamiento": {
+          "type": "string"
+        },
+        "motivo": {
+          "type": "string"
+        }
+      }
+    },
+    "PermisoTienda": {
+      "type": "object",
+      "required": [
+        "clave",
+        "capacidad",
+        "detalle",
+        "obligatorio",
+        "conocido"
+      ],
+      "properties": {
+        "clave": {
+          "type": "string"
+        },
+        "capacidad": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "procesos"
+            },
+            {
+              "type": "string",
+              "const": "ficheros"
+            },
+            {
+              "type": "string",
+              "const": "red"
+            },
+            {
+              "type": "string",
+              "const": "variables"
+            }
+          ]
+        },
+        "detalle": {
+          "type": "string"
+        },
+        "obligatorio": {
+          "type": "boolean"
+        },
+        "conocido": {
+          "type": "boolean"
+        }
+      }
+    },
+    "OrigenTienda": {
+      "type": "object",
+      "required": [
+        "fuente",
+        "repo",
+        "fuenteUrl"
+      ],
+      "properties": {
+        "fuente": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "fuenteUrl": {
+          "type": "string"
+        }
+      }
+    },
+    "FirmaTienda": {
+      "type": "object",
+      "required": [
+        "firmada",
+        "por",
+        "nota"
+      ],
+      "properties": {
+        "firmada": {
+          "type": "boolean"
+        },
+        "por": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nota": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoInstalacionPedida": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "id",
+        "nombre",
+        "clase",
+        "version",
+        "origen",
+        "firma",
+        "permisos",
+        "noSeSabe",
+        "instalable"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "instalacion-pedida"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "clase": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "servidor"
+                },
+                {
+                  "type": "string",
+                  "const": "skill"
+                },
+                {
+                  "type": "string",
+                  "const": "paquete"
+                },
+                {
+                  "type": "string",
+                  "const": "modelo"
+                }
+              ]
+            },
+            {
+              "type": "string",
+              "const": "plantilla"
+            }
+          ]
+        },
+        "version": {
+          "type": "string"
+        },
+        "origen": {
+          "$ref": "#/$defs/OrigenTienda"
+        },
+        "firma": {
+          "$ref": "#/$defs/FirmaTienda"
+        },
+        "permisos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermisoTienda"
+          }
+        },
+        "noSeSabe": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "instalable": {
+          "type": "boolean"
+        },
+        "motivoNoInstalable": {
+          "type": "string"
+        },
+        "piezas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "nombre",
+              "permisos",
+              "noSeSabe"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "permisos": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "noSeSabe": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "plantilla": {
+          "type": "object",
+          "required": [
+            "reglas",
+            "agentes",
+            "ias",
+            "recetas",
+            "comprobacion"
+          ],
+          "properties": {
+            "reglas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "prefijo",
+                  "accion"
+                ],
+                "properties": {
+                  "prefijo": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "accion": {
+                    "type": "string"
+                  },
+                  "perfil": {
+                    "type": "string"
+                  },
+                  "red": {
+                    "type": "boolean"
+                  },
+                  "motivo": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "agentes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "instrucciones"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "instrucciones": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "ias": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "recetas": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "nombre",
+                  "pasos"
+                ],
+                "properties": {
+                  "nombre": {
+                    "type": "string"
+                  },
+                  "pasos": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "comprobacion": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "descripcion"
+                  ],
+                  "properties": {
+                    "descripcion": {
+                      "type": "string"
+                    },
+                    "orden": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "EventoInstalacionProbada": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "id",
+        "ok",
+        "herramientas",
+        "fichasTotal",
+        "violaciones",
+        "motivos"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "instalacion-probada"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "herramientas": {
+          "type": "integer"
+        },
+        "fichasTotal": {
+          "type": "integer"
+        },
+        "violaciones": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "motivos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "EventoInstalacionHecha": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "id",
+        "version",
+        "hash",
+        "permisos"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "instalacion-hecha"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "permisos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "piezas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "EventoInstalacionDeshecha": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "id"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "instalacion-deshecha"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "piezas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "EventoTienda": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventoInstalacionPedida"
+        },
+        {
+          "$ref": "#/$defs/EventoInstalacionProbada"
+        },
+        {
+          "$ref": "#/$defs/EventoInstalacionHecha"
+        },
+        {
+          "$ref": "#/$defs/EventoInstalacionDeshecha"
+        }
+      ]
+    },
+    "CandidatoCrecer": {
+      "type": "object",
+      "required": [
+        "id",
+        "tipo",
+        "nombre",
+        "descripcion",
+        "origen",
+        "instalable",
+        "encaje",
+        "pide",
+        "noSeSabe"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tipo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "servidor"
+            },
+            {
+              "type": "string",
+              "const": "skill"
+            },
+            {
+              "type": "string",
+              "const": "paquete"
+            },
+            {
+              "type": "string",
+              "const": "modelo"
+            }
+          ]
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "descripcion": {
+          "type": "string"
+        },
+        "origen": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "catalogo"
+            },
+            {
+              "type": "string",
+              "const": "instalado"
+            }
+          ]
+        },
+        "instalable": {
+          "type": "boolean"
+        },
+        "motivoNoInstalable": {
+          "type": "string"
+        },
+        "encaje": {
+          "type": "number"
+        },
+        "pide": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "noSeSabe": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "MedidaCrecer": {
+      "type": "object",
+      "required": [
+        "veredicto",
+        "pasa",
+        "completada",
+        "fichas",
+        "costeUsd",
+        "denegaciones",
+        "ficherosCambiados",
+        "tocoVerificacion"
+      ],
+      "properties": {
+        "veredicto": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "comprobado"
+            },
+            {
+              "type": "string",
+              "const": "no-paso"
+            },
+            {
+              "type": "string",
+              "const": "sin-comprobar"
+            }
+          ]
+        },
+        "pasa": {
+          "type": "boolean"
+        },
+        "completada": {
+          "type": "boolean"
+        },
+        "fichas": {
+          "type": "integer"
+        },
+        "costeUsd": {
+          "type": "number"
+        },
+        "denegaciones": {
+          "type": "integer"
+        },
+        "ficherosCambiados": {
+          "type": "integer"
+        },
+        "tocoVerificacion": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ReciboCrecer": {
+      "type": "object",
+      "required": [
+        "version",
+        "id",
+        "nombre",
+        "origen",
+        "clase",
+        "verificacion",
+        "con",
+        "sin",
+        "veredicto",
+        "motivo",
+        "comparacion",
+        "avisos",
+        "en"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "origen": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "catalogo"
+            },
+            {
+              "type": "string",
+              "const": "instalado"
+            },
+            {
+              "type": "string",
+              "const": "creada"
+            }
+          ]
+        },
+        "clase": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "skill"
+            },
+            {
+              "type": "string",
+              "const": "mcp"
+            },
+            {
+              "type": "string",
+              "const": "servidor"
+            }
+          ]
+        },
+        "verificacion": {
+          "type": "object",
+          "required": [
+            "hay",
+            "origen"
+          ],
+          "properties": {
+            "hay": {
+              "type": "boolean"
+            },
+            "origen": {
+              "type": "string"
+            }
+          }
+        },
+        "con": {
+          "$ref": "#/$defs/MedidaCrecer"
+        },
+        "sin": {
+          "$ref": "#/$defs/MedidaCrecer"
+        },
+        "veredicto": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "mejora"
+            },
+            {
+              "type": "string",
+              "const": "no-mejora"
+            }
+          ]
+        },
+        "motivo": {
+          "type": "string"
+        },
+        "comparacion": {
+          "type": "object",
+          "required": [
+            "skill",
+            "en",
+            "tareas",
+            "con",
+            "sin",
+            "veredicto",
+            "motivo"
+          ],
+          "properties": {
+            "skill": {
+              "type": "string"
+            },
+            "en": {
+              "type": "number"
+            },
+            "tareas": {
+              "type": "integer"
+            },
+            "con": {
+              "type": "object",
+              "required": [
+                "aciertos",
+                "fichas"
+              ],
+              "properties": {
+                "aciertos": {
+                  "type": "integer"
+                },
+                "fichas": {
+                  "type": "integer"
+                }
+              }
+            },
+            "sin": {
+              "type": "object",
+              "required": [
+                "aciertos",
+                "fichas"
+              ],
+              "properties": {
+                "aciertos": {
+                  "type": "integer"
+                },
+                "fichas": {
+                  "type": "integer"
+                }
+              }
+            },
+            "veredicto": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "mantener"
+                },
+                {
+                  "type": "string",
+                  "const": "retirar"
+                }
+              ]
+            },
+            "motivo": {
+              "type": "string"
+            }
+          }
+        },
+        "avisos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "en": {
+          "type": "number"
+        }
+      }
+    },
+    "EventoCrecerBuscando": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "peticion",
+        "palabras",
+        "fuentes"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.buscando"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "peticion": {
+          "type": "string"
+        },
+        "palabras": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fuentes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "EventoCrecerEncontrado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "candidatos",
+        "total",
+        "ordenadoPor",
+        "decision"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.encontrado"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "candidatos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CandidatoCrecer"
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "ordenadoPor": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoCrecerCreando": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "fase",
+        "motivo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.creando"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "fase": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "pidiendo"
+            },
+            {
+              "type": "string",
+              "const": "escrita"
+            },
+            {
+              "type": "string",
+              "const": "rechazada"
+            }
+          ]
+        },
+        "motivo": {
+          "type": "string"
+        },
+        "clase": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "skill"
+            },
+            {
+              "type": "string",
+              "const": "mcp"
+            }
+          ]
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "ficheros": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ruta",
+              "bytes"
+            ],
+            "properties": {
+              "ruta": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "avisos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "EventoCrecerProbando": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "que",
+        "detalle"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.probando"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "que": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "sin"
+            },
+            {
+              "type": "string",
+              "const": "caja"
+            },
+            {
+              "type": "string",
+              "const": "con"
+            }
+          ]
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "detalle": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoCrecerRecibo": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "recibo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.recibo"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "recibo": {
+          "$ref": "#/$defs/ReciboCrecer"
+        }
+      }
+    },
+    "EventoCrecerGuardado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "id",
+        "nombre",
+        "etiqueta",
+        "donde",
+        "hash",
+        "recibo",
+        "deshacer"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.guardado"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "etiqueta": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "creada por ti"
+            },
+            {
+              "type": "string",
+              "const": "del catálogo"
+            },
+            {
+              "type": "string",
+              "const": "ya instalada"
+            }
+          ]
+        },
+        "donde": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "recibo": {
+          "type": "string"
+        },
+        "deshacer": {
+          "type": "string"
+        },
+        "compartir": {
+          "type": "object",
+          "required": [
+            "estado",
+            "motivos"
+          ],
+          "properties": {
+            "estado": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "lista"
+                },
+                {
+                  "type": "string",
+                  "const": "falta-licencia"
+                },
+                {
+                  "type": "string",
+                  "const": "bloqueada"
+                }
+              ]
+            },
+            "motivos": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "EventoCrecerDescartado": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "nombre",
+        "motivo",
+        "rastro"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.descartado"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "motivo": {
+          "type": "string"
+        },
+        "rastro": {
+          "type": "integer"
+        },
+        "deshecho": {
+          "type": "boolean"
+        }
+      }
+    },
+    "EventoCrecerListaParaCompartir": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "n",
+        "nombre",
+        "paquete",
+        "licencia",
+        "ficheros",
+        "publicado"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "crecer.lista-para-compartir"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "paquete": {
+          "type": "string"
+        },
+        "licencia": {
+          "type": "string"
+        },
+        "ficheros": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "publicado": {
+          "type": "boolean"
+        }
+      }
+    },
+    "EventoCrecer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventoCrecerBuscando"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerEncontrado"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerCreando"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerProbando"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerRecibo"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerGuardado"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerDescartado"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerListaParaCompartir"
+        }
+      ]
+    },
+    "EventoVerificacionRecibo": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "recibo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "verificacion.recibo"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "recibo": {
+          "$ref": "#/$defs/ReciboVerificacion"
+        }
+      }
+    },
+    "Evento": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventoContrato"
+        },
+        {
+          "$ref": "#/$defs/EventoTareaEstado"
+        },
+        {
+          "$ref": "#/$defs/EventoVerificacionRecibo"
+        },
+        {
+          "$ref": "#/$defs/EventoRumboEncolado"
+        },
+        {
+          "$ref": "#/$defs/EventoRumboQuitado"
+        },
+        {
+          "$ref": "#/$defs/EventoSesionCompactada"
+        },
+        {
+          "$ref": "#/$defs/EventoSesionBifurcada"
+        },
+        {
+          "$ref": "#/$defs/EventoSesionConfigurada"
+        },
+        {
+          "$ref": "#/$defs/EventoInstalacionPedida"
+        },
+        {
+          "$ref": "#/$defs/EventoInstalacionProbada"
+        },
+        {
+          "$ref": "#/$defs/EventoInstalacionHecha"
+        },
+        {
+          "$ref": "#/$defs/EventoInstalacionDeshecha"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerBuscando"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerEncontrado"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerCreando"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerProbando"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerRecibo"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerGuardado"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerDescartado"
+        },
+        {
+          "$ref": "#/$defs/EventoCrecerListaParaCompartir"
+        }
+      ]
+    },
+    "NotificacionEvento": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "method": {
+          "type": "string",
+          "const": "evento"
+        },
+        "params": {
+          "type": "object",
+          "required": [
+            "sesion",
+            "seq",
+            "evento"
+          ],
+          "properties": {
+            "sesion": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+              "maxLength": 64
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "evento": {
+              "$ref": "#/$defs/Evento"
+            }
+          }
+        }
+      }
+    },
+    "LlamadaModelo": {
+      "type": "object",
+      "required": [
+        "id",
+        "herramienta",
+        "parametros"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "herramienta": {
+          "type": "string"
+        },
+        "parametros": {}
+      }
+    },
+    "MensajeModelo": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "rol",
+            "texto"
+          ],
+          "properties": {
+            "rol": {
+              "type": "string",
+              "const": "usuario"
+            },
+            "texto": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "rol",
+            "texto",
+            "llamadas"
+          ],
+          "properties": {
+            "rol": {
+              "type": "string",
+              "const": "asistente"
+            },
+            "texto": {
+              "type": "string"
+            },
+            "llamadas": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LlamadaModelo"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "rol",
+            "idLlamada",
+            "herramienta",
+            "texto",
+            "error"
+          ],
+          "properties": {
+            "rol": {
+              "type": "string",
+              "const": "herramienta"
+            },
+            "idLlamada": {
+              "type": "string"
+            },
+            "herramienta": {
+              "type": "string"
+            },
+            "texto": {
+              "type": "string"
+            },
+            "error": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "EntradaSesion": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "tipo",
+            "mensaje",
+            "id",
+            "padre",
+            "en"
+          ],
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "const": "mensaje"
+            },
+            "mensaje": {
+              "$ref": "#/$defs/MensajeModelo"
+            },
+            "id": {
+              "type": "string"
+            },
+            "padre": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "en": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "tipo",
+            "uso",
+            "coste",
+            "id",
+            "padre",
+            "en"
+          ],
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "const": "uso"
+            },
+            "uso": {
+              "$ref": "#/$defs/Uso"
+            },
+            "coste": {
+              "$ref": "#/$defs/Coste"
+            },
+            "id": {
+              "type": "string"
+            },
+            "padre": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "en": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "tipo",
+            "etiqueta",
+            "id",
+            "padre",
+            "en"
+          ],
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "const": "punto"
+            },
+            "etiqueta": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "padre": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "en": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "tipo",
+            "resumen",
+            "hasta",
+            "id",
+            "padre",
+            "en"
+          ],
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "const": "compactacion"
+            },
+            "resumen": {
+              "type": "string"
+            },
+            "hasta": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "padre": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "en": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "tipo",
+            "prefijo",
+            "accion",
+            "id",
+            "padre",
+            "en"
+          ],
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "const": "regla"
+            },
+            "prefijo": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "accion": {
+              "type": "string",
+              "const": "permitir"
+            },
+            "red": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            },
+            "padre": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "en": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
+    "ManifiestoTienda": {
+      "type": "object",
+      "required": [
+        "id",
+        "nombre",
+        "tipo",
+        "descripcion",
+        "version",
+        "origen",
+        "firma",
+        "instalable",
+        "instalacion",
+        "transporte",
+        "permisos",
+        "noSeSabe"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "tipo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "servidor"
+            },
+            {
+              "type": "string",
+              "const": "skill"
+            },
+            {
+              "type": "string",
+              "const": "paquete"
+            },
+            {
+              "type": "string",
+              "const": "modelo"
+            }
+          ]
+        },
+        "descripcion": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "origen": {
+          "type": "object",
+          "required": [
+            "fuente",
+            "repo",
+            "web",
+            "fuenteUrl",
+            "fecha",
+            "licencia"
+          ],
+          "properties": {
+            "fuente": {
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "web": {
+              "type": "string"
+            },
+            "fuenteUrl": {
+              "type": "string"
+            },
+            "fecha": {
+              "type": "string"
+            },
+            "licencia": {
+              "type": "string"
+            }
+          }
+        },
+        "firma": {
+          "$ref": "#/$defs/FirmaTienda"
+        },
+        "instalable": {
+          "type": "boolean"
+        },
+        "motivoNoInstalable": {
+          "type": "string"
+        },
+        "instalacion": {
+          "type": "object",
+          "required": [
+            "metodo"
+          ],
+          "properties": {
+            "metodo": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "npm"
+                },
+                {
+                  "type": "string",
+                  "const": "pypi"
+                },
+                {
+                  "type": "string",
+                  "const": "http-remoto"
+                },
+                {
+                  "type": "string",
+                  "const": "ninguno"
+                }
+              ]
+            },
+            "paquete": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "registro": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "tipoTransporte": {
+              "type": "string"
+            },
+            "motivo": {
+              "type": "string"
+            }
+          }
+        },
+        "transporte": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "stdio"
+            },
+            {
+              "type": "string",
+              "const": "http"
+            },
+            {
+              "type": "string",
+              "const": "no se sabe"
+            }
+          ]
+        },
+        "permisos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermisoTienda"
+          }
+        },
+        "noSeSabe": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PruebaTienda": {
+      "type": "object",
+      "required": [
+        "ok",
+        "arranco",
+        "herramientas",
+        "fichasTotal",
+        "llamadaPrueba",
+        "violaciones",
+        "motivos",
+        "ms"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "arranco": {
+          "type": "boolean"
+        },
+        "herramientas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "nombre",
+              "fichas",
+              "soloLectura"
+            ],
+            "properties": {
+              "nombre": {
+                "type": "string"
+              },
+              "fichas": {
+                "type": "integer"
+              },
+              "soloLectura": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "fichasTotal": {
+          "type": "integer"
+        },
+        "llamadaPrueba": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "herramienta",
+                "ok",
+                "salida"
+              ],
+              "properties": {
+                "herramienta": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "salida": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "violaciones": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "motivos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ms": {
+          "type": "number"
+        }
+      }
+    },
+    "InicializarParams": {
+      "type": "object",
+      "required": [
+        "versionProtocolo",
+        "cliente"
+      ],
+      "properties": {
+        "versionProtocolo": {
+          "type": "string"
+        },
+        "cliente": {
+          "type": "object",
+          "required": [
+            "nombre"
+          ],
+          "properties": {
+            "nombre": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "version": {
+              "type": "string",
+              "maxLength": 50
+            }
+          },
+          "additionalProperties": false
+        },
+        "capacidades": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "InicializarResultado": {
+      "type": "object",
+      "required": [
+        "versionProtocolo",
+        "servidor",
+        "capacidades",
+        "limites",
+        "conexion"
+      ],
+      "properties": {
+        "versionProtocolo": {
+          "type": "string"
+        },
+        "servidor": {
+          "type": "object",
+          "required": [
+            "nombre",
+            "version"
+          ],
+          "properties": {
+            "nombre": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          }
+        },
+        "capacidades": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limites": {
+          "type": "object",
+          "required": [
+            "maxMensajeBytes",
+            "maxLote",
+            "maxTareas",
+            "plazoAprobacionMs",
+            "maxLeer"
+          ],
+          "properties": {
+            "maxMensajeBytes": {
+              "type": "integer"
+            },
+            "maxLote": {
+              "type": "integer"
+            },
+            "maxTareas": {
+              "type": "integer"
+            },
+            "plazoAprobacionMs": {
+              "type": "integer"
+            },
+            "maxLeer": {
+              "type": "integer"
+            }
+          }
+        },
+        "conexion": {
+          "type": "string"
+        }
+      }
+    },
+    "ServidorInfoParams": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "ServidorInfoResultado": {
+      "type": "object",
+      "required": [
+        "servidor",
+        "versionProtocolo",
+        "capacidades",
+        "aislamiento",
+        "tareasEnMarcha",
+        "clientes",
+        "limites"
+      ],
+      "properties": {
+        "servidor": {
+          "type": "object",
+          "required": [
+            "nombre",
+            "version"
+          ],
+          "properties": {
+            "nombre": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          }
+        },
+        "versionProtocolo": {
+          "type": "string"
+        },
+        "capacidades": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "aislamiento": {
+          "type": "object",
+          "required": [
+            "nombre",
+            "disponible"
+          ],
+          "properties": {
+            "nombre": {
+              "type": "string"
+            },
+            "disponible": {
+              "type": "boolean"
+            },
+            "version": {
+              "type": "string"
+            },
+            "motivo": {
+              "type": "string"
+            }
+          }
+        },
+        "tareasEnMarcha": {
+          "type": "integer"
+        },
+        "clientes": {
+          "type": "integer"
+        },
+        "limites": {
+          "type": "object",
+          "required": [
+            "maxMensajeBytes",
+            "maxLote",
+            "maxTareas",
+            "plazoAprobacionMs",
+            "maxLeer"
+          ],
+          "properties": {
+            "maxMensajeBytes": {
+              "type": "integer"
+            },
+            "maxLote": {
+              "type": "integer"
+            },
+            "maxTareas": {
+              "type": "integer"
+            },
+            "plazoAprobacionMs": {
+              "type": "integer"
+            },
+            "maxLeer": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "SesionCrearParams": {
+      "type": "object",
+      "required": [
+        "carpeta",
+        "tarea"
+      ],
+      "properties": {
+        "carpeta": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tarea": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modo": {
+          "$ref": "#/$defs/ModoPermisos"
+        },
+        "red": {
+          "type": "boolean"
+        },
+        "modelo": {
+          "type": "string"
+        },
+        "razonamiento": {
+          "type": "string"
+        },
+        "verificar": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionCrearResultado": {
+      "type": "object",
+      "required": [
+        "sesion",
+        "copia",
+        "comprobaciones",
+        "origenPlan"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "copia": {
+          "type": "object",
+          "required": [
+            "id",
+            "modo",
+            "ruta"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "modo": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "git"
+                },
+                {
+                  "type": "string",
+                  "const": "carpeta"
+                }
+              ]
+            },
+            "ruta": {
+              "type": "string"
+            }
+          }
+        },
+        "comprobaciones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Comprobacion"
+          }
+        },
+        "origenPlan": {
+          "type": "string"
+        }
+      }
+    },
+    "SesionListaParams": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "SesionListaResultado": {
+      "type": "object",
+      "required": [
+        "sesiones"
+      ],
+      "properties": {
+        "sesiones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "en",
+              "entradas",
+              "estado",
+              "copiaPendiente",
+              "seq"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "en": {
+                "type": "number"
+              },
+              "origen": {
+                "type": "string"
+              },
+              "entradas": {
+                "type": "integer"
+              },
+              "primera": {
+                "type": "string"
+              },
+              "estado": {
+                "$ref": "#/$defs/EstadoTarea"
+              },
+              "copiaPendiente": {
+                "type": "boolean"
+              },
+              "seq": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "SesionLeerParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "desde": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limite": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionLeerResultado": {
+      "type": "object",
+      "required": [
+        "entradas",
+        "siguiente",
+        "total",
+        "hoja"
+      ],
+      "properties": {
+        "entradas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntradaSesion"
+          }
+        },
+        "siguiente": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "hoja": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SesionSeguirParams": {
+      "type": "object",
+      "required": [
+        "sesion",
+        "texto"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "texto": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verificar": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionSeguirResultado": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        }
+      }
+    },
+    "SesionDirigirParams": {
+      "type": "object",
+      "required": [
+        "sesion",
+        "texto"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "texto": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turno": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "despues": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionDirigirResultado": {
+      "type": "object",
+      "required": [
+        "id",
+        "turno",
+        "posicion",
+        "modo"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "posicion": {
+          "type": "integer"
+        },
+        "modo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "dirigir"
+            },
+            {
+              "type": "string",
+              "const": "despues"
+            }
+          ]
+        }
+      }
+    },
+    "SesionColaParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionColaResultado": {
+      "type": "object",
+      "required": [
+        "turno",
+        "enMarcha",
+        "items"
+      ],
+      "properties": {
+        "turno": {
+          "type": "integer"
+        },
+        "enMarcha": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "texto",
+              "modo",
+              "en",
+              "turno"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "texto": {
+                "type": "string"
+              },
+              "modo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "dirigir"
+                  },
+                  {
+                    "type": "string",
+                    "const": "despues"
+                  }
+                ]
+              },
+              "en": {
+                "type": "number"
+              },
+              "turno": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "SesionColaQuitarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionColaQuitarResultado": {
+      "type": "object",
+      "required": [
+        "quitados"
+      ],
+      "properties": {
+        "quitados": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "SesionBifurcarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "punto": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionBifurcarResultado": {
+      "type": "object",
+      "required": [
+        "sesion",
+        "padre",
+        "punto",
+        "copia"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "padre": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "punto": {
+          "type": "string"
+        },
+        "copia": {
+          "type": "object",
+          "required": [
+            "id",
+            "modo",
+            "ruta"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "modo": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "git"
+                },
+                {
+                  "type": "string",
+                  "const": "carpeta"
+                }
+              ]
+            },
+            "ruta": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "SesionFuturosParams": {
+      "type": "object",
+      "required": [
+        "sesiones"
+      ],
+      "properties": {
+        "sesiones": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+            "maxLength": 64
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "verificar": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionFuturosResultado": {
+      "type": "object",
+      "required": [
+        "futuros"
+      ],
+      "properties": {
+        "futuros": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "sesion",
+              "padre",
+              "estado",
+              "archivos",
+              "recibo",
+              "coste"
+            ],
+            "properties": {
+              "sesion": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                "maxLength": 64
+              },
+              "padre": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "estado": {
+                "$ref": "#/$defs/EstadoTarea"
+              },
+              "archivos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Diferencia"
+                }
+              },
+              "recibo": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReciboVerificacion"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "coste": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      }
+    },
+    "SesionCompactarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "instrucciones": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "hasta": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionCompactarResultado": {
+      "type": "object",
+      "required": [
+        "entrada",
+        "hasta",
+        "resumen",
+        "antes",
+        "despues",
+        "coste",
+        "uso",
+        "memoria"
+      ],
+      "properties": {
+        "entrada": {
+          "type": "string"
+        },
+        "hasta": {
+          "type": "string"
+        },
+        "resumen": {
+          "type": "string"
+        },
+        "antes": {
+          "type": "object",
+          "required": [
+            "fichas",
+            "fuente"
+          ],
+          "properties": {
+            "fichas": {
+              "type": "integer"
+            },
+            "fuente": {
+              "type": "string"
+            }
+          }
+        },
+        "despues": {
+          "type": "object",
+          "required": [
+            "fichas",
+            "fuente"
+          ],
+          "properties": {
+            "fichas": {
+              "type": "integer"
+            },
+            "fuente": {
+              "type": "string"
+            }
+          }
+        },
+        "coste": {
+          "$ref": "#/$defs/Coste"
+        },
+        "uso": {
+          "$ref": "#/$defs/Uso"
+        },
+        "memoria": {
+          "type": "object",
+          "required": [
+            "comprobados",
+            "perdidos"
+          ],
+          "properties": {
+            "comprobados": {
+              "type": "integer"
+            },
+            "perdidos": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ModeloListarParams": {
+      "type": "object",
+      "properties": {
+        "buscar": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "limite": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        }
+      },
+      "additionalProperties": false
+    },
+    "ModeloListarResultado": {
+      "type": "object",
+      "required": [
+        "modelos",
+        "escalera",
+        "sugerido"
+      ],
+      "properties": {
+        "modelos": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "razonamiento",
+              "niveles",
+              "estadistica"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "proveedor": {
+                "type": "string"
+              },
+              "razonamiento": {
+                "type": "boolean"
+              },
+              "niveles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "ventana": {
+                "type": "number"
+              },
+              "precio": {
+                "type": "object",
+                "required": [
+                  "entradaPorMillon",
+                  "salidaPorMillon"
+                ],
+                "properties": {
+                  "entradaPorMillon": {
+                    "type": "number"
+                  },
+                  "salidaPorMillon": {
+                    "type": "number"
+                  }
+                }
+              },
+              "estadistica": {
+                "type": "object",
+                "required": [
+                  "tareas",
+                  "comprobadas",
+                  "noPasaron",
+                  "acierto",
+                  "costeMedio"
+                ],
+                "properties": {
+                  "tareas": {
+                    "type": "integer"
+                  },
+                  "comprobadas": {
+                    "type": "integer"
+                  },
+                  "noPasaron": {
+                    "type": "integer"
+                  },
+                  "acierto": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "costeMedio": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "escalera": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sugerido": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "SesionConfigurarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "modelo": {
+          "type": "string"
+        },
+        "razonamiento": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionConfigurarResultado": {
+      "type": "object",
+      "required": [
+        "modelo",
+        "efectivo",
+        "razonamiento",
+        "aplica"
+      ],
+      "properties": {
+        "modelo": {
+          "type": "string"
+        },
+        "efectivo": {
+          "type": "string"
+        },
+        "razonamiento": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "aplica": {
+          "type": "string",
+          "const": "siguiente-turno"
+        }
+      }
+    },
+    "SesionVolverParams": {
+      "type": "object",
+      "required": [
+        "sesion",
+        "punto"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "punto": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionVolverResultado": {
+      "type": "object",
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SesionCancelarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "SesionCancelarResultado": {
+      "type": "object",
+      "required": [
+        "ok",
+        "estabaEnMarcha"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "estabaEnMarcha": {
+          "type": "boolean"
+        }
+      }
+    },
+    "CopiaDiferenciaParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "maxParche": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "CopiaDiferenciaResultado": {
+      "type": "object",
+      "required": [
+        "archivos",
+        "parche",
+        "truncado"
+      ],
+      "properties": {
+        "archivos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diferencia"
+          }
+        },
+        "parche": {
+          "type": "string"
+        },
+        "truncado": {
+          "type": "boolean"
+        }
+      }
+    },
+    "CopiaAvisosParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "CopiaAvisosResultado": {
+      "type": "object",
+      "required": [
+        "avisos"
+      ],
+      "properties": {
+        "avisos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "CopiaAplicarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "CopiaAplicarResultado": {
+      "type": "object",
+      "required": [
+        "aplicados"
+      ],
+      "properties": {
+        "aplicados": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Diferencia"
+          }
+        }
+      }
+    },
+    "CopiaDescartarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "CopiaDescartarResultado": {
+      "type": "object",
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "AprobacionResponderParams": {
+      "type": "object",
+      "required": [
+        "sesion",
+        "id",
+        "respuesta"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "respuesta": {
+          "$ref": "#/$defs/RespuestaAprobacion"
+        }
+      },
+      "additionalProperties": false
+    },
+    "AprobacionResponderResultado": {
+      "type": "object",
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "VerificarEjecutarParams": {
+      "type": "object",
+      "required": [
+        "sesion"
+      ],
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "VerificarEjecutarResultado": {
+      "type": "object",
+      "required": [
+        "recibo"
+      ],
+      "properties": {
+        "recibo": {
+          "$ref": "#/$defs/ReciboVerificacion"
+        }
+      }
+    },
+    "EventosSuscribirParams": {
+      "type": "object",
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "todas": {
+          "type": "boolean"
+        },
+        "desde": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "patternProperties": {
+                "^.*$": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "EventosSuscribirResultado": {
+      "type": "object",
+      "required": [
+        "reenviados",
+        "cabeza"
+      ],
+      "properties": {
+        "reenviados": {
+          "type": "integer"
+        },
+        "cabeza": {
+          "type": "object",
+          "patternProperties": {
+            "^.*$": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "TiendaBuscarParams": {
+      "type": "object",
+      "required": [
+        "consulta"
+      ],
+      "properties": {
+        "consulta": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "tipo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "servidor"
+            },
+            {
+              "type": "string",
+              "const": "skill"
+            },
+            {
+              "type": "string",
+              "const": "paquete"
+            },
+            {
+              "type": "string",
+              "const": "modelo"
+            }
+          ]
+        },
+        "limite": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "additionalProperties": false
+    },
+    "TiendaBuscarResultado": {
+      "type": "object",
+      "required": [
+        "resultados"
+      ],
+      "properties": {
+        "resultados": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "tipo",
+              "nombre",
+              "titulo",
+              "descripcion",
+              "autor",
+              "fuente",
+              "origen",
+              "instalable"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "tipo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "servidor"
+                  },
+                  {
+                    "type": "string",
+                    "const": "skill"
+                  },
+                  {
+                    "type": "string",
+                    "const": "paquete"
+                  },
+                  {
+                    "type": "string",
+                    "const": "modelo"
+                  }
+                ]
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "titulo": {
+                "type": "string"
+              },
+              "descripcion": {
+                "type": "string"
+              },
+              "autor": {
+                "type": "string"
+              },
+              "fuente": {
+                "type": "string"
+              },
+              "origen": {
+                "type": "string"
+              },
+              "instalable": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "TiendaFichaParams": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "additionalProperties": false
+    },
+    "TiendaFichaResultado": {
+      "type": "object",
+      "required": [
+        "manifiesto",
+        "instalado"
+      ],
+      "properties": {
+        "manifiesto": {
+          "$ref": "#/$defs/ManifiestoTienda"
+        },
+        "instalado": {
+          "type": "boolean"
+        }
+      }
+    },
+    "TiendaProbarParams": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "concedido": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "TiendaProbarResultado": {
+      "type": "object",
+      "required": [
+        "prueba",
+        "eventos"
+      ],
+      "properties": {
+        "prueba": {
+          "$ref": "#/$defs/PruebaTienda"
+        },
+        "eventos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventoTienda"
+          }
+        }
+      }
+    },
+    "TiendaInstalarParams": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "concedido": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "TiendaInstalarResultado": {
+      "type": "object",
+      "required": [
+        "estado",
+        "motivos",
+        "eventos"
+      ],
+      "properties": {
+        "estado": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "pide-permiso"
+            },
+            {
+              "type": "string",
+              "const": "instalado"
+            },
+            {
+              "type": "string",
+              "const": "rechazado"
+            }
+          ]
+        },
+        "motivos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "faltan": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "prueba": {
+          "$ref": "#/$defs/PruebaTienda"
+        },
+        "eventos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventoTienda"
+          }
+        }
+      }
+    },
+    "TiendaDesinstalarParams": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "additionalProperties": false
+    },
+    "TiendaDesinstalarResultado": {
+      "type": "object",
+      "required": [
+        "estado",
+        "eventos"
+      ],
+      "properties": {
+        "estado": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "desinstalado"
+            },
+            {
+              "type": "string",
+              "const": "no-instalado"
+            },
+            {
+              "type": "string",
+              "const": "rechazado"
+            }
+          ]
+        },
+        "motivo": {
+          "type": "string"
+        },
+        "eventos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventoTienda"
+          }
+        }
+      }
+    },
+    "TiendaInstaladoParams": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "TiendaInstaladoResultado": {
+      "type": "object",
+      "required": [
+        "instalados"
+      ],
+      "properties": {
+        "instalados": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "nombre",
+              "tipo",
+              "version",
+              "hash",
+              "carpeta",
+              "permisos",
+              "fecha",
+              "conjuntos",
+              "directa",
+              "estadoHash"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "tipo": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              },
+              "carpeta": {
+                "type": "string"
+              },
+              "permisos": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fecha": {
+                "type": "string"
+              },
+              "conjuntos": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "directa": {
+                "type": "boolean"
+              },
+              "estadoHash": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "ok"
+                  },
+                  {
+                    "type": "string",
+                    "const": "cambiado"
+                  },
+                  {
+                    "type": "string",
+                    "const": "falta"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "EventosCancelarParams": {
+      "type": "object",
+      "properties": {
+        "sesion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "maxLength": 64
+        },
+        "todas": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EventosCancelarResultado": {
+      "type": "object",
+      "required": [
+        "ok"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ErrorRpc": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "data": {}
+      }
+    },
+    "RespuestaError": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorRpc"
+        }
+      }
+    },
+    "SolicitudInicializar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "inicializar"
+        },
+        "params": {
+          "$ref": "#/$defs/InicializarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaInicializar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/InicializarResultado"
+        }
+      }
+    },
+    "SolicitudServidorInfo": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "servidor.info"
+        },
+        "params": {
+          "$ref": "#/$defs/ServidorInfoParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaServidorInfo": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/ServidorInfoResultado"
+        }
+      }
+    },
+    "SolicitudSesionCrear": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.crear"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionCrearParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionCrear": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionCrearResultado"
+        }
+      }
+    },
+    "SolicitudSesionLista": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.lista"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionListaParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionLista": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionListaResultado"
+        }
+      }
+    },
+    "SolicitudSesionLeer": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.leer"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionLeerParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionLeer": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionLeerResultado"
+        }
+      }
+    },
+    "SolicitudSesionSeguir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.seguir"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionSeguirParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionSeguir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionSeguirResultado"
+        }
+      }
+    },
+    "SolicitudSesionDirigir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.dirigir"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionDirigirParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionDirigir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionDirigirResultado"
+        }
+      }
+    },
+    "SolicitudSesionCola": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.cola"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionColaParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionCola": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionColaResultado"
+        }
+      }
+    },
+    "SolicitudSesionColaQuitar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.cola.quitar"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionColaQuitarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionColaQuitar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionColaQuitarResultado"
+        }
+      }
+    },
+    "SolicitudSesionBifurcar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.bifurcar"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionBifurcarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionBifurcar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionBifurcarResultado"
+        }
+      }
+    },
+    "SolicitudSesionFuturos": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.futuros"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionFuturosParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionFuturos": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionFuturosResultado"
+        }
+      }
+    },
+    "SolicitudSesionCompactar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.compactar"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionCompactarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionCompactar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionCompactarResultado"
+        }
+      }
+    },
+    "SolicitudModeloListar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "modelo.listar"
+        },
+        "params": {
+          "$ref": "#/$defs/ModeloListarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaModeloListar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/ModeloListarResultado"
+        }
+      }
+    },
+    "SolicitudSesionConfigurar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.configurar"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionConfigurarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionConfigurar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionConfigurarResultado"
+        }
+      }
+    },
+    "SolicitudSesionVolver": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.volver"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionVolverParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionVolver": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionVolverResultado"
+        }
+      }
+    },
+    "SolicitudSesionCancelar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "sesion.cancelar"
+        },
+        "params": {
+          "$ref": "#/$defs/SesionCancelarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaSesionCancelar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/SesionCancelarResultado"
+        }
+      }
+    },
+    "SolicitudCopiaDiferencia": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "copia.diferencia"
+        },
+        "params": {
+          "$ref": "#/$defs/CopiaDiferenciaParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaCopiaDiferencia": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/CopiaDiferenciaResultado"
+        }
+      }
+    },
+    "SolicitudCopiaAvisos": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "copia.avisos"
+        },
+        "params": {
+          "$ref": "#/$defs/CopiaAvisosParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaCopiaAvisos": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/CopiaAvisosResultado"
+        }
+      }
+    },
+    "SolicitudCopiaAplicar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "copia.aplicar"
+        },
+        "params": {
+          "$ref": "#/$defs/CopiaAplicarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaCopiaAplicar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/CopiaAplicarResultado"
+        }
+      }
+    },
+    "SolicitudCopiaDescartar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "copia.descartar"
+        },
+        "params": {
+          "$ref": "#/$defs/CopiaDescartarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaCopiaDescartar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/CopiaDescartarResultado"
+        }
+      }
+    },
+    "SolicitudAprobacionResponder": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "aprobacion.responder"
+        },
+        "params": {
+          "$ref": "#/$defs/AprobacionResponderParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaAprobacionResponder": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/AprobacionResponderResultado"
+        }
+      }
+    },
+    "SolicitudVerificarEjecutar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "verificar.ejecutar"
+        },
+        "params": {
+          "$ref": "#/$defs/VerificarEjecutarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaVerificarEjecutar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/VerificarEjecutarResultado"
+        }
+      }
+    },
+    "SolicitudEventosSuscribir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "eventos.suscribir"
+        },
+        "params": {
+          "$ref": "#/$defs/EventosSuscribirParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaEventosSuscribir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/EventosSuscribirResultado"
+        }
+      }
+    },
+    "SolicitudTiendaBuscar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "tienda.buscar"
+        },
+        "params": {
+          "$ref": "#/$defs/TiendaBuscarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaTiendaBuscar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/TiendaBuscarResultado"
+        }
+      }
+    },
+    "SolicitudTiendaFicha": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "tienda.ficha"
+        },
+        "params": {
+          "$ref": "#/$defs/TiendaFichaParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaTiendaFicha": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/TiendaFichaResultado"
+        }
+      }
+    },
+    "SolicitudTiendaProbar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "tienda.probar"
+        },
+        "params": {
+          "$ref": "#/$defs/TiendaProbarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaTiendaProbar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/TiendaProbarResultado"
+        }
+      }
+    },
+    "SolicitudTiendaInstalar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "tienda.instalar"
+        },
+        "params": {
+          "$ref": "#/$defs/TiendaInstalarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaTiendaInstalar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/TiendaInstalarResultado"
+        }
+      }
+    },
+    "SolicitudTiendaDesinstalar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "tienda.desinstalar"
+        },
+        "params": {
+          "$ref": "#/$defs/TiendaDesinstalarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaTiendaDesinstalar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/TiendaDesinstalarResultado"
+        }
+      }
+    },
+    "SolicitudTiendaInstalado": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "tienda.instalado"
+        },
+        "params": {
+          "$ref": "#/$defs/TiendaInstaladoParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaTiendaInstalado": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/TiendaInstaladoResultado"
+        }
+      }
+    },
+    "SolicitudEventosCancelar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "eventos.cancelar"
+        },
+        "params": {
+          "$ref": "#/$defs/EventosCancelarParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaEventosCancelar": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/EventosCancelarResultado"
+        }
+      }
+    },
+    "Mensaje": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SolicitudInicializar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaInicializar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudServidorInfo"
+        },
+        {
+          "$ref": "#/$defs/RespuestaServidorInfo"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionCrear"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionCrear"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionLista"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionLista"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionLeer"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionLeer"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionSeguir"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionSeguir"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionDirigir"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionDirigir"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionCola"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionCola"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionColaQuitar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionColaQuitar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionBifurcar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionBifurcar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionFuturos"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionFuturos"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionCompactar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionCompactar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudModeloListar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaModeloListar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionConfigurar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionConfigurar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionVolver"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionVolver"
+        },
+        {
+          "$ref": "#/$defs/SolicitudSesionCancelar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaSesionCancelar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudCopiaDiferencia"
+        },
+        {
+          "$ref": "#/$defs/RespuestaCopiaDiferencia"
+        },
+        {
+          "$ref": "#/$defs/SolicitudCopiaAvisos"
+        },
+        {
+          "$ref": "#/$defs/RespuestaCopiaAvisos"
+        },
+        {
+          "$ref": "#/$defs/SolicitudCopiaAplicar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaCopiaAplicar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudCopiaDescartar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaCopiaDescartar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudAprobacionResponder"
+        },
+        {
+          "$ref": "#/$defs/RespuestaAprobacionResponder"
+        },
+        {
+          "$ref": "#/$defs/SolicitudVerificarEjecutar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaVerificarEjecutar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudEventosSuscribir"
+        },
+        {
+          "$ref": "#/$defs/RespuestaEventosSuscribir"
+        },
+        {
+          "$ref": "#/$defs/SolicitudTiendaBuscar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaTiendaBuscar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudTiendaFicha"
+        },
+        {
+          "$ref": "#/$defs/RespuestaTiendaFicha"
+        },
+        {
+          "$ref": "#/$defs/SolicitudTiendaProbar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaTiendaProbar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudTiendaInstalar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaTiendaInstalar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudTiendaDesinstalar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaTiendaDesinstalar"
+        },
+        {
+          "$ref": "#/$defs/SolicitudTiendaInstalado"
+        },
+        {
+          "$ref": "#/$defs/RespuestaTiendaInstalado"
+        },
+        {
+          "$ref": "#/$defs/SolicitudEventosCancelar"
+        },
+        {
+          "$ref": "#/$defs/RespuestaEventosCancelar"
+        },
+        {
+          "$ref": "#/$defs/NotificacionEvento"
+        },
+        {
+          "$ref": "#/$defs/RespuestaError"
+        }
+      ]
+    }
+  }
+}

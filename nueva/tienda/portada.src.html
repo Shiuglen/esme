@@ -1,0 +1,444 @@
+<title>La Tienda de Esme</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=B612+Mono:wght@400;700&family=Barlow:wght@300;400;500;600&display=swap">
+<style>
+/* Concepto: la retransmisión de una misión. El cielo de la cabecera no es adorno: cada punto es
+   una capacidad instalada en este ordenador y solo brillan las que se han usado. Debajo, una
+   portada editorial tipo «Hoy» con datos reales. Un solo mundo visual, oscuro, sin esquinas redondas. */
+:root {
+  color-scheme: dark;
+  --vacio: #000;
+  --casco: #05070b;
+  --tinta: #eef2f7;
+  --tenue: #98a2b1;
+  --apagada: #3d4553;
+  --callada: #7a8494;
+  --linea: rgba(238, 242, 247, .14);
+  --limbo: #8fb8ff;
+  --alba: #ffc978;
+  --alba-viva: #fff1d6;
+  --titular: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --texto: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  --dato: "B612 Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: clamp(700px, 130vw, 2100px);
+  --ritmo: clamp(72px, 10vw, 132px);
+}
+html { background: var(--vacio); }
+body { background: var(--vacio); color: var(--tinta); font: 400 16px/1.5 var(--texto); -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+:focus-visible { outline: 1px solid var(--alba); outline-offset: 3px; }
+.marco { width: 100%; max-width: 1180px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.rotulo { font: 400 11px/1.2 var(--dato); letter-spacing: .16em; text-transform: uppercase; color: var(--tenue); }
+.cifra { font-family: var(--texto); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+
+/* ── Cabecera: la cabina ── */
+.cabina { position: relative; overflow: hidden; min-height: min(88svh, 860px); display: flex; flex-direction: column; isolation: isolate; }
+#cielo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -3; touch-action: pan-y; }
+.planeta { position: absolute; z-index: -2; left: 50%; bottom: calc(var(--apice, calc(var(--r) * .18)) - var(--r) * 2); width: calc(var(--r) * 2); height: calc(var(--r) * 2); transform: translateX(-50%); border-radius: 50%;
+  background: radial-gradient(circle at 50% 0%, #0b1730 0, #04080f 9%, #000 26%);
+  box-shadow: 0 0 0 1px rgba(170, 205, 255, .5), 0 -3px 10px rgba(143, 184, 255, .8), 0 -14px 46px rgba(70, 130, 255, .45), 0 -44px 150px rgba(40, 90, 220, .3), inset 0 3px 12px rgba(160, 200, 255, .3), inset 0 44px 130px rgba(30, 70, 170, .22); }
+.alba { position: absolute; z-index: -1; left: 69%; bottom: calc(var(--apice, calc(var(--r) * .18)) - var(--r) * .012); width: clamp(260px, 46vw, 760px); aspect-ratio: 1; transform: translate(-50%, 50%); pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(255, 241, 214, .98) 0, rgba(255, 201, 120, .62) 5%, rgba(255, 160, 80, .2) 17%, rgba(255, 140, 70, 0) 44%); }
+.alba::after { content: ""; position: absolute; left: 50%; top: 50%; width: 190%; height: 1px; transform: translate(-50%, -50%); background: linear-gradient(90deg, transparent, rgba(255, 241, 214, .85) 50%, transparent); }
+.barra { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-block: 22px 0; }
+.marca { font: 500 13px/1 var(--titular); font-stretch: 125%; letter-spacing: .32em; text-transform: uppercase; }
+.marca span { color: var(--tenue); }
+.reloj { font: 500 13px/1 var(--texto); font-variant-numeric: tabular-nums; letter-spacing: .08em; color: var(--tinta); white-space: nowrap; }
+.reloj b { font-weight: 400; color: var(--tenue); margin-right: .6em; }
+.tesis { margin-top: auto; padding-block: 48px var(--hueco, 28px); }
+.tesis h1 { font: 300 clamp(25px, 5.7vw, 78px)/1.04 var(--titular); font-stretch: 125%; letter-spacing: .02em; text-transform: uppercase; margin-top: 16px; }
+.tesis h1 em { font-style: normal; color: var(--alba-viva); text-shadow: 0 0 34px rgba(255, 201, 120, .55); }
+.tesis .bajada { max-width: 52ch; margin-top: 20px; color: var(--tenue); font-size: clamp(15px, 1.25vw, 18px); }
+.telemetria { position: relative; padding-block: 18px max(22px, env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(0, 0, 0, .92) 55%, rgba(0, 0, 0, 0)); }
+.telemetria ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 18px 22px; border-top: 1px solid var(--linea); padding-top: 16px; }
+.telemetria .cifra { display: block; margin-top: 7px; font-size: clamp(17px, 1.7vw, 24px); line-height: 1; }
+.telemetria .ancha { grid-column: span 2; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; }
+.leyenda i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 9px; background: var(--apagada); vertical-align: 1px; }
+.leyenda .viva i { background: var(--alba-viva); box-shadow: 0 0 10px 2px rgba(255, 201, 120, .8); }
+.lectura { position: absolute; z-index: 5; max-width: min(300px, 78vw); padding: 10px 12px; background: rgba(0, 0, 0, .86); border: 1px solid var(--linea); border-left-color: var(--alba); pointer-events: none; }
+.lectura strong { display: block; font: 500 14px/1.25 var(--texto); overflow-wrap: anywhere; }
+.lectura span { display: block; margin-top: 4px; }
+
+/* ── Secciones ── */
+main { display: flex; flex-direction: column; gap: var(--ritmo); padding-block: var(--ritmo); }
+.cabecera-seccion { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 10px 24px; padding-bottom: 18px; border-bottom: 1px solid var(--linea); margin-bottom: 28px; }
+.cabecera-seccion h2 { font: 300 clamp(24px, 3.4vw, 44px)/1.05 var(--titular); font-stretch: 125%; letter-spacing: .03em; text-transform: uppercase; text-wrap: balance; }
+.cabecera-seccion p { max-width: 46ch; color: var(--tenue); font-size: 15px; }
+
+/* Buscar */
+.linea-buscar { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--tinta); padding-bottom: 12px; }
+.linea-buscar label { flex: none; }
+.linea-buscar input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; font: 300 clamp(20px, 3vw, 34px)/1.2 var(--titular); font-stretch: 110%; letter-spacing: .01em; }
+.linea-buscar input::placeholder { color: var(--callada); }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.filtros button { padding: 8px 12px; border: 1px solid var(--linea); font: 400 11px/1 var(--dato); letter-spacing: .14em; text-transform: uppercase; color: var(--tenue); }
+.filtros button[aria-pressed="true"] { border-color: var(--tinta); color: var(--tinta); }
+.resultados { margin-top: 22px; }
+.fila { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) auto; gap: 6px 22px; align-items: baseline; width: 100%; padding: 13px 0; border-bottom: 1px solid var(--linea); }
+.fila:hover .fila-nombre, .fila:focus-visible .fila-nombre { color: var(--alba-viva); }
+.fila-nombre { font: 500 15px/1.3 var(--texto); overflow-wrap: anywhere; }
+.fila-nombre small { display: block; margin-top: 3px; font: 400 10.5px/1.2 var(--dato); letter-spacing: .14em; text-transform: uppercase; color: var(--tenue); }
+.fila-desc { color: var(--tenue); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+.fila-uso { font: 500 13px/1 var(--texto); font-variant-numeric: tabular-nums; color: var(--callada); white-space: nowrap; text-align: right; }
+.fila-uso.viva { color: var(--alba-viva); }
+.resto { margin-top: 14px; color: var(--tenue); font-size: 14px; }
+
+/* Hoy */
+.hoy { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+.pieza { position: relative; min-width: 0; padding: clamp(20px, 2.6vw, 34px); background: var(--casco); border: 1px solid var(--linea); display: flex; flex-direction: column; gap: 14px; }
+.pieza::before, .pieza::after { content: ""; position: absolute; width: 11px; height: 11px; border: solid var(--tenue); pointer-events: none; }
+.pieza::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+.pieza::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+.pieza h3 { font: 300 clamp(22px, 2.8vw, 38px)/1.06 var(--titular); font-stretch: 122%; letter-spacing: .02em; text-transform: uppercase; overflow-wrap: anywhere; text-wrap: balance; }
+.pieza p { color: var(--tenue); max-width: 60ch; }
+.pieza .gran { font: 300 clamp(44px, 7.4vw, 104px)/.95 var(--texto); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--tinta); }
+.pieza .gran small { font: 400 max(11px, .2em)/1 var(--dato); letter-spacing: .16em; color: var(--tenue); margin-left: .5em; text-transform: uppercase; }
+.pieza--estrella { grid-column: span 7; background: radial-gradient(120% 90% at 100% 0%, rgba(255, 201, 120, .16), rgba(255, 201, 120, 0) 55%), var(--casco); min-height: 340px; }
+.pieza--estrella .gran { color: var(--alba-viva); }
+.pieza--sombra { grid-column: span 5; }
+.pieza--motores { grid-column: span 5; }
+.pieza--consumo { grid-column: span 7; }
+.accion { align-self: flex-start; margin-top: auto; padding: 11px 16px; border: 1px solid var(--tinta); font: 400 11px/1 var(--dato); letter-spacing: .16em; text-transform: uppercase; }
+.accion:hover { background: var(--tinta); color: var(--vacio); }
+.lista-corta li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--linea); font-size: 15px; }
+.lista-corta li span:first-child { overflow-wrap: anywhere; min-width: 0; }
+.lista-corta .cifra { color: var(--tenue); font-size: 12px; white-space: nowrap; }
+.empuje li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 7px 0; font-size: 14px; }
+.empuje .barra-empuje { height: 2px; background: var(--apagada); position: relative; }
+.empuje .barra-empuje i { position: absolute; inset: 0 auto 0 0; background: var(--tinta); box-shadow: 0 0 8px rgba(238, 242, 247, .6); }
+.empuje .cifra { font-size: 12px; color: var(--tenue); }
+.grafica { width: 100%; height: auto; display: block; }
+.grafica text { font: 400 10px var(--dato); fill: var(--tenue); letter-spacing: .08em; }
+.nota { font-size: 13px; color: var(--tenue); }
+
+/* Estanterías */
+.estante { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 14px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--apagada) transparent; }
+.ficha-plugin { flex: 0 0 min(268px, 78vw); scroll-snap-align: start; display: flex; flex-direction: column; gap: 10px; min-height: 196px; padding: 18px; background: var(--casco); border: 1px solid var(--linea); }
+.ficha-plugin:hover, .ficha-plugin:focus-visible { border-color: var(--tinta); }
+.ficha-plugin b { font: 400 17px/1.15 var(--titular); font-stretch: 118%; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: anywhere; }
+.ficha-plugin p { color: var(--tenue); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ficha-plugin .pie { margin-top: auto; display: flex; justify-content: space-between; gap: 10px; font: 400 10.5px/1.2 var(--dato); letter-spacing: .12em; text-transform: uppercase; color: var(--tenue); }
+.ficha-plugin .pie .viva { color: var(--alba-viva); }
+.sub { margin: 34px 0 14px; }
+.servidores { display: flex; flex-wrap: wrap; gap: 8px; }
+.servidores li { padding: 9px 12px; border: 1px solid var(--linea); font: 400 13.5px/1 var(--texto); font-variant-numeric: tabular-nums; color: var(--tenue); }
+.servidores li b { font-weight: 500; color: var(--tinta); margin-right: 10px; }
+
+/* Clasificación */
+.tabla-caja { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 520px; }
+th, td { padding: 14px 12px 14px 0; border-bottom: 1px solid var(--linea); text-align: left; vertical-align: baseline; }
+th { font: 400 10.5px/1.2 var(--dato); letter-spacing: .16em; text-transform: uppercase; color: var(--tenue); }
+td.cifra, th.num { text-align: right; padding-right: 0; padding-left: 12px; }
+td.cifra { font-size: 14px; }
+tr.libre td { color: var(--callada); }
+tr.tu td:nth-child(2) { font: 500 16px var(--texto); }
+
+footer { border-top: 1px solid var(--linea); padding-block: 28px max(40px, env(safe-area-inset-bottom, 0px)); color: var(--tenue); font-size: 13px; }
+footer p { max-width: 80ch; }
+
+/* Ficha */
+dialog { width: min(640px, calc(100vw - 32px)); max-height: min(80svh, 720px); padding: 0; background: var(--casco); color: var(--tinta); border: 1px solid var(--tinta); }
+dialog::backdrop { background: rgba(0, 0, 0, .78); }
+.ficha-cuerpo { padding: clamp(20px, 3vw, 32px); display: flex; flex-direction: column; gap: 14px; }
+.ficha-cuerpo h3 { font: 300 clamp(22px, 3vw, 34px)/1.08 var(--titular); font-stretch: 122%; letter-spacing: .02em; text-transform: uppercase; overflow-wrap: anywhere; }
+.ficha-cuerpo p { color: var(--tenue); }
+.ficha-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; padding: 14px 0; border-block: 1px solid var(--linea); }
+.ficha-datos .cifra { display: block; margin-top: 6px; font-size: 18px; }
+.ficha-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.cerrar { padding: 8px 12px; border: 1px solid var(--linea); font: 400 11px/1 var(--dato); letter-spacing: .14em; text-transform: uppercase; }
+.aviso { padding: 12px 14px; border: 1px dashed var(--linea); font-size: 14px; color: var(--tenue); }
+
+@media (max-width: 860px) {
+  .pieza--estrella, .pieza--sombra, .pieza--motores, .pieza--consumo { grid-column: 1 / -1; }
+  .pieza--estrella { min-height: 0; }
+  .fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .fila-desc { grid-column: 1 / -1; grid-row: 2; }
+  .telemetria .ancha { grid-column: span 2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .alba { animation: amanece 3.2s cubic-bezier(.2, .7, .1, 1) both; }
+  .tesis h1, .tesis .bajada, .tesis .rotulo { animation: entra 1.4s cubic-bezier(.2, .7, .1, 1) both; }
+  .tesis h1 { animation-delay: .15s; } .tesis .bajada { animation-delay: .35s; }
+  @keyframes amanece { from { transform: translate(-50%, 50%) scale(.72); filter: brightness(.75); } to { transform: translate(-50%, 50%) scale(1); filter: brightness(1); } }
+  @keyframes entra { from { transform: translateY(10px); letter-spacing: .09em; } }
+}
+</style>
+
+<header class="cabina">
+  <canvas id="cielo" role="img" aria-label="Un cielo donde cada punto es una capacidad instalada en este ordenador. Brillan las que se han usado."></canvas>
+  <div class="planeta" aria-hidden="true"></div>
+  <div class="alba" aria-hidden="true"></div>
+  <div class="marco barra">
+    <span class="marca">Esme <span>· Tienda</span></span>
+    <span class="reloj" id="reloj" aria-label="Tiempo desde tu primera sesión"></span>
+  </div>
+  <div class="marco tesis">
+    <p class="rotulo" id="ceja"></p>
+    <h1 id="titular"></h1>
+    <p class="bajada">Cada punto de este cielo es una capacidad instalada en tu ordenador. Brillan las que has usado. La Tienda sirve para encontrar las demás y probarlas con tu propio trabajo.</p>
+  </div>
+  <div class="telemetria">
+    <div class="marco">
+      <ul id="telemetria"></ul>
+      <p class="leyenda rotulo"><span class="viva"><i></i>Encendida</span><span><i></i>Sin estrenar</span><span>Toca un punto para leerlo</span></p>
+    </div>
+  </div>
+  <div class="lectura" id="lectura" hidden></div>
+</header>
+
+<main>
+  <section class="marco" id="buscar" aria-labelledby="t-buscar">
+    <div class="cabecera-seccion">
+      <h2 id="t-buscar">Encuentra lo que ya tienes</h2>
+      <p>Nombre, plugin o para qué sirve. Todo sale de tu disco, no de un catálogo de fuera.</p>
+    </div>
+    <div class="linea-buscar">
+      <label class="rotulo" for="q">Buscar</label>
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="vercel, diseño, pruebas, pdf…">
+    </div>
+    <div class="filtros" role="group" aria-label="Filtrar">
+      <button type="button" data-filtro="todas" aria-pressed="true">Todas</button>
+      <button type="button" data-filtro="vivas" aria-pressed="false">Encendidas</button>
+      <button type="button" data-filtro="nuevas" aria-pressed="false">Sin estrenar</button>
+    </div>
+    <div class="resultados" id="resultados" aria-live="polite"></div>
+  </section>
+
+  <section class="marco" aria-labelledby="t-hoy">
+    <div class="cabecera-seccion">
+      <h2 id="t-hoy">Hoy</h2>
+      <p id="fecha-hoy"></p>
+    </div>
+    <div class="hoy" id="hoy"></div>
+  </section>
+
+  <section class="marco" aria-labelledby="t-estantes">
+    <div class="cabecera-seccion">
+      <h2 id="t-estantes">Estanterías</h2>
+      <p>Los paquetes que tienes, primero los que has abierto y después los más grandes. Toca uno para ver lo que trae.</p>
+    </div>
+    <div class="estante" id="estante" tabindex="0" aria-label="Paquetes instalados"></div>
+    <p class="rotulo sub">Servidores y conectores que tus sesiones han llamado</p>
+    <ul class="servidores" id="servidores"></ul>
+  </section>
+
+  <section class="marco" aria-labelledby="t-clas">
+    <div class="cabecera-seccion">
+      <h2 id="t-clas">Clasificación</h2>
+      <p>Quién mueve más fichas. Hoy solo estás tú; las demás filas se llenan cuando entre más gente.</p>
+    </div>
+    <div class="tabla-caja">
+      <table>
+        <thead><tr><th>N.º</th><th>Piloto</th><th class="num">Fichas</th><th class="num">Sesiones</th><th class="num">Encendidas</th></tr></thead>
+        <tbody id="clasificacion"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="marco">
+    <p id="pie"></p>
+  </div>
+</footer>
+
+<dialog id="ficha" aria-labelledby="ficha-titulo">
+  <div class="ficha-cuerpo" id="ficha-cuerpo"></div>
+</dialog>
+
+<!--__DATOS__-->
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById('datos').textContent);
+  const T = D.t, S = D.s, P = D.pl;
+  const $ = (id) => document.getElementById(id);
+  const n = new Intl.NumberFormat('de-DE');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const dia = (iso) => iso ? `${+iso.slice(8, 10)} ${MESES[+iso.slice(5, 7) - 1]}` : '';
+  const usos = (u) => u === 1 ? '1 uso' : `${n.format(u)} usos`;
+  const caps = (k) => k === 1 ? '1 capacidad' : `${n.format(k)} capacidades`;
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const skill = (s) => ({ n: s[0], p: P[s[1]][0], d: s[2], u: s[3], ult: s[4] });
+  const vivas = S.filter((s) => s[3] > 0);
+  const pct = (a, b) => (100 * a / b).toFixed(1).replace('.', ',');
+
+  // ── Cabecera ──
+  $('ceja').textContent = `Tu ordenador · leído el ${dia(D.g.slice(0, 10))} ${D.g.slice(0, 4)}`;
+  $('titular').innerHTML = `${n.format(T.skills)} capacidades.<br><em>${n.format(T.skills_usadas)} encendidas.</em>`;
+  $('telemetria').innerHTML = [
+    ['Capacidades', n.format(T.skills)], ['Encendidas', n.format(T.skills_usadas)], ['Paquetes', n.format(T.plugins)],
+    ['Agentes', n.format(T.agentes)], ['Sesiones', n.format(T.sesiones)], ['Releído', pct(T.fichas_releer, T.fichas) + ' %'],
+    ['Fichas movidas', n.format(T.fichas), 'ancha'],
+  ].map(([k, v, c]) => `<li class="${c || ''}"><span class="rotulo">${k}</span><span class="cifra">${v}</span></li>`).join('');
+  const inicio = new Date(T.desde + 'T00:00:00');
+  const reloj = () => {
+    let s = Math.max(0, Math.floor((Date.now() - inicio) / 1000));
+    const d = Math.floor(s / 86400); s -= d * 86400;
+    const h = String(Math.floor(s / 3600)).padStart(2, '0'), m = String(Math.floor(s % 3600 / 60)).padStart(2, '0'), x = String(s % 60).padStart(2, '0');
+    $('reloj').innerHTML = `<b>T+</b>${d} d ${h}:${m}:${x}`;
+  };
+  reloj(); setInterval(reloj, 1000);
+
+  // ── El cielo: un punto por capacidad ──
+  const lienzo = $('cielo'), ctx = lienzo.getContext('2d'), cabina = lienzo.parentElement, lectura = $('lectura');
+  const semilla = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } let a = h >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; };
+  let W = 0, H = 0, R = 0, A = 0, cx = 0, cy = 0, astros = [], t0 = performance.now(), visible = true, cuadro = 0;
+  const limbo = (x) => H - A + (R - Math.sqrt(Math.max(0, R * R - (x - W / 2) ** 2)));
+  const medir = () => {
+    R = Math.min(2100, Math.max(700, innerWidth * 1.3));
+    const tele = document.querySelector('.telemetria').offsetHeight;
+    A = Math.max(R * .18, tele + 34);
+    cabina.style.setProperty('--apice', A + 'px'); cabina.style.setProperty('--hueco', Math.max(26, A - tele + 22) + 'px');
+    const c = cabina.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    W = c.width; H = c.height; cx = W / 2; cy = H - A + R;
+    lienzo.width = Math.round(W * dpr); lienzo.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    astros = S.map((s, i) => {
+      const a = semilla(s[0] + '·' + s[1]), x = a() * W, tope = limbo(x) - 14, y = 56 + a() * Math.max(40, tope - 56);
+      return { i, ro: Math.hypot(x - cx, y - cy), fi: Math.atan2(y - cy, x - cx), viva: s[3] > 0, t: .55 + a() * .75, fase: a() * 6.283, x, y };
+    });
+  };
+  const pintar = (ahora) => {
+    const seg = (ahora - t0) / 1000, giro = quieto ? 0 : .012 * Math.sin(seg / 34), abre = quieto ? 9 : seg;
+    ctx.clearRect(0, 0, W, H);
+    let k = 0;
+    for (const e of astros) {
+      e.x = cx + e.ro * Math.cos(e.fi + giro); e.y = cy + e.ro * Math.sin(e.fi + giro);
+      if (e.y > limbo(e.x) - 6 || e.x < -4 || e.x > W + 4) continue;
+      if (!e.viva) { ctx.fillStyle = `rgba(214,224,240,${.2 + .22 * e.t})`; ctx.fillRect(e.x, e.y, e.t, e.t); continue; }
+      const enc = .42 + .58 * Math.min(1, Math.max(0, (abre - .6 - k++ * .11) / .5));
+      const pulso = quieto ? 1 : 1 + .16 * Math.sin(seg * 1.1 + e.fase), r = (2.1 + Math.min(2.4, Math.log2(1 + S[e.i][3]) * .7)) * pulso;
+      const g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r * 7);
+      g.addColorStop(0, `rgba(255,241,214,${.95 * enc})`); g.addColorStop(.16, `rgba(255,201,120,${.5 * enc})`); g.addColorStop(1, 'rgba(255,170,90,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(e.x, e.y, r * 7, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `rgba(255,250,240,${enc})`; ctx.beginPath(); ctx.arc(e.x, e.y, r * .55, 0, 6.283); ctx.fill();
+    }
+    if (!quieto && visible) cuadro = requestAnimationFrame(pintar);
+  };
+  const arrancar = () => { cancelAnimationFrame(cuadro); medir(); cuadro = requestAnimationFrame(pintar); };
+  new ResizeObserver(arrancar).observe(cabina);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible && !quieto) { cancelAnimationFrame(cuadro); cuadro = requestAnimationFrame(pintar); } }).observe(cabina);
+  const leer = (ev) => {
+    const c = lienzo.getBoundingClientRect(), x = ev.clientX - c.left, y = ev.clientY - c.top;
+    let mejor = null, dm = 1e9;
+    for (const e of astros) { const d = Math.hypot(e.x - x, e.y - y) - (e.viva ? 18 : 0); if (d < dm) { dm = d; mejor = e; } }
+    if (!mejor || dm > 16) { lectura.hidden = true; return null; }
+    const s = skill(S[mejor.i]);
+    lectura.innerHTML = `<strong>${esc(s.n)}</strong><span class="rotulo">${esc(s.p)}</span><span class="rotulo" style="color:${s.u ? 'var(--alba-viva)' : 'var(--tenue)'}">${s.u ? `${usos(s.u)} · última ${dia(s.ult)}` : 'Sin estrenar'}</span>`;
+    lectura.hidden = false;
+    const ancho = lectura.offsetWidth, alto = lectura.offsetHeight;
+    lectura.style.left = Math.min(W - ancho - 12, Math.max(12, mejor.x + 14)) + 'px';
+    lectura.style.top = Math.max(12, mejor.y - alto - 12) + 'px';
+    return mejor;
+  };
+  lienzo.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') leer(e); });
+  lienzo.addEventListener('pointerleave', () => { lectura.hidden = true; });
+  lienzo.addEventListener('click', (e) => { const a = leer(e); if (a && e.detail > 1) abrirSkill(a.i); });
+
+  // ── Ficha ──
+  const ficha = $('ficha'), cuerpo = $('ficha-cuerpo');
+  const cabeza = (rotulo) => `<div class="ficha-cabeza"><span class="rotulo">${esc(rotulo)}</span><button type="button" class="cerrar" data-cerrar>Cerrar</button></div>`;
+  const prueba = '<p class="aviso">Probar con una tarea tuya todavía no funciona. Será así: eliges un trabajo reciente, Esme lo repite con esta capacidad y te enseña la diferencia antes de encenderla.</p>';
+  const abrir = (html) => { cuerpo.innerHTML = html; if (!ficha.open) ficha.showModal(); };
+  const abrirSkill = (i) => {
+    const s = skill(S[i]);
+    abrir(`${cabeza('Capacidad · ' + s.p)}<h3 id="ficha-titulo">${esc(s.n)}</h3><p>${esc(s.d || 'Su autor no dejó descripción.')}</p>
+      <div class="ficha-datos"><div><span class="rotulo">Usos</span><span class="cifra">${n.format(s.u)}</span></div><div><span class="rotulo">Última vez</span><span class="cifra">${s.ult ? dia(s.ult) : 'nunca'}</span></div><div><span class="rotulo">Estado</span><span class="cifra">${s.u ? 'encendida' : 'sin estrenar'}</span></div></div>${prueba}`);
+  };
+  const abrirPlugin = (pi) => {
+    const p = P[pi], suyas = S.map((s, i) => [s, i]).filter(([s]) => s[1] === pi);
+    abrir(`${cabeza('Paquete')}<h3 id="ficha-titulo">${esc(p[0])}</h3><p>${esc(p[1] || 'Su autor no dejó descripción.')}</p>
+      <div class="ficha-datos"><div><span class="rotulo">Capacidades</span><span class="cifra">${n.format(p[2])}</span></div><div><span class="rotulo">Agentes</span><span class="cifra">${n.format(p[3])}</span></div><div><span class="rotulo">Usos</span><span class="cifra">${n.format(p[4])}</span></div></div>
+      <ul class="lista-corta">${suyas.map(([s, i]) => `<li><button type="button" data-skill="${i}">${esc(s[0])}</button><span class="cifra">${s[3] ? usos(s[3]) : 'sin estrenar'}</span></li>`).join('')}</ul>`);
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-skill],[data-plugin],[data-cerrar]');
+    if (!b) { if (e.target === ficha) ficha.close(); return; }
+    if (b.dataset.cerrar !== undefined) ficha.close();
+    else if (b.dataset.skill !== undefined) abrirSkill(+b.dataset.skill);
+    else abrirPlugin(+b.dataset.plugin);
+  });
+
+  // ── Buscar ──
+  let filtro = 'todas';
+  const TOPE = 14;
+  const buscar = () => {
+    const q = $('q').value.trim().toLowerCase(), partes = q.split(/\s+/).filter(Boolean);
+    const hay = S.map((s, i) => [s, i]).filter(([s]) => {
+      if (filtro === 'vivas' && !s[3]) return false;
+      if (filtro === 'nuevas' && s[3]) return false;
+      if (!partes.length) return true;
+      const texto = (s[0] + ' ' + P[s[1]][0] + ' ' + s[2]).toLowerCase();
+      return partes.every((p) => texto.includes(p));
+    });
+    const filas = hay.slice(0, TOPE).map(([s, i]) => `<button type="button" class="fila" data-skill="${i}">
+      <span class="fila-nombre">${esc(s[0])}<small>${esc(P[s[1]][0])}</small></span><span class="fila-desc">${esc(s[2])}</span>
+      <span class="fila-uso${s[3] ? ' viva' : ''}">${s[3] ? usos(s[3]) : 'sin estrenar'}</span></button>`).join('');
+    const resto = hay.length > TOPE ? `<p class="resto">y ${n.format(hay.length - TOPE)} más. Escribe para afinar.</p>` : '';
+    $('resultados').innerHTML = hay.length ? filas + resto : '<p class="resto">Nada con esas palabras entre lo que tienes instalado.</p>';
+  };
+  $('q').addEventListener('input', buscar);
+  document.querySelectorAll('[data-filtro]').forEach((b) => b.addEventListener('click', () => {
+    filtro = b.dataset.filtro;
+    document.querySelectorAll('[data-filtro]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+    buscar();
+  }));
+  buscar();
+
+  // ── Hoy ──
+  $('fecha-hoy').textContent = `Lo que dicen tus ${n.format(T.sesiones)} sesiones, del ${dia(T.desde)} al ${dia(T.hasta)}.`;
+  const top = skill(vivas[0] || S[0]), iTop = S.indexOf(vivas[0] || S[0]);
+  const mudos = P.map((p, i) => [p, i]).filter(([p]) => !p[4] && p[2]).sort((a, b) => b[0][2] - a[0][2]).slice(0, 5);
+  const maxNat = D.nat[0][1];
+  const dias = D.dias, maxDia = Math.max(...dias.map((d) => d[1])), AN = 640, AL = 170, paso = AN / dias.length;
+  const barras = dias.map((d, i) => { const h = Math.max(1, d[1] / maxDia * (AL - 34)); return `<rect x="${(i * paso + 1).toFixed(1)}" y="${(AL - 20 - h).toFixed(1)}" width="${Math.max(1, paso - 2).toFixed(1)}" height="${h.toFixed(1)}" fill="${d[1] === maxDia ? 'var(--alba-viva)' : 'var(--tinta)'}" opacity="${d[1] === maxDia ? 1 : .78}"><title>${dia(d[0])}: ${n.format(d[1])} fichas</title></rect>`; }).join('');
+  const pico = dias.find((d) => d[1] === maxDia);
+  $('hoy').innerHTML = `
+    <article class="pieza pieza--estrella">
+      <span class="rotulo">La que más has usado</span>
+      <h3>${esc(top.n)}</h3>
+      <p class="gran">${n.format(top.u)}<small>usos</small></p>
+      <p>${esc(top.d)}</p>
+      <button type="button" class="accion" data-skill="${iTop}">Ver su ficha</button>
+    </article>
+    <article class="pieza pieza--sombra">
+      <span class="rotulo">Sin estrenar</span>
+      <p class="gran">${n.format(T.skills - T.skills_usadas)}<small>de ${n.format(T.skills)}</small></p>
+      <p>Capacidades que tienes instaladas y que ninguna sesión ha llamado. Estos son los paquetes más grandes que nunca abriste:</p>
+      <ul class="lista-corta">${mudos.map(([p, i]) => `<li><button type="button" data-plugin="${i}">${esc(p[0])}</button><span class="cifra">${caps(p[2])}</span></li>`).join('')}</ul>
+    </article>
+    <article class="pieza pieza--motores">
+      <span class="rotulo">Con qué trabajas de verdad</span>
+      <h3>Los motores</h3>
+      <ul class="empuje">${D.nat.slice(0, 7).map(([k, v]) => `<li><span>${esc(k)}</span><span class="barra-empuje"><i style="width:${(100 * v / maxNat).toFixed(1)}%"></i></span><span class="cifra">${n.format(v)}</span></li>`).join('')}</ul>
+      <p class="nota">Llamadas a las herramientas de serie. La mayor parte de tu trabajo no pasa por ninguna capacidad instalada.</p>
+    </article>
+    <article class="pieza pieza--consumo">
+      <span class="rotulo">Fichas por día · últimos ${dias.length} días con actividad</span>
+      <p class="gran">${pct(T.fichas_releer, T.fichas)} %<small>fue releer</small></p>
+      <svg class="grafica" viewBox="0 0 ${AN} ${AL}" role="img" aria-label="Barras con las fichas movidas en cada uno de los ${dias.length} días con actividad. El día más alto fue el ${dia(pico[0])}, con ${n.format(Math.round(maxDia / 1e6))} millones.">${barras}
+        <line x1="0" y1="${AL - 19.5}" x2="${AN}" y2="${AL - 19.5}" stroke="var(--linea)"/>
+        <text x="0" y="${AL - 5}">${dia(dias[0][0])}</text><text x="${AN}" y="${AL - 5}" text-anchor="end">${dia(dias[dias.length - 1][0])}</text>
+        <text x="${AN}" y="10" text-anchor="end">pico: ${dia(pico[0])} · ${n.format(Math.round(maxDia / 1e6))} M</text></svg>
+      <p class="nota">De ${n.format(T.fichas)} fichas, ${n.format(T.fichas_releer)} fueron volver a leer lo que ya estaba en la conversación. Lo escrito por la IA fueron ${n.format(T.fichas_salida)}.</p>
+    </article>`;
+
+  // ── Estanterías ──
+  $('estante').innerHTML = P.map((p, i) => [p, i]).filter(([p]) => p[2] || p[3]).slice(0, 36).map(([p, i]) => `<button type="button" class="ficha-plugin" data-plugin="${i}">
+    <b>${esc(p[0])}</b><p>${esc(p[1] || 'Sin descripción.')}</p>
+    <span class="pie"><span>${caps(p[2])}</span><span class="${p[4] ? 'viva' : ''}">${p[4] ? usos(p[4]) : 'sin estrenar'}</span></span></button>`).join('');
+  $('servidores').innerHTML = D.m.map(([k, v]) => `<li><b>${esc(k)}</b>${v ? n.format(v) + ' llamadas' : 'sin llamadas'}</li>`).join('');
+
+  // ── Clasificación ──
+  $('clasificacion').innerHTML = `<tr class="tu"><td class="cifra" style="text-align:left">1</td><td>Tú</td><td class="cifra">${n.format(T.fichas)}</td><td class="cifra">${n.format(T.sesiones)}</td><td class="cifra">${n.format(T.skills_usadas)}</td></tr>` +
+    [2, 3, 4].map((k) => `<tr class="libre"><td class="cifra" style="text-align:left">${k}</td><td>Puesto libre</td><td class="cifra">—</td><td class="cifra">—</td><td class="cifra">—</td></tr>`).join('');
+
+  $('pie').textContent = `Datos reales de este ordenador, leídos el ${dia(D.g.slice(0, 10))} a las ${D.g.slice(11)}. Solo se contaron nombres de herramientas, fechas y sumas de fichas de ${n.format(T.sesiones)} sesiones de Claude Code; no se leyó el texto de ninguna conversación. Es una portada de prueba: buscar y abrir fichas funciona, instalar y probar todavía no.`;
+})();
+</script>
