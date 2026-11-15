@@ -1,0 +1,1050 @@
+<title>Tres marcas de Esme</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400;500;600&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Lámina de identidad: suelo neutro y frío, las marcas en tinta; el único color, --vivo, solo cuando te necesita o hay veredicto */
+:root{
+  --fondo:#EDEEF0; --lienzo:#F8F8F9; --tinta:#111215; --tinta-2:#555963; --tinta-3:#868A93;
+  --linea:#D8DAE0; --linea-2:#E5E6EA;
+  --vivo:#D63C15; --sobre-vivo:#FFFFFF;
+  --baldosa:#17181C; --baldosa-tinta:#F2F2EF;
+  --escritorio-1:#D7DBE1; --escritorio-2:#C3C9D2; --barra:rgba(255,255,255,.58); --barra-borde:rgba(17,18,21,.10);
+  /* suelos fijos para ver claro y oscuro a la vez, sea cual sea el tema */
+  --claro:#F5F5F3; --claro-tinta:#111215; --claro-vivo:#D63C15;
+  --oscuro:#141519; --oscuro-tinta:#F0F0ED; --oscuro-vivo:#FF5B33;
+  --f-titulo:'Funnel Display','Geist',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-texto:'Geist',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --f-dato:'Geist Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --fondo:#0B0C0E; --lienzo:#121317; --tinta:#ECEDEF; --tinta-2:#A3A6AE; --tinta-3:#6F737C;
+    --linea:#272930; --linea-2:#1D1F24; --vivo:#FF5B33; --sobre-vivo:#1A0A05;
+    --baldosa:#ECECE8; --baldosa-tinta:#141519;
+    --escritorio-1:#1C1E23; --escritorio-2:#26292F; --barra:rgba(48,50,57,.6); --barra-borde:rgba(255,255,255,.08);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --fondo:#0B0C0E; --lienzo:#121317; --tinta:#ECEDEF; --tinta-2:#A3A6AE; --tinta-3:#6F737C;
+  --linea:#272930; --linea-2:#1D1F24; --vivo:#FF5B33; --sobre-vivo:#1A0A05;
+  --baldosa:#ECECE8; --baldosa-tinta:#141519;
+  --escritorio-1:#1C1E23; --escritorio-2:#26292F; --barra:rgba(48,50,57,.6); --barra-borde:rgba(255,255,255,.08);
+  color-scheme:dark;
+}
+body{background:var(--fondo);color:var(--tinta);font-family:var(--f-texto);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+*,*::before,*::after{box-sizing:border-box}
+.pagina{max-width:1200px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:44px 72px;display:grid;gap:64px}
+h1,h2,h3{font-family:var(--f-titulo);font-weight:500;text-wrap:balance;margin:0}
+p{margin:0}
+.ceja{font-family:var(--f-dato);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--tinta-2)}
+.etiqueta{font-family:var(--f-dato);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--tinta-3)}
+
+/* cabecera */
+.cabecera{display:grid;gap:18px}
+.cabecera h1{font-size:clamp(38px,6.4vw,76px);line-height:.98;letter-spacing:-.03em}
+.entrada{font-size:18px;line-height:1.5;color:var(--tinta-2);max-width:60ch}
+.reglas{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:4px 0 0;padding:0}
+.reglas li{font-family:var(--f-dato);font-size:11.5px;color:var(--tinta-2);border:1px solid var(--linea);border-radius:999px;padding:4px 10px}
+
+/* escenario */
+.escenario{background:var(--lienzo);border:1px solid var(--linea);border-radius:20px;overflow:hidden}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.col{display:grid;grid-template-rows:auto 1fr auto;gap:12px;padding:22px 22px 18px;min-width:0}
+.col+.col{border-left:1px solid var(--linea-2)}
+.col-cab{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
+.letra{font-family:var(--f-titulo);font-size:32px;line-height:1;font-weight:500;letter-spacing:-.02em}
+.nombre{font-size:14px;color:var(--tinta-2)}
+.recomiendo{font-family:var(--f-dato);font-size:10px;letter-spacing:.07em;text-transform:uppercase;border:1px solid var(--tinta);color:var(--tinta);border-radius:999px;padding:2px 8px;margin-left:auto;white-space:nowrap}
+.marca-grande{width:min(100%,232px);aspect-ratio:1;justify-self:center;align-self:center;--marca:var(--tinta);--vivo-m:var(--vivo);margin-block:8px}
+.marca-grande svg,.m svg{display:block;width:100%;height:100%;overflow:visible}
+.rotulo{font-family:var(--f-dato);font-size:12px;line-height:1.45;color:var(--tinta-2);text-align:center;min-height:2.9em;font-variant-numeric:tabular-nums}
+
+/* la tarea */
+.tarea{border-top:1px solid var(--linea);padding:18px 22px 20px;display:grid;gap:14px}
+.tarea-cab{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.tarea-titulo{font-size:15px;font-weight:500}
+.viva{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:30px}
+.ia{font-family:var(--f-dato);font-size:11.5px;border:1px solid var(--linea);border-radius:999px;padding:2px 9px;color:var(--tinta-2);white-space:nowrap}
+.ia[hidden]{display:none!important}
+.estado{flex:1 1 260px;min-width:0;font-size:15px}
+.estado span{display:inline-block}
+.cifras{display:flex;gap:12px;font-family:var(--f-dato);font-size:12.5px;color:var(--tinta-2);font-variant-numeric:tabular-nums}
+.pasos{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.paso{height:3px;border-radius:2px;background:var(--linea);transition:background-color .3s ease}
+.paso[data-hecho]{background:var(--tinta)}
+.paso[data-activo]{background:var(--tinta-3)}
+.paso[data-vivo]{background:var(--vivo)}
+.acciones{display:flex;gap:8px;flex-wrap:wrap}
+.boton{font:500 14px/1 var(--f-texto);padding:12px 16px;border-radius:10px;border:1px solid var(--linea);background:var(--lienzo);color:var(--tinta);cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+.boton:hover{border-color:var(--tinta-3)}
+.boton.principal{background:var(--tinta);color:var(--fondo);border-color:var(--tinta)}
+.boton.vivo{background:var(--vivo);color:var(--sobre-vivo);border-color:var(--vivo)}
+.boton:focus-visible,.chips button:focus-visible{outline:2px solid var(--tinta);outline-offset:2px}
+.mandos{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;border-top:1px solid var(--linea-2);padding-top:14px}
+.mando{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-width:0}
+.segmentado{display:inline-flex;flex-wrap:wrap;border:1px solid var(--linea);border-radius:10px;padding:3px;gap:2px}
+.segmentado input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.segmentado label{font-size:13px;padding:6px 10px;border-radius:7px;cursor:pointer;color:var(--tinta-2);line-height:1.2}
+.segmentado input:checked+label{background:var(--tinta);color:var(--fondo)}
+.segmentado input:focus-visible+label{outline:2px solid var(--tinta);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:500 12.5px/1.2 var(--f-texto);padding:6px 10px;border-radius:999px;border:1px solid var(--linea);background:transparent;color:var(--tinta-2);cursor:pointer}
+.chips button[aria-pressed="true"]{border-color:var(--tinta);color:var(--tinta)}
+
+/* secciones */
+.seccion{display:grid;gap:22px}
+.seccion-cab{display:grid;gap:8px;max-width:68ch}
+.seccion-cab h2{font-size:clamp(26px,3.2vw,34px);letter-spacing:-.015em;line-height:1.08}
+.seccion-cab p{color:var(--tinta-2)}
+
+/* donde vive */
+.vive{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ficha{background:var(--lienzo);border:1px solid var(--linea);border-radius:16px;padding:18px;display:grid;gap:16px;min-width:0;align-content:start}
+.ficha-cab{display:flex;align-items:baseline;gap:10px}
+.ficha-cab .letra{font-size:24px}
+.bloque{display:grid;gap:8px;min-width:0}
+.escritorio{background:linear-gradient(165deg,var(--escritorio-1),var(--escritorio-2));border-radius:12px;padding:16px 10px 10px;display:grid;justify-items:center;min-width:0;overflow:hidden}
+.dock{--t:clamp(32px,9.4vw,44px);display:flex;gap:7px;padding:7px;border-radius:calc(var(--t)*.42);background:var(--barra);border:1px solid var(--barra-borde);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.dock-hueco{display:grid;justify-items:center;gap:3px}
+.dock-punto{width:4px;height:4px;border-radius:50%;background:var(--tinta);opacity:0}
+.dock-punto[data-abierta]{opacity:.7}
+.app{width:var(--t);height:var(--t);border-radius:calc(var(--t)*.23);display:grid;place-items:center;color:#fff;background:var(--c,#888);flex:none}
+.app svg{width:58%;height:58%;display:block}
+.app.esme{background:var(--baldosa);--marca:var(--baldosa-tinta);--vivo-m:var(--vivo)}
+.app.esme svg{width:var(--e,74%);height:var(--e,74%);overflow:visible}
+.bandeja{display:flex;align-items:center;gap:12px;width:100%;height:28px;padding:0 10px;border-radius:8px;background:var(--barra);border:1px solid var(--barra-borde);font-size:12px;color:var(--tinta);--marca:var(--tinta);--vivo-m:var(--vivo)}
+.bandeja .menus{display:flex;gap:12px;color:var(--tinta-2);white-space:nowrap;overflow:hidden;min-width:0}
+.bandeja .dcha{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.bandeja .dcha svg{width:15px;height:15px;display:block}
+.bandeja .hora{font-variant-numeric:tabular-nums}
+.m{display:block;flex:none}
+.m16{width:16px;height:16px}.m32{width:32px;height:32px}
+.muestras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.muestra{display:grid;gap:6px;justify-items:center}
+.suelo{width:100%;aspect-ratio:1;max-width:72px;border-radius:10px;display:grid;place-items:center;border:1px solid var(--linea)}
+.suelo.claro{background:var(--claro);--marca:var(--claro-tinta);--vivo-m:var(--claro-vivo)}
+.suelo.oscuro{background:var(--oscuro);--marca:var(--oscuro-tinta);--vivo-m:var(--oscuro-vivo)}
+.pixeles{display:flex;gap:10px;flex-wrap:wrap}
+.pixeles canvas{width:88px;height:88px;image-rendering:pixelated;border-radius:6px;border:1px solid var(--linea);display:block}
+
+/* estados quietos */
+.quietos{background:var(--lienzo);border:1px solid var(--linea);border-radius:16px;overflow:hidden}
+.q-fila{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(3,minmax(0,1fr));align-items:center}
+.q-fila+.q-fila{border-top:1px solid var(--linea-2)}
+.q-fila.q-cab{background:transparent}
+.q-nombre{padding:14px 18px;display:grid;gap:2px;min-width:0}
+.q-nombre b{font-weight:500;font-size:14.5px}
+.q-nombre span{font-size:12.5px;color:var(--tinta-2)}
+.q-celda{display:grid;justify-items:center;padding:12px 6px;--marca:var(--tinta);--vivo-m:var(--vivo)}
+.q-celda .m{width:72px;height:72px}
+.q-cab .q-celda{font-family:var(--f-titulo);font-size:22px;padding:12px 6px}
+
+/* la cuadrícula */
+.busca{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.prueba{background:var(--lienzo);border:1px solid var(--linea);border-radius:16px;padding:18px;display:grid;gap:14px;min-width:0}
+.rejilla-caja{background:linear-gradient(165deg,var(--escritorio-1),var(--escritorio-2));border-radius:10px;padding:18px;display:grid;place-items:center}
+.rejilla{display:grid;grid-template-columns:repeat(5,16px);gap:12px 14px}
+.rejilla button{all:unset;cursor:pointer;width:16px;height:16px;border-radius:4px;display:grid;place-items:center;position:relative}
+.rejilla button:focus-visible{outline:2px solid var(--tinta);outline-offset:3px}
+.rejilla .app{--t:16px}
+.rejilla .app svg{width:11px;height:11px}
+.rejilla .app.esme svg{width:var(--e,12px);height:var(--e,12px)}
+.rejilla [data-senalada]{outline:2px solid var(--tinta);outline-offset:3px}
+.prueba-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.prueba-pie .boton{padding:9px 12px;font-size:13px}
+.resultado{font-family:var(--f-dato);font-size:12px;color:var(--tinta-2);min-height:1.5em;font-variant-numeric:tabular-nums}
+
+/* en llano */
+.llano{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.tarjeta{border:1px solid var(--linea);border-radius:16px;padding:22px;display:grid;gap:16px;align-content:start;background:var(--lienzo);min-width:0}
+.tarjeta[data-recomendada]{border:1.5px solid var(--tinta)}
+.firma{display:flex;align-items:center;gap:12px;--marca:var(--tinta);--vivo-m:var(--vivo)}
+.firma .m{width:44px;height:44px}
+.firma .palabra{font-family:var(--f-titulo);font-size:34px;font-weight:500;letter-spacing:-.025em;line-height:1}
+.tarjeta h3{font-size:19px;letter-spacing:-.01em}
+.tarjeta dl{margin:0;display:grid;gap:12px}
+.tarjeta dt{font-family:var(--f-dato);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--tinta-3)}
+.tarjeta dd{margin:2px 0 0;font-size:14.5px;line-height:1.55}
+.veredicto-final{border-top:1px solid var(--linea);padding-top:22px;display:grid;gap:8px;max-width:70ch}
+.veredicto-final p{font-size:17px;line-height:1.55}
+.veredicto-final strong{font-weight:600}
+.falta{margin:0;padding:0;list-style:none;display:grid;gap:0;border-top:1px solid var(--linea)}
+.falta li{display:grid;grid-template-columns:minmax(0,15ch) minmax(0,1fr);gap:8px 24px;padding:14px 0;border-bottom:1px solid var(--linea-2)}
+.falta b{font-weight:500}
+.falta span{color:var(--tinta-2)}
+.pie{font-size:12.5px;color:var(--tinta-3);border-top:1px solid var(--linea);padding-top:18px;display:grid;gap:4px}
+
+@media (max-width:900px){
+  .vive,.busca,.llano{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .pagina{padding-block:28px 56px;gap:48px}
+  .entrada{font-size:16px}
+  .col{padding:14px 6px 12px;gap:6px}
+  .col-cab{display:grid;justify-items:center;gap:4px;text-align:center}
+  .letra{font-size:22px}
+  .nombre{font-size:11px;line-height:1.3}
+  .recomiendo{margin-left:0;font-size:8.5px;padding:1px 6px}
+  .marca-grande{margin-block:2px}
+  .rotulo{font-size:10.5px;min-height:5.9em}
+  .tarea{padding:16px 14px 18px}
+  .estado{font-size:14px;flex-basis:100%}
+  .acciones .boton{flex:1 1 auto}
+  .q-fila{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .q-nombre{grid-column:1/-1;padding:12px 14px 0}
+  .q-cab .q-vacio{display:none}
+  .q-celda .m{width:60px;height:60px}
+  .falta li{grid-template-columns:minmax(0,1fr)}
+  .tarjeta{padding:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  .paso,.boton{transition:none}
+}
+</style>
+
+<div class="pagina">
+  <header class="cabecera">
+    <p class="ceja">Esme · la marca · 15 de noviembre de 2026</p>
+    <h1>Tres marcas para Esme</h1>
+    <p class="entrada">Las tres viven a la vez la misma tarea de mentira: trabajan, te piden permiso, cambian de IA a mitad y acaban con un veredicto. Dale a «Reproducir la tarea» y elige mirando, no leyendo.</p>
+    <ul class="reglas" aria-label="Lo que cumplen las tres">
+      <li>Quieta en reposo</li>
+      <li>Color solo si te necesita o hay veredicto</li>
+      <li>Se reconoce a 16 px</li>
+      <li>Ninguna plantilla la cambia</li>
+    </ul>
+  </header>
+
+  <section class="escenario" aria-label="Las tres marcas con la misma tarea">
+    <div class="trio">
+      <div class="col">
+        <div class="col-cab"><span class="letra">A</span><span class="nombre">El paso a lo real</span><span class="recomiendo">La que recomiendo</span></div>
+        <div class="marca-grande" id="grande-A"></div>
+        <p class="rotulo" id="rotulo-A"></p>
+      </div>
+      <div class="col">
+        <div class="col-cab"><span class="letra">B</span><span class="nombre">El borde</span></div>
+        <div class="marca-grande" id="grande-B"></div>
+        <p class="rotulo" id="rotulo-B"></p>
+      </div>
+      <div class="col">
+        <div class="col-cab"><span class="letra">C</span><span class="nombre">Siete</span></div>
+        <div class="marca-grande" id="grande-C"></div>
+        <p class="rotulo" id="rotulo-C"></p>
+      </div>
+    </div>
+
+    <div class="tarea">
+      <div class="tarea-cab"><span class="etiqueta">La tarea de mentira</span><span class="tarea-titulo">Pasa las 38 facturas de octubre a una hoja y suma el total</span></div>
+      <div class="viva" aria-live="polite">
+        <span class="ia" id="ia" hidden>Claude</span>
+        <span class="estado"><span id="estado">Esme está quieta. No hay nada en marcha.</span></span>
+        <span class="cifras"><span id="cifra">0 %</span><span id="reloj">0:00</span></span>
+      </div>
+      <div class="pasos" aria-hidden="true">
+        <i class="paso"></i><i class="paso"></i><i class="paso"></i><i class="paso"></i><i class="paso"></i><i class="paso"></i><i class="paso"></i>
+      </div>
+      <div class="acciones">
+        <button class="boton principal" id="b-reproducir" type="button">Reproducir la tarea</button>
+        <button class="boton vivo" id="b-permitir" type="button" hidden>Permitir una vez</button>
+        <button class="boton" id="b-negar" type="button" hidden>No</button>
+        <button class="boton principal" id="b-aplicar" type="button" hidden>Aplicar a tu carpeta</button>
+        <button class="boton" id="b-descartar" type="button" hidden>Descartar</button>
+        <button class="boton" id="b-deshacer" type="button" hidden>Deshacer</button>
+      </div>
+      <div class="mandos">
+        <div class="mando">
+          <span class="etiqueta" id="et-final">Cómo acaba</span>
+          <div class="segmentado" role="radiogroup" aria-labelledby="et-final">
+            <input type="radio" name="final" id="f-orden" value="orden" checked><label for="f-orden">Lo comprobó una orden</label>
+            <input type="radio" name="final" id="f-ia" value="ia"><label for="f-ia">Lo revisó otra IA</label>
+            <input type="radio" name="final" id="f-tu" value="tu"><label for="f-tu">Lo juzgas tú</label>
+            <input type="radio" name="final" id="f-no" value="no"><label for="f-no">No pasó</label>
+          </div>
+        </div>
+        <div class="mando">
+          <span class="etiqueta">Ver un estado</span>
+          <div class="chips" id="chips">
+            <button type="button" data-estado="reposo" aria-pressed="true">Reposo</button>
+            <button type="button" data-estado="trabajando" aria-pressed="false">Trabajando</button>
+            <button type="button" data-estado="necesita" aria-pressed="false">Te necesita</button>
+            <button type="button" data-estado="relevo" aria-pressed="false">Relevo</button>
+            <button type="button" data-estado="veredicto" aria-pressed="false">Veredicto</button>
+            <button type="button" data-estado="aplicado" aria-pressed="false">Aplicado</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="h-vive">
+    <div class="seccion-cab">
+      <h2 id="h-vive">Donde la vas a ver</h2>
+      <p>En la barra de apps (el Dock del Mac), en la barra de arriba y en pequeño, en claro y en oscuro. Todas siguen la tarea de arriba a la vez.</p>
+    </div>
+    <div class="vive" id="vive"></div>
+  </section>
+
+  <section class="seccion" aria-labelledby="h-quietos">
+    <div class="seccion-cab">
+      <h2 id="h-quietos">Los estados, uno a uno</h2>
+      <p>Lo mismo que hace la tarea, en fotos fijas, para comparar sin esperar. El veredicto tiene cuatro formas: quién lo comprobó y si pasó.</p>
+    </div>
+    <div class="quietos" id="quietos"></div>
+  </section>
+
+  <section class="seccion" aria-labelledby="h-busca">
+    <div class="seccion-cab">
+      <h2 id="h-busca">¿La encuentras entre 20 apps?</h2>
+      <p>A 16 px, el tamaño de la barra de arriba y de las listas. Pulsa «Ponme a prueba», busca la de Esme y tócala: te digo cuánto tardaste. La meta es menos de 2 segundos.</p>
+    </div>
+    <div class="busca" id="busca"></div>
+  </section>
+
+  <section class="seccion" aria-labelledby="h-llano">
+    <div class="seccion-cab">
+      <h2 id="h-llano">Qué es cada una</h2>
+      <p>En llano: qué dibuja, por qué es Esme y qué puede salir mal.</p>
+    </div>
+    <div class="llano">
+      <article class="tarjeta" data-recomendada>
+        <div class="firma"><span class="m" data-firma="A"></span><span class="palabra">Esme</span></div>
+        <div><span class="recomiendo" style="margin-left:0">La que recomiendo</span></div>
+        <h3>A · El paso a lo real</h3>
+        <dl>
+          <div><dt>Qué es</dt><dd>La misma forma dos veces: una hueca, que es la copia donde trabaja la IA, y una maciza, que es lo tuyo de verdad. La forma es una gota con una sola esquina viva.</dd></div>
+          <div><dt>Por qué es Esme</dt><dd>Dibuja lo que nadie más hace: todo pasa primero en una copia y solo llega a lo tuyo cuando lo aplicas. Su único movimiento grande es ese: la copia cae sobre lo real y quedan en una. Deshacer la vuelve a levantar.</dd></div>
+          <div><dt>Riesgos</dt><dd>Quieta puede leerse como una forma plana sin más. Si la forma fuera un cuadrado sería el icono de «copiar»; por eso es una gota. A 16 px la línea que cruza la forma maciza mide un píxel.</dd></div>
+        </dl>
+      </article>
+      <article class="tarjeta">
+        <div class="firma"><span class="m" data-firma="B"></span><span class="palabra">Esme</span></div>
+        <h3>B · El borde</h3>
+        <dl>
+          <div><dt>Qué es</dt><dd>Un trazo que se para antes de un punto.</dd></div>
+          <div><dt>Por qué es Esme</dt><dd>El trazo es el trabajo y el punto es tu decisión, lo único con color. El trazo nunca toca el punto solo: lo une tu decisión de aplicar.</dd></div>
+          <div><dt>Riesgos</dt><dd>Es la que mejor se lee a 16 px, y en la barra de arriba hace de barra de progreso. Pero es la más genérica (un guion y un punto, como un indicador de carga) y la más difícil de registrar como marca.</dd></div>
+        </dl>
+      </article>
+      <article class="tarjeta">
+        <div class="firma"><span class="m" data-firma="C"></span><span class="palabra">Esme</span></div>
+        <h3>C · Siete</h3>
+        <dl>
+          <div><dt>Qué es</dt><dd>Una forma de siete lados curvos que mide lo mismo la gires como la gires, hecha de siete trazos separados por siete cortes. Cada trazo es un rasgo del ADN de Esme.</dd></div>
+          <div><dt>Por qué es Esme</dt><dd>Es el ADN hecho forma: cambie la plantilla que cambie, Esme mide lo mismo. Los cortes solo se cierran si se cumplen los siete rasgos, así que la marca no puede mentir.</dd></div>
+          <div><dt>Riesgos</dt><dd>Recuerda a una moneda, es decir, a pagar, y con los cortes a un círculo de carga. Hay que explicarla una vez. Ata el ADN al siete: un octavo rasgo rompería la forma. Por debajo de 32 px se ve como un aro macizo.</dd></div>
+        </dl>
+      </article>
+    </div>
+    <div class="veredicto-final">
+      <p><strong>Mi recomendación es la A.</strong> Es la única que dibuja algo que solo hace Esme, y su movimiento grande es el momento en que te da algo. La C, si te atrae el sello de siete rasgos. La B es la más segura y la menos propia.</p>
+    </div>
+  </section>
+
+  <section class="seccion" aria-labelledby="h-falta">
+    <div class="seccion-cab">
+      <h2 id="h-falta">Lo que falta antes de elegir</h2>
+      <p>Nada de esto está hecho. Elegir mirando es el primer paso, no el último.</p>
+    </div>
+    <ul class="falta">
+      <li><b>Marcas registradas</b><span>No se ha buscado ninguna de las tres en los registros de marcas de Europa (EUIPO y TMview) ni de Estados Unidos (USPTO). Ninguna se puede dar por libre.</span></li>
+      <li><b>Prueba con personas</b><span>Cinco personas: que la encuentren entre 20 apps en menos de 2 s, que la dibujen de memoria tras verla 5 s y que acierten 3 de 4 estados sin texto.</span></li>
+      <li><b>El icono en vivo</b><span>Sin comprobar que cada sistema deja cambiar el icono mientras trabaja: el Dock del Mac, la barra de tareas de Windows y la bandeja de Linux.</span></li>
+      <li><b>El color vivo</b><span>El bermellón es provisional. Aquí se eligen las formas; el color se prueba después.</span></li>
+      <li><b>El dibujo fino</b><span>Son primeras manos. La elegida necesita su ajuste a cada tamaño, píxel a píxel.</span></li>
+    </ul>
+    <div class="pie">
+      <span>Movimiento con Motion 11.18.2 (licencia MIT). Iconos de las apps de muestra: Lucide 0.460.0 (licencia ISC). Letras: Funnel Display, Geist y Geist Mono (licencia OFL).</span>
+      <span>Las apps de la cuadrícula son de muestra: ninguna es una marca real.</span>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/motion@11.18.2/dist/motion.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>
+(() => {
+'use strict';
+const NS = 'http://www.w3.org/2000/svg';
+const Mo = window.Motion && typeof window.Motion.animate === 'function' ? window.Motion : null;
+const reducido = window.matchMedia('(prefers-reduced-motion: reduce)');
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const n2 = v => Math.round(v * 100) / 100;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+const pc = v => Math.round(v * 100) + ' %';
+let uid = 0, instantaneo = false;
+function hacer(tag, attrs, padre) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (padre) padre.appendChild(e);
+  return e;
+}
+
+/* ---------- Tamaños ópticos: cada marca se dibuja distinta según lo pequeña que sea ---------- */
+const OPT = {
+  A: { xl: { a: 27, dr: 7, dw: 13, sw: 2.6 }, m: { a: 26, dr: 9, dw: 14, sw: 4.6 }, s: { a: 23, dr: 13, dw: 16, sw: 8 } },
+  B: { xl: { x0: 12, xd: 80, r: 7.5, sw: 7, gm: 8, gc: 6, ra: 3.2, rh: 1.3, dh: '2.6 2.2' },
+       m: { x0: 10, xd: 80, r: 9.5, sw: 10, gm: 8, gc: 7, ra: 4.2, rh: 2, dh: '3.4 2.8' },
+       s: { x0: 8, xd: 80, r: 13, sw: 16, gm: 8, gc: 9, ra: 6, rh: 3.4, dh: '' } },
+  C: { xl: { R: 38, sw: 8, g: 0.026, hilo: 1.4, dash: '5 3.2' }, m: { R: 38, sw: 11, g: 0.036, hilo: 2.2, dash: '6 4' }, s: { R: 37, sw: 17, g: 0.05, hilo: 4, dash: '' } },
+};
+const RASGOS = ['Resultado', 'Prueba', 'Ensayo', 'Dueño', 'Escena', 'Palabra', 'Plantilla'];
+const PASO = 360 / 7;
+const ESCALA = { A: 0.74, B: 0.74, C: 0.7 };
+const COLORES = { claro: ['#F5F5F3', '#111215', '#D63C15'], oscuro: ['#141519', '#F0F0ED', '#FF5B33'] };
+
+/* A: la forma maestra, una superelipse con una sola esquina viva (arriba a la derecha) */
+const N_A = 2.3;
+function gota(a) {
+  const P = [[0, -a], [a, -a], [a, 0]];
+  const cuartos = [[0, Math.PI / 2], [Math.PI / 2, Math.PI], [Math.PI, 1.5 * Math.PI]];
+  for (const [t0, t1] of cuartos) for (let i = 1; i <= 40; i++) {
+    const t = t0 + (t1 - t0) * i / 40, c = Math.cos(t), s = Math.sin(t);
+    P.push([a * Math.sign(c) * Math.abs(c) ** (2 / N_A), a * Math.sign(s) * Math.abs(s) ** (2 / N_A)]);
+  }
+  P.pop();
+  return 'M' + P.map(p => n2(p[0]) + ' ' + n2(p[1])).join('L') + 'Z';
+}
+
+function construirA(padre, tam) {
+  const o = OPT.A[tam], id = 'ea' + (++uid), forma = gota(o.a);
+  const sx = -o.dr, sy = o.dr, ts = `translate(${sx} ${sy})`;
+  const raiz = hacer('g', { transform: 'translate(50 50)' }, padre);
+  const todo = hacer('g', null, raiz);
+  const defs = hacer('defs', null, todo);
+  const caja = { maskUnits: 'userSpaceOnUse', x: -70, y: -70, width: 140, height: 140 };
+  const mS = hacer('mask', Object.assign({ id: id + 's' }, caja), defs);
+  hacer('rect', { x: -70, y: -70, width: 140, height: 140, fill: '#fff' }, mS);
+  const hueco = hacer('path', { d: forma, pathLength: 1000, fill: 'none', stroke: '#000', 'stroke-width': o.sw, 'stroke-linejoin': 'round' }, mS);
+  const mF = hacer('mask', Object.assign({ id: id + 'f' }, caja), defs);
+  hacer('rect', { x: -70, y: -70, width: 140, height: 140, fill: '#fff' }, mF);
+  hacer('path', { d: forma, transform: ts, fill: '#000' }, mF);
+  const cC = hacer('clipPath', { id: id + 'c' }, defs);
+  hacer('path', { d: forma }, cC);
+  const gS = hacer('g', { mask: `url(#${id}s)` }, todo);
+  hacer('path', { d: forma, transform: ts, style: 'fill:var(--marca)' }, gS);
+  const gCopia = hacer('g', null, todo);
+  const gR = hacer('g', { 'clip-path': `url(#${id}c)` }, gCopia);
+  // el relleno entra por la punta y avanza hacia lo real, así se ve desde el primer momento
+  const relleno = hacer('rect', { x: 0, y: n2(-1.5 * o.a), height: n2(3 * o.a), width: 0, transform: 'rotate(-45)', style: 'fill:var(--marca);opacity:.28' }, gR);
+  const gF = hacer('g', { mask: `url(#${id}f)` }, todo);
+  const est = `fill:none;stroke-width:${o.sw};stroke-linejoin:round`;
+  const linea = hacer('path', { d: forma, pathLength: 1000, style: est + ';stroke:var(--marca)' }, gF);
+  const vivo = hacer('path', { d: forma, pathLength: 1000, style: est + ';stroke:var(--vivo-m)' }, todo);
+  const trazos = [hueco, linea, vivo];
+  const uMin = -Math.SQRT2 * o.a / 2 ** (1 / N_A), uMax = Math.SQRT2 * o.a;
+  return p => {
+    const d = p.sep <= 1 ? p.sep * o.dr : o.dr + (p.sep - 1) * (o.dw - o.dr);
+    const t = `translate(${n2(sx + 2 * d)} ${n2(sy - 2 * d)}) rotate(${n2(p.rot)})`;
+    gCopia.setAttribute('transform', t);
+    let da = 'none', off = 0;
+    if (p.dash > 0.5) da = tam === 's' ? '90 60' : '30 18';
+    else if (p.cut > 0.002) { const g = p.cut * (tam === 's' ? 150 : 95); da = `${n2(1000 - g)} ${n2(g)}`; off = n2(-p.cutPos * 1000); }
+    for (const tr of trazos) { tr.setAttribute('transform', t); tr.style.strokeDasharray = da; tr.style.strokeDashoffset = off; }
+    hueco.setAttribute('stroke-opacity', n2(p.stroke));
+    linea.style.opacity = n2(p.stroke);
+    vivo.style.opacity = n2(p.stroke * p.tint);
+    const x0 = uMax - p.fill * (uMax - uMin);
+    relleno.setAttribute('x', n2(x0)); relleno.setAttribute('width', n2(p.fill < 0.002 ? 0 : uMax + 1 - x0));
+    todo.setAttribute('transform', p.pop === 1 ? 'scale(1)' : `scale(${n2(p.pop)})`);
+  };
+}
+
+function construirB(padre, tam) {
+  const o = OPT.B[tam];
+  const raiz = hacer('g', null, padre);
+  const est = `stroke:var(--marca);stroke-width:${o.sw};stroke-linecap:butt`;
+  const t1 = hacer('line', { y1: 50, y2: 50, style: est }, raiz);
+  const t2 = hacer('line', { y1: 50, y2: 50, style: est }, raiz);
+  const gp = hacer('g', null, raiz);
+  const lleno = hacer('circle', { cx: o.xd, cy: 50, r: o.r, style: 'fill:var(--marca)' }, gp);
+  const llenoV = hacer('circle', { cx: o.xd, cy: 50, r: o.r, style: 'fill:var(--vivo-m)' }, gp);
+  const anillo = hacer('circle', { cx: o.xd, cy: 50, r: o.r - o.ra / 2, style: `fill:none;stroke:var(--vivo-m);stroke-width:${o.ra}` }, gp);
+  const vacio = hacer('circle', { cx: o.xd, cy: 50, r: o.r - o.rh / 2, style: `fill:none;stroke:var(--marca);stroke-width:${o.rh}` + (o.dh ? `;stroke-dasharray:${o.dh}` : '') }, gp);
+  const maxFin = o.xd - o.r - o.gm, minFin = o.x0 + o.sw * 0.5, toque = o.xd - o.r;
+  const finDe = v => minFin + v * (maxFin - minFin);
+  const pon = (l, a, b) => { if (b - a < 0.05) { l.style.opacity = 0; return; } l.style.opacity = 1; l.setAttribute('x1', n2(a)); l.setAttribute('x2', n2(b)); };
+  return p => {
+    let fin = finDe(p.len); fin += p.touch * (toque - fin);
+    if (p.cut > 0.002) {
+      const cx = finDe(p.cutAt), g = p.cut * o.gc;
+      pon(t1, o.x0, Math.min(fin, cx - g / 2));
+      if (fin > cx + g / 2) pon(t2, cx + g / 2, fin); else t2.style.opacity = 0;
+    } else { pon(t1, o.x0, fin); t2.style.opacity = 0; }
+    lleno.style.opacity = n2(p.fill * (1 - p.tint));
+    llenoV.style.opacity = n2(p.fill * p.tint);
+    anillo.style.opacity = n2(p.ring);
+    vacio.style.opacity = n2(p.ghost);
+    gp.setAttribute('transform', `translate(${o.xd} 50) scale(${n2(p.pop)}) translate(${-o.xd} -50)`);
+  };
+}
+
+function construirC(padre, tam, titulos) {
+  const o = OPT.C[tam];
+  const V = Array.from({ length: 7 }, (_, i) => { const t = -Math.PI / 2 + i * 2 * Math.PI / 7; return [o.R * Math.cos(t), o.R * Math.sin(t)]; });
+  const D = Math.hypot(V[0][0] - V[3][0], V[0][1] - V[3][1]);
+  const raiz = hacer('g', { transform: 'translate(50 50)' }, padre);
+  const arcos = [];
+  for (let i = 0; i < 7; i++) {
+    const a = V[i], b = V[(i + 1) % 7], c = V[(i + 4) % 7];
+    const ta = Math.atan2(a[1] - c[1], a[0] - c[0]);
+    let dl = Math.atan2(b[1] - c[1], b[0] - c[0]) - ta;
+    while (dl > Math.PI) dl -= 2 * Math.PI;
+    while (dl < -Math.PI) dl += 2 * Math.PI;
+    const g = hacer('g', null, raiz);
+    if (titulos) hacer('title', null, g).textContent = (i + 1) + '. ' + RASGOS[i];
+    const base = hacer('path', { style: `fill:none;stroke:var(--marca);stroke-linecap:butt` }, g);
+    const viv = hacer('path', { style: `fill:none;stroke:var(--vivo-m);stroke-linecap:butt` }, g);
+    arcos.push({ c, ta, dl, base, viv, g });
+  }
+  // cerrada: un solo trazo continuo, sin muescas en los vértices
+  let dC = `M${n2(V[0][0])} ${n2(V[0][1])}`;
+  arcos.forEach((A, i) => { const b = V[(i + 1) % 7]; dC += `A${n2(D)} ${n2(D)} 0 0 ${A.dl > 0 ? 1 : 0} ${n2(b[0])} ${n2(b[1])}`; });
+  dC += 'Z';
+  const gC = hacer('g', null, raiz);
+  const estC = `fill:none;stroke-width:${o.sw};stroke-linejoin:miter;stroke-miterlimit:6`;
+  const cBase = hacer('path', { d: dC, style: estC + ';stroke:var(--marca)' }, gC);
+  const cViv = hacer('path', { d: dC, style: estC + ';stroke:var(--vivo-m)' }, gC);
+  return p => {
+    const g = lerp(-0.012, o.g, p.gap);
+    raiz.setAttribute('transform', `translate(50 50) rotate(${n2(p.rot)}) scale(${n2(p.pop)})`);
+    let cerrada = p.gap < 0.02, luz = 0, tinte = 0;
+    for (let i = 0; i < 7; i++) { if (p['miss' + i] > 0.01 || p['thin' + i] > 0.01) cerrada = false; luz += p['lit' + i] / 7; tinte += p['tint' + i] / 7; }
+    gC.style.opacity = cerrada ? 1 : 0;
+    if (cerrada) {
+      const da = p.dash > 0.5 && o.dash ? o.dash : 'none';
+      cBase.style.strokeDasharray = da; cViv.style.strokeDasharray = da;
+      cBase.style.opacity = n2(lerp(0.14, 1, luz)); cViv.style.opacity = n2(tinte);
+    }
+    arcos.forEach((A, i) => {
+      A.g.style.opacity = cerrada ? 0 : 1;
+      if (cerrada) return;
+      const s = Math.sign(A.dl), t1 = A.ta + s * g, t2 = A.ta + A.dl - s * g;
+      const d = `M${n2(A.c[0] + D * Math.cos(t1))} ${n2(A.c[1] + D * Math.sin(t1))}A${n2(D)} ${n2(D)} 0 0 ${s > 0 ? 1 : 0} ${n2(A.c[0] + D * Math.cos(t2))} ${n2(A.c[1] + D * Math.sin(t2))}`;
+      const w = n2(lerp(o.sw, o.hilo, p['thin' + i]));
+      const da = p.dash > 0.5 && o.dash ? o.dash : 'none';
+      for (const el of [A.base, A.viv]) { el.setAttribute('d', d); el.style.strokeWidth = w; el.style.strokeDasharray = da; }
+      const vis = 1 - p['miss' + i];
+      A.base.style.opacity = n2(vis * lerp(0.14, 1, p['lit' + i]));
+      A.viv.style.opacity = n2(vis * p['tint' + i]);
+    });
+  };
+}
+const CONSTR = { A: construirA, B: construirB, C: construirC };
+
+/* ---------- Estado: cada marca es un puñado de números; los estados son destinos ---------- */
+function base(l) {
+  if (l === 'A') return { sep: 1, fill: 0, tint: 0, stroke: 1, cut: 0, cutPos: 0, rot: 0, dash: 0, pop: 1 };
+  if (l === 'B') return { len: 0.88, touch: 0, fill: 1, tint: 0, ring: 0, ghost: 0, cut: 0, cutAt: 0.5, pop: 1 };
+  const c = { gap: 1, rot: 0, dash: 0, pop: 1 };
+  for (let i = 0; i < 7; i++) { c['lit' + i] = 1; c['tint' + i] = 0; c['miss' + i] = 0; c['thin' + i] = 0; }
+  return c;
+}
+const P = { A: base('A'), B: base('B'), C: base('C') };
+const E = { prog: 0 };
+
+function fotograma(n, fin = 'orden') {
+  const A = base('A'), B = base('B'), C = base('C');
+  const trabajo = p => { A.sep = 2; A.fill = p; B.len = p; for (let i = 0; i < 7; i++) C['lit' + i] = clamp(p * 7 - i); };
+  if (n === 'trabajando') trabajo(0.6);
+  else if (n === 'necesita') { trabajo(0.44); A.tint = 1; B.tint = 1; C.tint2 = 1; }
+  else if (n === 'relevo') { trabajo(0.6); A.cut = 1; A.cutPos = 0.32; B.cut = 1; B.cutAt = 0.4; B.len = 0.66; C.rot = PASO / 2; }
+  else if (n === 'veredicto' || n === 'aplicado') {
+    trabajo(1);
+    if (fin === 'orden') { A.tint = 1; B.len = 1; B.tint = 1; C.gap = 0; for (let i = 0; i < 7; i++) C['tint' + i] = 1; }
+    if (fin === 'ia') { A.tint = 1; A.dash = 1; B.len = 1; B.fill = 0; B.ring = 1; C.gap = 0; C.dash = 1; for (let i = 0; i < 7; i++) C['tint' + i] = 1; }
+    if (fin === 'tu') { A.stroke = 0; B.len = 1; B.fill = 0; B.ghost = 1; C.thin1 = 1; }
+    if (fin === 'no') { A.tint = 1; A.rot = -9; A.fill = 0.72; B.len = 0.34; B.tint = 1; C.miss0 = 1; for (let i = 1; i < 7; i++) C['tint' + i] = 1; }
+    if (n === 'aplicado' && fin !== 'no') { A.sep = 0; B.touch = 1; }
+  }
+  return { A, B, C };
+}
+
+/* ---------- Dibujo: solo se pinta cuando algo cambia; en reposo, cero fotogramas ---------- */
+const vivas = [];
+let pendiente = false, cuadros = 0;
+function pedir() {
+  if (pendiente) return;
+  pendiente = true;
+  requestAnimationFrame(() => { pendiente = false; cuadros++; for (const v of vivas) v.pintar(P[v.logo]); });
+}
+function nuevaMarca(logo, contenedor, tam, op = {}) {
+  const svg = hacer('svg', { viewBox: '0 0 100 100', focusable: 'false' });
+  if (op.etiqueta) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', op.etiqueta); }
+  else svg.setAttribute('aria-hidden', 'true');
+  if (op.escala) svg.style.setProperty('--e', op.escala);
+  const pintar = CONSTR[logo](svg, tam, !!op.titulos);
+  contenedor.appendChild(svg);
+  if (op.params) pintar(op.params);
+  else { vivas.push({ logo, pintar }); pintar(P[logo]); }
+  return svg;
+}
+
+/* ---------- Movimiento: un catálogo cerrado de curvas ---------- */
+const T = {
+  suave: { duration: 0.6, ease: [0.22, 1, 0.36, 1] },
+  rapido: { duration: 0.24, ease: [0.4, 0, 0.2, 1] },
+  muelle: { type: 'spring', stiffness: 210, damping: 24, mass: 1 },
+  caida: { type: 'spring', stiffness: 420, damping: 30, mass: 1.2 },
+  rodar: { type: 'spring', stiffness: 120, damping: 17, mass: 1 },
+  recorrer: { duration: 1.1, ease: [0.45, 0, 0.25, 1] },
+  golpe: { duration: 0.1, ease: [0.3, 0, 0.7, 1] },
+};
+const enCurso = new Map();
+const sinMovimiento = () => !Mo || reducido.matches || instantaneo;
+function parar(clave) { const r = enCurso.get(clave); if (r) r.parar(); }
+function ir(logo, obj, op = {}) {
+  const prom = [];
+  for (const k of Object.keys(obj)) {
+    const clave = logo + '.' + k;
+    parar(clave);
+    const desde = P[logo][k], hasta = obj[k];
+    if (desde === hasta) continue;
+    if (sinMovimiento()) { P[logo][k] = hasta; continue; }
+    const curva = (op.curvas && op.curvas[k]) || op.curva || T.suave;
+    prom.push(new Promise(res => {
+      let hecho = false, reg = null;
+      const acabar = () => { if (hecho) return; hecho = true; if (enCurso.get(clave) === reg) enCurso.delete(clave); res(); };
+      reg = { parar: () => { try { ctl && ctl.stop(); } catch (e) { /* ya parada */ } acabar(); } };
+      enCurso.set(clave, reg);
+      const ctl = Mo.animate(desde, hasta, Object.assign({}, curva, {
+        delay: op.retraso ? op.retraso(k) : 0,
+        onUpdate: v => { P[logo][k] = v; pedir(); },
+        onComplete: acabar,
+      }));
+      if (ctl && typeof ctl.then === 'function') ctl.then(acabar, acabar);
+    }));
+  }
+  pedir();
+  return Promise.all(prom);
+}
+const todos = (f, op) => Promise.all(['A', 'B', 'C'].map(l => ir(l, f[l], op)));
+function pararTodo() { for (const r of Array.from(enCurso.values())) r.parar(); if (progCtl) { try { progCtl.stop(); } catch (e) { /* */ } progCtl = null; } }
+const giroCercano = () => Math.round(P.C.rot / PASO) * PASO;
+
+let progCtl = null;
+function fijarProgreso(v) {
+  E.prog = v; P.A.fill = v; P.B.len = v;
+  for (let i = 0; i < 7; i++) P.C['lit' + i] = clamp(v * 7 - i);
+  $('#cifra').textContent = pc(v);
+  rotularTodos(ROT.trabajando(v), false);
+  pedir();
+}
+function avanzar(hasta, seg) {
+  ['A.fill', 'B.len'].concat([0, 1, 2, 3, 4, 5, 6].map(i => 'C.lit' + i)).forEach(parar);
+  if (progCtl) { try { progCtl.stop(); } catch (e) { /* */ } }
+  if (sinMovimiento()) { fijarProgreso(hasta); return dormir(instantaneo ? 0 : seg * 400); }
+  return new Promise(res => {
+    let hecho = false; const acabar = () => { if (!hecho) { hecho = true; res(); } };
+    progCtl = Mo.animate(E.prog, hasta, { duration: seg, ease: [0.3, 0, 0.18, 1], onUpdate: fijarProgreso, onComplete: acabar });
+    if (progCtl && typeof progCtl.then === 'function') progCtl.then(acabar, acabar);
+  });
+}
+
+/* ---------- Textos ---------- */
+const ROT = {
+  reposo: { A: 'Quieta: la copia y lo tuyo, juntas', B: 'Quieto: el trazo se para antes del punto', C: 'Quieta: siete trazos, siete cortes' },
+  trabajando: p => ({ A: 'La copia se separa y se llena: ' + pc(p), B: 'El trazo crece: ' + pc(p), C: Math.floor(p * 7 + 1e-6) + ' de 7 rasgos cumplidos' }),
+  necesita: { A: 'La copia toma el color: te necesita', B: 'El punto se enciende: te necesita', C: 'El trazo del Ensayo, en color: te necesita' },
+  relevo: { A: 'Un corte recorre la copia: cambia de IA', B: 'Un corte en el trazo: ahí cambió de IA', C: 'Rueda una séptima parte: cambia de IA' },
+  orden: { A: 'Contorno entero: lo comprobó una orden', B: 'Punto lleno: lo comprobó una orden', C: 'Se cierran los cortes: 7 de 7' },
+  ia: { A: 'Contorno discontinuo: lo revisó otra IA', B: 'Anillo: lo revisó otra IA', C: 'Se cierra en discontinuo: lo revisó otra IA' },
+  tu: { A: 'Sin contorno: lo juzgas tú', B: 'Punto vacío: lo juzgas tú', C: 'La Prueba queda en un hilo: lo juzgas tú' },
+  no: { A: 'La copia no encaja: no pasó', B: 'El trazo se queda corto: no pasó', C: 'Un hueco a la vista: no pasó' },
+  aplicado: { A: 'La copia cae sobre lo tuyo: aplicado', B: 'Tu decisión une el trazo y el punto', C: 'El sello se queda: aplicado' },
+  deshecho: { A: 'Deshacer la vuelve a levantar', B: 'El trazo se suelta del punto', C: 'Los cortes se vuelven a abrir' },
+  descartado: { A: 'La copia se vacía y vuelve', B: 'El trazo vuelve a su sitio', C: 'Los trazos vuelven a su sitio' },
+};
+const VERED = {
+  orden: 'Comprobado por una orden: la suma cuadra con las 38 facturas',
+  ia: 'Revisado por otra IA: Codex leyó la hoja y no vio fallos',
+  tu: 'Nadie lo ha comprobado: lo juzgas tú antes de aplicarlo',
+  no: 'No pasó: faltan 2 facturas en la hoja. No se ha tocado nada tuyo',
+};
+function cambiarTexto(el, txt, suave = true) {
+  if (el.textContent === txt) return;
+  if (!suave || sinMovimiento()) { el.textContent = txt; return; }
+  const fuera = Mo.animate(el, { opacity: [1, 0], transform: ['translateY(0px)', 'translateY(-5px)'] }, { duration: 0.14, ease: [0.4, 0, 1, 1] });
+  Promise.resolve(fuera).then(() => {
+    el.textContent = txt;
+    Mo.animate(el, { opacity: [0, 1], transform: ['translateY(5px)', 'translateY(0px)'] }, { duration: 0.24, ease: [0.2, 0.8, 0.2, 1] });
+  });
+}
+function rotularTodos(r, suave = true) { for (const l of ['A', 'B', 'C']) cambiarTexto($('#rotulo-' + l), r[l], suave); }
+function estado(txt, ia) {
+  cambiarTexto($('#estado'), txt);
+  const chip = $('#ia');
+  if (ia === undefined) return;
+  if (!ia) { chip.hidden = true; return; }
+  chip.hidden = false; cambiarTexto(chip, ia);
+}
+const pasosEl = $$('.paso');
+function pasos(hechos, activo, vivo) {
+  pasosEl.forEach((p, i) => {
+    p.toggleAttribute('data-hecho', i < hechos);
+    p.toggleAttribute('data-activo', i === activo && !vivo);
+    p.toggleAttribute('data-vivo', i === activo && !!vivo);
+  });
+}
+let relojId = null, relojT0 = 0;
+const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function relojEmpezar() { relojParar(); relojT0 = performance.now(); $('#reloj').textContent = '0:00'; relojId = setInterval(() => { $('#reloj').textContent = fmt((performance.now() - relojT0) / 1000); }, 250); }
+function relojParar() { if (relojId) clearInterval(relojId); relojId = null; }
+
+/* ---------- Botones de la tarea ---------- */
+const BOTONES = ['permitir', 'negar', 'aplicar', 'descartar', 'deshacer'];
+function mostrar(lista) { for (const b of BOTONES) $('#b-' + b).hidden = !lista.includes(b); }
+let espera = null;
+function esperar(lista) { mostrar(lista); return new Promise(res => { espera = res; }); }
+for (const b of BOTONES) $('#b-' + b).addEventListener('click', () => { if (espera) { const r = espera; espera = null; mostrar([]); r(b); } });
+const finalElegido = () => ($('input[name="final"]:checked') || {}).value || 'orden';
+
+/* ---------- Las acciones que se ven ---------- */
+function golpe() {
+  if (sinMovimiento()) return Promise.resolve();
+  return Promise.all([
+    ir('A', { pop: 1.05 }, { curva: T.golpe }).then(() => ir('A', { pop: 1 }, { curva: T.muelle })),
+    ir('B', { pop: 1.3 }, { curva: T.golpe }).then(() => ir('B', { pop: 1 }, { curva: T.muelle })),
+    ir('C', { pop: 1.05 }, { curva: T.golpe }).then(() => ir('C', { pop: 1 }, { curva: T.muelle })),
+  ]);
+}
+async function empezarTrabajo() {
+  E.prog = 0;
+  const c = { gap: 1, dash: 0, pop: 1, rot: giroCercano() };
+  for (let i = 0; i < 7; i++) { c['lit' + i] = 0; c['tint' + i] = 0; c['miss' + i] = 0; c['thin' + i] = 0; }
+  P.A.dash = 0; P.C.dash = 0;
+  await Promise.all([
+    ir('A', { sep: 2, fill: 0, tint: 0, stroke: 1, rot: 0, cut: 0, pop: 1 }, { curva: T.muelle, curvas: { fill: T.rapido, tint: T.rapido } }),
+    ir('B', { len: 0, touch: 0, fill: 1, tint: 0, ring: 0, ghost: 0, cut: 0, pop: 1 }, { curva: T.suave }),
+    ir('C', c, { curva: T.suave, retraso: k => (k.startsWith('lit') ? +k.slice(3) * 0.035 : 0) }),
+  ]);
+}
+async function relevo() {
+  const pA = (async () => {
+    P.A.cutPos = 0;
+    await ir('A', { cut: 1 }, { curva: T.rapido });
+    await ir('A', { cutPos: 1 }, { curva: T.recorrer });
+    await ir('A', { cut: 0 }, { curva: T.rapido });
+    P.A.cutPos = 0;
+  })();
+  P.B.cutAt = Math.max(0.06, E.prog - 0.07);
+  const pB = ir('B', { cut: 1 }, { curva: T.muelle });
+  const pC = ir('C', { rot: giroCercano() + PASO }, { curva: T.rodar });
+  await Promise.all([pA, pB, pC]);
+}
+async function veredicto(fin) {
+  const f = fotograma('veredicto', fin);
+  f.B.cut = P.B.cut; f.B.cutAt = P.B.cutAt;
+  f.C.rot = giroCercano();
+  if (fin === 'ia') { P.A.dash = 1; P.C.dash = 1; }
+  delete f.A.dash; delete f.C.dash;
+  await Promise.all([
+    ir('A', f.A, { curva: T.muelle, curvas: { tint: T.suave, stroke: T.suave } }),
+    ir('B', f.B, { curva: T.muelle, curvas: { tint: T.suave, fill: T.suave, ring: T.suave, ghost: T.suave } }),
+    ir('C', f.C, { curva: T.muelle, retraso: k => (k.startsWith('tint') ? +k.slice(4) * 0.05 : 0) }),
+  ]);
+}
+async function aplicar() {
+  await Promise.all([
+    (async () => {
+      await ir('A', { sep: 0 }, { curva: T.caida });
+      await ir('A', { pop: 1.035 }, { curva: T.golpe });
+      await ir('A', { pop: 1 }, { curva: T.muelle });
+    })(),
+    (async () => {
+      await ir('B', { touch: 1 }, { curva: T.muelle });
+      await ir('B', { pop: 1.15 }, { curva: T.golpe });
+      await ir('B', { pop: 1 }, { curva: T.muelle });
+    })(),
+    (async () => {
+      await ir('C', { pop: 1.04 }, { curva: T.golpe });
+      await ir('C', { pop: 1 }, { curva: T.muelle });
+    })(),
+  ]);
+}
+async function volver(vaciar) {
+  const c = base('C'); c.rot = giroCercano();
+  if (vaciar) await ir('A', { fill: 0 }, { curva: T.suave });
+  await Promise.all([
+    ir('A', { sep: 1, tint: 0, rot: 0, fill: 0, stroke: 1, cut: 0, pop: 1 }, { curva: T.muelle, curvas: { tint: T.suave, fill: T.suave, stroke: T.suave } }),
+    ir('B', base('B'), { curva: T.muelle, curvas: { tint: T.suave, ring: T.suave, ghost: T.suave, fill: T.suave, cut: T.rapido } }),
+    ir('C', c, { curva: T.suave }),
+  ]);
+  P.A.dash = 0; P.C.dash = 0; P.C.rot = 0; E.prog = 0; pedir();
+}
+
+/* ---------- La tarea entera ---------- */
+let turno = 0;
+async function reproducir() {
+  const t = ++turno, sigue = () => t === turno;
+  pararTodo(); if (espera) { const r = espera; espera = null; r(null); }
+  instantaneo = false; marcarChip(null);
+  const fin = finalElegido();
+  mostrar([]); relojEmpezar();
+  $('#b-reproducir').textContent = 'Reproducir otra vez';
+  $('#cifra').textContent = '0 %';
+  pasos(0, 0); estado('Prepara una copia de tu carpeta', 'Claude');
+  await empezarTrabajo(); if (!sigue()) return;
+  pasos(1, 1); estado('Lee las 38 facturas');
+  await avanzar(0.16, 1.0); if (!sigue()) return;
+  pasos(2, 2); estado('Rellena la hoja: 14 de 38');
+  await avanzar(0.33, 1.1); if (!sigue()) return;
+  estado('Rellena la hoja: 17 de 38');
+  await avanzar(0.44, 0.7); if (!sigue()) return;
+
+  pasos(3, 3, true);
+  estado('Te necesita: Claude quiere leer tu carpeta Descargas, donde hay 3 facturas más');
+  rotularTodos(ROT.necesita);
+  await Promise.all([ir('A', { tint: 1 }, { curva: T.suave }), ir('B', { tint: 1 }, { curva: T.suave }), ir('C', { tint2: 1 }, { curva: T.suave }), golpe()]);
+  if (!sigue()) return;
+  const r = await esperar(['permitir', 'negar']); if (!sigue() || !r) return;
+  await Promise.all([ir('A', { tint: 0 }), ir('B', { tint: 0 }), ir('C', { tint2: 0 })]);
+  pasos(4, 3);
+  estado(r === 'permitir' ? 'Permitido una vez. Lee 3 facturas más en Descargas' : 'Sin Descargas: sigue con lo que tiene');
+  await avanzar(0.58, 1.0); if (!sigue()) return;
+
+  pasos(4, 4);
+  estado('Claude llegó a su límite. Sigue Gemini con el mismo trabajo', 'Gemini');
+  rotularTodos(ROT.relevo);
+  await relevo(); if (!sigue()) return;
+  await dormir(250); if (!sigue()) return;
+
+  pasos(5, 5); estado('Rellena la hoja: 38 de 38');
+  await avanzar(0.84, 1.2); if (!sigue()) return;
+  estado('Suma el total');
+  await avanzar(1, 0.8); if (!sigue()) return;
+
+  pasos(6, 6);
+  estado(fin === 'tu' ? 'Nadie lo comprueba solo: falta tu mirada' : fin === 'ia' ? 'Codex, otra IA, revisa la hoja' : 'Una orden suma las 38 facturas y lo compara');
+  await dormir(1000); if (!sigue()) return;
+  relojParar();
+  pasos(7, -1);
+  estado(VERED[fin]);
+  rotularTodos(ROT[fin]);
+  await veredicto(fin); if (!sigue()) return;
+
+  const r2 = await esperar(fin === 'no' ? ['descartar'] : ['aplicar', 'descartar']); if (!sigue() || !r2) return;
+  if (r2 === 'descartar') {
+    estado('Descartado. No se ha tocado nada tuyo', '');
+    rotularTodos(ROT.descartado);
+    await volver(true); if (!sigue()) return;
+    pasos(0, -1); $('#cifra').textContent = '0 %';
+    await dormir(900); if (sigue()) { rotularTodos(ROT.reposo); estado('Esme está quieta. No hay nada en marcha.'); }
+    return;
+  }
+  estado('Aplicado a tu carpeta. Hecho en ' + $('#reloj').textContent + ' · 1 hoja nueva');
+  rotularTodos(ROT.aplicado);
+  await aplicar(); if (!sigue()) return;
+  const r3 = await esperar(['deshacer']); if (!sigue() || !r3) return;
+  estado('Deshecho. Tu carpeta está como antes', '');
+  rotularTodos(ROT.deshecho);
+  await volver(false); if (!sigue()) return;
+  pasos(0, -1); $('#cifra').textContent = '0 %';
+  await dormir(900); if (sigue()) { rotularTodos(ROT.reposo); estado('Esme está quieta. No hay nada en marcha.'); }
+}
+
+/* ---------- Estados sueltos ---------- */
+const TXT = {
+  reposo: ['Esme está quieta. No hay nada en marcha.', ''],
+  trabajando: ['Rellena la hoja: 23 de 38', 'Claude'],
+  necesita: ['Te necesita: Claude quiere leer tu carpeta Descargas', 'Claude'],
+  relevo: ['Claude llegó a su límite. Sigue Gemini con el mismo trabajo', 'Gemini'],
+  aplicado: ['Aplicado a tu carpeta. Hecho en 0:14 · 1 hoja nueva', 'Gemini'],
+};
+let visible = 'reposo';
+function marcarChip(n) { $$('#chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.estado === n))); }
+function textosDe(n, fin) {
+  if (n === 'veredicto') return { est: [VERED[fin], 'Gemini'], rot: ROT[fin] };
+  if (n === 'aplicado' && fin === 'no') return { est: [VERED.no, 'Gemini'], rot: ROT.no };
+  const r = n === 'trabajando' ? ROT.trabajando(0.6) : ROT[n];
+  return { est: TXT[n], rot: r };
+}
+function pintarTexto(n, fin) {
+  const tx = textosDe(n, fin);
+  estado(tx.est[0], tx.est[1]); rotularTodos(tx.rot);
+  const prog = { reposo: 0, trabajando: 0.6, necesita: 0.44, relevo: 0.6 }[n];
+  $('#cifra').textContent = pc(prog === undefined ? 1 : prog);
+  const h = { reposo: [0, -1], trabajando: [2, 2], necesita: [3, 3, true], relevo: [4, 4], veredicto: [7, -1], aplicado: [7, -1] }[n];
+  pasos(h[0], h[1], h[2]);
+}
+async function irAEstado(n, op = {}) {
+  const t = ++turno;
+  pararTodo(); if (espera) { const r = espera; espera = null; r(null); }
+  relojParar(); mostrar([]); marcarChip(n); visible = n;
+  const fin = finalElegido();
+  instantaneo = !!op.ya;
+  pintarTexto(n, fin);
+  if (n === 'relevo' && !op.ya) {
+    const f = fotograma('trabajando'); f.C.rot = giroCercano(); f.A.cut = 0; f.B.cut = 0;
+    E.prog = 0.6;
+    await todos(f, { curva: T.muelle }); if (t !== turno) return;
+    await relevo();
+  } else {
+    const f = fotograma(n, fin);
+    E.prog = { reposo: 0, trabajando: 0.6, necesita: 0.44, relevo: 0.6 }[n] ?? 1;
+    if (!op.ya) f.C.rot = giroCercano() + (n === 'relevo' ? PASO / 2 : 0);
+    if (f.A.dash) P.A.dash = 1; if (f.C.dash) P.C.dash = 1;
+    await todos(f, { curva: T.muelle, curvas: { tint: T.suave, stroke: T.suave, ring: T.suave, ghost: T.suave, fill: T.suave } });
+    if (t !== turno) return;
+    if (n === 'reposo') { P.C.rot = 0; P.A.dash = 0; P.C.dash = 0; pedir(); }
+  }
+  instantaneo = false;
+}
+$('#b-reproducir').addEventListener('click', reproducir);
+$$('#chips button').forEach(b => b.addEventListener('click', () => irAEstado(b.dataset.estado)));
+$$('input[name="final"]').forEach(i => i.addEventListener('change', () => { if (visible === 'veredicto' || visible === 'aplicado') irAEstado(visible); }));
+
+/* ---------- Montaje ---------- */
+const LOGOS = ['A', 'B', 'C'];
+const NOMBRES = { A: 'El paso a lo real', B: 'El borde', C: 'Siete' };
+for (const l of LOGOS) nuevaMarca(l, $('#grande-' + l), 'xl', { etiqueta: 'Marca ' + l + ': ' + NOMBRES[l], titulos: l === 'C' });
+rotularTodos(ROT.reposo, false);
+
+const APPS = [
+  ['Correo', 'mail', '#2F7BF5'], ['Navegador', 'globe', '#0E9F9A'], ['Fotos', 'image', '#F2A007'], ['Música', 'music', '#F2385A'],
+  ['Mensajes', 'message-circle', '#2DBE5A'], ['Calendario', 'calendar', '#E5483B'], ['Mapas', 'map', '#3BAA62'], ['Notas', 'notebook-pen', '#E8B500'],
+  ['Terminal', 'terminal', '#26282D'], ['Ajustes', 'settings', '#7F838C'], ['Cámara', 'camera', '#5B57D9'], ['Archivos', 'folder', '#1A86F0'],
+  ['Tiempo', 'cloud-sun', '#38A8E0'], ['Reloj', 'clock', '#1E1F23'], ['Calculadora', 'calculator', '#F08A0C'], ['Editor de código', 'code', '#2C5BD8'],
+  ['Vídeo', 'video', '#E8334F'], ['Tienda', 'shopping-bag', '#1F6FE0'], ['Contactos', 'users', '#9A7B55'],
+];
+function appGenerica(i) {
+  const [nombre, icono, color] = APPS[i];
+  const d = document.createElement('span');
+  d.className = 'app'; d.style.setProperty('--c', color); d.title = nombre;
+  d.innerHTML = `<i data-lucide="${icono}"></i>`;
+  return d;
+}
+function baldosaEsme(l, tam, vivo) {
+  const d = document.createElement('span');
+  d.className = 'app esme'; d.title = 'Esme (' + l + ')';
+  nuevaMarca(l, d, tam, vivo ? { escala: (ESCALA[l] * 100) + '%' } : { escala: (ESCALA[l] * 100) + '%', params: base(l) });
+  return d;
+}
+
+/* Donde vive */
+const vive = $('#vive');
+for (const l of LOGOS) {
+  const f = document.createElement('article');
+  f.className = 'ficha';
+  f.innerHTML = `<div class="ficha-cab"><span class="letra">${l}</span><span class="nombre">${NOMBRES[l]}</span></div>
+    <div class="bloque"><span class="etiqueta">En la barra de apps</span><div class="escritorio"><div class="dock"></div></div></div>
+    <div class="bloque"><span class="etiqueta">En la barra de arriba, a 16 px</span><div class="escritorio" style="padding:10px"><div class="bandeja"><span class="menus"><span>Archivo</span><span>Edición</span><span>Ver</span></span><span class="dcha"><span class="m m16 viva-16"></span><i data-lucide="wifi"></i><i data-lucide="battery-medium"></i><span class="hora">18:42</span></span></div></div></div>
+    <div class="bloque"><span class="etiqueta">A 32 px y a 16 px, en claro y en oscuro</span><div class="muestras">
+      <div class="muestra"><div class="suelo claro"><span class="m m32" data-t="m"></span></div><span class="etiqueta">32 claro</span></div>
+      <div class="muestra"><div class="suelo oscuro"><span class="m m32" data-t="m"></span></div><span class="etiqueta">32 oscuro</span></div>
+      <div class="muestra"><div class="suelo claro"><span class="m m16" data-t="s"></span></div><span class="etiqueta">16 claro</span></div>
+      <div class="muestra"><div class="suelo oscuro"><span class="m m16" data-t="s"></span></div><span class="etiqueta">16 oscuro</span></div>
+    </div></div>
+    <div class="bloque"><span class="etiqueta">16 px, píxel a píxel (quieta)</span><div class="pixeles"><canvas width="16" height="16" data-suelo="claro" aria-label="Marca ${l} a 16 píxeles sobre claro"></canvas><canvas width="16" height="16" data-suelo="oscuro" aria-label="Marca ${l} a 16 píxeles sobre oscuro"></canvas></div></div>`;
+  vive.appendChild(f);
+  const dock = $('.dock', f);
+  const orden = [11, 1, 0, 'E', 2, 3];
+  for (const o of orden) {
+    const h = document.createElement('span'); h.className = 'dock-hueco';
+    h.appendChild(o === 'E' ? baldosaEsme(l, 'm', true) : appGenerica(o));
+    const punto = document.createElement('span'); punto.className = 'dock-punto';
+    if (o === 'E' || o === 11) punto.setAttribute('data-abierta', '');
+    h.appendChild(punto); dock.appendChild(h);
+  }
+  nuevaMarca(l, $('.viva-16', f), 's');
+  $$('.muestras .m', f).forEach(m => nuevaMarca(l, m, m.dataset.t));
+  $$('canvas', f).forEach(c => pixelar(c, l));
+}
+
+/* Estados quietos */
+const FILAS = [
+  ['reposo', 'orden', 'Reposo', 'Nada se mueve.'],
+  ['trabajando', 'orden', 'Trabajando', 'Con su progreso real: 60 %.'],
+  ['necesita', 'orden', 'Te necesita', 'El primer momento con color.'],
+  ['relevo', 'orden', 'Relevo', 'Cambia de IA a mitad.'],
+  ['veredicto', 'orden', 'Veredicto: lo comprobó una orden', 'El sello más fuerte.'],
+  ['veredicto', 'ia', 'Veredicto: lo revisó otra IA', 'Lo miró quien no lo hizo.'],
+  ['veredicto', 'tu', 'Veredicto: lo juzgas tú', 'Nadie lo ha comprobado.'],
+  ['veredicto', 'no', 'Veredicto: no pasó', 'Nunca se esconde.'],
+  ['aplicado', 'orden', 'Aplicado', 'Esme te da el resultado.'],
+];
+const q = $('#quietos');
+q.insertAdjacentHTML('beforeend', `<div class="q-fila q-cab"><div class="q-vacio"></div>${LOGOS.map(l => `<div class="q-celda">${l}</div>`).join('')}</div>`);
+for (const [n, fin, nombre, nota] of FILAS) {
+  const fila = document.createElement('div'); fila.className = 'q-fila';
+  fila.innerHTML = `<div class="q-nombre"><b>${nombre}</b><span>${nota}</span></div>` + LOGOS.map(() => '<div class="q-celda"><span class="m"></span></div>').join('');
+  q.appendChild(fila);
+  const f = fotograma(n, fin);
+  $$('.m', fila).forEach((m, i) => nuevaMarca(LOGOS[i], m, 'xl', { params: f[LOGOS[i]], etiqueta: 'Marca ' + LOGOS[i] + ': ' + nombre }));
+}
+
+/* La cuadrícula de 20 apps */
+const busca = $('#busca');
+for (const l of LOGOS) {
+  const caja = document.createElement('div'); caja.className = 'prueba';
+  caja.innerHTML = `<div class="ficha-cab"><span class="letra" style="font-size:24px">${l}</span><span class="nombre">${NOMBRES[l]}</span></div>
+    <div class="rejilla-caja"><div class="rejilla" role="group" aria-label="20 apps a 16 píxeles"></div></div>
+    <div class="prueba-pie"><button class="boton principal" type="button" data-accion="prueba">Ponme a prueba</button><button class="boton" type="button" data-accion="ensenar" aria-pressed="false">Enséñamela</button></div>
+    <p class="resultado" aria-live="polite">Esme está escondida entre 19 apps.</p>`;
+  busca.appendChild(caja);
+  const rej = $('.rejilla', caja), res = $('.resultado', caja);
+  const celdas = [];
+  for (let i = 0; i < 19; i++) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', APPS[i][0]); b.dataset.nombre = APPS[i][0]; b.appendChild(appGenerica(i)); celdas.push(b); }
+  const be = document.createElement('button'); be.type = 'button'; be.setAttribute('aria-label', 'Esme'); be.dataset.esme = '1';
+  const ba = baldosaEsme(l, 's', false); ba.style.setProperty('--e', Math.round(ESCALA[l] * 16) + 'px'); be.appendChild(ba);
+  celdas.push(be);
+  let t0 = 0;
+  const colocar = sitio => { const otras = celdas.slice(0, 19).sort(() => Math.random() - 0.5); otras.splice(sitio, 0, be); rej.replaceChildren(...otras); };
+  colocar({ A: 7, B: 13, C: 16 }[l]);
+  rej.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (!t0) return;
+    if (b.dataset.esme) { const dt = (performance.now() - t0) / 1000; t0 = 0; res.textContent = 'La encontraste en ' + dt.toFixed(1).replace('.', ',') + ' s' + (dt < 2 ? ': por debajo de 2 s.' : ': más de 2 s.'); }
+    else res.textContent = 'Esa es ' + b.dataset.nombre + '. Sigue buscando.';
+  });
+  $('[data-accion="prueba"]', caja).addEventListener('click', () => {
+    be.removeAttribute('data-senalada'); $('[data-accion="ensenar"]', caja).setAttribute('aria-pressed', 'false');
+    colocar(Math.floor(Math.random() * 20)); t0 = performance.now(); res.textContent = 'Busca la de Esme y tócala.';
+  });
+  $('[data-accion="ensenar"]', caja).addEventListener('click', ev => {
+    const on = !be.hasAttribute('data-senalada'); be.toggleAttribute('data-senalada', on); ev.currentTarget.setAttribute('aria-pressed', String(on));
+  });
+}
+
+/* Firmas en llano */
+$$('[data-firma]').forEach(m => nuevaMarca(m.dataset.firma, m, 'xl', { params: base(m.dataset.firma) }));
+
+if (window.lucide && typeof window.lucide.createIcons === 'function') {
+  try { window.lucide.createIcons({ attrs: { 'stroke-width': 2.2, 'aria-hidden': 'true' } }); } catch (e) { /* sin iconos de muestra */ }
+}
+
+/* ---------- Píxel a píxel y marcas sueltas (para exportar) ---------- */
+function svgSuelto(logo, op = {}) {
+  const px = op.px || 1024, tam = op.tam || 'xl';
+  const svg = hacer('svg', { viewBox: '0 0 100 100', width: px, height: px });
+  svg.setAttribute('style', `--marca:${op.marca || '#111215'};--vivo-m:${op.vivo || '#D63C15'}`);
+  if (op.fondo) hacer('rect', { width: 100, height: 100, fill: op.fondo }, svg);
+  let padre = svg;
+  if (op.baldosa) {
+    hacer('rect', { x: 9.77, y: 9.77, width: 80.47, height: 80.47, rx: 18.1, fill: op.baldosa }, svg);
+    padre = hacer('g', { transform: `translate(50 50) scale(${n2(ESCALA[logo] * 0.8047 * 0.92)}) translate(-50 -50)` }, svg);
+  }
+  CONSTR[logo](padre, tam, false)(op.params || base(logo));
+  return new XMLSerializer().serializeToString(svg);
+}
+function pixelar(canvas, logo) {
+  const [fondo, marca, vivo] = COLORES[canvas.dataset.suelo];
+  const img = new Image();
+  img.onload = () => { const cx = canvas.getContext('2d'); cx.clearRect(0, 0, 16, 16); cx.drawImage(img, 0, 0, 16, 16); };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgSuelto(logo, { px: 16, tam: 's', marca, vivo, fondo }));
+}
+
+window.esmeMarcas = {
+  poner: (n, op = {}) => { if (op.fin) { const r = $('#f-' + op.fin); if (r) r.checked = true; } return irAEstado(n, { ya: op.ya !== false }); },
+  reproducir, svgSuelto, fotograma,
+  cuadros: () => cuadros,
+  moviendose: () => enCurso.size,
+};
+})();
+</script>

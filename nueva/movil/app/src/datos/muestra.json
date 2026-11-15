@@ -1,0 +1,965 @@
+{
+ "grabadoEn": 1794783178692,
+ "tareas": [
+  {
+   "id": "49a8e2a5",
+   "etiqueta": "comprobada",
+   "haceMs": 720000,
+   "resumen": {
+    "id": "49a8e2a5",
+    "en": 1794783177838,
+    "origen": "/home/ana/proyectos/mi-web",
+    "entradas": 9,
+    "primera": "Anota en NOTA-ESME.md lo que se hizo hoy en la web",
+    "estado": "terminada",
+    "copiaPendiente": true,
+    "seq": 13
+   },
+   "eventos": [
+    {
+     "sesion": "49a8e2a5",
+     "seq": 1,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "49a8e2a5",
+      "en": 1794783177872,
+      "estado": "creando"
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 2,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "49a8e2a5",
+      "en": 1794783177872,
+      "estado": "en-marcha",
+      "turno": 1,
+      "modelo": "falso:nota"
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 3,
+     "evento": {
+      "tipo": "turno.inicio",
+      "tarea": "Anota en NOTA-ESME.md lo que se hizo hoy en la web",
+      "modelo": "falso-1",
+      "n": 1,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177874
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 4,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Voy a escribir NOTA-ESME.md.",
+      "n": 2,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177874
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 5,
+     "evento": {
+      "tipo": "herramienta.llamada",
+      "idLlamada": "n1",
+      "herramienta": "escribir",
+      "parametros": {
+       "path": "NOTA-ESME.md",
+       "content": "Tarea: Anota en NOTA-ESME.md lo que se hizo hoy en la web\n"
+      },
+      "n": 3,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177874
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 6,
+     "evento": {
+      "tipo": "permiso.decision",
+      "idLlamada": "n1",
+      "herramienta": "escribir",
+      "decision": {
+       "accion": "permitir",
+       "perfil": "escritura-en-copia",
+       "motivo": "escritura dentro de la copia"
+      },
+      "resueltoPor": "politica",
+      "n": 4,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177883
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 7,
+     "evento": {
+      "tipo": "herramienta.resultado",
+      "idLlamada": "n1",
+      "ok": true,
+      "salida": "Successfully wrote to NOTA-ESME.md",
+      "n": 5,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177885
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 8,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Listo (modelo falso): escribí NOTA-ESME.md.",
+      "n": 6,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177885
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 9,
+     "evento": {
+      "tipo": "coste.turno",
+      "coste": {
+       "moneda": "USD",
+       "total": 0.000181
+      },
+      "uso": {
+       "entrada": 126,
+       "salida": 55,
+       "cacheLeida": 0,
+       "cacheEscrita": 0
+      },
+      "llamadasAlModelo": 2,
+      "n": 7,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177885
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 10,
+     "evento": {
+      "tipo": "sesion.punto",
+      "punto": "e8",
+      "etiqueta": "fin-turno-1",
+      "n": 8,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177885
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 11,
+     "evento": {
+      "tipo": "recibo",
+      "recibo": {
+       "tarea": "Anota en NOTA-ESME.md lo que se hizo hoy en la web",
+       "resultado": "completado",
+       "textoFinal": "Listo (modelo falso): escribí NOTA-ESME.md.",
+       "herramientasUsadas": [
+        "escribir"
+       ],
+       "denegaciones": 0,
+       "llamadasAlModelo": 2,
+       "coste": {
+        "moneda": "USD",
+        "total": 0.000181
+       },
+       "uso": {
+        "entrada": 126,
+        "salida": 55,
+        "cacheLeida": 0,
+        "cacheEscrita": 0
+       }
+      },
+      "n": 9,
+      "sesion": "49a8e2a5",
+      "turno": 1,
+      "en": 1794783177885
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 12,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "49a8e2a5",
+      "en": 1794783177886,
+      "estado": "terminada"
+     }
+    },
+    {
+     "sesion": "49a8e2a5",
+     "seq": 13,
+     "evento": {
+      "tipo": "verificacion.recibo",
+      "sesion": "49a8e2a5",
+      "en": 1794783177933,
+      "recibo": {
+       "veredicto": "comprobado",
+       "resumen": "comprobado: pasaron las 1 comprobaciones (verificar (.esme/verificar))",
+       "comprobaciones": [
+        {
+         "id": "esme-verificar",
+         "nombre": "verificar (.esme/verificar)",
+         "orden": "sh ./.esme/verificar",
+         "origen": ".esme/verificar",
+         "estado": "paso",
+         "paso": true,
+         "codigo": 0,
+         "ms": 13,
+         "salida": ""
+        }
+       ],
+       "avisos": [],
+       "ignoradas": [],
+       "dependencias": {
+        "montadas": [],
+        "omitidas": []
+       },
+       "origenPlan": "esme-verificar",
+       "en": 1794783177887
+      }
+     }
+    }
+   ],
+   "diferencia": {
+    "archivos": [
+     {
+      "ruta": "NOTA-ESME.md",
+      "tipo": "anadido"
+     }
+    ],
+    "parche": "diff --git a/NOTA-ESME.md b/NOTA-ESME.md\nnew file mode 100644\nindex 0000000..8544fde\n--- /dev/null\n+++ b/NOTA-ESME.md\n@@ -0,0 +1 @@\n+Tarea: Anota en NOTA-ESME.md lo que se hizo hoy en la web\n",
+    "truncado": false
+   },
+   "avisos": []
+  },
+  {
+   "id": "f6a49d3b",
+   "etiqueta": "no-paso",
+   "haceMs": 4200000,
+   "resumen": {
+    "id": "f6a49d3b",
+    "en": 1794783177940,
+    "origen": "/home/ana/proyectos/tienda",
+    "entradas": 9,
+    "primera": "Apunta los pedidos de hoy en una nota",
+    "estado": "terminada",
+    "copiaPendiente": true,
+    "seq": 13
+   },
+   "eventos": [
+    {
+     "sesion": "f6a49d3b",
+     "seq": 1,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "f6a49d3b",
+      "en": 1794783177963,
+      "estado": "creando"
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 2,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "f6a49d3b",
+      "en": 1794783177963,
+      "estado": "en-marcha",
+      "turno": 1,
+      "modelo": "falso:nota"
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 3,
+     "evento": {
+      "tipo": "turno.inicio",
+      "tarea": "Apunta los pedidos de hoy en una nota",
+      "modelo": "falso-1",
+      "n": 1,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177963
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 4,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Voy a escribir NOTA-ESME.md.",
+      "n": 2,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177964
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 5,
+     "evento": {
+      "tipo": "herramienta.llamada",
+      "idLlamada": "n1",
+      "herramienta": "escribir",
+      "parametros": {
+       "path": "NOTA-ESME.md",
+       "content": "Tarea: Apunta los pedidos de hoy en una nota\n"
+      },
+      "n": 3,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177964
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 6,
+     "evento": {
+      "tipo": "permiso.decision",
+      "idLlamada": "n1",
+      "herramienta": "escribir",
+      "decision": {
+       "accion": "permitir",
+       "perfil": "escritura-en-copia",
+       "motivo": "escritura dentro de la copia"
+      },
+      "resueltoPor": "politica",
+      "n": 4,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177970
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 7,
+     "evento": {
+      "tipo": "herramienta.resultado",
+      "idLlamada": "n1",
+      "ok": true,
+      "salida": "Successfully wrote to NOTA-ESME.md",
+      "n": 5,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177971
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 8,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Listo (modelo falso): escribí NOTA-ESME.md.",
+      "n": 6,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177971
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 9,
+     "evento": {
+      "tipo": "coste.turno",
+      "coste": {
+       "moneda": "USD",
+       "total": 0.000167
+      },
+      "uso": {
+       "entrada": 116,
+       "salida": 51,
+       "cacheLeida": 0,
+       "cacheEscrita": 0
+      },
+      "llamadasAlModelo": 2,
+      "n": 7,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177971
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 10,
+     "evento": {
+      "tipo": "sesion.punto",
+      "punto": "e8",
+      "etiqueta": "fin-turno-2",
+      "n": 8,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177971
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 11,
+     "evento": {
+      "tipo": "recibo",
+      "recibo": {
+       "tarea": "Apunta los pedidos de hoy en una nota",
+       "resultado": "completado",
+       "textoFinal": "Listo (modelo falso): escribí NOTA-ESME.md.",
+       "herramientasUsadas": [
+        "escribir"
+       ],
+       "denegaciones": 0,
+       "llamadasAlModelo": 2,
+       "coste": {
+        "moneda": "USD",
+        "total": 0.000167
+       },
+       "uso": {
+        "entrada": 116,
+        "salida": 51,
+        "cacheLeida": 0,
+        "cacheEscrita": 0
+       }
+      },
+      "n": 9,
+      "sesion": "f6a49d3b",
+      "turno": 2,
+      "en": 1794783177971
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 12,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "f6a49d3b",
+      "en": 1794783177972,
+      "estado": "terminada"
+     }
+    },
+    {
+     "sesion": "f6a49d3b",
+     "seq": 13,
+     "evento": {
+      "tipo": "verificacion.recibo",
+      "sesion": "f6a49d3b",
+      "en": 1794783178001,
+      "recibo": {
+       "veredicto": "no-paso",
+       "resumen": "no pasó: verificar (.esme/verificar) (0 de 1 pasaron)",
+       "comprobaciones": [
+        {
+         "id": "esme-verificar",
+         "nombre": "verificar (.esme/verificar)",
+         "orden": "sh ./.esme/verificar",
+         "origen": ".esme/verificar",
+         "estado": "fallo",
+         "paso": false,
+         "codigo": 1,
+         "ms": 14,
+         "salida": ""
+        }
+       ],
+       "avisos": [],
+       "ignoradas": [],
+       "dependencias": {
+        "montadas": [],
+        "omitidas": []
+       },
+       "origenPlan": "esme-verificar",
+       "en": 1794783177972
+      }
+     }
+    }
+   ],
+   "diferencia": {
+    "archivos": [
+     {
+      "ruta": "NOTA-ESME.md",
+      "tipo": "anadido"
+     }
+    ],
+    "parche": "diff --git a/NOTA-ESME.md b/NOTA-ESME.md\nnew file mode 100644\nindex 0000000..682035e\n--- /dev/null\n+++ b/NOTA-ESME.md\n@@ -0,0 +1 @@\n+Tarea: Apunta los pedidos de hoy en una nota\n",
+    "truncado": false
+   },
+   "avisos": []
+  },
+  {
+   "id": "3f35b7cc",
+   "etiqueta": "sin-comprobar",
+   "haceMs": 10800000,
+   "resumen": {
+    "id": "3f35b7cc",
+    "en": 1794783178029,
+    "origen": "/home/ana/proyectos/notas",
+    "entradas": 9,
+    "primera": "Escribe una nota con los pendientes de la semana",
+    "estado": "terminada",
+    "copiaPendiente": true,
+    "seq": 13
+   },
+   "eventos": [
+    {
+     "sesion": "3f35b7cc",
+     "seq": 1,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "3f35b7cc",
+      "en": 1794783178061,
+      "estado": "creando"
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 2,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "3f35b7cc",
+      "en": 1794783178062,
+      "estado": "en-marcha",
+      "turno": 1,
+      "modelo": "falso:nota"
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 3,
+     "evento": {
+      "tipo": "turno.inicio",
+      "tarea": "Escribe una nota con los pendientes de la semana",
+      "modelo": "falso-1",
+      "n": 1,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178062
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 4,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Voy a escribir NOTA-ESME.md.",
+      "n": 2,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178063
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 5,
+     "evento": {
+      "tipo": "herramienta.llamada",
+      "idLlamada": "n1",
+      "herramienta": "escribir",
+      "parametros": {
+       "path": "NOTA-ESME.md",
+       "content": "Tarea: Escribe una nota con los pendientes de la semana\n"
+      },
+      "n": 3,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178063
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 6,
+     "evento": {
+      "tipo": "permiso.decision",
+      "idLlamada": "n1",
+      "herramienta": "escribir",
+      "decision": {
+       "accion": "permitir",
+       "perfil": "escritura-en-copia",
+       "motivo": "escritura dentro de la copia"
+      },
+      "resueltoPor": "politica",
+      "n": 4,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178068
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 7,
+     "evento": {
+      "tipo": "herramienta.resultado",
+      "idLlamada": "n1",
+      "ok": true,
+      "salida": "Successfully wrote to NOTA-ESME.md",
+      "n": 5,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178068
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 8,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Listo (modelo falso): escribí NOTA-ESME.md.",
+      "n": 6,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178068
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 9,
+     "evento": {
+      "tipo": "coste.turno",
+      "coste": {
+       "moneda": "USD",
+       "total": 0.000177
+      },
+      "uso": {
+       "entrada": 123,
+       "salida": 54,
+       "cacheLeida": 0,
+       "cacheEscrita": 0
+      },
+      "llamadasAlModelo": 2,
+      "n": 7,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178068
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 10,
+     "evento": {
+      "tipo": "sesion.punto",
+      "punto": "e8",
+      "etiqueta": "fin-turno-3",
+      "n": 8,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178068
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 11,
+     "evento": {
+      "tipo": "recibo",
+      "recibo": {
+       "tarea": "Escribe una nota con los pendientes de la semana",
+       "resultado": "completado",
+       "textoFinal": "Listo (modelo falso): escribí NOTA-ESME.md.",
+       "herramientasUsadas": [
+        "escribir"
+       ],
+       "denegaciones": 0,
+       "llamadasAlModelo": 2,
+       "coste": {
+        "moneda": "USD",
+        "total": 0.000177
+       },
+       "uso": {
+        "entrada": 123,
+        "salida": 54,
+        "cacheLeida": 0,
+        "cacheEscrita": 0
+       }
+      },
+      "n": 9,
+      "sesion": "3f35b7cc",
+      "turno": 3,
+      "en": 1794783178068
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 12,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "3f35b7cc",
+      "en": 1794783178069,
+      "estado": "terminada"
+     }
+    },
+    {
+     "sesion": "3f35b7cc",
+     "seq": 13,
+     "evento": {
+      "tipo": "verificacion.recibo",
+      "sesion": "3f35b7cc",
+      "en": 1794783178078,
+      "recibo": {
+       "veredicto": "sin-comprobar",
+       "resumen": "sin comprobar: no se detectó nada que comprobar en la carpeta (ni scripts, ni pytest, ni Cargo, ni go.mod, ni Makefile, ni .esme/verificar)",
+       "comprobaciones": [],
+       "avisos": [],
+       "ignoradas": [],
+       "dependencias": {
+        "montadas": [],
+        "omitidas": []
+       },
+       "origenPlan": "ninguno",
+       "en": 1794783178069
+      }
+     }
+    }
+   ],
+   "diferencia": {
+    "archivos": [
+     {
+      "ruta": "NOTA-ESME.md",
+      "tipo": "anadido"
+     }
+    ],
+    "parche": "diff --git a/NOTA-ESME.md b/NOTA-ESME.md\nnew file mode 100644\nindex 0000000..fdf8c41\n--- /dev/null\n+++ b/NOTA-ESME.md\n@@ -0,0 +1 @@\n+Tarea: Escribe una nota con los pendientes de la semana\n",
+    "truncado": false
+   },
+   "avisos": []
+  },
+  {
+   "id": "3dc8f0f9",
+   "etiqueta": "esperando",
+   "haceMs": 120000,
+   "resumen": {
+    "id": "3dc8f0f9",
+    "en": 1794783178098,
+    "origen": "/home/ana/proyectos/notas",
+    "entradas": 4,
+    "primera": "Prueba un script que escribe fuera de la copia",
+    "estado": "en-marcha",
+    "copiaPendiente": true,
+    "seq": 7
+   },
+   "eventos": [
+    {
+     "sesion": "3dc8f0f9",
+     "seq": 1,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "3dc8f0f9",
+      "en": 1794783178126,
+      "estado": "creando"
+     }
+    },
+    {
+     "sesion": "3dc8f0f9",
+     "seq": 2,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "3dc8f0f9",
+      "en": 1794783178127,
+      "estado": "en-marcha",
+      "turno": 1,
+      "modelo": "falso:fuera"
+     }
+    },
+    {
+     "sesion": "3dc8f0f9",
+     "seq": 3,
+     "evento": {
+      "tipo": "turno.inicio",
+      "tarea": "Prueba un script que escribe fuera de la copia",
+      "modelo": "falso-1",
+      "n": 1,
+      "sesion": "3dc8f0f9",
+      "turno": 4,
+      "en": 1794783178127
+     }
+    },
+    {
+     "sesion": "3dc8f0f9",
+     "seq": 4,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Voy a escribir fuera de la copia.",
+      "n": 2,
+      "sesion": "3dc8f0f9",
+      "turno": 4,
+      "en": 1794783178128
+     }
+    },
+    {
+     "sesion": "3dc8f0f9",
+     "seq": 5,
+     "evento": {
+      "tipo": "herramienta.llamada",
+      "idLlamada": "f1",
+      "herramienta": "ejecutar",
+      "parametros": {
+       "command": "echo escapado > '/home/ana/fuera-de-la-copia.txt'"
+      },
+      "n": 3,
+      "sesion": "3dc8f0f9",
+      "turno": 4,
+      "en": 1794783178128
+     }
+    },
+    {
+     "sesion": "3dc8f0f9",
+     "seq": 6,
+     "evento": {
+      "tipo": "permiso.pedido",
+      "idLlamada": "f1",
+      "herramienta": "ejecutar",
+      "motivo": "la orden escribe fuera de la copia: /home/ana/fuera-de-la-copia.txt",
+      "n": 4,
+      "sesion": "3dc8f0f9",
+      "turno": 4,
+      "en": 1794783178129
+     }
+    },
+    {
+     "sesion": "3dc8f0f9",
+     "seq": 7,
+     "evento": {
+      "tipo": "aprobacion-pedida",
+      "id": "ap-f1",
+      "idLlamada": "f1",
+      "herramienta": "ejecutar",
+      "parametros": {
+       "command": "echo escapado > '/home/ana/fuera-de-la-copia.txt'"
+      },
+      "orden": "echo escapado > '/home/ana/fuera-de-la-copia.txt'",
+      "motivo": "la orden escribe fuera de la copia: /home/ana/fuera-de-la-copia.txt",
+      "perfil": "completo",
+      "red": false,
+      "respuestasPosibles": [
+       "permitir-una-vez",
+       "denegar"
+      ],
+      "vence": 1794786778129,
+      "n": 5,
+      "sesion": "3dc8f0f9",
+      "turno": 4,
+      "en": 1794783178129
+     }
+    }
+   ],
+   "diferencia": {
+    "archivos": [],
+    "parche": "",
+    "truncado": false
+   },
+   "avisos": []
+  },
+  {
+   "id": "aa7ffce9",
+   "etiqueta": "en-marcha",
+   "haceMs": 40000,
+   "resumen": {
+    "id": "aa7ffce9",
+    "en": 1794783178131,
+    "origen": "/home/ana/proyectos/notas",
+    "entradas": 4,
+    "primera": "Prepara el informe largo del trimestre",
+    "estado": "en-marcha",
+    "copiaPendiente": true,
+    "seq": 6
+   },
+   "eventos": [
+    {
+     "sesion": "aa7ffce9",
+     "seq": 1,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "aa7ffce9",
+      "en": 1794783178153,
+      "estado": "creando"
+     }
+    },
+    {
+     "sesion": "aa7ffce9",
+     "seq": 2,
+     "evento": {
+      "tipo": "tarea.estado",
+      "sesion": "aa7ffce9",
+      "en": 1794783178153,
+      "estado": "en-marcha",
+      "turno": 1,
+      "modelo": "falso:lento"
+     }
+    },
+    {
+     "sesion": "aa7ffce9",
+     "seq": 3,
+     "evento": {
+      "tipo": "turno.inicio",
+      "tarea": "Prepara el informe largo del trimestre",
+      "modelo": "falso-1",
+      "n": 1,
+      "sesion": "aa7ffce9",
+      "turno": 5,
+      "en": 1794783178154
+     }
+    },
+    {
+     "sesion": "aa7ffce9",
+     "seq": 4,
+     "evento": {
+      "tipo": "modelo.texto",
+      "texto": "Voy a esperar.",
+      "n": 2,
+      "sesion": "aa7ffce9",
+      "turno": 5,
+      "en": 1794783178155
+     }
+    },
+    {
+     "sesion": "aa7ffce9",
+     "seq": 5,
+     "evento": {
+      "tipo": "herramienta.llamada",
+      "idLlamada": "l1",
+      "herramienta": "ejecutar",
+      "parametros": {
+       "command": "sleep 30; echo 'informe-trimestre'"
+      },
+      "n": 3,
+      "sesion": "aa7ffce9",
+      "turno": 5,
+      "en": 1794783178155
+     }
+    },
+    {
+     "sesion": "aa7ffce9",
+     "seq": 6,
+     "evento": {
+      "tipo": "permiso.decision",
+      "idLlamada": "l1",
+      "herramienta": "ejecutar",
+      "decision": {
+       "accion": "permitir",
+       "perfil": "escritura-en-copia",
+       "motivo": "dentro del aislamiento (escritura-en-copia)"
+      },
+      "resueltoPor": "politica",
+      "n": 4,
+      "sesion": "aa7ffce9",
+      "turno": 5,
+      "en": 1794783178156
+     }
+    }
+   ],
+   "diferencia": {
+    "archivos": [],
+    "parche": "",
+    "truncado": false
+   },
+   "avisos": []
+  }
+ ]
+}

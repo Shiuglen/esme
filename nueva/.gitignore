@@ -1,0 +1,11 @@
+# Lo que se regenera o pesa demasiado para el repositorio
+catalogo/catalogo.db
+catalogo/*.db-journal
+tienda-app/salida/
+**/salida/capturas/
+movil/app/capturas/
+tienda/capturas/
+movil/app/ios/
+movil/app/android/
+movil/app/.expo/
+*.local.html

@@ -1,0 +1,228 @@
+{
+  "generado_de": "adn.json",
+  "version": "0.1.0",
+  "huella": "fcd3a313542a",
+  "total": 21,
+  "por_paquete": {
+    "harness": [
+      "ADN-RES-1",
+      "ADN-PRU-1",
+      "ADN-PRU-2",
+      "ADN-ENS-1",
+      "ADN-DUE-1",
+      "ADN-DUE-3",
+      "ADN-PLA-3"
+    ],
+    "app": [
+      "ADN-RES-2",
+      "ADN-PRU-3",
+      "ADN-ENS-2",
+      "ADN-DUE-2",
+      "ADN-ESC-1",
+      "ADN-ESC-2",
+      "ADN-ESC-4",
+      "ADN-PAL-2",
+      "ADN-PAL-3",
+      "ADN-PAL-4"
+    ],
+    "tienda": [
+      "ADN-PLA-1",
+      "ADN-PLA-2"
+    ],
+    "adn": [
+      "ADN-ESC-3",
+      "ADN-PAL-1"
+    ]
+  },
+  "comprobaciones": [
+    {
+      "id": "ADN-RES-1",
+      "rasgo": "resultado",
+      "rasgo_nombre": "Resultado",
+      "texto": "Todo lo que cambia algo termina con un recibo.",
+      "donde": "harness",
+      "tipo": "prueba",
+      "tecnico": "Modelo falso: cada método de protocolo que cambia estado emite el evento recibo. Mutante: quitar uno hace caer la prueba."
+    },
+    {
+      "id": "ADN-RES-2",
+      "rasgo": "resultado",
+      "rasgo_nombre": "Resultado",
+      "texto": "Cada pantalla dice si muestra un recibo o algo tuyo.",
+      "donde": "app",
+      "tipo": "tipo",
+      "tecnico": "Toda vista declara fuente: recibo | lo-tuyo; sin ella no compila."
+    },
+    {
+      "id": "ADN-PRU-1",
+      "rasgo": "prueba",
+      "rasgo_nombre": "Prueba",
+      "texto": "No puede decirse «lo comprobó una orden» sin la salida real de esa orden.",
+      "donde": "harness",
+      "tipo": "tipo",
+      "tecnico": "Propiedad del tipo Comprobacion: quien:'orden' exige salida de orden ejecutada."
+    },
+    {
+      "id": "ADN-PRU-2",
+      "rasgo": "prueba",
+      "rasgo_nombre": "Prueba",
+      "texto": "La IA que trabaja no puede cambiar la comprobación que la juzga.",
+      "donde": "harness",
+      "tipo": "prueba",
+      "tecnico": "Comprobación congelada desde la carpeta real; intentar editarla desde la copia falla."
+    },
+    {
+      "id": "ADN-PRU-3",
+      "rasgo": "prueba",
+      "rasgo_nombre": "Prueba",
+      "texto": "Todo sello de resultado sale de un solo componente.",
+      "donde": "app",
+      "tipo": "lint",
+      "tecnico": "Un solo componente Sello; el lint veta veredictos pintados a mano."
+    },
+    {
+      "id": "ADN-ENS-1",
+      "rasgo": "ensayo",
+      "rasgo_nombre": "Ensayo",
+      "texto": "Toda acción dice su riesgo y cómo se deshace.",
+      "donde": "harness",
+      "tipo": "prueba",
+      "tecnico": "Registro de acciones: cae si falta riesgo o inverso. Mutante: borrar un inverso."
+    },
+    {
+      "id": "ADN-ENS-2",
+      "rasgo": "ensayo",
+      "rasgo_nombre": "Ensayo",
+      "texto": "Solo cuatro acciones pueden actuar fuera, y todas enseñan antes qué pasará.",
+      "donde": "app",
+      "tipo": "tipo",
+      "tecnico": "Obtener, Permitir, Enviar y Pagar exigen vista y consecuencia en TypeScript."
+    },
+    {
+      "id": "ADN-DUE-1",
+      "rasgo": "dueno",
+      "rasgo_nombre": "Dueño",
+      "texto": "Si una IA se cae a mitad de tarea, otra la termina.",
+      "donde": "harness",
+      "tipo": "prueba",
+      "tecnico": "Relevo: se mata el proveedor falso a mitad y otro completa el parche."
+    },
+    {
+      "id": "ADN-DUE-2",
+      "rasgo": "dueno",
+      "rasgo_nombre": "Dueño",
+      "texto": "Sacar lo tuyo y volver a meterlo lo deja igual.",
+      "donde": "app",
+      "tipo": "prueba",
+      "tecnico": "Exportar e importar deja el mismo estado."
+    },
+    {
+      "id": "ADN-DUE-3",
+      "rasgo": "dueno",
+      "rasgo_nombre": "Dueño",
+      "texto": "Nada sale a internet sin tu aprobación.",
+      "donde": "harness",
+      "tipo": "prueba",
+      "tecnico": "Prueba de red: falla ante cualquier llamada saliente sin aprobación."
+    },
+    {
+      "id": "ADN-ESC-1",
+      "rasgo": "escena",
+      "rasgo_nombre": "Escena",
+      "texto": "En reposo no hay ninguna animación.",
+      "donde": "app",
+      "tipo": "auditoria",
+      "tecnico": "scripts/reposo.mjs en cada cara instalable: 0 animaciones activas."
+    },
+    {
+      "id": "ADN-ESC-2",
+      "rasgo": "escena",
+      "rasgo_nombre": "Escena",
+      "texto": "El color vivo solo aparece donde algo te necesita o hay un veredicto.",
+      "donde": "app",
+      "tipo": "auditoria",
+      "tecnico": "Auditoría de píxeles saturados en Chrome sin pantalla, excluyendo data-obra."
+    },
+    {
+      "id": "ADN-ESC-3",
+      "rasgo": "escena",
+      "rasgo_nombre": "Escena",
+      "texto": "Solo existe un color vivo y su texto se lee bien en claro y en oscuro.",
+      "donde": "adn",
+      "tipo": "lint",
+      "tecnico": "Un solo token --vivo; contraste WCAG >= 4.5 en los pares declarados."
+    },
+    {
+      "id": "ADN-ESC-4",
+      "rasgo": "escena",
+      "rasgo_nombre": "Escena",
+      "texto": "Las transiciones salen de una lista cerrada.",
+      "donde": "app",
+      "tipo": "lint",
+      "tecnico": "movimiento.ts es el único origen de transiciones permitidas."
+    },
+    {
+      "id": "ADN-PAL-1",
+      "rasgo": "palabra",
+      "rasgo_nombre": "Palabra",
+      "texto": "Las palabras técnicas solo aparecen dentro de «Detalles».",
+      "donde": "adn",
+      "tipo": "prueba",
+      "tecnico": "Detector de vocabulario prohibido fuera de bloques details; se porta a la app y a la Tienda."
+    },
+    {
+      "id": "ADN-PAL-2",
+      "rasgo": "palabra",
+      "rasgo_nombre": "Palabra",
+      "texto": "Ninguna cifra se muestra sin su origen y su fecha.",
+      "donde": "app",
+      "tipo": "tipo",
+      "tecnico": "El componente Cifra exige origen y fecha."
+    },
+    {
+      "id": "ADN-PAL-3",
+      "rasgo": "palabra",
+      "rasgo_nombre": "Palabra",
+      "texto": "Ningún aviso aparece sin una acción posible.",
+      "donde": "app",
+      "tipo": "tipo",
+      "tecnico": "Un aviso sin botón no compila."
+    },
+    {
+      "id": "ADN-PAL-4",
+      "rasgo": "palabra",
+      "rasgo_nombre": "Palabra",
+      "texto": "La pantalla de serie no pasa de siete nombres.",
+      "donde": "app",
+      "tipo": "prueba",
+      "tecnico": "Prueba sobre vocabulario.ts: máximo siete sustantivos en la pantalla de serie."
+    },
+    {
+      "id": "ADN-PLA-1",
+      "rasgo": "plantilla",
+      "rasgo_nombre": "Plantilla",
+      "texto": "Al instalar una plantilla se ejecutan todas las pruebas del ADN, y si fallan no entra.",
+      "donde": "tienda",
+      "tipo": "prueba",
+      "tecnico": "La Tienda ejecuta comprobaciones.json al instalar; cualquier fallo bloquea la instalación."
+    },
+    {
+      "id": "ADN-PLA-2",
+      "rasgo": "plantilla",
+      "rasgo_nombre": "Plantilla",
+      "texto": "Poner una plantilla y quitarla deja Esme idéntica.",
+      "donde": "tienda",
+      "tipo": "prueba",
+      "tecnico": "Instalar y desinstalar: el estado resultante es idéntico al inicial."
+    },
+    {
+      "id": "ADN-PLA-3",
+      "rasgo": "plantilla",
+      "rasgo_nombre": "Plantilla",
+      "texto": "Añadir una plantilla no cambia el núcleo de Esme.",
+      "donde": "harness",
+      "tipo": "lint",
+      "tecnico": "Guarda en CI: el núcleo no nombra ningún frente y una plantilla no cambia nueva/harness/src."
+    }
+  ]
+}

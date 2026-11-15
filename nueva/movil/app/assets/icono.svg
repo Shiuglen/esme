@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- PROVISIONAL. Concepto A del logo, «el paso a lo real»: la misma forma dos veces, una en contorno (la copia) sobre otra sólida (lo real). -->
+  <rect width="1024" height="1024" fill="#0B1220"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M400 380 H640 L720 460 V740 H400 Z" fill="#19C3B0" stroke="#19C3B0" stroke-width="56"/>
+    <path d="M300 280 H540 L620 360 V640 H300 Z" fill="none" stroke="#F4F7FB" stroke-width="40"/>
+  </g>
+</svg>

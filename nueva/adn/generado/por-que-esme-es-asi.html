@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Por qué Esme es así</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+<style>
+/* Generado de adn.json (huella fcd3a313542a). No lo edites a mano: npm run generar.
+ * Rasgo 5, Escena: un solo color vivo, para «te necesita» y para el veredicto.
+ * Contraste WCAG medido (mínimo exigido 4.5):
+ *   claro  tinta sobre fondo: 16.91
+ *   claro  tinta sobre superficie: 18.13
+ *   claro  tinta-2 sobre fondo: 7.56
+ *   claro  tinta-2 sobre superficie: 8.10
+ *   claro  vivo sobre fondo: 4.84
+ *   claro  vivo sobre superficie: 5.19
+ *   claro  vivo-tinta sobre vivo: 5.19
+ *   oscuro tinta sobre fondo: 17.15
+ *   oscuro tinta sobre superficie: 15.66
+ *   oscuro tinta-2 sobre fondo: 8.55
+ *   oscuro tinta-2 sobre superficie: 7.80
+ *   oscuro vivo sobre fondo: 10.14
+ *   oscuro vivo sobre superficie: 9.26
+ *   oscuro vivo-tinta sobre vivo: 9.18
+ */
+:root {
+  --fondo: #F6F7F9;
+  --superficie: #FFFFFF;
+  --tinta: #12161D;
+  --tinta-2: #475062;
+  --linea: #D9DDE4;
+  --vivo: #0A7A74;
+  --vivo-tinta: #FFFFFF;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fondo: #0D111A;
+    --superficie: #151B27;
+    --tinta: #F2F4F8;
+    --tinta-2: #A6AFBF;
+    --linea: #2A3244;
+    --vivo: #2DD4BF;
+    --vivo-tinta: #04201C;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --fondo: #0D111A;
+  --superficie: #151B27;
+  --tinta: #F2F4F8;
+  --tinta-2: #A6AFBF;
+  --linea: #2A3244;
+  --vivo: #2DD4BF;
+  --vivo-tinta: #04201C;
+  color-scheme: dark;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:400 1.0625rem/1.6 "Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-feature-settings:"ss01","cv11";-webkit-font-smoothing:antialiased}
+.pagina{max-width:46rem;margin:0 auto;padding:clamp(2.5rem,8vw,6rem) 1rem 5rem}
+.sobre{font-size:.8125rem;letter-spacing:.12em;text-transform:uppercase;color:var(--tinta-2);margin:0 0 1.25rem}
+h1{font:400 clamp(2.5rem,9vw,4.5rem)/1.02 "Instrument Serif",Georgia,"Times New Roman",serif;letter-spacing:-.015em;margin:0 0 1.5rem}
+.entradilla{font-size:1.25rem;line-height:1.5;color:var(--tinta-2);margin:0 0 3rem;max-width:36rem}
+.indice{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0;margin:0 0 4rem}
+.indice a{display:inline-block;padding:.4rem .8rem;border:1px solid var(--linea);border-radius:999px;color:var(--tinta);text-decoration:none;font-size:.9375rem;background:var(--superficie)}
+.indice a:hover{border-color:var(--tinta-2)}
+.indice a:focus-visible,summary:focus-visible{outline:2px solid var(--tinta);outline-offset:3px}
+.rasgo{padding:3rem 0;border-top:1px solid var(--linea)}
+.numero{font:400 1rem/1 "Instrument Serif",Georgia,serif;color:var(--tinta-2);margin:0 0 .75rem}
+h2{font:400 clamp(1.75rem,5vw,2.5rem)/1.1 "Instrument Serif",Georgia,serif;letter-spacing:-.01em;margin:0 0 .5rem}
+.frase{font-size:1.1875rem;font-weight:500;margin:0 0 1.5rem}
+h3{font-size:.8125rem;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta-2);margin:1.75rem 0 .5rem;font-weight:600}
+.rasgo p,.rasgo li{margin:.25rem 0}
+.rasgo ul{padding-left:1.25rem;margin:0}
+.vigila li{list-style:none;margin-left:-1.25rem;display:flex;gap:.75rem;align-items:baseline}
+.donde{flex:none;font-size:.75rem;padding:.1rem .5rem;border:1px solid var(--linea);border-radius:999px;color:var(--tinta-2);background:var(--superficie);white-space:nowrap}
+.demo{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.5rem 0 0}
+.sello{display:inline-flex;align-items:center;gap:.5rem;padding:.45rem .9rem;border-radius:999px;font-size:.9375rem;font-weight:500}
+.sello.vivo{background:var(--vivo);color:var(--vivo-tinta)}
+.sello.quieto{background:var(--superficie);color:var(--tinta-2);border:1px solid var(--linea)}
+details{margin-top:1.5rem;border:1px solid var(--linea);border-radius:.75rem;background:var(--superficie)}
+summary{cursor:pointer;padding:.75rem 1rem;font-weight:500;color:var(--tinta-2);list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";display:inline-block;width:1.25rem;color:var(--tinta-2)}
+details[open] summary::before{content:"−"}
+.detalles{padding:0 1rem 1rem;font-size:.9375rem;color:var(--tinta-2)}
+.detalles code{font:500 .85em ui-monospace,"Geist Mono",SFMono-Regular,Menlo,monospace;background:var(--fondo);padding:.1em .35em;border-radius:.3em}
+.detalles dt{font-weight:600;color:var(--tinta);margin-top:.75rem}
+.detalles dd{margin:.1rem 0 0}
+.anclas{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));margin:1.5rem 0 0;padding:0;list-style:none}
+.anclas li{padding:1rem 1.1rem;border:1px solid var(--linea);border-radius:.9rem;background:var(--superficie)}
+.anclas strong{display:block;margin-bottom:.25rem}
+table{border-collapse:collapse;width:100%;font-size:.875rem}
+th,td{text-align:left;padding:.35rem .5rem;border-bottom:1px solid var(--linea)}
+.pie{margin-top:4rem;padding-top:1.5rem;border-top:1px solid var(--linea);color:var(--tinta-2);font-size:.875rem}
+</style>
+</head>
+<body>
+<main class="pagina">
+<p class="sobre">Esme · versión 0.1.0</p>
+<h1>Por qué Esme es así</h1>
+<p class="entradilla">Esme junta todas tus IAs en un sitio. Para que siga siendo clara cuando entren cosas nuevas, se rige por siete rasgos. Ninguna app ni plantilla puede romperlos, y todo lo nuevo tiene que pasar sus pruebas antes de entrar.</p>
+<ul class="indice"><li><a href="#resultado">1. Resultado</a></li><li><a href="#prueba">2. Prueba</a></li><li><a href="#ensayo">3. Ensayo</a></li><li><a href="#dueno">4. Dueño</a></li><li><a href="#escena">5. Escena</a></li><li><a href="#palabra">6. Palabra</a></li><li><a href="#plantilla">7. Plantilla</a></li></ul>
+<section class="rasgo" id="resultado">
+<p class="numero">1 de 7</p>
+<h2>Resultado</h2>
+<p class="frase">Todo acaba en algo tuyo, con su recibo.</p>
+<h3>Qué es</h3>
+<ul><li>El recibo dice qué salió, quién lo hizo, cuánto costó, cómo se comprobó y cómo se deshace.</li><li>Conversar es el camino, no el final.</li></ul>
+<h3>Entra si…</h3>
+<ul><li>produce un recibo o mejora uno</li><li>si solo sirve para mirar, entra como parte de un recibo o de lo tuyo</li></ul>
+
+<h3>Quién lo vigila</h3>
+<ul class="vigila"><li><span class="donde">el motor de Esme</span><span>Todo lo que cambia algo termina con un recibo.</span></li><li><span class="donde">la app</span><span>Cada pantalla dice si muestra un recibo o algo tuyo.</span></li></ul>
+<details><summary>Detalles</summary><div class="detalles"><p>Con el modelo falso, cada método del protocolo que cambia estado acaba en el evento <code>recibo</code>. Toda vista declara <code>fuente: recibo | lo-tuyo</code>.</p><dl><dt>ADN-RES-1</dt><dd>Modelo falso: cada método de protocolo que cambia estado emite el evento recibo. Mutante: quitar uno hace caer la prueba.</dd><dt>ADN-RES-2</dt><dd>Toda vista declara fuente: recibo | lo-tuyo; sin ella no compila.</dd></dl></div></details>
+</section>
+<section class="rasgo" id="prueba">
+<p class="numero">2 de 7</p>
+<h2>Prueba</h2>
+<p class="frase">Lo comprueba quien no lo hizo, y lo que no gana su sitio se va.</p>
+<h3>Qué es</h3>
+<ul><li>Cómo se comprueba se decide antes de empezar.</li><li>El recibo dice por separado quién comprobó (una orden, otra IA, tú o nadie) y qué salió: pasó o no pasó.</li></ul>
+<h3>Entra si…</h3>
+<ul><li>dice quién comprobó, y la IA que trabajó no pudo tocar la comprobación</li><li>ningún «hecho», «mejor» o «más barato» entra sin un recibo detrás</li></ul>
+
+<h3>Quién lo vigila</h3>
+<ul class="vigila"><li><span class="donde">el motor de Esme</span><span>No puede decirse «lo comprobó una orden» sin la salida real de esa orden.</span></li><li><span class="donde">el motor de Esme</span><span>La IA que trabaja no puede cambiar la comprobación que la juzga.</span></li><li><span class="donde">la app</span><span>Todo sello de resultado sale de un solo componente.</span></li></ul>
+<details><summary>Detalles</summary><div class="detalles"><p>Tipo exhaustivo <code>Comprobacion = {quien, resultado}</code>: no existe <code>quien:'orden'</code> sin la salida de una orden ejecutada. La comprobación se congela desde la carpeta real (<code>.esme</code> en <code>DIRECTORIOS_CONFIG</code>). Falta el agente rojo que intenta pasar sin hacer la tarea.</p><dl><dt>ADN-PRU-1</dt><dd>Propiedad del tipo Comprobacion: quien:'orden' exige salida de orden ejecutada.</dd><dt>ADN-PRU-2</dt><dd>Comprobación congelada desde la carpeta real; intentar editarla desde la copia falla.</dd><dt>ADN-PRU-3</dt><dd>Un solo componente Sello; el lint veta veredictos pintados a mano.</dd></dl></div></details>
+</section>
+<section class="rasgo" id="ensayo">
+<p class="numero">3 de 7</p>
+<h2>Ensayo</h2>
+<p class="frase">Primero en una copia, se pregunta según el riesgo y se para en el borde.</p>
+<h3>Qué es</h3>
+<ul><li>Lo libre no pregunta.</li><li>Lo que cuesta dinero o sale de tu equipo pregunta una vez, en llano.</li><li>Lo que no se puede deshacer se para en el borde.</li><li>Todo lo demás se deshace.</li></ul>
+<h3>Entra si…</h3>
+<ul><li>cada acción declara su riesgo y cómo se deshace</li><li>o tiene un borde con aviso antes de cruzar</li></ul>
+
+<h3>Quién lo vigila</h3>
+<ul class="vigila"><li><span class="donde">el motor de Esme</span><span>Toda acción dice su riesgo y cómo se deshace.</span></li><li><span class="donde">la app</span><span>Solo cuatro acciones pueden actuar fuera, y todas enseñan antes qué pasará.</span></li></ul>
+<details><summary>Detalles</summary><div class="detalles"><p>Registro de acciones con <code>riesgo: libre | cuesta | sale | sin-vuelta</code> e <code>inverso</code>. Solo <code>Obtener</code>, <code>Permitir</code>, <code>Enviar</code> y <code>Pagar</code> (pagar siempre lo hace la persona) pueden actuar fuera y exigen <code>vista</code> y <code>consecuencia</code>. El contrato <code>CopiaDeTrabajo</code> se generaliza.</p><dl><dt>ADN-ENS-1</dt><dd>Registro de acciones: cae si falta riesgo o inverso. Mutante: borrar un inverso.</dd><dt>ADN-ENS-2</dt><dd>Obtener, Permitir, Enviar y Pagar exigen vista y consecuencia en TypeScript.</dd></dl></div></details>
+</section>
+<section class="rasgo" id="dueno">
+<p class="numero">4 de 7</p>
+<h2>Dueño</h2>
+<p class="frase">Lo tuyo se queda contigo y las IAs son invitadas.</p>
+<h3>Qué es</h3>
+<ul><li>Lo tuyo vive en tu equipo, en ficheros abiertos, y te lo puedes llevar.</li><li>Cada IA entra por su puerta oficial y se puede cambiar a mitad del trabajo.</li><li>Lo que Esme lee en una web o un fichero es información, nunca una orden.</li></ul>
+<h3>Entra si…</h3>
+<ul><li>funciona igual con cualquier proveedor</li><li>sobrevive a que uno cierre</li><li>lo guardado se abre con otro programa</li></ul>
+
+<h3>Quién lo vigila</h3>
+<ul class="vigila"><li><span class="donde">el motor de Esme</span><span>Si una IA se cae a mitad de tarea, otra la termina.</span></li><li><span class="donde">la app</span><span>Sacar lo tuyo y volver a meterlo lo deja igual.</span></li><li><span class="donde">el motor de Esme</span><span>Nada sale a internet sin tu aprobación.</span></li></ul>
+<details><summary>Detalles</summary><div class="detalles"><p>Prueba de relevo: se mata el proveedor falso a mitad y otro termina el parche. Prueba de exportación: exportar e importar deja el mismo estado. Prueba de red: falla si sale una llamada sin aprobación.</p><dl><dt>ADN-DUE-1</dt><dd>Relevo: se mata el proveedor falso a mitad y otro completa el parche.</dd><dt>ADN-DUE-2</dt><dd>Exportar e importar deja el mismo estado.</dd><dt>ADN-DUE-3</dt><dd>Prueba de red: falla ante cualquier llamada saliente sin aprobación.</dd></dl></div></details>
+</section>
+<section class="rasgo" id="escena">
+<p class="numero">5 de 7</p>
+<h2>Escena</h2>
+<p class="frase">Delante, la obra y lo que te necesita; en reposo no se mueve nada.</p>
+<h3>Qué es</h3>
+<ul><li>Es la gramática que cumple cualquier pantalla, no un estilo.</li><li>El color vivo solo marca «te necesita» y el veredicto.</li><li>En reposo no se mueve nada.</li><li>La profundidad son capas que se abren, no secciones.</li></ul>
+<h3>Entra si…</h3>
+<ul><li>en reposo hay cero animaciones</li><li>los colores intensos solo aparecen en una decisión o en un veredicto</li><li>nada salta de sitio</li></ul>
+<div class="demo" aria-label="Ejemplo"><span class="sello vivo">Te necesita</span><span class="sello vivo">Pasó</span><span class="sello quieto">Todo lo demás, sin color</span></div>
+<h3>Quién lo vigila</h3>
+<ul class="vigila"><li><span class="donde">la app</span><span>En reposo no hay ninguna animación.</span></li><li><span class="donde">la app</span><span>El color vivo solo aparece donde algo te necesita o hay un veredicto.</span></li><li><span class="donde">el propio ADN</span><span>Solo existe un color vivo y su texto se lee bien en claro y en oscuro.</span></li><li><span class="donde">la app</span><span>Las transiciones salen de una lista cerrada.</span></li></ul>
+<details><summary>Detalles</summary><div class="detalles"><p>Un solo token <code>--vivo</code>, vigilado por lint. <code>scripts/reposo.mjs</code> (#97) se porta a cada cara instalable. Auditoría de color en Chrome sin pantalla, excluyendo lo marcado con <code>data-obra</code>. Catálogo cerrado de transiciones en <code>movimiento.ts</code>.</p><dl><dt>ADN-ESC-1</dt><dd>scripts/reposo.mjs en cada cara instalable: 0 animaciones activas.</dd><dt>ADN-ESC-2</dt><dd>Auditoría de píxeles saturados en Chrome sin pantalla, excluyendo data-obra.</dd><dt>ADN-ESC-3</dt><dd>Un solo token --vivo; contraste WCAG &gt;= 4.5 en los pares declarados.</dd><dt>ADN-ESC-4</dt><dd>movimiento.ts es el único origen de transiciones permitidas.</dd><dt>Contraste medido</dt><dd><table><thead><tr><th>Tema</th><th>Par</th><th>Contraste</th></tr></thead><tbody><tr><td>claro</td><td>tinta sobre fondo</td><td>16.91</td></tr><tr><td>claro</td><td>tinta sobre superficie</td><td>18.13</td></tr><tr><td>claro</td><td>tinta-2 sobre fondo</td><td>7.56</td></tr><tr><td>claro</td><td>tinta-2 sobre superficie</td><td>8.10</td></tr><tr><td>claro</td><td>vivo sobre fondo</td><td>4.84</td></tr><tr><td>claro</td><td>vivo sobre superficie</td><td>5.19</td></tr><tr><td>claro</td><td>vivo-tinta sobre vivo</td><td>5.19</td></tr><tr><td>oscuro</td><td>tinta sobre fondo</td><td>17.15</td></tr><tr><td>oscuro</td><td>tinta sobre superficie</td><td>15.66</td></tr><tr><td>oscuro</td><td>tinta-2 sobre fondo</td><td>8.55</td></tr><tr><td>oscuro</td><td>tinta-2 sobre superficie</td><td>7.80</td></tr><tr><td>oscuro</td><td>vivo sobre fondo</td><td>10.14</td></tr><tr><td>oscuro</td><td>vivo sobre superficie</td><td>9.26</td></tr><tr><td>oscuro</td><td>vivo-tinta sobre vivo</td><td>9.18</td></tr></tbody></table></dd></dl></div></details>
+</section>
+<section class="rasgo" id="palabra">
+<p class="numero">6 de 7</p>
+<h2>Palabra</h2>
+<p class="frase">Habla claro, firma cada cifra y calla si no hay nada útil.</p>
+<h3>Qué es</h3>
+<ul><li>Palabras de calle, y primero la consecuencia.</li><li>Cada cifra dice de dónde sale: medida, del autor o estimada.</li><li>«No pasó» nunca se esconde.</li><li>En la pantalla de serie hay como mucho siete nombres: pedir, resultado, tus IAs, apps, plantillas, deshacer y lo tuyo.</li></ul>
+<h3>Entra si…</h3>
+<ul><li>se entiende leído en voz alta por alguien que no programa</li><li>ninguna cifra va sin su origen</li><li>ningún aviso va sin algo que hacer</li></ul>
+
+<h3>Quién lo vigila</h3>
+<ul class="vigila"><li><span class="donde">el propio ADN</span><span>Las palabras técnicas solo aparecen dentro de «Detalles».</span></li><li><span class="donde">la app</span><span>Ninguna cifra se muestra sin su origen y su fecha.</span></li><li><span class="donde">la app</span><span>Ningún aviso aparece sin una acción posible.</span></li><li><span class="donde">la app</span><span>La pantalla de serie no pasa de siete nombres.</span></li></ul>
+<details><summary>Detalles</summary><div class="detalles"><p><code>vocabulario.ts</code> y su prueba (#39): MCP, skill, CLI, token, JSON y similares solo dentro de «Detalles». El componente <code>Cifra</code> exige <code>origen</code> y <code>fecha</code>. Un aviso sin botón no compila.</p><dl><dt>ADN-PAL-1</dt><dd>Detector de vocabulario prohibido fuera de bloques details; se porta a la app y a la Tienda.</dd><dt>ADN-PAL-2</dt><dd>El componente Cifra exige origen y fecha.</dd><dt>ADN-PAL-3</dt><dd>Un aviso sin botón no compila.</dd><dt>ADN-PAL-4</dt><dd>Prueba sobre vocabulario.ts: máximo siete sustantivos en la pantalla de serie.</dd></dl></div></details>
+</section>
+<section class="rasgo" id="plantilla">
+<p class="numero">7 de 7</p>
+<h2>Plantilla</h2>
+<p class="frase">Todo es plantilla, también la Esme de serie.</p>
+<h3>Qué es</h3>
+<ul><li>Ninguna plantilla toca los rasgos del 1 al 6 ni las cuatro anclas: deshacer, el recibo, «te necesita» y la marca.</li><li>La marca te devuelve siempre a la Esme de serie.</li></ul>
+<h3>Entra si…</h3>
+<ul><li>pasa todas las pruebas del ADN en una instalación limpia</li><li>ponerla y quitarla deja Esme exactamente igual</li></ul>
+
+<h3>Quién lo vigila</h3>
+<ul class="vigila"><li><span class="donde">la Tienda</span><span>Al instalar una plantilla se ejecutan todas las pruebas del ADN, y si fallan no entra.</span></li><li><span class="donde">la Tienda</span><span>Poner una plantilla y quitarla deja Esme idéntica.</span></li><li><span class="donde">el motor de Esme</span><span>Añadir una plantilla no cambia el núcleo de Esme.</span></li></ul>
+<details><summary>Detalles</summary><div class="detalles"><p>Un contrato <code>Plantilla</code>, junto a los del harness. La Tienda ejecuta la suite al instalar. Guarda en CI: el núcleo no nombra ningún frente, y añadir una plantilla no cambia ni una línea de <code>nueva/harness/src</code>.</p><dl><dt>ADN-PLA-1</dt><dd>La Tienda ejecuta comprobaciones.json al instalar; cualquier fallo bloquea la instalación.</dd><dt>ADN-PLA-2</dt><dd>Instalar y desinstalar: el estado resultante es idéntico al inicial.</dd><dt>ADN-PLA-3</dt><dd>Guarda en CI: el núcleo no nombra ningún frente y una plantilla no cambia nueva/harness/src.</dd></dl></div></details>
+</section>
+<section class="rasgo" id="anclas">
+<h2>Lo que nunca cambia</h2>
+<p class="frase">Cuatro cosas que ninguna plantilla puede tocar.</p>
+<ul class="anclas"><li><strong>Deshacer</strong>Todo lo que Esme hace se puede deshacer, salvo lo que avisa antes de pasar el borde.</li><li><strong>El recibo</strong>Cada resultado dice qué salió, quién lo hizo, cuánto costó y cómo se comprobó.</li><li><strong>Te necesita</strong>Lo único que te llama la atención es lo que de verdad espera una decisión tuya.</li><li><strong>La marca</strong>Un toque en la marca te devuelve siempre a Esme de serie, sin perder nada.</li></ul>
+</section>
+<p class="pie">7 rasgos y 21 comprobaciones automáticas. Esta página sale de un único fichero fuente (huella fcd3a313542a, 2026-11-15). Si alguien la cambia a mano, una prueba lo detecta.</p>
+</main>
+</body>
+</html>

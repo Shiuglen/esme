@@ -1,0 +1,564 @@
+@import "tailwindcss";
+
+/* El modo oscuro de las piezas de shadcn sigue la misma regla que las variables:
+   el sistema manda salvo que la página fije data-theme. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+  &:where([data-theme="dark"] *) {
+    @slot;
+  }
+}
+
+/* El matiz (--th) y la fuerza (--tc, de 0 a 1) los pone la ficha abierta a partir del icono
+   de su app. Registrados como números para que el cambio de color sea una transición. */
+@property --th {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 255;
+}
+@property --th2 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 295;
+}
+@property --th3 {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 220;
+}
+@property --tc {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+:root {
+  color-scheme: light;
+  --th: 255;
+  --th2: 295;
+  --th3: 220;
+  --tc: 0;
+
+  --t-fondo: oklch(0.972 calc(0.008 * var(--tc)) var(--th));
+  --t-superficie: oklch(1 0 0);
+  --t-superficie-2: oklch(0.94 calc(0.012 * var(--tc)) var(--th));
+  --t-tinta: oklch(0.21 calc(0.025 * var(--tc)) var(--th));
+  --t-tinta-2: oklch(0.42 calc(0.02 * var(--tc)) var(--th));
+  --t-tinta-3: oklch(0.5 calc(0.015 * var(--tc)) var(--th));
+  --linea: oklch(0.2 0 0 / 0.1);
+  --t-acento: oklch(calc(0.22 + 0.18 * var(--tc)) calc(0.19 * var(--tc)) var(--th));
+  --t-acento-tinta: oklch(1 0 0);
+  --t-acento-velo: oklch(calc(0.95 - 0.02 * var(--tc)) calc(0.035 * var(--tc)) var(--th));
+  --ambiente-a: oklch(0.85 calc(0.1 * var(--tc)) var(--th));
+  --ambiente-b: oklch(0.86 calc(0.09 * var(--tc)) var(--th2));
+  --ambiente-c: oklch(0.87 calc(0.08 * var(--tc)) var(--th3));
+  --t-vidrio: oklch(1 0 0 / 0.86);
+  --t-vidrio-fondo: oklch(0.972 calc(0.008 * var(--tc)) var(--th) / 0.9);
+  --sombra-icono: oklch(0.3 calc(0.08 * var(--tc)) var(--th) / 0.22);
+  --sombra-flota: 0 10px 30px -8px oklch(0.2 0 0 / 0.22), 0 2px 6px oklch(0.2 0 0 / 0.08);
+  --velo-hoja: oklch(0.2 0 0 / 0.36);
+  /* La tarjeta de capacidad (--hx y --cx los pone la sección; --paso, cada tarjeta). */
+  --campo-l: 0.45;
+  /* Qué miniatura del icono se ve detrás de la cabecera, y el color al que se funde lo que pasa bajo la barra de pestañas. */
+  --amb-claro: 0.92;
+  --amb-oscuro: 0;
+  --t-funde: oklch(0.972 calc(0.008 * var(--tc)) var(--th) / 0.9);
+  --campo-tinta: oklch(0.985 0 0);
+  --campo-tinta-l: 0.94;
+
+  --margen-i: max(16px, env(safe-area-inset-left, 0px));
+  --margen-d: max(16px, env(safe-area-inset-right, 0px));
+  --seguro-arriba: env(safe-area-inset-top, 0px);
+  --seguro-abajo: env(safe-area-inset-bottom, 0px);
+  --radius: 0.875rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --t-fondo: oklch(0.155 calc(0.02 * var(--tc)) var(--th));
+    --t-superficie: oklch(0.212 calc(0.024 * var(--tc)) var(--th));
+    --t-superficie-2: oklch(0.265 calc(0.03 * var(--tc)) var(--th));
+    --t-tinta: oklch(0.97 0.004 var(--th));
+    --t-tinta-2: oklch(0.79 calc(0.02 * var(--tc)) var(--th));
+    --t-tinta-3: oklch(0.66 calc(0.02 * var(--tc)) var(--th));
+    --linea: oklch(1 0 0 / 0.11);
+    --t-acento: oklch(calc(0.96 - 0.14 * var(--tc)) calc(0.13 * var(--tc)) var(--th));
+    --t-acento-tinta: oklch(0.17 calc(0.03 * var(--tc)) var(--th));
+    --t-acento-velo: oklch(calc(0.27 + 0.02 * var(--tc)) calc(0.055 * var(--tc)) var(--th));
+    --ambiente-a: oklch(0.36 calc(0.15 * var(--tc)) var(--th));
+    --ambiente-b: oklch(0.34 calc(0.13 * var(--tc)) var(--th2));
+    --ambiente-c: oklch(0.3 calc(0.11 * var(--tc)) var(--th3));
+    --t-vidrio: oklch(0.24 calc(0.024 * var(--tc)) var(--th) / 0.84);
+    --t-vidrio-fondo: oklch(0.155 calc(0.02 * var(--tc)) var(--th) / 0.88);
+    --sombra-icono: oklch(0 0 0 / 0.5);
+    --sombra-flota: 0 12px 34px -8px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.3);
+    --velo-hoja: oklch(0 0 0 / 0.56);
+    --campo-l: 0.42;
+    --amb-claro: 0;
+    --amb-oscuro: 0.82;
+    --t-funde: oklch(0.155 calc(0.02 * var(--tc)) var(--th) / 0.9);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --t-fondo: oklch(0.155 calc(0.02 * var(--tc)) var(--th));
+  --t-superficie: oklch(0.212 calc(0.024 * var(--tc)) var(--th));
+  --t-superficie-2: oklch(0.265 calc(0.03 * var(--tc)) var(--th));
+  --t-tinta: oklch(0.97 0.004 var(--th));
+  --t-tinta-2: oklch(0.79 calc(0.02 * var(--tc)) var(--th));
+  --t-tinta-3: oklch(0.66 calc(0.02 * var(--tc)) var(--th));
+  --linea: oklch(1 0 0 / 0.11);
+  --t-acento: oklch(calc(0.96 - 0.14 * var(--tc)) calc(0.13 * var(--tc)) var(--th));
+  --t-acento-tinta: oklch(0.17 calc(0.03 * var(--tc)) var(--th));
+  --t-acento-velo: oklch(calc(0.27 + 0.02 * var(--tc)) calc(0.055 * var(--tc)) var(--th));
+  --ambiente-a: oklch(0.36 calc(0.15 * var(--tc)) var(--th));
+  --ambiente-b: oklch(0.34 calc(0.13 * var(--tc)) var(--th2));
+  --ambiente-c: oklch(0.3 calc(0.11 * var(--tc)) var(--th3));
+  --t-vidrio: oklch(0.24 calc(0.024 * var(--tc)) var(--th) / 0.84);
+  --t-vidrio-fondo: oklch(0.155 calc(0.02 * var(--tc)) var(--th) / 0.88);
+  --sombra-icono: oklch(0 0 0 / 0.5);
+  --sombra-flota: 0 12px 34px -8px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.3);
+  --velo-hoja: oklch(0 0 0 / 0.56);
+  --campo-l: 0.42;
+    --amb-claro: 0;
+    --amb-oscuro: 0.82;
+    --t-funde: oklch(0.155 calc(0.02 * var(--tc)) var(--th) / 0.9);
+}
+
+@theme inline {
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+  --color-background: var(--fondo);
+  --color-foreground: var(--tinta);
+  --color-card: var(--superficie);
+  --color-card-foreground: var(--tinta);
+  --color-popover: var(--superficie);
+  --color-popover-foreground: var(--tinta);
+  --color-primary: var(--acento);
+  --color-primary-foreground: var(--acento-tinta);
+  --color-secondary: var(--superficie-2);
+  --color-secondary-foreground: var(--tinta);
+  --color-muted: var(--superficie-2);
+  --color-muted-foreground: var(--tinta-2);
+  --color-accent: var(--superficie-2);
+  --color-accent-foreground: var(--tinta);
+  --color-destructive: oklch(0.55 0.2 27);
+  --color-border: var(--linea);
+  --color-input: var(--linea);
+  --color-ring: var(--acento);
+
+  --color-fondo: var(--fondo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-tinta: var(--tinta);
+  --color-tinta-2: var(--tinta-2);
+  --color-tinta-3: var(--tinta-3);
+  --color-linea: var(--linea);
+  --color-acento: var(--acento);
+  --color-acento-tinta: var(--acento-tinta);
+  --color-acento-velo: var(--acento-velo);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+}
+
+@layer base {
+  * {
+    border-color: var(--linea);
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* El cambio de color al pasar de una app a otra; al cargar, la ficha nace ya con el suyo. */
+  html.lista-para-cambiar {
+    transition:
+      --tc 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      --th 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      --th2 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+      --th3 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--fondo);
+    color: var(--tinta);
+    font-family: var(--fuente-texto);
+    font-size: 17px;
+    line-height: 1.47;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--acento);
+    color: var(--acento-tinta);
+  }
+}
+
+@layer components {
+  /* Margen lateral de toda la tienda: 16 px como mínimo y nunca debajo de la zona segura. */
+  .pagina {
+    padding-left: var(--margen-i);
+    padding-right: var(--margen-d);
+  }
+  .sangra {
+    margin-left: calc(var(--margen-i) * -1);
+    margin-right: calc(var(--margen-d) * -1);
+    padding-left: var(--margen-i);
+    padding-right: var(--margen-d);
+  }
+
+  .vidrio {
+    background: var(--vidrio);
+    -webkit-backdrop-filter: saturate(180%) blur(30px);
+    backdrop-filter: saturate(180%) blur(30px);
+  }
+  .vidrio-fondo {
+    background: var(--vidrio-fondo);
+    -webkit-backdrop-filter: saturate(180%) blur(30px);
+    backdrop-filter: saturate(180%) blur(30px);
+  }
+
+  /* La pieza de lo que no trae imagen: neutra, de la superficie, con el glifo de su tipo en tinta-2. El color
+     queda solo para los iconos de verdad; esta pieza no finge ningún logo ni mete un matiz por cosa. */
+  .mono {
+    background: var(--superficie-2);
+    color: var(--tinta-2);
+    box-shadow: inset 0 0 0 1px var(--linea);
+  }
+  .mono-glifo {
+    width: 44%;
+    height: 44%;
+    stroke-width: 1.7;
+  }
+
+  /* La cabecera toma el color del icono. Debajo, tres manchas del matiz y sus vecinos; encima, si el icono
+     es una imagen con color, sus propios colores muy ampliados y difuminados (scripts/ambiente.py). Quieto. */
+  .ambiente-caja {
+    -webkit-mask-image: linear-gradient(#000 16%, transparent 94%);
+    mask-image: linear-gradient(#000 16%, transparent 94%);
+  }
+  .ambiente {
+    background:
+      radial-gradient(75% 70% at 8% 6%, var(--ambiente-a), transparent 72%),
+      radial-gradient(90% 60% at 50% -12%, var(--ambiente-c), transparent 78%);
+  }
+  .ambiente-foto {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    filter: blur(18px);
+  }
+  .ambiente-foto-claro {
+    opacity: var(--amb-claro);
+  }
+  .ambiente-foto-oscuro {
+    opacity: var(--amb-oscuro);
+  }
+
+  /* Tarjeta de capacidad: un solo material. Dos tonos del matiz principal del icono (--hx, --cx los pone la
+     sección), luz interior arriba y sombra teñida debajo; entre tarjetas solo baja la luminosidad (--paso).
+     --a y --d los escribe el carrusel al desplazarse (hooks/useAvance.ts): con ellos la tarjeta se escala,
+     su fondo se desplaza en paralaje y el brillo la recorre. */
+  .campo {
+    --l1: calc(var(--campo-l) - 0.1 * (1 - var(--cx)) - 0.03 * var(--paso, 0));
+    --croma: calc(0.165 * var(--cx));
+    color: var(--campo-tinta);
+    background: linear-gradient(
+      152deg,
+      oklch(var(--l1) var(--croma) var(--hx)) 6%,
+      oklch(calc(var(--l1) - 0.17) calc(var(--croma) * 0.85) calc(var(--hx) + 14)) 94%
+    );
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.24),
+      inset 0 0 0 1px oklch(1 0 0 / 0.06),
+      0 22px 36px -22px oklch(0.3 calc(0.15 * var(--cx)) var(--hx) / 0.75);
+  }
+  .tarjeta-fondo {
+    z-index: 1;
+    border-radius: inherit;
+    background:
+      radial-gradient(130% 62% at 14% -14%, oklch(1 0 0 / 0.1), transparent 62%),
+      radial-gradient(
+        62% 70% at calc(92% - var(--a, 0) * 16%) 112%,
+        oklch(0.66 calc(0.17 * var(--cx)) calc(var(--hx) + 24) / 0.5),
+        transparent 100%
+      );
+  }
+  /* La tarjeta única no va en carrusel: su brillo es fijo. */
+  .campo-quieta .tarjeta-fondo {
+    background:
+      linear-gradient(118deg, transparent 34%, oklch(1 0 0 / 0.07) 50%, transparent 66%),
+      radial-gradient(130% 62% at 14% -14%, oklch(1 0 0 / 0.1), transparent 62%),
+      radial-gradient(52% 90% at 96% 112%, oklch(0.66 calc(0.17 * var(--cx)) calc(var(--hx) + 24) / 0.5), transparent 100%);
+  }
+  .tarjeta-escala {
+    transform: scale(calc(1 - 0.07 * var(--d, 0)));
+    transform-origin: 0% 50%;
+  }
+  .tarjeta-texto {
+    transform: translate3d(calc(var(--a, 0) * 9px), 0, 0);
+  }
+  .tarjeta-mas {
+    background: oklch(1 0 0 / 0.16);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.2);
+  }
+  .campo-2 {
+    color: oklch(var(--campo-tinta-l) calc(0.03 * var(--cx)) var(--hx));
+  }
+
+  .sin-barra {
+    scrollbar-width: none;
+  }
+  .sin-barra::-webkit-scrollbar {
+    display: none;
+  }
+
+  .plegable[data-state="open"] {
+    animation: desplegar 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .plegable[data-state="closed"] {
+    animation: plegar 0.22s cubic-bezier(0.4, 0, 0.6, 1);
+  }
+}
+
+@keyframes desplegar {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+@keyframes plegar {
+  from {
+    height: var(--radix-collapsible-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.lista-para-cambiar {
+    transition: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Placas para los iconos que son una silueta sobre transparente, y el filo de todo icono con imagen. */
+:root {
+  --placa-clara: oklch(1 0 0);
+  --placa-oscura: oklch(0.2 0.005 260);
+}
+.placa-clara {
+  background: var(--placa-clara);
+}
+.placa-oscura {
+  background: var(--placa-oscura);
+}
+.icono-borde::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.16);
+  pointer-events: none;
+}
+
+/* ───────────────────────── Plantillas ─────────────────────────
+   Una plantilla es un juego de variables (--p-*: paleta; --fuente-*, --r-*, --d: tipografía, radios y densidad;
+   --obra*: la tinta del arte de fondo). Las escribe src/plantillas/plantillas.ts sobre [data-plantilla="…"], en
+   claro, en oscuro por el sistema y en oscuro por data-theme. Aquí están los valores de partida y la mezcla:
+   cada color final es el de la plantilla cuando la página está neutra (--tc 0) y va hacia el color del icono
+   (--t-*, arriba) cuando hay una ficha abierta. */
+:root {
+  --p-fondo: var(--t-fondo);
+  --p-superficie: var(--t-superficie);
+  --p-superficie-2: var(--t-superficie-2);
+  --p-tinta: var(--t-tinta);
+  --p-tinta-2: var(--t-tinta-2);
+  --p-tinta-3: var(--t-tinta-3);
+  --p-acento: var(--t-acento);
+  --p-acento-tinta: var(--t-acento-tinta);
+  --p-acento-velo: var(--t-acento-velo);
+  --p-vidrio: var(--t-vidrio);
+  --p-vidrio-fondo: var(--t-vidrio-fondo);
+  --p-funde: var(--t-funde);
+  --obra: oklch(0.5 0 0 / 0.5);
+  --obra-luz: oklch(0.3 0 0);
+  --obra-sombra: oklch(0.1 0 0);
+  --fuente-titulo: var(--font-sans);
+  --fuente-texto: var(--font-sans);
+  --fuente-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --titulo-peso: 600;
+  --titulo-tracking: -0.03em;
+  --r-tarjeta: 24px;
+  --r-control: 14px;
+  --r-pildora: 999px;
+  --icono-r: 0.225;
+  --d: 1;
+}
+:root,
+[data-plantilla] {
+  --fondo: color-mix(in oklab, var(--p-fondo) calc((1 - var(--tc)) * 100%), var(--t-fondo));
+  --superficie: color-mix(in oklab, var(--p-superficie) calc((1 - var(--tc)) * 100%), var(--t-superficie));
+  --superficie-2: color-mix(in oklab, var(--p-superficie-2) calc((1 - var(--tc)) * 100%), var(--t-superficie-2));
+  --tinta: color-mix(in oklab, var(--p-tinta) calc((1 - var(--tc)) * 100%), var(--t-tinta));
+  --tinta-2: color-mix(in oklab, var(--p-tinta-2) calc((1 - var(--tc)) * 100%), var(--t-tinta-2));
+  --tinta-3: color-mix(in oklab, var(--p-tinta-3) calc((1 - var(--tc)) * 100%), var(--t-tinta-3));
+  /* El acento es siempre el de la plantilla: un solo color vivo para la acción, abra la ficha que abra. */
+  --acento: var(--p-acento);
+  --acento-tinta: var(--p-acento-tinta);
+  --acento-velo: var(--p-acento-velo);
+  --vidrio: color-mix(in oklab, var(--p-vidrio) calc((1 - var(--tc)) * 100%), var(--t-vidrio));
+  --vidrio-fondo: color-mix(in oklab, var(--p-vidrio-fondo) calc((1 - var(--tc)) * 100%), var(--t-vidrio-fondo));
+  --funde: color-mix(in oklab, var(--p-funde) calc((1 - var(--tc)) * 100%), var(--t-funde));
+
+  /* Las piezas de Arc UI leen estos nombres: se les dan los colores, radios y medidas de la tienda. */
+  --background: var(--fondo);
+  --surface: var(--superficie);
+  --surface-muted: var(--superficie-2);
+  --foreground: var(--tinta);
+  --text-secondary: var(--tinta-2);
+  --text-muted: var(--tinta-3);
+  --border: var(--linea);
+  --border-strong: color-mix(in oklab, var(--tinta) 30%, transparent);
+  --accent: var(--acento);
+  --accent-foreground: var(--acento-tinta);
+  --accent-strong: color-mix(in oklab, var(--acento) 88%, var(--tinta));
+  --success: var(--acento);
+  --warning: var(--acento);
+  --danger: oklch(0.62 0.19 27);
+  --control-height-sm: 2rem;
+  --control-height-md: 2.5rem;
+  --control-height-lg: 2.875rem;
+  --radius-control: var(--r-control);
+  --radius-pill: var(--r-pildora);
+  --duration-fast: 0.15s;
+  --duration-standard: 0.2s;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --text-sm: 0.9375rem;
+  --text-field: 1.0625rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.125rem;
+  --space-6: 1.375rem;
+  --leading-body: 1.45;
+  --tracking-body: 0;
+  --shadow-resting: 0 1px 2px oklch(0 0 0 / 0.08);
+}
+[data-plantilla] {
+  font-family: var(--fuente-texto);
+  color: var(--tinta);
+}
+/* Títulos y radios siguen a la plantilla también en lo que ya existía (ficha, «Tuyo», barra). */
+:is(h1, h2, h3),
+.tit {
+  font-family: var(--fuente-titulo);
+  font-weight: var(--titulo-peso);
+  letter-spacing: var(--titulo-tracking);
+}
+.mono-fino {
+  font-family: var(--fuente-mono);
+  font-feature-settings: "tnum";
+}
+:where(.rounded-full) {
+  border-radius: var(--r-pildora);
+}
+.r-tarjeta {
+  border-radius: var(--r-tarjeta);
+}
+.r-control {
+  border-radius: var(--r-control);
+}
+.r-pildora {
+  border-radius: var(--r-pildora);
+}
+
+/* El arte de fondo: detrás de la cabecera de cada pantalla, se deshace hacia abajo. Quieto salvo al tocar. */
+.lienzo {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: min(100svh, 940px);
+  overflow: hidden;
+  pointer-events: none;
+  /* Entero en el tramo libre de la cabecera; desde el título se va deshaciendo para no competir con lo que se lee. */
+  -webkit-mask-image: linear-gradient(#000 0%, #000 17%, rgb(0 0 0 / 0.3) 27%, rgb(0 0 0 / 0.07) 37%, transparent 47%);
+  mask-image: linear-gradient(#000 0%, #000 17%, rgb(0 0 0 / 0.3) 27%, rgb(0 0 0 / 0.07) 37%, transparent 47%);
+}
+/* La tarjeta grande de la portada: siempre oscura. Su fondo mezcla el matiz del icono (--h, del mismo
+   análisis de color que el ambiente de la ficha) con el fondo oscuro de la plantilla puesta: cambia con ella. */
+.heroe {
+  background: color-mix(in oklab, oklch(0.2 0.03 var(--h, 265)) 38%, light-dark(oklch(0.16 0.006 265), var(--p-fondo)));
+  color: oklch(0.985 0 0);
+}
+.heroe-icono {
+  box-shadow:
+    0 30px 60px -24px oklch(0 0 0 / 0.7),
+    0 0 0 1px oklch(1 0 0 / 0.08);
+}
+.heroe-velo {
+  background: linear-gradient(oklch(0 0 0 / 0) 30%, oklch(0 0 0 / 0.42) 100%);
+}
+.heroe-2 {
+  color: oklch(0.985 0 0 / 0.78);
+}
+/* La orden de instalación: se puede seleccionar entera con un toque. */
+.orden {
+  font-family: var(--fuente-mono);
+  font-size: 13.5px;
+  line-height: 1.5;
+  user-select: all;
+  -webkit-user-select: all;
+  overflow-wrap: anywhere;
+  background: var(--superficie-2);
+  border: 1px solid var(--linea);
+  border-radius: var(--r-control);
+  padding: 10px 12px;
+}
+/* El marco de un dispositivo en las tarjetas de plantilla: solo el contorno; el arte de la tarjeta se ve a través. */
+.marco {
+  /* El pie se funde: el dispositivo se encuadra, no se corta a media línea. */
+  -webkit-mask-image: linear-gradient(#000 62%, transparent 96%);
+  mask-image: linear-gradient(#000 62%, transparent 96%);
+  border: 1.5px solid color-mix(in oklab, var(--tinta) 26%, transparent);
+  background: color-mix(in oklab, var(--fondo) 55%, transparent);
+  overflow: hidden;
+}

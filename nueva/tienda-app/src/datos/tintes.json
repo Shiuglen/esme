@@ -1,0 +1,353 @@
+{
+"21st": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 265,
+"h2": 305,
+"h3": 230,
+"logo": false
+},
+"adaption": {
+"c": 0.0,
+"claro": true,
+"colores": 0,
+"h": 0,
+"h2": 40,
+"h3": 325,
+"logo": false
+},
+"adobe-for-creativity": {
+"c": 1.0,
+"claro": true,
+"colores": 1,
+"h": 29,
+"h2": 69,
+"h3": 354,
+"logo": false
+},
+"agent-design": {
+"c": 0.49,
+"claro": false,
+"colores": 1,
+"h": 220,
+"h2": 260,
+"h3": 185,
+"logo": false
+},
+"agent-engineering": {
+"c": 0.86,
+"claro": false,
+"colores": 1,
+"h": 234,
+"h2": 274,
+"h3": 199,
+"logo": true
+},
+"agent-verifier": {
+"c": 0.88,
+"claro": false,
+"colores": 2,
+"h": 234,
+"h2": 165,
+"h3": 199,
+"logo": false
+},
+"ambition-lenses": {
+"c": 0.62,
+"claro": false,
+"colores": 3,
+"h": 281,
+"h2": 218,
+"h3": 52,
+"logo": false
+},
+"champion-kit": {
+"c": 0.89,
+"claro": false,
+"colores": 1,
+"h": 43,
+"h2": 83,
+"h3": 8,
+"logo": false
+},
+"ci-optimizer": {
+"c": 0.0,
+"claro": true,
+"colores": 1,
+"h": 257,
+"h2": 297,
+"h3": 222,
+"logo": false
+},
+"claude-for-manufacturing": {
+"c": 0.88,
+"claro": true,
+"colores": 1,
+"h": 39,
+"h2": 79,
+"h3": 4,
+"logo": false
+},
+"clause-builder": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 30,
+"h2": 70,
+"h3": 355,
+"logo": true
+},
+"codebase-mentor": {
+"c": 0.71,
+"claro": false,
+"colores": 2,
+"h": 197,
+"h2": 72,
+"h3": 162,
+"logo": true
+},
+"cognee-memory": {
+"c": 1.0,
+"claro": true,
+"colores": 1,
+"h": 298,
+"h2": 338,
+"h3": 263,
+"logo": true
+},
+"customerio": {
+"c": 0.35,
+"claro": false,
+"colores": 2,
+"h": 208,
+"h2": 134,
+"h3": 173,
+"logo": false
+},
+"data-protection": {
+"c": 0.31,
+"claro": false,
+"colores": 2,
+"h": 90,
+"h2": 259,
+"h3": 55,
+"logo": false
+},
+"difficat": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 293,
+"h2": 333,
+"h3": 258,
+"logo": true
+},
+"installed-api": {
+"c": 0.89,
+"claro": true,
+"colores": 1,
+"h": 227,
+"h2": 267,
+"h3": 192,
+"logo": false
+},
+"klicktipp": {
+"c": 1.0,
+"claro": true,
+"colores": 1,
+"h": 65,
+"h2": 105,
+"h3": 30,
+"logo": false
+},
+"liquid-glass": {
+"c": 1.0,
+"claro": false,
+"colores": 3,
+"h": 278,
+"h2": 352,
+"h3": 44,
+"logo": false
+},
+"megapowers": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 260,
+"h2": 300,
+"h3": 225,
+"logo": false
+},
+"mobile-app-design": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 283,
+"h2": 323,
+"h3": 248,
+"logo": false
+},
+"modern-web-guidance": {
+"c": 1.0,
+"claro": false,
+"colores": 2,
+"h": 260,
+"h2": 68,
+"h3": 225,
+"logo": true
+},
+"mysocial-intelligence": {
+"c": 0.0,
+"claro": false,
+"colores": 0,
+"h": 0,
+"h2": 40,
+"h3": 325,
+"logo": true
+},
+"netsuite-suiteskills": {
+"c": 0.39,
+"claro": false,
+"colores": 1,
+"h": 235,
+"h2": 275,
+"h3": 200,
+"logo": false
+},
+"plugin-packaging": {
+"c": 0.45,
+"claro": false,
+"colores": 1,
+"h": 235,
+"h2": 275,
+"h3": 200,
+"logo": false
+},
+"postiz": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 289,
+"h2": 329,
+"h3": 254,
+"logo": false
+},
+"quickbooks-labs": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 142,
+"h2": 182,
+"h3": 107,
+"logo": true
+},
+"reverse-engineering": {
+"c": 0.76,
+"claro": false,
+"colores": 1,
+"h": 276,
+"h2": 316,
+"h3": 241,
+"logo": false
+},
+"screeny": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 45,
+"h2": 85,
+"h3": 10,
+"logo": false
+},
+"shepherd": {
+"c": 1.0,
+"claro": false,
+"colores": 1,
+"h": 154,
+"h2": 194,
+"h3": 119,
+"logo": false
+},
+"skilldb": {
+"c": 0.76,
+"claro": false,
+"colores": 1,
+"h": 86,
+"h2": 126,
+"h3": 51,
+"logo": false
+},
+"studypath": {
+"c": 0.58,
+"claro": false,
+"colores": 2,
+"h": 89,
+"h2": 264,
+"h3": 54,
+"logo": false
+},
+"superme": {
+"c": 1.0,
+"claro": true,
+"colores": 1,
+"h": 239,
+"h2": 279,
+"h3": 204,
+"logo": false
+},
+"tool-schemas": {
+"c": 0.55,
+"claro": false,
+"colores": 1,
+"h": 225,
+"h2": 265,
+"h3": 190,
+"logo": false
+},
+"trendsagi": {
+"c": 1.0,
+"claro": true,
+"colores": 1,
+"h": 152,
+"h2": 192,
+"h3": 117,
+"logo": true
+},
+"unity": {
+"c": 0.0,
+"claro": true,
+"colores": 0,
+"h": 0,
+"h2": 40,
+"h3": 325,
+"logo": true
+},
+"upstash": {
+"c": 1.0,
+"claro": true,
+"colores": 1,
+"h": 166,
+"h2": 206,
+"h3": 131,
+"logo": true
+},
+"writing-skills": {
+"c": 0.93,
+"claro": false,
+"colores": 2,
+"h": 263,
+"h2": 346,
+"h3": 228,
+"logo": false
+},
+"zizi-skills": {
+"c": 0.63,
+"claro": false,
+"colores": 1,
+"h": 252,
+"h2": 292,
+"h3": 217,
+"logo": true
+}
+}
