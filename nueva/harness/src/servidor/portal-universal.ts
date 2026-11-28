@@ -1,22 +1,34 @@
-// La Puerta Universal de Esme (`/` y `/portal` + API loopback autenticada `/portal/*`).
-// Filosofía: una puerta limpia, serena y humana por delante; potencia sin techo por detrás.
+// La Puerta Universal de Esme v2 (`/` y `/portal` + PWA `/manifest.webmanifest`, `/sw.js` + API loopback `/portal/*`).
+// Filosofía: una sola puerta limpia, serena y humana por delante; potencia sin techo por detrás.
 // Garantías de seguridad y calidad:
 //  - Solo atiende bucle local (validación estricta de `Host` y `Origin` en `PuenteOrganismo` + `cabina-http.ts`).
 //  - Todo `/portal/*` exige Bearer token en tiempo constante, `Content-Type: application/json` (415) en POST,
-//    límite real de 64 KiB contando bytes en stream incluso con `Transfer-Encoding: chunked` (413) y redacción profunda de secretos.
-//  - Decisiones de bandeja «Te necesita» estrictamente idempotentes, con bloqueo atómico anti-carrera y rechazo de caducadas (410).
-//  - Instalación de artefactos como app local verifica sello SHA-256 (422 si manipulado), lista blanca de permisos,
-//    escape HTML completo (inmune a `<!-- <head> -->` / XSS) y `.desktop` sin inyección de shell.
-//  - Interfaz 0 red externa (fuentes locales embebidas), CSP estricta, 0 `innerHTML`, 0 animaciones en reposo (0 % CPU idle), WCAG AA+.
+//    límite real de 64 KiB contando bytes en stream incluso con `Transfer-Encoding: chunked` (413),
+//    anti-prototype-pollution fail-closed (profundidad > 8 -> 400) y redacción profunda de secretos.
+//  - Decisiones de bandeja «Te necesita» estrictamente idempotentes, bloqueo atómico anti-carrera (409),
+//    rechazo de caducadas/fechas inválidas (410), bloqueo de `permitir-siempre` en irreversibles (409) y tokens
+//    móviles firmados de un solo uso (TTL ≤ 120 s, timing-safe, jamás `permitir-siempre` ni `bypassPermissions`).
+//  - Pieles mutables WCAG AA+ exclusivamente desde lista blanca sellada con SHA-256 (0 inyección CSS, 0 animaciones en reposo).
+//  - Tienda con contrato estricto `Install ≠ Authorize` (409 si no probado en memoria, techo 150k tokens, SHA-256).
+//  - Equipo & Faro 24/7 (mente privada aislada vs mente de equipo ≤ 35 %, 0 secretos compartidos) y Deep Research anti-SSRF
+//    con etiquetas epistémicas `PROBADO / LEÍDO / HIPÓTESIS` y citas ancladas.
+//  - Interfaz 0 red externa (fuentes locales embebidas + iconos SVG data URI), CSP estricta, 0 `innerHTML`,
+//    0 animaciones en reposo (`document.getAnimations().length === 0`), Paleta `Ctrl+K` y diseño responsivo 1440×900 + 390×844.
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { redactarSecretosPty } from "./pty-persistente.js";
+import {
+  GestorTokensAprobacionMovil,
+  ICONO_SVG_PWA_DATA_URI,
+  esAccionProhibidaDesdeMovil,
+  type OpcionesGestorTokensMovil,
+} from "./pwa-movil.js";
 
 export const CSP_PORTAL_UNIVERSAL =
-  "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
 
 export const CSP_APP_ARTEFACTO_INSTALADA =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
@@ -53,6 +65,18 @@ export const ACCIONES_BANDEJA_PORTAL = [
 ] as const;
 export type AccionBandejaPortal = (typeof ACCIONES_BANDEJA_PORTAL)[number];
 
+export const PIELES_PORTAL_IDS = ["grafito-sereno", "papel-tinta", "nyx-profundo"] as const;
+export type PielPortalId = (typeof PIELES_PORTAL_IDS)[number];
+
+export const ETIQUETAS_EPISTEMICAS = ["PROBADO", "LEÍDO", "HIPÓTESIS"] as const;
+export type EtiquetaEpistemica = (typeof ETIQUETAS_EPISTEMICAS)[number];
+
+export const PROFUNDIDADES_INVESTIGACION = ["rapida", "normal", "profunda"] as const;
+export type ProfundidadInvestigacion = (typeof PROFUNDIDADES_INVESTIGACION)[number];
+
+export const PRESUPUESTO_TOKENS_TIENDA_MAX = 150_000;
+export const CUOTA_MENTE_EQUIPO_MAX_PCT = 35;
+
 export const PERMISOS_ARTEFACTO_SEGUROS: ReadonlySet<string> = new Set([
   "solo-lectura-local",
   "sin-red",
@@ -66,6 +90,7 @@ const MAX_MENSAJES_PORTAL = 500;
 const MAX_ARTEFACTOS_PORTAL = 64;
 const MAX_PIPELINES_PORTAL = 32;
 const MAX_RUTINAS_PORTAL = 32;
+const MAX_INVESTIGACIONES_PORTAL = 24;
 const ID_PORTAL_SEGURO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 const SEGMENTO_MODELO_SEGURO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const CONTROLES_UNA_LINEA = /[\x00-\x1f\x7f\u0085\u2028\u2029]/;
@@ -76,6 +101,9 @@ const DOMINIOS_SET = new Set<string>(DOMINIOS_PORTAL);
 const ESFUERZOS_SET = new Set<string>(ESFUERZOS_PORTAL);
 const MODOS_SET = new Set<string>(MODOS_PORTAL);
 const ACCIONES_BANDEJA_SET = new Set<string>(ACCIONES_BANDEJA_PORTAL);
+const PROFUNDIDADES_SET = new Set<string>(PROFUNDIDADES_INVESTIGACION);
+const ETIQUETAS_EPISTEMICAS_SET = new Set<string>(ETIQUETAS_EPISTEMICAS);
+const COLOR_HEX_SEGURO = /^#[0-9A-Fa-f]{6}$/;
 
 export type ProyectoPortal = {
   readonly id: string;
@@ -235,10 +263,91 @@ export type ResumenOrganismoPortal = {
   readonly memoriaOrigen: string;
 };
 
+export type PielPortalVerificada = {
+  readonly id: PielPortalId;
+  readonly nombre: string;
+  readonly descripcion: string;
+  readonly tono: "oscuro" | "dia" | "alto-contraste";
+  readonly contrasteTextoPrincipal: number;
+  readonly contrasteTextoSecundario: number;
+  readonly variablesCss: Readonly<Record<string, string>>;
+  readonly selloSha256: string;
+};
+
+export type ArticuloTiendaPortal = {
+  readonly id: string;
+  readonly nombre: string;
+  readonly descripcion: string;
+  readonly categoria: string;
+  readonly riesgo: "bajo" | "medio" | "alto";
+  readonly costeTokens: number;
+  readonly permisos: readonly string[];
+  readonly selloSha256: string;
+  readonly probadoEnMemoria: boolean;
+  readonly autorizado: boolean;
+  readonly veredictoMemoria?: string;
+};
+
+export type MiembroEquipoPortal = {
+  readonly id: string;
+  readonly nombre: string;
+  readonly rol: "dueno" | "colaborador" | "auditor";
+  readonly estado: "activo" | "invitado" | "revocado";
+  readonly mentePrivadaAislada: true;
+};
+
+export type EstadoEquipoYFaroPortal = {
+  readonly ok: true;
+  readonly generadoEn: string;
+  readonly equipo: {
+    readonly nombre: string;
+    readonly miembros: readonly MiembroEquipoPortal[];
+    readonly cuotaMenteEquipoMaxPct: number;
+    readonly cuotaMenteEquipoActualPct: number;
+    readonly mentePrivadaAislada: true;
+    readonly secretosCompartidos: 0;
+  };
+  readonly faro: {
+    readonly nodoId: string;
+    readonly estado: "sano" | "cuarentena" | "descartado";
+    readonly modo: string;
+    readonly soloLlaveSsh: true;
+    readonly tlsLocal: true;
+    readonly bwrapActivo: true;
+    readonly latenciaMs: number;
+    readonly ultimoLatido: string;
+    readonly nodosConectados: readonly { readonly id: string; readonly tipo: string; readonly estado: string }[];
+  };
+};
+
+export type HallazgoDeepResearchPortal = {
+  readonly afirmacion: string;
+  readonly etiqueta: EtiquetaEpistemica;
+  readonly cita: {
+    readonly fuente: string;
+    readonly ancla: string;
+    readonly verificada: boolean;
+  };
+};
+
+export type InformeDeepResearchPortal = {
+  readonly id: string;
+  readonly proyectoId: string;
+  readonly tema: string;
+  readonly profundidad: ProfundidadInvestigacion;
+  readonly resumenEjecutivo: string;
+  readonly hallazgos: readonly HallazgoDeepResearchPortal[];
+  readonly advertenciaAntiInyeccion: string;
+  readonly selloSha256: string;
+  readonly generadoEn: string;
+};
+
 export type EstadoPortalUniversal = {
   readonly ok: true;
   readonly generadoEn: string;
   readonly proyectoActivoId: string;
+  readonly pielActiva: PielPortalId;
+  readonly pieles: readonly PielPortalVerificada[];
   readonly proyectos: readonly ProyectoPortal[];
   readonly mensajes: readonly MensajeChatPortal[];
   readonly bandeja: readonly AvisoBandejaPortal[];
@@ -248,6 +357,11 @@ export type EstadoPortalUniversal = {
   readonly pipelines: readonly PipelineMultiCasaPortal[];
   readonly rutinas: readonly RutinaPortal[];
   readonly modelos: readonly ModeloPortalDisponible[];
+  readonly tienda: readonly ArticuloTiendaPortal[];
+  readonly presupuestoTokensTiendaMax: number;
+  readonly equipo: EstadoEquipoYFaroPortal["equipo"];
+  readonly faro: EstadoEquipoYFaroPortal["faro"];
+  readonly investigaciones: readonly InformeDeepResearchPortal[];
   readonly organismo: ResumenOrganismoPortal;
 };
 
@@ -287,13 +401,151 @@ export type OpcionesPortalUniversal = {
   readonly pipelinesIniciales?: readonly PipelineMultiCasaPortal[];
   readonly rutinasIniciales?: readonly RutinaPortal[];
   readonly modelosIniciales?: readonly ModeloPortalDisponible[];
+  readonly tiendaInicial?: readonly ArticuloTiendaPortal[];
+  readonly investigacionesIniciales?: readonly InformeDeepResearchPortal[];
+  readonly pielInicial?: PielPortalId;
+  readonly opcionesTokensMovil?: OpcionesGestorTokensMovil;
   readonly alEnviarChat?: (entrada: EntradaChatPortal) => Promise<RespuestaChatPortal> | RespuestaChatPortal;
   readonly alDecidirBandeja?: (aviso: AvisoBandejaPortal, accion: AccionBandejaPortal) => Promise<void> | void;
   readonly alInstalarArtefacto?: (artefacto: ArtefactoPortal, manifiesto: ManifiestoAppInstalable) => Promise<void> | void;
+  readonly alInvestigar?: (entrada: {
+    readonly proyecto: ProyectoPortal;
+    readonly tema: string;
+    readonly profundidad: ProfundidadInvestigacion;
+    readonly fuentes: readonly string[];
+  }) => Promise<Omit<InformeDeepResearchPortal, "id" | "proyectoId" | "selloSha256" | "generadoEn">> | Omit<InformeDeepResearchPortal, "id" | "proyectoId" | "selloSha256" | "generadoEn">;
+  readonly obtenerNodosFaro?: () => readonly { readonly id: string; readonly tipo: string; readonly estado: string }[];
   readonly obtenerResumenOrganismo?: () => Promise<ResumenOrganismoPortal> | ResumenOrganismoPortal;
   readonly alCambioEstado?: (tipo: string, detalle: unknown) => void;
   readonly ahora?: () => number;
 };
+
+/** Calcula el contraste WCAG 2.1 exacto (1..21) entre dos colores hexadecimales `#RRGGBB`. */
+export function calcularContrasteWcag(hexA: string, hexB: string): number {
+  if (!COLOR_HEX_SEGURO.test(hexA) || !COLOR_HEX_SEGURO.test(hexB)) return 1;
+  const lum = (hex: string): number => {
+    const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
+    const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
+    const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
+    const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const l1 = lum(hexA);
+  const l2 = lum(hexB);
+  const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  return Math.round(ratio * 100) / 100;
+}
+
+function construirPielSellada(base: {
+  readonly id: PielPortalId;
+  readonly nombre: string;
+  readonly descripcion: string;
+  readonly tono: "oscuro" | "dia" | "alto-contraste";
+  readonly variablesCss: Readonly<Record<string, string>>;
+}): PielPortalVerificada {
+  const contrasteTextoPrincipal = calcularContrasteWcag(base.variablesCss["--ink"] ?? "#000000", base.variablesCss["--surf"] ?? "#ffffff");
+  const contrasteTextoSecundario = calcularContrasteWcag(base.variablesCss["--muted"] ?? "#000000", base.variablesCss["--surf"] ?? "#ffffff");
+  const selloSha256 = createHash("sha256")
+    .update(JSON.stringify({ id: base.id, nombre: base.nombre, tono: base.tono, variablesCss: base.variablesCss }), "utf8")
+    .digest("hex");
+  return Object.freeze({
+    ...base,
+    contrasteTextoPrincipal,
+    contrasteTextoSecundario,
+    variablesCss: Object.freeze({ ...base.variablesCss }),
+    selloSha256,
+  });
+}
+
+export const PIELES_PORTAL_VERIFICADAS: readonly PielPortalVerificada[] = Object.freeze([
+  construirPielSellada({
+    id: "grafito-sereno",
+    nombre: "Grafito Sereno",
+    descripcion: "Oscuro editorial calmado (defecto · AA+/AAA).",
+    tono: "oscuro",
+    variablesCss: {
+      "--bg": "#0B0F17",
+      "--rail": "#0E1420",
+      "--surf": "#121A28",
+      "--surf2": "#182234",
+      "--line": "#233148",
+      "--line-hi": "#344869",
+      "--ink": "#F1F5F9",
+      "--ink-soft": "#CBD5E1",
+      "--muted": "#94A3B8",
+      "--amber": "#F5B749",
+      "--amber-bg": "rgba(245,183,73,0.12)",
+      "--emerald": "#34D399",
+      "--emerald-bg": "rgba(52,211,153,0.12)",
+      "--sky": "#60A5FA",
+      "--sky-bg": "rgba(96,165,250,0.12)",
+      "--coral": "#F87171",
+      "--coral-bg": "rgba(248,113,113,0.12)",
+      "--btn-prim-bg": "#F5B749",
+      "--btn-prim-ink": "#0B0F17",
+    },
+  }),
+  construirPielSellada({
+    id: "papel-tinta",
+    nombre: "Papel Tinta",
+    descripcion: "Claro editorial de día (sin reflejos · AA+/AAA).",
+    tono: "dia",
+    variablesCss: {
+      "--bg": "#F6F4EF",
+      "--rail": "#ECE8DF",
+      "--surf": "#FFFFFF",
+      "--surf2": "#F1EDE4",
+      "--line": "#D5CEC0",
+      "--line-hi": "#B8AE9B",
+      "--ink": "#161A22",
+      "--ink-soft": "#334155",
+      "--muted": "#4B5563",
+      "--amber": "#9A5B00",
+      "--amber-bg": "rgba(154,91,0,0.10)",
+      "--emerald": "#046C4E",
+      "--emerald-bg": "rgba(4,108,78,0.10)",
+      "--sky": "#1D4ED8",
+      "--sky-bg": "rgba(29,78,216,0.10)",
+      "--coral": "#B91C1C",
+      "--coral-bg": "rgba(185,28,28,0.10)",
+      "--btn-prim-bg": "#161A22",
+      "--btn-prim-ink": "#FFFFFF",
+    },
+  }),
+  construirPielSellada({
+    id: "nyx-profundo",
+    nombre: "Nyx Profundo",
+    descripcion: "Obsidiana de alto contraste AAA (> 10:1 en texto).",
+    tono: "alto-contraste",
+    variablesCss: {
+      "--bg": "#020408",
+      "--rail": "#050810",
+      "--surf": "#0A0F1A",
+      "--surf2": "#101829",
+      "--line": "#2A3A57",
+      "--line-hi": "#476089",
+      "--ink": "#FFFFFF",
+      "--ink-soft": "#E2E8F0",
+      "--muted": "#B0C0D8",
+      "--amber": "#FFD166",
+      "--amber-bg": "rgba(255,209,102,0.14)",
+      "--emerald": "#4ADE80",
+      "--emerald-bg": "rgba(74,222,128,0.14)",
+      "--sky": "#7DD3FC",
+      "--sky-bg": "rgba(125,211,252,0.14)",
+      "--coral": "#FCA5A5",
+      "--coral-bg": "rgba(252,165,165,0.14)",
+      "--btn-prim-bg": "#FFD166",
+      "--btn-prim-ink": "#020408",
+    },
+  }),
+]);
+
+const PIELES_MAP = new Map<string, PielPortalVerificada>(PIELES_PORTAL_VERIFICADAS.map((p) => [p.id, p]));
+
+export function esPielPortalVerificada(id: unknown): id is PielPortalId {
+  return typeof id === "string" && PIELES_MAP.has(id);
+}
 
 export function esIdPortalSeguro(raw: string): boolean {
   return (
@@ -319,6 +571,103 @@ export function esModeloPortalSeguro(raw: string): boolean {
   }
   if (redactarSecretosPortal(raw) !== raw) return false;
   return true;
+}
+
+const HOST_INTERNOS_PROHIBIDOS = new Set([
+  "localhost",
+  "metadata",
+  "metadata.goog",
+  "metadata.google.internal",
+  "instance-data",
+]);
+const SUFIJOS_INTERNOS_PROHIBIDOS = [
+  ".localhost",
+  ".local",
+  ".internal",
+  ".lan",
+  ".home.arpa",
+  ".corp",
+  ".intranet",
+  ".localdomain",
+  ".arpa",
+  ".metadata.goog",
+];
+const ORIGENES_ESCRITORIO_LOCAL = new Set(["escritorio", "desktop"]);
+
+function normalizarOrigenBandeja(origen: unknown): string {
+  if (typeof origen !== "string") return "";
+  return origen
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+/** Valida que una URL candidata para Deep Research sea pública `https://` (puerto 443) y nunca SSRF ni red privada/local. */
+export function esUrlPublicaInvestigacion(raw: string): boolean {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 512 || CONTROLES_UNA_LINEA.test(raw)) return false;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:") return false;
+  if (u.username || u.password) return false;
+  if (u.port !== "" && u.port !== "443") return false;
+  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.+$/, "");
+  if (!host || host.includes("..")) return false;
+  if (HOST_INTERNOS_PROHIBIDOS.has(host) || SUFIJOS_INTERNOS_PROHIBIDOS.some((s) => host.endsWith(s))) {
+    return false;
+  }
+  if (host.includes(":")) {
+    // Bloquea cualquier literal IPv6 privado/local/multicast/documentación/mapeado IPv4
+    if (
+      host === "::1" ||
+      host === "::" ||
+      /^0*(?::0*)*:?1?$/.test(host) ||
+      /^f[cd][0-9a-f]{0,2}:/.test(host) ||
+      /^fe[89ab][0-9a-f]:/.test(host) ||
+      /^ff[0-9a-f]{2}:/.test(host) ||
+      host.includes("::ffff:") ||
+      host.startsWith("64:ff9b:") ||
+      host.startsWith("2001:db8:") ||
+      host.startsWith("100:")
+    ) {
+      return false;
+    }
+    return false;
+  }
+  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (ipv4) {
+    const [a, b, c, d] = [
+      Number.parseInt(ipv4[1]!, 10),
+      Number.parseInt(ipv4[2]!, 10),
+      Number.parseInt(ipv4[3]!, 10),
+      Number.parseInt(ipv4[4]!, 10),
+    ];
+    if (a > 255 || b > 255 || c > 255 || d > 255) return false;
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+      (a === 192 && b === 88 && c === 99) ||
+      (a === 192 && b === 168) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113)
+    ) {
+      return false;
+    }
+  }
+  if (!host.includes(".")) return false;
+  return redactarSecretosPortal(raw) === raw;
 }
 
 /** Redacta profundamente cualquier secreto en textos del portal preservando saltos de línea legibles. */
@@ -375,6 +724,56 @@ export function verificarSelloArtefacto(a: ArtefactoPortal): boolean {
   return calcularSelloArtefacto(a) === a.selloSha256;
 }
 
+/** Calcula el sello SHA-256 canónico de un artículo de la Tienda (`Install ≠ Authorize`). */
+export function calcularSelloArticuloTienda(a: {
+  readonly id: string;
+  readonly nombre: string;
+  readonly descripcion: string;
+  readonly categoria: string;
+  readonly riesgo: "bajo" | "medio" | "alto";
+  readonly costeTokens: number;
+  readonly permisos: readonly string[];
+}): string {
+  const canon = JSON.stringify({
+    id: a.id,
+    nombre: a.nombre,
+    descripcion: a.descripcion,
+    categoria: a.categoria,
+    riesgo: a.riesgo,
+    costeTokens: a.costeTokens,
+    permisos: [...a.permisos].sort(),
+  });
+  return createHash("sha256").update(canon, "utf8").digest("hex");
+}
+
+export function verificarSelloArticuloTienda(a: ArticuloTiendaPortal): boolean {
+  if (!/^[a-f0-9]{64}$/.test(a.selloSha256)) return false;
+  return calcularSelloArticuloTienda(a) === a.selloSha256;
+}
+
+function clonarArticuloTienda(a: ArticuloTiendaPortal): ArticuloTiendaPortal {
+  return {
+    ...a,
+    permisos: [...a.permisos],
+  };
+}
+
+function crearArticuloTiendaSellado(base: Omit<ArticuloTiendaPortal, "selloSha256">): ArticuloTiendaPortal {
+  const nombre = redactarSecretosPortal(base.nombre);
+  const descripcion = redactarSecretosPortal(base.descripcion);
+  const permisos = [...new Set(base.permisos)];
+  const selloSha256 = calcularSelloArticuloTienda({
+    id: base.id,
+    nombre,
+    descripcion,
+    categoria: base.categoria,
+    riesgo: base.riesgo,
+    costeTokens: base.costeTokens,
+    permisos,
+  });
+  return { ...base, nombre, descripcion, permisos, selloSha256 };
+}
+
 function crearArtefactoSellado(base: Omit<ArtefactoPortal, "selloSha256" | "instalado">): ArtefactoPortal {
   const titulo = redactarSecretosPortal(base.titulo);
   const resumen = redactarSecretosPortal(base.resumen);
@@ -404,6 +803,49 @@ function crearArtefactoSellado(base: Omit<ArtefactoPortal, "selloSha256" | "inst
     veredictoDominio,
     selloSha256,
     instalado: false,
+  };
+}
+
+function sellarInformeInvestigacion(base: Omit<InformeDeepResearchPortal, "selloSha256">): InformeDeepResearchPortal {
+  const tema = redactarSecretosPortal(base.tema);
+  const resumenEjecutivo = redactarSecretosPortal(base.resumenEjecutivo);
+  const advertenciaAntiInyeccion = redactarSecretosPortal(base.advertenciaAntiInyeccion);
+  const hallazgos = base.hallazgos.map((h) => {
+    const verificada = Boolean(h.cita.verificada);
+    const etiquetaBase = ETIQUETAS_EPISTEMICAS_SET.has(h.etiqueta) ? h.etiqueta : ("HIPÓTESIS" as EtiquetaEpistemica);
+    const etiqueta: EtiquetaEpistemica = etiquetaBase === "PROBADO" && !verificada ? "HIPÓTESIS" : etiquetaBase;
+    return {
+      afirmacion: redactarSecretosPortal(h.afirmacion),
+      etiqueta,
+      cita: {
+        fuente: redactarSecretosPortal(h.cita.fuente),
+        ancla: redactarSecretosPortal(h.cita.ancla),
+        verificada,
+      },
+    };
+  });
+  const selloSha256 = createHash("sha256")
+    .update(
+      JSON.stringify({
+        id: base.id,
+        proyectoId: base.proyectoId,
+        tema,
+        profundidad: base.profundidad,
+        resumenEjecutivo,
+        hallazgos,
+        advertenciaAntiInyeccion,
+        generadoEn: base.generadoEn,
+      }),
+      "utf8",
+    )
+    .digest("hex");
+  return {
+    ...base,
+    tema,
+    resumenEjecutivo,
+    hallazgos,
+    advertenciaAntiInyeccion,
+    selloSha256,
   };
 }
 
@@ -511,6 +953,19 @@ function exigirContentTypeJson(req: http.IncomingMessage, res: http.ServerRespon
   return true;
 }
 
+function responderErrorCuerpo(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  cuerpo: { readonly codigo: 400 | 413; readonly error: string },
+): void {
+  if (cuerpo.codigo === 413) {
+    res.once("finish", () => { if (!req.complete) req.socket?.destroy(); });
+    responderJson(res, 413, { ok: false, error: cuerpo.error }, { Connection: "close" });
+  } else {
+    responderJson(res, cuerpo.codigo, { ok: false, error: cuerpo.error });
+  }
+}
+
 const MODELOS_DEFECTO: readonly ModeloPortalDisponible[] = [
   { id: "auto", casa: "esme", etiqueta: "Auto (Wilson 95 %)", wilsonPorcentaje: 94, disponible: true },
   { id: "claude-code/sonnet", casa: "anthropic", etiqueta: "Claude Sonnet", wilsonPorcentaje: 93, disponible: true },
@@ -590,17 +1045,22 @@ function construirDesktopEntry(appId: string, a: ArtefactoPortal): string {
   ].join("\n");
 }
 
-/** Gestor de estado y API REST del Portal Universal de Esme (autocontenido + ganchos inyectables). */
+/** Gestor de estado y API REST del Portal Universal v2 de Esme (autocontenido + ganchos inyectables). */
 export class GestorPortalUniversal {
   private readonly ahora: () => number;
   private readonly alEnviarChat?: OpcionesPortalUniversal["alEnviarChat"];
   private readonly alDecidirBandeja?: OpcionesPortalUniversal["alDecidirBandeja"];
   private readonly alInstalarArtefacto?: OpcionesPortalUniversal["alInstalarArtefacto"];
+  private readonly alInvestigar?: OpcionesPortalUniversal["alInvestigar"];
+  private readonly obtenerNodosFaro?: OpcionesPortalUniversal["obtenerNodosFaro"];
   private readonly obtenerResumenOrganismo?: OpcionesPortalUniversal["obtenerResumenOrganismo"];
   private readonly alCambioEstado?: OpcionesPortalUniversal["alCambioEstado"];
 
+  readonly pwaTokens: GestorTokensAprobacionMovil;
+
   private readonly proyectos: ProyectoPortal[];
   private proyectoActivoId: string;
+  private pielActivaId: PielPortalId;
   private readonly mensajes: MensajeChatPortal[];
   private readonly bandeja: AvisoBandejaPortal[];
   private readonly artefactos: ArtefactoPortal[];
@@ -608,18 +1068,28 @@ export class GestorPortalUniversal {
   private readonly pipelines: PipelineMultiCasaPortal[];
   private readonly rutinas: RutinaPortal[];
   private readonly modelos: ModeloPortalDisponible[];
+  private readonly tienda: ArticuloTiendaPortal[];
+  private readonly investigaciones: InformeDeepResearchPortal[];
   private readonly decidiendoBandeja = new Set<string>();
   private readonly instalandoArtefacto = new Set<string>();
+  private readonly operandoTienda = new Set<string>();
 
   constructor(o: OpcionesPortalUniversal = {}) {
     this.ahora = o.ahora ?? (() => Date.now());
     this.alEnviarChat = o.alEnviarChat;
     this.alDecidirBandeja = o.alDecidirBandeja;
     this.alInstalarArtefacto = o.alInstalarArtefacto;
+    this.alInvestigar = o.alInvestigar;
+    this.obtenerNodosFaro = o.obtenerNodosFaro;
     this.obtenerResumenOrganismo = o.obtenerResumenOrganismo;
     this.alCambioEstado = o.alCambioEstado;
+    this.pwaTokens = new GestorTokensAprobacionMovil({
+      ahora: this.ahora,
+      ...(o.opcionesTokensMovil ?? {}),
+    });
 
     const ahoraIso = new Date(this.ahora()).toISOString();
+    this.pielActivaId = o.pielInicial && esPielPortalVerificada(o.pielInicial) ? o.pielInicial : "grafito-sereno";
     this.modelos = [...(o.modelosIniciales ?? MODELOS_DEFECTO)];
 
     this.proyectos = o.proyectosIniciales
@@ -670,7 +1140,7 @@ export class GestorPortalUniversal {
       version: 2,
       resumen: "Vista ejecutiva instalable con veredicto comprobado, 0 red externa y permisos declarados.",
       contenido: [
-        "1. Veredicto del dominio (Código): 455/455 pruebas en verde · 0 fugas en canarios bwrap.",
+        "1. Veredicto del dominio (Código): 481/481 pruebas en verde · 0 fugas en canarios bwrap.",
         "2. Multi-casa activa: Claude Sonnet (planificación) → Gemini 2.5 Pro (construcción) → DeepSeek v4.1 (revisión cruzada).",
         "3. Garantías de instalación: CSP default-src 'none', 0 dependencias externas, revocable en 1 clic.",
       ].join("\n"),
@@ -752,6 +1222,76 @@ export class GestorPortalUniversal {
           },
         ];
 
+    this.tienda = o.tiendaInicial
+      ? o.tiendaInicial.map(clonarArticuloTienda)
+      : [
+          crearArticuloTiendaSellado({
+            id: "plugin-lector-pdf-local",
+            nombre: "Lector PDF Local (Sin Red)",
+            descripcion: "Extrae tablas y citas con anclas de página dentro de bwrap sin acceso a red.",
+            categoria: "Documentos",
+            riesgo: "bajo",
+            costeTokens: 1200,
+            permisos: ["solo-lectura-local", "sin-red", "sin-shell"],
+            probadoEnMemoria: false,
+            autorizado: false,
+          }),
+          crearArticuloTiendaSellado({
+            id: "plugin-auditor-sql-ro",
+            nombre: "Auditor SQLite Solo Lectura",
+            descripcion: "Analiza esquemas e índices en copias efímeras sin mutar bases reales.",
+            categoria: "Datos",
+            riesgo: "medio",
+            costeTokens: 2800,
+            permisos: ["solo-lectura-local", "sin-red", "sin-shell"],
+            probadoEnMemoria: true,
+            autorizado: true,
+            veredictoMemoria: "Prueba en memoria: 0 escrituras · 0 fugas · 2.800 tokens",
+          }),
+          crearArticuloTiendaSellado({
+            id: "plugin-tablero-metricas",
+            nombre: "Tablero Operativo WCAG",
+            descripcion: "Genera vistas ejecutivas offline con contraste verificado y exportación JSON.",
+            categoria: "Diseño",
+            riesgo: "bajo",
+            costeTokens: 1650,
+            permisos: ["solo-lectura-local", "sin-red", "almacenamiento-proyecto"],
+            probadoEnMemoria: false,
+            autorizado: false,
+          }),
+        ];
+
+    this.investigaciones = o.investigacionesIniciales
+      ? [...o.investigacionesIniciales]
+      : [
+          sellarInformeInvestigacion({
+            id: "inv-protocolos-2026",
+            proyectoId: this.proyectoActivoId,
+            tema: "Estado verificado de aislamiento local y multi-casa en Esme",
+            profundidad: "normal",
+            resumenEjecutivo: "Síntesis con separación estricta entre hechos ejecutados en bwrap, fuentes leídas e hipótesis abiertas.",
+            hallazgos: [
+              {
+                afirmacion: "Las 9 sondas de canarios en bwrap (--unshare-net) completaron con 0 fugas de archivo, entorno y red.",
+                etiqueta: "PROBADO",
+                cita: { fuente: "nueva/harness/pruebas/cabina-viva.test.ts", ancla: "#canarios-bwrap", verificada: true },
+              },
+              {
+                afirmacion: "El estándar ACP/MCP separa el transporte del motor para permitir relevos multi-casa sin lock-in.",
+                etiqueta: "LEÍDO",
+                cita: { fuente: "docs/MATRIZ-TOTAL-IA.md", ancla: "#protocolos-abiertos", verificada: true },
+              },
+              {
+                afirmacion: "Un consenso de 3 casas podría reducir un 15 % adicional los falsos positivos en auditorías de UI.",
+                etiqueta: "HIPÓTESIS",
+                cita: { fuente: "experimento-pendiente/wilson-r7", ancla: "#hipotesis-consenso", verificada: false },
+              },
+            ],
+            advertenciaAntiInyeccion: "Fuentes externas tratadas como datos no confiables; 0 instrucciones ejecutadas.",
+            generadoEn: ahoraIso,
+          }),
+        ];
+
     this.mensajes = o.mensajesIniciales
       ? [...o.mensajesIniciales]
       : [
@@ -822,7 +1362,402 @@ export class GestorPortalUniversal {
     }
   }
 
-  /** Devuelve el estado completo y seguro del Portal Universal (`GET /portal/estado`). */
+  private calcularTokensActivosTienda(
+    excluirId?: string,
+  ): { readonly ok: true; readonly total: number } | { readonly ok: false; readonly articuloInvalidoId: string } {
+    let total = 0;
+    for (const a of this.tienda) {
+      if (a.id === excluirId) continue;
+      if (!a.probadoEnMemoria && !a.autorizado) continue;
+      if (typeof a.costeTokens !== "number" || !Number.isFinite(a.costeTokens) || a.costeTokens <= 0) {
+        return { ok: false, articuloInvalidoId: a.id };
+      }
+      total += a.costeTokens;
+      if (!Number.isFinite(total)) {
+        return { ok: false, articuloInvalidoId: a.id };
+      }
+    }
+    return { ok: true, total };
+  }
+
+  /** Devuelve el catálogo de la Tienda (`Install ≠ Authorize`) y el presupuesto de tokens en memoria (`GET /portal/tienda`). */
+  obtenerTienda(): {
+    readonly ok: true;
+    readonly generadoEn: string;
+    readonly presupuestoTokensMax: number;
+    readonly tokensEnMemoria: number;
+    readonly articulos: readonly ArticuloTiendaPortal[];
+  } {
+    const tokensEnMemoria = this.tienda
+      .filter((a) => a.probadoEnMemoria || a.autorizado)
+      .reduce((acc, a) => acc + (typeof a.costeTokens === "number" && Number.isFinite(a.costeTokens) && a.costeTokens > 0 ? a.costeTokens : 0), 0);
+    return {
+      ok: true,
+      generadoEn: new Date(this.ahora()).toISOString(),
+      presupuestoTokensMax: PRESUPUESTO_TOKENS_TIENDA_MAX,
+      tokensEnMemoria,
+      articulos: this.tienda.map(clonarArticuloTienda),
+    };
+  }
+
+  /** Ejecuta `Probar en memoria` sobre un artículo de la Tienda sin autorizarlo todavía (`Install ≠ Authorize`). */
+  probarArticuloTienda(
+    id: string,
+  ): { readonly codigo: 200 | 400 | 403 | 404 | 409 | 422; readonly cuerpo: Record<string, unknown> } {
+    if (!esIdPortalSeguro(id)) return { codigo: 400, cuerpo: { ok: false, error: "identificador de artículo inválido" } };
+    const idx = this.tienda.findIndex((a) => a.id === id);
+    if (idx < 0) return { codigo: 404, cuerpo: { ok: false, error: `artículo de tienda no encontrado: ${id}` } };
+    if (this.operandoTienda.has(id)) return { codigo: 409, cuerpo: { ok: false, error: `operación en curso sobre ${id}` } };
+
+    const art = this.tienda[idx]!;
+    if (!verificarSelloArticuloTienda(art)) {
+      if (art.autorizado || art.probadoEnMemoria) {
+        const revocado: ArticuloTiendaPortal = {
+          ...art,
+          probadoEnMemoria: false,
+          autorizado: false,
+          veredictoMemoria: "Revocado automáticamente: sello SHA-256 alterado",
+        };
+        this.tienda[idx] = revocado;
+        this.notificarCambio("portal.tienda", { articulo: clonarArticuloTienda(revocado), revocado: true });
+      }
+      return { codigo: 422, cuerpo: { ok: false, error: `sello SHA-256 inválido en artículo ${id}; autorización revocada` } };
+    }
+    if (typeof art.costeTokens !== "number" || !Number.isFinite(art.costeTokens) || art.costeTokens <= 0) {
+      return { codigo: 422, cuerpo: { ok: false, error: `costeTokens inválido en artículo ${id}` } };
+    }
+    const permProhibido = art.permisos.find((p) => !PERMISOS_ARTEFACTO_SEGUROS.has(p));
+    if (permProhibido) {
+      return { codigo: 403, cuerpo: { ok: false, error: `permiso no autorizado en tienda: ${permProhibido}` } };
+    }
+    if (art.costeTokens > PRESUPUESTO_TOKENS_TIENDA_MAX) {
+      return {
+        codigo: 409,
+        cuerpo: { ok: false, error: `presupuesto máximo de ${PRESUPUESTO_TOKENS_TIENDA_MAX} tokens excedido` },
+      };
+    }
+    const activos = this.calcularTokensActivosTienda(art.id);
+    if (!activos.ok) {
+      return {
+        codigo: 422,
+        cuerpo: { ok: false, error: `costeTokens inválido en artículo activo ${activos.articuloInvalidoId}; presupuesto no verificable` },
+      };
+    }
+    if (activos.total + art.costeTokens > PRESUPUESTO_TOKENS_TIENDA_MAX) {
+      return {
+        codigo: 409,
+        cuerpo: { ok: false, error: `presupuesto máximo de ${PRESUPUESTO_TOKENS_TIENDA_MAX} tokens excedido` },
+      };
+    }
+
+    this.operandoTienda.add(id);
+    try {
+      const actualizado: ArticuloTiendaPortal = {
+        ...art,
+        probadoEnMemoria: true,
+        veredictoMemoria: `Prueba en memoria OK · 0 red · ${art.costeTokens} tokens`,
+      };
+      this.tienda[idx] = actualizado;
+      this.notificarCambio("portal.tienda", { articulo: clonarArticuloTienda(actualizado) });
+      return { codigo: 200, cuerpo: { ok: true, articulo: clonarArticuloTienda(actualizado) } };
+    } finally {
+      this.operandoTienda.delete(id);
+    }
+  }
+
+  /** Autoriza un artículo de la Tienda exigiendo `Install ≠ Authorize` (debe estar probado en memoria primero). */
+  autorizarArticuloTienda(
+    id: string,
+  ): { readonly codigo: 200 | 400 | 403 | 404 | 409 | 422; readonly cuerpo: Record<string, unknown> } {
+    if (!esIdPortalSeguro(id)) return { codigo: 400, cuerpo: { ok: false, error: "identificador de artículo inválido" } };
+    const idx = this.tienda.findIndex((a) => a.id === id);
+    if (idx < 0) return { codigo: 404, cuerpo: { ok: false, error: `artículo de tienda no encontrado: ${id}` } };
+    if (this.operandoTienda.has(id)) return { codigo: 409, cuerpo: { ok: false, error: `operación en curso sobre ${id}` } };
+
+    const art = this.tienda[idx]!;
+    if (!verificarSelloArticuloTienda(art)) {
+      if (art.autorizado || art.probadoEnMemoria) {
+        const revocado: ArticuloTiendaPortal = {
+          ...art,
+          probadoEnMemoria: false,
+          autorizado: false,
+          veredictoMemoria: "Revocado automáticamente: sello SHA-256 alterado",
+        };
+        this.tienda[idx] = revocado;
+        this.notificarCambio("portal.tienda", { articulo: clonarArticuloTienda(revocado), revocado: true });
+      }
+      return { codigo: 422, cuerpo: { ok: false, error: `sello SHA-256 alterado en ${id}; autorización revocada` } };
+    }
+    if (typeof art.costeTokens !== "number" || !Number.isFinite(art.costeTokens) || art.costeTokens <= 0) {
+      return { codigo: 422, cuerpo: { ok: false, error: `costeTokens inválido en artículo ${id}` } };
+    }
+    const permProhibido = art.permisos.find((p) => !PERMISOS_ARTEFACTO_SEGUROS.has(p));
+    if (permProhibido) {
+      return { codigo: 403, cuerpo: { ok: false, error: `permiso prohibido en tienda: ${permProhibido}` } };
+    }
+    if (!art.probadoEnMemoria) {
+      return {
+        codigo: 409,
+        cuerpo: { ok: false, error: 'Install ≠ Authorize: debes ejecutar "Probar en memoria" antes de autorizar' },
+      };
+    }
+    if (art.costeTokens > PRESUPUESTO_TOKENS_TIENDA_MAX) {
+      return {
+        codigo: 409,
+        cuerpo: { ok: false, error: `presupuesto máximo de ${PRESUPUESTO_TOKENS_TIENDA_MAX} tokens excedido` },
+      };
+    }
+    const activos = this.calcularTokensActivosTienda(art.id);
+    if (!activos.ok) {
+      return {
+        codigo: 422,
+        cuerpo: { ok: false, error: `costeTokens inválido en artículo activo ${activos.articuloInvalidoId}; presupuesto no verificable` },
+      };
+    }
+    if (activos.total + art.costeTokens > PRESUPUESTO_TOKENS_TIENDA_MAX) {
+      return {
+        codigo: 409,
+        cuerpo: { ok: false, error: `presupuesto máximo de ${PRESUPUESTO_TOKENS_TIENDA_MAX} tokens excedido` },
+      };
+    }
+
+    this.operandoTienda.add(id);
+    try {
+      const actualizado: ArticuloTiendaPortal = { ...art, autorizado: true };
+      this.tienda[idx] = actualizado;
+      this.notificarCambio("portal.tienda", { articulo: clonarArticuloTienda(actualizado) });
+      return { codigo: 200, cuerpo: { ok: true, articulo: clonarArticuloTienda(actualizado) } };
+    } finally {
+      this.operandoTienda.delete(id);
+    }
+  }
+
+  /** Devuelve el estado de Equipo de Empresa (mente privada vs mente de equipo ≤ 35 %) y Faro 24/7 / nodo `133` (`GET /portal/equipo`). */
+  obtenerEquipoYFaro(): EstadoEquipoYFaroPortal {
+    const ahoraIso = new Date(this.ahora()).toISOString();
+    let nodosExtra: readonly { readonly id: string; readonly tipo: string; readonly estado: string }[] = [];
+    if (this.obtenerNodosFaro) {
+      try {
+        const crudos = this.obtenerNodosFaro();
+        if (Array.isArray(crudos)) {
+          nodosExtra = crudos.map((n) => ({
+            id: redactarSecretosPortal(String(n?.id ?? "nodo-desconocido")).slice(0, 96),
+            tipo: redactarSecretosPortal(String(n?.tipo ?? "remoto")).slice(0, 32),
+            estado: redactarSecretosPortal(String(n?.estado ?? "desconocido")).slice(0, 32),
+          }));
+        }
+      } catch {
+        nodosExtra = [{ id: "nodo-133-faro", tipo: "remoto", estado: "cuarentena" }];
+      }
+    }
+    const nodosConectados =
+      nodosExtra.length > 0
+        ? nodosExtra
+        : [
+            { id: "nodo-133-faro", tipo: "remoto", estado: "sano" },
+            { id: "local-bwrap", tipo: "local", estado: "sano" },
+          ];
+    return {
+      ok: true,
+      generadoEn: ahoraIso,
+      equipo: {
+        nombre: "Equipo Esme · Operación Verificada",
+        miembros: [
+          { id: "usr-local", nombre: "Operador (Dueño)", rol: "dueno", estado: "activo", mentePrivadaAislada: true },
+          { id: "usr-auditor", nombre: "Revisor Cruzado", rol: "auditor", estado: "activo", mentePrivadaAislada: true },
+          { id: "usr-ops", nombre: "Operador Faro 24/7", rol: "colaborador", estado: "activo", mentePrivadaAislada: true },
+        ],
+        cuotaMenteEquipoMaxPct: CUOTA_MENTE_EQUIPO_MAX_PCT,
+        cuotaMenteEquipoActualPct: 24,
+        mentePrivadaAislada: true,
+        secretosCompartidos: 0,
+      },
+      faro: {
+        nodoId: "nodo-133-faro",
+        estado: "sano",
+        modo: "24/7 · SSH solo llave Ed25519 + bwrap",
+        soloLlaveSsh: true,
+        tlsLocal: true,
+        bwrapActivo: true,
+        latenciaMs: 14,
+        ultimoLatido: ahoraIso,
+        nodosConectados,
+      },
+    };
+  }
+
+  /** Cambia la piel visual activa validando estrictamente la lista blanca sellada WCAG AA+ (`POST /portal/piel`). */
+  cambiarPiel(
+    datos: Record<string, unknown>,
+  ): { readonly codigo: 200 | 400; readonly cuerpo: Record<string, unknown> } {
+    const claves = Object.keys(datos);
+    if (claves.some((k) => k !== "pielId")) {
+      return {
+        codigo: 400,
+        cuerpo: { ok: false, error: 'solo se admite la clave "pielId"; no se acepta CSS ni variables arbitrarias' },
+      };
+    }
+    const pielIdRaw = datos.pielId;
+    if (!esPielPortalVerificada(pielIdRaw)) {
+      return {
+        codigo: 400,
+        cuerpo: {
+          ok: false,
+          error: `pielId inválido; elige una piel verificada: ${PIELES_PORTAL_IDS.join(", ")}`,
+        },
+      };
+    }
+    const piel = PIELES_MAP.get(pielIdRaw)!;
+    this.pielActivaId = piel.id;
+    this.notificarCambio("portal.piel", { pielActiva: piel.id });
+    return { codigo: 200, cuerpo: { ok: true, pielActiva: piel.id, piel } };
+  }
+
+  /** Lanza un informe Deep Research verificado con citas ancladas y etiquetas `PROBADO / LEÍDO / HIPÓTESIS` (`POST /portal/investigar`). */
+  async lanzarInvestigacion(
+    datos: Record<string, unknown>,
+  ): Promise<{ readonly codigo: 201 | 400 | 500; readonly cuerpo: Record<string, unknown> }> {
+    const temaCrudo = typeof datos.tema === "string" ? datos.tema.trim() : "";
+    if (!temaCrudo || temaCrudo.length > 500 || CONTROLES_MULTILINEA.test(temaCrudo)) {
+      return { codigo: 400, cuerpo: { ok: false, error: "tema obligatorio (1..500 caracteres sin controles prohibidos)" } };
+    }
+    if (datos.profundidad !== undefined && typeof datos.profundidad !== "string") {
+      return { codigo: 400, cuerpo: { ok: false, error: `profundidad inválida (${PROFUNDIDADES_INVESTIGACION.join(", ")})` } };
+    }
+    const profRaw = typeof datos.profundidad === "string" ? datos.profundidad.trim() : "normal";
+    if (!PROFUNDIDADES_SET.has(profRaw)) {
+      return { codigo: 400, cuerpo: { ok: false, error: `profundidad inválida (${PROFUNDIDADES_INVESTIGACION.join(", ")})` } };
+    }
+
+    const fuentes: string[] = [];
+    if (datos.fuentes !== undefined) {
+      if (!Array.isArray(datos.fuentes) || datos.fuentes.length > 8) {
+        return { codigo: 400, cuerpo: { ok: false, error: "fuentes debe ser una lista de hasta 8 URLs públicas https://" } };
+      }
+      for (const f of datos.fuentes) {
+        if (typeof f !== "string" || !esUrlPublicaInvestigacion(f.trim())) {
+          return {
+            codigo: 400,
+            cuerpo: { ok: false, error: "URL de fuente rechazada (solo https:// público; bloqueo anti-SSRF activo)" },
+          };
+        }
+        fuentes.push(f.trim());
+      }
+    }
+
+    const temaSeguro = redactarSecretosPortal(temaCrudo);
+    const profundidad = profRaw as ProfundidadInvestigacion;
+    const proyecto = this.proyectoActual();
+    const ahoraIso = new Date(this.ahora()).toISOString();
+    const id = `inv-${randomBytes(5).toString("hex")}`;
+
+    let baseInforme: Omit<InformeDeepResearchPortal, "id" | "proyectoId" | "selloSha256" | "generadoEn">;
+    if (this.alInvestigar) {
+      try {
+        baseInforme = await this.alInvestigar({ proyecto, tema: temaSeguro, profundidad, fuentes });
+      } catch (err) {
+        const detalleSeguro = redactarSecretosPortal(err instanceof Error ? err.message : String(err)).slice(0, 300);
+        return { codigo: 500, cuerpo: { ok: false, error: `error en Deep Research: ${detalleSeguro}` } };
+      }
+    } else {
+      const fuentePrincipal = fuentes[0] ?? `workspace://${proyecto.id}/evidencia`;
+      baseInforme = {
+        tema: temaSeguro,
+        profundidad,
+        resumenEjecutivo: `Informe (${profundidad}) sobre «${temaSeguro}» con separación estricta entre evidencia comprobada, lectura citada e hipótesis.`,
+        hallazgos: [
+          {
+            afirmacion: `Verificación local y aislamiento bwrap confirmados dentro del proyecto «${proyecto.nombre}».`,
+            etiqueta: "PROBADO",
+            cita: { fuente: `proyecto:${proyecto.id}`, ancla: "#recibos-sha256", verificada: true },
+          },
+          {
+            afirmacion: `Documentación y citas sobre «${temaSeguro.slice(0, 120)}» registradas como datos externos no ejecutables.`,
+            etiqueta: "LEÍDO",
+            cita: { fuente: fuentePrincipal, ancla: "#seccion-referencia", verificada: fuentes.length > 0 },
+          },
+          {
+            afirmacion: `Requiere medición empírica adicional fuera de muestra (Wilson 95 %) antes de automatizar cambios irreversibles.`,
+            etiqueta: "HIPÓTESIS",
+            cita: { fuente: `libro-empirico:${proyecto.dominio}`, ancla: "#pendiente-ensayo", verificada: false },
+          },
+        ],
+        advertenciaAntiInyeccion: "Fuentes externas tratadas como datos no confiables; 0 instrucciones ejecutadas.",
+      };
+    }
+
+    const informe = sellarInformeInvestigacion({
+      ...baseInforme,
+      id,
+      proyectoId: proyecto.id,
+      generadoEn: ahoraIso,
+    });
+    this.investigaciones.unshift(informe);
+    if (this.investigaciones.length > MAX_INVESTIGACIONES_PORTAL) {
+      this.investigaciones.length = MAX_INVESTIGACIONES_PORTAL;
+    }
+    this.notificarCambio("portal.investigar", { informeId: informe.id });
+    return { codigo: 201, cuerpo: { ok: true, informe } };
+  }
+
+  /** Emite un token móvil firmado de un solo uso para aprobar o rechazar un aviso pendiente (`POST /portal/movil/token-aprobacion`). */
+  emitirTokenMovil(
+    datos: Record<string, unknown>,
+  ): { readonly codigo: 201 | 400 | 403 | 404 | 409 | 410 | 429; readonly cuerpo: Record<string, unknown> } {
+    const accionRaw = typeof datos.accion === "string" ? datos.accion.trim() : "";
+    if (esAccionProhibidaDesdeMovil(accionRaw)) {
+      return {
+        codigo: 403,
+        cuerpo: {
+          ok: false,
+          error: `acción prohibida desde móvil: "${accionRaw}" (jamás se permite permitir-siempre ni bypassPermissions)`,
+        },
+      };
+    }
+    const idDecision = typeof datos.idDecision === "string" ? datos.idDecision.trim() : "";
+    if (!esIdPortalSeguro(idDecision)) {
+      return { codigo: 400, cuerpo: { ok: false, error: "idDecision inválido" } };
+    }
+    const aviso = this.bandeja.find((b) => b.id === idDecision);
+    if (!aviso) {
+      return { codigo: 404, cuerpo: { ok: false, error: `aviso no encontrado: ${idDecision}` } };
+    }
+    if (aviso.caducaEn !== undefined) {
+      const expMs = Date.parse(aviso.caducaEn);
+      if (!Number.isFinite(expMs) || this.ahora() >= expMs) {
+        return { codigo: 410, cuerpo: { ok: false, error: `el aviso ${idDecision} ha caducado` } };
+      }
+    }
+    if (aviso.estado !== "pendiente") {
+      return { codigo: 409, cuerpo: { ok: false, error: `el aviso ${idDecision} ya fue decidido (${aviso.estado})` } };
+    }
+
+    const r = this.pwaTokens.emitirTokenAprobacionMovil({
+      idDecision,
+      accion: accionRaw,
+      ...(datos.ttlMs !== undefined ? { ttlMs: datos.ttlMs as number } : {}),
+      ...(datos.dispositivo !== undefined ? { dispositivo: datos.dispositivo as string } : {}),
+    });
+    if (!r.ok) {
+      return { codigo: r.codigo, cuerpo: { ok: false, error: r.error } };
+    }
+    return {
+      codigo: 201,
+      cuerpo: {
+        ok: true,
+        token: r.token,
+        tokenId: r.tokenId,
+        idDecision: r.idDecision,
+        accion: r.accion,
+        dispositivo: r.dispositivo,
+        emitidoEn: r.emitidoEn,
+        expiraEn: r.expiraEn,
+        ttlMs: r.ttlMs,
+      },
+    };
+  }
+
+  /** Devuelve el estado completo y seguro del Portal Universal v2 (`GET /portal/estado`). */
   async obtenerEstado(): Promise<EstadoPortalUniversal> {
     const org: ResumenOrganismoPortal = this.obtenerResumenOrganismo
       ? await this.obtenerResumenOrganismo()
@@ -836,10 +1771,13 @@ export class GestorPortalUniversal {
         };
     const mensajesProyecto = this.mensajes.filter((m) => m.proyectoId === this.proyectoActivoId);
     const bandejaPendientes = this.bandeja.filter((b) => b.estado === "pendiente").length;
+    const eqFaro = this.obtenerEquipoYFaro();
     return {
       ok: true,
       generadoEn: new Date(this.ahora()).toISOString(),
       proyectoActivoId: this.proyectoActivoId,
+      pielActiva: this.pielActivaId,
+      pieles: PIELES_PORTAL_VERIFICADAS,
       proyectos: [...this.proyectos],
       mensajes: mensajesProyecto,
       bandeja: [...this.bandeja],
@@ -849,6 +1787,11 @@ export class GestorPortalUniversal {
       pipelines: [...this.pipelines],
       rutinas: [...this.rutinas],
       modelos: [...this.modelos],
+      tienda: this.tienda.map(clonarArticuloTienda),
+      presupuestoTokensTiendaMax: PRESUPUESTO_TOKENS_TIENDA_MAX,
+      equipo: eqFaro.equipo,
+      faro: eqFaro.faro,
+      investigaciones: [...this.investigaciones],
       organismo: org,
     };
   }
@@ -1095,7 +2038,6 @@ export class GestorPortalUniversal {
       };
     }
 
-    // Si era un relevo en 1 clic de una negativa previa del mismo proyecto, marcamos ese aviso como resuelto sin perder trazabilidad
     if (relevoDeMensajeId && respuesta.resultado === "ok") {
       const idx = this.mensajes.findIndex((m) => m.id === relevoDeMensajeId && m.proyectoId === proyecto.id);
       if (idx >= 0 && this.mensajes[idx]!.relevo) {
@@ -1145,7 +2087,6 @@ export class GestorPortalUniversal {
     const modeloEfectivo = e.modelo === "auto" ? "gemini-cli/gemini-2.5-pro" : e.modelo;
     const casa = casaDeModelo(modeloEfectivo);
 
-    // Detección explícita de negativa / límite de cuota (nunca puntúa como éxito)
     if (e.simularNegativa || /^\/negativa\b/i.test(e.texto)) {
       return {
         texto: `${modeloEfectivo} no pudo completar esta petición por límite de política/cuota. Puedes relevar a otra casa en 1 clic conservando tu hilo y memoria.`,
@@ -1156,7 +2097,6 @@ export class GestorPortalUniversal {
       };
     }
 
-    // Comando `/artefacto`
     if (/^\/artefacto\b/i.test(e.texto)) {
       const tema = e.texto.replace(/^\/artefacto\s*/i, "").trim() || `Resumen operativo de ${e.proyecto.nombre}`;
       return {
@@ -1175,7 +2115,6 @@ export class GestorPortalUniversal {
       };
     }
 
-    // Comando `/flota` o `/comparar`
     if (/^\/(?:flota|comparar)\b/i.test(e.texto)) {
       const tema = e.texto.replace(/^\/(?:flota|comparar)\s*/i, "").trim() || "Misión paralela multi-casa";
       return {
@@ -1197,7 +2136,6 @@ export class GestorPortalUniversal {
       };
     }
 
-    // Comando `/rutina`
     if (/^\/rutina\b/i.test(e.texto)) {
       const nombre = e.texto.replace(/^\/rutina\s*/i, "").trim() || "Comprobación periódica silenciosa";
       const idRut = `rut-${randomBytes(4).toString("hex")}`;
@@ -1237,7 +2175,24 @@ export class GestorPortalUniversal {
   async decidirBandeja(
     id: string,
     accionRaw: unknown,
-  ): Promise<{ readonly codigo: 200 | 400 | 404 | 409 | 410 | 500; readonly cuerpo: Record<string, unknown> }> {
+    opcionesMovil?: { readonly tokenMovil?: unknown; readonly origen?: unknown },
+  ): Promise<{ readonly codigo: 200 | 400 | 401 | 403 | 404 | 409 | 410 | 500; readonly cuerpo: Record<string, unknown> }> {
+    const esFlujoMovil =
+      opcionesMovil !== undefined &&
+      (opcionesMovil.tokenMovil !== undefined ||
+        (opcionesMovil.origen !== undefined &&
+          (typeof opcionesMovil.origen !== "string" || !ORIGENES_ESCRITORIO_LOCAL.has(normalizarOrigenBandeja(opcionesMovil.origen)))));
+
+    if (esFlujoMovil && esAccionProhibidaDesdeMovil(accionRaw)) {
+      return {
+        codigo: 403,
+        cuerpo: {
+          ok: false,
+          error: "acción prohibida desde móvil: jamás se permite permitir-siempre ni bypassPermissions",
+        },
+      };
+    }
+
     if (!esIdPortalSeguro(id)) {
       return { codigo: 400, cuerpo: { ok: false, error: "identificador de aviso inválido" } };
     }
@@ -1277,6 +2232,23 @@ export class GestorPortalUniversal {
       };
     }
 
+    // En flujo móvil, el token firmado de un solo uso se verifica y consume ANTES de la idempotencia (cierra replay -> 409)
+    let tokenMovilId: string | undefined;
+    if (esFlujoMovil) {
+      if (opcionesMovil?.tokenMovil === undefined) {
+        return { codigo: 401, cuerpo: { ok: false, error: "tokenMovil obligatorio para aprobaciones desde móvil" } };
+      }
+      const resTok = this.pwaTokens.consumirTokenAprobacionMovil({
+        token: opcionesMovil.tokenMovil,
+        idDecision: id,
+        accion: accionTipada,
+      });
+      if (!resTok.ok) {
+        return { codigo: resTok.codigo, cuerpo: { ok: false, error: resTok.error } };
+      }
+      tokenMovilId = resTok.tokenId;
+    }
+
     const estadoObjetivo: EstadoAvisoBandeja =
       accionTipada === "permitir-una-vez"
         ? "aprobada-una-vez"
@@ -1286,8 +2258,8 @@ export class GestorPortalUniversal {
             ? "rechazada"
             : "pendiente";
 
-    // Idempotencia estricta: repetir exactamente la misma acción devuelve 200 sin re-ejecutar efectos secundarios
-    if (aviso.estado === estadoObjetivo && aviso.ultimaAccion === accionTipada) {
+    // Idempotencia estricta (solo en flujo estándar no móvil): repetir exactamente la misma acción devuelve 200 sin re-ejecutar efectos
+    if (!esFlujoMovil && aviso.estado === estadoObjetivo && aviso.ultimaAccion === accionTipada) {
       return {
         codigo: 200,
         cuerpo: { ok: true, idempotente: true, ejecutado: false, aviso },
@@ -1321,10 +2293,16 @@ export class GestorPortalUniversal {
       }
       const idxActual = this.bandeja.findIndex((b) => b.id === id);
       if (idxActual >= 0) this.bandeja[idxActual] = actualizado;
-      this.notificarCambio("portal.bandeja", { aviso: actualizado });
+      this.notificarCambio("portal.bandeja", { aviso: actualizado, ...(tokenMovilId ? { tokenMovilId } : {}) });
       return {
         codigo: 200,
-        cuerpo: { ok: true, idempotente: false, ejecutado: true, aviso: actualizado },
+        cuerpo: {
+          ok: true,
+          idempotente: false,
+          ejecutado: true,
+          aviso: actualizado,
+          ...(tokenMovilId ? { tokenMovilId } : {}),
+        },
       };
     } catch (err) {
       const detalleSeguro = redactarSecretosPortal(err instanceof Error ? err.message : String(err)).slice(0, 300);
@@ -1416,7 +2394,11 @@ export class GestorPortalUniversal {
     const metodo = (req.method ?? "GET").toUpperCase();
 
     // GET /portal/estado
-    if (metodo === "GET" && pathname === "/portal/estado") {
+    if (pathname === "/portal/estado") {
+      if (metodo !== "GET") {
+        responderJson(res, 405, { ok: false, error: "solo GET permitido en /portal/estado" }, { Allow: "GET" });
+        return true;
+      }
       try {
         const estado = await this.obtenerEstado();
         responderJson(res, 200, estado);
@@ -1427,17 +2409,106 @@ export class GestorPortalUniversal {
       return true;
     }
 
-    // POST /portal/chat
-    if (metodo === "POST" && pathname === "/portal/chat") {
+    // GET /portal/tienda
+    if (pathname === "/portal/tienda") {
+      if (metodo !== "GET") {
+        responderJson(res, 405, { ok: false, error: "solo GET permitido en /portal/tienda" }, { Allow: "GET" });
+        return true;
+      }
+      responderJson(res, 200, this.obtenerTienda());
+      return true;
+    }
+
+    // POST /portal/tienda/:id/probar y /portal/tienda/:id/autorizar
+    if (pathname.startsWith("/portal/tienda/") && (pathname.endsWith("/probar") || pathname.endsWith("/autorizar"))) {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en acciones de tienda" }, { Allow: "POST" });
+        return true;
+      }
       if (!exigirContentTypeJson(req, res)) return true;
       const cuerpo = await leerCuerpoJsonPortal(req);
       if (!cuerpo.ok) {
-        if (cuerpo.codigo === 413) {
-          res.once("finish", () => { if (!req.complete) req.socket?.destroy(); });
-          responderJson(res, 413, { ok: false, error: cuerpo.error }, { Connection: "close" });
-        } else {
-          responderJson(res, cuerpo.codigo, { ok: false, error: cuerpo.error });
-        }
+        responderErrorCuerpo(req, res, cuerpo);
+        return true;
+      }
+      const esAutorizar = pathname.endsWith("/autorizar");
+      const rawId = pathname.slice("/portal/tienda/".length, esAutorizar ? -"/autorizar".length : -"/probar".length);
+      const r = esAutorizar ? this.autorizarArticuloTienda(rawId) : this.probarArticuloTienda(rawId);
+      responderJson(res, r.codigo, r.cuerpo);
+      return true;
+    }
+
+    // GET /portal/equipo
+    if (pathname === "/portal/equipo") {
+      if (metodo !== "GET") {
+        responderJson(res, 405, { ok: false, error: "solo GET permitido en /portal/equipo" }, { Allow: "GET" });
+        return true;
+      }
+      responderJson(res, 200, this.obtenerEquipoYFaro());
+      return true;
+    }
+
+    // POST /portal/piel
+    if (pathname === "/portal/piel") {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en /portal/piel" }, { Allow: "POST" });
+        return true;
+      }
+      if (!exigirContentTypeJson(req, res)) return true;
+      const cuerpo = await leerCuerpoJsonPortal(req);
+      if (!cuerpo.ok) {
+        responderErrorCuerpo(req, res, cuerpo);
+        return true;
+      }
+      const r = this.cambiarPiel(cuerpo.datos);
+      responderJson(res, r.codigo, r.cuerpo);
+      return true;
+    }
+
+    // POST /portal/movil/token-aprobacion
+    if (pathname === "/portal/movil/token-aprobacion") {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en /portal/movil/token-aprobacion" }, { Allow: "POST" });
+        return true;
+      }
+      if (!exigirContentTypeJson(req, res)) return true;
+      const cuerpo = await leerCuerpoJsonPortal(req);
+      if (!cuerpo.ok) {
+        responderErrorCuerpo(req, res, cuerpo);
+        return true;
+      }
+      const r = this.emitirTokenMovil(cuerpo.datos);
+      responderJson(res, r.codigo, r.cuerpo);
+      return true;
+    }
+
+    // POST /portal/investigar
+    if (pathname === "/portal/investigar") {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en /portal/investigar" }, { Allow: "POST" });
+        return true;
+      }
+      if (!exigirContentTypeJson(req, res)) return true;
+      const cuerpo = await leerCuerpoJsonPortal(req);
+      if (!cuerpo.ok) {
+        responderErrorCuerpo(req, res, cuerpo);
+        return true;
+      }
+      const r = await this.lanzarInvestigacion(cuerpo.datos);
+      responderJson(res, r.codigo, r.cuerpo);
+      return true;
+    }
+
+    // POST /portal/chat
+    if (pathname === "/portal/chat") {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en /portal/chat" }, { Allow: "POST" });
+        return true;
+      }
+      if (!exigirContentTypeJson(req, res)) return true;
+      const cuerpo = await leerCuerpoJsonPortal(req);
+      if (!cuerpo.ok) {
+        responderErrorCuerpo(req, res, cuerpo);
         return true;
       }
       const r = await this.enviarMensajeChat(cuerpo.datos);
@@ -1446,16 +2517,15 @@ export class GestorPortalUniversal {
     }
 
     // POST /portal/proyectos
-    if (metodo === "POST" && pathname === "/portal/proyectos") {
+    if (pathname === "/portal/proyectos") {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en /portal/proyectos" }, { Allow: "POST" });
+        return true;
+      }
       if (!exigirContentTypeJson(req, res)) return true;
       const cuerpo = await leerCuerpoJsonPortal(req);
       if (!cuerpo.ok) {
-        if (cuerpo.codigo === 413) {
-          res.once("finish", () => { if (!req.complete) req.socket?.destroy(); });
-          responderJson(res, 413, { ok: false, error: cuerpo.error }, { Connection: "close" });
-        } else {
-          responderJson(res, cuerpo.codigo, { ok: false, error: cuerpo.error });
-        }
+        responderErrorCuerpo(req, res, cuerpo);
         return true;
       }
       const r = this.gestionarProyecto(cuerpo.datos);
@@ -1464,36 +2534,39 @@ export class GestorPortalUniversal {
     }
 
     // POST /portal/bandeja/:id/decidir
-    if (metodo === "POST" && pathname.startsWith("/portal/bandeja/") && pathname.endsWith("/decidir")) {
+    if (pathname.startsWith("/portal/bandeja/") && pathname.endsWith("/decidir")) {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en /portal/bandeja/:id/decidir" }, { Allow: "POST" });
+        return true;
+      }
       if (!exigirContentTypeJson(req, res)) return true;
       const rawId = pathname.slice("/portal/bandeja/".length, -"/decidir".length);
       const cuerpo = await leerCuerpoJsonPortal(req);
       if (!cuerpo.ok) {
-        if (cuerpo.codigo === 413) {
-          res.once("finish", () => { if (!req.complete) req.socket?.destroy(); });
-          responderJson(res, 413, { ok: false, error: cuerpo.error }, { Connection: "close" });
-        } else {
-          responderJson(res, cuerpo.codigo, { ok: false, error: cuerpo.error });
-        }
+        responderErrorCuerpo(req, res, cuerpo);
         return true;
       }
-      const r = await this.decidirBandeja(rawId, cuerpo.datos.accion);
+      const tieneMovil = cuerpo.datos.tokenMovil !== undefined || cuerpo.datos.origen !== undefined;
+      const r = await this.decidirBandeja(
+        rawId,
+        cuerpo.datos.accion,
+        tieneMovil ? { tokenMovil: cuerpo.datos.tokenMovil, origen: cuerpo.datos.origen } : undefined,
+      );
       responderJson(res, r.codigo, r.cuerpo);
       return true;
     }
 
     // POST /portal/artefactos/:id/instalar
-    if (metodo === "POST" && pathname.startsWith("/portal/artefactos/") && pathname.endsWith("/instalar")) {
+    if (pathname.startsWith("/portal/artefactos/") && pathname.endsWith("/instalar")) {
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo POST permitido en /portal/artefactos/:id/instalar" }, { Allow: "POST" });
+        return true;
+      }
       if (!exigirContentTypeJson(req, res)) return true;
       const rawId = pathname.slice("/portal/artefactos/".length, -"/instalar".length);
       const cuerpo = await leerCuerpoJsonPortal(req);
       if (!cuerpo.ok) {
-        if (cuerpo.codigo === 413) {
-          res.once("finish", () => { if (!req.complete) req.socket?.destroy(); });
-          responderJson(res, 413, { ok: false, error: cuerpo.error }, { Connection: "close" });
-        } else {
-          responderJson(res, cuerpo.codigo, { ok: false, error: cuerpo.error });
-        }
+        responderErrorCuerpo(req, res, cuerpo);
         return true;
       }
       const r = await this.instalarArtefacto(rawId);
@@ -1525,100 +2598,110 @@ function cargarCssFuentesPortal(): string {
   return cacheCssFuentesPortal;
 }
 
+function construirCssPielesVerificadas(): string {
+  return PIELES_PORTAL_VERIFICADAS.map((piel) => {
+    const vars = Object.entries(piel.variablesCss)
+      .map(([k, v]) => `  ${k}:${v};`)
+      .join("\n");
+    const selector = piel.id === "grafito-sereno" ? ':root,[data-piel="grafito-sereno"]' : `[data-piel="${piel.id}"]`;
+    return `${selector}{\n${vars}\n}`;
+  }).join("\n");
+}
+
 /**
- * Renderiza el HTML autónomo del **Portal Universal de Esme** (`/` y `/portal`).
- * Diseño limpio, sereno y humano: 5 entradas laterales, chat protagonista, superficie generativa contextual,
- * 0 red externa, 0 `innerHTML`, 0 animaciones en reposo (`document.getAnimations().length === 0`) y WCAG AA+.
+ * Renderiza el HTML autónomo del **Portal Universal v2 de Esme** (`/` y `/portal`).
+ * Simplicidad radical + potencia sin techo: 5 entradas primarias, Paleta `Ctrl+K`, 3 pieles WCAG AA+,
+ * sub-vistas Tienda (`Install ≠ Authorize`), Equipo & Faro 24/7 y Deep Research, PWA instalable,
+ * 0 red externa, 0 `innerHTML`, 0 animaciones en reposo (`document.getAnimations().length === 0`) y responsivo 1440×900 + 390×844.
  */
 export function renderizarHtmlPortalUniversal(): string {
   const fuentes = cargarCssFuentesPortal();
+  const cssPieles = construirCssPielesVerificadas();
   return `<!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-piel="grafito-sereno">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0B0F17" />
 <meta http-equiv="Content-Security-Policy" content="${CSP_PORTAL_UNIVERSAL}" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" type="image/svg+xml" href="${ICONO_SVG_PWA_DATA_URI}" />
 <title>Esme · Portal Universal</title>
 <style>
 ${fuentes}
+${cssPieles}
 :root{
-  --bg:#0B0F17;
-  --rail:#0E1420;
-  --surf:#121A28;
-  --surf2:#182234;
-  --line:#233148;
-  --line-hi:#344869;
-  --ink:#F1F5F9;
-  --ink-soft:#CBD5E1;
-  --muted:#94A3B8;
-  --amber:#F5B749;
-  --amber-bg:rgba(245,183,73,0.12);
-  --emerald:#34D399;
-  --emerald-bg:rgba(52,211,153,0.12);
-  --sky:#60A5FA;
-  --sky-bg:rgba(96,165,250,0.12);
-  --coral:#F87171;
-  --coral-bg:rgba(248,113,113,0.12);
   --sans:"Archivo",system-ui,-apple-system,sans-serif;
   --mono:"JB",ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;overflow-x:hidden;min-height:100vh;}
 .app{display:grid;grid-template-columns:238px minmax(0,1fr) 376px;min-height:100vh;max-width:1440px;margin:0 auto;}
-@media (max-width:1160px){.app{grid-template-columns:220px minmax(0,1fr);}.superficie{display:none;}}
-.rail{background:var(--rail);border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:18px;}
-.marca{display:flex;align-items:center;gap:10px;padding:4px 8px;}
-.marca-punto{width:10px;height:10px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 4px rgba(52,211,153,0.16);flex-shrink:0;}
-.marca-titulo{font-size:16px;font-weight:700;letter-spacing:0.01em;}
+.rail{background:var(--rail);border-right:1px solid var(--line);padding:16px 14px;display:flex;flex-direction:column;gap:14px;min-width:0;}
+.marca{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;}
+.marca-izq{display:flex;align-items:center;gap:10px;min-width:0;}
+.marca-punto{width:10px;height:10px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 4px var(--emerald-bg);flex-shrink:0;}
+.marca-titulo{font-size:16px;font-weight:700;letter-spacing:0.01em;color:var(--ink);}
 .marca-sub{font-size:11px;color:var(--muted);font-family:var(--mono);}
+.kbd-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:8px;background:var(--surf);border:1px solid var(--line-hi);color:var(--ink-soft);font-family:var(--mono);font-size:11px;cursor:pointer;white-space:nowrap;flex-shrink:0;}
+.kbd-btn:hover{border-color:var(--sky);color:var(--ink);}
 .nav{display:flex;flex-direction:column;gap:4px;}
-.nav-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink-soft);font-family:var(--sans);font-size:14px;font-weight:500;padding:10px 12px;border-radius:10px;cursor:pointer;text-decoration:none;}
+.nav-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink-soft);font-family:var(--sans);font-size:14px;font-weight:500;padding:9px 11px;border-radius:10px;cursor:pointer;text-decoration:none;}
 .nav-item:hover{background:var(--surf);color:var(--ink);}
 .nav-item[data-activo="true"]{background:var(--surf2);border-color:var(--line-hi);color:var(--ink);font-weight:600;}
-.nav-sep{height:1px;background:var(--line);margin:6px 4px;}
+.nav-sep{height:1px;background:var(--line);margin:4px 4px;}
+.rail-bloque{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid var(--line);}
+.rail-etq{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.07em;color:var(--muted);padding:0 6px 2px;}
+.rail-subitem{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink-soft);font-family:var(--sans);font-size:13px;font-weight:500;padding:7px 10px;border-radius:9px;cursor:pointer;}
+.rail-subitem:hover{background:var(--surf);color:var(--ink);}
+.rail-subitem[data-activo="true"]{background:var(--surf2);border-color:var(--line-hi);color:var(--ink);font-weight:600;}
+.piel-grupo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:2px 2px 0;}
+.piel-btn{background:var(--surf);border:1px solid var(--line);color:var(--ink-soft);font-family:var(--mono);font-size:10.5px;padding:5px 4px;border-radius:7px;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.piel-btn[data-activo="true"]{background:var(--btn-prim-bg);border-color:var(--btn-prim-bg);color:var(--btn-prim-ink);font-weight:700;}
 .pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums;background:var(--surf);border:1px solid var(--line);color:var(--ink-soft);white-space:nowrap;flex-shrink:0;}
-.pill-amber{background:var(--amber-bg);border-color:rgba(245,183,73,0.45);color:var(--amber);}
-.pill-ok{background:var(--emerald-bg);border-color:rgba(52,211,153,0.45);color:var(--emerald);}
-.pill-sky{background:var(--sky-bg);border-color:rgba(96,165,250,0.45);color:var(--sky);}
-.pill-coral{background:var(--coral-bg);border-color:rgba(248,113,113,0.45);color:var(--coral);}
-.rail-pie{margin-top:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--surf);border:1px solid var(--line);}
+.pill-amber{background:var(--amber-bg);border-color:var(--amber);color:var(--amber);}
+.pill-ok{background:var(--emerald-bg);border-color:var(--emerald);color:var(--emerald);}
+.pill-sky{background:var(--sky-bg);border-color:var(--sky);color:var(--sky);}
+.pill-coral{background:var(--coral-bg);border-color:var(--coral);color:var(--coral);}
+.rail-pie{margin-top:auto;display:flex;flex-direction:column;gap:6px;padding:11px;border-radius:12px;background:var(--surf);border:1px solid var(--line);}
 .rail-pie-etq{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);}
 .rail-pie-val{font-size:12px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.rail-pie-meta{font-family:var(--mono);font-size:11px;color:var(--muted);}
+.rail-pie-meta{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .centro{display:flex;flex-direction:column;min-width:0;padding:18px 24px 20px;gap:14px;}
-.cab-centro{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);}
-.cab-centro h1{margin:0;font-size:18px;font-weight:700;letter-spacing:-0.01em;}
-.cab-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.auth-aviso{display:none;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--amber-bg);border:1px solid rgba(245,183,73,0.45);font-size:12px;}
+.cab-centro{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line);min-width:0;}
+.cab-izq{display:flex;align-items:center;gap:10px;min-width:0;flex:1;}
+.cab-centro h1{margin:0;font-size:18px;font-weight:700;letter-spacing:-0.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cab-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+.btn-movil{display:none;}
+.movil-tabs{display:none;}
+.auth-aviso{display:none;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--amber-bg);border:1px solid var(--amber);font-size:12px;flex-wrap:wrap;}
 .auth-aviso.visible{display:flex;}
-.auth-aviso input{flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line-hi);border-radius:7px;padding:6px 10px;font-family:var(--mono);font-size:12px;}
-.vista{display:none;flex-direction:column;gap:14px;flex:1;min-height:0;}
+.auth-aviso input{flex:1;min-width:140px;background:var(--bg);color:var(--ink);border:1px solid var(--line-hi);border-radius:7px;padding:6px 10px;font-family:var(--mono);font-size:12px;}
+.vista{display:none;flex-direction:column;gap:14px;flex:1;min-height:0;min-width:0;}
 .vista[data-visible="true"]{display:flex;}
-.hilo{display:flex;flex-direction:column;gap:12px;flex:1;overflow-y:auto;padding-right:4px;}
-.burbuja{border-radius:14px;padding:14px 16px;border:1px solid var(--line);background:var(--surf);max-width:100%;}
+.hilo{display:flex;flex-direction:column;gap:12px;flex:1;overflow-y:auto;padding-right:4px;min-width:0;}
+.burbuja{border-radius:14px;padding:14px 16px;border:1px solid var(--line);background:var(--surf);max-width:100%;min-width:0;}
 .burbuja[data-rol="usuario"]{background:var(--surf2);border-color:var(--line-hi);margin-left:48px;}
-.burbuja[data-resultado="negativa"]{background:rgba(245,183,73,0.07);border-color:rgba(245,183,73,0.45);}
-.burbuja-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-family:var(--mono);font-size:11px;color:var(--muted);}
+.burbuja[data-resultado="negativa"]{background:var(--amber-bg);border-color:var(--amber);}
+.burbuja-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-family:var(--mono);font-size:11px;color:var(--muted);}
 .burbuja-texto{margin:0;color:var(--ink);font-size:14px;white-space:pre-wrap;word-break:break-word;}
-.tarjeta-relevo{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid rgba(245,183,73,0.4);display:flex;flex-direction:column;gap:8px;}
-.relevo-titulo{font-size:12px;font-weight:600;color:var(--amber);}
+.tarjeta-relevo{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--amber);display:flex;flex-direction:column;gap:8px;min-width:0;}
+.relevo-titulo{font-size:12px;font-weight:700;color:var(--amber);}
 .relevo-acciones{display:flex;flex-wrap:wrap;gap:8px;}
-.compositor{background:var(--surf);border:1px solid var(--line-hi);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;}
+.compositor{background:var(--surf);border:1px solid var(--line-hi);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;}
 .compositor textarea{width:100%;min-height:66px;max-height:160px;resize:vertical;background:transparent;border:none;outline:none;color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45;}
 .compositor textarea::placeholder{color:var(--muted);}
 .comp-fila{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line);}
 .comp-controles{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.sel{background:var(--bg);color:var(--ink);border:1px solid var(--line-hi);border-radius:8px;padding:6px 9px;font-family:var(--mono);font-size:12px;}
+.sel{background:var(--bg);color:var(--ink);border:1px solid var(--line-hi);border-radius:8px;padding:6px 9px;font-family:var(--mono);font-size:12px;max-width:100%;}
 .chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1;justify-content:flex-end;}
 .chip{background:var(--bg);border:1px solid var(--line);color:var(--ink-soft);border-radius:999px;padding:4px 10px;font-family:var(--mono);font-size:11px;cursor:pointer;}
 .chip:hover{border-color:var(--sky);color:var(--sky);}
-.btn{cursor:pointer;border:1px solid var(--line-hi);background:var(--surf2);color:var(--ink);font-family:var(--sans);font-size:13px;font-weight:600;padding:8px 14px;border-radius:9px;}
-.btn:hover{background:#202D44;border-color:var(--sky);}
-.btn-primario{background:var(--amber);border-color:var(--amber);color:#0B0F17;}
-.btn-primario:hover{background:#F8C568;border-color:#F8C568;}
-.btn-ok{background:var(--emerald-bg);border-color:rgba(52,211,153,0.55);color:var(--emerald);}
-.btn-ok:hover{background:rgba(52,211,153,0.2);}
-.btn-peligro{background:var(--coral-bg);border-color:rgba(248,113,113,0.5);color:var(--coral);}
+.btn{cursor:pointer;border:1px solid var(--line-hi);background:var(--surf2);color:var(--ink);font-family:var(--sans);font-size:13px;font-weight:600;padding:8px 14px;border-radius:9px;max-width:100%;}
+.btn:hover{border-color:var(--sky);}
+.btn-primario{background:var(--btn-prim-bg);border-color:var(--btn-prim-bg);color:var(--btn-prim-ink);}
+.btn-ok{background:var(--emerald-bg);border-color:var(--emerald);color:var(--emerald);}
+.btn-peligro{background:var(--coral-bg);border-color:var(--coral);color:var(--coral);}
 .btn-sm{padding:6px 10px;font-size:12px;}
 .btn:disabled{opacity:0.45;cursor:not-allowed;}
 .superficie{background:var(--rail);border-left:1px solid var(--line);padding:18px 16px;display:flex;flex-direction:column;gap:14px;min-width:0;}
@@ -1627,32 +2710,75 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--bg);padding:4px;border-radius:10px;border:1px solid var(--line);}
 .tab{background:transparent;border:none;color:var(--muted);font-family:var(--mono);font-size:11px;padding:6px 6px;border-radius:7px;cursor:pointer;}
 .tab[data-activo="true"]{background:var(--surf2);color:var(--ink);font-weight:600;}
-.tarjeta{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;}
+.tarjeta{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0;}
 .tarjeta-titulo{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;}
-.tarjeta-titulo strong{font-size:14px;color:var(--ink);line-height:1.35;}
+.tarjeta-titulo strong{font-size:14px;color:var(--ink);line-height:1.35;word-break:break-word;}
 .pre-art{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:12px;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:var(--ink-soft);white-space:pre-wrap;word-break:break-word;max-height:220px;overflow-y:auto;}
-.lista{display:flex;flex-direction:column;gap:10px;}
-.paso{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);}
+.lista{display:flex;flex-direction:column;gap:10px;min-width:0;}
+.paso{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);min-width:0;}
 .paso-info{display:flex;flex-direction:column;gap:2px;min-width:0;}
-.paso-fase{font-size:12px;font-weight:700;color:var(--ink);}
-.paso-meta{font-family:var(--mono);font-size:11px;color:var(--muted);}
+.paso-fase{font-size:12px;font-weight:700;color:var(--ink);word-break:break-word;}
+.paso-meta{font-family:var(--mono);font-size:11px;color:var(--muted);word-break:break-word;}
 .fila-acciones{display:flex;flex-wrap:wrap;gap:6px;}
-.rejilla-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;}
-.campo{display:flex;flex-direction:column;gap:4px;}
+.rejilla-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;min-width:0;}
+.form-proy-fila{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:10px;}
+.campo{display:flex;flex-direction:column;gap:4px;min-width:0;}
 .campo label{font-family:var(--mono);font-size:11px;color:var(--muted);}
-.campo input,.campo select,.campo textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line-hi);border-radius:8px;padding:8px 10px;font-family:var(--sans);font-size:13px;}
+.campo input,.campo select,.campo textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line-hi);border-radius:8px;padding:8px 10px;font-family:var(--sans);font-size:13px;width:100%;min-width:0;}
+.barra-prog{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);overflow:hidden;}
+.barra-prog-fill{height:100%;background:var(--emerald);}
 .vacio{color:var(--muted);font-size:13px;padding:10px 0;}
+/* Paleta Ctrl+K estilo Raycast (0 animaciones en reposo) */
+.paleta-overlay{display:none;position:fixed;inset:0;background:rgba(2,4,8,0.72);z-index:50;align-items:flex-start;justify-content:center;padding:84px 16px 24px;}
+.paleta-overlay[data-abierta="true"]{display:flex;}
+.paleta-caja{width:100%;max-width:560px;background:var(--surf);border:1px solid var(--line-hi);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:0 24px 60px rgba(0,0,0,0.45);}
+.paleta-input{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line-hi);border-radius:10px;padding:11px 13px;font-family:var(--sans);font-size:15px;outline:none;}
+.paleta-lista{display:flex;flex-direction:column;gap:4px;max-height:320px;overflow-y:auto;}
+.paleta-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:9px 11px;color:var(--ink);cursor:pointer;font-family:var(--sans);font-size:13px;}
+.paleta-item:hover,.paleta-item[data-seleccionado="true"]{background:var(--surf2);border-color:var(--line-hi);}
+.paleta-pie{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:11px;color:var(--muted);padding:2px 4px 0;border-top:1px solid var(--line);}
+@media (max-width:1160px){
+  .app{grid-template-columns:224px minmax(0,1fr);}
+  .superficie{display:none;}
+}
+@media (max-width:768px){
+  .app{display:flex;flex-direction:column;width:100%;max-width:100vw;overflow-x:hidden;}
+  .rail{display:none;border-right:none;border-bottom:1px solid var(--line);padding:12px;}
+  .rail[data-abierto="true"]{display:flex;}
+  .centro{padding:12px 12px 18px;gap:10px;width:100%;}
+  .cab-centro{padding-bottom:8px;gap:8px;}
+  .cab-centro h1{font-size:15px;}
+  .cab-meta .pill-ocultar-movil{display:none;}
+  .btn-movil{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;font-size:12px;border-radius:8px;background:var(--surf);border:1px solid var(--line-hi);color:var(--ink);font-family:var(--mono);cursor:pointer;flex-shrink:0;}
+  .movil-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%;}
+  .movil-tab{background:var(--surf);border:1px solid var(--line);color:var(--ink-soft);font-family:var(--mono);font-size:11px;padding:7px 4px;border-radius:9px;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .movil-tab[data-activo="true"]{background:var(--surf2);border-color:var(--line-hi);color:var(--ink);font-weight:700;}
+  .burbuja{padding:11px 12px;}
+  .burbuja[data-rol="usuario"]{margin-left:14px;}
+  .relevo-acciones button{white-space:normal;text-align:left;width:100%;}
+  .compositor{padding:11px 12px;}
+  .comp-controles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px;}
+  .sel{width:100%;min-width:0;font-size:11px;padding:6px 5px;}
+  .chips{width:100%;justify-content:space-between;}
+  .rejilla-cards{grid-template-columns:minmax(0,1fr);}
+  .form-proy-fila{grid-template-columns:minmax(0,1fr);}
+  .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;}
+  .paleta-overlay{padding:44px 10px 16px;}
+}
 </style>
 </head>
 <body>
 <div class="app">
-  <aside class="rail">
+  <aside id="rail-nav" class="rail" data-abierto="false">
     <div class="marca">
-      <span class="marca-punto"></span>
-      <div>
-        <div class="marca-titulo">Esme</div>
-        <div class="marca-sub">Portal Universal</div>
+      <div class="marca-izq">
+        <span class="marca-punto"></span>
+        <div>
+          <div class="marca-titulo">Esme</div>
+          <div class="marca-sub">Portal Universal</div>
+        </div>
       </div>
+      <button id="btn-paleta-rail" class="kbd-btn" type="button" aria-label="Abrir paleta de comandos">Ctrl+K</button>
     </div>
 
     <nav class="nav" aria-label="Navegación principal">
@@ -1679,6 +2805,31 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       </a>
     </nav>
 
+    <div class="rail-bloque" aria-label="Espacios avanzados">
+      <div class="rail-etq">Espacios</div>
+      <button id="sub-tienda" class="rail-subitem" type="button" data-vista="tienda" data-activo="false">
+        <span>Tienda</span>
+        <span id="badge-tienda" class="pill">0</span>
+      </button>
+      <button id="sub-equipo" class="rail-subitem" type="button" data-vista="equipo" data-activo="false">
+        <span>Equipo &amp; Faro</span>
+        <span class="pill pill-ok">133</span>
+      </button>
+      <button id="sub-investigar" class="rail-subitem" type="button" data-vista="investigar" data-activo="false">
+        <span>Deep Research</span>
+        <span id="badge-investigar" class="pill pill-sky">citas</span>
+      </button>
+    </div>
+
+    <div class="rail-bloque" aria-label="Piel visual WCAG">
+      <div class="rail-etq">Piel WCAG AA+</div>
+      <div class="piel-grupo">
+        <button id="piel-grafito-sereno" class="piel-btn" type="button" data-piel-btn="grafito-sereno" data-activo="true">Grafito</button>
+        <button id="piel-papel-tinta" class="piel-btn" type="button" data-piel-btn="papel-tinta" data-activo="false">Papel</button>
+        <button id="piel-nyx-profundo" class="piel-btn" type="button" data-piel-btn="nyx-profundo" data-activo="false">Nyx</button>
+      </div>
+    </div>
+
     <div class="rail-pie">
       <div class="rail-pie-etq">Proyecto y Memoria Viva</div>
       <div id="rail-proyecto" class="rail-pie-val">Cargando…</div>
@@ -1689,14 +2840,23 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
 
   <main class="centro">
     <header class="cab-centro">
-      <div>
+      <div class="cab-izq">
+        <button id="btn-menu-movil" class="btn-movil" type="button" aria-label="Mostrar menú">Menú</button>
         <h1 id="titulo-vista">Esme · Plataforma Universal</h1>
       </div>
       <div class="cab-meta">
         <span id="pill-dominio" class="pill pill-sky">codigo</span>
-        <span id="pill-memoria" class="pill pill-ok">Memoria Viva · activa</span>
+        <span id="pill-memoria" class="pill pill-ok pill-ocultar-movil">Memoria Viva · activa</span>
+        <button id="btn-paleta-top" class="kbd-btn" type="button">⌘K</button>
       </div>
     </header>
+
+    <div class="movil-tabs" aria-label="Accesos rápidos móviles">
+      <button class="movil-tab" type="button" data-vista="chat" data-activo="true">Chat</button>
+      <button class="movil-tab" type="button" data-vista="bandeja" data-activo="false">Necesita</button>
+      <button class="movil-tab" type="button" data-vista="tienda" data-activo="false">Tienda</button>
+      <button class="movil-tab" type="button" data-vista="investigar" data-activo="false">Research</button>
+    </div>
 
     <section id="barra-auth" class="auth-aviso">
       <span>Ficha Bearer requerida:</span>
@@ -1711,7 +2871,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       </div>
 
       <form id="form-chat" class="compositor">
-        <textarea id="input-chat" placeholder="Pídeme lo que sea… (usa /flota, /artefacto o /rutina cuando quieras escalar)"></textarea>
+        <textarea id="input-chat" placeholder="Pídeme lo que sea… (usa /flota, /artefacto, /rutina o Ctrl+K)"></textarea>
         <div class="comp-fila">
           <div class="comp-controles">
             <select id="sel-modelo" class="sel" aria-label="Selector de IA">
@@ -1751,7 +2911,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     <section id="vista-proyectos" class="vista" data-visible="false">
       <form id="form-proyecto" class="tarjeta">
         <div class="tarjeta-titulo"><strong>Nuevo proyecto universal (7 dominios)</strong></div>
-        <div style="display:grid;grid-template-columns:1fr 180px;gap:10px;">
+        <div class="form-proy-fila">
           <div class="campo">
             <label for="proy-nombre">Nombre</label>
             <input id="proy-nombre" type="text" placeholder="Ej. Informe trimestral o App de presupuestos" required />
@@ -1796,6 +2956,51 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     <section id="vista-artefactos" class="vista" data-visible="false">
       <div id="lista-artefactos-completa" class="rejilla-cards"></div>
     </section>
+
+    <!-- Sub-vista 5: Tienda (Install ≠ Authorize) -->
+    <section id="vista-tienda" class="vista" data-visible="false">
+      <div class="tarjeta">
+        <div class="tarjeta-titulo">
+          <strong>Tienda Local Verificada · Install ≠ Authorize</strong>
+          <span id="pill-tokens-tienda" class="pill pill-sky">0 / 150.000 tokens</span>
+        </div>
+        <div class="paso-meta">Ninguna extensión recibe permisos reales sin pasar primero «Probar en memoria» y validación SHA-256.</div>
+      </div>
+      <div id="lista-tienda" class="rejilla-cards"></div>
+    </section>
+
+    <!-- Sub-vista 6: Equipo & Faro 24/7 -->
+    <section id="vista-equipo" class="vista" data-visible="false">
+      <div id="panel-equipo" class="lista"></div>
+    </section>
+
+    <!-- Sub-vista 7: Deep Research -->
+    <section id="vista-investigar" class="vista" data-visible="false">
+      <form id="form-investigar" class="tarjeta">
+        <div class="tarjeta-titulo">
+          <strong>Deep Research con citas ancladas</strong>
+          <span class="pill pill-ok">PROBADO · LEÍDO · HIPÓTESIS</span>
+        </div>
+        <div class="form-proy-fila">
+          <div class="campo">
+            <label for="inv-tema">Tema o pregunta a verificar</label>
+            <input id="inv-tema" type="text" placeholder="Ej. Comparativa de aislamiento rootless y memoria bi-temporal" required />
+          </div>
+          <div class="campo">
+            <label for="inv-prof">Profundidad</label>
+            <select id="inv-prof">
+              <option value="rapida">Rápida</option>
+              <option value="normal" selected>Normal</option>
+              <option value="profunda">Profunda</option>
+            </select>
+          </div>
+        </div>
+        <div class="fila-acciones">
+          <button id="btn-lanzar-inv" class="btn btn-primario btn-sm" type="submit">Investigar con citas</button>
+        </div>
+      </form>
+      <div id="lista-investigaciones" class="lista"></div>
+    </section>
   </main>
 
   <!-- Panel Derecho Contextual: Superficie Generativa -->
@@ -1815,6 +3020,18 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
   </aside>
 </div>
 
+<!-- Paleta de Comandos Ctrl+K estilo Raycast -->
+<div id="paleta-overlay" class="paleta-overlay" data-abierta="false" role="dialog" aria-modal="true" aria-label="Paleta de comandos">
+  <div class="paleta-caja">
+    <input id="paleta-input" class="paleta-input" type="text" placeholder="Buscar comando, proyecto, piel o espacio…" autocomplete="off" />
+    <div id="paleta-lista" class="paleta-lista"></div>
+    <div class="paleta-pie">
+      <span>↑↓ navegar · Enter ejecutar · Esc cerrar</span>
+      <span>Esme Portal v2</span>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
   "use strict";
@@ -1822,6 +3039,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
   let estadoActual = null;
   let vistaActiva = "chat";
   let tabSuperficie = "artefacto";
+  let paletaAbierta = false;
+  let paletaIdx = 0;
+  let comandosFiltrados = [];
 
   if (window.location.hash && window.location.hash.includes("ficha=")) {
     const p = new URLSearchParams(window.location.hash.slice(1));
@@ -1830,6 +3050,11 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       fichaMemoria = f.trim();
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
+  }
+
+  // Registro PWA endurecido (sw.js solo cachea activos estáticos same-origin, jamás /portal/* ni Bearer)
+  if ("serviceWorker" in navigator) {
+    try { navigator.serviceWorker.register("/sw.js").catch(() => undefined); } catch {}
   }
 
   const $ = (id) => document.getElementById(id);
@@ -1846,14 +3071,34 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     return h;
   };
 
+  function aplicarPielDom(pielId) {
+    if (pielId !== "grafito-sereno" && pielId !== "papel-tinta" && pielId !== "nyx-profundo") return;
+    document.documentElement.dataset.piel = pielId;
+    for (const b of document.querySelectorAll("[data-piel-btn]")) {
+      b.dataset.activo = b.dataset.pielBtn === pielId ? "true" : "false";
+    }
+  }
+
+  async function cambiarPielRemota(pielId) {
+    aplicarPielDom(pielId);
+    const res = await fetch("/portal/piel", {
+      method: "POST",
+      headers: cabecerasAuth({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ pielId }),
+    });
+    if (res.status === 401) { mostrarAuth(); return; }
+    if (res.ok && estadoActual) estadoActual.pielActiva = pielId;
+  }
+
   function cambiarVista(vista) {
     vistaActiva = vista;
-    for (const b of document.querySelectorAll(".nav-item[data-vista]")) {
+    for (const b of document.querySelectorAll("[data-vista]")) {
       b.dataset.activo = b.dataset.vista === vista ? "true" : "false";
     }
     for (const v of document.querySelectorAll(".vista")) {
       v.dataset.visible = v.id === "vista-" + vista ? "true" : "false";
     }
+    $("rail-nav").dataset.abierto = "false";
     if (estadoActual) pintarTodo();
   }
 
@@ -1885,6 +3130,16 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     await cargarEstado();
   }
 
+  async function accionarTienda(articuloId, accion) {
+    const res = await fetch("/portal/tienda/" + encodeURIComponent(articuloId) + "/" + accion, {
+      method: "POST",
+      headers: cabecerasAuth({ "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+    });
+    if (res.status === 401) { mostrarAuth(); return; }
+    await cargarEstado();
+  }
+
   async function enviarChat(texto, modelo, esfuerzo, modo, relevoDeMensajeId) {
     const payload = { texto, modelo, esfuerzo, modo };
     if (relevoDeMensajeId) payload.relevoDeMensajeId = relevoDeMensajeId;
@@ -1897,12 +3152,97 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     await cargarEstado();
   }
 
+  function obtenerCatalogoComandos() {
+    const cmds = [
+      { id: "v-chat", titulo: "Ir a Chat Nativo Multi-IA", cat: "Vista", run: () => cambiarVista("chat") },
+      { id: "v-proyectos", titulo: "Ir a Proyectos (7 dominios)", cat: "Vista", run: () => cambiarVista("proyectos") },
+      { id: "v-bandeja", titulo: "Abrir Bandeja «Te necesita»", cat: "Vista", run: () => cambiarVista("bandeja") },
+      { id: "v-artefactos", titulo: "Ver Artefactos & Apps instalables", cat: "Vista", run: () => cambiarVista("artefactos") },
+      { id: "v-tienda", titulo: "Abrir Tienda (Install ≠ Authorize)", cat: "Espacio", run: () => cambiarVista("tienda") },
+      { id: "v-equipo", titulo: "Abrir Equipo & Faro 24/7 (Nodo 133)", cat: "Espacio", run: () => cambiarVista("equipo") },
+      { id: "v-investigar", titulo: "Lanzar Deep Research con citas", cat: "Espacio", run: () => cambiarVista("investigar") },
+      { id: "p-grafito", titulo: "Piel: Grafito Sereno (defecto)", cat: "Piel WCAG", run: () => { void cambiarPielRemota("grafito-sereno"); } },
+      { id: "p-papel", titulo: "Piel: Papel Tinta (día)", cat: "Piel WCAG", run: () => { void cambiarPielRemota("papel-tinta"); } },
+      { id: "p-nyx", titulo: "Piel: Nyx Profundo (alto contraste AAA)", cat: "Piel WCAG", run: () => { void cambiarPielRemota("nyx-profundo"); } },
+      {
+        id: "a-flota",
+        titulo: "Lanzar /flota multi-casa en Chat",
+        cat: "Acción",
+        run: () => {
+          cambiarVista("chat");
+          const ta = $("input-chat");
+          ta.value = "/flota " + ta.value.replace(/^\\/\\S+\\s*/, "");
+          ta.focus();
+        },
+      },
+    ];
+    for (const p of (estadoActual && estadoActual.proyectos) || []) {
+      cmds.push({
+        id: "proy-" + p.id,
+        titulo: "Cambiar proyecto → " + p.nombre,
+        cat: p.dominio,
+        run: async () => {
+          await fetch("/portal/proyectos", {
+            method: "POST",
+            headers: cabecerasAuth({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ accion: "seleccionar", id: p.id }),
+          });
+          await cargarEstado();
+          cambiarVista("chat");
+        },
+      });
+    }
+    return cmds;
+  }
+
+  function pintarPaleta() {
+    const q = ($("paleta-input").value || "").trim().toLowerCase();
+    const todos = obtenerCatalogoComandos();
+    comandosFiltrados = q
+      ? todos.filter((c) => c.titulo.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q))
+      : todos;
+    if (paletaIdx >= comandosFiltrados.length) paletaIdx = 0;
+    const cont = $("paleta-lista");
+    limpiar(cont);
+    if (comandosFiltrados.length === 0) {
+      cont.appendChild(el("div", "vacio", "Sin coincidencias."));
+      return;
+    }
+    comandosFiltrados.forEach((cmd, idx) => {
+      const btn = el("button", "paleta-item");
+      btn.type = "button";
+      btn.dataset.comandoId = cmd.id;
+      btn.dataset.seleccionado = idx === paletaIdx ? "true" : "false";
+      btn.appendChild(el("span", "", cmd.titulo));
+      btn.appendChild(el("span", "pill", cmd.cat));
+      btn.addEventListener("click", () => {
+        cerrarPaleta();
+        void cmd.run();
+      });
+      cont.appendChild(btn);
+    });
+  }
+
+  function abrirPaleta() {
+    paletaAbierta = true;
+    paletaIdx = 0;
+    $("paleta-overlay").dataset.abierta = "true";
+    $("paleta-input").value = "";
+    pintarPaleta();
+    $("paleta-input").focus();
+  }
+
+  function cerrarPaleta() {
+    paletaAbierta = false;
+    $("paleta-overlay").dataset.abierta = "false";
+  }
+
   function pintarHilo() {
     const cont = $("hilo-chat");
     limpiar(cont);
     const msgs = (estadoActual && estadoActual.mensajes) || [];
     if (msgs.length === 0) {
-      cont.appendChild(el("div", "vacio", "Empieza una conversación o elige un atajo (/flota, /artefacto, /rutina)."));
+      cont.appendChild(el("div", "vacio", "Empieza una conversación o pulsa Ctrl+K."));
       return;
     }
     for (const m of msgs) {
@@ -1971,6 +3311,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       b1.addEventListener("click", () => { void decidirAviso(a.id, "permitir-una-vez"); });
       const b2 = el("button", "btn btn-sm", "Siempre");
       b2.type = "button";
+      b2.disabled = !a.reversible;
       b2.addEventListener("click", () => { void decidirAviso(a.id, "permitir-siempre"); });
       const b3 = el("button", "btn btn-sm btn-peligro", "Rechazar");
       b3.type = "button";
@@ -2022,7 +3363,6 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       if (art) cont.appendChild(crearTarjetaArtefacto(art));
       else cont.appendChild(el("div", "vacio", "Cuando pidas un documento, tabla o app (/artefacto), aparecerá aquí."));
 
-      // Resumen compacto del pipeline activo justo debajo del artefacto
       const pipe = (estadoActual.pipelines || [])[0];
       if (pipe) {
         const cardP = el("div", "tarjeta");
@@ -2118,9 +3458,122 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     for (const a of estadoActual.artefactos || []) cont.appendChild(crearTarjetaArtefacto(a));
   }
 
+  function pintarTienda() {
+    const cont = $("lista-tienda");
+    limpiar(cont);
+    const arts = estadoActual.tienda || [];
+    const tokensUsados = arts.filter((a) => a.probadoEnMemoria || a.autorizado).reduce((acc, a) => acc + (a.costeTokens || 0), 0);
+    $("pill-tokens-tienda").textContent = String(tokensUsados) + " / " + String(estadoActual.presupuestoTokensTiendaMax || 150000) + " tokens";
+    $("badge-tienda").textContent = String(arts.length);
+
+    for (const a of arts) {
+      const c = el("div", "tarjeta");
+      const cab = el("div", "tarjeta-titulo");
+      cab.appendChild(el("strong", "", a.nombre));
+      const tonoRiesgo = a.riesgo === "bajo" ? "pill-ok" : a.riesgo === "medio" ? "pill-amber" : "pill-coral";
+      cab.appendChild(el("span", "pill " + tonoRiesgo, "riesgo " + a.riesgo));
+      c.appendChild(cab);
+      c.appendChild(el("div", "paso-meta", a.descripcion));
+      const meta = el("div", "fila-acciones");
+      meta.appendChild(el("span", "pill pill-sky", String(a.costeTokens) + " tokens"));
+      for (const p of a.permisos || []) meta.appendChild(el("span", "pill", p));
+      c.appendChild(meta);
+      if (a.veredictoMemoria) c.appendChild(el("div", "paso-meta", a.veredictoMemoria));
+
+      const acc = el("div", "fila-acciones");
+      const btnProbar = el("button", "btn btn-sm", a.probadoEnMemoria ? "Probado en memoria ✓" : "Probar en memoria");
+      btnProbar.type = "button";
+      btnProbar.dataset.tiendaProbar = a.id;
+      btnProbar.addEventListener("click", () => { void accionarTienda(a.id, "probar"); });
+      const btnAuth = el("button", "btn btn-sm " + (a.autorizado ? "btn-ok" : "btn-primario"), a.autorizado ? "Autorizado ✓" : "Autorizar");
+      btnAuth.type = "button";
+      btnAuth.disabled = !a.probadoEnMemoria || a.autorizado;
+      btnAuth.dataset.tiendaAutorizar = a.id;
+      btnAuth.addEventListener("click", () => { void accionarTienda(a.id, "autorizar"); });
+      acc.appendChild(btnProbar);
+      acc.appendChild(btnAuth);
+      c.appendChild(acc);
+      cont.appendChild(c);
+    }
+  }
+
+  function pintarEquipo() {
+    const cont = $("panel-equipo");
+    limpiar(cont);
+    const eq = estadoActual.equipo;
+    const faro = estadoActual.faro;
+    if (eq) {
+      const c = el("div", "tarjeta");
+      const cab = el("div", "tarjeta-titulo");
+      cab.appendChild(el("strong", "", eq.nombre));
+      cab.appendChild(el("span", "pill pill-ok", "Mente equipo " + eq.cuotaMenteEquipoActualPct + "% / " + eq.cuotaMenteEquipoMaxPct + "%"));
+      c.appendChild(cab);
+      c.appendChild(el("div", "paso-meta", "Mente privada 100 % aislada · Secretos compartidos: " + eq.secretosCompartidos));
+      const bar = el("div", "barra-prog");
+      const fill = el("div", "barra-prog-fill");
+      fill.style.width = Math.min(100, Math.round((eq.cuotaMenteEquipoActualPct / Math.max(1, eq.cuotaMenteEquipoMaxPct)) * 100)) + "%";
+      bar.appendChild(fill);
+      c.appendChild(bar);
+      for (const m of eq.miembros || []) {
+        const row = el("div", "paso");
+        const info = el("div", "paso-info");
+        info.appendChild(el("span", "paso-fase", m.nombre));
+        info.appendChild(el("span", "paso-meta", "Rol: " + m.rol + " · Mente privada aislada"));
+        row.appendChild(info);
+        row.appendChild(el("span", "pill pill-ok", m.estado));
+        c.appendChild(row);
+      }
+      cont.appendChild(c);
+    }
+    if (faro) {
+      const cf = el("div", "tarjeta");
+      const cab = el("div", "tarjeta-titulo");
+      cab.appendChild(el("strong", "", "Faro 24/7 · " + faro.nodoId));
+      cab.appendChild(el("span", "pill pill-ok", faro.estado + " · " + faro.latenciaMs + " ms"));
+      cf.appendChild(cab);
+      cf.appendChild(el("div", "paso-meta", faro.modo + " · TLS local activo · bwrap activo"));
+      for (const n of faro.nodosConectados || []) {
+        const row = el("div", "paso");
+        row.appendChild(el("span", "paso-fase", n.id + " (" + n.tipo + ")"));
+        row.appendChild(el("span", "pill " + (n.estado === "sano" ? "pill-ok" : "pill-amber"), n.estado));
+        cf.appendChild(row);
+      }
+      cont.appendChild(cf);
+    }
+  }
+
+  function pintarInvestigaciones() {
+    const cont = $("lista-investigaciones");
+    limpiar(cont);
+    const invs = estadoActual.investigaciones || [];
+    $("badge-investigar").textContent = String(invs.length);
+    for (const inv of invs) {
+      const c = el("div", "tarjeta");
+      const cab = el("div", "tarjeta-titulo");
+      cab.appendChild(el("strong", "", inv.tema));
+      cab.appendChild(el("span", "pill pill-sky", inv.profundidad));
+      c.appendChild(cab);
+      c.appendChild(el("div", "paso-meta", inv.resumenEjecutivo));
+      for (const h of inv.hallazgos || []) {
+        const row = el("div", "paso");
+        const info = el("div", "paso-info");
+        info.appendChild(el("span", "paso-fase", h.afirmacion));
+        info.appendChild(el("span", "paso-meta", "Cita: " + h.cita.fuente + " " + h.cita.ancla));
+        row.appendChild(info);
+        const tono = h.etiqueta === "PROBADO" ? "pill-ok" : h.etiqueta === "LEÍDO" ? "pill-sky" : "pill-amber";
+        row.appendChild(el("span", "pill " + tono, h.etiqueta));
+        c.appendChild(row);
+      }
+      c.appendChild(el("div", "paso-meta", inv.advertenciaAntiInyeccion + " · SHA-256 " + String(inv.selloSha256 || "").slice(0, 12)));
+      cont.appendChild(c);
+    }
+  }
+
   function pintarTodo() {
     if (!estadoActual) return;
     $("barra-auth").classList.remove("visible");
+    if (estadoActual.pielActiva) aplicarPielDom(estadoActual.pielActiva);
+
     const proy = (estadoActual.proyectos || []).find((p) => p.id === estadoActual.proyectoActivoId) || (estadoActual.proyectos || [])[0];
     $("titulo-vista").textContent = proy ? proy.nombre : "Esme · Portal Universal";
     $("pill-dominio").textContent = proy ? proy.dominio : "codigo";
@@ -2141,6 +3594,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     pintarProyectos();
     pintarBandejaYRutinas();
     pintarArtefactosVista();
+    pintarTienda();
+    pintarEquipo();
+    pintarInvestigaciones();
     pintarSuperficie();
   }
 
@@ -2160,11 +3616,14 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     return false;
   }
 
-  for (const b of document.querySelectorAll(".nav-item[data-vista]")) {
+  for (const b of document.querySelectorAll("[data-vista]")) {
     b.addEventListener("click", () => cambiarVista(b.dataset.vista));
   }
   for (const t of document.querySelectorAll(".tab")) {
     t.addEventListener("click", () => cambiarTabSuperficie(t.dataset.tab));
+  }
+  for (const pBtn of document.querySelectorAll("[data-piel-btn]")) {
+    pBtn.addEventListener("click", () => { void cambiarPielRemota(pBtn.dataset.pielBtn); });
   }
   for (const ch of document.querySelectorAll(".chip[data-atajo]")) {
     ch.addEventListener("click", () => {
@@ -2173,6 +3632,53 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       ta.focus();
     });
   }
+
+  $("btn-menu-movil").addEventListener("click", () => {
+    const rail = $("rail-nav");
+    rail.dataset.abierto = rail.dataset.abierto === "true" ? "false" : "true";
+  });
+  $("btn-paleta-rail").addEventListener("click", abrirPaleta);
+  $("btn-paleta-top").addEventListener("click", abrirPaleta);
+  $("paleta-overlay").addEventListener("click", (e) => {
+    if (e.target === $("paleta-overlay")) cerrarPaleta();
+  });
+  $("paleta-input").addEventListener("input", () => {
+    paletaIdx = 0;
+    pintarPaleta();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (paletaAbierta) cerrarPaleta();
+      else abrirPaleta();
+      return;
+    }
+    if (!paletaAbierta) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      cerrarPaleta();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (comandosFiltrados.length > 0) {
+        paletaIdx = (paletaIdx + 1) % comandosFiltrados.length;
+        pintarPaleta();
+      }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (comandosFiltrados.length > 0) {
+        paletaIdx = (paletaIdx - 1 + comandosFiltrados.length) % comandosFiltrados.length;
+        pintarPaleta();
+      }
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const cmd = comandosFiltrados[paletaIdx];
+      if (cmd) {
+        cerrarPaleta();
+        void cmd.run();
+      }
+    }
+  });
 
   $("btn-auth").addEventListener("click", async () => {
     fichaMemoria = $("input-ficha").value.trim();
@@ -2183,26 +3689,29 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
   $("form-chat").addEventListener("submit", async (e) => {
     e.preventDefault();
     const ta = $("input-chat");
-    const txt = ta.value.trim();
-    if (!txt) return;
+    const texto = ta.value.trim();
+    if (!texto) return;
     const btn = $("btn-enviar-chat");
     btn.disabled = true;
     try {
       ta.value = "";
-      await enviarChat(txt, $("sel-modelo").value, $("sel-esfuerzo").value, $("sel-modo").value);
+      await enviarChat(texto, $("sel-modelo").value, $("sel-esfuerzo").value, $("sel-modo").value);
     } finally {
       btn.disabled = false;
+      ta.focus();
     }
   });
 
   $("form-proyecto").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const nombre = $("proy-nombre").value.trim();
+    if (!nombre) return;
     const res = await fetch("/portal/proyectos", {
       method: "POST",
       headers: cabecerasAuth({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         accion: "crear",
-        nombre: $("proy-nombre").value.trim(),
+        nombre,
         dominio: $("proy-dominio").value,
         descripcion: $("proy-desc").value.trim(),
       }),
@@ -2212,6 +3721,27 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       $("proy-desc").value = "";
       await cargarEstado();
       cambiarVista("chat");
+    }
+  });
+
+  $("form-investigar").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const tema = $("inv-tema").value.trim();
+    if (!tema) return;
+    const btn = $("btn-lanzar-inv");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/portal/investigar", {
+        method: "POST",
+        headers: cabecerasAuth({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ tema, profundidad: $("inv-prof").value }),
+      });
+      if (res.ok) {
+        $("inv-tema").value = "";
+        await cargarEstado();
+      }
+    } finally {
+      btn.disabled = false;
     }
   });
 

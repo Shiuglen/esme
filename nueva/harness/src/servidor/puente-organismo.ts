@@ -498,6 +498,14 @@ export class PuenteOrganismo {
     });
     this.portal = new GestorPortalUniversal({
       ...(opciones.opcionesPortal ?? {}),
+      obtenerNodosFaro:
+        opciones.opcionesPortal?.obtenerNodosFaro ??
+        (() =>
+          this.estadoNodosActual().map((n) => ({
+            id: n.id,
+            tipo: n.tipo,
+            estado: n.estado,
+          }))),
       obtenerResumenOrganismo:
         opciones.opcionesPortal?.obtenerResumenOrganismo ??
         (async () => {
