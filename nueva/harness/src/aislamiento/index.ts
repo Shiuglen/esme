@@ -6,3 +6,4 @@ export * from "./bwrap.js";
 export * from "./git-real.js";
 export * from "./ejecutor.js";
 export * from "./larga.js";
+export * from "./tri-so.js";

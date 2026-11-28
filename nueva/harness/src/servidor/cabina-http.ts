@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CSP_PORTAL_UNIVERSAL, renderizarHtmlPortalUniversal } from "./portal-universal.js";
 import { esHostBucleValido, esOrigenPermitidoCabina } from "./puente-organismo.js";
+import { CSP_SERVICE_WORKER, renderizarManifestPwa, renderizarServiceWorkerPwa } from "./pwa-movil.js";
 
 export const CSP_CABINA_VIVA =
   "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
@@ -743,7 +744,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
 </html>`;
 }
 
-/** Atiende `GET /`, `GET /portal` (Portal Universal) y `GET /cabina` (Cabina Técnica), solo en bucle local con CSP estricta. */
+/** Atiende `GET /`, `GET /portal` (Portal Universal), `GET /cabina` (Cabina Técnica), `GET /manifest.webmanifest` y `GET /sw.js`, solo en bucle local con CSP estricta. */
 export function manejarPeticionCabina(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -753,7 +754,9 @@ export function manejarPeticionCabina(
   const pathname = rawUrl.includes("?") ? rawUrl.slice(0, rawUrl.indexOf("?")) : rawUrl;
   const esCabina = pathname === "/cabina" || pathname === "/cabina/";
   const esPortal = pathname === "/" || pathname === "/portal" || pathname === "/portal/";
-  if (!esCabina && !esPortal) return false;
+  const esManifest = pathname === "/manifest.webmanifest";
+  const esSw = pathname === "/sw.js";
+  if (!esCabina && !esPortal && !esManifest && !esSw) return false;
 
   if (!esHostBucleValido(req.headers.host)) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
@@ -766,8 +769,35 @@ export function manejarPeticionCabina(
     return true;
   }
   if ((req.method ?? "GET").toUpperCase() !== "GET") {
+    const rutaEtq = esPortal ? "/portal" : esCabina ? "/cabina" : esManifest ? "/manifest.webmanifest" : "/sw.js";
     res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8", Allow: "GET", "Cache-Control": "no-store" });
-    res.end(`solo GET permitido en ${esPortal ? "/portal" : "/cabina"}\n`);
+    res.end(`solo GET permitido en ${rutaEtq}\n`);
+    return true;
+  }
+
+  if (esManifest) {
+    res.writeHead(200, {
+      "Content-Type": "application/manifest+json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
+    res.end(renderizarManifestPwa());
+    return true;
+  }
+
+  if (esSw) {
+    res.writeHead(200, {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Content-Security-Policy": CSP_SERVICE_WORKER,
+      "Service-Worker-Allowed": "/",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
+    res.end(renderizarServiceWorkerPwa());
     return true;
   }
 
