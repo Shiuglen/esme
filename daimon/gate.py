@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 
 from mcp.server.mcpserver import Context
 
+from .cerrojo import CerrojoOcupado, cerrojo_mente
+from .compacto import MAX_CHARS_COMPACTO, componer_compacto
 from .hechos import TIPOS_HECHO, de_tarea, resuelve_ambito
 from .home import Home
 from .immune import TRUST, clean
@@ -19,11 +21,18 @@ KINDS = {"note", "doc", "user_msg", "ai_msg"}
 # El presupuesto por defecto sale de la configuración de la mente (0 = sin límite).
 
 
-def recall_tool(home: Home, query: str, budget: int | None = None, motor: str | None = None) -> str:
+def recall_tool(home: Home, query: str, budget: int | None = None, motor: str | None = None,
+                compact: bool = False, max_chars: int = MAX_CHARS_COMPACTO,
+                proyecto: str | None = None) -> str:
     """Contexto vivo para la consulta.
 
     `budget` son tokens de contexto. 0 (o menos) = el presupuesto de la mente (configurable en
-    config.json; si ahí también es 0, es sin límite). Pide más si tu trabajo lo necesita."""
+    config.json; si ahí también es 0, es sin límite). Con `compact=True`, limita estrictamente a
+    `max_chars` (~1.500 fichas por defecto) y prioriza hechos, decisiones y episodios con procedencia."""
+    if compact:
+        res = componer_compacto(home, query, max_chars=max_chars, budget=budget or 0,
+                                carpeta=proyecto, motor=motor)
+        return res["texto"] or "Sin recuerdos relevantes."
     if budget is None or budget <= 0:
         budget = int(home.config.get("presupuesto", 4000))
     text, _, ids = home.thalamus.compose(query, budget, motor=motor)
@@ -163,20 +172,25 @@ def fuente_mcp(ctx) -> str:
     return f"mcp:{next((ia for ia in IAS_CONOCIDAS if ia in nombre), nombre)}"
 
 
-def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
+def build_server(home: Home, lock: threading.Lock | None = None, on_event=None,
+                 compact: bool = True, max_chars: int = MAX_CHARS_COMPACTO):
     from mcp.server.mcpserver import MCPServer   # mcp 2.x (antes FastMCP)
 
     lock = lock or threading.Lock()   # las herramientas corren en hilos: una a la vez sobre la misma mente
+    default_compact = bool(compact)
+    default_max_chars = max(256, int(max_chars or MAX_CHARS_COMPACTO))
     # Las «instructions» del servidor son la vía barata para que la memoria se use sola: los
     # clientes MCP las enseñan al modelo al inicializar, así que el protocolo llega sin proxy,
     # sin claves y sin reescribir el prompt de quien llama.
+    from .baselines import _corta
     from .sesion import PROTOCOLO, pack_de_arranque
 
     mcp = MCPServer("daimon", instructions=PROTOCOLO)
 
     @mcp.tool()
     def sesion(tarea: str, ctx: Context, motor: str | None = None, tarea_id: str | None = None,
-               proyecto: str | None = None) -> str:
+               proyecto: str | None = None, compact: bool | None = None,
+               max_chars: int | None = None) -> str:
         """Abre la sesión de trabajo: el rumbo de esta mente y el contexto de lo que vas a hacer.
 
         Llámala UNA vez al empezar, con una frase que diga qué vas a hacer. Te devuelve:
@@ -190,8 +204,13 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         «tarea_id» es el identificador de tu tarea en el Taller (si lo sabes): así no te listan a ti.
         «proyecto» es la carpeta en la que trabajas: con ella llega también lo que vale hoy en ese proyecto.
         """
+        usar_compacto = default_compact if compact is None else bool(compact)
+        tope_chars = max(256, int(max_chars)) if (max_chars is not None and max_chars > 0) else default_max_chars
+        budget_sesion = (tope_chars // 4) if usar_compacto else 0
         with lock:
-            pack = pack_de_arranque(home, tarea, motor=motor, yo=tarea_id, proyecto=proyecto)
+            pack = pack_de_arranque(home, tarea, budget=budget_sesion, motor=motor, yo=tarea_id, proyecto=proyecto)
+        if usar_compacto and len(pack) > tope_chars:
+            pack = _corta(pack, tope_chars - 1)[:tope_chars]
         if on_event:
             try:
                 who = who_from_headers(ctx.headers)
@@ -201,16 +220,28 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         return pack
 
     @mcp.tool()
-    def recall(query: str, ctx: Context, budget: int = 0, motor: str | None = None) -> str:
+    def recall(query: str, ctx: Context, budget: int = 0, motor: str | None = None,
+               compact: bool | None = None, max_chars: int | None = None,
+               proyecto: str | None = None) -> str:
         """Devuelve el contexto más útil de la memoria de Daimon para esta consulta (con ids citados).
 
         Manda «motor» (el nombre de la IA que vas a usar) y la mente te dará el contexto como lo
         quiere ese motor: cada IA aprende su propia forma.
 
-        «budget» son tokens de contexto (0 = el presupuesto de la mente). Pide más si tu trabajo lo
-        necesita: la mente ya no recorta por sorpresa."""
+        Por defecto usa modo compacto quirúrgico (<= 6.000 caracteres ~ 1.500 fichas), priorizando
+        hechos vigentes, decisiones del usuario y episodios de tareas con procedencia clara."""
+        usar_compacto = default_compact if compact is None else bool(compact)
+        tope_chars = max(256, int(max_chars)) if (max_chars is not None and max_chars > 0) else default_max_chars
         with lock:
-            _, text, used, ids = home.hechos.contexto(query, budget, None, motor, con_nucleo=False)
+            if usar_compacto:
+                res = componer_compacto(home, query, max_chars=tope_chars, budget=budget,
+                                        carpeta=proyecto, motor=motor)
+                text, used, ids = res["texto"], res["tokens"], res["ids"]
+                salida = text if text else "Sin recuerdos relevantes."
+            else:
+                presupuesto = budget if budget > 0 else int(home.config.get("presupuesto", 4000))
+                _, text, used, ids = home.hechos.contexto(query, presupuesto, proyecto, motor, con_nucleo=False)
+                salida = f"{text}\n\n[recuerdos: {', '.join(ids)}]" if text else "Sin recuerdos relevantes."
         if on_event:
             try:
                 who = who_from_headers(ctx.headers)
@@ -218,7 +249,7 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
                 who = "agente"
             on_event({"type": "recall", "who": who, "query": query, "ids": ids, "tokens": used,
                       "abstained": not ids, "motor": motor})
-        return f"{text}\n\n[recuerdos: {', '.join(ids)}]" if text else "Sin recuerdos relevantes."
+        return salida
 
     @mcp.tool()
     def remember(text: str, ctx: Context, kind: str = "note", tema: str = "", proyecto: str = "", vence: str = "") -> str:
@@ -230,15 +261,23 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         «vence» es hasta cuándo vale, si deja de valer en una fecha (AAAA-MM-DD). Si lo dices en la frase
         («mañana», «hasta el viernes», «durante dos semanas») no hace falta: la mente lo calcula sola."""
         with lock:
-            # Lo escribe una IA: entra con la confianza de una IA. Así no tumba lo que dijo la persona. Y dice cuál.
-            return _en_palabras(recuerda(home, text, kind, fuente_mcp(ctx), TRUST["ai"], tema=tema or None,
-                                         carpeta=proyecto or None, vence=vence or None))
+            try:
+                with cerrojo_mente(home.path, espera=2.0):
+                    # Lo escribe una IA: entra con la confianza de una IA. Así no tumba lo que dijo la persona. Y dice cuál.
+                    return _en_palabras(recuerda(home, text, kind, fuente_mcp(ctx), TRUST["ai"], tema=tema or None,
+                                                 carpeta=proyecto or None, vence=vence or None))
+            except CerrojoOcupado as e:
+                return f"rechazado: cerrojo ocupado ({e})"
 
     @mcp.tool()
     def feedback(ids: list[str], useful: bool, query: str, motor: str | None = None) -> str:
         """Indica si los recuerdos devueltos por recall sirvieron, para que Daimon aprenda qué contexto funciona."""
         with lock:
-            return feedback_tool(home, ids, useful, query, motor=motor)
+            try:
+                with cerrojo_mente(home.path, espera=2.0):
+                    return feedback_tool(home, ids, useful, query, motor=motor)
+            except CerrojoOcupado as e:
+                return f"error: cerrojo ocupado ({e})"
 
     # ── El navegador: la web de verdad, del lado de la app ──────────────────────────────────
     # La app es quien tiene el Chromium (el navegador de Esme). La mente le habla por una puerta
@@ -298,7 +337,11 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         except rea_mod.ErrorRea as e:
             return f"REA no pudo analizar el programa: {e}"
         with lock:
-            r = rea_mod.ingerir(home, evidencia, ruta, motivo=motivo)
+            try:
+                with cerrojo_mente(home.path, espera=2.0):
+                    r = rea_mod.ingerir(home, evidencia, ruta, motivo=motivo)
+            except CerrojoOcupado as e:
+                return json.dumps({"ok": False, "error": f"cerrojo ocupado ({e})"}, ensure_ascii=False)
         return json.dumps(r, ensure_ascii=False)
 
     @mcp.tool()
@@ -315,7 +358,11 @@ def build_server(home: Home, lock: threading.Lock | None = None, on_event=None):
         except rea_mod.ErrorRea as e:
             return f"REA no pudo comparar los programas: {e}"
         with lock:
-            r = rea_mod.ingerir_comparacion(home, texto, clave)
+            try:
+                with cerrojo_mente(home.path, espera=2.0):
+                    r = rea_mod.ingerir_comparacion(home, texto, clave)
+            except CerrojoOcupado as e:
+                return json.dumps({"ok": False, "error": f"cerrojo ocupado ({e})"}, ensure_ascii=False)
         return json.dumps(r, ensure_ascii=False)
 
     return mcp

@@ -111,8 +111,15 @@ export type EventoModeloReintento = EventoBase & {
 };
 /** El proveedor cortó por cuota o dinero: NO se reintenta a ciegas contra el mismo (`relevo`: conviene otro proveedor). */
 export type EventoModeloCorte = EventoBase & { readonly tipo: "modelo.corte"; readonly clase: "cuota"; readonly error: string; readonly relevo: boolean };
+/** Lo que queda del plan de la persona con ese proveedor, tal como lo cuenta su programa oficial (hoy, Claude Code). `usado` es la
+ *  fracción gastada (0..1) de esa ventana; `renueva`, cuándo vuelve a cero (ms desde 1970). Puede faltar cualquiera de los dos. */
+export type EventoPlanVentana = EventoBase & {
+  readonly tipo: "plan.ventana"; readonly proveedor: string; readonly ventana: string; readonly estado: "permitido" | "aviso" | "cortado";
+  readonly usado?: number; readonly renueva?: number;
+};
 
 export type Evento =
+  | EventoPlanVentana
   | EventoRumboEntregado
   | EventoModeloReintento
   | EventoModeloCorte

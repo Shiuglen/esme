@@ -22,7 +22,8 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from . import rea as rea_mod
 from . import rumbo as rumbo_mod
 from .atlas import atlas_for
-from .gate import build_server, feedback_tool, recuerda, remember_event
+from .compacto import MAX_CHARS_COMPACTO, componer_compacto
+from .gate import _en_palabras, build_server, feedback_tool, recuerda, remember_event
 from .hechos import ambito_de, resuelve_ambito
 from .home import Home
 from .immune import TRUST
@@ -85,7 +86,10 @@ PUBLICAS = ("/.well-known/agent-card.json", "/.well-known/agent.json")
 # servidor, REA, olvidar, la voz, el MCP entero) es sólo del dueño: el servidor es suyo.
 # La procedencia de lo que aprende una tarea del Taller: «taller:<tarea>:<motor>» (app/src/main/taller/aprendizaje.ts).
 _FUENTE_TALLER = re.compile(r"taller:[a-z0-9]{6,16}:[a-z0-9][a-z0-9._-]{0,39}")
-_LECTOR = {("GET", "/health"), ("GET", "/taller/tablero"), ("POST", "/recall"), ("GET", "/memories"), ("GET", "/memory/*"),
+_FUENTE_MCP_CLIENTE = re.compile(r"mcp:[a-z0-9][a-z0-9._-]{0,39}")
+_LECTOR = {("GET", "/health"), ("GET", "/taller/tablero"), ("POST", "/recall"), ("POST", "/sesion"),
+           ("GET", "/gobernanza/reglas"), ("POST", "/gobernanza/push"),
+           ("GET", "/memories"), ("GET", "/memory/*"),
            ("GET", "/events"), ("GET", "/equipo/yo"), ("GET", "/equipo/miembros"), ("GET", "/taller/encargo"),
            ("GET", "/hechos"), ("GET", "/hechos/*")}
 _COLABORADOR = _LECTOR | {("POST", "/remember"), ("POST", "/feedback"), ("POST", "/taller/encargo"),
@@ -182,42 +186,189 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
 
     @mcp.custom_route("/recall", methods=["POST"])
     async def recall(req: Request):
-        b = await req.json()
-        motor = b.get("motor")
+        try:
+            b = await req.json()
+        except Exception:
+            return JSONResponse({"error": "cuerpo JSON inválido"}, 400)
+        if not isinstance(b, dict) or not isinstance(b.get("query"), str):
+            return JSONResponse({"error": "hace falta un campo «query» de texto"}, 400)
+        motor = b.get("motor") if isinstance(b.get("motor"), str) else None
+
+        def _entero(val, defecto: int) -> int:
+            if val is None or isinstance(val, bool):
+                return defecto
+            try:
+                return int(val)
+            except (TypeError, ValueError):
+                return defecto
+
+        raw_rutas = b.get("rutas")
+        rutas_obj = [r for r in raw_rutas if isinstance(r, str) and r.strip()] if isinstance(raw_rutas, list) else []
+
+        compacto = bool(b.get("compact", b.get("compacto", False)))
+        if compacto:
+            max_chars_req = _entero(b.get("max_chars"), MAX_CHARS_COMPACTO)
+            max_chars = max(256, min(MAX_CHARS_COMPACTO, max_chars_req if max_chars_req > 0 else MAX_CHARS_COMPACTO))
+            budget_req = max(0, _entero(b.get("budget"), 0))
+
+            def _componer_compacto_con_gobernanza():
+                push_res = None
+                obsoletas_gob: set[str] = set()
+                presupuesto_pull = max_chars
+                if rutas_obj:
+                    from .gobernanza_rutas import GOBERNANZA_ARCHIVO, GobernanzaRutas, MAX_FICHAS_PUSH
+                    # Fail-closed: `cargar` abre directo con O_NOFOLLOW sin `exists()` previo
+                    gob = GobernanzaRutas.cargar(home.path / GOBERNANZA_ARCHIVO)
+                    obsoletas_gob = gob.ids_obsoletas()
+                    push_res = gob.capa_push(rutas_obj, max_fichas=min(MAX_FICHAS_PUSH, max_chars // 4))
+                    if push_res["bloque"]:
+                        presupuesto_pull = max_chars - len(push_res["bloque"]) - 2
+                if presupuesto_pull < 120:
+                    res_pull = {"texto": "", "tokens": 0, "ids": [], "items": [], "compacto": True, "max_chars": max_chars}
+                else:
+                    # Excluimos obsoletas ANTES de renderizar para que jamás se fuguen en `context` ni en `[recuerdos: ...]`
+                    res_pull = componer_compacto(
+                        home,
+                        b["query"],
+                        max_chars=presupuesto_pull,
+                        budget=budget_req,
+                        carpeta=ambito_pedido(b.get("carpeta") if isinstance(b.get("carpeta"), str) else None),
+                        motor=motor,
+                        tarea=b.get("tarea") if isinstance(b.get("tarea"), str) else None,
+                        excluir_ids=obsoletas_gob or None,
+                    )
+                return res_pull, push_res
+
+            try:
+                res, push_res = await locked(_componer_compacto_con_gobernanza)()
+            except (ValueError, OSError) as e:
+                return JSONResponse({"error": f"gobernanza inválida o corrupta: {e}"}, 400)
+            texto_final = res["texto"]
+            if push_res and push_res["bloque"]:
+                if texto_final and len(push_res["bloque"]) + 2 + len(texto_final) <= max_chars:
+                    texto_final = f"{push_res['bloque']}\n\n{texto_final}"
+                else:
+                    texto_final = push_res["bloque"]
+            ev = {"type": "recall", "who": b.get("who", "app"), "query": b["query"], "ids": res["ids"],
+                  "tokens": res["tokens"] + (push_res["fichas"] if push_res else 0),
+                  "abstained": not res["ids"] and not (push_res and push_res["ids"]),
+                  "motor": motor, "compact": True}
+            bus.publish(ev)
+            return JSONResponse({
+                "context": texto_final,
+                "tokens": res["tokens"] + (push_res["fichas"] if push_res else 0),
+                "ids": res["ids"],
+                "abstained": not res["ids"] and not (push_res and push_res["ids"]),
+                "items": res["items"],
+                "compacto": True,
+                "max_chars": max_chars,
+                **({"push": push_res} if push_res else {}),
+            })
+
         # El presupuesto es el de la mente (configurable); 0 usa ese, y un negativo significa sin límite.
-        presupuesto = int(b.get("budget", 0)) or int(home.config.get("presupuesto", 4000))
+        presupuesto = _entero(b.get("budget"), 0) or int(home.config.get("presupuesto", 4000))
 
         def componer():
+            push_res = None
+            obsoletas_gob: set[str] = set()
+            if rutas_obj:
+                from .gobernanza_rutas import GOBERNANZA_ARCHIVO, GobernanzaRutas, MAX_FICHAS_PUSH
+                gob = GobernanzaRutas.cargar(home.path / GOBERNANZA_ARCHIVO)
+                obsoletas_gob = gob.ids_obsoletas()
+                push_res = gob.capa_push(rutas_obj, max_fichas=MAX_FICHAS_PUSH)
             # Con «carpeta» (o «nucleo»), primero lo que vale hoy de ti y de ese proyecto: pocas líneas, de este mismo
             # presupuesto (nunca más de un cuarto) y sin repetirse con el contexto. Sin ellas, el contexto de siempre
             # (con su apostilla si un recuerdo es un hecho de un proyecto concreto).
             # Y con ellas, cómo acabaron las tareas parecidas a esta (daimon/episodios.py), también de ese presupuesto.
             con = "carpeta" in b or bool(b.get("nucleo"))
-            nucleo, text, used, ids = home.hechos.contexto(b["query"], presupuesto, ambito_pedido(b.get("carpeta")),
+            presupuesto_pull = max(0, presupuesto - push_res["fichas"]) if (push_res and presupuesto > 0) else presupuesto
+            nucleo, text, used, ids = home.hechos.contexto(b["query"], presupuesto_pull, ambito_pedido(b.get("carpeta") if isinstance(b.get("carpeta"), str) else None),
                                                            motor, con_nucleo=con,
                                                            tarea=b.get("tarea") if isinstance(b.get("tarea"), str) else None)
+            if obsoletas_gob and ids:
+                # Recompone sin obsoletas si alguna entró en el modo clásico
+                text, used, ids = home.thalamus.compose(b["query"], presupuesto_pull, motor=motor, fuera=obsoletas_gob)
             nucleo = dict(nucleo)
-            return text, used, ids, nucleo if con else None, nucleo.pop("parecidas", None)
+            return text, used, ids, nucleo if con else None, nucleo.pop("parecidas", None), push_res
 
-        text, used, ids, nucleo, parecidas = await locked(componer)()
+        try:
+            text, used, ids, nucleo, parecidas, push_res = await locked(componer)()
+        except (ValueError, OSError) as e:
+            return JSONResponse({"error": f"gobernanza inválida o corrupta: {e}"}, 400)
+        if push_res and push_res["bloque"]:
+            text = f"{push_res['bloque']}\n\n{text}" if text else push_res["bloque"]
+            used = used + push_res["fichas"]
         ev = {"type": "recall", "who": b.get("who", "app"), "query": b["query"], "ids": ids, "tokens": used,
-              "abstained": not ids, "motor": motor}
+              "abstained": not ids and not (push_res and push_res["ids"]), "motor": motor}
         bus.publish(ev)
-        return JSONResponse({"context": text, "tokens": used, "ids": ids, "abstained": not ids,
+        return JSONResponse({"context": text, "tokens": used, "ids": ids,
+                             "abstained": not ids and not (push_res and push_res["ids"]),
                              **({"nucleo": nucleo} if nucleo and nucleo["texto"] else {}),
-                             **({"parecidas": parecidas} if parecidas else {})})
+                             **({"parecidas": parecidas} if parecidas else {}),
+                             **({"push": push_res} if push_res else {})})
+
+    @mcp.custom_route("/sesion", methods=["POST"])
+    async def sesion_http(req: Request):
+        """Pack de arranque compacto para agentes (usado también por el proxy ligero stdio->HTTP)."""
+        from .baselines import _corta
+        from .sesion import pack_de_arranque
+
+        try:
+            b = await req.json()
+        except Exception:
+            return JSONResponse({"error": "cuerpo JSON inválido"}, 400)
+        if not isinstance(b, dict):
+            return JSONResponse({"error": "el cuerpo debe ser un objeto JSON"}, 400)
+        tarea = str(b.get("tarea") or "")
+        motor = b.get("motor") if isinstance(b.get("motor"), str) else None
+        tarea_id = b.get("tarea_id") if isinstance(b.get("tarea_id"), str) else None
+        carpeta_raw = b.get("proyecto") or b.get("carpeta")
+        proyecto = ambito_pedido(carpeta_raw) if isinstance(carpeta_raw, str) and carpeta_raw.strip() else None
+
+        def _ent(val, defecto: int) -> int:
+            if val is None or isinstance(val, bool):
+                return defecto
+            try:
+                return int(val)
+            except (TypeError, ValueError):
+                return defecto
+
+        raw_compact = b.get("compact") if b.get("compact") is not None else b.get("compacto")
+        compacto = True if raw_compact is None else bool(raw_compact)
+        max_chars_req = _ent(b.get("max_chars"), MAX_CHARS_COMPACTO)
+        max_chars = max(256, min(MAX_CHARS_COMPACTO, max_chars_req if max_chars_req > 0 else MAX_CHARS_COMPACTO))
+        budget_req = max(0, _ent(b.get("budget"), 0))
+        budget_sesion = min(budget_req, max_chars // 4) if (compacto and budget_req > 0) else (max_chars // 4 if compacto else budget_req)
+
+        def componer_s():
+            pack = pack_de_arranque(home, tarea, budget=budget_sesion, motor=motor, yo=tarea_id, proyecto=proyecto)
+            if compacto and len(pack) > max_chars:
+                pack = _corta(pack, max_chars - 1)[:max_chars]
+            return pack
+
+        pack = await locked(componer_s)()
+        bus.publish({"type": "sesion", "who": b.get("who", "app"), "tarea": tarea[:200]})
+        return JSONResponse({"pack": pack, "compacto": compacto, "max_chars": max_chars})
 
     @mcp.custom_route("/remember", methods=["POST"])
     async def remember(req: Request):
-        b = await req.json()
+        try:
+            b = await req.json()
+        except Exception:
+            return JSONResponse({"error": "cuerpo JSON inválido"}, 400)
+        if not isinstance(b, dict) or not isinstance(b.get("text"), str):
+            return JSONResponse({"error": "hace falta un campo «text» de texto"}, 400)
         m = _miembro(req)
-        # Lo que aprende una tarea del Taller («Aprendí: …») dice la tarea y el motor que lo escribió, con la confianza de
-        # algo escrito por una IA. Cualquier otra fuente pedida se ignora: nadie se hace pasar por ti ni por otra cosa.
+        # Lo que aprende una tarea del Taller («Aprendí: …») o un agente por proxy MCP dice su procedencia
+        # y entra siempre con confianza de IA (nunca suplanta la del dueño).
         pedida = b.get("fuente")
         de_tarea = not equipo and isinstance(pedida, str) and _FUENTE_TALLER.fullmatch(pedida) is not None
-        fuente = f"equipo:{m['id']}" if equipo else pedida if de_tarea else "mcp"
+        de_mcp_cliente = not equipo and isinstance(pedida, str) and _FUENTE_MCP_CLIENTE.fullmatch(pedida) is not None
+        origen_mcp = not equipo and bool(b.get("origen_mcp"))
+        fuente = f"equipo:{m['id']}" if equipo else pedida if (de_tarea or de_mcp_cliente) else "mcp"
+        confianza = TRUST["ai"] if (de_tarea or de_mcp_cliente or origen_mcp) else None
         # «tema» es la casilla del hecho, «carpeta» dónde vale (sin ella, sobre ti) y «vence» hasta cuándo: daimon/hechos.py.
-        r = await locked(recuerda)(home, b["text"], b.get("kind", "note"), fuente, TRUST["ai"] if de_tarea else None,
+        r = await locked(recuerda)(home, b["text"], b.get("kind", "note"), fuente, confianza,
                                    tema=b.get("tema") if isinstance(b.get("tema"), str) else None,
                                    carpeta=ambito_pedido(b.get("carpeta") if isinstance(b.get("carpeta"), str) else None),
                                    mirar_disco=False, vence=b.get("vence") if isinstance(b.get("vence"), str) else None)
@@ -225,7 +376,69 @@ def create_app(home: Home, token: str, allowed_hosts: list[str] | None = None, v
             return JSONResponse({"error": r["id"]}, 400)
         bus.publish({"type": "remember", "id": r["id"], **({"quien": m["nombre"]} if equipo else {}),
                      **({"hecho": r["hecho"]["estado"]} if "hecho" in r else {})})
-        return JSONResponse(r)
+        return JSONResponse({**r, "mensaje": _en_palabras(r)} if origen_mcp else r)
+
+    @mcp.custom_route("/gobernanza/reglas", methods=["GET"])
+    async def gobernanza_listar(_: Request):
+        from .gobernanza_rutas import GOBERNANZA_ARCHIVO, GobernanzaRutas
+
+        def _leer():
+            gob = GobernanzaRutas.cargar(home.path / GOBERNANZA_ARCHIVO)
+            return {"reglas": gob.listar(), "activas": gob.reglas_activas(), "ciclos": gob.ciclos()}
+        try:
+            return JSONResponse(await locked(_leer)())
+        except (ValueError, OSError) as e:
+            return JSONResponse({"error": str(e)}, 400)
+
+    @mcp.custom_route("/gobernanza/reglas", methods=["POST"])
+    async def gobernanza_registrar(req: Request):
+        from .gobernanza_rutas import GOBERNANZA_ARCHIVO, GobernanzaRutas
+        try:
+            b = await req.json()
+        except Exception:
+            return JSONResponse({"error": "cuerpo JSON inválido"}, 400)
+        if not isinstance(b, dict):
+            return JSONResponse({"error": "el cuerpo debe ser un objeto JSON"}, 400)
+
+        def _escribir():
+            gob = GobernanzaRutas.cargar(home.path / GOBERNANZA_ARCHIVO)
+            if b.get("accion") == "sustituir":
+                return gob.sustituir(str(b.get("antigua_id") or ""), str(b.get("nueva_id") or ""))
+            return gob.registrar(
+                id=str(b.get("id") or ""),
+                nivel=str(b.get("nivel") or ""),
+                texto=str(b.get("texto") or ""),
+                code_refs=b.get("code_refs") if isinstance(b.get("code_refs"), list) else [],
+                superseded_by=b.get("superseded_by") if isinstance(b.get("superseded_by"), str) else None,
+                fuente=str(b.get("fuente") or "usuario"),
+                fecha=b.get("fecha") if isinstance(b.get("fecha"), str) else None,
+                motivo=str(b.get("motivo") or ""),
+            )
+        try:
+            return JSONResponse({"ok": True, "regla": await locked(_escribir)()})
+        except (KeyError, ValueError, OSError) as e:
+            return JSONResponse({"error": str(e)}, 400)
+
+    @mcp.custom_route("/gobernanza/push", methods=["POST"])
+    async def gobernanza_push(req: Request):
+        from .gobernanza_rutas import GOBERNANZA_ARCHIVO, GobernanzaRutas, MAX_FICHAS_PUSH
+        try:
+            b = await req.json()
+        except Exception:
+            return JSONResponse({"error": "cuerpo JSON inválido"}, 400)
+        if not isinstance(b, dict) or not isinstance(b.get("rutas"), list):
+            return JSONResponse({"error": "hace falta una lista «rutas»"}, 400)
+        rutas = [r for r in b["rutas"] if isinstance(r, str)]
+        raw_max = b.get("max_fichas")
+        max_f = MAX_FICHAS_PUSH if (raw_max is None or isinstance(raw_max, bool)) else int(raw_max) if isinstance(raw_max, int) else MAX_FICHAS_PUSH
+
+        def _push():
+            gob = GobernanzaRutas.cargar(home.path / GOBERNANZA_ARCHIVO)
+            return gob.capa_push(rutas, max_fichas=max_f)
+        try:
+            return JSONResponse(await locked(_push)())
+        except (ValueError, OSError) as e:
+            return JSONResponse({"error": str(e)}, 400)
 
     @mcp.custom_route("/feedback", methods=["POST"])
     async def feedback(req: Request):

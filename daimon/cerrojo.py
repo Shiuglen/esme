@@ -7,9 +7,32 @@ que vale en los tres.
 """
 from __future__ import annotations
 
+import contextlib
 import os
+import threading
+import time
+from pathlib import Path
 
 WINDOWS = os.name == "nt"
+LOCK_NOMBRE = ".cerebro.lock"
+
+
+class CerrojoOcupado(RuntimeError):
+    """Otro proceso ya tiene el cerrojo exclusivo de esta mente."""
+
+
+_ACTIVOS_LOCK = threading.Lock()
+_LOCKS_RUTA: dict[Path, threading.Lock] = {}
+_ACTIVOS: dict[Path, list] = {}   # ruta resuelta del .cerebro.lock -> [fd, refcount, pid]
+
+
+def _lock_de_ruta(ruta: Path) -> threading.Lock:
+    with _ACTIVOS_LOCK:
+        lk = _LOCKS_RUTA.get(ruta)
+        if lk is None:
+            lk = threading.Lock()
+            _LOCKS_RUTA[ruta] = lk
+        return lk
 
 
 def toma(fd: int) -> bool:
@@ -78,3 +101,59 @@ def vive(pid: int) -> bool:
         return False
     except PermissionError:
         return True
+
+
+def _ruta_lock(home_path: Path) -> Path:
+    return Path(home_path).expanduser().resolve() / LOCK_NOMBRE
+
+
+@contextlib.contextmanager
+def cerrojo_mente(home_path: Path, *, espera: float = 0.0):
+    """Cerrojo exclusivo sobre `.cerebro.lock` de `home_path`, seguro entre procesos, seguro ante
+    concurrencia de hilos dentro del mismo proceso y ante `fork()` (verifica `os.getpid()`)."""
+    ruta = _ruta_lock(home_path)
+    lk = _lock_de_ruta(ruta)
+    pid = os.getpid()
+    fin = time.monotonic() + max(0.0, float(espera))
+    fd_obtenido: int | None = None
+
+    while True:
+        with lk:
+            entrada = _ACTIVOS.get(ruta)
+            if entrada is not None and entrada[2] != pid:
+                # Heredado tras fork(): el hijo no posee el cerrojo del padre
+                _ACTIVOS.pop(ruta, None)
+                entrada = None
+            if entrada is not None:
+                entrada[1] += 1
+                fd_obtenido = entrada[0]
+                break
+
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(ruta, os.O_RDWR | os.O_CREAT, 0o600)
+            if toma(fd):
+                try:
+                    os.ftruncate(fd, 0)
+                    os.write(fd, f"{pid}\n".encode())
+                except OSError:
+                    pass
+                _ACTIVOS[ruta] = [fd, 1, pid]
+                fd_obtenido = fd
+                break
+            os.close(fd)
+
+        if time.monotonic() >= fin:
+            raise CerrojoOcupado(f"ya hay un cerebro usando esta mente ({home_path})")
+        time.sleep(0.05)
+
+    try:
+        yield fd_obtenido
+    finally:
+        with lk:
+            ent = _ACTIVOS.get(ruta)
+            if ent is not None and ent[2] == pid:
+                ent[1] -= 1
+                if ent[1] <= 0:
+                    _ACTIVOS.pop(ruta, None)
+                    suelta(ent[0])
+                    os.close(ent[0])

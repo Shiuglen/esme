@@ -14,6 +14,8 @@ export type OpcionesTarea = {
   readonly razonamiento?: string;
   /** Con `modelo: "auto"`: en qué peldaño de la escalera va (sube cuando el recibo de verificación falla). */
   readonly peldano?: number;
+  /** Cuántas veces se le devuelve a la IA una comprobación que no pasa antes de parar (0: nunca). */
+  readonly arreglos?: number;
 };
 export type EstadoGuardado = { readonly estado: EstadoTarea; readonly en: number; readonly opciones?: OpcionesTarea };
 

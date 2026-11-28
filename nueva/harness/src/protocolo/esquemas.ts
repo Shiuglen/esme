@@ -60,6 +60,7 @@ const evs = [
   evento("rumbo.entregado", { id: S(), texto: S(), paso: I() }),
   evento("modelo.reintento", { intento: I(), maximo: I(), esperaMs: N(), clase: Un([L("red"), L("limite")]), error: S(), coste: Coste }),
   evento("modelo.corte", { clase: L("cuota"), error: S(), relevo: B() }),
+  evento("plan.ventana", { proveedor: S(), ventana: S(), estado: Un([L("permitido"), L("aviso"), L("cortado")]), usado: Opt(N()), renueva: Opt(N()) }),
 ] as const;
 export const SEventoContrato = def("EventoContrato", Un([...evs]));
 /** Comprobación de tipos: todo lo que valide el esquema es un `Evento` del contrato (y no se desvían). */
@@ -114,10 +115,13 @@ const SEventoCrecerDescartado = evento2("crecer.descartado", { ...nCrecer, nombr
 const SEventoCrecerLista = evento2("crecer.lista-para-compartir", { ...nCrecer, nombre: S(), paquete: S(), licencia: S(), ficheros: A(S()), publicado: B() });
 export const SEventoCrecer = def("EventoCrecer", Un([SEventoCrecerBuscando, SEventoCrecerEncontrado, SEventoCrecerCreando, SEventoCrecerProbando, SEventoCrecerRecibo, SEventoCrecerGuardado, SEventoCrecerDescartado, SEventoCrecerLista]));
 const SEventoVerificacion = evento2("verificacion.recibo", { recibo: SReciboVerificacion });
+// El bucle cerrado: la comprobación no pasó y se le devuelve sola a la IA; y cómo acabó.
+const SEventoArregloIntento = evento2("arreglo.intento", { intento: I(), de: I(), fallan: A(S()), modelo: S() });
+const SEventoArregloFin = evento2("arreglo.fin", { resultado: Un([L("comprobado"), L("comprobado-con-aviso"), L("atascado"), L("sin-comprobar"), L("interrumpido")]), intentos: I(), motivo: S() });
 function evento2<T extends string, P extends Record<string, TSchema>>(tipo: T, p: P) {
   return def(`Evento${pascal(tipo)}`, Ab({ tipo: L(tipo), sesion: S(), en: N(), ...p }));
 }
-export const SEvento = def("Evento", Un([SEventoContrato, SEventoEstado, SEventoVerificacion, SEventoRumboEncolado, SEventoRumboQuitado, SEventoCompactada, SEventoBifurcada, SEventoConfigurada, SEventoInstalacionPedida, SEventoInstalacionProbada, SEventoInstalacionHecha, SEventoInstalacionDeshecha, SEventoCrecerBuscando, SEventoCrecerEncontrado, SEventoCrecerCreando, SEventoCrecerProbando, SEventoCrecerRecibo, SEventoCrecerGuardado, SEventoCrecerDescartado, SEventoCrecerLista]));
+export const SEvento = def("Evento", Un([SEventoContrato, SEventoEstado, SEventoVerificacion, SEventoArregloIntento, SEventoArregloFin, SEventoRumboEncolado, SEventoRumboQuitado, SEventoCompactada, SEventoBifurcada, SEventoConfigurada, SEventoInstalacionPedida, SEventoInstalacionProbada, SEventoInstalacionHecha, SEventoInstalacionDeshecha, SEventoCrecerBuscando, SEventoCrecerEncontrado, SEventoCrecerCreando, SEventoCrecerProbando, SEventoCrecerRecibo, SEventoCrecerGuardado, SEventoCrecerDescartado, SEventoCrecerLista]));
 export type EventoProtocolo = Static<typeof SEvento>;
 export type EventoTareaEstado = Static<typeof SEventoEstado>;
 
@@ -182,7 +186,7 @@ export const METODOS = {
   "servidor.info": m("servidor.info", "Versión, capacidades y aislamiento disponible.", Vacio,
     Ab({ servidor: Ab({ nombre: S(), version: S() }), versionProtocolo: S(), capacidades: Capacidades, aislamiento: Aislamiento, tareasEnMarcha: I(), clientes: I(), limites: Limites })),
   "sesion.crear": m("sesion.crear", "Arranca una tarea en su copia aislada y devuelve el id sin esperar a que acabe. La conexión que la crea queda suscrita desde el evento 1.",
-    Ce({ carpeta: S({ minLength: 1 }), tarea: S({ minLength: 1 }), modo: Opt(SModo), red: Opt(B()), modelo: Opt(S()), razonamiento: Opt(S()), verificar: Opt(B()) }),
+    Ce({ carpeta: S({ minLength: 1 }), tarea: S({ minLength: 1 }), modo: Opt(SModo), red: Opt(B()), modelo: Opt(S()), razonamiento: Opt(S()), verificar: Opt(B()), arreglar: Opt(I({ minimum: 0, maximum: 5 })) }),
     Ab({ sesion: IdSesion, copia: Ab({ id: S(), modo: Un([L("git"), L("carpeta")]), ruta: S() }), comprobaciones: A(SComprobacion), origenPlan: S() })),
   "sesion.lista": m("sesion.lista", "Las sesiones guardadas, con su estado.", Vacio, Ab({ sesiones: A(Resumen) })),
   "sesion.leer": m("sesion.leer", "Entradas de la sesión (mensajes, usos, puntos) desde una posición.",
@@ -238,6 +242,8 @@ export const METODOS = {
     Ab({ estado: Un([L("desinstalado"), L("no-instalado"), L("rechazado")]), motivo: Opt(S()), eventos: A(SEventoTienda) })),
   "tienda.instalado": m("tienda.instalado", "Lo instalado, con su versión, hash, permisos concedidos y si el hash en disco sigue siendo el instalado.", Vacio,
     Ab({ instalados: A(Ab({ id: S(), nombre: S(), tipo: S(), version: S(), hash: S(), carpeta: S(), permisos: A(S()), fecha: S(), conjuntos: A(S()), directa: B(), estadoHash: Un([L("ok"), L("cambiado"), L("falta")]) })) })),
+  "crecer.pedir": m("crecer.pedir", "«Esme crece sola»: busca, prueba con la tarea real, crea lo que falta y se queda solo con lo que mejora. Devuelve enseguida; todo lo demás llega como eventos `crecer.*` en la sesión `crecer` (suscríbete con `todas` o con `sesion: \"crecer\"`). Solo corre una a la vez.",
+    Ce({ carpeta: S({ minLength: 1 }), peticion: S({ minLength: 1, maxLength: 4000 }), licencia: Opt(S({ maxLength: 60 })) }), Ab({ ok: B(), sesion: L("crecer") })),
   "eventos.cancelar": m("eventos.cancelar", "Deja de recibir los eventos de una sesión (o de todas).", Ce({ sesion: Opt(IdSesion), todas: Opt(B()) }), OkRes),
 } as const;
 
@@ -250,7 +256,7 @@ export type InfoServidor = ResultadoDe<"servidor.info">;
 
 export const CAPACIDADES_SERVIDOR = [
   "sesiones", "eventos.repetir", "copia", "aprobaciones", "verificacion", "varios-clientes", "cerrojo-de-sesion",
-  "rumbo", "bifurcar", "compactacion", "modelos", "reintentos", "tienda",
+  "rumbo", "bifurcar", "compactacion", "modelos", "reintentos", "tienda", "crecer",
 ] as const;
 
 // ---- Mensajes JSON-RPC (para validar mensajes enteros) ---------------------------------------------------------------

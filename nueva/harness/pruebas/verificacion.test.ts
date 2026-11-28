@@ -219,6 +219,43 @@ describe("las dependencias de la carpeta real, en solo lectura", () => {
     const r3 = await bwrap.ejecutar("ls", "solo-lectura", { carpeta: copia, home, montajes: [{ desde: path.join(real, "no-existe"), hasta: "dep" }] });
     expect(r3.noEjecutada).toBeTruthy();
   });
+
+  itBwrap("las cachés de las herramientas dentro de las dependencias (.vite-temp, .vite) se pueden escribir, pero lo escrito no sale al montaje real", async () => {
+    // Visto con vitest: carga `vitest.config.ts` escribiendo en node_modules/.vite-temp; con las dependencias en solo lectura fallaba con EROFS y la base «no pasaba».
+    const copia = await temporal("esme-copia-");
+    const real = await temporal("esme-real-");
+    mkdirSync(path.join(real, "node_modules", "dep"), { recursive: true });
+    mkdirSync(path.join(real, "node_modules", ".vite-temp"));
+    mkdirSync(path.join(real, "node_modules", ".vite"));
+    const home = await temporal("esme-home-");
+    const montajes = [{ desde: path.join(real, "node_modules"), hasta: "node_modules" }];
+    const cache = await bwrap.ejecutar("echo hola > node_modules/.vite-temp/a.txt && cat node_modules/.vite-temp/a.txt && echo x > node_modules/.vite/b.txt", "escritura-en-copia", { carpeta: copia, home, montajes });
+    expect(cache.codigo).toBe(0);
+    expect(cache.salida).toContain("hola");
+    expect(readdirSync(path.join(real, "node_modules", ".vite-temp"))).toEqual([]); // la carpeta real, intacta
+    expect(readdirSync(path.join(real, "node_modules", ".vite"))).toEqual([]);
+    // Lo demás de las dependencias sigue en solo lectura.
+    const dep = await bwrap.ejecutar("echo malo > node_modules/dep/index.js", "escritura-en-copia", { carpeta: copia, home, montajes });
+    expect(dep.codigo).not.toBe(0);
+    expect(existsSync(path.join(real, "node_modules", "dep", "index.js"))).toBe(false);
+    // Si la carpeta real NO tiene esa caché (un proyecto recién instalado), las cachés también se pueden escribir: las dependencias se montan
+    // entrada por entrada sobre un tmpfs. La carpeta real no se toca y el resto de las dependencias sigue en solo lectura.
+    const sinCache = await temporal("esme-real2-");
+    mkdirSync(path.join(sinCache, "node_modules", "dep"), { recursive: true });
+    writeFileSync(path.join(sinCache, "node_modules", "dep", "index.js"), "module.exports = 1;\n");
+    writeFileSync(path.join(sinCache, "node_modules", ".package-lock.json"), "{}\n");
+    const montajesSin = [{ desde: path.join(sinCache, "node_modules"), hasta: "node_modules" }];
+    const r = await bwrap.ejecutar("ls -A node_modules && echo hola > node_modules/.vite-temp/a.txt && cat node_modules/.vite-temp/a.txt && echo x > node_modules/.vite/b.txt && cat node_modules/dep/index.js", "escritura-en-copia", { carpeta: copia, home, montajes: montajesSin });
+    expect(r.codigo, r.salida).toBe(0);
+    expect(r.salida).toContain("hola");
+    expect(r.salida).toContain("module.exports = 1;");
+    expect(r.salida).toContain(".package-lock.json");
+    expect(existsSync(path.join(sinCache, "node_modules", ".vite-temp"))).toBe(false); // nada se creó en la carpeta real
+    expect(existsSync(path.join(sinCache, "node_modules", ".vite"))).toBe(false);
+    const malo = await bwrap.ejecutar("echo malo > node_modules/dep/index.js", "escritura-en-copia", { carpeta: copia, home, montajes: montajesSin });
+    expect(malo.codigo).not.toBe(0);
+    expect(readFileSync(path.join(sinCache, "node_modules", "dep", "index.js"), "utf8")).toBe("module.exports = 1;\n");
+  });
 });
 
 describe("a través del servidor: se verifica sola al final y bajo demanda", () => {
@@ -233,7 +270,7 @@ describe("a través del servidor: se verifica sola al final y bajo demanda", () 
     const s = await levantar({ guiones: { aflojar: escribirVarios({ "package.json": JSON.stringify({ name: "p", scripts: { test: "true" } }) }), reescribir: escribirVarios({ "tests/run.js": "process.exit(0);\n" }) } });
     const c = await s.conectar();
     const real = await repoTemporal({ ".gitignore": "node_modules\n", "package.json": PACKAGE, "tests/run.js": "console.error('rojo'); process.exit(3);\n" });
-    const r1 = await c.crearSesion({ carpeta: real, tarea: "aflojar", modelo: "aflojar" });
+    const r1 = await c.crearSesion({ carpeta: real, tarea: "aflojar", modelo: "aflojar", arreglar: 0 }); // sin bucle: aquí se prueba la comprobación sola
     expect(r1.comprobaciones.map((x) => x.orden)).toEqual(["npm run test"]);
     const e1 = await c.esperarEvento(r1.sesion, (e) => e.tipo === "verificacion.recibo", 60_000);
     const rec = (e1.evento as Extract<typeof e1.evento, { tipo: "verificacion.recibo" }>).recibo;

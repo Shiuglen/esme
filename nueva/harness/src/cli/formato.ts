@@ -18,6 +18,7 @@ export function formatear(e: Evento): string {
     case "coste.turno": return `[coste del turno] ${usd(e.coste.total)} · ${e.llamadasAlModelo} llamada(s) · entrada ${e.uso.entrada}, salida ${e.uso.salida}, caché leída ${e.uso.cacheLeida}`;
     case "rumbo.entregado": return `  ↪ rumbo cambiado por la persona en el paso ${e.paso}: ${corto(e.texto, 160)}`;
     case "modelo.reintento": return `  ⟳ reintento ${e.intento}/${e.maximo} en ${e.esperaMs} ms (${e.clase}): ${corto(e.error, 160)} · ese intento costó ${usd(e.coste.total)}`;
+    case "plan.ventana": return `  plan de ${e.proveedor} (${e.ventana}): ${e.usado !== undefined ? `${Math.round(e.usado * 100)} % gastado` : e.estado}`;
     case "modelo.corte": return `  ✗ el proveedor cortó por ${e.clase}${e.relevo ? " (conviene otro proveedor)" : ""}: ${corto(e.error, 160)}`;
     case "sesion.punto": return `[punto de sesión] ${e.punto}`;
     case "recibo": return `[recibo] ${e.recibo.resultado} · herramientas: ${e.recibo.herramientasUsadas.join(", ") || "ninguna"} · denegaciones: ${e.recibo.denegaciones}${e.recibo.error ? ` · error: ${e.recibo.error}` : ""}`;

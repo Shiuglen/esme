@@ -57,6 +57,23 @@ export function guionLeerYResponder(ruta: string, clave = "ruta"): Guion {
   };
 }
 
+/**
+ * Guion que se equivoca y aprende: escribe la nota mal (no empieza por «Tarea:») y, cuando Esme le devuelve el fallo de la
+ * comprobación, la corrige. Sirve para ver el bucle cerrado sin gastar un modelo de verdad.
+ */
+export function guionAprende(ruta = "NOTA-ESME.md"): Guion {
+  return (peticion) => {
+    const ultimo = peticion.mensajes.at(-1);
+    const dichos = peticion.mensajes.flatMap((m) => (m.rol === "usuario" ? [m.texto] : []));
+    if (ultimo?.rol !== "usuario") return { texto: dichos.length > 1 ? `Corregido (modelo de ensayo): ${ruta} ya empieza como pide la comprobación.` : `Listo (modelo de ensayo): escribí ${ruta}.` };
+    const tarea = dichos[0] ?? "";
+    const escribe = (contenido: string) => [{ id: `a${peticion.mensajes.length}`, herramienta: "escribir", parametros: { path: ruta, content: contenido } }];
+    return /comprobaci[oó]n no pas[oó]/i.test(ultimo.texto)
+      ? { texto: "La comprobación dice que la nota no empieza por «Tarea:». Lo corrijo.", llamadas: escribe(`Tarea: ${tarea}\n`) }
+      : { texto: `Voy a escribir ${ruta}.`, llamadas: escribe(`Nota: ${tarea}\n`) };
+  };
+}
+
 /** Guion de la tarea de escritura: crea NOTA-ESME.md con la última petición de la persona y avisa. */
 export function guionEscribirNota(ruta = "NOTA-ESME.md", claveRuta = "path", claveContenido = "content"): Guion {
   return (peticion) => {

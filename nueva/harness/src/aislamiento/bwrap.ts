@@ -10,7 +10,7 @@
 // Idea tomada de los sandbox de Codex (Apache-2.0) y del harness de DeepSeek (MIT): reglas de montaje con
 // bwrap y secretos tapados. Código propio.
 import { execFile } from "node:child_process";
-import { access, constants, lstat, realpath, stat } from "node:fs/promises";
+import { access, constants, lstat, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { PerfilAislamiento } from "../contratos/index.js";
@@ -23,6 +23,8 @@ import {
 } from "./tipos.js";
 
 const existe = (p: string) => access(p, constants.X_OK).then(() => true, () => false);
+/** Cachés que las herramientas de pruebas escriben dentro de `node_modules` (ver «4b» en `construirArgs`). */
+const CACHES_EN_DEPENDENCIAS = [".vite-temp", ".vite"] as const;
 
 async function buscarBwrap(ruta?: string): Promise<string | undefined> {
   if (ruta) return (await existe(ruta)) ? ruta : undefined;
@@ -153,7 +155,27 @@ export async function construirArgs(p: {
     }
     const desde = await realpath(m.desde);
     if (!(await stat(desde)).isDirectory()) throw new Error(`${m.desde} no es una carpeta`);
-    a.push("--ro-bind", desde, acumulada);
+    // Las herramientas escriben cachés propias dentro de las dependencias (vitest/vite cargan `vitest.config.ts` por `node_modules/.vite-temp`):
+    // en solo lectura fallaban con EROFS y la base no pasaba. Si la carpeta real ya tiene esa caché, se cubre con un tmpfs privado. Si no la
+    // tiene, no se puede crear el punto de montaje sobre un montaje de solo lectura sin escribir en la real: entonces las dependencias se montan
+    // ENTRADA POR ENTRADA (cada una en solo lectura) sobre un tmpfs, y las cachés son carpetas propias de ese tmpfs. En los dos casos se puede
+    // escribir en la caché, lo escrito se pierde al acabar la orden y la carpeta real no se toca.
+    const faltan: string[] = [];
+    for (const cache of CACHES_EN_DEPENDENCIAS) if (!(await stat(path.join(desde, cache)).catch(() => null))?.isDirectory()) faltan.push(cache);
+    if (faltan.length === 0) {
+      a.push("--ro-bind", desde, acumulada);
+      for (const cache of CACHES_EN_DEPENDENCIAS) a.push("--tmpfs", path.join(acumulada, cache));
+    } else {
+      a.push("--tmpfs", acumulada);
+      for (const entrada of await readdir(desde)) {
+        if ((CACHES_EN_DEPENDENCIAS as readonly string[]).includes(entrada)) continue;
+        const origen = path.join(desde, entrada);
+        if (!(await stat(origen).catch(() => null))) continue; // un enlace roto no se monta
+        a.push("--ro-bind", origen, path.join(acumulada, entrada));
+      }
+      for (const cache of CACHES_EN_DEPENDENCIAS) a.push("--tmpfs", path.join(acumulada, cache));
+      a.push("--remount-ro", acumulada); // el tmpfs de arriba queda en solo lectura (las entradas y las cachés, que son otros montajes, no)
+    }
   }
   // 5. Lo que debe verse aunque esté bajo el /tmp privado (el .git real de un worktree), en solo lectura.
   for (const r of o.soloLectura ?? []) {

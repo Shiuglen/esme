@@ -266,7 +266,7 @@ describe("modelos: catálogo, cambio en caliente y escalera", () => {
   itBwrap("la escalera sube un peldaño cuando el recibo falla; el catálogo lleva precio y acierto medido", async () => {
     const { vistos, s } = await montar();
     const c = await s.conectar();
-    const r = await c.crearSesion({ carpeta: await repoTemporal({ "package.json": ROJO }), tarea: "haz a", modelo: "auto" });
+    const r = await c.crearSesion({ carpeta: await repoTemporal({ "package.json": ROJO }), tarea: "haz a", modelo: "auto", arreglar: 0 }); // sin bucle: aquí se prueba la escalera sola
     const cfg = (await c.esperarEvento(r.sesion, (e) => e.tipo === "sesion.configurada")).evento as any;
     expect(cfg).toMatchObject({ modelo: "caro" });
     expect(cfg.motivo).toMatch(/sube un peldaño/);

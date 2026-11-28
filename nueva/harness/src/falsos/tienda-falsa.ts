@@ -4,6 +4,8 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { InstaladorLocal, type Instalador, type Lanzamiento } from "../tienda/instaladores.js";
+import type { ManifiestoTienda } from "../tienda/manifiesto.js";
 
 const SERVIDOR_FALSO = fileURLToPath(new URL("./servidor-mcp-falso.mjs", import.meta.url));
 
@@ -70,3 +72,17 @@ export async function servidorMcpHttpFalso(): Promise<{ url: string; cerrar(): P
   return { url: `http://127.0.0.1:${puerto}/mcp`, peticiones, cerrar: () => new Promise<void>((r) => { srv.close(() => r()); srv.closeAllConnections?.(); }) };
 }
 void copyFileSync;
+
+/** Instalador de MENTIRA para la cara: ante cualquier paquete npm del catálogo real escribe, en una carpeta de trabajo propia, un paquete local de
+ *  mentira con ese nombre (un servidor MCP que dice la hora) y lo copia a su sitio. Así «Obtener» corre el flujo ENTERO de la Tienda (permisos,
+ *  prueba en la caja, bloqueo por hash, deshacer) sin tocar internet. Lo instalado NO es el programa real: la cara lo dice. */
+export class InstaladorDeMentira implements Instalador {
+  private readonly local: InstaladorLocal;
+  constructor(private readonly trabajo: string) {
+    const origenes = new Proxy({} as Record<string, string>, {
+      get: (_o, nombre) => (typeof nombre === "string" ? crearPaqueteFalso(path.join(this.trabajo, nombre.replace(/[^A-Za-z0-9._-]/g, "_")), { nombre }) : undefined),
+    });
+    this.local = new InstaladorLocal(origenes);
+  }
+  instalar(m: ManifiestoTienda, destino: string): Promise<Lanzamiento> { return this.local.instalar(m, destino); }
+}
