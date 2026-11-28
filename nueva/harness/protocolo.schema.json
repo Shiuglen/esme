@@ -208,6 +208,13 @@
       "solicitud": "#/$defs/SolicitudTiendaInstalado",
       "respuesta": "#/$defs/RespuestaTiendaInstalado"
     },
+    "crecer.pedir": {
+      "descripcion": "«Esme crece sola»: busca, prueba con la tarea real, crea lo que falta y se queda solo con lo que mejora. Devuelve enseguida; todo lo demás llega como eventos `crecer.*` en la sesión `crecer` (suscríbete con `todas` o con `sesion: \"crecer\"`). Solo corre una a la vez.",
+      "params": "#/$defs/CrecerPedirParams",
+      "resultado": "#/$defs/CrecerPedirResultado",
+      "solicitud": "#/$defs/SolicitudCrecerPedir",
+      "respuesta": "#/$defs/RespuestaCrecerPedir"
+    },
     "eventos.cancelar": {
       "descripcion": "Deja de recibir los eventos de una sesión (o de todas).",
       "params": "#/$defs/EventosCancelarParams",
@@ -355,6 +362,14 @@
     "-32071": {
       "nombre": "cosaDesconocida",
       "descripcion": "No hay nada con ese id en el catálogo de la Tienda."
+    },
+    "-32072": {
+      "nombre": "crecerNoDisponible",
+      "descripcion": "Este servidor no tiene «Esme crece sola» configurada (arráncalo con --crecer-de-mentira o con una fábrica de crecer)."
+    },
+    "-32073": {
+      "nombre": "crecerOcupado",
+      "descripcion": "Ya hay una petición de «Esme crece sola» en marcha: solo corre una a la vez."
     }
   },
   "$ref": "#/$defs/Mensaje",
@@ -1517,6 +1532,65 @@
         }
       }
     },
+    "EventoPlanVentana": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "n",
+        "sesion",
+        "turno",
+        "en",
+        "proveedor",
+        "ventana",
+        "estado"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "plan.ventana"
+        },
+        "n": {
+          "type": "integer"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "turno": {
+          "type": "integer"
+        },
+        "en": {
+          "type": "number"
+        },
+        "proveedor": {
+          "type": "string"
+        },
+        "ventana": {
+          "type": "string"
+        },
+        "estado": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "permitido"
+            },
+            {
+              "type": "string",
+              "const": "aviso"
+            },
+            {
+              "type": "string",
+              "const": "cortado"
+            }
+          ]
+        },
+        "usado": {
+          "type": "number"
+        },
+        "renueva": {
+          "type": "number"
+        }
+      }
+    },
     "EventoContrato": {
       "anyOf": [
         {
@@ -1560,6 +1634,9 @@
         },
         {
           "$ref": "#/$defs/EventoModeloCorte"
+        },
+        {
+          "$ref": "#/$defs/EventoPlanVentana"
         }
       ]
     },
@@ -3072,6 +3149,98 @@
         }
       }
     },
+    "EventoArregloIntento": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "intento",
+        "de",
+        "fallan",
+        "modelo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "arreglo.intento"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "intento": {
+          "type": "integer"
+        },
+        "de": {
+          "type": "integer"
+        },
+        "fallan": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "modelo": {
+          "type": "string"
+        }
+      }
+    },
+    "EventoArregloFin": {
+      "type": "object",
+      "required": [
+        "tipo",
+        "sesion",
+        "en",
+        "resultado",
+        "intentos",
+        "motivo"
+      ],
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "const": "arreglo.fin"
+        },
+        "sesion": {
+          "type": "string"
+        },
+        "en": {
+          "type": "number"
+        },
+        "resultado": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "comprobado"
+            },
+            {
+              "type": "string",
+              "const": "comprobado-con-aviso"
+            },
+            {
+              "type": "string",
+              "const": "atascado"
+            },
+            {
+              "type": "string",
+              "const": "sin-comprobar"
+            },
+            {
+              "type": "string",
+              "const": "interrumpido"
+            }
+          ]
+        },
+        "intentos": {
+          "type": "integer"
+        },
+        "motivo": {
+          "type": "string"
+        }
+      }
+    },
     "Evento": {
       "anyOf": [
         {
@@ -3082,6 +3251,12 @@
         },
         {
           "$ref": "#/$defs/EventoVerificacionRecibo"
+        },
+        {
+          "$ref": "#/$defs/EventoArregloIntento"
+        },
+        {
+          "$ref": "#/$defs/EventoArregloFin"
         },
         {
           "$ref": "#/$defs/EventoRumboEncolado"
@@ -3942,6 +4117,11 @@
         },
         "verificar": {
           "type": "boolean"
+        },
+        "arreglar": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
         }
       },
       "additionalProperties": false
@@ -5397,6 +5577,45 @@
               }
             }
           }
+        }
+      }
+    },
+    "CrecerPedirParams": {
+      "type": "object",
+      "required": [
+        "carpeta",
+        "peticion"
+      ],
+      "properties": {
+        "carpeta": {
+          "type": "string",
+          "minLength": 1
+        },
+        "peticion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "licencia": {
+          "type": "string",
+          "maxLength": 60
+        }
+      },
+      "additionalProperties": false
+    },
+    "CrecerPedirResultado": {
+      "type": "object",
+      "required": [
+        "ok",
+        "sesion"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "sesion": {
+          "type": "string",
+          "const": "crecer"
         }
       }
     },
@@ -7182,6 +7401,65 @@
         }
       }
     },
+    "SolicitudCrecerPedir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "const": "crecer.pedir"
+        },
+        "params": {
+          "$ref": "#/$defs/CrecerPedirParams",
+          "~optional": true
+        }
+      }
+    },
+    "RespuestaCrecerPedir": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "type": "string",
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {
+          "$ref": "#/$defs/CrecerPedirResultado"
+        }
+      }
+    },
     "SolicitudEventosCancelar": {
       "type": "object",
       "required": [
@@ -7416,6 +7694,12 @@
         },
         {
           "$ref": "#/$defs/RespuestaTiendaInstalado"
+        },
+        {
+          "$ref": "#/$defs/SolicitudCrecerPedir"
+        },
+        {
+          "$ref": "#/$defs/RespuestaCrecerPedir"
         },
         {
           "$ref": "#/$defs/SolicitudEventosCancelar"

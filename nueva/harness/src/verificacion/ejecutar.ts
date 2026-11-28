@@ -185,7 +185,7 @@ export async function ejecutarVerificacion(o: OpcionesVerificacion): Promise<Rec
   let veredicto: Veredicto;
   let resumen: string;
   if (fallan.length > 0) { veredicto = "no-paso"; resumen = `no pasó: ${fallan.map((c) => c.nombre).join(", ")} (${pasan.length} de ${comprobaciones.length} pasaron)`; }
-  else if (pasan.length === comprobaciones.length && pasan.length > 0) { veredicto = "comprobado"; resumen = `comprobado: pasaron las ${pasan.length} comprobaciones (${pasan.map((c) => c.nombre).join(", ")})`; }
+  else if (pasan.length === comprobaciones.length && pasan.length > 0) { veredicto = "comprobado"; resumen = `comprobado: ${pasan.length === 1 ? "pasó la comprobación" : `pasaron las ${pasan.length} comprobaciones`} (${pasan.map((c) => c.nombre).join(", ")})`; }
   else { veredicto = "sin-comprobar"; const motivo = comprobaciones.find((c) => c.motivo)?.motivo; resumen = `sin comprobar: ${comprobaciones.length - pasan.length} comprobación(es) no se ejecutaron${motivo ? ` (${motivo})` : ""}`; }
   return { veredicto, resumen, comprobaciones, avisos, ignoradas, dependencias: { montadas, omitidas }, origenPlan: plan.origenPlan, en };
 }

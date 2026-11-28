@@ -13,6 +13,8 @@ import { fabricaEventos, siguienteTurno } from "../../nucleo/eventos.js";
 import { evaluarPermiso, type DependenciasPermisos } from "../../nucleo/permisos.js";
 import { IDENTIDAD_ESME } from "./sin-telemetria.js";
 import { aMensajeEsme, aMensajesPi, textoDe, usoDePi } from "./mensajes.js";
+import { transmitirConReintentos } from "./reintentos-pi.js";
+import type { OpcionesReintento } from "../../nucleo/reintentos.js";
 
 export type DependenciasBuclePi = DependenciasPermisos & {
   readonly models: Models;
@@ -24,6 +26,8 @@ export type DependenciasBuclePi = DependenciasPermisos & {
   readonly razonamiento?: ThinkingLevel;
   /** Lo que la persona dice con la tarea en marcha: pi lo recoge entre herramientas (`getSteeringMessages`). */
   readonly rumbo?: ColaRumbo;
+  /** Cuántas veces y con qué espera se repite una llamada que falla por algo pasajero (límite de ritmo, red). */
+  readonly reintentos?: OpcionesReintento;
 };
 
 class Cola<T> {
@@ -154,7 +158,11 @@ export async function* ejecutarTurnoPi(
     },
     async (e) => alEvento(e),
     senal,
-    (modelo, contexto: TranscriptContext, opciones) => deps.models.streamSimple(modelo as Model<Api>, contexto, opciones as StreamOptions),
+    (modelo, contexto: TranscriptContext, opciones) => transmitirConReintentos(() => deps.models.streamSimple(modelo as Model<Api>, contexto, opciones as StreamOptions), {
+      ...deps.reintentos, senal,
+      alReintentar: (r) => cola.push(ev({ tipo: "modelo.reintento", intento: r.intento, maximo: r.maximo, esperaMs: r.esperaMs, clase: r.clase, error: r.error, coste: COSTE_CERO })),
+      alCorte: (e) => cola.push(ev({ tipo: "modelo.corte", clase: "cuota", error: e, relevo: true })),
+    }),
   );
 
   const fin = bucle.then(

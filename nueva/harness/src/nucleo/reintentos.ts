@@ -26,3 +26,13 @@ export function dormirCancelable(ms: number, senal: AbortSignal): Promise<boolea
     senal.addEventListener("abort", alAbortar, { once: true });
   });
 }
+
+/** El error de un proveedor, dicho para una persona (sin el JSON que devuelve). Lo que no se reconoce se deja tal cual, recortado. */
+export function motivoDeError(error: string | undefined): string {
+  const clase = clasificarError(error);
+  if (clase === "cuota") return "Esta IA se quedó sin cuota o sin saldo. Tu carpeta no se tocó. Elige otra IA para seguir.";
+  if (clase === "limite") return "Esta IA está saturada ahora mismo: su proveedor está limitando las peticiones. Tu carpeta no se tocó. Prueba en un momento o elige otra IA.";
+  if (clase === "red") return "No hubo conexión con el proveedor de esta IA. Tu carpeta no se tocó. Revisa tu red y vuelve a intentarlo.";
+  const t = (error ?? "la IA no terminó").trim();
+  return t.length > 300 ? `${t.slice(0, 300)}…` : t;
+}

@@ -43,6 +43,8 @@ export const CODIGOS = {
 
   tiendaNoDisponible: -32070,
   cosaDesconocida: -32071,
+  crecerNoDisponible: -32072,
+  crecerOcupado: -32073,
 } as const;
 
 export type CodigoProtocolo = (typeof CODIGOS)[keyof typeof CODIGOS];
@@ -82,6 +84,8 @@ export const DESCRIPCION_CODIGOS: Readonly<Record<keyof typeof CODIGOS, string>>
   desdeNoValido: "`desde` es mayor que el último evento de la sesión: el cliente tiene eventos que el servidor no (data.cabeza).",
   tiendaNoDisponible: "Este servidor no tiene Tienda configurada (arráncalo con un catálogo y una raíz de extensiones).",
   cosaDesconocida: "No hay nada con ese id en el catálogo de la Tienda.",
+  crecerNoDisponible: "Este servidor no tiene «Esme crece sola» configurada (arráncalo con --crecer-de-mentira o con una fábrica de crecer).",
+  crecerOcupado: "Ya hay una petición de «Esme crece sola» en marcha: solo corre una a la vez.",
 };
 
 export class ErrorProtocolo extends Error {

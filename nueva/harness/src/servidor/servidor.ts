@@ -19,6 +19,7 @@ import { crearCreadorCopias } from "../copias/index.js";
 import { crearPoliticaReal, MODO_POR_DEFECTO } from "../politica/index.js";
 import { CerrojoOcupado, SesionEnDisco, duenoVivo, guardarPunto, tomarCerrojo, volverAPunto, type Cerrojo } from "../sesiones/index.js";
 import { ejecutarVerificacion, guardarPlan, leerPlan, olvidarVerificacion } from "../verificacion/ejecutar.js";
+import { fallidas, huellaDeFallo, textoDeArreglo } from "../verificacion/arreglo.js";
 import type { ReciboVerificacion } from "../verificacion/esquema.js";
 import { CODIGOS, ErrorProtocolo } from "../protocolo/codigos.js";
 import {
@@ -30,6 +31,8 @@ import { ErrorTienda, type Tienda } from "../tienda/index.js";
 import { Aprobaciones } from "./aprobaciones.js";
 import { AlmacenEventos, type OpcionesTarea, type RegistroEvento } from "./eventos-disco.js";
 import type { FabricaTurnos } from "./fabrica.js";
+import { sistemaDeTrabajo } from "./sistema.js";
+import { motivoDeError } from "../nucleo/reintentos.js";
 
 export type ConfigServidor = {
   readonly datos: string;
@@ -49,6 +52,8 @@ export type ConfigServidor = {
   /** Verificar sola al final de cada tarea. Por defecto sí. */
   readonly verificarAlFinal?: boolean;
   readonly plazoComprobacionMs?: number;
+  /** El bucle cerrado: cuántas veces se le devuelve a la IA una comprobación que no pasa (0: nunca). Por defecto 2. Lo cambia `arreglar` en `sesion.crear`. */
+  readonly arreglosPorDefecto?: number;
   readonly topeSalidaComprobacion?: number;
   /** Admite el modo `completo` (órdenes SIN aislar) pedido por un cliente. Por defecto no. */
   readonly permitirModoCompleto?: boolean;
@@ -61,6 +66,8 @@ export type ConfigServidor = {
   readonly registrar?: (linea: string) => void;
   /** La Tienda (paso 7): catálogo, probar, instalar y deshacer. Sin ella, los métodos `tienda.*` dicen que no está disponible. */
   readonly tienda?: Tienda;
+  /** «Esme crece sola»: quien lanza el flujo `crecer.*` para una petición. Sin ella, `crecer.pedir` dice que no está disponible. */
+  readonly crecerSola?: (p: { readonly peticion: string; readonly carpeta: string; readonly licencia?: string; readonly senal: AbortSignal }) => AsyncGenerator<Record<string, unknown> & { readonly tipo: string }, unknown>;
 };
 
 export interface MedioConexion {
@@ -105,6 +112,8 @@ type Tarea = {
   cola: ItemCola[];
   /** Número de turno de esta sesión en el servidor (1, 2…): la guarda de `sesion.dirigir`. */
   turno: number;
+  /** Cuántas veces se ha lanzado: quien arregla o limpia comprueba que sigue siendo su lanzamiento (y no uno que la persona empezó después). */
+  lanzamiento: number;
 };
 type ItemCola = { readonly id: string; readonly texto: string; readonly modo: "dirigir" | "despues"; readonly en: number; readonly turno: number };
 const MAX_COLA = 32;
@@ -122,6 +131,7 @@ export class ServidorEsme {
   private readonly tareas = new Map<string, Tarea>();
   private readonly cierres: Array<() => Promise<void> | void> = [];
   private cerrando = false;
+  private crecerEnMarcha: { ctrl: AbortController; promesa: Promise<void> } | undefined;
   private cerrado: Promise<void> | undefined;
   private readonly datosReal: string;
   private cerrojoDatos: Cerrojo | undefined;
@@ -317,7 +327,7 @@ export class ServidorEsme {
           this.registrar(`no se pudo guardar el plan de verificación de ${sesion.id}: ${(e as Error).message}`);
           return { origenPlan: "ninguno" as const, comprobaciones: [], congelados: [], creado: Date.now() };
         });
-        const t = this.nuevaTarea(sesion.id, { modo, red: p.red === true, modelo, ...(p.razonamiento ? { razonamiento: p.razonamiento } : {}), verificar: p.verificar !== false && this.config.verificarAlFinal !== false });
+        const t = this.nuevaTarea(sesion.id, { modo, red: p.red === true, modelo, ...(p.razonamiento ? { razonamiento: p.razonamiento } : {}), verificar: p.verificar !== false && this.config.verificarAlFinal !== false, arreglos: p.arreglar ?? this.config.arreglosPorDefecto ?? 2 });
         t.corriendo = true;
         soltar(); // desde aquí cuenta como tarea en marcha (sin esperas entre las dos líneas)
         c.sesiones.add(sesion.id); // suscrita desde el evento 1
@@ -496,6 +506,28 @@ export class ServidorEsme {
     "tienda.probar": async (_c: Conexion, p: ParamsDe<"tienda.probar">): Promise<ResultadoDe<"tienda.probar">> => this.deTienda(async () => (await this.tienda().probar(p.id, p.concedido ? { concedido: p.concedido } : {})) as never),
     "tienda.instalar": async (_c: Conexion, p: ParamsDe<"tienda.instalar">): Promise<ResultadoDe<"tienda.instalar">> => this.deTienda(async () => (await this.tienda().instalar(p.id, p.concedido ? { concedido: p.concedido, directa: true } : {})) as never),
     "tienda.desinstalar": (_c: Conexion, p: ParamsDe<"tienda.desinstalar">): ResultadoDe<"tienda.desinstalar"> => this.deTienda(() => this.tienda().desinstalar(p.id) as never),
+    "crecer.pedir": async (_c: Conexion, p: ParamsDe<"crecer.pedir">): Promise<Posterior<ResultadoDe<"crecer.pedir">>> => {
+      const lanzar = this.config.crecerSola;
+      if (!lanzar) throw new ErrorProtocolo(CODIGOS.crecerNoDisponible, "este servidor no tiene «Esme crece sola» configurada");
+      if (this.cerrando) throw new ErrorProtocolo(CODIGOS.servidorCerrando, "el servidor se está cerrando");
+      if (this.crecerEnMarcha) throw new ErrorProtocolo(CODIGOS.crecerOcupado, "ya hay una petición de «Esme crece sola» en marcha");
+      if (this.crecerEnMarcha) throw new ErrorProtocolo(CODIGOS.crecerOcupado, "ya hay una petición de «Esme crece sola» en marcha");
+      const carpeta = path.resolve(p.carpeta);
+      await this.comprobarCarpeta(carpeta);
+      if (this.crecerEnMarcha) throw new ErrorProtocolo(CODIGOS.crecerOcupado, "ya hay una petición de «Esme crece sola» en marcha");
+      const ctrl = new AbortController();
+      const marca = { ctrl, promesa: Promise.resolve() };
+      this.crecerEnMarcha = marca; // se aparta el sitio ya: dos peticiones seguidas no se cuelan
+      return new Posterior({ ok: true, sesion: "crecer" as const }, () => {
+        marca.promesa = (async () => {
+          try {
+            const g = lanzar({ peticion: p.peticion, carpeta, ...(p.licencia ? { licencia: p.licencia } : {}), senal: ctrl.signal });
+            for (let x = await g.next(); !x.done; x = await g.next()) this.emitir("crecer", x.value as unknown as EventoProtocolo);
+          } catch (e) { this.registrar(`crecer.pedir falló: ${(e as Error).message}`); }
+          finally { this.crecerEnMarcha = undefined; }
+        })();
+      });
+    },
     "tienda.instalado": (): ResultadoDe<"tienda.instalado"> => ({ instalados: this.tienda().instalado() as never }),
     "sesion.volver": async (_c: Conexion, p: ParamsDe<"sesion.volver">): Promise<ResultadoDe<"sesion.volver">> => {
       const t = this.tareaExistente(p.sesion);
@@ -634,7 +666,7 @@ export class ServidorEsme {
   }
 
   private nuevaTarea(id: string, opciones: OpcionesTarea): Tarea {
-    const t: Tarea = { id, estado: "creando", opciones, corriendo: false, ctrl: undefined, corte: undefined, promesa: undefined, aprobaciones: new Aprobaciones(), verificando: undefined, ctrlVerif: undefined, cola: [], turno: 0 };
+    const t: Tarea = { id, estado: "creando", opciones, corriendo: false, ctrl: undefined, corte: undefined, promesa: undefined, aprobaciones: new Aprobaciones(), verificando: undefined, ctrlVerif: undefined, cola: [], turno: 0, lanzamiento: 0 };
     this.tareas.set(id, t);
     return t;
   }
@@ -761,29 +793,77 @@ export class ServidorEsme {
   }
 
   private lanzar(t: Tarea, texto: string, sesion: SesionEnDisco): void {
+    const mio = ++t.lanzamiento;
     t.ctrl = new AbortController();
     t.corte = undefined;
     t.promesa = (async () => {
-      let siguiente: { texto: string; sesion: SesionEnDisco } | undefined = { texto, sesion };
-      let bien = false;
-      while (siguiente) {
-        t.turno++;
-        bien = await this.correrTurno(t, siguiente.texto, siguiente.sesion);
-        siguiente = undefined;
-        // Un rumbo «para después» empieza un turno nuevo cuando acaba bien el actual.
-        const i = bien && !this.cerrando ? t.cola.findIndex((x) => x.modo === "despues") : -1;
-        if (i >= 0) {
-          const x = t.cola[i]!;
-          try { siguiente = { texto: x.texto, sesion: this.abrirEscritura(t.id) }; t.cola.splice(i, 1); this.emitir(t.id, { tipo: "rumbo.quitado", sesion: t.id, en: Date.now(), ids: [x.id], motivo: "entregado: empieza un turno nuevo" }); }
-          catch (e) { this.registrar(`seguimiento de ${t.id}: ${(e as Error).message}`); }
-        }
-      }
-      this.quitarDeCola(t, undefined, "la tarea acabó antes de entregarlo");
+      const bien = await this.correrTurnos(t, texto, sesion);
       t.corriendo = false;
-      if (bien && !this.cerrando && t.opciones.verificar) await this.verificar(t).catch((e: unknown) => this.registrar(`verificación de ${t.id}: ${(e as Error).message}`));
+      if (bien && !this.cerrando && t.opciones.verificar) await this.verificarYArreglar(t, mio);
     })()
       .catch((e: unknown) => this.registrar(`tarea ${t.id}: ${(e as Error).message}`))
-      .finally(() => { t.corriendo = false; t.ctrl = undefined; });
+      // Solo limpia si sigue siendo el último lanzamiento: mientras se comprobaba, la persona pudo empezar otro turno.
+      .finally(() => { if (t.lanzamiento === mio) { t.corriendo = false; t.ctrl = undefined; } });
+  }
+
+  /** Los turnos de un lanzamiento: el pedido y los que la persona dejó «para después». Devuelve si el último acabó bien. */
+  private async correrTurnos(t: Tarea, texto: string, sesion: SesionEnDisco): Promise<boolean> {
+    let siguiente: { texto: string; sesion: SesionEnDisco } | undefined = { texto, sesion };
+    let bien = false;
+    while (siguiente) {
+      t.turno++;
+      bien = await this.correrTurno(t, siguiente.texto, siguiente.sesion);
+      siguiente = undefined;
+      // Un rumbo «para después» empieza un turno nuevo cuando acaba bien el actual.
+      const i = bien && !this.cerrando ? t.cola.findIndex((x) => x.modo === "despues") : -1;
+      if (i >= 0) {
+        const x = t.cola[i]!;
+        try { siguiente = { texto: x.texto, sesion: this.abrirEscritura(t.id) }; t.cola.splice(i, 1); this.emitir(t.id, { tipo: "rumbo.quitado", sesion: t.id, en: Date.now(), ids: [x.id], motivo: "entregado: empieza un turno nuevo" }); }
+        catch (e) { this.registrar(`seguimiento de ${t.id}: ${(e as Error).message}`); }
+      }
+    }
+    this.quitarDeCola(t, undefined, "la tarea acabó antes de entregarlo");
+    return bien;
+  }
+
+  /**
+   * El bucle cerrado. Comprueba; si no pasa, se lo devuelve a la IA con el fallo delante y vuelve a comprobar, hasta que pasa,
+   * se acaban los intentos (`arreglos`) o deja de avanzar (el mismo fallo dos veces con la misma IA). La persona no interviene:
+   * solo ve `arreglo.intento` y, al final, `arreglo.fin`. Si pasó a la primera o no hay intentos, no se emite nada de «arreglo».
+   */
+  private async verificarYArreglar(t: Tarea, mio: number): Promise<void> {
+    const max = t.opciones.arreglos ?? 0;
+    let intento = 0;
+    let previa: string | undefined;
+    const acabar = (resultado: "comprobado" | "comprobado-con-aviso" | "atascado" | "sin-comprobar" | "interrumpido", motivo: string): void => {
+      if (intento > 0) this.emitir(t.id, { tipo: "arreglo.fin", sesion: t.id, en: Date.now(), resultado, intentos: intento, motivo });
+    };
+    for (;;) {
+      let recibo: ReciboVerificacion;
+      try { recibo = await this.verificar(t); }
+      catch (e) { this.registrar(`verificación de ${t.id}: ${(e as Error).message}`); return acabar("sin-comprobar", `la verificación falló: ${(e as Error).message}`); }
+      if (recibo.veredicto === "comprobado") {
+        // Pasó, pero si por el camino tocó las pruebas o la configuración, no se da por bueno sin que alguien lo mire.
+        return recibo.avisos.length > 0 ? acabar("comprobado-con-aviso", recibo.avisos.join(" ")) : acabar("comprobado", recibo.resumen);
+      }
+      if (recibo.veredicto === "sin-comprobar") return acabar("sin-comprobar", recibo.resumen);
+      if (max === 0) return;
+      if (intento >= max) return acabar("atascado", `sigue sin pasar tras ${intento} ${intento === 1 ? "intento" : "intentos"} de arreglo: ${recibo.resumen}`);
+      const modelo = this.modeloEfectivo(t); // si hay escalera, `verificar` ya subió un peldaño: otra IA merece su intento
+      const huella = `${modelo}\u0002${huellaDeFallo(recibo)}`;
+      if (huella === previa) return acabar("atascado", `el mismo fallo dos veces seguidas con la misma IA: no avanza. ${recibo.resumen}`);
+      previa = huella;
+      if (this.cerrando || t.corte || t.corriendo || t.lanzamiento !== mio) return acabar("interrumpido", "la tarea se cortó o la persona siguió por su cuenta");
+      t.corriendo = true; // sin esperas entre mirar y marcar: nadie más arranca un turno
+      let sesion: SesionEnDisco;
+      try { sesion = this.abrirEscritura(t.id); }
+      catch (e) { t.corriendo = false; return acabar("interrumpido", `no se pudo abrir la sesión para arreglar: ${(e as Error).message}`); }
+      intento++;
+      this.emitir(t.id, { tipo: "arreglo.intento", sesion: t.id, en: Date.now(), intento, de: max, fallan: fallidas(recibo).map((c) => c.nombre), modelo });
+      const bien = await this.correrTurnos(t, textoDeArreglo(recibo, intento, max), sesion);
+      t.corriendo = false;
+      if (!bien || this.cerrando) return acabar("interrumpido", "el intento de arreglo se cortó, se canceló o dio error");
+    }
   }
 
   /** Un turno. Devuelve `true` si acabó bien (ni cortada ni cancelada ni con error). */
@@ -804,15 +884,19 @@ export class ServidorEsme {
       const ejecutor = crearEjecutorOrden({ aislamiento: this.aislamiento, secretos: this.secretos, soloLectura: await copia.rutasGit(), home: this.config.home, entorno: this.config.entorno });
       const herramientas = crearHerramientasPi(copia.ruta, { ejecutor, secretos: this.secretos, home: this.config.home });
       const politica = crearPoliticaReal({ modo: t.opciones.modo as never, aislamiento: this.aislamiento, sesion, secretos: this.secretos, red: t.opciones.red, home: this.config.home });
+      const plan = t.opciones.verificar ? await leerPlan(this.datos, t.id) : undefined;
       const flujo = await this.config.fabrica.crear({
         modelo, tarea: texto, sesion, carpeta: copia.ruta, politica, aprobador: t.aprobaciones,
         plazoAprobacionMs: this.limites.plazoAprobacionMs, herramientas, senal, rumbo: this.colaRumbo(t),
+        sistema: sistemaDeTrabajo({ ...(plan ? { plan } : {}) }),
         ...(t.opciones.razonamiento ? { razonamiento: t.opciones.razonamiento } : {}),
       });
       for (let x = await flujo.next(); !x.done; x = await flujo.next()) {
         const ev = x.value as Evento;
         if (ev.tipo === "aprobacion-pedida") t.aprobaciones.ofrecer(ev.id, ev.respuestasPosibles); // antes de que nadie lo vea
         if (ev.tipo === "recibo" && ev.recibo.resultado === "cancelado") cancelado = true;
+        // Un turno que acabó en error del proveedor NO es un turno terminado: no se comprueba ni se manda a arreglar.
+        if (ev.tipo === "recibo" && ev.recibo.resultado === "error") error = ev.recibo.error ?? "la IA no terminó";
         this.emitir(t.id, ev as EventoProtocolo);
       }
     } catch (e) {
@@ -826,7 +910,7 @@ export class ServidorEsme {
     try {
       if (motivoCorte === "cortada") this.fijarEstado(t, "cortada", "el servidor se cerró con la tarea en marcha");
       else if (motivoCorte === "cancelada" || cancelado) this.fijarEstado(t, "cancelada", "cancelada por el cliente");
-      else if (error) this.fijarEstado(t, "error", error);
+      else if (error) this.fijarEstado(t, "error", motivoDeError(error));
       else this.fijarEstado(t, "terminada");
     } catch (e) { this.registrar(`estado final de ${t.id}: ${(e as Error).message}`); }
     return !motivoCorte && !cancelado && !error;
@@ -870,6 +954,7 @@ export class ServidorEsme {
   }
   private async hacerCierre(): Promise<void> {
     this.cerrando = true;
+    this.crecerEnMarcha?.ctrl.abort();
     for (const f of this.cierres.splice(0)) { try { await f(); } catch (e) { this.registrar(`al cerrar: ${(e as Error).message}`); } }
     const esperas: Promise<unknown>[] = [];
     for (const t of this.tareas.values()) {

@@ -78,6 +78,7 @@ Object.assign(EJEMPLOS, {
   "tienda.probar": { params: { id: "falso:ok", concedido: ["procesos", "ficheros", "red-instalacion"] }, result: { prueba: PRUEBA, eventos: [EV_PEDIDA, EV_PROBADA] } },
   "tienda.instalar": { params: { id: "falso:ok", concedido: ["procesos"] }, result: { estado: "pide-permiso", motivos: ["faltan permisos obligatorios: ficheros"], faltan: ["ficheros"], prueba: PRUEBA, eventos: [EV_PEDIDA, EV_HECHA] } },
   "tienda.desinstalar": { params: { id: "falso:ok" }, result: { estado: "desinstalado", eventos: [EV_DESHECHA] } },
+  "crecer.pedir": { params: { carpeta: "/x/y", peticion: "cuenta las líneas por extensión", licencia: "MIT" }, result: { ok: true, sesion: "crecer" } },
   "tienda.instalado": { params: {}, result: { instalados: [{ id: "falso:ok", nombre: "n", tipo: "servidor", version: "1.0.0", hash: "ab", carpeta: "extensiones/falso_ok", permisos: ["procesos"], fecha: "2026-11-15T00:00:00Z", conjuntos: [], directa: true, estadoHash: "ok" }] } },
 });
 const base = { n: 1, sesion: "ab12cd34", turno: 1, en: 1 };
@@ -229,6 +230,7 @@ describe("el tráfico REAL del servidor cumple el esquema", () => {
     await evento(id2, (e) => e.estado === "terminada");
     await llamar("copia.aplicar", { sesion: id });
     await llamar("copia.descartar", { sesion: id2 });
+    expect((await llamar("crecer.pedir", { carpeta: real, peticion: "algo" })).error!.code).toBe(CODIGOS.crecerNoDisponible); // sin «crece sola»: su error también cumple el esquema
     ws.close();
     catalogo.cerrar();
 

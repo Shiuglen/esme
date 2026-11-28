@@ -10,7 +10,9 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket, WebSocketServer } from "ws";
+import { manejarPeticionCabina } from "./cabina-http.js";
 import { borrarFichaConexion, escribirFichaConexion, rutaFichaConexion } from "./ficha.js";
+import { PuenteOrganismo, type OpcionesPuenteOrganismo } from "./puente-organismo.js";
 import type { ServidorEsme } from "./servidor.js";
 
 export type OpcionesWs = {
@@ -25,9 +27,20 @@ export type OpcionesWs = {
   /** Escribir `<datos>/servidor.json`. Por defecto sí. */
   readonly escribirFicha?: boolean;
   readonly keepaliveMs?: number;
+  /** Hook opcional del Puente Vivo del Organismo (`/organismo/*`, `/organismo/ws`) y Cabina Viva (`GET /cabina`). */
+  readonly organismo?: OpcionesPuenteOrganismo | PuenteOrganismo;
 };
 
-export type WsEscuchando = { readonly url: string; readonly host: string; readonly puerto: number; readonly ficha: string; readonly rutaFicha: string | undefined; cerrar(): Promise<void> };
+export type WsEscuchando = {
+  readonly url: string;
+  readonly host: string;
+  readonly puerto: number;
+  readonly ficha: string;
+  readonly rutaFicha: string | undefined;
+  readonly cabinaUrl?: string;
+  readonly puenteOrganismo?: PuenteOrganismo;
+  cerrar(): Promise<void>;
+};
 
 const BUCLE = new Set(["127.0.0.1", "::1", "localhost"]);
 const esBucle = (h: string) => BUCLE.has(h) || /^127\.\d+\.\d+\.\d+$/.test(h);
@@ -50,19 +63,61 @@ export async function escucharWs(servidor: ServidorEsme, o: OpcionesWs = {}): Pr
   const maxClientes = o.maxClientes ?? 64;
   const escribirFicha = o.escribirFicha !== false;
 
+  const puente = o.organismo
+    ? o.organismo instanceof PuenteOrganismo
+      ? o.organismo
+      : new PuenteOrganismo({
+          ...o.organismo,
+          datos: o.organismo.datos ?? servidor.datos,
+          fabrica: o.organismo.fabrica ?? servidor.config.fabrica,
+        })
+    : undefined;
+
+  let puerto = 0;
+  if (puente) {
+    puente.vincularServidor({
+      host,
+      puerto: () => puerto,
+      wsUrl: () => `ws://${host.includes(":") ? `[${host}]` : host}:${puerto}`,
+      ficha,
+      origenesPermitidos: origenes,
+      servidor,
+    });
+  }
+
   const wss = new WebSocketServer({
     noServer: true, perMessageDeflate: false,
     maxPayload: Math.max(servidor.limites.maxMensajeBytes * 16, 8 * 1024 * 1024),
     handleProtocols: (protocolos) => (protocolos.has("esme.v1") ? "esme.v1" : false),
   });
-  const http1 = http.createServer((_req, res) => { res.writeHead(426, { "Content-Type": "text/plain" }); res.end("esme-servidor: solo WebSocket\n"); });
+  const http1 = http.createServer((req, res) => {
+    if (puente) {
+      if (esBucle(host) && puente.habilitarCabina && manejarPeticionCabina(req, res, { puerto: () => puerto, origenesPermitidos: origenes })) {
+        return;
+      }
+      void puente.manejarPeticionHttp(req, res).then((manejada) => {
+        if (!manejada && !res.headersSent) {
+          res.writeHead(426, { "Content-Type": "text/plain" });
+          res.end("esme-servidor: solo WebSocket\n");
+        }
+      }).catch(() => {
+        if (!res.headersSent) {
+          res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+          res.end('{"ok":false,"error":"error interno en puente del organismo"}\n');
+        }
+      });
+      return;
+    }
+    res.writeHead(426, { "Content-Type": "text/plain" });
+    res.end("esme-servidor: solo WebSocket\n");
+  });
   const rechazar = (socket: import("node:stream").Duplex, codigo: number, texto: string) => {
     socket.write(`HTTP/1.1 ${codigo} ${texto}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     socket.destroy();
   };
 
-  let puerto = 0;
   http1.on("upgrade", (req, socket, head) => {
+    if (puente && puente.manejarUpgradeWs(req, socket, head)) return;
     const origen = req.headers.origin;
     if (origen !== undefined && !origenes.has(origen)) { servidor.config.registrar?.(`conexión rechazada: origen no permitido`); return rechazar(socket, 403, "Forbidden"); }
     if (esBucle(host)) {
@@ -104,11 +159,25 @@ export async function escucharWs(servidor: ServidorEsme, o: OpcionesWs = {}): Pr
 
   let cerrado: Promise<void> | undefined;
   const cerrar = (): Promise<void> => (cerrado ??= (async () => {
+    if (puente) await puente.cerrar();
     for (const ws of wss.clients) { try { ws.close(1001, "servidor cerrándose"); } catch { ws.terminate(); } }
     await new Promise<void>((r) => { http1.close(() => r()); http1.closeAllConnections(); setTimeout(r, 3000).unref(); });
     for (const ws of wss.clients) ws.terminate();
     if (escribirFicha) borrarFichaConexion(servidor.datos);
   })());
   servidor.alCerrar(cerrar);
-  return { url, host, puerto, ficha, rutaFicha: escribirFicha ? rutaFichaConexion(servidor.datos) : undefined, cerrar };
+  const cabinaUrl =
+    puente && esBucle(host) && puente.habilitarCabina
+      ? `http://${host.includes(":") ? `[${host}]` : host}:${puerto}/cabina`
+      : undefined;
+  return {
+    url,
+    host,
+    puerto,
+    ficha,
+    rutaFicha: escribirFicha ? rutaFichaConexion(servidor.datos) : undefined,
+    ...(cabinaUrl ? { cabinaUrl } : {}),
+    ...(puente ? { puenteOrganismo: puente } : {}),
+    cerrar,
+  };
 }
