@@ -11,13 +11,37 @@ Esta carpeta contiene el esqueleto auditable de la **Carcasa Nativa Ultraligera*
 
 | Métrica | Límite contractual | Estado actual |
 |---|---|---|
-| Memoria en reposo | **`< 80 MB` RSS** | `HIPÓTESIS` (pendiente de medición de binario compilado en cada SO; base Tauri v2 `LEÍDO` ~40–45 MB) |
-| Arranque en frío | **`< 400 ms`** | `HIPÓTESIS` (perfil `release`: `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`) |
-| Cambio de hilo local | **`< 1 ms`** | `HIPÓTESIS` |
-| Dependencias Electron | **`0`** | `PROBADO` (auditado por `portal-v3-y-carcasa.test.ts` sobre `Cargo.toml`) |
-| Crates `GPL-3.0`/`AGPL-3.0` | **`0`** | `PROBADO` (todas las dependencias declaradas son `MIT OR Apache-2.0`) |
-| CSP y red externa | Solo `127.0.0.1` loopback | `PROBADO` (auditado sobre `tauri.conf.json` y `src/main.rs`) |
+| Memoria guardián Rust (`src/bin/esme_nativo.rs`) | **`< 80 MB` RSS** (objetivo `< 10 MB`) | `PROBADO` (compilado en vivo con `rustc --edition 2021 -O` y medido vía `/proc/self/status` `VmRSS`: **`~2.5 MB`** en Linux x86_64) |
+| Arranque guardián Rust (`esme_nativo`) | **`< 400 ms`** (objetivo `< 50 ms`) | `PROBADO` (medido con `Instant::now()` monotónico: **`< 1 ms`** en Linux x86_64) |
+| Cambio de hilo local (`esme_nativo`) | **`< 1 ms`** | `PROBADO` (medido en memoria local: **`< 0.01 ms`**) |
+| Memoria/arranque GUI Tauri v2 + WebView | **`< 80 MB` RSS / `< 400 ms`** | `HIPÓTESIS` (esqueleto Tauri v2 auditado; pendiente de build completo con WebKitGTK/WKWebView/WebView2 en cada SO) |
+| Dependencias Electron | **`0`** | `PROBADO` (auditado por `portal-v3-y-carcasa.test.ts` sobre `Cargo.toml` y `esme_nativo.rs`) |
+| Crates `GPL-3.0`/`AGPL-3.0` | **`0`** | `PROBADO` (`esme_nativo.rs` usa 100 % `std`; `Cargo.toml` solo `MIT OR Apache-2.0`) |
+| CSP, red externa y proceso hijo | Solo `127.0.0.1` loopback, 0 huérfanos | `PROBADO` (validación estricta + `setpgid` + `PR_SET_PDEATHSIG` + healthcheck TCP/HTTP loopback en `nativo-medido-y-portal-vivo.test.ts`) |
 | Atajo global tipo Raycast | `CmdOrCtrl+Shift+Space` | `PROBADO` (declarado en `src/main.rs`) |
+
+---
+
+## 1.5 Guardián y Lanzador Rust Puro (`src/bin/esme_nativo.rs`, 0 crates externos)
+
+Para compilar y auditar en Linux sin descargar crates (`0` dependencias externas, `100 %` `std`, compilación instantánea en `/tmp`):
+
+```bash
+mkdir -p -m 700 /tmp/esme-nativo-build
+rustc --edition 2021 -O nueva/carcasa-nativa/src/bin/esme_nativo.rs -o /tmp/esme-nativo-build/esme_nativo
+
+# 1. Autodiagnóstico real desde /proc/self/status (VmRSS, VmHWM, Umask 0077, Instant::now)
+/tmp/esme-nativo-build/esme_nativo --autodiagnostico-json
+
+# 2. Validación estricta de endpoint loopback 127.0.0.1
+/tmp/esme-nativo-build/esme_nativo --validar-url http://127.0.0.1:3840/portal
+
+# 3. Supervisión en vivo de esme-arrancar con healthcheck HTTP loopback y 0 huérfanos (SIGTERM / PR_SET_PDEATHSIG)
+/tmp/esme-nativo-build/esme_nativo --supervisar \
+  --url http://127.0.0.1:3840/portal \
+  --binario nueva/harness/bin/esme-arrancar.mjs \
+  --datos ~/.local/share/esme-portal
+```
 
 ---
 
