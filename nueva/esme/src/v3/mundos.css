@@ -1,0 +1,212 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/bricolage-grotesque";
+
+/* ==========================================================================
+   Esme v3 — Tokens de los 3 Mundos Mutables (`craft-floor.md` + WCAG AA+)
+   - [data-mundo="atardecer"]   (defecto): carbón cálido + luz de atardecer ámbar/terracota
+   - [data-mundo="instrumento"]: negro mate de cabina + filetes 1px + naranja señal táctil
+   - [data-mundo="papel"]:       papel marfil cálido + tinta profunda + un solo acento terracota
+   0 animaciones infinitas en reposo; prefers-reduced-motion estricto a 0s.
+   ========================================================================== */
+
+:root,
+[data-mundo="atardecer"] {
+  --esme-suelo: #120F0D;
+  --esme-rail: #161311;
+  --esme-rail-velo: rgb(20 16 14 / 0.86);
+  --esme-superficie: #1D1815;
+  --esme-superficie-velo: rgb(25 20 17 / 0.86);
+  --esme-superficie-alta: #26201B;
+  --esme-tinta: #F6F1EA;
+  --esme-tinta-suave: #C9BEB2;
+  --esme-tinta-tenue: #A6988B;
+  --esme-acento: #F07336;
+  --esme-sobre-acento: #120F0D;
+  --esme-acento-velo: rgb(240 115 54 / 0.22);
+  --esme-borde: rgb(246 241 234 / 0.11);
+  --esme-borde-control: #786B5F;
+  --esme-exito: #5BC98F;
+  --esme-aviso: #F2B449;
+  --esme-alerta: #F47B6A;
+  --esme-seleccion-fondo: rgb(240 115 54 / 0.32);
+  --esme-seleccion-tinta: #F6F1EA;
+  --esme-scroll-pista: #161311;
+  --esme-scroll-pulgar: #453B33;
+  --esme-scroll-pulgar-hover: #6B5B4E;
+  --esme-sombra-barra: 0 18px 48px rgb(6 4 3 / 0.56), 0 2px 10px rgb(6 4 3 / 0.38);
+  --esme-sombra-panel: 0 24px 64px rgb(6 4 3 / 0.64);
+  --esme-font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --esme-font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --esme-font-display: "Bricolage Grotesque Variable", "Geist Variable", ui-sans-serif, sans-serif;
+  color-scheme: dark;
+}
+
+[data-mundo="instrumento"] {
+  --esme-suelo: #0A0A0B;
+  --esme-rail: #0E0E10;
+  --esme-rail-velo: rgb(14 14 16 / 0.94);
+  --esme-superficie: #141416;
+  --esme-superficie-velo: rgb(20 20 22 / 0.94);
+  --esme-superficie-alta: #1C1C20;
+  --esme-tinta: #F4F4F5;
+  --esme-tinta-suave: #B8B8C0;
+  --esme-tinta-tenue: #94949E;
+  --esme-acento: #FF6226;
+  --esme-sobre-acento: #0A0A0B;
+  --esme-acento-velo: rgb(255 98 38 / 0.20);
+  --esme-borde: rgb(244 244 245 / 0.13);
+  --esme-borde-control: #686872;
+  --esme-exito: #3FD48E;
+  --esme-aviso: #F5B73B;
+  --esme-alerta: #FF6E5C;
+  --esme-seleccion-fondo: rgb(255 98 38 / 0.30);
+  --esme-seleccion-tinta: #F4F4F5;
+  --esme-scroll-pista: #0E0E10;
+  --esme-scroll-pulgar: #34343B;
+  --esme-scroll-pulgar-hover: #52525C;
+  --esme-sombra-barra: 0 16px 40px rgb(0 0 0 / 0.65), 0 1px 4px rgb(0 0 0 / 0.45);
+  --esme-sombra-panel: 0 24px 60px rgb(0 0 0 / 0.72);
+  color-scheme: dark;
+}
+
+[data-mundo="papel"] {
+  --esme-suelo: #F6F2EA;
+  --esme-rail: #EFEAE0;
+  --esme-rail-velo: rgb(239 234 224 / 0.92);
+  --esme-superficie: #FBF8F3;
+  --esme-superficie-velo: rgb(251 248 243 / 0.94);
+  --esme-superficie-alta: #E7E1D5;
+  --esme-tinta: #1A1714;
+  --esme-tinta-suave: #4B443D;
+  --esme-tinta-tenue: #625A51;
+  --esme-acento: #B84718;
+  --esme-sobre-acento: #FBF8F3;
+  --esme-acento-velo: rgb(184 71 24 / 0.14);
+  --esme-borde: rgb(26 23 20 / 0.12);
+  --esme-borde-control: #82786D;
+  --esme-exito: #1A6E47;
+  --esme-aviso: #8A5600;
+  --esme-alerta: #B42F22;
+  --esme-seleccion-fondo: rgb(184 71 24 / 0.22);
+  --esme-seleccion-tinta: #1A1714;
+  --esme-scroll-pista: #EFEAE0;
+  --esme-scroll-pulgar: #C2B8AA;
+  --esme-scroll-pulgar-hover: #9C9183;
+  --esme-sombra-barra: 0 14px 36px rgb(26 23 20 / 0.10), 0 2px 8px rgb(26 23 20 / 0.06);
+  --esme-sombra-panel: 0 20px 52px rgb(26 23 20 / 0.14);
+  color-scheme: light;
+}
+
+/* Superficies nativas del navegador (craft-floor.md) */
+[data-mundo] {
+  background-color: var(--esme-suelo);
+  color: var(--esme-tinta);
+  font-family: var(--esme-font-sans);
+  caret-color: var(--esme-acento);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+[data-mundo] ::selection {
+  background-color: var(--esme-seleccion-fondo);
+  color: var(--esme-seleccion-tinta);
+}
+
+[data-mundo] input,
+[data-mundo] textarea,
+[data-mundo] [contenteditable="true"] {
+  caret-color: var(--esme-acento);
+}
+
+[data-mundo] input::placeholder,
+[data-mundo] textarea::placeholder {
+  color: var(--esme-tinta-tenue);
+  opacity: 1;
+}
+
+[data-mundo] a {
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+
+[data-mundo] :focus-visible {
+  outline: 2px solid var(--esme-acento);
+  outline-offset: 2px;
+}
+
+/* Scrollbars finas tematizadas desde la paleta del mundo */
+[data-mundo],
+[data-mundo] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--esme-scroll-pulgar) var(--esme-scroll-pista);
+}
+
+[data-mundo] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+[data-mundo] ::-webkit-scrollbar-track {
+  background: var(--esme-scroll-pista);
+}
+
+[data-mundo] ::-webkit-scrollbar-thumb {
+  background: var(--esme-scroll-pulgar);
+  border-radius: 9999px;
+}
+
+[data-mundo] ::-webkit-scrollbar-thumb:hover {
+  background: var(--esme-scroll-pulgar-hover);
+}
+
+/* Utilidades tipográficas y de composición editorial */
+.esme-titular {
+  font-family: var(--esme-font-display);
+  font-variation-settings: "opsz" 72;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.esme-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.esme-mono-dato {
+  font-family: var(--esme-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.esme-medida {
+  max-width: 68ch;
+}
+
+/* Transición suave de atenuación atmosférica (0 animaciones infinitas en reposo) */
+.esme-atmosfera-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.esme-atmosfera-pixelada {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+/* Soporte estricto prefers-reduced-motion: duración cero absoluta */
+@media (prefers-reduced-motion: reduce) {
+  [data-mundo],
+  [data-mundo] *,
+  [data-mundo] *::before,
+  [data-mundo] *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
