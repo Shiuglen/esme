@@ -288,7 +288,7 @@ export function OrbePresencia({
       data-mundo={mundoSeguro}
       data-animando={debeAnimar ? "true" : "false"}
       className={className}
-      style={{ display: "block", flex: "none" }}
+      style={{ display: "block", flex: "none", backgroundColor: "transparent" }}
     >
       <title>{ETIQUETA_ESTADO_ORBE[estadoSeguro]}</title>
       {puntos.map((pt) => (

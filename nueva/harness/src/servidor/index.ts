@@ -5,3 +5,5 @@ export * from "./ficha.js";
 export * from "./eventos-disco.js";
 export * from "./aprobaciones.js";
 export * from "./sistema.js";
+export * from "./puente-estudio-v3.js";
+export * from "./api-estudio-vivo.js";

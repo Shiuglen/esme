@@ -38,8 +38,24 @@ import {
   type OpcionesArranque60s,
   type OrganismoEsme,
 } from "../organismo/index.js";
-import { ServidorEsme, escucharWs, fabricaPorDefecto, type WsEscuchando } from "../servidor/index.js";
-import { redactarSecretosPortal } from "../servidor/portal-universal.js";
+import {
+  ServidorEsme,
+  crearApiEstudioVivo,
+  crearManejadorEstudioV3,
+  esHostBucleEstudio,
+  esOrigenBucleEstudio,
+  escucharWs,
+  fabricaPorDefecto,
+  rutaDistEstudioPorDefecto,
+  type ConectorMenteVivaV3,
+  type ConectorNavegadorRealV3,
+  type WsEscuchando,
+} from "../servidor/index.js";
+import {
+  CSP_PORTAL_UNIVERSAL,
+  redactarSecretosPortal,
+  renderizarHtmlPortalUniversal,
+} from "../servidor/portal-universal.js";
 
 const CONTROLES_RUTA = /[\x00-\x1f\x7f\u0085\u2028\u2029]/;
 const CLAVES_PROTOTIPO_OPCIONES = new Set(["__proto__", "prototype", "constructor"]);
@@ -114,6 +130,7 @@ export interface ArchivoSesionArrancar {
   readonly host: "127.0.0.1";
   readonly puerto: number;
   readonly urlPortal: string;
+  readonly urlEstudio?: string | null;
   readonly urlCabina: string;
   readonly urlWs: string;
   readonly tokenBearer: string;
@@ -128,6 +145,9 @@ export interface OpcionesIniciarEsmeArrancar {
   readonly mostrarUrlToken?: boolean;
   readonly falso?: boolean;
   readonly home?: string;
+  readonly dirDistEstudio?: string;
+  readonly navegarReal?: ConectorNavegadorRealV3;
+  readonly menteViva?: ConectorMenteVivaV3;
   readonly probarBinario?: OpcionesArranque60s["probarBinario"];
   readonly timeoutSondaMs?: number;
   readonly plataforma?: NodeJS.Platform;
@@ -144,6 +164,7 @@ export interface InstanciaEsmeArrancada {
   readonly diagnostico: InformeArranque60s;
   readonly puerto: number | null;
   readonly urlPortal: string | null;
+  readonly urlEstudio: string | null;
   readonly urlCabina: string | null;
   readonly urlWs: string | null;
   readonly rutaSesion: string | null;
@@ -330,6 +351,7 @@ export function formatearResumenArranque(o: {
   readonly diagnostico: InformeArranque60s;
   readonly datos: string;
   readonly urlPortal?: string | null;
+  readonly urlEstudio?: string | null;
   readonly urlCabina?: string | null;
   readonly rutaSesion?: string | null;
   readonly tokenBearer?: string | null;
@@ -344,6 +366,9 @@ export function formatearResumenArranque(o: {
   ];
   if (o.urlPortal && o.urlCabina && o.rutaSesion) {
     const sesionSegura = redactarSecretosPortal(o.rutaSesion);
+    if (o.urlEstudio) {
+      lineas.push(`[esme-arrancar] Esme Estudio v3:  ${o.urlEstudio}`);
+    }
     lineas.push(`[esme-arrancar] Portal Universal: ${o.urlPortal}`);
     lineas.push(`[esme-arrancar] Cabina Técnica:   ${o.urlCabina}`);
     lineas.push(`[esme-arrancar] Sesión privada:   ${sesionSegura} (0600 — ficha Bearer oculta en consola)`);
@@ -351,12 +376,23 @@ export function formatearResumenArranque(o: {
       lineas.push(
         `[esme-arrancar] [ADVERTENCIA SEGURIDAD] --mostrar-url-token activo: NO compartas ni guardes esta línea en logs públicos.`,
       );
-      lineas.push(`[esme-arrancar] URL directa:      ${o.urlPortal}#ficha=${o.tokenBearer}`);
+      lineas.push(`[esme-arrancar] URL directa:      ${o.urlEstudio ?? o.urlPortal}#ficha=${o.tokenBearer}`);
     }
   } else {
     lineas.push(`[esme-arrancar] Modo --solo-diagnostico completado (0 puertos abiertos).`);
   }
   return `${lineas.join("\n")}\n`;
+}
+
+function existeBuildEstudioSeguro(dirDist: string): boolean {
+  try {
+    const stDir = lstatSync(dirDist);
+    if (stDir.isSymbolicLink() || !stDir.isDirectory()) return false;
+    const stHtml = lstatSync(path.join(dirDist, "studio.html"));
+    return !stHtml.isSymbolicLink() && stHtml.isFile();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -398,6 +434,7 @@ export async function iniciarEsmeArrancar(
       diagnostico,
       puerto: null,
       urlPortal: null,
+      urlEstudio: null,
       urlCabina: null,
       urlWs: null,
       rutaSesion: null,
@@ -454,6 +491,21 @@ export async function iniciarEsmeArrancar(
     ...(opciones.falso ? { modeloPorDefecto: "falso" } : {}),
   });
 
+  const fichaSesion = randomBytes(32).toString("base64url");
+  const dirDistEstudio = path.resolve(opciones.dirDistEstudio ?? rutaDistEstudioPorDefecto());
+  const estudioDisponible = existeBuildEstudioSeguro(dirDistEstudio);
+  const manejadorEstudio = estudioDisponible
+    ? crearManejadorEstudioV3({ dirDist: dirDistEstudio, prefijo: "/estudio", servirRaiz: true, permitirAssetsRaiz: true })
+    : null;
+  const apiEstudio = crearApiEstudioVivo({
+    organismo,
+    tokenBearer: fichaSesion,
+    dirDatos: datosReal,
+    ...(opciones.navegarReal ? { navegarReal: opciones.navegarReal } : {}),
+    ...(opciones.menteViva ? { menteViva: opciones.menteViva } : {}),
+    ahora,
+  });
+
   let ws: WsEscuchando | undefined;
   let rutaSesion: string | undefined;
   try {
@@ -461,6 +513,37 @@ export async function iniciarEsmeArrancar(
       host: "127.0.0.1",
       puerto,
       escribirFicha: false,
+      ficha: fichaSesion,
+      manejadorHttpPrevio: async (req, res) => {
+        if (await apiEstudio.manejarPeticion(req, res)) return true;
+        const rawUrl = req.url ?? "/";
+        const pathname = rawUrl.includes("?") ? rawUrl.slice(0, rawUrl.indexOf("?")) : rawUrl;
+        if (pathname === "/portal-clasico" || pathname === "/portal-clasico/") {
+          if (!esHostBucleEstudio(req.headers.host) || !esOrigenBucleEstudio(req.headers.origin)) {
+            res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+            res.end("portal clásico rechazado: origen o host fuera de bucle local\n");
+            return true;
+          }
+          if ((req.method ?? "GET").toUpperCase() !== "GET") {
+            res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8", Allow: "GET", "Cache-Control": "no-store" });
+            res.end("solo GET permitido en /portal-clasico\n");
+            return true;
+          }
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Security-Policy": CSP_PORTAL_UNIVERSAL,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "Cross-Origin-Resource-Policy": "same-origin",
+          });
+          res.end(renderizarHtmlPortalUniversal());
+          return true;
+        }
+        if (manejadorEstudio && (await manejadorEstudio(req, res))) return true;
+        return false;
+      },
       organismo: {
         datos: datosReal,
         opcionesPortal: adaptadoresPortal,
@@ -468,6 +551,7 @@ export async function iniciarEsmeArrancar(
     });
     const salud = organismo.estadoSaludGlobal();
     const urlPortal = `http://127.0.0.1:${ws.puerto}/portal`;
+    const urlEstudio = estudioDisponible ? `http://127.0.0.1:${ws.puerto}/estudio` : null;
     const urlCabina = `http://127.0.0.1:${ws.puerto}/cabina`;
     rutaSesion = escribirSesionAtomica0600(datosReal, {
       version: 1,
@@ -476,6 +560,7 @@ export async function iniciarEsmeArrancar(
       host: "127.0.0.1",
       puerto: ws.puerto,
       urlPortal,
+      ...(urlEstudio ? { urlEstudio } : {}),
       urlCabina,
       urlWs: ws.url,
       tokenBearer: ws.ficha,
@@ -487,6 +572,7 @@ export async function iniciarEsmeArrancar(
       diagnostico,
       datos: datosReal,
       urlPortal,
+      urlEstudio,
       urlCabina,
       rutaSesion,
       tokenBearer: ws.ficha,
@@ -506,12 +592,16 @@ export async function iniciarEsmeArrancar(
           process.off("SIGTERM", onSigterm);
         }
         try {
-          if (ws) await ws.cerrar();
+          await apiEstudio.cerrar();
         } finally {
           try {
-            await servidor.cerrar();
+            if (ws) await ws.cerrar();
           } finally {
-            if (rutaSesion && ws) borrarSesionSegura(rutaSesion, { pid: process.pid, tokenBearer: ws.ficha });
+            try {
+              await servidor.cerrar();
+            } finally {
+              if (rutaSesion && ws) borrarSesionSegura(rutaSesion, { pid: process.pid, tokenBearer: ws.ficha });
+            }
           }
         }
       })();
@@ -529,6 +619,7 @@ export async function iniciarEsmeArrancar(
       diagnostico,
       puerto: ws.puerto,
       urlPortal,
+      urlEstudio,
       urlCabina,
       urlWs: ws.url,
       rutaSesion,
@@ -538,6 +629,7 @@ export async function iniciarEsmeArrancar(
       cerrar,
     };
   } catch (err) {
+    await apiEstudio.cerrar().catch(() => {});
     if (rutaSesion && ws) borrarSesionSegura(rutaSesion, { pid: process.pid, tokenBearer: ws.ficha });
     try { if (ws) await ws.cerrar(); } catch { /* ignorar */ }
     try { await servidor.cerrar(); } catch { /* ignorar */ }

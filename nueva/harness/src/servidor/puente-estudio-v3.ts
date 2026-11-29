@@ -64,6 +64,8 @@ export interface OpcionesPuenteEstudioV3 {
   readonly prefijo?: string;
   /** Permite también servir `/assets/*` en raíz para compatibilidad con bundles Vite `base: "/"`. */
   readonly permitirAssetsRaiz?: boolean;
+  /** Si es `true`, sirve `studio.html` también en la raíz `/` además de `/estudio`. */
+  readonly servirRaiz?: boolean;
 }
 
 export interface ServidorEstudioV3Escuchando {
@@ -154,10 +156,11 @@ function cabecerasSeguridadEstudio(
  */
 export function validarRutaRelativaEstudio(
   urlCruda: string,
-  opciones: { readonly prefijo?: string; readonly permitirAssetsRaiz?: boolean } = {},
+  opciones: { readonly prefijo?: string; readonly permitirAssetsRaiz?: boolean; readonly servirRaiz?: boolean } = {},
 ): ResultadoValidacionRutaEstudio {
   const prefijoRaw = (opciones.prefijo ?? "/estudio").replace(/\/+$/, "") || "/estudio";
   const permitirAssetsRaiz = opciones.permitirAssetsRaiz !== false;
+  const servirRaiz = opciones.servirRaiz === true;
 
   if (typeof urlCruda !== "string" || urlCruda.length === 0 || urlCruda.length > MAX_RUTA_URL) {
     return { ok: false, codigoHttp: 400, motivo: "URL vacía o excede longitud máxima" };
@@ -189,8 +192,13 @@ export function validarRutaRelativaEstudio(
     return { ok: false, codigoHttp: 400, motivo: "ruta rechazada por normalización anti-traversal" };
   }
 
-  // Entrada principal `/estudio`, `/estudio/` o `/estudio/studio.html`
-  if (decodificada === prefijoRaw || decodificada === `${prefijoRaw}/` || decodificada === `${prefijoRaw}/studio.html`) {
+  // Entrada principal `/estudio`, `/estudio/`, `/estudio/studio.html` (y `/` si `servirRaiz: true`)
+  if (
+    decodificada === prefijoRaw ||
+    decodificada === `${prefijoRaw}/` ||
+    decodificada === `${prefijoRaw}/studio.html` ||
+    (servirRaiz && (decodificada === "/" || decodificada === "/studio.html"))
+  ) {
     return {
       ok: true,
       rutaRelativa: "studio.html",
@@ -364,6 +372,7 @@ export function crearManejadorEstudioV3(
   const dirDist = path.resolve(opciones.dirDist ?? rutaDistEstudioPorDefecto());
   const prefijo = (opciones.prefijo ?? "/estudio").replace(/\/+$/, "") || "/estudio";
   const permitirAssetsRaiz = opciones.permitirAssetsRaiz !== false;
+  const servirRaiz = opciones.servirRaiz === true;
 
   return async (req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> => {
     const urlCruda = req.url ?? "";
@@ -371,6 +380,7 @@ export function crearManejadorEstudioV3(
     const corresponde =
       sinQuery === prefijo ||
       sinQuery.startsWith(`${prefijo}/`) ||
+      (servirRaiz && (sinQuery === "/" || sinQuery === "/studio.html")) ||
       (permitirAssetsRaiz && sinQuery.startsWith("/assets/"));
     if (!corresponde) return false;
 
@@ -397,7 +407,7 @@ export function crearManejadorEstudioV3(
     }
 
     // 3. Validación de ruta anti-traversal
-    const val = validarRutaRelativaEstudio(urlCruda, { prefijo, permitirAssetsRaiz });
+    const val = validarRutaRelativaEstudio(urlCruda, { prefijo, permitirAssetsRaiz, servirRaiz });
     if (!val.ok || !val.rutaRelativa || !val.mime) {
       responderErrorEstudio(res, val.codigoHttp ?? 400, val.motivo ?? "ruta inválida");
       return true;
@@ -433,6 +443,7 @@ export async function iniciarServidorEstudioV3(
     dirDist,
     prefijo,
     permitirAssetsRaiz: opciones.permitirAssetsRaiz,
+    servirRaiz: opciones.servirRaiz,
   });
 
   const server = http.createServer((req, res) => {
