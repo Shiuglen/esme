@@ -153,6 +153,28 @@ import {
   type VacunaFirmadaEd25519,
 } from "../inmunidad/index.js";
 import { LibroEmpiricoModelos, type ResultadoRegistroRecibo } from "../memoria/enrutador-empirico.js";
+import {
+  absorberTranscripcionVideo,
+  descubrirEndpointsCdpLoopback,
+  destilarHtmlARefs,
+  detectarBinariosNavegadorLocales,
+  GestorMotoresYPestanas,
+  SesionCdpReal,
+  type EndpointCdpDescubierto,
+  type ErrorTranscripcionVideo,
+  type HerramientaWebMcpValidada,
+  type MotivoTraspasoHumano,
+  type OpcionesAbsorberVideo,
+  type OpcionesDestilacionRefs,
+  type OpcionesSesionCdpReal,
+  type ResultadoAccionCdp,
+  type ResultadoCapturaPantallaCdp,
+  type ResultadoExtraccionRefsCdp,
+  type ResultadoInvocacionWebMcp,
+  type ResultadoNavegacionCdp,
+  type ResultadoTranscripcionVideo,
+  type SnapshotArbolRefs,
+} from "../navegador-ia/index.js";
 import { TelemetriaLocal } from "../nucleo/telemetria-local.js";
 import {
   crearClasificadorHeuristicoLocal,
@@ -371,8 +393,54 @@ export interface EstadoSaludOrganismo {
     readonly interlockFisico: { readonly activos: boolean; readonly registrosAuditoria: number };
     readonly tiendaInToto: { readonly activos: boolean; readonly paquetesTienda: number; readonly entradasRanking: number };
     readonly darwinGodel: { readonly activos: boolean; readonly generacionActiva: number; readonly arbolIntegro: boolean };
+    // Ronda 11–12 unificada en v4 (Navegador Agéntico 4-Peldaños + Motor CDP Nativo)
+    readonly navegadorAgentico: {
+      readonly activos: boolean;
+      readonly peldanosSoportados: 4;
+      readonly sesionCdpActiva: boolean;
+      readonly gruposPestanas: number;
+      readonly traspasosHumanos: number;
+      readonly accionesFdrNavegador: number;
+    };
   };
   readonly selloSha256: string;
+}
+
+export type OpcionesCdpOrganismoSeguras = Omit<
+  OpcionesSesionCdpReal,
+  "motorCapacidades" | "revisorCiego" | "gestorMandatos" | "bandeja" | "verificarDirectLaw" | "ahora"
+>;
+
+export interface OrganoNavegadorAgentico {
+  readonly gestorPestanas: GestorMotoresYPestanas;
+  readonly iniciarSesionCdp: (opcionesExtra?: Partial<OpcionesCdpOrganismoSeguras>) => Promise<SesionCdpReal>;
+  readonly obtenerSesionCdp: () => SesionCdpReal | null;
+  readonly navegar: (
+    url: string,
+    opcionesNav?: { readonly capacidadPestana?: CapacidadObjeto; readonly techoTokens?: number; readonly permitirLoopbackPruebas?: boolean },
+  ) => Promise<ResultadoNavegacionCdp>;
+  readonly extraerArbolRefs: (opcionesExt?: { readonly techoTokens?: number }) => Promise<ResultadoExtraccionRefsCdp>;
+  readonly descubrirWebMcp: () => Promise<{
+    readonly disponible: boolean;
+    readonly herramientas: readonly HerramientaWebMcpValidada[];
+    readonly rechazadas: readonly { readonly indice: number; readonly motivo: string }[];
+  }>;
+  readonly invocarWebMcp: SesionCdpReal["invocarWebMcp"];
+  readonly clickRef: SesionCdpReal["clickRef"];
+  readonly escribirRef: SesionCdpReal["escribirRef"];
+  readonly capturarPantalla: SesionCdpReal["capturarPantalla"];
+  readonly absorberVideo: (opcionesVideo: OpcionesAbsorberVideo) => Promise<ResultadoTranscripcionVideo | ErrorTranscripcionVideo>;
+  readonly destilarHtml: (html: string, opcionesHtml?: OpcionesDestilacionRefs) => Promise<SnapshotArbolRefs>;
+  readonly descubrirMotoresLocales: () => Promise<{
+    readonly binarios: readonly { readonly binario: string; readonly rutaReal: string }[];
+    readonly endpointsCdpLoopback: readonly EndpointCdpDescubierto[];
+  }>;
+  readonly traspasarAHumano: (
+    motivo: MotivoTraspasoHumano,
+    detalle?: string,
+  ) => { readonly traspasado: true; readonly motivo: MotivoTraspasoHumano; readonly instruccionHumana: string; readonly tarjetaBandeja?: TarjetaBandeja };
+  readonly cerrar: () => Promise<void>;
+  readonly resumenSalud: () => EstadoSaludOrganismo["organos"]["navegadorAgentico"];
 }
 
 export interface OrganismoEsme {
@@ -416,6 +484,8 @@ export interface OrganismoEsme {
   readonly tienda: TiendaAppStore;
   readonly reputacionInToto: RegistroReputacionInToto;
   readonly darwinGodel: MotorDarwinGodel;
+  // Órgano Ronda 11–12 cableado EN VIVO (v4)
+  readonly navegador: OrganoNavegadorAgentico;
 
   // Métodos R1–R7
   readonly crearMotorCodemode: (
@@ -1676,7 +1746,255 @@ export function crearOrganismoEsme(opciones: OpcionesOrganismoEsme): OrganismoEs
     return res;
   };
 
-  // 13. Salud global sellada SHA-256 cubriendo R1–R10
+  // 12b. Órgano Navegador Agéntico 4-Peldaños (Rondas 11–12 v4): cableado EN VIVO a Capacidades, RevisorCiego, Mandatos, Bandeja y FDR
+  const gestorPestanas = new GestorMotoresYPestanas({
+    motorCapacidades: capacidades,
+    bandeja,
+    ahora,
+  });
+  const gruposPestanasRegistrados = new Set<string>();
+  const crearGrupoOrig = gestorPestanas.crearGrupoPestanas.bind(gestorPestanas);
+  (gestorPestanas as unknown as { crearGrupoPestanas: typeof gestorPestanas.crearGrupoPestanas }).crearGrupoPestanas = (entrada) => {
+    const r = crearGrupoOrig(entrada);
+    if (r.ok) gruposPestanasRegistrados.add(r.grupo.grupoId);
+    return r;
+  };
+  const cerrarGrupoOrig = gestorPestanas.cerrarGrupo.bind(gestorPestanas);
+  (gestorPestanas as unknown as { cerrarGrupo: typeof gestorPestanas.cerrarGrupo }).cerrarGrupo = (id) => {
+    const ok = cerrarGrupoOrig(id);
+    if (ok) gruposPestanasRegistrados.delete(id);
+    return ok;
+  };
+  let sesionCdpActiva: SesionCdpReal | null = null;
+  let sesionCdpIniciando: Promise<SesionCdpReal> | null = null;
+  let cerrandoNavegador = false;
+  let traspasosHumanosNavegador = 0;
+  let accionesFdrNavegador = 0;
+
+  const registrarFdrNavegador = (tipo: string, objetivo: string, entrada: unknown, resultado: unknown): void => {
+    accionesFdrNavegador += 1;
+    registrarEnFdrSeguro(tipo, objetivo, entrada, resultado);
+  };
+
+  const navegador: OrganoNavegadorAgentico = {
+    gestorPestanas,
+    iniciarSesionCdp: async (opcionesExtra = {}) => {
+      if (verificarDirectLawActiva()) {
+        registrarFdrNavegador("navegador.bloqueado-direct-law", "cdp-iniciar", {}, { ok: false });
+        throw new Error("Direct Law activa: lanzamiento de navegador CDP bloqueado");
+      }
+      if (cerrandoNavegador) {
+        throw new Error("órgano navegador en cierre");
+      }
+      if (sesionCdpActiva && sesionCdpActiva.estado().activa) return sesionCdpActiva;
+      if (sesionCdpIniciando) return await sesionCdpIniciando;
+      // Los ganchos de seguridad del organismo JAMÁS pueden ser sobrescritos por `opcionesExtra`
+      const p = SesionCdpReal.iniciar({
+        ...opcionesExtra,
+        motorCapacidades: capacidades,
+        revisorCiego,
+        gestorMandatos: mandatos,
+        bandeja,
+        verificarDirectLaw: () => verificarDirectLawActiva(),
+        ahora,
+      })
+        .then(async (s) => {
+          if (cerrandoNavegador) {
+            await s.cerrar();
+            throw new Error("órgano navegador cerrado durante el arranque CDP");
+          }
+          sesionCdpActiva = s;
+          registrarFdrNavegador(
+            "navegador.cdp-iniciar",
+            s.tipoMotor,
+            { endpoint: s.endpointHttp },
+            { ok: true },
+          );
+          return s;
+        })
+        .finally(() => {
+          if (sesionCdpIniciando === p) sesionCdpIniciando = null;
+        });
+      sesionCdpIniciando = p;
+      return await p;
+    },
+    obtenerSesionCdp: () => (sesionCdpActiva && sesionCdpActiva.estado().activa ? sesionCdpActiva : null),
+    navegar: async (url, opcionesNav = {}) => {
+      if (verificarDirectLawActiva()) {
+        registrarFdrNavegador("navegador.bloqueado-direct-law", url.slice(0, 120), { url }, { ok: false });
+        return {
+          ok: false,
+          urlFinal: "about:blank",
+          titulo: "",
+          peldanoUsado: 2,
+          webmcpTools: [],
+          pausadaPorTraspaso: false,
+          motivo: "Direct Law activa: navegación autónoma bloqueada",
+        };
+      }
+      const s =
+        sesionCdpActiva && sesionCdpActiva.estado().activa
+          ? sesionCdpActiva
+          : await navegador.iniciarSesionCdp({
+              ...(opcionesNav.permitirLoopbackPruebas ? { permitirLoopbackPruebas: true } : {}),
+            });
+      const res = await s.navegar(url, {
+        ...(opcionesNav.capacidadPestana ? { capacidadPestana: opcionesNav.capacidadPestana } : {}),
+        ...(opcionesNav.techoTokens !== undefined ? { techoTokens: opcionesNav.techoTokens } : {}),
+      });
+      if (res.traspasoHumano?.tarjetaBandeja) traspasosHumanosNavegador += 1;
+      registrarFdrNavegador(
+        "navegador.navegar",
+        res.urlFinal.slice(0, 120),
+        { url },
+        { ok: res.ok, peldanoUsado: res.peldanoUsado, refs: res.snapshot?.referencias.length ?? 0, webmcp: res.webmcpTools.length },
+      );
+      return res;
+    },
+    extraerArbolRefs: async (opcionesExt = {}) => {
+      if (!sesionCdpActiva || !sesionCdpActiva.estado().activa) {
+        return { ok: false, peldanoUsado: 1, url: "about:blank", titulo: "", webmcpTools: [], motivo: "sin sesión CDP activa" };
+      }
+      const res = await sesionCdpActiva.extraerArbolRefs(opcionesExt);
+      registrarFdrNavegador(
+        "navegador.arbol-refs",
+        res.url.slice(0, 120),
+        { techoTokens: opcionesExt.techoTokens },
+        { ok: res.ok, refs: res.snapshot?.referencias.length ?? 0, ocultos: res.snapshot?.metricas.nodosOcultosDescartados ?? 0 },
+      );
+      return res;
+    },
+    descubrirWebMcp: async () => {
+      if (!sesionCdpActiva || !sesionCdpActiva.estado().activa) {
+        return { disponible: false, herramientas: [], rechazadas: [] };
+      }
+      return await sesionCdpActiva.descubrirWebMcp();
+    },
+    invocarWebMcp: async (entrada) => {
+      if (verificarDirectLawActiva()) {
+        registrarFdrNavegador("navegador.bloqueado-direct-law", entrada.nombre, { nombre: entrada.nombre }, { ok: false });
+        throw new Error("Direct Law activa: invocación WebMCP bloqueada");
+      }
+      if (!sesionCdpActiva || !sesionCdpActiva.estado().activa) {
+        throw new Error("sin sesión CDP activa para invocar WebMCP");
+      }
+      const res = await sesionCdpActiva.invocarWebMcp(entrada);
+      registrarFdrNavegador("navegador.webmcp", entrada.nombre, { nombre: entrada.nombre }, { ok: res.ok, estado: res.estado });
+      return res;
+    },
+    clickRef: async (ref, opts = {}) => {
+      if (verificarDirectLawActiva()) {
+        registrarFdrNavegador("navegador.bloqueado-direct-law", ref, { accion: "click", ref }, { ok: false });
+        return {
+          ok: false,
+          ejecutada: false,
+          estado: "bloqueada-direct-law",
+          ref,
+          requiereMandatoOConfirmacion: false,
+          motivo: "Direct Law activa: 0 acciones autónomas permitidas en navegador",
+        };
+      }
+      if (!sesionCdpActiva || !sesionCdpActiva.estado().activa) {
+        return { ok: false, ejecutada: false, estado: "sin-snapshot", ref, requiereMandatoOConfirmacion: false, motivo: "sin sesión CDP activa" };
+      }
+      const res = await sesionCdpActiva.clickRef(ref, opts);
+      if (res.traspasoHumano) traspasosHumanosNavegador += 1;
+      registrarFdrNavegador("navegador.click", ref, { ref }, { ok: res.ok, estado: res.estado });
+      return res;
+    },
+    escribirRef: async (ref, texto, opts = {}) => {
+      if (verificarDirectLawActiva()) {
+        registrarFdrNavegador("navegador.bloqueado-direct-law", ref, { accion: "escribir", ref }, { ok: false });
+        return {
+          ok: false,
+          ejecutada: false,
+          estado: "bloqueada-direct-law",
+          ref,
+          requiereMandatoOConfirmacion: false,
+          motivo: "Direct Law activa: 0 acciones autónomas permitidas en navegador",
+        };
+      }
+      if (!sesionCdpActiva || !sesionCdpActiva.estado().activa) {
+        return { ok: false, ejecutada: false, estado: "sin-snapshot", ref, requiereMandatoOConfirmacion: false, motivo: "sin sesión CDP activa" };
+      }
+      const res = await sesionCdpActiva.escribirRef(ref, texto, opts);
+      if (res.traspasoHumano) traspasosHumanosNavegador += 1;
+      registrarFdrNavegador("navegador.escribir", ref, { ref, longitud: texto.length }, { ok: res.ok, estado: res.estado });
+      return res;
+    },
+    capturarPantalla: async (opts = {}) => {
+      if (!sesionCdpActiva || !sesionCdpActiva.estado().activa) {
+        return { ok: false, capturadaEn: ahora().toISOString(), motivo: "sin sesión CDP activa" };
+      }
+      const res = await sesionCdpActiva.capturarPantalla(opts);
+      registrarFdrNavegador("navegador.captura", "screenshot", {}, { ok: res.ok, bytes: res.bytes ?? 0 });
+      return res;
+    },
+    absorberVideo: async (optsVid) => {
+      if (verificarDirectLawActiva()) {
+        registrarFdrNavegador("navegador.bloqueado-direct-law", optsVid.url.slice(0, 120), { url: optsVid.url }, { ok: false });
+        return { ok: false, bloqueadoPor: "url-invalida", motivo: "Direct Law activa: absorción externa de vídeo bloqueada" };
+      }
+      const res = await absorberTranscripcionVideo(optsVid);
+      registrarFdrNavegador("navegador.video", optsVid.url.slice(0, 120), { url: optsVid.url }, { ok: res.ok });
+      return res;
+    },
+    destilarHtml: (html, optsHtml) => destilarHtmlARefs(html, { ahora, ...optsHtml }),
+    descubrirMotoresLocales: async () => {
+      const [binarios, endpointsCdpLoopback] = await Promise.all([
+        detectarBinariosNavegadorLocales(),
+        descubrirEndpointsCdpLoopback({ timeoutMs: 300 }),
+      ]);
+      return { binarios, endpointsCdpLoopback };
+    },
+    traspasarAHumano: (motivo, detalle) => {
+      traspasosHumanosNavegador += 1;
+      if (sesionCdpActiva && sesionCdpActiva.estado().activa) {
+        const res = sesionCdpActiva.traspasarAHumano(motivo, detalle);
+        registrarFdrNavegador("navegador.traspaso-humano", motivo, { motivo }, { tarjetaId: res.tarjetaBandeja?.id });
+        return res;
+      }
+      const instruccionHumana = redactarSecretosTextoEspacio(
+        detalle?.trim() || `Control humano requerido (${motivo}) en el navegador agéntico.`,
+      ).slice(0, 320);
+      const tarjetaBandeja = bandeja.crearTarjeta({
+        titulo: `Control humano requerido (${motivo}) en navegador`,
+        porque: instruccionHumana,
+        riesgo: motivo === "pago" ? "critico" : "alto",
+        irreversible: motivo === "pago",
+        origen: { tipo: "sistema", referenciaId: `navegador:${motivo}` },
+        ttlMs: 15 * 60 * 1000,
+      });
+      registrarFdrNavegador("navegador.traspaso-humano", motivo, { motivo }, { tarjetaId: tarjetaBandeja.id });
+      return { traspasado: true, motivo, instruccionHumana, tarjetaBandeja };
+    },
+    cerrar: async () => {
+      cerrandoNavegador = true;
+      try {
+        if (sesionCdpIniciando) {
+          await sesionCdpIniciando.catch(() => {});
+        }
+        if (sesionCdpActiva) {
+          const s = sesionCdpActiva;
+          sesionCdpActiva = null;
+          await s.cerrar();
+          registrarFdrNavegador("navegador.cdp-cerrar", "cdp", {}, { ok: true });
+        }
+      } finally {
+        cerrandoNavegador = false;
+      }
+    },
+    resumenSalud: () => ({
+      activos: true,
+      peldanosSoportados: 4 as const,
+      sesionCdpActiva: Boolean(sesionCdpActiva && sesionCdpActiva.estado().activa),
+      gruposPestanas: gruposPestanasRegistrados.size,
+      traspasosHumanos: traspasosHumanosNavegador,
+      accionesFdrNavegador,
+    }),
+  };
+
+  // 13. Salud global sellada SHA-256 cubriendo R1–R12
   const estadoSaludGlobal = (): EstadoSaludOrganismo => {
     const diarioRutinas = rutinas.verificarIntegridadDiario();
     const auditBandeja = bandeja.verificarIntegridadAuditoria();
@@ -1819,6 +2137,7 @@ export function crearOrganismoEsme(opciones: OpcionesOrganismoEsme): OrganismoEs
           generacionActiva: darwinGodel.obtenerNodoActivo().generacion,
           arbolIntegro: integridadDarwin.valido,
         },
+        navegadorAgentico: navegador.resumenSalud(),
       },
     };
     const selloSha256 = sha256Hex(jsonCanonico(sinSello));
@@ -1864,6 +2183,7 @@ export function crearOrganismoEsme(opciones: OpcionesOrganismoEsme): OrganismoEs
     tienda,
     reputacionInToto,
     darwinGodel,
+    navegador,
     crearMotorCodemode,
     enrutarChat,
     detectarNegativaYRelevo,
@@ -1934,6 +2254,7 @@ const CLAVES_ORGANOS_SALUD = new Set([
   "interlockFisico",
   "tiendaInToto",
   "darwinGodel",
+  "navegadorAgentico",
 ]);
 const ESTADOS_GLOBALES_SALUD = new Set(["sano", "pausa-seguridad", "atencion"]);
 const LEYES_SALUD_VALIDAS = new Set(["normal-law", "alternate-law", "direct-law"]);
@@ -1979,6 +2300,42 @@ export function verificarEstadoSaludGlobal(estado: unknown): { readonly valido: 
   }
   if (clavesOrg.length !== CLAVES_ORGANOS_SALUD.size) {
     return { valido: false, motivo: "faltan órganos obligatorios en estadoSaludGlobal" };
+  }
+
+  const navSalud = org.navegadorAgentico as unknown;
+  const CLAVES_NAV_SALUD = new Set([
+    "activos",
+    "peldanosSoportados",
+    "sesionCdpActiva",
+    "gruposPestanas",
+    "traspasosHumanos",
+    "accionesFdrNavegador",
+  ]);
+  if (
+    !navSalud ||
+    typeof navSalud !== "object" ||
+    Array.isArray(navSalud) ||
+    tieneClavePrototipoEstricto(navSalud)
+  ) {
+    return { valido: false, motivo: "órgano navegadorAgentico inválido en estadoSaludGlobal" };
+  }
+  const clavesNav = Object.getOwnPropertyNames(navSalud);
+  if (clavesNav.length !== CLAVES_NAV_SALUD.size || clavesNav.some((k) => !CLAVES_NAV_SALUD.has(k))) {
+    return { valido: false, motivo: "esquema de navegadorAgentico alterado en estadoSaludGlobal" };
+  }
+  const navObj = navSalud as EstadoSaludOrganismo["organos"]["navegadorAgentico"];
+  if (
+    typeof navObj.activos !== "boolean" ||
+    navObj.peldanosSoportados !== 4 ||
+    typeof navObj.sesionCdpActiva !== "boolean" ||
+    !Number.isInteger(navObj.gruposPestanas) ||
+    navObj.gruposPestanas < 0 ||
+    !Number.isInteger(navObj.traspasosHumanos) ||
+    navObj.traspasosHumanos < 0 ||
+    !Number.isInteger(navObj.accionesFdrNavegador) ||
+    navObj.accionesFdrNavegador < 0
+  ) {
+    return { valido: false, motivo: "campos de navegadorAgentico con tipos/valores inválidos en estadoSaludGlobal" };
   }
 
   // Validar invariantes críticos y coherencia estricta de `estadoGlobal`

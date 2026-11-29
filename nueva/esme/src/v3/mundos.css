@@ -108,6 +108,11 @@
   text-rendering: optimizeLegibility;
 }
 
+svg[data-mundo],
+canvas[data-mundo] {
+  background-color: transparent;
+}
+
 [data-mundo] ::selection {
   background-color: var(--esme-seleccion-fondo);
   color: var(--esme-seleccion-tinta);

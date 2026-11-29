@@ -1,0 +1,990 @@
+import {
+  ArrowRight,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Code2,
+  Command as CommandIcon,
+  Download,
+  Eye,
+  Folder,
+  GitCompare,
+  Globe,
+  Hand,
+  Lock,
+  Mic,
+  MicOff,
+  Plus,
+  ShieldCheck,
+  Swords,
+  Terminal,
+  Trophy,
+  X,
+} from "lucide-react";
+import type React from "react";
+import { useMemo, useState } from "react";
+import { Diff, Hunk, parseDiff } from "react-diff-view";
+import "react-diff-view/style/index.css";
+import { Group, Panel, Separator } from "react-resizable-panels";
+import type { MundoVisual } from "../AtmosferaDither";
+import { CifraViva } from "../CifraViva";
+import {
+  CODIGO_ARTEFACTO_INICIAL,
+  DIFF_EJEMPLO_VERIFICADO,
+  HTML_ARTEFACTO_INICIAL,
+  type ArtefactoVivoV3,
+  type ClienteVivoV3,
+  type RefNavegadorV3,
+  type RespuestaArenaV3,
+} from "../cliente-vivo";
+import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
+import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
+import type { LeyVueloVista, PaletaMundoEstudio } from "../paleta-estudio";
+
+export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador";
+
+export interface MensajeEstudioV3 {
+  readonly id: string;
+  readonly rol: "usuario" | "asistente";
+  readonly texto: string;
+  readonly casa?: CasaIA;
+  readonly modelo?: string;
+  readonly veredicto?: string;
+  readonly reciboSha256?: string;
+  readonly enlacePanel?: { readonly modo: Exclude<ModoPanelDerechoChat, null>; readonly etiqueta: string };
+  readonly relevo?: {
+    readonly casaOriginal: CasaIA;
+    readonly modeloOriginal: string;
+    readonly motivo: string;
+    readonly resueltoCon?: string;
+    readonly alternativas: readonly {
+      readonly casa: CasaIA;
+      readonly modelo: string;
+      readonly etiqueta: string;
+      readonly wilsonPct: number;
+    }[];
+  };
+}
+
+export interface OpcionModeloV3 {
+  readonly id: string;
+  readonly casa: CasaIA;
+  readonly etiqueta: string;
+  readonly wilsonPct: number;
+}
+
+export interface PropsVistaEstudioChat {
+  readonly mundo: MundoVisual;
+  readonly pal: PaletaMundoEstudio;
+  readonly estadoOrbe: EstadoOrbe;
+  readonly proyectoActivo: string;
+  readonly leyVuelo: LeyVueloVista;
+  readonly infoLey: { readonly activas: number; readonly etiqueta: string; readonly corta: string };
+  readonly mensajes: readonly MensajeEstudioV3[];
+  readonly borrador: string;
+  readonly onBorradorChange: (v: string) => void;
+  readonly onEnviar: (textoOpcional?: string) => void;
+  readonly modelos: readonly OpcionModeloV3[];
+  readonly modeloActual: OpcionModeloV3;
+  readonly onSeleccionarModelo: (id: string) => void;
+  readonly onRotarLey: () => void;
+  readonly vozActiva: boolean;
+  readonly onToggleVoz: () => void;
+  readonly onAbrirPaleta: () => void;
+  readonly onRelevo: (mensajeId: string, alt: { casa: CasaIA; modelo: string; etiqueta: string }) => void;
+  readonly panelDerecho: ModoPanelDerechoChat;
+  readonly onCambiarPanelDerecho: (modo: ModoPanelDerechoChat) => void;
+  readonly artefacto: ArtefactoVivoV3;
+  readonly onArtefactoInstalado: (titulo: string) => void;
+  readonly refsNav: readonly RefNavegadorV3[];
+  readonly avisoNav: string | null;
+  readonly controlHumanoNav: boolean;
+  readonly onToggleControlHumanoNav: () => void;
+  readonly onEjecutarRefNav: (ref: RefNavegadorV3) => void;
+  readonly onAbrirNavegadorCompleto: () => void;
+  readonly cliente: ClienteVivoV3;
+  readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+}
+
+const CASAS_DUELO = CASAS_IA.filter((c): c is Exclude<CasaIA, "esme"> => c !== "esme");
+
+export const META_CSP_LIENZO_ESTRICTA =
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';" />`;
+
+/**
+ * Envuelve el HTML de un artefacto con una política CSP estricta anti-red dentro de `srcDoc`
+ * y elimina cualquier etiqueta `<meta http-equiv="Content-Security-Policy">` o `<base>` previa.
+ */
+export function envolverHtmlSandboxSeguro(htmlCrudo: string): string {
+  const sinCspOBase = htmlCrudo
+    .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "")
+    .replace(/<base\b[^>]*>/gi, "");
+  if (/<head\b[^>]*>/i.test(sinCspOBase)) {
+    return sinCspOBase.replace(/<head\b[^>]*>/i, (m) => `${m}\n${META_CSP_LIENZO_ESTRICTA}`);
+  }
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8" />${META_CSP_LIENZO_ESTRICTA}</head><body>${sinCspOBase}</body></html>`;
+}
+
+export function VistaEstudioChat({
+  mundo,
+  pal,
+  estadoOrbe,
+  proyectoActivo,
+  leyVuelo,
+  infoLey,
+  mensajes,
+  borrador,
+  onBorradorChange,
+  onEnviar,
+  modelos,
+  modeloActual,
+  onSeleccionarModelo,
+  onRotarLey,
+  vozActiva,
+  onToggleVoz,
+  onAbrirPaleta,
+  onRelevo,
+  panelDerecho,
+  onCambiarPanelDerecho,
+  artefacto,
+  onArtefactoInstalado,
+  refsNav,
+  avisoNav,
+  controlHumanoNav,
+  onToggleControlHumanoNav,
+  onEjecutarRefNav,
+  onAbrirNavegadorCompleto,
+  cliente,
+  textareaRef,
+}: PropsVistaEstudioChat): React.JSX.Element {
+  const [menuModelosAbierto, setMenuModelosAbierto] = useState(false);
+  const [tabLienzo, setTabLienzo] = useState<"preview" | "codigo" | "diff">("preview");
+  const [instalandoApp, setInstalandoApp] = useState(false);
+  const [appInstaladaTexto, setAppInstaladaTexto] = useState<string | null>(null);
+
+  // Estado Arena Multi-Casa en Vivo
+  const [casaA, setCasaA] = useState<CasaIA>("anthropic");
+  const [casaB, setCasaB] = useState<CasaIA>("google");
+  const [promptArena, setPromptArena] = useState("Diseña un parser JSON seguro con 0 autoridad ambiental");
+  const [duelo, setDuelo] = useState<RespuestaArenaV3 | null>(null);
+  const [ganadoraVotada, setGanadoraVotada] = useState<CasaIA | null>(null);
+  const [wilsonRanking, setWilsonRanking] = useState<Readonly<Record<string, number>>>({
+    anthropic: 95.1,
+    google: 96.2,
+    openai: 94.0,
+    deepseek: 93.4,
+    qwen: 91.5,
+    xai: 90.2,
+  });
+  const [animarCifras, setAnimarCifras] = useState(false);
+
+  const archivosDiff = useMemo(() => {
+    try {
+      return parseDiff(artefacto.diff ?? DIFF_EJEMPLO_VERIFICADO);
+    } catch {
+      return [];
+    }
+  }, [artefacto.diff]);
+
+  const conversacionActiva = mensajes.length > 0;
+  const mostrarSplit = conversacionActiva || panelDerecho !== null;
+
+  const lanzarDuelo = async () => {
+    const limpio = promptArena.trim();
+    if (!limpio) return;
+    setAnimarCifras(true);
+    setGanadoraVotada(null);
+    try {
+      const res = await cliente.lanzarArena({ mensaje: limpio, casas: [casaA, casaB] });
+      if (res.ok) setDuelo(res);
+    } catch {
+      // Mantiene estado previo intacto
+    }
+  };
+
+  const votarGanadora = async (casa: CasaIA) => {
+    if (!duelo) return;
+    setAnimarCifras(true);
+    try {
+      const res = await cliente.votarArena({ dueloId: duelo.dueloId, ganadora: casa });
+      if (res.ok) {
+        setGanadoraVotada(casa);
+        setWilsonRanking(res.ranking);
+      }
+    } catch {
+      // No altera ranking si falla
+    }
+  };
+
+  const instalarComoApp = async () => {
+    setInstalandoApp(true);
+    try {
+      const res = await cliente.instalarArtefacto({
+        id: artefacto.id,
+        titulo: artefacto.titulo,
+        html: artefacto.html ?? HTML_ARTEFACTO_INICIAL,
+        codigo: artefacto.codigo ?? CODIGO_ARTEFACTO_INICIAL,
+        dominio: artefacto.dominio ?? "interfaz-local",
+      });
+      if (res.ok) {
+        setAppInstaladaTexto(`Instalada como App en Esme: ${res.appInstalada.titulo}`);
+        onArtefactoInstalado(res.appInstalada.titulo);
+      } else {
+        setAppInstaladaTexto(`No se pudo instalar: ${res.appInstalada.titulo}`);
+      }
+    } finally {
+      setInstalandoApp(false);
+    }
+  };
+
+  const composer = (
+    <div
+      data-testid="barra-composer"
+      className="relative w-full rounded-[22px] border transition-colors"
+      style={{
+        backgroundColor: pal.fondoComposer,
+        borderColor: pal.lineaFuerte,
+        boxShadow: pal.sombraComposer,
+      }}
+    >
+      <div className="px-4 pt-3.5 pb-2">
+        <textarea
+          ref={textareaRef}
+          rows={conversacionActiva ? 2 : 3}
+          value={borrador}
+          onChange={(e) => onBorradorChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              setMenuModelosAbierto(false);
+              onEnviar();
+            }
+          }}
+          aria-label="Escribe una instrucción para Esme"
+          placeholder="Describe una tarea o pregunta lo que sea..."
+          className="w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:opacity-60"
+          style={{ color: pal.tinta }}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onCambiarPanelDerecho("lienzo")}
+            aria-label="Abrir Lienzo Vivo"
+            title="Abrir Lienzo Vivo"
+            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors"
+            style={{ color: pal.tintaSecundaria }}
+          >
+            <Plus className="size-4" strokeWidth={1.75} />
+          </button>
+
+          <button
+            type="button"
+            onClick={onRotarLey}
+            data-testid="boton-ley-vuelo"
+            title="Cambiar nivel de autonomía (Ley de Vuelo)"
+            className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition-colors"
+            style={{ color: pal.tintaSecundaria }}
+          >
+            <span className="inline-flex items-end gap-[2.5px]" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <span
+                  key={i}
+                  className="w-[3px] rounded-full"
+                  style={{
+                    height: i === 0 ? 7 : i === 1 ? 10 : 13,
+                    backgroundColor: i < infoLey.activas ? pal.ledActivo : pal.ledInactivo,
+                  }}
+                />
+              ))}
+            </span>
+            <span>{infoLey.etiqueta}</span>
+          </button>
+        </div>
+
+        <div className="relative flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMenuModelosAbierto((v) => !v)}
+            data-testid="selector-modelo"
+            aria-expanded={menuModelosAbierto}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+            style={{ color: pal.tintaSecundaria }}
+          >
+            <IconoCasa casa={modeloActual.casa} tamano={14} />
+            <span className="max-w-[125px] truncate">{modeloActual.etiqueta}</span>
+            <ChevronDown className="size-3.5 opacity-70" strokeWidth={1.75} />
+          </button>
+
+          {menuModelosAbierto && (
+            <div
+              role="menu"
+              data-testid="menu-modelos"
+              className="absolute right-10 bottom-11 z-40 w-56 rounded-xl border p-1.5 shadow-xl"
+              style={{ backgroundColor: pal.fondoMenu, borderColor: pal.lineaFuerte }}
+            >
+              {modelos.map((m) => {
+                const sel = m.id === modeloActual.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onSeleccionarModelo(m.id);
+                      setMenuModelosAbierto(false);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors"
+                    style={{
+                      backgroundColor: sel ? pal.fondoActivo : "transparent",
+                      color: sel ? pal.tinta : pal.tintaSecundaria,
+                    }}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <IconoCasa casa={m.casa} tamano={15} />
+                      <span className="truncate">{m.etiqueta}</span>
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                      {m.wilsonPct}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleVoz}
+            aria-label={vozActiva ? "Detener entrada de voz" : "Dictar por voz"}
+            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors"
+            style={{
+              backgroundColor: vozActiva ? pal.acentoSuave : "transparent",
+              color: vozActiva ? pal.acentoTexto : pal.tintaSecundaria,
+            }}
+          >
+            {vozActiva ? <MicOff className="size-4" strokeWidth={1.75} /> : <Mic className="size-4" strokeWidth={1.75} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMenuModelosAbierto(false);
+              onEnviar();
+            }}
+            data-testid="enviar-mensaje"
+            aria-label="Enviar mensaje"
+            className="inline-flex size-8 items-center justify-center rounded-lg transition-opacity"
+            style={{
+              backgroundColor: borrador.trim() ? pal.acento : pal.fondoActivo,
+              color: borrador.trim() ? pal.tintaSobreAcento : pal.tintaSecundaria,
+            }}
+          >
+            <ArrowUp className="size-4" strokeWidth={2} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Portada icónica de reposo: una sola idea fuerte sobre AtmosferaDither
+  if (!mostrarSplit) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 pt-6 pb-10">
+        <div className="flex w-full max-w-[660px] flex-col items-center">
+          <div className="mb-5">
+            <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={48} />
+          </div>
+
+          <h1
+            className="esme-titular mb-7 text-center text-[30px] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[38px]"
+            style={{
+              color: pal.tintaPortada,
+              textShadow: mundo === "atardecer" ? "0 2px 24px rgba(10, 7, 5, 0.72)" : "none",
+            }}
+          >
+            ¿En qué trabajamos hoy?
+          </h1>
+
+          {composer}
+
+          <div
+            className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[12.5px]"
+            style={{ color: pal.tintaSecundaria }}
+          >
+            <span
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
+              style={{ backgroundColor: pal.fondoPildoraPortada }}
+            >
+              <Terminal className="size-3.5" strokeWidth={1.65} />
+              <span>Local</span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
+              style={{ backgroundColor: pal.fondoPildoraPortada }}
+            >
+              <Folder className="size-3.5" strokeWidth={1.65} />
+              <span>{proyectoActivo}</span>
+            </span>
+            <button
+              type="button"
+              data-testid="abrir-lienzo-portada"
+              onClick={() => onCambiarPanelDerecho("lienzo")}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
+              style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
+            >
+              <Code2 className="size-3.5" strokeWidth={1.65} />
+              <span>Lienzo Vivo</span>
+            </button>
+            <button
+              type="button"
+              data-testid="abrir-arena-portada"
+              onClick={() => onCambiarPanelDerecho("arena")}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
+              style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
+            >
+              <Swords className="size-3.5" strokeWidth={1.65} />
+              <span>Arena Multi-Casa</span>
+            </button>
+            <button
+              type="button"
+              onClick={onAbrirPaleta}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[11.5px] transition-colors"
+              style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tintaSecundaria }}
+            >
+              <CommandIcon className="size-3" strokeWidth={1.75} />
+              <span>K</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const columnaChat = (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
+        <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-6">
+          {mensajes.length === 0 ? (
+            <div className="py-6">
+              <p className="text-[15px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                Hilo limpio sobre <strong style={{ color: pal.tinta }}>{proyectoActivo}</strong>. Escribe abajo o interactúa directamente en el panel lateral redimensionable.
+              </p>
+            </div>
+          ) : (
+            mensajes.map((m) => (
+              <article key={m.id} className="space-y-2.5">
+                {m.rol === "usuario" ? (
+                  <div className="flex justify-end">
+                    <p
+                      className="max-w-[85%] rounded-2xl border px-4 py-2.5 text-[14.5px] leading-relaxed"
+                      style={{
+                        backgroundColor: pal.fondoComposer,
+                        borderColor: pal.linea,
+                        color: pal.tinta,
+                      }}
+                    >
+                      {m.texto}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                      <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: pal.tinta }}>
+                        <IconoCasa casa={m.casa ?? "esme"} tamano={15} />
+                        <span>{m.modelo ?? "Esme"}</span>
+                      </span>
+                      {m.veredicto && (
+                        <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: pal.tintaSuave }}>
+                          <ShieldCheck className="size-3.5" strokeWidth={1.65} />
+                          <span>{m.veredicto}</span>
+                        </span>
+                      )}
+                      {m.reciboSha256 && (
+                        <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                          {m.reciboSha256.slice(0, 12)}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[15px] leading-[1.68]" style={{ color: pal.tinta }}>
+                      {m.texto}
+                    </p>
+
+                    {m.enlacePanel && (
+                      <button
+                        type="button"
+                        onClick={() => onCambiarPanelDerecho(m.enlacePanel!.modo)}
+                        className="inline-flex items-center gap-1.5 text-[13px] font-medium transition-opacity hover:opacity-80"
+                        style={{ color: pal.acentoTexto }}
+                      >
+                        <span>{m.enlacePanel.etiqueta}</span>
+                        <ArrowRight className="size-3.5" strokeWidth={1.75} />
+                      </button>
+                    )}
+
+                    {m.relevo && (
+                      <div
+                        data-testid="bloque-relevo-multicasa"
+                        className="border-t pt-3"
+                        style={{ borderColor: pal.linea }}
+                      >
+                        <p className="mb-2 text-[12.5px]" style={{ color: pal.tintaSuave }}>
+                          Relevo multi-casa en 1 clic · {m.relevo.motivo}
+                        </p>
+                        {m.relevo.resueltoCon ? (
+                          <p className="inline-flex items-center gap-1.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+                            <Check className="size-3.5" strokeWidth={2} />
+                            <span>Continuado con {m.relevo.resueltoCon}</span>
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            {m.relevo.alternativas.map((alt) => (
+                              <button
+                                key={alt.modelo}
+                                type="button"
+                                data-testid={`relevo-${alt.casa}`}
+                                onClick={() => onRelevo(m.id, alt)}
+                                className="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors"
+                                style={{
+                                  backgroundColor: pal.fondoComposer,
+                                  borderColor: pal.lineaFuerte,
+                                  color: pal.tinta,
+                                }}
+                              >
+                                <IconoCasa casa={alt.casa} tamano={14} />
+                                <span>{alt.etiqueta}</span>
+                                <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                                  {alt.wilsonPct}%
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))
+          )}
+        </div>
+      </div>
+
+      <div className="shrink-0 px-5 pt-2 pb-4 sm:px-8">
+        <div className="mx-auto w-full max-w-[68ch]">{composer}</div>
+      </div>
+    </div>
+  );
+
+  const panelLateral = panelDerecho !== null && (
+    <aside
+      data-testid={
+        panelDerecho === "navegador"
+          ? "panel-navegador"
+          : panelDerecho === "lienzo"
+            ? "panel-lienzo"
+            : "panel-arena"
+      }
+      className="flex h-full min-h-0 flex-col border-l"
+      style={{ backgroundColor: pal.fondoPanel, borderColor: pal.linea }}
+    >
+      {/* Cabecera del panel derecho con selector de 3 modos: Lienzo Vivo | Arena | Navegador @eN */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2.5"
+        style={{ borderColor: pal.linea }}
+      >
+        <div className="flex items-center gap-1" role="tablist" aria-label="Modo de panel lateral">
+          {[
+            { id: "lienzo" as const, label: "Lienzo", icono: Code2 },
+            { id: "arena" as const, label: "Arena", icono: Swords },
+            { id: "navegador" as const, label: "Navegador @eN", icono: Globe },
+          ].map((tab) => {
+            const Icono = tab.icono;
+            const activo = panelDerecho === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activo}
+                data-testid={`tab-split-${tab.id}`}
+                onClick={() => onCambiarPanelDerecho(tab.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+                style={{
+                  backgroundColor: activo ? pal.fondoActivo : "transparent",
+                  color: activo ? pal.tinta : pal.tintaSecundaria,
+                }}
+              >
+                <Icono className="size-3.5" strokeWidth={1.7} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => onCambiarPanelDerecho(null)}
+          aria-label="Cerrar panel lateral"
+          className="rounded-md p-1.5 transition-opacity hover:opacity-100"
+          style={{ color: pal.tintaSuave }}
+        >
+          <X className="size-4" strokeWidth={1.75} />
+        </button>
+      </div>
+
+      {/* (a) LIENZO VIVO: Vista previa sandboxed, Código y Diff verificado (react-diff-view) + Instalar App */}
+      {panelDerecho === "lienzo" && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: pal.linea }}>
+            <div>
+              <h2 className="text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
+                {artefacto.titulo}
+              </h2>
+              <p className="text-[12px]" style={{ color: pal.tintaSuave }}>
+                {artefacto.veredictoDominio}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="instalar-app-esme"
+              disabled={instalandoApp}
+              onClick={() => void instalarComoApp()}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium"
+              style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+            >
+              <Download className="size-3.5" strokeWidth={1.8} />
+              <span>{instalandoApp ? "Instalando..." : "Instalar como App en Esme"}</span>
+            </button>
+          </div>
+
+          {appInstaladaTexto && (
+            <p className="mt-2.5 text-[12.5px]" style={{ color: pal.exito }}>
+              {appInstaladaTexto}
+            </p>
+          )}
+
+          <div className="mt-3 flex items-center gap-1 border-b pb-2.5" style={{ borderColor: pal.linea }}>
+            {[
+              { id: "preview" as const, label: "Vista previa", icono: Eye },
+              { id: "codigo" as const, label: "Código", icono: Code2 },
+              { id: "diff" as const, label: "Diff verificado", icono: GitCompare },
+            ].map((t) => {
+              const Icono = t.icono;
+              const act = tabLienzo === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-testid={`lienzo-tab-${t.id}`}
+                  onClick={() => setTabLienzo(t.id)}
+                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium"
+                  style={{
+                    backgroundColor: act ? pal.fondoActivo : "transparent",
+                    color: act ? pal.tinta : pal.tintaSecundaria,
+                  }}
+                >
+                  <Icono className="size-3.5" strokeWidth={1.65} />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3 min-h-0 flex-1">
+            {tabLienzo === "preview" && (
+              <div className="space-y-2">
+                <p className="text-[12px]" style={{ color: pal.tintaSuave }}>
+                  Aislado con <code className="font-mono">sandbox=&quot;allow-scripts&quot;</code> (sin{" "}
+                  <code className="font-mono">allow-same-origin</code> ni red externa).
+                </p>
+                <iframe
+                  data-testid="lienzo-iframe"
+                  title="Vista previa del artefacto de Esme"
+                  sandbox="allow-scripts"
+                  referrerPolicy="no-referrer"
+                  srcDoc={envolverHtmlSandboxSeguro(artefacto.html ?? HTML_ARTEFACTO_INICIAL)}
+                  className="h-[340px] w-full rounded-lg border"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: "#141210" }}
+                />
+              </div>
+            )}
+
+            {tabLienzo === "codigo" && (
+              <pre
+                data-testid="lienzo-codigo"
+                className="overflow-x-auto border-t pt-3 font-mono text-[12px] leading-relaxed"
+                style={{ borderColor: pal.linea, color: pal.tinta }}
+              >
+                {artefacto.codigo ?? CODIGO_ARTEFACTO_INICIAL}
+              </pre>
+            )}
+
+            {tabLienzo === "diff" && (
+              <div data-testid="lienzo-diff" className="overflow-x-auto text-[12px]">
+                {archivosDiff.map((file) => (
+                  <div key={`${file.oldRevision}-${file.newRevision}`} className="mb-3">
+                    <p className="mb-1.5 font-mono text-[11.5px]" style={{ color: pal.tintaSecundaria }}>
+                      {file.newPath}
+                    </p>
+                    <Diff viewType="unified" diffType={file.type} hunks={file.hunks}>
+                      {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
+                    </Diff>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* (b) ARENA MULTI-CASA EN VIVO: 2 casas con SVGs reales + NumberFlow + Elegir ganadora (Wilson 95 %) */}
+      {panelDerecho === "arena" && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
+          <div className="space-y-3 border-b pb-4" style={{ borderColor: pal.linea }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
+                <IconoCasa casa={casaA} tamano={15} />
+                <select
+                  aria-label="Primera casa del duelo"
+                  value={casaA}
+                  onChange={(e) => setCasaA(e.target.value as CasaIA)}
+                  className="rounded-md border bg-transparent px-2 py-1 text-[12.5px]"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                >
+                  {CASAS_DUELO.map((c) => (
+                    <option key={c} value={c} style={{ backgroundColor: pal.fondoMenu, color: pal.tinta }}>
+                      {ETIQUETA_CASA[c]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <span className="text-[12px]" style={{ color: pal.tintaSuave }}>
+                frente a
+              </span>
+
+              <label className="flex items-center gap-1.5 text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
+                <IconoCasa casa={casaB} tamano={15} />
+                <select
+                  aria-label="Segunda casa del duelo"
+                  value={casaB}
+                  onChange={(e) => setCasaB(e.target.value as CasaIA)}
+                  className="rounded-md border bg-transparent px-2 py-1 text-[12.5px]"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                >
+                  {CASAS_DUELO.map((c) => (
+                    <option key={c} value={c} style={{ backgroundColor: pal.fondoMenu, color: pal.tinta }}>
+                      {ETIQUETA_CASA[c]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                aria-label="Reto para la Arena Multi-Casa"
+                value={promptArena}
+                onChange={(e) => setPromptArena(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-1.5 text-[13px] outline-none"
+                style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+              />
+              <button
+                type="button"
+                data-testid="lanzar-arena"
+                onClick={() => void lanzarDuelo()}
+                className="shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium"
+                style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+              >
+                Enfrentar
+              </button>
+            </div>
+          </div>
+
+          {duelo ? (
+            <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {duelo.entradas.map((ent) => {
+                const elegida = ganadoraVotada === ent.casa;
+                const wilsonVivo = wilsonRanking[ent.casa] ?? ent.puntuacionWilson;
+                return (
+                  <div
+                    key={ent.casa}
+                    data-testid={`arena-entrada-${ent.casa}`}
+                    className="space-y-2.5 border-t pt-3"
+                    style={{ borderColor: elegida ? pal.acento : pal.lineaFuerte }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: pal.tinta }}>
+                        <IconoCasa casa={ent.casa} tamano={16} />
+                        <span>{ent.modelo}</span>
+                      </span>
+                      <span className="font-mono text-[12px] tabular-nums" style={{ color: pal.exito }}>
+                        Wilson <CifraViva value={wilsonVivo} animated={animarCifras} suffix="%" />
+                      </span>
+                    </div>
+
+                    <p className="text-[13px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                      {ent.respuesta}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11.5px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                      <span>
+                        <CifraViva value={ent.latenciaMs} animated={animarCifras} suffix=" ms" />
+                      </span>
+                      <span>
+                        <CifraViva value={ent.tokens} animated={animarCifras} suffix=" tok" />
+                      </span>
+                      <span>{ent.veredicto}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid={`votar-${ent.casa}`}
+                      onClick={() => void votarGanadora(ent.casa)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium"
+                      style={{
+                        backgroundColor: elegida ? pal.acentoSuave : "transparent",
+                        borderColor: elegida ? pal.acento : pal.lineaFuerte,
+                        color: elegida ? pal.acentoTexto : pal.tinta,
+                      }}
+                    >
+                      <Trophy className="size-3.5" strokeWidth={1.7} />
+                      <span>{elegida ? "Ganadora registrada (Wilson 95 %)" : "Elegir ganadora"}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mt-5 space-y-2">
+              <p className="text-[13px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                Enfrenta 2 casas de IA lado a lado sobre la misma tarea verificada. Tu voto actualiza el{" "}
+                <strong style={{ color: pal.tinta }}>Libro Empírico de Modelos (Wilson 95 %)</strong>.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* (c) NAVEGADOR IA MINI-SPLIT: vista rápida de @e1..@e5 sin salir del hilo */}
+      {panelDerecho === "navegador" && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
+          <div className="space-y-1.5 border-b pb-3.5 text-[13px]" style={{ borderColor: pal.linea }}>
+            <div className="flex items-center justify-between gap-2">
+              <span style={{ color: pal.tintaSuave }}>Origen aislado</span>
+              <span className="font-mono text-[12px]" style={{ color: pal.tinta }}>
+                github.com/esme/nucleo
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span style={{ color: pal.tintaSuave }}>Motor activo</span>
+              <span className="font-mono text-[12px]" style={{ color: pal.tinta }}>
+                WebMCP · Árbol @eN
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span style={{ color: pal.tintaSuave }}>Compresión de contexto</span>
+              <span className="font-mono text-[12px] tabular-nums" style={{ color: pal.acentoTexto }}>
+                94% ahorrado
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[12.5px] font-medium" style={{ color: pal.tintaSecundaria }}>
+                Referencias activas del documento
+              </p>
+              <button
+                type="button"
+                onClick={onAbrirNavegadorCompleto}
+                className="text-[12px] font-medium"
+                style={{ color: pal.acentoTexto }}
+              >
+                Vista completa →
+              </button>
+            </div>
+
+            <div>
+              {refsNav.map((item) => (
+                <button
+                  key={item.ref}
+                  type="button"
+                  data-testid={`ref-${item.ref.slice(1)}`}
+                  onClick={() => onEjecutarRefNav(item)}
+                  className="flex w-full items-center justify-between gap-2.5 border-b py-2.5 text-left transition-opacity last:border-b-0 hover:opacity-85"
+                  style={{ borderColor: pal.linea }}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="font-mono text-[12px] font-medium tabular-nums" style={{ color: pal.acentoTexto }}>
+                      {item.ref}
+                    </span>
+                    <span className="truncate text-[13px]" style={{ color: pal.tinta }}>
+                      {item.nombre}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px]" style={{ color: pal.tintaSuave }}>
+                    {item.destructiva && <Lock className="size-3" strokeWidth={1.75} style={{ color: pal.acentoTexto }} />}
+                    {item.ejecutada ? (
+                      <Check className="size-3.5" strokeWidth={2} style={{ color: pal.exito }} />
+                    ) : (
+                      <span>{item.rol}</span>
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {avisoNav && (
+            <p className="mt-3 border-t pt-3 text-[12.5px]" style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}>
+              {avisoNav}
+            </p>
+          )}
+
+          <button
+            type="button"
+            data-testid="boton-control-humano"
+            onClick={onToggleControlHumanoNav}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors"
+            style={{
+              backgroundColor: controlHumanoNav ? pal.acentoSuave : pal.fondoComposer,
+              borderColor: controlHumanoNav ? pal.acento : pal.lineaFuerte,
+              color: controlHumanoNav ? pal.acentoTexto : pal.tinta,
+            }}
+          >
+            <Hand className="size-4" strokeWidth={1.75} />
+            <span>{controlHumanoNav ? "Control humano activo (2FA listo)" : "Traspasar a control humano"}</span>
+          </button>
+        </div>
+      )}
+    </aside>
+  );
+
+  // Cuando hay panel lateral abierto: Split-Pane real redimensionable (`react-resizable-panels`) en escritorio
+  if (panelDerecho !== null) {
+    return (
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <Group orientation="horizontal" id="esme-split-estudio" className="flex h-full w-full">
+          <Panel id="esme-split-chat" defaultSize="54%" minSize="34%">
+            {columnaChat}
+          </Panel>
+          <Separator
+            data-testid="separador-split-pane"
+            className="w-[3px] shrink-0 cursor-col-resize transition-colors"
+            style={{ backgroundColor: pal.linea }}
+          />
+          <Panel id="esme-split-derecho" defaultSize="46%" minSize="30%">
+            {panelLateral}
+          </Panel>
+        </Group>
+      </div>
+    );
+  }
+
+  return <div className="min-h-0 flex-1 overflow-hidden">{columnaChat}</div>;
+}

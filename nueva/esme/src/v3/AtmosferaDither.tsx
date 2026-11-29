@@ -81,7 +81,224 @@ export interface PropsAtmosferaDither {
   readonly mundo: MundoVisual;
   readonly trabajando: boolean;
   readonly atenuada?: boolean;
+  readonly preferirWebGL?: boolean;
   readonly className?: string;
+}
+
+const VERTEX_SHADER_GL2 = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+
+const FRAGMENT_SHADER_ATARDECER_GL2 = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 outColor;
+uniform vec2 u_res;
+uniform float u_fase;
+
+float bayer8(ivec2 p) {
+  int x = p.x & 7;
+  int y = p.y & 7;
+  int m = 0;
+  int xc = x ^ y;
+  m = (m << 1) | ((y >> 2) & 1);
+  m = (m << 1) | ((xc >> 2) & 1);
+  m = (m << 1) | ((y >> 1) & 1);
+  m = (m << 1) | ((xc >> 1) & 1);
+  m = (m << 1) | (y & 1);
+  m = (m << 1) | (xc & 1);
+  return (float(m) + 0.5) / 64.0 - 0.5;
+}
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float ruido(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  float norm = 0.0;
+  for (int i = 0; i < 4; i++) {
+    v += a * ruido(p);
+    norm += a;
+    p *= 2.03;
+    a *= 0.5;
+  }
+  return v / norm;
+}
+
+vec3 paleta(int idx) {
+  if (idx <= 0) return vec3(14.0, 11.0, 10.0) / 255.0;
+  if (idx == 1) return vec3(26.0, 20.0, 17.0) / 255.0;
+  if (idx == 2) return vec3(44.0, 36.0, 33.0) / 255.0;
+  if (idx == 3) return vec3(69.0, 57.0, 52.0) / 255.0;
+  if (idx == 4) return vec3(110.0, 44.0, 21.0) / 255.0;
+  if (idx == 5) return vec3(158.0, 59.0, 21.0) / 255.0;
+  if (idx == 6) return vec3(202.0, 88.0, 28.0) / 255.0;
+  if (idx == 7) return vec3(232.0, 140.0, 54.0) / 255.0;
+  return vec3(246.0, 198.0, 128.0) / 255.0;
+}
+
+void main() {
+  vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+  float aspecto = u_res.x / max(1.0, u_res.y);
+  bool esVertical = aspecto < 0.85;
+  vec2 sol = esVertical ? vec2(0.86, 0.08) : vec2(0.85, 0.13);
+  float distSol = length(vec2((uv.x - sol.x) * clamp(aspecto, 0.72, 1.5), uv.y - sol.y));
+
+  float cresta = 0.555 + 0.036 * sin(uv.x * 5.0 + 0.7) + 0.018 * sin(uv.x * 10.6 - 0.5) + (fbm(vec2(uv.x * 6.4, 2.3)) - 0.5) * 0.055;
+  float ladIzq = uv.x < 0.36 ? pow(1.0 - uv.x / 0.36, 1.75) * 0.23 : 0.0;
+  float ladDer = uv.x > 0.84 ? pow((uv.x - 0.84) / 0.16, 1.65) * 0.21 : 0.0;
+  float horizonte = cresta - ladIzq - ladDer;
+
+  float tono = 0.0;
+  if (uv.y < horizonte) {
+    float gradSol = clamp(1.02 - distSol * 1.18, 0.0, 1.0);
+    float banda = clamp(1.0 - abs(uv.y - 0.34) * 2.25, 0.0, 1.0) * (0.42 + 0.58 * uv.x);
+    vec2 esc = esVertical ? vec2(2.4, 6.8) : vec2(3.9, 6.2);
+    float n1 = fbm(vec2(uv.x * esc.x + u_fase * 0.14, uv.y * esc.y - u_fase * 0.025));
+    float dens = clamp((n1 - 0.34) * 2.2, 0.0, 1.0);
+    float base = 2.05 + gradSol * 3.45 + banda * 1.35;
+    float borde = clamp(sin(dens * 3.14159) * (0.45 + gradSol * 0.78), 0.0, 1.0);
+    float sombra = pow(dens, 1.35) * (2.45 + (1.0 - gradSol) * 1.45);
+    tono = base - sombra + borde * 1.38;
+    if (distSol < 0.17) tono += pow(1.0 - distSol / 0.17, 1.95) * 1.75;
+    tono = min(7.85, tono);
+  } else {
+    float prof = clamp((uv.y - horizonte) / max(0.15, 1.0 - horizonte), 0.0, 1.0);
+    float centroRio = 0.65 + 0.105 * sin(prof * 4.3 + 0.65) - prof * 0.085;
+    float anchoRio = (esVertical ? 0.105 : 0.068) + prof * (esVertical ? 0.20 : 0.165);
+    float distRio = abs(uv.x - centroRio) / anchoRio + (fbm(uv * vec2(8.5, 11.0)) - 0.5) * 0.36;
+    float factorAgua = clamp((1.0 - distRio) / 0.30, 0.0, 1.0) * clamp(prof / 0.08, 0.0, 1.0);
+    float relieve = fbm(uv * 15.0);
+    float tonoTierra = 0.22 + relieve * 1.28;
+    float onda = sin(uv.y * 78.0 + ruido(uv * vec2(11.0, 20.0)) * 5.0 + u_fase * 0.85) * 0.5 + 0.5;
+    float tonoAgua = min(7.5, 3.15 + clamp(1.0 - max(0.0, distRio) * 0.82, 0.0, 1.0) * 3.25 + onda * 0.78);
+    tono = mix(tonoTierra, tonoAgua, factorAgua);
+  }
+
+  float pesoX = esVertical ? 1.0 : exp(-pow((uv.x - 0.5) / 0.44, 2.0));
+  float bandaLectura = exp(-pow((uv.y - 0.46) / 0.165, 2.0)) * pesoX;
+  float vineteado = clamp((length(uv - vec2(0.54, 0.44)) - 0.54) * 1.55, 0.0, 1.0) * 1.35;
+  float tonoFinal = tono - bandaLectura * 1.65 - vineteado;
+  float techo = 8.0 - bandaLectura * 3.85;
+  if (tonoFinal > techo) tonoFinal = techo + (tonoFinal - techo) * 0.12;
+
+  float u = bayer8(ivec2(gl_FragCoord.xy));
+  int idx = int(clamp(floor(clamp(tonoFinal / 8.0, 0.0, 1.0) * 8.0 + u * 0.90 + 0.5), 0.0, 8.0));
+  outColor = vec4(paleta(idx), 1.0);
+}`;
+
+interface MotorWebGL2 {
+  readonly dibujar: (w: number, h: number, fase: number) => void;
+  readonly destruir: () => void;
+}
+
+function esEntornoHeadlessSinGpu(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /HeadlessChrome/i.test(navigator.userAgent ?? "");
+}
+
+function intentarCrearMotorWebGL2(canvas: HTMLCanvasElement): MotorWebGL2 | null {
+  if (esEntornoHeadlessSinGpu()) return null;
+  try {
+    const gl = canvas.getContext("webgl2", {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: true,
+      failIfMajorPerformanceCaveat: true,
+      powerPreference: "low-power",
+    });
+    if (!gl || typeof gl.createShader !== "function" || typeof gl.createProgram !== "function") {
+      return null;
+    }
+    const compilar = (tipo: number, codigo: string): WebGLShader | null => {
+      const sh = gl.createShader(tipo);
+      if (!sh) return null;
+      gl.shaderSource(sh, codigo);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
+      return sh;
+    };
+    const vs = compilar(gl.VERTEX_SHADER, VERTEX_SHADER_GL2);
+    const fs = compilar(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_ATARDECER_GL2);
+    if (!vs || !fs) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      return null;
+    }
+    const prog = gl.createProgram();
+    if (!prog) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return null;
+    }
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog);
+      return null;
+    }
+    const buf = gl.createBuffer();
+    if (!buf) {
+      gl.deleteProgram(prog);
+      return null;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const locPos = gl.getAttribLocation(prog, "a_pos");
+    const locRes = gl.getUniformLocation(prog, "u_res");
+    const locFase = gl.getUniformLocation(prog, "u_fase");
+
+    return {
+      dibujar(w: number, h: number, fase: number) {
+        const { cw, ch } = calcularDimensionesTrama(w, h);
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+        gl.viewport(0, 0, cw, ch);
+        gl.useProgram(prog);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.enableVertexAttribArray(locPos);
+        gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+        if (locRes) gl.uniform2f(locRes, cw, ch);
+        if (locFase) gl.uniform1f(locFase, fase);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      },
+      destruir() {
+        gl.deleteBuffer(buf);
+        gl.deleteProgram(prog);
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 
 // Matriz ordenada de Bayer 8×8 estándar (valores 0..63) para tramado pictórico de alta artesanía
@@ -413,6 +630,8 @@ function normalizarMundo(mundo: MundoVisual): MundoVisual {
 
 /**
  * Fondo atmosférico procedural de los 3 Mundos Mutables (0 red externa, 0 imágenes externas).
+ * Soporta WebGL2 opcional (shader fragment de horizonte cálido + Bayer 8×8) con fallback automático
+ * transparente a Canvas2D Bayer 8×8.
  * INVARIANTE DE REPOSO: cuando `trabajando === false` (o con `prefers-reduced-motion`), dibuja un único fotograma
  * nítido y jamás registra un bucle `requestAnimationFrame` (0 % CPU en reposo).
  */
@@ -420,6 +639,7 @@ export function AtmosferaDither({
   mundo,
   trabajando,
   atenuada = false,
+  preferirWebGL = false,
   className,
 }: PropsAtmosferaDither): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -428,13 +648,20 @@ export function AtmosferaDither({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    const motorGl =
+      preferirWebGL && mundoSeguro === "atardecer" ? intentarCrearMotorWebGL2(canvas) : null;
+
     let ctx: CanvasRenderingContext2D | null = null;
-    try {
-      ctx = canvas.getContext("2d");
-    } catch {
-      ctx = null;
+    if (!motorGl) {
+      try {
+        ctx = canvas.getContext("2d");
+      } catch {
+        ctx = null;
+      }
+      if (!ctx) return;
     }
-    if (!ctx) return;
+    canvas.dataset.motor = motorGl ? "webgl2" : "canvas2d";
 
     let fase = 0;
     let rafId = 0;
@@ -451,7 +678,9 @@ export function AtmosferaDither({
       const rect = canvas.getBoundingClientRect();
       const w = rect.width > 0 ? rect.width : 1200;
       const h = rect.height > 0 ? rect.height : 800;
-      if (mundoSeguro === "atardecer") {
+      if (motorGl) {
+        motorGl.dibujar(w, h, f);
+      } else if (mundoSeguro === "atardecer") {
         renderizarAtardecer(ctx!, w, h, f);
       } else if (mundoSeguro === "instrumento") {
         renderizarInstrumento(ctx!, w, h, f, mostrarActividad);
@@ -530,13 +759,14 @@ export function AtmosferaDither({
     return () => {
       cancelado = true;
       detenerBucle();
+      motorGl?.destruir();
       mql?.removeEventListener?.("change", onMotionChange);
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onVisibilityChange);
       }
       ro?.disconnect();
     };
-  }, [mundoSeguro, trabajando]);
+  }, [mundoSeguro, trabajando, preferirWebGL]);
 
   const opacidad = atenuada ? (mundoSeguro === "atardecer" ? 0.24 : 0.45) : 1;
   const clasePixel = mundoSeguro === "atardecer" ? "esme-atmosfera-pixelada" : "";
@@ -544,6 +774,7 @@ export function AtmosferaDither({
 
   return (
     <canvas
+      key={mundoSeguro}
       ref={canvasRef}
       aria-hidden="true"
       data-testid="atmosfera-dither"

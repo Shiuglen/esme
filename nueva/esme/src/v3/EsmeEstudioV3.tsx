@@ -3,73 +3,93 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import { Command } from "cmdk";
 import {
-  ArrowRight,
-  ArrowUp,
+  Activity,
   Bell,
+  Brain,
   Check,
-  ChevronDown,
+  Code2,
   Command as CommandIcon,
   FileCode2,
+  Flame,
   Folder,
   Globe,
   Hammer,
-  Hand,
   Lock,
   Menu,
   MessageSquare,
-  Mic,
-  MicOff,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Repeat2,
-  ShieldCheck,
   ShoppingBag,
-  Terminal,
+  Swords,
   X,
 } from "lucide-react";
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { MotionConfig } from "motion/react";
 import { Dialog } from "radix-ui";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { AtmosferaDither, type MundoVisual } from "./AtmosferaDither";
+import {
+  AVIONICA_DEMO_INICIAL,
+  CODIGO_ARTEFACTO_INICIAL,
+  crearClienteVivo,
+  DIFF_EJEMPLO_VERIFICADO,
+  ESTADO_INICIAL_DEMO,
+  GRAFO_MENTE_DEMO,
+  HTML_ARTEFACTO_INICIAL,
+  NECESITA_DEMO_INICIAL,
+  RUTINAS_DEMO_INICIAL,
+  TIENDA_DEMO_INICIAL,
+  type ArtefactoVivoV3,
+  type ArticuloTiendaVivoV3,
+  type ClienteVivoV3,
+  type EstadoAvionicaV3,
+  type EstadoVivoV3,
+  type GrafoMenteV3,
+  type ModoConexionV3,
+  type RefNavegadorV3,
+  type RutinaVivaV3,
+  type SolicitudNecesitaV3,
+} from "./cliente-vivo";
 import { IconoCasa, type CasaIA } from "./IconosCasa";
-import { OrbePresencia, type EstadoOrbe } from "./OrbePresencia";
+import type { EstadoOrbe } from "./OrbePresencia";
+import {
+  leyApiAVista,
+  leyVistaAApi,
+  PALETAS_ESTUDIO,
+  type LeyVueloVista,
+  type SuperficieV3,
+} from "./paleta-estudio";
+import { VistaAvionicaEquipo } from "./vistas/VistaAvionicaEquipo";
+import {
+  VistaEstudioChat,
+  type MensajeEstudioV3,
+  type ModoPanelDerechoChat,
+  type OpcionModeloV3,
+} from "./vistas/VistaEstudioChat";
+import { VistaForja, type CapacidadActivaForja } from "./vistas/VistaForja";
+import { VistaMenteViva } from "./vistas/VistaMenteViva";
+import { VistaNavegadorIA } from "./vistas/VistaNavegadorIA";
+import { VistaRutinasBandeja } from "./vistas/VistaRutinasBandeja";
+import { VistaTienda } from "./vistas/VistaTienda";
 import "../estilos.css";
 import "./mundos.css";
 
-export type LeyVueloVista = "normal" | "alterna" | "directa";
+export type { LeyVueloVista } from "./paleta-estudio";
+
 export type PanelContextualId =
   | null
   | "navegador"
   | "artefacto"
+  | "lienzo"
+  | "arena"
   | "necesita"
   | "tienda"
   | "forja"
   | "automatizaciones";
-
-interface MensajeEstudio {
-  readonly id: string;
-  readonly rol: "usuario" | "asistente";
-  readonly texto: string;
-  readonly casa?: CasaIA;
-  readonly modelo?: string;
-  readonly veredicto?: string;
-  readonly enlacePanel?: { readonly panel: Exclude<PanelContextualId, null>; readonly etiqueta: string };
-  readonly relevo?: {
-    readonly casaOriginal: CasaIA;
-    readonly modeloOriginal: string;
-    readonly motivo: string;
-    readonly resueltoCon?: string;
-    readonly alternativas: readonly {
-      readonly casa: CasaIA;
-      readonly modelo: string;
-      readonly etiqueta: string;
-      readonly wilsonPct: number;
-    }[];
-  };
-}
 
 interface SesionReciente {
   readonly id: string;
@@ -77,55 +97,7 @@ interface SesionReciente {
   readonly hace: string;
   readonly proyecto: string;
   readonly icono: "mensaje" | "navegador" | "codigo" | "forja";
-  readonly mensajes: readonly MensajeEstudio[];
-}
-
-interface RefNavegador {
-  readonly ref: string;
-  readonly etiqueta: string;
-  readonly tipo: string;
-  readonly irreversible?: boolean;
-  readonly ejecutado?: boolean;
-}
-
-interface DecisionPendiente {
-  readonly id: string;
-  readonly titulo: string;
-  readonly motivo: string;
-  readonly irreversible: boolean;
-  readonly estado: "pendiente" | "permitida" | "rechazada";
-}
-
-interface ArticuloTiendaV3 {
-  readonly id: string;
-  readonly nombre: string;
-  readonly detalle: string;
-  readonly wilsonPct: number;
-  readonly recibos: number;
-  readonly probadoEnMemoria: boolean;
-  readonly autorizado: boolean;
-}
-
-interface CapacidadForjadaV3 {
-  readonly id: string;
-  readonly nombre: string;
-  readonly contratoWit: string;
-  readonly pinCorto: string;
-}
-
-interface RutinaV3 {
-  readonly id: string;
-  readonly nombre: string;
-  readonly cron: string;
-  readonly resumen: string;
-  readonly activa: boolean;
-}
-
-interface OpcionModeloV3 {
-  readonly id: string;
-  readonly casa: CasaIA;
-  readonly etiqueta: string;
-  readonly wilsonPct: number;
+  readonly mensajes: readonly MensajeEstudioV3[];
 }
 
 const MODELOS_V3: readonly OpcionModeloV3[] = [
@@ -138,7 +110,7 @@ const MODELOS_V3: readonly OpcionModeloV3[] = [
   { id: "grok-4", casa: "xai", etiqueta: "Grok 4", wilsonPct: 90 },
 ];
 
-const SESION_DEMO_CONVERSACION: readonly MensajeEstudio[] = [
+const SESION_DEMO_CONVERSACION: readonly MensajeEstudioV3[] = [
   {
     id: "m-1",
     rol: "usuario",
@@ -152,7 +124,7 @@ const SESION_DEMO_CONVERSACION: readonly MensajeEstudio[] = [
     texto:
       "Completé la inspección en pestaña aislada sin fugas de credenciales. El árbol semántico comprimió 18.400 tokens de HTML crudo a 5 referencias activas (@e1–@e5, 94 % de ahorro) y dejó retenida la acción de despliegue para tu confirmación manual.",
     veredicto: "Verificado · 0 fugas bwrap",
-    enlacePanel: { panel: "navegador", etiqueta: "Abrir Navegador IA (@e1)" },
+    enlacePanel: { modo: "navegador", etiqueta: "Abrir Navegador IA (@e1)" },
   },
   {
     id: "m-3",
@@ -201,9 +173,9 @@ const SESIONES_INICIALES: readonly SesionReciente[] = [
         casa: "deepseek",
         modelo: "DeepSeek v4.1",
         texto:
-          "Compilado con rustc -O sin crates externos: VmRSS real 2,47 MB en /proc/self/status, arranque 0,07 ms, umask endurecida 0077 y 0 huérfanos bajo SIGTERM, SIGHUP y SIGKILL.",
+          "Compilado con rustc -O sin crates externos: VmRSS real 2,45 MB en /proc/self/status, arranque 0,102 ms, umask endurecida 0077 y 0 huérfanos bajo SIGTERM, SIGHUP y SIGKILL.",
         veredicto: "Verificado · Contrato Carcasa",
-        enlacePanel: { panel: "artefacto", etiqueta: "Ver artefacto sellado" },
+        enlacePanel: { modo: "lienzo", etiqueta: "Abrir Lienzo Vivo" },
       },
     ],
   },
@@ -227,253 +199,113 @@ const SESIONES_INICIALES: readonly SesionReciente[] = [
         texto:
           "Forjado y sellado bajo esme:datos/validador@0.2 con autoridad ambiental nula y 0 fugas en canarios. Disponible en La Forja para inspección o revocación en 1 clic.",
         veredicto: "Verificado · WIT puro",
-        enlacePanel: { panel: "forja", etiqueta: "Abrir La Forja" },
+        enlacePanel: { modo: "lienzo", etiqueta: "Inspeccionar diff verificado" },
       },
     ],
-  },
-  {
-    id: "ses-radar",
-    titulo: "Comparativa WebMCP vs Playwright",
-    hace: "4d",
-    proyecto: "Radar IA",
-    icono: "mensaje",
-    mensajes: SESION_DEMO_CONVERSACION,
   },
 ];
 
 const PROYECTOS_INICIALES = ["Esme v3", "Radar IA", "Operación 24/7"] as const;
 
-const REFS_NAVEGADOR_INICIALES: readonly RefNavegador[] = [
-  { ref: "@e1", etiqueta: "Buscar cambios en nueva/harness", tipo: "input" },
-  { ref: "@e2", etiqueta: "Abrir pestaña Pruebas verificadas", tipo: "tab" },
-  { ref: "@e3", etiqueta: "Leer manifiesto WebMCP del origen", tipo: "tool" },
-  { ref: "@e4", etiqueta: "Exportar diff sellado SHA-256", tipo: "button" },
-  { ref: "@e5", etiqueta: "Publicar release en producción", tipo: "confirm", irreversible: true },
+const REFS_NAVEGADOR_INICIALES: readonly RefNavegadorV3[] = [
+  { ref: "@e1", nombre: "Buscar cambios en nueva/harness", rol: "input" },
+  { ref: "@e2", nombre: "Abrir pestaña Pruebas verificadas", rol: "tab" },
+  { ref: "@e3", nombre: "Leer manifiesto WebMCP del origen", rol: "tool" },
+  { ref: "@e4", nombre: "Exportar diff sellado SHA-256", rol: "button" },
+  { ref: "@e5", nombre: "Publicar release en producción", rol: "confirm", destructiva: true, sensible: true },
 ];
 
-const DECISIONES_INICIALES: readonly DecisionPendiente[] = [
-  {
-    id: "dec-1",
-    titulo: "Aplicar parche verificado en puente-estudio-v3.ts",
-    motivo: "Esme pausó antes de escribir fuera de la copia aislada; 0 fugas en canarios bwrap.",
-    irreversible: false,
-    estado: "pendiente",
-  },
-  {
-    id: "dec-2",
-    titulo: "Confirmar despliegue en nodo Faro 133",
-    motivo: "Acción irreversible en servidor remoto; exige tu aprobación física explícita.",
-    irreversible: true,
-    estado: "pendiente",
-  },
-];
-
-const TIENDA_INICIAL: readonly ArticuloTiendaV3[] = [
-  {
-    id: "ext-sql",
-    nombre: "Auditor SQLite solo lectura",
-    detalle: "Inspecciona esquemas en copia efímera sin mutar bases reales.",
-    wilsonPct: 95,
-    recibos: 88,
-    probadoEnMemoria: true,
-    autorizado: true,
-  },
-  {
-    id: "ext-pdf",
-    nombre: "Lector PDF local sin red",
-    detalle: "Extrae tablas y citas con anclas de página dentro de bwrap.",
-    wilsonPct: 91,
-    recibos: 42,
-    probadoEnMemoria: false,
-    autorizado: false,
-  },
-  {
-    id: "ext-wcag",
-    nombre: "Inspector de contraste WCAG AA+",
-    detalle: "Verifica relaciones de luminancia y texto en reposo offline.",
-    wilsonPct: 87,
-    recibos: 29,
-    probadoEnMemoria: false,
-    autorizado: false,
-  },
-];
-
-const FORJA_INICIAL: readonly CapacidadForjadaV3[] = [
+const FORJA_INICIAL: readonly CapacidadActivaForja[] = [
   {
     id: "cap-csv",
     nombre: "Validador CSV/Finanzas puro",
     contratoWit: "esme:datos/validador@0.2 · 0 fs · 0 sockets",
     pinCorto: "a4e91c7d82f0",
+    permisos: ["memoria:pura"],
   },
   {
     id: "cap-a2ui",
     nombre: "Micro-App resumen de entregables",
     contratoWit: "esme:ui/panel-a2ui@0.2 · solo-lectura",
     pinCorto: "7c31b09e44a1",
+    permisos: ["memoria:pura"],
   },
   {
     id: "cap-json",
     nombre: "Inspector de contratos JSON",
     contratoWit: "esme:codigo/quickjs-wasi@0.2 · 0 eval",
     pinCorto: "e81d62fa1093",
+    permisos: ["json:parseo-estricto"],
   },
 ];
 
-const RUTINAS_INICIALES: readonly RutinaV3[] = [
-  {
-    id: "rut-canarios",
-    nombre: "Auditoría nocturna de canarios bwrap",
-    cron: "0 3 * * *",
-    resumen: "En silencio: 0 fugas en 9 vectores.",
-    activa: true,
-  },
-  {
-    id: "rut-suenio",
-    nombre: "Consolidación bi-temporal de memoria viva",
-    cron: "30 4 * * *",
-    resumen: "1 propuesta enviada a Te necesita.",
-    activa: true,
-  },
-];
-
-interface PaletaMundoEstudio {
-  readonly esClaro: boolean;
-  readonly fondoApp: string;
-  readonly fondoRail: string;
-  readonly fondoVeloActivo: string;
-  readonly fondoPanel: string;
-  readonly fondoComposer: string;
-  readonly fondoPildoraPortada: string;
-  readonly fondoHover: string;
-  readonly fondoActivo: string;
-  readonly fondoMenu: string;
-  readonly linea: string;
-  readonly lineaFuerte: string;
-  readonly tinta: string;
-  readonly tintaSecundaria: string;
-  readonly tintaSuave: string;
-  readonly tintaPortada: string;
-  readonly tintaSobreAcento: string;
-  readonly acento: string;
-  readonly acentoSuave: string;
-  readonly acentoTexto: string;
-  readonly sombraComposer: string;
-  readonly sombraPanel: string;
-  readonly ledActivo: string;
-  readonly ledInactivo: string;
-}
-
-const PALETAS: Readonly<Record<MundoVisual, PaletaMundoEstudio>> = {
-  atardecer: {
-    esClaro: false,
-    fondoApp: "#120F0D",
-    fondoRail: "rgba(17, 15, 14, 0.94)",
-    fondoVeloActivo: "rgba(15, 13, 12, 0.89)",
-    fondoPanel: "rgba(18, 16, 15, 0.96)",
-    fondoComposer: "rgba(21, 18, 17, 0.92)",
-    fondoPildoraPortada: "rgba(16, 14, 13, 0.72)",
-    fondoHover: "rgba(255, 238, 224, 0.07)",
-    fondoActivo: "rgba(255, 238, 224, 0.11)",
-    fondoMenu: "#191614",
-    linea: "rgba(255, 236, 220, 0.09)",
-    lineaFuerte: "rgba(255, 236, 220, 0.16)",
-    tinta: "#F6F1EC",
-    tintaSecundaria: "#C0B6AD",
-    tintaSuave: "#9A9088",
-    tintaPortada: "#FAF6F1",
-    tintaSobreAcento: "#140D0A",
-    acento: "#EA6A32",
-    acentoSuave: "rgba(234, 106, 50, 0.16)",
-    acentoTexto: "#FF9B6B",
-    sombraComposer: "0 20px 52px rgba(0, 0, 0, 0.52)",
-    sombraPanel: "-14px 0 36px rgba(0, 0, 0, 0.42)",
-    ledActivo: "#EA6A32",
-    ledInactivo: "rgba(255, 236, 220, 0.22)",
-  },
-  instrumento: {
-    esClaro: false,
-    fondoApp: "#0A0B0D",
-    fondoRail: "#090A0C",
-    fondoVeloActivo: "rgba(11, 12, 15, 0.86)",
-    fondoPanel: "#0F1013",
-    fondoComposer: "#131519",
-    fondoPildoraPortada: "rgba(18, 20, 24, 0.88)",
-    fondoHover: "rgba(255, 255, 255, 0.06)",
-    fondoActivo: "rgba(255, 255, 255, 0.10)",
-    fondoMenu: "#14161A",
-    linea: "rgba(255, 255, 255, 0.10)",
-    lineaFuerte: "rgba(255, 255, 255, 0.18)",
-    tinta: "#F3F4F6",
-    tintaSecundaria: "#B0B6C2",
-    tintaSuave: "#8D94A2",
-    tintaPortada: "#F7F8FA",
-    tintaSobreAcento: "#0A0A0C",
-    acento: "#FF5A1F",
-    acentoSuave: "rgba(255, 90, 31, 0.15)",
-    acentoTexto: "#FF8B5E",
-    sombraComposer: "0 18px 44px rgba(0, 0, 0, 0.58)",
-    sombraPanel: "-12px 0 32px rgba(0, 0, 0, 0.48)",
-    ledActivo: "#FF5A1F",
-    ledInactivo: "rgba(255, 255, 255, 0.20)",
-  },
-  papel: {
-    esClaro: true,
-    fondoApp: "#F7F3EB",
-    fondoRail: "#EFE9DE",
-    fondoVeloActivo: "rgba(247, 243, 235, 0.88)",
-    fondoPanel: "#FBF8F2",
-    fondoComposer: "#FFFDF9",
-    fondoPildoraPortada: "rgba(255, 253, 249, 0.84)",
-    fondoHover: "rgba(28, 24, 20, 0.05)",
-    fondoActivo: "rgba(28, 24, 20, 0.09)",
-    fondoMenu: "#FFFDF9",
-    linea: "rgba(28, 24, 20, 0.10)",
-    lineaFuerte: "rgba(28, 24, 20, 0.18)",
-    tinta: "#1A1714",
-    tintaSecundaria: "#4E463F",
-    tintaSuave: "#635A52",
-    tintaPortada: "#1A1714",
-    tintaSobreAcento: "#FFFDF9",
-    acento: "#B23F1B",
-    acentoSuave: "rgba(178, 63, 27, 0.11)",
-    acentoTexto: "#9D3514",
-    sombraComposer: "0 14px 36px rgba(28, 24, 20, 0.09)",
-    sombraPanel: "-12px 0 32px rgba(28, 24, 20, 0.08)",
-    ledActivo: "#B23F1B",
-    ledInactivo: "rgba(28, 24, 20, 0.20)",
-  },
+const ARTEFACTO_INICIAL: ArtefactoVivoV3 = {
+  id: "art-verificador-esme",
+  titulo: "Verificador de presupuesto y compresión Esme",
+  tipo: "html",
+  html: HTML_ARTEFACTO_INICIAL,
+  codigo: CODIGO_ARTEFACTO_INICIAL,
+  diff: DIFF_EJEMPLO_VERIFICADO,
+  dominio: "interfaz-local",
+  veredictoDominio: "Verificado · 0 fugas bwrap · sandbox estricto",
 };
 
 const MUNDOS_VALIDOS = new Set<MundoVisual>(["atardecer", "instrumento", "papel"]);
-const PANELES_VALIDOS = new Set<Exclude<PanelContextualId, null>>([
+const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
+  "estudio",
   "navegador",
-  "artefacto",
-  "necesita",
-  "tienda",
+  "mente",
   "forja",
-  "automatizaciones",
+  "tienda",
+  "rutinas",
+  "avionica",
 ]);
 
 function leerEstadoInicialUrl(): {
   mundo: MundoVisual;
+  superficie: SuperficieV3;
   conversacionInicial: boolean;
-  panelInicial: PanelContextualId;
+  panelDerecho: ModoPanelDerechoChat;
 } {
   if (typeof window === "undefined") {
-    return { mundo: "atardecer", conversacionInicial: false, panelInicial: null };
+    return { mundo: "atardecer", superficie: "estudio", conversacionInicial: false, panelDerecho: null };
   }
   const params = new URLSearchParams(window.location.search);
   const m = params.get("mundo") as MundoVisual | null;
   const v = params.get("vista");
-  const p = params.get("panel") as Exclude<PanelContextualId, null> | null;
+  const p = params.get("panel");
+  const s = params.get("superficie") as SuperficieV3 | null;
+
+  let superficie: SuperficieV3 = s && SUPERFICIES_VALIDAS.has(s) ? s : "estudio";
+  let panelDerecho: ModoPanelDerechoChat = null;
+
+  if (p === "navegador") {
+    if (v === "conversacion") {
+      panelDerecho = "navegador";
+    } else {
+      superficie = "navegador";
+    }
+  } else if (p === "artefacto" || p === "lienzo") {
+    panelDerecho = "lienzo";
+  } else if (p === "arena") {
+    panelDerecho = "arena";
+  } else if (p === "tienda") {
+    superficie = "tienda";
+  } else if (p === "forja") {
+    superficie = "forja";
+  } else if (p === "necesita" || p === "automatizaciones") {
+    superficie = "rutinas";
+  }
+
   return {
     mundo: m && MUNDOS_VALIDOS.has(m) ? m : "atardecer",
+    superficie,
     conversacionInicial: v === "conversacion",
-    panelInicial: p && PANELES_VALIDOS.has(p) ? p : null,
+    panelDerecho,
   };
 }
 
-function barrasDeLey(ley: LeyVueloVista): { activas: number; etiqueta: string; corta: string } {
+function barrasDeLey(ley: LeyVueloVista): { readonly activas: number; readonly etiqueta: string; readonly corta: string } {
   if (ley === "normal") return { activas: 3, etiqueta: "Autonomía alta", corta: "Normal" };
   if (ley === "alterna") return { activas: 2, etiqueta: "Autonomía supervisada", corta: "Alterna" };
   return { activas: 1, etiqueta: "Solo manual", corta: "Directa" };
@@ -490,53 +322,72 @@ function IconoSesion({ tipo }: { readonly tipo: SesionReciente["icono"] }) {
 export interface PropsEsmeEstudioV3 {
   readonly mundoInicial?: MundoVisual;
   readonly vistaInicial?: "portada" | "conversacion";
+  readonly superficieInicial?: SuperficieV3;
   readonly panelInicial?: PanelContextualId;
+  readonly cliente?: ClienteVivoV3;
 }
 
 export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element {
   const urlIni = useMemo(() => leerEstadoInicialUrl(), []);
+  const cliente = useMemo(() => props.cliente ?? crearClienteVivo(), [props.cliente]);
 
   const [mundo, setMundo] = useState<MundoVisual>(props.mundoInicial ?? urlIni.mundo);
+  const [superficie, setSuperficie] = useState<SuperficieV3>(props.superficieInicial ?? urlIni.superficie);
+  const [modoConexion, setModoConexion] = useState<ModoConexionV3>(() => cliente.obtenerModo());
+  const [estadoOrganismo, setEstadoOrganismo] = useState<EstadoVivoV3>(ESTADO_INICIAL_DEMO);
+
   const [railColapsado, setRailColapsado] = useState(false);
   const [drawerMovilAbierto, setDrawerMovilAbierto] = useState(false);
+  const [drawerNecesitaAbierto, setDrawerNecesitaAbierto] = useState(false);
   const [paletaAbierta, setPaletaAbierta] = useState(false);
-  const [menuModelosAbierto, setMenuModelosAbierto] = useState(false);
 
   const [proyectoActivo, setProyectoActivo] = useState<string>(PROYECTOS_INICIALES[0]);
+  const arrancaConversacion =
+    (props.vistaInicial ?? (urlIni.conversacionInicial ? "conversacion" : "portada")) === "conversacion";
+
   const [sesionActivaId, setSesionActivaId] = useState<string | null>(
-    (props.vistaInicial ?? (urlIni.conversacionInicial ? "conversacion" : "portada")) === "conversacion"
-      ? SESIONES_INICIALES[0]!.id
-      : null,
+    arrancaConversacion ? SESIONES_INICIALES[0]!.id : null,
   );
-  const [mensajes, setMensajes] = useState<readonly MensajeEstudio[]>(
-    (props.vistaInicial ?? (urlIni.conversacionInicial ? "conversacion" : "portada")) === "conversacion"
-      ? SESION_DEMO_CONVERSACION
-      : [],
+  const [mensajes, setMensajes] = useState<readonly MensajeEstudioV3[]>(
+    arrancaConversacion ? SESION_DEMO_CONVERSACION : [],
   );
 
-  const [panelActivo, setPanelActivo] = useState<PanelContextualId>(
-    props.panelInicial !== undefined ? props.panelInicial : urlIni.panelInicial,
-  );
+  const panelPropInicial: ModoPanelDerechoChat =
+    props.panelInicial === "navegador"
+      ? "navegador"
+      : props.panelInicial === "artefacto" || props.panelInicial === "lienzo"
+        ? "lienzo"
+        : props.panelInicial === "arena"
+          ? "arena"
+          : props.panelInicial !== undefined
+            ? null
+            : urlIni.panelDerecho;
+
+  const [panelDerecho, setPanelDerecho] = useState<ModoPanelDerechoChat>(panelPropInicial);
+  const [artefactoActual, setArtefactoActual] = useState<ArtefactoVivoV3>(ARTEFACTO_INICIAL);
+
   const [leyVuelo, setLeyVuelo] = useState<LeyVueloVista>("normal");
   const [modeloId, setModeloId] = useState<string>("auto");
   const [borrador, setBorrador] = useState("");
   const [vozActiva, setVozActiva] = useState(false);
   const [trabajando, setTrabajando] = useState(false);
-  const [controlHumanoNav, setControlHumanoNav] = useState(false);
 
-  const [refsNav, setRefsNav] = useState<readonly RefNavegador[]>(REFS_NAVEGADOR_INICIALES);
+  // Estado compartido entre las 7 superficies
+  const [refsNav, setRefsNav] = useState<readonly RefNavegadorV3[]>(REFS_NAVEGADOR_INICIALES);
   const [avisoNav, setAvisoNav] = useState<string | null>(null);
-  const [decisiones, setDecisiones] = useState<readonly DecisionPendiente[]>(DECISIONES_INICIALES);
-  const [tienda, setTienda] = useState<readonly ArticuloTiendaV3[]>(TIENDA_INICIAL);
-  const [rutinas, setRutinas] = useState<readonly RutinaV3[]>(RUTINAS_INICIALES);
-  const [artefactoInstalado, setArtefactoInstalado] = useState(false);
+  const [controlHumanoNav, setControlHumanoNav] = useState(false);
+  const [grafoMente, setGrafoMente] = useState<GrafoMenteV3>(GRAFO_MENTE_DEMO);
+  const [tienda, setTienda] = useState<readonly ArticuloTiendaVivoV3[]>(TIENDA_DEMO_INICIAL);
+  const [rutinas, setRutinas] = useState<readonly RutinaVivaV3[]>(RUTINAS_DEMO_INICIAL);
+  const [solicitudes, setSolicitudes] = useState<readonly SolicitudNecesitaV3[]>(NECESITA_DEMO_INICIAL);
+  const [avionica, setAvionica] = useState<EstadoAvionicaV3>(AVIONICA_DEMO_INICIAL);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const timerRespuestaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const pal = PALETAS[mundo];
+  const pal = PALETAS_ESTUDIO[mundo];
   const conversacionActiva = mensajes.length > 0;
-  const pendientesNecesita = decisiones.filter((d) => d.estado === "pendiente").length;
+  const enPortada = superficie === "estudio" && !conversacionActiva && panelDerecho === null;
+  const pendientesNecesita = solicitudes.filter((d) => d.estado === "pendiente").length;
   const modeloActual = MODELOS_V3.find((m) => m.id === modeloId) ?? MODELOS_V3[0]!;
   const infoLey = barrasDeLey(leyVuelo);
 
@@ -544,48 +395,187 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     if (leyVuelo === "directa") return "direct-law";
     if (trabajando) return "trabajando";
     if (mensajes.some((m) => m.relevo && !m.relevo.resueltoCon)) return "relevo";
-    if (pendientesNecesita > 0 && panelActivo === "necesita") return "necesita";
+    if (pendientesNecesita > 0 && superficie === "rutinas") return "necesita";
     return "reposo";
-  }, [leyVuelo, trabajando, mensajes, pendientesNecesita, panelActivo]);
+  }, [leyVuelo, trabajando, mensajes, pendientesNecesita, superficie]);
 
   useEffect(() => {
     document.documentElement.dataset.mundo = mundo;
   }, [mundo]);
 
+  // Hidratación en vivo y SSE únicamente cuando existe token efímero en memoria (0 errores en preview estático)
   useEffect(() => {
+    if (!cliente.tieneToken()) return;
+    let activo = true;
+    void (async () => {
+      try {
+        const [est, gr, ti, ru, ne, av] = await Promise.all([
+          cliente.obtenerEstado(),
+          cliente.obtenerGrafoMente(),
+          cliente.listarTienda(),
+          cliente.listarRutinas(),
+          cliente.listarNecesita(),
+          cliente.obtenerAvionica(),
+        ]);
+        if (!activo) return;
+        setModoConexion(cliente.obtenerModo());
+        if (est.ok) {
+          setEstadoOrganismo(est);
+          setLeyVuelo(leyApiAVista(est.leyVuelo));
+        }
+        if (gr.ok) setGrafoMente(gr);
+        if (ti.ok) setTienda(ti.articulos);
+        if (ru.ok) setRutinas(ru.rutinas);
+        if (ne.ok) setSolicitudes(ne.solicitudes);
+        if (av.ok) setAvionica(av);
+      } catch {
+        if (activo) setModoConexion("demostracion");
+      }
+    })();
+
+    const cerrarStream = cliente.conectarStream((ev) => {
+      if (!activo) return;
+      if (ev.tipo === "estado" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as Partial<EstadoVivoV3>;
+        if (d.leyVuelo) setLeyVuelo(leyApiAVista(d.leyVuelo));
+        if (d.metricas) setEstadoOrganismo((prev) => ({ ...prev, ...d, metricas: { ...prev.metricas, ...d.metricas } }));
+        setModoConexion("vivo");
+      } else if (ev.tipo === "orbe" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as { trabajando?: boolean };
+        if (typeof d.trabajando === "boolean") setTrabajando(d.trabajando);
+      } else if (ev.tipo === "fdr" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as {
+          registro?: EstadoAvionicaV3["registrosFdr"][number];
+          seq?: number;
+          marcaTiempo?: string;
+          subsistema?: string;
+          evento?: string;
+          sha256?: string;
+          previoSha256?: string;
+          cadenaFdrIntegra?: boolean;
+        };
+        const reg =
+          d.registro ??
+          (typeof d.seq === "number" && typeof d.evento === "string"
+            ? {
+                seq: d.seq,
+                marcaTiempo: d.marcaTiempo ?? new Date().toTimeString().slice(0, 8),
+                subsistema: d.subsistema ?? "fdr",
+                evento: d.evento,
+                sha256: d.sha256 ?? "0000000000000000",
+                previoSha256: d.previoSha256 ?? "0000000000000000",
+              }
+            : null);
+        setAvionica((prev) => ({
+          ...prev,
+          cadenaFdrIntegra: typeof d.cadenaFdrIntegra === "boolean" ? d.cadenaFdrIntegra : prev.cadenaFdrIntegra,
+          registrosFdr:
+            reg && !prev.registrosFdr.some((r) => r.seq === reg.seq)
+              ? [...prev.registrosFdr.slice(-499), reg]
+              : prev.registrosFdr,
+        }));
+      } else if (ev.tipo === "necesita" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as {
+          solicitudes?: readonly SolicitudNecesitaV3[];
+          solicitud?: SolicitudNecesitaV3;
+          id?: string;
+          titulo?: string;
+          motivo?: string;
+          irreversible?: boolean;
+          energiaLibre?: number;
+          mandatoAp2?: string;
+          estado?: SolicitudNecesitaV3["estado"];
+        };
+        if (Array.isArray(d.solicitudes)) {
+          setSolicitudes(d.solicitudes);
+        } else {
+          const sol =
+            d.solicitud ??
+            (typeof d.id === "string" && typeof d.titulo === "string"
+              ? {
+                  id: d.id,
+                  titulo: d.titulo,
+                  motivo: d.motivo ?? "Aprobación solicitada por el organismo.",
+                  irreversible: Boolean(d.irreversible),
+                  energiaLibre: typeof d.energiaLibre === "number" ? d.energiaLibre : 0.85,
+                  mandatoAp2: d.mandatoAp2 ?? "ed25519:ap2-sse",
+                  estado: d.estado ?? "pendiente",
+                }
+              : null);
+          if (sol) {
+            setSolicitudes((prev) => {
+              const idx = prev.findIndex((p) => p.id === sol.id);
+              if (idx >= 0) return prev.map((p, i) => (i === idx ? sol : p));
+              return [sol, ...prev];
+            });
+          }
+        }
+      } else if (ev.tipo === "navegador" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as {
+          refs?: readonly RefNavegadorV3[];
+          aviso?: string;
+          traspasoHumano?: { requerido?: boolean; motivo?: string };
+        };
+        if (Array.isArray(d.refs)) setRefsNav(d.refs);
+        if (d.traspasoHumano?.requerido) {
+          setControlHumanoNav(true);
+          setAvisoNav(d.traspasoHumano.motivo ?? "Traspaso humano requerido en navegador.");
+        } else if (typeof d.aviso === "string") {
+          setAvisoNav(d.aviso);
+        }
+      }
+    });
+
+    return () => {
+      activo = false;
+      cerrarStream();
+    };
+  }, [cliente]);
+
+  // Atajos globales: Ctrl+K (cmdk) y Alt+1..7 para las 7 superficies
+  useEffect(() => {
+    const mapaAlt: Readonly<Record<string, SuperficieV3>> = {
+      "1": "estudio",
+      "2": "navegador",
+      "3": "mente",
+      "4": "forja",
+      "5": "tienda",
+      "6": "rutinas",
+      "7": "avionica",
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletaAbierta((v) => !v);
-      } else if (e.key === "Escape") {
-        setMenuModelosAbierto(false);
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && mapaAlt[e.key]) {
+        e.preventDefault();
+        setSuperficie(mapaAlt[e.key]!);
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      if (timerRespuestaRef.current) clearTimeout(timerRespuestaRef.current);
-    };
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const nuevaSesion = () => {
+    setSuperficie("estudio");
     setSesionActivaId(null);
     setMensajes([]);
-    setPanelActivo(null);
+    setPanelDerecho(null);
     setTrabajando(false);
     setDrawerMovilAbierto(false);
     textareaRef.current?.focus();
   };
 
   const abrirSesion = (s: SesionReciente) => {
+    setSuperficie("estudio");
     setSesionActivaId(s.id);
     setProyectoActivo(s.proyecto);
     setMensajes(s.mensajes);
     setDrawerMovilAbierto(false);
   };
 
-  const abrirPanel = (p: Exclude<PanelContextualId, null>) => {
-    setPanelActivo((actual) => (actual === p ? null : p));
+  const irASuperficie = (s: SuperficieV3) => {
+    setSuperficie(s);
     setDrawerMovilAbierto(false);
   };
 
@@ -596,33 +586,62 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const enviarMensaje = (textoOpcional?: string) => {
     const limpio = (textoOpcional ?? borrador).trim();
     if (!limpio) return;
+    setSuperficie("estudio");
     setBorrador("");
-    setMenuModelosAbierto(false);
     const idUser = `u-${Date.now()}`;
-    const msgUser: MensajeEstudio = { id: idUser, rol: "usuario", texto: limpio };
-    setMensajes((prev) => [...prev, msgUser]);
-
+    setMensajes((prev) => [...prev, { id: idUser, rol: "usuario", texto: limpio }]);
     if (limpio.startsWith("/flota")) {
-      setPanelActivo("navegador");
+      setPanelDerecho("navegador");
     }
-
-    const casaResp: CasaIA = modeloActual.casa === "esme" ? "google" : modeloActual.casa;
-    const etiquetaResp = modeloActual.casa === "esme" ? "Gemini 2.5 Pro" : modeloActual.etiqueta;
-    const msgResp: MensajeEstudio = {
-      id: `a-${Date.now() + 1}`,
-      rol: "asistente",
-      casa: casaResp,
-      modelo: etiquetaResp,
-      texto:
-        leyVuelo === "directa"
-          ? "En Ley Directa solo ejecuto lectura y análisis asistido. Aprobé el diagnóstico local y dejé cualquier escritura retenida hasta tu pre-vuelo."
-          : `Analizado en copia aislada sobre ${proyectoActivo}. El veredicto pasó sin fugas ni peticiones externas y queda listo para inspección contextual.`,
-      veredicto: leyVuelo === "directa" ? "Ley Directa · solo lectura" : "Verificado · 0 fugas bwrap",
-      enlacePanel: limpio.toLowerCase().includes("naveg") || limpio.startsWith("/flota")
-        ? { panel: "navegador", etiqueta: "Abrir Navegador IA (@e1)" }
-        : { panel: "artefacto", etiqueta: "Ver artefacto sellado" },
-    };
-    setMensajes((prev) => [...prev, msgResp]);
+    setTrabajando(true);
+    void cliente
+      .enviarChat({
+        mensaje: limpio,
+        proyectoId: proyectoActivo,
+        casaPreferida: modeloActual.casa,
+        modo: leyVuelo,
+      })
+      .then((res) => {
+        setModoConexion(cliente.obtenerModo());
+        if (res.artefacto) setArtefactoActual(res.artefacto);
+        const enlacePanel =
+          limpio.toLowerCase().includes("naveg") || limpio.startsWith("/flota")
+            ? { modo: "navegador" as const, etiqueta: "Abrir Navegador IA (@e1)" }
+            : { modo: "lienzo" as const, etiqueta: "Abrir Lienzo Vivo" };
+        setMensajes((prev) => [
+          ...prev,
+          {
+            id: res.turnoId,
+            rol: "asistente",
+            casa: res.casaUsada,
+            modelo: res.modeloEtiqueta ?? modeloActual.etiqueta,
+            texto: res.respuesta,
+            veredicto: res.ok
+              ? leyVuelo === "directa"
+                ? "Ley Directa · solo lectura"
+                : "Verificado · 0 fugas bwrap"
+              : "Error en servidor",
+            reciboSha256: res.reciboSha256,
+            enlacePanel: res.ok ? enlacePanel : undefined,
+          },
+        ]);
+      })
+      .catch(() => {
+        setMensajes((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            rol: "asistente",
+            casa: "esme",
+            modelo: "Esme",
+            texto: "No se pudo completar el turno por un error de comunicación con el servidor local.",
+            veredicto: "Error de conexión",
+          },
+        ]);
+      })
+      .finally(() => {
+        setTrabajando(false);
+      });
   };
 
   const ejecutarRelevo = (mensajeId: string, alt: { casa: CasaIA; modelo: string; etiqueta: string }) => {
@@ -641,28 +660,20 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     ]);
   };
 
-  const decidirPendiente = (id: string, estado: "permitida" | "rechazada") => {
-    setDecisiones((prev) => prev.map((d) => (d.id === id ? { ...d, estado } : d)));
-  };
-
-  const ejecutarRefNavegador = (item: RefNavegador) => {
-    if (item.irreversible) {
+  const ejecutarRefNavegadorMini = (item: RefNavegadorV3) => {
+    if (item.destructiva) {
       setControlHumanoNav(true);
       setAvisoNav(`${item.ref} requiere confirmación humana 2FA antes de actuar.`);
       return;
     }
-    setAvisoNav(`Ejecutado ${item.ref} (${item.etiqueta}) dentro de pestaña aislada.`);
-    setRefsNav((prev) => prev.map((r) => (r.ref === item.ref ? { ...r, ejecutado: true } : r)));
+    setAvisoNav(`Ejecutado ${item.ref} (${item.nombre}) dentro de pestaña aislada.`);
+    setRefsNav((prev) => prev.map((r) => (r.ref === item.ref ? { ...r, ejecutada: true } : r)));
   };
 
-  const probarExtension = (id: string) => {
-    setTienda((prev) => prev.map((a) => (a.id === id ? { ...a, probadoEnMemoria: true } : a)));
-  };
-
-  const autorizarExtension = (id: string) => {
-    setTienda((prev) =>
-      prev.map((a) => (a.id === id && a.probadoEnMemoria ? { ...a, autorizado: !a.autorizado } : a)),
-    );
+  const decidirSolicitud = (id: string, decision: "permitir" | "rechazar") => {
+    const nuevoEstado = decision === "permitir" ? "permitida" : "rechazada";
+    setSolicitudes((prev) => prev.map((d) => (d.id === id ? { ...d, estado: nuevoEstado } : d)));
+    void cliente.resolverNecesita(id, decision);
   };
 
   const contenidoRail = (
@@ -696,13 +707,65 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </button>
         </div>
 
+        {/* Navegación a las 7 Superficies Vivas */}
         <nav aria-label="Navegación principal" className="space-y-0.5">
           {[
-            { id: "nueva", label: "Nueva sesión", icono: Plus, onClick: nuevaSesion, activo: !conversacionActiva && !panelActivo },
-            { id: "auto", label: "Automatizaciones", icono: Repeat2, onClick: () => abrirPanel("automatizaciones"), activo: panelActivo === "automatizaciones" },
-            { id: "nav", label: "Navegador IA", icono: Globe, onClick: () => abrirPanel("navegador"), activo: panelActivo === "navegador" },
-            { id: "tienda", label: "Tienda", icono: ShoppingBag, onClick: () => abrirPanel("tienda"), activo: panelActivo === "tienda" },
-            { id: "forja", label: "La Forja", icono: Hammer, onClick: () => abrirPanel("forja"), activo: panelActivo === "forja" },
+            {
+              id: "nueva",
+              label: "Nueva sesión",
+              atajo: "1",
+              icono: Plus,
+              onClick: nuevaSesion,
+              activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
+            },
+            {
+              id: "nav",
+              label: "Navegador IA",
+              atajo: "2",
+              icono: Globe,
+              onClick: () => irASuperficie("navegador"),
+              activo: superficie === "navegador",
+            },
+            {
+              id: "mente",
+              label: "Mente Viva",
+              atajo: "3",
+              icono: Brain,
+              onClick: () => irASuperficie("mente"),
+              activo: superficie === "mente",
+            },
+            {
+              id: "forja",
+              label: "La Forja",
+              atajo: "4",
+              icono: Hammer,
+              onClick: () => irASuperficie("forja"),
+              activo: superficie === "forja",
+            },
+            {
+              id: "tienda",
+              label: "Tienda",
+              atajo: "5",
+              icono: ShoppingBag,
+              onClick: () => irASuperficie("tienda"),
+              activo: superficie === "tienda",
+            },
+            {
+              id: "auto",
+              label: "Automatizaciones",
+              atajo: "6",
+              icono: Repeat2,
+              onClick: () => irASuperficie("rutinas"),
+              activo: superficie === "rutinas",
+            },
+            {
+              id: "avionica",
+              label: "Aviónica · Faro",
+              atajo: "7",
+              icono: Activity,
+              onClick: () => irASuperficie("avionica"),
+              activo: superficie === "avionica",
+            },
           ].map((item) => {
             const Icono = item.icono;
             return (
@@ -711,14 +774,19 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 type="button"
                 data-testid={`rail-${item.id}`}
                 onClick={item.onClick}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors"
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium transition-colors"
                 style={{
                   backgroundColor: item.activo ? pal.fondoActivo : "transparent",
                   color: item.activo ? pal.tinta : pal.tintaSecundaria,
                 }}
               >
-                <Icono className="size-4 shrink-0" strokeWidth={1.65} />
-                <span className="truncate">{item.label}</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icono className="size-4 shrink-0" strokeWidth={1.65} />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span className="font-mono text-[10.5px] opacity-45" aria-hidden="true">
+                  ⌥{item.atajo}
+                </span>
               </button>
             );
           })}
@@ -727,10 +795,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             <button
               type="button"
               data-testid="rail-necesita"
-              onClick={() => abrirPanel("necesita")}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors"
+              onClick={() => irASuperficie("rutinas")}
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium transition-colors"
               style={{
-                backgroundColor: panelActivo === "necesita" ? pal.acentoSuave : "transparent",
+                backgroundColor: superficie === "rutinas" ? pal.acentoSuave : "transparent",
                 color: pal.acentoTexto,
               }}
             >
@@ -743,13 +811,13 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           )}
         </nav>
 
-        <div className="mt-6">
+        <div className="mt-5">
           <p className="mb-1.5 px-2.5 text-[12px] font-medium" style={{ color: pal.tintaSuave }}>
             Sesiones
           </p>
           <div className="space-y-0.5">
             {SESIONES_INICIALES.map((s) => {
-              const activa = sesionActivaId === s.id && conversacionActiva;
+              const activa = superficie === "estudio" && sesionActivaId === s.id && conversacionActiva;
               return (
                 <button
                   key={s.id}
@@ -775,7 +843,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </div>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-5">
           <p className="mb-1.5 px-2.5 text-[12px] font-medium" style={{ color: pal.tintaSuave }}>
             Proyectos
           </p>
@@ -802,217 +870,61 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         </div>
       </div>
 
-      <div className="px-3 py-3" style={{ borderTop: `1px solid ${pal.linea}` }}>
+      {/* Pie silencioso del rail: 3 Mundos Mutables + Ley de Vuelo + Estado de conexión */}
+      <div className="shrink-0 space-y-2.5 border-t px-3 py-3" style={{ borderColor: pal.linea }}>
         <div
           role="group"
           aria-label="Mundo visual"
-          className="flex items-center justify-between gap-0.5 rounded-lg p-1"
+          className="flex items-center rounded-lg p-0.5 text-[11.5px] font-medium"
           style={{ backgroundColor: pal.fondoHover }}
         >
           {(
             [
-              { id: "atardecer", nombre: "Atardecer" },
-              { id: "instrumento", nombre: "Instrumento" },
-              { id: "papel", nombre: "Papel" },
+              ["atardecer", "Atardecer"],
+              ["instrumento", "Instrumento"],
+              ["papel", "Papel"],
             ] as const
-          ).map((m) => {
-            const activo = mundo === m.id;
+          ).map(([id, label]) => {
+            const act = mundo === id;
             return (
               <button
-                key={m.id}
+                key={id}
                 type="button"
-                data-testid={`mundo-${m.id}`}
-                aria-pressed={activo}
-                onClick={() => setMundo(m.id)}
-                className="whitespace-nowrap rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors"
+                data-testid={`mundo-${id}`}
+                aria-pressed={act}
+                onClick={() => setMundo(id)}
+                className="flex-1 rounded-md px-1 py-1 text-center whitespace-nowrap transition-colors"
                 style={{
-                  backgroundColor: activo ? pal.fondoActivo : "transparent",
-                  color: activo ? pal.tinta : pal.tintaSuave,
+                  backgroundColor: act ? pal.fondoActivo : "transparent",
+                  color: act ? pal.tinta : pal.tintaSuave,
                 }}
               >
-                {m.nombre}
+                {label}
               </button>
             );
           })}
         </div>
 
-        <button
-          type="button"
-          data-testid="estado-ley-vuelo"
-          onClick={rotarLeyVuelo}
-          className="mt-2.5 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[12px] transition-colors"
-          style={{ color: pal.tintaSecundaria }}
-          title="Ley de vuelo agéntica"
-        >
-          <span className="flex items-center gap-2">
+        <div className="flex items-center justify-between px-1 text-[11.5px]">
+          <button
+            type="button"
+            onClick={rotarLeyVuelo}
+            className="flex items-center gap-1.5 transition-opacity hover:opacity-85"
+            style={{ color: pal.tintaSuave }}
+          >
             <span
-              className="inline-block size-2 rounded-full"
-              style={{
-                backgroundColor:
-                  leyVuelo === "normal" ? "#34D399" : leyVuelo === "alterna" ? "#F59E0B" : "#F87171",
-              }}
+              className="size-1.5 rounded-full"
+              style={{ backgroundColor: leyVuelo === "normal" ? pal.exito : pal.acento }}
             />
-            <span>Ley de vuelo</span>
+            <span>Ley: {infoLey.corta}</span>
+          </button>
+          <span
+            data-testid="estado-conexion-v3"
+            className="truncate text-[11px]"
+            style={{ color: modoConexion === "vivo" ? pal.exito : pal.tintaSuave }}
+          >
+            {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
           </span>
-          <span className="font-medium" style={{ color: pal.tinta }}>
-            {infoLey.corta}
-          </span>
-        </button>
-      </div>
-    </div>
-  );
-
-  const barraComposer = (
-    <div className="relative w-full">
-      <div
-        data-testid="barra-composer"
-        className="w-full rounded-[14px] transition-colors"
-        style={{
-          backgroundColor: pal.fondoComposer,
-          border: `1px solid ${pal.lineaFuerte}`,
-          boxShadow: pal.sombraComposer,
-          backdropFilter: mundo === "atardecer" ? "blur(16px)" : undefined,
-        }}
-      >
-        <textarea
-          ref={textareaRef}
-          data-testid="entrada-tarea"
-          rows={conversacionActiva ? 2 : 2}
-          value={borrador}
-          onChange={(e) => setBorrador(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              enviarMensaje();
-            }
-          }}
-          placeholder="Describe una tarea o pregunta lo que sea…"
-          aria-label="Describe una tarea o pregunta lo que sea"
-          className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[14.5px] leading-relaxed outline-none"
-          style={{
-            color: pal.tinta,
-            caretColor: pal.acento,
-          }}
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2.5">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => abrirPanel("artefacto")}
-              aria-label="Adjuntar o inspeccionar artefacto"
-              className="inline-flex size-7 items-center justify-center rounded-md transition-colors"
-              style={{ color: pal.tintaSecundaria }}
-            >
-              <Plus className="size-4" strokeWidth={1.7} />
-            </button>
-
-            <button
-              type="button"
-              data-testid="selector-autonomia"
-              onClick={rotarLeyVuelo}
-              className="inline-flex items-center gap-2 rounded-md px-2 py-1 text-[12.5px] font-medium transition-colors"
-              style={{ color: pal.tintaSecundaria }}
-              title="Cambiar nivel de autonomía y Ley de Vuelo"
-            >
-              <span className="inline-flex items-end gap-[2.5px]" aria-hidden="true">
-                {[1, 2, 3].map((nivel) => (
-                  <span
-                    key={nivel}
-                    className="inline-block w-[2.5px] rounded-full"
-                    style={{
-                      height: `${7 + nivel * 2}px`,
-                      backgroundColor: nivel <= infoLey.activas ? pal.ledActivo : pal.ledInactivo,
-                    }}
-                  />
-                ))}
-              </span>
-              <span>{infoLey.etiqueta}</span>
-            </button>
-          </div>
-
-          <div className="relative flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="selector-casa"
-              onClick={() => setMenuModelosAbierto((v) => !v)}
-              aria-expanded={menuModelosAbierto}
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-medium transition-colors"
-              style={{ color: pal.tintaSecundaria }}
-            >
-              <IconoCasa casa={modeloActual.casa} tamano={15} />
-              <span className="max-w-[128px] truncate">{modeloActual.etiqueta}</span>
-              <ChevronDown className="size-3.5 opacity-70" strokeWidth={1.7} />
-            </button>
-
-            {menuModelosAbierto && (
-              <div
-                role="listbox"
-                aria-label="Seleccionar casa de IA"
-                className="absolute right-0 bottom-10 z-40 w-56 rounded-xl py-1"
-                style={{
-                  backgroundColor: pal.fondoMenu,
-                  border: `1px solid ${pal.lineaFuerte}`,
-                  boxShadow: pal.sombraComposer,
-                }}
-              >
-                {MODELOS_V3.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="option"
-                    aria-selected={m.id === modeloId}
-                    onClick={() => {
-                      setModeloId(m.id);
-                      setMenuModelosAbierto(false);
-                    }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-[13px] transition-colors"
-                    style={{
-                      backgroundColor: m.id === modeloId ? pal.fondoActivo : "transparent",
-                      color: pal.tinta,
-                    }}
-                  >
-                    <span className="flex items-center gap-2">
-                      <IconoCasa casa={m.casa} tamano={15} />
-                      <span>{m.etiqueta}</span>
-                    </span>
-                    <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                      {m.wilsonPct}%
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              data-testid="boton-voz"
-              aria-pressed={vozActiva}
-              aria-label={vozActiva ? "Detener entrada de voz 2FA" : "Activar entrada de voz local 2FA"}
-              onClick={() => setVozActiva((v) => !v)}
-              className="inline-flex size-7 items-center justify-center rounded-md transition-colors"
-              style={{
-                color: vozActiva ? pal.acentoTexto : pal.tintaSecundaria,
-                backgroundColor: vozActiva ? pal.acentoSuave : "transparent",
-              }}
-            >
-              {vozActiva ? <MicOff className="size-4" strokeWidth={1.7} /> : <Mic className="size-4" strokeWidth={1.7} />}
-            </button>
-
-            <button
-              type="button"
-              data-testid="boton-enviar"
-              aria-label="Enviar tarea"
-              onClick={() => enviarMensaje()}
-              className="inline-flex size-7 items-center justify-center rounded-lg transition-opacity"
-              style={{
-                backgroundColor: borrador.trim() ? pal.acento : pal.fondoActivo,
-                color: borrador.trim() ? pal.tintaSobreAcento : pal.tintaSecundaria,
-              }}
-            >
-              <ArrowUp className="size-4" strokeWidth={2} />
-            </button>
-          </div>
         </div>
       </div>
     </div>
@@ -1023,755 +935,506 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       <div
         data-testid="estudio-v3-raiz"
         data-mundo={mundo}
-        className="flex h-dvh w-full overflow-hidden"
-        style={{
-          backgroundColor: pal.fondoApp,
-          color: pal.tinta,
-          fontFamily: '"Geist Variable", ui-sans-serif, system-ui, sans-serif',
-        }}
+        data-superficie={superficie}
+        className="relative flex h-screen w-screen overflow-hidden"
+        style={{ backgroundColor: pal.fondoApp, color: pal.tinta }}
       >
-        {/* Rail lateral izquierdo silencioso (240px en escritorio) */}
+        {/* Rail izquierdo fijo 240px en escritorio */}
         {!railColapsado && (
           <aside
             aria-label="Barra lateral de Esme"
-            className="hidden h-full w-[240px] shrink-0 md:block"
-            style={{
-              backgroundColor: pal.fondoRail,
-              borderRight: `1px solid ${pal.linea}`,
-            }}
+            className="relative z-20 hidden h-full w-[240px] shrink-0 border-r md:block"
+            style={{ backgroundColor: pal.fondoRail, borderColor: pal.linea }}
           >
             {contenidoRail}
           </aside>
         )}
 
-        {/* Cajón móvil real sobre Vaul */}
-        <Drawer.Root open={drawerMovilAbierto} onOpenChange={setDrawerMovilAbierto} direction="left">
-          <Drawer.Portal>
-            <Drawer.Overlay className="fixed inset-0 z-50 bg-black/55" />
-            <Drawer.Content
-              data-testid="drawer-movil"
-              className="fixed inset-y-0 left-0 z-50 w-[268px] max-w-[85vw] outline-none"
-              style={{
-                backgroundColor: pal.fondoRail,
-                borderRight: `1px solid ${pal.lineaFuerte}`,
-              }}
-            >
-              <Drawer.Title className="sr-only">Navegación de Esme</Drawer.Title>
-              <Drawer.Description className="sr-only">
-                Sesiones recientes, proyectos y selector de mundo visual
-              </Drawer.Description>
-              {contenidoRail}
-            </Drawer.Content>
-          </Drawer.Portal>
-        </Drawer.Root>
-
-        {/* Lienzo central protagonista con AtmosferaDither detrás */}
+        {/* Área principal sobre AtmosferaDither */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <AtmosferaDither
-            mundo={mundo}
-            trabajando={trabajando}
-            atenuada={conversacionActiva}
-            className="pointer-events-none absolute inset-0 h-full w-full"
-          />
+          <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            <AtmosferaDither
+              mundo={mundo}
+              trabajando={trabajando}
+              atenuada={!enPortada}
+              preferirWebGL={true}
+            />
+            {!enPortada && (
+              <div
+                className="absolute inset-0"
+                style={{ backgroundColor: pal.fondoVeloActivo }}
+                aria-hidden="true"
+              />
+            )}
+            {enPortada && mundo === "atardecer" && (
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(ellipse 92% 46% at 50% 45%, rgba(16, 12, 10, 0.56) 0%, rgba(16, 12, 10, 0.22) 66%, rgba(16, 12, 10, 0.04) 100%)",
+                }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
 
-          {/* Velo de contraste adaptativo: garantiza WCAG AA+ sobre todo el ancho del titular incluso en 390x844 */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background: conversacionActiva
-                ? pal.fondoVeloActivo
-                : mundo === "atardecer"
-                  ? "radial-gradient(ellipse 92% 54% at 50% 47%, rgba(12, 9, 8, 0.74) 0%, rgba(12, 9, 8, 0.46) 56%, rgba(12, 9, 8, 0.16) 100%)"
-                  : "transparent",
-            }}
-          />
-
-          {/* Barra superior compacta: en móvil abre vaul; en escritorio solo aparece si rail está colapsado o hay conversación */}
+          {/* Barra superior móvil + barra contextual en vistas activas */}
           <header
-            className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-2 px-4"
+            className={`relative z-20 flex shrink-0 items-center justify-between gap-2 px-4 py-2.5 ${
+              enPortada ? "md:hidden" : "border-b"
+            }`}
             style={{
-              borderBottom: conversacionActiva ? `1px solid ${pal.linea}` : "none",
-              backgroundColor: conversacionActiva ? "transparent" : "transparent",
+              borderColor: enPortada ? "transparent" : pal.linea,
+              backgroundColor: enPortada ? "transparent" : pal.fondoPanel,
             }}
           >
             <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
                 data-testid="abrir-drawer-movil"
-                aria-label="Abrir navegación"
                 onClick={() => setDrawerMovilAbierto(true)}
-                className="inline-flex size-8 items-center justify-center rounded-lg md:hidden"
+                aria-label="Abrir navegación"
+                className="inline-flex size-8 items-center justify-center rounded-lg border md:hidden"
                 style={{
-                  backgroundColor: !conversacionActiva ? pal.fondoPildoraPortada : "transparent",
+                  backgroundColor: enPortada ? pal.fondoPildoraPortada : "transparent",
+                  borderColor: pal.lineaFuerte,
                   color: pal.tinta,
                 }}
               >
-                <Menu className="size-4" strokeWidth={1.7} />
+                <Menu className="size-4" strokeWidth={1.75} />
               </button>
 
               {railColapsado && (
                 <button
                   type="button"
-                  aria-label="Mostrar barra lateral"
                   onClick={() => setRailColapsado(false)}
+                  aria-label="Mostrar barra lateral"
                   className="hidden size-8 items-center justify-center rounded-lg md:inline-flex"
-                  style={{
-                    backgroundColor: !conversacionActiva ? pal.fondoPildoraPortada : "transparent",
-                    color: pal.tinta,
-                  }}
+                  style={{ color: pal.tintaSecundaria }}
                 >
-                  <PanelLeftOpen className="size-4" strokeWidth={1.7} />
+                  <PanelLeftOpen className="size-4" strokeWidth={1.75} />
                 </button>
               )}
 
-              <span
-                className="inline-flex items-center gap-1.5 text-[16px] font-semibold tracking-[-0.025em] md:hidden"
-                style={{
-                  fontFamily: '"Bricolage Grotesque Variable", "Geist Variable", sans-serif',
-                  color: pal.tintaPortada,
-                  textShadow: mundo === "atardecer" && !conversacionActiva ? "0 1px 10px rgba(0,0,0,0.65)" : undefined,
-                }}
-              >
-                <span className="inline-flex shrink-0" style={{ color: pal.acento }}>
-                  <IconoCasa casa="esme" tamano={18} />
+              <span className="inline-flex items-center gap-1.5 md:hidden">
+                <span style={{ color: pal.acento }}>
+                  <IconoCasa casa="esme" tamano={17} />
                 </span>
-                esme
+                <span
+                  className="text-[17px] font-semibold tracking-[-0.03em]"
+                  style={{ fontFamily: '"Bricolage Grotesque Variable", "Geist Variable", sans-serif' }}
+                >
+                  esme
+                </span>
               </span>
 
-              {conversacionActiva && (
-                <h1 className="hidden truncate text-[14px] font-medium md:block" style={{ color: pal.tinta }}>
-                  {SESIONES_INICIALES.find((s) => s.id === sesionActivaId)?.titulo ?? "Sesión activa"}
-                </h1>
+              {!enPortada && (
+                <span className="hidden truncate text-[13.5px] font-medium md:inline" style={{ color: pal.tinta }}>
+                  {superficie === "estudio"
+                    ? SESIONES_INICIALES.find((s) => s.id === sesionActivaId)?.titulo ?? proyectoActivo
+                    : superficie === "navegador"
+                      ? "Navegador IA · 4 Peldaños"
+                      : superficie === "mente"
+                        ? "Mente Viva"
+                        : superficie === "forja"
+                          ? "La Forja"
+                          : superficie === "tienda"
+                            ? "Tienda Verificada"
+                            : superficie === "rutinas"
+                              ? "Automatizaciones y Te necesita"
+                              : "Cabina de Aviónica y Faro 133"}
+                </span>
               )}
             </div>
 
             <div className="flex items-center gap-1.5">
-              {conversacionActiva && (
+              {superficie === "estudio" && !enPortada && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPanelDerecho((p) => (p === "lienzo" ? null : "lienzo"))}
+                    className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
+                    style={{
+                      backgroundColor: panelDerecho === "lienzo" ? pal.acentoSuave : "transparent",
+                      borderColor: panelDerecho === "lienzo" ? pal.acento : pal.lineaFuerte,
+                      color: panelDerecho === "lienzo" ? pal.acentoTexto : pal.tintaSecundaria,
+                    }}
+                  >
+                    <Code2 className="size-3.5" strokeWidth={1.7} />
+                    <span>Lienzo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanelDerecho((p) => (p === "arena" ? null : "arena"))}
+                    className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
+                    style={{
+                      backgroundColor: panelDerecho === "arena" ? pal.acentoSuave : "transparent",
+                      borderColor: panelDerecho === "arena" ? pal.acento : pal.lineaFuerte,
+                      color: panelDerecho === "arena" ? pal.acentoTexto : pal.tintaSecundaria,
+                    }}
+                  >
+                    <Swords className="size-3.5" strokeWidth={1.7} />
+                    <span>Arena</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanelDerecho((p) => (p === "navegador" ? null : "navegador"))}
+                    className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
+                    style={{
+                      backgroundColor: panelDerecho === "navegador" ? pal.acentoSuave : "transparent",
+                      borderColor: panelDerecho === "navegador" ? pal.acento : pal.lineaFuerte,
+                      color: panelDerecho === "navegador" ? pal.acentoTexto : pal.tintaSecundaria,
+                    }}
+                  >
+                    <Globe className="size-3.5" strokeWidth={1.7} />
+                    <span>Navegador IA</span>
+                  </button>
+                </>
+              )}
+
+              {pendientesNecesita > 0 && !enPortada && (
                 <button
                   type="button"
-                  onClick={() => abrirPanel("navegador")}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12.5px] font-medium transition-colors"
-                  style={{
-                    backgroundColor: panelActivo === "navegador" ? pal.acentoSuave : pal.fondoHover,
-                    color: panelActivo === "navegador" ? pal.acentoTexto : pal.tintaSecundaria,
-                  }}
+                  data-testid="abrir-drawer-necesita"
+                  onClick={() => setDrawerNecesitaAbierto(true)}
+                  aria-label="Abrir bandeja rápida Te necesita"
+                  className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.acentoTexto }}
                 >
-                  <Globe className="size-3.5" strokeWidth={1.7} />
-                  <span className="hidden sm:inline">Navegador IA</span>
+                  <Bell className="size-3.5" strokeWidth={1.75} />
+                  <span className="font-mono tabular-nums">{pendientesNecesita}</span>
                 </button>
               )}
 
               <button
                 type="button"
-                data-testid="abrir-paleta"
                 onClick={() => setPaletaAbierta(true)}
                 aria-label="Abrir paleta de comandos"
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors ${!conversacionActiva ? "md:hidden" : ""}`}
+                className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[11.5px]"
                 style={{
-                  backgroundColor: !conversacionActiva ? pal.fondoPildoraPortada : pal.fondoHover,
-                  color: pal.tinta,
+                  backgroundColor: enPortada ? pal.fondoPildoraPortada : "transparent",
+                  borderColor: pal.lineaFuerte,
+                  color: pal.tintaSecundaria,
                 }}
               >
-                <CommandIcon className="size-3.5" strokeWidth={1.7} />
-                <span className="font-mono text-[11px] tabular-nums">K</span>
+                <CommandIcon className="size-3" strokeWidth={1.75} />
+                <span>K</span>
               </button>
             </div>
           </header>
 
-          {/* Contenido central + Panel contextual deslizante */}
+          {/* Renderizado de la superficie viva activa */}
           <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {!conversacionActiva ? (
-                /* PORTADA: una sola idea fuerte centrada sobre el horizonte tramado */
-                <section
-                  aria-label="Portada de Esme"
-                  className="mx-auto flex w-full max-w-[680px] flex-1 flex-col items-center justify-center px-5 pb-12"
-                >
-                  <div className="mb-5">
-                    <OrbePresencia
-                      estado={estadoOrbe}
-                      mundo={mundo}
-                      tamano={72}
-                      className={mundo === "atardecer" ? "bg-transparent! drop-shadow-[0_2px_12px_rgba(0,0,0,0.48)]" : "bg-transparent!"}
-                    />
-                  </div>
+            {superficie === "estudio" && (
+              <VistaEstudioChat
+                mundo={mundo}
+                pal={pal}
+                estadoOrbe={estadoOrbe}
+                proyectoActivo={proyectoActivo}
+                leyVuelo={leyVuelo}
+                infoLey={infoLey}
+                mensajes={mensajes}
+                borrador={borrador}
+                onBorradorChange={setBorrador}
+                onEnviar={enviarMensaje}
+                modelos={MODELOS_V3}
+                modeloActual={modeloActual}
+                onSeleccionarModelo={setModeloId}
+                onRotarLey={rotarLeyVuelo}
+                vozActiva={vozActiva}
+                onToggleVoz={() => setVozActiva((v) => !v)}
+                onAbrirPaleta={() => setPaletaAbierta(true)}
+                onRelevo={ejecutarRelevo}
+                panelDerecho={panelDerecho}
+                onCambiarPanelDerecho={setPanelDerecho}
+                artefacto={artefactoActual}
+                onArtefactoInstalado={() => undefined}
+                refsNav={refsNav}
+                avisoNav={avisoNav}
+                controlHumanoNav={controlHumanoNav}
+                onToggleControlHumanoNav={() => setControlHumanoNav((v) => !v)}
+                onEjecutarRefNav={ejecutarRefNavegadorMini}
+                onAbrirNavegadorCompleto={() => setSuperficie("navegador")}
+                cliente={cliente}
+                textareaRef={textareaRef}
+              />
+            )}
 
-                  <h1
-                    className="mb-7 text-center font-semibold tracking-[-0.03em]"
-                    style={{
-                      fontFamily: '"Bricolage Grotesque Variable", "Geist Variable", sans-serif',
-                      fontSize: "clamp(1.7rem, 2.7vw, 2.3rem)",
-                      lineHeight: 1.12,
-                      color: pal.tintaPortada,
-                      textShadow: mundo === "atardecer" ? "0 2px 22px rgba(0, 0, 0, 0.72)" : undefined,
-                      textWrap: "balance",
-                    }}
-                  >
-                    ¿En qué trabajamos hoy?
-                  </h1>
+            {superficie === "navegador" && (
+              <VistaNavegadorIA
+                pal={pal}
+                cliente={cliente}
+                refsIniciales={refsNav}
+                onEstadoRefActualizado={setRefsNav}
+              />
+            )}
 
-                  {barraComposer}
+            {superficie === "mente" && (
+              <VistaMenteViva
+                pal={pal}
+                cliente={cliente}
+                grafo={grafoMente}
+                onActualizarGrafo={setGrafoMente}
+              />
+            )}
 
-                  <div className="mt-3 flex w-full flex-wrap items-center gap-2 px-1">
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium"
-                      style={{
-                        backgroundColor: pal.fondoPildoraPortada,
-                        color: pal.tinta,
-                      }}
-                    >
-                      <Terminal className="size-3.5 opacity-80" strokeWidth={1.65} />
-                      <span>Local</span>
-                    </span>
+            {superficie === "forja" && (
+              <VistaForja
+                pal={pal}
+                cliente={cliente}
+                capacidadesIniciales={FORJA_INICIAL}
+              />
+            )}
 
-                    <button
-                      type="button"
-                      onClick={() => abrirPanel("navegador")}
-                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-opacity hover:opacity-90"
-                      style={{
-                        backgroundColor: pal.fondoPildoraPortada,
-                        color: pal.tinta,
-                      }}
-                    >
-                      <Folder className="size-3.5 opacity-80" strokeWidth={1.65} />
-                      <span>{proyectoActivo}</span>
-                    </button>
+            {superficie === "tienda" && (
+              <VistaTienda
+                pal={pal}
+                mundo={mundo}
+                onCambiarMundo={setMundo}
+                articulos={tienda}
+                onActualizarArticulos={setTienda}
+                cliente={cliente}
+              />
+            )}
 
-                    <button
-                      type="button"
-                      onClick={() => setPaletaAbierta(true)}
-                      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-opacity hover:opacity-90"
-                      style={{
-                        backgroundColor: pal.fondoPildoraPortada,
-                        color: pal.tintaSecundaria,
-                      }}
-                    >
-                      <CommandIcon className="size-3 opacity-80" strokeWidth={1.65} />
-                      <span className="font-mono text-[11.5px] tabular-nums">K</span>
-                    </button>
-                  </div>
-                </section>
-              ) : (
-                /* CONVERSACIÓN ACTIVA: columna editorial 68ch sin burbujas chillonas */
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <div className="min-h-0 flex-1 overflow-y-auto px-5 py-7 sm:px-8">
-                    <div className="mx-auto max-w-[68ch] space-y-7">
-                      {mensajes.map((m) => (
-                        <article key={m.id} className="space-y-2.5">
-                          {m.rol === "usuario" ? (
-                            <div
-                              className="rounded-xl px-4 py-3 text-[15px] leading-[1.6]"
-                              style={{
-                                backgroundColor: pal.fondoHover,
-                                color: pal.tinta,
-                              }}
-                            >
-                              {m.texto}
-                            </div>
-                          ) : (
-                            <div className="space-y-3">
-                              <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                                <IconoCasa casa={m.casa ?? "esme"} tamano={16} />
-                                <span className="font-medium" style={{ color: pal.tinta }}>
-                                  {m.modelo ?? "Esme"}
-                                </span>
-                                {m.veredicto && (
-                                  <span
-                                    className="inline-flex items-center gap-1 text-[12px]"
-                                    style={{ color: pal.tintaSuave }}
-                                  >
-                                    <ShieldCheck className="size-3.5" strokeWidth={1.7} />
-                                    <span>{m.veredicto}</span>
-                                  </span>
-                                )}
-                              </div>
+            {superficie === "rutinas" && (
+              <VistaRutinasBandeja
+                pal={pal}
+                cliente={cliente}
+                rutinas={rutinas}
+                onActualizarRutinas={setRutinas}
+                solicitudes={solicitudes}
+                onDecidirSolicitud={decidirSolicitud}
+              />
+            )}
 
-                              <p className="text-[15px] leading-[1.68]" style={{ color: pal.tinta }}>
-                                {m.texto}
-                              </p>
-
-                              {m.enlacePanel && (
-                                <button
-                                  type="button"
-                                  onClick={() => abrirPanel(m.enlacePanel!.panel)}
-                                  className="inline-flex items-center gap-1.5 text-[13px] font-medium transition-opacity hover:opacity-85"
-                                  style={{ color: pal.acentoTexto }}
-                                >
-                                  <span>{m.enlacePanel.etiqueta}</span>
-                                  <ArrowRight className="size-3.5" strokeWidth={1.8} />
-                                </button>
-                              )}
-
-                              {m.relevo && (
-                                <div
-                                  data-testid="bloque-relevo-multicasa"
-                                  className="pt-3"
-                                  style={{ borderTop: `1px solid ${pal.linea}` }}
-                                >
-                                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-                                    <span style={{ color: pal.tintaSecundaria }}>
-                                      Relevo multi-casa en 1 clic · {m.relevo.motivo}
-                                    </span>
-                                    {m.relevo.resueltoCon && (
-                                      <span className="inline-flex items-center gap-1 font-medium" style={{ color: pal.acentoTexto }}>
-                                        <Check className="size-3.5" strokeWidth={1.8} />
-                                        <span>Continuado con {m.relevo.resueltoCon}</span>
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {m.relevo.alternativas.map((alt) => (
-                                      <button
-                                        key={alt.modelo}
-                                        type="button"
-                                        data-testid={`relevo-${alt.casa}`}
-                                        onClick={() => ejecutarRelevo(m.id, alt)}
-                                        className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors"
-                                        style={{
-                                          backgroundColor: pal.fondoHover,
-                                          border: `1px solid ${pal.lineaFuerte}`,
-                                          color: pal.tinta,
-                                        }}
-                                      >
-                                        <IconoCasa casa={alt.casa} tamano={15} />
-                                        <span>{alt.etiqueta}</span>
-                                        <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                                          {alt.wilsonPct}%
-                                        </span>
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 px-5 pt-2 pb-4 sm:px-8">
-                    <div className="mx-auto max-w-[68ch]">{barraComposer}</div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Panel contextual deslizante (solo aparece al abrir Navegador IA, Artefacto, Te necesita, Tienda, La Forja o Automatizaciones) */}
-            <AnimatePresence>
-              {panelActivo && (
-                <motion.aside
-                  key={panelActivo}
-                  data-testid={`panel-${panelActivo}`}
-                  initial={{ x: 24, opacity: 0 }}
-                  animate={{ x: 0, opacity: 1 }}
-                  exit={{ x: 24, opacity: 0 }}
-                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex h-full w-full max-w-[390px] shrink-0 flex-col overflow-hidden sm:w-[372px]"
-                  style={{
-                    backgroundColor: pal.fondoPanel,
-                    borderLeft: `1px solid ${pal.linea}`,
-                    boxShadow: pal.sombraPanel,
-                  }}
-                >
-                  <div
-                    className="flex h-12 shrink-0 items-center justify-between px-5"
-                    style={{ borderBottom: `1px solid ${pal.linea}` }}
-                  >
-                    <h2 className="text-[14.5px] font-semibold tracking-[-0.015em]" style={{ color: pal.tinta }}>
-                      {panelActivo === "navegador" && "Navegador IA · 4 peldaños"}
-                      {panelActivo === "artefacto" && "Artefacto instalable"}
-                      {panelActivo === "necesita" && "Te necesita"}
-                      {panelActivo === "tienda" && "Tienda verificada"}
-                      {panelActivo === "forja" && "La Forja viva"}
-                      {panelActivo === "automatizaciones" && "Automatizaciones silenciosas"}
-                    </h2>
-                    <button
-                      type="button"
-                      aria-label="Cerrar panel contextual"
-                      onClick={() => setPanelActivo(null)}
-                      className="inline-flex size-7 items-center justify-center rounded-md"
-                      style={{ color: pal.tintaSuave }}
-                    >
-                      <X className="size-4" strokeWidth={1.7} />
-                    </button>
-                  </div>
-
-                  <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-                    {panelActivo === "navegador" && (
-                      <div className="space-y-5">
-                        <div className="space-y-2 pb-4" style={{ borderBottom: `1px solid ${pal.linea}` }}>
-                          <div className="flex items-center justify-between text-[12.5px]">
-                            <span style={{ color: pal.tintaSecundaria }}>Origen aislado</span>
-                            <span className="font-mono text-[12px]" style={{ color: pal.tinta }}>
-                              github.com/esme/nucleo
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between text-[12.5px]">
-                            <span style={{ color: pal.tintaSecundaria }}>Motor activo</span>
-                            <span style={{ color: pal.tinta }}>WebMCP · Árbol @eN</span>
-                          </div>
-                          <div className="flex items-center justify-between text-[12.5px]">
-                            <span style={{ color: pal.tintaSecundaria }}>Compresión de contexto</span>
-                            <span className="font-mono text-[12px] tabular-nums" style={{ color: pal.acentoTexto }}>
-                              94% ahorrado
-                            </span>
-                          </div>
-                        </div>
-
-                        <div>
-                          <p className="mb-2.5 text-[12.5px] font-medium" style={{ color: pal.tintaSecundaria }}>
-                            Referencias activas del documento
-                          </p>
-                          <div className="divide-y" style={{ borderColor: pal.linea }}>
-                            {refsNav.map((item) => (
-                              <button
-                                key={item.ref}
-                                type="button"
-                                data-testid={`ref-${item.ref.slice(1)}`}
-                                onClick={() => ejecutarRefNavegador(item)}
-                                className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-opacity hover:opacity-90"
-                                style={{ borderColor: pal.linea }}
-                              >
-                                <span className="flex min-w-0 items-center gap-2.5">
-                                  <span
-                                    className="shrink-0 font-mono text-[12px] font-semibold tabular-nums"
-                                    style={{ color: pal.acentoTexto }}
-                                  >
-                                    {item.ref}
-                                  </span>
-                                  <span className="truncate text-[13px]" style={{ color: pal.tinta }}>
-                                    {item.etiqueta}
-                                  </span>
-                                </span>
-                                {item.irreversible ? (
-                                  <Lock className="size-3.5 shrink-0" style={{ color: pal.acentoTexto }} strokeWidth={1.7} />
-                                ) : item.ejecutado ? (
-                                  <Check className="size-3.5 shrink-0" style={{ color: "#34D399" }} strokeWidth={1.8} />
-                                ) : (
-                                  <span className="shrink-0 font-mono text-[11px]" style={{ color: pal.tintaSuave }}>
-                                    {item.tipo}
-                                  </span>
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {avisoNav && (
-                          <p className="text-[12.5px] leading-relaxed" style={{ color: pal.acentoTexto }}>
-                            {avisoNav}
-                          </p>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => setControlHumanoNav((v) => !v)}
-                          className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors"
-                          style={{
-                            backgroundColor: controlHumanoNav ? pal.acento : pal.fondoHover,
-                            color: controlHumanoNav ? pal.tintaSobreAcento : pal.tinta,
-                            border: `1px solid ${pal.lineaFuerte}`,
-                          }}
-                        >
-                          <Hand className="size-4" strokeWidth={1.7} />
-                          <span>{controlHumanoNav ? "Control humano activo" : "Traspasar a control humano"}</span>
-                        </button>
-                      </div>
-                    )}
-
-                    {panelActivo === "artefacto" && (
-                      <div className="space-y-4">
-                        <div>
-                          <h3 className="text-[15px] font-semibold" style={{ color: pal.tinta }}>
-                            Panel de salud multi-casa
-                          </h3>
-                          <p className="mt-1 text-[13px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
-                            Vista ejecutiva offline con sello criptográfico y permisos mínimos declarados.
-                          </p>
-                        </div>
-
-                        <div className="space-y-1.5 py-3 font-mono text-[12px]" style={{ borderTop: `1px solid ${pal.linea}`, borderBottom: `1px solid ${pal.linea}`, color: pal.tintaSecundaria }}>
-                          <div>sha256 · 8f4b21c90e1d7a32</div>
-                          <div>permisos · solo-lectura-local · sin-red</div>
-                          <div>veredicto · 0 fugas en canarios bwrap</div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setArtefactoInstalado((v) => !v)}
-                          className="w-full rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors"
-                          style={{
-                            backgroundColor: artefactoInstalado ? pal.fondoHover : pal.acento,
-                            color: artefactoInstalado ? pal.tinta : pal.tintaSobreAcento,
-                          }}
-                        >
-                          {artefactoInstalado ? "Instalada en local · Revocar" : "Instalar como app local"}
-                        </button>
-                      </div>
-                    )}
-
-                    {panelActivo === "necesita" && (
-                      <div className="divide-y" style={{ borderColor: pal.linea }}>
-                        {decisiones.map((d) => (
-                          <div key={d.id} className="space-y-2.5 py-4 first:pt-0" style={{ borderColor: pal.linea }}>
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-[13.5px] font-medium" style={{ color: pal.tinta }}>
-                                {d.titulo}
-                              </h3>
-                              {d.irreversible && (
-                                <span className="shrink-0 font-mono text-[11px]" style={{ color: pal.acentoTexto }}>
-                                  2FA
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[13px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
-                              {d.motivo}
-                            </p>
-                            {d.estado === "pendiente" ? (
-                              <div className="flex items-center gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  data-testid={`permitir-${d.id}`}
-                                  onClick={() => decidirPendiente(d.id, "permitida")}
-                                  className="rounded-lg px-3 py-1.5 text-[12.5px] font-medium"
-                                  style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
-                                >
-                                  Permitir
-                                </button>
-                                <button
-                                  type="button"
-                                  data-testid={`rechazar-${d.id}`}
-                                  onClick={() => decidirPendiente(d.id, "rechazada")}
-                                  className="rounded-lg px-3 py-1.5 text-[12.5px] font-medium"
-                                  style={{
-                                    backgroundColor: pal.fondoHover,
-                                    color: pal.tintaSecundaria,
-                                    border: `1px solid ${pal.lineaFuerte}`,
-                                  }}
-                                >
-                                  Rechazar
-                                </button>
-                              </div>
-                            ) : (
-                              <p className="text-[12.5px] font-medium" style={{ color: pal.acentoTexto }}>
-                                {d.estado === "permitida" ? "Aprobada por ti" : "Rechazada"}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {panelActivo === "tienda" && (
-                      <div className="divide-y" style={{ borderColor: pal.linea }}>
-                        {tienda.map((art) => (
-                          <div key={art.id} className="space-y-2 py-4 first:pt-0" style={{ borderColor: pal.linea }}>
-                            <div className="flex items-center justify-between gap-2">
-                              <h3 className="text-[13.5px] font-medium" style={{ color: pal.tinta }}>
-                                {art.nombre}
-                              </h3>
-                              <span className="font-mono text-[11.5px] tabular-nums" style={{ color: pal.acentoTexto }}>
-                                {art.wilsonPct}% · {art.recibos}
-                              </span>
-                            </div>
-                            <p className="text-[12.5px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
-                              {art.detalle}
-                            </p>
-                            <div className="flex items-center gap-2 pt-1">
-                              {!art.probadoEnMemoria ? (
-                                <button
-                                  type="button"
-                                  onClick={() => probarExtension(art.id)}
-                                  className="rounded-lg px-3 py-1 text-[12.5px] font-medium"
-                                  style={{
-                                    backgroundColor: pal.fondoHover,
-                                    border: `1px solid ${pal.lineaFuerte}`,
-                                    color: pal.tinta,
-                                  }}
-                                >
-                                  Probar en memoria
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => autorizarExtension(art.id)}
-                                  className="rounded-lg px-3 py-1 text-[12.5px] font-medium"
-                                  style={{
-                                    backgroundColor: art.autorizado ? pal.fondoHover : pal.acento,
-                                    color: art.autorizado ? pal.tintaSecundaria : pal.tintaSobreAcento,
-                                  }}
-                                >
-                                  {art.autorizado ? "Autorizada · Revocar" : "Autorizar"}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {panelActivo === "forja" && (
-                      <div className="divide-y" style={{ borderColor: pal.linea }}>
-                        {FORJA_INICIAL.map((cap) => (
-                          <div key={cap.id} className="space-y-1.5 py-4 first:pt-0" style={{ borderColor: pal.linea }}>
-                            <h3 className="text-[13.5px] font-medium" style={{ color: pal.tinta }}>
-                              {cap.nombre}
-                            </h3>
-                            <p className="font-mono text-[11.5px]" style={{ color: pal.tintaSecundaria }}>
-                              {cap.contratoWit}
-                            </p>
-                            <p className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                              pin {cap.pinCorto} · 0 autoridad ambiental
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {panelActivo === "automatizaciones" && (
-                      <div className="divide-y" style={{ borderColor: pal.linea }}>
-                        {rutinas.map((r) => (
-                          <div key={r.id} className="space-y-2 py-4 first:pt-0" style={{ borderColor: pal.linea }}>
-                            <div className="flex items-center justify-between gap-2">
-                              <h3 className="text-[13.5px] font-medium" style={{ color: pal.tinta }}>
-                                {r.nombre}
-                              </h3>
-                              <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                                {r.cron}
-                              </span>
-                            </div>
-                            <p className="text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
-                              {r.resumen}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRutinas((prev) => prev.map((x) => (x.id === r.id ? { ...x, activa: !x.activa } : x)))
-                              }
-                              className="text-[12px] font-medium"
-                              style={{ color: pal.acentoTexto }}
-                            >
-                              {r.activa ? "Activa en silencio · Pausar" : "Pausada · Reanudar"}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </motion.aside>
-              )}
-            </AnimatePresence>
+            {superficie === "avionica" && (
+              <VistaAvionicaEquipo
+                pal={pal}
+                cliente={cliente}
+                avionica={{ ...avionica, leyVuelo: leyVistaAApi(leyVuelo) }}
+                metricas={{ ...estadoOrganismo.metricas, pendientesNecesita }}
+                leyVuelo={leyVuelo}
+                onCambiarLey={setLeyVuelo}
+                onActualizarAvionica={setAvionica}
+              />
+            )}
           </div>
         </main>
 
-        {/* Paleta de comandos real Ctrl+K sobre cmdk */}
-        <Command.Dialog
-          open={paletaAbierta}
-          onOpenChange={setPaletaAbierta}
-          label="Paleta de comandos de Esme"
-          overlayClassName="fixed inset-0 z-[90] bg-black/55"
-          contentClassName="fixed top-[14dvh] left-1/2 z-[91] w-[min(36rem,92vw)] -translate-x-1/2 overflow-hidden rounded-2xl outline-none"
-        >
-          <div
-            style={{
-              backgroundColor: pal.fondoMenu,
-              border: `1px solid ${pal.lineaFuerte}`,
-              boxShadow: pal.sombraComposer,
-              color: pal.tinta,
-            }}
-          >
-            <Dialog.Title className="sr-only">Paleta de comandos de Esme</Dialog.Title>
-            <Dialog.Description className="sr-only">
-              Busca una acción, cambia el mundo visual o abre un panel contextual
-            </Dialog.Description>
-            <Command.Input
-              data-testid="paleta-cmdk-input"
-              placeholder="Ir a un panel, cambiar mundo o lanzar /flota…"
-              className="h-12 w-full bg-transparent px-4 text-[14.5px] outline-none"
-              style={{ borderBottom: `1px solid ${pal.linea}`, color: pal.tinta }}
-            />
-            <Command.List className="max-h-72 overflow-y-auto p-2">
-              <Command.Empty className="py-6 text-center text-[13px]" style={{ color: pal.tintaSuave }}>
-                Sin coincidencias.
-              </Command.Empty>
+        {/* Cajón móvil `vaul` para el rail izquierdo */}
+        <Drawer.Root open={drawerMovilAbierto} onOpenChange={setDrawerMovilAbierto} direction="left">
+          <Drawer.Portal>
+            <Drawer.Overlay className="fixed inset-0 z-40 bg-black/55" />
+            <Drawer.Content
+              aria-describedby={undefined}
+              className="fixed top-0 bottom-0 left-0 z-50 w-[264px] border-r outline-none"
+              style={{ backgroundColor: pal.fondoMenu, borderColor: pal.lineaFuerte }}
+            >
+              <Drawer.Title className="sr-only">Navegación de Esme</Drawer.Title>
+              {contenidoRail}
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
 
-              <Command.Group heading="Mundos visuales" className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
-                {(
-                  [
-                    { id: "atardecer", nombre: "Cambiar a Mundo Atardecer" },
-                    { id: "instrumento", nombre: "Cambiar a Mundo Instrumento" },
-                    { id: "papel", nombre: "Cambiar a Mundo Papel y Tinta" },
-                  ] as const
-                ).map((m) => (
-                  <Command.Item
-                    key={m.id}
-                    value={m.nombre}
-                    onSelect={() => {
-                      setMundo(m.id);
-                      setPaletaAbierta(false);
-                    }}
-                    className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-[13.5px]"
-                    style={{ color: pal.tinta }}
-                  >
-                    <span>{m.nombre}</span>
-                  </Command.Item>
+        {/* Drawer global `vaul` para aprobaciones rápidas «Te Necesita» desde cualquier superficie */}
+        <Drawer.Root open={drawerNecesitaAbierto} onOpenChange={setDrawerNecesitaAbierto} direction="right">
+          <Drawer.Portal>
+            <Drawer.Overlay className="fixed inset-0 z-40 bg-black/55" />
+            <Drawer.Content
+              aria-describedby={undefined}
+              data-testid="drawer-global-necesita"
+              className="fixed top-0 right-0 bottom-0 z-50 flex w-full max-w-[380px] flex-col border-l p-5 outline-none"
+              style={{ backgroundColor: pal.fondoMenu, borderColor: pal.lineaFuerte, color: pal.tinta }}
+            >
+              <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: pal.linea }}>
+                <Drawer.Title className="text-[15px] font-semibold">
+                  Bandeja rápida · Te necesita ({pendientesNecesita})
+                </Drawer.Title>
+                <button
+                  type="button"
+                  onClick={() => setDrawerNecesitaAbierto(false)}
+                  aria-label="Cerrar bandeja rápida"
+                  style={{ color: pal.tintaSuave }}
+                >
+                  <X className="size-4" strokeWidth={1.75} />
+                </button>
+              </div>
+              <div className="mt-4 flex-1 space-y-4 overflow-y-auto">
+                {solicitudes.map((d) => (
+                  <div key={d.id} className="space-y-2 border-b pb-4" style={{ borderColor: pal.linea }}>
+                    <p className="flex items-center gap-1.5 text-[13.5px] font-semibold">
+                      {d.irreversible && <Lock className="size-3.5" strokeWidth={1.8} style={{ color: pal.acentoTexto }} />}
+                      <span>{d.titulo}</span>
+                    </p>
+                    <p className="text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
+                      {d.motivo}
+                    </p>
+                    {d.estado === "pendiente" ? (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => decidirSolicitud(d.id, "permitir")}
+                          className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-[12px] font-medium"
+                          style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+                        >
+                          <Check className="size-3" strokeWidth={2} />
+                          <span>Permitir</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => decidirSolicitud(d.id, "rechazar")}
+                          className="rounded-lg border px-3 py-1 text-[12px]"
+                          style={{ borderColor: pal.lineaFuerte, color: pal.tintaSecundaria }}
+                        >
+                          Rechazar
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[12px]" style={{ color: d.estado === "permitida" ? pal.exito : pal.tintaSuave }}>
+                        {d.estado === "permitida" ? "Aprobada por ti" : "Rechazada"}
+                      </span>
+                    )}
+                  </div>
                 ))}
-              </Command.Group>
+              </div>
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
 
-              <Command.Group heading="Acciones y paneles" className="mt-2 text-[11.5px]" style={{ color: pal.tintaSuave }}>
-                <Command.Item
-                  value="Abrir Navegador IA @e1"
-                  onSelect={() => {
-                    setPanelActivo("navegador");
-                    setPaletaAbierta(false);
-                  }}
-                  className="cursor-pointer rounded-lg px-3 py-2 text-[13.5px]"
-                  style={{ color: pal.tinta }}
-                >
-                  Abrir Navegador IA (@e1)
-                </Command.Item>
-                <Command.Item
-                  value="Lanzar /flota multi-casa"
-                  onSelect={() => {
-                    setPaletaAbierta(false);
-                    enviarMensaje("/flota auditar arquitectura multi-casa");
-                  }}
-                  className="cursor-pointer rounded-lg px-3 py-2 text-[13.5px]"
-                  style={{ color: pal.tinta }}
-                >
-                  Lanzar /flota multi-casa
-                </Command.Item>
-                <Command.Item
-                  value="Abrir bandeja Te necesita"
-                  onSelect={() => {
-                    setPanelActivo("necesita");
-                    setPaletaAbierta(false);
-                  }}
-                  className="cursor-pointer rounded-lg px-3 py-2 text-[13.5px]"
-                  style={{ color: pal.tinta }}
-                >
-                  Abrir bandeja Te necesita
-                </Command.Item>
-                <Command.Item
-                  value="Nueva sesión limpia"
-                  onSelect={() => {
-                    nuevaSesion();
-                    setPaletaAbierta(false);
-                  }}
-                  className="cursor-pointer rounded-lg px-3 py-2 text-[13.5px]"
-                  style={{ color: pal.tinta }}
-                >
-                  Nueva sesión limpia
-                </Command.Item>
-              </Command.Group>
-            </Command.List>
-          </div>
-        </Command.Dialog>
+        {/* Paleta de comandos Ctrl+K (`cmdk` + `radix-ui` Dialog) */}
+        <Dialog.Root open={paletaAbierta} onOpenChange={setPaletaAbierta}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
+            <Dialog.Content
+              aria-describedby={undefined}
+              className="fixed top-[14%] left-1/2 z-50 w-[92vw] max-w-[540px] -translate-x-1/2 overflow-hidden rounded-2xl border shadow-2xl outline-none"
+              style={{ backgroundColor: pal.fondoMenu, borderColor: pal.lineaFuerte, color: pal.tinta }}
+            >
+              <Dialog.Title className="sr-only">Paleta de comandos de Esme</Dialog.Title>
+              <Command label="Comandos de Esme">
+                <div className="flex items-center gap-2 border-b px-4 py-3" style={{ borderColor: pal.linea }}>
+                  <CommandIcon className="size-4 shrink-0 opacity-60" strokeWidth={1.75} />
+                  <Command.Input
+                    data-testid="paleta-cmdk-input"
+                    placeholder="Ir a una superficie, cambiar mundo, lanzar Arena, Auto-Dream o VOPR..."
+                    className="w-full bg-transparent text-[14px] outline-none placeholder:opacity-55"
+                    style={{ color: pal.tinta }}
+                  />
+                </div>
+                <Command.List className="max-h-[340px] overflow-y-auto p-2 text-[13.5px]">
+                  <Command.Empty className="py-6 text-center text-[13px] opacity-60">
+                    Sin comandos coincidentes.
+                  </Command.Empty>
+
+                  <Command.Group heading="Superficies vivas">
+                    {[
+                      { label: "Estudio y Chat (Alt+1)", accion: () => irASuperficie("estudio") },
+                      { label: "Navegador IA · 4 Peldaños (Alt+2)", accion: () => irASuperficie("navegador") },
+                      { label: "Mente Viva · Grafo Bi-Temporal (Alt+3)", accion: () => irASuperficie("mente") },
+                      { label: "La Forja · Capacidades WIT (Alt+4)", accion: () => irASuperficie("forja") },
+                      { label: "Tienda Verificada (Alt+5)", accion: () => irASuperficie("tienda") },
+                      { label: "Automatizaciones y Te necesita (Alt+6)", accion: () => irASuperficie("rutinas") },
+                      { label: "Cabina de Aviónica y Faro 133 (Alt+7)", accion: () => irASuperficie("avionica") },
+                    ].map((cmd) => (
+                      <Command.Item
+                        key={cmd.label}
+                        onSelect={() => {
+                          cmd.accion();
+                          setPaletaAbierta(false);
+                        }}
+                        className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                      >
+                        <span>{cmd.label}</span>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+
+                  <Command.Group heading="Acciones rápidas">
+                    <Command.Item
+                      onSelect={() => {
+                        setSuperficie("estudio");
+                        setPanelDerecho("arena");
+                        setPaletaAbierta(false);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <Swords className="size-3.5" strokeWidth={1.7} />
+                      <span>Abrir Arena Multi-Casa en Split-Pane</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => {
+                        setSuperficie("estudio");
+                        setPanelDerecho("lienzo");
+                        setPaletaAbierta(false);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <Code2 className="size-3.5" strokeWidth={1.7} />
+                      <span>Abrir Lienzo Vivo y Diff verificado</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => {
+                        setSuperficie("mente");
+                        setPaletaAbierta(false);
+                        void cliente
+                          .ejecutarSuenio()
+                          .then(async (res) => {
+                            if (res.ok && cliente.tieneToken()) {
+                              const g = await cliente.obtenerGrafoMente();
+                              if (g.ok) setGrafoMente(g);
+                            } else if (res.ok) {
+                              setGrafoMente((prev) => ({
+                                ...prev,
+                                ultimoSuenio: "Recién completado · Auto-Dream 4 fases",
+                              }));
+                            }
+                          })
+                          .catch(() => undefined);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <Moon className="size-3.5" strokeWidth={1.7} />
+                      <span>Ejecutar Auto-Dream (4 fases)</span>
+                    </Command.Item>
+                    <Command.Item
+                      onSelect={() => {
+                        setSuperficie("avionica");
+                        setPaletaAbierta(false);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <Flame className="size-3.5" strokeWidth={1.7} />
+                      <span>Lanzar VOPR Caos en Cabina de Aviónica</span>
+                    </Command.Item>
+                  </Command.Group>
+
+                  <Command.Group heading="Mundos visuales">
+                    {(
+                      [
+                        ["atardecer", "Cambiar a Mundo Atardecer Dither"],
+                        ["instrumento", "Cambiar a Mundo Instrumento"],
+                        ["papel", "Cambiar a Mundo Papel y Tinta"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <Command.Item
+                        key={id}
+                        onSelect={() => {
+                          setMundo(id);
+                          setPaletaAbierta(false);
+                        }}
+                        className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                      >
+                        <span>{label}</span>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                </Command.List>
+              </Command>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       </div>
     </MotionConfig>
   );
 }
-
-export default EsmeEstudioV3;

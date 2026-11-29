@@ -29,6 +29,13 @@ export type OpcionesWs = {
   readonly keepaliveMs?: number;
   /** Hook opcional del Puente Vivo del Organismo (`/organismo/*`, `/organismo/ws`) y Cabina Viva (`GET /cabina`). */
   readonly organismo?: OpcionesPuenteOrganismo | PuenteOrganismo;
+  /** Ficha Bearer opcional pre-generada por el lanzador (por defecto aleatoria de 32 bytes base64url). */
+  readonly ficha?: string;
+  /** Manejador HTTP opcional ejecutado antes de la cabina/portal clásico (p. ej. `/api/v3/*` y Esme Estudio v3). */
+  readonly manejadorHttpPrevio?: (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+  ) => Promise<boolean> | boolean;
 };
 
 export type WsEscuchando = {
@@ -57,7 +64,7 @@ export function extraerFicha(req: http.IncomingMessage): string | undefined {
 export async function escucharWs(servidor: ServidorEsme, o: OpcionesWs = {}): Promise<WsEscuchando> {
   const host = o.host ?? "127.0.0.1";
   if (!esBucle(host) && !o.permitirNoLoopback) throw new Error(`no se escucha en ${host}: solo en 127.0.0.1 o ::1 salvo que se pida explícitamente (permitirNoLoopback)`);
-  const ficha = randomBytes(32).toString("base64url");
+  const ficha = o.ficha && o.ficha.length >= 16 ? o.ficha : randomBytes(32).toString("base64url");
   const huellaFicha = huella(ficha);
   const origenes = new Set(o.origenesPermitidos ?? []);
   const maxClientes = o.maxClientes ?? 64;
@@ -90,7 +97,7 @@ export async function escucharWs(servidor: ServidorEsme, o: OpcionesWs = {}): Pr
     maxPayload: Math.max(servidor.limites.maxMensajeBytes * 16, 8 * 1024 * 1024),
     handleProtocols: (protocolos) => (protocolos.has("esme.v1") ? "esme.v1" : false),
   });
-  const http1 = http.createServer((req, res) => {
+  const despacharRestoHttp = (req: http.IncomingMessage, res: http.ServerResponse) => {
     if (puente) {
       if (esBucle(host) && puente.habilitarCabina && manejarPeticionCabina(req, res, { puerto: () => puerto, origenesPermitidos: origenes })) {
         return;
@@ -110,6 +117,25 @@ export async function escucharWs(servidor: ServidorEsme, o: OpcionesWs = {}): Pr
     }
     res.writeHead(426, { "Content-Type": "text/plain" });
     res.end("esme-servidor: solo WebSocket\n");
+  };
+
+  const http1 = http.createServer((req, res) => {
+    if (o.manejadorHttpPrevio) {
+      void Promise.resolve(o.manejadorHttpPrevio(req, res))
+        .then((atendida) => {
+          if (!atendida && !res.writableEnded) {
+            despacharRestoHttp(req, res);
+          }
+        })
+        .catch(() => {
+          if (!res.headersSent) {
+            res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+            res.end('{"ok":false,"error":"error interno en manejador HTTP"}\n');
+          }
+        });
+      return;
+    }
+    despacharRestoHttp(req, res);
   });
   const rechazar = (socket: import("node:stream").Duplex, codigo: number, texto: string) => {
     socket.write(`HTTP/1.1 ${codigo} ${texto}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
