@@ -1212,6 +1212,29 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     },
     cajaNegra: organismo.cajaNegra,
   });
+  // Mantiene vivo el latido de telemetría del catálogo simulado integrado en producción 24/7 (Faro)
+  // sin afectar jamás al E-STOP real ni a las pruebas de hardware físico (se detiene si E-STOP o Direct Law están activos).
+  const timerLatidoMhsSimulado: ReturnType<typeof setInterval> | null = opciones.motorMhs
+    ? null
+    : setInterval(() => {
+        if (cerrado || motorMhsReal.estadoEstop().estopActivo || organismo.leyesVuelo.leyActiva() === "direct-law") {
+          return;
+        }
+        for (const d of motorMhsReal.listarDispositivos().dispositivos) {
+          if (d.bloqueadoPorSensor || d.bloqueadoPorWatchdog) continue;
+          try {
+            motorMhsReal.registrarLatidoSensor({
+              dispositivoId: d.id,
+              tempC: d.telemetria.tempC,
+              potenciaW: d.telemetria.potenciaW,
+              posicionMm: d.telemetria.posicionMm,
+            });
+          } catch {
+            // fail-closed: si algún dispositivo divergiera, el watchdog real actúa sin silenciar E-STOP
+          }
+        }
+      }, 2_000);
+  timerLatidoMhsSimulado?.unref?.();
   const cuentasEmpresa: GestorCuentasEmpresa =
     opciones.cuentasEmpresa ??
     crearGestorCuentasEmpresa({
@@ -4775,6 +4798,9 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
 
   const cerrar = async (): Promise<void> => {
     cerrado = true;
+    if (timerLatidoMhsSimulado) {
+      clearInterval(timerLatidoMhsSimulado);
+    }
     for (const cliente of [...clientesSse]) {
       cliente.cerrarCliente();
     }

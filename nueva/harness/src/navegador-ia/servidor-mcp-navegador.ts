@@ -464,8 +464,28 @@ export class ServidorMcpNavegador {
     if (this.cerrando) throw new Error("servidor MCP navegador en cierre");
     if (this.sesion && this.sesion.estado().activa) return this.sesion;
     if (this.sesionIniciando) return await this.sesionIniciando;
+    // Permite conectar al navegador real del usuario en bucle local SOLO con aprobación explícita en entorno
+    // (si el endpoint loopback no responde, degrada limpiamente a Chrome 158 aislado propio).
+    let endpointAuto: string | undefined = this.opciones.opcionesCdp?.endpointCdpExistente;
+    let aprobacionAuto: boolean | undefined = this.opciones.opcionesCdp?.aprobacionUsuarioNavegadorReal;
+    if (!endpointAuto && process.env.ESME_NAVEGADOR_APROBACION_REAL === "1" && process.env.ESME_NAVEGADOR_CDP_REAL) {
+      const candidato = process.env.ESME_NAVEGADOR_CDP_REAL.trim();
+      try {
+        const u = new URL(candidato);
+        if (u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]")) {
+          const eps = await descubrirEndpointsCdpLoopback({ puertos: [Number(u.port || 9222)] });
+          if (eps.some((e) => e.endpointHttp === u.origin)) {
+            endpointAuto = u.origin;
+            aprobacionAuto = true;
+          }
+        }
+      } catch {
+        // fail-closed: URL inválida -> Chrome aislado propio
+      }
+    }
     const p = SesionCdpReal.iniciar({
       ...(this.opciones.opcionesCdp ?? {}),
+      ...(endpointAuto ? { endpointCdpExistente: endpointAuto, aprobacionUsuarioNavegadorReal: Boolean(aprobacionAuto) } : {}),
       revisorCiego: this.opciones.opcionesCdp?.revisorCiego ?? this.revisorCiego,
       gestorMandatos: this.opciones.opcionesCdp?.gestorMandatos ?? this.gestorMandatos,
       bandeja: this.opciones.opcionesCdp?.bandeja ?? this.opciones.bandeja,
