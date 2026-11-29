@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/bricolage-grotesque";
+
+/* Los tokens. El papel es frío y la tinta es añil (ni negro ni crema): sobre eso va el grabado, entintado en iris como un billete.
+   Día por defecto; noche con [data-tema="oscuro"]; «auto» sigue al sistema. Un solo color para tu decisión (--vivo). */
+:root, :root[data-tema="claro"] {
+  --suelo: #F3F5FB; --capa-1: #FFFFFF; --capa-2: #E9ECF6; --capa-3: #DADFEE;
+  --raya: rgb(18 22 58 / .12); --raya-fuerte: rgb(18 22 58 / .26);
+  --tinta: #12163A; --tinta-2: #3F456C; --tinta-3: #5C628A;
+  --vivo: #2438D6; --sobre-vivo: #FFFFFF; --vivo-velo: rgb(36 56 214 / .10);
+  --iris-1: #1F36E0; --iris-2: #7A2BD6; --iris-3: #D4267A; --iris-4: #EE8413;
+  --sombra-hoja: 0 24px 80px rgb(18 22 58 / .18);
+  color-scheme: light;
+}
+:root[data-tema="oscuro"] {
+  --suelo: #0B0E2C; --capa-1: #11153A; --capa-2: #171C49; --capa-3: #222860;
+  --raya: rgb(190 198 255 / .14); --raya-fuerte: rgb(190 198 255 / .30);
+  --tinta: #EEF0FF; --tinta-2: #B9BEE6; --tinta-3: #959BCB;
+  --vivo: #A9B6FF; --sobre-vivo: #0B0E2C; --vivo-velo: rgb(169 182 255 / .16);
+  --iris-1: #6F86FF; --iris-2: #B57BFF; --iris-3: #FF6FB1; --iris-4: #FFB65C;
+  --sombra-hoja: 0 24px 80px rgb(0 0 0 / .55);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-tema="auto"] {
+    --suelo: #0B0E2C; --capa-1: #11153A; --capa-2: #171C49; --capa-3: #222860;
+    --raya: rgb(190 198 255 / .14); --raya-fuerte: rgb(190 198 255 / .30);
+    --tinta: #EEF0FF; --tinta-2: #B9BEE6; --tinta-3: #959BCB;
+    --vivo: #A9B6FF; --sobre-vivo: #0B0E2C; --vivo-velo: rgb(169 182 255 / .16);
+    --iris-1: #6F86FF; --iris-2: #B57BFF; --iris-3: #FF6FB1; --iris-4: #FFB65C;
+    --sombra-hoja: 0 24px 80px rgb(0 0 0 / .55);
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-marca: "Bricolage Grotesque Variable", "Geist Variable", sans-serif;
+  --text-xs: .75rem; --text-sm: .8125rem; --text-base: .9375rem; --text-lg: 1.0625rem; --text-xl: 1.375rem; --text-2xl: 1.875rem;
+  --color-suelo: var(--suelo); --color-capa-1: var(--capa-1); --color-capa-2: var(--capa-2); --color-capa-3: var(--capa-3);
+  --color-raya: var(--raya); --color-raya-fuerte: var(--raya-fuerte);
+  --color-tinta: var(--tinta); --color-tinta-2: var(--tinta-2); --color-tinta-3: var(--tinta-3);
+  --color-vivo: var(--vivo); --color-sobre-vivo: var(--sobre-vivo); --color-vivo-velo: var(--vivo-velo);
+  --radius-control: 6px; --radius-tarjeta: 10px; --radius-hoja: 14px;
+  --shadow-hoja: var(--sombra-hoja);
+}
+
+html { font-size: 16px; }
+html[data-texto="grande"] { font-size: 18.5px; }
+html, body, #raiz { height: 100%; }
+body {
+  margin: 0; background: var(--suelo); color: var(--tinta); font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.45;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-x: hidden;
+}
+* { box-sizing: border-box; }
+::selection { background: var(--vivo-velo); }
+/* El foco del teclado usa la tinta, no el color vivo. */
+@layer base { :focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; border-radius: 4px; } }
+/* En la capa base: fuera de ella, esta regla ganaba a las clases de color y todo botón heredaba la tinta (el texto de un botón oscuro quedaba invisible). */
+@layer base { button { font: inherit; color: inherit; cursor: pointer; } }
+/* El titular: la letra de la marca, grande y apretada. Lo usan la línea de pedir y el resultado. */
+.titular { font-family: var(--font-marca); font-variation-settings: "opsz" 96; font-weight: 600; letter-spacing: -.025em; line-height: 1.08; text-wrap: balance; }
+.cifra { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.sin-barra { scrollbar-width: none; } .sin-barra::-webkit-scrollbar { display: none; }
+.logo-mono { display: inline-block; background: currentColor; -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; flex: none; }
+
+/* Movimiento: lo que se mueve está en movimiento.ts; aquí, solo el punto que respira mientras se trabaja. */
+@keyframes respira { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.78); } }
+.punto-trabaja { animation: respira 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .punto-trabaja { animation: none; } *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
+
+/* Diff (react-diff-view) con los tokens */
+.diff { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; table-layout: fixed; }
+.diff td { padding: 0 8px; white-space: pre-wrap; word-break: break-all; vertical-align: top; }
+.diff-gutter { width: 44px; text-align: right; color: var(--tinta-3); user-select: none; }
+.diff-code-insert, .diff-gutter-insert { background: var(--vivo-velo); }
+.diff-code-delete, .diff-gutter-delete { background: var(--capa-3); text-decoration: line-through; text-decoration-color: var(--tinta-3); }
+.diff-hunk-header td, .diff-decoration-content { color: var(--tinta-3); background: var(--capa-2); }
