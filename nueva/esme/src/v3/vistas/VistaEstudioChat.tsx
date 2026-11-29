@@ -49,6 +49,14 @@ import {
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
+import { MatrizPensamientoLed } from "../componentes/MatrizPensamientoLed";
+import { PortadaVivaChat } from "../componentes/PortadaVivaChat";
+import {
+  SelectorModeloNyx,
+  type NivelEsfuerzoNyx,
+  type VelocidadNyx,
+} from "../componentes/SelectorModeloNyx";
+import { TarjetaRelevoVivo } from "../componentes/TarjetaRelevoVivo";
 import type { LeyVueloVista, ModoInterfazV3, PaletaMundoEstudio } from "../paleta-estudio";
 
 export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador" | "enjambre";
@@ -126,6 +134,8 @@ export interface PropsVistaEstudioChat {
   readonly modoInterfaz?: ModoInterfazV3;
   readonly misionesEnjambre?: readonly MisionEnjambreV3[];
   readonly onAbrirEnjambreCompleto?: () => void;
+  readonly nombreAdn?: string;
+  readonly onAbrirEstudioAdn?: () => void;
 }
 
 const CASAS_DUELO = CASAS_IA.filter((c): c is Exclude<CasaIA, "esme"> => c !== "esme");
@@ -203,8 +213,14 @@ export function VistaEstudioChat({
   modoInterfaz = "cabina",
   misionesEnjambre = [],
   onAbrirEnjambreCompleto,
+  nombreAdn = "Nyx Cósmico",
+  onAbrirEstudioAdn,
 }: PropsVistaEstudioChat): React.JSX.Element {
-  const [menuModelosAbierto, setMenuModelosAbierto] = useState(false);
+  const [esfuerzoNyx, setEsfuerzoNyx] = useState<NivelEsfuerzoNyx>("alto");
+  const [velocidadNyx, setVelocidadNyx] = useState<VelocidadNyx>("profundo");
+  const [tituloLienzoEdit, setTituloLienzoEdit] = useState<string>("");
+  const [acentoLienzoEdit, setAcentoLienzoEdit] = useState<string | null>(null);
+  const [verAntesLienzo, setVerAntesLienzo] = useState(false);
   const [tabLienzo, setTabLienzo] = useState<"preview" | "codigo" | "diff">("preview");
   const [instalandoApp, setInstalandoApp] = useState(false);
   const [appInstaladaTexto, setAppInstaladaTexto] = useState<string | null>(null);
@@ -384,7 +400,6 @@ export function VistaEstudioChat({
   };
 
   const enviarDesdeComposer = () => {
-    setMenuModelosAbierto(false);
     if (!borrador.trim() && docAdjunto) {
       onEnviar(`Analiza el documento adjunto ${docAdjunto.nombre}`);
       setDocAdjuntoLocal(null);
@@ -512,6 +527,39 @@ export function VistaEstudioChat({
           className="w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:opacity-60"
           style={{ color: pal.tinta }}
         />
+        {/* Resaltado semántico inline de tokens (@archivo, /comando, #modelo, $skill) */}
+        {(() => {
+          const tokens = borrador.match(/(?:^|\s)([@/#$][a-zA-Z0-9._-]{2,})/g)?.map((t) => t.trim()) ?? [];
+          if (tokens.length === 0) return null;
+          return (
+            <div data-testid="composer-tokens-vivos" className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {Array.from(new Set(tokens)).slice(0, 6).map((tok) => {
+                const pref = tok[0];
+                const col =
+                  pref === "@"
+                    ? pal.acento
+                    : pref === "/"
+                      ? pal.exito
+                      : pref === "$"
+                        ? pal.aviso
+                        : pal.acentoSecundario;
+                return (
+                  <span
+                    key={tok}
+                    className="esme-mono-dato inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                    style={{
+                      borderColor: `${col}66`,
+                      backgroundColor: `${col}1c`,
+                      color: col,
+                    }}
+                  >
+                    {tok}
+                  </span>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
@@ -573,55 +621,16 @@ export function VistaEstudioChat({
         </div>
 
         <div className="relative flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMenuModelosAbierto((v) => !v)}
-            data-testid="selector-modelo"
-            aria-expanded={menuModelosAbierto}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
-            style={{ color: pal.tintaSecundaria }}
-          >
-            <IconoCasa casa={modeloActual.casa} tamano={14} />
-            <span className="max-w-[125px] truncate">{modeloActual.etiqueta}</span>
-            <ChevronDown className="size-3.5 opacity-70" strokeWidth={1.75} />
-          </button>
-
-          {menuModelosAbierto && (
-            <div
-              role="menu"
-              data-testid="menu-modelos"
-              className="absolute right-10 bottom-11 z-40 w-56 rounded-xl border p-1.5 shadow-xl"
-              style={{ backgroundColor: pal.fondoMenu, borderColor: pal.lineaFuerte }}
-            >
-              {modelos.map((m) => {
-                const sel = m.id === modeloActual.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      onSeleccionarModelo(m.id);
-                      setMenuModelosAbierto(false);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors"
-                    style={{
-                      backgroundColor: sel ? pal.fondoActivo : "transparent",
-                      color: sel ? pal.tinta : pal.tintaSecundaria,
-                    }}
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <IconoCasa casa={m.casa} tamano={15} />
-                      <span className="truncate">{m.etiqueta}</span>
-                    </span>
-                    <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                      {m.wilsonPct}%
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <SelectorModeloNyx
+            modelos={modelos}
+            modeloId={modeloActual.id}
+            esfuerzo={esfuerzoNyx}
+            velocidad={velocidadNyx}
+            paleta={pal}
+            onCambiarModelo={onSeleccionarModelo}
+            onCambiarEsfuerzo={setEsfuerzoNyx}
+            onCambiarVelocidad={setVelocidadNyx}
+          />
 
           <button
             type="button"
@@ -654,40 +663,46 @@ export function VistaEstudioChat({
     </div>
   );
 
-  // Portada icónica de reposo: una sola idea fuerte sobre AtmosferaDither
+  // Portada viva sin estado vacío muerto: selector por intención + composer cristalino
   if (!mostrarSplit) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 pt-6 pb-10">
-        <div className="flex w-full max-w-[660px] flex-col items-center">
-          <div className="mb-5">
-            <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={48} />
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-start overflow-y-auto px-5 pt-5 pb-10 sm:justify-center sm:pt-6">
+        <div className="flex w-full max-w-[740px] flex-col items-center gap-6">
+          <div className="flex items-center gap-3">
+            <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={42} />
+            <MatrizPensamientoLed
+              ritmo={estadoOrbe === "trabajando" ? "pensando" : "listo"}
+              activo={estadoOrbe === "trabajando"}
+              color={pal.acento}
+              etiquetaPersonalizada={estadoOrbe === "trabajando" ? "Razonando" : `Esme · ${nombreAdn}`}
+            />
           </div>
 
-          <h1
-            className="esme-titular mb-7 text-center text-[30px] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[38px]"
-            style={{
-              color: pal.tintaPortada,
-              textShadow: mundo === "atardecer" ? "0 2px 24px rgba(10, 7, 5, 0.72)" : "none",
+          <PortadaVivaChat
+            paleta={pal}
+            nombreAdn={nombreAdn}
+            onElegirPrompt={(p) => {
+              onBorradorChange(p);
+              textareaRef.current?.focus();
             }}
-          >
-            ¿En qué trabajamos hoy?
-          </h1>
+            onAbrirEstudioAdn={() => onAbrirEstudioAdn?.()}
+          />
 
-          {composer}
+          <div className="w-full">{composer}</div>
 
           <div
-            className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[12.5px]"
+            className="flex flex-wrap items-center justify-center gap-2 text-[12.5px]"
             style={{ color: pal.tintaSecundaria }}
           >
             <span
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
+              className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
               style={{ backgroundColor: pal.fondoPildoraPortada }}
             >
               <Terminal className="size-3.5" strokeWidth={1.65} />
               <span>Local</span>
             </span>
             <span
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
+              className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
               style={{ backgroundColor: pal.fondoPildoraPortada }}
             >
               <Folder className="size-3.5" strokeWidth={1.65} />
@@ -697,7 +712,7 @@ export function VistaEstudioChat({
               type="button"
               data-testid="abrir-lienzo-portada"
               onClick={() => onCambiarPanelDerecho("lienzo")}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
+              className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
               style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
             >
               <Code2 className="size-3.5" strokeWidth={1.65} />
@@ -708,7 +723,7 @@ export function VistaEstudioChat({
                 type="button"
                 data-testid="abrir-arena-portada"
                 onClick={() => onCambiarPanelDerecho("arena")}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
+                className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
                 style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
               >
                 <Swords className="size-3.5" strokeWidth={1.65} />
@@ -718,7 +733,7 @@ export function VistaEstudioChat({
             <button
               type="button"
               onClick={onAbrirPaleta}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[11.5px] transition-colors"
+              className="esme-cristal inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[11.5px] transition-colors"
               style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tintaSecundaria }}
             >
               <CommandIcon className="size-3" strokeWidth={1.75} />
@@ -837,42 +852,24 @@ export function VistaEstudioChat({
                     )}
 
                     {m.relevo && (
-                      <div
-                        data-testid="bloque-relevo-multicasa"
-                        className="border-t pt-3"
-                        style={{ borderColor: pal.linea }}
-                      >
-                        <p className="mb-2 text-[12.5px]" style={{ color: pal.tintaSuave }}>
-                          Relevo multi-casa en 1 clic · {m.relevo.motivo}
-                        </p>
+                      <div data-testid="bloque-relevo-multicasa">
                         {m.relevo.resueltoCon ? (
-                          <p className="inline-flex items-center gap-1.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+                          <p
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12.5px]"
+                            style={{ borderColor: pal.exito, color: pal.exito, backgroundColor: `${pal.exito}16` }}
+                          >
                             <Check className="size-3.5" strokeWidth={2} />
                             <span>Continuado con {m.relevo.resueltoCon}</span>
                           </p>
                         ) : (
-                          <div className="flex flex-wrap gap-2">
-                            {m.relevo.alternativas.map((alt) => (
-                              <button
-                                key={alt.modelo}
-                                type="button"
-                                data-testid={`relevo-${alt.casa}`}
-                                onClick={() => onRelevo(m.id, alt)}
-                                className="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors"
-                                style={{
-                                  backgroundColor: pal.fondoComposer,
-                                  borderColor: pal.lineaFuerte,
-                                  color: pal.tinta,
-                                }}
-                              >
-                                <IconoCasa casa={alt.casa} tamano={14} />
-                                <span>{alt.etiqueta}</span>
-                                <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                                  {alt.wilsonPct}%
-                                </span>
-                              </button>
-                            ))}
-                          </div>
+                          <TarjetaRelevoVivo
+                            casaOriginal={m.relevo.casaOriginal}
+                            modeloOriginal={m.relevo.modeloOriginal}
+                            motivo={m.relevo.motivo}
+                            alternativas={m.relevo.alternativas}
+                            paleta={pal}
+                            onRelevar={(alt) => onRelevo(m.id, alt)}
+                          />
                         )}
                       </div>
                     )}
@@ -1043,8 +1040,53 @@ export function VistaEstudioChat({
 
           <div className="mt-3 min-h-0 flex-1">
             {tabLienzo === "preview" && (
-              <div className="space-y-2">
-                <p className="text-[12px]" style={{ color: pal.tintaSuave }}>
+              <div className="space-y-2.5">
+                {/* Editor directo de capas sobre el Lienzo Vivo (edición humana + Antes/Después) */}
+                <div
+                  data-testid="editor-capas-lienzo"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11.5px]"
+                  style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}
+                >
+                  <input
+                    type="text"
+                    value={tituloLienzoEdit}
+                    onChange={(e) => setTituloLienzoEdit(e.target.value)}
+                    placeholder="Editar titular del lienzo en vivo…"
+                    aria-label="Editar titular del lienzo en vivo"
+                    className="min-w-[160px] flex-1 bg-transparent text-[12px] outline-none"
+                    style={{ color: pal.tinta }}
+                  />
+                  <div className="flex items-center gap-1.5">
+                    {["#5B8CFF", "#2ED8A3", "#38BDF8", "#F07336"].map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        aria-label={`Color acento ${hex}`}
+                        onClick={() => {
+                          setAcentoLienzoEdit(hex);
+                          setVerAntesLienzo(false);
+                        }}
+                        className="h-4 w-4 rounded-full border"
+                        style={{
+                          backgroundColor: hex,
+                          borderColor: acentoLienzoEdit === hex ? "#FFFFFF" : "rgba(255,255,255,0.25)",
+                        }}
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setVerAntesLienzo((v) => !v)}
+                      className="ml-1 rounded-md border px-2 py-0.5 text-[10.5px]"
+                      style={{
+                        borderColor: pal.lineaFuerte,
+                        color: verAntesLienzo ? pal.acento : pal.tintaSecundaria,
+                      }}
+                    >
+                      {verAntesLienzo ? "Viendo: Antes" : "Antes / Después"}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
                   Aislado con <code className="font-mono">sandbox=&quot;allow-scripts&quot;</code> (sin{" "}
                   <code className="font-mono">allow-same-origin</code> ni red externa).
                 </p>
@@ -1053,9 +1095,23 @@ export function VistaEstudioChat({
                   title="Vista previa del artefacto de Esme"
                   sandbox="allow-scripts"
                   referrerPolicy="no-referrer"
-                  srcDoc={envolverHtmlSandboxSeguro(artefacto.html ?? HTML_ARTEFACTO_INICIAL)}
-                  className="h-[340px] w-full rounded-lg border"
-                  style={{ borderColor: pal.lineaFuerte, backgroundColor: "#141210" }}
+                  srcDoc={envolverHtmlSandboxSeguro(
+                    (() => {
+                      let html = artefacto.html ?? HTML_ARTEFACTO_INICIAL;
+                      if (!verAntesLienzo) {
+                        if (tituloLienzoEdit.trim()) {
+                          const safe = tituloLienzoEdit.trim().replace(/[<>&"]/g, "");
+                          html = html.replace(/<h1[^>]*>[^<]*<\/h1>/i, `<h1>${safe}</h1>`).replace(/<h2[^>]*>[^<]*<\/h2>/i, `<h2>${safe}</h2>`);
+                        }
+                        if (acentoLienzoEdit) {
+                          html = html.replace(/#F07336|#FF6226/gi, acentoLienzoEdit);
+                        }
+                      }
+                      return html;
+                    })(),
+                  )}
+                  className="h-[340px] w-full rounded-xl border"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoApp }}
                 />
               </div>
             )}

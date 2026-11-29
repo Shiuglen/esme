@@ -1,11 +1,11 @@
 import type React from "react";
 import { useEffect, useRef } from "react";
 
-export type MundoVisual = "atardecer" | "instrumento" | "papel";
+export type MundoVisual = "nyx" | "jade" | "prisma" | "marfil" | "atardecer" | "instrumento" | "papel";
 
-export const MUNDOS_VISUALES: readonly MundoVisual[] = ["atardecer", "instrumento", "papel"] as const;
+export const MUNDOS_VISUALES: readonly MundoVisual[] = ["nyx", "jade", "prisma", "marfil", "atardecer"] as const;
 
-/** Paletas hexadecimales exactas de los 3 Mundos Mutables (sincronizadas con `mundos.css` y auditadas WCAG AA+). */
+/** Paletas hexadecimales exactas de los 5 Mundos Mutables + alias legados (auditadas WCAG AA+). */
 export const PALETAS_MUNDOS: Readonly<
   Record<
     MundoVisual,
@@ -27,8 +27,72 @@ export const PALETAS_MUNDOS: Readonly<
     }
   >
 > = Object.freeze({
+  nyx: Object.freeze({
+    nombre: "Nyx Cósmico",
+    suelo: "#060A17",
+    rail: "#090F22",
+    superficie: "#0E162E",
+    superficieAlta: "#162244",
+    tinta: "#F1F5FF",
+    tintaSuave: "#BAC7E8",
+    tintaTenue: "#8A9BC4",
+    acento: "#5B8CFF",
+    sobreAcento: "#060A17",
+    bordeControl: "#627BB8",
+    exito: "#34D399",
+    aviso: "#FBBF24",
+    alerta: "#FB7185",
+  }),
+  jade: Object.freeze({
+    nombre: "Estanque Jade",
+    suelo: "#051413",
+    rail: "#081C1A",
+    superficie: "#0D2623",
+    superficieAlta: "#143531",
+    tinta: "#ECFDF7",
+    tintaSuave: "#AEE2D3",
+    tintaTenue: "#7DB6A7",
+    acento: "#2ED8A3",
+    sobreAcento: "#051413",
+    bordeControl: "#569C8E",
+    exito: "#4ADE80",
+    aviso: "#FACC15",
+    alerta: "#F87171",
+  }),
+  prisma: Object.freeze({
+    nombre: "Prisma Obsidiana",
+    suelo: "#08090E",
+    rail: "#0D0F17",
+    superficie: "#131622",
+    superficieAlta: "#1B2030",
+    tinta: "#F5F7FF",
+    tintaSuave: "#B9C0D4",
+    tintaTenue: "#8D95AE",
+    acento: "#38BDF8",
+    sobreAcento: "#08090E",
+    bordeControl: "#6D7B9B",
+    exito: "#34D399",
+    aviso: "#F59E0B",
+    alerta: "#F43F5E",
+  }),
+  marfil: Object.freeze({
+    nombre: "Galería Marfil",
+    suelo: "#F6F6F2",
+    rail: "#EEEFE9",
+    superficie: "#FFFFFF",
+    superficieAlta: "#E5E7DF",
+    tinta: "#111827",
+    tintaSuave: "#374151",
+    tintaTenue: "#5B6472",
+    acento: "#2553E8",
+    sobreAcento: "#FFFFFF",
+    bordeControl: "#6A7484",
+    exito: "#0F766E",
+    aviso: "#A16207",
+    alerta: "#BE123C",
+  }),
   atardecer: Object.freeze({
-    nombre: "Atardecer",
+    nombre: "Atardecer Clásico",
     suelo: "#120F0D",
     rail: "#161311",
     superficie: "#1D1815",
@@ -45,35 +109,35 @@ export const PALETAS_MUNDOS: Readonly<
   }),
   instrumento: Object.freeze({
     nombre: "Instrumento",
-    suelo: "#0A0A0B",
-    rail: "#0E0E10",
-    superficie: "#141416",
-    superficieAlta: "#1C1C20",
-    tinta: "#F4F4F5",
-    tintaSuave: "#B8B8C0",
-    tintaTenue: "#94949E",
-    acento: "#FF6226",
-    sobreAcento: "#0A0A0B",
-    bordeControl: "#686872",
-    exito: "#3FD48E",
-    aviso: "#F5B73B",
-    alerta: "#FF6E5C",
+    suelo: "#08090E",
+    rail: "#0D0F17",
+    superficie: "#131622",
+    superficieAlta: "#1B2030",
+    tinta: "#F5F7FF",
+    tintaSuave: "#B9C0D4",
+    tintaTenue: "#8D95AE",
+    acento: "#38BDF8",
+    sobreAcento: "#08090E",
+    bordeControl: "#6D7B9B",
+    exito: "#34D399",
+    aviso: "#F59E0B",
+    alerta: "#F43F5E",
   }),
   papel: Object.freeze({
     nombre: "Papel",
-    suelo: "#F6F2EA",
-    rail: "#EFEAE0",
-    superficie: "#FBF8F3",
-    superficieAlta: "#E7E1D5",
-    tinta: "#1A1714",
-    tintaSuave: "#4B443D",
-    tintaTenue: "#625A51",
-    acento: "#B84718",
-    sobreAcento: "#FBF8F3",
-    bordeControl: "#82786D",
-    exito: "#1A6E47",
-    aviso: "#8A5600",
-    alerta: "#B42F22",
+    suelo: "#F6F6F2",
+    rail: "#EEEFE9",
+    superficie: "#FFFFFF",
+    superficieAlta: "#E5E7DF",
+    tinta: "#111827",
+    tintaSuave: "#374151",
+    tintaTenue: "#5B6472",
+    acento: "#2553E8",
+    sobreAcento: "#FFFFFF",
+    bordeControl: "#6A7484",
+    exito: "#0F766E",
+    aviso: "#A16207",
+    alerta: "#BE123C",
   }),
 });
 
@@ -634,8 +698,215 @@ function prefiereMovimientoReducido(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+const PALETA_NYX: readonly (readonly [number, number, number])[] = [
+  [5, 8, 20],
+  [8, 13, 32],
+  [12, 20, 48],
+  [18, 30, 72],
+  [28, 45, 108],
+  [44, 66, 152],
+  [68, 92, 198],
+  [96, 118, 238],
+  [136, 138, 250],
+  [178, 168, 255],
+  [230, 236, 255],
+];
+
+const PALETA_JADE: readonly (readonly [number, number, number])[] = [
+  [4, 18, 17],
+  [6, 26, 24],
+  [9, 38, 35],
+  [13, 54, 48],
+  [18, 74, 64],
+  [25, 102, 86],
+  [36, 140, 114],
+  [46, 186, 146],
+  [64, 218, 170],
+  [126, 240, 206],
+];
+
+function renderizarNyx(ctx: CanvasRenderingContext2D, w: number, h: number, fase: number): void {
+  const { cw, ch } = calcularDimensionesTrama(w, h);
+  if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) {
+    ctx.canvas.width = cw;
+    ctx.canvas.height = ch;
+  }
+  const img = ctx.createImageData(cw, ch);
+  const data = img.data;
+  const maxIdx = PALETA_NYX.length - 1;
+  const derivaX = fase * 0.08;
+  const derivaY = fase * 0.03;
+
+  for (let py = 0; py < ch; py++) {
+    const ny = py / ch;
+    const bayerFila = BAYER_8X8[py & 7]!;
+    for (let px = 0; px < cw; px++) {
+      const nx = px / cw;
+      // Nebulosa diagonal cósmica estilo Nyx (cobalto + banda amatista en diagonal)
+      const diag = Math.exp(-Math.pow((ny - (0.72 - nx * 0.56)) / 0.28, 2));
+      const nube1 = fbm(nx * 3.8 + derivaX, ny * 3.4 - derivaY);
+      const nube2 = fbm(nx * 7.5 - derivaX * 0.6, ny * 6.5 + derivaY);
+      const halo = Math.exp(-Math.pow(Math.hypot((nx - 0.72) * 1.1, ny - 0.24) / 0.36, 2));
+      const centroLectura = Math.exp(-Math.pow((nx - 0.5) / 0.48, 2)) * Math.exp(-Math.pow((ny - 0.52) / 0.34, 2));
+
+      let tono = 0.7 + diag * 3.4 + nube1 * 2.8 + nube2 * 1.3 + halo * 2.6 - centroLectura * 2.1;
+      // Estrellas nítidas dispersas en campo profundo
+      const estrellaHash = hash2D(px * 13 + 7, py * 17 + 11);
+      if (estrellaHash > 0.9965) {
+        const brillo = (estrellaHash - 0.9965) / 0.0035;
+        tono = Math.max(tono, 7.6 + brillo * 2.4);
+      }
+
+      const u = (bayerFila[px & 7]! + 0.5) / 64 - 0.5;
+      const idx = Math.max(0, Math.min(maxIdx, Math.round(clamp01(tono / 10.2) * maxIdx + u * 0.9)));
+      const rgb = PALETA_NYX[idx]!;
+      const pos = (py * cw + px) * 4;
+      data[pos] = rgb[0];
+      data[pos + 1] = rgb[1];
+      data[pos + 2] = rgb[2];
+      data[pos + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function renderizarJade(ctx: CanvasRenderingContext2D, w: number, h: number, fase: number): void {
+  const { cw, ch } = calcularDimensionesTrama(w, h);
+  if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) {
+    ctx.canvas.width = cw;
+    ctx.canvas.height = ch;
+  }
+  const img = ctx.createImageData(cw, ch);
+  const data = img.data;
+  const maxIdx = PALETA_JADE.length - 1;
+  const asp = cw / Math.max(1, ch);
+
+  for (let py = 0; py < ch; py++) {
+    const ny = py / ch;
+    const bayerFila = BAYER_8X8[py & 7]!;
+    for (let px = 0; px < cw; px++) {
+      const nx = px / cw;
+      // Dos focos de ondas zen suaves en estanque abisal
+      const d1 = Math.hypot((nx - 0.78) * asp, ny - 0.28);
+      const d2 = Math.hypot((nx - 0.22) * asp, ny - 0.76);
+      const onda1 = Math.sin(d1 * 24 - fase * 1.4) * Math.exp(-d1 * 2.2) * 0.5 + 0.5;
+      const onda2 = Math.sin(d2 * 19 - fase * 1.1) * Math.exp(-d2 * 2.0) * 0.5 + 0.5;
+      const agua = fbm(nx * 4.2 + fase * 0.05, ny * 4.2 - fase * 0.04);
+      const luzAgua = Math.exp(-Math.pow(Math.hypot((nx - 0.75) * 1.1, ny - 0.24) / 0.45, 2));
+      const calmaCentro = Math.exp(-Math.pow((nx - 0.5) / 0.52, 2)) * Math.exp(-Math.pow((ny - 0.5) / 0.36, 2));
+
+      let tono = 0.6 + agua * 2.5 + luzAgua * 2.9 + onda1 * 1.6 + onda2 * 1.1 - calmaCentro * 1.9;
+      // Dos nenúfares orgánicos sutiles en periferia (nunca invaden la lectura central)
+      const n1 = Math.hypot((nx - 0.86) * asp, ny - 0.78);
+      const n2 = Math.hypot((nx - 0.14) * asp, ny - 0.22);
+      if (n1 < 0.095 || n2 < 0.07) {
+        tono = Math.max(tono, 5.4 + agua * 1.6);
+      }
+      const u = (bayerFila[px & 7]! + 0.5) / 64 - 0.5;
+      const idx = Math.max(0, Math.min(maxIdx, Math.round(clamp01(tono / 8.8) * maxIdx + u * 0.85)));
+      const rgb = PALETA_JADE[idx]!;
+      const pos = (py * cw + px) * 4;
+      data[pos] = rgb[0];
+      data[pos + 1] = rgb[1];
+      data[pos + 2] = rgb[2];
+      data[pos + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function renderizarPrisma(ctx: CanvasRenderingContext2D, w: number, h: number, fase: number, trabajando: boolean): void {
+  const cw = Math.max(360, Math.min(1280, Math.round(w)));
+  const ch = Math.max(240, Math.min(820, Math.round(h)));
+  if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) {
+    ctx.canvas.width = cw;
+    ctx.canvas.height = ch;
+  }
+
+  ctx.fillStyle = "#08090E";
+  ctx.fillRect(0, 0, cw, ch);
+
+  // Halo prismático cian-violeta suave en la parte inferior derecha y superior izquierda
+  if (typeof ctx.createRadialGradient === "function") {
+    const g1 = ctx.createRadialGradient(cw * 0.78, ch * 0.18, 12, cw * 0.78, ch * 0.18, cw * 0.52);
+    g1.addColorStop(0, "rgba(56, 189, 248, 0.15)");
+    g1.addColorStop(0.5, "rgba(167, 139, 250, 0.07)");
+    g1.addColorStop(1, "rgba(8, 9, 14, 0)");
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, cw, ch);
+
+    const g2 = ctx.createRadialGradient(cw * 0.22, ch * 0.86, 12, cw * 0.22, ch * 0.86, cw * 0.45);
+    g2.addColorStop(0, "rgba(167, 139, 250, 0.14)");
+    g2.addColorStop(1, "rgba(8, 9, 14, 0)");
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, cw, ch);
+  }
+
+  // Matriz óptica de semitonos / micro-puntos (inspirada en kits ópticos 2026)
+  if (typeof ctx.arc === "function") {
+    const paso = 18;
+    for (let y = paso; y < ch; y += paso) {
+      for (let x = paso; x < cw; x += paso) {
+        const n = ruidoSuave(x * 0.008 + fase * 0.08, y * 0.008);
+        const alpha = 0.04 + n * 0.14;
+        const r = n > 0.62 ? 1.45 : 0.9;
+        ctx.fillStyle = n > 0.68 ? `rgba(56, 189, 248, ${alpha.toFixed(3)})` : `rgba(210, 222, 255, ${(alpha * 0.7).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  if (trabajando && typeof ctx.createLinearGradient === "function") {
+    const yHaz = ((fase * 68) % (ch + 120)) - 60;
+    const grad = ctx.createLinearGradient(0, yHaz - 26, 0, yHaz + 26);
+    grad.addColorStop(0, "rgba(56, 189, 248, 0)");
+    grad.addColorStop(0.5, "rgba(56, 189, 248, 0.16)");
+    grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, yHaz - 26, cw, 52);
+  }
+}
+
+function renderizarMarfil(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const cw = Math.max(360, Math.min(1280, Math.round(w)));
+  const ch = Math.max(240, Math.min(820, Math.round(h)));
+  if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) {
+    ctx.canvas.width = cw;
+    ctx.canvas.height = ch;
+  }
+  ctx.fillStyle = "#F6F6F2";
+  ctx.fillRect(0, 0, cw, ch);
+
+  if (typeof ctx.createRadialGradient === "function") {
+    const luz = ctx.createRadialGradient(cw * 0.82, ch * 0.12, 20, cw * 0.82, ch * 0.12, cw * 0.65);
+    luz.addColorStop(0, "rgba(37, 83, 232, 0.06)");
+    luz.addColorStop(0.5, "rgba(8, 145, 178, 0.03)");
+    luz.addColorStop(1, "rgba(246, 246, 242, 0)");
+    ctx.fillStyle = luz;
+    ctx.fillRect(0, 0, cw, ch);
+  }
+
+  ctx.strokeStyle = "rgba(17, 24, 39, 0.04)";
+  ctx.lineWidth = 1;
+  const paso = 48;
+  ctx.beginPath();
+  for (let x = paso; x < cw; x += paso) {
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, ch);
+  }
+  for (let y = paso; y < ch; y += paso) {
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(cw, y + 0.5);
+  }
+  ctx.stroke();
+}
+
 function normalizarMundo(mundo: MundoVisual): MundoVisual {
-  return Object.prototype.hasOwnProperty.call(PALETAS_MUNDOS, mundo) ? mundo : "atardecer";
+  if (mundo === "instrumento") return "prisma";
+  if (mundo === "papel") return "marfil";
+  return Object.prototype.hasOwnProperty.call(PALETAS_MUNDOS, mundo) ? mundo : "nyx";
 }
 
 /**
@@ -690,10 +961,16 @@ export function AtmosferaDither({
       const h = rect.height > 0 ? rect.height : 800;
       if (motorGl) {
         motorGl.dibujar(w, h, f);
+      } else if (mundoSeguro === "nyx") {
+        renderizarNyx(ctx!, w, h, f);
+      } else if (mundoSeguro === "jade") {
+        renderizarJade(ctx!, w, h, f);
+      } else if (mundoSeguro === "prisma") {
+        renderizarPrisma(ctx!, w, h, f, mostrarActividad);
+      } else if (mundoSeguro === "marfil") {
+        renderizarMarfil(ctx!, w, h);
       } else if (mundoSeguro === "atardecer") {
         renderizarAtardecer(ctx!, w, h, f);
-      } else if (mundoSeguro === "instrumento") {
-        renderizarInstrumento(ctx!, w, h, f, mostrarActividad);
       } else {
         renderizarPapel(ctx!, w, h, f);
       }
@@ -778,8 +1055,17 @@ export function AtmosferaDither({
     };
   }, [mundoSeguro, trabajando, preferirWebGL]);
 
-  const opacidad = atenuada ? (mundoSeguro === "atardecer" ? 0.24 : 0.45) : 1;
-  const clasePixel = mundoSeguro === "atardecer" ? "esme-atmosfera-pixelada" : "";
+  const opacidad = atenuada
+    ? mundoSeguro === "nyx" || mundoSeguro === "jade"
+      ? 0.62
+      : mundoSeguro === "atardecer"
+        ? 0.28
+        : 0.55
+    : 1;
+  const clasePixel =
+    mundoSeguro === "atardecer" || mundoSeguro === "nyx" || mundoSeguro === "jade"
+      ? "esme-atmosfera-pixelada"
+      : "";
   const claseFinal = ["esme-atmosfera-canvas", clasePixel, className ?? ""].filter(Boolean).join(" ");
 
   return (

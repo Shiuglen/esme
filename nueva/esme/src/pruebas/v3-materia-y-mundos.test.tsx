@@ -136,8 +136,8 @@ describe("Ronda 11 — Materia Física y 3 Mundos Mutables (`nueva/esme/src/v3/`
       expect(canvas).toHaveAttribute("data-trabajando", "false");
       expect(canvas).toHaveAttribute("aria-hidden", "true");
       expect(rafSpy).not.toHaveBeenCalled();
-      if (mundo === "instrumento") {
-        expect(mockCtx.fillRect).toHaveBeenCalledTimes(1);
+      if (mundo === "instrumento" || mundo === "prisma" || mundo === "marfil" || mundo === "papel") {
+        expect(mockCtx.fillRect).toHaveBeenCalled();
       } else {
         expect(mockCtx.putImageData).toHaveBeenCalledTimes(1);
       }

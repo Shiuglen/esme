@@ -16,6 +16,7 @@ import type {
   EstadoMisionEnjambreV3,
   MisionEnjambreV3,
 } from "../cliente-vivo";
+import { MissionControlPanel } from "../componentes/MissionControlPanel";
 import { ETIQUETA_CASA, IconoCasa } from "../IconosCasa";
 import type { LeyVueloVista, PaletaMundoEstudio } from "../paleta-estudio";
 
@@ -591,6 +592,9 @@ export function VistaEnjambreVivo({
                 )}
               </div>
             </section>
+
+            {/* Mission Control vivo: Treemap de contexto, Gantt + afinidad y decisión táctil */}
+            <MissionControlPanel mision={misionActiva} paleta={pal} />
 
             {/* Tablero virtualizado de mensajes del Enjambre (@tanstack/react-virtual) */}
             <section aria-labelledby="enjambre-tablero-titulo" className="space-y-2.5 border-t pt-5" style={{ borderColor: pal.linea }}>

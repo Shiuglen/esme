@@ -1588,6 +1588,8 @@ export class SesionCdpReal {
     await cliente.enviar("Runtime.enable");
     await cliente.enviar("Accessibility.enable");
     await cliente.enviar("Log.enable").catch(() => {});
+    // Emular foco interno en pestañas `background: true` para hidratar SPAs (X, Notion, Linear) sin robar jamás el foco real del usuario
+    await cliente.enviar("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
     // Bloquear a nivel de pila de red de Chromium subrecursos/redirecciones hacia metadata, file:// y redes internas (+ Modo Turbo opcional)
     await cliente.enviar("Network.enable").catch(() => {});
     const patronesBloqueados = construirPatronesBloqueoRedCdp(permitirLoopbackPruebas, modoTurbo);
@@ -2020,17 +2022,42 @@ export class SesionCdpReal {
       const antes = await leerMetricasScroll();
       const dy = Math.round(deltaY);
       const dx = Math.round(deltaX);
-      await this.cliente.enviar("Input.dispatchMouseEvent", {
-        type: "mouseWheel",
-        x: Math.max(10, Math.round(antes.anchoViewport / 2)),
-        y: Math.max(10, Math.round(antes.altoViewport / 2)),
-        deltaX: dx,
-        deltaY: dy,
-      });
+      let via = "mouseWheel";
+      try {
+        await this.cliente.enviar(
+          "Input.dispatchMouseEvent",
+          {
+            type: "mouseWheel",
+            x: Math.max(10, Math.round(antes.anchoViewport / 2)),
+            y: Math.max(10, Math.round(antes.altoViewport / 2)),
+            deltaX: dx,
+            deltaY: dy,
+          },
+          3500,
+        );
+      } catch {
+        // En pestañas Chrome `background: true`, mouseWheel puede expirar en compositor inactivo: fallback determinista sin robar foco
+        via = "scrollBy-background";
+        await this.cliente.enviar("Runtime.evaluate", {
+          expression: `window.scrollBy(${dx}, ${dy}); true;`,
+          returnByValue: true,
+        });
+      }
       if (pausaMs > 0) {
         await new Promise<void>((resolve) => setTimeout(resolve, pausaMs));
       }
-      const despues = await leerMetricasScroll();
+      let despues = await leerMetricasScroll();
+      if (via === "mouseWheel" && dy !== 0 && despues.scrollY === antes.scrollY && antes.scrollY + antes.altoViewport < antes.altoDocumento - 4) {
+        via = "scrollBy-background";
+        await this.cliente.enviar("Runtime.evaluate", {
+          expression: `window.scrollBy(${dx}, ${dy}); true;`,
+          returnByValue: true,
+        });
+        if (pausaMs > 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, Math.min(250, pausaMs)));
+        }
+        despues = await leerMetricasScroll();
+      }
       const alFinal = despues.scrollY + despues.altoViewport >= despues.altoDocumento - 4;
       return {
         ok: true,
@@ -2040,7 +2067,7 @@ export class SesionCdpReal {
         altoDocumento: despues.altoDocumento,
         altoViewport: despues.altoViewport,
         alFinal,
-        motivo: `desplazamiento CDP mouseWheel aplicado (${antes.scrollY}px -> ${despues.scrollY}px)`,
+        motivo: `desplazamiento CDP ${via} aplicado (${antes.scrollY}px -> ${despues.scrollY}px)`,
       };
     } catch (err) {
       return {

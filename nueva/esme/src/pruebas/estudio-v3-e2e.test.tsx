@@ -80,17 +80,21 @@ describe("Ronda 11: EsmeEstudioV3 (React 19 + 3 Mundos + cmdk + vaul) + puente-e
     render(<EsmeEstudioV3 />);
 
     const raiz = screen.getByTestId("estudio-v3-raiz");
-    expect(raiz.dataset.mundo).toBe("atardecer");
+    expect(raiz.dataset.mundo).toBe("nyx");
     expect(screen.getByRole("heading", { name: "¿En qué trabajamos hoy?" })).toBeInTheDocument();
 
-    // Cambio de mundos visuales
-    fireEvent.click(screen.getByTestId("mundo-instrumento"));
-    expect(raiz.dataset.mundo).toBe("instrumento");
-    expect(document.documentElement.dataset.mundo).toBe("instrumento");
+    // Cambio de mundos visuales (5 Mundos Esme v4)
+    fireEvent.click(screen.getByTestId("mundo-prisma"));
+    expect(raiz.dataset.mundo).toBe("prisma");
+    expect(document.documentElement.dataset.mundo).toBe("prisma");
 
-    fireEvent.click(screen.getByTestId("mundo-papel"));
-    expect(raiz.dataset.mundo).toBe("papel");
-    expect(document.documentElement.dataset.mundo).toBe("papel");
+    fireEvent.click(screen.getByTestId("mundo-marfil"));
+    expect(raiz.dataset.mundo).toBe("marfil");
+    expect(document.documentElement.dataset.mundo).toBe("marfil");
+
+    fireEvent.click(screen.getByTestId("mundo-jade"));
+    expect(raiz.dataset.mundo).toBe("jade");
+    expect(document.documentElement.dataset.mundo).toBe("jade");
 
     // Abrir sesión con conversación activa y ejecutar relevo multi-casa en 1 clic
     fireEvent.click(screen.getByTestId("sesion-ses-navegador"));
