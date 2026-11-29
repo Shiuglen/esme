@@ -131,7 +131,8 @@ export type SuperficieV3 =
   | "forja"
   | "tienda"
   | "rutinas"
-  | "avionica";
+  | "avionica"
+  | "mhs";
 
 export type LeyVueloApi = "normal-law" | "alternate-law" | "direct-law";
 export type LeyVueloVista = "normal" | "alterna" | "directa";

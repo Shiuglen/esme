@@ -34,6 +34,7 @@ import {
   HTML_ARTEFACTO_INICIAL,
   type ArtefactoVivoV3,
   type ClienteVivoV3,
+  type PasoChatV3,
   type RefNavegadorV3,
   type RespuestaArenaV3,
 } from "../cliente-vivo";
@@ -51,6 +52,8 @@ export interface MensajeEstudioV3 {
   readonly modelo?: string;
   readonly veredicto?: string;
   readonly reciboSha256?: string;
+  readonly modoEjecucion?: "real" | "local";
+  readonly pasos?: readonly PasoChatV3[];
   readonly enlacePanel?: { readonly modo: Exclude<ModoPanelDerechoChat, null>; readonly etiqueta: string };
   readonly relevo?: {
     readonly casaOriginal: CasaIA;
@@ -90,6 +93,9 @@ export interface PropsVistaEstudioChat {
   readonly onRotarLey: () => void;
   readonly vozActiva: boolean;
   readonly onToggleVoz: () => void;
+  readonly usarMotorReal: boolean;
+  readonly onToggleMotorReal: () => void;
+  readonly pasosStreaming: readonly PasoChatV3[];
   readonly onAbrirPaleta: () => void;
   readonly onRelevo: (mensajeId: string, alt: { casa: CasaIA; modelo: string; etiqueta: string }) => void;
   readonly panelDerecho: ModoPanelDerechoChat;
@@ -142,6 +148,9 @@ export function VistaEstudioChat({
   onRotarLey,
   vozActiva,
   onToggleVoz,
+  usarMotorReal,
+  onToggleMotorReal,
+  pasosStreaming,
   onAbrirPaleta,
   onRelevo,
   panelDerecho,
@@ -161,6 +170,7 @@ export function VistaEstudioChat({
   const [tabLienzo, setTabLienzo] = useState<"preview" | "codigo" | "diff">("preview");
   const [instalandoApp, setInstalandoApp] = useState(false);
   const [appInstaladaTexto, setAppInstaladaTexto] = useState<string | null>(null);
+  const [timelinesAbiertas, setTimelinesAbiertas] = useState<Readonly<Record<string, boolean>>>({});
 
   // Estado Arena Multi-Casa en Vivo
   const [casaA, setCasaA] = useState<CasaIA>("anthropic");
@@ -301,6 +311,24 @@ export function VistaEstudioChat({
               ))}
             </span>
             <span>{infoLey.etiqueta}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="selector-motor-ejecucion"
+            onClick={onToggleMotorReal}
+            title="Alternar entre motores IA reales locales (CLI) y ejecución local determinista"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors"
+            style={{
+              backgroundColor: usarMotorReal ? pal.acentoSuave : "transparent",
+              color: usarMotorReal ? pal.acentoTexto : pal.tintaSuave,
+            }}
+          >
+            <span
+              className="size-1.5 rounded-full"
+              style={{ backgroundColor: usarMotorReal ? pal.exito : pal.tintaSuave }}
+            />
+            <span>{usarMotorReal ? "Motores reales" : "Local"}</span>
           </button>
         </div>
 
@@ -513,6 +541,50 @@ export function VistaEstudioChat({
                       {m.texto}
                     </p>
 
+                    {m.pasos && m.pasos.length > 0 && (
+                      <div className="border-t pt-2" style={{ borderColor: pal.linea }}>
+                        <button
+                          type="button"
+                          data-testid={`timeline-toggle-${m.id}`}
+                          onClick={() =>
+                            setTimelinesAbiertas((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
+                          }
+                          className="inline-flex items-center gap-1.5 font-mono text-[11.5px]"
+                          style={{ color: pal.tintaSuave }}
+                        >
+                          <ChevronDown
+                            className={`size-3.5 transition-transform ${timelinesAbiertas[m.id] ? "rotate-180" : ""}`}
+                            strokeWidth={1.75}
+                          />
+                          <span>
+                            Pasos de razonamiento y herramientas ({m.pasos.length})
+                            {m.modoEjecucion ? ` · ${m.modoEjecucion === "real" ? "Motor real" : "Local"}` : ""}
+                          </span>
+                        </button>
+                        {timelinesAbiertas[m.id] && (
+                          <ol
+                            data-testid={`timeline-pasos-${m.id}`}
+                            className="mt-2 space-y-1.5 pl-3 font-mono text-[11.5px]"
+                            style={{ color: pal.tintaSecundaria }}
+                          >
+                            {m.pasos.map((p, idx) => (
+                              <li key={`${m.id}-p-${idx}`} className="flex flex-wrap items-center gap-2">
+                                <span style={{ color: pal.acentoTexto }}>{p.herramienta}</span>
+                                <span>· {p.duracionMs} ms</span>
+                                {typeof p.ahorroPct === "number" && (
+                                  <span style={{ color: pal.exito }}>· -{p.ahorroPct} %</span>
+                                )}
+                                {p.veredicto && <span style={{ color: pal.exito }}>· {p.veredicto}</span>}
+                                <span className="font-sans" style={{ color: pal.tintaSuave }}>
+                                  — {p.paso}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </div>
+                    )}
+
                     {m.enlacePanel && (
                       <button
                         type="button"
@@ -569,6 +641,15 @@ export function VistaEstudioChat({
                 )}
               </article>
             ))
+          )}
+          {pasosStreaming.length > 0 && (
+            <div data-testid="timeline-streaming-vivo" className="border-t pt-3 font-mono text-[11.5px]" style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}>
+              {pasosStreaming.map((p, i) => (
+                <p key={`sse-p-${i}`}>
+                  <span style={{ color: pal.acentoTexto }}>{p.herramienta}</span> · {p.duracionMs} ms — {p.paso}
+                </p>
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -806,58 +887,115 @@ export function VistaEstudioChat({
           </div>
 
           {duelo ? (
-            <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
-              {duelo.entradas.map((ent) => {
-                const elegida = ganadoraVotada === ent.casa;
-                const wilsonVivo = wilsonRanking[ent.casa] ?? ent.puntuacionWilson;
-                return (
-                  <div
-                    key={ent.casa}
-                    data-testid={`arena-entrada-${ent.casa}`}
-                    className="space-y-2.5 border-t pt-3"
-                    style={{ borderColor: elegida ? pal.acento : pal.lineaFuerte }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: pal.tinta }}>
-                        <IconoCasa casa={ent.casa} tamano={16} />
-                        <span>{ent.modelo}</span>
-                      </span>
-                      <span className="font-mono text-[12px] tabular-nums" style={{ color: pal.exito }}>
-                        Wilson <CifraViva value={wilsonVivo} animated={animarCifras} suffix="%" />
-                      </span>
+            <div className="mt-4 space-y-5">
+              {/* Barras comparativas de latencia (ms), tokens y Wilson 95 % lado a lado */}
+              {duelo.entradas.length >= 2 && (
+                <div data-testid="arena-barras-comparativas" className="space-y-2.5 border-b pb-4" style={{ borderColor: pal.linea }}>
+                  {(
+                    [
+                      {
+                        titulo: "Latencia (ms · menor mejor)",
+                        maxVal: Math.max(1, ...duelo.entradas.map((e) => e.latenciaMs)),
+                        valor: (e: (typeof duelo.entradas)[number]) => e.latenciaMs,
+                        sufijo: " ms",
+                        color: pal.acento,
+                      },
+                      {
+                        titulo: "Consumo (tokens)",
+                        maxVal: Math.max(1, ...duelo.entradas.map((e) => e.tokens)),
+                        valor: (e: (typeof duelo.entradas)[number]) => e.tokens,
+                        sufijo: " tok",
+                        color: pal.aviso,
+                      },
+                      {
+                        titulo: "Puntuación empírica Wilson 95 %",
+                        maxVal: 100,
+                        valor: (e: (typeof duelo.entradas)[number]) => wilsonRanking[e.casa] ?? e.puntuacionWilson,
+                        sufijo: " %",
+                        color: pal.exito,
+                      },
+                    ] as const
+                  ).map((metrica) => (
+                    <div key={metrica.titulo} className="space-y-1">
+                      <p className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                        {metrica.titulo}
+                      </p>
+                      {duelo.entradas.map((e) => {
+                        const val = metrica.valor(e);
+                        const pct = Math.max(8, Math.min(100, Math.round((val / metrica.maxVal) * 100)));
+                        return (
+                          <div key={`${metrica.titulo}-${e.casa}`} className="flex items-center gap-2 text-[11.5px]">
+                            <span className="w-24 truncate" style={{ color: pal.tintaSecundaria }}>
+                              {e.modelo}
+                            </span>
+                            <div className="h-2 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: pal.fondoHover }}>
+                              <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: metrica.color }} />
+                            </div>
+                            <span className="w-16 text-right font-mono tabular-nums" style={{ color: pal.tinta }}>
+                              {val}
+                              {metrica.sufijo}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
+                  ))}
+                </div>
+              )}
 
-                    <p className="text-[13px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
-                      {ent.respuesta}
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11.5px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                      <span>
-                        <CifraViva value={ent.latenciaMs} animated={animarCifras} suffix=" ms" />
-                      </span>
-                      <span>
-                        <CifraViva value={ent.tokens} animated={animarCifras} suffix=" tok" />
-                      </span>
-                      <span>{ent.veredicto}</span>
-                    </div>
-
-                    <button
-                      type="button"
-                      data-testid={`votar-${ent.casa}`}
-                      onClick={() => void votarGanadora(ent.casa)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium"
-                      style={{
-                        backgroundColor: elegida ? pal.acentoSuave : "transparent",
-                        borderColor: elegida ? pal.acento : pal.lineaFuerte,
-                        color: elegida ? pal.acentoTexto : pal.tinta,
-                      }}
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                {duelo.entradas.map((ent) => {
+                  const elegida = ganadoraVotada === ent.casa;
+                  const wilsonVivo = wilsonRanking[ent.casa] ?? ent.puntuacionWilson;
+                  return (
+                    <div
+                      key={ent.casa}
+                      data-testid={`arena-entrada-${ent.casa}`}
+                      className="space-y-2.5 border-t pt-3"
+                      style={{ borderColor: elegida ? pal.acento : pal.lineaFuerte }}
                     >
-                      <Trophy className="size-3.5" strokeWidth={1.7} />
-                      <span>{elegida ? "Ganadora registrada (Wilson 95 %)" : "Elegir ganadora"}</span>
-                    </button>
-                  </div>
-                );
-              })}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: pal.tinta }}>
+                          <IconoCasa casa={ent.casa} tamano={16} />
+                          <span>{ent.modelo}</span>
+                        </span>
+                        <span className="font-mono text-[12px] tabular-nums" style={{ color: pal.exito }}>
+                          Wilson <CifraViva value={wilsonVivo} animated={animarCifras} suffix="%" />
+                        </span>
+                      </div>
+
+                      <p className="text-[13px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                        {ent.respuesta}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-3 font-mono text-[11.5px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                        <span>
+                          <CifraViva value={ent.latenciaMs} animated={animarCifras} suffix=" ms" />
+                        </span>
+                        <span>
+                          <CifraViva value={ent.tokens} animated={animarCifras} suffix=" tok" />
+                        </span>
+                        <span>{ent.veredicto}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid={`votar-${ent.casa}`}
+                        onClick={() => void votarGanadora(ent.casa)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12.5px] font-medium"
+                        style={{
+                          backgroundColor: elegida ? pal.acentoSuave : "transparent",
+                          borderColor: elegida ? pal.acento : pal.lineaFuerte,
+                          color: elegida ? pal.acentoTexto : pal.tinta,
+                        }}
+                      >
+                        <Trophy className="size-3.5" strokeWidth={1.7} />
+                        <span>{elegida ? "Ganadora registrada (Wilson 95 %)" : "Elegir ganadora"}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <div className="mt-5 space-y-2">

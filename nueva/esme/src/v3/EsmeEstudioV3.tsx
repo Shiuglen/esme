@@ -4,11 +4,13 @@ import "@fontsource-variable/geist-mono";
 import { Command } from "cmdk";
 import {
   Activity,
+  AlertOctagon,
   Bell,
   Brain,
   Check,
   Code2,
   Command as CommandIcon,
+  Cpu,
   FileCode2,
   Flame,
   Folder,
@@ -40,16 +42,21 @@ import {
   ESTADO_INICIAL_DEMO,
   GRAFO_MENTE_DEMO,
   HTML_ARTEFACTO_INICIAL,
+  MHS_DISPOSITIVOS_DEMO,
   NECESITA_DEMO_INICIAL,
+  NODOS_DEMO_INICIAL,
   RUTINAS_DEMO_INICIAL,
   TIENDA_DEMO_INICIAL,
   type ArtefactoVivoV3,
   type ArticuloTiendaVivoV3,
   type ClienteVivoV3,
   type EstadoAvionicaV3,
+  type EstadoDispositivosMhsV3,
+  type EstadoNodosV3,
   type EstadoVivoV3,
   type GrafoMenteV3,
   type ModoConexionV3,
+  type PasoChatV3,
   type RefNavegadorV3,
   type RutinaVivaV3,
   type SolicitudNecesitaV3,
@@ -72,6 +79,7 @@ import {
 } from "./vistas/VistaEstudioChat";
 import { VistaForja, type CapacidadActivaForja } from "./vistas/VistaForja";
 import { VistaMenteViva } from "./vistas/VistaMenteViva";
+import { VistaMhsHardware } from "./vistas/VistaMhsHardware";
 import { VistaNavegadorIA } from "./vistas/VistaNavegadorIA";
 import { VistaRutinasBandeja } from "./vistas/VistaRutinasBandeja";
 import { VistaTienda } from "./vistas/VistaTienda";
@@ -124,6 +132,12 @@ const SESION_DEMO_CONVERSACION: readonly MensajeEstudioV3[] = [
     texto:
       "Completé la inspección en pestaña aislada sin fugas de credenciales. El árbol semántico comprimió 18.400 tokens de HTML crudo a 5 referencias activas (@e1–@e5, 94 % de ahorro) y dejó retenida la acción de despliegue para tu confirmación manual.",
     veredicto: "Verificado · 0 fugas bwrap",
+    modoEjecucion: "local",
+    pasos: [
+      { paso: "Lectura estructurada de capacidades", herramienta: "WebMCP", duracionMs: 12, veredicto: "OK" },
+      { paso: "Compresión incremental del árbol", herramienta: "AXTree diff", duracionMs: 16, ahorroPct: 94, veredicto: "OK" },
+      { paso: "Validación multi-dominio y canarios", herramienta: "Oráculo 10-D", duracionMs: 24, veredicto: "OK" },
+    ],
     enlacePanel: { modo: "navegador", etiqueta: "Abrir Navegador IA (@e1)" },
   },
   {
@@ -259,6 +273,7 @@ const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "tienda",
   "rutinas",
   "avionica",
+  "mhs",
 ]);
 
 function leerEstadoInicialUrl(): {
@@ -370,9 +385,11 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [modeloId, setModeloId] = useState<string>("auto");
   const [borrador, setBorrador] = useState("");
   const [vozActiva, setVozActiva] = useState(false);
+  const [usarMotorReal, setUsarMotorReal] = useState(false);
+  const [pasosStreaming, setPasosStreaming] = useState<readonly PasoChatV3[]>([]);
   const [trabajando, setTrabajando] = useState(false);
 
-  // Estado compartido entre las 7 superficies
+  // Estado compartido entre las 8 superficies
   const [refsNav, setRefsNav] = useState<readonly RefNavegadorV3[]>(REFS_NAVEGADOR_INICIALES);
   const [avisoNav, setAvisoNav] = useState<string | null>(null);
   const [controlHumanoNav, setControlHumanoNav] = useState(false);
@@ -381,6 +398,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [rutinas, setRutinas] = useState<readonly RutinaVivaV3[]>(RUTINAS_DEMO_INICIAL);
   const [solicitudes, setSolicitudes] = useState<readonly SolicitudNecesitaV3[]>(NECESITA_DEMO_INICIAL);
   const [avionica, setAvionica] = useState<EstadoAvionicaV3>(AVIONICA_DEMO_INICIAL);
+  const [estadoMhs, setEstadoMhs] = useState<EstadoDispositivosMhsV3>(MHS_DISPOSITIVOS_DEMO);
+  const [nodos, setNodos] = useState<EstadoNodosV3>(NODOS_DEMO_INICIAL);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -392,12 +411,12 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const infoLey = barrasDeLey(leyVuelo);
 
   const estadoOrbe: EstadoOrbe = useMemo(() => {
-    if (leyVuelo === "directa") return "direct-law";
+    if (estadoMhs.estopActivo || leyVuelo === "directa") return "direct-law";
     if (trabajando) return "trabajando";
     if (mensajes.some((m) => m.relevo && !m.relevo.resueltoCon)) return "relevo";
     if (pendientesNecesita > 0 && superficie === "rutinas") return "necesita";
     return "reposo";
-  }, [leyVuelo, trabajando, mensajes, pendientesNecesita, superficie]);
+  }, [estadoMhs.estopActivo, leyVuelo, trabajando, mensajes, pendientesNecesita, superficie]);
 
   useEffect(() => {
     document.documentElement.dataset.mundo = mundo;
@@ -409,13 +428,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     let activo = true;
     void (async () => {
       try {
-        const [est, gr, ti, ru, ne, av] = await Promise.all([
+        const [est, gr, ti, ru, ne, av, mhs, nd] = await Promise.all([
           cliente.obtenerEstado(),
           cliente.obtenerGrafoMente(),
           cliente.listarTienda(),
           cliente.listarRutinas(),
           cliente.listarNecesita(),
           cliente.obtenerAvionica(),
+          cliente.obtenerDispositivosMhs(),
+          cliente.obtenerNodos(),
         ]);
         if (!activo) return;
         setModoConexion(cliente.obtenerModo());
@@ -428,6 +449,11 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         if (ru.ok) setRutinas(ru.rutinas);
         if (ne.ok) setSolicitudes(ne.solicitudes);
         if (av.ok) setAvionica(av);
+        if (mhs.ok) {
+          setEstadoMhs(mhs);
+          if (mhs.estopActivo) setLeyVuelo("directa");
+        }
+        if (nd.ok) setNodos(nd);
       } catch {
         if (activo) setModoConexion("demostracion");
       }
@@ -436,10 +462,37 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     const cerrarStream = cliente.conectarStream((ev) => {
       if (!activo) return;
       if (ev.tipo === "estado" && ev.datos && typeof ev.datos === "object") {
-        const d = ev.datos as Partial<EstadoVivoV3>;
-        if (d.leyVuelo) setLeyVuelo(leyApiAVista(d.leyVuelo));
+        const d = ev.datos as Partial<EstadoVivoV3> & { estopActivo?: boolean; motivoEstop?: string };
+        if (d.estopActivo === true) {
+          setEstadoMhs((prev) => ({
+            ...prev,
+            estopActivo: true,
+            motivoEstop: typeof d.motivoEstop === "string" ? d.motivoEstop : prev.motivoEstop,
+          }));
+          setLeyVuelo("directa");
+        } else if (d.leyVuelo) {
+          setLeyVuelo(leyApiAVista(d.leyVuelo));
+        }
         if (d.metricas) setEstadoOrganismo((prev) => ({ ...prev, ...d, metricas: { ...prev.metricas, ...d.metricas } }));
         setModoConexion("vivo");
+      } else if (ev.tipo === "mhs" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as Partial<EstadoDispositivosMhsV3>;
+        setEstadoMhs((prev) => ({
+          ...prev,
+          estopActivo: typeof d.estopActivo === "boolean" ? d.estopActivo : prev.estopActivo,
+          motivoEstop:
+            d.estopActivo === false
+              ? undefined
+              : typeof d.motivoEstop === "string"
+                ? d.motivoEstop
+                : prev.motivoEstop,
+          dispositivos: Array.isArray(d.dispositivos) ? d.dispositivos : prev.dispositivos,
+        }));
+        if (d.estopActivo === true) {
+          setLeyVuelo("directa");
+        } else if (d.estopActivo === false) {
+          setLeyVuelo("normal");
+        }
       } else if (ev.tipo === "orbe" && ev.datos && typeof ev.datos === "object") {
         const d = ev.datos as { trabajando?: boolean };
         if (typeof d.trabajando === "boolean") setTrabajando(d.trabajando);
@@ -523,6 +576,34 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         } else if (typeof d.aviso === "string") {
           setAvisoNav(d.aviso);
         }
+      } else if (ev.tipo === "chat-paso" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as Partial<PasoChatV3>;
+        if (typeof d.paso === "string" && typeof d.herramienta === "string") {
+          setPasosStreaming((prev) => [
+            ...prev.slice(-11),
+            {
+              paso: d.paso!,
+              herramienta: d.herramienta!,
+              duracionMs: typeof d.duracionMs === "number" ? d.duracionMs : 0,
+              ahorroPct: typeof d.ahorroPct === "number" ? d.ahorroPct : undefined,
+              veredicto: typeof d.veredicto === "string" ? d.veredicto : undefined,
+            },
+          ]);
+        }
+      } else if (ev.tipo === "chat-delta" && ev.datos && typeof ev.datos === "object") {
+        const d = ev.datos as { turnoId?: string; fragmento?: string };
+        if (typeof d.turnoId === "string" && typeof d.fragmento === "string") {
+          setMensajes((prev) => {
+            const idx = prev.findIndex((m) => m.id === d.turnoId);
+            if (idx >= 0) {
+              return prev.map((m, i) => (i === idx ? { ...m, texto: `${m.texto}${d.fragmento}` } : m));
+            }
+            return [
+              ...prev,
+              { id: d.turnoId!, rol: "asistente", casa: "esme", modelo: "Esme", texto: d.fragmento! },
+            ];
+          });
+        }
       }
     });
 
@@ -532,7 +613,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     };
   }, [cliente]);
 
-  // Atajos globales: Ctrl+K (cmdk) y Alt+1..7 para las 7 superficies
+  // Atajos globales: Ctrl+K (cmdk) y Alt+1..8 para las 8 superficies
   useEffect(() => {
     const mapaAlt: Readonly<Record<string, SuperficieV3>> = {
       "1": "estudio",
@@ -542,6 +623,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       "5": "tienda",
       "6": "rutinas",
       "7": "avionica",
+      "8": "mhs",
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -579,8 +661,31 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     setDrawerMovilAbierto(false);
   };
 
+  const cambiarLeyVueloSeguro = (ley: LeyVueloVista) => {
+    // Interlock de seguridad: jamás salir de Direct Law mientras E-STOP hardware está enclavado
+    if (estadoMhs.estopActivo && ley !== "directa") {
+      setLeyVuelo("directa");
+      return;
+    }
+    setLeyVuelo(ley);
+  };
+
   const rotarLeyVuelo = () => {
+    if (estadoMhs.estopActivo) {
+      setLeyVuelo("directa");
+      return;
+    }
     setLeyVuelo((actual) => (actual === "normal" ? "alterna" : actual === "alterna" ? "directa" : "normal"));
+  };
+
+  const activarEstopGlobal = (motivo: string) => {
+    setEstadoMhs((prev) => ({ ...prev, estopActivo: true, motivoEstop: motivo }));
+    setLeyVuelo("directa");
+  };
+
+  const rearmarEstopGlobal = () => {
+    setEstadoMhs((prev) => ({ ...prev, estopActivo: false, motivoEstop: undefined }));
+    setLeyVuelo("normal");
   };
 
   const enviarMensaje = (textoOpcional?: string) => {
@@ -588,6 +693,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     if (!limpio) return;
     setSuperficie("estudio");
     setBorrador("");
+    setPasosStreaming([]);
     const idUser = `u-${Date.now()}`;
     setMensajes((prev) => [...prev, { id: idUser, rol: "usuario", texto: limpio }]);
     if (limpio.startsWith("/flota")) {
@@ -600,31 +706,38 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         proyectoId: proyectoActivo,
         casaPreferida: modeloActual.casa,
         modo: leyVuelo,
+        usarMotorReal,
       })
       .then((res) => {
         setModoConexion(cliente.obtenerModo());
+        setPasosStreaming([]);
         if (res.artefacto) setArtefactoActual(res.artefacto);
         const enlacePanel =
           limpio.toLowerCase().includes("naveg") || limpio.startsWith("/flota")
             ? { modo: "navegador" as const, etiqueta: "Abrir Navegador IA (@e1)" }
             : { modo: "lienzo" as const, etiqueta: "Abrir Lienzo Vivo" };
-        setMensajes((prev) => [
-          ...prev,
-          {
-            id: res.turnoId,
-            rol: "asistente",
-            casa: res.casaUsada,
-            modelo: res.modeloEtiqueta ?? modeloActual.etiqueta,
-            texto: res.respuesta,
-            veredicto: res.ok
-              ? leyVuelo === "directa"
-                ? "Ley Directa · solo lectura"
-                : "Verificado · 0 fugas bwrap"
-              : "Error en servidor",
-            reciboSha256: res.reciboSha256,
-            enlacePanel: res.ok ? enlacePanel : undefined,
-          },
-        ]);
+        setMensajes((prev) => {
+          const sinDelta = prev.filter((m) => m.id !== res.turnoId);
+          return [
+            ...sinDelta,
+            {
+              id: res.turnoId,
+              rol: "asistente",
+              casa: res.casaUsada,
+              modelo: res.modeloEtiqueta ?? modeloActual.etiqueta,
+              texto: res.respuesta,
+              veredicto: res.ok
+                ? leyVuelo === "directa"
+                  ? "Ley Directa · solo lectura"
+                  : "Verificado · 0 fugas bwrap"
+                : "Error en servidor",
+              reciboSha256: res.reciboSha256,
+              modoEjecucion: res.modoEjecucion,
+              pasos: res.pasos,
+              enlacePanel: res.ok ? enlacePanel : undefined,
+            },
+          ];
+        });
       })
       .catch(() => {
         setMensajes((prev) => [
@@ -765,6 +878,14 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               icono: Activity,
               onClick: () => irASuperficie("avionica"),
               activo: superficie === "avionica",
+            },
+            {
+              id: "mhs",
+              label: "MHS+ · Hardware",
+              atajo: "8",
+              icono: Cpu,
+              onClick: () => irASuperficie("mhs"),
+              activo: superficie === "mhs",
             },
           ].map((item) => {
             const Icono = item.icono;
@@ -908,15 +1029,22 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         <div className="flex items-center justify-between px-1 text-[11.5px]">
           <button
             type="button"
+            data-testid="pie-ley-estado"
             onClick={rotarLeyVuelo}
             className="flex items-center gap-1.5 transition-opacity hover:opacity-85"
-            style={{ color: pal.tintaSuave }}
+            style={{ color: estadoMhs.estopActivo ? pal.alerta : pal.tintaSuave }}
           >
             <span
               className="size-1.5 rounded-full"
-              style={{ backgroundColor: leyVuelo === "normal" ? pal.exito : pal.acento }}
+              style={{
+                backgroundColor: estadoMhs.estopActivo
+                  ? pal.alerta
+                  : leyVuelo === "normal"
+                    ? pal.exito
+                    : pal.acento,
+              }}
             />
-            <span>Ley: {infoLey.corta}</span>
+            <span>{estadoMhs.estopActivo ? "E-STOP · Directa" : `Ley: ${infoLey.corta}`}</span>
           </button>
           <span
             data-testid="estado-conexion-v3"
@@ -1041,7 +1169,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                           : superficie === "tienda"
                             ? "Tienda Verificada"
                             : superficie === "rutinas"
-                              ? "Automatizaciones y Te necesita"
+                            ? "Automatizaciones y Te necesita"
+                            : superficie === "mhs"
+                              ? "ESME MHS+ · Hardware"
                               : "Cabina de Aviónica y Faro 133"}
                 </span>
               )}
@@ -1143,6 +1273,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onRotarLey={rotarLeyVuelo}
                 vozActiva={vozActiva}
                 onToggleVoz={() => setVozActiva((v) => !v)}
+                usarMotorReal={usarMotorReal}
+                onToggleMotorReal={() => setUsarMotorReal((v) => !v)}
+                pasosStreaming={pasosStreaming}
                 onAbrirPaleta={() => setPaletaAbierta(true)}
                 onRelevo={ejecutarRelevo}
                 panelDerecho={panelDerecho}
@@ -1213,10 +1346,23 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 pal={pal}
                 cliente={cliente}
                 avionica={{ ...avionica, leyVuelo: leyVistaAApi(leyVuelo) }}
+                nodos={nodos}
                 metricas={{ ...estadoOrganismo.metricas, pendientesNecesita }}
                 leyVuelo={leyVuelo}
-                onCambiarLey={setLeyVuelo}
+                estopActivo={estadoMhs.estopActivo}
+                onCambiarLey={cambiarLeyVueloSeguro}
                 onActualizarAvionica={setAvionica}
+              />
+            )}
+
+            {superficie === "mhs" && (
+              <VistaMhsHardware
+                pal={pal}
+                cliente={cliente}
+                estadoMhs={estadoMhs}
+                onActualizarMhs={setEstadoMhs}
+                onActivarEstopGlobal={activarEstopGlobal}
+                onRearmeExitosoGlobal={rearmarEstopGlobal}
               />
             )}
           </div>
@@ -1336,6 +1482,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                       { label: "Tienda Verificada (Alt+5)", accion: () => irASuperficie("tienda") },
                       { label: "Automatizaciones y Te necesita (Alt+6)", accion: () => irASuperficie("rutinas") },
                       { label: "Cabina de Aviónica y Faro 133 (Alt+7)", accion: () => irASuperficie("avionica") },
+                      { label: "Abrir MHS+ Hardware · Envelope 4D (Alt+8)", accion: () => irASuperficie("mhs") },
                     ].map((cmd) => (
                       <Command.Item
                         key={cmd.label}
@@ -1406,6 +1553,20 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                     >
                       <Flame className="size-3.5" strokeWidth={1.7} />
                       <span>Lanzar VOPR Caos en Cabina de Aviónica</span>
+                    </Command.Item>
+                    <Command.Item
+                      data-testid="cmdk-estop-hardware"
+                      onSelect={() => {
+                        const motivo = "E-STOP activado desde paleta Ctrl+K";
+                        activarEstopGlobal(motivo);
+                        setSuperficie("mhs");
+                        setPaletaAbierta(false);
+                        void cliente.activarEstopMhs({ motivo });
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <AlertOctagon className="size-3.5" strokeWidth={1.8} style={{ color: pal.alerta }} />
+                      <span>Activar E-STOP hardware (Direct Law inmediata)</span>
                     </Command.Item>
                   </Command.Group>
 

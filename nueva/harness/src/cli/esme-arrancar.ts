@@ -56,6 +56,7 @@ import {
   redactarSecretosPortal,
   renderizarHtmlPortalUniversal,
 } from "../servidor/portal-universal.js";
+import { crearPuenteCasasReales, type PuenteCasasReales } from "../servidor/puente-casas-reales.js";
 
 const CONTROLES_RUTA = /[\x00-\x1f\x7f\u0085\u2028\u2029]/;
 const CLAVES_PROTOTIPO_OPCIONES = new Set(["__proto__", "prototype", "constructor"]);
@@ -111,6 +112,7 @@ export const AYUDA_ESME_ARRANCAR = `Uso: esme-arrancar [opciones]
   --datos ruta           carpeta de estado (permisos 0700; defecto ~/.local/share/esme-portal; jamás mente_v2).
   --solo-diagnostico     ejecuta solo el diagnóstico de primer minuto (CLIs, bwrap, llavero) y sale sin abrir puerto.
   --mostrar-url-token    imprime la URL con fragmento #ficha= en consola junto a una advertencia explícita de seguridad.
+  --motores-reales       habilita por defecto los CLIs IA reales instalados (claude, gemini, qwen, opencode) con relevo automático.
   --falso                habilita modelos falsos locales para pruebas sin red ni credenciales.
   --ayuda                muestra esta ayuda.`;
 
@@ -119,6 +121,7 @@ export interface OpcionesArrancarCli {
   readonly datos: string;
   readonly soloDiagnostico: boolean;
   readonly mostrarUrlToken: boolean;
+  readonly motoresReales: boolean;
   readonly falso: boolean;
   readonly ayuda: boolean;
 }
@@ -143,6 +146,8 @@ export interface OpcionesIniciarEsmeArrancar {
   readonly puerto?: number;
   readonly soloDiagnostico?: boolean;
   readonly mostrarUrlToken?: boolean;
+  readonly motoresReales?: boolean;
+  readonly puenteCasas?: PuenteCasasReales;
   readonly falso?: boolean;
   readonly home?: string;
   readonly dirDistEstudio?: string;
@@ -262,6 +267,7 @@ export function parsearArgumentosArrancar(
       datos: { type: "string" },
       "solo-diagnostico": { type: "boolean", default: false },
       "mostrar-url-token": { type: "boolean", default: false },
+      "motores-reales": { type: "boolean", default: false },
       falso: { type: "boolean", default: false },
       ayuda: { type: "boolean", default: false },
     },
@@ -273,6 +279,7 @@ export function parsearArgumentosArrancar(
     datos,
     soloDiagnostico: Boolean(values["solo-diagnostico"]),
     mostrarUrlToken: Boolean(values["mostrar-url-token"]),
+    motoresReales: Boolean(values["motores-reales"]),
     falso: Boolean(values.falso),
     ayuda: Boolean(values.ayuda),
   };
@@ -497,10 +504,19 @@ export async function iniciarEsmeArrancar(
   const manejadorEstudio = estudioDisponible
     ? crearManejadorEstudioV3({ dirDist: dirDistEstudio, prefijo: "/estudio", servirRaiz: true, permitirAssetsRaiz: true })
     : null;
+  const puenteCasas =
+    opciones.puenteCasas ??
+    crearPuenteCasasReales({
+      home: homeDir,
+      libroEmpirico: organismo.libroEmpirico,
+      ahora,
+    });
   const apiEstudio = crearApiEstudioVivo({
     organismo,
     tokenBearer: fichaSesion,
     dirDatos: datosReal,
+    puenteCasas,
+    usarMotoresRealesDefecto: Boolean(opciones.motoresReales),
     ...(opciones.navegarReal ? { navegarReal: opciones.navegarReal } : {}),
     ...(opciones.menteViva ? { menteViva: opciones.menteViva } : {}),
     ahora,
@@ -669,6 +685,7 @@ export async function ejecutarCliArrancar(
       puerto: cfg.puerto,
       soloDiagnostico: cfg.soloDiagnostico,
       mostrarUrlToken: cfg.mostrarUrlToken,
+      motoresReales: cfg.motoresReales,
       falso: cfg.falso,
       ...(io.home ? { home: io.home } : {}),
       escribirSalida: out,

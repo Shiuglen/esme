@@ -1,23 +1,33 @@
 import {
   Check,
+  Crosshair,
   Film,
+  GitCompare,
   Globe,
   Hand,
+  Layers,
   Lock,
   MousePointerClick,
   Play,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Type,
   Wrench,
+  Zap,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
-import type {
-  ClienteVivoV3,
-  HerramientaWebMcpV3,
-  RefNavegadorV3,
-  RespuestaVideoV3,
+import { useEffect, useState } from "react";
+import {
+  SKILLS_NAVEGADOR_DEMO,
+  type CajaSomV3,
+  type ClienteVivoV3,
+  type HerramientaWebMcpV3,
+  type RefNavegadorV3,
+  type RespuestaDiffNavV3,
+  type RespuestaPoolNavV3,
+  type RespuestaVideoV3,
+  type SkillNavegadorV3,
 } from "../cliente-vivo";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 
@@ -38,6 +48,14 @@ const PELDANOS: readonly { readonly id: 0 | 1 | 2 | 3; readonly titulo: string; 
 const ROLES_ESCRIBIBLES = new Set(["input", "textbox", "searchbox", "combobox", "spinbutton", "textarea"]);
 const MAX_BASE64_CAPTURA_CHARS = 4_500_000;
 
+const CAJAS_SOM_INICIALES: readonly CajaSomV3[] = [
+  { ref: "@e1", rol: "input", nombre: "Buscar cambios en nueva/harness", x: 64, y: 54, width: 420, height: 42 },
+  { ref: "@e2", rol: "tab", nombre: "Abrir pestaña Pruebas verificadas", x: 520, y: 54, width: 260, height: 42 },
+  { ref: "@e3", rol: "tool", nombre: "Leer manifiesto WebMCP del origen", x: 64, y: 158, width: 350, height: 52 },
+  { ref: "@e4", rol: "button", nombre: "Exportar diff sellado SHA-256", x: 450, y: 158, width: 320, height: 52 },
+  { ref: "@e5", rol: "confirm", nombre: "Publicar release en producción", x: 840, y: 540, width: 340, height: 54, destructiva: true, sensible: true },
+];
+
 /**
  * Valida estrictamente una captura PNG base64 (cruda de CDP `Page.captureScreenshot` o con prefijo `data:image/png;base64,`).
  * Bloquea URLs `http:`/`https:`, SVG, `javascript:` o datos malformados.
@@ -49,7 +67,6 @@ export function normalizarCapturaPngSegura(raw: string | undefined): string | nu
   const m = /^(?:data:image\/png;base64,)?([A-Za-z0-9+/=]+)$/.exec(limpio);
   if (!m?.[1]) return null;
   const payload = m[1];
-  // Cabecera mágica PNG en base64: \x89PNG\r\n\x1a\n -> "iVBORw0KGgo"
   if (!payload.startsWith("iVBORw0KGgo")) return null;
   return `data:image/png;base64,${payload}`;
 }
@@ -61,10 +78,14 @@ export function VistaNavegadorIA({
   onEstadoRefActualizado,
 }: PropsVistaNavegadorIA): React.JSX.Element {
   const [peldano, setPeldano] = useState<0 | 1 | 2 | 3>(1);
+  const [modoTurbo, setModoTurbo] = useState(true);
+  const [subVista, setSubVista] = useState<"som" | "skills" | "pool">("som");
   const [urlInput, setUrlInput] = useState("https://github.com/esme/nucleo");
   const [urlActiva, setUrlActiva] = useState("https://github.com/esme/nucleo");
   const [tituloPagina, setTituloPagina] = useState("Sesión aislada · github.com/esme/nucleo");
   const [refs, setRefs] = useState<readonly RefNavegadorV3[]>(refsIniciales);
+  const [cajasSom, setCajasSom] = useState<readonly CajaSomV3[]>(CAJAS_SOM_INICIALES);
+  const [viewportSom, setViewportSom] = useState<{ readonly w: number; readonly h: number }>({ w: 1280, h: 720 });
   const [webmcpTools, setWebmcpTools] = useState<readonly HerramientaWebMcpV3[]>([
     { nombre: "buscar_repositorio", descripcion: "Consulta estructurada vía document.modelContext", mutaEstado: false },
     { nombre: "leer_checks_ci", descripcion: "Lee estado de pruebas verificadas sin parsear HTML", mutaEstado: false },
@@ -75,8 +96,42 @@ export function VistaNavegadorIA({
   const [textoEscribir, setTextoEscribir] = useState("arbol-refs.ts");
   const [aviso, setAviso] = useState<string | null>(null);
   const [traspaso, setTraspaso] = useState<{ readonly motivo: string; readonly solicitudId: string } | null>(null);
+
+  // Ronda 13: Diff Incremental AXTree, Skills 0-tok y Pool Paralelo
+  const [diffAx, setDiffAx] = useState<RespuestaDiffNavV3>({
+    ok: true,
+    snapshotIdAnterior: "snap-a10f2c",
+    snapshotIdNuevo: "snap-b49e1d",
+    anadidos: 2,
+    eliminados: 1,
+    modificados: 1,
+    tokensAntes: 18400,
+    tokensDelta: 730,
+    ahorroIncrementalPct: 96.0,
+  });
+  const [skills, setSkills] = useState<readonly SkillNavegadorV3[]>(SKILLS_NAVEGADOR_DEMO);
+  const [simularDerivaLayout, setSimularDerivaLayout] = useState(false);
+  const [avisoSkill, setAvisoSkill] = useState<string | null>(null);
+  const [poolRes, setPoolRes] = useState<RespuestaPoolNavV3 | null>(null);
+  const [ejecutandoPool, setEjecutandoPool] = useState(false);
+
   const [urlVideo, setUrlVideo] = useState("https://ejemplo.local/charla-arquitectura-webmcp");
   const [videoRes, setVideoRes] = useState<RespuestaVideoV3 | null>(null);
+
+  // Hidrata skills reales del backend en modo vivo (sin mostrar demo obsoleta)
+  useEffect(() => {
+    if (!cliente.tieneToken()) return;
+    let vivo = true;
+    void cliente
+      .listarSkillsNavegador()
+      .then((res) => {
+        if (vivo && res.ok) setSkills(res.skills);
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [cliente]);
 
   const navegarAhora = async () => {
     try {
@@ -106,9 +161,130 @@ export function VistaNavegadorIA({
     }
   };
 
+  const capturarSetOfMark = async () => {
+    try {
+      const res = await cliente.navegarSom({ url: urlInput, modoTurbo });
+      if (!res.ok) {
+        setAviso(res.error ?? res.titulo);
+        return;
+      }
+      setUrlActiva(res.url);
+      setTituloPagina(res.titulo);
+      setCajasSom(res.cajas);
+      setViewportSom({ w: Math.max(320, res.anchoViewport), h: Math.max(200, res.altoViewport) });
+      setOcultosBloqueados(res.ocultosBloqueados);
+      const png = normalizarCapturaPngSegura(res.capturaBase64);
+      setCapturaBase64(png ?? undefined);
+      const nuevasRefs: RefNavegadorV3[] = res.cajas.map((c) => ({
+        ref: c.ref,
+        rol: c.rol,
+        nombre: c.nombre,
+        destructiva: c.destructiva,
+        sensible: c.sensible,
+      }));
+      setRefs(nuevasRefs);
+      onEstadoRefActualizado?.(nuevasRefs);
+      setAviso(`Set-of-Mark actualizado: ${res.cajas.length} cajas interactivas (${res.compresionPct} % compresión).`);
+    } catch {
+      setAviso("No se pudo generar el overlay Set-of-Mark.");
+    }
+  };
+
+  const calcularDiffIncremental = async () => {
+    try {
+      const res = await cliente.obtenerDiffNavegador({ url: urlActiva });
+      if (res.ok) {
+        setDiffAx(res);
+        setAviso(
+          `Diff AXTree calculado: +${res.anadidos} / ~${res.modificados} / -${res.eliminados} (${res.ahorroIncrementalPct} % ahorro).`,
+        );
+      } else {
+        setAviso(res.error ?? "No se pudo calcular el diff AXTree.");
+      }
+    } catch {
+      setAviso("Error al calcular el diff incremental AXTree.");
+    }
+  };
+
+  const lanzarPoolParalelo = async () => {
+    setEjecutandoPool(true);
+    setSubVista("pool");
+    try {
+      const res = await cliente.ejecutarPoolNavegador({
+        urls: [
+          urlInput || "https://github.com/esme/nucleo",
+          "https://docs.esme.local/webmcp",
+          "https://estado.esme.local/faro-133",
+        ],
+        modoTurbo,
+      });
+      setPoolRes(res);
+      setAviso(
+        res.ok
+          ? `Pool paralelo completado: ${res.contextosAislados} contextos aislados en ${res.duracionTotalMs} ms (0 cookies compartidas).`
+          : res.error ?? "Pool paralelo bloqueado.",
+      );
+    } finally {
+      setEjecutandoPool(false);
+    }
+  };
+
+  const ejecutarSkillCeroTokens = async (skill: SkillNavegadorV3) => {
+    try {
+      const res = await cliente.ejecutarSkillNavegador({
+        skillId: skill.id,
+        simularCambioLayout: simularDerivaLayout,
+      });
+      setAvisoSkill(res.detalle);
+      if (res.ok) {
+        setSkills((prev) =>
+          prev.map((s) =>
+            s.id === skill.id
+              ? {
+                  ...s,
+                  ejecucionesCeroTokens: s.ejecucionesCeroTokens + 1,
+                  autocuraciones: s.autocuraciones + (res.autocurado ? 1 : 0),
+                  ultimaEjecucion: "Justo ahora",
+                }
+              : s,
+          ),
+        );
+      }
+    } catch {
+      setAvisoSkill("Error al ejecutar la skill en 0 tokens.");
+    }
+  };
+
+  const compilarNuevaSkill = async () => {
+    try {
+      let dominioSeguro = "local";
+      try {
+        dominioSeguro = new URL(urlActiva).hostname || "local";
+      } catch {
+        dominioSeguro = "local";
+      }
+      const pasosSeguros = refs.filter((r) => !r.destructiva && !r.sensible).map((r) => `click:${r.ref}`);
+      const res = await cliente.compilarSkillNavegador({
+        nombre: `Flujo ${dominioSeguro.slice(0, 22)}`,
+        dominio: dominioSeguro,
+        pasos: pasosSeguros,
+      });
+      if (res.ok && res.skill) {
+        setSkills((prev) => [res.skill!, ...prev]);
+        setAvisoSkill(`Skill compilada (0 eval · SHA-256 ${res.skill.sha256.slice(0, 12)}).`);
+      } else {
+        setAvisoSkill(res.error ?? "No se pudo compilar la skill.");
+      }
+    } catch {
+      setAvisoSkill("Error al compilar skill determinista.");
+    }
+  };
+
   const ejecutarAccion = (item: RefNavegadorV3, accion: "click" | "escribir") => {
-    // Nunca enviar POST sin mandato humano sobre acciones destructivas o sensibles
-    if (item.destructiva || item.ref === "@e5") {
+    const esModoVivo = cliente.tieneToken();
+    // En modo vivo confía estrictamente en `item.destructiva` del backend; en demo mantiene `@e5` como referencia destructiva
+    const esDestructiva = esModoVivo ? Boolean(item.destructiva) : Boolean(item.destructiva || item.ref === "@e5");
+    if (esDestructiva) {
       setTraspaso({
         motivo: "Acción irreversible detenida por política zero-trust hasta tu aprobación manual.",
         solicitudId: "traspaso-e5-2fa",
@@ -117,8 +293,7 @@ export function VistaNavegadorIA({
       return;
     }
 
-    if (cliente.tieneToken()) {
-      // En modo vivo: esperar confirmación real del servidor antes de marcar `ejecutada: true`
+    if (esModoVivo) {
       void cliente
         .ejecutarAccionNavegador({
           ref: item.ref,
@@ -149,7 +324,6 @@ export function VistaNavegadorIA({
       return;
     }
 
-    // Modo demostración local: actualización síncrona determinista
     const msg = `Ejecutado ${item.ref} (${accion}${accion === "escribir" ? `: "${textoEscribir}"` : ""}) dentro de pestaña aislada.`;
     setAviso(msg);
     const siguientes = refs.map((r) => (r.ref === item.ref ? { ...r, ejecutada: true } : r));
@@ -169,21 +343,37 @@ export function VistaNavegadorIA({
     }
   };
 
+  const capturaValida = normalizarCapturaPngSegura(capturaBase64);
+
   return (
     <div data-testid="panel-navegador" className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">
-      <div className="mx-auto max-w-[1040px] space-y-6">
+      <div className="mx-auto max-w-[1060px] space-y-6">
         <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-4" style={{ borderColor: pal.linea }}>
           <div>
             <h1 className="esme-titular text-[24px] font-semibold" style={{ color: pal.tinta }}>
-              Navegador IA · 4 Peldaños
+              Navegador IA · 4 Peldaños SOTA
             </h1>
             <p className="mt-1 text-[13.5px]" style={{ color: pal.tintaSecundaria }}>
-              Zero-trust sobre contenido web hostil: WebMCP nativo, compresión semántica @eN, motor CDP loopback y subtítulos citables.
+              Zero-trust sobre contenido web hostil: WebMCP, overlay Set-of-Mark, Diff Incremental AXTree, Skills en 0 tokens y Pool Paralelo aislado.
             </p>
           </div>
-          <div className="flex items-center gap-2 font-mono text-[12px] tabular-nums" style={{ color: pal.exito }}>
-            <ShieldCheck className="size-4" strokeWidth={1.7} />
-            <span>{ocultosBloqueados} trampas CSS ocultas neutralizadas</span>
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[12px] tabular-nums">
+            <button
+              type="button"
+              onClick={() => setModoTurbo((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-1"
+              style={{
+                borderColor: modoTurbo ? pal.acento : pal.lineaFuerte,
+                color: modoTurbo ? pal.acentoTexto : pal.tintaSuave,
+              }}
+            >
+              <Zap className="size-3.5" strokeWidth={1.75} />
+              <span>{modoTurbo ? "Modo Turbo" : "Estándar"}</span>
+            </button>
+            <span className="inline-flex items-center gap-1.5" style={{ color: pal.exito }}>
+              <ShieldCheck className="size-4" strokeWidth={1.7} />
+              <span>{ocultosBloqueados} trampas CSS bloqueadas</span>
+            </span>
           </div>
         </header>
 
@@ -213,10 +403,10 @@ export function VistaNavegadorIA({
           })}
         </div>
 
-        {/* Barra URL y disparo de navegación */}
+        {/* Barra URL + botones Navegar / Set-of-Mark / Pool Paralelo */}
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex min-w-[240px] flex-1 items-center gap-2 rounded-lg border px-3 py-2"
+            className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border px-3 py-2"
             style={{ backgroundColor: pal.fondoComposer, borderColor: pal.lineaFuerte }}
           >
             <Globe className="size-4 shrink-0" strokeWidth={1.65} style={{ color: pal.tintaSuave }} />
@@ -237,12 +427,93 @@ export function VistaNavegadorIA({
             type="button"
             data-testid="nav-ir-boton"
             onClick={() => void navegarAhora()}
-            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-medium"
+            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-medium"
             style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
           >
             <Play className="size-3.5" strokeWidth={2} />
             <span>Navegar</span>
           </button>
+          <button
+            type="button"
+            data-testid="nav-som-boton"
+            onClick={() => {
+              setSubVista("som");
+              void capturarSetOfMark();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium"
+            style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+          >
+            <Crosshair className="size-3.5" strokeWidth={1.75} />
+            <span>Set-of-Mark</span>
+          </button>
+          <button
+            type="button"
+            data-testid="nav-pool-boton"
+            disabled={ejecutandoPool}
+            onClick={() => void lanzarPoolParalelo()}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium"
+            style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+          >
+            <Layers className="size-3.5" strokeWidth={1.75} />
+            <span>{ejecutandoPool ? "Ejecutando pool..." : "Pool Paralelo (3 contextos)"}</span>
+          </button>
+        </div>
+
+        {/* Barra compacta de Diff Incremental AXTree */}
+        <div
+          data-testid="nav-diff-barra"
+          className="flex flex-wrap items-center justify-between gap-2 border-y py-2.5 text-[12.5px]"
+          style={{ borderColor: pal.linea }}
+        >
+          <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+            <span className="inline-flex items-center gap-1.5 font-sans font-medium" style={{ color: pal.tinta }}>
+              <GitCompare className="size-3.5" strokeWidth={1.75} />
+              <span>Diff Incremental AXTree</span>
+            </span>
+            <span style={{ color: pal.exito }}>+{diffAx.anadidos} añadidos</span>
+            <span style={{ color: pal.aviso }}>~{diffAx.modificados} cambiados</span>
+            <span style={{ color: pal.alerta }}>-{diffAx.eliminados} eliminados</span>
+            <span style={{ color: pal.acentoTexto }}>-{diffAx.ahorroIncrementalPct.toFixed(0)} % tokens</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="nav-diff-calcular"
+              onClick={() => void calcularDiffIncremental()}
+              className="rounded-md border px-2.5 py-1 text-[12px] font-medium"
+              style={{ borderColor: pal.lineaFuerte, color: pal.tintaSecundaria }}
+            >
+              Calcular diff
+            </button>
+            <div className="flex items-center gap-1" role="tablist" aria-label="Subvistas del Navegador IA">
+              {(
+                [
+                  ["som", "Overlay SoM"],
+                  ["skills", `Skills 0-tok (${skills.length})`],
+                  ["pool", "Pool Paralelo"],
+                ] as const
+              ).map(([id, label]) => {
+                const act = subVista === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={act}
+                    data-testid={`nav-subtab-${id}`}
+                    onClick={() => setSubVista(id)}
+                    className="rounded-md px-2.5 py-1 text-[12px] font-medium"
+                    style={{
+                      backgroundColor: act ? pal.fondoActivo : "transparent",
+                      color: act ? pal.tinta : pal.tintaSuave,
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Banner prominente de Traspaso a Control Humano */}
@@ -278,7 +549,200 @@ export function VistaNavegadorIA({
           </div>
         )}
 
-        {/* Tabla interactiva @e1..@eN + Inspector WebMCP / Captura CDP */}
+        {/* Subvista A: Viewport interactivo con Overlay Set-of-Mark clicable (0 colisión de texto con badges @eN) */}
+        {subVista === "som" && (
+          <section className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+              <span className="font-medium" style={{ color: pal.tinta }}>
+                Viewport Set-of-Mark · {tituloPagina} ({viewportSom.w}×{viewportSom.h})
+              </span>
+              <span className="truncate font-mono text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                {urlActiva}
+              </span>
+            </div>
+
+            <div
+              data-testid="nav-viewport-som"
+              className="relative h-[230px] w-full overflow-hidden rounded-lg border"
+              style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer }}
+            >
+              {capturaValida ? (
+                <img
+                  data-testid="nav-captura-img"
+                  src={capturaValida}
+                  alt={`Captura aislada de ${tituloPagina}`}
+                  className="h-full w-full object-cover opacity-85"
+                />
+              ) : (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 640 230"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none h-full w-full opacity-25"
+                >
+                  <line x1={0} y1={58} x2={640} y2={58} stroke={pal.lineaFuerte} strokeDasharray="3 5" />
+                  <line x1={0} y1={115} x2={640} y2={115} stroke={pal.lineaFuerte} strokeDasharray="3 5" />
+                  <line x1={0} y1={172} x2={640} y2={172} stroke={pal.lineaFuerte} strokeDasharray="3 5" />
+                  <line x1={213} y1={0} x2={213} y2={230} stroke={pal.lineaFuerte} strokeDasharray="3 5" />
+                  <line x1={426} y1={0} x2={426} y2={230} stroke={pal.lineaFuerte} strokeDasharray="3 5" />
+                </svg>
+              )}
+
+              {cajasSom.map((caja) => {
+                const leftPct = Math.min(84, Math.max(2, (caja.x / viewportSom.w) * 100));
+                const topPct = Math.min(78, Math.max(4, (caja.y / viewportSom.h) * 100));
+                const widthPct = Math.min(96 - leftPct, Math.max(14, (caja.width / viewportSom.w) * 100));
+                const refObj = refs.find((r) => r.ref === caja.ref) ?? {
+                  ref: caja.ref,
+                  rol: caja.rol,
+                  nombre: caja.nombre,
+                  destructiva: caja.destructiva,
+                  sensible: caja.sensible,
+                };
+                return (
+                  <button
+                    key={caja.ref}
+                    type="button"
+                    data-testid={`som-badge-${caja.ref.slice(1)}`}
+                    onClick={() => ejecutarAccion(refObj, "click")}
+                    title={`${caja.ref} · ${caja.nombre}`}
+                    style={{
+                      left: `${leftPct.toFixed(1)}%`,
+                      top: `${topPct.toFixed(1)}%`,
+                      width: `${widthPct.toFixed(1)}%`,
+                      borderColor: caja.destructiva ? pal.alerta : pal.acento,
+                      backgroundColor: caja.destructiva ? "rgba(200, 30, 30, 0.24)" : pal.acentoSuave,
+                      color: pal.tinta,
+                    }}
+                    className="absolute flex items-center gap-1.5 rounded border px-2 py-1 text-left text-[11.5px] transition-opacity hover:opacity-100"
+                  >
+                    <span
+                      className="shrink-0 rounded px-1 font-mono text-[10.5px] font-semibold"
+                      style={{
+                        backgroundColor: caja.destructiva ? pal.alerta : pal.acento,
+                        color: pal.tintaSobreAcento,
+                      }}
+                    >
+                      {caja.ref}
+                    </span>
+                    <span className="truncate">{caja.nombre}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Subvista B: Skills Compiladas (0 tokens / auto-curables) */}
+        {subVista === "skills" && (
+          <section data-testid="nav-skills-panel" className="space-y-3 border-b pb-5" style={{ borderColor: pal.linea }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-4" strokeWidth={1.75} style={{ color: pal.acentoTexto }} />
+                <h2 className="text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
+                  Skills Compiladas (0 tokens · auto-curables · 0 eval)
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex cursor-pointer items-center gap-1.5 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                  <input
+                    type="checkbox"
+                    checked={simularDerivaLayout}
+                    onChange={(e) => setSimularDerivaLayout(e.target.checked)}
+                  />
+                  <span>Simular cambio de layout</span>
+                </label>
+                <button
+                  type="button"
+                  data-testid="nav-compilar-skill"
+                  onClick={() => void compilarNuevaSkill()}
+                  className="rounded-md border px-2.5 py-1 text-[12px] font-medium"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                >
+                  Compilar flujo actual
+                </button>
+              </div>
+            </div>
+
+            <div className="border-t" style={{ borderColor: pal.linea }}>
+              {skills.map((sk) => (
+                <div
+                  key={sk.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b py-3 last:border-b-0"
+                  style={{ borderColor: pal.linea }}
+                >
+                  <div>
+                    <p className="text-[13.5px] font-medium" style={{ color: pal.tinta }}>
+                      {sk.nombre}
+                    </p>
+                    <p className="font-mono text-[11.5px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                      {sk.dominio} · {sk.pasosCount} pasos · {sk.ejecucionesCeroTokens} ejecuciones en 0 tok · {sk.autocuraciones} auto-curaciones · {sk.sha256.slice(0, 10)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid={`ejecutar-skill-${sk.id}`}
+                    onClick={() => void ejecutarSkillCeroTokens(sk)}
+                    className="rounded-lg px-3 py-1.5 text-[12px] font-medium"
+                    style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+                  >
+                    Ejecutar en 0 tok
+                  </button>
+                </div>
+              ))}
+            </div>
+            {avisoSkill && (
+              <p data-testid="nav-skill-aviso" className="text-[12.5px]" style={{ color: pal.exito }}>
+                {avisoSkill}
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* Subvista C: Pool Paralelo (contextos aislados) */}
+        {subVista === "pool" && (
+          <section data-testid="nav-pool-panel" className="space-y-3 border-b pb-5" style={{ borderColor: pal.linea }}>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
+                Pool Paralelo de Contextos Aislados (0 cookies compartidas)
+              </h2>
+              {poolRes && (
+                <span className="font-mono text-[12px] tabular-nums" style={{ color: pal.exito }}>
+                  {poolRes.contextosAislados} contextos · {poolRes.duracionTotalMs} ms total
+                </span>
+              )}
+            </div>
+            {poolRes ? (
+              <div className="border-t" style={{ borderColor: pal.linea }}>
+                {poolRes.resultados.map((r) => (
+                  <div
+                    key={r.url}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b py-2.5 text-[12.5px] last:border-b-0"
+                    style={{ borderColor: pal.linea }}
+                  >
+                    <div>
+                      <p className="font-medium" style={{ color: pal.tinta }}>
+                        {r.titulo}
+                      </p>
+                      <p className="font-mono text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                        {r.url}
+                      </p>
+                    </div>
+                    <span className="font-mono text-[11.5px] tabular-nums" style={{ color: pal.tintaSecundaria }}>
+                      {r.refsCount} refs · {r.ocultosBloqueados} ocultos · {r.duracionMs} ms · cookies aisladas
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13px]" style={{ color: pal.tintaSuave }}>
+                Pulsa «Pool Paralelo (3 contextos)» arriba para auditar varias URLs en paralelo sin compartir cookies ni almacenamiento.
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* Tabla interactiva @e1..@eN + Inspector WebMCP */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <section className="space-y-3 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -325,7 +789,7 @@ export function VistaNavegadorIA({
                     <button
                       type="button"
                       data-testid={`ref-${item.ref.slice(1)}`}
-                      onClick={() => void ejecutarAccion(item, "click")}
+                      onClick={() => ejecutarAccion(item, "click")}
                       className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[12px] font-medium"
                       style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
                     >
@@ -356,35 +820,7 @@ export function VistaNavegadorIA({
             )}
           </section>
 
-          <section className="space-y-5 lg:col-span-5">
-            {/* Previsualización / Estado CDP */}
-            <div className="space-y-2 border-t pt-3" style={{ borderColor: pal.linea }}>
-              <div className="flex items-center justify-between text-[13px]">
-                <span className="font-semibold" style={{ color: pal.tinta }}>
-                  Superficie activa
-                </span>
-                <span className="font-mono text-[11.5px]" style={{ color: pal.tintaSuave }}>
-                  Peldaño {peldano}
-                </span>
-              </div>
-              <p className="truncate font-mono text-[12px]" style={{ color: pal.tintaSecundaria }}>
-                {urlActiva}
-              </p>
-              <p className="text-[12.5px]" style={{ color: pal.tintaSuave }}>
-                {tituloPagina}
-              </p>
-              {normalizarCapturaPngSegura(capturaBase64) && (
-                <img
-                  data-testid="nav-captura-img"
-                  src={normalizarCapturaPngSegura(capturaBase64)!}
-                  alt={`Captura aislada de ${tituloPagina}`}
-                  className="mt-2 w-full rounded-lg border"
-                  style={{ borderColor: pal.lineaFuerte }}
-                />
-              )}
-            </div>
-
-            {/* Inspector WebMCP */}
+          <section className="space-y-4 lg:col-span-5">
             <div className="space-y-2 border-t pt-3" style={{ borderColor: pal.linea }}>
               <h3 className="flex items-center gap-1.5 text-[13.5px] font-semibold" style={{ color: pal.tinta }}>
                 <Wrench className="size-3.5" strokeWidth={1.7} />
@@ -416,12 +852,10 @@ export function VistaNavegadorIA({
 
         {/* Peldaño 3: Extractor citable [MM:SS] de vídeo vía yt-dlp seguro */}
         <section className="space-y-3 border-t pt-5" style={{ borderColor: pal.linea }}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
-              <Film className="size-4" strokeWidth={1.7} />
-              <span>Extractor de vídeo citable [MM:SS] (yt-dlp sin descarga)</span>
-            </h2>
-          </div>
+          <h2 className="flex items-center gap-2 text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
+            <Film className="size-4" strokeWidth={1.7} />
+            <span>Extractor de vídeo citable [MM:SS] (yt-dlp sin descarga)</span>
+          </h2>
 
           <div className="flex flex-wrap gap-2">
             <input

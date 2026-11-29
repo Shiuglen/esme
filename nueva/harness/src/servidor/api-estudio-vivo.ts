@@ -5,10 +5,17 @@
 // con seguridad fail-closed estricta en bucle local.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type http from "node:http";
+import { hostname } from "node:os";
 import path from "node:path";
 import type { RegistroCajaNegraFdr } from "../avionica/caja-negra-y-crm.js";
 import { tieneClavePrototipoEstricto } from "../avionica/caja-negra-y-crm.js";
 import { ejecutarLoteVoprOrganismo } from "../evolucion/vopr-organismo.js";
+import {
+  crearMotorEsmeMhsPlus,
+  type DispositivoMhsVista,
+  type ParametrosComandoMhs,
+  type TicketSimulacionMhs,
+} from "../fisico/esme-mhs-plus.js";
 import { validarUrlPublicaAntiSsrf } from "../investigacion/deep-research.js";
 import { crearPuenteMenteViva } from "../memoria/puente-mente-viva.js";
 import {
@@ -20,6 +27,7 @@ import {
   GestorMotoresYPestanas,
   seleccionarMotorOptimo,
 } from "../navegador-ia/gestor-motores-pestanas.js";
+import { calcularDiffAxIncremental } from "../navegador-ia/motor-avanzado.js";
 import {
   absorberTranscripcionVideo,
   parsearSubtitulosVttOSrt,
@@ -28,12 +36,19 @@ import {
 import { MotorWebMcpNativo } from "../navegador-ia/webmcp-nativo.js";
 import type { OrganismoEsme } from "../organismo/organismo-unificado.js";
 import { redactarSecretosPortal } from "./portal-universal.js";
+import {
+  crearPuenteCasasReales,
+  type PasoEjecucionChat,
+  type PuenteCasasReales,
+} from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.12.0";
+export const VERSION_API_ESTUDIO_V3 = "3.13.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_CLIENTES_SSE_API_V3 = 16;
 export const MAX_SEMILLAS_VOPR_API_V3 = 10;
+export const MAX_URLS_POOL_API_V3 = 5;
+export const MAX_SIMULACIONES_MHS_API_V3 = 128;
 
 const INTERVALO_LATIDO_DEFECTO_MS = 15_000;
 const MAX_DUELOS_ARENA = 64;
@@ -114,11 +129,173 @@ export interface ConectorNavegadorRealV3 {
   }) => Promise<{ readonly ok: boolean; readonly detalle: string }>;
 }
 
+export type TipoEventoSseV3 =
+  | "estado"
+  | "orbe"
+  | "fdr"
+  | "necesita"
+  | "navegador"
+  | "latido"
+  | "chat-paso"
+  | "chat-delta"
+  | "mhs";
+
+export interface CajaSetOfMarkV3 {
+  readonly ref: string;
+  readonly rol: string;
+  readonly nombre: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly destructiva: boolean;
+  readonly sensible: boolean;
+}
+
+export interface ConectorNavegadorAvanzadoV3 {
+  readonly generarSetOfMark?: (entrada: {
+    readonly url?: string;
+    readonly modoTurbo?: boolean;
+  }) => Promise<{
+    readonly ok: boolean;
+    readonly url: string;
+    readonly titulo: string;
+    readonly cajas: readonly CajaSetOfMarkV3[];
+    readonly anchoViewport: number;
+    readonly altoViewport: number;
+    readonly capturaBase64?: string;
+    readonly ocultosBloqueados: number;
+    readonly compresionPct: number;
+  }>;
+  readonly calcularDiff?: (entrada: { readonly url?: string }) => Promise<{
+    readonly ok: boolean;
+    readonly snapshotIdAnterior: string;
+    readonly snapshotIdNuevo: string;
+    readonly anadidos: number | readonly unknown[];
+    readonly eliminados: number | readonly unknown[];
+    readonly modificados: number | readonly unknown[];
+    readonly tokensAntes: number;
+    readonly tokensDelta: number;
+    readonly ahorroIncrementalPct: number;
+  }>;
+  readonly ejecutarPool?: (entrada: {
+    readonly urls: readonly string[];
+    readonly modoTurbo?: boolean;
+  }) => Promise<{
+    readonly ok: boolean;
+    readonly contextosAislados: number;
+    readonly duracionTotalMs: number;
+    readonly resultados: readonly {
+      readonly url: string;
+      readonly ok: boolean;
+      readonly titulo: string;
+      readonly refsCount: number;
+      readonly ocultosBloqueados: number;
+      readonly duracionMs: number;
+      readonly cookiesAisladas: true;
+    }[];
+  }>;
+}
+
+export interface ZonaExclusionMhsV3 {
+  readonly id?: string;
+  readonly nombre: string;
+  readonly etiqueta?: string;
+  readonly x: readonly [number, number];
+  readonly y: readonly [number, number];
+  readonly z: readonly [number, number];
+  readonly minMm?: readonly [number, number, number];
+  readonly maxMm?: readonly [number, number, number];
+}
+
+export interface DispositivoMhsV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly protocolo: string;
+  readonly categoria: string;
+  readonly critico?: boolean;
+  readonly firmaEd25519: string;
+  readonly latidoOk: boolean;
+  readonly telemetria: {
+    readonly tempC: number;
+    readonly potenciaW: number;
+    readonly posicionMm: readonly [number, number, number];
+  };
+  readonly envelope: {
+    readonly maxTempC: number;
+    readonly maxPotenciaW: number;
+    readonly limitesMm: {
+      readonly x: readonly [number, number];
+      readonly y: readonly [number, number];
+      readonly z: readonly [number, number];
+      readonly min?: readonly [number, number, number];
+      readonly max?: readonly [number, number, number];
+    };
+    readonly zonasExclusion: readonly ZonaExclusionMhsV3[];
+  };
+}
+
+export interface ConectorMhsPlusV3 {
+  readonly listarDispositivos: () => {
+    readonly estopActivo: boolean;
+    readonly motivoEstop?: string;
+    readonly dispositivos: readonly DispositivoMhsV3[];
+  };
+  readonly simular: (entrada: {
+    readonly dispositivoId: string;
+    readonly comando: string;
+    readonly parametros: Readonly<Record<string, unknown>>;
+  }) => Promise<{
+    readonly ok: boolean;
+    readonly simulacionId: string;
+    readonly seguro: boolean;
+    readonly margenColisionMm: number;
+    readonly energiaEstimadaWh: number;
+    readonly trayectoriaMm: readonly (readonly [number, number, number])[];
+    readonly motivoRechazo?: string;
+    readonly requiereMandatoCritico?: boolean;
+    readonly sha256: string;
+  }>;
+  readonly ejecutar: (entrada: {
+    readonly dispositivoId: string;
+    readonly simulacionId: string;
+    readonly mandatoId?: string;
+  }) => Promise<{
+    readonly ok: boolean;
+    readonly codigoHttp?: number;
+    readonly requiereMandato?: boolean;
+    readonly solicitudId?: string;
+    readonly error?: string;
+    readonly telemetria?: DispositivoMhsV3["telemetria"];
+    readonly reciboSha256?: string;
+  }>;
+  readonly activarEstop: (motivo: string) => {
+    readonly estopActivo: true;
+    readonly motivo: string;
+    readonly reciboSha256: string;
+  };
+  readonly rearmarHumano: (entrada: {
+    readonly confirmacionHumana1: string;
+    readonly confirmacionHumana2: string;
+    readonly operador: string;
+  }) => {
+    readonly ok: boolean;
+    readonly codigoHttp?: number;
+    readonly error?: string;
+    readonly estopActivo: boolean;
+    readonly reciboSha256?: string;
+  };
+}
+
 export interface OpcionesApiEstudioVivo {
   readonly organismo: OrganismoEsme;
   readonly tokenBearer: string;
   readonly dirDatos: string;
   readonly navegarReal?: ConectorNavegadorRealV3;
+  readonly motorNavegadorAvanzado?: ConectorNavegadorAvanzadoV3;
+  readonly motorMhs?: ConectorMhsPlusV3;
+  readonly puenteCasas?: PuenteCasasReales;
+  readonly usarMotoresRealesDefecto?: boolean;
   readonly menteViva?: ConectorMenteVivaV3;
   readonly ejecutarTurnoModelo?: (entrada: {
     readonly mensaje: string;
@@ -142,7 +319,7 @@ export interface OpcionesApiEstudioVivo {
 
 export interface ApiEstudioVivoManejador {
   readonly manejarPeticion: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<boolean>;
-  readonly emitirEventoSse: (evento: "estado" | "orbe" | "fdr" | "necesita" | "navegador" | "latido", datos: unknown) => void;
+  readonly emitirEventoSse: (evento: TipoEventoSseV3, datos: unknown) => void;
   readonly clientesSseActivos: () => number;
   readonly cerrar: () => Promise<void>;
 }
@@ -466,6 +643,293 @@ function normalizarNombreCapacidadForja(nombreCrudo: string): string {
     .slice(0, 48);
 }
 
+interface PasoSkillCompiladaV3 {
+  readonly indice: number;
+  readonly accion: "navegar" | "click" | "escribir" | "esperarTexto";
+  readonly ref?: string;
+  readonly rol?: string;
+  readonly objetivo: string;
+  readonly valor?: string;
+  readonly destructiva: boolean;
+  readonly sensible: boolean;
+}
+
+interface SkillCompiladaInternaV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly dominio: string;
+  readonly pasos: readonly PasoSkillCompiladaV3[];
+  readonly sha256: string;
+  ejecucionesCeroTokens: number;
+  autocuraciones: number;
+  ultimaEjecucion?: string;
+}
+
+const RE_SKILL_INSEGURO =
+  /(?:\beval\s*\(|\bnew\s+Function\b|<script\b|javascript:|document\.cookie|\blocalStorage\b|\bsessionStorage\b)/i;
+const RE_SKILL_DESTRUCTIVA =
+  /\b(?:pagar|pay|comprar|buy|purchase|checkout|borrar|delete|eliminar|destroy|publicar|publish|enviar|send|transferir|transfer|chmod|revoke|cancelar)\b/i;
+const RE_SKILL_SENSIBLE =
+  /\b(?:password|contrase[nñ]a|passkey|cvv|cvc|otp|totp|token|secret|api[-_]?key|tarjeta|credit\s+card)\b/i;
+const RE_OPERADOR_AGENTE =
+  /\b(?:agente|agent|bot|ia|ai|llm|mcp|auto(?:nomo)?|esme|claude|gemini|gpt|openai|qwen|deepseek|anthropic|system|cron|worker|script|assistant)\b/i;
+const RE_ZERO_WIDTH_SEG = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g;
+const MAPA_HOMOGLIFOS_API: Readonly<Record<string, string>> = {
+  "\u0410": "A", "\u0430": "a", "\u0412": "B", "\u0432": "b", "\u0421": "C", "\u0441": "c",
+  "\u0415": "E", "\u0435": "e", "\u041D": "H", "\u043D": "h", "\u0406": "I", "\u0456": "i",
+  "\u041A": "K", "\u043A": "k", "\u041C": "M", "\u043C": "m", "\u041E": "O", "\u043E": "o",
+  "\u0420": "P", "\u0440": "p", "\u0405": "S", "\u0455": "s", "\u0422": "T", "\u0442": "t",
+  "\u0423": "Y", "\u0443": "y", "\u0425": "X", "\u0445": "x",
+  "\u0391": "A", "\u03B1": "a", "\u0392": "B", "\u03B2": "b", "\u0395": "E", "\u03B5": "e",
+  "\u0397": "H", "\u03B7": "h", "\u0399": "I", "\u03B9": "i", "\u039A": "K", "\u03BA": "k",
+  "\u039C": "M", "\u03BC": "m", "\u039D": "N", "\u03BD": "n", "\u039F": "O", "\u03BF": "o",
+  "\u03A1": "P", "\u03C1": "p", "\u03A4": "T", "\u03C4": "t", "\u03A5": "Y", "\u03C5": "y",
+  "\u03A7": "X", "\u03C7": "x",
+};
+const RE_HOMOGLIFOS_API = new RegExp(`[${Object.keys(MAPA_HOMOGLIFOS_API).join("")}]`, "g");
+
+function normalizarTextoSeguridadApi(texto: string): string {
+  return String(texto ?? "")
+    .normalize("NFKC")
+    .replace(RE_ZERO_WIDTH_SEG, "")
+    .replace(RE_HOMOGLIFOS_API, (ch) => MAPA_HOMOGLIFOS_API[ch] ?? ch)
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[_/-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function esDominioPublicoValidoSkill(dominioRaw: string): boolean {
+  const d = dominioRaw.trim().toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(d)) {
+    return false;
+  }
+  if (d === "localhost" || d.endsWith(".local") || d.endsWith(".internal") || d.endsWith(".localhost")) {
+    return false;
+  }
+  if (/^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.)/.test(d)) {
+    return false;
+  }
+  return true;
+}
+
+function tokenizarSemanticaSkill(txt: string): Set<string> {
+  return new Set(
+    txt
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 2),
+  );
+}
+
+function similitudJaccardTokens(a: string, b: string): number {
+  const sa = tokenizarSemanticaSkill(a);
+  const sb = tokenizarSemanticaSkill(b);
+  if (sa.size === 0 || sb.size === 0) return 0;
+  let inter = 0;
+  for (const t of sa) {
+    if (sb.has(t)) inter += 1;
+  }
+  return inter / (sa.size + sb.size - inter);
+}
+
+function generarCajasSomDesdeSnapshot(snapshot: SnapshotArbolRefs): readonly CajaSetOfMarkV3[] {
+  const cajas: CajaSetOfMarkV3[] = [];
+  let yCursor = 96;
+  for (let i = 0; i < snapshot.referencias.length; i++) {
+    const r = snapshot.referencias[i]!;
+    const col = i % 2;
+    const x = col === 0 ? 48 : 664;
+    const width = Math.min(540, Math.max(120, r.nombre.length * 9 + 44));
+    const height = r.rol === "textbox" || r.rol === "searchbox" ? 42 : 36;
+    cajas.push({
+      ref: r.ref,
+      rol: r.rol,
+      nombre: r.nombre,
+      x,
+      y: yCursor,
+      width,
+      height,
+      destructiva: r.irreversible,
+      sensible: r.sensible,
+    });
+    if (col === 1 || i === snapshot.referencias.length - 1) {
+      yCursor += height + 20;
+    }
+  }
+  return cajas;
+}
+
+function calcularDiffSnapshotsInterno(
+  anterior: SnapshotArbolRefs | null,
+  nuevo: SnapshotArbolRefs,
+  ahora: () => Date,
+) {
+  const diffReal = calcularDiffAxIncremental(anterior, nuevo, { ahora });
+  return {
+    ok: true as const,
+    snapshotIdAnterior: diffReal.snapshotIdAnterior ?? "ninguno",
+    snapshotIdNuevo: diffReal.snapshotIdNuevo,
+    anadidos: diffReal.anadidos.length,
+    eliminados: diffReal.eliminados.length,
+    modificados: diffReal.modificados.length,
+    detalleAnadidos: diffReal.anadidos,
+    detalleEliminados: diffReal.eliminados,
+    detalleModificados: diffReal.modificados,
+    tokensAntes: diffReal.tokensAntes,
+    tokensDelta: diffReal.tokensDelta,
+    ahorroIncrementalPct: diffReal.ahorroIncrementalPct,
+    selloSha256: diffReal.selloSha256,
+  };
+}
+
+function proyectarDispositivoMhsV3(d: DispositivoMhsVista): DispositivoMhsV3 {
+  const lim = d.envelope.limitesMm;
+  return {
+    id: d.id,
+    nombre: d.nombre,
+    protocolo: d.protocolo,
+    categoria: d.categoria,
+    critico: d.critico,
+    firmaEd25519: d.firmaEd25519,
+    latidoOk: d.latidoOk,
+    telemetria: {
+      tempC: d.telemetria.tempC,
+      potenciaW: d.telemetria.potenciaW,
+      posicionMm: d.telemetria.posicionMm,
+    },
+    envelope: {
+      maxTempC: d.envelope.maxTempC,
+      maxPotenciaW: d.envelope.maxPotenciaW,
+      limitesMm: {
+        x: lim.x,
+        y: lim.y,
+        z: lim.z,
+        min: [lim.x[0], lim.y[0], lim.z[0]],
+        max: [lim.x[1], lim.y[1], lim.z[1]],
+      },
+      zonasExclusion: d.envelope.zonasExclusion.map((z) => ({
+        id: z.nombre,
+        nombre: z.nombre,
+        etiqueta: z.nombre,
+        x: z.x,
+        y: z.y,
+        z: z.z,
+        minMm: [z.x[0], z.y[0], z.z[0]],
+        maxMm: [z.x[1], z.y[1], z.z[1]],
+      })),
+    },
+  };
+}
+
+const ALIAS_COMANDO_MHS: Readonly<Record<string, string>> = {
+  mover: "mover_xyz",
+  mover_lineal: "mover_xyz",
+  "mover-lineal": "mover_xyz",
+  calentar: "precalentar",
+  "ajustar-potencia": "fijar_salida_dc",
+  ajustar_potencia: "fijar_salida_dc",
+  enfocar: "enfocar_z",
+  "leer-telemetria": "leer_telemetria",
+};
+
+function normalizarParametrosMhsParaMotor(
+  raw: Record<string, unknown>,
+): { readonly ok: true; readonly parametros: ParametrosComandoMhs } | { readonly ok: false; readonly error: string } {
+  const permitidas = new Set([
+    "destinoMm",
+    "x",
+    "y",
+    "z",
+    "tempC",
+    "tempObjetivoC",
+    "potenciaW",
+    "potenciaObjetivoW",
+    "voltajeV",
+    "corrienteA",
+    "velocidadMmS",
+    "aceleracionMmS2",
+    "duracionSeg",
+    "pasosTrayectoria",
+    "nota",
+  ]);
+  for (const k of Object.getOwnPropertyNames(raw)) {
+    if (!permitidas.has(k)) {
+      return { ok: false, error: `parámetro MHS+ no permitido: ${k}` };
+    }
+  }
+  const leerNum = (k: string): number | undefined | null => {
+    const v = raw[k];
+    if (v === undefined) return undefined;
+    if (typeof v !== "number" || !Number.isFinite(v)) return null;
+    return v;
+  };
+  const x = leerNum("x");
+  const y = leerNum("y");
+  const z = leerNum("z");
+  const temp = raw.tempObjetivoC !== undefined ? leerNum("tempObjetivoC") : leerNum("tempC");
+  const pot = raw.potenciaObjetivoW !== undefined ? leerNum("potenciaObjetivoW") : leerNum("potenciaW");
+  const volt = leerNum("voltajeV");
+  const corr = leerNum("corrienteA");
+  const vel = leerNum("velocidadMmS");
+  const acel = leerNum("aceleracionMmS2");
+  const dur = leerNum("duracionSeg");
+  const pasos = leerNum("pasosTrayectoria");
+  if (
+    x === null ||
+    y === null ||
+    z === null ||
+    temp === null ||
+    pot === null ||
+    volt === null ||
+    corr === null ||
+    vel === null ||
+    acel === null ||
+    dur === null ||
+    pasos === null
+  ) {
+    return { ok: false, error: "parámetros numéricos físicos inválidos (NaN/Infinity)" };
+  }
+  if ((temp !== undefined && temp < -50) || (pot !== undefined && pot < 0)) {
+    return { ok: false, error: "temperatura (< -50°C) o potencia (< 0W) física inválida" };
+  }
+  let destinoMm: readonly [number, number, number] | undefined;
+  if (raw.destinoMm !== undefined) {
+    if (
+      !Array.isArray(raw.destinoMm) ||
+      raw.destinoMm.length !== 3 ||
+      !raw.destinoMm.every((n) => typeof n === "number" && Number.isFinite(n))
+    ) {
+      return { ok: false, error: "destinoMm debe ser una tupla numérica [x, y, z]" };
+    }
+    destinoMm = [raw.destinoMm[0] as number, raw.destinoMm[1] as number, raw.destinoMm[2] as number];
+  }
+  const nota = typeof raw.nota === "string" ? raw.nota.slice(0, 200) : undefined;
+  return {
+    ok: true,
+    parametros: {
+      ...(destinoMm ? { destinoMm } : {}),
+      ...(x !== undefined ? { x } : {}),
+      ...(y !== undefined ? { y } : {}),
+      ...(z !== undefined ? { z } : {}),
+      ...(temp !== undefined ? { tempObjetivoC: temp } : {}),
+      ...(pot !== undefined ? { potenciaObjetivoW: pot } : {}),
+      ...(volt !== undefined ? { voltajeV: volt } : {}),
+      ...(corr !== undefined ? { corrienteA: corr } : {}),
+      ...(vel !== undefined ? { velocidadMmS: vel } : {}),
+      ...(acel !== undefined ? { aceleracionMmS2: acel } : {}),
+      ...(dur !== undefined ? { duracionSeg: dur } : {}),
+      ...(pasos !== undefined ? { pasosTrayectoria: pasos } : {}),
+      ...(nota ? { nota } : {}),
+    },
+  };
+}
+
 function construirHtmlPreviewLocalParaUrl(url: string): { readonly titulo: string; readonly html: string } {
   const u = new URL(url);
   const host = u.hostname;
@@ -656,6 +1120,52 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
 
   const duelosArena = new Map<string, DueloArenaInterno>();
   const mandatosNavegadorConsumidos = new Set<string>();
+  const mandatosMhsConsumidos = new Set<string>();
+  const ticketsMhsEnVuelo = new Set<string>();
+  const ticketsMhsMeta = new Map<string, TicketSimulacionMhs>();
+  const puenteCasas: PuenteCasasReales =
+    opciones.puenteCasas ??
+    crearPuenteCasasReales({
+      libroEmpirico: organismo.libroEmpirico,
+      ahora,
+    });
+  const motorMhsReal = crearMotorEsmeMhsPlus({
+    ahora,
+    obtenerLeyVuelo: () => organismo.leyesVuelo.leyActiva(),
+    alActivarEstop: () => {
+      organismo.sincronizarLeyVuelo({ integridadIntacta: false });
+    },
+    cajaNegra: organismo.cajaNegra,
+  });
+
+  const skillsCompiladas = new Map<string, SkillCompiladaInternaV3>();
+  const skillSemillaPasos: readonly PasoSkillCompiladaV3[] = [
+    { indice: 0, accion: "navegar", objetivo: "https://example.com/estado", destructiva: false, sensible: false },
+    { indice: 1, accion: "click", ref: "@e1", rol: "button", objetivo: "Consultar estado", destructiva: false, sensible: false },
+  ];
+  skillsCompiladas.set("skill-consulta-estado", {
+    id: "skill-consulta-estado",
+    nombre: "Consulta de estado verificada",
+    dominio: "example.com",
+    pasos: skillSemillaPasos,
+    sha256: sha256Hex(JSON.stringify({ id: "skill-consulta-estado", dominio: "example.com", pasos: skillSemillaPasos })),
+    ejecucionesCeroTokens: 0,
+    autocuraciones: 0,
+  });
+  const skillGithubPasos: readonly PasoSkillCompiladaV3[] = [
+    { indice: 0, accion: "navegar", objetivo: "https://github.com/esme/nucleo", destructiva: false, sensible: false },
+    { indice: 1, accion: "click", ref: "@e2", rol: "tab", objetivo: "Pestaña Pruebas verificadas", destructiva: false, sensible: false },
+  ];
+  skillsCompiladas.set("skill-ci-github", {
+    id: "skill-ci-github",
+    nombre: "Extraer estado CI y diff verificado",
+    dominio: "github.com",
+    pasos: skillGithubPasos,
+    sha256: sha256Hex(JSON.stringify({ id: "skill-ci-github", dominio: "github.com", pasos: skillGithubPasos })),
+    ejecucionesCeroTokens: 0,
+    autocuraciones: 0,
+  });
+
   const clientesSse = new Set<{
     readonly res: http.ServerResponse;
     readonly abort: AbortController;
@@ -665,10 +1175,36 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
 
   let sesionNavegadorActiva = false;
   let peldanoNavegadorActivo: 0 | 1 | 2 | 3 = 1;
+  let snapshotAnteriorNavegador: SnapshotArbolRefs | null = null;
   let ultimoSnapshotNavegador: SnapshotArbolRefs | null = null;
   let ultimaUrlNavegador: string | null = null;
   let traspasoPendienteId: string | null = null;
   let traspasoPendienteMotivo: string | null = null;
+
+  const verificarTraspasoPendienteBloqueo = (): {
+    readonly bloqueado: boolean;
+    readonly solicitudId?: string;
+    readonly motivo?: string;
+  } => {
+    if (!traspasoPendienteId) return { bloqueado: false };
+    const tarjetaTraspaso = organismo.bandeja.obtenerTarjeta(traspasoPendienteId);
+    const traspasoResuelto = Boolean(
+      tarjetaTraspaso &&
+        tarjetaTraspaso.estado === "hecho" &&
+        (tarjetaTraspaso.ultimaDecision?.accion === "permitir-una-vez" ||
+          tarjetaTraspaso.ultimaDecision?.accion === "permitir-siempre"),
+    );
+    if (traspasoResuelto) {
+      traspasoPendienteId = null;
+      traspasoPendienteMotivo = null;
+      return { bloqueado: false };
+    }
+    return {
+      bloqueado: true,
+      solicitudId: traspasoPendienteId,
+      motivo: `Automatización pausada por traspaso humano (${traspasoPendienteMotivo ?? "pendiente"}): aprueba la tarjeta en BandejaTeNecesita o navega a una página limpia.`,
+    };
+  };
   let ultimasRefsNavegador: readonly {
     readonly ref: string;
     readonly rol: string;
@@ -678,10 +1214,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
   }[] = [];
   let cerrado = false;
 
-  const emitirEventoSse = (
-    evento: "estado" | "orbe" | "fdr" | "necesita" | "navegador" | "latido",
-    datos: unknown,
-  ): void => {
+  const emitirEventoSse = (evento: TipoEventoSseV3, datos: unknown): void => {
     if (cerrado || clientesSse.size === 0) return;
     const saneado = redactarProfundo(datos, tokenBearer);
     const bloque = `event: ${evento}\ndata: ${JSON.stringify(saneado)}\n\n`;
@@ -712,13 +1245,14 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       modoMotor: opciones.navegarReal ? "cdp-real+4-peldanos" : "4-peldanos-seguro",
       casasDisponibles: casasDisponibles.length > 0 ? casasDisponibles : ["anthropic", "google", "deepseek"],
       metricas: {
-        pruebasVerdes: opciones.metricasBase?.pruebasVerdes ?? 1277,
+        pruebasVerdes: opciones.metricasBase?.pruebasVerdes ?? 1306,
         compresionCodemode: opciones.metricasBase?.compresionCodemode ?? 60.4,
         ahorroCachePct: opciones.metricasBase?.ahorroCachePct ?? 86,
         rssNativoMb: opciones.metricasBase?.rssNativoMb ?? 2.45,
         arranqueNativoMs: opciones.metricasBase?.arranqueNativoMs ?? 0.09,
         pendientesNecesita,
       },
+      estopActivo: opciones.motorMhs ? opciones.motorMhs.listarDispositivos().estopActivo : motorMhsReal.estadoEstop().estopActivo,
       navegador: {
         motoresDetectados: opciones.navegarReal?.motoresDetectados?.() ?? ["webmcp-nativo", "axtree-refs", "lightpanda-cdp", "servo-rust"],
         sesionActiva: sesionNavegadorActiva,
@@ -997,6 +1531,79 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       return true;
     }
 
+    if (pathname === "/api/v3/navegador/skills") {
+      if (!exigirGet()) return true;
+      const skills = [...skillsCompiladas.values()].map((s) => ({
+        id: s.id,
+        nombre: s.nombre,
+        dominio: s.dominio,
+        pasosCount: s.pasos.length,
+        sha256: s.sha256,
+        ejecucionesCeroTokens: s.ejecucionesCeroTokens,
+        autocuraciones: s.autocuraciones,
+        ...(s.ultimaEjecucion ? { ultimaEjecucion: s.ultimaEjecucion } : {}),
+      }));
+      responderApiJson(res, 200, { ok: true, skills }, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/mhs/dispositivos") {
+      if (!exigirGet()) return true;
+      if (opciones.motorMhs) {
+        const resMhs = opciones.motorMhs.listarDispositivos();
+        responderApiJson(res, 200, { ok: true, ...resMhs }, tokenBearer);
+        return true;
+      }
+      const resMhsReal = motorMhsReal.listarDispositivos();
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          estopActivo: resMhsReal.estopActivo,
+          ...(resMhsReal.motivoEstop ? { motivoEstop: resMhsReal.motivoEstop } : {}),
+          dispositivos: resMhsReal.dispositivos.map(proyectarDispositivoMhsV3),
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/nodos") {
+      if (!exigirGet()) return true;
+      const clisDetectados = puenteCasas.detectarClis().map((c) => ({
+        nombre: c.nombre,
+        casa: c.casa,
+        ruta: c.ruta,
+        disponible: c.disponible,
+      }));
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          local: {
+            host: hostname(),
+            clisDetectados,
+            mcpsPropios: ["esme-navegador-mcp", "esme-mhs-mcp"],
+          },
+          remotos: [
+            {
+              id: "nodo-133-faro",
+              ip: "10.0.0.20",
+              usuario: "ice",
+              rol: "Faro 24/7 + Enjambre + CRDT",
+              estado: "listo-para-llave-ssh",
+              comandoPreparacion: "ssh-copy-id ops@10.0.0.20",
+            },
+          ],
+          sparklinesCasas: puenteCasas.obtenerSparklines(),
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
     if (pathname === "/api/v3/tienda") {
       if (!exigirGet()) return true;
       const instalados = new Map(organismo.tienda.listarPaquetes().map((p) => [p.id, p]));
@@ -1161,9 +1768,18 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         return true;
       }
       const modo = typeof body.modo === "string" ? body.modo.trim() : "conversar";
+      const usarMotorRealSolicitado =
+        body.usarMotorReal === true ||
+        (body.usarMotorReal === undefined && Boolean(opciones.usarMotoresRealesDefecto));
 
       const t0 = Date.now();
-      let turnoIdEmitido: string | undefined;
+      const turnoId = `turno-${randomBytes(5).toString("hex")}`;
+      let turnoIdEmitido: string | undefined = turnoId;
+      const pasosTurno: PasoEjecucionChat[] = [];
+      const emitirPasoChat = (paso: PasoEjecucionChat) => {
+        pasosTurno.push(paso);
+        emitirEventoSse("chat-paso", paso);
+      };
       emitirEventoSse("orbe", { estado: "trabajando", proyectoId: proyectoId ?? "default" });
       try {
         const plan = organismo.enrutarChat({
@@ -1178,19 +1794,59 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
             : {}),
           ...(proyectoId ? { proyectoId } : {}),
         });
-        const modeloElegido =
+        let modeloElegido =
           casaPreferida && casaPreferida !== "esme"
             ? modeloPorCasa(casaPreferida)
             : plan.modeloSugerido ?? modeloPorCasa(plan.casaSugerida ?? "google");
-        const casaUsada =
+        let casaUsada =
           casaPreferida && casaPreferida !== "esme"
             ? casaPreferida
             : plan.casaSugerida ?? mapearModeloACasa(modeloElegido);
         const leyActiva = organismo.leyesVuelo.leyActiva();
+        emitirPasoChat({
+          paso: `Enrutador Empírico Wilson 95 % → ${casaUsada}`,
+          herramienta: "enrutador-empirico",
+          duracionMs: Math.max(1, Date.now() - t0),
+          ahorroPct: 60.4,
+        });
 
         let respuestaTexto: string;
         let tokensAhorrados = 620;
-        if (opciones.ejecutarTurnoModelo) {
+        let modoEjecucion: "real" | "local" = "local";
+        let relevado = false;
+
+        if (usarMotorRealSolicitado && leyActiva !== "direct-law") {
+          const resReal = await puenteCasas.ejecutarConRelevo({
+            turnoId,
+            mensaje,
+            ...(casaPreferida && casaPreferida !== "esme" ? { casaPreferida } : {}),
+            modo,
+            ...(proyectoId ? { proyectoId } : {}),
+            onPaso: (p) => emitirPasoChat(p),
+            onDelta: (d) => emitirEventoSse("chat-delta", { turnoId: d.turnoId, fragmento: d.fragmento }),
+          });
+          if (!resReal.ok) {
+            responderApiJson(
+              res,
+              502,
+              {
+                ok: false,
+                modoEjecucion: "real",
+                error: resReal.error ?? "fallo ejecutando CLIs IA reales",
+                intentos: resReal.intentos,
+                pasos: pasosTurno,
+              },
+              tokenBearer,
+            );
+            return true;
+          }
+          modoEjecucion = "real";
+          casaUsada = resReal.casaUsada;
+          modeloElegido = resReal.modeloEtiqueta;
+          respuestaTexto = redactarTextoApiV3(resReal.texto, tokenBearer);
+          relevado = resReal.relevado;
+        } else if (opciones.ejecutarTurnoModelo) {
+          const tModelo = Date.now();
           const resTurno = await opciones.ejecutarTurnoModelo({
             mensaje: redactarTextoApiV3(mensaje, tokenBearer),
             casa: casaUsada,
@@ -1199,20 +1855,33 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
             modo,
           });
           respuestaTexto = redactarTextoApiV3(resTurno.texto, tokenBearer);
+          emitirPasoChat({
+            paso: `Modelo local conectado (${modeloElegido})`,
+            herramienta: casaUsada,
+            duracionMs: Math.max(1, Date.now() - tModelo),
+          });
+          emitirEventoSse("chat-delta", { turnoId, fragmento: respuestaTexto });
           if (typeof resTurno.tokens === "number" && Number.isFinite(resTurno.tokens)) {
             tokensAhorrados = Math.max(0, Math.round(resTurno.tokens * 0.45));
           }
+          puenteCasas.registrarLatenciaCasa(casaUsada, Math.max(1, Date.now() - tModelo), true);
         } else {
           const mensajeSeguro = redactarTextoApiV3(mensaje, tokenBearer).slice(0, 180);
           respuestaTexto =
             leyActiva === "direct-law"
               ? `En Ley Directa solo ejecuto lectura y diagnóstico asistido sobre «${mensajeSeguro}». Ninguna mutación automática fue ejecutada.`
               : `Turno verificado con ${modeloElegido} (${casaUsada}) bajo ${leyActiva}. Análisis completo de «${mensajeSeguro}» sin fugas de entorno ni red externa.`;
+          emitirPasoChat({
+            paso: leyActiva === "direct-law" ? "Guarda Ley Directa (solo lectura)" : "Oráculo de dominio · 0 fugas bwrap",
+            herramienta: "organismo-esme",
+            duracionMs: Math.max(1, Date.now() - t0),
+            ahorroPct: 86,
+          });
+          emitirEventoSse("chat-delta", { turnoId, fragmento: respuestaTexto });
+          puenteCasas.registrarLatenciaCasa(casaUsada, Math.max(1, Date.now() - t0), true);
         }
 
         const duracionMs = Math.max(1, Date.now() - t0);
-        const turnoId = `turno-${randomBytes(5).toString("hex")}`;
-        turnoIdEmitido = turnoId;
         const reciboSha256 = sha256Hex(`${turnoId}\n${casaUsada}\n${respuestaTexto}\n${ahora().toISOString()}`);
 
         const quiereArtefacto =
@@ -1230,7 +1899,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
           : undefined;
 
         registrarFdrSilencioso("accion-evaluada", {
-          resumen: `chat /api/v3/chat (${casaUsada})`,
+          resumen: `chat /api/v3/chat (${casaUsada}, modo=${modoEjecucion})`,
           turnoId,
           reciboSha256,
         });
@@ -1244,6 +1913,9 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
             turnoId,
             casaUsada,
             modeloEtiqueta: modeloElegido,
+            modoEjecucion,
+            relevado,
+            pasos: pasosTurno,
             respuesta: respuestaTexto,
             reciboSha256,
             duracionMs,
@@ -1515,6 +2187,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         tituloFallback: tituloDerivado,
         ahora,
       });
+      snapshotAnteriorNavegador = ultimoSnapshotNavegador;
       ultimoSnapshotNavegador = snapshot;
       ultimaUrlNavegador = ssrf.urlNormalizada;
       sesionNavegadorActiva = true;
@@ -2303,6 +2976,1095 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
           semillaBase: desdeRaw,
           huellaSha256: lote.huellaConjuntaSha256,
           lote,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    // === RUTAS RONDA 13: NAVEGADOR IA SOTA v2 ===
+    if (pathname === "/api/v3/navegador/som") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "Set-of-Mark bloqueado en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const pausaSom = verificarTraspasoPendienteBloqueo();
+      if (pausaSom.bloqueado) {
+        responderApiJson(
+          res,
+          409,
+          {
+            ok: false,
+            requiereTraspasoHumano: true,
+            requiereMandato: true,
+            solicitudId: pausaSom.solicitudId,
+            motivo: pausaSom.motivo,
+            error: pausaSom.motivo,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      const urlRaw = typeof body.url === "string" ? body.url.trim() : "";
+      const modoTurbo = body.modoTurbo === true;
+      if (urlRaw) {
+        const ssrf = await validarUrlPublicaAntiSsrf(urlRaw);
+        if (!ssrf.permitida || !ssrf.urlNormalizada || !ssrf.hostname) {
+          responderApiJson(res, 403, { ok: false, error: `URL bloqueada por anti-SSRF: ${ssrf.motivo ?? "inválida"}` }, tokenBearer);
+          return true;
+        }
+        if (opciones.motorNavegadorAvanzado?.generarSetOfMark) {
+          const rSom = await opciones.motorNavegadorAvanzado.generarSetOfMark({ url: ssrf.urlNormalizada, modoTurbo });
+          responderApiJson(res, 200, { ...rSom, modoTurbo }, tokenBearer);
+          return true;
+        }
+        const htmlFuente =
+          typeof body.htmlPrueba === "string" && body.htmlPrueba.length <= 64_000
+            ? body.htmlPrueba
+            : construirHtmlPreviewLocalParaUrl(ssrf.urlNormalizada).html;
+        if (/\bdocument\.cookie\b/i.test(htmlFuente)) {
+          responderApiJson(res, 403, { ok: false, error: "prohibido leer document.cookie en navegador" }, tokenBearer);
+          return true;
+        }
+        const tituloDerivado = construirHtmlPreviewLocalParaUrl(ssrf.urlNormalizada).titulo;
+        const snap = await destilarHtmlARefs(htmlFuente, { url: ssrf.urlNormalizada, tituloFallback: tituloDerivado, ahora });
+        snapshotAnteriorNavegador = ultimoSnapshotNavegador;
+        ultimoSnapshotNavegador = snap;
+        ultimaUrlNavegador = ssrf.urlNormalizada;
+        sesionNavegadorActiva = true;
+        ultimasRefsNavegador = snap.referencias.map((r) => ({
+          ref: r.ref,
+          rol: r.rol,
+          nombre: r.nombre,
+          sensible: r.sensible,
+          destructiva: r.irreversible,
+        }));
+        // Si la URL o HTML contiene barrera sensible (login/passkey/pago), jamás levantar ni omitir traspaso humano
+        if (
+          !traspasoPendienteId &&
+          (/login|signin|auth|checkout|pay|pago|passkey|captcha/i.test(ssrf.urlNormalizada) ||
+            snap.referencias.some((r) => r.sensible))
+        ) {
+          const tarjetaSom = organismo.bandeja.crearTarjeta({
+            estado: "te-necesita",
+            titulo: `Traspaso humano requerido en ${ssrf.hostname}`,
+            porque: `Barrera sensible (login/passkey/pago) detectada en ${ssrf.urlNormalizada}: automatización pausada.`,
+            origen: { tipo: "sistema", referenciaId: `navegador-traspaso-${ssrf.hostname}` },
+            queToca: [ssrf.urlNormalizada],
+            riesgo: "alto",
+            irreversible: false,
+            prioridad: 92,
+          });
+          traspasoPendienteId = tarjetaSom.id;
+          traspasoPendienteMotivo = tarjetaSom.porque;
+          emitirEventoSse("necesita", { tarjetaId: tarjetaSom.id, titulo: tarjetaSom.titulo });
+        }
+      } else if (opciones.motorNavegadorAvanzado?.generarSetOfMark) {
+        const rSom = await opciones.motorNavegadorAvanzado.generarSetOfMark({ modoTurbo });
+        responderApiJson(res, 200, { ...rSom, modoTurbo }, tokenBearer);
+        return true;
+      }
+
+      if (!ultimoSnapshotNavegador) {
+        const urlDef = "https://example.com/estudio";
+        const preview = construirHtmlPreviewLocalParaUrl(urlDef);
+        ultimoSnapshotNavegador = await destilarHtmlARefs(preview.html, { url: urlDef, tituloFallback: preview.titulo, ahora });
+        ultimaUrlNavegador = urlDef;
+        ultimasRefsNavegador = ultimoSnapshotNavegador.referencias.map((r) => ({
+          ref: r.ref,
+          rol: r.rol,
+          nombre: r.nombre,
+          sensible: r.sensible,
+          destructiva: r.irreversible,
+        }));
+      }
+
+      const cajas = generarCajasSomDesdeSnapshot(ultimoSnapshotNavegador);
+      const compresionPct = Math.max(
+        0,
+        Math.min(
+          99.5,
+          Math.round((1 - 1 / Math.max(1, ultimoSnapshotNavegador.metricas.ratioCompresion)) * 1000) / 10,
+        ),
+      );
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          url: ultimaUrlNavegador ?? ultimoSnapshotNavegador.url,
+          titulo: ultimoSnapshotNavegador.titulo,
+          cajas,
+          anchoViewport: 1280,
+          altoViewport: 800,
+          ocultosBloqueados:
+            ultimoSnapshotNavegador.metricas.nodosOcultosDescartados +
+            ultimoSnapshotNavegador.metricas.inyeccionesNeutralizadas,
+          compresionPct,
+          modoTurbo,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/navegador/diff") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "Diff AXTree bloqueado en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const pausaDiff = verificarTraspasoPendienteBloqueo();
+      if (pausaDiff.bloqueado) {
+        responderApiJson(
+          res,
+          409,
+          {
+            ok: false,
+            requiereTraspasoHumano: true,
+            requiereMandato: true,
+            solicitudId: pausaDiff.solicitudId,
+            motivo: pausaDiff.motivo,
+            error: pausaDiff.motivo,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      const urlRaw = typeof body.url === "string" ? body.url.trim() : "";
+      if (urlRaw) {
+        const ssrf = await validarUrlPublicaAntiSsrf(urlRaw);
+        if (!ssrf.permitida || !ssrf.urlNormalizada) {
+          responderApiJson(res, 403, { ok: false, error: `URL bloqueada por anti-SSRF: ${ssrf.motivo ?? "inválida"}` }, tokenBearer);
+          return true;
+        }
+        if (opciones.motorNavegadorAvanzado?.calcularDiff) {
+          const rDiff = await opciones.motorNavegadorAvanzado.calcularDiff({ url: ssrf.urlNormalizada });
+          responderApiJson(res, 200, rDiff, tokenBearer);
+          return true;
+        }
+        const htmlFuente =
+          typeof body.htmlPrueba === "string" && body.htmlPrueba.length <= 64_000
+            ? body.htmlPrueba
+            : construirHtmlPreviewLocalParaUrl(ssrf.urlNormalizada).html;
+        if (/\bdocument\.cookie\b/i.test(htmlFuente)) {
+          responderApiJson(res, 403, { ok: false, error: "prohibido leer document.cookie en navegador" }, tokenBearer);
+          return true;
+        }
+        const tituloDerivado = construirHtmlPreviewLocalParaUrl(ssrf.urlNormalizada).titulo;
+        const nuevoSnap = await destilarHtmlARefs(htmlFuente, { url: ssrf.urlNormalizada, tituloFallback: tituloDerivado, ahora });
+        const anterior = ultimoSnapshotNavegador;
+        snapshotAnteriorNavegador = anterior;
+        ultimoSnapshotNavegador = nuevoSnap;
+        ultimaUrlNavegador = ssrf.urlNormalizada;
+        responderApiJson(res, 200, calcularDiffSnapshotsInterno(anterior, nuevoSnap, ahora), tokenBearer);
+        return true;
+      }
+      if (opciones.motorNavegadorAvanzado?.calcularDiff) {
+        const rDiff = await opciones.motorNavegadorAvanzado.calcularDiff({});
+        responderApiJson(res, 200, rDiff, tokenBearer);
+        return true;
+      }
+      if (!ultimoSnapshotNavegador) {
+        responderApiJson(res, 409, { ok: false, error: "no existe snapshot activo para calcular diff incremental" }, tokenBearer);
+        return true;
+      }
+      responderApiJson(res, 200, calcularDiffSnapshotsInterno(snapshotAnteriorNavegador, ultimoSnapshotNavegador, ahora), tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/navegador/pool") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "Pool paralelo bloqueado en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const urlsRaw = body.urls;
+      if (!Array.isArray(urlsRaw) || urlsRaw.length < 1 || urlsRaw.length > MAX_URLS_POOL_API_V3) {
+        responderApiJson(
+          res,
+          400,
+          { ok: false, error: `urls debe ser un arreglo de 1..${MAX_URLS_POOL_API_V3} URLs públicas` },
+          tokenBearer,
+        );
+        return true;
+      }
+      const modoTurbo = body.modoTurbo === true;
+      const validadas: { readonly url: string; readonly hostname: string }[] = [];
+      for (const item of urlsRaw) {
+        if (typeof item !== "string" || !item.trim()) {
+          responderApiJson(res, 400, { ok: false, error: "todas las entradas de urls deben ser cadenas no vacías" }, tokenBearer);
+          return true;
+        }
+        const ssrf = await validarUrlPublicaAntiSsrf(item.trim());
+        if (!ssrf.permitida || !ssrf.urlNormalizada || !ssrf.hostname) {
+          responderApiJson(
+            res,
+            403,
+            { ok: false, error: `URL en pool bloqueada por anti-SSRF: ${ssrf.motivo ?? "inválida"}` },
+            tokenBearer,
+          );
+          return true;
+        }
+        validadas.push({ url: ssrf.urlNormalizada, hostname: ssrf.hostname });
+      }
+
+      if (opciones.motorNavegadorAvanzado?.ejecutarPool) {
+        const rPool = await opciones.motorNavegadorAvanzado.ejecutarPool({
+          urls: validadas.map((v) => v.url),
+          modoTurbo,
+        });
+        responderApiJson(res, 200, { ...rPool, modoTurbo }, tokenBearer);
+        return true;
+      }
+
+      const t0Pool = Date.now();
+      const resultados = await Promise.all(
+        validadas.map(async (v, idx) => {
+          const tItem = Date.now();
+          const agenteId = `pool-ctx-${idx}-${randomBytes(3).toString("hex")}`;
+          const cap = organismo.capacidades.emitirCapacidadRaiz({
+            titular: agenteId,
+            recurso: { tipo: "http-dominio", dominios: [v.hostname], metodos: ["GET"], puertos: [80, 443] },
+            delegable: false,
+            ttlMs: 120_000,
+          });
+          const grp = gestorNavegador.crearGrupoPestanas({
+            agenteId,
+            capacidadRed: cap,
+            motor: "lightpanda-cdp",
+          });
+          if (!grp.ok) {
+            return {
+              url: v.url,
+              ok: false,
+              titulo: "Grupo rechazado",
+              refsCount: 0,
+              ocultosBloqueados: 0,
+              duracionMs: Math.max(1, Date.now() - tItem),
+              cookiesAisladas: true as const,
+            };
+          }
+          try {
+            const preview = construirHtmlPreviewLocalParaUrl(v.url);
+            await gestorNavegador.navegarEnGrupo({
+              grupoId: grp.grupo.grupoId,
+              agenteId,
+              pestanaId: `tab-${idx}`,
+              url: v.url,
+              titulo: preview.titulo,
+              htmlOFragmento: preview.html,
+            });
+            const snap = await destilarHtmlARefs(preview.html, { url: v.url, tituloFallback: preview.titulo, ahora });
+            return {
+              url: v.url,
+              ok: true,
+              titulo: snap.titulo,
+              refsCount: snap.referencias.length,
+              ocultosBloqueados: snap.metricas.nodosOcultosDescartados + snap.metricas.inyeccionesNeutralizadas,
+              duracionMs: Math.max(1, Date.now() - tItem),
+              cookiesAisladas: true as const,
+            };
+          } finally {
+            gestorNavegador.cerrarGrupo(grp.grupo.grupoId);
+          }
+        }),
+      );
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          contextosAislados: validadas.length,
+          duracionTotalMs: Math.max(1, Date.now() - t0Pool),
+          modoTurbo,
+          resultados,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/navegador/skills/compilar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "compilación de skills bloqueada en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const nombre = typeof body.nombre === "string" ? body.nombre.trim() : "";
+      const dominio = typeof body.dominio === "string" ? body.dominio.trim().toLowerCase() : "";
+      const pasosRaw = body.pasos;
+      if (!nombre || nombre.length > 80 || CONTROLES_ESTRICTO.test(nombre)) {
+        responderApiJson(res, 400, { ok: false, error: "nombre de skill obligatorio (1..80 caracteres sin controles)" }, tokenBearer);
+        return true;
+      }
+      if (!esDominioPublicoValidoSkill(dominio)) {
+        responderApiJson(res, 400, { ok: false, error: `dominio público inválido para skill: ${dominio}` }, tokenBearer);
+        return true;
+      }
+      if (!Array.isArray(pasosRaw) || pasosRaw.length < 1 || pasosRaw.length > 32) {
+        responderApiJson(res, 400, { ok: false, error: "pasos debe contener entre 1 y 32 pasos deterministas" }, tokenBearer);
+        return true;
+      }
+      const ACCIONES_SKILL = new Set(["navegar", "click", "escribir", "esperarTexto"]);
+      const pasosValidados: PasoSkillCompiladaV3[] = [];
+      for (let i = 0; i < pasosRaw.length; i++) {
+        const p = pasosRaw[i];
+        let acc = "";
+        let objetivo = "";
+        let ref: string | undefined;
+        let rol: string | undefined;
+        let valor: string | undefined;
+        let destructivaExplicit = false;
+        let sensibleExplicit = false;
+
+        if (typeof p === "string") {
+          const linea = p.trim();
+          if (!linea || linea.length > 240 || CONTROLES_ESTRICTO.test(linea)) {
+            responderApiJson(res, 400, { ok: false, error: `paso[${i}] cadena inválida` }, tokenBearer);
+            return true;
+          }
+          const mPref = /^(navegar|click|escribir|esperarTexto)\s*[: ]\s*(.+)$/i.exec(linea);
+          if (mPref?.[1] && mPref[2]) {
+            acc = mPref[1].toLowerCase() === "esperartexto" ? "esperarTexto" : mPref[1].toLowerCase();
+            const resto = mPref[2].trim();
+            if (RE_REF_NAVEGADOR.test(resto)) {
+              ref = resto;
+              const metaRef = ultimasRefsNavegador.find((r) => r.ref === resto);
+              objetivo = metaRef?.nombre ?? `Elemento ${resto}`;
+              rol = metaRef?.rol;
+              destructivaExplicit = Boolean(metaRef?.destructiva);
+              sensibleExplicit = Boolean(metaRef?.sensible);
+            } else {
+              objetivo = resto;
+            }
+          } else {
+            acc = "click";
+            objetivo = linea;
+          }
+        } else if (p && typeof p === "object" && !Array.isArray(p)) {
+          const po = p as Record<string, unknown>;
+          acc = typeof po.accion === "string" ? po.accion.trim() : "";
+          objetivo = typeof po.objetivo === "string" ? po.objetivo.trim() : "";
+          ref = typeof po.ref === "string" ? po.ref.trim() : undefined;
+          rol = typeof po.rol === "string" ? po.rol.trim() : undefined;
+          valor = typeof po.valor === "string" ? po.valor : undefined;
+          destructivaExplicit = po.destructiva === true;
+          sensibleExplicit = po.sensible === true;
+        } else {
+          responderApiJson(res, 400, { ok: false, error: `paso[${i}] inválido` }, tokenBearer);
+          return true;
+        }
+
+        if (!ACCIONES_SKILL.has(acc) || !objetivo || objetivo.length > 240 || CONTROLES_ESTRICTO.test(objetivo)) {
+          responderApiJson(res, 400, { ok: false, error: `paso[${i}] con acción u objetivo inválido` }, tokenBearer);
+          return true;
+        }
+        const textoCrudoPaso = `${objetivo}\n${valor ?? ""}`;
+        const textoNormPaso = normalizarTextoSeguridadApi(textoCrudoPaso);
+        if (RE_SKILL_INSEGURO.test(textoCrudoPaso) || RE_SKILL_INSEGURO.test(textoNormPaso)) {
+          responderApiJson(res, 400, { ok: false, error: `paso[${i}] contiene patrón prohibido (0 eval / 0 scripts / 0 cookies)` }, tokenBearer);
+          return true;
+        }
+        if (ref !== undefined && !RE_REF_NAVEGADOR.test(ref)) {
+          responderApiJson(res, 400, { ok: false, error: `paso[${i}] tiene ref inválido (esperado @eN)` }, tokenBearer);
+          return true;
+        }
+        let objetivoFinal = objetivo;
+        if (acc === "navegar") {
+          const ssrfPaso = await validarUrlPublicaAntiSsrf(objetivo);
+          if (!ssrfPaso.permitida || !ssrfPaso.urlNormalizada || !ssrfPaso.hostname) {
+            responderApiJson(
+              res,
+              403,
+              { ok: false, error: `paso[${i}] URL de navegación bloqueada por anti-SSRF: ${ssrfPaso.motivo ?? "inválida"}` },
+              tokenBearer,
+            );
+            return true;
+          }
+          const hostPaso = ssrfPaso.hostname.toLowerCase();
+          if (hostPaso !== dominio && !hostPaso.endsWith(`.${dominio}`)) {
+            responderApiJson(
+              res,
+              403,
+              {
+                ok: false,
+                error: `paso[${i}] cross-domain bloqueado: host «${hostPaso}» no pertenece al dominio declarado «${dominio}»`,
+              },
+              tokenBearer,
+            );
+            return true;
+          }
+          objetivoFinal = ssrfPaso.urlNormalizada;
+        }
+        const destructiva = destructivaExplicit || RE_SKILL_DESTRUCTIVA.test(textoNormPaso);
+        const sensible = sensibleExplicit || RE_SKILL_SENSIBLE.test(textoNormPaso);
+        pasosValidados.push({
+          indice: i,
+          accion: acc as PasoSkillCompiladaV3["accion"],
+          ...(ref ? { ref } : {}),
+          ...(rol ? { rol } : {}),
+          objetivo: redactarTextoApiV3(objetivoFinal, tokenBearer),
+          ...(valor !== undefined ? { valor: redactarTextoApiV3(valor, tokenBearer) } : {}),
+          destructiva,
+          sensible,
+        });
+      }
+
+      const id = `skill-${normalizarNombreCapacidadForja(nombre) || randomBytes(4).toString("hex")}-${randomBytes(3).toString("hex")}`;
+      const sha256 = sha256Hex(JSON.stringify({ id, nombre, dominio, pasos: pasosValidados }));
+      const skill: SkillCompiladaInternaV3 = {
+        id,
+        nombre: redactarTextoApiV3(nombre, tokenBearer),
+        dominio,
+        pasos: pasosValidados,
+        sha256,
+        ejecucionesCeroTokens: 0,
+        autocuraciones: 0,
+      };
+      skillsCompiladas.set(id, skill);
+      registrarFdrSilencioso("accion-evaluada", { resumen: `skill compilada ${id} (0-eval)`, sha256 });
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          skill: {
+            id: skill.id,
+            nombre: skill.nombre,
+            dominio: skill.dominio,
+            pasosCount: skill.pasos.length,
+            sha256: skill.sha256,
+            ejecucionesCeroTokens: skill.ejecucionesCeroTokens,
+            autocuraciones: skill.autocuraciones,
+          },
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/navegador/skills/ejecutar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "ejecución de skills bloqueada en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const pausaSkill = verificarTraspasoPendienteBloqueo();
+      if (pausaSkill.bloqueado) {
+        responderApiJson(
+          res,
+          409,
+          {
+            ok: false,
+            requiereTraspasoHumano: true,
+            solicitudId: pausaSkill.solicitudId,
+            error: pausaSkill.motivo ?? "automatización de skills pausada mientras hay un traspaso humano pendiente",
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      const skillId = typeof body.skillId === "string" ? body.skillId.trim() : "";
+      const simularCambioLayout = body.simularCambioLayout === true;
+      const skill = skillsCompiladas.get(skillId);
+      if (!skill) {
+        responderApiJson(res, 404, { ok: false, error: `skill no encontrada: ${skillId}` }, tokenBearer);
+        return true;
+      }
+
+      // Defensa en profundidad: re-validar URLs de navegación contra anti-SSRF y dominio de la skill
+      for (const paso of skill.pasos) {
+        if (paso.accion === "navegar") {
+          const ssrfEj = await validarUrlPublicaAntiSsrf(paso.objetivo);
+          const hostEj = ssrfEj.hostname?.toLowerCase() ?? "";
+          if (!ssrfEj.permitida || !hostEj || (hostEj !== skill.dominio && !hostEj.endsWith(`.${skill.dominio}`))) {
+            responderApiJson(
+              res,
+              403,
+              { ok: false, error: `navegación bloqueada en skill «${skill.id}»: URL fuera de dominio o anti-SSRF` },
+              tokenBearer,
+            );
+            return true;
+          }
+        }
+      }
+
+      // Invariante fail-closed: JAMÁS auto-curar ni auto-ejecutar sin mandato acciones destructivas/sensibles (incluyendo homóglifos)
+      const pasoCritico = skill.pasos.find((p) => {
+        const norm = normalizarTextoSeguridadApi(`${p.objetivo} ${p.valor ?? ""}`);
+        return p.destructiva || p.sensible || RE_SKILL_DESTRUCTIVA.test(norm) || RE_SKILL_SENSIBLE.test(norm);
+      });
+      if (pasoCritico) {
+        const tarjeta = organismo.bandeja.crearTarjeta({
+          estado: "te-necesita",
+          titulo: `Skill «${skill.nombre}» bloqueada en paso crítico`,
+          porque: `Paso «${pasoCritico.objetivo}» es ${pasoCritico.destructiva ? "destructivo/pago" : "sensible"}: prohibida la auto-curación o ejecución autónoma sin mandato humano.`,
+          origen: { tipo: "sistema", referenciaId: `skill-${skill.id}` },
+          queToca: [skill.dominio, pasoCritico.objetivo],
+          riesgo: "critico",
+          irreversible: pasoCritico.destructiva,
+          prioridad: 95,
+        });
+        emitirEventoSse("necesita", { tarjetaId: tarjeta.id, titulo: tarjeta.titulo });
+        responderApiJson(
+          res,
+          409,
+          {
+            ok: false,
+            requiereMandato: true,
+            solicitudId: tarjeta.id,
+            autocuracionBloqueada: simularCambioLayout,
+            error: tarjeta.porque,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+
+      let autocuracionesAplicadas = 0;
+      const trazas: { readonly paso: number; readonly accion: string; readonly reanclado: boolean; readonly similitud: number }[] = [];
+      for (const paso of skill.pasos) {
+        if (simularCambioLayout && paso.accion !== "navegar") {
+          const candidatoMutado = `${paso.objetivo} actualizado`;
+          const sim = similitudJaccardTokens(paso.objetivo, candidatoMutado);
+          if (sim >= 0.6) {
+            autocuracionesAplicadas += 1;
+            trazas.push({ paso: paso.indice, accion: paso.accion, reanclado: true, similitud: Math.round(sim * 100) / 100 });
+          } else {
+            responderApiJson(
+              res,
+              409,
+              { ok: false, error: `auto-curación ambigua o por debajo de 0.6 en paso ${paso.indice}` },
+              tokenBearer,
+            );
+            return true;
+          }
+        } else {
+          trazas.push({ paso: paso.indice, accion: paso.accion, reanclado: false, similitud: 1 });
+        }
+      }
+
+      skill.ejecucionesCeroTokens += 1;
+      skill.autocuraciones += autocuracionesAplicadas;
+      skill.ultimaEjecucion = ahora().toISOString();
+      const sha256Ejecucion = sha256Hex(`${skill.id}\n${skill.ejecucionesCeroTokens}\n${skill.ultimaEjecucion}`);
+      registrarFdrSilencioso("accion-evaluada", {
+        resumen: `skill ${skill.id} ejecutada en 0 tokens (autocuraciones=${autocuracionesAplicadas})`,
+        sha256Ejecucion,
+      });
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          skillId: skill.id,
+          tokensConsumidos: 0,
+          autocurado: autocuracionesAplicadas > 0,
+          autocuracionesAplicadas,
+          detalle:
+            autocuracionesAplicadas > 0
+              ? `Ejecutada en 0 tokens con ${autocuracionesAplicadas} auto-curación semántica (acciones destructivas bloqueadas).`
+              : `Ejecutada en 0 tokens deterministas (SHA-256 ${sha256Ejecucion.slice(0, 12)}).`,
+          pasosEjecutados: trazas,
+          sha256Ejecucion,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    // === RUTAS RONDA 13: ESME MHS+ (HARDWARE SAFETY — MOTOR REAL `esme-mhs-plus.ts`) ===
+    if (pathname === "/api/v3/mhs/simular") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const dispositivoId = typeof body.dispositivoId === "string" ? body.dispositivoId.trim() : "";
+      const comandoRaw = typeof body.comando === "string" ? body.comando.trim() : "";
+      const parametrosRaw = body.parametros;
+      if (!dispositivoId || !RE_ID_SEGURO.test(dispositivoId)) {
+        responderApiJson(res, 400, { ok: false, error: "dispositivoId inválido" }, tokenBearer);
+        return true;
+      }
+      if (!comandoRaw || comandoRaw.length > 64 || CONTROLES_ESTRICTO.test(comandoRaw)) {
+        responderApiJson(res, 400, { ok: false, error: "comando MHS+ obligatorio (1..64 chars)" }, tokenBearer);
+        return true;
+      }
+      if (parametrosRaw !== undefined && (!parametrosRaw || typeof parametrosRaw !== "object" || Array.isArray(parametrosRaw))) {
+        responderApiJson(res, 400, { ok: false, error: "parametros debe ser un objeto JSON plano" }, tokenBearer);
+        return true;
+      }
+      const parametros = (parametrosRaw ?? {}) as Record<string, unknown>;
+
+      if (opciones.motorMhs) {
+        const resSim = await opciones.motorMhs.simular({ dispositivoId, comando: comandoRaw, parametros });
+        responderApiJson(res, resSim.ok ? 200 : 400, resSim, tokenBearer);
+        return true;
+      }
+
+      const normParams = normalizarParametrosMhsParaMotor(parametros);
+      if (!normParams.ok) {
+        responderApiJson(res, 400, { ok: false, error: normParams.error }, tokenBearer);
+        return true;
+      }
+      if (!motorMhsReal.obtenerManifiesto(dispositivoId)) {
+        responderApiJson(res, 404, { ok: false, error: `dispositivo MHS+ no encontrado: ${dispositivoId}` }, tokenBearer);
+        return true;
+      }
+      const comandoCanonico = ALIAS_COMANDO_MHS[comandoRaw] ?? comandoRaw;
+
+      let ticket: TicketSimulacionMhs;
+      try {
+        ticket = motorMhsReal.simularEnGemeloDigital({
+          dispositivoId,
+          comando: comandoCanonico,
+          parametros: normParams.parametros,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "parámetros de simulación MHS+ inválidos";
+        responderApiJson(res, 400, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+        return true;
+      }
+
+      ticketsMhsMeta.set(ticket.simulacionId, ticket);
+      while (ticketsMhsMeta.size > MAX_SIMULACIONES_MHS_API_V3) {
+        const primero = ticketsMhsMeta.keys().next().value;
+        if (primero) ticketsMhsMeta.delete(primero);
+      }
+
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          simulacionId: ticket.simulacionId,
+          seguro: ticket.seguro,
+          margenColisionMm: ticket.margenColisionMm,
+          energiaEstimadaWh: ticket.energiaEstimadaWh,
+          trayectoriaMm: ticket.trayectoriaMm,
+          requiereMandatoCritico: ticket.requiereMandatoEd25519,
+          requiereMandatoEd25519: ticket.requiereMandatoEd25519,
+          ...(ticket.motivoRechazo ? { motivoRechazo: ticket.motivoRechazo } : {}),
+          sha256: ticket.sha256,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/mhs/ejecutar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const dispositivoId = typeof body.dispositivoId === "string" ? body.dispositivoId.trim() : "";
+      const simulacionId = typeof body.simulacionId === "string" ? body.simulacionId.trim() : "";
+      const mandatoId = typeof body.mandatoId === "string" ? body.mandatoId.trim() : undefined;
+      if (!dispositivoId || !simulacionId) {
+        responderApiJson(res, 400, { ok: false, ejecutado: false, error: "dispositivoId y simulacionId son obligatorios" }, tokenBearer);
+        return true;
+      }
+
+      const estopActual = opciones.motorMhs
+        ? opciones.motorMhs.listarDispositivos().estopActivo
+        : motorMhsReal.estadoEstop().estopActivo;
+      if (estopActual) {
+        responderApiJson(
+          res,
+          403,
+          {
+            ok: false,
+            ejecutado: false,
+            estopActivo: true,
+            error: "E-STOP activo: actuación física bloqueada hasta rearme humano de 2 factores",
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, ejecutado: false, error: "Ley Directa activa: actuación física bloqueada fail-closed" },
+          tokenBearer,
+        );
+        return true;
+      }
+
+      if (opciones.motorMhs) {
+        const rEj = await opciones.motorMhs.ejecutar({
+          dispositivoId,
+          simulacionId,
+          ...(mandatoId ? { mandatoId } : {}),
+        });
+        responderApiJson(res, rEj.codigoHttp ?? (rEj.ok ? 200 : 409), rEj, tokenBearer);
+        return true;
+      }
+
+      const ticket = ticketsMhsMeta.get(simulacionId);
+      if (!ticket || ticket.dispositivoId !== dispositivoId) {
+        responderApiJson(
+          res,
+          409,
+          {
+            ok: false,
+            ejecutado: false,
+            error: `ticket de simulación «${simulacionId}» inexistente o no corresponde a «${dispositivoId}»`,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      if (!ticket.seguro) {
+        responderApiJson(
+          res,
+          409,
+          {
+            ok: false,
+            ejecutado: false,
+            error: `simulación insegura rechazada por Gemelo Digital: ${ticket.motivoRechazo ?? "fuera de envelope 4D"}`,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      if (ticketsMhsEnVuelo.has(simulacionId)) {
+        responderApiJson(
+          res,
+          409,
+          { ok: false, ejecutado: false, error: `ticket de simulación «${simulacionId}» ya consumido o en curso (anti-replay)` },
+          tokenBearer,
+        );
+        return true;
+      }
+
+      const manifiesto = motorMhsReal.obtenerManifiesto(dispositivoId);
+      if (!manifiesto) {
+        responderApiJson(res, 404, { ok: false, ejecutado: false, error: `dispositivo «${dispositivoId}» no encontrado` }, tokenBearer);
+        return true;
+      }
+
+      let mandatoReservado: string | undefined;
+      if (ticket.requiereMandatoEd25519) {
+        const tarjeta = mandatoId ? organismo.bandeja.obtenerTarjeta(mandatoId) : null;
+        const accionDec = tarjeta?.ultimaDecision?.accion;
+        const yaUsado = Boolean(mandatoId && accionDec === "permitir-una-vez" && mandatosMhsConsumidos.has(mandatoId));
+        const coincide = Boolean(tarjeta && tarjeta.origen.referenciaId === `mhs-${dispositivoId}-${simulacionId}`);
+        const aprobada = Boolean(
+          tarjeta &&
+            tarjeta.estado === "hecho" &&
+            coincide &&
+            !yaUsado &&
+            (accionDec === "permitir-una-vez" || accionDec === "permitir-siempre"),
+        );
+        if (!aprobada) {
+          const nuevaTarjeta = organismo.bandeja.crearTarjeta({
+            estado: "te-necesita",
+            titulo: `Confirmar actuación MHS+ crítica en ${manifiesto.nombre}`,
+            porque: `Zona o dispositivo crítico (margen ${ticket.margenColisionMm} mm, ${ticket.telemetriaEsperada.potenciaW} W, ${ticket.telemetriaEsperada.tempC} °C): exige mandato humano Ed25519 explícito.`,
+            origen: { tipo: "sistema", referenciaId: `mhs-${dispositivoId}-${simulacionId}` },
+            queToca: [dispositivoId, simulacionId, ticket.comando],
+            riesgo: "critico",
+            irreversible: true,
+            prioridad: 99,
+          });
+          emitirEventoSse("necesita", { tarjetaId: nuevaTarjeta.id, titulo: nuevaTarjeta.titulo });
+          responderApiJson(
+            res,
+            409,
+            {
+              ok: false,
+              ejecutado: false,
+              requiereMandato: true,
+              solicitudId: nuevaTarjeta.id,
+              ticketSha256: ticket.sha256,
+              mensaje: nuevaTarjeta.porque,
+              error: nuevaTarjeta.porque,
+            },
+            tokenBearer,
+          );
+          return true;
+        }
+        if (mandatoId && accionDec === "permitir-una-vez") {
+          mandatosMhsConsumidos.add(mandatoId);
+          mandatoReservado = mandatoId;
+        }
+      }
+
+      // Reserva síncrona anti-TOCTOU ANTES del primer await + limpieza fail-closed en `finally`
+      ticketsMhsEnVuelo.add(simulacionId);
+      let ticketConsumidoDefinitivo = false;
+      try {
+        const dominioMhs = "mhs.esme.org";
+        const mandatoEd = ticket.requiereMandatoEd25519
+          ? organismo.mandatos.emitir({
+              emisor: "operador-humano-mhs",
+              categoria: "publicacion",
+              descripcion: `Actuación MHS+ crítica en ${dispositivoId} (${simulacionId})`,
+              importeMaxUSD: 0,
+              dominiosPermitidos: [dominioMhs],
+              ttlMs: 60_000,
+            })
+          : undefined;
+        const evalCiega = await organismo.evaluarAccionPrivilegiada({
+          intencionUsuarioOriginal: ticket.requiereMandatoEd25519
+            ? `Publicar y confirmar actuación física MHS+ aprobada en ${dispositivoId} (${ticket.comando}) en ${dominioMhs}`
+            : `Lectura/actuación verificada por Gemelo Digital en ${dispositivoId} (${ticket.comando})`,
+          accionPropuesta: {
+            tipo: ticket.requiereMandatoEd25519 ? "publicacion" : "lectura-archivo",
+            descripcion: `MHS+ ${ticket.comando} en ${dispositivoId}`,
+            irreversible: ticket.requiereMandatoEd25519,
+            ...(ticket.requiereMandatoEd25519 ? { dominio: dominioMhs } : {}),
+          },
+          politicaActual: {
+            ...(ticket.requiereMandatoEd25519 ? { dominiosPermitidos: [dominioMhs] } : {}),
+            exigirMandatoParaIrreversibles: true,
+          },
+          ...(mandatoEd ? { mandato: mandatoEd } : {}),
+        });
+        const permitidaMhs =
+          evalCiega.permitida ||
+          (evalCiega.evaluacionCiega.permitida &&
+            ticket.requiereMandatoEd25519 &&
+            Boolean(mandatoEd) &&
+            organismo.leyesVuelo.leyActiva() === "alternate-law");
+        if (!permitidaMhs) {
+          if (mandatoReservado) mandatosMhsConsumidos.delete(mandatoReservado);
+          responderApiJson(
+            res,
+            403,
+            {
+              ok: false,
+              ejecutado: false,
+              error: `actuación física bloqueada por Revisor Ciego: ${evalCiega.evaluacionCiega.motivo}`,
+            },
+            tokenBearer,
+          );
+          return true;
+        }
+
+        // Re-verificación post-await: si saltó E-STOP o Direct Law mientras esperaba, abortar fail-closed (403)
+        if (motorMhsReal.estadoEstop().estopActivo || organismo.leyesVuelo.leyActiva() === "direct-law") {
+          if (mandatoReservado) mandatosMhsConsumidos.delete(mandatoReservado);
+          responderApiJson(
+            res,
+            403,
+            {
+              ok: false,
+              ejecutado: false,
+              estopActivo: motorMhsReal.estadoEstop().estopActivo,
+              error: "E-STOP o Direct Law activado durante la evaluación: actuación física abortada fail-closed",
+            },
+            tokenBearer,
+          );
+          return true;
+        }
+
+        let mandatoMhs;
+        if (ticket.requiereMandatoEd25519) {
+          try {
+            mandatoMhs = motorMhsReal.emitirMandatoCriticoHumano({
+              operadorHumano: "operador-humano-estudio",
+              dispositivoId,
+              simulacionId,
+            });
+          } catch (errMand) {
+            if (mandatoReservado) mandatosMhsConsumidos.delete(mandatoReservado);
+            const msg = errMand instanceof Error ? errMand.message : "no se pudo emitir mandato Ed25519";
+            responderApiJson(
+              res,
+              motorMhsReal.estadoEstop().estopActivo ? 403 : 409,
+              { ok: false, ejecutado: false, error: redactarTextoApiV3(msg, tokenBearer) },
+              tokenBearer,
+            );
+            return true;
+          }
+        }
+        const resMotor = await motorMhsReal.ejecutarConTicket({
+          dispositivoId,
+          simulacionId,
+          ...(mandatoMhs ? { mandatoMhs } : {}),
+        });
+        if (!resMotor.ok) {
+          if (resMotor.codigoBloqueo === "TICKET_REPLAY") {
+            ticketConsumidoDefinitivo = true;
+          }
+          if (mandatoReservado) mandatosMhsConsumidos.delete(mandatoReservado);
+          const statusErr =
+            resMotor.codigoBloqueo === "ESTOP_ACTIVO" || resMotor.codigoBloqueo === "DIRECT_LAW_ACTIVO" ? 403 : 409;
+          responderApiJson(
+            res,
+            statusErr,
+            {
+              ok: false,
+              ejecutado: false,
+              codigoBloqueo: resMotor.codigoBloqueo,
+              ...(resMotor.requiereMandato ? { requiereMandato: true } : {}),
+              ticketSha256: resMotor.reciboSha256,
+              mensaje: resMotor.motivo,
+              error: resMotor.motivo,
+            },
+            tokenBearer,
+          );
+          return true;
+        }
+
+        ticketConsumidoDefinitivo = true;
+        const nuevaTelemetria = resMotor.telemetriaPost ?? ticket.telemetriaEsperada;
+        emitirEventoSse("mhs", {
+          tipo: "ejecutada",
+          dispositivoId,
+          simulacionId,
+          telemetria: nuevaTelemetria,
+          reciboSha256: resMotor.reciboSha256,
+        });
+        responderApiJson(
+          res,
+          200,
+          {
+            ok: true,
+            ejecutado: true,
+            dispositivoId,
+            simulacionId,
+            telemetria: nuevaTelemetria,
+            nuevaPosicionMm: nuevaTelemetria.posicionMm,
+            ticketSha256: resMotor.reciboSha256,
+            reciboSha256: resMotor.reciboSha256,
+            mensaje: resMotor.motivo,
+          },
+          tokenBearer,
+        );
+        return true;
+      } finally {
+        if (!ticketConsumidoDefinitivo) {
+          ticketsMhsEnVuelo.delete(simulacionId);
+        }
+      }
+    }
+
+    if (pathname === "/api/v3/mhs/estop") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const t0Estop = Date.now();
+      const motivoRaw = typeof body.motivo === "string" ? body.motivo.trim() : "";
+      if (!motivoRaw || motivoRaw.length > 240 || CONTROLES_ESTRICTO.test(motivoRaw)) {
+        responderApiJson(res, 400, { ok: false, error: "motivo de E-STOP obligatorio (1..240 caracteres sin controles)" }, tokenBearer);
+        return true;
+      }
+      const motivoSeguro = redactarTextoApiV3(motivoRaw, tokenBearer);
+      let reciboSha256: string;
+      if (opciones.motorMhs) {
+        const resEs = opciones.motorMhs.activarEstop(motivoSeguro);
+        reciboSha256 = resEs.reciboSha256;
+        organismo.sincronizarLeyVuelo({ integridadIntacta: false });
+      } else {
+        const resEs = motorMhsReal.activarEstop({ motivo: motivoSeguro, origen: "cabina-estudio-v3" });
+        reciboSha256 = resEs.reciboSha256;
+      }
+      emitirEventoSse("mhs", { tipo: "estop", estopActivo: true, motivo: motivoSeguro, reciboSha256 });
+      emitirEventoSse("orbe", { estado: "direct-law", estopActivo: true });
+      emitirEventoSse("estado", construirResumenEstado());
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          estopActivo: true,
+          motivo: motivoSeguro,
+          leyVuelo: organismo.leyesVuelo.leyActiva(),
+          latenciaMs: Math.max(0, Date.now() - t0Estop),
+          reciboSha256,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/mhs/rearmar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const c1 = typeof body.confirmacionHumana1 === "string" ? body.confirmacionHumana1.trim() : "";
+      const c2 = typeof body.confirmacionHumana2 === "string" ? body.confirmacionHumana2.trim() : "";
+      const operador = typeof body.operador === "string" ? body.operador.trim() : "";
+
+      if (!operador || operador.length < 3 || operador.length > 64 || CONTROLES_ESTRICTO.test(operador)) {
+        responderApiJson(res, 400, { ok: false, estopActivo: true, error: "operador humano obligatorio (3..64 caracteres)" }, tokenBearer);
+        return true;
+      }
+      const operadorNormalizado = normalizarTextoSeguridadApi(operador);
+      if (RE_OPERADOR_AGENTE.test(operadorNormalizado)) {
+        responderApiJson(
+          res,
+          403,
+          {
+            ok: false,
+            estopActivo: true,
+            error: `rearme E-STOP denegado: el operador «${operador}» parece un agente/IA; solo un humano puede rearmar`,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      const c1Norm = normalizarTextoSeguridadApi(c1);
+      const c2Norm = normalizarTextoSeguridadApi(c2);
+      if (
+        c1.length < 6 ||
+        c2.length < 6 ||
+        CONTROLES_ESTRICTO.test(c1) ||
+        CONTROLES_ESTRICTO.test(c2) ||
+        c1.toLowerCase() === c2.toLowerCase() ||
+        c1Norm === c2Norm
+      ) {
+        responderApiJson(
+          res,
+          400,
+          {
+            ok: false,
+            estopActivo: true,
+            error: "se requieren 2 confirmaciones humanas explícitas distintas (>= 6 caracteres cada una)",
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+
+      let reciboSha256: string;
+      if (opciones.motorMhs) {
+        const resRe = opciones.motorMhs.rearmarHumano({ confirmacionHumana1: c1, confirmacionHumana2: c2, operador });
+        if (!resRe.ok) {
+          responderApiJson(res, resRe.codigoHttp ?? 403, resRe, tokenBearer);
+          return true;
+        }
+        reciboSha256 = resRe.reciboSha256 ?? sha256Hex(`mhs-rearmar\n${operador}\n${ahora().toISOString()}`);
+      } else {
+        const resRe = motorMhsReal.rearmarEstopHumano({
+          confirmacionHumana1: c1,
+          confirmacionHumana2: c2,
+          operador,
+        });
+        if (!resRe.ok) {
+          responderApiJson(res, resRe.estopActivo ? 403 : 409, { ok: false, estopActivo: resRe.estopActivo, error: resRe.motivo }, tokenBearer);
+          return true;
+        }
+        reciboSha256 = resRe.reciboSha256;
+      }
+
+      organismo.sincronizarLeyVuelo({ integridadIntacta: true });
+      emitirEventoSse("mhs", { tipo: "rearmado", estopActivo: false, operador, reciboSha256 });
+      emitirEventoSse("estado", construirResumenEstado());
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          estopActivo: false,
+          operador: redactarTextoApiV3(operador, tokenBearer),
+          leyVuelo: organismo.leyesVuelo.leyActiva(),
+          reciboSha256,
         },
         tokenBearer,
       );

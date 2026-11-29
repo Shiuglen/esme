@@ -1,32 +1,53 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Activity, Cpu, Flame, Radio, ShieldCheck } from "lucide-react";
+import { Activity, Check, Copy, Cpu, Flame, Radio, ShieldCheck } from "lucide-react";
 import type React from "react";
 import { useRef, useState } from "react";
 import { CifraViva } from "../CifraViva";
 import type {
   ClienteVivoV3,
   EstadoAvionicaV3,
+  EstadoNodosV3,
   MetricasOrganismoV3,
   ResultadoVoprV3,
 } from "../cliente-vivo";
+import { ETIQUETA_CASA, IconoCasa } from "../IconosCasa";
 import type { LeyVueloVista, PaletaMundoEstudio } from "../paleta-estudio";
 
 export interface PropsVistaAvionicaEquipo {
   readonly pal: PaletaMundoEstudio;
   readonly cliente: ClienteVivoV3;
   readonly avionica: EstadoAvionicaV3;
+  readonly nodos: EstadoNodosV3;
   readonly metricas: MetricasOrganismoV3;
   readonly leyVuelo: LeyVueloVista;
+  readonly estopActivo?: boolean;
   readonly onCambiarLey: (ley: LeyVueloVista) => void;
   readonly onActualizarAvionica: (a: EstadoAvionicaV3) => void;
+}
+
+function construirPuntosSparkline(valores: readonly number[], w = 104, h = 26): string {
+  if (valores.length === 0) return "";
+  if (valores.length === 1) return `0,${h / 2} ${w},${h / 2}`;
+  const min = Math.min(...valores);
+  const max = Math.max(...valores);
+  const rango = Math.max(1, max - min);
+  return valores
+    .map((v, idx) => {
+      const x = (idx / (valores.length - 1)) * w;
+      const y = h - 3 - ((v - min) / rango) * (h - 6);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
 }
 
 export function VistaAvionicaEquipo({
   pal,
   cliente,
   avionica,
+  nodos,
   metricas,
   leyVuelo,
+  estopActivo = false,
   onCambiarLey,
   onActualizarAvionica,
 }: PropsVistaAvionicaEquipo): React.JSX.Element {
@@ -35,6 +56,7 @@ export function VistaAvionicaEquipo({
   const [resultadoVopr, setResultadoVopr] = useState<ResultadoVoprV3 | null>(null);
   const [animarCifras, setAnimarCifras] = useState(false);
   const [invitacionEmitida, setInvitacionEmitida] = useState<string | null>(null);
+  const [sshCopiado, setSshCopiado] = useState(false);
 
   const fdrScrollRef = useRef<HTMLDivElement | null>(null);
   const fdrVirtualizer = useVirtualizer({
@@ -77,16 +99,34 @@ export function VistaAvionicaEquipo({
     );
   };
 
+  const nodoFaro = nodos.remotos[0] ?? {
+    id: "nodo-133-faro",
+    ip: "10.0.0.20",
+    usuario: "ice",
+    rol: "Faro 24/7 + Enjambre + CRDT",
+    estado: "listo-para-llave-ssh",
+    comandoPreparacion: "ssh-copy-id ops@10.0.0.20",
+  };
+
+  const copiarComandoSsh = async () => {
+    try {
+      await navigator.clipboard?.writeText(nodoFaro.comandoPreparacion);
+    } catch {
+      // Fallback visual silencioso en entornos sin permiso de portapapeles
+    }
+    setSshCopiado(true);
+  };
+
   return (
     <div data-testid="vista-avionica" className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">
-      <div className="mx-auto max-w-[1040px] space-y-7">
+      <div className="mx-auto max-w-[1060px] space-y-7">
         <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-4" style={{ borderColor: pal.linea }}>
           <div>
             <h1 className="esme-titular text-[24px] font-semibold" style={{ color: pal.tinta }}>
               Cabina de Aviónica y Equipo · Faro 133
             </h1>
             <p className="mt-1 text-[13.5px]" style={{ color: pal.tintaSecundaria }}>
-              Leyes de vuelo Airbus, Caja Negra FDR con cadena SHA-256 verificada, simulador determinista VOPR Caos y sincronización CRDT cifrada.
+              Leyes de vuelo Airbus, Sparklines empíricos por casa IA, Caja Negra FDR SHA-256, simulador VOPR Caos y topología con Nodo 10.0.0.20.
             </p>
           </div>
 
@@ -99,13 +139,18 @@ export function VistaAvionicaEquipo({
               ] as const
             ).map(([id, label]) => {
               const act = leyVuelo === id;
+              const bloqueadoPorEstop = estopActivo && id !== "directa";
               return (
                 <button
                   key={id}
                   type="button"
+                  disabled={bloqueadoPorEstop}
                   data-testid={`avionica-ley-${id}`}
-                  onClick={() => onCambiarLey(id)}
-                  className="rounded-lg border px-2.5 py-1.5 text-[12px] font-medium"
+                  onClick={() => {
+                    if (!bloqueadoPorEstop) onCambiarLey(id);
+                  }}
+                  title={bloqueadoPorEstop ? "Bloqueado mientras E-STOP está activo (rearma en MHS+)" : label}
+                  className="rounded-lg border px-2.5 py-1.5 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-40"
                   style={{
                     backgroundColor: act ? pal.acentoSuave : "transparent",
                     borderColor: act ? pal.acento : pal.lineaFuerte,
@@ -119,7 +164,19 @@ export function VistaAvionicaEquipo({
           </div>
         </header>
 
-        {/* Métricas reales del organismo con NumberFlow */}
+        {estopActivo && (
+          <p
+            role="alert"
+            aria-live="assertive"
+            data-testid="avionica-alerta-estop"
+            className="border-y py-2.5 text-[13px] font-medium"
+            style={{ borderColor: pal.alerta, color: pal.alerta }}
+          >
+            E-STOP hardware activo: el organismo permanece enclavado en Direct Law hasta el rearme humano de 2 pasos en MHS+.
+          </p>
+        )}
+
+        {/* Métricas reales conectadas al backend (sin números hardcoded) */}
         <section className="grid grid-cols-2 gap-4 border-b pb-5 sm:grid-cols-4" style={{ borderColor: pal.linea }}>
           <div>
             <p className="text-[12px]" style={{ color: pal.tintaSuave }}>
@@ -149,9 +206,143 @@ export function VistaAvionicaEquipo({
             <p className="text-[12px]" style={{ color: pal.tintaSuave }}>
               Pruebas verificadas
             </p>
-            <p className="mt-1 font-mono text-[22px] font-semibold tabular-nums" style={{ color: pal.exito }}>
+            <p data-testid="avionica-pruebas-verdes" className="mt-1 font-mono text-[22px] font-semibold tabular-nums" style={{ color: pal.exito }}>
               <CifraViva value={metricas.pruebasVerdes} animated={animarCifras} />
             </p>
+          </div>
+        </section>
+
+        {/* Sparklines SVG de precisión por casa IA */}
+        <section data-testid="avionica-sparklines" className="space-y-3 border-b pb-6" style={{ borderColor: pal.linea }}>
+          <h2 className="text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
+            Rendimiento empírico por Casa IA (latencia y Wilson 95 %)
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {nodos.sparklinesCasas.map((sp) => {
+              const ultima = sp.latenciasMs[sp.latenciasMs.length - 1] ?? 0;
+              return (
+                <div
+                  key={sp.casa}
+                  data-testid={`sparkline-${sp.casa}`}
+                  className="space-y-1.5 border-t pt-2.5"
+                  style={{ borderColor: pal.lineaFuerte }}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[12.5px]">
+                    <span className="flex items-center gap-1.5 truncate font-medium" style={{ color: pal.tinta }}>
+                      <IconoCasa casa={sp.casa} tamano={14} />
+                      <span className="truncate">{ETIQUETA_CASA[sp.casa].split(" ")[0]}</span>
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.exito }}>
+                      {sp.wilsonPct}%
+                    </span>
+                  </div>
+                  <svg viewBox="0 0 104 26" className="h-[26px] w-full" role="img" aria-label={`Latencia de ${ETIQUETA_CASA[sp.casa]}`}>
+                    <polyline
+                      points={construirPuntosSparkline(sp.latenciasMs)}
+                      fill="none"
+                      stroke={pal.acento}
+                      strokeWidth={1.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <div className="flex items-center justify-between font-mono text-[10.5px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                    <span>{ultima} ms</span>
+                    <span>{sp.turnos} turnos</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Diagrama de Topología de Nodos (Estación Local <-> Nodo 10.0.0.20 <-> MCP Navegador & MHS+) */}
+        <section data-testid="avionica-topologia" className="space-y-3 border-b pb-6" style={{ borderColor: pal.linea }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
+              <Radio className="size-4" strokeWidth={1.75} style={{ color: pal.exito }} />
+              <span>Topología de Nodos · Estación Local ↔ Faro 133 ↔ MCP</span>
+            </h2>
+            <button
+              type="button"
+              data-testid="copiar-ssh-faro"
+              onClick={() => void copiarComandoSsh()}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[12px]"
+              style={{ borderColor: pal.lineaFuerte, color: sshCopiado ? pal.exito : pal.tinta }}
+            >
+              {sshCopiado ? <Check className="size-3.5" strokeWidth={2} /> : <Copy className="size-3.5" strokeWidth={1.75} />}
+              <span>{sshCopiado ? "Copiado: ssh-copy-id ops@10.0.0.20" : nodoFaro.comandoPreparacion}</span>
+            </button>
+          </div>
+
+          <div className="overflow-x-auto py-1">
+            <svg
+              viewBox="0 0 880 128"
+              className="h-[124px] w-full min-w-[640px]"
+              role="img"
+              aria-label="Topología de nodos: Estación Local, Nodo 10.0.0.20 Faro 24/7 y MCP Navegador y MHS+"
+            >
+              <defs>
+                <clipPath id="clip-nodo-local">
+                  <rect x={20} y={18} width={258} height={88} rx={6} />
+                </clipPath>
+                <clipPath id="clip-nodo-faro">
+                  <rect x={342} y={18} width={208} height={88} rx={6} />
+                </clipPath>
+                <clipPath id="clip-nodo-mcp">
+                  <rect x={612} y={18} width={250} height={88} rx={6} />
+                </clipPath>
+              </defs>
+
+              {/* Enlaces limpios sin colisión con textos */}
+              <line x1={288} y1={62} x2={334} y2={62} stroke={pal.exito} strokeWidth={1.6} strokeDasharray="4 3" />
+              <line x1={558} y1={62} x2={604} y2={62} stroke={pal.acento} strokeWidth={1.6} />
+
+              {/* Nodo 1: Estación Local */}
+              <rect x={12} y={16} width={276} height={92} rx={8} fill="none" stroke={pal.lineaFuerte} strokeWidth={1.2} />
+              <g clipPath="url(#clip-nodo-local)">
+                <circle cx={30} cy={38} r={4} fill={pal.exito} />
+                <text x={42} y={42} fill={pal.tinta} fontSize={12.5} fontWeight={600}>
+                  Estación Local
+                </text>
+                <text x={26} y={64} fill={pal.tintaSuave} fontSize={10} fontFamily="var(--esme-font-mono)">
+                  CLIs: {nodos.local.clisDetectados.filter((c) => c.disponible).map((c) => c.nombre).join(" · ")}
+                </text>
+                <text x={26} y={84} fill={pal.tintaSecundaria} fontSize={10} fontFamily="var(--esme-font-mono)">
+                  127.0.0.1 · Esme v3
+                </text>
+              </g>
+
+              {/* Nodo 2: Faro 133 */}
+              <rect x={334} y={16} width={224} height={92} rx={8} fill="none" stroke={pal.exito} strokeWidth={1.3} />
+              <g clipPath="url(#clip-nodo-faro)">
+                <circle cx={352} cy={38} r={4} fill={pal.exito} />
+                <text x={364} y={42} fill={pal.tinta} fontSize={12.5} fontWeight={600}>
+                  Nodo {nodoFaro.ip}
+                </text>
+                <text x={348} y={64} fill={pal.tintaSecundaria} fontSize={10} fontFamily="var(--esme-font-mono)">
+                  {nodoFaro.usuario} · Faro 24/7 · CRDT
+                </text>
+                <text x={348} y={84} fill={pal.exito} fontSize={10} fontFamily="var(--esme-font-mono)">
+                  0 contraseñas · Ed25519
+                </text>
+              </g>
+
+              {/* Nodo 3: MCP Navegador & MHS+ */}
+              <rect x={604} y={16} width={264} height={92} rx={8} fill="none" stroke={pal.acento} strokeWidth={1.3} />
+              <g clipPath="url(#clip-nodo-mcp)">
+                <circle cx={622} cy={38} r={4} fill={pal.acento} />
+                <text x={634} y={42} fill={pal.tinta} fontSize={12.5} fontWeight={600}>
+                  MCP Navegador &amp; MHS+
+                </text>
+                <text x={618} y={64} fill={pal.tintaSecundaria} fontSize={9.5} fontFamily="var(--esme-font-mono)">
+                  {nodos.local.mcpsPropios.join(" · ")}
+                </text>
+                <text x={618} y={84} fill={pal.tintaSuave} fontSize={10} fontFamily="var(--esme-font-mono)">
+                  stdio · SEP-2577 · 0 eval
+                </text>
+              </g>
+            </svg>
           </div>
         </section>
 
@@ -219,7 +410,7 @@ export function VistaAvionicaEquipo({
                 className="space-y-1 border-t pt-3 text-[13px]"
                 style={{ borderColor: pal.linea }}
               >
-                <p style={{ color: pal.exito }}>
+                <p style={{ color: resultadoVopr.ok ? pal.exito : pal.alerta }}>
                   {resultadoVopr.semillasEjecutadas} semillas verificadas · {resultadoVopr.invariantesRotas} invariantes rotas · determinismo{" "}
                   {resultadoVopr.determinismoBitABit ? "100 % bit-a-bit" : "revisar"} ({resultadoVopr.duracionMs} ms)
                 </p>
@@ -295,15 +486,14 @@ export function VistaAvionicaEquipo({
           </div>
         </section>
 
-        {/* Equipo y Faro 133 */}
+        {/* Invitación Ed25519 Faro 133 */}
         <section className="flex flex-wrap items-center justify-between gap-4 border-t pt-5" style={{ borderColor: pal.linea }}>
           <div className="space-y-1">
-            <h2 className="flex items-center gap-2 text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
-              <Radio className="size-4" strokeWidth={1.75} style={{ color: pal.exito }} />
-              <span>Equipo y Faro 133 · {avionica.faro133.nodo}</span>
-            </h2>
+            <p className="text-[13px] font-semibold" style={{ color: pal.tinta }}>
+              Sincronización CRDT cifrada · {avionica.faro133.nodo}
+            </p>
             <p className="text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
-              Sincronización CRDT cifrada de extremo a extremo · {avionica.faro133.invitacionesActivas} invitación activa · pin{" "}
+              {avionica.faro133.invitacionesActivas} invitación activa · pin{" "}
               <span className="font-mono">{avionica.faro133.ultimoPinEd25519}</span>
             </p>
             {invitacionEmitida && (

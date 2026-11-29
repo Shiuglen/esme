@@ -38,6 +38,14 @@ export interface ArtefactoVivoV3 {
   readonly veredictoDominio: string;
 }
 
+export interface PasoChatV3 {
+  readonly paso: string;
+  readonly herramienta: string;
+  readonly duracionMs: number;
+  readonly ahorroPct?: number;
+  readonly veredicto?: string;
+}
+
 export interface RespuestaChatV3 {
   readonly ok: boolean;
   readonly turnoId: string;
@@ -47,6 +55,8 @@ export interface RespuestaChatV3 {
   readonly reciboSha256: string;
   readonly duracionMs: number;
   readonly tokensAhorrados: number;
+  readonly modoEjecucion?: "real" | "local";
+  readonly pasos?: readonly PasoChatV3[];
   readonly artefacto?: ArtefactoVivoV3;
   readonly relevoSugerido?: {
     readonly motivo: string;
@@ -244,8 +254,180 @@ export interface EstadoAvionicaV3 {
 }
 
 export interface EventoSseV3 {
-  readonly tipo: "estado" | "orbe" | "fdr" | "necesita" | "navegador" | "latido";
+  readonly tipo:
+    | "estado"
+    | "orbe"
+    | "fdr"
+    | "necesita"
+    | "navegador"
+    | "mhs"
+    | "latido"
+    | "chat-paso"
+    | "chat-delta";
   readonly datos: unknown;
+}
+
+// --- Contratos Ronda 13: Navegador SOTA (SoM, Diff, Pool, Skills) + ESME MHS+ + Topología Nodos ---
+
+export interface CajaSomV3 {
+  readonly ref: string;
+  readonly rol: string;
+  readonly nombre: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly destructiva?: boolean;
+  readonly sensible?: boolean;
+}
+
+export interface RespuestaSomV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly url: string;
+  readonly titulo: string;
+  readonly cajas: readonly CajaSomV3[];
+  readonly anchoViewport: number;
+  readonly altoViewport: number;
+  readonly capturaBase64?: string;
+  readonly ocultosBloqueados: number;
+  readonly compresionPct: number;
+}
+
+export interface RespuestaDiffNavV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly snapshotIdAnterior: string;
+  readonly snapshotIdNuevo: string;
+  readonly anadidos: number;
+  readonly eliminados: number;
+  readonly modificados: number;
+  readonly tokensAntes: number;
+  readonly tokensDelta: number;
+  readonly ahorroIncrementalPct: number;
+}
+
+export interface ResultadoContextoPoolV3 {
+  readonly url: string;
+  readonly ok: boolean;
+  readonly titulo: string;
+  readonly refsCount: number;
+  readonly ocultosBloqueados: number;
+  readonly duracionMs: number;
+  readonly cookiesAisladas: true;
+}
+
+export interface RespuestaPoolNavV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly contextosAislados: number;
+  readonly duracionTotalMs: number;
+  readonly resultados: readonly ResultadoContextoPoolV3[];
+}
+
+export interface SkillNavegadorV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly dominio: string;
+  readonly pasosCount: number;
+  readonly sha256: string;
+  readonly ejecucionesCeroTokens: number;
+  readonly autocuraciones: number;
+  readonly ultimaEjecucion?: string;
+}
+
+export interface RespuestaEjecutarSkillV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly skillId: string;
+  readonly tokensConsumidos: number;
+  readonly autocurado: boolean;
+  readonly detalle: string;
+}
+
+export type Vec3Mm = readonly [number, number, number];
+
+export interface ZonaExclusionAabbV3 {
+  readonly id: string;
+  readonly etiqueta: string;
+  readonly minMm: Vec3Mm;
+  readonly maxMm: Vec3Mm;
+}
+
+export interface DispositivoMhsV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly protocolo: string;
+  readonly categoria: string;
+  readonly firmaEd25519: string;
+  readonly latidoOk: boolean;
+  readonly telemetria: {
+    readonly tempC: number;
+    readonly potenciaW: number;
+    readonly posicionMm: Vec3Mm;
+  };
+  readonly envelope: {
+    readonly maxTempC: number;
+    readonly maxPotenciaW: number;
+    readonly limitesMm: { readonly min: Vec3Mm; readonly max: Vec3Mm };
+    readonly zonasExclusion: readonly ZonaExclusionAabbV3[];
+  };
+}
+
+export interface EstadoDispositivosMhsV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly estopActivo: boolean;
+  readonly motivoEstop?: string;
+  readonly dispositivos: readonly DispositivoMhsV3[];
+}
+
+export interface RespuestaSimularMhsV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly simulacionId: string;
+  readonly seguro: boolean;
+  readonly margenColisionMm: number;
+  readonly energiaEstimadaWh: number;
+  readonly trayectoriaMm: readonly Vec3Mm[];
+  readonly motivoRechazo?: string;
+  readonly sha256: string;
+}
+
+export interface RespuestaEjecutarMhsV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly ejecutado: boolean;
+  readonly ticketSha256: string;
+  readonly nuevaPosicionMm?: Vec3Mm;
+  readonly requiereMandato?: boolean;
+  readonly mensaje: string;
+}
+
+export interface SparklineCasaV3 {
+  readonly casa: CasaIA;
+  readonly latenciasMs: readonly number[];
+  readonly wilsonPct: number;
+  readonly turnos: number;
+}
+
+export interface EstadoNodosV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly local: {
+    readonly host: string;
+    readonly clisDetectados: readonly { readonly nombre: string; readonly ruta: string; readonly disponible: boolean }[];
+    readonly mcpsPropios: readonly string[];
+  };
+  readonly remotos: readonly {
+    readonly id: string;
+    readonly ip: string;
+    readonly usuario: string;
+    readonly rol: string;
+    readonly estado: string;
+    readonly comandoPreparacion: string;
+  }[];
+  readonly sparklinesCasas: readonly SparklineCasaV3[];
 }
 
 function hashDeterministaHex(entrada: string): string {
@@ -593,6 +775,169 @@ export const AVIONICA_DEMO_INICIAL: EstadoAvionicaV3 = {
   },
 };
 
+export const MHS_DISPOSITIVOS_DEMO: EstadoDispositivosMhsV3 = {
+  ok: true,
+  estopActivo: false,
+  dispositivos: [
+    {
+      id: "mhs-brazo-6dof",
+      nombre: "Brazo 6-DOF",
+      protocolo: "ESME-MHS+ / ROS2-Bridge",
+      categoria: "robótica",
+      firmaEd25519: "ed25519:6d0f4a19b8c2",
+      latidoOk: true,
+      telemetria: { tempC: 38.4, potenciaW: 112, posicionMm: [140, 120, 160] },
+      envelope: {
+        maxTempC: 75,
+        maxPotenciaW: 450,
+        limitesMm: { min: [0, 0, 0], max: [400, 400, 320] },
+        zonasExclusion: [
+          { id: "z-op", etiqueta: "Zona operador", minMm: [270, 260, 0], maxMm: [400, 400, 220] },
+        ],
+      },
+    },
+    {
+      id: "mhs-klipper",
+      nombre: "Impresora Klipper",
+      protocolo: "G-Code / Moonraker Loopback",
+      categoria: "fabricación",
+      firmaEd25519: "ed25519:k11p9e82f4a0",
+      latidoOk: true,
+      telemetria: { tempC: 58.2, potenciaW: 185, posicionMm: [110, 95, 42] },
+      envelope: {
+        maxTempC: 265,
+        maxPotenciaW: 350,
+        limitesMm: { min: [0, 0, 0], max: [250, 250, 250] },
+        zonasExclusion: [
+          { id: "z-cama", etiqueta: "Pinza frontal", minMm: [0, 210, 0], maxMm: [65, 250, 35] },
+        ],
+      },
+    },
+    {
+      id: "mhs-scpi",
+      nombre: "Fuente SCPI",
+      protocolo: "SCPI / LXI Loopback",
+      categoria: "laboratorio",
+      firmaEd25519: "ed25519:5cp17c31d9e4",
+      latidoOk: true,
+      telemetria: { tempC: 31.6, potenciaW: 24.5, posicionMm: [120, 180, 90] },
+      envelope: {
+        maxTempC: 65,
+        maxPotenciaW: 120,
+        limitesMm: { min: [0, 0, 0], max: [300, 300, 200] },
+        zonasExclusion: [
+          { id: "z-ovp", etiqueta: "Sobrevoltaje > 24V", minMm: [240, 0, 0], maxMm: [300, 300, 200] },
+        ],
+      },
+    },
+    {
+      id: "mhs-modbus",
+      nombre: "PLC Modbus",
+      protocolo: "Modbus-TCP / OPC-UA",
+      categoria: "industrial",
+      firmaEd25519: "ed25519:m0db45c7a12f",
+      latidoOk: true,
+      telemetria: { tempC: 41.0, potenciaW: 68, posicionMm: [85, 160, 110] },
+      envelope: {
+        maxTempC: 70,
+        maxPotenciaW: 220,
+        limitesMm: { min: [0, 0, 0], max: [320, 320, 240] },
+        zonasExclusion: [
+          { id: "z-valv", etiqueta: "Válvula crítica", minMm: [220, 220, 0], maxMm: [320, 320, 180] },
+        ],
+      },
+    },
+    {
+      id: "mhs-microscopio",
+      nombre: "Microscopio",
+      protocolo: "ESME-MHS+ / Stage XYZ",
+      categoria: "óptica",
+      firmaEd25519: "ed25519:m1cr08a41e3b",
+      latidoOk: true,
+      telemetria: { tempC: 24.1, potenciaW: 19, posicionMm: [60, 60, 18] },
+      envelope: {
+        maxTempC: 42,
+        maxPotenciaW: 60,
+        limitesMm: { min: [0, 0, 0], max: [120, 120, 80] },
+        zonasExclusion: [
+          { id: "z-lente", etiqueta: "Colisión objetivo", minMm: [0, 0, 0], maxMm: [120, 120, 6] },
+        ],
+      },
+    },
+    {
+      id: "mhs-faro-133",
+      nombre: "Nodo Faro 133",
+      protocolo: "Telemetría física + SSH Ed25519",
+      categoria: "infraestructura",
+      firmaEd25519: "ed25519:94fa1c20e7b1",
+      latidoOk: true,
+      telemetria: { tempC: 46.8, potenciaW: 94, posicionMm: [172, 133, 64] },
+      envelope: {
+        maxTempC: 85,
+        maxPotenciaW: 320,
+        limitesMm: { min: [0, 0, 0], max: [300, 300, 200] },
+        zonasExclusion: [
+          { id: "z-term", etiqueta: "Corte térmico > 82 °C", minMm: [250, 240, 140], maxMm: [300, 300, 200] },
+        ],
+      },
+    },
+  ],
+};
+
+export const SKILLS_NAVEGADOR_DEMO: readonly SkillNavegadorV3[] = [
+  {
+    id: "skill-ci-github",
+    nombre: "Extraer estado CI y diff verificado",
+    dominio: "github.com",
+    pasosCount: 4,
+    sha256: "7f41e9a2c8b031d5",
+    ejecucionesCeroTokens: 18,
+    autocuraciones: 2,
+    ultimaEjecucion: "Hace 12m",
+  },
+  {
+    id: "skill-docs-webmcp",
+    nombre: "Consultar manifiesto WebMCP sin HTML",
+    dominio: "docs.esme.local",
+    pasosCount: 3,
+    sha256: "a91c3e84f2b67d10",
+    ejecucionesCeroTokens: 31,
+    autocuraciones: 1,
+    ultimaEjecucion: "Hace 45m",
+  },
+];
+
+export const NODOS_DEMO_INICIAL: EstadoNodosV3 = {
+  ok: true,
+  local: {
+    host: "estacion-local (Linux · Node 26)",
+    clisDetectados: [
+      { nombre: "claude", ruta: "/usr/local/bin/claude", disponible: true },
+      { nombre: "gemini", ruta: "/usr/local/bin/gemini", disponible: true },
+      { nombre: "codex", ruta: "/usr/local/bin/codex", disponible: true },
+      { nombre: "opencode", ruta: "/usr/local/bin/opencode", disponible: true },
+    ],
+    mcpsPropios: ["esme-navegador-mcp", "esme-mhs-mcp"],
+  },
+  remotos: [
+    {
+      id: "nodo-133-faro",
+      ip: "10.0.0.20",
+      usuario: "ice",
+      rol: "Faro 24/7 + Enjambre + CRDT",
+      estado: "listo-para-llave-ssh",
+      comandoPreparacion: "ssh-copy-id ops@10.0.0.20",
+    },
+  ],
+  sparklinesCasas: [
+    { casa: "anthropic", latenciasMs: [340, 315, 298, 304, 289, 276], wilsonPct: 95.4, turnos: 48 },
+    { casa: "google", latenciasMs: [260, 248, 255, 241, 232, 228], wilsonPct: 96.2, turnos: 62 },
+    { casa: "deepseek", latenciasMs: [310, 295, 282, 278, 265, 259], wilsonPct: 93.4, turnos: 39 },
+    { casa: "qwen", latenciasMs: [290, 302, 275, 269, 260, 251], wilsonPct: 91.5, turnos: 27 },
+    { casa: "openai", latenciasMs: [325, 312, 305, 296, 290, 284], wilsonPct: 94.0, turnos: 44 },
+  ],
+};
+
 export interface OpcionesClienteVivo {
   readonly baseUrl?: string;
   readonly tokenInicial?: string | null;
@@ -610,6 +955,7 @@ export interface ClienteVivoV3 {
     readonly proyectoId?: string;
     readonly casaPreferida?: CasaIA;
     readonly modo?: string;
+    readonly usarMotorReal?: boolean;
   }) => Promise<RespuestaChatV3>;
   readonly lanzarArena: (req: {
     readonly mensaje: string;
@@ -661,6 +1007,45 @@ export interface ClienteVivoV3 {
   ) => Promise<{ readonly ok: boolean; readonly estado: "permitida" | "rechazada"; readonly error?: string }>;
   readonly obtenerAvionica: () => Promise<EstadoAvionicaV3>;
   readonly ejecutarVopr: (semillas: number) => Promise<ResultadoVoprV3>;
+  // Ronda 13 — Navegador IA SOTA
+  readonly navegarSom: (req: { readonly url?: string; readonly modoTurbo?: boolean }) => Promise<RespuestaSomV3>;
+  readonly obtenerDiffNavegador: (req: { readonly url?: string }) => Promise<RespuestaDiffNavV3>;
+  readonly ejecutarPoolNavegador: (req: {
+    readonly urls: readonly string[];
+    readonly modoTurbo?: boolean;
+  }) => Promise<RespuestaPoolNavV3>;
+  readonly listarSkillsNavegador: () => Promise<{ readonly ok: boolean; readonly skills: readonly SkillNavegadorV3[]; readonly error?: string }>;
+  readonly compilarSkillNavegador: (req: {
+    readonly nombre: string;
+    readonly dominio: string;
+    readonly pasos: readonly string[];
+  }) => Promise<{ readonly ok: boolean; readonly skill?: SkillNavegadorV3; readonly error?: string }>;
+  readonly ejecutarSkillNavegador: (req: {
+    readonly skillId: string;
+    readonly simularCambioLayout?: boolean;
+  }) => Promise<RespuestaEjecutarSkillV3>;
+  // Ronda 13 — ESME MHS+ (Hardware Seguro)
+  readonly obtenerDispositivosMhs: () => Promise<EstadoDispositivosMhsV3>;
+  readonly simularMhs: (req: {
+    readonly dispositivoId: string;
+    readonly comando: string;
+    readonly parametros: Readonly<Record<string, unknown>>;
+  }) => Promise<RespuestaSimularMhsV3>;
+  readonly ejecutarMhs: (req: {
+    readonly dispositivoId: string;
+    readonly simulacionId: string;
+    readonly mandatoId?: string;
+  }) => Promise<RespuestaEjecutarMhsV3>;
+  readonly activarEstopMhs: (req: {
+    readonly motivo: string;
+  }) => Promise<{ readonly ok: boolean; readonly estopActivo: boolean; readonly motivo: string; readonly error?: string }>;
+  readonly rearmarMhs: (req: {
+    readonly confirmacionHumana1: string;
+    readonly confirmacionHumana2: string;
+    readonly operador: string;
+  }) => Promise<{ readonly ok: boolean; readonly estopActivo: boolean; readonly error?: string }>;
+  // Ronda 13 — Topología Nodos y Sparklines
+  readonly obtenerNodos: () => Promise<EstadoNodosV3>;
 }
 
 const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
@@ -781,7 +1166,10 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
           "fdr",
           "necesita",
           "navegador",
+          "mhs",
           "latido",
+          "chat-paso",
+          "chat-delta",
         ];
         for (const tipo of tipos) {
           es.addEventListener(tipo, (ev) => {
@@ -844,6 +1232,12 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         reciboSha256,
         duracionMs: 142,
         tokensAhorrados: 11840,
+        modoEjecucion: req.usarMotorReal ? "real" : "local",
+        pasos: [
+          { paso: "Enrutado por Wilson 95 %", herramienta: "WebMCP", duracionMs: 12, veredicto: "OK" },
+          { paso: "Compresión semántica", herramienta: "AXTree diff", duracionMs: 18, ahorroPct: 94, veredicto: "OK" },
+          { paso: "Auditoría multi-dominio", herramienta: "Oráculo 10-D", duracionMs: 26, veredicto: "OK" },
+        ],
         artefacto: {
           id: `art-${reciboSha256.slice(0, 6)}`,
           titulo: generaArtefacto ? "Micro-App generada y verificada" : "Verificador interactivo Esme",
@@ -1239,6 +1633,306 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         semillaBase,
         huellaSha256: hashDeterministaHex(`vopr|${semillaBase}|${n}`),
       };
+    },
+
+    // --- Ronda 13: Navegador IA SOTA ---
+    async navegarSom(req) {
+      const r = await solicitarJson<RespuestaSomV3>("POST", "/api/v3/navegador/som", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          url: req.url ?? "",
+          titulo: `Set-of-Mark bloqueado: ${r.error}`,
+          cajas: [],
+          anchoViewport: 1280,
+          altoViewport: 720,
+          ocultosBloqueados: 0,
+          compresionPct: 0,
+        };
+      }
+      const url = req.url?.trim() || "https://github.com/esme/nucleo";
+      return {
+        ok: true,
+        url,
+        titulo: `Set-of-Mark (${req.modoTurbo ? "Turbo" : "Estándar"}) · ${url.replace(/^https?:\/\//, "").slice(0, 38)}`,
+        anchoViewport: 1280,
+        altoViewport: 720,
+        ocultosBloqueados: 4,
+        compresionPct: 95.4,
+        cajas: [
+          { ref: "@e1", rol: "searchbox", nombre: "Buscar cambios en nueva/harness", x: 64, y: 54, width: 420, height: 42 },
+          { ref: "@e2", rol: "tab", nombre: "Pestaña Pruebas verificadas", x: 520, y: 54, width: 240, height: 42 },
+          { ref: "@e3", rol: "tool", nombre: "Manifiesto WebMCP del origen", x: 64, y: 158, width: 340, height: 52 },
+          { ref: "@e4", rol: "button", nombre: "Exportar diff sellado SHA-256", x: 440, y: 158, width: 310, height: 52 },
+          { ref: "@e5", rol: "confirm", nombre: "Publicar release en producción", x: 840, y: 540, width: 320, height: 54, destructiva: true, sensible: true },
+        ],
+      };
+    },
+
+    async obtenerDiffNavegador(req) {
+      const r = await solicitarJson<RespuestaDiffNavV3>("POST", "/api/v3/navegador/diff", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          snapshotIdAnterior: "",
+          snapshotIdNuevo: "",
+          anadidos: 0,
+          eliminados: 0,
+          modificados: 0,
+          tokensAntes: 0,
+          tokensDelta: 0,
+          ahorroIncrementalPct: 0,
+        };
+      }
+      const h = hashDeterministaHex(`diff|${req.url ?? ""}|${Date.now()}`);
+      return {
+        ok: true,
+        snapshotIdAnterior: `snap-${h.slice(0, 6)}`,
+        snapshotIdNuevo: `snap-${h.slice(6, 12)}`,
+        anadidos: 2,
+        eliminados: 1,
+        modificados: 1,
+        tokensAntes: 18400,
+        tokensDelta: 730,
+        ahorroIncrementalPct: 96.0,
+      };
+    },
+
+    async ejecutarPoolNavegador(req) {
+      const urlsAcotadas = req.urls.slice(0, 5);
+      const r = await solicitarJson<RespuestaPoolNavV3>("POST", "/api/v3/navegador/pool", {
+        urls: urlsAcotadas,
+        modoTurbo: req.modoTurbo ?? true,
+      });
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error, contextosAislados: 0, duracionTotalMs: 0, resultados: [] };
+      }
+      const resultados: ResultadoContextoPoolV3[] = urlsAcotadas.map((url, idx) => ({
+        url,
+        ok: true,
+        titulo: `Contexto aislado #${idx + 1} · ${url.replace(/^https?:\/\//, "").slice(0, 30)}`,
+        refsCount: 5 + idx * 2,
+        ocultosBloqueados: 2 + (idx % 3),
+        duracionMs: 118 + idx * 24,
+        cookiesAisladas: true,
+      }));
+      return {
+        ok: true,
+        contextosAislados: resultados.length,
+        duracionTotalMs: 168,
+        resultados,
+      };
+    },
+
+    async listarSkillsNavegador() {
+      const r = await solicitarJson<{ ok: boolean; skills: readonly SkillNavegadorV3[] }>(
+        "GET",
+        "/api/v3/navegador/skills",
+      );
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http") return { ok: false, skills: [], error: r.error };
+      return { ok: true, skills: SKILLS_NAVEGADOR_DEMO };
+    },
+
+    async compilarSkillNavegador(req) {
+      const r = await solicitarJson<{ ok: boolean; skill: SkillNavegadorV3 }>(
+        "POST",
+        "/api/v3/navegador/skills/compilar",
+        req,
+      );
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      const sha = hashDeterministaHex(`skill|${req.nombre}|${req.dominio}|${req.pasos.join(",")}`).slice(0, 16);
+      return {
+        ok: true,
+        skill: {
+          id: `skill-${sha.slice(0, 6)}`,
+          nombre: req.nombre,
+          dominio: req.dominio,
+          pasosCount: Math.max(1, req.pasos.length),
+          sha256: sha,
+          ejecucionesCeroTokens: 0,
+          autocuraciones: 0,
+          ultimaEjecucion: "Recién compilada",
+        },
+      };
+    },
+
+    async ejecutarSkillNavegador(req) {
+      const r = await solicitarJson<RespuestaEjecutarSkillV3>("POST", "/api/v3/navegador/skills/ejecutar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          skillId: req.skillId,
+          tokensConsumidos: 0,
+          autocurado: false,
+          detalle: r.error,
+        };
+      }
+      return {
+        ok: true,
+        skillId: req.skillId,
+        tokensConsumidos: 0,
+        autocurado: Boolean(req.simularCambioLayout),
+        detalle: req.simularCambioLayout
+          ? "Ejecutada en 0 tokens con auto-curación semántica tras deriva de layout (acciones destructivas intactas)."
+          : "Ejecutada en 0 tokens deterministas con firma SHA-256 verificada.",
+      };
+    },
+
+    // --- Ronda 13: ESME MHS+ (Hardware Seguro) ---
+    async obtenerDispositivosMhs() {
+      const r = await solicitarJson<EstadoDispositivosMhsV3>("GET", "/api/v3/mhs/dispositivos");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http") {
+        return { ok: false, error: r.error, estopActivo: true, motivoEstop: r.error, dispositivos: [] };
+      }
+      return MHS_DISPOSITIVOS_DEMO;
+    },
+
+    async simularMhs(req) {
+      const r = await solicitarJson<RespuestaSimularMhsV3>("POST", "/api/v3/mhs/simular", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          simulacionId: "",
+          seguro: false,
+          margenColisionMm: 0,
+          energiaEstimadaWh: 0,
+          trayectoriaMm: [],
+          motivoRechazo: r.error,
+          sha256: "0000000000000000",
+        };
+      }
+      const disp =
+        MHS_DISPOSITIVOS_DEMO.dispositivos.find((d) => d.id === req.dispositivoId) ??
+        MHS_DISPOSITIVOS_DEMO.dispositivos[0]!;
+      const p0 = disp.telemetria.posicionMm;
+      const dx = Number(req.parametros.x ?? p0[0] + 40);
+      const dy = Number(req.parametros.y ?? p0[1] + 25);
+      const dz = Number(req.parametros.z ?? p0[2] + 15);
+      const destino: Vec3Mm = [dx, dy, dz];
+
+      // Comprobar límites 4D y zonas de exclusión AABB
+      const { min, max } = disp.envelope.limitesMm;
+      const fueraLimites =
+        dx < min[0] || dx > max[0] || dy < min[1] || dy > max[1] || dz < min[2] || dz > max[2];
+      const zonaColision = disp.envelope.zonasExclusion.find(
+        (z) =>
+          dx >= z.minMm[0] &&
+          dx <= z.maxMm[0] &&
+          dy >= z.minMm[1] &&
+          dy <= z.maxMm[1] &&
+          dz >= z.minMm[2] &&
+          dz <= z.maxMm[2],
+      );
+      const seguro = !fueraLimites && !zonaColision;
+      const medio: Vec3Mm = [
+        Math.round((p0[0] + dx) / 2),
+        Math.round((p0[1] + dy) / 2),
+        Math.round((p0[2] + dz) / 2 + 12),
+      ];
+      const sha256 = hashDeterministaHex(`sim|${req.dispositivoId}|${req.comando}|${dx},${dy},${dz}|${Date.now()}`);
+      return {
+        ok: true,
+        simulacionId: `sim-${sha256.slice(0, 8)}`,
+        seguro,
+        margenColisionMm: seguro ? 34.5 : 0,
+        energiaEstimadaWh: 1.85,
+        trayectoriaMm: [p0, medio, destino],
+        motivoRechazo: zonaColision
+          ? `Trayectoria invade zona de exclusión «${zonaColision.etiqueta}»`
+          : fueraLimites
+            ? "Destino fuera del volumen seguro 4D"
+            : undefined,
+        sha256,
+      };
+    },
+
+    async ejecutarMhs(req) {
+      const r = await solicitarJson<RespuestaEjecutarMhsV3>("POST", "/api/v3/mhs/ejecutar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        const cuerpo = r.tipo === "error-http" ? r.cuerpo : undefined;
+        return {
+          ok: false,
+          error: r.error,
+          ejecutado: false,
+          ticketSha256: "0000000000000000",
+          requiereMandato: Boolean(cuerpo?.requiereMandato),
+          mensaje: r.error,
+        };
+      }
+      if (!req.simulacionId.trim()) {
+        return {
+          ok: false,
+          ejecutado: false,
+          ticketSha256: "0000000000000000",
+          mensaje: "Ejecución física denegada: exige ticket de pre-simulación en Gemelo Digital.",
+        };
+      }
+      const ticketSha256 = hashDeterministaHex(`exec|${req.dispositivoId}|${req.simulacionId}`);
+      return {
+        ok: true,
+        ejecutado: true,
+        ticketSha256,
+        mensaje: `Actuación ejecutada con ticket single-use SHA-256 ${ticketSha256.slice(0, 12)} y sellada en FDR.`,
+      };
+    },
+
+    async activarEstopMhs(req) {
+      const r = await solicitarJson<{ ok: boolean; estopActivo: boolean; motivo: string }>(
+        "POST",
+        "/api/v3/mhs/estop",
+        req,
+      );
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        // E-STOP siempre es fail-safe: si hay fallo de red, asumimos bloqueo de seguridad en cliente
+        return { ok: false, estopActivo: true, motivo: req.motivo, error: r.error };
+      }
+      return { ok: true, estopActivo: true, motivo: req.motivo };
+    },
+
+    async rearmarMhs(req) {
+      const r = await solicitarJson<{ ok: boolean; estopActivo: boolean }>("POST", "/api/v3/mhs/rearmar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, estopActivo: true, error: r.error };
+      }
+      const valido =
+        req.confirmacionHumana1.trim().length >= 3 &&
+        req.confirmacionHumana2.trim().length >= 3 &&
+        req.operador.trim().length >= 2 &&
+        req.confirmacionHumana1.trim() !== req.confirmacionHumana2.trim();
+      if (!valido) {
+        return {
+          ok: false,
+          estopActivo: true,
+          error: "Rearme rechazado: exige operador y 2 confirmaciones humanas explícitas distintas.",
+        };
+      }
+      return { ok: true, estopActivo: false };
+    },
+
+    async obtenerNodos() {
+      const r = await solicitarJson<EstadoNodosV3>("GET", "/api/v3/nodos");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http") {
+        return { ...NODOS_DEMO_INICIAL, ok: false, error: r.error };
+      }
+      return NODOS_DEMO_INICIAL;
     },
   };
 }
