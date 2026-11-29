@@ -37,6 +37,15 @@ import {
   type OpcionesSesionCdpReal,
 } from "./motor-cdp-real.js";
 import {
+  calcularDiffAxIncremental,
+  CompiladorSkillsWeb,
+  esperarEstabilidadCdp,
+  generarSetOfMarkCdp,
+  obtenerTelemetriaPagina,
+  PoolPestanasCdp,
+  type PasoSkillWebCrudo,
+} from "./motor-avanzado.js";
+import {
   absorberTranscripcionVideo,
   type OpcionesAbsorberVideo,
 } from "./video-y-vision.js";
@@ -154,6 +163,94 @@ const ESQUEMA_TRASPASO: JsonSchema = {
   additionalProperties: false,
 };
 
+const ESQUEMA_DIFF_AX: JsonSchema = {
+  type: "object",
+  properties: {
+    techoTokens: { type: "integer", minimum: 80, maximum: 4000 },
+    refrescar: { type: "boolean" },
+  },
+  additionalProperties: false,
+};
+
+const ESQUEMA_SET_OF_MARK: JsonSchema = {
+  type: "object",
+  properties: {
+    incluirCaptura: { type: "boolean" },
+    refrescarSnapshot: { type: "boolean" },
+    modoTurbo: { type: "boolean" },
+    techoTokens: { type: "integer", minimum: 80, maximum: 4000 },
+  },
+  additionalProperties: false,
+};
+
+const ESQUEMA_POOL_INVESTIGAR: JsonSchema = {
+  type: "object",
+  properties: {
+    urls: {
+      type: "array",
+      items: { type: "string", minLength: 8, maxLength: 2048 },
+      minItems: 1,
+      maxItems: 5,
+    },
+    modoTurbo: { type: "boolean" },
+    techoTokens: { type: "integer", minimum: 80, maximum: 4000 },
+  },
+  required: ["urls"],
+  additionalProperties: false,
+};
+
+const ESQUEMA_SKILL_COMPILAR: JsonSchema = {
+  type: "object",
+  properties: {
+    nombre: { type: "string", minLength: 2, maxLength: 80 },
+    dominio: { type: "string", minLength: 3, maxLength: 160 },
+    pasos: {
+      type: "array",
+      minItems: 1,
+      maxItems: 32,
+      items: {
+        type: "object",
+        properties: {
+          tipo: { type: "string", enum: ["navegar", "click", "escribir", "esperarTexto"] },
+          url: { type: "string", minLength: 8, maxLength: 2048 },
+          ref: { type: "string", pattern: "^@e[1-9]\\d{0,4}$" },
+          rol: { type: "string", minLength: 2, maxLength: 32 },
+          nombreObjetivo: { type: "string", minLength: 1, maxLength: 160 },
+          valor: { type: "string", maxLength: 2000 },
+          textoEsperado: { type: "string", minLength: 1, maxLength: 200 },
+          timeoutMs: { type: "integer", minimum: 100, maximum: 15000 },
+        },
+        required: ["tipo"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["nombre", "dominio", "pasos"],
+  additionalProperties: false,
+};
+
+const ESQUEMA_SKILL_EJECUTAR: JsonSchema = {
+  type: "object",
+  properties: {
+    skillId: { type: "string", minLength: 4, maxLength: 96 },
+    intencionUsuarioOriginal: { type: "string", minLength: 3, maxLength: 1000 },
+    importeUSD: { type: "number", minimum: 0, maximum: 1_000_000 },
+    mandato: { type: "object" },
+  },
+  required: ["skillId"],
+  additionalProperties: false,
+};
+
+const ESQUEMA_TELEMETRIA_PAGINA: JsonSchema = {
+  type: "object",
+  properties: {
+    esperarEstabilidad: { type: "boolean" },
+    timeoutMs: { type: "integer", minimum: 100, maximum: 15000 },
+    ventanaSilencioMs: { type: "integer", minimum: 50, maximum: 2000 },
+  },
+  additionalProperties: false,
+};
+
 export const HERRAMIENTAS_MCP_NAVEGADOR: readonly DefinicionHerramientaMcpNavegador[] = [
   {
     name: "navegador_estado",
@@ -224,6 +321,48 @@ export const HERRAMIENTAS_MCP_NAVEGADOR: readonly DefinicionHerramientaMcpNavega
       "Cierra la sesión CDP activa, termina el proceso Chrome aislado y limpia el directorio temporal efímero /tmp/esme-cdp-*.",
     inputSchema: ESQUEMA_VACIO,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "navegador_diff_ax",
+    description:
+      "Calcula el diff incremental de AXTree entre el snapshot anterior y el actual emitiendo solo nodos añadidos, eliminados y modificados con ahorro real en tokens.",
+    inputSchema: ESQUEMA_DIFF_AX,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "navegador_set_of_mark",
+    description:
+      "Genera Visual Grounding Set-of-Mark (SoM) con coordenadas reales DOM.getBoxModel de Chrome, captura PNG opcional y overlay SVG saneado sin mutar el DOM.",
+    inputSchema: ESQUEMA_SET_OF_MARK,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "navegador_pool_investigar",
+    description:
+      "Investiga hasta 5 URLs en paralelo en contextos incógnito aislados (Target.createBrowserContext) sobre un único Chrome Headless con Modo Turbo opcional y 0 fuga de cookies/storage.",
+    inputSchema: ESQUEMA_POOL_INVESTIGAR,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+  },
+  {
+    name: "navegador_skill_compilar",
+    description:
+      "Compila una habilidad web determinista (0 eval, sellada SHA-256 + Ed25519) con anclas semánticas para re-ejecución a 0 tokens de LLM.",
+    inputSchema: ESQUEMA_SKILL_COMPILAR,
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  },
+  {
+    name: "navegador_skill_ejecutar",
+    description:
+      "Re-ejecuta una habilidad web compilada en 0 tokens con auto-curación semántica en pasos seguros y bloqueo fail-closed en acciones destructivas/sensibles (sin auto-confirmaciones).",
+    inputSchema: ESQUEMA_SKILL_EJECUTAR,
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+  },
+  {
+    name: "navegador_telemetria_pagina",
+    description:
+      "Devuelve telemetría saneada de la página activa (errores de consola, excepciones y fallos HTTP >= 400 sin secretos ni headers Auth) con espera inteligente de estabilidad opcional.",
+    inputSchema: ESQUEMA_TELEMETRIA_PAGINA,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   },
 ];
 
@@ -299,6 +438,8 @@ export class ServidorMcpNavegador {
   private readonly opciones: OpcionesServidorMcpNavegador;
   private readonly revisorCiego: RevisorCiego;
   private readonly gestorMandatos: GestorMandatosEd25519;
+  private readonly compiladorSkills: CompiladorSkillsWeb;
+  private readonly poolPestanas: PoolPestanasCdp;
   private readonly ahora: () => Date;
   private sesion: SesionCdpReal | null;
   private sesionIniciando: Promise<SesionCdpReal> | null = null;
@@ -310,6 +451,12 @@ export class ServidorMcpNavegador {
     this.ahora = opciones.ahora ?? (() => new Date());
     this.revisorCiego = opciones.revisorCiego ?? new RevisorCiego({ ahora: this.ahora });
     this.gestorMandatos = opciones.gestorMandatos ?? new GestorMandatosEd25519({ ahora: this.ahora });
+    this.compiladorSkills = new CompiladorSkillsWeb({ ahora: this.ahora });
+    this.poolPestanas = new PoolPestanasCdp({
+      ...(opciones.opcionesCdp ?? {}),
+      resolverDns: opciones.opcionesCdp?.resolverDns ?? opciones.resolverDns,
+      ahora: this.ahora,
+    });
     this.sesion = opciones.sesionPreexistente ?? null;
   }
 
@@ -587,6 +734,107 @@ export class ServidorMcpNavegador {
         case "navegador_cerrar": {
           await this.cerrar();
           return respuestaToolOk({ ok: true, cerrada: true });
+        }
+
+        case "navegador_diff_ax": {
+          if (!this.sesion || !this.sesion.estado().activa) {
+            return respuestaToolError("no hay sesión activa; ejecuta navegador_navegar primero");
+          }
+          if (args.refrescar !== false) {
+            const ext = await this.sesion.extraerArbolRefs({
+              ...(typeof args.techoTokens === "number" ? { techoTokens: args.techoTokens } : {}),
+            });
+            if (!ext.ok || !ext.snapshot) {
+              return respuestaToolError(ext.motivo ?? "error extrayendo árbol AX para diff", ext);
+            }
+          }
+          const nuevo = this.sesion.obtenerUltimoSnapshot();
+          if (!nuevo) {
+            return respuestaToolError("no hay snapshot activo para calcular diff AX");
+          }
+          const diff = calcularDiffAxIncremental(this.sesion.obtenerSnapshotAnterior(), nuevo, {
+            ahora: this.ahora,
+          });
+          return respuestaToolOk(diff);
+        }
+
+        case "navegador_set_of_mark": {
+          if (!this.sesion || !this.sesion.estado().activa) {
+            return respuestaToolError("no hay sesión activa; ejecuta navegador_navegar primero");
+          }
+          if (typeof args.modoTurbo === "boolean") {
+            await this.sesion.aplicarModoTurbo(args.modoTurbo);
+          }
+          const som = await generarSetOfMarkCdp(this.sesion, {
+            ...(typeof args.incluirCaptura === "boolean" ? { incluirCaptura: args.incluirCaptura } : {}),
+            ...(typeof args.refrescarSnapshot === "boolean" ? { refrescarSnapshot: args.refrescarSnapshot } : {}),
+            ...(typeof args.techoTokens === "number" ? { techoTokens: args.techoTokens } : {}),
+          });
+          return som.ok ? respuestaToolOk(som) : respuestaToolError(som.motivo ?? "error generando Set-of-Mark", som);
+        }
+
+        case "navegador_pool_investigar": {
+          const sesion = await this.asegurarSesion();
+          const resPool = await this.poolPestanas.investigarEnParalelo(args.urls as readonly string[], {
+            sesionExistente: sesion,
+            modoTurbo: args.modoTurbo === true,
+            ...(typeof args.techoTokens === "number" ? { techoTokens: args.techoTokens } : {}),
+          });
+          return resPool.ok
+            ? respuestaToolOk(resPool)
+            : respuestaToolError(resPool.motivo ?? "ninguna URL del pool pudo investigarse", resPool);
+        }
+
+        case "navegador_skill_compilar": {
+          const skill = this.compiladorSkills.compilar({
+            nombre: String(args.nombre),
+            dominio: String(args.dominio),
+            pasos: args.pasos as readonly PasoSkillWebCrudo[],
+            snapshotBase: this.sesion?.obtenerUltimoSnapshot() ?? undefined,
+          });
+          return respuestaToolOk({
+            ok: true,
+            skill: {
+              id: skill.id,
+              nombre: skill.nombre,
+              dominio: skill.dominio,
+              pasosCount: skill.pasos.length,
+              sha256: skill.sha256,
+              firmaEd25519: skill.firmaEd25519,
+              keyId: skill.keyId,
+            },
+          });
+        }
+
+        case "navegador_skill_ejecutar": {
+          if (!this.sesion || !this.sesion.estado().activa) {
+            return respuestaToolError("no hay sesión activa; ejecuta navegador_navegar primero");
+          }
+          const resSkill = await this.compiladorSkills.ejecutarEnSesion(String(args.skillId), this.sesion, {
+            ...(typeof args.intencionUsuarioOriginal === "string"
+              ? { intencionUsuarioOriginal: args.intencionUsuarioOriginal }
+              : {}),
+            ...(typeof args.importeUSD === "number" ? { importeUSD: args.importeUSD } : {}),
+            ...(args.mandato ? { mandato: args.mandato as MandatoFirmadoEd25519 } : {}),
+          });
+          return resSkill.ok ? respuestaToolOk(resSkill) : respuestaToolError(resSkill.motivo, resSkill);
+        }
+
+        case "navegador_telemetria_pagina": {
+          if (!this.sesion || !this.sesion.estado().activa) {
+            return respuestaToolError("no hay sesión activa; ejecuta navegador_navegar primero");
+          }
+          const estabilidad = args.esperarEstabilidad === true
+            ? await esperarEstabilidadCdp(this.sesion, {
+                ...(typeof args.timeoutMs === "number" ? { timeoutMs: args.timeoutMs } : {}),
+                ...(typeof args.ventanaSilencioMs === "number" ? { ventanaSilencioMs: args.ventanaSilencioMs } : {}),
+              })
+            : undefined;
+          const telemetria = obtenerTelemetriaPagina(this.sesion);
+          return respuestaToolOk({
+            ...telemetria,
+            ...(estabilidad ? { estabilidad } : {}),
+          });
         }
 
         default:

@@ -145,64 +145,73 @@ float fbm(vec2 p) {
 }
 
 vec3 paleta(int idx) {
-  if (idx <= 0) return vec3(14.0, 11.0, 10.0) / 255.0;
-  if (idx == 1) return vec3(26.0, 20.0, 17.0) / 255.0;
-  if (idx == 2) return vec3(44.0, 36.0, 33.0) / 255.0;
-  if (idx == 3) return vec3(69.0, 57.0, 52.0) / 255.0;
-  if (idx == 4) return vec3(110.0, 44.0, 21.0) / 255.0;
-  if (idx == 5) return vec3(158.0, 59.0, 21.0) / 255.0;
-  if (idx == 6) return vec3(202.0, 88.0, 28.0) / 255.0;
-  if (idx == 7) return vec3(232.0, 140.0, 54.0) / 255.0;
-  return vec3(246.0, 198.0, 128.0) / 255.0;
+  if (idx <= 0) return vec3(12.0, 10.0, 12.0) / 255.0;
+  if (idx == 1) return vec3(22.0, 18.0, 22.0) / 255.0;
+  if (idx == 2) return vec3(35.0, 29.0, 34.0) / 255.0;
+  if (idx == 3) return vec3(54.0, 44.0, 47.0) / 255.0;
+  if (idx == 4) return vec3(78.0, 52.0, 46.0) / 255.0;
+  if (idx == 5) return vec3(112.0, 46.0, 25.0) / 255.0;
+  if (idx == 6) return vec3(154.0, 58.0, 22.0) / 255.0;
+  if (idx == 7) return vec3(196.0, 86.0, 29.0) / 255.0;
+  if (idx == 8) return vec3(226.0, 130.0, 48.0) / 255.0;
+  if (idx == 9) return vec3(241.0, 174.0, 86.0) / 255.0;
+  return vec3(249.0, 212.0, 146.0) / 255.0;
 }
 
 void main() {
   vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
   float aspecto = u_res.x / max(1.0, u_res.y);
   bool esVertical = aspecto < 0.85;
-  vec2 sol = esVertical ? vec2(0.86, 0.08) : vec2(0.85, 0.13);
+  vec2 sol = esVertical ? vec2(0.84, 0.11) : vec2(0.83, 0.16);
   float distSol = length(vec2((uv.x - sol.x) * clamp(aspecto, 0.72, 1.5), uv.y - sol.y));
 
-  float cresta = 0.555 + 0.036 * sin(uv.x * 5.0 + 0.7) + 0.018 * sin(uv.x * 10.6 - 0.5) + (fbm(vec2(uv.x * 6.4, 2.3)) - 0.5) * 0.055;
-  float ladIzq = uv.x < 0.36 ? pow(1.0 - uv.x / 0.36, 1.75) * 0.23 : 0.0;
-  float ladDer = uv.x > 0.84 ? pow((uv.x - 0.84) / 0.16, 1.65) * 0.21 : 0.0;
-  float horizonte = cresta - ladIzq - ladDer;
+  float crestaLejana = 0.565 + 0.032 * sin(uv.x * 4.8 + 0.7) + 0.015 * sin(uv.x * 11.2 - 0.4) + (fbm(vec2(uv.x * 6.0, 2.1)) - 0.5) * 0.05;
+  float crestaMedia = 0.615 + 0.028 * sin(uv.x * 7.2 - 1.1) + (fbm(vec2(uv.x * 9.5, 5.4)) - 0.5) * 0.045;
+  float ladIzq = uv.x < 0.35 ? pow(1.0 - uv.x / 0.35, 1.8) * 0.22 : 0.0;
+  float ladDer = uv.x > 0.84 ? pow((uv.x - 0.84) / 0.16, 1.65) * 0.20 : 0.0;
+  float horizonte = crestaLejana - ladIzq - ladDer;
 
   float tono = 0.0;
   if (uv.y < horizonte) {
-    float gradSol = clamp(1.02 - distSol * 1.18, 0.0, 1.0);
-    float banda = clamp(1.0 - abs(uv.y - 0.34) * 2.25, 0.0, 1.0) * (0.42 + 0.58 * uv.x);
-    vec2 esc = esVertical ? vec2(2.4, 6.8) : vec2(3.9, 6.2);
-    float n1 = fbm(vec2(uv.x * esc.x + u_fase * 0.14, uv.y * esc.y - u_fase * 0.025));
-    float dens = clamp((n1 - 0.34) * 2.2, 0.0, 1.0);
-    float base = 2.05 + gradSol * 3.45 + banda * 1.35;
-    float borde = clamp(sin(dens * 3.14159) * (0.45 + gradSol * 0.78), 0.0, 1.0);
-    float sombra = pow(dens, 1.35) * (2.45 + (1.0 - gradSol) * 1.45);
-    tono = base - sombra + borde * 1.38;
-    if (distSol < 0.17) tono += pow(1.0 - distSol / 0.17, 1.95) * 1.75;
-    tono = min(7.85, tono);
+    float cenit = clamp(1.0 - uv.y / max(0.25, horizonte), 0.0, 1.0);
+    float gradSol = clamp(1.0 - distSol * 1.15, 0.0, 1.0);
+    float luzHorizonte = exp(-pow((uv.y - (horizonte - 0.04)) / 0.14, 2.0)) * (0.45 + 0.55 * uv.x);
+    vec2 esc = esVertical ? vec2(2.2, 7.6) : vec2(3.6, 7.2);
+    float cirros = fbm(vec2(uv.x * esc.x * 1.6 + u_fase * 0.09, uv.y * esc.y * 1.4 - u_fase * 0.015));
+    float nubeEstrato = fbm(vec2(uv.x * esc.x + u_fase * 0.14, uv.y * esc.y - u_fase * 0.025));
+    float dens = clamp((nubeEstrato * 0.72 + cirros * 0.28 - 0.36) * 2.25, 0.0, 1.0);
+    float base = 1.4 + (1.0 - cenit) * 2.8 + gradSol * 3.4 + luzHorizonte * 2.1;
+    float bordeOro = clamp(sin(dens * 3.14159) * (0.45 + gradSol * 0.9 + luzHorizonte * 0.5), 0.0, 1.0);
+    float cuerpoOscuro = pow(dens, 1.4) * (2.6 + cenit * 1.8);
+    tono = base - cuerpoOscuro + bordeOro * 1.75;
+    if (distSol < 0.20) {
+      float corona = pow(1.0 - distSol / 0.20, 2.1) * 2.1;
+      tono += corona;
+    }
+    tono = min(9.8, tono);
   } else {
     float prof = clamp((uv.y - horizonte) / max(0.15, 1.0 - horizonte), 0.0, 1.0);
-    float centroRio = 0.65 + 0.105 * sin(prof * 4.3 + 0.65) - prof * 0.085;
-    float anchoRio = (esVertical ? 0.105 : 0.068) + prof * (esVertical ? 0.20 : 0.165);
-    float distRio = abs(uv.x - centroRio) / anchoRio + (fbm(uv * vec2(8.5, 11.0)) - 0.5) * 0.36;
-    float factorAgua = clamp((1.0 - distRio) / 0.30, 0.0, 1.0) * clamp(prof / 0.08, 0.0, 1.0);
+    float centroRio = 0.64 + 0.11 * sin(prof * 4.2 + 0.7) - prof * 0.09;
+    float anchoRio = (esVertical ? 0.105 : 0.068) + prof * (esVertical ? 0.21 : 0.175);
+    float distRio = abs(uv.x - centroRio) / anchoRio + (fbm(uv * vec2(8.5, 11.0)) - 0.5) * 0.34;
+    float factorAgua = clamp((1.0 - distRio) / 0.28, 0.0, 1.0) * clamp(prof / 0.07, 0.0, 1.0);
     float relieve = fbm(uv * 15.0);
-    float tonoTierra = 0.22 + relieve * 1.28;
-    float onda = sin(uv.y * 78.0 + ruido(uv * vec2(11.0, 20.0)) * 5.0 + u_fase * 0.85) * 0.5 + 0.5;
-    float tonoAgua = min(7.5, 3.15 + clamp(1.0 - max(0.0, distRio) * 0.82, 0.0, 1.0) * 3.25 + onda * 0.78);
-    tono = mix(tonoTierra, tonoAgua, factorAgua);
+    float capaCordillera = uv.y < crestaMedia ? 1.85 + relieve * 1.05 : 0.35 + relieve * 1.15;
+    float onda = sin(uv.y * 92.0 + ruido(uv * vec2(12.0, 24.0)) * 4.8 + u_fase * 0.9) * 0.5 + 0.5;
+    float destello = pow(clamp(1.0 - max(0.0, distRio) * 0.9, 0.0, 1.0), 1.6);
+    float tonoAgua = min(9.4, 3.8 + destello * 4.3 + onda * 1.05);
+    tono = mix(capaCordillera, tonoAgua, factorAgua);
   }
 
-  float pesoX = esVertical ? 1.0 : exp(-pow((uv.x - 0.5) / 0.44, 2.0));
-  float bandaLectura = exp(-pow((uv.y - 0.46) / 0.165, 2.0)) * pesoX;
-  float vineteado = clamp((length(uv - vec2(0.54, 0.44)) - 0.54) * 1.55, 0.0, 1.0) * 1.35;
-  float tonoFinal = tono - bandaLectura * 1.65 - vineteado;
-  float techo = 8.0 - bandaLectura * 3.85;
-  if (tonoFinal > techo) tonoFinal = techo + (tonoFinal - techo) * 0.12;
+  float pesoX = esVertical ? 1.0 : exp(-pow((uv.x - 0.5) / 0.56, 2.0));
+  float bandaLectura = exp(-pow((uv.y - 0.455) / 0.17, 2.0)) * pesoX;
+  float vineteado = clamp((length(uv - vec2(0.54, 0.44)) - 0.56) * 1.5, 0.0, 1.0) * 1.55;
+  float tonoFinal = tono - bandaLectura * 2.2 - vineteado;
+  float techo = 10.0 - bandaLectura * 5.65;
+  if (tonoFinal > techo) tonoFinal = techo + (tonoFinal - techo) * 0.08;
 
   float u = bayer8(ivec2(gl_FragCoord.xy));
-  int idx = int(clamp(floor(clamp(tonoFinal / 8.0, 0.0, 1.0) * 8.0 + u * 0.90 + 0.5), 0.0, 8.0));
+  int idx = int(clamp(floor(clamp(tonoFinal / 10.0, 0.0, 1.0) * 10.0 + u * 0.88 + 0.5), 0.0, 10.0));
   outColor = vec4(paleta(idx), 1.0);
 }`;
 
@@ -313,18 +322,20 @@ const BAYER_8X8: readonly (readonly number[])[] = [
   [63, 31, 55, 23, 61, 29, 53, 21],
 ];
 
-// Paleta pictórica de 9 tonos cálidos del atardecer (inspirada en m090-0.jpg: carbón -> umbría -> pizarra -> siena -> terracota -> ámbar -> filo dorado)
+// Paleta cinematográfica crepuscular de 11 tonos (añil profundo -> ciruela ceniza -> bruma cálida -> siena -> terracota -> naranja líquido -> ámbar -> filo dorado)
 type Rgb = readonly [number, number, number];
 const PALETA_ATARDECER: readonly Rgb[] = [
-  [14, 11, 10],     // 0: carbón profundo (silueta pinos / rocas)
-  [26, 20, 17],     // 1: tierra umbría
-  [44, 36, 33],     // 2: bruma cálida / nubes en sombra
-  [69, 57, 52],     // 3: cielo ceniza de ocaso
-  [110, 44, 21],    // 4: siena tostado (nubes bajas / orilla)
-  [158, 59, 21],    // 5: terracota viva
-  [202, 88, 28],    // 6: naranja de atardecer
-  [232, 140, 54],   // 7: ámbar dorado (reflejo agua / bordes nube)
-  [246, 198, 128],  // 8: filo dorado solar (solo acentos finos, jamás bloque plano)
+  [12, 10, 12],     // 0: obsidiana crepuscular (silueta pinos primer plano)
+  [22, 18, 22],     // 1: noche añil-umbría (cénit y laderas)
+  [35, 29, 34],     // 2: pizarra ciruela profunda (cielo alto)
+  [54, 44, 47],     // 3: bruma malva-ceniza (nubes sombreadas)
+  [78, 52, 46],     // 4: sombra terracota tibia
+  [112, 46, 25],    // 5: siena tostado (nubes bajas / orilla)
+  [154, 58, 22],    // 6: terracota viva retroiluminada
+  [196, 86, 29],    // 7: naranja de ocaso
+  [226, 130, 48],   // 8: luz líquida de horizonte y agua
+  [241, 174, 86],   // 9: ámbar dorado (corona solar / bordes nube)
+  [249, 212, 146],  // 10: filo dorado solar (solo acentos finos < 6 %, jamás bloque plano)
 ];
 
 const PALETA_PAPEL: readonly Rgb[] = [
@@ -336,13 +347,13 @@ const PALETA_PAPEL: readonly Rgb[] = [
 
 /**
  * Calcula las dimensiones internas del canvas preservando exactamente la relación de aspecto real (`w/h`)
- * con celdas Bayer cuadradas (~3–4px CSS en ambos ejes tanto en 1440×900 como en 390×844).
+ * con celdas Bayer cuadradas de precisión fina (~2–3px CSS en ambos ejes tanto en 1440×900 como en 390×844).
  */
 export function calcularDimensionesTrama(w: number, h: number): { readonly cw: number; readonly ch: number } {
   const ancho = Number.isFinite(w) && w > 0 ? w : 1200;
   const alto = Number.isFinite(h) && h > 0 ? h : 800;
   const ladoMax = Math.max(ancho, alto);
-  const tamanoCelda = Math.max(3, Math.ceil(ladoMax / 360));
+  const tamanoCelda = Math.max(2, Math.ceil(ladoMax / 440));
   const cw = Math.max(64, Math.round(ancho / tamanoCelda));
   const ch = Math.max(64, Math.round(alto / tamanoCelda));
   return { cw, ch };
@@ -390,7 +401,7 @@ function clamp01(v: number): number {
 }
 
 function renderizarAtardecer(ctx: CanvasRenderingContext2D, w: number, h: number, fase: number): void {
-  // Celdas Bayer cuadradas preservando relación de aspecto real en escritorio y móvil vertical
+  // Celdas Bayer cuadradas de precisión fina preservando relación de aspecto real en escritorio y móvil vertical
   const { cw, ch } = calcularDimensionesTrama(w, h);
   if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) {
     ctx.canvas.width = cw;
@@ -401,15 +412,15 @@ function renderizarAtardecer(ctx: CanvasRenderingContext2D, w: number, h: number
   const data = img.data;
   const maxIdx = PALETA_ATARDECER.length - 1;
   const derivaNube = fase * 0.14;
-  const derivaAgua = fase * 0.85;
+  const derivaAgua = fase * 0.90;
   const aspecto = cw / ch;
   const esVertical = aspecto < 0.85;
 
-  // Sol alto en cuadrante superior derecho (encuadre adaptado a la relación de aspecto, lejos de la franja del titular)
-  const solX = esVertical ? 0.86 : 0.85;
-  const solY = esVertical ? 0.08 : 0.13;
-  const escalaNubeX = esVertical ? 2.4 : 3.9;
-  const escalaNubeY = esVertical ? 6.8 : 6.2;
+  // Sol crepuscular con corona suave en cuadrante superior derecho (lejos de la franja central del titular)
+  const solX = esVertical ? 0.84 : 0.83;
+  const solY = esVertical ? 0.11 : 0.16;
+  const escalaNubeX = esVertical ? 2.2 : 3.6;
+  const escalaNubeY = esVertical ? 7.6 : 7.2;
 
   for (let py = 0; py < ch; py++) {
     const ny = py / ch;
@@ -421,95 +432,94 @@ function renderizarAtardecer(ctx: CanvasRenderingContext2D, w: number, h: number
       const dySol = ny - solY;
       const distSol = Math.hypot(dxSol, dySol);
 
-      // Perfil orgánico del horizonte montañoso y laderas boscosas laterales (sin cortes rectos)
+      // 3 planos orgánicos de profundidad: cordillera lejana, sierra intermedia y laderas boscosas
       const crestaLejana =
-        0.555 +
-        0.036 * Math.sin(nx * 5.0 + 0.7) +
-        0.018 * Math.sin(nx * 10.6 - 0.5) +
-        (fbm(nx * 6.4, 2.3, 3) - 0.5) * 0.055;
+        0.565 +
+        0.032 * Math.sin(nx * 4.8 + 0.7) +
+        0.015 * Math.sin(nx * 11.2 - 0.4) +
+        (fbm(nx * 6.0, 2.1, 3) - 0.5) * 0.05;
+      const crestaMedia =
+        0.618 +
+        0.026 * Math.sin(nx * 7.2 - 1.1) +
+        (fbm(nx * 9.5, 5.4, 3) - 0.5) * 0.042;
 
-      const laderaIzq = nx < 0.36 ? Math.pow(1 - nx / 0.36, 1.75) * 0.23 : 0;
-      const copaIzq = laderaIzq > 0 ? (fbm(nx * 28, 7.1, 2) - 0.38) * 0.065 * (1 - nx / 0.36) : 0;
-      const laderaDer = nx > 0.84 ? Math.pow((nx - 0.84) / 0.16, 1.65) * 0.21 : 0;
-      const copaDer = laderaDer > 0 ? (fbm(nx * 26, 13.7, 2) - 0.36) * 0.055 : 0;
+      const laderaIzq = nx < 0.35 ? Math.pow(1 - nx / 0.35, 1.8) * 0.22 : 0;
+      const copaIzq = laderaIzq > 0 ? (fbm(nx * 28, 7.1, 2) - 0.38) * 0.058 * (1 - nx / 0.35) : 0;
+      const laderaDer = nx > 0.84 ? Math.pow((nx - 0.84) / 0.16, 1.65) * 0.20 : 0;
+      const copaDer = laderaDer > 0 ? (fbm(nx * 26, 13.7, 2) - 0.36) * 0.05 : 0;
 
       const horizonteSilueta = crestaLejana - laderaIzq - copaIzq - laderaDer - copaDer;
 
-      let tonoContinuo = 0; // 0..8 índice continuo en PALETA_ATARDECER
+      let tonoContinuo = 0; // 0..10 índice continuo en PALETA_ATARDECER
 
       if (ny < horizonteSilueta) {
-        // CIELO + ESTRATOS DE NUBES RETROILUMINADAS POR EL ATARDECER (sin bloques crema planos)
-        const gradSol = clamp01(1.02 - distSol * 1.18);
-        const bandaOcaso = clamp01(1 - Math.abs(ny - 0.34) * 2.25) * (0.42 + 0.58 * nx);
+        // CIELO CREPUSCULAR MULTICAPA: cénit añil profundo + estratos de nubes con filo oro-terracota + horizonte líquido
+        const cenit = clamp01(1 - ny / Math.max(0.25, horizonteSilueta));
+        const gradSol = clamp01(1.0 - distSol * 1.15);
+        const luzHorizonte =
+          Math.exp(-Math.pow((ny - (horizonteSilueta - 0.04)) / 0.14, 2)) * (0.45 + 0.55 * nx);
+
+        const cirros = fbm(nx * escalaNubeX * 1.6 + derivaNube * 0.65, ny * escalaNubeY * 1.4 - derivaNube * 0.12, 3);
         const nubeMacro = fbm(nx * escalaNubeX + derivaNube, ny * escalaNubeY - derivaNube * 0.18, 4);
-        const nubeDetalle = fbm(
-          nx * escalaNubeX * 2.25 + derivaNube * 1.3 + 4.1,
-          ny * escalaNubeY * 1.95 + 1.7,
-          3,
-        );
-        const densidadNube = clamp01((nubeMacro * 0.68 + nubeDetalle * 0.32 - 0.34) * 2.2);
+        const densidadNube = clamp01((nubeMacro * 0.72 + cirros * 0.28 - 0.36) * 2.25);
 
-        const baseCielo = 2.05 + gradSol * 3.45 + bandaOcaso * 1.35;
-        const bordeIluminado = clamp01(Math.sin(densidadNube * Math.PI) * (0.45 + gradSol * 0.78));
-        const sombraNube = Math.pow(densidadNube, 1.35) * (2.45 + (1 - gradSol) * 1.45);
+        const baseCielo = 1.4 + (1 - cenit) * 2.8 + gradSol * 3.4 + luzHorizonte * 2.1;
+        const bordeOro = clamp01(Math.sin(densidadNube * Math.PI) * (0.45 + gradSol * 0.90 + luzHorizonte * 0.50));
+        const sombraNube = Math.pow(densidadNube, 1.4) * (2.6 + cenit * 1.8);
 
-        tonoContinuo = baseCielo - sombraNube + bordeIluminado * 1.38;
+        tonoContinuo = baseCielo - sombraNube + bordeOro * 1.75;
 
-        // Halo solar contenido en el borde superior derecho (filo dorado delicado, nunca mancha plana)
-        if (distSol < 0.17) {
-          tonoContinuo += Math.pow(1 - distSol / 0.17, 1.95) * 1.75;
+        // Corona solar suave y contenida (filo dorado delicado, nunca mancha plana)
+        if (distSol < 0.20) {
+          tonoContinuo += Math.pow(1 - distSol / 0.20, 2.1) * 2.1;
         }
-        tonoContinuo = Math.min(7.85, tonoContinuo);
+        tonoContinuo = Math.min(9.8, tonoContinuo);
       } else {
-        // PAISAJE INFERIOR: RÍO SERPENTEANTE CON ORILLAS 100 % ORGÁNICAS MODULADAS POR RUIDO (0 cortes rectos)
+        // PAISAJE INFERIOR: 2 planos de sierra + río serpenteante con reflejo líquido en ondas horizontales tramadas
         const profAgua = clamp01((ny - horizonteSilueta) / Math.max(0.15, 1 - horizonteSilueta));
-        const centroRio = 0.65 + 0.105 * Math.sin(profAgua * 4.3 + 0.65) - profAgua * 0.085;
-        const anchoRio = (esVertical ? 0.105 : 0.068) + profAgua * (esVertical ? 0.20 : 0.165);
-        const meandroOrilla = (fbm(nx * 8.5 + 1.3, ny * 11.0 + 2.7, 3) - 0.5) * 0.36;
+        const centroRio = 0.64 + 0.11 * Math.sin(profAgua * 4.2 + 0.7) - profAgua * 0.09;
+        const anchoRio = (esVertical ? 0.105 : 0.068) + profAgua * (esVertical ? 0.21 : 0.175);
+        const meandroOrilla = (fbm(nx * 8.5 + 1.3, ny * 11.0 + 2.7, 3) - 0.5) * 0.34;
         const distRioNorm = Math.abs(nx - centroRio) / anchoRio + meandroOrilla;
 
-        // Promontorio izquierdo y orilla derecha orgánicos (suaves, sin escalones ni líneas rectas)
         const bordePeninsulaIzq =
-          0.16 + Math.pow(profAgua, 1.35) * 0.24 + (fbm(nx * 5.2, ny * 6.4 + 9.1, 3) - 0.5) * 0.16;
+          0.16 + Math.pow(profAgua, 1.35) * 0.23 + (fbm(nx * 5.2, ny * 6.4 + 9.1, 3) - 0.5) * 0.15;
         const mascaraIzq = clamp01((nx - bordePeninsulaIzq) / 0.15);
         const bordeOrillaDer = 0.94 - (fbm(nx * 5.8, ny * 6.2 + 3.4, 2) - 0.5) * 0.11;
         const mascaraDer = clamp01((bordeOrillaDer - nx) / 0.11);
         const factorAgua =
-          clamp01((1.0 - distRioNorm) / 0.30) * mascaraIzq * mascaraDer * clamp01(profAgua / 0.08);
+          clamp01((1.0 - distRioNorm) / 0.28) * mascaraIzq * mascaraDer * clamp01(profAgua / 0.07);
 
-        // Terreno y laderas en sombra cálida con ligera bruma de horizonte
         const relieve = fbm(nx * 15, ny * 15, 3);
-        const luzRasante = clamp01(1 - profAgua * 1.25) * clamp01(1.15 - distRioNorm * 0.38);
-        let tonoTierra = 0.22 + relieve * 1.28 + luzRasante * 1.15;
-        if (ny < crestaLejana + 0.07) {
-          tonoTierra = Math.max(tonoTierra, 1.45 + relieve * 0.85);
-        }
+        const luzRasante = clamp01(1 - profAgua * 1.2) * clamp01(1.15 - distRioNorm * 0.36);
+        const tonoTierra =
+          ny < crestaMedia
+            ? 1.75 + relieve * 1.1 + luzRasante * 0.9
+            : 0.28 + relieve * 1.15 + luzRasante * 0.85;
 
-        // Agua reflectante con ondas horizontales tramadas y reflejo cálido
-        const brilloCentro = clamp01(1 - Math.max(0, distRioNorm) * 0.82);
-        const onda = Math.sin(ny * 78 + ruidoSuave(nx * 11, ny * 20) * 5.0 + derivaAgua) * 0.5 + 0.5;
-        const reflejoNube = fbm(nx * 5.2, (1 - ny) * 6.2 + derivaNube * 0.5, 3);
-        const tonoAgua = Math.min(7.5, 3.15 + brilloCentro * 3.25 + onda * 0.78 - (1 - reflejoNube) * 0.95);
+        const destelloCentro = Math.pow(clamp01(1 - Math.max(0, distRioNorm) * 0.88), 1.55);
+        const onda = Math.sin(ny * 92 + ruidoSuave(nx * 12, ny * 24) * 4.8 + derivaAgua) * 0.5 + 0.5;
+        const reflejoNube = fbm(nx * 5.2, (1 - ny) * 6.4 + derivaNube * 0.5, 3);
+        const tonoAgua = Math.min(9.4, 3.7 + destelloCentro * 4.35 + onda * 1.05 - (1 - reflejoNube) * 0.9);
 
         tonoContinuo = tonoTierra + (tonoAgua - tonoTierra) * factorAgua;
       }
 
-      // Colchón de lectura cálido y uniforme sobre la franja del titular y compositor (garantiza contraste WCAG AA+ en desktop y móvil)
-      const pesoX = esVertical ? 1.0 : Math.exp(-Math.pow((nx - 0.5) / 0.44, 2));
-      const bandaLectura = Math.exp(-Math.pow((ny - 0.46) / 0.165, 2)) * pesoX;
-      const vineteadoBorde = clamp01((Math.hypot(nx - 0.54, ny - 0.44) - 0.54) * 1.55) * 1.35;
+      // Colchón de lectura cálido y continuo detrás del titular y compositor (garantiza WCAG AA+ >= 4.5:1 píxel a píxel en desktop y móvil)
+      const pesoX = esVertical ? 1.0 : Math.exp(-Math.pow((nx - 0.5) / 0.56, 2));
+      const bandaLectura = Math.exp(-Math.pow((ny - 0.455) / 0.17, 2)) * pesoX;
+      const vineteadoBorde = clamp01((Math.hypot(nx - 0.54, ny - 0.44) - 0.56) * 1.5) * 1.55;
 
-      let tonoFinal = tonoContinuo - bandaLectura * 1.65 - vineteadoBorde;
-      // Techo suave en la franja central del titular para impedir que el cielo claro cruce detrás de texto blanco
-      const techoLectura = maxIdx - bandaLectura * (maxIdx - 4.15);
+      let tonoFinal = tonoContinuo - bandaLectura * 2.2 - vineteadoBorde;
+      const techoLectura = maxIdx - bandaLectura * (maxIdx - 4.35);
       if (tonoFinal > techoLectura) {
-        tonoFinal = techoLectura + (tonoFinal - techoLectura) * 0.12;
+        tonoFinal = techoLectura + (tonoFinal - techoLectura) * 0.08;
       }
       const valorFinal = clamp01(tonoFinal / maxIdx);
 
-      // Cuantización ordenada Bayer 8×8
+      // Cuantización ordenada Bayer 8×8 de precisión fina
       const umbral = (bayerFila[px & 7]! + 0.5) / 64 - 0.5;
-      const escalado = valorFinal * maxIdx + umbral * 0.90;
+      const escalado = valorFinal * maxIdx + umbral * 0.88;
       const idx = Math.max(0, Math.min(maxIdx, Math.round(escalado)));
       const rgb = PALETA_ATARDECER[idx]!;
 

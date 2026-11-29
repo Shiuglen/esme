@@ -151,11 +151,11 @@ describe("Ronda 12 — Servidor MCP Propio `esme-navegador-mcp` (bin/esme-navega
       const pong = await cli.solicitar({ jsonrpc: "2.0", id: 2, method: "ping" });
       expect(pong.result).toEqual({});
 
-      // 2. `tools/list` expone las 10 herramientas exactas
+      // 2. `tools/list` expone las 16 herramientas exactas (10 base R12 + 6 SOTA R13)
       const list = await cli.solicitar({ jsonrpc: "2.0", id: 3, method: "tools/list" });
       const tools = list.result?.tools as Array<{ name: string }>;
       expect(tools.map((t) => t.name)).toEqual(HERRAMIENTAS_MCP_NAVEGADOR.map((h) => h.name));
-      expect(tools.length).toBe(10);
+      expect(tools.length).toBe(16);
 
       // 3. Rechazo explícito SEP-2577 (`-32601`) para `sampling/createMessage`
       const sep = await cli.solicitar({

@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Brain, Moon, Plus, Search, ShieldCheck } from "lucide-react";
+import { Brain, Minus, Moon, Plus, Search, ShieldCheck } from "lucide-react";
 import type React from "react";
 import { useMemo, useRef, useState } from "react";
 import type {
@@ -23,6 +23,11 @@ const ETIQUETA_NIVEL: Readonly<Record<NivelMemoriaV3, string>> = {
   context: "Contexto (context)",
 };
 
+function normalizarNivelSeguro(nivel: string): NivelMemoriaV3 {
+  if (nivel === "hold" || nivel === "constraint" || nivel === "context") return nivel;
+  return "context";
+}
+
 export function VistaMenteViva({
   pal,
   cliente,
@@ -30,6 +35,8 @@ export function VistaMenteViva({
   onActualizarGrafo,
 }: PropsVistaMenteViva): React.JSX.Element {
   const [busqueda, setBusqueda] = useState("");
+  const [dominioFiltro, setDominioFiltro] = useState<string>("todos");
+  const [zoomPct, setZoomPct] = useState(100);
   const [nodoSeleccionadoId, setNodoSeleccionadoId] = useState<string>(grafo.nodos[0]?.id ?? "");
   const [nuevoTexto, setNuevoTexto] = useState("");
   const [nuevoNivel, setNuevoNivel] = useState<NivelMemoriaV3>("constraint");
@@ -39,16 +46,28 @@ export function VistaMenteViva({
 
   const listaRef = useRef<HTMLDivElement | null>(null);
 
+  const dominiosUnicos = useMemo(() => {
+    const set = new Set<string>();
+    for (const n of grafo.nodos) set.add(n.dominio);
+    return ["todos", ...Array.from(set)];
+  }, [grafo.nodos]);
+
+  const nodosVisiblesGrafo = useMemo(() => {
+    if (dominioFiltro === "todos") return grafo.nodos;
+    return grafo.nodos.filter((n) => n.dominio === dominioFiltro);
+  }, [grafo.nodos, dominioFiltro]);
+
   const nodosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!q) return grafo.nodos;
-    return grafo.nodos.filter(
-      (n) =>
+    return nodosVisiblesGrafo.filter((n) => {
+      if (!q) return true;
+      return (
         n.texto.toLowerCase().includes(q) ||
         n.dominio.toLowerCase().includes(q) ||
-        n.nivel.toLowerCase().includes(q),
-    );
-  }, [grafo.nodos, busqueda]);
+        n.nivel.toLowerCase().includes(q)
+      );
+    });
+  }, [nodosVisiblesGrafo, busqueda]);
 
   const virtualizer = useVirtualizer({
     count: nodosFiltrados.length,
@@ -58,7 +77,7 @@ export function VistaMenteViva({
     initialRect: { width: 640, height: 320 },
   });
 
-  // Posiciones deterministas en el grafo SVG por jerarquía hold (arriba) > constraint (medio) > context (abajo)
+  // Posicionamiento espacial tipo constelación sin solapamientos (arcos suaves por capa jerárquica)
   const posiciones = useMemo(() => {
     const mapa = new Map<string, { readonly x: number; readonly y: number }>();
     const porNivel: Record<NivelMemoriaV3, NodoMenteV3[]> = {
@@ -66,33 +85,36 @@ export function VistaMenteViva({
       constraint: [],
       context: [],
     };
-    for (const n of grafo.nodos) {
-      const nivelSeguro: NivelMemoriaV3 =
-        n.nivel === "hold" || n.nivel === "constraint" || n.nivel === "context" ? n.nivel : "context";
-      porNivel[nivelSeguro].push(n);
+    for (const n of nodosVisiblesGrafo) {
+      porNivel[normalizarNivelSeguro(n.nivel)].push(n);
     }
-    const filas: readonly [NivelMemoriaV3, number][] = [
-      ["hold", 56],
-      ["constraint", 145],
-      ["context", 234],
+    const capas: readonly [NivelMemoriaV3, number, number][] = [
+      ["hold", 64, 10],
+      ["constraint", 158, -12],
+      ["context", 248, 12],
     ];
-    for (const [nivel, y] of filas) {
+    for (const [nivel, yBase, arco] of capas) {
       const lista = porNivel[nivel];
-      const paso = 640 / (lista.length + 1);
+      const margenX = 96;
+      const anchoUtil = 660 - margenX * 2;
       lista.forEach((n, idx) => {
-        mapa.set(n.id, { x: Math.round(paso * (idx + 1)), y });
+        const frac = lista.length === 1 ? 0.5 : idx / (lista.length - 1);
+        const x = Math.round(margenX + frac * anchoUtil);
+        const curvaY = Math.round(Math.sin(frac * Math.PI) * arco);
+        mapa.set(n.id, { x, y: yBase + curvaY });
       });
     }
     return mapa;
-  }, [grafo.nodos]);
+  }, [nodosVisiblesGrafo]);
 
   const nodoActivo =
-    grafo.nodos.find((n) => n.id === nodoSeleccionadoId) ?? nodosFiltrados[0] ?? grafo.nodos[0];
+    nodosVisiblesGrafo.find((n) => n.id === nodoSeleccionadoId) ?? nodosFiltrados[0] ?? grafo.nodos[0];
 
-  const colorNivel = (nivel: NivelMemoriaV3): string => {
-    if (nivel === "hold") return pal.acento;
-    if (nivel === "constraint") return pal.exito;
-    return pal.tintaSecundaria;
+  const colorNivel = (nivel: string): string => {
+    const seg = normalizarNivelSeguro(nivel);
+    if (seg === "hold") return pal.aviso; // Ámbar brillante para invariantes hold
+    if (seg === "constraint") return pal.exito; // Salvia/teal para restricciones
+    return pal.tintaSecundaria; // Pizarra serena para contexto
   };
 
   const guardarRecuerdo = async (e: React.FormEvent) => {
@@ -107,19 +129,18 @@ export function VistaMenteViva({
       }
       if (cliente.tieneToken()) {
         const grafoVivo = await cliente.obtenerGrafoMente();
-        if (grafoVivo.ok) {
-          onActualizarGrafo(grafoVivo);
-        }
+        if (grafoVivo.ok) onActualizarGrafo(grafoVivo);
       } else {
         const siguiente: GrafoMenteV3 = {
           ...grafo,
           nodos: [res.nodo, ...grafo.nodos],
           aristas: grafo.nodos[0]
-            ? [...grafo.aristas, { origen: grafo.nodos[0].id, destino: res.nodo.id, tipo: "contexto" }]
+            ? [...grafo.aristas, { origen: grafo.nodos[0].id, destino: res.nodo.id, tipo: "relaciona" }]
             : grafo.aristas,
         };
         onActualizarGrafo(siguiente);
       }
+      setDominioFiltro("todos");
       setNodoSeleccionadoId(res.nodo.id);
       setNuevoTexto("");
     } catch {
@@ -135,9 +156,7 @@ export function VistaMenteViva({
       if (res.ok) {
         if (cliente.tieneToken()) {
           const grafoVivo = await cliente.obtenerGrafoMente();
-          if (grafoVivo.ok) {
-            onActualizarGrafo(grafoVivo);
-          }
+          if (grafoVivo.ok) onActualizarGrafo(grafoVivo);
         } else {
           onActualizarGrafo({ ...grafo, ultimoSuenio: "Recién completado · Auto-Dream 4 fases" });
         }
@@ -147,16 +166,22 @@ export function VistaMenteViva({
     }
   };
 
+  const escala = zoomPct / 100;
+  const vbW = Math.round(660 / escala);
+  const vbH = Math.round(310 / escala);
+  const vbX = Math.round((660 - vbW) / 2);
+  const vbY = Math.round((310 - vbH) / 2);
+
   return (
     <div data-testid="vista-mente-viva" className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">
-      <div className="mx-auto max-w-[1040px] space-y-6">
+      <div className="mx-auto max-w-[1060px] space-y-6">
         <header className="flex flex-wrap items-end justify-between gap-4 border-b pb-4" style={{ borderColor: pal.linea }}>
           <div>
             <h1 className="esme-titular text-[24px] font-semibold" style={{ color: pal.tinta }}>
-              Mente Viva · Grafo Bi-Temporal
+              Mente Viva · Constelación Bi-Temporal
             </h1>
             <p className="mt-1 text-[13.5px]" style={{ color: pal.tintaSecundaria }}>
-              Jerarquía de precedencia <code className="font-mono">hold &gt; constraint &gt; context</code> con trazabilidad SHA-256 y consolidación Auto-Dream.
+              Jerarquía de precedencia <code className="font-mono">hold &gt; constraint &gt; context</code> con aristas Bézier direccionales, SHA-256 y Auto-Dream 4 fases.
             </p>
           </div>
           <button
@@ -168,7 +193,7 @@ export function VistaMenteViva({
             style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
           >
             <Moon className="size-4" strokeWidth={1.75} />
-            <span>{ejecutandoSuenio ? "Consolidando..." : "Ejecutar Auto-Dream (4 fases)"}</span>
+            <span>{ejecutandoSuenio ? "Consolidando 4 fases..." : "Ejecutar Auto-Dream (4 fases)"}</span>
           </button>
         </header>
 
@@ -178,13 +203,70 @@ export function VistaMenteViva({
           </p>
         )}
 
-        {/* Grafo SVG espacial interactivo + Inspector del nodo seleccionado */}
+        {/* Controles táctiles de zoom y filtro por dominio */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por dominio">
+            {dominiosUnicos.map((dom) => {
+              const act = dominioFiltro === dom;
+              return (
+                <button
+                  key={dom}
+                  type="button"
+                  data-testid={`mente-dominio-${dom}`}
+                  onClick={() => setDominioFiltro(dom)}
+                  className="rounded-md border px-2.5 py-1 text-[12px] font-medium"
+                  style={{
+                    backgroundColor: act ? pal.fondoActivo : "transparent",
+                    borderColor: act ? pal.acento : pal.lineaFuerte,
+                    color: act ? pal.tinta : pal.tintaSecundaria,
+                  }}
+                >
+                  {dom === "todos" ? `Todos (${grafo.nodos.length})` : dom}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1" role="group" aria-label="Zoom de la constelación">
+            <button
+              type="button"
+              data-testid="mente-zoom-menos"
+              aria-label="Alejar grafo"
+              onClick={() => setZoomPct((z) => Math.max(70, z - 15))}
+              className="rounded-md border p-1.5"
+              style={{ borderColor: pal.lineaFuerte, color: pal.tintaSecundaria }}
+            >
+              <Minus className="size-3.5" strokeWidth={1.8} />
+            </button>
+            <button
+              type="button"
+              data-testid="mente-zoom-reset"
+              onClick={() => setZoomPct(100)}
+              className="rounded-md border px-2 py-1 font-mono text-[11.5px] tabular-nums"
+              style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+            >
+              {zoomPct} %
+            </button>
+            <button
+              type="button"
+              data-testid="mente-zoom-mas"
+              aria-label="Acercar grafo"
+              onClick={() => setZoomPct((z) => Math.min(145, z + 15))}
+              className="rounded-md border p-1.5"
+              style={{ borderColor: pal.lineaFuerte, color: pal.tintaSecundaria }}
+            >
+              <Plus className="size-3.5" strokeWidth={1.8} />
+            </button>
+          </div>
+        </div>
+
+        {/* Constelación SVG espacial con Bézier direccionales + Inspector bi-temporal */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <section className="space-y-2 lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]" style={{ color: pal.tintaSuave }}>
               <span className="flex items-center gap-1.5">
                 <Brain className="size-3.5" strokeWidth={1.7} />
-                <span>Haz clic en cualquier nodo para inspeccionar su validez bi-temporal</span>
+                <span>Constelación espacial · haz clic en un nodo para inspeccionar su procedencia</span>
               </span>
               <span>{grafo.ultimoSuenio}</span>
             </div>
@@ -192,53 +274,77 @@ export function VistaMenteViva({
             <div className="overflow-x-auto border-y py-2" style={{ borderColor: pal.linea }}>
               <svg
                 data-testid="grafo-mente-svg"
-                viewBox="0 0 640 300"
-                className="h-[268px] w-full min-w-[440px]"
+                viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+                className="h-[280px] w-full min-w-[440px]"
                 role="img"
-                aria-label="Grafo interactivo de memoria viva hold, constraint y context"
+                aria-label="Constelación interactiva de memoria viva hold, constraint y context"
               >
-                {/* Etiquetas discretas de capas */}
-                <text x={12} y={59} fill={pal.tintaSuave} fontSize={11} fontFamily="var(--esme-font-mono)">
+                <defs>
+                  <marker id="esme-flecha-base" viewBox="0 0 10 10" refX="14" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                    <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={pal.tintaSuave} />
+                  </marker>
+                  <marker id="esme-flecha-reemplaza" viewBox="0 0 10 10" refX="14" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                    <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={pal.alerta} />
+                  </marker>
+                  <marker id="esme-flecha-relaciona" viewBox="0 0 10 10" refX="14" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                    <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={pal.exito} />
+                  </marker>
+                </defs>
+
+                {/* Bandas guía sutiles por jerarquía */}
+                <line x1={18} y1={64} x2={642} y2={64} stroke={pal.linea} strokeDasharray="2 5" />
+                <line x1={18} y1={158} x2={642} y2={158} stroke={pal.linea} strokeDasharray="2 5" />
+                <line x1={18} y1={248} x2={642} y2={248} stroke={pal.linea} strokeDasharray="2 5" />
+
+                <text x={14} y={56} fill={pal.aviso} fontSize={10.5} fontFamily="var(--esme-font-mono)">
                   hold
                 </text>
-                <text x={12} y={148} fill={pal.tintaSuave} fontSize={11} fontFamily="var(--esme-font-mono)">
+                <text x={14} y={150} fill={pal.exito} fontSize={10.5} fontFamily="var(--esme-font-mono)">
                   constraint
                 </text>
-                <text x={12} y={237} fill={pal.tintaSuave} fontSize={11} fontFamily="var(--esme-font-mono)">
+                <text x={14} y={240} fill={pal.tintaSuave} fontSize={10.5} fontFamily="var(--esme-font-mono)">
                   context
                 </text>
 
-                {/* Aristas de relación / reemplazo */}
+                {/* Aristas curvas Bézier con marcadores direccionales */}
                 {grafo.aristas.map((ar, idx) => {
                   const p1 = posiciones.get(ar.origen);
                   const p2 = posiciones.get(ar.destino);
                   if (!p1 || !p2) return null;
+                  const mx = (p1.x + p2.x) / 2 + (idx % 2 === 0 ? 22 : -22);
+                  const my = (p1.y + p2.y) / 2;
+                  const stroke =
+                    ar.tipo === "reemplaza"
+                      ? pal.alerta
+                      : ar.tipo === "relaciona"
+                        ? pal.exito
+                        : pal.lineaFuerte;
+                  const marker =
+                    ar.tipo === "reemplaza"
+                      ? "url(#esme-flecha-reemplaza)"
+                      : ar.tipo === "relaciona"
+                        ? "url(#esme-flecha-relaciona)"
+                        : "url(#esme-flecha-base)";
                   return (
-                      <line
-                        key={`${ar.origen}-${ar.destino}-${idx}`}
-                        x1={p1.x}
-                        y1={p1.y}
-                        x2={p2.x}
-                        y2={p2.y}
-                        stroke={
-                          ar.tipo === "reemplaza"
-                            ? pal.alerta
-                            : ar.tipo === "relaciona"
-                              ? pal.exito
-                              : pal.lineaFuerte
-                        }
-                        strokeWidth={ar.tipo === "sostiene" || ar.tipo === "relaciona" ? 1.6 : 1.2}
-                        strokeDasharray={ar.tipo === "reemplaza" ? "4 3" : undefined}
-                      />
+                    <path
+                      key={`${ar.origen}-${ar.destino}-${idx}`}
+                      d={`M ${p1.x} ${p1.y} Q ${mx} ${my} ${p2.x} ${p2.y}`}
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth={ar.tipo === "sostiene" || ar.tipo === "relaciona" ? 1.55 : 1.25}
+                      strokeDasharray={ar.tipo === "reemplaza" ? "4 3" : undefined}
+                      markerEnd={marker}
+                    />
                   );
                 })}
 
-                {/* Nodos clicables */}
-                {grafo.nodos.map((n) => {
+                {/* Nodos constelación con halos diferenciados por jerarquía */}
+                {nodosVisiblesGrafo.map((n) => {
                   const pos = posiciones.get(n.id);
                   if (!pos) return null;
                   const activo = nodoActivo?.id === n.id;
                   const col = colorNivel(n.nivel);
+                  const nivelSeg = normalizarNivelSeguro(n.nivel);
                   return (
                     <g
                       key={n.id}
@@ -246,20 +352,28 @@ export function VistaMenteViva({
                       onClick={() => setNodoSeleccionadoId(n.id)}
                       style={{ cursor: "pointer" }}
                     >
+                      {/* Halo sutil de jerarquía (más radiante al consolidar Auto-Dream) */}
+                      <circle
+                        cx={pos.x}
+                        cy={pos.y}
+                        r={ejecutandoSuenio ? 23 : nivelSeg === "hold" ? 20 : 17}
+                        fill={col}
+                        opacity={ejecutandoSuenio ? 0.22 : activo ? 0.18 : 0.08}
+                      />
                       {activo && (
-                        <circle cx={pos.x} cy={pos.y} r={19} fill="none" stroke={col} strokeWidth={1.5} opacity={0.55} />
+                        <circle cx={pos.x} cy={pos.y} r={19} fill="none" stroke={col} strokeWidth={1.5} opacity={0.75} />
                       )}
                       <circle
                         cx={pos.x}
                         cy={pos.y}
-                        r={12}
+                        r={11.5}
                         fill={activo ? col : pal.fondoPanel}
                         stroke={col}
                         strokeWidth={2}
                       />
                       <text
                         x={pos.x}
-                        y={pos.y + 31}
+                        y={pos.y + 32}
                         textAnchor="middle"
                         fill={activo ? pal.tinta : pal.tintaSecundaria}
                         fontSize={10.5}
@@ -279,7 +393,7 @@ export function VistaMenteViva({
               <>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[12.5px] font-semibold" style={{ color: colorNivel(nodoActivo.nivel) }}>
-                    {ETIQUETA_NIVEL[nodoActivo.nivel]}
+                    {ETIQUETA_NIVEL[normalizarNivelSeguro(nodoActivo.nivel)]}
                   </span>
                   <span className="font-mono text-[11.5px] tabular-nums" style={{ color: pal.tintaSuave }}>
                     {(nodoActivo.confianza * 100).toFixed(0)} %
@@ -370,10 +484,7 @@ export function VistaMenteViva({
             <h2 className="text-[14.5px] font-semibold" style={{ color: pal.tinta }}>
               Memoria indexada ({nodosFiltrados.length})
             </h2>
-            <div
-              className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5"
-              style={{ borderColor: pal.lineaFuerte }}
-            >
+            <div className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5" style={{ borderColor: pal.lineaFuerte }}>
               <Search className="size-3.5" strokeWidth={1.7} style={{ color: pal.tintaSuave }} />
               <input
                 type="search"
@@ -394,8 +505,11 @@ export function VistaMenteViva({
             className="h-[260px] overflow-y-auto border-t"
             style={{ borderColor: pal.linea }}
           >
-            <div style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative", width: "100%" }}>
-              {virtualizer.getVirtualItems().map((vItem) => {
+            <div style={{ height: `${Math.max(virtualizer.getTotalSize(), nodosFiltrados.length > 0 ? 78 : 0)}px`, position: "relative", width: "100%" }}>
+              {(virtualizer.getVirtualItems().length > 0
+                ? virtualizer.getVirtualItems()
+                : nodosFiltrados.slice(0, 20).map((_, index) => ({ index, size: 78, start: index * 78 }))
+              ).map((vItem) => {
                 const nodo = nodosFiltrados[vItem.index];
                 if (!nodo) return null;
                 return (

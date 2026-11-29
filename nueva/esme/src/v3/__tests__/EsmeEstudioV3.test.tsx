@@ -9,6 +9,7 @@ import {
 } from "../cliente-vivo";
 import { EsmeEstudioV3 } from "../EsmeEstudioV3";
 import { envolverHtmlSandboxSeguro } from "../vistas/VistaEstudioChat";
+import { proyectarIso } from "../vistas/VistaMhsHardware";
 import { normalizarCapturaPngSegura } from "../vistas/VistaNavegadorIA";
 
 afterEach(() => {
@@ -434,6 +435,284 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
     await waitFor(() => {
       expect(screen.getByTestId("tienda-estado")).toHaveTextContent("Canario fallido en servidor");
       expect(screen.queryByTestId("tienda-autorizar-ext-pdf")).not.toBeInTheDocument();
+    });
+  });
+
+  it("Ronda 13 — Superficie 8 (ESME MHS+ Hardware): 6 dispositivos, Envelope 4D, Simular -> Ejecutar con Ticket SHA-256, E-STOP -> Direct Law y Rearme 2 pasos", async () => {
+    render(<EsmeEstudioV3 />);
+
+    // Atajo Alt+8 abre MHS+ Hardware
+    fireEvent.keyDown(window, { key: "8", altKey: true });
+    expect(screen.getByTestId("vista-mhs-hardware")).toBeInTheDocument();
+    expect(screen.getByTestId("mhs-envelope-svg")).toBeInTheDocument();
+
+    // Están los 6 dispositivos MHS+
+    for (const id of [
+      "mhs-brazo-6dof",
+      "mhs-klipper",
+      "mhs-scpi",
+      "mhs-modbus",
+      "mhs-microscopio",
+      "mhs-faro-133",
+    ]) {
+      expect(screen.getByTestId(`mhs-disp-${id}`)).toBeInTheDocument();
+    }
+
+    // Ejecutar deshabilitado sin simulación previa
+    const btnEjecutar = screen.getByTestId("mhs-ejecutar-boton") as HTMLButtonElement;
+    expect(btnEjecutar.disabled).toBe(true);
+
+    // Simular en Gemelo Digital habilita Ejecutar con Ticket SHA-256
+    fireEvent.click(screen.getByTestId("mhs-simular-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("mhs-simulacion-resumen")).toHaveTextContent(/Seguro · margen colisión/);
+      expect(screen.getByTestId("mhs-trayectoria-svg")).toBeInTheDocument();
+      expect((screen.getByTestId("mhs-ejecutar-boton") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    fireEvent.click(screen.getByTestId("mhs-ejecutar-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("mhs-aviso")).toHaveTextContent(/ticket single-use SHA-256/);
+      // Ticket consumido -> botón vuelve a deshabilitarse
+      expect((screen.getByTestId("mhs-ejecutar-boton") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    // Activar PARADA DE EMERGENCIA E-STOP -> Direct Law + panel Rearme 2 pasos
+    fireEvent.click(screen.getByTestId("mhs-estop-boton"));
+    expect(screen.getByTestId("mhs-panel-rearme")).toBeInTheDocument();
+    expect(screen.getByTestId("pie-ley-estado")).toHaveTextContent("E-STOP · Directa");
+
+    // Rearme con 2 factores iguales debe rechazarse
+    fireEvent.change(screen.getByTestId("mhs-rearme-conf1"), { target: { value: "IGUAL" } });
+    fireEvent.change(screen.getByTestId("mhs-rearme-conf2"), { target: { value: "IGUAL" } });
+    fireEvent.click(screen.getByTestId("mhs-rearmar-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("mhs-aviso")).toHaveTextContent(/Rearme rechazado/);
+      expect(screen.getByTestId("mhs-panel-rearme")).toBeInTheDocument();
+    });
+
+    // Rearme humano con 2 factores distintos desbloquea el sistema
+    fireEvent.change(screen.getByTestId("mhs-rearme-conf1"), { target: { value: "AREA-DESPEJADA" } });
+    fireEvent.change(screen.getByTestId("mhs-rearme-conf2"), { target: { value: "LLAVE-FISICA-OK" } });
+    fireEvent.click(screen.getByTestId("mhs-rearmar-boton"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("mhs-panel-rearme")).not.toBeInTheDocument();
+      expect(screen.getByTestId("pie-ley-estado")).toHaveTextContent("Ley: Normal");
+    });
+  });
+
+  it("Ronda 13 — Navegador IA SOTA (Set-of-Mark, Diff AXTree, Skills 0-tok, Pool), Mente Viva Constelación, Chat Timeline/Arena y Aviónica Sparklines/Topología", async () => {
+    render(<EsmeEstudioV3 />);
+
+    // 1. Chat v2: selector Motores reales/Local + Timeline plegable + Arena barras comparativas
+    const btnMotor = screen.getByTestId("selector-motor-ejecucion");
+    expect(btnMotor).toHaveTextContent("Local");
+    fireEvent.click(btnMotor);
+    expect(btnMotor).toHaveTextContent("Motores reales");
+
+    fireEvent.click(screen.getByTestId("sesion-ses-navegador"));
+    fireEvent.click(screen.getByTestId("timeline-toggle-m-2"));
+    expect(screen.getByTestId("timeline-pasos-m-2")).toHaveTextContent("WebMCP");
+    expect(screen.getByTestId("timeline-pasos-m-2")).toHaveTextContent("Oráculo 10-D");
+
+    fireEvent.click(screen.getByRole("button", { name: "Arena" }));
+    fireEvent.click(screen.getByTestId("lanzar-arena"));
+    await waitFor(() => {
+      expect(screen.getByTestId("arena-barras-comparativas")).toBeInTheDocument();
+    });
+
+    // 2. Navegador IA SOTA: Set-of-Mark clicable, Diff AXTree, Skills 0-tok y Pool Paralelo
+    fireEvent.click(screen.getByTestId("rail-nav"));
+    expect(screen.getByTestId("nav-viewport-som")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("som-badge-e1"));
+    expect(screen.getByTestId("nav-aviso")).toHaveTextContent(/Ejecutado @e1/);
+
+    fireEvent.click(screen.getByTestId("nav-diff-calcular"));
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-diff-barra")).toHaveTextContent(/-96 % tokens/);
+    });
+
+    fireEvent.click(screen.getByTestId("nav-subtab-skills"));
+    fireEvent.click(screen.getByTestId("ejecutar-skill-skill-ci-github"));
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-skill-aviso")).toHaveTextContent(/0 tokens/);
+    });
+
+    fireEvent.click(screen.getByTestId("nav-pool-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-pool-panel")).toHaveTextContent(/3 contextos/);
+    });
+
+    // 3. Mente Viva Constelación: zoom + filtro dominio + aristas curvas Bézier
+    fireEvent.click(screen.getByTestId("rail-mente"));
+    const svgGrafo = screen.getByTestId("grafo-mente-svg");
+    expect(svgGrafo.querySelectorAll("path").length).toBeGreaterThanOrEqual(4);
+    fireEvent.click(screen.getByTestId("mente-zoom-mas"));
+    expect(screen.getByTestId("mente-zoom-reset")).toHaveTextContent("115 %");
+    fireEvent.click(screen.getByTestId("mente-dominio-seguridad"));
+    expect(screen.getByTestId("mente-lista-virtual")).toHaveTextContent(/Ed25519/);
+
+    // 4. Aviónica v2: Sparklines por casa + Topología Faro 133 + botón SSH copiable
+    fireEvent.click(screen.getByTestId("rail-avionica"));
+    expect(screen.getByTestId("avionica-sparklines")).toBeInTheDocument();
+    expect(screen.getByTestId("sparkline-anthropic")).toBeInTheDocument();
+    expect(screen.getByTestId("sparkline-google")).toBeInTheDocument();
+    expect(screen.getByTestId("avionica-topologia")).toHaveTextContent("10.0.0.20");
+    fireEvent.click(screen.getByTestId("copiar-ssh-faro"));
+    await waitFor(() => {
+      expect(screen.getByTestId("copiar-ssh-faro")).toHaveTextContent("ssh-copy-id ops@10.0.0.20");
+    });
+  });
+
+  it("Ronda 13 — cliente-vivo.ts v2 fail-closed: HTTP 403/400 en MHS+ y Navegador SOTA nunca cae a demo ok:true", async () => {
+    const fetchRechazo = vi.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ ok: false, error: "Bloqueado por Envelope 4D / anti-SSRF" }),
+    }));
+    const cliente = crearClienteVivo({
+      tokenInicial: "tok-vivo-r13",
+      fetchImpl: fetchRechazo as unknown as typeof fetch,
+    });
+
+    const sim = await cliente.simularMhs({ dispositivoId: "mhs-brazo-6dof", comando: "mover", parametros: { x: 999 } });
+    expect(sim.ok).toBe(false);
+    expect(sim.seguro).toBe(false);
+
+    const exec = await cliente.ejecutarMhs({ dispositivoId: "mhs-brazo-6dof", simulacionId: "sim-falsa" });
+    expect(exec.ok).toBe(false);
+    expect(exec.ejecutado).toBe(false);
+
+    const som = await cliente.navegarSom({ url: "http://169.254.169.254" });
+    expect(som.ok).toBe(false);
+    expect(som.cajas).toEqual([]);
+
+    const pool = await cliente.ejecutarPoolNavegador({ urls: ["http://169.254.169.254"] });
+    expect(pool.ok).toBe(false);
+    expect(pool.resultados).toEqual([]);
+  });
+
+  it("Regresión #288 (Visual + E-STOP interlock + SSE mhs + proyectarIso negativo + Navegador live)", async () => {
+    // #288-4a: proyectarIso respeta limitesMm.min negativos (brazo 6-DOF [-400..400]) sin colapsar zona de exclusión
+    const pMin = proyectarIso([0, -400, 0], [-400, -400, 0], [400, 400, 500]);
+    const pZona = proyectarIso([0, -180, 0], [-400, -400, 0], [400, 400, 500]);
+    expect(pMin.x).not.toBe(pZona.x);
+    expect(pMin.y).not.toBe(pZona.y);
+
+    // #288-3 y #288-4b: SSE "mhs" enclava Direct Law y bloquea Normal/Alternate Law en Aviónica;
+    // Navegador live hidrata skills reales, no hardcodea @e5 no-destructiva, limpia captura vieja y filtra sensibles al compilar
+    let emitirSse: ((ev: EventoSseV3) => void) | null = null;
+    const base = crearClienteVivo({ tokenInicial: null });
+    const accionSpy = vi.fn(async () => ({ ok: true, mensaje: "Click vivo en @e5 no destructiva" }));
+    const compilarSpy = vi.fn(async (req: { nombre: string; dominio: string; pasos: readonly string[] }) => ({
+      ok: true,
+      skill: {
+        id: "sk-live-1",
+        nombre: req.nombre,
+        dominio: req.dominio,
+        pasosCount: req.pasos.length,
+        sha256: "abcdef1234567890",
+        ejecucionesCeroTokens: 0,
+        autocuraciones: 0,
+      },
+    }));
+    const estopSpy = vi.fn(async () => ({
+      ok: false,
+      estopActivo: true,
+      motivo: "test",
+      error: "Fallo enlace serie",
+    }));
+
+    const clienteMock: ClienteVivoV3 = {
+      ...base,
+      tieneToken: () => true,
+      obtenerModo: () => "vivo",
+      conectarStream: (cb) => {
+        emitirSse = cb;
+        return () => undefined;
+      },
+      activarEstopMhs: estopSpy,
+      listarSkillsNavegador: async () => ({
+        ok: true,
+        skills: [
+          {
+            id: "sk-backend-real",
+            nombre: "Skill real hidratada desde backend",
+            dominio: "real.ejemplo.com",
+            pasosCount: 2,
+            sha256: "9988776655443322",
+            ejecucionesCeroTokens: 5,
+            autocuraciones: 0,
+          },
+        ],
+      }),
+      navegarSom: async () => ({
+        ok: true,
+        url: "https://portal.ejemplo.com:8443/panel",
+        titulo: "Panel vivo",
+        anchoViewport: 1280,
+        altoViewport: 720,
+        ocultosBloqueados: 0,
+        compresionPct: 95,
+        capturaBase64: undefined,
+        cajas: [
+          { ref: "@e1", rol: "textbox", nombre: "Campo seguro", x: 50, y: 50, width: 200, height: 32 },
+          { ref: "@e2", rol: "textbox", nombre: "Clave", x: 50, y: 100, width: 200, height: 32, sensible: true },
+          { ref: "@e5", rol: "button", nombre: "Ver informe", x: 50, y: 150, width: 200, height: 32, destructiva: false },
+        ],
+      }),
+      ejecutarAccionNavegador: accionSpy,
+      compilarSkillNavegador: compilarSpy,
+    };
+
+    render(<EsmeEstudioV3 superficieInicial="navegador" cliente={clienteMock} />);
+
+    // #288-2: sin texto placeholder dentro del viewport SoM (solo badges y svg rejilla)
+    const viewportSom = screen.getByTestId("nav-viewport-som");
+    expect(viewportSom.textContent).not.toContain("Overlay geométrico calibrado");
+
+    // #288-4: hidratación real de skills, @e5 no destructiva ejecuta en vivo y compilar usa hostname sin puerto + sin sensible
+    fireEvent.click(screen.getByTestId("nav-som-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("ref-e5")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("ref-e5"));
+    await waitFor(() => {
+      expect(accionSpy).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByTestId("nav-subtab-skills"));
+    await waitFor(() => {
+      expect(screen.getByText("Skill real hidratada desde backend")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("nav-compilar-skill"));
+    await waitFor(() => {
+      expect(compilarSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dominio: "portal.ejemplo.com",
+          pasos: ["click:@e1", "click:@e5"],
+        }),
+      );
+    });
+
+    // #288-3: SSE "mhs" con estopActivo: true bloquea Normal/Alternate Law en Aviónica y muestra alerta assertive
+    emitirSse!({ tipo: "mhs", datos: { estopActivo: true, motivoEstop: "E-STOP remoto SSE" } });
+    fireEvent.click(screen.getByTestId("rail-avionica"));
+    await waitFor(() => {
+      expect(screen.getByTestId("avionica-alerta-estop")).toHaveAttribute("aria-live", "assertive");
+      expect((screen.getByTestId("avionica-ley-normal") as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByTestId("avionica-ley-alterna") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    // #288-1: Topología SVG tiene clipPaths y cajas amplias
+    const topo = screen.getByTestId("avionica-topologia");
+    expect(topo.querySelectorAll("clipPath").length).toBe(3);
+
+    // #288-3: aviso al operador cuando activarEstopMhs devuelve error de servidor
+    fireEvent.click(screen.getByTestId("rail-mhs"));
+    fireEvent.click(screen.getByTestId("mhs-estop-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("mhs-aviso")).toHaveTextContent(/Fallo enlace serie/);
     });
   });
 });

@@ -97,6 +97,80 @@ export const MAX_BYTES_CAPTURA_TECHO = 4 * 1024 * 1024; // 4 MiB
 export const MAX_NODOS_AX_INSPECCIONAR = 300;
 export const DOMINIO_PRUEBA_LOOPBACK_INTERNO = "loopback-prueba.esme.test";
 
+/**
+ * Patrones de bloqueo de Modo Turbo (trackers, anuncios, webfonts y media pesada).
+ * SIEMPRE se concatenan sobre las reglas anti-SSRF (jamás las reemplazan ni debilitan).
+ */
+export const MODO_TURBO_BLOQUEOS: readonly string[] = Object.freeze([
+  "*://*.google-analytics.com/*",
+  "*://*.googletagmanager.com/*",
+  "*://*.doubleclick.net/*",
+  "*://*.googlesyndication.com/*",
+  "*://*.adservice.google.com/*",
+  "*://*.facebook.net/*",
+  "*://connect.facebook.net/*",
+  "*://*.hotjar.com/*",
+  "*://*.mixpanel.com/*",
+  "*://*.segment.io/*",
+  "*://*.amplitude.com/*",
+  "*://*.clarity.ms/*",
+  "*://*.sentry.io/*",
+  "*://*.ads-twitter.com/*",
+  "*://fonts.googleapis.com/*",
+  "*://fonts.gstatic.com/*",
+  "*.woff",
+  "*.woff2",
+  "*.ttf",
+  "*.otf",
+  "*.eot",
+  "*.mp4",
+  "*.webm",
+  "*.avi",
+  "*.mov",
+  "*.mkv",
+  "*.mp3",
+  "*.wav",
+  "*.flac",
+  "*.ogg",
+]);
+
+/** Construye la lista completa de URLs bloqueadas por `Network.setBlockedURLs` (anti-SSRF inviolable + Modo Turbo opcional). */
+export function construirPatronesBloqueoRedCdp(
+  permitirLoopbackPruebas = false,
+  modoTurbo = false,
+): readonly string[] {
+  const rangos172 = Array.from({ length: 16 }, (_, k) => `*://172.${16 + k}.*/*`);
+  const rangosCgnat = Array.from({ length: 64 }, (_, k) => `*://100.${64 + k}.*/*`);
+  return [
+    "*://169.254.*/*",
+    "*://169.254.*:*/*",
+    "*://metadata.google.internal/*",
+    "*://metadata.google.internal:*/*",
+    "*://0.0.0.0/*",
+    "*://0.0.0.0:*/*",
+    "*://10.*/*",
+    "*://192.168.*/*",
+    ...rangos172,
+    ...rangosCgnat,
+    "*://[::ffff:*]/*",
+    "*://[fc*/*",
+    "*://[fd*/*",
+    "*://[fe80:*/*",
+    "file://*",
+    ...(permitirLoopbackPruebas
+      ? []
+      : [
+          "*://127.*/*",
+          "*://127.*:*/*",
+          "*://localhost/*",
+          "*://localhost:*/*",
+          "*://[::1]/*",
+          "*://[::1]:*/*",
+        ]),
+    ...(modoTurbo ? MODO_TURBO_BLOQUEOS : []),
+  ];
+}
+
 const RE_CONTROL_Y_ZERO_WIDTH = /[\x00-\x1f\x7f\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/;
 const RE_ESQUEMA_NAVEGACION_PROHIBIDO = /^(?:file|javascript|vbscript|data|chrome|chrome-extension|about|blob|ftp|ws|wss):/i;
 
@@ -179,7 +253,39 @@ export interface OpcionesSesionCdpReal {
   readonly usarDnsSistema?: boolean;
   readonly verificarDirectLaw?: () => boolean;
   readonly timeoutComandoMs?: number;
+  /** Activa el bloqueo Modo Turbo (trackers, anuncios, webfonts y media pesada) sin debilitar anti-SSRF. */
+  readonly modoTurbo?: boolean;
   readonly ahora?: () => Date;
+}
+
+export interface CajaDomRefCdp {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface EventoConsolaTelemetriaCdp {
+  readonly nivel: "error" | "warning" | "log";
+  readonly texto: string;
+  readonly en: string;
+}
+
+export interface EventoFalloHttpTelemetriaCdp {
+  readonly urlSinQuery: string;
+  readonly estadoHttp: number;
+  readonly tipoRecurso?: string;
+  readonly en: string;
+}
+
+export interface TelemetriaPaginaCdp {
+  readonly ok: true;
+  readonly url: string;
+  readonly erroresConsola: readonly EventoConsolaTelemetriaCdp[];
+  readonly excepcionesPagina: readonly string[];
+  readonly fallosHttp: readonly EventoFalloHttpTelemetriaCdp[];
+  readonly solicitudesEnVuelo: number;
+  readonly totalPeticionesRed: number;
 }
 
 export interface CompresionHtmlReal {
@@ -508,7 +614,7 @@ export class ClienteCdpWebSocket {
   private nextId = 1;
   private cerrado = false;
   private readonly pendientes = new Map<number, PendienteCdp>();
-  private readonly oyentes = new Map<string, Set<(params: Record<string, unknown>) => void>>();
+  private readonly oyentes = new Map<string, Set<(params: Record<string, unknown>, sessionId?: string) => void>>();
 
   private constructor(wsUrl: string, ws: WebSocket, timeoutDefectoMs: number) {
     this.wsUrl = wsUrl;
@@ -545,9 +651,10 @@ export class ClienteCdpWebSocket {
         const set = this.oyentes.get(obj.method);
         if (set) {
           const params = (obj.params && typeof obj.params === "object" ? obj.params : {}) as Record<string, unknown>;
+          const sid = typeof obj.sessionId === "string" ? obj.sessionId : undefined;
           for (const fn of [...set]) {
             try {
-              fn(params);
+              fn(params, sid);
             } catch {
               // Aislar oyentes de eventos CDP
             }
@@ -601,7 +708,7 @@ export class ClienteCdpWebSocket {
     return new ClienteCdpWebSocket(val.normalizado, ws, timeout);
   }
 
-  on(metodo: string, fn: (params: Record<string, unknown>) => void): () => void {
+  on(metodo: string, fn: (params: Record<string, unknown>, sessionId?: string) => void): () => void {
     let set = this.oyentes.get(metodo);
     if (!set) {
       set = new Set();
@@ -613,13 +720,20 @@ export class ClienteCdpWebSocket {
     };
   }
 
-  esperarEvento(metodo: string, timeoutMs = 8000): Promise<Record<string, unknown>> {
+  onSession(sessionId: string, metodo: string, fn: (params: Record<string, unknown>) => void): () => void {
+    return this.on(metodo, (params, sid) => {
+      if (sid === sessionId) fn(params);
+    });
+  }
+
+  esperarEvento(metodo: string, timeoutMs = 8000, sessionId?: string): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         off();
         reject(new Error(`timeout esperando evento CDP ${metodo}`));
       }, timeoutMs);
-      const off = this.on(metodo, (params) => {
+      const off = this.on(metodo, (params, sid) => {
+        if (sessionId !== undefined && sid !== sessionId) return;
         clearTimeout(timer);
         off();
         resolve(params);
@@ -631,6 +745,7 @@ export class ClienteCdpWebSocket {
     metodo: string,
     params: Readonly<Record<string, unknown>> = {},
     timeoutMs?: number,
+    sessionId?: string,
   ): Promise<Record<string, unknown>> {
     if (this.cerrado) {
       throw new Error("cliente CDP ya cerrado");
@@ -650,7 +765,7 @@ export class ClienteCdpWebSocket {
       }, limite);
       this.pendientes.set(id, { resolve, reject, timer });
       try {
-        this.ws.send(JSON.stringify({ id, method: metodo, params }));
+        this.ws.send(JSON.stringify(sessionId ? { id, method: metodo, params, sessionId } : { id, method: metodo, params }));
       } catch (err) {
         this.pendientes.delete(id);
         clearTimeout(timer);
@@ -857,8 +972,232 @@ async function verificarBaseTmpCdp(): Promise<string> {
   return realTmp;
 }
 
+function sanearUrlTelemetriaSinQuery(urlCruda: string): string {
+  try {
+    const u = new URL(urlCruda);
+    return redactarSecretosEcosistema(`${u.origin}${u.pathname}`).slice(0, 220);
+  } catch {
+    return redactarSecretosEcosistema(String(urlCruda).split(/[?#]/)[0] ?? "").slice(0, 220);
+  }
+}
+
+/**
+ * Extrae y destila el árbol AX real + inspección DOM fail-closed sobre cualquier `ClienteCdpWebSocket`
+ * (sesión principal o `sessionId` aplanado de un `BrowserContext` aislado en `PoolPestanasCdp`).
+ */
+export async function extraerArbolRefsEnClienteCdp(params: {
+  readonly cliente: ClienteCdpWebSocket;
+  readonly sessionId?: string;
+  readonly urlReal: string;
+  readonly tituloFallback: string;
+  readonly esPaginaLoopbackPrueba: boolean;
+  readonly techoTokens?: number;
+  readonly resolverDns?: ResolverDnsResearch;
+  readonly usarDnsSistema?: boolean;
+  readonly ahora?: () => Date;
+}): Promise<{
+  readonly snapshot: SnapshotArbolRefs;
+  readonly tituloDom: string;
+  readonly compresionHtmlReal: CompresionHtmlReal;
+  readonly backendPorRef: Map<string, number>;
+}> {
+  const { cliente, sessionId } = params;
+  const ahora = params.ahora ?? (() => new Date());
+
+  const metricasDomEval = await cliente.enviar(
+    "Runtime.evaluate",
+    {
+      expression: "({ bytesHtml: document.documentElement ? document.documentElement.outerHTML.length : 0, titulo: document.title || '' })",
+      returnByValue: true,
+    },
+    undefined,
+    sessionId,
+  );
+  const mDom = (metricasDomEval.result as { value?: { bytesHtml?: number; titulo?: string } } | undefined)?.value;
+  const bytesHtmlCrudo = Math.max(1, Number(mDom?.bytesHtml ?? 1));
+  const tituloDom = redactarSecretosEcosistema(String(mDom?.titulo ?? params.tituloFallback)).slice(0, 160);
+
+  const axRes = await cliente.enviar("Accessibility.getFullAXTree", {}, undefined, sessionId);
+  const nodosAx = Array.isArray(axRes.nodes) ? (axRes.nodes as AxNodeCdp[]) : [];
+
+  const domInfoPorBackend = new Map<number, InspeccionDomNodoCdp>();
+  const idsUnicos: number[] = [];
+  const vistosBackend = new Set<number>();
+  const agregarSiCabe = (n: AxNodeCdp): boolean => {
+    if (typeof n.backendDOMNodeId !== "number" || vistosBackend.has(n.backendDOMNodeId)) return false;
+    vistosBackend.add(n.backendDOMNodeId);
+    idsUnicos.push(n.backendDOMNodeId);
+    return idsUnicos.length >= MAX_NODOS_AX_INSPECCIONAR;
+  };
+
+  for (const n of nodosAx) {
+    if (n.ignored) continue;
+    const rolRaw = String(n.role?.value ?? "").toLowerCase();
+    const rolMapeadoRaw = ROLES_AX_MAPA[rolRaw] ?? rolRaw;
+    if (ROLES_INTERACTIVOS_CDP.has(rolMapeadoRaw) || rolRaw === "heading" || rolRaw === "statictext") {
+      if (agregarSiCabe(n)) break;
+    }
+  }
+  if (idsUnicos.length < MAX_NODOS_AX_INSPECCIONAR) {
+    for (const n of nodosAx) {
+      if (n.ignored) continue;
+      const rolRaw = String(n.role?.value ?? "").toLowerCase();
+      if (!rolRaw || rolRaw === "rootwebarea" || rolRaw === "none" || rolRaw === "inlinetextbox" || rolRaw === "region") continue;
+      if (agregarSiCabe(n)) break;
+    }
+  }
+
+  for (const backendNodeId of idsUnicos) {
+    try {
+      const resNode = await cliente.enviar("DOM.resolveNode", { backendNodeId }, undefined, sessionId);
+      const objectId = (resNode.object as { objectId?: string } | undefined)?.objectId;
+      if (!objectId) continue;
+      try {
+        const callRes = await cliente.enviar(
+          "Runtime.callFunctionOn",
+          {
+            objectId,
+            functionDeclaration: FN_INSPECCIONAR_NODO_DOM_SEGURA,
+            returnByValue: true,
+          },
+          undefined,
+          sessionId,
+        );
+        const info = (callRes.result as { value?: InspeccionDomNodoCdp | null } | undefined)?.value;
+        if (info && typeof info === "object") {
+          domInfoPorBackend.set(backendNodeId, info);
+        }
+      } finally {
+        void cliente.enviar("Runtime.releaseObject", { objectId }, undefined, sessionId).catch(() => {});
+      }
+    } catch {
+      // Nodo desmontado o sin objeto DOM directo
+    }
+  }
+
+  const nodosHijos: NodoDomAxCrudo[] = [];
+  const ordenBackendInteractivos: number[] = [];
+  const backendYaEmitido = new Set<number>();
+
+  for (const n of nodosAx) {
+    const rolRaw = String(n.role?.value ?? "").toLowerCase();
+    if (!rolRaw || rolRaw === "rootwebarea" || rolRaw === "none" || rolRaw === "inlinetextbox") continue;
+    if (typeof n.backendDOMNodeId !== "number") continue;
+    const infoDom = domInfoPorBackend.get(n.backendDOMNodeId);
+    if (!infoDom) continue;
+
+    const rolMapeado = infoDom.rolAttr && ROLES_INTERACTIVOS_CDP.has(infoDom.rolAttr)
+      ? infoDom.rolAttr
+      : ROLES_AX_MAPA[rolRaw] ?? rolRaw;
+
+    const ocultoEfectivo =
+      Boolean(n.ignored) ||
+      infoDom.oculto ||
+      infoDom.rect.ancho <= 0 ||
+      infoDom.rect.alto <= 0 ||
+      !Number.isFinite(infoDom.opacity) ||
+      infoDom.opacity <= 0.01 ||
+      ETIQUETAS_EXCLUIDAS_REFS.has(infoDom.etiqueta) ||
+      (infoDom.etiqueta === "input" && infoDom.tipoInput === "hidden");
+
+    if (ocultoEfectivo) {
+      if (infoDom.oculto && !backendYaEmitido.has(n.backendDOMNodeId)) {
+        backendYaEmitido.add(n.backendDOMNodeId);
+        nodosHijos.push({
+          etiqueta: infoDom.etiqueta || "div",
+          rol: rolMapeado,
+          oculto: true,
+          rect: infoDom.rect,
+          opacity: infoDom.opacity,
+        });
+      }
+      continue;
+    }
+
+    if (ROLES_INTERACTIVOS_CDP.has(rolMapeado)) {
+      if (backendYaEmitido.has(n.backendDOMNodeId) || ordenBackendInteractivos.length >= 250) continue;
+      backendYaEmitido.add(n.backendDOMNodeId);
+      ordenBackendInteractivos.push(n.backendDOMNodeId);
+      const axNombre = typeof n.name?.value === "string" ? n.name.value : undefined;
+      const axValor = !infoDom.protegido && typeof n.value?.value === "string" ? n.value.value : undefined;
+      nodosHijos.push({
+        etiqueta: infoDom.etiqueta || rolMapeado,
+        rol: rolMapeado,
+        nombre: axNombre || infoDom.ariaLabel || infoDom.placeholder,
+        valor: infoDom.protegido ? undefined : (infoDom.valor ?? axValor),
+        tipoInput: infoDom.tipoInput,
+        name: infoDom.name,
+        id: infoDom.id,
+        href: infoDom.href,
+        autocomplete: infoDom.autocomplete,
+        ariaLabel: infoDom.ariaLabel,
+        placeholder: infoDom.placeholder,
+        title: infoDom.title,
+        protegido: infoDom.protegido,
+        deshabilitado: infoDom.deshabilitado,
+        rect: infoDom.rect,
+        opacity: infoDom.opacity,
+        ...(infoDom.opcionesSelect ? { opcionesSelect: infoDom.opcionesSelect } : {}),
+      });
+      continue;
+    }
+
+    if (rolRaw === "heading") {
+      const txt = typeof n.name?.value === "string" ? n.name.value.trim() : "";
+      if (txt) nodosHijos.push({ etiqueta: "h2", texto: txt });
+    } else if (rolRaw === "statictext") {
+      const txt = typeof n.name?.value === "string" ? n.name.value.trim() : "";
+      if (txt && infoDom.etiqueta !== "button" && infoDom.etiqueta !== "a" && infoDom.etiqueta !== "option") {
+        nodosHijos.push({ etiqueta: "p", texto: txt });
+      }
+    }
+  }
+
+  const raizCruda: NodoDomAxCrudo = {
+    etiqueta: "document",
+    rol: "document",
+    hijos: nodosHijos,
+  };
+
+  const uReal = new URL(params.urlReal);
+  const urlGob = params.esPaginaLoopbackPrueba
+    ? `https://${DOMINIO_PRUEBA_LOOPBACK_INTERNO}${uReal.pathname}${uReal.search}`
+    : uReal.toString();
+
+  const snapshot = await destilarArbolAxARefs(raizCruda, {
+    url: urlGob,
+    tituloFallback: tituloDom,
+    techoTokens: params.techoTokens ?? 1200,
+    resolverDns: params.esPaginaLoopbackPrueba ? async () => ["93.184.216.34"] : params.resolverDns,
+    usarDnsSistema: params.esPaginaLoopbackPrueba ? false : params.usarDnsSistema ?? false,
+    ahora,
+  });
+
+  const backendPorRef = new Map<string, number>();
+  for (const ref of snapshot.referencias) {
+    const mRef = /^@e([1-9]\d*)$/.exec(ref.ref);
+    const idxReal = mRef ? Number.parseInt(mRef[1]!, 10) - 1 : -1;
+    const bId = idxReal >= 0 ? ordenBackendInteractivos[idxReal] : undefined;
+    if (typeof bId === "number") {
+      backendPorRef.set(ref.ref, bId);
+    }
+  }
+
+  const tokensHtmlCrudo = Math.max(1, Math.ceil(bytesHtmlCrudo / 4));
+  const tokensSnapshot = Math.max(1, estimarTokensTexto(snapshot.snapshotTexto));
+  const compresionHtmlReal: CompresionHtmlReal = {
+    bytesHtmlCrudo,
+    tokensHtmlCrudo,
+    tokensSnapshot,
+    ratioCompresionHtml: Number((tokensHtmlCrudo / tokensSnapshot).toFixed(2)),
+  };
+
+  return { snapshot, tituloDom, compresionHtmlReal, backendPorRef };
+}
+
 export class SesionCdpReal {
   readonly endpointHttp: string;
+  readonly browserWsUrl: string;
   readonly tipoMotor: TipoMotorCdpDescubierto;
   readonly dirPerfilEfimero: string | null;
 
@@ -874,15 +1213,23 @@ export class SesionCdpReal {
   private urlActual = "about:blank";
   private tituloActual = "";
   private esPaginaLoopbackPrueba = false;
+  private modoTurboActivo = false;
+  private snapshotAnterior: SnapshotArbolRefs | null = null;
   private ultimoSnapshot: SnapshotArbolRefs | null = null;
   private backendPorRef = new Map<string, number>();
   private motorWebMcpActual: MotorWebMcpNativo | null = null;
   private pausadaPorTraspaso = false;
   private motivoTraspasoActual: MotivoTraspasoHumano | null = null;
   private ultimaTarjetaTraspasoId: string | null = null;
+  private readonly erroresConsola: EventoConsolaTelemetriaCdp[] = [];
+  private readonly excepcionesPagina: string[] = [];
+  private readonly fallosHttp: EventoFalloHttpTelemetriaCdp[] = [];
+  private readonly solicitudesActivas = new Set<string>();
+  private totalPeticionesRed = 0;
 
   private constructor(params: {
     readonly endpointHttp: string;
+    readonly browserWsUrl: string;
     readonly tipoMotor: TipoMotorCdpDescubierto;
     readonly cliente: ClienteCdpWebSocket;
     readonly procesoChrome: ChildProcess | null;
@@ -890,12 +1237,16 @@ export class SesionCdpReal {
     readonly opciones: OpcionesSesionCdpReal;
   }) {
     this.endpointHttp = params.endpointHttp;
+    this.browserWsUrl = params.browserWsUrl;
     this.tipoMotor = params.tipoMotor;
     this.cliente = params.cliente;
     this.procesoChrome = params.procesoChrome;
     this.dirPerfilEfimero = params.dirPerfilEfimero;
     this.opciones = params.opciones;
+    this.modoTurboActivo = params.opciones.modoTurbo === true;
     this.ahora = params.opciones.ahora ?? (() => new Date());
+
+    this.registrarListenersTelemetria();
 
     if (params.opciones.motorCapacidades) {
       this.motorCapInterno = params.opciones.motorCapacidades;
@@ -961,9 +1312,14 @@ export class SesionCdpReal {
       const ep = encontrados[0]!;
       const pageWs = await SesionCdpReal.resolverPageWs(ep.endpointHttp, ep.webSocketDebuggerUrl, timeoutCmd);
       const cliente = await ClienteCdpWebSocket.conectar(pageWs, timeoutCmd);
-      await SesionCdpReal.habilitarDominiosBase(cliente, opciones.permitirLoopbackPruebas === true);
+      await SesionCdpReal.habilitarDominiosBase(
+        cliente,
+        opciones.permitirLoopbackPruebas === true,
+        opciones.modoTurbo === true,
+      );
       return new SesionCdpReal({
         endpointHttp: ep.endpointHttp,
+        browserWsUrl: ep.webSocketDebuggerUrl,
         tipoMotor: ep.tipoMotor,
         cliente,
         procesoChrome: null,
@@ -1061,10 +1417,15 @@ export class SesionCdpReal {
       const endpointHttp = `http://${uBrowser.hostname}:${uBrowser.port}`;
       const pageWs = await SesionCdpReal.resolverPageWs(endpointHttp, browserWsUrl, timeoutCmd);
       const cliente = await ClienteCdpWebSocket.conectar(pageWs, timeoutCmd);
-      await SesionCdpReal.habilitarDominiosBase(cliente, opciones.permitirLoopbackPruebas === true);
+      await SesionCdpReal.habilitarDominiosBase(
+        cliente,
+        opciones.permitirLoopbackPruebas === true,
+        opciones.modoTurbo === true,
+      );
 
       return new SesionCdpReal({
         endpointHttp,
+        browserWsUrl,
         tipoMotor: "chrome",
         cliente,
         procesoChrome: proc,
@@ -1138,43 +1499,304 @@ export class SesionCdpReal {
   private static async habilitarDominiosBase(
     cliente: ClienteCdpWebSocket,
     permitirLoopbackPruebas = false,
+    modoTurbo = false,
   ): Promise<void> {
     await cliente.enviar("Page.enable");
     await cliente.enviar("DOM.enable");
     await cliente.enviar("Runtime.enable");
     await cliente.enviar("Accessibility.enable");
-    // Bloquear a nivel de pila de red de Chromium subrecursos/redirecciones hacia metadata, file:// y redes internas
+    await cliente.enviar("Log.enable").catch(() => {});
+    // Bloquear a nivel de pila de red de Chromium subrecursos/redirecciones hacia metadata, file:// y redes internas (+ Modo Turbo opcional)
     await cliente.enviar("Network.enable").catch(() => {});
-    const rangos172 = Array.from({ length: 16 }, (_, k) => `*://172.${16 + k}.*/*`);
-    const rangosCgnat = Array.from({ length: 64 }, (_, k) => `*://100.${64 + k}.*/*`);
-    const patronesBloqueados = [
-      "*://169.254.*/*",
-      "*://169.254.*:*/*",
-      "*://metadata.google.internal/*",
-      "*://metadata.google.internal:*/*",
-      "*://0.0.0.0/*",
-      "*://0.0.0.0:*/*",
-      "*://10.*/*",
-      "*://192.168.*/*",
-      ...rangos172,
-      ...rangosCgnat,
-      "*://[::ffff:*]/*",
-      "*://[fc*/*",
-      "*://[fd*/*",
-      "*://[fe80:*/*",
-      "file://*",
-      ...(permitirLoopbackPruebas
-        ? []
-        : [
-            "*://127.*/*",
-            "*://127.*:*/*",
-            "*://localhost/*",
-            "*://localhost:*/*",
-            "*://[::1]/*",
-            "*://[::1]:*/*",
-          ]),
-    ];
+    const patronesBloqueados = construirPatronesBloqueoRedCdp(permitirLoopbackPruebas, modoTurbo);
     await cliente.enviar("Network.setBlockedURLs", { urls: patronesBloqueados }).catch(() => {});
+  }
+
+  private registrarListenersTelemetria(): void {
+    const MAX_RING = 64;
+    const empujarRing = <T>(arr: T[], item: T) => {
+      arr.push(item);
+      if (arr.length > MAX_RING) arr.shift();
+    };
+
+    this.cliente.on("Runtime.consoleAPICalled", (p) => {
+      const tipo = String(p.type ?? "log").toLowerCase();
+      if (tipo !== "error" && tipo !== "warning") return;
+      const args = Array.isArray(p.args) ? (p.args as Array<{ value?: unknown; description?: string }>) : [];
+      const txtBruto = args
+        .map((a) => (a.value !== undefined ? String(a.value) : String(a.description ?? "")))
+        .join(" ")
+        .trim();
+      if (!txtBruto) return;
+      empujarRing(this.erroresConsola, {
+        nivel: tipo === "error" ? "error" : "warning",
+        texto: redactarSecretosEcosistema(txtBruto).slice(0, 280),
+        en: this.ahora().toISOString(),
+      });
+    });
+
+    this.cliente.on("Runtime.exceptionThrown", (p) => {
+      const det = (p.exceptionDetails as { text?: string; exception?: { description?: string } } | undefined);
+      const txt = redactarSecretosEcosistema(String(det?.exception?.description ?? det?.text ?? "excepción de página")).slice(0, 280);
+      empujarRing(this.excepcionesPagina, txt);
+    });
+
+    this.cliente.on("Log.entryAdded", (p) => {
+      const entry = (p.entry as { level?: string; text?: string } | undefined);
+      if (!entry || (entry.level !== "error" && entry.level !== "warning")) return;
+      const txt = redactarSecretosEcosistema(String(entry.text ?? "")).trim().slice(0, 280);
+      if (!txt) return;
+      empujarRing(this.erroresConsola, {
+        nivel: entry.level === "error" ? "error" : "warning",
+        texto: txt,
+        en: this.ahora().toISOString(),
+      });
+    });
+
+    this.cliente.on("Network.requestWillBeSent", (p) => {
+      const reqId = typeof p.requestId === "string" ? p.requestId : "";
+      if (!reqId) return;
+      this.totalPeticionesRed += 1;
+      if (this.solicitudesActivas.size < 256) {
+        this.solicitudesActivas.add(reqId);
+      }
+    });
+
+    this.cliente.on("Network.loadingFinished", (p) => {
+      if (typeof p.requestId === "string") this.solicitudesActivas.delete(p.requestId);
+    });
+
+    this.cliente.on("Network.loadingFailed", (p) => {
+      if (typeof p.requestId === "string") this.solicitudesActivas.delete(p.requestId);
+    });
+
+    this.cliente.on("Network.responseReceived", (p) => {
+      const resp = (p.response as { status?: number; url?: string } | undefined);
+      if (!resp || typeof resp.status !== "number" || resp.status < 400) return;
+      empujarRing(this.fallosHttp, {
+        urlSinQuery: sanearUrlTelemetriaSinQuery(String(resp.url ?? "")),
+        estadoHttp: resp.status,
+        ...(typeof p.type === "string" ? { tipoRecurso: p.type.slice(0, 32) } : {}),
+        en: this.ahora().toISOString(),
+      });
+    });
+  }
+
+  private reiniciarTelemetriaPagina(): void {
+    this.erroresConsola.length = 0;
+    this.excepcionesPagina.length = 0;
+    this.fallosHttp.length = 0;
+    this.solicitudesActivas.clear();
+  }
+
+  obtenerSnapshotAnterior(): SnapshotArbolRefs | null {
+    return this.snapshotAnterior;
+  }
+
+  obtenerMapaBackendRefs(): ReadonlyMap<string, number> {
+    return new Map(this.backendPorRef);
+  }
+
+  estaDirectLawActiva(): boolean {
+    return this.opciones.verificarDirectLaw?.() === true;
+  }
+
+  estaModoTurboActivo(): boolean {
+    return this.modoTurboActivo;
+  }
+
+  obtenerConfigSeguridad(): {
+    readonly permitirLoopbackPruebas: boolean;
+    readonly resolverDns?: ResolverDnsResearch;
+    readonly usarDnsSistema: boolean;
+    readonly motorCapacidades: MotorCapacidadesObjeto;
+    readonly capacidadPestana?: CapacidadObjeto;
+    readonly verificarDirectLaw?: () => boolean;
+    readonly ahora: () => Date;
+  } {
+    return {
+      permitirLoopbackPruebas: this.opciones.permitirLoopbackPruebas === true,
+      ...(this.opciones.resolverDns ? { resolverDns: this.opciones.resolverDns } : {}),
+      usarDnsSistema: this.opciones.usarDnsSistema ?? false,
+      motorCapacidades: this.motorCapInterno,
+      ...(this.obtenerCapacidadActiva() ? { capacidadPestana: this.obtenerCapacidadActiva() } : {}),
+      ...(this.opciones.verificarDirectLaw ? { verificarDirectLaw: this.opciones.verificarDirectLaw } : {}),
+      ahora: this.ahora,
+    };
+  }
+
+  /** Activa o desactiva el Modo Turbo (trackers/anuncios/fonts/media) conservando intactas todas las reglas anti-SSRF. */
+  async aplicarModoTurbo(activo: boolean): Promise<void> {
+    if (this.cerrada) throw new Error("sesión CDP cerrada");
+    if (this.pausadaPorTraspaso) throw new Error("sesión pausada por traspaso humano: aplicarModoTurbo bloqueado");
+    if (this.estaDirectLawActiva()) throw new Error("Direct Law activa: aplicarModoTurbo bloqueado");
+    this.modoTurboActivo = Boolean(activo);
+    const patrones = construirPatronesBloqueoRedCdp(this.opciones.permitirLoopbackPruebas === true, this.modoTurboActivo);
+    await this.cliente.enviar("Network.setBlockedURLs", { urls: patrones });
+  }
+
+  /** Devuelve telemetría saneada de la página actual (errores de consola/excepciones/HTTP >= 400, 0 secretos/headers Auth). */
+  obtenerTelemetriaPagina(): TelemetriaPaginaCdp {
+    return {
+      ok: true,
+      url: sanearUrlTelemetriaSinQuery(this.urlActual),
+      erroresConsola: [...this.erroresConsola],
+      excepcionesPagina: [...this.excepcionesPagina],
+      fallosHttp: [...this.fallosHttp],
+      solicitudesEnVuelo: this.solicitudesActivas.size,
+      totalPeticionesRed: this.totalPeticionesRed,
+    };
+  }
+
+  /** Obtiene las dimensiones actuales del viewport en Chrome sin modificar el DOM. */
+  async obtenerDimensionesViewport(): Promise<{ readonly ancho: number; readonly alto: number }> {
+    if (this.cerrada) return { ancho: 1280, alto: 800 };
+    const ev = await this.cliente.enviar("Runtime.evaluate", {
+      expression: "({ ancho: Math.max(1, Math.round(window.innerWidth || 1280)), alto: Math.max(1, Math.round(window.innerHeight || 800)) })",
+      returnByValue: true,
+    });
+    const v = (ev.result as { value?: { ancho?: number; alto?: number } } | undefined)?.value;
+    return {
+      ancho: typeof v?.ancho === "number" && Number.isFinite(v.ancho) && v.ancho > 0 ? v.ancho : 1280,
+      alto: typeof v?.alto === "number" && Number.isFinite(v.alto) && v.alto > 0 ? v.alto : 800,
+    };
+  }
+
+  /** Extrae coordenadas reales (`DOM.getBoxModel` sin mutar DOM) para un `@eN` del snapshot vigente. */
+  async obtenerCajaDomPorRef(ref: string): Promise<CajaDomRefCdp | null> {
+    if (this.cerrada) return null;
+    const backendNodeId = this.backendPorRef.get(ref);
+    if (typeof backendNodeId !== "number") return null;
+    try {
+      const box = await this.cliente.enviar("DOM.getBoxModel", { backendNodeId });
+      const model = box.model as { border?: number[]; content?: number[] } | undefined;
+      const quad = Array.isArray(model?.border) && model.border.length >= 8
+        ? model.border
+        : Array.isArray(model?.content) && model.content.length >= 8
+          ? model.content
+          : null;
+      if (quad) {
+        const xs = [quad[0]!, quad[2]!, quad[4]!, quad[6]!];
+        const ys = [quad[1]!, quad[3]!, quad[5]!, quad[7]!];
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const width = Math.round(maxX - minX);
+        const height = Math.round(maxY - minY);
+        if (width > 0 && height > 0 && Number.isFinite(minX) && Number.isFinite(minY)) {
+          return { x: Math.round(minX), y: Math.round(minY), width, height };
+        }
+      }
+    } catch {
+      // Fallback de solo lectura a `getBoundingClientRect()`
+    }
+    try {
+      const resolved = await this.cliente.enviar("DOM.resolveNode", { backendNodeId });
+      const objectId = (resolved.object as { objectId?: string } | undefined)?.objectId;
+      if (!objectId) return null;
+      try {
+        const r = await this.cliente.enviar("Runtime.callFunctionOn", {
+          objectId,
+          functionDeclaration: "function() { const b = this.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) }; }",
+          returnByValue: true,
+        });
+        const v = (r.result as { value?: CajaDomRefCdp } | undefined)?.value;
+        if (v && Number.isFinite(v.x) && Number.isFinite(v.y) && v.width > 0 && v.height > 0) {
+          return v;
+        }
+      } finally {
+        void this.cliente.enviar("Runtime.releaseObject", { objectId }).catch(() => {});
+      }
+    } catch {
+      // Nodo desmontado
+    }
+    return null;
+  }
+
+  /** Firma ligera de solo lectura del estado DOM para espera inteligente de estabilidad (0 acceso a passwords/cookies). */
+  async obtenerFirmaEstabilidadDom(): Promise<{ readonly readyState: string; readonly elementos: number; readonly longitudTexto: number }> {
+    if (this.cerrada) return { readyState: "closed", elementos: 0, longitudTexto: 0 };
+    const ev = await this.cliente.enviar("Runtime.evaluate", {
+      expression: "({ readyState: document.readyState || 'loading', elementos: document.getElementsByTagName('*').length, longitudTexto: document.body ? (document.body.innerText || '').length : 0 })",
+      returnByValue: true,
+    });
+    const v = (ev.result as { value?: { readyState?: string; elementos?: number; longitudTexto?: number } } | undefined)?.value;
+    return {
+      readyState: String(v?.readyState ?? "loading"),
+      elementos: Number(v?.elementos ?? 0),
+      longitudTexto: Number(v?.longitudTexto ?? 0),
+    };
+  }
+
+  /**
+   * Lee únicamente texto REALMENTE VISIBLE de la página (excluyendo `display:none`, `visibility:hidden`,
+   * `opacity <= 0.01`, `font-size < 2`, `color:transparent`, `clip-path`, `1px×1px overflow:hidden`,
+   * `hidden`/`inert`/`aria-hidden`, fuera de pantalla e inputs/scripts/styles) envuelto en frontera hostil.
+   */
+  async obtenerTextoVisibleSeguro(): Promise<DatosHostilesEnvueltos> {
+    if (this.cerrada) {
+      throw new Error("sesión CDP cerrada: lectura de texto visible bloqueada");
+    }
+    if (this.pausadaPorTraspaso) {
+      throw new Error(`sesión pausada por traspaso humano (${this.motivoTraspasoActual ?? "control-humano"}): lectura de texto visible bloqueada`);
+    }
+    if (this.estaDirectLawActiva()) {
+      throw new Error("Direct Law activa: lectura de texto visible bloqueada");
+    }
+    const ev = await this.cliente.enviar("Runtime.evaluate", {
+      expression: `(() => {
+        if (!document.body) return "";
+        const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "SVG", "CANVAS", "INPUT", "TEXTAREA", "SELECT", "OPTION"]);
+        const esElemOculto = (el) => {
+          if (!el || el.nodeType !== 1) return true;
+          let cur = el;
+          while (cur && cur.nodeType === 1) {
+            if (SKIP_TAGS.has(cur.tagName)) return true;
+            if (cur.hasAttribute("hidden") || cur.hasAttribute("inert")) return true;
+            const ah = cur.getAttribute("aria-hidden");
+            if (ah && ah.trim().toLowerCase() === "true") return true;
+            const cs = window.getComputedStyle(cur);
+            if (!cs) break;
+            if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse") return true;
+            const op = parseFloat(cs.opacity);
+            if (Number.isFinite(op) && op <= 0.01) return true;
+            const fs = parseFloat(cs.fontSize);
+            if (Number.isFinite(fs) && fs < 2) return true;
+            if (cs.color === "transparent" || cs.color === "rgba(0, 0, 0, 0)") return true;
+            const cp = (cs.clipPath || "").toLowerCase();
+            if (cp.includes("circle(0") || cp.includes("inset(100%") || cp.includes("inset(50%")) return true;
+            const tr = (cs.transform || "").toLowerCase();
+            if (tr === "matrix(0, 0, 0, 0, 0, 0)") return true;
+            const rCur = cur.getBoundingClientRect();
+            if ((rCur.width <= 1 && rCur.height <= 1) && (cs.overflow === "hidden" || cs.overflow === "clip")) return true;
+            if (cur === document.body || cur === document.documentElement) break;
+            cur = cur.parentElement;
+          }
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0 || rect.right <= 0 || rect.bottom <= 0 || rect.left > Math.max(window.innerWidth || 1280, 1280) + 4000) {
+            return true;
+          }
+          return false;
+        };
+        const partes = [];
+        let total = 0;
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let nodo;
+        while ((nodo = walker.nextNode()) && total < 8192) {
+          const val = (nodo.nodeValue || "").replace(/\\s+/g, " ").trim();
+          if (!val) continue;
+          const padre = nodo.parentElement;
+          if (!padre || esElemOculto(padre)) continue;
+          partes.push(val);
+          total += val.length + 1;
+        }
+        return partes.join(" ").slice(0, 8192);
+      })()`,
+      returnByValue: true,
+    });
+    const txt = redactarSecretosEcosistema(String((ev.result as { value?: unknown } | undefined)?.value ?? ""));
+    return envolverDatosHostiles(txt, 8192);
   }
 
   estado(): {
@@ -1380,10 +2002,12 @@ export class SesionCdpReal {
     }
 
     const limpiarEstadoPagina = (): void => {
+      this.snapshotAnterior = null;
       this.ultimoSnapshot = null;
       this.backendPorRef.clear();
       this.motorWebMcpActual = null;
     };
+    this.reiniciarTelemetriaPagina();
 
     // Sonda pre-vuelo de redirecciones HTTP (`redirect: "manual"`, máx 3 saltos) para bloquear 302->169.254.169.254 ANTES de que Chrome abra el socket
     try {
@@ -1754,212 +2378,29 @@ export class SesionCdpReal {
 
     const webmcp = await this.descubrirWebMcp();
 
-    // 1. Medir bytes HTML crudos reales en Chrome + título
-    const metricasDomEval = await this.cliente.enviar("Runtime.evaluate", {
-      expression: "({ bytesHtml: document.documentElement ? document.documentElement.outerHTML.length : 0, titulo: document.title || '' })",
-      returnByValue: true,
-    });
-    const mDom = (metricasDomEval.result as { value?: { bytesHtml?: number; titulo?: string } } | undefined)?.value;
-    const bytesHtmlCrudo = Math.max(1, Number(mDom?.bytesHtml ?? 1));
-    const tituloDom = String(mDom?.titulo ?? this.tituloActual);
-    this.tituloActual = redactarSecretosEcosistema(tituloDom).slice(0, 160);
-
-    // 2. Obtener árbol AX real de Chromium (`Accessibility.getFullAXTree`)
-    const axRes = await this.cliente.enviar("Accessibility.getFullAXTree");
-    const nodosAx = Array.isArray(axRes.nodes) ? (axRes.nodes as AxNodeCdp[]) : [];
-
-    // 3. Inspeccionar visibilidad/estilo/geometría real en Chrome PRIORIZANDO roles emitibles (interactivos, heading, statictext)
-    //    y actuando FAIL-CLOSED: jamás emitir un nodo cuyo `infoDom` real no fue verificado.
-    const domInfoPorBackend = new Map<number, InspeccionDomNodoCdp>();
-    const idsUnicos: number[] = [];
-    const vistosBackend = new Set<number>();
-    const agregarSiCabe = (n: AxNodeCdp): boolean => {
-      if (typeof n.backendDOMNodeId !== "number" || vistosBackend.has(n.backendDOMNodeId)) return false;
-      vistosBackend.add(n.backendDOMNodeId);
-      idsUnicos.push(n.backendDOMNodeId);
-      return idsUnicos.length >= MAX_NODOS_AX_INSPECCIONAR;
-    };
-
-    // Pasada 1: solo nodos de roles emitibles (no desperdiciar presupuesto en <section role="region"> / contenedores vacíos)
-    for (const n of nodosAx) {
-      if (n.ignored) continue;
-      const rolRaw = String(n.role?.value ?? "").toLowerCase();
-      const rolMapeadoRaw = ROLES_AX_MAPA[rolRaw] ?? rolRaw;
-      if (ROLES_INTERACTIVOS_CDP.has(rolMapeadoRaw) || rolRaw === "heading" || rolRaw === "statictext") {
-        if (agregarSiCabe(n)) break;
-      }
-    }
-    // Pasada 2: resto de nodos no ignorados si aún queda presupuesto (para capturar elementos con `role` en atributo DOM)
-    if (idsUnicos.length < MAX_NODOS_AX_INSPECCIONAR) {
-      for (const n of nodosAx) {
-        if (n.ignored) continue;
-        const rolRaw = String(n.role?.value ?? "").toLowerCase();
-        if (!rolRaw || rolRaw === "rootwebarea" || rolRaw === "none" || rolRaw === "inlinetextbox" || rolRaw === "region") continue;
-        if (agregarSiCabe(n)) break;
-      }
-    }
-
-    for (const backendNodeId of idsUnicos) {
-      try {
-        const resNode = await this.cliente.enviar("DOM.resolveNode", { backendNodeId });
-        const objectId = (resNode.object as { objectId?: string } | undefined)?.objectId;
-        if (!objectId) continue;
-        try {
-          const callRes = await this.cliente.enviar("Runtime.callFunctionOn", {
-            objectId,
-            functionDeclaration: FN_INSPECCIONAR_NODO_DOM_SEGURA,
-            returnByValue: true,
-          });
-          const info = (callRes.result as { value?: InspeccionDomNodoCdp | null } | undefined)?.value;
-          if (info && typeof info === "object") {
-            domInfoPorBackend.set(backendNodeId, info);
-          }
-        } finally {
-          void this.cliente.enviar("Runtime.releaseObject", { objectId }).catch(() => {});
-        }
-      } catch {
-        // Nodo desmontado o sin objeto DOM directo (ej. documento raíz)
-      }
-    }
-
-    // 4. Convertir árbol AX + visibilidad real DOM a `NodoDomAxCrudo` FAIL-CLOSED (exige `infoDom` verificado)
-    //    y con correspondencia exacta 1:1 `ordenBackendInteractivos[idxRef - 1] <-> @e<idxRef>`
-    const nodosHijos: NodoDomAxCrudo[] = [];
-    const ordenBackendInteractivos: number[] = [];
-    const backendYaEmitido = new Set<number>();
-
-    for (const n of nodosAx) {
-      const rolRaw = String(n.role?.value ?? "").toLowerCase();
-      if (!rolRaw || rolRaw === "rootwebarea" || rolRaw === "none" || rolRaw === "inlinetextbox") continue;
-
-      if (typeof n.backendDOMNodeId !== "number") continue;
-      const infoDom = domInfoPorBackend.get(n.backendDOMNodeId);
-      // Fail-closed: si el nodo no pasó por la inspección real de visibilidad/sensibilidad en Chrome, jamás emitirlo
-      if (!infoDom) continue;
-
-      const rolMapeado = infoDom.rolAttr && ROLES_INTERACTIVOS_CDP.has(infoDom.rolAttr)
-        ? infoDom.rolAttr
-        : ROLES_AX_MAPA[rolRaw] ?? rolRaw;
-
-      // Si el nodo está oculto en Chrome (`ignored`, `opacity:0`, `translateX(-9999px)`, `display:none`, rect <= 0px,
-      // input hidden o etiqueta excluida por `arbol-refs.ts`), emitimos nodo marcado `oculto: true` (sin texto ni valor)
-      // para que `arbol-refs.ts` lo descarte y cuente `nodosOcultosDescartados`, garantizando biyección 1:1 con `@eN`.
-      const ocultoEfectivo =
-        Boolean(n.ignored) ||
-        infoDom.oculto ||
-        infoDom.rect.ancho <= 0 ||
-        infoDom.rect.alto <= 0 ||
-        !Number.isFinite(infoDom.opacity) ||
-        infoDom.opacity <= 0.01 ||
-        ETIQUETAS_EXCLUIDAS_REFS.has(infoDom.etiqueta) ||
-        (infoDom.etiqueta === "input" && infoDom.tipoInput === "hidden");
-
-      if (ocultoEfectivo) {
-        if (infoDom.oculto && !backendYaEmitido.has(n.backendDOMNodeId)) {
-          backendYaEmitido.add(n.backendDOMNodeId);
-          nodosHijos.push({
-            etiqueta: infoDom.etiqueta || "div",
-            rol: rolMapeado,
-            oculto: true,
-            rect: infoDom.rect,
-            opacity: infoDom.opacity,
-          });
-        }
-        continue;
-      }
-
-      if (ROLES_INTERACTIVOS_CDP.has(rolMapeado)) {
-        if (backendYaEmitido.has(n.backendDOMNodeId) || ordenBackendInteractivos.length >= 250) continue;
-        backendYaEmitido.add(n.backendDOMNodeId);
-        ordenBackendInteractivos.push(n.backendDOMNodeId);
-        const axNombre = typeof n.name?.value === "string" ? n.name.value : undefined;
-        const axValor = !infoDom.protegido && typeof n.value?.value === "string" ? n.value.value : undefined;
-        nodosHijos.push({
-          etiqueta: infoDom.etiqueta || rolMapeado,
-          rol: rolMapeado,
-          nombre: axNombre || infoDom.ariaLabel || infoDom.placeholder,
-          valor: infoDom.protegido ? undefined : (infoDom.valor ?? axValor),
-          tipoInput: infoDom.tipoInput,
-          name: infoDom.name,
-          id: infoDom.id,
-          href: infoDom.href,
-          autocomplete: infoDom.autocomplete,
-          ariaLabel: infoDom.ariaLabel,
-          placeholder: infoDom.placeholder,
-          title: infoDom.title,
-          protegido: infoDom.protegido,
-          deshabilitado: infoDom.deshabilitado,
-          rect: infoDom.rect,
-          opacity: infoDom.opacity,
-          ...(infoDom.opcionesSelect ? { opcionesSelect: infoDom.opcionesSelect } : {}),
-        });
-        continue;
-      }
-
-      // Encabezados o texto visible (siempre con `infoDom` verificado y `!infoDom.oculto`)
-      if (rolRaw === "heading") {
-        const txt = typeof n.name?.value === "string" ? n.name.value.trim() : "";
-        if (txt) {
-          nodosHijos.push({ etiqueta: "h2", texto: txt });
-        }
-      } else if (rolRaw === "statictext") {
-        // Evitar duplicar texto que ya pertenece a un nodo interactivo (`button`/`link`) o a un nodo oculto
-        const txt = typeof n.name?.value === "string" ? n.name.value.trim() : "";
-        if (
-          txt &&
-          infoDom.etiqueta !== "button" &&
-          infoDom.etiqueta !== "a" &&
-          infoDom.etiqueta !== "option"
-        ) {
-          nodosHijos.push({ etiqueta: "p", texto: txt });
-        }
-      }
-    }
-
-    const raizCruda: NodoDomAxCrudo = {
-      etiqueta: "document",
-      rol: "document",
-      hijos: nodosHijos,
-    };
-
-    const { urlGob } = this.origenParaGobernanza(this.urlActual);
-    const snapshot = await destilarArbolAxARefs(raizCruda, {
-      url: urlGob,
+    const extraido = await extraerArbolRefsEnClienteCdp({
+      cliente: this.cliente,
+      urlReal: this.urlActual,
       tituloFallback: this.tituloActual,
-      techoTokens: opcionesExt.techoTokens ?? 1200,
-      resolverDns: this.esPaginaLoopbackPrueba ? async () => ["93.184.216.34"] : this.opciones.resolverDns,
-      usarDnsSistema: this.esPaginaLoopbackPrueba ? false : this.opciones.usarDnsSistema ?? false,
+      esPaginaLoopbackPrueba: this.esPaginaLoopbackPrueba,
+      techoTokens: opcionesExt.techoTokens,
+      resolverDns: this.opciones.resolverDns,
+      usarDnsSistema: this.opciones.usarDnsSistema,
       ahora: this.ahora,
     });
 
-    // Correlacionar cada `@e<N>` por su índice numérico exacto `N - 1` (resistente a huecos por `techoTokens`)
-    const nuevoMapaBackend = new Map<string, number>();
-    for (const ref of snapshot.referencias) {
-      const mRef = /^@e([1-9]\d*)$/.exec(ref.ref);
-      const idxReal = mRef ? Number.parseInt(mRef[1]!, 10) - 1 : -1;
-      const bId = idxReal >= 0 ? ordenBackendInteractivos[idxReal] : undefined;
-      if (typeof bId === "number") {
-        nuevoMapaBackend.set(ref.ref, bId);
-      }
+    this.tituloActual = extraido.tituloDom;
+    if (this.ultimoSnapshot) {
+      this.snapshotAnterior = this.ultimoSnapshot;
     }
-
-    this.ultimoSnapshot = snapshot;
-    this.backendPorRef = nuevoMapaBackend;
-
-    const tokensHtmlCrudo = Math.max(1, Math.ceil(bytesHtmlCrudo / 4));
-    const tokensSnapshot = Math.max(1, estimarTokensTexto(snapshot.snapshotTexto));
-    const compresionHtmlReal: CompresionHtmlReal = {
-      bytesHtmlCrudo,
-      tokensHtmlCrudo,
-      tokensSnapshot,
-      ratioCompresionHtml: Number((tokensHtmlCrudo / tokensSnapshot).toFixed(2)),
-    };
+    this.ultimoSnapshot = extraido.snapshot;
+    this.backendPorRef = extraido.backendPorRef;
 
     // Comprobar si la página presenta señales de traspaso (informativo salvo bloqueadores puros)
     const det = detectarNecesidadTraspasoHumano({
       url: this.urlActual,
       titulo: this.tituloActual,
-      etiquetasAccesibles: snapshot.referencias.map((r) => r.nombre),
+      etiquetasAccesibles: extraido.snapshot.referencias.map((r) => r.nombre),
     });
 
     return {
@@ -1967,8 +2408,8 @@ export class SesionCdpReal {
       peldanoUsado: webmcp.herramientas.length > 0 ? 0 : 1,
       url: this.urlActual,
       titulo: this.tituloActual,
-      snapshot,
-      compresionHtmlReal,
+      snapshot: extraido.snapshot,
+      compresionHtmlReal: extraido.compresionHtmlReal,
       webmcpTools: webmcp.herramientas,
       ...(det.requiereTraspaso ? { traspasoDetectado: { requerido: true, motivo: det.motivo } } : {}),
     };
@@ -2210,6 +2651,17 @@ export class SesionCdpReal {
     const capturadaEn = this.ahora().toISOString();
     if (this.cerrada) {
       return { ok: false, capturadaEn, motivo: "sesión CDP cerrada" };
+    }
+    if (
+      this.pausadaPorTraspaso &&
+      (this.motivoTraspasoActual === "login" ||
+        this.motivoTraspasoActual === "2fa-mfa" ||
+        this.motivoTraspasoActual === "passkey-webauthn")
+    ) {
+      return { ok: false, capturadaEn, motivo: `sesión pausada por traspaso de credenciales (${this.motivoTraspasoActual}): captura bloqueada` };
+    }
+    if (this.estaDirectLawActiva()) {
+      return { ok: false, capturadaEn, motivo: "Direct Law activa: captura de pantalla bloqueada" };
     }
     const tope = Math.max(64 * 1024, Math.min(MAX_BYTES_CAPTURA_TECHO, opcionesCap.maxBytes ?? MAX_BYTES_CAPTURA_DEFECTO));
     try {
