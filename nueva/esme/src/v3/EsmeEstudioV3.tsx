@@ -23,11 +23,13 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Repeat2,
   ShoppingBag,
+  Sparkles,
   Swords,
   X,
 } from "lucide-react";
@@ -77,13 +79,23 @@ import {
 import { IconoCasa, type CasaIA } from "./IconosCasa";
 import type { EstadoOrbe } from "./OrbePresencia";
 import {
+  adnAPaletaEstudio,
   leyApiAVista,
   leyVistaAApi,
-  PALETAS_ESTUDIO,
   type LeyVueloVista,
   type ModoInterfazV3,
   type SuperficieV3,
 } from "./paleta-estudio";
+import {
+  obtenerPresetAdn,
+  PRESETS_ADN_ESME,
+  type AdnVisualPersonalizado,
+} from "./motor-adn-visual";
+import { EstudioAdnModal } from "./componentes/EstudioAdnModal";
+import {
+  MatrizPensamientoLed,
+  type RitmoCognitivoLed,
+} from "./componentes/MatrizPensamientoLed";
 import { VistaAvionicaEquipo } from "./vistas/VistaAvionicaEquipo";
 import { VistaDocumentosEquipo } from "./vistas/VistaDocumentosEquipo";
 import { VistaEnjambreVivo } from "./vistas/VistaEnjambreVivo";
@@ -281,7 +293,15 @@ const ARTEFACTO_INICIAL: ArtefactoVivoV3 = {
   veredictoDominio: "Verificado · 0 fugas bwrap · sandbox estricto",
 };
 
-const MUNDOS_VALIDOS = new Set<MundoVisual>(["atardecer", "instrumento", "papel"]);
+const MUNDOS_VALIDOS = new Set<MundoVisual>([
+  "nyx",
+  "jade",
+  "prisma",
+  "marfil",
+  "atardecer",
+  "instrumento",
+  "papel",
+]);
 const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "estudio",
   "documentos",
@@ -352,7 +372,7 @@ function leerEstadoInicialUrl(): {
     modoParam === "simple" && SUPERFICIES_SIMPLE.has(superficie) ? "simple" : "cabina";
 
   return {
-    mundo: m && MUNDOS_VALIDOS.has(m) ? m : "atardecer",
+    mundo: m && MUNDOS_VALIDOS.has(m) ? m : "nyx",
     superficie,
     modoInterfaz,
     conversacionInicial: v === "conversacion",
@@ -388,6 +408,24 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const cliente = useMemo(() => props.cliente ?? crearClienteVivo(), [props.cliente]);
 
   const [mundo, setMundo] = useState<MundoVisual>(props.mundoInicial ?? urlIni.mundo);
+  const [adnActual, setAdnActual] = useState<AdnVisualPersonalizado>(() =>
+    obtenerPresetAdn(props.mundoInicial ?? urlIni.mundo),
+  );
+  const [adnAnterior, setAdnAnterior] = useState<AdnVisualPersonalizado | null>(null);
+  const [modalAdnAbierto, setModalAdnAbierto] = useState(false);
+  const [ritmoLedManual, setRitmoLedManual] = useState<RitmoCognitivoLed | null>(null);
+
+  const aplicarAdnVisual = (nuevo: AdnVisualPersonalizado): void => {
+    setAdnAnterior(adnActual);
+    setAdnActual(nuevo);
+    setMundo(nuevo.mundoBase);
+  };
+
+  const cambiarMundo = (m: MundoVisual): void => {
+    setMundo(m);
+    setAdnAnterior(adnActual);
+    setAdnActual(obtenerPresetAdn(m));
+  };
   const [superficie, setSuperficie] = useState<SuperficieV3>(props.superficieInicial ?? urlIni.superficie);
   const [modoInterfaz, setModoInterfaz] = useState<ModoInterfazV3>(props.modoInicial ?? urlIni.modoInterfaz);
   const [modoConexion, setModoConexion] = useState<ModoConexionV3>(() => cliente.obtenerModo());
@@ -462,10 +500,37 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const hidratacionGenRef = useRef(0);
 
-  const pal = PALETAS_ESTUDIO[mundo];
+  const pal = useMemo(() => adnAPaletaEstudio(adnActual), [adnActual]);
+  const pendientesNecesita = solicitudes.filter((d) => d.estado === "pendiente").length;
+  const ritmoLedActivo: RitmoCognitivoLed = ritmoLedManual
+    ? ritmoLedManual
+    : trabajando
+      ? superficie === "navegador"
+        ? "navegando"
+        : superficie === "enjambre"
+          ? "enjambrando"
+          : superficie === "mente"
+            ? "recordando"
+            : "pensando"
+      : pendientesNecesita > 0
+        ? "esperando"
+        : "listo";
+  const RITMOS_ORDEN: readonly RitmoCognitivoLed[] = [
+    "pensando",
+    "navegando",
+    "verificando",
+    "enjambrando",
+    "recordando",
+    "compilando",
+    "esperando",
+    "listo",
+  ];
+  const ciclarRitmoLed = (): void => {
+    const idx = RITMOS_ORDEN.indexOf(ritmoLedActivo);
+    setRitmoLedManual(RITMOS_ORDEN[(idx + 1) % RITMOS_ORDEN.length]!);
+  };
   const conversacionActiva = mensajes.length > 0;
   const enPortada = superficie === "estudio" && !conversacionActiva && panelDerecho === null;
-  const pendientesNecesita = solicitudes.filter((d) => d.estado === "pendiente").length;
   const modeloActual = MODELOS_V3.find((m) => m.id === modeloId) ?? MODELOS_V3[0]!;
   const infoLey = barrasDeLey(leyVuelo);
 
@@ -1326,28 +1391,48 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           })}
         </div>
 
+        <button
+          type="button"
+          data-testid="abrir-estudio-adn"
+          onClick={() => setModalAdnAbierto(true)}
+          className="flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[12px] font-medium transition-colors"
+          style={{
+            borderColor: pal.lineaFuerte,
+            backgroundColor: pal.acentoSuave,
+            color: pal.tinta,
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Palette className="size-3.5 shrink-0" style={{ color: pal.acento }} />
+            <span className="truncate">ADN · {adnActual.nombre}</span>
+          </span>
+          <Sparkles className="size-3.5 shrink-0" style={{ color: pal.acento }} />
+        </button>
+
         <div
           role="group"
           aria-label="Mundo visual"
-          className="flex items-center rounded-lg p-0.5 text-[11.5px] font-medium"
+          className="grid grid-cols-5 items-center gap-0.5 rounded-lg p-0.5 text-[10.5px] font-medium"
           style={{ backgroundColor: pal.fondoHover }}
         >
           {(
             [
-              ["atardecer", "Atardecer"],
-              ["instrumento", "Instrumento"],
-              ["papel", "Papel"],
+              ["nyx", "Nyx"],
+              ["jade", "Jade"],
+              ["prisma", "Prisma"],
+              ["marfil", "Marfil"],
+              ["atardecer", "Atar."],
             ] as const
           ).map(([id, label]) => {
-            const act = mundo === id;
+            const act = mundo === id || (id === "prisma" && mundo === "instrumento") || (id === "marfil" && mundo === "papel");
             return (
               <button
                 key={id}
                 type="button"
                 data-testid={`mundo-${id}`}
                 aria-pressed={act}
-                onClick={() => setMundo(id)}
-                className="flex-1 rounded-md px-1 py-1 text-center whitespace-nowrap transition-colors"
+                onClick={() => cambiarMundo(id)}
+                className="rounded-md px-0.5 py-1 text-center whitespace-nowrap transition-colors"
                 style={{
                   backgroundColor: act ? pal.fondoActivo : "transparent",
                   color: act ? pal.tinta : pal.tintaSuave,
@@ -1396,16 +1481,33 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       <div
         data-testid="estudio-v3-raiz"
         data-mundo={mundo}
+        data-adn={adnActual.id}
+        data-tipografia={adnActual.tipografia}
         data-superficie={superficie}
         data-modo-interfaz={modoInterfaz}
         className="relative flex h-screen w-screen overflow-hidden"
-        style={{ backgroundColor: pal.fondoApp, color: pal.tinta }}
+        style={
+          {
+            backgroundColor: pal.fondoApp,
+            color: pal.tinta,
+            "--esme-suelo": adnActual.suelo,
+            "--esme-rail": adnActual.rail,
+            "--esme-superficie": adnActual.superficie,
+            "--esme-superficie-velo": pal.fondoPanel,
+            "--esme-tinta": adnActual.tinta,
+            "--esme-acento": adnActual.acento,
+            "--esme-acento-2": adnActual.acentoSecundario,
+            "--esme-borde": pal.linea,
+            "--esme-blur": pal.backdropPanel,
+            "--esme-radio": `${pal.radioPx}px`,
+          } as React.CSSProperties
+        }
       >
         {/* Rail izquierdo fijo 240px en escritorio */}
         {!railColapsado && (
           <aside
             aria-label="Barra lateral de Esme"
-            className="relative z-20 hidden h-full w-[240px] shrink-0 border-r md:block"
+            className="esme-cristal relative z-20 hidden h-full w-[240px] shrink-0 border-r md:block"
             style={{ backgroundColor: pal.fondoRail, borderColor: pal.linea }}
           >
             {contenidoRail}
@@ -1576,6 +1678,30 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 </button>
               )}
 
+              <div className="hidden lg:inline-flex">
+                <MatrizPensamientoLed
+                  ritmo={ritmoLedActivo}
+                  activo={trabajando}
+                  color={pal.acento}
+                  onCiclarRitmo={ciclarRitmoLed}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setModalAdnAbierto(true)}
+                aria-label="Abrir Estudio de ADN Visual"
+                className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] font-medium"
+                style={{
+                  backgroundColor: enPortada ? pal.fondoPildoraPortada : "transparent",
+                  borderColor: pal.lineaFuerte,
+                  color: pal.tinta,
+                }}
+              >
+                <Palette className="size-3.5" style={{ color: pal.acento }} />
+                <span className="hidden sm:inline">ADN</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setPaletaAbierta(true)}
@@ -1636,6 +1762,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 modoInterfaz={modoInterfaz}
                 misionesEnjambre={misionesEnjambre}
                 onAbrirEnjambreCompleto={() => irASuperficie("enjambre")}
+                nombreAdn={adnActual.nombre}
+                onAbrirEstudioAdn={() => setModalAdnAbierto(true)}
               />
             )}
 
@@ -2071,23 +2199,26 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                     </Command.Item>
                   </Command.Group>
 
-                  <Command.Group heading="Mundos visuales">
-                    {(
-                      [
-                        ["atardecer", "Cambiar a Mundo Atardecer Dither"],
-                        ["instrumento", "Cambiar a Mundo Instrumento"],
-                        ["papel", "Cambiar a Mundo Papel y Tinta"],
-                      ] as const
-                    ).map(([id, label]) => (
+                  <Command.Group heading="ADN Visual y Mundos">
+                    <Command.Item
+                      onSelect={() => {
+                        setPaletaAbierta(false);
+                        setModalAdnAbierto(true);
+                      }}
+                      className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <span>Abrir Estudio de ADN Visual (generar piel por prompt)</span>
+                    </Command.Item>
+                    {PRESETS_ADN_ESME.map((preset) => (
                       <Command.Item
-                        key={id}
+                        key={preset.id}
                         onSelect={() => {
-                          setMundo(id);
+                          aplicarAdnVisual(preset);
                           setPaletaAbierta(false);
                         }}
                         className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
                       >
-                        <span>{label}</span>
+                        <span>Cambiar ADN a {preset.nombre}</span>
                       </Command.Item>
                     ))}
                   </Command.Group>
@@ -2096,6 +2227,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
+
+        <EstudioAdnModal
+          abierto={modalAdnAbierto}
+          adnActual={adnActual}
+          adnAnterior={adnAnterior}
+          paleta={pal}
+          onAplicarAdn={aplicarAdnVisual}
+          onCerrar={() => setModalAdnAbierto(false)}
+        />
       </div>
     </MotionConfig>
   );

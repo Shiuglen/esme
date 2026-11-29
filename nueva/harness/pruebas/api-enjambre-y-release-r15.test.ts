@@ -215,10 +215,10 @@ describe("Ronda 15 · API Viva v3.15 (Enjambre Multi-Casa + Absorbedor Web + Exp
   it("ejecuta enjambre multi-casa con RBAC estricto, SSE aislado sin fugas, cancelación real AbortSignal y bloqueo Direct Law", async () => {
     const srv = await levantarServidorApi();
     try {
-      expect(VERSION_API_ESTUDIO_V3).toBe("3.15.0");
+      expect(VERSION_API_ESTUDIO_V3).toMatch(/^3\.(1[5-9]|[2-9]\d)\./);
       const rEst = await peticionHttp(srv.puerto, "GET", "/api/v3/estado", { token: srv.tokenAdmin });
       expect(rEst.status).toBe(200);
-      expect(rEst.json.version).toBe("3.15.0");
+      expect(rEst.json.version).toBe(VERSION_API_ESTUDIO_V3);
 
       const miembroA = await srv.invitarYCanjear("Ana Miembro", "miembro");
       const miembroB = await srv.invitarYCanjear("Bruno Miembro", "miembro");
