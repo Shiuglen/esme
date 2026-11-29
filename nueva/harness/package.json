@@ -11,7 +11,8 @@
     "esquema": "tsx src/protocolo/generar-esquema.ts",
     "servidor": "tsx src/cli/esme-servidor.ts",
     "cliente": "tsx src/cli/esme-cliente.ts",
-    "dirigir": "tsx src/cli/esme-dirigir.ts"
+    "dirigir": "tsx src/cli/esme-dirigir.ts",
+    "arrancar": "tsx src/cli/esme-arrancar.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.5.2",
@@ -31,6 +32,7 @@
     "esme-servidor": "bin/esme-servidor.mjs",
     "esme-cliente": "bin/esme-cliente.mjs",
     "esme-acp": "bin/esme-acp.mjs",
-    "esme-dirigir": "bin/esme-dirigir.mjs"
+    "esme-dirigir": "bin/esme-dirigir.mjs",
+    "esme-arrancar": "bin/esme-arrancar.mjs"
   }
 }
