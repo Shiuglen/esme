@@ -1226,6 +1226,7 @@ export class SesionCdpReal {
   private readonly fallosHttp: EventoFalloHttpTelemetriaCdp[] = [];
   private readonly solicitudesActivas = new Set<string>();
   private totalPeticionesRed = 0;
+  private readonly targetIdPropio: string | null;
 
   private constructor(params: {
     readonly endpointHttp: string;
@@ -1234,6 +1235,7 @@ export class SesionCdpReal {
     readonly cliente: ClienteCdpWebSocket;
     readonly procesoChrome: ChildProcess | null;
     readonly dirPerfilEfimero: string | null;
+    readonly targetIdPropio?: string | null;
     readonly opciones: OpcionesSesionCdpReal;
   }) {
     this.endpointHttp = params.endpointHttp;
@@ -1242,6 +1244,7 @@ export class SesionCdpReal {
     this.cliente = params.cliente;
     this.procesoChrome = params.procesoChrome;
     this.dirPerfilEfimero = params.dirPerfilEfimero;
+    this.targetIdPropio = params.targetIdPropio ?? null;
     this.opciones = params.opciones;
     this.modoTurboActivo = params.opciones.modoTurbo === true;
     this.ahora = params.opciones.ahora ?? (() => new Date());
@@ -1310,13 +1313,21 @@ export class SesionCdpReal {
         throw new Error(`no se encontró navegador CDP activo en ${valEp.normalizado}`);
       }
       const ep = encontrados[0]!;
-      const pageWs = await SesionCdpReal.resolverPageWs(ep.endpointHttp, ep.webSocketDebuggerUrl, timeoutCmd);
+      // NUNCA secuestrar una pestaña visible del usuario: crear siempre un target propio silencioso `background: true`
+      // que se cierra limpiamente al terminar `cerrar()`, sin robar el foco ni interrumpir al usuario.
+      const { pageWs, targetId } = await SesionCdpReal.crearTargetSegundoPlano(ep.webSocketDebuggerUrl, timeoutCmd);
       const cliente = await ClienteCdpWebSocket.conectar(pageWs, timeoutCmd);
-      await SesionCdpReal.habilitarDominiosBase(
-        cliente,
-        opciones.permitirLoopbackPruebas === true,
-        opciones.modoTurbo === true,
-      );
+      try {
+        await SesionCdpReal.habilitarDominiosBase(
+          cliente,
+          opciones.permitirLoopbackPruebas === true,
+          opciones.modoTurbo === true,
+        );
+      } catch (err) {
+        cliente.cerrar();
+        await SesionCdpReal.cerrarTargetRemotoSilencioso(ep.webSocketDebuggerUrl, targetId);
+        throw err;
+      }
       return new SesionCdpReal({
         endpointHttp: ep.endpointHttp,
         browserWsUrl: ep.webSocketDebuggerUrl,
@@ -1324,6 +1335,7 @@ export class SesionCdpReal {
         cliente,
         procesoChrome: null,
         dirPerfilEfimero: null,
+        targetIdPropio: targetId,
         opciones,
       });
     }
@@ -1484,7 +1496,7 @@ export class SesionCdpReal {
 
     const cliBrowser = await ClienteCdpWebSocket.conectar(browserWs, timeoutMs);
     try {
-      const created = await cliBrowser.enviar("Target.createTarget", { url: "about:blank" }, timeoutMs);
+      const created = await cliBrowser.enviar("Target.createTarget", { url: "about:blank", background: true }, timeoutMs);
       const targetId = String(created.targetId ?? "");
       const u = new URL(browserWs);
       const candidate = `ws://${u.hostname}:${u.port}/devtools/page/${targetId}`;
@@ -1493,6 +1505,39 @@ export class SesionCdpReal {
       return val.normalizado;
     } finally {
       cliBrowser.cerrar();
+    }
+  }
+
+  private static async crearTargetSegundoPlano(
+    browserWs: string,
+    timeoutMs: number,
+  ): Promise<{ readonly pageWs: string; readonly targetId: string }> {
+    const cliBrowser = await ClienteCdpWebSocket.conectar(browserWs, timeoutMs);
+    try {
+      const created = await cliBrowser.enviar("Target.createTarget", { url: "about:blank", background: true }, timeoutMs);
+      const targetId = String(created.targetId ?? "");
+      if (!targetId) throw new Error("no se pudo crear pestaña en segundo plano vía CDP");
+      const u = new URL(browserWs);
+      const candidate = `ws://${u.hostname}:${u.port}/devtools/page/${targetId}`;
+      const val = validarEndpointCdpLoopback(candidate);
+      if (!val.valido || !val.normalizado) throw new Error("targetId CDP inválido");
+      return { pageWs: val.normalizado, targetId };
+    } finally {
+      cliBrowser.cerrar();
+    }
+  }
+
+  private static async cerrarTargetRemotoSilencioso(browserWs: string, targetId: string): Promise<void> {
+    if (!targetId) return;
+    try {
+      const cliBrowser = await ClienteCdpWebSocket.conectar(browserWs, 2000);
+      try {
+        await cliBrowser.enviar("Target.closeTarget", { targetId }, 2000);
+      } finally {
+        cliBrowser.cerrar();
+      }
+    } catch {
+      // ignore si el navegador o target ya cerró
     }
   }
 
@@ -2722,6 +2767,9 @@ export class SesionCdpReal {
     if (this.cerrada) return;
     this.cerrada = true;
     this.cliente.cerrar();
+    if (this.targetIdPropio && !this.procesoChrome) {
+      await SesionCdpReal.cerrarTargetRemotoSilencioso(this.browserWsUrl, this.targetIdPropio);
+    }
 
     if (this.procesoChrome) {
       const proc = this.procesoChrome;
