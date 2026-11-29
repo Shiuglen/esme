@@ -38,3 +38,5 @@ export {
   type PaqueteFaro24x7,
   type ResultadoAuditoriaFaro,
 } from "./faro-despliegue.js";
+
+export * from "./puente-sincro-cifrado.js";
