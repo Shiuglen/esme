@@ -413,10 +413,40 @@ export async function iniciarEsmeArrancar(
     home: homeDir,
     ahora,
   });
-  const adaptadoresPortal = crearAdaptadoresPortal(organismo, {
-    ahora: () => ahora().getTime(),
-    ...(opciones.ejecutarTurnoModelo ? { ejecutarTurnoModelo: opciones.ejecutarTurnoModelo } : {}),
-  });
+  const saludInicial = organismo.estadoSaludGlobal();
+  const revisorSano = !saludInicial.organos.revisorCiego.pausaSeguridad;
+  const llaveroSano = diagnostico.higieneLlavero.llaveroRealDisponible;
+  const verificadorVerde = diagnostico.estadoGeneral !== "requiere-requisitos";
+  const leyInicial =
+    !diagnostico.aislamientoBwrapListo || !revisorSano
+      ? "direct-law"
+      : !verificadorVerde || !llaveroSano
+        ? "alternate-law"
+        : "normal-law";
+  const adaptadoresPortal = {
+    ...crearAdaptadoresPortal(organismo, {
+      ahora: () => ahora().getTime(),
+      ...(opciones.ejecutarTurnoModelo ? { ejecutarTurnoModelo: opciones.ejecutarTurnoModelo } : {}),
+    }),
+    leyVueloInicial: {
+      ley: leyInicial,
+      motivo:
+        leyInicial === "normal-law"
+          ? "Pre-vuelo de arranque 60s aprobado: aislamiento bwrap, llavero seguro y Revisor Ciego activos."
+          : leyInicial === "alternate-law"
+            ? !llaveroSano
+              ? "Degradación a LEY ALTERNA: llavero seguro del sistema ausente (basic_text); acciones irreversibles retenidas."
+              : "Requisitos pendientes en diagnóstico de arranque; autonomía acotada en LEY ALTERNA."
+            : "Degradación segura a LEY DIRECTA: falta aislamiento bwrap o pausa del Revisor Ciego.",
+      sensores: {
+        sandboxActivo: diagnostico.aislamientoBwrapListo,
+        llaveroSano,
+        revisorCiegoSano: revisorSano,
+        verificadorVerde,
+      },
+      prevueloAprobado: leyInicial === "normal-law",
+    },
+  } as const;
 
   const servidor = await ServidorEsme.crear({
     datos: datosReal,

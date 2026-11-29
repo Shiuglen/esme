@@ -1,0 +1,33 @@
+[package]
+name = "esme-carcasa-nativa"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Carcasa nativa ultraligera Tauri v2 (<80 MB RSS, WebView del sistema) para Esme Portal Universal"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+opt-level = "z"
+
+[package.metadata.esme]
+contrato_version = 1
+max_rss_reposo_mb = 80
+max_arranque_ms = 400
+max_cambio_hilo_ms = 1
+dependencias_electron = 0
+crates_gpl3 = 0
+puente_movil = "../movil/"
+licencias_permitidas = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0"]

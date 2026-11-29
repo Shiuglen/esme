@@ -22,6 +22,7 @@ Nada toca pesos de un LLM ni pide API externa ni importa numpy/onnx al cargar el
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -57,12 +58,16 @@ _SIM_MIN = 0.6                  # pertenencia a escena por similitud del coseno
 _TOPE_ESCENA = 15               # máxima de apuntes que absorbe una escena
 _FUENTE = "sueño"
 
-# Constantes de Sueño v2
+# Constantes de Sueño v2 / v3 (SHY Homeostático)
 VERSION_SUENIO_V2 = 2
+VERSION_SUENIO_V3 = 3
 ARCHIVO_ESTADO_SUENIO_V2 = "suenio_v2.json"
 MAX_BYTES_ESTADO_SUENIO_V2 = 4 * 1024 * 1024  # 4 MiB
 UMBRAL_PROMOCION_CALLEJON_DEFECTO = 3
 ESTABILIDAD_BASE_EBBINGHAUS_DIAS = 14.0
+NIVELES_INMUNES_SHY = frozenset({"hold", "constraint"})
+PESO_MINIMO_SHY_DEFECTO = 0.05
+_RE_SHA256_HEX_SHY = re.compile(r"^[a-f0-9]{64}$", re.IGNORECASE)
 
 _RE_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _RE_SECRETO_EXTRA = re.compile(
@@ -1115,4 +1120,240 @@ def dormir_v2(
             "podados": podados_pull,
         },
         "tarjetas_v1": tarjetas_v1,
+    }
+
+
+# ── Sueño v3: Reescalado Homeostático SHY (Tononi & Cirelli, 100 % stdlib) ────
+
+def _numero_finito_no_bool(valor: Any, nombre: str) -> float:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        raise ValueError(f"{nombre} debe ser numérico (no bool): {valor!r}")
+    f = float(valor)
+    if not math.isfinite(f):
+        raise ValueError(f"{nombre} debe ser finito: {valor!r}")
+    return f
+
+
+def _extraer_ids_utiles_de_recibos(
+    recibos_utiles: set[str] | list[Any] | dict[str, Any] | None,
+) -> set[str]:
+    """Extrae IDs de recuerdos con utilidad demostrada en recibos verificados en verde."""
+    if recibos_utiles is None:
+        return set()
+    if isinstance(recibos_utiles, (str, bytes, bytearray)):
+        raise ValueError("recibos_utiles no puede ser str/bytes; pasa lista, conjunto o diccionario")
+    ids: set[str] = set()
+    if isinstance(recibos_utiles, dict):
+        for rid, val in recibos_utiles.items():
+            if isinstance(val, bool):
+                if val is True and str(rid).strip():
+                    ids.add(str(rid).strip())
+            elif isinstance(val, (int, float)) and math.isfinite(float(val)) and float(val) > 0:
+                if str(rid).strip():
+                    ids.add(str(rid).strip())
+        return ids
+
+    if not isinstance(recibos_utiles, (list, set, tuple, frozenset)):
+        raise ValueError(f"recibos_utiles debe ser lista, conjunto o diccionario (recibido: {type(recibos_utiles).__name__})")
+
+    for item in recibos_utiles:
+        if isinstance(item, str):
+            s = item.strip()
+            if s:
+                ids.add(s)
+        elif isinstance(item, dict):
+            # Fail-closed ante recibos contradictorios (ej. veredicto_ok=False con ok=True) o sin sello 64-hex
+            if item.get("veredicto_ok") is False or item.get("ok") is False:
+                continue
+            veredicto_ok = item.get("veredicto_ok") is True or (
+                "veredicto_ok" not in item and item.get("ok") is True
+            )
+            sello = str(item.get("sello_sha256") or item.get("selloSha256") or "").strip()
+            if not veredicto_ok or not _RE_SHA256_HEX_SHY.match(sello):
+                continue
+            lista_ids = item.get("ids_memoria") or item.get("recuerdos_utiles") or item.get("ids")
+            if isinstance(lista_ids, (list, set, tuple)):
+                for mid in lista_ids:
+                    sm = str(mid).strip()
+                    if sm:
+                        ids.add(sm)
+            elif item.get("memoria_id") or item.get("id_memoria"):
+                sm = str(item.get("memoria_id") or item.get("id_memoria")).strip()
+                if sm:
+                    ids.add(sm)
+    return ids
+
+
+def reescalar_homeostatico_shy(
+    recuerdos: list[dict[str, Any]],
+    *,
+    presupuesto_objetivo: float,
+    recibos_utiles: set[str] | list[Any] | dict[str, Any] | None = None,
+    peso_minimo: float = PESO_MINIMO_SHY_DEFECTO,
+) -> dict[str, Any]:
+    """Reescalado sináptico homeostático SHY (*Synaptic Homeostasis Hypothesis*, Tononi & Cirelli).
+
+    Mantiene la carga sináptica total dentro de `presupuesto_objetivo` reescalando
+    proporcionalmente SOLO los recuerdos de nivel `context` que no registraron utilidad
+    en recibos verificados.
+
+    INVARIANTES INVIOLABLES:
+    - Inmuniza al 100 % recuerdos de nivel `hold` y `constraint` (peso intacto bit a bit).
+    - Inmuniza al 100 % recuerdos marcados explícitamente con `baja_frecuencia_critica=True`
+      (ej. cierres fiscales trimestrales o anuales).
+    - Protege recuerdos `context` con utilidad demostrada en recibos verificados en verde.
+    - Jamás muta la lista ni los diccionarios de entrada del llamador.
+    """
+    presupuesto = _numero_finito_no_bool(presupuesto_objetivo, "presupuesto_objetivo")
+    if presupuesto <= 0.0:
+        raise ValueError(f"presupuesto_objetivo debe ser > 0 (recibido: {presupuesto_objetivo!r})")
+    p_min = _numero_finito_no_bool(peso_minimo, "peso_minimo")
+    if p_min < 0.0 or p_min > 1.0:
+        raise ValueError(f"peso_minimo debe estar en [0.0, 1.0] (recibido: {peso_minimo!r})")
+    if not isinstance(recuerdos, list):
+        raise ValueError("recuerdos debe ser una lista de diccionarios")
+
+    ids_utiles = _extraer_ids_utiles_de_recibos(recibos_utiles)
+
+    normalizados: list[dict[str, Any]] = []
+    ids_vistos: set[str] = set()
+    indices_inmunes: list[int] = []
+    indices_utiles: list[int] = []
+    indices_escalables: list[int] = []
+
+    for idx, raw in enumerate(recuerdos):
+        if not isinstance(raw, dict):
+            raise ValueError(f"recuerdo en índice {idx} debe ser un diccionario")
+        rid = str(raw.get("id") or f"mem-{idx}").strip()
+        if not rid:
+            raise ValueError(f"recuerdo en índice {idx} tiene id vacío")
+        if rid in ids_vistos:
+            raise ValueError(f"ID de recuerdo duplicado en reescalar_homeostatico_shy: {rid!r}")
+        ids_vistos.add(rid)
+
+        nivel_raw = raw.get("nivel")
+        nivel = str(nivel_raw if nivel_raw is not None else "context").strip().lower() or "context"
+        peso = _numero_finito_no_bool(raw.get("peso", 1.0), f"recuerdos[{idx}].peso")
+        if peso < 0.0:
+            raise ValueError(f"recuerdos[{idx}].peso no puede ser negativo: {peso!r}")
+
+        # Solo el booleano estricto `True` activa inmunidad por baja frecuencia crítica
+        baja_frec = raw.get("baja_frecuencia_critica") is True
+        util_directa = raw.get("utilidad_recibos", 0)
+        sello_inline = str(raw.get("sello_recibo_sha256") or raw.get("sello_sha256") or "").strip()
+        tiene_util_directa = (
+            raw.get("recibo_verificado") is True
+            and bool(_RE_SHA256_HEX_SHY.match(sello_inline))
+            and not isinstance(util_directa, bool)
+            and isinstance(util_directa, (int, float))
+            and math.isfinite(float(util_directa))
+            and float(util_directa) > 0.0
+        )
+        tiene_util = (rid in ids_utiles) or tiene_util_directa
+
+        motivo_inmunidad: str | None = None
+        if nivel in NIVELES_INMUNES_SHY:
+            motivo_inmunidad = f"nivel-{nivel}"
+        elif baja_frec:
+            motivo_inmunidad = "baja_frecuencia_critica"
+
+        copia = copy.deepcopy(raw)
+        copia["id"] = rid
+        copia["nivel"] = nivel
+        copia["peso_anterior"] = peso
+        copia["peso"] = peso
+        copia["baja_frecuencia_critica"] = baja_frec
+
+        if motivo_inmunidad is not None:
+            copia["shy_estado"] = "inmune"
+            copia["motivo_inmunidad"] = motivo_inmunidad
+            indices_inmunes.append(idx)
+        elif nivel != "context":
+            # Fail-closed ante niveles desconocidos/protegidos distintos de `context`
+            copia["shy_estado"] = "inmune"
+            copia["motivo_inmunidad"] = f"nivel-protegido-{nivel}"
+            indices_inmunes.append(idx)
+        elif tiene_util:
+            copia["shy_estado"] = "util-verificado"
+            copia["motivo_inmunidad"] = "utilidad-en-recibo-verificado"
+            indices_utiles.append(idx)
+        else:
+            copia["shy_estado"] = "sin-cambios"
+            copia["motivo_inmunidad"] = None
+            indices_escalables.append(idx)
+
+        normalizados.append(copia)
+
+    carga_inmunes = sum(normalizados[i]["peso_anterior"] for i in indices_inmunes)
+    carga_utiles = sum(normalizados[i]["peso_anterior"] for i in indices_utiles)
+    carga_fijos = carga_inmunes + carga_utiles
+    carga_escalables = sum(normalizados[i]["peso_anterior"] for i in indices_escalables)
+    carga_antes = carga_fijos + carga_escalables
+
+    factor_escala = 1.0
+    reescalados_ids: list[str] = []
+
+    if carga_antes > presupuesto + 1e-12 and carga_escalables > 0.0:
+        cupo_escalable = max(0.0, presupuesto - carga_fijos)
+        factor_escala = cupo_escalable / carga_escalables
+
+        if cupo_escalable <= 0.0:
+            # Presupuesto saturado por nodos inmunes/útiles: jamás se tocan inmunes;
+            # los context sin utilidad bajan al mínimo permitido (sin superar su peso previo).
+            for i in indices_escalables:
+                w_ant = normalizados[i]["peso_anterior"]
+                w_nuevo = min(w_ant, p_min)
+                normalizados[i]["peso"] = round(w_nuevo, 6)
+                normalizados[i]["shy_estado"] = "reescalado"
+                reescalados_ids.append(normalizados[i]["id"])
+        else:
+            # Proyección proporcional exacta respetando `peso_minimo` (sin rebasar `cupo_escalable`)
+            p_min_efectivo = min(p_min, cupo_escalable / len(indices_escalables))
+            pendientes = [i for i in indices_escalables if normalizados[i]["peso_anterior"] > 0.0]
+            fijados: dict[int, float] = {}
+            cupo_restante = cupo_escalable
+
+            while pendientes:
+                suma_pend = sum(normalizados[i]["peso_anterior"] for i in pendientes)
+                if suma_pend <= 0.0:
+                    break
+                alpha = cupo_restante / suma_pend
+                nuevos_fijos = [
+                    i
+                    for i in pendientes
+                    if normalizados[i]["peso_anterior"] * alpha < min(normalizados[i]["peso_anterior"], p_min_efectivo)
+                ]
+                if not nuevos_fijos:
+                    for i in pendientes:
+                        fijados[i] = normalizados[i]["peso_anterior"] * alpha
+                    factor_escala = alpha
+                    break
+                for i in nuevos_fijos:
+                    val_piso = min(normalizados[i]["peso_anterior"], p_min_efectivo)
+                    fijados[i] = val_piso
+                    cupo_restante = max(0.0, cupo_restante - val_piso)
+                fijos_set = set(nuevos_fijos)
+                pendientes = [i for i in pendientes if i not in fijos_set]
+
+            for i in indices_escalables:
+                w_nuevo = fijados.get(i, 0.0)
+                normalizados[i]["peso"] = round(w_nuevo, 6)
+                normalizados[i]["shy_estado"] = "reescalado"
+                reescalados_ids.append(normalizados[i]["id"])
+
+    carga_despues = sum(r["peso"] for r in normalizados)
+    return {
+        "version_shy": VERSION_SUENIO_V3,
+        "presupuesto_objetivo": presupuesto,
+        "carga_antes": round(carga_antes, 6),
+        "carga_despues": round(carga_despues, 6),
+        "carga_inmunes": round(carga_inmunes, 6),
+        "carga_utiles": round(carga_utiles, 6),
+        "factor_escala": round(factor_escala, 6),
+        "presupuesto_cumplido": carga_despues <= presupuesto + 1e-6,
+        "presupuesto_saturado_por_inmunes": carga_fijos > presupuesto + 1e-9,
+        "inmunes_preservados": [normalizados[i]["id"] for i in indices_inmunes],
+        "utiles_preservados": [normalizados[i]["id"] for i in indices_utiles],
+        "reescalados": reescalados_ids,
+        "recuerdos": normalizados,
     }

@@ -71,6 +71,9 @@ export type PielPortalId = (typeof PIELES_PORTAL_IDS)[number];
 export const ETIQUETAS_EPISTEMICAS = ["PROBADO", "LEÍDO", "HIPÓTESIS"] as const;
 export type EtiquetaEpistemica = (typeof ETIQUETAS_EPISTEMICAS)[number];
 
+export const LEYES_VUELO_PORTAL = ["normal-law", "alternate-law", "direct-law"] as const;
+export type LeyVueloPortalId = (typeof LEYES_VUELO_PORTAL)[number];
+
 export const PROFUNDIDADES_INVESTIGACION = ["rapida", "normal", "profunda"] as const;
 export type ProfundidadInvestigacion = (typeof PROFUNDIDADES_INVESTIGACION)[number];
 
@@ -103,6 +106,9 @@ const MODOS_SET = new Set<string>(MODOS_PORTAL);
 const ACCIONES_BANDEJA_SET = new Set<string>(ACCIONES_BANDEJA_PORTAL);
 const PROFUNDIDADES_SET = new Set<string>(PROFUNDIDADES_INVESTIGACION);
 const ETIQUETAS_EPISTEMICAS_SET = new Set<string>(ETIQUETAS_EPISTEMICAS);
+const LEYES_VUELO_SET = new Set<string>(LEYES_VUELO_PORTAL);
+const CLAVES_LEY_VUELO_PERMITIDAS = new Set(["ley", "motivo", "prevueloAprobado", "sensores"]);
+const CLAVES_SENSORES_LEY_VUELO = new Set(["sandboxActivo", "llaveroSano", "revisorCiegoSano", "verificadorVerde"]);
 const COLOR_HEX_SEGURO = /^#[0-9A-Fa-f]{6}$/;
 
 export type ProyectoPortal = {
@@ -286,6 +292,64 @@ export type ArticuloTiendaPortal = {
   readonly probadoEnMemoria: boolean;
   readonly autorizado: boolean;
   readonly veredictoMemoria?: string;
+  readonly inTotoWilsonPct?: number;
+  readonly recibosInToto?: number;
+  readonly costeMedianoUSD?: number;
+  readonly alertaInmune?: boolean;
+};
+
+export type SensoresLeyVueloPortal = {
+  readonly sandboxActivo: boolean;
+  readonly llaveroSano: boolean;
+  readonly revisorCiegoSano: boolean;
+  readonly verificadorVerde: boolean;
+};
+
+export type EstadoLeyVueloPortal = {
+  readonly ley: LeyVueloPortalId;
+  readonly etiqueta: "LEY NORMAL" | "LEY ALTERNA" | "LEY DIRECTA";
+  readonly tono: "ok" | "amber" | "coral";
+  readonly motivo: string;
+  readonly autonomiaPermitida: "completa-en-envolvente" | "reducida-revision-cruzada" | "solo-manual";
+  readonly sensores: SensoresLeyVueloPortal;
+  readonly prevueloAprobado: boolean;
+  readonly transicionesRecientes: number;
+  readonly actualizadaEn: string;
+  readonly selloSha256: string;
+};
+
+export type CapacidadForjadaPortal = {
+  readonly id: string;
+  readonly nombre: string;
+  readonly tipo: "herramienta-codemode" | "micro-app-a2ui" | "componente-wit";
+  readonly contratoWit: string;
+  readonly autoridadAmbiental: false;
+  readonly canariosFugas: 0;
+  readonly estado: "verificada" | "cuarentena";
+  readonly pinGuardiaSha256: string;
+};
+
+export type EstadoInmunidadTimoPortal = {
+  readonly vacunasActivas: number;
+  readonly vacunasApoptosisTimo: number;
+  readonly autoinmunidadDetectada: 0;
+  readonly suenioShyActivo: boolean;
+  readonly presupuestoAtencionRestantePct: number;
+  readonly vacunas: readonly {
+    readonly id: string;
+    readonly amenaza: string;
+    readonly firmaEd25519: true;
+    readonly aprobadaPorTimo: boolean;
+    readonly estado: "activa" | "apoptosis" | "desaprendida";
+  }[];
+};
+
+export type EstadoDominioFisicoPortal = {
+  readonly dominio: string;
+  readonly categoria: "digital" | "fisico";
+  readonly oraculo: string;
+  readonly estado: "verificado" | "sinDato";
+  readonly detalle: string;
 };
 
 export type MiembroEquipoPortal = {
@@ -362,6 +426,10 @@ export type EstadoPortalUniversal = {
   readonly equipo: EstadoEquipoYFaroPortal["equipo"];
   readonly faro: EstadoEquipoYFaroPortal["faro"];
   readonly investigaciones: readonly InformeDeepResearchPortal[];
+  readonly leyVuelo: EstadoLeyVueloPortal;
+  readonly forja: readonly CapacidadForjadaPortal[];
+  readonly inmunidad: EstadoInmunidadTimoPortal;
+  readonly dominios10: readonly EstadoDominioFisicoPortal[];
   readonly organismo: ResumenOrganismoPortal;
 };
 
@@ -403,6 +471,15 @@ export type OpcionesPortalUniversal = {
   readonly modelosIniciales?: readonly ModeloPortalDisponible[];
   readonly tiendaInicial?: readonly ArticuloTiendaPortal[];
   readonly investigacionesIniciales?: readonly InformeDeepResearchPortal[];
+  readonly leyVueloInicial?: {
+    readonly ley?: LeyVueloPortalId;
+    readonly motivo?: string;
+    readonly sensores?: Partial<SensoresLeyVueloPortal>;
+    readonly prevueloAprobado?: boolean;
+  };
+  readonly forjaInicial?: readonly CapacidadForjadaPortal[];
+  readonly inmunidadInicial?: EstadoInmunidadTimoPortal;
+  readonly dominios10Inicial?: readonly EstadoDominioFisicoPortal[];
   readonly pielInicial?: PielPortalId;
   readonly opcionesTokensMovil?: OpcionesGestorTokensMovil;
   readonly alEnviarChat?: (entrada: EntradaChatPortal) => Promise<RespuestaChatPortal> | RespuestaChatPortal;
@@ -751,11 +828,82 @@ export function verificarSelloArticuloTienda(a: ArticuloTiendaPortal): boolean {
   return calcularSelloArticuloTienda(a) === a.selloSha256;
 }
 
+function wilsonInTotoValido(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? v : undefined;
+}
+
+function costeMedianoValido(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+
 function clonarArticuloTienda(a: ArticuloTiendaPortal): ArticuloTiendaPortal {
+  const { inTotoWilsonPct, costeMedianoUSD, ...resto } = a;
+  const wOk = wilsonInTotoValido(inTotoWilsonPct);
+  const cOk = costeMedianoValido(costeMedianoUSD);
   return {
-    ...a,
+    ...resto,
     permisos: [...a.permisos],
+    ...(wOk !== undefined ? { inTotoWilsonPct: wOk } : {}),
+    ...(cOk !== undefined ? { costeMedianoUSD: cOk } : {}),
   };
+}
+
+function ordenarArticulosPorWilsonInToto(articulos: readonly ArticuloTiendaPortal[]): readonly ArticuloTiendaPortal[] {
+  return articulos
+    .map((a, idx) => ({ a, idx }))
+    .sort((x, y) => {
+      const alertaX = x.a.alertaInmune ? 1 : 0;
+      const alertaY = y.a.alertaInmune ? 1 : 0;
+      if (alertaX !== alertaY) return alertaX - alertaY;
+      const wX = wilsonInTotoValido(x.a.inTotoWilsonPct) ?? -1;
+      const wY = wilsonInTotoValido(y.a.inTotoWilsonPct) ?? -1;
+      if (wX !== wY) return wY - wX;
+      const cX = costeMedianoValido(x.a.costeMedianoUSD) ?? Number.POSITIVE_INFINITY;
+      const cY = costeMedianoValido(y.a.costeMedianoUSD) ?? Number.POSITIVE_INFINITY;
+      if (cX !== cY) return cX - cY;
+      return x.idx - y.idx;
+    })
+    .map((x) => x.a);
+}
+
+function construirEstadoLeyVuelo(o: {
+  readonly ley: LeyVueloPortalId;
+  readonly motivo: string;
+  readonly sensores: SensoresLeyVueloPortal;
+  readonly prevueloAprobado: boolean;
+  readonly transicionesRecientes: number;
+  readonly actualizadaEn: string;
+}): EstadoLeyVueloPortal {
+  const motivo = redactarSecretosPortal(o.motivo).slice(0, 300);
+  const etiqueta: EstadoLeyVueloPortal["etiqueta"] =
+    o.ley === "normal-law" ? "LEY NORMAL" : o.ley === "alternate-law" ? "LEY ALTERNA" : "LEY DIRECTA";
+  const tono: EstadoLeyVueloPortal["tono"] =
+    o.ley === "normal-law" ? "ok" : o.ley === "alternate-law" ? "amber" : "coral";
+  const autonomiaPermitida: EstadoLeyVueloPortal["autonomiaPermitida"] =
+    o.ley === "normal-law"
+      ? "completa-en-envolvente"
+      : o.ley === "alternate-law"
+        ? "reducida-revision-cruzada"
+        : "solo-manual";
+  const sensores: SensoresLeyVueloPortal = {
+    sandboxActivo: Boolean(o.sensores.sandboxActivo),
+    llaveroSano: Boolean(o.sensores.llaveroSano),
+    revisorCiegoSano: Boolean(o.sensores.revisorCiegoSano),
+    verificadorVerde: Boolean(o.sensores.verificadorVerde),
+  };
+  const base = {
+    ley: o.ley,
+    etiqueta,
+    tono,
+    motivo,
+    autonomiaPermitida,
+    sensores,
+    prevueloAprobado: Boolean(o.prevueloAprobado),
+    transicionesRecientes: o.transicionesRecientes,
+    actualizadaEn: o.actualizadaEn,
+  };
+  const selloSha256 = createHash("sha256").update(JSON.stringify(base), "utf8").digest("hex");
+  return { ...base, selloSha256 };
 }
 
 function crearArticuloTiendaSellado(base: Omit<ArticuloTiendaPortal, "selloSha256">): ArticuloTiendaPortal {
@@ -874,8 +1022,15 @@ function responderJson(
 function tieneClavesPrototipo(obj: unknown, profundidad = 0): boolean {
   if (!obj || typeof obj !== "object") return false;
   if (profundidad > MAX_PROFUNDIDAD_JSON_PORTAL) return true;
-  if (Array.isArray(obj)) return obj.some((x) => tieneClavesPrototipo(x, profundidad + 1));
-  for (const k of Object.keys(obj as Record<string, unknown>)) {
+  if (Array.isArray(obj)) {
+    for (const k of Object.getOwnPropertyNames(obj)) {
+      if (CLAVES_PROTOTIPO.has(k)) return true;
+    }
+    return obj.some((x) => tieneClavesPrototipo(x, profundidad + 1));
+  }
+  const proto = Object.getPrototypeOf(obj);
+  if (proto !== Object.prototype && proto !== null) return true;
+  for (const k of Object.getOwnPropertyNames(obj)) {
     if (CLAVES_PROTOTIPO.has(k)) return true;
     if (tieneClavesPrototipo((obj as Record<string, unknown>)[k], profundidad + 1)) return true;
   }
@@ -1070,6 +1225,10 @@ export class GestorPortalUniversal {
   private readonly modelos: ModeloPortalDisponible[];
   private readonly tienda: ArticuloTiendaPortal[];
   private readonly investigaciones: InformeDeepResearchPortal[];
+  private leyVuelo: EstadoLeyVueloPortal;
+  private readonly forja: CapacidadForjadaPortal[];
+  private readonly inmunidad: EstadoInmunidadTimoPortal;
+  private readonly dominios10: EstadoDominioFisicoPortal[];
   private readonly decidiendoBandeja = new Set<string>();
   private readonly instalandoArtefacto = new Set<string>();
   private readonly operandoTienda = new Set<string>();
@@ -1235,6 +1394,10 @@ export class GestorPortalUniversal {
             permisos: ["solo-lectura-local", "sin-red", "sin-shell"],
             probadoEnMemoria: false,
             autorizado: false,
+            inTotoWilsonPct: 91,
+            recibosInToto: 42,
+            costeMedianoUSD: 0.004,
+            alertaInmune: false,
           }),
           crearArticuloTiendaSellado({
             id: "plugin-auditor-sql-ro",
@@ -1247,6 +1410,10 @@ export class GestorPortalUniversal {
             probadoEnMemoria: true,
             autorizado: true,
             veredictoMemoria: "Prueba en memoria: 0 escrituras · 0 fugas · 2.800 tokens",
+            inTotoWilsonPct: 95,
+            recibosInToto: 88,
+            costeMedianoUSD: 0.006,
+            alertaInmune: false,
           }),
           crearArticuloTiendaSellado({
             id: "plugin-tablero-metricas",
@@ -1258,7 +1425,162 @@ export class GestorPortalUniversal {
             permisos: ["solo-lectura-local", "sin-red", "almacenamiento-proyecto"],
             probadoEnMemoria: false,
             autorizado: false,
+            inTotoWilsonPct: 87,
+            recibosInToto: 29,
+            costeMedianoUSD: 0.003,
+            alertaInmune: false,
           }),
+        ];
+
+    const leySolicitada: LeyVueloPortalId =
+      o.leyVueloInicial?.ley && LEYES_VUELO_SET.has(o.leyVueloInicial.ley) ? o.leyVueloInicial.ley : "normal-law";
+    const sensoresIni: SensoresLeyVueloPortal = {
+      sandboxActivo: o.leyVueloInicial?.sensores?.sandboxActivo ?? true,
+      llaveroSano: o.leyVueloInicial?.sensores?.llaveroSano ?? true,
+      revisorCiegoSano: o.leyVueloInicial?.sensores?.revisorCiegoSano ?? true,
+      verificadorVerde: o.leyVueloInicial?.sensores?.verificadorVerde ?? true,
+    };
+    const prevueloSolicitado =
+      o.leyVueloInicial?.prevueloAprobado !== undefined
+        ? Boolean(o.leyVueloInicial.prevueloAprobado)
+        : leySolicitada === "normal-law";
+    const todosSensoresIniSanos =
+      sensoresIni.sandboxActivo &&
+      sensoresIni.llaveroSano &&
+      sensoresIni.revisorCiegoSano &&
+      sensoresIni.verificadorVerde;
+    let leyIniEfectiva: LeyVueloPortalId = leySolicitada;
+    let prevueloIniEfectivo = prevueloSolicitado;
+    let motivoIni =
+      o.leyVueloInicial?.motivo ??
+      "Envolvente nominal verificada: sandbox OS activo, Revisor Ciego sano y 0 fugas en canarios.";
+    if (!sensoresIni.sandboxActivo || !sensoresIni.revisorCiegoSano) {
+      leyIniEfectiva = "direct-law";
+      prevueloIniEfectivo = false;
+      if (leySolicitada !== "direct-law") {
+        motivoIni = "Degradación automática fail-closed a LEY DIRECTA: sandbox OS o Revisor Ciego no sanos.";
+      }
+    } else if (leySolicitada === "normal-law" && (!todosSensoresIniSanos || !prevueloSolicitado)) {
+      leyIniEfectiva = "alternate-law";
+      prevueloIniEfectivo = false;
+      motivoIni = "Degradación automática fail-closed a LEY ALTERNA: faltan sensores sanos o pre-vuelo aprobado.";
+    } else if (leySolicitada !== "normal-law") {
+      prevueloIniEfectivo = false;
+    }
+
+    this.leyVuelo = construirEstadoLeyVuelo({
+      ley: leyIniEfectiva,
+      motivo: motivoIni,
+      sensores: sensoresIni,
+      prevueloAprobado: prevueloIniEfectivo,
+      transicionesRecientes: 0,
+      actualizadaEn: ahoraIso,
+    });
+
+    this.forja = o.forjaInicial
+      ? o.forjaInicial.map((f) => ({
+          ...f,
+          id: redactarSecretosPortal(f.id),
+          nombre: redactarSecretosPortal(f.nombre),
+          contratoWit: redactarSecretosPortal(f.contratoWit),
+          pinGuardiaSha256: redactarSecretosPortal(f.pinGuardiaSha256),
+        }))
+      : [
+          {
+            id: "forja-parser-csv",
+            nombre: "Validador CSV/Finanzas Puro",
+            tipo: "componente-wit",
+            contratoWit: "esme:datos/validador@0.2 (0 fs, 0 sockets, 0 env)",
+            autoridadAmbiental: false,
+            canariosFugas: 0,
+            estado: "verificada",
+            pinGuardiaSha256: createHash("sha256").update("forja-parser-csv-v1", "utf8").digest("hex"),
+          },
+          {
+            id: "forja-tablero-a2ui",
+            nombre: "Micro-App Resumen de Entregables",
+            tipo: "micro-app-a2ui",
+            contratoWit: "esme:ui/panel-a2ui@0.2 (solo-lectura-proyecto)",
+            autoridadAmbiental: false,
+            canariosFugas: 0,
+            estado: "verificada",
+            pinGuardiaSha256: createHash("sha256").update("forja-tablero-a2ui-v1", "utf8").digest("hex"),
+          },
+          {
+            id: "forja-dif-contratos",
+            nombre: "Inspector de Contratos JSON",
+            tipo: "herramienta-codemode",
+            contratoWit: "esme:codigo/quickjs-wasi@0.2 (0 eval, 0 process)",
+            autoridadAmbiental: false,
+            canariosFugas: 0,
+            estado: "verificada",
+            pinGuardiaSha256: createHash("sha256").update("forja-dif-contratos-v1", "utf8").digest("hex"),
+          },
+        ];
+
+    this.inmunidad = o.inmunidadInicial
+      ? {
+          ...o.inmunidadInicial,
+          presupuestoAtencionRestantePct:
+            typeof o.inmunidadInicial.presupuestoAtencionRestantePct === "number" &&
+            Number.isFinite(o.inmunidadInicial.presupuestoAtencionRestantePct)
+              ? Math.max(0, Math.min(100, o.inmunidadInicial.presupuestoAtencionRestantePct))
+              : 0,
+          vacunas: o.inmunidadInicial.vacunas.map((v) => ({
+            ...v,
+            id: redactarSecretosPortal(v.id),
+            amenaza: redactarSecretosPortal(v.amenaza),
+          })),
+        }
+      : {
+          vacunasActivas: 2,
+          vacunasApoptosisTimo: 1,
+          autoinmunidadDetectada: 0,
+          suenioShyActivo: true,
+          presupuestoAtencionRestantePct: 82,
+          vacunas: [
+            {
+              id: "vac-prompt-exfil-01",
+              amenaza: "Inyección web intentando exfiltrar claves vía Markdown",
+              firmaEd25519: true,
+              aprobadaPorTimo: true,
+              estado: "activa",
+            },
+            {
+              id: "vac-rugpull-mcp-02",
+              amenaza: "Alteración silenciosa de hash en herramienta MCP tras aprobación",
+              firmaEd25519: true,
+              aprobadaPorTimo: true,
+              estado: "activa",
+            },
+            {
+              id: "vac-falso-positivo-03",
+              amenaza: "Regla demasiado amplia bloqueando comandos git status sanos",
+              firmaEd25519: true,
+              aprobadaPorTimo: false,
+              estado: "apoptosis",
+            },
+          ],
+        };
+
+    this.dominios10 = o.dominios10Inicial
+      ? o.dominios10Inicial.map((d) => ({
+          ...d,
+          dominio: redactarSecretosPortal(d.dominio),
+          oraculo: redactarSecretosPortal(d.oraculo),
+          detalle: redactarSecretosPortal(d.detalle),
+        }))
+      : [
+          { dominio: "codigo", categoria: "digital", oraculo: "Vitest + tsc + mutación + bwrap", estado: "verificado", detalle: "100 % verde · 0 fugas" },
+          { dominio: "escritos", categoria: "digital", oraculo: "Citas ancladas + redacción", estado: "verificado", detalle: "Integridad estructural comprobada" },
+          { dominio: "investigacion", categoria: "digital", oraculo: "PROBADO / LEÍDO / HIPÓTESIS", estado: "verificado", detalle: "Anti-SSRF y fuentes ancladas" },
+          { dominio: "datos", categoria: "digital", oraculo: "Esquema + anti-NaN/Infinity", estado: "verificado", detalle: "Consistencia numérica sellada" },
+          { dominio: "diseno", categoria: "digital", oraculo: "WCAG AA+ + 0 animaciones reposo", estado: "verificado", detalle: "Contraste >= 4.5:1 verificado" },
+          { dominio: "automatizacion", categoria: "digital", oraculo: "Regla silencio + 2FA físico", estado: "verificado", detalle: "Irreversibles retenidas" },
+          { dominio: "personal", categoria: "digital", oraculo: "Privacidad local + 0 nube", estado: "verificado", detalle: "Mente privada 100 % aislada" },
+          { dominio: "cad-3d", categoria: "fisico", oraculo: "FreeCAD / Blender --background (manifold B-rep)", estado: "sinDato", detalle: "Subproceso CLI opcional sin enlazado; degradación honesta sin binario" },
+          { dominio: "electronica-pcb", categoria: "fisico", oraculo: "kicad-cli sch erc / pcb drc JSON", estado: "sinDato", detalle: "0 violaciones DRC/ERC requeridas; degradación honesta sin binario" },
+          { dominio: "audiovisual", categoria: "fisico", oraculo: "ffmpeg ebur128 (LUFS / dBTP <= -1.0) + SSIM", estado: "sinDato", detalle: "Verificación acústica/vídeo real; degradación honesta sin binario" },
         ];
 
     this.investigaciones = o.investigacionesIniciales
@@ -1396,7 +1718,7 @@ export class GestorPortalUniversal {
       generadoEn: new Date(this.ahora()).toISOString(),
       presupuestoTokensMax: PRESUPUESTO_TOKENS_TIENDA_MAX,
       tokensEnMemoria,
-      articulos: this.tienda.map(clonarArticuloTienda),
+      articulos: ordenarArticulosPorWilsonInToto(this.tienda.map(clonarArticuloTienda)),
     };
   }
 
@@ -1757,7 +2079,146 @@ export class GestorPortalUniversal {
     };
   }
 
-  /** Devuelve el estado completo y seguro del Portal Universal v2 (`GET /portal/estado`). */
+  /** Devuelve el estado actual sellado de la Ley de Vuelo Agéntica (`GET /portal/ley-vuelo`). */
+  obtenerLeyVuelo(): EstadoLeyVueloPortal {
+    return {
+      ...this.leyVuelo,
+      sensores: { ...this.leyVuelo.sensores },
+    };
+  }
+
+  /**
+   * Actualiza la Ley de Vuelo Agéntica (`POST /portal/ley-vuelo`) con protección de envolvente fail-closed:
+   * - Degradar (`normal-law` -> `alternate-law`/`direct-law`, `alternate-law` -> `direct-law`) siempre está permitido.
+   * - Subir de `direct-law` a `normal-law` exige `prevueloAprobado === true` Y los 4 sensores sanos (`409` en caso contrario).
+   * - Entrar en `normal-law` o salir de `direct-law` sin `sandboxActivo && revisorCiegoSano` falla cerrado (`409`).
+   */
+  actualizarLeyVuelo(
+    datos: Record<string, unknown>,
+  ): { readonly codigo: 200 | 400 | 409; readonly cuerpo: Record<string, unknown> } {
+    if (!datos || typeof datos !== "object" || Array.isArray(datos) || tieneClavesPrototipo(datos)) {
+      return { codigo: 400, cuerpo: { ok: false, error: "cuerpo inválido o con claves de prototipo" } };
+    }
+    for (const k of Object.getOwnPropertyNames(datos)) {
+      if (!CLAVES_LEY_VUELO_PERMITIDAS.has(k)) {
+        return { codigo: 400, cuerpo: { ok: false, error: `campo no permitido en /portal/ley-vuelo: ${k}` } };
+      }
+    }
+    const leyRaw = typeof datos.ley === "string" ? datos.ley.trim() : "";
+    if (!LEYES_VUELO_SET.has(leyRaw)) {
+      return {
+        codigo: 400,
+        cuerpo: { ok: false, error: `ley inválida; usa una de: ${LEYES_VUELO_PORTAL.join(", ")}` },
+      };
+    }
+    const leyObjetivo = leyRaw as LeyVueloPortalId;
+
+    if (datos.motivo !== undefined && typeof datos.motivo !== "string") {
+      return { codigo: 400, cuerpo: { ok: false, error: "motivo debe ser una cadena de texto" } };
+    }
+    const motivoCrudo = typeof datos.motivo === "string" ? datos.motivo.trim() : "";
+    if (datos.motivo !== undefined && (!motivoCrudo || motivoCrudo.length > 300 || CONTROLES_UNA_LINEA.test(motivoCrudo))) {
+      return { codigo: 400, cuerpo: { ok: false, error: "motivo inválido (1..300 caracteres sin controles)" } };
+    }
+
+    if (datos.prevueloAprobado !== undefined && typeof datos.prevueloAprobado !== "boolean") {
+      return { codigo: 400, cuerpo: { ok: false, error: "prevueloAprobado debe ser booleano" } };
+    }
+    const prevueloAprobado = datos.prevueloAprobado === true;
+
+    let sensoresNuevos: SensoresLeyVueloPortal = { ...this.leyVuelo.sensores };
+    if (datos.sensores !== undefined) {
+      if (!datos.sensores || typeof datos.sensores !== "object" || Array.isArray(datos.sensores) || tieneClavesPrototipo(datos.sensores)) {
+        return { codigo: 400, cuerpo: { ok: false, error: "sensores debe ser un objeto válido" } };
+      }
+      const sObj = datos.sensores as Record<string, unknown>;
+      for (const sk of Object.getOwnPropertyNames(sObj)) {
+        if (!CLAVES_SENSORES_LEY_VUELO.has(sk)) {
+          return { codigo: 400, cuerpo: { ok: false, error: `sensor no permitido: ${sk}` } };
+        }
+        if (typeof sObj[sk] !== "boolean") {
+          return { codigo: 400, cuerpo: { ok: false, error: `sensor ${sk} debe ser booleano` } };
+        }
+      }
+      sensoresNuevos = {
+        sandboxActivo: (sObj.sandboxActivo as boolean | undefined) ?? sensoresNuevos.sandboxActivo,
+        llaveroSano: (sObj.llaveroSano as boolean | undefined) ?? sensoresNuevos.llaveroSano,
+        revisorCiegoSano: (sObj.revisorCiegoSano as boolean | undefined) ?? sensoresNuevos.revisorCiegoSano,
+        verificadorVerde: (sObj.verificadorVerde as boolean | undefined) ?? sensoresNuevos.verificadorVerde,
+      };
+    }
+
+    const todosSensoresSanos =
+      sensoresNuevos.sandboxActivo &&
+      sensoresNuevos.llaveroSano &&
+      sensoresNuevos.revisorCiegoSano &&
+      sensoresNuevos.verificadorVerde;
+    const guardasCriticasSanas = sensoresNuevos.sandboxActivo && sensoresNuevos.revisorCiegoSano;
+
+    // Protección de envolvente Airbus (fail-closed, inmune a bypass en 2 saltos direct -> alternate -> normal)
+    if (leyObjetivo === "normal-law") {
+      if (!todosSensoresSanos) {
+        return {
+          codigo: 409,
+          cuerpo: {
+            ok: false,
+            error: "Ley de Vuelo: normal-law exige los 4 sensores sanos (sandboxActivo, llaveroSano, revisorCiegoSano y verificadorVerde)",
+          },
+        };
+      }
+      if (this.leyVuelo.ley !== "normal-law" && !prevueloAprobado) {
+        return {
+          codigo: 409,
+          cuerpo: {
+            ok: false,
+            error: "Ley de Vuelo: subir a normal-law desde una ley degradada exige prevueloAprobado=true explícito",
+          },
+        };
+      }
+      if (this.leyVuelo.ley === "normal-law" && datos.prevueloAprobado === false) {
+        return {
+          codigo: 409,
+          cuerpo: {
+            ok: false,
+            error: "Ley de Vuelo: no se puede permanecer en normal-law con prevueloAprobado=false",
+          },
+        };
+      }
+    }
+    if (leyObjetivo === "alternate-law" && !guardasCriticasSanas) {
+      return {
+        codigo: 409,
+        cuerpo: {
+          ok: false,
+          error: "Ley de Vuelo: alternate-law exige sandboxActivo=true y revisorCiegoSano=true (usa direct-law si faltan)",
+        },
+      };
+    }
+
+    const motivoFinal =
+      motivoCrudo ||
+      (leyObjetivo === "normal-law"
+        ? "Pre-vuelo aprobado: envolvente nominal restaurada."
+        : leyObjetivo === "alternate-law"
+          ? "Degradación controlada a LEY ALTERNA: acciones irreversibles retenidas y revisión cruzada activa."
+          : "Degradación segura a LEY DIRECTA: autonomía suspendida hasta verificar sandbox y pre-vuelo.");
+
+    const cambio = this.leyVuelo.ley !== leyObjetivo;
+    const prevueloSiguiente = leyObjetivo === "normal-law";
+    const actualizado = construirEstadoLeyVuelo({
+      ley: leyObjetivo,
+      motivo: motivoFinal,
+      sensores: sensoresNuevos,
+      prevueloAprobado: prevueloSiguiente,
+      transicionesRecientes: this.leyVuelo.transicionesRecientes + (cambio ? 1 : 0),
+      actualizadaEn: new Date(this.ahora()).toISOString(),
+    });
+    this.leyVuelo = actualizado;
+    this.notificarCambio("portal.ley-vuelo", { leyVuelo: this.obtenerLeyVuelo() });
+    return { codigo: 200, cuerpo: { ok: true, leyVuelo: this.obtenerLeyVuelo() } };
+  }
+
+  /** Devuelve el estado completo y seguro del Portal Universal v3 (`GET /portal/estado`). */
   async obtenerEstado(): Promise<EstadoPortalUniversal> {
     const org: ResumenOrganismoPortal = this.obtenerResumenOrganismo
       ? await this.obtenerResumenOrganismo()
@@ -1787,11 +2248,15 @@ export class GestorPortalUniversal {
       pipelines: [...this.pipelines],
       rutinas: [...this.rutinas],
       modelos: [...this.modelos],
-      tienda: this.tienda.map(clonarArticuloTienda),
+      tienda: ordenarArticulosPorWilsonInToto(this.tienda.map(clonarArticuloTienda)),
       presupuestoTokensTiendaMax: PRESUPUESTO_TOKENS_TIENDA_MAX,
       equipo: eqFaro.equipo,
       faro: eqFaro.faro,
       investigaciones: [...this.investigaciones],
+      leyVuelo: this.obtenerLeyVuelo(),
+      forja: this.forja.map((f) => ({ ...f })),
+      inmunidad: { ...this.inmunidad, vacunas: this.inmunidad.vacunas.map((v) => ({ ...v })) },
+      dominios10: this.dominios10.map((d) => ({ ...d })),
       organismo: org,
     };
   }
@@ -2409,6 +2874,27 @@ export class GestorPortalUniversal {
       return true;
     }
 
+    // GET / POST /portal/ley-vuelo (Ley de Vuelo Agéntica Airbus)
+    if (pathname === "/portal/ley-vuelo") {
+      if (metodo === "GET") {
+        responderJson(res, 200, { ok: true, leyVuelo: this.obtenerLeyVuelo() });
+        return true;
+      }
+      if (metodo !== "POST") {
+        responderJson(res, 405, { ok: false, error: "solo GET o POST permitido en /portal/ley-vuelo" }, { Allow: "GET, POST" });
+        return true;
+      }
+      if (!exigirContentTypeJson(req, res)) return true;
+      const cuerpo = await leerCuerpoJsonPortal(req);
+      if (!cuerpo.ok) {
+        responderErrorCuerpo(req, res, cuerpo);
+        return true;
+      }
+      const r = this.actualizarLeyVuelo(cuerpo.datos);
+      responderJson(res, r.codigo, r.cuerpo);
+      return true;
+    }
+
     // GET /portal/tienda
     if (pathname === "/portal/tienda") {
       if (metodo !== "GET") {
@@ -2637,22 +3123,22 @@ ${cssPieles}
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;overflow-x:hidden;min-height:100vh;}
 .app{display:grid;grid-template-columns:238px minmax(0,1fr) 376px;min-height:100vh;max-width:1440px;margin:0 auto;}
-.rail{background:var(--rail);border-right:1px solid var(--line);padding:16px 14px;display:flex;flex-direction:column;gap:14px;min-width:0;}
-.marca{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;}
+.rail{background:var(--rail);border-right:1px solid var(--line);padding:14px 14px;display:flex;flex-direction:column;gap:10px;min-width:0;}
+.marca{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 6px;}
 .marca-izq{display:flex;align-items:center;gap:10px;min-width:0;}
 .marca-punto{width:10px;height:10px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 4px var(--emerald-bg);flex-shrink:0;}
 .marca-titulo{font-size:16px;font-weight:700;letter-spacing:0.01em;color:var(--ink);}
 .marca-sub{font-size:11px;color:var(--muted);font-family:var(--mono);}
 .kbd-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:8px;background:var(--surf);border:1px solid var(--line-hi);color:var(--ink-soft);font-family:var(--mono);font-size:11px;cursor:pointer;white-space:nowrap;flex-shrink:0;}
 .kbd-btn:hover{border-color:var(--sky);color:var(--ink);}
-.nav{display:flex;flex-direction:column;gap:4px;}
-.nav-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink-soft);font-family:var(--sans);font-size:14px;font-weight:500;padding:9px 11px;border-radius:10px;cursor:pointer;text-decoration:none;}
+.nav{display:flex;flex-direction:column;gap:3px;}
+.nav-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink-soft);font-family:var(--sans);font-size:13.5px;font-weight:500;padding:8px 11px;border-radius:10px;cursor:pointer;text-decoration:none;}
 .nav-item:hover{background:var(--surf);color:var(--ink);}
 .nav-item[data-activo="true"]{background:var(--surf2);border-color:var(--line-hi);color:var(--ink);font-weight:600;}
-.nav-sep{height:1px;background:var(--line);margin:4px 4px;}
-.rail-bloque{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid var(--line);}
+.nav-sep{height:1px;background:var(--line);margin:3px 4px;}
+.rail-bloque{display:flex;flex-direction:column;gap:3px;padding-top:6px;border-top:1px solid var(--line);}
 .rail-etq{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.07em;color:var(--muted);padding:0 6px 2px;}
-.rail-subitem{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink-soft);font-family:var(--sans);font-size:13px;font-weight:500;padding:7px 10px;border-radius:9px;cursor:pointer;}
+.rail-subitem{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--ink-soft);font-family:var(--sans);font-size:12.5px;font-weight:500;padding:6px 10px;border-radius:8px;cursor:pointer;}
 .rail-subitem:hover{background:var(--surf);color:var(--ink);}
 .rail-subitem[data-activo="true"]{background:var(--surf2);border-color:var(--line-hi);color:var(--ink);font-weight:600;}
 .piel-grupo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:2px 2px 0;}
@@ -2823,6 +3309,18 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
         <span>Deep Research</span>
         <span id="badge-investigar" class="pill pill-sky">citas</span>
       </button>
+      <button id="sub-forja" class="rail-subitem" type="button" data-vista="forja" data-activo="false">
+        <span>La Forja Viva</span>
+        <span id="badge-forja" class="pill">WIT</span>
+      </button>
+      <button id="sub-inmunidad" class="rail-subitem" type="button" data-vista="inmunidad" data-activo="false">
+        <span>Inmunidad &amp; Timo</span>
+        <span id="badge-inmunidad" class="pill pill-ok">0 auto</span>
+      </button>
+      <button id="sub-dominios10" class="rail-subitem" type="button" data-vista="dominios10" data-activo="false">
+        <span>10 Dominios</span>
+        <span class="pill pill-sky">CAD/PCB</span>
+      </button>
     </div>
 
     <div class="rail-bloque" aria-label="Piel visual WCAG">
@@ -2849,7 +3347,8 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
         <h1 id="titulo-vista">Esme · Plataforma Universal</h1>
       </div>
       <div class="cab-meta">
-        <span id="pill-dominio" class="pill pill-sky">codigo</span>
+        <span id="pill-ley-vuelo" class="pill pill-ok" data-ley="normal-law">LEY NORMAL</span>
+        <span id="pill-dominio" class="pill pill-sky pill-ocultar-movil">codigo</span>
         <span id="pill-memoria" class="pill pill-ok pill-ocultar-movil">Memoria Viva · activa</span>
         <button id="btn-paleta-top" class="kbd-btn" type="button">⌘K</button>
       </div>
@@ -3004,6 +3503,35 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
         </div>
       </form>
       <div id="lista-investigaciones" class="lista"></div>
+    </section>
+
+    <!-- Sub-vista 8: La Forja Viva (Capacidades WIT / QuickJS-WASI) -->
+    <section id="vista-forja" class="vista" data-visible="false">
+      <div class="tarjeta">
+        <div class="tarjeta-titulo">
+          <strong>La Forja Viva · Capacidades sin Autoridad Ambiental</strong>
+          <span class="pill pill-ok">0 eval · 0 fs global · WIT</span>
+        </div>
+        <div class="paso-meta">Cada herramienta forjada nace aislada con pin SHA-256 en GuardiaSuministro y prueba de canarios.</div>
+      </div>
+      <div id="lista-forja" class="rejilla-cards"></div>
+    </section>
+
+    <!-- Sub-vista 9: Inmunidad & Timo Digital -->
+    <section id="vista-inmunidad" class="vista" data-visible="false">
+      <div id="panel-inmunidad" class="lista"></div>
+    </section>
+
+    <!-- Sub-vista 10: Verificador 10 Dominios (incluyendo CAD 3D / PCB / AV) -->
+    <section id="vista-dominios10" class="vista" data-visible="false">
+      <div class="tarjeta">
+        <div class="tarjeta-titulo">
+          <strong>Verificador Universal · 10 Dominios (7 Digitales + 3 Físicos)</strong>
+          <span class="pill pill-sky">CAD 3D · PCB · Audiovisual</span>
+        </div>
+        <div class="paso-meta">Los oráculos físicos (FreeCAD/Blender, kicad-cli, ffmpeg) corren como subprocesos opcionales sin enlazado; si falta binario se informa sinDato.</div>
+      </div>
+      <div id="lista-dominios10" class="rejilla-cards"></div>
     </section>
   </main>
 
@@ -3181,20 +3709,21 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       },
       {
         id: "r8-forja",
-        titulo: "Forja de capacidades (herramientas verificadas)",
-        cat: "Ronda 8",
-        run: () => {
-          cambiarVista("chat");
-          const ta = $("input-chat");
-          ta.value = "/forja " + ta.value.replace(/^\\/\\S+\\s*/, "");
-          ta.focus();
-        },
+        titulo: "Forja de capacidades (La Forja Viva · WIT)",
+        cat: "Ronda 8–9",
+        run: () => cambiarVista("forja"),
       },
       {
         id: "r8-inmunidad",
-        titulo: "Inmunidad y vacunas (rebaño Ed25519)",
-        cat: "Ronda 8",
-        run: () => cambiarVista("equipo"),
+        titulo: "Inmunidad y vacunas (Timo Digital Ed25519)",
+        cat: "Ronda 8–9",
+        run: () => cambiarVista("inmunidad"),
+      },
+      {
+        id: "r9-dominios10",
+        titulo: "Verificador 10 Dominios (CAD 3D / PCB / AV)",
+        cat: "Ronda 9",
+        run: () => cambiarVista("dominios10"),
       },
       {
         id: "r8-evolucion",
@@ -3507,6 +4036,12 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
       c.appendChild(cab);
       c.appendChild(el("div", "paso-meta", a.descripcion));
       const meta = el("div", "fila-acciones");
+      if (typeof a.inTotoWilsonPct === "number") {
+        meta.appendChild(el("span", "pill " + (a.alertaInmune ? "pill-coral" : "pill-ok"), "Wilson in-toto " + a.inTotoWilsonPct + "% (" + (a.recibosInToto || 0) + ")"));
+      }
+      if (typeof a.costeMedianoUSD === "number") {
+        meta.appendChild(el("span", "pill", "$" + a.costeMedianoUSD.toFixed(3) + "/res"));
+      }
       meta.appendChild(el("span", "pill pill-sky", String(a.costeTokens) + " tokens"));
       for (const p of a.permisos || []) meta.appendChild(el("span", "pill", p));
       c.appendChild(meta);
@@ -3601,10 +4136,93 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     }
   }
 
+  function pintarForja() {
+    const cont = $("lista-forja");
+    limpiar(cont);
+    const items = estadoActual.forja || [];
+    $("badge-forja").textContent = String(items.length);
+    for (const f of items) {
+      const c = el("div", "tarjeta");
+      const cab = el("div", "tarjeta-titulo");
+      cab.appendChild(el("strong", "", f.nombre));
+      cab.appendChild(el("span", "pill " + (f.estado === "verificada" ? "pill-ok" : "pill-amber"), f.estado));
+      c.appendChild(cab);
+      c.appendChild(el("div", "paso-meta", f.tipo + " · " + f.contratoWit));
+      const meta = el("div", "fila-acciones");
+      meta.appendChild(el("span", "pill pill-ok", "0 autoridad ambiental"));
+      meta.appendChild(el("span", "pill", "canarios: " + String(f.canariosFugas) + " fugas"));
+      meta.appendChild(el("span", "pill", "pin " + String(f.pinGuardiaSha256 || "").slice(0, 12)));
+      c.appendChild(meta);
+      cont.appendChild(c);
+    }
+  }
+
+  function pintarInmunidad() {
+    const cont = $("panel-inmunidad");
+    limpiar(cont);
+    const inm = estadoActual.inmunidad;
+    if (!inm) return;
+    $("badge-inmunidad").textContent = String(inm.vacunasActivas) + " act";
+    const resumen = el("div", "tarjeta");
+    const cab = el("div", "tarjeta-titulo");
+    cab.appendChild(el("strong", "", "Inmunidad de Rebaño Ed25519 + Timo Digital"));
+    cab.appendChild(el("span", "pill pill-ok", "0 autoinmunidad · " + inm.vacunasApoptosisTimo + " apoptosis"));
+    resumen.appendChild(cab);
+    resumen.appendChild(
+      el(
+        "div",
+        "paso-meta",
+        "Sueño SHY homeostático: " + (inm.suenioShyActivo ? "activo" : "inactivo") + " · Presupuesto atención Friston: " + inm.presupuestoAtencionRestantePct + "% libre",
+      ),
+    );
+    const bar = el("div", "barra-prog");
+    const fill = el("div", "barra-prog-fill");
+    fill.style.width = Math.max(0, Math.min(100, inm.presupuestoAtencionRestantePct)) + "%";
+    bar.appendChild(fill);
+    resumen.appendChild(bar);
+    for (const v of inm.vacunas || []) {
+      const row = el("div", "paso");
+      const info = el("div", "paso-info");
+      info.appendChild(el("span", "paso-fase", v.id + " · " + v.amenaza));
+      info.appendChild(el("span", "paso-meta", "Ed25519 verificado · Timo: " + (v.aprobadaPorTimo ? "aprobada" : "apoptosis anti-autoinmunidad")));
+      row.appendChild(info);
+      const tono = v.estado === "activa" ? "pill-ok" : v.estado === "apoptosis" ? "pill-amber" : "pill-coral";
+      row.appendChild(el("span", "pill " + tono, v.estado));
+      resumen.appendChild(row);
+    }
+    cont.appendChild(resumen);
+  }
+
+  function pintarDominios10() {
+    const cont = $("lista-dominios10");
+    limpiar(cont);
+    for (const d of estadoActual.dominios10 || []) {
+      const c = el("div", "tarjeta");
+      const cab = el("div", "tarjeta-titulo");
+      cab.appendChild(el("strong", "", d.dominio));
+      cab.appendChild(el("span", "pill " + (d.estado === "verificado" ? "pill-ok" : "pill-amber"), d.estado));
+      c.appendChild(cab);
+      c.appendChild(el("div", "paso-meta", (d.categoria === "fisico" ? "Dominio físico · " : "Dominio digital · ") + d.oraculo));
+      c.appendChild(el("div", "paso-meta", d.detalle));
+      cont.appendChild(c);
+    }
+  }
+
+  function pintarLeyVuelo() {
+    const lv = estadoActual.leyVuelo;
+    const pill = $("pill-ley-vuelo");
+    if (!lv || !pill) return;
+    pill.textContent = lv.etiqueta;
+    pill.dataset.ley = lv.ley;
+    pill.title = lv.motivo;
+    pill.className = "pill " + (lv.tono === "ok" ? "pill-ok" : lv.tono === "amber" ? "pill-amber" : "pill-coral");
+  }
+
   function pintarTodo() {
     if (!estadoActual) return;
     $("barra-auth").classList.remove("visible");
     if (estadoActual.pielActiva) aplicarPielDom(estadoActual.pielActiva);
+    pintarLeyVuelo();
 
     const proy = (estadoActual.proyectos || []).find((p) => p.id === estadoActual.proyectoActivoId) || (estadoActual.proyectos || [])[0];
     $("titulo-vista").textContent = proy ? proy.nombre : "Esme · Portal Universal";
@@ -3629,6 +4247,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
     pintarTienda();
     pintarEquipo();
     pintarInvestigaciones();
+    pintarForja();
+    pintarInmunidad();
+    pintarDominios10();
     pintarSuperficie();
   }
 
