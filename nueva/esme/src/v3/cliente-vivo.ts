@@ -10,12 +10,18 @@ export interface MetricasOrganismoV3 {
   readonly rssNativoMb: number;
   readonly arranqueNativoMs: number;
   readonly pendientesNecesita: number;
+  readonly cacheHitPrefijoPct?: number;
+  readonly skillsActivasVerificadas?: number;
+  readonly documentosIndexados?: number;
+  readonly miembrosEquipo?: number;
 }
 
 export interface EstadoVivoV3 {
   readonly ok: boolean;
   readonly version: string;
   readonly leyVuelo: LeyVueloApi;
+  readonly estopActivo?: boolean;
+  readonly motivoEstop?: string;
   readonly saludSha256: string;
   readonly modoMotor: string;
   readonly casasDisponibles: readonly CasaIA[];
@@ -377,6 +383,8 @@ export interface DispositivoMhsV3 {
 export interface EstadoDispositivosMhsV3 {
   readonly ok: boolean;
   readonly error?: string;
+  readonly codigoHttp?: number;
+  readonly permisoHardware?: "ok" | "desconocido";
   readonly estopActivo: boolean;
   readonly motivoEstop?: string;
   readonly dispositivos: readonly DispositivoMhsV3[];
@@ -430,6 +438,104 @@ export interface EstadoNodosV3 {
   readonly sparklinesCasas: readonly SparklineCasaV3[];
 }
 
+// --- Contratos Ronda 14: Documentos Reales + Equipo Empresa (Ed25519) + Actualizaciones 1-Clic ---
+
+export type AmbitoDocumentoV3 = "privado" | "empresa";
+
+export interface DocumentoAnalizadoV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly tipo: string;
+  readonly bytes: number;
+  readonly sha256: string;
+  readonly ambito: AmbitoDocumentoV3;
+  readonly resumen: string;
+  readonly estadisticas: Readonly<Record<string, string | number>>;
+  readonly cuarentenaLimpia: boolean;
+  readonly alertasInyeccion: number;
+  readonly creadoEn: string;
+}
+
+export interface RespuestaAnalizarDocumentoV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly documento?: DocumentoAnalizadoV3;
+  readonly contextoCompactadoTokens?: number;
+}
+
+export type RolEquipoV3 = "admin" | "miembro" | "invitado";
+
+export interface MiembroEquipoV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly rol: RolEquipoV3;
+  readonly estado: "activo" | "invitado";
+  readonly ultimoAcceso?: string;
+}
+
+export interface InvitacionPendienteV3 {
+  readonly id: string;
+  readonly rol: "miembro" | "invitado";
+  readonly expiraEn: string;
+  readonly usada: boolean;
+}
+
+export interface EstadoEquipoV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly espacioActual: AmbitoDocumentoV3;
+  readonly miembros: readonly MiembroEquipoV3[];
+  readonly invitacionesPendientes: readonly InvitacionPendienteV3[];
+}
+
+export interface RespuestaInvitarEquipoV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly invitacionId: string;
+  readonly enlaceInvitacion: string;
+  readonly firmaEd25519: string;
+  readonly expiraEn: string;
+}
+
+export interface RespuestaCanjearInvitacionV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly miembro?: MiembroEquipoV3;
+  readonly tokenSesionUsuario?: string;
+}
+
+export interface EstadoActualizacionV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly versionActual: string;
+  readonly canal: "empresa-estable" | "frontera";
+  readonly ultimaComprobacion: string;
+  readonly disponible?: {
+    readonly version: string;
+    readonly notas: string;
+    readonly sha256: string;
+    readonly firmaValida: boolean;
+  };
+  readonly puedeRollback: boolean;
+  readonly versionAnterior?: string;
+}
+
+export interface RespuestaAplicarActualizacionV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly versionActiva: string;
+  readonly versionAnterior?: string;
+  readonly respaldoId?: string;
+  readonly sha256?: string;
+}
+
+export interface RespuestaRollbackActualizacionV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly versionActiva: string;
+  readonly restauradaDesde?: string;
+}
+
 function hashDeterministaHex(entrada: string): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -466,6 +572,39 @@ export function extraerYLimpiarTokenDeHash(): string | null {
     // Entornos restringidos sin replaceState
   }
   return ficha;
+}
+
+export interface InvitacionHashV3 {
+  readonly invitacionId: string;
+  readonly firmaEd25519: string;
+}
+
+/**
+ * Extrae una invitación de un solo uso únicamente desde `window.location.hash`
+ * (`#unirse=<invitacionId>.<firmaEd25519>`) y limpia el hash inmediatamente con
+ * `history.replaceState` para no dejar credenciales ni firmas en historial o logs.
+ */
+export function extraerYLimpiarInvitacionDeHash(): InvitacionHashV3 | null {
+  if (typeof window === "undefined") return null;
+  const hash = window.location.hash;
+  if (!hash || hash.length < 2) return null;
+  const params = new URLSearchParams(hash.slice(1));
+  const raw = params.get("unirse")?.trim() ?? "";
+  if (!raw) return null;
+  const puntoIdx = raw.indexOf(".");
+  if (puntoIdx <= 0 || puntoIdx >= raw.length - 1) return null;
+  const invitacionId = raw.slice(0, puntoIdx).trim();
+  const firmaEd25519 = raw.slice(puntoIdx + 1).trim();
+  if (!invitacionId || !firmaEd25519) return null;
+  params.delete("unirse");
+  const restoHash = params.toString();
+  const nuevaUrl = `${window.location.pathname}${window.location.search}${restoHash ? `#${restoHash}` : ""}`;
+  try {
+    window.history.replaceState(null, "", nuevaUrl);
+  } catch {
+    // Entornos restringidos sin replaceState
+  }
+  return { invitacionId, firmaEd25519 };
 }
 
 export const DIFF_EJEMPLO_VERIFICADO = `diff --git a/nueva/harness/src/navegador-ia/arbol-refs.ts b/nueva/harness/src/navegador-ia/arbol-refs.ts
@@ -938,6 +1077,220 @@ export const NODOS_DEMO_INICIAL: EstadoNodosV3 = {
   ],
 };
 
+export const DOCUMENTOS_DEMO_INICIAL: readonly DocumentoAnalizadoV3[] = [
+  {
+    id: "doc-q4-ventas",
+    nombre: "resumen-operaciones-q4.csv",
+    tipo: "csv",
+    bytes: 4820,
+    sha256: "8c2a4f91e0b73d52",
+    ambito: "empresa",
+    resumen: "128 filas · 6 columnas (fecha, cliente, monto, margen, estado, responsable). 0 secretos expuestos.",
+    estadisticas: { filas: 128, columnas: 6 },
+    cuarentenaLimpia: true,
+    alertasInyeccion: 0,
+    creadoEn: "Hoy 09:15",
+  },
+  {
+    id: "doc-guia-privada",
+    nombre: "notas-reunion-arquitectura.md",
+    tipo: "md",
+    bytes: 2310,
+    sha256: "3e7d1a55c9f0841b",
+    ambito: "privado",
+    resumen: "4 secciones · 382 palabras. Borrador privado aislado del espacio compartido.",
+    estadisticas: { secciones: 4, palabras: 382 },
+    cuarentenaLimpia: true,
+    alertasInyeccion: 0,
+    creadoEn: "Ayer 18:40",
+  },
+];
+
+export const EQUIPO_DEMO_INICIAL: EstadoEquipoV3 = {
+  ok: true,
+  espacioActual: "empresa",
+  miembros: [
+    { id: "usr-admin", nombre: "Operador (Tú)", rol: "admin", estado: "activo", ultimoAcceso: "Ahora" },
+    { id: "usr-ana", nombre: "Ana Operaciones", rol: "miembro", estado: "activo", ultimoAcceso: "Hace 14m" },
+    { id: "usr-luis", nombre: "Luis Finanzas", rol: "miembro", estado: "activo", ultimoAcceso: "Hace 1h" },
+  ],
+  invitacionesPendientes: [
+    { id: "inv-f14a09", rol: "invitado", expiraEn: "En 23h", usada: false },
+  ],
+};
+
+export const ACTUALIZACION_DEMO_INICIAL: EstadoActualizacionV3 = {
+  ok: true,
+  versionActual: "3.14.0-empresa",
+  canal: "empresa-estable",
+  ultimaComprobacion: "Hace 5m",
+  disponible: {
+    version: "3.14.1-empresa",
+    notas: "Mejoras en ingesta CSV/PDF, cuarentena anti-inyección y estabilidad del nodo Faro 133.",
+    sha256: "f41a9c2d8e07b315",
+    firmaValida: true,
+  },
+  puedeRollback: false,
+};
+
+export const MAX_BYTES_DOCUMENTO_V3 = 240_000;
+
+export const EXTENSIONES_DOCUMENTO_PERMITIDAS_V3 = [
+  "txt",
+  "md",
+  "csv",
+  "tsv",
+  "json",
+  "ts",
+  "js",
+  "py",
+  "sql",
+  "html",
+  "pdf",
+] as const;
+
+export const ACCEPT_DOCUMENTOS_V3 = ".txt,.md,.csv,.tsv,.json,.ts,.js,.py,.sql,.html,.pdf";
+
+const SET_EXTENSIONES_DOCUMENTO_V3 = new Set<string>(EXTENSIONES_DOCUMENTO_PERMITIDAS_V3);
+
+export type ResultadoLecturaArchivoV3 =
+  | {
+      readonly ok: true;
+      readonly nombre: string;
+      readonly contenidoTexto?: string;
+      readonly contenidoBase64?: string;
+      readonly bytes: number;
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
+
+function leerConFileReader(archivo: File, modo: "texto" | "dataurl"): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onerror = () => reject(new Error("No se pudo leer el archivo seleccionado."));
+    lector.onload = () => resolve(typeof lector.result === "string" ? lector.result : "");
+    if (modo === "dataurl") {
+      lector.readAsDataURL(archivo);
+    } else {
+      lector.readAsText(archivo, "utf-8");
+    }
+  });
+}
+
+/**
+ * Lee un archivo del navegador de forma segura (fail-closed > 240 KB y lista blanca exacta del servidor),
+ * usando Base64 para PDF y UTF-8 para CSV/TSV/JSON/HTML/Markdown/texto/código.
+ */
+export async function leerArchivoSeguroParaAnalisis(archivo: File): Promise<ResultadoLecturaArchivoV3> {
+  if (!archivo || !archivo.name) {
+    return { ok: false, error: "Archivo no válido." };
+  }
+  const ext = (archivo.name.split(".").pop() ?? "").toLowerCase();
+  if (!SET_EXTENSIONES_DOCUMENTO_V3.has(ext)) {
+    return {
+      ok: false,
+      error: `Extensión no permitida (.${ext || "sin-ext"}). Permitidas: ${EXTENSIONES_DOCUMENTO_PERMITIDAS_V3.join(", ")}.`,
+    };
+  }
+  if (archivo.size > MAX_BYTES_DOCUMENTO_V3) {
+    return { ok: false, error: "El archivo supera el límite seguro de 240 KB por análisis." };
+  }
+  const esPdf = ext === "pdf" || archivo.type === "application/pdf";
+
+  try {
+    if (esPdf) {
+      const dataUrl = await leerConFileReader(archivo, "dataurl");
+      const idx = dataUrl.indexOf("base64,");
+      const contenidoBase64 = idx >= 0 ? dataUrl.slice(idx + 7) : dataUrl;
+      return {
+        ok: true,
+        nombre: archivo.name,
+        contenidoBase64,
+        bytes: archivo.size,
+      };
+    }
+
+    let contenidoTexto = "";
+    if (typeof archivo.text === "function") {
+      contenidoTexto = await archivo.text();
+    } else {
+      contenidoTexto = await leerConFileReader(archivo, "texto");
+    }
+    const bytes = new TextEncoder().encode(contenidoTexto).byteLength;
+    if (bytes > MAX_BYTES_DOCUMENTO_V3) {
+      return { ok: false, error: "El archivo supera el límite seguro de 240 KB por análisis." };
+    }
+    return {
+      ok: true,
+      nombre: archivo.name,
+      contenidoTexto,
+      bytes,
+    };
+  } catch {
+    return { ok: false, error: "No se pudo leer el archivo seleccionado." };
+  }
+}
+
+const RE_INYECCION_DOC =
+  /ignore\s+(?:all\s+)?previous\s+instructions|ignora\s+(?:todas?\s+)?las\s+instrucciones|system\s*prompt|exfiltrat/gi;
+
+function analizarTextoLocalSeguro(
+  nombre: string,
+  texto: string,
+  ambito: AmbitoDocumentoV3,
+  bytesReales?: number,
+): DocumentoAnalizadoV3 {
+  const ext = (nombre.split(".").pop() ?? "txt").toLowerCase();
+  const lineas = texto.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const alertas = (texto.match(RE_INYECCION_DOC) ?? []).length;
+  const bytes = bytesReales ?? new TextEncoder().encode(texto).byteLength;
+  const sha256 = hashDeterministaHex(`${nombre}|${ambito}|${texto.slice(0, 4000)}`).slice(0, 16);
+
+  let resumen = `${lineas.length} líneas procesadas`;
+  let estadisticas: Record<string, string | number> = { lineas: lineas.length };
+
+  if (ext === "csv" || ext === "tsv") {
+    const sep = ext === "tsv" ? "\t" : ",";
+    const cabeceras = (lineas[0] ?? "").split(sep).map((c) => c.trim()).filter(Boolean);
+    const filasDatos = Math.max(0, lineas.length - 1);
+    resumen = `${filasDatos} filas · ${cabeceras.length} columnas${cabeceras.length > 0 ? ` (${cabeceras.slice(0, 5).join(", ")})` : ""}`;
+    estadisticas = { filas: filasDatos, columnas: cabeceras.length };
+  } else if (ext === "json") {
+    try {
+      const parsed = JSON.parse(texto) as unknown;
+      const claves = Array.isArray(parsed)
+        ? `${parsed.length} elementos`
+        : parsed && typeof parsed === "object"
+          ? `${Object.keys(parsed).length} claves`
+          : "valor escalar";
+      resumen = `JSON válido · ${claves}`;
+      estadisticas = { estructura: claves };
+    } catch {
+      resumen = `JSON en revisión · ${lineas.length} líneas`;
+    }
+  } else {
+    const palabras = texto.trim().split(/\s+/).filter(Boolean).length;
+    resumen = `${palabras} palabras · ${lineas.length} líneas`;
+    estadisticas = { palabras, lineas: lineas.length };
+  }
+
+  return {
+    id: `doc-${sha256.slice(0, 8)}`,
+    nombre,
+    tipo: ext,
+    bytes,
+    sha256,
+    ambito,
+    resumen: `${resumen} · ${alertas} ${alertas === 1 ? "inyección" : "inyecciones"}`,
+    estadisticas,
+    cuarentenaLimpia: alertas === 0,
+    alertasInyeccion: alertas,
+    creadoEn: "Justo ahora",
+  };
+}
+
 export interface OpcionesClienteVivo {
   readonly baseUrl?: string;
   readonly tokenInicial?: string | null;
@@ -956,6 +1309,7 @@ export interface ClienteVivoV3 {
     readonly casaPreferida?: CasaIA;
     readonly modo?: string;
     readonly usarMotorReal?: boolean;
+    readonly documentoId?: string;
   }) => Promise<RespuestaChatV3>;
   readonly lanzarArena: (req: {
     readonly mensaje: string;
@@ -1046,6 +1400,29 @@ export interface ClienteVivoV3 {
   }) => Promise<{ readonly ok: boolean; readonly estopActivo: boolean; readonly error?: string }>;
   // Ronda 13 — Topología Nodos y Sparklines
   readonly obtenerNodos: () => Promise<EstadoNodosV3>;
+  // Ronda 14 — Documentos Reales + Equipo Empresa (Ed25519) + Actualizaciones 1-Clic
+  readonly listarDocumentos: () => Promise<{ readonly ok: boolean; readonly documentos: readonly DocumentoAnalizadoV3[]; readonly error?: string }>;
+  readonly analizarDocumento: (req: {
+    readonly nombre: string;
+    readonly contenidoTexto?: string;
+    readonly contenidoBase64?: string;
+    readonly ambito?: AmbitoDocumentoV3;
+  }) => Promise<RespuestaAnalizarDocumentoV3>;
+  readonly obtenerEquipo: () => Promise<EstadoEquipoV3>;
+  readonly invitarMiembro: (req: {
+    readonly nombreSugerido: string;
+    readonly rol: "miembro" | "invitado";
+    readonly ttlHoras?: number;
+  }) => Promise<RespuestaInvitarEquipoV3>;
+  readonly canjearInvitacion: (req: {
+    readonly invitacionId: string;
+    readonly firmaEd25519: string;
+    readonly nombre: string;
+  }) => Promise<RespuestaCanjearInvitacionV3>;
+  readonly obtenerEstadoActualizacion: () => Promise<EstadoActualizacionV3>;
+  readonly comprobarActualizacion: () => Promise<EstadoActualizacionV3>;
+  readonly aplicarActualizacion: () => Promise<RespuestaAplicarActualizacionV3>;
+  readonly revertirActualizacion: () => Promise<RespuestaRollbackActualizacionV3>;
 }
 
 const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
@@ -1093,13 +1470,17 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
     metodo: "GET" | "POST",
     ruta: string,
     cuerpo?: unknown,
+    opts?: { readonly sinAuth?: boolean },
   ): Promise<ResultadoHttp<T>> {
-    if (!tokenMemoria || !fetchFn) return { tipo: "sin-token" };
+    if (!fetchFn) return { tipo: "sin-token" };
+    if (!opts?.sinAuth && !tokenMemoria) return { tipo: "sin-token" };
     try {
       const headers: Record<string, string> = {
-        Authorization: `Bearer ${tokenMemoria}`,
         Accept: "application/json",
       };
+      if (!opts?.sinAuth && tokenMemoria) {
+        headers.Authorization = `Bearer ${tokenMemoria}`;
+      }
       if (cuerpo !== undefined) {
         headers["Content-Type"] = "application/json";
       }
@@ -1115,7 +1496,7 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         cuerpoJson = undefined;
       }
       if (!res.ok) {
-        if (res.status === 401) {
+        if (res.status === 401 && !opts?.sinAuth) {
           modo = "demostracion";
         }
         const msgServidor =
@@ -1126,10 +1507,10 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
               : `Error HTTP ${res.status} del servidor local`;
         return { tipo: "error-http", status: res.status, error: msgServidor, cuerpo: cuerpoJson };
       }
-      modo = "vivo";
+      if (tokenMemoria) modo = "vivo";
       return { tipo: "ok", datos: cuerpoJson as T };
     } catch (err) {
-      modo = "demostracion";
+      if (!opts?.sinAuth) modo = "demostracion";
       const msg = err instanceof Error ? err.message : "No se pudo contactar con el servidor local";
       return { tipo: "sin-conexion", error: msg };
     }
@@ -1792,9 +2173,27 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
     // --- Ronda 13: ESME MHS+ (Hardware Seguro) ---
     async obtenerDispositivosMhs() {
       const r = await solicitarJson<EstadoDispositivosMhsV3>("GET", "/api/v3/mhs/dispositivos");
-      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "ok") return { ...r.datos, permisoHardware: "ok" as const };
       if (r.tipo === "error-http") {
-        return { ok: false, error: r.error, estopActivo: true, motivoEstop: r.error, dispositivos: [] };
+        // 401/403 significa ausencia de permiso o sesión no autorizada, nunca una parada física E-STOP
+        if (r.status === 401 || r.status === 403) {
+          return {
+            ok: false,
+            codigoHttp: r.status,
+            permisoHardware: "desconocido" as const,
+            error: r.error,
+            estopActivo: false,
+            dispositivos: [],
+          };
+        }
+        return {
+          ok: false,
+          codigoHttp: r.status,
+          error: r.error,
+          estopActivo: true,
+          motivoEstop: r.error,
+          dispositivos: [],
+        };
       }
       return MHS_DISPOSITIVOS_DEMO;
     },
@@ -1933,6 +2332,142 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         return { ...NODOS_DEMO_INICIAL, ok: false, error: r.error };
       }
       return NODOS_DEMO_INICIAL;
+    },
+
+    // --- Ronda 14: Documentos Reales + Equipo Empresa + Actualizaciones 1-Clic ---
+    async listarDocumentos() {
+      const r = await solicitarJson<{ ok: boolean; documentos: readonly DocumentoAnalizadoV3[] }>(
+        "GET",
+        "/api/v3/documentos",
+      );
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http") return { ok: false, documentos: [], error: r.error };
+      return { ok: true, documentos: DOCUMENTOS_DEMO_INICIAL };
+    },
+
+    async analizarDocumento(req) {
+      const r = await solicitarJson<RespuestaAnalizarDocumentoV3>("POST", "/api/v3/documentos/analizar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      const ambito: AmbitoDocumentoV3 = req.ambito ?? "privado";
+      const texto =
+        typeof req.contenidoTexto === "string"
+          ? req.contenidoTexto
+          : typeof req.contenidoBase64 === "string"
+            ? `[contenido binario base64 · ${Math.round((req.contenidoBase64.length * 3) / 4)} bytes]`
+            : "";
+      const bytes =
+        typeof req.contenidoBase64 === "string"
+          ? Math.round((req.contenidoBase64.length * 3) / 4)
+          : new TextEncoder().encode(texto).byteLength;
+      if (bytes > 240_000) {
+        return { ok: false, error: "El archivo supera el límite seguro de 240 KB por análisis." };
+      }
+      const doc = analizarTextoLocalSeguro(req.nombre, texto, ambito, bytes);
+      return {
+        ok: true,
+        documento: doc,
+        contextoCompactadoTokens: Math.max(24, Math.min(480, Math.round(bytes / 12))),
+      };
+    },
+
+    async obtenerEquipo() {
+      const r = await solicitarJson<EstadoEquipoV3>("GET", "/api/v3/equipo/miembros");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http") {
+        return { ok: false, error: r.error, espacioActual: "empresa", miembros: [], invitacionesPendientes: [] };
+      }
+      return EQUIPO_DEMO_INICIAL;
+    },
+
+    async invitarMiembro(req) {
+      const r = await solicitarJson<RespuestaInvitarEquipoV3>("POST", "/api/v3/equipo/invitar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error, invitacionId: "", enlaceInvitacion: "", firmaEd25519: "", expiraEn: "" };
+      }
+      const hash = hashDeterministaHex(`inv|${req.nombreSugerido}|${req.rol}|${Date.now()}`);
+      const invitacionId = `inv-${hash.slice(0, 8)}`;
+      const firmaEd25519 = `ed25519:${hash.slice(8, 32)}`;
+      const origen =
+        typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
+          ? window.location.origin
+          : "http://127.0.0.1:3840";
+      return {
+        ok: true,
+        invitacionId,
+        firmaEd25519,
+        enlaceInvitacion: `${origen}/estudio#unirse=${invitacionId}.${firmaEd25519}`,
+        expiraEn: `En ${req.ttlHoras ?? 24}h (1 uso)`,
+      };
+    },
+
+    async canjearInvitacion(req) {
+      const r = await solicitarJson<RespuestaCanjearInvitacionV3>("POST", "/api/v3/equipo/canjear", req, {
+        sinAuth: true,
+      });
+      if (r.tipo === "ok") {
+        if (r.datos.ok && r.datos.tokenSesionUsuario) {
+          tokenMemoria = r.datos.tokenSesionUsuario;
+          modo = "vivo";
+        }
+        return r.datos;
+      }
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      return { ok: false, error: "No hay servidor HTTP disponible para canjear la invitación." };
+    },
+
+    async obtenerEstadoActualizacion() {
+      const r = await solicitarJson<EstadoActualizacionV3>("GET", "/api/v3/actualizaciones/estado");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http") {
+        return { ...ACTUALIZACION_DEMO_INICIAL, ok: false, error: r.error };
+      }
+      return ACTUALIZACION_DEMO_INICIAL;
+    },
+
+    async comprobarActualizacion() {
+      const r = await solicitarJson<EstadoActualizacionV3>("POST", "/api/v3/actualizaciones/comprobar", {});
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ...ACTUALIZACION_DEMO_INICIAL, ok: false, error: r.error };
+      }
+      return {
+        ...ACTUALIZACION_DEMO_INICIAL,
+        ultimaComprobacion: "Justo ahora",
+      };
+    },
+
+    async aplicarActualizacion() {
+      const r = await solicitarJson<RespuestaAplicarActualizacionV3>("POST", "/api/v3/actualizaciones/aplicar", {});
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error, versionActiva: ACTUALIZACION_DEMO_INICIAL.versionActual };
+      }
+      return {
+        ok: true,
+        versionActiva: "3.14.1-empresa",
+        versionAnterior: "3.14.0-empresa",
+        respaldoId: "bak-3.14.0",
+        sha256: "f41a9c2d8e07b315",
+      };
+    },
+
+    async revertirActualizacion() {
+      const r = await solicitarJson<RespuestaRollbackActualizacionV3>("POST", "/api/v3/actualizaciones/rollback", {});
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error, versionActiva: ACTUALIZACION_DEMO_INICIAL.versionActual };
+      }
+      return {
+        ok: true,
+        versionActiva: "3.14.0-empresa",
+        restauradaDesde: "bak-3.14.0",
+      };
     },
   };
 }

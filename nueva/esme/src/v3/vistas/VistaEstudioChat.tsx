@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUp,
   Check,
@@ -7,6 +8,7 @@ import {
   Command as CommandIcon,
   Download,
   Eye,
+  FileText,
   Folder,
   GitCompare,
   Globe,
@@ -22,25 +24,29 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Diff, Hunk, parseDiff } from "react-diff-view";
 import "react-diff-view/style/index.css";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import type { MundoVisual } from "../AtmosferaDither";
 import { CifraViva } from "../CifraViva";
 import {
+  ACCEPT_DOCUMENTOS_V3,
   CODIGO_ARTEFACTO_INICIAL,
   DIFF_EJEMPLO_VERIFICADO,
   HTML_ARTEFACTO_INICIAL,
+  leerArchivoSeguroParaAnalisis,
+  type AmbitoDocumentoV3,
   type ArtefactoVivoV3,
   type ClienteVivoV3,
+  type DocumentoAnalizadoV3,
   type PasoChatV3,
   type RefNavegadorV3,
   type RespuestaArenaV3,
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
-import type { LeyVueloVista, PaletaMundoEstudio } from "../paleta-estudio";
+import type { LeyVueloVista, ModoInterfazV3, PaletaMundoEstudio } from "../paleta-estudio";
 
 export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador";
 
@@ -110,6 +116,11 @@ export interface PropsVistaEstudioChat {
   readonly onAbrirNavegadorCompleto: () => void;
   readonly cliente: ClienteVivoV3;
   readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  readonly documentoAdjunto?: DocumentoAnalizadoV3 | null;
+  readonly onDocumentoAnalizado?: (doc: DocumentoAnalizadoV3) => void;
+  readonly onQuitarDocumentoAdjunto?: () => void;
+  readonly ambitoDefecto?: AmbitoDocumentoV3;
+  readonly modoInterfaz?: ModoInterfazV3;
 }
 
 const CASAS_DUELO = CASAS_IA.filter((c): c is Exclude<CasaIA, "esme"> => c !== "esme");
@@ -165,12 +176,25 @@ export function VistaEstudioChat({
   onAbrirNavegadorCompleto,
   cliente,
   textareaRef,
+  documentoAdjunto,
+  onDocumentoAnalizado,
+  onQuitarDocumentoAdjunto,
+  ambitoDefecto = "privado",
+  modoInterfaz = "cabina",
 }: PropsVistaEstudioChat): React.JSX.Element {
   const [menuModelosAbierto, setMenuModelosAbierto] = useState(false);
   const [tabLienzo, setTabLienzo] = useState<"preview" | "codigo" | "diff">("preview");
   const [instalandoApp, setInstalandoApp] = useState(false);
   const [appInstaladaTexto, setAppInstaladaTexto] = useState<string | null>(null);
   const [timelinesAbiertas, setTimelinesAbiertas] = useState<Readonly<Record<string, boolean>>>({});
+
+  // Estado subida real y drag-and-drop de documentos
+  const [docAdjuntoLocal, setDocAdjuntoLocal] = useState<DocumentoAnalizadoV3 | null>(null);
+  const [arrastrandoArchivo, setArrastrandoArchivo] = useState(false);
+  const [analizandoArchivo, setAnalizandoArchivo] = useState(false);
+  const [errorAdjunto, setErrorAdjunto] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const docAdjunto = documentoAdjunto !== undefined ? documentoAdjunto : docAdjuntoLocal;
 
   // Estado Arena Multi-Casa en Vivo
   const [casaA, setCasaA] = useState<CasaIA>("anthropic");
@@ -247,16 +271,146 @@ export function VistaEstudioChat({
     }
   };
 
+  const procesarArchivoAdjunto = async (archivo: File) => {
+    setAnalizandoArchivo(true);
+    setErrorAdjunto(null);
+    try {
+      const leido = await leerArchivoSeguroParaAnalisis(archivo);
+      if (!leido.ok) {
+        setErrorAdjunto(leido.error);
+        return;
+      }
+      const res = await cliente.analizarDocumento({
+        nombre: leido.nombre,
+        contenidoTexto: leido.contenidoTexto,
+        contenidoBase64: leido.contenidoBase64,
+        ambito: ambitoDefecto,
+      });
+      if (!res.ok || !res.documento) {
+        setErrorAdjunto(res.error ?? "No se pudo analizar el archivo en cuarentena.");
+        return;
+      }
+      setDocAdjuntoLocal(res.documento);
+      onDocumentoAnalizado?.(res.documento);
+    } finally {
+      setAnalizandoArchivo(false);
+    }
+  };
+
+  const quitarAdjunto = () => {
+    setDocAdjuntoLocal(null);
+    setErrorAdjunto(null);
+    onQuitarDocumentoAdjunto?.();
+  };
+
+  const enviarDesdeComposer = () => {
+    setMenuModelosAbierto(false);
+    if (!borrador.trim() && docAdjunto) {
+      onEnviar(`Analiza el documento adjunto ${docAdjunto.nombre}`);
+      setDocAdjuntoLocal(null);
+      return;
+    }
+    onEnviar();
+    setDocAdjuntoLocal(null);
+  };
+
+  const esSimple = modoInterfaz === "simple";
+  const puedeEnviar = Boolean(borrador.trim() || docAdjunto);
+
   const composer = (
     <div
       data-testid="barra-composer"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setArrastrandoArchivo(true);
+      }}
+      onDragLeave={() => setArrastrandoArchivo(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setArrastrandoArchivo(false);
+        const archivo = e.dataTransfer?.files?.[0];
+        if (archivo) void procesarArchivoAdjunto(archivo);
+      }}
       className="relative w-full rounded-[22px] border transition-colors"
       style={{
         backgroundColor: pal.fondoComposer,
-        borderColor: pal.lineaFuerte,
+        borderColor: arrastrandoArchivo ? pal.acento : pal.lineaFuerte,
         boxShadow: pal.sombraComposer,
       }}
     >
+      <input
+        ref={fileInputRef}
+        type="file"
+        data-testid="chat-file-input"
+        accept={ACCEPT_DOCUMENTOS_V3}
+        className="hidden"
+        onChange={(e) => {
+          const archivo = e.target.files?.[0];
+          e.target.value = "";
+          if (archivo) void procesarArchivoAdjunto(archivo);
+        }}
+      />
+
+      {(docAdjunto || analizandoArchivo || errorAdjunto || arrastrandoArchivo) && (
+        <div className="space-y-1.5 border-b px-4 py-2" style={{ borderColor: pal.linea }}>
+          {arrastrandoArchivo && (
+            <p className="text-[12.5px] font-medium" style={{ color: pal.acentoTexto }}>
+              Suelta el archivo aquí para analizarlo en cuarentena automática
+            </p>
+          )}
+          {analizandoArchivo && (
+            <p className="text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
+              Analizando archivo en cuarentena...
+            </p>
+          )}
+          {errorAdjunto && (
+            <p data-testid="chat-doc-error" role="alert" className="text-[12.5px]" style={{ color: pal.alerta }}>
+              {errorAdjunto}
+            </p>
+          )}
+          {docAdjunto && (
+            <div
+              data-testid="chat-doc-adjunto"
+              className="flex items-center justify-between gap-2 text-[12.5px]"
+            >
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <FileText className="size-3.5 shrink-0" strokeWidth={1.75} style={{ color: pal.acentoTexto }} />
+                <span className="truncate font-medium" style={{ color: pal.tinta }}>
+                  {docAdjunto.nombre}
+                </span>
+                <span className="truncate text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                  {docAdjunto.resumen}
+                </span>
+                {docAdjunto.cuarentenaLimpia ? (
+                  <span className="inline-flex items-center gap-1 text-[11.5px]" style={{ color: pal.exito }}>
+                    <ShieldCheck className="size-3" strokeWidth={1.8} />
+                    <span>Cuarentena limpia</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11.5px]" style={{ color: pal.alerta }}>
+                    <AlertTriangle className="size-3" strokeWidth={1.8} />
+                    <span>
+                      {docAdjunto.alertasInyeccion}{" "}
+                      {docAdjunto.alertasInyeccion === 1 ? "alerta" : "alertas"}
+                    </span>
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                data-testid="chat-doc-quitar"
+                onClick={quitarAdjunto}
+                aria-label="Quitar archivo adjunto"
+                className="shrink-0 rounded-md p-1 transition-opacity hover:opacity-100"
+                style={{ color: pal.tintaSuave }}
+              >
+                <X className="size-3.5" strokeWidth={1.8} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="px-4 pt-3.5 pb-2">
         <textarea
           ref={textareaRef}
@@ -266,12 +420,15 @@ export function VistaEstudioChat({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              setMenuModelosAbierto(false);
-              onEnviar();
+              enviarDesdeComposer();
             }
           }}
           aria-label="Escribe una instrucción para Esme"
-          placeholder="Describe una tarea o pregunta lo que sea..."
+          placeholder={
+            esSimple
+              ? "Escribe qué necesitas o arrastra un documento aquí..."
+              : "Describe una tarea o pregunta lo que sea..."
+          }
           className="w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:opacity-60"
           style={{ color: pal.tinta }}
         />
@@ -281,9 +438,10 @@ export function VistaEstudioChat({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onCambiarPanelDerecho("lienzo")}
-            aria-label="Abrir Lienzo Vivo"
-            title="Abrir Lienzo Vivo"
+            data-testid="chat-adjuntar-boton"
+            onClick={() => fileInputRef.current?.click()}
+            aria-label="Adjuntar archivo para analizar"
+            title="Adjuntar archivo (.txt, .md, .csv, .tsv, .json, .ts, .js, .py, .sql, .html, .pdf)"
             className="inline-flex size-8 items-center justify-center rounded-lg transition-colors"
             style={{ color: pal.tintaSecundaria }}
           >
@@ -313,23 +471,25 @@ export function VistaEstudioChat({
             <span>{infoLey.etiqueta}</span>
           </button>
 
-          <button
-            type="button"
-            data-testid="selector-motor-ejecucion"
-            onClick={onToggleMotorReal}
-            title="Alternar entre motores IA reales locales (CLI) y ejecución local determinista"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: usarMotorReal ? pal.acentoSuave : "transparent",
-              color: usarMotorReal ? pal.acentoTexto : pal.tintaSuave,
-            }}
-          >
-            <span
-              className="size-1.5 rounded-full"
-              style={{ backgroundColor: usarMotorReal ? pal.exito : pal.tintaSuave }}
-            />
-            <span>{usarMotorReal ? "Motores reales" : "Local"}</span>
-          </button>
+          {!esSimple && (
+            <button
+              type="button"
+              data-testid="selector-motor-ejecucion"
+              onClick={onToggleMotorReal}
+              title="Alternar entre motores IA reales locales (CLI) y ejecución local determinista"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors"
+              style={{
+                backgroundColor: usarMotorReal ? pal.acentoSuave : "transparent",
+                color: usarMotorReal ? pal.acentoTexto : pal.tintaSuave,
+              }}
+            >
+              <span
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: usarMotorReal ? pal.exito : pal.tintaSuave }}
+              />
+              <span>{usarMotorReal ? "Motores reales" : "Local"}</span>
+            </button>
+          )}
         </div>
 
         <div className="relative flex items-center gap-1.5">
@@ -398,16 +558,13 @@ export function VistaEstudioChat({
 
           <button
             type="button"
-            onClick={() => {
-              setMenuModelosAbierto(false);
-              onEnviar();
-            }}
+            onClick={enviarDesdeComposer}
             data-testid="enviar-mensaje"
             aria-label="Enviar mensaje"
             className="inline-flex size-8 items-center justify-center rounded-lg transition-opacity"
             style={{
-              backgroundColor: borrador.trim() ? pal.acento : pal.fondoActivo,
-              color: borrador.trim() ? pal.tintaSobreAcento : pal.tintaSecundaria,
+              backgroundColor: puedeEnviar ? pal.acento : pal.fondoActivo,
+              color: puedeEnviar ? pal.tintaSobreAcento : pal.tintaSecundaria,
             }}
           >
             <ArrowUp className="size-4" strokeWidth={2} />
@@ -466,16 +623,18 @@ export function VistaEstudioChat({
               <Code2 className="size-3.5" strokeWidth={1.65} />
               <span>Lienzo Vivo</span>
             </button>
-            <button
-              type="button"
-              data-testid="abrir-arena-portada"
-              onClick={() => onCambiarPanelDerecho("arena")}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
-              style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
-            >
-              <Swords className="size-3.5" strokeWidth={1.65} />
-              <span>Arena Multi-Casa</span>
-            </button>
+            {!esSimple && (
+              <button
+                type="button"
+                data-testid="abrir-arena-portada"
+                onClick={() => onCambiarPanelDerecho("arena")}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
+                style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
+              >
+                <Swords className="size-3.5" strokeWidth={1.65} />
+                <span>Arena Multi-Casa</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onAbrirPaleta}
