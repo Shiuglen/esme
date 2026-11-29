@@ -2757,13 +2757,17 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
   .burbuja[data-rol="usuario"]{margin-left:14px;}
   .relevo-acciones button{white-space:normal;text-align:left;width:100%;}
   .compositor{padding:11px 12px;}
-  .comp-controles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px;}
-  .sel{width:100%;min-width:0;font-size:11px;padding:6px 5px;}
+  .comp-controles{display:flex;flex-wrap:wrap;width:100%;gap:6px;}
+  .sel{width:auto;flex:1 1 140px;min-width:0;max-width:100%;font-size:12px;padding:7px 24px 7px 9px;}
   .chips{width:100%;justify-content:space-between;}
   .rejilla-cards{grid-template-columns:minmax(0,1fr);}
   .form-proy-fila{grid-template-columns:minmax(0,1fr);}
   .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;}
   .paleta-overlay{padding:44px 10px 16px;}
+}
+@media (max-width:480px){
+  .comp-controles{display:flex;flex-wrap:wrap;width:100%;gap:6px;}
+  .sel{width:auto;flex:1 1 145px;min-width:0;max-width:100%;font-size:12px;padding:7px 26px 7px 10px;}
 }
 </style>
 </head>
@@ -3172,6 +3176,34 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:v
           cambiarVista("chat");
           const ta = $("input-chat");
           ta.value = "/flota " + ta.value.replace(/^\\/\\S+\\s*/, "");
+          ta.focus();
+        },
+      },
+      {
+        id: "r8-forja",
+        titulo: "Forja de capacidades (herramientas verificadas)",
+        cat: "Ronda 8",
+        run: () => {
+          cambiarVista("chat");
+          const ta = $("input-chat");
+          ta.value = "/forja " + ta.value.replace(/^\\/\\S+\\s*/, "");
+          ta.focus();
+        },
+      },
+      {
+        id: "r8-inmunidad",
+        titulo: "Inmunidad y vacunas (rebaño Ed25519)",
+        cat: "Ronda 8",
+        run: () => cambiarVista("equipo"),
+      },
+      {
+        id: "r8-evolucion",
+        titulo: "Auto-evolución (Darwin-Gödel verificado)",
+        cat: "Ronda 8",
+        run: () => {
+          cambiarVista("chat");
+          const ta = $("input-chat");
+          ta.value = "/evolucionar " + ta.value.replace(/^\\/\\S+\\s*/, "");
           ta.focus();
         },
       },
