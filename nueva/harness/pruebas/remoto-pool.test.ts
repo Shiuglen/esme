@@ -140,6 +140,10 @@ if [ "$ES_TAREA" = "1" ]; then
   fi
 
   if [ -n "$BANDERA_REC" ] && [ ! -f "$BANDERA_REC" ]; then
+    # Recuperación determinista: el primer intento real de tarea falla con exit 255
+    # (disparando cuarentena) y crea la bandera justo antes de salir para que el
+    # reintento semi-abierto triunfe sin depender de temporizadores de reloj de pared.
+    printf '1\n' > "$BANDERA_REC"
     echo "Connection reset by peer (simulado antes de recuperación)" >&2
     exit 255
   fi
@@ -597,11 +601,9 @@ describe("PoolNodosEjecucion multi-nodo con work-stealing y circuit-breaker", ()
     expect(sondeo.find((n) => n.id === "nodo-sin-aislamiento")?.estado).toBe("descartado");
     expect(sondeo.find((n) => n.id === "nodo-sin-aislamiento")?.motivoDescarte).toContain("SIN_AISLAMIENTO_REMOTO");
 
-    // El primer intento cae (exit 255 -> cuarentena de 120ms); a los 60ms restauramos el nodo; el reintento semi-abierto debe triunfar
-    setTimeout(() => {
-      void writeFile(bandera, "1", "utf8");
-    }, 60);
-
+    // El primer intento real de tarea falla con exit 255 (-> cuarentena de 120ms) y
+    // el mock SSH escribe `bandera` de forma determinista antes de salir; así el
+    // reintento semi-abierto tras la cuarentena siempre triunfa sin carreras de reloj.
     const res = await pool.ejecutarLote([
       { id: "rec-1", carpeta: DIR_PROYECTO, orden: "echo recuperado > src/rec.txt" },
     ]);

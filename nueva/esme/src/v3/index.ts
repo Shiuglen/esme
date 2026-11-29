@@ -11,8 +11,16 @@ export {
 export { AtmosferaDither, type MundoVisual } from "./AtmosferaDither";
 export { OrbePresencia, type EstadoOrbe } from "./OrbePresencia";
 export { IconoCasa, type CasaIA } from "./IconosCasa";
-export { crearClienteVivo, extraerYLimpiarTokenDeHash, type ClienteVivoV3 } from "./cliente-vivo";
-export type { SuperficieV3 } from "./paleta-estudio";
+export {
+  ACCEPT_DOCUMENTOS_V3,
+  crearClienteVivo,
+  EXTENSIONES_DOCUMENTO_PERMITIDAS_V3,
+  extraerYLimpiarInvitacionDeHash,
+  extraerYLimpiarTokenDeHash,
+  type ClienteVivoV3,
+  type InvitacionHashV3,
+} from "./cliente-vivo";
+export type { ModoInterfazV3, SuperficieV3 } from "./paleta-estudio";
 
 // Montaje automático solo cuando existe el contenedor dedicado de `studio.html`
 if (typeof document !== "undefined") {

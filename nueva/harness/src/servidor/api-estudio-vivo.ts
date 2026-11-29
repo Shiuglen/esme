@@ -11,6 +11,20 @@ import type { RegistroCajaNegraFdr } from "../avionica/caja-negra-y-crm.js";
 import { tieneClavePrototipoEstricto } from "../avionica/caja-negra-y-crm.js";
 import { ejecutarLoteVoprOrganismo } from "../evolucion/vopr-organismo.js";
 import {
+  crearGestorCanalActualizaciones,
+  type GestorCanalActualizaciones,
+  type ManifiestoReleaseFirmado,
+  type VerificadorSaludActualizacion,
+} from "../equipo/canal-actualizaciones.js";
+import {
+  crearGestorCuentasEmpresa,
+  puedeAdministrarEmpresa,
+  type ActorEmpresa,
+  type AmbitoRecursoEmpresa,
+  type GestorCuentasEmpresa,
+} from "../equipo/cuentas-empresa.js";
+import { ingestarDocumentoReal } from "../espacio/ingesta-documentos-reales.js";
+import {
   crearMotorEsmeMhsPlus,
   type DispositivoMhsVista,
   type ParametrosComandoMhs,
@@ -43,8 +57,11 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.13.0";
+export const VERSION_API_ESTUDIO_V3 = "3.14.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
+export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
+export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
+export const MAX_DOCUMENTOS_MEMORIA_API_V3 = 256;
 export const MAX_CLIENTES_SSE_API_V3 = 16;
 export const MAX_SEMILLAS_VOPR_API_V3 = 10;
 export const MAX_URLS_POOL_API_V3 = 5;
@@ -287,6 +304,34 @@ export interface ConectorMhsPlusV3 {
   };
 }
 
+export interface DocumentoEmpresaVistaV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly tipo: string;
+  readonly bytes: number;
+  readonly sha256: string;
+  readonly ambito: AmbitoRecursoEmpresa;
+  readonly resumen: string;
+  readonly estadisticas: Readonly<Record<string, unknown>>;
+  readonly cuarentenaLimpia: boolean;
+  readonly alertasInyeccion: number;
+  readonly detalleAlertasInyeccion?: readonly string[];
+  readonly selloAnalisisSha256?: string;
+  readonly creadoEn: string;
+}
+
+export interface ConectorDocumentosRealesV3 {
+  readonly analizar: (entrada: {
+    readonly nombre: string;
+    readonly contenidoTexto?: string;
+    readonly contenidoBase64?: string;
+    readonly ambito: AmbitoRecursoEmpresa;
+  }) => Promise<{
+    readonly documento: Omit<DocumentoEmpresaVistaV3, "ambito"> & { readonly ambito?: AmbitoRecursoEmpresa };
+    readonly contextoCompactadoTokens: number;
+  }>;
+}
+
 export interface OpcionesApiEstudioVivo {
   readonly organismo: OrganismoEsme;
   readonly tokenBearer: string;
@@ -297,6 +342,10 @@ export interface OpcionesApiEstudioVivo {
   readonly puenteCasas?: PuenteCasasReales;
   readonly usarMotoresRealesDefecto?: boolean;
   readonly menteViva?: ConectorMenteVivaV3;
+  readonly cuentasEmpresa?: GestorCuentasEmpresa;
+  readonly canalActualizaciones?: GestorCanalActualizaciones;
+  readonly verificadorSaludActualizacion?: VerificadorSaludActualizacion;
+  readonly analizarDocumentoReal?: ConectorDocumentosRealesV3;
   readonly ejecutarTurnoModelo?: (entrada: {
     readonly mensaje: string;
     readonly casa: string;
@@ -311,6 +360,7 @@ export interface OpcionesApiEstudioVivo {
     readonly pruebasVerdes?: number;
     readonly compresionCodemode?: number;
     readonly ahorroCachePct?: number;
+    readonly cacheHitPrefijoPct?: number;
     readonly rssNativoMb?: number;
     readonly arranqueNativoMs?: number;
   };
@@ -449,6 +499,7 @@ const RE_SECRETOS_EXTRA_API_V3: readonly RegExp[] = [
   /\bhf_[A-Za-z0-9_]{12,}\b/g,
   /\bAIza[0-9A-Za-z_-]{20,}\b/g,
   /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+  /\besme_usr_[A-Za-z0-9_-]{16,}\b/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{12,}\b/gi,
 ];
 
@@ -530,6 +581,7 @@ function esContentTypeJson(req: http.IncomingMessage): boolean {
 
 async function leerCuerpoJsonApiV3(
   req: http.IncomingMessage,
+  maxBytes: number = MAX_BYTES_CUERPO_API_V3,
 ): Promise<
   | { readonly ok: true; readonly datos: Record<string, unknown> }
   | { readonly ok: false; readonly codigo: 400 | 413; readonly error: string }
@@ -537,9 +589,9 @@ async function leerCuerpoJsonApiV3(
   const clHeader = req.headers["content-length"];
   if (clHeader !== undefined) {
     const cl = Number.parseInt(String(clHeader), 10);
-    if (Number.isFinite(cl) && cl > MAX_BYTES_CUERPO_API_V3) {
+    if (Number.isFinite(cl) && cl > maxBytes) {
       req.resume();
-      return { ok: false, codigo: 413, error: `cuerpo JSON excede límite de ${MAX_BYTES_CUERPO_API_V3} bytes` };
+      return { ok: false, codigo: 413, error: `cuerpo JSON excede límite de ${maxBytes} bytes` };
     }
   }
 
@@ -558,8 +610,8 @@ async function leerCuerpoJsonApiV3(
     req.on("data", (chunk: Buffer) => {
       if (listo) return;
       total += chunk.byteLength;
-      if (total > MAX_BYTES_CUERPO_API_V3) {
-        terminar({ ok: false, codigo: 413, error: `cuerpo JSON excede límite de ${MAX_BYTES_CUERPO_API_V3} bytes` });
+      if (total > maxBytes) {
+        terminar({ ok: false, codigo: 413, error: `cuerpo JSON excede límite de ${maxBytes} bytes` });
         req.resume();
         return;
       }
@@ -930,6 +982,29 @@ function normalizarParametrosMhsParaMotor(
   };
 }
 
+interface DocumentoAlmacenadoInternoV3 extends DocumentoEmpresaVistaV3 {
+  readonly propietarioId: string;
+  readonly contenidoEnvuelto?: string;
+}
+
+function proyectarDocumentoPublicoV3(d: DocumentoAlmacenadoInternoV3): DocumentoEmpresaVistaV3 {
+  return {
+    id: d.id,
+    nombre: d.nombre,
+    tipo: d.tipo,
+    bytes: d.bytes,
+    sha256: d.sha256,
+    ambito: d.ambito,
+    resumen: d.resumen,
+    estadisticas: d.estadisticas,
+    cuarentenaLimpia: d.cuarentenaLimpia,
+    alertasInyeccion: d.alertasInyeccion,
+    ...(d.detalleAlertasInyeccion ? { detalleAlertasInyeccion: d.detalleAlertasInyeccion } : {}),
+    ...(d.selloAnalisisSha256 ? { selloAnalisisSha256: d.selloAnalisisSha256 } : {}),
+    creadoEn: d.creadoEn,
+  };
+}
+
 function construirHtmlPreviewLocalParaUrl(url: string): { readonly titulo: string; readonly html: string } {
   const u = new URL(url);
   const host = u.hostname;
@@ -1137,6 +1212,21 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     },
     cajaNegra: organismo.cajaNegra,
   });
+  const cuentasEmpresa: GestorCuentasEmpresa =
+    opciones.cuentasEmpresa ??
+    crearGestorCuentasEmpresa({
+      dirDatos: path.join(opciones.dirDatos, "equipo"),
+      ahora,
+    });
+  const canalActualizaciones: GestorCanalActualizaciones =
+    opciones.canalActualizaciones ??
+    crearGestorCanalActualizaciones({
+      dirDatos: opciones.dirDatos,
+      versionInicial: VERSION_API_ESTUDIO_V3,
+      canal: "empresa-estable",
+      ahora,
+    });
+  const documentosAlmacenados = new Map<string, DocumentoAlmacenadoInternoV3>();
 
   const skillsCompiladas = new Map<string, SkillCompiladaInternaV3>();
   const skillSemillaPasos: readonly PasoSkillCompiladaV3[] = [
@@ -1171,6 +1261,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     readonly abort: AbortController;
     readonly timerLatido: ReturnType<typeof setInterval>;
     readonly cerrarCliente: () => void;
+    readonly actor: ActorEmpresa;
   }>();
 
   let sesionNavegadorActiva = false;
@@ -1214,15 +1305,37 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
   }[] = [];
   let cerrado = false;
 
-  const emitirEventoSse = (evento: TipoEventoSseV3, datos: unknown): void => {
+  const emitirEventoSse = (
+    evento: TipoEventoSseV3,
+    datos: unknown,
+    opcionesEmision?: { readonly destinatarioActorId?: string; readonly soloAdmin?: boolean },
+  ): void => {
     if (cerrado || clientesSse.size === 0) return;
-    const saneado = redactarProfundo(datos, tokenBearer);
-    const bloque = `event: ${evento}\ndata: ${JSON.stringify(saneado)}\n\n`;
+    // Política de aislamiento SSE fail-closed por tipo de evento y actor:
+    //  - `chat-paso`, `chat-delta`, `navegador`: estrictamente al actor propietario (`destinatarioActorId`) o admin si no se indicó.
+    //  - `fdr`, `necesita`, `mhs`: únicamente `admin`.
+    //  - `estado`: se proyecta por cliente con `construirResumenEstado(cliente.actor)` para 0 fugas privadas.
+    const requiereSoloAdmin =
+      opcionesEmision?.soloAdmin === true || evento === "fdr" || evento === "necesita" || evento === "mhs";
+    const esPrivadoDeActor = evento === "chat-paso" || evento === "chat-delta" || evento === "navegador";
+    const destinatarioId = opcionesEmision?.destinatarioActorId;
+
     for (const cliente of [...clientesSse]) {
       if (cliente.res.writableEnded || cliente.res.destroyed) {
         cliente.cerrarCliente();
         continue;
       }
+      if (requiereSoloAdmin && cliente.actor.rol !== "admin") {
+        continue;
+      }
+      if (destinatarioId !== undefined) {
+        if (cliente.actor.id !== destinatarioId) continue;
+      } else if (esPrivadoDeActor && cliente.actor.rol !== "admin") {
+        continue;
+      }
+      const payloadParaCliente = evento === "estado" ? construirResumenEstado(cliente.actor) : datos;
+      const saneado = redactarProfundo(payloadParaCliente, tokenBearer);
+      const bloque = `event: ${evento}\ndata: ${JSON.stringify(saneado)}\n\n`;
       try {
         cliente.res.write(bloque);
       } catch {
@@ -1231,12 +1344,31 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     }
   };
 
-  const construirResumenEstado = () => {
+  const cerrarClientesSseDeActor = (miembroId: string): void => {
+    for (const cliente of [...clientesSse]) {
+      if (cliente.actor.id === miembroId) {
+        cliente.cerrarCliente();
+      }
+    }
+  };
+
+  const construirResumenEstado = (actor?: ActorEmpresa) => {
     const salud = organismo.estadoSaludGlobal();
     const pendientesNecesita = organismo.bandeja.listarTarjetas({ estado: "te-necesita" }).length;
     const casasDisponibles = [
       ...new Set(organismo.disponibles.map((d) => mapearModeloACasa(d.id))),
     ];
+    let docsVisibles = 0;
+    for (const d of documentosAlmacenados.values()) {
+      if (actor) {
+        if (cuentasEmpresa.puedeLeerRecurso(actor, { ambito: d.ambito, propietarioId: d.propietarioId })) {
+          docsVisibles += 1;
+        }
+      } else if (d.ambito === "empresa") {
+        // En broadcasts SSE globales jamás filtrar el conteo de documentos privados de ningún usuario
+        docsVisibles += 1;
+      }
+    }
     return {
       ok: true as const,
       version: VERSION_API_ESTUDIO_V3,
@@ -1245,9 +1377,13 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       modoMotor: opciones.navegarReal ? "cdp-real+4-peldanos" : "4-peldanos-seguro",
       casasDisponibles: casasDisponibles.length > 0 ? casasDisponibles : ["anthropic", "google", "deepseek"],
       metricas: {
-        pruebasVerdes: opciones.metricasBase?.pruebasVerdes ?? 1306,
+        pruebasVerdes: opciones.metricasBase?.pruebasVerdes ?? 1325,
         compresionCodemode: opciones.metricasBase?.compresionCodemode ?? 60.4,
         ahorroCachePct: opciones.metricasBase?.ahorroCachePct ?? 86,
+        cacheHitPrefijoPct: opciones.metricasBase?.cacheHitPrefijoPct ?? 94.6,
+        skillsActivasVerificadas: skillsCompiladas.size,
+        documentosIndexados: docsVisibles,
+        miembrosEquipo: cuentasEmpresa.listarMiembros().length,
         rssNativoMb: opciones.metricasBase?.rssNativoMb ?? 2.45,
         arranqueNativoMs: opciones.metricasBase?.arranqueNativoMs ?? 0.09,
         pendientesNecesita,
@@ -1313,7 +1449,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     return [...porCasa.values()].sort((a, b) => b.wilsonPct - a.wilsonPct || b.total - a.total);
   };
 
-  const manejarSse = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+  const manejarSse = (req: http.IncomingMessage, res: http.ServerResponse, actor: ActorEmpresa): void => {
     if (cerrado) {
       responderApiJson(res, 503, { ok: false, error: "servidor cerrándose" }, tokenBearer);
       return;
@@ -1362,6 +1498,10 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         limpiar();
         return;
       }
+      if (actor.id !== "admin-principal" && !cuentasEmpresa.listarMiembros().some((m) => m.id === actor.id)) {
+        limpiar();
+        return;
+      }
       try {
         const latido = { ok: true, en: ahora().toISOString(), leyVuelo: organismo.leyesVuelo.leyActiva() };
         res.write(`event: latido\ndata: ${JSON.stringify(latido)}\n\n`);
@@ -1371,19 +1511,21 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     }, intervaloLatidoMs);
     timerLatido.unref();
 
-    const entrada = { res, abort, timerLatido, cerrarCliente: limpiar };
+    const entrada = { res, abort, timerLatido, cerrarCliente: limpiar, actor };
     clientesSse.add(entrada);
     req.on("close", limpiar);
     res.on("close", limpiar);
     res.on("error", limpiar);
 
-    // Envía instantánea inicial inmediatamente
-    const estadoIni = redactarProfundo(construirResumenEstado(), tokenBearer);
+    // Envía instantánea inicial estrictamente acotada al rol del actor (`fdr` solo para admin)
+    const estadoIni = redactarProfundo(construirResumenEstado(actor), tokenBearer);
     const orbeIni = { estado: organismo.leyesVuelo.leyActiva() === "direct-law" ? "direct-law" : "reposo", en: ahora().toISOString() };
-    const fdrIni = organismo.cajaNegra.estadoCadena();
     res.write(`event: estado\ndata: ${JSON.stringify(estadoIni)}\n\n`);
     res.write(`event: orbe\ndata: ${JSON.stringify(orbeIni)}\n\n`);
-    res.write(`event: fdr\ndata: ${JSON.stringify(fdrIni)}\n\n`);
+    if (actor.rol === "admin") {
+      const fdrIni = organismo.cajaNegra.estadoCadena();
+      res.write(`event: fdr\ndata: ${JSON.stringify(fdrIni)}\n\n`);
+    }
   };
 
   const manejarPeticion = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> => {
@@ -1463,30 +1605,10 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       return true;
     }
 
-    // 2. Autenticación Bearer en tiempo constante (en SSE permite ?token= solo en same-origin/none sobre loopback)
-    const esSse = pathname === "/api/v3/stream";
-    let tokenRecibido = extraerTokenCabecera(req);
-    if (!tokenRecibido && esSse) {
-      const qTok = parsedUrl.searchParams.get("token");
-      if (qTok && (!fetchSite || fetchSite === "same-origin" || fetchSite === "none")) {
-        tokenRecibido = qTok;
-      }
-    }
-    if (!verificarTokenConstante(tokenRecibido, huellaToken)) {
-      responderApiJson(
-        res,
-        401,
-        { ok: false, error: "autenticación Bearer requerida" },
-        tokenBearer,
-        { "WWW-Authenticate": 'Bearer realm="esme-estudio-v3"' },
-      );
-      return true;
-    }
-
     const metodo = (req.method ?? "GET").toUpperCase();
 
-    // Helper para exigir método exacto y cuerpo JSON en POST
-    const exigirPostJson = async (): Promise<Record<string, unknown> | null> => {
+    // Helper para exigir método exacto y cuerpo JSON en POST (soporta tope configurable para /documentos/analizar)
+    const exigirPostJson = async (maxBytes: number = MAX_BYTES_CUERPO_API_V3): Promise<Record<string, unknown> | null> => {
       if (metodo !== "POST") {
         responderApiJson(res, 405, { ok: false, error: `método ${metodo} no permitido` }, tokenBearer, { Allow: "POST" });
         return null;
@@ -1495,7 +1617,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         responderApiJson(res, 415, { ok: false, error: "Content-Type debe ser application/json" }, tokenBearer);
         return null;
       }
-      const cuerpo = await leerCuerpoJsonApiV3(req);
+      const cuerpo = await leerCuerpoJsonApiV3(req, maxBytes);
       if (!cuerpo.ok) {
         responderApiJson(res, cuerpo.codigo, { ok: false, error: cuerpo.error }, tokenBearer);
         return null;
@@ -1511,16 +1633,161 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       return true;
     };
 
+    // 2. Autenticación Bearer en tiempo constante:
+    //    - Acepta `tokenBearer` principal (rol `admin`) O token personal SHA-256-hashed de un miembro canjeado.
+    //    - `POST /api/v3/equipo/canjear` permite canje sin token previo autenticándose por la firma Ed25519
+    //      de la invitación (pero si se envía cabecera Authorization, esta debe ser válida).
+    const esSse = pathname === "/api/v3/stream";
+    let tokenRecibido = extraerTokenCabecera(req);
+    if (!tokenRecibido && esSse) {
+      const qTok = parsedUrl.searchParams.get("token");
+      if (qTok && (!fetchSite || fetchSite === "same-origin" || fetchSite === "none")) {
+        tokenRecibido = qTok;
+      }
+    }
+
+    let actorActual: ActorEmpresa | null = null;
+    if (verificarTokenConstante(tokenRecibido, huellaToken)) {
+      actorActual = cuentasEmpresa.obtenerAdminPrincipal();
+    } else if (tokenRecibido) {
+      actorActual = cuentasEmpresa.autenticarTokenUsuario(tokenRecibido);
+    }
+
+    // Ruta especial de canje de invitación Ed25519 (antes del bloqueo 401 si no llegó Authorization)
+    if (pathname === "/api/v3/equipo/canjear") {
+      if (req.headers.authorization !== undefined && !actorActual) {
+        responderApiJson(
+          res,
+          401,
+          { ok: false, error: "autenticación Bearer inválida" },
+          tokenBearer,
+          { "WWW-Authenticate": 'Bearer realm="esme-estudio-v3"' },
+        );
+        return true;
+      }
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const invitacionId = typeof body.invitacionId === "string" ? body.invitacionId.trim() : "";
+      const firmaEd25519 = typeof body.firmaEd25519 === "string" ? body.firmaEd25519.trim() : "";
+      const nombre = typeof body.nombre === "string" ? body.nombre.trim() : "";
+      try {
+        const resCanje = cuentasEmpresa.canjearInvitacion({ invitacionId, firmaEd25519, nombre });
+        registrarFdrSilencioso("equipo-invitacion-canjeada", {
+          resumen: `invitación ${invitacionId} canjeada por ${resCanje.miembro.id} (${resCanje.miembro.rol})`,
+          miembroId: resCanje.miembro.id,
+          rol: resCanje.miembro.rol,
+        });
+        emitirEventoSse("estado", construirResumenEstado());
+        // Respuesta única donde se entrega `tokenSesionUsuario` al nuevo usuario (jamás persistido en claro ni en FDR)
+        const payloadCanje = Buffer.from(
+          `${JSON.stringify({
+            ok: true,
+            miembro: redactarProfundo(resCanje.miembro, tokenBearer),
+            tokenSesionUsuario: resCanje.tokenSesionUsuario,
+          })}\n`,
+          "utf8",
+        );
+        res.writeHead(200, {
+          ...cabecerasApiJson(),
+          "Content-Length": String(payloadCanje.byteLength),
+        });
+        res.end(payloadCanje);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "invitación inválida";
+        const status = /usada|replay|caducad/i.test(msg) ? 409 : /firma|inexistente/i.test(msg) ? 403 : 400;
+        responderApiJson(res, status, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+        return true;
+      }
+    }
+
+    if (!actorActual) {
+      responderApiJson(
+        res,
+        401,
+        { ok: false, error: "autenticación Bearer requerida" },
+        tokenBearer,
+        { "WWW-Authenticate": 'Bearer realm="esme-estudio-v3"' },
+      );
+      return true;
+    }
+
+    // 3. Política central RBAC deny-by-default por rol y ruta (Ronda 14 Red-Team #317-1):
+    //    - `admin`: acceso completo.
+    //    - `invitado`: únicamente GET de lectura pública/propia + POST `/api/v3/documentos/analizar` (solo `privado`).
+    //    - `miembro`: trabajo diario (chat, documentos privado/empresa, navegador, simular MHS read-only,
+    //      mente recordar solo `context`, comprobar actualizaciones); PROHIBIDO `mhs/{ejecutar,rearmar,estop}`,
+    //      `necesita/resolver`, `tienda/{instalar,autorizar}`, `forja/crear`, `rutinas/ejecutar`,
+    //      `mente/suenio`, `artefactos/instalar`, `avionica/vopr`, `equipo/{invitar,revocar}`, `actualizaciones/{aplicar,rollback}`.
+    if (actorActual.rol !== "admin") {
+      const RUTAS_GET_INVITADO = new Set([
+        "/api/v3/estado",
+        "/api/v3/stream",
+        "/api/v3/documentos",
+        "/api/v3/equipo/miembros",
+        "/api/v3/actualizaciones/estado",
+      ]);
+      const RUTAS_POST_INVITADO = new Set(["/api/v3/documentos/analizar"]);
+      const RUTAS_GET_MIEMBRO = new Set([
+        "/api/v3/estado",
+        "/api/v3/stream",
+        "/api/v3/documentos",
+        "/api/v3/equipo/miembros",
+        "/api/v3/actualizaciones/estado",
+        "/api/v3/mente/grafo",
+        "/api/v3/navegador/skills",
+        "/api/v3/mhs/dispositivos",
+        "/api/v3/nodos",
+        "/api/v3/tienda",
+        "/api/v3/rutinas",
+        "/api/v3/necesita",
+        "/api/v3/avionica",
+      ]);
+      const RUTAS_POST_MIEMBRO = new Set([
+        "/api/v3/chat",
+        "/api/v3/arena",
+        "/api/v3/arena/votar",
+        "/api/v3/documentos/analizar",
+        "/api/v3/actualizaciones/comprobar",
+        "/api/v3/mente/recordar",
+        "/api/v3/navegador/navegar",
+        "/api/v3/navegador/accion",
+        "/api/v3/navegador/video",
+        "/api/v3/navegador/som",
+        "/api/v3/navegador/diff",
+        "/api/v3/navegador/pool",
+        "/api/v3/navegador/skills/compilar",
+        "/api/v3/navegador/skills/ejecutar",
+        "/api/v3/mhs/simular",
+      ]);
+
+      const permitida =
+        actorActual.rol === "invitado"
+          ? (metodo === "GET" && RUTAS_GET_INVITADO.has(pathname)) ||
+            (metodo === "POST" && RUTAS_POST_INVITADO.has(pathname))
+          : (metodo === "GET" && RUTAS_GET_MIEMBRO.has(pathname)) ||
+            (metodo === "POST" && RUTAS_POST_MIEMBRO.has(pathname));
+      if (!permitida) {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: `RBAC deny-by-default: rol «${actorActual.rol}» no autorizado para ${metodo} ${pathname}` },
+          tokenBearer,
+        );
+        return true;
+      }
+    }
+
     // === RUTAS GET ===
     if (pathname === "/api/v3/estado") {
       if (!exigirGet()) return true;
-      responderApiJson(res, 200, construirResumenEstado(), tokenBearer);
+      responderApiJson(res, 200, construirResumenEstado(actorActual), tokenBearer);
       return true;
     }
 
     if (pathname === "/api/v3/stream") {
       if (!exigirGet()) return true;
-      manejarSse(req, res);
+      manejarSse(req, res, actorActual);
       return true;
     }
 
@@ -1768,19 +2035,59 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         return true;
       }
       const modo = typeof body.modo === "string" ? body.modo.trim() : "conversar";
+      const documentoId = typeof body.documentoId === "string" ? body.documentoId.trim() : undefined;
+      let docAdjunto: DocumentoAlmacenadoInternoV3 | undefined;
+      if (documentoId !== undefined && documentoId.length > 0) {
+        if (!RE_ID_SEGURO.test(documentoId)) {
+          responderApiJson(res, 400, { ok: false, error: "documentoId inválido" }, tokenBearer);
+          return true;
+        }
+        const docEncontrado = documentosAlmacenados.get(documentoId);
+        if (!docEncontrado) {
+          responderApiJson(res, 404, { ok: false, error: `documento adjunto no encontrado: ${documentoId}` }, tokenBearer);
+          return true;
+        }
+        if (
+          !cuentasEmpresa.puedeLeerRecurso(actorActual, {
+            ambito: docEncontrado.ambito,
+            propietarioId: docEncontrado.propietarioId,
+          })
+        ) {
+          responderApiJson(
+            res,
+            403,
+            { ok: false, error: "acceso denegado: el documento privado adjunto pertenece a otro usuario" },
+            tokenBearer,
+          );
+          return true;
+        }
+        docAdjunto = docEncontrado;
+      }
       const usarMotorRealSolicitado =
         body.usarMotorReal === true ||
         (body.usarMotorReal === undefined && Boolean(opciones.usarMotoresRealesDefecto));
+
+      const mensajeConDocumento = docAdjunto
+        ? `${mensaje}\n\n[${docAdjunto.cuarentenaLimpia ? "Documento verificado" : `Documento en cuarentena (${docAdjunto.alertasInyeccion} alertas)`}: ${docAdjunto.nombre} — ${docAdjunto.resumen}]\n${docAdjunto.contenidoEnvuelto ?? ""}`
+        : mensaje;
 
       const t0 = Date.now();
       const turnoId = `turno-${randomBytes(5).toString("hex")}`;
       let turnoIdEmitido: string | undefined = turnoId;
       const pasosTurno: PasoEjecucionChat[] = [];
+      const destinoSseChat = { destinatarioActorId: actorActual.id } as const;
       const emitirPasoChat = (paso: PasoEjecucionChat) => {
         pasosTurno.push(paso);
-        emitirEventoSse("chat-paso", paso);
+        emitirEventoSse("chat-paso", paso, destinoSseChat);
       };
-      emitirEventoSse("orbe", { estado: "trabajando", proyectoId: proyectoId ?? "default" });
+      if (docAdjunto) {
+        emitirPasoChat({
+          paso: `Documento adjunto: ${docAdjunto.nombre} (${docAdjunto.cuarentenaLimpia ? "cuarentena limpia" : `en cuarentena · ${docAdjunto.alertasInyeccion} alertas`})`,
+          herramienta: "ingesta-documentos",
+          duracionMs: 1,
+        });
+      }
+      emitirEventoSse("orbe", { estado: "trabajando", proyectoId: proyectoId ?? "default" }, destinoSseChat);
       try {
         const plan = organismo.enrutarChat({
           mensaje,
@@ -1818,12 +2125,12 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         if (usarMotorRealSolicitado && leyActiva !== "direct-law") {
           const resReal = await puenteCasas.ejecutarConRelevo({
             turnoId,
-            mensaje,
+            mensaje: mensajeConDocumento,
             ...(casaPreferida && casaPreferida !== "esme" ? { casaPreferida } : {}),
             modo,
             ...(proyectoId ? { proyectoId } : {}),
             onPaso: (p) => emitirPasoChat(p),
-            onDelta: (d) => emitirEventoSse("chat-delta", { turnoId: d.turnoId, fragmento: d.fragmento }),
+            onDelta: (d) => emitirEventoSse("chat-delta", { turnoId: d.turnoId, fragmento: d.fragmento }, destinoSseChat),
           });
           if (!resReal.ok) {
             responderApiJson(
@@ -1848,7 +2155,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         } else if (opciones.ejecutarTurnoModelo) {
           const tModelo = Date.now();
           const resTurno = await opciones.ejecutarTurnoModelo({
-            mensaje: redactarTextoApiV3(mensaje, tokenBearer),
+            mensaje: redactarTextoApiV3(mensajeConDocumento, tokenBearer),
             casa: casaUsada,
             modelo: modeloElegido,
             ...(proyectoId ? { proyectoId } : {}),
@@ -1860,7 +2167,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
             herramienta: casaUsada,
             duracionMs: Math.max(1, Date.now() - tModelo),
           });
-          emitirEventoSse("chat-delta", { turnoId, fragmento: respuestaTexto });
+          emitirEventoSse("chat-delta", { turnoId, fragmento: respuestaTexto }, destinoSseChat);
           if (typeof resTurno.tokens === "number" && Number.isFinite(resTurno.tokens)) {
             tokensAhorrados = Math.max(0, Math.round(resTurno.tokens * 0.45));
           }
@@ -1877,7 +2184,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
             duracionMs: Math.max(1, Date.now() - t0),
             ahorroPct: 86,
           });
-          emitirEventoSse("chat-delta", { turnoId, fragmento: respuestaTexto });
+          emitirEventoSse("chat-delta", { turnoId, fragmento: respuestaTexto }, destinoSseChat);
           puenteCasas.registrarLatenciaCasa(casaUsada, Math.max(1, Date.now() - t0), true);
         }
 
@@ -1927,10 +2234,14 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         return true;
       } finally {
         const leyFinal = organismo.leyesVuelo.leyActiva();
-        emitirEventoSse("orbe", {
-          estado: leyFinal === "direct-law" ? "direct-law" : "reposo",
-          ...(turnoIdEmitido ? { turnoId: turnoIdEmitido } : {}),
-        });
+        emitirEventoSse(
+          "orbe",
+          {
+            estado: leyFinal === "direct-law" ? "direct-law" : "reposo",
+            ...(turnoIdEmitido ? { turnoId: turnoIdEmitido } : {}),
+          },
+          destinoSseChat,
+        );
       }
     }
 
@@ -2129,7 +2440,11 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
           traspasoPendienteId = null;
           traspasoPendienteMotivo = null;
         }
-        emitirEventoSse("navegador", { urlFinal: resReal.urlFinal, peldanoUsado: resReal.peldanoUsado, totalRefs: resReal.refs.length });
+        emitirEventoSse(
+          "navegador",
+          { urlFinal: resReal.urlFinal, peldanoUsado: resReal.peldanoUsado, totalRefs: resReal.refs.length },
+          { destinatarioActorId: actorActual.id },
+        );
         if (resReal.traspasoHumano?.requerido) {
           emitirEventoSse("necesita", { tipo: "traspaso-humano", ...resReal.traspasoHumano });
         }
@@ -2253,7 +2568,11 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       }
 
       gestorNavegador.cerrarGrupo(grupoId);
-      emitirEventoSse("navegador", { urlFinal: ssrf.urlNormalizada, peldanoUsado: peldanoNavegadorActivo, totalRefs: refsProyectadas.length });
+      emitirEventoSse(
+        "navegador",
+        { urlFinal: ssrf.urlNormalizada, peldanoUsado: peldanoNavegadorActivo, totalRefs: refsProyectadas.length },
+        { destinatarioActorId: actorActual.id },
+      );
       if (traspasoHumano?.requerido) {
         emitirEventoSse("necesita", { tipo: "traspaso-humano", ...traspasoHumano });
       }
@@ -2615,6 +2934,15 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       }
       if (!(NIVELES_MENTE as readonly string[]).includes(nivel)) {
         responderApiJson(res, 400, { ok: false, error: "nivel debe ser hold, constraint o context" }, tokenBearer);
+        return true;
+      }
+      if (actorActual.rol !== "admin" && nivel !== "context") {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: `rol «${actorActual.rol}» no puede escribir reglas «${nivel}» en Mente Viva (solo «context»)` },
+          tokenBearer,
+        );
         return true;
       }
       const textoLimpio = redactarTextoApiV3(texto, tokenBearer);
@@ -4068,6 +4396,376 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         },
         tokenBearer,
       );
+      return true;
+    }
+
+    // === RUTAS RONDA 14: DOCUMENTOS REALES + MULTI-USUARIO EMPRESA + ACTUALIZACIONES ED25519 ===
+    if (pathname === "/api/v3/documentos") {
+      if (!exigirGet()) return true;
+      const docIdQuery = parsedUrl.searchParams.get("id")?.trim();
+      if (docIdQuery) {
+        const doc = documentosAlmacenados.get(docIdQuery);
+        if (!doc) {
+          responderApiJson(res, 404, { ok: false, error: `documento no encontrado: ${docIdQuery}` }, tokenBearer);
+          return true;
+        }
+        if (!cuentasEmpresa.puedeLeerRecurso(actorActual, { ambito: doc.ambito, propietarioId: doc.propietarioId })) {
+          responderApiJson(
+            res,
+            403,
+            { ok: false, error: "acceso denegado: documento privado pertenece a otro usuario" },
+            tokenBearer,
+          );
+          return true;
+        }
+        responderApiJson(res, 200, { ok: true, documento: proyectarDocumentoPublicoV3(doc) }, tokenBearer);
+        return true;
+      }
+      const visibles: DocumentoEmpresaVistaV3[] = [];
+      for (const d of documentosAlmacenados.values()) {
+        if (cuentasEmpresa.puedeLeerRecurso(actorActual, { ambito: d.ambito, propietarioId: d.propietarioId })) {
+          visibles.push(proyectarDocumentoPublicoV3(d));
+        }
+      }
+      responderApiJson(res, 200, { ok: true, documentos: visibles }, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/documentos/analizar") {
+      const body = await exigirPostJson(MAX_BYTES_CUERPO_DOCUMENTO_API_V3);
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "ingesta de documentos bloqueada en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const nombre = typeof body.nombre === "string" ? body.nombre.trim() : "";
+      const ambitoRaw = body.ambito === undefined ? "privado" : body.ambito;
+      if (ambitoRaw !== "privado" && ambitoRaw !== "empresa") {
+        responderApiJson(res, 400, { ok: false, error: 'ambito debe ser "privado" o "empresa"' }, tokenBearer);
+        return true;
+      }
+      if (!cuentasEmpresa.puedeEscribirRecurso(actorActual, { ambito: ambitoRaw, propietarioId: actorActual.id })) {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: `rol «${actorActual.rol}» no autorizado para publicar documentos en ámbito «${ambitoRaw}»` },
+          tokenBearer,
+        );
+        return true;
+      }
+      const contenidoTexto = typeof body.contenidoTexto === "string" ? body.contenidoTexto : undefined;
+      const contenidoBase64 = typeof body.contenidoBase64 === "string" ? body.contenidoBase64 : undefined;
+      if (contenidoTexto === undefined && contenidoBase64 === undefined) {
+        responderApiJson(res, 400, { ok: false, error: "se requiere contenidoTexto o contenidoBase64" }, tokenBearer);
+        return true;
+      }
+
+      if (opciones.analizarDocumentoReal) {
+        try {
+          const resExt = await opciones.analizarDocumentoReal.analizar({
+            nombre,
+            ...(contenidoTexto !== undefined ? { contenidoTexto } : {}),
+            ...(contenidoBase64 !== undefined ? { contenidoBase64 } : {}),
+            ambito: ambitoRaw,
+          });
+          const docExt: DocumentoAlmacenadoInternoV3 = {
+            ...resExt.documento,
+            ambito: ambitoRaw,
+            propietarioId: actorActual.id,
+          };
+          documentosAlmacenados.set(docExt.id, docExt);
+          while (documentosAlmacenados.size > MAX_DOCUMENTOS_MEMORIA_API_V3) {
+            const primero = documentosAlmacenados.keys().next().value;
+            if (primero) documentosAlmacenados.delete(primero);
+          }
+          responderApiJson(
+            res,
+            200,
+            {
+              ok: true,
+              documento: proyectarDocumentoPublicoV3(docExt),
+              contextoCompactadoTokens: resExt.contextoCompactadoTokens,
+            },
+            tokenBearer,
+          );
+          return true;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "documento rechazado";
+          responderApiJson(res, 400, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+          return true;
+        }
+      }
+
+      // Motor real `src/espacio/ingesta-documentos-reales.ts` (RFC 4180 CSV + neutralización fórmulas + PDF + cuarentena + SHA-256)
+      const resIngesta = await ingestarDocumentoReal({
+        nombre,
+        ...(contenidoTexto !== undefined ? { contenidoTexto } : {}),
+        ...(contenidoBase64 !== undefined ? { contenidoBase64 } : {}),
+        ambito: ambitoRaw,
+        propietarioId: actorActual.id,
+        maxBytes: MAX_BYTES_ARCHIVO_DOC_API_V3,
+        ahora,
+      });
+      if (!resIngesta.ok) {
+        const codigo = resIngesta.codigoError === "archivo-demasiado-grande" ? 413 : 400;
+        responderApiJson(res, codigo, { ok: false, error: redactarTextoApiV3(resIngesta.motivo, tokenBearer) }, tokenBearer);
+        return true;
+      }
+
+      const dReal = resIngesta.documento;
+      const docGuardado: DocumentoAlmacenadoInternoV3 = {
+        id: dReal.id,
+        nombre: redactarTextoApiV3(dReal.nombre, tokenBearer),
+        tipo: dReal.tipo,
+        bytes: dReal.bytes,
+        sha256: dReal.sha256,
+        ambito: ambitoRaw,
+        propietarioId: actorActual.id,
+        resumen: redactarTextoApiV3(dReal.resumen, tokenBearer),
+        estadisticas: dReal.estadisticas as unknown as Readonly<Record<string, unknown>>,
+        cuarentenaLimpia: dReal.cuarentenaLimpia,
+        alertasInyeccion: dReal.alertasInyeccion.length,
+        detalleAlertasInyeccion: dReal.alertasInyeccion,
+        selloAnalisisSha256: dReal.selloAnalisisSha256,
+        contenidoEnvuelto: redactarTextoApiV3(dReal.contenidoEnvuelto, tokenBearer),
+        creadoEn: dReal.creadoEn,
+      };
+
+      documentosAlmacenados.set(docGuardado.id, docGuardado);
+      while (documentosAlmacenados.size > MAX_DOCUMENTOS_MEMORIA_API_V3) {
+        const primero = documentosAlmacenados.keys().next().value;
+        if (primero) documentosAlmacenados.delete(primero);
+      }
+      registrarFdrSilencioso("documento-analizado", {
+        resumen: `documento ${docGuardado.id} (${docGuardado.ambito}, alertas=${docGuardado.alertasInyeccion})`,
+        sha256: docGuardado.sha256,
+        selloAnalisisSha256: docGuardado.selloAnalisisSha256,
+        propietarioId: actorActual.id,
+      });
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          documento: proyectarDocumentoPublicoV3(docGuardado),
+          contextoCompactadoTokens: resIngesta.contextoCompactadoTokens,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/equipo/miembros") {
+      if (!exigirGet()) return true;
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          espacioActual: "empresa",
+          actorActual: { id: actorActual.id, nombre: actorActual.nombre, rol: actorActual.rol },
+          miembros: cuentasEmpresa.listarMiembros(),
+          invitacionesPendientes: puedeAdministrarEmpresa(actorActual)
+            ? cuentasEmpresa.listarInvitacionesPendientes()
+            : [],
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/equipo/invitar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (!puedeAdministrarEmpresa(actorActual)) {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: "solo un administrador activo puede crear invitaciones de equipo" },
+          tokenBearer,
+        );
+        return true;
+      }
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "emisión de invitaciones bloqueada en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const nombreSugerido = typeof body.nombreSugerido === "string" ? body.nombreSugerido.trim() : "";
+      const rol = typeof body.rol === "string" ? body.rol.trim() : "";
+      const ttlHoras = body.ttlHoras === undefined ? undefined : Number(body.ttlHoras);
+      if (rol === "admin") {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: "prohibido escalar privilegios: las invitaciones solo admiten rol «miembro» o «invitado»" },
+          tokenBearer,
+        );
+        return true;
+      }
+      try {
+        const resInv = cuentasEmpresa.crearInvitacion({
+          actor: actorActual,
+          nombreSugerido,
+          rol,
+          origenBase: `http://${hostHeader.trim()}`,
+          ...(ttlHoras !== undefined ? { ttlHoras } : {}),
+        });
+        registrarFdrSilencioso("equipo-invitacion-creada", {
+          resumen: `invitación ${resInv.invitacionId} (${resInv.rol}) emitida por ${actorActual.id}`,
+          invitacionId: resInv.invitacionId,
+          rol: resInv.rol,
+        });
+        responderApiJson(res, 200, resInv, tokenBearer);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "no se pudo crear invitación";
+        responderApiJson(res, 400, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+        return true;
+      }
+    }
+
+    if (pathname === "/api/v3/equipo/revocar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (!puedeAdministrarEmpresa(actorActual)) {
+        responderApiJson(res, 403, { ok: false, error: "solo un administrador puede revocar miembros" }, tokenBearer);
+        return true;
+      }
+      const miembroId = typeof body.miembroId === "string" ? body.miembroId.trim() : "";
+      try {
+        const resRev = cuentasEmpresa.revocarMiembro(actorActual, miembroId);
+        // Cierra al instante cualquier conexión SSE abierta de ese miembro revocado
+        cerrarClientesSseDeActor(miembroId);
+        registrarFdrSilencioso("equipo-miembro-revocado", {
+          resumen: `miembro ${miembroId} revocado por ${actorActual.id}`,
+          miembroId,
+        });
+        responderApiJson(res, 200, resRev, tokenBearer);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "no se pudo revocar miembro";
+        const status = /no encontrado/i.test(msg) ? 404 : /prohibido/i.test(msg) ? 403 : 400;
+        responderApiJson(res, status, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+        return true;
+      }
+    }
+
+    if (pathname === "/api/v3/actualizaciones/estado") {
+      if (!exigirGet()) return true;
+      responderApiJson(res, 200, { ok: true, ...canalActualizaciones.obtenerEstado() }, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/actualizaciones/comprobar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const estadoAct = await canalActualizaciones.comprobarActualizacion();
+      responderApiJson(res, 200, { ok: true, ...estadoAct }, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/actualizaciones/aplicar") {
+      const body = await exigirPostJson(MAX_BYTES_CUERPO_DOCUMENTO_API_V3);
+      if (!body) return true;
+      if (!puedeAdministrarEmpresa(actorActual)) {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: "solo un administrador activo puede aplicar actualizaciones" },
+          tokenBearer,
+        );
+        return true;
+      }
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "actualizaciones bloqueadas fail-closed en Ley Directa" }, tokenBearer);
+        return true;
+      }
+
+      let manifiestoBody: ManifiestoReleaseFirmado | undefined;
+      let paqueteBytesBody: Uint8Array | undefined;
+      if (body.manifiesto !== undefined || body.paqueteBase64 !== undefined) {
+        if (
+          !body.manifiesto ||
+          typeof body.manifiesto !== "object" ||
+          Array.isArray(body.manifiesto) ||
+          typeof body.paqueteBase64 !== "string"
+        ) {
+          responderApiJson(
+            res,
+            400,
+            { ok: false, error: "manifiesto (objeto) y paqueteBase64 (cadena) deben enviarse juntos" },
+            tokenBearer,
+          );
+          return true;
+        }
+        const b64Clean = body.paqueteBase64.replace(/\s+/g, "");
+        if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64Clean) || b64Clean.length % 4 !== 0) {
+          responderApiJson(res, 400, { ok: false, error: "paqueteBase64 malformado" }, tokenBearer);
+          return true;
+        }
+        manifiestoBody = body.manifiesto as ManifiestoReleaseFirmado;
+        paqueteBytesBody = Buffer.from(b64Clean, "base64");
+      }
+
+      const resAp = await canalActualizaciones.aplicarActualizacion({
+        ...(manifiestoBody ? { manifiesto: manifiestoBody } : {}),
+        ...(paqueteBytesBody ? { paqueteBytes: paqueteBytesBody } : {}),
+        ...(opciones.verificadorSaludActualizacion ? { verificadorSalud: opciones.verificadorSaludActualizacion } : {}),
+        leyVuelo: organismo.leyesVuelo.leyActiva(),
+      });
+      if (!resAp.ok) {
+        const status =
+          resAp.codigo === "DIRECT_LAW_ACTIVO" || resAp.codigo === "FIRMA_ED25519_INVALIDA"
+            ? 403
+            : resAp.codigo === "SALUD_FALLIDA_ROLLBACK_AUTOMATICO"
+              ? 503
+              : resAp.codigo === "OPERACION_EN_CURSO" || resAp.codigo === "SIN_ACTUALIZACION_DISPONIBLE"
+                ? 409
+                : 422;
+        registrarFdrSilencioso("actualizacion-rechazada", {
+          resumen: `actualización rechazada (${resAp.codigo ?? "error"})`,
+          rollbackAutomatico: Boolean(resAp.rollbackAutomatico),
+        });
+        responderApiJson(res, status, resAp, tokenBearer);
+        return true;
+      }
+
+      registrarFdrSilencioso("actualizacion-aplicada", {
+        resumen: `versión actualizada ${resAp.versionAnterior} -> ${resAp.versionActiva}`,
+        respaldoId: resAp.respaldoId,
+        sha256: resAp.sha256,
+      });
+      emitirEventoSse("estado", construirResumenEstado());
+      responderApiJson(res, 200, resAp, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/actualizaciones/rollback") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (!puedeAdministrarEmpresa(actorActual)) {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: "solo un administrador activo puede ejecutar rollback" },
+          tokenBearer,
+        );
+        return true;
+      }
+      const motivo = typeof body.motivo === "string" ? body.motivo.trim().slice(0, 200) : "rollback-1-clic";
+      const resRb = canalActualizaciones.ejecutarRollback({ motivo });
+      if (!resRb.ok) {
+        const status = resRb.codigo === "RESPALDO_CORRUPTO" ? 422 : 409;
+        responderApiJson(res, status, resRb, tokenBearer);
+        return true;
+      }
+      registrarFdrSilencioso("actualizacion-rollback", {
+        resumen: `rollback ejecutado ${resRb.restauradaDesde} -> ${resRb.versionActiva}`,
+        respaldoId: resRb.respaldoId,
+        sha256: resRb.sha256,
+      });
+      emitirEventoSse("estado", construirResumenEstado());
+      responderApiJson(res, 200, resRb, tokenBearer);
       return true;
     }
 

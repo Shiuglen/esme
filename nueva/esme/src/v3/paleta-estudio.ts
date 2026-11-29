@@ -126,6 +126,7 @@ export const PALETAS_ESTUDIO: Readonly<Record<MundoVisual, PaletaMundoEstudio>> 
 
 export type SuperficieV3 =
   | "estudio"
+  | "documentos"
   | "navegador"
   | "mente"
   | "forja"
@@ -133,6 +134,8 @@ export type SuperficieV3 =
   | "rutinas"
   | "avionica"
   | "mhs";
+
+export type ModoInterfazV3 = "simple" | "cabina";
 
 export type LeyVueloApi = "normal-law" | "alternate-law" | "direct-law";
 export type LeyVueloVista = "normal" | "alterna" | "directa";

@@ -12,10 +12,12 @@ import {
   Command as CommandIcon,
   Cpu,
   FileCode2,
+  FileText,
   Flame,
   Folder,
   Globe,
   Hammer,
+  Layers,
   Lock,
   Menu,
   MessageSquare,
@@ -35,11 +37,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { AtmosferaDither, type MundoVisual } from "./AtmosferaDither";
 import {
+  ACTUALIZACION_DEMO_INICIAL,
   AVIONICA_DEMO_INICIAL,
   CODIGO_ARTEFACTO_INICIAL,
   crearClienteVivo,
   DIFF_EJEMPLO_VERIFICADO,
+  DOCUMENTOS_DEMO_INICIAL,
+  EQUIPO_DEMO_INICIAL,
   ESTADO_INICIAL_DEMO,
+  extraerYLimpiarInvitacionDeHash,
   GRAFO_MENTE_DEMO,
   HTML_ARTEFACTO_INICIAL,
   MHS_DISPOSITIVOS_DEMO,
@@ -50,11 +56,15 @@ import {
   type ArtefactoVivoV3,
   type ArticuloTiendaVivoV3,
   type ClienteVivoV3,
+  type DocumentoAnalizadoV3,
+  type EstadoActualizacionV3,
   type EstadoAvionicaV3,
   type EstadoDispositivosMhsV3,
+  type EstadoEquipoV3,
   type EstadoNodosV3,
   type EstadoVivoV3,
   type GrafoMenteV3,
+  type InvitacionHashV3,
   type ModoConexionV3,
   type PasoChatV3,
   type RefNavegadorV3,
@@ -68,9 +78,11 @@ import {
   leyVistaAApi,
   PALETAS_ESTUDIO,
   type LeyVueloVista,
+  type ModoInterfazV3,
   type SuperficieV3,
 } from "./paleta-estudio";
 import { VistaAvionicaEquipo } from "./vistas/VistaAvionicaEquipo";
+import { VistaDocumentosEquipo } from "./vistas/VistaDocumentosEquipo";
 import {
   VistaEstudioChat,
   type MensajeEstudioV3,
@@ -86,7 +98,7 @@ import { VistaTienda } from "./vistas/VistaTienda";
 import "../estilos.css";
 import "./mundos.css";
 
-export type { LeyVueloVista } from "./paleta-estudio";
+export type { LeyVueloVista, ModoInterfazV3 } from "./paleta-estudio";
 
 export type PanelContextualId =
   | null
@@ -267,6 +279,7 @@ const ARTEFACTO_INICIAL: ArtefactoVivoV3 = {
 const MUNDOS_VALIDOS = new Set<MundoVisual>(["atardecer", "instrumento", "papel"]);
 const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "estudio",
+  "documentos",
   "navegador",
   "mente",
   "forja",
@@ -275,21 +288,30 @@ const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "avionica",
   "mhs",
 ]);
+const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["estudio", "documentos", "navegador", "rutinas"]);
 
 function leerEstadoInicialUrl(): {
   mundo: MundoVisual;
   superficie: SuperficieV3;
+  modoInterfaz: ModoInterfazV3;
   conversacionInicial: boolean;
   panelDerecho: ModoPanelDerechoChat;
 } {
   if (typeof window === "undefined") {
-    return { mundo: "atardecer", superficie: "estudio", conversacionInicial: false, panelDerecho: null };
+    return {
+      mundo: "atardecer",
+      superficie: "estudio",
+      modoInterfaz: "cabina",
+      conversacionInicial: false,
+      panelDerecho: null,
+    };
   }
   const params = new URLSearchParams(window.location.search);
   const m = params.get("mundo") as MundoVisual | null;
   const v = params.get("vista");
   const p = params.get("panel");
   const s = params.get("superficie") as SuperficieV3 | null;
+  const modoParam = params.get("modo");
 
   let superficie: SuperficieV3 = s && SUPERFICIES_VALIDAS.has(s) ? s : "estudio";
   let panelDerecho: ModoPanelDerechoChat = null;
@@ -304,6 +326,8 @@ function leerEstadoInicialUrl(): {
     panelDerecho = "lienzo";
   } else if (p === "arena") {
     panelDerecho = "arena";
+  } else if (p === "documentos") {
+    superficie = "documentos";
   } else if (p === "tienda") {
     superficie = "tienda";
   } else if (p === "forja") {
@@ -312,9 +336,13 @@ function leerEstadoInicialUrl(): {
     superficie = "rutinas";
   }
 
+  const modoInterfaz: ModoInterfazV3 =
+    modoParam === "simple" && SUPERFICIES_SIMPLE.has(superficie) ? "simple" : "cabina";
+
   return {
     mundo: m && MUNDOS_VALIDOS.has(m) ? m : "atardecer",
     superficie,
+    modoInterfaz,
     conversacionInicial: v === "conversacion",
     panelDerecho,
   };
@@ -338,6 +366,7 @@ export interface PropsEsmeEstudioV3 {
   readonly mundoInicial?: MundoVisual;
   readonly vistaInicial?: "portada" | "conversacion";
   readonly superficieInicial?: SuperficieV3;
+  readonly modoInicial?: ModoInterfazV3;
   readonly panelInicial?: PanelContextualId;
   readonly cliente?: ClienteVivoV3;
 }
@@ -348,6 +377,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
   const [mundo, setMundo] = useState<MundoVisual>(props.mundoInicial ?? urlIni.mundo);
   const [superficie, setSuperficie] = useState<SuperficieV3>(props.superficieInicial ?? urlIni.superficie);
+  const [modoInterfaz, setModoInterfaz] = useState<ModoInterfazV3>(props.modoInicial ?? urlIni.modoInterfaz);
   const [modoConexion, setModoConexion] = useState<ModoConexionV3>(() => cliente.obtenerModo());
   const [estadoOrganismo, setEstadoOrganismo] = useState<EstadoVivoV3>(ESTADO_INICIAL_DEMO);
 
@@ -389,7 +419,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [pasosStreaming, setPasosStreaming] = useState<readonly PasoChatV3[]>([]);
   const [trabajando, setTrabajando] = useState(false);
 
-  // Estado compartido entre las 8 superficies
+  // Estado compartido entre las 9 superficies
   const [refsNav, setRefsNav] = useState<readonly RefNavegadorV3[]>(REFS_NAVEGADOR_INICIALES);
   const [avisoNav, setAvisoNav] = useState<string | null>(null);
   const [controlHumanoNav, setControlHumanoNav] = useState(false);
@@ -400,8 +430,22 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [avionica, setAvionica] = useState<EstadoAvionicaV3>(AVIONICA_DEMO_INICIAL);
   const [estadoMhs, setEstadoMhs] = useState<EstadoDispositivosMhsV3>(MHS_DISPOSITIVOS_DEMO);
   const [nodos, setNodos] = useState<EstadoNodosV3>(NODOS_DEMO_INICIAL);
+  const [documentos, setDocumentos] = useState<readonly DocumentoAnalizadoV3[]>(DOCUMENTOS_DEMO_INICIAL);
+  const [equipo, setEquipo] = useState<EstadoEquipoV3>(EQUIPO_DEMO_INICIAL);
+  const [actualizacion, setActualizacion] = useState<EstadoActualizacionV3>(ACTUALIZACION_DEMO_INICIAL);
+  const [docAdjuntoChat, setDocAdjuntoChat] = useState<DocumentoAnalizadoV3 | null>(null);
+
+  // Flujo «Unirse al equipo» vía fragmento #unirse=<id>.<firma> (limpiado al instante del hash)
+  const [invitacionHash, setInvitacionHash] = useState<InvitacionHashV3 | null>(() =>
+    extraerYLimpiarInvitacionDeHash(),
+  );
+  const [nombreUnirse, setNombreUnirse] = useState("");
+  const [canjeandoInv, setCanjeandoInv] = useState(false);
+  const [errorUnirse, setErrorUnirse] = useState<string | null>(null);
+  const [hidratacionRev, setHidratacionRev] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const hidratacionGenRef = useRef(0);
 
   const pal = PALETAS_ESTUDIO[mundo];
   const conversacionActiva = mensajes.length > 0;
@@ -422,13 +466,16 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     document.documentElement.dataset.mundo = mundo;
   }, [mundo]);
 
-  // Hidratación en vivo y SSE únicamente cuando existe token efímero en memoria (0 errores en preview estático)
+  // Hidratación en vivo y SSE únicamente cuando existe token efímero en memoria y no hay canje pendiente
   useEffect(() => {
-    if (!cliente.tieneToken()) return;
+    if (!cliente.tieneToken() || invitacionHash !== null) return;
     let activo = true;
+    const generacion = ++hidratacionGenRef.current;
+    const esVigente = () => activo && hidratacionGenRef.current === generacion;
+
     void (async () => {
       try {
-        const [est, gr, ti, ru, ne, av, mhs, nd] = await Promise.all([
+        const [est, gr, ti, ru, ne, av, mhs, nd, docs, eq, act] = await Promise.all([
           cliente.obtenerEstado(),
           cliente.obtenerGrafoMente(),
           cliente.listarTienda(),
@@ -437,30 +484,62 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           cliente.obtenerAvionica(),
           cliente.obtenerDispositivosMhs(),
           cliente.obtenerNodos(),
+          cliente.listarDocumentos(),
+          cliente.obtenerEquipo(),
+          cliente.obtenerEstadoActualizacion(),
         ]);
-        if (!activo) return;
-        setModoConexion(cliente.obtenerModo());
-        if (est.ok) {
+        if (!esVigente()) return;
+        setModoConexion(est.ok ? "vivo" : cliente.obtenerModo());
+        if (est.ok && est.metricas) {
           setEstadoOrganismo(est);
-          setLeyVuelo(leyApiAVista(est.leyVuelo));
+          if (est.estopActivo === true) {
+            setEstadoMhs((prev) => ({
+              ...prev,
+              estopActivo: true,
+              motivoEstop: typeof est.motivoEstop === "string" ? est.motivoEstop : prev.motivoEstop,
+            }));
+            setLeyVuelo("directa");
+          } else {
+            if (est.estopActivo === false) {
+              setEstadoMhs((prev) =>
+                prev.estopActivo ? { ...prev, estopActivo: false, motivoEstop: undefined } : prev,
+              );
+            }
+            if (est.leyVuelo) setLeyVuelo(leyApiAVista(est.leyVuelo));
+          }
         }
-        if (gr.ok) setGrafoMente(gr);
-        if (ti.ok) setTienda(ti.articulos);
-        if (ru.ok) setRutinas(ru.rutinas);
-        if (ne.ok) setSolicitudes(ne.solicitudes);
-        if (av.ok) setAvionica(av);
-        if (mhs.ok) {
+        if (gr.ok && Array.isArray(gr.nodos)) setGrafoMente(gr);
+        if (ti.ok && Array.isArray(ti.articulos)) setTienda(ti.articulos);
+        if (ru.ok && Array.isArray(ru.rutinas)) setRutinas(ru.rutinas);
+        if (ne.ok && Array.isArray(ne.solicitudes)) setSolicitudes(ne.solicitudes);
+        if (av.ok && Array.isArray(av.registrosFdr)) setAvionica(av);
+        if (mhs.ok && Array.isArray(mhs.dispositivos)) {
           setEstadoMhs(mhs);
-          if (mhs.estopActivo) setLeyVuelo("directa");
+          if (mhs.estopActivo) {
+            setLeyVuelo("directa");
+          } else {
+            setLeyVuelo(est.ok && est.leyVuelo ? leyApiAVista(est.leyVuelo) : "normal");
+          }
+        } else if (mhs.permisoHardware === "desconocido") {
+          setEstadoMhs((prev) => ({
+            ...prev,
+            ok: false,
+            permisoHardware: "desconocido",
+            estopActivo: false,
+            motivoEstop: undefined,
+          }));
         }
-        if (nd.ok) setNodos(nd);
+        if (nd.ok && nd.local) setNodos(nd);
+        if (docs.ok && Array.isArray(docs.documentos)) setDocumentos(docs.documentos);
+        if (eq.ok && Array.isArray(eq.miembros)) setEquipo(eq);
+        if (act.ok && typeof act.versionActual === "string") setActualizacion(act);
       } catch {
-        if (activo) setModoConexion("demostracion");
+        if (esVigente()) setModoConexion("demostracion");
       }
     })();
 
     const cerrarStream = cliente.conectarStream((ev) => {
-      if (!activo) return;
+      if (!esVigente()) return;
       if (ev.tipo === "estado" && ev.datos && typeof ev.datos === "object") {
         const d = ev.datos as Partial<EstadoVivoV3> & { estopActivo?: boolean; motivoEstop?: string };
         if (d.estopActivo === true) {
@@ -470,8 +549,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             motivoEstop: typeof d.motivoEstop === "string" ? d.motivoEstop : prev.motivoEstop,
           }));
           setLeyVuelo("directa");
-        } else if (d.leyVuelo) {
-          setLeyVuelo(leyApiAVista(d.leyVuelo));
+        } else {
+          if (d.estopActivo === false) {
+            setEstadoMhs((prev) =>
+              prev.estopActivo ? { ...prev, estopActivo: false, motivoEstop: undefined } : prev,
+            );
+          }
+          if (d.leyVuelo) {
+            setLeyVuelo(leyApiAVista(d.leyVuelo));
+          }
         }
         if (d.metricas) setEstadoOrganismo((prev) => ({ ...prev, ...d, metricas: { ...prev.metricas, ...d.metricas } }));
         setModoConexion("vivo");
@@ -611,9 +697,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       activo = false;
       cerrarStream();
     };
-  }, [cliente]);
+  }, [cliente, hidratacionRev, invitacionHash]);
 
-  // Atajos globales: Ctrl+K (cmdk) y Alt+1..8 para las 8 superficies
+  // Atajos globales: Ctrl+K (cmdk), Ctrl+Shift+E (Simple <-> Cabina) y Alt+1..9 para las 9 superficies
   useEffect(() => {
     const mapaAlt: Readonly<Record<string, SuperficieV3>> = {
       "1": "estudio",
@@ -624,19 +710,40 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       "6": "rutinas",
       "7": "avionica",
       "8": "mhs",
+      "9": "documentos",
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletaAbierta((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        setModoInterfaz((prev) => {
+          const siguiente: ModoInterfazV3 = prev === "simple" ? "cabina" : "simple";
+          if (siguiente === "simple") {
+            setSuperficie((supActual) => (SUPERFICIES_SIMPLE.has(supActual) ? supActual : "estudio"));
+          }
+          return siguiente;
+        });
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && mapaAlt[e.key]) {
         e.preventDefault();
-        setSuperficie(mapaAlt[e.key]!);
+        const destino = mapaAlt[e.key]!;
+        if (!SUPERFICIES_SIMPLE.has(destino)) {
+          setModoInterfaz("cabina");
+        }
+        setSuperficie(destino);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  const cambiarModoInterfaz = (nuevo: ModoInterfazV3) => {
+    setModoInterfaz(nuevo);
+    if (nuevo === "simple" && !SUPERFICIES_SIMPLE.has(superficie)) {
+      setSuperficie("estudio");
+    }
+  };
 
   const nuevaSesion = () => {
     setSuperficie("estudio");
@@ -657,8 +764,23 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   };
 
   const irASuperficie = (s: SuperficieV3) => {
+    if (!SUPERFICIES_SIMPLE.has(s)) {
+      setModoInterfaz("cabina");
+    }
     setSuperficie(s);
     setDrawerMovilAbierto(false);
+  };
+
+  const registrarDocumentoAnalizadoEnChat = (doc: DocumentoAnalizadoV3) => {
+    setDocAdjuntoChat(doc);
+    setDocumentos((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
+  };
+
+  const adjuntarDocumentoAChat = (doc: DocumentoAnalizadoV3) => {
+    setDocAdjuntoChat(doc);
+    setSuperficie("estudio");
+    setDrawerMovilAbierto(false);
+    textareaRef.current?.focus();
   };
 
   const cambiarLeyVueloSeguro = (ley: LeyVueloVista) => {
@@ -689,24 +811,43 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   };
 
   const enviarMensaje = (textoOpcional?: string) => {
-    const limpio = (textoOpcional ?? borrador).trim();
+    const docAdjunto = docAdjuntoChat;
+    const limpioBase = (textoOpcional ?? borrador).trim();
+    const limpio = limpioBase || (docAdjunto ? `Analiza el documento adjunto ${docAdjunto.nombre}` : "");
     if (!limpio) return;
+    const etiquetaDoc = docAdjunto
+      ? docAdjunto.cuarentenaLimpia
+        ? "Documento verificado"
+        : `Documento en cuarentena (${docAdjunto.alertasInyeccion} ${docAdjunto.alertasInyeccion === 1 ? "alerta" : "alertas"})`
+      : "";
+    const textoConContexto = docAdjunto
+      ? `${limpio}\n[${etiquetaDoc}: ${docAdjunto.nombre} (${docAdjunto.sha256.slice(0, 10)}) — ${docAdjunto.resumen}]`
+      : limpio;
     setSuperficie("estudio");
     setBorrador("");
+    setDocAdjuntoChat(null);
     setPasosStreaming([]);
     const idUser = `u-${Date.now()}`;
-    setMensajes((prev) => [...prev, { id: idUser, rol: "usuario", texto: limpio }]);
+    setMensajes((prev) => [
+      ...prev,
+      {
+        id: idUser,
+        rol: "usuario",
+        texto: docAdjunto ? `${limpio} · [${docAdjunto.nombre}]` : limpio,
+      },
+    ]);
     if (limpio.startsWith("/flota")) {
       setPanelDerecho("navegador");
     }
     setTrabajando(true);
     void cliente
       .enviarChat({
-        mensaje: limpio,
+        mensaje: textoConContexto,
         proyectoId: proyectoActivo,
         casaPreferida: modeloActual.casa,
         modo: leyVuelo,
         usarMotorReal,
+        documentoId: docAdjunto?.id,
       })
       .then((res) => {
         setModoConexion(cliente.obtenerModo());
@@ -789,6 +930,49 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     void cliente.resolverNecesita(id, decision);
   };
 
+  const canjearInvitacionPendiente = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invitacionHash) return;
+    const limpio = nombreUnirse.trim();
+    if (!limpio) return;
+    setCanjeandoInv(true);
+    setErrorUnirse(null);
+    try {
+      const res = await cliente.canjearInvitacion({
+        invitacionId: invitacionHash.invitacionId,
+        firmaEd25519: invitacionHash.firmaEd25519,
+        nombre: limpio,
+      });
+      if (!res.ok || !res.tokenSesionUsuario) {
+        setErrorUnirse(res.error ?? "No se pudo canjear la invitación (inválida, caducada o ya usada).");
+        return;
+      }
+      // Invalida cualquier hidratación de un token previo antes de activar el nuevo token del miembro
+      hidratacionGenRef.current += 1;
+      cliente.establecerTokenMemoria(res.tokenSesionUsuario);
+      setModoConexion(cliente.obtenerModo());
+      setEstadoMhs((prev) =>
+        prev.estopActivo ? { ...prev, estopActivo: false, motivoEstop: undefined } : prev,
+      );
+      setLeyVuelo("normal");
+      if (res.miembro) {
+        const nuevoMiembro = res.miembro;
+        setEquipo((prev) => ({
+          ...prev,
+          miembros: [nuevoMiembro, ...prev.miembros.filter((m) => m.id !== nuevoMiembro.id)],
+        }));
+      }
+      setModoInterfaz("simple");
+      setSuperficie("estudio");
+      setInvitacionHash(null);
+      setNombreUnirse("");
+      setErrorUnirse(null);
+      setHidratacionRev((n) => n + 1);
+    } finally {
+      setCanjeandoInv(false);
+    }
+  };
+
   const contenidoRail = (
     <div className="flex h-full flex-col justify-between select-none" style={{ color: pal.tinta }}>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3.5 pb-4">
@@ -820,74 +1004,118 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </button>
         </div>
 
-        {/* Navegación a las 7 Superficies Vivas */}
+        {/* Navegación progresiva: Modo Simple (4 vistas humanas) ↔ Cabina Completa (9 superficies) */}
         <nav aria-label="Navegación principal" className="space-y-0.5">
-          {[
-            {
-              id: "nueva",
-              label: "Nueva sesión",
-              atajo: "1",
-              icono: Plus,
-              onClick: nuevaSesion,
-              activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
-            },
-            {
-              id: "nav",
-              label: "Navegador IA",
-              atajo: "2",
-              icono: Globe,
-              onClick: () => irASuperficie("navegador"),
-              activo: superficie === "navegador",
-            },
-            {
-              id: "mente",
-              label: "Mente Viva",
-              atajo: "3",
-              icono: Brain,
-              onClick: () => irASuperficie("mente"),
-              activo: superficie === "mente",
-            },
-            {
-              id: "forja",
-              label: "La Forja",
-              atajo: "4",
-              icono: Hammer,
-              onClick: () => irASuperficie("forja"),
-              activo: superficie === "forja",
-            },
-            {
-              id: "tienda",
-              label: "Tienda",
-              atajo: "5",
-              icono: ShoppingBag,
-              onClick: () => irASuperficie("tienda"),
-              activo: superficie === "tienda",
-            },
-            {
-              id: "auto",
-              label: "Automatizaciones",
-              atajo: "6",
-              icono: Repeat2,
-              onClick: () => irASuperficie("rutinas"),
-              activo: superficie === "rutinas",
-            },
-            {
-              id: "avionica",
-              label: "Aviónica · Faro",
-              atajo: "7",
-              icono: Activity,
-              onClick: () => irASuperficie("avionica"),
-              activo: superficie === "avionica",
-            },
-            {
-              id: "mhs",
-              label: "MHS+ · Hardware",
-              atajo: "8",
-              icono: Cpu,
-              onClick: () => irASuperficie("mhs"),
-              activo: superficie === "mhs",
-            },
-          ].map((item) => {
+          {(modoInterfaz === "simple"
+            ? [
+                {
+                  id: "nueva",
+                  label: "Trabajo",
+                  atajo: "",
+                  icono: Plus,
+                  onClick: nuevaSesion,
+                  activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
+                },
+                {
+                  id: "documentos",
+                  label: "Documentos y Equipo",
+                  atajo: "",
+                  icono: FileText,
+                  onClick: () => irASuperficie("documentos"),
+                  activo: superficie === "documentos",
+                },
+                {
+                  id: "nav",
+                  label: "Navegador",
+                  atajo: "",
+                  icono: Globe,
+                  onClick: () => irASuperficie("navegador"),
+                  activo: superficie === "navegador",
+                },
+                {
+                  id: "auto",
+                  label: "Automatizaciones",
+                  atajo: "",
+                  icono: Repeat2,
+                  onClick: () => irASuperficie("rutinas"),
+                  activo: superficie === "rutinas",
+                },
+              ]
+            : [
+                {
+                  id: "nueva",
+                  label: "Nueva sesión",
+                  atajo: "1",
+                  icono: Plus,
+                  onClick: nuevaSesion,
+                  activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
+                },
+                {
+                  id: "documentos",
+                  label: "Documentos y Equipo",
+                  atajo: "9",
+                  icono: FileText,
+                  onClick: () => irASuperficie("documentos"),
+                  activo: superficie === "documentos",
+                },
+                {
+                  id: "nav",
+                  label: "Navegador IA",
+                  atajo: "2",
+                  icono: Globe,
+                  onClick: () => irASuperficie("navegador"),
+                  activo: superficie === "navegador",
+                },
+                {
+                  id: "mente",
+                  label: "Mente Viva",
+                  atajo: "3",
+                  icono: Brain,
+                  onClick: () => irASuperficie("mente"),
+                  activo: superficie === "mente",
+                },
+                {
+                  id: "forja",
+                  label: "La Forja",
+                  atajo: "4",
+                  icono: Hammer,
+                  onClick: () => irASuperficie("forja"),
+                  activo: superficie === "forja",
+                },
+                {
+                  id: "tienda",
+                  label: "Tienda",
+                  atajo: "5",
+                  icono: ShoppingBag,
+                  onClick: () => irASuperficie("tienda"),
+                  activo: superficie === "tienda",
+                },
+                {
+                  id: "auto",
+                  label: "Automatizaciones",
+                  atajo: "6",
+                  icono: Repeat2,
+                  onClick: () => irASuperficie("rutinas"),
+                  activo: superficie === "rutinas",
+                },
+                {
+                  id: "avionica",
+                  label: "Aviónica · Faro",
+                  atajo: "7",
+                  icono: Activity,
+                  onClick: () => irASuperficie("avionica"),
+                  activo: superficie === "avionica",
+                },
+                {
+                  id: "mhs",
+                  label: "MHS+ · Hardware",
+                  atajo: "8",
+                  icono: Cpu,
+                  onClick: () => irASuperficie("mhs"),
+                  activo: superficie === "mhs",
+                },
+              ]
+          ).map((item) => {
             const Icono = item.icono;
             return (
               <button
@@ -905,9 +1133,11 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   <Icono className="size-4 shrink-0" strokeWidth={1.65} />
                   <span className="truncate">{item.label}</span>
                 </span>
-                <span className="font-mono text-[10.5px] opacity-45" aria-hidden="true">
-                  ⌥{item.atajo}
-                </span>
+                {item.atajo && (
+                  <span className="font-mono text-[10.5px] opacity-45" aria-hidden="true">
+                    ⌥{item.atajo}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -991,8 +1221,41 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         </div>
       </div>
 
-      {/* Pie silencioso del rail: 3 Mundos Mutables + Ley de Vuelo + Estado de conexión */}
-      <div className="shrink-0 space-y-2.5 border-t px-3 py-3" style={{ borderColor: pal.linea }}>
+      {/* Pie silencioso del rail: Modo Simple/Cabina + 3 Mundos Mutables + Ley de Vuelo + Estado de conexión */}
+      <div className="shrink-0 space-y-2 border-t px-3 py-2.5" style={{ borderColor: pal.linea }}>
+        <div
+          role="group"
+          aria-label="Modo de interfaz"
+          className="flex items-center rounded-lg p-0.5 text-[11.5px] font-medium"
+          style={{ backgroundColor: pal.fondoHover }}
+        >
+          {(
+            [
+              ["simple", "Simple", "Modo Simple de Empresa (4 vistas · Ctrl+Shift+E)"],
+              ["cabina", "Cabina", "Cabina Completa (9 vistas técnicas · Ctrl+Shift+E)"],
+            ] as const
+          ).map(([id, label, titulo]) => {
+            const act = modoInterfaz === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-testid={`modo-interfaz-${id}`}
+                aria-pressed={act}
+                title={titulo}
+                onClick={() => cambiarModoInterfaz(id)}
+                className="flex-1 rounded-md px-1.5 py-1 text-center whitespace-nowrap transition-colors"
+                style={{
+                  backgroundColor: act ? pal.fondoActivo : "transparent",
+                  color: act ? pal.tinta : pal.tintaSuave,
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
         <div
           role="group"
           aria-label="Mundo visual"
@@ -1064,6 +1327,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         data-testid="estudio-v3-raiz"
         data-mundo={mundo}
         data-superficie={superficie}
+        data-modo-interfaz={modoInterfaz}
         className="relative flex h-screen w-screen overflow-hidden"
         style={{ backgroundColor: pal.fondoApp, color: pal.tinta }}
       >
@@ -1160,19 +1424,23 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 <span className="hidden truncate text-[13.5px] font-medium md:inline" style={{ color: pal.tinta }}>
                   {superficie === "estudio"
                     ? SESIONES_INICIALES.find((s) => s.id === sesionActivaId)?.titulo ?? proyectoActivo
-                    : superficie === "navegador"
-                      ? "Navegador IA · 4 Peldaños"
-                      : superficie === "mente"
-                        ? "Mente Viva"
-                        : superficie === "forja"
-                          ? "La Forja"
-                          : superficie === "tienda"
-                            ? "Tienda Verificada"
-                            : superficie === "rutinas"
-                            ? "Automatizaciones y Te necesita"
-                            : superficie === "mhs"
-                              ? "ESME MHS+ · Hardware"
-                              : "Cabina de Aviónica y Faro 133"}
+                    : superficie === "documentos"
+                      ? "Documentos, Equipo y Actualizaciones"
+                      : superficie === "navegador"
+                        ? modoInterfaz === "simple"
+                          ? "Navegador"
+                          : "Navegador IA · 4 Peldaños"
+                        : superficie === "mente"
+                          ? "Mente Viva"
+                          : superficie === "forja"
+                            ? "La Forja"
+                            : superficie === "tienda"
+                              ? "Tienda Verificada"
+                              : superficie === "rutinas"
+                                ? "Automatizaciones y Te necesita"
+                                : superficie === "mhs"
+                                  ? "ESME MHS+ · Hardware"
+                                  : "Cabina de Aviónica y Faro 133"}
                 </span>
               )}
             </div>
@@ -1290,6 +1558,26 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onAbrirNavegadorCompleto={() => setSuperficie("navegador")}
                 cliente={cliente}
                 textareaRef={textareaRef}
+                documentoAdjunto={docAdjuntoChat}
+                onDocumentoAnalizado={registrarDocumentoAnalizadoEnChat}
+                onQuitarDocumentoAdjunto={() => setDocAdjuntoChat(null)}
+                modoInterfaz={modoInterfaz}
+              />
+            )}
+
+            {superficie === "documentos" && (
+              <VistaDocumentosEquipo
+                pal={pal}
+                cliente={cliente}
+                documentos={documentos}
+                onActualizarDocumentos={setDocumentos}
+                equipo={equipo}
+                onActualizarEquipo={setEquipo}
+                actualizacion={actualizacion}
+                onActualizarActualizacion={setActualizacion}
+                leyVuelo={leyVuelo}
+                estopActivo={estadoMhs.estopActivo}
+                onAdjuntarAChat={adjuntarDocumentoAChat}
               />
             )}
 
@@ -1448,6 +1736,96 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </Drawer.Portal>
         </Drawer.Root>
 
+        {/* Pantalla «Unirse al equipo» (invitación firmada Ed25519 por #unirse=<id>.<firma>, 0 contraseñas) */}
+        {invitacionHash && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unirse-equipo-titulo"
+            data-testid="pantalla-unirse-equipo"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 px-4"
+          >
+            <form
+              onSubmit={(e) => void canjearInvitacionPendiente(e)}
+              className="w-full max-w-[440px] space-y-5 rounded-2xl border p-6 shadow-2xl"
+              style={{ backgroundColor: pal.fondoMenu, borderColor: pal.lineaFuerte, color: pal.tinta }}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <span style={{ color: pal.acento }}>
+                    <IconoCasa casa="esme" tamano={20} />
+                  </span>
+                  <h2
+                    id="unirse-equipo-titulo"
+                    className="text-[19px] font-semibold tracking-[-0.02em]"
+                    style={{ fontFamily: '"Bricolage Grotesque Variable", "Geist Variable", sans-serif' }}
+                  >
+                    Unirse al equipo
+                  </h2>
+                </div>
+                <p className="text-[13.5px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                  Has recibido una invitación firmada Ed25519 de un solo uso ({invitacionHash.invitacionId}). Sin contraseñas ni cookies compartidas: tu sesión vive solo en memoria.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="unirse-nombre-campo"
+                  className="block text-[12.5px] font-medium"
+                  style={{ color: pal.tintaSecundaria }}
+                >
+                  Tu nombre
+                </label>
+                <input
+                  id="unirse-nombre-campo"
+                  type="text"
+                  value={nombreUnirse}
+                  onChange={(e) => setNombreUnirse(e.target.value)}
+                  data-testid="unirse-nombre-input"
+                  placeholder="Ej. Marta Producto"
+                  autoFocus
+                  className="w-full rounded-lg border bg-transparent px-3 py-2 text-[14px] outline-none"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                />
+              </div>
+
+              {errorUnirse && (
+                <p data-testid="unirse-error" role="alert" className="text-[13px]" style={{ color: pal.alerta }}>
+                  {errorUnirse}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  data-testid="unirse-cancelar-boton"
+                  onClick={() => {
+                    setInvitacionHash(null);
+                    setErrorUnirse(null);
+                  }}
+                  className="rounded-lg border px-3.5 py-2 text-[13px] font-medium"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tintaSecundaria }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  data-testid="unirse-confirmar-boton"
+                  disabled={canjeandoInv || !nombreUnirse.trim()}
+                  className="rounded-lg px-4 py-2 text-[13px] font-medium transition-opacity"
+                  style={{
+                    backgroundColor: nombreUnirse.trim() ? pal.acento : pal.fondoActivo,
+                    color: nombreUnirse.trim() ? pal.tintaSobreAcento : pal.tintaSecundaria,
+                    opacity: canjeandoInv ? 0.65 : 1,
+                  }}
+                >
+                  {canjeandoInv ? "Verificando firma..." : "Unirme al equipo"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
         {/* Paleta de comandos Ctrl+K (`cmdk` + `radix-ui` Dialog) */}
         <Dialog.Root open={paletaAbierta} onOpenChange={setPaletaAbierta}>
           <Dialog.Portal>
@@ -1476,6 +1854,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   <Command.Group heading="Superficies vivas">
                     {[
                       { label: "Estudio y Chat (Alt+1)", accion: () => irASuperficie("estudio") },
+                      { label: "Documentos, Equipo y Actualizaciones (Alt+9)", accion: () => irASuperficie("documentos") },
                       { label: "Navegador IA · 4 Peldaños (Alt+2)", accion: () => irASuperficie("navegador") },
                       { label: "Mente Viva · Grafo Bi-Temporal (Alt+3)", accion: () => irASuperficie("mente") },
                       { label: "La Forja · Capacidades WIT (Alt+4)", accion: () => irASuperficie("forja") },
@@ -1498,6 +1877,21 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   </Command.Group>
 
                   <Command.Group heading="Acciones rápidas">
+                    <Command.Item
+                      data-testid="cmdk-alternar-modo"
+                      onSelect={() => {
+                        cambiarModoInterfaz(modoInterfaz === "simple" ? "cabina" : "simple");
+                        setPaletaAbierta(false);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <Layers className="size-3.5" strokeWidth={1.7} />
+                      <span>
+                        {modoInterfaz === "simple"
+                          ? "Cambiar a Cabina Completa (9 vistas · Ctrl+Shift+E)"
+                          : "Cambiar a Modo Simple de Empresa (4 vistas · Ctrl+Shift+E)"}
+                      </span>
+                    </Command.Item>
                     <Command.Item
                       onSelect={() => {
                         setSuperficie("estudio");
