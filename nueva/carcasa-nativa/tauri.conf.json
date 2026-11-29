@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Esme",
+  "version": "0.1.0",
+  "identifier": "es.esme.portal.nativo",
+  "build": {
+    "frontendDist": "http://127.0.0.1:3840/portal"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "principal",
+        "title": "Esme · Portal Universal",
+        "url": "http://127.0.0.1:3840/portal",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 390,
+        "minHeight": 640,
+        "resizable": true,
+        "center": true,
+        "devtools": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src http://127.0.0.1:* ws://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'",
+      "freezePrototype": true,
+      "dangerousDisableAssetCspModification": false
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "dmg", "msi"],
+    "license": "MIT OR Apache-2.0",
+    "category": "DeveloperTool",
+    "shortDescription": "Puerta universal multi-IA local, verificada y gobernada (<80 MB RSS, 0 Electron)."
+  },
+  "plugins": {}
+}
