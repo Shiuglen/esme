@@ -49,6 +49,10 @@ import {
   absorberTranscripcionVideo,
   type OpcionesAbsorberVideo,
 } from "./video-y-vision.js";
+import {
+  absorberWebPaginado,
+  type DestinoMenteVivaAbsorcion,
+} from "./perfil-y-absorbedor.js";
 
 export const VERSION_PROTOCOLO_MCP_NAVEGADOR = "2025-06-18";
 export const NOMBRE_SERVIDOR_MCP_NAVEGADOR = "esme-navegador-mcp";
@@ -251,6 +255,17 @@ const ESQUEMA_TELEMETRIA_PAGINA: JsonSchema = {
   additionalProperties: false,
 };
 
+const ESQUEMA_ABSORBER_PAGINADO: JsonSchema = {
+  type: "object",
+  properties: {
+    url: { type: "string", minLength: 8, maxLength: 2048 },
+    maxPaginas: { type: "integer", minimum: 1, maximum: 4 },
+    techoTokens: { type: "integer", minimum: 80, maximum: 4000 },
+  },
+  required: ["url"],
+  additionalProperties: false,
+};
+
 export const HERRAMIENTAS_MCP_NAVEGADOR: readonly DefinicionHerramientaMcpNavegador[] = [
   {
     name: "navegador_estado",
@@ -364,6 +379,13 @@ export const HERRAMIENTAS_MCP_NAVEGADOR: readonly DefinicionHerramientaMcpNavega
     inputSchema: ESQUEMA_TELEMETRIA_PAGINA,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   },
+  {
+    name: "navegador_absorber_paginado",
+    description:
+      "Navega con anti-SSRF, realiza hasta 4 desplazamientos controlados vía CDP mouseWheel + diff incremental AXTree, descarta nodos ocultos/inyecciones, redacta secretos y devuelve ítems deduplicados por SHA-256.",
+    inputSchema: ESQUEMA_ABSORBER_PAGINADO,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+  },
 ];
 
 const VALIDADORES_HERRAMIENTAS = new Map<string, ValidadorPiSchema<Record<string, unknown>>>(
@@ -386,6 +408,7 @@ export interface OpcionesServidorMcpNavegador {
   readonly resolverDns?: ResolverDnsResearch;
   readonly ejecutorYtDlp?: OpcionesAbsorberVideo["ejecutorYtDlp"];
   readonly sesionPreexistente?: SesionCdpReal;
+  readonly puenteMenteViva?: DestinoMenteVivaAbsorcion;
   readonly ahora?: () => Date;
 }
 
@@ -855,6 +878,18 @@ export class ServidorMcpNavegador {
             ...telemetria,
             ...(estabilidad ? { estabilidad } : {}),
           });
+        }
+
+        case "navegador_absorber_paginado": {
+          const sesion = await this.asegurarSesion();
+          const resAbs = await absorberWebPaginado(sesion, {
+            url: String(args.url),
+            ...(typeof args.maxPaginas === "number" ? { maxPaginas: args.maxPaginas } : {}),
+            ...(typeof args.techoTokens === "number" ? { techoTokens: args.techoTokens } : {}),
+            ...(this.opciones.puenteMenteViva ? { puenteMenteViva: this.opciones.puenteMenteViva } : {}),
+            ahora: this.ahora,
+          });
+          return resAbs.ok ? respuestaToolOk(resAbs) : respuestaToolError(resAbs.motivo, resAbs);
         }
 
         default:

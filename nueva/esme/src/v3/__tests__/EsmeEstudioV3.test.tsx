@@ -10,7 +10,7 @@ import {
   type EventoSseV3,
 } from "../cliente-vivo";
 import { EsmeEstudioV3 } from "../EsmeEstudioV3";
-import { envolverHtmlSandboxSeguro } from "../vistas/VistaEstudioChat";
+import { envolverHtmlSandboxSeguro, sanearNombreArchivoDescarga } from "../vistas/VistaEstudioChat";
 import { proyectarIso } from "../vistas/VistaMhsHardware";
 import { normalizarCapturaPngSegura } from "../vistas/VistaNavegadorIA";
 
@@ -1215,5 +1215,265 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
       expect(screen.getByTestId("pie-ley-estado")).toHaveTextContent("Ley: Normal");
       expect(screen.getByTestId("boton-ley-vuelo")).toHaveTextContent("Autonomía alta");
     });
+  });
+
+  it("Ronda 15 — Superficie 10 (VistaEnjambreVivo): Alt+0, topología SVG con clipPath, verificación cruzada multi-casa, lanzar/cancelar AbortSignal, bloqueo Direct Law y Modo Simple mantiene 4 vistas", async () => {
+    window.history.replaceState(null, "", "/?modo=simple");
+    render(<EsmeEstudioV3 />);
+
+    // Modo Simple conserva estrictamente las 4 vistas humanas (oculta Enjambre)
+    expect(screen.queryByTestId("rail-enjambre")).not.toBeInTheDocument();
+
+    // Alt+0 abre Enjambre Nativo y auto-expande Cabina Completa
+    fireEvent.keyDown(window, { key: "0", altKey: true });
+    expect(screen.getByTestId("estudio-v3-raiz").dataset.modoInterfaz).toBe("cabina");
+    expect(screen.getByTestId("vista-enjambre-vivo")).toBeInTheDocument();
+    expect(screen.getByTestId("rail-enjambre")).toBeInTheDocument();
+
+    // Topología SVG con <clipPath> + verificación cruzada multi-casa (Qwen ≠ autores) + tablero virtualizado + recibo SHA-256
+    const svg = screen.getByTestId("enjambre-topologia-svg");
+    expect(svg.querySelectorAll("clipPath").length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByTestId("enjambre-verificacion-cruzada")).toHaveTextContent("casa independiente ≠ autores");
+    expect(screen.getByTestId("enjambre-recibo-sha256")).toHaveTextContent("sha256:");
+    expect(screen.getByTestId("enjambre-tablero-virtual")).toHaveTextContent("Aprobada por Qwen 3 Coder");
+
+    // Lanzar misión nueva con 4 IAs heterogéneas y cancelar vía AbortSignal
+    fireEvent.click(screen.getByTestId("enjambre-num-4"));
+    fireEvent.change(screen.getByTestId("enjambre-objetivo-input"), {
+      target: { value: "Auditar compilador de contexto y pruebas end-to-end" },
+    });
+    fireEvent.click(screen.getByTestId("enjambre-lanzar-boton"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("enjambre-estado-badge")).toHaveTextContent("Ejecutando");
+      expect(screen.getByTestId("enjambre-aviso")).toHaveTextContent(/4 subagentes/);
+      expect((screen.getByTestId("enjambre-cancelar-boton") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    fireEvent.click(screen.getByTestId("enjambre-cancelar-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("enjambre-estado-badge")).toHaveTextContent("Cancelada");
+      expect(screen.getByTestId("enjambre-aviso")).toHaveTextContent(/AbortSignal/);
+    });
+
+    // Bloqueo en Direct Law
+    fireEvent.click(screen.getByTestId("pie-ley-estado"));
+    fireEvent.click(screen.getByTestId("pie-ley-estado"));
+    expect(screen.getByTestId("enjambre-bloqueo-direct-law")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("enjambre-objetivo-input"), { target: { value: "Intento en Direct Law" } });
+    expect((screen.getByTestId("enjambre-lanzar-boton") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Ronda 15 — Lienzo Generativo SVG interactivo + Exportar HTML SHA-256 + Pestaña Enjambre + Navegador «Segundo plano · 0 robo de foco» y «Absorber a Mente Viva» + cliente v4 fail-closed", async () => {
+    render(<EsmeEstudioV3 />);
+
+    // 1. Lienzo Vivo con simulación SVG interactiva autocontenida + Exportar HTML SHA-256 + pestaña Enjambre
+    fireEvent.click(screen.getByTestId("abrir-lienzo-portada"));
+    const iframe = screen.getByTestId("lienzo-iframe");
+    expect(iframe.getAttribute("srcdoc")).toContain("<svg");
+    expect(iframe.getAttribute("srcdoc")).toContain("connect-src 'none'");
+
+    fireEvent.click(screen.getByTestId("exportar-html-sha256"));
+    await waitFor(() => {
+      expect(screen.getByTestId("exportar-html-resultado")).toHaveTextContent(/\.html/);
+      expect(screen.getByTestId("exportar-html-resultado")).toHaveTextContent(/sha256:/);
+    });
+
+    fireEvent.click(screen.getByTestId("tab-split-enjambre"));
+    expect(screen.getByTestId("panel-enjambre")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("split-abrir-enjambre-completo"));
+    expect(screen.getByTestId("vista-enjambre-vivo")).toBeInTheDocument();
+
+    // 2. Navegador IA: badge Segundo plano · 0 robo de foco + Absorber a Mente Viva + anti-SSRF
+    fireEvent.click(screen.getByTestId("rail-nav"));
+    expect(screen.getByTestId("nav-badge-segundo-plano")).toHaveTextContent("Segundo plano · 0 robo de foco");
+
+    fireEvent.click(screen.getByTestId("nav-absorber-mente-boton"));
+    await waitFor(() => {
+      const panelAbs = screen.getByTestId("nav-absorcion-resultado");
+      expect(panelAbs).toHaveTextContent("3 ítems");
+      expect(panelAbs).toHaveTextContent("4 nodos ocultos bloqueados");
+      expect(panelAbs).toHaveTextContent("sha256:");
+      expect(panelAbs).toHaveTextContent("Origen externo no confiable");
+    });
+
+    // Anti-SSRF fail-closed en absorberPaginaNavegador
+    fireEvent.change(screen.getByTestId("nav-url-input"), { target: { value: "http://127.0.0.1:9000/secret" } });
+    fireEvent.click(screen.getByTestId("nav-absorber-mente-boton"));
+    await waitFor(() => {
+      expect(screen.getByTestId("nav-aviso")).toHaveTextContent(/anti-SSRF/);
+    });
+
+    // 3. cliente-vivo.ts v4 fail-closed en modo vivo (HTTP 403/409 nunca cae a demo ok:true)
+    const fetchRechazo = vi.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ ok: false, error: "Bloqueado por RBAC / Direct Law R15" }),
+    }));
+    const clienteVivo = crearClienteVivo({
+      tokenInicial: "tok-vivo-r15",
+      fetchImpl: fetchRechazo as unknown as typeof fetch,
+    });
+
+    const lanz = await clienteVivo.lanzarMisionEnjambre({ objetivo: "Prueba", numAgentes: 3 });
+    expect(lanz.ok).toBe(false);
+    expect(lanz.error).toContain("R15");
+
+    const canc = await clienteVivo.cancelarMisionEnjambre({ misionId: "mis-1" });
+    expect(canc.ok).toBe(false);
+
+    const abs = await clienteVivo.absorberPaginaNavegador({ url: "https://ejemplo.com" });
+    expect(abs.ok).toBe(false);
+    expect(abs.items).toEqual([]);
+
+    const exp = await clienteVivo.exportarArtefactoSeguro({ titulo: "Test", html: "<p>hola</p>" });
+    expect(exp.ok).toBe(false);
+    expect(exp.contenidoHtmlSeguro).toBe("");
+  });
+
+  it("Regresión #344 (Ronda 15): verificador en mision.agentes no rompe verificadorEsOtraCasa ni se duplica en SVG, SSE enjambre-evento anidado actualiza agente/estado, y descarga HTML sanea nombre + difiere revokeObjectURL", async () => {
+    // #344-3a: sanearNombreArchivoDescarga elimina rutas/caracteres peligrosos y conserva basename .html seguro
+    expect(sanearNombreArchivoDescarga("../../etc/passwd")).toBe("passwd.html");
+    expect(sanearNombreArchivoDescarga("..///mi reporte <script>.html")).toBe("mi-reporte-script-.html");
+    expect(sanearNombreArchivoDescarga("")).toBe("artefacto-esme.html");
+
+    // #344-1 y #344-2: misión en forma real de OrquestadorEnjambreEstudio (incluye rol:"verificador" en agentes)
+    // + eventos SSE anidados { tipo, misionId, datos: { agente | mensaje | estado, reciboSha256 } }
+    let emitirSse: ((ev: EventoSseV3) => void) | null = null;
+    const base = crearClienteVivo({ tokenInicial: null });
+    const clienteMock: ClienteVivoV3 = {
+      ...base,
+      tieneToken: () => true,
+      obtenerModo: () => "vivo",
+      conectarStream: (cb) => {
+        emitirSse = cb;
+        return () => undefined;
+      },
+      listarMisionesEnjambre: async () => ({
+        ok: true,
+        misiones: [
+          {
+            id: "mis-real-344",
+            objetivo: "Misión real con verificador dentro de agentes",
+            estado: "ejecutando",
+            agentes: [
+              {
+                id: "autor-1",
+                rol: "autor-codigo",
+                casa: "anthropic",
+                estado: "trabajando",
+                propiedadExclusiva: ["src/a.ts"],
+                duracionMs: 120,
+                tokens: 400,
+              },
+              {
+                id: "autor-2",
+                rol: "autor-pruebas",
+                casa: "deepseek",
+                estado: "trabajando",
+                propiedadExclusiva: ["pruebas/a.test.ts"],
+                duracionMs: 110,
+                tokens: 350,
+              },
+              {
+                id: "verificador",
+                rol: "verificador",
+                casa: "google",
+                estado: "verificando",
+                propiedadExclusiva: [],
+                duracionMs: 95,
+                tokens: 280,
+              },
+            ],
+            mensajes: [{ seq: 1, agente: "coordinador", tipo: "inicio", texto: "Inicio real", en: "18:55:00" }],
+            verificacionCruzada: { casaVerificador: "google", aprobada: false, hallazgos: [] },
+            iniciadaEn: "Ahora",
+          },
+        ],
+      }),
+      exportarArtefactoSeguro: async () => ({
+        ok: true,
+        nombreArchivo: "../../evil/panel seguro.html",
+        contenidoHtmlSeguro: "<html><body>ok</body></html>",
+        bytes: 28,
+        sha256: "abcdef0123456789abcdef0123456789",
+      }),
+    };
+
+    const { unmount } = render(<EsmeEstudioV3 superficieInicial="enjambre" cliente={clienteMock} />);
+
+    // #344-1: verificadorEsOtraCasa === true ("casa independiente ≠ autores") y SVG solo dibuja 2 autores en el centro (4 clipPaths totales: coord + 2 autores + verif)
+    await waitFor(() => {
+      expect(screen.getByTestId("enjambre-verificacion-cruzada")).toHaveTextContent("casa independiente ≠ autores");
+      expect(screen.getByTestId("enjambre-topologia-svg").querySelectorAll("clipPath").length).toBe(4);
+      expect(screen.queryByTestId("enjambre-agente-verificador")).not.toBeInTheDocument();
+      expect(screen.getByTestId("enjambre-verificador-fila")).toHaveTextContent("95 ms");
+    });
+
+    // #344-2: eventos SSE anidados (shape EventoEnjambreEstudio) actualizan agente individual, mensaje, estado y reciboSha256
+    emitirSse!({
+      tipo: "enjambre-evento",
+      datos: {
+        tipo: "enjambre-agente",
+        misionId: "mis-real-344",
+        datos: {
+          agente: {
+            id: "autor-1",
+            rol: "autor-codigo",
+            casa: "anthropic",
+            estado: "aprobado",
+            propiedadExclusiva: ["src/a.ts"],
+            duracionMs: 245,
+            tokens: 912,
+          },
+        },
+      },
+    });
+    emitirSse!({
+      tipo: "enjambre-evento",
+      datos: {
+        tipo: "enjambre-mensaje",
+        misionId: "mis-real-344",
+        datos: {
+          mensaje: { seq: 2, agente: "verificador", tipo: "veredicto", texto: "Veredicto SSE anidado OK", en: "18:55:02" },
+        },
+      },
+    });
+    emitirSse!({
+      tipo: "enjambre-evento",
+      datos: {
+        tipo: "enjambre-fin",
+        misionId: "mis-real-344",
+        datos: {
+          estado: "completada",
+          reciboSha256: "feedbeef1234567890abcdef",
+          verificacionCruzada: { casaVerificador: "google", aprobada: true, hallazgos: [] },
+        },
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("enjambre-agente-autor-1")).toHaveTextContent("912 tok");
+      expect(screen.getByTestId("enjambre-agente-autor-1")).toHaveTextContent("aprobado");
+      expect(screen.getByTestId("enjambre-tablero-virtual")).toHaveTextContent("Veredicto SSE anidado OK");
+      expect(screen.getByTestId("enjambre-estado-badge")).toHaveTextContent("Completada");
+      expect(screen.getByTestId("enjambre-recibo-sha256")).toHaveTextContent("sha256:feedbeef12345678");
+    });
+
+    // #344-3b: exportar HTML sanea nombreArchivo y NO revoca Blob URL síncronamente (difiere con setTimeout)
+    const createUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:esme-seguro");
+    const revokeUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    fireEvent.click(screen.getByTestId("rail-nueva"));
+    fireEvent.click(screen.getByTestId("abrir-lienzo-portada"));
+    fireEvent.click(screen.getByTestId("exportar-html-sha256"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("exportar-html-resultado")).toHaveTextContent("panel-seguro.html");
+    });
+    expect(createUrlSpy).toHaveBeenCalledTimes(1);
+    expect(revokeUrlSpy).not.toHaveBeenCalled();
+
+    unmount();
   });
 });

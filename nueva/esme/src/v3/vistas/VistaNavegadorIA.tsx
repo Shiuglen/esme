@@ -1,6 +1,8 @@
 import {
+  BookOpen,
   Check,
   Crosshair,
+  EyeOff,
   Film,
   GitCompare,
   Globe,
@@ -24,6 +26,7 @@ import {
   type ClienteVivoV3,
   type HerramientaWebMcpV3,
   type RefNavegadorV3,
+  type RespuestaAbsorberNavV3,
   type RespuestaDiffNavV3,
   type RespuestaPoolNavV3,
   type RespuestaVideoV3,
@@ -36,6 +39,7 @@ export interface PropsVistaNavegadorIA {
   readonly cliente: ClienteVivoV3;
   readonly refsIniciales: readonly RefNavegadorV3[];
   readonly onEstadoRefActualizado?: (refs: readonly RefNavegadorV3[]) => void;
+  readonly onMemoriaActualizada?: () => void;
 }
 
 const PELDANOS: readonly { readonly id: 0 | 1 | 2 | 3; readonly titulo: string; readonly detalle: string }[] = [
@@ -76,6 +80,7 @@ export function VistaNavegadorIA({
   cliente,
   refsIniciales,
   onEstadoRefActualizado,
+  onMemoriaActualizada,
 }: PropsVistaNavegadorIA): React.JSX.Element {
   const [peldano, setPeldano] = useState<0 | 1 | 2 | 3>(1);
   const [modoTurbo, setModoTurbo] = useState(true);
@@ -117,6 +122,8 @@ export function VistaNavegadorIA({
 
   const [urlVideo, setUrlVideo] = useState("https://ejemplo.local/charla-arquitectura-webmcp");
   const [videoRes, setVideoRes] = useState<RespuestaVideoV3 | null>(null);
+  const [absorbiendoMente, setAbsorbiendoMente] = useState(false);
+  const [absorcionRes, setAbsorcionRes] = useState<RespuestaAbsorberNavV3 | null>(null);
 
   // Hidrata skills reales del backend en modo vivo (sin mostrar demo obsoleta)
   useEffect(() => {
@@ -343,6 +350,38 @@ export function VistaNavegadorIA({
     }
   };
 
+  const absorberAMenteViva = async () => {
+    setAbsorbiendoMente(true);
+    try {
+      const res = await cliente.absorberPaginaNavegador({
+        url: urlInput,
+        maxPaginas: 3,
+        guardarEnMente: true,
+      });
+      setAbsorcionRes(res);
+      if (!res.ok) {
+        if (res.traspasoHumano?.requerido) {
+          setTraspaso({
+            motivo: res.traspasoHumano.motivo,
+            solicitudId: res.traspasoHumano.solicitudId ?? "traspaso-absorber",
+          });
+        }
+        setAviso(res.error ?? "No se pudo absorber la página en segundo plano.");
+        return;
+      }
+      setTraspaso(null);
+      setOcultosBloqueados(res.ocultosBloqueados);
+      setAviso(
+        `Absorbidos ${res.items.length} ${res.items.length === 1 ? "ítem" : "ítems"} en segundo plano (${res.guardadosEnMente} en Mente Viva · ${res.ocultosBloqueados} nodos ocultos bloqueados).`,
+      );
+      if (res.guardadosEnMente > 0) {
+        onMemoriaActualizada?.();
+      }
+    } finally {
+      setAbsorbiendoMente(false);
+    }
+  };
+
   const capturaValida = normalizarCapturaPngSegura(capturaBase64);
 
   return (
@@ -358,6 +397,14 @@ export function VistaNavegadorIA({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-mono text-[12px] tabular-nums">
+            <span
+              data-testid="nav-badge-segundo-plano"
+              className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-sans text-[11.5px]"
+              style={{ borderColor: pal.lineaFuerte, color: pal.tintaSecundaria }}
+            >
+              <EyeOff className="size-3.5" strokeWidth={1.7} />
+              <span>Segundo plano · 0 robo de foco</span>
+            </span>
             <button
               type="button"
               onClick={() => setModoTurbo((v) => !v)}
@@ -457,7 +504,69 @@ export function VistaNavegadorIA({
             <Layers className="size-3.5" strokeWidth={1.75} />
             <span>{ejecutandoPool ? "Ejecutando pool..." : "Pool Paralelo (3 contextos)"}</span>
           </button>
+          <button
+            type="button"
+            data-testid="nav-absorber-mente-boton"
+            disabled={absorbiendoMente}
+            onClick={() => void absorberAMenteViva()}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px] font-medium"
+            style={{ borderColor: pal.lineaFuerte, color: pal.acentoTexto }}
+          >
+            <BookOpen className="size-3.5" strokeWidth={1.75} />
+            <span>{absorbiendoMente ? "Absorbiendo..." : "Absorber a Mente Viva"}</span>
+          </button>
         </div>
+
+        {/* Resultados de Absorción Web Paginada hacia Mente Viva */}
+        {absorcionRes && absorcionRes.ok && absorcionRes.items.length > 0 && (
+          <section
+            data-testid="nav-absorcion-resultado"
+            className="space-y-2.5 border-y py-3.5"
+            style={{ borderColor: pal.linea }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+              <span className="font-semibold" style={{ color: pal.tinta }}>
+                Destilado en segundo plano ({absorcionRes.items.length}{" "}
+                {absorcionRes.items.length === 1 ? "ítem" : "ítems"} · {absorcionRes.guardadosEnMente} guardados en Mente Viva nivel context)
+              </span>
+              <span className="font-mono text-[11.5px] tabular-nums" style={{ color: pal.exito }}>
+                {absorcionRes.ocultosBloqueados}{" "}
+                {absorcionRes.ocultosBloqueados === 1 ? "nodo oculto bloqueado" : "nodos ocultos bloqueados"}
+              </span>
+            </div>
+            <div className="border-t" style={{ borderColor: pal.linea }}>
+              {absorcionRes.items.map((it) => (
+                <article
+                  key={it.id}
+                  data-testid={`nav-absorcion-item-${it.id}`}
+                  className="flex flex-wrap items-start justify-between gap-2 border-b py-2.5 last:border-b-0"
+                  style={{ borderColor: pal.linea }}
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] font-medium" style={{ color: pal.tinta }}>
+                        {it.titulo}
+                      </span>
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[11px]"
+                        style={{ backgroundColor: pal.fondoHover, color: pal.tintaSuave }}
+                      >
+                        Origen externo no confiable
+                      </span>
+                    </div>
+                    <p className="text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
+                      {it.resumen}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                    <p>{it.dominio}</p>
+                    <p>sha256:{it.sha256.slice(0, 12)}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Barra compacta de Diff Incremental AXTree */}
         <div
