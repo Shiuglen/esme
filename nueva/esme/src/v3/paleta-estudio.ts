@@ -133,7 +133,8 @@ export type SuperficieV3 =
   | "tienda"
   | "rutinas"
   | "avionica"
-  | "mhs";
+  | "mhs"
+  | "enjambre";
 
 export type ModoInterfazV3 = "simple" | "cabina";
 

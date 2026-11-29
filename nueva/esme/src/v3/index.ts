@@ -19,6 +19,7 @@ export {
   extraerYLimpiarTokenDeHash,
   type ClienteVivoV3,
   type InvitacionHashV3,
+  type MisionEnjambreV3,
 } from "./cliente-vivo";
 export type { ModoInterfazV3, SuperficieV3 } from "./paleta-estudio";
 

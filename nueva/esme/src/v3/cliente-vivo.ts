@@ -269,7 +269,8 @@ export interface EventoSseV3 {
     | "mhs"
     | "latido"
     | "chat-paso"
-    | "chat-delta";
+    | "chat-delta"
+    | "enjambre-evento";
   readonly datos: unknown;
 }
 
@@ -536,6 +537,84 @@ export interface RespuestaRollbackActualizacionV3 {
   readonly restauradaDesde?: string;
 }
 
+// --- Contratos Ronda 15: Enjambre Nativo Multi-Casa + Absorbedor Web Paginado + Exportador HTML SHA-256 ---
+
+export type EstadoMisionEnjambreV3 = "ejecutando" | "verificando" | "completada" | "cancelada" | "fallida";
+
+export interface AgenteEnjambreV3 {
+  readonly id: string;
+  readonly rol: string;
+  readonly casa: CasaIA;
+  readonly estado: string;
+  readonly propiedadExclusiva: readonly string[];
+  readonly duracionMs: number;
+  readonly tokens: number;
+}
+
+export interface MensajeEnjambreV3 {
+  readonly seq: number;
+  readonly agente: string;
+  readonly tipo: string;
+  readonly texto: string;
+  readonly en: string;
+}
+
+export interface VerificacionCruzadaEnjambreV3 {
+  readonly casaVerificador: CasaIA;
+  readonly aprobada: boolean;
+  readonly hallazgos: readonly string[];
+}
+
+export interface MisionEnjambreV3 {
+  readonly id: string;
+  readonly objetivo: string;
+  readonly estado: EstadoMisionEnjambreV3;
+  readonly agentes: readonly AgenteEnjambreV3[];
+  readonly mensajes: readonly MensajeEnjambreV3[];
+  readonly verificacionCruzada?: VerificacionCruzadaEnjambreV3;
+  readonly reciboSha256?: string;
+  readonly iniciadaEn: string;
+  readonly finalizadaEn?: string;
+}
+
+export interface RespuestaMisionEnjambreV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly mision?: MisionEnjambreV3;
+}
+
+export interface ItemAbsorbidoNavV3 {
+  readonly id: string;
+  readonly titulo: string;
+  readonly resumen: string;
+  readonly dominio: string;
+  readonly sha256: string;
+  readonly origenNoConfiable: true;
+}
+
+export interface RespuestaAbsorberNavV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly url: string;
+  readonly items: readonly ItemAbsorbidoNavV3[];
+  readonly ocultosBloqueados: number;
+  readonly guardadosEnMente: number;
+  readonly traspasoHumano?: {
+    readonly requerido: boolean;
+    readonly motivo: string;
+    readonly solicitudId?: string;
+  };
+}
+
+export interface RespuestaExportarArtefactoV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly nombreArchivo: string;
+  readonly contenidoHtmlSeguro: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
 function hashDeterministaHex(entrada: string): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -627,25 +706,112 @@ export const HTML_ARTEFACTO_INICIAL = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <style>
-  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-  body { margin: 0; padding: 20px; background: #141210; color: #f6f1ea; }
-  h1 { font-size: 16px; margin: 0 0 10px; font-weight: 600; }
-  .fila { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.1); font-size: 13px; }
-  .valor { font-family: ui-monospace, monospace; color: #5bc98f; }
-  button { margin-top: 14px; background: #f07336; color: #120f0d; border: 0; border-radius: 8px; padding: 7px 12px; font-weight: 600; cursor: pointer; }
+  :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 18px; background: #141210; color: #f6f1ea; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-bottom: 1px solid rgba(255,236,220,.12); padding-bottom: 10px; margin-bottom: 12px; }
+  h1 { font-size: 14.5px; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+  .tag { font-family: ui-monospace, monospace; font-size: 11px; color: #5bc98f; }
+  svg { width: 100%; height: 158px; display: block; border: 1px solid rgba(255,236,220,.10); border-radius: 10px; background: #181513; }
+  .nodo { cursor: pointer; }
+  .nodo rect { transition: stroke .15s, fill .15s; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .met { border-top: 1px solid rgba(255,236,220,.12); padding-top: 7px; font-size: 11.5px; color: #c9beb4; }
+  .met strong { display: block; font-family: ui-monospace, monospace; font-size: 14px; color: #f6f1ea; margin-top: 2px; }
+  .acciones { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  button { background: #f07336; color: #120f0d; border: 0; border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  button.sec { background: transparent; color: #f6f1ea; border: 1px solid rgba(255,236,220,.22); }
 </style>
 </head>
 <body>
-  <h1>Verificador de presupuesto y compresión Esme</h1>
-  <div class="fila"><span>Compresión CodeMode</span><span class="valor" id="cm">60.4x</span></div>
-  <div class="fila"><span>Huella Guardián Rust</span><span class="valor">2.45 MB</span></div>
-  <div class="fila"><span>Ahorro caché semántica</span><span class="valor">94.2 %</span></div>
-  <button id="btn">Recalcular ahorro</button>
+  <header>
+    <h1>Verificador de presupuesto y compresión Esme</h1>
+    <span class="tag" id="estado">0 red · SVG interactivo</span>
+  </header>
+  <svg viewBox="0 0 540 158" role="img" aria-label="Simulador interactivo de enrutado multi-casa Esme">
+    <g id="aristas" stroke="rgba(255,236,220,0.2)" stroke-width="1.5" fill="none">
+      <path id="e-anthropic" d="M 118 79 C 168 79, 178 28, 224 28" />
+      <path id="e-google" d="M 118 79 C 168 79, 178 62, 224 62" stroke="#f07336" stroke-width="2.2" />
+      <path id="e-deepseek" d="M 118 79 C 168 79, 178 96, 224 96" />
+      <path id="e-qwen" d="M 118 79 C 168 79, 178 130, 224 130" />
+      <path d="M 382 62 C 414 62, 418 79, 444 79" stroke="#5bc98f" stroke-dasharray="4 3" />
+    </g>
+    <g>
+      <rect x="14" y="54" width="104" height="50" rx="8" fill="#1e1a17" stroke="rgba(255,236,220,0.24)" />
+      <text x="66" y="75" text-anchor="middle" fill="#f6f1ea" font-size="11.5" font-weight="600">Esme Router</text>
+      <text x="66" y="92" text-anchor="middle" fill="#a6988b" font-size="10" font-family="ui-monospace,monospace">Wilson 95%</text>
+    </g>
+    <g class="nodo" data-casa="anthropic">
+      <rect x="224" y="14" width="158" height="28" rx="6" fill="#1c1816" stroke="rgba(255,236,220,0.18)" />
+      <text x="236" y="32" fill="#f6f1ea" font-size="11">Claude Sonnet</text>
+      <text x="372" y="32" text-anchor="end" fill="#c9beb4" font-size="10.5" font-family="ui-monospace,monospace">276 ms</text>
+    </g>
+    <g class="nodo" data-casa="google">
+      <rect x="224" y="48" width="158" height="28" rx="6" fill="rgba(240,115,54,0.16)" stroke="#f07336" />
+      <text x="236" y="66" fill="#f6f1ea" font-size="11" font-weight="600">Gemini 2.5 Pro</text>
+      <text x="372" y="66" text-anchor="end" fill="#5bc98f" font-size="10.5" font-family="ui-monospace,monospace">228 ms</text>
+    </g>
+    <g class="nodo" data-casa="deepseek">
+      <rect x="224" y="82" width="158" height="28" rx="6" fill="#1c1816" stroke="rgba(255,236,220,0.18)" />
+      <text x="236" y="100" fill="#f6f1ea" font-size="11">DeepSeek v4.1</text>
+      <text x="372" y="100" text-anchor="end" fill="#c9beb4" font-size="10.5" font-family="ui-monospace,monospace">259 ms</text>
+    </g>
+    <g class="nodo" data-casa="qwen">
+      <rect x="224" y="116" width="158" height="28" rx="6" fill="#1c1816" stroke="rgba(255,236,220,0.18)" />
+      <text x="236" y="134" fill="#f6f1ea" font-size="11">Qwen 3 Coder</text>
+      <text x="372" y="134" text-anchor="end" fill="#c9beb4" font-size="10.5" font-family="ui-monospace,monospace">251 ms</text>
+    </g>
+    <g>
+      <rect x="444" y="54" width="82" height="50" rx="8" fill="#17211c" stroke="#5bc98f" />
+      <text x="485" y="75" text-anchor="middle" fill="#5bc98f" font-size="11" font-weight="600">Oráculo</text>
+      <text x="485" y="92" text-anchor="middle" fill="#c9beb4" font-size="10" font-family="ui-monospace,monospace">SHA-256</text>
+    </g>
+  </svg>
+  <div class="grid">
+    <div class="met">Compresión CodeMode<strong id="cm">60.4x</strong></div>
+    <div class="met">Casa seleccionada<strong id="casa">Gemini 2.5 Pro</strong></div>
+    <div class="met">Latencia / Wilson<strong id="lat">228 ms · 96.2 %</strong></div>
+  </div>
+  <div class="acciones">
+    <button id="btn">Recalcular ahorro</button>
+    <button id="relevo" class="sec">Simular relevo multi-casa</button>
+  </div>
   <script>
-    let n = 60.4;
+    const datos = {
+      anthropic: { nombre: "Claude Sonnet", lat: "276 ms · 95.4 %" },
+      google: { nombre: "Gemini 2.5 Pro", lat: "228 ms · 96.2 %" },
+      deepseek: { nombre: "DeepSeek v4.1", lat: "259 ms · 93.4 %" },
+      qwen: { nombre: "Qwen 3 Coder", lat: "251 ms · 91.5 %" }
+    };
+    const orden = ["google", "anthropic", "deepseek", "qwen"];
+    let idx = 0, cm = 60.4;
+    function elegir(id) {
+      idx = Math.max(0, orden.indexOf(id));
+      document.querySelectorAll(".nodo").forEach((g) => {
+        const act = g.getAttribute("data-casa") === id;
+        const r = g.querySelector("rect");
+        r.setAttribute("fill", act ? "rgba(240,115,54,0.16)" : "#1c1816");
+        r.setAttribute("stroke", act ? "#f07336" : "rgba(255,236,220,0.18)");
+      });
+      orden.forEach((k) => {
+        const p = document.getElementById("e-" + k);
+        if (p) {
+          p.setAttribute("stroke", k === id ? "#f07336" : "rgba(255,236,220,0.2)");
+          p.setAttribute("stroke-width", k === id ? "2.2" : "1.5");
+        }
+      });
+      document.getElementById("casa").textContent = datos[id].nombre;
+      document.getElementById("lat").textContent = datos[id].lat;
+    }
+    document.querySelectorAll(".nodo").forEach((g) => {
+      g.addEventListener("click", () => elegir(g.getAttribute("data-casa")));
+    });
     document.getElementById("btn").addEventListener("click", () => {
-      n = Math.round((n + 1.2) * 10) / 10;
-      document.getElementById("cm").textContent = n.toFixed(1) + "x";
+      cm = Math.round((cm + 1.2) * 10) / 10;
+      document.getElementById("cm").textContent = cm.toFixed(1) + "x";
+    });
+    document.getElementById("relevo").addEventListener("click", () => {
+      elegir(orden[(idx + 1) % orden.length]);
     });
   </script>
 </body>
@@ -1133,6 +1299,81 @@ export const ACTUALIZACION_DEMO_INICIAL: EstadoActualizacionV3 = {
   puedeRollback: false,
 };
 
+export const MISIONES_ENJAMBRE_DEMO: readonly MisionEnjambreV3[] = [
+  {
+    id: "mis-auditoria-r15",
+    objetivo: "Auditar caché de prefijo, contrato anti-SSRF y compresión AXTree sin solapamiento",
+    estado: "completada",
+    agentes: [
+      {
+        id: "ag-nucleo",
+        rol: "Arquitecto Núcleo",
+        casa: "anthropic",
+        estado: "aprobado",
+        propiedadExclusiva: ["src/nucleo/contexto-ingenieria-2026.ts"],
+        duracionMs: 412,
+        tokens: 1840,
+      },
+      {
+        id: "ag-navegador",
+        rol: "Ingeniero Navegador",
+        casa: "google",
+        estado: "aprobado",
+        propiedadExclusiva: ["src/navegador-ia/perfil-y-absorbedor.ts"],
+        duracionMs: 368,
+        tokens: 1520,
+      },
+      {
+        id: "ag-seguridad",
+        rol: "Auditor Red-Team",
+        casa: "deepseek",
+        estado: "aprobado",
+        propiedadExclusiva: ["pruebas/enjambre-estudio-r15.test.ts"],
+        duracionMs: 395,
+        tokens: 1390,
+      },
+    ],
+    mensajes: [
+      {
+        seq: 1,
+        agente: "ag-nucleo",
+        tipo: "plan",
+        texto: "Prefijo inmutable sellado SHA-256 (94 % hit de caché) en ámbito exclusivo src/nucleo/.",
+        en: "18:30:02",
+      },
+      {
+        seq: 2,
+        agente: "ag-navegador",
+        tipo: "resultado",
+        texto: "Absorbedor paginado en segundo plano listo con 0 robo de foco y filtro anti-SSRF.",
+        en: "18:30:04",
+      },
+      {
+        seq: 3,
+        agente: "ag-seguridad",
+        tipo: "verificacion",
+        texto: "Verificación cruzada multi-casa ejecutada sobre ámbitos disjuntos (0 colisiones).",
+        en: "18:30:06",
+      },
+      {
+        seq: 4,
+        agente: "verificador-qwen",
+        tipo: "veredicto",
+        texto: "Aprobada por Qwen 3 Coder (casa independiente ≠ autores): 0 fugas y recibo sellado.",
+        en: "18:30:08",
+      },
+    ],
+    verificacionCruzada: {
+      casaVerificador: "qwen",
+      aprobada: true,
+      hallazgos: [],
+    },
+    reciboSha256: "d74e9a1b6c308f52e1a4c90b7d2f3186",
+    iniciadaEn: "Hace 12m",
+    finalizadaEn: "Hace 11m",
+  },
+];
+
 export const MAX_BYTES_DOCUMENTO_V3 = 240_000;
 
 export const EXTENSIONES_DOCUMENTO_PERMITIDAS_V3 = [
@@ -1423,6 +1664,28 @@ export interface ClienteVivoV3 {
   readonly comprobarActualizacion: () => Promise<EstadoActualizacionV3>;
   readonly aplicarActualizacion: () => Promise<RespuestaAplicarActualizacionV3>;
   readonly revertirActualizacion: () => Promise<RespuestaRollbackActualizacionV3>;
+  // Ronda 15 — Enjambre Nativo Multi-Casa + Absorbedor Web Paginado + Exportador HTML SHA-256
+  readonly listarMisionesEnjambre: () => Promise<{
+    readonly ok: boolean;
+    readonly misiones: readonly MisionEnjambreV3[];
+    readonly error?: string;
+  }>;
+  readonly lanzarMisionEnjambre: (req: {
+    readonly objetivo: string;
+    readonly numAgentes?: 2 | 3 | 4;
+    readonly usarMotoresReales?: boolean;
+  }) => Promise<RespuestaMisionEnjambreV3>;
+  readonly cancelarMisionEnjambre: (req: { readonly misionId: string }) => Promise<RespuestaMisionEnjambreV3>;
+  readonly absorberPaginaNavegador: (req: {
+    readonly url: string;
+    readonly maxPaginas?: number;
+    readonly guardarEnMente?: boolean;
+  }) => Promise<RespuestaAbsorberNavV3>;
+  readonly exportarArtefactoSeguro: (req: {
+    readonly titulo: string;
+    readonly html: string;
+    readonly formato?: "html-aislado";
+  }) => Promise<RespuestaExportarArtefactoV3>;
 }
 
 const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
@@ -1551,6 +1814,7 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
           "latido",
           "chat-paso",
           "chat-delta",
+          "enjambre-evento",
         ];
         for (const tipo of tipos) {
           es.addEventListener(tipo, (ev) => {
@@ -2467,6 +2731,243 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         ok: true,
         versionActiva: "3.14.0-empresa",
         restauradaDesde: "bak-3.14.0",
+      };
+    },
+
+    // --- Ronda 15: Enjambre Nativo Multi-Casa + Absorbedor Paginado + Exportador HTML SHA-256 ---
+    async listarMisionesEnjambre() {
+      const r = await solicitarJson<{ ok: boolean; misiones: readonly MisionEnjambreV3[] }>(
+        "GET",
+        "/api/v3/enjambre/misiones",
+      );
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http") return { ok: false, misiones: [], error: r.error };
+      return { ok: true, misiones: MISIONES_ENJAMBRE_DEMO };
+    },
+
+    async lanzarMisionEnjambre(req) {
+      const r = await solicitarJson<RespuestaMisionEnjambreV3>("POST", "/api/v3/enjambre/lanzar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      const objetivo = req.objetivo.trim();
+      if (!objetivo) {
+        return { ok: false, error: "Debes indicar un objetivo concreto para lanzar el enjambre." };
+      }
+      const num = req.numAgentes === 2 || req.numAgentes === 4 ? req.numAgentes : 3;
+      const plantilla: readonly {
+        readonly id: string;
+        readonly rol: string;
+        readonly casa: CasaIA;
+        readonly ambito: string;
+      }[] = [
+        { id: "ag-diseno", rol: "Arquitectura", casa: "anthropic", ambito: "src/nucleo/**" },
+        { id: "ag-implementacion", rol: "Implementación", casa: "google", ambito: "src/flota/**" },
+        { id: "ag-pruebas", rol: "Pruebas Red-Team", casa: "deepseek", ambito: "pruebas/**" },
+        { id: "ag-ui", rol: "Interfaz y Docs", casa: "qwen", ambito: "src/v3/**" },
+      ];
+      const elegidos = plantilla.slice(0, num);
+      const casasAutor = new Set(elegidos.map((a) => a.casa));
+      const casaVerificador: CasaIA =
+        (["openai", "qwen", "xai", "deepseek", "google", "anthropic"] as const).find((c) => !casasAutor.has(c)) ??
+        "openai";
+      const huella = hashDeterministaHex(`enjambre|${objetivo}|${num}|${Date.now()}`);
+      const ahora = new Date().toTimeString().slice(0, 8);
+      const mision: MisionEnjambreV3 = {
+        id: `mis-${huella.slice(0, 8)}`,
+        objetivo,
+        estado: "ejecutando",
+        agentes: elegidos.map((a, idx) => ({
+          id: a.id,
+          rol: a.rol,
+          casa: a.casa,
+          estado: idx === 0 ? "verificando" : "trabajando",
+          propiedadExclusiva: [a.ambito],
+          duracionMs: 140 + idx * 55,
+          tokens: 620 + idx * 180,
+        })),
+        mensajes: [
+          {
+            seq: 1,
+            agente: "coordinador-esme",
+            tipo: "inicio",
+            texto: `Misión repartida entre ${num} casas heterogéneas con ámbitos de escritura disjuntos.`,
+            en: ahora,
+          },
+          ...elegidos.map((a, idx) => ({
+            seq: idx + 2,
+            agente: a.id,
+            tipo: "progreso",
+            texto: `${a.rol} (${ETIQUETA_MODELO_CASA[a.casa]}) trabajando en ${a.ambito}.`,
+            en: ahora,
+          })),
+        ],
+        verificacionCruzada: {
+          casaVerificador,
+          aprobada: false,
+          hallazgos: [],
+        },
+        reciboSha256: huella.slice(0, 32),
+        iniciadaEn: "Justo ahora",
+      };
+      return { ok: true, mision };
+    },
+
+    async cancelarMisionEnjambre(req) {
+      const r = await solicitarJson<RespuestaMisionEnjambreV3>("POST", "/api/v3/enjambre/cancelar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      const ahora = new Date().toTimeString().slice(0, 8);
+      const previa = MISIONES_ENJAMBRE_DEMO.find((m) => m.id === req.misionId);
+      const mision: MisionEnjambreV3 = {
+        id: req.misionId,
+        objetivo: previa?.objetivo ?? "Misión detenida por el operador",
+        estado: "cancelada",
+        agentes: (previa?.agentes ?? []).map((a) => ({ ...a, estado: "cancelada" })),
+        mensajes: [
+          ...(previa?.mensajes ?? []),
+          {
+            seq: (previa?.mensajes.length ?? 0) + 1,
+            agente: "coordinador-esme",
+            tipo: "cancelacion",
+            texto: "AbortSignal enviado a todos los subagentes. Ejecución detenida limpiamente.",
+            en: ahora,
+          },
+        ],
+        verificacionCruzada: previa?.verificacionCruzada,
+        reciboSha256: previa?.reciboSha256 ?? hashDeterministaHex(`cancel|${req.misionId}`).slice(0, 32),
+        iniciadaEn: previa?.iniciadaEn ?? "Hace un momento",
+        finalizadaEn: "Cancelada ahora",
+      };
+      return { ok: true, mision };
+    },
+
+    async absorberPaginaNavegador(req) {
+      const r = await solicitarJson<RespuestaAbsorberNavV3>("POST", "/api/v3/navegador/absorber", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        const cuerpo = r.tipo === "error-http" ? r.cuerpo : undefined;
+        const th = cuerpo?.traspasoHumano as RespuestaAbsorberNavV3["traspasoHumano"] | undefined;
+        return {
+          ok: false,
+          error: r.error,
+          url: req.url,
+          items: [],
+          ocultosBloqueados: 0,
+          guardadosEnMente: 0,
+          traspasoHumano: th,
+        };
+      }
+      const urlLimpia = req.url.trim();
+      let parsed: URL;
+      try {
+        parsed = new URL(urlLimpia);
+      } catch {
+        return {
+          ok: false,
+          error: "URL inválida para absorción web.",
+          url: urlLimpia,
+          items: [],
+          ocultosBloqueados: 0,
+          guardadosEnMente: 0,
+        };
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (
+        (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "::1" ||
+        host.startsWith("169.254.") ||
+        host.startsWith("10.") ||
+        host.startsWith("192.168.")
+      ) {
+        return {
+          ok: false,
+          error: "URL bloqueada por política anti-SSRF (solo orígenes públicos HTTP/HTTPS).",
+          url: urlLimpia,
+          items: [],
+          ocultosBloqueados: 0,
+          guardadosEnMente: 0,
+        };
+      }
+      if (/login|signin|checkout|pay|bank|banco/i.test(urlLimpia)) {
+        return {
+          ok: false,
+          error: "Se requiere traspaso a control humano antes de absorber páginas autenticadas o de pago.",
+          url: urlLimpia,
+          items: [],
+          ocultosBloqueados: 0,
+          guardadosEnMente: 0,
+          traspasoHumano: {
+            requerido: true,
+            motivo: "Página sensible detectada (login/pago): absorción pausada hasta confirmación humana.",
+            solicitudId: "traspaso-absorber-demo",
+          },
+        };
+      }
+      const maxPag = Math.max(1, Math.min(4, req.maxPaginas ?? 3));
+      const items: ItemAbsorbidoNavV3[] = Array.from({ length: maxPag }, (_, i) => {
+        const sha = hashDeterministaHex(`abs|${urlLimpia}|${i}`).slice(0, 16);
+        return {
+          id: `abs-${sha.slice(0, 8)}`,
+          titulo: `Página ${i + 1} · ${host} (extracto limpio)`,
+          resumen: `Sección ${i + 1} destilada en segundo plano sin robar foco; contenido hostil envuelto y sanitizado.`,
+          dominio: host,
+          sha256: sha,
+          origenNoConfiable: true,
+        };
+      });
+      return {
+        ok: true,
+        url: urlLimpia,
+        items,
+        ocultosBloqueados: 4,
+        guardadosEnMente: req.guardarEnMente ? items.length : 0,
+      };
+    },
+
+    async exportarArtefactoSeguro(req) {
+      const r = await solicitarJson<RespuestaExportarArtefactoV3>("POST", "/api/v3/artefactos/exportar", {
+        ...req,
+        formato: req.formato ?? "html-aislado",
+      });
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          nombreArchivo: "",
+          contenidoHtmlSeguro: "",
+          bytes: 0,
+          sha256: "",
+        };
+      }
+      const metaCsp =
+        `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';" />`;
+      const sinCspOBase = req.html
+        .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "")
+        .replace(/<base\b[^>]*>/gi, "");
+      const contenidoHtmlSeguro = /<head\b[^>]*>/i.test(sinCspOBase)
+        ? sinCspOBase.replace(/<head\b[^>]*>/i, (m) => `${m}\n${metaCsp}`)
+        : `<!doctype html><html lang="es"><head><meta charset="utf-8" />${metaCsp}</head><body>${sinCspOBase}</body></html>`;
+      const slug =
+        req.titulo
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 40) || "artefacto-esme";
+      const bytes = new TextEncoder().encode(contenidoHtmlSeguro).byteLength;
+      const sha256 = hashDeterministaHex(contenidoHtmlSeguro);
+      return {
+        ok: true,
+        nombreArchivo: `${slug}-${sha256.slice(0, 8)}.html`,
+        contenidoHtmlSeguro,
+        bytes,
+        sha256,
       };
     },
   };

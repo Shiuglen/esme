@@ -240,6 +240,11 @@ export interface OpcionesSesionCdpReal {
   readonly endpointCdpExistente?: string;
   /** Obligatorio `true` si se conecta a `endpointCdpExistente` (navegador real del usuario). */
   readonly aprobacionUsuarioNavegadorReal?: boolean;
+  /**
+   * Directorio persistente propio de Esme (`0700`, validado fail-closed vía `validarYPrepararPerfilPropioNavegador`).
+   * A diferencia del perfil efímero `/tmp/esme-cdp-*`, JAMÁS se borra en `cerrar()`.
+   */
+  readonly perfilPersistenteDir?: string;
   /** Binario Chrome/Chromium permitido de la lista blanca (defecto `/usr/bin/google-chrome`). */
   readonly binarioChrome?: string;
   /** Permite navegar a `http://127.0.0.1:<puerto>` SOLO en pruebas locales explícitas (defecto `false`). */
@@ -256,6 +261,17 @@ export interface OpcionesSesionCdpReal {
   /** Activa el bloqueo Modo Turbo (trackers, anuncios, webfonts y media pesada) sin debilitar anti-SSRF. */
   readonly modoTurbo?: boolean;
   readonly ahora?: () => Date;
+}
+
+export interface ResultadoDesplazamientoCdp {
+  readonly ok: boolean;
+  readonly deltaY: number;
+  readonly scrollYAnterior: number;
+  readonly scrollYActual: number;
+  readonly altoDocumento: number;
+  readonly altoViewport: number;
+  readonly alFinal: boolean;
+  readonly motivo: string;
 }
 
 export interface CajaDomRefCdp {
@@ -1200,6 +1216,7 @@ export class SesionCdpReal {
   readonly browserWsUrl: string;
   readonly tipoMotor: TipoMotorCdpDescubierto;
   readonly dirPerfilEfimero: string | null;
+  readonly dirPerfilPersistente: string | null;
 
   private readonly cliente: ClienteCdpWebSocket;
   private readonly procesoChrome: ChildProcess | null;
@@ -1235,6 +1252,7 @@ export class SesionCdpReal {
     readonly cliente: ClienteCdpWebSocket;
     readonly procesoChrome: ChildProcess | null;
     readonly dirPerfilEfimero: string | null;
+    readonly dirPerfilPersistente?: string | null;
     readonly targetIdPropio?: string | null;
     readonly opciones: OpcionesSesionCdpReal;
   }) {
@@ -1244,6 +1262,7 @@ export class SesionCdpReal {
     this.cliente = params.cliente;
     this.procesoChrome = params.procesoChrome;
     this.dirPerfilEfimero = params.dirPerfilEfimero;
+    this.dirPerfilPersistente = params.dirPerfilPersistente ?? null;
     this.targetIdPropio = params.targetIdPropio ?? null;
     this.opciones = params.opciones;
     this.modoTurboActivo = params.opciones.modoTurbo === true;
@@ -1296,6 +1315,9 @@ export class SesionCdpReal {
 
     // Modo A: Conectar a endpoint CDP loopback ya existente (exige aprobación explícita del usuario)
     if (opciones.endpointCdpExistente !== undefined) {
+      if (opciones.perfilPersistenteDir !== undefined) {
+        throw new Error("endpointCdpExistente y perfilPersistenteDir son mutuamente excluyentes");
+      }
       if (opciones.aprobacionUsuarioNavegadorReal !== true) {
         throw new Error("conectar a endpointCdpExistente exige aprobacionUsuarioNavegadorReal: true");
       }
@@ -1335,21 +1357,33 @@ export class SesionCdpReal {
         cliente,
         procesoChrome: null,
         dirPerfilEfimero: null,
+        dirPerfilPersistente: null,
         targetIdPropio: targetId,
         opciones,
       });
     }
 
-    // Modo B: Lanzar Chrome Headless aislado con perfil efímero `0700` en `/tmp/esme-cdp-*`
+    // Modo B: Lanzar Chrome Headless aislado con perfil persistente propio validado O perfil efímero `0700` en `/tmp/esme-cdp-*`
     const binSolicitado = opciones.binarioChrome ?? "/usr/bin/google-chrome";
     const valBin = await validarBinarioChromePermitido(binSolicitado);
     if (!valBin.valido || !valBin.rutaReal) {
       throw new Error(valBin.motivo ?? "no se encontró binario Chrome permitido");
     }
 
-    const baseTmp = await verificarBaseTmpCdp();
-    const dirPerfil = await mkdtemp(path.join(baseTmp, "esme-cdp-"));
-    await chmod(dirPerfil, 0o700);
+    let dirPerfil: string;
+    let esPerfilPersistente = false;
+    if (opciones.perfilPersistenteDir !== undefined) {
+      const { validarYPrepararPerfilPropioNavegador } = await import("./perfil-y-absorbedor.js");
+      const preparado = validarYPrepararPerfilPropioNavegador(opciones.perfilPersistenteDir, {
+        ahora: opciones.ahora,
+      });
+      dirPerfil = preparado.rutaReal;
+      esPerfilPersistente = true;
+    } else {
+      const baseTmp = await verificarBaseTmpCdp();
+      dirPerfil = await mkdtemp(path.join(baseTmp, "esme-cdp-"));
+      await chmod(dirPerfil, 0o700);
+    }
 
     const argsChrome = [
       "--headless=new",
@@ -1441,7 +1475,8 @@ export class SesionCdpReal {
         tipoMotor: "chrome",
         cliente,
         procesoChrome: proc,
-        dirPerfilEfimero: dirPerfil,
+        dirPerfilEfimero: esPerfilPersistente ? null : dirPerfil,
+        dirPerfilPersistente: esPerfilPersistente ? dirPerfil : null,
         opciones,
       });
     } catch (err) {
@@ -1464,7 +1499,9 @@ export class SesionCdpReal {
           }
         }
       }
-      await rm(dirPerfil, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 }).catch(() => {});
+      if (!esPerfilPersistente) {
+        await rm(dirPerfil, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 }).catch(() => {});
+      }
       throw err;
     }
   }
@@ -1854,6 +1891,8 @@ export class SesionCdpReal {
     readonly motivoTraspasoActual: MotivoTraspasoHumano | null;
     readonly totalRefsActuales: number;
     readonly totalWebMcpTools: number;
+    readonly perfilPersistente: boolean;
+    readonly dirPerfilPersistente: string | null;
   } {
     return {
       activa: !this.cerrada,
@@ -1865,7 +1904,156 @@ export class SesionCdpReal {
       motivoTraspasoActual: this.motivoTraspasoActual,
       totalRefsActuales: this.ultimoSnapshot?.referencias.length ?? 0,
       totalWebMcpTools: this.motorWebMcpActual?.listarHerramientas().length ?? 0,
+      perfilPersistente: this.dirPerfilPersistente !== null,
+      dirPerfilPersistente: this.dirPerfilPersistente,
     };
+  }
+
+  /**
+   * Desplaza la página activa vía CDP `Input.dispatchMouseEvent({ type: "mouseWheel" })` acotado y fail-closed.
+   * Bloqueado en `cerrada`, `pausadaPorTraspaso` y `Direct Law`.
+   */
+  async desplazarPaginaCdp(
+    deltaY = 720,
+    opcionesScroll: { readonly deltaX?: number; readonly pausaMs?: number } = {},
+  ): Promise<ResultadoDesplazamientoCdp> {
+    if (this.cerrada) {
+      return {
+        ok: false,
+        deltaY: 0,
+        scrollYAnterior: 0,
+        scrollYActual: 0,
+        altoDocumento: 0,
+        altoViewport: 0,
+        alFinal: false,
+        motivo: "sesión CDP cerrada: desplazamiento bloqueado",
+      };
+    }
+    if (this.estaDirectLawActiva()) {
+      return {
+        ok: false,
+        deltaY: 0,
+        scrollYAnterior: 0,
+        scrollYActual: 0,
+        altoDocumento: 0,
+        altoViewport: 0,
+        alFinal: false,
+        motivo: "Direct Law activa: desplazamiento autónomo bloqueado",
+      };
+    }
+    if (this.pausadaPorTraspaso) {
+      return {
+        ok: false,
+        deltaY: 0,
+        scrollYAnterior: 0,
+        scrollYActual: 0,
+        altoDocumento: 0,
+        altoViewport: 0,
+        alFinal: false,
+        motivo: `sesión pausada por traspaso humano (${this.motivoTraspasoActual ?? "control-humano"}): desplazamiento bloqueado`,
+      };
+    }
+    if (this.urlActual === "about:blank") {
+      return {
+        ok: false,
+        deltaY: 0,
+        scrollYAnterior: 0,
+        scrollYActual: 0,
+        altoDocumento: 0,
+        altoViewport: 0,
+        alFinal: false,
+        motivo: "no hay página activa cargada para desplazar",
+      };
+    }
+    if (typeof deltaY !== "number" || !Number.isFinite(deltaY) || deltaY === 0 || Math.abs(deltaY) > 4000) {
+      return {
+        ok: false,
+        deltaY: 0,
+        scrollYAnterior: 0,
+        scrollYActual: 0,
+        altoDocumento: 0,
+        altoViewport: 0,
+        alFinal: false,
+        motivo: "deltaY inválido (debe ser número finito no nulo entre -4000 y 4000 px)",
+      };
+    }
+    const deltaX = opcionesScroll.deltaX ?? 0;
+    if (typeof deltaX !== "number" || !Number.isFinite(deltaX) || Math.abs(deltaX) > 4000) {
+      return {
+        ok: false,
+        deltaY: 0,
+        scrollYAnterior: 0,
+        scrollYActual: 0,
+        altoDocumento: 0,
+        altoViewport: 0,
+        alFinal: false,
+        motivo: "deltaX inválido (debe ser número finito entre -4000 y 4000 px)",
+      };
+    }
+    const pausaMs = Math.max(0, Math.min(1500, Math.floor(opcionesScroll.pausaMs ?? 120)));
+
+    const leerMetricasScroll = async () => {
+      const ev = await this.cliente.enviar("Runtime.evaluate", {
+        expression: `(() => {
+          const de = document.documentElement;
+          const b = document.body;
+          const altoDoc = Math.max(de ? de.scrollHeight : 0, b ? b.scrollHeight : 0, window.innerHeight || 800);
+          return {
+            scrollY: Math.round(window.scrollY || window.pageYOffset || 0),
+            altoDocumento: Math.round(altoDoc),
+            altoViewport: Math.max(1, Math.round(window.innerHeight || 800)),
+            anchoViewport: Math.max(1, Math.round(window.innerWidth || 1280)),
+          };
+        })()`,
+        returnByValue: true,
+      });
+      const v = (ev.result as { value?: { scrollY?: number; altoDocumento?: number; altoViewport?: number; anchoViewport?: number } } | undefined)?.value;
+      return {
+        scrollY: Number(v?.scrollY ?? 0),
+        altoDocumento: Number(v?.altoDocumento ?? 800),
+        altoViewport: Number(v?.altoViewport ?? 800),
+        anchoViewport: Number(v?.anchoViewport ?? 1280),
+      };
+    };
+
+    try {
+      const antes = await leerMetricasScroll();
+      const dy = Math.round(deltaY);
+      const dx = Math.round(deltaX);
+      await this.cliente.enviar("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: Math.max(10, Math.round(antes.anchoViewport / 2)),
+        y: Math.max(10, Math.round(antes.altoViewport / 2)),
+        deltaX: dx,
+        deltaY: dy,
+      });
+      if (pausaMs > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, pausaMs));
+      }
+      const despues = await leerMetricasScroll();
+      const alFinal = despues.scrollY + despues.altoViewport >= despues.altoDocumento - 4;
+      return {
+        ok: true,
+        deltaY: dy,
+        scrollYAnterior: antes.scrollY,
+        scrollYActual: despues.scrollY,
+        altoDocumento: despues.altoDocumento,
+        altoViewport: despues.altoViewport,
+        alFinal,
+        motivo: `desplazamiento CDP mouseWheel aplicado (${antes.scrollY}px -> ${despues.scrollY}px)`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        deltaY: Math.round(deltaY),
+        scrollYAnterior: 0,
+        scrollYActual: 0,
+        altoDocumento: 0,
+        altoViewport: 0,
+        alFinal: false,
+        motivo: `error en desplazamiento CDP mouseWheel: ${redactarSecretosEcosistema((err as Error).message)}`,
+      };
+    }
   }
 
   obtenerUltimoSnapshot(): SnapshotArbolRefs | null {

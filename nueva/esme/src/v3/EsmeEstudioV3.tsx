@@ -15,6 +15,7 @@ import {
   FileText,
   Flame,
   Folder,
+  GitBranch,
   Globe,
   Hammer,
   Layers,
@@ -49,6 +50,7 @@ import {
   GRAFO_MENTE_DEMO,
   HTML_ARTEFACTO_INICIAL,
   MHS_DISPOSITIVOS_DEMO,
+  MISIONES_ENJAMBRE_DEMO,
   NECESITA_DEMO_INICIAL,
   NODOS_DEMO_INICIAL,
   RUTINAS_DEMO_INICIAL,
@@ -65,6 +67,7 @@ import {
   type EstadoVivoV3,
   type GrafoMenteV3,
   type InvitacionHashV3,
+  type MisionEnjambreV3,
   type ModoConexionV3,
   type PasoChatV3,
   type RefNavegadorV3,
@@ -83,6 +86,7 @@ import {
 } from "./paleta-estudio";
 import { VistaAvionicaEquipo } from "./vistas/VistaAvionicaEquipo";
 import { VistaDocumentosEquipo } from "./vistas/VistaDocumentosEquipo";
+import { VistaEnjambreVivo } from "./vistas/VistaEnjambreVivo";
 import {
   VistaEstudioChat,
   type MensajeEstudioV3,
@@ -106,6 +110,7 @@ export type PanelContextualId =
   | "artefacto"
   | "lienzo"
   | "arena"
+  | "enjambre"
   | "necesita"
   | "tienda"
   | "forja"
@@ -287,6 +292,7 @@ const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "rutinas",
   "avionica",
   "mhs",
+  "enjambre",
 ]);
 const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["estudio", "documentos", "navegador", "rutinas"]);
 
@@ -326,6 +332,12 @@ function leerEstadoInicialUrl(): {
     panelDerecho = "lienzo";
   } else if (p === "arena") {
     panelDerecho = "arena";
+  } else if (p === "enjambre") {
+    if (v === "conversacion") {
+      panelDerecho = "enjambre";
+    } else {
+      superficie = "enjambre";
+    }
   } else if (p === "documentos") {
     superficie = "documentos";
   } else if (p === "tienda") {
@@ -404,9 +416,11 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         ? "lienzo"
         : props.panelInicial === "arena"
           ? "arena"
-          : props.panelInicial !== undefined
-            ? null
-            : urlIni.panelDerecho;
+          : props.panelInicial === "enjambre"
+            ? "enjambre"
+            : props.panelInicial !== undefined
+              ? null
+              : urlIni.panelDerecho;
 
   const [panelDerecho, setPanelDerecho] = useState<ModoPanelDerechoChat>(panelPropInicial);
   const [artefactoActual, setArtefactoActual] = useState<ArtefactoVivoV3>(ARTEFACTO_INICIAL);
@@ -433,6 +447,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [documentos, setDocumentos] = useState<readonly DocumentoAnalizadoV3[]>(DOCUMENTOS_DEMO_INICIAL);
   const [equipo, setEquipo] = useState<EstadoEquipoV3>(EQUIPO_DEMO_INICIAL);
   const [actualizacion, setActualizacion] = useState<EstadoActualizacionV3>(ACTUALIZACION_DEMO_INICIAL);
+  const [misionesEnjambre, setMisionesEnjambre] = useState<readonly MisionEnjambreV3[]>(MISIONES_ENJAMBRE_DEMO);
   const [docAdjuntoChat, setDocAdjuntoChat] = useState<DocumentoAnalizadoV3 | null>(null);
 
   // Flujo «Unirse al equipo» vía fragmento #unirse=<id>.<firma> (limpiado al instante del hash)
@@ -475,7 +490,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
     void (async () => {
       try {
-        const [est, gr, ti, ru, ne, av, mhs, nd, docs, eq, act] = await Promise.all([
+        const [est, gr, ti, ru, ne, av, mhs, nd, docs, eq, act, enj] = await Promise.all([
           cliente.obtenerEstado(),
           cliente.obtenerGrafoMente(),
           cliente.listarTienda(),
@@ -487,6 +502,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           cliente.listarDocumentos(),
           cliente.obtenerEquipo(),
           cliente.obtenerEstadoActualizacion(),
+          cliente.listarMisionesEnjambre(),
         ]);
         if (!esVigente()) return;
         setModoConexion(est.ok ? "vivo" : cliente.obtenerModo());
@@ -533,6 +549,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         if (docs.ok && Array.isArray(docs.documentos)) setDocumentos(docs.documentos);
         if (eq.ok && Array.isArray(eq.miembros)) setEquipo(eq);
         if (act.ok && typeof act.versionActual === "string") setActualizacion(act);
+        if (enj.ok && Array.isArray(enj.misiones)) setMisionesEnjambre(enj.misiones);
       } catch {
         if (esVigente()) setModoConexion("demostracion");
       }
@@ -690,6 +707,50 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             ];
           });
         }
+      } else if (ev.tipo === "enjambre-evento" && ev.datos && typeof ev.datos === "object") {
+        type PayloadEnjambre = {
+          mision?: MisionEnjambreV3;
+          misionId?: string;
+          estado?: MisionEnjambreV3["estado"];
+          agente?: MisionEnjambreV3["agentes"][number];
+          mensaje?: MisionEnjambreV3["mensajes"][number];
+          reciboSha256?: string;
+          verificacionCruzada?: MisionEnjambreV3["verificacionCruzada"];
+        };
+        const bruto = ev.datos as PayloadEnjambre & { datos?: PayloadEnjambre };
+        const interno = bruto.datos && typeof bruto.datos === "object" ? bruto.datos : undefined;
+        const misionCompleta = bruto.mision ?? interno?.mision;
+        const misionId = bruto.misionId ?? interno?.misionId;
+        const nuevoEstado = bruto.estado ?? interno?.estado;
+        const agenteAct = bruto.agente ?? interno?.agente;
+        const nuevoMsg = bruto.mensaje ?? interno?.mensaje;
+        const nuevoRecibo = bruto.reciboSha256 ?? interno?.reciboSha256;
+        const nuevaVerif = bruto.verificacionCruzada ?? interno?.verificacionCruzada;
+
+        if (misionCompleta && typeof misionCompleta.id === "string") {
+          setMisionesEnjambre((prev) => [misionCompleta, ...prev.filter((p) => p.id !== misionCompleta.id)]);
+        } else if (typeof misionId === "string") {
+          setMisionesEnjambre((prev) =>
+            prev.map((m) => {
+              if (m.id !== misionId) return m;
+              const agentesAct =
+                agenteAct && typeof agenteAct.id === "string"
+                  ? m.agentes.some((a) => a.id === agenteAct.id)
+                    ? m.agentes.map((a) => (a.id === agenteAct.id ? { ...a, ...agenteAct } : a))
+                    : [...m.agentes, agenteAct]
+                  : m.agentes;
+              const yaTiene = nuevoMsg ? m.mensajes.some((x) => x.seq === nuevoMsg.seq) : true;
+              return {
+                ...m,
+                estado: nuevoEstado ?? m.estado,
+                agentes: agentesAct,
+                reciboSha256: nuevoRecibo ?? m.reciboSha256,
+                verificacionCruzada: nuevaVerif ?? m.verificacionCruzada,
+                mensajes: nuevoMsg && !yaTiene ? [...m.mensajes, nuevoMsg] : m.mensajes,
+              };
+            }),
+          );
+        }
       }
     });
 
@@ -711,6 +772,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       "7": "avionica",
       "8": "mhs",
       "9": "documentos",
+      "0": "enjambre",
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
@@ -1114,6 +1176,14 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   onClick: () => irASuperficie("mhs"),
                   activo: superficie === "mhs",
                 },
+                {
+                  id: "enjambre",
+                  label: "Enjambre · Flota",
+                  atajo: "0",
+                  icono: GitBranch,
+                  onClick: () => irASuperficie("enjambre"),
+                  activo: superficie === "enjambre",
+                },
               ]
           ).map((item) => {
             const Icono = item.icono;
@@ -1440,7 +1510,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                                 ? "Automatizaciones y Te necesita"
                                 : superficie === "mhs"
                                   ? "ESME MHS+ · Hardware"
-                                  : "Cabina de Aviónica y Faro 133"}
+                                  : superficie === "enjambre"
+                                    ? "Enjambre Nativo · Flota Multi-Casa"
+                                    : "Cabina de Aviónica y Faro 133"}
                 </span>
               )}
             </div>
@@ -1562,6 +1634,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onDocumentoAnalizado={registrarDocumentoAnalizadoEnChat}
                 onQuitarDocumentoAdjunto={() => setDocAdjuntoChat(null)}
                 modoInterfaz={modoInterfaz}
+                misionesEnjambre={misionesEnjambre}
+                onAbrirEnjambreCompleto={() => irASuperficie("enjambre")}
               />
             )}
 
@@ -1587,6 +1661,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 cliente={cliente}
                 refsIniciales={refsNav}
                 onEstadoRefActualizado={setRefsNav}
+                onMemoriaActualizada={() => {
+                  if (!cliente.tieneToken()) return;
+                  void cliente
+                    .obtenerGrafoMente()
+                    .then((g) => {
+                      if (g.ok && Array.isArray(g.nodos)) setGrafoMente(g);
+                    })
+                    .catch(() => undefined);
+                }}
               />
             )}
 
@@ -1651,6 +1734,18 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onActualizarMhs={setEstadoMhs}
                 onActivarEstopGlobal={activarEstopGlobal}
                 onRearmeExitosoGlobal={rearmarEstopGlobal}
+              />
+            )}
+
+            {superficie === "enjambre" && (
+              <VistaEnjambreVivo
+                pal={pal}
+                cliente={cliente}
+                misiones={misionesEnjambre}
+                onActualizarMisiones={setMisionesEnjambre}
+                leyVuelo={leyVuelo}
+                estopActivo={estadoMhs.estopActivo}
+                usarMotorReal={usarMotorReal}
               />
             )}
           </div>
@@ -1862,6 +1957,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                       { label: "Automatizaciones y Te necesita (Alt+6)", accion: () => irASuperficie("rutinas") },
                       { label: "Cabina de Aviónica y Faro 133 (Alt+7)", accion: () => irASuperficie("avionica") },
                       { label: "Abrir MHS+ Hardware · Envelope 4D (Alt+8)", accion: () => irASuperficie("mhs") },
+                      { label: "Abrir Enjambre Nativo · Flota Multi-Casa (Alt+0)", accion: () => irASuperficie("enjambre") },
                     ].map((cmd) => (
                       <Command.Item
                         key={cmd.label}
@@ -1891,6 +1987,17 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                           ? "Cambiar a Cabina Completa (9 vistas · Ctrl+Shift+E)"
                           : "Cambiar a Modo Simple de Empresa (4 vistas · Ctrl+Shift+E)"}
                       </span>
+                    </Command.Item>
+                    <Command.Item
+                      data-testid="cmdk-lanzar-enjambre"
+                      onSelect={() => {
+                        irASuperficie("enjambre");
+                        setPaletaAbierta(false);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <GitBranch className="size-3.5" strokeWidth={1.7} />
+                      <span>Lanzar misión en Enjambre Nativo</span>
                     </Command.Item>
                     <Command.Item
                       onSelect={() => {

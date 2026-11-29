@@ -8,8 +8,10 @@ import {
   Command as CommandIcon,
   Download,
   Eye,
+  FileDown,
   FileText,
   Folder,
+  GitBranch,
   GitCompare,
   Globe,
   Hand,
@@ -40,6 +42,7 @@ import {
   type ArtefactoVivoV3,
   type ClienteVivoV3,
   type DocumentoAnalizadoV3,
+  type MisionEnjambreV3,
   type PasoChatV3,
   type RefNavegadorV3,
   type RespuestaArenaV3,
@@ -48,7 +51,7 @@ import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
 import type { LeyVueloVista, ModoInterfazV3, PaletaMundoEstudio } from "../paleta-estudio";
 
-export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador";
+export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador" | "enjambre";
 
 export interface MensajeEstudioV3 {
   readonly id: string;
@@ -121,6 +124,8 @@ export interface PropsVistaEstudioChat {
   readonly onQuitarDocumentoAdjunto?: () => void;
   readonly ambitoDefecto?: AmbitoDocumentoV3;
   readonly modoInterfaz?: ModoInterfazV3;
+  readonly misionesEnjambre?: readonly MisionEnjambreV3[];
+  readonly onAbrirEnjambreCompleto?: () => void;
 }
 
 const CASAS_DUELO = CASAS_IA.filter((c): c is Exclude<CasaIA, "esme"> => c !== "esme");
@@ -140,6 +145,21 @@ export function envolverHtmlSandboxSeguro(htmlCrudo: string): string {
     return sinCspOBase.replace(/<head\b[^>]*>/i, (m) => `${m}\n${META_CSP_LIENZO_ESTRICTA}`);
   }
   return `<!doctype html><html lang="es"><head><meta charset="utf-8" />${META_CSP_LIENZO_ESTRICTA}</head><body>${sinCspOBase}</body></html>`;
+}
+
+/**
+ * Sanea el atributo `download` de un artefacto exportado dejando solo un basename seguro `[a-zA-Z0-9._-]`.
+ */
+export function sanearNombreArchivoDescarga(raw: string | undefined): string {
+  if (typeof raw !== "string") return "artefacto-esme.html";
+  const sinRutas = raw.split(/[\\/]/).pop() ?? "";
+  const limpio = sinRutas
+    .replace(/[^a-zA-Z0-9._-]/g, "-")
+    .replace(/^\.+/, "")
+    .replace(/-{2,}/g, "-")
+    .slice(0, 80);
+  if (!limpio || limpio === ".html") return "artefacto-esme.html";
+  return limpio.toLowerCase().endsWith(".html") ? limpio : `${limpio}.html`;
 }
 
 export function VistaEstudioChat({
@@ -181,11 +201,17 @@ export function VistaEstudioChat({
   onQuitarDocumentoAdjunto,
   ambitoDefecto = "privado",
   modoInterfaz = "cabina",
+  misionesEnjambre = [],
+  onAbrirEnjambreCompleto,
 }: PropsVistaEstudioChat): React.JSX.Element {
   const [menuModelosAbierto, setMenuModelosAbierto] = useState(false);
   const [tabLienzo, setTabLienzo] = useState<"preview" | "codigo" | "diff">("preview");
   const [instalandoApp, setInstalandoApp] = useState(false);
   const [appInstaladaTexto, setAppInstaladaTexto] = useState<string | null>(null);
+  const [exportandoHtml, setExportandoHtml] = useState(false);
+  const [exportadoInfo, setExportadoInfo] = useState<{ readonly texto: string; readonly esError: boolean } | null>(
+    null,
+  );
   const [timelinesAbiertas, setTimelinesAbiertas] = useState<Readonly<Record<string, boolean>>>({});
 
   // Estado subida real y drag-and-drop de documentos
@@ -268,6 +294,60 @@ export function VistaEstudioChat({
       }
     } finally {
       setInstalandoApp(false);
+    }
+  };
+
+  const exportarHtmlSeguro = async () => {
+    setExportandoHtml(true);
+    setExportadoInfo(null);
+    try {
+      const res = await cliente.exportarArtefactoSeguro({
+        titulo: artefacto.titulo,
+        html: artefacto.html ?? HTML_ARTEFACTO_INICIAL,
+        formato: "html-aislado",
+      });
+      if (!res.ok) {
+        setExportadoInfo({
+          texto: res.error ?? "No se pudo exportar el HTML seguro.",
+          esError: true,
+        });
+        return;
+      }
+      const nombreSeguro = sanearNombreArchivoDescarga(res.nombreArchivo);
+      if (typeof document !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        let urlBlob: string | null = null;
+        try {
+          const blob = new Blob([res.contenidoHtmlSeguro], { type: "text/html;charset=utf-8" });
+          urlBlob = URL.createObjectURL(blob);
+          const enlace = document.createElement("a");
+          enlace.href = urlBlob;
+          enlace.download = nombreSeguro;
+          if (typeof navigator === "undefined" || !/jsdom/i.test(navigator.userAgent)) {
+            enlace.click();
+          }
+          // Diferimos la revocación para que Chrome complete la lectura del Blob antes de liberarlo
+          if (typeof URL.revokeObjectURL === "function") {
+            const urlARevocar = urlBlob;
+            setTimeout(() => {
+              try {
+                URL.revokeObjectURL(urlARevocar);
+              } catch {
+                // Ignora si el entorno ya se desmontó
+              }
+            }, 1000);
+          }
+        } catch {
+          if (urlBlob && typeof URL.revokeObjectURL === "function") {
+            URL.revokeObjectURL(urlBlob);
+          }
+        }
+      }
+      setExportadoInfo({
+        texto: `Exportado ${nombreSeguro} (${res.bytes} B · sha256:${res.sha256.slice(0, 16)})`,
+        esError: false,
+      });
+    } finally {
+      setExportandoHtml(false);
     }
   };
 
@@ -819,6 +899,8 @@ export function VistaEstudioChat({
     </div>
   );
 
+  const misionReciente = misionesEnjambre[0] ?? null;
+
   const panelLateral = panelDerecho !== null && (
     <aside
       data-testid={
@@ -826,21 +908,24 @@ export function VistaEstudioChat({
           ? "panel-navegador"
           : panelDerecho === "lienzo"
             ? "panel-lienzo"
-            : "panel-arena"
+            : panelDerecho === "enjambre"
+              ? "panel-enjambre"
+              : "panel-arena"
       }
       className="flex h-full min-h-0 flex-col border-l"
       style={{ backgroundColor: pal.fondoPanel, borderColor: pal.linea }}
     >
-      {/* Cabecera del panel derecho con selector de 3 modos: Lienzo Vivo | Arena | Navegador @eN */}
+      {/* Cabecera del panel derecho con selector de 4 modos: Lienzo | Arena | Navegador @eN | Enjambre */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2.5"
         style={{ borderColor: pal.linea }}
       >
-        <div className="flex items-center gap-1" role="tablist" aria-label="Modo de panel lateral">
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Modo de panel lateral">
           {[
             { id: "lienzo" as const, label: "Lienzo", icono: Code2 },
             { id: "arena" as const, label: "Arena", icono: Swords },
             { id: "navegador" as const, label: "Navegador @eN", icono: Globe },
+            { id: "enjambre" as const, label: "Enjambre", icono: GitBranch },
           ].map((tab) => {
             const Icono = tab.icono;
             const activo = panelDerecho === tab.id;
@@ -887,22 +972,45 @@ export function VistaEstudioChat({
                 {artefacto.veredictoDominio}
               </p>
             </div>
-            <button
-              type="button"
-              data-testid="instalar-app-esme"
-              disabled={instalandoApp}
-              onClick={() => void instalarComoApp()}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium"
-              style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
-            >
-              <Download className="size-3.5" strokeWidth={1.8} />
-              <span>{instalandoApp ? "Instalando..." : "Instalar como App en Esme"}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="exportar-html-sha256"
+                disabled={exportandoHtml}
+                onClick={() => void exportarHtmlSeguro()}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium"
+                style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+              >
+                <FileDown className="size-3.5" strokeWidth={1.75} />
+                <span>{exportandoHtml ? "Exportando..." : "Exportar HTML SHA-256"}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="instalar-app-esme"
+                disabled={instalandoApp}
+                onClick={() => void instalarComoApp()}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium"
+                style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+              >
+                <Download className="size-3.5" strokeWidth={1.8} />
+                <span>{instalandoApp ? "Instalando..." : "Instalar como App en Esme"}</span>
+              </button>
+            </div>
           </div>
 
           {appInstaladaTexto && (
             <p className="mt-2.5 text-[12.5px]" style={{ color: pal.exito }}>
               {appInstaladaTexto}
+            </p>
+          )}
+          {exportadoInfo && (
+            <p
+              data-testid="exportar-html-resultado"
+              role={exportadoInfo.esError ? "alert" : "status"}
+              className="mt-2 font-mono text-[12px]"
+              style={{ color: exportadoInfo.esError ? pal.alerta : pal.exito }}
+            >
+              {exportadoInfo.texto}
             </p>
           )}
 
@@ -1257,6 +1365,78 @@ export function VistaEstudioChat({
             <Hand className="size-4" strokeWidth={1.75} />
             <span>{controlHumanoNav ? "Control humano activo (2FA listo)" : "Traspasar a control humano"}</span>
           </button>
+        </div>
+      )}
+
+      {/* (d) ENJAMBRE MINI-SPLIT: estado de la flota multi-casa sin salir del hilo */}
+      {panelDerecho === "enjambre" && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4">
+          <div className="flex items-center justify-between gap-2 border-b pb-3" style={{ borderColor: pal.linea }}>
+            <div>
+              <h2 className="text-[14px] font-semibold" style={{ color: pal.tinta }}>
+                Enjambre Nativo · Flota Multi-Casa
+              </h2>
+              <p className="text-[12px]" style={{ color: pal.tintaSuave }}>
+                Propiedad exclusiva disjunta + verificación cruzada
+              </p>
+            </div>
+            {onAbrirEnjambreCompleto && (
+              <button
+                type="button"
+                data-testid="split-abrir-enjambre-completo"
+                onClick={onAbrirEnjambreCompleto}
+                className="shrink-0 text-[12px] font-medium"
+                style={{ color: pal.acentoTexto }}
+              >
+                Vista completa →
+              </button>
+            )}
+          </div>
+
+          {misionReciente ? (
+            <div className="mt-3.5 space-y-4">
+              <div className="space-y-1">
+                <p className="text-[13.5px] font-medium" style={{ color: pal.tinta }}>
+                  {misionReciente.objetivo}
+                </p>
+                <p className="font-mono text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                  {misionReciente.id} · {misionReciente.estado}
+                  {misionReciente.reciboSha256 ? ` · sha256:${misionReciente.reciboSha256.slice(0, 12)}` : ""}
+                </p>
+              </div>
+
+              <div className="border-t" style={{ borderColor: pal.linea }}>
+                {misionReciente.agentes.map((ag) => (
+                  <div
+                    key={ag.id}
+                    className="flex items-center justify-between gap-2 border-b py-2 text-[12.5px] last:border-b-0"
+                    style={{ borderColor: pal.linea }}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <IconoCasa casa={ag.casa} tamano={15} />
+                      <span className="truncate font-medium" style={{ color: pal.tinta }}>
+                        {ag.rol}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px]" style={{ color: pal.tintaSuave }}>
+                      {ag.estado}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {misionReciente.verificacionCruzada && (
+                <p className="text-[12px]" style={{ color: pal.exito }}>
+                  Verificación cruzada: {ETIQUETA_CASA[misionReciente.verificacionCruzada.casaVerificador]} (
+                  {misionReciente.verificacionCruzada.aprobada ? "aprobada" : "en curso"})
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="mt-4 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+              Sin misiones recientes todavía. Abre el Enjambre completo para lanzar subagentes multi-casa.
+            </p>
+          )}
         </div>
       )}
     </aside>
