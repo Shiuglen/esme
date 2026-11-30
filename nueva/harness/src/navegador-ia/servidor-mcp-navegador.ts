@@ -53,6 +53,7 @@ import {
   absorberWebPaginado,
   type DestinoMenteVivaAbsorcion,
 } from "./perfil-y-absorbedor.js";
+import { absorberVideoYoutubeProfundo } from "./absorbedor-video-profundo.js";
 
 export const VERSION_PROTOCOLO_MCP_NAVEGADOR = "2025-06-18";
 export const NOMBRE_SERVIDOR_MCP_NAVEGADOR = "esme-navegador-mcp";
@@ -384,6 +385,21 @@ export const HERRAMIENTAS_MCP_NAVEGADOR: readonly DefinicionHerramientaMcpNavega
     description:
       "Navega con anti-SSRF, realiza hasta 4 desplazamientos controlados vía CDP mouseWheel + diff incremental AXTree, descarta nodos ocultos/inyecciones, redacta secretos y devuelve ítems deduplicados por SHA-256.",
     inputSchema: ESQUEMA_ABSORBER_PAGINADO,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+  },
+  {
+    name: "navegador_absorber_video_profundo",
+    description:
+      "Absorbe transcripción completa con citas [MM:SS], metadatos y puntos clave de cualquier video de YouTube vía Innertube ANDROID (0 cookies, 0 HTTP 429, anti-SSRF, redacción de secretos y sello SHA-256).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["urlOId"],
+      properties: {
+        urlOId: { type: "string", minLength: 11, maxLength: 500 },
+        idiomaPreferido: { type: "string", minLength: 2, maxLength: 5 },
+      },
+    },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
   },
 ];
@@ -890,6 +906,14 @@ export class ServidorMcpNavegador {
             ahora: this.ahora,
           });
           return resAbs.ok ? respuestaToolOk(resAbs) : respuestaToolError(resAbs.motivo, resAbs);
+        }
+
+        case "navegador_absorber_video_profundo": {
+          const resVid = await absorberVideoYoutubeProfundo({
+            urlOId: String(args.urlOId),
+            ...(typeof args.idiomaPreferido === "string" ? { idiomaPreferido: args.idiomaPreferido } : {}),
+          });
+          return resVid.ok ? respuestaToolOk(resVid) : respuestaToolError(resVid.motivo, resVid);
         }
 
         default:

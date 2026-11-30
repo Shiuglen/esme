@@ -19,6 +19,7 @@ import {
   Globe,
   Hammer,
   Layers,
+  LayoutGrid,
   Lock,
   Menu,
   MessageSquare,
@@ -107,6 +108,7 @@ import {
 } from "./vistas/VistaEstudioChat";
 import { VistaForja, type CapacidadActivaForja } from "./vistas/VistaForja";
 import { VistaMenteViva } from "./vistas/VistaMenteViva";
+import { VistaMesaViva } from "./vistas/VistaMesaViva";
 import { VistaMhsHardware } from "./vistas/VistaMhsHardware";
 import { VistaNavegadorIA } from "./vistas/VistaNavegadorIA";
 import { VistaRutinasBandeja } from "./vistas/VistaRutinasBandeja";
@@ -303,6 +305,7 @@ const MUNDOS_VALIDOS = new Set<MundoVisual>([
   "papel",
 ]);
 const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
+  "mesa",
   "estudio",
   "documentos",
   "navegador",
@@ -314,7 +317,7 @@ const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "mhs",
   "enjambre",
 ]);
-const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["estudio", "documentos", "navegador", "rutinas"]);
+const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["mesa", "estudio", "documentos", "navegador", "rutinas"]);
 
 function leerEstadoInicialUrl(): {
   mundo: MundoVisual;
@@ -828,6 +831,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   // Atajos globales: Ctrl+K (cmdk), Ctrl+Shift+E (Simple <-> Cabina) y Alt+1..9 para las 9 superficies
   useEffect(() => {
     const mapaAlt: Readonly<Record<string, SuperficieV3>> = {
+      m: "mesa",
       "1": "estudio",
       "2": "navegador",
       "3": "mente",
@@ -852,9 +856,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           }
           return siguiente;
         });
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && mapaAlt[e.key]) {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && mapaAlt[e.key.toLowerCase()]) {
         e.preventDefault();
-        const destino = mapaAlt[e.key]!;
+        const destino = mapaAlt[e.key.toLowerCase()]!;
         if (!SUPERFICIES_SIMPLE.has(destino)) {
           setModoInterfaz("cabina");
         }
@@ -1131,10 +1135,18 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </button>
         </div>
 
-        {/* Navegación progresiva: Modo Simple (4 vistas humanas) ↔ Cabina Completa (9 superficies) */}
+        {/* Navegación progresiva: Modo Simple (5 vistas humanas) ↔ Cabina Completa (11 superficies) */}
         <nav aria-label="Navegación principal" className="space-y-0.5">
           {(modoInterfaz === "simple"
             ? [
+                {
+                  id: "mesa",
+                  label: "Mesa Viva",
+                  atajo: "M",
+                  icono: LayoutGrid,
+                  onClick: () => irASuperficie("mesa"),
+                  activo: superficie === "mesa",
+                },
                 {
                   id: "nueva",
                   label: "Trabajo",
@@ -1169,6 +1181,14 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 },
               ]
             : [
+                {
+                  id: "mesa",
+                  label: "Mesa Viva",
+                  atajo: "M",
+                  icono: LayoutGrid,
+                  onClick: () => irASuperficie("mesa"),
+                  activo: superficie === "mesa",
+                },
                 {
                   id: "nueva",
                   label: "Nueva sesión",
@@ -1594,27 +1614,29 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
               {!enPortada && (
                 <span className="hidden truncate text-[13.5px] font-medium md:inline" style={{ color: pal.tinta }}>
-                  {superficie === "estudio"
-                    ? SESIONES_INICIALES.find((s) => s.id === sesionActivaId)?.titulo ?? proyectoActivo
-                    : superficie === "documentos"
-                      ? "Documentos, Equipo y Actualizaciones"
-                      : superficie === "navegador"
-                        ? modoInterfaz === "simple"
-                          ? "Navegador"
-                          : "Navegador IA · 4 Peldaños"
-                        : superficie === "mente"
-                          ? "Mente Viva"
-                          : superficie === "forja"
-                            ? "La Forja"
-                            : superficie === "tienda"
-                              ? "Tienda Verificada"
-                              : superficie === "rutinas"
-                                ? "Automatizaciones y Te necesita"
-                                : superficie === "mhs"
-                                  ? "ESME MHS+ · Hardware"
-                                  : superficie === "enjambre"
-                                    ? "Enjambre Nativo · Flota Multi-Casa"
-                                    : "Cabina de Aviónica y Faro 133"}
+                  {superficie === "mesa"
+                    ? "Mesa Viva · Post-Chat System-One"
+                    : superficie === "estudio"
+                      ? SESIONES_INICIALES.find((s) => s.id === sesionActivaId)?.titulo ?? proyectoActivo
+                      : superficie === "documentos"
+                        ? "Documentos, Equipo y Actualizaciones"
+                        : superficie === "navegador"
+                          ? modoInterfaz === "simple"
+                            ? "Navegador"
+                            : "Navegador IA · 4 Peldaños"
+                          : superficie === "mente"
+                            ? "Mente Viva"
+                            : superficie === "forja"
+                              ? "La Forja"
+                              : superficie === "tienda"
+                                ? "Tienda Verificada"
+                                : superficie === "rutinas"
+                                  ? "Automatizaciones y Te necesita"
+                                  : superficie === "mhs"
+                                    ? "ESME MHS+ · Hardware"
+                                    : superficie === "enjambre"
+                                      ? "Enjambre Nativo · Flota Multi-Casa"
+                                      : "Cabina de Aviónica y Faro 133"}
                 </span>
               )}
             </div>
@@ -1721,6 +1743,22 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
           {/* Renderizado de la superficie viva activa */}
           <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
+            {superficie === "mesa" && (
+              <VistaMesaViva
+                pal={pal}
+                cliente={cliente}
+                nombreAdn={adnActual.nombre}
+                onAbrirEstudioAdn={() => setModalAdnAbierto(true)}
+                onIrAChatConPrompt={(prompt) => {
+                  setBorrador(prompt);
+                  setSuperficie("estudio");
+                  setTimeout(() => textareaRef.current?.focus(), 40);
+                }}
+                onAbrirEnjambre={() => irASuperficie("enjambre")}
+                onAbrirDocumentos={() => irASuperficie("documentos")}
+              />
+            )}
+
             {superficie === "estudio" && (
               <VistaEstudioChat
                 mundo={mundo}
@@ -2076,6 +2114,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
                   <Command.Group heading="Superficies vivas">
                     {[
+                      { label: "Mesa Viva · Post-Chat System-One (Alt+M)", accion: () => irASuperficie("mesa") },
                       { label: "Estudio y Chat (Alt+1)", accion: () => irASuperficie("estudio") },
                       { label: "Documentos, Equipo y Actualizaciones (Alt+9)", accion: () => irASuperficie("documentos") },
                       { label: "Navegador IA · 4 Peldaños (Alt+2)", accion: () => irASuperficie("navegador") },

@@ -615,6 +615,42 @@ export interface RespuestaExportarArtefactoV3 {
   readonly sha256: string;
 }
 
+export interface RespuestaAbsorberVideoV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly origenNoConfiable?: true;
+  readonly videoId: string;
+  readonly url: string;
+  readonly titulo: string;
+  readonly canal: string;
+  readonly duracionSeg: number;
+  readonly idioma: string;
+  readonly totalSegmentos: number;
+  readonly puntosClave: readonly string[];
+  readonly transcripcionCompacta?: string;
+  readonly sha256: string;
+}
+
+export interface VeredictoFoldingV3 {
+  readonly id: string;
+  readonly rol: string;
+  readonly accion: "mantener-subagente" | "plegar-en-principal" | "convertir-en-fork" | "fusionar-par-acoplado";
+  readonly ahorroTokensEstimado: number;
+  readonly ahorroLatenciaPct: number;
+  readonly motivo: string;
+}
+
+export interface RespuestaAuditarFoldingV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly fecha: string;
+  readonly veredictosAgentes: readonly VeredictoFoldingV3[];
+  readonly skillsParaPodar: readonly { readonly id: string; readonly tokensLiberados: number; readonly motivo: string }[];
+  readonly ahorroTokensTotalPorTurno: number;
+  readonly reduccionLatenciaGlobalPct: number;
+  readonly resumen: string;
+}
+
 function hashDeterministaHex(entrada: string): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -1686,6 +1722,29 @@ export interface ClienteVivoV3 {
     readonly html: string;
     readonly formato?: "html-aislado";
   }) => Promise<RespuestaExportarArtefactoV3>;
+  // Ronda 17 — Radar YouTube Innertube + Auditor Empírico de Folding y Skills
+  readonly absorberVideoYoutube: (req: {
+    readonly urlOId: string;
+    readonly idiomaPreferido?: string;
+  }) => Promise<RespuestaAbsorberVideoV3>;
+  readonly auditarFolding: (req: {
+    readonly subagentes: readonly {
+      readonly id: string;
+      readonly rol: string;
+      readonly esVerificadorIndependiente?: boolean;
+      readonly ambitoArchivos: readonly string[];
+      readonly dependeDe?: readonly string[];
+      readonly cantidadHerramientas: number;
+      readonly tokensPromedioPorLlamada: number;
+      readonly requiereContextoPrincipal?: boolean;
+    }[];
+    readonly skills: readonly {
+      readonly id: string;
+      readonly tokensDescripcion: number;
+      readonly usosUltimos30Dias: number;
+      readonly solapaCon?: string;
+    }[];
+  }) => Promise<RespuestaAuditarFoldingV3>;
 }
 
 const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
@@ -2968,6 +3027,125 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         contenidoHtmlSeguro,
         bytes,
         sha256,
+      };
+    },
+
+    async absorberVideoYoutube(req) {
+      const r = await solicitarJson<RespuestaAbsorberVideoV3>("POST", "/api/v3/radar/absorber-video", {
+        urlOId: req.urlOId,
+        idiomaPreferido: req.idiomaPreferido ?? "en",
+      });
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          videoId: "",
+          url: req.urlOId,
+          titulo: "",
+          canal: "",
+          duracionSeg: 0,
+          idioma: req.idiomaPreferido ?? "en",
+          totalSegmentos: 0,
+          puntosClave: [],
+          sha256: "",
+        };
+      }
+      const mId = req.urlOId.match(/[A-Za-z0-9_-]{11}/);
+      const videoId = mId ? mId[0] : "c23zV72oegc";
+      const sha256 = hashDeterministaHex(`yt|${videoId}`);
+      return {
+        ok: true,
+        origenNoConfiable: true,
+        videoId,
+        url: `https://www.youtube.com/watch?v=${videoId}`,
+        titulo: `Video YouTube ${videoId} (absorción local en demostración)`,
+        canal: "AI Engineer / Radar Esme",
+        duracionSeg: 889,
+        idioma: req.idiomaPreferido ?? "en",
+        totalSegmentos: 452,
+        puntosClave: [
+          "[02:44] Plegar subagentes secuenciales al bucle principal evita 'teléfono roto' y reduce ~45% latencia.",
+          "[05:33] Mantener subagentes solo por aislamiento de ruido, ámbitos disjuntos o verificación independiente.",
+          "[11:48] Las reglas irreversibles deben aplicarse con hooks/deny duros, jamás solo en Markdown.",
+        ],
+        sha256,
+      };
+    },
+
+    async auditarFolding(req) {
+      const r = await solicitarJson<RespuestaAuditarFoldingV3>("POST", "/api/v3/flota/auditar-folding", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          fecha: new Date().toISOString(),
+          veredictosAgentes: [],
+          skillsParaPodar: [],
+          ahorroTokensTotalPorTurno: 0,
+          reduccionLatenciaGlobalPct: 0,
+          resumen: r.error,
+        };
+      }
+      const veredictosAgentes: VeredictoFoldingV3[] = req.subagentes.map((ag) => {
+        if (ag.esVerificadorIndependiente) {
+          return {
+            id: ag.id,
+            rol: ag.rol,
+            accion: "mantener-subagente",
+            ahorroTokensEstimado: 0,
+            ahorroLatenciaPct: 0,
+            motivo: "Verificador independiente (ojos frescos): mantener separado del autor.",
+          };
+        }
+        if ((ag.dependeDe ?? []).length > 0) {
+          return {
+            id: ag.id,
+            rol: ag.rol,
+            accion: "fusionar-par-acoplado",
+            ahorroTokensEstimado: Math.round(ag.tokensPromedioPorLlamada * 0.65),
+            ahorroLatenciaPct: 45,
+            motivo: "Par acoplado en mismo ámbito: plegar elimina relectura y teléfono roto.",
+          };
+        }
+        if (ag.requiereContextoPrincipal) {
+          return {
+            id: ag.id,
+            rol: ag.rol,
+            accion: "convertir-en-fork",
+            ahorroTokensEstimado: Math.round(ag.tokensPromedioPorLlamada * 0.45),
+            ahorroLatenciaPct: 25,
+            motivo: "Hereda contexto ya leído: convertir a fork para reutilizar caché.",
+          };
+        }
+        return {
+          id: ag.id,
+          rol: ag.rol,
+          accion: "plegar-en-principal",
+          ahorroTokensEstimado: Math.round(ag.tokensPromedioPorLlamada * 0.55),
+          ahorroLatenciaPct: 35,
+          motivo: "Rol artificial sin aislamiento real: plegar al agente principal.",
+        };
+      });
+      const skillsParaPodar = req.skills
+        .filter((s) => s.usosUltimos30Dias === 0)
+        .map((s) => ({ id: s.id, tokensLiberados: s.tokensDescripcion, motivo: "0 usos en 30 días." }));
+      const ahorroTokensTotalPorTurno =
+        veredictosAgentes.reduce((acc, v) => acc + v.ahorroTokensEstimado, 0) +
+        skillsParaPodar.reduce((acc, s) => acc + s.tokensLiberados, 0);
+      const reduccionLatenciaGlobalPct =
+        veredictosAgentes.length > 0
+          ? Math.round(veredictosAgentes.reduce((acc, v) => acc + v.ahorroLatenciaPct, 0) / veredictosAgentes.length)
+          : 0;
+      return {
+        ok: true,
+        fecha: new Date().toISOString(),
+        veredictosAgentes,
+        skillsParaPodar,
+        ahorroTokensTotalPorTurno,
+        reduccionLatenciaGlobalPct,
+        resumen: `Ahorro estimado: ${ahorroTokensTotalPorTurno.toLocaleString("es-ES")} tokens/turno (-${reduccionLatenciaGlobalPct}% latencia).`,
       };
     },
   };
