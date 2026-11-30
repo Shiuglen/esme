@@ -35,8 +35,14 @@ import {
   type ContextoEjecucionAgenteEnjambre,
   type ResultadoEjecucionAgenteEnjambre,
 } from "../flota/enjambre-estudio.js";
+import {
+  auditarFoldingAgentesYSkills,
+  type EspecificacionSkillAudit,
+  type EspecificacionSubagenteAudit,
+} from "../flota/auditor-folding-agentes.js";
 import { validarUrlPublicaAntiSsrf } from "../investigacion/deep-research.js";
 import { crearPuenteMenteViva } from "../memoria/puente-mente-viva.js";
+import { absorberVideoYoutubeProfundo } from "../navegador-ia/absorbedor-video-profundo.js";
 import {
   destilarHtmlARefs,
   ejecutarAccionSobreRef,
@@ -62,7 +68,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.16.0";
+export const VERSION_API_ESTUDIO_V3 = "3.17.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -5691,6 +5697,62 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         },
         tokenBearer,
       );
+      return true;
+    }
+
+    if (pathname === "/api/v3/radar/absorber-video") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const urlOId = typeof body.urlOId === "string" ? body.urlOId.trim() : "";
+      if (!urlOId || urlOId.length > 500 || CONTROLES_ESTRICTO.test(urlOId)) {
+        responderApiJson(res, 400, { ok: false, error: "urlOId de YouTube obligatorio (sin caracteres de control)" }, tokenBearer);
+        return true;
+      }
+      const idiomaPreferido = typeof body.idiomaPreferido === "string" ? body.idiomaPreferido.trim().slice(0, 5) : "en";
+      const resVid = await absorberVideoYoutubeProfundo({ urlOId, idiomaPreferido });
+      if (!resVid.ok) {
+        responderApiJson(res, 400, { ok: false, error: resVid.motivo }, tokenBearer);
+        return true;
+      }
+      registrarFdrSilencioso("radar-video-absorbido", {
+        resumen: `video absorbido ${resVid.videoId} (${resVid.segmentos.length} segs)`,
+        videoId: resVid.videoId,
+        sha256: resVid.sha256,
+        propietarioId: actorActual.id,
+      });
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          origenNoConfiable: true,
+          videoId: resVid.videoId,
+          url: resVid.url,
+          titulo: resVid.titulo,
+          canal: resVid.canal,
+          duracionSeg: resVid.duracionSeg,
+          idioma: resVid.idioma,
+          totalSegmentos: resVid.segmentos.length,
+          puntosClave: resVid.puntosClave,
+          transcripcionCompacta: resVid.transcripcionCompacta.slice(0, 12_000),
+          sha256: resVid.sha256,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/flota/auditar-folding") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      const subagentes = Array.isArray(body.subagentes)
+        ? (body.subagentes as EspecificacionSubagenteAudit[]).slice(0, 32)
+        : [];
+      const skills = Array.isArray(body.skills)
+        ? (body.skills as EspecificacionSkillAudit[]).slice(0, 128)
+        : [];
+      const informe = auditarFoldingAgentesYSkills({ subagentes, skills });
+      responderApiJson(res, 200, informe, tokenBearer);
       return true;
     }
 

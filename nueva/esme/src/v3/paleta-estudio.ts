@@ -108,6 +108,7 @@ export const PALETAS_ESTUDIO: Readonly<Record<MundoVisual, PaletaMundoEstudio>> 
 });
 
 export type SuperficieV3 =
+  | "mesa"
   | "estudio"
   | "documentos"
   | "navegador"

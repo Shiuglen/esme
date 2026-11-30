@@ -7,4 +7,5 @@ export * from "./video-y-vision.js";
 export * from "./motor-cdp-real.js";
 export * from "./motor-avanzado.js";
 export * from "./perfil-y-absorbedor.js";
+export * from "./absorbedor-video-profundo.js";
 export * from "./servidor-mcp-navegador.js";
