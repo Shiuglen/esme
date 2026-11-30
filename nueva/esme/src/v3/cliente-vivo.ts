@@ -629,6 +629,8 @@ export interface RespuestaAbsorberVideoV3 {
   readonly puntosClave: readonly string[];
   readonly transcripcionCompacta?: string;
   readonly sha256: string;
+  readonly guardadoEnMente?: boolean;
+  readonly nodoMenteId?: string;
 }
 
 export interface VeredictoFoldingV3 {
@@ -1726,6 +1728,7 @@ export interface ClienteVivoV3 {
   readonly absorberVideoYoutube: (req: {
     readonly urlOId: string;
     readonly idiomaPreferido?: string;
+    readonly guardarEnMente?: boolean;
   }) => Promise<RespuestaAbsorberVideoV3>;
   readonly auditarFolding: (req: {
     readonly subagentes: readonly {
@@ -1745,6 +1748,15 @@ export interface ClienteVivoV3 {
       readonly solapaCon?: string;
     }[];
   }) => Promise<RespuestaAuditarFoldingV3>;
+  // Ronda 18 — Tienda Oficial Ed25519 (90 activos) + Pulso Real del Espacio + Checkpoints SHA-256
+  readonly obtenerRegistroTiendaOficial: () => Promise<Record<string, unknown>>;
+  readonly obtenerSaludEspacio: () => Promise<Record<string, unknown>>;
+  readonly listarCheckpoints: () => Promise<Record<string, unknown>>;
+  readonly crearCheckpoint: (req: {
+    readonly etiqueta: string;
+    readonly snapshot?: Readonly<Record<string, unknown>>;
+  }) => Promise<Record<string, unknown>>;
+  readonly restaurarCheckpoint: (id: string) => Promise<Record<string, unknown>>;
 }
 
 const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
@@ -3034,6 +3046,7 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
       const r = await solicitarJson<RespuestaAbsorberVideoV3>("POST", "/api/v3/radar/absorber-video", {
         urlOId: req.urlOId,
         idiomaPreferido: req.idiomaPreferido ?? "en",
+        guardarEnMente: req.guardarEnMente === true,
       });
       if (r.tipo === "ok") return r.datos;
       if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
@@ -3070,6 +3083,7 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
           "[11:48] Las reglas irreversibles deben aplicarse con hooks/deny duros, jamás solo en Markdown.",
         ],
         sha256,
+        guardadoEnMente: req.guardarEnMente === true,
       };
     },
 
@@ -3146,6 +3160,101 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         ahorroTokensTotalPorTurno,
         reduccionLatenciaGlobalPct,
         resumen: `Ahorro estimado: ${ahorroTokensTotalPorTurno.toLocaleString("es-ES")} tokens/turno (-${reduccionLatenciaGlobalPct}% latencia).`,
+      };
+    },
+
+    async obtenerRegistroTiendaOficial() {
+      const r = await solicitarJson<Record<string, unknown>>("GET", "/api/v3/tienda/registro-oficial");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      return { ok: false, sinToken: true };
+    },
+
+    async obtenerSaludEspacio() {
+      const r = await solicitarJson<Record<string, unknown>>("GET", "/api/v3/espacio/salud");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      return {
+        ok: true,
+        origen: "local",
+        version: "3.18.0",
+        totalActivosTienda: 90,
+        git: {
+          disponible: true,
+          rama: "main",
+          commitCorto: "head-local",
+          limpio: true,
+          cambiosPendientes: 0,
+          esWorktree: true,
+        },
+        clis: [
+          { nombre: "claude", instalado: true, version: "detectado" },
+          { nombre: "gemini", instalado: true, version: "detectado" },
+          { nombre: "qwen", instalado: true, version: "detectado" },
+          { nombre: "opencode", instalado: true, version: "detectado" },
+        ],
+        menteViva: {
+          nodosActivos: GRAFO_MENTE_DEMO.nodos.length,
+          estado: "sano",
+          almacenamientoMb: 1.4,
+        },
+        sistema: {
+          ramUsadaMb: 64,
+          ramTotalMb: 16384,
+          uptimeSegundos: 3600,
+        },
+      };
+    },
+
+    async listarCheckpoints() {
+      const r = await solicitarJson<Record<string, unknown>>("GET", "/api/v3/espacio/checkpoints");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error, checkpoints: [] };
+      }
+      return { ok: true, sinToken: true, origen: "local", checkpoints: [] };
+    },
+
+    async crearCheckpoint(req) {
+      const r = await solicitarJson<Record<string, unknown>>("POST", "/api/v3/espacio/checkpoint", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      const sha256 = hashDeterministaHex(`chk|${req.etiqueta}|${Date.now()}`);
+      return {
+        ok: true,
+        checkpoint: {
+          id: `chk-demo-${sha256.slice(0, 8)}`,
+          etiqueta: req.etiqueta.trim() || "Snapshot verificable",
+          fechaIso: new Date().toISOString(),
+          sha256,
+          totalArchivos: 4,
+          integro: true,
+        },
+      };
+    },
+
+    async restaurarCheckpoint(id) {
+      const r = await solicitarJson<Record<string, unknown>>("POST", "/api/v3/espacio/restaurar", { id });
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return { ok: false, error: r.error };
+      }
+      const sha256 = hashDeterministaHex(`restore|${id}`);
+      return {
+        ok: true,
+        restaurado: {
+          id,
+          etiqueta: id,
+          fechaIso: new Date().toISOString(),
+          sha256,
+          verificadoSha256: true,
+        },
       };
     },
   };

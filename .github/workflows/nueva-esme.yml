@@ -1,0 +1,65 @@
+name: nueva-esme
+
+# Puerta verificable de Esme v3/v4 (`nueva/harness` + `nueva/esme`).
+# Corre en cada PR o push que toque `nueva/**` y también por disparo manual (`workflow_dispatch`).
+on:
+  pull_request:
+    paths:
+      - "nueva/harness/**"
+      - "nueva/esme/**"
+      - ".github/workflows/nueva-esme.yml"
+  push:
+    branches: [prueba0-fase1]
+    paths:
+      - "nueva/harness/**"
+      - "nueva/esme/**"
+      - ".github/workflows/nueva-esme.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nueva-esme-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: nueva/harness
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: nueva/harness/package-lock.json
+      - name: instalar dependencias
+        run: npm ci
+      - name: comprobación de tipos (tsc)
+        run: npx tsc --noEmit
+      - name: pruebas del núcleo, tienda oficial, radar y API v3
+        run: npx vitest run pruebas/radar-video-y-folding-r17.test.ts pruebas/tienda-oficial-y-checkpoints-r18.test.ts pruebas/api-enjambre-y-release-r15.test.ts
+
+  estudio-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: nueva/esme
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: nueva/esme/package-lock.json
+      - name: instalar dependencias
+        run: npm ci
+      - name: compilación de producción (tsc + vite build)
+        run: npm run build
+      - name: pruebas unitarias de interfaz (vitest)
+        run: npx vitest run src/v3/__tests__/

@@ -112,7 +112,7 @@ import { VistaMesaViva } from "./vistas/VistaMesaViva";
 import { VistaMhsHardware } from "./vistas/VistaMhsHardware";
 import { VistaNavegadorIA } from "./vistas/VistaNavegadorIA";
 import { VistaRutinasBandeja } from "./vistas/VistaRutinasBandeja";
-import { VistaTienda } from "./vistas/VistaTienda";
+import { VistaTienda, type RegistroOficialTiendaV3 } from "./vistas/VistaTienda";
 import "../estilos.css";
 import "./mundos.css";
 
@@ -499,6 +499,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [canjeandoInv, setCanjeandoInv] = useState(false);
   const [errorUnirse, setErrorUnirse] = useState<string | null>(null);
   const [hidratacionRev, setHidratacionRev] = useState(0);
+  const [registroTiendaOficial, setRegistroTiendaOficial] = useState<RegistroOficialTiendaV3 | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const hidratacionGenRef = useRef(0);
@@ -618,6 +619,16 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         if (eq.ok && Array.isArray(eq.miembros)) setEquipo(eq);
         if (act.ok && typeof act.versionActual === "string") setActualizacion(act);
         if (enj.ok && Array.isArray(enj.misiones)) setMisionesEnjambre(enj.misiones);
+        const regOficial = await cliente.obtenerRegistroTiendaOficial();
+        if (
+          esVigente() &&
+          regOficial.ok === true &&
+          Array.isArray(regOficial.pieles) &&
+          typeof regOficial.verificacion === "object" &&
+          regOficial.verificacion !== null
+        ) {
+          setRegistroTiendaOficial(regOficial as unknown as RegistroOficialTiendaV3);
+        }
       } catch {
         if (esVigente()) setModoConexion("demostracion");
       }
@@ -1756,6 +1767,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 }}
                 onAbrirEnjambre={() => irASuperficie("enjambre")}
                 onAbrirDocumentos={() => irASuperficie("documentos")}
+                onAbrirTienda={() => irASuperficie("tienda")}
               />
             )}
 
@@ -1864,6 +1876,13 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 articulos={tienda}
                 onActualizarArticulos={setTienda}
                 cliente={cliente}
+                registroOficial={registroTiendaOficial}
+                onAplicarAdn={aplicarAdnVisual}
+                onIrAChatConPrompt={(prompt) => {
+                  setBorrador(prompt);
+                  setSuperficie("estudio");
+                  setTimeout(() => textareaRef.current?.focus(), 40);
+                }}
               />
             )}
 
