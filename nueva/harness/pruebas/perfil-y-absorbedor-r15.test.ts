@@ -352,9 +352,10 @@ describe("Ronda 15 — Perfil Persistente Propio de Esme + Absorbedor Web Pagina
     expect(scrollCerrada.ok).toBe(false);
     expect(scrollCerrada.motivo).toMatch(/cerrada/i);
 
-    // 2. Servidor MCP Navegador expone 17 herramientas con `navegador_absorber_paginado`, bloquea SEP-2577 y valida pi-schema cerrado
-    expect(HERRAMIENTAS_MCP_NAVEGADOR.length).toBe(17);
+    // 2. Servidor MCP Navegador expone 18 herramientas con `navegador_absorber_paginado` y `navegador_absorber_video_profundo`, bloquea SEP-2577 y valida pi-schema cerrado
+    expect(HERRAMIENTAS_MCP_NAVEGADOR.length).toBe(18);
     expect(HERRAMIENTAS_MCP_NAVEGADOR.some((h) => h.name === "navegador_absorber_paginado")).toBe(true);
+    expect(HERRAMIENTAS_MCP_NAVEGADOR.some((h) => h.name === "navegador_absorber_video_profundo")).toBe(true);
 
     const srv = new ServidorMcpNavegador({ opcionesCdp: { permitirLoopbackPruebas: true } });
     try {

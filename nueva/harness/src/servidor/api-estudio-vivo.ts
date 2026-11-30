@@ -43,6 +43,12 @@ import {
 import { validarUrlPublicaAntiSsrf } from "../investigacion/deep-research.js";
 import { crearPuenteMenteViva } from "../memoria/puente-mente-viva.js";
 import { absorberVideoYoutubeProfundo } from "../navegador-ia/absorbedor-video-profundo.js";
+import { cargarRegistroOficialTienda } from "../tienda/registro-oficial.js";
+import {
+  crearGestorCheckpointsEspacio,
+  diagnosticarSaludEspacio,
+  ErrorCheckpointEspacio,
+} from "./checkpoints-espacio.js";
 import {
   destilarHtmlARefs,
   ejecutarAccionSobreRef,
@@ -68,7 +74,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.17.0";
+export const VERSION_API_ESTUDIO_V3 = "3.18.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -1727,6 +1733,8 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       ahora,
     });
   const documentosAlmacenados = new Map<string, DocumentoAlmacenadoInternoV3>();
+  const registroTiendaOficialPromesa = cargarRegistroOficialTienda();
+  const gestorCheckpoints = crearGestorCheckpointsEspacio(opciones.dirDatos);
   const orquestadorEnjambreLocal = opciones.orquestadorEnjambre
     ? null
     : crearAdaptadorOrquestadorEnjambreRealV3({
@@ -2262,6 +2270,9 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/mhs/dispositivos",
         "/api/v3/nodos",
         "/api/v3/tienda",
+        "/api/v3/tienda/registro-oficial",
+        "/api/v3/espacio/salud",
+        "/api/v3/espacio/checkpoints",
         "/api/v3/rutinas",
         "/api/v3/necesita",
         "/api/v3/avionica",
@@ -2286,6 +2297,9 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/enjambre/lanzar",
         "/api/v3/enjambre/cancelar",
         "/api/v3/artefactos/exportar",
+        "/api/v3/radar/absorber-video",
+        "/api/v3/flota/auditar-folding",
+        "/api/v3/espacio/checkpoint",
       ]);
 
       const permitida =
@@ -2424,6 +2438,143 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         };
       }).sort((a, b) => b.wilson95 - a.wilson95);
       responderApiJson(res, 200, { ok: true, articulos }, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/tienda/registro-oficial") {
+      if (!exigirGet()) return true;
+      const registroTiendaOficial = await registroTiendaOficialPromesa;
+      const docsMap = new Map(registroTiendaOficial.verificacionDocumentos.map((d) => [d.archivo, d.ok]));
+      const artefactosOk =
+        registroTiendaOficial.verificacionPaquetesTgz.length > 0 &&
+        registroTiendaOficial.verificacionPaquetesTgz.every((t) => t.ok);
+      const emitidoEn =
+        Number.isFinite(registroTiendaOficial.emitido) && registroTiendaOficial.emitido > 0
+          ? new Date(registroTiendaOficial.emitido).toISOString()
+          : undefined;
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          version: registroTiendaOficial.version,
+          origen: registroTiendaOficial.firmaEd25519Valida ? "ed25519-verificado" : "fallo-verificacion",
+          totalActivos: registroTiendaOficial.totalActivos,
+          verificacion: {
+            firmaVerificada: registroTiendaOficial.firmaEd25519Valida,
+            algoritmo: "ed25519-sha512",
+            clavesFijadas: registroTiendaOficial.clavesFijadas,
+            firmantePrincipal: "76b0d2152bf7c3d9",
+            ...(emitidoEn ? { emitidoEn } : {}),
+            detalle: {
+              indexOk: docsMap.get("index.json") === true,
+              catalogoOk: docsMap.get("catalogo.json") === true,
+              artefactosOk,
+              recursosOk: docsMap.get("recursos.json") === true,
+            },
+          },
+          pieles: registroTiendaOficial.pieles.map((p) => ({
+            id: p.id,
+            nombre: p.nombre,
+            autor: p.autor,
+            descripcion: p.descripcion,
+            etiquetas: p.etiquetas,
+            version: Number(p.version) || 1,
+            coloresNoche: p.coloresNoche ?? { fondo: "#0a0e1a", superficie: "#12182b", texto: "#f1f5ff", acento: "#5b8cff" },
+            coloresDia: p.coloresDia ?? { fondo: "#f8fafc", superficie: "#ffffff", texto: "#0f172a", acento: "#2563eb" },
+            radio: p.radio,
+          })),
+          modulos: registroTiendaOficial.modulos.map((m) => ({
+            id: m.id,
+            version: m.version,
+            categoria: String(m.metadatos?.category ?? "tool"),
+            descripcion: m.descripcion,
+            etiquetas: m.etiquetas,
+            tarSha256: m.sha256,
+            bytes: m.tamanoBytes,
+            arbolSha256: m.arbolSha256,
+            publicadoPor: m.firmante,
+            publicadoEn: String(m.metadatos?.publicadoEn ?? "2026-11-01"),
+            firmaOk: registroTiendaOficial.firmaEd25519Valida && m.firmasEd25519.length > 0,
+            declaradas: m.permisosRequeridos,
+            usadas: m.permisosUsados ?? [],
+            nivel: m.nivel ?? "ok",
+            causa: m.causa,
+            bench: m.bench
+              ? {
+                  casos: m.bench.casos ?? 0,
+                  recallBase: m.bench.recallBase ?? null,
+                  recallCon: m.bench.recallCon ?? null,
+                  delta: m.bench.delta ?? null,
+                  tokensBase: m.bench.tokensBase ?? null,
+                  tokensCon: m.bench.tokensCon ?? null,
+                  tokensCiclo: m.bench.tokensCiclo ?? null,
+                  cicloOk: m.bench.cicloOk ?? null,
+                }
+              : undefined,
+          })),
+          skills: registroTiendaOficial.skills.map((s) => ({
+            id: s.id,
+            entra: s.entra !== false,
+            nivel: s.nivel ?? "ok",
+            causa: s.causa ?? "",
+            licencia: s.licencia,
+            commit: s.commit ?? "",
+            arbolSha256: s.arbolSha256 ?? s.sha256,
+            ficheros: Number(s.metadatos?.ficheros ?? 1),
+            bytes: s.tamanoBytes,
+            ejecutables: Boolean(s.metadatos?.ejecutables),
+          })),
+          agentes: registroTiendaOficial.agentes.map((a) => ({
+            id: a.id,
+            nombre: a.nombre,
+            autor: a.autor,
+            descripcion: a.descripcion,
+            etiquetas: a.etiquetas,
+            comando: a.comando ?? "",
+            herramientas: a.herramientas ?? [],
+            ejemplo: a.ejemplo,
+          })),
+          recursos: registroTiendaOficial.recursos.map((r) => ({
+            id: r.id,
+            nombre: r.nombre,
+            url: r.url ?? "",
+            tipo: r.tipoRecurso ?? "repo",
+            paraQue: r.descripcion,
+            etiquetas: r.etiquetas,
+            licencia: r.licencia,
+            veredicto: r.veredictoRecurso ?? "probado",
+          })),
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/espacio/salud") {
+      if (!exigirGet()) return true;
+      const grafoActual = await menteViva.obtenerGrafo();
+      const salud = await diagnosticarSaludEspacio(process.cwd(), {
+        nodosMenteViva: grafoActual.nodos.length,
+        detectarClis: () => puenteCasas.detectarClis(),
+      });
+      responderApiJson(
+        res,
+        200,
+        {
+          ...salud,
+          ok: true,
+          origen: "vivo",
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/espacio/checkpoints") {
+      if (!exigirGet()) return true;
+      const checkpoints = await gestorCheckpoints.listarCheckpoints();
+      responderApiJson(res, 200, { ok: true, checkpoints }, tokenBearer);
       return true;
     }
 
@@ -5709,13 +5860,30 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         return true;
       }
       const idiomaPreferido = typeof body.idiomaPreferido === "string" ? body.idiomaPreferido.trim().slice(0, 5) : "en";
+      const guardarEnMente = body.guardarEnMente === true;
       const resVid = await absorberVideoYoutubeProfundo({ urlOId, idiomaPreferido });
       if (!resVid.ok) {
         responderApiJson(res, 400, { ok: false, error: resVid.motivo }, tokenBearer);
         return true;
       }
+      let guardadoEnMente = false;
+      let nodoMenteId: string | undefined;
+      if (guardarEnMente && organismo.leyesVuelo.leyActiva() !== "direct-law") {
+        const resumenPuntos = resVid.puntosClave.slice(0, 3).join(" | ");
+        const textoMente = redactarTextoApiV3(
+          `[ORIGEN EXTERNO NO CONFIABLE · YouTube ${resVid.canal}] ${resVid.titulo} (${resVid.url}, sha256:${resVid.sha256.slice(0, 12)}): ${resumenPuntos}`.slice(0, 1900),
+          tokenBearer,
+        );
+        const nodo = await menteViva.recordar({
+          texto: textoMente,
+          nivel: "context",
+          dominio: "radar-video",
+        });
+        guardadoEnMente = true;
+        nodoMenteId = nodo.id;
+      }
       registrarFdrSilencioso("radar-video-absorbido", {
-        resumen: `video absorbido ${resVid.videoId} (${resVid.segmentos.length} segs)`,
+        resumen: `video absorbido ${resVid.videoId} (${resVid.segmentos.length} segs, mente=${guardadoEnMente})`,
         videoId: resVid.videoId,
         sha256: resVid.sha256,
         propietarioId: actorActual.id,
@@ -5736,9 +5904,77 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
           puntosClave: resVid.puntosClave,
           transcripcionCompacta: resVid.transcripcionCompacta.slice(0, 12_000),
           sha256: resVid.sha256,
+          guardadoEnMente,
+          ...(nodoMenteId ? { nodoMenteId } : {}),
         },
         tokenBearer,
       );
+      return true;
+    }
+
+    if (pathname === "/api/v3/espacio/checkpoint") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "creación de checkpoints bloqueada en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const etiqueta = typeof body.etiqueta === "string" ? body.etiqueta.trim() : "";
+      try {
+        const grafoActual = await menteViva.obtenerGrafo();
+        const snapshotBase =
+          body.snapshot && typeof body.snapshot === "object" && !Array.isArray(body.snapshot)
+            ? (body.snapshot as Record<string, unknown>)
+            : {
+                versionApi: VERSION_API_ESTUDIO_V3,
+                leyVuelo: organismo.leyesVuelo.leyActiva(),
+                nodosMenteViva: grafoActual.nodos.length,
+                paquetesAutorizados: organismo.tienda
+                  .listarPaquetes()
+                  .filter((p) => p.estado === "autorizado" && p.habilitado)
+                  .map((p) => p.id),
+                creadoPor: actorActual.id,
+              };
+        const checkpoint = await gestorCheckpoints.crearCheckpoint(etiqueta, snapshotBase);
+        registrarFdrSilencioso("accion-evaluada", {
+          resumen: `checkpoint creado ${checkpoint.id} (${checkpoint.sha256.slice(0, 12)})`,
+          sha256: checkpoint.sha256,
+        });
+        responderApiJson(res, 200, { ok: true, checkpoint }, tokenBearer);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "error al crear checkpoint";
+        responderApiJson(res, 400, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+      }
+      return true;
+    }
+
+    if (pathname === "/api/v3/espacio/restaurar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "restauración de checkpoints bloqueada en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      try {
+        const restaurado = await gestorCheckpoints.restaurarCheckpoint(id);
+        registrarFdrSilencioso("accion-evaluada", {
+          resumen: `checkpoint restaurado ${restaurado.id} (sha256 verificado)`,
+          sha256: restaurado.sha256,
+        });
+        responderApiJson(res, 200, { ok: true, restaurado }, tokenBearer);
+      } catch (err) {
+        const status =
+          err instanceof ErrorCheckpointEspacio
+            ? err.codigo === "NO_ENCONTRADO"
+              ? 404
+              : err.codigo === "INTEGRIDAD_SHA256" || err.codigo === "ENLACE_SIMBOLICO"
+                ? 409
+                : 400
+            : 400;
+        const msg = err instanceof Error ? err.message : "error al restaurar checkpoint";
+        responderApiJson(res, status, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+      }
       return true;
     }
 

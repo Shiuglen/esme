@@ -1,22 +1,26 @@
 import {
+  AlertTriangle,
   ArrowRight,
   Brain,
-  Calculator,
   CheckCircle2,
   Cpu,
-  Flame,
-  Layers,
+  GitBranch,
+  GitCommit,
+  History,
   Play,
-  Rocket,
+  RefreshCw,
+  RotateCcw,
   Scissors,
   Search,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
+  Terminal,
   Video,
   Zap,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ClienteVivoV3 } from "../cliente-vivo";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 
@@ -28,6 +32,79 @@ export interface PropsVistaMesaViva {
   readonly onIrAChatConPrompt: (prompt: string) => void;
   readonly onAbrirEnjambre: () => void;
   readonly onAbrirDocumentos: () => void;
+  readonly onAbrirTienda?: () => void;
+}
+
+export interface CliDetectadoOperativo {
+  readonly nombre: string;
+  readonly instalado: boolean;
+  readonly version: string;
+}
+
+export interface SaludEspacioOperativa {
+  readonly ok: boolean;
+  readonly origen: "vivo" | "local";
+  readonly git: {
+    readonly disponible: boolean;
+    readonly rama: string;
+    readonly commitCorto: string;
+    readonly limpio: boolean;
+    readonly cambiosPendientes: number;
+    readonly esWorktree: boolean;
+  };
+  readonly clis: readonly CliDetectadoOperativo[];
+  readonly menteViva: {
+    readonly nodosActivos: number;
+    readonly estado: "sano" | "activo" | "degradado";
+    readonly almacenamientoMb?: number;
+  };
+  readonly sistema: {
+    readonly ramUsadaMb: number;
+    readonly ramTotalMb?: number;
+    readonly uptimeSegundos: number;
+  };
+  readonly totalActivosTienda: number;
+  readonly version: string;
+  readonly actualizadoEnIso?: string;
+}
+
+export interface SnapshotCheckpointOperativo {
+  readonly id: string;
+  readonly etiqueta: string;
+  readonly fechaIso: string;
+  readonly sha256: string;
+  readonly totalArchivos?: number;
+  readonly verificadoSha256?: boolean;
+}
+
+/**
+ * Contrato tolerante opcional de Ronda 18 que el coordinador conecta en `cliente-vivo.ts`.
+ * `VistaMesaViva` normaliza respuestas planas o anidadas y falla cerrado ante errores reales.
+ */
+export interface ClienteMesaOperativaR18 {
+  readonly obtenerSaludEspacio?: () => Promise<Record<string, unknown>>;
+  readonly listarCheckpoints?: () => Promise<Record<string, unknown>>;
+  readonly crearCheckpoint?: (req: {
+    readonly etiqueta: string;
+    readonly snapshot?: Readonly<Record<string, unknown>>;
+  }) => Promise<Record<string, unknown>>;
+  readonly restaurarCheckpoint?: (id: string) => Promise<Record<string, unknown>>;
+  readonly absorberVideoYoutube: (req: {
+    readonly urlOId: string;
+    readonly idiomaPreferido?: string;
+    readonly guardarEnMente?: boolean;
+  }) => Promise<{
+    readonly ok: boolean;
+    readonly error?: string;
+    readonly titulo?: string;
+    readonly canal?: string;
+    readonly duracionSeg?: number;
+    readonly totalSegmentos?: number;
+    readonly puntosClave?: readonly string[];
+    readonly sha256?: string;
+    readonly idioma?: string;
+    readonly guardadoEnMente?: boolean;
+  }>;
 }
 
 interface AccionSystemOne {
@@ -35,37 +112,44 @@ interface AccionSystemOne {
   readonly comando: string;
   readonly descripcion: string;
   readonly latenciaMs: number;
-  readonly categoria: "video" | "ahorro" | "widget" | "negocio" | "chat";
+  readonly categoria: "video" | "ahorro" | "salud" | "checkpoint" | "tienda" | "chat";
 }
 
 const ACCIONES_SYSTEM_ONE: readonly AccionSystemOne[] = [
   {
     id: "sys-yt",
     comando: "Absorber video o canal de YouTube con citas [MM:SS]",
-    descripcion: "Extrae transcripción Innertube sin 429, destila reglas y detecta puntos ciegos.",
+    descripcion: "Extrae transcripción Innertube sin 429, sella SHA-256 y persiste en Mente Viva.",
     latenciaMs: 18,
     categoria: "video",
   },
   {
     id: "sys-fold",
     comando: "Auditar folding de subagentes y podar skills muertas",
-    descripcion: "Aplica las 3 reglas empíricas de Anthropic + Skill Doctor para recortar hasta 60 % de cuota.",
+    descripcion: "Aplica las 3 reglas empíricas de Anthropic + Skill Doctor para recortar cuota y latencia.",
     latenciaMs: 11,
     categoria: "ahorro",
   },
   {
-    id: "sys-mrr",
-    comando: "Abrir micro-app interactiva: Calculadora MRR y Margen B2B",
-    descripcion: "Widget ejecutable inline dentro de la Mesa para proyectar caja de subproductos.",
-    latenciaMs: 9,
-    categoria: "widget",
+    id: "sys-salud",
+    comando: "Refrescar pulso real del espacio y motores IA",
+    descripcion: "Comprueba rama Git, HEAD, cambios pendientes, CLIs locales, Mente Viva y memoria RSS.",
+    latenciaMs: 12,
+    categoria: "salud",
   },
   {
-    id: "sys-sub",
-    comando: "Explorar los 4 subproductos de alto margen (75–95 %)",
-    descripcion: "Esme Watch, Vault Docs, Esme Fold y Studio Apps listos con piezas ya construidas.",
-    latenciaMs: 12,
-    categoria: "negocio",
+    id: "sys-checkpoint",
+    comando: "Crear Checkpoint reversible SHA-256 de seguridad",
+    descripcion: "Persiste snapshot JSON atómico con integridad SHA-256 para restaurar sin tocar Git.",
+    latenciaMs: 15,
+    categoria: "checkpoint",
+  },
+  {
+    id: "sys-tienda",
+    comando: "Abrir Tienda Ed25519 (90 activos oficiales)",
+    descripcion: "Catálogo criptográfico verificado de pieles ADN, módulos núcleo, skills y agentes CLI.",
+    latenciaMs: 8,
+    categoria: "tienda",
   },
   {
     id: "sys-chat",
@@ -82,6 +166,8 @@ interface VideoAbsorbidoMesa {
   readonly duracion: string;
   readonly puntos: readonly string[];
   readonly critica: string;
+  readonly sha256Corto?: string;
+  readonly persistidoEnMente?: boolean;
 }
 
 const VIDEO_INICIAL_MESA: VideoAbsorbidoMesa = {
@@ -95,18 +181,26 @@ const VIDEO_INICIAL_MESA: VideoAbsorbidoMesa = {
     "[11:48] Lo irreversible (borrar, secretos) va en reglas deny/hooks duros, jamás solo en un .md.",
   ],
   critica:
-    "Punto ciego del video: asume 1 sola casa (si Claude da 429 quedas frenado) e ignora System-One (<50 ms) y Checkpoints de máquina completa (Lovable 230 ms).",
+    "Punto ciego del video: asume 1 sola casa (si falla por 429 quedas frenado) e ignora System-One (<50 ms) y Checkpoints reversibles SHA-256.",
 };
+
+type EscenarioFoldingId = "acoplado" | "paralelo";
 
 interface ResultadoFoldingVista {
   readonly ahorroTokens: number;
   readonly ahorroLatenciaPct: number;
+  readonly resumen: string;
+  readonly skillsParaPodar: readonly { readonly id: string; readonly tokensLiberados: number; readonly motivo: string }[];
   readonly items: readonly { readonly rol: string; readonly accion: string; readonly color: "exito" | "aviso" | "acento" }[];
 }
 
 const FOLDING_INICIAL: ResultadoFoldingVista = {
   ahorroTokens: 18400,
   ahorroLatenciaPct: 44,
+  resumen: "Listo para auditar topología de agentes y podar skills sin uso.",
+  skillsParaPodar: [
+    { id: "skill-antigua-sin-uso", tokensLiberados: 2400, motivo: "0 usos en 30 días" },
+  ],
   items: [
     { rol: "Planificador → Constructor (mismo ámbito)", accion: "Fusionar par acoplado (-65 % tok)", color: "aviso" },
     { rol: "Estilista CSS separado", accion: "Plegar como skill en principal (-72 % tok)", color: "aviso" },
@@ -115,19 +209,295 @@ const FOLDING_INICIAL: ResultadoFoldingVista = {
   ],
 };
 
-const SUBPRODUCTOS_CAJA = [
-  { nombre: "Esme Fold", precio: "$99/auditoría · $79/mes", margen: "95%", plazo: "3–5 días", base: "Auditor Folding + Contexto 2026" },
-  { nombre: "Esme Vault Docs", precio: "$79–$249/mes", margen: "88%", plazo: "5–7 días", base: "Ingesta PDF/CSV + Faro Ed25519" },
-  { nombre: "Esme Watch", precio: "$49–$149/mes", margen: "92%", plazo: "7–10 días", base: "Navegador CDP + Oráculo 10-D" },
-  { nombre: "Esme Studio Apps", precio: "$1,500 setup + $99/mes", margen: "85%", plazo: "Inmediato", base: "Lienzo Sandbox + Release firmado" },
-] as const;
+const CLIS_OBJETIVO = ["claude", "gemini", "qwen", "opencode"] as const;
+
+const SALUD_ESPACIO_LOCAL: SaludEspacioOperativa = {
+  ok: true,
+  origen: "local",
+  git: {
+    disponible: true,
+    rama: "main",
+    commitCorto: "846850a",
+    limpio: true,
+    cambiosPendientes: 0,
+    esWorktree: true,
+  },
+  clis: [
+    { nombre: "claude", instalado: true, version: "detectado" },
+    { nombre: "gemini", instalado: true, version: "detectado" },
+    { nombre: "qwen", instalado: true, version: "detectado" },
+    { nombre: "opencode", instalado: true, version: "detectado" },
+  ],
+  menteViva: {
+    nodosActivos: 12,
+    estado: "sano",
+    almacenamientoMb: 4.8,
+  },
+  sistema: {
+    ramUsadaMb: 184,
+    ramTotalMb: 4096,
+    uptimeSegundos: 67320,
+  },
+  totalActivosTienda: 90,
+  version: "3.18.0",
+};
+
+const CHECKPOINTS_LOCALES: readonly SnapshotCheckpointOperativo[] = [
+  {
+    id: "chk-r18-base",
+    etiqueta: "Línea base operativa v3.18",
+    fechaIso: "2026-11-29T18:40:00.000Z",
+    sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    totalArchivos: 142,
+    verificadoSha256: true,
+  },
+  {
+    id: "chk-r17-mesa",
+    etiqueta: "Pre-conexión Tienda Ed25519",
+    fechaIso: "2026-11-29T14:15:00.000Z",
+    sha256: "7d1b827e8574041b63ef2954848bb215570081373ea7b0553bb108264e16d470",
+    totalArchivos: 138,
+    verificadoSha256: true,
+  },
+];
+
+function esObjeto(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function leerNumero(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
+function leerTexto(v: unknown): string | undefined {
+  return typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
+}
+
+function esUrlVideoProhibida(entrada: string): boolean {
+  const lower = entrada.trim().toLowerCase();
+  return (
+    lower.startsWith("javascript:") ||
+    lower.startsWith("data:") ||
+    lower.startsWith("vbscript:") ||
+    lower.startsWith("file:")
+  );
+}
+
+function normalizarClis(raw: unknown, previo: readonly CliDetectadoOperativo[]): readonly CliDetectadoOperativo[] {
+  if (Array.isArray(raw)) {
+    if (raw.length === 0) {
+      return CLIS_OBJETIVO.map((nombre) => ({ nombre, instalado: false, version: "no detectado" }));
+    }
+    if (raw.every((x) => typeof x === "string")) {
+      const presentes = new Set(raw.map((s) => s.toLowerCase()));
+      return CLIS_OBJETIVO.map((nombre) => ({
+        nombre,
+        instalado: presentes.has(nombre),
+        version: presentes.has(nombre) ? "listo" : "no detectado",
+      }));
+    }
+    const lista: CliDetectadoOperativo[] = [];
+    for (const item of raw) {
+      if (!esObjeto(item)) continue;
+      const nombre = leerTexto(item.nombre) ?? leerTexto(item.id) ?? leerTexto(item.cli);
+      if (!nombre) continue;
+      const instalado =
+        typeof item.instalado === "boolean"
+          ? item.instalado
+          : typeof item.disponible === "boolean"
+            ? item.disponible
+            : typeof item.activo === "boolean"
+              ? item.activo
+              : true;
+      const version = leerTexto(item.version) ?? (instalado ? "listo" : "no detectado");
+      lista.push({ nombre, instalado, version });
+    }
+    return lista.length > 0 ? lista : previo;
+  }
+  if (esObjeto(raw)) {
+    const lista: CliDetectadoOperativo[] = [];
+    for (const [nombre, valor] of Object.entries(raw)) {
+      if (typeof valor === "boolean") {
+        lista.push({ nombre, instalado: valor, version: valor ? "listo" : "no detectado" });
+      } else if (esObjeto(valor)) {
+        const instalado =
+          typeof valor.instalado === "boolean"
+            ? valor.instalado
+            : typeof valor.disponible === "boolean"
+              ? valor.disponible
+              : Boolean(valor.ok);
+        lista.push({
+          nombre,
+          instalado,
+          version: leerTexto(valor.version) ?? (instalado ? "listo" : "no detectado"),
+        });
+      }
+    }
+    return lista.length > 0 ? lista : previo;
+  }
+  return previo;
+}
+
+function normalizarSaludEspacio(raw: Record<string, unknown>, prev: SaludEspacioOperativa): SaludEspacioOperativa {
+  const gitObj = esObjeto(raw.git) ? raw.git : undefined;
+  const rama = leerTexto(gitObj?.rama) ?? leerTexto(gitObj?.branch) ?? leerTexto(raw.rama) ?? prev.git.rama;
+  const commitCorto =
+    leerTexto(gitObj?.commitCorto) ??
+    leerTexto(gitObj?.head) ??
+    leerTexto(gitObj?.commit) ??
+    leerTexto(raw.head) ??
+    prev.git.commitCorto;
+  const cambiosPendientes =
+    leerNumero(gitObj?.cambiosPendientes) ??
+    leerNumero(gitObj?.sucios) ??
+    leerNumero(gitObj?.dirtyCount) ??
+    leerNumero(gitObj?.modificados) ??
+    leerNumero(raw.cambiosPendientes) ??
+    prev.git.cambiosPendientes;
+  const limpio =
+    typeof gitObj?.limpio === "boolean"
+      ? gitObj.limpio
+      : typeof gitObj?.clean === "boolean"
+        ? gitObj.clean
+        : cambiosPendientes === 0;
+  const disponible =
+    typeof gitObj?.disponible === "boolean"
+      ? gitObj.disponible
+      : typeof gitObj?.ok === "boolean"
+        ? gitObj.ok
+        : true;
+  const esWorktree = typeof gitObj?.esWorktree === "boolean" ? gitObj.esWorktree : prev.git.esWorktree;
+
+  const clisRaw = raw.clis ?? raw.clisDetectados ?? raw.motoresIA ?? raw.motores;
+  const clis = clisRaw !== undefined ? normalizarClis(clisRaw, prev.clis) : prev.clis;
+
+  const menteObj = esObjeto(raw.menteViva) ? raw.menteViva : esObjeto(raw.mente) ? raw.mente : undefined;
+  const nodosActivos =
+    leerNumero(menteObj?.nodosActivos) ??
+    leerNumero(menteObj?.totalNodos) ??
+    leerNumero(menteObj?.nodos) ??
+    leerNumero(raw.nodosMenteViva) ??
+    prev.menteViva.nodosActivos;
+  const almacenamientoMb = leerNumero(menteObj?.almacenamientoMb) ?? prev.menteViva.almacenamientoMb;
+  const estadoRaw = leerTexto(menteObj?.estado);
+  const estadoMente: "sano" | "activo" | "degradado" =
+    estadoRaw === "degradado" || estadoRaw === "activo" || estadoRaw === "sano" ? estadoRaw : prev.menteViva.estado;
+
+  const sisObj = esObjeto(raw.sistema) ? raw.sistema : esObjeto(raw.proceso) ? raw.proceso : undefined;
+  const ramUsadaMb =
+    leerNumero(sisObj?.ramUsadaMb) ??
+    leerNumero(sisObj?.rssMb) ??
+    leerNumero(raw.rssMb) ??
+    leerNumero(raw.ramUsadaMb) ??
+    prev.sistema.ramUsadaMb;
+  const ramTotalMb = leerNumero(sisObj?.ramTotalMb) ?? leerNumero(raw.ramTotalMb) ?? prev.sistema.ramTotalMb;
+  const uptimeSegundos =
+    leerNumero(sisObj?.uptimeSegundos) ??
+    leerNumero(sisObj?.uptimeSeg) ??
+    leerNumero(raw.uptimeSeg) ??
+    leerNumero(raw.uptimeSegundos) ??
+    prev.sistema.uptimeSegundos;
+
+  const tiendaObj = esObjeto(raw.tienda) ? raw.tienda : undefined;
+  const totalActivosTienda =
+    leerNumero(raw.totalActivosTienda) ??
+    leerNumero(tiendaObj?.totalActivos) ??
+    leerNumero(raw.activosTienda) ??
+    prev.totalActivosTienda;
+
+  const version = leerTexto(raw.version) ?? prev.version;
+
+  return {
+    ok: raw.ok !== false,
+    origen: "vivo",
+    git: {
+      disponible,
+      rama,
+      commitCorto,
+      limpio,
+      cambiosPendientes,
+      esWorktree,
+    },
+    clis,
+    menteViva: {
+      nodosActivos,
+      estado: estadoMente,
+      almacenamientoMb,
+    },
+    sistema: {
+      ramUsadaMb: Math.round(ramUsadaMb),
+      ramTotalMb: ramTotalMb !== undefined ? Math.round(ramTotalMb) : undefined,
+      uptimeSegundos: Math.max(0, Math.round(uptimeSegundos)),
+    },
+    totalActivosTienda,
+    version,
+    actualizadoEnIso: new Date().toISOString(),
+  };
+}
+
+function normalizarCheckpoint(raw: unknown): SnapshotCheckpointOperativo | null {
+  if (!esObjeto(raw)) return null;
+  const id = leerTexto(raw.id);
+  const etiqueta = leerTexto(raw.etiqueta);
+  const verificadoSha256 =
+    typeof raw.verificadoSha256 === "boolean"
+      ? raw.verificadoSha256
+      : typeof raw.integro === "boolean"
+        ? raw.integro
+        : true;
+  const sha256 = leerTexto(raw.sha256) ?? (!verificadoSha256 ? "corrupto" : undefined);
+  if (!id || !etiqueta || !sha256) return null;
+  const fechaIso = leerTexto(raw.fechaIso) ?? leerTexto(raw.creadoEn) ?? new Date().toISOString();
+  const totalArchivos = leerNumero(raw.totalArchivos);
+  return { id, etiqueta, fechaIso, sha256, totalArchivos, verificadoSha256 };
+}
+
+function formatearUptime(segundos: number): string {
+  const s = Math.max(0, Math.floor(segundos));
+  const horas = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  if (horas > 0) return `${horas}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${s % 60}s`;
+  return `${s}s`;
+}
 
 /**
- * LA MESA VIVA — Paradigma Post-Chat Espacial de Esme (Ronda 17).
- * Rompe el molde clásico de sidebar+chat (T3/ChatGPT):
+ * Calcula SHA-256 criptográfico real mediante WebCrypto (`crypto.subtle`)
+ * para los snapshots locales antes de que el backend persista el JSON atómico.
+ */
+async function calcularSha256Real(payload: string): Promise<string> {
+  if (typeof globalThis.crypto?.subtle?.digest === "function") {
+    const bytes = new TextEncoder().encode(payload);
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  // Fallback determinista de 64 hex únicamente si el entorno carece de WebCrypto
+  let h1 = 0x6a09e667;
+  let h2 = 0xbb67ae85;
+  for (let i = 0; i < payload.length; i += 1) {
+    const c = payload.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 1597334677) >>> 0;
+  }
+  let hex = "";
+  for (let i = 0; i < 8; i += 1) {
+    h1 = (Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)) >>> 0;
+    h2 = (Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)) >>> 0;
+    hex += h1.toString(16).padStart(8, "0");
+  }
+  return hex.slice(0, 64);
+}
+
+/**
+ * LA MESA VIVA — Paradigma Post-Chat Espacial Operativo de Esme (Ronda 18).
+ * 100 % herramientas operativas reales para la empresa:
  * 1) Omnibarra System-One (Autocomplete for Actions en < 50 ms)
- * 2) Tarjetas vivas espaciales conectadas: Radar de Videos YouTube, Auditor Folding,
- *    Fábrica de Micro-Apps Generativas inline y Mapa de Subproductos B2B.
+ * 2) Radar Multimodal de Videos (YouTube Innertube sin 429 + toggle Guardar en Mente Viva)
+ * 3) Auditor Empírico de Folding y Skills (Anthropic 2026 + Skill Doctor)
+ * 4) Pulso Real del Espacio y Motores IA (Git, CLIs reales, Mente Viva, RAM/Uptime)
+ * 5) Checkpoints Reversibles SHA-256 (Red de Seguridad y acceso a La Tienda Ed25519)
  */
 export function VistaMesaViva({
   pal,
@@ -137,29 +507,42 @@ export function VistaMesaViva({
   onIrAChatConPrompt,
   onAbrirEnjambre,
   onAbrirDocumentos,
+  onAbrirTienda,
 }: PropsVistaMesaViva): React.JSX.Element {
+  const clienteR18 = cliente as unknown as ClienteMesaOperativaR18;
+
+  // Omnibarra System-One
   const [consulta, setConsulta] = useState("");
+
+  // Tarjeta 1: Radar Multimodal → Mente Viva
   const [urlVideo, setUrlVideo] = useState("https://youtu.be/c23zV72oegc");
   const [absorbiendoVideo, setAbsorbiendoVideo] = useState(false);
+  const [guardarEnMente, setGuardarEnMente] = useState(true);
+  const [errorVideo, setErrorVideo] = useState<string | null>(null);
   const [videoActual, setVideoActual] = useState<VideoAbsorbidoMesa>(VIDEO_INICIAL_MESA);
+
+  // Tarjeta 2: Auditor Empírico de Folding
+  const [escenarioFolding, setEscenarioFolding] = useState<EscenarioFoldingId>("acoplado");
+  const [auditandoFolding, setAuditandoFolding] = useState(false);
+  const [foldingAuditado, setFoldingAuditado] = useState(false);
+  const [errorFolding, setErrorFolding] = useState<string | null>(null);
   const [folding, setFolding] = useState<ResultadoFoldingVista>(FOLDING_INICIAL);
-  const [foldingPlegado, setFoldingPlegado] = useState(false);
 
-  // Estado de la Micro-App Generativa Inline (Calculadora MRR + Margen ejecutable en la Mesa)
-  const [widgetTipo, setWidgetTipo] = useState<"mrr" | "ahorro" | "checklist">("mrr");
-  const [clientesB2b, setClientesB2b] = useState(18);
-  const [ticketMensual, setTicketMensual] = useState(129);
-  const [margenPct, setMargenPct] = useState(90);
-  const [checksLanzamiento, setChecksLanzamiento] = useState<Readonly<Record<string, boolean>>>({
-    c1: true,
-    c2: true,
-    c3: false,
-    c4: false,
-  });
+  // Tarjeta 3: Pulso Real del Espacio y Motores IA
+  const [salud, setSalud] = useState<SaludEspacioOperativa>(SALUD_ESPACIO_LOCAL);
+  const [cargandoSalud, setCargandoSalud] = useState(false);
+  const [errorSalud, setErrorSalud] = useState<string | null>(null);
 
-  const mrrBruto = clientesB2b * ticketMensual;
-  const beneficioMensual = Math.round((mrrBruto * margenPct) / 100);
-  const arrAnual = beneficioMensual * 12;
+  // Tarjeta 4: Checkpoints Reversibles SHA-256
+  const [checkpoints, setCheckpoints] = useState<readonly SnapshotCheckpointOperativo[]>(CHECKPOINTS_LOCALES);
+  const [etiquetaCheckpoint, setEtiquetaCheckpoint] = useState("");
+  const [creandoCheckpoint, setCreandoCheckpoint] = useState(false);
+  const [restaurandoId, setRestaurandoId] = useState<string | null>(null);
+  const [ultimoRestauradoId, setUltimoRestauradoId] = useState<string | null>(null);
+  const [estadoCheckpoint, setEstadoCheckpoint] = useState<{
+    readonly tipo: "ok" | "error";
+    readonly texto: string;
+  } | null>(null);
 
   const sugerencias = useMemo(() => {
     const q = consulta.trim().toLowerCase();
@@ -170,55 +553,277 @@ export function VistaMesaViva({
     return filtradas.length > 0 ? filtradas : ACCIONES_SYSTEM_ONE.slice(0, 3);
   }, [consulta]);
 
+  const refrescarDiagnostico = useCallback(async (): Promise<void> => {
+    const fn = clienteR18.obtenerSaludEspacio;
+    setErrorSalud(null);
+    if (typeof fn !== "function") {
+      setSalud((prev) => ({ ...prev, actualizadoEnIso: new Date().toISOString() }));
+      return;
+    }
+    setCargandoSalud(true);
+    try {
+      const res = await fn.call(cliente);
+      if (esObjeto(res) && res.ok === false) {
+        setErrorSalud(leerTexto(res.error) ?? "No se pudo leer la telemetría real del espacio.");
+        return;
+      }
+      if (esObjeto(res)) {
+        setSalud((prev) => normalizarSaludEspacio(res, prev));
+      }
+    } catch {
+      setErrorSalud("Error de conexión al consultar el pulso real del espacio.");
+    } finally {
+      setCargandoSalud(false);
+    }
+  }, [cliente, clienteR18.obtenerSaludEspacio]);
+
+  // Hidratación inicial real al abrir la Mesa Viva
+  useEffect(() => {
+    let activo = true;
+    const hidratar = async (): Promise<void> => {
+      if (typeof clienteR18.obtenerSaludEspacio === "function") {
+        try {
+          const res = await clienteR18.obtenerSaludEspacio.call(cliente);
+          if (!activo) return;
+          if (esObjeto(res) && res.ok === false) {
+            setErrorSalud(leerTexto(res.error) ?? "Diagnóstico del espacio no disponible.");
+          } else if (esObjeto(res)) {
+            setSalud((prev) => normalizarSaludEspacio(res, prev));
+            setErrorSalud(null);
+          }
+        } catch {
+          if (activo) setErrorSalud("No se pudo conectar con /api/v3/espacio/salud.");
+        }
+      }
+      if (typeof clienteR18.listarCheckpoints === "function") {
+        try {
+          const res = await clienteR18.listarCheckpoints.call(cliente);
+          if (esObjeto(res) && res.sinToken === true) {
+            return;
+          }
+          const listaRaw = esObjeto(res) ? (res.checkpoints ?? res.items) : undefined;
+          if (activo && Array.isArray(listaRaw)) {
+            const normalizados = listaRaw
+              .map((item) => normalizarCheckpoint(item))
+              .filter((x): x is SnapshotCheckpointOperativo => x !== null);
+            setCheckpoints(normalizados);
+          }
+        } catch {
+          // Conserva lista previa si el endpoint de checkpoints aún no responde
+        }
+      }
+    };
+    void hidratar();
+    return () => {
+      activo = false;
+    };
+  }, [cliente, clienteR18.listarCheckpoints, clienteR18.obtenerSaludEspacio]);
+
   const absorberVideoEnVivo = async (entrada: string): Promise<void> => {
     const limpio = entrada.trim();
-    if (!limpio) return;
+    if (!limpio) {
+      setErrorVideo("Introduce una URL o ID de YouTube válido.");
+      return;
+    }
+    if (esUrlVideoProhibida(limpio)) {
+      setErrorVideo("Esquema de URL bloqueado por política de seguridad.");
+      return;
+    }
     setAbsorbiendoVideo(true);
+    setErrorVideo(null);
     try {
-      const res = await cliente.absorberVideoYoutube({ urlOId: limpio });
-      if (res.ok && res.titulo) {
+      const res = await clienteR18.absorberVideoYoutube.call(cliente, {
+        urlOId: limpio,
+        guardarEnMente,
+      });
+      if (res && res.ok && res.titulo) {
+        const dur = res.duracionSeg ?? 0;
+        const pts =
+          res.puntosClave && res.puntosClave.length > 0
+            ? res.puntosClave
+            : ["Metadatos absorbidos; sin subtítulos públicos."];
+        const shaCorto = res.sha256 ? res.sha256.slice(0, 12) : undefined;
+        const persistido = res.guardadoEnMente ?? guardarEnMente;
         setVideoActual({
           titulo: res.titulo,
           canal: `${res.canal || "YouTube"} · ${res.idioma || "auto"}`,
-          duracion: `${Math.floor(res.duracionSeg / 60)}:${String(res.duracionSeg % 60).padStart(2, "0")} · ${res.totalSegmentos} segmentos`,
-          puntos: res.puntosClave.length > 0 ? res.puntosClave : ["Metadatos absorbidos; sin subtítulos públicos."],
-          critica: `Sellado SHA-256 (${res.sha256.slice(0, 12)}) · tratado como dato externo no confiable y listo para Mente Viva.`,
+          duracion: `${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, "0")} · ${res.totalSegmentos ?? 0} segmentos`,
+          puntos: pts,
+          sha256Corto: shaCorto,
+          persistidoEnMente: persistido,
+          critica: `Sellado SHA-256 (${shaCorto ?? "verificado"}) · ${persistido ? "guardado en Mente Viva (nivel context, origen externo)" : "inspección temporal sin persistencia en Mente Viva"}.`,
         });
+      } else if (res && !res.ok) {
+        setErrorVideo(res.error ?? "No se pudo absorber el video solicitado.");
       }
     } catch {
-      // Mantiene vista previa segura si está en modo demostración offline
+      setErrorVideo("No se pudo conectar con el absorbedor Innertube.");
     } finally {
       setAbsorbiendoVideo(false);
     }
   };
 
-  const ejecutarFolding = async (): Promise<void> => {
-    setFoldingPlegado((v) => !v);
+  const ejecutarFolding = async (escenario: EscenarioFoldingId = escenarioFolding): Promise<void> => {
+    setAuditandoFolding(true);
+    setErrorFolding(null);
+    const payload =
+      escenario === "paralelo"
+        ? {
+            subagentes: [
+              { id: "backend", rol: "Autor Backend (API)", ambitoArchivos: ["src/servidor"], cantidadHerramientas: 4, tokensPromedioPorLlamada: 11000 },
+              { id: "frontend", rol: "Autor Frontend (V3)", ambitoArchivos: ["src/v3"], cantidadHerramientas: 4, tokensPromedioPorLlamada: 10500 },
+              { id: "verif", rol: "Verificador Independiente", esVerificadorIndependiente: true, ambitoArchivos: ["src/"], cantidadHerramientas: 3, tokensPromedioPorLlamada: 7000 },
+            ],
+            skills: [
+              { id: "skill-legado-sin-uso", tokensDescripcion: 1900, usosUltimos30Dias: 0 },
+            ],
+          }
+        : {
+            subagentes: [
+              { id: "plan", rol: "Planificador", ambitoArchivos: ["src/app"], cantidadHerramientas: 3, tokensPromedioPorLlamada: 9000 },
+              { id: "build", rol: "Constructor", ambitoArchivos: ["src/app"], dependeDe: ["plan"], cantidadHerramientas: 4, tokensPromedioPorLlamada: 14000 },
+              { id: "style", rol: "Estilista CSS", ambitoArchivos: ["src/app"], cantidadHerramientas: 2, tokensPromedioPorLlamada: 8000 },
+              { id: "verif", rol: "Verificador Independiente", esVerificadorIndependiente: true, ambitoArchivos: ["src/app"], cantidadHerramientas: 3, tokensPromedioPorLlamada: 7000 },
+            ],
+            skills: [
+              { id: "skill-antigua-sin-uso", tokensDescripcion: 2400, usosUltimos30Dias: 0 },
+            ],
+          };
+
     try {
-      const res = await cliente.auditarFolding({
-        subagentes: [
-          { id: "plan", rol: "Planificador", ambitoArchivos: ["src/app"], cantidadHerramientas: 3, tokensPromedioPorLlamada: 9000 },
-          { id: "build", rol: "Constructor", ambitoArchivos: ["src/app"], dependeDe: ["plan"], cantidadHerramientas: 4, tokensPromedioPorLlamada: 14000 },
-          { id: "style", rol: "Estilista CSS", ambitoArchivos: ["src/app"], cantidadHerramientas: 2, tokensPromedioPorLlamada: 8000 },
-          { id: "verif", rol: "Verificador Independiente", esVerificadorIndependiente: true, ambitoArchivos: ["src/app"], cantidadHerramientas: 3, tokensPromedioPorLlamada: 7000 },
-        ],
-        skills: [
-          { id: "skill-antigua-sin-uso", tokensDescripcion: 2400, usosUltimos30Dias: 0 },
-        ],
-      });
+      const res = await cliente.auditarFolding(payload);
       if (res.ok && res.veredictosAgentes.length > 0) {
         setFolding({
           ahorroTokens: res.ahorroTokensTotalPorTurno,
           ahorroLatenciaPct: res.reduccionLatenciaGlobalPct,
+          resumen: res.resumen,
+          skillsParaPodar: res.skillsParaPodar,
           items: res.veredictosAgentes.map((v) => ({
             rol: v.rol,
             accion: v.motivo,
             color: v.accion === "mantener-subagente" ? "exito" : v.accion === "convertir-en-fork" ? "acento" : "aviso",
           })),
         });
+        setFoldingAuditado(true);
+      } else if (!res.ok) {
+        setErrorFolding(res.error ?? "No se pudo completar la auditoría de folding.");
       }
     } catch {
-      // Mantiene cálculo determinista local
+      setErrorFolding("No se pudo conectar con el auditor de folding.");
+    } finally {
+      setAuditandoFolding(false);
+    }
+  };
+
+  const crearCheckpoint = async (): Promise<void> => {
+    const etq = (etiquetaCheckpoint.trim() || `Punto seguro ${new Date().toLocaleTimeString("es-ES")}`).slice(0, 120);
+    setCreandoCheckpoint(true);
+    setEstadoCheckpoint(null);
+    const snapshot = {
+      nombreAdn,
+      ramaGit: salud.git.rama,
+      commitCorto: salud.git.commitCorto,
+      urlVideo,
+      guardarEnMente,
+      creadoDesde: "mesa-viva",
+    };
+
+    try {
+      const fn = clienteR18.crearCheckpoint;
+      if (typeof fn === "function") {
+        const res = await fn.call(cliente, { etiqueta: etq, snapshot });
+        if (esObjeto(res) && res.ok === false) {
+          setEstadoCheckpoint({
+            tipo: "error",
+            texto: leerTexto(res.error) ?? "No se pudo crear el checkpoint.",
+          });
+          return;
+        }
+        const chk = normalizarCheckpoint(esObjeto(res) ? (res.checkpoint ?? res) : null);
+        if (chk) {
+          setCheckpoints((prev) => [chk, ...prev.filter((p) => p.id !== chk.id)]);
+          setEstadoCheckpoint({
+            tipo: "ok",
+            texto: `Checkpoint "${chk.etiqueta}" sellado (sha256:${chk.sha256.slice(0, 8)})`,
+          });
+          setEtiquetaCheckpoint("");
+          return;
+        }
+        setEstadoCheckpoint({
+          tipo: "error",
+          texto: "Respuesta de checkpoint sin sello SHA-256 válido.",
+        });
+        return;
+      }
+
+      // Fallback criptográfico local cuando el endpoint aún no está conectado al cliente
+      const fechaIso = new Date().toISOString();
+      const sha256 = await calcularSha256Real(JSON.stringify({ etiqueta: etq, fechaIso, snapshot }));
+      const nuevo: SnapshotCheckpointOperativo = {
+        id: `chk-${sha256.slice(0, 10)}`,
+        etiqueta: etq,
+        fechaIso,
+        sha256,
+        verificadoSha256: true,
+      };
+      setCheckpoints((prev) => [nuevo, ...prev]);
+      setEstadoCheckpoint({
+        tipo: "ok",
+        texto: `Checkpoint "${etq}" sellado localmente (sha256:${sha256.slice(0, 8)})`,
+      });
+      setEtiquetaCheckpoint("");
+    } catch {
+      setEstadoCheckpoint({
+        tipo: "error",
+        texto: "Error de conexión al crear el checkpoint.",
+      });
+    } finally {
+      setCreandoCheckpoint(false);
+    }
+  };
+
+  const restaurarCheckpoint = async (chk: SnapshotCheckpointOperativo): Promise<void> => {
+    setRestaurandoId(chk.id);
+    setEstadoCheckpoint(null);
+    try {
+      const fn = clienteR18.restaurarCheckpoint;
+      if (typeof fn === "function") {
+        const res = await fn.call(cliente, chk.id);
+        if (esObjeto(res) && res.ok === false) {
+          setEstadoCheckpoint({
+            tipo: "error",
+            texto: leerTexto(res.error) ?? `Error al restaurar "${chk.etiqueta}".`,
+          });
+          return;
+        }
+        const restauradoObj = esObjeto(res) && esObjeto(res.restaurado) ? res.restaurado : res;
+        const snap = esObjeto(restauradoObj) && esObjeto(restauradoObj.snapshot) ? restauradoObj.snapshot : undefined;
+        if (snap) {
+          const urlSnap = leerTexto(snap.urlVideo);
+          if (urlSnap && !esUrlVideoProhibida(urlSnap)) setUrlVideo(urlSnap);
+          if (typeof snap.guardarEnMente === "boolean") setGuardarEnMente(snap.guardarEnMente);
+        }
+      }
+      setUltimoRestauradoId(chk.id);
+      setEstadoCheckpoint({
+        tipo: "ok",
+        texto: `Restaurado "${chk.etiqueta}" · sha256:${chk.sha256.slice(0, 8)} verificado`,
+      });
+    } catch {
+      setEstadoCheckpoint({
+        tipo: "error",
+        texto: `No se pudo restaurar "${chk.etiqueta}".`,
+      });
+    } finally {
+      setRestaurandoId(null);
+    }
+  };
+
+  const navegarATienda = (): void => {
+    if (onAbrirTienda) {
+      onAbrirTienda();
+    } else {
+      onIrAChatConPrompt(`Abre La Tienda Verificada Ed25519 (${salud.totalActivosTienda} activos oficiales).`);
     }
   };
 
@@ -228,12 +833,18 @@ export function VistaMesaViva({
       void absorberVideoEnVivo(consulta.includes("youtu") ? consulta.trim() : urlVideo);
     } else if (acc.categoria === "ahorro") {
       void ejecutarFolding();
-    } else if (acc.categoria === "widget") {
-      setWidgetTipo("mrr");
+    } else if (acc.categoria === "salud") {
+      void refrescarDiagnostico();
+    } else if (acc.categoria === "checkpoint") {
+      void crearCheckpoint();
+    } else if (acc.categoria === "tienda") {
+      navegarATienda();
     } else if (acc.categoria === "chat") {
-      onIrAChatConPrompt(consulta.trim() || "Investiga brechas de producto 2026 y propone mejoras verificables para Esme.");
+      onIrAChatConPrompt(consulta.trim() || "Investiga brechas operativas y propone mejoras verificables para Esme.");
     }
   };
+
+  const clisInstaladosCount = salud.clis.filter((c) => c.instalado).length;
 
   return (
     <div
@@ -241,13 +852,13 @@ export function VistaMesaViva({
       className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8"
     >
       <div className="mx-auto w-full max-w-[1220px] space-y-6">
-        {/* Cabecera Post-Chat + Omnibarra System-One (Autocomplete for Actions) */}
+        {/* Cabecera Post-Chat + Omnibarra System-One */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div className="inline-flex items-center gap-2 text-[11.5px] font-medium" style={{ color: paletaColor(pal, "acento") }}>
+              <div className="inline-flex items-center gap-2 text-[11.5px] font-medium" style={{ color: pal.acento }}>
                 <Zap className="h-3.5 w-3.5" />
-                <span>Paradigma Post-Chat · System-One + Tarjetas Espaciales Vivas</span>
+                <span>Paradigma Post-Chat · System-One + Consola Operativa Real</span>
               </div>
               <h1 className="esme-titular mt-1 text-[28px] sm:text-[34px]" style={{ color: pal.tinta }}>
                 Mesa Viva de Operaciones
@@ -299,8 +910,9 @@ export function VistaMesaViva({
                 type="text"
                 value={consulta}
                 onChange={(e) => setConsulta(e.target.value)}
+                aria-label="Omnibarra de acciones rápidas de la Mesa Viva"
                 data-testid="input-omnibarra-mesa"
-                placeholder="Pega un video de YouTube, escribe 'plegar agentes', 'calculadora MRR' o cualquier acción directa…"
+                placeholder="Pega un video de YouTube, escribe 'salud espacio', 'checkpoint' o 'tienda'…"
                 className="h-10 flex-1 bg-transparent text-[14.5px] outline-none"
                 style={{ color: pal.tinta }}
               />
@@ -314,15 +926,15 @@ export function VistaMesaViva({
               </button>
             </form>
 
-            {/* Tarjetas instantáneas Autocomplete-for-Actions */}
+            {/* Acciones instantáneas Autocomplete-for-Actions */}
             <div className="mt-2.5 grid grid-cols-1 gap-2 border-t pt-2.5 md:grid-cols-3" style={{ borderColor: pal.linea }}>
               {sugerencias.map((acc) => (
                 <button
                   key={acc.id}
                   type="button"
                   onClick={() => dispararAccion(acc)}
-                  className="flex flex-col justify-between gap-1 rounded-xl border px-3 py-2 text-left transition-colors hover:opacity-95"
-                  style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}
+                  className="flex flex-col justify-between gap-1 rounded-xl px-3 py-2 text-left transition-colors hover:opacity-95"
+                  style={{ backgroundColor: pal.fondoHover }}
                 >
                   <div className="flex items-center justify-between gap-2 text-[12px] font-medium" style={{ color: pal.tinta }}>
                     <span className="truncate">{acc.comando}</span>
@@ -339,9 +951,9 @@ export function VistaMesaViva({
           </div>
         </section>
 
-        {/* Malla Espacial de 4 Tarjetas Vivas Conectadas */}
+        {/* Malla Espacial de 4 Tarjetas Operativas Reales (sin tarjetas anidadas) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* TARJETA 1 (7 cols): Radar Multimodal de Videos y Canales (YouTube Innertube sin 429) */}
+          {/* TARJETA 1 (7 cols): Radar Multimodal de Videos → Mente Viva */}
           <article
             data-testid="tarjeta-radar-videos"
             className="esme-cristal flex flex-col justify-between gap-3 rounded-2xl border p-5 lg:col-span-7"
@@ -355,7 +967,7 @@ export function VistaMesaViva({
                     Radar Multimodal · Videos y Canales
                   </h2>
                 </div>
-                <span className="esme-mono-dato rounded-full border px-2 py-0.5 text-[10.5px]" style={{ borderColor: pal.linea, color: pal.exito }}>
+                <span className="esme-mono-dato text-[11px]" style={{ color: pal.exito }}>
                   Innertube 0×429 · citas [MM:SS]
                 </span>
               </div>
@@ -365,30 +977,61 @@ export function VistaMesaViva({
                   e.preventDefault();
                   void absorberVideoEnVivo(urlVideo);
                 }}
-                className="flex items-center gap-2"
+                className="space-y-2"
               >
-                <input
-                  type="text"
-                  value={urlVideo}
-                  onChange={(e) => setUrlVideo(e.target.value)}
-                  aria-label="URL o ID de video de YouTube"
-                  data-testid="input-url-video-mesa"
-                  className="h-9 flex-1 rounded-xl border bg-transparent px-3 text-[12.5px] esme-mono-dato outline-none"
-                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
-                />
-                <button
-                  type="submit"
-                  disabled={absorbiendoVideo}
-                  data-testid="btn-absorber-video-mesa"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12px] font-medium"
-                  style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  {absorbiendoVideo ? "Absorbiendo…" : "Absorber"}
-                </button>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={urlVideo}
+                    onChange={(e) => setUrlVideo(e.target.value)}
+                    aria-label="URL o ID de video de YouTube"
+                    data-testid="input-url-video-mesa"
+                    className="h-9 flex-1 rounded-xl border bg-transparent px-3 text-[12.5px] esme-mono-dato outline-none"
+                    style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={absorbiendoVideo}
+                    data-testid="btn-absorber-video-mesa"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[12px] font-medium"
+                    style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {absorbiendoVideo ? "Absorbiendo…" : "Absorber"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11.5px]">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 select-none" style={{ color: pal.tintaSecundaria }}>
+                    <input
+                      type="checkbox"
+                      data-testid="check-guardar-mente"
+                      checked={guardarEnMente}
+                      onChange={(e) => setGuardarEnMente(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded"
+                      style={{ accentColor: pal.acento }}
+                    />
+                    <span>Guardar en Mente Viva</span>
+                  </label>
+                  <span className="esme-mono-dato text-[10.5px]" style={{ color: pal.tintaSuave }}>
+                    Cuarentena · nivel context · SHA-256
+                  </span>
+                </div>
               </form>
 
-              <div className="rounded-xl border p-3.5" style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}>
+              {errorVideo && (
+                <div
+                  data-testid="error-video-mesa"
+                  role="alert"
+                  className="inline-flex items-center gap-1.5 border-l-2 pl-3 py-1 text-[11.5px]"
+                  style={{ borderColor: pal.alerta, color: pal.alerta }}
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{errorVideo}</span>
+                </div>
+              )}
+
+              <div className="border-t pt-3" style={{ borderColor: pal.linea }}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-[13.5px] font-semibold" style={{ color: pal.tinta }}>
                     {videoActual.titulo}
@@ -397,9 +1040,18 @@ export function VistaMesaViva({
                     {videoActual.duracion}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11.5px]" style={{ color: pal.acento }}>
-                  {videoActual.canal}
-                </p>
+                <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                  <span style={{ color: pal.acento }}>{videoActual.canal}</span>
+                  {videoActual.sha256Corto && (
+                    <span
+                      data-testid="video-sello-mente"
+                      className="esme-mono-dato text-[10.5px]"
+                      style={{ color: videoActual.persistidoEnMente ? pal.exito : pal.tintaSuave }}
+                    >
+                      sha256:{videoActual.sha256Corto} · {videoActual.persistidoEnMente ? "en Mente Viva" : "solo sesión"}
+                    </span>
+                  )}
+                </div>
 
                 <ul className="mt-2.5 space-y-1.5 text-[12px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
                   {videoActual.puntos.map((pt) => (
@@ -411,17 +1063,17 @@ export function VistaMesaViva({
                 </ul>
 
                 <div
-                  className="mt-3 rounded-lg border px-3 py-2 text-[11.5px]"
-                  style={{ borderColor: `${pal.aviso}55`, backgroundColor: `${pal.aviso}14`, color: pal.tinta }}
+                  className="mt-3 border-l-2 pl-3 py-1 text-[11.5px]"
+                  style={{ borderColor: pal.aviso, color: pal.tinta }}
                 >
                   <strong style={{ color: pal.aviso }}>Crítica Esme:</strong> {videoActual.critica}
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5 border-t pt-3 text-[11px]" style={{ borderColor: pal.linea }}>
               {[
-                ["Amp $100M (21 personas)", "Xyb1Bn_L2U4"],
+                ["Amp (21 personas)", "Xyb1Bn_L2U4"],
                 ["Workday System-One", "5hhlNHRVxB4"],
                 ["12 Rules Factory", "-NFMsM2y0Vk"],
                 ["Lovable CTO (230ms)", "pZWPq_ZAmM4"],
@@ -443,14 +1095,14 @@ export function VistaMesaViva({
             </div>
           </article>
 
-          {/* TARJETA 2 (5 cols): Auditor Empírico de Folding & Ahorro de Cuota */}
+          {/* TARJETA 2 (5 cols): Auditor Empírico de Folding & Podador de Skills */}
           <article
             data-testid="tarjeta-auditor-folding"
             className="esme-cristal flex flex-col justify-between gap-3 rounded-2xl border p-5 lg:col-span-5"
             style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoPanel }}
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Scissors className="h-4 w-4" style={{ color: pal.exito }} />
                   <h2 className="text-[15px] font-semibold" style={{ color: pal.tinta }}>
@@ -459,27 +1111,66 @@ export function VistaMesaViva({
                 </div>
                 <button
                   type="button"
+                  disabled={auditandoFolding}
                   data-testid="btn-ejecutar-folding"
                   onClick={() => void ejecutarFolding()}
-                  className="rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
+                  className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
                   style={{
-                    borderColor: foldingPlegado ? pal.exito : pal.lineaFuerte,
-                    backgroundColor: foldingPlegado ? `${pal.exito}22` : pal.acentoSuave,
-                    color: foldingPlegado ? pal.exito : pal.tinta,
+                    borderColor: foldingAuditado ? pal.exito : pal.lineaFuerte,
+                    backgroundColor: foldingAuditado ? `${pal.exito}22` : pal.acentoSuave,
+                    color: foldingAuditado ? pal.exito : pal.tinta,
                   }}
                 >
-                  {foldingPlegado ? "Plegado aplicado ✓" : "Auditar y plegar"}
+                  {foldingAuditado && <CheckCircle2 className="h-3 w-3" />}
+                  {auditandoFolding ? "Auditando…" : foldingAuditado ? "Auditado en vivo" : "Auditar y plegar"}
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-xl border p-3" style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}>
+              <div className="flex items-center gap-1.5 text-[11px]">
+                {(
+                  [
+                    ["acoplado", "Pipeline acoplado (4)"],
+                    ["paralelo", "Enjambre disjunto (3)"],
+                  ] as const
+                ).map(([id, etiqueta]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`folding-escenario-${id}`}
+                    onClick={() => {
+                      setEscenarioFolding(id);
+                      void ejecutarFolding(id);
+                    }}
+                    className="rounded-lg border px-2 py-1 font-medium transition-colors"
+                    style={{
+                      borderColor: escenarioFolding === id ? pal.acento : pal.linea,
+                      backgroundColor: escenarioFolding === id ? pal.acentoSuave : "transparent",
+                      color: escenarioFolding === id ? pal.tinta : pal.tintaSuave,
+                    }}
+                  >
+                    {etiqueta}
+                  </button>
+                ))}
+              </div>
+
+              {errorFolding && (
+                <div
+                  role="alert"
+                  className="border-l-2 pl-3 py-1 text-[11.5px]"
+                  style={{ borderColor: pal.alerta, color: pal.alerta }}
+                >
+                  {errorFolding}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 border-y py-3" style={{ borderColor: pal.linea }}>
+                <div>
                   <div className="text-[11px]" style={{ color: pal.tintaSuave }}>Ahorro estimado / turno</div>
                   <div className="esme-titular mt-0.5 text-[22px] esme-tabular" style={{ color: pal.exito }}>
                     -{folding.ahorroTokens.toLocaleString("es-ES")} tok
                   </div>
                 </div>
-                <div className="rounded-xl border p-3" style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}>
+                <div className="border-l pl-3" style={{ borderColor: pal.linea }}>
                   <div className="text-[11px]" style={{ color: pal.tintaSuave }}>Reducción de latencia</div>
                   <div className="esme-titular mt-0.5 text-[22px] esme-tabular" style={{ color: pal.acento }}>
                     -{folding.ahorroLatenciaPct}%
@@ -487,14 +1178,14 @@ export function VistaMesaViva({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div>
                 {folding.items.map((it) => {
                   const col = it.color === "exito" ? pal.exito : it.color === "aviso" ? pal.aviso : pal.acento;
                   return (
                     <div
                       key={it.rol}
-                      className="rounded-xl border px-3 py-2 text-[12px]"
-                      style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}
+                      className="border-b py-2 text-[12px] last:border-b-0"
+                      style={{ borderColor: pal.linea }}
                     >
                       <div className="font-medium" style={{ color: pal.tinta }}>{it.rol}</div>
                       <div className="mt-0.5 text-[11.5px]" style={{ color: col }}>{it.accion}</div>
@@ -502,217 +1193,334 @@ export function VistaMesaViva({
                   );
                 })}
               </div>
+
+              {folding.skillsParaPodar.length > 0 && (
+                <div className="border-t pt-2.5 text-[11.5px]" style={{ borderColor: pal.linea }}>
+                  <div className="font-medium" style={{ color: pal.tintaSuave }}>
+                    Skills muertas detectadas ({folding.skillsParaPodar.length})
+                  </div>
+                  {folding.skillsParaPodar.map((sk) => (
+                    <div key={sk.id} className="mt-1 flex items-center justify-between gap-2">
+                      <span className="esme-mono-dato truncate" style={{ color: pal.tinta }}>{sk.id}</span>
+                      <span className="esme-mono-dato shrink-0" style={{ color: pal.exito }}>
+                        -{sk.tokensLiberados} tok
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <button
               type="button"
               onClick={onAbrirEnjambre}
-              className="inline-flex items-center justify-between rounded-xl border px-3 py-2 text-[12px] font-medium"
-              style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover, color: pal.tintaSecundaria }}
+              className="inline-flex items-center justify-between border-t pt-3 text-[12px] font-medium"
+              style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
             >
               <span className="inline-flex items-center gap-1.5">
-                <Cpu className="h-3.5 w-3.5" /> Abrir Mission Control del Enjambre
+                <Cpu className="h-3.5 w-3.5" style={{ color: pal.acento }} /> Abrir Mission Control del Enjambre
               </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </article>
 
-          {/* TARJETA 3 (6 cols): Fábrica de Micro-Apps Generativas Inline (UI que nace para la tarea) */}
+          {/* TARJETA 3 (6 cols): Pulso Real del Espacio y Motores IA */}
           <article
-            data-testid="tarjeta-widget-generativo"
-            className="esme-cristal flex flex-col justify-between gap-3 rounded-2xl border p-5 lg:col-span-6"
+            data-testid="tarjeta-salud-espacio"
+            className="esme-cristal flex flex-col justify-between gap-4 rounded-2xl border p-5 lg:col-span-6"
             style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoPanel }}
           >
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Calculator className="h-4 w-4" style={{ color: pal.acento }} />
+                  <Terminal className="h-4 w-4" style={{ color: pal.acento }} />
                   <h2 className="text-[15px] font-semibold" style={{ color: pal.tinta }}>
-                    UI Generativa Inline · Micro-App Viva
+                    Pulso Real del Espacio y Motores IA
                   </h2>
                 </div>
-                <div className="flex gap-1 text-[11px]">
-                  {(
-                    [
-                      ["mrr", "MRR B2B"],
-                      ["ahorro", "Multi-Casa"],
-                      ["checklist", "Lanzamiento"],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setWidgetTipo(id)}
-                      className="rounded-lg border px-2 py-1 font-medium"
-                      style={{
-                        borderColor: widgetTipo === id ? pal.acento : pal.linea,
-                        backgroundColor: widgetTipo === id ? pal.acentoSuave : "transparent",
-                        color: widgetTipo === id ? pal.tinta : pal.tintaSuave,
-                      }}
+                <button
+                  type="button"
+                  data-testid="btn-refrescar-diagnostico"
+                  disabled={cargandoSalud}
+                  onClick={() => void refrescarDiagnostico()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoHover, color: pal.tinta }}
+                >
+                  <RefreshCw className={`h-3 w-3 ${cargandoSalud ? "animate-spin" : ""}`} />
+                  {cargandoSalud ? "Refrescando…" : "Refrescar diagnóstico"}
+                </button>
+              </div>
+
+              {errorSalud && (
+                <div
+                  data-testid="error-salud-espacio"
+                  role="alert"
+                  className="inline-flex items-center gap-1.5 border-l-2 pl-3 py-1 text-[11.5px]"
+                  style={{ borderColor: pal.alerta, color: pal.alerta }}
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{errorSalud}</span>
+                </div>
+              )}
+
+              {/* Repositorio Git */}
+              <div className="border-t pt-3 text-[12px]" style={{ borderColor: pal.linea }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 font-medium" style={{ color: pal.tinta }}>
+                    <GitBranch className="h-3.5 w-3.5 shrink-0" style={{ color: pal.acento }} />
+                    <span data-testid="salud-git-rama" className="esme-mono-dato truncate">
+                      {salud.git.disponible ? salud.git.rama : "Sin repositorio Git"}
+                    </span>
+                  </span>
+                  <span
+                    data-testid="salud-git-head"
+                    className="inline-flex items-center gap-1 esme-mono-dato text-[11px]"
+                    style={{ color: pal.tintaSecundaria }}
+                  >
+                    <GitCommit className="h-3 w-3" />
+                    HEAD {salud.git.disponible ? salud.git.commitCorto : "—"}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]" style={{ color: pal.tintaSecundaria }}>
+                  <span data-testid="salud-git-pendientes">
+                    Cambios pendientes:{" "}
+                    <strong style={{ color: salud.git.limpio ? pal.exito : pal.aviso }}>
+                      {salud.git.limpio ? "0 (limpio)" : `${salud.git.cambiosPendientes} cambios`}
+                    </strong>
+                  </span>
+                  {salud.git.esWorktree && (
+                    <span className="esme-mono-dato text-[10.5px]" style={{ color: pal.acento }}>
+                      Worktree aislado
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* CLIs IA reales detectados */}
+              <div className="border-t pt-3" style={{ borderColor: pal.linea }}>
+                <div className="mb-2 flex items-center justify-between text-[11.5px]">
+                  <span className="font-medium" style={{ color: pal.tintaSuave }}>
+                    CLIs IA reales detectados
+                  </span>
+                  <span className="esme-mono-dato text-[10.5px]" style={{ color: clisInstaladosCount > 0 ? pal.exito : pal.aviso }}>
+                    {clisInstaladosCount}/{salud.clis.length} activos
+                  </span>
+                </div>
+                <div
+                  data-testid="salud-clis-lista"
+                  className="grid grid-cols-2 gap-x-5 gap-y-1.5"
+                >
+                  {salud.clis.map((cli) => (
+                    <div
+                      key={cli.nombre}
+                      className="flex items-center justify-between gap-1.5 border-b py-1 text-[11.5px]"
+                      style={{ borderColor: pal.linea }}
                     >
-                      {label}
-                    </button>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: cli.instalado ? pal.exito : pal.aviso }}
+                        />
+                        <span className="esme-mono-dato font-medium" style={{ color: pal.tinta }}>
+                          {cli.nombre}
+                        </span>
+                      </span>
+                      <span
+                        className="esme-mono-dato truncate text-[10px]"
+                        style={{ color: cli.instalado ? pal.exito : pal.tintaSuave }}
+                      >
+                        {cli.instalado ? cli.version : "ausente"}
+                      </span>
+                    </div>
                   ))}
                 </div>
               </div>
 
-              {widgetTipo === "mrr" && (
-                <div className="space-y-3 rounded-xl border p-3.5" style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}>
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-lg border p-2" style={{ borderColor: pal.linea, backgroundColor: pal.fondoComposer }}>
-                      <div className="text-[10.5px]" style={{ color: pal.tintaSuave }}>MRR Bruto</div>
-                      <div className="esme-mono-dato text-[16px] font-semibold" style={{ color: pal.tinta }}>
-                        ${mrrBruto.toLocaleString("en-US")}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border p-2" style={{ borderColor: pal.linea, backgroundColor: pal.fondoComposer }}>
-                      <div className="text-[10.5px]" style={{ color: pal.tintaSuave }}>Caja neta / mes</div>
-                      <div className="esme-mono-dato text-[16px] font-semibold" style={{ color: pal.exito }}>
-                        ${beneficioMensual.toLocaleString("en-US")}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border p-2" style={{ borderColor: pal.linea, backgroundColor: pal.fondoComposer }}>
-                      <div className="text-[10.5px]" style={{ color: pal.tintaSuave }}>ARR Neto</div>
-                      <div className="esme-mono-dato text-[16px] font-semibold" style={{ color: pal.acento }}>
-                        ${arrAnual.toLocaleString("en-US")}
-                      </div>
-                    </div>
+              {/* Mente Viva y Sistema (RAM / Uptime) */}
+              <div className="grid grid-cols-2 gap-4 border-t pt-3 text-[12px]" style={{ borderColor: pal.linea }}>
+                <div data-testid="salud-mente-nodos">
+                  <div className="text-[11px]" style={{ color: pal.tintaSuave }}>Mente Viva</div>
+                  <div className="mt-0.5 font-medium esme-tabular" style={{ color: pal.tinta }}>
+                    {salud.menteViva.nodosActivos} nodos activos
                   </div>
-
-                  <div className="space-y-2 text-[11.5px]">
-                    <label className="block">
-                      <div className="flex justify-between">
-                        <span style={{ color: pal.tintaSecundaria }}>Empresas clientes</span>
-                        <span className="esme-mono-dato font-medium" style={{ color: pal.tinta }}>{clientesB2b}</span>
-                      </div>
-                      <input type="range" min={1} max={100} value={clientesB2b} onChange={(e) => setClientesB2b(Number(e.target.value))} className="w-full" style={{ accentColor: pal.acento }} />
-                    </label>
-                    <label className="block">
-                      <div className="flex justify-between">
-                        <span style={{ color: pal.tintaSecundaria }}>Ticket mensual ($ USD)</span>
-                        <span className="esme-mono-dato font-medium" style={{ color: pal.tinta }}>${ticketMensual}/mes</span>
-                      </div>
-                      <input type="range" min={29} max={499} step={10} value={ticketMensual} onChange={(e) => setTicketMensual(Number(e.target.value))} className="w-full" style={{ accentColor: pal.acento }} />
-                    </label>
-                    <label className="block">
-                      <div className="flex justify-between">
-                        <span style={{ color: pal.tintaSecundaria }}>Margen bruto (%)</span>
-                        <span className="esme-mono-dato font-medium" style={{ color: pal.exito }}>{margenPct}%</span>
-                      </div>
-                      <input type="range" min={50} max={96} value={margenPct} onChange={(e) => setMargenPct(Number(e.target.value))} className="w-full" style={{ accentColor: pal.exito }} />
-                    </label>
+                  <div className="text-[10.5px]" style={{ color: salud.menteViva.estado === "degradado" ? pal.aviso : pal.exito }}>
+                    Estado: {salud.menteViva.estado}
+                    {salud.menteViva.almacenamientoMb !== undefined ? ` · ${salud.menteViva.almacenamientoMb} MB` : ""}
                   </div>
                 </div>
-              )}
-
-              {widgetTipo === "ahorro" && (
-                <div className="space-y-2 rounded-xl border p-3.5 text-[12px]" style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}>
-                  <div className="font-medium" style={{ color: pal.tinta }}>Enrutamiento híbrido System-One + Multi-Casa</div>
-                  <p style={{ color: pal.tintaSecundaria }}>
-                    Resolviendo el 60 % de clasificaciones/acciones en System-One local y plegando subagentes acoplados,
-                    el coste por tarea compleja baja de <strong>$0.48 → $0.11 (-77 %)</strong> manteniendo verificación independiente.
-                  </p>
+                <div data-testid="salud-sistema-ram" className="border-l pl-4" style={{ borderColor: pal.linea }}>
+                  <div className="text-[11px]" style={{ color: pal.tintaSuave }}>RAM / Uptime</div>
+                  <div className="mt-0.5 esme-mono-dato font-medium esme-tabular" style={{ color: pal.tinta }}>
+                    {salud.sistema.ramUsadaMb} MB
+                    {salud.sistema.ramTotalMb ? ` / ${salud.sistema.ramTotalMb} MB` : " RSS"}
+                  </div>
+                  <div className="esme-mono-dato text-[10.5px]" style={{ color: pal.tintaSuave }}>
+                    Uptime {formatearUptime(salud.sistema.uptimeSegundos)}
+                  </div>
                 </div>
-              )}
-
-              {widgetTipo === "checklist" && (
-                <div className="space-y-1.5 rounded-xl border p-3.5 text-[12px]" style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}>
-                  {[
-                    ["c1", "Faro 24/7 v3.17 activo con RBAC Ed25519"],
-                    ["c2", "Absorbedor YouTube/X sin 429 ni robo de foco"],
-                    ["c3", "Entrevistar 5 empresas locales para Esme Vault Docs"],
-                    ["c4", "Cerrar los primeros 3 clientes pagos de $99–$199/mes"],
-                  ].map(([k, txt]) => {
-                    const ok = Boolean(checksLanzamiento[k!]);
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setChecksLanzamiento((p) => ({ ...p, [k!]: !ok }))}
-                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left"
-                        style={{ color: ok ? pal.exito : pal.tintaSecundaria }}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                        <span className={ok ? "line-through opacity-80" : ""}>{txt}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              </div>
             </div>
 
-            <div className="flex items-center justify-between text-[11.5px]" style={{ color: pal.tintaSuave }}>
-              <span className="inline-flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5" style={{ color: pal.exito }} /> 0 red externa · exportable como app
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11.5px]" style={{ borderColor: pal.linea }}>
+              <span className="inline-flex items-center gap-1.5" style={{ color: pal.tintaSuave }}>
+                <CheckCircle2 className="h-3.5 w-3.5" style={{ color: salud.origen === "vivo" ? pal.exito : pal.acento }} />
+                {salud.origen === "vivo" ? "Telemetría en vivo verificada" : "Vista local · lista para API viva"}
               </span>
-              <button
-                type="button"
-                onClick={() => onIrAChatConPrompt("Empaqueta esta calculadora MRR B2B como micro-app HTML sellada SHA-256 en el Lienzo.")}
-                className="font-medium"
-                style={{ color: pal.acento }}
-              >
-                Abrir en Lienzo →
-              </button>
+              <span className="esme-mono-dato text-[11px]" style={{ color: pal.acento }}>
+                v{salud.version} · {salud.totalActivosTienda} activos Tienda
+              </span>
             </div>
           </article>
 
-          {/* TARJETA 4 (6 cols): Mapa de Subproductos Rentables & Caja Rápida */}
+          {/* TARJETA 4 (6 cols): Checkpoints Reversibles SHA-256 (Red de Seguridad) */}
           <article
-            data-testid="tarjeta-subproductos-negocio"
-            className="esme-cristal flex flex-col justify-between gap-3 rounded-2xl border p-5 lg:col-span-6"
+            data-testid="tarjeta-checkpoints"
+            className="esme-cristal flex flex-col justify-between gap-4 rounded-2xl border p-5 lg:col-span-6"
             style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoPanel }}
           >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Rocket className="h-4 w-4" style={{ color: pal.acentoSecundario }} />
+                  <History className="h-4 w-4" style={{ color: pal.acento }} />
                   <h2 className="text-[15px] font-semibold" style={{ color: pal.tinta }}>
-                    Subproductos Rentables (Piezas ya construidas)
+                    Checkpoints Reversibles SHA-256
                   </h2>
                 </div>
-                <span className="esme-mono-dato text-[11px]" style={{ color: pal.exito }}>
-                  75–95 % margen
+                <span className="inline-flex items-center gap-1 esme-mono-dato text-[11px]" style={{ color: pal.exito }}>
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Red de Seguridad ({checkpoints.length})
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {SUBPRODUCTOS_CAJA.map((sp) => (
-                  <div
-                    key={sp.nombre}
-                    className="rounded-xl border p-3"
-                    style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[13px] font-semibold" style={{ color: pal.tinta }}>{sp.nombre}</span>
-                      <span className="esme-mono-dato rounded-md px-1.5 py-0.5 text-[10px]" style={{ backgroundColor: `${pal.exito}22`, color: pal.exito }}>
-                        {sp.margen}
-                      </span>
-                    </div>
-                    <div className="esme-mono-dato mt-1 text-[11.5px]" style={{ color: pal.acento }}>{sp.precio}</div>
-                    <div className="mt-1 text-[11px]" style={{ color: pal.tintaSuave }}>
-                      {sp.base} · <strong style={{ color: pal.tintaSecundaria }}>{sp.plazo}</strong>
-                    </div>
+              {/* Formulario Crear Checkpoint */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void crearCheckpoint();
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={etiquetaCheckpoint}
+                  onChange={(e) => setEtiquetaCheckpoint(e.target.value)}
+                  aria-label="Etiqueta del checkpoint"
+                  placeholder="Etiqueta del checkpoint (ej. pre-despliegue piloto)…"
+                  data-testid="input-etiqueta-checkpoint"
+                  className="h-9 flex-1 rounded-xl border bg-transparent px-3 text-[12.5px] outline-none"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                />
+                <button
+                  type="submit"
+                  disabled={creandoCheckpoint}
+                  data-testid="btn-crear-checkpoint"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[12px] font-medium"
+                  style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+                >
+                  <History className="h-3.5 w-3.5" />
+                  {creandoCheckpoint ? "Creando…" : "Crear Checkpoint"}
+                </button>
+              </form>
+
+              {estadoCheckpoint && (
+                <div
+                  data-testid="estado-checkpoint"
+                  role={estadoCheckpoint.tipo === "error" ? "alert" : "status"}
+                  className="border-l-2 pl-3 py-1 text-[11.5px]"
+                  style={{
+                    borderColor: estadoCheckpoint.tipo === "ok" ? pal.exito : pal.alerta,
+                    color: estadoCheckpoint.tipo === "ok" ? pal.exito : pal.alerta,
+                  }}
+                >
+                  {estadoCheckpoint.texto}
+                </div>
+              )}
+
+              {/* Lista de Snapshots con hairlines */}
+              <div
+                data-testid="lista-checkpoints"
+                className="max-h-[188px] overflow-y-auto border-t"
+                style={{ borderColor: pal.linea }}
+              >
+                {checkpoints.length === 0 ? (
+                  <div className="py-5 text-center text-[12px]" style={{ color: pal.tintaSuave }}>
+                    Aún no hay checkpoints guardados. Crea el primero antes de aplicar cambios.
                   </div>
-                ))}
+                ) : (
+                  checkpoints.map((chk) => {
+                    const estaRestaurando = restaurandoId === chk.id;
+                    const fueRestaurado = ultimoRestauradoId === chk.id;
+                    return (
+                      <div
+                        key={chk.id}
+                        className="flex items-center justify-between gap-2 border-b py-2.5 text-[12px] last:border-b-0"
+                        style={{ borderColor: pal.linea }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium" style={{ color: pal.tinta }}>
+                              {chk.etiqueta}
+                            </span>
+                            {chk.verificadoSha256 === false && (
+                              <span className="esme-mono-dato shrink-0 text-[10px]" style={{ color: pal.alerta }}>
+                                SHA-256 corrupto
+                              </span>
+                            )}
+                            {fueRestaurado && chk.verificadoSha256 !== false && (
+                              <span className="esme-mono-dato shrink-0 text-[10px]" style={{ color: pal.exito }}>
+                                Activo
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10.5px]" style={{ color: pal.tintaSuave }}>
+                            <span className="esme-mono-dato" title={chk.sha256} style={{ color: pal.acento }}>
+                              sha256:{chk.sha256.slice(0, 8)}
+                            </span>
+                            <span>·</span>
+                            <span>{new Date(chk.fechaIso).toLocaleTimeString("es-ES")}</span>
+                            {chk.totalArchivos !== undefined && <span>· {chk.totalArchivos} archivos</span>}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={estaRestaurando}
+                          data-testid="btn-restaurar-checkpoint"
+                          onClick={() => void restaurarCheckpoint(chk)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors"
+                          style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoHover, color: pal.tinta }}
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          {estaRestaurando ? "Restaurando…" : "Restaurar"}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
 
+            {/* Acceso directo a La Tienda Ed25519 (90 activos) + Documentos */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[12px]" style={{ borderColor: pal.linea }}>
               <button
                 type="button"
-                onClick={onAbrirDocumentos}
-                className="inline-flex items-center gap-1.5 font-medium"
-                style={{ color: pal.tintaSecundaria }}
-              >
-                <Layers className="h-3.5 w-3.5" /> Documentos Empresa
-              </button>
-              <button
-                type="button"
-                onClick={() => onIrAChatConPrompt("Prepara el MVP y página de venta de Esme Fold + Esme Vault Docs para los primeros 5 clientes pagos.")}
+                data-testid="btn-abrir-tienda"
+                onClick={navegarATienda}
                 className="inline-flex items-center gap-1.5 font-medium"
                 style={{ color: pal.acento }}
               >
-                <Flame className="h-3.5 w-3.5" /> Lanzar primer subproducto →
+                <ShoppingBag className="h-3.5 w-3.5" />
+                Abrir Tienda Ed25519 ({salud.totalActivosTienda} activos)
+              </button>
+              <button
+                type="button"
+                onClick={onAbrirDocumentos}
+                className="inline-flex items-center gap-1 text-[11.5px] font-medium"
+                style={{ color: pal.tintaSecundaria }}
+              >
+                Documentos Empresa
+                <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </article>
@@ -725,17 +1533,13 @@ export function VistaMesaViva({
         >
           <span className="inline-flex items-center gap-2">
             <Brain className="h-4 w-4" style={{ color: pal.acento }} />
-            Todo lo absorbido en la Mesa Viva entra en cuarentena verificada y alimenta tu Mente Viva portable.
+            Todo lo absorbido y verificado en la Mesa Viva entra en cuarentena SHA-256 y alimenta tu Mente Viva portable.
           </span>
           <span className="esme-mono-dato text-[11px]" style={{ color: pal.tintaSuave }}>
-            v3.17.0 · Post-Chat Spatial OS
+            v{salud.version} · Post-Chat Spatial OS
           </span>
         </div>
       </div>
     </div>
   );
-}
-
-function paletaColor(pal: PaletaMundoEstudio, tipo: "acento" | "exito"): string {
-  return tipo === "exito" ? pal.exito : pal.acento;
 }

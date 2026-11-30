@@ -91,6 +91,234 @@ function construirAdn(base: Omit<AdnVisualPersonalizado, "tintaSobreAcento" | "c
   });
 }
 
+const RE_HEX_COLOR = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function normalizarHexSeguro(hex: string, respaldo: string): string {
+  const limpio = typeof hex === "string" ? hex.trim() : "";
+  const match = RE_HEX_COLOR.exec(limpio);
+  if (!match) return respaldo;
+  const cuerpo = match[1]!;
+  const expandido =
+    cuerpo.length === 3
+      ? cuerpo
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : cuerpo;
+  return `#${expandido.toLowerCase()}`;
+}
+
+function mezclarHex(hexA: string, hexB: string, pesoA: number): string {
+  const p = Math.max(0, Math.min(1, pesoA));
+  const rgbA = hexARgb(hexA);
+  const rgbB = hexARgb(hexB);
+  const r = Math.round(rgbA.r * p + rgbB.r * (1 - p));
+  const g = Math.round(rgbA.g * p + rgbB.g * (1 - p));
+  const b = Math.round(rgbA.b * p + rgbB.b * (1 - p));
+  return `#${[r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function ajustarContrasteMinimo(
+  colorHex: string,
+  contraHex: string,
+  objetivoHex: string,
+  contrasteMinimo: number,
+): string {
+  if (calcularContrasteWcag(colorHex, contraHex) >= contrasteMinimo) {
+    return colorHex;
+  }
+  for (let paso = 1; paso <= 20; paso++) {
+    const candidato = mezclarHex(objetivoHex, colorHex, paso / 20);
+    if (calcularContrasteWcag(candidato, contraHex) >= contrasteMinimo) {
+      return candidato;
+    }
+  }
+  return objetivoHex;
+}
+
+function garantizarContrasteAcento(acentoHex: string): string {
+  const tintaInicial = elegirTintaSobreAcento(acentoHex);
+  if (calcularContrasteWcag(acentoHex, tintaInicial) >= 4.5) {
+    return acentoHex;
+  }
+  // Si la tinta sobre acento es clara (#F8FAFC), oscurecemos levemente el acento;
+  // si es oscura (#070B16), lo aclaramos levemente hasta superar 4.55:1.
+  const objetivo = tintaInicial === "#F8FAFC" ? "#070B16" : "#F8FAFC";
+  for (let paso = 1; paso <= 25; paso++) {
+    const candidato = mezclarHex(objetivo, acentoHex, paso / 25);
+    const tintaCand = elegirTintaSobreAcento(candidato);
+    if (calcularContrasteWcag(candidato, tintaCand) >= 4.55) {
+      return candidato;
+    }
+  }
+  return tintaInicial === "#F8FAFC" ? "#2553e8" : "#7fd4ff";
+}
+
+function normalizarRadioPx(radio: number | undefined): number {
+  if (typeof radio !== "number" || !Number.isFinite(radio) || radio < 0) return 14;
+  // En catalogo.json Ed25519 el radio viene en factor rem (0.1..3.0); valores >= 4 ya están en px.
+  const px = radio <= 3.5 ? Math.round(radio * 12) : Math.round(radio);
+  return Math.max(2, Math.min(28, px));
+}
+
+function inferirMundoBasePiel(id: string, esClaro: boolean, acentoHex: string): MundoVisual {
+  if (esClaro) return "marfil";
+  const idL = id.toLowerCase();
+  if (
+    /(boreal|matrix|fosforo|fósforo|jade|menta|botanica|botánica|esmeralda|verde)/.test(idL)
+  ) {
+    return "jade";
+  }
+  if (
+    /(lava|sakura|cine|risograma|atardecer|ambar|ámbar|termica|térmica|papel|oro)/.test(idL)
+  ) {
+    return "atardecer";
+  }
+  if (/(brutalista|neon-tokio|tokio|prisma|minimal|grafito|rubi|rubí|cian)/.test(idL)) {
+    return "prisma";
+  }
+  if (/(oceano|océano|cosmos|arcilla|ventanal|nyx|amatista)/.test(idL)) {
+    return "nyx";
+  }
+  const { r, g, b } = hexARgb(acentoHex);
+  if (g > r + 25 && g >= b) return "jade";
+  if (r > b + 35 && r > g) return "atardecer";
+  return "nyx";
+}
+
+export interface PielTiendaColores {
+  readonly fondo: string;
+  readonly superficie: string;
+  readonly texto: string;
+  readonly acento: string;
+  readonly atencion?: string;
+  readonly peligro?: string;
+  readonly exito?: string;
+}
+
+export interface PielTiendaEntrada {
+  readonly id: string;
+  readonly nombre: string;
+  readonly descripcion: string;
+  readonly coloresNoche: PielTiendaColores;
+  readonly coloresDia: PielTiendaColores;
+  readonly radio?: number;
+  readonly densidad?: string;
+  readonly tipografia?: string;
+  readonly superficieEstilo?: string;
+}
+
+/**
+ * Convierte una piel firmada de la Tienda Oficial Ed25519 en un AdnVisualPersonalizado
+ * usando `construirAdn` con saneamiento fail-closed de hex y contraste WCAG 2.1 AA+ automático.
+ */
+export function pielTiendaAAdn(
+  piel: {
+    readonly id: string;
+    readonly nombre: string;
+    readonly descripcion: string;
+    readonly coloresNoche: PielTiendaColores;
+    readonly coloresDia: PielTiendaColores;
+    readonly radio?: number;
+    readonly densidad?: string;
+    readonly tipografia?: string;
+    readonly superficieEstilo?: string;
+  },
+  modoDia?: boolean,
+): AdnVisualPersonalizado {
+  const paleta = modoDia ? piel.coloresDia : piel.coloresNoche;
+  const esClaroPreferido = Boolean(modoDia);
+
+  const sueloCrudo = normalizarHexSeguro(paleta.fondo, esClaroPreferido ? "#f6f6f2" : "#080a14");
+  const esClaro = modoDia !== undefined ? esClaroPreferido : luminanciaRelativa(sueloCrudo) > 0.45;
+  const objetivoTinta = esClaro ? "#070b16" : "#f8fafc";
+  const respaldoSuelo = esClaro ? "#f6f6f2" : "#080a14";
+  // Si un tema malformado pasa un fondo gris intermedio sin contraste alcanzable, ajustamos el suelo al rango WCAG AA+.
+  const suelo = ajustarContrasteMinimo(sueloCrudo, objetivoTinta, respaldoSuelo, 4.7);
+  const superficie = normalizarHexSeguro(
+    paleta.superficie,
+    esClaro ? "#ffffff" : "#121626",
+  );
+  const tintaCruda = normalizarHexSeguro(paleta.texto, esClaro ? "#111827" : "#f1f5ff");
+  const acentoCrudo = normalizarHexSeguro(paleta.acento, esClaro ? "#2553e8" : "#5b8cff");
+
+  const tinta = ajustarContrasteMinimo(tintaCruda, suelo, objetivoTinta, 4.6);
+  const acento = garantizarContrasteAcento(acentoCrudo);
+
+  const tintaSecundaria = ajustarContrasteMinimo(
+    mezclarHex(tinta, suelo, 0.78),
+    suelo,
+    objetivoTinta,
+    4.5,
+  );
+  const tintaSuave = ajustarContrasteMinimo(
+    mezclarHex(tinta, suelo, 0.58),
+    suelo,
+    objetivoTinta,
+    3.2,
+  );
+  const rail = esClaro
+    ? mezclarHex(suelo, superficie, 0.72)
+    : mezclarHex(suelo, superficie, 0.55);
+  const superficieAlta = esClaro
+    ? mezclarHex(suelo, tinta, 0.93)
+    : mezclarHex(superficie, tinta, 0.90);
+  const acentoSecundario = mezclarHex(acento, tinta, 0.78);
+
+  const idL = piel.id.toLowerCase();
+  const densidad: DensidadAdn =
+    piel.densidad === "compacta" || /(brutalista|matrix|fosforo|fósforo|minimal)/.test(idL)
+      ? "compacta"
+      : piel.densidad === "amplia" || /(arcilla|sakura|risograma)/.test(idL)
+        ? "editorial"
+        : "equilibrada";
+
+  const cristal: CristalAdn =
+    piel.superficieEstilo === "brutal" || /(brutalista|fosforo|fósforo|minimal)/.test(idL)
+      ? "solido"
+      : piel.superficieEstilo === "papel" ||
+          piel.superficieEstilo === "clay" ||
+          /(arcilla|sakura|risograma)/.test(idL) ||
+          esClaro
+        ? "suave"
+        : "optico";
+
+  const tipografia: TipografiaAdn =
+    piel.tipografia === "mono" || /(neon-tokio|brutalista|matrix|fosforo|fósforo)/.test(idL)
+      ? "tecnica"
+      : /(sakura|cine|ventanal|risograma)/.test(idL)
+        ? "editorial"
+        : "geometrica";
+
+  const exito = normalizarHexSeguro(paleta.exito ?? "", esClaro ? "#0f766e" : "#34d399");
+  const aviso = normalizarHexSeguro(paleta.atencion ?? "", esClaro ? "#a16207" : "#fbbf24");
+  const alerta = normalizarHexSeguro(paleta.peligro ?? "", esClaro ? "#be123c" : "#fb7185");
+
+  return construirAdn({
+    id: `tienda-${piel.id}-${esClaro ? "dia" : "noche"}`,
+    nombre: esClaro ? `${piel.nombre} (Día)` : piel.nombre,
+    descripcion: piel.descripcion,
+    mundoBase: inferirMundoBasePiel(piel.id, esClaro, acento),
+    esClaro,
+    suelo,
+    rail,
+    superficie,
+    superficieAlta,
+    tinta,
+    tintaSecundaria,
+    tintaSuave,
+    acento,
+    acentoSecundario,
+    exito,
+    aviso,
+    alerta,
+    densidad,
+    cristal,
+    tipografia,
+    radioPx: normalizarRadioPx(piel.radio),
+  });
+}
+
 /**
  * 5 Mundos Radicalmente Distintos de Esme v4 (Ronda 16).
  * Rompe la monocultura naranja/negro: cada mundo posee su propia física cromática,
