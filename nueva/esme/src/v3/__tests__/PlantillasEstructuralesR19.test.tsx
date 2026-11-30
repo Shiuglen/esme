@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { crearClienteVivo, type ClienteVivoV3, type RespuestaSuperacionV3 } from "../cliente-vivo";
 import { PALETAS_ESTUDIO } from "../paleta-estudio";
 import {
   PERFILES_CREADORES_R19,
@@ -17,6 +18,75 @@ function obtenerPlantilla(id: string): PlantillaEstructuralV3 {
   const encontrada = PLANTILLAS_OFICIALES_R19.find((p) => p.id === id);
   if (!encontrada) throw new Error(`Plantilla no encontrada: ${id}`);
   return encontrada;
+}
+
+function crearRespuestaSuperacionMock(override: Partial<RespuestaSuperacionV3> = {}): RespuestaSuperacionV3 {
+  return {
+    ok: true,
+    cicloId: "sup-r20-test01",
+    objetivoAmpliado: "Auditar la pasarela de facturación asegurando exactitud de impuestos y vuelta atrás inmediata.",
+    recuerdosAplicados: [
+      "Memoria (19 nov): prohibido redondear en punto flotante; usar centavos enteros.",
+      "Memoria (24 nov): siempre validar con otro proveedor antes de aplicar.",
+    ],
+    pistas: [
+      {
+        proveedor: "anthropic",
+        rol: "autor",
+        inicioMs: 0,
+        finMs: 5000,
+        tipoTramo: "cambiar",
+        postura: "Reescribe cálculo de impuestos en centavos enteros sobre copia aislada.",
+        hallazgoClave: "Elimina error de redondeo de 0,01 en facturas multi-moneda.",
+      },
+      {
+        proveedor: "google",
+        rol: "contraste",
+        inicioMs: 800,
+        finMs: 8500,
+        tipoTramo: "leer",
+        postura: "Revisa 42 facturas históricas y encuentra 2 notas de crédito negativas sin cubrir.",
+        hallazgoClave: "Agrega pruebas límite para devoluciones parciales.",
+      },
+      {
+        proveedor: "deepseek",
+        rol: "sintesis",
+        inicioMs: 4200,
+        finMs: 11200,
+        tipoTramo: "probar",
+        postura: "Simplifica la rutina en 18 líneas puras sin librerías extra.",
+        hallazgoClave: "Reduce 37 % de complejidad y verifica 18/18 pruebas.",
+      },
+      {
+        proveedor: "openai",
+        rol: "juez-ajeno",
+        inicioMs: 10000,
+        finMs: 15000,
+        tipoTramo: "probar",
+        postura: "Evalúa a ciegas los 5 ejes y valida ausencia de fugas.",
+        hallazgoClave: "Sube la nota de 7,4 a 9,7 tras cubrir notas de crédito.",
+      },
+    ],
+    coincidencias: [
+      "Los tres proveedores coinciden en operar con centavos enteros y respaldo previo.",
+    ],
+    discrepanciasResueltas: [
+      "Claude dejaba fuera notas de crédito negativas; Gemini las cazó y se integraron antes de sellar.",
+    ],
+    criticaJuezAjeno: {
+      proveedorJuez: "openai",
+      debilidadesCazadas: ["Faltaba prueba de nota de crédito con tasa 0 %."],
+      mejorasAplicadas: ["Se agregó prueba reproducible de devolución parcial y bloqueo ante NaN."],
+      puntuacionInicial: 7.4,
+      puntuacionSuperada: 9.7,
+    },
+    respuestaSuperada:
+      "Facturación blindada en centavos enteros con cobertura completa de devoluciones parciales y verificada por ChatGPT (7,4 → 9,7).",
+    leccionGuardadaEnMemoria: "En módulos de facturación exigir siempre centavos enteros y casos de devolución.",
+    reciboSha256: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    duracionTotalMs: 15000,
+    ...override,
+  };
 }
 
 describe("Ronda 19 — Motor Puro de Plantillas Estructurales (componer, fork, compartir, auditar, modo seguro)", () => {
@@ -44,7 +114,6 @@ describe("Ronda 19 — Motor Puro de Plantillas Estructurales (componer, fork, c
     const operador = obtenerPlantilla("estudio-multipista");
     const empresa = obtenerPlantilla("empresa-blindada");
 
-    // Capa `tuyo` intentando aflojar la publicación a producción (debe ganar `empresa`: denegar)
     const tuyoIntentoAflojar: PlantillaEstructuralV3 = {
       ...operador,
       id: "mi-retoque",
@@ -61,18 +130,11 @@ describe("Ronda 19 — Motor Puro de Plantillas Estructurales (componer, fork, c
     };
 
     const compuesta = componerCapasUI([empresa, tuyoIntentoAflojar, operador, base]);
-
-    // Orden estricto: base -> plantilla -> tuyo -> empresa
     expect(compuesta.capasOrdenadas.map((c) => c.clase)).toEqual(["base", "plantilla", "tuyo", "empresa"]);
 
-    // La regla `publicar produccion` permanece `denegar` por la capa Empresa
     const reglaPub = compuesta.efectivo.hastaDonde.reglas.find((r) => r.prefijo.join(" ") === "publicar produccion");
     expect(reglaPub?.accion).toBe("denegar");
-
-    // Gana el menor tope de gasto ($2 de Empresa)
     expect(compuesta.efectivo.hastaDonde.topeGastoUsd).toBe(2);
-
-    // Se suman todos los comprobadores de todas las capas
     expect(compuesta.efectivo.cuandoEstaBien.comprobadores.length).toBeGreaterThanOrEqual(4);
     expect(compuesta.conflictos.length).toBeGreaterThan(0);
   });
@@ -101,7 +163,6 @@ describe("Ronda 19 — Motor Puro de Plantillas Estructurales (componer, fork, c
     expect(limpia.plantillaLimpia.respuestasLocales).toBeUndefined();
     expect(limpia.auditoria.veredicto).toBe("entra");
 
-    // Plantilla maliciosa con clave en claro + curl|sh + carácter invisible Trojan Source
     const maliciosa: PlantillaEstructuralV3 = {
       ...operador,
       id: "maliciosa-test",
@@ -125,94 +186,156 @@ describe("Ronda 19 — Motor Puro de Plantillas Estructurales (componer, fork, c
   });
 });
 
-describe("Ronda 19 — VistaPlantillaActiva (arquitecturas estructurales realmente distintas + 4 Anclas Inmutables)", () => {
-  it("renderiza `linea-recibo` («A varias» en paralelo + Recibo comprobado + inspector de procedencia)", () => {
+describe("Ronda 19–20 — VistaPlantillaActiva + Superación Recursiva en vivo (`cliente.ejecutarSuperacion`)", () => {
+  it("renderiza `linea-recibo` y al enviar ejecuta `cliente.ejecutarSuperacion` hidratando pistas, juez ajeno y recibo sellado", async () => {
     const esme0 = obtenerPlantilla("esme-0");
-    render(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.marfil} plantillaActiva={esme0} />);
+    const clienteBase = crearClienteVivo();
+    const mockRes = crearRespuestaSuperacionMock();
+    const ejecutarSuperacion = vi.fn().mockResolvedValue(mockRes);
+    const clienteMock = { ...clienteBase, ejecutarSuperacion } as ClienteVivoV3;
+
+    render(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.marfil} plantillaActiva={esme0} cliente={clienteMock} />);
 
     expect(screen.getByTestId("vista-plantilla-activa").getAttribute("data-disposicion")).toBe("linea-recibo");
-    expect(screen.getByTestId("disposicion-linea-recibo")).toBeTruthy();
-
-    // 4 anclas inmutables siempre visibles
     expect(screen.getByTestId("ancla-deshacer")).toBeTruthy();
     expect(screen.getByTestId("ancla-recibo")).toBeTruthy();
     expect(screen.getByTestId("ancla-necesita")).toBeTruthy();
     expect(screen.getByTestId("ancla-volver-esme")).toBeTruthy();
 
-    // Escribir una vez en «A varias» actualiza el contraste paralelo
     fireEvent.change(screen.getByTestId("input-a-varias"), { target: { value: "Auditar pagos recurrentes" } });
     fireEvent.click(screen.getByTestId("btn-enviar-a-varias"));
+
+    await waitFor(() => {
+      expect(ejecutarSuperacion).toHaveBeenCalledWith({
+        mensaje: "Auditar pagos recurrentes",
+        plantillaId: "esme-0",
+      });
+      expect(screen.getByTestId("critica-juez-ajeno-linea")).toBeTruthy();
+      expect(screen.getByTestId("salto-puntuacion-linea").textContent).toContain("7,4 → 9,7");
+      expect(screen.getByTestId("recibo-comprobado-linea").getAttribute("data-recibo-sha256")).toBe(mockRes.reciboSha256);
+    });
 
     const paralelas = screen.getByTestId("respuestas-paralelas-linea");
     expect(within(paralelas).getByTestId("icono-casa-anthropic")).toBeTruthy();
     expect(within(paralelas).getByTestId("icono-casa-google")).toBeTruthy();
     expect(within(paralelas).getByTestId("icono-casa-deepseek")).toBeTruthy();
-    expect(within(paralelas).getAllByText("DeepSeek").length).toBeGreaterThanOrEqual(1);
-    expect(within(paralelas).getByText(/Auditar pagos recurrentes/i)).toBeTruthy();
+    expect(within(paralelas).getByText(/centavos enteros/i)).toBeTruthy();
 
-    // Abrir «¿Por qué? (Ver procedencia de capas)»
     fireEvent.click(screen.getByTestId("btn-por-que-procedencia"));
     expect(screen.getByTestId("inspector-procedencia-capas")).toBeTruthy();
     expect(screen.getByTestId("capa-activa-base").textContent).toContain("Esme 0");
   });
 
-  it("renderiza `estudio-multipista` (DAW con 4 pistas, 3 geometrías, cabezal 0s..18s, veredicto 56px y aviso de Memoria)", () => {
+  it("hidrata `estudio-multipista` (DAW) en vivo con las pistas reales, veredicto 56px actualizado, recuerdos y cabezal interactivo", async () => {
     const operador = obtenerPlantilla("estudio-multipista");
-    render(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.nyx} plantillaActiva={operador} />);
+    const clienteBase = crearClienteVivo();
+    const mockRes = crearRespuestaSuperacionMock();
+    const ejecutarSuperacion = vi.fn().mockResolvedValue(mockRes);
+    const clienteMock = { ...clienteBase, ejecutarSuperacion } as ClienteVivoV3;
+
+    render(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.nyx} plantillaActiva={operador} cliente={clienteMock} />);
 
     expect(screen.getByTestId("vista-plantilla-activa").getAttribute("data-disposicion")).toBe("estudio-multipista");
-    expect(screen.getByTestId("disposicion-estudio-multipista")).toBeTruthy();
     expect(screen.getByTestId("veredicto-cifra-grande").textContent).toBe("9,6");
-    expect(screen.getByTestId("aviso-memoria-multipista").textContent).toMatch(/día 19/i);
 
-    // 4 pistas distintas + geometrías diferenciadas (contorno, discontinuo, sólido)
-    expect(screen.getByTestId("pista-pista-claude")).toBeTruthy();
-    expect(screen.getByTestId("pista-pista-gemini")).toBeTruthy();
-    expect(screen.getByTestId("pista-pista-deepseek")).toBeTruthy();
-    expect(screen.getByTestId("pista-pista-prueba-ajena")).toBeTruthy();
-
+    // Geometrías iniciales diferenciadas
     expect(screen.getByTestId("bloque-cl-1").getAttribute("data-geometria")).toBe("contorno");
     expect(screen.getByTestId("bloque-ge-2").getAttribute("data-geometria")).toBe("discontinuo");
     expect(screen.getByTestId("bloque-cl-2").getAttribute("data-geometria")).toBe("solido");
 
-    // Mover cabezal de tiempo a segundo 3 y comprobar actualización del inspector
-    const cabezal = screen.getByTestId("cabezal-tiempo-multipista") as HTMLInputElement;
-    fireEvent.change(cabezal, { target: { value: "3" } });
-    const inspector = screen.getByTestId("inspector-segundo-multipista");
-    expect(within(inspector).getByText(/Qué ocurre en el segundo 3s/i)).toBeTruthy();
-    expect(within(inspector).getByText(/Inspecciona 6 archivos/i)).toBeTruthy();
+    // Lanzar ciclo real sobre las pistas DAW
+    fireEvent.change(screen.getByTestId("input-multipista-superar"), { target: { value: "Blindar pasarela fiscal" } });
+    fireEvent.click(screen.getByTestId("btn-multipista-superar"));
 
-    // Rebobinar en ese segundo
+    await waitFor(() => {
+      expect(ejecutarSuperacion).toHaveBeenCalledWith({
+        mensaje: "Blindar pasarela fiscal",
+        plantillaId: "estudio-multipista",
+      });
+      expect(screen.getByTestId("veredicto-cifra-grande").textContent).toBe("9,7");
+      expect(screen.getByTestId("aviso-memoria-multipista").textContent).toContain("centavos enteros");
+      expect(screen.getByTestId("pista-pista-juez-ajeno-openai")).toBeTruthy();
+    });
+
+    // Mover cabezal al segundo 2 y rebobinar
+    fireEvent.change(screen.getByTestId("cabezal-tiempo-multipista"), { target: { value: "2" } });
+    expect(screen.getByTestId("inspector-segundo-multipista").textContent).toMatch(/centavos|redondeo/i);
+
     fireEvent.click(screen.getByTestId("btn-rebobinar-segundo"));
-    expect(screen.getByTestId("aviso-ancla-plantilla").textContent).toContain("3s");
+    expect(screen.getByTestId("aviso-ancla-plantilla").textContent).toContain("2s");
   });
 
-  it("renderiza `cuaderno-editorial` en papel luminoso #FAF7F2 con columna 68ch y notas al margen, y permite volver a Esme de serie", () => {
+  it("hidrata `cuaderno-editorial` en papel #FAF7F2 con respuesta superada, notas al margen de Memoria/Juez Ajeno y permite volver a Esme de serie", async () => {
     const cuaderno = obtenerPlantilla("cuaderno-investigacion");
     const onVolver = vi.fn();
+    const clienteBase = crearClienteVivo();
+    const mockRes = crearRespuestaSuperacionMock();
+    const ejecutarSuperacion = vi.fn().mockResolvedValue(mockRes);
+    const clienteMock = { ...clienteBase, ejecutarSuperacion } as ClienteVivoV3;
 
     render(
       <VistaPlantillaActiva
         pal={PALETAS_ESTUDIO.nyx}
         plantillaActiva={cuaderno}
+        cliente={clienteMock}
         onVolverEsmeDeSerie={onVolver}
       />,
     );
 
     const raiz = screen.getByTestId("vista-plantilla-activa");
     expect(raiz.getAttribute("data-disposicion")).toBe("cuaderno-editorial");
-    expect(raiz.style.backgroundColor).toBe("rgb(250, 247, 242)"); // #FAF7F2 real aunque el mundo previo fuese oscuro
-    expect(screen.getByTestId("pliego-columna-68ch")).toBeTruthy();
-    expect(screen.getByTestId("notas-margen-editorial")).toBeTruthy();
+    expect(raiz.style.backgroundColor).toBe("rgb(250, 247, 242)");
 
-    // Clic en cita [2] y guardar en Memoria
-    fireEvent.click(screen.getByTestId("cita-inline-2"));
+    fireEvent.change(screen.getByTestId("input-tema-editorial"), { target: { value: "Reglas de facturación segura" } });
+    fireEvent.click(screen.getByTestId("btn-contrastar-editorial"));
+
+    await waitFor(() => {
+      expect(ejecutarSuperacion).toHaveBeenCalledWith({
+        mensaje: "Reglas de facturación segura",
+        plantillaId: "cuaderno-investigacion",
+      });
+      expect(screen.getByTestId("cuerpo-pliego-superado").textContent).toContain("centavos enteros");
+      expect(screen.getByTestId("notas-margen-editorial").textContent).toContain("Crítica de ChatGPT");
+    });
+
     fireEvent.click(screen.getByTestId("btn-guardar-pliego-memoria"));
     expect(screen.getByTestId("btn-guardar-pliego-memoria").textContent).toContain("Guardado en Memoria");
 
-    // Ancla inmutable «Volver a Esme de serie»
     fireEvent.click(screen.getByTestId("ancla-volver-esme"));
     expect(onVolver).toHaveBeenCalledTimes(1);
+  });
+
+  it("cliente-vivo.ejecutarSuperacion falla cerrado ante error HTTP/red y entrega análisis adaptado al mensaje sin token + historial", async () => {
+    // 1. Modo sin token: analiza el mensaje real y lo registra en obtenerHistorialSuperacion
+    const clienteSinToken = crearClienteVivo({ tokenInicial: null });
+    const resLocal = await clienteSinToken.ejecutarSuperacion({
+      mensaje: "Blindar permisos de acceso y claves de equipo",
+      plantillaId: "estudio-multipista",
+    });
+    expect(resLocal.ok).toBe(true);
+    expect(resLocal.objetivoAmpliado).toContain("Blindar permisos de acceso");
+    expect(resLocal.pistas).toHaveLength(4);
+    expect(resLocal.criticaJuezAjeno.puntuacionSuperada).toBeGreaterThan(resLocal.criticaJuezAjeno.puntuacionInicial);
+    expect(resLocal.reciboSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const hist = await clienteSinToken.obtenerHistorialSuperacion();
+    expect(hist.ok).toBe(true);
+    expect(hist.historial).toHaveLength(1);
+    expect(hist.historial[0]?.cicloId).toBe(resLocal.cicloId);
+
+    // 2. Modo vivo con error HTTP 403 (direct-law / invitado): falla cerrado
+    const fetch403 = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: "Bloqueado en Direct Law" }),
+    });
+    const clienteVivoError = crearClienteVivo({
+      tokenInicial: "tok-real-r20",
+      fetchImpl: fetch403 as unknown as typeof fetch,
+    });
+    const resErr = await clienteVivoError.ejecutarSuperacion({ mensaje: "Probar bloqueo" });
+    expect(resErr.ok).toBe(false);
+    expect(resErr.error).toContain("Direct Law");
   });
 
   it("alterna entre disposiciones en vivo, conserva estudio personal bajo capa Empresa y cubre `mesa-operativa`", () => {
@@ -221,8 +344,6 @@ describe("Ronda 19 — VistaPlantillaActiva (arquitecturas estructurales realmen
     const empresa = obtenerPlantilla("empresa-blindada");
 
     const { rerender } = render(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.nyx} capas={[base, operador, empresa]} />);
-
-    // Bajo capa Empresa se conserva la estructura personal `estudio-multipista` pero con límites de Empresa activos
     expect(screen.getByTestId("vista-plantilla-activa").getAttribute("data-disposicion")).toBe("estudio-multipista");
 
     fireEvent.click(screen.getByTestId("ancla-recibo"));
@@ -231,7 +352,6 @@ describe("Ronda 19 — VistaPlantillaActiva (arquitecturas estructurales realmen
     expect(within(inspector).getByTestId("capa-activa-plantilla")).toBeTruthy();
     expect(within(inspector).getByTestId("capa-activa-empresa")).toBeTruthy();
 
-    // Cambia a `mesa-operativa` (Deska)
     const deska = obtenerPlantilla("mesa-operativa");
     rerender(<VistaPlantillaActiva pal={PALETAS_ESTUDIO.prisma} plantillaActiva={deska} />);
     expect(screen.getByTestId("vista-plantilla-activa").getAttribute("data-disposicion")).toBe("mesa-operativa");
