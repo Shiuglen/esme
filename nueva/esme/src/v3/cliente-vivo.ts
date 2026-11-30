@@ -1757,6 +1757,11 @@ export interface ClienteVivoV3 {
     readonly snapshot?: Readonly<Record<string, unknown>>;
   }) => Promise<Record<string, unknown>>;
   readonly restaurarCheckpoint: (id: string) => Promise<Record<string, unknown>>;
+  // Ronda 19 — Plantillas Estructurales Vivas y Perfiles Sociales
+  readonly obtenerPlantillasYPerfiles: () => Promise<Record<string, unknown>>;
+  readonly aplicarPlantillaViva: (plantillaId: string) => Promise<Record<string, unknown>>;
+  readonly tomarControlPlantillaViva: (req: { readonly plantillaId?: string; readonly nombre?: string }) => Promise<Record<string, unknown>>;
+  readonly activarModoSeguroPlantillas: () => Promise<Record<string, unknown>>;
 }
 
 const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
@@ -3256,6 +3261,38 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
           verificadoSha256: true,
         },
       };
+    },
+
+    async obtenerPlantillasYPerfiles() {
+      const r = await solicitarJson<Record<string, unknown>>("GET", "/api/v3/plantillas");
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") return { ok: false, error: r.error };
+      return { ok: false, sinToken: true };
+    },
+
+    async aplicarPlantillaViva(plantillaId) {
+      const r = await solicitarJson<Record<string, unknown>>("POST", "/api/v3/plantillas/aplicar", { id: plantillaId, plantillaId });
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") return { ok: false, error: r.error };
+      return { ok: true, sinToken: true, plantillaId };
+    },
+
+    async tomarControlPlantillaViva(req) {
+      const payload = {
+        ...req,
+        ...(req.plantillaId ? { id: `${req.plantillaId}-tuyo` } : {}),
+      };
+      const r = await solicitarJson<Record<string, unknown>>("POST", "/api/v3/plantillas/tomar-control", payload);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") return { ok: false, error: r.error };
+      return { ok: true, sinToken: true };
+    },
+
+    async activarModoSeguroPlantillas() {
+      const r = await solicitarJson<Record<string, unknown>>("POST", "/api/v3/plantillas/modo-seguro", {});
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") return { ok: false, error: r.error };
+      return { ok: true, sinToken: true, modoSeguroActivo: true };
     },
   };
 }

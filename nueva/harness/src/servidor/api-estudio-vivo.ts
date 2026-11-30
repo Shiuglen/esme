@@ -45,6 +45,10 @@ import { crearPuenteMenteViva } from "../memoria/puente-mente-viva.js";
 import { absorberVideoYoutubeProfundo } from "../navegador-ia/absorbedor-video-profundo.js";
 import { cargarRegistroOficialTienda } from "../tienda/registro-oficial.js";
 import {
+  crearGestorPlantillasVivas,
+  type PlantillaEstructuralV3,
+} from "../plantillas/motor-plantillas-vivas.js";
+import {
   crearGestorCheckpointsEspacio,
   diagnosticarSaludEspacio,
   ErrorCheckpointEspacio,
@@ -74,7 +78,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.18.0";
+export const VERSION_API_ESTUDIO_V3 = "3.19.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -178,7 +182,8 @@ export type TipoEventoSseV3 =
   | "chat-paso"
   | "chat-delta"
   | "mhs"
-  | "enjambre-evento";
+  | "enjambre-evento"
+  | "plantilla-actualizada";
 
 export interface CajaSetOfMarkV3 {
   readonly ref: string;
@@ -1735,6 +1740,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
   const documentosAlmacenados = new Map<string, DocumentoAlmacenadoInternoV3>();
   const registroTiendaOficialPromesa = cargarRegistroOficialTienda();
   const gestorCheckpoints = crearGestorCheckpointsEspacio(opciones.dirDatos);
+  const gestorPlantillas = crearGestorPlantillasVivas();
   const orquestadorEnjambreLocal = opciones.orquestadorEnjambre
     ? null
     : crearAdaptadorOrquestadorEnjambreRealV3({
@@ -2273,6 +2279,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/tienda/registro-oficial",
         "/api/v3/espacio/salud",
         "/api/v3/espacio/checkpoints",
+        "/api/v3/plantillas",
         "/api/v3/rutinas",
         "/api/v3/necesita",
         "/api/v3/avionica",
@@ -2300,6 +2307,10 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/radar/absorber-video",
         "/api/v3/flota/auditar-folding",
         "/api/v3/espacio/checkpoint",
+        "/api/v3/plantillas/aplicar",
+        "/api/v3/plantillas/tomar-control",
+        "/api/v3/plantillas/compartir",
+        "/api/v3/plantillas/modo-seguro",
       ]);
 
       const permitida =
@@ -2575,6 +2586,12 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       if (!exigirGet()) return true;
       const checkpoints = await gestorCheckpoints.listarCheckpoints();
       responderApiJson(res, 200, { ok: true, checkpoints }, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/plantillas") {
+      if (!exigirGet()) return true;
+      responderApiJson(res, 200, gestorPlantillas.obtenerEstado(), tokenBearer);
       return true;
     }
 
@@ -5989,6 +6006,180 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         : [];
       const informe = auditarFoldingAgentesYSkills({ subagentes, skills });
       responderApiJson(res, 200, informe, tokenBearer);
+      return true;
+    }
+
+    if (pathname === "/api/v3/plantillas/aplicar") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "aplicación de plantillas bloqueada en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      const plantillaBody =
+        body.plantilla && typeof body.plantilla === "object" && !Array.isArray(body.plantilla)
+          ? (body.plantilla as PlantillaEstructuralV3)
+          : null;
+      const objetivo = plantillaBody ?? (id ? gestorPlantillas.buscarPorId(id) : undefined);
+      if (!objetivo) {
+        responderApiJson(res, 404, { ok: false, error: `plantilla no encontrada: ${id || "(sin id)"}` }, tokenBearer);
+        return true;
+      }
+      if (objetivo.clase === "empresa" && !puedeAdministrarEmpresa(actorActual)) {
+        responderApiJson(
+          res,
+          403,
+          { ok: false, error: "RBAC: solo un administrador puede aplicar una capa de empresa" },
+          tokenBearer,
+        );
+        return true;
+      }
+      const resAplicar = gestorPlantillas.aplicarPlantilla(plantillaBody ?? id);
+      if (!resAplicar.ok) {
+        responderApiJson(
+          res,
+          422,
+          {
+            ok: false,
+            error: redactarTextoApiV3(resAplicar.error ?? "plantilla rechazada por revisión de seguridad", tokenBearer),
+            revision: resAplicar.revision,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      registrarFdrSilencioso("accion-evaluada", {
+        resumen: `plantilla aplicada ${resAplicar.estado.plantillaActivaId} (veredicto=${resAplicar.revision.veredicto})`,
+        huella: resAplicar.estado.compuesta.huellaComposicion,
+      });
+      emitirEventoSse("plantilla-actualizada", {
+        plantillaActivaId: resAplicar.estado.plantillaActivaId,
+        disposicion: resAplicar.estado.compuesta.efectivo.comoSeVe.disposicion,
+        modoSeguroActivo: false,
+      });
+      responderApiJson(
+        res,
+        200,
+        {
+          ...resAplicar.estado,
+          revision: resAplicar.revision,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/plantillas/tomar-control") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "tomar el control bloqueado en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      try {
+        const resFork = gestorPlantillas.tomarControl({
+          id: typeof body.id === "string" ? body.id : undefined,
+          nombre: typeof body.nombre === "string" ? body.nombre : undefined,
+          autorHandle: typeof body.autorHandle === "string" ? body.autorHandle : undefined,
+          autorNombre: typeof body.autorNombre === "string" ? body.autorNombre : undefined,
+        });
+        registrarFdrSilencioso("accion-evaluada", {
+          resumen: `tomar el control: nueva plantilla propia ${resFork.propia.id}`,
+          huella: resFork.estado.compuesta.huellaComposicion,
+        });
+        emitirEventoSse("plantilla-actualizada", {
+          plantillaActivaId: resFork.estado.plantillaActivaId,
+          disposicion: resFork.estado.compuesta.efectivo.comoSeVe.disposicion,
+          modoSeguroActivo: false,
+        });
+        responderApiJson(
+          res,
+          200,
+          {
+            ...resFork.estado,
+            propia: resFork.propia,
+          },
+          tokenBearer,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "error al tomar el control";
+        responderApiJson(res, 400, { ok: false, error: redactarTextoApiV3(msg, tokenBearer) }, tokenBearer);
+      }
+      return true;
+    }
+
+    if (pathname === "/api/v3/plantillas/compartir") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "compartir plantilla bloqueado en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      const plantillaBody =
+        body.plantilla && typeof body.plantilla === "object" && !Array.isArray(body.plantilla)
+          ? (body.plantilla as PlantillaEstructuralV3)
+          : null;
+      const objetivo = plantillaBody ?? (id || gestorPlantillas.obtenerEstado().plantillaActivaId);
+      const resComp = gestorPlantillas.prepararParaCompartir(objetivo);
+      if (!resComp.ok || !resComp.resultado) {
+        responderApiJson(
+          res,
+          404,
+          { ok: false, error: redactarTextoApiV3(resComp.error ?? "plantilla no encontrada", tokenBearer) },
+          tokenBearer,
+        );
+        return true;
+      }
+      const publicar = body.publicar === true;
+      if (publicar && !resComp.resultado.aptaParaPublicar) {
+        responderApiJson(
+          res,
+          422,
+          {
+            ok: false,
+            error: "plantilla bloqueada por revisión anti-malware antes de publicar",
+            quitado: resComp.resultado.quitado,
+            revision: resComp.resultado.revision,
+          },
+          tokenBearer,
+        );
+        return true;
+      }
+      responderApiJson(
+        res,
+        200,
+        {
+          ok: true,
+          plantillaLimpia: resComp.resultado.plantilla,
+          quitado: resComp.resultado.quitado,
+          revision: resComp.resultado.revision,
+          aptaParaPublicar: resComp.resultado.aptaParaPublicar,
+        },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    if (pathname === "/api/v3/plantillas/modo-seguro") {
+      const body = await exigirPostJson();
+      if (!body) return true;
+      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
+        responderApiJson(res, 403, { ok: false, error: "cambio de modo seguro bloqueado en Ley Directa" }, tokenBearer);
+        return true;
+      }
+      const resSeg = gestorPlantillas.activarModoSeguro();
+      registrarFdrSilencioso("accion-evaluada", {
+        resumen: `modo seguro activado (apartadas: ${resSeg.apartadas.join(", ") || "ninguna"})`,
+        huella: resSeg.estado.compuesta.huellaComposicion,
+      });
+      emitirEventoSse("plantilla-actualizada", {
+        plantillaActivaId: resSeg.estado.plantillaActivaId,
+        disposicion: resSeg.estado.compuesta.efectivo.comoSeVe.disposicion,
+        modoSeguroActivo: true,
+      });
+      responderApiJson(res, 200, resSeg.estado, tokenBearer);
       return true;
     }
 

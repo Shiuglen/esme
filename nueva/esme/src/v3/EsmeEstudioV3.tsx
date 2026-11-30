@@ -111,8 +111,17 @@ import { VistaMenteViva } from "./vistas/VistaMenteViva";
 import { VistaMesaViva } from "./vistas/VistaMesaViva";
 import { VistaMhsHardware } from "./vistas/VistaMhsHardware";
 import { VistaNavegadorIA } from "./vistas/VistaNavegadorIA";
+import { VistaPlantillaActiva } from "./vistas/VistaPlantillaActiva";
 import { VistaRutinasBandeja } from "./vistas/VistaRutinasBandeja";
 import { VistaTienda, type RegistroOficialTiendaV3 } from "./vistas/VistaTienda";
+import {
+  PERFILES_CREADORES_R19,
+  PLANTILLAS_OFICIALES_R19,
+  modoSeguroUI,
+  tomarElControlUI,
+  type PerfilCreadorTiendaV3,
+  type PlantillaEstructuralV3,
+} from "./plantillas-vivas";
 import "../estilos.css";
 import "./mundos.css";
 
@@ -305,6 +314,7 @@ const MUNDOS_VALIDOS = new Set<MundoVisual>([
   "papel",
 ]);
 const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
+  "plantilla",
   "mesa",
   "estudio",
   "documentos",
@@ -317,7 +327,7 @@ const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "mhs",
   "enjambre",
 ]);
-const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["mesa", "estudio", "documentos", "navegador", "rutinas"]);
+const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["plantilla", "mesa", "estudio", "documentos", "navegador", "tienda", "rutinas"]);
 
 function leerEstadoInicialUrl(): {
   mundo: MundoVisual;
@@ -500,6 +510,26 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [errorUnirse, setErrorUnirse] = useState<string | null>(null);
   const [hidratacionRev, setHidratacionRev] = useState(0);
   const [registroTiendaOficial, setRegistroTiendaOficial] = useState<RegistroOficialTiendaV3 | null>(null);
+  const [plantillasCatalogo, setPlantillasCatalogo] = useState<readonly PlantillaEstructuralV3[]>(PLANTILLAS_OFICIALES_R19);
+  const [perfilesCreadores, setPerfilesCreadores] = useState<readonly PerfilCreadorTiendaV3[]>(PERFILES_CREADORES_R19);
+  const [plantillaActivaId, setPlantillaActivaId] = useState<string>(() => {
+    if (typeof window === "undefined") return "esme-0";
+    const pid = new URLSearchParams(window.location.search).get("plantilla");
+    return pid && PLANTILLAS_OFICIALES_R19.some((p) => p.id === pid) ? pid : "esme-0";
+  });
+  const plantillaActivaObj = useMemo(
+    () => plantillasCatalogo.find((p) => p.id === plantillaActivaId) ?? PLANTILLAS_OFICIALES_R19[0]!,
+    [plantillasCatalogo, plantillaActivaId],
+  );
+  const capasPlantillaActivas = useMemo(() => {
+    const base = plantillasCatalogo.find((p) => p.clase === "base") ?? PLANTILLAS_OFICIALES_R19[0]!;
+    const empresa = plantillasCatalogo.find((p) => p.clase === "empresa");
+    const elegida = plantillasCatalogo.find((p) => p.id === plantillaActivaId);
+    const lista: PlantillaEstructuralV3[] = [base];
+    if (elegida && elegida.id !== base.id && elegida.clase !== "empresa") lista.push(elegida);
+    if (empresa && (elegida?.id === empresa.id || plantillaActivaId === empresa.id)) lista.push(empresa);
+    return lista;
+  }, [plantillasCatalogo, plantillaActivaId]);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const hidratacionGenRef = useRef(0);
@@ -628,6 +658,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           regOficial.verificacion !== null
         ) {
           setRegistroTiendaOficial(regOficial as unknown as RegistroOficialTiendaV3);
+        }
+        const plData = await cliente.obtenerPlantillasYPerfiles();
+        if (esVigente() && plData.ok === true) {
+          if (Array.isArray(plData.plantillas) && plData.plantillas.length > 0) {
+            setPlantillasCatalogo(plData.plantillas as unknown as readonly PlantillaEstructuralV3[]);
+          }
+          if (Array.isArray(plData.perfiles) && plData.perfiles.length > 0) {
+            setPerfilesCreadores(plData.perfiles as unknown as readonly PerfilCreadorTiendaV3[]);
+          }
         }
       } catch {
         if (esVigente()) setModoConexion("demostracion");
@@ -913,6 +952,40 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     setDrawerMovilAbierto(false);
   };
 
+  const aplicarPlantillaEstructural = (p: PlantillaEstructuralV3) => {
+    setPlantillaActivaId(p.id);
+    const mundoDestino = p.cajones.comoSeVe.mundoSugerido;
+    if (MUNDOS_VALIDOS.has(mundoDestino)) {
+      cambiarMundo(mundoDestino);
+    }
+    if (p.cajones.comoSeVe.disposicion === "mesa-operativa") {
+      setSuperficie("mesa");
+    } else {
+      setSuperficie("plantilla");
+    }
+    setDrawerMovilAbierto(false);
+    void cliente.aplicarPlantillaViva(p.id).catch(() => undefined);
+  };
+
+  const forkPlantillaEstructural = (p: PlantillaEstructuralV3) => {
+    const resFork = tomarElControlUI([PLANTILLAS_OFICIALES_R19[0]!, p], `${p.id}-tuyo`, `${p.nombre} (mía)`);
+    const creada = resFork.find((x) => x.clase === "tuyo");
+    if (creada) {
+      setPlantillasCatalogo((prev) => [creada, ...prev.filter((x) => x.id !== creada.id)]);
+      aplicarPlantillaEstructural(creada);
+    }
+    void cliente.tomarControlPlantillaViva({ plantillaId: p.id, nombre: `${p.nombre} (mía)` }).catch(() => undefined);
+  };
+
+  const activarModoSeguroGlobal = () => {
+    const seguro = modoSeguroUI(capasPlantillaActivas);
+    const base = seguro.capasSeguras[0] ?? PLANTILLAS_OFICIALES_R19[0]!;
+    setPlantillaActivaId(base.id);
+    cambiarMundo(base.cajones.comoSeVe.mundoSugerido);
+    setSuperficie("plantilla");
+    void cliente.activarModoSeguroPlantillas().catch(() => undefined);
+  };
+
   const registrarDocumentoAnalizadoEnChat = (doc: DocumentoAnalizadoV3) => {
     setDocAdjuntoChat(doc);
     setDocumentos((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
@@ -1151,6 +1224,14 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           {(modoInterfaz === "simple"
             ? [
                 {
+                  id: "plantilla",
+                  label: "Plantilla activa",
+                  atajo: "P",
+                  icono: Layers,
+                  onClick: () => irASuperficie("plantilla"),
+                  activo: superficie === "plantilla",
+                },
+                {
                   id: "mesa",
                   label: "Mesa Viva",
                   atajo: "M",
@@ -1192,6 +1273,14 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 },
               ]
             : [
+                {
+                  id: "plantilla",
+                  label: "Plantilla activa",
+                  atajo: "P",
+                  icono: Layers,
+                  onClick: () => irASuperficie("plantilla"),
+                  activo: superficie === "plantilla",
+                },
                 {
                   id: "mesa",
                   label: "Mesa Viva",
@@ -1625,8 +1714,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
               {!enPortada && (
                 <span className="hidden truncate text-[13.5px] font-medium md:inline" style={{ color: pal.tinta }}>
-                  {superficie === "mesa"
-                    ? "Mesa Viva · Post-Chat System-One"
+                  {superficie === "plantilla"
+                    ? `${plantillaActivaObj.nombre} · ${plantillaActivaObj.autorHandle}`
+                    : superficie === "mesa"
+                      ? "Mesa Viva · Operaciones"
                     : superficie === "estudio"
                       ? SESIONES_INICIALES.find((s) => s.id === sesionActivaId)?.titulo ?? proyectoActivo
                       : superficie === "documentos"
@@ -1754,6 +1845,27 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
           {/* Renderizado de la superficie viva activa */}
           <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
+            {superficie === "plantilla" && (
+              <VistaPlantillaActiva
+                pal={pal}
+                capas={capasPlantillaActivas}
+                plantillaActiva={plantillaActivaObj}
+                plantillasDisponibles={plantillasCatalogo}
+                pendientesNecesita={pendientesNecesita}
+                onCambiarPlantilla={aplicarPlantillaEstructural}
+                onVolverEsmeDeSerie={activarModoSeguroGlobal}
+                onDeshacer={() => irASuperficie("mesa")}
+                onAbrirNecesita={() => setDrawerNecesitaAbierto(true)}
+                onAbrirTienda={() => irASuperficie("tienda")}
+                onAbrirMesa={() => irASuperficie("mesa")}
+                onEnviarPrompt={(prompt) => {
+                  setBorrador(prompt);
+                  setSuperficie("estudio");
+                  setTimeout(() => textareaRef.current?.focus(), 40);
+                }}
+              />
+            )}
+
             {superficie === "mesa" && (
               <VistaMesaViva
                 pal={pal}
@@ -1883,6 +1995,12 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   setSuperficie("estudio");
                   setTimeout(() => textareaRef.current?.focus(), 40);
                 }}
+                plantillas={plantillasCatalogo}
+                plantillaActivaId={plantillaActivaId}
+                perfiles={perfilesCreadores}
+                onAplicarPlantilla={aplicarPlantillaEstructural}
+                onForkPlantilla={forkPlantillaEstructural}
+                onModoSeguroPlantillas={activarModoSeguroGlobal}
               />
             )}
 
