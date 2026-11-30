@@ -686,6 +686,53 @@ export interface RespuestaSuperacionV3 {
   readonly duracionTotalMs: number;
 }
 
+// Ronda 21 — Catálogo Universal Curado y Destilado (`GET /api/v3/tienda/explorar`)
+export type IntencionCatalogoUniversalV3 =
+  | "todas"
+  | "programar"
+  | "disenar"
+  | "documentos"
+  | "investigar"
+  | "automatizar"
+  | "tus-ias";
+
+export interface PiezaCatalogoUniversalV3 {
+  readonly id: string;
+  readonly nombre: string;
+  readonly resumen: string;
+  readonly autor: string;
+  readonly intencion: Exclude<IntencionCatalogoUniversalV3, "todas">;
+  readonly origen: string;
+  readonly probada: boolean;
+  readonly funciona: string;
+  readonly pesaFichas: number;
+  readonly cuesta: string;
+  readonly tocaHumano: string;
+  readonly sirveEn: readonly CasaIA[];
+  readonly licencia: string;
+  readonly url?: string;
+}
+
+export interface PropuestaFabricarCatalogoV3 {
+  readonly consulta: string;
+  readonly tiempoEstimadoSeg: number;
+  readonly pesoEstimadoFichas: number;
+  readonly descripcion: string;
+}
+
+export interface RespuestaExplorarCatalogoV3 {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly origenDatos: "catalogo-universal" | "local-curado";
+  readonly intencion: IntencionCatalogoUniversalV3;
+  readonly consulta: string;
+  readonly totalCuradas: number;
+  readonly funcionan: readonly PiezaCatalogoUniversalV3[];
+  readonly sinProbar: readonly PiezaCatalogoUniversalV3[];
+  readonly catalogo: readonly PiezaCatalogoUniversalV3[];
+  readonly propuestaFabricar: PropuestaFabricarCatalogoV3;
+}
+
 function hashDeterministaHex(entrada: string): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -1806,6 +1853,11 @@ export interface ClienteVivoV3 {
     readonly historial: readonly RespuestaSuperacionV3[];
     readonly error?: string;
   }>;
+  // Ronda 21 — Catálogo Universal Curado en 3 bandas (`GET /api/v3/tienda/explorar`)
+  readonly explorarCatalogoUniversal: (req?: {
+    readonly intencion?: string;
+    readonly q?: string;
+  }) => Promise<RespuestaExplorarCatalogoV3>;
 }
 
 const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
@@ -1817,6 +1869,429 @@ const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
   xai: "Grok 4",
   esme: "Esme Auto · Wilson",
 };
+
+const CATALOGO_UNIVERSAL_LOCAL_R21: readonly PiezaCatalogoUniversalV3[] = Object.freeze([
+  // Programar
+  {
+    id: "uni-code-review-blind",
+    nombre: "Revisión de código por otra IA",
+    resumen: "Detecta regresiones, fugas de secretos y casos límite con una segunda IA sin sesgo del autor.",
+    autor: "Colección Ingeniería",
+    intencion: "programar",
+    origen: "Catálogo curado · MIT",
+    probada: true,
+    funciona: "30 de 30 fallos reales cazados",
+    pesaFichas: 92,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo lectura sobre copia aislada del proyecto",
+    sirveEn: ["anthropic", "google", "deepseek"],
+    licencia: "MIT",
+    url: "https://github.com/addyosmani/agent-skills",
+  },
+  {
+    id: "uni-puerta-permisos",
+    nombre: "Control de permisos y archivos",
+    resumen: "Registra exactamente qué archivos y órdenes usa una herramienta antes de autorizarla en tu computadora.",
+    autor: "Núcleo Esme",
+    intencion: "programar",
+    origen: "Núcleo oficial · firma comprobada",
+    probada: true,
+    funciona: "5 de 5 escenarios medidos (20 % → 80 %)",
+    pesaFichas: 53,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo proyecto local en copia",
+    sirveEn: ["anthropic", "google", "openai", "deepseek"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-pruebas-regresion",
+    nombre: "Generador de pruebas de regresión",
+    resumen: "Convierte cada fallo reportado en una prueba reproducible antes de tocar el código definitivo.",
+    autor: "Comunidad Esme",
+    intencion: "programar",
+    origen: "Catálogo curado · comunidad",
+    probada: false,
+    funciona: "Sin medir aún en copia local",
+    pesaFichas: 78,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Carpeta de pruebas en copia aislada",
+    sirveEn: ["anthropic", "google", "openai"],
+    licencia: "MIT",
+    url: "https://github.com/vitest-dev/vitest",
+  },
+  // Diseñar
+  {
+    id: "uni-auditor-contraste",
+    nombre: "Auditor de diseño, aire y contraste",
+    resumen: "Verifica legibilidad real en escritorio y celular, elimina ruido visual y garantiza contraste cómodo.",
+    autor: "Colección Diseño",
+    intencion: "disenar",
+    origen: "Catálogo curado · Apache-2.0",
+    probada: true,
+    funciona: "14 de 15 pantallas mejoradas al primer intento",
+    pesaFichas: 84,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo lectura de vistas y capturas",
+    sirveEn: ["anthropic", "google", "openai"],
+    licencia: "Apache-2.0",
+    url: "https://github.com/anthropics/skills",
+  },
+  {
+    id: "uni-sistema-editorial",
+    nombre: "Pliego editorial y tipografía limpia",
+    resumen: "Transforma tableros sobrecargados en páginas serenas de un solo protagonista con jerarquía clara.",
+    autor: "Sofía Vega",
+    intencion: "disenar",
+    origen: "Catálogo curado · MIT",
+    probada: true,
+    funciona: "11 de 12 entregas sin retoque manual",
+    pesaFichas: 68,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo estilos de interfaz en copia",
+    sirveEn: ["anthropic", "google"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-componentes-accesibles",
+    nombre: "Componentes accesibles para teclado",
+    resumen: "Añade navegación completa con teclado, lectores de pantalla y estados de foco consistentes.",
+    autor: "Comunidad Diseño",
+    intencion: "disenar",
+    origen: "Catálogo curado · comunidad",
+    probada: false,
+    funciona: "Sin medir aún en copia local",
+    pesaFichas: 74,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Archivos de interfaz en copia",
+    sirveEn: ["anthropic", "google", "openai"],
+    licencia: "MIT",
+    url: "https://github.com/radix-ui/primitives",
+  },
+  // Documentos y hojas
+  {
+    id: "uni-troceo-tablas",
+    nombre: "Troceo por filas de tabla",
+    resumen: "Divide tablas extensas conservando encabezados para contestar el 100 % de preguntas sobre hojas largas.",
+    autor: "Núcleo Esme",
+    intencion: "documentos",
+    origen: "Núcleo oficial · firma comprobada",
+    probada: true,
+    funciona: "12 de 12 (25 % → 100 %)",
+    pesaFichas: 37,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo lectura de hojas y memoria local",
+    sirveEn: ["anthropic", "google", "openai", "deepseek"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-extraccion-facturas",
+    nombre: "Extractor verificado de facturas y PDF",
+    resumen: "Lee lotes de facturas en tu computadora, valida totales e impuestos y exporta tabla lista para contabilidad.",
+    autor: "Equipo Documentos",
+    intencion: "documentos",
+    origen: "Catálogo curado · MIT",
+    probada: true,
+    funciona: "18 de 19 lotes sin descuadre",
+    pesaFichas: 88,
+    cuesta: "$0,01 por lote",
+    tocaHumano: "Lectura de archivos PDF elegidos en cuarentena",
+    sirveEn: ["anthropic", "google", "deepseek"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-limpiador-hojas",
+    nombre: "Limpiador de duplicados en planillas",
+    resumen: "Detecta filas repetidas, formatos de fecha mezclados y celdas vacías antes de importar datos.",
+    autor: "Comunidad Datos",
+    intencion: "documentos",
+    origen: "Catálogo curado · comunidad",
+    probada: false,
+    funciona: "Sin medir aún en copia local",
+    pesaFichas: 62,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo copia de hoja seleccionada",
+    sirveEn: ["google", "deepseek"],
+    licencia: "MIT",
+    url: "https://github.com/duckdb/duckdb",
+  },
+  // Investigar
+  {
+    id: "uni-sintesis-videos",
+    nombre: "Lector de videos largos con citas exactas",
+    resumen: "Extrae las ideas útiles de charlas y videos con marcas de tiempo y las guarda en tu memoria como dato.",
+    autor: "Sofía Vega",
+    intencion: "investigar",
+    origen: "Catálogo curado · MIT",
+    probada: true,
+    funciona: "10 de 10 charlas con citas comprobadas",
+    pesaFichas: 72,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo lectura en cuarentena y memoria local",
+    sirveEn: ["google", "anthropic", "deepseek"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-cruce-fuentes",
+    nombre: "Contrastador de fuentes y memoria",
+    resumen: "Cruza informes nuevos contra decisiones anteriores de tu empresa para señalar contradicciones al instante.",
+    autor: "Núcleo Esme",
+    intencion: "investigar",
+    origen: "Catálogo curado · MIT",
+    probada: true,
+    funciona: "9 de 10 síntesis sin datos inventados",
+    pesaFichas: 80,
+    cuesta: "$0,01 por informe",
+    tocaHumano: "Solo lectura de documentos y memoria",
+    sirveEn: ["anthropic", "google", "openai"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-vigilante-cambios-web",
+    nombre: "Vigilante silencioso de páginas públicas",
+    resumen: "Revisa cambios relevantes en documentación o precios sin abrir ventanas encima de tu trabajo.",
+    autor: "Comunidad Radar",
+    intencion: "investigar",
+    origen: "Catálogo curado · comunidad",
+    probada: false,
+    funciona: "Sin medir aún en copia local",
+    pesaFichas: 64,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Lectura en segundo plano sin robo de foco",
+    sirveEn: ["google", "anthropic"],
+    licencia: "Apache-2.0",
+    url: "https://github.com/microsoft/playwright",
+  },
+  // Automatizar
+  {
+    id: "uni-flujos-reintento",
+    nombre: "Flujos con pausa y reintento limpio",
+    resumen: "Encadena tareas diarias con punto de respaldo en cada paso para retomar sin perder avance.",
+    autor: "Mateo Ríos",
+    intencion: "automatizar",
+    origen: "Catálogo curado · MIT",
+    probada: true,
+    funciona: "19 de 20 corridas sin pérdida",
+    pesaFichas: 70,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Ejecución controlada en copia y avisos",
+    sirveEn: ["anthropic", "google", "qwen"],
+    licencia: "MIT",
+    url: "https://github.com/langchain-ai/langgraph",
+  },
+  {
+    id: "uni-resumen-diario",
+    nombre: "Parte diario de pendientes y entregas",
+    resumen: "Prepara cada mañana un resumen breve de lo pendiente por aprobar sin enviar correos sin tu firma.",
+    autor: "Mateo Ríos",
+    intencion: "automatizar",
+    origen: "Catálogo curado · MIT",
+    probada: true,
+    funciona: "15 de 15 partes entregados a tiempo",
+    pesaFichas: 55,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo lectura de historial local",
+    sirveEn: ["anthropic", "google", "deepseek"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-sincronizador-calendario",
+    nombre: "Preparador de reuniones desde notas",
+    resumen: "Reúne acuerdos previos de un cliente 10 minutos antes de cada llamada para que entres con contexto.",
+    autor: "Comunidad Operaciones",
+    intencion: "automatizar",
+    origen: "Catálogo curado · comunidad",
+    probada: false,
+    funciona: "Sin medir aún en copia local",
+    pesaFichas: 58,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo notas autorizadas del proyecto",
+    sirveEn: ["google", "anthropic"],
+    licencia: "MIT",
+    url: "https://github.com/n8n-io/n8n",
+  },
+  // Tus IAs
+  {
+    id: "uni-relevo-multi-ia",
+    nombre: "Relevo automático entre tus IAs",
+    resumen: "Si un proveedor llega al límite de cuota o tarda de más, continúa con otro sin perder el hilo ni filtrar claves.",
+    autor: "Núcleo Esme",
+    intencion: "tus-ias",
+    origen: "Núcleo oficial · firma comprobada",
+    probada: true,
+    funciona: "14 de 14 relevos limpios en prueba real",
+    pesaFichas: 24,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo tus sesiones locales autorizadas",
+    sirveEn: ["anthropic", "google", "deepseek", "qwen"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-juez-ajeno-cruzado",
+    nombre: "Juez ajeno de otro proveedor",
+    resumen: "Obliga a que una IA distinta revise exactitud, seguridad y coherencia con tu memoria antes de cerrar.",
+    autor: "Estudio Kuro",
+    intencion: "tus-ias",
+    origen: "Núcleo oficial · firma comprobada",
+    probada: true,
+    funciona: "Mejora media medida 7,8 → 9,6",
+    pesaFichas: 48,
+    cuesta: "$0,01 por revisión",
+    tocaHumano: "Solo borrador y recuerdos relevantes",
+    sirveEn: ["anthropic", "google", "openai", "deepseek"],
+    licencia: "MIT",
+  },
+  {
+    id: "uni-enrutador-ahorro",
+    nombre: "Ahorro inteligente de cuota por tarea",
+    resumen: "Envía tareas breves a modelos ágiles y reserva los más capaces para decisiones complejas.",
+    autor: "Comunidad Multi-IA",
+    intencion: "tus-ias",
+    origen: "Catálogo curado · comunidad",
+    probada: false,
+    funciona: "Sin medir aún en copia local",
+    pesaFichas: 32,
+    cuesta: "Sin costo extra",
+    tocaHumano: "Solo clasificación local de la consulta",
+    sirveEn: ["anthropic", "google", "deepseek", "qwen"],
+    licencia: "MIT",
+    url: "https://github.com/openrouter-team/openrouter-runner",
+  },
+]);
+
+function normalizarTextoBusqueda(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+function normalizarIntencionUniversal(raw: string | undefined): IntencionCatalogoUniversalV3 {
+  const val = (raw ?? "todas").trim().toLowerCase();
+  if (
+    val === "programar" ||
+    val === "disenar" ||
+    val === "documentos" ||
+    val === "investigar" ||
+    val === "automatizar" ||
+    val === "tus-ias"
+  ) {
+    return val;
+  }
+  return "todas";
+}
+
+function normalizarPiezaUniversalApi(raw: unknown, idx: number): PiezaCatalogoUniversalV3 | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const id = typeof o.id === "string" && o.id.trim() ? o.id.trim() : `uni-api-${idx}`;
+  const nombre = typeof o.nombre === "string" && o.nombre.trim() ? o.nombre.trim() : "";
+  if (!nombre) return null;
+  const resumen =
+    (typeof o.resumen === "string" && o.resumen.trim()) ||
+    (typeof o.descripcion === "string" && o.descripcion.trim()) ||
+    (typeof o.paraQue === "string" && o.paraQue.trim()) ||
+    "Pieza curada lista para probar en copia aislada.";
+  const autor =
+    (typeof o.autor === "string" && o.autor.trim()) ||
+    (typeof o.proveedor === "string" && o.proveedor.trim()) ||
+    "Catálogo curado";
+  const intRaw = normalizarIntencionUniversal(typeof o.intencion === "string" ? o.intencion : undefined);
+  const intencion: Exclude<IntencionCatalogoUniversalV3, "todas"> =
+    intRaw === "todas" ? "programar" : intRaw;
+  const probada =
+    typeof o.probada === "boolean"
+      ? o.probada
+      : o.veredicto === "probado" || o.estado === "probada" || o.medida === true;
+  const funciona =
+    (typeof o.funciona === "string" && o.funciona.trim()) ||
+    (probada ? "Comprobada en copia aislada" : "Sin medir aún en copia local");
+  const pesaFichas =
+    typeof o.pesaFichas === "number" && Number.isFinite(o.pesaFichas)
+      ? Math.max(0, Math.round(o.pesaFichas))
+      : typeof o.pesoFichas === "number" && Number.isFinite(o.pesoFichas)
+        ? Math.max(0, Math.round(o.pesoFichas))
+        : 65;
+  const cuesta = (typeof o.cuesta === "string" && o.cuesta.trim()) || "Sin costo extra";
+  const tocaHumano =
+    (typeof o.tocaHumano === "string" && o.tocaHumano.trim()) ||
+    (typeof o.toca === "string" && o.toca.trim()) ||
+    "Solo copia aislada del proyecto";
+  const casasValidas: readonly CasaIA[] = ["anthropic", "google", "openai", "deepseek", "qwen", "xai", "esme"];
+  const sirveEnRaw = Array.isArray(o.sirveEn)
+    ? o.sirveEn.filter((c): c is CasaIA => typeof c === "string" && (casasValidas as readonly string[]).includes(c))
+    : [];
+  const sirveEn: readonly CasaIA[] =
+    sirveEnRaw.length > 0 ? sirveEnRaw : ["anthropic", "google", "deepseek"];
+  const origen =
+    (typeof o.origen === "string" && o.origen.trim()) ||
+    (typeof o.fuente === "string" && o.fuente.trim()) ||
+    "Catálogo universal curado";
+  const licencia = (typeof o.licencia === "string" && o.licencia.trim()) || "MIT";
+  const url = typeof o.url === "string" && o.url.trim().startsWith("https://") ? o.url.trim() : undefined;
+
+  return {
+    id,
+    nombre,
+    resumen,
+    autor,
+    intencion,
+    origen,
+    probada,
+    funciona,
+    pesaFichas,
+    cuesta,
+    tocaHumano,
+    sirveEn,
+    licencia,
+    ...(url ? { url } : {}),
+  };
+}
+
+export function explorarCatalogoLocalR21(req: {
+  readonly intencion?: string;
+  readonly q?: string;
+} = {}): RespuestaExplorarCatalogoV3 {
+  const intencion = normalizarIntencionUniversal(req.intencion);
+  const consulta = (req.q ?? "").trim();
+  const qNorm = normalizarTextoBusqueda(consulta);
+  const palabras = qNorm ? qNorm.split(/\s+/).filter((w) => w.length >= 2) : [];
+
+  const porIntencion =
+    intencion === "todas"
+      ? CATALOGO_UNIVERSAL_LOCAL_R21
+      : CATALOGO_UNIVERSAL_LOCAL_R21.filter((p) => p.intencion === intencion);
+
+  const filtradas =
+    palabras.length === 0
+      ? porIntencion
+      : porIntencion.filter((p) => {
+          const bolsa = normalizarTextoBusqueda(`${p.nombre} ${p.resumen} ${p.autor} ${p.intencion} ${p.origen}`);
+          return palabras.every((w) => bolsa.includes(w)) || bolsa.includes(qNorm);
+        });
+
+  const funcionan = filtradas.filter((p) => p.probada).slice(0, 3);
+  const sinProbar = filtradas.filter((p) => !p.probada).slice(0, 6);
+
+  return {
+    ok: true,
+    origenDatos: "local-curado",
+    intencion,
+    consulta,
+    totalCuradas: CATALOGO_UNIVERSAL_LOCAL_R21.length,
+    funcionan,
+    sinProbar,
+    catalogo: filtradas,
+    propuestaFabricar: {
+      consulta: consulta || "una capacidad a medida para tus tareas diarias",
+      tiempoEstimadoSeg: 25,
+      pesoEstimadoFichas: 140,
+      descripcion: consulta
+        ? `Esme puede construir «${consulta}» a medida, probarla en copia limpia y entregarte el recibo.`
+        : "Escribe arriba lo que necesitas y Esme la construye, la audita en copia aislada y la deja lista en tus IAs.",
+    },
+  };
+}
 
 export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteVivoV3 {
   // Token guardado estrictamente en memoria del cierre léxico (jamás localStorage/sessionStorage)
@@ -3516,6 +3991,122 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         return { ok: false, historial: [], error: r.error };
       }
       return { ok: true, historial: [...historialSuperacionLocal] };
+    },
+
+    async explorarCatalogoUniversal(req = {}) {
+      const intencion = normalizarIntencionUniversal(req.intencion);
+      const consulta = (req.q ?? "").trim();
+      const params = new URLSearchParams();
+      if (intencion !== "todas") params.set("intencion", intencion);
+      if (consulta) params.set("q", consulta);
+      const qs = params.toString();
+      const ruta = `/api/v3/tienda/explorar${qs ? `?${qs}` : ""}`;
+
+      const r = await solicitarJson<Record<string, unknown>>("GET", ruta);
+      if (r.tipo === "ok") {
+        const d = r.datos;
+        if (d.ok === false) {
+          return {
+            ok: false,
+            error: typeof d.error === "string" ? d.error : "Error al consultar el catálogo universal.",
+            origenDatos: "catalogo-universal",
+            intencion,
+            consulta,
+            totalCuradas: 0,
+            funcionan: [],
+            sinProbar: [],
+            catalogo: [],
+            propuestaFabricar: {
+              consulta,
+              tiempoEstimadoSeg: 25,
+              pesoEstimadoFichas: 140,
+              descripcion: "Reintenta o fabrica una pieza a medida en copia aislada.",
+            },
+          };
+        }
+
+        const rawFunc = Array.isArray(d.funcionan) ? d.funcionan : [];
+        const rawSin = Array.isArray(d.sinProbar) ? d.sinProbar : [];
+        const rawCat = Array.isArray(d.catalogo)
+          ? d.catalogo
+          : Array.isArray(d.items)
+            ? d.items
+            : Array.isArray(d.piezas)
+              ? d.piezas
+              : [...rawFunc, ...rawSin];
+
+        const funcionan = rawFunc
+          .map((item, i) => normalizarPiezaUniversalApi(item, i))
+          .filter((x): x is PiezaCatalogoUniversalV3 => x !== null)
+          .slice(0, 3);
+        const sinProbar = rawSin
+          .map((item, i) => normalizarPiezaUniversalApi(item, i + 100))
+          .filter((x): x is PiezaCatalogoUniversalV3 => x !== null)
+          .slice(0, 6);
+        const catalogo = rawCat
+          .map((item, i) => normalizarPiezaUniversalApi(item, i + 200))
+          .filter((x): x is PiezaCatalogoUniversalV3 => x !== null);
+
+        const propRaw =
+          typeof d.propuestaFabricar === "object" && d.propuestaFabricar !== null
+            ? (d.propuestaFabricar as Record<string, unknown>)
+            : null;
+
+        return {
+          ok: true,
+          origenDatos: "catalogo-universal",
+          intencion,
+          consulta,
+          totalCuradas:
+            typeof d.totalCuradas === "number" && Number.isFinite(d.totalCuradas)
+              ? d.totalCuradas
+              : catalogo.length,
+          funcionan,
+          sinProbar,
+          catalogo,
+          propuestaFabricar: {
+            consulta:
+              (typeof propRaw?.consulta === "string" && propRaw.consulta.trim()) ||
+              consulta ||
+              "una capacidad a medida",
+            tiempoEstimadoSeg:
+              typeof propRaw?.tiempoEstimadoSeg === "number" && Number.isFinite(propRaw.tiempoEstimadoSeg)
+                ? propRaw.tiempoEstimadoSeg
+                : 25,
+            pesoEstimadoFichas:
+              typeof propRaw?.pesoEstimadoFichas === "number" && Number.isFinite(propRaw.pesoEstimadoFichas)
+                ? propRaw.pesoEstimadoFichas
+                : 140,
+            descripcion:
+              (typeof propRaw?.descripcion === "string" && propRaw.descripcion.trim()) ||
+              (consulta
+                ? `Esme puede construir «${consulta}» a medida, probarla en copia limpia y entregarte el recibo.`
+                : "Escribe arriba lo que necesitas y Esme la construye, la audita en copia aislada y la deja lista en tus IAs."),
+          },
+        };
+      }
+
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          error: r.error,
+          origenDatos: "catalogo-universal",
+          intencion,
+          consulta,
+          totalCuradas: 0,
+          funcionan: [],
+          sinProbar: [],
+          catalogo: [],
+          propuestaFabricar: {
+            consulta,
+            tiempoEstimadoSeg: 25,
+            pesoEstimadoFichas: 140,
+            descripcion: "No se pudo consultar el catálogo en línea.",
+          },
+        };
+      }
+
+      return explorarCatalogoLocalR21({ intencion, q: consulta });
     },
   };
 }

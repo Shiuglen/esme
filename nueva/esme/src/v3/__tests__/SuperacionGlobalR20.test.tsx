@@ -73,13 +73,28 @@ function crearRespuestaSuperacionEjemplo(mensaje: string): RespuestaSuperacionV3
 }
 
 describe("Ronda 20 — Superación Global de Esme (Inicio → Varias IAs + Juez Ajeno → Estudio Multipista + Rail Editorial)", () => {
-  it("organiza el rail izquierdo en bloque principal humano + separador Control e Ingeniería sin perder ningún data-testid", () => {
+  it("destila la Portada (0 tarjetas de bienvenida, 3 sugerencias que desaparecen al escribir) y pliega Control e Ingeniería / Sesiones / Proyectos en el rail", () => {
     render(<EsmeEstudioV3 />);
 
+    // Portada minimalista: 1 titular, 3 sugerencias limpias sin tarjetas ni filtros de categoría
+    expect(screen.getByTestId("portada-viva-chat")).toHaveTextContent("¿En qué trabajamos hoy?");
+    expect(screen.getByTestId("portada-sugerencias").children.length).toBe(3);
+    expect(screen.queryByTestId("btn-portada-adn")).not.toBeInTheDocument();
+    expect(screen.getByTestId("composer-ajustar")).not.toHaveAttribute("open");
+
+    // Al escribir 1 letra desaparecen las 3 sugerencias
+    const textarea = screen.getByLabelText("Escribe una instrucción para Esme");
+    fireEvent.change(textarea, { target: { value: "a" } });
+    expect(screen.queryByTestId("portada-sugerencias")).not.toBeInTheDocument();
+
+    // Rail sereno: bloque principal visible + Control e Ingeniería, Sesiones y Proyectos en <details> plegados
     const grupoPrincipal = screen.getByTestId("rail-grupo-principal");
     const grupoIngenieria = screen.getByTestId("rail-grupo-ingenieria");
     expect(grupoPrincipal).toBeInTheDocument();
     expect(grupoIngenieria).toHaveTextContent("Control e Ingeniería");
+    expect(grupoIngenieria).not.toHaveAttribute("open");
+    expect(screen.getByTestId("rail-grupo-sesiones")).not.toHaveAttribute("open");
+    expect(screen.getByTestId("rail-grupo-proyectos")).not.toHaveAttribute("open");
 
     for (const id of ["nueva", "plantilla", "mesa", "tienda", "documentos", "nav", "mente"]) {
       expect(grupoPrincipal).toContainElement(screen.getByTestId(`rail-${id}`));

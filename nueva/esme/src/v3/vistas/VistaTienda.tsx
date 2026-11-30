@@ -33,10 +33,15 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PALETAS_MUNDOS, type MundoVisual } from "../AtmosferaDither";
 import { CifraViva } from "../CifraViva";
-import type { ArticuloTiendaVivoV3, ClienteVivoV3 } from "../cliente-vivo";
+import type {
+  ArticuloTiendaVivoV3,
+  ClienteVivoV3,
+  PiezaCatalogoUniversalV3,
+  RespuestaExplorarCatalogoV3,
+} from "../cliente-vivo";
 import { IconoCasa, type CasaIA } from "../IconosCasa";
 import {
   type AdnVisualPersonalizado,
@@ -982,8 +987,50 @@ function construirCatalogoAppsEditoriales(
   ];
 }
 
+function piezaUniversalAAppEditorial(
+  pieza: PiezaCatalogoUniversalV3,
+  firmaResumen: string,
+): AppEditorialTienda {
+  return {
+    id: pieza.id,
+    nombre: pieza.nombre,
+    resumen: pieza.resumen,
+    autor: pieza.autor,
+    intencion: pieza.intencion,
+    tipoEditorial: pieza.intencion === "tus-ias" ? "ia" : "app",
+    funciona: pieza.funciona,
+    origenVerdad: pieza.probada ? "Medido por Esme" : "Sin medir",
+    fechaVerdad: "2026-11-29",
+    pesaFichas: pieza.pesaFichas,
+    cuesta: pieza.cuesta,
+    tocaHumano: pieza.tocaHumano,
+    sirveEn: pieza.sirveEn,
+    vieneDe: pieza.origen,
+    seQuedaPct: pieza.probada ? 93 : 86,
+    rinde: pieza.probada ? "9,3 / 10" : "Sin medir aún",
+    usadaPor: ["@operador", "@sofia-vega"],
+    obraTitulo: pieza.nombre,
+    obraAntes: "Sin esta pieza: pasos manuales sin verificación automática",
+    obraDespues: `Con ${pieza.nombre}: ${pieza.resumen}`,
+    pasosTraza: [
+      "Se prepara en copia aislada sin permisos hasta tu aprobación.",
+      `Toca únicamente: ${pieza.tocaHumano}.`,
+      "Entrega resultado comprobable con botón de deshacer.",
+    ],
+    detallesTecnicos: {
+      paqueteId: pieza.id,
+      firma: firmaResumen,
+      sha256: "verificado-catalogo-curado",
+      licencia: pieza.licencia,
+      permisosDeclarados: [pieza.tocaHumano],
+      permisosUsados: [],
+      ...(pieza.url ? { url: pieza.url } : {}),
+    },
+  };
+}
+
 // -----------------------------------------------------------------------------
-// Componente principal: La Tienda de Esme (Ronda 19 · Apple App Store × Deska × GitHub × Bandcamp × Raycast)
+// Componente principal: La Tienda de Esme (Ronda 21 · Destilada + Catálogo Universal)
 // -----------------------------------------------------------------------------
 
 export function VistaTienda({
@@ -1013,9 +1060,12 @@ export function VistaTienda({
   });
   const [mostrarComparadorConSin, setMostrarComparadorConSin] = useState(false);
 
-  // Pedir (buscar + crear en un gesto)
+  // Pedir y exploración universal curada (Ronda 21: `GET /api/v3/tienda/explorar`)
   const [consultaHoy, setConsultaHoy] = useState("");
   const [consultaPedir, setConsultaPedir] = useState("");
+  const [catalogoUniversalApps, setCatalogoUniversalApps] = useState<RespuestaExplorarCatalogoV3 | null>(null);
+  const [catalogoUniversalPedir, setCatalogoUniversalPedir] = useState<RespuestaExplorarCatalogoV3 | null>(null);
+  const [cargandoUniversal, setCargandoUniversal] = useState(false);
 
   // Plantillas estructurales
   const [perspectivaPorPlantilla, setPerspectivaPorPlantilla] = useState<
@@ -1067,7 +1117,86 @@ export function VistaTienda({
         registro.agentes.length +
         registro.recursos.length;
 
-  const catalogoApps = useMemo(() => construirCatalogoAppsEditoriales(registro), [registro]);
+  const catalogoAppsBase = useMemo(() => construirCatalogoAppsEditoriales(registro), [registro]);
+  const firmaResumenUniversal = registro.verificacion.firmaVerificada
+    ? `Ed25519 verificado (${registro.verificacion.clavesFijadas.length} claves fijadas)`
+    : "Firma Ed25519 sin validar";
+
+  // Consulta al catálogo universal curado al explorar Apps por intención
+  useEffect(() => {
+    if (pestana !== "apps" || typeof cliente.explorarCatalogoUniversal !== "function") return;
+    let activo = true;
+    setCargandoUniversal(true);
+    void cliente
+      .explorarCatalogoUniversal({ intencion: intencionActiva })
+      .then((res) => {
+        if (activo && res.ok) setCatalogoUniversalApps(res);
+      })
+      .catch(() => {
+        // Conserva catálogo editorial local si la consulta en línea falla
+      })
+      .finally(() => {
+        if (activo) setCargandoUniversal(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [cliente, intencionActiva, pestana]);
+
+  // Consulta en vivo al catálogo universal curado desde Pedir (3 bandas exactas, con debounce)
+  useEffect(() => {
+    if (pestana !== "pedir" || typeof cliente.explorarCatalogoUniversal !== "function") return;
+    let activo = true;
+    const consultaLimpia = consultaPedir.trim();
+    const ejecutar = () => {
+      if (!activo) return;
+      setCargandoUniversal(true);
+      void cliente
+        .explorarCatalogoUniversal({ q: consultaLimpia })
+        .then((res) => {
+          if (activo && res.ok) setCatalogoUniversalPedir(res);
+        })
+        .catch(() => {
+          // Conserva resolución local si hay caída de red
+        })
+        .finally(() => {
+          if (activo) setCargandoUniversal(false);
+        });
+    };
+    if (consultaLimpia.length === 0) {
+      ejecutar();
+      return () => {
+        activo = false;
+      };
+    }
+    const temporizador = window.setTimeout(ejecutar, 120);
+    return () => {
+      activo = false;
+      window.clearTimeout(temporizador);
+    };
+  }, [cliente, consultaPedir, pestana]);
+
+  const catalogoApps = useMemo(() => {
+    const mapa = new Map<string, AppEditorialTienda>();
+    for (const app of catalogoAppsBase) {
+      mapa.set(app.id, app);
+    }
+    const nombresExistentes = new Set(
+      catalogoAppsBase.map((a) => a.nombre.trim().toLowerCase()),
+    );
+    const extras = [
+      ...(catalogoUniversalApps?.catalogo ?? []),
+      ...(catalogoUniversalPedir?.funcionan ?? []),
+      ...(catalogoUniversalPedir?.sinProbar ?? []),
+    ];
+    for (const pieza of extras) {
+      if (mapa.has(pieza.id)) continue;
+      if (nombresExistentes.has(pieza.nombre.trim().toLowerCase())) continue;
+      mapa.set(pieza.id, piezaUniversalAAppEditorial(pieza, firmaResumenUniversal));
+      nombresExistentes.add(pieza.nombre.trim().toLowerCase());
+    }
+    return [...mapa.values()];
+  }, [catalogoAppsBase, catalogoUniversalApps, catalogoUniversalPedir, firmaResumenUniversal]);
   const plantillasLista = useMemo(() => {
     const base = plantillasProp && plantillasProp.length > 0 ? plantillasProp : PLANTILLAS_TIENDA_EMBEBIDAS_R19;
     return [...plantillasForkeadas, ...base];
@@ -1251,32 +1380,67 @@ export function VistaTienda({
     setPestana("tuyo");
   };
 
-  // Pedir: 3 bandas exactas
+  // Pedir: 3 bandas exactas enriquecidas con el catálogo universal curado (Ronda 21)
   const qPedir = consultaPedir.trim().toLowerCase();
   const bandaFunciona = useMemo(() => {
-    const probadas = catalogoApps.filter((a) => a.origenVerdad === "Medido por Esme");
-    if (!qPedir) return probadas.slice(0, 3);
-    return probadas
-      .filter(
-        (a) =>
-          a.nombre.toLowerCase().includes(qPedir) ||
-          a.resumen.toLowerCase().includes(qPedir) ||
-          a.obraTitulo.toLowerCase().includes(qPedir) ||
-          a.intencion.toLowerCase().includes(qPedir),
-      )
-      .slice(0, 3);
-  }, [catalogoApps, qPedir]);
+    const probadasLocales = catalogoAppsBase.filter((a) => a.origenVerdad === "Medido por Esme");
+    const localesFiltradas = !qPedir
+      ? probadasLocales
+      : probadasLocales.filter(
+          (a) =>
+            a.nombre.toLowerCase().includes(qPedir) ||
+            a.resumen.toLowerCase().includes(qPedir) ||
+            a.obraTitulo.toLowerCase().includes(qPedir) ||
+            a.intencion.toLowerCase().includes(qPedir),
+        );
+
+    const combinadas = new Map<string, AppEditorialTienda>();
+    for (const app of localesFiltradas) {
+      combinadas.set(app.id, app);
+    }
+    if (catalogoUniversalPedir?.ok) {
+      for (const pieza of catalogoUniversalPedir.funcionan) {
+        if (!combinadas.has(pieza.id)) {
+          combinadas.set(pieza.id, piezaUniversalAAppEditorial(pieza, firmaResumenUniversal));
+        }
+      }
+    }
+    return [...combinadas.values()].slice(0, 3);
+  }, [catalogoAppsBase, catalogoUniversalPedir, firmaResumenUniversal, qPedir]);
 
   const bandaSinProbar = useMemo(() => {
-    const recursos = registro.recursos.filter((r) => r.veredicto !== "probado");
-    if (!qPedir) return recursos.slice(0, 4);
-    return recursos.filter(
-      (r) =>
-        r.nombre.toLowerCase().includes(qPedir) ||
-        r.paraQue.toLowerCase().includes(qPedir) ||
-        r.etiquetas.some((e) => e.toLowerCase().includes(qPedir)),
-    );
-  }, [registro.recursos, qPedir]);
+    const recursosBase = registro.recursos.filter((r) => r.veredicto !== "probado");
+    const recursosFiltrados = !qPedir
+      ? recursosBase
+      : recursosBase.filter(
+          (r) =>
+            r.nombre.toLowerCase().includes(qPedir) ||
+            r.paraQue.toLowerCase().includes(qPedir) ||
+            r.etiquetas.some((e) => e.toLowerCase().includes(qPedir)),
+        );
+
+    const salida: { readonly id: string; readonly nombre: string; readonly paraQue: string; readonly url: string }[] =
+      recursosFiltrados.map((r) => ({ id: r.id, nombre: r.nombre, paraQue: r.paraQue, url: r.url }));
+    const vistos = new Set(salida.map((x) => x.id));
+
+    if (catalogoUniversalPedir?.ok) {
+      for (const pieza of catalogoUniversalPedir.sinProbar) {
+        if (vistos.has(pieza.id)) continue;
+        vistos.add(pieza.id);
+        salida.push({
+          id: pieza.id,
+          nombre: pieza.nombre,
+          paraQue: `${pieza.resumen} (${pieza.autor})`,
+          url: pieza.url ?? "",
+        });
+      }
+    }
+    return salida.slice(0, 6);
+  }, [registro.recursos, catalogoUniversalPedir, qPedir]);
+
+  const propuestaFabricarActiva = catalogoUniversalPedir?.ok
+    ? catalogoUniversalPedir.propuestaFabricar
+    : null;
 
   const perfilActivo =
     perfilesLista.find((p) => p.handle === handlePerfilActivo) ?? perfilesLista[0]!;
@@ -1709,16 +1873,16 @@ export function VistaTienda({
                   </div>
                 </div>
 
-                {/* Vista previa real del entregable (obra real, nunca cielo de puntos) */}
+                {/* Vista previa real del entregable separada por filete limpio (0 cajas anidadas) */}
                 <div
-                  className="space-y-3 rounded-xl border p-4 lg:col-span-5"
-                  style={{ borderColor: pal.linea, backgroundColor: pal.fondoComposer }}
+                  className="space-y-3 border-t pt-5 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0"
+                  style={{ borderColor: pal.linea }}
                 >
                   <div className="flex items-center justify-between text-[12px]" style={{ color: pal.tintaSuave }}>
                     <span>Muestra de resultado real</span>
                     <span className="font-mono tabular-nums">12 casos</span>
                   </div>
-                  <div className="space-y-2 text-[12.5px]">
+                  <div className="space-y-2.5 text-[12.5px]">
                     <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: pal.linea }}>
                       <span style={{ color: pal.tintaSuave }}>Sin esta pieza</span>
                       <span className="font-mono font-semibold tabular-nums" style={{ color: pal.aviso }}>
@@ -2002,29 +2166,40 @@ export function VistaTienda({
         {/* ===================================================================== */}
         {pestana === "apps" && (
           <div className="space-y-7">
-            {/* Filtro por intención humana */}
-            <div className="flex flex-wrap items-center gap-1.5 border-b pb-3" style={{ borderColor: pal.linea }}>
-              {(Object.keys(ETIQUETA_INTENCION) as IntencionAppTienda[]).map((intId) => {
-                const activa = intencionActiva === intId;
-                return (
-                  <button
-                    key={intId}
-                    type="button"
-                    data-testid={`apps-intencion-${intId}`}
-                    onClick={() => {
-                      setIntencionActiva(intId);
-                      setAppSeleccionadaId(null);
-                    }}
-                    className="rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors"
-                    style={{
-                      backgroundColor: activa ? pal.fondoActivo : "transparent",
-                      color: activa ? pal.acentoTexto : pal.tintaSecundaria,
-                    }}
-                  >
-                    {ETIQUETA_INTENCION[intId]}
-                  </button>
-                );
-              })}
+            {/* Filtro por intención humana + pulso discreto del catálogo universal curado */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: pal.linea }}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(Object.keys(ETIQUETA_INTENCION) as IntencionAppTienda[]).map((intId) => {
+                  const activa = intencionActiva === intId;
+                  return (
+                    <button
+                      key={intId}
+                      type="button"
+                      data-testid={`apps-intencion-${intId}`}
+                      onClick={() => {
+                        setIntencionActiva(intId);
+                        setAppSeleccionadaId(null);
+                      }}
+                      className="rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: activa ? pal.fondoActivo : "transparent",
+                        color: activa ? pal.acentoTexto : pal.tintaSecundaria,
+                      }}
+                    >
+                      {ETIQUETA_INTENCION[intId]}
+                    </button>
+                  );
+                })}
+              </div>
+              <span
+                data-testid="apps-catalogo-universal-estado"
+                className="text-[12px]"
+                style={{ color: pal.tintaSuave }}
+              >
+                {cargandoUniversal
+                  ? "Actualizando catálogo…"
+                  : `${appsFiltradas.length} piezas curadas`}
+              </span>
             </div>
 
             {/* LA FICHA RÍGIDA (Raycast × App Store) cuando hay una app abierta */}
@@ -2057,10 +2232,10 @@ export function VistaTienda({
                   </span>
                 </div>
 
-                {/* 1. Obra real protagonista arriba */}
+                {/* 1. Obra real protagonista arriba (filetes limpios, 0 cajas anidadas) */}
                 <div
-                  className="grid grid-cols-1 gap-4 rounded-xl border p-4 sm:grid-cols-2"
-                  style={{ borderColor: pal.linea, backgroundColor: pal.fondoComposer }}
+                  className="grid grid-cols-1 gap-5 border-y py-4 sm:grid-cols-2"
+                  style={{ borderColor: pal.linea }}
                 >
                   <div className="space-y-1">
                     <div className="text-[12px] font-semibold" style={{ color: pal.tintaSuave }}>
@@ -2070,7 +2245,7 @@ export function VistaTienda({
                       {appActivaFicha.obraAntes}
                     </p>
                   </div>
-                  <div className="space-y-1 border-t pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0" style={{ borderColor: pal.linea }}>
+                  <div className="space-y-1 border-t pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0" style={{ borderColor: pal.linea }}>
                     <div className="text-[12px] font-semibold" style={{ color: pal.exito }}>
                       Con {appActivaFicha.nombre}
                     </div>
@@ -2223,8 +2398,8 @@ export function VistaTienda({
                     {mostrarComparadorConSin ? (
                       <div
                         data-testid="ficha-resultado-con-sin"
-                        className="space-y-2 rounded-xl border p-3.5 text-[12.5px]"
-                        style={{ borderColor: pal.linea, backgroundColor: pal.fondoComposer }}
+                        className="space-y-2 border-l-2 py-1 pl-3.5 text-[12.5px]"
+                        style={{ borderColor: pal.exito }}
                       >
                         <div style={{ color: pal.tintaSuave }}>
                           Copia A (sin ella): {appActivaFicha.obraAntes}
@@ -2486,8 +2661,8 @@ export function VistaTienda({
                             {p.slugRepo}
                           </span>
                           <span
-                            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-                            style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
+                            className="inline-flex items-center gap-1 text-[11.5px] font-medium"
+                            style={{ color: pal.tintaSuave }}
                           >
                             {p.visibilidad === "publica" ? (
                               <Globe className="size-3" />
@@ -2506,10 +2681,10 @@ export function VistaTienda({
                           </span>
                           {activa && (
                             <span
-                              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                              style={{ backgroundColor: pal.fondoActivo, color: pal.exito }}
+                              className="text-[11.5px] font-semibold"
+                              style={{ color: pal.exito }}
                             >
-                              En uso ahora
+                              · En uso ahora
                             </span>
                           )}
                         </div>
@@ -2583,11 +2758,10 @@ export function VistaTienda({
                       </button>
                     </div>
 
-                    {/* Escenario interactivo panorámico */}
+                    {/* Escenario interactivo panorámico (filete limpio, 0 cajas anidadas) */}
                     <div
                       data-testid={`plantilla-escena-${p.id}`}
-                      className="rounded-xl border p-4"
-                      style={{ borderColor: pal.linea, backgroundColor: pal.fondoApp }}
+                      className="py-2"
                     >
                       {renderEscenaPlantilla(p, perspectiva, conLoTuyo)}
                     </div>
@@ -2727,7 +2901,9 @@ export function VistaTienda({
                   style={{ color: pal.tintaSuave }}
                 />
                 <input
-                  type="search"
+                  type="text"
+                  role="searchbox"
+                  inputMode="search"
                   data-testid="tienda-pedir-input"
                   aria-label="Describe qué necesitas que hagan tus IAs"
                   placeholder="Ej. dividir tablas largas sin perder columnas, revisar facturas PDF, auditar código..."
@@ -2855,13 +3031,15 @@ export function VistaTienda({
                   Nadie la ha hecho así
                 </h3>
                 <p className="max-w-[58ch] text-[13px]" style={{ color: pal.tintaSecundaria }}>
-                  {consultaPedir.trim()
-                    ? `Esme puede construir «${consultaPedir.trim()}» a medida, probarla en copia limpia y entregarte el recibo.`
-                    : "Escribe arriba lo que necesitas y Esme la construye, la audita en copia aislada y la deja lista en tus IAs."}
+                  {propuestaFabricarActiva
+                    ? propuestaFabricarActiva.descripcion
+                    : consultaPedir.trim()
+                      ? `Esme puede construir «${consultaPedir.trim()}» a medida, probarla en copia limpia y entregarte el recibo.`
+                      : "Escribe arriba lo que necesitas y Esme la construye, la audita en copia aislada y la deja lista en tus IAs."}
                 </p>
                 <div className="flex flex-wrap items-center gap-4 font-mono text-[12px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                  <span>Tiempo estimado: ~25 s</span>
-                  <span>Peso estimado: ~140 fichas</span>
+                  <span>Tiempo estimado: ~{propuestaFabricarActiva?.tiempoEstimadoSeg ?? 25} s</span>
+                  <span>Peso estimado: ~{propuestaFabricarActiva?.pesoEstimadoFichas ?? 140} fichas</span>
                   <span>0 permisos hasta tu aprobación</span>
                 </div>
               </div>

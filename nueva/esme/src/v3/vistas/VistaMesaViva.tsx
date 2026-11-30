@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   ArrowRight,
-  Brain,
   CheckCircle2,
   Cpu,
   GitBranch,
@@ -849,28 +848,22 @@ export function VistaMesaViva({
   return (
     <div
       data-testid="vista-mesa-viva"
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-8 sm:px-9"
     >
-      <div className="mx-auto w-full max-w-[1220px] space-y-6">
-        {/* Cabecera Post-Chat + Omnibarra System-One */}
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <div className="inline-flex items-center gap-2 text-[11.5px] font-medium" style={{ color: pal.acento }}>
-                <Zap className="h-3.5 w-3.5" />
-                <span>Paradigma Post-Chat · System-One + Consola Operativa Real</span>
-              </div>
-              <h1 className="esme-titular mt-1 text-[28px] sm:text-[34px]" style={{ color: pal.tinta }}>
-                Mesa Viva de Operaciones
-              </h1>
-            </div>
+      <div className="mx-auto w-full max-w-[1160px] space-y-8">
+        {/* Cabecera serena (destilada: sin kicker decorativo ni píldoras pesadas) + Omnibarra System-One */}
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-4">
+            <h1 className="esme-titular text-[28px] sm:text-[34px]" style={{ color: pal.tinta }}>
+              Mesa Viva de Operaciones
+            </h1>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-4 text-[12.5px]">
               <button
                 type="button"
                 onClick={onAbrirEstudioAdn}
-                className="esme-cristal inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium"
-                style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoPanel, color: pal.tinta }}
+                className="inline-flex items-center gap-1.5 font-medium transition-opacity hover:opacity-80"
+                style={{ color: pal.tintaSecundaria }}
               >
                 <Sparkles className="h-3.5 w-3.5" style={{ color: pal.acento }} />
                 ADN: {nombreAdn}
@@ -878,8 +871,8 @@ export function VistaMesaViva({
               <button
                 type="button"
                 onClick={() => onIrAChatConPrompt("")}
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium"
-                style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover, color: pal.tintaSecundaria }}
+                className="inline-flex items-center gap-1 font-medium transition-opacity hover:opacity-80"
+                style={{ color: pal.acento }}
               >
                 Ir a Estudio Chat
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -887,10 +880,10 @@ export function VistaMesaViva({
             </div>
           </div>
 
-          {/* Omnibarra Predictiva System-One */}
+          {/* Omnibarra Predictiva System-One (1 protagonista limpio con filete horizontal) */}
           <div
             data-testid="omnibarra-system-one"
-            className="esme-cristal overflow-hidden rounded-2xl border p-3"
+            className="esme-cristal overflow-hidden rounded-2xl border px-4 py-3"
             style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer, boxShadow: pal.sombraComposer }}
           >
             <form
@@ -903,7 +896,7 @@ export function VistaMesaViva({
                   dispararAccion(sugerencias[0]);
                 }
               }}
-              className="flex items-center gap-2.5 px-1"
+              className="flex items-center gap-2.5"
             >
               <Search className="h-4 w-4 shrink-0" style={{ color: pal.acento }} />
               <input
@@ -918,7 +911,7 @@ export function VistaMesaViva({
               />
               <button
                 type="submit"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-medium"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-[12.5px] font-medium"
                 style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
               >
                 <Zap className="h-3.5 w-3.5" />
@@ -926,15 +919,15 @@ export function VistaMesaViva({
               </button>
             </form>
 
-            {/* Acciones instantáneas Autocomplete-for-Actions */}
-            <div className="mt-2.5 grid grid-cols-1 gap-2 border-t pt-2.5 md:grid-cols-3" style={{ borderColor: pal.linea }}>
-              {sugerencias.map((acc) => (
+            {/* Acciones instantáneas en una sola franja editorial separada por filetes (0 cajas internas) */}
+            <div className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 md:grid-cols-3 md:gap-0 md:divide-x" style={{ borderColor: pal.linea }}>
+              {sugerencias.map((acc, idx) => (
                 <button
                   key={acc.id}
                   type="button"
                   onClick={() => dispararAccion(acc)}
-                  className="flex flex-col justify-between gap-1 rounded-xl px-3 py-2 text-left transition-colors hover:opacity-95"
-                  style={{ backgroundColor: pal.fondoHover }}
+                  className={`flex flex-col justify-between gap-0.5 text-left transition-opacity hover:opacity-80 ${idx === 0 ? "md:pr-4" : idx === 1 ? "md:px-4" : "md:pl-4"}`}
+                  style={{ borderColor: pal.linea }}
                 >
                   <div className="flex items-center justify-between gap-2 text-[12px] font-medium" style={{ color: pal.tinta }}>
                     <span className="truncate">{acc.comando}</span>
@@ -951,8 +944,8 @@ export function VistaMesaViva({
           </div>
         </section>
 
-        {/* Malla Espacial de 4 Tarjetas Operativas Reales (sin tarjetas anidadas) */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* Malla Espacial de 4 Tarjetas Operativas Reales con respiración generosa */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* TARJETA 1 (7 cols): Radar Multimodal de Videos → Mente Viva */}
           <article
             data-testid="tarjeta-radar-videos"
@@ -1071,13 +1064,14 @@ export function VistaMesaViva({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 border-t pt-3 text-[11px]" style={{ borderColor: pal.linea }}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 text-[11.5px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+              <span>Ejemplos:</span>
               {[
-                ["Amp (21 personas)", "Xyb1Bn_L2U4"],
-                ["Workday System-One", "5hhlNHRVxB4"],
-                ["12 Rules Factory", "-NFMsM2y0Vk"],
-                ["Lovable CTO (230ms)", "pZWPq_ZAmM4"],
-              ].map(([label, id]) => (
+                ["Amp", "Xyb1Bn_L2U4"],
+                ["Workday", "5hhlNHRVxB4"],
+                ["Factory", "-NFMsM2y0Vk"],
+                ["Lovable", "pZWPq_ZAmM4"],
+              ].map(([label, id], idx) => (
                 <button
                   key={id}
                   type="button"
@@ -1086,10 +1080,10 @@ export function VistaMesaViva({
                     setUrlVideo(u);
                     void absorberVideoEnVivo(u);
                   }}
-                  className="rounded-full border px-2.5 py-1 transition-colors"
-                  style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover, color: pal.tintaSecundaria }}
+                  className="transition-opacity hover:underline hover:opacity-100"
+                  style={{ color: pal.tintaSecundaria }}
                 >
-                  AI Engineer: {label}
+                  {idx > 0 ? `· ${label}` : label}
                 </button>
               ))}
             </div>
@@ -1126,7 +1120,7 @@ export function VistaMesaViva({
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5 text-[11px]">
+              <div className="flex items-center gap-4 border-b pb-2 text-[12px]" style={{ borderColor: pal.linea }}>
                 {(
                   [
                     ["acoplado", "Pipeline acoplado (4)"],
@@ -1141,11 +1135,9 @@ export function VistaMesaViva({
                       setEscenarioFolding(id);
                       void ejecutarFolding(id);
                     }}
-                    className="rounded-lg border px-2 py-1 font-medium transition-colors"
+                    className="font-medium transition-opacity hover:opacity-90"
                     style={{
-                      borderColor: escenarioFolding === id ? pal.acento : pal.linea,
-                      backgroundColor: escenarioFolding === id ? pal.acentoSuave : "transparent",
-                      color: escenarioFolding === id ? pal.tinta : pal.tintaSuave,
+                      color: escenarioFolding === id ? pal.acento : pal.tintaSuave,
                     }}
                   >
                     {etiqueta}
@@ -1524,20 +1516,6 @@ export function VistaMesaViva({
               </button>
             </div>
           </article>
-        </div>
-
-        {/* Barra inferior de puente hacia Mente Viva */}
-        <div
-          className="esme-cristal flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-[12px]"
-          style={{ borderColor: pal.linea, backgroundColor: pal.fondoPanel, color: pal.tintaSecundaria }}
-        >
-          <span className="inline-flex items-center gap-2">
-            <Brain className="h-4 w-4" style={{ color: pal.acento }} />
-            Todo lo absorbido y verificado en la Mesa Viva entra en cuarentena SHA-256 y alimenta tu Mente Viva portable.
-          </span>
-          <span className="esme-mono-dato text-[11px]" style={{ color: pal.tintaSuave }}>
-            v{salud.version} · Post-Chat Spatial OS
-          </span>
         </div>
       </div>
     </div>
