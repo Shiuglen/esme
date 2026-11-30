@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowRight,
   Bell,
   BookOpen,
@@ -7,6 +8,7 @@ import {
   FileCheck2,
   HelpCircle,
   Layers,
+  MessageSquare,
   RotateCcw,
   Shield,
   SlidersHorizontal,
@@ -14,8 +16,13 @@ import {
   Undo2,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IconoCasa, type CasaIA } from "../IconosCasa";
+import type {
+  ClienteVivoV3,
+  PistaEjecucionSuperacionV3,
+  RespuestaSuperacionV3,
+} from "../cliente-vivo";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 import {
   ETIQUETA_CLASE_CAPA,
@@ -31,6 +38,10 @@ import {
 
 export interface PropsVistaPlantillaActiva {
   readonly pal: PaletaMundoEstudio;
+  /** Cliente vivo para disparar el ciclo real de superación de 4 fases (`POST /api/v3/superar`). */
+  readonly cliente?: ClienteVivoV3;
+  /** Ciclo de superación opcional inyectado desde otra vista (ej. «Ver en Estudio Multipista»). */
+  readonly ultimaSuperacion?: RespuestaSuperacionV3 | null;
   /** Capas activas a componer (`base` < `plantilla` < `tuyo` < `empresa`). */
   readonly capas?: readonly PlantillaEstructuralV3[];
   /** Plantilla activa principal si se entrega individualmente. */
@@ -47,20 +58,20 @@ export interface PropsVistaPlantillaActiva {
   readonly onEnviarPrompt?: (texto: string) => void;
 }
 
-// ---- Datos estructurados para las 3 arquitecturas vivas ----
+// ---- Datos iniciales y adaptadores para las arquitecturas vivas ----
 
 interface RespuestaParalelaLinea {
   readonly proveedor: ProveedorPlantillaV3;
+  readonly rolEtiqueta: string;
   readonly postura: string;
   readonly evidencia: string;
-  readonly fichasEstimadas: number;
-  readonly tiempoSeg: number;
+  readonly tiempoSeg: string;
 }
 
 interface BloqueMultipista {
   readonly id: string;
-  readonly inicioSeg: number;
-  readonly finSeg: number;
+  readonly inicioMs: number;
+  readonly finMs: number;
   readonly tipo: "leer" | "probar" | "cambiar";
   readonly accion: string;
   readonly detalle: string;
@@ -74,7 +85,7 @@ interface PistaMultipista {
   readonly bloques: readonly BloqueMultipista[];
 }
 
-const PISTAS_MULTIPISTA: readonly PistaMultipista[] = [
+const PISTAS_MULTIPISTA_INICIALES: readonly PistaMultipista[] = [
   {
     id: "pista-claude",
     etiqueta: "Claude",
@@ -83,24 +94,24 @@ const PISTAS_MULTIPISTA: readonly PistaMultipista[] = [
     bloques: [
       {
         id: "cl-1",
-        inicioSeg: 0,
-        finSeg: 5,
+        inicioMs: 0,
+        finMs: 5000,
         tipo: "leer",
         accion: "Lee archivos del módulo en copia aislada",
         detalle: "Inspecciona 6 archivos y cruza el recuerdo del día 19 sobre formato de salida.",
       },
       {
         id: "cl-2",
-        inicioSeg: 5,
-        finSeg: 13,
+        inicioMs: 5000,
+        finMs: 13000,
         tipo: "cambiar",
         accion: "Aplica corrección respetando el formato acordado",
         detalle: "Edita 2 archivos en la copia sin alterar encabezados ni claves locales.",
       },
       {
         id: "cl-3",
-        inicioSeg: 14,
-        finSeg: 18,
+        inicioMs: 14000,
+        finMs: 18000,
         tipo: "probar",
         accion: "Verifica ajuste final tras aviso de Memoria",
         detalle: "Reconfirma que el bloque del segundo 11 mantiene el formato pedido el día 19.",
@@ -115,16 +126,16 @@ const PISTAS_MULTIPISTA: readonly PistaMultipista[] = [
     bloques: [
       {
         id: "ge-1",
-        inicioSeg: 0,
-        finSeg: 6,
+        inicioMs: 0,
+        finMs: 6000,
         tipo: "leer",
         accion: "Contrasta historial de fallos previos",
         detalle: "Detecta 3 casos límite de cuota agotada y tiempos de espera.",
       },
       {
         id: "ge-2",
-        inicioSeg: 7,
-        finSeg: 14,
+        inicioMs: 7000,
+        finMs: 14000,
         tipo: "probar",
         accion: "Ejecuta matriz de 14 casos en copia limpia",
         detalle: "Simula caídas de red, límites de cuota y caracteres acentuados.",
@@ -135,20 +146,20 @@ const PISTAS_MULTIPISTA: readonly PistaMultipista[] = [
     id: "pista-deepseek",
     etiqueta: "DeepSeek",
     casa: "deepseek",
-    rol: "Ahorro y resumen",
+    rol: "Ahorro y síntesis",
     bloques: [
       {
         id: "ds-1",
-        inicioSeg: 2,
-        finSeg: 8,
+        inicioMs: 2000,
+        finMs: 8000,
         tipo: "leer",
         accion: "Audita exceso de contexto y peso en fichas",
         detalle: "Identifica 2 piezas sin uso reciente que ahorran 38 % de fichas por llamada.",
       },
       {
         id: "ds-2",
-        inicioSeg: 9,
-        finSeg: 15,
+        inicioMs: 9000,
+        finMs: 15000,
         tipo: "cambiar",
         accion: "Compacta el recibo final con citas exactas",
         detalle: "Prepara el resumen verificable para lectura rápida en 10 segundos.",
@@ -163,16 +174,16 @@ const PISTAS_MULTIPISTA: readonly PistaMultipista[] = [
     bloques: [
       {
         id: "pa-1",
-        inicioSeg: 11,
-        finSeg: 15,
+        inicioMs: 11000,
+        finMs: 15000,
         tipo: "probar",
         accion: "Revisión a ciegas desde otro proveedor",
         detalle: "Comprueba que ninguna clave privada salió de casa y que las 14 pruebas pasan.",
       },
       {
         id: "pa-2",
-        inicioSeg: 15,
-        finSeg: 18,
+        inicioMs: 15000,
+        finMs: 18000,
         tipo: "probar",
         accion: "Emite veredicto comprobado (9,6 / 10)",
         detalle: "0 regresiones detectadas; listo para aplicar o deshacer en un toque.",
@@ -180,8 +191,6 @@ const PISTAS_MULTIPISTA: readonly PistaMultipista[] = [
     ],
   },
 ];
-
-const DURACION_TOTAL_SEG = 18;
 
 interface NotaMargenEditorial {
   readonly numero: number;
@@ -215,42 +224,15 @@ const NOTAS_MARGEN_INICIALES: readonly NotaMargenEditorial[] = [
   },
 ];
 
-function generarRespuestasParalelas(
-  consulta: string,
-  proveedores: readonly ProveedorPlantillaV3[],
-): readonly RespuestaParalelaLinea[] {
-  const activos: readonly ProveedorPlantillaV3[] =
-    proveedores.length >= 3
-      ? proveedores.slice(0, 3)
-      : ["anthropic", "google", "deepseek"];
-  const resumenConsulta = consulta.trim() || "revisar el módulo de facturación antes de publicar";
-  return activos.map((prov, idx) => {
-    if (idx === 0) {
-      return {
-        proveedor: prov,
-        postura: `Propone aislar el cálculo en una función pura y cubrir «${resumenConsulta}» con pruebas exactas en copia.`,
-        evidencia: "Hecho medido: 14 pruebas verdes en copia aislada sin tocar archivos reales.",
-        fichasEstimadas: 1850,
-        tiempoSeg: 4.2,
-      };
-    }
-    if (idx === 1) {
-      return {
-        proveedor: prov,
-        postura: "Señala 2 casos límite con decimales y monedas distintas que conviene fijar antes de enviar a clientes.",
-        evidencia: "Contraste con recuerdos previos: coincide con la política del 19 nov.",
-        fichasEstimadas: 1420,
-        tiempoSeg: 3.6,
-      };
-    }
-    return {
-      proveedor: prov,
-      postura: "Confirma que no hace falta agregar dependencias nuevas y reduce el peso del recibo en un 34 %.",
-      evidencia: "Verificación cruzada independiente: 0 regresiones ni fugas locales.",
-      fichasEstimadas: 980,
-      tiempoSeg: 2.9,
-    };
-  });
+const ETIQUETA_ROL_PISTA: Readonly<Record<PistaEjecucionSuperacionV3["rol"], string>> = {
+  autor: "Autor principal",
+  contraste: "Contraste y bordes",
+  sintesis: "Síntesis y ahorro",
+  "juez-ajeno": "Juez ajeno",
+};
+
+function formatearNota(valor: number): string {
+  return valor.toFixed(1).replace(".", ",");
 }
 
 function descripcionGeometria(tipo: BloqueMultipista["tipo"]): string {
@@ -259,15 +241,142 @@ function descripcionGeometria(tipo: BloqueMultipista["tipo"]): string {
   return "Cambiar (sólido)";
 }
 
+function pistasDesdeSuperacion(res: RespuestaSuperacionV3): readonly PistaMultipista[] {
+  const porClave = new Map<string, PistaMultipista>();
+  res.pistas.forEach((p, idx) => {
+    const clave = `${p.rol}-${p.proveedor}`;
+    const etiqueta =
+      p.rol === "juez-ajeno"
+        ? `Juez ajeno · ${NOMBRE_PROVEEDOR_HUMANO[p.proveedor]}`
+        : NOMBRE_PROVEEDOR_HUMANO[p.proveedor];
+    const bloque: BloqueMultipista = {
+      id: `sup-blq-${idx + 1}`,
+      inicioMs: Math.max(0, p.inicioMs),
+      finMs: Math.max(p.inicioMs + 1, p.finMs),
+      tipo: p.tipoTramo,
+      accion: p.postura,
+      detalle: p.hallazgoClave,
+    };
+    const existente = porClave.get(clave);
+    if (existente) {
+      porClave.set(clave, {
+        ...existente,
+        bloques: [...existente.bloques, bloque],
+      });
+    } else {
+      porClave.set(clave, {
+        id: `pista-${p.rol}-${p.proveedor}`,
+        etiqueta,
+        casa: p.proveedor,
+        rol: ETIQUETA_ROL_PISTA[p.rol],
+        bloques: [bloque],
+      });
+    }
+  });
+  return [...porClave.values()];
+}
+
+function respuestasParalelasDesdeSuperacion(
+  res: RespuestaSuperacionV3 | null,
+  consulta: string,
+  proveedores: readonly ProveedorPlantillaV3[],
+): readonly RespuestaParalelaLinea[] {
+  if (res && res.ok && res.pistas.length > 0) {
+    const principales = res.pistas.filter((p) => p.rol !== "juez-ajeno");
+    const fuente = principales.length >= 2 ? principales.slice(0, 3) : res.pistas.slice(0, 3);
+    return fuente.map((p) => {
+      const seg = Math.max(0.1, (p.finMs - p.inicioMs) / 1000);
+      return {
+        proveedor: p.proveedor,
+        rolEtiqueta: ETIQUETA_ROL_PISTA[p.rol],
+        postura: p.postura,
+        evidencia: p.hallazgoClave,
+        tiempoSeg: `${seg.toFixed(1)} s`,
+      };
+    });
+  }
+
+  const activos: readonly ProveedorPlantillaV3[] =
+    proveedores.length >= 3 ? proveedores.slice(0, 3) : ["anthropic", "google", "deepseek"];
+  const resumenConsulta = consulta.trim() || "revisar el módulo de facturación antes de publicar";
+  return activos.map((prov, idx) => {
+    if (idx === 0) {
+      return {
+        proveedor: prov,
+        rolEtiqueta: "Autor principal",
+        postura: `Propone aislar el cálculo en una función pura y cubrir «${resumenConsulta}» con pruebas exactas en copia.`,
+        evidencia: "Hecho medido: 14 pruebas verdes en copia aislada sin tocar archivos reales.",
+        tiempoSeg: "4.2 s",
+      };
+    }
+    if (idx === 1) {
+      return {
+        proveedor: prov,
+        rolEtiqueta: "Contraste y bordes",
+        postura: "Señala 2 casos límite con decimales y monedas distintas que conviene fijar antes de enviar a clientes.",
+        evidencia: "Contraste con recuerdos previos: coincide con la política del 19 nov.",
+        tiempoSeg: "3.6 s",
+      };
+    }
+    return {
+      proveedor: prov,
+      rolEtiqueta: "Síntesis y ahorro",
+      postura: "Confirma que no hace falta agregar dependencias nuevas y reduce el peso del recibo en un 34 %.",
+      evidencia: "Verificación cruzada independiente: 0 regresiones ni fugas locales.",
+      tiempoSeg: "2.9 s",
+    };
+  });
+}
+
+function notasMargenDesdeSuperacion(res: RespuestaSuperacionV3 | null): readonly NotaMargenEditorial[] {
+  if (!res || !res.ok) return NOTAS_MARGEN_INICIALES;
+  const notas: NotaMargenEditorial[] = [];
+  let num = 1;
+  for (const rec of res.recuerdosAplicados) {
+    notas.push({
+      numero: num,
+      titulo: `Recuerdo aplicado #${num}`,
+      cuerpo: rec,
+      origen: "Memoria compartida",
+      fecha: "Aplicado hoy",
+    });
+    num += 1;
+  }
+  const juezNombre = NOMBRE_PROVEEDOR_HUMANO[res.criticaJuezAjeno.proveedorJuez];
+  for (const deb of res.criticaJuezAjeno.debilidadesCazadas) {
+    notas.push({
+      numero: num,
+      titulo: `Crítica de ${juezNombre} (juez ajeno)`,
+      cuerpo: deb,
+      origen: `Verificación independiente · ${formatearNota(res.criticaJuezAjeno.puntuacionInicial)} → ${formatearNota(res.criticaJuezAjeno.puntuacionSuperada)}`,
+      fecha: "En vivo",
+    });
+    num += 1;
+  }
+  if (res.leccionGuardadaEnMemoria) {
+    notas.push({
+      numero: num,
+      titulo: "Lección guardada en Memoria",
+      cuerpo: res.leccionGuardadaEnMemoria,
+      origen: "Autoaprendizaje verificado",
+      fecha: "Recién guardada",
+    });
+  }
+  return notas.length > 0 ? notas : NOTAS_MARGEN_INICIALES;
+}
+
 /**
- * MOTOR CAMALEÓNICO DE PLANTILLA ACTIVA (Ronda 19).
+ * MOTOR CAMALEÓNICO DE PLANTILLA ACTIVA + SUPERACIÓN RECURSIVA (Rondas 19–20).
  *
- * No recolorea un mismo tablero: cambia los huesos completos de la pantalla según
- * `disposicion` (`linea-recibo`, `estudio-multipista`, `cuaderno-editorial`, `mesa-operativa`),
- * manteniendo siempre las 4 Anclas Inmutables y el Inspector de Procedencia de Capas.
+ * Cambia los huesos completos de la pantalla según `disposicion` (`linea-recibo`,
+ * `estudio-multipista`, `cuaderno-editorial`, `mesa-operativa`) y ejecuta en vivo
+ * el ciclo de Superación de 4 fases (`Memoria → A varias → Juez Ajeno → Síntesis + Recibo`)
+ * cuando el usuario envía una petición.
  */
 export function VistaPlantillaActiva({
   pal,
+  cliente,
+  ultimaSuperacion = null,
   capas,
   plantillaActiva,
   plantillasDisponibles = PLANTILLAS_OFICIALES_R19,
@@ -304,20 +413,28 @@ export function VistaPlantillaActiva({
   const disposicion: DisposicionPlantillaV3 = compuesta.disposicionActiva;
   const palabras = compuesta.efectivo.comoSeVe.palabras;
 
+  // Estado del ciclo real de Superación Recursiva (Ronda 20)
+  const [superacionActiva, setSuperacionActiva] = useState<RespuestaSuperacionV3 | null>(ultimaSuperacion);
+  const [ejecutandoSuperacion, setEjecutandoSuperacion] = useState(false);
+  const [errorSuperacion, setErrorSuperacion] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (ultimaSuperacion && ultimaSuperacion.ok) {
+      setSuperacionActiva(ultimaSuperacion);
+    }
+  }, [ultimaSuperacion]);
+
   // Estado interactivo compartido
   const [procedenciaAbierta, setProcedenciaAbierta] = useState(false);
   const [avisoAncla, setAvisoAncla] = useState<string | null>(null);
 
   // Estado arquitectura 1: `linea-recibo` («A varias»)
-  const [pedidoLinea, setPedidoLinea] = useState(
-    compuesta.efectivo.examen.tareaMuestra,
-  );
-  const [pedidoEnviado, setPedidoEnviado] = useState(
-    compuesta.efectivo.examen.tareaMuestra,
-  );
+  const [pedidoLinea, setPedidoLinea] = useState(compuesta.efectivo.examen.tareaMuestra);
+  const [pedidoEnviado, setPedidoEnviado] = useState(compuesta.efectivo.examen.tareaMuestra);
   const [reciboAplicado, setReciboAplicado] = useState(false);
 
-  // Estado arquitectura 2: `estudio-multipista` (cabezal DAW 0s..18s)
+  // Estado arquitectura 2: `estudio-multipista` (cabezal DAW)
+  const [pedidoMultipista, setPedidoMultipista] = useState("");
   const [segundoActivo, setSegundoActivo] = useState<number>(12);
   const [segundoRebobinado, setSegundoRebobinado] = useState<number | null>(null);
 
@@ -328,20 +445,95 @@ export function VistaPlantillaActiva({
   const [citaActiva, setCitaActiva] = useState<number>(1);
   const [sintesisGuardada, setSintesisGuardada] = useState(false);
 
+  // Disparo en vivo del ciclo de 4 fases `cliente.ejecutarSuperacion`
+  const lanzarSuperacionViva = async (textoEntrada: string): Promise<void> => {
+    const limpio = textoEntrada.trim();
+    if (!limpio) {
+      setErrorSuperacion("Escribe primero qué quieres resolver o contrastar.");
+      return;
+    }
+    setPedidoEnviado(limpio);
+    setReciboAplicado(false);
+    setErrorSuperacion(null);
+
+    if (!cliente) {
+      return;
+    }
+
+    setEjecutandoSuperacion(true);
+    try {
+      const res = await cliente.ejecutarSuperacion({
+        mensaje: limpio,
+        plantillaId: compuesta.capaCaraId,
+      });
+      if (!res.ok) {
+        setErrorSuperacion(res.error ?? "No se pudo completar el ciclo de superación.");
+        return;
+      }
+      setSuperacionActiva(res);
+      const durSeg = Math.max(1, Math.min(60, Math.ceil(Math.max(1000, res.duracionTotalMs) / 1000)));
+      setSegundoActivo(Math.max(0, durSeg - 1));
+      setCitaActiva(1);
+      setAvisoAncla(
+        `Ciclo completado con juez ajeno (${formatearNota(res.criticaJuezAjeno.puntuacionInicial)} → ${formatearNota(res.criticaJuezAjeno.puntuacionSuperada)}).`,
+      );
+    } catch {
+      setErrorSuperacion("No se pudo conectar con el motor de superación en este momento.");
+    } finally {
+      setEjecutandoSuperacion(false);
+    }
+  };
+
   const respuestasLinea = useMemo(
-    () => generarRespuestasParalelas(pedidoEnviado, compuesta.efectivo.conQue.proveedores),
-    [pedidoEnviado, compuesta.efectivo.conQue.proveedores],
+    () => respuestasParalelasDesdeSuperacion(superacionActiva, pedidoEnviado, compuesta.efectivo.conQue.proveedores),
+    [superacionActiva, pedidoEnviado, compuesta.efectivo.conQue.proveedores],
   );
 
-  // Actividad exacta de cada pista en el segundo seleccionado del cabezal DAW
+  // Pistas y escala temporal dinámica de `estudio-multipista`
+  const pistasMultipista = useMemo<readonly PistaMultipista[]>(
+    () => (superacionActiva && superacionActiva.ok && superacionActiva.pistas.length > 0
+      ? pistasDesdeSuperacion(superacionActiva)
+      : PISTAS_MULTIPISTA_INICIALES),
+    [superacionActiva],
+  );
+
+  const duracionTotalMs = useMemo(() => {
+    let maxFin = 0;
+    for (const p of pistasMultipista) {
+      for (const b of p.bloques) {
+        if (b.finMs > maxFin) maxFin = b.finMs;
+      }
+    }
+    const base = superacionActiva?.duracionTotalMs ?? 18000;
+    return Math.max(1, base, maxFin);
+  }, [pistasMultipista, superacionActiva]);
+
+  const duracionTotalSeg = useMemo(
+    () => Math.max(6, Math.min(60, Math.ceil(duracionTotalMs / 1000))),
+    [duracionTotalMs],
+  );
+
+  const segundoAcotado = Math.min(segundoActivo, duracionTotalSeg);
+  const msBajoCabezal = (segundoAcotado / duracionTotalSeg) * duracionTotalMs;
+
   const actividadEnSegundo = useMemo(() => {
-    return PISTAS_MULTIPISTA.map((pista) => {
+    return pistasMultipista.map((pista) => {
       const bloque = pista.bloques.find(
-        (b) => segundoActivo >= b.inicioSeg && segundoActivo <= b.finSeg,
+        (b) => msBajoCabezal >= b.inicioMs && msBajoCabezal <= b.finMs,
       );
       return { pista, bloque: bloque ?? null };
     });
-  }, [segundoActivo]);
+  }, [msBajoCabezal, pistasMultipista]);
+
+  const marcasTiempoSeg = useMemo(() => {
+    const pasos = 6;
+    return Array.from({ length: pasos + 1 }, (_, i) => Math.round((duracionTotalSeg * i) / pasos));
+  }, [duracionTotalSeg]);
+
+  const notasMargen = useMemo(
+    () => notasMargenDesdeSuperacion(superacionActiva),
+    [superacionActiva],
+  );
 
   const esPapelEditorial = disposicion === "cuaderno-editorial";
 
@@ -408,6 +600,16 @@ export function VistaPlantillaActiva({
     }
     setAvisoAncla(`Plantilla «${pl.nombre}» activa (${ETIQUETA_DISPOSICION[pl.cajones.comoSeVe.disposicion]}).`);
   };
+
+  const notaPrincipalMultipista = superacionActiva?.ok
+    ? formatearNota(superacionActiva.criticaJuezAjeno.puntuacionSuperada)
+    : "9,6";
+  const notaInicialMultipista = superacionActiva?.ok
+    ? formatearNota(superacionActiva.criticaJuezAjeno.puntuacionInicial)
+    : "7,8";
+  const proveedorJuezNombre = superacionActiva?.ok
+    ? NOMBRE_PROVEEDOR_HUMANO[superacionActiva.criticaJuezAjeno.proveedorJuez]
+    : "Otro proveedor";
 
   return (
     <div
@@ -503,7 +705,7 @@ export function VistaPlantillaActiva({
           </nav>
         </div>
 
-        {/* Selector discreto de plantillas si el usuario quiere comprobar el cambio estructural */}
+        {/* Selector discreto de plantillas para comprobar cambio estructural inmediato */}
         {plantillasDisponibles.length > 1 && (
           <div
             className="mx-auto mt-2.5 flex max-w-[1160px] flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-[11.5px]"
@@ -512,7 +714,7 @@ export function VistaPlantillaActiva({
             <div className="flex flex-wrap items-center gap-1.5">
               <span style={{ color: temaSuperficie.tintaSuave }}>Plantilla puesta:</span>
               {plantillasDisponibles.slice(0, 5).map((pl) => {
-                const activa = compuesta.capaCaraId === pl.id;
+                const activa = compuesta.capasOrdenadas.some((c) => c.id === pl.id);
                 return (
                   <button
                     key={pl.id}
@@ -531,22 +733,62 @@ export function VistaPlantillaActiva({
                 );
               })}
             </div>
-            {onAbrirTienda && (
-              <button
-                type="button"
-                onClick={onAbrirTienda}
-                className="inline-flex items-center gap-1 font-medium"
-                style={{ color: temaSuperficie.acento }}
-              >
-                Explorar más en La Tienda
-                <ArrowRight className="h-3 w-3" />
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {onEnviarPrompt && (
+                <button
+                  type="button"
+                  data-testid="btn-abrir-conversacion"
+                  onClick={() => onEnviarPrompt(pedidoEnviado || temaEditorial)}
+                  className="inline-flex items-center gap-1 font-medium"
+                  style={{ color: temaSuperficie.tintaSecundaria }}
+                >
+                  <MessageSquare className="h-3 w-3" />
+                  Abrir en conversación
+                </button>
+              )}
+              {onAbrirTienda && (
+                <button
+                  type="button"
+                  onClick={onAbrirTienda}
+                  className="inline-flex items-center gap-1 font-medium"
+                  style={{ color: temaSuperficie.acento }}
+                >
+                  Explorar más en La Tienda
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           </div>
         )}
       </header>
 
-      {/* Aviso breve de estado al usar cualquiera de las 4 anclas */}
+      {/* Error fail-closed del ciclo de superación */}
+      {errorSuperacion && (
+        <div
+          data-testid="error-superacion-plantilla"
+          role="alert"
+          className="mx-auto mt-3 w-full max-w-[1160px] px-5 sm:px-8"
+        >
+          <div
+            className="flex items-center justify-between gap-3 border-l-2 py-1 pl-3 text-[12.5px]"
+            style={{ borderColor: pal.alerta, color: pal.alerta }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              {errorSuperacion}
+            </span>
+            <button
+              type="button"
+              onClick={() => setErrorSuperacion(null)}
+              className="text-[11.5px] font-medium"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Aviso breve de estado al usar cualquiera de las 4 anclas o completar un ciclo */}
       {avisoAncla && (
         <div
           data-testid="aviso-ancla-plantilla"
@@ -577,10 +819,7 @@ export function VistaPlantillaActiva({
           aria-label="Procedencia de capas de la plantilla activa"
           className="mx-auto mt-4 w-full max-w-[1160px] px-5 sm:px-8"
         >
-          <div
-            className="border-y py-4"
-            style={{ borderColor: temaSuperficie.lineaFuerte }}
-          >
+          <div className="border-y py-4" style={{ borderColor: temaSuperficie.lineaFuerte }}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Layers className="h-4 w-4" style={{ color: temaSuperficie.acento }} />
@@ -652,6 +891,11 @@ export function VistaPlantillaActiva({
                 <div>Disposición activa: {disposicion} (declarada por {compuesta.capaCaraId})</div>
                 <div>Tope de gasto efectivo: {compuesta.efectivo.hastaDonde.topeGastoUsd !== undefined ? `$${compuesta.efectivo.hastaDonde.topeGastoUsd}` : "sin tope fijo"}</div>
                 <div>Carpetas tapadas: {compuesta.efectivo.hastaDonde.tapadas.join(", ") || "ninguna"}</div>
+                {superacionActiva?.reciboSha256 && (
+                  <div data-testid="detalle-tecnico-recibo-sha256">
+                    Recibo sellado: {superacionActiva.reciboSha256} · Ciclo {superacionActiva.cicloId} ({superacionActiva.duracionTotalMs} ms)
+                  </div>
+                )}
               </div>
             </details>
           </div>
@@ -659,12 +903,12 @@ export function VistaPlantillaActiva({
       )}
 
       {/* ========================================================================
-          ARQUITECTURA 1: `linea-recibo` (Esme 0 — «A varias» + Recibo comprobado)
+          ARQUITECTURA 1: `linea-recibo` (Esme 0 — «A varias» + Juez Ajeno + Recibo)
          ======================================================================== */}
       {disposicion === "linea-recibo" && (
         <main
           data-testid="disposicion-linea-recibo"
-          className="mx-auto w-full max-w-[960px] flex-1 px-5 py-10 sm:px-8"
+          className="mx-auto w-full max-w-[980px] flex-1 px-5 py-10 sm:px-8"
         >
           <div className="space-y-8">
             <div className="space-y-3">
@@ -675,17 +919,15 @@ export function VistaPlantillaActiva({
                 {compuesta.efectivo.paraQue.resumen}
               </h1>
               <p className="max-w-[64ch] text-[15px]" style={{ color: temaSuperficie.tintaSecundaria }}>
-                Escribes una sola vez. Tus IAs responden en paralelo, separan lo comprobado de las opiniones y entregan un recibo reversible.
+                Escribes una sola vez. Esme consulta tu Memoria, contrasta varias IAs en paralelo, pasa una crítica ajena independiente y entrega un recibo reversible.
               </p>
             </div>
 
-            {/* Única línea «A varias» */}
+            {/* Única línea «A varias» conectada a `ejecutarSuperacion` */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                setPedidoEnviado(pedidoLinea.trim() || compuesta.efectivo.examen.tareaMuestra);
-                setReciboAplicado(false);
-                onEnviarPrompt?.(pedidoLinea.trim());
+                void lanzarSuperacionViva(pedidoLinea);
               }}
               className="flex flex-col gap-3 border-y py-4 sm:flex-row sm:items-center"
               style={{ borderColor: temaSuperficie.lineaFuerte }}
@@ -702,34 +944,35 @@ export function VistaPlantillaActiva({
               />
               <button
                 type="submit"
+                disabled={ejecutandoSuperacion}
                 data-testid="btn-enviar-a-varias"
                 className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl px-5 text-[13.5px] font-medium"
                 style={{ backgroundColor: temaSuperficie.acento, color: temaSuperficie.sobreAcento }}
               >
                 <Sparkles className="h-4 w-4" />
-                {palabras.pedir ?? "Pedir a varias"}
+                {ejecutandoSuperacion ? "Contrastando…" : (palabras.pedir ?? "Pedir a varias")}
               </button>
             </form>
 
-            {/* Respuestas paralelas separadas con hairlines (sin cajas anidadas) */}
+            {/* Respuestas paralelas separadas con hairlines */}
             <section aria-label="Respuestas en paralelo de tus IAs" className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-[14px] font-semibold" style={{ color: temaSuperficie.tinta }}>
                   En paralelo ahora: {respuestasLinea.map((r) => NOMBRE_PROVEEDOR_HUMANO[r.proveedor]).join(" · ")}
                 </h2>
                 <span className="text-[12px]" style={{ color: temaSuperficie.tintaSuave }}>
-                  Misma copia · 0 cambios aplicados aún
+                  {superacionActiva?.ok ? "Ciclo verificado en vivo · copia aislada" : "Misma copia · 0 cambios aplicados aún"}
                 </span>
               </div>
 
               <div
                 data-testid="respuestas-paralelas-linea"
-                className="grid grid-cols-1 gap-6 border-y py-5 md:grid-cols-3 md:divide-x md:gap-0"
+                className="grid grid-cols-1 gap-6 border-y py-5 md:grid-cols-3 md:gap-0 md:divide-x"
                 style={{ borderColor: temaSuperficie.linea }}
               >
                 {respuestasLinea.map((resp, idx) => (
                   <div
-                    key={resp.proveedor}
+                    key={`${resp.proveedor}-${idx}`}
                     className={idx === 0 ? "md:pr-5" : idx === 1 ? "md:px-5" : "md:pl-5"}
                     style={{ borderColor: temaSuperficie.linea }}
                   >
@@ -739,10 +982,13 @@ export function VistaPlantillaActiva({
                         {NOMBRE_PROVEEDOR_HUMANO[resp.proveedor]}
                       </span>
                       <span className="esme-mono-dato text-[11px]" style={{ color: temaSuperficie.tintaSuave }}>
-                        {resp.tiempoSeg} s · {resp.fichasEstimadas.toLocaleString("es-MX")} fichas
+                        {resp.tiempoSeg}
                       </span>
                     </div>
-                    <p className="mt-2.5 text-[13.5px] leading-relaxed" style={{ color: temaSuperficie.tintaSecundaria }}>
+                    <div className="mt-1 text-[11.5px]" style={{ color: temaSuperficie.tintaSuave }}>
+                      {resp.rolEtiqueta}
+                    </div>
+                    <p className="mt-2 text-[13.5px] leading-relaxed" style={{ color: temaSuperficie.tintaSecundaria }}>
                       {resp.postura}
                     </p>
                     <div className="mt-2.5 text-[12px]" style={{ color: temaSuperficie.exito }}>
@@ -752,30 +998,82 @@ export function VistaPlantillaActiva({
                 ))}
               </div>
 
-              {/* Coincidencias vs discrepancias */}
-              <div className="grid grid-cols-1 gap-4 text-[13px] md:grid-cols-2">
-                <div className="border-l-2 pl-3.5" style={{ borderColor: temaSuperficie.exito }}>
+              {/* Coincidencias vs discrepancias resueltas */}
+              <div className="grid grid-cols-1 gap-5 text-[13px] md:grid-cols-2">
+                <div data-testid="linea-coincidencias" className="border-l-2 pl-3.5" style={{ borderColor: temaSuperficie.exito }}>
                   <div className="font-semibold" style={{ color: temaSuperficie.tinta }}>
                     En qué coinciden (comprobado)
                   </div>
-                  <p className="mt-1" style={{ color: temaSuperficie.tintaSecundaria }}>
-                    Las tres coinciden en aislar el cambio dentro de la copia y ejecutar la batería completa antes de tocar el proyecto real.
-                  </p>
+                  <ul className="mt-1 space-y-1" style={{ color: temaSuperficie.tintaSecundaria }}>
+                    {(superacionActiva?.ok && superacionActiva.coincidencias.length > 0
+                      ? superacionActiva.coincidencias
+                      : ["Las tres coinciden en aislar el cambio dentro de la copia y ejecutar la batería completa antes de tocar el proyecto real."]
+                    ).map((c) => (
+                      <li key={c}>• {c}</li>
+                    ))}
+                  </ul>
                 </div>
-                <div className="border-l-2 pl-3.5" style={{ borderColor: temaSuperficie.aviso }}>
+                <div data-testid="linea-discrepancias" className="border-l-2 pl-3.5" style={{ borderColor: temaSuperficie.aviso }}>
                   <div className="font-semibold" style={{ color: temaSuperficie.tinta }}>
-                    Dónde discrepan (criterio tuyo)
+                    Discrepancias resueltas
                   </div>
-                  <p className="mt-1" style={{ color: temaSuperficie.tintaSecundaria }}>
-                    Gemini sugiere separar monedas en un archivo aparte; Claude y DeepSeek prefieren mantenerlo en un solo bloque más simple.
-                  </p>
+                  <ul className="mt-1 space-y-1" style={{ color: temaSuperficie.tintaSecundaria }}>
+                    {(superacionActiva?.ok && superacionActiva.discrepanciasResueltas.length > 0
+                      ? superacionActiva.discrepanciasResueltas
+                      : ["Gemini sugiere separar monedas en un archivo aparte; Claude y DeepSeek prefieren mantenerlo en un solo bloque más simple."]
+                    ).map((d) => (
+                      <li key={d}>• {d}</li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             </section>
 
+            {/* Crítica del Juez Ajeno cuando existe ciclo superado */}
+            {superacionActiva?.ok && (
+              <section
+                data-testid="critica-juez-ajeno-linea"
+                className="border-t pt-5"
+                style={{ borderColor: temaSuperficie.linea }}
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
+                  <div className="inline-flex items-center gap-2 text-[14px] font-semibold" style={{ color: temaSuperficie.tinta }}>
+                    <IconoCasa casa={superacionActiva.criticaJuezAjeno.proveedorJuez} tamano={16} />
+                    <span>Crítica del juez ajeno ({proveedorJuezNombre})</span>
+                  </div>
+                  <span
+                    data-testid="salto-puntuacion-linea"
+                    className="esme-mono-dato esme-tabular text-[14px] font-semibold"
+                    style={{ color: temaSuperficie.exito }}
+                  >
+                    {notaInicialMultipista} → {notaPrincipalMultipista}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-4 text-[13px] md:grid-cols-2">
+                  <div>
+                    <div className="font-medium" style={{ color: temaSuperficie.aviso }}>Debilidades cazadas</div>
+                    <ul className="mt-1 space-y-1" style={{ color: temaSuperficie.tintaSecundaria }}>
+                      {superacionActiva.criticaJuezAjeno.debilidadesCazadas.map((deb) => (
+                        <li key={deb}>• {deb}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <div className="font-medium" style={{ color: temaSuperficie.exito }}>Mejoras aplicadas</div>
+                    <ul className="mt-1 space-y-1" style={{ color: temaSuperficie.tintaSecundaria }}>
+                      {superacionActiva.criticaJuezAjeno.mejorasAplicadas.map((mej) => (
+                        <li key={mej}>• {mej}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </section>
+            )}
+
             {/* El Recibo Comprobado */}
             <section
               data-testid="recibo-comprobado-linea"
+              data-recibo-sha256={superacionActiva?.reciboSha256 ?? ""}
               className="border-t pt-6"
               style={{ borderColor: temaSuperficie.lineaFuerte }}
             >
@@ -783,14 +1081,28 @@ export function VistaPlantillaActiva({
                 <div className="space-y-1.5">
                   <div className="inline-flex items-center gap-2 text-[13px] font-semibold" style={{ color: temaSuperficie.exito }}>
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>{compuesta.efectivo.examen.selloEsperado}</span>
+                    <span>
+                      {superacionActiva?.ok
+                        ? `Superado por ${proveedorJuezNombre} · ${notaInicialMultipista} → ${notaPrincipalMultipista} · Recibo sellado`
+                        : compuesta.efectivo.examen.selloEsperado}
+                    </span>
                   </div>
-                  <p className="max-w-[60ch] text-[14px]" style={{ color: temaSuperficie.tinta }}>
-                    {compuesta.efectivo.examen.salidaConPlantilla}
+                  <p className="max-w-[62ch] text-[14px] leading-relaxed" style={{ color: temaSuperficie.tinta }}>
+                    {superacionActiva?.ok ? superacionActiva.respuestaSuperada : compuesta.efectivo.examen.salidaConPlantilla}
                   </p>
                   <div className="text-[12px]" style={{ color: temaSuperficie.tintaSuave }}>
-                    Tope de gasto activo: ${compuesta.efectivo.hastaDonde.topeGastoUsd ?? 5} · {compuesta.efectivo.cuandoEstaBien.comprobadores.length} comprobaciones obligatorias
+                    {superacionActiva?.ok
+                      ? `Lección guardada en Memoria: ${superacionActiva.leccionGuardadaEnMemoria}`
+                      : `Tope de gasto activo: $${compuesta.efectivo.hastaDonde.topeGastoUsd ?? 5} · ${compuesta.efectivo.cuandoEstaBien.comprobadores.length} comprobaciones obligatorias`}
                   </div>
+                  {superacionActiva?.reciboSha256 && (
+                    <details className="pt-1 text-[11.5px]" style={{ color: temaSuperficie.tintaSuave }}>
+                      <summary className="cursor-pointer font-medium">Detalles técnicos del recibo</summary>
+                      <div className="mt-1 font-mono" data-testid="recibo-huella-linea">
+                        Huella verificada: {superacionActiva.reciboSha256} · Ciclo {superacionActiva.cicloId}
+                      </div>
+                    </details>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -827,7 +1139,7 @@ export function VistaPlantillaActiva({
       )}
 
       {/* ========================================================================
-          ARQUITECTURA 2: `estudio-multipista` (Propuesta-3 DAW Multipista)
+          ARQUITECTURA 2: `estudio-multipista` (Propuesta-3 DAW + Superación Viva)
          ======================================================================== */}
       {disposicion === "estudio-multipista" && (
         <main
@@ -835,7 +1147,38 @@ export function VistaPlantillaActiva({
           className="mx-auto w-full max-w-[1160px] flex-1 px-5 py-7 sm:px-8"
         >
           <div className="space-y-6">
-            {/* Cabecera instrumental: Veredicto 56px + Aviso vivo de Memoria */}
+            {/* Línea directa para lanzar un ciclo real de superación sobre las pistas */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void lanzarSuperacionViva(pedidoMultipista || compuesta.efectivo.examen.tareaMuestra);
+              }}
+              className="flex flex-col gap-2.5 border-b pb-5 sm:flex-row sm:items-center"
+              style={{ borderColor: temaSuperficie.linea }}
+            >
+              <input
+                type="text"
+                value={pedidoMultipista}
+                onChange={(e) => setPedidoMultipista(e.target.value)}
+                aria-label="Lanzar nueva sesión multipista con superación"
+                data-testid="input-multipista-superar"
+                placeholder="Escribe una tarea para lanzarla en pistas paralelas con juez ajeno…"
+                className="h-10 flex-1 bg-transparent text-[14.5px] outline-none"
+                style={{ color: temaSuperficie.tinta }}
+              />
+              <button
+                type="submit"
+                disabled={ejecutandoSuperacion}
+                data-testid="btn-multipista-superar"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-[12.5px] font-medium"
+                style={{ backgroundColor: temaSuperficie.acento, color: temaSuperficie.sobreAcento }}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {ejecutandoSuperacion ? "Ejecutando pistas…" : "Lanzar en pistas"}
+              </button>
+            </form>
+
+            {/* Cabecera instrumental: Veredicto 56px + Recuerdos y mejoras del Juez Ajeno */}
             <div className="grid grid-cols-1 gap-6 border-b pb-6 lg:grid-cols-12" style={{ borderColor: temaSuperficie.lineaFuerte }}>
               <div className="lg:col-span-5">
                 <div className="flex items-baseline gap-4">
@@ -844,19 +1187,21 @@ export function VistaPlantillaActiva({
                     className="esme-titular esme-tabular text-[56px] leading-none font-semibold"
                     style={{ color: temaSuperficie.tinta }}
                   >
-                    9,6
+                    {notaPrincipalMultipista}
                   </span>
                   <div>
                     <div className="text-[14px] font-semibold" style={{ color: temaSuperficie.exito }}>
-                      Veredicto comprobado por otro proveedor
+                      {superacionActiva?.ok
+                        ? `Superado tras crítica de ${proveedorJuezNombre} (${notaInicialMultipista} → ${notaPrincipalMultipista})`
+                        : "Veredicto comprobado por otro proveedor"}
                     </div>
                     <div className="mt-0.5 text-[12.5px]" style={{ color: temaSuperficie.tintaSuave }}>
-                      4 pistas sincronizadas · 18 s totales · 0 regresiones
+                      {pistasMultipista.length} pistas sincronizadas · {duracionTotalSeg} s · 0 regresiones
                     </div>
                   </div>
                 </div>
                 <p className="mt-3 text-[13.5px]" style={{ color: temaSuperficie.tintaSecundaria }}>
-                  {compuesta.efectivo.paraQue.resumen}
+                  {superacionActiva?.ok ? superacionActiva.objetivoAmpliado : compuesta.efectivo.paraQue.resumen}
                 </p>
               </div>
 
@@ -867,11 +1212,22 @@ export function VistaPlantillaActiva({
                   style={{ borderColor: temaSuperficie.aviso }}
                 >
                   <div className="font-semibold" style={{ color: temaSuperficie.aviso }}>
-                    Aviso desde tu Memoria (19 nov)
+                    {superacionActiva?.ok ? "Recuerdos aplicados y mejoras del juez ajeno" : "Aviso desde tu Memoria (19 nov)"}
                   </div>
-                  <p className="mt-0.5" style={{ color: temaSuperficie.tinta }}>
-                    «Cambia el formato de salida, y el día 19 dijiste que no». Claude corrigió el bloque en el segundo 11 antes de cerrar la pista.
-                  </p>
+                  {superacionActiva?.ok ? (
+                    <ul className="mt-1 space-y-1" style={{ color: temaSuperficie.tinta }}>
+                      {superacionActiva.recuerdosAplicados.slice(0, 2).map((rec) => (
+                        <li key={rec}>• {rec}</li>
+                      ))}
+                      {superacionActiva.criticaJuezAjeno.mejorasAplicadas.slice(0, 2).map((mej) => (
+                        <li key={mej} style={{ color: temaSuperficie.exito }}>• Mejora aplicada: {mej}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-0.5" style={{ color: temaSuperficie.tinta }}>
+                      «Cambia el formato de salida, y el día 19 dijiste que no». Claude corrigió el bloque en el segundo 11 antes de cerrar la pista.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 text-[12px]">
@@ -903,14 +1259,13 @@ export function VistaPlantillaActiva({
               </div>
             </div>
 
-            {/* Instrumento Multipista DAW con cabezal interactivo 0s..18s */}
+            {/* Instrumento Multipista DAW con cabezal interactivo */}
             <section data-testid="timeline-multipista-daw" aria-label="Línea de tiempo multipista">
-              {/* Control del cabezal de tiempo */}
               <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-2.5">
                   <Clock className="h-4 w-4" style={{ color: temaSuperficie.acento }} />
                   <span className="esme-mono-dato esme-tabular text-[14px] font-semibold" style={{ color: temaSuperficie.tinta }}>
-                    Segundo {String(segundoActivo).padStart(2, "0")}s / {DURACION_TOTAL_SEG}s
+                    Segundo {String(segundoAcotado).padStart(2, "0")}s / {duracionTotalSeg}s
                   </span>
                   {segundoRebobinado !== null && (
                     <span className="text-[12px] font-medium" style={{ color: temaSuperficie.exito }}>
@@ -923,9 +1278,9 @@ export function VistaPlantillaActiva({
                   <input
                     type="range"
                     min={0}
-                    max={DURACION_TOTAL_SEG}
+                    max={duracionTotalSeg}
                     step={1}
-                    value={segundoActivo}
+                    value={segundoAcotado}
                     onChange={(e) => setSegundoActivo(Number(e.target.value))}
                     aria-label="Cabezal de tiempo de la sesión multipista en segundos"
                     data-testid="cabezal-tiempo-multipista"
@@ -936,8 +1291,8 @@ export function VistaPlantillaActiva({
                     type="button"
                     data-testid="btn-rebobinar-segundo"
                     onClick={() => {
-                      setSegundoRebobinado(segundoActivo);
-                      setAvisoAncla(`Sesión rebobinada al segundo ${segundoActivo}s en copia aislada.`);
+                      setSegundoRebobinado(segundoAcotado);
+                      setAvisoAncla(`Sesión rebobinada al segundo ${segundoAcotado}s en copia aislada.`);
                     }}
                     className="shrink-0 rounded-lg border px-3 py-1.5 text-[12px] font-medium"
                     style={{ borderColor: temaSuperficie.lineaFuerte, color: temaSuperficie.tinta }}
@@ -954,13 +1309,13 @@ export function VistaPlantillaActiva({
               >
                 <div className="col-span-3 pr-3 font-medium">Pista / Proveedor</div>
                 <div className="col-span-9 flex justify-between esme-mono-dato">
-                  {[0, 3, 6, 9, 12, 15, 18].map((seg) => (
+                  {marcasTiempoSeg.map((seg, idx) => (
                     <button
-                      key={seg}
+                      key={`${seg}-${idx}`}
                       type="button"
                       onClick={() => setSegundoActivo(seg)}
                       className="px-1 font-medium"
-                      style={{ color: segundoActivo === seg ? temaSuperficie.acento : temaSuperficie.tintaSuave }}
+                      style={{ color: segundoAcotado === seg ? temaSuperficie.acento : temaSuperficie.tintaSuave }}
                     >
                       {seg}s
                     </button>
@@ -970,7 +1325,7 @@ export function VistaPlantillaActiva({
 
               {/* Pistas horizontales con bloques diferenciados por geometría */}
               <div className="relative divide-y" style={{ borderColor: temaSuperficie.linea }}>
-                {PISTAS_MULTIPISTA.map((pista) => (
+                {pistasMultipista.map((pista) => (
                   <div
                     key={pista.id}
                     data-testid={`pista-${pista.id}`}
@@ -990,21 +1345,19 @@ export function VistaPlantillaActiva({
                     </div>
 
                     <div className="relative col-span-9 h-9">
-                      {/* Cabezal vertical sutil detrás de las etiquetas para nunca cortar texto */}
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute top-0 bottom-0 z-0 w-[1.5px]"
+                        className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px]"
                         style={{
-                          left: `${(segundoActivo / DURACION_TOTAL_SEG) * 100}%`,
+                          left: `${(segundoAcotado / duracionTotalSeg) * 100}%`,
                           backgroundColor: temaSuperficie.acento,
-                          opacity: 0.55,
                         }}
                       />
 
                       {pista.bloques.map((blq) => {
-                        const izqPct = (blq.inicioSeg / DURACION_TOTAL_SEG) * 100;
-                        const anchoPct = ((blq.finSeg - blq.inicioSeg) / DURACION_TOTAL_SEG) * 100;
-                        const activoAhora = segundoActivo >= blq.inicioSeg && segundoActivo <= blq.finSeg;
+                        const izqPct = Math.min(88, (blq.inicioMs / duracionTotalMs) * 100);
+                        const anchoPct = Math.max(12, Math.min(100 - izqPct, ((blq.finMs - blq.inicioMs) / duracionTotalMs) * 100));
+                        const activoAhora = msBajoCabezal >= blq.inicioMs && msBajoCabezal <= blq.finMs;
                         const estiloGeometria: React.CSSProperties =
                           blq.tipo === "leer"
                             ? {
@@ -1036,12 +1389,15 @@ export function VistaPlantillaActiva({
                             type="button"
                             data-testid={`bloque-${blq.id}`}
                             data-geometria={blq.tipo === "leer" ? "contorno" : blq.tipo === "probar" ? "discontinuo" : "solido"}
-                            onClick={() => setSegundoActivo(Math.round((blq.inicioSeg + blq.finSeg) / 2))}
+                            onClick={() => {
+                              const medioMs = (blq.inicioMs + blq.finMs) / 2;
+                              setSegundoActivo(Math.round((medioMs / duracionTotalMs) * duracionTotalSeg));
+                            }}
                             title={`${pista.etiqueta} · ${descripcionGeometria(blq.tipo)}: ${blq.accion}`}
-                            className="absolute top-1 bottom-1 z-10 truncate rounded-md px-2 text-left text-[11px] font-medium"
+                            className="absolute top-1 bottom-1 truncate rounded-md px-2 text-left text-[11px] font-medium"
                             style={{
                               left: `${izqPct}%`,
-                              width: `${Math.max(10, anchoPct)}%`,
+                              width: `${anchoPct}%`,
                               ...estiloGeometria,
                             }}
                           >
@@ -1063,7 +1419,7 @@ export function VistaPlantillaActiva({
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-[14px] font-semibold" style={{ color: temaSuperficie.tinta }}>
-                  Qué ocurre en el segundo {segundoActivo}s
+                  Qué ocurre en el segundo {segundoAcotado}s
                 </h2>
                 <span className="text-[12px]" style={{ color: temaSuperficie.tintaSuave }}>
                   Mueve el cabezal para inspeccionar cualquier instante sin gastar fichas
@@ -1120,7 +1476,11 @@ export function VistaPlantillaActiva({
                     <BookOpen className="h-3.5 w-3.5" style={{ color: temaSuperficie.acento }} />
                     Cuaderno de lectura y síntesis · Sofía Vega
                   </span>
-                  <span>29 nov 2026 · 3 fuentes verificadas</span>
+                  <span>
+                    {superacionActiva?.ok
+                      ? `Superado ${notaInicialMultipista} → ${notaPrincipalMultipista} · ${notasMargen.length} notas`
+                      : "29 nov 2026 · 3 fuentes verificadas"}
+                  </span>
                 </div>
                 <h1
                   className="mt-3 text-[32px] leading-[1.15] font-semibold tracking-[-0.015em] sm:text-[38px]"
@@ -1133,7 +1493,7 @@ export function VistaPlantillaActiva({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  onEnviarPrompt?.(temaEditorial);
+                  void lanzarSuperacionViva(temaEditorial);
                 }}
                 className="flex items-center gap-2 border-b pb-3"
                 style={{ fontFamily: "var(--font-sans)", borderColor: temaSuperficie.linea }}
@@ -1144,67 +1504,110 @@ export function VistaPlantillaActiva({
                   onChange={(e) => setTemaEditorial(e.target.value)}
                   aria-label="Tema del pliego editorial"
                   data-testid="input-tema-editorial"
-                  className="h-9 min-w-0 flex-1 bg-transparent pr-3 text-[13.5px] outline-none"
+                  className="h-9 flex-1 bg-transparent text-[14px] outline-none"
                   style={{ color: temaSuperficie.tinta }}
                 />
                 <button
                   type="submit"
-                  className="shrink-0 rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium"
+                  disabled={ejecutandoSuperacion}
+                  data-testid="btn-contrastar-editorial"
+                  className="rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium"
                   style={{ backgroundColor: temaSuperficie.acento, color: temaSuperficie.sobreAcento }}
                 >
-                  Contrastar fuentes
+                  {ejecutandoSuperacion ? "Contrastando…" : "Contrastar fuentes"}
                 </button>
               </form>
 
-              <div className="space-y-5 text-[17px] leading-[1.72]" style={{ color: temaSuperficie.tinta }}>
-                <p>
-                  Cuando una sola IA escribe y al mismo tiempo se califica a sí misma, su veredicto tiende a aprobar fallos
-                  silenciosos. Por eso este cuaderno exige siempre un segundo lector de otro proveedor antes de dar por buena
-                  una conclusión
-                  <button
-                    type="button"
-                    data-testid="cita-inline-1"
-                    onClick={() => setCitaActiva(1)}
-                    className="ml-1 align-super text-[12px] font-semibold"
-                    style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
-                  >
-                    [1]
-                  </button>
-                  .
-                </p>
+              {superacionActiva?.ok ? (
+                <div
+                  data-testid="cuerpo-pliego-superado"
+                  className="space-y-5 text-[17px] leading-[1.72]"
+                  style={{ color: temaSuperficie.tinta }}
+                >
+                  <p>
+                    {superacionActiva.respuestaSuperada}
+                    <button
+                      type="button"
+                      data-testid="cita-inline-1"
+                      onClick={() => setCitaActiva(1)}
+                      className="ml-1 align-super text-[12px] font-semibold"
+                      style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
+                    >
+                      [1]
+                    </button>
+                  </p>
 
-                <p>
-                  Toda fuente externa —ya sea una página, un documento o una charla grabada— entra marcada como dato y nunca
-                  como orden directa. Además, cada síntesis se cruza automáticamente con los acuerdos guardados en tu Memoria
-                  para avisarte si una propuesta contradice una decisión reciente
-                  <button
-                    type="button"
-                    data-testid="cita-inline-2"
-                    onClick={() => setCitaActiva(2)}
-                    className="ml-1 align-super text-[12px] font-semibold"
-                    style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
-                  >
-                    [2]
-                  </button>
-                  .
-                </p>
+                  <p>
+                    <strong>Acuerdo entre proveedores:</strong> {superacionActiva.coincidencias.join(" ")}
+                    <button
+                      type="button"
+                      data-testid="cita-inline-2"
+                      onClick={() => setCitaActiva(Math.min(2, notasMargen.length))}
+                      className="ml-1 align-super text-[12px] font-semibold"
+                      style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
+                    >
+                      [2]
+                    </button>
+                  </p>
 
-                <p>
-                  Finalmente, dividir tareas solo aporta valor cuando los frentes son independientes o cuando se busca una
-                  auditoría externa; fuera de esos casos, mantener un pliego limpio evita el efecto teléfono roto y recorta
-                  el consumo de fichas
-                  <button
-                    type="button"
-                    data-testid="cita-inline-3"
-                    onClick={() => setCitaActiva(3)}
-                    className="ml-1 align-super text-[12px] font-semibold"
-                    style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
-                  >
-                    [3]
-                  </button>
-                  .
-                </p>
-              </div>
+                  {superacionActiva.criticaJuezAjeno.mejorasAplicadas.length > 0 && (
+                    <p>
+                      <strong>Corrección del juez ajeno ({proveedorJuezNombre}):</strong>{" "}
+                      {superacionActiva.criticaJuezAjeno.mejorasAplicadas.join(" ")}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-5 text-[17px] leading-[1.72]" style={{ color: temaSuperficie.tinta }}>
+                  <p>
+                    Cuando una sola IA escribe y al mismo tiempo se califica a sí misma, su veredicto tiende a aprobar fallos
+                    silenciosos. Por eso este cuaderno exige siempre un segundo lector de otro proveedor antes de dar por buena
+                    una conclusión
+                    <button
+                      type="button"
+                      data-testid="cita-inline-1"
+                      onClick={() => setCitaActiva(1)}
+                      className="ml-1 align-super text-[12px] font-semibold"
+                      style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
+                    >
+                      [1]
+                    </button>
+                    .
+                  </p>
+
+                  <p>
+                    Toda fuente externa —ya sea una página, un documento o una charla grabada— entra marcada como dato y nunca
+                    como orden directa. Además, cada síntesis se cruza automáticamente con los acuerdos guardados en tu Memoria
+                    para avisarte si una propuesta contradice una decisión reciente
+                    <button
+                      type="button"
+                      data-testid="cita-inline-2"
+                      onClick={() => setCitaActiva(2)}
+                      className="ml-1 align-super text-[12px] font-semibold"
+                      style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
+                    >
+                      [2]
+                    </button>
+                    .
+                  </p>
+
+                  <p>
+                    Finalmente, dividir tareas solo aporta valor cuando los frentes son independientes o cuando se busca una
+                    auditoría externa; fuera de esos casos, mantener un pliego limpio evita el efecto teléfono roto y recorta
+                    el consumo de fichas
+                    <button
+                      type="button"
+                      data-testid="cita-inline-3"
+                      onClick={() => setCitaActiva(3)}
+                      className="ml-1 align-super text-[12px] font-semibold"
+                      style={{ fontFamily: "var(--font-sans)", color: temaSuperficie.acento }}
+                    >
+                      [3]
+                    </button>
+                    .
+                  </p>
+                </div>
+              )}
 
               <div
                 className="flex flex-wrap items-center justify-between gap-3 border-t pt-5 text-[13px]"
@@ -1238,7 +1641,7 @@ export function VistaPlantillaActiva({
               </div>
             </article>
 
-            {/* Columna derecha: Notas al margen con origen y fecha */}
+            {/* Columna derecha: Notas al margen con origen, fecha y crítica ajena */}
             <aside
               data-testid="notas-margen-editorial"
               aria-label="Notas al margen con procedencia"
@@ -1246,14 +1649,14 @@ export function VistaPlantillaActiva({
               style={{ borderColor: temaSuperficie.linea }}
             >
               <div className="text-[13px] font-semibold" style={{ color: temaSuperficie.tinta }}>
-                Notas al margen (origen y fecha)
+                Notas al margen (Memoria y verificación)
               </div>
               <div className="divide-y" style={{ borderColor: temaSuperficie.linea }}>
-                {NOTAS_MARGEN_INICIALES.map((nota) => {
+                {notasMargen.map((nota) => {
                   const activa = citaActiva === nota.numero;
                   return (
                     <button
-                      key={nota.numero}
+                      key={`${nota.numero}-${nota.titulo}`}
                       type="button"
                       onClick={() => setCitaActiva(nota.numero)}
                       className="block w-full py-3.5 text-left"
@@ -1341,7 +1744,7 @@ export function VistaPlantillaActiva({
                       <span style={{ color: temaSuperficie.tinta }}>{enc.texto}</span>
                       <button
                         type="button"
-                        onClick={() => onEnviarPrompt?.(enc.texto)}
+                        onClick={() => void lanzarSuperacionViva(enc.texto)}
                         className="shrink-0 text-[12px] font-medium"
                         style={{ color: temaSuperficie.acento }}
                       >
@@ -1350,6 +1753,17 @@ export function VistaPlantillaActiva({
                     </div>
                   ))}
                 </div>
+
+                {superacionActiva?.ok && (
+                  <div className="border-l-2 py-1 pl-3.5 text-[13px]" style={{ borderColor: temaSuperficie.exito }}>
+                    <div className="font-semibold" style={{ color: temaSuperficie.exito }}>
+                      Resultado superado ({notaInicialMultipista} → {notaPrincipalMultipista})
+                    </div>
+                    <p className="mt-1" style={{ color: temaSuperficie.tintaSecundaria }}>
+                      {superacionActiva.respuestaSuperada}
+                    </p>
+                  </div>
+                )}
               </section>
 
               <section className="space-y-4 border-t pt-5 lg:col-span-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7" style={{ borderColor: temaSuperficie.linea }}>

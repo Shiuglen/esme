@@ -2,7 +2,9 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUp,
+  Brain,
   Check,
+  CheckCircle2,
   ChevronDown,
   Code2,
   Command as CommandIcon,
@@ -15,11 +17,13 @@ import {
   GitCompare,
   Globe,
   Hand,
+  Layers,
   Lock,
   Mic,
   MicOff,
   Plus,
   ShieldCheck,
+  Sparkles,
   Swords,
   Terminal,
   Trophy,
@@ -46,6 +50,7 @@ import {
   type PasoChatV3,
   type RefNavegadorV3,
   type RespuestaArenaV3,
+  type RespuestaSuperacionV3,
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
@@ -136,6 +141,10 @@ export interface PropsVistaEstudioChat {
   readonly onAbrirEnjambreCompleto?: () => void;
   readonly nombreAdn?: string;
   readonly onAbrirEstudioAdn?: () => void;
+  readonly plantillaActivaId?: string;
+  readonly ultimaSuperacion?: RespuestaSuperacionV3 | null;
+  readonly onResultadoSuperacion?: (res: RespuestaSuperacionV3) => void;
+  readonly onAbrirMultipista?: (res?: RespuestaSuperacionV3) => void;
 }
 
 const CASAS_DUELO = CASAS_IA.filter((c): c is Exclude<CasaIA, "esme"> => c !== "esme");
@@ -215,7 +224,15 @@ export function VistaEstudioChat({
   onAbrirEnjambreCompleto,
   nombreAdn = "Nyx Cósmico",
   onAbrirEstudioAdn,
+  plantillaActivaId,
+  ultimaSuperacion,
+  onResultadoSuperacion,
+  onAbrirMultipista,
 }: PropsVistaEstudioChat): React.JSX.Element {
+  const [modoSuperacion, setModoSuperacion] = useState(false);
+  const [superando, setSuperando] = useState(false);
+  const [superacionLocal, setSuperacionLocal] = useState<RespuestaSuperacionV3 | null>(null);
+  const [errorSuperacion, setErrorSuperacion] = useState<string | null>(null);
   const [esfuerzoNyx, setEsfuerzoNyx] = useState<NivelEsfuerzoNyx>("alto");
   const [velocidadNyx, setVelocidadNyx] = useState<VelocidadNyx>("profundo");
   const [tituloLienzoEdit, setTituloLienzoEdit] = useState<string>("");
@@ -399,7 +416,69 @@ export function VistaEstudioChat({
     onQuitarDocumentoAdjunto?.();
   };
 
+  const superacionActiva = superacionLocal ?? ultimaSuperacion ?? null;
+
+  const nombreProveedorCorto = (prov: "anthropic" | "google" | "deepseek" | "openai"): string => {
+    if (prov === "anthropic") return "Claude";
+    if (prov === "google") return "Gemini";
+    if (prov === "deepseek") return "DeepSeek";
+    return "ChatGPT";
+  };
+
+  const formatearNotaEs = (nota: number): string =>
+    (Number.isFinite(nota) ? nota : 0).toFixed(1).replace(".", ",");
+
+  const ultimoMensajeUsuario = useMemo(() => {
+    for (let i = mensajes.length - 1; i >= 0; i--) {
+      if (mensajes[i]?.rol === "usuario" && mensajes[i]?.texto.trim()) {
+        return mensajes[i]!.texto.trim();
+      }
+    }
+    return "";
+  }, [mensajes]);
+
+  const ejecutarSuperacionDesdeEstudio = async (textoOpcional?: string) => {
+    const objetivo =
+      textoOpcional?.trim() ||
+      borrador.trim() ||
+      (docAdjunto ? `Analiza el documento adjunto ${docAdjunto.nombre}` : "") ||
+      ultimoMensajeUsuario;
+    if (!objetivo) {
+      setErrorSuperacion("Escribe primero una instrucción para superarla entre varias IAs.");
+      textareaRef.current?.focus();
+      return;
+    }
+    setSuperando(true);
+    setErrorSuperacion(null);
+    setAnimarCifras(true);
+    try {
+      const res = await cliente.ejecutarSuperacion({
+        mensaje: objetivo,
+        usarMotoresReales: usarMotorReal,
+        plantillaId: plantillaActivaId,
+      });
+      if (!res.ok) {
+        setErrorSuperacion(res.error ?? "No se pudo completar el ciclo de superación.");
+        return;
+      }
+      setSuperacionLocal(res);
+      onResultadoSuperacion?.(res);
+      if (borrador.trim()) {
+        onBorradorChange("");
+      }
+      setDocAdjuntoLocal(null);
+    } catch {
+      setErrorSuperacion("Error de comunicación al ejecutar el ciclo de superación.");
+    } finally {
+      setSuperando(false);
+    }
+  };
+
   const enviarDesdeComposer = () => {
+    if (modoSuperacion && (borrador.trim() || docAdjunto)) {
+      void ejecutarSuperacionDesdeEstudio();
+      return;
+    }
     if (!borrador.trim() && docAdjunto) {
       onEnviar(`Analiza el documento adjunto ${docAdjunto.nombre}`);
       setDocAdjuntoLocal(null);
@@ -408,6 +487,200 @@ export function VistaEstudioChat({
     onEnviar();
     setDocAdjuntoLocal(null);
   };
+
+  const bloqueSuperacionEditorial = (superacionActiva || errorSuperacion) && (
+    <div className="w-full space-y-4">
+      {errorSuperacion && (
+        <div
+          data-testid="superacion-error"
+          role="alert"
+          className="flex items-center justify-between gap-3 border-y py-3 text-[13px]"
+          style={{ borderColor: pal.alerta, color: pal.alerta }}
+        >
+          <span>{errorSuperacion}</span>
+          <button
+            type="button"
+            onClick={() => setErrorSuperacion(null)}
+            aria-label="Cerrar aviso de superación"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {superacionActiva && (
+        <section
+          data-testid="panel-superacion-resultado"
+          aria-label="Resultado de superación con varias IAs"
+          className="space-y-5 border-y py-5 text-left"
+          style={{ borderColor: pal.lineaFuerte }}
+        >
+          {/* Cabecera + Salto de calidad tras crítica ajena */}
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4" style={{ borderColor: pal.linea }}>
+            <div className="space-y-1">
+              <h2 className="esme-titular text-[20px] font-semibold" style={{ color: pal.tinta }}>
+                Respuesta superada con varias IAs
+              </h2>
+              <div className="flex flex-wrap items-center gap-3 text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
+                <span className="inline-flex items-center gap-1.5">
+                  <IconoCasa casa={superacionActiva.criticaJuezAjeno.proveedorJuez} tamano={14} />
+                  <span>
+                    Crítica ajena por {nombreProveedorCorto(superacionActiva.criticaJuezAjeno.proveedorJuez)}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5" style={{ color: pal.exito }}>
+                  <ShieldCheck className="size-3.5" />
+                  <span>Recibo comprobado</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="text-right">
+                <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                  Salto tras crítica ajena
+                </div>
+                <div
+                  data-testid="superacion-salto-calidad"
+                  className="font-mono text-[22px] font-semibold leading-tight tabular-nums"
+                  style={{ color: pal.exito }}
+                >
+                  {formatearNotaEs(superacionActiva.criticaJuezAjeno.puntuacionInicial)} →{" "}
+                  {formatearNotaEs(superacionActiva.criticaJuezAjeno.puntuacionSuperada)}
+                </div>
+              </div>
+
+              {onAbrirMultipista && (
+                <button
+                  type="button"
+                  data-testid="btn-ver-en-multipista"
+                  onClick={() => onAbrirMultipista(superacionActiva)}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+                >
+                  <Layers className="size-3.5" />
+                  <span>Ver en Estudio Multipista</span>
+                  <ArrowRight className="size-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Síntesis superada */}
+          <div data-testid="superacion-respuesta" className="space-y-2">
+            <p className="max-w-[66ch] text-[15px] leading-[1.68]" style={{ color: pal.tinta }}>
+              {superacionActiva.respuestaSuperada}
+            </p>
+            {superacionActiva.objetivoAmpliado && (
+              <p className="max-w-[66ch] text-[13px]" style={{ color: pal.tintaSuave }}>
+                Enfoque ampliado: {superacionActiva.objetivoAmpliado}
+              </p>
+            )}
+          </div>
+
+          {/* Memoria consultada */}
+          <div data-testid="superacion-memoria" className="space-y-2 border-t pt-4" style={{ borderColor: pal.linea }}>
+            <h3 className="flex items-center gap-1.5 text-[14px] font-semibold" style={{ color: pal.tinta }}>
+              <Brain className="size-4" style={{ color: pal.acentoTexto }} />
+              <span>Memoria consultada</span>
+            </h3>
+            <ul className="space-y-1 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+              {superacionActiva.recuerdosAplicados.map((rec, idx) => (
+                <li key={`rec-${idx}`} className="flex items-start gap-2">
+                  <Check className="mt-0.5 size-3.5 shrink-0" style={{ color: pal.exito }} />
+                  <span>{rec}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Coincidencias, discrepancias resueltas y crítica del juez ajeno */}
+          <div
+            data-testid="superacion-contraste"
+            className="grid grid-cols-1 gap-5 border-t pt-4 sm:grid-cols-2"
+            style={{ borderColor: pal.linea }}
+          >
+            <div className="space-y-2">
+              <h3 className="text-[14px] font-semibold" style={{ color: pal.tinta }}>
+                Coincidencias y discrepancias
+              </h3>
+              <ul className="space-y-1.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+                {superacionActiva.coincidencias.map((c, idx) => (
+                  <li key={`coinc-${idx}`} className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" style={{ color: pal.exito }} />
+                    <span>{c}</span>
+                  </li>
+                ))}
+                {superacionActiva.discrepanciasResueltas.map((d, idx) => (
+                  <li key={`disc-${idx}`} className="flex items-start gap-2">
+                    <GitCompare className="mt-0.5 size-3.5 shrink-0" style={{ color: pal.acentoTexto }} />
+                    <span>{d}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2 border-t pt-3 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0" style={{ borderColor: pal.linea }}>
+              <h3 className="text-[14px] font-semibold" style={{ color: pal.tinta }}>
+                Corregido por el juez ajeno
+              </h3>
+              <ul className="space-y-1.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+                {superacionActiva.criticaJuezAjeno.debilidadesCazadas.map((deb, idx) => (
+                  <li key={`deb-${idx}`} className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" style={{ color: pal.aviso }} />
+                    <span>{deb}</span>
+                  </li>
+                ))}
+                {superacionActiva.criticaJuezAjeno.mejorasAplicadas.map((mej, idx) => (
+                  <li key={`mej-${idx}`} className="flex items-start gap-2">
+                    <Sparkles className="mt-0.5 size-3.5 shrink-0" style={{ color: pal.exito }} />
+                    <span>{mej}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* Lección aprendida en Memoria */}
+          <div
+            data-testid="superacion-leccion"
+            className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[13px]"
+            style={{ borderColor: pal.linea }}
+          >
+            <span style={{ color: pal.tintaSecundaria }}>
+              <strong style={{ color: pal.tinta }}>Lección aprendida en Memoria:</strong>{" "}
+              {superacionActiva.leccionGuardadaEnMemoria}
+            </span>
+          </div>
+
+          {/* Detalles técnicos plegados (recibo SHA-256, tiempos y pistas crudas) */}
+          <details
+            data-testid="superacion-detalles-tecnicos"
+            className="border-t pt-3 text-[12px]"
+            style={{ borderColor: pal.linea, color: pal.tintaSuave }}
+          >
+            <summary className="inline-flex cursor-pointer items-center gap-1.5 font-medium" style={{ color: pal.tintaSecundaria }}>
+              <ChevronDown className="size-3.5" />
+              <span>Detalles técnicos</span>
+            </summary>
+            <div className="mt-2.5 space-y-1.5 font-mono text-[11.5px]">
+              <div>
+                Ciclo: {superacionActiva.cicloId} · Duración: {superacionActiva.duracionTotalMs} ms
+              </div>
+              <div>Recibo SHA-256: {superacionActiva.reciboSha256}</div>
+              <div className="space-y-1 pt-1">
+                {superacionActiva.pistas.map((pista, idx) => (
+                  <div key={`pista-${idx}`}>
+                    {pista.proveedor} [{pista.rol} · {pista.tipoTramo}] {pista.inicioMs}–{pista.finMs} ms: {pista.hallazgoClave}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </details>
+        </section>
+      )}
+    </div>
+  );
 
   const esSimple = modoInterfaz === "simple";
   const puedeEnviar = Boolean(borrador.trim() || docAdjunto);
@@ -563,7 +836,7 @@ export function VistaEstudioChat({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid="chat-adjuntar-boton"
@@ -618,6 +891,39 @@ export function VistaEstudioChat({
               <span>{usarMotorReal ? "Motores reales" : "Local"}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={modoSuperacion}
+            data-testid="toggle-superacion-viva"
+            onClick={() => setModoSuperacion((v) => !v)}
+            title="Activar ciclo de 4 fases: Memoria, varias IAs en paralelo y juez ajeno"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+            style={{
+              backgroundColor: modoSuperacion ? pal.acentoSuave : "transparent",
+              color: modoSuperacion ? pal.acentoTexto : pal.tintaSecundaria,
+            }}
+          >
+            <Layers className="size-3.5" strokeWidth={1.75} />
+            <span>Superación · A varias IAs</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-ejecutar-superacion"
+            disabled={superando}
+            onClick={() => void ejecutarSuperacionDesdeEstudio()}
+            title="Ejecutar ciclo de superación ahora con varias IAs y juez ajeno"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+            style={{
+              borderColor: pal.lineaFuerte,
+              color: pal.tinta,
+            }}
+          >
+            <Sparkles className="size-3.5" strokeWidth={1.75} style={{ color: pal.acentoTexto }} />
+            <span>{superando ? "Superando..." : "Superar con varias IAs y juez ajeno"}</span>
+          </button>
         </div>
 
         <div className="relative flex items-center gap-1.5">
@@ -681,12 +987,16 @@ export function VistaEstudioChat({
           <PortadaVivaChat
             paleta={pal}
             nombreAdn={nombreAdn}
+            modoSuperacion={modoSuperacion}
+            onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
             onElegirPrompt={(p) => {
               onBorradorChange(p);
               textareaRef.current?.focus();
             }}
             onAbrirEstudioAdn={() => onAbrirEstudioAdn?.()}
           />
+
+          {bloqueSuperacionEditorial}
 
           <div className="w-full">{composer}</div>
 
@@ -878,6 +1188,7 @@ export function VistaEstudioChat({
               </article>
             ))
           )}
+          {bloqueSuperacionEditorial}
           {pasosStreaming.length > 0 && (
             <div data-testid="timeline-streaming-vivo" className="border-t pt-3 font-mono text-[11.5px]" style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}>
               {pasosStreaming.map((p, i) => (

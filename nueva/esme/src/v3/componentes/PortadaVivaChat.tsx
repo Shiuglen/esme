@@ -1,4 +1,13 @@
-import { Brain, Code2, FileText, GitBranch, Globe, Shuffle, Sparkles } from "lucide-react";
+import {
+  Brain,
+  Code2,
+  FileText,
+  GitBranch,
+  Globe,
+  Layers,
+  Shuffle,
+  Sparkles,
+} from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
@@ -19,22 +28,22 @@ const TARJETAS_ARRANQUE: readonly TarjetaArranque[] = [
     id: "arr-1",
     categoria: "investigar",
     titulo: "Absorber hilos y videos en segundo plano",
-    subtitulo: "Extrae hallazgos clave a Mente Viva sin robarte el foco ni abrir ventanas.",
+    subtitulo: "Extrae hallazgos clave a tu Memoria sin robarte el foco ni abrir ventanas.",
     herramienta: "Navegador IA",
     prompt: "Abre mis enlaces guardados en segundo plano, destila las 5 ideas más útiles y guárdalas en Mente Viva nivel contexto.",
   },
   {
     id: "arr-2",
     categoria: "codigo",
-    titulo: "Auditar y lanzar 3 IAs en paralelo",
-    subtitulo: "Arquitecto, constructor y verificador de otra casa con propiedad disjunta.",
+    titulo: "Auditar con varias IAs y juez ajeno",
+    subtitulo: "Contrasta propuestas en paralelo y pasa revisión independiente antes de aplicar.",
     herramienta: "Enjambre",
-    prompt: "Divide esta auditoría en 3 subagentes de casas distintas, verifica con una cuarta casa independiente y entrega recibo SHA-256.",
+    prompt: "Audita este módulo con varias IAs en paralelo, contrasta riesgos con una IA revisora independiente y entrega recibo verificable.",
   },
   {
     id: "arr-3",
     categoria: "analizar",
-    titulo: "Analizar informes, CSV y contratos PDF",
+    titulo: "Analizar informes, hojas y contratos",
     subtitulo: "Detecta anomalías, fórmulas peligrosas y responde con citas verificables.",
     herramienta: "Documentos",
     prompt: "Analiza los documentos del equipo, detecta inconsistencias de cifras y prepara un resumen ejecutivo de 1 página.",
@@ -42,16 +51,16 @@ const TARJETAS_ARRANQUE: readonly TarjetaArranque[] = [
   {
     id: "arr-4",
     categoria: "crear",
-    titulo: "Crear una mini-app interactiva en el Lienzo",
-    subtitulo: "Diseña el prototipo en vivo, edita capas a mano e instálala en Esme.",
+    titulo: "Crear una vista interactiva en el Lienzo",
+    subtitulo: "Diseña el prototipo en vivo, edita capas a mano e instálala en tu espacio.",
     herramienta: "Mente Viva",
-    prompt: "Diseña una calculadora interactiva en el Lienzo Vivo con exportación HTML sellada SHA-256 y estética Nyx.",
+    prompt: "Diseña una calculadora interactiva en el Lienzo Vivo con exportación aislada y estética clara.",
   },
   {
     id: "arr-5",
     categoria: "investigar",
-    titulo: "Comparar 3 competidores en paralelo",
-    subtitulo: "Pool de 3 contextos aislados sin fugas de almacenamiento ni cookies.",
+    titulo: "Comparar 3 opciones en paralelo",
+    subtitulo: "Tres sesiones aisladas sin mezcla de datos ni sesiones compartidas.",
     herramienta: "Navegador IA",
     prompt: "Investiga 3 competidores en pestañas aisladas en paralelo y genera una tabla comparativa con pruebas citadas.",
   },
@@ -59,25 +68,25 @@ const TARJETAS_ARRANQUE: readonly TarjetaArranque[] = [
     id: "arr-6",
     categoria: "codigo",
     titulo: "Refactorizar con verificación cruzada",
-    subtitulo: "Genera el parche mínimo, corre tests y bloquea regresiones antes de cerrar.",
+    subtitulo: "Genera el cambio mínimo, corre pruebas y bloquea regresiones antes de cerrar.",
     herramienta: "Enjambre",
-    prompt: "Revisa los últimos cambios del módulo, escribe pruebas de regresión y valida con otra casa que no haya fugas.",
+    prompt: "Revisa los últimos cambios del módulo, escribe pruebas de regresión y valida con otra IA que no haya fugas.",
   },
   {
     id: "arr-7",
     categoria: "analizar",
-    titulo: "Explorar huecos en mi Mente Viva",
-    subtitulo: "Localiza contradicciones, hechos obsoletos y decisiones pendientes.",
+    titulo: "Explorar huecos en tu Memoria",
+    subtitulo: "Localiza contradicciones, hechos desactualizados y decisiones pendientes.",
     herramienta: "Mente Viva",
     prompt: "Consulta mi Mente Viva, identifica decisiones abiertas esta semana y dime qué 3 acciones tienen mayor impacto hoy.",
   },
   {
     id: "arr-8",
     categoria: "crear",
-    titulo: "Rediseñar una vista y comparar Antes/Después",
-    subtitulo: "Propón un nuevo ADN visual con contraste WCAG AA+ medido.",
+    titulo: "Rediseñar una vista y comparar Antes y Después",
+    subtitulo: "Propón un nuevo estilo visual con contraste legible medido.",
     herramienta: "Documentos",
-    prompt: "Propón un rediseño visual audaz para mi página principal con contraste AA+ verificado y compara Antes y Después.",
+    prompt: "Propón un rediseño visual editorial para mi página principal con contraste legible verificado y compara Antes y Después.",
   },
 ];
 
@@ -101,17 +110,21 @@ export interface PropsPortadaVivaChat {
   readonly nombreAdn: string;
   readonly onElegirPrompt: (prompt: string) => void;
   readonly onAbrirEstudioAdn: () => void;
+  readonly modoSuperacion?: boolean;
+  readonly onToggleModoSuperacion?: () => void;
 }
 
 /**
- * Portada viva sin estado vacío muerto (inspirada en patrones 2026 de inicio inteligente).
- * Filtros por intención + Mezclar + tarjetas con insignia real de herramienta conectada.
+ * Portada viva sin estado vacío muerto: selector por intención, acceso rápido
+ * al modo «Superación · A varias IAs» y puntos de partida conectados.
  */
 export function PortadaVivaChat({
   paleta,
   nombreAdn,
   onElegirPrompt,
   onAbrirEstudioAdn,
+  modoSuperacion = false,
+  onToggleModoSuperacion,
 }: PropsPortadaVivaChat): React.JSX.Element {
   const [categoria, setCategoria] = useState<CategoriaPortada>("todo");
   const [offsetMezcla, setOffsetMezcla] = useState(0);
@@ -137,21 +150,54 @@ export function PortadaVivaChat({
             Elige un punto de partida con tus herramientas conectadas o escribe directamente abajo.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onAbrirEstudioAdn}
-          data-testid="btn-portada-adn"
-          className="esme-cristal inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition-colors"
-          style={{
-            borderColor: paleta.lineaFuerte,
-            backgroundColor: paleta.fondoPildoraPortada,
-            color: paleta.tinta,
-          }}
-        >
-          <Sparkles className="h-3.5 w-3.5" style={{ color: paleta.acento }} />
-          ADN: {nombreAdn}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onToggleModoSuperacion && (
+            <button
+              type="button"
+              onClick={onToggleModoSuperacion}
+              data-testid="btn-portada-superacion"
+              className="esme-cristal inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition-colors"
+              style={{
+                borderColor: modoSuperacion ? paleta.acento : paleta.lineaFuerte,
+                backgroundColor: modoSuperacion ? paleta.acentoSuave : paleta.fondoPildoraPortada,
+                color: modoSuperacion ? paleta.acentoTexto : paleta.tinta,
+              }}
+            >
+              <Layers className="h-3.5 w-3.5" style={{ color: paleta.acento }} />
+              {modoSuperacion ? "Superación activa" : "A varias IAs"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onAbrirEstudioAdn}
+            data-testid="btn-portada-adn"
+            className="esme-cristal inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition-colors"
+            style={{
+              borderColor: paleta.lineaFuerte,
+              backgroundColor: paleta.fondoPildoraPortada,
+              color: paleta.tinta,
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5" style={{ color: paleta.acento }} />
+            ADN: {nombreAdn}
+          </button>
+        </div>
       </div>
+
+      {modoSuperacion && (
+        <div
+          data-testid="portada-aviso-superacion"
+          className="flex flex-wrap items-center justify-between gap-2 border-y py-2 text-[12.5px]"
+          style={{ borderColor: paleta.linea, color: paleta.tintaSecundaria }}
+        >
+          <span>
+            Ciclo activo: Memoria previa · Varias IAs en paralelo · Crítica por otra IA · Síntesis verificada.
+          </span>
+          <span className="font-medium" style={{ color: paleta.acentoTexto }}>
+            Listo abajo
+          </span>
+        </div>
+      )}
 
       {/* Filtros por intención + Mezclar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -194,7 +240,7 @@ export function PortadaVivaChat({
         </button>
       </div>
 
-      {/* Grid 2×2 de tarjetas táctiles con herramienta conectada */}
+      {/* Puntos de partida limpios con herramienta conectada */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {visibles.map((t) => (
           <button

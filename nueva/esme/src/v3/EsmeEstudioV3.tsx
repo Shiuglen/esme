@@ -74,6 +74,7 @@ import {
   type ModoConexionV3,
   type PasoChatV3,
   type RefNavegadorV3,
+  type RespuestaSuperacionV3,
   type RutinaVivaV3,
   type SolicitudNecesitaV3,
 } from "./cliente-vivo";
@@ -510,6 +511,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [errorUnirse, setErrorUnirse] = useState<string | null>(null);
   const [hidratacionRev, setHidratacionRev] = useState(0);
   const [registroTiendaOficial, setRegistroTiendaOficial] = useState<RegistroOficialTiendaV3 | null>(null);
+  const [ultimaSuperacion, setUltimaSuperacion] = useState<RespuestaSuperacionV3 | null>(null);
   const [plantillasCatalogo, setPlantillasCatalogo] = useState<readonly PlantillaEstructuralV3[]>(PLANTILLAS_OFICIALES_R19);
   const [perfilesCreadores, setPerfilesCreadores] = useState<readonly PerfilCreadorTiendaV3[]>(PERFILES_CREADORES_R19);
   const [plantillaActivaId, setPlantillaActivaId] = useState<string>(() => {
@@ -986,6 +988,23 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     void cliente.activarModoSeguroPlantillas().catch(() => undefined);
   };
 
+  const abrirEstudioMultipista = (res?: RespuestaSuperacionV3) => {
+    if (res) setUltimaSuperacion(res);
+    const multipista =
+      plantillasCatalogo.find((p) => p.id === "estudio-multipista") ??
+      plantillasCatalogo.find((p) => p.cajones.comoSeVe.disposicion === "estudio-multipista") ??
+      PLANTILLAS_OFICIALES_R19.find((p) => p.id === "estudio-multipista");
+    if (multipista) {
+      setPlantillaActivaId(multipista.id);
+      const mundoDestino = multipista.cajones.comoSeVe.mundoSugerido;
+      if (MUNDOS_VALIDOS.has(mundoDestino)) {
+        cambiarMundo(mundoDestino);
+      }
+    }
+    setSuperficie("plantilla");
+    setDrawerMovilAbierto(false);
+  };
+
   const registrarDocumentoAnalizadoEnChat = (doc: DocumentoAnalizadoV3) => {
     setDocAdjuntoChat(doc);
     setDocumentos((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
@@ -1219,10 +1238,45 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </button>
         </div>
 
-        {/* Navegación progresiva: Modo Simple (5 vistas humanas) ↔ Cabina Completa (11 superficies) */}
+        {/* Navegación progresiva: Modo Simple (5 vistas humanas) ↔ Cabina Editorial (bloque principal + Control e Ingeniería) */}
         <nav aria-label="Navegación principal" className="space-y-0.5">
-          {(modoInterfaz === "simple"
-            ? [
+          {(() => {
+            const renderBotonRail = (item: {
+              readonly id: string;
+              readonly label: string;
+              readonly atajo: string;
+              readonly icono: typeof Plus;
+              readonly onClick: () => void;
+              readonly activo: boolean;
+            }) => {
+              const Icono = item.icono;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`rail-${item.id}`}
+                  onClick={item.onClick}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: item.activo ? pal.fondoActivo : "transparent",
+                    color: item.activo ? pal.tinta : pal.tintaSecundaria,
+                  }}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icono className="size-4 shrink-0" strokeWidth={1.65} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.atajo && (
+                    <span className="font-mono text-[10.5px] opacity-45" aria-hidden="true">
+                      ⌥{item.atajo}
+                    </span>
+                  )}
+                </button>
+              );
+            };
+
+            if (modoInterfaz === "simple") {
+              return [
                 {
                   id: "plantilla",
                   label: "Plantilla activa",
@@ -1271,131 +1325,129 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   onClick: () => irASuperficie("rutinas"),
                   activo: superficie === "rutinas",
                 },
-              ]
-            : [
-                {
-                  id: "plantilla",
-                  label: "Plantilla activa",
-                  atajo: "P",
-                  icono: Layers,
-                  onClick: () => irASuperficie("plantilla"),
-                  activo: superficie === "plantilla",
-                },
-                {
-                  id: "mesa",
-                  label: "Mesa Viva",
-                  atajo: "M",
-                  icono: LayoutGrid,
-                  onClick: () => irASuperficie("mesa"),
-                  activo: superficie === "mesa",
-                },
-                {
-                  id: "nueva",
-                  label: "Nueva sesión",
-                  atajo: "1",
-                  icono: Plus,
-                  onClick: nuevaSesion,
-                  activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
-                },
-                {
-                  id: "documentos",
-                  label: "Documentos y Equipo",
-                  atajo: "9",
-                  icono: FileText,
-                  onClick: () => irASuperficie("documentos"),
-                  activo: superficie === "documentos",
-                },
-                {
-                  id: "nav",
-                  label: "Navegador IA",
-                  atajo: "2",
-                  icono: Globe,
-                  onClick: () => irASuperficie("navegador"),
-                  activo: superficie === "navegador",
-                },
-                {
-                  id: "mente",
-                  label: "Mente Viva",
-                  atajo: "3",
-                  icono: Brain,
-                  onClick: () => irASuperficie("mente"),
-                  activo: superficie === "mente",
-                },
-                {
-                  id: "forja",
-                  label: "La Forja",
-                  atajo: "4",
-                  icono: Hammer,
-                  onClick: () => irASuperficie("forja"),
-                  activo: superficie === "forja",
-                },
-                {
-                  id: "tienda",
-                  label: "Tienda",
-                  atajo: "5",
-                  icono: ShoppingBag,
-                  onClick: () => irASuperficie("tienda"),
-                  activo: superficie === "tienda",
-                },
-                {
-                  id: "auto",
-                  label: "Automatizaciones",
-                  atajo: "6",
-                  icono: Repeat2,
-                  onClick: () => irASuperficie("rutinas"),
-                  activo: superficie === "rutinas",
-                },
-                {
-                  id: "avionica",
-                  label: "Aviónica · Faro",
-                  atajo: "7",
-                  icono: Activity,
-                  onClick: () => irASuperficie("avionica"),
-                  activo: superficie === "avionica",
-                },
-                {
-                  id: "mhs",
-                  label: "MHS+ · Hardware",
-                  atajo: "8",
-                  icono: Cpu,
-                  onClick: () => irASuperficie("mhs"),
-                  activo: superficie === "mhs",
-                },
-                {
-                  id: "enjambre",
-                  label: "Enjambre · Flota",
-                  atajo: "0",
-                  icono: GitBranch,
-                  onClick: () => irASuperficie("enjambre"),
-                  activo: superficie === "enjambre",
-                },
-              ]
-          ).map((item) => {
-            const Icono = item.icono;
+              ].map(renderBotonRail);
+            }
+
+            const bloqueHumano = [
+              {
+                id: "nueva",
+                label: "Nueva sesión",
+                atajo: "1",
+                icono: Plus,
+                onClick: nuevaSesion,
+                activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
+              },
+              {
+                id: "plantilla",
+                label: "Plantilla activa",
+                atajo: "P",
+                icono: Layers,
+                onClick: () => irASuperficie("plantilla"),
+                activo: superficie === "plantilla",
+              },
+              {
+                id: "mesa",
+                label: "Mesa Viva",
+                atajo: "M",
+                icono: LayoutGrid,
+                onClick: () => irASuperficie("mesa"),
+                activo: superficie === "mesa",
+              },
+              {
+                id: "tienda",
+                label: "Tienda",
+                atajo: "5",
+                icono: ShoppingBag,
+                onClick: () => irASuperficie("tienda"),
+                activo: superficie === "tienda",
+              },
+              {
+                id: "documentos",
+                label: "Documentos y Equipo",
+                atajo: "9",
+                icono: FileText,
+                onClick: () => irASuperficie("documentos"),
+                activo: superficie === "documentos",
+              },
+              {
+                id: "nav",
+                label: "Navegador IA",
+                atajo: "2",
+                icono: Globe,
+                onClick: () => irASuperficie("navegador"),
+                activo: superficie === "navegador",
+              },
+              {
+                id: "mente",
+                label: "Mente Viva",
+                atajo: "3",
+                icono: Brain,
+                onClick: () => irASuperficie("mente"),
+                activo: superficie === "mente",
+              },
+            ];
+
+            const bloqueIngenieria = [
+              {
+                id: "forja",
+                label: "La Forja",
+                atajo: "4",
+                icono: Hammer,
+                onClick: () => irASuperficie("forja"),
+                activo: superficie === "forja",
+              },
+              {
+                id: "auto",
+                label: "Automatizaciones",
+                atajo: "6",
+                icono: Repeat2,
+                onClick: () => irASuperficie("rutinas"),
+                activo: superficie === "rutinas",
+              },
+              {
+                id: "avionica",
+                label: "Aviónica · Faro",
+                atajo: "7",
+                icono: Activity,
+                onClick: () => irASuperficie("avionica"),
+                activo: superficie === "avionica",
+              },
+              {
+                id: "mhs",
+                label: "MHS+ · Hardware",
+                atajo: "8",
+                icono: Cpu,
+                onClick: () => irASuperficie("mhs"),
+                activo: superficie === "mhs",
+              },
+              {
+                id: "enjambre",
+                label: "Enjambre · Flota",
+                atajo: "0",
+                icono: GitBranch,
+                onClick: () => irASuperficie("enjambre"),
+                activo: superficie === "enjambre",
+              },
+            ];
+
             return (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`rail-${item.id}`}
-                onClick={item.onClick}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium transition-colors"
-                style={{
-                  backgroundColor: item.activo ? pal.fondoActivo : "transparent",
-                  color: item.activo ? pal.tinta : pal.tintaSecundaria,
-                }}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Icono className="size-4 shrink-0" strokeWidth={1.65} />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.atajo && (
-                  <span className="font-mono text-[10.5px] opacity-45" aria-hidden="true">
-                    ⌥{item.atajo}
-                  </span>
-                )}
-              </button>
+              <>
+                <div data-testid="rail-grupo-principal" className="space-y-0.5">
+                  {bloqueHumano.map(renderBotonRail)}
+                </div>
+                <div
+                  data-testid="rail-grupo-ingenieria"
+                  className="mt-3 space-y-0.5 border-t pt-3"
+                  style={{ borderColor: pal.linea }}
+                >
+                  <p className="px-2.5 pb-1 text-[11.5px] font-medium" style={{ color: pal.tintaSuave }}>
+                    Control e Ingeniería
+                  </p>
+                  {bloqueIngenieria.map(renderBotonRail)}
+                </div>
+              </>
             );
-          })}
+          })()}
 
           {pendientesNecesita > 0 && (
             <button
@@ -1848,6 +1900,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             {superficie === "plantilla" && (
               <VistaPlantillaActiva
                 pal={pal}
+                cliente={cliente}
+                ultimaSuperacion={ultimaSuperacion}
                 capas={capasPlantillaActivas}
                 plantillaActiva={plantillaActivaObj}
                 plantillasDisponibles={plantillasCatalogo}
@@ -1926,6 +1980,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onAbrirEnjambreCompleto={() => irASuperficie("enjambre")}
                 nombreAdn={adnActual.nombre}
                 onAbrirEstudioAdn={() => setModalAdnAbierto(true)}
+                plantillaActivaId={plantillaActivaId}
+                ultimaSuperacion={ultimaSuperacion}
+                onResultadoSuperacion={setUltimaSuperacion}
+                onAbrirMultipista={abrirEstudioMultipista}
               />
             )}
 

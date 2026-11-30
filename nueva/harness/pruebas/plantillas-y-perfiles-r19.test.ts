@@ -260,11 +260,11 @@ describe("Ronda 19 — Endpoints HTTP `/api/v3/plantillas/*` (v3.19.0, RBAC y Le
     const puerto = (srv.address() as AddressInfo).port;
 
     try {
-      // 0. Versión 3.19.0
-      expect(VERSION_API_ESTUDIO_V3).toBe("3.19.0");
+      // 0. Versión >= 3.19.0
+      expect(VERSION_API_ESTUDIO_V3).toMatch(/^3\.(19|[2-9]\d)\./);
       const rEstado = await peticionJson(puerto, "GET", "/api/v3/estado", { token: tokenAdmin });
       expect(rEstado.status).toBe(200);
-      expect(rEstado.json.version).toBe("3.19.0");
+      expect(rEstado.json.version).toBe(VERSION_API_ESTUDIO_V3);
 
       // 1. Sin auth -> 401
       const rNoAuth = await peticionJson(puerto, "GET", "/api/v3/plantillas");
