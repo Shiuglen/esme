@@ -44,6 +44,7 @@ import { validarUrlPublicaAntiSsrf } from "../investigacion/deep-research.js";
 import { crearPuenteMenteViva } from "../memoria/puente-mente-viva.js";
 import { absorberVideoYoutubeProfundo } from "../navegador-ia/absorbedor-video-profundo.js";
 import { cargarRegistroOficialTienda } from "../tienda/registro-oficial.js";
+import { explorarCatalogoUniversalDestilado } from "../tienda/catalogo-universal-destilado.js";
 import {
   crearGestorPlantillasVivas,
   type PlantillaEstructuralV3,
@@ -83,7 +84,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.20.0";
+export const VERSION_API_ESTUDIO_V3 = "3.21.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -2283,6 +2284,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/nodos",
         "/api/v3/tienda",
         "/api/v3/tienda/registro-oficial",
+        "/api/v3/tienda/explorar",
         "/api/v3/espacio/salud",
         "/api/v3/espacio/checkpoints",
         "/api/v3/plantillas",
@@ -2567,6 +2569,15 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         },
         tokenBearer,
       );
+      return true;
+    }
+
+    if (pathname === "/api/v3/tienda/explorar") {
+      if (!exigirGet()) return true;
+      const intencion = parsedUrl.searchParams.get("intencion");
+      const q = parsedUrl.searchParams.get("q");
+      const resExplorar = explorarCatalogoUniversalDestilado({ intencion, q });
+      responderApiJson(res, 200, resExplorar, tokenBearer);
       return true;
     }
 

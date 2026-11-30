@@ -25,7 +25,6 @@ import {
   ShieldCheck,
   Sparkles,
   Swords,
-  Terminal,
   Trophy,
   X,
 } from "lucide-react";
@@ -54,8 +53,10 @@ import {
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
-import { MatrizPensamientoLed } from "../componentes/MatrizPensamientoLed";
-import { PortadaVivaChat } from "../componentes/PortadaVivaChat";
+import {
+  PortadaVivaChat,
+  SUGERENCIAS_PORTADA_DESTILADAS,
+} from "../componentes/PortadaVivaChat";
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -836,61 +837,19 @@ export function VistaEstudioChat({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
+        {/* Solo 3 controles principales visibles por defecto: + · Superación · A varias IAs · (y Superar al escribir) */}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid="chat-adjuntar-boton"
             onClick={() => fileInputRef.current?.click()}
             aria-label="Adjuntar archivo para analizar"
-            title="Adjuntar archivo (.txt, .md, .csv, .tsv, .json, .ts, .js, .py, .sql, .html, .pdf)"
-            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors"
+            title="Adjuntar archivo"
+            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors hover:opacity-85"
             style={{ color: pal.tintaSecundaria }}
           >
             <Plus className="size-4" strokeWidth={1.75} />
           </button>
-
-          <button
-            type="button"
-            onClick={onRotarLey}
-            data-testid="boton-ley-vuelo"
-            title="Cambiar nivel de autonomía (Ley de Vuelo)"
-            className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition-colors"
-            style={{ color: pal.tintaSecundaria }}
-          >
-            <span className="inline-flex items-end gap-[2.5px]" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <span
-                  key={i}
-                  className="w-[3px] rounded-full"
-                  style={{
-                    height: i === 0 ? 7 : i === 1 ? 10 : 13,
-                    backgroundColor: i < infoLey.activas ? pal.ledActivo : pal.ledInactivo,
-                  }}
-                />
-              ))}
-            </span>
-            <span>{infoLey.etiqueta}</span>
-          </button>
-
-          {!esSimple && (
-            <button
-              type="button"
-              data-testid="selector-motor-ejecucion"
-              onClick={onToggleMotorReal}
-              title="Alternar entre motores IA reales locales (CLI) y ejecución local determinista"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium transition-colors"
-              style={{
-                backgroundColor: usarMotorReal ? pal.acentoSuave : "transparent",
-                color: usarMotorReal ? pal.acentoTexto : pal.tintaSuave,
-              }}
-            >
-              <span
-                className="size-1.5 rounded-full"
-                style={{ backgroundColor: usarMotorReal ? pal.exito : pal.tintaSuave }}
-              />
-              <span>{usarMotorReal ? "Motores reales" : "Local"}</span>
-            </button>
-          )}
 
           <button
             type="button"
@@ -899,7 +858,7 @@ export function VistaEstudioChat({
             data-testid="toggle-superacion-viva"
             onClick={() => setModoSuperacion((v) => !v)}
             title="Activar ciclo de 4 fases: Memoria, varias IAs en paralelo y juez ajeno"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
             style={{
               backgroundColor: modoSuperacion ? pal.acentoSuave : "transparent",
               color: modoSuperacion ? pal.acentoTexto : pal.tintaSecundaria,
@@ -909,47 +868,153 @@ export function VistaEstudioChat({
             <span>Superación · A varias IAs</span>
           </button>
 
-          <button
-            type="button"
-            data-testid="btn-ejecutar-superacion"
-            disabled={superando}
-            onClick={() => void ejecutarSuperacionDesdeEstudio()}
-            title="Ejecutar ciclo de superación ahora con varias IAs y juez ajeno"
-            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
-            style={{
-              borderColor: pal.lineaFuerte,
-              color: pal.tinta,
-            }}
-          >
-            <Sparkles className="size-3.5" strokeWidth={1.75} style={{ color: pal.acentoTexto }} />
-            <span>{superando ? "Superando..." : "Superar con varias IAs y juez ajeno"}</span>
-          </button>
+          {(puedeEnviar || modoSuperacion || conversacionActiva) && (
+            <button
+              type="button"
+              data-testid="btn-ejecutar-superacion"
+              disabled={superando}
+              onClick={() => void ejecutarSuperacionDesdeEstudio()}
+              title="Ejecutar ciclo de superación ahora con varias IAs y juez ajeno"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-opacity hover:opacity-85 disabled:opacity-50"
+              style={{
+                backgroundColor: pal.fondoHover,
+                color: pal.tinta,
+              }}
+            >
+              <Sparkles className="size-3.5" strokeWidth={1.75} style={{ color: pal.acentoTexto }} />
+              <span>{superando ? "Superando..." : "Superar con varias IAs y juez ajeno"}</span>
+            </button>
+          )}
         </div>
 
         <div className="relative flex items-center gap-1.5">
-          <SelectorModeloNyx
-            modelos={modelos}
-            modeloId={modeloActual.id}
-            esfuerzo={esfuerzoNyx}
-            velocidad={velocidadNyx}
-            paleta={pal}
-            onCambiarModelo={onSeleccionarModelo}
-            onCambiarEsfuerzo={setEsfuerzoNyx}
-            onCambiarVelocidad={setVelocidadNyx}
-          />
+          {/* Controles secundarios destilados dentro de Ajustar (siempre en el DOM para 0 regresiones) */}
+          <details data-testid="composer-ajustar" className="relative">
+            <summary
+              className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
+              style={{ color: pal.tintaSuave }}
+            >
+              <span>Ajustar</span>
+              <ChevronDown className="size-3.5" strokeWidth={1.75} />
+            </summary>
 
-          <button
-            type="button"
-            onClick={onToggleVoz}
-            aria-label={vozActiva ? "Detener entrada de voz" : "Dictar por voz"}
-            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors"
-            style={{
-              backgroundColor: vozActiva ? pal.acentoSuave : "transparent",
-              color: vozActiva ? pal.acentoTexto : pal.tintaSecundaria,
-            }}
-          >
-            {vozActiva ? <MicOff className="size-4" strokeWidth={1.75} /> : <Mic className="size-4" strokeWidth={1.75} />}
-          </button>
+            <div
+              className="absolute right-0 bottom-full z-30 mb-2 flex w-[300px] max-w-[calc(100vw-2.5rem)] flex-col gap-2.5 rounded-2xl border p-3.5 text-left"
+              style={{
+                backgroundColor: pal.fondoMenu,
+                borderColor: pal.lineaFuerte,
+                boxShadow: pal.sombraComposer,
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SelectorModeloNyx
+                  modelos={modelos}
+                  modeloId={modeloActual.id}
+                  esfuerzo={esfuerzoNyx}
+                  velocidad={velocidadNyx}
+                  paleta={pal}
+                  onCambiarModelo={onSeleccionarModelo}
+                  onCambiarEsfuerzo={setEsfuerzoNyx}
+                  onCambiarVelocidad={setVelocidadNyx}
+                />
+
+                <button
+                  type="button"
+                  onClick={onToggleVoz}
+                  aria-label={vozActiva ? "Detener entrada de voz" : "Dictar por voz"}
+                  className="inline-flex size-8 items-center justify-center rounded-lg transition-colors"
+                  style={{
+                    backgroundColor: vozActiva ? pal.acentoSuave : "transparent",
+                    color: vozActiva ? pal.acentoTexto : pal.tintaSecundaria,
+                  }}
+                >
+                  {vozActiva ? <MicOff className="size-4" strokeWidth={1.75} /> : <Mic className="size-4" strokeWidth={1.75} />}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5" style={{ borderColor: pal.linea }}>
+                <button
+                  type="button"
+                  onClick={onRotarLey}
+                  data-testid="boton-ley-vuelo"
+                  title="Cambiar nivel de autonomía (Ley de Vuelo)"
+                  className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-[12px] font-medium"
+                  style={{ color: pal.tintaSecundaria }}
+                >
+                  <span className="inline-flex items-end gap-[2.5px]" aria-hidden="true">
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className="w-[3px] rounded-full"
+                        style={{
+                          height: i === 0 ? 7 : i === 1 ? 10 : 13,
+                          backgroundColor: i < infoLey.activas ? pal.ledActivo : pal.ledInactivo,
+                        }}
+                      />
+                    ))}
+                  </span>
+                  <span>{infoLey.etiqueta}</span>
+                </button>
+
+                {!esSimple && (
+                  <button
+                    type="button"
+                    data-testid="selector-motor-ejecucion"
+                    onClick={onToggleMotorReal}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium"
+                    style={{
+                      backgroundColor: usarMotorReal ? pal.acentoSuave : "transparent",
+                      color: usarMotorReal ? pal.acentoTexto : pal.tintaSuave,
+                    }}
+                  >
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: usarMotorReal ? pal.exito : pal.tintaSuave }}
+                    />
+                    <span>{usarMotorReal ? "Motores reales" : "Local"}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5 text-[12px]" style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}>
+                <button
+                  type="button"
+                  data-testid="abrir-lienzo-portada"
+                  onClick={() => onCambiarPanelDerecho("lienzo")}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition-colors hover:opacity-85"
+                  style={{ color: pal.tinta }}
+                >
+                  <Code2 className="size-3.5" strokeWidth={1.65} />
+                  <span>Lienzo Vivo</span>
+                </button>
+                {!esSimple && (
+                  <button
+                    type="button"
+                    data-testid="abrir-arena-portada"
+                    onClick={() => onCambiarPanelDerecho("arena")}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition-colors hover:opacity-85"
+                    style={{ color: pal.tinta }}
+                  >
+                    <Swords className="size-3.5" strokeWidth={1.65} />
+                    <span>Arena Multi-Casa</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onAbrirPaleta}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[11.5px]"
+                  style={{ color: pal.tintaSuave }}
+                >
+                  <CommandIcon className="size-3" strokeWidth={1.75} />
+                  <span>K</span>
+                </button>
+                <span className="ml-auto inline-flex items-center gap-1 text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                  <Folder className="size-3" strokeWidth={1.65} />
+                  <span>{proyectoActivo}</span>
+                </span>
+              </div>
+            </div>
+          </details>
 
           <button
             type="button"
@@ -969,87 +1034,55 @@ export function VistaEstudioChat({
     </div>
   );
 
-  // Portada viva sin estado vacío muerto: selector por intención + composer cristalino
+  // Portada destilada: un solo protagonista escultórico en el centro con espacio negativo sereno
   if (!mostrarSplit) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-start overflow-y-auto px-5 pt-5 pb-10 sm:justify-center sm:pt-6">
-        <div className="flex w-full max-w-[740px] flex-col items-center gap-6">
-          <div className="flex items-center gap-3">
-            <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={42} />
-            <MatrizPensamientoLed
-              ritmo={estadoOrbe === "trabajando" ? "pensando" : "listo"}
-              activo={estadoOrbe === "trabajando"}
-              color={pal.acento}
-              etiquetaPersonalizada={estadoOrbe === "trabajando" ? "Razonando" : `Esme · ${nombreAdn}`}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-10">
+        <div className="flex w-full max-w-[660px] flex-col items-center gap-7">
+          <div className="flex flex-col items-center gap-3.5">
+            <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={34} />
+            <PortadaVivaChat
+              paleta={pal}
+              nombreAdn={nombreAdn}
+              modoSuperacion={modoSuperacion}
+              onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
+              onElegirPrompt={(p) => {
+                onBorradorChange(p);
+                textareaRef.current?.focus();
+              }}
+              onAbrirEstudioAdn={() => onAbrirEstudioAdn?.()}
             />
           </div>
-
-          <PortadaVivaChat
-            paleta={pal}
-            nombreAdn={nombreAdn}
-            modoSuperacion={modoSuperacion}
-            onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
-            onElegirPrompt={(p) => {
-              onBorradorChange(p);
-              textareaRef.current?.focus();
-            }}
-            onAbrirEstudioAdn={() => onAbrirEstudioAdn?.()}
-          />
 
           {bloqueSuperacionEditorial}
 
           <div className="w-full">{composer}</div>
 
-          <div
-            className="flex flex-wrap items-center justify-center gap-2 text-[12.5px]"
-            style={{ color: pal.tintaSecundaria }}
-          >
-            <span
-              className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
-              style={{ backgroundColor: pal.fondoPildoraPortada }}
+          {/* Solo 3 sugerencias limpias sin bordes ni tarjetas; desaparecen al escribir 1 letra */}
+          {borrador.length === 0 && !superacionActiva && (
+            <div
+              data-testid="portada-sugerencias"
+              className="w-full divide-y"
+              style={{ borderColor: pal.linea }}
             >
-              <Terminal className="size-3.5" strokeWidth={1.65} />
-              <span>Local</span>
-            </span>
-            <span
-              className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1"
-              style={{ backgroundColor: pal.fondoPildoraPortada }}
-            >
-              <Folder className="size-3.5" strokeWidth={1.65} />
-              <span>{proyectoActivo}</span>
-            </span>
-            <button
-              type="button"
-              data-testid="abrir-lienzo-portada"
-              onClick={() => onCambiarPanelDerecho("lienzo")}
-              className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
-              style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
-            >
-              <Code2 className="size-3.5" strokeWidth={1.65} />
-              <span>Lienzo Vivo</span>
-            </button>
-            {!esSimple && (
-              <button
-                type="button"
-                data-testid="abrir-arena-portada"
-                onClick={() => onCambiarPanelDerecho("arena")}
-                className="esme-cristal inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors"
-                style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tinta }}
-              >
-                <Swords className="size-3.5" strokeWidth={1.65} />
-                <span>Arena Multi-Casa</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onAbrirPaleta}
-              className="esme-cristal inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[11.5px] transition-colors"
-              style={{ backgroundColor: pal.fondoPildoraPortada, color: pal.tintaSecundaria }}
-            >
-              <CommandIcon className="size-3" strokeWidth={1.75} />
-              <span>K</span>
-            </button>
-          </div>
+              {SUGERENCIAS_PORTADA_DESTILADAS.map((sug) => (
+                <button
+                  key={sug.id}
+                  type="button"
+                  data-testid={`sugerencia-portada-${sug.id}`}
+                  onClick={() => {
+                    onBorradorChange(sug.prompt);
+                    textareaRef.current?.focus();
+                  }}
+                  className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-[13px] transition-opacity hover:opacity-100"
+                  style={{ borderColor: pal.linea, color: pal.tintaSuave }}
+                >
+                  <span className="truncate">{sug.texto}</span>
+                  <ArrowRight className="size-3.5 shrink-0 opacity-60" strokeWidth={1.65} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );

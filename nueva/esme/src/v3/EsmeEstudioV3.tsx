@@ -1432,19 +1432,25 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
             return (
               <>
-                <div data-testid="rail-grupo-principal" className="space-y-0.5">
+                <div data-testid="rail-grupo-principal" className="space-y-1">
                   {bloqueHumano.map(renderBotonRail)}
                 </div>
-                <div
+                <details
                   data-testid="rail-grupo-ingenieria"
-                  className="mt-3 space-y-0.5 border-t pt-3"
+                  className="mt-4 border-t pt-3"
                   style={{ borderColor: pal.linea }}
                 >
-                  <p className="px-2.5 pb-1 text-[11.5px] font-medium" style={{ color: pal.tintaSuave }}>
-                    Control e Ingeniería
-                  </p>
-                  {bloqueIngenieria.map(renderBotonRail)}
-                </div>
+                  <summary
+                    className="flex cursor-pointer list-none items-center justify-between px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
+                    style={{ color: pal.tintaSuave }}
+                  >
+                    <span>Control e Ingeniería</span>
+                    <span className="font-mono text-[10.5px] opacity-60">{bloqueIngenieria.length}</span>
+                  </summary>
+                  <div className="mt-1 space-y-0.5">
+                    {bloqueIngenieria.map(renderBotonRail)}
+                  </div>
+                </details>
               </>
             );
           })()}
@@ -1454,7 +1460,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               type="button"
               data-testid="rail-necesita"
               onClick={() => irASuperficie("rutinas")}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium transition-colors"
+              className="mt-2 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium transition-colors"
               style={{
                 backgroundColor: superficie === "rutinas" ? pal.acentoSuave : "transparent",
                 color: pal.acentoTexto,
@@ -1469,11 +1475,19 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           )}
         </nav>
 
-        <div className="mt-5">
-          <p className="mb-1.5 px-2.5 text-[12px] font-medium" style={{ color: pal.tintaSuave }}>
-            Sesiones
-          </p>
-          <div className="space-y-0.5">
+        <details
+          data-testid="rail-grupo-sesiones"
+          className="mt-4 border-t pt-3"
+          style={{ borderColor: pal.linea }}
+        >
+          <summary
+            className="flex cursor-pointer list-none items-center justify-between px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
+            style={{ color: pal.tintaSuave }}
+          >
+            <span>Sesiones</span>
+            <span className="font-mono text-[10.5px] opacity-60">{SESIONES_INICIALES.length}</span>
+          </summary>
+          <div className="mt-1 space-y-0.5">
             {SESIONES_INICIALES.map((s) => {
               const activa = superficie === "estudio" && sesionActivaId === s.id && conversacionActiva;
               return (
@@ -1499,13 +1513,21 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               );
             })}
           </div>
-        </div>
+        </details>
 
-        <div className="mt-5">
-          <p className="mb-1.5 px-2.5 text-[12px] font-medium" style={{ color: pal.tintaSuave }}>
-            Proyectos
-          </p>
-          <div className="space-y-0.5">
+        <details
+          data-testid="rail-grupo-proyectos"
+          className="mt-2 border-t pt-2.5"
+          style={{ borderColor: pal.linea }}
+        >
+          <summary
+            className="flex cursor-pointer list-none items-center justify-between px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
+            style={{ color: pal.tintaSuave }}
+          >
+            <span>Proyectos</span>
+            <span className="truncate font-mono text-[10.5px] opacity-60">{proyectoActivo}</span>
+          </summary>
+          <div className="mt-1 space-y-0.5">
             {PROYECTOS_INICIALES.map((p) => {
               const activo = proyectoActivo === p;
               return (
@@ -1525,103 +1547,109 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               );
             })}
           </div>
-        </div>
+        </details>
       </div>
 
-      {/* Pie silencioso del rail: Modo Simple/Cabina + 3 Mundos Mutables + Ley de Vuelo + Estado de conexión */}
+      {/* Pie ultra-sereno del rail: una línea limpia (ADN + Ley + estado) y apariencia plegable */}
       <div className="shrink-0 space-y-2 border-t px-3 py-2.5" style={{ borderColor: pal.linea }}>
-        <div
-          role="group"
-          aria-label="Modo de interfaz"
-          className="flex items-center rounded-lg p-0.5 text-[11.5px] font-medium"
-          style={{ backgroundColor: pal.fondoHover }}
-        >
-          {(
-            [
-              ["simple", "Simple", "Modo Simple de Empresa (4 vistas · Ctrl+Shift+E)"],
-              ["cabina", "Cabina", "Cabina Completa (9 vistas técnicas · Ctrl+Shift+E)"],
-            ] as const
-          ).map(([id, label, titulo]) => {
-            const act = modoInterfaz === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                data-testid={`modo-interfaz-${id}`}
-                aria-pressed={act}
-                title={titulo}
-                onClick={() => cambiarModoInterfaz(id)}
-                className="flex-1 rounded-md px-1.5 py-1 text-center whitespace-nowrap transition-colors"
-                style={{
-                  backgroundColor: act ? pal.fondoActivo : "transparent",
-                  color: act ? pal.tinta : pal.tintaSuave,
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <details data-testid="rail-apariencia">
+          <summary
+            className="flex cursor-pointer list-none items-center justify-between px-1 py-0.5 text-[11.5px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
+            style={{ color: pal.tintaSuave }}
+          >
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <Palette className="size-3 shrink-0" style={{ color: pal.acento }} />
+              <span className="truncate">{adnActual.nombre} · {modoInterfaz === "simple" ? "Simple" : "Cabina"}</span>
+            </span>
+            <Sparkles className="size-3 shrink-0 opacity-60" />
+          </summary>
 
-        <button
-          type="button"
-          data-testid="abrir-estudio-adn"
-          onClick={() => setModalAdnAbierto(true)}
-          className="flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[12px] font-medium transition-colors"
-          style={{
-            borderColor: pal.lineaFuerte,
-            backgroundColor: pal.acentoSuave,
-            color: pal.tinta,
-          }}
-        >
-          <span className="inline-flex items-center gap-1.5 truncate">
-            <Palette className="size-3.5 shrink-0" style={{ color: pal.acento }} />
-            <span className="truncate">ADN · {adnActual.nombre}</span>
-          </span>
-          <Sparkles className="size-3.5 shrink-0" style={{ color: pal.acento }} />
-        </button>
+          <div className="mt-2 space-y-2 pb-1">
+            <div
+              role="group"
+              aria-label="Modo de interfaz"
+              className="flex items-center rounded-lg p-0.5 text-[11.5px] font-medium"
+              style={{ backgroundColor: pal.fondoHover }}
+            >
+              {(
+                [
+                  ["simple", "Simple", "Modo Simple de Empresa (4 vistas · Ctrl+Shift+E)"],
+                  ["cabina", "Cabina", "Cabina Completa (9 vistas técnicas · Ctrl+Shift+E)"],
+                ] as const
+              ).map(([id, label, titulo]) => {
+                const act = modoInterfaz === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`modo-interfaz-${id}`}
+                    aria-pressed={act}
+                    title={titulo}
+                    onClick={() => cambiarModoInterfaz(id)}
+                    className="flex-1 rounded-md px-1.5 py-1 text-center whitespace-nowrap transition-colors"
+                    style={{
+                      backgroundColor: act ? pal.fondoActivo : "transparent",
+                      color: act ? pal.tinta : pal.tintaSuave,
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
 
-        <div
-          role="group"
-          aria-label="Mundo visual"
-          className="grid grid-cols-5 items-center gap-0.5 rounded-lg p-0.5 text-[10.5px] font-medium"
-          style={{ backgroundColor: pal.fondoHover }}
-        >
-          {(
-            [
-              ["nyx", "Nyx"],
-              ["jade", "Jade"],
-              ["prisma", "Prisma"],
-              ["marfil", "Marfil"],
-              ["atardecer", "Atar."],
-            ] as const
-          ).map(([id, label]) => {
-            const act = mundo === id || (id === "prisma" && mundo === "instrumento") || (id === "marfil" && mundo === "papel");
-            return (
-              <button
-                key={id}
-                type="button"
-                data-testid={`mundo-${id}`}
-                aria-pressed={act}
-                onClick={() => cambiarMundo(id)}
-                className="rounded-md px-0.5 py-1 text-center whitespace-nowrap transition-colors"
-                style={{
-                  backgroundColor: act ? pal.fondoActivo : "transparent",
-                  color: act ? pal.tinta : pal.tintaSuave,
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+            <div
+              role="group"
+              aria-label="Mundo visual"
+              className="grid grid-cols-5 items-center gap-0.5 rounded-lg p-0.5 text-[10.5px] font-medium"
+              style={{ backgroundColor: pal.fondoHover }}
+            >
+              {(
+                [
+                  ["nyx", "Nyx"],
+                  ["jade", "Jade"],
+                  ["prisma", "Prisma"],
+                  ["marfil", "Marfil"],
+                  ["atardecer", "Atar."],
+                ] as const
+              ).map(([id, label]) => {
+                const act = mundo === id || (id === "prisma" && mundo === "instrumento") || (id === "marfil" && mundo === "papel");
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`mundo-${id}`}
+                    aria-pressed={act}
+                    onClick={() => cambiarMundo(id)}
+                    className="rounded-md px-0.5 py-1 text-center whitespace-nowrap transition-colors"
+                    style={{
+                      backgroundColor: act ? pal.fondoActivo : "transparent",
+                      color: act ? pal.tinta : pal.tintaSuave,
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </details>
 
-        <div className="flex items-center justify-between px-1 text-[11.5px]">
+        <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
+          <button
+            type="button"
+            data-testid="abrir-estudio-adn"
+            onClick={() => setModalAdnAbierto(true)}
+            className="truncate font-medium transition-opacity hover:opacity-85"
+            style={{ color: pal.tintaSecundaria }}
+          >
+            ADN
+          </button>
           <button
             type="button"
             data-testid="pie-ley-estado"
             onClick={rotarLeyVuelo}
-            className="flex items-center gap-1.5 transition-opacity hover:opacity-85"
+            className="flex items-center gap-1 transition-opacity hover:opacity-85"
             style={{ color: estadoMhs.estopActivo ? pal.alerta : pal.tintaSuave }}
           >
             <span
@@ -1638,7 +1666,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </button>
           <span
             data-testid="estado-conexion-v3"
-            className="truncate text-[11px]"
+            className="truncate"
             style={{ color: modoConexion === "vivo" ? pal.exito : pal.tintaSuave }}
           >
             {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}

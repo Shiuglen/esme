@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   crearClienteVivo,
   TIENDA_DEMO_INICIAL,
   type ArticuloTiendaVivoV3,
+  type ClienteVivoV3,
 } from "../cliente-vivo";
 import {
   calcularContrasteWcag,
@@ -23,6 +24,7 @@ import {
 } from "../vistas/VistaTienda";
 
 function montarTienda(opciones: {
+  cliente?: ClienteVivoV3;
   registroOficial?: RegistroOficialTiendaV3 | null;
   plantillas?: readonly PlantillaEstructuralV3[];
   plantillaActivaId?: string;
@@ -37,7 +39,7 @@ function montarTienda(opciones: {
   onModoSeguroPlantillas?: () => void;
 } = {}) {
   const pal = adnAPaletaEstudio(obtenerPresetAdn("nyx"));
-  const cliente = crearClienteVivo({ baseUrl: "http://127.0.0.1:1" });
+  const cliente = opciones.cliente ?? crearClienteVivo({ baseUrl: "http://127.0.0.1:1" });
   const onCambiarMundo = opciones.onCambiarMundo ?? vi.fn();
   const onActualizarArticulos = opciones.onActualizarArticulos ?? vi.fn();
   const onAplicarAdn = opciones.onAplicarAdn ?? vi.fn();
@@ -292,5 +294,127 @@ describe("Ronda 19 — La Tienda Editorial y Social (App Store × Deska × GitHu
 
     fireEvent.click(screen.getByTestId("tienda-tab-pedir"));
     expect(screen.queryByTestId("pedir-recurso-enlace-rec-xss")).not.toBeInTheDocument();
+  });
+
+  it("Ronda 21 — explorarCatalogoUniversal conecta Apps y Pedir en 3 bandas con API viva, fallback local y fail-closed", async () => {
+    // 1. Fallback local curado sin token filtra por intención y texto en 3 bandas
+    const clienteSinToken = crearClienteVivo({ tokenInicial: null });
+    const resLocal = await clienteSinToken.explorarCatalogoUniversal({ intencion: "documentos", q: "facturas" });
+    expect(resLocal.ok).toBe(true);
+    expect(resLocal.funcionan.length).toBeGreaterThanOrEqual(1);
+    expect(resLocal.funcionan[0]?.nombre).toMatch(/facturas/i);
+    expect(resLocal.propuestaFabricar.tiempoEstimadoSeg).toBe(25);
+
+    // 2. Fail-closed ante 403 en modo vivo
+    const fetch403 = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: "Solo miembros y administradores" }),
+    });
+    const cliente403 = crearClienteVivo({
+      tokenInicial: "tok-r21",
+      fetchImpl: fetch403 as unknown as typeof fetch,
+    });
+    const res403 = await cliente403.explorarCatalogoUniversal({ q: "facturas" });
+    expect(res403.ok).toBe(false);
+    expect(res403.error).toContain("miembros");
+
+    // 3. Integración en vivo dentro de VistaTienda (Apps + Pedir)
+    const explorarCatalogoUniversal = vi.fn().mockResolvedValue({
+      ok: true,
+      origenDatos: "catalogo-universal",
+      intencion: "automatizar",
+      consulta: "facturacion",
+      totalCuradas: 36,
+      funcionan: [
+        {
+          id: "uni-api-conciliacion",
+          nombre: "Conciliador bancario verificado",
+          resumen: "Cruza extractos con facturas emitidas y marca diferencias exactas.",
+          autor: "Catálogo Esme",
+          intencion: "automatizar",
+          origen: "Catálogo curado · MIT",
+          probada: true,
+          funciona: "16 de 16 extractos cuadrados",
+          pesaFichas: 64,
+          cuesta: "Sin costo extra",
+          tocaHumano: "Solo hojas elegidas en copia",
+          sirveEn: ["anthropic", "google"],
+          licencia: "MIT",
+        },
+      ],
+      sinProbar: [
+        {
+          id: "uni-api-borrador-erp",
+          nombre: "Conector de asientos contables",
+          resumen: "Exporta pólizas preliminares para revisión.",
+          autor: "Comunidad",
+          intencion: "automatizar",
+          origen: "Comunidad · sin probar",
+          probada: false,
+          funciona: "Sin medir aún",
+          pesaFichas: 72,
+          cuesta: "Sin costo extra",
+          tocaHumano: "Archivo temporal",
+          sirveEn: ["google"],
+          licencia: "MIT",
+          url: "https://github.com/ejemplo/asientos",
+        },
+      ],
+      catalogo: [
+        {
+          id: "uni-api-conciliacion",
+          nombre: "Conciliador bancario verificado",
+          resumen: "Cruza extractos con facturas emitidas y marca diferencias exactas.",
+          autor: "Catálogo Esme",
+          intencion: "automatizar",
+          origen: "Catálogo curado · MIT",
+          probada: true,
+          funciona: "16 de 16 extractos cuadrados",
+          pesaFichas: 64,
+          cuesta: "Sin costo extra",
+          tocaHumano: "Solo hojas elegidas en copia",
+          sirveEn: ["anthropic", "google"],
+          licencia: "MIT",
+        },
+      ],
+      propuestaFabricar: {
+        consulta: "facturacion",
+        tiempoEstimadoSeg: 22,
+        pesoEstimadoFichas: 120,
+        descripcion: "Esme puede construir «facturacion» a medida en copia limpia.",
+      },
+    });
+
+    const clienteMock = {
+      ...clienteSinToken,
+      explorarCatalogoUniversal,
+    } as ClienteVivoV3;
+
+    montarTienda({ cliente: clienteMock });
+
+    // Pestaña Apps consulta al seleccionar intención y permite abrir ficha de la pieza universal
+    fireEvent.click(screen.getByTestId("tienda-tab-apps"));
+    fireEvent.click(screen.getByTestId("apps-intencion-automatizar"));
+    await waitFor(() => {
+      expect(explorarCatalogoUniversal).toHaveBeenCalledWith({ intencion: "automatizar" });
+      expect(screen.getByTestId("fila-app-uni-api-conciliacion")).toHaveTextContent(
+        "Conciliador bancario verificado",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("abrir-ficha-uni-api-conciliacion"));
+    expect(screen.getByTestId("tienda-ficha-app")).toHaveTextContent("16 de 16 extractos cuadrados");
+
+    // Pestaña Pedir resuelve las 3 bandas sobre el catálogo universal curado
+    fireEvent.click(screen.getByTestId("tienda-tab-pedir"));
+    fireEvent.change(screen.getByTestId("tienda-pedir-input"), { target: { value: "facturacion" } });
+    await waitFor(() => {
+      expect(explorarCatalogoUniversal).toHaveBeenCalledWith({ q: "facturacion" });
+      expect(screen.getByTestId("pedir-banda-funciona")).toHaveTextContent("Conciliador bancario verificado");
+      expect(screen.getByTestId("pedir-banda-sin-probar")).toHaveTextContent("Conector de asientos contables");
+      expect(screen.getByTestId("pedir-banda-fabricar")).toHaveTextContent("~22 s");
+      expect(screen.getByTestId("pedir-banda-fabricar")).toHaveTextContent("~120 fichas");
+    });
   });
 });
