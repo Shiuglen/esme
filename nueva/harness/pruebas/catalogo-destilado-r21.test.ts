@@ -133,11 +133,11 @@ describe("Ronda 21 — Endpoint HTTP `GET /api/v3/tienda/explorar` (v3.21.0 + RB
     const puerto = (srv.address() as AddressInfo).port;
 
     try {
-      // 0. Versión 3.21.0
-      expect(VERSION_API_ESTUDIO_V3).toBe("3.21.0");
+      // 0. Versión >= 3.21.0
+      expect(VERSION_API_ESTUDIO_V3).toMatch(/^3\.(2[1-9]|[3-9]\d)\./);
       const rEstado = await peticionJson(puerto, "GET", "/api/v3/estado", { token: tokenAdmin });
       expect(rEstado.status).toBe(200);
-      expect(rEstado.json.version).toBe("3.21.0");
+      expect(rEstado.json.version).toBe(VERSION_API_ESTUDIO_V3);
 
       // 1. Sin auth -> 401
       expect((await peticionJson(puerto, "GET", "/api/v3/tienda/explorar")).status).toBe(401);

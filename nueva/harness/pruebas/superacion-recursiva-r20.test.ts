@@ -54,7 +54,7 @@ async function peticionJson(
 
 describe("Ronda 20 — Motor de Superación Recursiva Multi-Casa (4 fases reales)", () => {
   it("ejecuta las 4 fases reales adaptadas al mensaje, consulta Memoria, aplica juez ajeno !== autor y sella SHA-256", async () => {
-    expect(VERSION_MOTOR_SUPERACION_V3).toBe("3.20.0");
+    expect(VERSION_MOTOR_SUPERACION_V3).toMatch(/^3\.(2[0-9]|[3-9]\d)\./);
 
     const nodosMemoria: NodoMenteSuperacionMin[] = [
       {
@@ -237,11 +237,11 @@ describe("Ronda 20 — Endpoints HTTP `/api/v3/superar` y `/api/v3/superar/histo
     const puerto = (srv.address() as AddressInfo).port;
 
     try {
-      // 0. Versión 3.20.0
-      expect(VERSION_API_ESTUDIO_V3).toBe("3.20.0");
+      // 0. Versión >= 3.20.0
+      expect(VERSION_API_ESTUDIO_V3).toMatch(/^3\.(2[0-9]|[3-9]\d)\./);
       const rEst = await peticionJson(puerto, "GET", "/api/v3/estado", { token: tokenAdmin });
       expect(rEst.status).toBe(200);
-      expect(rEst.json.version).toBe("3.20.0");
+      expect(rEst.json.version).toBe(VERSION_API_ESTUDIO_V3);
 
       // 1. Sin auth -> 401
       expect((await peticionJson(puerto, "GET", "/api/v3/superar/historial")).status).toBe(401);

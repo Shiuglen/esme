@@ -277,4 +277,90 @@ describe("Ronda 18 — La Mesa Viva Operativa Real (Salud Espacio + Checkpoints 
       expect(screen.getByTestId("estado-checkpoint").textContent).toContain("SHA-256 corrupto");
     });
   });
+
+  it("Ronda 22 — muestra Autocrítica y Frontera Real con medidas en frío, brechas honestas atacables en 1 clic, Oráculo y artefacto A2UI seguro", async () => {
+    // 1. Verificar oraculoEjecucion + artefactoA2ui con CSP estricta y escape anti-XSS en cliente-vivo
+    const clienteLocal = crearClienteVivo({ tokenInicial: null });
+    const resSup = await clienteLocal.ejecutarSuperacion({
+      mensaje: "Valida tabla financiera <script>alert(1)</script> con 12 filas",
+    });
+    expect(resSup.ok).toBe(true);
+    expect(resSup.oraculoEjecucion?.ejecutado).toBe(true);
+    expect(resSup.oraculoEjecucion?.pruebasPasadas).toBe(3);
+    expect(resSup.artefactoA2ui?.html).toContain("default-src 'none'");
+    expect(resSup.artefactoA2ui?.html).not.toContain("<script>alert(1)</script>");
+    expect(resSup.artefactoA2ui?.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+
+    // 2. Verificar fail-closed de obtenerAutodiagnosticoFrontera ante 403
+    const fetch403 = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: "Solo miembros y administradores" }),
+    });
+    const cliente403 = crearClienteVivo({
+      tokenInicial: "tok-r22",
+      fetchImpl: fetch403 as unknown as typeof fetch,
+    });
+    const diag403 = await cliente403.obtenerAutodiagnosticoFrontera();
+    expect(diag403.ok).toBe(false);
+    expect(diag403.error).toContain("miembros");
+
+    // 3. Hidratación viva de panel-autodiagnostico-frontera en VistaMesaViva + botón Atacar en Superación
+    const obtenerAutodiagnosticoFrontera = vi.fn().mockResolvedValue({
+      ok: true,
+      origen: "vivo",
+      version: "3.22.0",
+      medidoEnIso: "2026-11-29T22:32:00.000Z",
+      medidas: {
+        memoriaRssMb: 88,
+        pesoInterfazKb: 630,
+        activosVerificados: 90,
+        casasActivas: 4,
+        oraculoActivo: true,
+      },
+      fortalezasMedidas: ["Oráculo determinista activo en caja aislada."],
+      autocriticaAbierta: [
+        {
+          id: "brecha-monolito-api",
+          titulo: "Particionar servidor monolítico en módulos",
+          realidadActual: "El servidor principal supera 6.000 líneas en un solo archivo.",
+          referenteFrontera: "Arquitectura modular por dominio",
+          siguienteAccion: "Extraer enrutadores por superficie manteniendo 100 % pruebas verdes.",
+          promptAtaque: "Propone un plan incremental seguro para dividir el servidor en módulos pequeños.",
+        },
+      ],
+    });
+    const clienteMock = {
+      ...clienteLocal,
+      obtenerAutodiagnosticoFrontera,
+    } as ClienteVivoV3;
+    const onIrAChatConPrompt = vi.fn();
+
+    render(
+      <VistaMesaViva
+        pal={PALETAS_ESTUDIO.marfil}
+        cliente={clienteMock}
+        nombreAdn="Marfil"
+        onAbrirEstudioAdn={vi.fn()}
+        onIrAChatConPrompt={onIrAChatConPrompt}
+        onAbrirEnjambre={vi.fn()}
+        onAbrirDocumentos={vi.fn()}
+      />,
+    );
+
+    const panel = screen.getByTestId("panel-autodiagnostico-frontera");
+    await waitFor(() => {
+      expect(obtenerAutodiagnosticoFrontera).toHaveBeenCalledTimes(1);
+      expect(within(panel).getByTestId("autocritica-medidas-frias")).toHaveTextContent("88 MB");
+      expect(within(panel).getByTestId("autocritica-medidas-frias")).toHaveTextContent("630 KB");
+      expect(within(panel).getByTestId("brecha-frontera-brecha-monolito-api")).toHaveTextContent(
+        "Particionar servidor monolítico",
+      );
+    });
+
+    fireEvent.click(within(panel).getByTestId("btn-atacar-brecha-brecha-monolito-api"));
+    expect(onIrAChatConPrompt).toHaveBeenCalledWith(
+      "Propone un plan incremental seguro para dividir el servidor en módulos pequeños.",
+    );
+  });
 });

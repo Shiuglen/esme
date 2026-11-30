@@ -76,6 +76,7 @@ import {
   ejecutarCicloSuperacion,
   type RespuestaSuperacionV3,
 } from "../organismo/motor-superacion-recursiva.js";
+import { diagnosticarFronteraYAutocritica } from "../organismo/autodiagnostico-frontera.js";
 import { redactarSecretosPortal } from "./portal-universal.js";
 import {
   crearPuenteCasasReales,
@@ -84,7 +85,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.21.0";
+export const VERSION_API_ESTUDIO_V3 = "3.22.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -2289,6 +2290,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/espacio/checkpoints",
         "/api/v3/plantillas",
         "/api/v3/superar/historial",
+        "/api/v3/organismo/autodiagnostico",
         "/api/v3/rutinas",
         "/api/v3/necesita",
         "/api/v3/avionica",
@@ -2631,6 +2633,15 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         },
         tokenBearer,
       );
+      return true;
+    }
+
+    if (pathname === "/api/v3/organismo/autodiagnostico") {
+      if (!exigirGet()) return true;
+      const informe = await diagnosticarFronteraYAutocritica({
+        detectarClis: () => puenteCasas.detectarClis(),
+      });
+      responderApiJson(res, 200, informe, tokenBearer);
       return true;
     }
 

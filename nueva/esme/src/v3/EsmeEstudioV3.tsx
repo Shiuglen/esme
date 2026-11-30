@@ -1005,6 +1005,25 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     setDrawerMovilAbierto(false);
   };
 
+  const abrirArtefactoSuperacionEnLienzo = (artA2ui: {
+    readonly id: string;
+    readonly titulo: string;
+    readonly html: string;
+    readonly veredictoDominio: string;
+  }) => {
+    setArtefactoActual({
+      id: artA2ui.id,
+      titulo: artA2ui.titulo,
+      tipo: "html",
+      html: artA2ui.html,
+      codigo: artA2ui.html,
+      dominio: "superacion-a2ui",
+      veredictoDominio: artA2ui.veredictoDominio,
+    });
+    setPanelDerecho("lienzo");
+    setSuperficie("estudio");
+  };
+
   const registrarDocumentoAnalizadoEnChat = (doc: DocumentoAnalizadoV3) => {
     setDocAdjuntoChat(doc);
     setDocumentos((prev) => [doc, ...prev.filter((d) => d.id !== doc.id)]);
@@ -2012,6 +2031,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 ultimaSuperacion={ultimaSuperacion}
                 onResultadoSuperacion={setUltimaSuperacion}
                 onAbrirMultipista={abrirEstudioMultipista}
+                onAbrirArtefactoEnLienzo={abrirArtefactoSuperacionEnLienzo}
               />
             )}
 

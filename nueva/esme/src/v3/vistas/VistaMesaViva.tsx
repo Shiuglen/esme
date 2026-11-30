@@ -20,7 +20,10 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ClienteVivoV3 } from "../cliente-vivo";
+import type {
+  ClienteVivoV3,
+  RespuestaAutodiagnosticoFronteraV3,
+} from "../cliente-vivo";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 
 export interface PropsVistaMesaViva {
@@ -543,6 +546,11 @@ export function VistaMesaViva({
     readonly texto: string;
   } | null>(null);
 
+  // Bloque R22: Autocrítica y Frontera Real (`GET /api/v3/organismo/autodiagnostico`)
+  const [autodiagnostico, setAutodiagnostico] = useState<RespuestaAutodiagnosticoFronteraV3 | null>(null);
+  const [cargandoAutodiagnostico, setCargandoAutodiagnostico] = useState(false);
+  const [errorAutodiagnostico, setErrorAutodiagnostico] = useState<string | null>(null);
+
   const sugerencias = useMemo(() => {
     const q = consulta.trim().toLowerCase();
     if (!q) return ACCIONES_SYSTEM_ONE.slice(0, 3);
@@ -576,6 +584,24 @@ export function VistaMesaViva({
     }
   }, [cliente, clienteR18.obtenerSaludEspacio]);
 
+  const refrescarAutodiagnostico = useCallback(async (): Promise<void> => {
+    if (typeof cliente.obtenerAutodiagnosticoFrontera !== "function") return;
+    setCargandoAutodiagnostico(true);
+    setErrorAutodiagnostico(null);
+    try {
+      const res = await cliente.obtenerAutodiagnosticoFrontera();
+      if (!res.ok) {
+        setErrorAutodiagnostico(res.error ?? "No se pudo consultar la autocrítica de frontera.");
+        return;
+      }
+      setAutodiagnostico(res);
+    } catch {
+      setErrorAutodiagnostico("Error de conexión al medir el autodiagnóstico.");
+    } finally {
+      setCargandoAutodiagnostico(false);
+    }
+  }, [cliente]);
+
   // Hidratación inicial real al abrir la Mesa Viva
   useEffect(() => {
     let activo = true;
@@ -598,17 +624,32 @@ export function VistaMesaViva({
         try {
           const res = await clienteR18.listarCheckpoints.call(cliente);
           if (esObjeto(res) && res.sinToken === true) {
-            return;
-          }
-          const listaRaw = esObjeto(res) ? (res.checkpoints ?? res.items) : undefined;
-          if (activo && Array.isArray(listaRaw)) {
-            const normalizados = listaRaw
-              .map((item) => normalizarCheckpoint(item))
-              .filter((x): x is SnapshotCheckpointOperativo => x !== null);
-            setCheckpoints(normalizados);
+            // Conserva los checkpoints locales hasta que haya sesión autenticada
+          } else {
+            const listaRaw = esObjeto(res) ? (res.checkpoints ?? res.items) : undefined;
+            if (activo && Array.isArray(listaRaw)) {
+              const normalizados = listaRaw
+                .map((item) => normalizarCheckpoint(item))
+                .filter((x): x is SnapshotCheckpointOperativo => x !== null);
+              setCheckpoints(normalizados);
+            }
           }
         } catch {
           // Conserva lista previa si el endpoint de checkpoints aún no responde
+        }
+      }
+      if (typeof cliente.obtenerAutodiagnosticoFrontera === "function") {
+        try {
+          const res = await cliente.obtenerAutodiagnosticoFrontera();
+          if (!activo) return;
+          if (!res.ok) {
+            setErrorAutodiagnostico(res.error ?? "Autodiagnóstico no disponible.");
+          } else {
+            setAutodiagnostico(res);
+            setErrorAutodiagnostico(null);
+          }
+        } catch {
+          if (activo) setErrorAutodiagnostico("No se pudo conectar con el autodiagnóstico de frontera.");
         }
       }
     };
@@ -1517,6 +1558,149 @@ export function VistaMesaViva({
             </div>
           </article>
         </div>
+
+        {/* BLOQUE R22: Autocrítica y Frontera Real (destilado: filetes 1px, 0 cajas anidadas, 0 complacencia) */}
+        <section
+          data-testid="panel-autodiagnostico-frontera"
+          aria-label="Autocrítica y Frontera Real"
+          className="space-y-5 border-t pt-7"
+          style={{ borderColor: pal.lineaFuerte }}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div>
+              <h2 className="esme-titular text-[20px] font-semibold" style={{ color: pal.tinta }}>
+                Autocrítica y Frontera Real
+              </h2>
+              <p className="mt-0.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+                Medidas en frío de esta computadora y brechas abiertas que Esme reconoce sobre sí misma frente a la frontera actual.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              data-testid="btn-refrescar-autocritica"
+              disabled={cargandoAutodiagnostico}
+              onClick={() => void refrescarAutodiagnostico()}
+              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium transition-opacity hover:opacity-80"
+              style={{ color: pal.acento }}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${cargandoAutodiagnostico ? "animate-spin" : ""}`} />
+              <span>{cargandoAutodiagnostico ? "Midiendo…" : "Medir de nuevo"}</span>
+            </button>
+          </div>
+
+          {errorAutodiagnostico && (
+            <div
+              data-testid="error-autodiagnostico-frontera"
+              role="alert"
+              className="inline-flex items-center gap-1.5 border-l-2 py-1 pl-3 text-[12px]"
+              style={{ borderColor: pal.alerta, color: pal.alerta }}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errorAutodiagnostico}</span>
+            </div>
+          )}
+
+          {/* 4 medidas frías separadas por filetes */}
+          <div
+            data-testid="autocritica-medidas-frias"
+            className="grid grid-cols-2 gap-4 border-y py-4 sm:grid-cols-4 sm:gap-0 sm:divide-x"
+            style={{ borderColor: pal.linea }}
+          >
+            <div className="sm:pr-5">
+              <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>Memoria en uso</div>
+              <div className="esme-titular esme-tabular mt-1 text-[22px]" style={{ color: pal.tinta }}>
+                {autodiagnostico?.medidas.memoriaRssMb ?? salud.sistema.ramUsadaMb} MB
+              </div>
+            </div>
+            <div className="sm:px-5" style={{ borderColor: pal.linea }}>
+              <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>Peso de interfaz</div>
+              <div className="esme-titular esme-tabular mt-1 text-[22px]" style={{ color: pal.tinta }}>
+                {autodiagnostico?.medidas.pesoInterfazKb ?? 645} KB
+              </div>
+            </div>
+            <div className="sm:px-5" style={{ borderColor: pal.linea }}>
+              <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>Casas activas</div>
+              <div className="esme-titular esme-tabular mt-1 text-[22px]" style={{ color: pal.exito }}>
+                {autodiagnostico?.medidas.casasActivas ?? clisInstaladosCount} proveedores
+              </div>
+            </div>
+            <div className="sm:pl-5" style={{ borderColor: pal.linea }}>
+              <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>Comprobación ejecutable</div>
+              <div
+                className="esme-titular mt-1 text-[22px]"
+                style={{ color: (autodiagnostico?.medidas.oraculoActivo ?? true) ? pal.exito : pal.aviso }}
+              >
+                {(autodiagnostico?.medidas.oraculoActivo ?? true) ? "Activa" : "Pendiente"}
+              </div>
+            </div>
+          </div>
+
+          {/* Brechas honestas abiertas + fortalezas comprobadas */}
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="space-y-2 lg:col-span-8">
+              <h3 className="text-[14px] font-semibold" style={{ color: pal.tinta }}>
+                Brechas abiertas que aún debemos cerrar ({autodiagnostico?.autocriticaAbierta.length ?? 0})
+              </h3>
+              <div className="divide-y border-t" style={{ borderColor: pal.linea }}>
+                {(autodiagnostico?.autocriticaAbierta ?? []).map((brecha) => (
+                  <div
+                    key={brecha.id}
+                    data-testid={`brecha-frontera-${brecha.id}`}
+                    className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-start sm:justify-between"
+                    style={{ borderColor: pal.linea }}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-[14px] font-semibold" style={{ color: pal.tinta }}>
+                        {brecha.titulo}
+                      </div>
+                      <p className="max-w-[64ch] text-[12.5px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                        {brecha.realidadActual}
+                      </p>
+                      <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                        Referente: <strong style={{ color: pal.tintaSecundaria }}>{brecha.referenteFrontera}</strong> · Siguiente paso: {brecha.siguienteAccion}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`btn-atacar-brecha-${brecha.id}`}
+                      onClick={() => onIrAChatConPrompt(brecha.promptAtaque)}
+                      className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium transition-opacity hover:opacity-80"
+                      style={{ color: pal.acento }}
+                    >
+                      <span>Atacar en Superación</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t pt-5 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0" style={{ borderColor: pal.linea }}>
+              <h3 className="text-[14px] font-semibold" style={{ color: pal.tinta }}>
+                Lo comprobado hoy
+              </h3>
+              <ul className="space-y-2 text-[12.5px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                {(autodiagnostico?.fortalezasMedidas ?? []).map((fort) => (
+                  <li key={fort} className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: pal.exito }} />
+                    <span>{fort}</span>
+                  </li>
+                ))}
+              </ul>
+              <details className="border-t pt-3 text-[12px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+                <summary className="cursor-pointer font-medium" style={{ color: pal.tintaSecundaria }}>
+                  Detalles técnicos
+                </summary>
+                <div className="mt-2 space-y-1 font-mono text-[11px]">
+                  <div>Versión organismo: {autodiagnostico?.version ?? salud.version}</div>
+                  <div>Origen medición: {autodiagnostico?.origen ?? "local"}</div>
+                  <div>Activos Ed25519 verificados: {autodiagnostico?.medidas.activosVerificados ?? salud.totalActivosTienda}</div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );

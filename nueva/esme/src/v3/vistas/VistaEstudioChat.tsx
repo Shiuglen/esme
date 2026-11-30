@@ -99,6 +99,26 @@ export interface OpcionModeloV3 {
   readonly wilsonPct: number;
 }
 
+export interface OraculoEjecucionSuperacionV3 {
+  readonly ejecutado: boolean;
+  readonly modo: "sandbox-aislado" | "invariantes-estructurales" | string;
+  readonly pruebasCorridas: number;
+  readonly pruebasPasadas: number;
+  readonly resumen: string;
+}
+
+export interface ArtefactoA2uiSuperacionV3 {
+  readonly id: string;
+  readonly titulo: string;
+  readonly html: string;
+  readonly veredictoDominio: string;
+}
+
+export type RespuestaSuperacionExtendidaV3 = RespuestaSuperacionV3 & {
+  readonly oraculoEjecucion?: OraculoEjecucionSuperacionV3;
+  readonly artefactoA2ui?: ArtefactoA2uiSuperacionV3;
+};
+
 export interface PropsVistaEstudioChat {
   readonly mundo: MundoVisual;
   readonly pal: PaletaMundoEstudio;
@@ -146,6 +166,7 @@ export interface PropsVistaEstudioChat {
   readonly ultimaSuperacion?: RespuestaSuperacionV3 | null;
   readonly onResultadoSuperacion?: (res: RespuestaSuperacionV3) => void;
   readonly onAbrirMultipista?: (res?: RespuestaSuperacionV3) => void;
+  readonly onAbrirArtefactoEnLienzo?: (artefacto: ArtefactoA2uiSuperacionV3) => void;
 }
 
 const CASAS_DUELO = CASAS_IA.filter((c): c is Exclude<CasaIA, "esme"> => c !== "esme");
@@ -229,6 +250,7 @@ export function VistaEstudioChat({
   ultimaSuperacion,
   onResultadoSuperacion,
   onAbrirMultipista,
+  onAbrirArtefactoEnLienzo,
 }: PropsVistaEstudioChat): React.JSX.Element {
   const [modoSuperacion, setModoSuperacion] = useState(false);
   const [superando, setSuperando] = useState(false);
@@ -417,7 +439,8 @@ export function VistaEstudioChat({
     onQuitarDocumentoAdjunto?.();
   };
 
-  const superacionActiva = superacionLocal ?? ultimaSuperacion ?? null;
+  const superacionActiva: RespuestaSuperacionExtendidaV3 | null =
+    superacionLocal ?? ultimaSuperacion ?? null;
 
   const nombreProveedorCorto = (prov: "anthropic" | "google" | "deepseek" | "openai"): string => {
     if (prov === "anthropic") return "Claude";
@@ -533,10 +556,31 @@ export function VistaEstudioChat({
                   <ShieldCheck className="size-3.5" />
                   <span>Recibo comprobado</span>
                 </span>
+                {superacionActiva.oraculoEjecucion && (
+                  <span
+                    data-testid="superacion-oraculo-badge"
+                    className="inline-flex items-center gap-1.5 font-medium"
+                    style={{
+                      color:
+                        superacionActiva.oraculoEjecucion.ejecutado &&
+                        superacionActiva.oraculoEjecucion.pruebasPasadas ===
+                          superacionActiva.oraculoEjecucion.pruebasCorridas
+                          ? pal.exito
+                          : pal.aviso,
+                    }}
+                  >
+                    <CheckCircle2 className="size-3.5" />
+                    <span>
+                      {superacionActiva.oraculoEjecucion.pruebasCorridas > 0
+                        ? `Comprobado en caja aislada · ${superacionActiva.oraculoEjecucion.pruebasPasadas}/${superacionActiva.oraculoEjecucion.pruebasCorridas} pruebas`
+                        : "Invariantes comprobadas en caja aislada"}
+                    </span>
+                  </span>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="text-right">
                 <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
                   Salto tras crítica ajena
@@ -550,6 +594,24 @@ export function VistaEstudioChat({
                   {formatearNotaEs(superacionActiva.criticaJuezAjeno.puntuacionSuperada)}
                 </div>
               </div>
+
+              {superacionActiva.artefactoA2ui && (
+                <button
+                  type="button"
+                  data-testid="btn-abrir-lienzo-superacion"
+                  onClick={() => {
+                    const art = superacionActiva.artefactoA2ui;
+                    if (!art) return;
+                    onAbrirArtefactoEnLienzo?.(art);
+                    onCambiarPanelDerecho("lienzo");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-medium transition-opacity hover:opacity-85"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                >
+                  <Code2 className="size-3.5" style={{ color: pal.acentoTexto }} />
+                  <span>Abrir vista interactiva en Lienzo</span>
+                </button>
+              )}
 
               {onAbrirMultipista && (
                 <button
@@ -669,6 +731,14 @@ export function VistaEstudioChat({
                 Ciclo: {superacionActiva.cicloId} · Duración: {superacionActiva.duracionTotalMs} ms
               </div>
               <div>Recibo SHA-256: {superacionActiva.reciboSha256}</div>
+              {superacionActiva.oraculoEjecucion && (
+                <div>
+                  Oráculo ({superacionActiva.oraculoEjecucion.modo}):{" "}
+                  {superacionActiva.oraculoEjecucion.pruebasPasadas}/
+                  {superacionActiva.oraculoEjecucion.pruebasCorridas} —{" "}
+                  {superacionActiva.oraculoEjecucion.resumen}
+                </div>
+              )}
               <div className="space-y-1 pt-1">
                 {superacionActiva.pistas.map((pista, idx) => (
                   <div key={`pista-${idx}`}>
@@ -1093,11 +1163,13 @@ export function VistaEstudioChat({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-6">
           {mensajes.length === 0 ? (
-            <div className="py-6">
-              <p className="text-[15px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
-                Hilo limpio sobre <strong style={{ color: pal.tinta }}>{proyectoActivo}</strong>. Escribe abajo o interactúa directamente en el panel lateral redimensionable.
-              </p>
-            </div>
+            !superacionActiva ? (
+              <div className="py-6">
+                <p className="text-[15px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                  Hilo limpio sobre <strong style={{ color: pal.tinta }}>{proyectoActivo}</strong>. Escribe abajo o interactúa directamente en el panel lateral redimensionable.
+                </p>
+              </div>
+            ) : null
           ) : (
             mensajes.map((m) => (
               <article key={m.id} className="space-y-2.5">
