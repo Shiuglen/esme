@@ -69,7 +69,20 @@ function crearRespuestaSuperacionEjemplo(mensaje: string): RespuestaSuperacionV3
       "Pasar siempre revisión de juez ajeno ante cambios de autenticación o permisos.",
     reciboSha256: "a94f3c8e21b7d60411e8f9a0b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1",
     duracionTotalMs: 1180,
-  };
+    oraculoEjecucion: {
+      ejecutado: true,
+      modo: "sandbox-aislado",
+      pruebasCorridas: 3,
+      pruebasPasadas: 3,
+      resumen: "3/3 invariantes ejecutadas en caja aislada sin red ni disco.",
+    },
+    artefactoA2ui: {
+      id: "a2ui-sup-r22",
+      titulo: "Matriz interactiva de permisos y riesgos",
+      html: "<!doctype html><html><body><main><h1>Matriz A2UI verificada</h1><p>0 fugas en caja aislada</p></main></body></html>",
+      veredictoDominio: "seguridad",
+    },
+  } as RespuestaSuperacionV3;
 }
 
 describe("Ronda 20 — Superación Global de Esme (Inicio → Varias IAs + Juez Ajeno → Estudio Multipista + Rail Editorial)", () => {
@@ -149,6 +162,18 @@ describe("Ronda 20 — Superación Global de Esme (Inicio → Varias IAs + Juez 
       "revisión de juez ajeno",
     );
     expect(screen.getByTestId("superacion-detalles-tecnicos")).toHaveTextContent("a94f3c8e21b7d604");
+    expect(screen.getByTestId("superacion-oraculo-badge")).toHaveTextContent(
+      "Comprobado en caja aislada · 3/3 pruebas",
+    );
+
+    // 3b. Abrir vista interactiva A2UI en el Lienzo Vivo (Split-Pane lado a lado)
+    fireEvent.click(screen.getByTestId("btn-abrir-lienzo-superacion"));
+    await waitFor(() => {
+      expect(screen.getByTestId("panel-lienzo")).toBeInTheDocument();
+      const iframe = screen.getByTestId("lienzo-iframe") as HTMLIFrameElement;
+      expect(iframe.srcdoc).toContain("Matriz A2UI verificada");
+      expect(iframe.srcdoc).toContain("default-src 'none'");
+    });
 
     // 4. Saltar en 1 clic a Estudio Multipista (VistaPlantillaActiva hidratada en disposicion estudio-multipista)
     fireEvent.click(screen.getByTestId("btn-ver-en-multipista"));

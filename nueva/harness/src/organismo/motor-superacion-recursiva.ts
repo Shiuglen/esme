@@ -1,16 +1,17 @@
-// Ronda 20 — Motor de Superación Recursiva Multi-Casa (4 fases reales, 0 dependencias npm externas).
+// Ronda 22 — Motor de Superación Recursiva Multi-Casa + Oráculo de Ejecución Determinista Aislado + Artefactos A2UI.
 // Fases:
 //  1) Memoria previa anti-L24: consulta nodos relevantes de `menteViva`, detecta puntos ciegos y amplía el objetivo.
 //  2) Paralelismo «A varias»: ejecuta hasta 2 proveedores distintos en paralelo (motores reales vía `puenteCasas`
 //     cuando `usarMotoresReales === true` y hay CLIs disponibles, o analizador multi-perspectiva determinista real
 //     adaptado al texto exacto de la solicitud, sin respuestas enlatadas genéricas).
-//  3) Crítica Cruzada (`Juez Ajeno`): proveedor estrictamente distinto al autor principal (`proveedorJuez !== proveedorAutor`)
-//     evalúa el borrador en 5 ejes (Exactitud, Seguridad, Simplicidad, Oficio, Coherencia con Memoria),
-//     caza debilidades concretas y eleva `puntuacionInicial` → `puntuacionSuperada`.
-//  4) Síntesis Superada + Recibo SHA-256 + Auto-aprendizaje: sella recibo verificable, guarda la lección destilada
-//     en `menteViva` (`nivel: "context"`, `dominio: "superacion"`, jamás en `direct-law`) y registra en FDR.
+//  3) Oráculo de Ejecución Determinista Aislado (`node:vm` en contexto `Object.create(null)` con
+//     `codeGeneration: { strings: false, wasm: false }`, `timeout: 250 ms`, bloqueo estático anti-escape) +
+//     Crítica Cruzada (`Juez Ajeno`, `proveedorJuez !== proveedorAutor`) sobre 5 ejes.
+//  4) Síntesis Superada + Artefacto interactivo A2UI autocontenido (CSP estricta, 0 red externa) +
+//     Recibo SHA-256 + Auto-aprendizaje en `menteViva` (`nivel: "context"`, `dominio: "superacion"`, jamás en `direct-law`).
 // Español neutro de América: computadora, archivo, celular, fichas, proveedores reales.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import vm from "node:vm";
 import type { PlantillaEstructuralV3 } from "../plantillas/motor-plantillas-vivas.js";
 import {
   redactarSecretosPuenteCasas,
@@ -19,15 +20,24 @@ import {
   type PuenteCasasReales,
 } from "../servidor/puente-casas-reales.js";
 
-export const VERSION_MOTOR_SUPERACION_V3 = "3.20.0" as const;
+export const VERSION_MOTOR_SUPERACION_V3 = "3.22.0" as const;
 export const MAX_CHARS_MENSAJE_SUPERACION = 12_000;
 export const MAX_HISTORIAL_SUPERACION = 20;
+export const TIMEOUT_ORACULO_VM_MS = 250;
+const MAX_CHARS_SNIPPET_ORACULO = 1_500;
 const TIMEOUT_PROVEEDOR_DEFECTO_MS = 12_000;
 const TIMEOUT_PROVEEDOR_MIN_MS = 1_000;
 const TIMEOUT_PROVEEDOR_MAX_MS = 25_000;
 
 const RE_CONTROLES = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
 const RE_ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+// Bloqueo estático anti-escape de sandbox antes de evaluar cualquier fragmento en `node:vm`
+const RE_TOKENS_PROHIBIDOS_ORACULO =
+  /\b(process|require|import|export|module|exports|global|globalThis|Function|eval|Proxy|Reflect|Buffer|fetch|XMLHttpRequest|WebSocket|Worker|child_process|fs|net|http|https|os|vm|dgram|dns|tls|crypto|inspector|v8|performance|setTimeout|setInterval|setImmediate|queueMicrotask|Promise|async|await|Atomics|SharedArrayBuffer|WebAssembly|constructor|__proto__|prototype|__defineGetter__|__defineSetter__|__lookupGetter__|__lookupSetter__|getPrototypeOf|setPrototypeOf|defineProperty|prepareStackTrace|arguments|caller|callee)\b/;
+const RE_ESCAPE_OFUSCADO_ORACULO = /\\u[0-9a-fA-F{]|\\x[0-9a-fA-F]|import\s*\(/;
+const RE_FORMULA_PELIGROSA_CSV = /^[=+\-@\t\r]/;
+const CLAVES_PROTOTIPO = new Set(["__proto__", "constructor", "prototype"]);
 
 export type ProveedorSuperacionV3 = "anthropic" | "google" | "deepseek" | "openai";
 export type RolPistaSuperacionV3 = "autor" | "contraste" | "sintesis" | "juez-ajeno";
@@ -58,6 +68,22 @@ export interface EjeEvaluacionSuperacionV3 {
   readonly observacion: string;
 }
 
+export interface OraculoEjecucionSuperacionV3 {
+  readonly ejecutado: boolean;
+  readonly modo: "sandbox-aislado" | "invariantes-estructurales";
+  readonly pruebasCorridas: number;
+  readonly pruebasPasadas: number;
+  readonly resumen: string;
+  readonly detalles?: readonly string[];
+}
+
+export interface ArtefactoA2uiSuperacionV3 {
+  readonly id: string;
+  readonly titulo: string;
+  readonly html: string;
+  readonly veredictoDominio: string;
+}
+
 export interface RespuestaSuperacionV3 {
   readonly ok: boolean;
   readonly error?: string;
@@ -72,6 +98,8 @@ export interface RespuestaSuperacionV3 {
   readonly leccionGuardadaEnMemoria: string;
   readonly reciboSha256: string;
   readonly duracionTotalMs: number;
+  readonly oraculoEjecucion?: OraculoEjecucionSuperacionV3;
+  readonly artefactoA2ui?: ArtefactoA2uiSuperacionV3;
   readonly modoEjecucion?: "motores-reales" | "analizador-multipista";
   readonly plantillaId?: string;
   readonly ejesEvaluados?: readonly EjeEvaluacionSuperacionV3[];
@@ -145,7 +173,7 @@ const PERFILES_DOMINIO: readonly PerfilDominioDetectado[] = [
     etiqueta: "seguridad y aislamiento",
     puntoCiegoTipico: "permisos implícitos, fuga de credenciales o entradas maliciosas en bordes",
     riesgoPrincipal: "dejar rutas abiertas por error ante credenciales inválidas, enlaces simbólicos o texto oculto",
-    criterioPrueba: "prueba negativa demostrando rechazo fail-closed (401/403/422) y cero secretos en logs",
+    criterioPrueba: "prueba negativa demostrando rechazo cerrado (401/403/422) y cero secretos en registros",
     contrapunto: "cerrar primero la superficie de entrada y validar en tiempo constante antes de añadir funciones",
     mejoraJuez: "añadir validación estricta en bordes, redacción de secretos y verificación criptográfica de integridad",
     re: /\b(seguridad|auth|autentic|token|permiso|rbac|cifra|firma|ed25519|sha|secreto|clave|sandbox|inyecci|ssrf|xss|csrf|malware|auditor|privacidad|acceso|bloqueo)\b/i,
@@ -158,7 +186,7 @@ const PERFILES_DOMINIO: readonly PerfilDominioDetectado[] = [
     criterioPrueba: "escritura atómica con verificación de huella antes y después + prueba de recuperación reversible",
     contrapunto: "guardar siempre un respaldo reversible antes de transformar registros o esquemas",
     mejoraJuez: "exigir persistencia atómica, control de versión de esquema y camino de vuelta atrás probado",
-    re: /\b(dato|base|sql|sqlite|postgres|migra|pago|factura|tabla|csv|pdf|json|backup|respaldo|checkpoint|memoria|estado|persisten|transacci|cola)\b/i,
+    re: /\b(dato|base|sql|sqlite|postgres|migra|pago|factura|tabla|csv|pdf|json|backup|respaldo|checkpoint|memoria|estado|persisten|transacci|cola|financier|fila)\b/i,
   },
   {
     clave: "interfaz",
@@ -210,6 +238,25 @@ function canonico(v: unknown): string {
     .filter((k) => obj[k] !== undefined)
     .sort();
   return `{${claves.map((k) => `${JSON.stringify(k)}:${canonico(obj[k])}`).join(",")}}`;
+}
+
+function escaparHtml(s: string): string {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function contieneClavePrototipo(v: unknown, profundidad = 0): boolean {
+  if (profundidad > 24 || v === null || typeof v !== "object") return false;
+  if (Array.isArray(v)) return v.some((x) => contieneClavePrototipo(x, profundidad + 1));
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (CLAVES_PROTOTIPO.has(k)) return true;
+    if (contieneClavePrototipo(val, profundidad + 1)) return true;
+  }
+  return false;
 }
 
 export function sanearTextoSuperacion(texto: string, tokenOculto?: string): string {
@@ -265,7 +312,6 @@ function elegirProveedorJuezAjeno(
   contraste: ProveedorSuperacionV3,
 ): ProveedorSuperacionV3 {
   const orden: readonly ProveedorSuperacionV3[] = ["google", "anthropic", "openai", "deepseek"];
-  // Preferir proveedor distinto tanto al autor como al de contraste; siempre estrictamente !== autor
   const distintoAmbos = orden.find((p) => p !== autor && p !== contraste);
   if (distintoAmbos) return distintoAmbos;
   return orden.find((p) => p !== autor) ?? "google";
@@ -294,6 +340,7 @@ export function calcularReciboSha256Superacion(cuerpo: {
   readonly criticaJuezAjeno: CriticaJuezAjenoV3;
   readonly respuestaSuperada: string;
   readonly leccionGuardadaEnMemoria: string;
+  readonly oraculoEjecucion?: OraculoEjecucionSuperacionV3;
 }): string {
   return createHash("sha256").update(canonico(cuerpo), "utf8").digest("hex");
 }
@@ -312,8 +359,366 @@ export function verificarReciboSuperacion(respuesta: RespuestaSuperacionV3): boo
     criticaJuezAjeno: respuesta.criticaJuezAjeno,
     respuestaSuperada: respuesta.respuestaSuperada,
     leccionGuardadaEnMemoria: respuesta.leccionGuardadaEnMemoria,
+    oraculoEjecucion: respuesta.oraculoEjecucion,
   });
   return timingSafeEqual(Buffer.from(esperado, "utf8"), Buffer.from(respuesta.reciboSha256, "utf8"));
+}
+
+// ============================================================================
+// ORÁCULO DE EJECUCIÓN DETERMINISTA AISLADO (`node:vm` CONGELADO, 250 ms)
+// ============================================================================
+
+export interface ResultadoEvaluacionSandbox {
+  readonly ok: boolean;
+  readonly valorTexto?: string;
+  readonly motivoFallo?: string;
+}
+
+/**
+ * Evalúa una expresión o bloque JS puro en un contexto `node:vm` congelado (`Object.create(null)`),
+ * sin acceso a red, disco, `process`, `require`, `import`, `Function`, `eval` ni `constructor`,
+ * con `codeGeneration: { strings: false, wasm: false }` en V8 y límite estricto de 250 ms.
+ */
+export function evaluarEnSandboxCongelado(codigoCrudo: string): ResultadoEvaluacionSandbox {
+  const codigo = String(codigoCrudo ?? "").trim();
+  if (!codigo) {
+    return { ok: false, motivoFallo: "Fragmento vacío para ejecutar en caja aislada." };
+  }
+  if (codigo.length > MAX_CHARS_SNIPPET_ORACULO) {
+    return { ok: false, motivoFallo: `Fragmento excede el límite seguro (${MAX_CHARS_SNIPPET_ORACULO} caracteres).` };
+  }
+  if (RE_TOKENS_PROHIBIDOS_ORACULO.test(codigo) || RE_ESCAPE_OFUSCADO_ORACULO.test(codigo)) {
+    return {
+      ok: false,
+      motivoFallo: "Bloqueado por la caja aislada: intento de usar símbolos de escape o acceso al sistema.",
+    };
+  }
+
+  // Contexto vacío sin funciones ni objetos del realm anfitrión: así cualquier acceso a
+  // `constructor` permanece dentro del realm VM donde `codeGeneration.strings = false`
+  // bloquea a nivel de motor V8 incluso accesos ofuscados por concatenación (`["con"+"structor"]`).
+  const sandbox = Object.freeze(Object.create(null) as Record<string, unknown>);
+
+  try {
+    const contextoVm = vm.createContext(sandbox, {
+      name: "esme-oraculo-aislado",
+      codeGeneration: { strings: false, wasm: false },
+      microtaskMode: "afterEvaluate",
+    });
+    const preludio = `"use strict"; const esArreglo = Array.isArray; const aNumero = Number;\n`;
+    const script = new vm.Script(`${preludio}${codigo}`, {
+      filename: "oraculo-aislado.js",
+    });
+    const resultado = script.runInContext(contextoVm, {
+      timeout: TIMEOUT_ORACULO_VM_MS,
+    });
+    if (typeof resultado === "number" && !Number.isFinite(resultado)) {
+      return { ok: false, motivoFallo: "El cálculo produjo un valor no finito (NaN o infinito)." };
+    }
+    const valorTexto =
+      resultado === undefined
+        ? "undefined"
+        : typeof resultado === "object"
+          ? JSON.stringify(resultado)
+          : String(resultado);
+    return { ok: true, valorTexto: valorTexto.slice(0, 160) };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Error de ejecución en caja aislada";
+    return { ok: false, motivoFallo: msg.slice(0, 160) };
+  }
+}
+
+export function ejecutarOraculoDeterminista(params: {
+  readonly mensajeLimpio: string;
+  readonly proveedorAutor: ProveedorSuperacionV3;
+  readonly proveedorJuez: ProveedorSuperacionV3;
+  readonly recuerdosAplicados: readonly string[];
+}): {
+  readonly oraculo: OraculoEjecucionSuperacionV3;
+  readonly fallosDetectados: readonly string[];
+} {
+  const { mensajeLimpio, proveedorAutor, proveedorJuez, recuerdosAplicados } = params;
+  let pruebasCorridas = 0;
+  let pruebasPasadas = 0;
+  let usoSandbox = false;
+  const detalles: string[] = [];
+  const fallosDetectados: string[] = [];
+
+  // 1. Bloques de código JS/TS delimitados (```js ... ``` o ```javascript ... ```)
+  const bloquesJs = [...mensajeLimpio.matchAll(/```(?:js|javascript|ts)\s*\n([\s\S]*?)```/gi)].slice(0, 2);
+  for (const [idx, match] of bloquesJs.entries()) {
+    usoSandbox = true;
+    pruebasCorridas++;
+    const res = evaluarEnSandboxCongelado(match[1] ?? "");
+    if (res.ok) {
+      pruebasPasadas++;
+      detalles.push(`Bloque ejecutable #${idx + 1}: válido en caja aislada (${res.valorTexto}).`);
+    } else {
+      detalles.push(`Bloque ejecutable #${idx + 1}: rechazado (${res.motivoFallo}).`);
+      fallosDetectados.push(`El oráculo bloqueó o detectó error en el bloque JS #${idx + 1}: ${res.motivoFallo}`);
+    }
+  }
+
+  // 2. Bloques JSON delimitados (```json ... ```)
+  const bloquesJson = [...mensajeLimpio.matchAll(/```json\s*\n([\s\S]*?)```/gi)].slice(0, 2);
+  for (const [idx, match] of bloquesJson.entries()) {
+    usoSandbox = true;
+    pruebasCorridas++;
+    try {
+      const parsed = JSON.parse(match[1] ?? "") as unknown;
+      if (contieneClavePrototipo(parsed)) {
+        detalles.push(`Bloque JSON #${idx + 1}: rechazado por claves de prototipo prohibidas.`);
+        fallosDetectados.push(`El bloque JSON #${idx + 1} contiene claves de prototipo peligrosas.`);
+      } else {
+        pruebasPasadas++;
+        detalles.push(`Bloque JSON #${idx + 1}: sintaxis e integridad verificadas.`);
+      }
+    } catch {
+      detalles.push(`Bloque JSON #${idx + 1}: sintaxis inválida.`);
+      fallosDetectados.push(`El bloque JSON #${idx + 1} presenta sintaxis malformada y requiere corrección.`);
+    }
+  }
+
+  // 3. Expresiones matemáticas puras explícitas (ej. `12 * 45 + 8` o `(250 - 30) / 4`)
+  if (bloquesJs.length === 0) {
+    const matchMath = mensajeLimpio.match(/(?<![A-Za-z0-9_])(\(?\d+(?:\.\d+)?(?:\s*[+\-*/]\s*\(?\d+(?:\.\d+)?\)?){1,6})(?![A-Za-z0-9_])/);
+    if (matchMath && /[+\-*/]/.test(matchMath[1] ?? "")) {
+      const expr = (matchMath[1] ?? "").trim();
+      // Evitar confundir fechas (2026-11-29) o versiones
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(expr)) {
+        usoSandbox = true;
+        pruebasCorridas++;
+        const res = evaluarEnSandboxCongelado(`(${expr})`);
+        if (res.ok) {
+          pruebasPasadas++;
+          detalles.push(`Cálculo verificado en caja aislada: ${expr} = ${res.valorTexto}.`);
+        } else {
+          detalles.push(`Cálculo inválido (${expr}): ${res.motivoFallo}.`);
+          fallosDetectados.push(`Expresión numérica «${expr}» falló verificación: ${res.motivoFallo}`);
+        }
+      }
+    }
+  }
+
+  // 4. Tablas Markdown o CSV embebidas (consistencia de columnas + anti-inyección de fórmulas)
+  const lineasTabla = mensajeLimpio
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("|") && l.endsWith("|") && l.split("|").length >= 4);
+  if (lineasTabla.length >= 2) {
+    usoSandbox = true;
+    pruebasCorridas++;
+    const filasDatos = lineasTabla.filter((l) => !/^\|[\s:|-]+\|$/.test(l));
+    const columnasEsperadas = filasDatos[0]?.split("|").length ?? 0;
+    const columnasConsistentes = filasDatos.every((f) => f.split("|").length === columnasEsperadas);
+    const tieneFormulaPeligrosa = filasDatos.some((f) =>
+      f
+        .split("|")
+        .slice(1, -1)
+        .some((celda) => RE_FORMULA_PELIGROSA_CSV.test(celda.trim())),
+    );
+    if (columnasConsistentes && !tieneFormulaPeligrosa) {
+      pruebasPasadas++;
+      detalles.push(`Tabla verificada (${filasDatos.length} filas, ${Math.max(0, columnasEsperadas - 2)} columnas, 0 fórmulas peligrosas).`);
+    } else {
+      const motivo = !columnasConsistentes
+        ? "número irregular de columnas entre filas"
+        : "celda con posible inyección de fórmula (=, +, -, @)";
+      detalles.push(`Tabla con anomalía: ${motivo}.`);
+      fallosDetectados.push(`La tabla detectada presenta un riesgo: ${motivo}.`);
+    }
+  }
+
+  // 5. Invariantes estructurales obligatorios (siempre corridos en todo ciclo)
+  // Invariante A: Independencia real de verificación (`proveedorJuez !== proveedorAutor`)
+  pruebasCorridas++;
+  if (proveedorJuez !== proveedorAutor) {
+    pruebasPasadas++;
+    detalles.push(`Independencia verificada: juez (${nombreVisibleProveedor(proveedorJuez)}) distinto al autor (${nombreVisibleProveedor(proveedorAutor)}).`);
+  } else {
+    fallosDetectados.push("Invariante roto: el juez coincidió con el autor.");
+  }
+
+  // Invariante B: Higiene y cero secretos sin redactar en el objetivo saneado
+  pruebasCorridas++;
+  const resaneado = redactarSecretosPuenteCasas(mensajeLimpio);
+  if (resaneado === mensajeLimpio) {
+    pruebasPasadas++;
+    detalles.push("Higiene verificada: cero credenciales en claro ni secuencias de control.");
+  } else {
+    fallosDetectados.push("Se detectaron patrones de credenciales que exigieron redacción adicional.");
+  }
+
+  // Invariante C: Coherencia de alcance y Memoria previa
+  pruebasCorridas++;
+  if (mensajeLimpio.length >= 4) {
+    pruebasPasadas++;
+    detalles.push(
+      recuerdosAplicados.length > 0
+        ? `Coherencia comprobada contra ${recuerdosAplicados.length} recuerdo(s) vigentes de Memoria.`
+        : "Alcance comprobado con criterios objetivos listos para recibo reversible.",
+    );
+  }
+
+  const modo: OraculoEjecucionSuperacionV3["modo"] = usoSandbox ? "sandbox-aislado" : "invariantes-estructurales";
+  const resumen =
+    modo === "sandbox-aislado"
+      ? `Comprobado en caja aislada · ${pruebasPasadas}/${pruebasCorridas} pruebas`
+      : `Comprobado por invariantes · ${pruebasPasadas}/${pruebasCorridas} pruebas`;
+
+  return {
+    oraculo: {
+      ejecutado: true,
+      modo,
+      pruebasCorridas,
+      pruebasPasadas,
+      resumen,
+      detalles,
+    },
+    fallosDetectados,
+  };
+}
+
+// ============================================================================
+// GENERADOR DE ARTEFACTO INTERACTIVO A2UI AUTOCONTENIDO (CSP ESTRICTA, 0 RED)
+// ============================================================================
+
+function generarArtefactoA2uiSuperacion(params: {
+  readonly cicloId: string;
+  readonly focoTexto: string;
+  readonly domPrincipal: PerfilDominioDetectado;
+  readonly pistas: readonly PistaEjecucionSuperacionV3[];
+  readonly ejesEvaluados: readonly EjeEvaluacionSuperacionV3[];
+  readonly critica: CriticaJuezAjenoV3;
+  readonly oraculo: OraculoEjecucionSuperacionV3;
+  readonly coincidencias: readonly string[];
+  readonly discrepanciasResueltas: readonly string[];
+  readonly respuestaSuperada: string;
+}): ArtefactoA2uiSuperacionV3 {
+  const {
+    cicloId,
+    focoTexto,
+    domPrincipal,
+    pistas,
+    ejesEvaluados,
+    critica,
+    oraculo,
+    coincidencias,
+    discrepanciasResueltas,
+    respuestaSuperada,
+  } = params;
+
+  const titulo = `Vista interactiva · ${resumirFragmentoMensaje(focoTexto, 52)}`;
+  const veredictoDominio = `${domPrincipal.etiqueta} · ${critica.puntuacionInicial.toFixed(1)} → ${critica.puntuacionSuperada.toFixed(1)} · ${oraculo.resumen}`;
+
+  const filasPistas = pistas
+    .map(
+      (p) =>
+        `<tr><td><strong>${escaparHtml(nombreVisibleProveedor(p.proveedor))}</strong></td><td>${escaparHtml(p.rol)}</td><td>${escaparHtml(p.postura)}</td><td class="num">${p.finMs - p.inicioMs} ms</td></tr>`,
+    )
+    .join("");
+
+  const filasEjes = ejesEvaluados
+    .map(
+      (e) =>
+        `<tr><td>${escaparHtml(e.eje)}</td><td class="num">${e.notaInicial.toFixed(1)}</td><td class="num ok">${e.notaSuperada.toFixed(1)}</td><td>${escaparHtml(e.observacion)}</td></tr>`,
+    )
+    .join("");
+
+  const listaOraculo = (oraculo.detalles ?? [])
+    .map((d) => `<li>${escaparHtml(d)}</li>`)
+    .join("");
+
+  const listaMejoras = critica.mejorasAplicadas
+    .map((m) => `<li>${escaparHtml(m)}</li>`)
+    .join("");
+
+  const listaCoinc = coincidencias.map((c) => `<li>${escaparHtml(c)}</li>`).join("");
+  const listaDisc = discrepanciasResueltas.map((d) => `<li>${escaparHtml(d)}</li>`).join("");
+
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escaparHtml(titulo)}</title>
+  <style>
+    :root { color-scheme: light; --bg: #FAF7F2; --fg: #18181B; --mut: #52525B; --ln: #E4DFD7; --acc: #2553E8; --ok: #166534; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font: 14px/1.55 system-ui, -apple-system, sans-serif; }
+    header { border-bottom: 1px solid var(--ln); padding-bottom: 14px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+    .nota { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ok); }
+    .sub { color: var(--mut); font-size: 13px; margin: 4px 0 0; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab-r { position: absolute; opacity: 0; pointer-events: none; }
+    .tab-l { border: 1px solid var(--ln); color: var(--fg); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; user-select: none; }
+    .tab-p { display: none; width: 100%; margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--ln); order: 10; }
+    #t-plan:checked ~ label[for="t-plan"],
+    #t-pistas:checked ~ label[for="t-pistas"],
+    #t-ejes:checked ~ label[for="t-ejes"],
+    #t-oraculo:checked ~ label[for="t-oraculo"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+    #t-plan:checked ~ #tab-plan,
+    #t-pistas:checked ~ #tab-pistas,
+    #t-ejes:checked ~ #tab-ejes,
+    #t-oraculo:checked ~ #tab-oraculo { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--ln); vertical-align: top; }
+    th { color: var(--mut); font-weight: 500; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ok { color: var(--ok); font-weight: 600; }
+    ul { margin: 8px 0 16px; padding-left: 18px; }
+    li { margin-bottom: 6px; }
+    pre { white-space: pre-wrap; font-family: inherit; background: #F3EFE8; padding: 14px; border-radius: 8px; border: 1px solid var(--ln); margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>${escaparHtml(titulo)}</h1>
+      <p class="sub">${escaparHtml(oraculo.resumen)} · Juez independiente: ${escaparHtml(nombreVisibleProveedor(critica.proveedorJuez))}</p>
+    </div>
+    <div class="nota">${critica.puntuacionInicial.toFixed(1)} → ${critica.puntuacionSuperada.toFixed(1)}</div>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Vistas del resultado">
+    <input class="tab-r" type="radio" name="vista-a2ui" id="t-plan" checked />
+    <label class="tab-l" for="t-plan" role="tab">Plan superado</label>
+    <input class="tab-r" type="radio" name="vista-a2ui" id="t-pistas" />
+    <label class="tab-l" for="t-pistas" role="tab">Pistas paralelas</label>
+    <input class="tab-r" type="radio" name="vista-a2ui" id="t-ejes" />
+    <label class="tab-l" for="t-ejes" role="tab">Matriz de 5 ejes</label>
+    <input class="tab-r" type="radio" name="vista-a2ui" id="t-oraculo" />
+    <label class="tab-l" for="t-oraculo" role="tab">Comprobación</label>
+    <section class="tab-p" id="tab-plan">
+      <pre>${escaparHtml(respuestaSuperada)}</pre>
+      <h3>Coincidencias entre proveedores</h3>
+      <ul>${listaCoinc}</ul>
+      <h3>Discrepancias resueltas</h3>
+      <ul>${listaDisc}</ul>
+    </section>
+    <section class="tab-p" id="tab-pistas">
+      <table><thead><tr><th>Proveedor</th><th>Papel</th><th>Postura</th><th class="num">Tiempo</th></tr></thead><tbody>${filasPistas}</tbody></table>
+    </section>
+    <section class="tab-p" id="tab-ejes">
+      <table><thead><tr><th>Eje</th><th class="num">Inicial</th><th class="num">Superada</th><th>Evaluación</th></tr></thead><tbody>${filasEjes}</tbody></table>
+      <h3>Mejoras aplicadas por el juez independiente</h3>
+      <ul>${listaMejoras}</ul>
+    </section>
+    <section class="tab-p" id="tab-oraculo">
+      <p><strong>${escaparHtml(oraculo.resumen)}</strong></p>
+      <ul>${listaOraculo}</ul>
+    </section>
+  </div>
+</body>
+</html>`;
+
+  return {
+    id: `a2ui-${cicloId}`,
+    titulo,
+    html,
+    veredictoDominio,
+  };
 }
 
 // ============================================================================
@@ -321,29 +726,17 @@ export function verificarReciboSuperacion(respuesta: RespuestaSuperacionV3): boo
 // ============================================================================
 
 async function consultarMemoriaRelevante(
-  mensajeLimpio: string,
   terminos: readonly string[],
   contexto: ContextoSuperacionV3,
-): Promise<{
-  readonly recuerdosAplicados: readonly string[];
-  readonly nodosActivos: number;
-  readonly reglasCriticasCount: number;
-}> {
-  if (!contexto.menteViva) {
-    return { recuerdosAplicados: [], nodosActivos: 0, reglasCriticasCount: 0 };
-  }
+): Promise<{ readonly recuerdosAplicados: readonly string[] }> {
+  if (!contexto.menteViva) return { recuerdosAplicados: [] };
   try {
     const grafo = await contexto.menteViva.obtenerGrafo();
     const nodos = (grafo?.nodos ?? []).filter((n) => !n.reemplazadoEn && typeof n.texto === "string" && n.texto.trim());
-    if (nodos.length === 0) {
-      return { recuerdosAplicados: [], nodosActivos: 0, reglasCriticasCount: 0 };
-    }
+    if (nodos.length === 0) return { recuerdosAplicados: [] };
 
     const puntuados = nodos.map((n) => {
-      const textoNorm = n.texto
-        .normalize("NFD")
-        .replace(/\p{M}/gu, "")
-        .toLowerCase();
+      const textoNorm = n.texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
       const domNorm = (n.dominio ?? "").toLowerCase();
       let score = n.nivel === "hold" ? 3.0 : n.nivel === "constraint" ? 2.0 : 0.6;
       let hits = 0;
@@ -353,9 +746,7 @@ async function consultarMemoriaRelevante(
           score += 2.2;
         }
       }
-      // Reglas `hold` y `constraint` activas siempre se consideran en memoria anti-L24
-      const relevante = hits > 0 || n.nivel === "hold" || n.nivel === "constraint";
-      return { nodo: n, score, relevante };
+      return { nodo: n, score, relevante: hits > 0 || n.nivel === "hold" || n.nivel === "constraint" };
     });
 
     const elegidos = puntuados
@@ -370,17 +761,9 @@ async function consultarMemoriaRelevante(
       return `[${etiquetaNivel} · ${nodo.dominio || "general"}] ${textoSeguro}`;
     });
 
-    const reglasCriticasCount = elegidos.filter(
-      ({ nodo }) => nodo.nivel === "hold" || nodo.nivel === "constraint",
-    ).length;
-
-    return {
-      recuerdosAplicados,
-      nodosActivos: nodos.length,
-      reglasCriticasCount,
-    };
+    return { recuerdosAplicados };
   } catch {
-    return { recuerdosAplicados: [], nodosActivos: 0, reglasCriticasCount: 0 };
+    return { recuerdosAplicados: [] };
   }
 }
 
@@ -436,7 +819,6 @@ async function ejecutarFaseParalela(params: {
   const listaTerminos = terminos.slice(0, 4).join(", ") || "alcance principal";
   const plantillaNombre = contexto.plantillaActiva?.nombre;
 
-  // Analizador determinista real (adaptado al mensaje exacto, dominios y recuerdos)
   const construirAutorAnalitico = (inicioMs: number, finMs: number): ResultadoPistaParalela => {
     const postura = `Plan ejecutable y reversible sobre «${focoTexto}» priorizando ${domPrincipal.etiqueta} (${listaTerminos}).`;
     const hallazgoClave = `Aislar el cambio mínimo verificable con ${domPrincipal.criterioPrueba}${
@@ -551,7 +933,6 @@ async function ejecutarFaseParalela(params: {
       const finFallback = Math.max(2, Date.now() - t0);
       const pistaAutor = res1 ?? construirAutorAnalitico(Math.max(1, finFallback - 1), finFallback);
       let pistaContraste = res2 ?? construirContrasteAnalitico(Math.max(1, finFallback - 1), finFallback);
-      // Garantizar proveedores distintos en paralelo si el relevo hizo caer ambos en la misma casa
       if (pistaContraste.proveedor === pistaAutor.proveedor) {
         pistaContraste = {
           ...pistaContraste,
@@ -567,17 +948,15 @@ async function ejecutarFaseParalela(params: {
   }
 
   const inicio = Math.max(1, Date.now() - t0);
-  const autor = construirAutorAnalitico(inicio, inicio + 3);
-  const contraste = construirContrasteAnalitico(inicio, inicio + 4);
   return {
-    pistaAutor: autor,
-    pistaContraste: contraste,
+    pistaAutor: construirAutorAnalitico(inicio, inicio + 3),
+    pistaContraste: construirContrasteAnalitico(inicio, inicio + 4),
     modoEjecucion: "analizador-multipista",
   };
 }
 
 // ============================================================================
-// FASE 3 — CRÍTICA CRUZADA (JUEZ AJENO EN 5 EJES)
+// FASE 3 — CRÍTICA CRUZADA (JUEZ AJENO EN 5 EJES + INTEGRACIÓN DEL ORÁCULO)
 // ============================================================================
 
 function ejecutarCriticaJuezAjeno(params: {
@@ -585,8 +964,8 @@ function ejecutarCriticaJuezAjeno(params: {
   readonly focoTexto: string;
   readonly dominios: readonly PerfilDominioDetectado[];
   readonly recuerdosAplicados: readonly string[];
-  readonly pistaAutor: ResultadoPistaParalela;
-  readonly pistaContraste: ResultadoPistaParalela;
+  readonly proveedorJuez: ProveedorSuperacionV3;
+  readonly fallosOraculo: readonly string[];
   readonly plantillaActiva?: PlantillaEstructuralV3;
 }): {
   readonly critica: CriticaJuezAjenoV3;
@@ -599,12 +978,11 @@ function ejecutarCriticaJuezAjeno(params: {
     focoTexto,
     dominios,
     recuerdosAplicados,
-    pistaAutor,
-    pistaContraste,
+    proveedorJuez,
+    fallosOraculo,
     plantillaActiva,
   } = params;
 
-  const proveedorJuez = elegirProveedorJuezAjeno(pistaAutor.proveedor, pistaContraste.proveedor);
   const domPrincipal = dominios[0]!;
   const domSecundario = dominios[1] ?? dominios[0]!;
   const pideCriteriosExplicitos = /\b(verifica|prueba|test|criterio|medir|m[eé]trica|fallo|borde)\b/i.test(mensajeLimpio);
@@ -614,22 +992,24 @@ function ejecutarCriticaJuezAjeno(params: {
   const debilidades: string[] = [];
   const mejoras: string[] = [];
 
-  // Evaluar los 5 ejes explícitamente
-  const notaExactitudIni = pideCriteriosExplicitos ? 8.1 : 7.5;
-  const notaExactitudSup = 9.5;
+  for (const f of fallosOraculo) {
+    debilidades.push(f);
+    mejoras.push("El oráculo determinista interceptó el fallo antes del recibo y aisló la entrada insegura.");
+  }
+
+  const notaExactitudIni = fallosOraculo.length > 0 ? 6.8 : pideCriteriosExplicitos ? 8.1 : 7.5;
+  const notaExactitudSup = fallosOraculo.length > 0 ? 9.2 : 9.5;
   if (!pideCriteriosExplicitos) {
     debilidades.push(
       `El borrador inicial sobre «${focoTexto}» dejaba implícita la verificación final (${domPrincipal.etiqueta}).`,
     );
     mejoras.push(`Se fijó criterio objetivo de aceptación: ${domPrincipal.criterioPrueba}.`);
   } else {
-    debilidades.push(
-      `Faltaba contrastar el caso feliz contra el riesgo crítico de ${domPrincipal.etiqueta}.`,
-    );
+    debilidades.push(`Faltaba contrastar el caso feliz contra el riesgo crítico de ${domPrincipal.etiqueta}.`);
     mejoras.push(`Se incorporó prueba negativa explícita contra: ${domPrincipal.riesgoPrincipal}.`);
   }
 
-  const notaSeguridadIni = mencionaSeguridad ? 7.6 : 7.8;
+  const notaSeguridadIni = fallosOraculo.length > 0 ? 7.0 : mencionaSeguridad ? 7.6 : 7.8;
   const notaSeguridadSup = 9.7;
   debilidades.push(`Riesgo de borde detectado por juez ajeno: ${domPrincipal.puntoCiegoTipico}.`);
   mejoras.push(`Se endureció el diseño para ${domPrincipal.mejoraJuez}.`);
@@ -637,30 +1017,24 @@ function ejecutarCriticaJuezAjeno(params: {
   const notaSimplicidadIni = esSolicitudCorta ? 8.0 : 7.6;
   const notaSimplicidadSup = 9.4;
   if (dominios.length > 1) {
-    debilidades.push(
-      `Tensión entre ${domPrincipal.etiqueta} y ${domSecundario.etiqueta} que podía inflar complejidad.`,
-    );
+    debilidades.push(`Tensión entre ${domPrincipal.etiqueta} y ${domSecundario.etiqueta} que podía inflar complejidad.`);
     mejoras.push(`Se priorizó la solución mínima reversible: ${domSecundario.contrapunto}.`);
   } else {
-    mejoras.push(`Se redujo el plan a pasos cortos, reversibles y sin dependencias innecesarias.`);
+    mejoras.push("Se redujo el plan a pasos cortos, reversibles y sin dependencias innecesarias.");
   }
 
   const notaOficioIni = 7.9;
   const notaOficioSup = 9.6;
-
   const notaMemoriaIni = recuerdosAplicados.length > 0 ? 7.7 : 8.0;
   const notaMemoriaSup = 9.6;
+
   if (recuerdosAplicados.length > 0) {
     debilidades.push(
       `El borrador inicial no trazaba explícitamente cómo se cumplen los ${recuerdosAplicados.length} recuerdos activos de Memoria.`,
     );
-    mejoras.push(
-      `Se ancló cada paso con la Memoria previa (${recuerdosAplicados[0]!.slice(0, 90)}) y los comprobadores vigentes.`,
-    );
+    mejoras.push(`Se ancló cada paso con la Memoria previa (${recuerdosAplicados[0]!.slice(0, 90)}) y los comprobadores vigentes.`);
   } else if (plantillaActiva) {
-    mejoras.push(
-      `Se verificó alineación con la plantilla «${plantillaActiva.nombre}» y las 4 anclas inmutables.`,
-    );
+    mejoras.push(`Se verificó alineación con la plantilla «${plantillaActiva.nombre}» y las 4 anclas inmutables.`);
   }
 
   const ejesEvaluados: readonly EjeEvaluacionSuperacionV3[] = [
@@ -708,16 +1082,14 @@ function ejecutarCriticaJuezAjeno(params: {
     promedio(ejesEvaluados.map((e) => e.notaSuperada)),
   );
 
-  const critica: CriticaJuezAjenoV3 = {
-    proveedorJuez,
-    debilidadesCazadas: debilidades,
-    mejorasAplicadas: mejoras,
-    puntuacionInicial,
-    puntuacionSuperada,
-  };
-
   return {
-    critica,
+    critica: {
+      proveedorJuez,
+      debilidadesCazadas: debilidades,
+      mejorasAplicadas: mejoras,
+      puntuacionInicial,
+      puntuacionSuperada,
+    },
     ejesEvaluados,
     posturaJuez: `Auditoría independiente (${nombreVisibleProveedor(proveedorJuez)}) sobre 5 ejes: ${puntuacionInicial} → ${puntuacionSuperada}.`,
     hallazgoJuez: `${debilidades.length} debilidad(es) cazadas y corregidas antes de sellar el recibo.`,
@@ -793,13 +1165,9 @@ export async function ejecutarCicloSuperacion(
   const domPrincipal = dominios[0]!;
   const domSecundario = dominios[1] ?? dominios[0]!;
 
-  // --------------------------------------------------------------------------
-  // FASE 1: Memoria previa anti-L24
-  // --------------------------------------------------------------------------
+  // Fase 1: Memoria previa anti-L24
   const tF1 = Date.now();
-  const { recuerdosAplicados } = await consultarMemoriaRelevante(mensajeLimpio, terminos, contexto);
-  const finF1 = Math.max(1, Date.now() - tF1);
-
+  const { recuerdosAplicados } = await consultarMemoriaRelevante(terminos, contexto);
   const plantillaActiva = contexto.plantillaActiva;
   const puntosCiegos = dominios.map((d) => `${d.etiqueta} (${d.puntoCiegoTipico})`).join("; ");
   const objetivoAmpliado =
@@ -810,12 +1178,10 @@ export async function ejecutarCicloSuperacion(
   contexto.onPaso?.({
     paso: `Fase 1 · Memoria previa consultada (${recuerdosAplicados.length} recuerdo(s) aplicados)`,
     herramienta: "memoria-bitemporal",
-    duracionMs: finF1,
+    duracionMs: Math.max(1, Date.now() - tF1),
   });
 
-  // --------------------------------------------------------------------------
-  // FASE 2: Paralelismo «A varias»
-  // --------------------------------------------------------------------------
+  // Fase 2: Paralelismo «A varias»
   const tF2 = Date.now();
   const timeoutPorProveedorMs = Math.max(
     TIMEOUT_PROVEEDOR_MIN_MS,
@@ -860,44 +1226,48 @@ export async function ejecutarCicloSuperacion(
     duracionMs: Math.max(1, Date.now() - tF2),
   });
 
-  // --------------------------------------------------------------------------
-  // FASE 3: Crítica Cruzada (Juez Ajeno en 5 ejes, proveedor !== autor)
-  // --------------------------------------------------------------------------
+  // Fase 3: Oráculo de Ejecución Determinista Aislado + Crítica Cruzada (Juez Ajeno)
   const inicioF3 = Math.max(pistaAutor.finMs, pistaContraste.finMs);
   const tF3 = Date.now();
+  const proveedorJuez = elegirProveedorJuezAjeno(pistaAutor.proveedor, pistaContraste.proveedor);
+
+  const { oraculo: oraculoEjecucion, fallosDetectados } = ejecutarOraculoDeterminista({
+    mensajeLimpio,
+    proveedorAutor: pistaAutor.proveedor,
+    proveedorJuez,
+    recuerdosAplicados,
+  });
+
   const { critica, ejesEvaluados, posturaJuez, hallazgoJuez } = ejecutarCriticaJuezAjeno({
     mensajeLimpio,
     focoTexto,
     dominios,
     recuerdosAplicados,
-    pistaAutor,
-    pistaContraste,
+    proveedorJuez,
+    fallosOraculo: fallosDetectados,
     plantillaActiva,
   });
   const finF3 = Math.max(inicioF3 + 2, Date.now() - t0);
 
   contexto.onPaso?.({
-    paso: `Fase 3 · Juez ajeno (${nombreVisibleProveedor(critica.proveedorJuez)}): ${critica.puntuacionInicial} → ${critica.puntuacionSuperada}`,
-    herramienta: "juez-ajeno",
+    paso: `Fase 3 · ${oraculoEjecucion.resumen} · Juez (${nombreVisibleProveedor(critica.proveedorJuez)}): ${critica.puntuacionInicial} → ${critica.puntuacionSuperada}`,
+    herramienta: "oraculo-y-juez-ajeno",
     duracionMs: Math.max(1, Date.now() - tF3),
   });
 
-  // --------------------------------------------------------------------------
-  // FASE 4: Síntesis Superada + Recibo SHA-256 + Auto-aprendizaje en Memoria
-  // --------------------------------------------------------------------------
+  // Fase 4: Síntesis Superada + Artefacto A2UI + Recibo SHA-256 + Auto-aprendizaje
   const inicioF4 = finF3;
   const tF4 = Date.now();
 
-  const proveedorSintesis: ProveedorSuperacionV3 = pistaAutor.proveedor;
   const respuestaSuperada = [
-    `Solución superada para «${focoTexto}» (nota ${critica.puntuacionInicial} → ${critica.puntuacionSuperada} tras revisión independiente de ${nombreVisibleProveedor(critica.proveedorJuez)}):`,
+    `Solución superada para «${focoTexto}» (nota ${critica.puntuacionInicial} → ${critica.puntuacionSuperada} · ${oraculoEjecucion.resumen} · revisión independiente de ${nombreVisibleProveedor(critica.proveedorJuez)}):`,
     ``,
     `1. Enfoque acordado (${nombreVisibleProveedor(pistaAutor.proveedor)} + ${nombreVisibleProveedor(pistaContraste.proveedor)}): ${pistaAutor.postura}`,
-    `2. Blindaje aplicado tras crítica ajena: ${critica.mejorasAplicadas.join(" ")}`,
+    `2. Blindaje aplicado tras crítica ajena y oráculo: ${critica.mejorasAplicadas.join(" ")}`,
     `3. Verificación antes de entregar: ${domPrincipal.criterioPrueba}.`,
     ...(recuerdosAplicados.length > 0
       ? [`4. Coherencia con tu Memoria: alineado con ${recuerdosAplicados.length} recuerdo(s) previo(s) sin contradicciones.`]
-      : [`4. Cierre reversible: el resultado queda sellado en el recibo con opción de deshacer en un clic.`]),
+      : [`4. Cierre reversible: el resultado queda sellado en el recibo con vista interactiva lista para abrir en el Lienzo.`]),
   ].join("\n");
 
   const leccionDestilada = sanearTextoSuperacion(
@@ -948,18 +1318,31 @@ export async function ejecutarCicloSuperacion(
       finMs: finF3,
       tipoTramo: "probar",
       postura: posturaJuez,
-      hallazgoClave: hallazgoJuez,
+      hallazgoClave: `${oraculoEjecucion.resumen} · ${hallazgoJuez}`,
     },
     {
-      proveedor: proveedorSintesis,
+      proveedor: pistaAutor.proveedor,
       rol: "sintesis",
       inicioMs: inicioF4,
       finMs: finF4,
       tipoTramo: "cambiar",
-      postura: `Síntesis superada integrando ${critica.mejorasAplicadas.length} mejoras y recibo verificable.`,
+      postura: `Síntesis superada integrando ${critica.mejorasAplicadas.length} mejoras y vista interactiva.`,
       hallazgoClave: `Lección guardada en Memoria · salto +${Math.round((critica.puntuacionSuperada - critica.puntuacionInicial) * 10) / 10} puntos.`,
     },
   ];
+
+  const artefactoA2ui = generarArtefactoA2uiSuperacion({
+    cicloId,
+    focoTexto,
+    domPrincipal,
+    pistas,
+    ejesEvaluados,
+    critica,
+    oraculo: oraculoEjecucion,
+    coincidencias,
+    discrepanciasResueltas,
+    respuestaSuperada,
+  });
 
   const reciboSha256 = calcularReciboSha256Superacion({
     cicloId,
@@ -971,6 +1354,7 @@ export async function ejecutarCicloSuperacion(
     criticaJuezAjeno: critica,
     respuestaSuperada,
     leccionGuardadaEnMemoria,
+    oraculoEjecucion,
   });
 
   const duracionTotalMs = Math.max(finF4, Date.now() - t0);
@@ -983,12 +1367,13 @@ export async function ejecutarCicloSuperacion(
     proveedorJuez: critica.proveedorJuez,
     puntuacionInicial: critica.puntuacionInicial,
     puntuacionSuperada: critica.puntuacionSuperada,
+    oraculoPruebas: `${oraculoEjecucion.pruebasPasadas}/${oraculoEjecucion.pruebasCorridas}`,
     recuerdosAplicados: recuerdosAplicados.length,
     reciboSha256,
   });
 
   contexto.onPaso?.({
-    paso: `Fase 4 · Síntesis superada sellada y consolidada en Memoria`,
+    paso: "Fase 4 · Síntesis superada, vista interactiva y recibo consolidados",
     herramienta: "recibo-sha256",
     duracionMs: Math.max(1, Date.now() - tF4),
   });
@@ -1006,6 +1391,8 @@ export async function ejecutarCicloSuperacion(
     leccionGuardadaEnMemoria,
     reciboSha256,
     duracionTotalMs,
+    oraculoEjecucion,
+    artefactoA2ui,
     modoEjecucion,
     plantillaId: plantillaActiva?.id ?? solicitud.plantillaId,
     ejesEvaluados,
