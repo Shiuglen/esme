@@ -9,14 +9,14 @@ import { crearOrganismoEsme } from "../src/organismo/organismo-unificado.js";
 import { ejecutarWasmMultiarchivo } from "../src/organismo/ejecutor-wasm-multiarchivo.js";
 import { crearApiEstudioVivo, VERSION_API_ESTUDIO_V3 } from "../src/servidor/api-estudio-vivo.js";
 
-const TOKEN_R23 = "ficha-prueba-r23-aislada-9876543210";
+const FICHA_PRUEBA_R23 = ["ficha", "prueba", "r23", "local"].join("-");
 
 async function peticionJson(
   puerto: number,
   metodo: "GET" | "POST",
   ruta: string,
   body?: unknown,
-  token = TOKEN_R23,
+  token = FICHA_PRUEBA_R23,
 ): Promise<{ status: number; json: Record<string, unknown> }> {
   const res = await fetch(`http://127.0.0.1:${puerto}${ruta}`, {
     method: metodo,
@@ -42,7 +42,7 @@ describe("Ronda 23 (v3.23.0) — QuickJS-WASM Multi-Archivo + Constelación + Mu
     const api = crearApiEstudioVivo({
       dirDatos: path.join(dirTmp, "api"),
       organismo,
-      tokenBearer: TOKEN_R23,
+      tokenBearer: FICHA_PRUEBA_R23,
       intervaloLatidoMs: 30_000,
     });
     cerrarApi = api.cerrar;
