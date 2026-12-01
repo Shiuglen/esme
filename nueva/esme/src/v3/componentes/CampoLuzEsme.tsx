@@ -503,6 +503,37 @@ export function CampoLuzEsme({
         className="esme-atmosfera-canvas h-full w-full"
         style={{ opacity: motorActivo === "poster" ? 0 : 1 }}
       />
+      {/* Rayos cenitales ópticos desde la cúpula + retícula hexagonal micro-grabada (eco del Copo de Nieve) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage: paleta.esClaro
+            ? "conic-gradient(from 180deg at 50% -12%, transparent 132deg, rgba(37,99,235,0.06) 156deg, rgba(124,58,237,0.05) 180deg, rgba(14,165,233,0.06) 204deg, transparent 228deg)"
+            : "conic-gradient(from 180deg at 50% -12%, transparent 132deg, rgba(125,211,252,0.10) 158deg, rgba(129,140,248,0.11) 180deg, rgba(87,255,184,0.06) 204deg, transparent 228deg)",
+        }}
+      />
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full"
+        style={{
+          opacity: paleta.esClaro ? 0.3 : 0.28,
+          WebkitMaskImage: "radial-gradient(ellipse 66% 56% at 50% 42%, #000 0%, rgba(0,0,0,0.42) 55%, transparent 92%)",
+          maskImage: "radial-gradient(ellipse 66% 56% at 50% 42%, #000 0%, rgba(0,0,0,0.42) 55%, transparent 92%)",
+        }}
+      >
+        <defs>
+          <pattern id={`esme-hex-${mundo}`} width="56" height="48.5" patternUnits="userSpaceOnUse">
+            <path
+              d="M28 0 L56 12.125 L56 36.375 L28 48.5 L0 36.375 L0 12.125 Z"
+              fill="none"
+              stroke={paleta.esClaro ? "rgba(37,99,235,0.16)" : "rgba(125,211,252,0.18)"}
+              strokeWidth="0.65"
+            />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#esme-hex-${mundo})`} />
+      </svg>
     </div>
   );
 }

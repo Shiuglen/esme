@@ -55,7 +55,7 @@ async function peticionJson(
 
 describe("Ronda 22 — Oráculo de Ejecución Determinista Aislado + Artefacto A2UI", () => {
   it("evalúa cálculos/JS en node:vm congelado y bloquea intentos de escape de sandbox y bucles infinitos", () => {
-    expect(VERSION_MOTOR_SUPERACION_V3).toBe("3.23.0");
+    expect(VERSION_MOTOR_SUPERACION_V3).toBe("3.24.0");
 
     // Cálculo válido
     const okCalc = evaluarEnSandboxCongelado("const filas = [10, 20, 30]; filas.reduce((a, b) => a + b, 0)");
@@ -129,11 +129,11 @@ describe("Ronda 22 — Oráculo de Ejecución Determinista Aislado + Artefacto A
 
 describe("Ronda 22 — Autodiagnóstico Honesto de Frontera + CLI `bin/esme.mjs` + Endpoint v3.22.0", () => {
   it("diagnosticarFronteraYAutocritica mide RSS, activos Ed25519 reales y devuelve brechas honestas abiertas", async () => {
-    expect(VERSION_AUTODIAGNOSTICO_V3).toBe("3.23.0");
+    expect(VERSION_AUTODIAGNOSTICO_V3).toBe("3.24.0");
     const inf = await diagnosticarFronteraYAutocritica();
 
     expect(inf.ok).toBe(true);
-    expect(inf.version).toBe("3.23.0");
+    expect(inf.version).toBe("3.24.0");
     expect(inf.medidas.rssMb).toBeGreaterThan(0);
     expect(inf.medidas.activosEd25519Verificados).toBe(90);
     expect(inf.medidas.tiendaEd25519Valida).toBe(true);
@@ -156,7 +156,7 @@ describe("Ronda 22 — Autodiagnóstico Honesto de Frontera + CLI `bin/esme.mjs`
     });
     const diagJson = JSON.parse(outDiag) as { ok: boolean; version: string; medidas: { activosEd25519Verificados: number } };
     expect(diagJson.ok).toBe(true);
-    expect(diagJson.version).toBe("3.23.0");
+    expect(diagJson.version).toBe("3.24.0");
     expect(diagJson.medidas.activosEd25519Verificados).toBe(90);
 
     const outSup = execFileSync(
@@ -203,10 +203,10 @@ describe("Ronda 22 — Autodiagnóstico Honesto de Frontera + CLI `bin/esme.mjs`
     const puerto = (srv.address() as AddressInfo).port;
 
     try {
-      expect(VERSION_API_ESTUDIO_V3).toBe("3.23.0");
+      expect(VERSION_API_ESTUDIO_V3).toBe("3.24.0");
       const rEst = await peticionJson(puerto, "GET", "/api/v3/estado", { token: tokenAdmin });
       expect(rEst.status).toBe(200);
-      expect(rEst.json.version).toBe("3.23.0");
+      expect(rEst.json.version).toBe("3.24.0");
 
       // Sin auth -> 401
       expect((await peticionJson(puerto, "GET", "/api/v3/organismo/autodiagnostico")).status).toBe(401);
@@ -215,7 +215,7 @@ describe("Ronda 22 — Autodiagnóstico Honesto de Frontera + CLI `bin/esme.mjs`
       const rDiag = await peticionJson(puerto, "GET", "/api/v3/organismo/autodiagnostico", { token: tokenAdmin });
       expect(rDiag.status).toBe(200);
       expect(rDiag.json.ok).toBe(true);
-      expect(rDiag.json.version).toBe("3.23.0");
+      expect(rDiag.json.version).toBe("3.24.0");
       expect((rDiag.json.autocriticaAbierta as unknown[]).length).toBeGreaterThanOrEqual(4);
 
       // RBAC: invitado 403, miembro 200

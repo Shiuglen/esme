@@ -363,4 +363,142 @@ describe("Ronda 18 — La Mesa Viva Operativa Real (Salud Espacio + Checkpoints 
       "Propone un plan incremental seguro para dividir el servidor en módulos pequeños.",
     );
   });
+
+  it("Ronda 24 — hidrata Motores del Sandbox Políglota (en vivo) encima de Autocrítica con Recharts BarChart y 0 errores de consola", async () => {
+    const spyError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spyWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const descClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    const descClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 480 });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, value: 190 });
+    try {
+      const clienteBase = crearClienteVivo({ tokenInicial: null });
+      const obtenerCapacidadesOraculo = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          version: "3.24.0",
+          capacidades: {
+            javascript: {
+              disponible: true,
+              motor: "quickjs-wasm",
+              aislamiento: "QuickJS-WASM memoria lineal (32 MB · 250 ms · 0 red)",
+            },
+            python: {
+              disponible: true,
+              binario: "/usr/bin/python3",
+              version: "Python 3.12",
+              usaBubblewrap: true,
+              aislamiento: "bubblewrap/rlimit 192 MB · bloqueo de red y archivos externos",
+            },
+            sql: {
+              disponible: true,
+              motor: "sqlite-memoria",
+              aislamiento: "SQLite :memory: efímero (0 disco · 0 ATTACH)",
+            },
+          },
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          version: "3.24.0",
+          error: "Oráculo en mantenimiento controlado",
+        });
+
+      const obtenerAutodiagnosticoFrontera = vi.fn().mockResolvedValue({
+        ok: true,
+        origen: "vivo",
+        version: "3.24.0",
+        medidoEnIso: "2026-12-01T14:00:00.000Z",
+        medidas: {
+          memoriaRssMb: 92,
+          pesoInterfazKb: 771,
+          entradaInicialKb: 351,
+          totalDiferidoKb: 420,
+          activosVerificados: 90,
+          casasActivas: 4,
+          oraculoActivo: true,
+          motorOraculo: "quickjs-wasm",
+        },
+        fortalezasMedidas: ["Sandbox políglota activo con 3 motores reales."],
+        autocriticaAbierta: [],
+      });
+
+      const clienteMock = {
+        ...clienteBase,
+        obtenerCapacidadesOraculo,
+        obtenerAutodiagnosticoFrontera,
+      } as ClienteVivoV3;
+
+      render(
+        <VistaMesaViva
+          pal={PALETAS_ESTUDIO.nyx}
+          cliente={clienteMock}
+          nombreAdn="Nyx"
+          onAbrirEstudioAdn={vi.fn()}
+          onIrAChatConPrompt={vi.fn()}
+          onAbrirEnjambre={vi.fn()}
+          onAbrirDocumentos={vi.fn()}
+        />,
+      );
+
+      const panelPoliglota = screen.getByTestId("panel-poliglota-mesa");
+      const panelAutocritica = screen.getByTestId("panel-autodiagnostico-frontera");
+
+      // Debe aparecer estrictamente encima de "Autocrítica y Frontera Real"
+      expect(panelPoliglota.compareDocumentPosition(panelAutocritica) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(panelPoliglota).getByText("Motores del Sandbox Políglota (en vivo)")).toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(obtenerCapacidadesOraculo).toHaveBeenCalledTimes(1);
+        expect(within(panelPoliglota).getByTestId("poliglota-resumen-estado")).toHaveTextContent("3/3 activos · v3.24.0");
+        expect(within(panelPoliglota).getByTestId("poliglota-metricas-peso")).toHaveTextContent("Arranque: 351 KB");
+        expect(within(panelPoliglota).getByTestId("poliglota-metricas-peso")).toHaveTextContent("Bajo demanda: 420 KB");
+      });
+
+      // Los 3 motores reales con insignia de estado activo y capa de aislamiento
+      const motorPy = within(panelPoliglota).getByTestId("motor-poliglota-python");
+      expect(motorPy).toHaveTextContent("Python 3");
+      expect(motorPy).toHaveTextContent("bubblewrap/rlimit");
+      expect(within(motorPy).getByTestId("estado-motor-python")).toHaveTextContent("Activo");
+      expect(within(motorPy).getByTestId("aislamiento-motor-python")).toHaveTextContent(/192 MB/);
+
+      const motorJs = within(panelPoliglota).getByTestId("motor-poliglota-javascript");
+      expect(motorJs).toHaveTextContent("JavaScript · QuickJS-WASM");
+      expect(motorJs).toHaveTextContent("32 MB · 250 ms");
+      expect(within(motorJs).getByTestId("estado-motor-javascript")).toHaveTextContent("Activo");
+      expect(within(motorJs).getByTestId("aislamiento-motor-javascript")).toHaveTextContent(/memoria lineal/);
+
+      const motorSql = within(panelPoliglota).getByTestId("motor-poliglota-sql");
+      expect(motorSql).toHaveTextContent("SQL · SQLite :memory:");
+      expect(within(motorSql).getByTestId("estado-motor-sql")).toHaveTextContent("Activo");
+      expect(within(motorSql).getByTestId("aislamiento-motor-sql")).toHaveTextContent(/0 ATTACH/);
+
+      // Gráfico Recharts real renderizado dentro de la tarjeta
+      const contenedorGrafico = within(panelPoliglota).getByTestId("grafico-poliglota-recharts");
+      expect(contenedorGrafico.querySelector(".recharts-responsive-container")).toBeTruthy();
+      expect(contenedorGrafico.querySelector("svg")).toBeTruthy();
+
+      // Cero animaciones infinitas (`animate-spin`)
+      expect(panelPoliglota.querySelector(".animate-spin")).toBeNull();
+
+      // Comprobar de nuevo falla cerrado ante respuesta ok: false
+      fireEvent.click(within(panelPoliglota).getByTestId("btn-refrescar-poliglota"));
+      await waitFor(() => {
+        expect(obtenerCapacidadesOraculo).toHaveBeenCalledTimes(2);
+        expect(within(panelPoliglota).getByTestId("error-poliglota-mesa")).toHaveTextContent(
+          "Oráculo en mantenimiento controlado",
+        );
+      });
+
+      expect(spyError).not.toHaveBeenCalled();
+      expect(spyWarn).not.toHaveBeenCalled();
+    } finally {
+      if (descClientWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", descClientWidth);
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      if (descClientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", descClientHeight);
+      else delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      spyError.mockRestore();
+      spyWarn.mockRestore();
+    }
+  });
 });

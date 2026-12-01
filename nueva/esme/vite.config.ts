@@ -25,6 +25,20 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes("node_modules")) {
             if (id.includes("@xyflow")) return "vendor-xyflow";
+            if (id.includes("recharts") || id.includes("d3-") || id.includes("victory-vendor")) return "vendor-charts";
+            if (
+              id.includes("react-markdown") ||
+              id.includes("remark-") ||
+              id.includes("micromark") ||
+              id.includes("mdast") ||
+              id.includes("hast") ||
+              id.includes("unified") ||
+              id.includes("unist")
+            ) {
+              return "vendor-markdown";
+            }
+            if (id.includes("prism-react-renderer")) return "vendor-prism";
+            if (id.includes("sonner")) return "vendor-sonner";
             if (id.includes("react-diff-view") || id.includes("refractor") || id.includes("prismjs")) return "vendor-diff";
             if (id.includes("motion") || id.includes("framer-motion")) return "vendor-motion";
             if (id.includes("lucide-react")) return "vendor-icons";

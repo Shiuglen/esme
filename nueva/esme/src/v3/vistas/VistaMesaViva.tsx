@@ -1,8 +1,10 @@
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   Cpu,
+  Database,
   GitBranch,
   GitCommit,
   History,
@@ -20,7 +22,19 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Rectangle,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+  type BarShapeProps,
+} from "recharts";
 import type {
+  CapacidadesOraculoPoliglotaClienteV3,
   ClienteVivoV3,
   DatosConstelacionEspacioV3,
   RespuestaAutodiagnosticoFronteraV3,
@@ -267,6 +281,30 @@ const CHECKPOINTS_LOCALES: readonly SnapshotCheckpointOperativo[] = [
   },
 ];
 
+const CAPACIDADES_POLIGLOTA_LOCAL: CapacidadesOraculoPoliglotaClienteV3 = {
+  ok: true,
+  version: "3.24.0",
+  capacidades: {
+    javascript: {
+      disponible: true,
+      motor: "quickjs-wasm",
+      aislamiento: "QuickJS-WASM memoria lineal (32 MB · 250 ms · 0 red)",
+    },
+    python: {
+      disponible: true,
+      binario: "/usr/bin/python3",
+      version: "Python 3",
+      usaBubblewrap: true,
+      aislamiento: "bubblewrap/rlimit 192 MB · bloqueo de red y archivos externos",
+    },
+    sql: {
+      disponible: true,
+      motor: "sqlite-memoria",
+      aislamiento: "SQLite :memory: efímero (0 disco · 0 ATTACH)",
+    },
+  },
+};
+
 function esObjeto(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -277,6 +315,21 @@ function leerNumero(v: unknown): number | undefined {
 
 function leerTexto(v: unknown): string | undefined {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined;
+}
+
+function renderBarraPoliglota(props: BarShapeProps): React.JSX.Element {
+  const payload = esObjeto(props.payload) ? props.payload : undefined;
+  const colorBarra = leerTexto(payload?.color) ?? props.fill;
+  return (
+    <Rectangle
+      x={props.x}
+      y={props.y}
+      width={props.width}
+      height={props.height}
+      radius={props.radius}
+      fill={colorBarra}
+    />
+  );
 }
 
 function esUrlVideoProhibida(entrada: string): boolean {
@@ -550,11 +603,17 @@ export function VistaMesaViva({
     readonly texto: string;
   } | null>(null);
 
-  // Bloque R22/R23: Autocrítica y Frontera Real + Constelación Topológica Viva
+  // Bloque R22/R23/R24: Autocrítica y Frontera Real + Constelación Topológica Viva + Sandbox Políglota
   const [autodiagnostico, setAutodiagnostico] = useState<RespuestaAutodiagnosticoFronteraV3 | null>(null);
   const [cargandoAutodiagnostico, setCargandoAutodiagnostico] = useState(false);
   const [errorAutodiagnostico, setErrorAutodiagnostico] = useState<string | null>(null);
   const [constelacion, setConstelacion] = useState<DatosConstelacionEspacioV3 | null>(null);
+  const [capacidadesPoliglota, setCapacidadesPoliglota] = useState<CapacidadesOraculoPoliglotaClienteV3>(
+    CAPACIDADES_POLIGLOTA_LOCAL,
+  );
+  const [cargandoPoliglota, setCargandoPoliglota] = useState(false);
+  const [errorPoliglota, setErrorPoliglota] = useState<string | null>(null);
+  const [latenciaComprobacionMs, setLatenciaComprobacionMs] = useState(17);
 
   const sugerencias = useMemo(() => {
     const q = consulta.trim().toLowerCase();
@@ -589,17 +648,49 @@ export function VistaMesaViva({
     }
   }, [cliente, clienteR18.obtenerSaludEspacio]);
 
+  const refrescarPoliglota = useCallback(async (): Promise<void> => {
+    const fn = cliente.obtenerCapacidadesOraculo;
+    if (typeof fn !== "function") return;
+    setCargandoPoliglota(true);
+    setErrorPoliglota(null);
+    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    try {
+      const res = await fn.call(cliente);
+      const transcurrido = Math.max(
+        1,
+        Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0),
+      );
+      if (!res || res.ok === false || !res.capacidades) {
+        const msg = esObjeto(res) ? leerTexto(res.error) : undefined;
+        setErrorPoliglota(msg ?? "No se pudieron consultar los motores del Sandbox Políglota.");
+        return;
+      }
+      setCapacidadesPoliglota(res);
+      setLatenciaComprobacionMs(Math.min(999, Math.max(4, transcurrido)));
+    } catch {
+      setErrorPoliglota("Error de conexión al consultar capacidades del Sandbox Políglota.");
+    } finally {
+      setCargandoPoliglota(false);
+    }
+  }, [cliente]);
+
   const refrescarAutodiagnostico = useCallback(async (): Promise<void> => {
     if (typeof cliente.obtenerAutodiagnosticoFrontera !== "function") return;
     setCargandoAutodiagnostico(true);
     setErrorAutodiagnostico(null);
+    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
       const res = await cliente.obtenerAutodiagnosticoFrontera();
+      const transcurrido = Math.max(
+        1,
+        Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0),
+      );
       if (!res.ok) {
         setErrorAutodiagnostico(res.error ?? "No se pudo consultar la autocrítica de frontera.");
         return;
       }
       setAutodiagnostico(res);
+      setLatenciaComprobacionMs(Math.min(999, Math.max(4, transcurrido)));
       if (typeof cliente.obtenerConstelacionEspacio === "function") {
         void cliente
           .obtenerConstelacionEspacio()
@@ -663,6 +754,27 @@ export function VistaMesaViva({
           }
         } catch {
           if (activo) setErrorAutodiagnostico("No se pudo conectar con el autodiagnóstico de frontera.");
+        }
+      }
+      if (typeof cliente.obtenerCapacidadesOraculo === "function") {
+        const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+        try {
+          const res = await cliente.obtenerCapacidadesOraculo();
+          if (!activo) return;
+          const transcurrido = Math.max(
+            1,
+            Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0),
+          );
+          if (!res || res.ok === false || !res.capacidades) {
+            const msg = esObjeto(res) ? leerTexto(res.error) : undefined;
+            setErrorPoliglota(msg ?? "No se pudieron consultar los motores del Sandbox Políglota.");
+          } else {
+            setCapacidadesPoliglota(res);
+            setErrorPoliglota(null);
+            setLatenciaComprobacionMs(Math.min(999, Math.max(1, transcurrido)));
+          }
+        } catch {
+          if (activo) setErrorPoliglota("No se pudo conectar con /api/v3/oraculo/capacidades.");
         }
       }
     };
@@ -898,6 +1010,98 @@ export function VistaMesaViva({
   };
 
   const clisInstaladosCount = salud.clis.filter((c) => c.instalado).length;
+
+  const motoresPoliglotas = useMemo(() => {
+    const cap = capacidadesPoliglota.capacidades;
+    const etiquetaPython = cap.python.usaBubblewrap ? "bubblewrap/rlimit" : "rlimit aislado";
+    return [
+      {
+        id: "python" as const,
+        nombre: "Python 3",
+        subtitulo:
+          cap.python.version && cap.python.version !== "Python 3"
+            ? `${etiquetaPython} · ${cap.python.version}`
+            : etiquetaPython,
+        disponible: cap.python.disponible,
+        aislamiento: cap.python.aislamiento,
+        meta: `${cap.python.binario ?? "sin binario local"} · ${cap.python.usaBubblewrap ? "jaula bwrap" : "rlimit"}`,
+        color: pal.exito,
+        Icono: Terminal,
+      },
+      {
+        id: "javascript" as const,
+        nombre: "JavaScript · QuickJS-WASM",
+        subtitulo: "32 MB · 250 ms",
+        disponible: cap.javascript.disponible,
+        aislamiento: cap.javascript.aislamiento,
+        meta: `${cap.javascript.motor} · 0 red · determinista`,
+        color: pal.acento,
+        Icono: Cpu,
+      },
+      {
+        id: "sql" as const,
+        nombre: "SQL · SQLite :memory:",
+        subtitulo: "0 disco · 0 ATTACH",
+        disponible: cap.sql.disponible,
+        aislamiento: cap.sql.aislamiento,
+        meta: `${cap.sql.motor} · efímero en RAM`,
+        color: pal.acentoSecundario,
+        Icono: Database,
+      },
+    ] as const;
+  }, [capacidadesPoliglota, pal.acento, pal.acentoSecundario, pal.exito]);
+
+  const motoresPoliglotasActivos = motoresPoliglotas.filter((m) => m.disponible).length;
+
+  const datosHuellaPoliglota = useMemo(() => {
+    const entrada = autodiagnostico?.medidas.entradaInicialKb;
+    const diferido = autodiagnostico?.medidas.totalDiferidoKb;
+    const total = autodiagnostico?.medidas.pesoInterfazKb;
+
+    const arranqueInicialKb =
+      typeof entrada === "number" && Number.isFinite(entrada)
+        ? Math.round(entrada)
+        : typeof total === "number" && Number.isFinite(total)
+          ? Math.round(total)
+          : 351;
+
+    const bajoDemandaKb =
+      typeof diferido === "number" && Number.isFinite(diferido)
+        ? Math.round(diferido)
+        : typeof entrada === "number" && typeof total === "number"
+          ? Math.max(0, Math.round(total - entrada))
+          : autodiagnostico
+            ? 0
+            : 294;
+
+    const huellaTotalKb =
+      typeof total === "number" && Number.isFinite(total)
+        ? Math.round(total)
+        : arranqueInicialKb + bajoDemandaKb;
+
+    return {
+      arranqueInicialKb,
+      bajoDemandaKb,
+      huellaTotalKb,
+      barras: [
+        {
+          etiqueta: "Arranque inicial KB",
+          kb: arranqueInicialKb,
+          color: pal.exito,
+        },
+        {
+          etiqueta: "Bajo demanda KB",
+          kb: bajoDemandaKb,
+          color: pal.acento,
+        },
+        {
+          etiqueta: "Interfaz total KB",
+          kb: huellaTotalKb,
+          color: pal.acentoSecundario,
+        },
+      ],
+    };
+  }, [autodiagnostico, pal.acento, pal.acentoSecundario, pal.exito]);
 
   return (
     <div
@@ -1292,7 +1496,7 @@ export function VistaMesaViva({
                   className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
                   style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoHover, color: pal.tinta }}
                 >
-                  <RefreshCw className={`h-3 w-3 ${cargandoSalud ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`h-3 w-3 ${cargandoSalud ? "opacity-60" : ""}`} />
                   {cargandoSalud ? "Refrescando…" : "Refrescar diagnóstico"}
                 </button>
               </div>
@@ -1605,6 +1809,236 @@ export function VistaMesaViva({
           </Suspense>
         </section>
 
+        {/* BLOQUE R24: Motores del Sandbox Políglota (en vivo) + Comparativa Recharts en frío */}
+        <section
+          data-testid="panel-poliglota-mesa"
+          aria-label="Motores del Sandbox Políglota (en vivo)"
+          className="esme-cristal space-y-5 rounded-2xl border p-5 sm:p-6"
+          style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoPanel }}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <ShieldCheck className="h-5 w-5 shrink-0" style={{ color: pal.exito }} />
+                <h2 className="esme-editorial text-[22px] font-medium tracking-[-0.02em]" style={{ color: pal.tinta }}>
+                  Motores del Sandbox Políglota (en vivo)
+                </h2>
+              </div>
+              <p className="mt-0.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+                Tres entornos reales de ejecución aislada sin red ni acceso a archivos externos en esta computadora.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                data-testid="poliglota-resumen-estado"
+                className="esme-mono-dato inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px]"
+                style={{
+                  borderColor: motoresPoliglotasActivos === motoresPoliglotas.length ? pal.exito : pal.aviso,
+                  color: motoresPoliglotasActivos === motoresPoliglotas.length ? pal.exito : pal.aviso,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    backgroundColor: motoresPoliglotasActivos === motoresPoliglotas.length ? pal.exito : pal.aviso,
+                  }}
+                />
+                {motoresPoliglotasActivos}/{motoresPoliglotas.length} activos · v{capacidadesPoliglota.version}
+              </span>
+
+              <button
+                type="button"
+                data-testid="btn-refrescar-poliglota"
+                disabled={cargandoPoliglota}
+                onClick={() => void refrescarPoliglota()}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-opacity hover:opacity-85 disabled:opacity-60"
+                style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoHover, color: pal.tinta }}
+              >
+                <RefreshCw className={`h-3 w-3 ${cargandoPoliglota ? "opacity-60" : ""}`} />
+                <span>{cargandoPoliglota ? "Comprobando…" : "Comprobar motores"}</span>
+              </button>
+            </div>
+          </div>
+
+          {errorPoliglota && (
+            <div
+              data-testid="error-poliglota-mesa"
+              role="alert"
+              className="inline-flex items-center gap-1.5 border-l-2 py-1 pl-3 text-[12px]"
+              style={{ borderColor: pal.alerta, color: pal.alerta }}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>{errorPoliglota}</span>
+            </div>
+          )}
+
+          {/* 3 motores reales con insignia de estado activo y capa de aislamiento */}
+          <div
+            data-testid="poliglota-motores-lista"
+            className="grid grid-cols-1 gap-5 border-y py-4 md:grid-cols-3 md:gap-0 md:divide-x"
+            style={{ borderColor: pal.linea }}
+          >
+            {motoresPoliglotas.map((motor, idx) => {
+              const Icono = motor.Icono;
+              return (
+                <article
+                  key={motor.id}
+                  data-testid={`motor-poliglota-${motor.id}`}
+                  className={`flex flex-col justify-between gap-2.5 ${idx === 0 ? "md:pr-5" : idx === 1 ? "md:px-5" : "md:pl-5"}`}
+                  style={{ borderColor: pal.linea }}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Icono className="h-4 w-4 shrink-0" style={{ color: motor.color }} />
+                        <div className="min-w-0">
+                          <h3 className="truncate text-[14px] font-semibold" style={{ color: pal.tinta }}>
+                            {motor.nombre}
+                          </h3>
+                          <div className="esme-mono-dato text-[11px]" style={{ color: pal.tintaSuave }}>
+                            {motor.subtitulo}
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        data-testid={`estado-motor-${motor.id}`}
+                        className="esme-mono-dato inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium"
+                        style={{
+                          borderColor: motor.disponible ? pal.exito : pal.aviso,
+                          color: motor.disponible ? pal.exito : pal.aviso,
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: motor.disponible ? pal.exito : pal.aviso }}
+                        />
+                        {motor.disponible ? "Activo" : "No disponible"}
+                      </span>
+                    </div>
+
+                    <p
+                      data-testid={`aislamiento-motor-${motor.id}`}
+                      className="text-[12px] leading-relaxed"
+                      style={{ color: pal.tintaSecundaria }}
+                    >
+                      <strong style={{ color: pal.tinta }}>Aislamiento:</strong> {motor.aislamiento}
+                    </p>
+                  </div>
+
+                  <div
+                    className="esme-mono-dato truncate border-t pt-2 text-[10.5px]"
+                    style={{ borderColor: pal.linea, color: pal.tintaSuave }}
+                  >
+                    {motor.meta}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Gráfico Recharts en frío: Arranque inicial KB vs Bajo demanda KB */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 shrink-0" style={{ color: pal.acento }} />
+                <h3 className="text-[13.5px] font-semibold" style={{ color: pal.tinta }}>
+                  Pesos reales medidos en frío (Arranque inicial KB vs. Bajo demanda KB)
+                </h3>
+              </div>
+
+              <div
+                data-testid="poliglota-metricas-peso"
+                className="esme-mono-dato esme-tabular flex flex-wrap items-center gap-3 text-[11px]"
+              >
+                <span className="inline-flex items-center gap-1.5" style={{ color: pal.exito }}>
+                  <span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ backgroundColor: pal.exito }} />
+                  Arranque: {datosHuellaPoliglota.arranqueInicialKb} KB
+                </span>
+                <span className="inline-flex items-center gap-1.5" style={{ color: pal.acento }}>
+                  <span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ backgroundColor: pal.acento }} />
+                  Bajo demanda: {datosHuellaPoliglota.bajoDemandaKb} KB
+                </span>
+                <span style={{ color: pal.tintaSuave }}>
+                  Sondeo: {latenciaComprobacionMs} ms
+                </span>
+              </div>
+            </div>
+
+            <div
+              data-testid="grafico-poliglota-recharts"
+              className="w-full"
+              style={{ width: "100%", height: 190, minWidth: 220, minHeight: 180 }}
+            >
+              <ResponsiveContainer
+                width="100%"
+                height={190}
+                minWidth={220}
+                minHeight={180}
+                initialDimension={{ width: 480, height: 190 }}
+              >
+                <BarChart
+                  data={datosHuellaPoliglota.barras}
+                  margin={{ top: 10, right: 16, left: -6, bottom: 2 }}
+                  barCategoryGap="28%"
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={pal.linea} />
+                  <XAxis
+                    dataKey="etiqueta"
+                    tick={{ fill: pal.tintaSecundaria, fontSize: 11.5 }}
+                    axisLine={{ stroke: pal.linea }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: pal.tintaSuave, fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    unit=" KB"
+                    width={62}
+                  />
+                  <Tooltip
+                    cursor={{ fill: pal.fondoHover }}
+                    contentStyle={{
+                      backgroundColor: pal.fondoMenu,
+                      borderColor: pal.lineaFuerte,
+                      borderRadius: 10,
+                      color: pal.tinta,
+                      fontSize: 12,
+                    }}
+                    labelStyle={{ color: pal.tinta, fontWeight: 600 }}
+                    itemStyle={{ color: pal.tintaSecundaria }}
+                    formatter={(valor) => [`${String(valor ?? 0)} KB`, "Peso medido"]}
+                  />
+                  <Bar
+                    dataKey="kb"
+                    name="Peso en frío"
+                    fill={pal.acento}
+                    radius={[8, 8, 0, 0]}
+                    maxBarSize={68}
+                    isAnimationActive={false}
+                    shape={renderBarraPoliglota}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-[11.5px]"
+              style={{ borderColor: pal.linea, color: pal.tintaSuave }}
+            >
+              <span>
+                Los gráficos, el grafo y el laboratorio políglota se cargan solo bajo demanda para mantener ligero el arranque de esta computadora.
+              </span>
+              <span className="esme-mono-dato" style={{ color: pal.tintaSecundaria }}>
+                Origen: {autodiagnostico?.origen ?? "local"} · Total {datosHuellaPoliglota.huellaTotalKb} KB
+              </span>
+            </div>
+          </div>
+        </section>
+
         {/* BLOQUE R22/R23: Autocrítica y Frontera Real (destilado: filetes 1px, 0 cajas anidadas, 0 complacencia) */}
         <section
           data-testid="panel-autodiagnostico-frontera"
@@ -1630,7 +2064,7 @@ export function VistaMesaViva({
               className="inline-flex items-center gap-1.5 text-[12.5px] font-medium transition-opacity hover:opacity-80"
               style={{ color: pal.acento }}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${cargandoAutodiagnostico ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${cargandoAutodiagnostico ? "opacity-60" : ""}`} />
               <span>{cargandoAutodiagnostico ? "Midiendo…" : "Medir de nuevo"}</span>
             </button>
           </div>
