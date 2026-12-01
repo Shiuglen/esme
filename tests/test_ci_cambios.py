@@ -48,6 +48,15 @@ def test_el_faro_tiene_su_propia_ci():
     assert decide("faro/src/servidor.ts", "scripts/esme-versiones.mjs", ".github/workflows/faro.yml") == {"app": False, "cerebro": False}
 
 
+def test_nueva_esme_tiene_su_propia_ci():
+    assert decide(
+        "nueva/harness/src/servidor/api-estudio-vivo.ts",
+        "nueva/esme/src/v3/EsmeEstudioV3.tsx",
+        ".github/workflows/nueva-esme.yml",
+        ".gitleaksignore",
+    ) == {"app": False, "cerebro": False}
+
+
 def test_lo_desconocido_lo_corre_todo():
     assert decide("kit/paquete.ts") == {"app": True, "cerebro": True}
     assert decide("launch-esme.sh") == {"app": True, "cerebro": True}

@@ -41,8 +41,18 @@ jobs:
         run: npm ci
       - name: comprobación de tipos (tsc)
         run: npx tsc --noEmit
-      - name: pruebas del núcleo, tienda oficial, radar y API v3
-        run: npx vitest run pruebas/radar-video-y-folding-r17.test.ts pruebas/tienda-oficial-y-checkpoints-r18.test.ts pruebas/api-enjambre-y-release-r15.test.ts
+      - name: pruebas del núcleo, tienda oficial, superación y oráculo
+        run: >-
+          npx vitest run
+          pruebas/api-enjambre-y-release-r15.test.ts
+          pruebas/perfil-y-absorbedor-r15.test.ts
+          pruebas/radar-video-y-folding-r17.test.ts
+          pruebas/tienda-oficial-y-checkpoints-r18.test.ts
+          pruebas/puente-casas-failover-r18.test.ts
+          pruebas/plantillas-y-perfiles-r19.test.ts
+          pruebas/superacion-recursiva-r20.test.ts
+          pruebas/catalogo-destilado-r21.test.ts
+          pruebas/oraculo-y-autodiagnostico-r22.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest
@@ -55,10 +65,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: nueva/esme/package-lock.json
       - name: instalar dependencias
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
       - name: compilación de producción (tsc + vite build)
         run: npm run build
       - name: pruebas unitarias de interfaz (vitest)

@@ -9,7 +9,21 @@ Probado en `tests/test_ci_cambios.py`.
 """
 import sys
 
-NADA = ("docs/", "marca/", "README.md", "CLAUDE.md", "LICENSE", ".gitignore", "faro/", "scripts/esme-versiones.mjs", ".github/workflows/faro.yml")
+NADA = (
+    "docs/",
+    "marca/",
+    "README.md",
+    "CLAUDE.md",
+    "LICENSE",
+    ".gitignore",
+    ".gitleaksignore",
+    ".gitleaks.toml",
+    "faro/",
+    "scripts/esme-versiones.mjs",
+    ".github/workflows/faro.yml",
+    "nueva/",
+    ".github/workflows/nueva-esme.yml",
+)
 APP = ("app/",)
 CEREBRO = ("daimon/", "tests/", "scripts/", "mcp/")
 LOS_DOS = ("pyproject.toml", "cerebro-requisitos.txt")
