@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Code2,
   Command as CommandIcon,
+  Cpu,
   Download,
   Eye,
   FileDown,
@@ -21,6 +22,8 @@ import {
   Lock,
   Mic,
   MicOff,
+  Network,
+  Play,
   Plus,
   ShieldCheck,
   Sparkles,
@@ -29,7 +32,7 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { Diff, Hunk, parseDiff } from "react-diff-view";
 import "react-diff-view/style/index.css";
 import { Group, Panel, Separator } from "react-resizable-panels";
@@ -50,13 +53,17 @@ import {
   type RefNavegadorV3,
   type RespuestaArenaV3,
   type RespuestaSuperacionV3,
+  type ResultadoOraculoWasmV3,
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
+import { InsigniaProveedorReal } from "../componentes/InsigniaProveedorReal";
 import {
   PortadaVivaChat,
   SUGERENCIAS_PORTADA_DESTILADAS,
 } from "../componentes/PortadaVivaChat";
+
+const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -293,6 +300,9 @@ export function VistaEstudioChat({
     xai: 90.2,
   });
   const [animarCifras, setAnimarCifras] = useState(false);
+  const [mostrarGrafoSuperacion, setMostrarGrafoSuperacion] = useState(false);
+  const [ejecutandoWasmVivo, setEjecutandoWasmVivo] = useState(false);
+  const [resultadoWasmVivo, setResultadoWasmVivo] = useState<ResultadoOraculoWasmV3 | null>(null);
 
   const archivosDiff = useMemo(() => {
     try {
@@ -452,6 +462,47 @@ export function VistaEstudioChat({
   const formatearNotaEs = (nota: number): string =>
     (Number.isFinite(nota) ? nota : 0).toFixed(1).replace(".", ",");
 
+  const segmentarRespuestaEditorial = (texto: string): {
+    readonly cabecera: string;
+    readonly puntos: readonly { readonly indice: string; readonly cuerpo: string }[];
+  } => {
+    const limpio = texto.trim();
+    const partes = limpio.split(/\s+(?=[1-6]\.\s+)/);
+    if (partes.length <= 1) {
+      return { cabecera: limpio, puntos: [] };
+    }
+    const [cabecera = "", ...resto] = partes;
+    const puntos = resto
+      .map((bloque) => {
+        const m = /^([1-6])\.\s+([\s\S]+)$/.exec(bloque.trim());
+        return m ? { indice: m[1]!, cuerpo: m[2]!.trim() } : { indice: "•", cuerpo: bloque.trim() };
+      })
+      .filter((p) => p.cuerpo.length > 0);
+    return { cabecera: cabecera.replace(/:\s*$/, ""), puntos };
+  };
+
+  const ejecutarPruebaWasmVivo = async () => {
+    if (!cliente.ejecutarOraculoWasm) return;
+    setEjecutandoWasmVivo(true);
+    try {
+      const res = await cliente.ejecutarOraculoWasm({
+        archivos: {
+          "calculo.js": "export const evaluarBalance = (a, b, c) => (a + b + c) / 4;",
+          "main.js":
+            'import { evaluarBalance } from "./calculo.js"; globalThis.__ESME_RESULT = { promedio: evaluarBalance(420, 380, 200), sinFugas: typeof globalThis.process === "undefined" };',
+        },
+        entrada: "main.js",
+        pruebas: [
+          { nombre: "balance-exacto", codigo: "globalThis.__ESME_RESULT.promedio === 250" },
+          { nombre: "aislamiento-wasm", codigo: "globalThis.__ESME_RESULT.sinFugas === true" },
+        ],
+      });
+      setResultadoWasmVivo(res);
+    } finally {
+      setEjecutandoWasmVivo(false);
+    }
+  };
+
   const ultimoMensajeUsuario = useMemo(() => {
     for (let i = mensajes.length - 1; i >= 0; i--) {
       if (mensajes[i]?.rol === "usuario" && mensajes[i]?.texto.trim()) {
@@ -532,35 +583,40 @@ export function VistaEstudioChat({
         </div>
       )}
 
-      {superacionActiva && (
+      {superacionActiva && (() => {
+        const respuestaEstructurada = segmentarRespuestaEditorial(superacionActiva.respuestaSuperada);
+        const proveedoresParticipantes = Array.from(
+          new Set(superacionActiva.pistas.map((p) => p.proveedor)),
+        );
+        return (
         <section
           data-testid="panel-superacion-resultado"
           aria-label="Resultado de superación con varias IAs"
-          className="space-y-5 border-y py-5 text-left"
-          style={{ borderColor: pal.lineaFuerte }}
+          className="esme-superficie-nivel-dios space-y-5 rounded-2xl border p-5 text-left sm:p-6"
+          style={{
+            borderColor: pal.lineaFuerte,
+            backgroundColor: pal.fondoPanel,
+            boxShadow: pal.sombraPanel,
+          }}
         >
-          {/* Cabecera + Salto de calidad tras crítica ajena */}
+          {/* Cabecera protagonista: Veredicto + Proveedores SVG reales + Salto animado */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4" style={{ borderColor: pal.linea }}>
-            <div className="space-y-1">
-              <h2 className="esme-titular text-[20px] font-semibold" style={{ color: pal.tinta }}>
-                Respuesta superada con varias IAs
-              </h2>
-              <div className="flex flex-wrap items-center gap-3 text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
-                <span className="inline-flex items-center gap-1.5">
-                  <IconoCasa casa={superacionActiva.criticaJuezAjeno.proveedorJuez} tamano={14} />
-                  <span>
-                    Crítica ajena por {nombreProveedorCorto(superacionActiva.criticaJuezAjeno.proveedorJuez)}
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1.5" style={{ color: pal.exito }}>
-                  <ShieldCheck className="size-3.5" />
-                  <span>Recibo comprobado</span>
-                </span>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="esme-editorial text-[24px] font-medium leading-tight tracking-[-0.02em]" style={{ color: pal.tinta }}>
+                  Respuesta superada con varias IAs
+                </h2>
                 {superacionActiva.oraculoEjecucion && (
                   <span
                     data-testid="superacion-oraculo-badge"
-                    className="inline-flex items-center gap-1.5 font-medium"
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium"
                     style={{
+                      borderColor:
+                        superacionActiva.oraculoEjecucion.ejecutado &&
+                        superacionActiva.oraculoEjecucion.pruebasPasadas ===
+                          superacionActiva.oraculoEjecucion.pruebasCorridas
+                          ? pal.exito
+                          : pal.aviso,
                       color:
                         superacionActiva.oraculoEjecucion.ejecutado &&
                         superacionActiva.oraculoEjecucion.pruebasPasadas ===
@@ -578,64 +634,187 @@ export function VistaEstudioChat({
                   </span>
                 )}
               </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                {proveedoresParticipantes.map((prov) => (
+                  <InsigniaProveedorReal
+                    key={prov}
+                    casa={prov}
+                    pal={pal}
+                    compacto
+                    estado={prov === superacionActiva.criticaJuezAjeno.proveedorJuez ? "juez" : "activo"}
+                    rol={prov === superacionActiva.criticaJuezAjeno.proveedorJuez ? "Juez ajeno" : undefined}
+                  />
+                ))}
+                <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: pal.exito }}>
+                  <ShieldCheck className="size-3.5" />
+                  <span>Crítica ajena por {nombreProveedorCorto(superacionActiva.criticaJuezAjeno.proveedorJuez)} · Recibo comprobado</span>
+                </span>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="text-right">
-                <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
-                  Salto tras crítica ajena
-                </div>
-                <div
-                  data-testid="superacion-salto-calidad"
-                  className="font-mono text-[22px] font-semibold leading-tight tabular-nums"
-                  style={{ color: pal.exito }}
-                >
-                  {formatearNotaEs(superacionActiva.criticaJuezAjeno.puntuacionInicial)} →{" "}
-                  {formatearNotaEs(superacionActiva.criticaJuezAjeno.puntuacionSuperada)}
-                </div>
+            <div className="flex flex-col items-end gap-1">
+              <span className="text-[11px] font-medium" style={{ color: pal.tintaSuave }}>
+                Salto tras crítica ajena
+              </span>
+              <div
+                data-testid="superacion-salto-calidad"
+                className="esme-tabular inline-flex items-baseline gap-1.5 font-mono text-[24px] font-semibold leading-none"
+                style={{ color: pal.exito }}
+              >
+                <span style={{ color: pal.tintaSuave, fontSize: 17 }}>
+                  {formatearNotaEs(superacionActiva.criticaJuezAjeno.puntuacionInicial)}
+                </span>{" "}
+                <span aria-hidden="true">→</span>{" "}
+                <span>{formatearNotaEs(superacionActiva.criticaJuezAjeno.puntuacionSuperada)}</span>
               </div>
-
-              {superacionActiva.artefactoA2ui && (
-                <button
-                  type="button"
-                  data-testid="btn-abrir-lienzo-superacion"
-                  onClick={() => {
-                    const art = superacionActiva.artefactoA2ui;
-                    if (!art) return;
-                    onAbrirArtefactoEnLienzo?.(art);
-                    onCambiarPanelDerecho("lienzo");
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-medium transition-opacity hover:opacity-85"
-                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
-                >
-                  <Code2 className="size-3.5" style={{ color: pal.acentoTexto }} />
-                  <span>Abrir vista interactiva en Lienzo</span>
-                </button>
-              )}
-
-              {onAbrirMultipista && (
-                <button
-                  type="button"
-                  data-testid="btn-ver-en-multipista"
-                  onClick={() => onAbrirMultipista(superacionActiva)}
-                  className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-opacity hover:opacity-90"
-                  style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
-                >
-                  <Layers className="size-3.5" />
-                  <span>Ver en Estudio Multipista</span>
-                  <ArrowRight className="size-3.5" />
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Síntesis superada */}
-          <div data-testid="superacion-respuesta" className="space-y-2">
-            <p className="max-w-[66ch] text-[15px] leading-[1.68]" style={{ color: pal.tinta }}>
-              {superacionActiva.respuestaSuperada}
+          {/* Barra de acciones de alto valor: Comprobar WASM en vivo · Grafo interactivo · Lienzo · Multipista */}
+          <div className="flex flex-wrap items-center gap-2">
+            {cliente.ejecutarOraculoWasm && (
+              <button
+                type="button"
+                data-testid="btn-ejecutar-wasm-vivo"
+                disabled={ejecutandoWasmVivo}
+                onClick={() => void ejecutarPruebaWasmVivo()}
+                className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-60"
+                style={{
+                  borderColor: resultadoWasmVivo?.ok ? pal.exito : pal.lineaFuerte,
+                  backgroundColor: pal.fondoHover,
+                  color: pal.tinta,
+                }}
+              >
+                <Play className="size-3.5" style={{ color: pal.exito }} />
+                <span>{ejecutandoWasmVivo ? "Ejecutando en caja aislada..." : "Comprobar prueba en vivo"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="btn-toggle-grafo-superacion"
+              onClick={() => setMostrarGrafoSuperacion((v) => !v)}
+              className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12.5px] font-medium"
+              style={{
+                borderColor: mostrarGrafoSuperacion ? pal.acento : pal.lineaFuerte,
+                backgroundColor: mostrarGrafoSuperacion ? pal.acentoSuave : "transparent",
+                color: mostrarGrafoSuperacion ? pal.acentoTexto : pal.tinta,
+              }}
+            >
+              <Network className="size-3.5" style={{ color: pal.acentoTexto }} />
+              <span>{mostrarGrafoSuperacion ? "Ocultar grafo" : "Ver grafo de trabajo"}</span>
+            </button>
+
+            {superacionActiva.artefactoA2ui && (
+              <button
+                type="button"
+                data-testid="btn-abrir-lienzo-superacion"
+                onClick={() => {
+                  const art = superacionActiva.artefactoA2ui;
+                  if (!art) return;
+                  onAbrirArtefactoEnLienzo?.(art);
+                  onCambiarPanelDerecho("lienzo");
+                }}
+                className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12.5px] font-medium"
+                style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+              >
+                <Code2 className="size-3.5" style={{ color: pal.acentoTexto }} />
+                <span>Abrir vista interactiva en Lienzo</span>
+              </button>
+            )}
+
+            {onAbrirMultipista && (
+              <button
+                type="button"
+                data-testid="btn-ver-en-multipista"
+                onClick={() => onAbrirMultipista(superacionActiva)}
+                className="esme-micro-eleva ml-auto inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold"
+                style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+              >
+                <Layers className="size-3.5" />
+                <span>Ver en Estudio Multipista</span>
+                <ArrowRight className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Resultado en vivo de la caja aislada multi-archivo */}
+          {resultadoWasmVivo && (
+            <div
+              data-testid="superacion-wasm-resultado-vivo"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px]"
+              style={{
+                borderColor: resultadoWasmVivo.ok ? pal.exito : pal.alerta,
+                backgroundColor: pal.esClaro ? "rgba(15,118,110,0.06)" : "rgba(52,211,153,0.08)",
+                color: pal.tinta,
+              }}
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <Cpu className="size-4" style={{ color: resultadoWasmVivo.ok ? pal.exito : pal.alerta }} />
+                <span>
+                  {resultadoWasmVivo.ok
+                    ? `Prueba comprobada en caja aislada · ${resultadoWasmVivo.pruebasPasadas}/${resultadoWasmVivo.pruebasCorridas} aprobadas`
+                    : `Prueba detenida de forma segura (${resultadoWasmVivo.error ?? "bloqueo"})`}
+                </span>
+              </span>
+              <span className="esme-tabular font-mono text-[11.5px]" style={{ color: pal.tintaSecundaria }}>
+                {resultadoWasmVivo.duracionMs} ms · {Math.max(1, Math.round(resultadoWasmVivo.memoriaPicoBytes / 1024))} KB memoria aislada · {resultadoWasmVivo.archivosVerificados.length} archivo(s)
+              </span>
+            </div>
+          )}
+
+          {/* Grafo interactivo @xyflow/react bajo demanda */}
+          {mostrarGrafoSuperacion && (
+            <Suspense
+              fallback={
+                <div className="rounded-xl border px-4 py-6 text-center text-[12.5px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+                  Cargando mapa de trabajo...
+                </div>
+              }
+            >
+              <GrafoTopologiaViva
+                pal={pal}
+                modo="superacion"
+                superacion={superacionActiva}
+                alturaPx={290}
+              />
+            </Suspense>
+          )}
+
+          {/* Síntesis superada estructurada (cero muro plano de texto) */}
+          <div data-testid="superacion-respuesta" className="space-y-3.5">
+            <p
+              className="max-w-[68ch] border-l-2 pl-3.5 text-[15px] font-medium leading-[1.62]"
+              style={{ borderColor: pal.acento, color: pal.tinta }}
+            >
+              {respuestaEstructurada.cabecera}
             </p>
+            {respuestaEstructurada.puntos.length > 0 && (
+              <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {respuestaEstructurada.puntos.map((pt, i) => (
+                  <li
+                    key={`pt-${i}`}
+                    className="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13.5px] leading-[1.58]"
+                    style={{
+                      borderColor: pal.linea,
+                      backgroundColor: pal.esClaro ? "rgba(255,255,255,0.58)" : "rgba(20,28,46,0.44)",
+                      color: pal.tintaSecundaria,
+                    }}
+                  >
+                    <span
+                      className="esme-tabular mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold"
+                      style={{ backgroundColor: pal.acentoSuave, color: pal.acentoTexto }}
+                    >
+                      {pt.indice}
+                    </span>
+                    <span style={{ color: pal.tinta }}>{pt.cuerpo}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
             {superacionActiva.objetivoAmpliado && (
-              <p className="max-w-[66ch] text-[13px]" style={{ color: pal.tintaSuave }}>
+              <p className="max-w-[68ch] text-[12.5px] leading-relaxed" style={{ color: pal.tintaSuave }}>
                 Enfoque ampliado: {superacionActiva.objetivoAmpliado}
               </p>
             )}
@@ -749,7 +928,8 @@ export function VistaEstudioChat({
             </div>
           </details>
         </section>
-      )}
+        );
+      })()}
     </div>
   );
 
@@ -759,6 +939,7 @@ export function VistaEstudioChat({
   const composer = (
     <div
       data-testid="barra-composer"
+      data-activo={modoSuperacion || superando || puedeEnviar ? "true" : "false"}
       onDragOver={(e) => {
         e.preventDefault();
         setArrastrandoArchivo(true);
@@ -770,7 +951,7 @@ export function VistaEstudioChat({
         const archivo = e.dataTransfer?.files?.[0];
         if (archivo) void procesarArchivoAdjunto(archivo);
       }}
-      className="relative w-full rounded-[22px] border transition-colors"
+      className="esme-barco-comando relative w-full rounded-[22px] border transition-colors"
       style={{
         backgroundColor: pal.fondoComposer,
         borderColor: arrastrandoArchivo ? pal.acento : pal.lineaFuerte,
@@ -1104,13 +1285,15 @@ export function VistaEstudioChat({
     </div>
   );
 
-  // Portada destilada: un solo protagonista escultórico en el centro con espacio negativo sereno
+  // Portada Familiar Nivel Dios: entrada instantánea estilo Claude / Grok con craft táctil y 0 clutter
   if (!mostrarSplit) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-10">
-        <div className="flex w-full max-w-[660px] flex-col items-center gap-7">
-          <div className="flex flex-col items-center gap-3.5">
-            <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={34} />
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-8 sm:py-10">
+        <div className="flex w-full max-w-[740px] flex-col items-center gap-6">
+          <div className="flex w-full flex-col items-center gap-2">
+            {estadoOrbe !== "reposo" && (
+              <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={28} />
+            )}
             <PortadaVivaChat
               paleta={pal}
               nombreAdn={nombreAdn}
@@ -1128,12 +1311,11 @@ export function VistaEstudioChat({
 
           <div className="w-full">{composer}</div>
 
-          {/* Solo 3 sugerencias limpias sin bordes ni tarjetas; desaparecen al escribir 1 letra */}
+          {/* 4 chips horizontales familiares (estilo Claude / Grok): acción inmediata con 1 clic */}
           {borrador.length === 0 && !superacionActiva && (
             <div
               data-testid="portada-sugerencias"
-              className="w-full divide-y"
-              style={{ borderColor: pal.linea }}
+              className="flex w-full flex-wrap items-center justify-center gap-2"
             >
               {SUGERENCIAS_PORTADA_DESTILADAS.map((sug) => (
                 <button
@@ -1144,11 +1326,19 @@ export function VistaEstudioChat({
                     onBorradorChange(sug.prompt);
                     textareaRef.current?.focus();
                   }}
-                  className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-[13px] transition-opacity hover:opacity-100"
-                  style={{ borderColor: pal.linea, color: pal.tintaSuave }}
+                  title={sug.texto}
+                  className="esme-micro-eleva inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[12.5px] font-medium"
+                  style={{
+                    borderColor: pal.lineaFuerte,
+                    backgroundColor: pal.fondoPildoraPortada,
+                    color: pal.tintaSecundaria,
+                    boxShadow: pal.esClaro
+                      ? "inset 0 1px 0 rgba(255,255,255,0.9)"
+                      : "inset 0 1px 0 rgba(255,255,255,0.08)",
+                  }}
                 >
-                  <span className="truncate">{sug.texto}</span>
-                  <ArrowRight className="size-3.5 shrink-0 opacity-60" strokeWidth={1.65} />
+                  <Sparkles className="size-3.5 shrink-0" style={{ color: pal.acentoTexto }} />
+                  <span>{sug.etiquetaCorta}</span>
                 </button>
               ))}
             </div>

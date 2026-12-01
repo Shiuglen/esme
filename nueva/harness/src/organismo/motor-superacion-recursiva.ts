@@ -19,8 +19,9 @@ import {
   type PasoEjecucionChat,
   type PuenteCasasReales,
 } from "../servidor/puente-casas-reales.js";
+import { ejecutarExpresionWasmRapida } from "./ejecutor-wasm-multiarchivo.js";
 
-export const VERSION_MOTOR_SUPERACION_V3 = "3.22.0" as const;
+export const VERSION_MOTOR_SUPERACION_V3 = "3.23.0" as const;
 export const MAX_CHARS_MENSAJE_SUPERACION = 12_000;
 export const MAX_HISTORIAL_SUPERACION = 20;
 export const TIMEOUT_ORACULO_VM_MS = 250;
@@ -1032,7 +1033,7 @@ function ejecutarCriticaJuezAjeno(params: {
     debilidades.push(
       `El borrador inicial no trazaba explícitamente cómo se cumplen los ${recuerdosAplicados.length} recuerdos activos de Memoria.`,
     );
-    mejoras.push(`Se ancló cada paso con la Memoria previa (${recuerdosAplicados[0]!.slice(0, 90)}) y los comprobadores vigentes.`);
+    mejoras.push(`Se ancló cada paso con la Memoria previa (${resumirFragmentoMensaje(recuerdosAplicados[0]!, 140)}) y los comprobadores vigentes.`);
   } else if (plantillaActiva) {
     mejoras.push(`Se verificó alineación con la plantilla «${plantillaActiva.nombre}» y las 4 anclas inmutables.`);
   }

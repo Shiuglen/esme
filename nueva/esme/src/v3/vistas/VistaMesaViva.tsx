@@ -19,12 +19,16 @@ import {
   Zap,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type {
   ClienteVivoV3,
+  DatosConstelacionEspacioV3,
   RespuestaAutodiagnosticoFronteraV3,
 } from "../cliente-vivo";
+import { CifraViva } from "../CifraViva";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
+
+const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
 
 export interface PropsVistaMesaViva {
   readonly pal: PaletaMundoEstudio;
@@ -546,10 +550,11 @@ export function VistaMesaViva({
     readonly texto: string;
   } | null>(null);
 
-  // Bloque R22: Autocrítica y Frontera Real (`GET /api/v3/organismo/autodiagnostico`)
+  // Bloque R22/R23: Autocrítica y Frontera Real + Constelación Topológica Viva
   const [autodiagnostico, setAutodiagnostico] = useState<RespuestaAutodiagnosticoFronteraV3 | null>(null);
   const [cargandoAutodiagnostico, setCargandoAutodiagnostico] = useState(false);
   const [errorAutodiagnostico, setErrorAutodiagnostico] = useState<string | null>(null);
+  const [constelacion, setConstelacion] = useState<DatosConstelacionEspacioV3 | null>(null);
 
   const sugerencias = useMemo(() => {
     const q = consulta.trim().toLowerCase();
@@ -595,6 +600,14 @@ export function VistaMesaViva({
         return;
       }
       setAutodiagnostico(res);
+      if (typeof cliente.obtenerConstelacionEspacio === "function") {
+        void cliente
+          .obtenerConstelacionEspacio()
+          .then((c) => {
+            if (c.ok && c.nodos.length > 0) setConstelacion(c);
+          })
+          .catch(() => undefined);
+      }
     } catch {
       setErrorAutodiagnostico("Error de conexión al medir el autodiagnóstico.");
     } finally {
@@ -1559,7 +1572,40 @@ export function VistaMesaViva({
           </article>
         </div>
 
-        {/* BLOQUE R22: Autocrítica y Frontera Real (destilado: filetes 1px, 0 cajas anidadas, 0 complacencia) */}
+        {/* BLOQUE R23: Constelación interactiva del espacio (@xyflow/react diferido) */}
+        <section
+          data-testid="panel-constelacion-mesa"
+          aria-label="Constelación viva del espacio"
+          className="space-y-3 border-t pt-7"
+          style={{ borderColor: pal.lineaFuerte }}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="esme-editorial text-[22px] font-medium tracking-[-0.02em]" style={{ color: pal.tinta }}>
+                Constelación viva del espacio
+              </h2>
+              <p className="mt-0.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
+                Mapa interactivo de tus proveedores activos, Memoria Viva, Plantilla, Caja Aislada y Tienda Privada.
+              </p>
+            </div>
+          </div>
+          <Suspense
+            fallback={
+              <div className="rounded-2xl border px-4 py-10 text-center text-[12.5px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+                Preparando constelación interactiva...
+              </div>
+            }
+          >
+            <GrafoTopologiaViva
+              pal={pal}
+              modo="constelacion"
+              constelacion={constelacion}
+              alturaPx={310}
+            />
+          </Suspense>
+        </section>
+
+        {/* BLOQUE R22/R23: Autocrítica y Frontera Real (destilado: filetes 1px, 0 cajas anidadas, 0 complacencia) */}
         <section
           data-testid="panel-autodiagnostico-frontera"
           aria-label="Autocrítica y Frontera Real"
@@ -1568,7 +1614,7 @@ export function VistaMesaViva({
         >
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
-              <h2 className="esme-titular text-[20px] font-semibold" style={{ color: pal.tinta }}>
+              <h2 className="esme-editorial text-[22px] font-medium tracking-[-0.02em]" style={{ color: pal.tinta }}>
                 Autocrítica y Frontera Real
               </h2>
               <p className="mt-0.5 text-[13px]" style={{ color: pal.tintaSecundaria }}>
@@ -1610,19 +1656,42 @@ export function VistaMesaViva({
             <div className="sm:pr-5">
               <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>Memoria en uso</div>
               <div className="esme-titular esme-tabular mt-1 text-[22px]" style={{ color: pal.tinta }}>
-                {autodiagnostico?.medidas.memoriaRssMb ?? salud.sistema.ramUsadaMb} MB
+                <CifraViva
+                  value={autodiagnostico?.medidas.memoriaRssMb ?? salud.sistema.ramUsadaMb}
+                  animated={true}
+                  suffix=" MB"
+                />
               </div>
             </div>
             <div className="sm:px-5" style={{ borderColor: pal.linea }}>
-              <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>Peso de interfaz</div>
-              <div className="esme-titular esme-tabular mt-1 text-[22px]" style={{ color: pal.tinta }}>
-                {autodiagnostico?.medidas.pesoInterfazKb ?? 645} KB
+              <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
+                {autodiagnostico?.medidas.entradaInicialKb != null ? "Arranque inicial" : "Peso de interfaz"}
               </div>
+              <div className="esme-titular esme-tabular mt-1 text-[22px]" style={{ color: pal.tinta }}>
+                <CifraViva
+                  value={
+                    autodiagnostico?.medidas.entradaInicialKb ??
+                    autodiagnostico?.medidas.pesoInterfazKb ??
+                    645
+                  }
+                  animated={true}
+                  suffix=" KB"
+                />
+              </div>
+              {autodiagnostico?.medidas.totalDiferidoKb != null && (
+                <div className="text-[11px]" style={{ color: pal.tintaSuave }}>
+                  +{autodiagnostico.medidas.totalDiferidoKb} KB bajo demanda
+                </div>
+              )}
             </div>
             <div className="sm:px-5" style={{ borderColor: pal.linea }}>
               <div className="text-[11.5px]" style={{ color: pal.tintaSuave }}>Casas activas</div>
               <div className="esme-titular esme-tabular mt-1 text-[22px]" style={{ color: pal.exito }}>
-                {autodiagnostico?.medidas.casasActivas ?? clisInstaladosCount} proveedores
+                <CifraViva
+                  value={autodiagnostico?.medidas.casasActivas ?? clisInstaladosCount}
+                  animated={true}
+                  suffix=" proveedores"
+                />
               </div>
             </div>
             <div className="sm:pl-5" style={{ borderColor: pal.linea }}>
@@ -1631,7 +1700,11 @@ export function VistaMesaViva({
                 className="esme-titular mt-1 text-[22px]"
                 style={{ color: (autodiagnostico?.medidas.oraculoActivo ?? true) ? pal.exito : pal.aviso }}
               >
-                {(autodiagnostico?.medidas.oraculoActivo ?? true) ? "Activa" : "Pendiente"}
+                {autodiagnostico?.medidas.motorOraculo === "quickjs-wasm"
+                  ? "Caja aislada"
+                  : (autodiagnostico?.medidas.oraculoActivo ?? true)
+                    ? "Activa"
+                    : "Pendiente"}
               </div>
             </div>
           </div>

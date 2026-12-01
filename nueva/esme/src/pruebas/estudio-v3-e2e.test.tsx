@@ -76,7 +76,7 @@ afterAll(async () => {
 });
 
 describe("Ronda 11: EsmeEstudioV3 (React 19 + 3 Mundos + cmdk + vaul) + puente-estudio-v3 + 4 capturas Chrome Headless", () => {
-  it("interacción React completa: 3 Mundos, relevo multi-casa, Navegador IA @e1/@e5 2FA, Te necesita, Tienda Install≠Authorize y Ctrl+K cmdk", () => {
+  it("interacción React completa: 3 Mundos, relevo multi-casa, Navegador IA @e1/@e5 2FA, Te necesita, Tienda Install≠Authorize y Ctrl+K cmdk", async () => {
     render(<EsmeEstudioV3 />);
 
     const raiz = screen.getByTestId("estudio-v3-raiz");
@@ -104,7 +104,7 @@ describe("Ronda 11: EsmeEstudioV3 (React 19 + 3 Mundos + cmdk + vaul) + puente-e
 
     // Panel Navegador IA: @e1 seguro + @e5 irreversible dispara control humano 2FA
     fireEvent.click(screen.getByTestId("rail-nav"));
-    expect(screen.getByTestId("panel-navegador")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-navegador")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("ref-e1"));
     expect(screen.getByText(/Ejecutado @e1/)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("ref-e5"));
@@ -112,13 +112,13 @@ describe("Ronda 11: EsmeEstudioV3 (React 19 + 3 Mundos + cmdk + vaul) + puente-e
 
     // Panel Te necesita: permitir decisión reduce contador
     fireEvent.click(screen.getByTestId("rail-necesita"));
-    expect(screen.getByTestId("panel-necesita")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-necesita")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("permitir-dec-1"));
     expect(screen.getByText("Aprobada por ti")).toBeInTheDocument();
 
     // Panel Tienda: Install != Authorize
     fireEvent.click(screen.getByTestId("rail-tienda"));
-    expect(screen.getByTestId("panel-tienda")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-tienda")).toBeInTheDocument();
     const btnsProbar = screen.getAllByRole("button", { name: "Probar en memoria" });
     expect(btnsProbar.length).toBeGreaterThanOrEqual(1);
     fireEvent.click(btnsProbar[0]!);

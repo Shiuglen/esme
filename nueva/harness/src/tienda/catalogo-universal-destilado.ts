@@ -72,6 +72,7 @@ export interface PropuestaFabricarCatalogoV3 {
 export interface SolicitudExplorarCatalogoV3 {
   readonly intencion?: string | null;
   readonly q?: string | null;
+  readonly piezasExtra?: readonly PiezaCatalogoDestiladoV3[];
 }
 
 export interface ResultadoExplorarCatalogoV3 {
@@ -987,9 +988,13 @@ export function explorarCatalogoUniversalDestilado(
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 2 && !STOP_WORDS_BUSQUEDA.has(t));
 
-  // Deduplicación defensiva por id
+  // Deduplicación defensiva por id (incluyendo publicaciones vivas del equipo y creadores)
   const vistos = new Set<string>();
-  const baseDeduplicada = CATALOGO_UNIVERSAL_DESTILADO_R21.filter((p) => {
+  const fuenteCompleta = [
+    ...(Array.isArray(solicitud.piezasExtra) ? solicitud.piezasExtra : []),
+    ...CATALOGO_UNIVERSAL_DESTILADO_R21,
+  ];
+  const baseDeduplicada = fuenteCompleta.filter((p) => {
     if (vistos.has(p.id)) return false;
     vistos.add(p.id);
     return true;
