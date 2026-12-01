@@ -21,6 +21,9 @@ import {
   type PruebaPoliglotaV3,
 } from "../organismo/ejecutor-poliglota-sandbox.js";
 import {
+  ejecutarRazonamientoProfundo,
+} from "../organismo/motor-razonamiento-profundo.js";
+import {
   MAX_HISTORIAL_SUPERACION,
   ejecutarCicloSuperacion,
   type PuertoMenteSuperacion,
@@ -337,6 +340,85 @@ export async function manejarRutasOraculoYFrontera(
 
     const status = resultado.motivoBloqueo === "validacion" ? 400 : 200;
     responderApiJson(res, status, resultado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/razonar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(
+        res,
+        403,
+        { ok: false, error: "razonamiento profundo bloqueado en Ley Directa" },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    const pregunta =
+      typeof body.pregunta === "string"
+        ? body.pregunta
+        : typeof body.mensaje === "string"
+          ? body.mensaje
+          : "";
+    const ejecutarCodigo =
+      typeof body.ejecutarCodigo === "boolean" ? body.ejecutarCodigo : undefined;
+    const lenguajePreferido: LenguajePoliglotaV3 | undefined =
+      body.lenguajePreferido === "python" ||
+      body.lenguajePreferido === "javascript" ||
+      body.lenguajePreferido === "sql"
+        ? body.lenguajePreferido
+        : undefined;
+    const buscarWeb = typeof body.buscarWeb === "boolean" ? body.buscarWeb : undefined;
+    const urlsFuentes = Array.isArray(body.urlsFuentes)
+      ? body.urlsFuentes.filter((u): u is string => typeof u === "string" && u.trim().length > 0).slice(0, 6)
+      : undefined;
+    const usarMotoresReales = body.usarMotoresReales === true;
+    const timeoutPorProveedorMs =
+      typeof body.timeoutPorProveedorMs === "number" ? body.timeoutPorProveedorMs : undefined;
+
+    const resultado = await ejecutarRazonamientoProfundo(
+      {
+        pregunta,
+        ejecutarCodigo,
+        lenguajePreferido,
+        buscarWeb,
+        urlsFuentes,
+        usarMotoresReales,
+        timeoutPorProveedorMs,
+      },
+      {
+        menteViva,
+        puenteCasas,
+        enLeyDirecta: estaDirectLawActiva(),
+        tokenOculto: tokenBearer,
+        ahora,
+        onPaso: (paso) => {
+          emitirEventoSse(
+            "chat-paso",
+            {
+              paso: paso.titulo,
+              herramienta: paso.fase,
+              duracionMs: paso.duracionMs,
+              estado: paso.estado,
+              origen: "razonamiento-profundo",
+              actorId: actorActual.id,
+            },
+            { destinatarioActorId: actorActual.id, incluirAdmin: true },
+          );
+        },
+      },
+    );
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `razonamiento profundo ${resultado.razonamientoId} (${resultado.origenInteligencia} · ${resultado.citasWeb.length} citas · sandbox=${resultado.evidenciaEjecutable?.ok ? "ok" : "n/a"})`,
+      ok: resultado.ok,
+      origenInteligencia: resultado.origenInteligencia,
+      sha256: resultado.reciboSha256,
+    });
+
+    responderApiJson(res, resultado.ok ? 200 : 400, resultado, tokenBearer);
     return true;
   }
 

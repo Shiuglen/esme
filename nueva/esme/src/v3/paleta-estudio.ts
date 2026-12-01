@@ -65,10 +65,10 @@ export function adnAPaletaEstudio(adn: AdnVisualPersonalizado): PaletaMundoEstud
     fondoComposer: hexARgba(adn.superficie, opComposer),
     fondoPildoraPortada: hexARgba(adn.superficieAlta, esOptico ? 0.72 : 0.90),
     fondoHover: esClaro ? hexARgba(adn.tinta, 0.05) : hexARgba(adn.tinta, 0.07),
-    fondoActivo: esClaro ? hexARgba(adn.acento, 0.11) : hexARgba(adn.acento, 0.16),
+    fondoActivo: esClaro ? hexARgba(adn.tinta, 0.065) : hexARgba(adn.tinta, 0.085),
     fondoMenu: adn.superficie,
-    linea: esClaro ? hexARgba(adn.tinta, 0.11) : hexARgba(adn.tinta, 0.11),
-    lineaFuerte: esClaro ? hexARgba(adn.tinta, 0.20) : hexARgba(adn.tinta, 0.22),
+    linea: esClaro ? hexARgba(adn.tinta, 0.10) : hexARgba(adn.tinta, 0.10),
+    lineaFuerte: esClaro ? hexARgba(adn.tinta, 0.18) : hexARgba(adn.tinta, 0.18),
     tinta: adn.tinta,
     tintaSecundaria: adn.tintaSecundaria,
     tintaSuave: adn.tintaSuave,
@@ -76,14 +76,14 @@ export function adnAPaletaEstudio(adn: AdnVisualPersonalizado): PaletaMundoEstud
     tintaSobreAcento: adn.tintaSobreAcento,
     acento: adn.acento,
     acentoSecundario: adn.acentoSecundario,
-    acentoSuave: hexARgba(adn.acento, esClaro ? 0.12 : 0.17),
+    acentoSuave: hexARgba(adn.acento, esClaro ? 0.11 : 0.15),
     acentoTexto: adn.acento,
     exito: adn.exito,
     aviso: adn.aviso,
     alerta: adn.alerta,
     sombraComposer: esClaro
-      ? "0 16px 40px rgba(15, 23, 42, 0.10), 0 1px 0 rgba(255,255,255,0.8) inset"
-      : `0 22px 54px rgba(0, 0, 0, 0.56), 0 0 0 1px ${hexARgba(adn.acento, 0.18)}`,
+      ? "0 14px 36px rgba(15, 23, 42, 0.07), 0 1px 0 rgba(255,255,255,0.92) inset"
+      : "0 24px 64px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(255, 255, 255, 0.06) inset",
     sombraPanel: esClaro
       ? "-14px 0 38px rgba(15, 23, 42, 0.09)"
       : "-16px 0 42px rgba(0, 0, 0, 0.52)",

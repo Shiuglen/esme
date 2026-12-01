@@ -1863,17 +1863,17 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             </div>
 
             <div className="flex items-center gap-1.5">
-              {superficie === "estudio" && !enPortada && (
+              {superficie === "estudio" && !enPortada && panelDerecho === null && (
                 <>
                   <button
                     type="button"
                     data-testid="barra-abrir-laboratorio"
-                    onClick={() => setPanelDerecho((p) => (p === "laboratorio" ? null : "laboratorio"))}
+                    onClick={() => setPanelDerecho("laboratorio")}
                     className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
                     style={{
-                      backgroundColor: panelDerecho === "laboratorio" ? pal.acentoSuave : "transparent",
-                      borderColor: panelDerecho === "laboratorio" ? pal.acento : pal.lineaFuerte,
-                      color: panelDerecho === "laboratorio" ? pal.acentoTexto : pal.tintaSecundaria,
+                      backgroundColor: "transparent",
+                      borderColor: pal.linea,
+                      color: pal.tintaSecundaria,
                     }}
                   >
                     <Terminal className="size-3.5" strokeWidth={1.7} />
@@ -1881,12 +1881,12 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPanelDerecho((p) => (p === "lienzo" ? null : "lienzo"))}
+                    onClick={() => setPanelDerecho("lienzo")}
                     className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
                     style={{
-                      backgroundColor: panelDerecho === "lienzo" ? pal.acentoSuave : "transparent",
-                      borderColor: panelDerecho === "lienzo" ? pal.acento : pal.lineaFuerte,
-                      color: panelDerecho === "lienzo" ? pal.acentoTexto : pal.tintaSecundaria,
+                      backgroundColor: "transparent",
+                      borderColor: pal.linea,
+                      color: pal.tintaSecundaria,
                     }}
                   >
                     <Code2 className="size-3.5" strokeWidth={1.7} />
@@ -1894,12 +1894,12 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPanelDerecho((p) => (p === "arena" ? null : "arena"))}
+                    onClick={() => setPanelDerecho("arena")}
                     className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
                     style={{
-                      backgroundColor: panelDerecho === "arena" ? pal.acentoSuave : "transparent",
-                      borderColor: panelDerecho === "arena" ? pal.acento : pal.lineaFuerte,
-                      color: panelDerecho === "arena" ? pal.acentoTexto : pal.tintaSecundaria,
+                      backgroundColor: "transparent",
+                      borderColor: pal.linea,
+                      color: pal.tintaSecundaria,
                     }}
                   >
                     <Swords className="size-3.5" strokeWidth={1.7} />
@@ -1907,12 +1907,12 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPanelDerecho((p) => (p === "navegador" ? null : "navegador"))}
+                    onClick={() => setPanelDerecho("navegador")}
                     className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
                     style={{
-                      backgroundColor: panelDerecho === "navegador" ? pal.acentoSuave : "transparent",
-                      borderColor: panelDerecho === "navegador" ? pal.acento : pal.lineaFuerte,
-                      color: panelDerecho === "navegador" ? pal.acentoTexto : pal.tintaSecundaria,
+                      backgroundColor: "transparent",
+                      borderColor: pal.linea,
+                      color: pal.tintaSecundaria,
                     }}
                   >
                     <Globe className="size-3.5" strokeWidth={1.7} />
@@ -1928,21 +1928,23 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                   onClick={() => setDrawerNecesitaAbierto(true)}
                   aria-label="Abrir bandeja rápida Te necesita"
                   className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium"
-                  style={{ borderColor: pal.lineaFuerte, color: pal.acentoTexto }}
+                  style={{ borderColor: pal.linea, color: pal.acentoTexto }}
                 >
                   <Bell className="size-3.5" strokeWidth={1.75} />
                   <span className="font-mono tabular-nums">{pendientesNecesita}</span>
                 </button>
               )}
 
-              <div className="hidden lg:inline-flex">
-                <MatrizPensamientoLed
-                  ritmo={ritmoLedActivo}
-                  activo={trabajando}
-                  color={pal.acento}
-                  onCiclarRitmo={ciclarRitmoLed}
-                />
-              </div>
+              {!enPortada && (
+                <div className="hidden lg:inline-flex">
+                  <MatrizPensamientoLed
+                    ritmo={ritmoLedActivo}
+                    activo={trabajando}
+                    color={pal.acento}
+                    onCiclarRitmo={ciclarRitmoLed}
+                  />
+                </div>
+              )}
 
               <button
                 type="button"
@@ -1960,45 +1962,47 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 }}
                 aria-label={pal.esClaro ? "Cambiar a modo noche Obsidiana" : "Cambiar a modo día Galería Marfil"}
                 title={pal.esClaro ? "Noche · Obsidiana" : "Día · Marfil"}
-                className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
+                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors"
                 style={{
-                  backgroundColor: enPortada ? pal.fondoPildoraPortada : "transparent",
-                  borderColor: pal.lineaFuerte,
-                  color: pal.tinta,
+                  backgroundColor: "transparent",
+                  borderColor: pal.linea,
+                  color: pal.tintaSecundaria,
                 }}
               >
                 {pal.esClaro ? (
-                  <Moon className="size-3.5" style={{ color: pal.acento }} />
+                  <Moon className="size-3.5" strokeWidth={1.75} />
                 ) : (
-                  <Sun className="size-3.5" style={{ color: pal.aviso }} />
+                  <Sun className="size-3.5" strokeWidth={1.75} />
                 )}
                 <span className="hidden sm:inline">{pal.esClaro ? "Noche" : "Día"}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setModalAdnAbierto(true)}
-                aria-label="Abrir Estudio de ADN Visual"
-                className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] font-medium"
-                style={{
-                  backgroundColor: enPortada ? pal.fondoPildoraPortada : "transparent",
-                  borderColor: pal.lineaFuerte,
-                  color: pal.tinta,
-                }}
-              >
-                <Palette className="size-3.5" style={{ color: pal.acento }} />
-                <span className="hidden sm:inline">ADN</span>
-              </button>
+              {!enPortada && (
+                <button
+                  type="button"
+                  onClick={() => setModalAdnAbierto(true)}
+                  aria-label="Abrir Estudio de ADN Visual"
+                  className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] font-medium"
+                  style={{
+                    backgroundColor: "transparent",
+                    borderColor: pal.linea,
+                    color: pal.tintaSecundaria,
+                  }}
+                >
+                  <Palette className="size-3.5" strokeWidth={1.75} />
+                  <span className="hidden sm:inline">ADN</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => setPaletaAbierta(true)}
                 aria-label="Abrir paleta de comandos"
-                className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[11.5px]"
+                className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[11.5px] transition-colors"
                 style={{
-                  backgroundColor: enPortada ? pal.fondoPildoraPortada : "transparent",
-                  borderColor: pal.lineaFuerte,
-                  color: pal.tintaSecundaria,
+                  backgroundColor: "transparent",
+                  borderColor: pal.linea,
+                  color: pal.tintaSuave,
                 }}
               >
                 <CommandIcon className="size-3" strokeWidth={1.75} />
