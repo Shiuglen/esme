@@ -28,33 +28,33 @@
 
 :root,
 [data-mundo="nyx"] {
-  --esme-suelo: #060A17;
-  --esme-rail: #090F22;
-  --esme-rail-velo: rgb(9 15 34 / 0.78);
-  --esme-superficie: #0E162E;
-  --esme-superficie-velo: rgb(14 22 46 / 0.78);
-  --esme-superficie-alta: #162244;
-  --esme-tinta: #F1F5FF;
-  --esme-tinta-suave: #BAC7E8;
-  --esme-tinta-tenue: #8A9BC4;
-  --esme-acento: #5B8CFF;
-  --esme-acento-2: #A78BFA;
-  --esme-sobre-acento: #060A17;
-  --esme-acento-velo: rgb(91 140 255 / 0.22);
-  --esme-borde: rgb(241 245 255 / 0.12);
-  --esme-borde-control: #627BB8;
-  --esme-luz-especular: inset 0 1px 0 rgb(255 255 255 / 0.10);
+  --esme-suelo: #09090B;
+  --esme-rail: #0C0C0F;
+  --esme-rail-velo: rgb(12 12 15 / 0.88);
+  --esme-superficie: #121216;
+  --esme-superficie-velo: rgb(18 18 22 / 0.92);
+  --esme-superficie-alta: #1A1A20;
+  --esme-tinta: #F4F4F6;
+  --esme-tinta-suave: #B8B8C2;
+  --esme-tinta-tenue: #8F8F9C;
+  --esme-acento: #93C5FD;
+  --esme-acento-2: #C4B5FD;
+  --esme-sobre-acento: #09090B;
+  --esme-acento-velo: rgb(147 197 253 / 0.14);
+  --esme-borde: rgb(255 255 255 / 0.08);
+  --esme-borde-control: #6E6E7C;
+  --esme-luz-especular: inset 0 1px 0 rgb(255 255 255 / 0.07);
   --esme-exito: #34D399;
   --esme-aviso: #FBBF24;
   --esme-alerta: #FB7185;
-  --esme-seleccion-fondo: rgb(91 140 255 / 0.34);
-  --esme-seleccion-tinta: #F1F5FF;
-  --esme-scroll-pista: #090F22;
-  --esme-scroll-pulgar: #293860;
-  --esme-scroll-pulgar-hover: #425994;
-  --esme-sombra-barra: inset 0 1px 0 rgb(255 255 255 / 0.10), 0 24px 58px rgb(2 4 12 / 0.64), 0 0 0 1px rgb(91 140 255 / 0.22);
-  --esme-sombra-panel: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 64px rgb(2 4 12 / 0.68);
-  --esme-blur: blur(22px) saturate(150%);
+  --esme-seleccion-fondo: rgb(147 197 253 / 0.24);
+  --esme-seleccion-tinta: #F4F4F6;
+  --esme-scroll-pista: #0C0C0F;
+  --esme-scroll-pulgar: #27272F;
+  --esme-scroll-pulgar-hover: #3F3F4C;
+  --esme-sombra-barra: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 4px 16px rgb(0 0 0 / 0.42);
+  --esme-sombra-panel: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 24px 64px rgb(0 0 0 / 0.68);
+  --esme-blur: blur(20px) saturate(120%);
   --esme-radio: 14px;
   --esme-font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --esme-font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
@@ -282,36 +282,14 @@ canvas[data-mundo] {
   border: 1px solid var(--esme-borde);
   background-color: var(--esme-superficie-velo);
   background-image: radial-gradient(
-    420px circle at var(--esme-mx, 50%) var(--esme-my, 0%),
-    color-mix(in srgb, var(--esme-acento) 12%, transparent),
-    transparent 68%
+    360px circle at var(--esme-mx, 50%) var(--esme-my, 0%),
+    rgb(255 255 255 / 0.045),
+    transparent 65%
   );
   backdrop-filter: var(--esme-blur);
   -webkit-backdrop-filter: var(--esme-blur);
-  box-shadow: var(--esme-luz-especular, inset 0 1px 0 rgb(255 255 255 / 0.10)), var(--esme-sombra-barra);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease;
-}
-
-.esme-chip-cristal {
-  position: relative;
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
-}
-
-.esme-chip-cristal:hover {
-  transform: translateY(-1.5px);
-  box-shadow: 0 10px 26px -12px color-mix(in srgb, var(--esme-acento) 48%, transparent);
-}
-
-.esme-texto-prisma {
-  background-image: linear-gradient(110deg, #7DD3FC 0%, #A78BFA 48%, #57FFB8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-[data-mundo="marfil"] .esme-texto-prisma,
-[data-mundo="papel"] .esme-texto-prisma {
-  background-image: linear-gradient(110deg, #1D4ED8 0%, #6D28D9 52%, #0D9488 100%);
+  box-shadow: var(--esme-sombra-barra);
+  transition: border-color 180ms ease, box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .esme-barco-comando::before {
@@ -319,18 +297,15 @@ canvas[data-mundo] {
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1.25px;
+  padding: 1px;
   pointer-events: none;
-  background: conic-gradient(
-    from var(--esme-beam-angle),
-    transparent 0deg,
-    transparent 110deg,
-    var(--esme-acento) 165deg,
-    var(--esme-acento-2) 205deg,
-    transparent 260deg,
-    transparent 360deg
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.14) 0%,
+    rgb(255 255 255 / 0.04) 45%,
+    transparent 100%
   );
-  opacity: 0.58;
+  opacity: 0.72;
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -339,17 +314,31 @@ canvas[data-mundo] {
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  transition: --esme-beam-angle 1.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease;
+  transition: opacity 200ms ease;
 }
 
 .esme-barco-comando:focus-within,
 .esme-barco-comando[data-activo="true"] {
-  --esme-beam-angle: 360deg;
+  border-color: rgb(255 255 255 / 0.18);
+}
+
+[data-mundo="marfil"] .esme-barco-comando:focus-within,
+[data-mundo="papel"] .esme-barco-comando:focus-within {
+  border-color: rgb(17 24 39 / 0.24);
 }
 
 .esme-barco-comando:focus-within::before,
 .esme-barco-comando[data-activo="true"]::before {
-  opacity: 0.95;
+  opacity: 1;
+}
+
+.esme-chip-cristal {
+  position: relative;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.esme-chip-cristal:hover {
+  transform: translateY(-1px);
 }
 
 .esme-micro-eleva {

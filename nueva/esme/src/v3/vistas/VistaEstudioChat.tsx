@@ -56,6 +56,7 @@ import {
   type PasoChatV3,
   type RefNavegadorV3,
   type RespuestaArenaV3,
+  type RespuestaRazonamientoProfundoClienteV3,
   type RespuestaSuperacionV3,
   type ResultadoOraculoWasmV3,
 } from "../cliente-vivo";
@@ -70,6 +71,7 @@ import {
 const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
 const LaboratorioCodigoVivo = lazy(() => import("../componentes/LaboratorioCodigoVivo"));
 const BloqueRespuestaGenerativa = lazy(() => import("../componentes/BloqueRespuestaGenerativa"));
+const TarjetaRazonamientoProfundo = lazy(() => import("../componentes/TarjetaRazonamientoProfundo"));
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -316,6 +318,12 @@ export function VistaEstudioChat({
     "qwen",
   ]);
   const [lenguajeLabActivo, setLenguajeLabActivo] = useState<"python" | "javascript" | "sql">("python");
+  const [codigoLabInicial, setCodigoLabInicial] = useState<string | undefined>(undefined);
+  const [modoProfundo, setModoProfundo] = useState(false);
+  const [razonandoProfundo, setRazonandoProfundo] = useState(false);
+  const [ultimaPreguntaProfunda, setUltimaPreguntaProfunda] = useState<string>("");
+  const [resultadoRazonamiento, setResultadoRazonamiento] =
+    useState<RespuestaRazonamientoProfundoClienteV3 | null>(null);
 
   const alternarCasaOrquesta = (casa: CasaIA) => {
     setCasasOrquesta((prev) => {
@@ -332,8 +340,12 @@ export function VistaEstudioChat({
     });
   };
 
-  const abrirLaboratorioEnSplit = (lenguaje: "python" | "javascript" | "sql" = "python") => {
+  const abrirLaboratorioEnSplit = (
+    lenguaje: "python" | "javascript" | "sql" = "python",
+    codigoPrecargado?: string,
+  ) => {
     setLenguajeLabActivo(lenguaje);
+    setCodigoLabInicial(codigoPrecargado);
     onCambiarPanelDerecho("laboratorio");
   };
 
@@ -582,7 +594,39 @@ export function VistaEstudioChat({
     }
   };
 
+  const ejecutarRazonamientoProfundoDesdeEstudio = async (textoOpcional?: string) => {
+    if (!cliente.razonarProfundo) return;
+    const pregunta = textoOpcional?.trim() || borrador.trim();
+    if (!pregunta) return;
+    setRazonandoProfundo(true);
+    setErrorSuperacion(null);
+    try {
+      const res = await cliente.razonarProfundo({
+        pregunta,
+        ejecutarCodigo: true,
+        buscarWeb: true,
+        usarMotoresReales: usarMotorReal,
+      });
+      if (!res.ok) {
+        setErrorSuperacion(res.error ?? "No se pudo completar el razonamiento profundo.");
+        return;
+      }
+      setUltimaPreguntaProfunda(pregunta);
+      setResultadoRazonamiento(res);
+      if (borrador.trim()) onBorradorChange("");
+      setDocAdjuntoLocal(null);
+    } catch {
+      setErrorSuperacion("Error de comunicación al ejecutar el razonamiento profundo.");
+    } finally {
+      setRazonandoProfundo(false);
+    }
+  };
+
   const enviarDesdeComposer = () => {
+    if (modoProfundo && borrador.trim() && cliente.razonarProfundo) {
+      void ejecutarRazonamientoProfundoDesdeEstudio();
+      return;
+    }
     if (modoSuperacion && (borrador.trim() || docAdjunto)) {
       void ejecutarSuperacionDesdeEstudio();
       return;
@@ -847,7 +891,7 @@ export function VistaEstudioChat({
                     className="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13.5px] leading-[1.58]"
                     style={{
                       borderColor: pal.linea,
-                      backgroundColor: pal.esClaro ? "rgba(255,255,255,0.58)" : "rgba(20,28,46,0.44)",
+                      backgroundColor: pal.esClaro ? "rgba(255,255,255,0.58)" : "rgba(255,255,255,0.03)",
                       color: pal.tintaSecundaria,
                     }}
                   >
@@ -1159,9 +1203,38 @@ export function VistaEstudioChat({
           <button
             type="button"
             role="switch"
+            aria-checked={modoProfundo}
+            data-testid="toggle-razonamiento-profundo"
+            onClick={() => {
+              setModoProfundo((v) => {
+                const next = !v;
+                if (next) setModoSuperacion(false);
+                return next;
+              });
+            }}
+            title="Razonamiento profundo verificable: ejecuta código Python/JS/SQL real y consulta fuentes citables"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+            style={{
+              backgroundColor: modoProfundo ? pal.fondoHover : "transparent",
+              color: modoProfundo ? pal.tinta : pal.tintaSecundaria,
+            }}
+          >
+            <Brain className="size-3.5" strokeWidth={1.75} />
+            <span>{razonandoProfundo ? "Razonando..." : "Profundo"}</span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
             aria-checked={modoSuperacion}
             data-testid="toggle-superacion-viva"
-            onClick={() => setModoSuperacion((v) => !v)}
+            onClick={() => {
+              setModoSuperacion((v) => {
+                const next = !v;
+                if (next) setModoProfundo(false);
+                return next;
+              });
+            }}
             title="Activar ciclo de 4 fases: Memoria, varias IAs en paralelo y juez ajeno"
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
             style={{
@@ -1182,13 +1255,74 @@ export function VistaEstudioChat({
             title="Abrir Laboratorio Políglota en vivo (Python 3 · JS WASM · SQL)"
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
             style={{
-              backgroundColor: panelDerecho === "laboratorio" ? pal.acentoSuave : "transparent",
-              color: panelDerecho === "laboratorio" ? pal.acentoTexto : pal.tintaSecundaria,
+              backgroundColor: panelDerecho === "laboratorio" ? pal.fondoHover : "transparent",
+              color: panelDerecho === "laboratorio" ? pal.tinta : pal.tintaSecundaria,
             }}
           >
             <Terminal className="size-3.5" strokeWidth={1.75} />
             <span>Laboratorio</span>
           </button>
+
+          {/* Selector silencioso de Orquesta Multi-IA (despliega los 6 proveedores reales sin ensuciar la portada) */}
+          <details data-testid="composer-orquesta" className="relative">
+            <summary
+              className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors [&::-webkit-details-marker]:hidden"
+              style={{ color: pal.tintaSecundaria }}
+            >
+              <Cpu className="size-3.5" strokeWidth={1.75} />
+              <span>{casasOrquesta.length} IAs</span>
+              <ChevronDown className="size-3 opacity-70" />
+            </summary>
+            <div
+              data-testid="portada-franja-proveedores"
+              role="group"
+              aria-label="Orquesta de proveedores de IA"
+              className="absolute bottom-full left-0 z-30 mb-2 w-[264px] space-y-1 rounded-2xl border p-2 shadow-2xl"
+              style={{
+                backgroundColor: pal.fondoMenu,
+                borderColor: pal.lineaFuerte,
+              }}
+            >
+              <p className="px-2 py-1 text-[11px] font-medium" style={{ color: pal.tintaSuave }}>
+                Consejo activo ({casasOrquesta.length}/6 proveedores)
+              </p>
+              {(
+                [
+                  { casa: "anthropic", nombre: "Claude" },
+                  { casa: "google", nombre: "Gemini" },
+                  { casa: "deepseek", nombre: "DeepSeek" },
+                  { casa: "qwen", nombre: "Qwen" },
+                  { casa: "openai", nombre: "ChatGPT" },
+                  { casa: "xai", nombre: "Grok" },
+                ] as const
+              ).map((item) => {
+                const encendida = casasOrquesta.includes(item.casa);
+                return (
+                  <button
+                    key={item.casa}
+                    type="button"
+                    data-testid={`insignia-proveedor-${item.casa}`}
+                    data-activo={encendida ? "true" : "false"}
+                    aria-pressed={encendida}
+                    onClick={() => alternarCasaOrquesta(item.casa)}
+                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+                    style={{
+                      backgroundColor: encendida ? pal.fondoHover : "transparent",
+                      color: encendida ? pal.tinta : pal.tintaSuave,
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <IconoCasa casa={item.casa} tamano={14} />
+                      <span>{item.nombre}</span>
+                    </span>
+                    <span className="text-[11px]" style={{ color: encendida ? pal.exito : pal.tintaSuave }}>
+                      {encendida ? "Activo" : "Pausado"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </details>
 
           {(puedeEnviar || modoSuperacion || conversacionActiva) && (
             <button
@@ -1209,7 +1343,7 @@ export function VistaEstudioChat({
           )}
         </div>
 
-        <div className="relative flex items-center gap-1.5">
+        <div className="relative ml-auto flex items-center gap-1.5">
           {/* Controles secundarios destilados dentro de Ajustar (siempre en el DOM para 0 regresiones) */}
           <details data-testid="composer-ajustar" className="relative">
             <summary
@@ -1343,49 +1477,101 @@ export function VistaEstudioChat({
             onClick={enviarDesdeComposer}
             data-testid="enviar-mensaje"
             aria-label="Enviar mensaje"
-            className="inline-flex size-8 items-center justify-center rounded-lg transition-opacity"
+            className="inline-flex size-8 items-center justify-center rounded-full transition-opacity"
             style={{
-              backgroundColor: puedeEnviar ? pal.acento : pal.fondoActivo,
-              color: puedeEnviar ? pal.tintaSobreAcento : pal.tintaSecundaria,
+              backgroundColor: puedeEnviar
+                ? pal.esClaro
+                  ? "#111827"
+                  : "#F4F4F6"
+                : pal.esClaro
+                  ? "rgba(17,24,39,0.12)"
+                  : "rgba(255,255,255,0.10)",
+              color: puedeEnviar
+                ? pal.esClaro
+                  ? "#FFFFFF"
+                  : "#09090B"
+                : pal.tintaSuave,
             }}
           >
-            <ArrowUp className="size-4" strokeWidth={2} />
+            <ArrowUp className="size-4" strokeWidth={2.2} />
           </button>
         </div>
       </div>
     </div>
   );
 
-  // Portada Familiar Nivel Dios: entrada instantánea estilo Claude / Grok con craft táctil y 0 clutter
-  if (!mostrarSplit) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-8 sm:py-10">
-        <div className="flex w-full max-w-[740px] flex-col items-center gap-6">
-          <div className="flex w-full flex-col items-center gap-2">
-            {estadoOrbe !== "reposo" && (
-              <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={28} />
-            )}
-            <PortadaVivaChat
-              paleta={pal}
-              nombreAdn={nombreAdn}
-              modoSuperacion={modoSuperacion}
-              onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
-              casasActivas={casasOrquesta}
-              onToggleCasa={alternarCasaOrquesta}
-              onElegirPrompt={(p) => {
-                onBorradorChange(p);
-                textareaRef.current?.focus();
-              }}
-              onAbrirEstudioAdn={() => onAbrirEstudioAdn?.()}
-            />
+  const bloqueRazonamientoProfundo = resultadoRazonamiento && (
+    <div className="w-full space-y-4">
+      {ultimaPreguntaProfunda && (
+        <div className="flex justify-end">
+          <p
+            data-testid="pregunta-razonamiento-profundo"
+            className="max-w-[85%] rounded-2xl border px-4 py-2.5 text-[14.5px] leading-relaxed"
+            style={{
+              backgroundColor: pal.fondoComposer,
+              borderColor: pal.linea,
+              color: pal.tinta,
+            }}
+          >
+            {ultimaPreguntaProfunda}
+          </p>
+        </div>
+      )}
+      <Suspense
+        fallback={
+          <div className="w-full py-4 text-center text-[12.5px]" style={{ color: pal.tintaSuave }}>
+            Sintetizando evidencia verificada...
           </div>
+        }
+      >
+        <TarjetaRazonamientoProfundo
+          resultado={resultadoRazonamiento}
+          pal={pal}
+          onAbrirCodigoEnLaboratorio={(lang, cod) => abrirLaboratorioEnSplit(lang, cod)}
+        />
+      </Suspense>
+    </div>
+  );
+
+  // Portada Silenciosa Obsidiana / Marfil: centrada con my-auto (0 recorte superior) y transición limpia al hilo
+  if (!mostrarSplit) {
+    const tieneResultadoEditorial = Boolean(resultadoRazonamiento || superacionActiva);
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 py-8 sm:py-10">
+        <div
+          className={`flex w-full max-w-[740px] flex-col items-center gap-6 ${
+            tieneResultadoEditorial ? "pb-8" : "my-auto"
+          }`}
+        >
+          {!tieneResultadoEditorial && (
+            <div className="flex w-full flex-col items-center gap-2">
+              {estadoOrbe !== "reposo" && (
+                <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={28} />
+              )}
+              <PortadaVivaChat
+                paleta={pal}
+                nombreAdn={nombreAdn}
+                modoSuperacion={modoSuperacion}
+                onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
+                casasActivas={casasOrquesta}
+                onToggleCasa={alternarCasaOrquesta}
+                onElegirPrompt={(p) => {
+                  onBorradorChange(p);
+                  textareaRef.current?.focus();
+                }}
+                onAbrirEstudioAdn={() => onAbrirEstudioAdn?.()}
+              />
+            </div>
+          )}
+
+          {bloqueRazonamientoProfundo}
 
           {bloqueSuperacionEditorial}
 
           <div className="w-full">{composer}</div>
 
           {/* 4 chips horizontales familiares con 4 iconos distintos de propósito real */}
-          {borrador.length === 0 && !superacionActiva && (
+          {borrador.length === 0 && !superacionActiva && !resultadoRazonamiento && (
             <div
               data-testid="portada-sugerencias"
               className="flex w-full flex-wrap items-center justify-center gap-2"
@@ -1413,19 +1599,18 @@ export function VistaEstudioChat({
                       textareaRef.current?.focus();
                     }}
                     title={sug.texto}
-                    className="esme-chip-cristal inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[12.5px] font-medium"
+                    className="esme-chip-cristal inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium"
                     style={{
-                      borderColor: sug.abreLaboratorio ? `${pal.exito}66` : pal.lineaFuerte,
-                      backgroundColor: pal.fondoPildoraPortada,
+                      borderColor: pal.linea,
+                      backgroundColor: pal.esClaro
+                        ? "rgba(255,255,255,0.72)"
+                        : "rgba(255,255,255,0.03)",
                       color: pal.tintaSecundaria,
-                      boxShadow: pal.esClaro
-                        ? "inset 0 1px 0 rgba(255,255,255,0.9)"
-                        : "inset 0 1px 0 rgba(255,255,255,0.08)",
                     }}
                   >
                     <IconoChip
                       className="size-3.5 shrink-0"
-                      style={{ color: sug.abreLaboratorio ? pal.exito : pal.acentoTexto }}
+                      style={{ color: pal.tintaSuave }}
                     />
                     <span>{sug.etiquetaCorta}</span>
                   </button>
@@ -1443,7 +1628,7 @@ export function VistaEstudioChat({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-6">
           {mensajes.length === 0 ? (
-            !superacionActiva ? (
+            !superacionActiva && !resultadoRazonamiento ? (
               <div className="py-6">
                 <p className="text-[15px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
                   Hilo limpio sobre <strong style={{ color: pal.tinta }}>{proyectoActivo}</strong>. Escribe abajo o interactúa directamente en el panel lateral redimensionable.
@@ -1573,6 +1758,7 @@ export function VistaEstudioChat({
               </article>
             ))
           )}
+          {bloqueRazonamientoProfundo}
           {bloqueSuperacionEditorial}
           {pasosStreaming.length > 0 && (
             <div data-testid="timeline-streaming-vivo" className="border-t pt-3 font-mono text-[11.5px]" style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}>
@@ -2202,9 +2388,11 @@ export function VistaEstudioChat({
           }
         >
           <LaboratorioCodigoVivo
+            key={`${lenguajeLabActivo}-${codigoLabInicial ? codigoLabInicial.length : 0}`}
             cliente={cliente}
             pal={pal}
             lenguajeInicial={lenguajeLabActivo}
+            codigoInicial={codigoLabInicial}
             onCerrar={() => onCambiarPanelDerecho(null)}
           />
         </Suspense>

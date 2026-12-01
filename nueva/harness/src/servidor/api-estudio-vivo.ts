@@ -82,7 +82,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.24.0";
+export const VERSION_API_ESTUDIO_V3 = "3.25.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -2327,6 +2327,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/superar/multisalto",
         "/api/v3/oraculo/ejecutar",
         "/api/v3/oraculo/poliglota",
+        "/api/v3/inteligencia/razonar",
         "/api/v3/tienda/publicar",
         "/api/v3/tienda/sincronizar",
       ]);

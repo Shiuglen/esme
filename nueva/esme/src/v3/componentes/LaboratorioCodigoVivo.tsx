@@ -203,7 +203,7 @@ export function LaboratorioCodigoVivo({
       className="flex h-full min-h-0 flex-col border-l"
       style={{
         borderColor: pal.linea,
-        backgroundColor: pal.esClaro ? "rgba(255,255,255,0.92)" : "rgba(8,13,30,0.92)",
+        backgroundColor: pal.esClaro ? "rgba(255,255,255,0.95)" : "rgba(12,12,15,0.96)",
       }}
     >
       {/* Cabecera del Laboratorio */}
@@ -293,7 +293,10 @@ export function LaboratorioCodigoVivo({
           disabled={ejecutando}
           onClick={() => void ejecutar()}
           className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold disabled:opacity-60"
-          style={{ backgroundColor: pal.exito, color: pal.esClaro ? "#FFFFFF" : "#041614" }}
+          style={{
+            backgroundColor: pal.esClaro ? "#16161A" : "#F4F4F6",
+            color: pal.esClaro ? "#FFFFFF" : "#09090B",
+          }}
         >
           <Play className="size-3.5" strokeWidth={2.2} />
           <span>{ejecutando ? "Ejecutando..." : "Ejecutar en vivo"}</span>
@@ -336,7 +339,7 @@ export function LaboratorioCodigoVivo({
           className="overflow-hidden rounded-xl border"
           style={{
             borderColor: pal.linea,
-            backgroundColor: pal.esClaro ? "#F8FAFC" : "#060B1A",
+            backgroundColor: pal.esClaro ? "#F8FAFC" : "#0D0D11",
           }}
         >
           {mostrarEditorCrudo ? (
@@ -390,7 +393,7 @@ export function LaboratorioCodigoVivo({
                 : resultado.motivoBloqueo === "seguridad"
                   ? pal.acento
                   : pal.alerta,
-              backgroundColor: pal.esClaro ? "rgba(248,250,252,0.95)" : "rgba(10,17,38,0.86)",
+              backgroundColor: pal.esClaro ? "rgba(248,250,252,0.95)" : "rgba(18,18,22,0.92)",
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -404,7 +407,9 @@ export function LaboratorioCodigoVivo({
                 )}
                 <span>
                   {resultado.ok
-                    ? `Verificado (${resultado.pruebasPasadas}/${Math.max(1, resultado.pruebasCorridas)} pruebas)`
+                    ? resultado.pruebasCorridas > 0
+                      ? `Verificado (${resultado.pruebasPasadas}/${resultado.pruebasCorridas} pruebas)`
+                      : "Verificado · Salida comprobada"
                     : resultado.motivoBloqueo === "seguridad"
                       ? "Intrusión bloqueada de forma segura"
                       : "Ejecución detenida"}
@@ -458,7 +463,7 @@ export function LaboratorioCodigoVivo({
                 data-testid="lab-stdout"
                 className="overflow-x-auto whitespace-pre-wrap rounded-lg p-2.5 font-mono text-[11.5px] leading-relaxed"
                 style={{
-                  backgroundColor: pal.esClaro ? "#F1F5F9" : "#040814",
+                  backgroundColor: pal.esClaro ? "#F1F5F9" : "#09090B",
                   color: resultado.ok ? pal.tinta : pal.alerta,
                 }}
               >
