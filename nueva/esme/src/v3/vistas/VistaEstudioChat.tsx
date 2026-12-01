@@ -90,6 +90,7 @@ const TarjetaSweAutonomo = lazy(() => import("../componentes/TarjetaSweAutonomo"
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
+  type OpcionModeloV3,
   type VelocidadNyx,
 } from "../componentes/SelectorModeloNyx";
 import { TarjetaRelevoVivo } from "../componentes/TarjetaRelevoVivo";
@@ -122,12 +123,7 @@ export interface MensajeEstudioV3 {
   };
 }
 
-export interface OpcionModeloV3 {
-  readonly id: string;
-  readonly casa: CasaIA;
-  readonly etiqueta: string;
-  readonly wilsonPct: number;
-}
+export type { OpcionModeloV3 } from "../componentes/SelectorModeloNyx";
 
 export interface OraculoEjecucionSuperacionV3 {
   readonly ejecutado: boolean;
@@ -1255,6 +1251,16 @@ export function VistaEstudioChat({
         const archivo = e.dataTransfer?.files?.[0];
         if (archivo) void procesarArchivoAdjunto(archivo);
       }}
+      data-trabajando={
+        superando ||
+        razonandoProfundo ||
+        ejecutandoEvolucion ||
+        ejecutandoSwe ||
+        investigandoStorm ||
+        ejecutandoEscalera
+          ? "true"
+          : "false"
+      }
       className="esme-barco-comando relative w-full rounded-[22px] border transition-colors"
       style={{
         backgroundColor: pal.fondoComposer,
@@ -2034,12 +2040,22 @@ export function VistaEstudioChat({
           <div className="w-full">{composer}</div>
 
           {/* 4 chips horizontales familiares con 4 iconos distintos de propósito real */}
-          {borrador.length === 0 && !superacionActiva && !resultadoRazonamiento && (
+          {borrador.length === 0 &&
+            !superacionActiva &&
+            !resultadoRazonamiento &&
+            !resultadoStorm &&
+            !resultadoEscalera &&
+            !resultadoEvolucion &&
+            !resultadoSwe &&
+            !investigandoStorm &&
+            !ejecutandoEscalera &&
+            !ejecutandoEvolucion &&
+            !ejecutandoSwe && (
             <div
               data-testid="portada-sugerencias"
-              className="flex w-full flex-wrap items-center justify-center gap-2"
+              className="flex w-full flex-wrap items-center justify-center gap-1.5"
             >
-              {SUGERENCIAS_PORTADA_DESTILADAS.map((sug) => {
+              {SUGERENCIAS_PORTADA_DESTILADAS.map((sug, idx) => {
                 const IconoChip =
                   sug.icono === "auditar"
                     ? ShieldCheck
@@ -2054,6 +2070,7 @@ export function VistaEstudioChat({
                     type="button"
                     data-testid={`sugerencia-portada-${sug.id}`}
                     onClick={() => {
+                      sonarDetent();
                       if (sug.abreLaboratorio) {
                         abrirLaboratorioEnSplit(sug.abreLaboratorio);
                         return;
@@ -2062,20 +2079,24 @@ export function VistaEstudioChat({
                       textareaRef.current?.focus();
                     }}
                     title={sug.texto}
-                    className="esme-chip-cristal inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium"
+                    className="esme-chip-cristal inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-medium backdrop-blur-md transition-colors hover:opacity-95"
                     style={{
-                      borderColor: pal.linea,
+                      borderColor: pal.esClaro ? pal.linea : "rgba(255, 240, 228, 0.11)",
                       backgroundColor: pal.esClaro
-                        ? "rgba(255,255,255,0.72)"
-                        : "rgba(255,255,255,0.03)",
+                        ? "rgba(255,255,255,0.78)"
+                        : "rgba(22, 17, 14, 0.56)",
                       color: pal.tintaSecundaria,
+                      boxShadow: pal.esClaro
+                        ? "inset 0 1px 0 rgba(255,255,255,0.9)"
+                        : "inset 0 1px 0 rgba(255,244,234,0.06)",
                     }}
                   >
                     <IconoChip
                       className="size-3.5 shrink-0"
-                      style={{ color: pal.tintaSuave }}
+                      style={{ color: pal.acento }}
                     />
                     <span>{sug.etiquetaCorta}</span>
+                    <kbd className="esme-tecla-fisica text-[9.5px] opacity-80">{idx + 1}</kbd>
                   </button>
                 );
               })}

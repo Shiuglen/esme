@@ -64,7 +64,18 @@ import {
   type GestorPlaybookAceV3,
 } from "../organismo/playbook-ace-vivo.js";
 import { descubrirMotoresRealesHost } from "../organismo/puente-motores-universales.js";
-import { SHA256_VECTOR_NIST_ABC, verificarNucleoRust } from "../organismo/puente-nucleo-rust.js";
+import {
+  MAX_CHARS_PROMPT_STREAM_NUBE,
+  detectarProveedoresNubeActivos,
+  ejecutarStreamingNubeVerificado,
+  validarDestinoNubeSinGpuLocal,
+} from "../organismo/motor-streaming-nube.js";
+import {
+  SHA256_VECTOR_NIST_ABC,
+  auditarContrasteUiRust,
+  verificarNucleoRust,
+  type ParContrasteUiEntradaRustV3,
+} from "../organismo/puente-nucleo-rust.js";
 import { ejecutarTorneoMultimodeloNube } from "../organismo/torneo-multimodelo-nube.js";
 import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
 import {
@@ -527,6 +538,358 @@ export async function manejarRutasOraculoYFrontera(
       sha256Prueba: estadoRust.sha256Prueba,
       sha256Valido: estadoRust.sha256Prueba === SHA256_VECTOR_NIST_ABC,
     });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/nube/estado") {
+    if (!exigirGet()) return true;
+    const estadoNube = detectarProveedoresNubeActivos();
+    responderJsonAmbosTokens(200, {
+      ...estadoNube,
+      version: versionApi,
+      totalConfigurados: estadoNube.totalListos,
+      totalSoportados: estadoNube.proveedores.length,
+      proveedores: estadoNube.proveedores.map((p) => ({
+        ...p,
+        casa: p.proveedor,
+        modeloRecomendado: p.modeloDefecto,
+      })),
+    });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/contraste-rust") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+
+    if (!Array.isArray(body.pares) || body.pares.length === 0 || body.pares.length > 64) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "Debes enviar `pares` con entre 1 y 64 pares de color `{ id, frente, fondo }`.",
+      });
+      return true;
+    }
+
+    const RE_CONTROL_CONTRASTE_HTTP = /[\x00-\x1f\x7f]/;
+    const RE_HEX_COLOR_ESTRICTO_HTTP = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+    const paresValidados: ParContrasteUiEntradaRustV3[] = [];
+    for (let i = 0; i < body.pares.length; i++) {
+      const item = body.pares[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `El par en índice ${i} debe ser un objeto JSON plano.`,
+        });
+        return true;
+      }
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.frente !== "string" || typeof rec.fondo !== "string") {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `El par en índice ${i} requiere cadenas \`frente\` y \`fondo\`.`,
+        });
+        return true;
+      }
+      if (
+        RE_CONTROL_CONTRASTE_HTTP.test(rec.frente) ||
+        RE_CONTROL_CONTRASTE_HTTP.test(rec.fondo)
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `El par en índice ${i} contiene caracteres de control prohibidos en \`frente\` o \`fondo\`.`,
+        });
+        return true;
+      }
+      if (
+        !RE_HEX_COLOR_ESTRICTO_HTTP.test(rec.frente) ||
+        !RE_HEX_COLOR_ESTRICTO_HTTP.test(rec.fondo)
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `Los colores \`frente\` y \`fondo\` del par ${i} deben cumplir formato hexadecimal estricto #RGB o #RRGGBB.`,
+        });
+        return true;
+      }
+      let id = `par-${i + 1}`;
+      if (rec.id !== undefined) {
+        if (
+          typeof rec.id !== "string" ||
+          RE_CONTROL_CONTRASTE_HTTP.test(rec.id) ||
+          rec.id.trim().length === 0 ||
+          rec.id.length > 80
+        ) {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: `El campo \`id\` del par ${i} debe ser una cadena no vacía sin caracteres de control (máx. 80 chars).`,
+          });
+          return true;
+        }
+        id = rec.id.trim();
+      }
+      paresValidados.push({
+        id,
+        frente: rec.frente,
+        fondo: rec.fondo,
+        esGrande: rec.esGrande === true,
+      });
+    }
+
+    const resultado = await auditarContrasteUiRust({ pares: paresValidados });
+    if (!resultado.ok) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: resultado.error ?? "Parámetros de contraste rechazados fail-closed.",
+      });
+      return true;
+    }
+    responderJsonAmbosTokens(200, {
+      ...resultado,
+      ok: true,
+      version: versionApi,
+      motorContraste: resultado.motorActivo,
+      latenciaUs: resultado.latenciaRustUs,
+    });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/nube/stream") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, {
+        ok: false,
+        error: "streaming multi-casa en nube bloqueado en Ley Directa",
+      });
+      return true;
+    }
+
+    const promptRaw =
+      typeof body.prompt === "string"
+        ? body.prompt
+        : typeof body.pregunta === "string"
+          ? body.pregunta
+          : typeof body.mensaje === "string"
+            ? body.mensaje
+            : "";
+    const promptTrim = promptRaw.trim();
+    if (promptTrim.length < 1 || promptTrim.length > MAX_CHARS_PROMPT_STREAM_NUBE) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: `Debes enviar \`prompt\` no vacío (máximo ${MAX_CHARS_PROMPT_STREAM_NUBE} caracteres).`,
+      });
+      return true;
+    }
+
+    if (body.sistema !== undefined && (typeof body.sistema !== "string" || body.sistema.length > 4_000)) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "`sistema` debe ser una cadena de máximo 4.000 caracteres.",
+      });
+      return true;
+    }
+
+    // Validación fail-closed 0 GPU local sobre cualquier destino/proveedor/URL declarado
+    const casaPreferidaRaw =
+      typeof body.casaPreferida === "string"
+        ? body.casaPreferida.trim()
+        : typeof body.proveedor === "string"
+          ? body.proveedor.trim()
+          : "";
+    if (casaPreferidaRaw.length > 0) {
+      const valCasa = validarDestinoNubeSinGpuLocal(casaPreferidaRaw);
+      if (!valCasa.permitido) {
+        responderJsonAmbosTokens(400, { ok: false, error: valCasa.motivo });
+        return true;
+      }
+    }
+
+    const endpointRaw =
+      typeof body.endpointPersonalizado === "string"
+        ? body.endpointPersonalizado.trim()
+        : typeof body.endpoint === "string"
+          ? body.endpoint.trim()
+          : typeof body.url === "string"
+            ? body.url.trim()
+            : "";
+    if (endpointRaw.length > 0) {
+      const valEnd = validarDestinoNubeSinGpuLocal(endpointRaw);
+      if (!valEnd.permitido) {
+        responderJsonAmbosTokens(400, { ok: false, error: valEnd.motivo });
+        return true;
+      }
+    }
+
+    let casasOrdenValidas: string[] | undefined;
+    if (body.casasOrden !== undefined) {
+      if (!Array.isArray(body.casasOrden) || body.casasOrden.length > 8) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: "`casasOrden` debe ser un arreglo de máximo 8 proveedores.",
+        });
+        return true;
+      }
+      casasOrdenValidas = [];
+      for (const item of body.casasOrden) {
+        if (typeof item !== "string" || item.trim().length === 0) {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: "Cada entrada de `casasOrden` debe ser un nombre o URL HTTPS válida de nube.",
+          });
+          return true;
+        }
+        const valOrden = validarDestinoNubeSinGpuLocal(item.trim());
+        if (!valOrden.permitido) {
+          responderJsonAmbosTokens(400, { ok: false, error: valOrden.motivo });
+          return true;
+        }
+        casasOrdenValidas.push(valOrden.proveedor);
+      }
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const tokensOcultosNube = [tokenBearer, tokenPeticion].filter(
+      (t): t is string => Boolean(t && t.length > 0),
+    );
+    const promptSeguro = redactarTokensTexto(promptTrim, tokenPeticion);
+    const sistemaSeguro =
+      typeof body.sistema === "string" && body.sistema.trim().length > 0
+        ? redactarTokensTexto(body.sistema.trim(), tokenPeticion)
+        : undefined;
+    const temperatura =
+      typeof body.temperatura === "number" && Number.isFinite(body.temperatura)
+        ? Math.max(0, Math.min(2, body.temperatura))
+        : undefined;
+    const maxTokens =
+      typeof body.maxTokens === "number" && Number.isFinite(body.maxTokens)
+        ? Math.max(16, Math.min(16_384, Math.floor(body.maxTokens)))
+        : undefined;
+    const timeoutMs =
+      typeof body.timeoutMs === "number" && Number.isFinite(body.timeoutMs)
+        ? Math.max(500, Math.min(8_000, Math.floor(body.timeoutMs)))
+        : undefined;
+
+    const acceptHeader = typeof req?.headers?.accept === "string" ? req.headers.accept.toLowerCase() : "";
+    const prefiereJson =
+      acceptHeader.includes("application/json") && !acceptHeader.includes("text/event-stream");
+
+    if (prefiereJson) {
+      const resultado = await ejecutarStreamingNubeVerificado(
+        {
+          prompt: promptSeguro,
+          sistema: sistemaSeguro,
+          casaPreferida: casaPreferidaRaw || undefined,
+          casasOrden: casasOrdenValidas,
+          endpointPersonalizado: endpointRaw || undefined,
+          temperatura,
+          maxTokens,
+          timeoutMs,
+        },
+        {
+          playbookAce: playbookActivo,
+          tokenOculto: tokenEfectivo,
+          tokensOcultos: tokensOcultosNube,
+          ahora,
+        },
+      );
+
+      registrarFdrSilencioso("accion-evaluada", {
+        resumen: `streaming nube JSON (${resultado.modo} · casa=${resultado.casaGanadora} · fragmentos=${resultado.fragmentosEmitidos})`,
+        ok: resultado.ok,
+        sha256: resultado.reciboSha256,
+      });
+
+      responderJsonAmbosTokens(
+        resultado.ok ? 200 : 400,
+        { ...resultado, version: versionApi },
+        tokenPeticion,
+      );
+      return true;
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
+
+    const abort = new AbortController();
+    let desconectado = false;
+    const onClose = (): void => {
+      desconectado = true;
+      abort.abort();
+    };
+    const onResClose = (): void => {
+      if (!res.writableFinished) onClose();
+    };
+    req?.on("aborted", onClose);
+    res.on("close", onResClose);
+
+    const escribirEventoNube = (tipo: string, payload: unknown): void => {
+      if (desconectado || res.writableEnded || res.destroyed) return;
+      const tipoSeguro = String(tipo).replace(/[\r\n\x00-\x1f]/g, "") || "evento";
+      let serializado = redactarTokensTexto(JSON.stringify(payload), tokenPeticion);
+      serializado = serializado.replace(/[\r\n\u2028\u2029]/g, " ");
+      try {
+        res.write(`event: ${tipoSeguro}\ndata: ${serializado}\n\n`);
+      } catch {
+        desconectado = true;
+        abort.abort();
+      }
+    };
+
+    try {
+      const resultado = await ejecutarStreamingNubeVerificado(
+        {
+          prompt: promptSeguro,
+          sistema: sistemaSeguro,
+          casaPreferida: casaPreferidaRaw || undefined,
+          casasOrden: casasOrdenValidas,
+          endpointPersonalizado: endpointRaw || undefined,
+          temperatura,
+          maxTokens,
+          timeoutMs,
+          signal: abort.signal,
+        },
+        {
+          playbookAce: playbookActivo,
+          tokenOculto: tokenEfectivo,
+          tokensOcultos: tokensOcultosNube,
+          ahora,
+          onEvento: (ev) => {
+            escribirEventoNube(ev.tipo, ev);
+          },
+        },
+      );
+
+      registrarFdrSilencioso("accion-evaluada", {
+        resumen: `streaming nube SSE (${resultado.modo} · casa=${resultado.casaGanadora} · fragmentos=${resultado.fragmentosEmitidos})`,
+        ok: resultado.ok,
+        sha256: resultado.reciboSha256,
+      });
+
+      escribirEventoNube("resultado_final", { ...resultado, version: versionApi });
+    } catch (err) {
+      escribirEventoNube("error", {
+        ok: false,
+        error: err instanceof Error ? err.message : "error en streaming multi-casa nube",
+      });
+    } finally {
+      req?.off("aborted", onClose);
+      res.off("close", onResClose);
+      if (!res.writableEnded && !res.destroyed) {
+        try {
+          res.end();
+        } catch {
+          // ignorar cierre tardío
+        }
+      }
+    }
     return true;
   }
 

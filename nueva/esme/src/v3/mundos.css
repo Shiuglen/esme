@@ -155,19 +155,22 @@
 [data-mundo="atardecer"] {
   --esme-suelo: #120F0D;
   --esme-rail: #161311;
-  --esme-rail-velo: rgb(20 16 14 / 0.86);
+  --esme-rail-velo: rgb(16 12 10 / 0.72);
   --esme-superficie: #1D1815;
-  --esme-superficie-velo: rgb(25 20 17 / 0.86);
+  --esme-superficie-velo: rgb(22 17 14 / 0.80);
   --esme-superficie-alta: #26201B;
   --esme-tinta: #F6F1EA;
   --esme-tinta-suave: #C9BEB2;
   --esme-tinta-tenue: #A6988B;
   --esme-acento: #F07336;
-  --esme-acento-2: #F2B449;
+  --esme-acento-2: #F4B084;
   --esme-sobre-acento: #120F0D;
   --esme-acento-velo: rgb(240 115 54 / 0.22);
-  --esme-borde: rgb(246 241 234 / 0.11);
+  --esme-borde: rgb(246 241 234 / 0.085);
   --esme-borde-control: #786B5F;
+  --esme-luz-especular: inset 0 1px 0 rgb(255 232 214 / 0.10);
+  --esme-sombra-barra: inset 0 1px 0 rgb(255 232 214 / 0.11), 0 28px 72px -16px rgb(0 0 0 / 0.78), 0 4px 18px rgb(0 0 0 / 0.45);
+  --esme-sombra-panel: inset 0 1px 0 rgb(255 232 214 / 0.08), 0 24px 64px -12px rgb(0 0 0 / 0.72);
   --esme-exito: #5BC98F;
   --esme-aviso: #F2B449;
   --esme-alerta: #F47B6A;
@@ -176,16 +179,18 @@
   --esme-scroll-pista: #161311;
   --esme-scroll-pulgar: #453B33;
   --esme-scroll-pulgar-hover: #6B5B4E;
-  --esme-blur: blur(16px) saturate(130%);
-  --esme-radio: 14px;
+  --esme-blur: blur(24px) saturate(145%);
+  --esme-radio: 16px;
   color-scheme: dark;
 }
 
-/* Superficies nativas del navegador (craft-floor.md) */
+/* Superficies nativas del navegador + rasgos ópticos Linear (`cv01`, `ss03`, `opsz`) */
 [data-mundo] {
   background-color: var(--esme-suelo);
   color: var(--esme-tinta);
   font-family: var(--esme-font-sans);
+  font-feature-settings: "cv01", "ss03";
+  font-variation-settings: "opsz" auto;
   caret-color: var(--esme-acento);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -330,6 +335,105 @@ canvas[data-mundo] {
 .esme-barco-comando:focus-within::before,
 .esme-barco-comando[data-activo="true"]::before {
   opacity: 1;
+}
+
+.esme-barco-comando::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 28px;
+  right: 28px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 232 214 / 0.30) 50%,
+    transparent 100%
+  );
+  opacity: 0.7;
+  transition: opacity 200ms ease;
+}
+
+[data-mundo="marfil"] .esme-barco-comando::after,
+[data-mundo="papel"] .esme-barco-comando::after {
+  background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.92) 50%, transparent 100%);
+}
+
+.esme-barco-comando[data-trabajando="true"]::before {
+  background: conic-gradient(
+    from var(--esme-beam-angle),
+    transparent 0deg,
+    var(--esme-acento) 48deg,
+    var(--esme-acento-2) 76deg,
+    transparent 125deg
+  );
+  opacity: 0.92;
+  animation: esme-beam-giro 2.8s linear 3;
+}
+
+/* Grano táctil de cine (2.4 % opacidad, SVG inline 0 red, 0 rAF) */
+.esme-grano-cine {
+  pointer-events: none;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+/* Teclas físicas anodizadas estilo Raycast / Teenage Engineering */
+.esme-tecla-fisica {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: var(--esme-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--esme-tinta-suave);
+  border: 1px solid rgb(255 255 255 / 0.11);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.075) 0%, rgb(0 0 0 / 0.18) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.48);
+}
+
+[data-mundo="marfil"] .esme-tecla-fisica,
+[data-mundo="papel"] .esme-tecla-fisica {
+  border-color: rgb(17 24 39 / 0.14);
+  background: linear-gradient(180deg, #ffffff 0%, #eceee8 100%);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgb(17 24 39 / 0.12);
+}
+
+/* Hoja arquitectónica editorial (0 tarjetas anidadas, divisores hairline + reflejo superior 1px) */
+.esme-hoja-editorial {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid var(--esme-borde);
+  background-color: var(--esme-superficie-velo);
+  backdrop-filter: var(--esme-blur);
+  -webkit-backdrop-filter: var(--esme-blur);
+  box-shadow: var(--esme-sombra-panel);
+  overflow: hidden;
+}
+
+.esme-hoja-editorial::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(255 232 214 / 0.24), transparent);
+}
+
+.esme-rail-cristal {
+  background-color: var(--esme-rail-velo);
+  backdrop-filter: var(--esme-blur);
+  -webkit-backdrop-filter: var(--esme-blur);
 }
 
 .esme-chip-cristal {

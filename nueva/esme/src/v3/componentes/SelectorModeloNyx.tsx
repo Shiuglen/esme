@@ -3,7 +3,13 @@ import type React from "react";
 import { useMemo, useState } from "react";
 import { IconoCasa, type CasaIA } from "../IconosCasa";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
-import type { OpcionModeloV3 } from "../vistas/VistaEstudioChat";
+
+export interface OpcionModeloV3 {
+  readonly id: string;
+  readonly casa: CasaIA;
+  readonly etiqueta: string;
+  readonly wilsonPct: number;
+}
 
 export type NivelEsfuerzoNyx = "bajo" | "medio" | "alto" | "maximo";
 export type VelocidadNyx = "rapido" | "profundo";

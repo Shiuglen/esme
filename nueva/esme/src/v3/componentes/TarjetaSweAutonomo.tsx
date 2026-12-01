@@ -1,7 +1,7 @@
-// Ronda 29 (`v3.29.0`) — Tarjeta interactiva del Agente SWE Autónomo Multiarchivo.
-// Muestra cartografía Rust de dependencias, pruebas ANTES -> DESPUÉS en sandbox aislado,
-// diff unificado multiarchivo seguro (0 innerHTML) y apertura 1-clic del Lienzo Vivo per-nonce.
-import { CheckCircle2, Cpu, FileDiff, GitPullRequest, Play, ShieldCheck, Sparkles } from "lucide-react";
+// Ronda 30 (`v3.30.0`) — Hoja editorial arquitectónica del Agente SWE Autónomo Multiarchivo.
+// Estética Linear × Raycast × Overmind: cero tarjetas anidadas, divisores hairline 1px,
+// pestañas segmentadas (Diff verificado | Impacto AST | Resumen) y apertura 1-clic al Lienzo Per-Nonce.
+import { ArrowUpRight, CheckCircle2, Cpu, FileDiff, GitPullRequest, ShieldCheck, Sparkles } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { sonarDetent } from "../acustica-tactil";
@@ -68,205 +68,119 @@ export function TarjetaSweAutonomo({
   pal,
   onAbrirArtefacto,
 }: PropsTarjetaSweAutonomo): React.JSX.Element {
+  const [vista, setVista] = useState<"diff" | "impacto" | "resumen">("diff");
   const [archivoActivoIdx, setArchivoActivoIdx] = useState(0);
   const luz = usarLuzEspecular(
-    !pal.esClaro ? "rgba(240, 115, 54, 0.14)" : "rgba(194, 83, 35, 0.09)",
+    !pal.esClaro ? "rgba(240, 115, 54, 0.10)" : "rgba(194, 83, 35, 0.06)",
   );
 
   const parcheActivo = resultado.parches[archivoActivoIdx] ?? resultado.parches[0] ?? null;
   const esRust = resultado.motorRust === "rust-nativo";
-  const lineasDiff = parcheActivo ? parcheActivo.diffUnificado.split("\n").slice(0, 48) : [];
+  const lineasDiff = parcheActivo ? parcheActivo.diffUnificado.split("\n").slice(0, 56) : [];
 
   return (
     <section
       data-testid="tarjeta-swe-autonomo"
       aria-label="Agente SWE Autónomo Multiarchivo"
+      className="esme-hoja-editorial"
       onPointerMove={luz.onPointerMove}
       onPointerLeave={luz.onPointerLeave}
-      style={{
-        ...luz.estiloLuz,
-        borderRadius: 16,
-        border: `1px solid ${pal.lineaFuerte}`,
-        backgroundColor: !pal.esClaro ? "rgba(22, 18, 16, 0.90)" : "rgba(255, 253, 249, 0.95)",
-        padding: "16px 18px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 14,
-        boxShadow: !pal.esClaro
-          ? "0 16px 36px -18px rgba(0,0,0,0.72), inset 0 1px 0 rgba(255,255,255,0.06)"
-          : "0 12px 28px -18px rgba(32,20,10,0.16)",
-      }}
+      style={luz.estiloLuz}
     >
-      {/* Cabecera */}
+      {/* 1. Cabecera editorial limpia (sin cajas anidadas) */}
       <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          flexWrap: "wrap",
-        }}
+        className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+        style={{ borderBottom: `1px solid ${pal.linea}` }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "4px 10px",
-              borderRadius: 999,
-              fontSize: 11.5,
-              fontWeight: 650,
-              background: !pal.esClaro ? "rgba(240,115,54,0.16)" : "rgba(194,83,35,0.12)",
-              color: pal.acento,
-              border: `1px solid ${pal.acento}44`,
-            }}
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <GitPullRequest size={15} color={pal.acento} />
+            <h3 className="esme-titular text-[16px] font-semibold" style={{ color: pal.tinta }}>
+              Parche verificado · {resultado.pruebasAntes.pasadas}/{resultado.pruebasAntes.totales} →{" "}
+              <span style={{ color: pal.exito }}>
+                {resultado.pruebasDespues.pasadas}/{resultado.pruebasDespues.totales} aprobadas
+              </span>
+            </h3>
+          </div>
+          <div
+            className="esme-mono-dato flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]"
+            style={{ color: pal.tintaSuave }}
           >
-            <GitPullRequest size={13} />
-            Agente SWE Multiarchivo · {resultado.parches.length} archivo(s)
-          </span>
-          <span
-            data-testid="badge-rust-swe"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              padding: "4px 9px",
-              borderRadius: 999,
-              fontSize: 11,
-              fontWeight: 600,
-              background: esRust ? `${pal.exito}1c` : pal.fondoActivo,
-              color: esRust ? pal.exito : pal.tintaSecundaria,
-              border: `1px solid ${esRust ? `${pal.exito}44` : pal.linea}`,
-            }}
-          >
-            <Cpu size={12} />
-            {esRust
-              ? `Rust ${resultado.modoConexionRust === "daemon-persistente" ? "Daemon" : "Nativo"} · ${resultado.latenciaRustUs} µs`
-              : `Respaldo TS · ${resultado.latenciaRustUs} µs`}
-          </span>
-          <span
-            style={{
-              padding: "4px 9px",
-              borderRadius: 999,
-              fontSize: 11,
-              fontWeight: 600,
-              background: `${pal.exito}1a`,
-              color: pal.exito,
-              fontFamily: "var(--font-mono)",
-            }}
-          >
-            {resultado.pruebasAntes.pasadas}/{resultado.pruebasAntes.totales} →{" "}
-            {resultado.pruebasDespues.pasadas}/{resultado.pruebasDespues.totales} OK
-          </span>
+            <span data-testid="badge-rust-swe" className="inline-flex items-center gap-1" style={{ color: esRust ? pal.exito : pal.tintaSuave }}>
+              <Cpu size={11.5} />
+              {esRust
+                ? `Rust ${resultado.modoConexionRust === "daemon-persistente" ? "Daemon" : "Nativo"} · ${resultado.latenciaRustUs} µs`
+                : `Respaldo TS · ${resultado.latenciaRustUs} µs`}
+            </span>
+            <span>·</span>
+            <span>{resultado.parches.length} archivo(s)</span>
+            <span>·</span>
+            <span>
+              <span style={{ color: pal.exito }}>+{resultado.totalAgregadas}</span> /{" "}
+              <span style={{ color: pal.alerta }}>-{resultado.totalEliminadas}</span>
+            </span>
+            <span>·</span>
+            <span>{resultado.duracionTotalMs} ms</span>
+            <span>·</span>
+            <span>0 GPU local</span>
+          </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 11, color: pal.tintaSecundaria, fontFamily: "var(--font-mono)" }}>
-            +{resultado.totalAgregadas} / -{resultado.totalEliminadas} · {resultado.duracionTotalMs} ms
-          </span>
-          {resultado.artefactoInteractivo && onAbrirArtefacto && (
-            <button
-              type="button"
-              data-testid="boton-abrir-artefacto-swe"
-              onClick={() => {
-                sonarDetent();
-                onAbrirArtefacto(resultado.artefactoInteractivo!);
-              }}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "6px 12px",
-                borderRadius: 999,
-                border: "none",
-                background: pal.acento,
-                color: "#fff",
-                fontSize: 11.5,
-                fontWeight: 650,
-                cursor: "pointer",
-              }}
-            >
-              <Play size={12} />
-              Abrir Explorador SWE en Lienzo Vivo
-            </button>
-          )}
-        </div>
+        {resultado.artefactoInteractivo && onAbrirArtefacto && (
+          <button
+            type="button"
+            data-testid="boton-abrir-artefacto-swe"
+            onClick={() => {
+              sonarDetent();
+              onAbrirArtefacto(resultado.artefactoInteractivo!);
+            }}
+            className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold"
+            style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+          >
+            <span>Abrir Explorador SWE</span>
+            <ArrowUpRight size={13.5} />
+          </button>
+        )}
       </div>
 
-      {/* Comparativa ANTES vs DESPUÉS + Radio de impacto Rust */}
+      {/* 2. Barra de pestañas segmentadas + archivos (hairline, 0 bordes pesados) */}
       <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-          gap: 10,
-        }}
+        className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5"
+        style={{ borderBottom: `1px solid ${pal.linea}` }}
       >
-        <div
-          style={{
-            borderRadius: 12,
-            border: `1px solid ${pal.linea}`,
-            background: pal.fondoActivo,
-            padding: "10px 12px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-          }}
-        >
-          <span style={{ fontSize: 11, color: pal.tintaSecundaria }}>Reproducción inicial (ANTES)</span>
-          <strong style={{ fontSize: 13, color: pal.alerta, fontFamily: "var(--font-mono)" }}>
-            {resultado.pruebasAntes.pasadas}/{resultado.pruebasAntes.totales} pruebas
-          </strong>
-          <span style={{ fontSize: 11, color: pal.tintaSecundaria }}>{resultado.pruebasAntes.resumen}</span>
+        <div className="inline-flex items-center gap-1" role="tablist" aria-label="Vistas SWE">
+          {(
+            [
+              ["diff", "Diff verificado"],
+              ["impacto", `Impacto AST (${resultado.grafoImpacto.archivosAnalizados})`],
+              ["resumen", "Antes / Después"],
+            ] as const
+          ).map(([id, label]) => {
+            const act = vista === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={act}
+                onClick={() => {
+                  sonarDetent();
+                  setVista(id);
+                }}
+                className="rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors"
+                style={{
+                  backgroundColor: act ? pal.fondoActivo : "transparent",
+                  color: act ? pal.tinta : pal.tintaSuave,
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
-        <div
-          style={{
-            borderRadius: 12,
-            border: `1px solid ${pal.exito}44`,
-            background: !pal.esClaro ? "rgba(16, 185, 129, 0.08)" : "rgba(16, 185, 129, 0.06)",
-            padding: "10px 12px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-          }}
-        >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: pal.exito }}>
-            <CheckCircle2 size={12} />
-            Verificación post-parche (DESPUÉS)
-          </span>
-          <strong style={{ fontSize: 13, color: pal.exito, fontFamily: "var(--font-mono)" }}>
-            {resultado.pruebasDespues.pasadas}/{resultado.pruebasDespues.totales} aprobadas · copia efímera
-          </strong>
-          <span style={{ fontSize: 11, color: pal.tintaSecundaria }}>{resultado.pruebasDespues.resumen}</span>
-        </div>
-
-        <div
-          style={{
-            borderRadius: 12,
-            border: `1px solid ${pal.linea}`,
-            background: pal.fondoActivo,
-            padding: "10px 12px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-          }}
-        >
-          <span style={{ fontSize: 11, color: pal.tintaSecundaria }}>Cartografía AST Rust</span>
-          <strong style={{ fontSize: 13, color: pal.tinta, fontFamily: "var(--font-mono)" }}>
-            {resultado.grafoImpacto.archivosAnalizados} archivos · {resultado.grafoImpacto.aristasDependencia} enlaces ·{" "}
-            {resultado.grafoImpacto.ciclosDetectados} ciclos
-          </strong>
-          <span style={{ fontSize: 11, color: pal.tintaSecundaria }}>
-            Impacto: {resultado.grafoImpacto.archivosImpactados.join(", ") || "aislado"}
-          </span>
-        </div>
-      </div>
-
-      {/* Pestañas por archivo + Diff unificado seguro */}
-      {resultado.parches.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        {vista === "diff" && resultado.parches.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
             {resultado.parches.map((p, idx) => {
               const act = idx === archivoActivoIdx;
               return (
@@ -277,21 +191,13 @@ export function TarjetaSweAutonomo({
                     sonarDetent();
                     setArchivoActivoIdx(idx);
                   }}
+                  className="esme-mono-dato inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] transition-colors"
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    border: `1px solid ${act ? pal.acento : pal.linea}`,
-                    background: act ? `${pal.acento}20` : "transparent",
-                    color: act ? pal.acento : pal.tintaSecundaria,
-                    fontSize: 11,
-                    fontFamily: "var(--font-mono)",
-                    cursor: "pointer",
+                    backgroundColor: act ? pal.acentoSuave : "transparent",
+                    color: act ? pal.acentoTexto : pal.tintaSuave,
                   }}
                 >
-                  <FileDiff size={12} />
+                  <FileDiff size={11.5} />
                   <span>{p.ruta}</span>
                   <span style={{ color: pal.exito }}>+{p.lineasAgregadas}</span>
                   <span style={{ color: pal.alerta }}>-{p.lineasEliminadas}</span>
@@ -299,81 +205,115 @@ export function TarjetaSweAutonomo({
               );
             })}
           </div>
+        )}
+      </div>
 
-          {parcheActivo && (
-            <div
-              style={{
-                borderRadius: 10,
-                border: `1px solid ${pal.linea}`,
-                background: !pal.esClaro ? "rgba(10, 8, 7, 0.92)" : "#f8f4ee",
-                padding: "10px 12px",
-                fontFamily: "var(--font-mono)",
-                fontSize: 11.5,
-                lineHeight: 1.5,
-                overflowX: "auto",
-                maxHeight: 220,
-              }}
-            >
-              {lineasDiff.map((ln, i) => {
-                const esMas = ln.startsWith("+") && !ln.startsWith("+++");
-                const esMenos = ln.startsWith("-") && !ln.startsWith("---");
-                const esHunk = ln.startsWith("@@");
-                return (
-                  <div
-                    key={`${parcheActivo.ruta}-${i}`}
-                    style={{
-                      whiteSpace: "pre",
-                      color: esMas
-                        ? pal.exito
-                        : esMenos
-                          ? pal.alerta
-                          : esHunk
-                            ? pal.acento
-                            : pal.tintaSecundaria,
-                      backgroundColor: esMas
-                        ? "rgba(16,185,129,0.10)"
-                        : esMenos
-                          ? "rgba(239,68,68,0.10)"
-                          : "transparent",
-                      paddingInline: 4,
-                    }}
-                  >
-                    {ln}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+      {/* 3. Contenido principal limpio sin cajas anidadas */}
+      {vista === "diff" && parcheActivo && (
+        <div
+          className="esme-mono-dato overflow-x-auto px-5 py-3.5 text-[11.5px] leading-[1.58]"
+          style={{
+            backgroundColor: !pal.esClaro ? "rgba(10, 8, 7, 0.56)" : "rgba(246, 244, 239, 0.72)",
+            maxHeight: 245,
+          }}
+        >
+          {lineasDiff.map((ln, i) => {
+            const esMas = ln.startsWith("+") && !ln.startsWith("+++");
+            const esMenos = ln.startsWith("-") && !ln.startsWith("---");
+            const esHunk = ln.startsWith("@@");
+            return (
+              <div
+                key={`${parcheActivo.ruta}-${i}`}
+                style={{
+                  whiteSpace: "pre",
+                  color: esMas
+                    ? pal.exito
+                    : esMenos
+                      ? pal.alerta
+                      : esHunk
+                        ? pal.acento
+                        : pal.tintaSecundaria,
+                  backgroundColor: esMas
+                    ? "rgba(91, 201, 143, 0.09)"
+                    : esMenos
+                      ? "rgba(244, 123, 106, 0.09)"
+                      : "transparent",
+                  paddingInline: 6,
+                }}
+              >
+                {ln}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {/* Pie con sello de seguridad y regla ACE */}
+      {vista === "impacto" && (
+        <div className="grid gap-4 px-5 py-4 sm:grid-cols-3">
+          <div>
+            <p className="text-[11px]" style={{ color: pal.tintaSuave }}>Archivos analizados</p>
+            <p className="esme-mono-dato mt-1 text-[20px] font-semibold" style={{ color: pal.tinta }}>
+              {resultado.grafoImpacto.archivosAnalizados}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px]" style={{ color: pal.tintaSuave }}>Enlaces · Ciclos Tarjan</p>
+            <p className="esme-mono-dato mt-1 text-[20px] font-semibold" style={{ color: pal.tinta }}>
+              {resultado.grafoImpacto.aristasDependencia} ·{" "}
+              <span style={{ color: resultado.grafoImpacto.ciclosDetectados === 0 ? pal.exito : pal.aviso }}>
+                {resultado.grafoImpacto.ciclosDetectados}
+              </span>
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px]" style={{ color: pal.tintaSuave }}>Radio de impacto</p>
+            <p className="esme-mono-dato mt-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+              {resultado.grafoImpacto.archivosImpactados.join(" → ") || "aislado"}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {vista === "resumen" && (
+        <div className="grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0" style={{ borderColor: pal.linea }}>
+          <div className="space-y-1 px-5 py-4">
+            <p className="text-[11px] font-medium" style={{ color: pal.alerta }}>
+              Reproducción inicial · {resultado.pruebasAntes.pasadas}/{resultado.pruebasAntes.totales}
+            </p>
+            <p className="esme-mono-dato text-[12px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+              {resultado.pruebasAntes.resumen}
+            </p>
+          </div>
+          <div className="space-y-1 px-5 py-4" style={{ borderColor: pal.linea }}>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: pal.exito }}>
+              <CheckCircle2 size={12} />
+              Post-parche en copia efímera · {resultado.pruebasDespues.pasadas}/{resultado.pruebasDespues.totales}
+            </p>
+            <p className="esme-mono-dato text-[12px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+              {resultado.pruebasDespues.resumen}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Pie arquitectónico con sello SHA-256 + regla ACE */}
       <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 10,
-          flexWrap: "wrap",
-          paddingTop: 6,
-          borderTop: `1px solid ${pal.linea}`,
-          fontSize: 11,
-          color: pal.tintaSecundaria,
-        }}
+        className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-[11px]"
+        style={{ borderTop: `1px solid ${pal.linea}`, color: pal.tintaSuave }}
       >
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <ShieldCheck size={12} color={resultado.auditoriaSeguridad.seguro ? pal.exito : pal.alerta} />
-          {resultado.auditoriaSeguridad.seguro ? "Auditoría Rust limpia · 0 GPU local" : "Alerta de seguridad"}
+        <span className="inline-flex items-center gap-2">
+          <ShieldCheck size={12.5} color={resultado.auditoriaSeguridad.seguro ? pal.exito : pal.alerta} />
+          <span>{resultado.auditoriaSeguridad.seguro ? "Auditoría Rust limpia · copia efímera" : "Alerta de seguridad"}</span>
           {resultado.reglaAceCurada && (
-            <>
+            <span className="hidden items-center gap-1 md:inline-flex">
               <span>·</span>
-              <Sparkles size={12} color={pal.acento} />
-              <span>{resultado.reglaAceCurada}</span>
-            </>
+              <Sparkles size={11.5} color={pal.acento} />
+              <span className="max-w-[44ch] truncate">{resultado.reglaAceCurada}</span>
+            </span>
           )}
         </span>
-        <span style={{ fontFamily: "var(--font-mono)", fontSize: 10.5 }}>
-          Manifiesto SHA-256 {resultado.manifiestoSha256.slice(0, 14)}…
+        <span className="esme-mono-dato text-[10.5px]">
+          SHA-256 {resultado.manifiestoSha256.slice(0, 14)}…
         </span>
       </div>
     </section>

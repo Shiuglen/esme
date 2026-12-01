@@ -1,5 +1,5 @@
-// Ronda 28 (`v3.28.0`) — Grafo Cognitivo Unificado en Vivo impulsado por Física Fruchterman-Reingold en Rust
-// y Búsqueda Híbrida BM25F + Coseno RRF sobre la Memoria Persistente SQLite WAL de 4 niveles.
+// Ronda 30 (`v3.30.0`) — Constelación Cognitiva 4 Niveles en hoja editorial sin cajas anidadas,
+// impulsada por Física Fruchterman-Reingold en Rust, aristas Bézier curvas y búsqueda híbrida BM25F+RRF.
 import { AlertTriangle, Cpu, RefreshCw, Search, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -78,7 +78,7 @@ export function GrafoCognitivoVivo({
   const [seleccionadoId, setSeleccionadoId] = useState<string>("");
   const [zoom, setZoom] = useState(1);
   const luz = usarLuzEspecular(
-    !pal.esClaro ? "rgba(240, 115, 54, 0.13)" : "rgba(194, 83, 35, 0.08)",
+    !pal.esClaro ? "rgba(240, 115, 54, 0.09)" : "rgba(194, 83, 35, 0.05)",
   );
 
   const cargar = useCallback(
@@ -143,50 +143,25 @@ export function GrafoCognitivoVivo({
     <section
       data-testid="grafo-cognitivo-rust"
       aria-label="Grafo cognitivo SQLite WAL impulsado por Rust"
+      className="esme-hoja-editorial"
       onPointerMove={luz.onPointerMove}
       onPointerLeave={luz.onPointerLeave}
-      style={{
-        ...luz.estiloLuz,
-        borderRadius: 16,
-        border: `1px solid ${pal.lineaFuerte}`,
-        backgroundColor: pal.fondoPanel,
-        padding: "16px 18px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
+      style={luz.estiloLuz}
     >
+      {/* Cabecera hairline */}
       <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          flexWrap: "wrap",
-        }}
+        className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+        style={{ borderBottom: `1px solid ${pal.linea}` }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <strong style={{ fontSize: 14, color: pal.tinta }}>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="esme-titular text-[15px] font-semibold" style={{ color: pal.tinta }}>
             Constelación Cognitiva 4 Niveles (SQLite WAL)
-          </strong>
+          </h2>
           {datos && (
             <span
               data-testid="badge-fisica-rust-grafo"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-                padding: "3px 9px",
-                borderRadius: 999,
-                fontSize: 11,
-                fontWeight: 600,
-                background:
-                  datos.motorFisica === "rust-nativo"
-                    ? `${pal.exito}1c`
-                    : pal.fondoActivo,
-                color: datos.motorFisica === "rust-nativo" ? pal.exito : pal.tintaSecundaria,
-                border: `1px solid ${datos.motorFisica === "rust-nativo" ? `${pal.exito}44` : pal.linea}`,
-              }}
+              className="esme-mono-dato inline-flex items-center gap-1.5 text-[11px] font-medium"
+              style={{ color: datos.motorFisica === "rust-nativo" ? pal.exito : pal.tintaSuave }}
             >
               <Cpu size={12} />
               {datos.motorFisica === "rust-nativo"
@@ -196,48 +171,27 @@ export function GrafoCognitivoVivo({
           )}
         </div>
 
-        <form onSubmit={buscarHibrido} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <form onSubmit={buscarHibrido} className="flex items-center gap-1.5">
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "4px 10px",
-              borderRadius: 999,
-              border: `1px solid ${pal.linea}`,
-              background: pal.fondoActivo,
-            }}
+            className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1"
+            style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}
           >
-            <Search size={12} color={pal.tintaSecundaria} />
+            <Search size={12} color={pal.tintaSuave} />
             <input
               type="search"
               value={consulta}
               onChange={(e) => setConsulta(e.target.value)}
               placeholder="Búsqueda híbrida BM25F + RRF…"
               aria-label="Buscar en grafo cognitivo con BM25F y RRF"
-              style={{
-                border: "none",
-                outline: "none",
-                background: "transparent",
-                color: pal.tinta,
-                fontSize: 12,
-                width: 185,
-              }}
+              className="w-[180px] border-none bg-transparent text-[12px] outline-none"
+              style={{ color: pal.tinta }}
             />
           </div>
           <button
             type="submit"
             disabled={cargando}
-            style={{
-              padding: "5px 11px",
-              borderRadius: 999,
-              border: "none",
-              background: pal.acento,
-              color: "#fff",
-              fontSize: 11.5,
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+            className="rounded-lg px-2.5 py-1 text-[11.5px] font-semibold"
+            style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
           >
             {cargando ? "…" : "Buscar"}
           </button>
@@ -245,31 +199,19 @@ export function GrafoCognitivoVivo({
             type="button"
             aria-label="Alejar grafo"
             onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.15).toFixed(2)))}
-            style={{
-              padding: 5,
-              borderRadius: 8,
-              border: `1px solid ${pal.linea}`,
-              background: pal.fondoActivo,
-              color: pal.tinta,
-              cursor: "pointer",
-            }}
+            className="rounded-lg border p-1.5"
+            style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
           >
-            <ZoomOut size={13} />
+            <ZoomOut size={12.5} />
           </button>
           <button
             type="button"
             aria-label="Acercar grafo"
             onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
-            style={{
-              padding: 5,
-              borderRadius: 8,
-              border: `1px solid ${pal.linea}`,
-              background: pal.fondoActivo,
-              color: pal.tinta,
-              cursor: "pointer",
-            }}
+            className="rounded-lg border p-1.5"
+            style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
           >
-            <ZoomIn size={13} />
+            <ZoomIn size={12.5} />
           </button>
           <button
             type="button"
@@ -278,117 +220,108 @@ export function GrafoCognitivoVivo({
               sonarDetent();
               void cargar(consulta.trim() || undefined);
             }}
-            style={{
-              padding: 5,
-              borderRadius: 8,
-              border: `1px solid ${pal.linea}`,
-              background: pal.fondoActivo,
-              color: pal.tinta,
-              cursor: "pointer",
-            }}
+            className="rounded-lg border p-1.5"
+            style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
           >
-            <RefreshCw size={13} />
+            <RefreshCw size={12.5} />
           </button>
         </form>
       </div>
 
-      {/* Filtros por nivel cognitivo */}
-      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-        {(
-          [
-            ["todos", "Todos"],
-            ["regla-ace", "Reglas ACE"],
-            ["episodio", "Episodios"],
-            ["hecho-semantico", "Hechos"],
-            ["hecho-sustituido", "Contradicciones"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              sonarDetent();
-              setFiltroTipo(id);
-            }}
-            style={{
-              padding: "3px 10px",
-              borderRadius: 999,
-              border: `1px solid ${filtroTipo === id ? pal.acento : pal.linea}`,
-              background: filtroTipo === id ? `${pal.acento}20` : "transparent",
-              color: filtroTipo === id ? pal.acento : pal.tintaSecundaria,
-              fontSize: 11,
-              cursor: "pointer",
-            }}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Filtros segmentados + telemetría */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 px-5 py-2"
+        style={{ borderBottom: `1px solid ${pal.linea}` }}
+      >
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              ["todos", "Todos"],
+              ["regla-ace", "Reglas ACE"],
+              ["episodio", "Episodios"],
+              ["hecho-semantico", "Hechos"],
+              ["hecho-sustituido", "Contradicciones"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                sonarDetent();
+                setFiltroTipo(id);
+              }}
+              className="rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors"
+              style={{
+                backgroundColor: filtroTipo === id ? pal.fondoActivo : "transparent",
+                color: filtroTipo === id ? pal.tinta : pal.tintaSuave,
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {datos && (
-          <span
-            style={{
-              marginLeft: "auto",
-              fontSize: 11,
-              color: pal.tintaSecundaria,
-              fontFamily: "var(--font-mono)",
-            }}
-          >
+          <span className="esme-mono-dato text-[11px]" style={{ color: pal.tintaSuave }}>
             {datos.estadisticas.totalNodos} nodos · {datos.estadisticas.totalAristas} enlaces ·{" "}
             {datos.estadisticas.contradiccionesResueltas} contradicciones resueltas
           </span>
         )}
       </div>
 
-      {/* Lienzo interactivo Fruchterman-Reingold + inspector lateral */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(300px, 1.8fr) minmax(220px, 1fr)",
-          gap: 12,
-          alignItems: "stretch",
-        }}
-      >
+      {/* Constelación SVG Bézier + Inspector editorial flush (0 cajas anidadas) */}
+      <div className="grid divide-y lg:grid-cols-[1.85fr_1fr] lg:divide-x lg:divide-y-0" style={{ borderColor: pal.linea }}>
         <div
           style={{
-            borderRadius: 12,
-            border: `1px solid ${pal.linea}`,
             background: !pal.esClaro
-              ? "radial-gradient(circle at 50% 45%, rgba(240,115,54,0.08), rgba(12,10,9,0.95) 75%)"
-              : "radial-gradient(circle at 50% 45%, rgba(194,83,35,0.05), #faf7f2 75%)",
-            overflow: "hidden",
-            minHeight: 280,
+              ? "radial-gradient(circle at 50% 48%, rgba(240,115,54,0.09), rgba(12,9,8,0.75) 74%)"
+              : "radial-gradient(circle at 50% 48%, rgba(194,83,35,0.05), rgba(250,247,242,0.85) 74%)",
+            minHeight: 310,
           }}
         >
           <svg
             viewBox="-48 -24 856 420"
             width="100%"
-            height="310"
+            height="320"
             role="img"
             aria-label="Mapa de fuerzas de nodos cognitivos"
           >
+            {/* Guías orbitales sutiles */}
+            <circle cx="380" cy="180" r="110" fill="none" stroke={pal.linea} strokeDasharray="2 6" />
+            <circle cx="380" cy="180" r="215" fill="none" stroke={pal.linea} strokeDasharray="2 8" opacity="0.65" />
+
             <g transform={`translate(${380 * (1 - zoom)}, ${180 * (1 - zoom)}) scale(${zoom})`}>
               {aristasVisibles.map((a, idx) => {
                 const o = mapaPos.get(a.origen);
                 const d = mapaPos.get(a.destino);
                 if (!o || !d) return null;
                 const esContra = a.tipo === "contradice";
+                const mx = (o.x + d.x) / 2;
+                const my = (o.y + d.y) / 2 - (esContra ? 22 : 14);
                 return (
-                  <line
+                  <path
                     key={`${a.origen}-${a.destino}-${idx}`}
-                    x1={o.x}
-                    y1={o.y}
-                    x2={d.x}
-                    y2={d.y}
+                    d={`M ${o.x} ${o.y} Q ${mx} ${my} ${d.x} ${d.y}`}
+                    fill="none"
                     stroke={esContra ? pal.alerta : pal.lineaFuerte}
-                    strokeWidth={esContra ? 1.8 : 1.1}
+                    strokeWidth={esContra ? 1.8 : 1.15}
                     strokeDasharray={esContra ? "4 3" : undefined}
-                    opacity={esContra ? 0.85 : 0.55}
+                    opacity={esContra ? 0.88 : 0.62}
                   />
                 );
               })}
-              {nodosFiltrados.map((n) => {
+              {nodosFiltrados.map((n, idxNodo) => {
                 const activo = nodoActivo?.id === n.id;
-                const r = Math.max(7, Math.min(16, 7 + n.peso * 2.6));
+                const r = Math.max(7, Math.min(15, 7 + n.peso * 2.4));
                 const col = colorNodo(n.tipo);
+                const vecinosCercanosAntes = nodosFiltrados
+                  .slice(0, idxNodo)
+                  .filter((otro) => Math.abs(otro.x - n.x) < 118 && Math.abs(otro.y - n.y) < 30).length;
+                const etiquetaArriba = vecinosCercanosAntes % 2 === 1;
+                const yEtiqueta = etiquetaArriba
+                  ? n.y - r - 7
+                  : n.y + r + 13 + Math.floor(vecinosCercanosAntes / 2) * 12;
+                const etiquetaCorta =
+                  n.titulo.length > 18 ? `${n.titulo.slice(0, 17)}…` : n.titulo;
                 return (
                   <g
                     key={n.id}
@@ -399,34 +332,29 @@ export function GrafoCognitivoVivo({
                     style={{ cursor: "pointer" }}
                   >
                     {activo && (
-                      <circle
-                        cx={n.x}
-                        cy={n.y}
-                        r={r + 6}
-                        fill="none"
-                        stroke={col}
-                        strokeWidth="1.5"
-                        opacity="0.6"
-                      />
+                      <>
+                        <circle cx={n.x} cy={n.y} r={r + 11} fill={col} opacity="0.14" />
+                        <circle cx={n.x} cy={n.y} r={r + 5} fill="none" stroke={col} strokeWidth="1.4" opacity="0.8" />
+                      </>
                     )}
                     <circle
                       cx={n.x}
                       cy={n.y}
                       r={r}
                       fill={col}
-                      fillOpacity={n.activo ? 0.92 : 0.45}
+                      fillOpacity={n.activo ? 0.94 : 0.42}
                       stroke={pal.fondoApp}
-                      strokeWidth="1.5"
+                      strokeWidth="1.6"
                     />
                     <text
                       x={n.x}
-                      y={n.y + r + 12}
+                      y={yEtiqueta}
                       textAnchor="middle"
-                      fontSize="9.5"
+                      fontSize="9.6"
                       fill={activo ? pal.tinta : pal.tintaSecundaria}
                       fontWeight={activo ? 650 : 450}
                     >
-                      {n.titulo.length > 22 ? `${n.titulo.slice(0, 21)}…` : n.titulo}
+                      {etiquetaCorta}
                     </text>
                   </g>
                 );
@@ -435,74 +363,55 @@ export function GrafoCognitivoVivo({
           </svg>
         </div>
 
-        {/* Inspector del nodo seleccionado */}
-        <div
-          style={{
-            borderRadius: 12,
-            border: `1px solid ${pal.linea}`,
-            background: pal.fondoActivo,
-            padding: "12px 14px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-          }}
-        >
+        {/* Inspector flush lateral */}
+        <div className="flex flex-col justify-between gap-4 px-5 py-4" style={{ borderColor: pal.linea }}>
           {nodoActivo ? (
             <>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 650,
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    background: `${colorNodo(nodoActivo.tipo)}22`,
-                    color: colorNodo(nodoActivo.tipo),
-                  }}
-                >
-                  {ETIQUETA_TIPO[nodoActivo.tipo]}
-                </span>
-                <span style={{ fontSize: 10.5, color: pal.tintaSecundaria, fontFamily: "var(--font-mono)" }}>
-                  {nodoActivo.dominio}
-                </span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-semibold" style={{ color: colorNodo(nodoActivo.tipo) }}>
+                    {ETIQUETA_TIPO[nodoActivo.tipo]}
+                  </span>
+                  <span className="esme-mono-dato" style={{ color: pal.tintaSuave }}>
+                    {nodoActivo.dominio}
+                  </span>
+                </div>
+                <h3 className="esme-titular text-[14.5px] font-semibold leading-snug" style={{ color: pal.tinta }}>
+                  {nodoActivo.titulo}
+                </h3>
+                <p className="text-[12.5px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
+                  {nodoActivo.detalle}
+                </p>
               </div>
-              <strong style={{ fontSize: 13, color: pal.tinta, lineHeight: 1.35 }}>
-                {nodoActivo.titulo}
-              </strong>
-              <p style={{ margin: 0, fontSize: 12, color: pal.tintaSecundaria, lineHeight: 1.5 }}>
-                {nodoActivo.detalle}
-              </p>
+
               <div
-                style={{
-                  marginTop: "auto",
-                  paddingTop: 8,
-                  borderTop: `1px solid ${pal.linea}`,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                  fontSize: 11,
-                  color: pal.tintaSecundaria,
-                  fontFamily: "var(--font-mono)",
-                }}
+                className="esme-mono-dato space-y-1.5 border-t pt-3 text-[11px]"
+                style={{ borderColor: pal.linea, color: pal.tintaSuave }}
               >
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <ShieldCheck size={12} color={pal.exito} />
-                  Wilson 95%: {(nodoActivo.confianzaWilson * 100).toFixed(1)}%
-                </span>
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck size={12} color={pal.exito} />
+                    Wilson 95 %
+                  </span>
+                  <strong style={{ color: pal.tinta }}>{(nodoActivo.confianzaWilson * 100).toFixed(1)}%</strong>
+                </div>
                 {typeof nodoActivo.puntajeRrf === "number" && (
-                  <span>RRF híbrido: {nodoActivo.puntajeRrf.toFixed(4)}</span>
+                  <div className="flex items-center justify-between">
+                    <span>RRF híbrido</span>
+                    <span style={{ color: pal.tinta }}>{nodoActivo.puntajeRrf.toFixed(4)}</span>
+                  </div>
                 )}
                 {!nodoActivo.activo && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: pal.alerta }}>
+                  <p className="inline-flex items-center gap-1.5" style={{ color: pal.alerta }}>
                     <AlertTriangle size={12} />
                     Hecho sustituido por contradicción
-                  </span>
+                  </p>
                 )}
-                {datos && <span>SHA-256 {datos.selloSha256.slice(0, 14)}…</span>}
+                {datos && <p className="text-[10.5px]">SHA-256 {datos.selloSha256.slice(0, 14)}…</p>}
               </div>
             </>
           ) : (
-            <p style={{ margin: 0, fontSize: 12, color: pal.tintaSecundaria }}>
+            <p className="text-[12px]" style={{ color: pal.tintaSuave }}>
               {cargando
                 ? "Calculando constelación en Rust…"
                 : "Sin nodos coincidentes con el filtro actual."}

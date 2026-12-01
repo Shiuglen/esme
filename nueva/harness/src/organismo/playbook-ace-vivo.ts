@@ -12,59 +12,28 @@ import { createHash } from "node:crypto";
 import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js";
 import type { AlmacenCognitivoAceV3 } from "./almacen-ace-persistente.js";
 import { sanearTextoEvidenciaWeb } from "./buscador-evidencia-real.js";
+import type {
+  DominioPlaybookAceV3,
+  EntradaCurarDeltaAceV3,
+  OrigenPlaybookAceV3,
+  ReglaPlaybookAceV3,
+  ResultadoCurarDeltaAceV3,
+  ResumenPlaybookAceV3 as ResumenPlaybookAceGenericoV3,
+} from "./tipos-playbook-ace.js";
+
+export type {
+  DominioPlaybookAceV3,
+  EntradaCurarDeltaAceV3,
+  OrigenPlaybookAceV3,
+  ReglaPlaybookAceV3,
+  ResultadoCurarDeltaAceV3,
+} from "./tipos-playbook-ace.js";
 
 export const VERSION_PLAYBOOK_ACE_V3 = "3.29.0" as const;
 export const MAX_REGLAS_PLAYBOOK_ACE = 48;
 export const MAX_CHARS_ESTRATEGIA_ACE = 240;
 
-export type DominioPlaybookAceV3 =
-  | "finanzas"
-  | "codigo"
-  | "sql"
-  | "seguridad"
-  | "investigacion"
-  | "general";
-
-export type OrigenPlaybookAceV3 =
-  | "semilla-verificada"
-  | "curada-por-autorreparacion"
-  | "curada-por-benchmark";
-
-export interface ReglaPlaybookAceV3 {
-  readonly id: string;
-  readonly dominio: DominioPlaybookAceV3;
-  readonly estrategia: string;
-  readonly origen: OrigenPlaybookAceV3;
-  readonly exitos: number;
-  readonly fallos: number;
-  readonly creadaEn: string;
-  readonly ultimoUsoEn: string;
-}
-
-export interface EntradaCurarDeltaAceV3 {
-  readonly dominio: DominioPlaybookAceV3;
-  readonly estrategia: string;
-  readonly origen: Exclude<OrigenPlaybookAceV3, "semilla-verificada">;
-}
-
-export interface ResultadoCurarDeltaAceV3 {
-  readonly ok: boolean;
-  readonly accion: "insertada" | "reforzada" | "rechazada";
-  readonly regla?: ReglaPlaybookAceV3;
-  readonly totalReglas: number;
-  readonly motivo?: string;
-}
-
-export interface ResumenPlaybookAceV3 {
-  readonly ok: true;
-  readonly version: typeof VERSION_PLAYBOOK_ACE_V3;
-  readonly totalReglas: number;
-  readonly limiteMaximoReglas: number;
-  readonly tasaExitoGlobalPct: number;
-  readonly curadasAutomaticamente: number;
-  readonly reglas: readonly ReglaPlaybookAceV3[];
-  readonly actualizadoEn: string;
-}
+export type ResumenPlaybookAceV3 = ResumenPlaybookAceGenericoV3<typeof VERSION_PLAYBOOK_ACE_V3>;
 
 export interface OpcionesPlaybookAceVivoV3 {
   readonly almacen?: AlmacenCognitivoAceV3;

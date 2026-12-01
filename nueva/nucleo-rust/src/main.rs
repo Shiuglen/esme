@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Motor nativo `esme-nucleo-rs` (v3.29.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
+//! Motor nativo `esme-nucleo-rs` (v3.30.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
 //! Soporta modo 1-solicitud (stdin -> stdout) y modo `--servidor` NDJSON persistente linea por linea.
 //! Limites anti-DoS: linea maxima 2 MiB, profundidad JSON <= 32, nunca hace panic ante entrada malformada.
 
@@ -12,6 +12,7 @@ mod mcts;
 mod parche;
 mod seguridad;
 mod sha256;
+mod telemetria;
 mod torneo;
 
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
@@ -34,13 +35,14 @@ use parche::{
 };
 use seguridad::auditar_codigo;
 use sha256::sha256_hex;
+use telemetria::{calcular_telemetria_ui, ParContrasteEntrada, MAX_PARES_TELEMETRIA_UI};
 use torneo::{
     evaluar_torneo_verificado, ComparacionTorneo, ParticipanteTorneo, MAX_COMPARACIONES_TORNEO,
     MAX_PARTICIPANTES_TORNEO,
 };
 
 const MOTOR_NOMBRE: &str = "esme-nucleo-rs";
-const MOTOR_VERSION: &str = "3.29.0";
+const MOTOR_VERSION: &str = "3.30.0";
 
 fn main() {
     let modo_servidor = std::env::args().any(|arg| arg == "--servidor");
@@ -196,6 +198,7 @@ pub fn procesar_solicitud_json(entrada: &str) -> String {
         "analizar_grafo_codigo" => cmd_analizar_grafo_codigo(payload, inicio),
         "aplicar_y_verificar_parche" => cmd_aplicar_y_verificar_parche(payload, inicio),
         "torneo_verificado" => cmd_torneo_verificado(payload, inicio),
+        "calcular_telemetria_ui" => cmd_calcular_telemetria_ui(payload, inicio),
         otro => respuesta_error(&format!("comando desconocido: {otro}")),
     }
 }
@@ -223,6 +226,7 @@ fn cmd_ping(inicio: Instant) -> String {
         JsonValue::String("analizar_grafo_codigo".into()),
         JsonValue::String("aplicar_y_verificar_parche".into()),
         JsonValue::String("torneo_verificado".into()),
+        JsonValue::String("calcular_telemetria_ui".into()),
     ]);
     JsonValue::Object(vec![
         ("ok".into(), JsonValue::Bool(true)),
@@ -887,6 +891,92 @@ fn cmd_torneo_verificado(payload: &JsonValue, inicio: Instant) -> String {
     .to_json_string()
 }
 
+fn cmd_calcular_telemetria_ui(payload: &JsonValue, inicio: Instant) -> String {
+    let pares_json = match payload.get("pares").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.pares requerido (array)"),
+    };
+    if pares_json.len() > MAX_PARES_TELEMETRIA_UI {
+        return respuesta_error(&format!(
+            "payload.pares excede el maximo permitido de {MAX_PARES_TELEMETRIA_UI}"
+        ));
+    }
+
+    let mut pares = Vec::with_capacity(pares_json.len());
+    for item in pares_json {
+        let id = match item.get("id").and_then(JsonValue::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => return respuesta_error("cada par requiere campo 'id' (string no vacio)"),
+        };
+        let frente = match item.get("frente").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada par requiere campo 'frente' (hex #RGB/#RRGGBB)"),
+        };
+        let fondo = match item.get("fondo").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada par requiere campo 'fondo' (hex #RGB/#RRGGBB)"),
+        };
+        let es_grande = item
+            .get("esGrande")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        pares.push(ParContrasteEntrada {
+            id,
+            frente,
+            fondo,
+            es_grande,
+        });
+    }
+
+    let res = match calcular_telemetria_ui(&pares) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+
+    let resultados_out: Vec<JsonValue> = res
+        .resultados
+        .into_iter()
+        .map(|r| {
+            let sug_val = match r.sugerencia_frente {
+                Some(s) => JsonValue::String(s),
+                None => JsonValue::Null,
+            };
+            JsonValue::Object(vec![
+                ("id".into(), JsonValue::String(r.id)),
+                ("frente".into(), JsonValue::String(r.frente)),
+                ("fondo".into(), JsonValue::String(r.fondo)),
+                ("esGrande".into(), JsonValue::Bool(r.es_grande)),
+                ("luminanciaFrente".into(), JsonValue::Float(r.luminancia_frente)),
+                ("luminanciaFondo".into(), JsonValue::Float(r.luminancia_fondo)),
+                ("ratioWcag".into(), JsonValue::Float(r.ratio_wcag)),
+                ("apcaLc".into(), JsonValue::Float(r.apca_lc)),
+                ("apcaLcConSigno".into(), JsonValue::Float(r.apca_lc_con_signo)),
+                ("polaridad".into(), JsonValue::String(r.polaridad.into())),
+                ("aprobadoAa".into(), JsonValue::Bool(r.aprobado_aa)),
+                ("aprobadoAaa".into(), JsonValue::Bool(r.aprobado_aaa)),
+                ("aprobadoApca".into(), JsonValue::Bool(r.aprobado_apca)),
+                ("sugerenciaFrente".into(), sug_val),
+            ])
+        })
+        .collect();
+
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("resultados".into(), JsonValue::Array(resultados_out)),
+        ("totalPares".into(), JsonValue::Uint(res.total_pares)),
+        ("aprobadosAa".into(), JsonValue::Uint(res.aprobados_aa)),
+        ("aprobadosAaa".into(), JsonValue::Uint(res.aprobados_aaa)),
+        ("aprobadosApca".into(), JsonValue::Uint(res.aprobados_apca)),
+        (
+            "tasaAprobacionPct".into(),
+            JsonValue::Float(res.tasa_aprobacion_pct),
+        ),
+        ("sha256".into(), JsonValue::String(res.sha256)),
+        ("latenciaUs".into(), JsonValue::Uint(latencia_us(inicio))),
+    ])
+    .to_json_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -898,12 +988,12 @@ mod tests {
         let v = json::parse(&resp_ping).expect("ping JSON valido");
         assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
         assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("esme-nucleo-rs"));
-        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.29.0"));
+        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.30.0"));
         assert_eq!(
             v.get("sha256Prueba").and_then(JsonValue::as_str),
             Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
-        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(8));
+        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(9));
         assert!(v.get("latenciaUs").and_then(JsonValue::as_u64).is_some());
 
         let resp_sha = procesar_solicitud_json(r#"{"cmd":"sha256","payload":{"texto":"abc"}}"#);
@@ -1122,5 +1212,71 @@ mod tests {
         );
         let vt = json::parse(&procesar_solicitud_json(&req_torneo)).unwrap();
         assert_eq!(vt.get("ok"), Some(&JsonValue::Bool(false)));
+    }
+
+    #[test]
+    fn protocolo_r30_calcular_telemetria_ui_e2e() {
+        let req = r##"{"cmd":"calcular_telemetria_ui","payload":{"pares":[{"id":"texto-principal","frente":"#F6F1EA","fondo":"#120F0D","esGrande":false},{"id":"bajo-contraste","frente":"#2B2623","fondo":"#120F0D","esGrande":false}]}}"##;
+        let resp = procesar_solicitud_json(req);
+        let v = json::parse(&resp).expect("JSON valido");
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("totalPares").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(v.get("aprobadosAa").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(v.get("aprobadosAaa").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(v.get("aprobadosApca").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(v.get("tasaAprobacionPct").and_then(JsonValue::as_f64), Some(50.0));
+        assert_eq!(v.get("sha256").and_then(JsonValue::as_str).map(str::len), Some(64));
+
+        let res = v.get("resultados").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(res[0].get("aprobadoAaa"), Some(&JsonValue::Bool(true)));
+        assert_eq!(res[0].get("sugerenciaFrente"), Some(&JsonValue::Null));
+        assert_eq!(res[1].get("aprobadoAa"), Some(&JsonValue::Bool(false)));
+        assert!(res[1]
+            .get("sugerenciaFrente")
+            .and_then(JsonValue::as_str)
+            .map(|s| s.starts_with('#') && s.len() == 7)
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn protocolo_r30_telemetria_rechaza_hex_invalido_y_mas_de_64_pares() {
+        let req_bad = r##"{"cmd":"calcular_telemetria_ui","payload":{"pares":[{"id":"malo","frente":"not-a-color","fondo":"#120F0D"}]}}"##;
+        let vb = json::parse(&procesar_solicitud_json(req_bad)).unwrap();
+        assert_eq!(vb.get("ok"), Some(&JsonValue::Bool(false)));
+
+        let pares_65: Vec<String> = (0..65)
+            .map(|i| format!("{{\"id\":\"p{i}\",\"frente\":\"#FFF\",\"fondo\":\"#000\"}}"))
+            .collect();
+        let req_65 = format!(
+            "{{\"cmd\":\"calcular_telemetria_ui\",\"payload\":{{\"pares\":[{}]}}}}",
+            pares_65.join(",")
+        );
+        let v65 = json::parse(&procesar_solicitud_json(&req_65)).unwrap();
+        assert_eq!(v65.get("ok"), Some(&JsonValue::Bool(false)));
+        assert!(v65
+            .get("error")
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .contains("64"));
+    }
+
+    #[test]
+    fn protocolo_r30_telemetria_en_servidor_persistente_ndjson() {
+        let ndjson = concat!(
+            "{\"cmd\":\"ping\"}\n",
+            "{\"cmd\":\"calcular_telemetria_ui\",\"payload\":{\"pares\":[{\"id\":\"marfil\",\"frente\":\"#1A1715\",\"fondo\":\"#FAF6F0\",\"esGrande\":false}]}}\n",
+            "{\"cmd\":\"calcular_telemetria_ui\",\"payload\":{\"pares\":[{\"id\":\"invalido\",\"frente\":\"#ZZZ\",\"fondo\":\"#000\"}]}}\n",
+            "{\"cmd\":\"calcular_telemetria_ui\",\"payload\":{\"pares\":[{\"id\":\"corto\",\"frente\":\"#fff\",\"fondo\":\"#000\",\"esGrande\":true}]}}\n",
+        );
+        let mut cursor = Cursor::new(ndjson.as_bytes());
+        let mut salida = Vec::new();
+        ejecutar_servidor_ndjson(&mut cursor, &mut salida).unwrap();
+        let texto = String::from_utf8(salida).unwrap();
+        let lineas: Vec<&str> = texto.lines().collect();
+        assert_eq!(lineas.len(), 4);
+        assert_eq!(json::parse(lineas[0]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(json::parse(lineas[1]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(json::parse(lineas[2]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
+        assert_eq!(json::parse(lineas[3]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
     }
 }

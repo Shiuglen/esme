@@ -81,7 +81,7 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
   });
 
   it("expone v3.27.0, persiste ace-cognitivo.sqlite en dirDatos, compila artefactoInteractivo automático en /razonar y resuelve /escalera, /investigar y /artefacto", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.29.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.30.0");
     const puerto = srvPrincipal!.puerto;
 
     // 1. Archivo SQLite real creado en dirDatos/api/ace-cognitivo.sqlite y resumen sin fugas de /home/<usuario>
@@ -220,9 +220,9 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
       cuerpo: {},
     });
     expect(rAuto.status).toBe(200);
-    expect(rAuto.json.version).toBe("3.29.0");
-    expect(rAuto.json.tareasAprobadas).toBe(12);
-    expect(rAuto.json.tareasTotales).toBe(12);
+    expect(rAuto.json.version).toBe("3.30.0");
+    expect(rAuto.json.tareasAprobadas).toBe(14);
+    expect(rAuto.json.tareasTotales).toBe(14);
     expect(rAuto.json.tasaExitoPct).toBe(100);
 
     // 8. Memoria cognitiva registró episodios reales en SQLite WAL
