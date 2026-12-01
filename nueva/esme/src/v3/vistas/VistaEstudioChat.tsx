@@ -8,10 +8,12 @@ import {
   ChevronDown,
   Code2,
   Command as CommandIcon,
+  Compass,
   Cpu,
   Download,
   Eye,
   FileDown,
+  FileSearch,
   FileText,
   Folder,
   GitBranch,
@@ -28,11 +30,13 @@ import {
   ShieldCheck,
   Sparkles,
   Swords,
+  Terminal,
   Trophy,
   X,
 } from "lucide-react";
 import type React from "react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Diff, Hunk, parseDiff } from "react-diff-view";
 import "react-diff-view/style/index.css";
 import { Group, Panel, Separator } from "react-resizable-panels";
@@ -64,6 +68,8 @@ import {
 } from "../componentes/PortadaVivaChat";
 
 const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
+const LaboratorioCodigoVivo = lazy(() => import("../componentes/LaboratorioCodigoVivo"));
+const BloqueRespuestaGenerativa = lazy(() => import("../componentes/BloqueRespuestaGenerativa"));
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -72,7 +78,7 @@ import {
 import { TarjetaRelevoVivo } from "../componentes/TarjetaRelevoVivo";
 import type { LeyVueloVista, ModoInterfazV3, PaletaMundoEstudio } from "../paleta-estudio";
 
-export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador" | "enjambre";
+export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador" | "enjambre" | "laboratorio";
 
 export interface MensajeEstudioV3 {
   readonly id: string;
@@ -303,6 +309,33 @@ export function VistaEstudioChat({
   const [mostrarGrafoSuperacion, setMostrarGrafoSuperacion] = useState(false);
   const [ejecutandoWasmVivo, setEjecutandoWasmVivo] = useState(false);
   const [resultadoWasmVivo, setResultadoWasmVivo] = useState<ResultadoOraculoWasmV3 | null>(null);
+  const [casasOrquesta, setCasasOrquesta] = useState<readonly CasaIA[]>([
+    "anthropic",
+    "google",
+    "deepseek",
+    "qwen",
+  ]);
+  const [lenguajeLabActivo, setLenguajeLabActivo] = useState<"python" | "javascript" | "sql">("python");
+
+  const alternarCasaOrquesta = (casa: CasaIA) => {
+    setCasasOrquesta((prev) => {
+      const existe = prev.includes(casa);
+      if (existe && prev.length <= 1) {
+        toast.info("Mantén al menos 1 IA activa en tu consejo");
+        return prev;
+      }
+      const next = existe ? prev.filter((c) => c !== casa) : [...prev, casa];
+      toast.success(
+        existe ? `${ETIQUETA_CASA[casa]} pausada en el consejo` : `${ETIQUETA_CASA[casa]} añadida al consejo`,
+      );
+      return next;
+    });
+  };
+
+  const abrirLaboratorioEnSplit = (lenguaje: "python" | "javascript" | "sql" = "python") => {
+    setLenguajeLabActivo(lenguaje);
+    onCambiarPanelDerecho("laboratorio");
+  };
 
   const archivosDiff = useMemo(() => {
     try {
@@ -782,6 +815,22 @@ export function VistaEstudioChat({
             </Suspense>
           )}
 
+          {/* Bloque Generativo Rico R24: Anillo Radial + NumberFlow + Markdown GFM + Debate Mentes + Recharts Radar */}
+          <Suspense
+            fallback={
+              <div className="rounded-xl border px-4 py-4 text-center text-[12px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+                Preparando vista generativa...
+              </div>
+            }
+          >
+            <BloqueRespuestaGenerativa
+              superacion={superacionActiva}
+              pal={pal}
+              onAbrirLaboratorio={(lang) => abrirLaboratorioEnSplit(lang ?? "python")}
+              onAbrirGrafo={() => setMostrarGrafoSuperacion(true)}
+            />
+          </Suspense>
+
           {/* Síntesis superada estructurada (cero muro plano de texto) */}
           <div data-testid="superacion-respuesta" className="space-y-3.5">
             <p
@@ -940,6 +989,11 @@ export function VistaEstudioChat({
     <div
       data-testid="barra-composer"
       data-activo={modoSuperacion || superando || puedeEnviar ? "true" : "false"}
+      onMouseMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty("--esme-mx", `${Math.round(e.clientX - rect.left)}px`);
+        e.currentTarget.style.setProperty("--esme-my", `${Math.round(e.clientY - rect.top)}px`);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         setArrastrandoArchivo(true);
@@ -1117,6 +1171,23 @@ export function VistaEstudioChat({
           >
             <Layers className="size-3.5" strokeWidth={1.75} />
             <span>Superación · A varias IAs</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-abrir-laboratorio-composer"
+            onClick={() =>
+              panelDerecho === "laboratorio" ? onCambiarPanelDerecho(null) : abrirLaboratorioEnSplit("python")
+            }
+            title="Abrir Laboratorio Políglota en vivo (Python 3 · JS WASM · SQL)"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+            style={{
+              backgroundColor: panelDerecho === "laboratorio" ? pal.acentoSuave : "transparent",
+              color: panelDerecho === "laboratorio" ? pal.acentoTexto : pal.tintaSecundaria,
+            }}
+          >
+            <Terminal className="size-3.5" strokeWidth={1.75} />
+            <span>Laboratorio</span>
           </button>
 
           {(puedeEnviar || modoSuperacion || conversacionActiva) && (
@@ -1299,6 +1370,8 @@ export function VistaEstudioChat({
               nombreAdn={nombreAdn}
               modoSuperacion={modoSuperacion}
               onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
+              casasActivas={casasOrquesta}
+              onToggleCasa={alternarCasaOrquesta}
               onElegirPrompt={(p) => {
                 onBorradorChange(p);
                 textareaRef.current?.focus();
@@ -1311,36 +1384,53 @@ export function VistaEstudioChat({
 
           <div className="w-full">{composer}</div>
 
-          {/* 4 chips horizontales familiares (estilo Claude / Grok): acción inmediata con 1 clic */}
+          {/* 4 chips horizontales familiares con 4 iconos distintos de propósito real */}
           {borrador.length === 0 && !superacionActiva && (
             <div
               data-testid="portada-sugerencias"
               className="flex w-full flex-wrap items-center justify-center gap-2"
             >
-              {SUGERENCIAS_PORTADA_DESTILADAS.map((sug) => (
-                <button
-                  key={sug.id}
-                  type="button"
-                  data-testid={`sugerencia-portada-${sug.id}`}
-                  onClick={() => {
-                    onBorradorChange(sug.prompt);
-                    textareaRef.current?.focus();
-                  }}
-                  title={sug.texto}
-                  className="esme-micro-eleva inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[12.5px] font-medium"
-                  style={{
-                    borderColor: pal.lineaFuerte,
-                    backgroundColor: pal.fondoPildoraPortada,
-                    color: pal.tintaSecundaria,
-                    boxShadow: pal.esClaro
-                      ? "inset 0 1px 0 rgba(255,255,255,0.9)"
-                      : "inset 0 1px 0 rgba(255,255,255,0.08)",
-                  }}
-                >
-                  <Sparkles className="size-3.5 shrink-0" style={{ color: pal.acentoTexto }} />
-                  <span>{sug.etiquetaCorta}</span>
-                </button>
-              ))}
+              {SUGERENCIAS_PORTADA_DESTILADAS.map((sug) => {
+                const IconoChip =
+                  sug.icono === "auditar"
+                    ? ShieldCheck
+                    : sug.icono === "documento"
+                      ? FileSearch
+                      : sug.icono === "laboratorio"
+                        ? Terminal
+                        : Compass;
+                return (
+                  <button
+                    key={sug.id}
+                    type="button"
+                    data-testid={`sugerencia-portada-${sug.id}`}
+                    onClick={() => {
+                      if (sug.abreLaboratorio) {
+                        abrirLaboratorioEnSplit(sug.abreLaboratorio);
+                        return;
+                      }
+                      onBorradorChange(sug.prompt);
+                      textareaRef.current?.focus();
+                    }}
+                    title={sug.texto}
+                    className="esme-chip-cristal inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[12.5px] font-medium"
+                    style={{
+                      borderColor: sug.abreLaboratorio ? `${pal.exito}66` : pal.lineaFuerte,
+                      backgroundColor: pal.fondoPildoraPortada,
+                      color: pal.tintaSecundaria,
+                      boxShadow: pal.esClaro
+                        ? "inset 0 1px 0 rgba(255,255,255,0.9)"
+                        : "inset 0 1px 0 rgba(255,255,255,0.08)",
+                    }}
+                  >
+                    <IconoChip
+                      className="size-3.5 shrink-0"
+                      style={{ color: sug.abreLaboratorio ? pal.exito : pal.acentoTexto }}
+                    />
+                    <span>{sug.etiquetaCorta}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1525,6 +1615,7 @@ export function VistaEstudioChat({
       >
         <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Modo de panel lateral">
           {[
+            { id: "laboratorio" as const, label: "Laboratorio", icono: Terminal },
             { id: "lienzo" as const, label: "Lienzo", icono: Code2 },
             { id: "arena" as const, label: "Arena", icono: Swords },
             { id: "navegador" as const, label: "Navegador @eN", icono: Globe },
@@ -2100,6 +2191,23 @@ export function VistaEstudioChat({
             </p>
           )}
         </div>
+      )}
+      {/* (e) LABORATORIO POLÍGLOTA EN VIVO (Python 3 · JS WASM · SQLite :memory:) */}
+      {panelDerecho === "laboratorio" && (
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center text-[13px]" style={{ color: pal.tintaSuave }}>
+              Cargando Laboratorio Políglota...
+            </div>
+          }
+        >
+          <LaboratorioCodigoVivo
+            cliente={cliente}
+            pal={pal}
+            lenguajeInicial={lenguajeLabActivo}
+            onCerrar={() => onCambiarPanelDerecho(null)}
+          />
+        </Suspense>
       )}
     </aside>
   );

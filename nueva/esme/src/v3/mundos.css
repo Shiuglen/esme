@@ -281,10 +281,37 @@ canvas[data-mundo] {
   position: relative;
   border: 1px solid var(--esme-borde);
   background-color: var(--esme-superficie-velo);
+  background-image: radial-gradient(
+    420px circle at var(--esme-mx, 50%) var(--esme-my, 0%),
+    color-mix(in srgb, var(--esme-acento) 12%, transparent),
+    transparent 68%
+  );
   backdrop-filter: var(--esme-blur);
   -webkit-backdrop-filter: var(--esme-blur);
   box-shadow: var(--esme-luz-especular, inset 0 1px 0 rgb(255 255 255 / 0.10)), var(--esme-sombra-barra);
   transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease;
+}
+
+.esme-chip-cristal {
+  position: relative;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.esme-chip-cristal:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 10px 26px -12px color-mix(in srgb, var(--esme-acento) 48%, transparent);
+}
+
+.esme-texto-prisma {
+  background-image: linear-gradient(110deg, #7DD3FC 0%, #A78BFA 48%, #57FFB8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-mundo="marfil"] .esme-texto-prisma,
+[data-mundo="papel"] .esme-texto-prisma {
+  background-image: linear-gradient(110deg, #1D4ED8 0%, #6D28D9 52%, #0D9488 100%);
 }
 
 .esme-barco-comando::before {

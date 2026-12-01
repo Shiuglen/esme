@@ -54,6 +54,7 @@ export interface ResultadoEjecucionWasmMultiarchivo {
   readonly pruebasPasadas: number;
   readonly resultadosPruebas: readonly ResultadoPruebaWasm[];
   readonly salidaEntrada?: string;
+  readonly logsConsola?: string;
   readonly memoriaPicoBytes: number;
   readonly memoryLimitBytes: number;
   readonly duracionMs: number;
@@ -293,6 +294,36 @@ export async function ejecutarWasmMultiarchivo(
 
     ctx = runtime.newContext();
 
+    // Instalar consola acotada ANTES de cargar cualquier módulo ES para no romper `import ... from` en línea 1
+    const initConsola = ctx.evalCode(
+      `(() => {
+        const logs = [];
+        let chars = 0;
+        const push = (args) => {
+          if (logs.length >= 200 || chars >= 16384) return;
+          const linea = args.map((x) => {
+            if (typeof x === "string") return x;
+            try { return typeof x === "object" && x !== null ? JSON.stringify(x) : String(x); }
+            catch { return String(x); }
+          }).join(" ").slice(0, 512);
+          logs.push(linea);
+          chars += linea.length + 1;
+        };
+        globalThis.__ESME_LOGS = logs;
+        if (typeof globalThis.console === "undefined") {
+          globalThis.console = {
+            log: (...a) => push(a),
+            info: (...a) => push(a),
+            warn: (...a) => push(a),
+            error: (...a) => push(a),
+          };
+        }
+      })();`,
+      "__esme_console__.js",
+    );
+    if ("value" in initConsola && initConsola.value) initConsola.value.dispose();
+    else if ("error" in initConsola && initConsola.error) initConsola.error.dispose();
+
     // Cargar módulo de entrada y exponer sus exportaciones en globalThis.__ESME_MOD dentro de la VM aislada
     const bootstrapCode = `import * as __mod from "./${entradaNorm}";\nglobalThis.__ESME_MOD = __mod;\n`;
     const evalEntrada = ctx.evalCode(bootstrapCode, "__esme_bootstrap__.mjs", { type: "module" });
@@ -356,20 +387,32 @@ export async function ejecutarWasmMultiarchivo(
     }
     capturarMemoria();
 
-    // Inspeccionar resumen seguro de exportaciones o resultado global del módulo de entrada
+    // Inspeccionar resumen seguro de exportaciones, resultado global y logs capturados
     let salidaEntrada: string | undefined;
+    let logsConsola: string | undefined;
     const snapRes = ctx.evalCode(
       `(() => {
-        if (globalThis.__ESME_RESULT !== undefined) return globalThis.__ESME_RESULT;
-        const m = globalThis.__ESME_MOD || {};
-        if (m.default !== undefined && typeof m.default !== "function") return m.default;
-        const ks = Object.keys(m);
-        return ks.length > 0 ? { exports: ks } : "ok";
+        const logs = Array.isArray(globalThis.__ESME_LOGS) ? globalThis.__ESME_LOGS.join("\\n").slice(0, 16384) : "";
+        let salida;
+        if (globalThis.__ESME_RESULT !== undefined) salida = globalThis.__ESME_RESULT;
+        else {
+          const m = globalThis.__ESME_MOD || {};
+          if (m.default !== undefined && typeof m.default !== "function") salida = m.default;
+          else {
+            const ks = Object.keys(m);
+            salida = ks.length > 0 ? { exports: ks } : "ok";
+          }
+        }
+        return { salida, logs };
       })()`,
       "__esme_inspect__.js",
     );
     if ("value" in snapRes && snapRes.value) {
-      salidaEntrada = formatearValorSalida(ctx.dump(snapRes.value));
+      const snap = ctx.dump(snapRes.value) as { salida?: unknown; logs?: unknown } | null;
+      salidaEntrada = formatearValorSalida(snap?.salida);
+      if (typeof snap?.logs === "string" && snap.logs.length > 0) {
+        logsConsola = snap.logs;
+      }
       snapRes.value.dispose();
     } else if ("error" in snapRes && snapRes.error) {
       snapRes.error.dispose();
@@ -396,6 +439,7 @@ export async function ejecutarWasmMultiarchivo(
           },
         ],
         salidaEntrada,
+        ...(logsConsola ? { logsConsola } : {}),
         memoriaPicoBytes,
         memoryLimitBytes,
         duracionMs,
@@ -472,6 +516,7 @@ export async function ejecutarWasmMultiarchivo(
       pruebasPasadas,
       resultadosPruebas,
       salidaEntrada,
+      ...(logsConsola ? { logsConsola } : {}),
       memoriaPicoBytes,
       memoryLimitBytes,
       duracionMs,

@@ -15,6 +15,12 @@ import {
   type PruebaWasmEntrada,
 } from "../organismo/ejecutor-wasm-multiarchivo.js";
 import {
+  detectarCapacidadesPoliglotas,
+  ejecutarEnSandboxPoliglota,
+  type LenguajePoliglotaV3,
+  type PruebaPoliglotaV3,
+} from "../organismo/ejecutor-poliglota-sandbox.js";
+import {
   MAX_HISTORIAL_SUPERACION,
   ejecutarCicloSuperacion,
   type PuertoMenteSuperacion,
@@ -256,6 +262,77 @@ export async function manejarRutasOraculoYFrontera(
       ok: resultado.ok,
       motivoBloqueo: resultado.motivoBloqueo,
       sha256: resultado.sha256Ejecucion,
+    });
+
+    const status = resultado.motivoBloqueo === "validacion" ? 400 : 200;
+    responderApiJson(res, status, resultado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/oraculo/capacidades") {
+    if (!exigirGet()) return true;
+    const capacidades = detectarCapacidadesPoliglotas();
+    responderApiJson(res, 200, { ok: true, version: versionApi, capacidades }, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/oraculo/poliglota") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(res, 403, { ok: false, error: "ejecución en sandbox políglota bloqueada en Ley Directa" }, tokenBearer);
+      return true;
+    }
+
+    const lenguaje: LenguajePoliglotaV3 =
+      body.lenguaje === "python" || body.lenguaje === "sql" ? body.lenguaje : "javascript";
+    const nombreDefecto = lenguaje === "python" ? "main.py" : lenguaje === "sql" ? "consulta.sql" : "main.js";
+
+    let archivos: Record<string, string> | null = null;
+    let entrada = "";
+
+    if (body.archivos && typeof body.archivos === "object" && !Array.isArray(body.archivos)) {
+      archivos = body.archivos as Record<string, string>;
+      entrada = typeof body.entrada === "string" ? body.entrada.trim() : Object.keys(archivos)[0] ?? "";
+    } else if (typeof body.codigo === "string" && body.codigo.trim().length > 0) {
+      archivos = { [nombreDefecto]: body.codigo };
+      entrada = nombreDefecto;
+    }
+
+    if (!archivos || !entrada) {
+      responderApiJson(
+        res,
+        400,
+        { ok: false, error: "Debes enviar `{ lenguaje, archivos, entrada }` o `{ lenguaje, codigo }`." },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    const pruebas: PruebaPoliglotaV3[] | undefined = Array.isArray(body.pruebas)
+      ? body.pruebas
+          .filter((p): p is PruebaPoliglotaV3 => {
+            if (typeof p !== "object" || p === null) return false;
+            const reg = p as Record<string, unknown>;
+            return typeof reg.nombre === "string" && reg.nombre.trim().length > 0 && typeof reg.codigo === "string";
+          })
+          .slice(0, 12)
+      : undefined;
+
+    const resultado = await ejecutarEnSandboxPoliglota({
+      lenguaje,
+      archivos,
+      entrada,
+      pruebas,
+      timeoutMs: typeof body.timeoutMs === "number" ? body.timeoutMs : undefined,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `sandbox políglota (${resultado.lenguaje} · ${resultado.motor}): ${resultado.pruebasPasadas}/${resultado.pruebasCorridas} (${resultado.duracionMs} ms)`,
+      ok: resultado.ok,
+      motor: resultado.motor,
+      motivoBloqueo: resultado.motivoBloqueo,
+      sha256: resultado.reciboSha256,
     });
 
     const status = resultado.motivoBloqueo === "validacion" ? 400 : 200;

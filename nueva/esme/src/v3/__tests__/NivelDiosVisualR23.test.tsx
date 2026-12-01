@@ -33,8 +33,8 @@ describe("Ronda 23 — Sistema Visual «Nivel Dios» (CampoLuzEsme + Marca v2 + 
 
     const emblemas = screen.getAllByTestId("emblema-vivo-esme");
     expect(emblemas).toHaveLength(2);
-    expect(emblemas[0]?.getAttribute("data-variante")).toBe("huella-v2");
-    expect(emblemas[1]?.getAttribute("data-variante")).toBe("palabra-v2");
+    expect(emblemas[0]?.getAttribute("data-variante")).toBe("copo-cristal-v24");
+    expect(emblemas[1]?.getAttribute("data-variante")).toBe("copo-palabra-v24");
 
     expect(screen.getByTestId("insignia-proveedor-anthropic")).toHaveTextContent("Claude");
     expect(screen.getByTestId("insignia-proveedor-google")).toHaveTextContent("Gemini");

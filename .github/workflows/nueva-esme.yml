@@ -54,6 +54,7 @@ jobs:
           pruebas/catalogo-destilado-r21.test.ts
           pruebas/oraculo-y-autodiagnostico-r22.test.ts
           pruebas/wasm-multiarchivo-y-frontera-r23.test.ts
+          pruebas/poliglota-sandbox-r24.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

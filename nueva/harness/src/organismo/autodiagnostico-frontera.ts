@@ -15,8 +15,9 @@ import {
   TIMEOUT_WASM_DEFECTO_MS,
   verificarQuickJsWasmDisponible,
 } from "./ejecutor-wasm-multiarchivo.js";
+import { detectarCapacidadesPoliglotas } from "./ejecutor-poliglota-sandbox.js";
 
-export const VERSION_AUTODIAGNOSTICO_V3 = "3.23.0" as const;
+export const VERSION_AUTODIAGNOSTICO_V3 = "3.24.0" as const;
 
 export interface FortalezaMedidaFronteraV3 {
   readonly id: string;
@@ -228,13 +229,18 @@ export async function diagnosticarFronteraYAutocritica(
         ? `${pesoInterfazKb} KB interfaz`
         : "sin compilación local";
 
+  const capsPoliglotas = detectarCapacidadesPoliglotas();
+  const resumenPoliglota = capsPoliglotas.python.disponible
+    ? `QuickJS-WASM + ${capsPoliglotas.python.version ?? "Python 3"} (${capsPoliglotas.python.usaBubblewrap ? "bwrap + rlimit" : "jaula rlimit"}) + SQLite :memory:`
+    : `QuickJS-WASM + SQLite :memory:`;
+
   const fortalezasMedidas: FortalezaMedidaFronteraV3[] = [
     {
       id: "fortaleza-oraculo-wasm",
-      titulo: "Oráculo multi-archivo en memoria lineal QuickJS-WASM",
-      medidaReal: `${wasmDisponible ? "QuickJS-WASM activo" : "Evaluador aislado"} · ${memoryLimitMb} MB tope · ${TIMEOUT_WASM_DEFECTO_MS} ms`,
+      titulo: "Sandbox políglota aislado (JS/TS + Python 3 + SQL en vivo)",
+      medidaReal: `${resumenPoliglota} · ${memoryLimitMb} MB / ${TIMEOUT_WASM_DEFECTO_MS} ms`,
       detalle:
-        "Ejecuta módulos JS multi-archivo en memoria WebAssembly aislada sin compartir objetos con V8, con 0 red, 0 disco y corte determinista ante bucles infinitos o bombas de RAM.",
+        "Ejecuta módulos reales en JavaScript/TS (QuickJS-WASM en memoria lineal), Python 3 confinado (sin red, rlimit de RAM/CPU y confinamiento de archivos) y consultas analíticas SQLite en memoria efímera.",
     },
     {
       id: "fortaleza-tienda-cripto",
@@ -263,15 +269,15 @@ export async function diagnosticarFronteraYAutocritica(
   const autocriticaAbierta: BrechaAutocriticaFronteraV3[] = [
     {
       id: "brecha-sandbox-multilenguaje",
-      area: "Contenedores persistentes multi-lenguaje (Python / Bash / compiladores)",
+      area: "Contenedores OCI persistentes multi-minuto (Rust / Go / Docker / GPU)",
       referenteFrontera: "Manus / Qwen Code Interpreter / DeerFlow 2.0",
       brechaHonesta:
-        "QuickJS-WASM ya aísla módulos JS multi-archivo en memoria lineal, pero todavía falta un contenedor efímero con sleep-and-resume para ejecutar proyectos enteros en Python, Rust o compilaciones multi-minuto.",
+        "Ya ejecutamos JavaScript/TS (QuickJS-WASM), Python 3 confinado y SQL en memoria en vivo, pero todavía falta un contenedor OCI persistente sleep-and-resume para compilaciones pesadas multi-minuto en Rust/C++/Go con paquetes externos.",
       severidad: "alta",
       siguienteAccionTecnica:
-        "Añadir un corredor de contenedores desechables con cuota de CPU/RAM/red cero y lectura estructurada de pruebas reales.",
+        "Añadir un corredor de contenedores OCI desechables con snapshots de volumen y cuota estricta de CPU/RAM/red cero.",
       promptSuperacion:
-        "Diseña un corredor de contenedores desechables sleep-and-resume para ejecutar pruebas Python y compilaciones reales con límite estricto de CPU y memoria",
+        "Diseña un corredor de contenedores OCI desechables sleep-and-resume para compilaciones multi-minuto con cuota estricta de CPU, RAM y red cero",
     },
     {
       id: "brecha-escritorio-gui",

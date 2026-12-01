@@ -33,9 +33,11 @@ import {
   Sparkles,
   Sun,
   Swords,
+  Terminal,
   X,
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
+import { Toaster } from "sonner";
 import { Dialog } from "radix-ui";
 import type React from "react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -1865,6 +1867,20 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 <>
                   <button
                     type="button"
+                    data-testid="barra-abrir-laboratorio"
+                    onClick={() => setPanelDerecho((p) => (p === "laboratorio" ? null : "laboratorio"))}
+                    className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
+                    style={{
+                      backgroundColor: panelDerecho === "laboratorio" ? pal.acentoSuave : "transparent",
+                      borderColor: panelDerecho === "laboratorio" ? pal.acento : pal.lineaFuerte,
+                      color: panelDerecho === "laboratorio" ? pal.acentoTexto : pal.tintaSecundaria,
+                    }}
+                  >
+                    <Terminal className="size-3.5" strokeWidth={1.7} />
+                    <span>Laboratorio</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setPanelDerecho((p) => (p === "lienzo" ? null : "lienzo"))}
                     className="hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium sm:inline-flex"
                     style={{
@@ -2219,6 +2235,12 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             )}
             </Suspense>
           </div>
+          <Toaster
+            position="bottom-right"
+            theme={pal.esClaro ? "light" : "dark"}
+            richColors
+            closeButton
+          />
         </main>
 
         {/* Cajón móvil `vaul` para el rail izquierdo */}
@@ -2469,6 +2491,18 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                     >
                       <GitBranch className="size-3.5" strokeWidth={1.7} />
                       <span>Lanzar misión en Enjambre Nativo</span>
+                    </Command.Item>
+                    <Command.Item
+                      data-testid="cmdk-abrir-laboratorio"
+                      onSelect={() => {
+                        setSuperficie("estudio");
+                        setPanelDerecho("laboratorio");
+                        setPaletaAbierta(false);
+                      }}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
+                    >
+                      <Terminal className="size-3.5" strokeWidth={1.7} />
+                      <span>Abrir Laboratorio Políglota (Python 3 · JS WASM · SQL)</span>
                     </Command.Item>
                     <Command.Item
                       onSelect={() => {
