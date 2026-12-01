@@ -34,6 +34,8 @@ import {
   Sun,
   Swords,
   Terminal,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
@@ -42,6 +44,11 @@ import { Dialog } from "radix-ui";
 import type React from "react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
+import {
+  establecerAcusticaTactil,
+  estaAcusticaTactilActiva,
+  sonarDetent,
+} from "./acustica-tactil";
 import { AtmosferaDither, type MundoVisual } from "./AtmosferaDither";
 import { EmblemaVivoEsme } from "./componentes/EmblemaVivoEsme";
 import {
@@ -1034,10 +1041,21 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     setDrawerMovilAbierto(false);
   };
 
+  const [acusticaTactil, setAcusticaTactil] = useState<boolean>(() => estaAcusticaTactilActiva());
+  const alternarAcusticaTactil = () => {
+    setAcusticaTactil((prev) => {
+      const next = !prev;
+      establecerAcusticaTactil(next);
+      if (next) sonarDetent();
+      return next;
+    });
+  };
+
   const abrirArtefactoSuperacionEnLienzo = (artA2ui: {
     readonly id: string;
     readonly titulo: string;
     readonly html: string;
+    readonly vistaUrl?: string;
     readonly veredictoDominio: string;
   }) => {
     setArtefactoActual({
@@ -1045,6 +1063,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       titulo: artA2ui.titulo,
       tipo: "html",
       html: artA2ui.html,
+      vistaUrl: artA2ui.vistaUrl,
       codigo: artA2ui.html,
       dominio: "superacion-a2ui",
       veredictoDominio: artA2ui.veredictoDominio,
@@ -1718,7 +1737,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 type="button"
                 data-testid={`mundo-rapido-${id}`}
                 aria-pressed={act}
-                onClick={() => cambiarMundo(id)}
+                onClick={() => {
+                  sonarDetent();
+                  cambiarMundo(id);
+                }}
                 className="rounded-lg px-1.5 py-1 text-center whitespace-nowrap transition-colors"
                 style={{
                   backgroundColor: act ? pal.fondoActivo : "transparent",
@@ -1731,42 +1753,63 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           })}
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
-          <button
-            type="button"
-            data-testid="abrir-estudio-adn"
-            onClick={() => setModalAdnAbierto(true)}
-            className="truncate font-medium transition-opacity hover:opacity-85"
-            style={{ color: pal.tintaSecundaria }}
-          >
-            ADN
-          </button>
-          <button
-            type="button"
-            data-testid="pie-ley-estado"
-            onClick={rotarLeyVuelo}
-            className="flex items-center gap-1 transition-opacity hover:opacity-85"
-            style={{ color: estadoMhs.estopActivo ? pal.alerta : pal.tintaSuave }}
-          >
+        <div className="space-y-1 px-1 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="abrir-estudio-adn"
+                onClick={() => setModalAdnAbierto(true)}
+                className="shrink-0 font-medium transition-opacity hover:opacity-85"
+                style={{ color: pal.tintaSecundaria }}
+              >
+                ADN
+              </button>
+              <button
+                type="button"
+                data-testid="toggle-acustica-tactil"
+                aria-pressed={acusticaTactil}
+                aria-label={acusticaTactil ? "Silenciar micro-acústica WebAudio" : "Activar micro-acústica táctil WebAudio"}
+                onClick={alternarAcusticaTactil}
+                title={acusticaTactil ? "Micro-acústica táctil activa (clic para silenciar)" : "Activar micro-acústica táctil WebAudio"}
+                className="inline-flex shrink-0 items-center justify-center rounded-md p-0.5 transition-opacity hover:opacity-85"
+                style={{ color: acusticaTactil ? pal.acento : pal.tintaSuave }}
+              >
+                {acusticaTactil ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="pie-ley-estado"
+              onClick={rotarLeyVuelo}
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap transition-opacity hover:opacity-85"
+              style={{ color: estadoMhs.estopActivo ? pal.alerta : pal.tintaSuave }}
+            >
+              <span
+                className="size-1.5 rounded-full"
+                style={{
+                  backgroundColor: estadoMhs.estopActivo
+                    ? pal.alerta
+                    : leyVuelo === "normal"
+                      ? pal.exito
+                      : pal.acento,
+                }}
+              />
+              <span>{estadoMhs.estopActivo ? "E-STOP · Directa" : `Ley: ${infoLey.corta}`}</span>
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2">
             <span
-              className="size-1.5 rounded-full"
-              style={{
-                backgroundColor: estadoMhs.estopActivo
-                  ? pal.alerta
-                  : leyVuelo === "normal"
-                    ? pal.exito
-                    : pal.acento,
-              }}
-            />
-            <span>{estadoMhs.estopActivo ? "E-STOP · Directa" : `Ley: ${infoLey.corta}`}</span>
-          </button>
-          <span
-            data-testid="estado-conexion-v3"
-            className="truncate"
-            style={{ color: modoConexion === "vivo" ? pal.exito : pal.tintaSuave }}
-          >
-            {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
-          </span>
+              data-testid="estado-conexion-v3"
+              className="truncate text-[10.5px]"
+              style={{ color: modoConexion === "vivo" ? pal.exito : pal.tintaSuave }}
+            >
+              {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
+            </span>
+            <span className="font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
+              Rust · v3.28
+            </span>
+          </div>
         </div>
       </div>
     </div>

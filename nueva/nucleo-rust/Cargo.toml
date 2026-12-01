@@ -1,0 +1,17 @@
+[package]
+name = "esme-nucleo-rs"
+version = "3.28.0"
+edition = "2021"
+description = "Motor nativo en Rust puro std de Esme v3.28.0: SHA-256, busqueda hibrida BM25F+RRF, MCTS+Pareto, Fruchterman-Reingold y auditoria Red-Team"
+
+[[bin]]
+name = "esme-nucleo-rs"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+strip = true

@@ -43,6 +43,11 @@ import { Group, Panel, Separator } from "react-resizable-panels";
 import type { MundoVisual } from "../AtmosferaDither";
 import { CifraViva } from "../CifraViva";
 import {
+  sonarDetent,
+  sonarPulsoEvolucion,
+  sonarSelloVerificado,
+} from "../acustica-tactil";
+import {
   ACCEPT_DOCUMENTOS_V3,
   CODIGO_ARTEFACTO_INICIAL,
   DIFF_EJEMPLO_VERIFICADO,
@@ -61,6 +66,7 @@ import {
   type RespuestaRazonamientoProfundoClienteV3,
   type RespuestaSuperacionV3,
   type ResultadoEscaleraClienteV3,
+  type ResultadoEvolucionMctsClienteV3,
   type ResultadoInvestigacionStormClienteV3,
   type ResultadoOraculoWasmV3,
 } from "../cliente-vivo";
@@ -78,6 +84,7 @@ const BloqueRespuestaGenerativa = lazy(() => import("../componentes/BloqueRespue
 const TarjetaRazonamientoProfundo = lazy(() => import("../componentes/TarjetaRazonamientoProfundo"));
 const TarjetaInvestigacionStorm = lazy(() => import("../componentes/TarjetaInvestigacionStorm"));
 const TarjetaEscaleraBestOfN = lazy(() => import("../componentes/TarjetaEscaleraBestOfN"));
+const TarjetaEvolucionMCTS = lazy(() => import("../componentes/TarjetaEvolucionMCTS"));
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -132,6 +139,7 @@ export interface ArtefactoA2uiSuperacionV3 {
   readonly id: string;
   readonly titulo: string;
   readonly html: string;
+  readonly vistaUrl?: string;
   readonly veredictoDominio: string;
 }
 
@@ -207,6 +215,18 @@ export function envolverHtmlSandboxSeguro(htmlCrudo: string): string {
     return sinCspOBase.replace(/<head\b[^>]*>/i, (m) => `${m}\n${META_CSP_LIENZO_ESTRICTA}`);
   }
   return `<!doctype html><html lang="es"><head><meta charset="utf-8" />${META_CSP_LIENZO_ESTRICTA}</head><body>${sinCspOBase}</body></html>`;
+}
+
+/**
+ * Valida estrictamente que una `vistaUrl` de artefacto vivo sea una ruta relativa canónica
+ * hacia `/api/v3/inteligencia/artefactos/<id>/vista?t=<48-hex>` sin traversal (`..`),
+ * protocolo relativo (`//`) ni parámetros arbitrarios.
+ */
+const RE_VISTA_URL_ARTEFACTO_SEGURA =
+  /^\/api\/v3\/inteligencia\/artefactos\/[a-z0-9][a-z0-9_-]{3,79}\/vista\?t=[a-f0-9]{48}$/;
+
+export function esVistaUrlArtefactoSegura(url: string | undefined): url is string {
+  return typeof url === "string" && RE_VISTA_URL_ARTEFACTO_SEGURA.test(url);
 }
 
 /**
@@ -326,9 +346,11 @@ export function VistaEstudioChat({
   const [lenguajeLabActivo, setLenguajeLabActivo] = useState<"python" | "javascript" | "sql">("python");
   const [codigoLabInicial, setCodigoLabInicial] = useState<string | undefined>(undefined);
   const [modoProfundo, setModoProfundo] = useState(true);
+  const [modoEvolucionar, setModoEvolucionar] = useState(false);
   const [modoInvestigar, setModoInvestigar] = useState(false);
   const [modoEscalera, setModoEscalera] = useState(false);
   const [razonandoProfundo, setRazonandoProfundo] = useState(false);
+  const [ejecutandoEvolucion, setEjecutandoEvolucion] = useState(false);
   const [investigandoStorm, setInvestigandoStorm] = useState(false);
   const [ejecutandoEscalera, setEjecutandoEscalera] = useState(false);
   const [eventosStreamProfundo, setEventosStreamProfundo] = useState<
@@ -337,6 +359,8 @@ export function VistaEstudioChat({
   const [ultimaPreguntaProfunda, setUltimaPreguntaProfunda] = useState<string>("");
   const [resultadoRazonamiento, setResultadoRazonamiento] =
     useState<RespuestaRazonamientoProfundoClienteV3 | null>(null);
+  const [resultadoEvolucion, setResultadoEvolucion] =
+    useState<ResultadoEvolucionMctsClienteV3 | null>(null);
   const [resultadoStorm, setResultadoStorm] =
     useState<ResultadoInvestigacionStormClienteV3 | null>(null);
   const [resultadoEscalera, setResultadoEscalera] =
@@ -645,16 +669,50 @@ export function VistaEstudioChat({
     }
   };
 
-  const abrirArtefactoInteractivoEnLienzo = (art: ArtefactoInteractivoClienteV3) => {
+  const abrirArtefactoInteractivoEnLienzo = (art: {
+    readonly id?: string;
+    readonly titulo: string;
+    readonly html: string;
+    readonly vistaUrl?: string;
+    readonly veredictoDominio?: string;
+  }) => {
     if (onAbrirArtefactoEnLienzo) {
       onAbrirArtefactoEnLienzo({
-        id: art.id,
+        id: art.id ?? `art-vivo-${Date.now()}`,
         titulo: art.titulo,
         html: art.html,
-        veredictoDominio: art.veredictoDominio,
+        vistaUrl: art.vistaUrl,
+        veredictoDominio: art.veredictoDominio ?? "CSP per-nonce · 0 red externa",
       });
     } else {
       onCambiarPanelDerecho("lienzo");
+    }
+  };
+
+  const ejecutarEvolucionDesdeEstudio = async (textoOpcional?: string) => {
+    if (!cliente.ejecutarEvolucionMcts) return;
+    const pregunta = textoOpcional?.trim() || borrador.trim();
+    if (!pregunta) return;
+    setEjecutandoEvolucion(true);
+    setErrorSuperacion(null);
+    setUltimaPreguntaProfunda(pregunta);
+    try {
+      const res = await cliente.ejecutarEvolucionMcts({ pregunta, generaciones: 3 });
+      if (!res.ok) {
+        setErrorSuperacion(res.error ?? "No se pudo completar la evolución AlphaEvolve MCTS.");
+        return;
+      }
+      setResultadoEvolucion(res);
+      setResultadoRazonamiento(null);
+      setResultadoStorm(null);
+      setResultadoEscalera(null);
+      sonarPulsoEvolucion();
+      if (borrador.trim()) onBorradorChange("");
+      setDocAdjuntoLocal(null);
+    } catch {
+      setErrorSuperacion("Error de comunicación al ejecutar evolución MCTS en Rust.");
+    } finally {
+      setEjecutandoEvolucion(false);
     }
   };
 
@@ -674,6 +732,8 @@ export function VistaEstudioChat({
       setResultadoStorm(res);
       setResultadoRazonamiento(null);
       setResultadoEscalera(null);
+      setResultadoEvolucion(null);
+      sonarSelloVerificado();
       if (borrador.trim()) onBorradorChange("");
       setDocAdjuntoLocal(null);
     } catch {
@@ -699,6 +759,8 @@ export function VistaEstudioChat({
       setResultadoEscalera(res);
       setResultadoRazonamiento(null);
       setResultadoStorm(null);
+      setResultadoEvolucion(null);
+      sonarSelloVerificado();
       if (borrador.trim()) onBorradorChange("");
       setDocAdjuntoLocal(null);
     } catch {
@@ -722,6 +784,10 @@ export function VistaEstudioChat({
       setDocAdjuntoLocal(null);
       return;
     }
+    if (modoEvolucionar && borrador.trim() && cliente.ejecutarEvolucionMcts) {
+      void ejecutarEvolucionDesdeEstudio();
+      return;
+    }
     if (modoInvestigar && borrador.trim() && cliente.investigarStorm) {
       void ejecutarInvestigacionStormDesdeEstudio();
       return;
@@ -733,6 +799,7 @@ export function VistaEstudioChat({
     if (modoProfundo && borrador.trim() && (cliente.razonarProfundoStream || cliente.razonarProfundo)) {
       setResultadoStorm(null);
       setResultadoEscalera(null);
+      setResultadoEvolucion(null);
       void ejecutarRazonamientoProfundoDesdeEstudio();
       return;
     }
@@ -1305,9 +1372,11 @@ export function VistaEstudioChat({
             aria-checked={modoProfundo}
             data-testid="toggle-razonamiento-profundo"
             onClick={() => {
+              sonarDetent();
               setModoProfundo((v) => {
                 const next = !v;
                 if (next) {
+                  setModoEvolucionar(false);
                   setModoSuperacion(false);
                   setModoInvestigar(false);
                   setModoEscalera(false);
@@ -1329,13 +1398,44 @@ export function VistaEstudioChat({
           <button
             type="button"
             role="switch"
+            aria-checked={modoEvolucionar}
+            data-testid="toggle-evolucion-mcts"
+            onClick={() => {
+              sonarDetent();
+              setModoEvolucionar((v) => {
+                const next = !v;
+                if (next) {
+                  setModoProfundo(false);
+                  setModoSuperacion(false);
+                  setModoInvestigar(false);
+                  setModoEscalera(false);
+                }
+                return next;
+              });
+            }}
+            title="AlphaEvolve MCTS sobre Núcleo Nativo Rust: evoluciona soluciones Gen 0 -> Gen 2 en sandbox real y sella frontera Pareto"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
+            style={{
+              backgroundColor: modoEvolucionar ? pal.acentoSuave : "transparent",
+              color: modoEvolucionar ? pal.acentoTexto : pal.tintaSecundaria,
+            }}
+          >
+            <GitBranch className="size-3.5" strokeWidth={1.75} />
+            <span>{ejecutandoEvolucion ? "Evolucionando..." : "MCTS"}</span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
             aria-checked={modoInvestigar}
             data-testid="toggle-investigar-storm"
             onClick={() => {
+              sonarDetent();
               setModoInvestigar((v) => {
                 const next = !v;
                 if (next) {
                   setModoProfundo(false);
+                  setModoEvolucionar(false);
                   setModoSuperacion(false);
                   setModoEscalera(false);
                 }
@@ -1359,10 +1459,12 @@ export function VistaEstudioChat({
             aria-checked={modoEscalera}
             data-testid="toggle-escalera-best-of-n"
             onClick={() => {
+              sonarDetent();
               setModoEscalera((v) => {
                 const next = !v;
                 if (next) {
                   setModoProfundo(false);
+                  setModoEvolucionar(false);
                   setModoSuperacion(false);
                   setModoInvestigar(false);
                 }
@@ -1386,10 +1488,12 @@ export function VistaEstudioChat({
             aria-checked={modoSuperacion}
             data-testid="toggle-superacion-viva"
             onClick={() => {
+              sonarDetent();
               setModoSuperacion((v) => {
                 const next = !v;
                 if (next) {
                   setModoProfundo(false);
+                  setModoEvolucionar(false);
                   setModoInvestigar(false);
                   setModoEscalera(false);
                 }
@@ -1666,7 +1770,9 @@ export function VistaEstudioChat({
     resultadoStorm ||
     investigandoStorm ||
     resultadoEscalera ||
-    ejecutandoEscalera) && (
+    ejecutandoEscalera ||
+    resultadoEvolucion ||
+    ejecutandoEvolucion) && (
     <div className="w-full space-y-4">
       {ultimaPreguntaProfunda && (
         <div className="flex justify-end">
@@ -1757,13 +1863,40 @@ export function VistaEstudioChat({
           />
         </Suspense>
       )}
+      {resultadoEvolucion && (
+        <Suspense
+          fallback={
+            <div className="w-full py-4 text-center text-[12.5px]" style={{ color: pal.tintaSuave }}>
+              Cargando evolución AlphaEvolve MCTS...
+            </div>
+          }
+        >
+          <TarjetaEvolucionMCTS
+            resultado={resultadoEvolucion}
+            pal={pal}
+            onAbrirArtefacto={(art) =>
+              abrirArtefactoInteractivoEnLienzo({
+                id: art.id,
+                titulo: art.titulo,
+                html: art.html,
+                vistaUrl: art.vistaUrl,
+                veredictoDominio: "CSP per-nonce · 0 red · AlphaEvolve MCTS",
+              })
+            }
+          />
+        </Suspense>
+      )}
     </div>
   );
 
   // Portada Silenciosa sobre Atardecer / Obsidiana / Marfil: centrada con my-auto (0 recorte superior)
   if (!mostrarSplit) {
     const tieneResultadoEditorial = Boolean(
-      resultadoRazonamiento || resultadoStorm || resultadoEscalera || superacionActiva,
+      resultadoRazonamiento ||
+        resultadoStorm ||
+        resultadoEscalera ||
+        resultadoEvolucion ||
+        superacionActiva,
     );
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 py-8 sm:py-10">
@@ -1858,7 +1991,11 @@ export function VistaEstudioChat({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-6">
           {mensajes.length === 0 ? (
-            !superacionActiva && !resultadoRazonamiento && !resultadoStorm && !resultadoEscalera ? (
+            !superacionActiva &&
+            !resultadoRazonamiento &&
+            !resultadoStorm &&
+            !resultadoEscalera &&
+            !resultadoEvolucion ? (
               <div className="py-6">
                 <p className="text-[15px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
                   Hilo limpio sobre <strong style={{ color: pal.tinta }}>{proyectoActivo}</strong>. Escribe abajo o interactúa directamente en el panel lateral redimensionable.
@@ -2200,35 +2337,66 @@ export function VistaEstudioChat({
                   </div>
                 </div>
                 <p className="text-[11.5px]" style={{ color: pal.tintaSuave }}>
-                  Aislado con <code className="font-mono">sandbox=&quot;allow-scripts&quot;</code> (sin{" "}
-                  <code className="font-mono">allow-same-origin</code> ni red externa).
-                </p>
-                <iframe
-                  data-testid="lienzo-iframe"
-                  title="Vista previa del artefacto de Esme"
-                  sandbox="allow-scripts"
-                  referrerPolicy="no-referrer"
-                  srcDoc={envolverHtmlSandboxSeguro(
-                    (() => {
-                      let html = (artefacto.html ?? HTML_ARTEFACTO_INICIAL).replace(
-                        /<script\b[^>]*>[\s\S]*?<\/script>/gi,
-                        "",
-                      );
-                      if (!verAntesLienzo) {
-                        if (tituloLienzoEdit.trim()) {
-                          const safe = tituloLienzoEdit.trim().replace(/[<>&"]/g, "");
-                          html = html.replace(/<h1[^>]*>[^<]*<\/h1>/i, `<h1>${safe}</h1>`).replace(/<h2[^>]*>[^<]*<\/h2>/i, `<h2>${safe}</h2>`);
-                        }
-                        if (acentoLienzoEdit) {
-                          html = html.replace(/#F07336|#FF6226/gi, acentoLienzoEdit);
-                        }
-                      }
-                      return html;
-                    })(),
+                  {esVistaUrlArtefactoSegura(artefacto.vistaUrl) &&
+                  !verAntesLienzo &&
+                  !tituloLienzoEdit.trim() &&
+                  !acentoLienzoEdit ? (
+                    <>
+                      App interactiva viva con <code className="font-mono">CSP script-src &apos;nonce&apos;</code> y{" "}
+                      <code className="font-mono">sandbox=&quot;allow-scripts&quot;</code> (0 red externa, sin{" "}
+                      <code className="font-mono">allow-same-origin</code>).
+                    </>
+                  ) : (
+                    <>
+                      Aislado con <code className="font-mono">sandbox=&quot;allow-scripts&quot;</code> (sin{" "}
+                      <code className="font-mono">allow-same-origin</code> ni red externa).
+                    </>
                   )}
-                  className="h-[340px] w-full rounded-xl border"
-                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoApp }}
-                />
+                </p>
+                {esVistaUrlArtefactoSegura(artefacto.vistaUrl) &&
+                !verAntesLienzo &&
+                !tituloLienzoEdit.trim() &&
+                !acentoLienzoEdit ? (
+                  <iframe
+                    data-testid="lienzo-iframe"
+                    data-modo-vivo="per-nonce"
+                    title="Vista previa interactiva en vivo del artefacto de Esme"
+                    sandbox="allow-scripts"
+                    referrerPolicy="no-referrer"
+                    src={artefacto.vistaUrl}
+                    className="h-[380px] w-full rounded-xl border"
+                    style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoApp }}
+                  />
+                ) : (
+                  <iframe
+                    data-testid="lienzo-iframe"
+                    title="Vista previa del artefacto de Esme"
+                    sandbox="allow-scripts"
+                    referrerPolicy="no-referrer"
+                    srcDoc={envolverHtmlSandboxSeguro(
+                      (() => {
+                        let html = (artefacto.html ?? HTML_ARTEFACTO_INICIAL).replace(
+                          /<script\b[^>]*>[\s\S]*?<\/script>/gi,
+                          "",
+                        );
+                        if (!verAntesLienzo) {
+                          if (tituloLienzoEdit.trim()) {
+                            const safe = tituloLienzoEdit.trim().replace(/[<>&"]/g, "");
+                            html = html
+                              .replace(/<h1[^>]*>[^<]*<\/h1>/i, `<h1>${safe}</h1>`)
+                              .replace(/<h2[^>]*>[^<]*<\/h2>/i, `<h2>${safe}</h2>`);
+                          }
+                          if (acentoLienzoEdit) {
+                            html = html.replace(/#F07336|#FF6226/gi, acentoLienzoEdit);
+                          }
+                        }
+                        return html;
+                      })(),
+                    )}
+                    className="h-[340px] w-full rounded-xl border"
+                    style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoApp }}
+                  />
+                )}
               </div>
             )}
 

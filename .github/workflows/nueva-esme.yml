@@ -7,12 +7,14 @@ on:
     paths:
       - "nueva/harness/**"
       - "nueva/esme/**"
+      - "nueva/nucleo-rust/**"
       - ".github/workflows/nueva-esme.yml"
   push:
     branches: [prueba0-fase1]
     paths:
       - "nueva/harness/**"
       - "nueva/esme/**"
+      - "nueva/nucleo-rust/**"
       - ".github/workflows/nueva-esme.yml"
   workflow_dispatch:
 
@@ -39,6 +41,12 @@ jobs:
           cache-dependency-path: nueva/harness/package-lock.json
       - name: instalar dependencias
         run: npm ci
+      - name: pruebas unitarias del núcleo Rust (cargo test)
+        working-directory: nueva/nucleo-rust
+        run: cargo test --locked || cargo test
+      - name: compilación release del núcleo Rust (esme-nucleo-rs)
+        working-directory: nueva/nucleo-rust
+        run: cargo build --release
       - name: comprobación de tipos (tsc)
         run: npx tsc --noEmit
       - name: pruebas del núcleo, tienda oficial, superación y oráculo
@@ -61,6 +69,10 @@ jobs:
           pruebas/escalera-y-best-of-n-r27.test.ts
           pruebas/investigacion-storm-y-artefactos-r27.test.ts
           pruebas/integracion-soberana-r27.test.ts
+          pruebas/evolucion-rust-mcts-r28.test.ts
+          pruebas/artefactos-per-nonce-r28.test.ts
+          pruebas/grafo-cognitivo-rust-r28.test.ts
+          pruebas/integracion-rust-r28.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

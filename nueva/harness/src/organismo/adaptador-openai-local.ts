@@ -17,7 +17,7 @@ import { isIP } from "node:net";
 import { motivoIpPrivadaOReservada } from "../investigacion/deep-research.js";
 import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js";
 
-export const VERSION_ADAPTADOR_OPENAI_V3 = "3.27.0" as const;
+export const VERSION_ADAPTADOR_OPENAI_V3 = "3.28.0" as const;
 export const TIMEOUT_MIN_ADAPTADOR_MS = 100;
 export const TIMEOUT_DEFECTO_ADAPTADOR_MS = 5_000;
 export const TIMEOUT_MAX_ADAPTADOR_MS = 8_000;

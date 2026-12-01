@@ -17,7 +17,7 @@ import {
 } from "./ejecutor-wasm-multiarchivo.js";
 import { detectarCapacidadesPoliglotas } from "./ejecutor-poliglota-sandbox.js";
 
-export const VERSION_AUTODIAGNOSTICO_V3 = "3.27.0" as const;
+export const VERSION_AUTODIAGNOSTICO_V3 = "3.28.0" as const;
 
 export interface FortalezaMedidaFronteraV3 {
   readonly id: string;

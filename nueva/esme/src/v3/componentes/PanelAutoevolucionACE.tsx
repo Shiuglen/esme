@@ -16,6 +16,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type {
   ClienteVivoV3,
+  EstadoNucleoRustClienteV3,
   ResultadoAutoevolucionClienteV3,
   ResumenMemoriaCognitivaClienteV3,
   ResumenMotoresUniversalesClienteV3,
@@ -41,6 +42,7 @@ export function PanelAutoevolucionACE({
   const [playbook, setPlaybook] = useState<ResumenPlaybookAceClienteV3 | null>(null);
   const [motores, setMotores] = useState<ResumenMotoresUniversalesClienteV3 | null>(null);
   const [memoriaCognitiva, setMemoriaCognitiva] = useState<ResumenMemoriaCognitivaClienteV3 | null>(null);
+  const [estadoRust, setEstadoRust] = useState<EstadoNucleoRustClienteV3 | null>(null);
   const [benchmark, setBenchmark] = useState<ResultadoAutoevolucionClienteV3 | null>(null);
   const [ejecutando, setEjecutando] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -48,14 +50,16 @@ export function PanelAutoevolucionACE({
   const cargarEstado = useCallback(async () => {
     setCargando(true);
     try {
-      const [pb, mot, mem] = await Promise.all([
+      const [pb, mot, mem, rust] = await Promise.all([
         cliente.obtenerPlaybookAce ? cliente.obtenerPlaybookAce() : Promise.resolve(null),
         cliente.obtenerMotoresReales ? cliente.obtenerMotoresReales() : Promise.resolve(null),
         cliente.obtenerMemoriaCognitiva ? cliente.obtenerMemoriaCognitiva() : Promise.resolve(null),
+        cliente.obtenerEstadoRust ? cliente.obtenerEstadoRust() : Promise.resolve(null),
       ]);
       if (pb) setPlaybook(pb);
       if (mot) setMotores(mot);
       if (mem) setMemoriaCognitiva(mem);
+      if (rust) setEstadoRust(rust);
     } finally {
       setCargando(false);
     }
@@ -110,7 +114,7 @@ export function PanelAutoevolucionACE({
             </h2>
           </div>
           <p className="max-w-[66ch] text-[12.5px] leading-relaxed" style={{ color: pal.tintaSuave }}>
-            Esme se examina sola en 8 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team, honestidad, SQLite ACE y Escalera + Co-STORM) y destila lo aprendido en reglas incrementales sin inflar contexto.
+            Esme se examina sola en 10 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team, honestidad, SQLite ACE, Escalera + Co-STORM, Núcleo Nativo Rust y Evolución MCTS) y destila lo aprendido sin inflar contexto.
           </p>
         </div>
 
@@ -143,6 +147,34 @@ export function PanelAutoevolucionACE({
           </button>
         </div>
       </div>
+
+      {/* Núcleo Nativo Rust (`esme-nucleo-rs`) — Telemetría sub-milisegundo */}
+      {estadoRust && (
+        <div
+          data-testid="panel-nucleo-rust-r28"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
+          style={{
+            borderColor: estadoRust.disponible ? `${pal.exito}44` : pal.linea,
+            backgroundColor: pal.esClaro ? "rgba(255,255,255,0.78)" : "rgba(16,14,12,0.78)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Cpu className="size-4" style={{ color: estadoRust.disponible ? pal.exito : pal.tintaSuave }} />
+            <span className="text-[12.5px] font-semibold" style={{ color: pal.tinta }}>
+              Núcleo Nativo Rust ({estadoRust.motorActivo})
+            </span>
+            <span
+              className="esme-tabular rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold"
+              style={{ backgroundColor: `${pal.exito}1c`, color: pal.exito }}
+            >
+              {estadoRust.latenciaRustUs} µs · SHA-256 {estadoRust.sha256Valido ? "NIST OK" : "pendiente"}
+            </span>
+          </div>
+          <span className="font-mono text-[11px]" style={{ color: pal.tintaSuave }}>
+            {estadoRust.capacidades.join(" · ")}
+          </span>
+        </div>
+      )}
 
       {/* Memoria Cognitiva Persistente 4 Niveles (SQLite WAL: Episódica · Semántica · Procedimental ACE) */}
       {memoriaCognitiva && (

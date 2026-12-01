@@ -48,7 +48,7 @@ import {
   type ResumenMotoresUniversalesV3,
 } from "./puente-motores-universales.js";
 
-export const VERSION_ESCALERA_V3 = "3.27.0" as const;
+export const VERSION_ESCALERA_V3 = "3.28.0" as const;
 const MAX_CHARS_PREGUNTA_ESCALERA = 12_000;
 const MARCADOR_METRICAS_ESCALERA = "__ESME_ESC_METRICS__=";
 
@@ -83,7 +83,7 @@ export interface CandidatoBestOfNV3 {
 
 export interface ResultadoEscaleraVerificadaV3 {
   readonly ok: boolean;
-  readonly version: "3.27.0";
+  readonly version: "3.28.0";
   readonly pregunta: string;
   readonly peldanoGanador: 0 | 1 | 2 | 3;
   readonly nombrePeldanoGanador: string;

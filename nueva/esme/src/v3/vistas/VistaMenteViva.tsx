@@ -1,13 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Brain, Minus, Moon, Plus, Search, ShieldCheck } from "lucide-react";
 import type React from "react";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type {
   ClienteVivoV3,
   GrafoMenteV3,
   NivelMemoriaV3,
   NodoMenteV3,
 } from "../cliente-vivo";
+import { GrafoCognitivoVivo } from "../componentes/GrafoCognitivoVivo";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 
 export interface PropsVistaMenteViva {
@@ -166,6 +167,14 @@ export function VistaMenteViva({
     }
   };
 
+  const obtenerGrafoCognitivoRust = useCallback(
+    async (q?: string) => {
+      if (!cliente.obtenerGrafoCognitivoRust) return null;
+      return await cliente.obtenerGrafoCognitivoRust(q);
+    },
+    [cliente],
+  );
+
   const escala = zoomPct / 100;
   const vbW = Math.round(660 / escala);
   const vbH = Math.round(310 / escala);
@@ -202,6 +211,9 @@ export function VistaMenteViva({
             {informeSuenio}
           </p>
         )}
+
+        {/* Grafo Cognitivo 4 Niveles impulsado por Física Rust Fruchterman-Reingold y BM25F+RRF */}
+        <GrafoCognitivoVivo pal={pal} obtenerGrafoCognitivo={obtenerGrafoCognitivoRust} />
 
         {/* Controles táctiles de zoom y filtro por dominio */}
         <div className="flex flex-wrap items-center justify-between gap-3">
