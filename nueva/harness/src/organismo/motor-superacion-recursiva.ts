@@ -21,7 +21,7 @@ import {
 } from "../servidor/puente-casas-reales.js";
 import { ejecutarExpresionWasmRapida } from "./ejecutor-wasm-multiarchivo.js";
 
-export const VERSION_MOTOR_SUPERACION_V3 = "3.25.0" as const;
+export const VERSION_MOTOR_SUPERACION_V3 = "3.26.0" as const;
 export const MAX_CHARS_MENSAJE_SUPERACION = 12_000;
 export const MAX_HISTORIAL_SUPERACION = 20;
 export const TIMEOUT_ORACULO_VM_MS = 250;

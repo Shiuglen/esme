@@ -27,18 +27,32 @@ import {
 } from "./buscador-evidencia-real.js";
 import {
   detectarCapacidadesPoliglotas,
-  ejecutarEnSandboxPoliglota,
   type LenguajePoliglotaV3,
   type PruebaPoliglotaV3,
   type ResultadoEjecucionPoliglotaV3,
   type ResultadoPruebaPoliglotaV3,
 } from "./ejecutor-poliglota-sandbox.js";
+import {
+  calcularReciboCostePrueba,
+  construirDatosGraficoGenerativo,
+  ejecutarConBucleAutorreparable,
+  type DatosGraficoInteligenciaV3,
+  type EventoStreamInteligenciaV3,
+  type IntentoAutorreparacionV3,
+  type ReciboCostePruebaV3,
+} from "./motor-bucle-autorreparable.js";
 import type {
   NodoMenteSuperacionMin,
   PuertoMenteSuperacion,
 } from "./motor-superacion-recursiva.js";
+import {
+  obtenerPlaybookAceGlobal,
+  type DominioPlaybookAceV3,
+  type GestorPlaybookAceV3,
+  type ReglaPlaybookAceV3,
+} from "./playbook-ace-vivo.js";
 
-export const VERSION_MOTOR_RAZONAMIENTO_V3 = "3.25.0" as const;
+export const VERSION_MOTOR_RAZONAMIENTO_V3 = "3.26.0" as const;
 const MAX_CHARS_PREGUNTA = 12_000;
 const TIMEOUT_PROVEEDOR_DEFECTO_MS = 8_000;
 const TIMEOUT_PROVEEDOR_MIN_MS = 1_000;
@@ -108,6 +122,8 @@ export interface SolicitudRazonamientoProfundoV3 {
   readonly pregunta: string;
   readonly ejecutarCodigo?: boolean;
   readonly lenguajePreferido?: LenguajePoliglotaV3;
+  readonly pruebasCodigo?: readonly PruebaPoliglotaV3[];
+  readonly maxIntentosAutorreparacion?: number;
   readonly buscarWeb?: boolean;
   readonly urlsFuentes?: readonly string[];
   readonly usarMotoresReales?: boolean;
@@ -128,12 +144,14 @@ export interface PuertoMenteRazonamientoV3 extends PuertoMenteSuperacion {
 export interface ContextoRazonamientoProfundoV3 {
   readonly menteViva?: PuertoMenteRazonamientoV3;
   readonly puenteCasas?: PuenteCasasReales;
+  readonly playbookAce?: GestorPlaybookAceV3;
   readonly fetchWeb?: typeof fetch;
   readonly resolverDnsWeb?: ResolverDnsEvidenciaWeb;
   readonly usarDnsSistemaWeb?: boolean;
   readonly enLeyDirecta?: boolean;
   readonly tokenOculto?: string;
   readonly onPaso?: (paso: PasoPensamientoV3) => void;
+  readonly onEvento?: (evento: EventoStreamInteligenciaV3) => void;
   readonly ahora?: () => Date;
 }
 
@@ -150,6 +168,11 @@ export interface RespuestaRazonamientoProfundoV3 {
   readonly estadoWeb: "web-vivo" | "sin-red" | "no-solicitada";
   readonly advertenciasWeb: readonly string[];
   readonly evidenciaEjecutable: EvidenciaEjecutableRazonamientoV3 | null;
+  readonly intentosAutorreparacion: readonly IntentoAutorreparacionV3[];
+  readonly convergioPorAutorreparacion: boolean;
+  readonly datosGrafico: DatosGraficoInteligenciaV3 | null;
+  readonly reciboCostePrueba: ReciboCostePruebaV3;
+  readonly reglasAceUsadas: readonly ReglaPlaybookAceV3[];
   readonly recuerdosUsados: readonly RecuerdoUsadoRazonamientoV3[];
   readonly casasUsadas: readonly CasaUsadaRazonamientoV3[];
   readonly duracionTotalMs: number;
@@ -1249,6 +1272,8 @@ function construirRespuestaMarkdownVerificada(params: {
   readonly advertenciasWeb: readonly string[];
   readonly recuerdos: readonly RecuerdoUsadoRazonamientoV3[];
   readonly casasUsadas: readonly CasaUsadaRazonamientoV3[];
+  readonly intentosAutorreparacion: readonly IntentoAutorreparacionV3[];
+  readonly convergioPorAutorreparacion: boolean;
 }): string {
   const secciones: string[] = [];
 
@@ -1326,6 +1351,11 @@ function construirRespuestaMarkdownVerificada(params: {
       `- **Aislamiento:** ${params.evidencia.capaAislamiento}`,
       `- **Recibo SHA-256:** \`${params.evidencia.reciboSha256.slice(0, 16)}…\``,
     ];
+    if (params.convergioPorAutorreparacion && params.intentosAutorreparacion.length >= 2) {
+      resumenSandbox.push(
+        `- **Autorreparación verificada:** convergió en ${params.intentosAutorreparacion.length} intentos y curó una nueva regla en el Playbook ACE.`,
+      );
+    }
     if (params.sintesisRealMarkdown && params.evidencia.stdout) {
       resumenSandbox.push(`\n\`\`\`text\n${params.evidencia.stdout}\n\`\`\``);
     }
@@ -1367,6 +1397,22 @@ export async function ejecutarRazonamientoProfundo(
   const ahora = contexto.ahora ?? (() => new Date());
   const t0 = Date.now();
   const razonamientoId = `raz-${t0.toString(36)}-${randomBytes(4).toString("hex")}`;
+  const playbook = contexto.playbookAce ?? obtenerPlaybookAceGlobal();
+
+  const emitirEvento = (
+    tipo: EventoStreamInteligenciaV3["tipo"],
+    datos: Record<string, unknown>,
+  ): void => {
+    try {
+      contexto.onEvento?.({
+        tipo,
+        marcaTiempoIso: ahora().toISOString(),
+        datos,
+      });
+    } catch {
+      // no interrumpir por listener externo
+    }
+  };
 
   const emitirPaso = (paso: PasoPensamientoV3): void => {
     pasosPensamiento.push(paso);
@@ -1375,7 +1421,18 @@ export async function ejecutarRazonamientoProfundo(
     } catch {
       // no interrumpir por listener externo
     }
+    emitirEvento("fase", { ...paso });
   };
+
+  const reciboVacio = (): ReciboCostePruebaV3 => ({
+    costeEstimadoUsd: 0,
+    fichasEntrada: 0,
+    fichasSalida: 0,
+    ahorroVsSesionLargaPct: 0,
+    verificadoPorSandbox: false,
+    reglasAceAplicadas: 0,
+    estrategiaEscalera: "Rechazada antes de ejecución",
+  });
 
   const pasosPensamiento: PasoPensamientoV3[] = [];
   const preguntaLimpia = sanearTexto(
@@ -1397,6 +1454,11 @@ export async function ejecutarRazonamientoProfundo(
       estadoWeb: "no-solicitada",
       advertenciasWeb: [],
       evidenciaEjecutable: null,
+      intentosAutorreparacion: [],
+      convergioPorAutorreparacion: false,
+      datosGrafico: null,
+      reciboCostePrueba: reciboVacio(),
+      reglasAceUsadas: [],
       recuerdosUsados: [],
       casasUsadas: [],
       duracionTotalMs: Math.max(1, Date.now() - t0),
@@ -1419,6 +1481,11 @@ export async function ejecutarRazonamientoProfundo(
       estadoWeb: "no-solicitada",
       advertenciasWeb: [],
       evidenciaEjecutable: null,
+      intentosAutorreparacion: [],
+      convergioPorAutorreparacion: false,
+      datosGrafico: null,
+      reciboCostePrueba: reciboVacio(),
+      reglasAceUsadas: [],
       recuerdosUsados: [],
       casasUsadas: [],
       duracionTotalMs: Math.max(1, Date.now() - t0),
@@ -1441,6 +1508,11 @@ export async function ejecutarRazonamientoProfundo(
       estadoWeb: "no-solicitada",
       advertenciasWeb: [],
       evidenciaEjecutable: null,
+      intentosAutorreparacion: [],
+      convergioPorAutorreparacion: false,
+      datosGrafico: null,
+      reciboCostePrueba: reciboVacio(),
+      reglasAceUsadas: [],
       recuerdosUsados: [],
       casasUsadas: [],
       duracionTotalMs: Math.max(1, Date.now() - t0),
@@ -1448,6 +1520,14 @@ export async function ejecutarRazonamientoProfundo(
       error: `La pregunta excede el límite de ${MAX_CHARS_PREGUNTA} caracteres.`,
     };
   }
+
+  // ── Selección Playbook ACE Vivo (reglas quirúrgicas incrementales) ────────
+  const reglasAceUsadas = playbook.seleccionarReglasPlaybook(preguntaLimpia, 4);
+  emitirEvento("playbook_ace", {
+    evento: "reglas-seleccionadas",
+    totalSeleccionadas: reglasAceUsadas.length,
+    reglas: reglasAceUsadas,
+  });
 
   // ── Paso A: Memoria Viva ──────────────────────────────────────────────────
   const tMem = Date.now();
@@ -1463,16 +1543,21 @@ export async function ejecutarRazonamientoProfundo(
     titulo: "Consulta de Memoria Viva y reglas fijas",
     estado: contexto.menteViva ? "completado" : "omitido",
     resumen: contexto.menteViva
-      ? `${recuerdosUsados.length} recuerdo(s) recuperado(s) (${totalFijas} regla(s) fija(s)).`
-      : "Memoria Viva no adjuntada en el contexto.",
+      ? `${recuerdosUsados.length} recuerdo(s) recuperado(s) (${totalFijas} regla(s) fija(s)) + ${reglasAceUsadas.length} regla(s) ACE.`
+      : `Memoria Viva no adjuntada; ${reglasAceUsadas.length} regla(s) del Playbook ACE aplicadas.`,
     duracionMs: Math.max(1, Date.now() - tMem),
   });
 
-  // ── Paso B: Detección y ejecución REAL en Sandbox Políglota ───────────────
+  // ── Paso B: Bucle Multi-Intento Autorreparable en Sandbox Políglota ───────
   let evidenciaEjecutable: EvidenciaEjecutableRazonamientoV3 | null = null;
+  let intentosAutorreparacion: readonly IntentoAutorreparacionV3[] = [];
+  let convergioPorAutorreparacion = false;
+  let datosGrafico: DatosGraficoInteligenciaV3 | null = null;
+
   const debeEvaluarCodigo =
-    solicitud.ejecutarCodigo === true ||
-    (solicitud.ejecutarCodigo !== false && RE_NECESITA_CODIGO_SEÑAL.test(preguntaLimpia));
+    !solicitud.signal?.aborted &&
+    (solicitud.ejecutarCodigo === true ||
+      (solicitud.ejecutarCodigo !== false && RE_NECESITA_CODIGO_SEÑAL.test(preguntaLimpia)));
 
   const tCod = Date.now();
   if (debeEvaluarCodigo) {
@@ -1482,12 +1567,41 @@ export async function ejecutarRazonamientoProfundo(
       solicitud.ejecutarCodigo === true,
     );
     if (planCodigo) {
-      const resSandbox = await ejecutarEnSandboxPoliglota({
-        lenguaje: planCodigo.lenguaje,
-        archivos: planCodigo.archivos,
-        entrada: planCodigo.entrada,
-        pruebas: planCodigo.pruebas,
-      });
+      const dominioAce: DominioPlaybookAceV3 =
+        planCodigo.lenguaje === "sql"
+          ? "sql"
+          : planCodigo.tipo === "margen-balance" ||
+              planCodigo.tipo === "interes-compuesto" ||
+              planCodigo.tipo === "prestamo-amortizacion" ||
+              planCodigo.tipo === "runway-caja"
+            ? "finanzas"
+            : "codigo";
+
+      const pruebasActivas =
+        solicitud.pruebasCodigo && solicitud.pruebasCodigo.length > 0
+          ? solicitud.pruebasCodigo
+          : planCodigo.pruebas;
+
+      const resBucle = await ejecutarConBucleAutorreparable(
+        {
+          lenguaje: planCodigo.lenguaje,
+          archivos: planCodigo.archivos,
+          entrada: planCodigo.entrada,
+          pruebas: pruebasActivas,
+          maxIntentos: solicitud.maxIntentosAutorreparacion,
+          dominioAce,
+        },
+        {
+          playbook,
+          onEvento: contexto.onEvento,
+          ahora,
+        },
+      );
+
+      const resSandbox = resBucle.resultadoFinal;
+      intentosAutorreparacion = resBucle.intentosAutorreparacion;
+      convergioPorAutorreparacion = resBucle.convergioPorAutorreparacion;
+
       const { stdoutLimpio, metricas } = extraerMetricasDeStdout(
         sanearTexto(resSandbox.stdout, contexto.tokenOculto),
       );
@@ -1497,7 +1611,7 @@ export async function ejecutarRazonamientoProfundo(
         lenguaje: resSandbox.lenguaje,
         motor: resSandbox.motor,
         capaAislamiento: resSandbox.capaAislamiento,
-        codigoGenerado: planCodigo.archivos[planCodigo.entrada] ?? "",
+        codigoGenerado: resBucle.codigoFinal,
         stdout: stdoutLimpio,
         stderr: sanearTexto(resSandbox.stderr, contexto.tokenOculto),
         ...(resSandbox.filasSql ? { filasSql: resSandbox.filasSql } : {}),
@@ -1509,13 +1623,29 @@ export async function ejecutarRazonamientoProfundo(
         reciboSha256: resSandbox.reciboSha256,
         ...(resSandbox.error ? { error: sanearTexto(resSandbox.error, contexto.tokenOculto) } : {}),
       };
+
+      if (resSandbox.ok) {
+        datosGrafico = construirDatosGraficoGenerativo({
+          metricas,
+          filasSql: resSandbox.filasSql,
+          lenguaje: resSandbox.lenguaje,
+        });
+        if (datosGrafico) {
+          emitirEvento("grafico", { ...datosGrafico });
+        }
+      }
+
       emitirPaso({
         id: "paso-sandbox",
         fase: "codigo-sandbox",
-        titulo: `Comprobación en caja aislada (${resSandbox.lenguaje})`,
+        titulo: convergioPorAutorreparacion
+          ? `Autorreparación verificada en caja aislada (${resSandbox.lenguaje} · ${intentosAutorreparacion.length} intentos)`
+          : `Comprobación en caja aislada (${resSandbox.lenguaje})`,
         estado: resSandbox.ok ? "completado" : "fallido",
         resumen: resSandbox.ok
-          ? `${planCodigo.descripcion}: ${resSandbox.pruebasPasadas}/${resSandbox.pruebasCorridas} pruebas OK en ${resSandbox.duracionMs} ms.`
+          ? convergioPorAutorreparacion
+            ? `Autorreparado en ${intentosAutorreparacion.length} intentos: ${resSandbox.pruebasPasadas}/${resSandbox.pruebasCorridas} pruebas OK y delta curada en Playbook ACE.`
+            : `${planCodigo.descripcion}: ${resSandbox.pruebasPasadas}/${resSandbox.pruebasCorridas} pruebas OK en ${resSandbox.duracionMs} ms.`
           : `Ejecución detenida (${resSandbox.motivoBloqueo ?? "error"}): ${resSandbox.error ?? "fallo"}.`,
         duracionMs: Math.max(1, Date.now() - tCod),
         detalle: stdoutLimpio.slice(0, 240) || undefined,
@@ -1548,9 +1678,10 @@ export async function ejecutarRazonamientoProfundo(
 
   const tieneUrlsExplicitas = Array.isArray(solicitud.urlsFuentes) && solicitud.urlsFuentes.length > 0;
   const debeBuscarWeb =
-    solicitud.buscarWeb === true ||
-    tieneUrlsExplicitas ||
-    (solicitud.buscarWeb !== false && RE_INVESTIGACION_WEB.test(preguntaLimpia));
+    !solicitud.signal?.aborted &&
+    (solicitud.buscarWeb === true ||
+      tieneUrlsExplicitas ||
+      (solicitud.buscarWeb !== false && RE_INVESTIGACION_WEB.test(preguntaLimpia)));
 
   const tWeb = Date.now();
   if (debeBuscarWeb) {
@@ -1565,6 +1696,13 @@ export async function ejecutarRazonamientoProfundo(
     citasWeb = resWeb.fuentes;
     estadoWeb = resWeb.origen;
     advertenciasWeb = resWeb.advertencias;
+    emitirEvento("evidencia_web", {
+      ok: resWeb.ok,
+      origen: resWeb.origen,
+      totalFuentes: resWeb.fuentes.length,
+      citasWeb: resWeb.fuentes,
+      advertencias: resWeb.advertencias,
+    });
     emitirPaso({
       id: "paso-web",
       fase: "evidencia-web",
@@ -1603,7 +1741,7 @@ export async function ejecutarRazonamientoProfundo(
   let disponiblesDetectados = 0;
 
   const tCasas = Date.now();
-  if (usarMotoresReales && contexto.puenteCasas) {
+  if (!solicitud.signal?.aborted && usarMotoresReales && contexto.puenteCasas) {
     const resCasas = await ejecutarProveedoresRealesYJuez({
       pregunta: preguntaLimpia,
       puenteCasas: contexto.puenteCasas,
@@ -1665,7 +1803,7 @@ export async function ejecutarRazonamientoProfundo(
     });
   }
 
-  // ── Paso E: Clasificación 100 % honesta de origen + Síntesis Markdown ─────
+  // ── Paso E: Clasificación 100 % honesta de origen + Síntesis + Recibo ─────
   const tSint = Date.now();
   const casasExitosas = casasUsadas.filter((c) => c.ok);
   const tieneEvidenciaLocalVerificada = Boolean(evidenciaEjecutable?.ok || citasWeb.length > 0);
@@ -1709,16 +1847,40 @@ export async function ejecutarRazonamientoProfundo(
       advertenciasWeb,
       recuerdos: recuerdosUsados,
       casasUsadas,
+      intentosAutorreparacion,
+      convergioPorAutorreparacion,
     }),
     contexto.tokenOculto,
   );
+
+  // Actualizar métricas de éxito/fallo del Playbook ACE según resultado verificado
+  const exitoTurno = evidenciaEjecutable ? evidenciaEjecutable.ok : true;
+  playbook.registrarResultadoReglas(
+    reglasAceUsadas.map((r) => r.id),
+    exitoTurno,
+  );
+
+  const charsEntrada =
+    preguntaLimpia.length +
+    recuerdosUsados.reduce((acc, r) => acc + r.texto.length, 0) +
+    reglasAceUsadas.reduce((acc, r) => acc + r.estrategia.length, 0);
+  const reciboCostePrueba = calcularReciboCostePrueba({
+    charsEntrada,
+    charsSalida: respuestaMarkdown.length,
+    origenInteligencia,
+    verificadoPorSandbox: Boolean(evidenciaEjecutable?.ok),
+    reglasAceUsadas,
+    intentosAutorreparacion,
+  });
+
+  emitirEvento("recibo", { ...reciboCostePrueba });
 
   emitirPaso({
     id: "paso-sintesis",
     fase: "sintesis",
     titulo: "Consolidación Markdown y recibo criptográfico",
     estado: "completado",
-    resumen: `Respuesta sellada en modo ${origenInteligencia} (${respuestaMarkdown.length} caracteres).`,
+    resumen: `Respuesta sellada en modo ${origenInteligencia} (${respuestaMarkdown.length} caracteres · $${reciboCostePrueba.costeEstimadoUsd}).`,
     duracionMs: Math.max(1, Date.now() - tSint),
   });
 
@@ -1735,12 +1897,13 @@ export async function ejecutarRazonamientoProfundo(
         evidenciaSha256: evidenciaEjecutable?.reciboSha256 ?? null,
         recuerdosIds: recuerdosUsados.map((r) => r.id),
         casasUsadas: casasUsadas.map((c) => ({ casa: c.casa, rol: c.rol, ok: c.ok })),
+        intentosAutorreparacion: intentosAutorreparacion.map((i) => ({ intento: i.intento, ok: i.ok })),
       }),
       "utf8",
     )
     .digest("hex");
 
-  return {
+  const respuestaFinal: RespuestaRazonamientoProfundoV3 = {
     ok: true,
     version: VERSION_MOTOR_RAZONAMIENTO_V3,
     razonamientoId,
@@ -1753,9 +1916,17 @@ export async function ejecutarRazonamientoProfundo(
     estadoWeb,
     advertenciasWeb,
     evidenciaEjecutable,
+    intentosAutorreparacion,
+    convergioPorAutorreparacion,
+    datosGrafico,
+    reciboCostePrueba,
+    reglasAceUsadas,
     recuerdosUsados,
     casasUsadas,
     duracionTotalMs,
     reciboSha256,
   };
+
+  emitirEvento("resultado_final", { ...respuestaFinal });
+  return respuestaFinal;
 }

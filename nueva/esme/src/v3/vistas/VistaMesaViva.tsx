@@ -43,6 +43,7 @@ import { CifraViva } from "../CifraViva";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 
 const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
+const PanelAutoevolucionACE = lazy(() => import("../componentes/PanelAutoevolucionACE"));
 
 export interface PropsVistaMesaViva {
   readonly pal: PaletaMundoEstudio;
@@ -1808,6 +1809,17 @@ export function VistaMesaViva({
             />
           </Suspense>
         </section>
+
+        {/* BLOQUE R26: Autoevolución ACE · Benchmark Frío en Vivo + Playbook + Motores Reales */}
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border p-5 text-[12.5px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+              Cargando Autoevolución ACE...
+            </div>
+          }
+        >
+          <PanelAutoevolucionACE cliente={cliente} pal={pal} />
+        </Suspense>
 
         {/* BLOQUE R24: Motores del Sandbox Políglota (en vivo) + Comparativa Recharts en frío */}
         <section
