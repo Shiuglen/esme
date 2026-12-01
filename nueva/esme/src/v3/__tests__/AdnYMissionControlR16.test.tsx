@@ -40,7 +40,7 @@ describe("Ronda 16 — ADN Visual Vivo (5 Mundos + Prompt WCAG) + Matriz LED + S
   it("Estudio de ADN muta colores y mundo en vivo desde prompt, permite Antes/Después y Token Input resalta @entidades", () => {
     render(<EsmeEstudioV3 />);
     const raiz = screen.getByTestId("estudio-v3-raiz");
-    expect(raiz.dataset.mundo).toBe("nyx");
+    expect(raiz.dataset.mundo).toBe("atardecer");
     expect(screen.getByTestId("portada-viva-chat")).toBeInTheDocument();
 
     // Token Input semántico inline
@@ -62,7 +62,7 @@ describe("Ronda 16 — ADN Visual Vivo (5 Mundos + Prompt WCAG) + Matriz LED + S
 
     // Volver al ADN anterior (Antes/Después)
     fireEvent.click(screen.getByTestId("btn-adn-antes"));
-    expect(raiz.dataset.mundo).toBe("nyx");
+    expect(raiz.dataset.mundo).toBe("atardecer");
   });
 
   it("Mission Control en Enjambre: Treemap compacta tokens, Enrutador muestra afinidad y Slide-to-Approve sella decisión", async () => {

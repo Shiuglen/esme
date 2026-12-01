@@ -1,16 +1,19 @@
-// Ronda 26 (v3.26.0) — Playbook Vivo estilo Stanford ACE (Agentic Context Engineering).
+// Ronda 26/27 — Playbook Vivo estilo Stanford ACE (Agentic Context Engineering) con persistencia SQLite opcional.
 // Principio central: evolución quirúrgica por deltas incrementales (JAMÁS reescribe ni colapsa el contexto).
 // Garantías:
 //  - Semillas verificadas inmutables como piso mínimo de calidad (finanzas, SQL, código, seguridad, investigación).
 //  - Curación incremental `curarDeltaPlaybook`: sanitiza contra prompt-injection y secretos, recorta a <= 240 chars,
 //    deduplica por normalización/similitud léxica reforzando contadores en vez de inflar ruido, y mantiene tope
 //    estricto de 48 reglas evacuando solo reglas no-semilla de menor utilidad.
+//  - Persistencia atómica opcional mediante `AlmacenCognitivoAceV3` (SQLite WAL / JSON atómico).
+//  - Selección ponderada por dominio + BM25/TF-IDF ligero + tasa de éxito Wilson 95 % + recencia exponencial.
 
 import { createHash } from "node:crypto";
 import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js";
+import type { AlmacenCognitivoAceV3 } from "./almacen-ace-persistente.js";
 import { sanearTextoEvidenciaWeb } from "./buscador-evidencia-real.js";
 
-export const VERSION_PLAYBOOK_ACE_V3 = "3.26.0" as const;
+export const VERSION_PLAYBOOK_ACE_V3 = "3.27.0" as const;
 export const MAX_REGLAS_PLAYBOOK_ACE = 48;
 export const MAX_CHARS_ESTRATEGIA_ACE = 240;
 
@@ -63,6 +66,11 @@ export interface ResumenPlaybookAceV3 {
   readonly actualizadoEn: string;
 }
 
+export interface OpcionesPlaybookAceVivoV3 {
+  readonly almacen?: AlmacenCognitivoAceV3;
+  readonly ahora?: () => Date;
+}
+
 export interface GestorPlaybookAceV3 {
   readonly seleccionarReglasPlaybook: (pregunta: string, max?: number) => readonly ReglaPlaybookAceV3[];
   readonly curarDeltaPlaybook: (entrada: EntradaCurarDeltaAceV3) => ResultadoCurarDeltaAceV3;
@@ -77,17 +85,33 @@ const STOP_WORDS_ACE = new Set([
   "with", "from", "that", "this", "have", "will", "your", "into", "about",
 ]);
 
-function normalizarTokensAce(texto: string): Set<string> {
+const DOMINIOS_PLAYBOOK_VALIDOS = new Set<DominioPlaybookAceV3>([
+  "finanzas",
+  "codigo",
+  "sql",
+  "seguridad",
+  "investigacion",
+  "general",
+]);
+
+const MAX_CHARS_ENTRADA_CURAR_ACE = 4096;
+const RE_MARCA_SECRETO_ACE = /\[(?:SECRETO|TOKEN)_REDACTADO\]|\[REDACTADO\]/;
+
+function tokenizarListaAce(texto: string): string[] {
   const norm = texto
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase();
   const tokens = norm.match(/[a-z0-9]{3,}/g) ?? [];
-  const out = new Set<string>();
+  const out: string[] = [];
   for (const t of tokens) {
-    if (!STOP_WORDS_ACE.has(t)) out.add(t);
+    if (!STOP_WORDS_ACE.has(t)) out.push(t);
   }
   return out;
+}
+
+function normalizarTokensAce(texto: string): Set<string> {
+  return new Set(tokenizarListaAce(texto));
 }
 
 function normalizarCanonico(texto: string): string {
@@ -108,6 +132,21 @@ function similitudJaccard(a: Set<string>, b: Set<string>): number {
   }
   const union = a.size + b.size - interseccion;
   return union > 0 ? interseccion / union : 0;
+}
+
+/**
+ * Cota inferior del intervalo de confianza Wilson (95 %) para la tasa de éxito de una regla ACE.
+ * Evita sobrevalorar reglas con 1/1 frente a reglas probadas con 10/10 y penaliza reglas con fallos recurrentes.
+ */
+export function calcularWilsonAce(exitos: number, fallos: number): number {
+  const n = Math.max(0, exitos) + Math.max(0, fallos);
+  if (n <= 0) return 0.5;
+  const z = 1.96;
+  const p = Math.max(0, Math.min(1, exitos / n));
+  const denom = 1 + (z * z) / n;
+  const centro = p + (z * z) / (2 * n);
+  const margen = z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n);
+  return Math.max(0, Math.min(1, (centro - margen) / denom));
 }
 
 function detectarDominiosConsulta(pregunta: string): Set<DominioPlaybookAceV3> {
@@ -239,49 +278,145 @@ function clonarRegla(r: ReglaInternaMutable): ReglaPlaybookAceV3 {
 }
 
 /**
- * Crea una instancia aislada del Playbook ACE Vivo (útil para pruebas o espacios separados).
+ * Crea una instancia aislada del Playbook ACE Vivo (en memoria o respaldada por `almacen` persistente).
+ * Mantiene 100 % retrocompatibilidad con `crearPlaybookAceVivo()` y `crearPlaybookAceVivo(ahoraFn)`.
  */
-export function crearPlaybookAceVivo(ahora: () => Date = () => new Date()): GestorPlaybookAceV3 {
-  const reglas: ReglaInternaMutable[] = construirSemillasIniciales(ahora().toISOString()).map((r) => ({ ...r }));
-  let actualizadoEn = ahora().toISOString();
+export function crearPlaybookAceVivo(
+  opcionesOAhora?: OpcionesPlaybookAceVivoV3 | (() => Date),
+): GestorPlaybookAceV3 {
+  const ahora: () => Date =
+    typeof opcionesOAhora === "function"
+      ? opcionesOAhora
+      : opcionesOAhora?.ahora ?? (() => new Date());
+  const almacen: AlmacenCognitivoAceV3 | undefined =
+    typeof opcionesOAhora === "function" ? undefined : opcionesOAhora?.almacen;
+
+  const tsInicio = ahora().toISOString();
+  const semillas = construirSemillasIniciales(tsInicio);
+  const reglas: ReglaInternaMutable[] = [];
+  let actualizadoEn = tsInicio;
+
+  if (almacen) {
+    const cargadas = almacen.cargarReglas();
+    const porIdCargado = new Map<string, ReglaPlaybookAceV3>();
+    for (const r of cargadas) {
+      porIdCargado.set(r.id, r);
+    }
+
+    // 1. Semillas verificadas siempre presentes (conservando métricas acumuladas en disco si ya existían)
+    for (const sem of semillas) {
+      const previa = porIdCargado.get(sem.id);
+      if (previa) {
+        reglas.push({
+          ...sem,
+          exitos: Math.max(sem.exitos, previa.exitos),
+          fallos: Math.max(0, previa.fallos),
+          creadaEn: previa.creadaEn || sem.creadaEn,
+          ultimoUsoEn: previa.ultimoUsoEn || sem.ultimoUsoEn,
+        });
+      } else {
+        reglas.push({ ...sem });
+        almacen.guardarRegla(sem);
+      }
+    }
+
+    // 2. Reglas curadas previamente persistidas en SQLite/disco (respetando cota anti-colapso de 48 reglas)
+    const idsPresentes = new Set(reglas.map((r) => r.id));
+    for (const r of cargadas) {
+      if (idsPresentes.has(r.id)) continue;
+      if (reglas.length >= MAX_REGLAS_PLAYBOOK_ACE) break;
+      if (!DOMINIOS_PLAYBOOK_VALIDOS.has(r.dominio)) continue;
+      reglas.push({ ...r });
+      idsPresentes.add(r.id);
+    }
+
+    for (const r of reglas) {
+      if ((Date.parse(r.ultimoUsoEn) || 0) > (Date.parse(actualizadoEn) || 0)) {
+        actualizadoEn = r.ultimoUsoEn;
+      }
+    }
+  } else {
+    for (const sem of semillas) {
+      reglas.push({ ...sem });
+    }
+  }
 
   const seleccionarReglasPlaybook = (pregunta: string, max = 4): readonly ReglaPlaybookAceV3[] => {
     const limite = Math.max(1, Math.min(12, Math.floor(max)));
     const doms = detectarDominiosConsulta(pregunta);
-    const tokensPregunta = normalizarTokensAce(pregunta);
-    const tsAhora = ahora().toISOString();
+    const tokensPregunta = [...normalizarTokensAce(pregunta)];
+    const ahoraDate = ahora();
+    const ahoraMs = ahoraDate.getTime();
+    const tsAhora = ahoraDate.toISOString();
 
-    const puntuadas = reglas.map((r) => {
-      const tokensRegla = normalizarTokensAce(r.estrategia);
-      let overlap = 0;
-      for (const tok of tokensPregunta) {
-        if (tokensRegla.has(tok)) overlap++;
+    // Pre-cálculo ligero BM25/TF-IDF sobre el corpus acotado (<= 48 reglas)
+    const docs = reglas.map((r) => {
+      const toks = tokenizarListaAce(r.estrategia);
+      const tfMap = new Map<string, number>();
+      for (const t of toks) {
+        tfMap.set(t, (tfMap.get(t) ?? 0) + 1);
       }
-      const matchDominio = doms.has(r.dominio) ? 6 : r.dominio === "general" ? 1.5 : 0;
-      const tasa = (r.exitos + 1) / (r.exitos + r.fallos + 2);
-      const bonoAprendida = r.origen === "semilla-verificada" ? 0 : 1.75;
-      const puntaje = matchDominio + overlap * 2.2 + tasa * 2 + bonoAprendida;
-      return { regla: r, puntaje };
+      return { regla: r, toks, tfMap, dl: toks.length };
     });
 
-    puntuadas.sort((a, b) => b.puntaje - a.puntaje || b.regla.exitos - a.regla.exitos);
+    const nDocs = docs.length;
+    const avgdl = docs.reduce((acc, d) => acc + d.dl, 0) / Math.max(1, nDocs);
+    const dfMap = new Map<string, number>();
+    for (const q of tokensPregunta) {
+      let df = 0;
+      for (const d of docs) {
+        if (d.tfMap.has(q)) df++;
+      }
+      dfMap.set(q, df);
+    }
+
+    const k1 = 1.2;
+    const b = 0.75;
+
+    const puntuadas = docs.map((d) => {
+      let bm25 = 0;
+      for (const q of tokensPregunta) {
+        const df = dfMap.get(q) ?? 0;
+        const idf = Math.log(1 + (nDocs - df + 0.5) / (df + 0.5));
+        const tf = d.tfMap.get(q) ?? 0;
+        if (tf > 0) {
+          bm25 += (idf * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.dl) / Math.max(1, avgdl)));
+        } else if (q.length >= 5) {
+          const prefijo = q.slice(0, 5);
+          if (d.toks.some((t) => t.length >= 5 && t.startsWith(prefijo))) {
+            bm25 += idf * 0.35;
+          }
+        }
+      }
+
+      const matchDominio = doms.has(d.regla.dominio) ? 6.0 : d.regla.dominio === "general" ? 1.5 : 0;
+      const wilson = calcularWilsonAce(d.regla.exitos, d.regla.fallos);
+      const edadDias = Math.max(
+        0,
+        (ahoraMs - (Date.parse(d.regla.ultimoUsoEn) || ahoraMs)) / 86_400_000,
+      );
+      const recencia = Math.exp(-edadDias / 14);
+      const bonoAprendida = d.regla.origen === "semilla-verificada" ? 0 : 1.25;
+
+      const puntaje = matchDominio + bm25 * 2.4 + wilson * 2.6 + recencia * 1.2 + bonoAprendida;
+      return { regla: d.regla, puntaje, wilson };
+    });
+
+    puntuadas.sort(
+      (a, b2) =>
+        b2.puntaje - a.puntaje ||
+        b2.wilson - a.wilson ||
+        b2.regla.exitos - a.regla.exitos,
+    );
+
     const elegidas = puntuadas.slice(0, limite).map((p) => {
       p.regla.ultimoUsoEn = tsAhora;
-      return clonarRegla(p.regla);
+      const clon = clonarRegla(p.regla);
+      almacen?.guardarRegla(clon);
+      return clon;
     });
     return elegidas;
   };
-
-const DOMINIOS_PLAYBOOK_VALIDOS = new Set<DominioPlaybookAceV3>([
-  "finanzas",
-  "codigo",
-  "sql",
-  "seguridad",
-  "investigacion",
-  "general",
-]);
-const MAX_CHARS_ENTRADA_CURAR_ACE = 4096;
-const RE_MARCA_SECRETO_ACE = /\[(?:SECRETO|TOKEN)_REDACTADO\]|\[REDACTADO\]/;
 
   const curarDeltaPlaybook = (entrada: EntradaCurarDeltaAceV3): ResultadoCurarDeltaAceV3 => {
     const tsAhora = ahora().toISOString();
@@ -357,31 +492,34 @@ const RE_MARCA_SECRETO_ACE = /\[(?:SECRETO|TOKEN)_REDACTADO\]|\[REDACTADO\]/;
       existente.exitos += 1;
       existente.ultimoUsoEn = tsAhora;
       actualizadoEn = tsAhora;
+      const clonExistente = clonarRegla(existente);
+      almacen?.guardarRegla(clonExistente);
       return {
         ok: true,
         accion: "reforzada",
-        regla: clonarRegla(existente),
+        regla: clonExistente,
         totalReglas: reglas.length,
       };
     }
 
     // Control anti-colapso: cota estricta de 48 reglas evacuando solo la regla no-semilla de menor utilidad
+    let idxEvict = -1;
+    let evacuadaId: string | null = null;
     if (reglas.length >= MAX_REGLAS_PLAYBOOK_ACE) {
-      let idxEvict = -1;
       let peorScore = Number.POSITIVE_INFINITY;
       for (let i = 0; i < reglas.length; i++) {
         const r = reglas[i]!;
         if (r.origen === "semilla-verificada") continue;
-        const tasa = (r.exitos + 0.5) / (r.exitos + r.fallos + 1);
+        const wilson = calcularWilsonAce(r.exitos, r.fallos);
         const edad = Date.parse(r.ultimoUsoEn) || 0;
-        const score = tasa * 1000 + edad / 1e13;
+        const score = wilson * 1000 + edad / 1e13;
         if (score < peorScore) {
           peorScore = score;
           idxEvict = i;
         }
       }
       if (idxEvict >= 0) {
-        reglas.splice(idxEvict, 1);
+        evacuadaId = reglas[idxEvict]!.id;
       } else {
         return {
           ok: false,
@@ -406,6 +544,28 @@ const RE_MARCA_SECRETO_ACE = /\[(?:SECRETO|TOKEN)_REDACTADO\]|\[REDACTADO\]/;
       creadaEn: tsAhora,
       ultimoUsoEn: tsAhora,
     };
+
+    if (almacen) {
+      const resGuardado = almacen.guardarRegla(clonarRegla(nueva));
+      if (!resGuardado.ok) {
+        return {
+          ok: false,
+          accion: "rechazada",
+          totalReglas: reglas.length,
+          motivo: resGuardado.motivo ?? "Almacén ACE rechazó la regla fail-closed.",
+        };
+      }
+      if (evacuadaId) {
+        almacen.eliminarRegla(evacuadaId);
+      }
+      if (resGuardado.regla) {
+        nueva.estrategia = resGuardado.regla.estrategia;
+      }
+    }
+
+    if (idxEvict >= 0) {
+      reglas.splice(idxEvict, 1);
+    }
     reglas.push(nueva);
     actualizadoEn = tsAhora;
 
@@ -427,6 +587,7 @@ const RE_MARCA_SECRETO_ACE = /\[(?:SECRETO|TOKEN)_REDACTADO\]|\[REDACTADO\]/;
       if (exito) r.exitos += 1;
       else r.fallos += 1;
       r.ultimoUsoEn = tsAhora;
+      almacen?.guardarRegla(clonarRegla(r));
       cambio = true;
     }
     if (cambio) actualizadoEn = tsAhora;
@@ -466,6 +627,13 @@ const RE_MARCA_SECRETO_ACE = /\[(?:SECRETO|TOKEN)_REDACTADO\]|\[REDACTADO\]/;
 }
 
 let playbookGlobalVivo: GestorPlaybookAceV3 = crearPlaybookAceVivo();
+
+export function configurarPlaybookAceGlobal(
+  opciones?: OpcionesPlaybookAceVivoV3,
+): GestorPlaybookAceV3 {
+  playbookGlobalVivo = crearPlaybookAceVivo(opciones);
+  return playbookGlobalVivo;
+}
 
 export function obtenerPlaybookAceGlobal(): GestorPlaybookAceV3 {
   return playbookGlobalVivo;

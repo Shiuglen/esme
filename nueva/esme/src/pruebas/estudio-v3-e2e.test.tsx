@@ -80,7 +80,7 @@ describe("Ronda 11: EsmeEstudioV3 (React 19 + 3 Mundos + cmdk + vaul) + puente-e
     render(<EsmeEstudioV3 />);
 
     const raiz = screen.getByTestId("estudio-v3-raiz");
-    expect(raiz.dataset.mundo).toBe("nyx");
+    expect(raiz.dataset.mundo).toBe("atardecer");
     expect(screen.getByRole("heading", { name: "¿En qué trabajamos hoy?" })).toBeInTheDocument();
 
     // Cambio de mundos visuales (5 Mundos Esme v4)

@@ -12,7 +12,7 @@ describe("Ronda 25 (v3.25.0) — Obsidiana Silenciosa y Razonamiento Profundo co
     expect(PALETAS_MUNDOS.nyx.superficie).toBe("#121216");
 
     render(<EsmeEstudioV3 />);
-    expect(screen.getByTestId("estudio-v3-raiz").dataset.mundo).toBe("nyx");
+    expect(screen.getByTestId("estudio-v3-raiz").dataset.mundo).toBe("atardecer");
     expect(screen.getByTestId("composer-orquesta")).toBeInTheDocument();
   });
 

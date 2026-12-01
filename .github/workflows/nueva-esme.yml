@@ -57,6 +57,10 @@ jobs:
           pruebas/poliglota-sandbox-r24.test.ts
           pruebas/inteligencia-profunda-r25.test.ts
           pruebas/autoevolucion-ace-r26.test.ts
+          pruebas/memoria-ace-persistente-r27.test.ts
+          pruebas/escalera-y-best-of-n-r27.test.ts
+          pruebas/investigacion-storm-y-artefactos-r27.test.ts
+          pruebas/integracion-soberana-r27.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

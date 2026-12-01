@@ -3,9 +3,10 @@
 // - Titular editorial Newsreader Variable puro y sereno (0 gradientes arcoíris).
 // - Sin árbol de Navidad de 6 chips de colores encima del compositor (la Orquesta Multi-IA vive limpia dentro del compositor).
 import type React from "react";
+import type { MundoVisual } from "../AtmosferaDither";
 import type { CasaIA } from "../IconosCasa";
+import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
-import { EmblemaVivoEsme } from "./EmblemaVivoEsme";
 
 export type IconoSugerenciaPortada = "auditar" | "documento" | "laboratorio" | "investigar";
 
@@ -56,6 +57,8 @@ export const SUGERENCIAS_PORTADA_DESTILADAS: readonly SugerenciaPortada[] = Obje
 
 export interface PropsPortadaVivaChat {
   readonly paleta: PaletaMundoEstudio;
+  readonly mundo?: MundoVisual;
+  readonly estadoOrbe?: EstadoOrbe;
   readonly nombreAdn: string;
   readonly onElegirPrompt: (prompt: string) => void;
   readonly onAbrirEstudioAdn: () => void;
@@ -67,25 +70,29 @@ export interface PropsPortadaVivaChat {
 
 export function PortadaVivaChat({
   paleta,
+  mundo = "atardecer",
+  estadoOrbe = "reposo",
   modoSuperacion = false,
   casasActivas = ["anthropic", "google", "deepseek", "qwen"],
 }: PropsPortadaVivaChat): React.JSX.Element {
   return (
     <div data-testid="portada-viva-chat" className="w-full space-y-4 text-center">
-      {/* Copo de Nieve puro de Esme — sin cajita ni resplandor neón */}
+      {/* Orbe de presencia Bayer 4×4 icónico flotando sereno sobre el paisaje tramado */}
       <div className="flex justify-center">
-        <EmblemaVivoEsme
+        <OrbePresencia
+          estado={modoSuperacion ? "trabajando" : estadoOrbe}
+          mundo={mundo}
           tamano={44}
-          hero
-          pal={paleta}
-          estado={modoSuperacion ? "trabajando" : "reposo"}
         />
       </div>
 
       <div className="space-y-2">
         <h1
           className="esme-editorial text-[36px] font-medium leading-[1.08] tracking-[-0.03em] sm:text-[46px]"
-          style={{ color: paleta.tintaPortada }}
+          style={{
+            color: paleta.tintaPortada,
+            textShadow: paleta.esClaro ? "none" : "0 2px 24px rgba(12, 9, 7, 0.72)",
+          }}
         >
           ¿En qué trabajamos hoy?
         </h1>
@@ -94,16 +101,22 @@ export function PortadaVivaChat({
           <p
             data-testid="portada-aviso-superacion"
             className="mx-auto max-w-[56ch] text-balance text-[13.5px] leading-relaxed"
-            style={{ color: paleta.tintaSecundaria }}
+            style={{
+              color: paleta.tintaSecundaria,
+              textShadow: paleta.esClaro ? "none" : "0 1px 14px rgba(12, 9, 7, 0.78)",
+            }}
           >
-            Memoria activa · {casasActivas.length} IAs en consejo · ejecución real Python / JS / SQL · crítica independiente
+            Memoria SQLite ACE · {casasActivas.length} IAs en consejo · ejecución real Python / JS / SQL · crítica independiente
           </p>
         ) : (
           <p
             className="mx-auto max-w-[54ch] text-balance text-[13.5px] leading-relaxed"
-            style={{ color: paleta.tintaSuave }}
+            style={{
+              color: paleta.tintaSecundaria,
+              textShadow: paleta.esClaro ? "none" : "0 1px 14px rgba(12, 9, 7, 0.78)",
+            }}
           >
-            Varias mentes, una memoria intacta y evidencia verificada antes de responder.
+            Varias mentes, memoria persistente y prueba ejecutable antes de responder.
           </p>
         )}
       </div>

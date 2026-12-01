@@ -49,6 +49,7 @@ import {
   HTML_ARTEFACTO_INICIAL,
   leerArchivoSeguroParaAnalisis,
   type AmbitoDocumentoV3,
+  type ArtefactoInteractivoClienteV3,
   type ArtefactoVivoV3,
   type ClienteVivoV3,
   type DocumentoAnalizadoV3,
@@ -59,10 +60,12 @@ import {
   type RespuestaArenaV3,
   type RespuestaRazonamientoProfundoClienteV3,
   type RespuestaSuperacionV3,
+  type ResultadoEscaleraClienteV3,
+  type ResultadoInvestigacionStormClienteV3,
   type ResultadoOraculoWasmV3,
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
-import { OrbePresencia, type EstadoOrbe } from "../OrbePresencia";
+import type { EstadoOrbe } from "../OrbePresencia";
 import { InsigniaProveedorReal } from "../componentes/InsigniaProveedorReal";
 import {
   PortadaVivaChat,
@@ -73,6 +76,8 @@ const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"
 const LaboratorioCodigoVivo = lazy(() => import("../componentes/LaboratorioCodigoVivo"));
 const BloqueRespuestaGenerativa = lazy(() => import("../componentes/BloqueRespuestaGenerativa"));
 const TarjetaRazonamientoProfundo = lazy(() => import("../componentes/TarjetaRazonamientoProfundo"));
+const TarjetaInvestigacionStorm = lazy(() => import("../componentes/TarjetaInvestigacionStorm"));
+const TarjetaEscaleraBestOfN = lazy(() => import("../componentes/TarjetaEscaleraBestOfN"));
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -321,13 +326,21 @@ export function VistaEstudioChat({
   const [lenguajeLabActivo, setLenguajeLabActivo] = useState<"python" | "javascript" | "sql">("python");
   const [codigoLabInicial, setCodigoLabInicial] = useState<string | undefined>(undefined);
   const [modoProfundo, setModoProfundo] = useState(true);
+  const [modoInvestigar, setModoInvestigar] = useState(false);
+  const [modoEscalera, setModoEscalera] = useState(false);
   const [razonandoProfundo, setRazonandoProfundo] = useState(false);
+  const [investigandoStorm, setInvestigandoStorm] = useState(false);
+  const [ejecutandoEscalera, setEjecutandoEscalera] = useState(false);
   const [eventosStreamProfundo, setEventosStreamProfundo] = useState<
     readonly EventoStreamInteligenciaClienteV3[]
   >([]);
   const [ultimaPreguntaProfunda, setUltimaPreguntaProfunda] = useState<string>("");
   const [resultadoRazonamiento, setResultadoRazonamiento] =
     useState<RespuestaRazonamientoProfundoClienteV3 | null>(null);
+  const [resultadoStorm, setResultadoStorm] =
+    useState<ResultadoInvestigacionStormClienteV3 | null>(null);
+  const [resultadoEscalera, setResultadoEscalera] =
+    useState<ResultadoEscaleraClienteV3 | null>(null);
 
   const alternarCasaOrquesta = (casa: CasaIA) => {
     setCasasOrquesta((prev) => {
@@ -632,6 +645,69 @@ export function VistaEstudioChat({
     }
   };
 
+  const abrirArtefactoInteractivoEnLienzo = (art: ArtefactoInteractivoClienteV3) => {
+    if (onAbrirArtefactoEnLienzo) {
+      onAbrirArtefactoEnLienzo({
+        id: art.id,
+        titulo: art.titulo,
+        html: art.html,
+        veredictoDominio: art.veredictoDominio,
+      });
+    } else {
+      onCambiarPanelDerecho("lienzo");
+    }
+  };
+
+  const ejecutarInvestigacionStormDesdeEstudio = async (textoOpcional?: string) => {
+    if (!cliente.investigarStorm) return;
+    const tema = textoOpcional?.trim() || borrador.trim();
+    if (!tema) return;
+    setInvestigandoStorm(true);
+    setErrorSuperacion(null);
+    setUltimaPreguntaProfunda(tema);
+    try {
+      const res = await cliente.investigarStorm({ tema, buscarWeb: true });
+      if (!res.ok) {
+        setErrorSuperacion(res.error ?? "No se pudo completar la investigación Co-STORM.");
+        return;
+      }
+      setResultadoStorm(res);
+      setResultadoRazonamiento(null);
+      setResultadoEscalera(null);
+      if (borrador.trim()) onBorradorChange("");
+      setDocAdjuntoLocal(null);
+    } catch {
+      setErrorSuperacion("Error de comunicación al ejecutar investigación Co-STORM.");
+    } finally {
+      setInvestigandoStorm(false);
+    }
+  };
+
+  const ejecutarEscaleraDesdeEstudio = async (textoOpcional?: string) => {
+    if (!cliente.ejecutarEscalera) return;
+    const pregunta = textoOpcional?.trim() || borrador.trim();
+    if (!pregunta) return;
+    setEjecutandoEscalera(true);
+    setErrorSuperacion(null);
+    setUltimaPreguntaProfunda(pregunta);
+    try {
+      const res = await cliente.ejecutarEscalera({ pregunta, forzarBestOfN: true });
+      if (!res.ok) {
+        setErrorSuperacion(res.error ?? "No se pudo completar la Escalera verificada.");
+        return;
+      }
+      setResultadoEscalera(res);
+      setResultadoRazonamiento(null);
+      setResultadoStorm(null);
+      if (borrador.trim()) onBorradorChange("");
+      setDocAdjuntoLocal(null);
+    } catch {
+      setErrorSuperacion("Error de comunicación al ejecutar la Escalera verificada.");
+    } finally {
+      setEjecutandoEscalera(false);
+    }
+  };
+
   const enviarDesdeComposer = () => {
     if (modoSuperacion && (borrador.trim() || docAdjunto)) {
       void ejecutarSuperacionDesdeEstudio();
@@ -646,7 +722,17 @@ export function VistaEstudioChat({
       setDocAdjuntoLocal(null);
       return;
     }
+    if (modoInvestigar && borrador.trim() && cliente.investigarStorm) {
+      void ejecutarInvestigacionStormDesdeEstudio();
+      return;
+    }
+    if (modoEscalera && borrador.trim() && cliente.ejecutarEscalera) {
+      void ejecutarEscaleraDesdeEstudio();
+      return;
+    }
     if (modoProfundo && borrador.trim() && (cliente.razonarProfundoStream || cliente.razonarProfundo)) {
+      setResultadoStorm(null);
+      setResultadoEscalera(null);
       void ejecutarRazonamientoProfundoDesdeEstudio();
       return;
     }
@@ -1199,16 +1285,15 @@ export function VistaEstudioChat({
         })()}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
-        {/* Solo 3 controles principales visibles por defecto: + · Superación · A varias IAs · (y Superar al escribir) */}
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 pt-1 pb-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
           <button
             type="button"
             data-testid="chat-adjuntar-boton"
             onClick={() => fileInputRef.current?.click()}
             aria-label="Adjuntar archivo para analizar"
             title="Adjuntar archivo"
-            className="inline-flex size-8 items-center justify-center rounded-lg transition-colors hover:opacity-85"
+            className="inline-flex size-7 items-center justify-center rounded-lg transition-colors hover:opacity-85"
             style={{ color: pal.tintaSecundaria }}
           >
             <Plus className="size-4" strokeWidth={1.75} />
@@ -1222,14 +1307,18 @@ export function VistaEstudioChat({
             onClick={() => {
               setModoProfundo((v) => {
                 const next = !v;
-                if (next) setModoSuperacion(false);
+                if (next) {
+                  setModoSuperacion(false);
+                  setModoInvestigar(false);
+                  setModoEscalera(false);
+                }
                 return next;
               });
             }}
             title="Razonamiento profundo verificable: ejecuta código Python/JS/SQL real y consulta fuentes citables"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
             style={{
-              backgroundColor: modoProfundo ? pal.fondoHover : "transparent",
+              backgroundColor: modoProfundo ? pal.fondoActivo : "transparent",
               color: modoProfundo ? pal.tinta : pal.tintaSecundaria,
             }}
           >
@@ -1240,24 +1329,82 @@ export function VistaEstudioChat({
           <button
             type="button"
             role="switch"
+            aria-checked={modoInvestigar}
+            data-testid="toggle-investigar-storm"
+            onClick={() => {
+              setModoInvestigar((v) => {
+                const next = !v;
+                if (next) {
+                  setModoProfundo(false);
+                  setModoSuperacion(false);
+                  setModoEscalera(false);
+                }
+                return next;
+              });
+            }}
+            title="Investigación Profunda Co-STORM: 4 perspectivas ortogonales + detector de contradicciones + app interactiva"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
+            style={{
+              backgroundColor: modoInvestigar ? pal.fondoActivo : "transparent",
+              color: modoInvestigar ? pal.tinta : pal.tintaSecundaria,
+            }}
+          >
+            <Compass className="size-3.5" strokeWidth={1.75} />
+            <span>{investigandoStorm ? "Investigando..." : "Investigar"}</span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={modoEscalera}
+            data-testid="toggle-escalera-best-of-n"
+            onClick={() => {
+              setModoEscalera((v) => {
+                const next = !v;
+                if (next) {
+                  setModoProfundo(false);
+                  setModoSuperacion(false);
+                  setModoInvestigar(false);
+                }
+                return next;
+              });
+            }}
+            title="Escalera Verificada (FrugalGPT) + Arena Best-of-N ejecutable"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
+            style={{
+              backgroundColor: modoEscalera ? pal.fondoActivo : "transparent",
+              color: modoEscalera ? pal.tinta : pal.tintaSecundaria,
+            }}
+          >
+            <Swords className="size-3.5" strokeWidth={1.75} />
+            <span>{ejecutandoEscalera ? "Evaluando..." : "Escalera"}</span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
             aria-checked={modoSuperacion}
             data-testid="toggle-superacion-viva"
             onClick={() => {
               setModoSuperacion((v) => {
                 const next = !v;
-                if (next) setModoProfundo(false);
+                if (next) {
+                  setModoProfundo(false);
+                  setModoInvestigar(false);
+                  setModoEscalera(false);
+                }
                 return next;
               });
             }}
-            title="Activar ciclo de 4 fases: Memoria, varias IAs en paralelo y juez ajeno"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+            title="Superación · A varias IAs: ciclo de 4 fases con memoria, varias IAs en paralelo y juez ajeno"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
             style={{
               backgroundColor: modoSuperacion ? pal.acentoSuave : "transparent",
               color: modoSuperacion ? pal.acentoTexto : pal.tintaSecundaria,
             }}
           >
             <Layers className="size-3.5" strokeWidth={1.75} />
-            <span>Superación · A varias IAs</span>
+            <span>Multi-IA</span>
           </button>
 
           <button
@@ -1267,24 +1414,24 @@ export function VistaEstudioChat({
               panelDerecho === "laboratorio" ? onCambiarPanelDerecho(null) : abrirLaboratorioEnSplit("python")
             }
             title="Abrir Laboratorio Políglota en vivo (Python 3 · JS WASM · SQL)"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
             style={{
               backgroundColor: panelDerecho === "laboratorio" ? pal.fondoHover : "transparent",
               color: panelDerecho === "laboratorio" ? pal.tinta : pal.tintaSecundaria,
             }}
           >
             <Terminal className="size-3.5" strokeWidth={1.75} />
-            <span>Laboratorio</span>
+            <span>Lab</span>
           </button>
 
           {/* Selector silencioso de Orquesta Multi-IA (despliega los 6 proveedores reales sin ensuciar la portada) */}
           <details data-testid="composer-orquesta" className="relative">
             <summary
-              className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors [&::-webkit-details-marker]:hidden"
+              className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors [&::-webkit-details-marker]:hidden"
               style={{ color: pal.tintaSecundaria }}
             >
               <Cpu className="size-3.5" strokeWidth={1.75} />
-              <span>{casasOrquesta.length} IAs</span>
+              <span>{casasOrquesta.length}</span>
               <ChevronDown className="size-3 opacity-70" />
             </summary>
             <div
@@ -1514,7 +1661,12 @@ export function VistaEstudioChat({
     </div>
   );
 
-  const bloqueRazonamientoProfundo = (resultadoRazonamiento || razonandoProfundo) && (
+  const bloqueRazonamientoProfundo = (resultadoRazonamiento ||
+    razonandoProfundo ||
+    resultadoStorm ||
+    investigandoStorm ||
+    resultadoEscalera ||
+    ejecutandoEscalera) && (
     <div className="w-full space-y-4">
       {ultimaPreguntaProfunda && (
         <div className="flex justify-end">
@@ -1531,17 +1683,21 @@ export function VistaEstudioChat({
           </p>
         </div>
       )}
-      {razonandoProfundo && (
+      {(razonandoProfundo || investigandoStorm || ejecutandoEscalera) && (
         <div
           data-testid="stream-fases-r26"
           className="space-y-1.5 rounded-xl border px-4 py-3 text-[12px]"
           style={{
             borderColor: pal.lineaFuerte,
-            backgroundColor: pal.esClaro ? "rgba(255,255,255,0.75)" : "rgba(18,18,22,0.8)",
+            backgroundColor: pal.esClaro ? "rgba(255,255,255,0.75)" : "rgba(20,17,15,0.86)",
           }}
         >
           <p className="font-medium" style={{ color: pal.tinta }}>
-            Ejecutando bucle verificable en vivo...
+            {investigandoStorm
+              ? "Ejecutando investigación Co-STORM (4 perspectivas + contradicciones)..."
+              : ejecutandoEscalera
+                ? "Evaluando Escalera Verificada + Arena Best-of-N..."
+                : "Ejecutando bucle verificable en vivo..."}
           </p>
           {eventosStreamProfundo.map((ev, idx) => (
             <div key={`st-${idx}`} className="flex items-center justify-between gap-2 font-mono text-[11px]">
@@ -1567,15 +1723,48 @@ export function VistaEstudioChat({
             resultado={resultadoRazonamiento}
             pal={pal}
             onAbrirCodigoEnLaboratorio={(lang, cod) => abrirLaboratorioEnSplit(lang, cod)}
+            onAbrirArtefactoEnLienzo={abrirArtefactoInteractivoEnLienzo}
+          />
+        </Suspense>
+      )}
+      {resultadoStorm && (
+        <Suspense
+          fallback={
+            <div className="w-full py-4 text-center text-[12.5px]" style={{ color: pal.tintaSuave }}>
+              Cargando investigación Co-STORM...
+            </div>
+          }
+        >
+          <TarjetaInvestigacionStorm
+            resultado={resultadoStorm}
+            pal={pal}
+            onAbrirArtefactoEnLienzo={abrirArtefactoInteractivoEnLienzo}
+          />
+        </Suspense>
+      )}
+      {resultadoEscalera && (
+        <Suspense
+          fallback={
+            <div className="w-full py-4 text-center text-[12.5px]" style={{ color: pal.tintaSuave }}>
+              Cargando Escalera Best-of-N...
+            </div>
+          }
+        >
+          <TarjetaEscaleraBestOfN
+            resultado={resultadoEscalera}
+            pal={pal}
+            onAbrirCodigoEnLaboratorio={(lang, cod) => abrirLaboratorioEnSplit(lang, cod)}
           />
         </Suspense>
       )}
     </div>
   );
 
-  // Portada Silenciosa Obsidiana / Marfil: centrada con my-auto (0 recorte superior) y transición limpia al hilo
+  // Portada Silenciosa sobre Atardecer / Obsidiana / Marfil: centrada con my-auto (0 recorte superior)
   if (!mostrarSplit) {
-    const tieneResultadoEditorial = Boolean(resultadoRazonamiento || superacionActiva);
+    const tieneResultadoEditorial = Boolean(
+      resultadoRazonamiento || resultadoStorm || resultadoEscalera || superacionActiva,
+    );
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 py-8 sm:py-10">
         <div
@@ -1585,11 +1774,12 @@ export function VistaEstudioChat({
         >
           {!tieneResultadoEditorial && (
             <div className="flex w-full flex-col items-center gap-2">
-              {estadoOrbe !== "reposo" && (
-                <OrbePresencia estado={estadoOrbe} mundo={mundo} tamano={28} />
-              )}
               <PortadaVivaChat
                 paleta={pal}
+                mundo={mundo}
+                estadoOrbe={
+                  razonandoProfundo || investigandoStorm || ejecutandoEscalera ? "trabajando" : estadoOrbe
+                }
                 nombreAdn={nombreAdn}
                 modoSuperacion={modoSuperacion}
                 onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
@@ -1668,7 +1858,7 @@ export function VistaEstudioChat({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-6">
           {mensajes.length === 0 ? (
-            !superacionActiva && !resultadoRazonamiento ? (
+            !superacionActiva && !resultadoRazonamiento && !resultadoStorm && !resultadoEscalera ? (
               <div className="py-6">
                 <p className="text-[15px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
                   Hilo limpio sobre <strong style={{ color: pal.tinta }}>{proyectoActivo}</strong>. Escribe abajo o interactúa directamente en el panel lateral redimensionable.
@@ -2020,7 +2210,10 @@ export function VistaEstudioChat({
                   referrerPolicy="no-referrer"
                   srcDoc={envolverHtmlSandboxSeguro(
                     (() => {
-                      let html = artefacto.html ?? HTML_ARTEFACTO_INICIAL;
+                      let html = (artefacto.html ?? HTML_ARTEFACTO_INICIAL).replace(
+                        /<script\b[^>]*>[\s\S]*?<\/script>/gi,
+                        "",
+                      );
                       if (!verAntesLienzo) {
                         if (tituloLienzoEdit.trim()) {
                           const safe = tituloLienzoEdit.trim().replace(/[<>&"]/g, "");
