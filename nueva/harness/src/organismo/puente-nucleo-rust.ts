@@ -24,8 +24,10 @@ import {
   auditarCodigoRespaldoTs,
   auditarContrasteUiRespaldoTs,
   buscarHibridoRespaldoTs,
+  calcularEsfuerzoParetoNubeTs,
   calcularLayoutGrafoRespaldoTs,
   comprimirContextoCodigoRespaldoTs,
+  construirErrorEsfuerzoParetoRust,
   esRutaParcheProhibida,
   evaluarMctsParetoRespaldoTs,
   evaluarTorneoVerificadoRespaldoTs,
@@ -33,15 +35,23 @@ import {
   MAX_ARCHIVOS_GRAFO_CODIGO_RUST,
   MAX_ARCHIVOS_PARCHE_RUST,
   MAX_BYTES_ARCHIVO_GRAFO_RUST,
+  MAX_MODELOS_ESFUERZO_RUST,
   MAX_NODOS_GRAFO_RUST,
   MAX_PARES_TELEMETRIA_UI_RUST,
   MAX_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
+  MAX_PRESUPUESTO_USD_ESFUERZO_RUST,
   MAX_TAREAS_DAG_RUST,
+  MAX_TOKENS_ENTRADA_ESFUERZO_RUST,
   MIN_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
+  MIN_TOKENS_ENTRADA_ESFUERZO_RUST,
+  parsearRespuestaEsfuerzoParetoRust,
   planificarDagParaleloRespaldoTs,
   RE_CONTROL_CONTRASTE,
   RE_HEX_COLOR_ESTRICTO,
   sanearRutaBinarioPrivada,
+  validarDestinoCasaNubeSinGpuLocal,
+  validarEndpointHttpsNubeEsfuerzo,
+  validarEntradaEsfuerzoParetoNube,
   validarRutaRelativaPosixCompresor,
   type ArchivoAnalizadoGrafoRustV3,
   type ArchivoCodigoEntradaRustV3,
@@ -92,73 +102,54 @@ import {
   type SolicitudPlanificarDagRustV3,
   type SolicitudTorneoVerificadoRustV3,
   type TareaDagEntradaRustV3,
+  type EntradaEsfuerzoParetoRust,
+  type ResultadoEsfuerzoParetoRust,
 } from "./rust-respaldos-ts.js";
 
 export {
+  calcularEsfuerzoParetoNubeTs,
   MAX_ARCHIVOS_COMPRESOR_RUST,
   MAX_ARCHIVOS_GRAFO_CODIGO_RUST,
   MAX_ARCHIVOS_PARCHE_RUST,
   MAX_BYTES_ARCHIVO_GRAFO_RUST,
+  MAX_MODELOS_ESFUERZO_RUST,
   MAX_NODOS_GRAFO_RUST,
   MAX_PARES_TELEMETRIA_UI_RUST,
   MAX_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
+  MAX_PRESUPUESTO_USD_ESFUERZO_RUST,
   MAX_TAREAS_DAG_RUST,
+  MAX_TOKENS_ENTRADA_ESFUERZO_RUST,
   MIN_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
+  MIN_TOKENS_ENTRADA_ESFUERZO_RUST,
+  validarEndpointHttpsNubeEsfuerzo,
 };
 
 export type {
-  ArchivoAnalizadoGrafoRustV3,
-  ArchivoCodigoEntradaRustV3,
-  ArchivoComprimidoContextoRustV3,
-  ArchivoParcheEntradaRustV3,
-  ArchivoParcheVerificadoRustV3,
-  AristaGrafoCodigoRustV3,
-  AristaGrafoEntradaRustV3,
-  ComparacionTorneoEntradaRustV3,
-  ConflictoEscrituraDagRustV3,
-  DocumentoBusquedaRustV3,
-  EstadoDaemonNucleoRustV3,
-  EstadoNucleoRustV3,
-  HallazgoAuditoriaRustV3,
-  HotspotCodigoRustV3,
-  ItemBusquedaHibridaRustV3,
-  ItemRankingMctsRustV3,
-  ModoConexionNucleoV3,
-  MotorActivoNucleoV3,
-  NodoDagPlanificadoRustV3,
-  NodoGrafoEntradaRustV3,
-  NodoMctsEntradaRustV3,
-  OpcionesPuenteRustV3,
-  ParContrasteUiEntradaRustV3,
-  ParticipanteTorneoEntradaRustV3,
-  PosicionNodoGrafoRustV3,
-  RankingTorneoRustV3,
-  ResultadoAnalizarGrafoCodigoRustV3,
-  ResultadoAuditoriaCodigoRustV3,
-  ResultadoBusquedaHibridaRustV3,
-  ResultadoComprimirContextoRustV3,
-  ResultadoContrasteUiRustV3,
-  ResultadoLayoutGrafoRustV3,
-  ResultadoMctsParetoRustV3,
-  ResultadoParcheRustV3,
-  ResultadoParContrasteUiRustV3,
-  ResultadoPlanificarDagRustV3,
-  ResultadoSha256RustV3,
-  ResultadoTorneoVerificadoRustV3,
-  SolicitudAnalizarGrafoCodigoRustV3,
-  SolicitudAuditoriaCodigoRustV3,
-  SolicitudBusquedaHibridaRustV3,
-  SolicitudComprimirContextoRustV3,
-  SolicitudContrasteUiRustV3,
-  SolicitudLayoutGrafoRustV3,
-  SolicitudMctsParetoRustV3,
-  SolicitudParcheRustV3,
-  SolicitudPlanificarDagRustV3,
-  SolicitudTorneoVerificadoRustV3,
+  EntradaEsfuerzoParetoRust, EvaluacionModeloParetoRust, ModeloDescartadoParetoRust,
+  NivelEsfuerzoTotal, ParametrosRazonamientoRust, PerfilModeloNubeRust, ResultadoEsfuerzoParetoRust,
+} from "./rust-respaldos-ts.js";
+
+export type {
+  ArchivoAnalizadoGrafoRustV3, ArchivoCodigoEntradaRustV3, ArchivoComprimidoContextoRustV3,
+  ArchivoParcheEntradaRustV3, ArchivoParcheVerificadoRustV3, AristaGrafoCodigoRustV3,
+  AristaGrafoEntradaRustV3, ComparacionTorneoEntradaRustV3, ConflictoEscrituraDagRustV3,
+  DocumentoBusquedaRustV3, EstadoDaemonNucleoRustV3, EstadoNucleoRustV3,
+  HallazgoAuditoriaRustV3, HotspotCodigoRustV3, ItemBusquedaHibridaRustV3,
+  ItemRankingMctsRustV3, ModoConexionNucleoV3, MotorActivoNucleoV3,
+  NodoDagPlanificadoRustV3, NodoGrafoEntradaRustV3, NodoMctsEntradaRustV3,
+  OpcionesPuenteRustV3, ParContrasteUiEntradaRustV3, ParticipanteTorneoEntradaRustV3,
+  PosicionNodoGrafoRustV3, RankingTorneoRustV3, ResultadoAnalizarGrafoCodigoRustV3,
+  ResultadoAuditoriaCodigoRustV3, ResultadoBusquedaHibridaRustV3, ResultadoComprimirContextoRustV3,
+  ResultadoContrasteUiRustV3, ResultadoLayoutGrafoRustV3, ResultadoMctsParetoRustV3,
+  ResultadoParcheRustV3, ResultadoParContrasteUiRustV3, ResultadoPlanificarDagRustV3,
+  ResultadoSha256RustV3, ResultadoTorneoVerificadoRustV3, SolicitudAnalizarGrafoCodigoRustV3,
+  SolicitudAuditoriaCodigoRustV3, SolicitudBusquedaHibridaRustV3, SolicitudComprimirContextoRustV3,
+  SolicitudContrasteUiRustV3, SolicitudLayoutGrafoRustV3, SolicitudMctsParetoRustV3,
+  SolicitudParcheRustV3, SolicitudPlanificarDagRustV3, SolicitudTorneoVerificadoRustV3,
   TareaDagEntradaRustV3,
 };
 
-export const VERSION_PUENTE_RUST_V3 = "3.31.0" as const;
+export const VERSION_PUENTE_RUST_V3 = "3.32.0" as const;
 export const SHA256_VECTOR_NIST_ABC =
   "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as const;
 export const TIMEOUT_MIN_RUST_MS = 100;
@@ -167,7 +158,7 @@ export const TIMEOUT_MAX_RUST_MS = 2_500;
 export const MAX_BUFFER_RUST_BYTES = 2 * 1024 * 1024;
 export const MAX_COLA_DAEMON_RUST = 64;
 
-const CAPACIDADES_NUCLEO: readonly string[] = [
+export const CAPACIDADES_NUCLEO_RUST: readonly string[] = [
   "sha256",
   "buscar_hibrido",
   "mcts_evolucionar",
@@ -179,7 +170,9 @@ const CAPACIDADES_NUCLEO: readonly string[] = [
   "calcular_telemetria_ui",
   "planificar_dag_paralelo",
   "comprimir_contexto_codigo",
+  "calcular_esfuerzo_pareto_nube",
 ];
+const CAPACIDADES_NUCLEO = CAPACIDADES_NUCLEO_RUST;
 
 const DIR_MODULO_ACTUAL = path.dirname(fileURLToPath(import.meta.url));
 const RUTA_BINARIO_DEFECTO = path.resolve(
@@ -2015,6 +2008,12 @@ export async function planificarDagParaleloRust(
         ? Math.max(1, Math.min(3_600_000, Math.round(t.duracionEstimadaMs * 100) / 100))
         : 100;
 
+    const errCasa = validarDestinoCasaNubeSinGpuLocal(t.casa, `tarea '${t.id}'.casa`);
+    if (errCasa) return construirErrorDag(errCasa);
+    const provOpt = "proveedor" in t ? (t as { readonly proveedor?: unknown }).proveedor : undefined;
+    const errProv = validarDestinoCasaNubeSinGpuLocal(provOpt, `tarea '${t.id}'.proveedor`);
+    if (errProv) return construirErrorDag(errProv);
+
     tareasLimpias.push({
       id: t.id,
       nombre: typeof t.nombre === "string" ? t.nombre.slice(0, 120) : t.id,
@@ -2305,4 +2304,61 @@ export async function comprimirContextoCodigoRust(
     modoConexion: "ts-respaldo",
     latenciaRustUs: Math.max(1, ahoraUs() - t0),
   };
+}
+
+/** Capacidad Rust #12 (R32 v3.32.0): «Esfuerzo Total» + Pareto 3D nube fail-closed (`sinGpuLocal: true`). */
+export async function calcularEsfuerzoParetoNubeRust(
+  entrada: EntradaEsfuerzoParetoRust,
+  opts: OpcionesPuenteRustV3 = {},
+): Promise<ResultadoEsfuerzoParetoRust> {
+  const t0 = ahoraUs();
+  const timeoutMs = acotarTimeoutMs(opts.timeoutMs);
+  const usarDaemon = opts.usarDaemon !== false;
+  const { rutaReal, estado } = await resolverRutaRustLista(opts);
+  const motorFallback: "rust-nativo" | "respaldo-ts" =
+    estado.motorActivo === "rust-nativo" ? "rust-nativo" : "respaldo-ts";
+
+  const valid = validarEntradaEsfuerzoParetoNube(entrada);
+  if (!valid.ok) {
+    return construirErrorEsfuerzoParetoRust(
+      sanearSalidaSinSecretos(valid.error),
+      motorFallback,
+      entrada?.nivelEsfuerzo,
+      Math.max(1, ahoraUs() - t0),
+    );
+  }
+
+  if (rutaReal && estado.capacidades.includes("calcular_esfuerzo_pareto_nube")) {
+    const tRust = ahoraUs();
+    const { resp } = await invocarComandoRust(
+      rutaReal,
+      "calcular_esfuerzo_pareto_nube",
+      { ...valid.datos, nivelEsfuerzo: valid.datos.nivel, soloNube: true },
+      timeoutMs,
+      usarDaemon,
+    );
+    // Si Rust rechazó explícitamente (`ok === false`), devolver error SIN degradar a TS
+    if (resp && resp.ok === false) {
+      const durUs =
+        typeof resp.latenciaUs === "number" && Number.isFinite(resp.latenciaUs)
+          ? Math.max(0, Math.round(resp.latenciaUs))
+          : Math.max(1, ahoraUs() - tRust);
+      const msg =
+        typeof resp.error === "string" && resp.error.trim().length > 0
+          ? resp.error.trim().slice(0, 260)
+          : "Cálculo de esfuerzo Pareto rechazado por núcleo Rust.";
+      return construirErrorEsfuerzoParetoRust(
+        sanearSalidaSinSecretos(msg),
+        "rust-nativo",
+        valid.datos.nivel,
+        durUs,
+      );
+    }
+    if (resp && resp.ok === true) {
+      const parseado = parsearRespuestaEsfuerzoParetoRust(resp, Math.max(1, ahoraUs() - tRust));
+      if (parseado) return parseado;
+    }
+  }
+
+  return calcularEsfuerzoParetoNubeTs(entrada);
 }

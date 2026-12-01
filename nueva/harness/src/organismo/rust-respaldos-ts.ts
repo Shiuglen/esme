@@ -1,5 +1,5 @@
-// Ronda 31 (v3.31.0) — Tipos compartidos e implementaciones deterministas de respaldo en TypeScript
-// (100 % paridad con las 11 capacidades de `esme-nucleo-rs`, 0 importaciones locales -> 0 ciclos AST).
+// Ronda 32 (v3.32.0) — Tipos compartidos e implementaciones deterministas de respaldo en TypeScript
+// (100 % paridad con las 12 capacidades de `esme-nucleo-rs`, 0 importaciones locales -> 0 ciclos AST).
 
 import { createHash } from "node:crypto";
 import os from "node:os";
@@ -14,6 +14,10 @@ export const MAX_TAREAS_DAG_RUST = 128;
 export const MAX_ARCHIVOS_COMPRESOR_RUST = 64;
 export const MIN_PRESUPUESTO_TOKENS_COMPRESOR_RUST = 128;
 export const MAX_PRESUPUESTO_TOKENS_COMPRESOR_RUST = 64_000;
+export const MAX_MODELOS_ESFUERZO_RUST = 64;
+export const MIN_TOKENS_ENTRADA_ESFUERZO_RUST = 1;
+export const MAX_TOKENS_ENTRADA_ESFUERZO_RUST = 2_000_000;
+export const MAX_PRESUPUESTO_USD_ESFUERZO_RUST = 500;
 
 export type MotorActivoNucleoV3 = "rust-nativo" | "ts-respaldo";
 export type ModoConexionNucleoV3 = "daemon-persistente" | "one-shot" | "ts-respaldo";
@@ -2468,5 +2472,1075 @@ export function comprimirContextoCodigoRespaldoTs(
     archivosIncluidos,
     simbolosTotalesPreservados,
     sha256,
+  };
+}
+
+// ============================================================================
+// Ronda 32 (v3.32.0) — Capacidad #12: «Esfuerzo Total» + Pareto 3D Nube
+// (100 % paridad matematica, fail-closed y SHA-256 con `src/esfuerzo.rs`)
+// ============================================================================
+
+export type NivelEsfuerzoTotal = "rapido" | "equilibrado" | "profundo" | "sin_limite";
+
+export interface PerfilModeloNubeRust {
+  readonly id: string;
+  readonly nombre: string;
+  readonly proveedor: string;
+  readonly endpointBase: string;
+  readonly costoEntradaPor1M: number;
+  readonly costoSalidaPor1M: number;
+  readonly costoPensamientoPor1M: number;
+  readonly contextoMax: number;
+  readonly salidaMax: number;
+  readonly calidadBase: number;
+  readonly latenciaBaseMs: number;
+  readonly soportaRazonamiento: boolean;
+  readonly soportaHerramientas: boolean;
+  readonly soportaCodigo: boolean;
+  readonly esLocal?: boolean;
+}
+
+export interface EntradaEsfuerzoParetoRust {
+  readonly nivelEsfuerzo: NivelEsfuerzoTotal;
+  readonly tokensEntrada: number;
+  readonly complejidad?: number;
+  readonly presupuestoMaxUsd?: number;
+  readonly requiereHerramientas?: boolean;
+  readonly requiereRazonamiento?: boolean;
+  readonly requiereCodigo?: boolean;
+  readonly soloNube?: boolean;
+  readonly modelos: readonly PerfilModeloNubeRust[];
+}
+
+export interface ParametrosRazonamientoRust {
+  readonly reasoningEffort: "low" | "medium" | "high" | "xhigh";
+  readonly thinkingBudgetTokens: number;
+  readonly maxOutputTokens: number;
+  readonly temperature: number;
+  readonly topP: number;
+  readonly paralelismoOleadas: number;
+  readonly rondasVerificacion: number;
+}
+
+export interface EvaluacionModeloParetoRust {
+  readonly id: string;
+  readonly nombre: string;
+  readonly proveedor: string;
+  readonly calidadEsperada: number;
+  readonly costoEstimadoUsd: number;
+  readonly latenciaEstimadaMs: number;
+  readonly tokensSalidaEstimados: number;
+  readonly tokensPensamientoEstimados: number;
+  readonly puntuacionCompuesta: number;
+  readonly enFronteraPareto: boolean;
+  readonly cumplePresupuesto: boolean;
+  readonly razonSeleccion: string;
+}
+
+export interface ModeloDescartadoParetoRust {
+  readonly id: string;
+  readonly motivo: string;
+}
+
+export interface ResultadoEsfuerzoParetoRust {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly motor: "rust-nativo" | "respaldo-ts";
+  readonly sinGpuLocal: true;
+  readonly nivelEsfuerzo: NivelEsfuerzoTotal;
+  readonly parametrosRazonamiento: ParametrosRazonamientoRust;
+  readonly ganador: EvaluacionModeloParetoRust | null;
+  readonly fallbacks: readonly EvaluacionModeloParetoRust[];
+  readonly fronteraPareto: readonly EvaluacionModeloParetoRust[];
+  readonly evaluaciones: readonly EvaluacionModeloParetoRust[];
+  readonly descartados: readonly ModeloDescartadoParetoRust[];
+  readonly sha256: string;
+  readonly duracionUs: number;
+}
+
+const MAX_COSTO_POR_1M_ESFUERZO = 10_000;
+const MAX_CONTEXTO_ESFUERZO = 20_000_000;
+const MAX_SALIDA_ESFUERZO = 1_000_000;
+const MAX_LATENCIA_BASE_ESFUERZO_MS = 600_000;
+const PARETO_EPS_ESFUERZO = 1e-12;
+
+const PROVEEDORES_LOCALES_PROHIBIDOS_ESFUERZO = new Set<string>([
+  "ollama",
+  "vllm",
+  "llama",
+  "llamacpp",
+  "llama.cpp",
+  "llama-cpp",
+  "llama_cpp",
+  "lmstudio",
+  "lm-studio",
+  "lm_studio",
+  "local",
+  "localai",
+  "local-ai",
+  "local_ai",
+  "local-openai",
+  "local_openai",
+  "localhost",
+  "mlx",
+  "gguf",
+  "exo",
+  "jan",
+  "kobold",
+  "koboldcpp",
+  "textgen",
+  "text-generation-webui",
+]);
+
+const ETIQUETAS_DNS_LOCALES_PROHIBIDAS_ESFUERZO = new Set<string>([
+  "ollama",
+  "llamacpp",
+  "llama-cpp",
+  "lmstudio",
+  "lm-studio",
+  "vllm",
+  "localai",
+  "local-ai",
+  "localhost",
+]);
+
+const RE_BIDI_O_ZWSP_ESFUERZO = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+
+function tieneBidiOZwspEsfuerzo(s: string): boolean {
+  return RE_BIDI_O_ZWSP_ESFUERZO.test(s);
+}
+
+function tieneControlOEspacioEsfuerzo(s: string): boolean {
+  for (let i = 0; i < s.length; i += 1) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
+  return tieneBidiOZwspEsfuerzo(s);
+}
+
+function tieneControlEsfuerzo(s: string): boolean {
+  for (let i = 0; i < s.length; i += 1) {
+    const code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return tieneBidiOZwspEsfuerzo(s);
+}
+
+function esNivelEsfuerzoValido(v: unknown): v is NivelEsfuerzoTotal {
+  return v === "rapido" || v === "equilibrado" || v === "profundo" || v === "sin_limite";
+}
+
+function complejidadDefectoEsfuerzo(nivel: NivelEsfuerzoTotal): number {
+  switch (nivel) {
+    case "rapido":
+      return 0.25;
+    case "equilibrado":
+      return 0.5;
+    case "profundo":
+      return 0.8;
+    case "sin_limite":
+      return 1.0;
+  }
+}
+
+function pesosParetoEsfuerzo(nivel: NivelEsfuerzoTotal): readonly [number, number, number] {
+  switch (nivel) {
+    case "rapido":
+      return [0.25, 0.35, 0.4];
+    case "equilibrado":
+      return [0.45, 0.3, 0.25];
+    case "profundo":
+      return [0.7, 0.15, 0.15];
+    case "sin_limite":
+      return [0.9, 0.05, 0.05];
+  }
+}
+
+function traducirParametrosRazonamientoTs(
+  nivel: NivelEsfuerzoTotal,
+  complejidad: number,
+  requiereRazonamiento: boolean,
+): ParametrosRazonamientoRust {
+  switch (nivel) {
+    case "rapido":
+      return {
+        reasoningEffort: "low",
+        thinkingBudgetTokens: requiereRazonamiento ? 1024 : 0,
+        maxOutputTokens: 1024 + Math.round(complejidad * 512),
+        temperature: 0.2,
+        topP: 0.9,
+        paralelismoOleadas: 1,
+        rondasVerificacion: 1,
+      };
+    case "equilibrado":
+      return {
+        reasoningEffort: "medium",
+        thinkingBudgetTokens: 2048 + Math.round(complejidad * 2048),
+        maxOutputTokens: 3072 + Math.round(complejidad * 1024),
+        temperature: 0.3,
+        topP: 0.92,
+        paralelismoOleadas: 2,
+        rondasVerificacion: 2,
+      };
+    case "profundo":
+      return {
+        reasoningEffort: "high",
+        thinkingBudgetTokens: 8192 + Math.round(complejidad * 8192),
+        maxOutputTokens: 6144 + Math.round(complejidad * 2048),
+        temperature: 0.25,
+        topP: 0.95,
+        paralelismoOleadas: 3,
+        rondasVerificacion: 3,
+      };
+    case "sin_limite":
+      return {
+        reasoningEffort: "xhigh",
+        thinkingBudgetTokens: 24_576 + Math.round(complejidad * 8192),
+        maxOutputTokens: 12_288 + Math.round(complejidad * 4096),
+        temperature: 0.2,
+        topP: 0.95,
+        paralelismoOleadas: 4,
+        rondasVerificacion: 4,
+      };
+  }
+}
+
+function esProveedorLocalProhibidoEsfuerzo(proveedor: string): boolean {
+  const low = proveedor.toLowerCase();
+  if (PROVEEDORES_LOCALES_PROHIBIDOS_ESFUERZO.has(low)) return true;
+  const tokens = low.split(/[^a-z0-9]+/);
+  for (const tk of tokens) {
+    if (tk.length > 0 && PROVEEDORES_LOCALES_PROHIBIDOS_ESFUERZO.has(tk)) return true;
+  }
+  return false;
+}
+
+function esIpv6PrivadaOLocalEsfuerzo(host: string): boolean {
+  const h = host.toLowerCase();
+  return (
+    h === "::1" ||
+    h === "::" ||
+    h === "0:0:0:0:0:0:0:1" ||
+    h.startsWith("::ffff:") ||
+    h.startsWith("fc") ||
+    h.startsWith("fd") ||
+    h.startsWith("fe8") ||
+    h.startsWith("fe9") ||
+    h.startsWith("fea") ||
+    h.startsWith("feb")
+  );
+}
+
+function esIpIpv4ONumericaEsfuerzo(host: string): boolean {
+  if (/^[0-9]+$/.test(host)) return true;
+  if (/^0x[0-9a-f]+$/i.test(host)) return true;
+  const partes = host.split(".");
+  if (
+    partes.length >= 2 &&
+    partes.length <= 4 &&
+    partes.every((p) => p.length > 0 && (/^[0-9]+$/.test(p) || /^0x[0-9a-f]+$/i.test(p)))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function validarEndpointHttpsNubeEsfuerzo(url: string): string | null {
+  if (typeof url !== "string" || url.length === 0 || url.length > 512 || tieneControlOEspacioEsfuerzo(url)) {
+    return "URL vacia, demasiado larga o con espacios/caracteres de control/bidi";
+  }
+  if (url.includes("?") || url.includes("#")) {
+    return "query (?...) o fragmento (#...) prohibidos en endpointBase nube";
+  }
+  if (!url.startsWith("https://")) {
+    return "endpointBase debe usar esquema estricto https://";
+  }
+  const resto = url.slice("https://".length);
+  const idxSlash = resto.indexOf("/");
+  const autoridad = idxSlash >= 0 ? resto.slice(0, idxSlash) : resto;
+  if (autoridad.length === 0) {
+    return "endpointBase sin host valido";
+  }
+  if (autoridad.includes("@")) {
+    return "credenciales embebidas en endpointBase prohibidas";
+  }
+
+  let hostRaw = "";
+  if (autoridad.startsWith("[")) {
+    const close = autoridad.indexOf("]");
+    if (close < 0) return "IPv6 malformado en endpointBase";
+    hostRaw = autoridad.slice(1, close);
+  } else {
+    const colon = autoridad.indexOf(":");
+    if (colon >= 0) {
+      const puertoStr = autoridad.slice(colon + 1);
+      if (puertoStr !== "443") {
+        return "solo se permite puerto 443 en endpointBase nube";
+      }
+      hostRaw = autoridad.slice(0, colon);
+    } else {
+      hostRaw = autoridad;
+    }
+  }
+
+  if (hostRaw.length === 0) {
+    return "host vacio en endpointBase";
+  }
+  if (hostRaw.endsWith(".")) {
+    return "trailing dot en host prohibido en endpointBase nube";
+  }
+
+  const host = hostRaw.toLowerCase();
+
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".home") ||
+    host.endsWith(".home.arpa") ||
+    host.endsWith(".nip.io") ||
+    host.endsWith(".localtest.me") ||
+    host.endsWith(".sslip.io") ||
+    host.endsWith(".lvh.me")
+  ) {
+    return `host local/privado '${host}' bloqueado por sinGpuLocal`;
+  }
+
+  if (host.includes(":")) {
+    if (esIpv6PrivadaOLocalEsfuerzo(host)) {
+      return `direccion IPv6 no publica '${host}' bloqueada`;
+    }
+    return "direcciones IPv6 literales no autorizadas en endpointBase nube";
+  }
+
+  if (esIpIpv4ONumericaEsfuerzo(host)) {
+    return `host IP literal/numerico '${host}' bloqueado en endpointBase nube`;
+  }
+
+  if (
+    !host.includes(".") ||
+    host.startsWith(".") ||
+    host.includes("..") ||
+    !/^[a-z0-9.-]+$/.test(host)
+  ) {
+    return `host DNS invalido '${host}' en endpointBase`;
+  }
+
+  for (const etiqueta of host.split(".")) {
+    if (
+      etiqueta.length === 0 ||
+      etiqueta.startsWith("-") ||
+      etiqueta.endsWith("-") ||
+      ETIQUETAS_DNS_LOCALES_PROHIBIDAS_ESFUERZO.has(etiqueta)
+    ) {
+      return `etiqueta DNS local o invalida '${etiqueta}' bloqueada por sinGpuLocal`;
+    }
+  }
+
+  return null;
+}
+
+export function validarDestinoCasaNubeSinGpuLocal(valor: unknown, campo: string): string | null {
+  if (valor === undefined) return null;
+  if (typeof valor !== "string") {
+    return `\`${campo}\` debe ser una cadena de texto válida.`;
+  }
+  if (tieneControlEsfuerzo(valor)) {
+    return `\`${campo}\` contiene caracteres de control o bidi prohibidos.`;
+  }
+  const limpio = valor.trim();
+  if (limpio.length === 0) return null;
+  if (limpio.length > 160) {
+    return `\`${campo}\` excede la longitud máxima permitida.`;
+  }
+  if (limpio.includes("://")) {
+    const errUrl = validarEndpointHttpsNubeEsfuerzo(limpio);
+    if (errUrl) return `${campo} bloqueado por politica sinGpuLocal: ${errUrl}`;
+    return null;
+  }
+  if (esProveedorLocalProhibidoEsfuerzo(limpio)) {
+    return `Destino local '${limpio}' en \`${campo}\` bloqueado por politica sinGpuLocal.`;
+  }
+  const low = limpio.toLowerCase();
+  const hostCand =
+    low.startsWith("[") && low.includes("]")
+      ? low.slice(1, low.indexOf("]"))
+      : (low.split(":")[0] ?? low).replace(/\.+$/, "");
+  if (
+    esProveedorLocalProhibidoEsfuerzo(hostCand) ||
+    esIpIpv4ONumericaEsfuerzo(hostCand) ||
+    esIpv6PrivadaOLocalEsfuerzo(hostCand) ||
+    hostCand.endsWith(".local") ||
+    hostCand.endsWith(".localhost") ||
+    hostCand.endsWith(".internal") ||
+    hostCand.endsWith(".lan") ||
+    hostCand.endsWith(".home") ||
+    hostCand.endsWith(".home.arpa") ||
+    hostCand.endsWith(".nip.io") ||
+    hostCand.endsWith(".localtest.me") ||
+    hostCand.endsWith(".sslip.io") ||
+    hostCand.endsWith(".lvh.me") ||
+    hostCand.split(".").some((et) => ETIQUETAS_DNS_LOCALES_PROHIBIDAS_ESFUERZO.has(et)) ||
+    (low.includes(":") && !low.startsWith("https://"))
+  ) {
+    return `Destino local/privado '${limpio}' en \`${campo}\` bloqueado por politica sinGpuLocal.`;
+  }
+  return null;
+}
+
+export interface EntradaEsfuerzoNormalizadaTs {
+  readonly nivel: NivelEsfuerzoTotal;
+  readonly tokensEntrada: number;
+  readonly complejidad: number;
+  readonly presupuestoMaxUsd: number | undefined;
+  readonly requiereHerramientas: boolean;
+  readonly requiereRazonamiento: boolean;
+  readonly requiereCodigo: boolean;
+  readonly modelos: readonly PerfilModeloNubeRust[];
+}
+
+export function validarEntradaEsfuerzoParetoNube(
+  entrada: EntradaEsfuerzoParetoRust,
+): { readonly ok: true; readonly datos: EntradaEsfuerzoNormalizadaTs } | { readonly ok: false; readonly error: string } {
+  if (!entrada || typeof entrada !== "object") {
+    return { ok: false, error: "entrada de esfuerzo Pareto requerida" };
+  }
+  if (entrada.soloNube !== undefined && typeof entrada.soloNube !== "boolean") {
+    return { ok: false, error: "soloNube debe ser booleano" };
+  }
+  if (entrada.soloNube === false) {
+    return { ok: false, error: "politica sinGpuLocal: true bloquea solicitudes con soloNube=false" };
+  }
+
+  if (typeof entrada.nivelEsfuerzo !== "string") {
+    return { ok: false, error: "nivelEsfuerzo requerido (rapido, equilibrado, profundo, sin_limite)" };
+  }
+  if (tieneControlOEspacioEsfuerzo(entrada.nivelEsfuerzo)) {
+    return { ok: false, error: "nivelEsfuerzo contiene espacios o caracteres de control prohibidos" };
+  }
+  if (!esNivelEsfuerzoValido(entrada.nivelEsfuerzo)) {
+    return {
+      ok: false,
+      error: "nivelEsfuerzo invalido (valores validos: rapido, equilibrado, profundo, sin_limite)",
+    };
+  }
+  const nivel: NivelEsfuerzoTotal = entrada.nivelEsfuerzo;
+
+  if (
+    typeof entrada.tokensEntrada !== "number" ||
+    !Number.isInteger(entrada.tokensEntrada) ||
+    entrada.tokensEntrada < MIN_TOKENS_ENTRADA_ESFUERZO_RUST ||
+    entrada.tokensEntrada > MAX_TOKENS_ENTRADA_ESFUERZO_RUST
+  ) {
+    return {
+      ok: false,
+      error: `tokensEntrada (${String(entrada.tokensEntrada)}) fuera de rango permitido (${MIN_TOKENS_ENTRADA_ESFUERZO_RUST}..=${MAX_TOKENS_ENTRADA_ESFUERZO_RUST})`,
+    };
+  }
+
+  let complejidad = complejidadDefectoEsfuerzo(nivel);
+  if (entrada.complejidad !== undefined) {
+    if (
+      typeof entrada.complejidad !== "number" ||
+      !Number.isFinite(entrada.complejidad) ||
+      entrada.complejidad < 0 ||
+      entrada.complejidad > 1
+    ) {
+      return { ok: false, error: "complejidad debe ser un numero finito en [0.0, 1.0]" };
+    }
+    complejidad = entrada.complejidad;
+  }
+
+  let presupuestoMaxUsd: number | undefined;
+  if (entrada.presupuestoMaxUsd !== undefined) {
+    if (
+      typeof entrada.presupuestoMaxUsd !== "number" ||
+      !Number.isFinite(entrada.presupuestoMaxUsd) ||
+      entrada.presupuestoMaxUsd <= 0 ||
+      entrada.presupuestoMaxUsd > MAX_PRESUPUESTO_USD_ESFUERZO_RUST
+    ) {
+      return {
+        ok: false,
+        error: `presupuestoMaxUsd debe ser finito en (0, ${MAX_PRESUPUESTO_USD_ESFUERZO_RUST}]`,
+      };
+    }
+    presupuestoMaxUsd = entrada.presupuestoMaxUsd;
+  }
+
+  if (
+    !Array.isArray(entrada.modelos) ||
+    entrada.modelos.length === 0 ||
+    entrada.modelos.length > MAX_MODELOS_ESFUERZO_RUST
+  ) {
+    return {
+      ok: false,
+      error: `modelos debe contener entre 1 y ${MAX_MODELOS_ESFUERZO_RUST} perfiles nube`,
+    };
+  }
+
+  const idsVistos = new Set<string>();
+  const modelosLimpios: PerfilModeloNubeRust[] = [];
+  for (const m of entrada.modelos) {
+    if (!m || typeof m !== "object") {
+      return { ok: false, error: "perfil de modelo invalido en modelos" };
+    }
+    if (
+      typeof m.id !== "string" ||
+      m.id.length === 0 ||
+      Buffer.byteLength(m.id, "utf8") > 128 ||
+      tieneControlOEspacioEsfuerzo(m.id)
+    ) {
+      return {
+        ok: false,
+        error: "id de modelo vacio, >128 bytes o contiene espacios/caracteres de control",
+      };
+    }
+    if (idsVistos.has(m.id)) {
+      return { ok: false, error: `id de modelo duplicado: '${m.id}'` };
+    }
+    idsVistos.add(m.id);
+
+    if (
+      typeof m.nombre !== "string" ||
+      m.nombre.trim().length === 0 ||
+      Buffer.byteLength(m.nombre, "utf8") > 160 ||
+      tieneControlEsfuerzo(m.nombre)
+    ) {
+      return { ok: false, error: `nombre invalido en modelo '${m.id}'` };
+    }
+    if (
+      typeof m.proveedor !== "string" ||
+      m.proveedor.trim().length === 0 ||
+      Buffer.byteLength(m.proveedor, "utf8") > 64 ||
+      tieneControlOEspacioEsfuerzo(m.proveedor)
+    ) {
+      return { ok: false, error: `proveedor invalido en modelo '${m.id}'` };
+    }
+    if (m.esLocal !== undefined && typeof m.esLocal !== "boolean") {
+      return { ok: false, error: `esLocal debe ser booleano en modelo '${m.id}'` };
+    }
+    if (m.esLocal === true) {
+      return {
+        ok: false,
+        error: `modelo '${m.id}' marcado esLocal=true bloqueado por politica sinGpuLocal`,
+      };
+    }
+    if (esProveedorLocalProhibidoEsfuerzo(m.proveedor)) {
+      return {
+        ok: false,
+        error: `proveedor local '${m.proveedor}' en modelo '${m.id}' bloqueado por politica sinGpuLocal`,
+      };
+    }
+    const errEndpoint = validarEndpointHttpsNubeEsfuerzo(m.endpointBase);
+    if (errEndpoint) {
+      return { ok: false, error: `endpointBase en modelo '${m.id}': ${errEndpoint}` };
+    }
+
+    const costoPensamiento =
+      m.costoPensamientoPor1M === undefined ? m.costoSalidaPor1M : m.costoPensamientoPor1M;
+    const costos: readonly [string, number][] = [
+      ["costoEntradaPor1M", m.costoEntradaPor1M],
+      ["costoSalidaPor1M", m.costoSalidaPor1M],
+      ["costoPensamientoPor1M", costoPensamiento],
+    ];
+    for (const [etiqueta, costo] of costos) {
+      if (typeof costo !== "number" || !Number.isFinite(costo) || costo < 0 || costo > MAX_COSTO_POR_1M_ESFUERZO) {
+        return {
+          ok: false,
+          error: `${etiqueta} invalido (negativo, NaN, Inf o fuera de rango) en modelo '${m.id}'`,
+        };
+      }
+    }
+
+    if (
+      typeof m.contextoMax !== "number" ||
+      !Number.isInteger(m.contextoMax) ||
+      m.contextoMax < 1024 ||
+      m.contextoMax > MAX_CONTEXTO_ESFUERZO
+    ) {
+      return { ok: false, error: `contextoMax fuera de rango en modelo '${m.id}'` };
+    }
+    if (
+      typeof m.salidaMax !== "number" ||
+      !Number.isInteger(m.salidaMax) ||
+      m.salidaMax < 64 ||
+      m.salidaMax > MAX_SALIDA_ESFUERZO
+    ) {
+      return { ok: false, error: `salidaMax fuera de rango en modelo '${m.id}'` };
+    }
+    if (
+      typeof m.calidadBase !== "number" ||
+      !Number.isFinite(m.calidadBase) ||
+      m.calidadBase < 0 ||
+      m.calidadBase > 1
+    ) {
+      return { ok: false, error: `calidadBase debe estar en [0.0, 1.0] en modelo '${m.id}'` };
+    }
+    if (
+      typeof m.latenciaBaseMs !== "number" ||
+      !Number.isFinite(m.latenciaBaseMs) ||
+      m.latenciaBaseMs <= 0 ||
+      m.latenciaBaseMs > MAX_LATENCIA_BASE_ESFUERZO_MS
+    ) {
+      return {
+        ok: false,
+        error: `latenciaBaseMs debe ser finito en (0, ${MAX_LATENCIA_BASE_ESFUERZO_MS}] en modelo '${m.id}'`,
+      };
+    }
+
+    modelosLimpios.push({
+      id: m.id,
+      nombre: m.nombre,
+      proveedor: m.proveedor,
+      endpointBase: m.endpointBase,
+      costoEntradaPor1M: m.costoEntradaPor1M,
+      costoSalidaPor1M: m.costoSalidaPor1M,
+      costoPensamientoPor1M: costoPensamiento,
+      contextoMax: m.contextoMax,
+      salidaMax: m.salidaMax,
+      calidadBase: m.calidadBase,
+      latenciaBaseMs: m.latenciaBaseMs,
+      soportaRazonamiento: Boolean(m.soportaRazonamiento),
+      soportaHerramientas: Boolean(m.soportaHerramientas),
+      soportaCodigo: Boolean(m.soportaCodigo),
+      esLocal: false,
+    });
+  }
+
+  return {
+    ok: true,
+    datos: {
+      nivel,
+      tokensEntrada: entrada.tokensEntrada,
+      complejidad,
+      presupuestoMaxUsd,
+      requiereHerramientas: Boolean(entrada.requiereHerramientas),
+      requiereRazonamiento: Boolean(entrada.requiereRazonamiento),
+      requiereCodigo: Boolean(entrada.requiereCodigo),
+      modelos: modelosLimpios,
+    },
+  };
+}
+
+export function construirErrorEsfuerzoParetoRust(
+  error: string,
+  motor: "rust-nativo" | "respaldo-ts",
+  nivelCrudo: unknown,
+  duracionUs: number,
+): ResultadoEsfuerzoParetoRust {
+  const nivel: NivelEsfuerzoTotal = esNivelEsfuerzoValido(nivelCrudo) ? nivelCrudo : "equilibrado";
+  return {
+    ok: false,
+    error,
+    motor,
+    sinGpuLocal: true,
+    nivelEsfuerzo: nivel,
+    parametrosRazonamiento: traducirParametrosRazonamientoTs(nivel, complejidadDefectoEsfuerzo(nivel), false),
+    ganador: null,
+    fallbacks: [],
+    fronteraPareto: [],
+    evaluaciones: [],
+    descartados: [],
+    sha256: "",
+    duracionUs: Math.max(0, Math.round(duracionUs)),
+  };
+}
+
+function redondearDecimalesEsfuerzo(v: number, factor: number): number {
+  return Number.isFinite(v) ? Math.round(v * factor) / factor : 0;
+}
+
+function cmpStrCanonico(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function dominaPareto3dTs(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): boolean {
+  const [calA, cosA, latA] = a;
+  const [calB, cosB, latB] = b;
+  const noPeor =
+    calA + PARETO_EPS_ESFUERZO >= calB &&
+    cosA <= cosB + PARETO_EPS_ESFUERZO &&
+    latA <= latB + PARETO_EPS_ESFUERZO;
+  if (!noPeor) return false;
+  return (
+    calA > calB + PARETO_EPS_ESFUERZO ||
+    cosA + PARETO_EPS_ESFUERZO < cosB ||
+    latA + PARETO_EPS_ESFUERZO < latB
+  );
+}
+
+export function calcularEsfuerzoParetoNubeTs(
+  entrada: EntradaEsfuerzoParetoRust,
+): ResultadoEsfuerzoParetoRust {
+  const t0 = Number(process.hrtime.bigint() / 1_000n);
+  const validacion = validarEntradaEsfuerzoParetoNube(entrada);
+  if (!validacion.ok) {
+    const durUs = Math.max(1, Number(process.hrtime.bigint() / 1_000n) - t0);
+    return construirErrorEsfuerzoParetoRust(validacion.error, "respaldo-ts", entrada?.nivelEsfuerzo, durUs);
+  }
+
+  const {
+    nivel,
+    tokensEntrada,
+    complejidad,
+    presupuestoMaxUsd,
+    requiereHerramientas,
+    requiereRazonamiento,
+    requiereCodigo,
+    modelos,
+  } = validacion.datos;
+
+  const params = traducirParametrosRazonamientoTs(nivel, complejidad, requiereRazonamiento);
+  const descartados: ModeloDescartadoParetoRust[] = [];
+
+  interface CandidatoBruto {
+    readonly modelo: PerfilModeloNubeRust;
+    readonly calidadEsperada: number;
+    readonly costoEstimadoUsd: number;
+    readonly latenciaEstimadaMs: number;
+    readonly tokensSalidaEstimados: number;
+    readonly tokensPensamientoEstimados: number;
+    readonly cumplePresupuesto: boolean;
+  }
+
+  const candidatos: CandidatoBruto[] = [];
+
+  for (const m of modelos) {
+    if (tokensEntrada > m.contextoMax) {
+      descartados.push({
+        id: m.id,
+        motivo: `contextoMax (${m.contextoMax}) insuficiente para tokensEntrada (${tokensEntrada})`,
+      });
+      continue;
+    }
+    if (requiereHerramientas && !m.soportaHerramientas) {
+      descartados.push({ id: m.id, motivo: "no soporta herramientas requeridas" });
+      continue;
+    }
+    if (requiereRazonamiento && !m.soportaRazonamiento) {
+      descartados.push({ id: m.id, motivo: "no soporta razonamiento requerido" });
+      continue;
+    }
+    if (requiereCodigo && !m.soportaCodigo) {
+      descartados.push({ id: m.id, motivo: "no soporta generacion de codigo requerida" });
+      continue;
+    }
+
+    const headroom = Math.max(0, m.contextoMax - tokensEntrada);
+    const salidaObj = Math.max(64, Math.round(params.maxOutputTokens * (0.45 + 0.35 * complejidad)));
+    const tokensSalida = Math.min(salidaObj, m.salidaMax, Math.max(64, headroom));
+
+    let tokensPensamiento = 0;
+    if (m.soportaRazonamiento && params.thinkingBudgetTokens > 0) {
+      const pensObj = Math.max(0, Math.round(params.thinkingBudgetTokens * (0.6 + 0.4 * complejidad)));
+      const headroomPens = Math.max(0, headroom - tokensSalida);
+      tokensPensamiento = Math.min(pensObj, m.salidaMax, headroomPens);
+    }
+
+    const costoRaw =
+      (tokensEntrada * m.costoEntradaPor1M +
+        tokensSalida * m.costoSalidaPor1M +
+        tokensPensamiento * m.costoPensamientoPor1M) /
+      1_000_000;
+    const costoEstimadoUsd = redondearDecimalesEsfuerzo(Math.max(0, costoRaw), 1_000_000);
+
+    const factorModelo = Math.min(2.5, Math.max(0.75, 0.65 + m.latenciaBaseMs / 800));
+    const decodeMs = (tokensSalida * 0.45 + tokensPensamiento * 0.22) * factorModelo;
+    const prefillMs = (tokensEntrada / 1000) * 4 * factorModelo;
+    const latenciaRaw = m.latenciaBaseMs + decodeMs + prefillMs;
+    const latenciaEstimadaMs = redondearDecimalesEsfuerzo(Math.max(1, latenciaRaw), 100);
+
+    let cal = m.calidadBase;
+    if (m.soportaRazonamiento && tokensPensamiento > 0) {
+      const factorPens = Math.sqrt(Math.min(1, Math.max(0, tokensPensamiento / 32_768)));
+      cal += (1 - cal) * 0.45 * factorPens;
+    }
+    if (requiereCodigo && m.soportaCodigo) {
+      cal += (1 - cal) * 0.12;
+    }
+    if (requiereHerramientas && m.soportaHerramientas) {
+      cal += (1 - cal) * 0.08;
+    }
+    if (complejidad > 0.65 && !m.soportaRazonamiento) {
+      cal -= 0.08 * (complejidad - 0.65);
+    }
+    const calidadEsperada = redondearDecimalesEsfuerzo(Math.min(1, Math.max(0, cal)), 10_000);
+
+    const cumplePresupuesto =
+      presupuestoMaxUsd === undefined ? true : costoEstimadoUsd <= presupuestoMaxUsd + 1e-9;
+    if (!cumplePresupuesto) {
+      descartados.push({
+        id: m.id,
+        motivo: `costo estimado ($${costoEstimadoUsd.toFixed(6)}) excede presupuestoMaxUsd`,
+      });
+    }
+
+    candidatos.push({
+      modelo: m,
+      calidadEsperada,
+      costoEstimadoUsd,
+      latenciaEstimadaMs,
+      tokensSalidaEstimados: tokensSalida,
+      tokensPensamientoEstimados: tokensPensamiento,
+      cumplePresupuesto,
+    });
+  }
+
+  const nc = candidatos.length;
+  const dominado = new Array<boolean>(nc).fill(false);
+  for (let i = 0; i < nc; i += 1) {
+    const ci = candidatos[i]!;
+    if (!ci.cumplePresupuesto) {
+      dominado[i] = true;
+      continue;
+    }
+    for (let j = 0; j < nc; j += 1) {
+      if (i === j) continue;
+      const cj = candidatos[j]!;
+      if (!cj.cumplePresupuesto) continue;
+      if (
+        dominaPareto3dTs(
+          [cj.calidadEsperada, cj.costoEstimadoUsd, cj.latenciaEstimadaMs],
+          [ci.calidadEsperada, ci.costoEstimadoUsd, ci.latenciaEstimadaMs],
+        )
+      ) {
+        dominado[i] = true;
+        break;
+      }
+    }
+  }
+
+  let minCal = Number.POSITIVE_INFINITY;
+  let maxCal = Number.NEGATIVE_INFINITY;
+  let minCos = Number.POSITIVE_INFINITY;
+  let maxCos = Number.NEGATIVE_INFINITY;
+  let minLat = Number.POSITIVE_INFINITY;
+  let maxLat = Number.NEGATIVE_INFINITY;
+  for (const c of candidatos) {
+    if (!c.cumplePresupuesto) continue;
+    if (c.calidadEsperada < minCal) minCal = c.calidadEsperada;
+    if (c.calidadEsperada > maxCal) maxCal = c.calidadEsperada;
+    if (c.costoEstimadoUsd < minCos) minCos = c.costoEstimadoUsd;
+    if (c.costoEstimadoUsd > maxCos) maxCos = c.costoEstimadoUsd;
+    if (c.latenciaEstimadaMs < minLat) minLat = c.latenciaEstimadaMs;
+    if (c.latenciaEstimadaMs > maxLat) maxLat = c.latenciaEstimadaMs;
+  }
+  const spanCal = Number.isFinite(maxCal) && Number.isFinite(minCal) ? Math.max(0, maxCal - minCal) : 0;
+  const spanCos = Number.isFinite(maxCos) && Number.isFinite(minCos) ? Math.max(0, maxCos - minCos) : 0;
+  const spanLat = Number.isFinite(maxLat) && Number.isFinite(minLat) ? Math.max(0, maxLat - minLat) : 0;
+  const [wCal, wCos, wLat] = pesosParetoEsfuerzo(nivel);
+
+  const evaluaciones: EvaluacionModeloParetoRust[] = candidatos.map((c, i) => {
+    const enPareto = c.cumplePresupuesto && !dominado[i];
+    const normCal =
+      spanCal > PARETO_EPS_ESFUERZO
+        ? Math.min(1, Math.max(0, (c.calidadEsperada - minCal) / spanCal))
+        : c.calidadEsperada;
+    const calEfectiva = 0.5 * c.calidadEsperada + 0.5 * normCal;
+    const normCos =
+      spanCos > PARETO_EPS_ESFUERZO
+        ? Math.min(1, Math.max(0, 1 - (c.costoEstimadoUsd - minCos) / spanCos))
+        : 1;
+    const normLat =
+      spanLat > PARETO_EPS_ESFUERZO
+        ? Math.min(1, Math.max(0, 1 - (c.latenciaEstimadaMs - minLat) / spanLat))
+        : 1;
+    const bono = enPareto ? 0.05 : 0;
+    const comp = c.cumplePresupuesto
+      ? redondearDecimalesEsfuerzo(
+          Math.min(1, Math.max(0, wCal * calEfectiva + wCos * normCos + wLat * normLat + bono)),
+          10_000,
+        )
+      : 0;
+    const razonSeleccion = !c.cumplePresupuesto
+      ? "fuera de presupuestoMaxUsd"
+      : enPareto
+        ? `frontera Pareto 3D en nivel '${nivel}' (calidad ${c.calidadEsperada.toFixed(2)}, costo $${c.costoEstimadoUsd.toFixed(5)}, latencia ${Math.round(c.latenciaEstimadaMs)}ms)`
+        : `dominado en Pareto 3D en nivel '${nivel}' (puntaje ${comp.toFixed(4)})`;
+
+    return {
+      id: c.modelo.id,
+      nombre: c.modelo.nombre,
+      proveedor: c.modelo.proveedor,
+      calidadEsperada: c.calidadEsperada,
+      costoEstimadoUsd: c.costoEstimadoUsd,
+      latenciaEstimadaMs: c.latenciaEstimadaMs,
+      tokensSalidaEstimados: c.tokensSalidaEstimados,
+      tokensPensamientoEstimados: c.tokensPensamientoEstimados,
+      puntuacionCompuesta: comp,
+      enFronteraPareto: enPareto,
+      cumplePresupuesto: c.cumplePresupuesto,
+      razonSeleccion,
+    };
+  });
+
+  evaluaciones.sort((a, b) => {
+    if (a.cumplePresupuesto !== b.cumplePresupuesto) return a.cumplePresupuesto ? -1 : 1;
+    if (a.enFronteraPareto !== b.enFronteraPareto) return a.enFronteraPareto ? -1 : 1;
+    if (a.puntuacionCompuesta !== b.puntuacionCompuesta) {
+      return b.puntuacionCompuesta - a.puntuacionCompuesta;
+    }
+    if (a.calidadEsperada !== b.calidadEsperada) return b.calidadEsperada - a.calidadEsperada;
+    if (a.costoEstimadoUsd !== b.costoEstimadoUsd) return a.costoEstimadoUsd - b.costoEstimadoUsd;
+    if (a.latenciaEstimadaMs !== b.latenciaEstimadaMs) {
+      return a.latenciaEstimadaMs - b.latenciaEstimadaMs;
+    }
+    return cmpStrCanonico(a.id, b.id);
+  });
+
+  const fronteraPareto = evaluaciones.filter((e) => e.enFronteraPareto);
+  const primero = evaluaciones[0];
+  const ganador = primero && primero.cumplePresupuesto ? primero : null;
+
+  const fallbacks: EvaluacionModeloParetoRust[] = [];
+  if (ganador) {
+    const proveedoresUsados = new Set<string>([ganador.proveedor.toLowerCase()]);
+    for (let i = 1; i < evaluaciones.length && fallbacks.length < 2; i += 1) {
+      const cand = evaluaciones[i]!;
+      if (!cand.cumplePresupuesto) continue;
+      const provLow = cand.proveedor.toLowerCase();
+      if (!proveedoresUsados.has(provLow)) {
+        proveedoresUsados.add(provLow);
+        fallbacks.push(cand);
+      }
+    }
+    if (fallbacks.length < 2) {
+      const idsFb = new Set<string>([ganador.id, ...fallbacks.map((f) => f.id)]);
+      for (let i = 1; i < evaluaciones.length && fallbacks.length < 2; i += 1) {
+        const cand = evaluaciones[i]!;
+        if (!cand.cumplePresupuesto || idsFb.has(cand.id)) continue;
+        idsFb.add(cand.id);
+        fallbacks.push(cand);
+      }
+    }
+  }
+
+  descartados.sort((a, b) => cmpStrCanonico(a.id, b.id) || cmpStrCanonico(a.motivo, b.motivo));
+
+  const lineasFirma: string[] = [
+    "esme-esfuerzo-pareto-v3.32.0",
+    `nivel=${nivel}|effort=${params.reasoningEffort}|think=${params.thinkingBudgetTokens}|out=${params.maxOutputTokens}|waves=${params.paralelismoOleadas}|verif=${params.rondasVerificacion}|ganador=${ganador ? ganador.id : "-"}`,
+  ];
+  for (const e of evaluaciones) {
+    lineasFirma.push(
+      `eval|${e.id}|${e.proveedor}|${e.calidadEsperada.toFixed(4)}|${e.costoEstimadoUsd.toFixed(6)}|${e.latenciaEstimadaMs.toFixed(2)}|${e.puntuacionCompuesta.toFixed(4)}|${e.enFronteraPareto ? 1 : 0}|${e.cumplePresupuesto ? 1 : 0}`,
+    );
+  }
+  for (const fb of fallbacks) {
+    lineasFirma.push(`fb|${fb.id}|${fb.proveedor}`);
+  }
+  for (const d of descartados) {
+    lineasFirma.push(`desc|${d.id}|${d.motivo}`);
+  }
+  const sha256 = createHash("sha256")
+    .update(`${lineasFirma.join("\n")}\n`, "utf8")
+    .digest("hex");
+
+  const duracionUs = Math.max(1, Number(process.hrtime.bigint() / 1_000n) - t0);
+  return {
+    ok: true,
+    motor: "respaldo-ts",
+    sinGpuLocal: true,
+    nivelEsfuerzo: nivel,
+    parametrosRazonamiento: params,
+    ganador,
+    fallbacks,
+    fronteraPareto,
+    evaluaciones,
+    descartados,
+    sha256,
+    duracionUs,
+  };
+}
+
+function parsearEvaluacionParetoRust(raw: unknown): EvaluacionModeloParetoRust | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.id !== "string" || o.id.length === 0) return null;
+  return {
+    id: o.id,
+    nombre: String(o.nombre ?? o.id),
+    proveedor: String(o.proveedor ?? ""),
+    calidadEsperada: Number.isFinite(Number(o.calidadEsperada)) ? Number(o.calidadEsperada) : 0,
+    costoEstimadoUsd: Number.isFinite(Number(o.costoEstimadoUsd)) ? Number(o.costoEstimadoUsd) : 0,
+    latenciaEstimadaMs: Number.isFinite(Number(o.latenciaEstimadaMs))
+      ? Number(o.latenciaEstimadaMs)
+      : 0,
+    tokensSalidaEstimados: Number.isFinite(Number(o.tokensSalidaEstimados))
+      ? Math.max(0, Math.floor(Number(o.tokensSalidaEstimados)))
+      : 0,
+    tokensPensamientoEstimados: Number.isFinite(Number(o.tokensPensamientoEstimados))
+      ? Math.max(0, Math.floor(Number(o.tokensPensamientoEstimados)))
+      : 0,
+    puntuacionCompuesta: Number.isFinite(Number(o.puntuacionCompuesta))
+      ? Number(o.puntuacionCompuesta)
+      : 0,
+    enFronteraPareto: Boolean(o.enFronteraPareto),
+    cumplePresupuesto: Boolean(o.cumplePresupuesto),
+    razonSeleccion: String(o.razonSeleccion ?? ""),
+  };
+}
+
+export function parsearRespuestaEsfuerzoParetoRust(
+  resp: Record<string, unknown>,
+  duracionFallbackUs: number,
+): ResultadoEsfuerzoParetoRust | null {
+  if (
+    resp.ok !== true ||
+    resp.sinGpuLocal !== true ||
+    !esNivelEsfuerzoValido(resp.nivelEsfuerzo) ||
+    typeof resp.sha256 !== "string" ||
+    !resp.parametrosRazonamiento ||
+    typeof resp.parametrosRazonamiento !== "object"
+  ) {
+    return null;
+  }
+  const pr = resp.parametrosRazonamiento as Record<string, unknown>;
+  const effort = pr.reasoningEffort;
+  if (effort !== "low" && effort !== "medium" && effort !== "high" && effort !== "xhigh") {
+    return null;
+  }
+  const mapLista = (v: unknown): EvaluacionModeloParetoRust[] =>
+    Array.isArray(v)
+      ? v.map(parsearEvaluacionParetoRust).filter((x): x is EvaluacionModeloParetoRust => x !== null)
+      : [];
+  const descartados: ModeloDescartadoParetoRust[] = Array.isArray(resp.descartados)
+    ? resp.descartados
+        .filter((d): d is Record<string, unknown> => Boolean(d && typeof d === "object"))
+        .map((d) => ({ id: String(d.id ?? ""), motivo: String(d.motivo ?? "") }))
+        .filter((d) => d.id.length > 0)
+    : [];
+  const durRaw = typeof resp.duracionUs === "number" ? resp.duracionUs : resp.latenciaUs;
+  const duracionUs =
+    typeof durRaw === "number" && Number.isFinite(durRaw)
+      ? Math.max(0, Math.round(durRaw))
+      : Math.max(1, Math.round(duracionFallbackUs));
+
+  return {
+    ok: true,
+    motor: "rust-nativo",
+    sinGpuLocal: true,
+    nivelEsfuerzo: resp.nivelEsfuerzo,
+    parametrosRazonamiento: {
+      reasoningEffort: effort,
+      thinkingBudgetTokens: Math.max(0, Math.floor(Number(pr.thinkingBudgetTokens) || 0)),
+      maxOutputTokens: Math.max(0, Math.floor(Number(pr.maxOutputTokens) || 0)),
+      temperature: Number.isFinite(Number(pr.temperature)) ? Number(pr.temperature) : 0.2,
+      topP: Number.isFinite(Number(pr.topP)) ? Number(pr.topP) : 0.95,
+      paralelismoOleadas: Math.max(1, Math.floor(Number(pr.paralelismoOleadas) || 1)),
+      rondasVerificacion: Math.max(1, Math.floor(Number(pr.rondasVerificacion) || 1)),
+    },
+    ganador: resp.ganador ? parsearEvaluacionParetoRust(resp.ganador) : null,
+    fallbacks: mapLista(resp.fallbacks),
+    fronteraPareto: mapLista(resp.fronteraPareto),
+    evaluaciones: mapLista(resp.evaluaciones),
+    descartados,
+    sha256: resp.sha256,
+    duracionUs,
   };
 }

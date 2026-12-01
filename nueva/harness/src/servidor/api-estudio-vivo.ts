@@ -72,10 +72,19 @@ import {
 import { MotorWebMcpNativo } from "../navegador-ia/webmcp-nativo.js";
 import { crearAlmacenCognitivoAce } from "../organismo/almacen-ace-persistente.js";
 import { crearAlmacenArtefactosVivos } from "../organismo/almacen-artefactos-vivos.js";
+import { crearGestorEsfuerzoYCatalogo } from "../organismo/dial-esfuerzo-y-catalogo.js";
 import type { OrganismoEsme } from "../organismo/organismo-unificado.js";
 import type { RespuestaSuperacionV3 } from "../organismo/motor-superacion-recursiva.js";
 import { crearPlaybookAceVivo } from "../organismo/playbook-ace-vivo.js";
-import { cerrarDaemonNucleoRust } from "../organismo/puente-nucleo-rust.js";
+import {
+  RUTA_AGENT_CARD_LEGACY,
+  RUTA_AGENT_CARD_WELL_KNOWN_V1,
+  generarAgentCardA2aVivo,
+} from "../organismo/puente-a2a-mcp-vivo.js";
+import {
+  calcularEsfuerzoParetoNubeRust,
+  cerrarDaemonNucleoRust,
+} from "../organismo/puente-nucleo-rust.js";
 import { crearGestorTiendaVivaEmpresa } from "../tienda/catalogo-vivo-empresa.js";
 import { manejarRutasOraculoYFrontera } from "./rutas-oraculo-y-frontera.js";
 import { redactarSecretosPortal } from "./portal-universal.js";
@@ -86,7 +95,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.31.0";
+export const VERSION_API_ESTUDIO_V3 = "3.32.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -1646,6 +1655,10 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
   });
   const playbookAce = crearPlaybookAceVivo({ almacen: almacenAce, ahora });
   const almacenArtefactosVivos = crearAlmacenArtefactosVivos({ ahora });
+  const gestorEsfuerzo = crearGestorEsfuerzoYCatalogo({
+    ahora,
+    calcularEsfuerzoPareto: calcularEsfuerzoParetoNubeRust,
+  });
   const gestorNavegador = new GestorMotoresYPestanas({
     motorCapacidades: organismo.capacidades,
     bandeja: organismo.bandeja,
@@ -2091,7 +2104,9 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       return false;
     }
     const pathname = parsedUrl.pathname;
-    if (pathname !== "/api/v3" && !pathname.startsWith("/api/v3/")) {
+    const esRutaWellKnownA2a =
+      pathname === RUTA_AGENT_CARD_WELL_KNOWN_V1 || pathname === RUTA_AGENT_CARD_LEGACY;
+    if (!esRutaWellKnownA2a && pathname !== "/api/v3" && !pathname.startsWith("/api/v3/")) {
       return false;
     }
 
@@ -2186,6 +2201,15 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       }
       return true;
     };
+
+    // 1b. Descubrimiento público local A2A v1.0 (`/.well-known/agent-card.json` y `/.well-known/agent.json`):
+    //     protegido por las defensas fail-closed de bucle local (Host/Origin/Sec-Fetch-Site) y 0 secretos.
+    if (pathname === RUTA_AGENT_CARD_WELL_KNOWN_V1 || pathname === RUTA_AGENT_CARD_LEGACY) {
+      if (!exigirGet()) return true;
+      const card = generarAgentCardA2aVivo({ urlBase: `http://${hostHeader.trim()}` });
+      responderApiJson(res, 200, card, tokenBearer);
+      return true;
+    }
 
     // 2. Autenticación Bearer en tiempo constante:
     //    - Acepta `tokenBearer` principal (rol `admin`) O token personal SHA-256-hashed de un miembro canjeado.
@@ -2344,6 +2368,8 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/inteligencia/grafo-cognitivo",
         "/api/v3/inteligencia/nube/estado",
         "/api/v3/inteligencia/buscar-federado",
+        "/api/v3/inteligencia/modelos-catalogo",
+        "/api/v3/ecosistema/agent-card",
         "/api/v3/rutinas",
         "/api/v3/necesita",
         "/api/v3/avionica",
@@ -2393,6 +2419,9 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/inteligencia/contraste-rust",
         "/api/v3/inteligencia/dag/ejecutar",
         "/api/v3/inteligencia/contexto/comprimir",
+        "/api/v3/inteligencia/esfuerzo",
+        "/api/v3/inteligencia/modelos-byok",
+        "/api/v3/mcp",
         "/api/v3/tienda/publicar",
         "/api/v3/tienda/sincronizar",
       ]);
@@ -2708,6 +2737,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         almacenAce,
         playbookAce,
         almacenArtefactosVivos,
+        gestorEsfuerzo,
         puenteCasas,
         gestorPlantillas,
         gestorTiendaViva,

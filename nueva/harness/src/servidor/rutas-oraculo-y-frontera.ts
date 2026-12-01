@@ -80,11 +80,26 @@ import {
   type ResultadoOrquestadorDagV3,
 } from "../organismo/orquestador-dag-paralelo.js";
 import {
+  crearGestorEsfuerzoYCatalogo,
+  MAX_MODELOS_EVALUACION_PARETO,
+  MAX_PRESUPUESTO_USD_PARETO,
+  MAX_TOKENS_ENTRADA_PARETO,
+  MIN_TOKENS_ENTRADA_PARETO,
+  type GestorEsfuerzoYCatalogoV3,
+  type NivelEsfuerzoTotal,
+  type PerfilModeloNubeRust,
+} from "../organismo/dial-esfuerzo-y-catalogo.js";
+import {
+  despacharJsonRpcMcpVivo,
+  generarAgentCardA2aVivo,
+} from "../organismo/puente-a2a-mcp-vivo.js";
+import {
   MAX_ARCHIVOS_COMPRESOR_RUST,
   MAX_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
   MIN_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
   SHA256_VECTOR_NIST_ABC,
   auditarContrasteUiRust,
+  calcularEsfuerzoParetoNubeRust,
   comprimirContextoCodigoRust,
   verificarNucleoRust,
   type ArchivoCodigoEntradaRustV3,
@@ -127,6 +142,7 @@ export interface DependenciasRutasOraculoYFrontera {
   readonly almacenAce?: AlmacenCognitivoAceV3;
   readonly playbookAce?: GestorPlaybookAceV3;
   readonly almacenArtefactosVivos?: AlmacenArtefactosVivosV3;
+  readonly gestorEsfuerzo?: GestorEsfuerzoYCatalogoV3;
   readonly puenteCasas: PuenteCasasReales;
   readonly gestorPlantillas: GestorPlantillasVivas;
   readonly gestorTiendaViva: GestorTiendaVivaEmpresa;
@@ -167,6 +183,7 @@ export async function manejarRutasOraculoYFrontera(
     almacenAce,
     playbookAce,
     almacenArtefactosVivos,
+    gestorEsfuerzo,
     puenteCasas,
     gestorPlantillas,
     gestorTiendaViva,
@@ -467,6 +484,12 @@ export async function manejarRutasOraculoYFrontera(
   };
 
   const playbookActivo = playbookAce ?? obtenerPlaybookAceGlobal();
+  const gestorEsfuerzoActivo =
+    gestorEsfuerzo ??
+    crearGestorEsfuerzoYCatalogo({
+      ahora,
+      calcularEsfuerzoPareto: calcularEsfuerzoParetoNubeRust,
+    });
 
   const obtenerTokenPeticion = (): string => {
     const auth = typeof req?.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
@@ -570,6 +593,376 @@ export async function manejarRutasOraculoYFrontera(
         modeloRecomendado: p.modeloDefecto,
       })),
     });
+    return true;
+  }
+
+  if (pathname === "/api/v3/ecosistema/agent-card") {
+    if (!exigirGet()) return true;
+    const hostHeader = typeof req?.headers?.host === "string" ? req.headers.host.trim() : "";
+    const urlBase = hostHeader ? `http://${hostHeader}` : "http://127.0.0.1:3840";
+    const card = generarAgentCardA2aVivo({ urlBase });
+    responderJsonAmbosTokens(200, { ok: true, ...card });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/modelos-catalogo") {
+    if (!exigirGet()) return true;
+    const cat = gestorEsfuerzoActivo.obtenerCatalogo();
+    const modelosByok = cat.modelos.filter((m) => m.origen === "byok-sesion");
+    responderJsonAmbosTokens(200, {
+      ...cat,
+      version: versionApi,
+      fuente: cat.fuenteCatalogo,
+      modelosByok,
+    });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/modelos-byok") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, {
+        ok: false,
+        error: "registro de modelos BYOK bloqueado en Ley Directa",
+      });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const claveCruda =
+      typeof body.claveApi === "string"
+        ? body.claveApi
+        : typeof body.apiKey === "string"
+          ? body.apiKey
+          : undefined;
+    const claveSecretaParaRedaccion =
+      typeof claveCruda === "string" && claveCruda.trim().length >= 4 ? claveCruda.trim() : "";
+
+    const redactarClaveExtra = (valor: unknown, prof = 0): unknown => {
+      if (!claveSecretaParaRedaccion || prof > 14) return valor;
+      if (typeof valor === "string") {
+        return valor.includes(claveSecretaParaRedaccion)
+          ? valor.split(claveSecretaParaRedaccion).join("[SECRET_REDACTED]")
+          : valor;
+      }
+      if (Array.isArray(valor)) {
+        return valor.map((v) => redactarClaveExtra(v, prof + 1));
+      }
+      if (valor && typeof valor === "object") {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
+          out[k] = redactarClaveExtra(v, prof + 1);
+        }
+        return out;
+      }
+      return valor;
+    };
+
+    const responderByokSeguro = (status: number, payload: unknown): void => {
+      responderJsonAmbosTokens(status, redactarClaveExtra(payload), tokenPeticion);
+    };
+
+    if (
+      typeof body.id !== "string" ||
+      typeof body.proveedor !== "string" ||
+      typeof body.endpointBase !== "string"
+    ) {
+      responderByokSeguro(400, {
+        ok: false,
+        sinGpuLocal: true,
+        error: "Debes enviar `id`, `proveedor` y `endpointBase` HTTPS nube válidos.",
+      });
+      return true;
+    }
+
+    const leerNumeroOpcional = (
+      val: unknown,
+      defecto: number,
+      nombreCampo: string,
+    ): { readonly ok: true; readonly valor: number } | { readonly ok: false; readonly error: string } => {
+      if (val === undefined) return { ok: true, valor: defecto };
+      if (typeof val !== "number" || !Number.isFinite(val)) {
+        return { ok: false, error: `Campo numérico inválido: \`${nombreCampo}\`.` };
+      }
+      return { ok: true, valor: val };
+    };
+
+    const cEnt = leerNumeroOpcional(body.costoEntradaPor1M, 1.5, "costoEntradaPor1M");
+    const cSal = leerNumeroOpcional(body.costoSalidaPor1M, 6.0, "costoSalidaPor1M");
+    const cPen = leerNumeroOpcional(body.costoPensamientoPor1M, cSal.ok ? cSal.valor : 6.0, "costoPensamientoPor1M");
+    const ctxMax = leerNumeroOpcional(body.contextoMax, 128_000, "contextoMax");
+    const salMax = leerNumeroOpcional(body.salidaMax, 16_384, "salidaMax");
+    const calBase = leerNumeroOpcional(body.calidadBase, 0.85, "calidadBase");
+    const latMs = leerNumeroOpcional(body.latenciaBaseMs, 900, "latenciaBaseMs");
+
+    for (const rNum of [cEnt, cSal, cPen, ctxMax, salMax, calBase, latMs]) {
+      if (!rNum.ok) {
+        responderByokSeguro(400, { ok: false, sinGpuLocal: true, error: rNum.error });
+        return true;
+      }
+    }
+
+    if (
+      !cEnt.ok ||
+      !cSal.ok ||
+      !cPen.ok ||
+      !ctxMax.ok ||
+      !salMax.ok ||
+      !calBase.ok ||
+      !latMs.ok
+    ) {
+      return true;
+    }
+
+    const nombreModelo =
+      typeof body.nombre === "string" && body.nombre.trim().length > 0
+        ? redactarTokensTexto(body.nombre, tokenPeticion)
+        : redactarTokensTexto(body.id, tokenPeticion);
+
+    const reg = gestorEsfuerzoActivo.registrarModeloByok({
+      id: body.id,
+      nombre: nombreModelo,
+      proveedor: body.proveedor,
+      endpointBase: body.endpointBase,
+      costoEntradaPor1M: cEnt.valor,
+      costoSalidaPor1M: cSal.valor,
+      costoPensamientoPor1M: cPen.valor,
+      contextoMax: ctxMax.valor,
+      salidaMax: salMax.valor,
+      calidadBase: calBase.valor,
+      latenciaBaseMs: latMs.valor,
+      soportaRazonamiento: body.soportaRazonamiento !== false,
+      soportaHerramientas: body.soportaHerramientas !== false,
+      soportaCodigo: body.soportaCodigo !== false,
+      esLocal: body.esLocal === true,
+      familia: typeof body.familia === "string" ? body.familia : undefined,
+      claveApi: claveCruda,
+    });
+
+    if (!reg.ok) {
+      responderByokSeguro(400, { ...reg, version: versionApi });
+      return true;
+    }
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `modelo BYOK registrado (${reg.modelo.proveedor}/${reg.modelo.id} · clave=${reg.modelo.tieneClaveConfigurada ? "configurada" : "sin-clave"})`,
+      ok: true,
+      sha256: reg.sha256,
+    });
+
+    const catDespues = gestorEsfuerzoActivo.obtenerCatalogo();
+    responderByokSeguro(200, {
+      ...reg,
+      version: versionApi,
+      catalogo: {
+        ...catDespues,
+        version: versionApi,
+        fuente: catDespues.fuenteCatalogo,
+        modelosByok: catDespues.modelos.filter((m) => m.origen === "byok-sesion"),
+      },
+    });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/esfuerzo") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+
+    if (body.soloNube === false) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        version: versionApi,
+        sinGpuLocal: true,
+        error: "Política sinGpuLocal: soloNube=false rechazado fail-closed.",
+      });
+      return true;
+    }
+
+    const nivelRaw = body.nivelEsfuerzo;
+    if (
+      nivelRaw !== "rapido" &&
+      nivelRaw !== "equilibrado" &&
+      nivelRaw !== "profundo" &&
+      nivelRaw !== "sin_limite"
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        version: versionApi,
+        sinGpuLocal: true,
+        error: "`nivelEsfuerzo` debe ser `rapido`, `equilibrado`, `profundo` o `sin_limite`.",
+      });
+      return true;
+    }
+    const nivelEsfuerzo: NivelEsfuerzoTotal = nivelRaw;
+
+    const tokensEntradaRaw = body.tokensEntrada ?? 4_000;
+    if (
+      typeof tokensEntradaRaw !== "number" ||
+      !Number.isInteger(tokensEntradaRaw) ||
+      tokensEntradaRaw < MIN_TOKENS_ENTRADA_PARETO ||
+      tokensEntradaRaw > MAX_TOKENS_ENTRADA_PARETO
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        version: versionApi,
+        sinGpuLocal: true,
+        error: `\`tokensEntrada\` debe ser un entero en [${MIN_TOKENS_ENTRADA_PARETO}..${MAX_TOKENS_ENTRADA_PARETO}].`,
+      });
+      return true;
+    }
+
+    let complejidad: number | undefined;
+    if (body.complejidad !== undefined) {
+      if (
+        typeof body.complejidad !== "number" ||
+        !Number.isFinite(body.complejidad) ||
+        body.complejidad < 0 ||
+        body.complejidad > 1
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          version: versionApi,
+          sinGpuLocal: true,
+          error: "`complejidad` debe ser un número finito en [0..1].",
+        });
+        return true;
+      }
+      complejidad = body.complejidad;
+    }
+
+    let presupuestoMaxUsd: number | undefined;
+    if (body.presupuestoMaxUsd !== undefined && body.presupuestoMaxUsd !== null) {
+      if (
+        typeof body.presupuestoMaxUsd !== "number" ||
+        !Number.isFinite(body.presupuestoMaxUsd) ||
+        body.presupuestoMaxUsd <= 0 ||
+        body.presupuestoMaxUsd > MAX_PRESUPUESTO_USD_PARETO
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          version: versionApi,
+          sinGpuLocal: true,
+          error: `\`presupuestoMaxUsd\` debe ser > 0 y <= ${MAX_PRESUPUESTO_USD_PARETO}.`,
+        });
+        return true;
+      }
+      presupuestoMaxUsd = body.presupuestoMaxUsd;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+
+    if (body.modelos !== undefined) {
+      if (
+        !Array.isArray(body.modelos) ||
+        body.modelos.length === 0 ||
+        body.modelos.length > MAX_MODELOS_EVALUACION_PARETO
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          version: versionApi,
+          sinGpuLocal: true,
+          error: `\`modelos\` debe contener entre 1 y ${MAX_MODELOS_EVALUACION_PARETO} perfiles nube.`,
+        });
+        return true;
+      }
+      const resCustom = await calcularEsfuerzoParetoNubeRust({
+        nivelEsfuerzo,
+        tokensEntrada: tokensEntradaRaw,
+        complejidad,
+        presupuestoMaxUsd,
+        requiereHerramientas: body.requiereHerramientas === true,
+        requiereRazonamiento: body.requiereRazonamiento === true,
+        requiereCodigo: body.requiereCodigo === true,
+        soloNube: true,
+        modelos: body.modelos as PerfilModeloNubeRust[],
+      });
+      responderJsonAmbosTokens(
+        resCustom.ok ? 200 : 400,
+        { ...resCustom, version: versionApi },
+        tokenPeticion,
+      );
+      return true;
+    }
+
+    if (
+      body.modelosExtra !== undefined &&
+      (!Array.isArray(body.modelosExtra) || body.modelosExtra.length > MAX_MODELOS_EVALUACION_PARETO)
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        version: versionApi,
+        sinGpuLocal: true,
+        error: `\`modelosExtra\` debe ser un arreglo de máx. ${MAX_MODELOS_EVALUACION_PARETO} perfiles.`,
+      });
+      return true;
+    }
+
+    const resultadoEsfuerzo = await gestorEsfuerzoActivo.evaluarEsfuerzo({
+      nivelEsfuerzo,
+      tokensEntrada: tokensEntradaRaw,
+      complejidad,
+      presupuestoMaxUsd,
+      requiereHerramientas: body.requiereHerramientas === true,
+      requiereRazonamiento: body.requiereRazonamiento === true,
+      requiereCodigo: body.requiereCodigo === true,
+      soloNube: true,
+      modelosExtra: Array.isArray(body.modelosExtra)
+        ? (body.modelosExtra as PerfilModeloNubeRust[])
+        : undefined,
+      soloConClaveConfigurada: body.soloConClaveConfigurada === true,
+    });
+
+    responderJsonAmbosTokens(
+      resultadoEsfuerzo.ok ? 200 : 400,
+      { ...resultadoEsfuerzo, version: versionApi },
+      tokenPeticion,
+    );
+    return true;
+  }
+
+  if (pathname === "/api/v3/mcp") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokensOcultosMcp = [tokenBearer, tokenPeticion].filter(
+      (t): t is string => Boolean(t && t.length > 0),
+    );
+
+    // En Ley Directa se permite MCP de solo lectura (initialize, ping, tools/list, resources/* y herramientas puras)
+    // pero se bloquea cualquier invocación que pudiera escribir o auditar/mutar memoria.
+    if (estaDirectLawActiva() && body.method === "tools/call") {
+      const pCall =
+        body.params && typeof body.params === "object" && !Array.isArray(body.params)
+          ? (body.params as Record<string, unknown>)
+          : {};
+      const nombreTool = typeof pCall.name === "string" ? pCall.name : "";
+      if (nombreTool === "esme_automejorar_grafo") {
+        responderJsonAmbosTokens(
+          403,
+          {
+            ok: false,
+            error: "herramienta MCP restringida bloqueada en Ley Directa",
+          },
+          tokenPeticion,
+        );
+        return true;
+      }
+    }
+
+    const hostHeader = typeof req?.headers?.host === "string" ? req.headers.host.trim() : "";
+    const urlBase = hostHeader ? `http://${hostHeader}` : "http://127.0.0.1:3840";
+
+    const respRpc = await despacharJsonRpcMcpVivo(body, {
+      urlBase,
+      almacenAce,
+      playbookAce: playbookActivo,
+      gestorEsfuerzo: gestorEsfuerzoActivo,
+      tokensOcultos: tokensOcultosMcp,
+    });
+
+    responderJsonAmbosTokens(200, respRpc, tokenPeticion);
     return true;
   }
 

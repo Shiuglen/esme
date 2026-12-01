@@ -280,9 +280,9 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
     const res = await ejecutarAutoevolucionReal({ playbookAce: pb });
 
     expect(res.ok).toBe(true);
-    expect(res.version).toBe("3.31.0");
-    expect(res.tareasTotales).toBe(16);
-    expect(res.tareasAprobadas).toBe(16);
+    expect(res.version).toBe("3.32.0");
+    expect(res.tareasTotales).toBe(18);
+    expect(res.tareasAprobadas).toBe(18);
     expect(res.tasaExitoPct).toBe(100);
     expect(res.autorreparacionesExitosas).toBeGreaterThanOrEqual(1);
     expect(res.deltasAceCurados).toBeGreaterThanOrEqual(1);
@@ -305,12 +305,14 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
       "contraste-apca-y-streaming-nube-0-gpu",
       "dag-paralelo-y-compresor-ast-rust",
       "busqueda-federada-y-cero-ciclos-r31",
+      "esfuerzo-pareto-nube-y-byok",
+      "protocolos-a2a-v1-y-mcp-2025",
     ]);
     expect(res.tareas.every((t) => t.aprobada)).toBe(true);
   });
 
   it("Endpoints HTTP v3.26.0: SSE /stream, /autoevolucionar (6/6), /playbook, /motores, RBAC y 403 en Direct Law", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.31.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.32.0");
 
     // 1. GET /api/v3/inteligencia/playbook y /motores (401 sin ficha, 200 con ficha)
     expect((await llamarJson(puerto, "GET", "/api/v3/inteligencia/playbook")).status).toBe(401);
@@ -377,9 +379,9 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
     });
     expect(rAuto.status).toBe(200);
     expect(rAuto.json.ok).toBe(true);
-    expect(rAuto.json.version).toBe("3.31.0");
-    expect(rAuto.json.tareasAprobadas).toBe(16);
-    expect(rAuto.json.tareasTotales).toBe(16);
+    expect(rAuto.json.version).toBe("3.32.0");
+    expect(rAuto.json.tareasAprobadas).toBe(18);
+    expect(rAuto.json.tareasTotales).toBe(18);
     expect(rAuto.json.tasaExitoPct).toBe(100);
     expect(Number(rAuto.json.autorreparacionesExitosas)).toBeGreaterThanOrEqual(1);
 

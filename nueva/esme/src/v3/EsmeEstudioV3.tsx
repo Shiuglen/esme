@@ -1811,7 +1811,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
             </span>
             <span className="font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
-              Rust · v3.31
+              Rust · v
+              {estadoOrganismo.version && /^\d+\.\d+/.test(estadoOrganismo.version)
+                ? estadoOrganismo.version.split(".").slice(0, 2).join(".")
+                : "3.32"}
             </span>
           </div>
         </div>
@@ -2583,7 +2586,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               irASuperficie("enjambre");
               return;
             }
-            if (tipo === "auditar" || tipo === "bench" || tipo === "apca") {
+            if (
+              tipo === "auditar" ||
+              tipo === "bench" ||
+              tipo === "apca" ||
+              tipo === "esfuerzo" ||
+              tipo === "modelos" ||
+              tipo === "a2a" ||
+              tipo === "mcp"
+            ) {
               irASuperficie("mesa");
               return;
             }

@@ -144,7 +144,7 @@ describe("Ronda 31 (v3.31.0) — Buscador Federado Rust + Cirugía Hotspot ACE (
     });
     expect(resSoloAcciones.resultados.length).toBeGreaterThanOrEqual(3);
     expect(resSoloAcciones.resultados.every((r) => r.categoria === "accion-rapida")).toBe(true);
-    expect(ACCIONES_RAPIDAS_ESME_V3.length).toBe(7);
+    expect(ACCIONES_RAPIDAS_ESME_V3.length).toBeGreaterThanOrEqual(7);
 
     // Verificar coherencia con motor Rust nativo real cuando está compilado
     const estadoRust = await verificarNucleoRust();
@@ -199,8 +199,8 @@ describe("Ronda 31 (v3.31.0) — Buscador Federado Rust + Cirugía Hotspot ACE (
       incluirAccionesRapidas: true,
     });
 
-    // Solo debe indexar el único archivo relativo válido (+ las 7 acciones rápidas = 8 candidatos)
-    expect(res.totalCandidatos).toBe(8);
+    // Solo debe indexar el único archivo relativo válido (+ las acciones rápidas registradas)
+    expect(res.totalCandidatos).toBe(1 + ACCIONES_RAPIDAS_ESME_V3.length);
 
     const serializado = JSON.stringify(res);
     expect(serializado).not.toContain(claveSk);

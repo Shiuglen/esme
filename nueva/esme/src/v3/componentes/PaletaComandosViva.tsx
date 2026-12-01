@@ -66,7 +66,17 @@ export interface PropsPaletaComandosViva {
   readonly onVistaPreviaAdn?: (adn: AdnVisualPersonalizado) => void;
   readonly onBuscarFederado?: (consulta: string) => Promise<RespuestaBusquedaFederadaUi>;
   readonly onEjecutarComandoVivo?: (comando: {
-    readonly tipo: "swe" | "mcts" | "dag" | "auditar" | "bench" | "apca";
+    readonly tipo:
+      | "swe"
+      | "mcts"
+      | "dag"
+      | "auditar"
+      | "bench"
+      | "apca"
+      | "esfuerzo"
+      | "modelos"
+      | "a2a"
+      | "mcp";
     readonly argumento: string;
   }) => void;
 }
@@ -80,7 +90,17 @@ function etiquetaCategoria(cat: ResultadoBusquedaFederadaItemUi["categoria"]): s
 }
 
 function parsearPrefijoVivo(texto: string): {
-  readonly tipo: "swe" | "mcts" | "dag" | "auditar" | "bench" | "apca";
+  readonly tipo:
+    | "swe"
+    | "mcts"
+    | "dag"
+    | "auditar"
+    | "bench"
+    | "apca"
+    | "esfuerzo"
+    | "modelos"
+    | "a2a"
+    | "mcp";
   readonly etiqueta: string;
   readonly argumento: string;
 } | null {
@@ -96,10 +116,22 @@ function parsearPrefijoVivo(texto: string): {
   if (cmd === "auditar" || cmd === "auto") {
     return { tipo: "auditar", etiqueta: "Auto-auditar arquitectura Rust (0 ciclos)", argumento };
   }
-  if (cmd === "bench" || cmd === "16") {
-    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 16/16", argumento };
+  if (cmd === "bench" || cmd === "16" || cmd === "18") {
+    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 18/18", argumento };
   }
   if (cmd === "apca") return { tipo: "apca", etiqueta: "Auditar contraste perceptual APCA Rust", argumento };
+  if (cmd === "esfuerzo") {
+    return { tipo: "esfuerzo", etiqueta: "Abrir Dial «Esfuerzo Total» Pareto Rust #12", argumento };
+  }
+  if (cmd === "modelos" || cmd === "byok") {
+    return { tipo: "modelos", etiqueta: "Abrir Catálogo models.dev y Registro BYOK Nube", argumento };
+  }
+  if (cmd === "a2a") {
+    return { tipo: "a2a", etiqueta: "Inspeccionar Agent Card A2A v1.0", argumento };
+  }
+  if (cmd === "mcp") {
+    return { tipo: "mcp", etiqueta: "Abrir Consola MCP 2025-06-18 (JSON-RPC 2.0)", argumento };
+  }
   return null;
 }
 
@@ -280,9 +312,15 @@ export function PaletaComandosViva({
                           } else if (
                             acc === "auditar" ||
                             acc === "bench" ||
+                            acc === "esfuerzo" ||
+                            acc === "modelos" ||
+                            acc === "a2a" ||
+                            acc === "mcp" ||
                             acc === "ejecutar-auditoria" ||
                             acc === "ejecutar-apca" ||
-                            acc === "ejecutar-nube"
+                            acc === "ejecutar-nube" ||
+                            acc === "ejecutar-esfuerzo" ||
+                            acc === "ejecutar-mcp"
                           ) {
                             onIrASuperficie("mesa");
                           } else if (acc === "ejecutar-compresor") {
@@ -341,9 +379,15 @@ export function PaletaComandosViva({
                       atajo: "> mcts",
                     },
                     {
+                      id: "cmdk-vivo-esfuerzo",
+                      tipo: "esfuerzo" as const,
+                      label: "Dial «Esfuerzo Total» Pareto Rust #12, models.dev/BYOK y A2A/MCP",
+                      atajo: "> esfuerzo",
+                    },
+                    {
                       id: "cmdk-vivo-auditar",
                       tipo: "auditar" as const,
-                      label: "Auto-auditar código Rust (0 ciclos AST) y Benchmark 16/16",
+                      label: "Auto-auditar código Rust (0 ciclos AST) y Benchmark 18/18",
                       atajo: "⌥M",
                     },
                   ].map((accion) => (
@@ -536,7 +580,7 @@ export function PaletaComandosViva({
               <span className="truncate">
                 {recientes.length > 0
                   ? `Reciente: ${recientes[0]}`
-                  : "Prefijos: > swe · > mcts · > dag · > auditar · > bench"}
+                  : "Prefijos: > swe · > mcts · > dag · > esfuerzo · > mcp · > auditar · > bench"}
               </span>
               <span className="inline-flex items-center gap-2 font-mono">
                 <span>↑↓ navegar</span>
