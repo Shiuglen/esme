@@ -198,7 +198,7 @@ export function PanelAutoevolucionACE({
             </span>
           </div>
           <p className="max-w-[70ch] text-[12.5px] leading-relaxed" style={{ color: pal.tintaSuave }}>
-            Esme se examina sola en 14 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team, honestidad, SQLite ACE, Escalera + Co-STORM, Núcleo Rust, MCTS, SWE multiarchivo, Automejora + Torneo Elo, 0 ciclos AST y APCA perceptual + Nube 0-GPU).
+            Esme se examina sola en 16 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team, honestidad, SQLite ACE, Escalera + Co-STORM, Núcleo Rust, MCTS, SWE multiarchivo, Automejora + Torneo Elo, 0 ciclos AST, APCA + Nube 0-GPU, DAG Paralelo + Compresor AST y Búsqueda Federada).
           </p>
         </div>
 

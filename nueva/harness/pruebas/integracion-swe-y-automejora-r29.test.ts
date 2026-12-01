@@ -104,18 +104,18 @@ describe("Ronda 29 (v3.29.0) — Integración HTTP E2E: Daemon Rust, SWE Autóno
   });
 
   it("expone v3.29.0 en /estado y /rust/estado con modoConexion daemon-persistente y 8 capacidades", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.30.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.31.0");
 
     const rEstado = await llamarJson(puerto, "GET", "/api/v3/estado", { ficha: FICHA_PRUEBA_R29 });
     expect(rEstado.status).toBe(200);
-    expect(rEstado.json.version).toBe("3.30.0");
+    expect(rEstado.json.version).toBe("3.31.0");
 
     const rRust = await llamarJson(puerto, "GET", "/api/v3/inteligencia/rust/estado", {
       ficha: FICHA_PRUEBA_R29,
     });
     expect(rRust.status).toBe(200);
     expect(rRust.json.ok).toBe(true);
-    expect(rRust.json.version).toBe("3.30.0");
+    expect(rRust.json.version).toBe("3.31.0");
     expect(rRust.json.sha256Prueba).toBe(SHA256_VECTOR_NIST_ABC);
     expect(rRust.json.sha256Valido).toBe(true);
     expect(["daemon-persistente", "one-shot", "ts-respaldo"]).toContain(rRust.json.modoConexion);
@@ -153,7 +153,7 @@ describe("Ronda 29 (v3.29.0) — Integración HTTP E2E: Daemon Rust, SWE Autóno
     });
     expect(rSwe.status).toBe(200);
     expect(rSwe.json.ok).toBe(true);
-    expect(rSwe.json.version).toBe("3.30.0");
+    expect(rSwe.json.version).toBe("3.31.0");
     expect(rSwe.json.sinGpuLocal).toBe(true);
     expect(rSwe.json.copiaEfimeraAislada).toBe(true);
     expect(rSwe.texto).not.toContain(FICHA_PRUEBA_R29);
@@ -236,7 +236,7 @@ describe("Ronda 29 (v3.29.0) — Integración HTTP E2E: Daemon Rust, SWE Autóno
     });
     expect(rAutoMej.status).toBe(200);
     expect(rAutoMej.json.ok).toBe(true);
-    expect(rAutoMej.json.version).toBe("3.30.0");
+    expect(rAutoMej.json.version).toBe("3.31.0");
     expect(rAutoMej.json.soloLecturaRepo).toBe(true);
     expect(Number(rAutoMej.json.archivosAuditados)).toBeGreaterThanOrEqual(10);
     expect(String(rAutoMej.json.selloSha256)).toMatch(/^[a-f0-9]{64}$/);
@@ -266,7 +266,7 @@ describe("Ronda 29 (v3.29.0) — Integración HTTP E2E: Daemon Rust, SWE Autóno
     });
     expect(rTorneo.status).toBe(200);
     expect(rTorneo.json.ok).toBe(true);
-    expect(rTorneo.json.version).toBe("3.30.0");
+    expect(rTorneo.json.version).toBe("3.31.0");
     expect(rTorneo.json.sinGpuLocal).toBe(true);
     expect(String(rTorneo.json.ganadorId).length).toBeGreaterThan(0);
     expect(["rust-nativo", "ts-respaldo"]).toContain(rTorneo.json.motorElo);
@@ -289,9 +289,9 @@ describe("Ronda 29 (v3.29.0) — Integración HTTP E2E: Daemon Rust, SWE Autóno
     });
     expect(rBench.status).toBe(200);
     expect(rBench.json.ok).toBe(true);
-    expect(rBench.json.version).toBe("3.30.0");
-    expect(rBench.json.tareasAprobadas).toBe(14);
-    expect(rBench.json.tareasTotales).toBe(14);
+    expect(rBench.json.version).toBe("3.31.0");
+    expect(rBench.json.tareasAprobadas).toBe(16);
+    expect(rBench.json.tareasTotales).toBe(16);
     expect(rBench.json.tasaExitoPct).toBe(100);
     const tareas = rBench.json.tareas as { id: string; aprobada: boolean }[];
     expect(tareas.map((t) => t.id)).toContain("swe-autonomo-multiarchivo");

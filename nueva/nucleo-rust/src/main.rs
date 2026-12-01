@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
 
-//! Motor nativo `esme-nucleo-rs` (v3.30.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
+//! Motor nativo `esme-nucleo-rs` (v3.31.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
 //! Soporta modo 1-solicitud (stdin -> stdout) y modo `--servidor` NDJSON persistente linea por linea.
 //! Limites anti-DoS: linea maxima 2 MiB, profundidad JSON <= 32, nunca hace panic ante entrada malformada.
 
 mod busqueda;
 mod codigo_grafo;
+mod compresor_contexto;
+mod dag;
 mod grafo;
 mod json;
 mod mcts;
@@ -22,6 +24,13 @@ use busqueda::{buscar_hibrido, DocumentoBusqueda, MAX_DOCUMENTOS};
 use codigo_grafo::{
     analizar_grafo_codigo, ArchivoCodigoEntrada, MAX_ARCHIVOS_GRAFO_CODIGO,
     MAX_BYTES_ARCHIVO_CODIGO,
+};
+use compresor_contexto::{
+    comprimir_contexto_codigo, ArchivoCompresorEntrada, MAX_ARCHIVOS_COMPRESOR,
+    MAX_BYTES_ARCHIVO_COMPRESOR,
+};
+use dag::{
+    planificar_dag_paralelo, TareaDagEntrada, MAX_ARCHIVOS_ESCRITURA_TAREA, MAX_TAREAS_DAG,
 };
 use grafo::{
     calcular_layout_fruchterman_reingold, AristaGrafo, NodoGrafo, MAX_ARISTAS_GRAFO,
@@ -42,7 +51,7 @@ use torneo::{
 };
 
 const MOTOR_NOMBRE: &str = "esme-nucleo-rs";
-const MOTOR_VERSION: &str = "3.30.0";
+const MOTOR_VERSION: &str = "3.31.0";
 
 fn main() {
     let modo_servidor = std::env::args().any(|arg| arg == "--servidor");
@@ -199,6 +208,8 @@ pub fn procesar_solicitud_json(entrada: &str) -> String {
         "aplicar_y_verificar_parche" => cmd_aplicar_y_verificar_parche(payload, inicio),
         "torneo_verificado" => cmd_torneo_verificado(payload, inicio),
         "calcular_telemetria_ui" => cmd_calcular_telemetria_ui(payload, inicio),
+        "planificar_dag_paralelo" => cmd_planificar_dag_paralelo(payload, inicio),
+        "comprimir_contexto_codigo" => cmd_comprimir_contexto_codigo(payload, inicio),
         otro => respuesta_error(&format!("comando desconocido: {otro}")),
     }
 }
@@ -227,6 +238,8 @@ fn cmd_ping(inicio: Instant) -> String {
         JsonValue::String("aplicar_y_verificar_parche".into()),
         JsonValue::String("torneo_verificado".into()),
         JsonValue::String("calcular_telemetria_ui".into()),
+        JsonValue::String("planificar_dag_paralelo".into()),
+        JsonValue::String("comprimir_contexto_codigo".into()),
     ]);
     JsonValue::Object(vec![
         ("ok".into(), JsonValue::Bool(true)),
@@ -977,6 +990,290 @@ fn cmd_calcular_telemetria_ui(payload: &JsonValue, inicio: Instant) -> String {
     .to_json_string()
 }
 
+fn serializar_conflictos_dag(conflictos: &[dag::ConflictoEscrituraDag]) -> JsonValue {
+    JsonValue::Array(
+        conflictos
+            .iter()
+            .map(|c| {
+                JsonValue::Object(vec![
+                    ("oleada".into(), JsonValue::Uint(c.oleada as u64)),
+                    ("tareaA".into(), JsonValue::String(c.tarea_a.clone())),
+                    ("tareaB".into(), JsonValue::String(c.tarea_b.clone())),
+                    (
+                        "rutaConflicto".into(),
+                        JsonValue::String(c.ruta_conflicto.clone()),
+                    ),
+                ])
+            })
+            .collect(),
+    )
+}
+
+fn cmd_planificar_dag_paralelo(payload: &JsonValue, inicio: Instant) -> String {
+    let tareas_json = match payload.get("tareas").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.tareas requerido (array)"),
+    };
+    if tareas_json.len() > MAX_TAREAS_DAG {
+        return respuesta_error(&format!(
+            "payload.tareas excede el maximo permitido de {MAX_TAREAS_DAG}"
+        ));
+    }
+
+    let permitir_auto = payload
+        .get("permitirAutoSerializarConflictos")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+
+    let mut tareas = Vec::with_capacity(tareas_json.len());
+    for item in tareas_json {
+        let id = match item.get("id").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada tarea requiere campo 'id' (string)"),
+        };
+        let nombre = item
+            .get("nombre")
+            .and_then(JsonValue::as_str)
+            .unwrap_or(&id)
+            .to_string();
+
+        let deps_json = item
+            .get("dependencias")
+            .and_then(JsonValue::as_array)
+            .unwrap_or(&[]);
+        if deps_json.len() > MAX_TAREAS_DAG {
+            return respuesta_error("dependencias excede el limite maximo permitido");
+        }
+        let mut dependencias = Vec::with_capacity(deps_json.len());
+        for d in deps_json {
+            match d.as_str() {
+                Some(s) => dependencias.push(s.to_string()),
+                None => return respuesta_error("cada dependencia debe ser string"),
+            }
+        }
+
+        let arch_json = item
+            .get("archivosEscritura")
+            .and_then(JsonValue::as_array)
+            .unwrap_or(&[]);
+        if arch_json.len() > MAX_ARCHIVOS_ESCRITURA_TAREA {
+            return respuesta_error("archivosEscritura excede el limite maximo permitido");
+        }
+        let mut archivos_escritura = Vec::with_capacity(arch_json.len());
+        for a in arch_json {
+            match a.as_str() {
+                Some(s) => archivos_escritura.push(s.to_string()),
+                None => return respuesta_error("cada ruta en archivosEscritura debe ser string"),
+            }
+        }
+
+        let duracion_estimada_ms = match item.get("duracionEstimadaMs") {
+            Some(v) => match v.as_f64() {
+                Some(d) => d,
+                None => return respuesta_error("duracionEstimadaMs debe ser numero finito"),
+            },
+            None => 100.0,
+        };
+        let casa = item
+            .get("casa")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("determinista")
+            .to_string();
+
+        tareas.push(TareaDagEntrada {
+            id,
+            nombre,
+            dependencias,
+            archivos_escritura,
+            duracion_estimada_ms,
+            _casa: casa,
+        });
+    }
+
+    let res = match planificar_dag_paralelo(&tareas, permitir_auto) {
+        Ok(r) => r,
+        Err(err) => {
+            return JsonValue::Object(vec![
+                ("ok".into(), JsonValue::Bool(false)),
+                ("error".into(), JsonValue::String(err.mensaje)),
+                (
+                    "conflictosEscritura".into(),
+                    serializar_conflictos_dag(&err.conflictos_escritura),
+                ),
+                (
+                    "nodosEnCiclo".into(),
+                    JsonValue::Array(
+                        err.nodos_en_ciclo
+                            .into_iter()
+                            .map(JsonValue::String)
+                            .collect(),
+                    ),
+                ),
+                ("latenciaUs".into(), JsonValue::Uint(latencia_us(inicio))),
+            ])
+            .to_json_string();
+        }
+    };
+
+    let oleadas_out: Vec<JsonValue> = res
+        .oleadas
+        .into_iter()
+        .map(|ola| JsonValue::Array(ola.into_iter().map(JsonValue::String).collect()))
+        .collect();
+    let orden_out: Vec<JsonValue> = res
+        .orden_topologico
+        .into_iter()
+        .map(JsonValue::String)
+        .collect();
+    let nodos_out: Vec<JsonValue> = res
+        .nodos
+        .into_iter()
+        .map(|n| {
+            JsonValue::Object(vec![
+                ("id".into(), JsonValue::String(n.id)),
+                ("oleada".into(), JsonValue::Uint(n.oleada as u64)),
+                (
+                    "inicioTempranoMs".into(),
+                    JsonValue::Float(n.inicio_temprano_ms),
+                ),
+                ("finTempranoMs".into(), JsonValue::Float(n.fin_temprano_ms)),
+                ("holguraMs".into(), JsonValue::Float(n.holgura_ms)),
+                ("enRutaCritica".into(), JsonValue::Bool(n.en_ruta_critica)),
+            ])
+        })
+        .collect();
+    let ruta_critica_out: Vec<JsonValue> = res
+        .ruta_critica
+        .into_iter()
+        .map(JsonValue::String)
+        .collect();
+
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("oleadas".into(), JsonValue::Array(oleadas_out)),
+        ("ordenTopologico".into(), JsonValue::Array(orden_out)),
+        ("nodos".into(), JsonValue::Array(nodos_out)),
+        ("rutaCritica".into(), JsonValue::Array(ruta_critica_out)),
+        (
+            "duracionCriticaMs".into(),
+            JsonValue::Float(res.duracion_critica_ms),
+        ),
+        (
+            "duracionSecuencialMs".into(),
+            JsonValue::Float(res.duracion_secuencial_ms),
+        ),
+        (
+            "factorAceleracion".into(),
+            JsonValue::Float(res.factor_aceleracion),
+        ),
+        (
+            "conflictosEscritura".into(),
+            serializar_conflictos_dag(&res.conflictos_escritura),
+        ),
+        (
+            "conflictosResueltos".into(),
+            serializar_conflictos_dag(&res.conflictos_resueltos),
+        ),
+        ("sha256".into(), JsonValue::String(res.sha256)),
+        ("latenciaUs".into(), JsonValue::Uint(latencia_us(inicio))),
+    ])
+    .to_json_string()
+}
+
+fn cmd_comprimir_contexto_codigo(payload: &JsonValue, inicio: Instant) -> String {
+    let consulta = payload
+        .get("consulta")
+        .and_then(JsonValue::as_str)
+        .unwrap_or_default();
+    let presupuesto_tokens = match payload.get("presupuestoTokens") {
+        Some(v) => match v.as_u64() {
+            Some(n) => n,
+            None => return respuesta_error("payload.presupuestoTokens debe ser entero positivo"),
+        },
+        None => 2400,
+    };
+    let archivos_json = match payload.get("archivos").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.archivos requerido (array)"),
+    };
+    if archivos_json.len() > MAX_ARCHIVOS_COMPRESOR {
+        return respuesta_error(&format!(
+            "payload.archivos excede el maximo permitido de {MAX_ARCHIVOS_COMPRESOR}"
+        ));
+    }
+
+    let mut archivos = Vec::with_capacity(archivos_json.len());
+    for item in archivos_json {
+        let ruta = match item.get("ruta").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada archivo requiere campo 'ruta' (string)"),
+        };
+        let contenido = match item.get("contenido").and_then(JsonValue::as_str) {
+            Some(s) => s,
+            None => return respuesta_error("cada archivo requiere campo 'contenido' (string)"),
+        };
+        if contenido.len() > MAX_BYTES_ARCHIVO_COMPRESOR {
+            return respuesta_error(&format!(
+                "archivo excede el limite de {MAX_BYTES_ARCHIVO_COMPRESOR} bytes"
+            ));
+        }
+        archivos.push(ArchivoCompresorEntrada {
+            ruta,
+            contenido: contenido.to_string(),
+        });
+    }
+
+    let res = match comprimir_contexto_codigo(consulta, presupuesto_tokens, &archivos) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+
+    let archivos_out: Vec<JsonValue> = res
+        .archivos_incluidos
+        .into_iter()
+        .map(|a| {
+            JsonValue::Object(vec![
+                ("ruta".into(), JsonValue::String(a.ruta)),
+                ("relevancia".into(), JsonValue::Float(a.relevancia)),
+                ("modo".into(), JsonValue::String(a.modo.into())),
+                ("tokensAntes".into(), JsonValue::Uint(a.tokens_antes)),
+                ("tokensDespues".into(), JsonValue::Uint(a.tokens_despues)),
+                (
+                    "simbolosPreservados".into(),
+                    JsonValue::Array(
+                        a.simbolos_preservados
+                            .into_iter()
+                            .map(JsonValue::String)
+                            .collect(),
+                    ),
+                ),
+            ])
+        })
+        .collect();
+
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        (
+            "contextoComprimido".into(),
+            JsonValue::String(res.contexto_comprimido),
+        ),
+        ("tokensAntes".into(), JsonValue::Uint(res.tokens_antes)),
+        ("tokensDespues".into(), JsonValue::Uint(res.tokens_despues)),
+        (
+            "ahorroTokensPct".into(),
+            JsonValue::Float(res.ahorro_tokens_pct),
+        ),
+        ("archivosIncluidos".into(), JsonValue::Array(archivos_out)),
+        (
+            "simbolosTotalesPreservados".into(),
+            JsonValue::Uint(res.simbolos_totales_preservados),
+        ),
+        ("sha256".into(), JsonValue::String(res.sha256)),
+        ("latenciaUs".into(), JsonValue::Uint(latencia_us(inicio))),
+    ])
+    .to_json_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -988,12 +1285,12 @@ mod tests {
         let v = json::parse(&resp_ping).expect("ping JSON valido");
         assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
         assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("esme-nucleo-rs"));
-        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.30.0"));
+        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.31.0"));
         assert_eq!(
             v.get("sha256Prueba").and_then(JsonValue::as_str),
             Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
-        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(9));
+        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(11));
         assert!(v.get("latenciaUs").and_then(JsonValue::as_u64).is_some());
 
         let resp_sha = procesar_solicitud_json(r#"{"cmd":"sha256","payload":{"texto":"abc"}}"#);
@@ -1278,5 +1575,112 @@ mod tests {
         assert_eq!(json::parse(lineas[1]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
         assert_eq!(json::parse(lineas[2]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
         assert_eq!(json::parse(lineas[3]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
+    }
+
+    #[test]
+    fn protocolo_r31_planificar_dag_paralelo_e2e_y_conflictos() {
+        let req = r#"{"cmd":"planificar_dag_paralelo","payload":{"tareas":[{"id":"t1","nombre":"A","dependencias":[],"archivosEscritura":["src/a.ts"],"duracionEstimadaMs":120,"casa":"anthropic"},{"id":"t2","nombre":"B","dependencias":[],"archivosEscritura":["src/b.ts"],"duracionEstimadaMs":200,"casa":"google"},{"id":"t3","nombre":"C","dependencias":["t1","t2"],"archivosEscritura":["src/c.ts"],"duracionEstimadaMs":80,"casa":"deepseek"}],"permitirAutoSerializarConflictos":false}}"#;
+        let v = json::parse(&procesar_solicitud_json(req)).expect("DAG JSON valido");
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("oleadas").and_then(JsonValue::as_array).map(|a| a.len()), Some(2));
+        assert_eq!(v.get("duracionCriticaMs").and_then(JsonValue::as_f64), Some(280.0));
+        assert_eq!(v.get("duracionSecuencialMs").and_then(JsonValue::as_f64), Some(400.0));
+        assert!(v.get("factorAceleracion").and_then(JsonValue::as_f64).unwrap() > 1.4);
+        assert_eq!(v.get("sha256").and_then(JsonValue::as_str).map(str::len), Some(64));
+
+        // Colision de escritura fail-closed cuando permitirAutoSerializarConflictos=false
+        let req_col = r#"{"cmd":"planificar_dag_paralelo","payload":{"tareas":[{"id":"a","dependencias":[],"archivosEscritura":["src/x"],"duracionEstimadaMs":50},{"id":"b","dependencias":[],"archivosEscritura":["src/x/y.ts"],"duracionEstimadaMs":50}],"permitirAutoSerializarConflictos":false}}"#;
+        let vc = json::parse(&procesar_solicitud_json(req_col)).unwrap();
+        assert_eq!(vc.get("ok"), Some(&JsonValue::Bool(false)));
+        assert_eq!(
+            vc.get("conflictosEscritura").and_then(JsonValue::as_array).map(|a| a.len()),
+            Some(1)
+        );
+
+        // Con auto-serializacion -> ok:true y 2 oleadas
+        let req_auto = r#"{"cmd":"planificar_dag_paralelo","payload":{"tareas":[{"id":"a","dependencias":[],"archivosEscritura":["src/x"],"duracionEstimadaMs":50},{"id":"b","dependencias":[],"archivosEscritura":["src/x/y.ts"],"duracionEstimadaMs":50}],"permitirAutoSerializarConflictos":true}}"#;
+        let va = json::parse(&procesar_solicitud_json(req_auto)).unwrap();
+        assert_eq!(va.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(va.get("oleadas").and_then(JsonValue::as_array).map(|a| a.len()), Some(2));
+        assert_eq!(
+            va.get("conflictosResueltos").and_then(JsonValue::as_array).map(|a| a.len()),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn protocolo_r31_dag_rechaza_ciclo_y_tope_128_antes_de_reservar() {
+        let req_ciclo = r#"{"cmd":"planificar_dag_paralelo","payload":{"tareas":[{"id":"x","dependencias":["y"]},{"id":"y","dependencias":["x"]}]}}"#;
+        let v = json::parse(&procesar_solicitud_json(req_ciclo)).unwrap();
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(false)));
+        assert_eq!(
+            v.get("nodosEnCiclo").and_then(JsonValue::as_array).map(|a| a.len()),
+            Some(2)
+        );
+
+        let tareas_129: Vec<String> = (0..129)
+            .map(|i| format!("{{\"id\":\"t{i}\",\"dependencias\":[]}}"))
+            .collect();
+        let req_129 = format!(
+            "{{\"cmd\":\"planificar_dag_paralelo\",\"payload\":{{\"tareas\":[{}]}}}}",
+            tareas_129.join(",")
+        );
+        let v129 = json::parse(&procesar_solicitud_json(&req_129)).unwrap();
+        assert_eq!(v129.get("ok"), Some(&JsonValue::Bool(false)));
+    }
+
+    #[test]
+    fn protocolo_r31_comprimir_contexto_codigo_e2e_y_antidos() {
+        let cuerpo_largo = (0..25)
+            .map(|i| format!("  const v{i} = x + {i};\\n"))
+            .collect::<String>();
+        let req = format!(
+            "{{\"cmd\":\"comprimir_contexto_codigo\",\"payload\":{{\"consulta\":\"pareto mcts\",\"presupuestoTokens\":256,\"archivos\":[{{\"ruta\":\"src/mcts.ts\",\"contenido\":\"import {{ sha }} from './s.js';\\nexport function ruido(x: number) {{\\n{cuerpo_largo}  return x;\\n}}\\nexport function paretoMcts(xs: number[]) {{\\n  return xs.length;\\n}}\"}}]}}}}"
+        );
+        let v = json::parse(&procesar_solicitud_json(&req)).expect("compresor JSON valido");
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
+        assert!(v.get("tokensDespues").and_then(JsonValue::as_u64).unwrap() <= 256);
+        assert!(v.get("ahorroTokensPct").and_then(JsonValue::as_f64).unwrap() > 20.0);
+        assert!(v
+            .get("contextoComprimido")
+            .and_then(JsonValue::as_str)
+            .unwrap()
+            .contains("lineas omitidas"));
+        assert_eq!(v.get("sha256").and_then(JsonValue::as_str).map(str::len), Some(64));
+
+        // Presupuesto fuera de rango (< 128) -> ok: false
+        let req_bad_budget = r#"{"cmd":"comprimir_contexto_codigo","payload":{"consulta":"x","presupuestoTokens":32,"archivos":[{"ruta":"a.ts","contenido":"export const a = 1;"}]}}"#;
+        let vb = json::parse(&procesar_solicitud_json(req_bad_budget)).unwrap();
+        assert_eq!(vb.get("ok"), Some(&JsonValue::Bool(false)));
+
+        // Mas de 64 archivos -> ok: false
+        let arch_65: Vec<String> = (0..65)
+            .map(|i| format!("{{\"ruta\":\"f{i}.ts\",\"contenido\":\"export const x = {i};\"}}"))
+            .collect();
+        let req_65 = format!(
+            "{{\"cmd\":\"comprimir_contexto_codigo\",\"payload\":{{\"consulta\":\"x\",\"presupuestoTokens\":512,\"archivos\":[{}]}}}}",
+            arch_65.join(",")
+        );
+        let v65 = json::parse(&procesar_solicitud_json(&req_65)).unwrap();
+        assert_eq!(v65.get("ok"), Some(&JsonValue::Bool(false)));
+    }
+
+    #[test]
+    fn protocolo_r31_capacidades_10_y_11_en_servidor_persistente() {
+        let ndjson = concat!(
+            "{\"cmd\":\"ping\"}\n",
+            "{\"cmd\":\"planificar_dag_paralelo\",\"payload\":{\"tareas\":[{\"id\":\"a\",\"dependencias\":[],\"duracionEstimadaMs\":50},{\"id\":\"b\",\"dependencias\":[\"a\"],\"duracionEstimadaMs\":70}]}}\n",
+            "{\"cmd\":\"comprimir_contexto_codigo\",\"payload\":{\"consulta\":\"ok\",\"presupuestoTokens\":256,\"archivos\":[{\"ruta\":\"a.rs\",\"contenido\":\"pub fn ok() -> bool { true }\"}]}}\n",
+        );
+        let mut cursor = Cursor::new(ndjson.as_bytes());
+        let mut salida = Vec::new();
+        ejecutar_servidor_ndjson(&mut cursor, &mut salida).unwrap();
+        let texto = String::from_utf8(salida).unwrap();
+        let lineas: Vec<&str> = texto.lines().collect();
+        assert_eq!(lineas.len(), 3);
+        for l in lineas {
+            let p = json::parse(l).unwrap();
+            assert_eq!(p.get("ok"), Some(&JsonValue::Bool(true)));
+        }
     }
 }

@@ -24,7 +24,7 @@ describe("Ronda 30 — Sistema Material v4, APCA Rust y Nube 0-GPU", () => {
     expect(banda.textContent).toContain("Lc 98");
     expect(banda.textContent).toContain("Router Nube Multi-Casa");
     expect(banda.textContent).toContain("0 GPU");
-    expect(panel.textContent).toContain("14 tareas reales");
+    expect(panel.textContent).toContain("16 tareas reales");
   });
 
   it("renderiza TarjetaSweAutonomo con hoja editorial sin tarjetas anidadas y tabs segmentados", async () => {

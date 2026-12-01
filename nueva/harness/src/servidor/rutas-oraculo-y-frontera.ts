@@ -65,17 +65,32 @@ import {
 } from "../organismo/playbook-ace-vivo.js";
 import { descubrirMotoresRealesHost } from "../organismo/puente-motores-universales.js";
 import {
+  MAX_CHARS_CONSULTA_FEDERADA,
+  buscarFederadoRust,
+} from "../organismo/buscador-federado-rust.js";
+import {
   MAX_CHARS_PROMPT_STREAM_NUBE,
   detectarProveedoresNubeActivos,
   ejecutarStreamingNubeVerificado,
   validarDestinoNubeSinGpuLocal,
 } from "../organismo/motor-streaming-nube.js";
 import {
+  ejecutarPlanDagParalelo,
+  type NodoEntradaOrquestadorDagV3,
+  type ResultadoOrquestadorDagV3,
+} from "../organismo/orquestador-dag-paralelo.js";
+import {
+  MAX_ARCHIVOS_COMPRESOR_RUST,
+  MAX_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
+  MIN_PRESUPUESTO_TOKENS_COMPRESOR_RUST,
   SHA256_VECTOR_NIST_ABC,
   auditarContrasteUiRust,
+  comprimirContextoCodigoRust,
   verificarNucleoRust,
+  type ArchivoCodigoEntradaRustV3,
   type ParContrasteUiEntradaRustV3,
 } from "../organismo/puente-nucleo-rust.js";
+import { esRutaParcheProhibida } from "../organismo/rust-respaldos-ts.js";
 import { ejecutarTorneoMultimodeloNube } from "../organismo/torneo-multimodelo-nube.js";
 import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
 import {
@@ -555,6 +570,617 @@ export async function manejarRutasOraculoYFrontera(
         modeloRecomendado: p.modeloDefecto,
       })),
     });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/buscar-federado") {
+    if (!exigirGet()) return true;
+    let qRaw = "";
+    let limiteParam: number | undefined;
+    if (typeof req?.url === "string") {
+      try {
+        const parsed = new URL(req.url, "http://127.0.0.1");
+        qRaw = parsed.searchParams.get("q") ?? "";
+        const limStr = parsed.searchParams.get("limite");
+        if (limStr !== null && limStr.length > 0) {
+          const limNum = Number(limStr);
+          if (!Number.isInteger(limNum) || limNum < 1 || limNum > 25) {
+            responderJsonAmbosTokens(400, {
+              ok: false,
+              error: "El parámetro `limite` debe ser un entero entre 1 y 25.",
+            });
+            return true;
+          }
+          limiteParam = limNum;
+        }
+      } catch {
+        responderJsonAmbosTokens(400, { ok: false, error: "URL de búsqueda federada malformada." });
+        return true;
+      }
+    }
+
+    const RE_CONTROL_FED = /[\x00-\x1f\x7f]/;
+    if (qRaw.length > MAX_CHARS_CONSULTA_FEDERADA || RE_CONTROL_FED.test(qRaw)) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: `El parámetro \`q\` supera ${MAX_CHARS_CONSULTA_FEDERADA} caracteres o contiene caracteres de control prohibidos.`,
+      });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokensOcultosFed = [tokenBearer, tokenPeticion].filter(
+      (t): t is string => Boolean(t && t.length > 0),
+    );
+    const consultaLimpia = redactarTokensTexto(qRaw.trim(), tokenPeticion);
+
+    let tmpAlmacenFed: AlmacenCognitivoAceV3 | null = null;
+    try {
+      const almacenEfectivo =
+        almacenAce ?? (tmpAlmacenFed = crearAlmacenCognitivoAce({ ahora }));
+      const resFed = await buscarFederadoRust({
+        consulta: consultaLimpia,
+        almacenAce: almacenEfectivo,
+        reglasAce: playbookActivo.resumenPlaybookAce().reglas,
+        limite: limiteParam,
+        tokensOcultos: tokensOcultosFed,
+      });
+
+      responderJsonAmbosTokens(
+        200,
+        {
+          ok: true,
+          version: versionApi,
+          consulta: resFed.consulta,
+          motorBusqueda: resFed.motorBusqueda,
+          latenciaRustUs: resFed.latenciaRustUs,
+          totalCandidatos: resFed.totalCandidatos,
+          resultados: resFed.resultados,
+          sha256: resFed.sha256,
+        },
+        tokenPeticion,
+      );
+    } finally {
+      tmpAlmacenFed?.cerrar();
+    }
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/contexto/comprimir") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+
+    const RE_CONTROL_COMP = /[\x00-\x1f\x7f]/;
+    const consultaRaw = typeof body.consulta === "string" ? body.consulta : "";
+    if (
+      (body.consulta !== undefined && typeof body.consulta !== "string") ||
+      consultaRaw.length > 2_000 ||
+      RE_CONTROL_COMP.test(consultaRaw)
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "`consulta` debe ser una cadena <= 2.000 caracteres sin caracteres de control.",
+      });
+      return true;
+    }
+
+    const presupuestoRaw = body.presupuestoTokens;
+    if (
+      typeof presupuestoRaw !== "number" ||
+      !Number.isInteger(presupuestoRaw) ||
+      presupuestoRaw < MIN_PRESUPUESTO_TOKENS_COMPRESOR_RUST ||
+      presupuestoRaw > MAX_PRESUPUESTO_TOKENS_COMPRESOR_RUST
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: `\`presupuestoTokens\` debe ser un entero entre ${MIN_PRESUPUESTO_TOKENS_COMPRESOR_RUST} y ${MAX_PRESUPUESTO_TOKENS_COMPRESOR_RUST}.`,
+      });
+      return true;
+    }
+
+    if (
+      !Array.isArray(body.archivos) ||
+      body.archivos.length === 0 ||
+      body.archivos.length > MAX_ARCHIVOS_COMPRESOR_RUST
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: `\`archivos\` debe ser un arreglo con entre 1 y ${MAX_ARCHIVOS_COMPRESOR_RUST} elementos.`,
+      });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const archivosValidados: ArchivoCodigoEntradaRustV3[] = [];
+    for (let i = 0; i < body.archivos.length; i++) {
+      const item = body.archivos[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `El archivo en índice ${i} debe ser un objeto \`{ ruta, contenido }\`.`,
+        });
+        return true;
+      }
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.ruta !== "string" || typeof rec.contenido !== "string") {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `El archivo en índice ${i} requiere cadenas \`ruta\` y \`contenido\`.`,
+        });
+        return true;
+      }
+      const rutaCruda = rec.ruta;
+      if (
+        rutaCruda.length === 0 ||
+        rutaCruda.length > 260 ||
+        RE_CONTROL_COMP.test(rutaCruda) ||
+        rutaCruda !== rutaCruda.trim() ||
+        rutaCruda.includes("..") ||
+        rutaCruda.startsWith("/") ||
+        rutaCruda.startsWith("~") ||
+        rutaCruda.includes("/home/") ||
+        rutaCruda.includes("/Users/") ||
+        esRutaParcheProhibida(rutaCruda) !== null
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `Ruta de archivo inválida o bloqueada en índice ${i}.`,
+        });
+        return true;
+      }
+      if (Buffer.byteLength(rec.contenido, "utf8") > 128 * 1024) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `El contenido del archivo en índice ${i} supera 128 KiB.`,
+        });
+        return true;
+      }
+      archivosValidados.push({
+        ruta: redactarTokensTexto(rutaCruda, tokenPeticion),
+        contenido: redactarTokensTexto(rec.contenido, tokenPeticion),
+      });
+    }
+
+    const resComp = await comprimirContextoCodigoRust({
+      consulta: redactarTokensTexto(consultaRaw.trim(), tokenPeticion),
+      presupuestoTokens: presupuestoRaw,
+      archivos: archivosValidados,
+    });
+
+    if (!resComp.ok) {
+      responderJsonAmbosTokens(
+        400,
+        { ok: false, error: resComp.error ?? "Compresión AST rechazada fail-closed." },
+        tokenPeticion,
+      );
+      return true;
+    }
+
+    responderJsonAmbosTokens(
+      200,
+      {
+        ok: true,
+        version: versionApi,
+        motorCompresion: resComp.motorActivo,
+        latenciaUs: resComp.latenciaRustUs,
+        tokensAntes: resComp.tokensAntes,
+        tokensDespues: resComp.tokensDespues,
+        ahorroTokensPct: resComp.ahorroTokensPct,
+        simbolosTotalesPreservados: resComp.simbolosTotalesPreservados,
+        contextoComprimido: resComp.contextoComprimido,
+        archivosIncluidos: resComp.archivosIncluidos,
+        sha256: resComp.sha256,
+      },
+      tokenPeticion,
+    );
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/dag/ejecutar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, {
+        ok: false,
+        error: "orquestador DAG paralelo bloqueado en Ley Directa",
+      });
+      return true;
+    }
+
+    const RE_CONTROL_DAG = /[\x00-\x1f\x7f]/;
+    if (
+      body.titulo !== undefined &&
+      (typeof body.titulo !== "string" || body.titulo.length > 200 || RE_CONTROL_DAG.test(body.titulo))
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "`titulo` debe ser una cadena <= 200 caracteres sin caracteres de control.",
+      });
+      return true;
+    }
+
+    if (!Array.isArray(body.tareas) || body.tareas.length === 0 || body.tareas.length > 32) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "Debes enviar `tareas` con entre 1 y 32 nodos DAG.",
+      });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const tokensOcultosDag = [tokenBearer, tokenPeticion].filter(
+      (t): t is string => Boolean(t && t.length > 0),
+    );
+
+    const tareasValidas: NodoEntradaOrquestadorDagV3[] = [];
+    for (let i = 0; i < body.tareas.length; i++) {
+      const item = body.tareas[i];
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `La tarea en índice ${i} debe ser un objeto JSON plano.`,
+        });
+        return true;
+      }
+      const RE_ID_DAG_PROHIBIDO = /[\s\x00-\x1f\x7f]/;
+      const rec = item as Record<string, unknown>;
+      if (
+        typeof rec.id !== "string" ||
+        rec.id.length === 0 ||
+        rec.id.length > 80 ||
+        RE_ID_DAG_PROHIBIDO.test(rec.id)
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `\`id\` inválido, vacío o con espacios/caracteres de control en tarea ${i}.`,
+        });
+        return true;
+      }
+      if (
+        rec.nombre !== undefined &&
+        (typeof rec.nombre !== "string" || rec.nombre.length > 160 || RE_CONTROL_DAG.test(rec.nombre))
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `\`nombre\` inválido o con caracteres de control en tarea '${rec.id}'.`,
+        });
+        return true;
+      }
+      if (
+        typeof rec.motor !== "string" ||
+        rec.motor.trim().length === 0 ||
+        rec.motor.length > 48 ||
+        RE_CONTROL_DAG.test(rec.motor)
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `\`motor\` inválido o con caracteres de control en tarea '${rec.id}'.`,
+        });
+        return true;
+      }
+
+      let dependencias: string[] | undefined;
+      if (rec.dependencias !== undefined) {
+        if (!Array.isArray(rec.dependencias) || rec.dependencias.length > 32) {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: `\`dependencias\` en tarea '${rec.id}' debe ser un arreglo de máx. 32 IDs.`,
+          });
+          return true;
+        }
+        dependencias = [];
+        for (const dep of rec.dependencias) {
+          if (
+            typeof dep !== "string" ||
+            dep.length === 0 ||
+            dep.length > 80 ||
+            RE_ID_DAG_PROHIBIDO.test(dep)
+          ) {
+            responderJsonAmbosTokens(400, {
+              ok: false,
+              error: `Dependencia inválida o con espacios/caracteres de control en tarea '${rec.id}'.`,
+            });
+            return true;
+          }
+          dependencias.push(dep);
+        }
+      }
+
+      let archivosEscritura: string[] | undefined;
+      if (rec.archivosEscritura !== undefined) {
+        if (!Array.isArray(rec.archivosEscritura) || rec.archivosEscritura.length > 16) {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: `\`archivosEscritura\` en tarea '${rec.id}' debe ser un arreglo de máx. 16 rutas.`,
+          });
+          return true;
+        }
+        archivosEscritura = [];
+        for (const rutaEsc of rec.archivosEscritura) {
+          if (
+            typeof rutaEsc !== "string" ||
+            rutaEsc.trim().length === 0 ||
+            rutaEsc.length > 240 ||
+            RE_CONTROL_DAG.test(rutaEsc)
+          ) {
+            responderJsonAmbosTokens(400, {
+              ok: false,
+              error: `Ruta en \`archivosEscritura\` inválida o con caracteres de control en tarea '${rec.id}'.`,
+            });
+            return true;
+          }
+          archivosEscritura.push(rutaEsc.trim());
+        }
+      }
+
+      if (
+        rec.duracionEstimadaMs !== undefined &&
+        (typeof rec.duracionEstimadaMs !== "number" ||
+          !Number.isFinite(rec.duracionEstimadaMs) ||
+          rec.duracionEstimadaMs <= 0 ||
+          rec.duracionEstimadaMs > 600_000)
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `\`duracionEstimadaMs\` debe ser un número > 0 y <= 600.000 ms en tarea '${rec.id}'.`,
+        });
+        return true;
+      }
+
+      if (
+        rec.casa !== undefined &&
+        (typeof rec.casa !== "string" || rec.casa.length > 120 || RE_CONTROL_DAG.test(rec.casa))
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `\`casa\` inválida en tarea '${rec.id}'.`,
+        });
+        return true;
+      }
+
+      if (
+        rec.entrada !== undefined &&
+        (!rec.entrada || typeof rec.entrada !== "object" || Array.isArray(rec.entrada))
+      ) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: `\`entrada\` debe ser un objeto JSON plano en tarea '${rec.id}'.`,
+        });
+        return true;
+      }
+
+      // Defensa en profundidad contra path traversal en nodos `compresor-contexto` dentro del DAG
+      if (rec.motor.trim() === "compresor-contexto" && rec.entrada) {
+        const entComp = rec.entrada as Record<string, unknown>;
+        if (Array.isArray(entComp.archivos)) {
+          for (const archItem of entComp.archivos) {
+            if (!archItem || typeof archItem !== "object" || Array.isArray(archItem)) continue;
+            const rArch = (archItem as Record<string, unknown>).ruta;
+            if (
+              typeof rArch !== "string" ||
+              rArch.length === 0 ||
+              rArch.length > 260 ||
+              RE_CONTROL_DAG.test(rArch) ||
+              rArch !== rArch.trim() ||
+              rArch.includes("..") ||
+              rArch.startsWith("/") ||
+              rArch.startsWith("~") ||
+              rArch.includes("/home/") ||
+              rArch.includes("/Users/") ||
+              esRutaParcheProhibida(rArch) !== null
+            ) {
+              responderJsonAmbosTokens(400, {
+                ok: false,
+                error: `Ruta de archivo inválida o prohibida en nodo compresor-contexto '${rec.id}'.`,
+              });
+              return true;
+            }
+          }
+        }
+      }
+
+      tareasValidas.push({
+        id: rec.id,
+        ...(typeof rec.nombre === "string" && rec.nombre.trim().length > 0
+          ? { nombre: redactarTokensTexto(rec.nombre.trim(), tokenPeticion) }
+          : {}),
+        motor: rec.motor.trim(),
+        ...(dependencias ? { dependencias } : {}),
+        ...(archivosEscritura ? { archivosEscritura } : {}),
+        ...(typeof rec.duracionEstimadaMs === "number" ? { duracionEstimadaMs: rec.duracionEstimadaMs } : {}),
+        ...(typeof rec.casa === "string" && rec.casa.trim().length > 0 ? { casa: rec.casa.trim() } : {}),
+        ...(rec.entrada ? { entrada: rec.entrada as Record<string, unknown> } : {}),
+      });
+    }
+
+    const construirPayloadDag = (resDag: ResultadoOrquestadorDagV3) => {
+      const mapaPlan = new Map(resDag.plan.nodos.map((n) => [n.id, n]));
+      const nodosUi = resDag.resultadosPorNodo.map((r) => {
+        const p = mapaPlan.get(r.id);
+        return {
+          id: r.id,
+          nombre: r.nombre,
+          motor: r.motor,
+          oleada: p?.oleada ?? r.oleada,
+          inicioTempranoMs: p?.inicioTempranoMs ?? 0,
+          finTempranoMs: p?.finTempranoMs ?? r.duracionMs,
+          holguraMs: p?.holguraMs ?? 0,
+          enRutaCritica: p?.enRutaCritica ?? r.enRutaCritica,
+          duracionRealMs: r.duracionMs,
+          ok: r.ok,
+          resumen: r.resumen,
+          ...(r.error ? { error: r.error } : {}),
+        };
+      });
+      return {
+        ok: resDag.ok,
+        version: versionApi,
+        motorPlanificacion: resDag.motorPlanificador,
+        modoConexionRust: resDag.modoConexionRust,
+        latenciaPlanRustUs: resDag.plan.latenciaRustUs,
+        sinGpuLocal: true as const,
+        oleadas: resDag.plan.oleadas,
+        rutaCritica: resDag.plan.rutaCritica,
+        duracionCriticaEstimadaMs: resDag.plan.duracionCriticaMs,
+        duracionSecuencialEstimadaMs: resDag.plan.duracionSecuencialMs,
+        duracionRealMs: resDag.duracionRealMs,
+        factorAceleracionTeorico: resDag.plan.factorAceleracion,
+        factorAceleracionReal: resDag.factorAceleracionReal,
+        conflictosEscritura: resDag.plan.conflictosEscritura,
+        conflictosResueltos: resDag.plan.conflictosResueltos,
+        ...(resDag.plan.nodosEnCiclo && resDag.plan.nodosEnCiclo.length > 0
+          ? { nodosEnCiclo: resDag.plan.nodosEnCiclo }
+          : {}),
+        nodos: nodosUi,
+        reciboSha256: resDag.reciboSha256,
+        ...(resDag.error ? { error: resDag.error } : {}),
+      };
+    };
+
+    const tituloLimpio =
+      typeof body.titulo === "string" && body.titulo.trim().length > 0
+        ? redactarTokensTexto(body.titulo.trim(), tokenPeticion)
+        : undefined;
+    const permitirAutoSerializarConflictos = body.permitirAutoSerializarConflictos === true;
+    const continuarAnteFallo = body.continuarAnteFallo === true;
+    const timeoutPorNodoMs =
+      typeof body.timeoutPorNodoMs === "number" && Number.isFinite(body.timeoutPorNodoMs)
+        ? Math.max(200, Math.min(15_000, Math.floor(body.timeoutPorNodoMs)))
+        : undefined;
+
+    const acceptDag = typeof req?.headers?.accept === "string" ? req.headers.accept.toLowerCase() : "";
+    const usarSseDag = acceptDag.includes("text/event-stream");
+
+    if (usarSseDag) {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-store",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Cross-Origin-Resource-Policy": "same-origin",
+      });
+
+      const abort = new AbortController();
+      let desconectado = false;
+      const onClose = (): void => {
+        desconectado = true;
+        abort.abort();
+      };
+      const onResClose = (): void => {
+        if (!res.writableFinished) onClose();
+      };
+      req?.on("aborted", onClose);
+      res.on("close", onResClose);
+
+      const escribirEventoDag = (tipo: string, payload: unknown): void => {
+        if (desconectado || res.writableEnded || res.destroyed) return;
+        const tipoSeguro = String(tipo).replace(/[\r\n\x00-\x1f]/g, "") || "evento";
+        let serializado = redactarTokensTexto(JSON.stringify(payload), tokenPeticion);
+        serializado = serializado.replace(/[\r\n\u2028\u2029]/g, " ");
+        try {
+          res.write(`event: ${tipoSeguro}\ndata: ${serializado}\n\n`);
+        } catch {
+          desconectado = true;
+          abort.abort();
+        }
+      };
+
+      try {
+        const resDag = await ejecutarPlanDagParalelo(
+          {
+            titulo: tituloLimpio,
+            tareas: tareasValidas,
+            permitirAutoSerializarConflictos,
+            continuarAnteFallo,
+            timeoutPorNodoMs,
+            signal: abort.signal,
+            tokenOculto: tokenEfectivo,
+            tokensOcultos: tokensOcultosDag,
+          },
+          {
+            playbookAce: playbookActivo,
+            tokenOculto: tokenEfectivo,
+            tokensOcultos: tokensOcultosDag,
+            ahora,
+            onEvento: (ev) => {
+              escribirEventoDag(ev.tipo, ev);
+            },
+          },
+        );
+
+        registrarFdrSilencioso("accion-evaluada", {
+          resumen: `DAG paralelo SSE (${resDag.motorPlanificador} · ${resDag.plan.oleadas.length} oleadas · ${resDag.nodosExitosos}/${tareasValidas.length} OK)`,
+          ok: resDag.ok,
+          sha256: resDag.reciboSha256,
+        });
+
+        escribirEventoDag("resultado_final", construirPayloadDag(resDag));
+      } catch (err) {
+        escribirEventoDag("error", {
+          ok: false,
+          error: err instanceof Error ? err.message : "error en ejecución DAG SSE",
+        });
+      } finally {
+        req?.off("aborted", onClose);
+        res.off("close", onResClose);
+        if (!res.writableEnded && !res.destroyed) {
+          try {
+            res.end();
+          } catch {
+            // ignorar cierre tardío
+          }
+        }
+      }
+      return true;
+    }
+
+    const resDag = await ejecutarPlanDagParalelo(
+      {
+        titulo: tituloLimpio,
+        tareas: tareasValidas,
+        permitirAutoSerializarConflictos,
+        continuarAnteFallo,
+        timeoutPorNodoMs,
+        tokenOculto: tokenEfectivo,
+        tokensOcultos: tokensOcultosDag,
+      },
+      {
+        playbookAce: playbookActivo,
+        tokenOculto: tokenEfectivo,
+        tokensOcultos: tokensOcultosDag,
+        ahora,
+      },
+    );
+
+    const payloadDag = construirPayloadDag(resDag);
+    const esConflictoOCiclo =
+      resDag.plan.conflictosEscritura.length > 0 ||
+      (Array.isArray(resDag.plan.nodosEnCiclo) && resDag.plan.nodosEnCiclo.length > 0);
+    const codigoHttp = resDag.ok ? 200 : esConflictoOCiclo ? 409 : 400;
+
+    almacenAce?.registrarEpisodio({
+      pregunta: (tituloLimpio ?? `DAG paralelo (${tareasValidas.length} tareas)`).slice(0, 600),
+      dominio: "general",
+      exito: resDag.ok,
+      autorreparado: resDag.plan.conflictosResueltos.length > 0,
+      intentos: Math.max(1, resDag.plan.oleadas.length),
+      costeUsd: 0,
+      ahorroPct: 100,
+      duracionMs: resDag.duracionRealMs,
+      reciboSha256: resDag.reciboSha256,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `DAG paralelo (${resDag.motorPlanificador} · ${resDag.plan.oleadas.length} oleadas · conflictos=${resDag.plan.conflictosEscritura.length} · ${resDag.nodosExitosos}/${tareasValidas.length} OK)`,
+      ok: resDag.ok,
+      sha256: resDag.reciboSha256,
+    });
+
+    responderJsonAmbosTokens(codigoHttp, payloadDag, tokenPeticion);
     return true;
   }
 

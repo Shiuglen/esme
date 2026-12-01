@@ -17,6 +17,7 @@ import type {
   MisionEnjambreV3,
 } from "../cliente-vivo";
 import { MissionControlPanel } from "../componentes/MissionControlPanel";
+import { PanelDagParaleloRust } from "../componentes/PanelDagParaleloRust";
 import { ETIQUETA_CASA, IconoCasa } from "../IconosCasa";
 import type { LeyVueloVista, PaletaMundoEstudio } from "../paleta-estudio";
 
@@ -206,6 +207,15 @@ export function VistaEnjambreVivo({
             Divide una tarea compleja entre casas de IA distintas con propiedad exclusiva disjunta, cancelación instantánea vía AbortSignal y verificación cruzada de otra casa independiente.
           </p>
         </header>
+
+        {/* Ronda 31 — Orquestador DAG Paralelo Rust (Oleadas Kahn + Ruta Crítica CPM + Bloqueo de Colisiones) */}
+        {cliente.ejecutarDagParalelo && (
+          <PanelDagParaleloRust
+            pal={pal}
+            bloqueoLeyDirecta={bloqueoLeyDirecta}
+            onEjecutarDag={(req) => cliente.ejecutarDagParalelo!(req)}
+          />
+        )}
 
         {/* Creador de misión en 1 línea */}
         <section aria-labelledby="enjambre-crear-titulo" className="space-y-2.5">

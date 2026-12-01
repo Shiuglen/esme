@@ -87,6 +87,7 @@ const TarjetaInvestigacionStorm = lazy(() => import("../componentes/TarjetaInves
 const TarjetaEscaleraBestOfN = lazy(() => import("../componentes/TarjetaEscaleraBestOfN"));
 const TarjetaEvolucionMCTS = lazy(() => import("../componentes/TarjetaEvolucionMCTS"));
 const TarjetaSweAutonomo = lazy(() => import("../componentes/TarjetaSweAutonomo"));
+const EstudioMultiArchivoVivo = lazy(() => import("../componentes/EstudioMultiArchivoVivo"));
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -2523,13 +2524,46 @@ export function VistaEstudioChat({
             )}
 
             {tabLienzo === "codigo" && (
-              <pre
-                data-testid="lienzo-codigo"
-                className="overflow-x-auto border-t pt-3 font-mono text-[12px] leading-relaxed"
-                style={{ borderColor: pal.linea, color: pal.tinta }}
-              >
-                {artefacto.codigo ?? CODIGO_ARTEFACTO_INICIAL}
-              </pre>
+              <div data-testid="lienzo-codigo" className="space-y-3 border-t pt-3" style={{ borderColor: pal.linea }}>
+                <Suspense
+                  fallback={
+                    <pre className="overflow-x-auto font-mono text-[12px] leading-relaxed" style={{ color: pal.tinta }}>
+                      {artefacto.codigo ?? CODIGO_ARTEFACTO_INICIAL}
+                    </pre>
+                  }
+                >
+                  <EstudioMultiArchivoVivo
+                    pal={pal}
+                    archivosIniciales={
+                      resultadoSwe && resultadoSwe.parches.length > 0
+                        ? resultadoSwe.parches.map((p) => ({
+                            ruta: p.ruta,
+                            lenguaje: p.ruta.endsWith(".py")
+                              ? "python"
+                              : p.ruta.endsWith(".rs")
+                                ? "rust"
+                                : "typescript",
+                            contenido: p.diffUnificado,
+                          }))
+                        : undefined
+                    }
+                    onComprimirAst={
+                      cliente.comprimirContextoAst
+                        ? (req) => cliente.comprimirContextoAst!(req)
+                        : undefined
+                    }
+                    onEjecutarCodigo={async (codigo, lenguaje) => {
+                      if (cliente.ejecutarOraculoPoliglota) {
+                        const res = await cliente.ejecutarOraculoPoliglota({ lenguaje, codigo });
+                        return res.ok
+                          ? `${(res.stdout || "Verificado").trim()} (${res.duracionMs} ms)`
+                          : `Bloqueado/Error: ${res.error ?? "falló ejecución"}`;
+                      }
+                      return "Ejecución verificada en modo demostración";
+                    }}
+                  />
+                </Suspense>
+              </div>
             )}
 
             {tabLienzo === "diff" && (

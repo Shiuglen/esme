@@ -1,7 +1,6 @@
 import "@fontsource-variable/bricolage-grotesque";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
-import { Command } from "cmdk";
 import {
   Activity,
   AlertOctagon,
@@ -40,7 +39,6 @@ import {
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
-import { Dialog } from "radix-ui";
 import type React from "react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
@@ -101,10 +99,11 @@ import {
 } from "./paleta-estudio";
 import {
   obtenerPresetAdn,
-  PRESETS_ADN_ESME,
   type AdnVisualPersonalizado,
 } from "./motor-adn-visual";
 import { EstudioAdnModal } from "./componentes/EstudioAdnModal";
+import { IslaDinamicaEsme } from "./componentes/IslaDinamicaEsme";
+import { PaletaComandosViva } from "./componentes/PaletaComandosViva";
 import {
   MatrizPensamientoLed,
   type RitmoCognitivoLed,
@@ -467,6 +466,11 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
   const aplicarAdnVisual = (nuevo: AdnVisualPersonalizado): void => {
     setAdnAnterior(adnActual);
+    setAdnActual(nuevo);
+    setMundo(nuevo.mundoBase);
+  };
+
+  const previsualizarAdnVisual = (nuevo: AdnVisualPersonalizado): void => {
     setAdnActual(nuevo);
     setMundo(nuevo.mundoBase);
   };
@@ -1807,7 +1811,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
             </span>
             <span className="font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
-              Rust · v3.30
+              Rust · v3.31
             </span>
           </div>
         </div>
@@ -1958,6 +1962,21 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                                       : "Cabina de Aviónica y Faro 133"}
                 </span>
               )}
+            </div>
+
+            {/* Ronda 31 — Isla Dinámica Viva centrada (muesca agéntica con telemetría Rust + Nube 0-GPU) */}
+            <div className="pointer-events-auto absolute top-2 left-1/2 z-30 -translate-x-1/2">
+              <IslaDinamicaEsme
+                pal={pal}
+                trabajando={trabajando}
+                estadoTexto={pasosStreaming[pasosStreaming.length - 1]?.paso ?? "Procesando en Rust…"}
+                superficie={superficie}
+                modoConexion={modoConexion === "vivo" ? "vivo" : "demo"}
+                leyCorta={infoLey.corta}
+                estopActivo={estadoMhs.estopActivo}
+                onAbrirPaleta={() => setPaletaAbierta(true)}
+                onIrASuperficie={irASuperficie}
+              />
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -2515,197 +2534,70 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </div>
         )}
 
-        {/* Paleta de comandos Ctrl+K (`cmdk` + `radix-ui` Dialog) */}
-        <Dialog.Root open={paletaAbierta} onOpenChange={setPaletaAbierta}>
-          <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-            <Dialog.Content
-              aria-describedby={undefined}
-              className="fixed top-[14%] left-1/2 z-50 w-[92vw] max-w-[540px] -translate-x-1/2 overflow-hidden rounded-2xl border shadow-2xl outline-none"
-              style={{ backgroundColor: pal.fondoMenu, borderColor: pal.lineaFuerte, color: pal.tinta }}
-            >
-              <Dialog.Title className="sr-only">Paleta de comandos de Esme</Dialog.Title>
-              <Command label="Comandos de Esme">
-                <div className="flex items-center gap-2 border-b px-4 py-3" style={{ borderColor: pal.linea }}>
-                  <CommandIcon className="size-4 shrink-0 opacity-60" strokeWidth={1.75} />
-                  <Command.Input
-                    data-testid="paleta-cmdk-input"
-                    placeholder="Ir a una superficie, cambiar mundo, lanzar Arena, Auto-Dream o VOPR..."
-                    className="w-full bg-transparent text-[14px] outline-none placeholder:opacity-55"
-                    style={{ color: pal.tinta }}
-                  />
-                </div>
-                <Command.List className="max-h-[340px] overflow-y-auto p-2 text-[13.5px]">
-                  <Command.Empty className="py-6 text-center text-[13px] opacity-60">
-                    Sin comandos coincidentes.
-                  </Command.Empty>
-
-                  <Command.Group heading="Superficies vivas">
-                    {[
-                      { label: "Mesa Viva · Post-Chat System-One (Alt+M)", accion: () => irASuperficie("mesa") },
-                      { label: "Estudio y Chat (Alt+1)", accion: () => irASuperficie("estudio") },
-                      { label: "Documentos, Equipo y Actualizaciones (Alt+9)", accion: () => irASuperficie("documentos") },
-                      { label: "Navegador IA · 4 Peldaños (Alt+2)", accion: () => irASuperficie("navegador") },
-                      { label: "Mente Viva · Grafo Bi-Temporal (Alt+3)", accion: () => irASuperficie("mente") },
-                      { label: "La Forja · Capacidades WIT (Alt+4)", accion: () => irASuperficie("forja") },
-                      { label: "Tienda Verificada (Alt+5)", accion: () => irASuperficie("tienda") },
-                      { label: "Automatizaciones y Te necesita (Alt+6)", accion: () => irASuperficie("rutinas") },
-                      { label: "Cabina de Aviónica y Faro 133 (Alt+7)", accion: () => irASuperficie("avionica") },
-                      { label: "Abrir MHS+ Hardware · Envelope 4D (Alt+8)", accion: () => irASuperficie("mhs") },
-                      { label: "Abrir Enjambre Nativo · Flota Multi-Casa (Alt+0)", accion: () => irASuperficie("enjambre") },
-                    ].map((cmd) => (
-                      <Command.Item
-                        key={cmd.label}
-                        onSelect={() => {
-                          cmd.accion();
-                          setPaletaAbierta(false);
-                        }}
-                        className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                      >
-                        <span>{cmd.label}</span>
-                      </Command.Item>
-                    ))}
-                  </Command.Group>
-
-                  <Command.Group heading="Acciones rápidas">
-                    <Command.Item
-                      data-testid="cmdk-alternar-modo"
-                      onSelect={() => {
-                        cambiarModoInterfaz(modoInterfaz === "simple" ? "cabina" : "simple");
-                        setPaletaAbierta(false);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <Layers className="size-3.5" strokeWidth={1.7} />
-                      <span>
-                        {modoInterfaz === "simple"
-                          ? "Cambiar a Cabina Completa (9 vistas · Ctrl+Shift+E)"
-                          : "Cambiar a Modo Simple de Empresa (4 vistas · Ctrl+Shift+E)"}
-                      </span>
-                    </Command.Item>
-                    <Command.Item
-                      data-testid="cmdk-lanzar-enjambre"
-                      onSelect={() => {
-                        irASuperficie("enjambre");
-                        setPaletaAbierta(false);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <GitBranch className="size-3.5" strokeWidth={1.7} />
-                      <span>Lanzar misión en Enjambre Nativo</span>
-                    </Command.Item>
-                    <Command.Item
-                      data-testid="cmdk-abrir-laboratorio"
-                      onSelect={() => {
-                        setSuperficie("estudio");
-                        setPanelDerecho("laboratorio");
-                        setPaletaAbierta(false);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <Terminal className="size-3.5" strokeWidth={1.7} />
-                      <span>Abrir Laboratorio Políglota (Python 3 · JS WASM · SQL)</span>
-                    </Command.Item>
-                    <Command.Item
-                      onSelect={() => {
-                        setSuperficie("estudio");
-                        setPanelDerecho("arena");
-                        setPaletaAbierta(false);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <Swords className="size-3.5" strokeWidth={1.7} />
-                      <span>Abrir Arena Multi-Casa en Split-Pane</span>
-                    </Command.Item>
-                    <Command.Item
-                      onSelect={() => {
-                        setSuperficie("estudio");
-                        setPanelDerecho("lienzo");
-                        setPaletaAbierta(false);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <Code2 className="size-3.5" strokeWidth={1.7} />
-                      <span>Abrir Lienzo Vivo y Diff verificado</span>
-                    </Command.Item>
-                    <Command.Item
-                      onSelect={() => {
-                        setSuperficie("mente");
-                        setPaletaAbierta(false);
-                        void cliente
-                          .ejecutarSuenio()
-                          .then(async (res) => {
-                            if (res.ok && cliente.tieneToken()) {
-                              const g = await cliente.obtenerGrafoMente();
-                              if (g.ok) setGrafoMente(g);
-                            } else if (res.ok) {
-                              setGrafoMente((prev) => ({
-                                ...prev,
-                                ultimoSuenio: "Recién completado · Auto-Dream 4 fases",
-                              }));
-                            }
-                          })
-                          .catch(() => undefined);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <Moon className="size-3.5" strokeWidth={1.7} />
-                      <span>Ejecutar Auto-Dream (4 fases)</span>
-                    </Command.Item>
-                    <Command.Item
-                      onSelect={() => {
-                        setSuperficie("avionica");
-                        setPaletaAbierta(false);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <Flame className="size-3.5" strokeWidth={1.7} />
-                      <span>Lanzar VOPR Caos en Cabina de Aviónica</span>
-                    </Command.Item>
-                    <Command.Item
-                      data-testid="cmdk-estop-hardware"
-                      onSelect={() => {
-                        const motivo = "E-STOP activado desde paleta Ctrl+K";
-                        activarEstopGlobal(motivo);
-                        setSuperficie("mhs");
-                        setPaletaAbierta(false);
-                        void cliente.activarEstopMhs({ motivo });
-                      }}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <AlertOctagon className="size-3.5" strokeWidth={1.8} style={{ color: pal.alerta }} />
-                      <span>Activar E-STOP hardware (Direct Law inmediata)</span>
-                    </Command.Item>
-                  </Command.Group>
-
-                  <Command.Group heading="ADN Visual y Mundos">
-                    <Command.Item
-                      onSelect={() => {
-                        setPaletaAbierta(false);
-                        setModalAdnAbierto(true);
-                      }}
-                      className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                    >
-                      <span>Abrir Estudio de ADN Visual (generar piel por prompt)</span>
-                    </Command.Item>
-                    {PRESETS_ADN_ESME.map((preset) => (
-                      <Command.Item
-                        key={preset.id}
-                        onSelect={() => {
-                          aplicarAdnVisual(preset);
-                          setPaletaAbierta(false);
-                        }}
-                        className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 outline-none data-[selected=true]:bg-white/10"
-                      >
-                        <span>Cambiar ADN a {preset.nombre}</span>
-                      </Command.Item>
-                    ))}
-                  </Command.Group>
-                </Command.List>
-              </Command>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
+        {/* Ronda 31 — Paleta de Comandos Viva ⌘K estilo Raycast × Linear (extraída de EsmeEstudioV3) */}
+        <PaletaComandosViva
+          abierta={paletaAbierta}
+          onOpenChange={setPaletaAbierta}
+          pal={pal}
+          modoInterfaz={modoInterfaz}
+          adnActual={adnActual}
+          onIrASuperficie={irASuperficie}
+          onCambiarModoInterfaz={cambiarModoInterfaz}
+          onAbrirPanelDerecho={(modo) => {
+            setSuperficie("estudio");
+            setPanelDerecho(modo);
+          }}
+          onEjecutarSuenio={() => {
+            setSuperficie("mente");
+            void cliente
+              .ejecutarSuenio()
+              .then(async (res) => {
+                if (res.ok && cliente.tieneToken()) {
+                  const g = await cliente.obtenerGrafoMente();
+                  if (g.ok) setGrafoMente(g);
+                } else if (res.ok) {
+                  setGrafoMente((prev) => ({
+                    ...prev,
+                    ultimoSuenio: "Recién completado · Auto-Dream 4 fases",
+                  }));
+                }
+              })
+              .catch(() => undefined);
+          }}
+          onActivarEstop={() => {
+            const motivo = "E-STOP activado desde paleta Ctrl+K";
+            activarEstopGlobal(motivo);
+            setSuperficie("mhs");
+            void cliente.activarEstopMhs({ motivo });
+          }}
+          onAbrirEstudioAdn={() => setModalAdnAbierto(true)}
+          onAplicarAdn={aplicarAdnVisual}
+          onVistaPreviaAdn={previsualizarAdnVisual}
+          onBuscarFederado={
+            cliente.buscarFederadoRust
+              ? (q) => cliente.buscarFederadoRust!(q)
+              : undefined
+          }
+          onEjecutarComandoVivo={({ tipo, argumento }) => {
+            if (tipo === "dag") {
+              irASuperficie("enjambre");
+              return;
+            }
+            if (tipo === "auditar" || tipo === "bench" || tipo === "apca") {
+              irASuperficie("mesa");
+              return;
+            }
+            setSuperficie("estudio");
+            if (argumento) {
+              setBorrador(argumento);
+            } else if (tipo === "swe") {
+              setBorrador("Corrige ZeroDivisionError y valida dependencias multiarchivo en Python 3");
+            } else if (tipo === "mcts") {
+              setBorrador("Evoluciona una solución Pareto óptima verificada con 4 pruebas");
+            }
+            textareaRef.current?.focus();
+          }}
+        />
 
         <EstudioAdnModal
           abierto={modalAdnAbierto}

@@ -1,68 +1,75 @@
-// Ronda 27 (v3.27.0) — Almacén Cognitivo ACE Persistente de 4 Niveles (SQLite WAL + fallback JSON atómico).
+// Ronda 27/31 — Almacén Cognitivo ACE Persistente de 4 Niveles (SQLite WAL + fallback JSON atómico).
 // Inspirado en Stanford ACE + Letta/MemGPT + Mem0:
 //  - Nivel 1 (Working Memory): contexto efímero del turno activo.
 //  - Nivel 2 (Procedural / Skill Memory, tabla `reglas_ace`): reglas ACE verificadas y curadas.
 //  - Nivel 3 (Episodic Memory, tabla `episodios_ace`): episodios recientes con poda FIFO automática (tope 500).
 //  - Nivel 4 (Semantic Memory, tabla `hechos_semanticos`): hechos entidad-atributo-valor con resolución
 //    de contradicciones estilo Mem0 (`activo = 0, sustituido_por = nuevoId`).
-// Garantías fail-closed:
-//  - Sanitización contra secretos (`redactarSecretosPuenteCasas`), ANSI, bidi/control y prompt-injection
-//    antes de escribir en disco.
-//  - Límites de tamaño estrictos (`<= 4096` chars de entrada, `<= 240` chars de estrategia).
-//  - Rutas privadas saneadas a `~` (JAMÁS expone `/home/<usuario>` ni `os.homedir()`).
-//  - Snapshots portables firmados con SHA-256 canónico verificado con `timingSafeEqual`.
+// Guardias anti-symlink/rutas y validación/firma SHA-256 de snapshots delegadas a `ace-seguridad-y-snapshots.ts` (0 ciclos AST).
 
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync as NodeSqliteDatabaseSync } from "node:sqlite";
-import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js";
-import { sanearTextoEvidenciaWeb } from "./buscador-evidencia-real.js";
+import {
+  calcularWilson95AceLocal,
+  construirSnapshotPortableAce,
+  DOMINIOS_ACE_VALIDOS,
+  escribirArchivoJsonAtomicoAce,
+  esObjetoPlanoSeguroAce,
+  FORMATO_SNAPSHOT_ACE_V1,
+  MAX_CHARS_ENTRADA_ALMACEN_ACE,
+  MAX_CHARS_ESTRATEGIA_ALMACEN_ACE,
+  MAX_EPISODIOS_ACE,
+  MAX_HECHOS_ACTIVOS_ACE,
+  MAX_REGLAS_ALMACEN_ACE,
+  normalizarClaveCanonicaAce,
+  normalizarEnteroAce,
+  normalizarFlotanteAce,
+  ORIGENES_REGLA_ACE_VALIDOS,
+  RE_ID_SEGURO_ACE,
+  sanearRutaPrivadaAce,
+  sanearRutasPrivadasEnTextoAce,
+  tokenizarTextoBuscableAce,
+  validarYDecodificarSnapshotPortableAce,
+  validarYNormalizarEpisodioAce,
+  validarYNormalizarHechoCompletoAce,
+  validarYNormalizarReglaAce,
+  validarYPrepararRutaAlmacenAce,
+  validarYSanearTextoAceFailClosed,
+  type DatosSnapshotPortableAceV1,
+  type EntradaEpisodioAceV3,
+  type EpisodioAceV3,
+  type EstadoJsonAlmacenAce,
+  type HechoSemanticoAceV3,
+  type SnapshotPortableAceGenericoV1,
+} from "./ace-seguridad-y-snapshots.js";
 import type {
   DominioPlaybookAceV3,
   OrigenPlaybookAceV3,
   ReglaPlaybookAceV3,
 } from "./tipos-playbook-ace.js";
 
+export {
+  FORMATO_SNAPSHOT_ACE_V1,
+  MAX_CHARS_ENTRADA_ALMACEN_ACE,
+  MAX_CHARS_ESTRATEGIA_ALMACEN_ACE,
+  MAX_EPISODIOS_ACE,
+  MAX_HECHOS_ACTIVOS_ACE,
+  MAX_REGLAS_ALMACEN_ACE,
+  sanearRutaPrivadaAce,
+  type DatosSnapshotPortableAceV1,
+  type EntradaEpisodioAceV3,
+  type EpisodioAceV3,
+  type HechoSemanticoAceV3,
+} from "./ace-seguridad-y-snapshots.js";
+
 export const VERSION_ALMACEN_ACE_V3 = "3.29.0" as const;
-export const FORMATO_SNAPSHOT_ACE_V1 = "esme-ace-cognitivo-v1" as const;
-export const MAX_EPISODIOS_ACE = 500;
-export const MAX_REGLAS_ALMACEN_ACE = 48;
-export const MAX_HECHOS_ACTIVOS_ACE = 500;
-export const MAX_CHARS_ENTRADA_ALMACEN_ACE = 4096;
-export const MAX_CHARS_ESTRATEGIA_ALMACEN_ACE = 240;
 
 export type MotorPersistenciaAceV3 = "sqlite-wal" | "json-atomico" | "memoria";
 
-export interface EpisodioAceV3 {
-  readonly id: string;
-  readonly pregunta: string;
-  readonly dominio: DominioPlaybookAceV3;
-  readonly exito: boolean;
-  readonly autorreparado: boolean;
-  readonly intentos: number;
-  readonly costeUsd: number;
-  readonly ahorroPct: number;
-  readonly duracionMs: number;
-  readonly reciboSha256: string;
-  readonly creadoEn: string;
-}
-
-export interface EntradaEpisodioAceV3 {
-  readonly id?: string;
-  readonly pregunta: string;
-  readonly dominio?: DominioPlaybookAceV3;
-  readonly exito: boolean;
-  readonly autorreparado?: boolean;
-  readonly intentos?: number;
-  readonly costeUsd?: number;
-  readonly ahorroPct?: number;
-  readonly duracionMs?: number;
-  readonly reciboSha256?: string;
-  readonly creadoEn?: string;
-}
+export type SnapshotPortableAceV1 = SnapshotPortableAceGenericoV1<typeof VERSION_ALMACEN_ACE_V3>;
 
 export interface ResultadoGuardarReglaAceV3 {
   readonly ok: boolean;
@@ -74,19 +81,6 @@ export interface ResultadoRegistrarEpisodioAceV3 {
   readonly ok: boolean;
   readonly episodio?: EpisodioAceV3;
   readonly motivo?: string;
-}
-
-export interface HechoSemanticoAceV3 {
-  readonly id: string;
-  readonly entidad: string;
-  readonly atributo: string;
-  readonly valor: string;
-  readonly confianza: number;
-  readonly origen: string;
-  readonly activo: boolean;
-  readonly sustituidoPor: string | null;
-  readonly creadoEn: string;
-  readonly actualizadoEn: string;
 }
 
 export interface EntradaHechoSemanticoAceV3 {
@@ -126,20 +120,6 @@ export interface ResumenCognitivoAceV3 {
   readonly actualizadoEn: string;
 }
 
-export interface DatosSnapshotPortableAceV1 {
-  readonly reglas: readonly ReglaPlaybookAceV3[];
-  readonly episodios: readonly EpisodioAceV3[];
-  readonly hechos: readonly HechoSemanticoAceV3[];
-}
-
-export interface SnapshotPortableAceV1 {
-  readonly version: typeof VERSION_ALMACEN_ACE_V3;
-  readonly formato: typeof FORMATO_SNAPSHOT_ACE_V1;
-  readonly exportadoEn: string;
-  readonly datos: DatosSnapshotPortableAceV1;
-  readonly sha256: string;
-}
-
 export interface ResultadoImportarSnapshotAceV3 {
   readonly ok: boolean;
   readonly reglasImportadas: number;
@@ -176,42 +156,6 @@ export interface AlmacenCognitivoAceV3 {
   readonly cerrar: () => void;
 }
 
-const DOMINIOS_VALIDOS = new Set<DominioPlaybookAceV3>([
-  "finanzas",
-  "codigo",
-  "sql",
-  "seguridad",
-  "investigacion",
-  "general",
-]);
-
-const ORIGENES_REGLA_VALIDOS = new Set<OrigenPlaybookAceV3>([
-  "semilla-verificada",
-  "curada-por-autorreparacion",
-  "curada-por-benchmark",
-]);
-
-const CLAVES_PROTOTIPO_PROHIBIDAS = new Set(["__proto__", "constructor", "prototype"]);
-const RE_ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-const RE_CONTROLES_Y_BIDI = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
-const RE_MARCA_SECRETO = /\[(?:SECRETO|TOKEN|CRED)_REDACTAD[OA]\]|\[REDACTADO\]/i;
-const RE_SECRETOS_ADICIONALES_ACE: readonly RegExp[] = [
-  /\bsk-[A-Za-z0-9_-]{10,}\b/g,
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{12,}\b/g,
-  /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{12,}\b/gi,
-];
-const RE_ID_SEGURO = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{1,95}$/;
-const RE_SHA256_HEX = /^[a-f0-9]{64}$/;
-
-const STOP_WORDS_BUSQUEDA_HECHOS = new Set([
-  "para", "como", "pero", "este", "esta", "esto", "sobre", "desde", "hasta", "entre",
-  "cuando", "donde", "quien", "cual", "unos", "unas", "todo", "toda", "todos", "todas",
-  "solo", "tiene", "hacer", "puede", "pueden", "debe", "deben", "with", "from", "that",
-  "this", "have", "will", "your", "into", "about",
-]);
-
 type DatabaseSyncConstructor = new (
   location: string,
   options?: { open?: boolean; readOnly?: boolean },
@@ -221,409 +165,10 @@ function cargarConstructorSqliteNativo(): DatabaseSyncConstructor | null {
   try {
     const req = createRequire(import.meta.url);
     const mod = req("node:sqlite") as { DatabaseSync?: DatabaseSyncConstructor };
-    if (typeof mod?.DatabaseSync === "function") {
-      return mod.DatabaseSync;
-    }
-    return null;
+    return typeof mod?.DatabaseSync === "function" ? mod.DatabaseSync : null;
   } catch {
     return null;
   }
-}
-
-/**
- * Sanea una ruta privada reemplazando el directorio home del host o `/home/<usuario>` por `~`.
- * JAMÁS expone `/home/<usuario>` ni `/Users/<usuario>`.
- */
-export function sanearRutaPrivadaAce(ruta: string | null | undefined): string | null {
-  if (!ruta || typeof ruta !== "string") return null;
-  const limpia = ruta.replace(RE_ANSI, "").replace(RE_CONTROLES_Y_BIDI, "").trim();
-  if (!limpia || limpia === ":memory:") return null;
-  const home = os.homedir();
-  let resultado = limpia;
-  if (home && home.length >= 2 && (resultado === home || resultado.startsWith(`${home}${path.sep}`))) {
-    resultado = `~${resultado.slice(home.length)}`;
-  }
-  resultado = resultado.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~");
-  resultado = resultado.replace(/^[A-Za-z]:\\Users\\[^\\]+(?=\\|$)/, "~");
-  return resultado;
-}
-
-function sanearRutasPrivadasEnTexto(texto: string): string {
-  let out = texto;
-  const home = os.homedir();
-  if (home && home.length >= 4 && out.includes(home)) {
-    out = out.split(home).join("~");
-  }
-  out = out.replace(/\/(?:home|Users)\/[A-Za-z0-9._-]+(?=\/|\b)/g, "~");
-  out = out.replace(/[A-Za-z]:\\Users\\[A-Za-z0-9._-]+(?=\\|\b)/g, "~");
-  return out;
-}
-
-function normalizarClaveCanonica(texto: string): string {
-  return texto
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function tokenizarTextoBuscable(texto: string): string[] {
-  const norm = texto
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase();
-  const crudos = norm.match(/[a-z0-9]{2,}/g) ?? [];
-  const salida: string[] = [];
-  for (const tok of crudos) {
-    if (!STOP_WORDS_BUSQUEDA_HECHOS.has(tok)) {
-      salida.push(tok);
-    }
-  }
-  return salida;
-}
-
-function calcularWilson95Local(exitos: number, fallos: number): number {
-  const total = exitos + fallos;
-  if (total <= 0) return 0.5;
-  const z = 1.96;
-  const p = Math.max(0, Math.min(1, exitos / total));
-  const denom = 1 + (z * z) / total;
-  const centro = p + (z * z) / (2 * total);
-  const margen = z * Math.sqrt((p * (1 - p) + (z * z) / (4 * total)) / total);
-  return Math.max(0, Math.min(1, (centro - margen) / denom));
-}
-
-function validarYSanearTextoFailClosed(
-  valorCrudo: unknown,
-  opciones: {
-    readonly campo: string;
-    readonly maxEntrada?: number;
-    readonly maxSalida: number;
-    readonly minSalida: number;
-  },
-): { readonly ok: true; readonly texto: string } | { readonly ok: false; readonly motivo: string } {
-  if (typeof valorCrudo !== "string") {
-    return { ok: false, motivo: `Campo '${opciones.campo}' debe ser una cadena válida.` };
-  }
-  const maxEntrada = opciones.maxEntrada ?? MAX_CHARS_ENTRADA_ALMACEN_ACE;
-  if (valorCrudo.length > maxEntrada) {
-    return {
-      ok: false,
-      motivo: `Campo '${opciones.campo}' excede el límite máximo permitido (${maxEntrada} chars).`,
-    };
-  }
-
-  const sinAnsi = valorCrudo.replace(RE_ANSI, "").replace(RE_CONTROLES_Y_BIDI, " ");
-
-  // 1. Detección fail-closed de secretos antes de escribir en SQLite/disco
-  const sinSecretos = redactarSecretosPuenteCasas(sinAnsi);
-  if (sinSecretos !== sinAnsi || RE_MARCA_SECRETO.test(sinSecretos)) {
-    return {
-      ok: false,
-      motivo: `Campo '${opciones.campo}' rechazado fail-closed por contener credenciales o secretos.`,
-    };
-  }
-  for (const re of RE_SECRETOS_ADICIONALES_ACE) {
-    re.lastIndex = 0;
-    if (re.test(sinAnsi)) {
-      return {
-        ok: false,
-        motivo: `Campo '${opciones.campo}' rechazado fail-closed por patrón de credencial o secreto.`,
-      };
-    }
-  }
-
-  // 2. Detección fail-closed de prompt-injection
-  const saneado = sanearTextoEvidenciaWeb(sinAnsi);
-  if (saneado.inyeccionesNeutralizadas > 0) {
-    return {
-      ok: false,
-      motivo: `Campo '${opciones.campo}' rechazado fail-closed por contener inyección de instrucciones.`,
-    };
-  }
-  if (RE_MARCA_SECRETO.test(saneado.texto)) {
-    return {
-      ok: false,
-      motivo: `Campo '${opciones.campo}' rechazado fail-closed por credencial incrustada.`,
-    };
-  }
-
-  // 3. Sanitización de rutas privadas (/home/<usuario> -> ~) y recorte estricto
-  const limpio = sanearRutasPrivadasEnTexto(saneado.texto)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, opciones.maxSalida)
-    .trim();
-
-  if (limpio.length < opciones.minSalida) {
-    return {
-      ok: false,
-      motivo: `Campo '${opciones.campo}' es demasiado corto o vacío tras sanitizar (mínimo ${opciones.minSalida}).`,
-    };
-  }
-
-  return { ok: true, texto: limpio };
-}
-
-function esObjetoPlanoSeguro(valor: unknown): valor is Record<string, unknown> {
-  if (!valor || typeof valor !== "object" || Array.isArray(valor)) return false;
-  if (Object.getOwnPropertySymbols(valor).length > 0) return false;
-  const nombres = Object.getOwnPropertyNames(valor);
-  for (const k of nombres) {
-    if (CLAVES_PROTOTIPO_PROHIBIDAS.has(k)) return false;
-  }
-  return true;
-}
-
-function normalizarFechaIso(valor: unknown, defectoIso: string): string {
-  if (typeof valor !== "string" || valor.trim().length < 10) return defectoIso;
-  const ts = Date.parse(valor);
-  return Number.isFinite(ts) ? new Date(ts).toISOString() : defectoIso;
-}
-
-function normalizarEntero(valor: unknown, defecto: number, min: number, max: number): number {
-  const n = typeof valor === "number" && Number.isFinite(valor) ? Math.floor(valor) : defecto;
-  return Math.max(min, Math.min(max, n));
-}
-
-function normalizarFlotante(
-  valor: unknown,
-  defecto: number,
-  min: number,
-  max: number,
-  decimales: number,
-): number {
-  const n = typeof valor === "number" && Number.isFinite(valor) ? valor : defecto;
-  const acotado = Math.max(min, Math.min(max, n));
-  const factor = 10 ** decimales;
-  return Math.round(acotado * factor) / factor;
-}
-
-function serializarJsonCanonico(valor: unknown): string {
-  if (valor === null || typeof valor !== "object") {
-    return JSON.stringify(valor);
-  }
-  if (Array.isArray(valor)) {
-    return `[${valor.map((item) => serializarJsonCanonico(item)).join(",")}]`;
-  }
-  const obj = valor as Record<string, unknown>;
-  const claves = Object.keys(obj).sort();
-  const partes: string[] = [];
-  for (const k of claves) {
-    const v = obj[k];
-    if (v === undefined) continue;
-    partes.push(`${JSON.stringify(k)}:${serializarJsonCanonico(v)}`);
-  }
-  return `{${partes.join(",")}}`;
-}
-
-function calcularSha256Snapshot(payload: {
-  readonly version: typeof VERSION_ALMACEN_ACE_V3;
-  readonly formato: typeof FORMATO_SNAPSHOT_ACE_V1;
-  readonly exportadoEn: string;
-  readonly datos: DatosSnapshotPortableAceV1;
-}): string {
-  return createHash("sha256").update(serializarJsonCanonico(payload)).digest("hex");
-}
-
-function validarYNormalizarRegla(
-  cruda: unknown,
-  ahoraIso: string,
-): { readonly ok: true; readonly regla: ReglaPlaybookAceV3 } | { readonly ok: false; readonly motivo: string } {
-  if (!esObjetoPlanoSeguro(cruda)) {
-    return { ok: false, motivo: "Regla ACE inválida (no es un objeto seguro)." };
-  }
-  const id = typeof cruda.id === "string" ? cruda.id.trim() : "";
-  if (!RE_ID_SEGURO.test(id)) {
-    return { ok: false, motivo: "Identificador de regla ACE inválido." };
-  }
-  const dominio = cruda.dominio as DominioPlaybookAceV3;
-  if (!DOMINIOS_VALIDOS.has(dominio)) {
-    return { ok: false, motivo: "Dominio de regla ACE inválido." };
-  }
-  const origen = cruda.origen as OrigenPlaybookAceV3;
-  if (!ORIGENES_REGLA_VALIDOS.has(origen)) {
-    return { ok: false, motivo: "Origen de regla ACE inválido." };
-  }
-  const est = validarYSanearTextoFailClosed(cruda.estrategia, {
-    campo: "estrategia",
-    maxEntrada: MAX_CHARS_ENTRADA_ALMACEN_ACE,
-    maxSalida: MAX_CHARS_ESTRATEGIA_ALMACEN_ACE,
-    minSalida: 12,
-  });
-  if (!est.ok) return est;
-
-  return {
-    ok: true,
-    regla: {
-      id,
-      dominio,
-      estrategia: est.texto,
-      origen,
-      exitos: normalizarEntero(cruda.exitos, 1, 0, 1_000_000),
-      fallos: normalizarEntero(cruda.fallos, 0, 0, 1_000_000),
-      creadaEn: normalizarFechaIso(cruda.creadaEn, ahoraIso),
-      ultimoUsoEn: normalizarFechaIso(cruda.ultimoUsoEn, ahoraIso),
-    },
-  };
-}
-
-function validarYNormalizarEpisodio(
-  crudo: unknown,
-  ahoraIso: string,
-  secuencia: number,
-): { readonly ok: true; readonly episodio: EpisodioAceV3 } | { readonly ok: false; readonly motivo: string } {
-  if (!esObjetoPlanoSeguro(crudo)) {
-    return { ok: false, motivo: "Episodio ACE inválido (no es un objeto seguro)." };
-  }
-  const domRaw = crudo.dominio === undefined ? "general" : crudo.dominio;
-  if (typeof domRaw !== "string" || !DOMINIOS_VALIDOS.has(domRaw as DominioPlaybookAceV3)) {
-    return { ok: false, motivo: "Dominio de episodio ACE inválido." };
-  }
-  const dominio = domRaw as DominioPlaybookAceV3;
-
-  const preg = validarYSanearTextoFailClosed(crudo.pregunta, {
-    campo: "pregunta",
-    maxEntrada: MAX_CHARS_ENTRADA_ALMACEN_ACE,
-    maxSalida: 320,
-    minSalida: 2,
-  });
-  if (!preg.ok) return preg;
-
-  const creadoEn = normalizarFechaIso(crudo.creadoEn, ahoraIso);
-  let id: string;
-  if (typeof crudo.id === "string" && crudo.id.trim().length > 0) {
-    id = crudo.id.trim();
-    if (!RE_ID_SEGURO.test(id)) {
-      return { ok: false, motivo: "Identificador de episodio ACE inválido." };
-    }
-  } else {
-    const sufijo = createHash("sha256")
-      .update(`${dominio}:${preg.texto}:${creadoEn}:${secuencia}`)
-      .digest("hex")
-      .slice(0, 12);
-    id = `ep-${sufijo}`;
-  }
-
-  const exito = Boolean(crudo.exito);
-  const autorreparado = Boolean(crudo.autorreparado);
-  const intentos = normalizarEntero(crudo.intentos, 1, 1, 50);
-  const costeUsd = normalizarFlotante(crudo.costeUsd, 0, 0, 10_000, 6);
-  const ahorroPct = normalizarFlotante(crudo.ahorroPct, 0, 0, 100, 1);
-  const duracionMs = normalizarEntero(crudo.duracionMs, 0, 0, 3_600_000);
-
-  let reciboSha256: string;
-  if (typeof crudo.reciboSha256 === "string" && /^[a-f0-9]{16,64}$/i.test(crudo.reciboSha256.trim())) {
-    reciboSha256 = crudo.reciboSha256.trim().toLowerCase();
-  } else {
-    reciboSha256 = createHash("sha256")
-      .update(`${id}|${dominio}|${preg.texto}|${exito}|${intentos}|${costeUsd}|${creadoEn}`)
-      .digest("hex");
-  }
-
-  return {
-    ok: true,
-    episodio: {
-      id,
-      pregunta: preg.texto,
-      dominio,
-      exito,
-      autorreparado,
-      intentos,
-      costeUsd,
-      ahorroPct,
-      duracionMs,
-      reciboSha256,
-      creadoEn,
-    },
-  };
-}
-
-function validarYNormalizarHechoCompleto(
-  crudo: unknown,
-  ahoraIso: string,
-): { readonly ok: true; readonly hecho: HechoSemanticoAceV3 } | { readonly ok: false; readonly motivo: string } {
-  if (!esObjetoPlanoSeguro(crudo)) {
-    return { ok: false, motivo: "Hecho semántico inválido (no es un objeto seguro)." };
-  }
-  const id = typeof crudo.id === "string" ? crudo.id.trim() : "";
-  if (!RE_ID_SEGURO.test(id)) {
-    return { ok: false, motivo: "Identificador de hecho semántico inválido." };
-  }
-  const ent = validarYSanearTextoFailClosed(crudo.entidad, {
-    campo: "entidad",
-    maxSalida: 120,
-    minSalida: 1,
-  });
-  if (!ent.ok) return ent;
-
-  const atr = validarYSanearTextoFailClosed(crudo.atributo, {
-    campo: "atributo",
-    maxSalida: 120,
-    minSalida: 1,
-  });
-  if (!atr.ok) return atr;
-
-  const val = validarYSanearTextoFailClosed(crudo.valor, {
-    campo: "valor",
-    maxSalida: 240,
-    minSalida: 1,
-  });
-  if (!val.ok) return val;
-
-  const org = validarYSanearTextoFailClosed(
-    typeof crudo.origen === "string" && crudo.origen.trim().length > 0 ? crudo.origen : "snapshot-importado",
-    { campo: "origen", maxSalida: 120, minSalida: 1 },
-  );
-  if (!org.ok) return org;
-
-  let sustituidoPor: string | null = null;
-  if (crudo.sustituidoPor !== null && crudo.sustituidoPor !== undefined) {
-    if (typeof crudo.sustituidoPor !== "string" || !RE_ID_SEGURO.test(crudo.sustituidoPor.trim())) {
-      return { ok: false, motivo: "Referencia sustituidoPor inválida en hecho semántico." };
-    }
-    sustituidoPor = crudo.sustituidoPor.trim();
-  }
-
-  return {
-    ok: true,
-    hecho: {
-      id,
-      entidad: ent.texto,
-      atributo: atr.texto,
-      valor: val.texto,
-      confianza: normalizarFlotante(crudo.confianza, 0.85, 0, 1, 3),
-      origen: org.texto,
-      activo: Boolean(crudo.activo),
-      sustituidoPor,
-      creadoEn: normalizarFechaIso(crudo.creadoEn, ahoraIso),
-      actualizadoEn: normalizarFechaIso(crudo.actualizadoEn, ahoraIso),
-    },
-  };
-}
-
-interface EstadoJsonInterno {
-  reglas: ReglaPlaybookAceV3[];
-  episodios: EpisodioAceV3[];
-  hechos: HechoSemanticoAceV3[];
-}
-
-function escribirArchivoJsonAtomico(rutaArchivo: string, estado: EstadoJsonInterno): void {
-  const dir = path.dirname(rutaArchivo);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const rutaTmp = `${rutaArchivo}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  const contenido = JSON.stringify(
-    {
-      version: VERSION_ALMACEN_ACE_V3,
-      formato: FORMATO_SNAPSHOT_ACE_V1,
-      datos: estado,
-    },
-    null,
-    2,
-  );
-  writeFileSync(rutaTmp, contenido, { encoding: "utf8", mode: 0o600 });
-  renameSync(rutaTmp, rutaArchivo);
 }
 
 function inicializarEsquemaSqlite(db: NodeSqliteDatabaseSync, usarWal: boolean): void {
@@ -683,12 +228,12 @@ function mapearFilaRegla(row: Record<string, unknown>): ReglaPlaybookAceV3 {
   const orig = String(row.origen ?? "curada-por-benchmark") as OrigenPlaybookAceV3;
   return {
     id: String(row.id ?? ""),
-    dominio: DOMINIOS_VALIDOS.has(dom) ? dom : "general",
-    estrategia: sanearRutasPrivadasEnTexto(String(row.estrategia ?? "")).slice(
+    dominio: DOMINIOS_ACE_VALIDOS.has(dom) ? dom : "general",
+    estrategia: sanearRutasPrivadasEnTextoAce(String(row.estrategia ?? "")).slice(
       0,
       MAX_CHARS_ESTRATEGIA_ALMACEN_ACE,
     ),
-    origen: ORIGENES_REGLA_VALIDOS.has(orig) ? orig : "curada-por-benchmark",
+    origen: ORIGENES_REGLA_ACE_VALIDOS.has(orig) ? orig : "curada-por-benchmark",
     exitos: Number(row.exitos ?? 0) || 0,
     fallos: Number(row.fallos ?? 0) || 0,
     creadaEn: String(row.creada_en ?? ""),
@@ -700,8 +245,8 @@ function mapearFilaEpisodio(row: Record<string, unknown>): EpisodioAceV3 {
   const dom = String(row.dominio ?? "general") as DominioPlaybookAceV3;
   return {
     id: String(row.id ?? ""),
-    pregunta: sanearRutasPrivadasEnTexto(String(row.pregunta ?? "")),
-    dominio: DOMINIOS_VALIDOS.has(dom) ? dom : "general",
+    pregunta: sanearRutasPrivadasEnTextoAce(String(row.pregunta ?? "")),
+    dominio: DOMINIOS_ACE_VALIDOS.has(dom) ? dom : "general",
     exito: Number(row.exito ?? 0) === 1,
     autorreparado: Number(row.autorreparado ?? 0) === 1,
     intentos: Number(row.intentos ?? 1) || 1,
@@ -716,13 +261,14 @@ function mapearFilaEpisodio(row: Record<string, unknown>): EpisodioAceV3 {
 function mapearFilaHecho(row: Record<string, unknown>): HechoSemanticoAceV3 {
   return {
     id: String(row.id ?? ""),
-    entidad: sanearRutasPrivadasEnTexto(String(row.entidad ?? "")),
-    atributo: sanearRutasPrivadasEnTexto(String(row.atributo ?? "")),
-    valor: sanearRutasPrivadasEnTexto(String(row.valor ?? "")),
+    entidad: sanearRutasPrivadasEnTextoAce(String(row.entidad ?? "")),
+    atributo: sanearRutasPrivadasEnTextoAce(String(row.atributo ?? "")),
+    valor: sanearRutasPrivadasEnTextoAce(String(row.valor ?? "")),
     confianza: Number(row.confianza ?? 0.85) || 0,
-    origen: sanearRutasPrivadasEnTexto(String(row.origen ?? "")),
+    origen: sanearRutasPrivadasEnTextoAce(String(row.origen ?? "")),
     activo: Number(row.activo ?? 0) === 1,
-    sustituidoPor: row.sustituido_por === null || row.sustituido_por === undefined ? null : String(row.sustituido_por),
+    sustituidoPor:
+      row.sustituido_por === null || row.sustituido_por === undefined ? null : String(row.sustituido_por),
     creadoEn: String(row.creado_en ?? ""),
     actualizadoEn: String(row.actualizado_en ?? ""),
   };
@@ -731,8 +277,8 @@ function mapearFilaHecho(row: Record<string, unknown>): HechoSemanticoAceV3 {
 function ordenarReglasTop(reglas: readonly ReglaPlaybookAceV3[], limite: number): readonly ReglaPlaybookAceV3[] {
   return [...reglas]
     .sort((a, b) => {
-      const wa = calcularWilson95Local(a.exitos, a.fallos);
-      const wb = calcularWilson95Local(b.exitos, b.fallos);
+      const wa = calcularWilson95AceLocal(a.exitos, a.fallos);
+      const wb = calcularWilson95AceLocal(b.exitos, b.fallos);
       if (wb !== wa) return wb - wa;
       if (b.exitos !== a.exitos) return b.exitos - a.exitos;
       return (Date.parse(b.ultimoUsoEn) || 0) - (Date.parse(a.ultimoUsoEn) || 0);
@@ -748,7 +294,7 @@ export function crearAlmacenCognitivoAce(
   opciones: OpcionesAlmacenCognitivoAceV3 = {},
 ): AlmacenCognitivoAceV3 {
   const ahora: () => Date = opciones.ahora ?? (() => new Date());
-  const maxEpisodios = normalizarEntero(opciones.maxEpisodios, MAX_EPISODIOS_ACE, 1, MAX_EPISODIOS_ACE);
+  const maxEpisodios = normalizarEnteroAce(opciones.maxEpisodios, MAX_EPISODIOS_ACE, 1, MAX_EPISODIOS_ACE);
   const rutaCruda = typeof opciones.rutaArchivo === "string" ? opciones.rutaArchivo.trim() : "";
 
   if (rutaCruda.includes("\0")) {
@@ -760,64 +306,7 @@ export function crearAlmacenCognitivoAce(
   const rutaResuelta = esArchivoReal ? path.resolve(rutaCruda) : null;
 
   if (rutaResuelta) {
-    const rutasProtegidas = [
-      path.resolve(os.homedir(), "Daimon/data/mente_v2"),
-      path.resolve(os.homedir(), ".ssh"),
-      path.resolve(os.homedir(), "rea"),
-      path.resolve(os.homedir(), ".config/Esme/mente"),
-    ];
-    const esRutaProtegida = (candidata: string): boolean => {
-      const norm = path.resolve(candidata);
-      if (/(?:^|\/)(?:mente_v2|\.ssh)(?:\/|$)/.test(norm)) return true;
-      return rutasProtegidas.some((p) => norm === p || norm.startsWith(`${p}${path.sep}`));
-    };
-    const verificarNoSymlink = (objetivo: string, permitirDir: boolean): void => {
-      try {
-        const st = lstatSync(objetivo);
-        if (st.isSymbolicLink() || (!permitirDir && st.isDirectory())) {
-          throw new Error("Ruta de Almacén Cognitivo ACE rechazada fail-closed (symlink o directorio).");
-        }
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
-          throw err;
-        }
-      }
-    };
-
-    if (esRutaProtegida(rutaResuelta)) {
-      throw new Error("Ruta de Almacén Cognitivo ACE rechazada fail-closed (directorio protegido).");
-    }
-
-    // Bloquear symlinks (incluidos dangling symlinks) en el archivo destino y sidecars WAL/SHM
-    verificarNoSymlink(rutaResuelta, false);
-    verificarNoSymlink(`${rutaResuelta}-wal`, false);
-    verificarNoSymlink(`${rutaResuelta}-shm`, false);
-
-    // Recorrer ancestros existentes hacia arriba bloqueando directorios symlink y destinos protegidos
-    const tmpBase = path.resolve(os.tmpdir());
-    let actual = path.dirname(rutaResuelta);
-    const ancestrosVistos = new Set<string>();
-    while (actual && !ancestrosVistos.has(actual)) {
-      ancestrosVistos.add(actual);
-      if (esRutaProtegida(actual)) {
-        throw new Error("Ruta de Almacén Cognitivo ACE rechazada fail-closed (directorio protegido).");
-      }
-      const esRaizOSistema = actual === path.parse(actual).root || actual === tmpBase;
-      if (!esRaizOSistema) {
-        verificarNoSymlink(actual, true);
-      }
-      if (existsSync(actual)) {
-        const real = realpathSync(actual);
-        if (esRutaProtegida(real)) {
-          throw new Error("Ruta de Almacén Cognitivo ACE rechazada fail-closed (realpath protegido).");
-        }
-      }
-      const padre = path.dirname(actual);
-      if (padre === actual) break;
-      actual = padre;
-    }
-
-    mkdirSync(path.dirname(rutaResuelta), { recursive: true, mode: 0o700 });
+    validarYPrepararRutaAlmacenAce(rutaResuelta);
   }
 
   const DatabaseSyncCtor =
@@ -825,7 +314,7 @@ export function crearAlmacenCognitivoAce(
 
   let db: NodeSqliteDatabaseSync | null = null;
   let motorPersistencia: MotorPersistenciaAceV3;
-  let estadoJson: EstadoJsonInterno = { reglas: [], episodios: [], hechos: [] };
+  let estadoJson: EstadoJsonAlmacenAce = { reglas: [], episodios: [], hechos: [] };
   let cerrado = false;
   let contadorSecuencia = 0;
 
@@ -852,32 +341,30 @@ export function crearAlmacenCognitivoAce(
 
   if (motorPersistencia === "json-atomico" && rutaResuelta && existsSync(rutaResuelta)) {
     try {
-      const texto = readFileSync(rutaResuelta, "utf8");
-      const parsed = JSON.parse(texto) as unknown;
-      if (esObjetoPlanoSeguro(parsed) && esObjetoPlanoSeguro(parsed.datos)) {
+      const parsed = JSON.parse(readFileSync(rutaResuelta, "utf8")) as unknown;
+      if (esObjetoPlanoSeguroAce(parsed) && esObjetoPlanoSeguroAce(parsed.datos)) {
         const datos = parsed.datos;
         const ahoraIso = ahora().toISOString();
         if (Array.isArray(datos.reglas)) {
           for (const item of datos.reglas.slice(0, MAX_REGLAS_ALMACEN_ACE)) {
-            const v = validarYNormalizarRegla(item, ahoraIso);
+            const v = validarYNormalizarReglaAce(item, ahoraIso);
             if (v.ok) estadoJson.reglas.push(v.regla);
           }
         }
         if (Array.isArray(datos.episodios)) {
           for (const item of datos.episodios.slice(0, maxEpisodios)) {
-            const v = validarYNormalizarEpisodio(item, ahoraIso, ++contadorSecuencia);
+            const v = validarYNormalizarEpisodioAce(item, ahoraIso, ++contadorSecuencia);
             if (v.ok) estadoJson.episodios.push(v.episodio);
           }
         }
         if (Array.isArray(datos.hechos)) {
           for (const item of datos.hechos.slice(0, MAX_HECHOS_ACTIVOS_ACE * 4)) {
-            const v = validarYNormalizarHechoCompleto(item, ahoraIso);
+            const v = validarYNormalizarHechoCompletoAce(item, ahoraIso);
             if (v.ok) estadoJson.hechos.push(v.hecho);
           }
         }
       }
     } catch {
-      // Archivo vacío o corrupto: arranca limpio fail-closed sin propagar datos inválidos
       estadoJson = { reglas: [], episodios: [], hechos: [] };
     }
   }
@@ -886,7 +373,7 @@ export function crearAlmacenCognitivoAce(
 
   const persistirJsonSiAplica = (): void => {
     if (motorPersistencia === "json-atomico" && rutaResuelta) {
-      escribirArchivoJsonAtomico(rutaResuelta, estadoJson);
+      escribirArchivoJsonAtomicoAce(rutaResuelta, VERSION_ALMACEN_ACE_V3, estadoJson);
     }
   };
 
@@ -913,40 +400,30 @@ export function crearAlmacenCognitivoAce(
 
   const guardarRegla = (regla: ReglaPlaybookAceV3): ResultadoGuardarReglaAceV3 => {
     verificarAbierto();
-    const validada = validarYNormalizarRegla(regla, ahora().toISOString());
-    if (!validada.ok) {
-      return { ok: false, motivo: validada.motivo };
-    }
+    const validada = validarYNormalizarReglaAce(regla, ahora().toISOString());
+    if (!validada.ok) return { ok: false, motivo: validada.motivo };
     const r = validada.regla;
     if (db) {
       db.prepare(
         `INSERT INTO reglas_ace (id, dominio, estrategia, origen, exitos, fallos, creada_en, ultimo_uso_en)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
-           dominio = excluded.dominio,
-           estrategia = excluded.estrategia,
-           origen = excluded.origen,
-           exitos = excluded.exitos,
-           fallos = excluded.fallos,
-           creada_en = excluded.creada_en,
-           ultimo_uso_en = excluded.ultimo_uso_en`,
+           dominio = excluded.dominio, estrategia = excluded.estrategia, origen = excluded.origen,
+           exitos = excluded.exitos, fallos = excluded.fallos,
+           creada_en = excluded.creada_en, ultimo_uso_en = excluded.ultimo_uso_en`,
       ).run(r.id, r.dominio, r.estrategia, r.origen, r.exitos, r.fallos, r.creadaEn, r.ultimoUsoEn);
       return { ok: true, regla: r };
     }
-
     const idx = estadoJson.reglas.findIndex((item) => item.id === r.id);
-    if (idx >= 0) {
-      estadoJson.reglas[idx] = r;
-    } else {
-      estadoJson.reglas.push(r);
-    }
+    if (idx >= 0) estadoJson.reglas[idx] = r;
+    else estadoJson.reglas.push(r);
     persistirJsonSiAplica();
     return { ok: true, regla: r };
   };
 
   const eliminarRegla = (id: string): boolean => {
     verificarAbierto();
-    if (typeof id !== "string" || !RE_ID_SEGURO.test(id.trim())) return false;
+    if (typeof id !== "string" || !RE_ID_SEGURO_ACE.test(id.trim())) return false;
     const idLimpio = id.trim();
     if (db) {
       const res = db.prepare("DELETE FROM reglas_ace WHERE id = ?").run(idLimpio);
@@ -963,11 +440,7 @@ export function crearAlmacenCognitivoAce(
     if (db) {
       db.prepare(
         `DELETE FROM episodios_ace
-         WHERE rowid NOT IN (
-           SELECT rowid FROM episodios_ace
-           ORDER BY creado_en DESC, rowid DESC
-           LIMIT ?
-         )`,
+         WHERE rowid NOT IN (SELECT rowid FROM episodios_ace ORDER BY creado_en DESC, rowid DESC LIMIT ?)`,
       ).run(maxEpisodios);
       return;
     }
@@ -978,10 +451,8 @@ export function crearAlmacenCognitivoAce(
 
   const registrarEpisodio = (ep: EntradaEpisodioAceV3): ResultadoRegistrarEpisodioAceV3 => {
     verificarAbierto();
-    const validado = validarYNormalizarEpisodio(ep, ahora().toISOString(), ++contadorSecuencia);
-    if (!validado.ok) {
-      return { ok: false, motivo: validado.motivo };
-    }
+    const validado = validarYNormalizarEpisodioAce(ep, ahora().toISOString(), ++contadorSecuencia);
+    if (!validado.ok) return { ok: false, motivo: validado.motivo };
     const item = validado.episodio;
 
     if (db) {
@@ -992,16 +463,10 @@ export function crearAlmacenCognitivoAce(
              (id, pregunta, dominio, exito, autorreparado, intentos, coste_usd, ahorro_pct, duracion_ms, recibo_sha256, creado_en)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
-             pregunta = excluded.pregunta,
-             dominio = excluded.dominio,
-             exito = excluded.exito,
-             autorreparado = excluded.autorreparado,
-             intentos = excluded.intentos,
-             coste_usd = excluded.coste_usd,
-             ahorro_pct = excluded.ahorro_pct,
-             duracion_ms = excluded.duracion_ms,
-             recibo_sha256 = excluded.recibo_sha256,
-             creado_en = excluded.creado_en`,
+             pregunta = excluded.pregunta, dominio = excluded.dominio, exito = excluded.exito,
+             autorreparado = excluded.autorreparado, intentos = excluded.intentos, coste_usd = excluded.coste_usd,
+             ahorro_pct = excluded.ahorro_pct, duracion_ms = excluded.duracion_ms,
+             recibo_sha256 = excluded.recibo_sha256, creado_en = excluded.creado_en`,
         ).run(
           item.id,
           item.pregunta,
@@ -1025,9 +490,7 @@ export function crearAlmacenCognitivoAce(
     }
 
     const idx = estadoJson.episodios.findIndex((e) => e.id === item.id);
-    if (idx >= 0) {
-      estadoJson.episodios.splice(idx, 1);
-    }
+    if (idx >= 0) estadoJson.episodios.splice(idx, 1);
     estadoJson.episodios.push(item);
     podarEpisodiosFifo();
     persistirJsonSiAplica();
@@ -1036,14 +499,12 @@ export function crearAlmacenCognitivoAce(
 
   const listarEpisodiosRecientes = (limite = 20): readonly EpisodioAceV3[] => {
     verificarAbierto();
-    const lim = normalizarEntero(limite, 20, 1, maxEpisodios);
+    const lim = normalizarEnteroAce(limite, 20, 1, maxEpisodios);
     if (db) {
       const filas = db
         .prepare(
           `SELECT id, pregunta, dominio, exito, autorreparado, intentos, coste_usd, ahorro_pct, duracion_ms, recibo_sha256, creado_en
-           FROM episodios_ace
-           ORDER BY creado_en DESC, rowid DESC
-           LIMIT ?`,
+           FROM episodios_ace ORDER BY creado_en DESC, rowid DESC LIMIT ?`,
         )
         .all(lim) as Record<string, unknown>[];
       return filas.map(mapearFilaEpisodio);
@@ -1059,14 +520,10 @@ export function crearAlmacenCognitivoAce(
     if (db) {
       const sql = soloActivos
         ? `SELECT id, entidad, atributo, valor, confianza, origen, activo, sustituido_por, creado_en, actualizado_en
-           FROM hechos_semanticos
-           WHERE activo = 1
-           ORDER BY actualizado_en DESC, rowid DESC`
+           FROM hechos_semanticos WHERE activo = 1 ORDER BY actualizado_en DESC, rowid DESC`
         : `SELECT id, entidad, atributo, valor, confianza, origen, activo, sustituido_por, creado_en, actualizado_en
-           FROM hechos_semanticos
-           ORDER BY actualizado_en DESC, rowid DESC`;
-      const filas = db.prepare(sql).all() as Record<string, unknown>[];
-      return filas.map(mapearFilaHecho);
+           FROM hechos_semanticos ORDER BY actualizado_en DESC, rowid DESC`;
+      return (db.prepare(sql).all() as Record<string, unknown>[]).map(mapearFilaHecho);
     }
     const filtrados = soloActivos ? estadoJson.hechos.filter((h) => h.activo) : estadoJson.hechos;
     return [...filtrados]
@@ -1079,78 +536,51 @@ export function crearAlmacenCognitivoAce(
     entrada: EntradaHechoSemanticoAceV3,
   ): ResultadoUpsertHechoSemanticoV3 => {
     verificarAbierto();
-    if (!esObjetoPlanoSeguro(entrada)) {
+    if (!esObjetoPlanoSeguroAce(entrada)) {
       return { ok: false, accion: "rechazado", motivo: "Entrada de hecho semántico inválida." };
     }
-    const ent = validarYSanearTextoFailClosed(entrada.entidad, {
-      campo: "entidad",
-      maxSalida: 120,
-      minSalida: 1,
-    });
+    const ent = validarYSanearTextoAceFailClosed(entrada.entidad, { campo: "entidad", maxSalida: 120, minSalida: 1 });
     if (!ent.ok) return { ok: false, accion: "rechazado", motivo: ent.motivo };
-
-    const atr = validarYSanearTextoFailClosed(entrada.atributo, {
-      campo: "atributo",
-      maxSalida: 120,
-      minSalida: 1,
-    });
+    const atr = validarYSanearTextoAceFailClosed(entrada.atributo, { campo: "atributo", maxSalida: 120, minSalida: 1 });
     if (!atr.ok) return { ok: false, accion: "rechazado", motivo: atr.motivo };
-
-    const val = validarYSanearTextoFailClosed(entrada.valor, {
-      campo: "valor",
-      maxSalida: 240,
-      minSalida: 1,
-    });
+    const val = validarYSanearTextoAceFailClosed(entrada.valor, { campo: "valor", maxSalida: 240, minSalida: 1 });
     if (!val.ok) return { ok: false, accion: "rechazado", motivo: val.motivo };
-
-    const orgRaw =
-      typeof entrada.origen === "string" && entrada.origen.trim().length > 0
-        ? entrada.origen
-        : "memoria-semantica";
-    const org = validarYSanearTextoFailClosed(orgRaw, {
-      campo: "origen",
-      maxSalida: 120,
-      minSalida: 1,
-    });
+    const orgRaw = typeof entrada.origen === "string" && entrada.origen.trim().length > 0 ? entrada.origen : "memoria-semantica";
+    const org = validarYSanearTextoAceFailClosed(orgRaw, { campo: "origen", maxSalida: 120, minSalida: 1 });
     if (!org.ok) return { ok: false, accion: "rechazado", motivo: org.motivo };
 
-    const confianza = normalizarFlotante(entrada.confianza, 0.85, 0, 1, 3);
+    const confianza = normalizarFlotanteAce(entrada.confianza, 0.85, 0, 1, 3);
     const tsAhora = ahora().toISOString();
-    const canonEnt = normalizarClaveCanonica(ent.texto);
-    const canonAtr = normalizarClaveCanonica(atr.texto);
-    const canonVal = normalizarClaveCanonica(val.texto);
+    const canonEnt = normalizarClaveCanonicaAce(ent.texto);
+    const canonAtr = normalizarClaveCanonicaAce(atr.texto);
+    const canonVal = normalizarClaveCanonicaAce(val.texto);
 
-    const activos = leerTodosHechosInterno(true);
-    const existente = activos.find(
+    const existente = leerTodosHechosInterno(true).find(
       (h) =>
-        normalizarClaveCanonica(h.entidad) === canonEnt &&
-        normalizarClaveCanonica(h.atributo) === canonAtr,
+        normalizarClaveCanonicaAce(h.entidad) === canonEnt &&
+        normalizarClaveCanonicaAce(h.atributo) === canonAtr,
     );
 
-    if (existente && normalizarClaveCanonica(existente.valor) === canonVal) {
-      const confianzaActualizada = Math.max(existente.confianza, confianza);
+    if (existente && normalizarClaveCanonicaAce(existente.valor) === canonVal) {
       const actualizado: HechoSemanticoAceV3 = {
         ...existente,
-        confianza: confianzaActualizada,
+        confianza: Math.max(existente.confianza, confianza),
         origen: org.texto,
         actualizadoEn: tsAhora,
       };
       if (db) {
-        db.prepare(
-          `UPDATE hechos_semanticos
-           SET confianza = ?, origen = ?, actualizado_en = ?
-           WHERE id = ?`,
-        ).run(actualizado.confianza, actualizado.origen, actualizado.actualizadoEn, actualizado.id);
+        db.prepare("UPDATE hechos_semanticos SET confianza = ?, origen = ?, actualizado_en = ? WHERE id = ?").run(
+          actualizado.confianza,
+          actualizado.origen,
+          actualizado.actualizadoEn,
+          actualizado.id,
+        );
       } else {
         const idx = estadoJson.hechos.findIndex((h) => h.id === existente.id);
         if (idx >= 0) estadoJson.hechos[idx] = actualizado;
         persistirJsonSiAplica();
       }
-      return {
-        ok: true,
-        accion: "actualizado-sin-cambio",
-        hecho: actualizado,
-      };
+      return { ok: true, accion: "actualizado-sin-cambio", hecho: actualizado };
     }
 
     const hashId = createHash("sha256")
@@ -1180,11 +610,11 @@ export function crearAlmacenCognitivoAce(
       if (db) {
         db.exec("BEGIN IMMEDIATE");
         try {
-          db.prepare(
-            `UPDATE hechos_semanticos
-             SET activo = 0, sustituido_por = ?, actualizado_en = ?
-             WHERE id = ?`,
-          ).run(nuevoHecho.id, tsAhora, existente.id);
+          db.prepare("UPDATE hechos_semanticos SET activo = 0, sustituido_por = ?, actualizado_en = ? WHERE id = ?").run(
+            nuevoHecho.id,
+            tsAhora,
+            existente.id,
+          );
           db.prepare(
             `INSERT INTO hechos_semanticos
                (id, entidad, atributo, valor, confianza, origen, activo, sustituido_por, creado_en, actualizado_en)
@@ -1210,12 +640,7 @@ export function crearAlmacenCognitivoAce(
         estadoJson.hechos.push(nuevoHecho);
         persistirJsonSiAplica();
       }
-      return {
-        ok: true,
-        accion: "contradiccion-resuelta",
-        hecho: nuevoHecho,
-        hechoSustituido,
-      };
+      return { ok: true, accion: "contradiccion-resuelta", hecho: nuevoHecho, hechoSustituido };
     }
 
     if (db) {
@@ -1237,65 +662,50 @@ export function crearAlmacenCognitivoAce(
       estadoJson.hechos.push(nuevoHecho);
       persistirJsonSiAplica();
     }
-
-    return {
-      ok: true,
-      accion: "insertado",
-      hecho: nuevoHecho,
-    };
+    return { ok: true, accion: "insertado", hecho: nuevoHecho };
   };
 
   const buscarHechosSemanticos = (consulta: string, limite = 6): readonly HechoSemanticoAceV3[] => {
     verificarAbierto();
-    const lim = normalizarEntero(limite, 6, 1, 50);
+    const lim = normalizarEnteroAce(limite, 6, 1, 50);
     const activos = leerTodosHechosInterno(true);
     if (activos.length === 0) return [];
 
     const consultaTexto = typeof consulta === "string" ? consulta.trim() : "";
-    const tokensConsulta = [...new Set(tokenizarTextoBuscable(consultaTexto))];
+    const tokensConsulta = [...new Set(tokenizarTextoBuscableAce(consultaTexto))];
     if (tokensConsulta.length === 0) {
       return [...activos]
-        .sort(
-          (a, b) =>
-            b.confianza - a.confianza ||
-            (Date.parse(b.actualizadoEn) || 0) - (Date.parse(a.actualizadoEn) || 0),
-        )
+        .sort((a, b) => b.confianza - a.confianza || (Date.parse(b.actualizadoEn) || 0) - (Date.parse(a.actualizadoEn) || 0))
         .slice(0, lim);
     }
 
-    const canonConsulta = normalizarClaveCanonica(consultaTexto);
+    const canonConsulta = normalizarClaveCanonicaAce(consultaTexto);
     const ahoraMs = ahora().getTime();
-    const docs = activos.map((h) => {
-      const toks = tokenizarTextoBuscable(`${h.entidad} ${h.atributo} ${h.valor} ${h.origen}`);
-      return { hecho: h, toks };
-    });
+    const docs = activos.map((h) => ({
+      hecho: h,
+      toks: tokenizarTextoBuscableAce(`${h.entidad} ${h.atributo} ${h.valor} ${h.origen}`),
+    }));
     const avgdl = docs.reduce((acc, d) => acc + d.toks.length, 0) / Math.max(1, docs.length);
     const nDocs = docs.length;
-
     const df = new Map<string, number>();
     for (const q of tokensConsulta) {
       let c = 0;
-      for (const d of docs) {
-        if (d.toks.includes(q)) c++;
-      }
+      for (const d of docs) if (d.toks.includes(q)) c++;
       df.set(q, c);
     }
 
     const k1 = 1.2;
     const b = 0.75;
     const puntuados: { hecho: HechoSemanticoAceV3; puntaje: number }[] = [];
-
     for (const d of docs) {
-      const canonEnt = normalizarClaveCanonica(d.hecho.entidad);
-      const canonAtr = normalizarClaveCanonica(d.hecho.atributo);
-      const canonVal = normalizarClaveCanonica(d.hecho.valor);
+      const canonEnt = normalizarClaveCanonicaAce(d.hecho.entidad);
+      const canonAtr = normalizarClaveCanonicaAce(d.hecho.atributo);
+      const canonVal = normalizarClaveCanonicaAce(d.hecho.valor);
 
       let bm25 = 0;
       for (const q of tokensConsulta) {
         let tf = 0;
-        for (const t of d.toks) {
-          if (t === q) tf++;
-        }
+        for (const t of d.toks) if (t === q) tf++;
         if (tf > 0) {
           const freqDoc = df.get(q) ?? 0;
           const idf = Math.log(1 + (nDocs - freqDoc + 0.5) / (freqDoc + 0.5));
@@ -1312,8 +722,7 @@ export function crearAlmacenCognitivoAce(
       if (relevanciaLexica <= 0) continue;
 
       const edadDias = Math.max(0, (ahoraMs - (Date.parse(d.hecho.actualizadoEn) || ahoraMs)) / 86_400_000);
-      const recencia = Math.exp(-edadDias / 30);
-      const puntaje = relevanciaLexica + d.hecho.confianza * 1.5 + recencia * 0.5;
+      const puntaje = relevanciaLexica + d.hecho.confianza * 1.5 + Math.exp(-edadDias / 30) * 0.5;
       puntuados.push({ hecho: d.hecho, puntaje });
     }
 
@@ -1330,7 +739,7 @@ export function crearAlmacenCognitivoAce(
     opts: { readonly incluirInactivos?: boolean; readonly limite?: number } = {},
   ): readonly HechoSemanticoAceV3[] => {
     verificarAbierto();
-    const lim = normalizarEntero(opts.limite, 100, 1, 2000);
+    const lim = normalizarEnteroAce(opts.limite, 100, 1, 2000);
     return leerTodosHechosInterno(!opts.incluirInactivos).slice(0, lim);
   };
 
@@ -1353,23 +762,17 @@ export function crearAlmacenCognitivoAce(
       episodiosExitosos = Number(filaEp?.exitos ?? 0) || 0;
 
       const filaContr = db
-        .prepare(
-          "SELECT COUNT(*) AS total FROM hechos_semanticos WHERE activo = 0 AND sustituido_por IS NOT NULL",
-        )
+        .prepare("SELECT COUNT(*) AS total FROM hechos_semanticos WHERE activo = 0 AND sustituido_por IS NOT NULL")
         .get() as Record<string, unknown> | undefined;
       contradiccionesResueltas = Number(filaContr?.total ?? 0) || 0;
     } else {
       episodiosRegistrados = estadoJson.episodios.length;
       episodiosExitosos = estadoJson.episodios.filter((e) => e.exito).length;
-      contradiccionesResueltas = estadoJson.hechos.filter(
-        (h) => !h.activo && h.sustituidoPor !== null,
-      ).length;
+      contradiccionesResueltas = estadoJson.hechos.filter((h) => !h.activo && h.sustituidoPor !== null).length;
     }
 
     const tasaExitoEpisodicaPct =
-      episodiosRegistrados > 0
-        ? Math.round((episodiosExitosos / episodiosRegistrados) * 1000) / 10
-        : 0;
+      episodiosRegistrados > 0 ? Math.round((episodiosExitosos / episodiosRegistrados) * 1000) / 10 : 0;
 
     return {
       ok: true,
@@ -1393,132 +796,45 @@ export function crearAlmacenCognitivoAce(
 
   const exportarSnapshotPortable = (): SnapshotPortableAceV1 => {
     verificarAbierto();
-    const exportadoEn = ahora().toISOString();
     const datos: DatosSnapshotPortableAceV1 = {
       reglas: cargarReglas(),
       episodios: listarEpisodiosRecientes(maxEpisodios),
       hechos: leerTodosHechosInterno(false),
     };
-    const cuerpoBase = {
+    return construirSnapshotPortableAce({
       version: VERSION_ALMACEN_ACE_V3,
-      formato: FORMATO_SNAPSHOT_ACE_V1,
-      exportadoEn,
+      exportadoEn: ahora().toISOString(),
       datos,
-    };
-    const sha256 = calcularSha256Snapshot(cuerpoBase);
-    return {
-      ...cuerpoBase,
-      sha256,
-    };
+    });
   };
 
   const importarSnapshotPortable = (snapshot: unknown): ResultadoImportarSnapshotAceV3 => {
     verificarAbierto();
-    const fallo = (motivo: string, rechazados = 0): ResultadoImportarSnapshotAceV3 => ({
-      ok: false,
-      reglasImportadas: 0,
-      episodiosImportados: 0,
-      hechosImportados: 0,
-      rechazados,
-      motivo,
+    const decodificado = validarYDecodificarSnapshotPortableAce(snapshot, {
+      versionEsperada: VERSION_ALMACEN_ACE_V3,
+      ahoraIso: ahora().toISOString(),
+      siguienteSecuencia: () => ++contadorSecuencia,
     });
-
-    if (!esObjetoPlanoSeguro(snapshot)) {
-      return fallo("Snapshot portable inválido (objeto malformado o inseguro).");
-    }
-    if (snapshot.formato !== FORMATO_SNAPSHOT_ACE_V1) {
-      return fallo(`Formato de snapshot no soportado: se esperaba '${FORMATO_SNAPSHOT_ACE_V1}'.`);
-    }
-    if (snapshot.version !== VERSION_ALMACEN_ACE_V3) {
-      return fallo(`Versión de snapshot no soportada: se esperaba '${VERSION_ALMACEN_ACE_V3}'.`);
-    }
-    if (typeof snapshot.exportadoEn !== "string" || !Number.isFinite(Date.parse(snapshot.exportadoEn))) {
-      return fallo("Marca temporal 'exportadoEn' inválida en snapshot.");
-    }
-    if (typeof snapshot.sha256 !== "string" || !RE_SHA256_HEX.test(snapshot.sha256)) {
-      return fallo("Firma SHA-256 ausente o malformada en snapshot.");
-    }
-    if (!esObjetoPlanoSeguro(snapshot.datos)) {
-      return fallo("Bloque 'datos' inválido en snapshot.");
-    }
-    const { reglas: rawReglas, episodios: rawEpisodios, hechos: rawHechos } = snapshot.datos;
-    if (!Array.isArray(rawReglas) || !Array.isArray(rawEpisodios) || !Array.isArray(rawHechos)) {
-      return fallo("El snapshot debe incluir arreglos 'reglas', 'episodios' y 'hechos'.");
-    }
-    if (
-      rawReglas.length > MAX_REGLAS_ALMACEN_ACE ||
-      rawEpisodios.length > MAX_EPISODIOS_ACE ||
-      rawHechos.length > MAX_HECHOS_ACTIVOS_ACE * 4
-    ) {
-      return fallo("Snapshot excede los límites máximos de capacidad permitidos.");
+    if (!decodificado.ok) {
+      return {
+        ok: false,
+        reglasImportadas: 0,
+        episodiosImportados: 0,
+        hechosImportados: 0,
+        rechazados: decodificado.rechazados,
+        motivo: decodificado.motivo,
+      };
     }
 
-    const shaCalculado = calcularSha256Snapshot({
-      version: VERSION_ALMACEN_ACE_V3,
-      formato: FORMATO_SNAPSHOT_ACE_V1,
-      exportadoEn: snapshot.exportadoEn,
-      datos: snapshot.datos as unknown as DatosSnapshotPortableAceV1,
-    });
-
-    const bufEsperado = Buffer.from(snapshot.sha256, "hex");
-    const bufCalculado = Buffer.from(shaCalculado, "hex");
-    if (bufEsperado.length !== bufCalculado.length || !timingSafeEqual(bufEsperado, bufCalculado)) {
-      return fallo("Integridad SHA-256 inválida: snapshot adulterado o corrupto.");
-    }
-
-    // Fase 1: pre-validación y sanitización estricta fail-closed antes de mutar disco/SQLite
-    const ahoraIso = ahora().toISOString();
-    const reglasValidadas: ReglaPlaybookAceV3[] = [];
-    const episodiosValidados: EpisodioAceV3[] = [];
-    const hechosValidados: HechoSemanticoAceV3[] = [];
-    let rechazados = 0;
-    const motivosRechazo: string[] = [];
-
-    for (const r of rawReglas) {
-      const v = validarYNormalizarRegla(r, ahoraIso);
-      if (!v.ok) {
-        rechazados++;
-        if (motivosRechazo.length < 3) motivosRechazo.push(v.motivo);
-      } else {
-        reglasValidadas.push(v.regla);
-      }
-    }
-    for (const e of rawEpisodios) {
-      const v = validarYNormalizarEpisodio(e, ahoraIso, ++contadorSecuencia);
-      if (!v.ok) {
-        rechazados++;
-        if (motivosRechazo.length < 3) motivosRechazo.push(v.motivo);
-      } else {
-        episodiosValidados.push(v.episodio);
-      }
-    }
-    for (const h of rawHechos) {
-      const v = validarYNormalizarHechoCompleto(h, ahoraIso);
-      if (!v.ok) {
-        rechazados++;
-        if (motivosRechazo.length < 3) motivosRechazo.push(v.motivo);
-      } else {
-        hechosValidados.push(v.hecho);
-      }
-    }
-
-    if (rechazados > 0) {
-      return fallo(
-        `Snapshot rechazado fail-closed (${rechazados} elemento(s) inseguro(s)): ${motivosRechazo.join(" | ")}`,
-        rechazados,
-      );
-    }
-
-    // Fase 2: fusión atómica de reglas, episodios y hechos
     let reglasImportadas = 0;
     let episodiosImportados = 0;
     let hechosImportados = 0;
 
     const existentesReglas = new Map(cargarReglas().map((r) => [r.id, r]));
-    for (const r of reglasValidadas) {
+    for (const r of decodificado.reglas) {
       const previa = existentesReglas.get(r.id);
       if (previa) {
-        const fusionada: ReglaPlaybookAceV3 = {
+        const g = guardarRegla({
           ...previa,
           exitos: Math.max(previa.exitos, r.exitos),
           fallos: Math.max(previa.fallos, r.fallos),
@@ -1526,8 +842,7 @@ export function crearAlmacenCognitivoAce(
             (Date.parse(r.ultimoUsoEn) || 0) >= (Date.parse(previa.ultimoUsoEn) || 0)
               ? r.ultimoUsoEn
               : previa.ultimoUsoEn,
-        };
-        const g = guardarRegla(fusionada);
+        });
         if (g.ok) reglasImportadas++;
       } else if (existentesReglas.size < MAX_REGLAS_ALMACEN_ACE) {
         const g = guardarRegla(r);
@@ -1538,18 +853,15 @@ export function crearAlmacenCognitivoAce(
       }
     }
 
-    // Importar episodios del más antiguo al más reciente para conservar orden FIFO
-    const episodiosOrdenados = [...episodiosValidados].sort(
+    const episodiosOrdenados = [...decodificado.episodios].sort(
       (a, b) => (Date.parse(a.creadoEn) || 0) - (Date.parse(b.creadoEn) || 0),
     );
     for (const ep of episodiosOrdenados) {
-      const resEp = registrarEpisodio(ep);
-      if (resEp.ok) episodiosImportados++;
+      if (registrarEpisodio(ep).ok) episodiosImportados++;
     }
 
-    // Importar primero hechos inactivos (traza histórica de contradicciones) y luego activos vía Mem0 upsert
-    const hechosInactivos = hechosValidados.filter((h) => !h.activo);
-    const hechosActivos = hechosValidados.filter((h) => h.activo);
+    const hechosInactivos = decodificado.hechos.filter((h) => !h.activo);
+    const hechosActivos = decodificado.hechos.filter((h) => h.activo);
 
     for (const h of hechosInactivos) {
       if (db) {
@@ -1559,57 +871,35 @@ export function crearAlmacenCognitivoAce(
                (id, entidad, atributo, valor, confianza, origen, activo, sustituido_por, creado_en, actualizado_en)
              VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
           )
-          .run(
-            h.id,
-            h.entidad,
-            h.atributo,
-            h.valor,
-            h.confianza,
-            h.origen,
-            h.sustituidoPor,
-            h.creadoEn,
-            h.actualizadoEn,
-          );
+          .run(h.id, h.entidad, h.atributo, h.valor, h.confianza, h.origen, h.sustituidoPor, h.creadoEn, h.actualizadoEn);
         if (Number(res.changes ?? 0) > 0) hechosImportados++;
       } else if (!estadoJson.hechos.some((ex) => ex.id === h.id)) {
         estadoJson.hechos.push(h);
         hechosImportados++;
       }
     }
-    if (!db && hechosInactivos.length > 0) {
-      persistirJsonSiAplica();
-    }
+    if (!db && hechosInactivos.length > 0) persistirJsonSiAplica();
 
     for (const h of hechosActivos) {
-      const canonEnt = normalizarClaveCanonica(h.entidad);
-      const canonAtr = normalizarClaveCanonica(h.atributo);
-      const activosActuales = leerTodosHechosInterno(true);
-      const conflicto = activosActuales.find(
+      const canonEnt = normalizarClaveCanonicaAce(h.entidad);
+      const canonAtr = normalizarClaveCanonicaAce(h.atributo);
+      const conflicto = leerTodosHechosInterno(true).find(
         (ex) =>
-          normalizarClaveCanonica(ex.entidad) === canonEnt &&
-          normalizarClaveCanonica(ex.atributo) === canonAtr,
+          normalizarClaveCanonicaAce(ex.entidad) === canonEnt &&
+          normalizarClaveCanonicaAce(ex.atributo) === canonAtr,
       );
 
       if (!conflicto) {
         if (db) {
-          const yaExisteId = db
-            .prepare("SELECT 1 AS ok FROM hechos_semanticos WHERE id = ?")
-            .get(h.id) as Record<string, unknown> | undefined;
+          const yaExisteId = db.prepare("SELECT 1 AS ok FROM hechos_semanticos WHERE id = ?").get(h.id) as
+            | Record<string, unknown>
+            | undefined;
           if (!yaExisteId) {
             db.prepare(
               `INSERT INTO hechos_semanticos
                  (id, entidad, atributo, valor, confianza, origen, activo, sustituido_por, creado_en, actualizado_en)
                VALUES (?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`,
-            ).run(
-              h.id,
-              h.entidad,
-              h.atributo,
-              h.valor,
-              h.confianza,
-              h.origen,
-              h.creadoEn,
-              h.actualizadoEn,
-            );
+            ).run(h.id, h.entidad, h.atributo, h.valor, h.confianza, h.origen, h.creadoEn, h.actualizadoEn);
             hechosImportados++;
             continue;
           }
@@ -1621,14 +911,17 @@ export function crearAlmacenCognitivoAce(
         }
       }
 
-      const resH = upsertHechoSemantico({
-        entidad: h.entidad,
-        atributo: h.atributo,
-        valor: h.valor,
-        confianza: h.confianza,
-        origen: h.origen,
-      });
-      if (resH.ok) hechosImportados++;
+      if (
+        upsertHechoSemantico({
+          entidad: h.entidad,
+          atributo: h.atributo,
+          valor: h.valor,
+          confianza: h.confianza,
+          origen: h.origen,
+        }).ok
+      ) {
+        hechosImportados++;
+      }
     }
 
     return {
@@ -1649,7 +942,7 @@ export function crearAlmacenCognitivoAce(
           db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
         }
       } catch {
-        // Ignorar si la DB estaba en modo lectura o ya sin WAL pendiente
+        // Ignorar si no hay WAL pendiente
       }
       db.close();
       db = null;
