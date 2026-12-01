@@ -12,7 +12,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export const VERSION_MOTORES_UNIVERSALES_V3 = "3.26.0" as const;
+export const VERSION_MOTORES_UNIVERSALES_V3 = "3.27.0" as const;
 const TIMEOUT_SONDEO_MAX_MS = 500;
 const TIMEOUT_SONDEO_MIN_MS = 50;
 const TIMEOUT_SONDEO_DEFECTO_MS = 350;

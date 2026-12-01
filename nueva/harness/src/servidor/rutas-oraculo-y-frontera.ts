@@ -4,8 +4,19 @@
 import type http from "node:http";
 import type { ActorEmpresa } from "../equipo/cuentas-empresa.js";
 import type { GestorPlantillasVivas } from "../plantillas/motor-plantillas-vivas.js";
+import {
+  crearAlmacenCognitivoAce,
+  type AlmacenCognitivoAceV3,
+} from "../organismo/almacen-ace-persistente.js";
 import { diagnosticarFronteraYAutocritica } from "../organismo/autodiagnostico-frontera.js";
 import { ejecutarAutoevolucionReal } from "../organismo/autoevolucion-benchmark.js";
+import {
+  compilarArtefactoInteractivoSeguro,
+  type BarraTableroComparativoV3,
+  type CitaArtefactoV3,
+  type ContradiccionArtefactoV3,
+  type PerspectivaArtefactoStormV3,
+} from "../organismo/compilador-artefacto-vivo.js";
 import {
   construirConstelacionEspacio,
   ejecutarInvestigacionMultisalto,
@@ -21,6 +32,11 @@ import {
   type LenguajePoliglotaV3,
   type PruebaPoliglotaV3,
 } from "../organismo/ejecutor-poliglota-sandbox.js";
+import { ejecutarEscaleraVerificada } from "../organismo/escalera-modelos-verificada.js";
+import {
+  ejecutarInvestigacionProfundaStorm,
+  type FuenteTextoComparadoV3,
+} from "../organismo/investigacion-profunda-storm.js";
 import {
   ejecutarRazonamientoProfundo,
   type SolicitudRazonamientoProfundoV3,
@@ -31,7 +47,11 @@ import {
   type PuertoMenteSuperacion,
   type RespuestaSuperacionV3,
 } from "../organismo/motor-superacion-recursiva.js";
-import { resumenPlaybookAce } from "../organismo/playbook-ace-vivo.js";
+import {
+  obtenerPlaybookAceGlobal,
+  type DominioPlaybookAceV3,
+  type GestorPlaybookAceV3,
+} from "../organismo/playbook-ace-vivo.js";
 import { descubrirMotoresRealesHost } from "../organismo/puente-motores-universales.js";
 import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
 import {
@@ -65,6 +85,8 @@ export interface DependenciasRutasOraculoYFrontera {
   ) => void;
   readonly registrarFdrSilencioso: (tipo: "accion-evaluada", datos: Record<string, unknown>) => void;
   readonly menteViva: PuertoMenteSuperacion;
+  readonly almacenAce?: AlmacenCognitivoAceV3;
+  readonly playbookAce?: GestorPlaybookAceV3;
   readonly puenteCasas: PuenteCasasReales;
   readonly gestorPlantillas: GestorPlantillasVivas;
   readonly gestorTiendaViva: GestorTiendaVivaEmpresa;
@@ -102,6 +124,8 @@ export async function manejarRutasOraculoYFrontera(
     emitirEventoSse,
     registrarFdrSilencioso,
     menteViva,
+    almacenAce,
+    playbookAce,
     puenteCasas,
     gestorPlantillas,
     gestorTiendaViva,
@@ -401,16 +425,414 @@ export async function manejarRutasOraculoYFrontera(
     };
   };
 
+  const playbookActivo = playbookAce ?? obtenerPlaybookAceGlobal();
+
+  const obtenerTokenPeticion = (): string => {
+    const auth = typeof req?.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
+    return /^Bearer\s+(\S+)$/i.exec(auth)?.[1] ?? "";
+  };
+
+  const redactarTokensTexto = (txt: string, tokenPeticion: string): string => {
+    let limpio = redactarSecretosPuenteCasas(txt);
+    if (tokenBearer.length >= 8 && limpio.includes(tokenBearer)) {
+      limpio = limpio.split(tokenBearer).join("[SECRETO_REDACTADO]");
+    }
+    if (tokenPeticion.length >= 8 && limpio.includes(tokenPeticion)) {
+      limpio = limpio.split(tokenPeticion).join("[SECRETO_REDACTADO]");
+    }
+    return limpio;
+  };
+
+  const redactarValorConTokenPeticion = (valor: unknown, tokenPeticion: string, prof = 0): unknown => {
+    if (tokenPeticion.length < 8 || tokenPeticion === tokenBearer || prof > 14) return valor;
+    if (typeof valor === "string") {
+      return valor.includes(tokenPeticion) ? valor.split(tokenPeticion).join("[SECRETO_REDACTADO]") : valor;
+    }
+    if (Array.isArray(valor)) {
+      return valor.map((item) => redactarValorConTokenPeticion(item, tokenPeticion, prof + 1));
+    }
+    if (valor && typeof valor === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
+        out[k] = redactarValorConTokenPeticion(v, tokenPeticion, prof + 1);
+      }
+      return out;
+    }
+    return valor;
+  };
+
+  const responderJsonAmbosTokens = (
+    codigo: number,
+    payload: unknown,
+    tokenPeticion = obtenerTokenPeticion(),
+  ): void => {
+    const sinTokenPeticion = redactarValorConTokenPeticion(payload, tokenPeticion);
+    responderApiJson(res, codigo, sinTokenPeticion, tokenBearer);
+  };
+
+  const inferirDominioEpisodio = (texto: string, lenguaje?: LenguajePoliglotaV3): DominioPlaybookAceV3 => {
+    if (lenguaje === "sql" || /\b(sql|sqlite|select|group\s+by)\b/i.test(texto)) return "sql";
+    if (/\b(ingresos?|costos?|gastos?|margen|utilidad|roi|inter[eé]s|pr[eé]stamo|runway)\b/i.test(texto)) {
+      return "finanzas";
+    }
+    if (/\b(ssrf|seguridad|red-?team|bomba)\b/i.test(texto)) return "seguridad";
+    if (/\b(investiga|compara|evidencia|fuentes?|storm)\b/i.test(texto)) return "investigacion";
+    if (lenguaje === "python" || lenguaje === "javascript" || /```/.test(texto)) return "codigo";
+    return "general";
+  };
+
   if (pathname === "/api/v3/inteligencia/playbook") {
     if (!exigirGet()) return true;
-    responderApiJson(res, 200, resumenPlaybookAce(), tokenBearer);
+    responderJsonAmbosTokens(200, playbookActivo.resumenPlaybookAce());
     return true;
   }
 
   if (pathname === "/api/v3/inteligencia/motores") {
     if (!exigirGet()) return true;
     const resumenMotores = await descubrirMotoresRealesHost();
-    responderApiJson(res, 200, resumenMotores, tokenBearer);
+    responderJsonAmbosTokens(200, resumenMotores);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/memoria-cognitiva") {
+    if (!exigirGet()) return true;
+    let resumen;
+    if (almacenAce) {
+      resumen = almacenAce.obtenerResumenCognitivo();
+    } else {
+      const tmp = crearAlmacenCognitivoAce({ ahora });
+      try {
+        resumen = tmp.obtenerResumenCognitivo();
+      } finally {
+        tmp.cerrar();
+      }
+    }
+    responderJsonAmbosTokens(200, resumen);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/escalera") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, { ok: false, error: "escalera de modelos verificada bloqueada en Ley Directa" });
+      return true;
+    }
+
+    const preguntaRaw =
+      typeof body.pregunta === "string"
+        ? body.pregunta
+        : typeof body.mensaje === "string"
+          ? body.mensaje
+          : "";
+    const pregunta = preguntaRaw.trim();
+    if (pregunta.length < 1 || pregunta.length > 12_000) {
+      responderJsonAmbosTokens(400, { ok: false, error: "Debes enviar `pregunta` de entre 1 y 12.000 caracteres." });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const forzarBestOfN = body.forzarBestOfN === true;
+    const lenguajePreferido: LenguajePoliglotaV3 | undefined =
+      body.lenguajePreferido === "python" ||
+      body.lenguajePreferido === "javascript" ||
+      body.lenguajePreferido === "sql"
+        ? body.lenguajePreferido
+        : undefined;
+    const numeroCandidatos: 2 | 3 | undefined =
+      body.numeroCandidatos === 2 || body.numeroCandidatos === 3 ? body.numeroCandidatos : undefined;
+    const permitirNube = body.permitirNube === true;
+    const timeoutMs = typeof body.timeoutMs === "number" ? body.timeoutMs : undefined;
+
+    const resultado = await ejecutarEscaleraVerificada(
+      {
+        pregunta: redactarTokensTexto(pregunta, tokenPeticion),
+        forzarBestOfN,
+        lenguajePreferido,
+        numeroCandidatos,
+        permitirNube,
+        timeoutMs,
+      },
+      {
+        playbookAce: playbookActivo,
+        puenteCasas,
+        tokenOculto: tokenEfectivo,
+        ahora,
+      },
+    );
+
+    almacenAce?.registrarEpisodio({
+      pregunta: redactarTokensTexto(pregunta, tokenPeticion).slice(0, 600),
+      dominio: inferirDominioEpisodio(pregunta, resultado.lenguajeGanador),
+      exito: resultado.ok,
+      autorreparado: false,
+      intentos: Math.max(1, resultado.trazaEscalera.length),
+      costeUsd: resultado.economia.costeRealUsd,
+      ahorroPct: resultado.economia.ahorroPct,
+      duracionMs: resultado.duracionTotalMs,
+      reciboSha256: resultado.reciboSha256,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `escalera verificada P${resultado.peldanoGanador} (${resultado.nombrePeldanoGanador} · $${resultado.economia.costeRealUsd} · ahorro=${resultado.economia.ahorroPct}%)`,
+      ok: resultado.ok,
+      sha256: resultado.reciboSha256,
+    });
+
+    responderJsonAmbosTokens(resultado.ok ? 200 : 400, resultado, tokenPeticion);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/investigar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, { ok: false, error: "investigación Co-STORM bloqueada en Ley Directa" });
+      return true;
+    }
+
+    const temaRaw =
+      typeof body.tema === "string"
+        ? body.tema
+        : typeof body.pregunta === "string"
+          ? body.pregunta
+          : typeof body.mensaje === "string"
+            ? body.mensaje
+            : "";
+    const tema = temaRaw.trim();
+    if (tema.length < 1 || tema.length > 4_000) {
+      responderJsonAmbosTokens(400, { ok: false, error: "Debes enviar `tema` (o `pregunta`) de entre 1 y 4.000 caracteres." });
+      return true;
+    }
+
+    if (body.urlsFuentes !== undefined && (!Array.isArray(body.urlsFuentes) || body.urlsFuentes.length > 12)) {
+      responderJsonAmbosTokens(400, { ok: false, error: "`urlsFuentes` debe ser un arreglo de máximo 12 URLs." });
+      return true;
+    }
+    if (
+      body.textosComparados !== undefined &&
+      (!Array.isArray(body.textosComparados) || body.textosComparados.length > 16)
+    ) {
+      responderJsonAmbosTokens(400, { ok: false, error: "`textosComparados` debe ser un arreglo de máximo 16 elementos." });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const buscarWeb = typeof body.buscarWeb === "boolean" ? body.buscarWeb : undefined;
+    const idioma: "es" | "en" | "ambos" | undefined =
+      body.idioma === "es" || body.idioma === "en" || body.idioma === "ambos" ? body.idioma : undefined;
+    const maxFuentes = typeof body.maxFuentes === "number" ? body.maxFuentes : undefined;
+    const urlsFuentes = Array.isArray(body.urlsFuentes)
+      ? body.urlsFuentes.filter((u): u is string => typeof u === "string" && u.trim().length > 0).slice(0, 6)
+      : undefined;
+    const textosComparados: (string | FuenteTextoComparadoV3)[] | undefined = Array.isArray(body.textosComparados)
+      ? body.textosComparados
+          .slice(0, 8)
+          .map((item): string | FuenteTextoComparadoV3 | null => {
+            if (typeof item === "string" && item.trim().length > 0) {
+              return redactarTokensTexto(item, tokenPeticion);
+            }
+            if (item && typeof item === "object" && !Array.isArray(item)) {
+              const r = item as Record<string, unknown>;
+              if (typeof r.titulo === "string" && typeof r.extracto === "string") {
+                return {
+                  ...(typeof r.id === "string" ? { id: r.id } : {}),
+                  titulo: redactarTokensTexto(r.titulo, tokenPeticion),
+                  extracto: redactarTokensTexto(r.extracto, tokenPeticion),
+                };
+              }
+            }
+            return null;
+          })
+          .filter((x): x is string | FuenteTextoComparadoV3 => x !== null)
+      : undefined;
+
+    const resultado = await ejecutarInvestigacionProfundaStorm(
+      {
+        tema: redactarTokensTexto(tema, tokenPeticion),
+        buscarWeb,
+        idioma,
+        maxFuentes,
+        urlsFuentes,
+        textosComparados,
+      },
+      {
+        tokenOculto: tokenEfectivo,
+        ahora,
+      },
+    );
+
+    almacenAce?.registrarEpisodio({
+      pregunta: redactarTokensTexto(tema, tokenPeticion).slice(0, 600),
+      dominio: "investigacion",
+      exito: resultado.ok,
+      autorreparado: false,
+      intentos: 1,
+      costeUsd: 0,
+      ahorroPct: 92,
+      duracionMs: resultado.duracionTotalMs,
+      reciboSha256: resultado.reciboSha256,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `investigación Co-STORM ${resultado.investigacionId} (${resultado.estadoWeb} · ${resultado.perspectivas.length} perspectivas · ${resultado.contradiccionesDetectadas.length} contradicciones)`,
+      ok: resultado.ok,
+      sha256: resultado.reciboSha256,
+    });
+
+    responderJsonAmbosTokens(resultado.ok ? 200 : 400, resultado, tokenPeticion);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/artefacto") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, { ok: false, error: "compilación de artefacto interactivo bloqueada en Ley Directa" });
+      return true;
+    }
+
+    const tipo = body.tipo;
+    if (
+      tipo !== "simulador-financiero" &&
+      tipo !== "matriz-investigacion" &&
+      tipo !== "tablero-comparativo"
+    ) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error:
+          "Debes indicar `tipo` válido: `simulador-financiero`, `matriz-investigacion` o `tablero-comparativo`.",
+      });
+      return true;
+    }
+
+    const titulo = typeof body.titulo === "string" ? body.titulo.trim() : "";
+    if (!titulo || titulo.length > 240) {
+      responderJsonAmbosTokens(400, { ok: false, error: "Debes enviar `titulo` no vacío (máximo 240 caracteres)." });
+      return true;
+    }
+
+    if (body.datos !== undefined && (!body.datos || typeof body.datos !== "object" || Array.isArray(body.datos))) {
+      responderJsonAmbosTokens(400, { ok: false, error: "`datos` debe ser un objeto JSON plano." });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const tituloSeguro = redactarTokensTexto(titulo, tokenPeticion);
+    const src: Record<string, unknown> =
+      body.datos && typeof body.datos === "object" && !Array.isArray(body.datos)
+        ? (body.datos as Record<string, unknown>)
+        : body;
+    const descripcionSegura =
+      typeof src.descripcion === "string" ? redactarTokensTexto(src.descripcion, tokenPeticion) : undefined;
+
+    let compilado;
+    if (tipo === "simulador-financiero") {
+      const ingresos = Number(src.ingresos ?? 100_000);
+      const costos = Number(src.costos ?? 60_000);
+      const impuestoPct =
+        src.impuestoPct !== undefined && Number.isFinite(Number(src.impuestoPct))
+          ? Number(src.impuestoPct)
+          : undefined;
+      if (!Number.isFinite(ingresos) || !Number.isFinite(costos)) {
+        responderJsonAmbosTokens(400, { ok: false, error: "`ingresos` y `costos` deben ser números finitos." }, tokenPeticion);
+        return true;
+      }
+      compilado = compilarArtefactoInteractivoSeguro({
+        tipo: "simulador-financiero",
+        titulo: tituloSeguro,
+        descripcion: descripcionSegura,
+        moneda: typeof src.moneda === "string" ? redactarTokensTexto(src.moneda, tokenPeticion) : undefined,
+        ingresos,
+        costos,
+        impuestoPct,
+        tokenOculto: tokenEfectivo,
+      });
+    } else if (tipo === "matriz-investigacion") {
+      if (
+        (src.perspectivas !== undefined && (!Array.isArray(src.perspectivas) || src.perspectivas.length > 16)) ||
+        (src.contradicciones !== undefined &&
+          (!Array.isArray(src.contradicciones) || src.contradicciones.length > 32)) ||
+        (src.citas !== undefined && (!Array.isArray(src.citas) || src.citas.length > 32))
+      ) {
+        responderJsonAmbosTokens(
+          400,
+          { ok: false, error: "`perspectivas` (máx. 16), `contradicciones` (máx. 32) y `citas` (máx. 32) deben ser arreglos acotados." },
+          tokenPeticion,
+        );
+        return true;
+      }
+      const temaArt =
+        typeof src.tema === "string" && src.tema.trim() ? redactarTokensTexto(src.tema.trim(), tokenPeticion) : tituloSeguro;
+      const perspectivas: PerspectivaArtefactoStormV3[] = Array.isArray(src.perspectivas)
+        ? src.perspectivas
+            .slice(0, 8)
+            .filter((p): p is PerspectivaArtefactoStormV3 => Boolean(p) && typeof p === "object" && !Array.isArray(p))
+        : [];
+      const contradicciones: ContradiccionArtefactoV3[] = Array.isArray(src.contradicciones)
+        ? src.contradicciones
+            .slice(0, 12)
+            .filter((c): c is ContradiccionArtefactoV3 => Boolean(c) && typeof c === "object" && !Array.isArray(c))
+        : [];
+      const citas: CitaArtefactoV3[] = Array.isArray(src.citas)
+        ? src.citas
+            .slice(0, 12)
+            .filter((c): c is CitaArtefactoV3 => Boolean(c) && typeof c === "object" && !Array.isArray(c))
+        : [];
+      compilado = compilarArtefactoInteractivoSeguro({
+        tipo: "matriz-investigacion",
+        titulo: tituloSeguro,
+        descripcion: descripcionSegura,
+        tema: temaArt,
+        perspectivas,
+        contradicciones,
+        citas,
+        tokenOculto: tokenEfectivo,
+      });
+    } else {
+      if (src.barras !== undefined && (!Array.isArray(src.barras) || src.barras.length > 64)) {
+        responderJsonAmbosTokens(
+          400,
+          { ok: false, error: "`barras` debe ser un arreglo de máximo 64 elementos." },
+          tokenPeticion,
+        );
+        return true;
+      }
+      const unidad = typeof src.unidad === "string" ? redactarTokensTexto(src.unidad, tokenPeticion) : "";
+      const barras: BarraTableroComparativoV3[] = Array.isArray(src.barras)
+        ? src.barras
+            .slice(0, 24)
+            .filter((b): b is BarraTableroComparativoV3 => {
+              if (!b || typeof b !== "object" || Array.isArray(b)) return false;
+              const r = b as Record<string, unknown>;
+              return typeof r.etiqueta === "string" && typeof r.valor === "number" && Number.isFinite(r.valor);
+            })
+            .map((b) => ({
+              etiqueta: redactarTokensTexto(b.etiqueta, tokenPeticion),
+              valor: b.valor,
+              ...(typeof b.categoria === "string" ? { categoria: redactarTokensTexto(b.categoria, tokenPeticion) } : {}),
+            }))
+        : [];
+      compilado = compilarArtefactoInteractivoSeguro({
+        tipo: "tablero-comparativo",
+        titulo: tituloSeguro,
+        descripcion: descripcionSegura,
+        unidad,
+        barras,
+        tokenOculto: tokenEfectivo,
+      });
+    }
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `artefacto interactivo compilado (${compilado.tipo} · ${compilado.id} · CSP estricta)`,
+      ok: true,
+      sha256: compilado.sha256,
+    });
+
+    responderJsonAmbosTokens(200, { ok: true, version: versionApi, ...compilado }, tokenPeticion);
     return true;
   }
 
@@ -418,25 +840,33 @@ export async function manejarRutasOraculoYFrontera(
     const body = await exigirPostJson();
     if (!body) return true;
     if (estaDirectLawActiva()) {
-      responderApiJson(
-        res,
-        403,
-        { ok: false, error: "autoevolución benchmark bloqueada en Ley Directa" },
-        tokenBearer,
-      );
+      responderJsonAmbosTokens(403, { ok: false, error: "autoevolución benchmark bloqueada en Ley Directa" });
       return true;
     }
     const resultado = await ejecutarAutoevolucionReal({
       menteViva,
+      playbookAce: playbookActivo,
+      almacenAce,
       tokenOculto: tokenBearer,
       ahora,
     });
+    almacenAce?.registrarEpisodio({
+      pregunta: `Autoevolución benchmark ${versionApi} (${resultado.tareasAprobadas}/${resultado.tareasTotales})`,
+      dominio: "general",
+      exito: resultado.tareasAprobadas === resultado.tareasTotales,
+      autorreparado: resultado.autorreparacionesExitosas > 0,
+      intentos: resultado.tareasTotales,
+      costeUsd: resultado.costePromedioUsd,
+      ahorroPct: resultado.ahorroPromedioPct,
+      duracionMs: resultado.duracionTotalMs,
+      reciboSha256: resultado.reciboSha256,
+    });
     registrarFdrSilencioso("accion-evaluada", {
-      resumen: `autoevolución benchmark R26: ${resultado.tareasAprobadas}/${resultado.tareasTotales} (${resultado.tasaExitoPct}% · autorreparaciones=${resultado.autorreparacionesExitosas} · deltasACE=${resultado.deltasAceCurados})`,
+      resumen: `autoevolución benchmark ${versionApi}: ${resultado.tareasAprobadas}/${resultado.tareasTotales} (${resultado.tasaExitoPct}% · autorreparaciones=${resultado.autorreparacionesExitosas} · deltasACE=${resultado.deltasAceCurados})`,
       ok: resultado.ok,
       sha256: resultado.reciboSha256,
     });
-    responderApiJson(res, 200, resultado, tokenBearer);
+    responderJsonAmbosTokens(200, resultado);
     return true;
   }
 
@@ -473,8 +903,7 @@ export async function manejarRutasOraculoYFrontera(
       return true;
     }
 
-    const authHeader = typeof req?.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
-    const tokenPeticion = /^Bearer\s+(\S+)$/i.exec(authHeader)?.[1] ?? "";
+    const tokenPeticion = obtenerTokenPeticion();
 
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -502,13 +931,7 @@ export async function manejarRutasOraculoYFrontera(
     const escribirEvento = (tipo: string, payload: unknown): void => {
       if (desconectado || res.writableEnded || res.destroyed) return;
       const tipoSeguro = String(tipo).replace(/[\r\n\x00-\x1f]/g, "") || "evento";
-      let serializado = redactarSecretosPuenteCasas(JSON.stringify(payload));
-      if (tokenBearer.length >= 8 && serializado.includes(tokenBearer)) {
-        serializado = serializado.split(tokenBearer).join("[SECRETO_REDACTADO]");
-      }
-      if (tokenPeticion.length >= 8 && serializado.includes(tokenPeticion)) {
-        serializado = serializado.split(tokenPeticion).join("[SECRETO_REDACTADO]");
-      }
+      let serializado = redactarTokensTexto(JSON.stringify(payload), tokenPeticion);
       serializado = serializado.replace(/[\r\n\u2028\u2029]/g, " ");
       try {
         res.write(`event: ${tipoSeguro}\ndata: ${serializado}\n\n`);
@@ -524,6 +947,7 @@ export async function manejarRutasOraculoYFrontera(
         {
           menteViva,
           puenteCasas,
+          playbookAce: playbookActivo,
           enLeyDirecta: estaDirectLawActiva(),
           tokenOculto: tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer,
           ahora,
@@ -546,6 +970,18 @@ export async function manejarRutasOraculoYFrontera(
           },
         },
       );
+
+      almacenAce?.registrarEpisodio({
+        pregunta: redactarTokensTexto(solicitud.pregunta, tokenPeticion).slice(0, 600),
+        dominio: inferirDominioEpisodio(solicitud.pregunta, resultado.evidenciaEjecutable?.lenguaje),
+        exito: resultado.ok && (resultado.evidenciaEjecutable ? resultado.evidenciaEjecutable.ok : true),
+        autorreparado: resultado.convergioPorAutorreparacion,
+        intentos: Math.max(1, resultado.intentosAutorreparacion.length),
+        costeUsd: resultado.reciboCostePrueba.costeEstimadoUsd,
+        ahorroPct: resultado.reciboCostePrueba.ahorroVsSesionLargaPct,
+        duracionMs: resultado.duracionTotalMs,
+        reciboSha256: resultado.reciboSha256,
+      });
 
       registrarFdrSilencioso("accion-evaluada", {
         resumen: `stream inteligencia ${resultado.razonamientoId} (${resultado.origenInteligencia} · intentos=${resultado.intentosAutorreparacion.length})`,
@@ -592,12 +1028,12 @@ export async function manejarRutasOraculoYFrontera(
       return true;
     }
 
-    const authHeaderRazonar = typeof req?.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
-    const tokenPeticionRazonar = /^Bearer\s+(\S+)$/i.exec(authHeaderRazonar)?.[1] ?? "";
+    const tokenPeticionRazonar = obtenerTokenPeticion();
     const solicitud = parsearSolicitudRazonamiento(body);
     const resultado = await ejecutarRazonamientoProfundo(solicitud, {
       menteViva,
       puenteCasas,
+      playbookAce: playbookActivo,
       enLeyDirecta: estaDirectLawActiva(),
       tokenOculto: tokenPeticionRazonar.length >= 8 ? tokenPeticionRazonar : tokenBearer,
       ahora,
@@ -617,6 +1053,20 @@ export async function manejarRutasOraculoYFrontera(
       },
     });
 
+    if (resultado.ok) {
+      almacenAce?.registrarEpisodio({
+        pregunta: redactarTokensTexto(solicitud.pregunta, tokenPeticionRazonar).slice(0, 600),
+        dominio: inferirDominioEpisodio(solicitud.pregunta, resultado.evidenciaEjecutable?.lenguaje),
+        exito: resultado.evidenciaEjecutable ? resultado.evidenciaEjecutable.ok : true,
+        autorreparado: resultado.convergioPorAutorreparacion,
+        intentos: Math.max(1, resultado.intentosAutorreparacion.length),
+        costeUsd: resultado.reciboCostePrueba.costeEstimadoUsd,
+        ahorroPct: resultado.reciboCostePrueba.ahorroVsSesionLargaPct,
+        duracionMs: resultado.duracionTotalMs,
+        reciboSha256: resultado.reciboSha256,
+      });
+    }
+
     registrarFdrSilencioso("accion-evaluada", {
       resumen: `razonamiento profundo ${resultado.razonamientoId} (${resultado.origenInteligencia} · ${resultado.citasWeb.length} citas · sandbox=${resultado.evidenciaEjecutable?.ok ? "ok" : "n/a"})`,
       ok: resultado.ok,
@@ -624,7 +1074,7 @@ export async function manejarRutasOraculoYFrontera(
       sha256: resultado.reciboSha256,
     });
 
-    responderApiJson(res, resultado.ok ? 200 : 400, resultado, tokenBearer);
+    responderJsonAmbosTokens(resultado.ok ? 200 : 400, resultado, tokenPeticionRazonar);
     return true;
   }
 

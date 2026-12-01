@@ -70,8 +70,10 @@ import {
   validarUrlVideoSegura,
 } from "../navegador-ia/video-y-vision.js";
 import { MotorWebMcpNativo } from "../navegador-ia/webmcp-nativo.js";
+import { crearAlmacenCognitivoAce } from "../organismo/almacen-ace-persistente.js";
 import type { OrganismoEsme } from "../organismo/organismo-unificado.js";
 import type { RespuestaSuperacionV3 } from "../organismo/motor-superacion-recursiva.js";
+import { crearPlaybookAceVivo } from "../organismo/playbook-ace-vivo.js";
 import { crearGestorTiendaVivaEmpresa } from "../tienda/catalogo-vivo-empresa.js";
 import { manejarRutasOraculoYFrontera } from "./rutas-oraculo-y-frontera.js";
 import { redactarSecretosPortal } from "./portal-universal.js";
@@ -82,7 +84,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.26.0";
+export const VERSION_API_ESTUDIO_V3 = "3.27.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -1633,6 +1635,14 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
   };
 
   const menteViva: ConectorMenteVivaV3 = opciones.menteViva ?? construirMentePorDefecto();
+  const almacenAce = crearAlmacenCognitivoAce({
+    rutaArchivo:
+      typeof opciones.dirDatos === "string" && opciones.dirDatos.trim().length > 0
+        ? path.join(opciones.dirDatos, "ace-cognitivo.sqlite")
+        : undefined,
+    ahora,
+  });
+  const playbookAce = crearPlaybookAceVivo({ almacen: almacenAce, ahora });
   const gestorNavegador = new GestorMotoresYPestanas({
     motorCapacidades: organismo.capacidades,
     bandeja: organismo.bandeja,
@@ -2294,6 +2304,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/oraculo/capacidades",
         "/api/v3/inteligencia/playbook",
         "/api/v3/inteligencia/motores",
+        "/api/v3/inteligencia/memoria-cognitiva",
         "/api/v3/rutinas",
         "/api/v3/necesita",
         "/api/v3/avionica",
@@ -2332,6 +2343,9 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/inteligencia/razonar",
         "/api/v3/inteligencia/stream",
         "/api/v3/inteligencia/autoevolucionar",
+        "/api/v3/inteligencia/escalera",
+        "/api/v3/inteligencia/investigar",
+        "/api/v3/inteligencia/artefacto",
         "/api/v3/tienda/publicar",
         "/api/v3/tienda/sincronizar",
       ]);
@@ -2644,6 +2658,8 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         emitirEventoSse,
         registrarFdrSilencioso,
         menteViva,
+        almacenAce,
+        playbookAce,
         puenteCasas,
         gestorPlantillas,
         gestorTiendaViva,
@@ -6248,6 +6264,11 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
 
   const cerrar = async (): Promise<void> => {
     cerrado = true;
+    try {
+      almacenAce.cerrar();
+    } catch {
+      // cierre idempotente
+    }
     orquestadorEnjambreLocal?.cerrar();
     if (timerLatidoMhsSimulado) {
       clearInterval(timerLatidoMhsSimulado);

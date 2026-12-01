@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCircle2,
   Cpu,
+  Database,
   Play,
   RefreshCw,
   ShieldCheck,
@@ -16,6 +17,7 @@ import { toast } from "sonner";
 import type {
   ClienteVivoV3,
   ResultadoAutoevolucionClienteV3,
+  ResumenMemoriaCognitivaClienteV3,
   ResumenMotoresUniversalesClienteV3,
   ResumenPlaybookAceClienteV3,
 } from "../cliente-vivo";
@@ -38,6 +40,7 @@ export function PanelAutoevolucionACE({
 }: PropsPanelAutoevolucionACE): React.JSX.Element {
   const [playbook, setPlaybook] = useState<ResumenPlaybookAceClienteV3 | null>(null);
   const [motores, setMotores] = useState<ResumenMotoresUniversalesClienteV3 | null>(null);
+  const [memoriaCognitiva, setMemoriaCognitiva] = useState<ResumenMemoriaCognitivaClienteV3 | null>(null);
   const [benchmark, setBenchmark] = useState<ResultadoAutoevolucionClienteV3 | null>(null);
   const [ejecutando, setEjecutando] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -45,12 +48,14 @@ export function PanelAutoevolucionACE({
   const cargarEstado = useCallback(async () => {
     setCargando(true);
     try {
-      const [pb, mot] = await Promise.all([
+      const [pb, mot, mem] = await Promise.all([
         cliente.obtenerPlaybookAce ? cliente.obtenerPlaybookAce() : Promise.resolve(null),
         cliente.obtenerMotoresReales ? cliente.obtenerMotoresReales() : Promise.resolve(null),
+        cliente.obtenerMemoriaCognitiva ? cliente.obtenerMemoriaCognitiva() : Promise.resolve(null),
       ]);
       if (pb) setPlaybook(pb);
       if (mot) setMotores(mot);
+      if (mem) setMemoriaCognitiva(mem);
     } finally {
       setCargando(false);
     }
@@ -68,6 +73,10 @@ export function PanelAutoevolucionACE({
       setBenchmark(res);
       if (res.playbookResumen) {
         setPlaybook(res.playbookResumen);
+      }
+      if (cliente.obtenerMemoriaCognitiva) {
+        const memActual = await cliente.obtenerMemoriaCognitiva();
+        setMemoriaCognitiva(memActual);
       }
       if (res.ok) {
         toast.success(`Autoevolución verificada: ${res.tareasAprobadas}/${res.tareasTotales} (${res.tasaExitoPct} %)`, {
@@ -101,7 +110,7 @@ export function PanelAutoevolucionACE({
             </h2>
           </div>
           <p className="max-w-[66ch] text-[12.5px] leading-relaxed" style={{ color: pal.tintaSuave }}>
-            Esme se examina sola en 6 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team y honestidad) y destila lo aprendido en reglas incrementales sin inflar contexto.
+            Esme se examina sola en 8 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team, honestidad, SQLite ACE y Escalera + Co-STORM) y destila lo aprendido en reglas incrementales sin inflar contexto.
           </p>
         </div>
 
@@ -130,10 +139,50 @@ export function PanelAutoevolucionACE({
             }}
           >
             <Play className="size-3.5" strokeWidth={2.2} />
-            <span>{ejecutando ? "Evaluando 6 tareas..." : "Ejecutar autoevolución (6 pruebas)"}</span>
+            <span>{ejecutando ? "Evaluando en frío..." : "Ejecutar autoevolución"}</span>
           </button>
         </div>
       </div>
+
+      {/* Memoria Cognitiva Persistente 4 Niveles (SQLite WAL: Episódica · Semántica · Procedimental ACE) */}
+      {memoriaCognitiva && (
+        <div
+          data-testid="panel-memoria-cognitiva-r27"
+          className="grid grid-cols-2 gap-3 rounded-xl border p-3.5 sm:grid-cols-4"
+          style={{
+            borderColor: pal.linea,
+            backgroundColor: pal.esClaro ? "rgba(255,255,255,0.75)" : "rgba(14,12,10,0.72)",
+          }}
+        >
+          <div>
+            <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: pal.tintaSuave }}>
+              <Database className="size-3" />
+              <span>Persistencia SQLite</span>
+            </span>
+            <p className="esme-tabular font-mono text-[14px] font-semibold" style={{ color: pal.exito }}>
+              {memoriaCognitiva.motorPersistencia}
+            </p>
+          </div>
+          <div>
+            <span className="text-[11px]" style={{ color: pal.tintaSuave }}>Memoria Episódica</span>
+            <p className="esme-tabular font-mono text-[14px] font-semibold" style={{ color: pal.tinta }}>
+              {memoriaCognitiva.totales.episodiosRegistrados} turnos · {memoriaCognitiva.totales.tasaExitoEpisodicaPct}% OK
+            </p>
+          </div>
+          <div>
+            <span className="text-[11px]" style={{ color: pal.tintaSuave }}>Memoria Semántica</span>
+            <p className="esme-tabular font-mono text-[14px] font-semibold" style={{ color: pal.tinta }}>
+              {memoriaCognitiva.totales.hechosActivos} hechos · {memoriaCognitiva.totales.contradiccionesResueltas} conflictos resueltos
+            </p>
+          </div>
+          <div>
+            <span className="text-[11px]" style={{ color: pal.tintaSuave }}>Playbook ACE</span>
+            <p className="esme-tabular font-mono text-[14px] font-semibold" style={{ color: pal.tinta }}>
+              {memoriaCognitiva.totales.reglasProcedimentales} reglas ({memoriaCognitiva.totales.curadasAutomaticamente} curadas)
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Resultado vivo del Benchmark frío */}
       {benchmark && (

@@ -30,7 +30,10 @@ import {
 } from "recharts";
 import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
-import type { RespuestaRazonamientoProfundoClienteV3 } from "../cliente-vivo";
+import type {
+  ArtefactoInteractivoClienteV3,
+  RespuestaRazonamientoProfundoClienteV3,
+} from "../cliente-vivo";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 
 export interface PropsTarjetaRazonamientoProfundo {
@@ -40,6 +43,7 @@ export interface PropsTarjetaRazonamientoProfundo {
     lenguaje: "python" | "javascript" | "sql",
     codigo: string,
   ) => void;
+  readonly onAbrirArtefactoEnLienzo?: (artefacto: ArtefactoInteractivoClienteV3) => void;
 }
 
 function etiquetaOrigen(origen: RespuestaRazonamientoProfundoClienteV3["origenInteligencia"]): string {
@@ -66,6 +70,7 @@ export function TarjetaRazonamientoProfundo({
   resultado,
   pal,
   onAbrirCodigoEnLaboratorio,
+  onAbrirArtefactoEnLienzo,
 }: PropsTarjetaRazonamientoProfundo): React.JSX.Element {
   const ev = resultado.evidenciaEjecutable;
   const prismTheme = pal.esClaro ? themes.github : themes.nightOwl;
@@ -136,20 +141,38 @@ export function TarjetaRazonamientoProfundo({
             </div>
           ))}
 
-          {ev?.ejecutado && ev.codigoGenerado && onAbrirCodigoEnLaboratorio && (
-            <div className="pt-2">
-              <button
-                type="button"
-                data-testid="btn-razonamiento-abrir-lab"
-                onClick={() => onAbrirCodigoEnLaboratorio(ev.lenguaje, ev.codigoGenerado)}
-                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors"
-                style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
-              >
-                <Terminal className="size-3.5" style={{ color: pal.tintaSecundaria }} />
-                <span>Abrir código ejecutado en Laboratorio ({ev.motor})</span>
-              </button>
+          {(ev?.ejecutado && ev.codigoGenerado && onAbrirCodigoEnLaboratorio) ||
+          (resultado.artefactoInteractivo && onAbrirArtefactoEnLienzo) ? (
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              {ev?.ejecutado && ev.codigoGenerado && onAbrirCodigoEnLaboratorio && (
+                <button
+                  type="button"
+                  data-testid="btn-razonamiento-abrir-lab"
+                  onClick={() => onAbrirCodigoEnLaboratorio(ev.lenguaje, ev.codigoGenerado)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors"
+                  style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+                >
+                  <Terminal className="size-3.5" style={{ color: pal.tintaSecundaria }} />
+                  <span>Abrir código ejecutado en Laboratorio ({ev.motor})</span>
+                </button>
+              )}
+              {resultado.artefactoInteractivo && onAbrirArtefactoEnLienzo && (
+                <button
+                  type="button"
+                  data-testid="btn-razonamiento-abrir-artefacto"
+                  onClick={() => onAbrirArtefactoEnLienzo(resultado.artefactoInteractivo!)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: pal.esClaro ? "#16161A" : "#F6F1EA",
+                    color: pal.esClaro ? "#FFFFFF" : "#120F0D",
+                  }}
+                >
+                  <ShieldCheck className="size-3.5" />
+                  <span>Abrir App Interactiva en Lienzo</span>
+                </button>
+              )}
             </div>
-          )}
+          ) : null}
         </div>
       </details>
 

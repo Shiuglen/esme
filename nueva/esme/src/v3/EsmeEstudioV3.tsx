@@ -42,8 +42,7 @@ import { Dialog } from "radix-ui";
 import type React from "react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
-import type { MundoVisual } from "./AtmosferaDither";
-import { CampoLuzEsme } from "./componentes/CampoLuzEsme";
+import { AtmosferaDither, type MundoVisual } from "./AtmosferaDither";
 import { EmblemaVivoEsme } from "./componentes/EmblemaVivoEsme";
 import {
   ACTUALIZACION_DEMO_INICIAL,
@@ -416,7 +415,7 @@ function leerEstadoInicialUrl(): {
     modoParam === "simple" && SUPERFICIES_SIMPLE.has(superficie) ? "simple" : "cabina";
 
   return {
-    mundo: m && MUNDOS_VALIDOS.has(m) ? m : "nyx",
+    mundo: m && MUNDOS_VALIDOS.has(m) ? m : "atardecer",
     superficie,
     modoInterfaz,
     conversacionInicial: v === "conversacion",
@@ -1697,6 +1696,41 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </div>
         </details>
 
+        {/* Píldora táctil rápida de los 3 Mundos icónicos (Atardecer | Obsidiana | Marfil) siempre a 1 clic */}
+        <div
+          data-testid="rail-selector-mundos-rapido"
+          role="group"
+          aria-label="Cambiar atmósfera"
+          className="grid grid-cols-3 items-center gap-0.5 rounded-xl border p-0.5 text-[11px] font-medium"
+          style={{ borderColor: pal.linea, backgroundColor: pal.fondoHover }}
+        >
+          {(
+            [
+              ["atardecer", "Atardecer"],
+              ["nyx", "Obsidiana"],
+              ["marfil", "Marfil"],
+            ] as const
+          ).map(([id, label]) => {
+            const act = mundo === id || (id === "marfil" && mundo === "papel");
+            return (
+              <button
+                key={`rapido-${id}`}
+                type="button"
+                data-testid={`mundo-rapido-${id}`}
+                aria-pressed={act}
+                onClick={() => cambiarMundo(id)}
+                className="rounded-lg px-1.5 py-1 text-center whitespace-nowrap transition-colors"
+                style={{
+                  backgroundColor: act ? pal.fondoActivo : "transparent",
+                  color: act ? pal.tinta : pal.tintaSuave,
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
           <button
             type="button"
@@ -1776,15 +1810,24 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </aside>
         )}
 
-        {/* Área principal sobre CampoLuzEsme (WebGL2 5 fuentes + póster CSS instantáneo) */}
+        {/* Área principal sobre AtmosferaDither (Bayer 8×8 procedural: Atardecer / Obsidiana / Jade / Marfil · 0 rAF en reposo) */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-            <CampoLuzEsme
+            <AtmosferaDither
               mundo={mundo}
-              acentoHex={adnActual.acento}
-              animado={trabajando || enPortada}
-              intensidad={enPortada ? 1.05 : 0.55}
+              trabajando={trabajando}
+              atenuada={!enPortada}
             />
+            {enPortada && !pal.esClaro && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0"
+                style={{
+                  background:
+                    "radial-gradient(ellipse 68% 58% at 50% 48%, rgba(16, 12, 10, 0.56) 0%, rgba(16, 12, 10, 0.24) 55%, rgba(12, 9, 7, 0.42) 100%)",
+                }}
+              />
+            )}
             {!enPortada && (
               <div
                 className="absolute inset-0"
@@ -1961,7 +2004,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 type="button"
                 data-testid="btn-toggle-dia-noche"
                 onClick={() => {
-                  const destino: MundoVisual = pal.esClaro ? "nyx" : "marfil";
+                  const destino: MundoVisual = pal.esClaro ? "atardecer" : "marfil";
                   const docTrans = document as Document & {
                     startViewTransition?: (cb: () => void) => void;
                   };

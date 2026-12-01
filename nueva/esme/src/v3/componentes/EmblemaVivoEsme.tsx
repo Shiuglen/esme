@@ -49,19 +49,22 @@ export function EmblemaVivoEsme({
   const esClaro = pal?.esClaro ?? false;
   const esHero = hero || tamano >= 40;
 
-  // Paleta silenciosa de alta relojería: platino puro -> hielo sutil (Noche), grafito -> zafiro (Día)
+  // Paleta de alta relojería adaptada al mundo: terracota-ámbar cálido en Atardecer, platino en Obsidiana, grafito en Día
+  const acentoPal = pal?.acento ?? "#F07336";
   const paradas: readonly [string, string] =
     estado === "veredicto"
       ? esClaro
         ? ["#0F766E", "#1D4ED8"]
-        : ["#E4FBF2", "#34D399"]
+        : ["#E4FBF2", "#5BC98F"]
       : estado === "trabajando" || estado === "pensando"
         ? esClaro
-          ? ["#111827", "#2563EB"]
-          : ["#F4F4F6", "#93C5FD"]
+          ? ["#111827", acentoPal]
+          : ["#F6F1EA", acentoPal]
         : esClaro
-          ? ["#18181B", "#3B82F6"]
-          : ["#F4F4F6", "#A1B8D8"];
+          ? ["#18181B", acentoPal]
+          : acentoPal.toLowerCase() === "#f07336"
+            ? ["#F9C699", "#F07336"]
+            : ["#F4F4F6", acentoPal];
 
   const trazo = esHero ? 1.55 : tamano <= 22 ? 2.15 : 1.85;
 

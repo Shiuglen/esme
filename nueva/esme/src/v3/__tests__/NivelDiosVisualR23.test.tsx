@@ -89,14 +89,14 @@ describe("Ronda 23 — Sistema Visual «Nivel Dios» (CampoLuzEsme + Marca v2 + 
     render(<EsmeEstudioV3 />);
 
     const raiz = screen.getByTestId("estudio-v3-raiz");
-    expect(raiz.dataset.mundo).toBe("nyx");
+    expect(raiz.dataset.mundo).toBe("atardecer");
 
-    // 1. Toggle 1 clic Noche (nyx) -> Día (marfil) -> Noche (nyx)
+    // 1. Toggle 1 clic Noche (atardecer) -> Día (marfil) -> Noche (atardecer)
     const btnTema = screen.getByTestId("btn-toggle-dia-noche");
     fireEvent.click(btnTema);
     expect(raiz.dataset.mundo).toBe("marfil");
     fireEvent.click(btnTema);
-    expect(raiz.dataset.mundo).toBe("nyx");
+    expect(raiz.dataset.mundo).toBe("atardecer");
 
     // 2. Superación + comprobador en caja aislada + grafo de trabajo
     fireEvent.click(screen.getByTestId("toggle-superacion-viva"));

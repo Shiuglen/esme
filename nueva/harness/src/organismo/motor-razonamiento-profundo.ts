@@ -26,6 +26,10 @@ import {
   type ResolverDnsEvidenciaWeb,
 } from "./buscador-evidencia-real.js";
 import {
+  compilarArtefactoInteractivoSeguro,
+  type ArtefactoInteractivoCompiladoV3,
+} from "./compilador-artefacto-vivo.js";
+import {
   detectarCapacidadesPoliglotas,
   type LenguajePoliglotaV3,
   type PruebaPoliglotaV3,
@@ -52,7 +56,7 @@ import {
   type ReglaPlaybookAceV3,
 } from "./playbook-ace-vivo.js";
 
-export const VERSION_MOTOR_RAZONAMIENTO_V3 = "3.26.0" as const;
+export const VERSION_MOTOR_RAZONAMIENTO_V3 = "3.27.0" as const;
 const MAX_CHARS_PREGUNTA = 12_000;
 const TIMEOUT_PROVEEDOR_DEFECTO_MS = 8_000;
 const TIMEOUT_PROVEEDOR_MIN_MS = 1_000;
@@ -171,6 +175,7 @@ export interface RespuestaRazonamientoProfundoV3 {
   readonly intentosAutorreparacion: readonly IntentoAutorreparacionV3[];
   readonly convergioPorAutorreparacion: boolean;
   readonly datosGrafico: DatosGraficoInteligenciaV3 | null;
+  readonly artefactoInteractivo?: ArtefactoInteractivoCompiladoV3 | null;
   readonly reciboCostePrueba: ReciboCostePruebaV3;
   readonly reglasAceUsadas: readonly ReglaPlaybookAceV3[];
   readonly recuerdosUsados: readonly RecuerdoUsadoRazonamientoV3[];
@@ -1553,6 +1558,7 @@ export async function ejecutarRazonamientoProfundo(
   let intentosAutorreparacion: readonly IntentoAutorreparacionV3[] = [];
   let convergioPorAutorreparacion = false;
   let datosGrafico: DatosGraficoInteligenciaV3 | null = null;
+  let artefactoInteractivo: ArtefactoInteractivoCompiladoV3 | null = null;
 
   const debeEvaluarCodigo =
     !solicitud.signal?.aborted &&
@@ -1632,6 +1638,37 @@ export async function ejecutarRazonamientoProfundo(
         });
         if (datosGrafico) {
           emitirEvento("grafico", { ...datosGrafico });
+        }
+
+        const ingresosNum = metricas.ingresos;
+        const costosNum = metricas.costos;
+        const impuestoNum = metricas.impuesto_pct;
+        if (
+          typeof ingresosNum === "number" &&
+          Number.isFinite(ingresosNum) &&
+          ingresosNum > 0 &&
+          typeof costosNum === "number" &&
+          Number.isFinite(costosNum) &&
+          costosNum > 0
+        ) {
+          artefactoInteractivo = compilarArtefactoInteractivoSeguro({
+            tipo: "simulador-financiero",
+            titulo: "Simulador de sensibilidad financiera",
+            ingresos: ingresosNum,
+            costos: costosNum,
+            ...(typeof impuestoNum === "number" && Number.isFinite(impuestoNum)
+              ? { impuestoPct: impuestoNum }
+              : {}),
+            tokenOculto: contexto.tokenOculto,
+          });
+        } else if (datosGrafico && datosGrafico.barras.length >= 2) {
+          artefactoInteractivo = compilarArtefactoInteractivoSeguro({
+            tipo: "tablero-comparativo",
+            titulo: datosGrafico.titulo,
+            unidad: datosGrafico.unidad,
+            barras: datosGrafico.barras,
+            tokenOculto: contexto.tokenOculto,
+          });
         }
       }
 
@@ -1919,6 +1956,7 @@ export async function ejecutarRazonamientoProfundo(
     intentosAutorreparacion,
     convergioPorAutorreparacion,
     datosGrafico,
+    artefactoInteractivo,
     reciboCostePrueba,
     reglasAceUsadas,
     recuerdosUsados,

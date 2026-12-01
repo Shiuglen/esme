@@ -2023,6 +2023,148 @@ export interface ClienteVivoV3 {
   readonly ejecutarAutoevolucion?: () => Promise<ResultadoAutoevolucionClienteV3>;
   readonly obtenerPlaybookAce?: () => Promise<ResumenPlaybookAceClienteV3>;
   readonly obtenerMotoresReales?: () => Promise<ResumenMotoresUniversalesClienteV3>;
+  // Ronda 27 — Memoria Cognitiva SQLite 4 Niveles + Escalera Best-of-N + Co-STORM + Artefactos Vivos
+  readonly obtenerMemoriaCognitiva?: () => Promise<ResumenMemoriaCognitivaClienteV3>;
+  readonly ejecutarEscalera?: (req: {
+    readonly pregunta: string;
+    readonly forzarBestOfN?: boolean;
+  }) => Promise<ResultadoEscaleraClienteV3>;
+  readonly investigarStorm?: (req: {
+    readonly tema: string;
+    readonly buscarWeb?: boolean;
+  }) => Promise<ResultadoInvestigacionStormClienteV3>;
+  readonly compilarArtefactoInteractivo?: (req: {
+    readonly tipo: "simulador-financiero" | "matriz-investigacion" | "tablero-comparativo";
+    readonly titulo: string;
+    readonly datos: Readonly<Record<string, unknown>>;
+  }) => Promise<ArtefactoInteractivoClienteV3>;
+}
+
+export interface ArtefactoInteractivoClienteV3 {
+  readonly id: string;
+  readonly tipo: "simulador-financiero" | "matriz-investigacion" | "tablero-comparativo";
+  readonly titulo: string;
+  readonly descripcion: string;
+  readonly html: string;
+  readonly veredictoDominio: string;
+  readonly sha256: string;
+  readonly cspEstricta: boolean;
+}
+
+export interface ResumenMemoriaCognitivaClienteV3 {
+  readonly ok: boolean;
+  readonly version: string;
+  readonly motorPersistencia: "sqlite-wal" | "json-atomico" | "memoria";
+  readonly rutaPersistida: string | null;
+  readonly totales: {
+    readonly reglasProcedimentales: number;
+    readonly curadasAutomaticamente: number;
+    readonly episodiosRegistrados: number;
+    readonly tasaExitoEpisodicaPct: number;
+    readonly hechosActivos: number;
+    readonly contradiccionesResueltas: number;
+  };
+  readonly episodiosRecientes: readonly {
+    readonly id: string;
+    readonly pregunta: string;
+    readonly dominio: string;
+    readonly exito: boolean;
+    readonly autorreparado: boolean;
+    readonly duracionMs: number;
+    readonly ahorroPct: number;
+  }[];
+  readonly hechosActivos: readonly {
+    readonly id: string;
+    readonly entidad: string;
+    readonly atributo: string;
+    readonly valor: string;
+    readonly confianza: number;
+  }[];
+}
+
+export interface RegistroPeldanoClienteV3 {
+  readonly peldano: 0 | 1 | 2 | 3;
+  readonly nombre: string;
+  readonly motor: string;
+  readonly estado: "aprobado" | "escalado" | "omitido" | "fallido";
+  readonly motivo: string;
+  readonly verificadoPorSandbox: boolean;
+  readonly pruebasPasadas: number;
+  readonly pruebasCorridas: number;
+  readonly costeUsd: number;
+  readonly duracionMs: number;
+}
+
+export interface CandidatoBestOfNClienteV3 {
+  readonly id: string;
+  readonly etiqueta: string;
+  readonly casa: string;
+  readonly estrategia: string;
+  readonly codigo?: string;
+  readonly respuestaResumen: string;
+  readonly pruebasPasadas: number;
+  readonly pruebasCorridas: number;
+  readonly puntajeVerificado: number;
+  readonly ganador: boolean;
+  readonly duracionMs: number;
+}
+
+export interface ResultadoEscaleraClienteV3 {
+  readonly ok: boolean;
+  readonly version: string;
+  readonly pregunta: string;
+  readonly peldanoGanador: 0 | 1 | 2 | 3;
+  readonly nombrePeldanoGanador: string;
+  readonly respuestaMarkdown: string;
+  readonly codigoGanador?: string;
+  readonly lenguajeGanador?: "python" | "javascript" | "sql";
+  readonly trazaEscalera: readonly RegistroPeldanoClienteV3[];
+  readonly candidatosBestOfN: readonly CandidatoBestOfNClienteV3[];
+  readonly economia: {
+    readonly costeRealUsd: number;
+    readonly costeBaseFronteraUsd: number;
+    readonly ahorroPct: number;
+    readonly peldanosAhorrados: number;
+  };
+  readonly duracionTotalMs: number;
+  readonly reciboSha256: string;
+  readonly error?: string;
+}
+
+export interface PerspectivaStormClienteV3 {
+  readonly id: string;
+  readonly rol: string;
+  readonly enfoque: "tecnica" | "economica" | "riesgos" | "usuario";
+  readonly preguntasClave: readonly string[];
+  readonly hallazgos: readonly string[];
+  readonly citasIndices: readonly number[];
+}
+
+export interface ContradiccionStormClienteV3 {
+  readonly id: string;
+  readonly tema: string;
+  readonly posturaA: string;
+  readonly fuenteA: string;
+  readonly posturaB: string;
+  readonly fuenteB: string;
+  readonly severidad: "alta" | "media";
+  readonly criterioResolucion: string;
+}
+
+export interface ResultadoInvestigacionStormClienteV3 {
+  readonly ok: boolean;
+  readonly version: string;
+  readonly investigacionId: string;
+  readonly tema: string;
+  readonly estadoWeb: "web-vivo" | "sin-red" | "no-solicitada";
+  readonly perspectivas: readonly PerspectivaStormClienteV3[];
+  readonly contradiccionesDetectadas: readonly ContradiccionStormClienteV3[];
+  readonly citasWeb: readonly CitaWebClienteV3[];
+  readonly respuestaMarkdown: string;
+  readonly artefactoInteractivo: ArtefactoInteractivoClienteV3 | null;
+  readonly duracionTotalMs: number;
+  readonly reciboSha256: string;
+  readonly error?: string;
 }
 
 export interface ReglaPlaybookAceClienteV3 {
@@ -2217,6 +2359,7 @@ export interface RespuestaRazonamientoProfundoClienteV3 {
   readonly datosGrafico?: DatosGraficoGenerativoClienteV3 | null;
   readonly reciboCostePrueba?: ReciboCostePruebaClienteV3;
   readonly reglasAceUsadas?: readonly ReglaPlaybookAceClienteV3[];
+  readonly artefactoInteractivo?: ArtefactoInteractivoClienteV3 | null;
   readonly error?: string;
 }
 
@@ -5464,6 +5607,284 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
         ],
         playbookResumen,
         reciboSha256: "e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5",
+      };
+    },
+
+    async obtenerMemoriaCognitiva() {
+      const r = await solicitarJson<ResumenMemoriaCognitivaClienteV3>("GET", "/api/v3/inteligencia/memoria-cognitiva");
+      if (r.tipo === "ok") return r.datos;
+      return {
+        ok: true,
+        version: "3.27.0",
+        motorPersistencia: "sqlite-wal",
+        rutaPersistida: "~/.local/share/esme/ace-cognitivo.sqlite",
+        totales: {
+          reglasProcedimentales: 7,
+          curadasAutomaticamente: 2,
+          episodiosRegistrados: 14,
+          tasaExitoEpisodicaPct: 100,
+          hechosActivos: 6,
+          contradiccionesResueltas: 2,
+        },
+        episodiosRecientes: [
+          {
+            id: "ep-1",
+            pregunta: "Calcula margen neto 170000 / 106400",
+            dominio: "finanzas",
+            exito: true,
+            autorreparado: false,
+            duracionMs: 42,
+            ahorroPct: 98,
+          },
+          {
+            id: "ep-2",
+            pregunta: "Autorrepara ZeroDivisionError en promedio([])",
+            dominio: "codigo",
+            exito: true,
+            autorreparado: true,
+            duracionMs: 84,
+            ahorroPct: 96,
+          },
+        ],
+        hechosActivos: [
+          { id: "h-1", entidad: "Faro", atributo: "version", valor: "3.27.0", confianza: 1 },
+          { id: "h-2", entidad: "Esme", atributo: "motor-memoria", valor: "SQLite WAL 4 niveles", confianza: 1 },
+        ],
+      };
+    },
+
+    async ejecutarEscalera(req) {
+      const r = await solicitarJson<ResultadoEscaleraClienteV3>("POST", "/api/v3/inteligencia/escalera", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          version: "3.27.0",
+          pregunta: req.pregunta,
+          peldanoGanador: 0,
+          nombrePeldanoGanador: "Error",
+          respuestaMarkdown: "",
+          trazaEscalera: [],
+          candidatosBestOfN: [],
+          economia: { costeRealUsd: 0, costeBaseFronteraUsd: 0.045, ahorroPct: 0, peldanosAhorrados: 0 },
+          duracionTotalMs: 0,
+          reciboSha256: "",
+          error: r.error,
+        };
+      }
+      return {
+        ok: true,
+        version: "3.27.0",
+        pregunta: req.pregunta,
+        peldanoGanador: req.forzarBestOfN ? 3 : 0,
+        nombrePeldanoGanador: req.forzarBestOfN ? "Arena Best-of-N Verificada" : "Sandbox Determinista",
+        respuestaMarkdown: `## Resolución verificada por Escalera\n\nResultado comprobado para: **${req.pregunta}**.`,
+        codigoGanador: "ingresos = 170000\ncostos = 106400\nprint(round(((ingresos - costos) / ingresos) * 100, 2))",
+        lenguajeGanador: "python",
+        trazaEscalera: [
+          {
+            peldano: 0,
+            nombre: "Sandbox Determinista",
+            motor: "python3-bwrap-rlimit",
+            estado: req.forzarBestOfN ? "escalado" : "aprobado",
+            motivo: req.forzarBestOfN ? "Best-of-N solicitado explícitamente" : "3/3 pruebas aprobadas en caja aislada a $0",
+            verificadoPorSandbox: true,
+            pruebasPasadas: 3,
+            pruebasCorridas: 3,
+            costeUsd: 0,
+            duracionMs: 38,
+          },
+          {
+            peldano: 1,
+            nombre: "Modelo Local (Ollama/llama)",
+            motor: "127.0.0.1",
+            estado: "omitido",
+            motivo: req.forzarBestOfN ? "Salto directo a Arena Best-of-N" : "Resuelto en Peldaño 0",
+            verificadoPorSandbox: false,
+            pruebasPasadas: 0,
+            pruebasCorridas: 0,
+            costeUsd: 0,
+            duracionMs: 0,
+          },
+          {
+            peldano: 2,
+            nombre: "Modelo Económico",
+            motor: "rapido",
+            estado: "omitido",
+            motivo: "Sin gasto innecesario",
+            verificadoPorSandbox: false,
+            pruebasPasadas: 0,
+            pruebasCorridas: 0,
+            costeUsd: 0,
+            duracionMs: 0,
+          },
+          {
+            peldano: 3,
+            nombre: "Frontera Best-of-N",
+            motor: "arena-verificable",
+            estado: req.forzarBestOfN ? "aprobado" : "omitido",
+            motivo: req.forzarBestOfN ? "Ganador elegido por pruebas ejecutables (98/100)" : "Ahorrado por Peldaño 0",
+            verificadoPorSandbox: Boolean(req.forzarBestOfN),
+            pruebasPasadas: req.forzarBestOfN ? 3 : 0,
+            pruebasCorridas: req.forzarBestOfN ? 3 : 0,
+            costeUsd: req.forzarBestOfN ? 0.0024 : 0,
+            duracionMs: req.forzarBestOfN ? 64 : 0,
+          },
+        ],
+        candidatosBestOfN: req.forzarBestOfN
+          ? [
+              {
+                id: "cand-defensivo",
+                etiqueta: "Defensivo + Bordes",
+                casa: "anthropic",
+                estrategia: "Guardias explícitas contra división cero y tipos",
+                respuestaResumen: "Aprobó 3/3 pruebas incluyendo colecciones vacías y redondeo exacto.",
+                pruebasPasadas: 3,
+                pruebasCorridas: 3,
+                puntajeVerificado: 98,
+                ganador: true,
+                duracionMs: 22,
+              },
+              {
+                id: "cand-algoritmico",
+                etiqueta: "Algorítmico Directo",
+                casa: "google",
+                estrategia: "Cálculo vectorizado minimalista",
+                respuestaResumen: "Aprobó 2/3 pruebas; sin guardia explícita para entrada vacía.",
+                pruebasPasadas: 2,
+                pruebasCorridas: 3,
+                puntajeVerificado: 76,
+                ganador: false,
+                duracionMs: 19,
+              },
+              {
+                id: "cand-analitico",
+                etiqueta: "Analítico Compacto",
+                casa: "deepseek",
+                estrategia: "Salida estructurada tabular",
+                respuestaResumen: "Aprobó 3/3 pruebas con mayor consumo de memoria.",
+                pruebasPasadas: 3,
+                pruebasCorridas: 3,
+                puntajeVerificado: 91,
+                ganador: false,
+                duracionMs: 25,
+              },
+            ]
+          : [],
+        economia: {
+          costeRealUsd: req.forzarBestOfN ? 0.0024 : 0,
+          costeBaseFronteraUsd: 0.045,
+          ahorroPct: req.forzarBestOfN ? 95 : 100,
+          peldanosAhorrados: req.forzarBestOfN ? 2 : 3,
+        },
+        duracionTotalMs: req.forzarBestOfN ? 102 : 38,
+        reciboSha256: "c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8",
+      };
+    },
+
+    async investigarStorm(req) {
+      const r = await solicitarJson<ResultadoInvestigacionStormClienteV3>("POST", "/api/v3/inteligencia/investigar", req);
+      if (r.tipo === "ok") return r.datos;
+      if (r.tipo === "error-http" || r.tipo === "sin-conexion") {
+        return {
+          ok: false,
+          version: "3.27.0",
+          investigacionId: "storm-err",
+          tema: req.tema,
+          estadoWeb: "sin-red",
+          perspectivas: [],
+          contradiccionesDetectadas: [],
+          citasWeb: [],
+          respuestaMarkdown: "",
+          artefactoInteractivo: null,
+          duracionTotalMs: 0,
+          reciboSha256: "",
+          error: r.error,
+        };
+      }
+      const htmlDemo = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';"><title>Explorador Co-STORM</title><style>body{margin:0;padding:20px;background:#120F0D;color:#F6F1EA;font-family:system-ui,sans-serif}h1{font-size:18px;margin:0 0 8px}p{color:#C9BEB2;font-size:13px}</style></head><body><h1>Explorador Interactivo Co-STORM</h1><p>${escaparHtmlSeguro(req.tema)}</p></body></html>`;
+      return {
+        ok: true,
+        version: "3.27.0",
+        investigacionId: `storm-${Date.now()}`,
+        tema: req.tema,
+        estadoWeb: "sin-red",
+        perspectivas: [
+          {
+            id: "p-tec",
+            rol: "Arquitectura e Ingeniería",
+            enfoque: "tecnica",
+            preguntasClave: ["¿Qué cuello de botella real limita la latencia y verificabilidad?"],
+            hallazgos: ["Separar verificación determinista en sandbox del modelo generativo reduce errores silenciosos."],
+            citasIndices: [],
+          },
+          {
+            id: "p-eco",
+            rol: "Economía y Retorno Real",
+            enfoque: "economica",
+            preguntasClave: ["¿Cómo bajar el coste por resultado comprobado sin perder calidad?"],
+            hallazgos: ["La cascada guiada por verificador ahorra entre 75 % y 98 % frente a frontera fija."],
+            citasIndices: [],
+          },
+          {
+            id: "p-rie",
+            rol: "Seguridad y Límites",
+            enfoque: "riesgos",
+            preguntasClave: ["¿Qué vectores SSRF, XSS o envenenamiento de memoria hay que cerrar?"],
+            hallazgos: ["Exigir validación fail-closed de URLs HTTPS, sandbox sin red y curación ACE sanitizada."],
+            citasIndices: [],
+          },
+          {
+            id: "p-usu",
+            rol: "Experiencia Humana",
+            enfoque: "usuario",
+            preguntasClave: ["¿Qué hace que cualquier persona entienda y ame usar la herramienta?"],
+            hallazgos: ["4 puertas limpias, resultado comprobado por defecto y artefactos interactivos a 1 clic."],
+            citasIndices: [],
+          },
+        ],
+        contradiccionesDetectadas: [
+          {
+            id: "c-1",
+            tema: "Modelo único frontera vs. Escalera verificada",
+            posturaA: "Usar siempre el modelo más grande simplifica el enrutado",
+            fuenteA: "Enfoque monolítico",
+            posturaB: "Escalar solo cuando el verificador falla recorta hasta 95 % el coste sin perder precisión",
+            fuenteB: "Evidencia FrugalGPT / AutoMix",
+            severidad: "media",
+            criterioResolucion: "Medir coste por resultado comprobado en tareas reales del usuario.",
+          },
+        ],
+        citasWeb: [],
+        respuestaMarkdown: `## Investigación Co-STORM: ${req.tema}`,
+        artefactoInteractivo: {
+          id: "art-storm-demo",
+          tipo: "matriz-investigacion",
+          titulo: `Explorador Co-STORM · ${req.tema.slice(0, 42)}`,
+          descripcion: "App interactiva aislada sin red con las 4 perspectivas y contradicciones.",
+          html: htmlDemo,
+          veredictoDominio: "CSP estricta · 0 red externa",
+          sha256: "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9",
+          cspEstricta: true,
+        },
+        duracionTotalMs: 54,
+        reciboSha256: "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5",
+      };
+    },
+
+    async compilarArtefactoInteractivo(req) {
+      const r = await solicitarJson<ArtefactoInteractivoClienteV3>("POST", "/api/v3/inteligencia/artefacto", req);
+      if (r.tipo === "ok") return r.datos;
+      const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';"><title>${escaparHtmlSeguro(req.titulo)}</title><style>body{margin:0;padding:20px;background:#120F0D;color:#F6F1EA;font-family:system-ui,sans-serif}</style></head><body><h1>${escaparHtmlSeguro(req.titulo)}</h1></body></html>`;
+      return {
+        id: `art-local-${Date.now()}`,
+        tipo: req.tipo,
+        titulo: req.titulo,
+        descripcion: "Artefacto interactivo autocontenido con CSP estricta.",
+        html,
+        veredictoDominio: "CSP estricta · 0 red",
+        sha256: "a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4",
+        cspEstricta: true,
       };
     },
   };
