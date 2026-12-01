@@ -1,10 +1,11 @@
-// Ronda 30 (v3.30.0) — Benchmark Frío Real de 14 Tareas + Autoevolución ACE.
-// Ejecuta 14 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
+// Ronda 31 (v3.31.0) — Benchmark Frío Real de 16 Tareas + Autoevolución ACE.
+// Ejecuta 16 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
 // QuickJS-WASM, SQLite :memory: GROUP BY, Red-Team SSRF + bomba exponencial < 500 ms, degradación honesta sin-red,
 // persistencia SQLite WAL + resolución de contradicción Mem0, Escalera Verificada + Investigación Co-STORM,
 // Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce,
 // Agente SWE Autónomo Multiarchivo ANTES→DESPUÉS + explorador-swe-diff per-nonce, Automejora/Torneo Nube 0 GPU,
-// Cero Ciclos Arquitectónicos en `organismo`, y Contraste Perceptual APCA-W3 Rust + Streaming Nube 0 GPU)
+// Cero Ciclos Arquitectónicos en `organismo`, Contraste Perceptual APCA-W3 Rust + Streaming Nube 0 GPU,
+// DAG Paralelo 3 Oleadas + Compresor Semántico AST Rust, y Búsqueda Federada ⌘K + Cero Ciclos post-cirugía)
 // sin falsificar ni simular resultados, y sella el informe con recibo SHA-256.
 
 import { createHash } from "node:crypto";
@@ -18,6 +19,7 @@ import {
   type AlmacenCognitivoAceV3,
 } from "./almacen-ace-persistente.js";
 import { crearAlmacenArtefactosVivos } from "./almacen-artefactos-vivos.js";
+import { buscarFederadoRust } from "./buscador-federado-rust.js";
 import { validarUrlEvidenciaHttpsSegura } from "./buscador-evidencia-real.js";
 import { ejecutarEscaleraVerificada } from "./escalera-modelos-verificada.js";
 import { ejecutarInvestigacionProfundaStorm } from "./investigacion-profunda-storm.js";
@@ -30,6 +32,7 @@ import {
   detectarProveedoresNubeActivos,
   validarDestinoNubeSinGpuLocal,
 } from "./motor-streaming-nube.js";
+import { ejecutarPlanDagParalelo } from "./orquestador-dag-paralelo.js";
 import {
   obtenerPlaybookAceGlobal,
   type GestorPlaybookAceV3,
@@ -40,6 +43,7 @@ import {
   analizarGrafoCodigoRust,
   auditarContrasteUiRust,
   buscarHibridoRust,
+  comprimirContextoCodigoRust,
   evaluarMctsParetoRust,
   evaluarTorneoVerificadoRust,
   sha256Rust,
@@ -47,7 +51,7 @@ import {
 } from "./puente-nucleo-rust.js";
 import { ejecutarTorneoMultimodeloNube } from "./torneo-multimodelo-nube.js";
 
-export const VERSION_AUTOEVOLUCION_V3 = "3.30.0" as const;
+export const VERSION_AUTOEVOLUCION_V3 = "3.31.0" as const;
 
 export interface TareaBenchmarkV3 {
   readonly id:
@@ -64,7 +68,9 @@ export interface TareaBenchmarkV3 {
     | "swe-autonomo-multiarchivo"
     | "automejora-y-torneo-nube"
     | "cero-ciclos-arquitectura-esme"
-    | "contraste-apca-y-streaming-nube-0-gpu";
+    | "contraste-apca-y-streaming-nube-0-gpu"
+    | "dag-paralelo-y-compresor-ast-rust"
+    | "busqueda-federada-y-cero-ciclos-r31";
   readonly nombre: string;
   readonly categoria:
     | "finanzas"
@@ -80,7 +86,9 @@ export interface TareaBenchmarkV3 {
     | "swe-autonomo"
     | "torneo-nube"
     | "arquitectura"
-    | "contraste-nube";
+    | "contraste-nube"
+    | "dag-compresor"
+    | "federado-arquitectura";
   readonly aprobada: boolean;
   readonly duracionMs: number;
   readonly resumen: string;
@@ -117,7 +125,7 @@ export interface DependenciasAutoevolucionV3 {
 }
 
 /**
- * Ejecuta en frío el benchmark real de 14 tareas de Esme v3.30.0 y cura deltas verificadas
+ * Ejecuta en frío el benchmark real de 16 tareas de Esme v3.31.0 y cura deltas verificadas
  * en el Playbook ACE tras la convergencia por autorreparación.
  */
 export async function ejecutarAutoevolucionReal(
@@ -435,16 +443,16 @@ export async function ejecutarAutoevolucionReal(
       const h1 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.29.0",
+        valor: "3.30.0",
         confianza: 0.9,
-        origen: "benchmark-r30",
+        origen: "benchmark-r31",
       });
       const h2 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.30.0",
+        valor: "3.31.0",
         confianza: 1,
-        origen: "benchmark-r30",
+        origen: "benchmark-r31",
       });
       almacen1.cerrar();
 
@@ -463,10 +471,10 @@ export async function ejecutarAutoevolucionReal(
           h2.ok &&
           h2.accion === "contradiccion-resuelta" &&
           persistioRegla &&
-          hechoActivo?.valor === "3.30.0" &&
+          hechoActivo?.valor === "3.31.0" &&
           resumen.totales.contradiccionesResueltas >= 1;
         detalle = aprobada
-          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.29.0 → 3.30.0) resuelta.`
+          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.30.0 → 3.31.0) resuelta.`
           : `Fallo en persistencia/contradicción (motor=${resumen.motorPersistencia}, regla=${String(persistioRegla)}).`;
         sha = createHash("sha256")
           .update(`persistencia-sqlite-ace:${resumen.motorPersistencia}:${hechoActivo?.valor ?? ""}:${String(aprobada)}`)
@@ -961,6 +969,209 @@ export async function ejecutarAutoevolucionReal(
       resumen: aprobada
         ? `APCA-W3 (${resContraste.motorActivo}) Atardecer ratio=${parAtardecer?.ratioWcag}:1 / Lc=${parAtardecer?.apcaLc} + política cero-gpu-local verificada (127.0.0.1:11434 y ollama bloqueados).`
         : `Fallo en contraste/nube (contrasteOk=${String(contrasteOk)}, nubeOk=${String(nubeOk)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 1,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 15. dag-paralelo-y-compresor-ast-rust: DAG 3 oleadas/5 nodos + bloqueo colisión + compresor AST ──
+  {
+    const t0 = Date.now();
+    const resDag = await ejecutarPlanDagParalelo(
+      {
+        titulo: "Benchmark R31 DAG 3 oleadas",
+        tareas: [
+          {
+            id: "n-apca",
+            nombre: "APCA Atardecer",
+            motor: "apca-ui",
+            archivosEscritura: ["src/tema.json"],
+            duracionEstimadaMs: 50,
+            entrada: {
+              pares: [{ id: "atardecer", frente: "#F6F1EA", fondo: "#120F0D" }],
+            },
+          },
+          {
+            id: "n-audit",
+            nombre: "Auditoría código",
+            motor: "auditoria-rust",
+            archivosEscritura: ["src/audit.json"],
+            duracionEstimadaMs: 60,
+            entrada: { codigo: "export const suma = (a: number, b: number) => a + b;", lenguaje: "typescript" },
+          },
+          {
+            id: "n-busq",
+            nombre: "Búsqueda híbrida",
+            motor: "busqueda-hibrida",
+            dependencias: ["n-apca"],
+            archivosEscritura: ["src/busq.json"],
+            duracionEstimadaMs: 45,
+            entrada: {
+              consulta: "margen financiero python",
+              documentos: [
+                { id: "d1", texto: "Cálculo de margen financiero verificado en Python 3" },
+                { id: "d2", texto: "Configuración gráfica de interfaz" },
+              ],
+            },
+          },
+          {
+            id: "n-comp",
+            nombre: "Compresor contexto",
+            motor: "compresor-contexto",
+            dependencias: ["n-audit"],
+            archivosEscritura: ["src/comp.json"],
+            duracionEstimadaMs: 55,
+            entrada: {
+              consulta: "exportar funcion sumar",
+              presupuestoTokens: 256,
+              archivos: [
+                {
+                  ruta: "src/math.ts",
+                  contenido:
+                    "export function sumar(a: number, b: number): number {\n  const x = a + b;\n  return x;\n}\n".repeat(
+                      12,
+                    ),
+                },
+              ],
+            },
+          },
+          {
+            id: "n-sandbox",
+            nombre: "Verificación sandbox",
+            motor: "sandbox",
+            dependencias: ["n-busq", "n-comp"],
+            archivosEscritura: ["src/final.json"],
+            duracionEstimadaMs: 70,
+            entrada: {
+              lenguaje: "javascript",
+              codigo: "globalThis.__RES = 42; console.log(42);",
+              pruebas: [{ nombre: "exacto-42", codigo: "globalThis.__RES === 42" }],
+            },
+          },
+        ],
+      },
+      { playbookAce: playbook, tokenOculto: deps.tokenOculto, ahora },
+    );
+
+    const resColision = await ejecutarPlanDagParalelo(
+      {
+        titulo: "Benchmark colisión fail-closed",
+        permitirAutoSerializarConflictos: false,
+        tareas: [
+          { id: "c-a", motor: "auditoria-rust", archivosEscritura: ["src/compartido.ts"] },
+          { id: "c-b", motor: "auditoria-rust", archivosEscritura: ["src/compartido.ts"] },
+        ],
+      },
+      { playbookAce: playbook, tokenOculto: deps.tokenOculto, ahora },
+    );
+
+    const dirOrganismo = path.dirname(fileURLToPath(import.meta.url));
+    const archivosComp: { readonly ruta: string; readonly contenido: string }[] = [];
+    for (const nombre of readdirSync(dirOrganismo).sort()) {
+      if (!nombre.endsWith(".ts") || archivosComp.length >= 8) continue;
+      const rutaAbs = path.join(dirOrganismo, nombre);
+      try {
+        const st = lstatSync(rutaAbs);
+        if (st.isSymbolicLink() || !st.isFile() || st.size > 128 * 1024) continue;
+        archivosComp.push({
+          ruta: `nueva/harness/src/organismo/${nombre}`,
+          contenido: readFileSync(rutaAbs, "utf8"),
+        });
+      } catch {
+        // omitir
+      }
+    }
+    const presupuestoComp = 1_200;
+    const resComp = await comprimirContextoCodigoRust({
+      consulta: "planificar dag paralelo rust compresor contexto",
+      presupuestoTokens: presupuestoComp,
+      archivos: archivosComp,
+    });
+
+    const dagOk =
+      resDag.ok &&
+      resDag.plan.oleadas.length === 3 &&
+      resDag.plan.conflictosEscritura.length === 0 &&
+      resDag.nodosExitosos === 5;
+    const colisionOk = !resColision.ok && resColision.plan.conflictosEscritura.length >= 1;
+    const compOk =
+      resComp.ok &&
+      resComp.tokensDespues <= presupuestoComp &&
+      resComp.ahorroTokensPct >= 45;
+    const aprobada = dagOk && colisionOk && compOk;
+    const sha = createHash("sha256")
+      .update(`${resDag.reciboSha256}:${resComp.sha256}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "dag-paralelo-y-compresor-ast-rust",
+      nombre: "DAG Paralelo 3 Oleadas + Compresor Semántico AST Rust",
+      categoria: "dag-compresor",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `DAG (${resDag.motorPlanificador}) 3 oleadas/5 nodos OK + bloqueo colisión + compresor AST ahorro ${resComp.ahorroTokensPct}% (${resComp.tokensAntes}→${resComp.tokensDespues} fichas).`
+        : `Fallo en DAG/compresor (dagOk=${String(dagOk)}, colisionOk=${String(colisionOk)}, compOk=${String(compOk)}, ahorro=${resComp.ahorroTokensPct}%).`,
+      convergenciaAutorreparacion: false,
+      intentos: resDag.plan.oleadas.length,
+      costeUsd: 0,
+      ahorroPct: Math.min(100, Math.round(resComp.ahorroTokensPct)),
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 16. busqueda-federada-y-cero-ciclos-r31: Buscador Federado ⌘K + 0 ciclos post-cirugía hotspots ──
+  {
+    const t0 = Date.now();
+    const resFed = await buscarFederadoRust({
+      consulta: "Rust DAG compresor finanzas",
+      almacenAce: deps.almacenAce,
+      reglasAce: playbook.resumenPlaybookAce().reglas,
+      tokensOcultos: deps.tokenOculto ? [deps.tokenOculto] : undefined,
+    });
+    const serializadoFed = JSON.stringify(resFed);
+    const sinFugaHome = !/\/home\/[a-z0-9._-]+/i.test(serializadoFed);
+
+    const dirOrganismo = path.dirname(fileURLToPath(import.meta.url));
+    const archivosOrg: { readonly ruta: string; readonly contenido: string }[] = [];
+    for (const nombre of readdirSync(dirOrganismo).sort()) {
+      if (!nombre.endsWith(".ts")) continue;
+      const rutaAbs = path.join(dirOrganismo, nombre);
+      try {
+        const st = lstatSync(rutaAbs);
+        if (st.isSymbolicLink() || !st.isFile() || st.size > 128 * 1024) continue;
+        archivosOrg.push({
+          ruta: `nueva/harness/src/organismo/${nombre}`,
+          contenido: readFileSync(rutaAbs, "utf8"),
+        });
+      } catch {
+        // omitir
+      }
+    }
+    const resGrafoR31 = await analizarGrafoCodigoRust({ archivos: archivosOrg });
+    const aprobada =
+      resFed.ok &&
+      resFed.resultados.length > 0 &&
+      sinFugaHome &&
+      resGrafoR31.ok &&
+      resGrafoR31.archivos.length >= 25 &&
+      resGrafoR31.ciclos.length === 0;
+    const sha = createHash("sha256")
+      .update(`${resFed.sha256}:${resGrafoR31.sha256}:${resGrafoR31.ciclos.length}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "busqueda-federada-y-cero-ciclos-r31",
+      nombre: "Búsqueda Federada ⌘K Sub-ms + 0 Ciclos Post-Cirugía Hotspots",
+      categoria: "federado-arquitectura",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `Buscador federado (${resFed.motorBusqueda}, ${resFed.latenciaRustUs} µs, ${resFed.resultados.length} hits, 0 /home/) + ${resGrafoR31.archivos.length} módulos organismo con 0 ciclos.`
+        : `Fallo en búsqueda/ciclos R31 (hits=${resFed.resultados.length}, sinHome=${String(sinFugaHome)}, ciclos=${resGrafoR31.ciclos.length}).`,
       convergenciaAutorreparacion: false,
       intentos: 1,
       costeUsd: 0,

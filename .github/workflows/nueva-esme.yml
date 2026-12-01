@@ -79,6 +79,9 @@ jobs:
           pruebas/integracion-swe-y-automejora-r29.test.ts
           pruebas/streaming-nube-y-ciclos-cero-r30.test.ts
           pruebas/integracion-material-y-nube-r30.test.ts
+          pruebas/buscador-federado-r31.test.ts
+          pruebas/orquestador-dag-y-compresor-r31.test.ts
+          pruebas/integracion-dag-y-paleta-r31.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

@@ -1,8 +1,8 @@
 [package]
 name = "esme-nucleo-rs"
-version = "3.30.0"
+version = "3.31.0"
 edition = "2021"
-description = "Motor nativo en Rust puro std de Esme v3.30.0: SHA-256, busqueda hibrida BM25F+RRF, MCTS+Pareto, Fruchterman-Reingold, auditoria Red-Team, grafo de codigo, parches verificados, torneo Elo+Pareto y telemetria perceptual UI WCAG+APCA"
+description = "Motor nativo en Rust puro std de Esme v3.31.0: 11 capacidades (SHA-256, busqueda hibrida, MCTS+Pareto, Fruchterman-Reingold, Red-Team, grafo de codigo, parches, torneo Elo, APCA UI, DAG CPM y compresor AST)"
 
 [[bin]]
 name = "esme-nucleo-rs"

@@ -1,8 +1,19 @@
-// Ronda 30 (`v3.30.0`) — Constelación Cognitiva 4 Niveles en hoja editorial sin cajas anidadas,
-// impulsada por Física Fruchterman-Reingold en Rust, aristas Bézier curvas y búsqueda híbrida BM25F+RRF.
-import { AlertTriangle, Cpu, RefreshCw, Search, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
+// Ronda 31 (`v3.31.0`) — Constelación Cognitiva 4 Niveles Interactivo (Pan + Drag de nodos + Wheel Zoom + Pin)
+// impulsada por Física Fruchterman-Reingold en Rust, aristas Bézier curvas vivas y búsqueda híbrida BM25F+RRF.
+import {
+  AlertTriangle,
+  Cpu,
+  Pin,
+  PinOff,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sonarDetent } from "../acustica-tactil";
 import { usarLuzEspecular } from "../fisica-tactil";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
@@ -67,6 +78,11 @@ const ETIQUETA_TIPO: Readonly<Record<TipoNodoCognitivoRust, string>> = {
   "memoria-viva": "Memoria viva",
 };
 
+interface PosicionManual {
+  readonly x: number;
+  readonly y: number;
+}
+
 export function GrafoCognitivoVivo({
   pal,
   obtenerGrafoCognitivo,
@@ -77,6 +93,17 @@ export function GrafoCognitivoVivo({
   const [filtroTipo, setFiltroTipo] = useState<TipoNodoCognitivoRust | "todos">("todos");
   const [seleccionadoId, setSeleccionadoId] = useState<string>("");
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ readonly x: number; readonly y: number }>({ x: 0, y: 0 });
+  const [posManual, setPosManual] = useState<Readonly<Record<string, PosicionManual>>>({});
+  const [fijados, setFijados] = useState<Readonly<Record<string, boolean>>>({});
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const arrastreRef = useRef<
+    | { readonly modo: "pan"; readonly x0: number; readonly y0: number; readonly pan0: { x: number; y: number } }
+    | { readonly modo: "nodo"; readonly id: string; readonly x0: number; readonly y0: number; readonly nodo0: { x: number; y: number } }
+    | null
+  >(null);
+
   const luz = usarLuzEspecular(
     !pal.esClaro ? "rgba(240, 115, 54, 0.09)" : "rgba(194, 83, 35, 0.05)",
   );
@@ -105,9 +132,12 @@ export function GrafoCognitivoVivo({
 
   const nodosFiltrados = useMemo(() => {
     if (!datos) return [];
-    if (filtroTipo === "todos") return datos.nodos;
-    return datos.nodos.filter((n) => n.tipo === filtroTipo);
-  }, [datos, filtroTipo]);
+    const base = filtroTipo === "todos" ? datos.nodos : datos.nodos.filter((n) => n.tipo === filtroTipo);
+    return base.map((n) => {
+      const m = posManual[n.id];
+      return m ? { ...n, x: m.x, y: m.y } : n;
+    });
+  }, [datos, filtroTipo, posManual]);
 
   const idsVisibles = useMemo(() => new Set(nodosFiltrados.map((n) => n.id)), [nodosFiltrados]);
 
@@ -137,6 +167,83 @@ export function GrafoCognitivoVivo({
     e.preventDefault();
     sonarDetent();
     void cargar(consulta.trim() || undefined);
+  };
+
+  const escalaSvgPorPx = (): number => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return 1;
+    return 856 / rect.width;
+  };
+
+  const iniciarPan = (e: React.PointerEvent<SVGSVGElement>) => {
+    if ((e.target as Element).closest("[data-nodo-grafo='true']")) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    arrastreRef.current = { modo: "pan", x0: e.clientX, y0: e.clientY, pan0: { ...pan } };
+  };
+
+  const iniciarArrastreNodo = (e: React.PointerEvent<SVGGElement>, nodo: NodoCognitivoRustUi) => {
+    e.stopPropagation();
+    sonarDetent();
+    setSeleccionadoId(nodo.id);
+    svgRef.current?.setPointerCapture?.(e.pointerId);
+    arrastreRef.current = {
+      modo: "nodo",
+      id: nodo.id,
+      x0: e.clientX,
+      y0: e.clientY,
+      nodo0: { x: nodo.x, y: nodo.y },
+    };
+  };
+
+  const moverArrastre = (e: React.PointerEvent<SVGSVGElement>) => {
+    const a = arrastreRef.current;
+    if (!a) return;
+    const factor = escalaSvgPorPx();
+    const dx = (e.clientX - a.x0) * factor;
+    const dy = (e.clientY - a.y0) * factor;
+    if (a.modo === "pan") {
+      setPan({ x: a.pan0.x + dx, y: a.pan0.y + dy });
+    } else {
+      const nx = Math.max(-20, Math.min(780, a.nodo0.x + dx / zoom));
+      const ny = Math.max(0, Math.min(365, a.nodo0.y + dy / zoom));
+      setPosManual((prev) => ({ ...prev, [a.id]: { x: nx, y: ny } }));
+      setFijados((prev) => ({ ...prev, [a.id]: true }));
+    }
+  };
+
+  const terminarArrastre = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (arrastreRef.current) {
+      svgRef.current?.releasePointerCapture?.(e.pointerId);
+      arrastreRef.current = null;
+    }
+  };
+
+  const manejarRuedaZoom = (e: React.WheelEvent<SVGSVGElement>) => {
+    if (!e.ctrlKey && Math.abs(e.deltaY) < 4) return;
+    const delta = e.deltaY > 0 ? -0.1 : 0.1;
+    setZoom((z) => Math.max(0.55, Math.min(2.2, +(z + delta).toFixed(2))));
+  };
+
+  const reiniciarVista = () => {
+    sonarDetent();
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setPosManual({});
+    setFijados({});
+  };
+
+  const alternarPinActivo = () => {
+    if (!nodoActivo) return;
+    sonarDetent();
+    const estaba = Boolean(fijados[nodoActivo.id]);
+    setFijados((prev) => ({ ...prev, [nodoActivo.id]: !estaba }));
+    if (estaba) {
+      setPosManual((prev) => {
+        const copia = { ...prev };
+        delete copia[nodoActivo.id];
+        return copia;
+      });
+    }
   };
 
   return (
@@ -198,7 +305,7 @@ export function GrafoCognitivoVivo({
           <button
             type="button"
             aria-label="Alejar grafo"
-            onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.15).toFixed(2)))}
+            onClick={() => setZoom((z) => Math.max(0.55, +(z - 0.15).toFixed(2)))}
             className="rounded-lg border p-1.5"
             style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
           >
@@ -207,7 +314,7 @@ export function GrafoCognitivoVivo({
           <button
             type="button"
             aria-label="Acercar grafo"
-            onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
+            onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.15).toFixed(2)))}
             className="rounded-lg border p-1.5"
             style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
           >
@@ -215,7 +322,18 @@ export function GrafoCognitivoVivo({
           </button>
           <button
             type="button"
-            aria-label="Refrescar grafo"
+            data-testid="btn-reiniciar-vista-grafo"
+            aria-label="Centrar y soltar nodos fijados"
+            title="Centrar vista y soltar nodos fijados"
+            onClick={reiniciarVista}
+            className="rounded-lg border p-1.5"
+            style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
+          >
+            <RotateCcw size={12.5} />
+          </button>
+          <button
+            type="button"
+            aria-label="Recargar constelación Rust"
             onClick={() => {
               sonarDetent();
               void cargar(consulta.trim() || undefined);
@@ -228,9 +346,9 @@ export function GrafoCognitivoVivo({
         </form>
       </div>
 
-      {/* Filtros segmentados + telemetría */}
+      {/* Filtros segmentados + telemetría inline */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 px-5 py-2"
+        className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5"
         style={{ borderBottom: `1px solid ${pal.linea}` }}
       >
         <div className="flex flex-wrap items-center gap-1">
@@ -262,13 +380,12 @@ export function GrafoCognitivoVivo({
         </div>
         {datos && (
           <span className="esme-mono-dato text-[11px]" style={{ color: pal.tintaSuave }}>
-            {datos.estadisticas.totalNodos} nodos · {datos.estadisticas.totalAristas} enlaces ·{" "}
-            {datos.estadisticas.contradiccionesResueltas} contradicciones resueltas
+            {datos.estadisticas.totalNodos} nodos · {datos.estadisticas.totalAristas} enlaces · arrastra fondo o nodos · {Math.round(zoom * 100)}%
           </span>
         )}
       </div>
 
-      {/* Constelación SVG Bézier + Inspector editorial flush (0 cajas anidadas) */}
+      {/* Constelación SVG Bézier interactiva (pan + drag + pin) + Inspector editorial flush */}
       <div className="grid divide-y lg:grid-cols-[1.85fr_1fr] lg:divide-x lg:divide-y-0" style={{ borderColor: pal.linea }}>
         <div
           style={{
@@ -279,17 +396,25 @@ export function GrafoCognitivoVivo({
           }}
         >
           <svg
+            ref={svgRef}
+            data-testid="svg-grafo-cognitivo-interactivo"
             viewBox="-48 -24 856 420"
             width="100%"
             height="320"
             role="img"
-            aria-label="Mapa de fuerzas de nodos cognitivos"
+            aria-label="Mapa de fuerzas interactivo de nodos cognitivos"
+            onPointerDown={iniciarPan}
+            onPointerMove={moverArrastre}
+            onPointerUp={terminarArrastre}
+            onPointerCancel={terminarArrastre}
+            onWheel={manejarRuedaZoom}
+            style={{ cursor: "grab", touchAction: "none" }}
           >
             {/* Guías orbitales sutiles */}
             <circle cx="380" cy="180" r="110" fill="none" stroke={pal.linea} strokeDasharray="2 6" />
             <circle cx="380" cy="180" r="215" fill="none" stroke={pal.linea} strokeDasharray="2 8" opacity="0.65" />
 
-            <g transform={`translate(${380 * (1 - zoom)}, ${180 * (1 - zoom)}) scale(${zoom})`}>
+            <g transform={`translate(${380 * (1 - zoom) + pan.x}, ${180 * (1 - zoom) + pan.y}) scale(${zoom})`}>
               {aristasVisibles.map((a, idx) => {
                 const o = mapaPos.get(a.origen);
                 const d = mapaPos.get(a.destino);
@@ -311,6 +436,7 @@ export function GrafoCognitivoVivo({
               })}
               {nodosFiltrados.map((n, idxNodo) => {
                 const activo = nodoActivo?.id === n.id;
+                const estaFijado = Boolean(fijados[n.id]);
                 const r = Math.max(7, Math.min(15, 7 + n.peso * 2.4));
                 const col = colorNodo(n.tipo);
                 const vecinosCercanosAntes = nodosFiltrados
@@ -325,17 +451,32 @@ export function GrafoCognitivoVivo({
                 return (
                   <g
                     key={n.id}
+                    data-nodo-grafo="true"
+                    data-testid={`nodo-grafo-${n.id}`}
+                    onPointerDown={(e) => iniciarArrastreNodo(e, n)}
                     onClick={() => {
                       sonarDetent();
                       setSeleccionadoId(n.id);
                     }}
-                    style={{ cursor: "pointer" }}
+                    style={{ cursor: "move" }}
                   >
                     {activo && (
                       <>
                         <circle cx={n.x} cy={n.y} r={r + 11} fill={col} opacity="0.14" />
                         <circle cx={n.x} cy={n.y} r={r + 5} fill="none" stroke={col} strokeWidth="1.4" opacity="0.8" />
                       </>
+                    )}
+                    {estaFijado && (
+                      <circle
+                        cx={n.x}
+                        cy={n.y}
+                        r={r + 3}
+                        fill="none"
+                        stroke={pal.tinta}
+                        strokeWidth="1"
+                        strokeDasharray="2 2"
+                        opacity="0.7"
+                      />
                     )}
                     <circle
                       cx={n.x}
@@ -353,6 +494,7 @@ export function GrafoCognitivoVivo({
                       fontSize="9.6"
                       fill={activo ? pal.tinta : pal.tintaSecundaria}
                       fontWeight={activo ? 650 : 450}
+                      style={{ userSelect: "none" }}
                     >
                       {etiquetaCorta}
                     </text>
@@ -363,7 +505,7 @@ export function GrafoCognitivoVivo({
           </svg>
         </div>
 
-        {/* Inspector flush lateral */}
+        {/* Inspector flush lateral con Pin/Unpin */}
         <div className="flex flex-col justify-between gap-4 px-5 py-4" style={{ borderColor: pal.linea }}>
           {nodoActivo ? (
             <>
@@ -372,9 +514,21 @@ export function GrafoCognitivoVivo({
                   <span className="font-semibold" style={{ color: colorNodo(nodoActivo.tipo) }}>
                     {ETIQUETA_TIPO[nodoActivo.tipo]}
                   </span>
-                  <span className="esme-mono-dato" style={{ color: pal.tintaSuave }}>
-                    {nodoActivo.dominio}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="esme-mono-dato" style={{ color: pal.tintaSuave }}>
+                      {nodoActivo.dominio}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="btn-pin-nodo-grafo"
+                      onClick={alternarPinActivo}
+                      title={fijados[nodoActivo.id] ? "Soltar posición fijada" : "Fijar posición del nodo"}
+                      className="rounded border p-1 transition-opacity hover:opacity-85"
+                      style={{ borderColor: pal.linea, color: fijados[nodoActivo.id] ? pal.acento : pal.tintaSuave }}
+                    >
+                      {fijados[nodoActivo.id] ? <PinOff size={11} /> : <Pin size={11} />}
+                    </button>
+                  </div>
                 </div>
                 <h3 className="esme-titular text-[14.5px] font-semibold leading-snug" style={{ color: pal.tinta }}>
                   {nodoActivo.titulo}
@@ -422,3 +576,5 @@ export function GrafoCognitivoVivo({
     </section>
   );
 }
+
+export default GrafoCognitivoVivo;
