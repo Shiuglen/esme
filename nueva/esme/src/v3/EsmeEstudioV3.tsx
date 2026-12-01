@@ -1807,7 +1807,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
             </span>
             <span className="font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
-              Rust · v3.28
+              Rust · v3.29
             </span>
           </div>
         </div>

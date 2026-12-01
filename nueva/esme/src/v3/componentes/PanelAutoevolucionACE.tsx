@@ -8,6 +8,7 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Wrench,
   XCircle,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import type {
   ClienteVivoV3,
   EstadoNucleoRustClienteV3,
+  ReporteAutomejoraEsmeClienteV3,
   ResultadoAutoevolucionClienteV3,
   ResumenMemoriaCognitivaClienteV3,
   ResumenMotoresUniversalesClienteV3,
@@ -44,7 +46,9 @@ export function PanelAutoevolucionACE({
   const [memoriaCognitiva, setMemoriaCognitiva] = useState<ResumenMemoriaCognitivaClienteV3 | null>(null);
   const [estadoRust, setEstadoRust] = useState<EstadoNucleoRustClienteV3 | null>(null);
   const [benchmark, setBenchmark] = useState<ResultadoAutoevolucionClienteV3 | null>(null);
+  const [automejora, setAutomejora] = useState<ReporteAutomejoraEsmeClienteV3 | null>(null);
   const [ejecutando, setEjecutando] = useState(false);
+  const [automejorando, setAutomejorando] = useState(false);
   const [cargando, setCargando] = useState(false);
 
   const cargarEstado = useCallback(async () => {
@@ -94,6 +98,31 @@ export function PanelAutoevolucionACE({
     }
   };
 
+  const lanzarAutomejora = async () => {
+    if (!cliente.ejecutarAutomejoraEsme || automejorando) return;
+    setAutomejorando(true);
+    try {
+      const rep = await cliente.ejecutarAutomejoraEsme();
+      setAutomejora(rep);
+      if (rep.ok) {
+        if (cliente.obtenerPlaybookAce) {
+          const pb = await cliente.obtenerPlaybookAce();
+          setPlaybook(pb);
+        }
+        toast.success(
+          `Auto-auditoría Rust: ${rep.archivosAuditados} archivos · ${rep.ciclosDetectados} ciclos`,
+          {
+            description: `${rep.reglasSintetizadas.length} regla(s) sintetizada(s) · solo lectura sobre el repo`,
+          },
+        );
+      } else {
+        toast.error(rep.error ?? "No se pudo completar la auto-auditoría");
+      }
+    } finally {
+      setAutomejorando(false);
+    }
+  };
+
   return (
     <section
       data-testid="panel-autoevolucion-ace"
@@ -114,11 +143,11 @@ export function PanelAutoevolucionACE({
             </h2>
           </div>
           <p className="max-w-[66ch] text-[12.5px] leading-relaxed" style={{ color: pal.tintaSuave }}>
-            Esme se examina sola en 10 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team, honestidad, SQLite ACE, Escalera + Co-STORM, Núcleo Nativo Rust y Evolución MCTS) y destila lo aprendido sin inflar contexto.
+            Esme se examina sola en 12 tareas reales (finanzas, autorreparación, WASM, SQL, Red-Team, honestidad, SQLite ACE, Escalera + Co-STORM, Núcleo Rust, MCTS, Agente SWE multiarchivo y Automejora + Torneo Elo) sin usar GPU local.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void cargarEstado()}
@@ -129,6 +158,18 @@ export function PanelAutoevolucionACE({
           >
             <RefreshCw className="size-3.5" />
             <span>Actualizar</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-automejorar-esme"
+            disabled={automejorando}
+            onClick={() => void lanzarAutomejora()}
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition-opacity hover:opacity-85 disabled:opacity-50"
+            style={{ borderColor: `${pal.acento}55`, color: pal.acento, backgroundColor: pal.acentoSuave }}
+          >
+            <Sparkles className="size-3.5" />
+            <span>{automejorando ? "Auditando código..." : "Auto-auditar y mejorar a Esme"}</span>
           </button>
 
           <button
@@ -161,7 +202,7 @@ export function PanelAutoevolucionACE({
           <div className="flex flex-wrap items-center gap-2.5">
             <Cpu className="size-4" style={{ color: estadoRust.disponible ? pal.exito : pal.tintaSuave }} />
             <span className="text-[12.5px] font-semibold" style={{ color: pal.tinta }}>
-              Núcleo Nativo Rust ({estadoRust.motorActivo})
+              Núcleo Nativo Rust ({estadoRust.modoConexion ?? estadoRust.motorActivo})
             </span>
             <span
               className="esme-tabular rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold"
@@ -173,6 +214,49 @@ export function PanelAutoevolucionACE({
           <span className="font-mono text-[11px]" style={{ color: pal.tintaSuave }}>
             {estadoRust.capacidades.join(" · ")}
           </span>
+        </div>
+      )}
+
+      {/* Reporte de Automejora Recursiva Real sobre el código propio de Esme */}
+      {automejora && automejora.ok && (
+        <div
+          data-testid="resultado-automejora-esme"
+          className="space-y-3 rounded-xl border p-4"
+          style={{
+            borderColor: `${pal.acento}44`,
+            backgroundColor: pal.esClaro ? "rgba(255,250,245,0.9)" : "rgba(24,18,14,0.82)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: pal.tinta }}>
+              <Sparkles className="size-4" style={{ color: pal.acento }} />
+              Auto-auditoría Rust ({automejora.motorRust} · {automejora.latenciaRustUs} µs)
+            </span>
+            <span className="font-mono text-[11px]" style={{ color: pal.exito }}>
+              {automejora.archivosAuditados} archivos · {automejora.ciclosDetectados} ciclos · Reglas {automejora.reglasAntes} → {automejora.reglasDespues}
+            </span>
+          </div>
+          {automejora.hotspotsCodigo.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {automejora.hotspotsCodigo.slice(0, 4).map((h) => (
+                <div
+                  key={h.ruta}
+                  className="rounded-lg border px-3 py-2 text-[11.5px]"
+                  style={{ borderColor: pal.linea, backgroundColor: pal.fondoActivo }}
+                >
+                  <div className="flex items-center justify-between gap-2 font-mono">
+                    <span className="truncate font-semibold" style={{ color: pal.tinta }}>{h.ruta}</span>
+                    <span style={{ color: pal.acento }}>{Math.round(h.puntajeRiesgo * 100)}%</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px]" style={{ color: pal.tintaSuave }}>{h.motivo}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: pal.tintaSuave }}>
+            <span>Solo lectura sobre el repositorio · +{automejora.reglasSintetizadas.length} regla(s) ACE sintetizada(s)</span>
+            <span className="font-mono">SHA-256 {automejora.selloSha256.slice(0, 14)}…</span>
+          </div>
         </div>
       )}
 

@@ -43,7 +43,7 @@ import {
   type ResultadoAuditoriaCodigoRustV3,
 } from "./puente-nucleo-rust.js";
 
-export const VERSION_EVOLUCION_MCTS_V3 = "3.28.0" as const;
+export const VERSION_EVOLUCION_MCTS_V3 = "3.29.0" as const;
 const MAX_CHARS_OBJETIVO = 4_000;
 const MAX_CHARS_CODIGO_SEMILLA = 32_768;
 

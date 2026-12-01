@@ -56,7 +56,7 @@ import {
   type ReglaPlaybookAceV3,
 } from "./playbook-ace-vivo.js";
 
-export const VERSION_MOTOR_RAZONAMIENTO_V3 = "3.28.0" as const;
+export const VERSION_MOTOR_RAZONAMIENTO_V3 = "3.29.0" as const;
 const MAX_CHARS_PREGUNTA = 12_000;
 const TIMEOUT_PROVEEDOR_DEFECTO_MS = 8_000;
 const TIMEOUT_PROVEEDOR_MIN_MS = 1_000;

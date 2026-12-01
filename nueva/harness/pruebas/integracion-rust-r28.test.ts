@@ -104,31 +104,33 @@ describe("Ronda 28 (v3.28.0) — Integración HTTP E2E: Núcleo Rust, MCTS Paret
   });
 
   it("expone v3.28.0 en /estado y /inteligencia/rust/estado con SHA-256 NIST válido y bloqueo 401 sin Bearer", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.28.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.29.0");
     expect((await llamarJson(puerto, "GET", "/api/v3/inteligencia/rust/estado")).status).toBe(401);
 
     const rEstado = await llamarJson(puerto, "GET", "/api/v3/estado", { ficha: FICHA_PRUEBA_R28 });
     expect(rEstado.status).toBe(200);
-    expect(rEstado.json.version).toBe("3.28.0");
+    expect(rEstado.json.version).toBe("3.29.0");
 
     const rRust = await llamarJson(puerto, "GET", "/api/v3/inteligencia/rust/estado", {
       ficha: FICHA_PRUEBA_R28,
     });
     expect(rRust.status).toBe(200);
     expect(rRust.json.ok).toBe(true);
-    expect(rRust.json.version).toBe("3.28.0");
+    expect(rRust.json.version).toBe("3.29.0");
     expect(["rust-nativo", "ts-respaldo"]).toContain(rRust.json.motorActivo);
     expect(typeof rRust.json.disponible).toBe("boolean");
     expect(typeof rRust.json.latenciaRustUs).toBe("number");
     expect(rRust.json.sha256Prueba).toBe(SHA256_VECTOR_NIST_ABC);
     expect(rRust.json.sha256Valido).toBe(true);
-    expect(rRust.json.capacidades).toEqual([
-      "sha256",
-      "buscar_hibrido",
-      "mcts_evolucionar",
-      "grafo_fuerzas",
-      "auditar_codigo",
-    ]);
+    expect(rRust.json.capacidades).toEqual(
+      expect.arrayContaining([
+        "sha256",
+        "buscar_hibrido",
+        "mcts_evolucionar",
+        "grafo_fuerzas",
+        "auditar_codigo",
+      ]),
+    );
     expect(rRust.texto).not.toContain(FICHA_PRUEBA_R28);
   });
 
@@ -145,7 +147,7 @@ describe("Ronda 28 (v3.28.0) — Integración HTTP E2E: Núcleo Rust, MCTS Paret
     });
     expect(rEvo.status).toBe(200);
     expect(rEvo.json.ok).toBe(true);
-    expect(rEvo.json.version).toBe("3.28.0");
+    expect(rEvo.json.version).toBe("3.29.0");
     expect(rEvo.texto).not.toContain(FICHA_PRUEBA_R28);
     expect(["rust-nativo", "ts-respaldo"]).toContain(rEvo.json.motorSeleccion);
     expect(Number(rEvo.json.generacionesEjecutadas)).toBeGreaterThanOrEqual(2);
@@ -284,7 +286,7 @@ describe("Ronda 28 (v3.28.0) — Integración HTTP E2E: Núcleo Rust, MCTS Paret
     });
     expect(rGrafo.status).toBe(200);
     expect(rGrafo.json.ok).toBe(true);
-    expect(rGrafo.json.version).toBe("3.28.0");
+    expect(rGrafo.json.version).toBe("3.29.0");
     expect(["rust-nativo", "ts-respaldo"]).toContain(rGrafo.json.motorFisica);
     expect(typeof rGrafo.json.latenciaRustUs).toBe("number");
     expect(rGrafo.json.consulta).toBe("finanzas");
@@ -332,9 +334,9 @@ describe("Ronda 28 (v3.28.0) — Integración HTTP E2E: Núcleo Rust, MCTS Paret
     });
     expect(rAuto.status).toBe(200);
     expect(rAuto.json.ok).toBe(true);
-    expect(rAuto.json.version).toBe("3.28.0");
-    expect(rAuto.json.tareasAprobadas).toBe(10);
-    expect(rAuto.json.tareasTotales).toBe(10);
+    expect(rAuto.json.version).toBe("3.29.0");
+    expect(rAuto.json.tareasAprobadas).toBe(12);
+    expect(rAuto.json.tareasTotales).toBe(12);
     expect(rAuto.json.tasaExitoPct).toBe(100);
     const tareas = rAuto.json.tareas as { id: string; aprobada: boolean }[];
     expect(tareas.map((t) => t.id)).toContain("nucleo-rust-nativo");

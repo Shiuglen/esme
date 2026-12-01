@@ -26,7 +26,7 @@ import {
   type OpcionesPuenteRustV3,
 } from "./puente-nucleo-rust.js";
 
-export const VERSION_GRAFO_COGNITIVO_V3 = "3.28.0" as const;
+export const VERSION_GRAFO_COGNITIVO_V3 = "3.29.0" as const;
 export const MAX_NODOS_GRAFO_COGNITIVO = 240;
 export const MAX_ARISTAS_GRAFO_COGNITIVO = 640;
 export const MAX_CHARS_CONSULTA_GRAFO = 512;

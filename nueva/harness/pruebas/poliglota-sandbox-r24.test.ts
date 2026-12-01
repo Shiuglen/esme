@@ -162,12 +162,12 @@ describe("Ronda 24 (v3.24.0) — Sandbox Políglota Real (QuickJS-WASM + Python 
   });
 
   it("expone v3.24.0, GET /api/v3/oraculo/capacidades y POST /api/v3/oraculo/poliglota para JS, Python y SQL", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.28.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.29.0");
 
     const rCap = await llamarJson(puerto, "GET", "/api/v3/oraculo/capacidades");
     expect(rCap.status).toBe(200);
     expect(rCap.json.ok).toBe(true);
-    expect(rCap.json.version).toBe("3.28.0");
+    expect(rCap.json.version).toBe("3.29.0");
 
     const rPy = await llamarJson(puerto, "POST", "/api/v3/oraculo/poliglota", {
       lenguaje: "python",

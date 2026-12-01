@@ -34,9 +34,9 @@ describe("Ronda 27 (v3.27.0) — Escalera de Modelos Verificada, Adaptador Anti-
       },
     );
 
-    expect(VERSION_ESCALERA_V3).toBe("3.28.0");
+    expect(VERSION_ESCALERA_V3).toBe("3.29.0");
     expect(res.ok).toBe(true);
-    expect(res.version).toBe("3.28.0");
+    expect(res.version).toBe("3.29.0");
     expect(res.peldanoGanador).toBe(0);
     expect(res.nombrePeldanoGanador).toBe("sandbox-determinista");
     expect(res.lenguajeGanador).toBe("python");
@@ -340,7 +340,7 @@ describe("Ronda 27 (v3.27.0) — Escalera de Modelos Verificada, Adaptador Anti-
   });
 
   it("Prueba 4 (Red-Team): adaptador-openai-local bloquea URLs SSRF, redirecciones, DNS rebinding y JAMÁS filtra la API key", async () => {
-    expect(VERSION_ADAPTADOR_OPENAI_V3).toBe("3.28.0");
+    expect(VERSION_ADAPTADOR_OPENAI_V3).toBe("3.29.0");
     const claveCanario = ["sk", "canario", "r27", "secreto", "redteam", "90421"].join("-");
     let llamadasFetchSsrf = 0;
 

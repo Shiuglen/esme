@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js";
 
-export const VERSION_COMPILADOR_ARTEFACTO_V3 = "3.28.0" as const;
+export const VERSION_COMPILADOR_ARTEFACTO_V3 = "3.29.0" as const;
 
 export const CSP_ESTRICTA_ARTEFACTO_V3 =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';" as const;
@@ -19,7 +19,8 @@ export type TipoArtefactoInteractivoV3 =
   | "simulador-financiero"
   | "matriz-investigacion"
   | "tablero-comparativo"
-  | "explorador-evolucion-mcts";
+  | "explorador-evolucion-mcts"
+  | "explorador-swe-diff";
 
 export interface PerspectivaArtefactoStormV3 {
   readonly id: string;
@@ -134,11 +135,61 @@ export interface EntradaExploradorEvolucionMctsV3 {
   readonly tokenOculto?: string;
 }
 
+export interface ArchivoSweDiffArtefactoV3 {
+  readonly ruta: string;
+  readonly lenguaje?: string;
+  readonly lineasAgregadas: number;
+  readonly lineasEliminadas: number;
+  readonly sha256Antes?: string;
+  readonly sha256Despues?: string;
+  readonly diffUnificado: string;
+  readonly impactoDependientes?: readonly string[];
+}
+
+export interface HallazgoSweArtefactoV3 {
+  readonly severidad: "critica" | "alta" | "media" | "baja";
+  readonly regla: string;
+  readonly detalle: string;
+  readonly ruta?: string;
+}
+
+export interface AristaImpactoSweArtefactoV3 {
+  readonly origen: string;
+  readonly destino: string;
+}
+
+export interface ComparativaPruebasSweArtefactoV3 {
+  readonly antesPasadas: number;
+  readonly antesTotales: number;
+  readonly despuesPasadas: number;
+  readonly despuesTotales: number;
+  readonly motorSandbox?: string;
+  readonly duracionAntesMs?: number;
+  readonly duracionDespuesMs?: number;
+}
+
+export interface EntradaExploradorSweDiffV3 {
+  readonly tipo: "explorador-swe-diff";
+  readonly titulo?: string;
+  readonly descripcion?: string;
+  readonly objetivo?: string;
+  readonly motorRust?: string;
+  readonly latenciaRustUs?: number;
+  readonly seguro?: boolean;
+  readonly manifiestoSha256?: string;
+  readonly archivos: readonly ArchivoSweDiffArtefactoV3[];
+  readonly aristasDependencia?: readonly AristaImpactoSweArtefactoV3[];
+  readonly pruebas?: ComparativaPruebasSweArtefactoV3;
+  readonly hallazgosSeguridad?: readonly HallazgoSweArtefactoV3[];
+  readonly tokenOculto?: string;
+}
+
 export type EntradaCompiladorArtefactoV3 =
   | EntradaSimuladorFinancieroV3
   | EntradaMatrizInvestigacionV3
   | EntradaTableroComparativoV3
-  | EntradaExploradorEvolucionMctsV3;
+  | EntradaExploradorEvolucionMctsV3
+  | EntradaExploradorSweDiffV3;
 
 export interface ArtefactoInteractivoCompiladoV3 {
   readonly id: string;
@@ -475,6 +526,38 @@ button.ctrl-btn.active {
 .svg-wrap {
   width: 100%;
   overflow-x: auto;
+}
+.diff-box {
+  background: #14100E;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-x: auto;
+  padding: 8px 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.diff-line {
+  padding: 1px 12px;
+  white-space: pre;
+  color: var(--ink-muted);
+}
+.diff-add {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6EE7B7;
+}
+.diff-del {
+  background: rgba(248, 113, 113, 0.14);
+  color: #FCA5A5;
+}
+.diff-hunk {
+  background: rgba(240, 115, 54, 0.15);
+  color: #FFAD82;
+  font-weight: 700;
+}
+.diff-meta {
+  color: var(--ink-soft);
+  font-weight: 600;
 }
 .foot-note {
   margin-top: 16px;
@@ -1817,6 +1900,549 @@ function compilarExploradorEvolucionMcts(
   };
 }
 
+function neutralizarPatronesCspEnTexto(texto: string): string {
+  return texto
+    .replace(/[\u2028\u2029]/g, " ")
+    .replace(/https?:\/\//gi, "")
+    .replace(/wss?:\/\//gi, "")
+    .replace(/<!--|-->/g, "[comentario]")
+    .replace(/\b(eval|Function|import|importScripts|setTimeout|setInterval|expression)\s*\(/gi, "$1_(")
+    .replace(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/gi, "dom_$1")
+    .replace(/\bdocument\s*\.\s*write/gi, "document_write")
+    .replace(/\bdocument\s*\.\s*(cookie|domain)\b/gi, "document_$1")
+    .replace(/\b(window|self|top|parent)\s*\.\s*open\s*\(/gi, "$1_open_(")
+    .replace(/\b(?:(window|self|top|parent)\s*\.\s*)?location\s*\.\s*(href|assign|replace|pathname|search|hash)\b/gi, "loc_$2")
+    .replace(/\b(?:(window|self|top|parent)\s*\.\s*)?location\s*=(?=[^=])/gi, "loc =")
+    .replace(/\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/g, "red_$1")
+    .replace(/\b(javascript|vbscript|file)\s*:/gi, "$1_:")
+    .replace(/\bdata\s*:\s*(?!image\/(?:png|jpeg|webp|gif);base64,)(?:[a-z0-9.+-]+\/[a-z0-9.+-]+|;[a-z0-9.=_-]*(?:;[a-z0-9.=_-]*)*,|,)/gi, "data_:")
+    .replace(/\bsrcdoc\s*=/gi, "srcdoc_=")
+    .replace(/(src|href|action|formaction|poster|data|xlink:href)\s*=\s*(["']?)\s*\/\//gi, "$1=$2/_/")
+    .replace(/url\s*\(\s*(["']?)\s*\/\//gi, "url($1/_/")
+    .replace(/@import\b/gi, "@_import");
+}
+
+function sanearLineasDiffArtefacto(
+  diffCrudo: unknown,
+  tokenOculto?: string,
+): readonly string[] {
+  const texto = String(diffCrudo ?? "");
+  if (!texto) return [];
+  const lineas = texto.split(/\r?\n/).slice(0, 260);
+  return lineas.map((lineaCruda) => {
+    let l = lineaCruda
+      .replace(RE_ANSI, "")
+      .replace(RE_CONTROLES_Y_BIDI, " ");
+    l = redactarSecretosPuenteCasas(l);
+    l = l.replace(RE_RUTA_USUARIO_LOCAL, "~");
+    if (tokenOculto && tokenOculto.length >= 8 && l.includes(tokenOculto)) {
+      l = l.split(tokenOculto).join("[SECRETO_REDACTADO]");
+    }
+    l = neutralizarPatronesCspEnTexto(l);
+    return l.slice(0, 260);
+  });
+}
+
+function compilarExploradorSweDiff(
+  entrada: EntradaExploradorSweDiffV3,
+): {
+  readonly titulo: string;
+  readonly descripcion: string;
+  readonly html: string;
+  readonly veredictoDominio: string;
+} {
+  const tok = entrada.tokenOculto;
+  const sanearCampoSwe = (v: unknown, max: number): string =>
+    neutralizarPatronesCspEnTexto(sanearTextoArtefacto(v, max, tok)).slice(0, max);
+  const titulo =
+    sanearCampoSwe(entrada.titulo, 160) ||
+    "Explorador SWE Multiarchivo · Diff y Radio de Impacto";
+  const descripcion =
+    sanearCampoSwe(entrada.descripcion, 280) ||
+    "Pestañas por archivo modificado, diff unificado coloreado, mapa SVG de radio de impacto de dependencias, pruebas ANTES vs DESPUÉS y sello Rust SHA-256.";
+  const objetivo =
+    sanearCampoSwe(entrada.objetivo, 220) ||
+    "Parche multiarchivo verificado en sandbox políglota";
+  const motorRust =
+    sanearCampoSwe(entrada.motorRust, 48) || "rust-nativo";
+  const latenciaRustUs = numeroFinitoAcotado(entrada.latenciaRustUs, 0, 0, 1e9);
+
+  const archivosLimpios = (Array.isArray(entrada.archivos) ? entrada.archivos : [])
+    .filter(
+      (a): a is ArchivoSweDiffArtefactoV3 =>
+        Boolean(a) && typeof a === "object" && !Array.isArray(a),
+    )
+    .slice(0, 32)
+    .map((a, idx) => {
+      const ruta = sanearCampoSwe(a.ruta, 140) || `archivo-${idx + 1}.ts`;
+      const lenguaje = sanearCampoSwe(a.lenguaje, 24) || "codigo";
+      const lineasAgregadas = Math.floor(numeroFinitoAcotado(a.lineasAgregadas, 0, 0, 100_000));
+      const lineasEliminadas = Math.floor(numeroFinitoAcotado(a.lineasEliminadas, 0, 0, 100_000));
+      const sha256Antes = sanearCampoSwe(a.sha256Antes, 64);
+      const sha256Despues = sanearCampoSwe(a.sha256Despues, 64);
+      const lineasDiff = sanearLineasDiffArtefacto(a.diffUnificado, tok);
+      const impactoDependientes = (
+        Array.isArray(a.impactoDependientes) ? a.impactoDependientes : []
+      )
+        .slice(0, 32)
+        .map((d) => sanearCampoSwe(d, 140))
+        .filter((d) => d.length > 0);
+      return {
+        ruta,
+        lenguaje,
+        lineasAgregadas,
+        lineasEliminadas,
+        sha256Antes,
+        sha256Despues,
+        lineasDiff,
+        impactoDependientes,
+      };
+    });
+
+  const aristasLimpias = (
+    Array.isArray(entrada.aristasDependencia) ? entrada.aristasDependencia : []
+  )
+    .filter(
+      (e): e is AristaImpactoSweArtefactoV3 =>
+        Boolean(e) && typeof e === "object" && !Array.isArray(e),
+    )
+    .slice(0, 128)
+    .map((e) => ({
+      origen: sanearCampoSwe(e.origen, 140),
+      destino: sanearCampoSwe(e.destino, 140),
+    }))
+    .filter((e) => e.origen.length > 0 && e.destino.length > 0);
+
+  // Añadir aristas implícitas desde impactoDependientes si no estaban presentes
+  const llavesArista = new Set(aristasLimpias.map((e) => `${e.origen}=>${e.destino}`));
+  for (const arch of archivosLimpios) {
+    for (const dep of arch.impactoDependientes) {
+      const k = `${dep}=>${arch.ruta}`;
+      if (!llavesArista.has(k)) {
+        llavesArista.add(k);
+        aristasLimpias.push({ origen: dep, destino: arch.ruta });
+      }
+    }
+  }
+
+  const SEVS_VALIDAS = new Set(["critica", "alta", "media", "baja"]);
+  const hallazgosLimpios = (
+    Array.isArray(entrada.hallazgosSeguridad) ? entrada.hallazgosSeguridad : []
+  )
+    .filter(
+      (h): h is HallazgoSweArtefactoV3 =>
+        Boolean(h) && typeof h === "object" && !Array.isArray(h),
+    )
+    .slice(0, 64)
+    .map((h) => ({
+      severidad: (typeof h.severidad === "string" && SEVS_VALIDAS.has(h.severidad)
+        ? h.severidad
+        : "media") as "critica" | "alta" | "media" | "baja",
+      regla: sanearCampoSwe(h.regla, 80) || "auditoria",
+      detalle: sanearCampoSwe(h.detalle, 260),
+      ruta: h.ruta ? sanearCampoSwe(h.ruta, 140) : "",
+    }));
+
+  const seguro =
+    typeof entrada.seguro === "boolean" ? entrada.seguro : hallazgosLimpios.length === 0;
+
+  const pIn =
+    entrada.pruebas && typeof entrada.pruebas === "object" ? entrada.pruebas : undefined;
+  const pruebasLimpias = {
+    antesTotales: Math.floor(numeroFinitoAcotado(pIn?.antesTotales, 0, 0, 10_000)),
+    antesPasadas: Math.floor(numeroFinitoAcotado(pIn?.antesPasadas, 0, 0, 10_000)),
+    despuesTotales: Math.floor(numeroFinitoAcotado(pIn?.despuesTotales, 0, 0, 10_000)),
+    despuesPasadas: Math.floor(numeroFinitoAcotado(pIn?.despuesPasadas, 0, 0, 10_000)),
+    motorSandbox: sanearTextoArtefacto(pIn?.motorSandbox, 48, tok) || "sandbox-poliglota",
+    duracionAntesMs: numeroFinitoAcotado(pIn?.duracionAntesMs, 0, 0, 600_000),
+    duracionDespuesMs: numeroFinitoAcotado(pIn?.duracionDespuesMs, 0, 0, 600_000),
+  };
+
+  const totalAgregadas = archivosLimpios.reduce((acc, a) => acc + a.lineasAgregadas, 0);
+  const totalEliminadas = archivosLimpios.reduce((acc, a) => acc + a.lineasEliminadas, 0);
+
+  const manifiestoSha256 =
+    sanearTextoArtefacto(entrada.manifiestoSha256, 64, tok) ||
+    createHash("sha256")
+      .update(
+        JSON.stringify({
+          archivos: archivosLimpios.map((a) => ({
+            ruta: a.ruta,
+            add: a.lineasAgregadas,
+            del: a.lineasEliminadas,
+            despues: a.sha256Despues,
+          })),
+          pruebas: pruebasLimpias,
+          seguro,
+        }),
+        "utf8",
+      )
+      .digest("hex");
+
+  const payload = {
+    titulo,
+    objetivo,
+    motorRust,
+    latenciaRustUs,
+    seguro,
+    manifiestoSha256,
+    totalAgregadas,
+    totalEliminadas,
+    archivos: archivosLimpios,
+    aristas: aristasLimpias,
+    pruebas: pruebasLimpias,
+    hallazgos: hallazgosLimpios,
+  };
+
+  const tituloEsc = escaparHtmlArtefacto(titulo);
+  const descEsc = escaparHtmlArtefacto(descripcion);
+  const objEsc = escaparHtmlArtefacto(objetivo);
+  const selloCortoEsc = escaparHtmlArtefacto(manifiestoSha256.slice(0, 16));
+  const motorEsc = escaparHtmlArtefacto(motorRust);
+  const deltaPruebas = pruebasLimpias.despuesPasadas - pruebasLimpias.antesPasadas;
+  const deltaPruebasStr = `${deltaPruebas >= 0 ? "+" : ""}${deltaPruebas} pruebas`;
+
+  const cuerpoHtml = `
+<main class="shell" data-artefacto-tipo="explorador-swe-diff">
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Esme Lienzo Vivo · Explorador SWE Multiarchivo</p>
+      <h1>${tituloEsc}</h1>
+      <p class="sub">${descEsc}</p>
+    </div>
+    <div class="btn-row">
+      <span class="badge ${seguro ? "badge-ok" : "badge-danger"}">${seguro ? "Auditoría Rust: Seguro" : `Alerta: ${hallazgosLimpios.length} hallazgos`}</span>
+      <span class="badge badge-accent">${motorEsc}${latenciaRustUs > 0 ? ` · ${escaparHtmlArtefacto(String(Math.round(latenciaRustUs)))} µs` : ""}</span>
+      <span class="badge">SHA-256 ${selloCortoEsc}</span>
+    </div>
+  </header>
+
+  <section class="grid-kpi" aria-live="polite">
+    <article class="kpi">
+      <div class="kpi-label">Archivos modificados</div>
+      <div class="kpi-val accent">${archivosLimpios.length}</div>
+      <div class="kpi-note">+${totalAgregadas} / -${totalEliminadas} líneas</div>
+    </article>
+    <article class="kpi">
+      <div class="kpi-label">Pruebas ANTES → DESPUÉS</div>
+      <div class="kpi-val ${pruebasLimpias.despuesPasadas >= pruebasLimpias.despuesTotales && pruebasLimpias.despuesTotales > 0 ? "ok" : "accent"}">${pruebasLimpias.antesPasadas}/${pruebasLimpias.antesTotales} → ${pruebasLimpias.despuesPasadas}/${pruebasLimpias.despuesTotales}</div>
+      <div class="kpi-note">${escaparHtmlArtefacto(deltaPruebasStr)} · ${escaparHtmlArtefacto(pruebasLimpias.motorSandbox)}</div>
+    </article>
+    <article class="kpi">
+      <div class="kpi-label">Radio de impacto</div>
+      <div class="kpi-val" id="swe-impacto-count">${aristasLimpias.length}</div>
+      <div class="kpi-note">Aristas de dependencia</div>
+    </article>
+    <article class="kpi">
+      <div class="kpi-label">Objetivo y sello</div>
+      <div class="kpi-note" style="font-size:12px;color:var(--ink);font-weight:600">${objEsc}</div>
+      <div class="kpi-note">Manifiesto ${selloCortoEsc}</div>
+    </article>
+  </section>
+
+  <section class="card" aria-label="Comparador ANTES vs DESPUÉS de pruebas">
+    <h2 class="section-title">
+      <span>Comparador ANTES vs DESPUÉS de pruebas</span>
+      <span class="badge badge-ok">${escaparHtmlArtefacto(pruebasLimpias.motorSandbox)}</span>
+    </h2>
+    <div class="svg-wrap">
+      <svg id="svg-swe-pruebas" viewBox="0 0 640 116" width="100%" height="116" role="img" aria-label="Comparativa de pruebas antes y después del parche"></svg>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Mapa de radio de impacto de dependencias">
+    <h2 class="section-title">
+      <span>Mapa SVG de radio de impacto de dependencias</span>
+      <span class="badge">Naranja: Modificado · Esmeralda: Dependiente</span>
+    </h2>
+    <div class="svg-wrap">
+      <svg id="svg-swe-impacto" viewBox="0 0 640 220" width="100%" height="220" role="img" aria-label="Grafo SVG de radio de impacto entre archivos"></svg>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Diff unificado por archivo">
+    <h2 class="section-title"><span>Diff unificado por archivo modificado</span></h2>
+    <div class="btn-row" role="tablist" id="tabs-swe-archivos" aria-label="Pestañas de archivos modificados"></div>
+    <div id="panel-swe-diff" role="tabpanel" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card" aria-label="Hallazgos de seguridad">
+    <h2 class="section-title">
+      <span>Auditoría de seguridad del parche</span>
+      <div class="btn-row" id="filtros-swe-sev" role="group" aria-label="Filtro de severidad">
+        <button type="button" class="ctrl-btn active" data-sev="todas">Todas</button>
+        <button type="button" class="ctrl-btn" data-sev="critica">Crítica</button>
+        <button type="button" class="ctrl-btn" data-sev="alta">Alta</button>
+        <button type="button" class="ctrl-btn" data-sev="media">Media</button>
+        <button type="button" class="ctrl-btn" data-sev="baja">Baja</button>
+      </div>
+    </h2>
+    <div id="lista-swe-hallazgos"></div>
+  </section>
+
+  <footer class="foot-note">
+    <span>Sello Rust SHA-256: ${escaparHtmlArtefacto(manifiestoSha256)}</span>
+    <span>Compilador v${VERSION_COMPILADOR_ARTEFACTO_V3} · CSP per-nonce</span>
+  </footer>
+</main>`;
+
+  const scriptInterno = `(function() {
+  "use strict";
+  const DATOS = ${serializarJsonSeguroScript(payload)};
+  const svgPruebas = document.getElementById("svg-swe-pruebas");
+  const svgImpacto = document.getElementById("svg-swe-impacto");
+  const NS_SVG = svgImpacto.namespaceURI;
+  const tabsEl = document.getElementById("tabs-swe-archivos");
+  const panelDiffEl = document.getElementById("panel-swe-diff");
+  const filtrosSevEl = document.getElementById("filtros-swe-sev");
+  const hallazgosEl = document.getElementById("lista-swe-hallazgos");
+
+  let archivoActivo = "todos";
+  let severidadActiva = "todas";
+
+  function el(tag, clase, texto) {
+    const n = document.createElement(tag);
+    if (clase) n.className = clase;
+    if (texto !== undefined) n.textContent = String(texto);
+    return n;
+  }
+
+  function crearSvg(tag, attrs, texto) {
+    const nodo = document.createElementNS(NS_SVG, tag);
+    for (const k of Object.keys(attrs)) {
+      nodo.setAttribute(k, String(attrs[k]));
+    }
+    if (texto !== undefined) nodo.textContent = String(texto);
+    return nodo;
+  }
+
+  function nombreCorto(ruta) {
+    const partes = String(ruta || "").split("/");
+    const base = partes[partes.length - 1] || ruta;
+    return base.length > 22 ? base.slice(0, 21) + "…" : base;
+  }
+
+  function renderComparadorPruebas() {
+    while (svgPruebas.firstChild) svgPruebas.removeChild(svgPruebas.firstChild);
+    const p = DATOS.pruebas;
+    const pctAntes = p.antesTotales > 0 ? Math.round((p.antesPasadas / p.antesTotales) * 100) : 0;
+    const pctDespues = p.despuesTotales > 0 ? Math.round((p.despuesPasadas / p.despuesTotales) * 100) : 0;
+    const filas = [
+      { etiqueta: "ANTES", texto: p.antesPasadas + "/" + p.antesTotales + " (" + pctAntes + "%)", pct: pctAntes, color: pctAntes === 100 ? "#34D399" : "#F87171" },
+      { etiqueta: "DESPUÉS", texto: p.despuesPasadas + "/" + p.despuesTotales + " (" + pctDespues + "%)", pct: pctDespues, color: pctDespues === 100 ? "#34D399" : "#F07336" }
+    ];
+    filas.forEach(function(f, idx) {
+      const y = 18 + idx * 48;
+      const ancho = Math.max(6, Math.round((f.pct / 100) * 340));
+      svgPruebas.appendChild(crearSvg("text", { x: 10, y: y + 18, fill: "#F6F1EA", "font-size": 12.5, "font-weight": 700 }, f.etiqueta));
+      svgPruebas.appendChild(crearSvg("rect", { x: 104, y: y + 4, width: 340, height: 22, rx: 6, fill: "#241D18" }));
+      svgPruebas.appendChild(crearSvg("rect", { x: 104, y: y + 4, width: ancho, height: 22, rx: 6, fill: f.color }));
+      svgPruebas.appendChild(crearSvg("text", { x: 458, y: y + 19, fill: "#F6F1EA", "font-size": 12.5, "font-family": "ui-monospace, monospace" }, f.texto));
+    });
+  }
+
+  function renderMapaImpacto() {
+    while (svgImpacto.firstChild) svgImpacto.removeChild(svgImpacto.firstChild);
+    const modificados = DATOS.archivos.map(function(a) { return a.ruta; });
+    const setMod = {};
+    modificados.forEach(function(r) { setMod[r] = true; });
+
+    const impactados = [];
+    const setImp = {};
+    DATOS.aristas.forEach(function(e) {
+      [e.origen, e.destino].forEach(function(r) {
+        if (!setMod[r] && !setImp[r]) {
+          setImp[r] = true;
+          impactados.push(r);
+        }
+      });
+    });
+
+    if (modificados.length === 0 && impactados.length === 0) {
+      svgImpacto.appendChild(crearSvg("text", { x: 16, y: 110, fill: "#F6F1EA", "font-size": 13 }, "Sin archivos registrados para el mapa de impacto."));
+      return;
+    }
+
+    const pos = {};
+    const cx = 320;
+    const cy = 110;
+    svgImpacto.appendChild(crearSvg("circle", { cx: cx, cy: cy, r: 54, fill: "none", stroke: "rgba(240,115,54,0.28)", "stroke-dasharray": "4 4" }));
+    svgImpacto.appendChild(crearSvg("circle", { cx: cx, cy: cy, r: 96, fill: "none", stroke: "rgba(52,211,153,0.22)", "stroke-dasharray": "3 4" }));
+
+    modificados.forEach(function(r, idx) {
+      const ang = (Math.PI * 2 * idx) / Math.max(1, modificados.length) - Math.PI / 2;
+      const rad = modificados.length === 1 ? 0 : 48;
+      pos[r] = { x: cx + Math.cos(ang) * rad, y: cy + Math.sin(ang) * rad, modificado: true };
+    });
+
+    impactados.forEach(function(r, idx) {
+      const ang = (Math.PI * 2 * idx) / Math.max(1, impactados.length) - Math.PI / 4;
+      pos[r] = { x: cx + Math.cos(ang) * 96, y: cy + Math.sin(ang) * 86, modificado: false };
+    });
+
+    DATOS.aristas.forEach(function(e) {
+      const p1 = pos[e.origen];
+      const p2 = pos[e.destino];
+      if (!p1 || !p2) return;
+      const activo = archivoActivo === "todos" || e.origen === archivoActivo || e.destino === archivoActivo;
+      svgImpacto.appendChild(crearSvg("line", {
+        x1: p1.x.toFixed(1),
+        y1: p1.y.toFixed(1),
+        x2: p2.x.toFixed(1),
+        y2: p2.y.toFixed(1),
+        stroke: activo ? "#F07336" : "rgba(246,241,234,0.18)",
+        "stroke-width": activo ? 2 : 1
+      }));
+    });
+
+    Object.keys(pos).forEach(function(ruta) {
+      const p = pos[ruta];
+      const destacado = archivoActivo === "todos" || ruta === archivoActivo;
+      const fill = p.modificado ? "#F07336" : "#34D399";
+      svgImpacto.appendChild(crearSvg("circle", {
+        cx: p.x.toFixed(1),
+        cy: p.y.toFixed(1),
+        r: p.modificado ? 8 : 6,
+        fill: fill,
+        opacity: destacado ? 1 : 0.4,
+        stroke: "#120F0D",
+        "stroke-width": 1.5
+      }));
+      svgImpacto.appendChild(crearSvg("text", {
+        x: p.x.toFixed(1),
+        y: (p.y + (p.y >= cy ? 20 : -12)).toFixed(1),
+        "text-anchor": "middle",
+        fill: destacado ? "#F6F1EA" : "rgba(246,241,234,0.48)",
+        "font-size": 11,
+        "font-family": "ui-monospace, monospace"
+      }, nombreCorto(ruta)));
+    });
+  }
+
+  function renderTabsArchivos() {
+    while (tabsEl.firstChild) tabsEl.removeChild(tabsEl.firstChild);
+    const opciones = [{ ruta: "todos", etiqueta: "Todos (" + DATOS.archivos.length + ")" }].concat(
+      DATOS.archivos.map(function(a) {
+        return { ruta: a.ruta, etiqueta: nombreCorto(a.ruta) + " (+" + a.lineasAgregadas + "/-" + a.lineasEliminadas + ")" };
+      })
+    );
+    opciones.forEach(function(op) {
+      const btn = el("button", "ctrl-btn" + (archivoActivo === op.ruta ? " active" : ""), op.etiqueta);
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", archivoActivo === op.ruta ? "true" : "false");
+      btn.addEventListener("click", function() {
+        archivoActivo = op.ruta;
+        renderTabsArchivos();
+        renderDiffs();
+        renderMapaImpacto();
+      });
+      tabsEl.appendChild(btn);
+    });
+  }
+
+  function renderDiffs() {
+    while (panelDiffEl.firstChild) panelDiffEl.removeChild(panelDiffEl.firstChild);
+    const visibles = archivoActivo === "todos"
+      ? DATOS.archivos
+      : DATOS.archivos.filter(function(a) { return a.ruta === archivoActivo; });
+
+    if (visibles.length === 0) {
+      panelDiffEl.appendChild(el("p", "sub", "No hay archivos modificados para mostrar."));
+      return;
+    }
+
+    visibles.forEach(function(a) {
+      const bloque = el("article", "sub-card");
+      bloque.style.marginBottom = "10px";
+
+      const cab = el("div", "section-title");
+      cab.appendChild(el("span", "", a.ruta));
+      const pills = el("div", "btn-row");
+      pills.appendChild(el("span", "badge badge-ok", "+" + a.lineasAgregadas));
+      pills.appendChild(el("span", "badge badge-danger", "-" + a.lineasEliminadas));
+      if (a.lenguaje) pills.appendChild(el("span", "badge", a.lenguaje));
+      cab.appendChild(pills);
+      bloque.appendChild(cab);
+
+      if (a.sha256Antes || a.sha256Despues) {
+        bloque.appendChild(el("p", "mono-url", "SHA-256: " + (a.sha256Antes || "nuevo").slice(0, 12) + " → " + (a.sha256Despues || "—").slice(0, 12)));
+      }
+
+      const caja = el("div", "diff-box");
+      caja.style.marginTop = "8px";
+      if (a.lineasDiff.length === 0) {
+        caja.appendChild(el("div", "diff-line diff-meta", "Sin cambios textuales visibles."));
+      } else {
+        a.lineasDiff.forEach(function(linea) {
+          let cls = "diff-line";
+          if (linea.startsWith("+++") || linea.startsWith("---")) cls += " diff-meta";
+          else if (linea.startsWith("@@")) cls += " diff-hunk";
+          else if (linea.startsWith("+")) cls += " diff-add";
+          else if (linea.startsWith("-")) cls += " diff-del";
+          caja.appendChild(el("div", cls, linea));
+        });
+      }
+      bloque.appendChild(caja);
+      panelDiffEl.appendChild(bloque);
+    });
+  }
+
+  function renderHallazgos() {
+    while (hallazgosEl.firstChild) hallazgosEl.removeChild(hallazgosEl.firstChild);
+    const visibles = DATOS.hallazgos.filter(function(h) {
+      return severidadActiva === "todas" || h.severidad === severidadActiva;
+    });
+    if (visibles.length === 0) {
+      hallazgosEl.appendChild(el("p", "sub", DATOS.hallazgos.length === 0
+        ? "Auditoría limpia: 0 hallazgos de seguridad en el parche."
+        : "Sin hallazgos para la severidad seleccionada."));
+      return;
+    }
+    visibles.forEach(function(h) {
+      const card = el("article", "sub-card");
+      card.style.marginBottom = "8px";
+      const head = el("div", "section-title");
+      head.appendChild(el("span", "", h.regla + (h.ruta ? " · " + h.ruta : "")));
+      const clsBadge = h.severidad === "critica" || h.severidad === "alta" ? "badge badge-danger" : "badge badge-warn";
+      head.appendChild(el("span", clsBadge, "Severidad " + h.severidad));
+      card.appendChild(head);
+      card.appendChild(el("p", "", h.detalle));
+      hallazgosEl.appendChild(card);
+    });
+  }
+
+  Array.prototype.forEach.call(filtrosSevEl.querySelectorAll("button[data-sev]"), function(btn) {
+    btn.addEventListener("click", function() {
+      severidadActiva = btn.getAttribute("data-sev") || "todas";
+      Array.prototype.forEach.call(filtrosSevEl.querySelectorAll("button[data-sev]"), function(b) {
+        b.classList.toggle("active", b === btn);
+      });
+      renderHallazgos();
+    });
+  });
+
+  renderComparadorPruebas();
+  renderMapaImpacto();
+  renderTabsArchivos();
+  renderDiffs();
+  renderHallazgos();
+})();`;
+
+  const html = envolverDocumentoHtmlSeguro({
+    tituloEscapado: tituloEsc,
+    cuerpoHtml,
+    scriptInterno,
+  });
+
+  return {
+    titulo,
+    descripcion,
+    html,
+    veredictoDominio: `Verificado · Explorador SWE Diff (${archivosLimpios.length} archivos · +${totalAgregadas}/-${totalEliminadas} · ${pruebasLimpias.despuesPasadas}/${pruebasLimpias.despuesTotales} pruebas) · CSP estricta`,
+  };
+}
+
 /**
  * Compila una mini-app HTML interactiva 100 % autocontenida, sin red externa,
  * con política CSP estricta (`connect-src 'none'`), estética Obsidiana/Atardecer cálido
@@ -1844,6 +2470,9 @@ export function compilarArtefactoInteractivoSeguro(
       break;
     case "explorador-evolucion-mcts":
       compilado = compilarExploradorEvolucionMcts(entrada);
+      break;
+    case "explorador-swe-diff":
+      compilado = compilarExploradorSweDiff(entrada);
       break;
   }
 

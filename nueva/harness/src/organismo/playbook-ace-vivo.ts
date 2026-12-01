@@ -13,7 +13,7 @@ import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js"
 import type { AlmacenCognitivoAceV3 } from "./almacen-ace-persistente.js";
 import { sanearTextoEvidenciaWeb } from "./buscador-evidencia-real.js";
 
-export const VERSION_PLAYBOOK_ACE_V3 = "3.28.0" as const;
+export const VERSION_PLAYBOOK_ACE_V3 = "3.29.0" as const;
 export const MAX_REGLAS_PLAYBOOK_ACE = 48;
 export const MAX_CHARS_ESTRATEGIA_ACE = 240;
 

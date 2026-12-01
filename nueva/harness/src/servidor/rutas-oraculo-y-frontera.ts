@@ -9,6 +9,11 @@ import {
   crearAlmacenCognitivoAce,
   type AlmacenCognitivoAceV3,
 } from "../organismo/almacen-ace-persistente.js";
+import {
+  ejecutarAgenteSweAutonomo,
+  type ArchivoProyectoSweV3,
+  type LenguajeSweV3,
+} from "../organismo/agente-swe-autonomo.js";
 import type { AlmacenArtefactosVivosV3 } from "../organismo/almacen-artefactos-vivos.js";
 import { diagnosticarFronteraYAutocritica } from "../organismo/autodiagnostico-frontera.js";
 import { ejecutarAutoevolucionReal } from "../organismo/autoevolucion-benchmark.js";
@@ -41,6 +46,7 @@ import {
   ejecutarInvestigacionProfundaStorm,
   type FuenteTextoComparadoV3,
 } from "../organismo/investigacion-profunda-storm.js";
+import { ejecutarAutomejoraRecursivaEsme } from "../organismo/motor-automejora-recursiva.js";
 import { ejecutarEvolucionMcts } from "../organismo/motor-evolucion-mcts.js";
 import {
   ejecutarRazonamientoProfundo,
@@ -59,6 +65,7 @@ import {
 } from "../organismo/playbook-ace-vivo.js";
 import { descubrirMotoresRealesHost } from "../organismo/puente-motores-universales.js";
 import { SHA256_VECTOR_NIST_ABC, verificarNucleoRust } from "../organismo/puente-nucleo-rust.js";
+import { ejecutarTorneoMultimodeloNube } from "../organismo/torneo-multimodelo-nube.js";
 import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
 import {
   redactarSecretosPuenteCasas,
@@ -514,11 +521,384 @@ export async function manejarRutasOraculoYFrontera(
       version: versionApi,
       disponible: estadoRust.disponibleRust,
       motorActivo: estadoRust.motorActivo,
+      modoConexion: estadoRust.modoConexion,
       latenciaRustUs: estadoRust.latenciaRustUs,
       capacidades: estadoRust.capacidades,
       sha256Prueba: estadoRust.sha256Prueba,
       sha256Valido: estadoRust.sha256Prueba === SHA256_VECTOR_NIST_ABC,
     });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/swe-autonomo") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, { ok: false, error: "agente SWE autónomo bloqueado en Ley Directa" });
+      return true;
+    }
+
+    const tareaRaw =
+      typeof body.tarea === "string"
+        ? body.tarea
+        : typeof body.objetivo === "string"
+          ? body.objetivo
+          : typeof body.mensaje === "string"
+            ? body.mensaje
+            : "";
+    const tarea = tareaRaw.trim();
+    if (tarea.length < 1 || tarea.length > 4_000) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "Debes enviar `tarea` de entre 1 y 4.000 caracteres.",
+      });
+      return true;
+    }
+
+    let lenguaje: LenguajeSweV3 | undefined;
+    if (body.lenguaje !== undefined) {
+      if (body.lenguaje === "python" || body.lenguaje === "javascript") {
+        lenguaje = body.lenguaje;
+      } else {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: "`lenguaje` debe ser `python` o `javascript`.",
+        });
+        return true;
+      }
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const tareaSegura = redactarTokensTexto(tarea, tokenPeticion);
+
+    let archivosSeguros: ArchivoProyectoSweV3[] | undefined;
+    if (body.archivos !== undefined) {
+      if (!Array.isArray(body.archivos) || body.archivos.length > 16) {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: "`archivos` debe ser un arreglo de máximo 16 archivos.",
+        });
+        return true;
+      }
+      archivosSeguros = [];
+      for (const item of body.archivos) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: "Cada elemento de `archivos` debe ser un objeto `{ ruta, contenido }`.",
+          });
+          return true;
+        }
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.ruta !== "string" || typeof rec.contenido !== "string") {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: "Cada archivo requiere cadenas `ruta` y `contenido`.",
+          });
+          return true;
+        }
+        const rutaLimpia = rec.ruta.trim();
+        if (rutaLimpia.length === 0 || rutaLimpia.length > 240) {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: "La `ruta` de cada archivo debe tener entre 1 y 240 caracteres.",
+          });
+          return true;
+        }
+        if (Buffer.byteLength(rec.contenido, "utf8") > 64 * 1024) {
+          responderJsonAmbosTokens(400, {
+            ok: false,
+            error: `El archivo \`${rutaLimpia}\` supera el límite de 64 KB.`,
+          });
+          return true;
+        }
+        archivosSeguros.push({
+          ruta: redactarTokensTexto(rutaLimpia, tokenPeticion),
+          contenido: redactarTokensTexto(rec.contenido, tokenPeticion),
+        });
+      }
+    }
+
+    const resSwe = await ejecutarAgenteSweAutonomo(
+      {
+        objetivo: tareaSegura,
+        lenguaje,
+        archivos: archivosSeguros,
+        compilarArtefacto: true,
+      },
+      {
+        playbookAce: playbookActivo,
+        tokenOculto: tokenEfectivo,
+        ahora,
+      },
+    );
+
+    const artefactoConVista = adjuntarVistaUrlArtefacto(resSwe.artefactoInteractivo);
+    const impactadosSet = new Set<string>();
+    for (const [k, deps] of Object.entries(resSwe.grafoDependencias.impacto)) {
+      if (deps.length > 0) impactadosSet.add(k);
+      for (const d of deps) impactadosSet.add(d);
+    }
+    for (const a of resSwe.parcheGanador?.archivos ?? []) {
+      impactadosSet.add(a.ruta);
+    }
+    const archivosImpactados = [...impactadosSet].slice(0, 24);
+
+    const parchesUi = (resSwe.parcheGanador?.archivos ?? []).map((a) => ({
+      ruta: a.ruta,
+      lineasAgregadas: a.lineasAgregadas,
+      lineasEliminadas: a.lineasEliminadas,
+      sha256Antes: a.sha256Antes,
+      sha256Despues: a.sha256Despues,
+      diffUnificado: a.diffUnificado,
+    }));
+
+    const pruebasAntesUi = {
+      pasadas: resSwe.verificacionAntes.pruebasPasadas,
+      totales: resSwe.verificacionAntes.pruebasTotales,
+      resumen:
+        resSwe.verificacionAntes.detallesFallos[0] ??
+        resSwe.verificacionAntes.error ??
+        `${resSwe.verificacionAntes.pruebasPasadas}/${resSwe.verificacionAntes.pruebasTotales} pruebas antes del parche`,
+    };
+    const pruebasDespuesUi = {
+      pasadas: resSwe.verificacionDespues.pruebasPasadas,
+      totales: resSwe.verificacionDespues.pruebasTotales,
+      resumen: resSwe.verificacionDespues.ok
+        ? `${resSwe.verificacionDespues.pruebasPasadas}/${resSwe.verificacionDespues.pruebasTotales} pruebas aprobadas en ${resSwe.verificacionDespues.motorSandbox}`
+        : (resSwe.verificacionDespues.detallesFallos[0] ??
+            resSwe.verificacionDespues.error ??
+            `${resSwe.verificacionDespues.pruebasPasadas}/${resSwe.verificacionDespues.pruebasTotales} pruebas tras parche`),
+    };
+
+    almacenAce?.registrarEpisodio({
+      pregunta: tareaSegura.slice(0, 600),
+      dominio: "codigo",
+      exito: resSwe.ok,
+      autorreparado:
+        resSwe.verificacionDespues.pruebasPasadas > resSwe.verificacionAntes.pruebasPasadas,
+      intentos: Math.max(1, resSwe.candidatosEvaluados.length),
+      costeUsd: 0,
+      ahorroPct: 100,
+      duracionMs: resSwe.duracionTotalMs,
+      reciboSha256: resSwe.manifiestoSha256,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `agente SWE autónomo (${resSwe.motorRust}/${resSwe.modoConexionRust} · ${pruebasAntesUi.pasadas}/${pruebasAntesUi.totales}→${pruebasDespuesUi.pasadas}/${pruebasDespuesUi.totales} · parches=${parchesUi.length})`,
+      ok: resSwe.ok,
+      sha256: resSwe.manifiestoSha256,
+    });
+
+    responderJsonAmbosTokens(
+      resSwe.ok ? 200 : 400,
+      {
+        ok: resSwe.ok,
+        version: versionApi,
+        tarea: tareaSegura,
+        lenguaje: resSwe.lenguaje,
+        motorRust: resSwe.motorRust,
+        modoConexionRust: resSwe.modoConexionRust,
+        latenciaRustUs: resSwe.latenciaRustUs,
+        duracionTotalMs: resSwe.duracionTotalMs,
+        sinGpuLocal: true,
+        copiaEfimeraAislada: true,
+        pruebasAntes: pruebasAntesUi,
+        pruebasDespues: pruebasDespuesUi,
+        grafoImpacto: {
+          archivosAnalizados: resSwe.grafoDependencias.archivosAnalizados,
+          aristasDependencia: resSwe.grafoDependencias.aristas.length,
+          ciclosDetectados: resSwe.grafoDependencias.ciclos.length,
+          archivosImpactados,
+        },
+        parches: parchesUi,
+        totalAgregadas: resSwe.parcheGanador?.totalAgregadas ?? 0,
+        totalEliminadas: resSwe.parcheGanador?.totalEliminadas ?? 0,
+        auditoriaSeguridad: {
+          seguro: resSwe.parcheGanador
+            ? resSwe.parcheGanador.seguro
+            : resSwe.hallazgosSeguridad.length === 0,
+          hallazgosCount: resSwe.hallazgosSeguridad.length,
+        },
+        reglaAceCurada: resSwe.deltaAceCurado?.regla?.estrategia ?? null,
+        manifiestoSha256: resSwe.manifiestoSha256,
+        artefactoInteractivo: artefactoConVista,
+      },
+      tokenPeticion,
+    );
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/automejorar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, {
+        ok: false,
+        error: "automejora recursiva bloqueada en Ley Directa",
+      });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const normalizarRiesgo = (v: number): number => {
+      if (!Number.isFinite(v) || v <= 0) return 0;
+      const norm = v > 1 ? v / 100 : v;
+      return Math.min(1, Math.round(norm * 1000) / 1000);
+    };
+
+    let tmpAlmacenAuto: AlmacenCognitivoAceV3 | null = null;
+    try {
+      const almacenEfectivo =
+        almacenAce ?? (tmpAlmacenAuto = crearAlmacenCognitivoAce({ ahora }));
+      const rep = await ejecutarAutomejoraRecursivaEsme({
+        almacenAce: almacenEfectivo,
+        playbookAce: playbookActivo,
+        ahora,
+      });
+
+      registrarFdrSilencioso("accion-evaluada", {
+        resumen: `automejora recursiva (${rep.motorRust} · ${rep.archivosAuditados} archivos · reglas ${rep.reglasAntes}→${rep.reglasDespues} · mejora=${rep.mejoraAproxPct}%)`,
+        ok: true,
+        sha256: rep.selloSha256,
+      });
+
+      responderJsonAmbosTokens(
+        200,
+        {
+          ok: true,
+          version: versionApi,
+          motorRust: rep.motorRust,
+          latenciaRustUs: rep.latenciaRustUs,
+          archivosAuditados: rep.archivosAuditados,
+          ciclosDetectados: rep.ciclosDetectados,
+          hotspotsCodigo: rep.hotspotsCodigo.map((h) => ({
+            ruta: h.ruta,
+            puntajeRiesgo: normalizarRiesgo(h.puntajeRiesgo),
+            motivo: h.motivo,
+          })),
+          reglasAntes: rep.reglasAntes,
+          reglasDespues: rep.reglasDespues,
+          reglasSintetizadas: rep.reglasSintetizadas.map((r) => r.estrategia),
+          propuestasPrioritarias: rep.propuestasPrioritarias.map((p) => ({
+            titulo: p.titulo,
+            impacto: `${p.prioridad} (+${p.impactoEstimadoPct}%)`,
+            rutaObjetivo: p.rutaObjetivo ?? "",
+          })),
+          mejoraAproxPct: rep.mejoraAproxPct,
+          soloLecturaRepo: rep.soloLecturaRepoVerificado,
+          selloSha256: rep.selloSha256,
+        },
+        tokenPeticion,
+      );
+    } finally {
+      tmpAlmacenAuto?.cerrar();
+    }
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/torneo") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, {
+        ok: false,
+        error: "torneo multimodelo en nube bloqueado en Ley Directa",
+      });
+      return true;
+    }
+
+    const preguntaRaw =
+      typeof body.pregunta === "string"
+        ? body.pregunta
+        : typeof body.mensaje === "string"
+          ? body.mensaje
+          : "";
+    const pregunta = preguntaRaw.trim();
+    if (pregunta.length < 1 || pregunta.length > 4_000) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "Debes enviar `pregunta` de entre 1 y 4.000 caracteres.",
+      });
+      return true;
+    }
+
+    let lenguajeTorneo: LenguajePoliglotaV3 | undefined;
+    if (body.lenguaje !== undefined) {
+      if (body.lenguaje === "python" || body.lenguaje === "javascript" || body.lenguaje === "sql") {
+        lenguajeTorneo = body.lenguaje;
+      } else {
+        responderJsonAmbosTokens(400, {
+          ok: false,
+          error: "`lenguaje` debe ser `python`, `javascript` o `sql`.",
+        });
+        return true;
+      }
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const preguntaSegura = redactarTokensTexto(pregunta, tokenPeticion);
+
+    const resTorneo = await ejecutarTorneoMultimodeloNube(
+      {
+        pregunta: preguntaSegura,
+        lenguaje: lenguajeTorneo,
+        permitirLlmNube: body.permitirLlmNube === true,
+      },
+      {
+        playbookAce: playbookActivo,
+        tokenOculto: tokenEfectivo,
+        ahora,
+      },
+    );
+
+    const artefactoCompConVista = adjuntarVistaUrlArtefacto(resTorneo.artefactoComparativo);
+    const rankingUi = resTorneo.participantes.map((p) => ({
+      id: p.id,
+      casa: p.casa,
+      elo: p.elo,
+      wilsonInferior: p.wilsonInferior,
+      puntajePareto: p.puntajePareto,
+      enFronteraPareto: p.enFronteraPareto,
+      descalificado: p.descalificado,
+    }));
+
+    almacenAce?.registrarEpisodio({
+      pregunta: preguntaSegura.slice(0, 600),
+      dominio: resTorneo.dominio,
+      exito: resTorneo.ok,
+      autorreparado: false,
+      intentos: Math.max(1, resTorneo.participantes.length),
+      costeUsd: resTorneo.costeTotalUsd,
+      ahorroPct: resTorneo.costeTotalUsd === 0 ? 100 : 85,
+      duracionMs: resTorneo.duracionTotalMs,
+      reciboSha256: resTorneo.reciboSha256,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `torneo nube (${resTorneo.motorTorneoRust} · ganador=${resTorneo.ganadorId ?? "n/a"} · consenso=${resTorneo.consensoPct}%)`,
+      ok: resTorneo.ok,
+      sha256: resTorneo.reciboSha256,
+    });
+
+    responderJsonAmbosTokens(
+      resTorneo.ok ? 200 : 400,
+      {
+        ok: resTorneo.ok,
+        version: versionApi,
+        sinGpuLocal: true,
+        ganadorId: resTorneo.ganadorId ?? "",
+        consensoPct: resTorneo.consensoPct,
+        motorElo: resTorneo.motorTorneoRust,
+        latenciaRustUs: resTorneo.latenciaRustUs,
+        ranking: rankingUi,
+        sha256: resTorneo.reciboSha256,
+        artefactoComparativo: artefactoCompConVista,
+      },
+      tokenPeticion,
+    );
     return true;
   }
 
