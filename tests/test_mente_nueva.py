@@ -48,7 +48,7 @@ def _registra(monkeypatch):
 
 def test_serve_prepara_la_mente_antes_de_mirar_la_lente(monkeypatch, tmp_path):
     vistos = _registra(monkeypatch)
-    main(["serve", "--home", str(tmp_path / "mente")])
+    main(["serve", "--crear", "--home", str(tmp_path / "mente")])
     assert vistos == [("lente", True), ("serve", True)]        # la lente que se baja es la que dice la configuración
 
 
@@ -59,9 +59,9 @@ def test_serve_mcp_tambien(monkeypatch, tmp_path):
         def run(self, modo):
             vistos.append(("mcp", modo))
 
-    monkeypatch.setattr("daimon.gate.build_server", lambda home: Servidor())
+    monkeypatch.setattr("daimon.gate.build_server", lambda home, **_kw: Servidor())
     monkeypatch.setattr("daimon.home.Home", lambda path: None)
-    main(["serve-mcp", "--home", str(tmp_path / "mente")])
+    main(["serve-mcp", "--crear", "--home", str(tmp_path / "mente")])
     assert vistos == [("lente", True), ("mcp", "stdio")]
     assert json.loads((tmp_path / "mente" / "config.json").read_text(encoding="utf-8")) == CONFIG_INIT
 

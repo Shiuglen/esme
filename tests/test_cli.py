@@ -83,7 +83,7 @@ def test_ingest_x_cli(tmp_path):
     ]}]}), encoding="utf-8")
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        main(["ingest-x", "--home", str(homepage), str(cosecha)])
+        main(["ingest-x", "--crear", "--home", str(homepage), str(cosecha)])
     assert "recuerdos nuevos de X: 1" in buf.getvalue()
 
 

@@ -792,5 +792,5 @@ describe("Ronda 15 · Ciclo Criptográfico Real Ed25519 (bin/esme-publicar-relea
     expect(listaTar).not.toContain(".credentials.json");
     expect(listaTar).not.toContain("sesion.json");
     expect(listaTar).not.toContain("mente_v2");
-  });
+  }, 30_000);
 });

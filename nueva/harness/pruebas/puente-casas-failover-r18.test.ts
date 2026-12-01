@@ -492,13 +492,25 @@ describe("R18 · Puente Casas Reales — Relevo automático 4-casas, timeout rea
   });
 
   it("detección segura de CLIs: encuentra las 4 casas reales incluso con PATH mínimo y rechaza /tmp, world-writable y symlinks inseguros", async () => {
-    // 1. En esta máquina, incluso con PATH mínimo (`/usr/local/bin:/usr/bin:/bin`), detecta los CLIs bajo `~/.local/share/mise/installs/node/*/bin`
-    const detectadosMinPath = detectarClisCasasReales({ pathEnv: "/usr/local/bin:/usr/bin:/bin" });
-    const porNombre = new Map(detectadosMinPath.map((c) => [c.nombre, c]));
-    expect(porNombre.get("claude")?.disponible).toBe(true);
-    expect(porNombre.get("gemini")?.disponible).toBe(true);
-    expect(porNombre.get("qwen")?.disponible).toBe(true);
-    expect(porNombre.get("opencode")?.disponible).toBe(true);
+    // 1. Con un home aislado fuera de /tmp (portable en local y en CI), encuentra los 4 CLIs bajo `~/.local/share/mise/installs/node/*/bin` aun con PATH mínimo
+    const fakeHomeSeguro = path.join(os.homedir(), `.esme-test-cli-seguro-${process.pid}-${Date.now()}`);
+    const fakeMiseBin = path.join(fakeHomeSeguro, ".local", "share", "mise", "installs", "node", "24.0.0", "bin");
+    await mkdir(fakeMiseBin, { recursive: true, mode: 0o755 });
+    try {
+      for (const nombreBin of ["claude", "gemini", "qwen", "opencode"]) {
+        const rutaBin = path.join(fakeMiseBin, nombreBin);
+        await writeFile(rutaBin, "#!/bin/sh\necho ok\n", { mode: 0o755 });
+        await chmod(rutaBin, 0o755);
+      }
+      const detectadosMinPath = detectarClisCasasReales({ home: fakeHomeSeguro, pathEnv: "/usr/local/bin:/usr/bin:/bin" });
+      const porNombre = new Map(detectadosMinPath.map((c) => [c.nombre, c]));
+      expect(porNombre.get("claude")?.disponible).toBe(true);
+      expect(porNombre.get("gemini")?.disponible).toBe(true);
+      expect(porNombre.get("qwen")?.disponible).toBe(true);
+      expect(porNombre.get("opencode")?.disponible).toBe(true);
+    } finally {
+      await rm(fakeHomeSeguro, { recursive: true, force: true });
+    }
 
     // 2. Bloquea binarios world-writable (`0o777`) y symlinks hacia `/tmp` en un home aislado
     const fakeHome = path.join(dirTmp, "home-seguridad");
