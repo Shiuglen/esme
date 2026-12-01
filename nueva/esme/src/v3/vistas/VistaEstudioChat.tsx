@@ -52,6 +52,7 @@ import {
   type ArtefactoVivoV3,
   type ClienteVivoV3,
   type DocumentoAnalizadoV3,
+  type EventoStreamInteligenciaClienteV3,
   type MisionEnjambreV3,
   type PasoChatV3,
   type RefNavegadorV3,
@@ -319,8 +320,11 @@ export function VistaEstudioChat({
   ]);
   const [lenguajeLabActivo, setLenguajeLabActivo] = useState<"python" | "javascript" | "sql">("python");
   const [codigoLabInicial, setCodigoLabInicial] = useState<string | undefined>(undefined);
-  const [modoProfundo, setModoProfundo] = useState(false);
+  const [modoProfundo, setModoProfundo] = useState(true);
   const [razonandoProfundo, setRazonandoProfundo] = useState(false);
+  const [eventosStreamProfundo, setEventosStreamProfundo] = useState<
+    readonly EventoStreamInteligenciaClienteV3[]
+  >([]);
   const [ultimaPreguntaProfunda, setUltimaPreguntaProfunda] = useState<string>("");
   const [resultadoRazonamiento, setResultadoRazonamiento] =
     useState<RespuestaRazonamientoProfundoClienteV3 | null>(null);
@@ -595,23 +599,29 @@ export function VistaEstudioChat({
   };
 
   const ejecutarRazonamientoProfundoDesdeEstudio = async (textoOpcional?: string) => {
-    if (!cliente.razonarProfundo) return;
+    if (!cliente.razonarProfundo && !cliente.razonarProfundoStream) return;
     const pregunta = textoOpcional?.trim() || borrador.trim();
     if (!pregunta) return;
     setRazonandoProfundo(true);
+    setEventosStreamProfundo([]);
     setErrorSuperacion(null);
+    setUltimaPreguntaProfunda(pregunta);
     try {
-      const res = await cliente.razonarProfundo({
+      const req = {
         pregunta,
         ejecutarCodigo: true,
         buscarWeb: true,
         usarMotoresReales: usarMotorReal,
-      });
+      };
+      const res = cliente.razonarProfundoStream
+        ? await cliente.razonarProfundoStream(req, (ev) => {
+            setEventosStreamProfundo((prev) => [...prev.slice(-7), ev]);
+          })
+        : await cliente.razonarProfundo!(req);
       if (!res.ok) {
         setErrorSuperacion(res.error ?? "No se pudo completar el razonamiento profundo.");
         return;
       }
-      setUltimaPreguntaProfunda(pregunta);
       setResultadoRazonamiento(res);
       if (borrador.trim()) onBorradorChange("");
       setDocAdjuntoLocal(null);
@@ -623,17 +633,21 @@ export function VistaEstudioChat({
   };
 
   const enviarDesdeComposer = () => {
-    if (modoProfundo && borrador.trim() && cliente.razonarProfundo) {
-      void ejecutarRazonamientoProfundoDesdeEstudio();
-      return;
-    }
     if (modoSuperacion && (borrador.trim() || docAdjunto)) {
       void ejecutarSuperacionDesdeEstudio();
       return;
     }
-    if (!borrador.trim() && docAdjunto) {
-      onEnviar(`Analiza el documento adjunto ${docAdjunto.nombre}`);
+    if (docAdjunto) {
+      if (!borrador.trim()) {
+        onEnviar(`Analiza el documento adjunto ${docAdjunto.nombre}`);
+      } else {
+        onEnviar();
+      }
       setDocAdjuntoLocal(null);
+      return;
+    }
+    if (modoProfundo && borrador.trim() && (cliente.razonarProfundoStream || cliente.razonarProfundo)) {
+      void ejecutarRazonamientoProfundoDesdeEstudio();
       return;
     }
     onEnviar();
@@ -1500,7 +1514,7 @@ export function VistaEstudioChat({
     </div>
   );
 
-  const bloqueRazonamientoProfundo = resultadoRazonamiento && (
+  const bloqueRazonamientoProfundo = (resultadoRazonamiento || razonandoProfundo) && (
     <div className="w-full space-y-4">
       {ultimaPreguntaProfunda && (
         <div className="flex justify-end">
@@ -1517,19 +1531,45 @@ export function VistaEstudioChat({
           </p>
         </div>
       )}
-      <Suspense
-        fallback={
-          <div className="w-full py-4 text-center text-[12.5px]" style={{ color: pal.tintaSuave }}>
-            Sintetizando evidencia verificada...
-          </div>
-        }
-      >
-        <TarjetaRazonamientoProfundo
-          resultado={resultadoRazonamiento}
-          pal={pal}
-          onAbrirCodigoEnLaboratorio={(lang, cod) => abrirLaboratorioEnSplit(lang, cod)}
-        />
-      </Suspense>
+      {razonandoProfundo && (
+        <div
+          data-testid="stream-fases-r26"
+          className="space-y-1.5 rounded-xl border px-4 py-3 text-[12px]"
+          style={{
+            borderColor: pal.lineaFuerte,
+            backgroundColor: pal.esClaro ? "rgba(255,255,255,0.75)" : "rgba(18,18,22,0.8)",
+          }}
+        >
+          <p className="font-medium" style={{ color: pal.tinta }}>
+            Ejecutando bucle verificable en vivo...
+          </p>
+          {eventosStreamProfundo.map((ev, idx) => (
+            <div key={`st-${idx}`} className="flex items-center justify-between gap-2 font-mono text-[11px]">
+              <span style={{ color: pal.tintaSecundaria }}>
+                {ev.titulo} — {ev.detalle}
+              </span>
+              {typeof ev.duracionMs === "number" && (
+                <span style={{ color: pal.tintaSuave }}>{ev.duracionMs} ms</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {resultadoRazonamiento && (
+        <Suspense
+          fallback={
+            <div className="w-full py-4 text-center text-[12.5px]" style={{ color: pal.tintaSuave }}>
+              Sintetizando evidencia verificada...
+            </div>
+          }
+        >
+          <TarjetaRazonamientoProfundo
+            resultado={resultadoRazonamiento}
+            pal={pal}
+            onAbrirCodigoEnLaboratorio={(lang, cod) => abrirLaboratorioEnSplit(lang, cod)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 

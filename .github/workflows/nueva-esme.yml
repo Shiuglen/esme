@@ -56,6 +56,7 @@ jobs:
           pruebas/wasm-multiarchivo-y-frontera-r23.test.ts
           pruebas/poliglota-sandbox-r24.test.ts
           pruebas/inteligencia-profunda-r25.test.ts
+          pruebas/autoevolucion-ace-r26.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

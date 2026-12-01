@@ -4,16 +4,30 @@
 //  2) Respuesta editorial limpia en Markdown + GFM + resaltado Prism con botón «Abrir en Laboratorio».
 //  3) Tira discreta de citas web verificables [1]..[n] y declaración 100 % honesta de origen.
 import {
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
   CheckCircle2,
   ChevronRight,
   Copy,
   ExternalLink,
   Globe,
+  ShieldCheck,
   Terminal,
+  Wrench,
 } from "lucide-react";
 import { Highlight, themes } from "prism-react-renderer";
 import type React from "react";
 import ReactMarkdown from "react-markdown";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
 import type { RespuestaRazonamientoProfundoClienteV3 } from "../cliente-vivo";
@@ -310,6 +324,136 @@ export function TarjetaRazonamientoProfundo({
         </ReactMarkdown>
       </div>
 
+      {/* 2b. Traza de Autorreparación Real (Intento 1 falló -> Diagnóstico -> Parche -> Verificado) */}
+      {resultado.intentosAutorreparacion && resultado.intentosAutorreparacion.length > 1 && (
+        <section
+          data-testid="traza-autorreparacion"
+          aria-label="Traza de autorreparación en caja aislada"
+          className="space-y-2.5 rounded-xl border p-4"
+          style={{
+            borderColor: pal.lineaFuerte,
+            backgroundColor: pal.esClaro ? "rgba(255,255,255,0.72)" : "rgba(18,18,22,0.72)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: pal.tinta }}>
+              <Wrench className="size-3.5" style={{ color: pal.tintaSecundaria }} />
+              <span>Autorreparación verificada ({resultado.intentosAutorreparacion.length} intentos)</span>
+            </span>
+            <span className="font-mono text-[11px]" style={{ color: pal.exito }}>
+              {resultado.convergioPorAutorreparacion || resultado.convergenciaAutorreparacion
+                ? "Convergencia probada"
+                : "Registrada"}
+            </span>
+          </div>
+          <ol className="space-y-2">
+            {resultado.intentosAutorreparacion.map((it) => (
+              <li
+                key={`rep-${it.intento}`}
+                className="rounded-lg border px-3 py-2 text-[12px]"
+                style={{ borderColor: pal.linea }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: pal.tinta }}>
+                    {it.ok ? (
+                      <CheckCircle2 className="size-3.5" style={{ color: pal.exito }} />
+                    ) : (
+                      <AlertTriangle className="size-3.5" style={{ color: pal.aviso }} />
+                    )}
+                    <span>
+                      Intento {it.intento} ({it.lenguaje}) · {it.ok ? `Aprobado (${it.pruebasPasadas}/${Math.max(1, it.pruebasCorridas)})` : "Error detectado"}
+                    </span>
+                  </span>
+                  <span className="esme-tabular font-mono text-[11px]" style={{ color: pal.tintaSuave }}>
+                    {it.duracionMs} ms
+                  </span>
+                </div>
+                {it.error && (
+                  <p className="mt-1 font-mono text-[11px]" style={{ color: pal.aviso }}>
+                    Error: {it.error}
+                  </p>
+                )}
+                {it.diagnostico && (
+                  <p className="mt-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                    Diagnóstico: {it.diagnostico}
+                  </p>
+                )}
+                {it.parcheAplicado && (
+                  <p className="mt-1 font-mono text-[11px]" style={{ color: pal.tinta }}>
+                    Parche: {it.parcheAplicado}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {/* 2c. UI Generativa Automática (Recharts sobrio cuando el sandbox comprueba cifras comparables) */}
+      {resultado.datosGrafico && resultado.datosGrafico.barras.length >= 2 && (
+        <section
+          data-testid="grafico-generativo-razonamiento"
+          aria-label={resultado.datosGrafico.titulo}
+          className="space-y-3 rounded-xl border p-4"
+          style={{
+            borderColor: pal.linea,
+            backgroundColor: pal.esClaro ? "rgba(255,255,255,0.72)" : "rgba(18,18,22,0.72)",
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium" style={{ color: pal.tinta }}>
+              <BarChart3 className="size-3.5" style={{ color: pal.tintaSuave }} />
+              <span>{resultado.datosGrafico.titulo}</span>
+            </span>
+            <span className="font-mono text-[11px]" style={{ color: pal.tintaSuave }}>
+              {resultado.datosGrafico.unidad} · comprobado en sandbox
+            </span>
+          </div>
+          <div className="h-[190px] w-full" style={{ minWidth: 220, minHeight: 180 }}>
+            <ResponsiveContainer width="100%" height={190} minWidth={220} minHeight={180} initialDimension={{ width: 420, height: 190 }}>
+              <BarChart
+                data={[...resultado.datosGrafico.barras]}
+                margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke={pal.esClaro ? "rgba(22,22,26,0.08)" : "rgba(244,244,246,0.08)"}
+                />
+                <XAxis
+                  dataKey="etiqueta"
+                  tick={{ fill: pal.tintaSuave, fontSize: 11.5 }}
+                  axisLine={{ stroke: pal.linea }}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fill: pal.tintaSuave, fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={58}
+                />
+                <Tooltip
+                  cursor={{ fill: pal.esClaro ? "rgba(22,22,26,0.04)" : "rgba(244,244,246,0.05)" }}
+                  contentStyle={{
+                    backgroundColor: pal.fondoMenu,
+                    borderColor: pal.lineaFuerte,
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: pal.tinta,
+                  }}
+                />
+                <Bar
+                  dataKey="valor"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={54}
+                  fill={pal.esClaro ? "#1F2937" : "#D4D4DC"}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
+
       {/* 3. Citas web verificadas [1]..[n] */}
       {resultado.citasWeb.length > 0 && (
         <div data-testid="razonamiento-citas-web" className="space-y-2 border-t pt-4" style={{ borderColor: pal.linea }}>
@@ -369,15 +513,39 @@ export function TarjetaRazonamientoProfundo({
         </div>
       )}
 
-      {/* 4. Pie transparente */}
+      {/* 4. Recibo de Coste por Resultado Comprobado + Playbook ACE + Transparencia */}
       <footer
-        className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[11.5px]"
+        data-testid="recibo-coste-prueba"
+        className="space-y-2 border-t pt-3 text-[11.5px]"
         style={{ borderColor: pal.linea, color: pal.tintaSuave }}
       >
-        <span>{resultado.declaracionOrigen}</span>
-        {resultado.reciboSha256 && (
-          <span className="font-mono">recibo {resultado.reciboSha256.slice(0, 12)}</span>
+        {resultado.reciboCostePrueba && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
+            <span className="inline-flex items-center gap-1" style={{ color: pal.exito }}>
+              <ShieldCheck className="size-3.5" />
+              <span>
+                {resultado.reciboCostePrueba.verificadoPorSandbox ? "Resultado comprobado" : "Evaluado"}
+              </span>
+            </span>
+            <span>· {resultado.duracionTotalMs} ms</span>
+            <span>· ~${resultado.reciboCostePrueba.costeEstimadoUsd.toFixed(4)}</span>
+            <span style={{ color: pal.tinta }}>
+              · -{resultado.reciboCostePrueba.ahorroVsSesionLargaPct}% vs sesión larga
+            </span>
+            {resultado.reciboCostePrueba.reglasAceAplicadas > 0 && (
+              <span className="inline-flex items-center gap-1" style={{ color: pal.tintaSecundaria }}>
+                <BookOpen className="size-3" />
+                <span>{resultado.reciboCostePrueba.reglasAceAplicadas} regla(s) ACE</span>
+              </span>
+            )}
+          </div>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{resultado.declaracionOrigen}</span>
+          {resultado.reciboSha256 && (
+            <span className="font-mono">recibo {resultado.reciboSha256.slice(0, 12)}</span>
+          )}
+        </div>
       </footer>
     </article>
   );

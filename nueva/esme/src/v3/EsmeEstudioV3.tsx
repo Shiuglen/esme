@@ -1389,12 +1389,23 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
               },
               {
-                id: "plantilla",
-                label: "Plantilla activa",
-                atajo: "P",
-                icono: Layers,
-                onClick: () => irASuperficie("plantilla"),
-                activo: superficie === "plantilla",
+                id: "laboratorio",
+                label: "Laboratorio",
+                atajo: "L",
+                icono: Terminal,
+                onClick: () => {
+                  irASuperficie("estudio");
+                  setPanelDerecho("laboratorio");
+                },
+                activo: superficie === "estudio" && panelDerecho === "laboratorio",
+              },
+              {
+                id: "mente",
+                label: "Mente Viva",
+                atajo: "3",
+                icono: Brain,
+                onClick: () => irASuperficie("mente"),
+                activo: superficie === "mente",
               },
               {
                 id: "mesa",
@@ -1404,13 +1415,16 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onClick: () => irASuperficie("mesa"),
                 activo: superficie === "mesa",
               },
+            ];
+
+            const bloqueIngenieria = [
               {
-                id: "tienda",
-                label: "Tienda",
-                atajo: "5",
-                icono: ShoppingBag,
-                onClick: () => irASuperficie("tienda"),
-                activo: superficie === "tienda",
+                id: "plantilla",
+                label: "Plantilla activa",
+                atajo: "P",
+                icono: Layers,
+                onClick: () => irASuperficie("plantilla"),
+                activo: superficie === "plantilla",
               },
               {
                 id: "documentos",
@@ -1429,16 +1443,13 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 activo: superficie === "navegador",
               },
               {
-                id: "mente",
-                label: "Mente Viva",
-                atajo: "3",
-                icono: Brain,
-                onClick: () => irASuperficie("mente"),
-                activo: superficie === "mente",
+                id: "tienda",
+                label: "Tienda",
+                atajo: "5",
+                icono: ShoppingBag,
+                onClick: () => irASuperficie("tienda"),
+                activo: superficie === "tienda",
               },
-            ];
-
-            const bloqueIngenieria = [
               {
                 id: "forja",
                 label: "La Forja",
@@ -1495,7 +1506,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                     className="flex cursor-pointer list-none items-center justify-between px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
                     style={{ color: pal.tintaSuave }}
                   >
-                    <span>Control e Ingeniería</span>
+                    <span>Más herramientas</span>
                     <span className="font-mono text-[10.5px] opacity-60">{bloqueIngenieria.length}</span>
                   </summary>
                   <div className="mt-1 space-y-0.5">

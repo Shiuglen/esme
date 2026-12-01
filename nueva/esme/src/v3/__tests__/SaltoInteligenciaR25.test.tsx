@@ -16,10 +16,9 @@ describe("Ronda 25 (v3.25.0) — Obsidiana Silenciosa y Razonamiento Profundo co
     expect(screen.getByTestId("composer-orquesta")).toBeInTheDocument();
   });
 
-  it("ejecuta Razonamiento Profundo, muestra línea de pensamiento colapsable + tabla Markdown y abre el código en Laboratorio Split-Pane", async () => {
+  it("ejecuta Razonamiento Profundo por defecto, muestra línea de pensamiento colapsable + tabla Markdown y abre el código en Laboratorio Split-Pane", async () => {
     render(<EsmeEstudioV3 />);
 
-    fireEvent.click(screen.getByTestId("toggle-razonamiento-profundo"));
     fireEvent.change(screen.getByLabelText("Escribe una instrucción para Esme"), {
       target: { value: "Calcula el margen neto sobre 170000 de ingresos y 106400 de costos" },
     });

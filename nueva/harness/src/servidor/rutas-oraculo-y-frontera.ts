@@ -5,6 +5,7 @@ import type http from "node:http";
 import type { ActorEmpresa } from "../equipo/cuentas-empresa.js";
 import type { GestorPlantillasVivas } from "../plantillas/motor-plantillas-vivas.js";
 import { diagnosticarFronteraYAutocritica } from "../organismo/autodiagnostico-frontera.js";
+import { ejecutarAutoevolucionReal } from "../organismo/autoevolucion-benchmark.js";
 import {
   construirConstelacionEspacio,
   ejecutarInvestigacionMultisalto,
@@ -22,6 +23,7 @@ import {
 } from "../organismo/ejecutor-poliglota-sandbox.js";
 import {
   ejecutarRazonamientoProfundo,
+  type SolicitudRazonamientoProfundoV3,
 } from "../organismo/motor-razonamiento-profundo.js";
 import {
   MAX_HISTORIAL_SUPERACION,
@@ -29,8 +31,13 @@ import {
   type PuertoMenteSuperacion,
   type RespuestaSuperacionV3,
 } from "../organismo/motor-superacion-recursiva.js";
+import { resumenPlaybookAce } from "../organismo/playbook-ace-vivo.js";
+import { descubrirMotoresRealesHost } from "../organismo/puente-motores-universales.js";
 import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
-import type { PuenteCasasReales } from "./puente-casas-reales.js";
+import {
+  redactarSecretosPuenteCasas,
+  type PuenteCasasReales,
+} from "./puente-casas-reales.js";
 
 export interface EntradaHistorialSuperacionV3 {
   readonly propietarioId: string;
@@ -38,6 +45,7 @@ export interface EntradaHistorialSuperacionV3 {
 }
 
 export interface DependenciasRutasOraculoYFrontera {
+  readonly req?: http.IncomingMessage;
   readonly versionApi: string;
   readonly tokenBearer: string;
   readonly actorActual: ActorEmpresa;
@@ -83,6 +91,7 @@ export async function manejarRutasOraculoYFrontera(
   deps: DependenciasRutasOraculoYFrontera,
 ): Promise<boolean> {
   const {
+    req,
     versionApi,
     tokenBearer,
     actorActual,
@@ -343,19 +352,9 @@ export async function manejarRutasOraculoYFrontera(
     return true;
   }
 
-  if (pathname === "/api/v3/inteligencia/razonar") {
-    const body = await exigirPostJson();
-    if (!body) return true;
-    if (estaDirectLawActiva()) {
-      responderApiJson(
-        res,
-        403,
-        { ok: false, error: "razonamiento profundo bloqueado en Ley Directa" },
-        tokenBearer,
-      );
-      return true;
-    }
-
+  const parsearSolicitudRazonamiento = (
+    body: Record<string, unknown>,
+  ): Omit<SolicitudRazonamientoProfundoV3, "signal"> => {
     const pregunta =
       typeof body.pregunta === "string"
         ? body.pregunta
@@ -370,6 +369,17 @@ export async function manejarRutasOraculoYFrontera(
       body.lenguajePreferido === "sql"
         ? body.lenguajePreferido
         : undefined;
+    const pruebasCodigo: PruebaPoliglotaV3[] | undefined = Array.isArray(body.pruebasCodigo)
+      ? body.pruebasCodigo
+          .filter((p): p is PruebaPoliglotaV3 => {
+            if (typeof p !== "object" || p === null) return false;
+            const reg = p as Record<string, unknown>;
+            return typeof reg.nombre === "string" && reg.nombre.trim().length > 0 && typeof reg.codigo === "string";
+          })
+          .slice(0, 12)
+      : undefined;
+    const maxIntentosAutorreparacion =
+      typeof body.maxIntentosAutorreparacion === "number" ? body.maxIntentosAutorreparacion : undefined;
     const buscarWeb = typeof body.buscarWeb === "boolean" ? body.buscarWeb : undefined;
     const urlsFuentes = Array.isArray(body.urlsFuentes)
       ? body.urlsFuentes.filter((u): u is string => typeof u === "string" && u.trim().length > 0).slice(0, 6)
@@ -378,38 +388,234 @@ export async function manejarRutasOraculoYFrontera(
     const timeoutPorProveedorMs =
       typeof body.timeoutPorProveedorMs === "number" ? body.timeoutPorProveedorMs : undefined;
 
-    const resultado = await ejecutarRazonamientoProfundo(
-      {
-        pregunta,
-        ejecutarCodigo,
-        lenguajePreferido,
-        buscarWeb,
-        urlsFuentes,
-        usarMotoresReales,
-        timeoutPorProveedorMs,
-      },
-      {
-        menteViva,
-        puenteCasas,
-        enLeyDirecta: estaDirectLawActiva(),
-        tokenOculto: tokenBearer,
-        ahora,
-        onPaso: (paso) => {
-          emitirEventoSse(
-            "chat-paso",
-            {
-              paso: paso.titulo,
-              herramienta: paso.fase,
-              duracionMs: paso.duracionMs,
-              estado: paso.estado,
-              origen: "razonamiento-profundo",
-              actorId: actorActual.id,
-            },
-            { destinatarioActorId: actorActual.id, incluirAdmin: true },
-          );
+    return {
+      pregunta,
+      ejecutarCodigo,
+      lenguajePreferido,
+      pruebasCodigo,
+      maxIntentosAutorreparacion,
+      buscarWeb,
+      urlsFuentes,
+      usarMotoresReales,
+      timeoutPorProveedorMs,
+    };
+  };
+
+  if (pathname === "/api/v3/inteligencia/playbook") {
+    if (!exigirGet()) return true;
+    responderApiJson(res, 200, resumenPlaybookAce(), tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/motores") {
+    if (!exigirGet()) return true;
+    const resumenMotores = await descubrirMotoresRealesHost();
+    responderApiJson(res, 200, resumenMotores, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/autoevolucionar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(
+        res,
+        403,
+        { ok: false, error: "autoevolución benchmark bloqueada en Ley Directa" },
+        tokenBearer,
+      );
+      return true;
+    }
+    const resultado = await ejecutarAutoevolucionReal({
+      menteViva,
+      tokenOculto: tokenBearer,
+      ahora,
+    });
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `autoevolución benchmark R26: ${resultado.tareasAprobadas}/${resultado.tareasTotales} (${resultado.tasaExitoPct}% · autorreparaciones=${resultado.autorreparacionesExitosas} · deltasACE=${resultado.deltasAceCurados})`,
+      ok: resultado.ok,
+      sha256: resultado.reciboSha256,
+    });
+    responderApiJson(res, 200, resultado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/stream") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(
+        res,
+        403,
+        { ok: false, error: "streaming de razonamiento bloqueado en Ley Directa" },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    const solicitud = parsearSolicitudRazonamiento(body);
+    if (!solicitud.pregunta.trim()) {
+      responderApiJson(
+        res,
+        400,
+        { ok: false, error: "Debes enviar una pregunta concreta para iniciar el streaming de inteligencia." },
+        tokenBearer,
+      );
+      return true;
+    }
+    if (solicitud.pregunta.length > 12_000) {
+      responderApiJson(
+        res,
+        400,
+        { ok: false, error: "La pregunta supera el límite máximo permitido (12.000 caracteres)." },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    const authHeader = typeof req?.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
+    const tokenPeticion = /^Bearer\s+(\S+)$/i.exec(authHeader)?.[1] ?? "";
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    });
+
+    const abort = new AbortController();
+    let desconectado = false;
+    const onClose = (): void => {
+      desconectado = true;
+      abort.abort();
+    };
+    const onResClose = (): void => {
+      if (!res.writableFinished) onClose();
+    };
+    req?.on("aborted", onClose);
+    res.on("close", onResClose);
+
+    const escribirEvento = (tipo: string, payload: unknown): void => {
+      if (desconectado || res.writableEnded || res.destroyed) return;
+      const tipoSeguro = String(tipo).replace(/[\r\n\x00-\x1f]/g, "") || "evento";
+      let serializado = redactarSecretosPuenteCasas(JSON.stringify(payload));
+      if (tokenBearer.length >= 8 && serializado.includes(tokenBearer)) {
+        serializado = serializado.split(tokenBearer).join("[SECRETO_REDACTADO]");
+      }
+      if (tokenPeticion.length >= 8 && serializado.includes(tokenPeticion)) {
+        serializado = serializado.split(tokenPeticion).join("[SECRETO_REDACTADO]");
+      }
+      serializado = serializado.replace(/[\r\n\u2028\u2029]/g, " ");
+      try {
+        res.write(`event: ${tipoSeguro}\ndata: ${serializado}\n\n`);
+      } catch {
+        desconectado = true;
+        abort.abort();
+      }
+    };
+
+    try {
+      const resultado = await ejecutarRazonamientoProfundo(
+        { ...solicitud, signal: abort.signal },
+        {
+          menteViva,
+          puenteCasas,
+          enLeyDirecta: estaDirectLawActiva(),
+          tokenOculto: tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer,
+          ahora,
+          onEvento: (ev) => {
+            escribirEvento(ev.tipo, ev);
+          },
+          onPaso: (paso) => {
+            emitirEventoSse(
+              "chat-paso",
+              {
+                paso: paso.titulo,
+                herramienta: paso.fase,
+                duracionMs: paso.duracionMs,
+                estado: paso.estado,
+                origen: "razonamiento-profundo-stream",
+                actorId: actorActual.id,
+              },
+              { destinatarioActorId: actorActual.id, incluirAdmin: true },
+            );
+          },
         },
+      );
+
+      registrarFdrSilencioso("accion-evaluada", {
+        resumen: `stream inteligencia ${resultado.razonamientoId} (${resultado.origenInteligencia} · intentos=${resultado.intentosAutorreparacion.length})`,
+        ok: resultado.ok,
+        origenInteligencia: resultado.origenInteligencia,
+        sha256: resultado.reciboSha256,
+      });
+
+      escribirEvento("fin", {
+        ok: resultado.ok,
+        version: versionApi,
+        razonamientoId: resultado.razonamientoId,
+        duracionTotalMs: resultado.duracionTotalMs,
+      });
+    } catch (err) {
+      escribirEvento("error", {
+        ok: false,
+        error: err instanceof Error ? err.message : "error en streaming de inteligencia",
+      });
+    } finally {
+      req?.off("aborted", onClose);
+      res.off("close", onResClose);
+      if (!res.writableEnded && !res.destroyed) {
+        try {
+          res.end();
+        } catch {
+          // ignorar cierre tardío
+        }
+      }
+    }
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/razonar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(
+        res,
+        403,
+        { ok: false, error: "razonamiento profundo bloqueado en Ley Directa" },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    const authHeaderRazonar = typeof req?.headers?.authorization === "string" ? req.headers.authorization.trim() : "";
+    const tokenPeticionRazonar = /^Bearer\s+(\S+)$/i.exec(authHeaderRazonar)?.[1] ?? "";
+    const solicitud = parsearSolicitudRazonamiento(body);
+    const resultado = await ejecutarRazonamientoProfundo(solicitud, {
+      menteViva,
+      puenteCasas,
+      enLeyDirecta: estaDirectLawActiva(),
+      tokenOculto: tokenPeticionRazonar.length >= 8 ? tokenPeticionRazonar : tokenBearer,
+      ahora,
+      onPaso: (paso) => {
+        emitirEventoSse(
+          "chat-paso",
+          {
+            paso: paso.titulo,
+            herramienta: paso.fase,
+            duracionMs: paso.duracionMs,
+            estado: paso.estado,
+            origen: "razonamiento-profundo",
+            actorId: actorActual.id,
+          },
+          { destinatarioActorId: actorActual.id, incluirAdmin: true },
+        );
       },
-    );
+    });
 
     registrarFdrSilencioso("accion-evaluada", {
       resumen: `razonamiento profundo ${resultado.razonamientoId} (${resultado.origenInteligencia} · ${resultado.citasWeb.length} citas · sandbox=${resultado.evidenciaEjecutable?.ok ? "ok" : "n/a"})`,

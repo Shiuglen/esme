@@ -100,19 +100,19 @@ describe("Ronda 20 — Superación Global de Esme (Inicio → Varias IAs + Juez 
     fireEvent.change(textarea, { target: { value: "a" } });
     expect(screen.queryByTestId("portada-sugerencias")).not.toBeInTheDocument();
 
-    // Rail sereno: bloque principal visible + Control e Ingeniería, Sesiones y Proyectos en <details> plegados
+    // Rail sereno universal (R26): 4 puertas limpias visibles + Más herramientas, Sesiones y Proyectos en <details> plegados
     const grupoPrincipal = screen.getByTestId("rail-grupo-principal");
     const grupoIngenieria = screen.getByTestId("rail-grupo-ingenieria");
     expect(grupoPrincipal).toBeInTheDocument();
-    expect(grupoIngenieria).toHaveTextContent("Control e Ingeniería");
+    expect(grupoIngenieria).toHaveTextContent("Más herramientas");
     expect(grupoIngenieria).not.toHaveAttribute("open");
     expect(screen.getByTestId("rail-grupo-sesiones")).not.toHaveAttribute("open");
     expect(screen.getByTestId("rail-grupo-proyectos")).not.toHaveAttribute("open");
 
-    for (const id of ["nueva", "plantilla", "mesa", "tienda", "documentos", "nav", "mente"]) {
+    for (const id of ["nueva", "laboratorio", "mente", "mesa"]) {
       expect(grupoPrincipal).toContainElement(screen.getByTestId(`rail-${id}`));
     }
-    for (const id of ["forja", "auto", "avionica", "mhs", "enjambre"]) {
+    for (const id of ["plantilla", "documentos", "nav", "tienda", "forja", "auto", "avionica", "mhs", "enjambre"]) {
       expect(grupoIngenieria).toContainElement(screen.getByTestId(`rail-${id}`));
     }
   });
