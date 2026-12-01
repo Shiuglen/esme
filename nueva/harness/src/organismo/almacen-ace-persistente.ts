@@ -26,7 +26,7 @@ import type {
   ReglaPlaybookAceV3,
 } from "./playbook-ace-vivo.js";
 
-export const VERSION_ALMACEN_ACE_V3 = "3.27.0" as const;
+export const VERSION_ALMACEN_ACE_V3 = "3.28.0" as const;
 export const FORMATO_SNAPSHOT_ACE_V1 = "esme-ace-cognitivo-v1" as const;
 export const MAX_EPISODIOS_ACE = 500;
 export const MAX_REGLAS_ALMACEN_ACE = 48;

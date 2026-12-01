@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js";
 
-export const VERSION_COMPILADOR_ARTEFACTO_V3 = "3.27.0" as const;
+export const VERSION_COMPILADOR_ARTEFACTO_V3 = "3.28.0" as const;
 
 export const CSP_ESTRICTA_ARTEFACTO_V3 =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';" as const;
@@ -18,7 +18,8 @@ export const CSP_ESTRICTA_ARTEFACTO_V3 =
 export type TipoArtefactoInteractivoV3 =
   | "simulador-financiero"
   | "matriz-investigacion"
-  | "tablero-comparativo";
+  | "tablero-comparativo"
+  | "explorador-evolucion-mcts";
 
 export interface PerspectivaArtefactoStormV3 {
   readonly id: string;
@@ -56,6 +57,38 @@ export interface BarraTableroComparativoV3 {
   readonly categoria?: string;
 }
 
+export interface NodoEvolucionMctsArtefactoV3 {
+  readonly id: string;
+  readonly etiqueta?: string;
+  readonly padreId?: string | null;
+  readonly generacion: number;
+  readonly estrategia?: string;
+  readonly lenguaje?: string;
+  readonly pruebasPasadas: number;
+  readonly pruebasCorridas: number;
+  readonly fitness: number;
+  readonly ucb1?: number;
+  readonly robustez?: number;
+  readonly latenciaUs?: number;
+  readonly latenciaMs?: number;
+  readonly costeUsd?: number;
+  readonly visitas?: number;
+  readonly enFronteraPareto?: boolean;
+  readonly dominado?: boolean;
+  readonly seleccionarParaMutar?: boolean;
+  readonly ganador?: boolean;
+  readonly resumenMutacion?: string;
+}
+
+export interface ResumenGeneracionMctsArtefactoV3 {
+  readonly generacion: number;
+  readonly mejorFitness: number;
+  readonly fitnessPromedio?: number;
+  readonly candidatos?: number;
+  readonly pruebasPasadasMax?: number;
+  readonly latenciaUsPromedio?: number;
+}
+
 export interface EntradaSimuladorFinancieroV3 {
   readonly tipo: "simulador-financiero";
   readonly titulo?: string;
@@ -88,10 +121,24 @@ export interface EntradaTableroComparativoV3 {
   readonly tokenOculto?: string;
 }
 
+export interface EntradaExploradorEvolucionMctsV3 {
+  readonly tipo: "explorador-evolucion-mcts";
+  readonly titulo?: string;
+  readonly descripcion?: string;
+  readonly objetivo?: string;
+  readonly motorActivo?: string;
+  readonly latenciaRustUs?: number;
+  readonly mejorId?: string;
+  readonly nodos: readonly NodoEvolucionMctsArtefactoV3[];
+  readonly generaciones?: readonly ResumenGeneracionMctsArtefactoV3[];
+  readonly tokenOculto?: string;
+}
+
 export type EntradaCompiladorArtefactoV3 =
   | EntradaSimuladorFinancieroV3
   | EntradaMatrizInvestigacionV3
-  | EntradaTableroComparativoV3;
+  | EntradaTableroComparativoV3
+  | EntradaExploradorEvolucionMctsV3;
 
 export interface ArtefactoInteractivoCompiladoV3 {
   readonly id: string;
@@ -110,10 +157,11 @@ const RE_ANSI =
   /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 const RE_RUTA_USUARIO_LOCAL = /(?:\/home|\/Users)\/[^/\s"'<>]+/g;
 
-function sanearTextoArtefacto(
+function sanearTextoBaseSinEsquema(
   valor: unknown,
   maxChars: number,
   tokenOculto?: string,
+  conservarHttps = false,
 ): string {
   let texto = String(valor ?? "")
     .replace(RE_ANSI, "")
@@ -128,7 +176,19 @@ function sanearTextoArtefacto(
     texto = texto.split(tokenOculto).join("[SECRETO_REDACTADO]");
   }
 
+  if (!conservarHttps) {
+    texto = texto.replace(/https?:\/\//gi, "");
+  }
+
   return texto.slice(0, maxChars);
+}
+
+function sanearTextoArtefacto(
+  valor: unknown,
+  maxChars: number,
+  tokenOculto?: string,
+): string {
+  return sanearTextoBaseSinEsquema(valor, maxChars, tokenOculto, false);
 }
 
 /** Escape HTML estricto anti-XSS (cubre etiquetas, atributos y comillas invertidas). */
@@ -169,12 +229,12 @@ function numeroFinitoAcotado(
 }
 
 function sanearUrlSoloVisual(urlCruda: unknown, tokenOculto?: string): string {
-  const limpia = sanearTextoArtefacto(urlCruda, 360, tokenOculto);
+  const limpia = sanearTextoBaseSinEsquema(urlCruda, 360, tokenOculto, true);
   if (!limpia) return "";
   try {
     const parsed = new URL(limpia);
     if (parsed.protocol !== "https:") return "";
-    return parsed.toString();
+    return `${parsed.host}${parsed.pathname}${parsed.search}`.slice(0, 320);
   } catch {
     return "";
   }
@@ -562,12 +622,12 @@ function compilarSimuladorFinanciero(
   const scriptInterno = `(function() {
   "use strict";
   const DATOS = ${serializarJsonSeguroScript(payload)};
-  const NS_SVG = "http://www.w3.org/2000/svg";
   const elIng = document.getElementById("slider-ingresos");
   const elCos = document.getElementById("slider-costos");
   const elImp = document.getElementById("slider-impuesto");
   const btnReset = document.getElementById("btn-reset-sim");
   const svg = document.getElementById("svg-finanzas");
+  const NS_SVG = svg.namespaceURI;
 
   function fmtMoneda(n) {
     const signo = n < 0 ? "-" : "";
@@ -1117,11 +1177,11 @@ function compilarTableroComparativo(
   const scriptInterno = `(function() {
   "use strict";
   const DATOS = ${serializarJsonSeguroScript(payload)};
-  const NS_SVG = "http://www.w3.org/2000/svg";
   const grupoOrden = document.getElementById("grupo-orden");
   const sliderUmbral = document.getElementById("slider-umbral");
   const valUmbral = document.getElementById("val-umbral");
   const svg = document.getElementById("svg-tablero");
+  const NS_SVG = svg.namespaceURI;
 
   let ordenActual = "mayor";
 
@@ -1226,6 +1286,537 @@ function compilarTableroComparativo(
   };
 }
 
+function compilarExploradorEvolucionMcts(
+  entrada: EntradaExploradorEvolucionMctsV3,
+): {
+  readonly titulo: string;
+  readonly descripcion: string;
+  readonly html: string;
+  readonly veredictoDominio: string;
+} {
+  const tok = entrada.tokenOculto;
+  const objetivo =
+    sanearTextoArtefacto(entrada.objetivo, 220, tok) ||
+    "Evolución multiobjetivo guiada por MCTS UCB1 y frontera Pareto";
+  const titulo =
+    sanearTextoArtefacto(entrada.titulo, 160, tok) ||
+    "Explorador de Evolución MCTS · AlphaEvolve";
+  const descripcion =
+    sanearTextoArtefacto(entrada.descripcion, 280, tok) ||
+    "Curva SVG de fitness Gen 0 → Gen N, filtro por generación y estado Pareto/UCB1, umbral de puntuación y comparador de microsegundos y pruebas.";
+  const motorActivo =
+    sanearTextoArtefacto(entrada.motorActivo, 40, tok) || "rust-nativo";
+  const latenciaRustUs = numeroFinitoAcotado(entrada.latenciaRustUs, 0, 0, 1e9);
+  const mejorIdEntrada = sanearTextoArtefacto(entrada.mejorId, 64, tok);
+
+  const nodosLimpios = (Array.isArray(entrada.nodos) ? entrada.nodos : [])
+    .filter(
+      (n): n is NodoEvolucionMctsArtefactoV3 =>
+        Boolean(n) && typeof n === "object" && !Array.isArray(n),
+    )
+    .slice(0, 64)
+    .map((n, idx) => {
+      const id = sanearTextoArtefacto(n.id, 64, tok) || `nodo-${idx + 1}`;
+      const generacion = Math.floor(numeroFinitoAcotado(n.generacion, 0, 0, 64));
+      const pruebasCorridas = Math.floor(
+        numeroFinitoAcotado(n.pruebasCorridas, 0, 0, 10_000),
+      );
+      const pruebasPasadas = Math.floor(
+        numeroFinitoAcotado(n.pruebasPasadas, 0, 0, Math.max(pruebasCorridas, 10_000)),
+      );
+      const fitness = numeroFinitoAcotado(n.fitness, 0, 0, 1_000);
+      const ucb1 = numeroFinitoAcotado(n.ucb1, fitness, -1_000, 10_000);
+      const robustez = numeroFinitoAcotado(n.robustez, 0, 0, 100);
+      const latenciaUs =
+        typeof n.latenciaUs === "number" && Number.isFinite(n.latenciaUs)
+          ? numeroFinitoAcotado(n.latenciaUs, 0, 0, 1e9)
+          : Math.round(numeroFinitoAcotado(n.latenciaMs, 0, 0, 1e6) * 1_000);
+      const costeUsd = numeroFinitoAcotado(n.costeUsd, 0, 0, 1_000);
+      const visitas = Math.floor(numeroFinitoAcotado(n.visitas, 1, 0, 100_000));
+      const dominado = Boolean(n.dominado);
+      const enFronteraPareto =
+        typeof n.enFronteraPareto === "boolean" ? n.enFronteraPareto : !dominado;
+      const seleccionarParaMutar = Boolean(n.seleccionarParaMutar);
+      const ganador = Boolean(n.ganador) || (Boolean(mejorIdEntrada) && id === mejorIdEntrada);
+
+      return {
+        id,
+        etiqueta: sanearTextoArtefacto(n.etiqueta, 96, tok) || id,
+        padreId: n.padreId ? sanearTextoArtefacto(n.padreId, 64, tok) : "",
+        generacion,
+        estrategia: sanearTextoArtefacto(n.estrategia, 96, tok) || "base",
+        lenguaje: sanearTextoArtefacto(n.lenguaje, 24, tok) || "python",
+        pruebasPasadas,
+        pruebasCorridas,
+        fitness,
+        ucb1,
+        robustez,
+        latenciaUs,
+        costeUsd,
+        visitas,
+        enFronteraPareto,
+        dominado,
+        seleccionarParaMutar,
+        ganador,
+        resumenMutacion: sanearTextoArtefacto(n.resumenMutacion, 220, tok),
+      };
+    });
+
+  // Derivar progresión por generación si el llamador no envió `generaciones`
+  const mapaGen = new Map<
+    number,
+    { mejor: number; suma: number; conteo: number; pruebasMax: number; latSuma: number }
+  >();
+  for (const n of nodosLimpios) {
+    const prev = mapaGen.get(n.generacion);
+    if (!prev) {
+      mapaGen.set(n.generacion, {
+        mejor: n.fitness,
+        suma: n.fitness,
+        conteo: 1,
+        pruebasMax: n.pruebasPasadas,
+        latSuma: n.latenciaUs,
+      });
+    } else {
+      prev.mejor = Math.max(prev.mejor, n.fitness);
+      prev.suma += n.fitness;
+      prev.conteo += 1;
+      prev.pruebasMax = Math.max(prev.pruebasMax, n.pruebasPasadas);
+      prev.latSuma += n.latenciaUs;
+    }
+  }
+
+  const generacionesEntrada = (
+    Array.isArray(entrada.generaciones) ? entrada.generaciones : []
+  )
+    .filter(
+      (g): g is ResumenGeneracionMctsArtefactoV3 =>
+        Boolean(g) && typeof g === "object" && !Array.isArray(g),
+    )
+    .slice(0, 32)
+    .map((g) => ({
+      generacion: Math.floor(numeroFinitoAcotado(g.generacion, 0, 0, 64)),
+      mejorFitness: numeroFinitoAcotado(g.mejorFitness, 0, 0, 1_000),
+      fitnessPromedio: numeroFinitoAcotado(
+        g.fitnessPromedio,
+        numeroFinitoAcotado(g.mejorFitness, 0, 0, 1_000),
+        0,
+        1_000,
+      ),
+      candidatos: Math.floor(numeroFinitoAcotado(g.candidatos, 1, 0, 512)),
+      pruebasPasadasMax: Math.floor(
+        numeroFinitoAcotado(g.pruebasPasadasMax, 0, 0, 10_000),
+      ),
+      latenciaUsPromedio: numeroFinitoAcotado(g.latenciaUsPromedio, 0, 0, 1e9),
+    }));
+
+  const generacionesLimpias =
+    generacionesEntrada.length > 0
+      ? generacionesEntrada.sort((a, b) => a.generacion - b.generacion)
+      : [...mapaGen.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([gen, acc]) => ({
+            generacion: gen,
+            mejorFitness: Number(acc.mejor.toFixed(3)),
+            fitnessPromedio: Number((acc.suma / Math.max(1, acc.conteo)).toFixed(3)),
+            candidatos: acc.conteo,
+            pruebasPasadasMax: acc.pruebasMax,
+            latenciaUsPromedio: Math.round(acc.latSuma / Math.max(1, acc.conteo)),
+          }));
+
+  const maxFit = Math.max(
+    1,
+    ...nodosLimpios.map((n) => n.fitness),
+    ...generacionesLimpias.map((g) => g.mejorFitness),
+  );
+  const escalaNormalizada = maxFit <= 1.05;
+  const sliderMax = escalaNormalizada ? 1 : Math.ceil(Math.max(100, maxFit));
+  const sliderStep = escalaNormalizada ? "0.05" : "1";
+
+  const ganadorDetectado =
+    nodosLimpios.find((n) => n.ganador) ??
+    [...nodosLimpios].sort((a, b) => b.fitness - a.fitness)[0] ??
+    null;
+
+  const paretoCount = nodosLimpios.filter((n) => n.enFronteraPareto && !n.dominado).length;
+
+  const payload = {
+    titulo,
+    objetivo,
+    motorActivo,
+    latenciaRustUs,
+    escalaNormalizada,
+    sliderMax,
+    mejorId: ganadorDetectado?.id ?? mejorIdEntrada,
+    nodos: nodosLimpios,
+    generaciones: generacionesLimpias,
+  };
+
+  const tituloEsc = escaparHtmlArtefacto(titulo);
+  const descEsc = escaparHtmlArtefacto(descripcion);
+  const objEsc = escaparHtmlArtefacto(objetivo);
+  const motorEsc = escaparHtmlArtefacto(motorActivo);
+  const sliderMaxEsc = escaparHtmlArtefacto(String(sliderMax));
+
+  const cuerpoHtml = `
+<main class="shell" data-artefacto-tipo="explorador-evolucion-mcts">
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Esme Lienzo Vivo · Evolución AlphaEvolve MCTS</p>
+      <h1>${tituloEsc}</h1>
+      <p class="sub">${descEsc}</p>
+    </div>
+    <div class="btn-row">
+      <span class="badge badge-ok">${motorEsc}${latenciaRustUs > 0 ? ` · ${escaparHtmlArtefacto(String(Math.round(latenciaRustUs)))} µs` : ""}</span>
+      <span class="badge badge-accent">CSP per-nonce · 0 red</span>
+    </div>
+  </header>
+
+  <section class="grid-kpi" aria-live="polite">
+    <article class="kpi">
+      <div class="kpi-label">Mejor fitness</div>
+      <div class="kpi-val ok" id="mcts-mejor-fitness">--</div>
+      <div class="kpi-note" id="mcts-delta-gen">${objEsc}</div>
+    </article>
+    <article class="kpi">
+      <div class="kpi-label">Frontera Pareto</div>
+      <div class="kpi-val accent" id="mcts-pareto-count">${paretoCount}</div>
+      <div class="kpi-note" id="mcts-visibles-count">De ${nodosLimpios.length} candidatos</div>
+    </article>
+    <article class="kpi">
+      <div class="kpi-label">Pruebas verificadas</div>
+      <div class="kpi-val" id="mcts-pruebas-ganador">--</div>
+      <div class="kpi-note" id="mcts-ganador-id">Ganador: --</div>
+    </article>
+    <article class="kpi">
+      <div class="kpi-label">Latencia media visible</div>
+      <div class="kpi-val" id="mcts-latencia-media">--</div>
+      <div class="kpi-note" id="mcts-ucb1-max">UCB1 máx: --</div>
+    </article>
+  </section>
+
+  <section class="card" aria-label="Curva de fitness por generación">
+    <h2 class="section-title">
+      <span>Curva de fitness Gen 0 → Gen N (SVG)</span>
+      <span class="badge">Naranja: Mejor · Esmeralda: Promedio</span>
+    </h2>
+    <div class="svg-wrap">
+      <svg id="svg-curva-mcts" viewBox="0 0 640 210" width="100%" height="210" role="img" aria-label="Curva de evolución MCTS por generación"></svg>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Controles de exploración MCTS">
+    <div class="section-title">
+      <span>Filtros por generación, Pareto / UCB1 y ordenación</span>
+      <div class="btn-row" id="orden-mcts" role="group" aria-label="Ordenar candidatos">
+        <button type="button" class="ctrl-btn active" data-orden="fitness">Fitness</button>
+        <button type="button" class="ctrl-btn" data-orden="ucb1">UCB1</button>
+        <button type="button" class="ctrl-btn" data-orden="latencia">Menor µs</button>
+        <button type="button" class="ctrl-btn" data-orden="pruebas">Pruebas</button>
+      </div>
+    </div>
+
+    <div class="btn-row" id="filtros-generacion" role="group" aria-label="Filtro por generación" style="margin-bottom:10px"></div>
+
+    <div class="btn-row" id="filtros-estado-mcts" role="group" aria-label="Filtro por estado Pareto y UCB1" style="margin-bottom:12px">
+      <button type="button" class="ctrl-btn active" data-estado="todos">Todos</button>
+      <button type="button" class="ctrl-btn" data-estado="pareto">Frontera Pareto</button>
+      <button type="button" class="ctrl-btn" data-estado="mutar">Mutables (UCB1)</button>
+      <button type="button" class="ctrl-btn" data-estado="dominados">Dominados</button>
+      <button type="button" class="ctrl-btn" data-estado="ganador">Ganador</button>
+    </div>
+
+    <div class="control-row" style="margin-bottom:0">
+      <label for="slider-umbral-fitness">Umbral mínimo de puntuación (fitness)</label>
+      <span class="val-pill" id="val-umbral-fitness">0</span>
+      <input type="range" id="slider-umbral-fitness" min="0" max="${sliderMaxEsc}" step="${sliderStep}" value="0">
+    </div>
+  </section>
+
+  <section class="card" aria-label="Comparador de microsegundos y pruebas">
+    <h2 class="section-title"><span>Comparador de microsegundos (µs) y pruebas verificadas</span></h2>
+    <div class="svg-wrap">
+      <svg id="svg-comparador-mcts" width="100%" role="img" aria-label="Comparador de latencia y pruebas por candidato"></svg>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Candidatos MCTS filtrados">
+    <h2 class="section-title"><span>Árbol de candidatos MCTS</span></h2>
+    <div id="lista-nodos-mcts" class="split-2"></div>
+  </section>
+
+  <footer class="foot-note">
+    <span>Explorador MCTS autocontenido · Cero peticiones de red externa</span>
+    <span>Compilador v${VERSION_COMPILADOR_ARTEFACTO_V3}</span>
+  </footer>
+</main>`;
+
+  const scriptInterno = `(function() {
+  "use strict";
+  const DATOS = ${serializarJsonSeguroScript(payload)};
+  const svgCurva = document.getElementById("svg-curva-mcts");
+  const svgComp = document.getElementById("svg-comparador-mcts");
+  const NS_SVG = svgCurva.namespaceURI;
+  const filtrosGenEl = document.getElementById("filtros-generacion");
+  const filtrosEstEl = document.getElementById("filtros-estado-mcts");
+  const ordenEl = document.getElementById("orden-mcts");
+  const sliderUmbral = document.getElementById("slider-umbral-fitness");
+  const valUmbral = document.getElementById("val-umbral-fitness");
+  const listaEl = document.getElementById("lista-nodos-mcts");
+
+  let genActiva = "todas";
+  let estadoActivo = "todos";
+  let ordenActivo = "fitness";
+
+  function el(tag, clase, texto) {
+    const n = document.createElement(tag);
+    if (clase) n.className = clase;
+    if (texto !== undefined) n.textContent = String(texto);
+    return n;
+  }
+
+  function crearSvg(tag, attrs, texto) {
+    const nodo = document.createElementNS(NS_SVG, tag);
+    for (const k of Object.keys(attrs)) {
+      nodo.setAttribute(k, String(attrs[k]));
+    }
+    if (texto !== undefined) nodo.textContent = String(texto);
+    return nodo;
+  }
+
+  function fmtFit(n) {
+    return DATOS.escalaNormalizada ? Number(n).toFixed(3) : Number(n).toFixed(1);
+  }
+
+  function fmtUs(us) {
+    const v = Number(us) || 0;
+    return v >= 1000 ? (v / 1000).toFixed(2) + " ms (" + Math.round(v) + " µs)" : Math.round(v) + " µs";
+  }
+
+  function renderFiltrosGen() {
+    while (filtrosGenEl.firstChild) filtrosGenEl.removeChild(filtrosGenEl.firstChild);
+    const gens = [];
+    DATOS.nodos.forEach(function(n) {
+      if (gens.indexOf(n.generacion) === -1) gens.push(n.generacion);
+    });
+    gens.sort(function(a, b) { return a - b; });
+    const opciones = [{ valor: "todas", texto: "Todas las generaciones" }].concat(
+      gens.map(function(g) { return { valor: String(g), texto: "Gen " + g }; })
+    );
+    opciones.forEach(function(op) {
+      const btn = el("button", "ctrl-btn" + (genActiva === op.valor ? " active" : ""), op.texto);
+      btn.type = "button";
+      btn.setAttribute("data-gen", op.valor);
+      btn.addEventListener("click", function() {
+        genActiva = op.valor;
+        renderFiltrosGen();
+        renderTodo();
+      });
+      filtrosGenEl.appendChild(btn);
+    });
+  }
+
+  function renderCurva(umbral) {
+    while (svgCurva.firstChild) svgCurva.removeChild(svgCurva.firstChild);
+    const gens = DATOS.generaciones;
+    if (!gens || gens.length === 0) {
+      svgCurva.appendChild(crearSvg("text", { x: 18, y: 105, fill: "#F6F1EA", "font-size": 13 }, "Sin generaciones registradas."));
+      return;
+    }
+
+    const padL = 52;
+    const padR = 26;
+    const padT = 22;
+    const padB = 34;
+    const w = 640 - padL - padR;
+    const h = 210 - padT - padB;
+    const maxY = Math.max(DATOS.escalaNormalizada ? 1 : 100, ...gens.map(function(g) { return g.mejorFitness; }));
+
+    for (let step = 0; step <= 4; step++) {
+      const frac = step / 4;
+      const y = padT + h - frac * h;
+      const val = maxY * frac;
+      svgCurva.appendChild(crearSvg("line", { x1: padL, y1: y, x2: padL + w, y2: y, stroke: "rgba(246,241,234,0.12)", "stroke-width": 1 }));
+      svgCurva.appendChild(crearSvg("text", { x: 6, y: y + 4, fill: "rgba(246,241,234,0.58)", "font-size": 11, "font-family": "ui-monospace, monospace" }, fmtFit(val)));
+    }
+
+    if (umbral > 0) {
+      const yUmb = padT + h - Math.min(1, umbral / maxY) * h;
+      svgCurva.appendChild(crearSvg("line", { x1: padL, y1: yUmb, x2: padL + w, y2: yUmb, stroke: "#FBBF24", "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
+    }
+
+    const ptsMejor = [];
+    const ptsProm = [];
+    gens.forEach(function(g, idx) {
+      const x = gens.length === 1 ? padL + w / 2 : padL + (idx / (gens.length - 1)) * w;
+      const yM = padT + h - Math.min(1, g.mejorFitness / maxY) * h;
+      const yP = padT + h - Math.min(1, g.fitnessPromedio / maxY) * h;
+      ptsMejor.push(x.toFixed(1) + "," + yM.toFixed(1));
+      ptsProm.push(x.toFixed(1) + "," + yP.toFixed(1));
+    });
+
+    if (gens.length > 1) {
+      svgCurva.appendChild(crearSvg("polyline", { fill: "none", stroke: "#34D399", "stroke-width": 2, points: ptsProm.join(" ") }));
+      svgCurva.appendChild(crearSvg("polyline", { fill: "none", stroke: "#F07336", "stroke-width": 3, points: ptsMejor.join(" ") }));
+    }
+
+    gens.forEach(function(g, idx) {
+      const x = gens.length === 1 ? padL + w / 2 : padL + (idx / (gens.length - 1)) * w;
+      const yM = padT + h - Math.min(1, g.mejorFitness / maxY) * h;
+      const yP = padT + h - Math.min(1, g.fitnessPromedio / maxY) * h;
+      svgCurva.appendChild(crearSvg("circle", { cx: x, cy: yP, r: 4, fill: "#34D399" }));
+      svgCurva.appendChild(crearSvg("circle", { cx: x, cy: yM, r: 5.5, fill: "#F07336", stroke: "#120F0D", "stroke-width": 1.5 }));
+      svgCurva.appendChild(crearSvg("text", { x: x, y: yM - 9, "text-anchor": "middle", fill: "#F6F1EA", "font-size": 11.5, "font-weight": 700, "font-family": "ui-monospace, monospace" }, fmtFit(g.mejorFitness)));
+      svgCurva.appendChild(crearSvg("text", { x: x, y: padT + h + 20, "text-anchor": "middle", fill: "rgba(246,241,234,0.72)", "font-size": 11.5 }, "Gen " + g.generacion));
+    });
+  }
+
+  function renderTodo() {
+    const umbral = Number(sliderUmbral.value) || 0;
+    valUmbral.textContent = fmtFit(umbral);
+    renderCurva(umbral);
+
+    const filtrados = DATOS.nodos.filter(function(n) {
+      if (genActiva !== "todas" && String(n.generacion) !== genActiva) return false;
+      if (n.fitness < umbral) return false;
+      if (estadoActivo === "pareto") return n.enFronteraPareto && !n.dominado;
+      if (estadoActivo === "mutar") return n.seleccionarParaMutar;
+      if (estadoActivo === "dominados") return n.dominado;
+      if (estadoActivo === "ganador") return n.ganador || n.id === DATOS.mejorId;
+      return true;
+    }).slice();
+
+    filtrados.sort(function(a, b) {
+      if (ordenActivo === "ucb1") return b.ucb1 - a.ucb1;
+      if (ordenActivo === "latencia") return a.latenciaUs - b.latenciaUs;
+      if (ordenActivo === "pruebas") {
+        const ra = a.pruebasCorridas > 0 ? a.pruebasPasadas / a.pruebasCorridas : 0;
+        const rb = b.pruebasCorridas > 0 ? b.pruebasPasadas / b.pruebasCorridas : 0;
+        return rb - ra || b.pruebasPasadas - a.pruebasPasadas;
+      }
+      return b.fitness - a.fitness;
+    });
+
+    const mejorGlobal = DATOS.nodos.reduce(function(acc, n) {
+      return !acc || n.fitness > acc.fitness ? n : acc;
+    }, null);
+    const gens = DATOS.generaciones;
+    const deltaTexto = gens.length >= 2
+      ? "Gen " + gens[0].generacion + " (" + fmtFit(gens[0].mejorFitness) + ") → Gen " + gens[gens.length - 1].generacion + " (" + fmtFit(gens[gens.length - 1].mejorFitness) + ")"
+      : DATOS.objetivo;
+
+    document.getElementById("mcts-mejor-fitness").textContent = mejorGlobal ? fmtFit(mejorGlobal.fitness) : "--";
+    document.getElementById("mcts-delta-gen").textContent = deltaTexto;
+    document.getElementById("mcts-pareto-count").textContent = String(
+      filtrados.filter(function(n) { return n.enFronteraPareto && !n.dominado; }).length
+    );
+    document.getElementById("mcts-visibles-count").textContent = filtrados.length + " visibles de " + DATOS.nodos.length;
+
+    const nodoGan = mejorGlobal;
+    document.getElementById("mcts-pruebas-ganador").textContent = nodoGan
+      ? nodoGan.pruebasPasadas + "/" + nodoGan.pruebasCorridas
+      : "--";
+    document.getElementById("mcts-ganador-id").textContent = nodoGan ? "Ganador: " + nodoGan.etiqueta : "Sin ganador";
+
+    if (filtrados.length > 0) {
+      const latProm = filtrados.reduce(function(acc, n) { return acc + n.latenciaUs; }, 0) / filtrados.length;
+      const ucbMax = Math.max(...filtrados.map(function(n) { return n.ucb1; }));
+      document.getElementById("mcts-latencia-media").textContent = Math.round(latProm) + " µs";
+      document.getElementById("mcts-ucb1-max").textContent = "UCB1 máx: " + ucbMax.toFixed(3);
+    } else {
+      document.getElementById("mcts-latencia-media").textContent = "--";
+      document.getElementById("mcts-ucb1-max").textContent = "Sin candidatos sobre el umbral";
+    }
+
+    // Comparador SVG de microsegundos y pruebas
+    while (svgComp.firstChild) svgComp.removeChild(svgComp.firstChild);
+    const altoComp = Math.max(76, filtrados.length * 42 + 20);
+    svgComp.setAttribute("viewBox", "0 0 640 " + altoComp);
+    svgComp.setAttribute("height", String(altoComp));
+
+    if (filtrados.length === 0) {
+      svgComp.appendChild(crearSvg("text", { x: 14, y: 42, fill: "#F6F1EA", "font-size": 13 }, "Ningún candidato coincide con los filtros actuales."));
+    } else {
+      const maxUs = Math.max(1, ...filtrados.map(function(n) { return n.latenciaUs; }));
+      filtrados.forEach(function(n, idx) {
+        const y = 12 + idx * 42;
+        const anchoUs = Math.max(6, Math.round((n.latenciaUs / maxUs) * 240));
+        const etiq = ("G" + n.generacion + " · " + n.etiqueta).slice(0, 22);
+        const color = n.ganador ? "#34D399" : n.enFronteraPareto && !n.dominado ? "#F07336" : "#94A3B8";
+        svgComp.appendChild(crearSvg("text", { x: 8, y: y + 18, fill: "#F6F1EA", "font-size": 12, "font-weight": 600 }, etiq));
+        svgComp.appendChild(crearSvg("rect", { x: 176, y: y + 4, width: 240, height: 20, rx: 5, fill: "#241D18" }));
+        svgComp.appendChild(crearSvg("rect", { x: 176, y: y + 4, width: anchoUs, height: 20, rx: 5, fill: color }));
+        svgComp.appendChild(crearSvg("text", { x: 428, y: y + 18, fill: "#F6F1EA", "font-size": 11.5, "font-family": "ui-monospace, monospace" }, Math.round(n.latenciaUs) + " µs · " + n.pruebasPasadas + "/" + n.pruebasCorridas + " tests"));
+      });
+    }
+
+    // Tarjetas de candidatos
+    while (listaEl.firstChild) listaEl.removeChild(listaEl.firstChild);
+    if (filtrados.length === 0) {
+      listaEl.appendChild(el("p", "sub", "Reduce el umbral o cambia el filtro para inspeccionar más candidatos MCTS."));
+      return;
+    }
+
+    filtrados.forEach(function(n) {
+      const card = el("article", "sub-card");
+      const head = el("div", "section-title");
+      head.appendChild(el("span", "", n.etiqueta));
+      const badges = el("div", "btn-row");
+      badges.appendChild(el("span", "badge", "Gen " + n.generacion));
+      if (n.ganador) badges.appendChild(el("span", "badge badge-ok", "Ganador"));
+      else if (n.enFronteraPareto && !n.dominado) badges.appendChild(el("span", "badge badge-accent", "Pareto"));
+      else badges.appendChild(el("span", "badge badge-danger", "Dominado"));
+      if (n.seleccionarParaMutar) badges.appendChild(el("span", "badge badge-warn", "Mutar"));
+      head.appendChild(badges);
+      card.appendChild(head);
+
+      card.appendChild(el("p", "", "Fitness " + fmtFit(n.fitness) + " · UCB1 " + n.ucb1.toFixed(3) + " · Pruebas " + n.pruebasPasadas + "/" + n.pruebasCorridas));
+      card.appendChild(el("p", "", "Latencia: " + fmtUs(n.latenciaUs) + " · Robustez: " + n.robustez.toFixed(1) + " · Visitas: " + n.visitas + " · Lenguaje: " + n.lenguaje));
+      if (n.estrategia) card.appendChild(el("p", "mono-url", "Estrategia: " + n.estrategia + (n.padreId ? " (padre: " + n.padreId + ")" : "")));
+      if (n.resumenMutacion) card.appendChild(el("p", "sub", n.resumenMutacion));
+      listaEl.appendChild(card);
+    });
+  }
+
+  Array.prototype.forEach.call(filtrosEstEl.querySelectorAll("button[data-estado]"), function(btn) {
+    btn.addEventListener("click", function() {
+      estadoActivo = btn.getAttribute("data-estado") || "todos";
+      Array.prototype.forEach.call(filtrosEstEl.querySelectorAll("button[data-estado]"), function(b) {
+        b.classList.toggle("active", b === btn);
+      });
+      renderTodo();
+    });
+  });
+
+  Array.prototype.forEach.call(ordenEl.querySelectorAll("button[data-orden]"), function(btn) {
+    btn.addEventListener("click", function() {
+      ordenActivo = btn.getAttribute("data-orden") || "fitness";
+      Array.prototype.forEach.call(ordenEl.querySelectorAll("button[data-orden]"), function(b) {
+        b.classList.toggle("active", b === btn);
+      });
+      renderTodo();
+    });
+  });
+
+  sliderUmbral.addEventListener("input", renderTodo);
+  renderFiltrosGen();
+  renderTodo();
+})();`;
+
+  const html = envolverDocumentoHtmlSeguro({
+    tituloEscapado: tituloEsc,
+    cuerpoHtml,
+    scriptInterno,
+  });
+
+  return {
+    titulo,
+    descripcion,
+    html,
+    veredictoDominio: `Verificado · Explorador MCTS (${nodosLimpios.length} candidatos · ${paretoCount} Pareto · ${generacionesLimpias.length} gen) · CSP estricta`,
+  };
+}
+
 /**
  * Compila una mini-app HTML interactiva 100 % autocontenida, sin red externa,
  * con política CSP estricta (`connect-src 'none'`), estética Obsidiana/Atardecer cálido
@@ -1250,6 +1841,9 @@ export function compilarArtefactoInteractivoSeguro(
       break;
     case "tablero-comparativo":
       compilado = compilarTableroComparativo(entrada);
+      break;
+    case "explorador-evolucion-mcts":
+      compilado = compilarExploradorEvolucionMcts(entrada);
       break;
   }
 

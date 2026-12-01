@@ -48,7 +48,7 @@ describe("Ronda 27 (v3.27.0) — Memoria Cognitiva de 4 Niveles y Playbook ACE P
     // Sesión 1: crear almacén + playbook, curar regla y registrar resultados
     const almacen1 = crearAlmacenCognitivoAce({ rutaArchivo: rutaDb });
     expect(almacen1.motorPersistencia).toBe("sqlite-wal");
-    expect(VERSION_ALMACEN_ACE_V3).toBe("3.27.0");
+    expect(VERSION_ALMACEN_ACE_V3).toBe("3.28.0");
 
     // Verificar directamente que SQLite activó WAL en el archivo real
     const dbCheck = new DatabaseSync(rutaDb, { readOnly: true });
@@ -304,7 +304,7 @@ describe("Ronda 27 (v3.27.0) — Memoria Cognitiva de 4 Niveles y Playbook ACE P
     });
 
     const snapshot = origen.exportarSnapshotPortable();
-    expect(snapshot.version).toBe("3.27.0");
+    expect(snapshot.version).toBe("3.28.0");
     expect(snapshot.formato).toBe(FORMATO_SNAPSHOT_ACE_V1);
     expect(snapshot.sha256).toMatch(/^[a-f0-9]{64}$/);
     origen.cerrar();

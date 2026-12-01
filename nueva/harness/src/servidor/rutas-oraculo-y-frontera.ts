@@ -3,15 +3,18 @@
 // Extraído de `api-estudio-vivo.ts` para reducir tamaño del monolito y mantener rutas limpias con RBAC y Ley Directa.
 import type http from "node:http";
 import type { ActorEmpresa } from "../equipo/cuentas-empresa.js";
+import type { GrafoMenteViva, NodoMenteViva } from "../memoria/puente-mente-viva.js";
 import type { GestorPlantillasVivas } from "../plantillas/motor-plantillas-vivas.js";
 import {
   crearAlmacenCognitivoAce,
   type AlmacenCognitivoAceV3,
 } from "../organismo/almacen-ace-persistente.js";
+import type { AlmacenArtefactosVivosV3 } from "../organismo/almacen-artefactos-vivos.js";
 import { diagnosticarFronteraYAutocritica } from "../organismo/autodiagnostico-frontera.js";
 import { ejecutarAutoevolucionReal } from "../organismo/autoevolucion-benchmark.js";
 import {
   compilarArtefactoInteractivoSeguro,
+  type ArtefactoInteractivoCompiladoV3,
   type BarraTableroComparativoV3,
   type CitaArtefactoV3,
   type ContradiccionArtefactoV3,
@@ -33,10 +36,12 @@ import {
   type PruebaPoliglotaV3,
 } from "../organismo/ejecutor-poliglota-sandbox.js";
 import { ejecutarEscaleraVerificada } from "../organismo/escalera-modelos-verificada.js";
+import { construirGrafoCognitivoUnificado } from "../organismo/grafo-cognitivo-rust.js";
 import {
   ejecutarInvestigacionProfundaStorm,
   type FuenteTextoComparadoV3,
 } from "../organismo/investigacion-profunda-storm.js";
+import { ejecutarEvolucionMcts } from "../organismo/motor-evolucion-mcts.js";
 import {
   ejecutarRazonamientoProfundo,
   type SolicitudRazonamientoProfundoV3,
@@ -53,6 +58,7 @@ import {
   type GestorPlaybookAceV3,
 } from "../organismo/playbook-ace-vivo.js";
 import { descubrirMotoresRealesHost } from "../organismo/puente-motores-universales.js";
+import { SHA256_VECTOR_NIST_ABC, verificarNucleoRust } from "../organismo/puente-nucleo-rust.js";
 import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
 import {
   redactarSecretosPuenteCasas,
@@ -87,6 +93,7 @@ export interface DependenciasRutasOraculoYFrontera {
   readonly menteViva: PuertoMenteSuperacion;
   readonly almacenAce?: AlmacenCognitivoAceV3;
   readonly playbookAce?: GestorPlaybookAceV3;
+  readonly almacenArtefactosVivos?: AlmacenArtefactosVivosV3;
   readonly puenteCasas: PuenteCasasReales;
   readonly gestorPlantillas: GestorPlantillasVivas;
   readonly gestorTiendaViva: GestorTiendaVivaEmpresa;
@@ -126,6 +133,7 @@ export async function manejarRutasOraculoYFrontera(
     menteViva,
     almacenAce,
     playbookAce,
+    almacenArtefactosVivos,
     puenteCasas,
     gestorPlantillas,
     gestorTiendaViva,
@@ -481,6 +489,358 @@ export async function manejarRutasOraculoYFrontera(
     return "general";
   };
 
+  type ArtefactoInteractivoConVistaV3 = ArtefactoInteractivoCompiladoV3 & {
+    readonly vistaUrl?: string;
+  };
+
+  const adjuntarVistaUrlArtefacto = (
+    artefacto: ArtefactoInteractivoCompiladoV3 | null | undefined,
+  ): ArtefactoInteractivoConVistaV3 | null => {
+    if (!artefacto) return null;
+    if (!almacenArtefactosVivos) return artefacto;
+    const reg = almacenArtefactosVivos.registrarArtefacto(artefacto);
+    if (!reg.ok) return artefacto;
+    return {
+      ...artefacto,
+      vistaUrl: `/api/v3/inteligencia/artefactos/${reg.id}/vista?t=${reg.ticket}`,
+    };
+  };
+
+  if (pathname === "/api/v3/inteligencia/rust/estado") {
+    if (!exigirGet()) return true;
+    const estadoRust = await verificarNucleoRust();
+    responderJsonAmbosTokens(200, {
+      ok: true,
+      version: versionApi,
+      disponible: estadoRust.disponibleRust,
+      motorActivo: estadoRust.motorActivo,
+      latenciaRustUs: estadoRust.latenciaRustUs,
+      capacidades: estadoRust.capacidades,
+      sha256Prueba: estadoRust.sha256Prueba,
+      sha256Valido: estadoRust.sha256Prueba === SHA256_VECTOR_NIST_ABC,
+    });
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/grafo-cognitivo") {
+    if (!exigirGet()) return true;
+    let consultaRaw = "";
+    if (typeof req?.url === "string") {
+      try {
+        const parsed = new URL(req.url, "http://127.0.0.1");
+        consultaRaw = parsed.searchParams.get("q") ?? "";
+      } catch {
+        consultaRaw = "";
+      }
+    }
+    if (consultaRaw.length > 512) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "El parámetro `q` supera el máximo permitido (512 caracteres).",
+      });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const consultaLimpia = redactarTokensTexto(consultaRaw.trim(), tokenPeticion);
+
+    const adaptadorMenteViva = {
+      obtenerGrafo: async (): Promise<GrafoMenteViva> => {
+        const crudo = await Promise.resolve(menteViva.obtenerGrafo());
+        const ahoraIso = ahora().toISOString();
+        const nodosConvertidos: NodoMenteViva[] = crudo.nodos.map((n, idx) => ({
+          id: n.id,
+          texto: n.texto,
+          nivel:
+            n.nivel === "hold" || n.nivel === "constraint" || n.nivel === "context"
+              ? n.nivel
+              : "context",
+          validoDesde: ahoraIso,
+          ...(n.reemplazadoEn ? { reemplazadoEn: n.reemplazadoEn } : {}),
+          confianza:
+            typeof n.confianza === "number" && Number.isFinite(n.confianza) ? n.confianza : 0.85,
+          dominio: typeof n.dominio === "string" && n.dominio.trim() ? n.dominio : "general",
+          origen: "mente-viva",
+          sha256: `mv-${idx}-${n.id}`,
+        }));
+        const activos = nodosConvertidos.filter((n) => !n.reemplazadoEn).length;
+        return {
+          nodos: nodosConvertidos,
+          aristas: [],
+          estadisticas: {
+            totalNodos: nodosConvertidos.length,
+            activos,
+            reemplazados: nodosConvertidos.length - activos,
+            archivados: 0,
+            porNivel: {
+              hold: nodosConvertidos.filter((n) => n.nivel === "hold").length,
+              constraint: nodosConvertidos.filter((n) => n.nivel === "constraint").length,
+              context: nodosConvertidos.filter((n) => n.nivel === "context").length,
+            },
+            totalAristas: 0,
+            cargaSinapticaActiva: activos,
+          },
+          ultimoSuenio: null,
+        };
+      },
+    };
+
+    let tmpAlmacen: AlmacenCognitivoAceV3 | null = null;
+    try {
+      const almacenEfectivo = almacenAce ?? (tmpAlmacen = crearAlmacenCognitivoAce({ ahora }));
+      const grafo = await construirGrafoCognitivoUnificado({
+        almacenAce: almacenEfectivo,
+        menteViva: adaptadorMenteViva,
+        consulta: consultaLimpia || undefined,
+        ancho: 760,
+        alto: 360,
+        ahora,
+      });
+
+      const nodosUi = grafo.nodos.map((n) => ({
+        id: n.id,
+        tipo:
+          n.nivel === "procedimental"
+            ? ("regla-ace" as const)
+            : n.nivel === "episodica"
+              ? ("episodio" as const)
+              : n.nivel === "semantica"
+                ? n.activo
+                  ? ("hecho-semantico" as const)
+                  : ("hecho-sustituido" as const)
+                : ("memoria-viva" as const),
+        titulo: n.etiqueta,
+        detalle: n.resumen,
+        dominio: n.dominio,
+        x: n.x,
+        y: n.y,
+        peso: n.peso,
+        confianzaWilson: n.confianza,
+        ...(n.relevanciaBusqueda > 0 ? { puntajeRrf: n.relevanciaBusqueda } : {}),
+        activo: n.activo,
+      }));
+      const aristasUi = grafo.aristas.map((a) => ({
+        origen: a.origen,
+        destino: a.destino,
+        tipo: a.tipo,
+        peso: a.peso,
+      }));
+      const hechosActivos = grafo.nodos.filter((n) => n.nivel === "semantica" && n.activo).length;
+
+      responderJsonAmbosTokens(
+        200,
+        {
+          ok: true,
+          version: versionApi,
+          motorFisica: grafo.motorFisica,
+          latenciaRustUs: grafo.latenciaRustUs,
+          consulta: grafo.consulta ?? "",
+          nodos: nodosUi,
+          aristas: aristasUi,
+          estadisticas: {
+            totalNodos: grafo.estadisticas.totalNodos,
+            totalAristas: grafo.estadisticas.totalAristas,
+            reglasAce: grafo.estadisticas.porNivel.procedimental,
+            episodios: grafo.estadisticas.porNivel.episodica,
+            hechosActivos,
+            contradiccionesResueltas: grafo.estadisticas.contradiccionesVisibles,
+          },
+          selloSha256: grafo.selloSha256,
+        },
+        tokenPeticion,
+      );
+    } finally {
+      tmpAlmacen?.cerrar();
+    }
+    return true;
+  }
+
+  if (pathname === "/api/v3/inteligencia/evolucionar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderJsonAmbosTokens(403, { ok: false, error: "evolución MCTS bloqueada en Ley Directa" });
+      return true;
+    }
+
+    const preguntaRaw =
+      typeof body.pregunta === "string"
+        ? body.pregunta
+        : typeof body.objetivo === "string"
+          ? body.objetivo
+          : typeof body.mensaje === "string"
+            ? body.mensaje
+            : "";
+    const pregunta = preguntaRaw.trim();
+    if (pregunta.length < 1 || pregunta.length > 4_000) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "Debes enviar `pregunta` de entre 1 y 4.000 caracteres.",
+      });
+      return true;
+    }
+
+    if (body.codigoSemilla !== undefined && (typeof body.codigoSemilla !== "string" || body.codigoSemilla.length > 32_768)) {
+      responderJsonAmbosTokens(400, {
+        ok: false,
+        error: "`codigoSemilla` debe ser una cadena de máximo 32.768 caracteres.",
+      });
+      return true;
+    }
+
+    const tokenPeticion = obtenerTokenPeticion();
+    const tokenEfectivo = tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer;
+    const preguntaSegura = redactarTokensTexto(pregunta, tokenPeticion);
+    const codigoSemillaSegura =
+      typeof body.codigoSemilla === "string" && body.codigoSemilla.trim().length > 0
+        ? redactarTokensTexto(body.codigoSemilla, tokenPeticion)
+        : undefined;
+    const lenguajeRaw = body.lenguaje ?? body.lenguajePreferido;
+    const lenguajeSolicitado: LenguajePoliglotaV3 | undefined =
+      lenguajeRaw === "python" || lenguajeRaw === "javascript" || lenguajeRaw === "sql"
+        ? lenguajeRaw
+        : undefined;
+    const generaciones =
+      typeof body.generaciones === "number" && Number.isFinite(body.generaciones)
+        ? Math.max(2, Math.min(3, Math.floor(body.generaciones)))
+        : 2;
+    const permitirLlm = body.permitirLlm === true;
+    const dominioExplicit =
+      typeof body.dominio === "string" && body.dominio.trim().length > 0
+        ? redactarTokensTexto(body.dominio.trim().slice(0, 64), tokenPeticion)
+        : undefined;
+
+    const resEvo = await ejecutarEvolucionMcts(
+      {
+        objetivo: preguntaSegura,
+        lenguaje: lenguajeSolicitado,
+        codigoSemilla: codigoSemillaSegura,
+        generaciones,
+        permitirLlm,
+        compilarArtefacto: true,
+      },
+      {
+        playbookAce: playbookActivo,
+        tokenOculto: tokenEfectivo,
+        ahora,
+      },
+    );
+
+    const dominioEfectivo = dominioExplicit ?? inferirDominioEpisodio(preguntaSegura, resEvo.lenguaje);
+    const artefactoConVista = adjuntarVistaUrlArtefacto(resEvo.artefactoInteractivo);
+    const costeUsd =
+      Math.round(resEvo.nodos.reduce((acc, n) => acc + n.costeUsd, 0) * 1_000_000) / 1_000_000;
+
+    const historialGeneraciones = resEvo.generaciones.map((g) => {
+      const nodosGen = resEvo.nodos.filter((n) => n.generacion === g.generacion);
+      const fitnessPromedio =
+        nodosGen.length > 0
+          ? Math.round(
+              (nodosGen.reduce((acc, n) => acc + Math.min(100, n.fitnessPareto * 100), 0) /
+                nodosGen.length) *
+                10,
+            ) / 10
+          : 0;
+      return {
+        generacion: g.generacion,
+        mejorFitness: g.mejorPuntajePct,
+        fitnessPromedio,
+        candidatosEvaluados: g.candidatosEvaluados,
+        ganadorId: g.mejorId ?? "",
+      };
+    });
+
+    const candidatos = resEvo.nodos.map((n) => ({
+      id: n.id,
+      padreId: n.padreId ?? "",
+      generacion: n.generacion,
+      estrategia: n.estrategia,
+      lenguaje: n.lenguaje,
+      pruebasPasadas: n.pruebasPasadas,
+      pruebasTotales: n.pruebasCorridas,
+      puntuacionFitness: Math.min(100, Math.round(n.fitnessPareto * 1000) / 10),
+      ucb1: Math.round(n.ucb1 * 1000) / 1000,
+      enFronteraPareto: n.enFronteraPareto,
+      dominado: n.dominado,
+      latenciaSandboxMs: n.latenciaMs,
+      ...(n.mutacionAplicada ? { mutacionAplicada: n.mutacionAplicada } : {}),
+      ...(n.diagnostico ? { errorDetectado: n.diagnostico } : {}),
+    }));
+
+    const ganadorObj = resEvo.ganador
+      ? {
+          id: resEvo.ganador.id,
+          generacion: resEvo.ganador.generacion,
+          estrategia: resEvo.ganador.estrategia,
+          lenguaje: resEvo.ganador.lenguaje,
+          puntuacionFitness: Math.min(100, Math.round(resEvo.ganador.fitnessPareto * 1000) / 10),
+          pruebasPasadas: resEvo.ganador.pruebasPasadas,
+          pruebasTotales: resEvo.ganador.pruebasCorridas,
+          codigoVerificado: resEvo.ganador.codigo,
+          salidaVerificada: resEvo.ganador.stdout ?? "",
+        }
+      : {
+          id: "",
+          generacion: 0,
+          estrategia: "sin-ganador",
+          lenguaje: resEvo.lenguaje,
+          puntuacionFitness: 0,
+          pruebasPasadas: 0,
+          pruebasTotales: 0,
+          codigoVerificado: "",
+          salidaVerificada: "",
+        };
+
+    const auditoriaRust = {
+      seguro: resEvo.auditoriaGanador?.seguro ?? false,
+      hallazgosCount: resEvo.auditoriaGanador?.hallazgos.length ?? 0,
+      entropiaMaxima: resEvo.auditoriaGanador?.entropiaMaxima ?? 0,
+    };
+
+    almacenAce?.registrarEpisodio({
+      pregunta: preguntaSegura.slice(0, 600),
+      dominio: inferirDominioEpisodio(preguntaSegura, resEvo.lenguaje),
+      exito: resEvo.ok,
+      autorreparado: resEvo.mejoraFitnessPct > 0,
+      intentos: Math.max(1, resEvo.nodos.length),
+      costeUsd,
+      ahorroPct: costeUsd === 0 ? 100 : 85,
+      duracionMs: resEvo.duracionTotalMs,
+      reciboSha256: resEvo.reciboSha256,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `evolución MCTS (${resEvo.motorNucleo} · ${resEvo.generacionesEjecutadas} gen · ${resEvo.nodos.length} nodos · ganador=${ganadorObj.id || "n/a"})`,
+      ok: resEvo.ok,
+      sha256: resEvo.reciboSha256,
+    });
+
+    responderJsonAmbosTokens(
+      resEvo.ok ? 200 : 400,
+      {
+        ok: resEvo.ok,
+        version: versionApi,
+        pregunta: preguntaSegura,
+        dominio: dominioEfectivo,
+        motorSeleccion: resEvo.motorNucleo,
+        latenciaRustUs: resEvo.latenciaRustUs,
+        duracionTotalMs: resEvo.duracionTotalMs,
+        generacionesEjecutadas: resEvo.generacionesEjecutadas,
+        historialGeneraciones,
+        candidatos,
+        ganador: ganadorObj,
+        auditoriaRust,
+        mejoraNetoPts: Math.round(resEvo.mejoraFitnessPct * 10) / 10,
+        costeUsd,
+        reglaAceCurada: resEvo.deltaAceCurado?.regla?.estrategia ?? null,
+        reciboSha256: resEvo.reciboSha256,
+        artefactoInteractivo: artefactoConVista,
+      },
+      tokenPeticion,
+    );
+    return true;
+  }
+
   if (pathname === "/api/v3/inteligencia/playbook") {
     if (!exigirGet()) return true;
     responderJsonAmbosTokens(200, playbookActivo.resumenPlaybookAce());
@@ -682,7 +1042,12 @@ export async function manejarRutasOraculoYFrontera(
       sha256: resultado.reciboSha256,
     });
 
-    responderJsonAmbosTokens(resultado.ok ? 200 : 400, resultado, tokenPeticion);
+    const artefactoConVista = adjuntarVistaUrlArtefacto(resultado.artefactoInteractivo);
+    const payloadInvestigacion = artefactoConVista
+      ? { ...resultado, artefactoInteractivo: artefactoConVista }
+      : resultado;
+
+    responderJsonAmbosTokens(resultado.ok ? 200 : 400, payloadInvestigacion, tokenPeticion);
     return true;
   }
 
@@ -832,7 +1197,8 @@ export async function manejarRutasOraculoYFrontera(
       sha256: compilado.sha256,
     });
 
-    responderJsonAmbosTokens(200, { ok: true, version: versionApi, ...compilado }, tokenPeticion);
+    const compiladoConVista = adjuntarVistaUrlArtefacto(compilado) ?? compilado;
+    responderJsonAmbosTokens(200, { ok: true, version: versionApi, ...compiladoConVista }, tokenPeticion);
     return true;
   }
 
@@ -952,6 +1318,22 @@ export async function manejarRutasOraculoYFrontera(
           tokenOculto: tokenPeticion.length >= 8 ? tokenPeticion : tokenBearer,
           ahora,
           onEvento: (ev) => {
+            if (ev.tipo === "resultado_final" && ev.datos && typeof ev.datos === "object") {
+              const rawArt = ev.datos.artefactoInteractivo;
+              if (rawArt && typeof rawArt === "object" && !Array.isArray(rawArt)) {
+                const art = rawArt as ArtefactoInteractivoCompiladoV3;
+                if (typeof art.html === "string" && typeof art.tipo === "string") {
+                  const artConVista = adjuntarVistaUrlArtefacto(art);
+                  if (artConVista) {
+                    escribirEvento(ev.tipo, {
+                      ...ev,
+                      datos: { ...ev.datos, artefactoInteractivo: artConVista },
+                    });
+                    return;
+                  }
+                }
+              }
+            }
             escribirEvento(ev.tipo, ev);
           },
           onPaso: (paso) => {
@@ -1074,7 +1456,13 @@ export async function manejarRutasOraculoYFrontera(
       sha256: resultado.reciboSha256,
     });
 
-    responderJsonAmbosTokens(resultado.ok ? 200 : 400, resultado, tokenPeticionRazonar);
+    const artefactoConVistaRazonar = adjuntarVistaUrlArtefacto(resultado.artefactoInteractivo);
+    const payloadRazonar =
+      artefactoConVistaRazonar !== null
+        ? { ...resultado, artefactoInteractivo: artefactoConVistaRazonar }
+        : resultado;
+
+    responderJsonAmbosTokens(resultado.ok ? 200 : 400, payloadRazonar, tokenPeticionRazonar);
     return true;
   }
 

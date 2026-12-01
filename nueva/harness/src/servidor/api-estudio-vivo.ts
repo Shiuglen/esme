@@ -71,6 +71,7 @@ import {
 } from "../navegador-ia/video-y-vision.js";
 import { MotorWebMcpNativo } from "../navegador-ia/webmcp-nativo.js";
 import { crearAlmacenCognitivoAce } from "../organismo/almacen-ace-persistente.js";
+import { crearAlmacenArtefactosVivos } from "../organismo/almacen-artefactos-vivos.js";
 import type { OrganismoEsme } from "../organismo/organismo-unificado.js";
 import type { RespuestaSuperacionV3 } from "../organismo/motor-superacion-recursiva.js";
 import { crearPlaybookAceVivo } from "../organismo/playbook-ace-vivo.js";
@@ -84,7 +85,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.27.0";
+export const VERSION_API_ESTUDIO_V3 = "3.28.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -1643,6 +1644,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     ahora,
   });
   const playbookAce = crearPlaybookAceVivo({ almacen: almacenAce, ahora });
+  const almacenArtefactosVivos = crearAlmacenArtefactosVivos({ ahora });
   const gestorNavegador = new GestorMotoresYPestanas({
     motorCapacidades: organismo.capacidades,
     bandeja: organismo.bandeja,
@@ -2252,6 +2254,38 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       }
     }
 
+    // Ruta especial de vista CSP per-nonce autenticada por ticket de capacidad (192 bits) sin Bearer
+    // (consumida por `<iframe sandbox="allow-scripts" src="/api/v3/inteligencia/artefactos/:id/vista?t=...">`)
+    const matchVistaArtefacto = /^\/api\/v3\/inteligencia\/artefactos\/([^/]+)\/vista$/.exec(pathname);
+    if (matchVistaArtefacto) {
+      if (!exigirGet()) return true;
+      const idArtefacto = matchVistaArtefacto[1] ?? "";
+      if (!/^[a-zA-Z0-9_-]{4,80}$/.test(idArtefacto)) {
+        responderApiJson(res, 403, { ok: false, error: "Identificador de artefacto inválido." }, tokenBearer);
+        return true;
+      }
+      const ticket = parsedUrl.searchParams.get("t") ?? "";
+      const renderizado = almacenArtefactosVivos.renderizarArtefactoConNonce(idArtefacto, ticket);
+      if (!renderizado.ok) {
+        responderApiJson(res, 403, { ok: false, error: renderizado.error }, tokenBearer);
+        return true;
+      }
+      const htmlSeguro = redactarTextoApiV3(renderizado.html, tokenBearer);
+      const bufHtml = Buffer.from(htmlSeguro, "utf8");
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": renderizado.cspHeader,
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Content-Length": String(bufHtml.byteLength),
+      });
+      res.end(bufHtml);
+      return true;
+    }
+
     if (!actorActual) {
       responderApiJson(
         res,
@@ -2305,6 +2339,8 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/inteligencia/playbook",
         "/api/v3/inteligencia/motores",
         "/api/v3/inteligencia/memoria-cognitiva",
+        "/api/v3/inteligencia/rust/estado",
+        "/api/v3/inteligencia/grafo-cognitivo",
         "/api/v3/rutinas",
         "/api/v3/necesita",
         "/api/v3/avionica",
@@ -2346,6 +2382,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/inteligencia/escalera",
         "/api/v3/inteligencia/investigar",
         "/api/v3/inteligencia/artefacto",
+        "/api/v3/inteligencia/evolucionar",
         "/api/v3/tienda/publicar",
         "/api/v3/tienda/sincronizar",
       ]);
@@ -2660,6 +2697,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         menteViva,
         almacenAce,
         playbookAce,
+        almacenArtefactosVivos,
         puenteCasas,
         gestorPlantillas,
         gestorTiendaViva,
@@ -6266,6 +6304,11 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     cerrado = true;
     try {
       almacenAce.cerrar();
+    } catch {
+      // cierre idempotente
+    }
+    try {
+      almacenArtefactosVivos.limpiar();
     } catch {
       // cierre idempotente
     }

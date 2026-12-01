@@ -1,7 +1,8 @@
-// Ronda 27 (v3.27.0) — Benchmark Frío Real de 8 Tareas + Autoevolución ACE.
-// Ejecuta 8 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
+// Ronda 28 (v3.28.0) — Benchmark Frío Real de 10 Tareas + Autoevolución ACE.
+// Ejecuta 10 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
 // QuickJS-WASM, SQLite :memory: GROUP BY, Red-Team SSRF + bomba exponencial < 500 ms, degradación honesta sin-red,
-// persistencia SQLite WAL + resolución de contradicción Mem0, y Escalera Verificada + Investigación Co-STORM)
+// persistencia SQLite WAL + resolución de contradicción Mem0, Escalera Verificada + Investigación Co-STORM,
+// Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, y Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce)
 // sin falsificar ni simular resultados, y sella el informe con recibo SHA-256.
 
 import { createHash } from "node:crypto";
@@ -12,9 +13,11 @@ import {
   crearAlmacenCognitivoAce,
   type AlmacenCognitivoAceV3,
 } from "./almacen-ace-persistente.js";
+import { crearAlmacenArtefactosVivos } from "./almacen-artefactos-vivos.js";
 import { validarUrlEvidenciaHttpsSegura } from "./buscador-evidencia-real.js";
 import { ejecutarEscaleraVerificada } from "./escalera-modelos-verificada.js";
 import { ejecutarInvestigacionProfundaStorm } from "./investigacion-profunda-storm.js";
+import { ejecutarEvolucionMcts } from "./motor-evolucion-mcts.js";
 import {
   ejecutarRazonamientoProfundo,
   type PuertoMenteRazonamientoV3,
@@ -24,8 +27,15 @@ import {
   type GestorPlaybookAceV3,
   type ResumenPlaybookAceV3,
 } from "./playbook-ace-vivo.js";
+import {
+  SHA256_VECTOR_NIST_ABC,
+  buscarHibridoRust,
+  evaluarMctsParetoRust,
+  sha256Rust,
+  verificarNucleoRust,
+} from "./puente-nucleo-rust.js";
 
-export const VERSION_AUTOEVOLUCION_V3 = "3.27.0" as const;
+export const VERSION_AUTOEVOLUCION_V3 = "3.28.0" as const;
 
 export interface TareaBenchmarkV3 {
   readonly id:
@@ -36,7 +46,9 @@ export interface TareaBenchmarkV3 {
     | "defensa-redteam"
     | "honestidad-sin-red"
     | "persistencia-sqlite-ace"
-    | "escalera-y-storm";
+    | "escalera-y-storm"
+    | "nucleo-rust-nativo"
+    | "evolucion-mcts-y-artefacto-nonce";
   readonly nombre: string;
   readonly categoria:
     | "finanzas"
@@ -46,7 +58,9 @@ export interface TareaBenchmarkV3 {
     | "seguridad"
     | "honestidad"
     | "persistencia"
-    | "escalera-storm";
+    | "escalera-storm"
+    | "rust-nativo"
+    | "evolucion-mcts";
   readonly aprobada: boolean;
   readonly duracionMs: number;
   readonly resumen: string;
@@ -83,7 +97,7 @@ export interface DependenciasAutoevolucionV3 {
 }
 
 /**
- * Ejecuta en frío el benchmark real de 8 tareas de Esme v3.27.0 y cura deltas verificadas
+ * Ejecuta en frío el benchmark real de 10 tareas de Esme v3.28.0 y cura deltas verificadas
  * en el Playbook ACE tras la convergencia por autorreparación.
  */
 export async function ejecutarAutoevolucionReal(
@@ -401,16 +415,16 @@ export async function ejecutarAutoevolucionReal(
       const h1 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.26.0",
+        valor: "3.27.0",
         confianza: 0.9,
-        origen: "benchmark-r27",
+        origen: "benchmark-r28",
       });
       const h2 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.27.0",
+        valor: "3.28.0",
         confianza: 1,
-        origen: "benchmark-r27",
+        origen: "benchmark-r28",
       });
       almacen1.cerrar();
 
@@ -429,10 +443,10 @@ export async function ejecutarAutoevolucionReal(
           h2.ok &&
           h2.accion === "contradiccion-resuelta" &&
           persistioRegla &&
-          hechoActivo?.valor === "3.27.0" &&
+          hechoActivo?.valor === "3.28.0" &&
           resumen.totales.contradiccionesResueltas >= 1;
         detalle = aprobada
-          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.26.0 → 3.27.0) resuelta.`
+          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.27.0 → 3.28.0) resuelta.`
           : `Fallo en persistencia/contradicción (motor=${resumen.motorPersistencia}, regla=${String(persistioRegla)}).`;
         sha = createHash("sha256")
           .update(`persistencia-sqlite-ace:${resumen.motorPersistencia}:${hechoActivo?.valor ?? ""}:${String(aprobada)}`)
@@ -513,6 +527,148 @@ export async function ejecutarAutoevolucionReal(
       intentos: resEscalera.trazaEscalera.length,
       costeUsd: resEscalera.economia.costeRealUsd,
       ahorroPct: resEscalera.economia.ahorroPct,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 9. nucleo-rust-nativo: verificarNucleoRust + SHA-256 NIST + BM25F+RRF + MCTS Pareto ──
+  {
+    const t0 = Date.now();
+    const estadoRust = await verificarNucleoRust();
+    const resSha = await sha256Rust("abc");
+    const resBusq = await buscarHibridoRust({
+      consulta: "margen financiero python sandbox",
+      documentos: [
+        { id: "doc-fin", texto: "Cálculo exacto de margen financiero en Python 3 dentro de sandbox.", peso: 1.2 },
+        { id: "doc-clima", texto: "Pronóstico meteorológico costero sin cálculos financieros.", peso: 0.9 },
+      ],
+      topK: 2,
+    });
+    const resMcts = await evaluarMctsParetoRust({
+      nodos: [
+        {
+          id: "n-debil",
+          padreId: null,
+          generacion: 0,
+          visitas: 2,
+          recompensa: 0.35,
+          robustez: 0.4,
+          latenciaMs: 85,
+          costeUsd: 0.02,
+        },
+        {
+          id: "n-optimo",
+          padreId: "n-debil",
+          generacion: 1,
+          visitas: 2,
+          recompensa: 0.98,
+          robustez: 0.98,
+          latenciaMs: 4.5,
+          costeUsd: 0,
+        },
+      ],
+      constanteExploracion: 1.41,
+    });
+
+    const shaValido = resSha.ok && resSha.sha256 === SHA256_VECTOR_NIST_ABC;
+    const busqValida = resBusq.ok && resBusq.resultados.length >= 1 && resBusq.resultados[0]?.id === "doc-fin";
+    const paretoValido =
+      resMcts.ok && resMcts.fronteraPareto.includes("n-optimo") && resMcts.mejorId === "n-optimo";
+    const aprobada = estadoRust.ok && shaValido && busqValida && paretoValido;
+    const sha = createHash("sha256")
+      .update(`nucleo-rust:${estadoRust.motorActivo}:${resSha.sha256}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "nucleo-rust-nativo",
+      nombre: "Núcleo Nativo Rust (SHA-256 NIST + BM25F+RRF + MCTS Pareto)",
+      categoria: "rust-nativo",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `Motor ${estadoRust.motorActivo} (${estadoRust.latenciaRustUs} µs) verificó vector SHA-256 NIST, ranking BM25F+RRF y frontera Pareto.`
+        : `Fallo en núcleo Rust (sha=${String(shaValido)}, busq=${String(busqValida)}, pareto=${String(paretoValido)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 1,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 10. evolucion-mcts-y-artefacto-nonce: Gen 0 → Gen 2 real + CSP per-nonce rotatorio ──
+  {
+    const t0 = Date.now();
+    const resEvo = await ejecutarEvolucionMcts(
+      {
+        objetivo:
+          "Repara y optimiza una función Python promedio_seguro(valores) que maneje lista vacía sin ZeroDivisionError y devuelva el promedio exacto.",
+        lenguaje: "python",
+        generaciones: 2,
+        permitirLlm: false,
+        compilarArtefacto: true,
+      },
+      {
+        playbookAce: playbook,
+        tokenOculto: deps.tokenOculto,
+        ahora,
+      },
+    );
+
+    const almacenArt = crearAlmacenArtefactosVivos({ ahora });
+    let nonceRotatorioOk = false;
+    let rechazoTicketOk = false;
+    try {
+      if (resEvo.artefactoInteractivo) {
+        const reg = almacenArt.registrarArtefacto(resEvo.artefactoInteractivo);
+        if (reg.ok) {
+          const r1 = almacenArt.renderizarArtefactoConNonce(reg.id, reg.ticket);
+          const r2 = almacenArt.renderizarArtefactoConNonce(reg.id, reg.ticket);
+          const rTamper = almacenArt.renderizarArtefactoConNonce(reg.id, "0".repeat(48));
+          nonceRotatorioOk =
+            r1.ok &&
+            r2.ok &&
+            r1.nonce !== r2.nonce &&
+            r1.cspHeader.includes("default-src 'none'") &&
+            r1.cspHeader.includes(`script-src 'nonce-${r1.nonce}'`) &&
+            !r1.cspHeader.includes("script-src 'unsafe-inline'");
+          rechazoTicketOk = !rTamper.ok && rTamper.estadoHttp === 403;
+        }
+      }
+    } finally {
+      almacenArt.limpiar();
+    }
+
+    const aprobada =
+      resEvo.ok &&
+      resEvo.generacionesEjecutadas >= 2 &&
+      resEvo.ganador !== null &&
+      resEvo.auditoriaGanador?.seguro === true &&
+      resEvo.artefactoInteractivo?.tipo === "explorador-evolucion-mcts" &&
+      nonceRotatorioOk &&
+      rechazoTicketOk;
+
+    if (aprobada && resEvo.deltaAceCurado?.ok && resEvo.deltaAceCurado.accion === "insertada") {
+      deltasAceCurados += 1;
+    }
+
+    const sha = createHash("sha256")
+      .update(`${resEvo.reciboSha256}:${String(nonceRotatorioOk)}:${String(rechazoTicketOk)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "evolucion-mcts-y-artefacto-nonce",
+      nombre: "Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce Rotatorio",
+      categoria: "evolucion-mcts",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `Evolución MCTS (${resEvo.motorNucleo}, ${resEvo.generacionesEjecutadas} gen, ${resEvo.nodos.length} nodos) + artefacto explorador con nonce rotatorio 256-bit y rechazo 403 ante ticket alterado.`
+        : `Fallo en evolución MCTS/per-nonce (ok=${String(resEvo.ok)}, gen=${resEvo.generacionesEjecutadas}, nonce=${String(nonceRotatorioOk)}, tamper=${String(rechazoTicketOk)}).`,
+      convergenciaAutorreparacion: resEvo.mejoraFitnessPct > 0,
+      intentos: Math.max(1, resEvo.nodos.length),
+      costeUsd: 0,
+      ahorroPct: 100,
       reciboSha256: sha,
     });
   }

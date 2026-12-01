@@ -73,7 +73,7 @@ describe("Ronda 25 (v3.25.0) — Motor de Razonamiento Profundo + Evidencia Web 
   });
 
   it("auto-ejecuta cálculos financieros reales en Python 3 dentro de ejecutarRazonamientoProfundo con Memoria Viva", async () => {
-    expect(VERSION_MOTOR_RAZONAMIENTO_V3).toBe("3.27.0");
+    expect(VERSION_MOTOR_RAZONAMIENTO_V3).toBe("3.28.0");
 
     const mente = crearPuenteMenteViva({ dirDatos: path.join(dirTmp, "mente-finanzas") });
     mente.recordar({
@@ -98,7 +98,7 @@ describe("Ronda 25 (v3.25.0) — Motor de Razonamiento Profundo + Evidencia Web 
     );
 
     expect(resMargen.ok).toBe(true);
-    expect(resMargen.version).toBe("3.27.0");
+    expect(resMargen.version).toBe("3.28.0");
     expect(resMargen.origenInteligencia).toBe("local-verificado");
     expect(resMargen.evidenciaEjecutable).not.toBeNull();
     expect(resMargen.evidenciaEjecutable?.ok).toBe(true);
@@ -322,7 +322,7 @@ describe("Ronda 25 (v3.25.0) — Motor de Razonamiento Profundo + Evidencia Web 
   });
 
   it("expone v3.25.0 y POST /api/v3/inteligencia/razonar (200 admin/miembro, 401 sin ficha, 403 invitado y 403 en Direct Law)", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.27.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.28.0");
 
     // 1) Sin autenticación -> 401
     const rSinAuth = await llamarJson(puerto, "POST", "/api/v3/inteligencia/razonar", {
@@ -341,7 +341,7 @@ describe("Ronda 25 (v3.25.0) — Motor de Razonamiento Profundo + Evidencia Web 
     });
     expect(rAdmin.status).toBe(200);
     expect(rAdmin.json.ok).toBe(true);
-    expect(rAdmin.json.version).toBe("3.27.0");
+    expect(rAdmin.json.version).toBe("3.28.0");
     expect(rAdmin.json.origenInteligencia).toBe("local-verificado");
     const ev = rAdmin.json.evidenciaEjecutable as { ok: boolean; lenguaje: string; pruebasPasadas: number };
     expect(ev.ok).toBe(true);

@@ -26,7 +26,7 @@ import {
   type ArtefactoInteractivoCompiladoV3,
 } from "./compilador-artefacto-vivo.js";
 
-export const VERSION_INVESTIGACION_STORM_V3 = "3.27.0" as const;
+export const VERSION_INVESTIGACION_STORM_V3 = "3.28.0" as const;
 
 export type CitaEvidenciaWebV3 = FuenteEvidenciaWebV3;
 
@@ -87,7 +87,7 @@ export interface DependenciasInvestigacionStormV3 {
 
 export interface ResultadoInvestigacionStormV3 {
   readonly ok: boolean;
-  readonly version: "3.27.0";
+  readonly version: "3.28.0";
   readonly investigacionId: string;
   readonly tema: string;
   readonly estadoWeb: "web-vivo" | "sin-red" | "no-solicitada";
