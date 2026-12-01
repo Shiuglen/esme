@@ -279,7 +279,7 @@ def test_la_terminal_tambien(tmp_path, capsys, monkeypatch):
     original = home_mod.Home
     monkeypatch.setattr(home_mod, "Home", lambda p: original(p, encoder=fake_encoder(32)))
     ruta = _zip(tmp_path, "c.zip", {"conversations.json": [conv_claude()]})
-    monkeypatch.setattr("sys.argv", ["daimon", "historial", "--home", str(tmp_path / "m"), "--sin-respuestas", ruta])
+    monkeypatch.setattr("sys.argv", ["daimon", "historial", "--crear", "--home", str(tmp_path / "m"), "--sin-respuestas", ruta])
     cli.main()
     salida = capsys.readouterr().out
     assert '"origen": "claude"' in salida and '"respuestas": 0' in salida
