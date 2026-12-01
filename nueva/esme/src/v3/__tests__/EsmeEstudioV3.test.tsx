@@ -120,7 +120,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
     render(<EsmeEstudioV3 />);
 
     fireEvent.click(screen.getByTestId("rail-nav"));
-    expect(screen.getByTestId("panel-navegador")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-navegador")).toBeInTheDocument();
 
     // Seleccionar Peldaño 2 (CDP) y navegar a URL de pago -> banner Traspaso a Control Humano
     fireEvent.click(screen.getByTestId("peldano-2"));
@@ -153,7 +153,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // 3. Mente Viva
     fireEvent.click(screen.getByTestId("rail-mente"));
-    expect(screen.getByTestId("vista-mente-viva")).toBeInTheDocument();
+    expect(await screen.findByTestId("vista-mente-viva")).toBeInTheDocument();
     expect(screen.getByTestId("grafo-mente-svg")).toBeInTheDocument();
     expect(screen.getByTestId("mente-lista-virtual")).toBeInTheDocument();
 
@@ -174,7 +174,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // 4. La Forja
     fireEvent.click(screen.getByTestId("rail-forja"));
-    expect(screen.getByTestId("panel-forja")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-forja")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("forja-crear-boton"));
     await waitFor(() => {
       expect(screen.getByTestId("forja-resultado")).toHaveTextContent(/Canario 9\/9 · 0 fugas/);
@@ -187,7 +187,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // 5. Tienda Verificada: Install != Authorize + selector 3 Mundos
     fireEvent.click(screen.getByTestId("rail-tienda"));
-    expect(screen.getByTestId("panel-tienda")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-tienda")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("tienda-probar-ext-pdf"));
     await waitFor(() => {
       expect(screen.getByTestId("tienda-autorizar-ext-pdf")).toHaveTextContent("Autorizar");
@@ -201,7 +201,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // 6. Automatizaciones + Te necesita
     fireEvent.click(screen.getByTestId("rail-auto"));
-    expect(screen.getByTestId("panel-necesita")).toBeInTheDocument();
+    expect(await screen.findByTestId("panel-necesita")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("ejecutar-rutina-rut-radar-x"));
     await waitFor(() => {
       expect(screen.getByText(/Ejecutada en silencio ahora/)).toBeInTheDocument();
@@ -211,7 +211,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // 7. Cabina de Aviónica + FDR virtualizado + VOPR Caos + Faro 133 (vía atajo Alt+7)
     fireEvent.keyDown(window, { key: "7", altKey: true });
-    expect(screen.getByTestId("vista-avionica")).toBeInTheDocument();
+    expect(await screen.findByTestId("vista-avionica")).toBeInTheDocument();
     expect(screen.getByTestId("fdr-integridad")).toHaveTextContent("Cadena SHA-256 íntegra");
     expect(screen.getByTestId("fdr-lista-virtual")).toBeInTheDocument();
 
@@ -433,7 +433,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // Tienda en modo vivo no muta estado si instalarTienda devuelve ok: false
     fireEvent.click(screen.getByTestId("rail-tienda"));
-    fireEvent.click(screen.getByTestId("tienda-probar-ext-pdf"));
+    fireEvent.click(await screen.findByTestId("tienda-probar-ext-pdf"));
     await waitFor(() => {
       expect(screen.getByTestId("tienda-estado")).toHaveTextContent("Canario fallido en servidor");
       expect(screen.queryByTestId("tienda-autorizar-ext-pdf")).not.toBeInTheDocument();
@@ -445,7 +445,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // Atajo Alt+8 abre MHS+ Hardware
     fireEvent.keyDown(window, { key: "8", altKey: true });
-    expect(screen.getByTestId("vista-mhs-hardware")).toBeInTheDocument();
+    expect(await screen.findByTestId("vista-mhs-hardware")).toBeInTheDocument();
     expect(screen.getByTestId("mhs-envelope-svg")).toBeInTheDocument();
 
     // Están los 6 dispositivos MHS+
@@ -813,7 +813,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
     // Abrir con Alt+9
     fireEvent.keyDown(window, { key: "9", altKey: true });
-    expect(screen.getByTestId("vista-documentos-equipo")).toBeInTheDocument();
+    expect(await screen.findByTestId("vista-documentos-equipo")).toBeInTheDocument();
 
     // 1. Subir documento en Privado con intento de prompt-injection -> alerta visible + SHA-256
     fireEvent.click(screen.getByTestId("docs-ambito-privado"));
@@ -868,6 +868,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
 
   it("Ronda 14 — Bloqueo de actualizaciones en Direct Law y cliente-vivo.ts v3 fail-closed (HTTP 403 nunca cae a demo ok:true)", async () => {
     render(<EsmeEstudioV3 superficieInicial="documentos" />);
+    await screen.findByTestId("vista-documentos-equipo");
 
     // Rotar ley de vuelo a Directa (normal -> alterna -> directa)
     fireEvent.click(screen.getByTestId("pie-ley-estado"));
@@ -1227,7 +1228,7 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
     // Alt+0 abre Enjambre Nativo y auto-expande Cabina Completa
     fireEvent.keyDown(window, { key: "0", altKey: true });
     expect(screen.getByTestId("estudio-v3-raiz").dataset.modoInterfaz).toBe("cabina");
-    expect(screen.getByTestId("vista-enjambre-vivo")).toBeInTheDocument();
+    expect(await screen.findByTestId("vista-enjambre-vivo")).toBeInTheDocument();
     expect(screen.getByTestId("rail-enjambre")).toBeInTheDocument();
 
     // Topología SVG con <clipPath> + verificación cruzada multi-casa (Qwen ≠ autores) + tablero virtualizado + recibo SHA-256

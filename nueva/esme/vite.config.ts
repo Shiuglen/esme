@@ -21,6 +21,20 @@ export default defineConfig({
         main: path.resolve(import.meta.dirname, "index.html"),
         studio: path.resolve(import.meta.dirname, "studio.html"),
       },
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules")) {
+            if (id.includes("@xyflow")) return "vendor-xyflow";
+            if (id.includes("react-diff-view") || id.includes("refractor") || id.includes("prismjs")) return "vendor-diff";
+            if (id.includes("motion") || id.includes("framer-motion")) return "vendor-motion";
+            if (id.includes("lucide-react")) return "vendor-icons";
+            if (id.includes("@fontsource")) return "vendor-fonts";
+            if (id.includes("radix-ui") || id.includes("cmdk") || id.includes("vaul")) return "vendor-ui";
+            if (id.includes("react-dom") || id.includes("/react/")) return "vendor-react";
+          }
+          return undefined;
+        },
+      },
     },
   },
   test: { environment: "jsdom", globals: true, setupFiles: ["./src/pruebas/preparar.ts"], include: ["src/**/*.test.{ts,tsx}"] },

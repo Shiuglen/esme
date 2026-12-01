@@ -11,7 +11,7 @@ describe("Ronda 18 — La Mesa Viva Operativa Real (Salud Espacio + Checkpoints 
 
     fireEvent.click(screen.getByTestId("rail-mesa"));
 
-    expect(screen.getByTestId("vista-mesa-viva")).toBeTruthy();
+    expect(await screen.findByTestId("vista-mesa-viva")).toBeTruthy();
     expect(screen.getByText(/Mesa Viva de Operaciones/i)).toBeTruthy();
     expect(screen.getByTestId("omnibarra-system-one")).toBeTruthy();
 

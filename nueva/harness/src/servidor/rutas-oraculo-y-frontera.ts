@@ -1,0 +1,345 @@
+// Ronda 23 — Router modular de Oráculo QuickJS-WASM, Superación Recursiva, Constelación Multi-Salto,
+// Autodiagnóstico de Frontera y Tienda Privada Viva (`v3.23.0`).
+// Extraído de `api-estudio-vivo.ts` para reducir tamaño del monolito y mantener rutas limpias con RBAC y Ley Directa.
+import type http from "node:http";
+import type { ActorEmpresa } from "../equipo/cuentas-empresa.js";
+import type { GestorPlantillasVivas } from "../plantillas/motor-plantillas-vivas.js";
+import { diagnosticarFronteraYAutocritica } from "../organismo/autodiagnostico-frontera.js";
+import {
+  construirConstelacionEspacio,
+  ejecutarInvestigacionMultisalto,
+} from "../organismo/constelacion-y-multisalto.js";
+import {
+  ejecutarWasmMultiarchivo,
+  verificarQuickJsWasmDisponible,
+  type PruebaWasmEntrada,
+} from "../organismo/ejecutor-wasm-multiarchivo.js";
+import {
+  MAX_HISTORIAL_SUPERACION,
+  ejecutarCicloSuperacion,
+  type PuertoMenteSuperacion,
+  type RespuestaSuperacionV3,
+} from "../organismo/motor-superacion-recursiva.js";
+import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
+import type { PuenteCasasReales } from "./puente-casas-reales.js";
+
+export interface EntradaHistorialSuperacionV3 {
+  readonly propietarioId: string;
+  readonly ciclo: RespuestaSuperacionV3;
+}
+
+export interface DependenciasRutasOraculoYFrontera {
+  readonly versionApi: string;
+  readonly tokenBearer: string;
+  readonly actorActual: ActorEmpresa;
+  readonly estaDirectLawActiva: () => boolean;
+  readonly exigirGet: () => boolean;
+  readonly exigirPostJson: () => Promise<Record<string, unknown> | null>;
+  readonly responderApiJson: (
+    res: http.ServerResponse,
+    status: number,
+    payload: unknown,
+    tokenOculto: string,
+  ) => void;
+  readonly emitirEventoSse: (
+    tipo: "chat-paso",
+    datos: unknown,
+    alcance?: { readonly destinatarioActorId?: string; readonly incluirAdmin?: boolean },
+  ) => void;
+  readonly registrarFdrSilencioso: (tipo: "accion-evaluada", datos: Record<string, unknown>) => void;
+  readonly menteViva: PuertoMenteSuperacion;
+  readonly puenteCasas: PuenteCasasReales;
+  readonly gestorPlantillas: GestorPlantillasVivas;
+  readonly gestorTiendaViva: GestorTiendaVivaEmpresa;
+  readonly historialSuperacion: EntradaHistorialSuperacionV3[];
+  readonly ahora: () => Date;
+}
+
+/**
+ * Maneja las rutas modulares `v3.23.0`:
+ * - `GET  /api/v3/superar/historial`
+ * - `GET  /api/v3/organismo/autodiagnostico`
+ * - `GET  /api/v3/mente/constelacion`
+ * - `GET  /api/v3/tienda/estado-vivo`
+ * - `POST /api/v3/superar`
+ * - `POST /api/v3/superar/multisalto`
+ * - `POST /api/v3/oraculo/ejecutar`
+ * - `POST /api/v3/tienda/publicar`
+ * - `POST /api/v3/tienda/sincronizar`
+ * - `POST /api/v3/tienda/visibilidad` (solo admin)
+ */
+export async function manejarRutasOraculoYFrontera(
+  pathname: string,
+  res: http.ServerResponse,
+  deps: DependenciasRutasOraculoYFrontera,
+): Promise<boolean> {
+  const {
+    versionApi,
+    tokenBearer,
+    actorActual,
+    estaDirectLawActiva,
+    exigirGet,
+    exigirPostJson,
+    responderApiJson,
+    emitirEventoSse,
+    registrarFdrSilencioso,
+    menteViva,
+    puenteCasas,
+    gestorPlantillas,
+    gestorTiendaViva,
+    historialSuperacion,
+    ahora,
+  } = deps;
+
+  if (pathname === "/api/v3/superar/historial") {
+    if (!exigirGet()) return true;
+    const visibles = historialSuperacion
+      .filter((e) => actorActual.rol === "admin" || e.propietarioId === actorActual.id)
+      .slice(0, MAX_HISTORIAL_SUPERACION)
+      .map((e) => e.ciclo);
+    responderApiJson(
+      res,
+      200,
+      { ok: true, version: versionApi, total: visibles.length, ciclos: visibles },
+      tokenBearer,
+    );
+    return true;
+  }
+
+  if (pathname === "/api/v3/organismo/autodiagnostico") {
+    if (!exigirGet()) return true;
+    const informe = await diagnosticarFronteraYAutocritica({
+      detectarClis: () => puenteCasas.detectarClis(),
+    });
+    responderApiJson(res, 200, informe, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/mente/constelacion") {
+    if (!exigirGet()) return true;
+    const [estadoTienda, wasmActivo, grafoMente] = await Promise.all([
+      gestorTiendaViva.obtenerEstado(),
+      verificarQuickJsWasmDisponible(),
+      Promise.resolve(menteViva.obtenerGrafo()),
+    ]);
+    const constelacion = construirConstelacionEspacio({
+      clis: puenteCasas.detectarClis(),
+      recuerdosActivos: grafoMente.nodos.filter((n) => !n.reemplazadoEn).length,
+      estadoPlantillas: gestorPlantillas.obtenerEstado(),
+      totalActivosTienda: estadoTienda.totalActivosOficialesEd25519 + estadoTienda.totalPublicacionesPropias,
+      totalCatalogoIndexado: estadoTienda.totalUnificado,
+      visibilidadTienda: estadoTienda.visibilidad,
+      totalCiclosSuperacion: historialSuperacion.length,
+      oraculoWasmActivo: wasmActivo,
+      ahora,
+    });
+    responderApiJson(res, 200, constelacion, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/tienda/estado-vivo") {
+    if (!exigirGet()) return true;
+    const estado = await gestorTiendaViva.obtenerEstado();
+    responderApiJson(res, 200, estado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/tienda/sincronizar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    const estado = await gestorTiendaViva.sincronizarCatalogo();
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `catálogo sincronizado (${estado.totalUnificado} piezas · visibilidad=${estado.visibilidad})`,
+    });
+    responderApiJson(res, 200, estado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/tienda/visibilidad") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (actorActual.rol !== "admin") {
+      responderApiJson(
+        res,
+        403,
+        { ok: false, error: "Solo administración puede cambiar la visibilidad pública/privada de La Tienda." },
+        tokenBearer,
+      );
+      return true;
+    }
+    const nueva = body.visibilidad === "publica" ? "publica" : "privada_empresa";
+    const estado = await gestorTiendaViva.cambiarVisibilidad(nueva);
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `visibilidad de La Tienda actualizada a ${estado.visibilidad}`,
+    });
+    responderApiJson(res, 200, estado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/tienda/publicar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(res, 403, { ok: false, error: "publicación en La Tienda bloqueada en Ley Directa" }, tokenBearer);
+      return true;
+    }
+    const solicitud: SolicitudPublicarTiendaV3 = {
+      nombre: typeof body.nombre === "string" ? body.nombre : "",
+      tipo: body.tipo === "plantilla" || body.tipo === "skill" ? body.tipo : "app",
+      intencion: typeof body.intencion === "string" ? body.intencion : undefined,
+      descripcion: typeof body.descripcion === "string" ? body.descripcion : "",
+      autor: typeof body.autor === "string" ? body.autor : undefined,
+      permisos: Array.isArray(body.permisos) ? body.permisos.map(String) : undefined,
+      configuracion: typeof body.configuracion === "string" ? body.configuracion : undefined,
+      alcance: body.alcance === "publica" ? "publica" : "privada_empresa",
+      sirveEn: Array.isArray(body.sirveEn) ? body.sirveEn.map(String) : undefined,
+    };
+    const resultado = await gestorTiendaViva.publicarPieza(
+      solicitud,
+      { id: actorActual.id, nombre: actorActual.nombre },
+      tokenBearer,
+    );
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: resultado.ok
+        ? `publicación en Tienda (${resultado.pieza?.alcance}): ${resultado.pieza?.id}`
+        : `publicación en Tienda rechazada: ${resultado.error ?? "validación"}`,
+      ok: resultado.ok,
+    });
+    responderApiJson(res, resultado.ok ? 200 : 400, resultado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/oraculo/ejecutar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(res, 403, { ok: false, error: "ejecución en oráculo WASM bloqueada en Ley Directa" }, tokenBearer);
+      return true;
+    }
+
+    let archivos: Record<string, string> | null = null;
+    let entrada = "";
+
+    if (body.archivos && typeof body.archivos === "object" && !Array.isArray(body.archivos)) {
+      archivos = body.archivos as Record<string, string>;
+      entrada = typeof body.entrada === "string" ? body.entrada.trim() : Object.keys(archivos)[0] ?? "";
+    } else if (typeof body.codigo === "string" && body.codigo.trim().length > 0) {
+      archivos = { "main.js": body.codigo };
+      entrada = "main.js";
+    }
+
+    if (!archivos || !entrada) {
+      responderApiJson(
+        res,
+        400,
+        { ok: false, error: "Debes enviar `{ archivos, entrada }` o `{ codigo }` para ejecutar en el oráculo WASM." },
+        tokenBearer,
+      );
+      return true;
+    }
+
+    const pruebas: PruebaWasmEntrada[] | undefined = Array.isArray(body.pruebas)
+      ? (body.pruebas as PruebaWasmEntrada[])
+      : undefined;
+
+    const resultado = await ejecutarWasmMultiarchivo({
+      archivos,
+      entrada,
+      pruebas,
+      memoryLimitBytes: typeof body.memoryLimitBytes === "number" ? body.memoryLimitBytes : undefined,
+      timeoutMs: typeof body.timeoutMs === "number" ? body.timeoutMs : undefined,
+    });
+
+    registrarFdrSilencioso("accion-evaluada", {
+      resumen: `oráculo QuickJS-WASM ${resultado.entrada}: ${resultado.pruebasPasadas}/${resultado.pruebasCorridas} (${resultado.duracionMs} ms, ${resultado.memoriaPicoBytes} B)`,
+      motor: resultado.motor,
+      ok: resultado.ok,
+      motivoBloqueo: resultado.motivoBloqueo,
+      sha256: resultado.sha256Ejecucion,
+    });
+
+    const status = resultado.motivoBloqueo === "validacion" ? 400 : 200;
+    responderApiJson(res, status, resultado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/superar/multisalto") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(res, 403, { ok: false, error: "investigación multi-salto bloqueada en Ley Directa" }, tokenBearer);
+      return true;
+    }
+    const pregunta = typeof body.pregunta === "string" ? body.pregunta : typeof body.mensaje === "string" ? body.mensaje : "";
+    const resultado = await ejecutarInvestigacionMultisalto(
+      {
+        pregunta,
+        maxSaltos: typeof body.maxSaltos === "number" ? body.maxSaltos : undefined,
+        presupuestoFichas: typeof body.presupuestoFichas === "number" ? body.presupuestoFichas : undefined,
+        presupuestoMs: typeof body.presupuestoMs === "number" ? body.presupuestoMs : undefined,
+      },
+      { menteViva, tokenOculto: tokenBearer, ahora },
+    );
+    responderApiJson(res, resultado.ok ? 200 : 400, resultado, tokenBearer);
+    return true;
+  }
+
+  if (pathname === "/api/v3/superar") {
+    const body = await exigirPostJson();
+    if (!body) return true;
+    if (estaDirectLawActiva()) {
+      responderApiJson(res, 403, { ok: false, error: "ciclo de superación bloqueado en Ley Directa" }, tokenBearer);
+      return true;
+    }
+    const mensaje = typeof body.mensaje === "string" ? body.mensaje : "";
+    const usarMotoresReales = body.usarMotoresReales === true;
+    const plantillaId = typeof body.plantillaId === "string" ? body.plantillaId.trim() : undefined;
+    const plantillaActiva = plantillaId
+      ? gestorPlantillas.buscarPorId(plantillaId)
+      : gestorPlantillas.buscarPorId(gestorPlantillas.obtenerEstado().plantillaActivaId);
+
+    const resultado = await ejecutarCicloSuperacion(
+      {
+        mensaje,
+        usarMotoresReales,
+        plantillaId: plantillaActiva?.id ?? plantillaId,
+      },
+      {
+        menteViva,
+        puenteCasas,
+        plantillaActiva,
+        enLeyDirecta: estaDirectLawActiva(),
+        tokenOculto: tokenBearer,
+        ahora,
+        onPaso: (paso) => {
+          emitirEventoSse(
+            "chat-paso",
+            { ...paso, origen: "superacion-recursiva", actorId: actorActual.id },
+            { destinatarioActorId: actorActual.id, incluirAdmin: true },
+          );
+        },
+        onRegistrarFdr: (detalle) => {
+          registrarFdrSilencioso("accion-evaluada", {
+            resumen: `superación recursiva ${String(detalle.cicloId ?? "")} (${String(detalle.puntuacionInicial ?? "")}→${String(detalle.puntuacionSuperada ?? "")})`,
+            ...detalle,
+          });
+        },
+      },
+    );
+
+    if (!resultado.ok) {
+      responderApiJson(res, 400, resultado, tokenBearer);
+      return true;
+    }
+
+    historialSuperacion.unshift({ propietarioId: actorActual.id, ciclo: resultado });
+    if (historialSuperacion.length > MAX_HISTORIAL_SUPERACION * 10) {
+      historialSuperacion.length = MAX_HISTORIAL_SUPERACION * 10;
+    }
+
+    responderApiJson(res, 200, resultado, tokenBearer);
+    return true;
+  }
+
+  return false;
+}

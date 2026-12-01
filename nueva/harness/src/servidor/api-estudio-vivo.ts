@@ -71,12 +71,9 @@ import {
 } from "../navegador-ia/video-y-vision.js";
 import { MotorWebMcpNativo } from "../navegador-ia/webmcp-nativo.js";
 import type { OrganismoEsme } from "../organismo/organismo-unificado.js";
-import {
-  MAX_HISTORIAL_SUPERACION,
-  ejecutarCicloSuperacion,
-  type RespuestaSuperacionV3,
-} from "../organismo/motor-superacion-recursiva.js";
-import { diagnosticarFronteraYAutocritica } from "../organismo/autodiagnostico-frontera.js";
+import type { RespuestaSuperacionV3 } from "../organismo/motor-superacion-recursiva.js";
+import { crearGestorTiendaVivaEmpresa } from "../tienda/catalogo-vivo-empresa.js";
+import { manejarRutasOraculoYFrontera } from "./rutas-oraculo-y-frontera.js";
 import { redactarSecretosPortal } from "./portal-universal.js";
 import {
   crearPuenteCasasReales,
@@ -85,7 +82,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.22.0";
+export const VERSION_API_ESTUDIO_V3 = "3.23.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -1748,6 +1745,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
   const registroTiendaOficialPromesa = cargarRegistroOficialTienda();
   const gestorCheckpoints = crearGestorCheckpointsEspacio(opciones.dirDatos);
   const gestorPlantillas = crearGestorPlantillasVivas();
+  const gestorTiendaViva = crearGestorTiendaVivaEmpresa({ dirDatos: opciones.dirDatos, ahora });
   const historialSuperacion: { readonly propietarioId: string; readonly ciclo: RespuestaSuperacionV3 }[] = [];
   const orquestadorEnjambreLocal = opciones.orquestadorEnjambre
     ? null
@@ -2280,12 +2278,14 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/actualizaciones/estado",
         "/api/v3/enjambre/misiones",
         "/api/v3/mente/grafo",
+        "/api/v3/mente/constelacion",
         "/api/v3/navegador/skills",
         "/api/v3/mhs/dispositivos",
         "/api/v3/nodos",
         "/api/v3/tienda",
         "/api/v3/tienda/registro-oficial",
         "/api/v3/tienda/explorar",
+        "/api/v3/tienda/estado-vivo",
         "/api/v3/espacio/salud",
         "/api/v3/espacio/checkpoints",
         "/api/v3/plantillas",
@@ -2323,6 +2323,10 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/plantillas/compartir",
         "/api/v3/plantillas/modo-seguro",
         "/api/v3/superar",
+        "/api/v3/superar/multisalto",
+        "/api/v3/oraculo/ejecutar",
+        "/api/v3/tienda/publicar",
+        "/api/v3/tienda/sincronizar",
       ]);
 
       const permitida =
@@ -2578,7 +2582,11 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       if (!exigirGet()) return true;
       const intencion = parsedUrl.searchParams.get("intencion");
       const q = parsedUrl.searchParams.get("q");
-      const resExplorar = explorarCatalogoUniversalDestilado({ intencion, q });
+      const resExplorar = explorarCatalogoUniversalDestilado({
+        intencion,
+        q,
+        piezasExtra: gestorTiendaViva.listarPublicacionesPropias(),
+      });
       responderApiJson(res, 200, resExplorar, tokenBearer);
       return true;
     }
@@ -2616,32 +2624,25 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       return true;
     }
 
-    if (pathname === "/api/v3/superar/historial") {
-      if (!exigirGet()) return true;
-      const visibles = historialSuperacion
-        .filter((e) => actorActual.rol === "admin" || e.propietarioId === actorActual.id)
-        .slice(0, MAX_HISTORIAL_SUPERACION)
-        .map((e) => e.ciclo);
-      responderApiJson(
-        res,
-        200,
-        {
-          ok: true,
-          version: VERSION_API_ESTUDIO_V3,
-          total: visibles.length,
-          ciclos: visibles,
-        },
+    if (
+      await manejarRutasOraculoYFrontera(pathname, res, {
+        versionApi: VERSION_API_ESTUDIO_V3,
         tokenBearer,
-      );
-      return true;
-    }
-
-    if (pathname === "/api/v3/organismo/autodiagnostico") {
-      if (!exigirGet()) return true;
-      const informe = await diagnosticarFronteraYAutocritica({
-        detectarClis: () => puenteCasas.detectarClis(),
-      });
-      responderApiJson(res, 200, informe, tokenBearer);
+        actorActual,
+        estaDirectLawActiva: () => organismo.leyesVuelo.leyActiva() === "direct-law",
+        exigirGet,
+        exigirPostJson,
+        responderApiJson,
+        emitirEventoSse,
+        registrarFdrSilencioso,
+        menteViva,
+        puenteCasas,
+        gestorPlantillas,
+        gestorTiendaViva,
+        historialSuperacion,
+        ahora,
+      })
+    ) {
       return true;
     }
 
@@ -6230,67 +6231,6 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         modoSeguroActivo: true,
       });
       responderApiJson(res, 200, resSeg.estado, tokenBearer);
-      return true;
-    }
-
-    if (pathname === "/api/v3/superar") {
-      const body = await exigirPostJson();
-      if (!body) return true;
-      if (organismo.leyesVuelo.leyActiva() === "direct-law") {
-        responderApiJson(res, 403, { ok: false, error: "ciclo de superación bloqueado en Ley Directa" }, tokenBearer);
-        return true;
-      }
-      const mensaje = typeof body.mensaje === "string" ? body.mensaje : "";
-      const usarMotoresReales = body.usarMotoresReales === true;
-      const plantillaId = typeof body.plantillaId === "string" ? body.plantillaId.trim() : undefined;
-      const plantillaActiva = plantillaId
-        ? gestorPlantillas.buscarPorId(plantillaId)
-        : gestorPlantillas.buscarPorId(gestorPlantillas.obtenerEstado().plantillaActivaId);
-
-      const resultado = await ejecutarCicloSuperacion(
-        {
-          mensaje,
-          usarMotoresReales,
-          plantillaId: plantillaActiva?.id ?? plantillaId,
-        },
-        {
-          menteViva,
-          puenteCasas,
-          plantillaActiva,
-          enLeyDirecta: organismo.leyesVuelo.leyActiva() === "direct-law",
-          tokenOculto: tokenBearer,
-          ahora,
-          onPaso: (paso) => {
-            emitirEventoSse(
-              "chat-paso",
-              {
-                ...paso,
-                origen: "superacion-recursiva",
-                actorId: actorActual.id,
-              },
-              { destinatarioActorId: actorActual.id, incluirAdmin: true },
-            );
-          },
-          onRegistrarFdr: (detalle) => {
-            registrarFdrSilencioso("accion-evaluada", {
-              resumen: `superación recursiva ${String(detalle.cicloId ?? "")} (${String(detalle.puntuacionInicial ?? "")}→${String(detalle.puntuacionSuperada ?? "")})`,
-              ...detalle,
-            });
-          },
-        },
-      );
-
-      if (!resultado.ok) {
-        responderApiJson(res, 400, resultado, tokenBearer);
-        return true;
-      }
-
-      historialSuperacion.unshift({ propietarioId: actorActual.id, ciclo: resultado });
-      if (historialSuperacion.length > MAX_HISTORIAL_SUPERACION * 10) {
-        historialSuperacion.length = MAX_HISTORIAL_SUPERACION * 10;
-      }
-
-      responderApiJson(res, 200, resultado, tokenBearer);
       return true;
     }
 

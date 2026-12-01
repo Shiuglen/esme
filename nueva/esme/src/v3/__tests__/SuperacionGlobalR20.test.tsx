@@ -89,9 +89,9 @@ describe("Ronda 20 — Superación Global de Esme (Inicio → Varias IAs + Juez 
   it("destila la Portada (0 tarjetas de bienvenida, 3 sugerencias que desaparecen al escribir) y pliega Control e Ingeniería / Sesiones / Proyectos en el rail", () => {
     render(<EsmeEstudioV3 />);
 
-    // Portada minimalista: 1 titular, 3 sugerencias limpias sin tarjetas ni filtros de categoría
+    // Portada familiar destilada: 1 titular editorial, 4 chips rápidos sin tarjetas pesadas
     expect(screen.getByTestId("portada-viva-chat")).toHaveTextContent("¿En qué trabajamos hoy?");
-    expect(screen.getByTestId("portada-sugerencias").children.length).toBe(3);
+    expect(screen.getByTestId("portada-sugerencias").children.length).toBe(4);
     expect(screen.queryByTestId("btn-portada-adn")).not.toBeInTheDocument();
     expect(screen.getByTestId("composer-ajustar")).not.toHaveAttribute("open");
 

@@ -65,9 +65,9 @@ describe("Ronda 16 — ADN Visual Vivo (5 Mundos + Prompt WCAG) + Matriz LED + S
     expect(raiz.dataset.mundo).toBe("nyx");
   });
 
-  it("Mission Control en Enjambre: Treemap compacta tokens, Enrutador muestra afinidad y Slide-to-Approve sella decisión", () => {
+  it("Mission Control en Enjambre: Treemap compacta tokens, Enrutador muestra afinidad y Slide-to-Approve sella decisión", async () => {
     render(<EsmeEstudioV3 superficieInicial="enjambre" />);
-    expect(screen.getByTestId("mission-control-panel")).toBeInTheDocument();
+    expect(await screen.findByTestId("mission-control-panel")).toBeInTheDocument();
 
     // Compactar ventana de contexto
     const btnCompact = screen.getByTestId("btn-compactar-contexto");

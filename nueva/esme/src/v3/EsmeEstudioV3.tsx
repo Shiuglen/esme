@@ -31,15 +31,18 @@ import {
   Repeat2,
   ShoppingBag,
   Sparkles,
+  Sun,
   Swords,
   X,
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { Dialog } from "radix-ui";
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
-import { AtmosferaDither, type MundoVisual } from "./AtmosferaDither";
+import type { MundoVisual } from "./AtmosferaDither";
+import { CampoLuzEsme } from "./componentes/CampoLuzEsme";
+import { EmblemaVivoEsme } from "./componentes/EmblemaVivoEsme";
 import {
   ACTUALIZACION_DEMO_INICIAL,
   AVIONICA_DEMO_INICIAL,
@@ -98,23 +101,48 @@ import {
   MatrizPensamientoLed,
   type RitmoCognitivoLed,
 } from "./componentes/MatrizPensamientoLed";
-import { VistaAvionicaEquipo } from "./vistas/VistaAvionicaEquipo";
-import { VistaDocumentosEquipo } from "./vistas/VistaDocumentosEquipo";
-import { VistaEnjambreVivo } from "./vistas/VistaEnjambreVivo";
 import {
   VistaEstudioChat,
   type MensajeEstudioV3,
   type ModoPanelDerechoChat,
   type OpcionModeloV3,
 } from "./vistas/VistaEstudioChat";
-import { VistaForja, type CapacidadActivaForja } from "./vistas/VistaForja";
-import { VistaMenteViva } from "./vistas/VistaMenteViva";
-import { VistaMesaViva } from "./vistas/VistaMesaViva";
-import { VistaMhsHardware } from "./vistas/VistaMhsHardware";
-import { VistaNavegadorIA } from "./vistas/VistaNavegadorIA";
-import { VistaPlantillaActiva } from "./vistas/VistaPlantillaActiva";
-import { VistaRutinasBandeja } from "./vistas/VistaRutinasBandeja";
-import { VistaTienda, type RegistroOficialTiendaV3 } from "./vistas/VistaTienda";
+import type { CapacidadActivaForja } from "./vistas/VistaForja";
+import type { RegistroOficialTiendaV3 } from "./vistas/VistaTienda";
+
+const VistaAvionicaEquipo = lazy(() =>
+  import("./vistas/VistaAvionicaEquipo").then((m) => ({ default: m.VistaAvionicaEquipo })),
+);
+const VistaDocumentosEquipo = lazy(() =>
+  import("./vistas/VistaDocumentosEquipo").then((m) => ({ default: m.VistaDocumentosEquipo })),
+);
+const VistaEnjambreVivo = lazy(() =>
+  import("./vistas/VistaEnjambreVivo").then((m) => ({ default: m.VistaEnjambreVivo })),
+);
+const VistaForja = lazy(() =>
+  import("./vistas/VistaForja").then((m) => ({ default: m.VistaForja })),
+);
+const VistaMenteViva = lazy(() =>
+  import("./vistas/VistaMenteViva").then((m) => ({ default: m.VistaMenteViva })),
+);
+const VistaMesaViva = lazy(() =>
+  import("./vistas/VistaMesaViva").then((m) => ({ default: m.VistaMesaViva })),
+);
+const VistaMhsHardware = lazy(() =>
+  import("./vistas/VistaMhsHardware").then((m) => ({ default: m.VistaMhsHardware })),
+);
+const VistaNavegadorIA = lazy(() =>
+  import("./vistas/VistaNavegadorIA").then((m) => ({ default: m.VistaNavegadorIA })),
+);
+const VistaPlantillaActiva = lazy(() =>
+  import("./vistas/VistaPlantillaActiva").then((m) => ({ default: m.VistaPlantillaActiva })),
+);
+const VistaRutinasBandeja = lazy(() =>
+  import("./vistas/VistaRutinasBandeja").then((m) => ({ default: m.VistaRutinasBandeja })),
+);
+const VistaTienda = lazy(() =>
+  import("./vistas/VistaTienda").then((m) => ({ default: m.VistaTienda })),
+);
 import {
   PERFILES_CREADORES_R19,
   PLANTILLAS_OFICIALES_R19,
@@ -1236,9 +1264,11 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             className="flex items-center gap-2 rounded-md py-1 text-left transition-opacity hover:opacity-85"
             aria-label="Inicio de esme"
           >
-            <span className="inline-flex shrink-0" style={{ color: pal.acento }}>
-              <IconoCasa casa="esme" tamano={19} />
-            </span>
+            <EmblemaVivoEsme
+              tamano={22}
+              pal={pal}
+              estado={trabajando ? "trabajando" : "reposo"}
+            />
             <span
               className="text-[19px] leading-none font-semibold tracking-[-0.03em]"
               style={{ fontFamily: '"Bricolage Grotesque Variable", "Geist Variable", sans-serif' }}
@@ -1733,14 +1763,14 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           </aside>
         )}
 
-        {/* Área principal sobre AtmosferaDither */}
+        {/* Área principal sobre CampoLuzEsme (WebGL2 5 fuentes + póster CSS instantáneo) */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-            <AtmosferaDither
+            <CampoLuzEsme
               mundo={mundo}
-              trabajando={trabajando}
-              atenuada={!enPortada}
-              preferirWebGL={true}
+              acentoHex={adnActual.acento}
+              animado={trabajando || enPortada}
+              intensidad={enPortada ? 1.05 : 0.55}
             />
             {!enPortada && (
               <div
@@ -1749,22 +1779,12 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 aria-hidden="true"
               />
             )}
-            {enPortada && mundo === "atardecer" && (
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    "radial-gradient(ellipse 92% 46% at 50% 45%, rgba(16, 12, 10, 0.56) 0%, rgba(16, 12, 10, 0.22) 66%, rgba(16, 12, 10, 0.04) 100%)",
-                }}
-                aria-hidden="true"
-              />
-            )}
           </div>
 
-          {/* Barra superior móvil + barra contextual en vistas activas */}
+          {/* Barra superior limpia (en portada flota sutilmente arriba con conmutador Noche/Día y ⌘K) */}
           <header
             className={`relative z-20 flex shrink-0 items-center justify-between gap-2 px-4 py-2.5 ${
-              enPortada ? "md:hidden" : "border-b"
+              enPortada ? "" : "border-b"
             }`}
             style={{
               borderColor: enPortada ? "transparent" : pal.linea,
@@ -1800,9 +1820,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               )}
 
               <span className="inline-flex items-center gap-1.5 md:hidden">
-                <span style={{ color: pal.acento }}>
-                  <IconoCasa casa="esme" tamano={17} />
-                </span>
+                <EmblemaVivoEsme pal={pal} tamano={20} />
                 <span
                   className="text-[17px] font-semibold tracking-[-0.03em]"
                   style={{ fontFamily: '"Bricolage Grotesque Variable", "Geist Variable", sans-serif' }}
@@ -1912,6 +1930,37 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
               <button
                 type="button"
+                data-testid="btn-toggle-dia-noche"
+                onClick={() => {
+                  const destino: MundoVisual = pal.esClaro ? "nyx" : "marfil";
+                  const docTrans = document as Document & {
+                    startViewTransition?: (cb: () => void) => void;
+                  };
+                  if (typeof docTrans.startViewTransition === "function") {
+                    docTrans.startViewTransition(() => cambiarMundo(destino));
+                  } else {
+                    cambiarMundo(destino);
+                  }
+                }}
+                aria-label={pal.esClaro ? "Cambiar a modo noche Obsidiana" : "Cambiar a modo día Galería Marfil"}
+                title={pal.esClaro ? "Noche · Obsidiana" : "Día · Marfil"}
+                className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
+                style={{
+                  backgroundColor: enPortada ? pal.fondoPildoraPortada : "transparent",
+                  borderColor: pal.lineaFuerte,
+                  color: pal.tinta,
+                }}
+              >
+                {pal.esClaro ? (
+                  <Moon className="size-3.5" style={{ color: pal.acento }} />
+                ) : (
+                  <Sun className="size-3.5" style={{ color: pal.aviso }} />
+                )}
+                <span className="hidden sm:inline">{pal.esClaro ? "Noche" : "Día"}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setModalAdnAbierto(true)}
                 aria-label="Abrir Estudio de ADN Visual"
                 className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px] font-medium"
@@ -1942,9 +1991,20 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             </div>
           </header>
 
-          {/* Renderizado de la superficie viva activa */}
+          {/* Renderizado de la superficie viva activa (vistas secundarias con carga diferida React.lazy) */}
           <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
-            {superficie === "plantilla" && (
+            <Suspense
+              fallback={
+                <div
+                  data-testid="suspense-cargando-superficie"
+                  className="flex flex-1 items-center justify-center text-[13px]"
+                  style={{ color: pal.tintaSuave }}
+                >
+                  Abriendo superficie...
+                </div>
+              }
+            >
+              {superficie === "plantilla" && (
               <VistaPlantillaActiva
                 pal={pal}
                 cliente={cliente}
@@ -2157,6 +2217,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 usarMotorReal={usarMotorReal}
               />
             )}
+            </Suspense>
           </div>
         </main>
 

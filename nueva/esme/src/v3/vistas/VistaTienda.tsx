@@ -19,6 +19,8 @@ import {
   Moon,
   Palette,
   Play,
+  Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Share2,
@@ -39,6 +41,7 @@ import { CifraViva } from "../CifraViva";
 import type {
   ArticuloTiendaVivoV3,
   ClienteVivoV3,
+  EstadoTiendaVivaClienteV3,
   PiezaCatalogoUniversalV3,
   RespuestaExplorarCatalogoV3,
 } from "../cliente-vivo";
@@ -1122,6 +1125,105 @@ export function VistaTienda({
     ? `Ed25519 verificado (${registro.verificacion.clavesFijadas.length} claves fijadas)`
     : "Firma Ed25519 sin validar";
 
+  // Ronda 23 — Estado vivo de Tienda Privada de Empresa + Publicación de Creadores + Sincronización Continua
+  const [estadoTiendaViva, setEstadoTiendaViva] = useState<EstadoTiendaVivaClienteV3 | null>(null);
+  const [sincronizandoCatalogo, setSincronizandoCatalogo] = useState(false);
+  const [publicadorAbierto, setPublicadorAbierto] = useState(false);
+  const [pubNombre, setPubNombre] = useState("");
+  const [pubTipo, setPubTipo] = useState<"app" | "plantilla" | "skill">("app");
+  const [pubIntencion, setPubIntencion] = useState<string>("automatizar");
+  const [pubDescripcion, setPubDescripcion] = useState("");
+  const [pubPermisos, setPubPermisos] = useState("Solo lectura en carpeta autorizada");
+  const [pubConfig, setPubConfig] = useState("");
+  const [publicandoPieza, setPublicandoPieza] = useState(false);
+  const [errorPublicacion, setErrorPublicacion] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof cliente.obtenerEstadoTiendaViva !== "function") return;
+    let activo = true;
+    void cliente
+      .obtenerEstadoTiendaViva()
+      .then((est) => {
+        if (activo && est.ok) setEstadoTiendaViva(est);
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [cliente]);
+
+  const sincronizarCatalogoVivo = async () => {
+    if (typeof cliente.sincronizarTiendaViva !== "function") return;
+    setSincronizandoCatalogo(true);
+    try {
+      const est = await cliente.sincronizarTiendaViva();
+      if (est.ok) {
+        setEstadoTiendaViva(est);
+        setMensajeEstado(
+          `Catálogo actualizado: ${est.totalUnificado.toLocaleString("es-419")} piezas indexadas (${est.visibilidad === "privada_empresa" ? "entorno privado de empresa" : "abierto al público"}).`,
+        );
+      }
+    } finally {
+      setSincronizandoCatalogo(false);
+    }
+  };
+
+  const enviarPublicacionTienda = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (typeof cliente.publicarEnTiendaViva !== "function") return;
+    setPublicandoPieza(true);
+    setErrorPublicacion(null);
+    try {
+      const res = await cliente.publicarEnTiendaViva({
+        nombre: pubNombre,
+        tipo: pubTipo,
+        intencion: pubIntencion,
+        descripcion: pubDescripcion,
+        permisos: pubPermisos
+          .split(",")
+          .map((p) => p.trim())
+          .filter(Boolean),
+        configuracion: pubConfig,
+        alcance: estadoTiendaViva?.visibilidad ?? "privada_empresa",
+      });
+      if (!res.ok) {
+        const detalle = res.hallazgosSeguridad?.length ? ` ${res.hallazgosSeguridad[0]}` : "";
+        setErrorPublicacion(`${res.error ?? "No se pudo publicar la pieza."}${detalle}`);
+        return;
+      }
+      if (res.estado) setEstadoTiendaViva(res.estado);
+      setMensajeEstado(`«${pubNombre.trim()}» auditada y publicada en tu catálogo.`);
+      setPubNombre("");
+      setPubDescripcion("");
+      setPubConfig("");
+      setPublicadorAbierto(false);
+      if (typeof cliente.explorarCatalogoUniversal === "function") {
+        void cliente.explorarCatalogoUniversal({ intencion: intencionActiva }).then((u) => {
+          if (u.ok) setCatalogoUniversalApps(u);
+        });
+      }
+    } finally {
+      setPublicandoPieza(false);
+    }
+  };
+
+  const alternarVisibilidadTienda = async () => {
+    if (typeof cliente.cambiarVisibilidadTiendaViva !== "function") return;
+    const actual = estadoTiendaViva?.visibilidad ?? "privada_empresa";
+    const destino = actual === "privada_empresa" ? "publica" : "privada_empresa";
+    const res = await cliente.cambiarVisibilidadTiendaViva(destino);
+    if (res.ok) {
+      setEstadoTiendaViva(res);
+      setMensajeEstado(
+        destino === "privada_empresa"
+          ? "La Tienda quedó en modo privado para pruebas internas de la empresa."
+          : "La Tienda quedó lista en modo público.",
+      );
+    } else if (res.error) {
+      setMensajeEstado(res.error);
+    }
+  };
+
   // Consulta al catálogo universal curado al explorar Apps por intención
   useEffect(() => {
     if (pestana !== "apps" || typeof cliente.explorarCatalogoUniversal !== "function") return;
@@ -1767,6 +1869,227 @@ export function VistaTienda({
             </div>
           </div>
         </header>
+
+        {/* Franja R23: Privacidad de empresa + Catálogo en actualización continua + Publicar */}
+        <section
+          data-testid="tienda-barra-viva-empresa"
+          className="esme-superficie-nivel-dios flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-[12.5px]"
+          style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoPanel }}
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span
+              data-testid="tienda-badge-visibilidad"
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium"
+              style={{
+                borderColor:
+                  (estadoTiendaViva?.visibilidad ?? "privada_empresa") === "privada_empresa"
+                    ? pal.aviso
+                    : pal.exito,
+                color:
+                  (estadoTiendaViva?.visibilidad ?? "privada_empresa") === "privada_empresa"
+                    ? pal.aviso
+                    : pal.exito,
+              }}
+            >
+              {(estadoTiendaViva?.visibilidad ?? "privada_empresa") === "privada_empresa" ? (
+                <Lock className="size-3.5" />
+              ) : (
+                <Globe className="size-3.5" />
+              )}
+              <span>
+                {(estadoTiendaViva?.visibilidad ?? "privada_empresa") === "privada_empresa"
+                  ? "Catálogo privado · Pruebas empresa"
+                  : "Catálogo público abierto"}
+              </span>
+            </span>
+
+            <span className="esme-tabular" style={{ color: pal.tintaSecundaria }}>
+              <strong style={{ color: pal.tinta }}>
+                {(estadoTiendaViva?.totalUnificado ?? 75125).toLocaleString("es-419")}
+              </strong>{" "}
+              piezas indexadas en actualización continua
+              {(estadoTiendaViva?.totalPublicacionesPropias ?? 0) > 0 && (
+                <span> · {estadoTiendaViva!.totalPublicacionesPropias} creadas por tu equipo</span>
+              )}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="btn-sincronizar-catalogo"
+              disabled={sincronizandoCatalogo}
+              onClick={() => void sincronizarCatalogoVivo()}
+              className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
+              style={{ borderColor: pal.lineaFuerte, color: pal.tinta }}
+            >
+              <RefreshCw className={`size-3.5 ${sincronizandoCatalogo ? "animate-spin" : ""}`} />
+              <span>{sincronizandoCatalogo ? "Actualizando..." : "Actualizar catálogo"}</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="btn-alternar-visibilidad-tienda"
+              onClick={() => void alternarVisibilidadTienda()}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-85"
+              style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
+            >
+              <span>
+                {(estadoTiendaViva?.visibilidad ?? "privada_empresa") === "privada_empresa"
+                  ? "Preparar publicación pública"
+                  : "Pasar a privado"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="btn-abrir-publicador-tienda"
+              onClick={() => setPublicadorAbierto((v) => !v)}
+              className="esme-micro-eleva inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12.5px] font-semibold"
+              style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+            >
+              <Plus className="size-3.5" />
+              <span>{publicadorAbierto ? "Cerrar publicador" : "Publicar en la Tienda"}</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Formulario limpio para que cualquier persona/equipo cree y monte piezas en La Tienda */}
+        {publicadorAbierto && (
+          <form
+            data-testid="formulario-publicar-tienda"
+            onSubmit={(e) => void enviarPublicacionTienda(e)}
+            className="esme-superficie-nivel-dios space-y-4 rounded-2xl border p-5"
+            style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoPanel }}
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="esme-editorial text-[20px] font-medium" style={{ color: pal.tinta }}>
+                  Crear y publicar en la Tienda
+                </h2>
+                <p className="text-[12.5px]" style={{ color: pal.tintaSecundaria }}>
+                  Pasa auditoría automática de seguridad y queda disponible al instante en el catálogo{" "}
+                  {(estadoTiendaViva?.visibilidad ?? "privada_empresa") === "privada_empresa"
+                    ? "privado de tu empresa."
+                    : "público."}
+                </p>
+              </div>
+            </div>
+
+            {errorPublicacion && (
+              <p data-testid="error-publicar-tienda" role="alert" className="text-[12.5px]" style={{ color: pal.alerta }}>
+                {errorPublicacion}
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="space-y-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                <span>Nombre de la pieza</span>
+                <input
+                  type="text"
+                  required
+                  data-testid="input-publicar-nombre"
+                  value={pubNombre}
+                  onChange={(e) => setPubNombre(e.target.value)}
+                  placeholder="Ej. Conciliador contable mensual"
+                  className="w-full rounded-xl border px-3 py-2 text-[13px]"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer, color: pal.tinta }}
+                />
+              </label>
+
+              <label className="space-y-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                <span>Tipo</span>
+                <select
+                  data-testid="select-publicar-tipo"
+                  value={pubTipo}
+                  onChange={(e) => setPubTipo(e.target.value as "app" | "plantilla" | "skill")}
+                  className="w-full rounded-xl border px-3 py-2 text-[13px]"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer, color: pal.tinta }}
+                >
+                  <option value="app">App / Herramienta</option>
+                  <option value="plantilla">Plantilla estructural</option>
+                  <option value="skill">Capacidad / Flujo</option>
+                </select>
+              </label>
+
+              <label className="space-y-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                <span>Área</span>
+                <select
+                  value={pubIntencion}
+                  onChange={(e) => setPubIntencion(e.target.value)}
+                  className="w-full rounded-xl border px-3 py-2 text-[13px]"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer, color: pal.tinta }}
+                >
+                  <option value="programar">Programar</option>
+                  <option value="disenar">Diseñar</option>
+                  <option value="documentos">Documentos</option>
+                  <option value="investigar">Investigar</option>
+                  <option value="automatizar">Automatizar</option>
+                  <option value="tus-ias">Tus IAs</option>
+                </select>
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+              <span>Qué hace y qué resultado entrega</span>
+              <textarea
+                required
+                rows={2}
+                data-testid="input-publicar-descripcion"
+                value={pubDescripcion}
+                onChange={(e) => setPubDescripcion(e.target.value)}
+                placeholder="Explica en palabras claras qué resuelve para el equipo..."
+                className="w-full rounded-xl border px-3 py-2 text-[13px]"
+                style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer, color: pal.tinta }}
+              />
+            </label>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                <span>Permisos claros (separados por coma)</span>
+                <input
+                  type="text"
+                  value={pubPermisos}
+                  onChange={(e) => setPubPermisos(e.target.value)}
+                  className="w-full rounded-xl border px-3 py-2 text-[13px]"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer, color: pal.tinta }}
+                />
+              </label>
+
+              <label className="space-y-1 text-[12px]" style={{ color: pal.tintaSecundaria }}>
+                <span>Instrucción o configuración base (opcional)</span>
+                <input
+                  type="text"
+                  value={pubConfig}
+                  onChange={(e) => setPubConfig(e.target.value)}
+                  placeholder="Ej. Verificar totales con 2 decimales y citar origen"
+                  className="w-full rounded-xl border px-3 py-2 text-[13px]"
+                  style={{ borderColor: pal.lineaFuerte, backgroundColor: pal.fondoComposer, color: pal.tinta }}
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPublicadorAbierto(false)}
+                className="rounded-xl border px-3.5 py-2 text-[12.5px] font-medium"
+                style={{ borderColor: pal.lineaFuerte, color: pal.tintaSecundaria }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                data-testid="btn-confirmar-publicar-tienda"
+                disabled={publicandoPieza}
+                className="rounded-xl px-4 py-2 text-[12.5px] font-semibold disabled:opacity-60"
+                style={{ backgroundColor: pal.acento, color: pal.tintaSobreAcento }}
+              >
+                {publicandoPieza ? "Auditando y publicando..." : "Auditar y publicar"}
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Aviso fail-closed solo si la firma real reportó error */}
         {!firmaValida && (
