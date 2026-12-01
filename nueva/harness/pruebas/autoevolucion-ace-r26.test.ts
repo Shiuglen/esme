@@ -100,7 +100,7 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
     const pb = crearPlaybookAceVivo();
     const inicial = pb.resumenPlaybookAce();
     expect(inicial.ok).toBe(true);
-    expect(inicial.version).toBe("3.28.0");
+    expect(inicial.version).toBe("3.29.0");
     expect(inicial.totalReglas).toBeGreaterThanOrEqual(4);
     expect(inicial.curadasAutomaticamente).toBe(0);
 
@@ -194,7 +194,7 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
     });
 
     expect(res.ok).toBe(true);
-    expect(res.version).toBe("3.28.0");
+    expect(res.version).toBe("3.29.0");
     // Todas las peticiones HTTP son estrictamente 127.0.0.1
     expect(urlsConsultadas.length).toBeGreaterThanOrEqual(3);
     expect(urlsConsultadas.every((u) => new URL(u).hostname === "127.0.0.1")).toBe(true);
@@ -240,7 +240,7 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
       { playbookAce: pb },
     );
 
-    expect(VERSION_MOTOR_RAZONAMIENTO_V3).toBe("3.28.0");
+    expect(VERSION_MOTOR_RAZONAMIENTO_V3).toBe("3.29.0");
     expect(res.ok).toBe(true);
     expect(res.convergioPorAutorreparacion).toBe(true);
     expect(res.intentosAutorreparacion.length).toBe(2);
@@ -280,9 +280,9 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
     const res = await ejecutarAutoevolucionReal({ playbookAce: pb });
 
     expect(res.ok).toBe(true);
-    expect(res.version).toBe("3.28.0");
-    expect(res.tareasTotales).toBe(10);
-    expect(res.tareasAprobadas).toBe(10);
+    expect(res.version).toBe("3.29.0");
+    expect(res.tareasTotales).toBe(12);
+    expect(res.tareasAprobadas).toBe(12);
     expect(res.tasaExitoPct).toBe(100);
     expect(res.autorreparacionesExitosas).toBeGreaterThanOrEqual(1);
     expect(res.deltasAceCurados).toBeGreaterThanOrEqual(1);
@@ -299,12 +299,14 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
       "escalera-y-storm",
       "nucleo-rust-nativo",
       "evolucion-mcts-y-artefacto-nonce",
+      "swe-autonomo-multiarchivo",
+      "automejora-y-torneo-nube",
     ]);
     expect(res.tareas.every((t) => t.aprobada)).toBe(true);
   });
 
   it("Endpoints HTTP v3.26.0: SSE /stream, /autoevolucionar (6/6), /playbook, /motores, RBAC y 403 en Direct Law", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.28.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.29.0");
 
     // 1. GET /api/v3/inteligencia/playbook y /motores (401 sin ficha, 200 con ficha)
     expect((await llamarJson(puerto, "GET", "/api/v3/inteligencia/playbook")).status).toBe(401);
@@ -315,14 +317,14 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
     });
     expect(rPlay.status).toBe(200);
     expect(rPlay.json.ok).toBe(true);
-    expect(rPlay.json.version).toBe("3.28.0");
+    expect(rPlay.json.version).toBe("3.29.0");
 
     const rMot = await llamarJson(puerto, "GET", "/api/v3/inteligencia/motores", {
       ficha: FICHA_PRUEBA_R26,
     });
     expect(rMot.status).toBe(200);
     expect(rMot.json.ok).toBe(true);
-    expect(rMot.json.version).toBe("3.28.0");
+    expect(rMot.json.version).toBe("3.29.0");
     expect(Array.isArray(rMot.json.motoresLocales)).toBe(true);
     expect(Array.isArray(rMot.json.apisConfiguradas)).toBe(true);
 
@@ -371,9 +373,9 @@ describe("Ronda 26 (v3.26.0) — Playbook ACE, Motores Universales, Autorreparac
     });
     expect(rAuto.status).toBe(200);
     expect(rAuto.json.ok).toBe(true);
-    expect(rAuto.json.version).toBe("3.28.0");
-    expect(rAuto.json.tareasAprobadas).toBe(10);
-    expect(rAuto.json.tareasTotales).toBe(10);
+    expect(rAuto.json.version).toBe("3.29.0");
+    expect(rAuto.json.tareasAprobadas).toBe(12);
+    expect(rAuto.json.tareasTotales).toBe(12);
     expect(rAuto.json.tasaExitoPct).toBe(100);
     expect(Number(rAuto.json.autorreparacionesExitosas)).toBeGreaterThanOrEqual(1);
 

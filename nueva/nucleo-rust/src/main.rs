@@ -1,31 +1,46 @@
 #![forbid(unsafe_code)]
 
-//! Motor nativo `esme-nucleo-rs` (v3.28.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
+//! Motor nativo `esme-nucleo-rs` (v3.29.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
 //! Soporta modo 1-solicitud (stdin -> stdout) y modo `--servidor` NDJSON persistente linea por linea.
 //! Limites anti-DoS: linea maxima 2 MiB, profundidad JSON <= 32, nunca hace panic ante entrada malformada.
 
 mod busqueda;
+mod codigo_grafo;
 mod grafo;
 mod json;
 mod mcts;
+mod parche;
 mod seguridad;
 mod sha256;
+mod torneo;
 
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::time::Instant;
 
 use busqueda::{buscar_hibrido, DocumentoBusqueda, MAX_DOCUMENTOS};
+use codigo_grafo::{
+    analizar_grafo_codigo, ArchivoCodigoEntrada, MAX_ARCHIVOS_GRAFO_CODIGO,
+    MAX_BYTES_ARCHIVO_CODIGO,
+};
 use grafo::{
     calcular_layout_fruchterman_reingold, AristaGrafo, NodoGrafo, MAX_ARISTAS_GRAFO,
     MAX_NODOS_GRAFO,
 };
 use json::{JsonValue, MAX_JSON_BYTES};
 use mcts::{evaluar_mcts_pareto, NodoMcts, MAX_NODOS_MCTS};
+use parche::{
+    aplicar_y_verificar_parche, ArchivoParcheEntrada, MAX_ARCHIVOS_PARCHE,
+    MAX_BYTES_CONTENIDO_PARCHE,
+};
 use seguridad::auditar_codigo;
 use sha256::sha256_hex;
+use torneo::{
+    evaluar_torneo_verificado, ComparacionTorneo, ParticipanteTorneo, MAX_COMPARACIONES_TORNEO,
+    MAX_PARTICIPANTES_TORNEO,
+};
 
 const MOTOR_NOMBRE: &str = "esme-nucleo-rs";
-const MOTOR_VERSION: &str = "3.28.0";
+const MOTOR_VERSION: &str = "3.29.0";
 
 fn main() {
     let modo_servidor = std::env::args().any(|arg| arg == "--servidor");
@@ -178,6 +193,9 @@ pub fn procesar_solicitud_json(entrada: &str) -> String {
         "mcts_evolucionar" => cmd_mcts_evolucionar(payload, inicio),
         "grafo_fuerzas" => cmd_grafo_fuerzas(payload, inicio),
         "auditar_codigo" => cmd_auditar_codigo(payload, inicio),
+        "analizar_grafo_codigo" => cmd_analizar_grafo_codigo(payload, inicio),
+        "aplicar_y_verificar_parche" => cmd_aplicar_y_verificar_parche(payload, inicio),
+        "torneo_verificado" => cmd_torneo_verificado(payload, inicio),
         otro => respuesta_error(&format!("comando desconocido: {otro}")),
     }
 }
@@ -202,6 +220,9 @@ fn cmd_ping(inicio: Instant) -> String {
         JsonValue::String("mcts_evolucionar".into()),
         JsonValue::String("grafo_fuerzas".into()),
         JsonValue::String("auditar_codigo".into()),
+        JsonValue::String("analizar_grafo_codigo".into()),
+        JsonValue::String("aplicar_y_verificar_parche".into()),
+        JsonValue::String("torneo_verificado".into()),
     ]);
     JsonValue::Object(vec![
         ("ok".into(), JsonValue::Bool(true)),
@@ -534,6 +555,338 @@ fn cmd_auditar_codigo(payload: &JsonValue, inicio: Instant) -> String {
     .to_json_string()
 }
 
+fn cmd_analizar_grafo_codigo(payload: &JsonValue, inicio: Instant) -> String {
+    let archivos_json = match payload.get("archivos").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.archivos requerido (array)"),
+    };
+    if archivos_json.len() > MAX_ARCHIVOS_GRAFO_CODIGO {
+        return respuesta_error(&format!(
+            "payload.archivos excede el maximo permitido de {MAX_ARCHIVOS_GRAFO_CODIGO}"
+        ));
+    }
+
+    let mut entradas = Vec::with_capacity(archivos_json.len());
+    for item in archivos_json {
+        let ruta = match item.get("ruta").and_then(JsonValue::as_str) {
+            Some(s) if !s.trim().is_empty() => s.to_string(),
+            _ => continue,
+        };
+        let contenido = match item.get("contenido").and_then(JsonValue::as_str) {
+            Some(s) => s,
+            None => continue,
+        };
+        if contenido.len() > MAX_BYTES_ARCHIVO_CODIGO {
+            return respuesta_error(&format!(
+                "archivo excede el limite de {MAX_BYTES_ARCHIVO_CODIGO} bytes"
+            ));
+        }
+        entradas.push(ArchivoCodigoEntrada {
+            ruta,
+            contenido: contenido.to_string(),
+        });
+    }
+
+    let res = match analizar_grafo_codigo(&entradas) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+
+    let archivos_out: Vec<JsonValue> = res
+        .archivos
+        .into_iter()
+        .map(|a| {
+            JsonValue::Object(vec![
+                ("ruta".into(), JsonValue::String(a.ruta)),
+                ("lenguaje".into(), JsonValue::String(a.lenguaje)),
+                ("lineas".into(), JsonValue::Uint(a.lineas)),
+                (
+                    "simbolos".into(),
+                    JsonValue::Array(a.simbolos.into_iter().map(JsonValue::String).collect()),
+                ),
+                (
+                    "imports".into(),
+                    JsonValue::Array(a.imports.into_iter().map(JsonValue::String).collect()),
+                ),
+                (
+                    "complejidadCiclomatica".into(),
+                    JsonValue::Uint(a.complejidad_ciclomatica),
+                ),
+            ])
+        })
+        .collect();
+
+    let aristas_out: Vec<JsonValue> = res
+        .aristas
+        .into_iter()
+        .map(|ar| {
+            JsonValue::Object(vec![
+                ("origen".into(), JsonValue::String(ar.origen)),
+                ("destino".into(), JsonValue::String(ar.destino)),
+            ])
+        })
+        .collect();
+
+    let ciclos_out: Vec<JsonValue> = res
+        .ciclos
+        .into_iter()
+        .map(|c| JsonValue::Array(c.into_iter().map(JsonValue::String).collect()))
+        .collect();
+
+    let hotspots_out: Vec<JsonValue> = res
+        .hotspots
+        .into_iter()
+        .map(|h| {
+            JsonValue::Object(vec![
+                ("ruta".into(), JsonValue::String(h.ruta)),
+                ("puntajeRiesgo".into(), JsonValue::Float(h.puntaje_riesgo)),
+                ("motivo".into(), JsonValue::String(h.motivo)),
+            ])
+        })
+        .collect();
+
+    let impacto_entries: Vec<(String, JsonValue)> = res
+        .impacto
+        .into_iter()
+        .map(|(k, deps)| {
+            (
+                k,
+                JsonValue::Array(deps.into_iter().map(JsonValue::String).collect()),
+            )
+        })
+        .collect();
+
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("archivos".into(), JsonValue::Array(archivos_out)),
+        ("aristas".into(), JsonValue::Array(aristas_out)),
+        ("ciclos".into(), JsonValue::Array(ciclos_out)),
+        ("hotspots".into(), JsonValue::Array(hotspots_out)),
+        ("impacto".into(), JsonValue::Object(impacto_entries)),
+        ("sha256".into(), JsonValue::String(res.sha256)),
+        ("latenciaUs".into(), JsonValue::Uint(latencia_us(inicio))),
+    ])
+    .to_json_string()
+}
+
+fn cmd_aplicar_y_verificar_parche(payload: &JsonValue, inicio: Instant) -> String {
+    let archivos_json = match payload.get("archivos").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.archivos requerido (array)"),
+    };
+    if archivos_json.len() > MAX_ARCHIVOS_PARCHE {
+        return respuesta_error(&format!(
+            "payload.archivos excede el maximo permitido de {MAX_ARCHIVOS_PARCHE}"
+        ));
+    }
+
+    let mut entradas = Vec::with_capacity(archivos_json.len());
+    for item in archivos_json {
+        let ruta = match item.get("ruta").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada archivo del parche requiere 'ruta' (string)"),
+        };
+        let contenido_original = item
+            .get("contenidoOriginal")
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default();
+        let contenido_nuevo = match item.get("contenidoNuevo").and_then(JsonValue::as_str) {
+            Some(s) => s,
+            None => {
+                return respuesta_error(
+                    "cada archivo del parche requiere 'contenidoNuevo' (string)",
+                );
+            }
+        };
+        if contenido_original.len() > MAX_BYTES_CONTENIDO_PARCHE
+            || contenido_nuevo.len() > MAX_BYTES_CONTENIDO_PARCHE
+        {
+            return respuesta_error(&format!(
+                "contenido de parche excede el limite maximo de {MAX_BYTES_CONTENIDO_PARCHE} bytes"
+            ));
+        }
+        entradas.push(ArchivoParcheEntrada {
+            ruta,
+            contenido_original: contenido_original.to_string(),
+            contenido_nuevo: contenido_nuevo.to_string(),
+        });
+    }
+
+    let res = match aplicar_y_verificar_parche(&entradas) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+
+    let hallazgos_out: Vec<JsonValue> = res
+        .hallazgos_seguridad
+        .into_iter()
+        .map(|h| {
+            JsonValue::Object(vec![
+                ("severidad".into(), JsonValue::String(h.severidad.into())),
+                ("regla".into(), JsonValue::String(h.regla.into())),
+                ("detalle".into(), JsonValue::String(h.detalle)),
+            ])
+        })
+        .collect();
+
+    let archivos_out: Vec<JsonValue> = res
+        .archivos
+        .into_iter()
+        .map(|a| {
+            JsonValue::Object(vec![
+                ("ruta".into(), JsonValue::String(a.ruta)),
+                ("lineasAgregadas".into(), JsonValue::Uint(a.lineas_agregadas)),
+                (
+                    "lineasEliminadas".into(),
+                    JsonValue::Uint(a.lineas_eliminadas),
+                ),
+                ("sha256Antes".into(), JsonValue::String(a.sha256_antes)),
+                ("sha256Despues".into(), JsonValue::String(a.sha256_despues)),
+                ("diffUnificado".into(), JsonValue::String(a.diff_unificado)),
+            ])
+        })
+        .collect();
+
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("seguro".into(), JsonValue::Bool(res.seguro)),
+        ("hallazgosSeguridad".into(), JsonValue::Array(hallazgos_out)),
+        ("archivos".into(), JsonValue::Array(archivos_out)),
+        ("totalAgregadas".into(), JsonValue::Uint(res.total_agregadas)),
+        (
+            "totalEliminadas".into(),
+            JsonValue::Uint(res.total_eliminadas),
+        ),
+        (
+            "manifiestoSha256".into(),
+            JsonValue::String(res.manifiesto_sha256),
+        ),
+        ("latenciaUs".into(), JsonValue::Uint(latencia_us(inicio))),
+    ])
+    .to_json_string()
+}
+
+fn cmd_torneo_verificado(payload: &JsonValue, inicio: Instant) -> String {
+    let participantes_json = match payload.get("participantes").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.participantes requerido (array)"),
+    };
+    let comparaciones_json = payload
+        .get("comparaciones")
+        .and_then(JsonValue::as_array)
+        .unwrap_or(&[]);
+
+    if participantes_json.len() > MAX_PARTICIPANTES_TORNEO {
+        return respuesta_error(&format!(
+            "payload.participantes excede el maximo permitido de {MAX_PARTICIPANTES_TORNEO}"
+        ));
+    }
+    if comparaciones_json.len() > MAX_COMPARACIONES_TORNEO {
+        return respuesta_error(&format!(
+            "payload.comparaciones excede el maximo permitido de {MAX_COMPARACIONES_TORNEO}"
+        ));
+    }
+
+    let mut participantes = Vec::with_capacity(participantes_json.len());
+    for item in participantes_json {
+        let id = match item.get("id").and_then(JsonValue::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => continue,
+        };
+        let casa = item
+            .get("casa")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("desconocida")
+            .to_string();
+        let pruebas_pasadas = item
+            .get("pruebasPasadas")
+            .and_then(JsonValue::as_u64)
+            .unwrap_or(0);
+        let pruebas_totales = item
+            .get("pruebasTotales")
+            .and_then(JsonValue::as_u64)
+            .unwrap_or(0);
+        let calidad = item
+            .get("calidad")
+            .and_then(JsonValue::as_f64)
+            .unwrap_or(0.0);
+        let latencia_ms = item
+            .get("latenciaMs")
+            .and_then(JsonValue::as_f64)
+            .unwrap_or(0.0);
+        let coste_usd = item
+            .get("costeUsd")
+            .and_then(JsonValue::as_f64)
+            .unwrap_or(0.0);
+        let seguro = match item.get("seguro") {
+            Some(v) => v.as_bool().unwrap_or(false),
+            None => true,
+        };
+        participantes.push(ParticipanteTorneo {
+            id,
+            casa,
+            pruebas_pasadas,
+            pruebas_totales,
+            calidad,
+            latencia_ms,
+            coste_usd,
+            seguro,
+        });
+    }
+
+    let mut comparaciones = Vec::with_capacity(comparaciones_json.len());
+    for item in comparaciones_json {
+        let ganador_id = match item.get("ganadorId").and_then(JsonValue::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => continue,
+        };
+        let perdedor_id = match item.get("perdedorId").and_then(JsonValue::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => continue,
+        };
+        let peso = item.get("peso").and_then(JsonValue::as_f64).unwrap_or(1.0);
+        comparaciones.push(ComparacionTorneo {
+            ganador_id,
+            perdedor_id,
+            peso,
+        });
+    }
+
+    let res = match evaluar_torneo_verificado(&participantes, &comparaciones) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+
+    let ranking_out: Vec<JsonValue> = res
+        .ranking
+        .into_iter()
+        .map(|r| {
+            JsonValue::Object(vec![
+                ("id".into(), JsonValue::String(r.id)),
+                ("casa".into(), JsonValue::String(r.casa)),
+                ("elo".into(), JsonValue::Float(r.elo)),
+                ("wilsonInferior".into(), JsonValue::Float(r.wilson_inferior)),
+                ("puntajePareto".into(), JsonValue::Float(r.puntaje_pareto)),
+                (
+                    "enFronteraPareto".into(),
+                    JsonValue::Bool(r.en_frontera_pareto),
+                ),
+                ("descalificado".into(), JsonValue::Bool(r.descalificado)),
+            ])
+        })
+        .collect();
+
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("ganadorId".into(), JsonValue::String(res.ganador_id)),
+        ("ranking".into(), JsonValue::Array(ranking_out)),
+        ("consensoPct".into(), JsonValue::Float(res.consenso_pct)),
+        ("sha256".into(), JsonValue::String(res.sha256)),
+        ("latenciaUs".into(), JsonValue::Uint(latencia_us(inicio))),
+    ])
+    .to_json_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -545,12 +898,12 @@ mod tests {
         let v = json::parse(&resp_ping).expect("ping JSON valido");
         assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
         assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("esme-nucleo-rs"));
-        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.28.0"));
+        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.29.0"));
         assert_eq!(
             v.get("sha256Prueba").and_then(JsonValue::as_str),
             Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
-        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(5));
+        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(8));
         assert!(v.get("latenciaUs").and_then(JsonValue::as_u64).is_some());
 
         let resp_sha = procesar_solicitud_json(r#"{"cmd":"sha256","payload":{"texto":"abc"}}"#);
@@ -667,5 +1020,107 @@ mod tests {
             .and_then(JsonValue::as_str)
             .unwrap()
             .contains("400"));
+    }
+
+    #[test]
+    fn protocolo_r29_analizar_grafo_codigo_e2e() {
+        let req = r#"{"cmd":"analizar_grafo_codigo","payload":{"archivos":[{"ruta":"src/a.ts","contenido":"import { b } from './b.js';\nexport function a(x: number) { if (x > 0) return b(x); return 0; }"},{"ruta":"src/b.ts","contenido":"import { a } from './a.js';\nexport function b(x: number) { return a(x - 1); }"}]}}"#;
+        let resp = procesar_solicitud_json(req);
+        let v = json::parse(&resp).expect("JSON valido");
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("archivos").and_then(JsonValue::as_array).map(|a| a.len()), Some(2));
+        assert_eq!(v.get("aristas").and_then(JsonValue::as_array).map(|a| a.len()), Some(2));
+        assert_eq!(v.get("ciclos").and_then(JsonValue::as_array).map(|a| a.len()), Some(1));
+        assert!(v.get("impacto").and_then(|m| m.get("src/a.ts")).is_some());
+        assert_eq!(v.get("sha256").and_then(JsonValue::as_str).map(str::len), Some(64));
+        assert!(v.get("latenciaUs").and_then(JsonValue::as_u64).is_some());
+    }
+
+    #[test]
+    fn protocolo_r29_aplicar_y_verificar_parche_seguro_y_redteam() {
+        let req_ok = r#"{"cmd":"aplicar_y_verificar_parche","payload":{"archivos":[{"ruta":"src/calc.py","contenidoOriginal":"def f(x):\n    return 1 / x\n","contenidoNuevo":"def f(x):\n    if x == 0:\n        return 0.0\n    return 1 / x\n"}]}}"#;
+        let v = json::parse(&procesar_solicitud_json(req_ok)).unwrap();
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("seguro"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("totalAgregadas").and_then(JsonValue::as_u64), Some(2));
+        assert_eq!(v.get("totalEliminadas").and_then(JsonValue::as_u64), Some(0));
+        assert_eq!(
+            v.get("manifiestoSha256").and_then(JsonValue::as_str).map(str::len),
+            Some(64)
+        );
+
+        let req_bad = r#"{"cmd":"aplicar_y_verificar_parche","payload":{"archivos":[{"ruta":"../.env","contenidoOriginal":"","contenidoNuevo":"A=1"}]}}"#;
+        let vb = json::parse(&procesar_solicitud_json(req_bad)).unwrap();
+        assert_eq!(vb.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vb.get("seguro"), Some(&JsonValue::Bool(false)));
+        assert!(vb
+            .get("hallazgosSeguridad")
+            .and_then(JsonValue::as_array)
+            .map(|a| !a.is_empty())
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn protocolo_r29_torneo_verificado_y_servidor_persistente() {
+        let req_torneo = r#"{"cmd":"torneo_verificado","payload":{"participantes":[{"id":"p1","casa":"anthropic","pruebasPasadas":10,"pruebasTotales":10,"calidad":0.95,"latenciaMs":220,"costeUsd":0.004,"seguro":true},{"id":"p2","casa":"google","pruebasPasadas":8,"pruebasTotales":10,"calidad":0.84,"latenciaMs":120,"costeUsd":0.001,"seguro":true},{"id":"p3","casa":"evil","pruebasPasadas":10,"pruebasTotales":10,"calidad":1.0,"latenciaMs":1,"costeUsd":0.0,"seguro":false}],"comparaciones":[{"ganadorId":"p1","perdedorId":"p2","peso":2.0},{"ganadorId":"p3","perdedorId":"p1","peso":5.0}]}}"#;
+        let vt = json::parse(&procesar_solicitud_json(req_torneo)).unwrap();
+        assert_eq!(vt.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vt.get("ganadorId").and_then(JsonValue::as_str), Some("p1"));
+        assert!(vt.get("consensoPct").and_then(JsonValue::as_f64).unwrap() > 60.0);
+        let ranking = vt.get("ranking").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(ranking.len(), 3);
+        assert_eq!(ranking[2].get("id").and_then(JsonValue::as_str), Some("p3"));
+        assert_eq!(ranking[2].get("descalificado"), Some(&JsonValue::Bool(true)));
+
+        // Probar los 3 comandos nuevos en una sesion persistente `--servidor`
+        let ndjson = format!(
+            "{{\"cmd\":\"ping\"}}\n\
+             {req_torneo}\n\
+             {{\"cmd\":\"analizar_grafo_codigo\",\"payload\":{{\"archivos\":[{{\"ruta\":\"x.py\",\"contenido\":\"def x(): return 1\"}}]}}}}\n\
+             {{\"cmd\":\"aplicar_y_verificar_parche\",\"payload\":{{\"archivos\":[{{\"ruta\":\"x.py\",\"contenidoOriginal\":\"a\\n\",\"contenidoNuevo\":\"b\\n\"}}]}}}}\n"
+        );
+        let mut cursor = Cursor::new(ndjson.as_bytes());
+        let mut salida = Vec::new();
+        ejecutar_servidor_ndjson(&mut cursor, &mut salida).unwrap();
+        let texto = String::from_utf8(salida).unwrap();
+        let lineas: Vec<&str> = texto.lines().collect();
+        assert_eq!(lineas.len(), 4);
+        for l in lineas {
+            let parsed = json::parse(l).unwrap();
+            assert_eq!(parsed.get("ok"), Some(&JsonValue::Bool(true)));
+        }
+    }
+
+    #[test]
+    fn protocolo_r29_rechaza_limites_antidos_antes_de_reservar() {
+        let too_many_patch: Vec<String> = (0..33)
+            .map(|i| format!("{{\"ruta\":\"f{i}.py\",\"contenidoOriginal\":\"\",\"contenidoNuevo\":\"x=1\"}}"))
+            .collect();
+        let req_patch = format!(
+            "{{\"cmd\":\"aplicar_y_verificar_parche\",\"payload\":{{\"archivos\":[{}]}}}}",
+            too_many_patch.join(",")
+        );
+        let vp = json::parse(&procesar_solicitud_json(&req_patch)).unwrap();
+        assert_eq!(vp.get("ok"), Some(&JsonValue::Bool(false)));
+
+        let too_many_code: Vec<String> = (0..251)
+            .map(|i| format!("{{\"ruta\":\"f{i}.ts\",\"contenido\":\"export const x = 1;\"}}"))
+            .collect();
+        let req_code = format!(
+            "{{\"cmd\":\"analizar_grafo_codigo\",\"payload\":{{\"archivos\":[{}]}}}}",
+            too_many_code.join(",")
+        );
+        let vc = json::parse(&procesar_solicitud_json(&req_code)).unwrap();
+        assert_eq!(vc.get("ok"), Some(&JsonValue::Bool(false)));
+
+        let too_many_part: Vec<String> = (0..257)
+            .map(|i| format!("{{\"id\":\"p{i}\",\"casa\":\"c\",\"pruebasPasadas\":1,\"pruebasTotales\":1,\"calidad\":0.5,\"latenciaMs\":10,\"costeUsd\":0.0,\"seguro\":true}}"))
+            .collect();
+        let req_torneo = format!(
+            "{{\"cmd\":\"torneo_verificado\",\"payload\":{{\"participantes\":[{}],\"comparaciones\":[]}}}}",
+            too_many_part.join(",")
+        );
+        let vt = json::parse(&procesar_solicitud_json(&req_torneo)).unwrap();
+        assert_eq!(vt.get("ok"), Some(&JsonValue::Bool(false)));
     }
 }

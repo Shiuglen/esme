@@ -132,7 +132,7 @@ describe("Ronda 28 (v3.28.0) — Grafo Cognitivo Unificado + Física Fruchterman
 
     expect(grafo.ok).toBe(true);
     expect(grafo.version).toBe(VERSION_GRAFO_COGNITIVO_V3);
-    expect(grafo.version).toBe("3.28.0");
+    expect(grafo.version).toBe("3.29.0");
     expect(["rust-nativo", "ts-respaldo"]).toContain(grafo.motorFisica);
     expect(grafo.latenciaRustUs).toBeGreaterThanOrEqual(0);
     expect(grafo.selloSha256).toMatch(/^[a-f0-9]{64}$/);

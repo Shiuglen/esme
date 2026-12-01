@@ -73,6 +73,10 @@ jobs:
           pruebas/artefactos-per-nonce-r28.test.ts
           pruebas/grafo-cognitivo-rust-r28.test.ts
           pruebas/integracion-rust-r28.test.ts
+          pruebas/swe-autonomo-y-daemon-r29.test.ts
+          pruebas/automejora-recursiva-r29.test.ts
+          pruebas/torneo-nube-y-swe-artefacto-r29.test.ts
+          pruebas/integracion-swe-y-automejora-r29.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

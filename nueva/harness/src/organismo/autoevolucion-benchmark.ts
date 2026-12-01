@@ -1,14 +1,16 @@
-// Ronda 28 (v3.28.0) — Benchmark Frío Real de 10 Tareas + Autoevolución ACE.
-// Ejecuta 10 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
+// Ronda 29 (v3.29.0) — Benchmark Frío Real de 12 Tareas + Autoevolución ACE.
+// Ejecuta 12 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
 // QuickJS-WASM, SQLite :memory: GROUP BY, Red-Team SSRF + bomba exponencial < 500 ms, degradación honesta sin-red,
 // persistencia SQLite WAL + resolución de contradicción Mem0, Escalera Verificada + Investigación Co-STORM,
-// Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, y Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce)
+// Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce,
+// Agente SWE Autónomo Multiarchivo ANTES→DESPUÉS + explorador-swe-diff per-nonce, y Automejora/Torneo Nube 0 GPU)
 // sin falsificar ni simular resultados, y sella el informe con recibo SHA-256.
 
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ejecutarAgenteSweAutonomo } from "./agente-swe-autonomo.js";
 import {
   crearAlmacenCognitivoAce,
   type AlmacenCognitivoAceV3,
@@ -29,13 +31,16 @@ import {
 } from "./playbook-ace-vivo.js";
 import {
   SHA256_VECTOR_NIST_ABC,
+  analizarGrafoCodigoRust,
   buscarHibridoRust,
   evaluarMctsParetoRust,
+  evaluarTorneoVerificadoRust,
   sha256Rust,
   verificarNucleoRust,
 } from "./puente-nucleo-rust.js";
+import { ejecutarTorneoMultimodeloNube } from "./torneo-multimodelo-nube.js";
 
-export const VERSION_AUTOEVOLUCION_V3 = "3.28.0" as const;
+export const VERSION_AUTOEVOLUCION_V3 = "3.29.0" as const;
 
 export interface TareaBenchmarkV3 {
   readonly id:
@@ -48,7 +53,9 @@ export interface TareaBenchmarkV3 {
     | "persistencia-sqlite-ace"
     | "escalera-y-storm"
     | "nucleo-rust-nativo"
-    | "evolucion-mcts-y-artefacto-nonce";
+    | "evolucion-mcts-y-artefacto-nonce"
+    | "swe-autonomo-multiarchivo"
+    | "automejora-y-torneo-nube";
   readonly nombre: string;
   readonly categoria:
     | "finanzas"
@@ -60,7 +67,9 @@ export interface TareaBenchmarkV3 {
     | "persistencia"
     | "escalera-storm"
     | "rust-nativo"
-    | "evolucion-mcts";
+    | "evolucion-mcts"
+    | "swe-autonomo"
+    | "torneo-nube";
   readonly aprobada: boolean;
   readonly duracionMs: number;
   readonly resumen: string;
@@ -97,7 +106,7 @@ export interface DependenciasAutoevolucionV3 {
 }
 
 /**
- * Ejecuta en frío el benchmark real de 10 tareas de Esme v3.28.0 y cura deltas verificadas
+ * Ejecuta en frío el benchmark real de 12 tareas de Esme v3.29.0 y cura deltas verificadas
  * en el Playbook ACE tras la convergencia por autorreparación.
  */
 export async function ejecutarAutoevolucionReal(
@@ -415,16 +424,16 @@ export async function ejecutarAutoevolucionReal(
       const h1 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.27.0",
+        valor: "3.28.0",
         confianza: 0.9,
-        origen: "benchmark-r28",
+        origen: "benchmark-r29",
       });
       const h2 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.28.0",
+        valor: "3.29.0",
         confianza: 1,
-        origen: "benchmark-r28",
+        origen: "benchmark-r29",
       });
       almacen1.cerrar();
 
@@ -443,10 +452,10 @@ export async function ejecutarAutoevolucionReal(
           h2.ok &&
           h2.accion === "contradiccion-resuelta" &&
           persistioRegla &&
-          hechoActivo?.valor === "3.28.0" &&
+          hechoActivo?.valor === "3.29.0" &&
           resumen.totales.contradiccionesResueltas >= 1;
         detalle = aprobada
-          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.27.0 → 3.28.0) resuelta.`
+          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.28.0 → 3.29.0) resuelta.`
           : `Fallo en persistencia/contradicción (motor=${resumen.motorPersistencia}, regla=${String(persistioRegla)}).`;
         sha = createHash("sha256")
           .update(`persistencia-sqlite-ace:${resumen.motorPersistencia}:${hechoActivo?.valor ?? ""}:${String(aprobada)}`)
@@ -669,6 +678,180 @@ export async function ejecutarAutoevolucionReal(
       intentos: Math.max(1, resEvo.nodos.length),
       costeUsd: 0,
       ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 11. swe-autonomo-multiarchivo: ANTES(fail) → parche Rust → DESPUÉS(pass) + explorador-swe-diff per-nonce ──
+  {
+    const t0 = Date.now();
+    const resSwe = await ejecutarAgenteSweAutonomo(
+      {
+        objetivo:
+          "Repara promedio_seguro y el módulo de reportes multiarchivo en Python para soportar listas vacías sin ZeroDivisionError.",
+        lenguaje: "python",
+        compilarArtefacto: true,
+      },
+      {
+        playbookAce: playbook,
+        tokenOculto: deps.tokenOculto,
+        ahora,
+      },
+    );
+
+    const almacenSwe = crearAlmacenArtefactosVivos({ ahora });
+    let nonceSweOk = false;
+    try {
+      if (resSwe.artefactoInteractivo) {
+        const reg = almacenSwe.registrarArtefacto(resSwe.artefactoInteractivo);
+        if (reg.ok) {
+          const r1 = almacenSwe.renderizarArtefactoConNonce(reg.id, reg.ticket);
+          const r2 = almacenSwe.renderizarArtefactoConNonce(reg.id, reg.ticket);
+          nonceSweOk =
+            r1.ok &&
+            r2.ok &&
+            r1.nonce !== r2.nonce &&
+            r1.cspHeader.includes("default-src 'none'") &&
+            !r1.cspHeader.includes("script-src 'unsafe-inline'");
+        }
+      }
+    } finally {
+      almacenSwe.limpiar();
+    }
+
+    const aprobada =
+      resSwe.ok &&
+      resSwe.sinGpuLocal === true &&
+      resSwe.copiaEfimeraAislada === true &&
+      resSwe.verificacionAntes.ok === false &&
+      resSwe.verificacionDespues.ok === true &&
+      resSwe.verificacionDespues.pruebasPasadas === resSwe.verificacionDespues.pruebasTotales &&
+      resSwe.parcheGanador?.seguro === true &&
+      resSwe.artefactoInteractivo?.tipo === "explorador-swe-diff" &&
+      nonceSweOk;
+
+    if (aprobada && resSwe.deltaAceCurado?.ok && resSwe.deltaAceCurado.accion === "insertada") {
+      deltasAceCurados += 1;
+    }
+
+    const sha = createHash("sha256")
+      .update(`${resSwe.manifiestoSha256}:${String(nonceSweOk)}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "swe-autonomo-multiarchivo",
+      nombre: "Agente SWE Autónomo Multiarchivo (ANTES→DESPUÉS + Diff Per-Nonce)",
+      categoria: "swe-autonomo",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `SWE (${resSwe.motorRust}/${resSwe.modoConexionRust}) corrigió ${resSwe.verificacionAntes.pruebasPasadas}/${resSwe.verificacionAntes.pruebasTotales}→${resSwe.verificacionDespues.pruebasPasadas}/${resSwe.verificacionDespues.pruebasTotales} pruebas en copia efímera + artefacto explorador-swe-diff per-nonce.`
+        : `Fallo en SWE autónomo (ok=${String(resSwe.ok)}, antes=${String(resSwe.verificacionAntes.ok)}, despues=${String(resSwe.verificacionDespues.ok)}, nonce=${String(nonceSweOk)}).`,
+      convergenciaAutorreparacion:
+        resSwe.verificacionDespues.pruebasPasadas > resSwe.verificacionAntes.pruebasPasadas,
+      intentos: Math.max(1, resSwe.candidatosEvaluados.length),
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 12. automejora-y-torneo-nube: Torneo 0 GPU + Grafo de Código + Elo Pareto en Daemon Rust ──
+  {
+    const t0 = Date.now();
+    const resTorneo = await ejecutarTorneoMultimodeloNube(
+      {
+        pregunta:
+          "Con ingresos de $170,000 y costos de $106,400, calcula utilidad neta y margen neto porcentual.",
+        lenguaje: "python",
+        permitirLlmNube: false,
+      },
+      {
+        playbookAce: playbook,
+        tokenOculto: deps.tokenOculto,
+        ahora,
+      },
+    );
+
+    const resGrafo = await analizarGrafoCodigoRust({
+      archivos: [
+        {
+          ruta: "src/finanzas.ts",
+          contenido: "export function calcularMargen(ing: number, cos: number) { return ing > 0 ? ((ing - cos) / ing) * 100 : 0; }",
+        },
+        {
+          ruta: "src/reporte.ts",
+          contenido: "import { calcularMargen } from './finanzas.js';\nexport function resumir() { return calcularMargen(170000, 106400); }",
+        },
+      ],
+    });
+
+    const resElo = await evaluarTorneoVerificadoRust({
+      participantes: [
+        {
+          id: "casa-segura-a",
+          casa: "anthropic",
+          pruebasPasadas: 4,
+          pruebasTotales: 4,
+          calidad: 0.96,
+          latenciaMs: 120,
+          costeUsd: 0.002,
+          seguro: true,
+        },
+        {
+          id: "casa-segura-b",
+          casa: "openai",
+          pruebasPasadas: 3,
+          pruebasTotales: 4,
+          calidad: 0.72,
+          latenciaMs: 310,
+          costeUsd: 0.01,
+          seguro: true,
+        },
+        {
+          id: "casa-insegura",
+          casa: "bloqueada",
+          pruebasPasadas: 4,
+          pruebasTotales: 4,
+          calidad: 0.99,
+          latenciaMs: 10,
+          costeUsd: 0,
+          seguro: false,
+        },
+      ],
+      comparaciones: [{ ganadorId: "casa-segura-a", perdedorId: "casa-segura-b", peso: 1 }],
+    });
+
+    const inseguraDescalificada =
+      resElo.ranking.find((r) => r.id === "casa-insegura")?.descalificado === true;
+    const aprobada =
+      resTorneo.ok &&
+      resTorneo.sinGpuLocal === true &&
+      Boolean(resTorneo.ganadorId) &&
+      resGrafo.ok &&
+      resGrafo.archivos.length === 2 &&
+      resGrafo.aristas.length >= 1 &&
+      resElo.ok &&
+      resElo.ganadorId === "casa-segura-a" &&
+      inseguraDescalificada;
+
+    const sha = createHash("sha256")
+      .update(`${resTorneo.reciboSha256}:${resGrafo.sha256}:${resElo.sha256}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "automejora-y-torneo-nube",
+      nombre: "Torneo Nube (0 GPU) + Grafo Código & Elo Pareto en Daemon Rust",
+      categoria: "torneo-nube",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `Torneo nube sinGpuLocal (${resTorneo.motorTorneoRust}/${resTorneo.modoConexionRust}, consenso=${resTorneo.consensoPct}%) + grafo de código (${resGrafo.aristas.length} arista(s)) + Elo Pareto con descalificación fail-closed.`
+        : `Fallo en torneo/grafo Rust (torneo=${String(resTorneo.ok)}, grafo=${String(resGrafo.ok)}, elo=${String(resElo.ok)}, descalif=${String(inseguraDescalificada)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: Math.max(1, resTorneo.participantes.length),
+      costeUsd: resTorneo.costeTotalUsd,
+      ahorroPct: resTorneo.costeTotalUsd === 0 ? 100 : 85,
       reciboSha256: sha,
     });
   }

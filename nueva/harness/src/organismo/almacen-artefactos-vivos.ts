@@ -19,7 +19,7 @@ import {
   type EntradaCompiladorArtefactoV3,
 } from "./compilador-artefacto-vivo.js";
 
-export const VERSION_ALMACEN_ARTEFACTOS_V3 = "3.28.0" as const;
+export const VERSION_ALMACEN_ARTEFACTOS_V3 = "3.29.0" as const;
 export const MAX_ENTRADAS_ALMACEN_ARTEFACTOS = 64;
 export const TTL_DEFECTO_ALMACEN_ARTEFACTOS_MS = 15 * 60 * 1_000;
 export const MAX_BYTES_HTML_ARTEFACTO_VIVO = 512 * 1024;

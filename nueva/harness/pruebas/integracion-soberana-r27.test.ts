@@ -81,7 +81,7 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
   });
 
   it("expone v3.27.0, persiste ace-cognitivo.sqlite en dirDatos, compila artefactoInteractivo automático en /razonar y resuelve /escalera, /investigar y /artefacto", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.28.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.29.0");
     const puerto = srvPrincipal!.puerto;
 
     // 1. Archivo SQLite real creado en dirDatos/api/ace-cognitivo.sqlite y resumen sin fugas de /home/<usuario>
@@ -93,7 +93,7 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
     });
     expect(rMemIni.status).toBe(200);
     expect(rMemIni.json.ok).toBe(true);
-    expect(rMemIni.json.version).toBe("3.28.0");
+    expect(rMemIni.json.version).toBe("3.29.0");
     expect(JSON.stringify(rMemIni.json)).not.toContain(os.homedir());
 
     // 2. POST /api/v3/inteligencia/razonar -> compila automáticamente simulador-financiero + guarda episodio
@@ -106,7 +106,7 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
       },
     });
     expect(rRazFin.status).toBe(200);
-    expect(rRazFin.json.version).toBe("3.28.0");
+    expect(rRazFin.json.version).toBe("3.29.0");
     const artFin = rRazFin.json.artefactoInteractivo as {
       tipo: string;
       cspEstricta: boolean;
@@ -148,7 +148,7 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
     });
     expect(rEsc0.status).toBe(200);
     expect(rEsc0.json.ok).toBe(true);
-    expect(rEsc0.json.version).toBe("3.28.0");
+    expect(rEsc0.json.version).toBe("3.29.0");
     expect(rEsc0.json.peldanoGanador).toBe(0);
 
     const rEscBon = await llamarJson(puerto, "POST", "/api/v3/inteligencia/escalera", {
@@ -184,7 +184,7 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
     });
     expect(rInv.status).toBe(200);
     expect(rInv.json.ok).toBe(true);
-    expect(rInv.json.version).toBe("3.28.0");
+    expect(rInv.json.version).toBe("3.29.0");
     expect((rInv.json.perspectivas as unknown[]).length).toBe(4);
     expect((rInv.json.contradiccionesDetectadas as unknown[]).length).toBeGreaterThanOrEqual(1);
     const artStorm = rInv.json.artefactoInteractivo as { tipo: string; cspEstricta: boolean };
@@ -220,9 +220,9 @@ describe("Ronda 27 (v3.27.0) — Integración Soberana HTTP E2E + Persistencia S
       cuerpo: {},
     });
     expect(rAuto.status).toBe(200);
-    expect(rAuto.json.version).toBe("3.28.0");
-    expect(rAuto.json.tareasAprobadas).toBe(10);
-    expect(rAuto.json.tareasTotales).toBe(10);
+    expect(rAuto.json.version).toBe("3.29.0");
+    expect(rAuto.json.tareasAprobadas).toBe(12);
+    expect(rAuto.json.tareasTotales).toBe(12);
     expect(rAuto.json.tasaExitoPct).toBe(100);
 
     // 8. Memoria cognitiva registró episodios reales en SQLite WAL

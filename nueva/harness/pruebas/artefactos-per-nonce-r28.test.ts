@@ -26,7 +26,7 @@ function extraerScriptConNonceUnico(html: string, nonceEsperado: string): string
 
 describe("Ronda 28 (v3.28.0) — Artefactos Vivos CSP Per-Nonce, Tickets 192-bit, LRU/TTL y 4ª Plantilla MCTS", () => {
   it("valida tickets de 192 bits en tiempo constante (timingSafeEqual), rota nonce de 256 bits por petición y rechaza 403 ante tickets inválidos", () => {
-    expect(VERSION_ALMACEN_ARTEFACTOS_V3).toBe("3.28.0");
+    expect(VERSION_ALMACEN_ARTEFACTOS_V3).toBe("3.29.0");
     expect(MAX_ENTRADAS_ALMACEN_ARTEFACTOS).toBe(64);
     expect(TTL_DEFECTO_ALMACEN_ARTEFACTOS_MS).toBe(15 * 60 * 1_000);
 

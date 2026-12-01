@@ -27,8 +27,8 @@ function extraerScriptInlineUnico(html: string): string {
 
 describe("Ronda 27 (v3.27.0) — Co-STORM Multi-Perspectiva, Contradicciones y Artefactos Interactivos Vivos", () => {
   it("Prueba 1: ejecutarInvestigacionProfundaStorm con fetchImpl mockeado detecta 4 perspectivas, citas [1]..[n], contradicciones numéricas/polaridad y compila artefacto vivo", async () => {
-    expect(VERSION_INVESTIGACION_STORM_V3).toBe("3.28.0");
-    expect(VERSION_COMPILADOR_ARTEFACTO_V3).toBe("3.28.0");
+    expect(VERSION_INVESTIGACION_STORM_V3).toBe("3.29.0");
+    expect(VERSION_COMPILADOR_ARTEFACTO_V3).toBe("3.29.0");
 
     const canarioSecreto = ["sk", "ant", "r27test", "abcdef9876543210"].join("-");
 
@@ -74,7 +74,7 @@ describe("Ronda 27 (v3.27.0) — Co-STORM Multi-Perspectiva, Contradicciones y A
     );
 
     expect(res.ok).toBe(true);
-    expect(res.version).toBe("3.28.0");
+    expect(res.version).toBe("3.29.0");
     expect(res.estadoWeb).toBe("web-vivo");
     expect(res.investigacionId).toMatch(/^storm-/);
     expect(res.duracionTotalMs).toBeGreaterThanOrEqual(1);
@@ -162,7 +162,7 @@ describe("Ronda 27 (v3.27.0) — Co-STORM Multi-Perspectiva, Contradicciones y A
     );
 
     expect(res.ok).toBe(true);
-    expect(res.version).toBe("3.28.0");
+    expect(res.version).toBe("3.29.0");
     expect(res.estadoWeb).toBe("sin-red");
     expect(res.citasWeb).toEqual([]);
     expect(res.contradiccionesDetectadas).toEqual([]);

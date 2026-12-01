@@ -69,6 +69,7 @@ import {
   type ResultadoEvolucionMctsClienteV3,
   type ResultadoInvestigacionStormClienteV3,
   type ResultadoOraculoWasmV3,
+  type ResultadoSweAutonomoClienteV3,
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import type { EstadoOrbe } from "../OrbePresencia";
@@ -85,6 +86,7 @@ const TarjetaRazonamientoProfundo = lazy(() => import("../componentes/TarjetaRaz
 const TarjetaInvestigacionStorm = lazy(() => import("../componentes/TarjetaInvestigacionStorm"));
 const TarjetaEscaleraBestOfN = lazy(() => import("../componentes/TarjetaEscaleraBestOfN"));
 const TarjetaEvolucionMCTS = lazy(() => import("../componentes/TarjetaEvolucionMCTS"));
+const TarjetaSweAutonomo = lazy(() => import("../componentes/TarjetaSweAutonomo"));
 import {
   SelectorModeloNyx,
   type NivelEsfuerzoNyx,
@@ -347,10 +349,12 @@ export function VistaEstudioChat({
   const [codigoLabInicial, setCodigoLabInicial] = useState<string | undefined>(undefined);
   const [modoProfundo, setModoProfundo] = useState(true);
   const [modoEvolucionar, setModoEvolucionar] = useState(false);
+  const [modoSwe, setModoSwe] = useState(false);
   const [modoInvestigar, setModoInvestigar] = useState(false);
   const [modoEscalera, setModoEscalera] = useState(false);
   const [razonandoProfundo, setRazonandoProfundo] = useState(false);
   const [ejecutandoEvolucion, setEjecutandoEvolucion] = useState(false);
+  const [ejecutandoSwe, setEjecutandoSwe] = useState(false);
   const [investigandoStorm, setInvestigandoStorm] = useState(false);
   const [ejecutandoEscalera, setEjecutandoEscalera] = useState(false);
   const [eventosStreamProfundo, setEventosStreamProfundo] = useState<
@@ -361,6 +365,7 @@ export function VistaEstudioChat({
     useState<RespuestaRazonamientoProfundoClienteV3 | null>(null);
   const [resultadoEvolucion, setResultadoEvolucion] =
     useState<ResultadoEvolucionMctsClienteV3 | null>(null);
+  const [resultadoSwe, setResultadoSwe] = useState<ResultadoSweAutonomoClienteV3 | null>(null);
   const [resultadoStorm, setResultadoStorm] =
     useState<ResultadoInvestigacionStormClienteV3 | null>(null);
   const [resultadoEscalera, setResultadoEscalera] =
@@ -703,6 +708,7 @@ export function VistaEstudioChat({
         return;
       }
       setResultadoEvolucion(res);
+      setResultadoSwe(null);
       setResultadoRazonamiento(null);
       setResultadoStorm(null);
       setResultadoEscalera(null);
@@ -713,6 +719,34 @@ export function VistaEstudioChat({
       setErrorSuperacion("Error de comunicación al ejecutar evolución MCTS en Rust.");
     } finally {
       setEjecutandoEvolucion(false);
+    }
+  };
+
+  const ejecutarSweDesdeEstudio = async (textoOpcional?: string) => {
+    if (!cliente.ejecutarSweAutonomo) return;
+    const tarea = textoOpcional?.trim() || borrador.trim();
+    if (!tarea) return;
+    setEjecutandoSwe(true);
+    setErrorSuperacion(null);
+    setUltimaPreguntaProfunda(tarea);
+    try {
+      const res = await cliente.ejecutarSweAutonomo({ tarea });
+      if (!res.ok) {
+        setErrorSuperacion(res.error ?? "No se pudo completar el Agente SWE multiarchivo.");
+        return;
+      }
+      setResultadoSwe(res);
+      setResultadoEvolucion(null);
+      setResultadoRazonamiento(null);
+      setResultadoStorm(null);
+      setResultadoEscalera(null);
+      sonarSelloVerificado();
+      if (borrador.trim()) onBorradorChange("");
+      setDocAdjuntoLocal(null);
+    } catch {
+      setErrorSuperacion("Error de comunicación al ejecutar el Agente SWE multiarchivo.");
+    } finally {
+      setEjecutandoSwe(false);
     }
   };
 
@@ -784,6 +818,10 @@ export function VistaEstudioChat({
       setDocAdjuntoLocal(null);
       return;
     }
+    if (modoSwe && borrador.trim() && cliente.ejecutarSweAutonomo) {
+      void ejecutarSweDesdeEstudio();
+      return;
+    }
     if (modoEvolucionar && borrador.trim() && cliente.ejecutarEvolucionMcts) {
       void ejecutarEvolucionDesdeEstudio();
       return;
@@ -800,6 +838,7 @@ export function VistaEstudioChat({
       setResultadoStorm(null);
       setResultadoEscalera(null);
       setResultadoEvolucion(null);
+      setResultadoSwe(null);
       void ejecutarRazonamientoProfundoDesdeEstudio();
       return;
     }
@@ -1377,6 +1416,7 @@ export function VistaEstudioChat({
                 const next = !v;
                 if (next) {
                   setModoEvolucionar(false);
+                  setModoSwe(false);
                   setModoSuperacion(false);
                   setModoInvestigar(false);
                   setModoEscalera(false);
@@ -1406,6 +1446,7 @@ export function VistaEstudioChat({
                 const next = !v;
                 if (next) {
                   setModoProfundo(false);
+                  setModoSwe(false);
                   setModoSuperacion(false);
                   setModoInvestigar(false);
                   setModoEscalera(false);
@@ -1421,7 +1462,37 @@ export function VistaEstudioChat({
             }}
           >
             <GitBranch className="size-3.5" strokeWidth={1.75} />
-            <span>{ejecutandoEvolucion ? "Evolucionando..." : "MCTS"}</span>
+            <span>{ejecutandoEvolucion ? "MCTS..." : "MCTS"}</span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={modoSwe}
+            data-testid="toggle-swe-autonomo"
+            onClick={() => {
+              sonarDetent();
+              setModoSwe((v) => {
+                const next = !v;
+                if (next) {
+                  setModoProfundo(false);
+                  setModoEvolucionar(false);
+                  setModoSuperacion(false);
+                  setModoInvestigar(false);
+                  setModoEscalera(false);
+                }
+                return next;
+              });
+            }}
+            title="Agente SWE Multiarchivo autónomo en copia efímera con cartografía AST Rust y diff verificado ANTES -> DESPUÉS (0 GPU local)"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
+            style={{
+              backgroundColor: modoSwe ? pal.acentoSuave : "transparent",
+              color: modoSwe ? pal.acentoTexto : pal.tintaSecundaria,
+            }}
+          >
+            <GitCompare className="size-3.5" strokeWidth={1.75} />
+            <span>{ejecutandoSwe ? "SWE..." : "SWE"}</span>
           </button>
 
           <button
@@ -1436,6 +1507,7 @@ export function VistaEstudioChat({
                 if (next) {
                   setModoProfundo(false);
                   setModoEvolucionar(false);
+                  setModoSwe(false);
                   setModoSuperacion(false);
                   setModoEscalera(false);
                 }
@@ -1450,7 +1522,7 @@ export function VistaEstudioChat({
             }}
           >
             <Compass className="size-3.5" strokeWidth={1.75} />
-            <span>{investigandoStorm ? "Investigando..." : "Investigar"}</span>
+            <span>{investigandoStorm ? "Storm..." : "Storm"}</span>
           </button>
 
           <button
@@ -1465,6 +1537,7 @@ export function VistaEstudioChat({
                 if (next) {
                   setModoProfundo(false);
                   setModoEvolucionar(false);
+                  setModoSwe(false);
                   setModoSuperacion(false);
                   setModoInvestigar(false);
                 }
@@ -1479,7 +1552,7 @@ export function VistaEstudioChat({
             }}
           >
             <Swords className="size-3.5" strokeWidth={1.75} />
-            <span>{ejecutandoEscalera ? "Evaluando..." : "Escalera"}</span>
+            <span>{ejecutandoEscalera ? "Escala..." : "Escala"}</span>
           </button>
 
           <button
@@ -1494,6 +1567,7 @@ export function VistaEstudioChat({
                 if (next) {
                   setModoProfundo(false);
                   setModoEvolucionar(false);
+                  setModoSwe(false);
                   setModoInvestigar(false);
                   setModoEscalera(false);
                 }
@@ -1772,7 +1846,9 @@ export function VistaEstudioChat({
     resultadoEscalera ||
     ejecutandoEscalera ||
     resultadoEvolucion ||
-    ejecutandoEvolucion) && (
+    ejecutandoEvolucion ||
+    resultadoSwe ||
+    ejecutandoSwe) && (
     <div className="w-full space-y-4">
       {ultimaPreguntaProfunda && (
         <div className="flex justify-end">
@@ -1886,6 +1962,29 @@ export function VistaEstudioChat({
           />
         </Suspense>
       )}
+      {resultadoSwe && (
+        <Suspense
+          fallback={
+            <div className="w-full py-4 text-center text-[12.5px]" style={{ color: pal.tintaSuave }}>
+              Cargando Agente SWE multiarchivo...
+            </div>
+          }
+        >
+          <TarjetaSweAutonomo
+            resultado={resultadoSwe}
+            pal={pal}
+            onAbrirArtefacto={(art) =>
+              abrirArtefactoInteractivoEnLienzo({
+                id: art.id,
+                titulo: art.titulo,
+                html: art.html,
+                vistaUrl: art.vistaUrl,
+                veredictoDominio: art.veredictoDominio ?? "CSP per-nonce · 0 GPU local · Agente SWE",
+              })
+            }
+          />
+        </Suspense>
+      )}
     </div>
   );
 
@@ -1896,12 +1995,13 @@ export function VistaEstudioChat({
         resultadoStorm ||
         resultadoEscalera ||
         resultadoEvolucion ||
+        resultadoSwe ||
         superacionActiva,
     );
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 py-8 sm:py-10">
         <div
-          className={`flex w-full max-w-[740px] flex-col items-center gap-6 ${
+          className={`flex w-full max-w-[800px] flex-col items-center gap-6 ${
             tieneResultadoEditorial ? "pb-8" : "my-auto"
           }`}
         >
@@ -1995,7 +2095,8 @@ export function VistaEstudioChat({
             !resultadoRazonamiento &&
             !resultadoStorm &&
             !resultadoEscalera &&
-            !resultadoEvolucion ? (
+            !resultadoEvolucion &&
+            !resultadoSwe ? (
               <div className="py-6">
                 <p className="text-[15px] leading-relaxed" style={{ color: pal.tintaSecundaria }}>
                   Hilo limpio sobre <strong style={{ color: pal.tinta }}>{proyectoActivo}</strong>. Escribe abajo o interactúa directamente en el panel lateral redimensionable.
