@@ -77,6 +77,8 @@ jobs:
           pruebas/automejora-recursiva-r29.test.ts
           pruebas/torneo-nube-y-swe-artefacto-r29.test.ts
           pruebas/integracion-swe-y-automejora-r29.test.ts
+          pruebas/streaming-nube-y-ciclos-cero-r30.test.ts
+          pruebas/integracion-material-y-nube-r30.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

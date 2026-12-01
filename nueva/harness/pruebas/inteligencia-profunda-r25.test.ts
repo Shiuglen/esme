@@ -322,7 +322,7 @@ describe("Ronda 25 (v3.25.0) — Motor de Razonamiento Profundo + Evidencia Web 
   });
 
   it("expone v3.25.0 y POST /api/v3/inteligencia/razonar (200 admin/miembro, 401 sin ficha, 403 invitado y 403 en Direct Law)", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.29.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.30.0");
 
     // 1) Sin autenticación -> 401
     const rSinAuth = await llamarJson(puerto, "POST", "/api/v3/inteligencia/razonar", {

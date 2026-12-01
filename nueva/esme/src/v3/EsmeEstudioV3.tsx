@@ -1336,9 +1336,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.atajo && (
-                    <span className="font-mono text-[10.5px] opacity-45" aria-hidden="true">
+                    <kbd className="esme-tecla-fisica" aria-hidden="true">
                       ⌥{item.atajo}
-                    </span>
+                    </kbd>
                   )}
                 </button>
               );
@@ -1807,7 +1807,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
             </span>
             <span className="font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
-              Rust · v3.29
+              Rust · v3.30
             </span>
           </div>
         </div>
@@ -1842,18 +1842,18 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           } as React.CSSProperties
         }
       >
-        {/* Rail izquierdo fijo 240px en escritorio */}
+        {/* Rail izquierdo fijo 240px en escritorio con cristal ahumado que deja respirar el paisaje */}
         {!railColapsado && (
           <aside
             aria-label="Barra lateral de Esme"
-            className="esme-cristal relative z-20 hidden h-full w-[240px] shrink-0 border-r md:block"
-            style={{ backgroundColor: pal.fondoRail, borderColor: pal.linea }}
+            className="esme-rail-cristal relative z-20 hidden h-full w-[240px] shrink-0 border-r md:block"
+            style={{ borderColor: pal.linea }}
           >
             {contenidoRail}
           </aside>
         )}
 
-        {/* Área principal sobre AtmosferaDither (Bayer 8×8 procedural: Atardecer / Obsidiana / Jade / Marfil · 0 rAF en reposo) */}
+        {/* Área principal sobre AtmosferaDither (Bayer 8×8 procedural + grano táctil de cine · 0 rAF en reposo) */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
             <AtmosferaDither
@@ -1861,6 +1861,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               trabajando={trabajando}
               atenuada={!enPortada}
             />
+            <div aria-hidden="true" className="esme-grano-cine absolute inset-0" />
             {enPortada && !pal.esClaro && (
               <div
                 aria-hidden="true"

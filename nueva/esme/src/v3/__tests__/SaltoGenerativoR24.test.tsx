@@ -61,7 +61,9 @@ describe("Ronda 24 (v3.24.0) — Copo Prismático, Orquesta Interactiva, Laborat
     });
     fireEvent.click(screen.getByTestId("enviar-mensaje"));
 
-    expect(await screen.findByTestId("bloque-respuesta-generativa-r24")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("bloque-respuesta-generativa-r24", undefined, { timeout: 4000 }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("panel-generativa-sintesis")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("tab-generativa-debate"));

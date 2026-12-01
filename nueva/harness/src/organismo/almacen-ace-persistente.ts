@@ -24,7 +24,7 @@ import type {
   DominioPlaybookAceV3,
   OrigenPlaybookAceV3,
   ReglaPlaybookAceV3,
-} from "./playbook-ace-vivo.js";
+} from "./tipos-playbook-ace.js";
 
 export const VERSION_ALMACEN_ACE_V3 = "3.29.0" as const;
 export const FORMATO_SNAPSHOT_ACE_V1 = "esme-ace-cognitivo-v1" as const;

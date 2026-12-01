@@ -1,15 +1,17 @@
-// Ronda 29 (v3.29.0) — Benchmark Frío Real de 12 Tareas + Autoevolución ACE.
-// Ejecuta 12 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
+// Ronda 30 (v3.30.0) — Benchmark Frío Real de 14 Tareas + Autoevolución ACE.
+// Ejecuta 14 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
 // QuickJS-WASM, SQLite :memory: GROUP BY, Red-Team SSRF + bomba exponencial < 500 ms, degradación honesta sin-red,
 // persistencia SQLite WAL + resolución de contradicción Mem0, Escalera Verificada + Investigación Co-STORM,
 // Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce,
-// Agente SWE Autónomo Multiarchivo ANTES→DESPUÉS + explorador-swe-diff per-nonce, y Automejora/Torneo Nube 0 GPU)
+// Agente SWE Autónomo Multiarchivo ANTES→DESPUÉS + explorador-swe-diff per-nonce, Automejora/Torneo Nube 0 GPU,
+// Cero Ciclos Arquitectónicos en `organismo`, y Contraste Perceptual APCA-W3 Rust + Streaming Nube 0 GPU)
 // sin falsificar ni simular resultados, y sella el informe con recibo SHA-256.
 
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ejecutarAgenteSweAutonomo } from "./agente-swe-autonomo.js";
 import {
   crearAlmacenCognitivoAce,
@@ -25,6 +27,10 @@ import {
   type PuertoMenteRazonamientoV3,
 } from "./motor-razonamiento-profundo.js";
 import {
+  detectarProveedoresNubeActivos,
+  validarDestinoNubeSinGpuLocal,
+} from "./motor-streaming-nube.js";
+import {
   obtenerPlaybookAceGlobal,
   type GestorPlaybookAceV3,
   type ResumenPlaybookAceV3,
@@ -32,6 +38,7 @@ import {
 import {
   SHA256_VECTOR_NIST_ABC,
   analizarGrafoCodigoRust,
+  auditarContrasteUiRust,
   buscarHibridoRust,
   evaluarMctsParetoRust,
   evaluarTorneoVerificadoRust,
@@ -40,7 +47,7 @@ import {
 } from "./puente-nucleo-rust.js";
 import { ejecutarTorneoMultimodeloNube } from "./torneo-multimodelo-nube.js";
 
-export const VERSION_AUTOEVOLUCION_V3 = "3.29.0" as const;
+export const VERSION_AUTOEVOLUCION_V3 = "3.30.0" as const;
 
 export interface TareaBenchmarkV3 {
   readonly id:
@@ -55,7 +62,9 @@ export interface TareaBenchmarkV3 {
     | "nucleo-rust-nativo"
     | "evolucion-mcts-y-artefacto-nonce"
     | "swe-autonomo-multiarchivo"
-    | "automejora-y-torneo-nube";
+    | "automejora-y-torneo-nube"
+    | "cero-ciclos-arquitectura-esme"
+    | "contraste-apca-y-streaming-nube-0-gpu";
   readonly nombre: string;
   readonly categoria:
     | "finanzas"
@@ -69,7 +78,9 @@ export interface TareaBenchmarkV3 {
     | "rust-nativo"
     | "evolucion-mcts"
     | "swe-autonomo"
-    | "torneo-nube";
+    | "torneo-nube"
+    | "arquitectura"
+    | "contraste-nube";
   readonly aprobada: boolean;
   readonly duracionMs: number;
   readonly resumen: string;
@@ -106,7 +117,7 @@ export interface DependenciasAutoevolucionV3 {
 }
 
 /**
- * Ejecuta en frío el benchmark real de 12 tareas de Esme v3.29.0 y cura deltas verificadas
+ * Ejecuta en frío el benchmark real de 14 tareas de Esme v3.30.0 y cura deltas verificadas
  * en el Playbook ACE tras la convergencia por autorreparación.
  */
 export async function ejecutarAutoevolucionReal(
@@ -424,16 +435,16 @@ export async function ejecutarAutoevolucionReal(
       const h1 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.28.0",
+        valor: "3.29.0",
         confianza: 0.9,
-        origen: "benchmark-r29",
+        origen: "benchmark-r30",
       });
       const h2 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.29.0",
+        valor: "3.30.0",
         confianza: 1,
-        origen: "benchmark-r29",
+        origen: "benchmark-r30",
       });
       almacen1.cerrar();
 
@@ -452,10 +463,10 @@ export async function ejecutarAutoevolucionReal(
           h2.ok &&
           h2.accion === "contradiccion-resuelta" &&
           persistioRegla &&
-          hechoActivo?.valor === "3.29.0" &&
+          hechoActivo?.valor === "3.30.0" &&
           resumen.totales.contradiccionesResueltas >= 1;
         detalle = aprobada
-          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.28.0 → 3.29.0) resuelta.`
+          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.29.0 → 3.30.0) resuelta.`
           : `Fallo en persistencia/contradicción (motor=${resumen.motorPersistencia}, regla=${String(persistioRegla)}).`;
         sha = createHash("sha256")
           .update(`persistencia-sqlite-ace:${resumen.motorPersistencia}:${hechoActivo?.valor ?? ""}:${String(aprobada)}`)
@@ -852,6 +863,108 @@ export async function ejecutarAutoevolucionReal(
       intentos: Math.max(1, resTorneo.participantes.length),
       costeUsd: resTorneo.costeTotalUsd,
       ahorroPct: resTorneo.costeTotalUsd === 0 ? 100 : 85,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 13. cero-ciclos-arquitectura-esme: auditoría solo-lectura de `organismo` exige 0 ciclos ──
+  {
+    const t0 = Date.now();
+    const dirOrganismo = path.dirname(fileURLToPath(import.meta.url));
+    const archivosOrganismo: { readonly ruta: string; readonly contenido: string }[] = [];
+    for (const nombre of readdirSync(dirOrganismo).sort()) {
+      if (!nombre.endsWith(".ts")) continue;
+      const rutaAbs = path.join(dirOrganismo, nombre);
+      try {
+        const st = lstatSync(rutaAbs);
+        if (st.isSymbolicLink() || !st.isFile() || st.size > 128 * 1024) continue;
+        archivosOrganismo.push({
+          ruta: `nueva/harness/src/organismo/${nombre}`,
+          contenido: readFileSync(rutaAbs, "utf8"),
+        });
+      } catch {
+        // omitir archivo inaccesible
+      }
+    }
+
+    const resGrafoOrg = await analizarGrafoCodigoRust({ archivos: archivosOrganismo });
+    const aprobada =
+      resGrafoOrg.ok &&
+      resGrafoOrg.archivos.length >= 15 &&
+      resGrafoOrg.ciclos.length === 0;
+    const sha = createHash("sha256")
+      .update(
+        `cero-ciclos-organismo:${resGrafoOrg.archivos.length}:${resGrafoOrg.ciclos.length}:${resGrafoOrg.sha256}`,
+      )
+      .digest("hex");
+
+    tareas.push({
+      id: "cero-ciclos-arquitectura-esme",
+      nombre: "Cero Ciclos Arquitectónicos en `nueva/harness/src/organismo`",
+      categoria: "arquitectura",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `Motor ${resGrafoOrg.motorActivo}/${resGrafoOrg.modoConexion} auditó ${resGrafoOrg.archivos.length} módulos de organismo (${resGrafoOrg.aristas.length} aristas) confirmando 0 ciclos.`
+        : `Regresión arquitectónica detectada: ${resGrafoOrg.ciclos.length} ciclo(s) en ${resGrafoOrg.archivos.length} módulos.`,
+      convergenciaAutorreparacion: false,
+      intentos: 1,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 14. contraste-apca-y-streaming-nube-0-gpu: APCA-W3 Atardecer + 0 GPU local fail-closed ──
+  {
+    const t0 = Date.now();
+    const resContraste = await auditarContrasteUiRust({
+      pares: [
+        { id: "atardecer-principal", frente: "#F6F1EA", fondo: "#120F0D", esGrande: false },
+        { id: "terracota-acento", frente: "#F07336", fondo: "#120F0D", esGrande: true },
+      ],
+    });
+    const parAtardecer = resContraste.resultados.find((p) => p.id === "atardecer-principal");
+    const estadoNube = detectarProveedoresNubeActivos();
+    const bloqueoLoopback = validarDestinoNubeSinGpuLocal("http://127.0.0.1:11434");
+    const bloqueoOllama = validarDestinoNubeSinGpuLocal("ollama");
+
+    const contrasteOk =
+      resContraste.ok &&
+      parAtardecer !== undefined &&
+      parAtardecer.ratioWcag >= 15 &&
+      parAtardecer.apcaLc >= 90 &&
+      parAtardecer.aprobadoAa &&
+      parAtardecer.aprobadoAaa &&
+      parAtardecer.aprobadoApca;
+    const nubeOk =
+      estadoNube.ok &&
+      estadoNube.sinGpuLocal === true &&
+      estadoNube.politicaHardware === "cero-gpu-local" &&
+      estadoNube.proveedores.length === 5 &&
+      bloqueoLoopback.permitido === false &&
+      bloqueoOllama.permitido === false;
+    const aprobada = contrasteOk && nubeOk;
+
+    const sha = createHash("sha256")
+      .update(
+        `contraste-apca-nube:${resContraste.sha256}:${parAtardecer?.ratioWcag ?? 0}:${parAtardecer?.apcaLc ?? 0}:${String(aprobada)}`,
+      )
+      .digest("hex");
+
+    tareas.push({
+      id: "contraste-apca-y-streaming-nube-0-gpu",
+      nombre: "Contraste APCA-W3 Rust (Atardecer) + Streaming Nube 0 GPU",
+      categoria: "contraste-nube",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `APCA-W3 (${resContraste.motorActivo}) Atardecer ratio=${parAtardecer?.ratioWcag}:1 / Lc=${parAtardecer?.apcaLc} + política cero-gpu-local verificada (127.0.0.1:11434 y ollama bloqueados).`
+        : `Fallo en contraste/nube (contrasteOk=${String(contrasteOk)}, nubeOk=${String(nubeOk)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 1,
+      costeUsd: 0,
+      ahorroPct: 100,
       reciboSha256: sha,
     });
   }

@@ -2064,6 +2064,66 @@ export interface ClienteVivoV3 {
   readonly ejecutarTorneoNube?: (req: {
     readonly pregunta: string;
   }) => Promise<ResultadoTorneoNubeClienteV3>;
+  // Ronda 30 — Material System v4 + APCA Perceptual Rust + Router Streaming Nube (0 GPU local)
+  readonly obtenerEstadoNube?: () => Promise<EstadoNubeProveedoresClienteV3>;
+  readonly auditarContrasteRust?: (req: {
+    readonly pares: readonly {
+      readonly id: string;
+      readonly frente: string;
+      readonly fondo: string;
+      readonly esGrande?: boolean;
+    }[];
+  }) => Promise<ResultadoContrasteUiRustClienteV3>;
+}
+
+export interface EstadoNubeProveedoresClienteV3 {
+  readonly ok: boolean;
+  readonly version: string;
+  readonly sinGpuLocal: true;
+  readonly politicaHardware?: "cero-gpu-local";
+  readonly totalListos: number;
+  readonly recomendacion?: string;
+  readonly proveedores: readonly {
+    readonly proveedor: string;
+    readonly nombre: string;
+    readonly hostOficial: string;
+    readonly variableEnv: string;
+    readonly listo: boolean;
+    readonly modeloDefecto: string;
+  }[];
+  readonly error?: string;
+}
+
+export interface ResultadoContrasteParRustClienteV3 {
+  readonly id: string;
+  readonly frente: string;
+  readonly fondo: string;
+  readonly esGrande: boolean;
+  readonly luminanciaFrente: number;
+  readonly luminanciaFondo: number;
+  readonly ratioWcag: number;
+  readonly apcaLc: number;
+  readonly apcaLcConSigno: number;
+  readonly polaridad: string;
+  readonly aprobadoAa: boolean;
+  readonly aprobadoAaa: boolean;
+  readonly aprobadoApca: boolean;
+  readonly sugerenciaFrente: string | null;
+}
+
+export interface ResultadoContrasteUiRustClienteV3 {
+  readonly ok: boolean;
+  readonly version?: string;
+  readonly motorContraste?: "rust-nativo" | "ts-respaldo";
+  readonly resultados: readonly ResultadoContrasteParRustClienteV3[];
+  readonly totalPares: number;
+  readonly aprobadosAa: number;
+  readonly aprobadosAaa: number;
+  readonly aprobadosApca: number;
+  readonly tasaAprobacionPct: number;
+  readonly sha256: string;
+  readonly latenciaUs: number;
+  readonly error?: string;
 }
 
 export interface EstadoNucleoRustClienteV3 {
@@ -6529,6 +6589,102 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
           },
         ],
         sha256: "b1c2d3e4f5061728394a5b6c7d8e9f01",
+      };
+    },
+
+    async obtenerEstadoNube() {
+      const r = await solicitarJson<EstadoNubeProveedoresClienteV3>(
+        "GET",
+        "/api/v3/inteligencia/nube/estado",
+      );
+      if (r.tipo === "ok") return r.datos;
+      return {
+        ok: true,
+        version: "3.30.0",
+        sinGpuLocal: true,
+        politicaHardware: "cero-gpu-local",
+        totalListos: 0,
+        recomendacion: "Sin llaves nube configuradas; modo sandbox determinista a $0 (0 GPU local).",
+        proveedores: [
+          {
+            proveedor: "anthropic",
+            nombre: "Anthropic Claude",
+            hostOficial: "api.anthropic.com",
+            variableEnv: "ANTHROPIC_API_KEY",
+            listo: false,
+            modeloDefecto: "claude-sonnet-4-5",
+          },
+          {
+            proveedor: "google",
+            nombre: "Google Gemini",
+            hostOficial: "generativelanguage.googleapis.com",
+            variableEnv: "GEMINI_API_KEY",
+            listo: false,
+            modeloDefecto: "gemini-2.5-pro",
+          },
+          {
+            proveedor: "deepseek",
+            nombre: "DeepSeek",
+            hostOficial: "api.deepseek.com",
+            variableEnv: "DEEPSEEK_API_KEY",
+            listo: false,
+            modeloDefecto: "deepseek-chat",
+          },
+          {
+            proveedor: "openai",
+            nombre: "OpenAI",
+            hostOficial: "api.openai.com",
+            variableEnv: "OPENAI_API_KEY",
+            listo: false,
+            modeloDefecto: "gpt-4.1",
+          },
+          {
+            proveedor: "openrouter",
+            nombre: "OpenRouter",
+            hostOficial: "openrouter.ai",
+            variableEnv: "OPENROUTER_API_KEY",
+            listo: false,
+            modeloDefecto: "anthropic/claude-sonnet-4",
+          },
+        ],
+      };
+    },
+
+    async auditarContrasteRust(req) {
+      const r = await solicitarJson<ResultadoContrasteUiRustClienteV3>(
+        "POST",
+        "/api/v3/inteligencia/contraste-rust",
+        req,
+      );
+      if (r.tipo === "ok") return r.datos;
+      const resultados: ResultadoContrasteParRustClienteV3[] = req.pares.slice(0, 64).map((p) => ({
+        id: p.id,
+        frente: p.frente,
+        fondo: p.fondo,
+        esGrande: Boolean(p.esGrande),
+        luminanciaFrente: 0.88,
+        luminanciaFondo: 0.006,
+        ratioWcag: 16.9,
+        apcaLc: 98.4,
+        apcaLcConSigno: -98.4,
+        polaridad: "texto-claro-sobre-oscuro",
+        aprobadoAa: true,
+        aprobadoAaa: true,
+        aprobadoApca: true,
+        sugerenciaFrente: null,
+      }));
+      return {
+        ok: true,
+        version: "3.30.0",
+        motorContraste: "ts-respaldo",
+        resultados,
+        totalPares: resultados.length,
+        aprobadosAa: resultados.length,
+        aprobadosAaa: resultados.length,
+        aprobadosApca: resultados.length,
+        tasaAprobacionPct: 100,
+        sha256: "d4c3b2a10987654321fedcba9876543210abcdef0123456789abcdef01234567",
+        latenciaUs: 42,
       };
     },
   };

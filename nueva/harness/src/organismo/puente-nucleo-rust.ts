@@ -19,7 +19,7 @@ import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import { sanearSalidaSinSecretos } from "./adaptador-openai-local.js";
 
-export const VERSION_PUENTE_RUST_V3 = "3.29.0" as const;
+export const VERSION_PUENTE_RUST_V3 = "3.30.0" as const;
 export const SHA256_VECTOR_NIST_ABC =
   "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as const;
 export const TIMEOUT_MIN_RUST_MS = 100;
@@ -31,6 +31,7 @@ export const MAX_COLA_DAEMON_RUST = 64;
 export const MAX_ARCHIVOS_GRAFO_CODIGO_RUST = 250;
 export const MAX_BYTES_ARCHIVO_GRAFO_RUST = 128 * 1024;
 export const MAX_ARCHIVOS_PARCHE_RUST = 32;
+export const MAX_PARES_TELEMETRIA_UI_RUST = 64;
 
 export type MotorActivoNucleoV3 = "rust-nativo" | "ts-respaldo";
 export type ModoConexionNucleoV3 = "daemon-persistente" | "one-shot" | "ts-respaldo";
@@ -312,6 +313,57 @@ export interface ResultadoTorneoVerificadoRustV3 {
   readonly latenciaRustUs: number;
 }
 
+// ── Nuevo contrato R30 (`v3.30.0`): Auditor Perceptual WCAG 2.1 + APCA-W3 ────
+
+export interface ParContrasteUiEntradaRustV3 {
+  readonly id: string;
+  readonly frente: string;
+  readonly fondo: string;
+  readonly esGrande?: boolean;
+}
+
+export interface SolicitudContrasteUiRustV3 {
+  readonly pares: readonly ParContrasteUiEntradaRustV3[];
+}
+
+export interface ResultadoParContrasteUiRustV3 {
+  readonly id: string;
+  readonly frente: string;
+  readonly fondo: string;
+  readonly esGrande: boolean;
+  readonly valido: boolean;
+  readonly luminanciaFrente: number;
+  readonly luminanciaFondo: number;
+  readonly ratioWcag: number;
+  readonly apcaLc: number;
+  readonly apcaLcConSigno: number;
+  readonly polaridad: "texto-claro-sobre-oscuro" | "texto-oscuro-sobre-claro" | "neutra";
+  readonly aprobadoAa: boolean;
+  readonly aprobadoAaa: boolean;
+  readonly aprobadoApca: boolean;
+  readonly sugerenciaFrente: string | null;
+  readonly sugerencia: string | null;
+  readonly error?: string;
+}
+
+export interface ResultadoContrasteUiRustV3 {
+  readonly ok: boolean;
+  readonly pares: readonly ResultadoParContrasteUiRustV3[];
+  readonly resultados: readonly ResultadoParContrasteUiRustV3[];
+  readonly totalPares: number;
+  readonly totalEvaluados: number;
+  readonly totalAprobados: number;
+  readonly aprobadosAa: number;
+  readonly aprobadosAaa: number;
+  readonly aprobadosApca: number;
+  readonly tasaAprobacionPct: number;
+  readonly sha256: string;
+  readonly motorActivo: MotorActivoNucleoV3;
+  readonly modoConexion: ModoConexionNucleoV3;
+  readonly latenciaRustUs: number;
+  readonly error?: string;
+}
+
 const CAPACIDADES_NUCLEO: readonly string[] = [
   "sha256",
   "buscar_hibrido",
@@ -321,6 +373,7 @@ const CAPACIDADES_NUCLEO: readonly string[] = [
   "analizar_grafo_codigo",
   "aplicar_y_verificar_parche",
   "torneo_verificado",
+  "calcular_telemetria_ui",
 ];
 
 const DIR_MODULO_ACTUAL = path.dirname(fileURLToPath(import.meta.url));
@@ -2941,6 +2994,422 @@ export async function evaluarTorneoVerificadoRust(
 
   const t0 = ahoraUs();
   const res = evaluarTorneoVerificadoRespaldoTs(participantes, comparaciones);
+  return {
+    ok: true,
+    ...res,
+    motorActivo: "ts-respaldo",
+    modoConexion: "ts-respaldo",
+    latenciaRustUs: Math.max(1, ahoraUs() - t0),
+  };
+}
+
+// ── Respaldo TS determinista + Wrapper R30: Auditor Perceptual WCAG 2.1 + APCA ─
+
+const RE_HEX_COLOR_ESTRICTO = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const RE_CONTROL_CONTRASTE = /[\x00-\x1f\x7f]/;
+
+function parsearHexColorSeguro(
+  raw: string,
+): { readonly r: number; readonly g: number; readonly b: number; readonly canon: string } | null {
+  if (typeof raw !== "string" || RE_CONTROL_CONTRASTE.test(raw) || !RE_HEX_COLOR_ESTRICTO.test(raw)) {
+    return null;
+  }
+  const m3 = /^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/.exec(raw);
+  if (m3?.[1] && m3[2] && m3[3]) {
+    const r = Number.parseInt(m3[1] + m3[1], 16);
+    const g = Number.parseInt(m3[2] + m3[2], 16);
+    const b = Number.parseInt(m3[3] + m3[3], 16);
+    const canon = `#${m3[1]}${m3[1]}${m3[2]}${m3[2]}${m3[3]}${m3[3]}`.toUpperCase();
+    return { r, g, b, canon };
+  }
+  const m6 = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(raw);
+  if (m6?.[1] && m6[2] && m6[3]) {
+    const r = Number.parseInt(m6[1], 16);
+    const g = Number.parseInt(m6[2], 16);
+    const b = Number.parseInt(m6[3], 16);
+    return { r, g, b, canon: `#${m6[1]}${m6[2]}${m6[3]}`.toUpperCase() };
+  }
+  return null;
+}
+
+function luminanciaRelativaWcag(r: number, g: number, b: number): number {
+  const lin = (c: number): number => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function calcularApcaW3Detalle(
+  fr: { readonly r: number; readonly g: number; readonly b: number },
+  bg: { readonly r: number; readonly g: number; readonly b: number },
+): {
+  readonly apcaLc: number;
+  readonly apcaLcConSigno: number;
+  readonly polaridad: "texto-claro-sobre-oscuro" | "texto-oscuro-sobre-claro" | "neutra";
+} {
+  const yTxtRaw =
+    Math.pow(fr.r / 255, 2.4) * 0.2126729 +
+    Math.pow(fr.g / 255, 2.4) * 0.7151522 +
+    Math.pow(fr.b / 255, 2.4) * 0.072175;
+  const yBgRaw =
+    Math.pow(bg.r / 255, 2.4) * 0.2126729 +
+    Math.pow(bg.g / 255, 2.4) * 0.7151522 +
+    Math.pow(bg.b / 255, 2.4) * 0.072175;
+
+  const yTxt = yTxtRaw > 0.022 ? yTxtRaw : yTxtRaw + Math.pow(0.022 - yTxtRaw, 1.414);
+  const yBg = yBgRaw > 0.022 ? yBgRaw : yBgRaw + Math.pow(0.022 - yBgRaw, 1.414);
+
+  if (Math.abs(yBg - yTxt) < 0.0005) {
+    return { apcaLc: 0, apcaLcConSigno: 0, polaridad: "neutra" };
+  }
+
+  let lc: number;
+  let polaridad: "texto-claro-sobre-oscuro" | "texto-oscuro-sobre-claro";
+  if (yBg > yTxt) {
+    polaridad = "texto-oscuro-sobre-claro";
+    const sapc = (Math.pow(yBg, 0.56) - Math.pow(yTxt, 0.57)) * 1.14;
+    lc = sapc < 0.1 ? 0 : (sapc - 0.027) * 100;
+  } else {
+    polaridad = "texto-claro-sobre-oscuro";
+    const sapc = (Math.pow(yBg, 0.65) - Math.pow(yTxt, 0.62)) * 1.14;
+    lc = sapc > -0.1 ? 0 : (sapc + 0.027) * 100;
+  }
+  const acotado = Math.max(-108, Math.min(108, lc));
+  return {
+    apcaLc: Math.round(Math.abs(acotado) * 100) / 100,
+    apcaLcConSigno: Math.round(acotado * 100) / 100,
+    polaridad,
+  };
+}
+
+function sugerirColorLegible(
+  bg: { readonly r: number; readonly g: number; readonly b: number },
+  esGrande: boolean,
+): string {
+  const lBg = luminanciaRelativaWcag(bg.r, bg.g, bg.b);
+  const candidatos =
+    lBg < 0.18
+      ? ["#F6F1EA", "#FFFFFF", "#F8C39D", "#E6DFD6"]
+      : ["#120F0D", "#000000", "#1E1916", "#2B221D"];
+  const minWcag = esGrande ? 4.5 : 7.0;
+  const minApca = esGrande ? 45 : 60;
+  for (const hex of candidatos) {
+    const c = parsearHexColorSeguro(hex)!;
+    const lF = luminanciaRelativaWcag(c.r, c.g, c.b);
+    const ratio = (Math.max(lF, lBg) + 0.05) / (Math.min(lF, lBg) + 0.05);
+    const { apcaLc } = calcularApcaW3Detalle(c, bg);
+    if (ratio >= minWcag && apcaLc >= minApca) return hex;
+  }
+  return lBg < 0.18 ? "#FFFFFF" : "#000000";
+}
+
+function auditarContrasteUiRespaldoTs(
+  paresInput: readonly ParContrasteUiEntradaRustV3[],
+): Omit<ResultadoContrasteUiRustV3, "ok" | "motorActivo" | "modoConexion" | "latenciaRustUs"> {
+  const paresOut: ResultadoParContrasteUiRustV3[] = [];
+  let aprobados = 0;
+  let aprobadosAa = 0;
+  let aprobadosAaa = 0;
+  let aprobadosApca = 0;
+
+  for (const p of paresInput) {
+    const esGrande = Boolean(p.esGrande);
+    const fr = parsearHexColorSeguro(p.frente);
+    const bg = parsearHexColorSeguro(p.fondo);
+    if (!fr || !bg) {
+      paresOut.push({
+        id: p.id,
+        frente: p.frente,
+        fondo: p.fondo,
+        esGrande,
+        valido: false,
+        luminanciaFrente: 0,
+        luminanciaFondo: 0,
+        ratioWcag: 1.0,
+        apcaLc: 0.0,
+        apcaLcConSigno: 0.0,
+        polaridad: "neutra",
+        aprobadoAa: false,
+        aprobadoAaa: false,
+        aprobadoApca: false,
+        sugerenciaFrente: null,
+        sugerencia: null,
+        error: "Formato de color hexadecimal inválido (se exige #RGB o #RRGGBB).",
+      });
+      continue;
+    }
+
+    const lF = luminanciaRelativaWcag(fr.r, fr.g, fr.b);
+    const lB = luminanciaRelativaWcag(bg.r, bg.g, bg.b);
+    const ratioWcag =
+      Math.round(((Math.max(lF, lB) + 0.05) / (Math.min(lF, lB) + 0.05)) * 100) / 100;
+    const apca = calcularApcaW3Detalle(fr, bg);
+    const aprobadoAa = esGrande ? ratioWcag >= 3.0 : ratioWcag >= 4.5;
+    const aprobadoAaa = esGrande ? ratioWcag >= 4.5 : ratioWcag >= 7.0;
+    const aprobadoApca = esGrande ? apca.apcaLc >= 45 : apca.apcaLc >= 60;
+    const pasa = aprobadoAa && aprobadoApca;
+    if (aprobadoAa) aprobadosAa += 1;
+    if (aprobadoAaa) aprobadosAaa += 1;
+    if (aprobadoApca) aprobadosApca += 1;
+    if (pasa) aprobados += 1;
+    const sug = pasa ? null : sugerirColorLegible(bg, esGrande);
+
+    paresOut.push({
+      id: p.id,
+      frente: fr.canon,
+      fondo: bg.canon,
+      esGrande,
+      valido: true,
+      luminanciaFrente: Math.round(lF * 10_000) / 10_000,
+      luminanciaFondo: Math.round(lB * 10_000) / 10_000,
+      ratioWcag,
+      apcaLc: apca.apcaLc,
+      apcaLcConSigno: apca.apcaLcConSigno,
+      polaridad: apca.polaridad,
+      aprobadoAa,
+      aprobadoAaa,
+      aprobadoApca,
+      sugerenciaFrente: sug,
+      sugerencia: sug,
+    });
+  }
+
+  const totalEvaluados = paresOut.length;
+  const tasaAprobacionPct =
+    totalEvaluados > 0 ? Math.round((aprobados / totalEvaluados) * 1000) / 10 : 100;
+  const sha256 = createHash("sha256")
+    .update(JSON.stringify({ pares: paresOut, tasaAprobacionPct }), "utf8")
+    .digest("hex");
+
+  return {
+    pares: paresOut,
+    resultados: paresOut,
+    totalPares: totalEvaluados,
+    totalEvaluados,
+    totalAprobados: aprobados,
+    aprobadosAa,
+    aprobadosAaa,
+    aprobadosApca,
+    tasaAprobacionPct,
+    sha256,
+  };
+}
+
+export async function auditarContrasteUiRust(
+  entrada: SolicitudContrasteUiRustV3,
+  opts: OpcionesPuenteRustV3 = {},
+): Promise<ResultadoContrasteUiRustV3> {
+  const timeoutMs = acotarTimeoutMs(opts.timeoutMs);
+  const usarDaemon = opts.usarDaemon !== false;
+  const { rutaReal, estado } = await resolverRutaRustLista(opts);
+
+  const construirErrorValidacion = (
+    motivo: string,
+    motor: MotorActivoNucleoV3 = estado.motorActivo,
+    modo: ModoConexionNucleoV3 = estado.modoConexion,
+    latUs = 1,
+  ): ResultadoContrasteUiRustV3 => ({
+    ok: false,
+    pares: [],
+    resultados: [],
+    totalPares: 0,
+    totalEvaluados: 0,
+    totalAprobados: 0,
+    aprobadosAa: 0,
+    aprobadosAaa: 0,
+    aprobadosApca: 0,
+    tasaAprobacionPct: 0,
+    sha256: createHash("sha256").update(`error-validacion:${motivo}`, "utf8").digest("hex"),
+    motorActivo: motor,
+    modoConexion: modo,
+    latenciaRustUs: Math.max(1, latUs),
+    error: sanearSalidaSinSecretos(motivo),
+  });
+
+  if (!entrada || !Array.isArray(entrada.pares) || entrada.pares.length === 0) {
+    return construirErrorValidacion("Debes enviar entre 1 y 64 pares de contraste en `pares`.");
+  }
+  if (entrada.pares.length > MAX_PARES_TELEMETRIA_UI_RUST) {
+    return construirErrorValidacion(
+      `Número de pares (${entrada.pares.length}) excede el máximo permitido (${MAX_PARES_TELEMETRIA_UI_RUST}).`,
+    );
+  }
+
+  // Validación estricta fail-closed SIN `.trim()` sobre `frente`/`fondo` para jamás enmascarar `\r\n`, `\t` o `\u0000`
+  const paresLimpios: ParContrasteUiEntradaRustV3[] = [];
+  for (let i = 0; i < entrada.pares.length; i++) {
+    const p = entrada.pares[i];
+    if (
+      !p ||
+      typeof p !== "object" ||
+      Array.isArray(p) ||
+      typeof p.id !== "string" ||
+      typeof p.frente !== "string" ||
+      typeof p.fondo !== "string"
+    ) {
+      return construirErrorValidacion(`Par en índice ${i} malformado (requiere id, frente y fondo).`);
+    }
+    if (RE_CONTROL_CONTRASTE.test(p.id) || p.id.trim().length === 0 || p.id.length > 80) {
+      return construirErrorValidacion(
+        `Identificador inválido en par ${i} (vacío, solo espacios, >80 chars o caracteres de control).`,
+      );
+    }
+    if (RE_CONTROL_CONTRASTE.test(p.frente) || RE_CONTROL_CONTRASTE.test(p.fondo)) {
+      return construirErrorValidacion(
+        `Caracteres de control prohibidos en colores del par '${p.id.trim()}'.`,
+      );
+    }
+    if (!RE_HEX_COLOR_ESTRICTO.test(p.frente) || !RE_HEX_COLOR_ESTRICTO.test(p.fondo)) {
+      return construirErrorValidacion(
+        `Formato de color hexadecimal inválido en par '${p.id.trim()}' (se exige estrictamente #RGB o #RRGGBB).`,
+      );
+    }
+    paresLimpios.push({
+      id: p.id.trim(),
+      frente: p.frente,
+      fondo: p.fondo,
+      esGrande: Boolean(p.esGrande),
+    });
+  }
+
+  if (rutaReal) {
+    const t0 = ahoraUs();
+    const { resp, modoConexion } = await invocarComandoRust(
+      rutaReal,
+      "calcular_telemetria_ui",
+      { pares: paresLimpios },
+      timeoutMs,
+      usarDaemon,
+    );
+    // Si Rust rechazó explícitamente por validación (`ok === false`), devolver error SIN degradar a TS
+    if (resp && resp.ok === false) {
+      const latUs =
+        typeof resp.latenciaUs === "number" && Number.isFinite(resp.latenciaUs)
+          ? Math.max(0, Math.round(resp.latenciaUs))
+          : Math.max(1, ahoraUs() - t0);
+      return construirErrorValidacion(
+        typeof resp.error === "string" && resp.error.trim().length > 0
+          ? resp.error.trim().slice(0, 220)
+          : "Solicitud de contraste rechazada por núcleo Rust.",
+        "rust-nativo",
+        modoConexion,
+        latUs,
+      );
+    }
+
+    const listaCruda =
+      resp && resp.ok === true
+        ? Array.isArray(resp.resultados)
+          ? resp.resultados
+          : Array.isArray(resp.pares)
+            ? resp.pares
+            : null
+        : null;
+    if (resp && listaCruda && typeof resp.sha256 === "string") {
+      const pares: ResultadoParContrasteUiRustV3[] = listaCruda
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+        .map((item) => {
+          const apcaRaw =
+            typeof item.apcaLc === "number"
+              ? item.apcaLc
+              : typeof item.puntajeApca === "number"
+                ? item.puntajeApca
+                : typeof item.lc === "number"
+                  ? item.lc
+                  : 0;
+          const apcaConSignoRaw =
+            typeof item.apcaLcConSigno === "number" && Number.isFinite(item.apcaLcConSigno)
+              ? item.apcaLcConSigno
+              : apcaRaw;
+          const polRaw = String(item.polaridad ?? "");
+          const polaridad: ResultadoParContrasteUiRustV3["polaridad"] =
+            polRaw === "texto-claro-sobre-oscuro" || polRaw === "texto-oscuro-sobre-claro"
+              ? polRaw
+              : "neutra";
+          const sugRaw =
+            typeof item.sugerenciaFrente === "string" && item.sugerenciaFrente.trim().length > 0
+              ? item.sugerenciaFrente.trim()
+              : typeof item.sugerencia === "string" && item.sugerencia.trim().length > 0
+                ? item.sugerencia.trim()
+                : typeof item.colorSugerido === "string" && item.colorSugerido.trim().length > 0
+                  ? item.colorSugerido.trim()
+                  : null;
+          const errRaw =
+            typeof item.error === "string" && item.error.trim().length > 0
+              ? item.error.trim().slice(0, 160)
+              : undefined;
+          const valido =
+            typeof item.valido === "boolean" ? item.valido : errRaw === undefined;
+          return {
+            id: String(item.id ?? ""),
+            frente: String(item.frente ?? ""),
+            fondo: String(item.fondo ?? ""),
+            esGrande: Boolean(item.esGrande),
+            valido,
+            luminanciaFrente: Number.isFinite(Number(item.luminanciaFrente))
+              ? Number(item.luminanciaFrente)
+              : 0,
+            luminanciaFondo: Number.isFinite(Number(item.luminanciaFondo))
+              ? Number(item.luminanciaFondo)
+              : 0,
+            ratioWcag: Number.isFinite(Number(item.ratioWcag)) ? Number(item.ratioWcag) : 1,
+            apcaLc: Number.isFinite(apcaRaw) ? Math.round(Math.abs(apcaRaw) * 100) / 100 : 0,
+            apcaLcConSigno: Number.isFinite(apcaConSignoRaw)
+              ? Math.round(apcaConSignoRaw * 100) / 100
+              : 0,
+            polaridad,
+            aprobadoAa: Boolean(item.aprobadoAa),
+            aprobadoAaa: Boolean(item.aprobadoAaa),
+            aprobadoApca: Boolean(item.aprobadoApca),
+            sugerenciaFrente: sugRaw,
+            sugerencia: sugRaw,
+            ...(errRaw ? { error: errRaw } : {}),
+          };
+        })
+        .filter((p) => p.id.length > 0);
+
+      const totalEvaluados = pares.length;
+      const aprobadosAa = Number.isFinite(Number(resp.aprobadosAa))
+        ? Math.floor(Number(resp.aprobadosAa))
+        : pares.filter((p) => p.valido && p.aprobadoAa).length;
+      const aprobadosAaa = Number.isFinite(Number(resp.aprobadosAaa))
+        ? Math.floor(Number(resp.aprobadosAaa))
+        : pares.filter((p) => p.valido && p.aprobadoAaa).length;
+      const aprobadosApca = Number.isFinite(Number(resp.aprobadosApca))
+        ? Math.floor(Number(resp.aprobadosApca))
+        : pares.filter((p) => p.valido && p.aprobadoApca).length;
+      const totalAprobados = pares.filter((p) => p.valido && p.aprobadoAa && p.aprobadoApca).length;
+      const tasaAprobacionPct = Number.isFinite(Number(resp.tasaAprobacionPct))
+        ? Number(resp.tasaAprobacionPct)
+        : totalEvaluados > 0
+          ? Math.round((totalAprobados / totalEvaluados) * 1000) / 10
+          : 100;
+      const latUs =
+        typeof resp.latenciaUs === "number" && Number.isFinite(resp.latenciaUs)
+          ? Math.max(0, Math.round(resp.latenciaUs))
+          : Math.max(1, ahoraUs() - t0);
+      return {
+        ok: true,
+        pares,
+        resultados: pares,
+        totalPares: totalEvaluados,
+        totalEvaluados,
+        totalAprobados,
+        aprobadosAa,
+        aprobadosAaa,
+        aprobadosApca,
+        tasaAprobacionPct,
+        sha256: resp.sha256,
+        motorActivo: "rust-nativo",
+        modoConexion,
+        latenciaRustUs: latUs,
+      };
+    }
+  }
+
+  const t0 = ahoraUs();
+  const res = auditarContrasteUiRespaldoTs(paresLimpios);
   return {
     ok: true,
     ...res,
