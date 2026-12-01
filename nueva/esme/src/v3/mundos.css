@@ -502,6 +502,24 @@ canvas[data-mundo] {
   image-rendering: pixelated;
 }
 
+/* Micro-respuesta táctil calibrada R32 (120ms, sin bucles, 0ms en prefers-reduced-motion) */
+.esme-control-tactil,
+.esme-barco-comando button,
+.esme-chip-cristal {
+  transition:
+    transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.esme-control-tactil:active:not(:disabled),
+.esme-barco-comando button:active:not(:disabled),
+.esme-chip-cristal:active:not(:disabled) {
+  transform: scale(0.985) translateY(0.5px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-mundo],
   [data-mundo] *,

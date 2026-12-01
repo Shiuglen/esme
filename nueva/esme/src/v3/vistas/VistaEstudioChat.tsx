@@ -60,7 +60,9 @@ import {
   type DocumentoAnalizadoV3,
   type EventoStreamInteligenciaClienteV3,
   type MisionEnjambreV3,
+  type NivelEsfuerzoTotalV3,
   type PasoChatV3,
+  type PlanEsfuerzoParetoClienteV3,
   type RefNavegadorV3,
   type RespuestaArenaV3,
   type RespuestaRazonamientoProfundoClienteV3,
@@ -297,7 +299,33 @@ export function VistaEstudioChat({
   const [superacionLocal, setSuperacionLocal] = useState<RespuestaSuperacionV3 | null>(null);
   const [errorSuperacion, setErrorSuperacion] = useState<string | null>(null);
   const [esfuerzoNyx, setEsfuerzoNyx] = useState<NivelEsfuerzoNyx>("alto");
+  const [planEsfuerzoChat, setPlanEsfuerzoChat] = useState<PlanEsfuerzoParetoClienteV3 | null>(null);
   const [velocidadNyx, setVelocidadNyx] = useState<VelocidadNyx>("profundo");
+
+  const mapearEsfuerzoATotal = (nivel: NivelEsfuerzoNyx): NivelEsfuerzoTotalV3 =>
+    nivel === "bajo"
+      ? "rapido"
+      : nivel === "medio"
+        ? "equilibrado"
+        : nivel === "maximo"
+          ? "sin_limite"
+          : "profundo";
+
+  const actualizarEsfuerzoConPareto = (nuevoNivel: NivelEsfuerzoNyx): void => {
+    setEsfuerzoNyx(nuevoNivel);
+    if (!cliente.evaluarEsfuerzoPareto) return;
+    const tokensEst = Math.max(128, Math.ceil((borrador.length + 1_200) / 4));
+    void cliente
+      .evaluarEsfuerzoPareto({
+        nivelEsfuerzo: mapearEsfuerzoATotal(nuevoNivel),
+        tokensEntrada: tokensEst,
+        soloNube: true,
+      })
+      .then((res) => {
+        if (res.ok) setPlanEsfuerzoChat(res);
+      })
+      .catch(() => undefined);
+  };
   const [tituloLienzoEdit, setTituloLienzoEdit] = useState<string>("");
   const [acentoLienzoEdit, setAcentoLienzoEdit] = useState<string | null>(null);
   const [verAntesLienzo, setVerAntesLienzo] = useState(false);
@@ -1691,9 +1719,17 @@ export function VistaEstudioChat({
 
         <div className="relative ml-auto flex items-center gap-1.5">
           {/* Controles secundarios destilados dentro de Ajustar (siempre en el DOM para 0 regresiones) */}
-          <details data-testid="composer-ajustar" className="relative">
+          <details
+            data-testid="composer-ajustar"
+            className="relative"
+            onToggle={(e) => {
+              if ((e.currentTarget as HTMLDetailsElement).open && !planEsfuerzoChat) {
+                actualizarEsfuerzoConPareto(esfuerzoNyx);
+              }
+            }}
+          >
             <summary
-              className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
+              className="esme-control-tactil inline-flex cursor-pointer list-none items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
               style={{ color: pal.tintaSuave }}
             >
               <span>Ajustar</span>
@@ -1716,7 +1752,7 @@ export function VistaEstudioChat({
                   velocidad={velocidadNyx}
                   paleta={pal}
                   onCambiarModelo={onSeleccionarModelo}
-                  onCambiarEsfuerzo={setEsfuerzoNyx}
+                  onCambiarEsfuerzo={actualizarEsfuerzoConPareto}
                   onCambiarVelocidad={setVelocidadNyx}
                 />
 
@@ -1732,6 +1768,29 @@ export function VistaEstudioChat({
                 >
                   {vozActiva ? <MicOff className="size-4" strokeWidth={1.75} /> : <Mic className="size-4" strokeWidth={1.75} />}
                 </button>
+              </div>
+
+              <div
+                data-testid="resumen-esfuerzo-pareto-chat"
+                className="esme-tabular flex flex-wrap items-center justify-between gap-1 border-t pt-2 font-mono text-[10.5px]"
+                style={{ borderColor: pal.linea, color: pal.tintaSuave }}
+              >
+                {planEsfuerzoChat?.ganador ? (
+                  <>
+                    <span className="truncate font-semibold" style={{ color: pal.tinta }}>
+                      {planEsfuerzoChat.ganador.nombre} · {planEsfuerzoChat.parametrosRazonamiento.reasoningEffort}
+                    </span>
+                    <span>
+                      ${planEsfuerzoChat.ganador.costoEstimadoUsd.toFixed(5)} ·{" "}
+                      {planEsfuerzoChat.parametrosRazonamiento.thinkingBudgetTokens} tok ·{" "}
+                      {planEsfuerzoChat.duracionUs} µs · 0 GPU
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    Esfuerzo {mapearEsfuerzoATotal(esfuerzoNyx)} · Pareto Rust #12 · 0 GPU local
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5" style={{ borderColor: pal.linea }}>

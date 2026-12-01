@@ -43,7 +43,18 @@ export type CategoriaResultadoFederadoV3 =
 
 export interface AccionRapidaEsmeV3 {
   readonly id: string;
-  readonly comando: "swe" | "mcts" | "dag" | "auditar" | "apca" | "nube" | "compresor";
+  readonly comando:
+    | "swe"
+    | "mcts"
+    | "dag"
+    | "auditar"
+    | "apca"
+    | "nube"
+    | "compresor"
+    | "esfuerzo"
+    | "modelos"
+    | "a2a"
+    | "mcp";
   readonly titulo: string;
   readonly subtitulo: string;
   readonly palabrasClave: readonly string[];
@@ -114,6 +125,42 @@ export const ACCIONES_RAPIDAS_ESME_V3: readonly AccionRapidaEsmeV3[] = [
     palabrasClave: ["compresor", "contexto", "ast", "esqueleto", "tokens", "fichas", "comprimir", "ahorro"],
     accionSugerida: "ejecutar-compresor",
     peso: 1.75,
+  },
+  {
+    id: "accion:esfuerzo",
+    comando: "esfuerzo",
+    titulo: "Dial de Esfuerzo Total Pareto (Rust #12)",
+    subtitulo: "Calcula frontera Pareto 3D calidad/costo/latencia y parámetros de razonamiento sin GPU local",
+    palabrasClave: ["esfuerzo", "pareto", "dial", "rapido", "equilibrado", "profundo", "sin_limite", "razonamiento", "presupuesto"],
+    accionSugerida: "ejecutar-esfuerzo",
+    peso: 1.82,
+  },
+  {
+    id: "accion:modelos",
+    comando: "modelos",
+    titulo: "Catálogo Universal Nube (models.dev) y BYOK",
+    subtitulo: "Explora modelos nube frontera verificados y registra perfiles BYOK con clave redactada",
+    palabrasClave: ["modelos", "catalogo", "models.dev", "byok", "nube", "gemini", "claude", "deepseek", "openai"],
+    accionSugerida: "modelos",
+    peso: 1.78,
+  },
+  {
+    id: "accion:a2a",
+    comando: "a2a",
+    titulo: "Agent Card A2A v1.0 (/.well-known/agent-card.json)",
+    subtitulo: "Inspecciona la tarjeta de descubrimiento abierta A2A v1.0 con 12 capacidades Rust nativas",
+    palabrasClave: ["a2a", "agent-card", "well-known", "descubrimiento", "ecosistema", "interoperabilidad"],
+    accionSugerida: "a2a",
+    peso: 1.72,
+  },
+  {
+    id: "accion:mcp",
+    comando: "mcp",
+    titulo: "Servidor MCP 2025-06-18 (JSON-RPC 2.0)",
+    subtitulo: "Invoca las 7 herramientas vivas y 3 recursos del organismo vía Streamable HTTP MCP",
+    palabrasClave: ["mcp", "jsonrpc", "herramientas", "tools", "resources", "protocolo", "2025-06-18"],
+    accionSugerida: "ejecutar-mcp",
+    peso: 1.76,
   },
 ];
 

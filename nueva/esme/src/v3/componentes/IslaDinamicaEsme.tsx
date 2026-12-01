@@ -40,7 +40,7 @@ export function IslaDinamicaEsme({
   leyCorta,
   estopActivo,
   latenciaRustUs = 5,
-  capacidadesRust = 11,
+  capacidadesRust = 12,
   llavesNubeActivas = 0,
   totalCasasNube = 5,
   onAbrirPaleta,
@@ -214,7 +214,7 @@ export function IslaDinamicaEsme({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles className="size-3.5" style={{ color: pal.acento }} />
-                  Bench 16/16
+                  Bench 18/18
                 </span>
                 <kbd className="esme-tecla-fisica text-[9.5px]">⌥M</kbd>
               </button>

@@ -82,6 +82,8 @@ jobs:
           pruebas/buscador-federado-r31.test.ts
           pruebas/orquestador-dag-y-compresor-r31.test.ts
           pruebas/integracion-dag-y-paleta-r31.test.ts
+          pruebas/esfuerzo-pareto-y-a2a-mcp-r32.test.ts
+          pruebas/integracion-esfuerzo-a2a-mcp-r32.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

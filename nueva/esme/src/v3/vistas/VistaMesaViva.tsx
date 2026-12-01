@@ -44,6 +44,7 @@ import type { PaletaMundoEstudio } from "../paleta-estudio";
 
 const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
 const PanelAutoevolucionACE = lazy(() => import("../componentes/PanelAutoevolucionACE"));
+const PanelEsfuerzoYMcpA2a = lazy(() => import("../componentes/PanelEsfuerzoYMcpA2a"));
 
 export interface PropsVistaMesaViva {
   readonly pal: PaletaMundoEstudio;
@@ -1819,6 +1820,17 @@ export function VistaMesaViva({
           }
         >
           <PanelAutoevolucionACE cliente={cliente} pal={pal} />
+        </Suspense>
+
+        {/* BLOQUE R32: Dial «Esfuerzo Total» Pareto Rust #12, Catálogo models.dev/BYOK y A2A v1.0 / MCP */}
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border p-5 text-[12.5px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+              Cargando Dial Esfuerzo Total y A2A/MCP...
+            </div>
+          }
+        >
+          <PanelEsfuerzoYMcpA2a cliente={cliente} pal={pal} />
         </Suspense>
 
         {/* BLOQUE R24: Motores del Sandbox Políglota (en vivo) + Comparativa Recharts en frío */}

@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Motor nativo `esme-nucleo-rs` (v3.31.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
+//! Motor nativo `esme-nucleo-rs` (v3.32.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
 //! Soporta modo 1-solicitud (stdin -> stdout) y modo `--servidor` NDJSON persistente linea por linea.
 //! Limites anti-DoS: linea maxima 2 MiB, profundidad JSON <= 32, nunca hace panic ante entrada malformada.
 
@@ -8,6 +8,7 @@ mod busqueda;
 mod codigo_grafo;
 mod compresor_contexto;
 mod dag;
+mod esfuerzo;
 mod grafo;
 mod json;
 mod mcts;
@@ -32,6 +33,10 @@ use compresor_contexto::{
 use dag::{
     planificar_dag_paralelo, TareaDagEntrada, MAX_ARCHIVOS_ESCRITURA_TAREA, MAX_TAREAS_DAG,
 };
+use esfuerzo::{
+    calcular_esfuerzo_pareto_nube, EntradaEsfuerzoPareto, EvaluacionModeloPareto,
+    PerfilModeloNubeEntrada, MAX_MODELOS_ESFUERZO,
+};
 use grafo::{
     calcular_layout_fruchterman_reingold, AristaGrafo, NodoGrafo, MAX_ARISTAS_GRAFO,
     MAX_NODOS_GRAFO,
@@ -51,7 +56,7 @@ use torneo::{
 };
 
 const MOTOR_NOMBRE: &str = "esme-nucleo-rs";
-const MOTOR_VERSION: &str = "3.31.0";
+const MOTOR_VERSION: &str = "3.32.0";
 
 fn main() {
     let modo_servidor = std::env::args().any(|arg| arg == "--servidor");
@@ -210,6 +215,7 @@ pub fn procesar_solicitud_json(entrada: &str) -> String {
         "calcular_telemetria_ui" => cmd_calcular_telemetria_ui(payload, inicio),
         "planificar_dag_paralelo" => cmd_planificar_dag_paralelo(payload, inicio),
         "comprimir_contexto_codigo" => cmd_comprimir_contexto_codigo(payload, inicio),
+        "calcular_esfuerzo_pareto_nube" => cmd_calcular_esfuerzo_pareto_nube(payload, inicio),
         otro => respuesta_error(&format!("comando desconocido: {otro}")),
     }
 }
@@ -240,6 +246,7 @@ fn cmd_ping(inicio: Instant) -> String {
         JsonValue::String("calcular_telemetria_ui".into()),
         JsonValue::String("planificar_dag_paralelo".into()),
         JsonValue::String("comprimir_contexto_codigo".into()),
+        JsonValue::String("calcular_esfuerzo_pareto_nube".into()),
     ]);
     JsonValue::Object(vec![
         ("ok".into(), JsonValue::Bool(true)),
@@ -1274,6 +1281,297 @@ fn cmd_comprimir_contexto_codigo(payload: &JsonValue, inicio: Instant) -> String
     .to_json_string()
 }
 
+fn serializar_evaluacion_esfuerzo(e: &EvaluacionModeloPareto) -> JsonValue {
+    JsonValue::Object(vec![
+        ("id".into(), JsonValue::String(e.id.clone())),
+        ("nombre".into(), JsonValue::String(e.nombre.clone())),
+        ("proveedor".into(), JsonValue::String(e.proveedor.clone())),
+        (
+            "calidadEsperada".into(),
+            JsonValue::Float(e.calidad_esperada),
+        ),
+        (
+            "costoEstimadoUsd".into(),
+            JsonValue::Float(e.costo_estimado_usd),
+        ),
+        (
+            "latenciaEstimadaMs".into(),
+            JsonValue::Float(e.latencia_estimada_ms),
+        ),
+        (
+            "tokensSalidaEstimados".into(),
+            JsonValue::Uint(e.tokens_salida_estimados),
+        ),
+        (
+            "tokensPensamientoEstimados".into(),
+            JsonValue::Uint(e.tokens_pensamiento_estimados),
+        ),
+        (
+            "puntuacionCompuesta".into(),
+            JsonValue::Float(e.puntuacion_compuesta),
+        ),
+        (
+            "enFronteraPareto".into(),
+            JsonValue::Bool(e.en_frontera_pareto),
+        ),
+        (
+            "cumplePresupuesto".into(),
+            JsonValue::Bool(e.cumple_presupuesto),
+        ),
+        (
+            "razonSeleccion".into(),
+            JsonValue::String(e.razon_seleccion.clone()),
+        ),
+    ])
+}
+
+fn extraer_entero_exacto_u64(val: &JsonValue) -> Option<u64> {
+    match val {
+        JsonValue::Uint(n) => Some(*n),
+        JsonValue::Int(n) if *n >= 0 => Some(*n as u64),
+        _ => None,
+    }
+}
+
+fn cmd_calcular_esfuerzo_pareto_nube(payload: &JsonValue, inicio: Instant) -> String {
+    let nivel_esfuerzo = match payload.get("nivelEsfuerzo").and_then(JsonValue::as_str) {
+        Some(s) => s.to_string(),
+        None => return respuesta_error("payload.nivelEsfuerzo requerido (string)"),
+    };
+    let tokens_entrada = match payload
+        .get("tokensEntrada")
+        .and_then(extraer_entero_exacto_u64)
+    {
+        Some(n) => n,
+        None => return respuesta_error("payload.tokensEntrada requerido (entero 1..=2000000)"),
+    };
+    let complejidad = match payload.get("complejidad") {
+        None | Some(JsonValue::Null) => None,
+        Some(v) => match v.as_f64() {
+            Some(c) => Some(c),
+            None => return respuesta_error("payload.complejidad debe ser numero finito en [0, 1]"),
+        },
+    };
+    let presupuesto_max_usd = match payload.get("presupuestoMaxUsd") {
+        None | Some(JsonValue::Null) => None,
+        Some(v) => match v.as_f64() {
+            Some(p) => Some(p),
+            None => return respuesta_error("payload.presupuestoMaxUsd debe ser numero finito > 0"),
+        },
+    };
+    let requiere_herramientas = payload
+        .get("requiereHerramientas")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let requiere_razonamiento = payload
+        .get("requiereRazonamiento")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let requiere_codigo = payload
+        .get("requiereCodigo")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let solo_nube = match payload.get("soloNube") {
+        None => true,
+        Some(JsonValue::Bool(b)) => *b,
+        Some(_) => return respuesta_error("payload.soloNube debe ser booleano"),
+    };
+
+    let modelos_json = match payload.get("modelos").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.modelos requerido (array 1..=64)"),
+    };
+    if modelos_json.is_empty() || modelos_json.len() > MAX_MODELOS_ESFUERZO {
+        return respuesta_error(&format!(
+            "payload.modelos debe contener entre 1 y {MAX_MODELOS_ESFUERZO} modelos"
+        ));
+    }
+
+    let mut modelos = Vec::with_capacity(modelos_json.len());
+    for item in modelos_json {
+        let id = match item.get("id").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada modelo requiere campo 'id' (string)"),
+        };
+        let nombre = match item.get("nombre").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada modelo requiere campo 'nombre' (string)"),
+        };
+        let proveedor = match item.get("proveedor").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada modelo requiere campo 'proveedor' (string)"),
+        };
+        let endpoint_base = match item.get("endpointBase").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada modelo requiere campo 'endpointBase' (https://...)"),
+        };
+        let costo_entrada_por_1m = match item.get("costoEntradaPor1M").and_then(JsonValue::as_f64) {
+            Some(v) => v,
+            None => return respuesta_error("costoEntradaPor1M requerido (numero finito >= 0)"),
+        };
+        let costo_salida_por_1m = match item.get("costoSalidaPor1M").and_then(JsonValue::as_f64) {
+            Some(v) => v,
+            None => return respuesta_error("costoSalidaPor1M requerido (numero finito >= 0)"),
+        };
+        let costo_pensamiento_por_1m = match item.get("costoPensamientoPor1M") {
+            None | Some(JsonValue::Null) => costo_salida_por_1m,
+            Some(v) => match v.as_f64() {
+                Some(c) => c,
+                None => return respuesta_error("costoPensamientoPor1M debe ser numero finito >= 0"),
+            },
+        };
+        let contexto_max = match item.get("contextoMax").and_then(extraer_entero_exacto_u64) {
+            Some(v) => v,
+            None => return respuesta_error("contextoMax requerido (entero positivo)"),
+        };
+        let salida_max = match item.get("salidaMax").and_then(extraer_entero_exacto_u64) {
+            Some(v) => v,
+            None => return respuesta_error("salidaMax requerido (entero positivo)"),
+        };
+        let calidad_base = match item.get("calidadBase").and_then(JsonValue::as_f64) {
+            Some(v) => v,
+            None => return respuesta_error("calidadBase requerido (numero en [0, 1])"),
+        };
+        let latencia_base_ms = match item.get("latenciaBaseMs").and_then(JsonValue::as_f64) {
+            Some(v) => v,
+            None => return respuesta_error("latenciaBaseMs requerido (numero > 0)"),
+        };
+        let soporta_razonamiento = item
+            .get("soportaRazonamiento")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let soporta_herramientas = item
+            .get("soportaHerramientas")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let soporta_codigo = item
+            .get("soportaCodigo")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let es_local = match item.get("esLocal") {
+            None | Some(JsonValue::Null) => false,
+            Some(JsonValue::Bool(b)) => *b,
+            Some(_) => return respuesta_error("esLocal debe ser booleano"),
+        };
+
+        modelos.push(PerfilModeloNubeEntrada {
+            id,
+            nombre,
+            proveedor,
+            endpoint_base,
+            costo_entrada_por_1m,
+            costo_salida_por_1m,
+            costo_pensamiento_por_1m,
+            contexto_max,
+            salida_max,
+            calidad_base,
+            latencia_base_ms,
+            soporta_razonamiento,
+            soporta_herramientas,
+            soporta_codigo,
+            es_local,
+        });
+    }
+
+    let entrada = EntradaEsfuerzoPareto {
+        nivel_esfuerzo,
+        tokens_entrada,
+        complejidad,
+        presupuesto_max_usd,
+        requiere_herramientas,
+        requiere_razonamiento,
+        requiere_codigo,
+        solo_nube,
+        modelos,
+    };
+
+    let res = match calcular_esfuerzo_pareto_nube(&entrada) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+
+    let pr = res.parametros_razonamiento;
+    let params_json = JsonValue::Object(vec![
+        (
+            "reasoningEffort".into(),
+            JsonValue::String(pr.reasoning_effort.into()),
+        ),
+        (
+            "thinkingBudgetTokens".into(),
+            JsonValue::Uint(pr.thinking_budget_tokens),
+        ),
+        (
+            "maxOutputTokens".into(),
+            JsonValue::Uint(pr.max_output_tokens),
+        ),
+        ("temperature".into(), JsonValue::Float(pr.temperature)),
+        ("topP".into(), JsonValue::Float(pr.top_p)),
+        (
+            "paralelismoOleadas".into(),
+            JsonValue::Uint(pr.paralelismo_oleadas),
+        ),
+        (
+            "rondasVerificacion".into(),
+            JsonValue::Uint(pr.rondas_verificacion),
+        ),
+    ]);
+
+    let ganador_json = match res.ganador {
+        Some(ref g) => serializar_evaluacion_esfuerzo(g),
+        None => JsonValue::Null,
+    };
+    let fallbacks_json = JsonValue::Array(
+        res.fallbacks
+            .iter()
+            .map(serializar_evaluacion_esfuerzo)
+            .collect(),
+    );
+    let frontera_json = JsonValue::Array(
+        res.frontera_pareto
+            .iter()
+            .map(serializar_evaluacion_esfuerzo)
+            .collect(),
+    );
+    let evals_json = JsonValue::Array(
+        res.evaluaciones
+            .iter()
+            .map(serializar_evaluacion_esfuerzo)
+            .collect(),
+    );
+    let descartados_json = JsonValue::Array(
+        res.descartados
+            .into_iter()
+            .map(|d| {
+                JsonValue::Object(vec![
+                    ("id".into(), JsonValue::String(d.id)),
+                    ("motivo".into(), JsonValue::String(d.motivo)),
+                ])
+            })
+            .collect(),
+    );
+
+    let dur_us = latencia_us(inicio);
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("motor".into(), JsonValue::String("rust-nativo".into())),
+        ("sinGpuLocal".into(), JsonValue::Bool(true)),
+        (
+            "nivelEsfuerzo".into(),
+            JsonValue::String(res.nivel_esfuerzo.into()),
+        ),
+        ("parametrosRazonamiento".into(), params_json),
+        ("ganador".into(), ganador_json),
+        ("fallbacks".into(), fallbacks_json),
+        ("fronteraPareto".into(), frontera_json),
+        ("evaluaciones".into(), evals_json),
+        ("descartados".into(), descartados_json),
+        ("sha256".into(), JsonValue::String(res.sha256)),
+        ("duracionUs".into(), JsonValue::Uint(dur_us)),
+        ("latenciaUs".into(), JsonValue::Uint(dur_us)),
+    ])
+    .to_json_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1285,12 +1583,12 @@ mod tests {
         let v = json::parse(&resp_ping).expect("ping JSON valido");
         assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
         assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("esme-nucleo-rs"));
-        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.31.0"));
+        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.32.0"));
         assert_eq!(
             v.get("sha256Prueba").and_then(JsonValue::as_str),
             Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
-        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(11));
+        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(12));
         assert!(v.get("latenciaUs").and_then(JsonValue::as_u64).is_some());
 
         let resp_sha = procesar_solicitud_json(r#"{"cmd":"sha256","payload":{"texto":"abc"}}"#);
@@ -1682,5 +1980,43 @@ mod tests {
             let p = json::parse(l).unwrap();
             assert_eq!(p.get("ok"), Some(&JsonValue::Bool(true)));
         }
+    }
+
+    #[test]
+    fn protocolo_r32_calcular_esfuerzo_pareto_nube_e2e() {
+        let req = r#"{"cmd":"calcular_esfuerzo_pareto_nube","payload":{"nivelEsfuerzo":"profundo","tokensEntrada":8000,"requiereRazonamiento":true,"requiereCodigo":true,"soloNube":true,"modelos":[{"id":"claude-sonnet","nombre":"Claude Sonnet","proveedor":"anthropic","endpointBase":"https://api.anthropic.com/v1","costoEntradaPor1M":3.0,"costoSalidaPor1M":15.0,"costoPensamientoPor1M":15.0,"contextoMax":200000,"salidaMax":32768,"calidadBase":0.95,"latenciaBaseMs":450,"soportaRazonamiento":true,"soportaHerramientas":true,"soportaCodigo":true},{"id":"gemini-2.5-pro","nombre":"Gemini 2.5 Pro","proveedor":"google","endpointBase":"https://generativelanguage.googleapis.com/v1beta","costoEntradaPor1M":1.25,"costoSalidaPor1M":10.0,"costoPensamientoPor1M":10.0,"contextoMax":1000000,"salidaMax":65536,"calidadBase":0.94,"latenciaBaseMs":400,"soportaRazonamiento":true,"soportaHerramientas":true,"soportaCodigo":true},{"id":"deepseek-r1","nombre":"DeepSeek R1","proveedor":"deepseek","endpointBase":"https://api.deepseek.com/v1","costoEntradaPor1M":0.55,"costoSalidaPor1M":2.19,"costoPensamientoPor1M":2.19,"contextoMax":128000,"salidaMax":32768,"calidadBase":0.91,"latenciaBaseMs":520,"soportaRazonamiento":true,"soportaHerramientas":true,"soportaCodigo":true}]}}"#;
+        let v = json::parse(&procesar_solicitud_json(req)).expect("esfuerzo JSON valido");
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("rust-nativo"));
+        assert_eq!(v.get("sinGpuLocal"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("nivelEsfuerzo").and_then(JsonValue::as_str), Some("profundo"));
+        assert!(v.get("ganador").and_then(|g| g.get("id")).is_some());
+        assert_eq!(v.get("fallbacks").and_then(JsonValue::as_array).map(|a| a.len()), Some(2));
+        assert_eq!(v.get("sha256").and_then(JsonValue::as_str).map(str::len), Some(64));
+        assert!(v.get("duracionUs").and_then(JsonValue::as_u64).is_some());
+    }
+
+    #[test]
+    fn protocolo_r32_esfuerzo_fail_closed_gpu_local_y_servidor_persistente() {
+        let req_local = r#"{"cmd":"calcular_esfuerzo_pareto_nube","payload":{"nivelEsfuerzo":"rapido","tokensEntrada":1000,"soloNube":true,"modelos":[{"id":"local-llama","nombre":"Ollama","proveedor":"ollama","endpointBase":"http://127.0.0.1:11434/v1","costoEntradaPor1M":0,"costoSalidaPor1M":0,"costoPensamientoPor1M":0,"contextoMax":32768,"salidaMax":4096,"calidadBase":0.8,"latenciaBaseMs":50,"soportaRazonamiento":false,"soportaHerramientas":true,"soportaCodigo":true,"esLocal":true}]}}"#;
+        let vl = json::parse(&procesar_solicitud_json(req_local)).unwrap();
+        assert_eq!(vl.get("ok"), Some(&JsonValue::Bool(false)));
+
+        let req_solo_false = r#"{"cmd":"calcular_esfuerzo_pareto_nube","payload":{"nivelEsfuerzo":"rapido","tokensEntrada":1000,"soloNube":false,"modelos":[{"id":"g","nombre":"G","proveedor":"google","endpointBase":"https://generativelanguage.googleapis.com/v1beta","costoEntradaPor1M":0.1,"costoSalidaPor1M":0.4,"costoPensamientoPor1M":0.4,"contextoMax":128000,"salidaMax":8192,"calidadBase":0.85,"latenciaBaseMs":150,"soportaRazonamiento":true,"soportaHerramientas":true,"soportaCodigo":true}]}}"#;
+        let vf = json::parse(&procesar_solicitud_json(req_solo_false)).unwrap();
+        assert_eq!(vf.get("ok"), Some(&JsonValue::Bool(false)));
+
+        let ndjson = format!(
+            "{{\"cmd\":\"ping\"}}\n{req_local}\n{{\"cmd\":\"calcular_esfuerzo_pareto_nube\",\"payload\":{{\"nivelEsfuerzo\":\"rapido\",\"tokensEntrada\":500,\"modelos\":[{{\"id\":\"flash\",\"nombre\":\"Flash\",\"proveedor\":\"google\",\"endpointBase\":\"https://generativelanguage.googleapis.com/v1beta\",\"costoEntradaPor1M\":0.15,\"costoSalidaPor1M\":0.6,\"costoPensamientoPor1M\":0.6,\"contextoMax\":1000000,\"salidaMax\":8192,\"calidadBase\":0.85,\"latenciaBaseMs\":150,\"soportaRazonamiento\":true,\"soportaHerramientas\":true,\"soportaCodigo\":true}}]}}}}\n"
+        );
+        let mut cursor = Cursor::new(ndjson.as_bytes());
+        let mut salida = Vec::new();
+        ejecutar_servidor_ndjson(&mut cursor, &mut salida).unwrap();
+        let texto = String::from_utf8(salida).unwrap();
+        let lineas: Vec<&str> = texto.lines().collect();
+        assert_eq!(lineas.len(), 3);
+        assert_eq!(json::parse(lineas[0]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(json::parse(lineas[1]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
+        assert_eq!(json::parse(lineas[2]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
     }
 }

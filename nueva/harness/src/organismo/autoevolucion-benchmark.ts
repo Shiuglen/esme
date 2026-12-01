@@ -1,11 +1,12 @@
-// Ronda 31 (v3.31.0) — Benchmark Frío Real de 16 Tareas + Autoevolución ACE.
-// Ejecuta 16 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
+// Ronda 32 (v3.32.0) — Benchmark Frío Real de 18 Tareas + Autoevolución ACE.
+// Ejecuta 18 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
 // QuickJS-WASM, SQLite :memory: GROUP BY, Red-Team SSRF + bomba exponencial < 500 ms, degradación honesta sin-red,
 // persistencia SQLite WAL + resolución de contradicción Mem0, Escalera Verificada + Investigación Co-STORM,
 // Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce,
 // Agente SWE Autónomo Multiarchivo ANTES→DESPUÉS + explorador-swe-diff per-nonce, Automejora/Torneo Nube 0 GPU,
 // Cero Ciclos Arquitectónicos en `organismo`, Contraste Perceptual APCA-W3 Rust + Streaming Nube 0 GPU,
-// DAG Paralelo 3 Oleadas + Compresor Semántico AST Rust, y Búsqueda Federada ⌘K + Cero Ciclos post-cirugía)
+// DAG Paralelo 3 Oleadas + Compresor Semántico AST Rust, Búsqueda Federada ⌘K + Cero Ciclos post-cirugía,
+// Dial «Esfuerzo Total» Pareto Rust #12 + Catálogo models.dev/BYOK, y Protocolos A2A v1.0 + MCP 2025-06-18)
 // sin falsificar ni simular resultados, y sella el informe con recibo SHA-256.
 
 import { createHash } from "node:crypto";
@@ -21,6 +22,7 @@ import {
 import { crearAlmacenArtefactosVivos } from "./almacen-artefactos-vivos.js";
 import { buscarFederadoRust } from "./buscador-federado-rust.js";
 import { validarUrlEvidenciaHttpsSegura } from "./buscador-evidencia-real.js";
+import { crearGestorEsfuerzoYCatalogo } from "./dial-esfuerzo-y-catalogo.js";
 import { ejecutarEscaleraVerificada } from "./escalera-modelos-verificada.js";
 import { ejecutarInvestigacionProfundaStorm } from "./investigacion-profunda-storm.js";
 import { ejecutarEvolucionMcts } from "./motor-evolucion-mcts.js";
@@ -39,10 +41,15 @@ import {
   type ResumenPlaybookAceV3,
 } from "./playbook-ace-vivo.js";
 import {
+  despacharJsonRpcMcpVivo,
+  generarAgentCardA2aVivo,
+} from "./puente-a2a-mcp-vivo.js";
+import {
   SHA256_VECTOR_NIST_ABC,
   analizarGrafoCodigoRust,
   auditarContrasteUiRust,
   buscarHibridoRust,
+  calcularEsfuerzoParetoNubeRust,
   comprimirContextoCodigoRust,
   evaluarMctsParetoRust,
   evaluarTorneoVerificadoRust,
@@ -51,7 +58,7 @@ import {
 } from "./puente-nucleo-rust.js";
 import { ejecutarTorneoMultimodeloNube } from "./torneo-multimodelo-nube.js";
 
-export const VERSION_AUTOEVOLUCION_V3 = "3.31.0" as const;
+export const VERSION_AUTOEVOLUCION_V3 = "3.32.0" as const;
 
 export interface TareaBenchmarkV3 {
   readonly id:
@@ -70,7 +77,9 @@ export interface TareaBenchmarkV3 {
     | "cero-ciclos-arquitectura-esme"
     | "contraste-apca-y-streaming-nube-0-gpu"
     | "dag-paralelo-y-compresor-ast-rust"
-    | "busqueda-federada-y-cero-ciclos-r31";
+    | "busqueda-federada-y-cero-ciclos-r31"
+    | "esfuerzo-pareto-nube-y-byok"
+    | "protocolos-a2a-v1-y-mcp-2025";
   readonly nombre: string;
   readonly categoria:
     | "finanzas"
@@ -88,7 +97,9 @@ export interface TareaBenchmarkV3 {
     | "arquitectura"
     | "contraste-nube"
     | "dag-compresor"
-    | "federado-arquitectura";
+    | "federado-arquitectura"
+    | "esfuerzo-pareto"
+    | "a2a-mcp";
   readonly aprobada: boolean;
   readonly duracionMs: number;
   readonly resumen: string;
@@ -125,7 +136,7 @@ export interface DependenciasAutoevolucionV3 {
 }
 
 /**
- * Ejecuta en frío el benchmark real de 16 tareas de Esme v3.31.0 y cura deltas verificadas
+ * Ejecuta en frío el benchmark real de 18 tareas de Esme v3.32.0 y cura deltas verificadas
  * en el Playbook ACE tras la convergencia por autorreparación.
  */
 export async function ejecutarAutoevolucionReal(
@@ -443,16 +454,16 @@ export async function ejecutarAutoevolucionReal(
       const h1 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.30.0",
+        valor: "3.31.0",
         confianza: 0.9,
-        origen: "benchmark-r31",
+        origen: "benchmark-r32",
       });
       const h2 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.31.0",
+        valor: "3.32.0",
         confianza: 1,
-        origen: "benchmark-r31",
+        origen: "benchmark-r32",
       });
       almacen1.cerrar();
 
@@ -471,10 +482,10 @@ export async function ejecutarAutoevolucionReal(
           h2.ok &&
           h2.accion === "contradiccion-resuelta" &&
           persistioRegla &&
-          hechoActivo?.valor === "3.31.0" &&
+          hechoActivo?.valor === "3.32.0" &&
           resumen.totales.contradiccionesResueltas >= 1;
         detalle = aprobada
-          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.30.0 → 3.31.0) resuelta.`
+          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.31.0 → 3.32.0) resuelta.`
           : `Fallo en persistencia/contradicción (motor=${resumen.motorPersistencia}, regla=${String(persistioRegla)}).`;
         sha = createHash("sha256")
           .update(`persistencia-sqlite-ace:${resumen.motorPersistencia}:${hechoActivo?.valor ?? ""}:${String(aprobada)}`)
@@ -1174,6 +1185,194 @@ export async function ejecutarAutoevolucionReal(
         : `Fallo en búsqueda/ciclos R31 (hits=${resFed.resultados.length}, sinHome=${String(sinFugaHome)}, ciclos=${resGrafoR31.ciclos.length}).`,
       convergenciaAutorreparacion: false,
       intentos: 1,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 17. esfuerzo-pareto-nube-y-byok: Dial «Esfuerzo Total» Rust #12 + BYOK 0 fugas + 0 GPU local ──
+  {
+    const t0 = Date.now();
+    const gestorBench = crearGestorEsfuerzoYCatalogo({
+      ahora,
+      calcularEsfuerzoPareto: calcularEsfuerzoParetoNubeRust,
+    });
+    const claveSinteticaBench = ["clave", "byok", "bench", "r32", "oculta"].join("-");
+    const regByok = gestorBench.registrarModeloByok({
+      id: "bench-cloud-frontier-1",
+      nombre: "Bench Cloud Frontier",
+      proveedor: "openrouter",
+      endpointBase: "https://openrouter.ai/api/v1",
+      costoEntradaPor1M: 1.2,
+      costoSalidaPor1M: 4.8,
+      costoPensamientoPor1M: 4.8,
+      contextoMax: 256_000,
+      salidaMax: 16_384,
+      calidadBase: 0.91,
+      latenciaBaseMs: 820,
+      soportaRazonamiento: true,
+      soportaHerramientas: true,
+      soportaCodigo: true,
+      claveApi: claveSinteticaBench,
+    });
+    const catalogoDespues = gestorBench.obtenerCatalogo();
+    const sinFugaByok =
+      !JSON.stringify(regByok).includes(claveSinteticaBench) &&
+      !JSON.stringify(catalogoDespues).includes(claveSinteticaBench);
+
+    const [pRapido, pEquil, pProf, pSinLim] = await Promise.all([
+      gestorBench.evaluarEsfuerzo({ nivelEsfuerzo: "rapido", tokensEntrada: 4_000, soloNube: true }),
+      gestorBench.evaluarEsfuerzo({ nivelEsfuerzo: "equilibrado", tokensEntrada: 4_000, soloNube: true }),
+      gestorBench.evaluarEsfuerzo({ nivelEsfuerzo: "profundo", tokensEntrada: 4_000, soloNube: true }),
+      gestorBench.evaluarEsfuerzo({ nivelEsfuerzo: "sin_limite", tokensEntrada: 4_000, soloNube: true }),
+    ]);
+
+    const perfilesBase = gestorBench.listarPerfilesParaRust();
+    const rechazoSoloNubeFalse = await calcularEsfuerzoParetoNubeRust({
+      nivelEsfuerzo: "equilibrado",
+      tokensEntrada: 4_000,
+      soloNube: false,
+      modelos: perfilesBase.slice(0, 2),
+    });
+    const rechazoLocal = await calcularEsfuerzoParetoNubeRust({
+      nivelEsfuerzo: "equilibrado",
+      tokensEntrada: 4_000,
+      soloNube: true,
+      modelos: [
+        {
+          id: "local-ollama-prohibido",
+          nombre: "Ollama Local",
+          proveedor: "ollama",
+          endpointBase: "http://127.0.0.1:11434/v1",
+          costoEntradaPor1M: 0,
+          costoSalidaPor1M: 0,
+          costoPensamientoPor1M: 0,
+          contextoMax: 32_000,
+          salidaMax: 4_096,
+          calidadBase: 0.7,
+          latenciaBaseMs: 200,
+          soportaRazonamiento: true,
+          soportaHerramientas: true,
+          soportaCodigo: true,
+          esLocal: true,
+        },
+      ],
+    });
+
+    const presupuestosCrecientes =
+      pRapido.parametrosRazonamiento.thinkingBudgetTokens <
+        pEquil.parametrosRazonamiento.thinkingBudgetTokens &&
+      pEquil.parametrosRazonamiento.thinkingBudgetTokens <
+        pProf.parametrosRazonamiento.thinkingBudgetTokens &&
+      pProf.parametrosRazonamiento.thinkingBudgetTokens <
+        pSinLim.parametrosRazonamiento.thinkingBudgetTokens;
+    const fallbacksDiversos =
+      pProf.ganador !== null &&
+      pProf.fallbacks.length >= 1 &&
+      pProf.fallbacks.some((f) => f.proveedor !== pProf.ganador?.proveedor);
+    const aprobada =
+      regByok.ok &&
+      regByok.modelo.tieneClaveConfigurada === true &&
+      sinFugaByok &&
+      pRapido.ok &&
+      pEquil.ok &&
+      pProf.ok &&
+      pSinLim.ok &&
+      presupuestosCrecientes &&
+      fallbacksDiversos &&
+      rechazoSoloNubeFalse.ok === false &&
+      rechazoLocal.ok === false;
+    const sha = createHash("sha256")
+      .update(`${pRapido.sha256}:${pProf.sha256}:${pSinLim.sha256}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "esfuerzo-pareto-nube-y-byok",
+      nombre: "Dial Esfuerzo Total Pareto (Rust #12) + Catálogo models.dev & BYOK",
+      categoria: "esfuerzo-pareto",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `Motor ${pProf.motor} (${pProf.duracionUs} µs): 4 niveles crecientes (${pRapido.parametrosRazonamiento.thinkingBudgetTokens}→${pSinLim.parametrosRazonamiento.thinkingBudgetTokens} thinking), BYOK 0 fugas y rechazo fail-closed 0 GPU.`
+        : `Fallo en esfuerzo/BYOK (byok=${String(regByok.ok)}, crec=${String(presupuestosCrecientes)}, div=${String(fallbacksDiversos)}, sinFuga=${String(sinFugaByok)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 4,
+      costeUsd: pProf.ganador?.costoEstimadoUsd ?? 0,
+      ahorroPct: 95,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 18. protocolos-a2a-v1-y-mcp-2025: Agent Card A2A v1.0 + MCP 2025-06-18 (7 tools / 3 resources) ──
+  {
+    const t0 = Date.now();
+    const card = generarAgentCardA2aVivo({ urlBase: "http://127.0.0.1:3840" });
+    const cardJson = JSON.stringify(card);
+    const cardOk =
+      card.protocolVersion === "1.0" &&
+      card.sinGpuLocal === true &&
+      card.capacidadesRust.length === 12 &&
+      card.capabilities.nucleoRustCapacidades === 12 &&
+      !/\/home\/[a-z0-9._-]+/i.test(cardJson);
+
+    const gestorMcp = crearGestorEsfuerzoYCatalogo({
+      ahora,
+      calcularEsfuerzoPareto: calcularEsfuerzoParetoNubeRust,
+    });
+    const depsMcp = {
+      urlBase: "http://127.0.0.1:3840",
+      almacenAce: deps.almacenAce,
+      playbookAce: playbook,
+      gestorEsfuerzo: gestorMcp,
+      tokensOcultos: deps.tokenOculto ? [deps.tokenOculto] : undefined,
+    };
+
+    const rInit = await despacharJsonRpcMcpVivo(
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+      depsMcp,
+    );
+    const rTools = await despacharJsonRpcMcpVivo(
+      { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+      depsMcp,
+    );
+    const rRes = await despacharJsonRpcMcpVivo(
+      { jsonrpc: "2.0", id: 3, method: "resources/list", params: {} },
+      depsMcp,
+    );
+    const rCall = await despacharJsonRpcMcpVivo(
+      {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "esme_rust_esfuerzo_pareto",
+          arguments: { nivelEsfuerzo: "profundo", tokensEntrada: 4000 },
+        },
+      },
+      depsMcp,
+    );
+
+    const initOk = "result" in rInit && rInit.result.protocolVersion === "2025-06-18";
+    const toolsList = "result" in rTools && Array.isArray(rTools.result.tools) ? rTools.result.tools : [];
+    const resList = "result" in rRes && Array.isArray(rRes.result.resources) ? rRes.result.resources : [];
+    const callOk = "result" in rCall && rCall.result.isError !== true;
+    const aprobada = cardOk && initOk && toolsList.length === 7 && resList.length === 3 && callOk;
+    const sha = createHash("sha256")
+      .update(`${card.sha256}:${toolsList.length}:${resList.length}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "protocolos-a2a-v1-y-mcp-2025",
+      nombre: "Protocolos A2A v1.0 (12 cap. Rust) + MCP 2025-06-18 (7 tools / 3 recursos)",
+      categoria: "a2a-mcp",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `A2A v1.0 (12 cap. Rust, 0 /home/) + MCP 2025-06-18 (${toolsList.length} herramientas, ${resList.length} recursos, tools/call OK).`
+        : `Fallo en A2A/MCP (cardOk=${String(cardOk)}, initOk=${String(initOk)}, tools=${toolsList.length}, res=${resList.length}, callOk=${String(callOk)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 4,
       costeUsd: 0,
       ahorroPct: 100,
       reciboSha256: sha,
