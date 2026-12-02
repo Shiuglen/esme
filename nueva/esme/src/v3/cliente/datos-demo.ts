@@ -992,11 +992,14 @@ export function analizarTextoLocalSeguro(
 export const ETIQUETA_MODELO_CASA: Readonly<Record<CasaIA, string>> = {
   anthropic: "Claude Sonnet 4",
   google: "Gemini 2.5 Pro",
-  openai: "GPT-5",
-  deepseek: "DeepSeek v4.1",
+  openai: "o3",
+  deepseek: "DeepSeek Reasoner",
   qwen: "Qwen 3 Coder",
-  xai: "Grok 4",
-  esme: "Esme Auto · Wilson",
+  xai: "Grok 3",
+  mistral: "Mistral Large",
+  groq: "Llama 3.3 70B",
+  openrouter: "OpenRouter",
+  esme: "Esme Auto",
 };
 
 export const CATALOGO_UNIVERSAL_LOCAL_R21: readonly PiezaCatalogoUniversalV3[] = Object.freeze([

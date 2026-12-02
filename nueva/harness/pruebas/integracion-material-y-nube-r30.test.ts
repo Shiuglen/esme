@@ -104,17 +104,17 @@ describe("Ronda 30 (v3.30.0) — Integración HTTP E2E: Nube 0 GPU, Streaming SS
   });
 
   it("expone v3.30.0 en /estado, 9 capacidades en /rust/estado y 5 proveedores booleanos en /nube/estado sin secretos", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.33.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.34.0");
 
     const rEstado = await llamarJson(puerto, "GET", "/api/v3/estado", { ficha: FICHA_PRUEBA_R30 });
     expect(rEstado.status).toBe(200);
-    expect(rEstado.json.version).toBe("3.33.0");
+    expect(rEstado.json.version).toBe("3.34.0");
 
     const rRust = await llamarJson(puerto, "GET", "/api/v3/inteligencia/rust/estado", {
       ficha: FICHA_PRUEBA_R30,
     });
     expect(rRust.status).toBe(200);
-    expect(rRust.json.version).toBe("3.33.0");
+    expect(rRust.json.version).toBe("3.34.0");
     expect(rRust.json.sha256Prueba).toBe(SHA256_VECTOR_NIST_ABC);
     expect(rRust.json.sha256Valido).toBe(true);
     const caps = rRust.json.capacidades as string[];
@@ -131,7 +131,7 @@ describe("Ronda 30 (v3.30.0) — Integración HTTP E2E: Nube 0 GPU, Streaming SS
     });
     expect(rNube.status).toBe(200);
     expect(rNube.json.ok).toBe(true);
-    expect(rNube.json.version).toBe("3.33.0");
+    expect(rNube.json.version).toBe("3.34.0");
     expect(rNube.json.sinGpuLocal).toBe(true);
     expect(rNube.json.politicaHardware).toBe("cero-gpu-local");
     expect(rNube.json.totalSoportados).toBe(5);
@@ -220,7 +220,7 @@ describe("Ronda 30 (v3.30.0) — Integración HTTP E2E: Nube 0 GPU, Streaming SS
     const cuerpoSse = await resSse.text();
     expect(cuerpoSse).toContain("event: resultado_final");
     expect(cuerpoSse).toContain('"sinGpuLocal":true');
-    expect(cuerpoSse).toContain('"version":"3.33.0"');
+    expect(cuerpoSse).toContain('"version":"3.34.0"');
     expect(cuerpoSse).not.toContain(FICHA_PRUEBA_R30);
 
     // 3. Respuesta JSON cuando Accept es application/json
@@ -233,7 +233,7 @@ describe("Ronda 30 (v3.30.0) — Integración HTTP E2E: Nube 0 GPU, Streaming SS
     });
     expect(rJson.status).toBe(200);
     expect(rJson.json.ok).toBe(true);
-    expect(rJson.json.version).toBe("3.33.0");
+    expect(rJson.json.version).toBe("3.34.0");
     expect(rJson.json.sinGpuLocal).toBe(true);
     expect(String(rJson.json.reciboSha256)).toMatch(/^[a-f0-9]{64}$/);
     expect(rJson.texto).not.toContain(FICHA_PRUEBA_R30);
@@ -276,7 +276,7 @@ describe("Ronda 30 (v3.30.0) — Integración HTTP E2E: Nube 0 GPU, Streaming SS
     });
     expect(rCon.status).toBe(200);
     expect(rCon.json.ok).toBe(true);
-    expect(rCon.json.version).toBe("3.33.0");
+    expect(rCon.json.version).toBe("3.34.0");
     expect(["rust-nativo", "ts-respaldo"]).toContain(rCon.json.motorContraste);
     expect(typeof rCon.json.latenciaUs).toBe("number");
     expect(rCon.json.totalPares).toBe(2);
@@ -370,9 +370,9 @@ describe("Ronda 30 (v3.30.0) — Integración HTTP E2E: Nube 0 GPU, Streaming SS
     });
     expect(rBench.status).toBe(200);
     expect(rBench.json.ok).toBe(true);
-    expect(rBench.json.version).toBe("3.33.0");
-    expect(rBench.json.tareasAprobadas).toBe(20);
-    expect(rBench.json.tareasTotales).toBe(20);
+    expect(rBench.json.version).toBe("3.34.0");
+    expect(rBench.json.tareasAprobadas).toBe(22);
+    expect(rBench.json.tareasTotales).toBe(22);
     expect(rBench.json.tasaExitoPct).toBe(100);
     const tareas = rBench.json.tareas as { id: string; aprobada: boolean }[];
     expect(tareas.map((t) => t.id)).toContain("cero-ciclos-arquitectura-esme");

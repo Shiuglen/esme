@@ -80,7 +80,9 @@ export interface PropsPaletaComandosViva {
       | "al-dia"
       | "migrar"
       | "desaprender"
-      | "centinela";
+      | "centinela"
+      | "suscripciones"
+      | "actualizar";
     readonly argumento: string;
   }) => void;
 }
@@ -108,7 +110,9 @@ function parsearPrefijoVivo(texto: string): {
     | "al-dia"
     | "migrar"
     | "desaprender"
-    | "centinela";
+    | "centinela"
+    | "suscripciones"
+    | "actualizar";
   readonly etiqueta: string;
   readonly argumento: string;
 } | null {
@@ -124,15 +128,21 @@ function parsearPrefijoVivo(texto: string): {
   if (cmd === "auditar" || cmd === "auto") {
     return { tipo: "auditar", etiqueta: "Auto-auditar arquitectura Rust (0 ciclos)", argumento };
   }
-  if (cmd === "bench" || cmd === "16" || cmd === "18" || cmd === "20") {
-    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 20/20", argumento };
+  if (cmd === "bench" || cmd === "16" || cmd === "18" || cmd === "20" || cmd === "22") {
+    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 22/22", argumento };
   }
   if (cmd === "apca") return { tipo: "apca", etiqueta: "Auditar contraste perceptual APCA Rust", argumento };
   if (cmd === "esfuerzo") {
     return { tipo: "esfuerzo", etiqueta: "Abrir Dial «Esfuerzo Total» Pareto Rust #12", argumento };
   }
   if (cmd === "modelos" || cmd === "byok") {
-    return { tipo: "modelos", etiqueta: "Abrir Catálogo models.dev y Registro BYOK Nube", argumento };
+    return { tipo: "modelos", etiqueta: "Abrir Centro de Modelos, Suscripciones y Claves API", argumento };
+  }
+  if (cmd === "suscripciones" || cmd === "planes") {
+    return { tipo: "suscripciones", etiqueta: "Abrir Suscripciones (Pro/Max/Plus/Ultra) y Claves API", argumento };
+  }
+  if (cmd === "actualizar" || cmd === "update") {
+    return { tipo: "actualizar", etiqueta: "Comprobar y aplicar actualización firmada Ed25519", argumento };
   }
   if (cmd === "a2a") {
     return { tipo: "a2a", etiqueta: "Inspeccionar Agent Card A2A v1.0", argumento };
@@ -600,7 +610,7 @@ export function PaletaComandosViva({
               <span className="truncate">
                 {recientes.length > 0
                   ? `Reciente: ${recientes[0]}`
-                  : "Prefijos: > al-dia · > migrar · > centinela · > esfuerzo · > mcp · > swe · > bench"}
+                  : "Prefijos: > modelos · > suscripciones · > actualizar · > al-dia · > migrar · > centinela · > esfuerzo · > mcp · > bench"}
               </span>
               <span className="inline-flex items-center gap-2 font-mono">
                 <span>↑↓ navegar</span>

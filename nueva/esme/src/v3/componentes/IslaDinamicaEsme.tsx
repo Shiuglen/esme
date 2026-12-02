@@ -218,7 +218,7 @@ export function IslaDinamicaEsme({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles className="size-3.5" style={{ color: pal.acento }} />
-                  Bench 20/20
+                  Bench 22/22
                 </span>
                 <kbd className="esme-tecla-fisica text-[9.5px]">⌥M</kbd>
               </button>

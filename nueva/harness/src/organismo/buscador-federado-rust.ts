@@ -57,7 +57,9 @@ export interface AccionRapidaEsmeV3 {
     | "mcp"
     | "al-dia"
     | "migrar"
-    | "centinela";
+    | "centinela"
+    | "suscripciones"
+    | "actualizar";
   readonly titulo: string;
   readonly subtitulo: string;
   readonly palabrasClave: readonly string[];
@@ -191,6 +193,24 @@ export const ACCIONES_RAPIDAS_ESME_V3: readonly AccionRapidaEsmeV3[] = [
     palabrasClave: ["centinela", "deriva", "negativa", "relevo", "presupuesto", "pausa", "usd", "nube"],
     accionSugerida: "centinela",
     peso: 1.81,
+  },
+  {
+    id: "accion:suscripciones",
+    comando: "suscripciones",
+    titulo: "Centro de Suscripciones y Claves API / BYOK",
+    subtitulo: "Revisa Claude Pro/Max, ChatGPT Plus/Pro, Google AI Ultra y registra claves BYOK sin GPU local",
+    palabrasClave: ["suscripciones", "claude", "chatgpt", "gemini", "grok", "byok", "api", "modelos", "conectar"],
+    accionSugerida: "suscripciones",
+    peso: 1.85,
+  },
+  {
+    id: "accion:actualizar",
+    comando: "actualizar",
+    titulo: "Actualización 1-Clic Firmada (Ed25519 / SHA-256)",
+    subtitulo: "Comprueba releases firmados Ed25519, actualiza con respaldo atómico o revierte en 1 clic",
+    palabrasClave: ["actualizar", "update", "release", "ed25519", "rollback", "version", "revertir"],
+    accionSugerida: "actualizar",
+    peso: 1.8,
   },
 ];
 

@@ -30,11 +30,13 @@ export {
 } from "./cliente/datos-demo";
 export type * from "./cliente/tipos-base";
 export type * from "./cliente/tipos-inteligencia";
+export type * from "./cliente/tipos-modelos-r34";
 export type * from "./cliente/tipos-soberania-r33";
 
 import { extraerYLimpiarTokenDeHash } from "./cliente/datos-demo";
 import { crearMetodosEstudioYEcosistema } from "./cliente/metodos-estudio-y-ecosistema";
 import { crearMetodosInteligenciaYRust } from "./cliente/metodos-inteligencia-y-rust";
+import { crearMetodosModelosR34 } from "./cliente/metodos-modelos-r34";
 import { crearMetodosSoberaniaR33 } from "./cliente/metodos-soberania-r33";
 import type {
   ContextoClienteInternoV3,
@@ -145,5 +147,6 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
     ...crearMetodosEstudioYEcosistema(ctx),
     ...crearMetodosInteligenciaYRust(ctx),
     ...crearMetodosSoberaniaR33(ctx),
+    ...crearMetodosModelosR34(ctx),
   };
 }

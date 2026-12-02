@@ -27,7 +27,18 @@ const RE_TOKEN_PROVEEDOR =
 const RE_BLOQUE_PEM = /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g;
 const RE_RUTA_PRIVADA =
   /(?:\/(?:home|users)\/[A-Za-z0-9._-]+|\/root(?:\/[A-Za-z0-9._-]*)?|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+)/gi;
-const CASAS_VALIDAS = new Set<CasaIA>(["esme", "anthropic", "google", "openai", "deepseek", "qwen", "xai"]);
+const CASAS_VALIDAS = new Set<CasaIA>([
+  "esme",
+  "anthropic",
+  "google",
+  "openai",
+  "deepseek",
+  "qwen",
+  "xai",
+  "mistral",
+  "groq",
+  "openrouter",
+]);
 
 export function sanearTextoParaPersistencia(texto: string, maxLen = MAX_CARACTERES_MENSAJE_V3): string {
   return texto
@@ -47,6 +58,10 @@ function sanearMensaje(m: MensajeEstudioV3): MensajeEstudioV3 {
     texto: sanearTextoParaPersistencia(m.texto, MAX_CARACTERES_MENSAJE_V3),
     ...(m.casa ? { casa: m.casa } : {}),
     ...(m.modelo ? { modelo: sanearTextoParaPersistencia(m.modelo, 80) } : {}),
+    ...(m.esfuerzoUsado ? { esfuerzoUsado: sanearTextoParaPersistencia(m.esfuerzoUsado, 48) } : {}),
+    ...(typeof m.duracionMs === "number" && Number.isFinite(m.duracionMs) && m.duracionMs >= 0
+      ? { duracionMs: Math.round(m.duracionMs) }
+      : {}),
     ...(m.veredicto ? { veredicto: sanearTextoParaPersistencia(m.veredicto, 120) } : {}),
     ...(m.reciboSha256 ? { reciboSha256: sanearTextoParaPersistencia(m.reciboSha256, 80) } : {}),
     ...(m.modoEjecucion ? { modoEjecucion: m.modoEjecucion } : {}),
@@ -141,6 +156,10 @@ export function cargarSesionesPersistentes(storage?: Storage | null): readonly S
             texto: m.texto,
             ...(casa ? { casa } : {}),
             ...(typeof m.modelo === "string" ? { modelo: m.modelo } : {}),
+            ...(typeof m.esfuerzoUsado === "string" ? { esfuerzoUsado: m.esfuerzoUsado } : {}),
+            ...(typeof m.duracionMs === "number" && Number.isFinite(m.duracionMs) && m.duracionMs >= 0
+              ? { duracionMs: Math.round(m.duracionMs) }
+              : {}),
             ...(typeof m.veredicto === "string" ? { veredicto: m.veredicto } : {}),
             ...(typeof m.reciboSha256 === "string" ? { reciboSha256: m.reciboSha256 } : {}),
             ...(m.modoEjecucion === "real" || m.modoEjecucion === "local" ? { modoEjecucion: m.modoEjecucion } : {}),

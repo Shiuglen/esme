@@ -1,5 +1,5 @@
-// Ronda 33 (v3.33.0) — Benchmark Frío Real de 20 Tareas + Autoevolución ACE.
-// Ejecuta 20 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
+// Ronda 34 (v3.34.0) — Benchmark Frío Real de 22 Tareas + Autoevolución ACE.
+// Ejecuta 22 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
 // QuickJS-WASM, SQLite :memory: GROUP BY, Red-Team SSRF + bomba exponencial < 500 ms, degradación honesta sin-red,
 // persistencia SQLite WAL + resolución de contradicción Mem0, Escalera Verificada + Investigación Co-STORM,
 // Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce,
@@ -7,7 +7,8 @@
 // Cero Ciclos Arquitectónicos en `organismo`, Contraste Perceptual APCA-W3 Rust + Streaming Nube 0 GPU,
 // DAG Paralelo 3 Oleadas + Compresor Semántico AST Rust, Búsqueda Federada ⌘K + Cero Ciclos post-cirugía,
 // Dial «Esfuerzo Total» Pareto Rust #12 + Catálogo models.dev/BYOK, Protocolos A2A v1.0 (13 cap.) + MCP (9 tools),
-// Cadena SHA-256 de Recibos Rust #13 + Migración Día-1/Desaprendizaje, y Briefing «Al Día» 0 tokens + Centinela Nube)
+// Cadena SHA-256 de Recibos Rust #13 + Migración Día-1/Desaprendizaje, Briefing «Al Día» 0 tokens + Centinela Nube,
+// Centro de Modelos Frontera + Esfuerzos por Modelo/Suscripciones, y Canal de Actualización 1-Clic Ed25519)
 // sin falsificar ni simular resultados, y sella el informe con recibo SHA-256.
 
 import { createHash } from "node:crypto";
@@ -15,6 +16,12 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  crearGestorCanalActualizaciones,
+  firmarManifiestoRelease,
+  FORMATO_MANIFIESTO_RELEASE,
+  generarParLlavesReleaseEd25519,
+} from "../equipo/canal-actualizaciones.js";
 import { ejecutarAgenteSweAutonomo } from "./agente-swe-autonomo.js";
 import {
   crearAlmacenCognitivoAce,
@@ -45,6 +52,7 @@ import {
   validarDestinoNubeSinGpuLocal,
 } from "./motor-streaming-nube.js";
 import { ejecutarPlanDagParalelo } from "./orquestador-dag-paralelo.js";
+import { crearEstadoCentroModelosR34 } from "./perfiles-modelos-y-suscripciones.js";
 import {
   obtenerPlaybookAceGlobal,
   type GestorPlaybookAceV3,
@@ -69,7 +77,7 @@ import {
 } from "./puente-nucleo-rust.js";
 import { ejecutarTorneoMultimodeloNube } from "./torneo-multimodelo-nube.js";
 
-export const VERSION_AUTOEVOLUCION_V3 = "3.33.0" as const;
+export const VERSION_AUTOEVOLUCION_V3 = "3.34.0" as const;
 
 export interface TareaBenchmarkV3 {
   readonly id:
@@ -92,7 +100,9 @@ export interface TareaBenchmarkV3 {
     | "esfuerzo-pareto-nube-y-byok"
     | "protocolos-a2a-v1-y-mcp-2025"
     | "cadena-recibos-rust13-y-migracion-dia1"
-    | "al-dia-cero-tokens-centinela-deriva-y-pausa-usd";
+    | "al-dia-cero-tokens-centinela-deriva-y-pausa-usd"
+    | "centro-modelos-esfuerzo-por-modelo-y-suscripciones"
+    | "canal-actualizacion-1clic-ed25519-verificado";
   readonly nombre: string;
   readonly categoria:
     | "finanzas"
@@ -114,7 +124,9 @@ export interface TareaBenchmarkV3 {
     | "esfuerzo-pareto"
     | "a2a-mcp"
     | "soberania-recibos"
-    | "centinela-al-dia";
+    | "centinela-al-dia"
+    | "centro-modelos"
+    | "actualizaciones";
   readonly aprobada: boolean;
   readonly duracionMs: number;
   readonly resumen: string;
@@ -151,7 +163,7 @@ export interface DependenciasAutoevolucionV3 {
 }
 
 /**
- * Ejecuta en frío el benchmark real de 20 tareas de Esme v3.33.0 y cura deltas verificadas
+ * Ejecuta en frío el benchmark real de 22 tareas de Esme v3.34.0 y cura deltas verificadas
  * en el Playbook ACE tras la convergencia por autorreparación.
  */
 export async function ejecutarAutoevolucionReal(
@@ -469,16 +481,16 @@ export async function ejecutarAutoevolucionReal(
       const h1 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.32.0",
+        valor: "3.33.0",
         confianza: 0.9,
-        origen: "benchmark-r33",
+        origen: "benchmark-r34",
       });
       const h2 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.33.0",
+        valor: "3.34.0",
         confianza: 1,
-        origen: "benchmark-r33",
+        origen: "benchmark-r34",
       });
       almacen1.cerrar();
 
@@ -497,10 +509,10 @@ export async function ejecutarAutoevolucionReal(
           h2.ok &&
           h2.accion === "contradiccion-resuelta" &&
           persistioRegla &&
-          hechoActivo?.valor === "3.33.0" &&
+          hechoActivo?.valor === "3.34.0" &&
           resumen.totales.contradiccionesResueltas >= 1;
         detalle = aprobada
-          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.32.0 → 3.33.0) resuelta.`
+          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.33.0 → 3.34.0) resuelta.`
           : `Fallo en persistencia/contradicción (motor=${resumen.motorPersistencia}, regla=${String(persistioRegla)}).`;
         sha = createHash("sha256")
           .update(`persistencia-sqlite-ace:${resumen.motorPersistencia}:${hechoActivo?.valor ?? ""}:${String(aprobada)}`)
@@ -1587,6 +1599,167 @@ export async function ejecutarAutoevolucionReal(
       resumen: aprobada
         ? `Al Día 0 tokens IA (regla de callarse OK, ${alDiaActivo.duracionUs} µs), bloqueo 0 GPU local, relevo openai→${relevoNeg.casaRelevoSugerida} y pausa USD preservando avance.`
         : `Fallo Al Día/Centinela (sil=${String(alDiaSilencio.silencioRecomendado)}, local=${String(bloqueoLocal.ok)}, relevo=${relevoNeg.accion}, pausa=${pausaUsd.accion}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 4,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 21. centro-modelos-esfuerzo-por-modelo-y-suscripciones: 13 frontera + BYOK + esfuerzos específicos ──
+  {
+    const t0 = Date.now();
+    const gestorCentro = crearGestorEsfuerzoYCatalogo({ ahora });
+    const claveByokBench = ["ficha", "byok", "centro", "r34", "oculta"].join("-");
+    const claveEnvBench = ["ficha", "env", "anthropic", "r34", "oculta"].join("-");
+    gestorCentro.registrarModeloByok({
+      id: "openrouter/bench-r34",
+      nombre: "Bench R34 Cloud",
+      proveedor: "openrouter",
+      endpointBase: "https://openrouter.ai/api/v1",
+      costoEntradaPor1M: 1.0,
+      costoSalidaPor1M: 3.0,
+      costoPensamientoPor1M: 3.0,
+      contextoMax: 128_000,
+      salidaMax: 8_192,
+      calidadBase: 0.9,
+      latenciaBaseMs: 700,
+      soportaRazonamiento: true,
+      soportaHerramientas: true,
+      soportaCodigo: true,
+      claveApi: claveByokBench,
+    });
+    const estadoCentro = crearEstadoCentroModelosR34({
+      version: VERSION_AUTOEVOLUCION_V3,
+      gestorEsfuerzo: gestorCentro,
+      ahora,
+      env: { ANTHROPIC_API_KEY: claveEnvBench },
+      detectarCli: (cli) => cli === "gemini",
+      tokensOcultos: [claveByokBench, claveEnvBench],
+    });
+    const centro = estadoCentro.obtenerCentro();
+    const centroJson = JSON.stringify(centro);
+    const opus = centro.modelos.find((m) => m.id === "anthropic/claude-opus-4");
+    const o3 = centro.modelos.find((m) => m.id === "openai/o3");
+    const grok = centro.modelos.find((m) => m.id === "xai/grok-3");
+    const gemPro = centro.modelos.find((m) => m.id === "google/gemini-2.5-pro");
+    const selOk = estadoCentro.seleccionar({ modeloId: "openai/o3", esfuerzoId: "xhigh" });
+    const selInvalido = estadoCentro.seleccionar({ modeloId: "openai/gpt-4.1", esfuerzoId: "xhigh" });
+    const selLocal = estadoCentro.seleccionar({ modeloId: "ollama/llama3" });
+
+    const aprobada =
+      centro.ok &&
+      centro.sinGpuLocal === true &&
+      centro.modelos.length === 14 &&
+      opus?.esfuerzos.length === 5 &&
+      opus.estadoConexion === "api-conectada" &&
+      gemPro?.estadoConexion === "suscripcion-activa" &&
+      o3?.esfuerzos.some((e) => e.parametroApi === "reasoning.effort" && e.id === "xhigh") === true &&
+      grok?.esfuerzos.some((e) => e.parametroApi === "effort_mode" && e.id === "heavy") === true &&
+      selOk.ok &&
+      selOk.seleccionActual.esfuerzoId === "xhigh" &&
+      !selInvalido.ok &&
+      !selLocal.ok &&
+      !centroJson.includes(claveByokBench) &&
+      !centroJson.includes(claveEnvBench) &&
+      !/\/home\/[a-z0-9._-]+/i.test(centroJson);
+    const sha = createHash("sha256")
+      .update(`centro-modelos-r34:${centro.modelos.length}:${centro.totalConectados}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "centro-modelos-esfuerzo-por-modelo-y-suscripciones",
+      nombre: "Centro de Modelos Frontera (13 + BYOK), Esfuerzos Específicos y Suscripciones",
+      categoria: "centro-modelos",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `13 frontera + BYOK (0 GPU local, 0 fugas env/BYOK): esfuerzos específicos por modelo verificados y rechazo fail-closed de esfuerzo inválido/local.`
+        : `Fallo centro modelos (modelos=${centro.modelos.length}, selOk=${String(selOk.ok)}, selInv=${String(selInvalido.ok)}, selLocal=${String(selLocal.ok)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 4,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 22. canal-actualizacion-1clic-ed25519-verificado: comprobar, rechazar firma/DirectLaw, aplicar y rollback ──
+  {
+    const t0 = Date.now();
+    const dirUpd = mkdtempSync(path.join(os.tmpdir(), "esme-bench-r34-upd-"));
+    let aprobada = false;
+    let detalle = "";
+    let sha = "";
+    try {
+      const llaves = generarParLlavesReleaseEd25519();
+      const bytesNext = Buffer.from(JSON.stringify({ esmeVersion: "3.35.0", verificado: true }), "utf8");
+      const shaNext = createHash("sha256").update(bytesNext).digest("hex");
+      const manifiesto = firmarManifiestoRelease(
+        {
+          formato: FORMATO_MANIFIESTO_RELEASE,
+          version: "3.35.0",
+          canal: "empresa-estable",
+          notas: "Release firmado Ed25519 para prueba fría R34",
+          sha256Paquete: shaNext,
+          tamanoBytes: bytesNext.byteLength,
+          publicadoEn: ahora().toISOString(),
+          keyId: llaves.keyId,
+        },
+        llaves,
+      );
+      const gestorUpd = crearGestorCanalActualizaciones({
+        dirDatos: dirUpd,
+        versionInicial: "3.34.0",
+        canal: "empresa-estable",
+        parLlavesRelease: llaves,
+        proveedorReleaseRemoto: async () => ({ manifiesto, paqueteBytes: bytesNext }),
+        ahora,
+      });
+
+      const comp = await gestorUpd.comprobarActualizacion();
+      const bloqDirect = await gestorUpd.aplicarActualizacion({ leyVuelo: "direct-law" });
+      const firmaAlterada = `${manifiesto.firmaEd25519[0] === "A" ? "B" : "A"}${manifiesto.firmaEd25519.slice(1)}`;
+      const bloqFirma = await gestorUpd.aplicarActualizacion({
+        manifiesto: { ...manifiesto, firmaEd25519: firmaAlterada },
+        paqueteBytes: bytesNext,
+      });
+      const aplicada = await gestorUpd.aplicarActualizacion({
+        verificadorSalud: async () => ({ ok: true, detalle: "salud verificada" }),
+      });
+      const rollback = gestorUpd.ejecutarRollback({ motivo: "benchmark-r34-rollback-1clic" });
+
+      aprobada =
+        comp.disponible?.version === "3.35.0" &&
+        comp.disponible.firmaValida === true &&
+        !bloqDirect.ok &&
+        bloqDirect.codigo === "DIRECT_LAW_ACTIVO" &&
+        !bloqFirma.ok &&
+        bloqFirma.codigo === "FIRMA_ED25519_INVALIDA" &&
+        aplicada.ok &&
+        aplicada.versionActiva === "3.35.0" &&
+        aplicada.versionAnterior === "3.34.0" &&
+        rollback.ok &&
+        rollback.versionActiva === "3.34.0" &&
+        rollback.restauradaDesde === "3.35.0";
+      detalle = aprobada
+        ? `Actualización 1-clic Ed25519+SHA-256 (3.34.0 → 3.35.0 → rollback 3.34.0) + bloqueo Direct Law y firma alterada OK.`
+        : `Fallo canal actualización (comp=${comp.disponible?.version ?? "none"}, direct=${bloqDirect.codigo ?? ""}, firma=${bloqFirma.codigo ?? ""}, apply=${String(aplicada.ok)}, rb=${String(rollback.ok)}).`;
+      sha = createHash("sha256")
+        .update(`${shaNext}:${aplicada.respaldoId ?? ""}:${rollback.sha256 ?? ""}:${String(aprobada)}`)
+        .digest("hex");
+    } finally {
+      rmSync(dirUpd, { recursive: true, force: true });
+    }
+
+    tareas.push({
+      id: "canal-actualizacion-1clic-ed25519-verificado",
+      nombre: "Canal de Actualización 1-Clic Ed25519 + SHA-256 y Rollback Atómico",
+      categoria: "actualizaciones",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: detalle,
       convergenciaAutorreparacion: false,
       intentos: 4,
       costeUsd: 0,

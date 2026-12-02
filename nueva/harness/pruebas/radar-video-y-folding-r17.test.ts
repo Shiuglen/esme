@@ -133,7 +133,7 @@ describe("Ronda 17 — Absorbedor YouTube Innertube, Auditor Folding y API v3.17
       });
       expect(est.status).toBe(200);
       const estJson = (await est.json()) as { version: string };
-      expect(estJson.version).toBe("3.33.0");
+      expect(estJson.version).toBe("3.34.0");
 
       const foldRes = await fetch(`${baseUrl}/api/v3/flota/auditar-folding`, {
         method: "POST",

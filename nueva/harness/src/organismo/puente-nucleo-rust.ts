@@ -90,7 +90,7 @@ export type {
   TareaDagEntradaRustV3,
 };
 
-export const VERSION_PUENTE_RUST_V3 = "3.33.0" as const;
+export const VERSION_PUENTE_RUST_V3 = "3.34.0" as const;
 export const SHA256_VECTOR_NIST_ABC =
   "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as const;
 export const TIMEOUT_MIN_RUST_MS = 100;
