@@ -54,7 +54,10 @@ export interface AccionRapidaEsmeV3 {
     | "esfuerzo"
     | "modelos"
     | "a2a"
-    | "mcp";
+    | "mcp"
+    | "al-dia"
+    | "migrar"
+    | "centinela";
   readonly titulo: string;
   readonly subtitulo: string;
   readonly palabrasClave: readonly string[];
@@ -148,7 +151,7 @@ export const ACCIONES_RAPIDAS_ESME_V3: readonly AccionRapidaEsmeV3[] = [
     id: "accion:a2a",
     comando: "a2a",
     titulo: "Agent Card A2A v1.0 (/.well-known/agent-card.json)",
-    subtitulo: "Inspecciona la tarjeta de descubrimiento abierta A2A v1.0 con 12 capacidades Rust nativas",
+    subtitulo: "Inspecciona la tarjeta de descubrimiento abierta A2A v1.0 con 13 capacidades Rust nativas",
     palabrasClave: ["a2a", "agent-card", "well-known", "descubrimiento", "ecosistema", "interoperabilidad"],
     accionSugerida: "a2a",
     peso: 1.72,
@@ -157,10 +160,37 @@ export const ACCIONES_RAPIDAS_ESME_V3: readonly AccionRapidaEsmeV3[] = [
     id: "accion:mcp",
     comando: "mcp",
     titulo: "Servidor MCP 2025-06-18 (JSON-RPC 2.0)",
-    subtitulo: "Invoca las 7 herramientas vivas y 3 recursos del organismo vía Streamable HTTP MCP",
+    subtitulo: "Invoca las 9 herramientas vivas y 3 recursos del organismo vía Streamable HTTP MCP",
     palabrasClave: ["mcp", "jsonrpc", "herramientas", "tools", "resources", "protocolo", "2025-06-18"],
     accionSugerida: "ejecutar-mcp",
     peso: 1.76,
+  },
+  {
+    id: "accion:al-dia",
+    comando: "al-dia",
+    titulo: "Briefing «Al Día» (0 tokens IA + Rust #13)",
+    subtitulo: "Consolida recibos SHA-256, aprobaciones y deriva nube con regla de callarse sin gastar tokens",
+    palabrasClave: ["al-dia", "briefing", "cero-tokens", "recibos", "silencio", "cadena", "sha256", "presupuesto"],
+    accionSugerida: "al-dia",
+    peso: 1.84,
+  },
+  {
+    id: "accion:migrar",
+    comando: "migrar",
+    titulo: "Migración Día-1 y Desaprendizaje Criptográfico",
+    subtitulo: "Importa historiales ChatGPT/Claude/JSONL/Markdown con anti-inyección y borrado certificado SHA-256",
+    palabrasClave: ["migrar", "importar", "chatgpt", "claude", "cursor", "codex", "desaprender", "olvido", "memoria"],
+    accionSugerida: "migrar",
+    peso: 1.83,
+  },
+  {
+    id: "accion:centinela",
+    comando: "centinela",
+    titulo: "Centinela Nube de Deriva, Negativas y Pausa USD",
+    subtitulo: "Detecta negativas o deriva en nube, sugiere relevo multi-casa y pausa sin perder avance al tocar tope USD",
+    palabrasClave: ["centinela", "deriva", "negativa", "relevo", "presupuesto", "pausa", "usd", "nube"],
+    accionSugerida: "centinela",
+    peso: 1.81,
   },
 ];
 

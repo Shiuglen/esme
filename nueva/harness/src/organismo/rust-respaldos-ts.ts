@@ -1,5 +1,5 @@
-// Ronda 32 (v3.32.0) — Tipos compartidos e implementaciones deterministas de respaldo en TypeScript
-// (100 % paridad con las 12 capacidades de `esme-nucleo-rs`, 0 importaciones locales -> 0 ciclos AST).
+// Ronda 33 (v3.33.0) — Tipos compartidos e implementaciones deterministas de respaldo en TypeScript
+// (100 % paridad con las 13 capacidades de `esme-nucleo-rs`, 0 importaciones locales -> 0 ciclos AST).
 
 import { createHash } from "node:crypto";
 import os from "node:os";
@@ -3541,6 +3541,495 @@ export function parsearRespuestaEsfuerzoParetoRust(
     evaluaciones: mapLista(resp.evaluaciones),
     descartados,
     sha256: resp.sha256,
+    duracionUs,
+  };
+}
+
+// ============================================================================
+// Ronda 33 (v3.33.0) — Capacidad #13: Cadena SHA-256 de Recibos y Presupuesto
+// (100 % paridad matematica, fail-closed y SHA-256 con `src/recibos.rs`)
+// ============================================================================
+
+export const HASH_GENESIS_CADENA_RECIBOS =
+  "0000000000000000000000000000000000000000000000000000000000000000" as const;
+export const MAX_RECIBOS_CADENA_RUST = 256;
+export const MAX_PRESUPUESTO_CADENA_USD_RUST = 10_000;
+const MAX_COSTO_RECIBO_USD_RUST = 10_000;
+const MAX_TOKENS_RECIBO_RUST = 100_000_000;
+
+export type TipoReciboCadena =
+  | "mision"
+  | "aprobacion"
+  | "migracion"
+  | "desaprendizaje"
+  | "centinela"
+  | "checkpoint";
+
+export interface ReciboCadenaRust {
+  readonly id: string;
+  readonly tipo: TipoReciboCadena;
+  readonly resumen: string;
+  readonly costoUsd: number;
+  readonly tokens: number;
+  readonly enIso: string;
+  readonly entidadAfectada?: string;
+  readonly hashPrevio?: string;
+  readonly hashActual?: string;
+}
+
+export type ReciboCadenaSelladoRust = ReciboCadenaRust & {
+  readonly hashPrevio: string;
+  readonly hashActual: string;
+};
+
+export interface EntradaCadenaRecibosRust {
+  readonly modo: "verificar" | "sellar";
+  readonly presupuestoMaxUsd?: number;
+  readonly hashPrevioBase?: string;
+  readonly recibos: readonly ReciboCadenaRust[];
+}
+
+export interface ResultadoCadenaRecibosRust {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly motor: "rust-nativo" | "respaldo-ts";
+  readonly modo: "verificar" | "sellar";
+  readonly cadenaIntacta: boolean;
+  readonly totalRecibos: number;
+  readonly indiceRotura: number | null;
+  readonly motivoRotura: string | null;
+  readonly costoTotalUsd: number;
+  readonly tokensTotales: number;
+  readonly presupuestoMaxUsd: number | null;
+  readonly superaPresupuesto: boolean;
+  readonly pausaRequerida: boolean;
+  readonly margenRestanteUsd: number | null;
+  readonly certificadosDesaprendizaje: number;
+  readonly hashRaizCadena: string;
+  readonly recibosSellados: readonly ReciboCadenaSelladoRust[];
+  readonly duracionUs: number;
+}
+
+const TIPOS_RECIBO_CADENA_SET = new Set<string>([
+  "mision",
+  "aprobacion",
+  "migracion",
+  "desaprendizaje",
+  "centinela",
+  "checkpoint",
+]);
+
+function esTipoReciboCadenaValido(v: unknown): v is TipoReciboCadena {
+  return typeof v === "string" && TIPOS_RECIBO_CADENA_SET.has(v);
+}
+
+function contieneRutaPrivadaRecibo(s: string): boolean {
+  const low = s.toLowerCase();
+  return (
+    low.includes("/home/") ||
+    low.includes("/users/") ||
+    low.includes("\\users\\") ||
+    low.includes("/root/") ||
+    low.includes("~/") ||
+    low.includes("~\\")
+  );
+}
+
+function esHashSha256HexMinuscula(h: string): boolean {
+  return h.length === 64 && !tieneControlOEspacioEsfuerzo(h) && /^[0-9a-f]{64}$/.test(h);
+}
+
+function normalizarCeroPositivoRecibo(c: number): number {
+  return Object.is(c, -0) || c === 0 ? 0 : c;
+}
+
+export function calcularHashReciboCanonicoTs(
+  hashPrevio: string,
+  recibo: {
+    readonly id: string;
+    readonly tipo: TipoReciboCadena;
+    readonly resumen: string;
+    readonly costoUsd: number;
+    readonly tokens: number;
+    readonly enIso: string;
+    readonly entidadAfectada?: string;
+  },
+): string {
+  const entidad = recibo.entidadAfectada ?? "";
+  const costoNorm = normalizarCeroPositivoRecibo(recibo.costoUsd);
+  const carga = `${hashPrevio}\0${Buffer.byteLength(recibo.id, "utf8")}:${recibo.id}\0${recibo.tipo}\0${Buffer.byteLength(recibo.resumen, "utf8")}:${recibo.resumen}\0${costoNorm.toFixed(6)}\0${recibo.tokens}\0${recibo.enIso}\0${Buffer.byteLength(entidad, "utf8")}:${entidad}`;
+  return createHash("sha256").update(carga, "utf8").digest("hex");
+}
+
+export interface EntradaCadenaRecibosNormalizadaTs {
+  readonly modo: "verificar" | "sellar";
+  readonly presupuestoMaxUsd: number | undefined;
+  readonly hashPrevioBase: string;
+  readonly recibos: readonly ReciboCadenaRust[];
+}
+
+export function validarEntradaCadenaRecibos(
+  entrada: EntradaCadenaRecibosRust,
+):
+  | { readonly ok: true; readonly datos: EntradaCadenaRecibosNormalizadaTs }
+  | { readonly ok: false; readonly error: string } {
+  if (!entrada || typeof entrada !== "object") {
+    return { ok: false, error: "entrada de cadena de recibos requerida" };
+  }
+  if (
+    typeof entrada.modo !== "string" ||
+    tieneControlOEspacioEsfuerzo(entrada.modo) ||
+    (entrada.modo !== "verificar" && entrada.modo !== "sellar")
+  ) {
+    return { ok: false, error: "modo invalido (valores validos: verificar, sellar)" };
+  }
+  const modo: "verificar" | "sellar" = entrada.modo;
+
+  let presupuestoMaxUsd: number | undefined;
+  if (entrada.presupuestoMaxUsd !== undefined) {
+    if (
+      typeof entrada.presupuestoMaxUsd !== "number" ||
+      !Number.isFinite(entrada.presupuestoMaxUsd) ||
+      entrada.presupuestoMaxUsd <= 0 ||
+      entrada.presupuestoMaxUsd > MAX_PRESUPUESTO_CADENA_USD_RUST
+    ) {
+      return {
+        ok: false,
+        error: `presupuestoMaxUsd debe ser finito en (0, ${MAX_PRESUPUESTO_CADENA_USD_RUST}]`,
+      };
+    }
+    presupuestoMaxUsd = redondearDecimalesEsfuerzo(entrada.presupuestoMaxUsd, 1_000_000);
+  }
+
+  let hashPrevioBase: string = HASH_GENESIS_CADENA_RECIBOS;
+  if (entrada.hashPrevioBase !== undefined) {
+    if (typeof entrada.hashPrevioBase !== "string" || !esHashSha256HexMinuscula(entrada.hashPrevioBase)) {
+      return { ok: false, error: "hashPrevioBase debe ser SHA-256 hex minuscula de 64 chars" };
+    }
+    hashPrevioBase = entrada.hashPrevioBase;
+  }
+
+  if (!Array.isArray(entrada.recibos) || entrada.recibos.length > MAX_RECIBOS_CADENA_RUST) {
+    return {
+      ok: false,
+      error: `recibos debe ser un arreglo de hasta ${MAX_RECIBOS_CADENA_RUST} elementos`,
+    };
+  }
+
+  const idsVistos = new Set<string>();
+  const recibosLimpios: ReciboCadenaRust[] = [];
+  for (const r of entrada.recibos) {
+    if (!r || typeof r !== "object") {
+      return { ok: false, error: "recibo invalido en recibos" };
+    }
+    if (
+      typeof r.id !== "string" ||
+      r.id.length === 0 ||
+      Buffer.byteLength(r.id, "utf8") > 128 ||
+      tieneControlOEspacioEsfuerzo(r.id)
+    ) {
+      return { ok: false, error: "id de recibo vacio, >128 bytes o contiene espacios/control/bidi" };
+    }
+    if (contieneRutaPrivadaRecibo(r.id)) {
+      return { ok: false, error: "ruta privada prohibida en id de recibo" };
+    }
+    if (idsVistos.has(r.id)) {
+      return { ok: false, error: `id de recibo duplicado: '${r.id}'` };
+    }
+    idsVistos.add(r.id);
+
+    if (
+      typeof r.tipo !== "string" ||
+      tieneControlOEspacioEsfuerzo(r.tipo) ||
+      !esTipoReciboCadenaValido(r.tipo)
+    ) {
+      return { ok: false, error: `tipo de recibo invalido en '${r.id}'` };
+    }
+    if (
+      typeof r.resumen !== "string" ||
+      r.resumen.trim().length === 0 ||
+      Buffer.byteLength(r.resumen, "utf8") > 512 ||
+      tieneControlEsfuerzo(r.resumen)
+    ) {
+      return { ok: false, error: `resumen invalido o con control/bidi en recibo '${r.id}'` };
+    }
+    if (contieneRutaPrivadaRecibo(r.resumen)) {
+      return { ok: false, error: `ruta privada prohibida en resumen de recibo '${r.id}'` };
+    }
+    if (
+      typeof r.costoUsd !== "number" ||
+      !Number.isFinite(r.costoUsd) ||
+      r.costoUsd < 0 ||
+      r.costoUsd > MAX_COSTO_RECIBO_USD_RUST
+    ) {
+      return { ok: false, error: `costoUsd invalido en recibo '${r.id}'` };
+    }
+    if (
+      typeof r.tokens !== "number" ||
+      !Number.isInteger(r.tokens) ||
+      r.tokens < 0 ||
+      r.tokens > MAX_TOKENS_RECIBO_RUST
+    ) {
+      return { ok: false, error: `tokens invalido en recibo '${r.id}'` };
+    }
+    if (
+      typeof r.enIso !== "string" ||
+      r.enIso.length < 10 ||
+      r.enIso.length > 64 ||
+      tieneControlOEspacioEsfuerzo(r.enIso) ||
+      !/^[\x21-\x7e]+$/.test(r.enIso) ||
+      contieneRutaPrivadaRecibo(r.enIso)
+    ) {
+      return { ok: false, error: `enIso invalido en recibo '${r.id}'` };
+    }
+
+    let entidadAfectada: string | undefined;
+    if (r.entidadAfectada !== undefined) {
+      if (
+        typeof r.entidadAfectada !== "string" ||
+        Buffer.byteLength(r.entidadAfectada, "utf8") > 256 ||
+        tieneControlEsfuerzo(r.entidadAfectada) ||
+        contieneRutaPrivadaRecibo(r.entidadAfectada)
+      ) {
+        return { ok: false, error: `entidadAfectada invalida o privada en recibo '${r.id}'` };
+      }
+      if (r.entidadAfectada.length > 0) entidadAfectada = r.entidadAfectada;
+    }
+
+    for (const [campo, val] of [
+      ["hashPrevio", r.hashPrevio],
+      ["hashActual", r.hashActual],
+    ] as const) {
+      if (val !== undefined) {
+        if (
+          typeof val !== "string" ||
+          val.length > 128 ||
+          tieneControlOEspacioEsfuerzo(val) ||
+          contieneRutaPrivadaRecibo(val)
+        ) {
+          return { ok: false, error: `${campo} invalido o inseguro en recibo '${r.id}'` };
+        }
+      }
+    }
+
+    recibosLimpios.push({
+      id: r.id,
+      tipo: r.tipo,
+      resumen: r.resumen,
+      costoUsd: normalizarCeroPositivoRecibo(r.costoUsd),
+      tokens: r.tokens,
+      enIso: r.enIso,
+      ...(entidadAfectada !== undefined ? { entidadAfectada } : {}),
+      ...(r.hashPrevio !== undefined ? { hashPrevio: r.hashPrevio } : {}),
+      ...(r.hashActual !== undefined ? { hashActual: r.hashActual } : {}),
+    });
+  }
+
+  return { ok: true, datos: { modo, presupuestoMaxUsd, hashPrevioBase, recibos: recibosLimpios } };
+}
+
+export function construirErrorCadenaRecibosRust(
+  error: string,
+  motor: "rust-nativo" | "respaldo-ts",
+  modoCrudo: unknown,
+  duracionUs: number,
+): ResultadoCadenaRecibosRust {
+  const modo: "verificar" | "sellar" = modoCrudo === "sellar" ? "sellar" : "verificar";
+  return {
+    ok: false,
+    error,
+    motor,
+    modo,
+    cadenaIntacta: false,
+    totalRecibos: 0,
+    indiceRotura: null,
+    motivoRotura: null,
+    costoTotalUsd: 0,
+    tokensTotales: 0,
+    presupuestoMaxUsd: null,
+    superaPresupuesto: false,
+    pausaRequerida: false,
+    margenRestanteUsd: null,
+    certificadosDesaprendizaje: 0,
+    hashRaizCadena: HASH_GENESIS_CADENA_RECIBOS,
+    recibosSellados: [],
+    duracionUs: Math.max(0, Math.round(duracionUs)),
+  };
+}
+
+export function verificarCadenaRecibosYPresupuestoTs(
+  entrada: EntradaCadenaRecibosRust,
+): ResultadoCadenaRecibosRust {
+  const t0 = Number(process.hrtime.bigint() / 1_000n);
+  const valid = validarEntradaCadenaRecibos(entrada);
+  if (!valid.ok) {
+    const durUs = Math.max(1, Number(process.hrtime.bigint() / 1_000n) - t0);
+    return construirErrorCadenaRecibosRust(valid.error, "respaldo-ts", entrada?.modo, durUs);
+  }
+
+  const { modo, presupuestoMaxUsd, hashPrevioBase, recibos } = valid.datos;
+  let hashEsperadoPrev = hashPrevioBase;
+  let cadenaIntacta = true;
+  let indiceRotura: number | null = null;
+  let motivoRotura: string | null = null;
+  let costoTotalRaw = 0;
+  let tokensTotales = 0;
+  let certificadosDesaprendizaje = 0;
+  const recibosSellados: ReciboCadenaSelladoRust[] = [];
+
+  for (let idx = 0; idx < recibos.length; idx += 1) {
+    const r = recibos[idx]!;
+    const hashEsperadoActual = calcularHashReciboCanonicoTs(hashEsperadoPrev, r);
+    let hashPrevioOut = hashEsperadoPrev;
+    let hashActualOut = hashEsperadoActual;
+
+    if (modo === "verificar") {
+      const prevRec = r.hashPrevio ?? "";
+      const actRec = r.hashActual ?? "";
+      if (cadenaIntacta && prevRec !== hashEsperadoPrev) {
+        cadenaIntacta = false;
+        indiceRotura = idx;
+        motivoRotura = `hashPrevio no coincide con el eslabon anterior en recibo '${r.id}'`;
+      } else if (cadenaIntacta && actRec !== hashEsperadoActual) {
+        cadenaIntacta = false;
+        indiceRotura = idx;
+        motivoRotura = `hashActual alterado o ausente en recibo '${r.id}'`;
+      }
+      if (prevRec.length > 0) hashPrevioOut = prevRec;
+      if (actRec.length > 0) hashActualOut = actRec;
+    }
+
+    costoTotalRaw += r.costoUsd;
+    tokensTotales += r.tokens;
+    if (r.tipo === "desaprendizaje") certificadosDesaprendizaje += 1;
+
+    recibosSellados.push({
+      id: r.id,
+      tipo: r.tipo,
+      resumen: r.resumen,
+      costoUsd: r.costoUsd,
+      tokens: r.tokens,
+      enIso: r.enIso,
+      ...(r.entidadAfectada !== undefined ? { entidadAfectada: r.entidadAfectada } : {}),
+      hashPrevio: hashPrevioOut,
+      hashActual: hashActualOut,
+    });
+    hashEsperadoPrev = hashEsperadoActual;
+  }
+
+  const costoTotalUsd = normalizarCeroPositivoRecibo(
+    redondearDecimalesEsfuerzo(Math.max(0, costoTotalRaw), 1_000_000),
+  );
+  const superaPresupuesto =
+    presupuestoMaxUsd !== undefined ? costoTotalUsd > presupuestoMaxUsd + 1e-9 : false;
+  const margenRestanteUsd =
+    presupuestoMaxUsd !== undefined
+      ? normalizarCeroPositivoRecibo(
+          redondearDecimalesEsfuerzo(Math.max(0, presupuestoMaxUsd - costoTotalUsd), 1_000_000),
+        )
+      : null;
+  const ultimo = recibosSellados[recibosSellados.length - 1];
+  const hashRaizCadena = ultimo ? ultimo.hashActual : hashPrevioBase;
+  const duracionUs = Math.max(1, Number(process.hrtime.bigint() / 1_000n) - t0);
+
+  return {
+    ok: true,
+    motor: "respaldo-ts",
+    modo,
+    cadenaIntacta,
+    totalRecibos: recibosSellados.length,
+    indiceRotura,
+    motivoRotura,
+    costoTotalUsd,
+    tokensTotales,
+    presupuestoMaxUsd: presupuestoMaxUsd ?? null,
+    superaPresupuesto,
+    pausaRequerida: superaPresupuesto,
+    margenRestanteUsd,
+    certificadosDesaprendizaje,
+    hashRaizCadena,
+    recibosSellados,
+    duracionUs,
+  };
+}
+
+export function parsearRespuestaCadenaRecibosRust(
+  resp: Record<string, unknown>,
+  duracionFallbackUs: number,
+): ResultadoCadenaRecibosRust | null {
+  if (
+    resp.ok !== true ||
+    (resp.modo !== "verificar" && resp.modo !== "sellar") ||
+    typeof resp.cadenaIntacta !== "boolean" ||
+    typeof resp.hashRaizCadena !== "string" ||
+    !Array.isArray(resp.recibosSellados)
+  ) {
+    return null;
+  }
+  const recibosSellados: ReciboCadenaSelladoRust[] = [];
+  for (const raw of resp.recibosSellados) {
+    if (!raw || typeof raw !== "object") continue;
+    const o = raw as Record<string, unknown>;
+    if (
+      typeof o.id !== "string" ||
+      !esTipoReciboCadenaValido(o.tipo) ||
+      typeof o.hashPrevio !== "string" ||
+      typeof o.hashActual !== "string"
+    ) {
+      continue;
+    }
+    recibosSellados.push({
+      id: o.id,
+      tipo: o.tipo,
+      resumen: String(o.resumen ?? ""),
+      costoUsd: Number.isFinite(Number(o.costoUsd)) ? Number(o.costoUsd) : 0,
+      tokens: Number.isFinite(Number(o.tokens)) ? Math.max(0, Math.floor(Number(o.tokens))) : 0,
+      enIso: String(o.enIso ?? ""),
+      ...(typeof o.entidadAfectada === "string" && o.entidadAfectada.length > 0
+        ? { entidadAfectada: o.entidadAfectada }
+        : {}),
+      hashPrevio: o.hashPrevio,
+      hashActual: o.hashActual,
+    });
+  }
+  const durRaw = typeof resp.duracionUs === "number" ? resp.duracionUs : resp.latenciaUs;
+  const duracionUs =
+    typeof durRaw === "number" && Number.isFinite(durRaw)
+      ? Math.max(0, Math.round(durRaw))
+      : Math.max(1, Math.round(duracionFallbackUs));
+
+  return {
+    ok: true,
+    motor: "rust-nativo",
+    modo: resp.modo,
+    cadenaIntacta: resp.cadenaIntacta,
+    totalRecibos: Number.isFinite(Number(resp.totalRecibos))
+      ? Math.max(0, Math.floor(Number(resp.totalRecibos)))
+      : recibosSellados.length,
+    indiceRotura:
+      typeof resp.indiceRotura === "number" && Number.isFinite(resp.indiceRotura)
+        ? Math.max(0, Math.floor(resp.indiceRotura))
+        : null,
+    motivoRotura: typeof resp.motivoRotura === "string" ? resp.motivoRotura : null,
+    costoTotalUsd: Number.isFinite(Number(resp.costoTotalUsd)) ? Number(resp.costoTotalUsd) : 0,
+    tokensTotales: Number.isFinite(Number(resp.tokensTotales))
+      ? Math.max(0, Math.floor(Number(resp.tokensTotales)))
+      : 0,
+    presupuestoMaxUsd:
+      typeof resp.presupuestoMaxUsd === "number" && Number.isFinite(resp.presupuestoMaxUsd)
+        ? resp.presupuestoMaxUsd
+        : null,
+    superaPresupuesto: Boolean(resp.superaPresupuesto),
+    pausaRequerida: Boolean(resp.pausaRequerida),
+    margenRestanteUsd:
+      typeof resp.margenRestanteUsd === "number" && Number.isFinite(resp.margenRestanteUsd)
+        ? resp.margenRestanteUsd
+        : null,
+    certificadosDesaprendizaje: Number.isFinite(Number(resp.certificadosDesaprendizaje))
+      ? Math.max(0, Math.floor(Number(resp.certificadosDesaprendizaje)))
+      : 0,
+    hashRaizCadena: resp.hashRaizCadena,
+    recibosSellados,
     duracionUs,
   };
 }

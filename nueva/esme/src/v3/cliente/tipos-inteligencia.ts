@@ -1,6 +1,18 @@
-// Ronda 32 (v3.32.0) — Tipos de inteligencia, Rust, R32 y contrato ClienteVivoV3 (acíclico).
+// Ronda 32 (v3.32.0) — Tipos de inteligencia, Rust, R32, R33 y contrato ClienteVivoV3 (acíclico).
 import type { CasaIA } from "../IconosCasa";
 import type { LeyVueloApi } from "../paleta-estudio";
+import type {
+  BriefingAlDiaClienteV3,
+  EntradaCadenaRecibosClienteV3,
+  ResultadoCadenaRecibosClienteV3,
+  ResultadoCentinelaNubeV3,
+  ResultadoDesaprenderRecuerdoV3,
+  ResultadoMigrarMemoriaExternaV3,
+  SolicitudCentinelaNubeV3,
+  SolicitudDesaprenderRecuerdoV3,
+  SolicitudMigrarMemoriaExternaV3,
+} from "./tipos-soberania-r33";
+export type * from "./tipos-soberania-r33";
 import type {
   ModoConexionV3,
   MetricasOrganismoV3,
@@ -454,6 +466,20 @@ export interface ClienteVivoV3 {
     readonly params?: Readonly<Record<string, unknown>>;
     readonly id?: string | number;
   }) => Promise<ResultadoMcpJsonRpcClienteV3>;
+  // Ronda 33 — Soberanía: Al Día (0 tokens), Migración Día-1, Desaprendizaje, Centinela Nube y Cadena SHA-256 (#13)
+  readonly obtenerBriefingAlDia?: () => Promise<BriefingAlDiaClienteV3>;
+  readonly migrarMemoriaExterna?: (
+    req: SolicitudMigrarMemoriaExternaV3,
+  ) => Promise<ResultadoMigrarMemoriaExternaV3>;
+  readonly desaprenderRecuerdo?: (
+    req: SolicitudDesaprenderRecuerdoV3,
+  ) => Promise<ResultadoDesaprenderRecuerdoV3>;
+  readonly evaluarCentinelaNube?: (
+    req: SolicitudCentinelaNubeV3,
+  ) => Promise<ResultadoCentinelaNubeV3>;
+  readonly verificarCadenaRecibos?: (
+    req?: EntradaCadenaRecibosClienteV3,
+  ) => Promise<ResultadoCadenaRecibosClienteV3>;
 }
 
 export interface ResultadoEjecucionDagClienteV3 {

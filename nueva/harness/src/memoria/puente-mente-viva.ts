@@ -2,7 +2,7 @@
 //
 // Invariantes duros de seguridad y diseño (0 dependencias npm externas):
 // 1. Aislamiento estricto fail-closed sobre `dirDatos`: rechaza cualquier ruta hacia
-//    `/home/usuario/esme/data/mente_v2`, `~/.config/Esme/mente`, `~/rea`, `~/.ssh`, rutas del sistema,
+//    `~/Daimon/data/mente_v2`, `~/.config/Esme/mente`, `~/rea`, `~/.ssh`, rutas del sistema,
 //    traversal (`..`) o enlaces simbólicos en ancestros o archivos internos (`O_NOFOLLOW`).
 // 2. Persistencia atómica local en JSONL (`O_NOFOLLOW`, `0600`, `fsync` + `rename`) sellada con SHA-256
 //    por registro y protección anti-prototype-pollution (`__proto__`, `constructor`, `prototype`).
@@ -465,7 +465,6 @@ function obtenerHomesUsuario(): readonly string[] {
 
 function obtenerRutasProhibidasAbsolutas(): readonly string[] {
   const lista: string[] = [
-    "/home/usuario/esme/data/mente_v2",
     "/etc",
     "/proc",
     "/sys",
@@ -499,8 +498,6 @@ function obtenerRaicesDemasiadoAmplias(): readonly string[] {
     "/var",
     "/var/tmp",
     "/usr",
-    "/home/usuario/esme",
-    "/home/usuario/esme/data",
   ];
   for (const home of obtenerHomesUsuario()) {
     lista.push(home, path.join(home, "Daimon"), path.join(home, "Daimon", "data"));
@@ -516,10 +513,16 @@ function esRutaProhibidaPorPolitica(rutaAbs: string): string | null {
       return `ruta demasiado amplia prohibida como dirDatos aislado: ${norm}`;
     }
   }
+  if (/^\/home\/[^/]+\/daimon(?:\/data)?$/i.test(posix)) {
+    return `ruta demasiado amplia prohibida como dirDatos aislado: ${norm}`;
+  }
   for (const prohibida of obtenerRutasProhibidasAbsolutas()) {
     if (norm === prohibida || norm.startsWith(`${prohibida}${path.sep}`)) {
       return `acceso bloqueado fail-closed a ruta protegida: ${prohibida}`;
     }
+  }
+  if (/^\/home\/[^/]+\/daimon\/data\/mente_v2(?:\/|$)/i.test(posix)) {
+    return "acceso bloqueado fail-closed a ruta protegida ~/Daimon/data/mente_v2";
   }
   if (/\/\.config\/esme\/mente(?:\/|$)/i.test(posix)) {
     return "acceso bloqueado fail-closed a ruta protegida .config/Esme/mente";

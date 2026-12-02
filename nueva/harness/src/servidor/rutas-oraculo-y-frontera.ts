@@ -108,6 +108,8 @@ import {
 import { esRutaParcheProhibida } from "../organismo/rust-respaldos-ts.js";
 import { ejecutarTorneoMultimodeloNube } from "../organismo/torneo-multimodelo-nube.js";
 import type { GestorTiendaVivaEmpresa, SolicitudPublicarTiendaV3 } from "../tienda/catalogo-vivo-empresa.js";
+import type { ElementoPendienteBriefingV3 } from "../organismo/centinela-y-al-dia.js";
+import type { EstadoSoberaniaR33 } from "./rutas-soberania-r33.js";
 import {
   redactarSecretosPuenteCasas,
   type PuenteCasasReales,
@@ -143,6 +145,8 @@ export interface DependenciasRutasOraculoYFrontera {
   readonly playbookAce?: GestorPlaybookAceV3;
   readonly almacenArtefactosVivos?: AlmacenArtefactosVivosV3;
   readonly gestorEsfuerzo?: GestorEsfuerzoYCatalogoV3;
+  readonly estadoSoberania?: EstadoSoberaniaR33;
+  readonly listarPendientesBandeja?: () => readonly ElementoPendienteBriefingV3[];
   readonly puenteCasas: PuenteCasasReales;
   readonly gestorPlantillas: GestorPlantillasVivas;
   readonly gestorTiendaViva: GestorTiendaVivaEmpresa;
@@ -184,6 +188,8 @@ export async function manejarRutasOraculoYFrontera(
     playbookAce,
     almacenArtefactosVivos,
     gestorEsfuerzo,
+    estadoSoberania,
+    listarPendientesBandeja,
     puenteCasas,
     gestorPlantillas,
     gestorTiendaViva,
@@ -960,6 +966,15 @@ export async function manejarRutasOraculoYFrontera(
       playbookAce: playbookActivo,
       gestorEsfuerzo: gestorEsfuerzoActivo,
       tokensOcultos: tokensOcultosMcp,
+      ...(estadoSoberania
+        ? {
+            recibosCadena: estadoSoberania.listarRecibos(),
+            hashPrevioBaseCadena: estadoSoberania.obtenerHashPrevioBase(),
+            obtenerHashPrevioBaseCadena: estadoSoberania.obtenerHashPrevioBase,
+            alertasDeriva: estadoSoberania.listarAlertasDeriva(),
+          }
+        : {}),
+      ...(listarPendientesBandeja ? { bandejaPendientes: listarPendientesBandeja() } : {}),
     });
 
     responderJsonAmbosTokens(200, respRpc, tokenPeticion);

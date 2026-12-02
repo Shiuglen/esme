@@ -33,7 +33,7 @@ describe("Ronda 31 (v3.31.0) — Orquestador DAG Paralelo Real, Compresor Contex
   it("Prueba 1: DAG 3 oleadas / 5 nodos en Rust daemon + respaldo TS y ejecución paralela real sobre motores Esme", async () => {
     cerrarDaemonNucleoRust();
     limpiarCacheNucleoRust();
-    expect(VERSION_PUENTE_RUST_V3).toBe("3.32.0");
+    expect(VERSION_PUENTE_RUST_V3).toBe("3.33.0");
     expect(VERSION_ORQUESTADOR_DAG_V3).toBe("3.31.0");
 
     const estado = await verificarNucleoRust({ forzarRefresco: true, usarDaemon: true });

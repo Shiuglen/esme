@@ -87,6 +87,17 @@ import {
   type RutinaVivaV3,
   type SolicitudNecesitaV3,
 } from "./cliente-vivo";
+import {
+  cargarSesionesPersistentes,
+  crearOActualizarSesionPersistente,
+  deshacerUltimoTurnoDeMensajes,
+  eliminarSesionPersistente,
+  formatearHaceRelativo,
+  guardarSesionesPersistentes,
+  resolverSesionesVisiblesRail,
+  type IconoSesionPersistenteV3,
+  type SesionPersistenteV3,
+} from "./sesiones-persistentes";
 import { IconoCasa, type CasaIA } from "./IconosCasa";
 import type { EstadoOrbe } from "./OrbePresencia";
 import {
@@ -175,14 +186,7 @@ export type PanelContextualId =
   | "forja"
   | "automatizaciones";
 
-interface SesionReciente {
-  readonly id: string;
-  readonly titulo: string;
-  readonly hace: string;
-  readonly proyecto: string;
-  readonly icono: "mensaje" | "navegador" | "codigo" | "forja";
-  readonly mensajes: readonly MensajeEstudioV3[];
-}
+type SesionReciente = SesionPersistenteV3;
 
 const MODELOS_V3: readonly OpcionModeloV3[] = [
   { id: "auto", casa: "esme", etiqueta: "Auto · Wilson", wilsonPct: 96 },
@@ -207,7 +211,7 @@ const SESION_DEMO_CONVERSACION: readonly MensajeEstudioV3[] = [
     modelo: "Gemini 2.5 Pro",
     texto:
       "Completé la inspección en pestaña aislada sin fugas de credenciales. El árbol semántico comprimió 18.400 tokens de HTML crudo a 5 referencias activas (@e1–@e5, 94 % de ahorro) y dejó retenida la acción de despliegue para tu confirmación manual.",
-    veredicto: "Verificado · 0 fugas bwrap",
+    veredicto: "Ejemplo demostrativo",
     modoEjecucion: "local",
     pasos: [
       { paso: "Lectura estructurada de capacidades", herramienta: "WebMCP", duracionMs: 12, veredicto: "OK" },
@@ -241,6 +245,8 @@ const SESIONES_INICIALES: readonly SesionReciente[] = [
     id: "ses-navegador",
     titulo: "Navegador @e1 y relevo multi-casa",
     hace: "9h",
+    actualizadaEnIso: "2026-11-30T10:00:00.000Z",
+    esEjemplo: true,
     proyecto: "Esme v3",
     icono: "navegador",
     mensajes: SESION_DEMO_CONVERSACION,
@@ -249,6 +255,8 @@ const SESIONES_INICIALES: readonly SesionReciente[] = [
     id: "ses-carcasa",
     titulo: "Auditoría guardián Rust < 10 MB",
     hace: "12h",
+    actualizadaEnIso: "2026-11-30T07:00:00.000Z",
+    esEjemplo: true,
     proyecto: "Esme v3",
     icono: "codigo",
     mensajes: [
@@ -264,7 +272,7 @@ const SESIONES_INICIALES: readonly SesionReciente[] = [
         modelo: "DeepSeek v4.1",
         texto:
           "Compilado con rustc -O sin crates externos: VmRSS real 2,45 MB en /proc/self/status, arranque 0,102 ms, umask endurecida 0077 y 0 huérfanos bajo SIGTERM, SIGHUP y SIGKILL.",
-        veredicto: "Verificado · Contrato Carcasa",
+        veredicto: "Ejemplo demostrativo",
         enlacePanel: { modo: "lienzo", etiqueta: "Abrir Lienzo Vivo" },
       },
     ],
@@ -273,6 +281,8 @@ const SESIONES_INICIALES: readonly SesionReciente[] = [
     id: "ses-forja",
     titulo: "Validador CSV puro sin sockets",
     hace: "1d",
+    actualizadaEnIso: "2026-11-29T18:00:00.000Z",
+    esEjemplo: true,
     proyecto: "Operación 24/7",
     icono: "forja",
     mensajes: [
@@ -288,7 +298,7 @@ const SESIONES_INICIALES: readonly SesionReciente[] = [
         modelo: "GPT-5",
         texto:
           "Forjado y sellado bajo esme:datos/validador@0.2 con autoridad ambiental nula y 0 fugas en canarios. Disponible en La Forja para inspección o revocación en 1 clic.",
-        veredicto: "Verificado · WIT puro",
+        veredicto: "Ejemplo demostrativo",
         enlacePanel: { modo: "lienzo", etiqueta: "Inspeccionar diff verificado" },
       },
     ],
@@ -337,7 +347,7 @@ const ARTEFACTO_INICIAL: ArtefactoVivoV3 = {
   codigo: CODIGO_ARTEFACTO_INICIAL,
   diff: DIFF_EJEMPLO_VERIFICADO,
   dominio: "interfaz-local",
-  veredictoDominio: "Verificado · 0 fugas bwrap · sandbox estricto",
+  veredictoDominio: "Sandbox iframe estricto · 0 red · ejemplo",
 };
 
 const MUNDOS_VALIDOS = new Set<MundoVisual>([
@@ -494,12 +504,25 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const arrancaConversacion =
     (props.vistaInicial ?? (urlIni.conversacionInicial ? "conversacion" : "portada")) === "conversacion";
 
+  const [sesionesUsuario, setSesionesUsuario] = useState<readonly SesionPersistenteV3[]>(() =>
+    cargarSesionesPersistentes(),
+  );
+  const sesionesVisiblesRail = useMemo(
+    () => resolverSesionesVisiblesRail(sesionesUsuario, SESIONES_INICIALES),
+    [sesionesUsuario],
+  );
   const [sesionActivaId, setSesionActivaId] = useState<string | null>(
     arrancaConversacion ? SESIONES_INICIALES[0]!.id : null,
   );
   const [mensajes, setMensajes] = useState<readonly MensajeEstudioV3[]>(
     arrancaConversacion ? SESION_DEMO_CONVERSACION : [],
   );
+  const sesionActivaIdRef = useRef<string | null>(sesionActivaId);
+  const mensajesRef = useRef<readonly MensajeEstudioV3[]>(mensajes);
+  const sesionesUsuarioRef = useRef<readonly SesionPersistenteV3[]>(sesionesUsuario);
+  sesionActivaIdRef.current = sesionActivaId;
+  mensajesRef.current = mensajes;
+  sesionesUsuarioRef.current = sesionesUsuario;
 
   const panelPropInicial: ModoPanelDerechoChat =
     props.panelInicial === "navegador"
@@ -968,9 +991,42 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     }
   };
 
+  const persistirMensajesEnSesion = (
+    lista: readonly MensajeEstudioV3[],
+    proyecto: string,
+    icono?: IconoSesionPersistenteV3,
+  ) => {
+    const prevSesiones = sesionesUsuarioRef.current;
+    if (lista.length === 0) {
+      const idAct = sesionActivaIdRef.current;
+      if (idAct && prevSesiones.some((s) => s.id === idAct)) {
+        const siguientes = eliminarSesionPersistente(prevSesiones, idAct);
+        sesionesUsuarioRef.current = siguientes;
+        setSesionesUsuario(siguientes);
+        guardarSesionesPersistentes(siguientes);
+      }
+      sesionActivaIdRef.current = null;
+      setSesionActivaId(null);
+      return;
+    }
+    const res = crearOActualizarSesionPersistente(prevSesiones, {
+      sesionId: sesionActivaIdRef.current,
+      proyecto,
+      mensajes: lista,
+      icono,
+    });
+    sesionesUsuarioRef.current = res.sesiones;
+    sesionActivaIdRef.current = res.sesionActivaId;
+    setSesionesUsuario(res.sesiones);
+    setSesionActivaId(res.sesionActivaId);
+    guardarSesionesPersistentes(res.sesiones);
+  };
+
   const nuevaSesion = () => {
     setSuperficie("estudio");
+    sesionActivaIdRef.current = null;
     setSesionActivaId(null);
+    mensajesRef.current = [];
     setMensajes([]);
     setPanelDerecho(null);
     setTrabajando(false);
@@ -980,10 +1036,70 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
   const abrirSesion = (s: SesionReciente) => {
     setSuperficie("estudio");
+    sesionActivaIdRef.current = s.id;
     setSesionActivaId(s.id);
     setProyectoActivo(s.proyecto);
+    mensajesRef.current = s.mensajes;
     setMensajes(s.mensajes);
     setDrawerMovilAbierto(false);
+  };
+
+  const eliminarSesionDelRail = (sesionId: string) => {
+    const siguientes = eliminarSesionPersistente(sesionesUsuarioRef.current, sesionId);
+    sesionesUsuarioRef.current = siguientes;
+    setSesionesUsuario(siguientes);
+    guardarSesionesPersistentes(siguientes);
+    if (sesionActivaIdRef.current === sesionId) {
+      sesionActivaIdRef.current = null;
+      setSesionActivaId(null);
+      mensajesRef.current = [];
+      setMensajes([]);
+      setPanelDerecho(null);
+    }
+  };
+
+  const registrarTurnoProfundoEnSesion = (
+    pregunta: string,
+    respuestaMarkdown: string,
+    opts?: { readonly reciboSha256?: string; readonly verificadoEnSandbox?: boolean },
+  ) => {
+    const modoActual = cliente.obtenerModo();
+    const veredicto =
+      modoActual !== "vivo"
+        ? "Demostración local"
+        : opts?.verificadoEnSandbox
+          ? "Verificado en sandbox"
+          : "Respuesta sin sandbox";
+    const nuevos: MensajeEstudioV3[] = [
+      ...mensajesRef.current,
+      { id: `u-prof-${Date.now()}`, rol: "usuario", texto: pregunta },
+      {
+        id: `a-prof-${Date.now()}`,
+        rol: "asistente",
+        casa: "esme",
+        modelo: "Esme · Razonamiento Profundo",
+        texto: respuestaMarkdown,
+        veredicto,
+        ...(opts?.reciboSha256 ? { reciboSha256: opts.reciboSha256 } : {}),
+      },
+    ];
+    persistirMensajesEnSesion(nuevos, proyectoActivo, "mensaje");
+  };
+
+  const deshacerUltimoTurno = () => {
+    const actuales = mensajesRef.current;
+    if (actuales.length === 0) return;
+    const restantes = deshacerUltimoTurnoDeMensajes(actuales);
+    mensajesRef.current = restantes;
+    setMensajes(restantes);
+    const idAct = sesionActivaIdRef.current;
+    const esSesionReal = Boolean(idAct && sesionesUsuario.some((s) => s.id === idAct));
+    if (esSesionReal) {
+      persistirMensajesEnSesion(restantes, proyectoActivo);
+    } else if (restantes.length === 0) {
+      sesionActivaIdRef.current = null;
+      setSesionActivaId(null);
+    }
   };
 
   const irASuperficie = (s: SuperficieV3) => {
@@ -1133,14 +1249,23 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     setDocAdjuntoChat(null);
     setPasosStreaming([]);
     const idUser = `u-${Date.now()}`;
-    setMensajes((prev) => [
-      ...prev,
-      {
-        id: idUser,
-        rol: "usuario",
-        texto: docAdjunto ? `${limpio} · [${docAdjunto.nombre}]` : limpio,
-      },
-    ]);
+    const iconoInferido: IconoSesionPersistenteV3 =
+      limpio.toLowerCase().includes("naveg") || limpio.startsWith("/flota")
+        ? "navegador"
+        : limpio.toLowerCase().includes("forja")
+          ? "forja"
+          : limpio.toLowerCase().includes("código") || limpio.toLowerCase().includes("codigo")
+            ? "codigo"
+            : "mensaje";
+    const msgUsuario: MensajeEstudioV3 = {
+      id: idUser,
+      rol: "usuario",
+      texto: docAdjunto ? `${limpio} · [${docAdjunto.nombre}]` : limpio,
+    };
+    const conUsuario = [...mensajesRef.current, msgUsuario];
+    mensajesRef.current = conUsuario;
+    setMensajes(conUsuario);
+    persistirMensajesEnSesion(conUsuario, proyectoActivo, iconoInferido);
     if (limpio.startsWith("/flota")) {
       setPanelDerecho("navegador");
     }
@@ -1155,48 +1280,64 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         documentoId: docAdjunto?.id,
       })
       .then((res) => {
-        setModoConexion(cliente.obtenerModo());
+        const modoActual = cliente.obtenerModo();
+        setModoConexion(modoActual);
         setPasosStreaming([]);
         if (res.artefacto) setArtefactoActual(res.artefacto);
         const enlacePanel =
           limpio.toLowerCase().includes("naveg") || limpio.startsWith("/flota")
             ? { modo: "navegador" as const, etiqueta: "Abrir Navegador IA (@e1)" }
             : { modo: "lienzo" as const, etiqueta: "Abrir Lienzo Vivo" };
-        setMensajes((prev) => {
-          const sinDelta = prev.filter((m) => m.id !== res.turnoId);
-          return [
-            ...sinDelta,
-            {
-              id: res.turnoId,
-              rol: "asistente",
-              casa: res.casaUsada,
-              modelo: res.modeloEtiqueta ?? modeloActual.etiqueta,
-              texto: res.respuesta,
-              veredicto: res.ok
-                ? leyVuelo === "directa"
-                  ? "Ley Directa · solo lectura"
-                  : "Verificado · 0 fugas bwrap"
-                : "Error en servidor",
-              reciboSha256: res.reciboSha256,
-              modoEjecucion: res.modoEjecucion,
-              pasos: res.pasos,
-              enlacePanel: res.ok ? enlacePanel : undefined,
-            },
-          ];
-        });
+        // Regla de Honestidad R33: jamás estampar "Verificado · 0 fugas bwrap" sin verificación real del servidor
+        const verificadoRealEnSandbox =
+          modoActual === "vivo" &&
+          (res.verificadoEnSandbox === true ||
+            (Array.isArray(res.pasos) &&
+              res.pasos.some(
+                (p) =>
+                  /sandbox|bwrap|wasm|python|oráculo/i.test(`${p.herramienta} ${p.paso}`) &&
+                  (p.veredicto === undefined || /^(?:ok|verificado|aprobado)/i.test(p.veredicto)),
+              )));
+        const veredictoHonesto = !res.ok
+          ? "Error en servidor"
+          : leyVuelo === "directa"
+            ? "Ley Directa · solo lectura"
+            : modoActual !== "vivo"
+              ? "Demostración local"
+              : verificadoRealEnSandbox
+                ? "Verificado en sandbox"
+                : "Respuesta sin sandbox";
+        const msgAsistente: MensajeEstudioV3 = {
+          id: res.turnoId,
+          rol: "asistente",
+          casa: res.casaUsada,
+          modelo: res.modeloEtiqueta ?? modeloActual.etiqueta,
+          texto: res.respuesta,
+          veredicto: veredictoHonesto,
+          reciboSha256: res.reciboSha256,
+          modoEjecucion: res.modoEjecucion,
+          pasos: res.pasos,
+          enlacePanel: res.ok ? enlacePanel : undefined,
+        };
+        const sinDelta = mensajesRef.current.filter((m) => m.id !== res.turnoId);
+        const conRespuesta = [...sinDelta, msgAsistente];
+        mensajesRef.current = conRespuesta;
+        setMensajes(conRespuesta);
+        persistirMensajesEnSesion(conRespuesta, proyectoActivo, iconoInferido);
       })
       .catch(() => {
-        setMensajes((prev) => [
-          ...prev,
-          {
-            id: `err-${Date.now()}`,
-            rol: "asistente",
-            casa: "esme",
-            modelo: "Esme",
-            texto: "No se pudo completar el turno por un error de comunicación con el servidor local.",
-            veredicto: "Error de conexión",
-          },
-        ]);
+        const msgError: MensajeEstudioV3 = {
+          id: `err-${Date.now()}`,
+          rol: "asistente",
+          casa: "esme",
+          modelo: "Esme",
+          texto: "No se pudo completar el turno por un error de comunicación con el servidor local.",
+          veredicto: "Error de conexión",
+        };
+        const conError = [...mensajesRef.current, msgError];
+        mensajesRef.current = conError;
+        setMensajes(conError);
+        persistirMensajesEnSesion(conError, proyectoActivo, iconoInferido);
       })
       .finally(() => {
         setTrabajando(false);
@@ -1204,8 +1345,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   };
 
   const ejecutarRelevo = (mensajeId: string, alt: { casa: CasaIA; modelo: string; etiqueta: string }) => {
-    setMensajes((prev) => [
-      ...prev.map((m) =>
+    const siguientes: MensajeEstudioV3[] = [
+      ...mensajesRef.current.map((m) =>
         m.id === mensajeId && m.relevo ? { ...m, relevo: { ...m.relevo, resueltoCon: alt.etiqueta } } : m,
       ),
       {
@@ -1214,9 +1355,14 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         casa: alt.casa,
         modelo: alt.etiqueta,
         texto: `Relevo completado desde ${alt.etiqueta} preservando el hilo y la memoria del proyecto ${proyectoActivo}. Segunda revisión cruzada cerrada sin objeciones.`,
-        veredicto: "Relevo verificado · otra casa",
+        veredicto: modoConexion === "vivo" ? "Relevo entre casas nube" : "Demostración local",
       },
-    ]);
+    ];
+    mensajesRef.current = siguientes;
+    setMensajes(siguientes);
+    if (sesionActivaIdRef.current && sesionesUsuario.some((s) => s.id === sesionActivaIdRef.current)) {
+      persistirMensajesEnSesion(siguientes, proyectoActivo);
+    }
   };
 
   const ejecutarRefNavegadorMini = (item: RefNavegadorV3) => {
@@ -1569,31 +1715,56 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             style={{ color: pal.tintaSuave }}
           >
             <span>Sesiones</span>
-            <span className="font-mono text-[10.5px] opacity-60">{SESIONES_INICIALES.length}</span>
+            <span className="font-mono text-[10.5px] opacity-60">{sesionesVisiblesRail.length}</span>
           </summary>
           <div className="mt-1 space-y-0.5">
-            {SESIONES_INICIALES.map((s) => {
+            {sesionesVisiblesRail.map((s) => {
               const activa = superficie === "estudio" && sesionActivaId === s.id && conversacionActiva;
               return (
-                <button
-                  key={s.id}
-                  type="button"
-                  data-testid={`sesion-${s.id}`}
-                  onClick={() => abrirSesion(s)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors"
-                  style={{
-                    backgroundColor: activa ? pal.fondoActivo : "transparent",
-                    color: activa ? pal.tinta : pal.tintaSecundaria,
-                  }}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <IconoSesion tipo={s.icono} />
-                    <span className="truncate">{s.titulo}</span>
-                  </span>
-                  <span className="shrink-0 font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
-                    {s.hace}
-                  </span>
-                </button>
+                <div key={s.id} className="group flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid={`sesion-${s.id}`}
+                    onClick={() => abrirSesion(s)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors"
+                    style={{
+                      backgroundColor: activa ? pal.fondoActivo : "transparent",
+                      color: activa ? pal.tinta : pal.tintaSecundaria,
+                    }}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <IconoSesion tipo={s.icono} />
+                      <span className="truncate">{s.titulo}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {s.esEjemplo && (
+                        <span
+                          data-testid={`badge-ejemplo-${s.id}`}
+                          className="rounded px-1 py-0.5 font-mono text-[9.5px] uppercase tracking-wide"
+                          style={{ backgroundColor: pal.fondoHover, color: pal.tintaSuave }}
+                        >
+                          Ejemplo
+                        </span>
+                      )}
+                      <span className="font-mono text-[11px] tabular-nums" style={{ color: pal.tintaSuave }}>
+                        {s.esEjemplo ? (s.hace ?? "demo") : formatearHaceRelativo(s.actualizadaEnIso)}
+                      </span>
+                    </span>
+                  </button>
+                  {!s.esEjemplo && (
+                    <button
+                      type="button"
+                      data-testid={`eliminar-sesion-${s.id}`}
+                      aria-label={`Eliminar sesión ${s.titulo}`}
+                      title="Eliminar sesión"
+                      onClick={() => eliminarSesionDelRail(s.id)}
+                      className="shrink-0 rounded-md p-1 opacity-60 transition-opacity hover:opacity-100"
+                      style={{ color: pal.tintaSuave }}
+                    >
+                      <X className="size-3" strokeWidth={1.75} />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -1814,7 +1985,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               Rust · v
               {estadoOrganismo.version && /^\d+\.\d+/.test(estadoOrganismo.version)
                 ? estadoOrganismo.version.split(".").slice(0, 2).join(".")
-                : "3.32"}
+                : "3.33"}
             </span>
           </div>
         </div>
@@ -1937,13 +2108,16 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               </span>
 
               {!enPortada && (
-                <span className="hidden truncate text-[13.5px] font-medium md:inline" style={{ color: pal.tinta }}>
+                <span
+                  className="hidden max-w-[190px] truncate text-[13.5px] font-medium md:inline lg:max-w-[230px]"
+                  style={{ color: pal.tinta }}
+                >
                   {superficie === "plantilla"
                     ? `${plantillaActivaObj.nombre} · ${plantillaActivaObj.autorHandle}`
                     : superficie === "mesa"
                       ? "Mesa Viva · Operaciones"
                     : superficie === "estudio"
-                      ? SESIONES_INICIALES.find((s) => s.id === sesionActivaId)?.titulo ?? proyectoActivo
+                      ? sesionesVisiblesRail.find((s) => s.id === sesionActivaId)?.titulo ?? proyectoActivo
                       : superficie === "documentos"
                         ? "Documentos, Equipo y Actualizaciones"
                         : superficie === "navegador"
@@ -1967,8 +2141,13 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               )}
             </div>
 
-            {/* Ronda 31 — Isla Dinámica Viva centrada (muesca agéntica con telemetría Rust + Nube 0-GPU) */}
-            <div className="pointer-events-auto absolute top-2 left-1/2 z-30 -translate-x-1/2">
+            {/* Ronda 31/33 — Isla Dinámica Viva centrada (baja limpiamente bajo la barra en conversación para 0 solape) */}
+            <div
+              data-testid="isla-dinamica-ancla"
+              className={`pointer-events-auto absolute left-1/2 z-30 -translate-x-1/2 ${
+                superficie === "estudio" && !enPortada && panelDerecho === null ? "top-[56px]" : "top-2"
+              }`}
+            >
               <IslaDinamicaEsme
                 pal={pal}
                 trabajando={trabajando}
@@ -1977,6 +2156,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 modoConexion={modoConexion === "vivo" ? "vivo" : "demo"}
                 leyCorta={infoLey.corta}
                 estopActivo={estadoMhs.estopActivo}
+                compacta={superficie === "estudio" && !enPortada && panelDerecho === null}
                 onAbrirPaleta={() => setPaletaAbierta(true)}
                 onIrASuperficie={irASuperficie}
               />
@@ -2196,6 +2376,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 borrador={borrador}
                 onBorradorChange={setBorrador}
                 onEnviar={enviarMensaje}
+                onDeshacerUltimoTurno={deshacerUltimoTurno}
+                onRegistrarTurnoProfundo={registrarTurnoProfundoEnSesion}
                 modelos={MODELOS_V3}
                 modeloActual={modeloActual}
                 onSeleccionarModelo={setModeloId}
@@ -2586,6 +2768,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               irASuperficie("enjambre");
               return;
             }
+            if (tipo === "migrar" || tipo === "desaprender") {
+              irASuperficie("mente");
+              return;
+            }
             if (
               tipo === "auditar" ||
               tipo === "bench" ||
@@ -2593,7 +2779,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               tipo === "esfuerzo" ||
               tipo === "modelos" ||
               tipo === "a2a" ||
-              tipo === "mcp"
+              tipo === "mcp" ||
+              tipo === "al-dia" ||
+              tipo === "centinela"
             ) {
               irASuperficie("mesa");
               return;

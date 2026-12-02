@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Motor nativo `esme-nucleo-rs` (v3.32.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
+//! Motor nativo `esme-nucleo-rs` (v3.33.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
 //! Soporta modo 1-solicitud (stdin -> stdout) y modo `--servidor` NDJSON persistente linea por linea.
 //! Limites anti-DoS: linea maxima 2 MiB, profundidad JSON <= 32, nunca hace panic ante entrada malformada.
 
@@ -13,6 +13,7 @@ mod grafo;
 mod json;
 mod mcts;
 mod parche;
+mod recibos;
 mod seguridad;
 mod sha256;
 mod telemetria;
@@ -47,6 +48,10 @@ use parche::{
     aplicar_y_verificar_parche, ArchivoParcheEntrada, MAX_ARCHIVOS_PARCHE,
     MAX_BYTES_CONTENIDO_PARCHE,
 };
+use recibos::{
+    verificar_cadena_recibos_y_presupuesto, EntradaCadenaRecibos, ReciboCadenaEntrada,
+    MAX_RECIBOS_CADENA,
+};
 use seguridad::auditar_codigo;
 use sha256::sha256_hex;
 use telemetria::{calcular_telemetria_ui, ParContrasteEntrada, MAX_PARES_TELEMETRIA_UI};
@@ -56,7 +61,7 @@ use torneo::{
 };
 
 const MOTOR_NOMBRE: &str = "esme-nucleo-rs";
-const MOTOR_VERSION: &str = "3.32.0";
+const MOTOR_VERSION: &str = "3.33.0";
 
 fn main() {
     let modo_servidor = std::env::args().any(|arg| arg == "--servidor");
@@ -216,6 +221,9 @@ pub fn procesar_solicitud_json(entrada: &str) -> String {
         "planificar_dag_paralelo" => cmd_planificar_dag_paralelo(payload, inicio),
         "comprimir_contexto_codigo" => cmd_comprimir_contexto_codigo(payload, inicio),
         "calcular_esfuerzo_pareto_nube" => cmd_calcular_esfuerzo_pareto_nube(payload, inicio),
+        "verificar_cadena_recibos_y_presupuesto" => {
+            cmd_verificar_cadena_recibos_y_presupuesto(payload, inicio)
+        }
         otro => respuesta_error(&format!("comando desconocido: {otro}")),
     }
 }
@@ -247,6 +255,7 @@ fn cmd_ping(inicio: Instant) -> String {
         JsonValue::String("planificar_dag_paralelo".into()),
         JsonValue::String("comprimir_contexto_codigo".into()),
         JsonValue::String("calcular_esfuerzo_pareto_nube".into()),
+        JsonValue::String("verificar_cadena_recibos_y_presupuesto".into()),
     ]);
     JsonValue::Object(vec![
         ("ok".into(), JsonValue::Bool(true)),
@@ -1572,6 +1581,173 @@ fn cmd_calcular_esfuerzo_pareto_nube(payload: &JsonValue, inicio: Instant) -> St
     .to_json_string()
 }
 
+fn cmd_verificar_cadena_recibos_y_presupuesto(payload: &JsonValue, inicio: Instant) -> String {
+    let modo = match payload.get("modo").and_then(JsonValue::as_str) {
+        Some(s) => s.to_string(),
+        None => return respuesta_error("payload.modo requerido ('verificar' o 'sellar')"),
+    };
+    let presupuesto_max_usd = match payload.get("presupuestoMaxUsd") {
+        None | Some(JsonValue::Null) => None,
+        Some(v) => match v.as_f64() {
+            Some(p) => Some(p),
+            None => return respuesta_error("payload.presupuestoMaxUsd debe ser numero finito > 0"),
+        },
+    };
+    let hash_previo_base = match payload.get("hashPrevioBase") {
+        None | Some(JsonValue::Null) => None,
+        Some(v) => match v.as_str() {
+            Some(s) => Some(s.to_string()),
+            None => return respuesta_error("payload.hashPrevioBase debe ser string SHA-256 hex"),
+        },
+    };
+    let recibos_json = match payload.get("recibos").and_then(JsonValue::as_array) {
+        Some(arr) => arr,
+        None => return respuesta_error("payload.recibos requerido (array <= 256)"),
+    };
+    if recibos_json.len() > MAX_RECIBOS_CADENA {
+        return respuesta_error(&format!(
+            "payload.recibos excede el maximo permitido de {MAX_RECIBOS_CADENA}"
+        ));
+    }
+
+    let mut recibos = Vec::with_capacity(recibos_json.len());
+    for item in recibos_json {
+        let id = match item.get("id").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada recibo requiere campo 'id' (string)"),
+        };
+        let tipo = match item.get("tipo").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada recibo requiere campo 'tipo' (string)"),
+        };
+        let resumen = match item.get("resumen").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada recibo requiere campo 'resumen' (string)"),
+        };
+        let costo_usd = match item.get("costoUsd").and_then(JsonValue::as_f64) {
+            Some(v) => v,
+            None => return respuesta_error("cada recibo requiere campo 'costoUsd' (numero >= 0)"),
+        };
+        let tokens = match item.get("tokens").and_then(extraer_entero_exacto_u64) {
+            Some(v) => v,
+            None => return respuesta_error("cada recibo requiere campo 'tokens' (entero >= 0)"),
+        };
+        let en_iso = match item.get("enIso").and_then(JsonValue::as_str) {
+            Some(s) => s.to_string(),
+            None => return respuesta_error("cada recibo requiere campo 'enIso' (string ISO-8601)"),
+        };
+        let entidad_afectada = match item.get("entidadAfectada") {
+            None | Some(JsonValue::Null) => None,
+            Some(v) => match v.as_str() {
+                Some(s) => Some(s.to_string()),
+                None => return respuesta_error("entidadAfectada debe ser string"),
+            },
+        };
+        let hash_previo = match item.get("hashPrevio") {
+            None | Some(JsonValue::Null) => None,
+            Some(v) => match v.as_str() {
+                Some(s) => Some(s.to_string()),
+                None => return respuesta_error("hashPrevio debe ser string"),
+            },
+        };
+        let hash_actual = match item.get("hashActual") {
+            None | Some(JsonValue::Null) => None,
+            Some(v) => match v.as_str() {
+                Some(s) => Some(s.to_string()),
+                None => return respuesta_error("hashActual debe ser string"),
+            },
+        };
+        recibos.push(ReciboCadenaEntrada {
+            id,
+            tipo,
+            resumen,
+            costo_usd,
+            tokens,
+            en_iso,
+            entidad_afectada,
+            hash_previo,
+            hash_actual,
+        });
+    }
+
+    let entrada = EntradaCadenaRecibos {
+        modo,
+        presupuesto_max_usd,
+        hash_previo_base,
+        recibos,
+    };
+    let res = match verificar_cadena_recibos_y_presupuesto(&entrada) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+
+    let recibos_out: Vec<JsonValue> = res
+        .recibos_sellados
+        .into_iter()
+        .map(|r| {
+            let mut campos = vec![
+                ("id".into(), JsonValue::String(r.id)),
+                ("tipo".into(), JsonValue::String(r.tipo.into())),
+                ("resumen".into(), JsonValue::String(r.resumen)),
+                ("costoUsd".into(), JsonValue::Float(r.costo_usd)),
+                ("tokens".into(), JsonValue::Uint(r.tokens)),
+                ("enIso".into(), JsonValue::String(r.en_iso)),
+            ];
+            if let Some(ent) = r.entidad_afectada {
+                campos.push(("entidadAfectada".into(), JsonValue::String(ent)));
+            }
+            campos.push(("hashPrevio".into(), JsonValue::String(r.hash_previo)));
+            campos.push(("hashActual".into(), JsonValue::String(r.hash_actual)));
+            JsonValue::Object(campos)
+        })
+        .collect();
+
+    let dur_us = latencia_us(inicio);
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("motor".into(), JsonValue::String("rust-nativo".into())),
+        ("modo".into(), JsonValue::String(res.modo.into())),
+        ("cadenaIntacta".into(), JsonValue::Bool(res.cadena_intacta)),
+        ("totalRecibos".into(), JsonValue::Uint(res.total_recibos)),
+        (
+            "indiceRotura".into(),
+            res.indice_rotura.map(JsonValue::Uint).unwrap_or(JsonValue::Null),
+        ),
+        (
+            "motivoRotura".into(),
+            res.motivo_rotura.map(JsonValue::String).unwrap_or(JsonValue::Null),
+        ),
+        ("costoTotalUsd".into(), JsonValue::Float(res.costo_total_usd)),
+        ("tokensTotales".into(), JsonValue::Uint(res.tokens_totales)),
+        (
+            "presupuestoMaxUsd".into(),
+            res.presupuesto_max_usd
+                .map(JsonValue::Float)
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "superaPresupuesto".into(),
+            JsonValue::Bool(res.supera_presupuesto),
+        ),
+        ("pausaRequerida".into(), JsonValue::Bool(res.pausa_requerida)),
+        (
+            "margenRestanteUsd".into(),
+            res.margen_restante_usd
+                .map(JsonValue::Float)
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "certificadosDesaprendizaje".into(),
+            JsonValue::Uint(res.certificados_desaprendizaje),
+        ),
+        ("hashRaizCadena".into(), JsonValue::String(res.hash_raiz_cadena)),
+        ("recibosSellados".into(), JsonValue::Array(recibos_out)),
+        ("duracionUs".into(), JsonValue::Uint(dur_us)),
+        ("latenciaUs".into(), JsonValue::Uint(dur_us)),
+    ])
+    .to_json_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1583,12 +1759,12 @@ mod tests {
         let v = json::parse(&resp_ping).expect("ping JSON valido");
         assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
         assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("esme-nucleo-rs"));
-        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.32.0"));
+        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.33.0"));
         assert_eq!(
             v.get("sha256Prueba").and_then(JsonValue::as_str),
             Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
-        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(12));
+        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(13));
         assert!(v.get("latenciaUs").and_then(JsonValue::as_u64).is_some());
 
         let resp_sha = procesar_solicitud_json(r#"{"cmd":"sha256","payload":{"texto":"abc"}}"#);
@@ -2016,6 +2192,46 @@ mod tests {
         let lineas: Vec<&str> = texto.lines().collect();
         assert_eq!(lineas.len(), 3);
         assert_eq!(json::parse(lineas[0]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(json::parse(lineas[1]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
+        assert_eq!(json::parse(lineas[2]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
+    }
+
+    #[test]
+    fn protocolo_r33_verificar_cadena_recibos_y_presupuesto_e2e() {
+        let req_sellar = r#"{"cmd":"verificar_cadena_recibos_y_presupuesto","payload":{"modo":"sellar","presupuestoMaxUsd":0.10,"recibos":[{"id":"rec-1","tipo":"migracion","resumen":"Importacion segura","costoUsd":0.04,"tokens":1200,"enIso":"2026-12-01T19:30:00Z"},{"id":"rec-2","tipo":"desaprendizaje","resumen":"Borrado certificado","costoUsd":0.09,"tokens":300,"enIso":"2026-12-01T19:31:00Z","entidadAfectada":"mem-42"}]}}"#;
+        let vs = json::parse(&procesar_solicitud_json(req_sellar)).expect("sellar JSON valido");
+        assert_eq!(vs.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vs.get("motor").and_then(JsonValue::as_str), Some("rust-nativo"));
+        assert_eq!(vs.get("cadenaIntacta"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vs.get("superaPresupuesto"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vs.get("pausaRequerida"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vs.get("certificadosDesaprendizaje").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(vs.get("hashRaizCadena").and_then(JsonValue::as_str).map(str::len), Some(64));
+
+        // Verificar la cadena sellada en el mismo formato
+        let sellados = vs.get("recibosSellados").unwrap().to_json_string();
+        let req_verif = format!(
+            r#"{{"cmd":"verificar_cadena_recibos_y_presupuesto","payload":{{"modo":"verificar","presupuestoMaxUsd":1.0,"recibos":{sellados}}}}}"#
+        );
+        let vv = json::parse(&procesar_solicitud_json(&req_verif)).unwrap();
+        assert_eq!(vv.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vv.get("cadenaIntacta"), Some(&JsonValue::Bool(true)));
+        assert_eq!(vv.get("pausaRequerida"), Some(&JsonValue::Bool(false)));
+    }
+
+    #[test]
+    fn protocolo_r33_recibos_fail_closed_y_servidor_persistente() {
+        let req_priv = r#"{"cmd":"verificar_cadena_recibos_y_presupuesto","payload":{"modo":"sellar","recibos":[{"id":"rec-1","tipo":"mision","resumen":"Archivo /home/usuario/secreto.txt","costoUsd":0.01,"tokens":10,"enIso":"2026-12-01T19:30:00Z"}]}}"#;
+        let req_neg = r#"{"cmd":"verificar_cadena_recibos_y_presupuesto","payload":{"modo":"sellar","recibos":[{"id":"rec-2","tipo":"mision","resumen":"Negativo","costoUsd":0.01,"tokens":-5,"enIso":"2026-12-01T19:30:00Z"}]}}"#;
+        let req_ok = r#"{"cmd":"verificar_cadena_recibos_y_presupuesto","payload":{"modo":"verificar","recibos":[]}}"#;
+        let ndjson = format!("{req_priv}\n{req_neg}\n{req_ok}\n");
+        let mut cursor = Cursor::new(ndjson.as_bytes());
+        let mut salida = Vec::new();
+        ejecutar_servidor_ndjson(&mut cursor, &mut salida).unwrap();
+        let texto = String::from_utf8(salida).unwrap();
+        let lineas: Vec<&str> = texto.lines().collect();
+        assert_eq!(lineas.len(), 3);
+        assert_eq!(json::parse(lineas[0]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
         assert_eq!(json::parse(lineas[1]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
         assert_eq!(json::parse(lineas[2]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
     }

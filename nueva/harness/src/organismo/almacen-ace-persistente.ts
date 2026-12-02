@@ -150,6 +150,7 @@ export interface AlmacenCognitivoAceV3 {
     readonly incluirInactivos?: boolean;
     readonly limite?: number;
   }) => readonly HechoSemanticoAceV3[];
+  readonly eliminarHechoSemantico?: (id: string) => boolean;
   readonly obtenerResumenCognitivo: () => ResumenCognitivoAceV3;
   readonly exportarSnapshotPortable: () => SnapshotPortableAceV1;
   readonly importarSnapshotPortable: (snapshot: unknown) => ResultadoImportarSnapshotAceV3;
@@ -743,6 +744,30 @@ export function crearAlmacenCognitivoAce(
     return leerTodosHechosInterno(!opts.incluirInactivos).slice(0, lim);
   };
 
+  const eliminarHechoSemantico = (id: string): boolean => {
+    verificarAbierto();
+    if (typeof id !== "string" || !RE_ID_SEGURO_ACE.test(id)) return false;
+    if (db) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("UPDATE hechos_semanticos SET sustituido_por = NULL WHERE sustituido_por = ?").run(id);
+        const res = db.prepare("DELETE FROM hechos_semanticos WHERE id = ?").run(id);
+        db.exec("COMMIT");
+        return Number(res.changes ?? 0) > 0;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    }
+    const antes = estadoJson.hechos.length;
+    estadoJson.hechos = estadoJson.hechos
+      .filter((h) => h.id !== id)
+      .map((h) => (h.sustituidoPor === id ? { ...h, sustituidoPor: null } : h));
+    const eliminado = estadoJson.hechos.length < antes;
+    if (eliminado) persistirJsonSiAplica();
+    return eliminado;
+  };
+
   const obtenerResumenCognitivo = (): ResumenCognitivoAceV3 => {
     verificarAbierto();
     const reglas = cargarReglas();
@@ -960,6 +985,7 @@ export function crearAlmacenCognitivoAce(
     upsertHechoSemantico,
     buscarHechosSemanticos,
     listarHechosSemanticos,
+    eliminarHechoSemantico,
     obtenerResumenCognitivo,
     exportarSnapshotPortable,
     importarSnapshotPortable,
