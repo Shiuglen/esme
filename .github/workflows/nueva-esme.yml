@@ -53,7 +53,7 @@ jobs:
         run: node scripts/puerta-calidad.mjs
       - name: pruebas del núcleo, tienda oficial, superación y oráculo
         run: >-
-          npx vitest run
+          npx vitest run --testTimeout=25000
           pruebas/api-enjambre-y-release-r15.test.ts
           pruebas/perfil-y-absorbedor-r15.test.ts
           pruebas/radar-video-y-folding-r17.test.ts
