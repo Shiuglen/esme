@@ -40,7 +40,7 @@ import {
 import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
 import type React from "react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import {
   establecerAcusticaTactil,
@@ -76,10 +76,12 @@ import {
   type EstadoDispositivosMhsV3,
   type EstadoEquipoV3,
   type EstadoNodosV3,
+  type EstadoSuscripcionCasaV3,
   type EstadoVivoV3,
   type GrafoMenteV3,
   type InvitacionHashV3,
   type MisionEnjambreV3,
+  type ModeloCentroV3,
   type ModoConexionV3,
   type PasoChatV3,
   type RefNavegadorV3,
@@ -87,6 +89,15 @@ import {
   type RutinaVivaV3,
   type SolicitudNecesitaV3,
 } from "./cliente-vivo";
+import {
+  cargarModeloPreferido,
+  guardarModeloPreferido,
+  MODELOS_CENTRO_BASE_R34,
+  resolverEsfuerzoValidoDeModelo,
+  SUSCRIPCIONES_DEMO_R34,
+} from "./catalogo-modelos-ui";
+import { ModalSuscripcionesYModelos } from "./componentes/ModalSuscripcionesYModelos";
+import { WidgetActualizacionBase } from "./componentes/WidgetActualizacionBase";
 import {
   cargarSesionesPersistentes,
   crearOActualizarSesionPersistente,
@@ -187,16 +198,6 @@ export type PanelContextualId =
   | "automatizaciones";
 
 type SesionReciente = SesionPersistenteV3;
-
-const MODELOS_V3: readonly OpcionModeloV3[] = [
-  { id: "auto", casa: "esme", etiqueta: "Auto · Wilson", wilsonPct: 96 },
-  { id: "claude-sonnet-4", casa: "anthropic", etiqueta: "Claude Sonnet", wilsonPct: 95 },
-  { id: "gemini-2.5-pro", casa: "google", etiqueta: "Gemini 2.5 Pro", wilsonPct: 96 },
-  { id: "deepseek-v4.1", casa: "deepseek", etiqueta: "DeepSeek v4.1", wilsonPct: 93 },
-  { id: "gpt-5", casa: "openai", etiqueta: "GPT-5", wilsonPct: 94 },
-  { id: "qwen3-coder", casa: "qwen", etiqueta: "Qwen 3 Coder", wilsonPct: 91 },
-  { id: "grok-4", casa: "xai", etiqueta: "Grok 4", wilsonPct: 90 },
-];
 
 const SESION_DEMO_CONVERSACION: readonly MensajeEstudioV3[] = [
   {
@@ -541,12 +542,20 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const [artefactoActual, setArtefactoActual] = useState<ArtefactoVivoV3>(ARTEFACTO_INICIAL);
 
   const [leyVuelo, setLeyVuelo] = useState<LeyVueloVista>("normal");
-  const [modeloId, setModeloId] = useState<string>("auto");
+  const [modelosCentro, setModelosCentro] = useState<readonly ModeloCentroV3[]>(MODELOS_CENTRO_BASE_R34);
+  const [suscripcionesCentro, setSuscripcionesCentro] = useState<readonly EstadoSuscripcionCasaV3[]>(SUSCRIPCIONES_DEMO_R34);
+  const [modeloId, setModeloId] = useState<string>(() => cargarModeloPreferido()?.modeloId ?? "esme/auto");
+  const [esfuerzoModeloId, setEsfuerzoModeloId] = useState<string>(
+    () => cargarModeloPreferido()?.esfuerzoId ?? "equilibrado",
+  );
+  const [modalSuscripcionesAbierto, setModalSuscripcionesAbierto] = useState(false);
+  const [widgetActAbierto, setWidgetActAbierto] = useState(false);
   const [borrador, setBorrador] = useState("");
   const [vozActiva, setVozActiva] = useState(false);
   const [usarMotorReal, setUsarMotorReal] = useState(false);
   const [pasosStreaming, setPasosStreaming] = useState<readonly PasoChatV3[]>([]);
   const [trabajando, setTrabajando] = useState(false);
+  const [turnoInicioMs, setTurnoInicioMs] = useState<number | null>(null);
 
   // Estado compartido entre las 9 superficies
   const [refsNav, setRefsNav] = useState<readonly RefNavegadorV3[]>(REFS_NAVEGADOR_INICIALES);
@@ -630,7 +639,56 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   };
   const conversacionActiva = mensajes.length > 0;
   const enPortada = superficie === "estudio" && !conversacionActiva && panelDerecho === null;
-  const modeloActual = MODELOS_V3.find((m) => m.id === modeloId) ?? MODELOS_V3[0]!;
+  const modeloCentroActivo = useMemo(
+    () => modelosCentro.find((m) => m.id === modeloId) ?? modelosCentro[0] ?? MODELOS_CENTRO_BASE_R34[0]!,
+    [modelosCentro, modeloId],
+  );
+  const esfuerzoCentroActivo = useMemo(
+    () => resolverEsfuerzoValidoDeModelo(modeloCentroActivo, esfuerzoModeloId),
+    [modeloCentroActivo, esfuerzoModeloId],
+  );
+  const modeloActual: OpcionModeloV3 = useMemo(
+    () => ({ id: modeloCentroActivo.id, casa: modeloCentroActivo.casa, etiqueta: modeloCentroActivo.nombre }),
+    [modeloCentroActivo],
+  );
+  const modelosOpcionesLegacy: readonly OpcionModeloV3[] = useMemo(
+    () => modelosCentro.map((m) => ({ id: m.id, casa: m.casa, etiqueta: m.nombre })),
+    [modelosCentro],
+  );
+
+  const recargarCentroModelos = useCallback(async () => {
+    if (!cliente.obtenerCentroModelos) return;
+    try {
+      const res = await cliente.obtenerCentroModelos();
+      if (res.ok && res.modelos.length > 0) {
+        setModelosCentro(res.modelos);
+        if (res.suscripciones.length > 0) setSuscripcionesCentro(res.suscripciones);
+      }
+    } catch {
+      // Mantiene catálogo base limpio
+    }
+  }, [cliente]);
+
+  const seleccionarModeloYEsfuerzo = useCallback(
+    (nuevoModeloId: string, nuevoEsfuerzoId: string) => {
+      const target = modelosCentro.find((m) => m.id === nuevoModeloId) ?? modeloCentroActivo;
+      const esfValido = resolverEsfuerzoValidoDeModelo(target, nuevoEsfuerzoId);
+      setModeloId(target.id);
+      setEsfuerzoModeloId(esfValido.id);
+      guardarModeloPreferido({ modeloId: target.id, esfuerzoId: esfValido.id });
+      if (cliente.seleccionarModeloYEsfuerzo) {
+        void cliente
+          .seleccionarModeloYEsfuerzo({ modeloId: target.id, esfuerzoId: esfValido.id })
+          .catch(() => undefined);
+      }
+    },
+    [cliente, modelosCentro, modeloCentroActivo],
+  );
+
+  useEffect(() => {
+    void recargarCentroModelos();
+  }, [recargarCentroModelos, hidratacionRev]);
+
   const infoLey = barrasDeLey(leyVuelo);
 
   const estadoOrbe: EstadoOrbe = useMemo(() => {
@@ -1061,7 +1119,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const registrarTurnoProfundoEnSesion = (
     pregunta: string,
     respuestaMarkdown: string,
-    opts?: { readonly reciboSha256?: string; readonly verificadoEnSandbox?: boolean },
+    opts?: { readonly reciboSha256?: string; readonly verificadoEnSandbox?: boolean; readonly duracionMs?: number },
   ) => {
     const modoActual = cliente.obtenerModo();
     const veredicto =
@@ -1076,8 +1134,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       {
         id: `a-prof-${Date.now()}`,
         rol: "asistente",
-        casa: "esme",
-        modelo: "Esme · Razonamiento Profundo",
+        casa: modeloCentroActivo.casa,
+        modelo: modeloCentroActivo.nombre,
+        esfuerzoUsado: esfuerzoCentroActivo.etiqueta,
+        ...(typeof opts?.duracionMs === "number" ? { duracionMs: opts.duracionMs } : {}),
         texto: respuestaMarkdown,
         veredicto,
         ...(opts?.reciboSha256 ? { reciboSha256: opts.reciboSha256 } : {}),
@@ -1269,6 +1329,10 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
     if (limpio.startsWith("/flota")) {
       setPanelDerecho("navegador");
     }
+    const tInicioTurno = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const esfuerzoTurnoEtiqueta = esfuerzoCentroActivo.etiqueta;
+    const modeloTurnoNombre = modeloCentroActivo.nombre;
+    setTurnoInicioMs(tInicioTurno);
     setTrabajando(true);
     void cliente
       .enviarChat({
@@ -1280,6 +1344,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         documentoId: docAdjunto?.id,
       })
       .then((res) => {
+        const tFinTurno = typeof performance !== "undefined" ? performance.now() : Date.now();
+        const duracionRealMs = Math.max(1, Math.round(tFinTurno - tInicioTurno));
         const modoActual = cliente.obtenerModo();
         setModoConexion(modoActual);
         setPasosStreaming([]);
@@ -1311,7 +1377,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           id: res.turnoId,
           rol: "asistente",
           casa: res.casaUsada,
-          modelo: res.modeloEtiqueta ?? modeloActual.etiqueta,
+          modelo: res.modeloEtiqueta ?? modeloTurnoNombre,
+          esfuerzoUsado: esfuerzoTurnoEtiqueta,
+          duracionMs: duracionRealMs,
           texto: res.respuesta,
           veredicto: veredictoHonesto,
           reciboSha256: res.reciboSha256,
@@ -1326,11 +1394,13 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         persistirMensajesEnSesion(conRespuesta, proyectoActivo, iconoInferido);
       })
       .catch(() => {
+        const tFinTurno = typeof performance !== "undefined" ? performance.now() : Date.now();
         const msgError: MensajeEstudioV3 = {
           id: `err-${Date.now()}`,
           rol: "asistente",
           casa: "esme",
           modelo: "Esme",
+          duracionMs: Math.max(1, Math.round(tFinTurno - tInicioTurno)),
           texto: "No se pudo completar el turno por un error de comunicación con el servidor local.",
           veredicto: "Error de conexión",
         };
@@ -1341,6 +1411,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
       })
       .finally(() => {
         setTrabajando(false);
+        setTurnoInicioMs(null);
       });
   };
 
@@ -1981,12 +2052,21 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             >
               {modoConexion === "vivo" ? "Conectado en vivo" : "Modo demostración"}
             </span>
-            <span className="font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
-              Rust · v
-              {estadoOrganismo.version && /^\d+\.\d+/.test(estadoOrganismo.version)
-                ? estadoOrganismo.version.split(".").slice(0, 2).join(".")
-                : "3.33"}
-            </span>
+            <WidgetActualizacionBase
+              cliente={cliente}
+              pal={pal}
+              actualizacion={actualizacion}
+              onActualizarEstado={setActualizacion}
+              leyVuelo={leyVuelo}
+              estopActivo={estadoMhs.estopActivo}
+              versionEtiqueta={
+                estadoOrganismo.version && /^\d+\.\d+/.test(estadoOrganismo.version)
+                  ? estadoOrganismo.version.split(".").slice(0, 2).join(".")
+                  : "3.34"
+              }
+              abiertoExterno={widgetActAbierto}
+              onCambiarAbierto={setWidgetActAbierto}
+            />
           </div>
         </div>
       </div>
@@ -2378,9 +2458,18 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onEnviar={enviarMensaje}
                 onDeshacerUltimoTurno={deshacerUltimoTurno}
                 onRegistrarTurnoProfundo={registrarTurnoProfundoEnSesion}
-                modelos={MODELOS_V3}
+                modelosCentro={modelosCentro}
+                esfuerzoModeloId={esfuerzoCentroActivo.id}
+                onSeleccionarModeloYEsfuerzo={seleccionarModeloYEsfuerzo}
+                onAbrirSuscripciones={() => setModalSuscripcionesAbierto(true)}
+                trabajando={trabajando}
+                turnoInicioMs={turnoInicioMs}
+                modelos={modelosOpcionesLegacy}
                 modeloActual={modeloActual}
-                onSeleccionarModelo={setModeloId}
+                onSeleccionarModelo={(id) => {
+                  const target = modelosCentro.find((m) => m.id === id) ?? modeloCentroActivo;
+                  seleccionarModeloYEsfuerzo(target.id, target.esfuerzoPorDefecto);
+                }}
                 onRotarLey={rotarLeyVuelo}
                 vozActiva={vozActiva}
                 onToggleVoz={() => setVozActiva((v) => !v)}
@@ -2764,6 +2853,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               : undefined
           }
           onEjecutarComandoVivo={({ tipo, argumento }) => {
+            if (tipo === "modelos" || tipo === "suscripciones") {
+              setModalSuscripcionesAbierto(true);
+              return;
+            }
+            if (tipo === "actualizar") {
+              setRailColapsado(false);
+              setWidgetActAbierto(true);
+              return;
+            }
             if (tipo === "dag") {
               irASuperficie("enjambre");
               return;
@@ -2777,7 +2875,6 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               tipo === "bench" ||
               tipo === "apca" ||
               tipo === "esfuerzo" ||
-              tipo === "modelos" ||
               tipo === "a2a" ||
               tipo === "mcp" ||
               tipo === "al-dia" ||
@@ -2796,6 +2893,15 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             }
             textareaRef.current?.focus();
           }}
+        />
+
+        <ModalSuscripcionesYModelos
+          abierto={modalSuscripcionesAbierto}
+          onCerrar={() => setModalSuscripcionesAbierto(false)}
+          cliente={cliente}
+          pal={pal}
+          suscripciones={suscripcionesCentro}
+          onActualizarCentro={recargarCentroModelos}
         />
 
         <EstudioAdnModal

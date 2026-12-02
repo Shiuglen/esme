@@ -85,7 +85,9 @@ import {
   calcularEsfuerzoParetoNubeRust,
   cerrarDaemonNucleoRust,
 } from "../organismo/puente-nucleo-rust.js";
+import { crearEstadoCentroModelosR34 } from "../organismo/perfiles-modelos-y-suscripciones.js";
 import { crearGestorTiendaVivaEmpresa } from "../tienda/catalogo-vivo-empresa.js";
+import { manejarRutasModelosCentroR34 } from "./rutas-modelos-centro-r34.js";
 import { manejarRutasOraculoYFrontera } from "./rutas-oraculo-y-frontera.js";
 import {
   crearEstadoSoberaniaR33,
@@ -99,7 +101,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.33.0";
+export const VERSION_API_ESTUDIO_V3 = "3.34.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -1664,6 +1666,12 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     calcularEsfuerzoPareto: calcularEsfuerzoParetoNubeRust,
   });
   const estadoSoberaniaR33 = crearEstadoSoberaniaR33();
+  const estadoCentroModelosR34 = crearEstadoCentroModelosR34({
+    version: VERSION_API_ESTUDIO_V3,
+    gestorEsfuerzo,
+    ahora,
+    tokensOcultos: tokenBearer ? [tokenBearer] : undefined,
+  });
   const gestorNavegador = new GestorMotoresYPestanas({
     motorCapacidades: organismo.capacidades,
     bandeja: organismo.bandeja,
@@ -2376,6 +2384,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/inteligencia/modelos-catalogo",
         "/api/v3/ecosistema/agent-card",
         "/api/v3/soberania/al-dia",
+        "/api/v3/modelos/centro",
         "/api/v3/rutinas",
         "/api/v3/necesita",
         "/api/v3/avionica",
@@ -2432,6 +2441,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/soberania/desaprender",
         "/api/v3/soberania/centinela/evaluar",
         "/api/v3/soberania/verificar-cadena",
+        "/api/v3/modelos/seleccionar",
         "/api/v3/tienda/publicar",
         "/api/v3/tienda/sincronizar",
       ]);
@@ -2774,6 +2784,22 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         estadoSoberania: estadoSoberaniaR33,
         listarPendientesBandeja: () => organismo.bandeja.listarTarjetas(),
         ahora,
+      })
+    ) {
+      return true;
+    }
+
+    if (
+      await manejarRutasModelosCentroR34(pathname, res, {
+        req,
+        versionApi: VERSION_API_ESTUDIO_V3,
+        tokenBearer,
+        estaDirectLawActiva: () => organismo.leyesVuelo.leyActiva() === "direct-law",
+        exigirGet,
+        exigirPostJson,
+        responderApiJson,
+        registrarFdrSilencioso,
+        estadoCentroModelos: estadoCentroModelosR34,
       })
     ) {
       return true;

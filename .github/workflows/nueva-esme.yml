@@ -88,6 +88,7 @@ jobs:
           pruebas/integracion-esfuerzo-a2a-mcp-r32.test.ts
           pruebas/soberania-recibos-migracion-r33.test.ts
           pruebas/integracion-soberania-r33.test.ts
+          pruebas/modelos-suscripciones-y-base-r34.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

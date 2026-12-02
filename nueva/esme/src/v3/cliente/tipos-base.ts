@@ -513,6 +513,8 @@ export interface EstadoActualizacionV3 {
   readonly error?: string;
   readonly versionActual: string;
   readonly canal: "empresa-estable" | "frontera";
+  readonly canalConfigurado?: boolean;
+  readonly motivoEstado?: string;
   readonly ultimaComprobacion: string;
   readonly disponible?: {
     readonly version: string;
@@ -522,6 +524,7 @@ export interface EstadoActualizacionV3 {
   };
   readonly puedeRollback: boolean;
   readonly versionAnterior?: string;
+  readonly totalRespaldos?: number;
 }
 
 export interface RespuestaAplicarActualizacionV3 {

@@ -12,6 +12,12 @@ import type {
   SolicitudDesaprenderRecuerdoV3,
   SolicitudMigrarMemoriaExternaV3,
 } from "./tipos-soberania-r33";
+import type {
+  RespuestaCentroModelosV3,
+  RespuestaSeleccionarModeloV3,
+  SolicitudSeleccionarModeloV3,
+} from "./tipos-modelos-r34";
+export type * from "./tipos-modelos-r34";
 export type * from "./tipos-soberania-r33";
 import type {
   ModoConexionV3,
@@ -480,6 +486,11 @@ export interface ClienteVivoV3 {
   readonly verificarCadenaRecibos?: (
     req?: EntradaCadenaRecibosClienteV3,
   ) => Promise<ResultadoCadenaRecibosClienteV3>;
+  // Ronda 34 — Centro de Modelos, Esfuerzo por Modelo y Suscripciones
+  readonly obtenerCentroModelos?: () => Promise<RespuestaCentroModelosV3>;
+  readonly seleccionarModeloYEsfuerzo?: (
+    req: SolicitudSeleccionarModeloV3,
+  ) => Promise<RespuestaSeleccionarModeloV3>;
 }
 
 export interface ResultadoEjecucionDagClienteV3 {

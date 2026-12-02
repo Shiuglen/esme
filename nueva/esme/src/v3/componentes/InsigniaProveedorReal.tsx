@@ -20,6 +20,9 @@ export const NOMBRE_CORTO_PROVEEDOR: Readonly<Record<CasaIA, string>> = Object.f
   deepseek: "DeepSeek",
   qwen: "Qwen",
   xai: "Grok",
+  mistral: "Mistral",
+  groq: "Groq",
+  openrouter: "OpenRouter",
   esme: "Esme",
 });
 
@@ -30,6 +33,9 @@ const COLOR_CASA_OSCURO: Readonly<Record<CasaIA, string>> = Object.freeze({
   deepseek: "#818CF8",
   qwen: "#A78BFA",
   xai: "#E2E8F0",
+  mistral: "#F97316",
+  groq: "#FB7185",
+  openrouter: "#38BDF8",
   esme: "#5B8CFF",
 });
 
@@ -40,6 +46,9 @@ const COLOR_CASA_CLARO: Readonly<Record<CasaIA, string>> = Object.freeze({
   deepseek: "#4338CA",
   qwen: "#6D28D9",
   xai: "#1F2937",
+  mistral: "#C2410C",
+  groq: "#BE123C",
+  openrouter: "#0369A1",
   esme: "#2553E8",
 });
 

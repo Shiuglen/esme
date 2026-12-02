@@ -353,7 +353,7 @@ describe("Ronda 32 (v3.32.0) — Dial Esfuerzo Total, BYOK Nube, A2A v1.0 / MCP 
       />,
     );
     fireEvent.click(screen.getByTestId("isla-dinamica-esme").querySelector("button")!);
-    expect(screen.getByTestId("isla-accion-mesa").textContent).toContain("Bench 20/20");
+    expect(screen.getByTestId("isla-accion-mesa").textContent).toContain("Bench 22/22");
 
     render(
       <PaletaComandosViva

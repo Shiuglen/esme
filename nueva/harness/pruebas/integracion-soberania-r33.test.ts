@@ -92,21 +92,21 @@ describe("Ronda 33 (v3.33.0) — Integración HTTP E2E Soberanía, Wire Contract
   });
 
   it("flujo E2E completo de las 5 rutas /api/v3/soberania/*, contrato Wire Web↔Harness, MCP 9 tools y búsqueda ⌘K", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.33.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.34.0");
 
     const rEst = await llamarJson(puerto, "GET", "/api/v3/estado", { ficha: FICHA_ADMIN_R33 });
     expect(rEst.status).toBe(200);
-    expect(rEst.json.version).toBe("3.33.0");
+    expect(rEst.json.version).toBe("3.34.0");
 
     const rCard = await llamarJson(puerto, "GET", "/.well-known/agent-card.json");
     expect(rCard.status).toBe(200);
-    expect(rCard.json.version).toBe("3.33.0");
+    expect(rCard.json.version).toBe("3.34.0");
     expect((rCard.json.capacidadesRust as string[]).length).toBe(13);
 
     // 1. Briefing Al Día inicial: 0 tokens IA + silencioRecomendado: true
     const rAlDia0 = await llamarJson(puerto, "GET", "/api/v3/soberania/al-dia", { ficha: FICHA_ADMIN_R33 });
     expect(rAlDia0.status).toBe(200);
-    expect(rAlDia0.json.version).toBe("3.33.0");
+    expect(rAlDia0.json.version).toBe("3.34.0");
     expect(rAlDia0.json.tokensIaConsumidos).toBe(0);
     expect(rAlDia0.json.silencioRecomendado).toBe(true);
     expect(rAlDia0.json.cadenaIntacta).toBe(true);
@@ -398,9 +398,9 @@ describe("Ronda 33 (v3.33.0) — Integración HTTP E2E Soberanía, Wire Contract
       cuerpo: {},
     });
     expect(rBench.status).toBe(200);
-    expect(rBench.json.version).toBe("3.33.0");
-    expect(rBench.json.tareasTotales).toBe(20);
-    expect(rBench.json.tareasAprobadas).toBe(20);
+    expect(rBench.json.version).toBe("3.34.0");
+    expect(rBench.json.tareasTotales).toBe(22);
+    expect(rBench.json.tareasAprobadas).toBe(22);
     expect(rBench.json.tasaExitoPct).toBe(100);
     const ids = (rBench.json.tareas as Record<string, unknown>[]).map((t) => String(t.id));
     expect(ids).toContain("cadena-recibos-rust13-y-migracion-dia1");

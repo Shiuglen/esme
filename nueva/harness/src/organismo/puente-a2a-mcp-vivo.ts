@@ -45,7 +45,7 @@ import {
   type SolicitudPlanificarDagRustV3,
 } from "./puente-nucleo-rust.js";
 
-export const VERSION_PUENTE_A2A_MCP_V3 = "3.33.0" as const;
+export const VERSION_PUENTE_A2A_MCP_V3 = "3.34.0" as const;
 export const VERSION_PROTOCOLO_MCP_VIVO = "2025-06-18" as const;
 export const VERSION_PROTOCOLO_A2A_VIVO = "1.0" as const;
 export const RUTA_AGENT_CARD_WELL_KNOWN_V1 = "/.well-known/agent-card.json" as const;
@@ -422,7 +422,7 @@ export function generarAgentCardA2aVivo(
     protocolVersion: VERSION_PROTOCOLO_A2A_VIVO,
     name: baseValidada.name,
     description:
-      "Organismo verificable de ingeniería multi-IA (v3.33.0): núcleo nativo Rust de 13 capacidades sin GPU local, " +
+      "Organismo verificable de ingeniería multi-IA (v3.34.0): núcleo nativo Rust de 13 capacidades sin GPU local, " +
       "memoria cognitiva ACE en SQLite WAL con migración Día-1 y desaprendizaje SHA-256, búsqueda federada BM25F+RRF, " +
       "orquestador DAG paralelo, Dial de Esfuerzo Total Pareto (models.dev/BYOK), briefing Al Día 0 tokens y centinela nube.",
     version: VERSION_PUENTE_A2A_MCP_V3,
@@ -491,7 +491,7 @@ export const HERRAMIENTAS_MCP_VIVO_ESME: readonly HerramientaMcpVivoDefinicionV3
   {
     name: "esme_estado_organismo",
     description:
-      "Devuelve el estado vivo del organismo Esme v3.33.0: disponibilidad y 13 capacidades del núcleo Rust, " +
+      "Devuelve el estado vivo del organismo Esme v3.34.0: disponibilidad y 13 capacidades del núcleo Rust, " +
       "política cero GPU local, resumen de memoria cognitiva ACE y conteo de modelos nube disponibles.",
     inputSchema: {
       type: "object",

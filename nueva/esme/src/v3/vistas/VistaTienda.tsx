@@ -312,6 +312,9 @@ const NOMBRE_PROVEEDOR: Readonly<Record<CasaIA, string>> = Object.freeze({
   deepseek: "DeepSeek",
   qwen: "Qwen",
   xai: "Grok",
+  mistral: "Mistral",
+  groq: "Groq",
+  openrouter: "OpenRouter",
   esme: "Esme",
 });
 
@@ -1097,7 +1100,7 @@ export function VistaTienda({
     "@estudio-kuro": true,
   });
   const [matrizIasApps, setMatrizIasApps] = useState<
-    Readonly<Record<string, Readonly<Record<CasaIA, boolean>>>>
+    Readonly<Record<string, Readonly<Partial<Record<CasaIA, boolean>>>>>
   >({
     "esme.nucleo.troceo-pro": { anthropic: true, google: true, openai: false, deepseek: true, qwen: false, xai: false, esme: true },
     "esme.nucleo.puerta": { anthropic: true, google: true, openai: false, deepseek: false, qwen: false, xai: false, esme: true },

@@ -61,6 +61,7 @@ import {
   type DocumentoAnalizadoV3,
   type EventoStreamInteligenciaClienteV3,
   type MisionEnjambreV3,
+  type ModeloCentroV3,
   type NivelEsfuerzoTotalV3,
   type PasoChatV3,
   type PlanEsfuerzoParetoClienteV3,
@@ -76,6 +77,7 @@ import {
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import type { EstadoOrbe } from "../OrbePresencia";
+import { CronoTurnoVivo, formatearDuracionTurno } from "../componentes/CronoTurnoVivo";
 import { InsigniaProveedorReal } from "../componentes/InsigniaProveedorReal";
 import {
   PortadaVivaChat,
@@ -108,6 +110,8 @@ export interface MensajeEstudioV3 {
   readonly texto: string;
   readonly casa?: CasaIA;
   readonly modelo?: string;
+  readonly esfuerzoUsado?: string;
+  readonly duracionMs?: number;
   readonly veredicto?: string;
   readonly reciboSha256?: string;
   readonly modoEjecucion?: "real" | "local";
@@ -165,8 +169,14 @@ export interface PropsVistaEstudioChat {
   readonly onRegistrarTurnoProfundo?: (
     pregunta: string,
     respuestaMarkdown: string,
-    opts?: { readonly reciboSha256?: string; readonly verificadoEnSandbox?: boolean },
+    opts?: { readonly reciboSha256?: string; readonly verificadoEnSandbox?: boolean; readonly duracionMs?: number },
   ) => void;
+  readonly modelosCentro?: readonly ModeloCentroV3[];
+  readonly esfuerzoModeloId?: string;
+  readonly onSeleccionarModeloYEsfuerzo?: (modeloId: string, esfuerzoId: string) => void;
+  readonly onAbrirSuscripciones?: () => void;
+  readonly trabajando?: boolean;
+  readonly turnoInicioMs?: number | null;
   readonly modelos: readonly OpcionModeloV3[];
   readonly modeloActual: OpcionModeloV3;
   readonly onSeleccionarModelo: (id: string) => void;
@@ -265,6 +275,12 @@ export function VistaEstudioChat({
   onEnviar,
   onDeshacerUltimoTurno,
   onRegistrarTurnoProfundo,
+  modelosCentro,
+  esfuerzoModeloId,
+  onSeleccionarModeloYEsfuerzo,
+  onAbrirSuscripciones,
+  trabajando = false,
+  turnoInicioMs = null,
   modelos,
   modeloActual,
   onSeleccionarModelo,
@@ -391,6 +407,21 @@ export function VistaEstudioChat({
   const [ejecutandoSwe, setEjecutandoSwe] = useState(false);
   const [investigandoStorm, setInvestigandoStorm] = useState(false);
   const [ejecutandoEscalera, setEjecutandoEscalera] = useState(false);
+  const [inicioTrabajoLocalMs, setInicioTrabajoLocalMs] = useState<number | null>(null);
+  const trabajandoLocal =
+    razonandoProfundo ||
+    investigandoStorm ||
+    ejecutandoEscalera ||
+    ejecutandoEvolucion ||
+    ejecutandoSwe ||
+    superando;
+  useEffect(() => {
+    if (trabajandoLocal) {
+      setInicioTrabajoLocalMs((prev) => prev ?? (typeof performance !== "undefined" ? performance.now() : Date.now()));
+    } else {
+      setInicioTrabajoLocalMs(null);
+    }
+  }, [trabajandoLocal]);
   const [eventosStreamProfundo, setEventosStreamProfundo] = useState<
     readonly EventoStreamInteligenciaClienteV3[]
   >([]);
@@ -728,6 +759,7 @@ export function VistaEstudioChat({
     if (!cliente.razonarProfundo && !cliente.razonarProfundoStream) return;
     const pregunta = textoOpcional?.trim() || borrador.trim();
     if (!pregunta) return;
+    const t0Prof = typeof performance !== "undefined" ? performance.now() : Date.now();
     setRazonandoProfundo(true);
     setEventosStreamProfundo([]);
     setErrorSuperacion(null);
@@ -749,9 +781,11 @@ export function VistaEstudioChat({
         return;
       }
       setResultadoRazonamiento(res);
+      const tFinProf = typeof performance !== "undefined" ? performance.now() : Date.now();
       onRegistrarTurnoProfundo?.(pregunta, res.respuestaMarkdown, {
         reciboSha256: res.reciboSha256,
         verificadoEnSandbox: Boolean(res.evidenciaEjecutable?.ejecutado && res.evidenciaEjecutable?.ok),
+        duracionMs: Math.max(1, Math.round(tFinProf - t0Prof)),
       });
       if (borrador.trim()) onBorradorChange("");
       setDocAdjuntoLocal(null);
@@ -1490,7 +1524,7 @@ export function VistaEstudioChat({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 pt-1 pb-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid="chat-adjuntar-boton"
@@ -1503,207 +1537,319 @@ export function VistaEstudioChat({
             <Plus className="size-4" strokeWidth={1.75} />
           </button>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={modoProfundo}
-            data-testid="toggle-razonamiento-profundo"
-            onClick={() => {
-              sonarDetent();
-              setModoProfundo((v) => {
-                const next = !v;
-                if (next) {
-                  setModoEvolucionar(false);
-                  setModoSwe(false);
-                  setModoSuperacion(false);
-                  setModoInvestigar(false);
-                  setModoEscalera(false);
+          {/* Ronda 34: Selector de Modelo protagonista visible directamente en la barra del compositor */}
+          <SelectorModeloNyx
+            modelosCentro={modelosCentro}
+            modelos={modelos}
+            modeloId={modeloActual.id}
+            esfuerzoModeloId={esfuerzoModeloId}
+            esfuerzo={esfuerzoNyx}
+            velocidad={velocidadNyx}
+            paleta={pal}
+            abrirHaciaAbajo={!mostrarSplit}
+            onSeleccionarModeloYEsfuerzo={onSeleccionarModeloYEsfuerzo}
+            onCambiarModelo={onSeleccionarModelo}
+            onCambiarEsfuerzo={actualizarEsfuerzoConPareto}
+            onCambiarVelocidad={setVelocidadNyx}
+            onAbrirSuscripciones={onAbrirSuscripciones}
+          />
+
+          {/* Ronda 34: Modos especializados agrupados en popover limpio (siempre en DOM para 0 regresiones) */}
+          <details data-testid="selector-modo-trabajo" className="relative">
+            <summary
+              className="esme-control-tactil inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-xl border px-2.5 text-[12px] font-medium transition-colors [&::-webkit-details-marker]:hidden"
+              style={{
+                borderColor: pal.linea,
+                backgroundColor:
+                  modoProfundo || modoEvolucionar || modoSwe || modoInvestigar || modoEscalera || modoSuperacion
+                    ? pal.fondoHover
+                    : "transparent",
+                color: pal.tintaSecundaria,
+              }}
+            >
+              <Brain className="size-3.5" strokeWidth={1.75} style={{ color: pal.acentoTexto }} />
+              <span>
+                {razonandoProfundo
+                  ? "Razonando..."
+                  : ejecutandoEvolucion
+                    ? "MCTS..."
+                    : ejecutandoSwe
+                      ? "SWE..."
+                      : investigandoStorm
+                        ? "Storm..."
+                        : ejecutandoEscalera
+                          ? "Escala..."
+                          : modoSwe
+                            ? "SWE"
+                            : modoEvolucionar
+                              ? "MCTS"
+                              : modoInvestigar
+                                ? "Storm"
+                                : modoEscalera
+                                  ? "Escala"
+                                  : modoSuperacion
+                                    ? "Multi-IA"
+                                    : modoProfundo
+                                      ? "Profundo"
+                                      : "Chat"}
+              </span>
+              <ChevronDown className="size-3 opacity-70" />
+            </summary>
+
+            <div
+              data-testid="selector-modo-trabajo-popover"
+              className={`esme-hoja-editorial absolute left-0 z-30 w-[264px] space-y-1 rounded-2xl border p-2 text-left ${
+                mostrarSplit ? "bottom-full mb-2" : "top-full mt-2"
+              }`}
+              style={{
+                position: "absolute",
+                backgroundColor: pal.fondoMenu,
+                borderColor: pal.lineaFuerte,
+                boxShadow: pal.sombraComposer,
+              }}
+            >
+              <p className="px-2 py-1 text-[11px] font-medium" style={{ color: pal.tintaSuave }}>
+                Modo de trabajo
+              </p>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modoProfundo}
+                data-testid="toggle-razonamiento-profundo"
+                onClick={() => {
+                  sonarDetent();
+                  setModoProfundo((v) => {
+                    const next = !v;
+                    if (next) {
+                      setModoEvolucionar(false);
+                      setModoSwe(false);
+                      setModoSuperacion(false);
+                      setModoInvestigar(false);
+                      setModoEscalera(false);
+                    }
+                    return next;
+                  });
+                }}
+                title="Razonamiento profundo verificable: ejecuta código Python/JS/SQL real y consulta fuentes citables"
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+                style={{
+                  backgroundColor: modoProfundo ? pal.fondoActivo : "transparent",
+                  color: modoProfundo ? pal.tinta : pal.tintaSecundaria,
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Brain className="size-3.5" strokeWidth={1.75} />
+                  <span>{razonandoProfundo ? "Razonando..." : "Profundo"}</span>
+                </span>
+                <span className="text-[10.5px]" style={{ color: modoProfundo ? pal.exito : pal.tintaSuave }}>
+                  {modoProfundo ? "Activo" : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modoEvolucionar}
+                data-testid="toggle-evolucion-mcts"
+                onClick={() => {
+                  sonarDetent();
+                  setModoEvolucionar((v) => {
+                    const next = !v;
+                    if (next) {
+                      setModoProfundo(false);
+                      setModoSwe(false);
+                      setModoSuperacion(false);
+                      setModoInvestigar(false);
+                      setModoEscalera(false);
+                    }
+                    return next;
+                  });
+                }}
+                title="AlphaEvolve MCTS sobre Núcleo Nativo Rust: evoluciona soluciones Gen 0 -> Gen 2 en sandbox real y sella frontera Pareto"
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+                style={{
+                  backgroundColor: modoEvolucionar ? pal.acentoSuave : "transparent",
+                  color: modoEvolucionar ? pal.acentoTexto : pal.tintaSecundaria,
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <GitBranch className="size-3.5" strokeWidth={1.75} />
+                  <span>{ejecutandoEvolucion ? "MCTS..." : "MCTS"}</span>
+                </span>
+                <span className="text-[10.5px]" style={{ color: modoEvolucionar ? pal.exito : pal.tintaSuave }}>
+                  {modoEvolucionar ? "Activo" : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modoSwe}
+                data-testid="toggle-swe-autonomo"
+                onClick={() => {
+                  sonarDetent();
+                  setModoSwe((v) => {
+                    const next = !v;
+                    if (next) {
+                      setModoProfundo(false);
+                      setModoEvolucionar(false);
+                      setModoSuperacion(false);
+                      setModoInvestigar(false);
+                      setModoEscalera(false);
+                    }
+                    return next;
+                  });
+                }}
+                title="Agente SWE Multiarchivo autónomo en copia efímera con cartografía AST Rust y diff verificado ANTES -> DESPUÉS (0 GPU local)"
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+                style={{
+                  backgroundColor: modoSwe ? pal.acentoSuave : "transparent",
+                  color: modoSwe ? pal.acentoTexto : pal.tintaSecundaria,
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <GitCompare className="size-3.5" strokeWidth={1.75} />
+                  <span>{ejecutandoSwe ? "SWE..." : "SWE"}</span>
+                </span>
+                <span className="text-[10.5px]" style={{ color: modoSwe ? pal.exito : pal.tintaSuave }}>
+                  {modoSwe ? "Activo" : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modoInvestigar}
+                data-testid="toggle-investigar-storm"
+                onClick={() => {
+                  sonarDetent();
+                  setModoInvestigar((v) => {
+                    const next = !v;
+                    if (next) {
+                      setModoProfundo(false);
+                      setModoEvolucionar(false);
+                      setModoSwe(false);
+                      setModoSuperacion(false);
+                      setModoEscalera(false);
+                    }
+                    return next;
+                  });
+                }}
+                title="Investigación Profunda Co-STORM: 4 perspectivas ortogonales + detector de contradicciones + app interactiva"
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+                style={{
+                  backgroundColor: modoInvestigar ? pal.fondoActivo : "transparent",
+                  color: modoInvestigar ? pal.tinta : pal.tintaSecundaria,
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Compass className="size-3.5" strokeWidth={1.75} />
+                  <span>{investigandoStorm ? "Storm..." : "Storm"}</span>
+                </span>
+                <span className="text-[10.5px]" style={{ color: modoInvestigar ? pal.exito : pal.tintaSuave }}>
+                  {modoInvestigar ? "Activo" : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modoEscalera}
+                data-testid="toggle-escalera-best-of-n"
+                onClick={() => {
+                  sonarDetent();
+                  setModoEscalera((v) => {
+                    const next = !v;
+                    if (next) {
+                      setModoProfundo(false);
+                      setModoEvolucionar(false);
+                      setModoSwe(false);
+                      setModoSuperacion(false);
+                      setModoInvestigar(false);
+                    }
+                    return next;
+                  });
+                }}
+                title="Escalera Verificada (FrugalGPT) + Arena Best-of-N ejecutable"
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+                style={{
+                  backgroundColor: modoEscalera ? pal.fondoActivo : "transparent",
+                  color: modoEscalera ? pal.tinta : pal.tintaSecundaria,
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Swords className="size-3.5" strokeWidth={1.75} />
+                  <span>{ejecutandoEscalera ? "Escala..." : "Escala"}</span>
+                </span>
+                <span className="text-[10.5px]" style={{ color: modoEscalera ? pal.exito : pal.tintaSuave }}>
+                  {modoEscalera ? "Activo" : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={modoSuperacion}
+                data-testid="toggle-superacion-viva"
+                onClick={() => {
+                  sonarDetent();
+                  setModoSuperacion((v) => {
+                    const next = !v;
+                    if (next) {
+                      setModoProfundo(false);
+                      setModoEvolucionar(false);
+                      setModoSwe(false);
+                      setModoInvestigar(false);
+                      setModoEscalera(false);
+                    }
+                    return next;
+                  });
+                }}
+                title="Superación · A varias IAs: ciclo de 4 fases con memoria, varias IAs en paralelo y juez ajeno"
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+                style={{
+                  backgroundColor: modoSuperacion ? pal.acentoSuave : "transparent",
+                  color: modoSuperacion ? pal.acentoTexto : pal.tintaSecundaria,
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Layers className="size-3.5" strokeWidth={1.75} />
+                  <span>Multi-IA</span>
+                </span>
+                <span className="text-[10.5px]" style={{ color: modoSuperacion ? pal.exito : pal.tintaSuave }}>
+                  {modoSuperacion ? "Activo" : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-abrir-laboratorio-composer"
+                onClick={() =>
+                  panelDerecho === "laboratorio" ? onCambiarPanelDerecho(null) : abrirLaboratorioEnSplit("python")
                 }
-                return next;
-              });
-            }}
-            title="Razonamiento profundo verificable: ejecuta código Python/JS/SQL real y consulta fuentes citables"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: modoProfundo ? pal.fondoActivo : "transparent",
-              color: modoProfundo ? pal.tinta : pal.tintaSecundaria,
-            }}
-          >
-            <Brain className="size-3.5" strokeWidth={1.75} />
-            <span>{razonandoProfundo ? "Razonando..." : "Profundo"}</span>
-          </button>
+                title="Abrir Laboratorio Políglota en vivo (Python 3 · JS WASM · SQL)"
+                className="flex w-full items-center justify-between gap-2 border-t px-2.5 pt-2 pb-1.5 text-[12px] font-medium transition-colors"
+                style={{
+                  borderColor: pal.linea,
+                  backgroundColor: panelDerecho === "laboratorio" ? pal.fondoHover : "transparent",
+                  color: panelDerecho === "laboratorio" ? pal.tinta : pal.tintaSecundaria,
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Terminal className="size-3.5" strokeWidth={1.75} />
+                  <span>Laboratorio Políglota</span>
+                </span>
+                <span className="font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
+                  Lab
+                </span>
+              </button>
+            </div>
+          </details>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={modoEvolucionar}
-            data-testid="toggle-evolucion-mcts"
-            onClick={() => {
-              sonarDetent();
-              setModoEvolucionar((v) => {
-                const next = !v;
-                if (next) {
-                  setModoProfundo(false);
-                  setModoSwe(false);
-                  setModoSuperacion(false);
-                  setModoInvestigar(false);
-                  setModoEscalera(false);
-                }
-                return next;
-              });
-            }}
-            title="AlphaEvolve MCTS sobre Núcleo Nativo Rust: evoluciona soluciones Gen 0 -> Gen 2 en sandbox real y sella frontera Pareto"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: modoEvolucionar ? pal.acentoSuave : "transparent",
-              color: modoEvolucionar ? pal.acentoTexto : pal.tintaSecundaria,
-            }}
-          >
-            <GitBranch className="size-3.5" strokeWidth={1.75} />
-            <span>{ejecutandoEvolucion ? "MCTS..." : "MCTS"}</span>
-          </button>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={modoSwe}
-            data-testid="toggle-swe-autonomo"
-            onClick={() => {
-              sonarDetent();
-              setModoSwe((v) => {
-                const next = !v;
-                if (next) {
-                  setModoProfundo(false);
-                  setModoEvolucionar(false);
-                  setModoSuperacion(false);
-                  setModoInvestigar(false);
-                  setModoEscalera(false);
-                }
-                return next;
-              });
-            }}
-            title="Agente SWE Multiarchivo autónomo en copia efímera con cartografía AST Rust y diff verificado ANTES -> DESPUÉS (0 GPU local)"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: modoSwe ? pal.acentoSuave : "transparent",
-              color: modoSwe ? pal.acentoTexto : pal.tintaSecundaria,
-            }}
-          >
-            <GitCompare className="size-3.5" strokeWidth={1.75} />
-            <span>{ejecutandoSwe ? "SWE..." : "SWE"}</span>
-          </button>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={modoInvestigar}
-            data-testid="toggle-investigar-storm"
-            onClick={() => {
-              sonarDetent();
-              setModoInvestigar((v) => {
-                const next = !v;
-                if (next) {
-                  setModoProfundo(false);
-                  setModoEvolucionar(false);
-                  setModoSwe(false);
-                  setModoSuperacion(false);
-                  setModoEscalera(false);
-                }
-                return next;
-              });
-            }}
-            title="Investigación Profunda Co-STORM: 4 perspectivas ortogonales + detector de contradicciones + app interactiva"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: modoInvestigar ? pal.fondoActivo : "transparent",
-              color: modoInvestigar ? pal.tinta : pal.tintaSecundaria,
-            }}
-          >
-            <Compass className="size-3.5" strokeWidth={1.75} />
-            <span>{investigandoStorm ? "Storm..." : "Storm"}</span>
-          </button>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={modoEscalera}
-            data-testid="toggle-escalera-best-of-n"
-            onClick={() => {
-              sonarDetent();
-              setModoEscalera((v) => {
-                const next = !v;
-                if (next) {
-                  setModoProfundo(false);
-                  setModoEvolucionar(false);
-                  setModoSwe(false);
-                  setModoSuperacion(false);
-                  setModoInvestigar(false);
-                }
-                return next;
-              });
-            }}
-            title="Escalera Verificada (FrugalGPT) + Arena Best-of-N ejecutable"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: modoEscalera ? pal.fondoActivo : "transparent",
-              color: modoEscalera ? pal.tinta : pal.tintaSecundaria,
-            }}
-          >
-            <Swords className="size-3.5" strokeWidth={1.75} />
-            <span>{ejecutandoEscalera ? "Escala..." : "Escala"}</span>
-          </button>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={modoSuperacion}
-            data-testid="toggle-superacion-viva"
-            onClick={() => {
-              sonarDetent();
-              setModoSuperacion((v) => {
-                const next = !v;
-                if (next) {
-                  setModoProfundo(false);
-                  setModoEvolucionar(false);
-                  setModoSwe(false);
-                  setModoInvestigar(false);
-                  setModoEscalera(false);
-                }
-                return next;
-              });
-            }}
-            title="Superación · A varias IAs: ciclo de 4 fases con memoria, varias IAs en paralelo y juez ajeno"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: modoSuperacion ? pal.acentoSuave : "transparent",
-              color: modoSuperacion ? pal.acentoTexto : pal.tintaSecundaria,
-            }}
-          >
-            <Layers className="size-3.5" strokeWidth={1.75} />
-            <span>Multi-IA</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-abrir-laboratorio-composer"
-            onClick={() =>
-              panelDerecho === "laboratorio" ? onCambiarPanelDerecho(null) : abrirLaboratorioEnSplit("python")
-            }
-            title="Abrir Laboratorio Políglota en vivo (Python 3 · JS WASM · SQL)"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors"
-            style={{
-              backgroundColor: panelDerecho === "laboratorio" ? pal.fondoHover : "transparent",
-              color: panelDerecho === "laboratorio" ? pal.tinta : pal.tintaSecundaria,
-            }}
-          >
-            <Terminal className="size-3.5" strokeWidth={1.75} />
-            <span>Lab</span>
-          </button>
-
-          {/* Selector silencioso de Orquesta Multi-IA (despliega los 6 proveedores reales sin ensuciar la portada) */}
+          {/* Selector silencioso de Orquesta Multi-IA (abre hacia abajo en portada para 0 solape con h1) */}
           <details data-testid="composer-orquesta" className="relative">
             <summary
-              className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium transition-colors [&::-webkit-details-marker]:hidden"
+              className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-xl px-2 text-[12px] font-medium transition-colors [&::-webkit-details-marker]:hidden"
               style={{ color: pal.tintaSecundaria }}
             >
               <Cpu className="size-3.5" strokeWidth={1.75} />
@@ -1714,7 +1860,9 @@ export function VistaEstudioChat({
               data-testid="portada-franja-proveedores"
               role="group"
               aria-label="Orquesta de proveedores de IA"
-              className="absolute bottom-full left-0 z-30 mb-2 w-[264px] space-y-1 rounded-2xl border p-2 shadow-2xl"
+              className={`absolute left-0 z-30 w-[264px] space-y-1 rounded-2xl border p-2 shadow-2xl ${
+                mostrarSplit ? "bottom-full mb-2" : "top-full mt-2"
+              }`}
               style={{
                 backgroundColor: pal.fondoMenu,
                 borderColor: pal.lineaFuerte,
@@ -1781,6 +1929,11 @@ export function VistaEstudioChat({
         </div>
 
         <div className="relative ml-auto flex items-center gap-1.5">
+          <CronoTurnoVivo
+            trabajando={trabajando || trabajandoLocal}
+            inicioMs={turnoInicioMs ?? inicioTrabajoLocalMs}
+            pal={pal}
+          />
           {/* Controles secundarios destilados dentro de Ajustar (siempre en el DOM para 0 regresiones) */}
           <details
             data-testid="composer-ajustar"
@@ -1805,22 +1958,16 @@ export function VistaEstudioChat({
                 mostrarSplit ? "bottom-full mb-2" : "top-full mt-2"
               }`}
               style={{
+                position: "absolute",
                 backgroundColor: pal.fondoMenu,
                 borderColor: pal.lineaFuerte,
                 boxShadow: pal.sombraComposer,
               }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <SelectorModeloNyx
-                  modelos={modelos}
-                  modeloId={modeloActual.id}
-                  esfuerzo={esfuerzoNyx}
-                  velocidad={velocidadNyx}
-                  paleta={pal}
-                  onCambiarModelo={onSeleccionarModelo}
-                  onCambiarEsfuerzo={actualizarEsfuerzoConPareto}
-                  onCambiarVelocidad={setVelocidadNyx}
-                />
+                <span className="text-[12px] font-medium" style={{ color: pal.tinta }}>
+                  Ajustes de turno
+                </span>
 
                 <button
                   type="button"
@@ -2247,6 +2394,24 @@ export function VistaEstudioChat({
                         <IconoCasa casa={m.casa ?? "esme"} tamano={15} />
                         <span>{m.modelo ?? "Esme"}</span>
                       </span>
+                      {m.esfuerzoUsado && (
+                        <span
+                          data-testid={`esfuerzo-turno-${m.id}`}
+                          className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+                          style={{ backgroundColor: pal.fondoHover, color: pal.tintaSecundaria }}
+                        >
+                          {m.esfuerzoUsado}
+                        </span>
+                      )}
+                      {typeof m.duracionMs === "number" && Number.isFinite(m.duracionMs) && (
+                        <span
+                          data-testid={`duracion-turno-${m.id}`}
+                          className="esme-tabular font-mono text-[11.5px]"
+                          style={{ color: pal.tintaSuave }}
+                        >
+                          {formatearDuracionTurno(m.duracionMs)}
+                        </span>
+                      )}
                       {m.veredicto && (
                         <span className="inline-flex items-center gap-1 text-[12px]" style={{ color: pal.tintaSuave }}>
                           <ShieldCheck className="size-3.5" strokeWidth={1.65} />

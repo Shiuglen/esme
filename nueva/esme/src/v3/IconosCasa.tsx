@@ -3,10 +3,23 @@ import claudeRaw from "@lobehub/icons-static-svg/icons/claude.svg?raw";
 import deepseekRaw from "@lobehub/icons-static-svg/icons/deepseek.svg?raw";
 import geminiRaw from "@lobehub/icons-static-svg/icons/gemini.svg?raw";
 import grokRaw from "@lobehub/icons-static-svg/icons/grok.svg?raw";
+import groqRaw from "@lobehub/icons-static-svg/icons/groq.svg?raw";
+import mistralRaw from "@lobehub/icons-static-svg/icons/mistral.svg?raw";
 import openaiRaw from "@lobehub/icons-static-svg/icons/openai.svg?raw";
+import openrouterRaw from "@lobehub/icons-static-svg/icons/openrouter.svg?raw";
 import qwenRaw from "@lobehub/icons-static-svg/icons/qwen.svg?raw";
 
-export type CasaIA = "anthropic" | "google" | "openai" | "deepseek" | "qwen" | "xai" | "esme";
+export type CasaIA =
+  | "anthropic"
+  | "google"
+  | "openai"
+  | "deepseek"
+  | "qwen"
+  | "xai"
+  | "mistral"
+  | "groq"
+  | "openrouter"
+  | "esme";
 
 export const CASAS_IA: readonly CasaIA[] = [
   "anthropic",
@@ -15,6 +28,9 @@ export const CASAS_IA: readonly CasaIA[] = [
   "deepseek",
   "qwen",
   "xai",
+  "mistral",
+  "groq",
+  "openrouter",
   "esme",
 ] as const;
 
@@ -25,6 +41,9 @@ export const ETIQUETA_CASA: Readonly<Record<CasaIA, string>> = Object.freeze({
   deepseek: "DeepSeek",
   qwen: "Qwen",
   xai: "Grok (xAI)",
+  mistral: "Mistral",
+  groq: "Groq",
+  openrouter: "OpenRouter",
   esme: "Esme",
 });
 
@@ -58,6 +77,9 @@ const GEOMETRIA_POR_CASA: Readonly<Record<Exclude<CasaIA, "esme">, GeometriaSvg>
   deepseek: extraerGeometriaSvg(deepseekRaw),
   qwen: extraerGeometriaSvg(qwenRaw),
   xai: extraerGeometriaSvg(grokRaw),
+  mistral: extraerGeometriaSvg(mistralRaw),
+  groq: extraerGeometriaSvg(groqRaw),
+  openrouter: extraerGeometriaSvg(openrouterRaw),
 });
 
 function normalizarTamano(tamano: number | undefined, defecto: number): number {
@@ -80,7 +102,6 @@ export function IconoCasa({
   const etiqueta = ETIQUETA_CASA[casaSegura];
 
   if (casaSegura === "esme") {
-    // Emblema geométrico propio de Esme: roseta de apertura de 6 láminas limpias (coherente a 14px..48px)
     return (
       <svg
         width={tamanoSeguro}

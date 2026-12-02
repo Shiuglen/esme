@@ -73,7 +73,7 @@ describe("Ronda 33 (v3.33.0) — Primeros 30s, Sesiones Persistentes, Regla de H
   it("Prueba 2 (Honestidad + Persistencia + Deshacer turno + v3.33): jamás estampa 'Verificado · 0 fugas bwrap' sin sandbox real y sobrevive al refresh", async () => {
     const { unmount } = render(<EsmeEstudioV3 />);
 
-    expect(screen.getByText(/Rust · v3\.33/)).toBeInTheDocument();
+    expect(screen.getByText(/Rust · v3\.34/)).toBeInTheDocument();
     expect(screen.getByTestId("badge-ejemplo-ses-navegador")).toHaveTextContent("Ejemplo");
 
     // Desactivar Razonamiento Profundo para probar el flujo directo de chat + honestidad

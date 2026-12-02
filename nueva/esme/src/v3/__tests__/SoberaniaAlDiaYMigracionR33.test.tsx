@@ -239,7 +239,7 @@ describe("Ronda 33 (v3.33.0) — Migración Día-1, Desaprendizaje SHA-256, Al D
     expect(onEjecutarVivo).toHaveBeenCalledWith({ tipo: "centinela", argumento: "" });
 
     fireEvent.change(input, { target: { value: "> bench" } });
-    expect((await screen.findByTestId("paleta-ejecutar-prefijo")).textContent).toContain("20/20");
+    expect((await screen.findByTestId("paleta-ejecutar-prefijo")).textContent).toContain("22/22");
     unmount();
 
     const rIsla = render(
@@ -257,7 +257,7 @@ describe("Ronda 33 (v3.33.0) — Migración Día-1, Desaprendizaje SHA-256, Al D
     );
     expect(screen.getByTestId("isla-dinamica-esme").textContent).toContain("Rust 5 µs · 13 cap. · 0 GPU");
     fireEvent.click(screen.getByTestId("isla-dinamica-toggle"));
-    expect(screen.getByTestId("isla-accion-mesa").textContent).toContain("Bench 20/20");
+    expect(screen.getByTestId("isla-accion-mesa").textContent).toContain("Bench 22/22");
     rIsla.unmount();
 
     // Ruteo vivo dentro de EsmeEstudioV3: Ctrl+K -> "> migrar" abre Mente Viva

@@ -48,7 +48,7 @@ describe("Ronda 33 (v3.33.0) — Soberanía: Rust #13, Migración Día-1, Desapr
   });
 
   it("Rust #13 paridad bit-a-bit SHA-256 Rust===TS, detección de tampering, presupuesto y Red-Team fail-closed", async () => {
-    expect(VERSION_PUENTE_RUST_V3).toBe("3.33.0");
+    expect(VERSION_PUENTE_RUST_V3).toBe("3.34.0");
     expect(CAPACIDADES_NUCLEO_RUST.length).toBe(13);
     expect(CAPACIDADES_NUCLEO_RUST).toContain("verificar_cadena_recibos_y_presupuesto");
 
@@ -355,13 +355,13 @@ describe("Ronda 33 (v3.33.0) — Soberanía: Rust #13, Migración Día-1, Desapr
   });
 
   it("MCP 9 tools + A2A 13 capacidades + acciones rápidas R33 + 0 ciclos AST en src/organismo", async () => {
-    expect(VERSION_PUENTE_A2A_MCP_V3).toBe("3.33.0");
+    expect(VERSION_PUENTE_A2A_MCP_V3).toBe("3.34.0");
     expect(CAPACIDADES_RUST_A2A_R33.length).toBe(13);
     expect(HERRAMIENTAS_MCP_VIVO_ESME.length).toBe(9);
     expect(RECURSOS_MCP_VIVO_ESME.length).toBe(3);
 
     const card = generarAgentCardA2aVivo({ urlBase: "http://127.0.0.1:3840" });
-    expect(card.version).toBe("3.33.0");
+    expect(card.version).toBe("3.34.0");
     expect(card.capacidadesRust.length).toBe(13);
     expect(JSON.stringify(card)).not.toMatch(/\/home\/[a-z0-9._-]+/i);
 
