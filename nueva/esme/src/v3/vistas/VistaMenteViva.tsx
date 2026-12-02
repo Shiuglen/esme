@@ -9,6 +9,7 @@ import type {
   NodoMenteV3,
 } from "../cliente-vivo";
 import { GrafoCognitivoVivo } from "../componentes/GrafoCognitivoVivo";
+import { PanelMigracionYDesaprendizaje } from "../componentes/PanelMigracionYDesaprendizaje";
 import type { PaletaMundoEstudio } from "../paleta-estudio";
 
 export interface PropsVistaMenteViva {
@@ -560,6 +561,21 @@ export function VistaMenteViva({
             </div>
           </div>
         </section>
+
+        {/* Ronda 33: Migración Día-1 y Desaprendizaje Criptográfico SHA-256 (Rust #13) */}
+        <PanelMigracionYDesaprendizaje
+          cliente={cliente}
+          pal={pal}
+          onMemoriaActualizada={() => {
+            if (!cliente.tieneToken()) return;
+            void cliente
+              .obtenerGrafoMente()
+              .then((g) => {
+                if (g.ok && Array.isArray(g.nodos)) onActualizarGrafo(g);
+              })
+              .catch(() => undefined);
+          }}
+        />
       </div>
     </div>
   );

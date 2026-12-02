@@ -17,6 +17,7 @@ import { normalizarCapturaPngSegura } from "../vistas/VistaNavegadorIA";
 afterEach(() => {
   vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
+  window.localStorage.clear();
 });
 
 describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo + Arena + Grafo + Aviónica + Cliente Vivo", () => {
@@ -506,11 +507,11 @@ describe("Ronda 12 — EsmeEstudioV3: 7 Superficies Vivas + Split-Pane + Lienzo 
   it("Ronda 13 — Navegador IA SOTA (Set-of-Mark, Diff AXTree, Skills 0-tok, Pool), Mente Viva Constelación, Chat Timeline/Arena y Aviónica Sparklines/Topología", async () => {
     render(<EsmeEstudioV3 />);
 
-    // 1. Chat v2: selector Motores reales/Local + Timeline plegable + Arena barras comparativas
+    // 1. Chat v2: selector Nube verificada/Demostración + Timeline plegable + Arena barras comparativas
     const btnMotor = screen.getByTestId("selector-motor-ejecucion");
-    expect(btnMotor).toHaveTextContent("Local");
+    expect(btnMotor).toHaveTextContent("Demostración");
     fireEvent.click(btnMotor);
-    expect(btnMotor).toHaveTextContent("Motores reales");
+    expect(btnMotor).toHaveTextContent("Nube verificada");
 
     fireEvent.click(screen.getByTestId("sesion-ses-navegador"));
     fireEvent.click(screen.getByTestId("timeline-toggle-m-2"));

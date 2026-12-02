@@ -27,6 +27,7 @@ export interface PropsIslaDinamicaEsme {
   readonly capacidadesRust?: number;
   readonly llavesNubeActivas?: number;
   readonly totalCasasNube?: number;
+  readonly compacta?: boolean;
   readonly onAbrirPaleta: () => void;
   readonly onIrASuperficie: (s: SuperficieV3) => void;
 }
@@ -40,9 +41,10 @@ export function IslaDinamicaEsme({
   leyCorta,
   estopActivo,
   latenciaRustUs = 5,
-  capacidadesRust = 12,
+  capacidadesRust = 13,
   llavesNubeActivas = 0,
   totalCasasNube = 5,
+  compacta = false,
   onAbrirPaleta,
   onIrASuperficie,
 }: PropsIslaDinamicaEsme): React.JSX.Element {
@@ -60,7 +62,9 @@ export function IslaDinamicaEsme({
     ? "E-STOP · Ley Directa"
     : trabajando
       ? estadoTexto
-      : `Rust ${latenciaRustUs} µs · ${capacidadesRust} cap. · 0 GPU`;
+      : compacta
+        ? `Rust ${latenciaRustUs} µs · ${capacidadesRust} cap.`
+        : `Rust ${latenciaRustUs} µs · ${capacidadesRust} cap. · 0 GPU`;
 
   return (
     <div
@@ -214,7 +218,7 @@ export function IslaDinamicaEsme({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles className="size-3.5" style={{ color: pal.acento }} />
-                  Bench 18/18
+                  Bench 20/20
                 </span>
                 <kbd className="esme-tecla-fisica text-[9.5px]">⌥M</kbd>
               </button>

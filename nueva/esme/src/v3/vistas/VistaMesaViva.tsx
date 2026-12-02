@@ -44,6 +44,7 @@ import type { PaletaMundoEstudio } from "../paleta-estudio";
 
 const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
 const PanelAutoevolucionACE = lazy(() => import("../componentes/PanelAutoevolucionACE"));
+const PanelAlDiaYCentinela = lazy(() => import("../componentes/PanelAlDiaYCentinela"));
 const PanelEsfuerzoYMcpA2a = lazy(() => import("../componentes/PanelEsfuerzoYMcpA2a"));
 
 export interface PropsVistaMesaViva {
@@ -1820,6 +1821,17 @@ export function VistaMesaViva({
           }
         >
           <PanelAutoevolucionACE cliente={cliente} pal={pal} />
+        </Suspense>
+
+        {/* BLOQUE R33: Al Día (0 tokens IA), Cadena de Recibos Rust #13 y Centinela Nube */}
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border p-5 text-[12.5px]" style={{ borderColor: pal.linea, color: pal.tintaSuave }}>
+              Cargando Al Día (0 tokens IA) y Centinela Nube...
+            </div>
+          }
+        >
+          <PanelAlDiaYCentinela cliente={cliente} pal={pal} />
         </Suspense>
 
         {/* BLOQUE R32: Dial «Esfuerzo Total» Pareto Rust #12, Catálogo models.dev/BYOK y A2A v1.0 / MCP */}

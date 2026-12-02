@@ -27,6 +27,7 @@ import {
   Network,
   Play,
   Plus,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Swords,
@@ -35,7 +36,7 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Diff, Hunk, parseDiff } from "react-diff-view";
 import "react-diff-view/style/index.css";
@@ -160,6 +161,12 @@ export interface PropsVistaEstudioChat {
   readonly borrador: string;
   readonly onBorradorChange: (v: string) => void;
   readonly onEnviar: (textoOpcional?: string) => void;
+  readonly onDeshacerUltimoTurno?: () => void;
+  readonly onRegistrarTurnoProfundo?: (
+    pregunta: string,
+    respuestaMarkdown: string,
+    opts?: { readonly reciboSha256?: string; readonly verificadoEnSandbox?: boolean },
+  ) => void;
   readonly modelos: readonly OpcionModeloV3[];
   readonly modeloActual: OpcionModeloV3;
   readonly onSeleccionarModelo: (id: string) => void;
@@ -256,6 +263,8 @@ export function VistaEstudioChat({
   borrador,
   onBorradorChange,
   onEnviar,
+  onDeshacerUltimoTurno,
+  onRegistrarTurnoProfundo,
   modelos,
   modeloActual,
   onSeleccionarModelo,
@@ -431,6 +440,16 @@ export function VistaEstudioChat({
   const conversacionActiva = mensajes.length > 0;
   const mostrarSplit = conversacionActiva || panelDerecho !== null;
 
+  const activarSugerenciaPortada = (sug: (typeof SUGERENCIAS_PORTADA_DESTILADAS)[number]) => {
+    sonarDetent();
+    if (sug.abreLaboratorio) {
+      abrirLaboratorioEnSplit(sug.abreLaboratorio);
+      return;
+    }
+    onBorradorChange(sug.prompt);
+    textareaRef.current?.focus();
+  };
+
   const lanzarDuelo = async () => {
     const limpio = promptArena.trim();
     if (!limpio) return;
@@ -568,6 +587,46 @@ export function VistaEstudioChat({
   const superacionActiva: RespuestaSuperacionExtendidaV3 | null =
     superacionLocal ?? ultimaSuperacion ?? null;
 
+  const sugerenciasPortadaActivas =
+    !mostrarSplit &&
+    borrador.length === 0 &&
+    !superacionActiva &&
+    !resultadoRazonamiento &&
+    !resultadoStorm &&
+    !resultadoEscalera &&
+    !resultadoEvolucion &&
+    !resultadoSwe &&
+    !investigandoStorm &&
+    !ejecutandoEscalera &&
+    !ejecutandoEvolucion &&
+    !ejecutandoSwe;
+
+  useEffect(() => {
+    if (!sugerenciasPortadaActivas) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          target.closest?.('[role="dialog"]'))
+      ) {
+        return;
+      }
+      if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        const sug = SUGERENCIAS_PORTADA_DESTILADAS[Number(e.key) - 1];
+        if (!sug) return;
+        e.preventDefault();
+        activarSugerenciaPortada(sug);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   const nombreProveedorCorto = (prov: "anthropic" | "google" | "deepseek" | "openai"): string => {
     if (prov === "anthropic") return "Claude";
     if (prov === "google") return "Gemini";
@@ -690,6 +749,10 @@ export function VistaEstudioChat({
         return;
       }
       setResultadoRazonamiento(res);
+      onRegistrarTurnoProfundo?.(pregunta, res.respuestaMarkdown, {
+        reciboSha256: res.reciboSha256,
+        verificadoEnSandbox: Boolean(res.evidenciaEjecutable?.ejecutado && res.evidenciaEjecutable?.ok),
+      });
       if (borrador.trim()) onBorradorChange("");
       setDocAdjuntoLocal(null);
     } catch {
@@ -1737,7 +1800,10 @@ export function VistaEstudioChat({
             </summary>
 
             <div
-              className="absolute right-0 bottom-full z-30 mb-2 flex w-[300px] max-w-[calc(100vw-2.5rem)] flex-col gap-2.5 rounded-2xl border p-3.5 text-left"
+              data-testid="composer-ajustar-popover"
+              className={`absolute right-0 z-30 flex w-[300px] max-w-[calc(100vw-2.5rem)] flex-col gap-2.5 rounded-2xl border p-3.5 text-left ${
+                mostrarSplit ? "bottom-full mb-2" : "top-full mt-2"
+              }`}
               style={{
                 backgroundColor: pal.fondoMenu,
                 borderColor: pal.lineaFuerte,
@@ -1788,7 +1854,7 @@ export function VistaEstudioChat({
                   </>
                 ) : (
                   <span>
-                    Esfuerzo {mapearEsfuerzoATotal(esfuerzoNyx)} · Pareto Rust #12 · 0 GPU local
+                    Esfuerzo {mapearEsfuerzoATotal(esfuerzoNyx)} · 0 GPU local
                   </span>
                 )}
               </div>
@@ -1832,7 +1898,7 @@ export function VistaEstudioChat({
                       className="size-1.5 rounded-full"
                       style={{ backgroundColor: usarMotorReal ? pal.exito : pal.tintaSuave }}
                     />
-                    <span>{usarMotorReal ? "Motores reales" : "Local"}</span>
+                    <span>{usarMotorReal ? "Nube verificada" : "Demostración"}</span>
                   </button>
                 )}
               </div>
@@ -2079,16 +2145,8 @@ export function VistaEstudioChat({
                 estadoOrbe={
                   razonandoProfundo || investigandoStorm || ejecutandoEscalera ? "trabajando" : estadoOrbe
                 }
-                nombreAdn={nombreAdn}
                 modoSuperacion={modoSuperacion}
-                onToggleModoSuperacion={() => setModoSuperacion((v) => !v)}
                 casasActivas={casasOrquesta}
-                onToggleCasa={alternarCasaOrquesta}
-                onElegirPrompt={(p) => {
-                  onBorradorChange(p);
-                  textareaRef.current?.focus();
-                }}
-                onAbrirEstudioAdn={() => onAbrirEstudioAdn?.()}
               />
             </div>
           )}
@@ -2099,18 +2157,8 @@ export function VistaEstudioChat({
 
           <div className="w-full">{composer}</div>
 
-          {/* 4 chips horizontales familiares con 4 iconos distintos de propósito real */}
-          {borrador.length === 0 &&
-            !superacionActiva &&
-            !resultadoRazonamiento &&
-            !resultadoStorm &&
-            !resultadoEscalera &&
-            !resultadoEvolucion &&
-            !resultadoSwe &&
-            !investigandoStorm &&
-            !ejecutandoEscalera &&
-            !ejecutandoEvolucion &&
-            !ejecutandoSwe && (
+          {/* 4 chips horizontales familiares con 4 iconos distintos de propósito real + atajos 1..4 */}
+          {sugerenciasPortadaActivas && (
             <div
               data-testid="portada-sugerencias"
               className="flex w-full flex-wrap items-center justify-center gap-1.5"
@@ -2129,15 +2177,7 @@ export function VistaEstudioChat({
                     key={sug.id}
                     type="button"
                     data-testid={`sugerencia-portada-${sug.id}`}
-                    onClick={() => {
-                      sonarDetent();
-                      if (sug.abreLaboratorio) {
-                        abrirLaboratorioEnSplit(sug.abreLaboratorio);
-                        return;
-                      }
-                      onBorradorChange(sug.prompt);
-                      textareaRef.current?.focus();
-                    }}
+                    onClick={() => activarSugerenciaPortada(sug)}
                     title={sug.texto}
                     className="esme-chip-cristal inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-medium backdrop-blur-md transition-colors hover:opacity-95"
                     style={{
@@ -2169,7 +2209,7 @@ export function VistaEstudioChat({
 
   const columnaChat = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-8">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-12 pb-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[68ch] flex-col gap-6">
           {mensajes.length === 0 ? (
             !superacionActiva &&
@@ -2241,7 +2281,7 @@ export function VistaEstudioChat({
                           />
                           <span>
                             Pasos de razonamiento y herramientas ({m.pasos.length})
-                            {m.modoEjecucion ? ` · ${m.modoEjecucion === "real" ? "Motor real" : "Local"}` : ""}
+                            {m.modoEjecucion ? ` · ${m.modoEjecucion === "real" ? "Nube verificada" : "Demostración"}` : ""}
                           </span>
                         </button>
                         {timelinesAbiertas[m.id] && (
@@ -2306,6 +2346,23 @@ export function VistaEstudioChat({
                 )}
               </article>
             ))
+          )}
+          {mensajes.length > 0 && onDeshacerUltimoTurno && (
+            <div className="flex justify-end border-t pt-3" style={{ borderColor: pal.linea }}>
+              <button
+                type="button"
+                data-testid="btn-deshacer-turno-chat"
+                onClick={() => {
+                  sonarDetent();
+                  onDeshacerUltimoTurno();
+                }}
+                className="esme-control-tactil inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-90"
+                style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
+              >
+                <RotateCcw className="size-3.5" strokeWidth={1.7} />
+                <span>Deshacer turno</span>
+              </button>
+            </div>
           )}
           {bloqueRazonamientoProfundo}
           {bloqueSuperacionEditorial}

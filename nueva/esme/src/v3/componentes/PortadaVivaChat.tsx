@@ -59,13 +59,8 @@ export interface PropsPortadaVivaChat {
   readonly paleta: PaletaMundoEstudio;
   readonly mundo?: MundoVisual;
   readonly estadoOrbe?: EstadoOrbe;
-  readonly nombreAdn: string;
-  readonly onElegirPrompt: (prompt: string) => void;
-  readonly onAbrirEstudioAdn: () => void;
   readonly modoSuperacion?: boolean;
-  readonly onToggleModoSuperacion?: () => void;
   readonly casasActivas?: readonly CasaIA[];
-  readonly onToggleCasa?: (casa: CasaIA) => void;
 }
 
 export function PortadaVivaChat({

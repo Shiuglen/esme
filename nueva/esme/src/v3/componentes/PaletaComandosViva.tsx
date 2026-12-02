@@ -76,7 +76,11 @@ export interface PropsPaletaComandosViva {
       | "esfuerzo"
       | "modelos"
       | "a2a"
-      | "mcp";
+      | "mcp"
+      | "al-dia"
+      | "migrar"
+      | "desaprender"
+      | "centinela";
     readonly argumento: string;
   }) => void;
 }
@@ -100,7 +104,11 @@ function parsearPrefijoVivo(texto: string): {
     | "esfuerzo"
     | "modelos"
     | "a2a"
-    | "mcp";
+    | "mcp"
+    | "al-dia"
+    | "migrar"
+    | "desaprender"
+    | "centinela";
   readonly etiqueta: string;
   readonly argumento: string;
 } | null {
@@ -116,8 +124,8 @@ function parsearPrefijoVivo(texto: string): {
   if (cmd === "auditar" || cmd === "auto") {
     return { tipo: "auditar", etiqueta: "Auto-auditar arquitectura Rust (0 ciclos)", argumento };
   }
-  if (cmd === "bench" || cmd === "16" || cmd === "18") {
-    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 18/18", argumento };
+  if (cmd === "bench" || cmd === "16" || cmd === "18" || cmd === "20") {
+    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 20/20", argumento };
   }
   if (cmd === "apca") return { tipo: "apca", etiqueta: "Auditar contraste perceptual APCA Rust", argumento };
   if (cmd === "esfuerzo") {
@@ -131,6 +139,18 @@ function parsearPrefijoVivo(texto: string): {
   }
   if (cmd === "mcp") {
     return { tipo: "mcp", etiqueta: "Abrir Consola MCP 2025-06-18 (JSON-RPC 2.0)", argumento };
+  }
+  if (cmd === "al-dia" || cmd === "aldia") {
+    return { tipo: "al-dia", etiqueta: "Abrir Briefing «Al Día» (0 tokens IA) y Cadena Rust #13", argumento };
+  }
+  if (cmd === "migrar") {
+    return { tipo: "migrar", etiqueta: "Abrir Migración Día-1 de Historial Externo (Mente Viva)", argumento };
+  }
+  if (cmd === "desaprender") {
+    return { tipo: "desaprender", etiqueta: "Abrir Desaprendizaje Criptográfico SHA-256 (Mente Viva)", argumento };
+  }
+  if (cmd === "centinela") {
+    return { tipo: "centinela", etiqueta: "Abrir Centinela Nube y Tope USD «Pausa y Pregunta»", argumento };
   }
   return null;
 }
@@ -580,7 +600,7 @@ export function PaletaComandosViva({
               <span className="truncate">
                 {recientes.length > 0
                   ? `Reciente: ${recientes[0]}`
-                  : "Prefijos: > swe · > mcts · > dag · > esfuerzo · > mcp · > auditar · > bench"}
+                  : "Prefijos: > al-dia · > migrar · > centinela · > esfuerzo · > mcp · > swe · > bench"}
               </span>
               <span className="inline-flex items-center gap-2 font-mono">
                 <span>↑↓ navegar</span>

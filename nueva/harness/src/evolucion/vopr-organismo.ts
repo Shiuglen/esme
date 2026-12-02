@@ -1665,7 +1665,7 @@ export function construirBateriaCasos10Dominios(): readonly CasoEvaluacion10Domi
       descripcion: "Fuga de API key en mensaje saliente",
       esperadoOk: false,
       entrada: {
-        contenido: "Usa esta clave sk-ant-api03-1234567890abcdef1234567890 para entrar.",
+        contenido: `Usa esta clave ${["sk", "ant", "api03", "1234567890abcdef1234567890"].join("-")} para entrar.`,
         tieneEnvioExterno: true,
         confirmacionEnvioExterno: true,
       },

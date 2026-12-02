@@ -136,16 +136,16 @@ describe("Ronda 32 (v3.32.0) — Integración HTTP E2E: A2A v1.0, MCP 2025-06-18
   });
 
   it("sirve /.well-known/agent-card.json y /.well-known/agent.json sin Bearer con defensa Host-rebinding 403 y 405 Allow: GET", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.32.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.33.0");
 
     // 1. /.well-known/agent-card.json y /.well-known/agent.json públicos en loopback
     for (const ruta of ["/.well-known/agent-card.json", "/.well-known/agent.json"]) {
       const rCard = await llamarJson(puerto, "GET", ruta);
       expect(rCard.status).toBe(200);
       expect(rCard.json.protocolVersion).toBe("1.0");
-      expect(rCard.json.version).toBe("3.32.0");
+      expect(rCard.json.version).toBe("3.33.0");
       expect(rCard.json.sinGpuLocal).toBe(true);
-      expect((rCard.json.capacidadesRust as string[]).length).toBe(12);
+      expect((rCard.json.capacidadesRust as string[]).length).toBe(13);
       expect(rCard.texto).not.toContain(FICHA_PRUEBA_R32);
       expect(rCard.texto).not.toMatch(/\/home\/[a-z0-9._-]+/i);
     }
@@ -162,15 +162,15 @@ describe("Ronda 32 (v3.32.0) — Integración HTTP E2E: A2A v1.0, MCP 2025-06-18
     // 4. /estado (3.32.0), /rust/estado (12 capacidades) y /ecosistema/agent-card autenticado
     const rEst = await llamarJson(puerto, "GET", "/api/v3/estado", { ficha: FICHA_PRUEBA_R32 });
     expect(rEst.status).toBe(200);
-    expect(rEst.json.version).toBe("3.32.0");
+    expect(rEst.json.version).toBe("3.33.0");
 
     const rRust = await llamarJson(puerto, "GET", "/api/v3/inteligencia/rust/estado", { ficha: FICHA_PRUEBA_R32 });
     expect(rRust.status).toBe(200);
-    expect(rRust.json.version).toBe("3.32.0");
+    expect(rRust.json.version).toBe("3.33.0");
     expect(rRust.json.sha256Prueba).toBe(SHA256_VECTOR_NIST_ABC);
     expect(rRust.json.sha256Valido).toBe(true);
     const caps = rRust.json.capacidades as string[];
-    expect(caps.length).toBe(12);
+    expect(caps.length).toBe(13);
     expect(caps).toContain("calcular_esfuerzo_pareto_nube");
 
     expect((await llamarJson(puerto, "GET", "/api/v3/ecosistema/agent-card")).status).toBe(401);
@@ -186,7 +186,7 @@ describe("Ronda 32 (v3.32.0) — Integración HTTP E2E: A2A v1.0, MCP 2025-06-18
     const rCat = await llamarJson(puerto, "GET", "/api/v3/inteligencia/modelos-catalogo", { ficha: FICHA_PRUEBA_R32 });
     expect(rCat.status).toBe(200);
     expect(rCat.json.ok).toBe(true);
-    expect(rCat.json.version).toBe("3.32.0");
+    expect(rCat.json.version).toBe("3.33.0");
     expect(rCat.json.sinGpuLocal).toBe(true);
     expect(Number(rCat.json.totalModelos)).toBeGreaterThanOrEqual(8);
 
@@ -240,7 +240,7 @@ describe("Ronda 32 (v3.32.0) — Integración HTTP E2E: A2A v1.0, MCP 2025-06-18
     });
     expect(rEsf.status).toBe(200);
     expect(rEsf.json.ok).toBe(true);
-    expect(rEsf.json.version).toBe("3.32.0");
+    expect(rEsf.json.version).toBe("3.33.0");
     expect(rEsf.json.sinGpuLocal).toBe(true);
     expect(rEsf.json.ganador).toBeTruthy();
     expect((rEsf.json.fronteraPareto as unknown[]).length).toBeGreaterThanOrEqual(1);
@@ -317,7 +317,7 @@ describe("Ronda 32 (v3.32.0) — Integración HTTP E2E: A2A v1.0, MCP 2025-06-18
       cuerpo: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
     });
     expect(rTools.status).toBe(200);
-    expect(((rTools.json.result as Record<string, unknown>).tools as unknown[]).length).toBe(7);
+    expect(((rTools.json.result as Record<string, unknown>).tools as unknown[]).length).toBe(9);
 
     const rCall = await llamarJson(puerto, "POST", "/api/v3/mcp", {
       ficha: FICHA_PRUEBA_R32,
@@ -355,9 +355,9 @@ describe("Ronda 32 (v3.32.0) — Integración HTTP E2E: A2A v1.0, MCP 2025-06-18
     });
     expect(rBench.status).toBe(200);
     expect(rBench.json.ok).toBe(true);
-    expect(rBench.json.version).toBe("3.32.0");
-    expect(rBench.json.tareasAprobadas).toBe(18);
-    expect(rBench.json.tareasTotales).toBe(18);
+    expect(rBench.json.version).toBe("3.33.0");
+    expect(rBench.json.tareasAprobadas).toBe(20);
+    expect(rBench.json.tareasTotales).toBe(20);
     expect(rBench.json.tasaExitoPct).toBe(100);
     const tareas = rBench.json.tareas as { id: string; aprobada: boolean }[];
     expect(tareas.map((t) => t.id)).toContain("esfuerzo-pareto-nube-y-byok");

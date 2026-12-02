@@ -49,6 +49,8 @@ jobs:
         run: cargo build --release
       - name: comprobación de tipos (tsc)
         run: npx tsc --noEmit
+      - name: puerta unificada de calidad arquitectónica y seguridad (R33+)
+        run: node scripts/puerta-calidad.mjs
       - name: pruebas del núcleo, tienda oficial, superación y oráculo
         run: >-
           npx vitest run
@@ -84,6 +86,8 @@ jobs:
           pruebas/integracion-dag-y-paleta-r31.test.ts
           pruebas/esfuerzo-pareto-y-a2a-mcp-r32.test.ts
           pruebas/integracion-esfuerzo-a2a-mcp-r32.test.ts
+          pruebas/soberania-recibos-migracion-r33.test.ts
+          pruebas/integracion-soberania-r33.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

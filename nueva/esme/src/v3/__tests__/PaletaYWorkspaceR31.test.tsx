@@ -30,7 +30,7 @@ describe("Ronda 31 — Isla Dinámica, Paleta ⌘K Viva, Compresor AST, DAG CPM 
     );
 
     const isla = screen.getByTestId("isla-dinamica-esme");
-    expect(isla.textContent).toContain("Rust 5 µs · 12 cap. · 0 GPU");
+    expect(isla.textContent).toContain("Rust 5 µs · 13 cap. · 0 GPU");
 
     fireEvent.click(screen.getByTestId("isla-dinamica-toggle"));
     expect(screen.getByTestId("isla-dinamica-popover")).toBeTruthy();

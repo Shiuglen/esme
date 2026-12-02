@@ -64,6 +64,7 @@ export interface RespuestaChatV3 {
   readonly duracionMs: number;
   readonly tokensAhorrados: number;
   readonly modoEjecucion?: "real" | "local";
+  readonly verificadoEnSandbox?: boolean;
   readonly pasos?: readonly PasoChatV3[];
   readonly artefacto?: ArtefactoVivoV3;
   readonly relevoSugerido?: {

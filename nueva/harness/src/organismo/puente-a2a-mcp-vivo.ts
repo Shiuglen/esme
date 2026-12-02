@@ -20,6 +20,13 @@ import { redactarSecretosPuenteCasas } from "../servidor/puente-casas-reales.js"
 import type { AlmacenCognitivoAceV3 } from "./almacen-ace-persistente.js";
 import { buscarFederadoRust } from "./buscador-federado-rust.js";
 import {
+  ejecutarCadenaRecibos,
+  generarBriefingAlDiaCeroTokens,
+  type AlertaDerivaNubeV3,
+  type ElementoPendienteBriefingV3,
+  type ReciboCadenaRust,
+} from "./centinela-y-al-dia.js";
+import {
   crearGestorEsfuerzoYCatalogo,
   esEndpointNubeSeguro,
   type GestorEsfuerzoYCatalogoV3,
@@ -38,7 +45,7 @@ import {
   type SolicitudPlanificarDagRustV3,
 } from "./puente-nucleo-rust.js";
 
-export const VERSION_PUENTE_A2A_MCP_V3 = "3.32.0" as const;
+export const VERSION_PUENTE_A2A_MCP_V3 = "3.33.0" as const;
 export const VERSION_PROTOCOLO_MCP_VIVO = "2025-06-18" as const;
 export const VERSION_PROTOCOLO_A2A_VIVO = "1.0" as const;
 export const RUTA_AGENT_CARD_WELL_KNOWN_V1 = "/.well-known/agent-card.json" as const;
@@ -57,7 +64,10 @@ export const CAPACIDADES_RUST_A2A_R32: readonly string[] = [
   "planificar_dag_paralelo",
   "comprimir_contexto_codigo",
   "calcular_esfuerzo_pareto_nube",
+  "verificar_cadena_recibos_y_presupuesto",
 ];
+
+export const CAPACIDADES_RUST_A2A_R33: readonly string[] = CAPACIDADES_RUST_A2A_R32;
 
 export interface InterfazSoportadaA2aV1 {
   readonly url: string;
@@ -129,7 +139,9 @@ export interface HerramientaMcpVivoDefinicionV3 {
     | "esme_rust_comprimir_ast"
     | "esme_rust_contraste_apca"
     | "esme_buscar_federado"
-    | "esme_automejorar_grafo";
+    | "esme_automejorar_grafo"
+    | "esme_rust_verificar_cadena"
+    | "esme_al_dia_cero_tokens";
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
 }
@@ -149,6 +161,11 @@ export interface DependenciasMcpVivoV3 {
   readonly opcionesPuenteRust?: OpcionesPuenteRustV3;
   readonly tokensOcultos?: readonly string[];
   readonly raizRepo?: string;
+  readonly recibosCadena?: readonly ReciboCadenaRust[];
+  readonly hashPrevioBaseCadena?: string;
+  readonly obtenerHashPrevioBaseCadena?: () => string;
+  readonly bandejaPendientes?: readonly ElementoPendienteBriefingV3[];
+  readonly alertasDeriva?: readonly AlertaDerivaNubeV3[];
 }
 
 export interface RespuestaJsonRpcExitoMcpV3 {
@@ -186,11 +203,13 @@ const RE_SECRETOS_SALIDA: readonly RegExp[] = [
 function sanearRutasPrivadas(texto: string): string {
   let out = texto;
   const home = os.homedir();
-  if (home && home.length >= 4 && out.includes(home)) {
-    out = out.split(home).join("~");
+  if (home && home.length >= 4) {
+    const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(escaped, "gi"), "~");
   }
-  out = out.replace(/\/(?:home|Users)\/[A-Za-z0-9._-]+(?=\/|\b)/g, "~");
-  out = out.replace(/[A-Za-z]:\\Users\\[A-Za-z0-9._-]+(?=\\|\b)/g, "~");
+  out = out.replace(/\/(?:home|Users)\/[A-Za-z0-9._-]+(?=\/|\b)/gi, "~");
+  out = out.replace(/[A-Za-z]:\\Users\\[A-Za-z0-9._-]+(?=\\|\b)/gi, "~");
+  out = out.replace(/\/root(?=\/|\b)/gi, "~");
   return out;
 }
 
@@ -272,12 +291,12 @@ function serializarJsonCanonico(valor: unknown): string {
 const HABILIDADES_ORGANISMO_VIVO_R32: readonly HabilidadA2A[] = [
   {
     id: "esme_rust_12_capacidades",
-    name: "Núcleo Rust Nativo (12 capacidades deterministas, 0 unsafe)",
+    name: "Núcleo Rust Nativo (13 capacidades deterministas, 0 unsafe)",
     description:
       "Ejecuta en microsegundos sobre daemon persistente Rust std (0 crates externos): SHA-256 NIST, " +
       "búsqueda híbrida BM25F+RRF, MCTS UCB1+Pareto, física Fruchterman-Reingold, auditoría Red-Team, " +
       "grafo de código AST/Tarjan, parches LCS verificados, torneo Elo/Bradley-Terry, contraste WCAG/APCA, " +
-      "planificador DAG paralelo CPM, compresor AST de contexto y dial de Esfuerzo Total Pareto en nube.",
+      "planificador DAG paralelo CPM, compresor AST de contexto, dial de Esfuerzo Total Pareto en nube y cadena SHA-256 de recibos/presupuesto.",
     tags: ["rust", "pareto", "dag", "ast", "apca", "sin-gpu-local"],
     requiresAuth: true,
     inputSchema: {
@@ -403,9 +422,9 @@ export function generarAgentCardA2aVivo(
     protocolVersion: VERSION_PROTOCOLO_A2A_VIVO,
     name: baseValidada.name,
     description:
-      "Organismo verificable de ingeniería multi-IA (v3.32.0): núcleo nativo Rust de 12 capacidades sin GPU local, " +
-      "memoria cognitiva ACE en SQLite WAL con resolución Mem0, búsqueda federada BM25F+RRF, orquestador DAG paralelo, " +
-      "Dial de Esfuerzo Total Pareto (models.dev/BYOK) y verificador independiente con recibos SHA-256.",
+      "Organismo verificable de ingeniería multi-IA (v3.33.0): núcleo nativo Rust de 13 capacidades sin GPU local, " +
+      "memoria cognitiva ACE en SQLite WAL con migración Día-1 y desaprendizaje SHA-256, búsqueda federada BM25F+RRF, " +
+      "orquestador DAG paralelo, Dial de Esfuerzo Total Pareto (models.dev/BYOK), briefing Al Día 0 tokens y centinela nube.",
     version: VERSION_PUENTE_A2A_MCP_V3,
     url: baseValidada.url,
     sinGpuLocal: true as const,
@@ -472,7 +491,7 @@ export const HERRAMIENTAS_MCP_VIVO_ESME: readonly HerramientaMcpVivoDefinicionV3
   {
     name: "esme_estado_organismo",
     description:
-      "Devuelve el estado vivo del organismo Esme v3.32.0: disponibilidad y 12 capacidades del núcleo Rust, " +
+      "Devuelve el estado vivo del organismo Esme v3.33.0: disponibilidad y 13 capacidades del núcleo Rust, " +
       "política cero GPU local, resumen de memoria cognitiva ACE y conteo de modelos nube disponibles.",
     inputSchema: {
       type: "object",
@@ -573,18 +592,50 @@ export const HERRAMIENTAS_MCP_VIVO_ESME: readonly HerramientaMcpVivoDefinicionV3
       },
     },
   },
+  {
+    name: "esme_rust_verificar_cadena",
+    description:
+      "Verifica o sella una cadena SHA-256 de recibos, certificados de desaprendizaje y control de presupuesto USD " +
+      "mediante la capacidad Rust #13 `verificar_cadena_recibos_y_presupuesto` (fail-closed, 0 GPU local).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["recibos"],
+      properties: {
+        modo: { type: "string", enum: ["verificar", "sellar"] },
+        presupuestoMaxUsd: { type: "number", exclusiveMinimum: 0, maximum: 10000 },
+        hashPrevioBase: { type: "string", minLength: 64, maxLength: 64 },
+        recibos: { type: "array", minItems: 0, maxItems: 256 },
+      },
+    },
+  },
+  {
+    name: "esme_al_dia_cero_tokens",
+    description:
+      "Genera el briefing «Al Día» consumiendo estrictamente 0 tokens de IA desde la cadena de recibos SHA-256, " +
+      "la bandeja de aprobaciones, alertas de deriva nube y episodios ACE, aplicando la regla de callarse.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        presupuestoMaxUsd: { type: "number", exclusiveMinimum: 0, maximum: 10000 },
+        hashPrevioBase: { type: "string", minLength: 64, maxLength: 64 },
+        recibos: { type: "array", minItems: 0, maxItems: 256 },
+      },
+    },
+  },
 ];
 
 export const RECURSOS_MCP_VIVO_ESME: readonly RecursoMcpVivoDefinicionV3[] = [
   {
     uri: "esme://agent-card",
     name: "Agent Card A2A v1.0 de Esme",
-    description: "Documento público A2A v1.0 con interfaces JSONRPC/HTTP+JSON, 12 capacidades Rust y skills.",
+    description: "Documento público A2A v1.0 con interfaces JSONRPC/HTTP+JSON, 13 capacidades Rust y skills.",
     mimeType: "application/json",
   },
   {
     uri: "esme://rust/capacidades",
-    name: "Estado y 12 Capacidades del Núcleo Rust",
+    name: "Estado y 13 Capacidades del Núcleo Rust",
     description: "Estado en vivo del binario esme-nucleo-rs, modo de conexión, latencia en microsegundos y vector NIST.",
     mimeType: "application/json",
   },
@@ -770,6 +821,7 @@ export async function despacharJsonRpcMcpVivo(
           sinGpuLocal: true,
           estadoRust,
           capacidadesDeclaradasR32: CAPACIDADES_RUST_A2A_R32,
+          capacidadesDeclaradasR33: CAPACIDADES_RUST_A2A_R33,
         };
         return exitoRpc(
           rpcId,
@@ -1025,6 +1077,84 @@ export async function despacharJsonRpcMcpVivo(
             opcionesPuenteRust: deps.opcionesPuenteRust,
           });
           return exitoRpc(rpcId, empaquetarResultadoHerramienta(reporte, false, tokensOcultos), tokensOcultos);
+        }
+
+        if (toolName === "esme_rust_verificar_cadena") {
+          const usaCadenaViva = args.recibos === undefined && Array.isArray(deps.recibosCadena);
+          const recibosObjetivo = usaCadenaViva ? deps.recibosCadena : args.recibos;
+          if (!Array.isArray(recibosObjetivo) || recibosObjetivo.length > 256) {
+            return errorRpc(rpcId, -32602, "esme_rust_verificar_cadena requiere 'recibos' (0..256).", tokensOcultos);
+          }
+          const modoRaw = args.modo === undefined ? "verificar" : args.modo;
+          if (modoRaw !== "verificar" && modoRaw !== "sellar") {
+            return errorRpc(rpcId, -32602, "Campo 'modo' inválido (permitidos: verificar, sellar).", tokensOcultos);
+          }
+          if (
+            args.presupuestoMaxUsd !== undefined &&
+            (typeof args.presupuestoMaxUsd !== "number" ||
+              !Number.isFinite(args.presupuestoMaxUsd) ||
+              args.presupuestoMaxUsd <= 0 ||
+              args.presupuestoMaxUsd > 10_000)
+          ) {
+            return errorRpc(rpcId, -32602, "Campo 'presupuestoMaxUsd' debe ser finito en (0, 10000].", tokensOcultos);
+          }
+          if (args.hashPrevioBase !== undefined && (typeof args.hashPrevioBase !== "string" || RE_CONTROL_STR.test(args.hashPrevioBase))) {
+            return errorRpc(rpcId, -32602, "Campo 'hashPrevioBase' inválido.", tokensOcultos);
+          }
+          const hashBaseEfectivo =
+            typeof args.hashPrevioBase === "string"
+              ? args.hashPrevioBase
+              : usaCadenaViva
+                ? (deps.obtenerHashPrevioBaseCadena?.() ?? deps.hashPrevioBaseCadena)
+                : undefined;
+          const res = await ejecutarCadenaRecibos(
+            {
+              modo: modoRaw,
+              ...(typeof args.presupuestoMaxUsd === "number" ? { presupuestoMaxUsd: args.presupuestoMaxUsd } : {}),
+              ...(hashBaseEfectivo !== undefined ? { hashPrevioBase: hashBaseEfectivo } : {}),
+              recibos: recibosObjetivo as readonly ReciboCadenaRust[],
+            },
+            deps.opcionesPuenteRust,
+          );
+          return exitoRpc(rpcId, empaquetarResultadoHerramienta(res, !res.ok, tokensOcultos), tokensOcultos);
+        }
+
+        if (toolName === "esme_al_dia_cero_tokens") {
+          if (args.recibos !== undefined && (!Array.isArray(args.recibos) || args.recibos.length > 256)) {
+            return errorRpc(rpcId, -32602, "esme_al_dia_cero_tokens: 'recibos' debe ser arreglo de 0..256.", tokensOcultos);
+          }
+          if (
+            args.presupuestoMaxUsd !== undefined &&
+            (typeof args.presupuestoMaxUsd !== "number" ||
+              !Number.isFinite(args.presupuestoMaxUsd) ||
+              args.presupuestoMaxUsd <= 0 ||
+              args.presupuestoMaxUsd > 10_000)
+          ) {
+            return errorRpc(rpcId, -32602, "esme_al_dia_cero_tokens: 'presupuestoMaxUsd' debe ser finito en (0, 10000].", tokensOcultos);
+          }
+          if (args.hashPrevioBase !== undefined && (typeof args.hashPrevioBase !== "string" || !/^[a-f0-9]{64}$/.test(args.hashPrevioBase))) {
+            return errorRpc(rpcId, -32602, "esme_al_dia_cero_tokens: 'hashPrevioBase' debe ser SHA-256 hex de 64 caracteres.", tokensOcultos);
+          }
+          const usaCadenaViva = !Array.isArray(args.recibos);
+          const hashBaseEfectivo =
+            typeof args.hashPrevioBase === "string"
+              ? args.hashPrevioBase
+              : usaCadenaViva
+                ? (deps.obtenerHashPrevioBaseCadena?.() ?? deps.hashPrevioBaseCadena)
+                : undefined;
+          const briefing = await generarBriefingAlDiaCeroTokens({
+            almacenAce: deps.almacenAce,
+            recibos: Array.isArray(args.recibos)
+              ? (args.recibos as readonly ReciboCadenaRust[])
+              : deps.recibosCadena,
+            ...(hashBaseEfectivo !== undefined ? { hashPrevioBase: hashBaseEfectivo } : {}),
+            bandejaPendientes: deps.bandejaPendientes,
+            alertasDeriva: deps.alertasDeriva,
+            ...(typeof args.presupuestoMaxUsd === "number" ? { presupuestoMaxUsd: args.presupuestoMaxUsd } : {}),
+            tokensOcultos,
+            opcionesPuenteRust: deps.opcionesPuenteRust,
+          });
+          return exitoRpc(rpcId, empaquetarResultadoHerramienta(briefing, false, tokensOcultos), tokensOcultos);
         }
 
         return errorRpc(rpcId, -32602, `Herramienta MCP no manejada: ${toolName}`, tokensOcultos);
