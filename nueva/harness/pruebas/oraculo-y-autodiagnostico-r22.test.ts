@@ -203,10 +203,10 @@ describe("Ronda 22 — Autodiagnóstico Honesto de Frontera + CLI `bin/esme.mjs`
     const puerto = (srv.address() as AddressInfo).port;
 
     try {
-      expect(VERSION_API_ESTUDIO_V3).toBe("3.34.0");
+      expect(VERSION_API_ESTUDIO_V3).toBe("3.35.0");
       const rEst = await peticionJson(puerto, "GET", "/api/v3/estado", { token: tokenAdmin });
       expect(rEst.status).toBe(200);
-      expect(rEst.json.version).toBe("3.34.0");
+      expect(rEst.json.version).toBe("3.35.0");
 
       // Sin auth -> 401
       expect((await peticionJson(puerto, "GET", "/api/v3/organismo/autodiagnostico")).status).toBe(401);

@@ -41,7 +41,7 @@ export function IslaDinamicaEsme({
   leyCorta,
   estopActivo,
   latenciaRustUs = 5,
-  capacidadesRust = 13,
+  capacidadesRust = 14,
   llavesNubeActivas = 0,
   totalCasasNube = 5,
   compacta = false,
@@ -119,12 +119,12 @@ export function IslaDinamicaEsme({
           data-testid="isla-dinamica-popover"
           role="region"
           aria-label="Telemetría y acciones rápidas de la Isla Dinámica"
-          className="esme-hoja-editorial top-10 left-1/2 z-40 w-[348px] -translate-x-1/2 rounded-2xl"
+          className="esme-hoja-editorial top-10 left-1/2 z-40 w-[348px] -translate-x-1/2 rounded-2xl backdrop-blur-2xl"
           style={{
             position: "absolute",
             backgroundColor: pal.esClaro
-              ? "rgba(255, 255, 255, 0.96)"
-              : "rgba(18, 15, 13, 0.94)",
+              ? "rgba(255, 255, 255, 0.985)"
+              : "rgba(18, 15, 13, 0.985)",
           }}
         >
           {/* Telemetría compacta 3 celdas sin cajas anidadas */}
@@ -218,7 +218,7 @@ export function IslaDinamicaEsme({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Sparkles className="size-3.5" style={{ color: pal.acento }} />
-                  Bench 22/22
+                  Bench 24/24
                 </span>
                 <kbd className="esme-tecla-fisica text-[9.5px]">⌥M</kbd>
               </button>

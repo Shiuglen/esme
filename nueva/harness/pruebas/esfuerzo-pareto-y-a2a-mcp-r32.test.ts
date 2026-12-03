@@ -43,14 +43,14 @@ describe("Ronda 32 (v3.32.0) — Esfuerzo Total Pareto Rust #12, models.dev/BYOK
     cerrarDaemonNucleoRust();
   });
   it("verifica paridad bit-a-bit SHA-256 Rust vs TS en los 4 niveles de esfuerzo, fallbacks diversos y presupuesto", async () => {
-    expect(VERSION_PUENTE_RUST_V3).toBe("3.34.0");
+    expect(VERSION_PUENTE_RUST_V3).toBe("3.35.0");
     expect(VERSION_DIAL_ESFUERZO_V3).toBe("3.32.0");
-    expect(CAPACIDADES_NUCLEO_RUST.length).toBe(13);
+    expect(CAPACIDADES_NUCLEO_RUST.length).toBe(14);
     expect(CAPACIDADES_NUCLEO_RUST).toContain("calcular_esfuerzo_pareto_nube");
 
     const estadoRust = await verificarNucleoRust();
     expect(estadoRust.ok).toBe(true);
-    expect(estadoRust.capacidades.length).toBe(13);
+    expect(estadoRust.capacidades.length).toBe(14);
 
     const gestor = crearGestorEsfuerzoYCatalogo({
       calcularEsfuerzoPareto: calcularEsfuerzoParetoNubeRust,
@@ -216,16 +216,16 @@ describe("Ronda 32 (v3.32.0) — Esfuerzo Total Pareto Rust #12, models.dev/BYOK
   });
 
   it("valida Agent Card A2A v1.0, servidor MCP 2025-06-18 (7 tools / 3 recursos / __proto__) y acciones ⌘K R32", async () => {
-    expect(VERSION_PUENTE_A2A_MCP_V3).toBe("3.34.0");
-    expect(CAPACIDADES_RUST_A2A_R32.length).toBe(13);
-    expect(HERRAMIENTAS_MCP_VIVO_ESME.length).toBe(9);
+    expect(VERSION_PUENTE_A2A_MCP_V3).toBe("3.35.0");
+    expect(CAPACIDADES_RUST_A2A_R32.length).toBe(14);
+    expect(HERRAMIENTAS_MCP_VIVO_ESME.length).toBe(10);
     expect(RECURSOS_MCP_VIVO_ESME.length).toBe(3);
 
     const card = generarAgentCardA2aVivo({ urlBase: "http://127.0.0.1:3840" });
     expect(card.protocolVersion).toBe("1.0");
-    expect(card.version).toBe("3.34.0");
+    expect(card.version).toBe("3.35.0");
     expect(card.sinGpuLocal).toBe(true);
-    expect(card.capacidadesRust.length).toBe(13);
+    expect(card.capacidadesRust.length).toBe(14);
     expect(card.supportedInterfaces.some((i) => i.protocolBinding === "JSONRPC")).toBe(true);
     expect(card.supportedInterfaces.some((i) => i.protocolBinding === "HTTP+JSON")).toBe(true);
     expect(JSON.stringify(card)).not.toMatch(/\/home\/[a-z0-9._-]+/i);
@@ -237,7 +237,7 @@ describe("Ronda 32 (v3.32.0) — Esfuerzo Total Pareto Rust #12, models.dev/BYOK
     expect("result" in rInit && rInit.result.protocolVersion).toBe(VERSION_PROTOCOLO_MCP_VIVO);
 
     const rTools = await despacharJsonRpcMcpVivo({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }, deps);
-    expect("result" in rTools && (rTools.result.tools as unknown[]).length).toBe(9);
+    expect("result" in rTools && (rTools.result.tools as unknown[]).length).toBe(10);
 
     const rRes = await despacharJsonRpcMcpVivo({ jsonrpc: "2.0", id: 3, method: "resources/list", params: {} }, deps);
     expect("result" in rRes && (rRes.result.resources as unknown[]).length).toBe(3);

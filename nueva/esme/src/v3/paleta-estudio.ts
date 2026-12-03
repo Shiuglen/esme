@@ -111,6 +111,7 @@ export type SuperficieV3 =
   | "plantilla"
   | "mesa"
   | "estudio"
+  | "artefactos"
   | "documentos"
   | "navegador"
   | "mente"

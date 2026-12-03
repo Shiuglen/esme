@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Motor nativo `esme-nucleo-rs` (v3.33.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
+//! Motor nativo `esme-nucleo-rs` (v3.35.0) en Rust puro `std` (0 crates externos, 0 `unsafe`).
 //! Soporta modo 1-solicitud (stdin -> stdout) y modo `--servidor` NDJSON persistente linea por linea.
 //! Limites anti-DoS: linea maxima 2 MiB, profundidad JSON <= 32, nunca hace panic ante entrada malformada.
 
@@ -18,6 +18,7 @@ mod seguridad;
 mod sha256;
 mod telemetria;
 mod torneo;
+mod voz_intencion;
 
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::time::Instant;
@@ -59,9 +60,10 @@ use torneo::{
     evaluar_torneo_verificado, ComparacionTorneo, ParticipanteTorneo, MAX_COMPARACIONES_TORNEO,
     MAX_PARTICIPANTES_TORNEO,
 };
+use voz_intencion::{purificar_intencion_voz, MAX_BYTES_VOZ};
 
 const MOTOR_NOMBRE: &str = "esme-nucleo-rs";
-const MOTOR_VERSION: &str = "3.33.0";
+const MOTOR_VERSION: &str = "3.35.0";
 
 fn main() {
     let modo_servidor = std::env::args().any(|arg| arg == "--servidor");
@@ -224,6 +226,7 @@ pub fn procesar_solicitud_json(entrada: &str) -> String {
         "verificar_cadena_recibos_y_presupuesto" => {
             cmd_verificar_cadena_recibos_y_presupuesto(payload, inicio)
         }
+        "purificar_intencion_voz" => cmd_purificar_intencion_voz(payload, inicio),
         otro => respuesta_error(&format!("comando desconocido: {otro}")),
     }
 }
@@ -256,6 +259,7 @@ fn cmd_ping(inicio: Instant) -> String {
         JsonValue::String("comprimir_contexto_codigo".into()),
         JsonValue::String("calcular_esfuerzo_pareto_nube".into()),
         JsonValue::String("verificar_cadena_recibos_y_presupuesto".into()),
+        JsonValue::String("purificar_intencion_voz".into()),
     ]);
     JsonValue::Object(vec![
         ("ok".into(), JsonValue::Bool(true)),
@@ -1748,6 +1752,75 @@ fn cmd_verificar_cadena_recibos_y_presupuesto(payload: &JsonValue, inicio: Insta
     .to_json_string()
 }
 
+fn cmd_purificar_intencion_voz(payload: &JsonValue, inicio: Instant) -> String {
+    let transcripcion = match payload.get("transcripcionCruda").and_then(JsonValue::as_str) {
+        Some(s) => s,
+        None => return respuesta_error("payload.transcripcionCruda requerido (string)"),
+    };
+    if transcripcion.len() > MAX_BYTES_VOZ {
+        return respuesta_error(&format!(
+            "payload.transcripcionCruda excede el maximo permitido de {MAX_BYTES_VOZ} bytes"
+        ));
+    }
+    let idioma = match payload.get("idioma") {
+        None | Some(JsonValue::Null) => None,
+        Some(v) => match v.as_str() {
+            Some(s) => Some(s),
+            None => return respuesta_error("payload.idioma debe ser 'es', 'en' o 'auto'"),
+        },
+    };
+    let res = match purificar_intencion_voz(transcripcion, idioma) {
+        Ok(r) => r,
+        Err(msg) => return respuesta_error(&msg),
+    };
+    let descartados_out: Vec<JsonValue> = res
+        .segmentos_descartados
+        .into_iter()
+        .map(JsonValue::String)
+        .collect();
+    let dur_us = latencia_us(inicio);
+    JsonValue::Object(vec![
+        ("ok".into(), JsonValue::Bool(true)),
+        ("motor".into(), JsonValue::String("rust-nativo".into())),
+        (
+            "idiomaDetectado".into(),
+            JsonValue::String(res.idioma_detectado.into()),
+        ),
+        ("textoLimpio".into(), JsonValue::String(res.texto_limpio)),
+        (
+            "muletillasEliminadas".into(),
+            JsonValue::Uint(res.muletillas_eliminadas),
+        ),
+        (
+            "autocorreccionesAplicadas".into(),
+            JsonValue::Uint(res.autocorrecciones_aplicadas),
+        ),
+        (
+            "segmentosDescartados".into(),
+            JsonValue::Array(descartados_out),
+        ),
+        ("intencion".into(), JsonValue::String(res.intencion.into())),
+        (
+            "accionIrreversibleDetectada".into(),
+            JsonValue::Bool(res.accion_irreversible_detectada),
+        ),
+        (
+            "requiereConfirmacionHumana".into(),
+            JsonValue::Bool(res.requiere_confirmacion_humana),
+        ),
+        (
+            "motivoSeguridad".into(),
+            res.motivo_seguridad
+                .map(JsonValue::String)
+                .unwrap_or(JsonValue::Null),
+        ),
+        ("sha256".into(), JsonValue::String(res.sha256)),
+        ("duracionUs".into(), JsonValue::Uint(dur_us)),
+        ("latenciaUs".into(), JsonValue::Uint(dur_us)),
+    ])
+    .to_json_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1759,12 +1832,12 @@ mod tests {
         let v = json::parse(&resp_ping).expect("ping JSON valido");
         assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
         assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("esme-nucleo-rs"));
-        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.33.0"));
+        assert_eq!(v.get("version").and_then(JsonValue::as_str), Some("3.35.0"));
         assert_eq!(
             v.get("sha256Prueba").and_then(JsonValue::as_str),
             Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         );
-        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(13));
+        assert_eq!(v.get("capacidades").and_then(JsonValue::as_array).map(|a| a.len()), Some(14));
         assert!(v.get("latenciaUs").and_then(JsonValue::as_u64).is_some());
 
         let resp_sha = procesar_solicitud_json(r#"{"cmd":"sha256","payload":{"texto":"abc"}}"#);
@@ -2234,5 +2307,41 @@ mod tests {
         assert_eq!(json::parse(lineas[0]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
         assert_eq!(json::parse(lineas[1]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
         assert_eq!(json::parse(lineas[2]).unwrap().get("ok"), Some(&JsonValue::Bool(true)));
+    }
+
+    #[test]
+    fn protocolo_r35_purificar_intencion_voz_e2e() {
+        let req = r#"{"cmd":"purificar_intencion_voz","payload":{"transcripcionCruda":"ehh haz una tabla de 3 columnas, no espera, mejor de 5 columnas","idioma":"auto"}}"#;
+        let v = json::parse(&procesar_solicitud_json(req)).expect("voz JSON valido");
+        assert_eq!(v.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v.get("motor").and_then(JsonValue::as_str), Some("rust-nativo"));
+        assert_eq!(v.get("idiomaDetectado").and_then(JsonValue::as_str), Some("es"));
+        assert_eq!(
+            v.get("textoLimpio").and_then(JsonValue::as_str),
+            Some("Haz una tabla de 5 columnas.")
+        );
+        assert_eq!(v.get("autocorreccionesAplicadas").and_then(JsonValue::as_u64), Some(1));
+        assert_eq!(v.get("intencion").and_then(JsonValue::as_str), Some("crear-artefacto"));
+        assert_eq!(v.get("accionIrreversibleDetectada"), Some(&JsonValue::Bool(false)));
+        assert_eq!(v.get("sha256").and_then(JsonValue::as_str).map(str::len), Some(64));
+    }
+
+    #[test]
+    fn protocolo_r35_voz_fail_closed_y_servidor_persistente() {
+        let req_priv = r#"{"cmd":"purificar_intencion_voz","payload":{"transcripcionCruda":"abre /home/usuario/secreto.txt"}}"#;
+        let req_vacio = r#"{"cmd":"purificar_intencion_voz","payload":{"transcripcionCruda":"   "}}"#;
+        let req_irrev = r#"{"cmd":"purificar_intencion_voz","payload":{"transcripcionCruda":"ehh borra la base de datos de produccion ahora"}}"#;
+        let ndjson = format!("{req_priv}\n{req_vacio}\n{req_irrev}\n");
+        let mut cursor = Cursor::new(ndjson.as_bytes());
+        let mut salida = Vec::new();
+        ejecutar_servidor_ndjson(&mut cursor, &mut salida).unwrap();
+        let texto = String::from_utf8(salida).unwrap();
+        let lineas: Vec<&str> = texto.lines().collect();
+        assert_eq!(lineas.len(), 3);
+        assert_eq!(json::parse(lineas[0]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
+        assert_eq!(json::parse(lineas[1]).unwrap().get("ok"), Some(&JsonValue::Bool(false)));
+        let v3 = json::parse(lineas[2]).unwrap();
+        assert_eq!(v3.get("ok"), Some(&JsonValue::Bool(true)));
+        assert_eq!(v3.get("requiereConfirmacionHumana"), Some(&JsonValue::Bool(true)));
     }
 }

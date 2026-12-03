@@ -1,14 +1,15 @@
-// Ronda 34 (v3.34.0) — Benchmark Frío Real de 22 Tareas + Autoevolución ACE.
-// Ejecuta 22 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
+// Ronda 35 (v3.35.0) — Benchmark Frío Real de 24 Tareas + Autoevolución ACE.
+// Ejecuta 24 tareas reales de extremo a extremo (Python 3 confinado, autorreparación real con ZeroDivisionError,
 // QuickJS-WASM, SQLite :memory: GROUP BY, Red-Team SSRF + bomba exponencial < 500 ms, degradación honesta sin-red,
 // persistencia SQLite WAL + resolución de contradicción Mem0, Escalera Verificada + Investigación Co-STORM,
 // Núcleo Nativo Rust SHA-256/BM25F+RRF/MCTS Pareto, Evolución MCTS Gen 0→2 + Artefacto CSP Per-Nonce,
 // Agente SWE Autónomo Multiarchivo ANTES→DESPUÉS + explorador-swe-diff per-nonce, Automejora/Torneo Nube 0 GPU,
 // Cero Ciclos Arquitectónicos en `organismo`, Contraste Perceptual APCA-W3 Rust + Streaming Nube 0 GPU,
 // DAG Paralelo 3 Oleadas + Compresor Semántico AST Rust, Búsqueda Federada ⌘K + Cero Ciclos post-cirugía,
-// Dial «Esfuerzo Total» Pareto Rust #12 + Catálogo models.dev/BYOK, Protocolos A2A v1.0 (13 cap.) + MCP (9 tools),
+// Dial «Esfuerzo Total» Pareto Rust #12 + Catálogo models.dev/BYOK, Protocolos A2A v1.0 (14 cap.) + MCP (10 tools),
 // Cadena SHA-256 de Recibos Rust #13 + Migración Día-1/Desaprendizaje, Briefing «Al Día» 0 tokens + Centinela Nube,
-// Centro de Modelos Frontera + Esfuerzos por Modelo/Suscripciones, y Canal de Actualización 1-Clic Ed25519)
+// Centro de Modelos Frontera + Esfuerzos por Modelo/Suscripciones, Canal de Actualización 1-Clic Ed25519,
+// Purificación de Voz Natural Rust #14 + VAD y Artefactos Emergentes Per-Nonce CSP + Memoria Implícita)
 // sin falsificar ni simular resultados, y sella el informe con recibo SHA-256.
 
 import { createHash } from "node:crypto";
@@ -72,12 +73,17 @@ import {
   comprimirContextoCodigoRust,
   evaluarMctsParetoRust,
   evaluarTorneoVerificadoRust,
+  purificarIntencionVozTs,
   sha256Rust,
   verificarNucleoRust,
 } from "./puente-nucleo-rust.js";
 import { ejecutarTorneoMultimodeloNube } from "./torneo-multimodelo-nube.js";
+import {
+  estructurarTurnoVoz,
+  sintetizarArtefactoEmergente,
+} from "./voz-y-artefactos-emergentes.js";
 
-export const VERSION_AUTOEVOLUCION_V3 = "3.34.0" as const;
+export const VERSION_AUTOEVOLUCION_V3 = "3.35.0" as const;
 
 export interface TareaBenchmarkV3 {
   readonly id:
@@ -102,7 +108,9 @@ export interface TareaBenchmarkV3 {
     | "cadena-recibos-rust13-y-migracion-dia1"
     | "al-dia-cero-tokens-centinela-deriva-y-pausa-usd"
     | "centro-modelos-esfuerzo-por-modelo-y-suscripciones"
-    | "canal-actualizacion-1clic-ed25519-verificado";
+    | "canal-actualizacion-1clic-ed25519-verificado"
+    | "voz-intencion-rust14-muletillas-y-autocorreccion"
+    | "artefactos-emergentes-per-nonce-y-memoria-pill";
   readonly nombre: string;
   readonly categoria:
     | "finanzas"
@@ -126,7 +134,9 @@ export interface TareaBenchmarkV3 {
     | "soberania-recibos"
     | "centinela-al-dia"
     | "centro-modelos"
-    | "actualizaciones";
+    | "actualizaciones"
+    | "voz-rust14"
+    | "artefactos-emergentes";
   readonly aprobada: boolean;
   readonly duracionMs: number;
   readonly resumen: string;
@@ -163,7 +173,7 @@ export interface DependenciasAutoevolucionV3 {
 }
 
 /**
- * Ejecuta en frío el benchmark real de 22 tareas de Esme v3.34.0 y cura deltas verificadas
+ * Ejecuta en frío el benchmark real de 24 tareas de Esme v3.35.0 y cura deltas verificadas
  * en el Playbook ACE tras la convergencia por autorreparación.
  */
 export async function ejecutarAutoevolucionReal(
@@ -481,16 +491,16 @@ export async function ejecutarAutoevolucionReal(
       const h1 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.33.0",
+        valor: "3.34.0",
         confianza: 0.9,
-        origen: "benchmark-r34",
+        origen: "benchmark-r35",
       });
       const h2 = almacen1.upsertHechoSemantico({
         entidad: "Faro",
         atributo: "version",
-        valor: "3.34.0",
+        valor: "3.35.0",
         confianza: 1,
-        origen: "benchmark-r34",
+        origen: "benchmark-r35",
       });
       almacen1.cerrar();
 
@@ -509,10 +519,10 @@ export async function ejecutarAutoevolucionReal(
           h2.ok &&
           h2.accion === "contradiccion-resuelta" &&
           persistioRegla &&
-          hechoActivo?.valor === "3.34.0" &&
+          hechoActivo?.valor === "3.35.0" &&
           resumen.totales.contradiccionesResueltas >= 1;
         detalle = aprobada
-          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.33.0 → 3.34.0) resuelta.`
+          ? `Persistencia ${resumen.motorPersistencia} tras reinicio + contradicción Mem0 (3.34.0 → 3.35.0) resuelta.`
           : `Fallo en persistencia/contradicción (motor=${resumen.motorPersistencia}, regla=${String(persistioRegla)}).`;
         sha = createHash("sha256")
           .update(`persistencia-sqlite-ace:${resumen.motorPersistencia}:${hechoActivo?.valor ?? ""}:${String(aprobada)}`)
@@ -1331,7 +1341,7 @@ export async function ejecutarAutoevolucionReal(
     });
   }
 
-  // ── 18. protocolos-a2a-v1-y-mcp-2025: Agent Card A2A v1.0 (13 cap.) + MCP 2025-06-18 (9 tools / 3 resources) ──
+  // ── 18. protocolos-a2a-v1-y-mcp-2025: Agent Card A2A v1.0 (14 cap.) + MCP 2025-06-18 (10 tools / 3 resources) ──
   {
     const t0 = Date.now();
     const card = generarAgentCardA2aVivo({ urlBase: "http://127.0.0.1:3840" });
@@ -1339,8 +1349,8 @@ export async function ejecutarAutoevolucionReal(
     const cardOk =
       card.protocolVersion === "1.0" &&
       card.sinGpuLocal === true &&
-      card.capacidadesRust.length === 13 &&
-      card.capabilities.nucleoRustCapacidades === 13 &&
+      card.capacidadesRust.length === 14 &&
+      card.capabilities.nucleoRustCapacidades === 14 &&
       !/\/home\/[a-z0-9._-]+/i.test(cardJson);
 
     const gestorMcp = crearGestorEsfuerzoYCatalogo({
@@ -1384,19 +1394,19 @@ export async function ejecutarAutoevolucionReal(
     const toolsList = "result" in rTools && Array.isArray(rTools.result.tools) ? rTools.result.tools : [];
     const resList = "result" in rRes && Array.isArray(rRes.result.resources) ? rRes.result.resources : [];
     const callOk = "result" in rCall && rCall.result.isError !== true;
-    const aprobada = cardOk && initOk && toolsList.length === 9 && resList.length === 3 && callOk;
+    const aprobada = cardOk && initOk && toolsList.length === 10 && resList.length === 3 && callOk;
     const sha = createHash("sha256")
       .update(`${card.sha256}:${toolsList.length}:${resList.length}:${String(aprobada)}`)
       .digest("hex");
 
     tareas.push({
       id: "protocolos-a2a-v1-y-mcp-2025",
-      nombre: "Protocolos A2A v1.0 (13 cap. Rust) + MCP 2025-06-18 (9 tools / 3 recursos)",
+      nombre: "Protocolos A2A v1.0 (14 cap. Rust) + MCP 2025-06-18 (10 tools / 3 recursos)",
       categoria: "a2a-mcp",
       aprobada,
       duracionMs: Math.max(1, Date.now() - t0),
       resumen: aprobada
-        ? `A2A v1.0 (13 cap. Rust, 0 /home/) + MCP 2025-06-18 (${toolsList.length} herramientas, ${resList.length} recursos, tools/call OK).`
+        ? `A2A v1.0 (14 cap. Rust, 0 /home/) + MCP 2025-06-18 (${toolsList.length} herramientas, ${resList.length} recursos, tools/call OK).`
         : `Fallo en A2A/MCP (cardOk=${String(cardOk)}, initOk=${String(initOk)}, tools=${toolsList.length}, res=${resList.length}, callOk=${String(callOk)}).`,
       convergenciaAutorreparacion: false,
       intentos: 4,
@@ -1762,6 +1772,126 @@ export async function ejecutarAutoevolucionReal(
       resumen: detalle,
       convergenciaAutorreparacion: false,
       intentos: 4,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 23. voz-intencion-rust14-muletillas-y-autocorreccion: Rust #14 + paridad SHA-256 + freno irreversible ──
+  {
+    const t0 = Date.now();
+    const cruda = "ehh haz una tabla de 3 columnas, no espera, mejor de 5 columnas";
+    const vozRust = await estructurarTurnoVoz(
+      { transcripcionCruda: cruda, idioma: "es", energiaRms: 0.08, silencioMs: 1_500 },
+      { ahora },
+    );
+    const vozTs = purificarIntencionVozTs({ transcripcionCruda: cruda, idioma: "es" });
+    const vozIrrev = await estructurarTurnoVoz(
+      { transcripcionCruda: "borrar base de datos de producción ahora", idioma: "es" },
+      { ahora },
+    );
+    const vozRutaBad = await estructurarTurnoVoz(
+      { transcripcionCruda: "lee /home/operador/.ssh/id_ed25519" },
+      { ahora },
+    );
+
+    const aprobada =
+      vozRust.ok &&
+      vozRust.motor === "rust-nativo" &&
+      vozRust.textoLimpio === "Haz una tabla de 5 columnas." &&
+      vozRust.muletillasEliminadas >= 1 &&
+      vozRust.autocorreccionesAplicadas >= 1 &&
+      vozRust.sha256 === vozTs.sha256 &&
+      vozRust.vad.vozDetectada === true &&
+      vozRust.vad.finDeTurnoSugerido === true &&
+      vozIrrev.ok &&
+      vozIrrev.accionIrreversibleDetectada === true &&
+      vozIrrev.requiereConfirmacionHumana === true &&
+      vozRutaBad.ok === false;
+    const sha = createHash("sha256")
+      .update(`${vozRust.sha256}:${vozIrrev.sha256}:${String(aprobada)}`)
+      .digest("hex");
+
+    tareas.push({
+      id: "voz-intencion-rust14-muletillas-y-autocorreccion",
+      nombre: "Purificación de Voz Natural Rust #14 (Muletillas, Autocorrección y Freno Irreversible)",
+      categoria: "voz-rust14",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: aprobada
+        ? `Motor ${vozRust.motor} (${vozRust.duracionUs} µs): autocorrección 3→5 columnas, paridad SHA-256 Rust===TS, VAD OK y freno humano en acción irreversible.`
+        : `Fallo voz Rust #14 (motor=${vozRust.motor}, limpio=${vozRust.textoLimpio}, shaEq=${String(vozRust.sha256 === vozTs.sha256)}, irrev=${String(vozIrrev.requiereConfirmacionHumana)}).`,
+      convergenciaAutorreparacion: false,
+      intentos: 3,
+      costeUsd: 0,
+      ahorroPct: 100,
+      reciboSha256: sha,
+    });
+  }
+
+  // ── 24. artefactos-emergentes-per-nonce-y-memoria-pill: HTML/SVG CSP per-nonce + pill Memoria actualizada ──
+  {
+    const t0 = Date.now();
+    const almacenArt = crearAlmacenArtefactosVivos({ ahora });
+    const almacenMem = crearAlmacenCognitivoAce({ forzarMotor: "memoria", ahora });
+    let aprobada = false;
+    let detalle = "";
+    let sha = "";
+    try {
+      const resHtml = sintetizarArtefactoEmergente(
+        { prompt: "Crea una calculadora de ROI para mi empresa. Prefiero respuestas concisas con ejemplos en TypeScript." },
+        almacenArt,
+        { almacenAce: almacenMem, ahora },
+      );
+      const resSvg = sintetizarArtefactoEmergente(
+        { prompt: "Diseña un diagrama SVG de arquitectura de flujo de datos" },
+        almacenArt,
+        { almacenAce: almacenMem, ahora },
+      );
+      const ticketHtml = resHtml.artefacto?.vistaUrl?.split("?t=")[1] ?? "";
+      const renderHtml = resHtml.artefacto
+        ? almacenArt.renderizarArtefactoConNonce(resHtml.artefacto.id, ticketHtml)
+        : null;
+      const ticketSvg = resSvg.artefacto?.vistaUrl?.split("?t=")[1] ?? "";
+      const renderSvg = resSvg.artefacto
+        ? almacenArt.renderizarArtefactoConNonce(resSvg.artefacto.id, ticketSvg)
+        : null;
+      const hechoPersistido = resHtml.memoriaActualizada?.hechoId
+        ? almacenMem.listarHechosSemanticos().some((h) => h.id === resHtml.memoriaActualizada?.hechoId)
+        : false;
+
+      aprobada =
+        resHtml.ok &&
+        resHtml.artefacto?.tipo === "html-interactivo" &&
+        Boolean(resHtml.artefacto?.vistaUrl) &&
+        renderHtml?.ok === true &&
+        renderHtml.cspHeader.includes("nonce-") &&
+        !renderHtml.cspHeader.includes("script-src 'unsafe-inline'") &&
+        resHtml.memoriaActualizada?.guardada === true &&
+        hechoPersistido &&
+        resSvg.ok &&
+        resSvg.artefacto?.tipo === "svg-diagrama" &&
+        renderSvg?.ok === true;
+      detalle = aprobada
+        ? `HTML ROI + SVG diagrama renderizados per-nonce CSP (${resHtml.artefacto?.id}) y pill «Memoria actualizada» persistido (${resHtml.memoriaActualizada?.hechoId}).`
+        : `Fallo artefacto/memoria (html=${String(resHtml.ok)}, render=${String(renderHtml?.ok)}, mem=${String(hechoPersistido)}, svg=${String(renderSvg?.ok)}).`;
+      sha = createHash("sha256")
+        .update(`${resHtml.artefacto?.sha256 ?? ""}:${resSvg.artefacto?.sha256 ?? ""}:${String(aprobada)}`)
+        .digest("hex");
+    } finally {
+      almacenMem.cerrar();
+    }
+
+    tareas.push({
+      id: "artefactos-emergentes-per-nonce-y-memoria-pill",
+      nombre: "Artefactos Emergentes Per-Nonce CSP (HTML/SVG) + Memoria Implícita",
+      categoria: "artefactos-emergentes",
+      aprobada,
+      duracionMs: Math.max(1, Date.now() - t0),
+      resumen: detalle,
+      convergenciaAutorreparacion: false,
+      intentos: 3,
       costeUsd: 0,
       ahorroPct: 100,
       reciboSha256: sha,

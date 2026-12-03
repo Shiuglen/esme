@@ -62,6 +62,16 @@ function sanearMensaje(m: MensajeEstudioV3): MensajeEstudioV3 {
     ...(typeof m.duracionMs === "number" && Number.isFinite(m.duracionMs) && m.duracionMs >= 0
       ? { duracionMs: Math.round(m.duracionMs) }
       : {}),
+    ...(m.artefactoId ? { artefactoId: sanearTextoParaPersistencia(m.artefactoId, 64) } : {}),
+    ...(m.memoriaActualizada && m.memoriaActualizada.guardada
+      ? {
+          memoriaActualizada: {
+            guardada: true,
+            resumen: sanearTextoParaPersistencia(m.memoriaActualizada.resumen, 140),
+            hechoId: sanearTextoParaPersistencia(m.memoriaActualizada.hechoId, 64),
+          },
+        }
+      : {}),
     ...(m.veredicto ? { veredicto: sanearTextoParaPersistencia(m.veredicto, 120) } : {}),
     ...(m.reciboSha256 ? { reciboSha256: sanearTextoParaPersistencia(m.reciboSha256, 80) } : {}),
     ...(m.modoEjecucion ? { modoEjecucion: m.modoEjecucion } : {}),
@@ -159,6 +169,20 @@ export function cargarSesionesPersistentes(storage?: Storage | null): readonly S
             ...(typeof m.esfuerzoUsado === "string" ? { esfuerzoUsado: m.esfuerzoUsado } : {}),
             ...(typeof m.duracionMs === "number" && Number.isFinite(m.duracionMs) && m.duracionMs >= 0
               ? { duracionMs: Math.round(m.duracionMs) }
+              : {}),
+            ...(typeof m.artefactoId === "string" ? { artefactoId: m.artefactoId } : {}),
+            ...(m.memoriaActualizada &&
+            typeof m.memoriaActualizada === "object" &&
+            (m.memoriaActualizada as Record<string, unknown>).guardada === true &&
+            typeof (m.memoriaActualizada as Record<string, unknown>).resumen === "string" &&
+            typeof (m.memoriaActualizada as Record<string, unknown>).hechoId === "string"
+              ? {
+                  memoriaActualizada: {
+                    guardada: true,
+                    resumen: (m.memoriaActualizada as Record<string, unknown>).resumen as string,
+                    hechoId: (m.memoriaActualizada as Record<string, unknown>).hechoId as string,
+                  },
+                }
               : {}),
             ...(typeof m.veredicto === "string" ? { veredicto: m.veredicto } : {}),
             ...(typeof m.reciboSha256 === "string" ? { reciboSha256: m.reciboSha256 } : {}),

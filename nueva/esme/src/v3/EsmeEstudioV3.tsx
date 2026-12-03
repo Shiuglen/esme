@@ -67,6 +67,7 @@ import {
   NODOS_DEMO_INICIAL,
   RUTINAS_DEMO_INICIAL,
   TIENDA_DEMO_INICIAL,
+  type ArtefactoEmergenteV3,
   type ArtefactoVivoV3,
   type ArticuloTiendaVivoV3,
   type ClienteVivoV3,
@@ -84,9 +85,11 @@ import {
   type ModeloCentroV3,
   type ModoConexionV3,
   type PasoChatV3,
+  type PlantillaTrabajoIdR35,
   type RefNavegadorV3,
   type RespuestaSuperacionV3,
   type RutinaVivaV3,
+  type SkinIdR35,
   type SolicitudNecesitaV3,
 } from "./cliente-vivo";
 import {
@@ -96,8 +99,27 @@ import {
   resolverEsfuerzoValidoDeModelo,
   SUSCRIPCIONES_DEMO_R34,
 } from "./catalogo-modelos-ui";
+import {
+  adnParaSkinR35,
+  cargarPreferenciaSkinYPlantilla,
+  guardarPreferenciaSkinYPlantilla,
+  ModalSkinsYPlantillas,
+  resolverPlantillaTrabajoR35,
+  resolverSkinR35,
+} from "./componentes/ModalSkinsYPlantillas";
 import { ModalSuscripcionesYModelos } from "./componentes/ModalSuscripcionesYModelos";
 import { WidgetActualizacionBase } from "./componentes/WidgetActualizacionBase";
+import {
+  agregarVersionEditadaArtefacto,
+  cargarArtefactosPersistentes,
+  detectarMemoriaImplicitaLocal,
+  extraerArtefactosDeMarkdown,
+  guardarArtefactosPersistentes,
+  registrarArtefactoVersionado,
+  sintetizarArtefactoDemoLocal,
+  type ArtefactoVersionadoV3,
+} from "./extractor-artefactos-emergentes";
+import { VistaGaleriaArtefactos } from "./vistas/VistaGaleriaArtefactos";
 import {
   cargarSesionesPersistentes,
   crearOActualizarSesionPersistente,
@@ -373,8 +395,9 @@ const SUPERFICIES_VALIDAS = new Set<SuperficieV3>([
   "avionica",
   "mhs",
   "enjambre",
+  "artefactos",
 ]);
-const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["plantilla", "mesa", "estudio", "documentos", "navegador", "tienda", "rutinas"]);
+const SUPERFICIES_SIMPLE = new Set<SuperficieV3>(["plantilla", "mesa", "estudio", "artefactos", "documentos", "navegador", "tienda", "rutinas"]);
 
 function leerEstadoInicialUrl(): {
   mundo: MundoVisual;
@@ -467,9 +490,20 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   const urlIni = useMemo(() => leerEstadoInicialUrl(), []);
   const cliente = useMemo(() => props.cliente ?? crearClienteVivo(), [props.cliente]);
 
-  const [mundo, setMundo] = useState<MundoVisual>(props.mundoInicial ?? urlIni.mundo);
+  const prefSkinIni = useMemo(() => cargarPreferenciaSkinYPlantilla(), []);
+  const [skinActiva, setSkinActiva] = useState<SkinIdR35>(prefSkinIni.skinId);
+  const [plantillaTrabajoActiva, setPlantillaTrabajoActiva] = useState<PlantillaTrabajoIdR35>(prefSkinIni.plantillaId);
+  const [modalSkinsAbierto, setModalSkinsAbierto] = useState(false);
+
+  const [mundo, setMundo] = useState<MundoVisual>(
+    props.mundoInicial ?? (urlIni.mundo !== "atardecer" ? urlIni.mundo : resolverSkinR35(prefSkinIni.skinId).mundoBase),
+  );
   const [adnActual, setAdnActual] = useState<AdnVisualPersonalizado>(() =>
-    obtenerPresetAdn(props.mundoInicial ?? urlIni.mundo),
+    props.mundoInicial
+      ? obtenerPresetAdn(props.mundoInicial)
+      : urlIni.mundo !== "atardecer"
+        ? obtenerPresetAdn(urlIni.mundo)
+        : adnParaSkinR35(prefSkinIni.skinId),
   );
   const [adnAnterior, setAdnAnterior] = useState<AdnVisualPersonalizado | null>(null);
   const [modalAdnAbierto, setModalAdnAbierto] = useState(false);
@@ -550,6 +584,161 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
   );
   const [modalSuscripcionesAbierto, setModalSuscripcionesAbierto] = useState(false);
   const [widgetActAbierto, setWidgetActAbierto] = useState(false);
+  const [artefactosGaleria, setArtefactosGaleria] = useState<readonly ArtefactoVersionadoV3[]>(() =>
+    cargarArtefactosPersistentes(),
+  );
+  const artefactosGaleriaRef = useRef<readonly ArtefactoVersionadoV3[]>(artefactosGaleria);
+  artefactosGaleriaRef.current = artefactosGaleria;
+  const [artefactoEmergenteId, setArtefactoEmergenteId] = useState<string | null>(null);
+  const artefactoEmergenteActivo = useMemo(
+    () => (artefactoEmergenteId ? artefactosGaleria.find((a) => a.id === artefactoEmergenteId) ?? null : null),
+    [artefactosGaleria, artefactoEmergenteId],
+  );
+  const plantillaTrabajoActual = useMemo(
+    () => resolverPlantillaTrabajoR35(plantillaTrabajoActiva),
+    [plantillaTrabajoActiva],
+  );
+
+  const elegirSkinR35 = (nuevoSkin: SkinIdR35) => {
+    setSkinActiva(nuevoSkin);
+    const adn = adnParaSkinR35(nuevoSkin);
+    aplicarAdnVisual(adn);
+    guardarPreferenciaSkinYPlantilla({ skinId: nuevoSkin, plantillaId: plantillaTrabajoActiva });
+  };
+
+  const elegirPlantillaTrabajoR35 = (nuevaPlantilla: PlantillaTrabajoIdR35) => {
+    setPlantillaTrabajoActiva(nuevaPlantilla);
+    guardarPreferenciaSkinYPlantilla({ skinId: skinActiva, plantillaId: nuevaPlantilla });
+  };
+
+  const registrarVistaPerNonceEnVivo = useCallback(
+    (artId: string, versionNum: number, titulo: string, tipo: ArtefactoEmergenteV3["tipo"], codigo: string) => {
+      if (
+        modoConexion !== "vivo" ||
+        leyVuelo === "directa" ||
+        !cliente.emergerArtefacto ||
+        (tipo !== "html-interactivo" && tipo !== "svg-diagrama")
+      ) {
+        return;
+      }
+      void cliente
+        .emergerArtefacto({
+          prompt: titulo,
+          codigoActual: codigo,
+          tituloActual: titulo,
+          tipoActual: tipo,
+          versionBase: versionNum,
+        })
+        .then((res) => {
+          const vistaUrl = res.ok ? res.artefacto?.vistaUrl : undefined;
+          if (!vistaUrl) return;
+          setArtefactosGaleria((prev) => {
+            const next = prev.map((a) =>
+              a.id === artId
+                ? {
+                    ...a,
+                    versiones: a.versiones.map((v) =>
+                      v.version === versionNum ? { ...v, vistaUrl } : v,
+                    ),
+                  }
+                : a,
+            );
+            artefactosGaleriaRef.current = next;
+            return next;
+          });
+        })
+        .catch(() => undefined);
+    },
+    [cliente, leyVuelo, modoConexion],
+  );
+
+  const promoverOAbrirArtefacto = useCallback(
+    (entrante: ArtefactoEmergenteV3, nota?: string): ArtefactoVersionadoV3 => {
+      const res = registrarArtefactoVersionado(
+        artefactosGaleriaRef.current,
+        entrante,
+        sesionActivaIdRef.current ?? undefined,
+        nota,
+      );
+      artefactosGaleriaRef.current = res.galeria;
+      setArtefactosGaleria(res.galeria);
+      guardarArtefactosPersistentes(res.galeria);
+      setArtefactoEmergenteId(res.activo.id);
+      setPanelDerecho("artefacto");
+      setSuperficie("estudio");
+      const ultima = res.activo.versiones[res.activo.versiones.length - 1];
+      if (ultima && !ultima.vistaUrl) {
+        registrarVistaPerNonceEnVivo(res.activo.id, ultima.version, res.activo.titulo, ultima.tipo, ultima.codigo);
+      }
+      return res.activo;
+    },
+    [registrarVistaPerNonceEnVivo],
+  );
+
+  const cambiarVersionArtefacto = (id: string, version: number) => {
+    setArtefactosGaleria((prev) => {
+      const next = prev.map((a) => (a.id === id ? { ...a, versionActiva: version } : a));
+      guardarArtefactosPersistentes(next);
+      return next;
+    });
+  };
+
+  const guardarNuevaVersionArtefacto = (id: string, nuevoCodigo: string, nota?: string) => {
+    const res = agregarVersionEditadaArtefacto(artefactosGaleriaRef.current, id, nuevoCodigo, nota);
+    artefactosGaleriaRef.current = res.galeria;
+    setArtefactosGaleria(res.galeria);
+    guardarArtefactosPersistentes(res.galeria);
+    if (res.activo) {
+      const ultima = res.activo.versiones[res.activo.versiones.length - 1];
+      if (ultima) {
+        registrarVistaPerNonceEnVivo(res.activo.id, ultima.version, res.activo.titulo, ultima.tipo, ultima.codigo);
+      }
+    }
+  };
+
+  const eliminarArtefactoDeGaleria = (id: string) => {
+    setArtefactosGaleria((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      guardarArtefactosPersistentes(next);
+      return next;
+    });
+    if (artefactoEmergenteId === id) {
+      setArtefactoEmergenteId(null);
+      if (panelDerecho === "artefacto") setPanelDerecho(null);
+    }
+  };
+
+  const ramificarDesdeMensaje = (mensajeId: string) => {
+    const idx = mensajesRef.current.findIndex((m) => m.id === mensajeId);
+    if (idx === -1) return;
+    const ramaMsgs = mensajesRef.current.slice(0, idx + 1);
+    const idRama = `rama-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const sesionOrigen = sesionesVisiblesRail.find((s) => s.id === sesionActivaIdRef.current);
+    const tituloBase = sesionOrigen?.titulo ?? ramaMsgs[0]?.texto.slice(0, 48) ?? "Conversación";
+    const nuevaRama: SesionPersistenteV3 = {
+      id: idRama,
+      titulo: `⑂ ${tituloBase}`.slice(0, 72),
+      proyecto: proyectoActivo,
+      icono: "mensaje",
+      actualizadaEnIso: new Date().toISOString(),
+      mensajes: ramaMsgs,
+    };
+    const nextSesiones = [nuevaRama, ...sesionesUsuarioRef.current];
+    sesionesUsuarioRef.current = nextSesiones;
+    setSesionesUsuario(nextSesiones);
+    guardarSesionesPersistentes(nextSesiones);
+    sesionActivaIdRef.current = idRama;
+    setSesionActivaId(idRama);
+    mensajesRef.current = ramaMsgs;
+    setMensajes(ramaMsgs);
+    setSuperficie("estudio");
+  };
+
+  const olvidarMemoriaDesdePill = (hechoId: string) => {
+    if (cliente.desaprenderRecuerdo) {
+      void cliente.desaprenderRecuerdo({ objetivoId: hechoId, motivo: "Olvidar desde pill en chat" }).catch(() => undefined);
+    }
+  };
   const [borrador, setBorrador] = useState("");
   const [vozActiva, setVozActiva] = useState(false);
   const [usarMotorReal, setUsarMotorReal] = useState(false);
@@ -1350,6 +1539,39 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
         setModoConexion(modoActual);
         setPasosStreaming([]);
         if (res.artefacto) setArtefactoActual(res.artefacto);
+
+        // Ronda 35 — Detección y surgimiento automático de Artefactos + Memoria Implícita
+        let artefactoEmergenteTurnoId: string | undefined;
+        const pideCrearArtefacto =
+          /\b(?:crea|cr[eé]ame|haz|hazme|dise[nñ]a|genera|construye|build|create)\b.{0,45}\b(?:calculadora|simulador|dashboard|tabla|diagrama|svg|app|aplicaci[oó]n|html|gr[aá]fico|componente)\b/i.test(
+            limpio,
+          );
+        const extraidosMd = extraerArtefactosDeMarkdown(res.respuesta);
+        const permitirRespaldoLocalDemo = modoActual !== "vivo" && leyVuelo !== "directa";
+        const candidatoArtefacto: ArtefactoEmergenteV3 | null =
+          res.artefacto && (res.artefacto.html || res.artefacto.codigo)
+            ? {
+                id: res.artefacto.id,
+                titulo: res.artefacto.titulo,
+                tipo: res.artefacto.html?.trimStart().startsWith("<svg")
+                  ? "svg-diagrama"
+                  : res.artefacto.html
+                    ? "html-interactivo"
+                    : "codigo",
+                lenguaje: res.artefacto.html ? "html" : "ts",
+                codigo: res.artefacto.html ?? res.artefacto.codigo ?? "",
+                vistaUrl: res.artefacto.vistaUrl,
+                sha256: res.reciboSha256 ?? "",
+              }
+            : extraidosMd[0] ?? (res.ok && permitirRespaldoLocalDemo && pideCrearArtefacto ? sintetizarArtefactoDemoLocal(limpio) : null);
+
+        if (res.ok && candidatoArtefacto) {
+          const reg = promoverOAbrirArtefacto(candidatoArtefacto);
+          artefactoEmergenteTurnoId = reg.id;
+        }
+        const memoriaDelTurno =
+          res.memoriaActualizada ?? (res.ok && permitirRespaldoLocalDemo ? detectarMemoriaImplicitaLocal(limpio) : null);
+
         const enlacePanel =
           limpio.toLowerCase().includes("naveg") || limpio.startsWith("/flota")
             ? { modo: "navegador" as const, etiqueta: "Abrir Navegador IA (@e1)" }
@@ -1380,6 +1602,8 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           modelo: res.modeloEtiqueta ?? modeloTurnoNombre,
           esfuerzoUsado: esfuerzoTurnoEtiqueta,
           duracionMs: duracionRealMs,
+          ...(artefactoEmergenteTurnoId ? { artefactoId: artefactoEmergenteTurnoId } : {}),
+          ...(memoriaDelTurno ? { memoriaActualizada: memoriaDelTurno } : {}),
           texto: res.respuesta,
           veredicto: veredictoHonesto,
           reciboSha256: res.reciboSha256,
@@ -1618,15 +1842,43 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               ].map(renderBotonRail);
             }
 
+            // Ronda 35: Vista Predeterminada Pura y Universal (4 puertas humanas estándar)
             const bloqueHumano = [
               {
                 id: "nueva",
-                label: "Nueva sesión",
+                label: "Nuevo chat",
                 atajo: "1",
                 icono: Plus,
                 onClick: nuevaSesion,
                 activo: superficie === "estudio" && !conversacionActiva && !panelDerecho,
               },
+              {
+                id: "artefactos",
+                label: "Artefactos",
+                atajo: "A",
+                icono: Layers,
+                onClick: () => irASuperficie("artefactos"),
+                activo: superficie === "artefactos",
+              },
+              {
+                id: "proyectos",
+                label: "Proyectos",
+                atajo: "9",
+                icono: Folder,
+                onClick: () => irASuperficie("documentos"),
+                activo: superficie === "documentos",
+              },
+              {
+                id: "auto",
+                label: "Automatizaciones",
+                atajo: "6",
+                icono: Repeat2,
+                onClick: () => irASuperficie("rutinas"),
+                activo: superficie === "rutinas",
+              },
+            ];
+
+            const bloqueIngenieria = [
               {
                 id: "laboratorio",
                 label: "Laboratorio",
@@ -1654,9 +1906,6 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onClick: () => irASuperficie("mesa"),
                 activo: superficie === "mesa",
               },
-            ];
-
-            const bloqueIngenieria = [
               {
                 id: "plantilla",
                 label: "Plantilla activa",
@@ -1668,7 +1917,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               {
                 id: "documentos",
                 label: "Documentos y Equipo",
-                atajo: "9",
+                atajo: "",
                 icono: FileText,
                 onClick: () => irASuperficie("documentos"),
                 activo: superficie === "documentos",
@@ -1696,14 +1945,6 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 icono: Hammer,
                 onClick: () => irASuperficie("forja"),
                 activo: superficie === "forja",
-              },
-              {
-                id: "auto",
-                label: "Automatizaciones",
-                atajo: "6",
-                icono: Repeat2,
-                onClick: () => irASuperficie("rutinas"),
-                activo: superficie === "rutinas",
               },
               {
                 id: "avionica",
@@ -1736,9 +1977,28 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 <div data-testid="rail-grupo-principal" className="space-y-1">
                   {bloqueHumano.map(renderBotonRail)}
                 </div>
+                <button
+                  type="button"
+                  data-testid="btn-abrir-skins-plantillas"
+                  onClick={() => {
+                    sonarDetent();
+                    setModalSkinsAbierto(true);
+                    setDrawerMovilAbierto(false);
+                  }}
+                  className="mt-2 flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors"
+                  style={{ borderColor: pal.linea, color: pal.tintaSecundaria }}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Palette className="size-3.5 shrink-0" style={{ color: pal.acentoTexto }} />
+                    <span className="truncate">Skins y Plantillas</span>
+                  </span>
+                  <span className="truncate font-mono text-[10px]" style={{ color: pal.tintaSuave }}>
+                    {plantillaTrabajoActual.etiquetaCorta}
+                  </span>
+                </button>
                 <details
                   data-testid="rail-grupo-ingenieria"
-                  className="mt-4 border-t pt-3"
+                  className="mt-3 border-t pt-2.5"
                   style={{ borderColor: pal.linea }}
                 >
                   <summary
@@ -1778,6 +2038,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
 
         <details
           data-testid="rail-grupo-sesiones"
+          open
           className="mt-4 border-t pt-3"
           style={{ borderColor: pal.linea }}
         >
@@ -1785,7 +2046,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
             className="flex cursor-pointer list-none items-center justify-between px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-85 [&::-webkit-details-marker]:hidden"
             style={{ color: pal.tintaSuave }}
           >
-            <span>Sesiones</span>
+            <span>Chats recientes</span>
             <span className="font-mono text-[10.5px] opacity-60">{sesionesVisiblesRail.length}</span>
           </summary>
           <div className="mt-1 space-y-0.5">
@@ -2062,7 +2323,7 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               versionEtiqueta={
                 estadoOrganismo.version && /^\d+\.\d+/.test(estadoOrganismo.version)
                   ? estadoOrganismo.version.split(".").slice(0, 2).join(".")
-                  : "3.34"
+                  : "3.35"
               }
               abiertoExterno={widgetActAbierto}
               onCambiarAbierto={setWidgetActAbierto}
@@ -2216,7 +2477,9 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                                     ? "ESME MHS+ · Hardware"
                                     : superficie === "enjambre"
                                       ? "Enjambre Nativo · Flota Multi-Casa"
-                                      : "Cabina de Aviónica y Faro 133"}
+                                      : superficie === "artefactos"
+                                        ? "Artefactos"
+                                        : "Cabina de Aviónica y Faro 133"}
                 </span>
               )}
             </div>
@@ -2503,6 +2766,38 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
                 onResultadoSuperacion={setUltimaSuperacion}
                 onAbrirMultipista={abrirEstudioMultipista}
                 onAbrirArtefactoEnLienzo={abrirArtefactoSuperacionEnLienzo}
+                sugerenciasPlantilla={plantillaTrabajoActual.sugerencias}
+                subtituloPortada={plantillaTrabajoActual.subtituloPortada}
+                artefactosGaleria={artefactosGaleria}
+                artefactoEmergenteActivo={artefactoEmergenteActivo}
+                onAbrirArtefactoId={(id) => {
+                  setArtefactoEmergenteId(id);
+                  setPanelDerecho("artefacto");
+                }}
+                onPromoverBloqueAArtefacto={(art) => {
+                  promoverOAbrirArtefacto(art);
+                }}
+                onCambiarVersionArtefacto={cambiarVersionArtefacto}
+                onGuardarNuevaVersionArtefacto={guardarNuevaVersionArtefacto}
+                onCerrarArtefactoEmergente={() => setArtefactoEmergenteId(null)}
+                onOlvidarMemoria={olvidarMemoriaDesdePill}
+                onRamificarDesdeMensaje={ramificarDesdeMensaje}
+              />
+            )}
+
+            {superficie === "artefactos" && (
+              <VistaGaleriaArtefactos
+                pal={pal}
+                artefactos={artefactosGaleria}
+                onAbrirArtefacto={(art) => {
+                  setArtefactoEmergenteId(art.id);
+                  setPanelDerecho("artefacto");
+                  setSuperficie("estudio");
+                }}
+                onCrearEjemploRapido={() => {
+                  promoverOAbrirArtefacto(sintetizarArtefactoDemoLocal("simulador interactivo ROI"));
+                }}
+                onEliminarArtefacto={eliminarArtefactoDeGaleria}
               />
             )}
 
@@ -2853,6 +3148,19 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
               : undefined
           }
           onEjecutarComandoVivo={({ tipo, argumento }) => {
+            if (tipo === "voz") {
+              setSuperficie("estudio");
+              setVozActiva(true);
+              return;
+            }
+            if (tipo === "artefactos") {
+              irASuperficie("artefactos");
+              return;
+            }
+            if (tipo === "skins") {
+              setModalSkinsAbierto(true);
+              return;
+            }
             if (tipo === "modelos" || tipo === "suscripciones") {
               setModalSuscripcionesAbierto(true);
               return;
@@ -2902,6 +3210,16 @@ export function EsmeEstudioV3(props: PropsEsmeEstudioV3 = {}): React.JSX.Element
           pal={pal}
           suscripciones={suscripcionesCentro}
           onActualizarCentro={recargarCentroModelos}
+        />
+
+        <ModalSkinsYPlantillas
+          abierto={modalSkinsAbierto}
+          onCerrar={() => setModalSkinsAbierto(false)}
+          pal={pal}
+          skinActiva={skinActiva}
+          plantillaActiva={plantillaTrabajoActiva}
+          onElegirSkin={elegirSkinR35}
+          onElegirPlantilla={elegirPlantillaTrabajoR35}
         />
 
         <EstudioAdnModal

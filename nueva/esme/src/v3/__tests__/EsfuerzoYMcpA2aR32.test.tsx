@@ -158,7 +158,7 @@ describe("Ronda 32 (v3.32.0) — Dial Esfuerzo Total, BYOK Nube, A2A v1.0 / MCP 
         onIrASuperficie={vi.fn()}
       />,
     );
-    expect(screen.getByTestId("isla-dinamica-esme").textContent).toContain("Rust 5 µs · 13 cap. · 0 GPU");
+    expect(screen.getByTestId("isla-dinamica-esme").textContent).toContain("Rust 5 µs · 14 cap. · 0 GPU");
 
     const fetch403: typeof fetch = async () =>
       new Response(JSON.stringify({ ok: false, error: "Prohibido en Ley Directa" }), {
@@ -353,7 +353,7 @@ describe("Ronda 32 (v3.32.0) — Dial Esfuerzo Total, BYOK Nube, A2A v1.0 / MCP 
       />,
     );
     fireEvent.click(screen.getByTestId("isla-dinamica-esme").querySelector("button")!);
-    expect(screen.getByTestId("isla-accion-mesa").textContent).toContain("Bench 22/22");
+    expect(screen.getByTestId("isla-accion-mesa").textContent).toContain("Bench 24/24");
 
     render(
       <PaletaComandosViva

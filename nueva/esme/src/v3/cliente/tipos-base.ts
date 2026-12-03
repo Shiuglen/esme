@@ -67,6 +67,11 @@ export interface RespuestaChatV3 {
   readonly verificadoEnSandbox?: boolean;
   readonly pasos?: readonly PasoChatV3[];
   readonly artefacto?: ArtefactoVivoV3;
+  readonly memoriaActualizada?: {
+    readonly guardada: boolean;
+    readonly resumen: string;
+    readonly hechoId: string;
+  } | null;
   readonly relevoSugerido?: {
     readonly motivo: string;
     readonly alternativas: readonly CasaIA[];

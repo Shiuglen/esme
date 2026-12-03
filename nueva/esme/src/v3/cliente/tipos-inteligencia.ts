@@ -17,6 +17,13 @@ import type {
   RespuestaSeleccionarModeloV3,
   SolicitudSeleccionarModeloV3,
 } from "./tipos-modelos-r34";
+import type {
+  EntradaPurificarVozV3,
+  RespuestaEmergerArtefactoV3,
+  ResultadoPurificarVozV3,
+  SolicitudEmergerArtefactoV3,
+} from "./tipos-experiencia-r35";
+export type * from "./tipos-experiencia-r35";
 export type * from "./tipos-modelos-r34";
 export type * from "./tipos-soberania-r33";
 import type {
@@ -491,6 +498,13 @@ export interface ClienteVivoV3 {
   readonly seleccionarModeloYEsfuerzo?: (
     req: SolicitudSeleccionarModeloV3,
   ) => Promise<RespuestaSeleccionarModeloV3>;
+  // Ronda 35 — Voz Natural Inteligente y Artefactos Emergentes
+  readonly purificarIntencionVoz?: (
+    req: EntradaPurificarVozV3,
+  ) => Promise<ResultadoPurificarVozV3>;
+  readonly emergerArtefacto?: (
+    req: SolicitudEmergerArtefactoV3,
+  ) => Promise<RespuestaEmergerArtefactoV3>;
 }
 
 export interface ResultadoEjecucionDagClienteV3 {

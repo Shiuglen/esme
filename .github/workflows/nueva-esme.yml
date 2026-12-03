@@ -89,6 +89,7 @@ jobs:
           pruebas/soberania-recibos-migracion-r33.test.ts
           pruebas/integracion-soberania-r33.test.ts
           pruebas/modelos-suscripciones-y-base-r34.test.ts
+          pruebas/voz-artefactos-emergentes-r35.test.ts
 
   estudio-web:
     runs-on: ubuntu-latest

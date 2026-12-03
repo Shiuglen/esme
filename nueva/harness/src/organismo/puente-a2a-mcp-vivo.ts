@@ -44,8 +44,9 @@ import {
   type SolicitudComprimirContextoRustV3,
   type SolicitudPlanificarDagRustV3,
 } from "./puente-nucleo-rust.js";
+import { estructurarTurnoVoz, type IdiomaVozR35 } from "./voz-y-artefactos-emergentes.js";
 
-export const VERSION_PUENTE_A2A_MCP_V3 = "3.34.0" as const;
+export const VERSION_PUENTE_A2A_MCP_V3 = "3.35.0" as const;
 export const VERSION_PROTOCOLO_MCP_VIVO = "2025-06-18" as const;
 export const VERSION_PROTOCOLO_A2A_VIVO = "1.0" as const;
 export const RUTA_AGENT_CARD_WELL_KNOWN_V1 = "/.well-known/agent-card.json" as const;
@@ -65,9 +66,11 @@ export const CAPACIDADES_RUST_A2A_R32: readonly string[] = [
   "comprimir_contexto_codigo",
   "calcular_esfuerzo_pareto_nube",
   "verificar_cadena_recibos_y_presupuesto",
+  "purificar_intencion_voz",
 ];
 
 export const CAPACIDADES_RUST_A2A_R33: readonly string[] = CAPACIDADES_RUST_A2A_R32;
+export const CAPACIDADES_RUST_A2A_R35: readonly string[] = CAPACIDADES_RUST_A2A_R32;
 
 export interface InterfazSoportadaA2aV1 {
   readonly url: string;
@@ -141,7 +144,8 @@ export interface HerramientaMcpVivoDefinicionV3 {
     | "esme_buscar_federado"
     | "esme_automejorar_grafo"
     | "esme_rust_verificar_cadena"
-    | "esme_al_dia_cero_tokens";
+    | "esme_al_dia_cero_tokens"
+    | "esme_rust_purificar_voz";
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
 }
@@ -291,7 +295,7 @@ function serializarJsonCanonico(valor: unknown): string {
 const HABILIDADES_ORGANISMO_VIVO_R32: readonly HabilidadA2A[] = [
   {
     id: "esme_rust_12_capacidades",
-    name: "Núcleo Rust Nativo (13 capacidades deterministas, 0 unsafe)",
+    name: "Núcleo Rust Nativo (14 capacidades deterministas, 0 unsafe)",
     description:
       "Ejecuta en microsegundos sobre daemon persistente Rust std (0 crates externos): SHA-256 NIST, " +
       "búsqueda híbrida BM25F+RRF, MCTS UCB1+Pareto, física Fruchterman-Reingold, auditoría Red-Team, " +
@@ -422,7 +426,7 @@ export function generarAgentCardA2aVivo(
     protocolVersion: VERSION_PROTOCOLO_A2A_VIVO,
     name: baseValidada.name,
     description:
-      "Organismo verificable de ingeniería multi-IA (v3.34.0): núcleo nativo Rust de 13 capacidades sin GPU local, " +
+      "Organismo verificable de ingeniería multi-IA: núcleo nativo Rust de 14 capacidades sin GPU local (incluyendo purificación de intención de voz), " +
       "memoria cognitiva ACE en SQLite WAL con migración Día-1 y desaprendizaje SHA-256, búsqueda federada BM25F+RRF, " +
       "orquestador DAG paralelo, Dial de Esfuerzo Total Pareto (models.dev/BYOK), briefing Al Día 0 tokens y centinela nube.",
     version: VERSION_PUENTE_A2A_MCP_V3,
@@ -491,7 +495,7 @@ export const HERRAMIENTAS_MCP_VIVO_ESME: readonly HerramientaMcpVivoDefinicionV3
   {
     name: "esme_estado_organismo",
     description:
-      "Devuelve el estado vivo del organismo Esme v3.34.0: disponibilidad y 13 capacidades del núcleo Rust, " +
+      "Devuelve el estado vivo del organismo Esme v3.35.0: disponibilidad y 14 capacidades del núcleo Rust, " +
       "política cero GPU local, resumen de memoria cognitiva ACE y conteo de modelos nube disponibles.",
     inputSchema: {
       type: "object",
@@ -624,18 +628,35 @@ export const HERRAMIENTAS_MCP_VIVO_ESME: readonly HerramientaMcpVivoDefinicionV3
       },
     },
   },
+  {
+    name: "esme_rust_purificar_voz",
+    description:
+      "Purifica una transcripción hablada (muletillas ES/EN, tartamudeos, autocorrecciones habladas), clasifica intención, " +
+      "evalúa VAD y bloquea acciones irreversibles para confirmación humana vía Rust #14 `purificar_intencion_voz`.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["transcripcionCruda"],
+      properties: {
+        transcripcionCruda: { type: "string", minLength: 1, maxLength: 16384 },
+        idioma: { type: "string", enum: ["es", "en", "auto"] },
+        energiaRms: { type: "number", minimum: 0, maximum: 1 },
+        silencioMs: { type: "number", minimum: 0, maximum: 120000 },
+      },
+    },
+  },
 ];
 
 export const RECURSOS_MCP_VIVO_ESME: readonly RecursoMcpVivoDefinicionV3[] = [
   {
     uri: "esme://agent-card",
     name: "Agent Card A2A v1.0 de Esme",
-    description: "Documento público A2A v1.0 con interfaces JSONRPC/HTTP+JSON, 13 capacidades Rust y skills.",
+    description: "Documento público A2A v1.0 con interfaces JSONRPC/HTTP+JSON, 14 capacidades Rust y skills.",
     mimeType: "application/json",
   },
   {
     uri: "esme://rust/capacidades",
-    name: "Estado y 13 Capacidades del Núcleo Rust",
+    name: "Estado y 14 Capacidades del Núcleo Rust",
     description: "Estado en vivo del binario esme-nucleo-rs, modo de conexión, latencia en microsegundos y vector NIST.",
     mimeType: "application/json",
   },
@@ -1155,6 +1176,31 @@ export async function despacharJsonRpcMcpVivo(
             opcionesPuenteRust: deps.opcionesPuenteRust,
           });
           return exitoRpc(rpcId, empaquetarResultadoHerramienta(briefing, false, tokensOcultos), tokensOcultos);
+        }
+
+        if (toolName === "esme_rust_purificar_voz") {
+          if (typeof args.transcripcionCruda !== "string" || args.transcripcionCruda.trim().length === 0) {
+            return errorRpc(rpcId, -32602, "esme_rust_purificar_voz requiere 'transcripcionCruda' no vacía.", tokensOcultos);
+          }
+          if (args.idioma !== undefined && args.idioma !== "es" && args.idioma !== "en" && args.idioma !== "auto") {
+            return errorRpc(rpcId, -32602, "esme_rust_purificar_voz: 'idioma' inválido (es, en, auto).", tokensOcultos);
+          }
+          if (args.energiaRms !== undefined && (typeof args.energiaRms !== "number" || !Number.isFinite(args.energiaRms) || args.energiaRms < 0 || args.energiaRms > 1)) {
+            return errorRpc(rpcId, -32602, "esme_rust_purificar_voz: 'energiaRms' debe ser finito en [0, 1].", tokensOcultos);
+          }
+          if (args.silencioMs !== undefined && (typeof args.silencioMs !== "number" || !Number.isFinite(args.silencioMs) || args.silencioMs < 0 || args.silencioMs > 120_000)) {
+            return errorRpc(rpcId, -32602, "esme_rust_purificar_voz: 'silencioMs' debe ser finito en [0, 120000].", tokensOcultos);
+          }
+          const resVoz = await estructurarTurnoVoz(
+            {
+              transcripcionCruda: args.transcripcionCruda,
+              ...(args.idioma ? { idioma: args.idioma as IdiomaVozR35 } : {}),
+              ...(typeof args.energiaRms === "number" ? { energiaRms: args.energiaRms } : {}),
+              ...(typeof args.silencioMs === "number" ? { silencioMs: args.silencioMs } : {}),
+            },
+            { opcionesPuenteRust: deps.opcionesPuenteRust, tokensOcultos },
+          );
+          return exitoRpc(rpcId, empaquetarResultadoHerramienta(resVoz, !resVoz.ok, tokensOcultos), tokensOcultos);
         }
 
         return errorRpc(rpcId, -32602, `Herramienta MCP no manejada: ${toolName}`, tokensOcultos);

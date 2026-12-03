@@ -61,6 +61,7 @@ export interface PropsPortadaVivaChat {
   readonly estadoOrbe?: EstadoOrbe;
   readonly modoSuperacion?: boolean;
   readonly casasActivas?: readonly CasaIA[];
+  readonly subtituloPersonalizado?: string;
 }
 
 export function PortadaVivaChat({
@@ -69,6 +70,7 @@ export function PortadaVivaChat({
   estadoOrbe = "reposo",
   modoSuperacion = false,
   casasActivas = ["anthropic", "google", "deepseek", "qwen"],
+  subtituloPersonalizado,
 }: PropsPortadaVivaChat): React.JSX.Element {
   return (
     <div data-testid="portada-viva-chat" className="w-full space-y-4 text-center">
@@ -111,7 +113,7 @@ export function PortadaVivaChat({
               textShadow: paleta.esClaro ? "none" : "0 1px 14px rgba(12, 9, 7, 0.78)",
             }}
           >
-            Varias mentes, memoria persistente y prueba ejecutable antes de responder.
+            {subtituloPersonalizado ?? "Varias mentes, memoria persistente y prueba ejecutable antes de responder."}
           </p>
         )}
       </div>
