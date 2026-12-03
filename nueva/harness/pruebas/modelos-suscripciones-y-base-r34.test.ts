@@ -182,11 +182,11 @@ describe("Ronda 34 (v3.34.0) — Centro de Modelos, Esfuerzos Específicos, Susc
   });
 
   it("HTTP E2E: GET /api/v3/modelos/centro, fusión BYOK viva, POST /seleccionar, búsqueda ⌘K y /actualizaciones/estado", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.34.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.35.0");
 
     const rCentro0 = await llamarJson(puerto, "GET", "/api/v3/modelos/centro", { ficha: FICHA_ADMIN_R34 });
     expect(rCentro0.status).toBe(200);
-    expect(rCentro0.json.version).toBe("3.34.0");
+    expect(rCentro0.json.version).toBe("3.35.0");
     expect(rCentro0.json.sinGpuLocal).toBe(true);
     expect((rCentro0.json.modelos as unknown[]).length).toBe(13);
     expect(rCentro0.json.seleccionActual).toEqual({ modeloId: "esme/auto", esfuerzoId: "equilibrado" });
@@ -256,7 +256,7 @@ describe("Ronda 34 (v3.34.0) — Centro de Modelos, Esfuerzos Específicos, Susc
 
     const rUpd = await llamarJson(puerto, "GET", "/api/v3/actualizaciones/estado", { ficha: FICHA_ADMIN_R34 });
     expect(rUpd.status).toBe(200);
-    expect(rUpd.json.versionActual).toBe("3.34.0");
+    expect(rUpd.json.versionActual).toBe("3.35.0");
   });
 
   it("RBAC estricto (401, invitado 403, miembro 200 con doble redacción) y Ley Directa (403 en /seleccionar)", async () => {
@@ -325,9 +325,9 @@ describe("Ronda 34 (v3.34.0) — Centro de Modelos, Esfuerzos Específicos, Susc
       cuerpo: {},
     });
     expect(rBench.status).toBe(200);
-    expect(rBench.json.version).toBe("3.34.0");
-    expect(rBench.json.tareasTotales).toBe(22);
-    expect(rBench.json.tareasAprobadas).toBe(22);
+    expect(rBench.json.version).toBe("3.35.0");
+    expect(rBench.json.tareasTotales).toBe(24);
+    expect(rBench.json.tareasAprobadas).toBe(24);
     expect(rBench.json.tasaExitoPct).toBe(100);
     const ids = (rBench.json.tareas as Record<string, unknown>[]).map((t) => String(t.id));
     expect(ids).toContain("centro-modelos-esfuerzo-por-modelo-y-suscripciones");

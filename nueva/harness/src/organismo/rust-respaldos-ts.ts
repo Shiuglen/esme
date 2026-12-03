@@ -1,5 +1,5 @@
-// Ronda 33 (v3.33.0) — Tipos compartidos e implementaciones deterministas de respaldo en TypeScript
-// (100 % paridad con las 13 capacidades de `esme-nucleo-rs`, 0 importaciones locales -> 0 ciclos AST).
+// Ronda 35 (v3.35.0) — Tipos compartidos e implementaciones deterministas de respaldo en TypeScript
+// (100 % paridad con las 14 capacidades de `esme-nucleo-rs`, 0 importaciones locales -> 0 ciclos AST).
 
 import { createHash } from "node:crypto";
 import os from "node:os";
@@ -4030,6 +4030,549 @@ export function parsearRespuestaCadenaRecibosRust(
       : 0,
     hashRaizCadena: resp.hashRaizCadena,
     recibosSellados,
+    duracionUs,
+  };
+}
+
+// ============================================================================
+// Ronda 35 (v3.35.0) — Capacidad #14: Purificacion de Intencion de Voz ES/EN
+// (100 % paridad matematica, fail-closed y SHA-256 con `src/voz_intencion.rs`)
+// ============================================================================
+
+export const MAX_BYTES_VOZ_RUST = 16_384;
+
+export type IdiomaVozEntradaRust = "es" | "en" | "auto";
+export type IdiomaVozDetectadoRust = "es" | "en";
+export type IntencionVozRust =
+  | "crear-artefacto"
+  | "editar-artefacto"
+  | "ramificar"
+  | "cambiar-modelo"
+  | "automatizar"
+  | "resumir"
+  | "consulta";
+
+export interface EntradaPurificarVozRust {
+  readonly transcripcionCruda: string;
+  readonly idioma?: IdiomaVozEntradaRust;
+}
+
+export interface ResultadoPurificarVozRust {
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly motor: "rust-nativo" | "respaldo-ts";
+  readonly idiomaDetectado: IdiomaVozDetectadoRust;
+  readonly textoLimpio: string;
+  readonly muletillasEliminadas: number;
+  readonly autocorreccionesAplicadas: number;
+  readonly segmentosDescartados: readonly string[];
+  readonly intencion: IntencionVozRust;
+  readonly accionIrreversibleDetectada: boolean;
+  readonly requiereConfirmacionHumana: boolean;
+  readonly motivoSeguridad: string | null;
+  readonly sha256: string;
+  readonly duracionUs: number;
+}
+
+const MULETILLAS_PARES_VOZ = new Set<string>([
+  "o|sea", "bueno|pues", "este|pues", "pues|nada", "en|plan",
+  "you|know", "i|guess", "kind|of", "sort|of",
+]);
+const MULETILLAS_SIMPLES_VOZ = new Set<string>([
+  "eh", "em", "er", "um", "uh", "ah", "hm", "mm", "mmm", "hmm", "ehh", "umm", "uhh", "err", "emm", "ahh",
+]);
+const MARCADORES_RESET_VOZ = new Set<string>([
+  "scratch|that", "start|over", "olvida|eso", "borra|eso", "cancela|eso", "deja|eso",
+]);
+const MARCADORES_CORR_VOZ = new Set<string>([
+  "no|espera", "espera|no", "mejor|dicho", "no|mejor", "o|mejor",
+  "wait|no", "no|wait", "actually|no", "i|mean",
+]);
+const VERBOS_REINICIO_VOZ = new Set<string>([
+  "haz", "hazme", "crea", "creame", "crear", "genera", "generame", "resume", "resumir",
+  "cambia", "cambiar", "edita", "editar", "ramifica", "ramificar", "automatiza", "automatizar",
+  "borra", "borrar", "elimina", "eliminar", "envia", "enviar", "create", "make", "build",
+  "generate", "summarize", "switch", "edit", "branch", "automate", "delete", "send",
+]);
+const ES_PALABRAS_VOZ = new Set<string>([
+  "el", "la", "los", "las", "una", "uno", "de", "del", "que", "por", "para", "haz", "hazme",
+  "crea", "creame", "tabla", "espera", "mejor", "perdon", "digo", "borrar", "eliminar",
+  "enviar", "resumen", "resume", "modelo", "columnas", "azul", "verde", "correo", "dinero",
+]);
+const EN_PALABRAS_VOZ = new Set<string>([
+  "the", "and", "for", "with", "create", "make", "build", "table", "dashboard", "wait",
+  "actually", "scratch", "delete", "drop", "send", "summarize", "branch", "switch", "model",
+  "columns", "blue", "green", "money", "email", "production",
+]);
+const INTENCIONES_VOZ_SET = new Set<string>([
+  "crear-artefacto", "editar-artefacto", "ramificar", "cambiar-modelo", "automatizar", "resumir", "consulta",
+]);
+const RE_CTRL_ESTRICTO_VOZ = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+
+function plegarCharEsVoz(ch: string): string {
+  switch (ch) {
+    case "Á": case "á": case "À": case "à": case "Ä": case "ä": return "a";
+    case "É": case "é": case "È": case "è": case "Ë": case "ë": return "e";
+    case "Í": case "í": case "Ì": case "ì": case "Ï": case "ï": return "i";
+    case "Ó": case "ó": case "Ò": case "ò": case "Ö": case "ö": return "o";
+    case "Ú": case "ú": case "Ù": case "ù": case "Ü": case "ü": return "u";
+    case "Ñ": case "ñ": return "n";
+    default: {
+      const code = ch.charCodeAt(0);
+      return ch.length === 1 && code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : ch;
+    }
+  }
+}
+
+function tieneRutaEnLimiteVoz(low: string, prefijo: string): boolean {
+  let off = 0;
+  while (off < low.length) {
+    const idx = low.indexOf(prefijo, off);
+    if (idx < 0) return false;
+    const fin = idx + prefijo.length;
+    const sig = fin < low.length ? low.charCodeAt(fin) : -1;
+    const esAlnumOGuion =
+      (sig >= 48 && sig <= 57) || (sig >= 97 && sig <= 122) || sig === 45 || sig === 95;
+    if (!esAlnumOGuion) return true;
+    off = fin;
+  }
+  return false;
+}
+
+function contieneRutaPrivadaVoz(s: string): boolean {
+  let low = "";
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s.charCodeAt(i);
+    low += c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : s[i]!;
+  }
+  return (
+    low.includes("/home/") ||
+    low.includes("/users/") ||
+    low.includes("\\users\\") ||
+    low.includes("/root/") ||
+    low.includes("~/") ||
+    low.includes("~\\") ||
+    tieneRutaEnLimiteVoz(low, "/home") ||
+    tieneRutaEnLimiteVoz(low, "/root")
+  );
+}
+
+function limpiarPuntuacionBordeVoz(s: string): string {
+  return s.replace(/^[,.;:!?¡¿"']+|[,.;:!?¡¿"']+$/g, "");
+}
+
+function normPalabraVoz(s: string): string {
+  const limpio = limpiarPuntuacionBordeVoz(s);
+  let out = "";
+  for (const ch of limpio) out += plegarCharEsVoz(ch);
+  return out;
+}
+
+function normalizarFraseVoz(s: string): string {
+  let out = "";
+  for (const ch of s) {
+    out += /[\p{L}\p{N}-]/u.test(ch) ? plegarCharEsVoz(ch) : " ";
+  }
+  return out.trim().replace(/\s+/g, " ");
+}
+
+function esMuletillaVocalVoz(w: string): boolean {
+  if (w.length < 2) return false;
+  return /^(m+|e+h+|u+m+|u+h+|a+h+|h+m+)$/.test(w);
+}
+
+function detectarMarcadorVoz(tokens: readonly string[], i: number): { readonly reset: boolean; readonly salto: number } | null {
+  const w1 = normPalabraVoz(tokens[i]!);
+  if (
+    i + 2 < tokens.length &&
+    w1 === "empecemos" &&
+    normPalabraVoz(tokens[i + 1]!) === "de" &&
+    normPalabraVoz(tokens[i + 2]!) === "nuevo"
+  ) {
+    return { reset: true, salto: 3 };
+  }
+  if (i + 1 < tokens.length) {
+    const par = `${w1}|${normPalabraVoz(tokens[i + 1]!)}`;
+    if (MARCADORES_RESET_VOZ.has(par)) return { reset: true, salto: 2 };
+    if (MARCADORES_CORR_VOZ.has(par)) return { reset: false, salto: 2 };
+  }
+  const delimitado = i > 0 && (tokens[i]!.endsWith(",") || tokens[i - 1]!.endsWith(","));
+  if (delimitado && (w1 === "perdon" || w1 === "digo" || w1 === "sorry")) {
+    return { reset: false, salto: 1 };
+  }
+  return null;
+}
+
+function colapsarTartamudeosVoz(
+  tokens: readonly string[],
+  estado: { muletillas: number; descartados: string[] },
+): string[] {
+  const out: string[] = [];
+  for (const tk of tokens) {
+    const w = normPalabraVoz(tk);
+    if (w.length > 0 && /[\p{L}\p{N}]/u.test(tk) && out.length > 0) {
+      const prev = out[out.length - 1]!;
+      if (!prev.endsWith(",") && !prev.endsWith(".") && normPalabraVoz(prev) === w) {
+        estado.muletillas += 1;
+        estado.descartados.push(limpiarPuntuacionBordeVoz(tk));
+        continue;
+      }
+    }
+    out.push(tk);
+  }
+  return out;
+}
+
+export function validarEntradaPurificarVoz(
+  entrada: EntradaPurificarVozRust,
+):
+  | { readonly ok: true; readonly datos: { readonly transcripcionCruda: string; readonly idioma: IdiomaVozEntradaRust } }
+  | { readonly ok: false; readonly error: string } {
+  if (!entrada || typeof entrada !== "object" || typeof entrada.transcripcionCruda !== "string") {
+    return { ok: false, error: "transcripcionCruda requerido (string)" };
+  }
+  if (Buffer.byteLength(entrada.transcripcionCruda, "utf8") > MAX_BYTES_VOZ_RUST) {
+    return { ok: false, error: `transcripcionCruda excede limite de ${MAX_BYTES_VOZ_RUST} bytes` };
+  }
+  if (RE_CTRL_ESTRICTO_VOZ.test(entrada.transcripcionCruda)) {
+    return { ok: false, error: "transcripcionCruda contiene bytes de control o bidi/ZWSP prohibidos" };
+  }
+  if (contieneRutaPrivadaVoz(entrada.transcripcionCruda)) {
+    return { ok: false, error: "ruta privada prohibida en transcripcionCruda" };
+  }
+  if (entrada.transcripcionCruda.trim().length === 0) {
+    return { ok: false, error: "transcripcionCruda vacia o solo espacios" };
+  }
+  let idioma: IdiomaVozEntradaRust = "auto";
+  if (entrada.idioma !== undefined) {
+    if (
+      typeof entrada.idioma !== "string" ||
+      tieneControlOEspacioEsfuerzo(entrada.idioma) ||
+      (entrada.idioma !== "es" && entrada.idioma !== "en" && entrada.idioma !== "auto")
+    ) {
+      return { ok: false, error: "idioma invalido (valores validos: es, en, auto)" };
+    }
+    idioma = entrada.idioma;
+  }
+  return { ok: true, datos: { transcripcionCruda: entrada.transcripcionCruda, idioma } };
+}
+
+export function construirErrorPurificarVozRust(
+  error: string,
+  motor: "rust-nativo" | "respaldo-ts",
+  duracionUs: number,
+): ResultadoPurificarVozRust {
+  return {
+    ok: false,
+    error,
+    motor,
+    idiomaDetectado: "es",
+    textoLimpio: "",
+    muletillasEliminadas: 0,
+    autocorreccionesAplicadas: 0,
+    segmentosDescartados: [],
+    intencion: "consulta",
+    accionIrreversibleDetectada: false,
+    requiereConfirmacionHumana: false,
+    motivoSeguridad: null,
+    sha256: "",
+    duracionUs: Math.max(0, Math.round(duracionUs)),
+  };
+}
+
+export function purificarIntencionVozTs(entrada: EntradaPurificarVozRust): ResultadoPurificarVozRust {
+  const t0 = Number(process.hrtime.bigint() / 1_000n);
+  const valid = validarEntradaPurificarVoz(entrada);
+  if (!valid.ok) {
+    return construirErrorPurificarVozRust(
+      valid.error,
+      "respaldo-ts",
+      Math.max(1, Number(process.hrtime.bigint() / 1_000n) - t0),
+    );
+  }
+  const { transcripcionCruda, idioma } = valid.datos;
+  const crudos = transcripcionCruda.trim().split(/\s+/);
+
+  let idiomaDetectado: IdiomaVozDetectadoRust = idioma === "en" ? "en" : "es";
+  if (idioma === "auto") {
+    let es = /[áéíóúñÁÉÍÓÚÑ¿¡]/.test(transcripcionCruda) ? 1 : 0;
+    let en = 0;
+    for (const tk of crudos) {
+      const w = normPalabraVoz(tk);
+      if (ES_PALABRAS_VOZ.has(w)) es += 1;
+      if (EN_PALABRAS_VOZ.has(w)) en += 1;
+    }
+    idiomaDetectado = en > es ? "en" : "es";
+  }
+
+  const estado = { muletillas: 0, descartados: [] as string[] };
+  const sinMulRaw: string[] = [];
+  for (let i = 0; i < crudos.length; ) {
+    const w1 = normPalabraVoz(crudos[i]!);
+    if (i + 1 < crudos.length && MULETILLAS_PARES_VOZ.has(`${w1}|${normPalabraVoz(crudos[i + 1]!)}`)) {
+      estado.muletillas += 1;
+      estado.descartados.push(`${limpiarPuntuacionBordeVoz(crudos[i]!)} ${limpiarPuntuacionBordeVoz(crudos[i + 1]!)}`);
+      i += 2;
+      continue;
+    }
+    const comaOIni =
+      i === 0 || crudos[i]!.endsWith(",") || crudos[i]!.endsWith("...") || (i > 0 && crudos[i - 1]!.endsWith(","));
+    const mulCtx = (w1 === "este" || w1 === "digamos" || w1 === "like") && comaOIni;
+    if (esMuletillaVocalVoz(w1) || MULETILLAS_SIMPLES_VOZ.has(w1) || mulCtx) {
+      estado.muletillas += 1;
+      estado.descartados.push(limpiarPuntuacionBordeVoz(crudos[i]!));
+      i += 1;
+      continue;
+    }
+    sinMulRaw.push(crudos[i]!);
+    i += 1;
+  }
+  const sinMul = colapsarTartamudeosVoz(sinMulRaw, estado);
+
+  let autocorrecciones = 0;
+  const acc: string[] = [];
+  for (let i = 0; i < sinMul.length; ) {
+    const m = detectarMarcadorVoz(sinMul, i);
+    if (!m) {
+      acc.push(sinMul[i]!);
+      i += 1;
+      continue;
+    }
+    const inicioCorr = i + m.salto;
+    let finCorr = inicioCorr;
+    while (finCorr < sinMul.length && detectarMarcadorVoz(sinMul, finCorr) === null) finCorr += 1;
+    const corr = sinMul.slice(inicioCorr, finCorr);
+    if (corr.length >= 2) {
+      const c0 = normPalabraVoz(corr[0]!);
+      if (c0 === "mejor" || c0 === "actually" || c0 === "rather") corr.shift();
+    }
+    if (corr.length === 0) {
+      i = finCorr;
+      continue;
+    }
+    autocorrecciones += 1;
+    if (acc.length > 0) acc[acc.length - 1] = acc[acc.length - 1]!.replace(/[,;]+$/, "");
+    if (m.reset || acc.length === 0) {
+      if (acc.length > 0) {
+        estado.descartados.push(acc.join(" "));
+        acc.length = 0;
+      }
+      acc.push(...corr);
+    } else {
+      const primera = normPalabraVoz(corr[0]!);
+      const ultima = normPalabraVoz(corr[corr.length - 1]!);
+      const buscarUlt = (pred: (t: string) => boolean): number => {
+        for (let k = acc.length - 1; k >= 0; k -= 1) if (pred(acc[k]!)) return k;
+        return -1;
+      };
+      if (VERBOS_REINICIO_VOZ.has(primera)) {
+        estado.descartados.push(acc.join(" "));
+        acc.length = 0;
+        acc.push(...corr);
+      } else {
+        const posAncla = buscarUlt((t) => normPalabraVoz(t) === primera);
+        const posCola = corr.length >= 2 ? buscarUlt((t) => normPalabraVoz(t) === ultima) : -1;
+        const posNum = /^[0-9]+$/.test(primera) ? buscarUlt((t) => /^[0-9]+$/.test(normPalabraVoz(t))) : -1;
+        if (posAncla >= 0) {
+          estado.descartados.push(acc.slice(posAncla).join(" "));
+          acc.length = posAncla;
+          acc.push(...corr);
+        } else if (posCola >= 0) {
+          const corte = Math.max(0, posCola + 1 - corr.length);
+          estado.descartados.push(acc.slice(corte).join(" "));
+          acc.length = corte;
+          acc.push(...corr);
+        } else if (posNum >= 0) {
+          estado.descartados.push(acc.slice(posNum).join(" "));
+          acc.length = posNum;
+          acc.push(...corr);
+        } else {
+          const borrado = acc.pop();
+          if (borrado !== undefined) estado.descartados.push(limpiarPuntuacionBordeVoz(borrado));
+          acc.push(...corr);
+        }
+      }
+    }
+    i = finCorr;
+  }
+
+  const finales = colapsarTartamudeosVoz(acc, estado);
+  const limpios: string[] = [];
+  for (const tk of finales) {
+    const t = tk.trim();
+    if (t.length === 0 || t === "," || t === ";") continue;
+    const s = limpios.length === 0 ? t.replace(/^[,;:]+/, "") : t;
+    if (s.length > 0) limpios.push(s);
+  }
+  if (limpios.length === 0) {
+    return construirErrorPurificarVozRust(
+      "transcripcion solo contiene muletillas sin intencion util",
+      "respaldo-ts",
+      Math.max(1, Number(process.hrtime.bigint() / 1_000n) - t0),
+    );
+  }
+  limpios[limpios.length - 1] = limpios[limpios.length - 1]!.replace(/[,;]+$/, "");
+  const unido = limpios.join(" ");
+  let cap = false;
+  let textoLimpio = "";
+  for (const ch of unido) {
+    if (!cap && /\p{L}/u.test(ch)) {
+      textoLimpio += ch.toUpperCase();
+      cap = true;
+    } else {
+      textoLimpio += ch;
+    }
+  }
+  textoLimpio = textoLimpio.trimEnd();
+  if (!/[.?!]$/.test(textoLimpio)) textoLimpio += ".";
+
+  const normFinal = normalizarFraseVoz(textoLimpio);
+  const pad = ` ${normFinal} `;
+  const tiene = (pats: readonly string[]): boolean => pats.some((p) => pad.includes(p));
+
+  let intencion: IntencionVozRust = "consulta";
+  if (tiene([" ramifica", " bifurca", " branch", " fork "])) {
+    intencion = "ramificar";
+  } else if (
+    tiene([
+      " cambiar modelo ", " cambia modelo ", " cambiar de modelo ", " cambia a claude",
+      " cambia a gemini", " cambia a gpt", " cambia a opus", " cambia a sonnet", " cambia a o3",
+      " cambia a grok", " cambia a deepseek", " usa claude", " usa gemini", " usa gpt",
+      " switch model", " switch to ", " use claude", " use gemini", " use gpt",
+    ])
+  ) {
+    intencion = "cambiar-modelo";
+  } else if (
+    tiene([
+      " automatiza", " programar tarea", " programa una tarea", " cada dia ", " cada lunes",
+      " todos los dias", " cron ", " rutina ", " automate", " schedule ", " every day", " workflow ",
+    ])
+  ) {
+    intencion = "automatizar";
+  } else if (
+    tiene([
+      " edita ", " editar ", " modifica ", " modificar ", " cambia el color", " actualiza el ",
+      " actualiza la ", " agrega una columna", " anade una columna", " edit the ", " update the ",
+      " modify the ", " change the color", " editar artefacto", " edit artifact",
+    ])
+  ) {
+    intencion = "editar-artefacto";
+  } else if (
+    (tiene([
+      " crea ", " creame ", " crear ", " haz ", " hazme ", " genera ", " generame ", " disena ",
+      " construye ", " dibuja ", " create ", " make ", " build ", " generate ", " design ", " draw ",
+    ]) &&
+      tiene([
+        " tabla", " dashboard", " panel", " calculadora", " simulador", " grafico", " diagrama",
+        " svg", " app", " aplicacion", " pagina", " html", " componente", " codigo", " informe",
+        " reporte", " documento", " artefacto", " chart", " table", " calculator", " simulator",
+        " diagram", " artifact", " report", " page", " widget",
+      ])) ||
+    tiene([" artefacto", " calculadora", " diagrama svg"])
+  ) {
+    intencion = "crear-artefacto";
+  } else if (tiene([" resume ", " resumir ", " resumen ", " sintetiza", " summarize", " summary", " tldr"])) {
+    intencion = "resumir";
+  }
+
+  let motivoSeguridad: string | null = null;
+  const reglasIrrev: readonly [string, readonly string[]][] = [
+    [
+      "borrado-destructivo",
+      [
+        " borrar produccion", " borra produccion", " borrar la produccion", " borra la produccion",
+        " elimina produccion", " eliminar produccion", " elimina la produccion", " eliminar la produccion",
+        " borrar base de datos", " borra base de datos", " borra la base de datos",
+        " eliminar base de datos", " elimina la base de datos", " drop table ", " drop database",
+        " truncate table ", " rm -rf", " rm -fr", " delete production", " delete database", " wipe database",
+        " destroy production", " borrar todos los datos", " borra todos los datos",
+        " elimina todos los datos", " eliminar todos los datos", " eliminar todos los registros",
+      ],
+    ],
+    [
+      "operacion-financiera",
+      [
+        " pagar ", " paga la ", " paga la factura", " realizar pago", " efectuar pago",
+        " transferir dinero", " transfiere dinero", " hacer transferencia", " haz una transferencia",
+        " transferencia bancaria", " transfer money", " wire transfer", " send payment",
+        " pay invoice", " charge card", " cobrar tarjeta",
+      ],
+    ],
+    [
+      "envio-o-despliegue-masivo",
+      [
+        " correo masivo", " correos masivos", " mass email", " email all customers",
+        " enviar a todos los clientes", " publicar en produccion", " deploy to production",
+        " desplegar a produccion", " push --force", " git push -f ", " push -f ", " force push",
+      ],
+    ],
+  ];
+  for (const [regla, pats] of reglasIrrev) {
+    if (tiene(pats)) {
+      motivoSeguridad = `Accion irreversible detectada (${regla}): requiere confirmacion humana explicita antes de ejecutar`;
+      break;
+    }
+  }
+
+  const accionIrreversible = motivoSeguridad !== null;
+  const motivoStr = motivoSeguridad ?? "";
+  let cargaSha = `esme-voz-r35\0${idiomaDetectado}\0${Buffer.byteLength(textoLimpio, "utf8")}:${textoLimpio}\0${estado.muletillas}\0${autocorrecciones}\0${intencion}\0${accionIrreversible ? 1 : 0}\0${accionIrreversible ? 1 : 0}\0${Buffer.byteLength(motivoStr, "utf8")}:${motivoStr}\0${estado.descartados.length}`;
+  for (const seg of estado.descartados) {
+    cargaSha += `\0${Buffer.byteLength(seg, "utf8")}:${seg}`;
+  }
+  const sha256 = createHash("sha256").update(cargaSha, "utf8").digest("hex");
+
+  return {
+    ok: true,
+    motor: "respaldo-ts",
+    idiomaDetectado,
+    textoLimpio,
+    muletillasEliminadas: estado.muletillas,
+    autocorreccionesAplicadas: autocorrecciones,
+    segmentosDescartados: estado.descartados,
+    intencion,
+    accionIrreversibleDetectada: accionIrreversible,
+    requiereConfirmacionHumana: accionIrreversible,
+    motivoSeguridad,
+    sha256,
+    duracionUs: Math.max(1, Number(process.hrtime.bigint() / 1_000n) - t0),
+  };
+}
+
+export function parsearRespuestaPurificarVozRust(
+  resp: Record<string, unknown>,
+  duracionFallbackUs: number,
+): ResultadoPurificarVozRust | null {
+  if (
+    resp.ok !== true ||
+    (resp.idiomaDetectado !== "es" && resp.idiomaDetectado !== "en") ||
+    typeof resp.textoLimpio !== "string" ||
+    typeof resp.intencion !== "string" ||
+    !INTENCIONES_VOZ_SET.has(resp.intencion) ||
+    typeof resp.sha256 !== "string"
+  ) {
+    return null;
+  }
+  const durRaw = typeof resp.duracionUs === "number" ? resp.duracionUs : resp.latenciaUs;
+  const duracionUs =
+    typeof durRaw === "number" && Number.isFinite(durRaw)
+      ? Math.max(0, Math.round(durRaw))
+      : Math.max(1, Math.round(duracionFallbackUs));
+  return {
+    ok: true,
+    motor: "rust-nativo",
+    idiomaDetectado: resp.idiomaDetectado,
+    textoLimpio: resp.textoLimpio,
+    muletillasEliminadas: Math.max(0, Math.floor(Number(resp.muletillasEliminadas) || 0)),
+    autocorreccionesAplicadas: Math.max(0, Math.floor(Number(resp.autocorreccionesAplicadas) || 0)),
+    segmentosDescartados: Array.isArray(resp.segmentosDescartados)
+      ? resp.segmentosDescartados.filter((s): s is string => typeof s === "string")
+      : [],
+    intencion: resp.intencion as IntencionVozRust,
+    accionIrreversibleDetectada: Boolean(resp.accionIrreversibleDetectada),
+    requiereConfirmacionHumana: Boolean(resp.requiereConfirmacionHumana),
+    motivoSeguridad: typeof resp.motivoSeguridad === "string" ? resp.motivoSeguridad : null,
+    sha256: resp.sha256,
     duracionUs,
   };
 }

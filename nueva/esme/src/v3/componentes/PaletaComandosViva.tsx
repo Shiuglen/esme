@@ -82,7 +82,10 @@ export interface PropsPaletaComandosViva {
       | "desaprender"
       | "centinela"
       | "suscripciones"
-      | "actualizar";
+      | "actualizar"
+      | "voz"
+      | "artefactos"
+      | "skins";
     readonly argumento: string;
   }) => void;
 }
@@ -112,7 +115,10 @@ function parsearPrefijoVivo(texto: string): {
     | "desaprender"
     | "centinela"
     | "suscripciones"
-    | "actualizar";
+    | "actualizar"
+    | "voz"
+    | "artefactos"
+    | "skins";
   readonly etiqueta: string;
   readonly argumento: string;
 } | null {
@@ -128,8 +134,17 @@ function parsearPrefijoVivo(texto: string): {
   if (cmd === "auditar" || cmd === "auto") {
     return { tipo: "auditar", etiqueta: "Auto-auditar arquitectura Rust (0 ciclos)", argumento };
   }
-  if (cmd === "bench" || cmd === "16" || cmd === "18" || cmd === "20" || cmd === "22") {
-    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 22/22", argumento };
+  if (cmd === "bench" || cmd === "16" || cmd === "18" || cmd === "20" || cmd === "22" || cmd === "24") {
+    return { tipo: "bench", etiqueta: "Ejecutar Benchmark Frío 24/24", argumento };
+  }
+  if (cmd === "voz" || cmd === "voice" || cmd === "micro") {
+    return { tipo: "voz", etiqueta: "Abrir Voz Natural Inteligente (Rust #14)", argumento };
+  }
+  if (cmd === "artefactos" || cmd === "artifacts") {
+    return { tipo: "artefactos", etiqueta: "Abrir Galería de Artefactos v1 · v2 · v3", argumento };
+  }
+  if (cmd === "skins" || cmd === "plantillas" || cmd === "temas") {
+    return { tipo: "skins", etiqueta: "Abrir Selector de 5 Skins y 4 Plantillas", argumento };
   }
   if (cmd === "apca") return { tipo: "apca", etiqueta: "Auditar contraste perceptual APCA Rust", argumento };
   if (cmd === "esfuerzo") {
@@ -610,7 +625,7 @@ export function PaletaComandosViva({
               <span className="truncate">
                 {recientes.length > 0
                   ? `Reciente: ${recientes[0]}`
-                  : "Prefijos: > modelos · > suscripciones · > actualizar · > al-dia · > migrar · > centinela · > esfuerzo · > mcp · > bench"}
+                  : "Prefijos: > voz · > artefactos · > skins · > modelos · > suscripciones · > actualizar · > al-dia · > migrar · > centinela · > esfuerzo · > mcp · > bench"}
               </span>
               <span className="inline-flex items-center gap-2 font-mono">
                 <span>↑↓ navegar</span>

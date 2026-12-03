@@ -29,12 +29,14 @@ export {
   validarModeloNubeClienteSinGpu,
 } from "./cliente/datos-demo";
 export type * from "./cliente/tipos-base";
+export type * from "./cliente/tipos-experiencia-r35";
 export type * from "./cliente/tipos-inteligencia";
 export type * from "./cliente/tipos-modelos-r34";
 export type * from "./cliente/tipos-soberania-r33";
 
 import { extraerYLimpiarTokenDeHash } from "./cliente/datos-demo";
 import { crearMetodosEstudioYEcosistema } from "./cliente/metodos-estudio-y-ecosistema";
+import { crearMetodosExperienciaR35 } from "./cliente/metodos-experiencia-r35";
 import { crearMetodosInteligenciaYRust } from "./cliente/metodos-inteligencia-y-rust";
 import { crearMetodosModelosR34 } from "./cliente/metodos-modelos-r34";
 import { crearMetodosSoberaniaR33 } from "./cliente/metodos-soberania-r33";
@@ -148,5 +150,6 @@ export function crearClienteVivo(opciones: OpcionesClienteVivo = {}): ClienteViv
     ...crearMetodosInteligenciaYRust(ctx),
     ...crearMetodosSoberaniaR33(ctx),
     ...crearMetodosModelosR34(ctx),
+    ...crearMetodosExperienciaR35(ctx),
   };
 }

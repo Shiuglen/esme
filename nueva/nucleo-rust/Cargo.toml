@@ -1,6 +1,6 @@
 [package]
 name = "esme-nucleo-rs"
-version = "3.33.0"
+version = "3.35.0"
 edition = "2021"
 description = "Motor nativo en Rust puro std de Esme v3.32.0: 12 capacidades (SHA-256, busqueda hibrida, MCTS+Pareto, Fruchterman-Reingold, Red-Team, grafo de codigo, parches, torneo Elo, APCA UI, DAG CPM, compresor AST y Esfuerzo Total Pareto nube)"
 

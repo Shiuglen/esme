@@ -124,7 +124,7 @@ describe("Ronda 23 (v3.23.0) — QuickJS-WASM Multi-Archivo + Constelación + Mu
   });
 
   it("expone v3.23.0, /api/v3/oraculo/ejecutar, /api/v3/mente/constelacion y /api/v3/superar/multisalto", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.34.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.35.0");
 
     const rOraculo = await peticionJson(puerto, "POST", "/api/v3/oraculo/ejecutar", {
       archivos: { "calc.js": "globalThis.__ESME_RESULT = (420 + 380 + 200) / 4;" },

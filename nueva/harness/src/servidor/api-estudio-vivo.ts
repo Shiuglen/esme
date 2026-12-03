@@ -86,7 +86,14 @@ import {
   cerrarDaemonNucleoRust,
 } from "../organismo/puente-nucleo-rust.js";
 import { crearEstadoCentroModelosR34 } from "../organismo/perfiles-modelos-y-suscripciones.js";
+import {
+  detectaSolicitudArtefacto,
+  detectarYGuardarMemoriaImplicita,
+  sintetizarArtefactoEmergente,
+  type MemoriaActualizadaPillR35,
+} from "../organismo/voz-y-artefactos-emergentes.js";
 import { crearGestorTiendaVivaEmpresa } from "../tienda/catalogo-vivo-empresa.js";
+import { manejarRutasExperienciaR35 } from "./rutas-experiencia-r35.js";
 import { manejarRutasModelosCentroR34 } from "./rutas-modelos-centro-r34.js";
 import { manejarRutasOraculoYFrontera } from "./rutas-oraculo-y-frontera.js";
 import {
@@ -101,7 +108,7 @@ import {
 } from "./puente-casas-reales.js";
 import { esHostBucleEstudio, esOrigenBucleEstudio } from "./puente-estudio-v3.js";
 
-export const VERSION_API_ESTUDIO_V3 = "3.34.0";
+export const VERSION_API_ESTUDIO_V3 = "3.35.0";
 export const MAX_BYTES_CUERPO_API_V3 = 256 * 1024; // 256 KiB
 export const MAX_BYTES_CUERPO_DOCUMENTO_API_V3 = 3 * 1024 * 1024; // 3 MiB JSON (hasta 2 MiB archivo base64)
 export const MAX_BYTES_ARCHIVO_DOC_API_V3 = 2 * 1024 * 1024; // 2 MiB archivo crudo
@@ -2442,6 +2449,8 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         "/api/v3/soberania/centinela/evaluar",
         "/api/v3/soberania/verificar-cadena",
         "/api/v3/modelos/seleccionar",
+        "/api/v3/voz/estructurar",
+        "/api/v3/artefactos/emerger",
         "/api/v3/tienda/publicar",
         "/api/v3/tienda/sincronizar",
       ]);
@@ -2805,6 +2814,23 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
       return true;
     }
 
+    if (
+      await manejarRutasExperienciaR35(pathname, res, {
+        req,
+        versionApi: VERSION_API_ESTUDIO_V3,
+        tokenBearer,
+        estaDirectLawActiva: () => organismo.leyesVuelo.leyActiva() === "direct-law",
+        exigirPostJson,
+        responderApiJson,
+        registrarFdrSilencioso,
+        almacenAce,
+        almacenArtefactosVivos,
+        ahora,
+      })
+    ) {
+      return true;
+    }
+
     if (pathname === "/api/v3/rutinas") {
       if (!exigirGet()) return true;
       const integridad = organismo.rutinas.verificarIntegridadDiario();
@@ -3096,10 +3122,33 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         const duracionMs = Math.max(1, Date.now() - t0);
         const reciboSha256 = sha256Hex(`${turnoId}\n${casaUsada}\n${respuestaTexto}\n${ahora().toISOString()}`);
 
-        const quiereArtefacto =
-          modo === "construir" || /\b(html|app|artefacto|interfaz|panel|componente|código|codigo|diff)\b/i.test(mensaje);
-        const artefacto = quiereArtefacto
-          ? {
+        const authChat = typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
+        const tokenPeticionChat = authChat.toLowerCase().startsWith("bearer ") ? authChat.slice(7).trim() : "";
+        const tokensOcultosChat = [tokenBearer, tokenPeticionChat].filter((t): t is string => t.length >= 6);
+
+        let artefacto: Record<string, unknown> | undefined;
+        let memoriaActualizada: MemoriaActualizadaPillR35 | null = null;
+
+        if (leyActiva !== "direct-law" && detectaSolicitudArtefacto(mensaje)) {
+          const resEmerg = sintetizarArtefactoEmergente({ prompt: mensaje }, almacenArtefactosVivos, {
+            almacenAce,
+            tokensOcultos: tokensOcultosChat,
+            ahora,
+          });
+          if (resEmerg.ok && resEmerg.artefacto) {
+            const art = resEmerg.artefacto;
+            artefacto = {
+              ...art,
+              ...(art.tipo === "html-interactivo" || art.tipo === "svg-diagrama" ? { html: art.codigo } : {}),
+              veredictoDominio: "Artefacto emergente verificado · CSP per-nonce",
+            };
+          }
+          memoriaActualizada = resEmerg.memoriaActualizada;
+        } else {
+          const quiereArtefacto =
+            modo === "construir" || /\b(html|app|artefacto|interfaz|panel|componente|código|codigo|diff)\b/i.test(mensaje);
+          if (quiereArtefacto) {
+            artefacto = {
               id: `art-${randomBytes(4).toString("hex")}`,
               titulo: `Artefacto · ${redactarTextoApiV3(mensaje, tokenBearer).slice(0, 48)}`,
               tipo: "html" as const,
@@ -3107,8 +3156,14 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
               codigo: `export function resumenTurno() { return ${JSON.stringify({ turnoId, casaUsada, verificado: true })}; }\n`,
               diff: `--- a/propuesta.ts\n+++ b/propuesta.ts\n@@ -1 +1 @@\n-export const estado = "borrador";\n+export const estado = "verificado";\n`,
               veredictoDominio: "Verificado · 0 fugas bwrap",
-            }
-          : undefined;
+            };
+          }
+          if (leyActiva !== "direct-law") {
+            memoriaActualizada = detectarYGuardarMemoriaImplicita(mensaje, almacenAce, {
+              tokensOcultos: tokensOcultosChat,
+            });
+          }
+        }
 
         registrarFdrSilencioso("accion-evaluada", {
           resumen: `chat /api/v3/chat (${casaUsada}, modo=${modoEjecucion})`,
@@ -3133,6 +3188,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
             duracionMs,
             tokensAhorrados,
             ...(artefacto ? { artefacto } : {}),
+            ...(memoriaActualizada ? { memoriaActualizada } : {}),
           },
           tokenBearer,
         );

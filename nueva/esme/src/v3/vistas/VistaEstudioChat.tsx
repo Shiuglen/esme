@@ -55,11 +55,13 @@ import {
   HTML_ARTEFACTO_INICIAL,
   leerArchivoSeguroParaAnalisis,
   type AmbitoDocumentoV3,
+  type ArtefactoEmergenteV3,
   type ArtefactoInteractivoClienteV3,
   type ArtefactoVivoV3,
   type ClienteVivoV3,
   type DocumentoAnalizadoV3,
   type EventoStreamInteligenciaClienteV3,
+  type MemoriaActualizadaV3,
   type MisionEnjambreV3,
   type ModeloCentroV3,
   type NivelEsfuerzoTotalV3,
@@ -77,12 +79,17 @@ import {
 } from "../cliente-vivo";
 import { CASAS_IA, ETIQUETA_CASA, IconoCasa, type CasaIA } from "../IconosCasa";
 import type { EstadoOrbe } from "../OrbePresencia";
+import { BloqueMensajeRico } from "../componentes/BloqueMensajeRico";
+import { CapsulaVozNatural } from "../componentes/CapsulaVozNatural";
 import { CronoTurnoVivo, formatearDuracionTurno } from "../componentes/CronoTurnoVivo";
 import { InsigniaProveedorReal } from "../componentes/InsigniaProveedorReal";
+import { PanelArtefactoEmergente } from "../componentes/PanelArtefactoEmergente";
 import {
   PortadaVivaChat,
   SUGERENCIAS_PORTADA_DESTILADAS,
+  type SugerenciaPortada,
 } from "../componentes/PortadaVivaChat";
+import type { ArtefactoVersionadoV3 } from "../extractor-artefactos-emergentes";
 
 const GrafoTopologiaViva = lazy(() => import("../componentes/GrafoTopologiaViva"));
 const LaboratorioCodigoVivo = lazy(() => import("../componentes/LaboratorioCodigoVivo"));
@@ -102,7 +109,7 @@ import {
 import { TarjetaRelevoVivo } from "../componentes/TarjetaRelevoVivo";
 import type { LeyVueloVista, ModoInterfazV3, PaletaMundoEstudio } from "../paleta-estudio";
 
-export type ModoPanelDerechoChat = null | "lienzo" | "arena" | "navegador" | "enjambre" | "laboratorio";
+export type ModoPanelDerechoChat = null | "artefacto" | "lienzo" | "arena" | "navegador" | "enjambre" | "laboratorio";
 
 export interface MensajeEstudioV3 {
   readonly id: string;
@@ -112,6 +119,8 @@ export interface MensajeEstudioV3 {
   readonly modelo?: string;
   readonly esfuerzoUsado?: string;
   readonly duracionMs?: number;
+  readonly artefactoId?: string;
+  readonly memoriaActualizada?: MemoriaActualizadaV3 | null;
   readonly veredicto?: string;
   readonly reciboSha256?: string;
   readonly modoEjecucion?: "real" | "local";
@@ -214,6 +223,17 @@ export interface PropsVistaEstudioChat {
   readonly onResultadoSuperacion?: (res: RespuestaSuperacionV3) => void;
   readonly onAbrirMultipista?: (res?: RespuestaSuperacionV3) => void;
   readonly onAbrirArtefactoEnLienzo?: (artefacto: ArtefactoA2uiSuperacionV3) => void;
+  readonly sugerenciasPlantilla?: readonly SugerenciaPortada[];
+  readonly subtituloPortada?: string;
+  readonly artefactosGaleria?: readonly ArtefactoVersionadoV3[];
+  readonly artefactoEmergenteActivo?: ArtefactoVersionadoV3 | null;
+  readonly onAbrirArtefactoId?: (id: string) => void;
+  readonly onPromoverBloqueAArtefacto?: (art: ArtefactoEmergenteV3) => void;
+  readonly onCambiarVersionArtefacto?: (id: string, version: number) => void;
+  readonly onGuardarNuevaVersionArtefacto?: (id: string, nuevoCodigo: string, nota?: string) => void;
+  readonly onCerrarArtefactoEmergente?: () => void;
+  readonly onOlvidarMemoria?: (hechoId: string) => void;
+  readonly onRamificarDesdeMensaje?: (mensajeId: string) => void;
 }
 
 const CASAS_DUELO = CASAS_IA.filter((c): c is Exclude<CasaIA, "esme"> => c !== "esme");
@@ -318,6 +338,17 @@ export function VistaEstudioChat({
   onResultadoSuperacion,
   onAbrirMultipista,
   onAbrirArtefactoEnLienzo,
+  sugerenciasPlantilla,
+  subtituloPortada,
+  artefactosGaleria,
+  artefactoEmergenteActivo,
+  onAbrirArtefactoId,
+  onPromoverBloqueAArtefacto,
+  onCambiarVersionArtefacto,
+  onGuardarNuevaVersionArtefacto,
+  onCerrarArtefactoEmergente,
+  onOlvidarMemoria,
+  onRamificarDesdeMensaje,
 }: PropsVistaEstudioChat): React.JSX.Element {
   const [modoSuperacion, setModoSuperacion] = useState(false);
   const [superando, setSuperando] = useState(false);
@@ -1467,6 +1498,20 @@ export function VistaEstudioChat({
         </div>
       )}
 
+      <CapsulaVozNatural
+        abierta={vozActiva}
+        cliente={cliente}
+        pal={pal}
+        onInsertarTexto={(textoLimpio) => onBorradorChange(textoLimpio)}
+        onEnviarTexto={(textoLimpio) => {
+          onBorradorChange("");
+          onEnviar(textoLimpio);
+        }}
+        onCerrar={() => {
+          if (vozActiva) onToggleVoz();
+        }}
+      />
+
       <div className="px-4 pt-3.5 pb-2">
         <textarea
           ref={textareaRef}
@@ -2090,6 +2135,27 @@ export function VistaEstudioChat({
             </div>
           </details>
 
+          {/* Ronda 35: Botón de micrófono protagonista visible junto a Enviar */}
+          <button
+            type="button"
+            data-testid="btn-voz-compositor"
+            onClick={() => {
+              sonarDetent();
+              onToggleVoz();
+            }}
+            aria-label={vozActiva ? "Detener voz natural" : "Hablar con Esme"}
+            aria-pressed={vozActiva}
+            title="Voz natural con limpieza de muletillas y autocorrección"
+            className="esme-control-tactil inline-flex size-8 items-center justify-center rounded-full border transition-colors"
+            style={{
+              borderColor: vozActiva ? pal.acento : pal.linea,
+              backgroundColor: vozActiva ? pal.acentoSuave : "transparent",
+              color: vozActiva ? pal.acentoTexto : pal.tintaSecundaria,
+            }}
+          >
+            {vozActiva ? <MicOff className="size-4" strokeWidth={1.75} /> : <Mic className="size-4" strokeWidth={1.75} />}
+          </button>
+
           <button
             type="button"
             onClick={enviarDesdeComposer}
@@ -2294,6 +2360,7 @@ export function VistaEstudioChat({
                 }
                 modoSuperacion={modoSuperacion}
                 casasActivas={casasOrquesta}
+                subtituloPersonalizado={subtituloPortada}
               />
             </div>
           )}
@@ -2310,7 +2377,7 @@ export function VistaEstudioChat({
               data-testid="portada-sugerencias"
               className="flex w-full flex-wrap items-center justify-center gap-1.5"
             >
-              {SUGERENCIAS_PORTADA_DESTILADAS.map((sug, idx) => {
+              {(sugerenciasPlantilla ?? SUGERENCIAS_PORTADA_DESTILADAS).map((sug, idx) => {
                 const IconoChip =
                   sug.icono === "auditar"
                     ? ShieldCheck
@@ -2425,9 +2492,35 @@ export function VistaEstudioChat({
                       )}
                     </div>
 
-                    <p className="text-[15px] leading-[1.68]" style={{ color: pal.tinta }}>
-                      {m.texto}
-                    </p>
+                    {(() => {
+                      const artVinculado = m.artefactoId
+                        ? artefactosGaleria?.find((a) => a.id === m.artefactoId)
+                        : undefined;
+                      return (
+                        <BloqueMensajeRico
+                          mensajeId={m.id}
+                          texto={m.texto}
+                          pal={pal}
+                          duracionMs={m.duracionMs}
+                          pasos={m.pasos}
+                          memoriaActualizada={m.memoriaActualizada}
+                          artefactoAsociado={
+                            artVinculado
+                              ? {
+                                  id: artVinculado.id,
+                                  titulo: artVinculado.titulo,
+                                  tipo: artVinculado.tipo,
+                                  version: artVinculado.versionActiva,
+                                }
+                              : null
+                          }
+                          onAbrirArtefactoId={onAbrirArtefactoId}
+                          onPromoverBloqueAArtefacto={onPromoverBloqueAArtefacto}
+                          onOlvidarMemoria={onOlvidarMemoria}
+                          onRamificar={onRamificarDesdeMensaje ? () => onRamificarDesdeMensaje(m.id) : undefined}
+                        />
+                      );
+                    })()}
 
                     {m.pasos && m.pasos.length > 0 && (
                       <div className="border-t pt-2" style={{ borderColor: pal.linea }}>
@@ -2554,30 +2647,52 @@ export function VistaEstudioChat({
   const panelLateral = panelDerecho !== null && (
     <aside
       data-testid={
-        panelDerecho === "navegador"
-          ? "panel-navegador"
-          : panelDerecho === "lienzo"
-            ? "panel-lienzo"
-            : panelDerecho === "enjambre"
-              ? "panel-enjambre"
-              : "panel-arena"
+        panelDerecho === "artefacto"
+          ? "panel-artefacto-lateral"
+          : panelDerecho === "navegador"
+            ? "panel-navegador"
+            : panelDerecho === "lienzo"
+              ? "panel-lienzo"
+              : panelDerecho === "enjambre"
+                ? "panel-enjambre"
+                : "panel-arena"
       }
       className="flex h-full min-h-0 flex-col border-l"
       style={{ backgroundColor: pal.fondoPanel, borderColor: pal.linea }}
     >
-      {/* Cabecera del panel derecho con selector de 4 modos: Lienzo | Arena | Navegador @eN | Enjambre */}
-      <div
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2.5"
-        style={{ borderColor: pal.linea }}
-      >
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Modo de panel lateral">
-          {[
-            { id: "laboratorio" as const, label: "Laboratorio", icono: Terminal },
-            { id: "lienzo" as const, label: "Lienzo", icono: Code2 },
-            { id: "arena" as const, label: "Arena", icono: Swords },
-            { id: "navegador" as const, label: "Navegador @eN", icono: Globe },
-            { id: "enjambre" as const, label: "Enjambre", icono: GitBranch },
-          ].map((tab) => {
+      {panelDerecho === "artefacto" && artefactoEmergenteActivo ? (
+        <div className="flex min-h-0 flex-1 flex-col p-3">
+          <PanelArtefactoEmergente
+            artefacto={artefactoEmergenteActivo}
+            pal={pal}
+            onCambiarVersion={(ver) => onCambiarVersionArtefacto?.(artefactoEmergenteActivo.id, ver)}
+            onGuardarNuevaVersion={(cod, nota) =>
+              onGuardarNuevaVersionArtefacto?.(artefactoEmergenteActivo.id, cod, nota)
+            }
+            onCerrar={() => {
+              onCerrarArtefactoEmergente?.();
+              onCambiarPanelDerecho(null);
+            }}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Cabecera del panel derecho con selector de modos: Artefacto | Laboratorio | Lienzo | Arena | Navegador @eN | Enjambre */}
+          <div
+            className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2.5"
+            style={{ borderColor: pal.linea }}
+          >
+            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Modo de panel lateral">
+              {[
+                ...(artefactoEmergenteActivo
+                  ? [{ id: "artefacto" as const, label: "Artefacto", icono: Layers }]
+                  : []),
+                { id: "laboratorio" as const, label: "Laboratorio", icono: Terminal },
+                { id: "lienzo" as const, label: "Lienzo", icono: Code2 },
+                { id: "arena" as const, label: "Arena", icono: Swords },
+                { id: "navegador" as const, label: "Navegador @eN", icono: Globe },
+                { id: "enjambre" as const, label: "Enjambre", icono: GitBranch },
+              ].map((tab) => {
             const Icono = tab.icono;
             const activo = panelDerecho === tab.id;
             return (
@@ -3234,6 +3349,8 @@ export function VistaEstudioChat({
             onCerrar={() => onCambiarPanelDerecho(null)}
           />
         </Suspense>
+      )}
+        </>
       )}
     </aside>
   );

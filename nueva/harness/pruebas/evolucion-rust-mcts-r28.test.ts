@@ -25,7 +25,7 @@ import {
 describe("Ronda 28 (v3.28.0) — Puente Rust (`esme-nucleo-rs`) y Motor Evolutivo AlphaEvolve MCTS", () => {
   it("Prueba 1: puente-nucleo-rust verifica SHA-256 NIST, búsqueda híbrida BM25F+RRF, MCTS Pareto, layout 2D sin solapamientos y auditoría estática (con paridad TS)", async () => {
     limpiarCacheNucleoRust();
-    expect(VERSION_PUENTE_RUST_V3).toBe("3.34.0");
+    expect(VERSION_PUENTE_RUST_V3).toBe("3.35.0");
 
     const estado = await verificarNucleoRust({ forzarRefresco: true });
     expect(estado.ok).toBe(true);

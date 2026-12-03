@@ -104,17 +104,17 @@ describe("Ronda 31 (v3.31.0) — Integración HTTP E2E: DAG Paralelo Rust, Compr
   });
 
   it("expone v3.31.0 en /estado y 11 capacidades (incl. DAG y compresor) en /rust/estado", async () => {
-    expect(VERSION_API_ESTUDIO_V3).toBe("3.34.0");
+    expect(VERSION_API_ESTUDIO_V3).toBe("3.35.0");
 
     const rEstado = await llamarJson(puerto, "GET", "/api/v3/estado", { ficha: FICHA_PRUEBA_R31 });
     expect(rEstado.status).toBe(200);
-    expect(rEstado.json.version).toBe("3.34.0");
+    expect(rEstado.json.version).toBe("3.35.0");
 
     const rRust = await llamarJson(puerto, "GET", "/api/v3/inteligencia/rust/estado", {
       ficha: FICHA_PRUEBA_R31,
     });
     expect(rRust.status).toBe(200);
-    expect(rRust.json.version).toBe("3.34.0");
+    expect(rRust.json.version).toBe("3.35.0");
     expect(rRust.json.sha256Prueba).toBe(SHA256_VECTOR_NIST_ABC);
     expect(rRust.json.sha256Valido).toBe(true);
     const caps = rRust.json.capacidades as string[];
@@ -203,7 +203,7 @@ describe("Ronda 31 (v3.31.0) — Integración HTTP E2E: DAG Paralelo Rust, Compr
     });
     expect(rDag.status).toBe(200);
     expect(rDag.json.ok).toBe(true);
-    expect(rDag.json.version).toBe("3.34.0");
+    expect(rDag.json.version).toBe("3.35.0");
     expect(rDag.json.sinGpuLocal).toBe(true);
     expect(["rust-nativo", "ts-respaldo"]).toContain(rDag.json.motorPlanificacion);
     expect((rDag.json.oleadas as unknown[]).length).toBe(3);
@@ -341,7 +341,7 @@ describe("Ronda 31 (v3.31.0) — Integración HTTP E2E: DAG Paralelo Rust, Compr
     });
     expect(rComp.status).toBe(200);
     expect(rComp.json.ok).toBe(true);
-    expect(rComp.json.version).toBe("3.34.0");
+    expect(rComp.json.version).toBe("3.35.0");
     expect(["rust-nativo", "ts-respaldo"]).toContain(rComp.json.motorCompresion);
     expect(Number(rComp.json.tokensDespues)).toBeLessThanOrEqual(256);
     expect(Number(rComp.json.ahorroTokensPct)).toBeGreaterThanOrEqual(40);
@@ -376,7 +376,7 @@ describe("Ronda 31 (v3.31.0) — Integración HTTP E2E: DAG Paralelo Rust, Compr
     });
     expect(rFed.status).toBe(200);
     expect(rFed.json.ok).toBe(true);
-    expect(rFed.json.version).toBe("3.34.0");
+    expect(rFed.json.version).toBe("3.35.0");
     expect(["rust-nativo", "ts-respaldo"]).toContain(rFed.json.motorBusqueda);
     expect(Number(rFed.json.totalCandidatos)).toBeGreaterThanOrEqual(5);
     expect((rFed.json.resultados as unknown[]).length).toBeGreaterThan(0);
@@ -407,9 +407,9 @@ describe("Ronda 31 (v3.31.0) — Integración HTTP E2E: DAG Paralelo Rust, Compr
     });
     expect(rBench.status).toBe(200);
     expect(rBench.json.ok).toBe(true);
-    expect(rBench.json.version).toBe("3.34.0");
-    expect(rBench.json.tareasAprobadas).toBe(22);
-    expect(rBench.json.tareasTotales).toBe(22);
+    expect(rBench.json.version).toBe("3.35.0");
+    expect(rBench.json.tareasAprobadas).toBe(24);
+    expect(rBench.json.tareasTotales).toBe(24);
     expect(rBench.json.tasaExitoPct).toBe(100);
     const tareas = rBench.json.tareas as { id: string; aprobada: boolean }[];
     expect(tareas.map((t) => t.id)).toContain("dag-paralelo-y-compresor-ast-rust");

@@ -59,7 +59,10 @@ export interface AccionRapidaEsmeV3 {
     | "migrar"
     | "centinela"
     | "suscripciones"
-    | "actualizar";
+    | "actualizar"
+    | "voz"
+    | "artefactos"
+    | "skins";
   readonly titulo: string;
   readonly subtitulo: string;
   readonly palabrasClave: readonly string[];
@@ -153,7 +156,7 @@ export const ACCIONES_RAPIDAS_ESME_V3: readonly AccionRapidaEsmeV3[] = [
     id: "accion:a2a",
     comando: "a2a",
     titulo: "Agent Card A2A v1.0 (/.well-known/agent-card.json)",
-    subtitulo: "Inspecciona la tarjeta de descubrimiento abierta A2A v1.0 con 13 capacidades Rust nativas",
+    subtitulo: "Inspecciona la tarjeta de descubrimiento abierta A2A v1.0 con 14 capacidades Rust nativas",
     palabrasClave: ["a2a", "agent-card", "well-known", "descubrimiento", "ecosistema", "interoperabilidad"],
     accionSugerida: "a2a",
     peso: 1.72,
@@ -162,7 +165,7 @@ export const ACCIONES_RAPIDAS_ESME_V3: readonly AccionRapidaEsmeV3[] = [
     id: "accion:mcp",
     comando: "mcp",
     titulo: "Servidor MCP 2025-06-18 (JSON-RPC 2.0)",
-    subtitulo: "Invoca las 9 herramientas vivas y 3 recursos del organismo vía Streamable HTTP MCP",
+    subtitulo: "Invoca las 10 herramientas vivas y 3 recursos del organismo vía Streamable HTTP MCP",
     palabrasClave: ["mcp", "jsonrpc", "herramientas", "tools", "resources", "protocolo", "2025-06-18"],
     accionSugerida: "ejecutar-mcp",
     peso: 1.76,
@@ -211,6 +214,33 @@ export const ACCIONES_RAPIDAS_ESME_V3: readonly AccionRapidaEsmeV3[] = [
     palabrasClave: ["actualizar", "update", "release", "ed25519", "rollback", "version", "revertir"],
     accionSugerida: "actualizar",
     peso: 1.8,
+  },
+  {
+    id: "accion:voz",
+    comando: "voz",
+    titulo: "Voz Natural Inteligente (Rust #14 + VAD)",
+    subtitulo: "Dicta en vivo con limpieza de muletillas, autocorrecciones habladas y freno en acciones irreversibles",
+    palabrasClave: ["voz", "microfono", "dictar", "hablar", "vad", "autocorreccion", "muletillas"],
+    accionSugerida: "voz",
+    peso: 1.86,
+  },
+  {
+    id: "accion:artefactos",
+    comando: "artefactos",
+    titulo: "Galería de Artefactos Emergentes (v1 · v2 · v3)",
+    subtitulo: "Explora, edita y descarga calculadoras, tableros, diagramas SVG e informes aislados CSP per-nonce",
+    palabrasClave: ["artefactos", "canvas", "html", "svg", "calculadora", "dashboard", "versiones"],
+    accionSugerida: "artefactos",
+    peso: 1.87,
+  },
+  {
+    id: "accion:skins",
+    comando: "skins",
+    titulo: "Skins y Plantillas de Trabajo",
+    subtitulo: "Cambia el tema visual (Atardecer, Obsidiana, Editorial, Violeta T3, Empresa) y la plantilla del espacio",
+    palabrasClave: ["skins", "temas", "plantillas", "apariencia", "colores", "personalizar"],
+    accionSugerida: "skins",
+    peso: 1.84,
   },
 ];
 
