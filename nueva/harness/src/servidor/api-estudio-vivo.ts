@@ -92,8 +92,11 @@ import {
   sintetizarArtefactoEmergente,
   type MemoriaActualizadaPillR35,
 } from "../organismo/voz-y-artefactos-emergentes.js";
+import { crearAlmacenConversacionesV4 } from "../motor-real/almacen-conversaciones-v4.js";
+import { crearBovedaLlavesNube, type BovedaLlavesNubeV4 } from "../motor-real/boveda-llaves-nube.js";
 import { crearGestorTiendaVivaEmpresa } from "../tienda/catalogo-vivo-empresa.js";
 import { manejarRutasExperienciaR35 } from "./rutas-experiencia-r35.js";
+import { manejarRutasMotorV4 } from "./rutas-motor-v4.js";
 import { manejarRutasModelosCentroR34 } from "./rutas-modelos-centro-r34.js";
 import { manejarRutasOraculoYFrontera } from "./rutas-oraculo-y-frontera.js";
 import {
@@ -513,6 +516,8 @@ export interface OpcionesApiEstudioVivo {
     readonly rssNativoMb?: number;
     readonly arranqueNativoMs?: number;
   };
+  readonly bovedaLlavesV4?: BovedaLlavesNubeV4;
+  readonly fetchNubeV4?: typeof fetch;
   readonly ahora?: () => Date;
 }
 
@@ -1668,6 +1673,11 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
   });
   const playbookAce = crearPlaybookAceVivo({ almacen: almacenAce, ahora });
   const almacenArtefactosVivos = crearAlmacenArtefactosVivos({ ahora });
+  const bovedaLlavesV4 = opciones.bovedaLlavesV4 ?? crearBovedaLlavesNube({ dirDatos: opciones.dirDatos, ahora });
+  const almacenV4 = crearAlmacenConversacionesV4({
+    rutaArchivo: typeof opciones.dirDatos === "string" && opciones.dirDatos.trim() ? path.join(opciones.dirDatos, "conversaciones-v4.sqlite") : undefined,
+    ahora, tokensOcultos: () => [tokenBearer, ...bovedaLlavesV4.listarTokensOcultos()],
+  });
   const gestorEsfuerzo = crearGestorEsfuerzoYCatalogo({
     ahora,
     calcularEsfuerzoPareto: calcularEsfuerzoParetoNubeRust,
@@ -2126,7 +2136,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     const pathname = parsedUrl.pathname;
     const esRutaWellKnownA2a =
       pathname === RUTA_AGENT_CARD_WELL_KNOWN_V1 || pathname === RUTA_AGENT_CARD_LEGACY;
-    if (!esRutaWellKnownA2a && pathname !== "/api/v3" && !pathname.startsWith("/api/v3/")) {
+    if (!esRutaWellKnownA2a && pathname !== "/api/v3" && !pathname.startsWith("/api/v3/") && pathname !== "/api/v4" && !pathname.startsWith("/api/v4/")) {
       return false;
     }
 
@@ -2340,6 +2350,12 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
         { "WWW-Authenticate": 'Bearer realm="esme-estudio-v3"' },
       );
       return true;
+    }
+
+    if (pathname === "/api/v4" || pathname.startsWith("/api/v4/")) {
+      return manejarRutasMotorV4(req, res, parsedUrl, pathname, {
+        rolActor: actorActual.rol, tokenBearer, estaDirectLawActiva: () => organismo.leyesVuelo.leyActiva() === "direct-law", responderApiJson, registrarFdrSilencioso, bovedaLlavesV4, almacenV4, almacenArtefactosVivos, puenteCasas, ...(opciones.fetchNubeV4 ? { fetchImpl: opciones.fetchNubeV4 } : {}), ahora,
+      });
     }
 
     // 3. Política central RBAC deny-by-default por rol y ruta (Ronda 14 Red-Team #317-1):
@@ -6460,6 +6476,7 @@ export function crearApiEstudioVivo(opciones: OpcionesApiEstudioVivo): ApiEstudi
     } catch {
       // cierre idempotente
     }
+    try { almacenV4.cerrar(); } catch { /* cierre idempotente */ }
     try {
       almacenArtefactosVivos.limpiar();
     } catch {
