@@ -1,0 +1,423 @@
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { MODELOS_CENTRO_BASE_R34 } from "../../v3/catalogo-modelos-ui";
+import {
+  crearClienteV4,
+  PROVEEDORES_BASE_V4,
+  type ArtefactoV4,
+  type HiloResumenV4,
+  type ProyectoV4,
+} from "../cliente-v4";
+import { esUrlHttpSegura } from "../componentes/HiloMensajesV4";
+import {
+  construirSrcDocSeguroV4,
+  esVistaUrlSeguraV4,
+  PanelArtefactoV4,
+  type ArtefactoPanelV4,
+} from "../componentes/PanelArtefactoV4";
+import { EsmeEstudioV4 } from "../EsmeEstudioV4";
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  }
+});
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+function crearSseStream(eventos: readonly { readonly event: string; readonly data: unknown }[]): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const ev of eventos) {
+        controller.enqueue(enc.encode(`event: ${ev.event}\ndata: ${JSON.stringify(ev.data)}\n\n`));
+      }
+      controller.close();
+    },
+  });
+}
+
+function respuestaJson(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+interface MockServerOpts {
+  readonly hilos?: readonly HiloResumenV4[];
+  readonly proyectos?: readonly ProyectoV4[];
+  readonly artefactos?: readonly ArtefactoV4[];
+  readonly onStreamBody?: (body: Record<string, unknown>) => readonly { readonly event: string; readonly data: unknown }[];
+}
+
+function crearMockFetchV4(opts: MockServerOpts = {}) {
+  const hilos: HiloResumenV4[] = [...(opts.hilos ?? [])];
+  const proyectos: ProyectoV4[] = [...(opts.proyectos ?? [])];
+  const artefactos: ArtefactoV4[] = [...(opts.artefactos ?? [])];
+  const llamadasStream: Record<string, unknown>[] = [];
+  const llamadasRegistrar: Record<string, unknown>[] = [];
+  const clavesGuardadas: Record<string, string> = {};
+
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input.toString();
+    const metodo = (init?.method ?? "GET").toUpperCase();
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+
+    if (url.endsWith("/api/v4/estado")) {
+      return respuestaJson({
+        ok: true,
+        version: "4.0.0",
+        sinGpuLocal: true,
+        proveedores: PROVEEDORES_BASE_V4.map((p) =>
+          p.proveedor === "anthropic" || clavesGuardadas[p.proveedor]
+            ? { ...p, configurada: true, origen: "boveda", huellaUltimos4: "9999" }
+            : p,
+        ),
+        modelos: MODELOS_CENTRO_BASE_R34,
+        totalConectados: 1 + Object.keys(clavesGuardadas).length,
+        gasto: { hoyUsd: 0.012, mesUsd: 0.42, limiteDiarioUsd: 5, limiteMensualUsd: 50 },
+        conteos: { hilos: hilos.length, proyectos: proyectos.length, artefactos: artefactos.length },
+      });
+    }
+    if (url.includes("/api/v4/hilos") && metodo === "GET") {
+      const mId = /\/api\/v4\/hilos\/([^/?]+)/.exec(url);
+      if (mId) {
+        const hilo = hilos.find((h) => h.id === mId[1]);
+        return respuestaJson({
+          ok: true,
+          hilo,
+          mensajes: [
+            { id: "m-u1", rol: "usuario", contenido: "Hola Esme" },
+            { id: "m-a1", rol: "asistente", contenido: "Respuesta persistida." },
+          ],
+        });
+      }
+      return respuestaJson({ ok: true, hilos });
+    }
+    if (url.endsWith("/api/v4/proyectos") && metodo === "GET") return respuestaJson({ ok: true, proyectos });
+    if (url.endsWith("/api/v4/proyectos") && metodo === "POST") {
+      const nuevo: ProyectoV4 = {
+        id: `proy-${proyectos.length + 1}`,
+        nombre: String(body.nombre ?? "Proyecto"),
+        descripcion: body.descripcion ? String(body.descripcion) : undefined,
+        instrucciones: body.instrucciones ? String(body.instrucciones) : undefined,
+        archivos: [],
+      };
+      proyectos.unshift(nuevo);
+      return respuestaJson({ ok: true, proyecto: nuevo }, 201);
+    }
+    if (url.endsWith("/api/v4/artefactos") && metodo === "GET") return respuestaJson({ ok: true, artefactos });
+    if (url.endsWith("/api/v4/artefactos/registrar") && metodo === "POST") {
+      llamadasRegistrar.push(body);
+      return respuestaJson({ ok: true, artefacto: { id: "art-reg", titulo: String(body.titulo ?? "Art"), tipo: "html-interactivo", lenguaje: "html", codigo: String(body.codigo ?? ""), version: Number(body.versionBase ?? 1) + 1 } });
+    }
+    if (url.endsWith("/api/v4/claves") && metodo === "POST") {
+      const prov = String(body.proveedor);
+      clavesGuardadas[prov] = String(body.clave ?? "");
+      return respuestaJson({ ok: true, proveedor: prov, configurada: true, origen: "boveda", huellaUltimos4: "9999" });
+    }
+    if (url.endsWith("/api/v4/config") && metodo === "PATCH") {
+      return respuestaJson({
+        ok: true,
+        gasto: { hoyUsd: 0.012, mesUsd: 0.42, limiteDiarioUsd: Number(body.limiteDiarioUsd ?? 5), limiteMensualUsd: Number(body.limiteMensualUsd ?? 50) },
+      });
+    }
+    if (url.endsWith("/api/v3/voz/estructurar") && metodo === "POST") {
+      return respuestaJson({
+        ok: true,
+        idiomaDetectado: "es",
+        textoLimpio: "Envía el reporte de ventas a Ana mañana a las 10:00.",
+        intencion: "enviar",
+        autocorreccionesDetectadas: 2,
+        muletillasEliminadas: 3,
+        requiereConfirmacionHumana: false,
+        motor: "rust-nucleo-14",
+        duracionUs: 120,
+      });
+    }
+    if (url.endsWith("/api/v4/chat/stream") && metodo === "POST") {
+      llamadasStream.push(body);
+      const eventos = opts.onStreamBody?.(body) ?? [
+        { event: "inicio", data: { hiloId: "h-1", mensajeUsuarioId: "mu-1", mensajeAsistenteId: "ma-1", proveedor: "anthropic", modeloId: String(body.modeloId ?? "esme/auto"), esfuerzoId: "equilibrado" } },
+        { event: "delta", data: { texto: `Respuesta de ${String(body.modeloId ?? "esme/auto")}` } },
+        { event: "uso", data: { ttftMs: 145, duracionMs: 420, tokensEntrada: 30, tokensSalida: 24, tokensCache: 0, tokensPorSegundo: 57.1, costoUsd: 0.0012 } },
+        { event: "fin", data: { ok: true, hiloId: "h-1", mensajeId: "ma-1" } },
+      ];
+      return new Response(crearSseStream(eventos), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }
+    return respuestaJson({ ok: true });
+  });
+
+  return { fetchImpl: fetchImpl as unknown as typeof fetch, llamadasStream, llamadasRegistrar };
+}
+
+describe("EsmeEstudioV4 — Interfaz Maestra limpia + 5 firmas Esme", () => {
+  it("1. Renderiza portada silenciosa, 3 puertas, 4 controles de compositor y colapsa barra con Ctrl+B", async () => {
+    const { fetchImpl } = crearMockFetchV4();
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v4", "demo"].join("-"), fetchImpl });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    expect(screen.getByTestId("esme-v4-raiz")).toHaveAttribute("data-tema-v4", "obsidiana");
+    expect(screen.getByTestId("v4-portada-titulo")).toHaveTextContent("¿En qué trabajamos hoy?");
+    expect(screen.getByTestId("v4-puerta-chats")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-puerta-proyectos")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-puerta-artefactos")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-abrir-ajustes")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-estado-conexion")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-btn-adjuntar")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-toggle-web")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-selector-modelo")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-btn-mic")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-btn-enviar")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(screen.queryByTestId("v4-barra-lateral")).not.toBeInTheDocument();
+    expect(screen.getByTestId("v4-mostrar-barra")).toBeInTheDocument();
+  });
+
+  it("2. Streaming SSE real: pensamiento, herramienta + cita segura/bloqueada, GFM + Prism, artefacto auto-abierto y telemetría", async () => {
+    const artefacto: ArtefactoV4 = {
+      id: "art-v4-1",
+      titulo: "Tarjeta métricas",
+      tipo: "html-interactivo",
+      lenguaje: "html",
+      codigo: "<div><h2>Ingresos</h2><p>$42k</p></div>",
+      version: 1,
+    };
+    const { fetchImpl } = crearMockFetchV4({
+      onStreamBody: () => [
+        { event: "inicio", data: { hiloId: "h-stream", mensajeUsuarioId: "mu-1", mensajeAsistenteId: "ma-1", proveedor: "anthropic", modeloId: "anthropic/claude-sonnet-4-6", esfuerzoId: "alto" } },
+        { event: "pensamiento", data: { texto: "Evaluando métricas trimestrales." } },
+        { event: "herramienta_inicio", data: { id: "t-1", nombre: "buscar_web", resumen: "Buscando benchmark" } },
+        {
+          event: "herramienta_resultado",
+          data: {
+            id: "t-1",
+            nombre: "buscar_web",
+            ok: true,
+            resumen: "1 fuente válida",
+            citas: [
+              { titulo: "Fuente Oficial", url: "https://example.org/doc" },
+              { titulo: "Cita Maliciosa", url: "javascript:alert(1)" },
+            ],
+          },
+        },
+        { event: "delta", data: { texto: "| Métrica | Valor |\n|---|---|\n| ARR | 42k |\n\n```js\nconst ok = true;\n```" } },
+        { event: "artefacto", data: { artefacto } },
+        { event: "uso", data: { ttftMs: 180, duracionMs: 510, tokensEntrada: 44, tokensSalida: 60, tokensCache: 0, tokensPorSegundo: 117.6, costoUsd: 0.0021 } },
+        { event: "fin", data: { ok: true, hiloId: "h-stream", mensajeId: "ma-1" } },
+      ],
+    });
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v4", "sse"].join("-"), fetchImpl });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    fireEvent.change(screen.getByTestId("v4-input-mensaje"), { target: { value: "Resume métricas" } });
+    fireEvent.click(screen.getByTestId("v4-btn-enviar"));
+
+    await waitFor(() => expect(screen.getByTestId("v4-telemetria-turno")).toHaveTextContent("180 ms · 117.6 tok/s · $0.0021"));
+    expect(screen.getByTestId("v4-pensamiento")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-herramienta-buscar_web")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Fuente Oficial" })).toHaveAttribute("href", "https://example.org/doc");
+    expect(screen.queryByRole("link", { name: "Cita Maliciosa" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("v4-panel-artefacto")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-horizonte-contexto")).toBeInTheDocument();
+  });
+
+  it("3. Honestidad sin_credenciales: 0 respuestas simuladas y acceso directo a la Bóveda", async () => {
+    const cliente = crearClienteV4({ tokenInicial: null });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    fireEvent.change(screen.getByTestId("v4-input-mensaje"), { target: { value: "Hola" } });
+    fireEvent.click(screen.getByTestId("v4-btn-enviar"));
+
+    await waitFor(() => expect(screen.getByTestId("v4-sin-credenciales")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("v4-btn-conectar-proveedor"));
+    expect(screen.getByTestId("v4-modal-ajustes")).toBeInTheDocument();
+  });
+
+  it("4. PanelArtefactoV4: diff v1→v2 en Cambios, Iterar, sandbox='allow-scripts' y Red-Team srcDoc punto fijo", () => {
+    const malicioso = `<me<meta>ta http-equiv="refresh" content="0;url=https://evil.test"><script>alert(1)</script><svg/onload="alert(2)"><img/src=x/onerror=alert(4)><foreignObject><script>x()</script></foreignObject><a href="javascript:alert(3)">ok</a></svg>`;
+    const srcDoc = construirSrcDocSeguroV4({ version: 1, tipo: "html-interactivo", lenguaje: "html", codigo: malicioso }, false);
+    expect(srcDoc).toContain("script-src 'none'");
+    expect(srcDoc.toLowerCase()).not.toContain("<script");
+    expect(srcDoc.toLowerCase()).not.toContain('http-equiv="refresh"');
+    expect(srcDoc.toLowerCase()).not.toContain("onload=");
+    expect(srcDoc.toLowerCase()).not.toContain("onerror=");
+    expect(srcDoc.toLowerCase()).not.toContain("foreignobject");
+    expect(srcDoc.toLowerCase()).not.toContain("javascript:");
+    expect(esUrlHttpSegura("https://example.org/doc")).toBe(true);
+    expect(esUrlHttpSegura("https://user:pass@evil.test/a")).toBe(false);
+    expect(esUrlHttpSegura("https://evil.test/\u202Efoo")).toBe(false);
+    expect(esUrlHttpSegura("javascript:alert(1)")).toBe(false);
+    expect(esVistaUrlSeguraV4(`/api/v4/artefactos/art_demo1/vista?t=${"a".repeat(48)}`)).toBe(true);
+    expect(esVistaUrlSeguraV4("https://evil.test/api/v4/artefactos/a/vista")).toBe(false);
+    expect(esVistaUrlSeguraV4("/api/v4/artefactos/../secreto/vista")).toBe(false);
+
+    const onIterar = vi.fn();
+    let estadoArt: ArtefactoPanelV4 = {
+      id: "art-diff",
+      titulo: "Panel KPI",
+      tipo: "html-interactivo",
+      lenguaje: "html",
+      versionActiva: 1,
+      versiones: [{ version: 1, tipo: "html-interactivo", lenguaje: "html", codigo: "<h1>v1</h1>\n<p>Antes</p>" }],
+    };
+    const { rerender } = render(
+      <PanelArtefactoV4
+        artefacto={estadoArt}
+        tema="obsidiana"
+        onCambiarVersion={(v) => { estadoArt = { ...estadoArt, versionActiva: v }; }}
+        onGuardarNuevaVersion={(cod) => {
+          estadoArt = { ...estadoArt, versionActiva: 2, versiones: [...estadoArt.versiones, { version: 2, tipo: "html-interactivo", lenguaje: "html", codigo: cod }] };
+        }}
+        onIterar={onIterar}
+        onCerrar={() => {}}
+      />,
+    );
+
+    const iframe = screen.getByTestId("v4-artefacto-iframe");
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(iframe.getAttribute("sandbox")).not.toContain("allow-same-origin");
+
+    fireEvent.click(screen.getByTestId("v4-art-tab-codigo"));
+    fireEvent.change(screen.getByTestId("v4-art-editor"), { target: { value: "<h1>v1</h1>\n<p>Después</p>" } });
+    fireEvent.click(screen.getByTestId("v4-art-guardar-version"));
+
+    rerender(
+      <PanelArtefactoV4
+        artefacto={estadoArt}
+        tema="obsidiana"
+        onCambiarVersion={() => {}}
+        onGuardarNuevaVersion={() => {}}
+        onIterar={onIterar}
+        onCerrar={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("v4-art-tab-cambios"));
+    expect(screen.getByTestId("v4-art-diff")).toHaveTextContent("- <p>Antes</p>");
+    expect(screen.getByTestId("v4-art-diff")).toHaveTextContent("+ <p>Después</p>");
+    fireEvent.click(screen.getByTestId("v4-art-iterar"));
+    expect(onIterar).toHaveBeenCalledTimes(1);
+  });
+
+  it("5. Comparación 2-modelos en vivo (soloComparar: true) y selector de ramas tipo Git", async () => {
+    const ahora = new Date().toISOString();
+    const { fetchImpl, llamadasStream } = crearMockFetchV4({
+      hilos: [
+        { id: "h-raiz", titulo: "Arquitectura v4", actualizadaEnIso: ahora },
+        { id: "h-rama1", titulo: "Arquitectura v4 (rama)", padreHiloId: "h-raiz", actualizadaEnIso: ahora },
+      ],
+    });
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v4", "cmp"].join("-"), fetchImpl });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    fireEvent.click(screen.getByTestId("v4-selector-modelo"));
+    fireEvent.click(screen.getByTestId("v4-toggle-comparar"));
+    fireEvent.change(screen.getByTestId("v4-input-mensaje"), { target: { value: "Compara dos enfoques" } });
+    fireEvent.click(screen.getByTestId("v4-btn-enviar"));
+
+    await waitFor(() => expect(screen.getByTestId("v4-elegir-comparacion-a")).toBeInTheDocument());
+    expect(llamadasStream.filter((b) => b.soloComparar === true)).toHaveLength(2);
+    fireEvent.click(screen.getByTestId("v4-elegir-comparacion-a"));
+    expect(screen.queryByTestId("v4-comparacion-viva")).not.toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByTestId("v4-hilo-h-raiz")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("v4-hilo-h-raiz"));
+    await waitFor(() => expect(screen.getByTestId("v4-selector-ramas")).toBeInTheDocument());
+  });
+
+  it("6. Proyectos, Bóveda de Claves (0 eco en DOM), Temas, ?legado=1 y Paleta ⌘K", async () => {
+    const { fetchImpl } = crearMockFetchV4();
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v4", "adj"].join("-"), fetchImpl });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    fireEvent.click(screen.getByTestId("v4-puerta-proyectos"));
+    fireEvent.click(screen.getByTestId("v4-btn-nuevo-proyecto"));
+    fireEvent.change(screen.getByTestId("v4-proyecto-nombre"), { target: { value: "Lanzamiento Q4" } });
+    fireEvent.click(screen.getByTestId("v4-guardar-proyecto"));
+    await waitFor(() => expect(screen.getByText("Lanzamiento Q4")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("v4-abrir-ajustes"));
+    const btnGuardar = screen.getByTestId("v4-guardar-clave-anthropic");
+    expect(btnGuardar.getAttribute("style")).toContain("var(--v4-surface-2)");
+    const claveCanario = ["canario", "clave", "prueba", "v4", "9999"].join("-");
+    fireEvent.change(screen.getByTestId("v4-input-clave-anthropic"), { target: { value: claveCanario } });
+    expect(btnGuardar.getAttribute("style")).toContain("var(--v4-accent)");
+    fireEvent.click(btnGuardar);
+    await waitFor(() => expect(screen.getByTestId("v4-input-clave-anthropic")).toHaveValue(""));
+    expect(document.body.textContent ?? "").not.toContain(claveCanario);
+    expect(window.localStorage.getItem("esme.v4.tema")).not.toContain(claveCanario);
+
+    fireEvent.click(screen.getByTestId("v4-tab-apariencia"));
+    fireEvent.click(screen.getByTestId("v4-tema-papel"));
+    expect(screen.getByTestId("esme-v4-raiz")).toHaveAttribute("data-tema-v4", "papel");
+
+    fireEvent.click(screen.getByTestId("v4-tab-gasto"));
+    expect(screen.getByText(/sin carga local en tu computadora/)).toBeInTheDocument();
+    expect(screen.getByTestId("v4-enlace-legado")).toHaveAttribute("href", "?legado=1");
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.getByTestId("v4-paleta-cmdk")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("v4-paleta-tema-pie"));
+    expect(screen.getByTestId("esme-v4-raiz")).toHaveAttribute("data-tema-v4", "piedra");
+  });
+
+  it("7. Voz natural Rust #14 purifica dictado y rellena el compositor", async () => {
+    const { fetchImpl } = crearMockFetchV4();
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v4", "voz"].join("-"), fetchImpl });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    fireEvent.click(screen.getByTestId("v4-btn-mic"));
+    expect(screen.getByTestId("v4-capsula-voz")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-capsula-voz")).toHaveTextContent("Voz natural");
+    expect(screen.getByTestId("v4-capsula-voz")).not.toHaveTextContent("Rust #14");
+    fireEvent.click(screen.getByTestId("v4-voz-simular"));
+    await waitFor(() =>
+      expect(screen.getByTestId("v4-input-mensaje")).toHaveValue("Envía el reporte de ventas a Ana mañana a las 10:00."),
+    );
+  });
+
+  it("8. Regresiones Red-Team #584 y pulidos: purificarVoz fail-closed 403, versionBase sig-1, omite HTML redundante y limpia -bwrap-rlimit", async () => {
+    const fetch403 = vi.fn(async () => respuestaJson({ ok: false, error: "Acceso denegado" }, 403)) as unknown as typeof fetch;
+    const cliente403 = crearClienteV4({ tokenInicial: ["tok", "v4", "inv"].join("-"), fetchImpl: fetch403 });
+    const resVoz = await cliente403.purificarVoz("eh borra todo");
+    expect(resVoz.ok).toBe(false);
+    expect(resVoz.error).toBe("Acceso denegado");
+
+    const art: ArtefactoV4 = { id: "art-r1", titulo: "Demo HTML", tipo: "html-interactivo", lenguaje: "html", codigo: "<h1>v1</h1>", version: 1 };
+    const { fetchImpl, llamadasRegistrar } = crearMockFetchV4({
+      onStreamBody: () => [
+        { event: "inicio", data: { hiloId: "h-r", mensajeUsuarioId: "u1", mensajeAsistenteId: "a1", proveedor: "anthropic", modeloId: "esme/auto", esfuerzoId: "alto" } },
+        { event: "herramienta_inicio", data: { id: "t1", nombre: "ejecutar_codigo", resumen: "Python-bwrap-rlimit" } },
+        { event: "herramienta_resultado", data: { id: "t1", nombre: "ejecutar_codigo", ok: true, resumen: "Python-bwrap-rlimit OK" } },
+        { event: "delta", data: { texto: "Aquí tienes:\n\n```html\n<h1>BLOQUE_REDUNDANTE_HTML</h1>\n```\n\n```ts\nconst visibleTs = 1;\n```" } },
+        { event: "artefacto", data: { artefacto: art } },
+        { event: "fin", data: { ok: true, hiloId: "h-r", mensajeId: "a1" } },
+      ],
+    });
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v4", "reg"].join("-"), fetchImpl });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+    await waitFor(() => expect(screen.getByTestId("v4-estado-conexion")).toHaveTextContent(/conectados/));
+
+    fireEvent.change(screen.getByTestId("v4-input-mensaje"), { target: { value: "Genera demo" } });
+    fireEvent.click(screen.getByTestId("v4-btn-enviar"));
+
+    await waitFor(() => expect(screen.getByTestId("v4-panel-artefacto")).toBeInTheDocument());
+    expect(screen.getByTestId("v4-herramienta-ejecutar_codigo")).not.toHaveTextContent("bwrap-rlimit");
+    expect(screen.queryByText(/BLOQUE_REDUNDANTE_HTML/)).not.toBeInTheDocument();
+    expect(screen.getByText(/visibleTs/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("v4-art-tab-codigo"));
+    fireEvent.change(screen.getByTestId("v4-art-editor"), { target: { value: "<h1>v2</h1>" } });
+    fireEvent.click(screen.getByTestId("v4-art-guardar-version"));
+    await waitFor(() => expect(llamadasRegistrar.length).toBe(1));
+    expect(llamadasRegistrar[0]?.versionBase).toBe(1);
+  });
+});
