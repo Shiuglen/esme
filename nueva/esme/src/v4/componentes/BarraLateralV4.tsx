@@ -23,6 +23,7 @@ export interface PropsBarraLateralV4 {
   readonly vista: VistaPrincipalV4;
   readonly hilos: readonly HiloResumenV4[];
   readonly hiloActivoId: string | null;
+  readonly hilosEnCursoIds?: ReadonlySet<string>;
   readonly busqueda: string;
   readonly totalConectados: number;
   readonly conectadoServidor: boolean;
@@ -51,6 +52,7 @@ export function BarraLateralV4({
   vista,
   hilos,
   hiloActivoId,
+  hilosEnCursoIds,
   busqueda,
   totalConectados,
   conectadoServidor,
@@ -236,7 +238,17 @@ export function BarraLateralV4({
                           }}
                         >
                           {h.padreHiloId && <GitBranch className="size-3 shrink-0" style={{ color: "var(--v4-accent)" }} />}
-                          <span className="truncate">{h.titulo || "Sin título"}</span>
+                          <span className="min-w-0 flex-1 truncate">{h.titulo || "Sin título"}</span>
+                          {hilosEnCursoIds?.has(h.id) && (
+                            <span
+                              data-testid={`v4-hilo-encurso-${h.id}`}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium"
+                              style={{ backgroundColor: "var(--v4-accent-soft)", color: "var(--v4-accent-text)" }}
+                            >
+                              <span className="size-1.5 rounded-full" style={{ backgroundColor: "var(--v4-accent)" }} />
+                              <span>Activo</span>
+                            </span>
+                          )}
                         </button>
                         <button
                           type="button"

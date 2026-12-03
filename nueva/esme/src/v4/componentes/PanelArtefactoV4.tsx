@@ -3,8 +3,9 @@
 // Iframe aislado sandbox="allow-scripts" (origen opaco), vistaUrl per-nonce o srcDoc CSP script-src 'none' con punto fijo.
 import { Check, Code2, Copy, Crosshair, Download, Eye, GitCompare, Layers, Save, Send, Sparkles, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ArtefactoV4, TemaV4 } from "../cliente-v4";
+import { crearCanalInspectorV4, validarMensajeInspectorV4, type SeleccionInspectorV4 } from "../puente-inspector-artefacto";
 
 export interface VersionArtefactoV4 {
   readonly version: number;
@@ -171,7 +172,38 @@ export function PanelArtefactoV4({
   const [copiado, setCopiado] = useState(false);
   const [modoApuntar, setModoApuntar] = useState(false);
   const [piezaSel, setPiezaSel] = useState<string>("Todo el artefacto");
+  const [seleccionViva, setSeleccionViva] = useState<SeleccionInspectorV4 | null>(null);
   const [instruccionDirecta, setInstruccionDirecta] = useState("");
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const inputDirectaRef = useRef<HTMLInputElement | null>(null);
+  const canalRef = useRef<string>(crearCanalInspectorV4());
+
+  const sincronizarModoInspector = useCallback((activo: boolean) => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        { tipo: "esme:inspector-modo", activo, canal: canalRef.current },
+        "*",
+      );
+    } catch { /* iframe aún sin ventana */ }
+  }, []);
+
+  useEffect(() => {
+    sincronizarModoInspector(modoApuntar && pestana === "vista");
+  }, [modoApuntar, pestana, sincronizarModoInspector]);
+
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      if (iframeRef.current?.contentWindow && ev.source !== iframeRef.current.contentWindow) return;
+      const sel = validarMensajeInspectorV4(ev.data, canalRef.current);
+      if (!sel) return;
+      setSeleccionViva(sel);
+      setPiezaSel(`${sel.etiqueta}${sel.selector ? ` [${sel.selector}]` : ""}`);
+      setModoApuntar(true);
+      inputDirectaRef.current?.focus();
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, []);
 
   const verActiva = useMemo(
     () => artefacto.versiones.find((v) => v.version === artefacto.versionActiva) ?? artefacto.versiones[artefacto.versiones.length - 1]!,
@@ -187,6 +219,7 @@ export function PanelArtefactoV4({
   const [borrador, setBorrador] = useState(verActiva.codigo);
   useEffect(() => {
     setBorrador(verActiva.codigo);
+    setSeleccionViva(null);
     setPiezaSel(piezas[0] ? `${piezas[0].tipo}: ${piezas[0].etiqueta}` : "Todo el artefacto");
   }, [artefacto.id, verActiva.version, verActiva.codigo, piezas]);
 
@@ -334,9 +367,23 @@ export function PanelArtefactoV4({
           className="v4-hairline space-y-2 border-b px-4 py-3"
           style={{ backgroundColor: "var(--v4-surface-2)" }}
         >
+          {seleccionViva && (
+            <div
+              data-testid="v4-art-seleccion-viva"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11.5px]"
+              style={{ borderColor: "var(--v4-accent)", backgroundColor: "var(--v4-accent-soft)", color: "var(--v4-accent-text)" }}
+            >
+              <span className="truncate font-medium">
+                Señalado en vivo: {seleccionViva.etiqueta}
+              </span>
+              {seleccionViva.selector && (
+                <span className="v4-mono text-[10px] opacity-80">{seleccionViva.selector}</span>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-medium" style={{ color: "var(--v4-text-3)" }}>
-              Pieza:
+              {esVistaUrlSeguraV4(verActiva.vistaUrl) ? "Haz clic en el lienzo o elige:" : "Pieza:"}
             </span>
             {piezas.map((p, idx) => {
               const etiquetaCompleta = `${p.tipo}: ${p.etiqueta}`;
@@ -374,12 +421,13 @@ export function PanelArtefactoV4({
           </div>
           <div className="flex items-center gap-2">
             <input
+              ref={inputDirectaRef}
               type="text"
               data-testid="v4-art-instruccion-directa"
               aria-label="Instrucción directa sobre la pieza seleccionada"
               value={instruccionDirecta}
               onChange={(e) => setInstruccionDirecta(e.target.value)}
-              placeholder={`¿Qué cambiamos en «${piezaSel.slice(0, 38)}»?`}
+              placeholder={`¿Qué cambiamos en «${(seleccionViva?.etiqueta ?? piezaSel).slice(0, 42)}»?`}
               className="v4-hairline-strong flex-1 rounded-lg border px-2.5 py-1.5 text-[12px] outline-none"
               style={{ backgroundColor: "var(--v4-surface)", color: "var(--v4-text)" }}
             />
@@ -462,15 +510,18 @@ export function PanelArtefactoV4({
         {pestana === "vista" && (
           esVistaUrlSeguraV4(verActiva.vistaUrl) ? (
             <iframe
+              ref={iframeRef}
               data-testid="v4-artefacto-iframe"
               title={`Vista previa ${artefacto.titulo}`}
               sandbox="allow-scripts"
               referrerPolicy="no-referrer"
               src={verActiva.vistaUrl}
+              onLoad={() => sincronizarModoInspector(modoApuntar)}
               className="v4-hairline-strong h-full min-h-[380px] w-full rounded-xl border"
             />
           ) : (
             <iframe
+              ref={iframeRef}
               data-testid="v4-artefacto-iframe"
               title={`Vista previa ${artefacto.titulo}`}
               sandbox="allow-scripts"

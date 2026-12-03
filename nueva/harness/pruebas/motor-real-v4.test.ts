@@ -399,10 +399,10 @@ describe("Esme v4.0.0 — Motor Agéntico Real, Bóveda AES-256-GCM, Streaming S
         })).status).toBe(400);
       }
 
-      // 4. Artefacto per-nonce registrado vía /api/v4/artefactos/registrar
+      // 4. Artefacto per-nonce registrado vía /api/v4/artefactos/registrar (con <script> propio + inspector fusionado en 1 solo bloque)
       const rArt = await llamarHttp(srv.puerto, "POST", "/api/v4/artefactos/registrar", {
         ficha: FICHA_ADMIN_V4,
-        cuerpo: { titulo: "Panel v4", tipo: "html-interactivo", codigo: "<!doctype html><html><body><h1>Hola v4</h1></body></html>", hiloId },
+        cuerpo: { titulo: "Panel v4", tipo: "html-interactivo", codigo: "<!doctype html><html><body><h1>Hola v4</h1><script>var x=1;</script></body></html>", hiloId },
       });
       expect(rArt.status).toBe(200);
       const vistaUrl = String((rArt.json.artefacto as Record<string, unknown>).vistaUrl ?? "");
@@ -410,6 +410,8 @@ describe("Esme v4.0.0 — Motor Agéntico Real, Bóveda AES-256-GCM, Streaming S
       const rVista = await llamarHttp(srv.puerto, "GET", vistaUrl);
       expect(rVista.status).toBe(200);
       expect(rVista.headers.get("content-security-policy") ?? "").toContain("nonce-");
+      expect(rVista.texto).toContain("esme:inspector-modo");
+      expect(rVista.texto).toContain("esme:inspector-seleccion");
 
       // 5. Techo USD diario bloquea siguiente turno
       const rCfg = await llamarHttp(srv.puerto, "PATCH", "/api/v4/config", {

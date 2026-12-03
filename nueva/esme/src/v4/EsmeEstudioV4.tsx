@@ -1,31 +1,45 @@
-// Esme v4.1 — Interfaz Maestra con Identidad Óptica Propia (Esmeralda & Grafito · Bricolage Grotesque).
-// Streaming SSE real, Manipulación Directa en artefactos multi-pestaña, Fork→Compare→Síntesis y Memoria Portable.
+// Esme v4.3 — Interfaz Maestra Generacional:
+// Concurrencia multi-hilo + Dock vivo, Inspector Visual CSP-safe en Artefactos, Consejo ×2/×3,
+// Mapa de Ramas, Cápsula de Voz real, Memoria Portable y Modos de Espacio (Enfoque | Estudio | Consejo | Mapa).
 import "@fontsource-variable/bricolage-grotesque";
 import "../estilos.css";
 import "./tokens-v4.css";
-import { GitBranch, PanelLeftOpen, Search } from "lucide-react";
+import { Columns2, GitBranch, Maximize2, PanelLeftOpen, Search, Sparkles } from "lucide-react";
 import type React from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import type { ClienteV4, TemaV4 } from "./cliente-v4";
 import { BarraLateralV4 } from "./componentes/BarraLateralV4";
 import { CompositorV4 } from "./componentes/CompositorV4";
+import { DockActividadV4 } from "./componentes/DockActividadV4";
 import { HiloMensajesV4 } from "./componentes/HiloMensajesV4";
+import { MapaRamasV4 } from "./componentes/MapaRamasV4";
 import { ModalAjustesV4 } from "./componentes/ModalAjustesV4";
 import { PaletaV4 } from "./componentes/PaletaV4";
 import { PanelArtefactoV4 } from "./componentes/PanelArtefactoV4";
 import { PortadaVivaV4 } from "./componentes/PortadaVivaV4";
 import { VistaArtefactosV4 } from "./componentes/VistaArtefactosV4";
 import { VistaProyectosV4 } from "./componentes/VistaProyectosV4";
-import { useMotorEstudioV4 } from "./useMotorEstudioV4";
+import { useMotorEstudioV4, type ModoEspacioV4 } from "./useMotorEstudioV4";
 
 export interface PropsEsmeEstudioV4 {
   readonly cliente?: ClienteV4;
   readonly temaInicial?: TemaV4;
 }
 
+const MODOS_ESPACIO: readonly {
+  readonly id: ModoEspacioV4;
+  readonly etiqueta: string;
+  readonly icono: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "enfoque", etiqueta: "Enfoque", icono: Maximize2 },
+  { id: "estudio", etiqueta: "Estudio", icono: Sparkles },
+  { id: "consejo", etiqueta: "Consejo", icono: Columns2 },
+  { id: "mapa", etiqueta: "Mapa", icono: GitBranch },
+];
+
 export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEstudioV4 = {}): React.JSX.Element {
   const m = useMotorEstudioV4(clienteProp, temaInicial);
-  const enPortada = m.vista === "chats" && m.mensajes.length === 0 && !m.comparacion;
+  const enPortada = m.vista === "chats" && m.modoEspacio !== "mapa" && m.mensajes.length === 0 && !m.comparacion;
   const totalMemoriasActivas = m.memorias.filter((x) => x.activa).length;
 
   const abrirProveedores = () => {
@@ -47,6 +61,7 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
     modeloCompararId: m.modeloCompararId,
     webActiva: m.webActiva,
     generando: m.generando,
+    artefactoAbiertoTitulo: m.panelArtefacto ? `${m.panelArtefacto.titulo} v${m.panelArtefacto.versionActiva}` : null,
     adjuntos: m.adjuntos,
     onAdjuntosChange: m.setAdjuntos,
     onSeleccionarModelo: m.seleccionarModelo,
@@ -54,15 +69,49 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
     onSeleccionarModeloComparar: m.setModeloCompararId,
     onToggleWeb: () => m.setWebActiva((v) => !v),
     onEnviar: m.enviarMensaje,
-    onDetener: m.detener,
+    onDetener: () => m.detener(),
     onPurificarVoz: (c: string) => m.cliente.purificarVoz(c),
     onAbrirProveedores: abrirProveedores,
     textareaRef: m.textareaRef,
   };
 
+  const selectorModos = (
+    <div
+      data-testid="v4-modo-espacio"
+      className="v4-hairline inline-flex items-center gap-0.5 rounded-xl border p-0.5"
+      style={{ backgroundColor: "var(--v4-surface)" }}
+    >
+      {MODOS_ESPACIO.map((modo) => {
+        const Icono = modo.icono;
+        const activo = m.modoEspacio === modo.id;
+        return (
+          <button
+            key={modo.id}
+            type="button"
+            data-testid={`v4-modo-${modo.id}`}
+            aria-pressed={activo}
+            onClick={() => m.setModoEspacio(modo.id)}
+            className="v4-btn inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium"
+            style={{
+              backgroundColor: activo ? "var(--v4-accent-soft)" : "transparent",
+              color: activo ? "var(--v4-accent-text)" : "var(--v4-text-3)",
+            }}
+          >
+            <Icono className="size-3" />
+            <span className="hidden md:inline">{modo.etiqueta}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const streamsEnSegundoPlano = m.streamsActivos.filter(
+    (s) => !s.hiloId || s.hiloId !== m.hiloActivoId || m.vista !== "chats" || m.modoEspacio === "mapa",
+  );
+
   const columnaPrincipal = (
     <div className="flex h-full min-w-0 flex-1 flex-col">
-      {(!m.barraAbierta || !enPortada) && m.vista === "chats" && (
+      {m.vista === "chats" && (
         <header className="v4-hairline flex h-11 shrink-0 items-center justify-between gap-3 border-b px-4">
           <div className="flex min-w-0 items-center gap-2">
             {!m.barraAbierta && (
@@ -70,17 +119,24 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
                 type="button"
                 data-testid="v4-mostrar-barra"
                 aria-label="Mostrar barra lateral"
-                onClick={() => m.setBarraAbierta(true)}
+                onClick={() => {
+                  m.setBarraAbierta(true);
+                  if (m.modoEspacio === "enfoque") m.setModoEspacio("estudio");
+                }}
                 className="v4-btn inline-flex size-7 items-center justify-center rounded-lg"
                 style={{ color: "var(--v4-text-2)" }}
               >
                 <PanelLeftOpen className="size-4" />
               </button>
             )}
-            <span className="truncate text-[13.5px] font-medium">
-              {m.hiloActual?.titulo ?? (m.comparacion ? "Comparación en vivo" : "Nuevo chat")}
-            </span>
-            {m.ramasHilo.length > 1 && (
+            {!enPortada && (
+              <span className="truncate text-[13.5px] font-medium">
+                {m.modoEspacio === "mapa"
+                  ? "Mapa de ramas"
+                  : m.hiloActual?.titulo ?? (m.comparacion ? "Consejo en vivo" : "Nuevo chat")}
+              </span>
+            )}
+            {m.ramasHilo.length > 1 && m.modoEspacio !== "mapa" && (
               <div
                 data-testid="v4-selector-ramas"
                 className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11.5px]"
@@ -105,13 +161,15 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
-            {m.mensajes.length > 0 && (
+          <div className="flex shrink-0 items-center gap-2">
+            {selectorModos}
+
+            {m.mensajes.length > 0 && m.modoEspacio !== "mapa" && (
               <div
                 data-testid="v4-horizonte-contexto"
                 aria-label={`Uso estimado de contexto: ${m.porcentajeContexto}%`}
                 title={`Ventana de contexto estimada: ${m.porcentajeContexto}%`}
-                className="hidden items-center gap-1.5 sm:inline-flex"
+                className="hidden items-center gap-1.5 lg:inline-flex"
               >
                 <div className="h-[3px] w-10 overflow-hidden rounded-full" style={{ backgroundColor: "var(--v4-surface-2)" }}>
                   <div
@@ -169,6 +227,16 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
         <div className="v4-scroll flex-1 overflow-y-auto">
           <VistaArtefactosV4 artefactos={m.artefactos} onAbrirArtefacto={m.abrirArtefactoEnPanel} />
         </div>
+      ) : m.modoEspacio === "mapa" ? (
+        <div className="v4-scroll flex-1 overflow-y-auto">
+          <MapaRamasV4
+            hilos={m.hilos}
+            hiloActivoId={m.hiloActivoId}
+            onSeleccionarHilo={(id) => void m.seleccionarHilo(id)}
+            onBifurcarHilo={(id) => void m.bifurcarHiloDesdeMapa(id)}
+            onCerrar={() => m.setModoEspacio("estudio")}
+          />
+        </div>
       ) : enPortada ? (
         <PortadaVivaV4
           compositorProps={compositorProps}
@@ -224,7 +292,8 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
               onAbrirProveedores={abrirProveedores}
               onElegirComparacion={(lado) => {
                 if (!m.comparacion) return;
-                const col = m.comparacion[lado];
+                const col = m.comparacion.columnas.find((c) => c.lado === lado);
+                if (!col) return;
                 m.setModeloId(col.modeloId);
                 m.setCompararActivo(false);
                 m.setMensajes((prev) => [
@@ -234,6 +303,7 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
                 ]);
                 m.setComparacion(null);
               }}
+              onAgregarTercerModelo={() => void m.agregarTercerModeloConsejo()}
               onSintetizarComparacion={m.sintetizarComparacion}
             />
           </div>
@@ -252,12 +322,16 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
         vista={m.vista}
         hilos={m.hilos}
         hiloActivoId={m.hiloActivoId}
+        hilosEnCursoIds={m.hilosEnCursoIds}
         busqueda={m.busquedaHilos}
         totalConectados={m.estado.totalConectados}
         conectadoServidor={Boolean(m.estado.conectadoServidor)}
         conteos={{ proyectos: m.proyectos.length, artefactos: m.artefactos.length }}
         onColapsar={() => m.setBarraAbierta(false)}
-        onCambiarVista={m.setVista}
+        onCambiarVista={(v) => {
+          m.setVista(v);
+          if (v !== "chats" && m.modoEspacio === "mapa") m.setModoEspacio("estudio");
+        }}
         onNuevoChat={m.nuevoChat}
         onSeleccionarHilo={(id) => void m.seleccionarHilo(id)}
         onEliminarHilo={async (id) => {
@@ -299,6 +373,13 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
           columnaPrincipal
         )}
       </main>
+
+      <DockActividadV4
+        streams={streamsEnSegundoPlano}
+        hiloActivoId={m.hiloActivoId}
+        onAbrirHilo={m.abrirStreamDesdeDock}
+        onDetener={m.detener}
+      />
 
       <ModalAjustesV4
         abierto={m.ajustesAbiertos}

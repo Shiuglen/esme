@@ -1,6 +1,6 @@
-// Esme v4.1 — Hook de estado y streaming SSE real:
-// hilos, proyectos, memoria portable cross-model, multi-pestaña de artefactos v1→v2, manipulación directa,
-// comparación ×2 + síntesis unificada y ramas tipo Git.
+// Esme v4.3 — Hook de estado concurrente multi-hilo + streaming SSE real:
+// streams paralelos por hilo sin abortar al cambiar, Dock de actividad, Consejo ×2/×3 + Síntesis,
+// Mapa de Ramas, Modos de Espacio, Artefactos multi-pestaña + edición directa y Memoria Portable.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cargarModeloPreferido,
@@ -23,9 +23,12 @@ import {
 } from "./cliente-v4";
 import type { VistaPrincipalV4 } from "./componentes/BarraLateralV4";
 import type { AdjuntoV4 } from "./componentes/CompositorV4";
-import type { EstadoComparacionV4 } from "./componentes/HiloMensajesV4";
+import type { StreamEnCursoV4 } from "./componentes/DockActividadV4";
+import type { ColumnaComparacionV4, EstadoComparacionV4, LadoComparacionV4 } from "./componentes/HiloMensajesV4";
 import type { PestanaAjustesV4 } from "./componentes/ModalAjustesV4";
 import type { ArtefactoPanelV4 } from "./componentes/PanelArtefactoV4";
+
+export type ModoEspacioV4 = "enfoque" | "estudio" | "consejo" | "mapa";
 
 const CLAVE_TEMA_V4 = "esme.v4.tema";
 const TEMAS_VALIDOS = new Set<TemaV4>(["obsidiana", "piedra", "papel"]);
@@ -43,6 +46,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
   const [tema, setTema] = useState<TemaV4>(() => temaInicial ?? leerTemaInicialV4());
   const [barraAbierta, setBarraAbierta] = useState(true);
   const [vista, setVista] = useState<VistaPrincipalV4>("chats");
+  const [modoEspacio, setModoEspacioEstado] = useState<ModoEspacioV4>("estudio");
   const [estado, setEstado] = useState<EstadoV4>(() => crearEstadoSinConexionV4());
   const [hilos, setHilos] = useState<readonly HiloResumenV4[]>([]);
   const [hiloActivoId, setHiloActivoId] = useState<string | null>(null);
@@ -53,6 +57,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
   const [memorias, setMemorias] = useState<readonly MemoriaPortableV4[]>([]);
   const [artefactosAbiertos, setArtefactosAbiertos] = useState<readonly ArtefactoPanelV4[]>([]);
   const [artefactoActivoId, setArtefactoActivoId] = useState<string | null>(null);
+  const [streamsActivos, setStreamsActivos] = useState<Readonly<Record<string, StreamEnCursoV4>>>({});
 
   const prefMod = useMemo(() => cargarModeloPreferido(), []);
   const [modeloId, setModeloId] = useState<string>(prefMod?.modeloId ?? "esme/auto");
@@ -64,12 +69,14 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
   const [borrador, setBorrador] = useState("");
   const [adjuntos, setAdjuntos] = useState<readonly AdjuntoV4[]>([]);
   const [busquedaHilos, setBusquedaHilos] = useState("");
-  const [generando, setGenerando] = useState(false);
+  const [comparandoActivo, setComparandoActivo] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
   const [tabAjustes, setTabAjustes] = useState<PestanaAjustesV4>("proveedores");
   const [paletaAbierta, setPaletaAbierta] = useState(false);
 
-  const abortRef = useRef<AbortController | null>(null);
+  const abortadoresRef = useRef<Map<string, AbortController>>(new Map());
+  const mensajesPorClaveRef = useRef<Map<string, readonly MensajeV4[]>>(new Map());
+  const claveVistaActivaRef = useRef<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const genRef = useRef(0);
 
@@ -77,6 +84,19 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     () => artefactosAbiertos.find((a) => a.id === artefactoActivoId) ?? artefactosAbiertos[0] ?? null,
     [artefactosAbiertos, artefactoActivoId],
   );
+
+  const listaStreamsActivos = useMemo(() => Object.values(streamsActivos), [streamsActivos]);
+  const hilosEnCursoIds = useMemo(
+    () => new Set(listaStreamsActivos.map((s) => s.hiloId).filter((id): id is string => Boolean(id))),
+    [listaStreamsActivos],
+  );
+  const generando = useMemo(() => {
+    if (comparandoActivo) return true;
+    const claveVista = claveVistaActivaRef.current;
+    if (hiloActivoId && listaStreamsActivos.some((s) => s.hiloId === hiloActivoId || s.clave === hiloActivoId)) return true;
+    if (claveVista && streamsActivos[claveVista]) return true;
+    return false;
+  }, [comparandoActivo, hiloActivoId, listaStreamsActivos, streamsActivos]);
 
   useEffect(() => {
     if (typeof document !== "undefined") document.documentElement.dataset.temaV4 = tema;
@@ -120,6 +140,25 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const setModoEspacio = useCallback((modo: ModoEspacioV4) => {
+    setModoEspacioEstado(modo);
+    if (modo === "enfoque") {
+      setBarraAbierta(false);
+      setCompararActivo(false);
+      setVista("chats");
+    } else if (modo === "estudio") {
+      setBarraAbierta(true);
+      setCompararActivo(false);
+      setVista("chats");
+    } else if (modo === "consejo") {
+      setVista("chats");
+      setCompararActivo(true);
+      textareaRef.current?.focus();
+    } else if (modo === "mapa") {
+      setVista("chats");
+    }
   }, []);
 
   const abrirArtefactoEnPanel = useCallback((art: ArtefactoV4) => {
@@ -182,26 +221,70 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
 
   const seleccionarHilo = useCallback(async (id: string) => {
     setVista("chats");
+    if (modoEspacio === "mapa") setModoEspacioEstado("estudio");
+    claveVistaActivaRef.current = id;
     setHiloActivoId(id);
     setComparacion(null);
+    const bufferEnVivo = mensajesPorClaveRef.current.get(id);
+    const tieneStreamVivo = Object.values(streamsActivos).some((s) => s.hiloId === id || s.clave === id);
+    if (tieneStreamVivo && bufferEnVivo) {
+      setMensajes(bufferEnVivo);
+      return;
+    }
     const res = await cliente.obtenerHilo(id);
-    if (res.ok) {
+    if (res.ok && claveVistaActivaRef.current === id) {
+      mensajesPorClaveRef.current.set(id, res.mensajes);
       setMensajes(res.mensajes);
       if (res.hilo?.proyectoId !== undefined) setProyectoActivoId(res.hilo.proyectoId ?? null);
     }
-  }, [cliente]);
+  }, [cliente, modoEspacio, streamsActivos]);
 
-  const nuevoChat = useCallback(() => {
-    abortRef.current?.abort();
-    setGenerando(false);
+  const abrirStreamDesdeDock = useCallback((clave: string, hiloId: string | null) => {
     setVista("chats");
+    if (modoEspacio === "mapa") setModoEspacioEstado("estudio");
+    const destino = hiloId ?? clave;
+    claveVistaActivaRef.current = destino;
+    setHiloActivoId(hiloId);
+    setComparacion(null);
+    const buf = mensajesPorClaveRef.current.get(destino) ?? mensajesPorClaveRef.current.get(clave);
+    if (buf) setMensajes(buf);
+    else if (hiloId) void seleccionarHilo(hiloId);
+  }, [modoEspacio, seleccionarHilo]);
+
+  // Concurrencia real: Nuevo chat JAMÁS aborta hilos corriendo en segundo plano
+  const nuevoChat = useCallback(() => {
+    setVista("chats");
+    if (modoEspacio === "mapa") setModoEspacioEstado("estudio");
+    claveVistaActivaRef.current = null;
     setHiloActivoId(null);
     setMensajes([]);
     setComparacion(null);
     setArtefactosAbiertos([]);
     setArtefactoActivoId(null);
     textareaRef.current?.focus();
-  }, []);
+  }, [modoEspacio]);
+
+  const detener = useCallback((claveOverride?: string) => {
+    if (claveOverride) {
+      abortadoresRef.current.get(claveOverride)?.abort();
+      return;
+    }
+    if (comparandoActivo) {
+      abortadoresRef.current.get("__comparacion__")?.abort();
+      return;
+    }
+    const claveVista = claveVistaActivaRef.current;
+    if (claveVista && abortadoresRef.current.has(claveVista)) {
+      abortadoresRef.current.get(claveVista)?.abort();
+      return;
+    }
+    for (const [k, s] of Object.entries(streamsActivos)) {
+      if (hiloActivoId && s.hiloId === hiloActivoId) {
+        abortadoresRef.current.get(k)?.abort();
+        return;
+      }
+    }
+  }, [comparandoActivo, hiloActivoId, streamsActivos]);
 
   const guardarMemoria = useCallback(
     async (contenido: string, categoria: CategoriaMemoriaV4 = "decision", origenModelo?: string): Promise<boolean> => {
@@ -225,9 +308,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     async (id: string, activa: boolean) => {
       invalidarRefresco();
       const r = await cliente.actualizarMemoria(id, { activa });
-      if (r.ok && r.memoria) {
-        setMemorias((prev) => prev.map((m) => (m.id === id ? r.memoria! : m)));
-      }
+      if (r.ok && r.memoria) setMemorias((prev) => prev.map((m) => (m.id === id ? r.memoria! : m)));
     },
     [cliente, invalidarRefresco],
   );
@@ -246,25 +327,69 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
       const idUser = `u-${Date.now()}`;
       const idAsist = `a-${Date.now() + 1}`;
       const mod = opts?.modeloOverride ?? modeloId;
+      const modNombre = estado.modelos.find((x) => x.id === mod)?.nombre ?? mod;
       const hiloObj = opts?.hiloOverride !== undefined ? opts.hiloOverride : hiloActivoId;
       const adjEnviar = adjuntos.map((a) => ({ nombre: a.nombre, contenido: a.contenido }));
 
-      setMensajes((prev) => [
-        ...prev,
+      const claveStream = hiloObj ?? `tmp-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+      let claveBuffer = claveStream;
+      const previos = hiloObj ? (mensajesPorClaveRef.current.get(hiloObj) ?? mensajes) : [];
+      const listaInicial: readonly MensajeV4[] = [
+        ...previos,
         { id: idUser, rol: "usuario", contenido: texto },
         { id: idAsist, rol: "asistente", contenido: "", modeloId: mod, esfuerzoId },
-      ]);
+      ];
+      mensajesPorClaveRef.current.set(claveBuffer, listaInicial);
+      claveVistaActivaRef.current = claveBuffer;
+      setMensajes(listaInicial);
       setBorrador("");
       setAdjuntos([]);
-      setGenerando(true);
 
       const ctrl = new AbortController();
-      abortRef.current = ctrl;
+      abortadoresRef.current.set(claveStream, ctrl);
+      setStreamsActivos((prev) => ({
+        ...prev,
+        [claveStream]: {
+          clave: claveStream,
+          hiloId: hiloObj ?? null,
+          titulo: texto.slice(0, 48),
+          modeloNombre: modNombre,
+          pasoActual: "Conectando…",
+          iniciadoEnMs: Date.now(),
+        },
+      }));
+
+      const actualizarBuffer = (fn: (actual: readonly MensajeV4[]) => readonly MensajeV4[]) => {
+        const cur = mensajesPorClaveRef.current.get(claveBuffer) ?? [];
+        const sig = fn(cur);
+        mensajesPorClaveRef.current.set(claveBuffer, sig);
+        if (claveVistaActivaRef.current === claveBuffer) setMensajes(sig);
+      };
+
+      const actualizarPaso = (paso: string, nuevoHiloId?: string) => {
+        setStreamsActivos((prev) => {
+          const item = prev[claveStream];
+          if (!item) return prev;
+          return { ...prev, [claveStream]: { ...item, pasoActual: paso, ...(nuevoHiloId ? { hiloId: nuevoHiloId } : {}) } };
+        });
+      };
 
       const aplicarEvento = (ev: EventoStreamV4) => {
         if (ev.tipo === "inicio") {
-          if (ev.datos.hiloId) setHiloActivoId(ev.datos.hiloId);
-          setMensajes((prev) =>
+          const nuevoHid = ev.datos.hiloId;
+          if (nuevoHid && nuevoHid !== claveBuffer) {
+            const actualBuf = mensajesPorClaveRef.current.get(claveBuffer) ?? [];
+            mensajesPorClaveRef.current.set(nuevoHid, actualBuf);
+            mensajesPorClaveRef.current.delete(claveBuffer);
+            const eraVisible = claveVistaActivaRef.current === claveBuffer;
+            claveBuffer = nuevoHid;
+            if (eraVisible) {
+              claveVistaActivaRef.current = nuevoHid;
+              setHiloActivoId(nuevoHid);
+            }
+          }
+          actualizarPaso("Generando…", nuevoHid || undefined);
+          actualizarBuffer((prev) =>
             prev.map((m) =>
               m.id === idAsist
                 ? { ...m, id: ev.datos.mensajeAsistenteId || m.id, proveedor: ev.datos.proveedor, modeloId: ev.datos.modeloId, esfuerzoId: ev.datos.esfuerzoId }
@@ -275,7 +400,11 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
           );
           return;
         }
-        setMensajes((prev) => {
+        if (ev.tipo === "pensamiento") actualizarPaso("Razonando…");
+        else if (ev.tipo === "herramienta_inicio") actualizarPaso(`Ejecutando ${ev.datos.nombre}…`);
+        else if (ev.tipo === "delta") actualizarPaso("Escribiendo respuesta…");
+
+        actualizarBuffer((prev) => {
           const idx = prev.length - 1;
           const actual = prev[idx];
           if (!actual || actual.rol !== "asistente") return prev;
@@ -300,7 +429,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
             copia[idx] = { ...actual, herramientas: lista };
           } else if (ev.tipo === "artefacto") {
             copia[idx] = { ...actual, artefacto: ev.datos.artefacto };
-            abrirArtefactoEnPanel(ev.datos.artefacto);
+            if (claveVistaActivaRef.current === claveBuffer) abrirArtefactoEnPanel(ev.datos.artefacto);
             setArtefactos((arts) => [ev.datos.artefacto, ...arts.filter((x) => x.id !== ev.datos.artefacto.id)]);
           } else if (ev.tipo === "uso") {
             copia[idx] = { ...actual, uso: ev.datos };
@@ -328,76 +457,133 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
           ctrl.signal,
         );
       } finally {
-        setGenerando(false);
-        abortRef.current = null;
+        abortadoresRef.current.delete(claveStream);
+        setStreamsActivos((prev) => {
+          const copia = { ...prev };
+          delete copia[claveStream];
+          return copia;
+        });
         void refrescarTodo();
       }
     },
-    [abrirArtefactoEnPanel, adjuntos, cliente, esfuerzoId, hiloActivoId, modeloId, proyectoActivoId, refrescarTodo, webActiva],
+    [abrirArtefactoEnPanel, adjuntos, cliente, esfuerzoId, estado.modelos, hiloActivoId, mensajes, modeloId, proyectoActivoId, refrescarTodo, webActiva],
+  );
+
+  const lanzarColumnaComparacion = useCallback(
+    (lado: LadoComparacionV4, texto: string, modId: string, signal: AbortSignal) => {
+      const modObj = estado.modelos.find((m) => m.id === modId) ?? estado.modelos[0]!;
+      return cliente.streamChat(
+        {
+          mensaje: texto,
+          modeloId: modObj.id,
+          esfuerzoId: resolverEsfuerzoValidoDeModelo(modObj, lado === "a" ? esfuerzoId : undefined).id,
+          proyectoId: proyectoActivoId ?? undefined,
+          habilitarWeb: webActiva,
+          soloComparar: true,
+        },
+        (ev) => {
+          setComparacion((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              columnas: prev.columnas.map((col) => {
+                if (col.lado !== lado) return col;
+                if (ev.tipo === "delta") return { ...col, contenido: col.contenido + ev.datos.texto };
+                if (ev.tipo === "pensamiento") return { ...col, pensamiento: col.pensamiento + ev.datos.texto };
+                if (ev.tipo === "uso") return { ...col, uso: ev.datos };
+                if (ev.tipo === "error") return { ...col, error: ev.datos.mensaje, terminada: true };
+                if (ev.tipo === "sin_credenciales") return { ...col, sinCredenciales: ev.datos.mensaje, terminada: true };
+                if (ev.tipo === "fin") return { ...col, terminada: true };
+                return col;
+              }),
+            };
+          });
+        },
+        signal,
+      );
+    },
+    [cliente, esfuerzoId, estado.modelos, proyectoActivoId, webActiva],
   );
 
   const ejecutarComparacion = useCallback(
-    async (texto: string, segundoModeloOverride?: string) => {
+    async (texto: string, segundoModeloOverride?: string, incluirTercero = false) => {
       const mA = estado.modelos.find((m) => m.id === modeloId) ?? estado.modelos[0]!;
       const idB = segundoModeloOverride ?? modeloCompararId;
       const mB = estado.modelos.find((m) => m.id === idB && m.id !== mA.id) ?? estado.modelos.find((m) => m.id !== mA.id) ?? mA;
+      const cols: ColumnaComparacionV4[] = [
+        { lado: "a", modeloId: mA.id, nombre: mA.nombre, contenido: "", pensamiento: "", uso: null, terminada: false },
+        { lado: "b", modeloId: mB.id, nombre: mB.nombre, contenido: "", pensamiento: "", uso: null, terminada: false },
+      ];
+      if (incluirTercero) {
+        const casasUsadas = new Set([mA.casa, mB.casa, "esme"]);
+        const mC =
+          estado.modelos.find((m) => !casasUsadas.has(m.casa) && m.estadoConexion !== "sin-conectar") ??
+          estado.modelos.find((m) => m.id !== mA.id && m.id !== mB.id && m.casa !== "esme" && m.estadoConexion !== "sin-conectar") ??
+          estado.modelos.find((m) => m.id !== mA.id && m.id !== mB.id && m.casa !== "esme");
+        if (mC) cols.push({ lado: "c", modeloId: mC.id, nombre: mC.nombre, contenido: "", pensamiento: "", uso: null, terminada: false });
+      }
       setBorrador("");
-      setGenerando(true);
-      setComparacion({
-        prompt: texto,
-        a: { modeloId: mA.id, nombre: mA.nombre, contenido: "", pensamiento: "", uso: null, terminada: false },
-        b: { modeloId: mB.id, nombre: mB.nombre, contenido: "", pensamiento: "", uso: null, terminada: false },
-      });
+      setComparandoActivo(true);
+      setComparacion({ prompt: texto, columnas: cols });
       const ctrl = new AbortController();
-      abortRef.current = ctrl;
-
-      const lanzar = (lado: "a" | "b", modId: string) =>
-        cliente.streamChat(
-          {
-            mensaje: texto,
-            modeloId: modId,
-            esfuerzoId: resolverEsfuerzoValidoDeModelo(lado === "a" ? mA : mB, lado === "a" ? esfuerzoId : undefined).id,
-            proyectoId: proyectoActivoId ?? undefined,
-            habilitarWeb: webActiva,
-            soloComparar: true,
-          },
-          (ev) => {
-            setComparacion((prev) => {
-              if (!prev) return prev;
-              const col = prev[lado];
-              let next = col;
-              if (ev.tipo === "delta") next = { ...col, contenido: col.contenido + ev.datos.texto };
-              else if (ev.tipo === "pensamiento") next = { ...col, pensamiento: col.pensamiento + ev.datos.texto };
-              else if (ev.tipo === "uso") next = { ...col, uso: ev.datos };
-              else if (ev.tipo === "error") next = { ...col, error: ev.datos.mensaje, terminada: true };
-              else if (ev.tipo === "sin_credenciales") next = { ...col, sinCredenciales: ev.datos.mensaje, terminada: true };
-              else if (ev.tipo === "fin") next = { ...col, terminada: true };
-              return { ...prev, [lado]: next };
-            });
-          },
-          ctrl.signal,
-        );
-
+      abortadoresRef.current.set("__comparacion__", ctrl);
       try {
-        await Promise.all([lanzar("a", mA.id), lanzar("b", mB.id)]);
+        await Promise.all(cols.map((c) => lanzarColumnaComparacion(c.lado, texto, c.modeloId, ctrl.signal)));
       } finally {
-        setGenerando(false);
-        abortRef.current = null;
+        abortadoresRef.current.delete("__comparacion__");
+        setComparandoActivo(false);
       }
     },
-    [cliente, esfuerzoId, estado.modelos, modeloCompararId, modeloId, proyectoActivoId, webActiva],
+    [estado.modelos, lanzarColumnaComparacion, modeloCompararId, modeloId],
   );
+
+  const agregarTercerModeloConsejo = useCallback(async () => {
+    if (!comparacion || comparacion.columnas.length >= 3) return;
+    const usados = new Set(comparacion.columnas.map((c) => c.modeloId));
+    const casasUsadas = new Set(
+      comparacion.columnas
+        .map((c) => estado.modelos.find((m) => m.id === c.modeloId)?.casa)
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    );
+    casasUsadas.add("esme");
+    const mC =
+      estado.modelos.find((m) => !usados.has(m.id) && !casasUsadas.has(m.casa) && m.estadoConexion !== "sin-conectar") ??
+      estado.modelos.find((m) => !usados.has(m.id) && m.casa !== "esme" && m.estadoConexion !== "sin-conectar") ??
+      estado.modelos.find((m) => !usados.has(m.id) && m.casa !== "esme");
+    if (!mC) return;
+    const colC: ColumnaComparacionV4 = {
+      lado: "c",
+      modeloId: mC.id,
+      nombre: mC.nombre,
+      contenido: "",
+      pensamiento: "",
+      uso: null,
+      terminada: false,
+    };
+    setComparacion((prev) => (prev && prev.columnas.length < 3 ? { ...prev, columnas: [...prev.columnas, colC] } : prev));
+    const ctrl = new AbortController();
+    abortadoresRef.current.set("__comparacion_c__", ctrl);
+    setComparandoActivo(true);
+    try {
+      await lanzarColumnaComparacion("c", comparacion.prompt, mC.id, ctrl.signal);
+    } finally {
+      abortadoresRef.current.delete("__comparacion_c__");
+      setComparandoActivo(false);
+    }
+  }, [comparacion, estado.modelos, lanzarColumnaComparacion]);
 
   const sintetizarComparacion = useCallback(() => {
     if (!comparacion) return;
-    const { prompt, a, b } = comparacion;
+    const listas = comparacion.columnas.filter((c) => c.contenido.trim());
+    if (listas.length < 2) return;
+    const promptOrig = comparacion.prompt;
     setComparacion(null);
     setCompararActivo(false);
+    const bloques = listas.map((c) => `\n### Propuesta de ${c.nombre}\n${c.contenido.slice(0, 5_000)}`).join("\n");
     const instruccion = [
-      `Sintetiza la mejor respuesta combinando los aportes verificados de ${a.nombre} y ${b.nombre} para: «${prompt}».`,
+      `Sintetiza la mejor respuesta combinando los aportes verificados de ${listas.map((c) => c.nombre).join(", ")} para: «${promptOrig}».`,
       "Indica brevemente en qué coincidieron, dónde aportó valor único cada modelo y entrega la respuesta definitiva unificada.",
-      `\n### Propuesta de ${a.nombre}\n${a.contenido.slice(0, 6_000)}`,
-      `\n### Propuesta de ${b.nombre}\n${b.contenido.slice(0, 6_000)}`,
+      bloques,
     ].join("\n");
     void ejecutarStreamUnico(instruccion);
   }, [comparacion, ejecutarStreamUnico]);
@@ -413,6 +599,34 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
       void ejecutarComparacion(prevUser.contenido, segundoId);
     },
     [ejecutarComparacion, estado.modelos, mensajes, modeloCompararId, modeloId],
+  );
+
+  const bifurcarHiloDesdeMapa = useCallback(
+    async (idOrigen: string) => {
+      const resHilo = await cliente.obtenerHilo(idOrigen);
+      const ultimoMsg = resHilo.ok && resHilo.mensajes.length > 0 ? resHilo.mensajes[resHilo.mensajes.length - 1] : null;
+      if (ultimoMsg) {
+        const ram = await cliente.ramificarHilo(idOrigen, ultimoMsg.id);
+        if (ram.ok && ram.hilo) {
+          await refrescarTodo();
+          claveVistaActivaRef.current = ram.hilo.id;
+          setHiloActivoId(ram.hilo.id);
+          if (ram.mensajes) {
+            mensajesPorClaveRef.current.set(ram.hilo.id, ram.mensajes);
+            setMensajes(ram.mensajes);
+          }
+          setModoEspacioEstado("estudio");
+          return;
+        }
+      }
+      const orig = hilos.find((h) => h.id === idOrigen);
+      const nuevo = await cliente.crearHilo({ titulo: `${orig?.titulo ?? "Hilo"} (rama)`, proyectoId: orig?.proyectoId ?? undefined, modeloId });
+      if (nuevo.ok && nuevo.hilo) {
+        await refrescarTodo();
+        await seleccionarHilo(nuevo.hilo.id);
+      }
+    },
+    [cliente, hilos, modeloId, refrescarTodo, seleccionarHilo],
   );
 
   const aplicarEdicionDirectaArtefacto = useCallback(
@@ -436,7 +650,8 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     if (!limpio && adjuntos.length === 0) return;
     const texto = limpio || `Analiza los archivos adjuntos (${adjuntos.map((a) => a.nombre).join(", ")}).`;
     setVista("chats");
-    if (compararActivo) void ejecutarComparacion(texto);
+    if (modoEspacio === "mapa") setModoEspacioEstado("estudio");
+    if (compararActivo || modoEspacio === "consejo") void ejecutarComparacion(texto, undefined, modoEspacio === "consejo");
     else void ejecutarStreamUnico(texto);
   };
 
@@ -519,6 +734,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     tema, setTema,
     barraAbierta, setBarraAbierta,
     vista, setVista,
+    modoEspacio, setModoEspacio,
     estado,
     hilos, setHilos,
     hiloActivoId, setHiloActivoId,
@@ -533,8 +749,12 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     cerrarPestanaArtefacto,
     cerrarPanelArtefactos,
     cambiarVersionArtefacto,
+    streamsActivos: listaStreamsActivos,
+    hilosEnCursoIds,
+    abrirStreamDesdeDock,
     modeloId, setModeloId, esfuerzoId, seleccionarModelo,
     compararActivo, setCompararActivo, modeloCompararId, setModeloCompararId, comparacion, setComparacion,
+    agregarTercerModeloConsejo,
     webActiva, setWebActiva,
     borrador, setBorrador,
     adjuntos, setAdjuntos,
@@ -543,7 +763,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     ajustesAbiertos, setAjustesAbiertos, tabAjustes, setTabAjustes,
     paletaAbierta, setPaletaAbierta,
     textareaRef,
-    detener: () => abortRef.current?.abort(),
+    detener,
     invalidarRefresco,
     refrescarTodo,
     abrirArtefactoEnPanel,
@@ -551,6 +771,7 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     guardarNuevaVersionArtefacto,
     aplicarEdicionDirectaArtefacto,
     seleccionarHilo,
+    bifurcarHiloDesdeMapa,
     nuevoChat,
     ejecutarStreamUnico,
     sintetizarComparacion,

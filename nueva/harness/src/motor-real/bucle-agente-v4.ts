@@ -58,9 +58,26 @@ function envolverSvgPerNonce(titulo: string, svg: string): string {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;"><title>${escHtml(titulo)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0a0b;padding:16px}svg{max-width:100%;height:auto}</style></head><body>${limpio}</body></html>`;
 }
 
+const JS_INSPECTOR_V4 =
+  `(function(){var act=false,can="",ov=null,lbl=null;function asegurar(){if(ov)return;ov=document.createElement("div");ov.setAttribute("data-esme-inspector","1");ov.style.cssText="position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #2dd4bf;background:rgba(45,212,191,0.12);border-radius:6px;display:none;box-sizing:border-box";lbl=document.createElement("span");lbl.style.cssText="position:absolute;top:-22px;left:0;padding:2px 6px;border-radius:4px;background:#041513;color:#5eead4;font:600 10px ui-monospace,monospace;white-space:nowrap;border:1px solid #2dd4bf";ov.appendChild(lbl);document.body.appendChild(ov);}function ruta(el){var p=[];var c=el;for(var i=0;i<4&&c&&c.nodeType===1&&c.tagName!=="BODY";i++){var s=c.tagName.toLowerCase();if(c.id)s+="#"+c.id;p.unshift(s);c=c.parentElement;}return p.join(" > ");}window.addEventListener("message",function(ev){var d=ev&&ev.data;if(!d||d.tipo!=="esme:inspector-modo")return;if(typeof d.canal!=="string"||!/^[a-f0-9]{16,64}$/.test(d.canal))return;can=d.canal;act=Boolean(d.activo);asegurar();if(!act&&ov)ov.style.display="none";});document.addEventListener("mousemove",function(ev){if(!act)return;asegurar();var t=ev.target;if(!t||t.nodeType!==1||t===document.body||t===document.documentElement||t.getAttribute("data-esme-inspector")){ov.style.display="none";return;}var r=t.getBoundingClientRect();ov.style.display="block";ov.style.left=r.left+"px";ov.style.top=r.top+"px";ov.style.width=Math.max(8,r.width)+"px";ov.style.height=Math.max(8,r.height)+"px";var tx=(t.textContent||"").replace(/\\s+/g," ").trim().slice(0,42);lbl.textContent=t.tagName.toLowerCase()+(tx?" · "+tx:"");},true);document.addEventListener("click",function(ev){if(!act||!can)return;var t=ev.target;if(!t||t.nodeType!==1||t===document.body||t===document.documentElement)return;ev.preventDefault();ev.stopPropagation();var tx=(t.textContent||"").replace(/\\s+/g," ").trim().slice(0,96);window.parent.postMessage({tipo:"esme:inspector-seleccion",canal:can,tag:t.tagName.toLowerCase(),texto:tx,selector:ruta(t)},"*");},true);})();`;
+
+function inyectarInspectorEnHtml(html: string): string {
+  const mCierreScript = /<\s*\/\s*script\s*>/i.exec(html);
+  if (mCierreScript) {
+    const pos = mCierreScript.index;
+    return `${html.slice(0, pos)};${JS_INSPECTOR_V4}${html.slice(pos)}`;
+  }
+  const bloque = `<script>${JS_INSPECTOR_V4}</script>`;
+  const idxBody = html.toLowerCase().lastIndexOf("</body>");
+  return idxBody >= 0 ? `${html.slice(0, idxBody)}${bloque}${html.slice(idxBody)}` : `${html}${bloque}`;
+}
+
 function envolverHtmlPerNonce(titulo: string, html: string): string {
-  if (/<(?:!doctype\s+html|html)\b/i.test(html)) return html;
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;"><title>${escHtml(titulo)}</title></head><body>${html}</body></html>`;
+  if (/<(?:!doctype\s+html|html)\b/i.test(html)) {
+    return inyectarInspectorEnHtml(html);
+  }
+  const base = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;"><title>${escHtml(titulo)}</title></head><body>${html}</body></html>`;
+  return inyectarInspectorEnHtml(base);
 }
 
 /** Valida fail-closed, registra en `AlmacenArtefactosVivosV3` (per-nonce CSP para HTML/SVG) y persiste un `ArtefactoV4`. */
