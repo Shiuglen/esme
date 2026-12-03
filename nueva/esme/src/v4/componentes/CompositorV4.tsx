@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   etiquetaEstadoConexion,
   formatearContextoK,
+  formatearCosto1M,
   obtenerEsfuerzosDeModelo,
   resolverEsfuerzoValidoDeModelo,
 } from "../../v3/catalogo-modelos-ui";
@@ -361,7 +362,7 @@ export function CompositorV4({
               <div
                 role="menu"
                 data-testid="v4-menu-modelos"
-                className={`v4-popover left-0 z-40 w-[336px] max-w-[calc(100vw-2rem)] rounded-2xl p-2.5 text-left ${
+                className={`v4-popover left-0 z-40 w-[396px] max-w-[calc(100vw-2rem)] rounded-2xl p-2.5 text-left ${
                   abrirMenuHaciaAbajo ? "top-full mt-2" : "bottom-full mb-2"
                 }`}
               >
@@ -394,7 +395,8 @@ export function CompositorV4({
                           <span className="truncate font-medium">{m.nombre}</span>
                         </span>
                         <span className="v4-mono flex shrink-0 items-center gap-1.5 text-[10.5px]" style={{ color: conn ? "var(--v4-ok)" : "var(--v4-text-3)" }}>
-                          <span>{formatearContextoK(m.contextoK)}</span>
+                          <span style={{ color: "var(--v4-text-3)" }}>{formatearContextoK(m.contextoK)}</span>
+                          <span style={{ color: "var(--v4-text-3)" }}>· {formatearCosto1M(m.costoEntradaPor1M, m.costoSalidaPor1M)}</span>
                           <span>· {etiquetaEstadoConexion(m.estadoConexion)}</span>
                           {sel && <Check className="size-3.5" style={{ color: "var(--v4-accent)" }} />}
                         </span>
@@ -402,6 +404,11 @@ export function CompositorV4({
                     );
                   })}
                 </div>
+                {modeloActivo.descripcionCorta && (
+                  <p className="mt-1.5 px-1 text-[11px] leading-snug" style={{ color: "var(--v4-text-3)" }}>
+                    {modeloActivo.descripcionCorta}
+                  </p>
+                )}
                 <div className="v4-hairline mt-2 border-t pt-2">
                   <div className="mb-1.5 flex items-center justify-between text-[11px]" style={{ color: "var(--v4-text-3)" }}>
                     <span>Esfuerzo · {modeloActivo.nombre}</span>
@@ -511,8 +518,11 @@ export function CompositorV4({
               aria-label="Enviar mensaje"
               disabled={!puedeEnviar}
               onClick={() => onEnviar()}
-              className="inline-flex size-8 items-center justify-center rounded-full transition-opacity disabled:opacity-35"
-              style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
+              className="inline-flex size-8 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed"
+              style={{
+                backgroundColor: puedeEnviar ? "var(--v4-accent)" : "var(--v4-surface-2)",
+                color: puedeEnviar ? "var(--v4-on-accent)" : "var(--v4-text-3)",
+              }}
             >
               <ArrowUp className="size-4" strokeWidth={2.2} />
             </button>

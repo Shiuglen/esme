@@ -1,5 +1,5 @@
 // Esme v4 — Paleta Rápida ⌘K (< 180 L): Nuevo chat, Comparar 2 modelos, temas, hilos/proyectos/artefactos y Bóveda.
-import { Columns2, FolderKanban, KeyRound, Layers, MessageSquare, Palette, Plus, Search, X } from "lucide-react";
+import { BookmarkCheck, Columns2, FolderKanban, KeyRound, Layers, MessageSquare, Palette, Plus, Search, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import type { ArtefactoV4, HiloResumenV4, ProyectoV4, TemaV4 } from "../cliente-v4";
@@ -10,6 +10,7 @@ export interface PropsPaletaV4 {
   readonly hilos: readonly HiloResumenV4[];
   readonly proyectos: readonly ProyectoV4[];
   readonly artefactos: readonly ArtefactoV4[];
+  readonly totalMemorias?: number;
   readonly onNuevoChat: () => void;
   readonly onToggleComparar: () => void;
   readonly onCambiarTema: (t: TemaV4) => void;
@@ -17,6 +18,7 @@ export interface PropsPaletaV4 {
   readonly onIrAProyectos: () => void;
   readonly onAbrirArtefacto: (art: ArtefactoV4) => void;
   readonly onAbrirAjustes: () => void;
+  readonly onAbrirMemoria?: () => void;
 }
 
 export function PaletaV4({
@@ -25,6 +27,7 @@ export function PaletaV4({
   hilos,
   proyectos,
   artefactos,
+  totalMemorias = 0,
   onNuevoChat,
   onToggleComparar,
   onCambiarTema,
@@ -32,6 +35,7 @@ export function PaletaV4({
   onIrAProyectos,
   onAbrirArtefacto,
   onAbrirAjustes,
+  onAbrirMemoria,
 }: PropsPaletaV4): React.JSX.Element | null {
   const [consulta, setConsulta] = useState("");
 
@@ -47,11 +51,14 @@ export function PaletaV4({
     const base: { readonly id: string; readonly grupo: string; readonly titulo: string; readonly icono: React.JSX.Element; readonly ejecutar: () => void }[] = [
       { id: "act-nuevo", grupo: "Acciones", titulo: "Nuevo chat", icono: <Plus className="size-3.5" />, ejecutar: onNuevoChat },
       { id: "act-comparar", grupo: "Acciones", titulo: "Comparar 2 modelos en vivo", icono: <Columns2 className="size-3.5" />, ejecutar: onToggleComparar },
-      { id: "act-boveda", grupo: "Acciones", titulo: "Ajustes y Bóveda de Claves API", icono: <KeyRound className="size-3.5" />, ejecutar: onAbrirAjustes },
+      { id: "act-boveda", grupo: "Acciones", titulo: "Ajustes y proveedores de IA", icono: <KeyRound className="size-3.5" />, ejecutar: onAbrirAjustes },
+      ...(onAbrirMemoria
+        ? [{ id: "act-memoria", grupo: "Acciones", titulo: `Memoria portable (${totalMemorias})`, icono: <BookmarkCheck className="size-3.5" />, ejecutar: onAbrirMemoria }]
+        : []),
       { id: "act-proy", grupo: "Acciones", titulo: `Ir a Proyectos (${proyectos.length})`, icono: <FolderKanban className="size-3.5" />, ejecutar: onIrAProyectos },
-      { id: "tema-obs", grupo: "Tema", titulo: "Tema Obsidiana (#09090B)", icono: <Palette className="size-3.5" />, ejecutar: () => onCambiarTema("obsidiana") },
-      { id: "tema-pie", grupo: "Tema", titulo: "Tema Piedra (#181715)", icono: <Palette className="size-3.5" />, ejecutar: () => onCambiarTema("piedra") },
-      { id: "tema-pap", grupo: "Tema", titulo: "Tema Marfil (#FAF9F6)", icono: <Palette className="size-3.5" />, ejecutar: () => onCambiarTema("papel") },
+      { id: "tema-obs", grupo: "Tema", titulo: "Tema Obsidiana", icono: <Palette className="size-3.5" />, ejecutar: () => onCambiarTema("obsidiana") },
+      { id: "tema-pie", grupo: "Tema", titulo: "Tema Piedra", icono: <Palette className="size-3.5" />, ejecutar: () => onCambiarTema("piedra") },
+      { id: "tema-pap", grupo: "Tema", titulo: "Tema Alabastro", icono: <Palette className="size-3.5" />, ejecutar: () => onCambiarTema("papel") },
       ...hilos.slice(0, 6).map((h) => ({
         id: `hilo-${h.id}`,
         grupo: "Chats",
@@ -70,7 +77,7 @@ export function PaletaV4({
     const q = consulta.trim().toLowerCase();
     if (!q) return base;
     return base.filter((it) => it.titulo.toLowerCase().includes(q) || it.grupo.toLowerCase().includes(q));
-  }, [consulta, hilos, proyectos.length, artefactos, onNuevoChat, onToggleComparar, onAbrirAjustes, onIrAProyectos, onCambiarTema, onSeleccionarHilo, onAbrirArtefacto]);
+  }, [consulta, hilos, proyectos.length, artefactos, totalMemorias, onNuevoChat, onToggleComparar, onAbrirAjustes, onAbrirMemoria, onIrAProyectos, onCambiarTema, onSeleccionarHilo, onAbrirArtefacto]);
 
   if (!abierta) return null;
 

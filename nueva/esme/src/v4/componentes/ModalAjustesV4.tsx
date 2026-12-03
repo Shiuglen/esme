@@ -1,27 +1,64 @@
-// Esme v4 — Modal de Ajustes con 3 pestañas limpias:
-// 1) Proveedores y Claves (Bóveda AES-256-GCM)  2) Apariencia (Obsidiana · Piedra · Marfil)  3) Gasto y Seguridad (+ enlace ?legado=1)
-import { Check, KeyRound, Palette, ShieldCheck, Trash2, X } from "lucide-react";
+// Esme v4.1 — Modal de Ajustes con 4 pestañas limpias:
+// 1) Proveedores y Claves (Bóveda AES-256-GCM)  2) Apariencia (3 superficies con preview real, 0 hex crudos)
+// 3) Memoria Portable (compartida entre todos los modelos)  4) Gasto y Seguridad (+ enlace ?legado=1)
+import { BookmarkCheck, Check, KeyRound, Palette, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { IconoCasa, type CasaIA } from "../../v3/IconosCasa";
-import type { ClienteV4, EstadoProveedorV4, ProveedorNubeV4, ResumenGastoV4, TemaV4 } from "../cliente-v4";
+import type {
+  CategoriaMemoriaV4,
+  ClienteV4,
+  EstadoProveedorV4,
+  MemoriaPortableV4,
+  ProveedorNubeV4,
+  ResumenGastoV4,
+  TemaV4,
+} from "../cliente-v4";
+
+export type PestanaAjustesV4 = "proveedores" | "apariencia" | "memoria" | "gasto";
 
 export interface PropsModalAjustesV4 {
   readonly abierto: boolean;
-  readonly pestanaInicial?: "proveedores" | "apariencia" | "gasto";
+  readonly pestanaInicial?: PestanaAjustesV4;
   readonly cliente: ClienteV4;
   readonly proveedores: readonly EstadoProveedorV4[];
+  readonly memorias?: readonly MemoriaPortableV4[];
   readonly gasto: ResumenGastoV4;
   readonly tema: TemaV4;
   readonly onCambiarTema: (t: TemaV4) => void;
+  readonly onGuardarMemoria?: (contenido: string, categoria: CategoriaMemoriaV4) => Promise<boolean>;
+  readonly onToggleMemoria?: (id: string, activa: boolean) => Promise<void>;
+  readonly onEliminarMemoria?: (id: string) => Promise<void>;
   readonly onRefrescarEstado: () => Promise<void>;
   readonly onCerrar: () => void;
 }
 
-const TEMAS_V4: readonly { readonly id: TemaV4; readonly nombre: string; readonly desc: string; readonly bg: string; readonly acento: string }[] = [
-  { id: "obsidiana", nombre: "Obsidiana", desc: "Mate oscuro de máxima nitidez (#09090B)", bg: "#09090B", acento: "#E8824A" },
-  { id: "piedra", nombre: "Piedra", desc: "Oscuro cálido editorial (#181715)", bg: "#181715", acento: "#E8824A" },
-  { id: "papel", nombre: "Marfil", desc: "Papel diurno sereno (#FAF9F6)", bg: "#FAF9F6", acento: "#C9622D" },
+const TEMAS_V4: readonly {
+  readonly id: TemaV4;
+  readonly nombre: string;
+  readonly desc: string;
+  readonly bg: string;
+  readonly sidebar: string;
+  readonly surface: string;
+  readonly acento: string;
+}[] = [
+  { id: "obsidiana", nombre: "Obsidiana", desc: "Grafito profundo de máxima nitidez nocturna", bg: "#07090C", sidebar: "#0B0E14", surface: "#11161F", acento: "#2DD4BF" },
+  { id: "piedra", nombre: "Piedra", desc: "Mineral neutro de bajo contraste sostenido", bg: "#131517", sidebar: "#0F1113", surface: "#1B1E22", acento: "#34D399" },
+  { id: "papel", nombre: "Alabastro", desc: "Superficie arquitectónica clara para trabajo diurno", bg: "#F7F9FB", sidebar: "#EFF3F7", surface: "#FFFFFF", acento: "#0D9488" },
+];
+
+const ETIQUETA_ORIGEN: Readonly<Record<EstadoProveedorV4["origen"], string>> = {
+  boveda: "Bóveda cifrada",
+  entorno: "Entorno",
+  cli: "CLI oficial",
+  ninguno: "Sin conectar",
+};
+
+const CATEGORIAS_MEM: readonly { readonly id: CategoriaMemoriaV4; readonly label: string }[] = [
+  { id: "decision", label: "Decisión" },
+  { id: "preferencia", label: "Preferencia" },
+  { id: "regla", label: "Regla" },
+  { id: "hecho", label: "Hecho" },
 ];
 
 export function ModalAjustesV4({
@@ -29,19 +66,26 @@ export function ModalAjustesV4({
   pestanaInicial = "proveedores",
   cliente,
   proveedores,
+  memorias = [],
   gasto,
   tema,
   onCambiarTema,
+  onGuardarMemoria,
+  onToggleMemoria,
+  onEliminarMemoria,
   onRefrescarEstado,
   onCerrar,
 }: PropsModalAjustesV4): React.JSX.Element | null {
-  const [tab, setTab] = useState<"proveedores" | "apariencia" | "gasto">(pestanaInicial);
+  const [tab, setTab] = useState<PestanaAjustesV4>(pestanaInicial);
   const [clavesInput, setClavesInput] = useState<Readonly<Record<string, string>>>({});
   const [mensajesProv, setMensajesProv] = useState<Readonly<Record<string, { readonly ok: boolean; readonly texto: string }>>>({});
   const [ocupadoProv, setOcupadoProv] = useState<string | null>(null);
   const [limDiario, setLimDiario] = useState(String(gasto.limiteDiarioUsd));
   const [limMensual, setLimMensual] = useState(String(gasto.limiteMensualUsd));
   const [avisoGasto, setAvisoGasto] = useState<string | null>(null);
+  const [nuevaMem, setNuevaMem] = useState("");
+  const [catMem, setCatMem] = useState<CategoriaMemoriaV4>("preferencia");
+  const [avisoMem, setAvisoMem] = useState<string | null>(null);
 
   useEffect(() => {
     if (abierto) {
@@ -121,32 +165,46 @@ export function ModalAjustesV4({
     if (r.ok) await onRefrescarEstado();
   };
 
+  const crearNotaMemoria = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const txt = nuevaMem.trim();
+    if (!txt || !onGuardarMemoria) return;
+    const ok = await onGuardarMemoria(txt, catMem);
+    if (ok) {
+      setNuevaMem("");
+      setAvisoMem("Nota guardada para todos tus modelos.");
+    } else {
+      setAvisoMem("No se pudo guardar la nota (evita claves o rutas privadas).");
+    }
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Ajustes de Esme v4"
+      aria-label="Ajustes de Esme"
       data-testid="v4-modal-ajustes"
       onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
     >
       <div
-        className="v4-hairline-strong max-h-[86vh] w-full max-w-[660px] overflow-hidden rounded-2xl border"
+        className="v4-hairline-strong max-h-[86vh] w-full max-w-[680px] overflow-hidden rounded-2xl border"
         style={{ backgroundColor: "var(--v4-surface)", color: "var(--v4-text)", boxShadow: "var(--v4-shadow)" }}
       >
         <div className="v4-hairline flex items-center justify-between border-b px-5 py-4">
-          <h2 className="v4-serif text-[20px] font-medium">Ajustes</h2>
+          <h2 className="v4-display text-[20px] font-medium">Ajustes</h2>
           <button type="button" aria-label="Cerrar ajustes" onClick={onCerrar} className="v4-btn rounded-lg p-1.5" style={{ color: "var(--v4-text-3)" }}>
             <X className="size-4" />
           </button>
         </div>
 
-        {/* 3 pestañas limpias */}
-        <div className="v4-hairline flex gap-1 border-b px-5 py-2">
+        {/* 4 pestañas limpias */}
+        <div className="v4-hairline flex flex-wrap gap-1 border-b px-5 py-2">
           {(
             [
-              ["proveedores", "Proveedores y Claves", KeyRound],
+              ["proveedores", "Proveedores", KeyRound],
               ["apariencia", "Apariencia", Palette],
+              ["memoria", `Memoria (${memorias.filter((x) => x.activa).length})`, BookmarkCheck],
               ["gasto", "Gasto y Seguridad", ShieldCheck],
             ] as const
           ).map(([id, label, Icono]) => {
@@ -173,23 +231,39 @@ export function ModalAjustesV4({
         <div className="v4-scroll max-h-[62vh] overflow-y-auto p-5">
           {tab === "proveedores" && (
             <div className="space-y-3">
-              <p className="text-[12.5px]" style={{ color: "var(--v4-text-2)" }}>
-                Tus claves API se cifran en disco con AES-256-GCM y nunca vuelven al navegador. Prioridad: Bóveda &gt; Entorno &gt; CLI oficial.
+              <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--v4-text-2)" }}>
+                Tus claves se cifran en disco (AES-256-GCM) y nunca regresan al navegador. Esme detecta automáticamente CLIs oficiales y variables de entorno.
               </p>
-              <div className="v4-hairline divide-y rounded-xl border">
+              <div className="space-y-2">
                 {proveedores.map((p) => {
                   const casa = p.proveedor as CasaIA;
                   const aviso = mensajesProv[p.proveedor];
                   const busy = ocupadoProv === p.proveedor;
+                  const tieneClave = Boolean((clavesInput[p.proveedor] ?? "").trim());
                   return (
-                    <div key={p.proveedor} data-testid={`v4-prov-${p.proveedor}`} className="space-y-2 p-3">
+                    <div
+                      key={p.proveedor}
+                      data-testid={`v4-prov-${p.proveedor}`}
+                      className="v4-hairline space-y-2 rounded-xl border p-3"
+                      style={{ backgroundColor: "var(--v4-bg)" }}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="flex items-center gap-2 text-[13px] font-medium">
                           <IconoCasa casa={casa} tamano={15} />
                           <span>{p.nombre}</span>
                         </span>
-                        <span className="v4-mono text-[11px]" style={{ color: p.configurada ? "var(--v4-ok)" : "var(--v4-text-3)" }}>
-                          {p.configurada ? `${p.origen}${p.huellaUltimos4 ? ` · ••••${p.huellaUltimos4}` : ""}` : "Sin conectar"}
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                          style={{
+                            backgroundColor: p.configurada ? "var(--v4-accent-soft)" : "var(--v4-surface-2)",
+                            color: p.configurada ? "var(--v4-accent-text)" : "var(--v4-text-3)",
+                          }}
+                        >
+                          <span className="size-1.5 rounded-full" style={{ backgroundColor: p.configurada ? "var(--v4-ok)" : "var(--v4-text-3)" }} />
+                          <span>
+                            {ETIQUETA_ORIGEN[p.origen]}
+                            {p.configurada && p.huellaUltimos4 ? ` · ••••${p.huellaUltimos4}` : ""}
+                          </span>
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -200,27 +274,23 @@ export function ModalAjustesV4({
                           aria-label={`Clave API ${p.nombre}`}
                           value={clavesInput[p.proveedor] ?? ""}
                           onChange={(e) => setClavesInput((prev) => ({ ...prev, [p.proveedor]: e.target.value }))}
-                          placeholder="Pega tu clave API…"
-                          className="v4-hairline-strong v4-mono min-w-[200px] flex-1 rounded-lg border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
+                          placeholder={p.configurada ? "Reemplazar clave cifrada…" : "Pega tu clave API…"}
+                          className="v4-hairline-strong v4-mono min-w-[200px] flex-1 rounded-lg border px-2.5 py-1.5 text-[12px] outline-none"
+                          style={{ backgroundColor: "var(--v4-surface)" }}
                         />
-                        {(() => {
-                          const tieneClave = Boolean((clavesInput[p.proveedor] ?? "").trim());
-                          return (
-                            <button
-                              type="button"
-                              data-testid={`v4-guardar-clave-${p.proveedor}`}
-                              disabled={busy || !tieneClave}
-                              onClick={() => void guardar(p.proveedor)}
-                              className="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors disabled:cursor-not-allowed"
-                              style={{
-                                backgroundColor: tieneClave && !busy ? "var(--v4-accent)" : "var(--v4-surface-2)",
-                                color: tieneClave && !busy ? "var(--v4-on-accent)" : "var(--v4-text-3)",
-                              }}
-                            >
-                              Guardar
-                            </button>
-                          );
-                        })()}
+                        <button
+                          type="button"
+                          data-testid={`v4-guardar-clave-${p.proveedor}`}
+                          disabled={busy || !tieneClave}
+                          onClick={() => void guardar(p.proveedor)}
+                          className="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors disabled:cursor-not-allowed"
+                          style={{
+                            backgroundColor: tieneClave && !busy ? "var(--v4-accent)" : "var(--v4-surface-2)",
+                            color: tieneClave && !busy ? "var(--v4-on-accent)" : "var(--v4-text-3)",
+                          }}
+                        >
+                          Guardar
+                        </button>
                         <button
                           type="button"
                           data-testid={`v4-probar-clave-${p.proveedor}`}
@@ -259,9 +329,9 @@ export function ModalAjustesV4({
           {tab === "apariencia" && (
             <div className="space-y-3">
               <p className="text-[12.5px]" style={{ color: "var(--v4-text-2)" }}>
-                Tres superficies mate calibradas para lectura larga sin fatiga visual.
+                Tres superficies calibradas de precisión óptica para sesiones largas sin fatiga.
               </p>
-              <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-3">
                 {TEMAS_V4.map((t) => {
                   const sel = tema === t.id;
                   return (
@@ -271,26 +341,135 @@ export function ModalAjustesV4({
                       data-testid={`v4-tema-${t.id}`}
                       aria-pressed={sel}
                       onClick={() => onCambiarTema(t.id)}
-                      className="v4-btn flex flex-col justify-between gap-3 rounded-xl border p-3.5 text-left"
+                      className="v4-btn flex flex-col justify-between gap-3 rounded-xl border p-3 text-left"
                       style={{
                         borderColor: sel ? "var(--v4-accent)" : "var(--v4-border)",
                         backgroundColor: sel ? "var(--v4-accent-soft)" : "var(--v4-surface-2)",
                       }}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex size-7 items-center justify-center rounded-lg border" style={{ backgroundColor: t.bg, borderColor: "var(--v4-border-strong)" }}>
-                          <span className="size-2.5 rounded-full" style={{ backgroundColor: t.acento }} />
-                        </span>
-                        {sel && <Check className="size-4" style={{ color: "var(--v4-accent)" }} />}
+                      {/* Mini-preview arquitectónica de 3 capas */}
+                      <div
+                        className="flex h-14 w-full overflow-hidden rounded-lg border"
+                        style={{ backgroundColor: t.bg, borderColor: "var(--v4-border-strong)" }}
+                      >
+                        <div className="w-6 border-r" style={{ backgroundColor: t.sidebar, borderColor: "rgba(128,128,128,0.18)" }} />
+                        <div className="flex flex-1 flex-col justify-end gap-1.5 p-2">
+                          <div className="h-1.5 w-10 rounded-full" style={{ backgroundColor: t.acento }} />
+                          <div className="h-4 w-full rounded border" style={{ backgroundColor: t.surface, borderColor: "rgba(128,128,128,0.2)" }} />
+                        </div>
                       </div>
-                      <div>
-                        <span className="block text-[13px] font-semibold">{t.nombre}</span>
-                        <span className="mt-0.5 block text-[11.5px]" style={{ color: "var(--v4-text-2)" }}>{t.desc}</span>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="block text-[13px] font-semibold">{t.nombre}</span>
+                          <span className="mt-0.5 block text-[11.5px] leading-snug" style={{ color: "var(--v4-text-2)" }}>{t.desc}</span>
+                        </div>
+                        {sel && <Check className="mt-0.5 size-4 shrink-0" style={{ color: "var(--v4-accent)" }} />}
                       </div>
                     </button>
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {tab === "memoria" && (
+            <div data-testid="v4-panel-memoria" className="space-y-4">
+              <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--v4-text-2)" }}>
+                Tu memoria portable pertenece a tu equipo y se comparte automáticamente al cambiar entre Claude, GPT, Gemini, Grok o DeepSeek.
+              </p>
+
+              {onGuardarMemoria && (
+                <form onSubmit={(e) => void crearNotaMemoria(e)} className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {CATEGORIAS_MEM.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setCatMem(c.id)}
+                        className="rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
+                        style={{
+                          borderColor: catMem === c.id ? "var(--v4-accent)" : "var(--v4-border)",
+                          backgroundColor: catMem === c.id ? "var(--v4-accent-soft)" : "transparent",
+                          color: catMem === c.id ? "var(--v4-accent-text)" : "var(--v4-text-2)",
+                        }}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      data-testid="v4-memoria-input"
+                      aria-label="Nueva nota de memoria portable"
+                      value={nuevaMem}
+                      onChange={(e) => setNuevaMem(e.target.value)}
+                      placeholder="Ej. Responde siempre con montos en USD y tablas concisas…"
+                      className="v4-hairline-strong flex-1 rounded-lg border bg-transparent px-3 py-1.5 text-[12.5px] outline-none"
+                    />
+                    <button
+                      type="submit"
+                      data-testid="v4-memoria-guardar"
+                      disabled={!nuevaMem.trim()}
+                      className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold disabled:opacity-40"
+                      style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
+                    >
+                      <Plus className="size-3.5" />
+                      <span>Añadir</span>
+                    </button>
+                  </div>
+                  {avisoMem && <p className="text-[11.5px]" style={{ color: "var(--v4-accent-text)" }}>{avisoMem}</p>}
+                </form>
+              )}
+
+              {memorias.length === 0 ? (
+                <div className="v4-hairline rounded-xl border p-4 text-center text-[12.5px]" style={{ color: "var(--v4-text-3)" }}>
+                  Aún no has guardado notas portables. Puedes añadir una arriba o pulsar «Fijar» en cualquier respuesta.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {memorias.map((m) => (
+                    <div
+                      key={m.id}
+                      data-testid={`v4-memoria-item-${m.id}`}
+                      className="v4-hairline flex items-start justify-between gap-3 rounded-xl border p-3"
+                      style={{ backgroundColor: "var(--v4-bg)", opacity: m.activa ? 1 : 0.6 }}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <span className="inline-block rounded px-1.5 py-0.5 text-[10.5px] font-medium" style={{ backgroundColor: "var(--v4-accent-soft)", color: "var(--v4-accent-text)" }}>
+                          {CATEGORIAS_MEM.find((c) => c.id === m.categoria)?.label ?? m.categoria}
+                        </span>
+                        <p className="text-[12.5px] leading-snug">{m.contenido}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {onToggleMemoria && (
+                          <button
+                            type="button"
+                            data-testid={`v4-memoria-toggle-${m.id}`}
+                            onClick={() => void onToggleMemoria(m.id, !m.activa)}
+                            className="v4-btn v4-hairline rounded-lg border px-2 py-1 text-[11px]"
+                            style={{ color: m.activa ? "var(--v4-ok)" : "var(--v4-text-3)" }}
+                          >
+                            {m.activa ? "Activa" : "Pausada"}
+                          </button>
+                        )}
+                        {onEliminarMemoria && (
+                          <button
+                            type="button"
+                            data-testid={`v4-memoria-eliminar-${m.id}`}
+                            aria-label="Eliminar nota de memoria"
+                            onClick={() => void onEliminarMemoria(m.id)}
+                            className="v4-btn v4-hairline rounded-lg border p-1.5"
+                            style={{ color: "var(--v4-danger)" }}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
