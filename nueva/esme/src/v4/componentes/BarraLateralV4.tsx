@@ -3,6 +3,7 @@
 // hilos agrupados por fecha (Hoy / Ayer / Anteriores) y 1 sola fila al pie (Ajustes + conexión).
 import {
   FolderKanban,
+  GitBranch,
   Layers,
   MessageSquare,
   PanelLeftClose,
@@ -112,15 +113,15 @@ export function BarraLateralV4({
       className="v4-hairline flex h-full w-[248px] shrink-0 flex-col border-r select-none"
       style={{ backgroundColor: "var(--v4-sidebar)" }}
     >
-      {/* Cabecera: marca minimalista + botón colapsar */}
+      {/* Cabecera: isotipo óptico Esme + botón colapsar */}
       <div className="flex items-center justify-between px-3.5 pt-3.5 pb-2">
         <div className="flex items-center gap-2">
-          <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="var(--v4-surface-2)" />
-            <circle cx="16" cy="16" r="6" fill="none" stroke="var(--v4-accent)" strokeWidth="2.4" />
-            <circle cx="16" cy="16" r="2" fill="var(--v4-text)" />
+            <path d="M16 6L25 16L16 26L7 16Z" fill="none" stroke="var(--v4-accent)" strokeWidth="2.1" strokeLinejoin="round" />
+            <circle cx="16" cy="16" r="2.8" fill="var(--v4-text)" />
           </svg>
-          <span className="text-[15px] font-semibold tracking-[-0.02em]">esme</span>
+          <span className="v4-display text-[16px] font-semibold tracking-[-0.03em]">esme</span>
         </div>
         <button
           type="button"
@@ -203,9 +204,15 @@ export function BarraLateralV4({
       {/* Lista de hilos agrupados por fecha */}
       <div className="v4-scroll v4-hairline flex-1 overflow-y-auto border-t px-2.5 py-2.5">
         {grupos.length === 0 ? (
-          <p className="px-2 py-3 text-[12px]" style={{ color: "var(--v4-text-3)" }}>
-            {busqueda.trim() ? "Sin coincidencias." : "Tus conversaciones aparecerán aquí."}
-          </p>
+          <div className="space-y-1.5 px-2 py-3 text-[12px]" style={{ color: "var(--v4-text-3)" }}>
+            <p>{busqueda.trim() ? "Sin coincidencias." : "Tus hilos aparecerán aquí."}</p>
+            {!busqueda.trim() && (
+              <p className="flex items-center gap-1.5 text-[11px] opacity-80">
+                <span className="v4-mono v4-hairline rounded border px-1 py-0.5 text-[10px]">⌘K</span>
+                <span>para saltar o comparar</span>
+              </p>
+            )}
+          </div>
         ) : (
           <div className="space-y-3">
             {grupos.map((g) => (
@@ -222,13 +229,14 @@ export function BarraLateralV4({
                           type="button"
                           data-testid={`v4-hilo-${h.id}`}
                           onClick={() => onSeleccionarHilo(h.id)}
-                          className="v4-btn min-w-0 flex-1 truncate rounded-lg px-2.5 py-1.5 text-left text-[12.5px]"
+                          className="v4-btn flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-[12.5px]"
                           style={{
                             backgroundColor: sel ? "var(--v4-active)" : "transparent",
                             color: sel ? "var(--v4-text)" : "var(--v4-text-2)",
                           }}
                         >
-                          {h.titulo || "Sin título"}
+                          {h.padreHiloId && <GitBranch className="size-3 shrink-0" style={{ color: "var(--v4-accent)" }} />}
+                          <span className="truncate">{h.titulo || "Sin título"}</span>
                         </button>
                         <button
                           type="button"

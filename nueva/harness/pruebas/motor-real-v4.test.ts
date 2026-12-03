@@ -453,8 +453,104 @@ describe("Esme v4.0.0 — Motor Agéntico Real, Bóveda AES-256-GCM, Streaming S
       expect((await llamarHttp(srvDir.puerto, "POST", "/api/v4/hilos", { ficha: FICHA_ADMIN_V4, cuerpo: {} })).status).toBe(403);
       expect((await llamarHttp(srvDir.puerto, "POST", "/api/v4/claves", { ficha: FICHA_ADMIN_V4, cuerpo: { proveedor: "openai", clave: CLAVE_DEMO_OAI } })).status).toBe(403);
       expect((await llamarHttp(srvDir.puerto, "POST", "/api/v4/chat/stream", { ficha: FICHA_ADMIN_V4, cuerpo: { mensaje: "hola" } })).status).toBe(403);
+      expect((await llamarHttp(srvDir.puerto, "POST", "/api/v4/memorias", { ficha: FICHA_ADMIN_V4, cuerpo: { contenido: "Usar USD" } })).status).toBe(403);
     } finally {
       await srvDir.cerrar();
     }
   }, 25_000);
+
+  it("Memoria portable cross-model (/api/v4/memorias): SQLite WAL, anti-secretos/rutas/GPU, RBAC e inyección SSE memoria_usada", async () => {
+    const dirMem = path.join(dirTmp, "http-mem");
+    let ultimoBodyNube = "";
+    const mockFetchMem: typeof fetch = async (u, init) => {
+      if (String(u).endsWith("/v1/models")) return new Response('{"data":[]}', { status: 200 });
+      ultimoBodyNube = typeof init?.body === "string" ? init.body : "";
+      return crearRespuestaSse([
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":50}}}',
+        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Aplicando tus reglas en USD."}}',
+        'data: {"type":"message_delta","usage":{"output_tokens":15}}',
+      ]);
+    };
+    const srv = await levantarServidorV4(dirMem, { fetchNubeV4: mockFetchMem });
+    try {
+      await llamarHttp(srv.puerto, "POST", "/api/v4/claves", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { proveedor: "anthropic", clave: CLAVE_DEMO_ANT },
+      });
+
+      // Fail-closed: rechaza secretos, rutas privadas, GPU local y categoría inválida
+      expect((await llamarHttp(srv.puerto, "POST", "/api/v4/memorias", { ficha: FICHA_ADMIN_V4, cuerpo: { contenido: `Clave ${CLAVE_DEMO_ANT}` } })).status).toBe(400);
+      expect((await llamarHttp(srv.puerto, "POST", "/api/v4/memorias", { ficha: FICHA_ADMIN_V4, cuerpo: { contenido: "Leer /home/alice/notas.txt" } })).status).toBe(400);
+      expect((await llamarHttp(srv.puerto, "POST", "/api/v4/memorias", { ficha: FICHA_ADMIN_V4, cuerpo: { contenido: "Usar ollama local" } })).status).toBe(400);
+      expect((await llamarHttp(srv.puerto, "POST", "/api/v4/memorias", { ficha: FICHA_ADMIN_V4, cuerpo: { contenido: "Regla válida", categoria: "invalida" } })).status).toBe(400);
+
+      // Crear 2 memorias (1 global + 1 de proyecto) y validar inyección SSE + prompt nube
+      const rProy = await llamarHttp(srv.puerto, "POST", "/api/v4/proyectos", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { nombre: "Finanzas 2026" },
+      });
+      const proyId = String((rProy.json.proyecto as Record<string, unknown>).id);
+      const rM1 = await llamarHttp(srv.puerto, "POST", "/api/v4/memorias", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { contenido: "Expresar proyecciones en USD y tabla breve.", categoria: "preferencia", origenModelo: "anthropic/claude-sonnet-4" },
+      });
+      expect(rM1.status).toBe(200);
+      const m1Id = String((rM1.json.memoria as Record<string, unknown>).id);
+      const rM2 = await llamarHttp(srv.puerto, "POST", "/api/v4/memorias", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { contenido: "Horizonte base del proyecto: 24 meses.", categoria: "decision", proyectoId: proyId },
+      });
+      expect(rM2.status).toBe(200);
+      const m2Id = String((rM2.json.memoria as Record<string, unknown>).id);
+
+      const rList = await llamarHttp(srv.puerto, "GET", `/api/v4/memorias?proyectoId=${proyId}&soloActivas=1`, { ficha: FICHA_ADMIN_V4 });
+      expect(rList.status).toBe(200);
+      expect((rList.json.memorias as unknown[]).length).toBe(2);
+
+      const rSse = await llamarHttp(srv.puerto, "POST", "/api/v4/chat/stream", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { mensaje: "Proyecta ingresos", modeloId: "anthropic/claude-sonnet-4", proyectoId: proyId },
+      });
+      const evs = parsearEventosSse(rSse.texto);
+      const evMem = evs.find((e) => e.evento === "memoria_usada");
+      expect(evMem).toBeTruthy();
+      expect((evMem?.datos.items as unknown[]).length).toBe(2);
+      expect(ultimoBodyNube).toContain("<memoria_portable_usuario>");
+      expect(ultimoBodyNube).toContain("Horizonte base del proyecto: 24 meses.");
+
+      // Pausar m2 con PATCH y verificar que solo inyecta m1
+      const rPatch = await llamarHttp(srv.puerto, "PATCH", `/api/v4/memorias/${m2Id}`, { ficha: FICHA_ADMIN_V4, cuerpo: { activa: false } });
+      expect(rPatch.status).toBe(200);
+      expect((rPatch.json.memoria as Record<string, unknown>).activa).toBe(false);
+      const rSse2 = await llamarHttp(srv.puerto, "POST", "/api/v4/chat/stream", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { mensaje: "Segundo turno", modeloId: "anthropic/claude-sonnet-4", proyectoId: proyId },
+      });
+      const evMem2 = parsearEventosSse(rSse2.texto).find((e) => e.evento === "memoria_usada");
+      expect((evMem2?.datos.items as unknown[]).length).toBe(1);
+
+      // RBAC invitado -> 403 en /api/v4/memorias
+      const inv = await llamarHttp(srv.puerto, "POST", "/api/v3/equipo/invitar", { ficha: FICHA_ADMIN_V4, cuerpo: { nombreSugerido: "InvMem", rol: "invitado" } });
+      const canje = await llamarHttp(srv.puerto, "POST", "/api/v3/equipo/canjear", {
+        cuerpo: { invitacionId: inv.json.invitacionId, firmaEd25519: inv.json.firmaEd25519, nombre: "InvMem" },
+      });
+      expect((await llamarHttp(srv.puerto, "GET", "/api/v4/memorias", { ficha: String(canje.json.tokenSesionUsuario) })).status).toBe(403);
+
+      // Eliminar m1
+      expect((await llamarHttp(srv.puerto, "DELETE", `/api/v4/memorias/${m1Id}`, { ficha: FICHA_ADMIN_V4 })).status).toBe(200);
+    } finally {
+      await srv.cerrar();
+    }
+
+    // Reabrir SQLite WAL para confirmar persistencia en disco de m2
+    const srvRe = await levantarServidorV4(dirMem, { fetchNubeV4: mockFetchMem });
+    try {
+      const rRe = await llamarHttp(srvRe.puerto, "GET", "/api/v4/memorias", { ficha: FICHA_ADMIN_V4 });
+      const mems = rRe.json.memorias as Record<string, unknown>[];
+      expect(mems.length).toBe(1);
+      expect(mems[0]?.activa).toBe(false);
+    } finally {
+      await srvRe.cerrar();
+    }
+  }, 20_000);
 });

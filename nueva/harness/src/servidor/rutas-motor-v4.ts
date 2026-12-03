@@ -7,7 +7,9 @@ import type {
   AlmacenConversacionesV4,
   ArchivoProyectoV4,
   ArtefactoV4,
+  CategoriaMemoriaV4,
   HiloResumenV4,
+  MemoriaPortableV4,
   MensajeV4,
   ProyectoV4,
   TipoArtefactoV4,
@@ -147,6 +149,7 @@ function proyectarModelosV4(proveedores: readonly EstadoProveedorV4[]): readonly
 const proyectarHiloV4 = (h: HiloResumenV4): Record<string, unknown> => ({ ...h, creadaEnIso: h.creadoEn, actualizadaEnIso: h.actualizadoEn });
 const proyectarProyectoV4 = (p: ProyectoV4): Record<string, unknown> => ({ ...p, actualizadaEnIso: p.actualizadoEn });
 const proyectarArtefactoV4 = (a: ArtefactoV4): Record<string, unknown> => ({ ...a, creadoEnIso: a.creadoEn });
+const proyectarMemoriaV4 = (m: MemoriaPortableV4): Record<string, unknown> => ({ ...m, creadaEnIso: m.creadoEn, actualizadaEnIso: m.actualizadoEn });
 const proyectarMensajeV4 = (m: MensajeV4, mapaArt: ReadonlyMap<string, ArtefactoV4>): Record<string, unknown> => {
   const art = m.artefactoId ? mapaArt.get(m.artefactoId) : undefined;
   return {
@@ -416,6 +419,44 @@ export async function manejarRutasMotorV4(
       { almacen: almacenV4, almacenArtefactos: almacenArtefactosVivos, boveda: bovedaLlavesV4, ahora },
     );
     return rArt.ok ? fin(200, { ok: true, sinGpuLocal: true, artefacto: proyectarArtefactoV4(rArt.artefacto) }) : err(400, rArt.error);
+  }
+
+  // GET / POST /api/v4/memorias y PATCH / DELETE /api/v4/memorias/:id (Memoria Portable Multi-Modelo)
+  if (pathname === "/api/v4/memorias") {
+    if (!exigirMetodo(["GET", "POST"])) return true;
+    if (metodo === "GET") {
+      const proyectoId = parsedUrl.searchParams.get("proyectoId") ?? undefined;
+      const soloActivas = parsedUrl.searchParams.get("soloActivas") === "1";
+      return fin(200, { ok: true, memorias: almacenV4.listarMemorias({ proyectoId, soloActivas }).map(proyectarMemoriaV4) });
+    }
+    const body = await leerJson();
+    if (!body) return true;
+    if (typeof body.contenido !== "string" || !body.contenido.trim()) return err(400, "Campo 'contenido' requerido.");
+    const rMem = almacenV4.guardarMemoria({
+      contenido: body.contenido,
+      ...(typeof body.categoria === "string" ? { categoria: body.categoria as CategoriaMemoriaV4 } : {}),
+      ...(typeof body.proyectoId === "string" || body.proyectoId === null ? { proyectoId: body.proyectoId } : {}),
+      ...(typeof body.origenModelo === "string" ? { origenModelo: body.origenModelo } : {}),
+    });
+    return rMem.ok ? fin(200, { ok: true, sinGpuLocal: true, memoria: proyectarMemoriaV4(rMem.memoria) }) : err(400, rMem.error);
+  }
+
+  const mMem = /^\/api\/v4\/memorias\/([^/]+)$/.exec(pathname);
+  if (mMem) {
+    if (!exigirMetodo(["PATCH", "DELETE"])) return true;
+    const id = decodificarIdRuta(mMem[1] ?? "");
+    if (!id) return err(400, "Identificador de memoria inválido.");
+    if (metodo === "PATCH") {
+      const body = await leerJson();
+      if (!body) return true;
+      const rUpd = almacenV4.actualizarMemoria(id, {
+        ...(typeof body.activa === "boolean" ? { activa: body.activa } : {}),
+        ...(typeof body.contenido === "string" ? { contenido: body.contenido } : {}),
+        ...(typeof body.categoria === "string" ? { categoria: body.categoria as CategoriaMemoriaV4 } : {}),
+      });
+      return rUpd.ok ? fin(200, { ok: true, memoria: proyectarMemoriaV4(rUpd.memoria) }) : err(/no encontrada/i.test(rUpd.error) ? 404 : 400, rUpd.error);
+    }
+    return almacenV4.eliminarMemoria(id) ? fin(200, { ok: true, id }) : err(404, "Nota de memoria no encontrada.");
   }
 
   // POST /api/v4/chat/stream (SSE Agéntico Real + AbortController)

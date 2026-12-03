@@ -1,4 +1,6 @@
-// Esme v4 — Hook de estado y streaming SSE real (hilos, proyectos, artefactos v1→v2, comparación ×2 y ramas).
+// Esme v4.1 — Hook de estado y streaming SSE real:
+// hilos, proyectos, memoria portable cross-model, multi-pestaña de artefactos v1→v2, manipulación directa,
+// comparación ×2 + síntesis unificada y ramas tipo Git.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cargarModeloPreferido,
@@ -9,10 +11,12 @@ import {
   crearClienteV4,
   crearEstadoSinConexionV4,
   type ArtefactoV4,
+  type CategoriaMemoriaV4,
   type ClienteV4,
   type EstadoV4,
   type EventoStreamV4,
   type HiloResumenV4,
+  type MemoriaPortableV4,
   type MensajeV4,
   type ProyectoV4,
   type TemaV4,
@@ -20,6 +24,7 @@ import {
 import type { VistaPrincipalV4 } from "./componentes/BarraLateralV4";
 import type { AdjuntoV4 } from "./componentes/CompositorV4";
 import type { EstadoComparacionV4 } from "./componentes/HiloMensajesV4";
+import type { PestanaAjustesV4 } from "./componentes/ModalAjustesV4";
 import type { ArtefactoPanelV4 } from "./componentes/PanelArtefactoV4";
 
 const CLAVE_TEMA_V4 = "esme.v4.tema";
@@ -45,7 +50,9 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
   const [proyectos, setProyectos] = useState<readonly ProyectoV4[]>([]);
   const [proyectoActivoId, setProyectoActivoId] = useState<string | null>(null);
   const [artefactos, setArtefactos] = useState<readonly ArtefactoV4[]>([]);
-  const [panelArtefacto, setPanelArtefacto] = useState<ArtefactoPanelV4 | null>(null);
+  const [memorias, setMemorias] = useState<readonly MemoriaPortableV4[]>([]);
+  const [artefactosAbiertos, setArtefactosAbiertos] = useState<readonly ArtefactoPanelV4[]>([]);
+  const [artefactoActivoId, setArtefactoActivoId] = useState<string | null>(null);
 
   const prefMod = useMemo(() => cargarModeloPreferido(), []);
   const [modeloId, setModeloId] = useState<string>(prefMod?.modeloId ?? "esme/auto");
@@ -59,12 +66,17 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
   const [busquedaHilos, setBusquedaHilos] = useState("");
   const [generando, setGenerando] = useState(false);
   const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
-  const [tabAjustes, setTabAjustes] = useState<"proveedores" | "apariencia" | "gasto">("proveedores");
+  const [tabAjustes, setTabAjustes] = useState<PestanaAjustesV4>("proveedores");
   const [paletaAbierta, setPaletaAbierta] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const genRef = useRef(0);
+
+  const panelArtefacto = useMemo(
+    () => artefactosAbiertos.find((a) => a.id === artefactoActivoId) ?? artefactosAbiertos[0] ?? null,
+    [artefactosAbiertos, artefactoActivoId],
+  );
 
   useEffect(() => {
     if (typeof document !== "undefined") document.documentElement.dataset.temaV4 = tema;
@@ -73,17 +85,19 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
 
   const refrescarTodo = useCallback(async () => {
     const gen = ++genRef.current;
-    const [est, h, p, a] = await Promise.all([
+    const [est, h, p, a, mem] = await Promise.all([
       cliente.obtenerEstado(),
       cliente.listarHilos(),
       cliente.listarProyectos(),
       cliente.listarArtefactos(),
+      cliente.listarMemorias(),
     ]);
     if (gen !== genRef.current) return;
     setEstado(est);
     if (h.ok) setHilos(h.hilos);
     if (p.ok) setProyectos(p.proyectos);
     if (a.ok) setArtefactos(a.artefactos);
+    if (mem.ok) setMemorias(mem.memorias);
   }, [cliente]);
 
   const invalidarRefresco = useCallback(() => {
@@ -109,26 +123,32 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
   }, []);
 
   const abrirArtefactoEnPanel = useCallback((art: ArtefactoV4) => {
-    setPanelArtefacto((prev) => {
-      if (prev && (prev.id === art.id || prev.titulo === art.titulo)) {
+    let destinoId = art.id;
+    setArtefactosAbiertos((lista) => {
+      const idx = lista.findIndex((x) => x.id === art.id || x.titulo === art.titulo);
+      if (idx >= 0) {
+        const prev = lista[idx]!;
+        destinoId = prev.id;
         const ultima = prev.versiones[prev.versiones.length - 1];
         if (ultima && ultima.codigo === art.codigo) {
           if (art.vistaUrl && !ultima.vistaUrl) {
-            return {
+            const actualizado: ArtefactoPanelV4 = {
               ...prev,
               versiones: prev.versiones.map((v) => (v.version === ultima.version ? { ...v, vistaUrl: art.vistaUrl } : v)),
             };
+            return lista.map((x, i) => (i === idx ? actualizado : x));
           }
-          return prev;
+          return lista;
         }
         const ver = (ultima?.version ?? 0) + 1;
-        return {
+        const actualizado: ArtefactoPanelV4 = {
           ...prev,
           versionActiva: ver,
           versiones: [...prev.versiones, { version: ver, codigo: art.codigo, lenguaje: art.lenguaje, tipo: art.tipo, vistaUrl: art.vistaUrl }],
         };
+        return lista.map((x, i) => (i === idx ? actualizado : x));
       }
-      return {
+      const nuevo: ArtefactoPanelV4 = {
         id: art.id,
         titulo: art.titulo,
         tipo: art.tipo,
@@ -136,8 +156,28 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
         versionActiva: art.version ?? 1,
         versiones: [{ version: art.version ?? 1, codigo: art.codigo, lenguaje: art.lenguaje, tipo: art.tipo, vistaUrl: art.vistaUrl }],
       };
+      return [...lista.slice(-5), nuevo];
     });
+    setArtefactoActivoId(destinoId);
     setVista("chats");
+  }, []);
+
+  const cambiarVersionArtefacto = useCallback((v: number) => {
+    if (!panelArtefacto) return;
+    setArtefactosAbiertos((lista) => lista.map((x) => (x.id === panelArtefacto.id ? { ...x, versionActiva: v } : x)));
+  }, [panelArtefacto]);
+
+  const cerrarPestanaArtefacto = useCallback((id: string) => {
+    setArtefactosAbiertos((lista) => {
+      const resto = lista.filter((x) => x.id !== id);
+      setArtefactoActivoId((act) => (act === id ? resto[resto.length - 1]?.id ?? null : act));
+      return resto;
+    });
+  }, []);
+
+  const cerrarPanelArtefactos = useCallback(() => {
+    setArtefactosAbiertos([]);
+    setArtefactoActivoId(null);
   }, []);
 
   const seleccionarHilo = useCallback(async (id: string) => {
@@ -158,9 +198,48 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     setHiloActivoId(null);
     setMensajes([]);
     setComparacion(null);
-    setPanelArtefacto(null);
+    setArtefactosAbiertos([]);
+    setArtefactoActivoId(null);
     textareaRef.current?.focus();
   }, []);
+
+  const guardarMemoria = useCallback(
+    async (contenido: string, categoria: CategoriaMemoriaV4 = "decision", origenModelo?: string): Promise<boolean> => {
+      invalidarRefresco();
+      const r = await cliente.guardarMemoria({
+        contenido,
+        categoria,
+        proyectoId: proyectoActivoId ?? null,
+        origenModelo: origenModelo ?? modeloId,
+      });
+      if (r.ok && r.memoria) {
+        setMemorias((prev) => [r.memoria!, ...prev.filter((m) => m.id !== r.memoria!.id)]);
+        return true;
+      }
+      return false;
+    },
+    [cliente, invalidarRefresco, modeloId, proyectoActivoId],
+  );
+
+  const toggleMemoria = useCallback(
+    async (id: string, activa: boolean) => {
+      invalidarRefresco();
+      const r = await cliente.actualizarMemoria(id, { activa });
+      if (r.ok && r.memoria) {
+        setMemorias((prev) => prev.map((m) => (m.id === id ? r.memoria! : m)));
+      }
+    },
+    [cliente, invalidarRefresco],
+  );
+
+  const eliminarMemoria = useCallback(
+    async (id: string) => {
+      invalidarRefresco();
+      const r = await cliente.eliminarMemoria(id);
+      if (r.ok) setMemorias((prev) => prev.filter((m) => m.id !== id));
+    },
+    [cliente, invalidarRefresco],
+  );
 
   const ejecutarStreamUnico = useCallback(
     async (texto: string, opts?: { readonly modeloOverride?: string; readonly hiloOverride?: string | null }) => {
@@ -201,7 +280,9 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
           const actual = prev[idx];
           if (!actual || actual.rol !== "asistente") return prev;
           const copia = [...prev];
-          if (ev.tipo === "pensamiento") {
+          if (ev.tipo === "memoria_usada") {
+            copia[idx] = { ...actual, memoriasUsadas: ev.datos.items };
+          } else if (ev.tipo === "pensamiento") {
             copia[idx] = { ...actual, pensamiento: (actual.pensamiento ?? "") + ev.datos.texto };
           } else if (ev.tipo === "delta") {
             copia[idx] = { ...actual, contenido: actual.contenido + ev.datos.texto };
@@ -256,9 +337,10 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
   );
 
   const ejecutarComparacion = useCallback(
-    async (texto: string) => {
+    async (texto: string, segundoModeloOverride?: string) => {
       const mA = estado.modelos.find((m) => m.id === modeloId) ?? estado.modelos[0]!;
-      const mB = estado.modelos.find((m) => m.id === modeloCompararId) ?? estado.modelos[1] ?? mA;
+      const idB = segundoModeloOverride ?? modeloCompararId;
+      const mB = estado.modelos.find((m) => m.id === idB && m.id !== mA.id) ?? estado.modelos.find((m) => m.id !== mA.id) ?? mA;
       setBorrador("");
       setGenerando(true);
       setComparacion({
@@ -306,6 +388,49 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     [cliente, esfuerzoId, estado.modelos, modeloCompararId, modeloId, proyectoActivoId, webActiva],
   );
 
+  const sintetizarComparacion = useCallback(() => {
+    if (!comparacion) return;
+    const { prompt, a, b } = comparacion;
+    setComparacion(null);
+    setCompararActivo(false);
+    const instruccion = [
+      `Sintetiza la mejor respuesta combinando los aportes verificados de ${a.nombre} y ${b.nombre} para: «${prompt}».`,
+      "Indica brevemente en qué coincidieron, dónde aportó valor único cada modelo y entrega la respuesta definitiva unificada.",
+      `\n### Propuesta de ${a.nombre}\n${a.contenido.slice(0, 6_000)}`,
+      `\n### Propuesta de ${b.nombre}\n${b.contenido.slice(0, 6_000)}`,
+    ].join("\n");
+    void ejecutarStreamUnico(instruccion);
+  }, [comparacion, ejecutarStreamUnico]);
+
+  const compararMensajeConOtroModelo = useCallback(
+    (msgId: string) => {
+      const idx = mensajes.findIndex((x) => x.id === msgId);
+      const prevUser = idx > 0 ? mensajes[idx - 1] : null;
+      if (!prevUser || prevUser.rol !== "usuario") return;
+      const conectadoDistinto = estado.modelos.find((m) => m.id !== modeloId && m.estadoConexion !== "sin-conectar");
+      const segundoId = conectadoDistinto?.id ?? estado.modelos.find((m) => m.id !== modeloId)?.id ?? modeloCompararId;
+      setModeloCompararId(segundoId);
+      void ejecutarComparacion(prevUser.contenido, segundoId);
+    },
+    [ejecutarComparacion, estado.modelos, mensajes, modeloCompararId, modeloId],
+  );
+
+  const aplicarEdicionDirectaArtefacto = useCallback(
+    (art: ArtefactoPanelV4, objetivo: string, instruccion: string) => {
+      const ver = art.versiones.find((v) => v.version === art.versionActiva) ?? art.versiones[art.versiones.length - 1];
+      if (!ver) return;
+      const prompt = [
+        `Edita quirúrgicamente el artefacto «${art.titulo}» (v${ver.version}) modificando solo la pieza señalada y preservando el resto intacto.`,
+        `Pieza objetivo: ${objetivo}`,
+        `Cambio solicitado: ${instruccion}`,
+        `Devuelve el artefacto actualizado (${art.tipo}) mediante crear_artefacto.`,
+        `\n\`\`\`${ver.lenguaje}\n${ver.codigo.slice(0, 12_000)}\n\`\`\``,
+      ].join("\n");
+      void ejecutarStreamUnico(prompt);
+    },
+    [ejecutarStreamUnico],
+  );
+
   const enviarMensaje = (override?: string) => {
     const limpio = (override ?? borrador).trim();
     if (!limpio && adjuntos.length === 0) return;
@@ -335,11 +460,14 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
 
   const guardarNuevaVersionArtefacto = (nuevoCodigo: string) => {
     if (!panelArtefacto) return;
+    const idTarget = panelArtefacto.id;
     const sig = (panelArtefacto.versiones[panelArtefacto.versiones.length - 1]?.version ?? 1) + 1;
-    setPanelArtefacto((p) =>
-      p
-        ? { ...p, versionActiva: sig, versiones: [...p.versiones, { version: sig, codigo: nuevoCodigo, lenguaje: p.lenguaje, tipo: p.tipo }] }
-        : null,
+    setArtefactosAbiertos((lista) =>
+      lista.map((p) =>
+        p.id === idTarget
+          ? { ...p, versionActiva: sig, versiones: [...p.versiones, { version: sig, codigo: nuevoCodigo, lenguaje: p.lenguaje, tipo: p.tipo }] }
+          : p,
+      ),
     );
     if (estado.conectadoServidor) {
       void cliente
@@ -354,8 +482,12 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
         .then((r) => {
           const url = r.ok ? r.artefacto?.vistaUrl : undefined;
           if (url) {
-            setPanelArtefacto((p) =>
-              p ? { ...p, versiones: p.versiones.map((v) => (v.version === sig ? { ...v, vistaUrl: url } : v)) } : null,
+            setArtefactosAbiertos((lista) =>
+              lista.map((p) =>
+                p.id === idTarget
+                  ? { ...p, versiones: p.versiones.map((v) => (v.version === sig ? { ...v, vistaUrl: url } : v)) }
+                  : p,
+              ),
             );
           }
         });
@@ -395,7 +527,12 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     proyectos, setProyectos,
     proyectoActivoId, setProyectoActivoId, proyectoActivo,
     artefactos,
-    panelArtefacto, setPanelArtefacto,
+    memorias, guardarMemoria, toggleMemoria, eliminarMemoria,
+    panelArtefacto, artefactosAbiertos,
+    seleccionarPestanaArtefacto: setArtefactoActivoId,
+    cerrarPestanaArtefacto,
+    cerrarPanelArtefactos,
+    cambiarVersionArtefacto,
     modeloId, setModeloId, esfuerzoId, seleccionarModelo,
     compararActivo, setCompararActivo, modeloCompararId, setModeloCompararId, comparacion, setComparacion,
     webActiva, setWebActiva,
@@ -412,9 +549,12 @@ export function useMotorEstudioV4(clienteProp?: ClienteV4, temaInicial?: TemaV4)
     abrirArtefactoEnPanel,
     abrirCodigoComoArtefacto,
     guardarNuevaVersionArtefacto,
+    aplicarEdicionDirectaArtefacto,
     seleccionarHilo,
     nuevoChat,
     ejecutarStreamUnico,
+    sintetizarComparacion,
+    compararMensajeConOtroModelo,
     enviarMensaje,
   };
 }

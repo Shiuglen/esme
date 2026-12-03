@@ -7,6 +7,7 @@ import {
   PROVEEDORES_BASE_V4,
   type ArtefactoV4,
   type HiloResumenV4,
+  type MemoriaPortableV4,
   type ProyectoV4,
 } from "../cliente-v4";
 import { esUrlHttpSegura } from "../componentes/HiloMensajesV4";
@@ -53,6 +54,7 @@ interface MockServerOpts {
   readonly hilos?: readonly HiloResumenV4[];
   readonly proyectos?: readonly ProyectoV4[];
   readonly artefactos?: readonly ArtefactoV4[];
+  readonly memorias?: readonly MemoriaPortableV4[];
   readonly onStreamBody?: (body: Record<string, unknown>) => readonly { readonly event: string; readonly data: unknown }[];
 }
 
@@ -60,6 +62,7 @@ function crearMockFetchV4(opts: MockServerOpts = {}) {
   const hilos: HiloResumenV4[] = [...(opts.hilos ?? [])];
   const proyectos: ProyectoV4[] = [...(opts.proyectos ?? [])];
   const artefactos: ArtefactoV4[] = [...(opts.artefactos ?? [])];
+  const memorias: MemoriaPortableV4[] = [...(opts.memorias ?? [])];
   const llamadasStream: Record<string, unknown>[] = [];
   const llamadasRegistrar: Record<string, unknown>[] = [];
   const clavesGuardadas: Record<string, string> = {};
@@ -113,6 +116,31 @@ function crearMockFetchV4(opts: MockServerOpts = {}) {
       return respuestaJson({ ok: true, proyecto: nuevo }, 201);
     }
     if (url.endsWith("/api/v4/artefactos") && metodo === "GET") return respuestaJson({ ok: true, artefactos });
+    if (url.includes("/api/v4/memorias") && metodo === "GET") return respuestaJson({ ok: true, memorias });
+    if (url.endsWith("/api/v4/memorias") && metodo === "POST") {
+      const nueva: MemoriaPortableV4 = {
+        id: `mem-${memorias.length + 1}`,
+        categoria: (body.categoria as MemoriaPortableV4["categoria"]) ?? "decision",
+        contenido: String(body.contenido ?? ""),
+        activa: true,
+      };
+      memorias.unshift(nueva);
+      return respuestaJson({ ok: true, memoria: nueva });
+    }
+    const mMemPatch = /\/api\/v4\/memorias\/([^/?]+)$/.exec(url);
+    if (mMemPatch && metodo === "PATCH") {
+      const idx = memorias.findIndex((x) => x.id === mMemPatch[1]);
+      if (idx >= 0) {
+        memorias[idx] = { ...memorias[idx]!, activa: Boolean(body.activa) };
+        return respuestaJson({ ok: true, memoria: memorias[idx] });
+      }
+      return respuestaJson({ ok: false, error: "No encontrada" }, 404);
+    }
+    if (mMemPatch && metodo === "DELETE") {
+      const idx = memorias.findIndex((x) => x.id === mMemPatch[1]);
+      if (idx >= 0) memorias.splice(idx, 1);
+      return respuestaJson({ ok: true, id: mMemPatch[1] });
+    }
     if (url.endsWith("/api/v4/artefactos/registrar") && metodo === "POST") {
       llamadasRegistrar.push(body);
       return respuestaJson({ ok: true, artefacto: { id: "art-reg", titulo: String(body.titulo ?? "Art"), tipo: "html-interactivo", lenguaje: "html", codigo: String(body.codigo ?? ""), version: Number(body.versionBase ?? 1) + 1 } });
@@ -419,5 +447,83 @@ describe("EsmeEstudioV4 — Interfaz Maestra limpia + 5 firmas Esme", () => {
     fireEvent.click(screen.getByTestId("v4-art-guardar-version"));
     await waitFor(() => expect(llamadasRegistrar.length).toBe(1));
     expect(llamadasRegistrar[0]?.versionBase).toBe(1);
+  });
+
+  it("9. Esme v4.1+v4.2: Portada Viva, Manipulación Directa + multi-pestaña, Síntesis ×2, Memoria Portable y 0 hex crudos", async () => {
+    const ahora = new Date().toISOString();
+    const artHtml: ArtefactoV4 = {
+      id: "art-roi-1",
+      titulo: "Simulador ROI",
+      tipo: "html-interactivo",
+      lenguaje: "html",
+      codigo: "<main><h2>Proyección de Flujo</h2><label>Inversión inicial</label><button>Calcular</button></main>",
+      version: 1,
+    };
+    const { fetchImpl, llamadasStream } = crearMockFetchV4({
+      hilos: [{ id: "h-reciente", titulo: "Estrategia Q4", actualizadaEnIso: ahora }],
+      memorias: [{ id: "mem-0", categoria: "preferencia", contenido: "Mostrar siempre cifras en USD", activa: true }],
+      onStreamBody: (body) => {
+        if (body.soloComparar) {
+          return [
+            { event: "delta", data: { texto: `Enfoque de ${String(body.modeloId)}` } },
+            { event: "uso", data: { ttftMs: 90, duracionMs: 220, tokensEntrada: 20, tokensSalida: 30, tokensCache: 0, tokensPorSegundo: 136.4, costoUsd: 0.0005 } },
+            { event: "fin", data: { ok: true, hiloId: "cmp", mensajeId: "" } },
+          ];
+        }
+        return [
+          { event: "inicio", data: { hiloId: "h-v41", mensajeUsuarioId: "u-v41", mensajeAsistenteId: "a-v41", proveedor: "anthropic", modeloId: "anthropic/claude-sonnet-4", esfuerzoId: "medium" } },
+          { event: "memoria_usada", data: { items: [{ id: "mem-0", categoria: "preferencia", contenido: "Mostrar siempre cifras en USD" }] } },
+          { event: "delta", data: { texto: "Plan en USD:\n\n```ts\nexport const roi = 180;\n```" } },
+          { event: "artefacto", data: { artefacto: artHtml } },
+          { event: "uso", data: { ttftMs: 4, duracionMs: 4, tokensEntrada: 20, tokensSalida: 40, tokensCache: 0, tokensPorSegundo: 81_000, costoUsd: 0.001 } },
+          { event: "fin", data: { ok: true, hiloId: "h-v41", mensajeId: "a-v41" } },
+        ];
+      },
+    });
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v41", "demo"].join("-"), fetchImpl });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    // Portada Viva: continuidad + memoria badge + atajos
+    await waitFor(() => expect(screen.getByTestId("v4-portada-retomar")).toBeInTheDocument());
+    expect(screen.getByTestId("v4-portada-memoria-badge")).toHaveTextContent("1 nota en memoria");
+    expect(screen.getByTestId("v4-atajo-comparar")).toBeInTheDocument();
+
+    // Paleta ⌘K y Ajustes sin códigos hexadecimales crudos (#09090B / #FAF9F6)
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.getByTestId("v4-paleta-cmdk")).not.toHaveTextContent("#09090B");
+    expect(screen.getByTestId("v4-paleta-cmdk")).not.toHaveTextContent("#FAF9F6");
+    fireEvent.click(screen.getByTestId("v4-paleta-act-memoria"));
+    expect(screen.getByTestId("v4-panel-memoria")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("v4-memoria-input"), { target: { value: "Usar horizonte de 24 meses" } });
+    fireEvent.click(screen.getByTestId("v4-memoria-guardar"));
+    await waitFor(() => expect(screen.getByText("Usar horizonte de 24 meses")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("v4-tab-apariencia"));
+    expect(screen.getByTestId("v4-modal-ajustes")).not.toHaveTextContent("#09090B");
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    // Turno SSE con memoria_usada, bloque TS con "Abrir en lienzo", telemetría cuerda (no 81000 tok/s) y Artefacto
+    fireEvent.change(screen.getByTestId("v4-input-mensaje"), { target: { value: "Proyecta ROI" } });
+    fireEvent.click(screen.getByTestId("v4-btn-enviar"));
+    await waitFor(() => expect(screen.getByTestId("v4-memoria-usada")).toHaveTextContent("Recordó 1 nota"));
+    expect(screen.getByTestId("v4-codigo-vista-previa")).toHaveTextContent("Abrir en lienzo");
+    expect(screen.getByTestId("v4-telemetria-turno")).not.toHaveTextContent("81000");
+
+    // Multi-pestaña al abrir el bloque TS en lienzo + volver al simulador y usar Apuntar y editar
+    fireEvent.click(screen.getByTestId("v4-codigo-vista-previa"));
+    expect(screen.getByTestId("v4-art-pestanas")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("v4-art-pestana-art-roi-1"));
+    fireEvent.click(screen.getByTestId("v4-art-modo-apuntar"));
+    expect(screen.getByTestId("v4-art-barra-directa")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("v4-art-pieza-0"));
+    fireEvent.change(screen.getByTestId("v4-art-instruccion-directa"), { target: { value: "Cambia a 24 meses" } });
+    fireEvent.click(screen.getByTestId("v4-art-aplicar-edicion"));
+    await waitFor(() => expect(llamadasStream.some((b) => String(b.mensaje ?? "").includes("Cambia a 24 meses"))).toBe(true));
+
+    // Comparar desde mensaje + Síntesis Multi-Modelo
+    const btnsComparar = screen.getAllByTestId("v4-btn-comparar-msg");
+    fireEvent.click(btnsComparar[0]!);
+    await waitFor(() => expect(screen.getByTestId("v4-sintetizar-comparacion")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("v4-sintetizar-comparacion"));
+    await waitFor(() => expect(llamadasStream.some((b) => String(b.mensaje ?? "").includes("Sintetiza la mejor respuesta"))).toBe(true));
   });
 });

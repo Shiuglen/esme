@@ -8,6 +8,24 @@ import { purificarIntencionVozLocal } from "../v3/motor-voz-vivo";
 
 export type TemaV4 = "obsidiana" | "piedra" | "papel";
 export type ProveedorNubeV4 = "anthropic" | "openai" | "google" | "xai" | "deepseek" | "mistral" | "openrouter";
+export type CategoriaMemoriaV4 = "preferencia" | "decision" | "hecho" | "regla";
+
+export interface MemoriaPortableV4 {
+  readonly id: string;
+  readonly proyectoId?: string | null;
+  readonly categoria: CategoriaMemoriaV4;
+  readonly contenido: string;
+  readonly origenModelo?: string | null;
+  readonly activa: boolean;
+  readonly creadaEnIso?: string;
+  readonly actualizadaEnIso?: string;
+}
+
+export interface MemoriaUsadaV4 {
+  readonly id: string;
+  readonly categoria: string;
+  readonly contenido: string;
+}
 
 export interface EstadoProveedorV4 {
   readonly proveedor: ProveedorNubeV4;
@@ -32,7 +50,7 @@ export interface EstadoV4 {
   readonly modelos: readonly ModeloCentroV3[];
   readonly totalConectados: number;
   readonly gasto: ResumenGastoV4;
-  readonly conteos: { readonly hilos: number; readonly proyectos: number; readonly artefactos: number };
+  readonly conteos: { readonly hilos: number; readonly proyectos: number; readonly artefactos: number; readonly memorias?: number };
   readonly conectadoServidor?: boolean;
   readonly error?: string;
 }
@@ -94,6 +112,7 @@ export interface MensajeV4 {
   readonly esfuerzoId?: string;
   readonly proveedor?: string;
   readonly pensamiento?: string;
+  readonly memoriasUsadas?: readonly MemoriaUsadaV4[];
   readonly herramientas?: readonly PasoHerramientaV4[];
   readonly artefacto?: ArtefactoV4 | null;
   readonly uso?: UsoTurnoV4 | null;
@@ -118,6 +137,7 @@ export interface ProyectoV4 {
 
 export type EventoStreamV4 =
   | { readonly tipo: "inicio"; readonly datos: { readonly hiloId: string; readonly mensajeUsuarioId: string; readonly mensajeAsistenteId: string; readonly proveedor: string; readonly modeloId: string; readonly esfuerzoId: string } }
+  | { readonly tipo: "memoria_usada"; readonly datos: { readonly items: readonly MemoriaUsadaV4[] } }
   | { readonly tipo: "pensamiento"; readonly datos: { readonly texto: string } }
   | { readonly tipo: "herramienta_inicio"; readonly datos: { readonly id: string; readonly nombre: string; readonly resumen: string } }
   | { readonly tipo: "herramienta_resultado"; readonly datos: { readonly id: string; readonly nombre: string; readonly ok: boolean; readonly resumen: string; readonly citas?: readonly CitaWebV4[]; readonly salida?: string } }
@@ -158,13 +178,13 @@ export const PROVEEDORES_BASE_V4: readonly EstadoProveedorV4[] = Object.freeze([
 export function crearEstadoSinConexionV4(): EstadoV4 {
   return {
     ok: true,
-    version: "4.0.0",
+    version: "4.1.0",
     sinGpuLocal: true,
     proveedores: PROVEEDORES_BASE_V4,
     modelos: MODELOS_CENTRO_BASE_R34,
     totalConectados: 0,
     gasto: { hoyUsd: 0, mesUsd: 0, limiteDiarioUsd: 5, limiteMensualUsd: 50 },
-    conteos: { hilos: 0, proyectos: 0, artefactos: 0 },
+    conteos: { hilos: 0, proyectos: 0, artefactos: 0, memorias: 0 },
     conectadoServidor: false,
   };
 }
@@ -188,6 +208,10 @@ export interface ClienteV4 {
   readonly eliminarProyecto: (id: string) => Promise<{ readonly ok: boolean; readonly error?: string }>;
   readonly listarArtefactos: () => Promise<{ readonly ok: boolean; readonly artefactos: readonly ArtefactoV4[]; readonly error?: string }>;
   readonly registrarArtefacto: (req: { readonly titulo: string; readonly tipo: ArtefactoV4["tipo"]; readonly lenguaje?: string; readonly codigo: string; readonly hiloId?: string; readonly versionBase?: number }) => Promise<{ readonly ok: boolean; readonly artefacto?: ArtefactoV4; readonly error?: string }>;
+  readonly listarMemorias: (opts?: { readonly proyectoId?: string; readonly soloActivas?: boolean }) => Promise<{ readonly ok: boolean; readonly memorias: readonly MemoriaPortableV4[]; readonly error?: string }>;
+  readonly guardarMemoria: (req: { readonly contenido: string; readonly categoria?: CategoriaMemoriaV4; readonly proyectoId?: string | null; readonly origenModelo?: string | null }) => Promise<{ readonly ok: boolean; readonly memoria?: MemoriaPortableV4; readonly error?: string }>;
+  readonly actualizarMemoria: (id: string, req: { readonly activa?: boolean; readonly contenido?: string; readonly categoria?: CategoriaMemoriaV4 }) => Promise<{ readonly ok: boolean; readonly memoria?: MemoriaPortableV4; readonly error?: string }>;
+  readonly eliminarMemoria: (id: string) => Promise<{ readonly ok: boolean; readonly error?: string }>;
   readonly purificarVoz: (transcripcionCruda: string, idioma?: "es" | "en" | "auto") => Promise<ResultadoPurificarVozV3>;
   readonly streamChat: (req: SolicitudChatStreamV4, onEvento: (ev: EventoStreamV4) => void, signal?: AbortSignal) => Promise<void>;
 }
@@ -325,6 +349,30 @@ export function crearClienteV4(opciones: OpcionesClienteV4 = {}): ClienteV4 {
 
     async registrarArtefacto(req) {
       const r = await reqJson<{ ok: boolean; artefacto: ArtefactoV4 }>("POST", "/api/v4/artefactos/registrar", req);
+      return r.ok ? r.datos : { ok: false, error: r.error };
+    },
+
+    async listarMemorias(opts) {
+      const params = new URLSearchParams();
+      if (opts?.proyectoId) params.set("proyectoId", opts.proyectoId);
+      if (opts?.soloActivas) params.set("soloActivas", "1");
+      const qs = params.toString();
+      const r = await reqJson<{ ok: boolean; memorias: readonly MemoriaPortableV4[] }>("GET", `/api/v4/memorias${qs ? `?${qs}` : ""}`);
+      return r.ok ? r.datos : { ok: false, memorias: [], error: r.error };
+    },
+
+    async guardarMemoria(req) {
+      const r = await reqJson<{ ok: boolean; memoria: MemoriaPortableV4 }>("POST", "/api/v4/memorias", req);
+      return r.ok ? r.datos : { ok: false, error: r.error };
+    },
+
+    async actualizarMemoria(id, req) {
+      const r = await reqJson<{ ok: boolean; memoria: MemoriaPortableV4 }>("PATCH", `/api/v4/memorias/${encodeURIComponent(id)}`, req);
+      return r.ok ? r.datos : { ok: false, error: r.error };
+    },
+
+    async eliminarMemoria(id) {
+      const r = await reqJson<{ ok: boolean }>("DELETE", `/api/v4/memorias/${encodeURIComponent(id)}`);
       return r.ok ? r.datos : { ok: false, error: r.error };
     },
 

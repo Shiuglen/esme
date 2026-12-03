@@ -8,10 +8,21 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import type { DatabaseSync as NodeSqliteDatabaseSync } from "node:sqlite";
 import { neutralizarPromptInjection } from "../rutinas/absorcion-fuentes.js";
-import { esObjetoPlanoSeguroV4, sanearMultilineaSinSecretosV4, sanearTextoSinSecretosV4 } from "./boveda-llaves-nube.js";
+import {
+  contieneSecretoCaseInsensitiveV4,
+  esObjetoPlanoSeguroV4,
+  sanearMultilineaSinSecretosV4,
+  sanearTextoSinSecretosV4,
+} from "./boveda-llaves-nube.js";
 
 export type MotorPersistenciaV4 = "sqlite-wal" | "json-atomico" | "memoria";
 export type TipoArtefactoV4 = "html-interactivo" | "svg-diagrama" | "documento-md" | "codigo";
+export type CategoriaMemoriaV4 = "preferencia" | "decision" | "hecho" | "regla";
+export interface MemoriaPortableV4 {
+  readonly id: string; readonly proyectoId: string | null; readonly categoria: CategoriaMemoriaV4;
+  readonly contenido: string; readonly origenModelo: string | null; readonly activa: boolean;
+  readonly creadoEn: string; readonly actualizadoEn: string;
+}
 export interface ArchivoProyectoV4 { readonly nombre: string; readonly contenido: string }
 export interface ProyectoV4 {
   readonly id: string; readonly nombre: string; readonly descripcion: string; readonly instrucciones: string;
@@ -75,13 +86,22 @@ export interface AlmacenConversacionesV4 {
   readonly registrarGasto: (e: Omit<RegistroGastoInterno, "id" | "creadoEn">) => void;
   readonly obtenerResumenGasto: () => ResumenGastoV4;
   readonly actualizarLimitesGasto: (p: { readonly limiteDiarioUsd?: number; readonly limiteMensualUsd?: number }) => { readonly ok: true; readonly gasto: ResumenGastoV4 } | { readonly ok: false; readonly error: string };
-  readonly obtenerConteos: () => { readonly hilos: number; readonly proyectos: number; readonly artefactos: number };
+  readonly obtenerConteos: () => { readonly hilos: number; readonly proyectos: number; readonly artefactos: number; readonly memorias: number };
+  readonly listarMemorias: (opts?: { readonly proyectoId?: string | null; readonly soloActivas?: boolean }) => readonly MemoriaPortableV4[];
+  readonly guardarMemoria: (e: { readonly contenido: string; readonly categoria?: CategoriaMemoriaV4; readonly proyectoId?: string | null; readonly origenModelo?: string | null }) => { readonly ok: true; readonly memoria: MemoriaPortableV4 } | { readonly ok: false; readonly error: string };
+  readonly actualizarMemoria: (id: string, p: { readonly activa?: boolean; readonly contenido?: string; readonly categoria?: CategoriaMemoriaV4 }) => { readonly ok: true; readonly memoria: MemoriaPortableV4 } | { readonly ok: false; readonly error: string };
+  readonly eliminarMemoria: (id: string) => boolean;
   readonly construirVentanaContexto: (hiloId: string, limiteTokensContexto?: number) => VentanaContextoV4;
   readonly cerrar: () => void;
 }
 
 const RE_ID_V4 = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{1,95}$/;
 const RE_CONTROL_RUTA = /[\x00-\x1f\x7f]/;
+const RE_CONTROL_BIDI_MEM = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+const RE_RUTA_PRIVADA_MEM = /(?:\/(?:home|users|root)(?![a-z0-9_-])|[a-z]:\\users(?![a-z0-9_-])|~[\\/])/i;
+const RE_GPU_LOCAL_MEM = /(?:\b(?:ollama|vllm|llamacpp|llama\.cpp|lmstudio|lm-studio|localai|local-ai|mlx|koboldcpp|gpt4all|localhost)\b|\.gguf\b|\bgguf\b|\.(?:lan|local|home|internal)\b|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\])/i;
+const CATEGORIAS_MEMORIA_V4 = new Set<CategoriaMemoriaV4>(["preferencia", "decision", "hecho", "regla"]);
+const MAX_MEMORIAS_V4 = 120;
 const requireCjs = createRequire(import.meta.url);
 const crearIdV4 = (p: string): string => `${p}-${randomBytes(6).toString("hex")}`;
 const estimarTokens = (t: string): number => Math.max(1, Math.ceil(t.length / 4));
@@ -121,7 +141,8 @@ CREATE TABLE IF NOT EXISTS mensajes_v4 (id TEXT PRIMARY KEY, hilo_id TEXT NOT NU
 CREATE INDEX IF NOT EXISTS idx_mensajes_v4_hilo ON mensajes_v4(hilo_id, creado_en);
 CREATE TABLE IF NOT EXISTS artefactos_v4 (id TEXT PRIMARY KEY, hilo_id TEXT, titulo TEXT NOT NULL, tipo TEXT NOT NULL, lenguaje TEXT NOT NULL, codigo TEXT NOT NULL, vista_url TEXT, sha256 TEXT NOT NULL, version INTEGER NOT NULL, creado_en TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gasto_v4 (id TEXT PRIMARY KEY, hilo_id TEXT, proveedor TEXT NOT NULL, modelo_id TEXT NOT NULL, tokens_entrada INTEGER NOT NULL, tokens_salida INTEGER NOT NULL, tokens_cache INTEGER NOT NULL, costo_usd REAL NOT NULL, creado_en TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS config_v4 (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado_en TEXT NOT NULL);`;
+CREATE TABLE IF NOT EXISTS config_v4 (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado_en TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS memorias_v4 (id TEXT PRIMARY KEY, proyecto_id TEXT, categoria TEXT NOT NULL, contenido TEXT NOT NULL, origen_modelo TEXT, activa INTEGER NOT NULL DEFAULT 1, creado_en TEXT NOT NULL, actualizado_en TEXT NOT NULL);`;
 
 /** Crea el almacén conversacional Esme v4 (SQLite WAL por defecto, respaldo JSON atómico o memoria). */
 export function crearAlmacenConversacionesV4(opciones: OpcionesAlmacenV4 = {}): AlmacenConversacionesV4 {
@@ -131,6 +152,7 @@ export function crearAlmacenConversacionesV4(opciones: OpcionesAlmacenV4 = {}): 
   const hilos = new Map<string, Omit<HiloResumenV4, "totalMensajes">>();
   const mensajesPorHilo = new Map<string, MensajeV4[]>();
   const artefactos = new Map<string, ArtefactoV4>();
+  const memorias = new Map<string, MemoriaPortableV4>();
   const gastos: RegistroGastoInterno[] = [];
   let limiteDiarioUsd = 10;
   let limiteMensualUsd = 100;
@@ -184,6 +206,15 @@ export function crearAlmacenConversacionesV4(opciones: OpcionesAlmacenV4 = {}): 
         if (r.clave === "limiteDiarioUsd" && Number.isFinite(n) && n > 0) limiteDiarioUsd = n;
         if (r.clave === "limiteMensualUsd" && Number.isFinite(n) && n > 0) limiteMensualUsd = n;
       }
+      for (const r of db.prepare("SELECT * FROM memorias_v4").all() as Record<string, unknown>[]) {
+        const cat = String(r.categoria) as CategoriaMemoriaV4;
+        memorias.set(String(r.id), {
+          id: String(r.id), proyectoId: r.proyecto_id ? String(r.proyecto_id) : null,
+          categoria: CATEGORIAS_MEMORIA_V4.has(cat) ? cat : "decision",
+          contenido: String(r.contenido), origenModelo: r.origen_modelo ? String(r.origen_modelo) : null,
+          activa: Number(r.activa) !== 0, creadoEn: String(r.creado_en), actualizadoEn: String(r.actualizado_en),
+        });
+      }
     } else {
       motorPersistencia = "json-atomico";
       rutaJson = rutaResuelta.endsWith(".json") ? rutaResuelta : `${rutaResuelta}.json`;
@@ -193,6 +224,7 @@ export function crearAlmacenConversacionesV4(opciones: OpcionesAlmacenV4 = {}): 
         if (Array.isArray(raw.hilos)) for (const h of raw.hilos as Omit<HiloResumenV4, "totalMensajes">[]) hilos.set(h.id, h);
         if (Array.isArray(raw.mensajes)) for (const m of raw.mensajes as MensajeV4[]) { const l = mensajesPorHilo.get(m.hiloId) ?? []; l.push(m); mensajesPorHilo.set(m.hiloId, l); }
         if (Array.isArray(raw.artefactos)) for (const a of raw.artefactos as ArtefactoV4[]) artefactos.set(a.id, a);
+        if (Array.isArray(raw.memorias)) for (const mem of raw.memorias as MemoriaPortableV4[]) memorias.set(mem.id, mem);
         if (Array.isArray(raw.gastos)) gastos.push(...(raw.gastos as RegistroGastoInterno[]));
         if (esObjetoPlanoSeguroV4(raw.config)) {
           if (typeof raw.config.limiteDiarioUsd === "number") limiteDiarioUsd = raw.config.limiteDiarioUsd;
@@ -205,7 +237,7 @@ export function crearAlmacenConversacionesV4(opciones: OpcionesAlmacenV4 = {}): 
   const guardarJson = (): void => {
     if (!rutaJson) return;
     const tmp = `${rutaJson}.tmp.${process.pid}.${randomBytes(4).toString("hex")}`;
-    writeFileSync(tmp, JSON.stringify({ proyectos: [...proyectos.values()], hilos: [...hilos.values()], mensajes: [...mensajesPorHilo.values()].flat(), artefactos: [...artefactos.values()], gastos, config: { limiteDiarioUsd, limiteMensualUsd } }), { encoding: "utf8", mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify({ proyectos: [...proyectos.values()], hilos: [...hilos.values()], mensajes: [...mensajesPorHilo.values()].flat(), artefactos: [...artefactos.values()], memorias: [...memorias.values()], gastos, config: { limiteDiarioUsd, limiteMensualUsd } }), { encoding: "utf8", mode: 0o600 });
     chmodSync(tmp, 0o600);
     renameSync(tmp, rutaJson);
   };
@@ -257,8 +289,12 @@ export function crearAlmacenConversacionesV4(opciones: OpcionesAlmacenV4 = {}): 
     eliminarProyecto(id) {
       if (!proyectos.delete(id)) return false;
       for (const [hid, h] of hilos.entries()) if (h.proyectoId === id) hilos.set(hid, { ...h, proyectoId: null });
-      if (db) { db.prepare("UPDATE hilos_v4 SET proyecto_id = NULL WHERE proyecto_id = ?").run(id); db.prepare("DELETE FROM proyectos_v4 WHERE id = ?").run(id); }
-      else guardarJson();
+      for (const [mid, m] of memorias.entries()) if (m.proyectoId === id) memorias.set(mid, { ...m, proyectoId: null });
+      if (db) {
+        db.prepare("UPDATE hilos_v4 SET proyecto_id = NULL WHERE proyecto_id = ?").run(id);
+        db.prepare("UPDATE memorias_v4 SET proyecto_id = NULL WHERE proyecto_id = ?").run(id);
+        db.prepare("DELETE FROM proyectos_v4 WHERE id = ?").run(id);
+      } else guardarJson();
       return true;
     },
     listarHilos(f = {}) {
@@ -378,7 +414,79 @@ export function crearAlmacenConversacionesV4(opciones: OpcionesAlmacenV4 = {}): 
       } else guardarJson();
       return { ok: true, gasto: obtenerResumenGasto() };
     },
-    obtenerConteos: () => ({ hilos: hilos.size, proyectos: proyectos.size, artefactos: artefactos.size }),
+    obtenerConteos: () => ({
+      hilos: hilos.size,
+      proyectos: proyectos.size,
+      artefactos: artefactos.size,
+      memorias: [...memorias.values()].filter((m) => m.activa).length,
+    }),
+    listarMemorias(opts = {}) {
+      const pid = opts.proyectoId?.trim() || null;
+      return [...memorias.values()]
+        .filter((m) => (!opts.soloActivas || m.activa) && (!pid || m.proyectoId === null || m.proyectoId === pid))
+        .sort((a, b) => b.actualizadoEn.localeCompare(a.actualizadoEn));
+    },
+    guardarMemoria(e) {
+      const tokens = obtenerTokens();
+      if (typeof e.contenido !== "string" || !e.contenido.trim() || e.contenido.trim().length > 600) {
+        return { ok: false, error: "Campo 'contenido' requerido (1..600 caracteres)." };
+      }
+      if (RE_CONTROL_BIDI_MEM.test(e.contenido)) return { ok: false, error: "Memoria rechazada por caracteres de control o bidi." };
+      if (contieneSecretoCaseInsensitiveV4(e.contenido, tokens)) return { ok: false, error: "Memoria rechazada fail-closed por secreto detectado." };
+      if (RE_RUTA_PRIVADA_MEM.test(e.contenido)) return { ok: false, error: "Memoria rechazada fail-closed por ruta privada." };
+      if (RE_GPU_LOCAL_MEM.test(e.contenido)) return { ok: false, error: "Política cero GPU local: referencia local prohibida en memoria." };
+      if (memorias.size >= MAX_MEMORIAS_V4) return { ok: false, error: `Límite máximo de ${MAX_MEMORIAS_V4} notas en memoria alcanzado.` };
+      const cat = e.categoria ?? "decision";
+      if (!CATEGORIAS_MEMORIA_V4.has(cat)) return { ok: false, error: "Categoría de memoria inválida." };
+      const limpio = neutralizarPromptInjection(sanearTextoSinSecretosV4(e.contenido, tokens, 600), 600).textoNeutralizado.trim();
+      if (!limpio) return { ok: false, error: "Contenido de memoria vacío tras saneamiento." };
+      const iso = ahora().toISOString();
+      const mem: MemoriaPortableV4 = {
+        id: crearIdV4("mem"),
+        proyectoId: e.proyectoId && proyectos.has(e.proyectoId) ? e.proyectoId : null,
+        categoria: cat,
+        contenido: limpio,
+        origenModelo: e.origenModelo ? sanearTextoSinSecretosV4(e.origenModelo, tokens, 80) || null : null,
+        activa: true,
+        creadoEn: iso,
+        actualizadoEn: iso,
+      };
+      memorias.set(mem.id, mem);
+      if (db) db.prepare("INSERT INTO memorias_v4 VALUES (?,?,?,?,?,?,?,?)").run(mem.id, mem.proyectoId, mem.categoria, mem.contenido, mem.origenModelo, 1, mem.creadoEn, mem.actualizadoEn);
+      else guardarJson();
+      return { ok: true, memoria: mem };
+    },
+    actualizarMemoria(id, p) {
+      const act = RE_ID_V4.test(id) ? memorias.get(id) : undefined;
+      if (!act) return { ok: false, error: "Nota de memoria no encontrada." };
+      const tokens = obtenerTokens();
+      let contenido = act.contenido;
+      if (p.contenido !== undefined) {
+        if (typeof p.contenido !== "string" || !p.contenido.trim() || p.contenido.trim().length > 600) {
+          return { ok: false, error: "Campo 'contenido' inválido (1..600 caracteres)." };
+        }
+        if (RE_CONTROL_BIDI_MEM.test(p.contenido)) return { ok: false, error: "Memoria rechazada por caracteres de control o bidi." };
+        if (contieneSecretoCaseInsensitiveV4(p.contenido, tokens)) return { ok: false, error: "Memoria rechazada fail-closed por secreto detectado." };
+        if (RE_RUTA_PRIVADA_MEM.test(p.contenido)) return { ok: false, error: "Memoria rechazada fail-closed por ruta privada." };
+        if (RE_GPU_LOCAL_MEM.test(p.contenido)) return { ok: false, error: "Política cero GPU local: referencia local prohibida en memoria." };
+        contenido = neutralizarPromptInjection(sanearTextoSinSecretosV4(p.contenido, tokens, 600), 600).textoNeutralizado.trim();
+        if (!contenido) return { ok: false, error: "Contenido vacío tras saneamiento." };
+      }
+      const categoria = p.categoria ?? act.categoria;
+      if (!CATEGORIAS_MEMORIA_V4.has(categoria)) return { ok: false, error: "Categoría de memoria inválida." };
+      const activa = typeof p.activa === "boolean" ? p.activa : act.activa;
+      const upd: MemoriaPortableV4 = { ...act, contenido, categoria, activa, actualizadoEn: ahora().toISOString() };
+      memorias.set(id, upd);
+      if (db) db.prepare("UPDATE memorias_v4 SET categoria=?,contenido=?,activa=?,actualizado_en=? WHERE id=?").run(upd.categoria, upd.contenido, upd.activa ? 1 : 0, upd.actualizadoEn, id);
+      else guardarJson();
+      return { ok: true, memoria: upd };
+    },
+    eliminarMemoria(id) {
+      if (!RE_ID_V4.test(id) || !memorias.delete(id)) return false;
+      if (db) db.prepare("DELETE FROM memorias_v4 WHERE id = ?").run(id);
+      else guardarJson();
+      return true;
+    },
     construirVentanaContexto(hiloId, limiteTokensContexto = 128_000) {
       const mapeados = (mensajesPorHilo.get(hiloId) ?? []).map((m) => ({ rol: m.rol === "asistente" ? ("assistant" as const) : ("user" as const), contenido: m.contenido }));
       const total = mapeados.reduce((acc, m) => acc + estimarTokens(m.contenido), 0);

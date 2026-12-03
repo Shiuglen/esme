@@ -1,9 +1,9 @@
-// Esme v4 — Interfaz Maestra desde Cero (Grok × Claude × Linear + Identidad Óptica Esme).
-// Arquitectura limpia independiente; streaming SSE real sobre /api/v4/chat/stream.
-import "@fontsource-variable/newsreader";
+// Esme v4.1 — Interfaz Maestra con Identidad Óptica Propia (Esmeralda & Grafito · Bricolage Grotesque).
+// Streaming SSE real, Manipulación Directa en artefactos multi-pestaña, Fork→Compare→Síntesis y Memoria Portable.
+import "@fontsource-variable/bricolage-grotesque";
 import "../estilos.css";
 import "./tokens-v4.css";
-import { FolderKanban, GitBranch, PanelLeftOpen, Search, X } from "lucide-react";
+import { GitBranch, PanelLeftOpen, Search } from "lucide-react";
 import type React from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import type { ClienteV4, TemaV4 } from "./cliente-v4";
@@ -13,6 +13,7 @@ import { HiloMensajesV4 } from "./componentes/HiloMensajesV4";
 import { ModalAjustesV4 } from "./componentes/ModalAjustesV4";
 import { PaletaV4 } from "./componentes/PaletaV4";
 import { PanelArtefactoV4 } from "./componentes/PanelArtefactoV4";
+import { PortadaVivaV4 } from "./componentes/PortadaVivaV4";
 import { VistaArtefactosV4 } from "./componentes/VistaArtefactosV4";
 import { VistaProyectosV4 } from "./componentes/VistaProyectosV4";
 import { useMotorEstudioV4 } from "./useMotorEstudioV4";
@@ -25,8 +26,14 @@ export interface PropsEsmeEstudioV4 {
 export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEstudioV4 = {}): React.JSX.Element {
   const m = useMotorEstudioV4(clienteProp, temaInicial);
   const enPortada = m.vista === "chats" && m.mensajes.length === 0 && !m.comparacion;
+  const totalMemoriasActivas = m.memorias.filter((x) => x.activa).length;
+
   const abrirProveedores = () => {
     m.setTabAjustes("proveedores");
+    m.setAjustesAbiertos(true);
+  };
+  const abrirMemoria = () => {
+    m.setTabAjustes("memoria");
     m.setAjustesAbiertos(true);
   };
 
@@ -56,7 +63,7 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
   const columnaPrincipal = (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       {(!m.barraAbierta || !enPortada) && m.vista === "chats" && (
-        <header className="v4-hairline relative flex h-11 shrink-0 items-center justify-between gap-3 border-b px-4">
+        <header className="v4-hairline flex h-11 shrink-0 items-center justify-between gap-3 border-b px-4">
           <div className="flex min-w-0 items-center gap-2">
             {!m.barraAbierta && (
               <button
@@ -97,28 +104,40 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
               </div>
             )}
           </div>
-          <button
-            type="button"
-            data-testid="v4-abrir-paleta-btn"
-            onClick={() => m.setPaletaAbierta(true)}
-            className="v4-btn v4-hairline inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px]"
-            style={{ color: "var(--v4-text-3)" }}
-          >
-            <Search className="size-3" />
-            <span className="v4-mono">⌘K</span>
-          </button>
-          <div
-            data-testid="v4-horizonte-contexto"
-            aria-label={`Uso estimado de contexto: ${m.porcentajeContexto}%`}
-            className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px]"
-          >
-            <div
-              className="h-full transition-[width] duration-300"
-              style={{
-                width: `${Math.max(m.porcentajeContexto, m.mensajes.length > 0 ? 4 : 0)}%`,
-                backgroundColor: m.porcentajeContexto >= 75 ? "var(--v4-warn)" : "var(--v4-accent)",
-              }}
-            />
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            {m.mensajes.length > 0 && (
+              <div
+                data-testid="v4-horizonte-contexto"
+                aria-label={`Uso estimado de contexto: ${m.porcentajeContexto}%`}
+                title={`Ventana de contexto estimada: ${m.porcentajeContexto}%`}
+                className="hidden items-center gap-1.5 sm:inline-flex"
+              >
+                <div className="h-[3px] w-10 overflow-hidden rounded-full" style={{ backgroundColor: "var(--v4-surface-2)" }}>
+                  <div
+                    className="h-full rounded-full transition-[width] duration-300"
+                    style={{
+                      width: `${Math.max(m.porcentajeContexto, 4)}%`,
+                      backgroundColor: m.porcentajeContexto >= 75 ? "var(--v4-warn)" : "var(--v4-accent)",
+                    }}
+                  />
+                </div>
+                <span className="v4-mono text-[10.5px]" style={{ color: "var(--v4-text-3)" }}>
+                  {m.porcentajeContexto}%
+                </span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-testid="v4-abrir-paleta-btn"
+              onClick={() => m.setPaletaAbierta(true)}
+              className="v4-btn v4-hairline inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px]"
+              style={{ color: "var(--v4-text-3)" }}
+            >
+              <Search className="size-3" />
+              <span className="v4-mono">⌘K</span>
+            </button>
           </div>
         </header>
       )}
@@ -151,26 +170,26 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
           <VistaArtefactosV4 artefactos={m.artefactos} onAbrirArtefacto={m.abrirArtefactoEnPanel} />
         </div>
       ) : enPortada ? (
-        <div className="flex flex-1 flex-col items-center justify-center px-5 pb-12">
-          <div className="w-full max-w-[720px] space-y-6 text-center">
-            {m.proyectoActivo && (
-              <div
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px]"
-                style={{ borderColor: "var(--v4-border-strong)", color: "var(--v4-text-2)" }}
-              >
-                <FolderKanban className="size-3.5" style={{ color: "var(--v4-accent)" }} />
-                <span>{m.proyectoActivo.nombre}</span>
-                <button type="button" aria-label="Quitar proyecto" onClick={() => m.setProyectoActivoId(null)}>
-                  <X className="size-3" />
-                </button>
-              </div>
-            )}
-            <h1 data-testid="v4-portada-titulo" className="v4-serif text-[36px] font-normal tracking-[-0.025em] sm:text-[42px]">
-              ¿En qué trabajamos hoy?
-            </h1>
-            <CompositorV4 {...compositorProps} abrirMenuHaciaAbajo={true} />
-          </div>
-        </div>
+        <PortadaVivaV4
+          compositorProps={compositorProps}
+          totalConectados={m.estado.totalConectados}
+          totalMemoriasActivas={totalMemoriasActivas}
+          proyectoActivo={m.proyectoActivo}
+          hilosRecientes={m.hilos}
+          compararActivo={m.compararActivo}
+          webActiva={m.webActiva}
+          onQuitarProyecto={() => m.setProyectoActivoId(null)}
+          onAbrirProveedores={abrirProveedores}
+          onAbrirMemoria={abrirMemoria}
+          onToggleComparar={() => m.setCompararActivo((v) => !v)}
+          onToggleWeb={() => m.setWebActiva((v) => !v)}
+          onIniciarArtefacto={() => {
+            m.setBorrador("Construye un artefacto interactivo de ");
+            m.textareaRef.current?.focus();
+          }}
+          onSeleccionarHilo={(id) => void m.seleccionarHilo(id)}
+          onEnfocarCompositor={() => m.textareaRef.current?.focus()}
+        />
       ) : (
         <>
           <div className="v4-scroll flex-1 overflow-y-auto">
@@ -199,6 +218,9 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
                 const idx = m.mensajes.findIndex((x) => x.id === msgId);
                 if (idx >= 0) m.setMensajes(m.mensajes.slice(0, idx + 1));
               }}
+              onCompararMensaje={m.compararMensajeConOtroModelo}
+              onGuardarMemoria={m.guardarMemoria}
+              onAbrirMemoria={abrirMemoria}
               onAbrirProveedores={abrirProveedores}
               onElegirComparacion={(lado) => {
                 if (!m.comparacion) return;
@@ -212,6 +234,7 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
                 ]);
                 m.setComparacion(null);
               }}
+              onSintetizarComparacion={m.sintetizarComparacion}
             />
           </div>
           <div className="shrink-0 px-4 pt-2 pb-4">
@@ -256,14 +279,19 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
             <Panel id="v4-col-art" defaultSize="45%" minSize="28%">
               <PanelArtefactoV4
                 artefacto={m.panelArtefacto}
+                artefactosAbiertos={m.artefactosAbiertos}
                 tema={m.tema}
-                onCambiarVersion={(v) => m.setPanelArtefacto((p) => (p ? { ...p, versionActiva: v } : null))}
+                generando={m.generando}
+                onSeleccionarPestana={m.seleccionarPestanaArtefacto}
+                onCerrarPestana={m.cerrarPestanaArtefacto}
+                onCambiarVersion={m.cambiarVersionArtefacto}
                 onGuardarNuevaVersion={m.guardarNuevaVersionArtefacto}
                 onIterar={(art) => {
                   m.setBorrador(`Refina el artefacto «${art.titulo}» (v${art.versionActiva}): `);
                   m.textareaRef.current?.focus();
                 }}
-                onCerrar={() => m.setPanelArtefacto(null)}
+                onAplicarEdicionDirecta={m.aplicarEdicionDirectaArtefacto}
+                onCerrar={m.cerrarPanelArtefactos}
               />
             </Panel>
           </Group>
@@ -277,9 +305,13 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
         pestanaInicial={m.tabAjustes}
         cliente={m.cliente}
         proveedores={m.estado.proveedores}
+        memorias={m.memorias}
         gasto={m.estado.gasto}
         tema={m.tema}
         onCambiarTema={m.setTema}
+        onGuardarMemoria={m.guardarMemoria}
+        onToggleMemoria={m.toggleMemoria}
+        onEliminarMemoria={m.eliminarMemoria}
         onRefrescarEstado={m.refrescarTodo}
         onCerrar={() => m.setAjustesAbiertos(false)}
       />
@@ -290,6 +322,7 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
         hilos={m.hilos}
         proyectos={m.proyectos}
         artefactos={m.artefactos}
+        totalMemorias={totalMemoriasActivas}
         onNuevoChat={m.nuevoChat}
         onToggleComparar={() => m.setCompararActivo((v) => !v)}
         onCambiarTema={m.setTema}
@@ -297,6 +330,7 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
         onIrAProyectos={() => m.setVista("proyectos")}
         onAbrirArtefacto={m.abrirArtefactoEnPanel}
         onAbrirAjustes={abrirProveedores}
+        onAbrirMemoria={abrirMemoria}
       />
     </div>
   );

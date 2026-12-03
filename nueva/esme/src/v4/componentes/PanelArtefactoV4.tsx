@@ -1,6 +1,7 @@
-// Esme v4 — Lienzo Vivo de Artefactos: Vista previa | Código | Cambios (diff v1→v2) | Iterar.
-// Iframe aislado sandbox="allow-scripts" (origen opaco), vistaUrl per-nonce o srcDoc CSP script-src 'none' con despojo de punto fijo.
-import { Check, Code2, Copy, Download, Eye, GitCompare, Layers, Save, Sparkles, X } from "lucide-react";
+// Esme v4.1 — Lienzo Vivo de Artefactos: Multi-pestaña, Apuntar y editar (Manipulación Directa),
+// Vista previa | Código | Cambios (diff v1→v2) | Iterar.
+// Iframe aislado sandbox="allow-scripts" (origen opaco), vistaUrl per-nonce o srcDoc CSP script-src 'none' con punto fijo.
+import { Check, Code2, Copy, Crosshair, Download, Eye, GitCompare, Layers, Save, Send, Sparkles, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import type { ArtefactoV4, TemaV4 } from "../cliente-v4";
@@ -22,17 +23,39 @@ export interface ArtefactoPanelV4 {
   readonly versiones: readonly VersionArtefactoV4[];
 }
 
+export interface PiezaArtefactoV4 {
+  readonly id: string;
+  readonly tipo: string;
+  readonly etiqueta: string;
+}
+
 export interface PropsPanelArtefactoV4 {
   readonly artefacto: ArtefactoPanelV4;
+  readonly artefactosAbiertos?: readonly ArtefactoPanelV4[];
   readonly tema: TemaV4;
+  readonly generando?: boolean;
+  readonly onSeleccionarPestana?: (id: string) => void;
+  readonly onCerrarPestana?: (id: string) => void;
   readonly onCambiarVersion: (version: number) => void;
   readonly onGuardarNuevaVersion: (codigo: string) => void;
   readonly onIterar: (artefacto: ArtefactoPanelV4) => void;
+  readonly onAplicarEdicionDirecta?: (artefacto: ArtefactoPanelV4, objetivo: string, instruccion: string) => void;
   readonly onCerrar: () => void;
 }
 
 const CSP_SRCDOC_V4 =
   `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; img-src data:; style-src 'unsafe-inline';">`;
+
+const NOMBRES_TAG_PIEZA: Readonly<Record<string, string>> = {
+  h1: "Título",
+  h2: "Sección",
+  h3: "Subtítulo",
+  h4: "Bloque",
+  label: "Campo",
+  button: "Acción",
+  th: "Columna",
+  text: "Etiqueta SVG",
+};
 
 export function esVistaUrlSeguraV4(url?: string): url is string {
   return (
@@ -41,9 +64,50 @@ export function esVistaUrlSeguraV4(url?: string): url is string {
   );
 }
 
+export function extraerPiezasArtefactoV4(ver: VersionArtefactoV4): readonly PiezaArtefactoV4[] {
+  const out: PiezaArtefactoV4[] = [];
+  const vistos = new Set<string>();
+  const agregar = (tipo: string, texto: string) => {
+    const limpio = texto.replace(/\s+/g, " ").trim().slice(0, 64);
+    if (!limpio || out.length >= 8) return;
+    const clave = `${tipo}:${limpio.toLowerCase()}`;
+    if (vistos.has(clave)) return;
+    vistos.add(clave);
+    out.push({ id: `p-${out.length}`, tipo, etiqueta: limpio });
+  };
+
+  if (ver.tipo === "html-interactivo" || ver.tipo === "svg-diagrama") {
+    const re = /<(h[1-4]|label|button|th|text)\b[^>]{0,200}>([^<]{1,120})<\/\1>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(ver.codigo)) !== null && out.length < 8) {
+      const tag = (m[1] ?? "").toLowerCase();
+      agregar(NOMBRES_TAG_PIEZA[tag] ?? "Bloque", m[2] ?? "");
+    }
+    if (out.length < 8) {
+      const reLabel = /<label\b[^>]{0,120}>([^<]{2,64})/gi;
+      while ((m = reLabel.exec(ver.codigo)) !== null && out.length < 8) {
+        agregar("Campo", m[1] ?? "");
+      }
+    }
+  } else if (ver.tipo === "documento-md") {
+    for (const linea of ver.codigo.split("\n")) {
+      const m = /^#{1,3}\s+(.{1,120})$/.exec(linea.trim());
+      if (m?.[1]) agregar("Sección", m[1]);
+      if (out.length >= 8) break;
+    }
+  } else {
+    for (const linea of ver.codigo.split("\n")) {
+      const m = /^(?:export\s+)?(?:async\s+)?(?:function|class|const|def)\s+([a-zA-Z0-9_]{2,60})/.exec(linea.trim());
+      if (m?.[1]) agregar("Símbolo", m[1]);
+      if (out.length >= 8) break;
+    }
+  }
+  return out;
+}
+
 export function construirSrcDocSeguroV4(ver: VersionArtefactoV4, claro: boolean): string {
-  const fondo = claro ? "#faf9f6" : "#0e0e10";
-  const tinta = claro ? "#181613" : "#f4f4f5";
+  const fondo = claro ? "#f7f9fb" : "#0b0e14";
+  const tinta = claro ? "#0f172a" : "#f1f5f9";
   let limpio = ver.codigo;
   if (ver.tipo === "html-interactivo" || ver.tipo === "svg-diagrama") {
     for (let i = 0; i < 12; i++) {
@@ -92,14 +156,22 @@ function calcularDiffLineas(anterior: string, actual: string): readonly { readon
 
 export function PanelArtefactoV4({
   artefacto,
+  artefactosAbiertos = [],
   tema,
+  generando = false,
+  onSeleccionarPestana,
+  onCerrarPestana,
   onCambiarVersion,
   onGuardarNuevaVersion,
   onIterar,
+  onAplicarEdicionDirecta,
   onCerrar,
 }: PropsPanelArtefactoV4): React.JSX.Element {
   const [pestana, setPestana] = useState<"vista" | "codigo" | "cambios">("vista");
   const [copiado, setCopiado] = useState(false);
+  const [modoApuntar, setModoApuntar] = useState(false);
+  const [piezaSel, setPiezaSel] = useState<string>("Todo el artefacto");
+  const [instruccionDirecta, setInstruccionDirecta] = useState("");
 
   const verActiva = useMemo(
     () => artefacto.versiones.find((v) => v.version === artefacto.versionActiva) ?? artefacto.versiones[artefacto.versiones.length - 1]!,
@@ -110,10 +182,13 @@ export function PanelArtefactoV4({
     return idx > 0 ? artefacto.versiones[idx - 1]! : null;
   }, [artefacto.versiones, verActiva.version]);
 
+  const piezas = useMemo(() => extraerPiezasArtefactoV4(verActiva), [verActiva]);
+
   const [borrador, setBorrador] = useState(verActiva.codigo);
   useEffect(() => {
     setBorrador(verActiva.codigo);
-  }, [artefacto.id, verActiva.version, verActiva.codigo]);
+    setPiezaSel(piezas[0] ? `${piezas[0].tipo}: ${piezas[0].etiqueta}` : "Todo el artefacto");
+  }, [artefacto.id, verActiva.version, verActiva.codigo, piezas]);
 
   const diffLineas = useMemo(
     () => (verPrevia ? calcularDiffLineas(verPrevia.codigo, verActiva.codigo) : []),
@@ -145,6 +220,15 @@ export function PanelArtefactoV4({
     } catch { /* entorno sin Blob */ }
   };
 
+  const enviarEdicionDirecta = (e: React.FormEvent) => {
+    e.preventDefault();
+    const inst = instruccionDirecta.trim();
+    if (!inst || generando || !onAplicarEdicionDirecta) return;
+    onAplicarEdicionDirecta(artefacto, piezaSel, inst);
+    setInstruccionDirecta("");
+    setModoApuntar(false);
+  };
+
   return (
     <aside
       data-testid="v4-panel-artefacto"
@@ -152,6 +236,49 @@ export function PanelArtefactoV4({
       className="v4-panel-artefacto v4-hairline flex h-full min-h-0 flex-col border-l"
       style={{ backgroundColor: "var(--v4-surface)" }}
     >
+      {/* Multi-pestaña de artefactos abiertos */}
+      {artefactosAbiertos.length > 1 && onSeleccionarPestana && (
+        <div
+          data-testid="v4-art-pestanas"
+          className="v4-scroll v4-hairline flex items-center gap-1 overflow-x-auto border-b px-3 py-1.5"
+          style={{ backgroundColor: "var(--v4-sidebar)" }}
+        >
+          {artefactosAbiertos.map((tab) => {
+            const act = tab.id === artefacto.id;
+            return (
+              <div
+                key={tab.id}
+                className="inline-flex max-w-[180px] shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11.5px]"
+                style={{
+                  borderColor: act ? "var(--v4-border-strong)" : "transparent",
+                  backgroundColor: act ? "var(--v4-surface)" : "transparent",
+                  color: act ? "var(--v4-text)" : "var(--v4-text-3)",
+                }}
+              >
+                <button
+                  type="button"
+                  data-testid={`v4-art-pestana-${tab.id}`}
+                  onClick={() => onSeleccionarPestana(tab.id)}
+                  className="truncate font-medium"
+                >
+                  {tab.titulo}
+                </button>
+                {onCerrarPestana && (
+                  <button
+                    type="button"
+                    aria-label={`Cerrar pestaña ${tab.titulo}`}
+                    onClick={() => onCerrarPestana(tab.id)}
+                    className="opacity-60 hover:opacity-100"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Cabecera limpia */}
       <div className="v4-hairline flex items-center justify-between gap-2 border-b px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
@@ -159,11 +286,29 @@ export function PanelArtefactoV4({
           <span className="truncate text-[13.5px] font-semibold">{artefacto.titulo}</span>
         </div>
         <div className="flex items-center gap-1">
+          {onAplicarEdicionDirecta && (
+            <button
+              type="button"
+              data-testid="v4-art-modo-apuntar"
+              aria-pressed={modoApuntar}
+              title="Apuntar a una pieza y editarla directamente"
+              onClick={() => setModoApuntar((v) => !v)}
+              className="v4-btn inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-medium whitespace-nowrap"
+              style={{
+                borderColor: modoApuntar ? "var(--v4-accent)" : "var(--v4-border)",
+                backgroundColor: modoApuntar ? "var(--v4-accent-soft)" : "transparent",
+                color: modoApuntar ? "var(--v4-accent-text)" : "var(--v4-text-2)",
+              }}
+            >
+              <Crosshair className="size-3 shrink-0" />
+              <span>Apuntar</span>
+            </button>
+          )}
           <button
             type="button"
             data-testid="v4-art-iterar"
             onClick={() => onIterar(artefacto)}
-            className="v4-btn inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium"
+            className="v4-btn inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium whitespace-nowrap"
             style={{ backgroundColor: "var(--v4-accent-soft)", color: "var(--v4-accent-text)" }}
           >
             <Sparkles className="size-3" />
@@ -180,6 +325,77 @@ export function PanelArtefactoV4({
           </button>
         </div>
       </div>
+
+      {/* Barra de Manipulación Directa (Apuntar a una pieza + instrucción quirúrgica inline) */}
+      {modoApuntar && onAplicarEdicionDirecta && (
+        <form
+          data-testid="v4-art-barra-directa"
+          onSubmit={enviarEdicionDirecta}
+          className="v4-hairline space-y-2 border-b px-4 py-3"
+          style={{ backgroundColor: "var(--v4-surface-2)" }}
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium" style={{ color: "var(--v4-text-3)" }}>
+              Pieza:
+            </span>
+            {piezas.map((p, idx) => {
+              const etiquetaCompleta = `${p.tipo}: ${p.etiqueta}`;
+              const act = piezaSel === etiquetaCompleta;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid={`v4-art-pieza-${idx}`}
+                  onClick={() => setPiezaSel(etiquetaCompleta)}
+                  className="rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors"
+                  style={{
+                    borderColor: act ? "var(--v4-accent)" : "var(--v4-border)",
+                    backgroundColor: act ? "var(--v4-accent-soft)" : "var(--v4-surface)",
+                    color: act ? "var(--v4-accent-text)" : "var(--v4-text-2)",
+                  }}
+                >
+                  {p.tipo} · {p.etiqueta}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              data-testid="v4-art-pieza-todo"
+              onClick={() => setPiezaSel("Todo el artefacto")}
+              className="rounded-md border px-2 py-0.5 text-[11px] font-medium"
+              style={{
+                borderColor: piezaSel === "Todo el artefacto" ? "var(--v4-accent)" : "var(--v4-border)",
+                backgroundColor: piezaSel === "Todo el artefacto" ? "var(--v4-accent-soft)" : "var(--v4-surface)",
+                color: piezaSel === "Todo el artefacto" ? "var(--v4-accent-text)" : "var(--v4-text-2)",
+              }}
+            >
+              Todo el artefacto
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              data-testid="v4-art-instruccion-directa"
+              aria-label="Instrucción directa sobre la pieza seleccionada"
+              value={instruccionDirecta}
+              onChange={(e) => setInstruccionDirecta(e.target.value)}
+              placeholder={`¿Qué cambiamos en «${piezaSel.slice(0, 38)}»?`}
+              className="v4-hairline-strong flex-1 rounded-lg border px-2.5 py-1.5 text-[12px] outline-none"
+              style={{ backgroundColor: "var(--v4-surface)", color: "var(--v4-text)" }}
+            />
+            <button
+              type="submit"
+              data-testid="v4-art-aplicar-edicion"
+              disabled={!instruccionDirecta.trim() || generando}
+              className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold disabled:opacity-40"
+              style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
+            >
+              <Send className="size-3" />
+              <span>Aplicar</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Pestañas Vista previa | Código | Cambios + Selector versiones */}
       <div className="v4-hairline flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">

@@ -1,16 +1,20 @@
-// Esme v4 — Hilo editorial sin burbujas (max-w-[740px]):
-// Pensamiento vivo, herramientas + citas web seguras, GFM Markdown + Prism syntax highlight (0 rehype-raw),
-// tarjeta inline de Artefacto, tarjeta honesta "Conectar proveedor de IA", comparación 2-modelos y barra hover.
+// Esme v4.1 — Hilo editorial de precisión (max-w-[740px]):
+// Memoria portable visible por turno, pensamiento plegable, herramientas + citas seguras, GFM + Prism limpio,
+// comparación 2-modelos con Síntesis unificada y acciones por turno (Copiar · Regenerar · Ramificar · Comparar · Fijar memoria).
 import {
   AlertCircle,
+  BookmarkPlus,
+  BookmarkCheck,
   Check,
   ChevronRight,
+  Columns2,
   Copy,
   ExternalLink,
   GitFork,
   Globe,
   KeyRound,
   Layers,
+  Merge,
   RefreshCw,
   Terminal,
 } from "lucide-react";
@@ -19,7 +23,7 @@ import type React from "react";
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ArtefactoV4, MensajeV4, TemaV4, UsoTurnoV4 } from "../cliente-v4";
+import type { ArtefactoV4, CategoriaMemoriaV4, MensajeV4, TemaV4, UsoTurnoV4 } from "../cliente-v4";
 
 export interface ColumnaComparacionV4 {
   readonly modeloId: string;
@@ -47,12 +51,23 @@ export interface PropsHiloMensajesV4 {
   readonly onAbrirCodigoComoArtefacto: (lang: string, codigo: string) => void;
   readonly onRegenerar: (mensajeId: string) => void;
   readonly onRamificar: (mensajeId: string) => void;
+  readonly onCompararMensaje?: (mensajeId: string) => void;
+  readonly onGuardarMemoria?: (contenido: string, categoria: CategoriaMemoriaV4, origenModelo?: string) => Promise<boolean>;
+  readonly onAbrirMemoria?: () => void;
   readonly onAbrirProveedores: () => void;
   readonly onElegirComparacion?: (lado: "a" | "b") => void;
+  readonly onSintetizarComparacion?: () => void;
 }
 
 const RE_CTRL_BIDI_URL_V4 = /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
 const RE_BIDI_ENCODED_V4 = /%e2%80%(?:aa|ab|ac|ad|ae|8e|8f)|%e2%81%(?:a6|a7|a8|a9)/i;
+const LANGS_PREVISUALIZABLES = new Set(["html", "svg", "md", "markdown", "jsx", "tsx"]);
+const ETIQUETA_CAT_MEM: Readonly<Record<string, string>> = {
+  decision: "Decisión",
+  preferencia: "Preferencia",
+  regla: "Regla",
+  hecho: "Hecho",
+};
 
 export function esUrlHttpSegura(url?: string): url is string {
   if (typeof url !== "string") return false;
@@ -75,9 +90,21 @@ function limpiarEtiquetaHerramienta(texto: string): string {
 
 function formatearTelemetria(uso: UsoTurnoV4): string {
   const ttft = `${Math.round(uso.ttftMs)} ms`;
-  const tps = uso.tokensPorSegundo > 0 ? `${uso.tokensPorSegundo.toFixed(1)} tok/s` : `${uso.tokensSalida} tok`;
+  const tps =
+    uso.tokensPorSegundo > 0 && uso.tokensPorSegundo <= 5_000
+      ? `${uso.tokensPorSegundo.toFixed(1)} tok/s`
+      : `${uso.tokensSalida} tok`;
   const usd = uso.costoUsd > 0 ? `$${uso.costoUsd.toFixed(4)}` : "$0.0000";
   return `${ttft} · ${tps} · ${usd}`;
+}
+
+function extraerExtractoMemoria(contenido: string): string {
+  const primera = contenido
+    .replace(/```[\s\S]*?```/g, "")
+    .split("\n")
+    .map((l) => l.replace(/^[#>*\-\s]+/, "").trim())
+    .find((l) => l.length >= 12);
+  return (primera ?? contenido.trim()).slice(0, 180);
 }
 
 export function HiloMensajesV4({
@@ -89,11 +116,19 @@ export function HiloMensajesV4({
   onAbrirCodigoComoArtefacto,
   onRegenerar,
   onRamificar,
+  onCompararMensaje,
+  onGuardarMemoria,
+  onAbrirMemoria,
   onAbrirProveedores,
   onElegirComparacion,
+  onSintetizarComparacion,
 }: PropsHiloMensajesV4): React.JSX.Element {
   const [pensamientosAbiertos, setPensamientosAbiertos] = useState<Readonly<Record<string, boolean>>>({});
+  const [memoriasAbiertas, setMemoriasAbiertas] = useState<Readonly<Record<string, boolean>>>({});
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
+  const [fijandoMsgId, setFijandoMsgId] = useState<string | null>(null);
+  const [textoMemoria, setTextoMemoria] = useState("");
+  const [guardadaMsgId, setGuardadaMsgId] = useState<string | null>(null);
   const esClaro = tema === "papel";
 
   const copiar = (texto: string, id: string) => {
@@ -104,6 +139,11 @@ export function HiloMensajesV4({
     window.setTimeout(() => setCopiadoId((p) => (p === id ? null : p)), 1400);
   };
 
+  const ambasListasParaSintesis =
+    Boolean(comparacion) &&
+    Boolean(comparacion?.a.terminada && comparacion.a.contenido) &&
+    Boolean(comparacion?.b.terminada && comparacion.b.contenido);
+
   return (
     <div data-testid="v4-hilo-mensajes" className="mx-auto w-full max-w-[740px] space-y-8 px-5 pt-6 pb-10">
       {mensajes.map((m, idx) => {
@@ -111,7 +151,7 @@ export function HiloMensajesV4({
           return (
             <div key={m.id} data-testid={`v4-msg-usuario-${m.id}`} className="flex justify-end">
               <div
-                className="max-w-[85%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap"
+                className="v4-hairline max-w-[85%] rounded-2xl border px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap"
                 style={{ backgroundColor: "var(--v4-surface-2)", color: "var(--v4-text)" }}
               >
                 {m.contenido}
@@ -122,9 +162,54 @@ export function HiloMensajesV4({
 
         const esUltimo = idx === mensajes.length - 1;
         const pensAbierto = Boolean(pensamientosAbiertos[m.id]);
+        const memAbierta = Boolean(memoriasAbiertas[m.id]);
 
         return (
           <article key={m.id} data-testid={`v4-msg-asistente-${m.id}`} className="group space-y-3">
+            {/* Memoria portable usada en este turno (visible y editable) */}
+            {m.memoriasUsadas && m.memoriasUsadas.length > 0 && (
+              <div data-testid="v4-memoria-usada">
+                <button
+                  type="button"
+                  aria-expanded={memAbierta}
+                  onClick={() => setMemoriasAbiertas((p) => ({ ...p, [m.id]: !p[m.id] }))}
+                  className="v4-hairline inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition-colors"
+                  style={{ backgroundColor: "var(--v4-accent-soft)", color: "var(--v4-accent-text)" }}
+                >
+                  <BookmarkCheck className="size-3" />
+                  <span>
+                    Recordó {m.memoriasUsadas.length} {m.memoriasUsadas.length === 1 ? "nota" : "notas"}
+                  </span>
+                  <ChevronRight className={`size-3 transition-transform ${memAbierta ? "rotate-90" : ""}`} />
+                </button>
+                {memAbierta && (
+                  <div
+                    className="v4-hairline mt-2 space-y-1.5 rounded-xl border px-3 py-2.5 text-[12px]"
+                    style={{ backgroundColor: "var(--v4-surface)" }}
+                  >
+                    {m.memoriasUsadas.map((item) => (
+                      <div key={item.id} className="flex items-start gap-2">
+                        <span className="shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium" style={{ backgroundColor: "var(--v4-surface-2)", color: "var(--v4-accent-text)" }}>
+                          {ETIQUETA_CAT_MEM[item.categoria] ?? item.categoria}
+                        </span>
+                        <span style={{ color: "var(--v4-text-2)" }}>{item.contenido}</span>
+                      </div>
+                    ))}
+                    {onAbrirMemoria && (
+                      <button
+                        type="button"
+                        onClick={onAbrirMemoria}
+                        className="pt-1 text-[11.5px] font-medium underline underline-offset-2"
+                        style={{ color: "var(--v4-accent-text)" }}
+                      >
+                        Gestionar memoria portable
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Pensamiento plegable vivo */}
             {m.pensamiento && (
               <div data-testid="v4-pensamiento">
@@ -191,7 +276,7 @@ export function HiloMensajesV4({
               </div>
             )}
 
-            {/* Tarjeta honesta sin_credenciales (0 respuestas simuladas) */}
+            {/* Tarjeta honesta sin_credenciales */}
             {m.sinCredenciales && (
               <div
                 data-testid="v4-sin-credenciales"
@@ -218,7 +303,7 @@ export function HiloMensajesV4({
               </div>
             )}
 
-            {/* Error real de red o API */}
+            {/* Error real */}
             {m.error && (
               <div
                 data-testid="v4-error-turno"
@@ -230,14 +315,14 @@ export function HiloMensajesV4({
               </div>
             )}
 
-            {/* Markdown GFM + Prism syntax highlight (0 rehype-raw) */}
+            {/* Markdown GFM + Prism syntax highlight (inline code sobrio + botón honesto en bloques de código) */}
             {m.contenido && (
               <div className="space-y-3 text-[15.5px] leading-[1.72]" style={{ color: "var(--v4-text)" }}>
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={{
-                    h1: ({ children }) => <h2 className="v4-serif pt-1 text-[23px] font-medium tracking-[-0.02em]">{children}</h2>,
-                    h2: ({ children }) => <h3 className="v4-serif pt-1 text-[19px] font-medium">{children}</h3>,
+                    h1: ({ children }) => <h2 className="v4-display pt-1 text-[23px] font-medium">{children}</h2>,
+                    h2: ({ children }) => <h3 className="v4-display pt-1 text-[19px] font-medium">{children}</h3>,
                     h3: ({ children }) => <h4 className="pt-0.5 text-[16px] font-semibold">{children}</h4>,
                     p: ({ children }) => <p className="leading-[1.72]">{children}</p>,
                     ul: ({ children }) => <ul className="list-disc space-y-1 pl-5">{children}</ul>,
@@ -264,7 +349,10 @@ export function HiloMensajesV4({
                       const codigo = String(children ?? "").replace(/\n$/, "");
                       if (!match && !codigo.includes("\n")) {
                         return (
-                          <code className="v4-mono rounded px-1.5 py-0.5 text-[13px]" style={{ backgroundColor: "var(--v4-surface-2)", color: "var(--v4-accent-text)" }}>
+                          <code
+                            className="v4-mono v4-hairline rounded-md border px-1.5 py-0.5 text-[13px]"
+                            style={{ backgroundColor: "var(--v4-surface-2)", color: "var(--v4-text)" }}
+                          >
                             {codigo}
                           </code>
                         );
@@ -278,11 +366,12 @@ export function HiloMensajesV4({
                         return null;
                       }
                       const clave = `${m.id}-${lang}-${codigo.length}`;
+                      const previsualizable = LANGS_PREVISUALIZABLES.has(lang);
                       return (
-                        <div className="v4-hairline-strong overflow-hidden rounded-xl border" style={{ backgroundColor: "var(--v4-surface)" }}>
-                          <div className="v4-hairline flex items-center justify-between border-b px-3 py-1.5 text-[11px]">
+                        <div className="v4-hairline-strong max-w-full overflow-hidden rounded-xl border" style={{ backgroundColor: "var(--v4-surface)" }}>
+                          <div className="v4-hairline flex items-center justify-between border-b px-3.5 py-1.5 text-[11px]">
                             <span className="v4-mono uppercase" style={{ color: "var(--v4-text-3)" }}>{lang}</span>
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex items-center gap-3">
                               <button
                                 type="button"
                                 data-testid="v4-codigo-vista-previa"
@@ -291,7 +380,7 @@ export function HiloMensajesV4({
                                 style={{ color: "var(--v4-accent-text)" }}
                               >
                                 <ExternalLink className="size-3" />
-                                <span>Vista previa</span>
+                                <span>{previsualizable ? "Vista previa" : "Abrir en lienzo"}</span>
                               </button>
                               <button
                                 type="button"
@@ -306,7 +395,7 @@ export function HiloMensajesV4({
                           </div>
                           <Highlight theme={esClaro ? themes.github : themes.vsDark} code={codigo} language={lang}>
                             {({ style, tokens, getLineProps, getTokenProps }) => (
-                              <pre className="v4-mono overflow-x-auto p-3.5 text-[12.5px] leading-relaxed" style={{ ...style, background: "transparent", margin: 0 }}>
+                              <pre className="v4-mono overflow-x-auto px-4 py-3.5 text-[12.5px] leading-relaxed" style={{ ...style, background: "transparent", margin: 0 }}>
                                 {tokens.map((line, i) => (
                                   <div key={i} {...getLineProps({ line })}>
                                     {line.map((token, key) => (
@@ -351,10 +440,50 @@ export function HiloMensajesV4({
               </button>
             )}
 
-            {/* Barra hover: Copiar · Regenerar · Ramificar + Telemetría real */}
+            {/* Micro-editor inline para fijar nota en Memoria Portable */}
+            {fijandoMsgId === m.id && onGuardarMemoria && (
+              <form
+                data-testid="v4-form-fijar-memoria"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const limpio = textoMemoria.trim();
+                  if (!limpio) return;
+                  const ok = await onGuardarMemoria(limpio, "decision", m.modeloId);
+                  if (ok) {
+                    setFijandoMsgId(null);
+                    setGuardadaMsgId(m.id);
+                    window.setTimeout(() => setGuardadaMsgId((p) => (p === m.id ? null : p)), 2000);
+                  }
+                }}
+                className="v4-hairline flex flex-wrap items-center gap-2 rounded-xl border p-2.5"
+                style={{ backgroundColor: "var(--v4-surface)" }}
+              >
+                <input
+                  type="text"
+                  data-testid="v4-input-fijar-memoria"
+                  value={textoMemoria}
+                  onChange={(e) => setTextoMemoria(e.target.value)}
+                  placeholder="Nota portable para todos tus modelos…"
+                  className="v4-hairline flex-1 rounded-lg border bg-transparent px-2.5 py-1 text-[12px] outline-none"
+                />
+                <button
+                  type="submit"
+                  data-testid="v4-confirmar-fijar-memoria"
+                  className="rounded-lg px-2.5 py-1 text-[11.5px] font-semibold"
+                  style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
+                >
+                  Guardar
+                </button>
+                <button type="button" onClick={() => setFijandoMsgId(null)} className="text-[11.5px]" style={{ color: "var(--v4-text-3)" }}>
+                  Cancelar
+                </button>
+              </form>
+            )}
+
+            {/* Barra hover: Copiar · Regenerar · Ramificar · Comparar · Memoria + Telemetría real */}
             {m.contenido && !(generando && esUltimo) && (
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11.5px] opacity-80 transition-opacity group-hover:opacity-100" style={{ color: "var(--v4-text-3)" }}>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1">
                   <button type="button" onClick={() => copiar(m.contenido, m.id)} className="v4-btn inline-flex items-center gap-1 rounded-md px-1.5 py-0.5">
                     {copiadoId === m.id ? <Check className="size-3" /> : <Copy className="size-3" />}
                     <span>{copiadoId === m.id ? "Copiado" : "Copiar"}</span>
@@ -367,6 +496,27 @@ export function HiloMensajesV4({
                     <GitFork className="size-3" />
                     <span>Ramificar</span>
                   </button>
+                  {onCompararMensaje && (
+                    <button type="button" data-testid="v4-btn-comparar-msg" onClick={() => onCompararMensaje(m.id)} className="v4-btn inline-flex items-center gap-1 rounded-md px-1.5 py-0.5">
+                      <Columns2 className="size-3" />
+                      <span>Comparar</span>
+                    </button>
+                  )}
+                  {onGuardarMemoria && (
+                    <button
+                      type="button"
+                      data-testid="v4-btn-guardar-memoria"
+                      onClick={() => {
+                        setFijandoMsgId((p) => (p === m.id ? null : m.id));
+                        setTextoMemoria(extraerExtractoMemoria(m.contenido));
+                      }}
+                      className="v4-btn inline-flex items-center gap-1 rounded-md px-1.5 py-0.5"
+                      style={{ color: guardadaMsgId === m.id ? "var(--v4-ok)" : undefined }}
+                    >
+                      {guardadaMsgId === m.id ? <Check className="size-3" /> : <BookmarkPlus className="size-3" />}
+                      <span>{guardadaMsgId === m.id ? "En memoria" : "Fijar"}</span>
+                    </button>
+                  )}
                 </div>
                 {m.uso && (
                   <span data-testid="v4-telemetria-turno" className="v4-mono text-[11px]">
@@ -379,11 +529,14 @@ export function HiloMensajesV4({
         );
       })}
 
-      {/* Comparación 2-Modelos en Vivo (firma propia de Esme) */}
+      {/* Comparación 2-Modelos en Vivo + Síntesis Multi-Modelo con Atribución */}
       {comparacion && (
         <section data-testid="v4-comparacion-viva" className="space-y-3">
-          <div className="flex items-center justify-between text-[12px]" style={{ color: "var(--v4-text-3)" }}>
-            <span>Comparación en vivo · 2 modelos</span>
+          <div className="flex items-center justify-between gap-3 text-[12px]" style={{ color: "var(--v4-text-3)" }}>
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--v4-accent-text)" }}>
+              <Columns2 className="size-3.5" />
+              <span>Comparación en vivo · 2 modelos</span>
+            </span>
             <span className="truncate font-medium" style={{ color: "var(--v4-text-2)" }}>{comparacion.prompt}</span>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
@@ -404,8 +557,12 @@ export function HiloMensajesV4({
                   ) : col.error ? (
                     <p className="text-[12.5px]" style={{ color: "var(--v4-danger)" }}>{col.error}</p>
                   ) : (
-                    <div className="text-[13.5px] leading-relaxed whitespace-pre-wrap" style={{ color: "var(--v4-text)" }}>
-                      {col.contenido || (col.terminada ? "Sin respuesta." : "Generando…")}
+                    <div className="space-y-2 text-[13.5px] leading-relaxed" style={{ color: "var(--v4-text)" }}>
+                      {col.contenido ? (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{col.contenido}</ReactMarkdown>
+                      ) : (
+                        <span>{col.terminada ? "Sin respuesta." : "Generando…"}</span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -414,8 +571,8 @@ export function HiloMensajesV4({
                     type="button"
                     data-testid={`v4-elegir-comparacion-${lado}`}
                     onClick={() => onElegirComparacion(lado)}
-                    className="self-start rounded-xl px-3 py-1.5 text-[12px] font-semibold"
-                    style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
+                    className="v4-btn v4-hairline-strong self-start rounded-xl border px-3 py-1.5 text-[12px] font-medium"
+                    style={{ color: "var(--v4-text)" }}
                   >
                     Seguir con esta
                   </button>
@@ -423,6 +580,32 @@ export function HiloMensajesV4({
               </div>
             ))}
           </div>
+
+          {ambasListasParaSintesis && onSintetizarComparacion && (
+            <div
+              className="v4-hairline-strong flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
+              style={{ backgroundColor: "var(--v4-accent-soft)" }}
+            >
+              <div className="text-[12.5px]">
+                <span className="font-semibold" style={{ color: "var(--v4-text)" }}>
+                  Fusionar respuestas
+                </span>
+                <span className="ml-1.5" style={{ color: "var(--v4-text-2)" }}>
+                  Combina aciertos y señala discrepancias entre {comparacion.a.nombre} y {comparacion.b.nombre}.
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="v4-sintetizar-comparacion"
+                onClick={onSintetizarComparacion}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] font-semibold"
+                style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
+              >
+                <Merge className="size-3.5" />
+                <span>Sintetizar lo mejor de ambos</span>
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>
