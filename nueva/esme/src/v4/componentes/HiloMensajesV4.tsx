@@ -15,6 +15,7 @@ import {
   KeyRound,
   Layers,
   Merge,
+  Plus,
   RefreshCw,
   Terminal,
 } from "lucide-react";
@@ -25,7 +26,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ArtefactoV4, CategoriaMemoriaV4, MensajeV4, TemaV4, UsoTurnoV4 } from "../cliente-v4";
 
+export type LadoComparacionV4 = "a" | "b" | "c";
+
 export interface ColumnaComparacionV4 {
+  readonly lado: LadoComparacionV4;
   readonly modeloId: string;
   readonly nombre: string;
   readonly contenido: string;
@@ -38,8 +42,7 @@ export interface ColumnaComparacionV4 {
 
 export interface EstadoComparacionV4 {
   readonly prompt: string;
-  readonly a: ColumnaComparacionV4;
-  readonly b: ColumnaComparacionV4;
+  readonly columnas: readonly ColumnaComparacionV4[];
 }
 
 export interface PropsHiloMensajesV4 {
@@ -55,7 +58,8 @@ export interface PropsHiloMensajesV4 {
   readonly onGuardarMemoria?: (contenido: string, categoria: CategoriaMemoriaV4, origenModelo?: string) => Promise<boolean>;
   readonly onAbrirMemoria?: () => void;
   readonly onAbrirProveedores: () => void;
-  readonly onElegirComparacion?: (lado: "a" | "b") => void;
+  readonly onElegirComparacion?: (lado: LadoComparacionV4) => void;
+  readonly onAgregarTercerModelo?: () => void;
   readonly onSintetizarComparacion?: () => void;
 }
 
@@ -121,6 +125,7 @@ export function HiloMensajesV4({
   onAbrirMemoria,
   onAbrirProveedores,
   onElegirComparacion,
+  onAgregarTercerModelo,
   onSintetizarComparacion,
 }: PropsHiloMensajesV4): React.JSX.Element {
   const [pensamientosAbiertos, setPensamientosAbiertos] = useState<Readonly<Record<string, boolean>>>({});
@@ -139,13 +144,19 @@ export function HiloMensajesV4({
     window.setTimeout(() => setCopiadoId((p) => (p === id ? null : p)), 1400);
   };
 
-  const ambasListasParaSintesis =
-    Boolean(comparacion) &&
-    Boolean(comparacion?.a.terminada && comparacion.a.contenido) &&
-    Boolean(comparacion?.b.terminada && comparacion.b.contenido);
+  const columnasListas = comparacion ? comparacion.columnas.filter((c) => c.terminada && Boolean(c.contenido)) : [];
+  const ambasListasParaSintesis = columnasListas.length >= 2;
+  const maxTtftConsejo = comparacion
+    ? Math.max(1, ...comparacion.columnas.map((c) => c.uso?.ttftMs ?? 0))
+    : 1;
+
+  const esConsejoTres = Boolean(comparacion && comparacion.columnas.length >= 3);
 
   return (
-    <div data-testid="v4-hilo-mensajes" className="mx-auto w-full max-w-[740px] space-y-8 px-5 pt-6 pb-10">
+    <div
+      data-testid="v4-hilo-mensajes"
+      className={`mx-auto w-full space-y-8 px-5 pt-6 pb-10 ${esConsejoTres ? "max-w-[1040px]" : "max-w-[740px]"}`}
+    >
       {mensajes.map((m, idx) => {
         if (m.rol === "usuario") {
           return (
@@ -529,56 +540,91 @@ export function HiloMensajesV4({
         );
       })}
 
-      {/* Comparación 2-Modelos en Vivo + Síntesis Multi-Modelo con Atribución */}
+      {/* Consejo Multi-Modelo ×2 / ×3 en Vivo + Barra de Carrera + Síntesis */}
       {comparacion && (
         <section data-testid="v4-comparacion-viva" className="space-y-3">
-          <div className="flex items-center justify-between gap-3 text-[12px]" style={{ color: "var(--v4-text-3)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]" style={{ color: "var(--v4-text-3)" }}>
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--v4-accent-text)" }}>
               <Columns2 className="size-3.5" />
-              <span>Comparación en vivo · 2 modelos</span>
+              <span>Consejo en vivo · {comparacion.columnas.length} modelos</span>
             </span>
-            <span className="truncate font-medium" style={{ color: "var(--v4-text-2)" }}>{comparacion.prompt}</span>
+            <div className="flex items-center gap-2">
+              <span className="max-w-[320px] truncate font-medium" style={{ color: "var(--v4-text-2)" }}>
+                {comparacion.prompt}
+              </span>
+              {comparacion.columnas.length < 3 && onAgregarTercerModelo && (
+                <button
+                  type="button"
+                  data-testid="v4-consejo-agregar-tercero"
+                  onClick={onAgregarTercerModelo}
+                  className="v4-btn v4-hairline-strong inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
+                  style={{ backgroundColor: "var(--v4-surface)", color: "var(--v4-accent-text)" }}
+                >
+                  <Plus className="size-3" />
+                  <span>Añadir 3.er modelo</span>
+                </button>
+              )}
+            </div>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {([["a", comparacion.a], ["b", comparacion.b]] as const).map(([lado, col]) => (
-              <div
-                key={lado}
-                data-testid={`v4-comparacion-col-${lado}`}
-                className="v4-hairline-strong flex flex-col justify-between gap-3 rounded-2xl border p-4"
-                style={{ backgroundColor: "var(--v4-surface)" }}
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[12px]">
-                    <span className="font-semibold">{col.nombre}</span>
-                    {col.uso && <span className="v4-mono text-[10.5px]" style={{ color: "var(--v4-text-3)" }}>{formatearTelemetria(col.uso)}</span>}
-                  </div>
-                  {col.sinCredenciales ? (
-                    <p className="text-[12.5px]" style={{ color: "var(--v4-text-2)" }}>{col.sinCredenciales}</p>
-                  ) : col.error ? (
-                    <p className="text-[12.5px]" style={{ color: "var(--v4-danger)" }}>{col.error}</p>
-                  ) : (
-                    <div className="space-y-2 text-[13.5px] leading-relaxed" style={{ color: "var(--v4-text)" }}>
-                      {col.contenido ? (
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{col.contenido}</ReactMarkdown>
-                      ) : (
-                        <span>{col.terminada ? "Sin respuesta." : "Generando…"}</span>
+          <div className={`grid gap-3 ${comparacion.columnas.length >= 3 ? "lg:grid-cols-3" : "md:grid-cols-2"}`}>
+            {comparacion.columnas.map((col) => {
+              const pctVel = col.uso ? Math.max(12, Math.min(100, Math.round((col.uso.ttftMs / maxTtftConsejo) * 100))) : 0;
+              return (
+                <div
+                  key={col.lado}
+                  data-testid={`v4-comparacion-col-${col.lado}`}
+                  className="v4-hairline-strong flex flex-col justify-between gap-3 rounded-2xl border p-4"
+                  style={{ backgroundColor: "var(--v4-surface)" }}
+                >
+                  <div className="space-y-2.5">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[13px] font-semibold" style={{ color: "var(--v4-text)" }}>
+                          {col.nombre}
+                        </span>
+                        <span className="v4-mono shrink-0 text-[10px] uppercase" style={{ color: "var(--v4-accent-text)" }}>
+                          {col.terminada ? "listo" : "en vivo"}
+                        </span>
+                      </div>
+                      {col.uso && (
+                        <div className="space-y-1">
+                          <span className="v4-mono block text-[10.5px]" style={{ color: "var(--v4-text-3)" }}>
+                            {formatearTelemetria(col.uso)}
+                          </span>
+                          <div className="h-[3px] w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--v4-surface-2)" }}>
+                            <div className="h-full rounded-full" style={{ width: `${pctVel}%`, backgroundColor: "var(--v4-accent)" }} />
+                          </div>
+                        </div>
                       )}
                     </div>
+                    {col.sinCredenciales ? (
+                      <p className="text-[12.5px]" style={{ color: "var(--v4-text-2)" }}>{col.sinCredenciales}</p>
+                    ) : col.error ? (
+                      <p className="text-[12.5px]" style={{ color: "var(--v4-danger)" }}>{col.error}</p>
+                    ) : (
+                      <div className="space-y-2 text-[13.5px] leading-relaxed" style={{ color: "var(--v4-text)" }}>
+                        {col.contenido ? (
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{col.contenido}</ReactMarkdown>
+                        ) : (
+                          <span>{col.terminada ? "Sin respuesta." : "Generando…"}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {col.terminada && col.contenido && onElegirComparacion && (
+                    <button
+                      type="button"
+                      data-testid={`v4-elegir-comparacion-${col.lado}`}
+                      onClick={() => onElegirComparacion(col.lado)}
+                      className="v4-btn v4-hairline-strong self-start rounded-xl border px-3 py-1.5 text-[12px] font-medium"
+                      style={{ color: "var(--v4-text)" }}
+                    >
+                      Seguir con esta
+                    </button>
                   )}
                 </div>
-                {col.terminada && col.contenido && onElegirComparacion && (
-                  <button
-                    type="button"
-                    data-testid={`v4-elegir-comparacion-${lado}`}
-                    onClick={() => onElegirComparacion(lado)}
-                    className="v4-btn v4-hairline-strong self-start rounded-xl border px-3 py-1.5 text-[12px] font-medium"
-                    style={{ color: "var(--v4-text)" }}
-                  >
-                    Seguir con esta
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {ambasListasParaSintesis && onSintetizarComparacion && (
@@ -591,7 +637,7 @@ export function HiloMensajesV4({
                   Fusionar respuestas
                 </span>
                 <span className="ml-1.5" style={{ color: "var(--v4-text-2)" }}>
-                  Combina aciertos y señala discrepancias entre {comparacion.a.nombre} y {comparacion.b.nombre}.
+                  Combina aciertos y señala discrepancias entre {columnasListas.map((c) => c.nombre).join(", ")}.
                 </span>
               </div>
               <button
@@ -602,7 +648,7 @@ export function HiloMensajesV4({
                 style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
               >
                 <Merge className="size-3.5" />
-                <span>Sintetizar lo mejor de ambos</span>
+                <span>{columnasListas.length >= 3 ? "Sintetizar lo mejor del consejo" : "Sintetizar lo mejor de ambos"}</span>
               </button>
             </div>
           )}

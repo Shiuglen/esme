@@ -18,6 +18,7 @@ import {
   type ArtefactoPanelV4,
 } from "../componentes/PanelArtefactoV4";
 import { EsmeEstudioV4 } from "../EsmeEstudioV4";
+import { crearCanalInspectorV4, validarMensajeInspectorV4 } from "../puente-inspector-artefacto";
 
 beforeAll(() => {
   if (typeof globalThis.ResizeObserver === "undefined") {
@@ -525,5 +526,78 @@ describe("EsmeEstudioV4 — Interfaz Maestra limpia + 5 firmas Esme", () => {
     await waitFor(() => expect(screen.getByTestId("v4-sintetizar-comparacion")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("v4-sintetizar-comparacion"));
     await waitFor(() => expect(llamadasStream.some((b) => String(b.mensaje ?? "").includes("Sintetiza la mejor respuesta"))).toBe(true));
+  });
+
+  it("10. Esme v4.3: Concurrencia multi-hilo + Dock vivo, Inspector postMessage fail-closed, Consejo ×3, Mapa de Ramas, Modo Enfoque y Diff Voz", async () => {
+    // 1. Validar puente postMessage fail-closed (rechaza canal falso, bidi y tag inválido; acepta selección válida)
+    const canal = crearCanalInspectorV4();
+    expect(canal).toMatch(/^[a-f0-9]{32}$/);
+    expect(validarMensajeInspectorV4({ tipo: "esme:inspector-seleccion", canal: "deadbeefdeadbeef", tag: "h1", texto: "Hola", selector: "main > h1" }, canal)).toBeNull();
+    expect(validarMensajeInspectorV4({ tipo: "esme:inspector-seleccion", canal, tag: "h1", texto: "mal\u202Ebidi", selector: "h1" }, canal)).toBeNull();
+    const okSel = validarMensajeInspectorV4({ tipo: "esme:inspector-seleccion", canal, tag: "h1", texto: "Proyección ROI", selector: "main > h1" }, canal);
+    expect(okSel?.etiqueta).toContain("Título: Proyección ROI");
+
+    // 2. Concurrencia real: Hilo 1 queda en streaming abierto mientras usuario abre Nuevo chat -> aparece Dock y NO aborta Hilo 1
+    const cierreRef: { fn: (() => void) | null } = { fn: null };
+    let fueAbortado = false;
+    const ahora = new Date().toISOString();
+    const { fetchImpl } = crearMockFetchV4({
+      hilos: [
+        { id: "h-raiz", titulo: "Arquitectura Esme", modeloId: "anthropic/claude-sonnet-4", totalMensajes: 4, actualizadaEnIso: ahora },
+        { id: "h-rama-1", titulo: "Arquitectura Esme (rama)", padreHiloId: "h-raiz", modeloId: "openai/gpt-4.1", totalMensajes: 6, actualizadaEnIso: ahora },
+      ],
+    });
+    const fetchConcurrencia = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input.toString();
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+      if (url.endsWith("/api/v4/chat/stream") && String(body.mensaje ?? "").includes("Tarea larga")) {
+        init?.signal?.addEventListener("abort", () => { fueAbortado = true; });
+        const enc = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(enc.encode(`event: inicio\ndata: ${JSON.stringify({ hiloId: "h-largo", mensajeUsuarioId: "u-l", mensajeAsistenteId: "a-l", proveedor: "anthropic", modeloId: "anthropic/claude-sonnet-4", esfuerzoId: "medium" })}\n\n`));
+            controller.enqueue(enc.encode(`event: delta\ndata: ${JSON.stringify({ texto: "Avance concurrente en segundo plano" })}\n\n`));
+            cierreRef.fn = () => {
+              controller.enqueue(enc.encode(`event: fin\ndata: ${JSON.stringify({ ok: true, hiloId: "h-largo", mensajeId: "a-l" })}\n\n`));
+              controller.close();
+            };
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      return fetchImpl(input, init);
+    }) as unknown as typeof fetch;
+
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v43", "conc"].join("-"), fetchImpl: fetchConcurrencia });
+    render(<EsmeEstudioV4 cliente={cliente} />);
+
+    fireEvent.change(screen.getByTestId("v4-input-mensaje"), { target: { value: "Tarea larga paralela" } });
+    fireEvent.click(screen.getByTestId("v4-btn-enviar"));
+    await waitFor(() => expect(screen.getByText(/Avance concurrente/)).toBeInTheDocument());
+
+    // Abrir Nuevo chat NO aborta la tarea larga -> aparece Dock flotante
+    fireEvent.click(screen.getByTestId("v4-nuevo-chat"));
+    expect(fueAbortado).toBe(false);
+    await waitFor(() => expect(screen.getByTestId("v4-dock-actividad")).toBeInTheDocument());
+
+    // Probar Consejo ×3 (añadir 3.er modelo en vivo)
+    fireEvent.click(screen.getByTestId("v4-modo-consejo"));
+    fireEvent.change(screen.getByTestId("v4-input-mensaje"), { target: { value: "Compara 3 enfoques" } });
+    fireEvent.click(screen.getByTestId("v4-btn-enviar"));
+    await waitFor(() => expect(screen.getByTestId("v4-comparacion-col-c")).toBeInTheDocument());
+
+    // Probar Mapa de Ramas + Modo Enfoque + Cápsula Voz Diff
+    fireEvent.click(screen.getByTestId("v4-modo-mapa"));
+    await waitFor(() => expect(screen.getByTestId("v4-mapa-ramas")).toBeInTheDocument());
+    expect(screen.getByTestId("v4-mapa-nodo-h-raiz")).toBeInTheDocument();
+    expect(screen.getByTestId("v4-mapa-nodo-h-rama-1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("v4-modo-enfoque"));
+    expect(screen.queryByTestId("v4-barra-lateral")).not.toBeInTheDocument();
+
+    // Cerrar stream lento limpiamente y verificar cero aborto forzado
+    cierreRef.fn?.();
+    await waitFor(() => expect(screen.queryByTestId("v4-dock-actividad")).not.toBeInTheDocument());
+    expect(fueAbortado).toBe(false);
   });
 });

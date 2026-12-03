@@ -2,7 +2,6 @@
 // Drag-and-drop de adjuntos, cápsula de voz discreta (Rust #14) y exactamente 4 controles:
 // (+, Web, Modelo+Esfuerzo con IconosCasa, Mic + Enviar ↑ / Detener ■).
 import {
-  AlertTriangle,
   ArrowUp,
   Check,
   ChevronDown,
@@ -27,7 +26,7 @@ import {
 import type { ResultadoPurificarVozV3 } from "../../v3/cliente/tipos-experiencia-r35";
 import type { ModeloCentroV3 } from "../../v3/cliente/tipos-modelos-r34";
 import { IconoCasa } from "../../v3/IconosCasa";
-import { detenerTtsBargeIn, FRASE_DEMO_VOZ_AUTOCORRECCION, purificarIntencionVozLocal } from "../../v3/motor-voz-vivo";
+import { CapsulaVozV4 } from "./CapsulaVozV4";
 
 export interface AdjuntoV4 {
   readonly id: string;
@@ -46,6 +45,7 @@ export interface PropsCompositorV4 {
   readonly webActiva: boolean;
   readonly generando: boolean;
   readonly abrirMenuHaciaAbajo?: boolean;
+  readonly artefactoAbiertoTitulo?: string | null;
   readonly adjuntos: readonly AdjuntoV4[];
   readonly onAdjuntosChange: (lista: readonly AdjuntoV4[]) => void;
   readonly onSeleccionarModelo: (modeloId: string, esfuerzoId: string) => void;
@@ -72,6 +72,7 @@ export function CompositorV4({
   webActiva,
   generando,
   abrirMenuHaciaAbajo = false,
+  artefactoAbiertoTitulo = null,
   adjuntos,
   onAdjuntosChange,
   onSeleccionarModelo,
@@ -87,8 +88,6 @@ export function CompositorV4({
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [busquedaModelo, setBusquedaModelo] = useState("");
   const [vozAbierta, setVozAbierta] = useState(false);
-  const [vozCruda, setVozCruda] = useState("");
-  const [vozRes, setVozRes] = useState<ResultadoPurificarVozV3 | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
   const [avisoAdjunto, setAvisoAdjunto] = useState<string | null>(null);
 
@@ -142,16 +141,6 @@ export function CompositorV4({
     if (nuevos.length > 0) onAdjuntosChange([...adjuntos, ...nuevos].slice(0, 4));
   };
 
-  const ejecutarPurificacionVoz = async (crudo: string) => {
-    setVozCruda(crudo);
-    const rapido = purificarIntencionVozLocal(crudo, "auto");
-    setVozRes(rapido);
-    if (!crudo.trim()) return;
-    const res = await onPurificarVoz(crudo);
-    setVozRes(res);
-    if (res.ok && res.textoLimpio) onChange(res.textoLimpio);
-  };
-
   const puedeEnviar = (valor.trim().length > 0 || adjuntos.length > 0) && !generando;
 
   return (
@@ -181,72 +170,14 @@ export function CompositorV4({
         }}
       />
 
-      {/* Cápsula discreta de Voz Natural (Rust #14) */}
+      {/* Cápsula de Voz Conversacional Real (Web Speech + waveform + diff Rust #14) */}
       {vozAbierta && (
-        <div
-          data-testid="v4-capsula-voz"
-          className="v4-hairline space-y-2 border-b px-4 py-2.5 text-[12px]"
-          style={{ backgroundColor: "var(--v4-surface-2)" }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium" style={{ color: "var(--v4-text)" }}>
-              Voz natural
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                data-testid="v4-voz-simular"
-                onClick={() => {
-                  detenerTtsBargeIn();
-                  void ejecutarPurificacionVoz(FRASE_DEMO_VOZ_AUTOCORRECCION);
-                }}
-                className="v4-btn v4-hairline-strong rounded-lg border px-2 py-0.5 text-[11px]"
-                style={{ color: "var(--v4-text-2)" }}
-              >
-                Probar autocorrección
-              </button>
-              <button
-                type="button"
-                aria-label="Cerrar voz"
-                onClick={() => setVozAbierta(false)}
-                className="v4-btn rounded-md p-1"
-                style={{ color: "var(--v4-text-3)" }}
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              data-testid="v4-voz-input"
-              aria-label="Dictado en bruto"
-              value={vozCruda}
-              onChange={(e) => {
-                setVozCruda(e.target.value);
-                setVozRes(e.target.value.trim() ? purificarIntencionVozLocal(e.target.value, "auto") : null);
-              }}
-              placeholder="Dicta o escribe con muletillas / autocorrecciones…"
-              className="v4-hairline flex-1 rounded-lg border bg-transparent px-2.5 py-1 text-[12px] outline-none"
-            />
-            <button
-              type="button"
-              data-testid="v4-voz-purificar"
-              disabled={!vozCruda.trim()}
-              onClick={() => void ejecutarPurificacionVoz(vozCruda)}
-              className="v4-btn v4-hairline-strong rounded-lg border px-2.5 py-1 text-[11.5px] font-medium disabled:opacity-40"
-              style={{ color: "var(--v4-accent-text)" }}
-            >
-              Purificar
-            </button>
-          </div>
-          {vozRes?.ok && vozRes.requiereConfirmacionHumana && (
-            <div className="flex items-center gap-1.5 text-[11.5px]" style={{ color: "var(--v4-danger)" }}>
-              <AlertTriangle className="size-3.5 shrink-0" />
-              <span>Acción irreversible detectada ({vozRes.motivoSeguridad}): confirma antes de enviar.</span>
-            </div>
-          )}
-        </div>
+        <CapsulaVozV4
+          artefactoAbiertoTitulo={artefactoAbiertoTitulo}
+          onPurificarVoz={onPurificarVoz}
+          onTextoLimpio={onChange}
+          onCerrar={() => setVozAbierta(false)}
+        />
       )}
 
       {/* Chips de adjuntos */}
