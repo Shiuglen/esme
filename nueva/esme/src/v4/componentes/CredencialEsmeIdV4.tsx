@@ -1,8 +1,8 @@
-// Esme v5.0 Lab — Credencial Soberana Holográfica 3D ("Esme ID").
-// Inspirada en el gafete físico con clip metálico y foil prismático, elevada a instrumento real:
-// física de inclinación/péndulo reactiva al puntero (0 CSS infinite), giro 180° al reverso con
-// huella de sesión, logros discretos verificados, QR determinista de emparejamiento y exportación `.mind.json`.
-import { Award, Check, Cpu, Download, Edit3, RotateCw, ShieldCheck, Sparkles, X } from "lucide-react";
+// Esme v5.1 Craft — Credencial Soberana Holográfica 3D ("Esme ID").
+// Fidelidad física real: policarbonato laminado iridiscente luminoso colgado de clip metálico cepillado,
+// tinta negra de alto contraste sobre foil prismático, sello circular en marca de agua, QR nítido,
+// inclinación 3D reactiva al puntero (0 CSS infinite) y reverso en titanio cepillado con chip y .mind.json.
+import { Award, Check, Download, Edit3, RotateCw, X } from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
 import type { EstadoV4, MemoriaPortableV4 } from "../cliente-v4";
@@ -30,13 +30,13 @@ function leerPerfilInicial(): PerfilLocalEsmeId {
       if (typeof parsed.nombre === "string" && parsed.nombre.trim()) {
         return {
           nombre: parsed.nombre.slice(0, 42),
-          rol: typeof parsed.rol === "string" && parsed.rol.trim() ? parsed.rol.slice(0, 48) : "Arquitecto de Inteligencia",
-          pais: typeof parsed.pais === "string" && parsed.pais.trim() ? parsed.pais.slice(0, 32) : "Soberano · Faro",
+          rol: typeof parsed.rol === "string" && parsed.rol.trim() ? parsed.rol.slice(0, 48) : "Architect & Founder",
+          pais: typeof parsed.pais === "string" && parsed.pais.trim() ? parsed.pais.slice(0, 32) : "AZARK · Sovereign",
         };
       }
     }
   } catch { /* sin storage */ }
-  return { nombre: "Operador Esme", rol: "Arquitecto de Inteligencia", pais: "Faro · Multi-Nube" };
+  return { nombre: "Operador", rol: "Architect & Founder", pais: "AZARK · Sovereign" };
 }
 
 function hashDeterminista(semilla: string): number {
@@ -49,14 +49,12 @@ function hashDeterminista(semilla: string): number {
 }
 
 function construirMatrizQr(semilla: string): readonly (readonly boolean[])[] {
-  const n = 15;
+  const n = 17;
   const grid: boolean[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => false));
   const ponerFinder = (r0: number, c0: number) => {
     for (let r = 0; r < 5; r += 1) {
       for (let c = 0; c < 5; c += 1) {
-        const borde = r === 0 || r === 4 || c === 0 || c === 4;
-        const centro = r === 2 && c === 2;
-        grid[r0 + r]![c0 + c] = borde || centro;
+        grid[r0 + r]![c0 + c] = r === 0 || r === 4 || c === 0 || c === 4 || (r === 2 && c === 2);
       }
     }
   };
@@ -66,8 +64,7 @@ function construirMatrizQr(semilla: string): readonly (readonly boolean[])[] {
   let state = hashDeterminista(semilla) || 1337;
   for (let r = 0; r < n; r += 1) {
     for (let c = 0; c < n; c += 1) {
-      const enFinder = (r < 6 && c < 6) || (r < 6 && c >= n - 6) || (r >= n - 6 && c < 6);
-      if (enFinder) continue;
+      if ((r < 6 && c < 6) || (r < 6 && c >= n - 6) || (r >= n - 6 && c < 6)) continue;
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
       grid[r]![c] = (state & 7) < 4;
     }
@@ -85,11 +82,11 @@ export function CredencialEsmeIdV4({
   const [editando, setEditando] = useState(false);
   const [volteada, setVolteada] = useState(false);
   const [exportado, setExportado] = useState(false);
-  const [inclinacion, setInclinacion] = useState({ rx: 0, ry: 0, mx: 50, my: 35 });
+  const [inclinacion, setInclinacion] = useState({ rx: 2, ry: -4, mx: 62, my: 32 });
 
   const serial = useMemo(() => {
     const h = hashDeterminista(`esme-${perfil.nombre}-${estado.version}`);
-    return `ESME-${String(h).slice(0, 9).padStart(9, "0")}`;
+    return String(h).slice(0, 9).padStart(9, "0");
   }, [perfil.nombre, estado.version]);
 
   const huellaPublica = useMemo(() => {
@@ -101,9 +98,9 @@ export function CredencialEsmeIdV4({
   const qr = useMemo(() => construirMatrizQr(`${serial}:${huellaPublica}`), [huellaPublica, serial]);
 
   const logros = useMemo(() => [
-    { id: "nube", nombre: "Multi-Casa", desbloqueado: estado.totalConectados >= 2, detalle: `${estado.totalConectados}/7 casas` },
-    { id: "memoria", nombre: "Mente .mind", desbloqueado: memorias.length >= 1, detalle: `${memorias.length} notas` },
-    { id: "artefactos", nombre: "Forja Viva", desbloqueado: estado.conteos.artefactos >= 1, detalle: `${estado.conteos.artefactos} lienzos` },
+    { id: "nube", nombre: "Multi-Casa", desbloqueado: estado.totalConectados >= 2, detalle: `${estado.totalConectados}/7 conectadas` },
+    { id: "memoria", nombre: "Memoria .mind", desbloqueado: memorias.length >= 1, detalle: `${memorias.length} notas` },
+    { id: "artefactos", nombre: "Forja Viva", desbloqueado: estado.conteos.artefactos >= 1, detalle: `${estado.conteos.artefactos} artefactos` },
     { id: "ramas", nombre: "No-Lineal", desbloqueado: totalRamas >= 1, detalle: `${totalRamas} ramas` },
   ], [estado.conteos.artefactos, estado.totalConectados, memorias.length, totalRamas]);
 
@@ -117,8 +114,8 @@ export function CredencialEsmeIdV4({
     const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
     setInclinacion({
-      rx: Math.round((0.5 - py) * 16 * 10) / 10,
-      ry: Math.round((px - 0.5) * 18 * 10) / 10,
+      rx: Math.round((0.5 - py) * 14 * 10) / 10,
+      ry: Math.round((px - 0.5) * 16 * 10) / 10,
       mx: Math.round(px * 100),
       my: Math.round(py * 100),
     });
@@ -128,7 +125,7 @@ export function CredencialEsmeIdV4({
     const payload = {
       esquema: "esme.mind.perfil.v1",
       exportadoEn: new Date().toISOString(),
-      credencial: { serial, huellaPublica, nombre: perfil.nombre, rol: perfil.rol, pais: perfil.pais },
+      credencial: { serial: `ESME-${serial}`, huellaPublica, nombre: perfil.nombre, rol: perfil.rol, nodo: perfil.pais },
       estadisticas: { proveedoresConectados: estado.totalConectados, hilos: estado.conteos.hilos, artefactos: estado.conteos.artefactos, memorias: memorias.length },
       memoriasActivas: memorias.filter((m) => m.activa).map((m) => ({ categoria: m.categoria, contenido: m.contenido })),
     };
@@ -137,13 +134,15 @@ export function CredencialEsmeIdV4({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${serial.toLowerCase()}.mind.json`;
+      a.download = `esme-${serial}.mind.json`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch { /* entorno sin Blob */ }
+    } catch { /* sin Blob */ }
     setExportado(true);
     window.setTimeout(() => setExportado(false), 1800);
   };
+
+  const fechaAlta = "05/12/2026";
 
   return (
     <div
@@ -151,162 +150,212 @@ export function CredencialEsmeIdV4({
       role="dialog"
       aria-modal="true"
       aria-label="Credencial soberana Esme ID"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: "rgba(3, 4, 6, 0.86)", backdropFilter: "blur(14px)" }}
       onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }}
     >
-      <div className="relative flex w-full max-w-[540px] flex-col items-center gap-4">
-        {/* Barra de acciones superior */}
-        <div className="flex w-full items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="size-4" style={{ color: "var(--v4-accent)" }} />
-            <span className="v4-display text-[15px] font-semibold text-white">Esme Sovereign ID</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="v4-esme-id-voltear"
-              onClick={() => setVolteada((v) => !v)}
-              className="v4-glass inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-medium"
-              style={{ borderColor: "var(--v4-border-strong)", color: "var(--v4-text)" }}
-            >
-              <RotateCw className="size-3.5" style={{ color: "var(--v4-accent)" }} />
-              <span>{volteada ? "Ver frente" : "Girar reverso"}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="v4-esme-id-editar"
-              onClick={() => setEditando((v) => !v)}
-              className="v4-glass inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[12px]"
-              style={{ borderColor: "var(--v4-border)", color: "var(--v4-text-2)" }}
-            >
-              <Edit3 className="size-3.5" />
-              <span>Editar</span>
-            </button>
-            <button
-              type="button"
-              data-testid="v4-esme-id-cerrar"
-              onClick={onCerrar}
-              aria-label="Cerrar credencial"
-              className="v4-glass inline-flex size-8 items-center justify-center rounded-xl border"
-              style={{ borderColor: "var(--v4-border)", color: "var(--v4-text-2)" }}
-            >
-              <X className="size-4" />
-            </button>
-          </div>
+      {/* Escenario de estudio fotográfico oscuro para hacer lucir el policarbonato holográfico */}
+      <div
+        className="relative flex w-full max-w-[600px] flex-col items-center gap-5 overflow-hidden rounded-[28px] border px-6 pt-5 pb-7"
+        style={{
+          borderColor: "rgba(255,255,255,0.1)",
+          background: "radial-gradient(70% 55% at 50% 30%, #16181e 0%, #07080a 64%, #030405 100%)",
+          boxShadow: "0 36px 90px rgba(0, 0, 0, 0.85)",
+        }}
+      >
+        {/* Controles discretos en esquina superior derecha */}
+        <div className="flex w-full items-center justify-end gap-1.5">
+          <button
+            type="button"
+            data-testid="v4-esme-id-voltear"
+            onClick={() => setVolteada((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium text-zinc-200 transition-colors hover:bg-white/10"
+            style={{ borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.05)" }}
+          >
+            <RotateCw className="size-3" />
+            <span>{volteada ? "Frente" : "Reverso"}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="v4-esme-id-editar"
+            onClick={() => setEditando((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] text-zinc-300 transition-colors hover:bg-white/10"
+            style={{ borderColor: "rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.04)" }}
+          >
+            <Edit3 className="size-3" />
+            <span>Editar</span>
+          </button>
+          <button
+            type="button"
+            data-testid="v4-esme-id-cerrar"
+            onClick={onCerrar}
+            aria-label="Cerrar credencial"
+            className="inline-flex size-7 items-center justify-center rounded-full border text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            style={{ borderColor: "rgba(255,255,255,0.12)" }}
+          >
+            <X className="size-3.5" />
+          </button>
         </div>
 
-        {/* Cordón físico + clip metálico superior */}
-        <div className="flex flex-col items-center" style={{ perspective: "1200px" }}>
-          <div className="h-7 w-7 rounded-t-md border-x border-t border-white/15 bg-gradient-to-b from-zinc-900 to-zinc-800 shadow-inner" />
-          <div className="-mt-1 h-4 w-3 rounded-full border-2 border-zinc-400/80 bg-zinc-950" />
-          <div className="-mt-1.5 z-10 flex h-6 w-10 items-center justify-center rounded-md border border-zinc-300/40 bg-gradient-to-b from-zinc-200 via-zinc-400 to-zinc-600 shadow-md">
-            <span className="h-1.5 w-5 rounded-full bg-zinc-900/70" />
+        {/* Cordón físico tejido + aro metálico + pinza cepillada que muerde la tarjeta */}
+        <div className="-mt-6 flex flex-col items-center" style={{ perspective: "1300px" }}>
+          <div
+            aria-hidden="true"
+            className="h-11 w-9"
+            style={{
+              background: "linear-gradient(90deg, #101114 0%, #272a30 35%, #16181d 65%, #0b0c0e 100%)",
+              boxShadow: "inset 0 0 8px rgba(0,0,0,0.7)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="-mt-1 h-4 w-5 rounded-full border-[2.5px] border-zinc-300/80"
+            style={{ boxShadow: "0 2px 6px rgba(0,0,0,0.65)" }}
+          />
+          {/* Clip metálico cepillado realista */}
+          <div
+            aria-hidden="true"
+            className="-mt-1.5 z-20 flex h-8 w-11 flex-col items-center justify-center rounded-[5px] border"
+            style={{
+              borderColor: "rgba(255,255,255,0.55)",
+              background: "linear-gradient(180deg, #f4f6f8 0%, #cbd1d8 28%, #8f969f 62%, #d8dde3 100%)",
+              boxShadow: "0 8px 18px rgba(0,0,0,0.6), inset 0 1px 1px rgba(255,255,255,0.9)",
+            }}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-zinc-700/85 shadow-inner" />
+            <span className="mt-1 h-[2px] w-7 rounded-full bg-zinc-500/70" />
           </div>
 
-          {/* Gafete 3D con inclinación reactiva + giro 180° */}
+          {/* Gafete 3D suspendido */}
           <div
             data-testid="v4-esme-id-tarjeta"
             onMouseMove={onMoverPuntero}
-            onMouseLeave={() => setInclinacion({ rx: 0, ry: 0, mx: 50, my: 35 })}
-            className="-mt-1.5 w-[min(92vw,470px)] select-none transition-transform duration-200 ease-out"
+            onMouseLeave={() => setInclinacion({ rx: 2, ry: -4, mx: 62, my: 32 })}
+            className="-mt-3 w-[min(88vw,492px)] select-none transition-transform duration-200 ease-out"
             style={{
               transformStyle: "preserve-3d",
               transform: `rotateX(${inclinacion.rx}deg) rotateY(${inclinacion.ry + (volteada ? 180 : 0)}deg)`,
             }}
           >
             {!volteada ? (
-              /* === CARA FRONTAL HOLOGRÁFICA === */
+              /* === CARA FRONTAL: POLICARBONATO HOLOGRÁFICO IRIDISCENTE LUMINOSO (TINTA OSCURA SOBRE FOIL) === */
               <div
                 data-testid="v4-esme-id-frente"
-                className="relative overflow-hidden rounded-[22px] border p-5 shadow-2xl"
+                className="relative overflow-hidden rounded-[20px] border p-5"
                 style={{
-                  borderColor: "rgba(94, 234, 212, 0.42)",
+                  borderColor: "rgba(255,255,255,0.68)",
                   background:
-                    "linear-gradient(135deg, #0b161b 0%, #0d2226 38%, #09131a 72%, #132532 100%)",
-                  boxShadow: "0 28px 70px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.22)",
+                    "linear-gradient(128deg, #b8d8d5 0%, #d9efe3 18%, #f3e4b9 33%, #b7e9de 52%, #c9d7f8 71%, #e6c9f2 86%, #bddfd9 100%)",
+                  boxShadow:
+                    "0 34px 72px rgba(0,0,0,0.72), 0 8px 20px rgba(0,0,0,0.45), inset 0 1.5px 1px rgba(255,255,255,0.9), inset 0 -2px 6px rgba(15,23,42,0.18)",
+                  color: "#11161c",
                 }}
               >
-                {/* Foil holográfico prismático reactivo al puntero */}
+                {/* Bandas diagonales prismáticas reactivas al ángulo del puntero */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-55 mix-blend-screen"
+                  className="pointer-events-none absolute inset-0"
                   style={{
-                    background: `radial-gradient(circle at ${inclinacion.mx}% ${inclinacion.my}%, rgba(45,212,191,0.48), rgba(56,189,248,0.24) 28%, rgba(192,132,252,0.22) 52%, transparent 74%), repeating-linear-gradient(125deg, rgba(255,255,255,0.06) 0px, rgba(45,212,191,0.12) 14px, rgba(168,85,247,0.09) 28px, transparent 42px)`,
+                    background: `radial-gradient(ellipse 68% 62% at ${inclinacion.mx}% ${inclinacion.my}%, rgba(255,255,255,0.66) 0%, rgba(254,240,138,0.28) 26%, rgba(103,232,249,0.26) 48%, rgba(216,180,254,0.26) 68%, transparent 82%), repeating-linear-gradient(132deg, rgba(255,255,255,0.22) 0px, rgba(255,255,255,0.22) 10px, rgba(56,189,248,0.14) 24px, rgba(244,114,182,0.12) 38px, rgba(163,230,53,0.12) 52px, rgba(255,255,255,0.18) 66px)`,
+                    mixBlendMode: "overlay",
                   }}
                 />
-                {/* Ranura física de clip */}
-                <div className="mx-auto mb-3 h-2 w-14 rounded-full border border-white/20 bg-black/70" />
+                {/* Sello circular holográfico en marca de agua detrás de los datos */}
+                <svg
+                  viewBox="0 0 140 140"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[34%] left-[44%] size-32 opacity-[0.22]"
+                >
+                  <circle cx="70" cy="70" r="62" fill="none" stroke="#ffffff" strokeWidth="1.5" strokeDasharray="3 3" />
+                  <circle cx="70" cy="70" r="46" fill="none" stroke="#0f172a" strokeWidth="1" />
+                  <path d="M70 36 L98 70 L70 104 L42 70 Z" fill="none" stroke="#ffffff" strokeWidth="1.8" />
+                </svg>
 
-                {/* Encabezado de credencial */}
-                <div className="relative flex items-start justify-between gap-2">
+                {/* Ranura troquelada para el clip metálico */}
+                <div className="relative mx-auto mb-2.5 h-2.5 w-16 rounded-full bg-zinc-950/85 shadow-inner ring-1 ring-white/55" />
+
+                {/* Fila superior: SOVEREIGN ID + Emblema ESME */}
+                <div className="relative flex items-start justify-between">
                   <div>
-                    <div className="v4-mono text-[10px] font-bold tracking-[0.22em] text-teal-200/90">
+                    <div className="text-[16px] leading-none font-extrabold tracking-[-0.02em] text-zinc-950">
                       SOVEREIGN ID
                     </div>
-                    <div className="v4-mono text-[11px] text-slate-300/80">NO. {serial}</div>
+                    <div className="v4-mono mt-1 text-[11px] font-semibold tracking-wider text-zinc-800/85">
+                      NO. {serial}
+                    </div>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300/40 bg-teal-400/15 px-2.5 py-1">
-                    <Sparkles className="size-3.5 text-teal-300" />
-                    <span className="v4-display text-[13px] font-bold tracking-tight text-white">ESME</span>
+                  <div
+                    className="rounded-lg border border-zinc-900/20 px-3 py-1 shadow-sm"
+                    style={{
+                      background: "linear-gradient(135deg, #11161d 0%, #1e293b 55%, #0f172a 100%)",
+                    }}
+                  >
+                    <span
+                      className="v4-display text-[17px] font-extrabold tracking-[0.04em]"
+                      style={{ color: "#5eead4" }}
+                    >
+                      ESME
+                    </span>
                   </div>
                 </div>
 
-                {/* Cuerpo: Retrato + Campos + QR */}
-                <div className="relative mt-4 grid grid-cols-[124px_1fr] gap-4">
-                  {/* Retrato holográfico */}
+                {/* Cuerpo principal: Retrato holográfico izq + Campos subrayados + QR + micro-etiqueta vertical */}
+                <div className="relative mt-3.5 grid grid-cols-[136px_1fr_14px] items-stretch gap-3.5">
+                  {/* Marco del retrato con fondo iridiscente pastel y compañero geométrico nítido */}
                   <div
-                    className="relative flex aspect-[4/4.6] flex-col items-center justify-center overflow-hidden rounded-2xl border border-white/20"
+                    className="relative flex flex-col items-center justify-end overflow-hidden rounded-[12px] border border-white/75 pt-3 shadow-inner"
                     style={{
-                      background:
-                        "linear-gradient(160deg, rgba(45,212,191,0.28) 0%, rgba(14,165,233,0.22) 48%, rgba(139,92,246,0.26) 100%)",
+                      background: "linear-gradient(155deg, #d8b4fe 0%, #bae6fd 48%, #a7f3d0 100%)",
                     }}
                   >
-                    <svg viewBox="0 0 80 80" className="size-20 drop-shadow" aria-hidden="true">
-                      <defs>
-                        <linearGradient id="esme-avatar-g" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#5eead4" />
-                          <stop offset="100%" stopColor="#38bdf8" />
-                        </linearGradient>
-                      </defs>
-                      <circle cx="40" cy="40" r="32" fill="#071217" stroke="url(#esme-avatar-g)" strokeWidth="2.5" />
-                      <path d="M26 36 L40 24 L54 36 L40 48 Z" fill="url(#esme-avatar-g)" opacity="0.92" />
-                      <circle cx="33" cy="36" r="2.6" fill="#041513" />
-                      <circle cx="47" cy="36" r="2.6" fill="#041513" />
-                      <path d="M28 56 C32 50, 48 50, 52 56" stroke="#5eead4" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                      style={{ background: "linear-gradient(135deg, rgba(255,255,255,0.48) 0%, transparent 48%, rgba(255,255,255,0.22) 100%)" }}
+                    />
+                    <svg viewBox="0 0 120 132" className="relative h-[126px] w-[116px]" aria-hidden="true">
+                      <path d="M22 132 C22 94, 98 94, 98 132 Z" fill="#0f766e" stroke="#0c1218" strokeWidth="3.2" />
+                      <path d="M46 98 L60 114 L74 98" fill="#5eead4" stroke="#0c1218" strokeWidth="2.8" strokeLinejoin="round" />
+                      <circle cx="60" cy="58" r="34" fill="#14b8a6" stroke="#0c1218" strokeWidth="3.4" />
+                      <path d="M28 50 L18 62 L29 66 Z" fill="#0d9488" stroke="#0c1218" strokeWidth="3" strokeLinejoin="round" />
+                      <path d="M92 50 L102 62 L91 66 Z" fill="#0d9488" stroke="#0c1218" strokeWidth="3" strokeLinejoin="round" />
+                      {/* Ojos estrella expresivos */}
+                      <path d="M45 48 L48 56 L55 59 L48 62 L45 70 L42 62 L35 59 L42 56 Z" fill="#f8fafc" stroke="#0c1218" strokeWidth="2.4" strokeLinejoin="round" />
+                      <path d="M75 48 L78 56 L85 59 L78 62 L75 70 L72 62 L65 59 L72 56 Z" fill="#f8fafc" stroke="#0c1218" strokeWidth="2.4" strokeLinejoin="round" />
+                      <path d="M54 74 Q60 79 66 74" fill="none" stroke="#0c1218" strokeWidth="2.6" strokeLinecap="round" />
                     </svg>
-                    <span className="v4-mono mt-1 text-[9.5px] tracking-widest text-teal-100/85">
-                      {estado.conectadoServidor ? "FARO ONLINE" : "MODO LOCAL"}
-                    </span>
                   </div>
 
-                  {/* Campos estructurados + sello circular + QR */}
-                  <div className="relative flex flex-col justify-between gap-2">
-                    <div className="space-y-1.5 text-[11.5px]">
-                      <div className="border-b border-white/15 pb-1">
-                        <span className="v4-mono text-[9.5px] uppercase tracking-wider text-teal-200/75">Nombre: </span>
-                        <span className="font-semibold text-white">{perfil.nombre}</span>
+                  {/* Campos de identidad con líneas oscuras finas + QR abajo a la derecha */}
+                  <div className="flex flex-col justify-between py-0.5">
+                    <div className="space-y-2 text-[11.5px] leading-tight">
+                      <div className="border-b border-zinc-900/35 pb-1">
+                        <span className="font-bold tracking-wide text-zinc-950">NAME: </span>
+                        <span className="font-medium text-zinc-900">{perfil.nombre}</span>
                       </div>
-                      <div className="border-b border-white/15 pb-1">
-                        <span className="v4-mono text-[9.5px] uppercase tracking-wider text-teal-200/75">Rol: </span>
-                        <span className="text-slate-100">{perfil.rol}</span>
+                      <div className="border-b border-zinc-900/35 pb-1">
+                        <span className="font-bold tracking-wide text-zinc-950">NODE: </span>
+                        <span className="font-medium text-zinc-900">{perfil.pais}</span>
                       </div>
-                      <div className="border-b border-white/15 pb-1">
-                        <span className="v4-mono text-[9.5px] uppercase tracking-wider text-teal-200/75">Nodo: </span>
-                        <span className="text-slate-200">{perfil.pais}</span>
+                      <div className="border-b border-zinc-900/35 pb-1">
+                        <span className="font-bold tracking-wide text-zinc-950">ROLE: </span>
+                        <span className="font-medium text-zinc-900">{perfil.rol}</span>
                       </div>
-                      <div className="flex items-center justify-between pt-0.5">
-                        <div>
-                          <div className="v4-mono text-[9.5px] uppercase tracking-wider text-teal-200/75">Ecosistema</div>
-                          <div className="v4-mono text-[11px] font-semibold text-teal-300">
+                      <div className="flex items-end justify-between gap-2 pt-0.5">
+                        <div className="space-y-1">
+                          <div className="border-b border-zinc-900/35 pb-0.5">
+                            <span className="font-bold tracking-wide text-zinc-950">ISSUED: </span>
+                            <span className="v4-mono font-medium text-zinc-900">{fechaAlta}</span>
+                          </div>
+                          <div className="v4-mono text-[10px] font-semibold text-zinc-800/85">
                             {estado.totalConectados} casas · {memorias.length} .mind · {estado.conteos.hilos} hilos
                           </div>
                         </div>
-                        {/* Matriz QR determinista real */}
-                        <div className="rounded-lg bg-white p-1 shadow" title={`Emparejar ${serial}`}>
-                          <svg viewBox="0 0 15 15" className="size-11" aria-label="Código QR de credencial">
+                        <div className="shrink-0 rounded-[6px] bg-white/95 p-1 shadow-sm ring-1 ring-zinc-900/15">
+                          <svg viewBox="0 0 17 17" className="size-12" aria-label="Código QR de credencial">
                             {qr.map((fila, r) =>
                               fila.map((on, c) =>
-                                on ? <rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill="#071217" /> : null,
+                                on ? <rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill="#0c1116" /> : null,
                               ),
                             )}
                           </svg>
@@ -314,103 +363,101 @@ export function CredencialEsmeIdV4({
                       </div>
                     </div>
                   </div>
+
+                  {/* Micro-sello vertical en el canto derecho */}
+                  <div className="flex items-center justify-center">
+                    <span
+                      className="text-[8.5px] font-bold tracking-[0.18em] text-zinc-900/65 uppercase"
+                      style={{ writingMode: "vertical-rl" }}
+                    >
+                      All Access
+                    </span>
+                  </div>
                 </div>
 
-                {/* Pie legal/criptográfico */}
-                <div className="relative mt-3 flex items-center justify-between border-t border-white/15 pt-2 text-[9.5px] text-slate-300/75">
-                  <span className="v4-mono">ALL ACCESS · ZERO LOCAL GPU · PORTABLE .MIND</span>
-                  <span className="v4-mono text-teal-300/90">v5.0 LAB</span>
+                {/* Micro-texto legal inferior realista */}
+                <div className="relative mt-2.5 flex items-center justify-between text-[8.5px] font-medium text-zinc-900/60">
+                  <span>This sovereign credential is portable and user-owned · zero local GPU</span>
+                  <span className="v4-mono font-semibold text-zinc-900/75">{estado.conectadoServidor ? "AZARK LIVE" : "LOCAL"}</span>
                 </div>
               </div>
             ) : (
-              /* === REVERSO: HUELLA ED25519 + LOGROS + EXPORTACIÓN .MIND === */
+              /* === REVERSO: TITANIO CEPILLADO OSCURO + BANDA MAGNÉTICA + CHIP METÁLICO + .MIND === */
               <div
                 data-testid="v4-esme-id-reverso"
-                className="relative overflow-hidden rounded-[22px] border p-5 shadow-2xl"
+                className="relative overflow-hidden rounded-[20px] border shadow-2xl"
                 style={{
                   transform: "rotateY(180deg)",
-                  borderColor: "rgba(94, 234, 212, 0.36)",
-                  background: "linear-gradient(145deg, #070a0f 0%, #0e161d 100%)",
+                  borderColor: "rgba(255,255,255,0.2)",
+                  background: "linear-gradient(145deg, #14171d 0%, #0b0d11 55%, #12151b 100%)",
+                  boxShadow: "0 34px 72px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.16)",
                 }}
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <Cpu className="size-4 text-teal-300" />
-                    <span className="v4-mono text-[11px] font-semibold tracking-wider text-teal-200">
-                      IDENTIDAD SOBERANA · REVERSO
-                    </span>
-                  </div>
-                  <span className="v4-mono text-[10px] text-slate-400">{huellaPublica}</span>
-                </div>
+                {/* Banda magnética oscura superior */}
+                <div className="mt-5 h-8 w-full bg-zinc-950/95 shadow-inner" />
 
-                {/* Logros verificados */}
-                <div className="mt-3.5">
-                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                    <Award className="size-3.5 text-teal-300" />
-                    <span>Hitos verificados del laboratorio</span>
+                <div className="space-y-3.5 p-5 pt-4">
+                  <div className="flex items-center justify-between">
+                    {/* Chip metálico de contacto */}
+                    <div
+                      className="h-7 w-10 rounded-md border border-amber-200/40"
+                      style={{ background: "linear-gradient(135deg, #e5d29f 0%, #b89b5e 52%, #e6d7ad 100%)" }}
+                    />
+                    <span className="v4-mono text-[10.5px] text-zinc-400">{huellaPublica}</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {logros.map((l) => (
-                      <div
-                        key={l.id}
-                        className="rounded-xl border px-3 py-2"
-                        style={{
-                          borderColor: l.desbloqueado ? "rgba(45,212,191,0.45)" : "rgba(255,255,255,0.08)",
-                          backgroundColor: l.desbloqueado ? "rgba(45,212,191,0.1)" : "rgba(255,255,255,0.03)",
-                        }}
-                      >
-                        <div className="flex items-center justify-between text-[12px] font-semibold text-white">
-                          <span>{l.nombre}</span>
-                          {l.desbloqueado && <Check className="size-3.5 text-teal-300" />}
+
+                  {/* Hitos verificados sobrios */}
+                  <div>
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                      <Award className="size-3.5 text-zinc-300" />
+                      <span>Hitos verificados</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {logros.map((l) => (
+                        <div
+                          key={l.id}
+                          className="rounded-lg border px-2.5 py-1.5"
+                          style={{
+                            borderColor: l.desbloqueado ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.06)",
+                            backgroundColor: l.desbloqueado ? "rgba(255,255,255,0.05)" : "transparent",
+                          }}
+                        >
+                          <div className="flex items-center justify-between text-[11.5px] font-medium text-zinc-100">
+                            <span>{l.nombre}</span>
+                            {l.desbloqueado && <Check className="size-3 text-emerald-400" />}
+                          </div>
+                          <div className="v4-mono text-[10px] text-zinc-400">{l.detalle}</div>
                         </div>
-                        <div className="v4-mono mt-0.5 text-[10.5px] text-slate-400">{l.detalle}</div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
 
-                {/* Proveedores conectados */}
-                <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-                  {estado.proveedores.map((p) => (
-                    <span
-                      key={p.proveedor}
-                      className="v4-mono rounded-md border px-2 py-0.5 text-[10px]"
-                      style={{
-                        borderColor: p.configurada ? "rgba(45,212,191,0.45)" : "rgba(255,255,255,0.09)",
-                        color: p.configurada ? "#5eead4" : "#64748b",
-                      }}
-                    >
-                      {p.proveedor}
+                  <div className="flex items-center justify-between border-t border-white/10 pt-3">
+                    <span className="v4-mono text-[10.5px] text-zinc-400">
+                      Hoy: ${estado.gasto.hoyUsd.toFixed(4)} / ${estado.gasto.limiteDiarioUsd}
                     </span>
-                  ))}
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
-                  <span className="v4-mono text-[10.5px] text-slate-400">
-                    Gasto hoy: ${estado.gasto.hoyUsd.toFixed(4)} / ${estado.gasto.limiteDiarioUsd}
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="v4-esme-id-exportar"
-                    onClick={exportarPerfilMind}
-                    className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold"
-                    style={{ backgroundColor: "var(--v4-accent)", color: "var(--v4-on-accent)" }}
-                  >
-                    {exportado ? <Check className="size-3.5" /> : <Download className="size-3.5" />}
-                    <span>{exportado ? "Exportado" : "Exportar .mind.json"}</span>
-                  </button>
+                    <button
+                      type="button"
+                      data-testid="v4-esme-id-exportar"
+                      onClick={exportarPerfilMind}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11.5px] font-semibold text-zinc-950 transition-opacity hover:opacity-90"
+                    >
+                      {exportado ? <Check className="size-3.5" /> : <Download className="size-3.5" />}
+                      <span>{exportado ? "Exportado" : "Exportar .mind.json"}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Editor compacto inline de campos de la credencial */}
+        {/* Editor compacto inline */}
         {editando && (
           <div
             data-testid="v4-esme-id-form"
-            className="v4-glass grid w-full max-w-[470px] grid-cols-3 gap-2 rounded-2xl border p-3"
-            style={{ borderColor: "var(--v4-border-strong)" }}
+            className="grid w-full max-w-[492px] grid-cols-3 gap-2 rounded-xl border p-2.5"
+            style={{ borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)" }}
           >
             <input
               type="text"
@@ -418,7 +465,7 @@ export function CredencialEsmeIdV4({
               value={perfil.nombre}
               onChange={(e) => guardarPerfil({ ...perfil, nombre: e.target.value })}
               placeholder="Nombre"
-              className="v4-hairline rounded-lg border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
+              className="rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-white/40"
             />
             <input
               type="text"
@@ -426,7 +473,7 @@ export function CredencialEsmeIdV4({
               value={perfil.rol}
               onChange={(e) => guardarPerfil({ ...perfil, rol: e.target.value })}
               placeholder="Rol"
-              className="v4-hairline rounded-lg border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
+              className="rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-white/40"
             />
             <input
               type="text"
@@ -434,7 +481,7 @@ export function CredencialEsmeIdV4({
               value={perfil.pais}
               onChange={(e) => guardarPerfil({ ...perfil, pais: e.target.value })}
               placeholder="Nodo"
-              className="v4-hairline rounded-lg border bg-transparent px-2.5 py-1.5 text-[12px] outline-none"
+              className="rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-white/40"
             />
           </div>
         )}
