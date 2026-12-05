@@ -6,9 +6,34 @@ import type { ResultadoPurificarVozV3 } from "../v3/cliente/tipos-experiencia-r3
 import type { ModeloCentroV3 } from "../v3/cliente/tipos-modelos-r34";
 import { purificarIntencionVozLocal } from "../v3/motor-voz-vivo";
 
-export type TemaV4 = "obsidiana" | "piedra" | "papel";
+export type TemaV4 = "obsidiana" | "piedra" | "papel" | "halftone";
 export type ProveedorNubeV4 = "anthropic" | "openai" | "google" | "xai" | "deepseek" | "mistral" | "openrouter";
 export type CategoriaMemoriaV4 = "preferencia" | "decision" | "hecho" | "regla";
+
+export interface ResumenEjecucionPersistenteV4 {
+  readonly id: string;
+  readonly hiloId: string | null;
+  readonly titulo: string;
+  readonly modeloId: string;
+  readonly estado: "ejecutando" | "completado" | "abortado" | "error";
+  readonly pasoActual: string;
+  readonly iniciadoEnIso: string;
+  readonly actualizadoEnIso: string;
+  readonly totalEventos: number;
+  readonly steersAplicados: number;
+}
+
+export interface NodoRoamInspeccionadoV4 {
+  readonly ok: true;
+  readonly tipo: "youtube" | "web";
+  readonly url: string;
+  readonly dominio: string;
+  readonly titulo: string;
+  readonly resumen: string;
+  readonly youtubeVideoId?: string;
+  readonly embedSeguroUrl?: string;
+  readonly enlacesSalientes: readonly { readonly titulo: string; readonly url: string }[];
+}
 
 export interface MemoriaPortableV4 {
   readonly id: string;
@@ -142,6 +167,7 @@ export type EventoStreamV4 =
   | { readonly tipo: "herramienta_inicio"; readonly datos: { readonly id: string; readonly nombre: string; readonly resumen: string } }
   | { readonly tipo: "herramienta_resultado"; readonly datos: { readonly id: string; readonly nombre: string; readonly ok: boolean; readonly resumen: string; readonly citas?: readonly CitaWebV4[]; readonly salida?: string } }
   | { readonly tipo: "delta"; readonly datos: { readonly texto: string } }
+  | { readonly tipo: "steer_aplicado"; readonly datos: { readonly instruccion: string; readonly paso: number } }
   | { readonly tipo: "artefacto"; readonly datos: { readonly artefacto: ArtefactoV4 } }
   | { readonly tipo: "uso"; readonly datos: UsoTurnoV4 }
   | { readonly tipo: "sin_credenciales"; readonly datos: { readonly proveedor: string; readonly modeloId: string; readonly mensaje: string; readonly proveedoresDisponibles: readonly string[] } }
@@ -213,6 +239,10 @@ export interface ClienteV4 {
   readonly actualizarMemoria: (id: string, req: { readonly activa?: boolean; readonly contenido?: string; readonly categoria?: CategoriaMemoriaV4 }) => Promise<{ readonly ok: boolean; readonly memoria?: MemoriaPortableV4; readonly error?: string }>;
   readonly eliminarMemoria: (id: string) => Promise<{ readonly ok: boolean; readonly error?: string }>;
   readonly purificarVoz: (transcripcionCruda: string, idioma?: "es" | "en" | "auto") => Promise<ResultadoPurificarVozV3>;
+  readonly listarEjecuciones?: () => Promise<{ readonly ok: boolean; readonly ejecuciones: readonly ResumenEjecucionPersistenteV4[]; readonly error?: string }>;
+  readonly inyectarSteer?: (ejecucionId: string, instruccion: string) => Promise<{ readonly ok: boolean; readonly pendientes?: number; readonly ejecucion?: ResumenEjecucionPersistenteV4; readonly error?: string }>;
+  readonly detenerEjecucion?: (ejecucionId: string) => Promise<{ readonly ok: boolean; readonly ejecucion?: ResumenEjecucionPersistenteV4; readonly error?: string }>;
+  readonly inspeccionarRoam: (entrada: string) => Promise<{ readonly ok: boolean; readonly nodo?: NodoRoamInspeccionadoV4; readonly error?: string }>;
   readonly streamChat: (req: SolicitudChatStreamV4, onEvento: (ev: EventoStreamV4) => void, signal?: AbortSignal) => Promise<void>;
 }
 
@@ -399,6 +429,33 @@ export function crearClienteV4(opciones: OpcionesClienteV4 = {}): ClienteV4 {
         };
       }
       return purificarIntencionVozLocal(transcripcionCruda, idioma);
+    },
+
+    async listarEjecuciones() {
+      const r = await reqJson<{ ok: boolean; ejecuciones: readonly ResumenEjecucionPersistenteV4[] }>("GET", "/api/v4/ejecuciones");
+      return r.ok ? r.datos : { ok: false, ejecuciones: [], error: r.error };
+    },
+
+    async inyectarSteer(ejecucionId, instruccion) {
+      const r = await reqJson<{ ok: boolean; pendientes: number; ejecucion: ResumenEjecucionPersistenteV4 }>(
+        "POST",
+        `/api/v4/ejecuciones/${encodeURIComponent(ejecucionId)}/steer`,
+        { instruccion },
+      );
+      return r.ok ? r.datos : { ok: false, error: r.error };
+    },
+
+    async detenerEjecucion(ejecucionId) {
+      const r = await reqJson<{ ok: boolean; ejecucion: ResumenEjecucionPersistenteV4 }>(
+        "POST",
+        `/api/v4/ejecuciones/${encodeURIComponent(ejecucionId)}/detener`,
+      );
+      return r.ok ? r.datos : { ok: false, error: r.error };
+    },
+
+    async inspeccionarRoam(entrada) {
+      const r = await reqJson<{ ok: boolean; nodo: NodoRoamInspeccionadoV4 }>("POST", "/api/v4/roam/inspeccionar", { entrada });
+      return r.ok ? r.datos : { ok: false, error: r.error };
     },
 
     async streamChat(req, onEvento, signal) {

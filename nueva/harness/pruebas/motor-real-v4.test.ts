@@ -555,4 +555,92 @@ describe("Esme v4.0.0 — Motor Agéntico Real, Bóveda AES-256-GCM, Streaming S
       await srvRe.cerrar();
     }
   }, 20_000);
+
+  it("AZARK v5.0: Ejecutor persistente + Steer en vuelo + Reconexión SSE desde seq + Inspector Roam anti-SSRF", async () => {
+    const dirAz = path.join(dirTmp, "http-azark");
+    let turnosNube = 0;
+    const ctrlPaso1: { liberar: (() => void) | null; avisar: (() => void) | null } = { liberar: null, avisar: null };
+    const esperaPaso1 = new Promise<void>((r) => { ctrlPaso1.avisar = r; });
+
+    const mockFetchAzark: typeof fetch = async (u) => {
+      const urlStr = String(u);
+      if (urlStr.includes("youtube.com/oembed")) {
+        return new Response(JSON.stringify({ title: "Spatial Canvas Demo", author_name: "Daryl" }), { status: 200 });
+      }
+      turnosNube += 1;
+      if (turnosNube === 1) {
+        ctrlPaso1.avisar?.();
+        await new Promise<void>((resolve) => { ctrlPaso1.liberar = resolve; });
+        return crearRespuestaSse([
+          'data: {"type":"message_start","message":{"usage":{"input_tokens":60}}}',
+          'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Borrador inicial."}}',
+          'data: {"type":"message_delta","usage":{"output_tokens":10}}',
+        ]);
+      }
+      return crearRespuestaSse([
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":80}}}',
+        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":" Ajustado en USD tras Steer."}}',
+        'data: {"type":"message_delta","usage":{"output_tokens":14}}',
+      ]);
+    };
+
+    const srv = await levantarServidorV4(dirAz, { fetchNubeV4: mockFetchAzark });
+    try {
+      await llamarHttp(srv.puerto, "POST", "/api/v4/claves", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { proveedor: "anthropic", clave: CLAVE_DEMO_ANT },
+      });
+
+      // 1. Lanzar ejecución persistente en AZARK
+      const rRun = await llamarHttp(srv.puerto, "POST", "/api/v4/ejecuciones", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { mensaje: "Analiza presupuesto Q4", modeloId: "anthropic/claude-sonnet-4" },
+      });
+      expect(rRun.status).toBe(202);
+      const ejId = String((rRun.json.ejecucion as Record<string, unknown>).id);
+      await esperaPaso1;
+
+      // 2. Inyectar Steer en vuelo sin abortar
+      const rSteer = await llamarHttp(srv.puerto, "POST", `/api/v4/ejecuciones/${ejId}/steer`, {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { instruccion: "Expresa todo en USD" },
+      });
+      expect(rSteer.status).toBe(200);
+      expect(rSteer.json.pendientes).toBe(1);
+
+      // Liberar paso 1 y reconectar por SSE desde seq=0 para verificar replay + steer_aplicado + segundo turno
+      ctrlPaso1.liberar?.();
+      const rStream = await llamarHttp(srv.puerto, "GET", `/api/v4/ejecuciones/${ejId}/stream?desde=0`, { ficha: FICHA_ADMIN_V4 });
+      expect(rStream.status).toBe(200);
+      const evs = parsearEventosSse(rStream.texto);
+      expect(evs.some((e) => e.evento === "steer_aplicado" && String(e.datos.instruccion).includes("USD"))).toBe(true);
+      expect(evs.some((e) => e.evento === "delta" && String(e.datos.texto).includes("Ajustado en USD"))).toBe(true);
+      expect(evs.some((e) => e.evento === "fin" && e.datos.ok === true)).toBe(true);
+      expect(turnosNube).toBe(2);
+
+      // 3. Listar ejecuciones muestra steersAplicados = 1 y estado completado
+      const rList = await llamarHttp(srv.puerto, "GET", "/api/v4/ejecuciones", { ficha: FICHA_ADMIN_V4 });
+      expect(rList.status).toBe(200);
+      const ejecs = rList.json.ejecuciones as Record<string, unknown>[];
+      expect(ejecs[0]?.estado).toBe("completado");
+      expect(ejecs[0]?.steersAplicados).toBe(1);
+
+      // 4. Inspector Espacial Roam: YouTube seguro + bloqueo fail-closed anti-SSRF de loopback/privadas
+      const rYt = await llamarHttp(srv.puerto, "POST", "/api/v4/roam/inspeccionar", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { entrada: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+      });
+      expect(rYt.status).toBe(200);
+      expect((rYt.json.nodo as Record<string, unknown>).tipo).toBe("youtube");
+      expect((rYt.json.nodo as Record<string, unknown>).embedSeguroUrl).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+
+      const rSsrf = await llamarHttp(srv.puerto, "POST", "/api/v4/roam/inspeccionar", {
+        ficha: FICHA_ADMIN_V4,
+        cuerpo: { entrada: "http://127.0.0.1:3840/api/v4/estado" },
+      });
+      expect(rSsrf.status).toBe(400);
+    } finally {
+      await srv.cerrar();
+    }
+  }, 20_000);
 });

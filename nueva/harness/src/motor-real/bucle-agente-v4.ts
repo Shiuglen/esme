@@ -27,6 +27,7 @@ export type EventoSseV4 =
   | { readonly evento: "herramienta_inicio"; readonly datos: { readonly id: string; readonly nombre: string; readonly resumen: string } }
   | { readonly evento: "herramienta_resultado"; readonly datos: PasoHerramientaMensajeV4 }
   | { readonly evento: "delta"; readonly datos: { readonly texto: string } }
+  | { readonly evento: "steer_aplicado"; readonly datos: { readonly instruccion: string; readonly paso: number } }
   | { readonly evento: "artefacto"; readonly datos: { readonly artefacto: ArtefactoV4 } }
   | { readonly evento: "uso"; readonly datos: UsoMensajeV4 }
   | { readonly evento: "sin_credenciales"; readonly datos: { readonly proveedor: string; readonly modeloId: string; readonly mensaje: string; readonly proveedoresDisponibles: readonly string[] } }
@@ -42,6 +43,7 @@ export interface SolicitudTurnoAgenteV4 {
   readonly proyectoId?: string; readonly habilitarWeb?: boolean; readonly soloComparar?: boolean;
   readonly adjuntos?: readonly { readonly nombre: string; readonly contenido: string }[];
   readonly signal?: AbortSignal; readonly onEvento: (ev: EventoSseV4) => void;
+  readonly drenarSteer?: () => readonly string[];
 }
 export interface DependenciasAgenteV4 {
   readonly boveda: BovedaLlavesNubeV4; readonly almacen: AlmacenConversacionesV4;
@@ -414,6 +416,13 @@ export async function ejecutarTurnoAgenteV4(solicitud: SolicitudTurnoAgenteV4, d
 
   for (let paso = 0; paso < MAX_PASOS_AGENTE_V4; paso += 1) {
     if (solicitud.signal?.aborted) { abortado = true; break; }
+    const steersInicio = solicitud.drenarSteer?.() ?? [];
+    for (const st of steersInicio) {
+      const limpioSt = sanearTextoSinSecretosV4(st, tokensOcultos, 600).trim();
+      if (!limpioSt) continue;
+      historialLlm.push({ rol: "user", contenido: `[Redirección en vivo del usuario (Steer)]: ${limpioSt}` });
+      onEvento({ evento: "steer_aplicado", datos: { instruccion: limpioSt, paso } });
+    }
     const r = await transmitirTurnoNubeV4({
       proveedor: resuelto.proveedor, modeloApi: resuelto.modeloApi, clave: cred.clave, sistema, mensajes: historialLlm,
       herramientas, esfuerzoId, soportaRazonamiento: resuelto.soportaRazonamiento,
@@ -433,7 +442,20 @@ export async function ejecutarTurnoAgenteV4(solicitud: SolicitudTurnoAgenteV4, d
       return;
     }
 
-    if (r.llamadasHerramientas.length === 0) break;
+    if (r.llamadasHerramientas.length === 0) {
+      const steersPost = solicitud.drenarSteer?.() ?? [];
+      if (steersPost.length > 0 && paso + 1 < MAX_PASOS_AGENTE_V4) {
+        historialLlm.push({ rol: "assistant", contenido: r.textoCompleto });
+        for (const st of steersPost) {
+          const limpioSt = sanearTextoSinSecretosV4(st, tokensOcultos, 600).trim();
+          if (!limpioSt) continue;
+          historialLlm.push({ rol: "user", contenido: `[Redirección en vivo del usuario (Steer)]: ${limpioSt}` });
+          onEvento({ evento: "steer_aplicado", datos: { instruccion: limpioSt, paso: paso + 1 } });
+        }
+        continue;
+      }
+      break;
+    }
 
     historialLlm.push({ rol: "assistant", contenido: r.textoCompleto, llamadas: r.llamadasHerramientas });
     for (const ll of r.llamadasHerramientas) {

@@ -18,6 +18,7 @@ import {
   type ArtefactoPanelV4,
 } from "../componentes/PanelArtefactoV4";
 import { EsmeEstudioV4 } from "../EsmeEstudioV4";
+import { aplicarParcheQuirurgicoHtmlV4 } from "../parche-quirurgico-artefacto";
 import { crearCanalInspectorV4, validarMensajeInspectorV4 } from "../puente-inspector-artefacto";
 
 beforeAll(() => {
@@ -599,5 +600,123 @@ describe("EsmeEstudioV4 — Interfaz Maestra limpia + 5 firmas Esme", () => {
     cierreRef.fn?.();
     await waitFor(() => expect(screen.queryByTestId("v4-dock-actividad")).not.toBeInTheDocument());
     expect(fueAbortado).toBe(false);
+  });
+
+  it("v5.0 Lab: Parche quirúrgico 0 ms (fail-closed), Esme Roam espacial, Esme ID holográfico (frente/reverso) y AZARK Steer", async () => {
+    // 1. Parche quirúrgico determinista 0 ms + escape XSS + rechazo bidi
+    const htmlBase = '<!doctype html><html><body><h1 id="titulo-roi">Proyección Mensual</h1></body></html>';
+    const rOk = aplicarParcheQuirurgicoHtmlV4({
+      codigo: htmlBase,
+      tag: "h1",
+      selector: "body > h1#titulo-roi",
+      textoActual: "Proyección Mensual",
+      nuevoTexto: "Flujo Q4 <script>alert(1)</script>",
+      colorTexto: "#2dd4bf",
+      escalaPorcentaje: 120,
+    });
+    expect(rOk.ok).toBe(true);
+    expect(rOk.codigoActualizado).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(rOk.codigoActualizado).not.toContain("<script>");
+    expect(rOk.codigoActualizado).toContain("color:#2dd4bf");
+    expect(rOk.codigoActualizado).toContain("font-size:120%");
+    expect(aplicarParcheQuirurgicoHtmlV4({ codigo: htmlBase, nuevoTexto: "bad\u202Ebidi" }).ok).toBe(false);
+
+    // 2. Mock AZARK con ejecución activa + Steer + Roam YouTube
+    let steerRecibido = "";
+    const { fetchImpl } = crearMockFetchV4({ hilos: [] });
+    const fetchV5 = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/v4/ejecuciones") && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            ejecuciones: [
+              {
+                id: "run-azark-1",
+                hiloId: "h-az",
+                titulo: "Auditoría profunda AZARK",
+                modeloId: "anthropic/claude-sonnet-4",
+                estado: "ejecutando",
+                pasoActual: "Ejecutando buscar_web…",
+                iniciadoEnIso: new Date().toISOString(),
+                actualizadoEnIso: new Date().toISOString(),
+                totalEventos: 4,
+                steersAplicados: 0,
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/v4/ejecuciones/run-azark-1/steer")) {
+        const b = JSON.parse(String(init?.body ?? "{}")) as { instruccion?: string };
+        steerRecibido = b.instruccion ?? "";
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            pendientes: 1,
+            ejecucion: {
+              id: "run-azark-1",
+              hiloId: "h-az",
+              titulo: "Auditoría profunda AZARK",
+              modeloId: "anthropic/claude-sonnet-4",
+              estado: "ejecutando",
+              pasoActual: "Redirigido en vivo (Steer)…",
+              iniciadoEnIso: new Date().toISOString(),
+              actualizadoEnIso: new Date().toISOString(),
+              totalEventos: 5,
+              steersAplicados: 1,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/v4/roam/inspeccionar")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            nodo: {
+              ok: true,
+              tipo: "youtube",
+              url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+              dominio: "youtube.com",
+              titulo: "Lily Spatial Browser Demo",
+              resumen: "Video abierto en el lienzo.",
+              youtubeVideoId: "dQw4w9WgXcQ",
+              embedSeguroUrl: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+              enlacesSalientes: [{ titulo: "Paper Orca", url: "https://dl.acm.org" }],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return fetchImpl(input, init);
+    }) as unknown as typeof fetch;
+
+    const cliente = crearClienteV4({ tokenInicial: ["tok", "v50", "lab"].join("-"), fetchImpl: fetchV5 });
+    render(<EsmeEstudioV4 cliente={cliente} temaInicial="halftone" />);
+    expect(screen.getByTestId("esme-v4-raiz")).toHaveAttribute("data-tema-v4", "halftone");
+
+    // 3. AZARK Mission Control Dock + Steer en vuelo sin abortar
+    await waitFor(() => expect(screen.getByTestId("v4-dock-azark-run-azark-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("v4-dock-steer-toggle-run-azark-1"));
+    fireEvent.change(screen.getByTestId("v4-dock-steer-input"), { target: { value: "Prioriza métricas en USD" } });
+    fireEvent.click(screen.getByTestId("v4-dock-steer-enviar"));
+    await waitFor(() => expect(steerRecibido).toBe("Prioriza métricas en USD"));
+
+    // 4. Super-Navegador Espacial Esme Roam (pull link out + omnibar YouTube)
+    fireEvent.click(screen.getByTestId("v4-modo-roam"));
+    await waitFor(() => expect(screen.getByTestId("v4-lienzo-roam")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("v4-roam-input"), { target: { value: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+    fireEvent.click(screen.getByTestId("v4-roam-explorar"));
+    await waitFor(() => expect(screen.getByText(/Lily Spatial Browser Demo/)).toBeInTheDocument());
+
+    // 5. Credencial Holográfica Esme ID (frente -> girar reverso -> cerrar)
+    fireEvent.click(screen.getByTestId("v4-abrir-esme-id"));
+    await waitFor(() => expect(screen.getByTestId("v4-esme-id-frente")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("v4-esme-id-voltear"));
+    await waitFor(() => expect(screen.getByTestId("v4-esme-id-reverso")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("v4-esme-id-cerrar"));
+    await waitFor(() => expect(screen.queryByTestId("v4-modal-esme-id")).not.toBeInTheDocument());
   });
 });

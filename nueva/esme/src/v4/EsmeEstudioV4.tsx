@@ -4,14 +4,17 @@
 import "@fontsource-variable/bricolage-grotesque";
 import "../estilos.css";
 import "./tokens-v4.css";
-import { Columns2, GitBranch, Maximize2, PanelLeftOpen, Search, Sparkles } from "lucide-react";
+import { Columns2, Compass, GitBranch, Maximize2, PanelLeftOpen, Search, ShieldCheck, Sparkles } from "lucide-react";
 import type React from "react";
+import { useEffect, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
-import type { ClienteV4, TemaV4 } from "./cliente-v4";
+import type { ClienteV4, ResumenEjecucionPersistenteV4, TemaV4 } from "./cliente-v4";
 import { BarraLateralV4 } from "./componentes/BarraLateralV4";
 import { CompositorV4 } from "./componentes/CompositorV4";
+import { CredencialEsmeIdV4 } from "./componentes/CredencialEsmeIdV4";
 import { DockActividadV4 } from "./componentes/DockActividadV4";
 import { HiloMensajesV4 } from "./componentes/HiloMensajesV4";
+import { LienzoEspacialRoamV4 } from "./componentes/LienzoEspacialRoamV4";
 import { MapaRamasV4 } from "./componentes/MapaRamasV4";
 import { ModalAjustesV4 } from "./componentes/ModalAjustesV4";
 import { PaletaV4 } from "./componentes/PaletaV4";
@@ -35,12 +38,27 @@ const MODOS_ESPACIO: readonly {
   { id: "estudio", etiqueta: "Estudio", icono: Sparkles },
   { id: "consejo", etiqueta: "Consejo", icono: Columns2 },
   { id: "mapa", etiqueta: "Mapa", icono: GitBranch },
+  { id: "roam", etiqueta: "Roam", icono: Compass },
 ];
 
 export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEstudioV4 = {}): React.JSX.Element {
   const m = useMotorEstudioV4(clienteProp, temaInicial);
-  const enPortada = m.vista === "chats" && m.modoEspacio !== "mapa" && m.mensajes.length === 0 && !m.comparacion;
+  const [esmeIdAbierto, setEsmeIdAbierto] = useState(false);
+  const [ejecucionesAzark, setEjecucionesAzark] = useState<readonly ResumenEjecucionPersistenteV4[]>([]);
+  const enPortada = m.vista === "chats" && m.modoEspacio !== "mapa" && m.modoEspacio !== "roam" && m.mensajes.length === 0 && !m.comparacion;
   const totalMemoriasActivas = m.memorias.filter((x) => x.activa).length;
+  const totalRamas = m.hilos.filter((h) => Boolean(h.padreHiloId)).length;
+
+  useEffect(() => {
+    let vivo = true;
+    const cargar = async () => {
+      if (!m.cliente.listarEjecuciones) return;
+      const r = await m.cliente.listarEjecuciones();
+      if (vivo && r.ok) setEjecucionesAzark(r.ejecuciones);
+    };
+    void cargar();
+    return () => { vivo = false; };
+  }, [m.cliente, m.hilos.length]);
 
   const abrirProveedores = () => {
     m.setTabAjustes("proveedores");
@@ -133,7 +151,9 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
               <span className="truncate text-[13.5px] font-medium">
                 {m.modoEspacio === "mapa"
                   ? "Mapa de ramas"
-                  : m.hiloActual?.titulo ?? (m.comparacion ? "Consejo en vivo" : "Nuevo chat")}
+                  : m.modoEspacio === "roam"
+                    ? "Esme Roam · Navegador espacial"
+                    : m.hiloActual?.titulo ?? (m.comparacion ? "Consejo en vivo" : "Nuevo chat")}
               </span>
             )}
             {m.ramasHilo.length > 1 && m.modoEspacio !== "mapa" && (
@@ -188,6 +208,18 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
 
             <button
               type="button"
+              data-testid="v4-header-esme-id"
+              aria-label="Abrir Esme Sovereign ID"
+              onClick={() => setEsmeIdAbierto(true)}
+              className="v4-btn v4-hairline inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px]"
+              style={{ color: "var(--v4-accent-text)" }}
+            >
+              <ShieldCheck className="size-3" />
+              <span className="hidden xl:inline">ID</span>
+            </button>
+
+            <button
+              type="button"
               data-testid="v4-abrir-paleta-btn"
               onClick={() => m.setPaletaAbierta(true)}
               className="v4-btn v4-hairline inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px]"
@@ -227,6 +259,13 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
         <div className="v4-scroll flex-1 overflow-y-auto">
           <VistaArtefactosV4 artefactos={m.artefactos} onAbrirArtefacto={m.abrirArtefactoEnPanel} />
         </div>
+      ) : m.modoEspacio === "roam" ? (
+        <LienzoEspacialRoamV4
+          cliente={m.cliente}
+          artefactos={m.artefactos}
+          onEnviarAConsejo={m.enviarPromptAlConsejo}
+          onAbrirArtefacto={m.abrirArtefactoEnPanel}
+        />
       ) : m.modoEspacio === "mapa" ? (
         <div className="v4-scroll flex-1 overflow-y-auto">
           <MapaRamasV4
@@ -341,6 +380,7 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
         }}
         onBusquedaChange={m.setBusquedaHilos}
         onAbrirAjustes={abrirProveedores}
+        onAbrirEsmeId={() => setEsmeIdAbierto(true)}
       />
 
       <main className="flex min-w-0 flex-1 overflow-hidden">
@@ -376,10 +416,32 @@ export function EsmeEstudioV4({ cliente: clienteProp, temaInicial }: PropsEsmeEs
 
       <DockActividadV4
         streams={streamsEnSegundoPlano}
+        ejecucionesServidor={ejecucionesAzark}
         hiloActivoId={m.hiloActivoId}
         onAbrirHilo={m.abrirStreamDesdeDock}
         onDetener={m.detener}
+        onSteerServidor={async (id, instruccion) => {
+          const r = await m.cliente.inyectarSteer?.(id, instruccion);
+          if (r?.ok && r.ejecucion) {
+            setEjecucionesAzark((prev) => prev.map((e) => (e.id === id ? r.ejecucion! : e)));
+            return true;
+          }
+          return false;
+        }}
+        onDetenerServidor={async (id) => {
+          const r = await m.cliente.detenerEjecucion?.(id);
+          if (r?.ok && r.ejecucion) setEjecucionesAzark((prev) => prev.map((e) => (e.id === id ? r.ejecucion! : e)));
+        }}
       />
+
+      {esmeIdAbierto && (
+        <CredencialEsmeIdV4
+          estado={m.estado}
+          memorias={m.memorias}
+          totalRamas={totalRamas}
+          onCerrar={() => setEsmeIdAbierto(false)}
+        />
+      )}
 
       <ModalAjustesV4
         abierto={m.ajustesAbiertos}

@@ -80,7 +80,46 @@
   --v4-shadow: 0 14px 36px rgba(15, 23, 42, 0.1);
   --v4-shadow-composer: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 6px 24px rgba(15, 23, 42, 0.06);
   --v4-ambient: radial-gradient(60% 45% at 50% 22%, rgba(13, 148, 136, 0.06), transparent 75%);
+  --v4-dot: rgba(15, 23, 42, 0.11);
   color-scheme: light;
+}
+
+:root[data-tema-v4="halftone"],
+.esme-v4-raiz[data-tema-v4="halftone"] {
+  --v4-bg: #050608;
+  --v4-sidebar: #080a0d;
+  --v4-surface: #0d1015;
+  --v4-surface-2: #121720;
+  --v4-hover: #19202c;
+  --v4-active: #202938;
+  --v4-border: rgba(226, 232, 240, 0.07);
+  --v4-border-strong: rgba(226, 232, 240, 0.14);
+  --v4-specular: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --v4-text: #e6edf3;
+  --v4-text-2: #8b949e;
+  --v4-text-3: #5b6572;
+  --v4-accent: #2dd4bf;
+  --v4-accent-soft: rgba(45, 212, 191, 0.11);
+  --v4-accent-text: #5eead4;
+  --v4-on-accent: #031210;
+  --v4-ok: #34d399;
+  --v4-warn: #fbbf24;
+  --v4-danger: #f87171;
+  --v4-shadow: 0 16px 44px rgba(0, 0, 0, 0.68);
+  --v4-shadow-composer: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px rgba(0, 0, 0, 0.55);
+  --v4-ambient: radial-gradient(circle, rgba(226, 232, 240, 0.065) 1px, transparent 1px);
+  --v4-dot: rgba(226, 232, 240, 0.085);
+  color-scheme: dark;
+}
+
+.esme-v4-raiz[data-tema-v4="halftone"] .v4-portada-lienzo {
+  background-size: 18px 18px;
+  background-repeat: repeat;
+}
+
+.v4-halftone-bg {
+  background-image: radial-gradient(circle, var(--v4-dot, rgba(226, 232, 240, 0.09)) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 .esme-v4-raiz {
